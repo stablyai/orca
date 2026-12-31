@@ -267,7 +267,7 @@ export async function waitForBrowserPageReady(
       'browser_navigation_failed',
       'The browser page could not be restored. Try reloading it.'
     )
-  } else if (guest.isLoadingMainFrame() && !(await isBrowserDocumentUsable(guest))) {
+  } else if (guest.isLoadingMainFrame() && !isBrowserDocumentUsable(guest)) {
     await untilLoadedOrUsable(guest, waitForBrowserGuestLoad(guest))
   }
 }

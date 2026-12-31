@@ -58,7 +58,11 @@ vi.mock('../../browser-error', () => ({
 }))
 
 import { AgentBrowserBridge } from '../agent-browser-bridge'
-import { trackBrowserGuestDocument } from '../../guest-lifecycle/browser-guest-document'
+import {
+  keepBrowserDocument,
+  trackBrowserGuestDocument
+} from '../../guest-lifecycle/browser-guest-document'
+import { waitForBrowserPageReady } from '../../guest-lifecycle/browser-page-memory'
 
 import {
   answerAgentBrowserCommands,
@@ -310,6 +314,48 @@ describe('AgentBrowserBridge', () => {
       await vi.advanceTimersByTimeAsync(6_000)
       await pending
       expect(settled).toHaveBeenCalledWith({ url: next, title: 'Example' })
+      stopTracking()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('keeps a command off the page being left until the next one is usable', async () => {
+    vi.useFakeTimers()
+    try {
+      const { EventEmitter } = await import('node:events')
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Readiness uses only the events and state of this guest.
+      const guest = Object.assign(new EventEmitter(), {
+        id: 100,
+        isDestroyed: () => false,
+        isLoadingMainFrame: () => true,
+        isWaitingForResponse: () => false
+      }) as unknown as Electron.WebContents & InstanceType<typeof EventEmitter>
+      const stopTracking = trackBrowserGuestDocument(guest)
+      guest.emit('did-navigate')
+      guest.emit('dom-ready')
+      await vi.advanceTimersByTimeAsync(6_000)
+
+      guest.emit('did-start-navigation', {}, 'https://example.com/file', false, true)
+      const ready = vi.fn()
+      const afterDownload = waitForBrowserPageReady('tab-1', guest).then(ready)
+      await vi.advanceTimersByTimeAsync(1_000)
+      expect(ready).not.toHaveBeenCalled()
+      keepBrowserDocument(guest)
+      await vi.advanceTimersByTimeAsync(200)
+      await afterDownload
+      expect(ready).toHaveBeenCalledTimes(1)
+
+      guest.emit('did-start-navigation', {}, 'https://example.com/next', false, true)
+      const afterNavigation = waitForBrowserPageReady('tab-1', guest).then(ready)
+      await vi.advanceTimersByTimeAsync(1_000)
+      guest.emit('did-navigate')
+      guest.emit('dom-ready')
+      await vi.advanceTimersByTimeAsync(1_000)
+      expect(ready).toHaveBeenCalledTimes(1)
+      await vi.advanceTimersByTimeAsync(5_000)
+      await afterNavigation
+      expect(ready).toHaveBeenCalledTimes(2)
       stopTracking()
     } finally {
       vi.useRealTimers()
