@@ -4,7 +4,7 @@ import type { RendererRuntimeFilePreviewResult } from '../reads/runtime-paged-fi
 import { readRemoteChatImage, type ChatImageRead } from '../reads/runtime-chat-image-pieces'
 import type { RuntimeReadableFileContent } from '../runtime-file-client-types'
 import { readRemoteFileContent } from '../reads/runtime-remote-file-content'
-import { remoteWriteTooLargeError } from '../mutations/runtime-file-mutation-client'
+import { remoteWriteTooLargeError } from '../mutations/remote-write-request-limit'
 import { toRuntimeWorktreeSelector } from '../../rpc/targets/runtime-worktree-selector'
 import { chatScratchFileAddress } from '../addressing/runtime-chat-scratch-file-address'
 import {
