@@ -96,6 +96,7 @@ export function createUiModalActions(set: AppStoreSet, get: AppStoreGet): Partia
   return {
     activeModal: 'none',
     modalData: {},
+    hookQuestionOverComposer: null,
     startPages: NO_START_PAGES,
     openStartPage: (data = {}) => {
       const state = get()
@@ -239,9 +240,33 @@ export function createUiModalActions(set: AppStoreSet, get: AppStoreGet): Partia
       settleEvictedModalData(evicted)
     },
     closeModal: () => {
-      const evicted = get().modalData
-      set({ activeModal: 'none', modalData: {} })
+      const { modalData: evicted, hookQuestionOverComposer: question } = get()
+      set(
+        question
+          ? {
+              activeModal: 'confirm-orca-yaml-hooks',
+              modalData: question,
+              hookQuestionOverComposer: null
+            }
+          : { activeModal: 'none', modalData: {} }
+      )
       settleEvictedModalData(evicted)
+    },
+    askHookQuestion: (question) => {
+      const { activeModal, modalData, openModal } = get()
+      if (activeModal === 'new-workspace-composer' && !modalData.directSetup) {
+        set({ hookQuestionOverComposer: question })
+      } else {
+        openModal('confirm-orca-yaml-hooks', question)
+      }
+    },
+    closeHookQuestion: () => {
+      const { activeModal, closeModal, hookQuestionOverComposer } = get()
+      if (hookQuestionOverComposer) {
+        set({ hookQuestionOverComposer: null })
+      } else if (activeModal === 'confirm-orca-yaml-hooks') {
+        closeModal()
+      }
     }
   }
 }

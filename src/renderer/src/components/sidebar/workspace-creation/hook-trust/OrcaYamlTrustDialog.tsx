@@ -1,4 +1,4 @@
-import React, { useCallback } from 'react'
+import React, { useCallback, useState } from 'react'
 import {
   Dialog,
   DialogContent,
@@ -27,6 +27,7 @@ import {
   getScriptHeading
 } from './orca-yaml-trust-copy'
 import { appStoreActions } from '@/store/actions'
+import { returnFocusFromBody, typingFocusTarget } from '@/components/languages/focus-return'
 
 type ScriptKind = OrcaHookTrustKind
 
@@ -34,12 +35,15 @@ const OrcaYamlTrustDialog = React.memo(function OrcaYamlTrustDialog() {
   const t = useTranslate()
   useUiLanguageRevision()
   const activeModal = useAppStoreKey('activeModal')
-  const modalData = useAppStoreKey('modalData')
-  const closeModal = appStoreActions.closeModal
+  const ownModalData = useAppStoreKey('modalData')
+  const questionOverComposer = useAppStoreKey('hookQuestionOverComposer')
+  const modalData = questionOverComposer ?? ownModalData
+  const closeModal = appStoreActions.closeHookQuestion
+  const [composerField] = useState(() => (questionOverComposer ? typingFocusTarget() : null))
   const markOrcaHookScriptConfirmed = appStoreActions.markOrcaHookScriptConfirmed
   const markOrcaHookRepoAlwaysTrusted = appStoreActions.markOrcaHookRepoAlwaysTrusted
 
-  const isOpen = activeModal === 'confirm-orca-yaml-hooks'
+  const isOpen = questionOverComposer !== null || activeModal === 'confirm-orca-yaml-hooks'
   const repoId = typeof modalData.repoId === 'string' ? modalData.repoId : ''
   const repoName =
     typeof modalData.repoName === 'string'
@@ -127,7 +131,12 @@ const OrcaYamlTrustDialog = React.memo(function OrcaYamlTrustDialog() {
 
   return (
     <Dialog open={isOpen} onOpenChange={handleOpenChange}>
-      <DialogContent surface="security" className="max-w-md sm:max-w-md" showCloseButton={false}>
+      <DialogContent
+        surface="security"
+        className="max-w-md sm:max-w-md"
+        showCloseButton={false}
+        onCloseAutoFocus={() => returnFocusFromBody(composerField)}
+      >
         <DialogHeader>
           <DialogTitle className="text-sm">
             {reviewCopy?.title ?? getTitle(scriptKind, repoName, previouslyApproved, t)}
