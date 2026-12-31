@@ -8,6 +8,7 @@ import {
 } from '../../../../../shared/agent-session/view/agent-session-mcp-server-presentation'
 import { urlHost } from '@/components/settings/mcp-servers/mcp-server-words'
 import type { Translate } from '@/i18n/use-translate'
+import type { McpServerCounts } from '#shared/native-chat/transcript/notices/mcp-servers-notice'
 import type { AgentSessionMcpPanelState } from '../../../../../shared/agent-session/view/use-agent-session-mcp-panel'
 
 export const isTrayAtRest = (state: AgentSessionMcpPanelState): boolean =>
@@ -115,9 +116,17 @@ export function mcpTraySummary(
   }
   const count = (status: AgentSessionMcpServer['status']): number =>
     servers.filter((server) => agentSessionMcpShownStatus(server) === status).length
-  const connected = count('connected')
-  const needsAuth = count('needs-auth')
-  const failed = count('failed')
+  return mcpCountParts(
+    { connected: count('connected'), needsAuth: count('needs-auth'), failed: count('failed') },
+    t
+  )
+}
+
+/** The counts above zero, in words. */
+export function mcpCountParts(
+  { connected, needsAuth, failed }: McpServerCounts,
+  t: Translate
+): McpTraySummaryPart[] {
   const parts: McpTraySummaryPart[] = []
   if (connected > 0) {
     parts.push({

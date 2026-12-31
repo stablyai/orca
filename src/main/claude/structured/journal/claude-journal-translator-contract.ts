@@ -15,6 +15,7 @@ import type {
   ClaudeContextReportListener,
   ClaudeContextReportTarget
 } from '../../context-usage/claude-context-usage'
+import type { AgentSessionMcpServer } from '#shared/agent-session/options/protocol/agent-session-mcp'
 import type { ClaudeJournalPrompts } from './claude-structured-journal-prompts'
 import type { ClaudeStructuredSessionEvent } from '../lifecycle/claude-structured-session-event'
 import type { ClaudeCommandStart } from '../turns/claude-command-turn'
@@ -88,6 +89,8 @@ export type ClaudeJournalTranslator = {
   >
   readonly openTurnHasInputWork: boolean
   flush: () => void
+  /** The chat's MCP servers as its `/mcp` list last read them. */
+  mcpServers?: (servers: readonly AgentSessionMcpServer[]) => void
   childTaskParent?: (taskId: string, run?: string) => string | undefined
   childToolOwner?: ClaudeChildToolQueries['childToolOwner']
   childActivity?: ClaudeChildToolQueries['childActivity']

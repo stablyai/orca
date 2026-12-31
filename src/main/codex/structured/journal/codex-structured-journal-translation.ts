@@ -1,3 +1,5 @@
+import { McpServersLine } from '../../../native-chat/agent-session-wire/providers/mcp-servers-line'
+import { CodexMcpStartupStatuses } from './codex-mcp-startup-statuses'
 import { CODEX_RELAY_CONTINUATION_RETIRED } from '../../app-server/codex-relay-item-continuation'
 import { retireCodexRelayContinuation } from './codex-relay-continuation-retire'
 import { CODEX_TOKEN_USAGE_METHOD } from '../background-work/codex-subagent-activity'
@@ -72,6 +74,12 @@ function createCodexTranslation(
     ...(deps.dispatchTurnOpener ? { turnOpener: deps.dispatchTurnOpener } : {}),
     ...(deps.now ? { now: deps.now } : {})
   })
+  const mcpLine = new McpServersLine(deps.sink, 'codex')
+  const mcpStatuses = new CodexMcpStartupStatuses(mcpLine)
+  const flushMcpLine = (threadId: string): void => {
+    const turnId = activeTurns.current(threadId)
+    mcpLine.flush(attributionFor(threadId, turnId).turnScope, Boolean(turnId))
+  }
   const routeThreadItem = createCodexThreadItemRouter({
     deps,
     items,
@@ -221,12 +229,19 @@ function createCodexTranslation(
       if (event.type !== 'notification') {
         return CODEX_JOURNAL_ADMITTED
       }
+      if (event.threadId === primaryThreadId && mcpStatuses.observe(event.method, event.params)) {
+        flushMcpLine(event.threadId)
+      }
       if (event.method === CODEX_RELAY_CONTINUATION_RETIRED) {
         return retireCodexRelayContinuation(items, deps.sink, event.threadId, event.params)
       }
       if (event.method === 'turn/started' || event.method === 'turn/completed') {
         if (event.method === 'turn/started') {
-          return turnBoundaries.start(event)
+          const started = turnBoundaries.start(event)
+          if (started.accepted && event.threadId === primaryThreadId) {
+            flushMcpLine(event.threadId)
+          }
+          return started
         }
         const turnId = readCodexTurnId(event.params) ?? activeTurns.current(event.threadId)
         const failure = genericFrames.appendCompletionFailure(event.params, event.threadId, (id) =>

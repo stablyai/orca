@@ -32,6 +32,11 @@ import {
 } from '../../../agent-session/lifecycle/provider-switch/agent-session-provider-switch'
 import type { NativeChatBlock, NativeChatTextBlock } from '../../native-chat-types'
 import {
+  MCP_SERVERS_PRESENTATION,
+  readMcpServersBlock,
+  type McpServerCounts
+} from './mcp-servers-notice'
+import {
   AGENT_SESSION_HOOK_SENT_BACK_PRESENTATION,
   hookSentBackReason
 } from '../../../agent-session/journal/agent-session-hook-outcome'
@@ -117,6 +122,8 @@ export type NativeChatNoticeLook =
       agent: 'Codex'
       tone: NativeChatNoticeTone
     }
+  /** The chat's MCP servers that need the person, or that all work again. */
+  | { kind: 'mcp-servers'; counts: McpServerCounts }
   /** The person's own hook sent the agent back to work. */
   | { kind: 'hook'; reason: string }
   /** A boxed line with its icon when it has a tone; plain text when it has none. */
@@ -152,6 +159,10 @@ export function nativeChatNoticeLook(
   const failure = readWholeAgentSessionFailureFact(block.failure)
   if (failure?.kind === 'compactionFailed' || failure?.kind === 'compactionUnconfirmed') {
     return { kind: 'compaction', failure }
+  }
+  const servers = presentation === MCP_SERVERS_PRESENTATION ? readMcpServersBlock(block) : null
+  if (servers) {
+    return { kind: 'mcp-servers', counts: servers }
   }
   const hook =
     presentation === AGENT_SESSION_HOOK_SENT_BACK_PRESENTATION

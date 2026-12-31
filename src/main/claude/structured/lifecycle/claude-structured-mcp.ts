@@ -95,6 +95,7 @@ export async function manageClaudeMcp(
     if (!live()) {
       return { status: 'not-running' }
     }
+    session.translator?.mcpServers?.(servers)
     return signIn ? { status: 'ok', servers, signIn } : { status: 'ok', servers }
   } catch (error) {
     if (!live() || isClaudeQueryClosed(error)) {

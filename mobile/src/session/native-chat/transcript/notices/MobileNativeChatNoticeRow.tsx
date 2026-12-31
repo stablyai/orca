@@ -1,3 +1,5 @@
+import { mcpServersBroken } from '../../../../../../src/shared/native-chat/transcript/notices/mcp-servers-notice'
+import { mobileMcpCountParts } from '../../mcp/mobile-native-chat-mcp-server-copy'
 import { MobileNativeChatGoalCheckNotice } from './MobileNativeChatGoalCheckNotice'
 import * as Fallback from '../../../../../../src/shared/native-chat/transcript/notices/claude-model-fallback'
 import * as CodexReroute from '../../../../../../src/shared/native-chat/transcript/notices/codex-model-reroute'
@@ -285,6 +287,21 @@ export function MobileNativeChatNoticeRow({
           {nativeChatAccountSwitchNoticeText(look, t)}
         </MobileNativeChatQuietNotice>
       )
+    case 'mcp-servers': {
+      const { counts } = look
+      const shown = mcpServersBroken(counts) ? { ...counts, connected: 0 } : counts
+      const parts = mobileMcpCountParts(shown, t).map((part) => part.text)
+      return (
+        <MobileNativeChatQuietNotice {...quiet}>
+          {[
+            t('chat.mcp.title', 'MCP servers'),
+            ...(parts.length > 0
+              ? parts
+              : [t('chat.mcp.summary.connected', '{{count}} connected', { count: 0 })])
+          ].join(' · ')}
+        </MobileNativeChatQuietNotice>
+      )
+    }
     case 'hook':
       return (
         <MobileNativeChatQuietNotice {...quiet}>

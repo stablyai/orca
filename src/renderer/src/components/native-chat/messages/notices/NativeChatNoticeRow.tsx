@@ -14,6 +14,7 @@ import { NativeChatPastLimitNotice, NativeChatProblemNotice } from './NativeChat
 import { NativeChatBotOfflineSkillsRow } from './NativeChatBotOfflineSkillsRow'
 import { Globe, Notebook, Play } from 'lucide-react'
 import { NativeChatForkedFromRow } from './NativeChatForkedFromRow'
+import { NativeChatMcpServersRow } from './NativeChatMcpServersRow'
 import { NativeChatHookRow } from './NativeChatHookRow'
 import { NativeChatHarnessSwitchedRow } from './NativeChatHarnessSwitchedRow'
 import { NativeChatAutomaticSwitchRow } from '../reasoning/NativeChatSwitchingAccountsLine'
@@ -205,6 +206,9 @@ export function NativeChatNoticeRow({
         {nativeChatSwitchNoticeText(look, t)}
       </p>
     )
+  }
+  if (look.kind === 'mcp-servers') {
+    return <NativeChatMcpServersRow counts={look.counts} timestamp={timestamp} />
   }
   if (look.kind === 'hook') {
     return <NativeChatHookRow reason={look.reason} messageId={messageId} timestamp={timestamp} />

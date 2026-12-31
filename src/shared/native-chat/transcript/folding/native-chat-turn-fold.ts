@@ -2,6 +2,7 @@
 // Earlier work/recovered errors fold behind that answer, while failed turns end visibly on their error, under the words it cut short.
 // Failed hooks never fail the turn: those that end it stay visible below the answer, earlier ones fold as work.
 
+import { MCP_SERVERS_PRESENTATION } from '../notices/mcp-servers-notice'
 import { AGENT_SESSION_COMPACTION_SKIPPED_PRESENTATION } from '../../../agent-session/conversation-context/agent-session-compaction'
 import { AGENT_SESSION_HOOK_SENT_BACK_PRESENTATION } from '../../../agent-session/journal/agent-session-hook-outcome'
 import { AGENT_SESSION_GOAL_CHECK_PRESENTATION } from '../../../agent-session/thread-goals/agent-session-goal-check-display'
@@ -176,6 +177,7 @@ function deriveTurnFoldRow(
             block.presentation === AGENT_SESSION_COMPACTION_SKIPPED_PRESENTATION ||
             block.presentation === AGENT_SESSION_ORCA_STOP_PRESENTATION ||
             block.presentation === AGENT_SESSION_TURN_NOTICE_PRESENTATION ||
+            block.presentation === MCP_SERVERS_PRESENTATION ||
             block.presentation === AGENT_SESSION_HOOK_SENT_BACK_PRESENTATION ||
             block.presentation === AGENT_SESSION_DELEGATED_PROMPT_PRESENTATION ||
             block.presentation === AGENT_SESSION_GOAL_CHECK_PRESENTATION ||
