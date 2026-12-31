@@ -1,4 +1,6 @@
 import type * as desktopPairing from './backend-desktop-pairing'
+import type { BackendBootstrap } from '#shared/backend/backend-service-constants'
+import type { PluginStartupState } from '../startup/plugin-startup/plugin-startup-state'
 import type { RelayNetwork } from '../orcad/orcad-relay'
 import type { OpenAccountBrowser } from '../orca-profiles/cloud-console/cloud-console-link'
 import type { OrcaAccountService } from '../orca-profiles/orca-account-service'
@@ -20,6 +22,7 @@ import { activateBackendServices, type BackendServiceCleanup } from './service-c
 import { BackendCoreProfileShutdown } from './core-profile-shutdown'
 
 export type BackendExposedCoreServices = {
+  plugins?: PluginStartupState
   orcaAccount: OrcaAccountService
   fenceCloudForRelaunch: () => void
   stats: StatsCollector
@@ -40,6 +43,7 @@ export type BackendCoreHost = {
   windowRestoresTerminals?: boolean
   onRuntimeRpcStartFailure?(failure: { message: string; code: string | null }): void
   elevatedTerminalRestart?: { signal: AbortSignal; confirm: () => Promise<boolean> }
+  pluginShortcuts?: BackendBootstrap['pluginShortcuts']
   relayNetwork?: () => RelayNetwork | undefined
   openBrowser?: OpenAccountBrowser
   hasSavedTabWindows?: boolean

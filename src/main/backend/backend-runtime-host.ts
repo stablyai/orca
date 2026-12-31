@@ -226,6 +226,7 @@ export async function startDesktopBackendRuntimeHost(args: {
       desktopProfile: true,
       desktopPairing,
       windowRestoresTerminals: config.windowRestoresTerminals,
+      pluginShortcuts: config.pluginShortcuts,
       onRuntimeRpcStartFailure(failure) {
         void notifyHost({ op: 'runtimeRpcStartFailure', ...failure })
       },

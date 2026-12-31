@@ -28,6 +28,7 @@ type SyntheticSenderEntry = {
 type SenderSendHandler = (senderId: number, channel: string, args: unknown[]) => unknown
 
 const SERIAL_HOST_SEND_CHANNELS = new Set<string>([
+  'plugins:panelPush',
   ...BACKEND_NOTEBOOK_HOST_SEND_CHANNELS,
   ...BACKEND_NATIVE_CHAT_HOST_SEND_CHANNELS
 ])

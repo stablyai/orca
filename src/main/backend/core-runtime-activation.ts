@@ -385,6 +385,16 @@ export async function activateBackendRuntime(
   pairedEnvironments.bindRpc(rpc)
   host.desktopPairing?.bindDesktopPairing(runtime, profileStore, rpc)
   runtime.parts.tabs.setAgentSenderPeerKey(() => rpc.getE2EEPublicKey())
+  const plugins = host.desktopProfile
+    ? await import('./backend-plugins-ipc-registration')
+        .then(({ startBackendPlugins }) =>
+          startBackendPlugins(runtime, profileStore, registerCleanup, host.pluginShortcuts)
+        )
+        .catch((error: unknown) => {
+          console.warn('[plugins] failed to start plugins:', error)
+          return undefined
+        })
+    : undefined
   // Stop RPC before cleanup can tear down writers and runtime state.
   registerCleanup(() => rpc.stop())
   clearRuntimeMetadataAtStop(runtimeUserDataPath, runtime.parts.host.getRuntimeId())
@@ -474,6 +484,11 @@ export async function activateBackendRuntime(
     getAdditionalCodexHomePaths,
     fenceCloudForRelaunch
   }
-  host.exposeRuntime?.(runtime, profileStore, { ...extra, codexRuntimeHome, accountServices })
+  host.exposeRuntime?.(runtime, profileStore, {
+    ...extra,
+    plugins,
+    codexRuntimeHome,
+    accountServices
+  })
   return { readiness }
 }

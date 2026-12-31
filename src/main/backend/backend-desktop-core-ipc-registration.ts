@@ -25,7 +25,7 @@ export type BackendDesktopCoreCallsDeps = {
   readonly registrar: IpcHandleRegistrar & { removeHandler?(channel: string): void }
   readonly store: Store
   readonly runtime: OrcaRuntimeService
-  readonly services?: Pick<BackendExposedCoreServices, 'codexRuntimeHome'>
+  readonly services?: Pick<BackendExposedCoreServices, 'codexRuntimeHome' | 'plugins'>
 }
 
 type BackendDesktopCoreResult =
@@ -56,6 +56,17 @@ export function registerBackendDesktopCoreCalls(deps: BackendDesktopCoreCallsDep
       const req = BackendDesktopCoreCallSchema.parse(raw)
       if (req.call === 'toggleAppearance') {
         toggleAppearanceSetting(store, req.args.key)
+        return true
+      }
+      if (req.call === 'setPluginShortcuts') {
+        const plugins = services?.plugins
+        if (plugins) {
+          plugins.keybindings = {
+            getOverrides: () => req.args.overrides,
+            committedFloatingWorkspaceShortcutsActive: () => req.args.floating
+          }
+          await plugins.pluginService?.reconcileActivationState()
+        }
         return true
       }
       if (req.call === 'authorizeLocalPath') {

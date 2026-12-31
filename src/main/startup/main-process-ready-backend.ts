@@ -1,5 +1,6 @@
 import { followHttp1CompatibilityMode } from './native-setting-subscriptions'
 import {
+  type BackendBootstrap,
   BACKEND_MAIN_WINDOW_LOADED,
   BACKEND_PROFILE_OWNER
 } from '#shared/backend/backend-service-constants'
@@ -190,6 +191,7 @@ export async function initializeBackendOwnedMainProcessReady(
     | ((method: string, params: unknown, signal?: AbortSignal) => Promise<unknown>)
     | undefined
   let mainTrackDisposed = false
+  let readPluginShortcuts: (() => BackendBootstrap['pluginShortcuts']) | undefined
   let readWindowRestore:
     | ReturnType<typeof createBackendWindowHostBridge>['readWindowRestore']
     | undefined
@@ -198,6 +200,7 @@ export async function initializeBackendOwnedMainProcessReady(
     deferRestart: recovery.deferRestart,
     role: 'runtime',
     readWindowRestore: () => readWindowRestore?.(),
+    readPluginShortcuts: () => readPluginShortcuts?.(),
     onRuntimeControl: (method, params, signal) =>
       handleRuntimeControl
         ? handleRuntimeControl(method, params, signal)
@@ -295,6 +298,9 @@ export async function initializeBackendOwnedMainProcessReady(
     canonicalUserDataPath,
     onQuit: () => app.quit(),
     onBeforeRelaunch: (reason) => nativeUiWrites.preparePlainRestart(undefined, reason),
+    registerPluginShortcuts: (read) => {
+      readPluginShortcuts = read
+    },
     registerFirstSettingsSnapshot: (hydrateKeybindings) => {
       setDesktopSettingsSnapshotHandler((next) => {
         nativeSettings.applySettings(next)

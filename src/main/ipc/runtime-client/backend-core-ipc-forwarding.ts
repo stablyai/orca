@@ -16,6 +16,7 @@ import {
 } from '../../../shared/backend/backend-control-lane'
 import { BACKEND_ACCOUNTS_IPC_INVOKE_CHANNELS } from '#shared/backend/backend-accounts-ipc-channels'
 import { BACKEND_LIMITS_IPC_INVOKE_CHANNELS } from '#shared/backend/backend-limits-ipc-channels'
+import { BACKEND_PLUGIN_WRITES } from '#shared/backend/backend-plugin-ipc-channels'
 import { BACKEND_FILESYSTEM_UNINTERRUPTED_WRITE_CHANNELS } from '../../../shared/backend/backend-filesystem-ipc-channels'
 import {
   BACKEND_CORE_IPC_INVOKE_CHANNELS,
@@ -54,9 +55,10 @@ export type BackendCoreIpcForwarder = {
   listRepos(event: IpcMainInvokeEvent): Promise<unknown>
 }
 
-const UNINTERRUPTED_WRITE_CHANNELS = new Set<string>(
-  BACKEND_FILESYSTEM_UNINTERRUPTED_WRITE_CHANNELS
-)
+const UNINTERRUPTED_WRITE_CHANNELS = new Set<string>([
+  ...BACKEND_FILESYSTEM_UNINTERRUPTED_WRITE_CHANNELS,
+  ...BACKEND_PLUGIN_WRITES
+])
 const BUN_RUNTIME_PREFIX = 'app:bunAotRuntime:'
 const FULL_TRUST_IPC_CHANNELS = new Set<string>([
   ...BACKEND_ACCOUNTS_IPC_INVOKE_CHANNELS,
