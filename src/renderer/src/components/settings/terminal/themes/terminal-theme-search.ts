@@ -7,7 +7,7 @@ export const TERMINAL_THEME_MODE_SETTING_ID = 'terminal-theme-mode'
 
 export const getTerminalDarkThemeSearchEntries = createLocalizedCatalog(() => [
   {
-    targetSectionId: TERMINAL_THEME_MODE_SETTING_ID,
+    settingsSearchTargetId: TERMINAL_THEME_MODE_SETTING_ID,
     title: translate('auto.components.settings.terminal.search.ee9665265e', 'Dark theme'),
     description: translate(
       'auto.components.settings.terminal.search.13f6310dd3',
@@ -86,7 +86,7 @@ export const getTerminalLightThemeSearchEntries = createLocalizedCatalog(() => [
     ])
   },
   {
-    targetSectionId: TERMINAL_THEME_MODE_SETTING_ID,
+    settingsSearchTargetId: TERMINAL_THEME_MODE_SETTING_ID,
     title: translate('auto.components.settings.terminal.search.e4d3288a81', 'Light theme'),
     description: translate(
       'auto.components.settings.terminal.search.1dee533bd9',
