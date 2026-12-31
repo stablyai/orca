@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { renderHook } from '@testing-library/react'
 import { beforeEach, expect, it, vi } from 'vitest'
 
 const host = vi.hoisted(
@@ -32,7 +33,9 @@ vi.mock('@/runtime/hosted-terminals/inspection/runtime-terminal-process-inspecti
   inspectRuntimeTerminalProcess: async (ptyId: string) =>
     ptyId === 'installer-pty'
       ? { foregroundProcess: host.front, hasChildProcesses: true, childProcessEvidence: 'children' }
-      : { foregroundProcess: null, hasChildProcesses: false, idleShellProven: true }
+      : ptyId === 'busy-split-pty'
+        ? { foregroundProcess: 'vim', hasChildProcesses: true, childProcessEvidence: 'children' }
+        : { foregroundProcess: null, hasChildProcesses: false, idleShellProven: true }
 }))
 
 import { dispatchTerminalCommandFinishedEvent } from '@/lib/terminal/output/terminal-command-finished-event'
@@ -44,6 +47,11 @@ import {
   readAgentTerminalInstall,
   startAgentTerminalInstall
 } from './agent-terminal-install'
+import {
+  isHostCommandPane,
+  readHostCommandTab,
+  useNativeChatHostCommandTerminal
+} from './native-chat-host-command-terminal'
 
 const INSTALLER = '11111111-1111-4111-8111-111111111111'
 const SPLIT = '22222222-2222-4222-8222-222222222222'
@@ -97,4 +105,45 @@ it('ignores a command that finishes in another pane of the installer tab', async
 
   dispatchTerminalCommandFinishedEvent('wt', 1, `tab:${INSTALLER}`)
   await vi.waitFor(() => expect(phase()).toBe('failed'))
+})
+
+it('captures the installer pane at creation so splitting and closing it before any check detects exit without binding the surviving sibling', async () => {
+  const { result, unmount } = renderHook(() =>
+    useNativeChatHostCommandTerminal({ target: subject.target, worktreeId: 'wt' })
+  )
+  try {
+    const installCmd = 'curl -fsSL https://pi.dev/install.sh | sh'
+    expect(await result.current?.open(installCmd)).toBe(true)
+
+    const commandTab = readHostCommandTab(subject.target, 'wt', installCmd)
+    expect(commandTab).toBeDefined()
+    const createdRoot = useAppStore.getState().terminalLayoutsByTabId[commandTab!.tabId]?.root
+    expect(createdRoot?.type).toBe('leaf')
+    const originalLeafId = createdRoot?.type === 'leaf' ? createdRoot.leafId : ''
+    expect(originalLeafId).not.toBe('')
+
+    startAgentTerminalInstall(subject, commandTab)
+
+    // Split before any completion event or progress check, then close the original installer pane.
+    commandTab!.createdAt = 0
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the fields the install reads.
+    useAppStore.setState({
+      tabsByWorktree: { wt: [{ id: commandTab!.tabId, ptyId: 'busy-split-pty' }] },
+      pendingStartupByTabId: {},
+      terminalLayoutsByTabId: {
+        [commandTab!.tabId]: {
+          root: { type: 'leaf', leafId: SPLIT },
+          ptyIdsByLeafId: { [SPLIT]: 'busy-split-pty' }
+        }
+      }
+    } as never)
+
+    expect(isHostCommandPane(commandTab!, `${commandTab!.tabId}:${SPLIT}`)).toBe(false)
+    expect(commandTab!.leafId).toBe(originalLeafId)
+
+    await lookAgainForAgent(subject)
+    expect(phase()).toBe('failed')
+  } finally {
+    unmount()
+  }
 })

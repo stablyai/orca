@@ -118,7 +118,7 @@ export const AGENT_SESSION_SETUP_COMMANDS = [
     loginCommand: ['gemini'],
     slashCommand: '/auth',
     installCommand: 'npm install -g @google/gemini-cli',
-    windowsInstallCommand: 'npm install -g @google/gemini-cli'
+    windowsInstallCommand: 'npm.cmd install -g @google/gemini-cli'
   },
   {
     agent: 'droid',
