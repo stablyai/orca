@@ -101,7 +101,6 @@ export function payloadForRow(
     isClaudeApprovalHookRetired() &&
     statusHarnessOf(effectivePayload) === 'claude' &&
     previous !== undefined &&
-    previous.providerSessionOnly !== true &&
     previous.payload.agentType === effectivePayload.agentType &&
     previous.payload.state !== 'done'
   ) {

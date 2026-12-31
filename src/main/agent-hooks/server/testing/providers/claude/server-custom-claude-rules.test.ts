@@ -693,3 +693,33 @@ it('shows an OSC 7501 wait promptly for custom Claude when the approval hook is 
   expect(currentRow()?.agentType).toBe('work-claude')
   expect(currentRow()?.harness).toBe('claude')
 })
+
+it('holds a custom Claude Stop while Stop hooks keep reporting working and turns done on idle', async () => {
+  await postHook(
+    server,
+    { hook_event_name: 'SessionStart', source: 'startup', model: 'claude-opus-5-6' },
+    CUSTOM_CLAUDE_PATH
+  )
+  await postHook(
+    server,
+    { hook_event_name: 'UserPromptSubmit', prompt: 'run stop hook' },
+    CUSTOM_CLAUDE_PATH
+  )
+  ingestProgramStatusOsc(server, '\x1b]7501;state=working:app=claude-code\x07')
+
+  await postHook(
+    server,
+    { hook_event_name: 'Stop', last_assistant_message: 'Stop hook finished.' },
+    CUSTOM_CLAUDE_PATH
+  )
+  ingestProgramStatusOsc(server, '\x1b]7501;state=working:app=claude-code\x07')
+  expect(currentRow()?.state).toBe('working')
+  expect(currentRow()?.agentType).toBe('work-claude')
+  expect(currentRow()?.harness).toBe('claude')
+
+  ingestProgramStatusOsc(server, '\x1b]7501;state=idle:app=claude-code\x07')
+  expect(currentRow()?.state).toBe('done')
+  expect(currentRow()?.agentType).toBe('work-claude')
+  expect(currentRow()?.harness).toBe('claude')
+  expect(currentRow()?.lastAssistantMessage).toBe('Stop hook finished.')
+})
