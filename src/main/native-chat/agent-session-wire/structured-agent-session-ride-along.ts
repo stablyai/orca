@@ -212,6 +212,7 @@ export function structuredAgentSessionRideAlong(
           ? {
               standing: {
                 text: standing.text,
+                rules: standing.rules,
                 blocks: compose(line?.words ?? sent, standing.rest).blocks
               }
             }

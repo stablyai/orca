@@ -204,6 +204,12 @@ it.each([
   expect(later.additionalContext?.orca_soul).toEqual(changed.additionalContext?.orca_soul)
   expect(mailText(later)).toHaveLength(1)
 
+  const rules = { text: 'NEW RULES', standing: { rules: 'NEW RULES', rest: '' }, given: () => {} }
+  const ruled = await sent(host, mail({ id: 'msg_3' }), 'codex', rules)
+  expect(ruled.additionalContext?.orca_soul).toEqual(changed.additionalContext?.orca_soul)
+  expect(ruled.additionalContext?.orca_rules?.value).toContain('NEW RULES')
+  expect(words(ruled).join()).not.toContain('NEW RULES')
+
   host.threadId = 'after a clear'
   expect((await sent(host, mail({}))).additionalContext?.orca_soul).toBeUndefined()
 })

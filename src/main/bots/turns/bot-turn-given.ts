@@ -23,6 +23,7 @@ import type { CompactionPrompt } from '../../native-chat/agent-session-wire/stru
 import type { Held } from './bot-turn-context-types'
 import {
   botLaunchedTurnRules,
+  botRulesKey,
   type BotLaunchedRules,
   type BotTurnRules
 } from './bot-turn-rules-update'
@@ -31,6 +32,8 @@ type PromptFiles = {
   memory: string
   soul: string
   memoryText: string
+  /** `botRulesKey` of the rules beside the files. */
+  rules: string
   memoryUpdated?: true
   soulUpdated?: true
 }
@@ -160,7 +163,10 @@ export function launchedBotTurnGiven(launch: {
     folder: launch.folder,
     soul,
     memory,
-    pendingPrompt: rendered === null ? null : { ...launchedHomeKeys, memoryText: rendered },
+    pendingPrompt:
+      rendered === null
+        ? null
+        : { ...launchedHomeKeys, memoryText: rendered, rules: botRulesKey(launch.orcaRules) },
     prompt: kept?.prompt ?? null,
     recovery: kept?.recovery ?? null,
     memoryText: delivered
@@ -223,6 +229,9 @@ export function openedBotPrompt(
     prior?.context === context &&
     (opened.source === 'opening' ||
       (prior.files.soul === files.soul && prior.files.memory === files.memory))
+  if (matches && opened.source === 'opening-or-launch') {
+    prior.files.rules = files.rules
+  }
   // Claude and Codex bring back this launch's files; what turns told the chat before them is unknown.
   const returned =
     opened.source === 'opening-or-launch'
