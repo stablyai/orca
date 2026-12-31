@@ -327,10 +327,13 @@ it('stops only the first close over a text that could not be saved', async () =>
   expect(await close()).toBe(false)
   expect(page.soul.current.draft).toBe('mine')
   expect(await close()).toBe(true)
+  act(() => page.soul.current.setDraft('mine, and more'))
+  expect(await close()).toBe(false)
+  expect(await close()).toBe(true)
 
   host.unreachable = false
   expect(await close()).toBe(true)
-  expect(host.disk).toBe('mine')
+  expect(host.disk).toBe('mine, and more')
   host.unreachable = true
   act(() => page.soul.current.setDraft('later'))
   expect(await close()).toBe(false)
