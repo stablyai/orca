@@ -252,11 +252,19 @@ export function readUsageLimitCutDispositionForController(
   deps: UsageLimitContinueDeps,
   cold: UsageLimitColdCuts,
   holds: UsageLimitAccountHolds,
-  attempts: ReadonlyMap<string, UsageLimitContinueAttempt>
+  attempts: ReadonlyMap<string, UsageLimitContinueAttempt>,
+  switching: (id: string, cut: HostUsageLimitCut) => boolean
 ): Promise<UsageLimitCutDisposition> {
   return cold.read(id, true, 'fresh').then((raw) => {
     const record = deps.host.store.getRecord(id)
     const active = activeUsageLimitCut(record, raw)
+    if (
+      active?.signedOut &&
+      (active.turnItemId === turnItemId || active.signedOut.turnItemId === turnItemId) &&
+      switching(id, active)
+    ) {
+      return 'pending'
+    }
     const cut = active && !active.signedOut ? active : null
     const attempt = attempts.get(id)
     return usageLimitCutDisposition({

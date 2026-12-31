@@ -15,6 +15,7 @@ import {
   stampQuestionTakes,
   type MailTaker
 } from '../../../../orchestration/db/messages/mail-taker'
+import { formatUsageLimitResetClock } from '#shared/agent-session/failures/agent-session-usage-limit'
 import { getStructuredAgentSessionHost } from '../../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import type { TurnEndedVerdict } from '../../../../../native-chat/agent-session-wire/structured-agent-session-turn-context'
 import type { StructuredAgentSessionRequestFailure } from '../../../../../native-chat/agent-session-wire/observations/structured-agent-session-request-failures'
@@ -72,22 +73,23 @@ export async function settleBotRequestFailure(
   if (failure.kind === 'refused-send' && (error === null || !submission)) {
     return
   }
-  if (
-    failure.kind === 'turn' &&
-    error?.kind === 'usageLimitReached' &&
-    (await getStructuredAgentSessionHost()?.usageLimitContinue?.awaitLimitSwitch?.(
-      failure.sessionId,
-      failure.id
-    )) === 'moved'
-  ) {
+  const limited = failure.kind === 'turn' && error?.kind === 'usageLimitReached'
+  const notice = limited
+    ? await getStructuredAgentSessionHost()
+        ?.usageLimitContinue?.noticeAt(failure.sessionId, failure.id)
+        .catch(() => undefined)
+    : undefined
+  if (notice === 'moved') {
     return
   }
-  const why = (await continuesAfterUsageLimit(failure.sessionId)) ? 'failed-continues' : 'failed'
-  const text = await failureNamingHostCap(
-    runtime.parts.orchestration.getOrchestrationDb(),
-    failure,
-    error
-  )
+  const continues = limited
+    ? typeof notice === 'number'
+    : await continuesAfterUsageLimit(failure.sessionId)
+  const why = continues ? 'failed-continues' : 'failed'
+  const text =
+    typeof notice === 'number'
+      ? `Usage limit reached. Orca continues at ${formatUsageLimitResetClock(notice)}.`
+      : await failureNamingHostCap(runtime.parts.orchestration.getOrchestrationDb(), failure, error)
   // The reason is mailed to other agents and paired computers, so redact it as worker escalations do.
   const reason = text ? redactFailure(text) : undefined
   noteBotQuestionFailure(failure.sessionId, { requestId: failure.id, why, reason })
