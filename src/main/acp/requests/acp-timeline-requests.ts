@@ -15,7 +15,7 @@ import {
   type AcpDialect,
   type AcpRequestPresentation
 } from '../acp-dialects/acp-dialect'
-import type { ToolCallUpdate } from '../generated/acp-protocol.generated'
+import type { RequestPermissionRequest, ToolCallUpdate } from '../generated/acp-protocol.generated'
 import type { AcpToolTimeline } from '../timeline/acp-tool-timeline'
 import type { AcpSteerReadRequest } from '../turns/acp-steer-read-point'
 import { AcpRpcError } from '../transport/acp-errors'
@@ -40,6 +40,16 @@ export function acpPermissionPresentation(
   if (!request) {
     throw new AcpRpcError(-32602, 'Invalid ACP permission request')
   }
+  return acpPermissionPresentationFromRequest(request, description, call, dialect)
+}
+
+/** Same, for a caller that already parsed the request. */
+export function acpPermissionPresentationFromRequest(
+  request: RequestPermissionRequest,
+  description?: string,
+  call?: () => AgentJournalToolCallItem | undefined,
+  dialect?: AcpDialect
+): AcpRequestPresentation {
   const { options, toolCall: sent } = request
   const command = isPlainRecord(sent.rawInput) ? sent.rawInput.command : undefined
   // OpenCode's title is the command; its arguments say it too, and where it runs.

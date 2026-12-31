@@ -56,6 +56,8 @@ export const AGENT_OWN_FOLDER_ENV = [
   'PRIME_AGENT_SESSION_DIR',
   'QODER_CLI_HOME',
   'QODER_CONFIG_DIR',
+  // Vibe relocates its home; the scanner resolves its session root from VIBE_HOME.
+  'VIBE_HOME',
   'ZCODE_SESSION_DB',
   'ZCODE_SESSION_DB_PATH',
   'ZCODE_STORAGE_DIR'

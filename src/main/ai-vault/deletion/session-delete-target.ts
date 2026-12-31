@@ -1,6 +1,6 @@
 import { basename, dirname, extname, join, relative, resolve } from 'node:path'
 import { isMuseSessionRelativePath } from '#shared/agent-hook-listener/providers/muse/muse-session-log'
-import type { AiVaultAgent } from '../../../shared/ai-vault/contracts/ai-vault-types'
+import type { AiVaultAgent } from '#shared/ai-vault/contracts/ai-vault-types'
 import {
   isAiVaultFileDeletableAgent,
   isAiVaultSyntheticSessionPath,
@@ -9,18 +9,19 @@ import {
   type AiVaultSessionDeleteRemoval,
   type AiVaultSessionDeleteValidationResult,
   type AiVaultSessionDeleteWitness
-} from '../../../shared/ai-vault/contracts/ai-vault-session-deletion'
-import { isGrokLegacySummaryPath } from '../../../shared/ai-vault/session-display/ai-vault-session-log-resource'
-import { hasAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
+} from '#shared/ai-vault/contracts/ai-vault-session-deletion'
+import { isVibeUnifiedSessionPath } from '#shared/ai-vault/session-display/vibe-unified-session-path'
+import { isGrokLegacySummaryPath } from '#shared/ai-vault/session-display/ai-vault-session-log-resource'
+import { hasAppEnvironment } from '#shared/app-lifecycle/app-environment'
 import {
   LOCAL_EXECUTION_HOST_ID,
   normalizeExecutionHostId,
   type ExecutionHostId
-} from '../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import {
   isPathInsideOrEqual,
   normalizeRuntimePathForComparison
-} from '../../../shared/file-access/cross-platform-path'
+} from '#shared/file-access/cross-platform-path'
 import { antigravityChatBrainDir } from '../../antigravity/chat/antigravity-chat-home'
 import {
   antigravitySessionSlotRoots,
@@ -49,6 +50,7 @@ const AI_VAULT_WHOLE_DIRECTORY_DELETE_AGENTS = new Set<AiVaultFileDeletableAgent
   'rovo',
   'grok',
   'cline',
+  'mistral-vibe',
   'muse'
 ])
 
@@ -143,6 +145,11 @@ export function validateAiVaultSessionDeleteTarget(
   }
   // Deletion must accept only paths the scanner could discover.
   if (!isDiscoverableSessionFile(deleteSource, matchedRoot, resolvedPath)) {
+    return rejected(agent, 'undiscoverable-path')
+  }
+
+  // Its subagents' transcripts live in sibling folders that only Vibe's own delete removes.
+  if (agent === 'mistral-vibe' && isVibeUnifiedSessionPath(resolvedPath)) {
     return rejected(agent, 'undiscoverable-path')
   }
 

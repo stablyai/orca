@@ -34,7 +34,8 @@ const AI_VAULT_FILE_DELETABLE_AGENTS = [
   'codebuddy',
   'rovo',
   'grok',
-  'cline'
+  'cline',
+  'mistral-vibe'
 ] as const satisfies readonly AiVaultAgent[]
 
 export type AiVaultFileDeletableAgent = (typeof AI_VAULT_FILE_DELETABLE_AGENTS)[number]

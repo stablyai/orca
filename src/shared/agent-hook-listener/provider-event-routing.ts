@@ -1,3 +1,4 @@
+import { extractVibeToolFields } from './providers/mistral-vibe/vibe-tool-fields'
 import type { AgentHookSource } from './transport/agent-hook-relay'
 import { isKnownHarnessInjectedUserTurnText } from '../agent-session/journal/harness-injected-user-turns'
 import type { ToolSnapshot } from './listener-event'
@@ -90,6 +91,9 @@ export function isNewTurnEvent(source: AgentHookSource, eventName: unknown): boo
         eventName === 'userPromptSubmit' ||
         eventName === 'UserPromptSubmit'
       )
+    case 'mistral-vibe':
+      // Orca installs pre_agent for the main agent only.
+      return eventName === 'pre_agent'
   }
 }
 
@@ -140,6 +144,9 @@ export function isTurnEndEvent(source: AgentHookSource, eventName: unknown): boo
     case 'prime-agent':
       // Why: their done events are status snapshots or milestones that can repeat within one turn.
       return false
+    case 'mistral-vibe':
+      // Orca installs post_agent for the main agent only; a failed turn arrives as a notification.
+      return eventName === 'post_agent'
   }
 }
 
@@ -265,5 +272,7 @@ export function extractToolFields(
       return extractJcodeToolFields(eventName, hookPayload)
     case 'kiro':
       return extractKiroToolFields(eventName, hookPayload)
+    case 'mistral-vibe':
+      return extractVibeToolFields(eventName, hookPayload)
   }
 }

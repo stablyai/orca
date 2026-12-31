@@ -86,6 +86,7 @@ export const BUILT_IN_ACP_REGISTRY_AGENTS: Readonly<Record<string, TuiAgent>> = 
   kimi: 'kimi',
   'kimi-code': 'kimi',
   kiro: 'kiro',
+  'mistral-vibe': 'mistral-vibe',
   opencode: 'opencode',
   'opencode-v2': 'opencode2',
   'qwen-code': 'qwen-code'

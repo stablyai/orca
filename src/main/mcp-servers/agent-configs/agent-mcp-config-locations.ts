@@ -26,7 +26,8 @@ export const MCP_CONFIG_AGENTS = [
   'amp',
   'antigravity',
   'muse',
-  'zcode'
+  'zcode',
+  'mistral-vibe'
 ] as const
 export type McpConfigAgent = (typeof MCP_CONFIG_AGENTS)[number]
 
@@ -125,6 +126,13 @@ async function userFiles(
           : undefined
       return [join(chatHome ?? join(homeDir, '.gemini'), 'config', 'mcp_config.json')]
     }
+    case 'mistral-vibe':
+      return [
+        join(
+          expandLeadingHomePath(envDir(context, 'VIBE_HOME') ?? join(homeDir, '.vibe'), homeDir),
+          'config.toml'
+        )
+      ]
     case 'zcode': {
       const cliDir = join(
         expandLeadingHomePath(
@@ -167,6 +175,8 @@ function projectFiles(agent: McpConfigAgent, projectPath: string): string[] {
       return [join(projectPath, '.cursor', 'mcp.json')]
     case 'droid':
       return [join(projectPath, '.factory', 'mcp.json')]
+    case 'mistral-vibe':
+      return [join(projectPath, '.vibe', 'config.toml')]
     case 'copilot':
     case 'amp':
     case 'antigravity':
@@ -176,7 +186,7 @@ function projectFiles(agent: McpConfigAgent, projectPath: string): string[] {
 }
 
 const formatOf = (agent: McpConfigAgent): AgentMcpConfigLocation['format'] =>
-  agent === 'codex' || agent === 'grok' ? 'toml' : 'json'
+  agent === 'codex' || agent === 'grok' || agent === 'mistral-vibe' ? 'toml' : 'json'
 
 /** The agent's files in `projectPath`'s repo only. */
 export function agentMcpProjectConfigLocations(
@@ -296,6 +306,9 @@ export function agentMcpServerBlocks(
       return [{ path: ['amp.mcpServers'], dialect: 'mcp-json' }]
     case 'zcode':
       return [{ path: ['mcp', 'servers'], dialect: 'mcp-json' }]
+    // Read keyed by name: `parseAgentMcpConfigFile` turns Vibe's `[[mcp_servers]]` list into a table.
+    case 'mistral-vibe':
+      return [{ path: ['mcp_servers'], dialect: 'vibe-toml' }]
     case 'pi':
       return [{ path: ['mcpServers'], dialect: 'pi-json' }]
     case 'copilot':

@@ -31,6 +31,10 @@ const EDIT_ACCEPTING_CHAT_PERMISSION_MODES: AgentChatPermissionModeSupport = {
   modes: ['ask', 'accept-edits', 'full-access']
 }
 
+const VIBE_CHAT_PERMISSION_MODES: AgentChatPermissionModeSupport = {
+  modes: ['ask', 'accept-edits', 'auto', 'full-access']
+}
+
 /** Every agent that has a native chat. */
 export const NATIVE_CHAT_AGENTS = [
   'claude',
@@ -57,6 +61,7 @@ export const NATIVE_CHAT_AGENTS = [
   'cline',
   'devin',
   'codebuddy',
+  'mistral-vibe',
   'muse',
   'dsh',
   'qoder-cn',
@@ -100,6 +105,8 @@ const AGENT_CHAT_PERMISSION_MODES_BY_AGENT: Record<
   devin: CLAUDE_CHAT_PERMISSION_MODES,
   // CodeBuddy's own modes, as Claude Code's: Accept Edits, and Auto has a model review each action.
   codebuddy: CLAUDE_CHAT_PERMISSION_MODES,
+  // Vibe's own modes; the value mapping lives in the launch spec's permissionModeConfig.
+  'mistral-vibe': VIBE_CHAT_PERMISSION_MODES,
   // Muse MSP supports Ask (onRequest, judge off), Auto (promptUnmatched, judge on), and Full access (allowAll).
   muse: ASK_WHEN_NEEDED_CHAT_PERMISSION_MODES,
   dsh: ACP_CHAT_PERMISSION_MODES,

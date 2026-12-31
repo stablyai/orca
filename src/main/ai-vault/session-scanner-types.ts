@@ -74,6 +74,7 @@ export type AiVaultScanOptions = {
   museAccountSessionsDirs?: readonly string[]
   jcodeSessionsDir?: string
   kiroSessionsDir?: string
+  mistralVibeSessionsDir?: string
   kiroV3SessionsDir?: string
   dshSessionsDir?: string
   /** Orca's chat journal database (`agent-session-domain.db`) for embedded sessions lacking native files. */

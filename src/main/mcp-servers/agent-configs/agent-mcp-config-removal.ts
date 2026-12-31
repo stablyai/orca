@@ -7,11 +7,12 @@ import { splitByteOrderMark } from '#shared/text/byte-order-mark'
 import { ConcurrentFileEditError } from '../../filesystem/concurrent-file-edit-guard'
 import {
   agentMcpConfigServersIn,
-  parseAgentMcpConfigText,
+  parseAgentMcpConfigFile,
   valueAtKeyPath,
   type AgentMcpConfigSource
 } from './agent-mcp-config-read'
 import { removeTomlMcpServers } from './toml-mcp-server-removal'
+import { removeTomlMcpServerListEntries } from './toml-mcp-server-list-removal'
 import { removeJsonProperty } from './json-property-removal'
 import { readAgentConfigText, writeAgentConfigIfUnchanged } from './agent-config-file-write'
 import { withClaudeGlobalConfigLock } from '../../claude/configuration/claude-global-config-lock'
@@ -63,7 +64,10 @@ function withoutRemoved(
 function editedText(body: string, sources: readonly AgentMcpConfigSource[]): string | null {
   if (sources[0]?.format === 'toml') {
     const names = new Set(sources.map((source) => source.keyPath[1] ?? ''))
-    return removeTomlMcpServers(body, sources[0].keyPath[0] ?? '', names)
+    const root = sources[0].keyPath[0] ?? ''
+    return sources[0].agent === 'mistral-vibe'
+      ? removeTomlMcpServerListEntries(body, root, names)
+      : removeTomlMcpServers(body, root, names)
   }
   return sources.reduce((text, source) => removeJsonProperty(text, source.keyPath), body)
 }
@@ -99,10 +103,9 @@ function removalFrom(
     throw new AgentMcpConfigEditError('not-editable', path)
   }
   // The splice must leave exactly the parsed config minus these entries.
-  const format = removing[0]!.format
-  const actual = parseAgentMcpConfigText(edited, format)
+  const actual = parseAgentMcpConfigFile(edited, removing[0]!)
   const expected = withoutRemoved(
-    parseAgentMcpConfigText(body, format),
+    parseAgentMcpConfigFile(body, removing[0]!),
     actual,
     removing.map((source) => source.keyPath)
   )

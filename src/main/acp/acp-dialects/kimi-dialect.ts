@@ -2,11 +2,11 @@ import { z } from 'zod'
 import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
 import { isCommandToolName } from '#shared/native-chat/tools/native-chat-tool-activity'
 import { truncateToolDetail } from '#shared/native-chat/tools/native-chat-tool-summary'
-import { sliceAtCodeUnitLimit } from '../../../shared/text/surrogate-safe-text-slice'
 import type { ToolCallUpdate } from '../generated/acp-protocol.generated'
-import { readAcpPermissionRequest } from '../protocol/acp-permission-requests'
-import { acpPermissionPresentation } from '../requests/acp-timeline-requests'
 import type { AcpDialect, AcpDialectNotification, AcpRequestPresentation } from './acp-dialect'
+import { readAcpPermissionRequest } from '../protocol/acp-permission-requests'
+import { acpPermissionPresentationFromRequest } from '../requests/acp-timeline-requests'
+import { approvalRequestPresentation, approvalTextFromToolCall } from './acp-approval-presentation'
 
 const SHELL_FAILURE = /^(?:([\s\S]*)\n)?Command failed with exit code: (-?\d+)\.$/u
 const SHELL_SILENT_SUCCESS = 'Command executed successfully.'
@@ -107,26 +107,21 @@ function normalizeToolUpdate(update: ToolCallUpdate): ToolCallUpdate {
 }
 
 const APPROVAL_ACTION = /^Requesting approval to (.+)$/su
-const ACTION_MAX_CHARS = 512
 
 // Approvals are titled with the bare tool name; the command or path is only in this action line.
 function approvalRequest(method: string, params: unknown): AcpRequestPresentation | undefined {
   const request =
     method === 'session/request_permission' ? readAcpPermissionRequest(params, () => {}) : null
-  const action = request?.toolCall.content
-    ?.map((block) =>
-      block.type === 'content' && block.content.type === 'text'
-        ? APPROVAL_ACTION.exec(block.content.text)?.[1]
-        : undefined
-    )
-    .find((text) => text?.trim())
-  if (!action) {
+  const action = request ? approvalTextFromToolCall(APPROVAL_ACTION, request) : undefined
+  if (!request || !action) {
     return undefined
   }
-  const isCommand = isCommandToolName(request?.toolCall.title ?? '')
-  const about = isCommand ? undefined : sliceAtCodeUnitLimit(action.trim(), ACTION_MAX_CHARS)
-  const presented = acpPermissionPresentation(params, about)
-  if (isCommand && presented.body.kind === 'approval') {
+  if (!isCommandToolName(request.toolCall.title ?? '')) {
+    return approvalRequestPresentation(method, params, () => action)
+  }
+  // A command approval shows the command itself as its detail, not as a description.
+  const presented = acpPermissionPresentationFromRequest(request)
+  if (presented.body.kind === 'approval') {
     presented.body.detail = truncateToolDetail(action)
   }
   return presented

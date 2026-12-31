@@ -112,6 +112,10 @@ function readPaneProviderSession(
   if (source === 'codex' && readString(hookPayload, 'agent_id')) {
     return null
   }
+  // A Vibe subagent runs as a child session that names its parent.
+  if (source === 'mistral-vibe' && readString(hookPayload, 'parent_session_id')) {
+    return null
+  }
   if (source === 'grok' && isGrokSubagentEvent(hookPayload)) {
     // A Grok child's session id is its own; the only child row it emits restates the pane's session.
     const previous = state.lastStatusByPaneKey.get(paneKey)

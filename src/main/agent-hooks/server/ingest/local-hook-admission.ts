@@ -1,4 +1,7 @@
-import type { AgentHookWriteTarget } from '#shared/agent-hook-listener/configuration/agent-hook-consent'
+import {
+  normalizeAgentHookWriteTarget,
+  type AgentHookWriteTarget
+} from '#shared/agent-hook-listener/configuration/agent-hook-consent'
 import { parseHookPayloadForPrefetch } from '#shared/agent-hook-listener/hook-envelope'
 import type { AgentHookSource } from '#shared/agent-hook-listener/transport/agent-hook-relay'
 import { isPlainRecord } from '#shared/validation/plain-record'
@@ -87,6 +90,7 @@ export class LocalHookAdmission {
       return
     }
     const agent = source === 'claude' ? (this.claudeHookAgent(body, paneKey) ?? 'claude') : source
-    this.firstLocalHook(paneKey, agent)
+    // Sources without installable hooks (Mistral Vibe) report no write target.
+    this.firstLocalHook(paneKey, normalizeAgentHookWriteTarget(agent) ?? undefined)
   }
 }

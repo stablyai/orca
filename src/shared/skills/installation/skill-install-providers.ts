@@ -137,8 +137,10 @@ export const SKILL_INSTALL_PROVIDERS = Object.freeze([
   {
     id: 'mistral-vibe',
     displayName: 'Mistral Vibe',
-    globalSegments: null,
-    workspaceSegments: null
+    // Vibe also reads the shared `.agents/skills` roots beside its own `.vibe/skills`.
+    globalSegments: ['.vibe', 'skills'],
+    workspaceSegments: ['.vibe', 'skills'],
+    homeEnv: 'VIBE_HOME'
   },
   {
     id: 'qwen-code',

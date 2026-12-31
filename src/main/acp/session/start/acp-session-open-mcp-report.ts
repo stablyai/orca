@@ -1,6 +1,6 @@
 import type { StructuredAgentSessionProviderOpenInput } from '../../../native-chat/agent-session-wire/startup/structured-agent-session-provider-open-contract'
 import type { InitializeResponse } from '../../generated/acp-protocol.generated'
-import { withAcpSessionOpen } from '../../launch/acp-instructions'
+import { type AcpSessionOpenOptions, withAcpSessionOpen } from '../../launch/acp-session-open'
 import type { AcpStructuredLaunch } from '../../launch/acp-structured-launch-resolution'
 import { acpAgentTakesMcpServer } from '../../protocol/acp-session-setup'
 
@@ -12,7 +12,8 @@ export async function openAcpSessionReportingMcpServers<T>(
   },
   initialized: InitializeResponse,
   cwd: string,
-  open: () => Promise<T>
+  open: () => Promise<T>,
+  options?: AcpSessionOpenOptions
 ): Promise<T> {
   // A kept agent already has its session and servers.
   if (input.connection.kept) {
@@ -22,11 +23,11 @@ export async function openAcpSessionReportingMcpServers<T>(
     .filter((server) => acpAgentTakesMcpServer(server, initialized))
     .map((server) => server.name)
   if (names.length === 0) {
-    return withAcpSessionOpen(input.launch, cwd, open)
+    return withAcpSessionOpen(input.launch, cwd, open, options)
   }
   input.onStartingMcpServers?.(names)
   try {
-    return await withAcpSessionOpen(input.launch, cwd, open)
+    return await withAcpSessionOpen(input.launch, cwd, open, options)
   } finally {
     input.onStartingMcpServers?.([])
   }

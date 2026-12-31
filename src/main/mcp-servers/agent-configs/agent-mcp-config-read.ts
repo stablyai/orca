@@ -82,6 +82,34 @@ export function parseAgentMcpConfigText(
   return parsed === undefined ? {} : record(parsed)
 }
 
+/**
+ * Mistral Vibe lists its servers as `[[mcp_servers]]` entries that each carry a `name`; read them
+ * keyed by that name, as the other agents' tables are. An entry without one isn't listed.
+ */
+function vibeServersByName(parsed: Record<string, unknown>): Record<string, unknown> {
+  const list = parsed.mcp_servers
+  if (!Array.isArray(list)) {
+    return parsed
+  }
+  const byName = new Map<string, unknown>()
+  for (const entry of list) {
+    const name = isPlainRecord(entry) ? entry.name : undefined
+    if (typeof name === 'string' && !byName.has(name)) {
+      byName.set(name, entry)
+    }
+  }
+  return { ...parsed, mcp_servers: Object.fromEntries(byName) }
+}
+
+/** One agent file's parsed top level, with its servers keyed by name; null when it doesn't parse. */
+export function parseAgentMcpConfigFile(
+  text: string,
+  location: Pick<AgentMcpConfigLocation, 'agent' | 'format'>
+): Record<string, unknown> | null {
+  const parsed = parseAgentMcpConfigText(text, location.format)
+  return parsed && location.agent === 'mistral-vibe' ? vibeServersByName(parsed) : parsed
+}
+
 export function valueAtKeyPath(root: unknown, path: readonly string[]): unknown {
   let value = root
   // Why no copy per step: Claude's projects map holds one entry per folder it ever opened.
@@ -101,7 +129,7 @@ export function agentMcpConfigServersIn(
   skipProject: (projectPath: string) => boolean = () => false,
   withOrcaOwned = false
 ): AgentMcpConfigServer[] | null {
-  const parsed = parseAgentMcpConfigText(text, location.format)
+  const parsed = parseAgentMcpConfigFile(text, location)
   if (!parsed) {
     return null
   }
@@ -185,7 +213,7 @@ export async function readAgentProjectMcpServerNames(
   const read = await Promise.all(
     locations.map(async (location) => {
       const text = await readLocationText(location)
-      const parsed = text === null ? null : parseAgentMcpConfigText(text, location.format)
+      const parsed = text === null ? null : parseAgentMcpConfigFile(text, location)
       if (!parsed) {
         if (text !== null) {
           warnUnparsed(location)
@@ -252,7 +280,7 @@ export async function readAgentMcpServerNames(
   const read = await Promise.all(
     locations.map(async (location) => {
       const text = await readLocationText(location, !options.launch)
-      const parsed = text === null ? null : parseAgentMcpConfigText(text, location.format)
+      const parsed = text === null ? null : parseAgentMcpConfigFile(text, location)
       if (!parsed) {
         if (text !== null) {
           warnUnparsed(location)

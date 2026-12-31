@@ -194,7 +194,7 @@ function readEffortMenu(
   dialect: AcpDialect,
   configOptions: SessionConfigOption[]
 ): AgentSessionOptionChoice[] {
-  const effortOption = acpEffortOption(configOptions)
+  const effortOption = acpEffortOption(configOptions, dialect.effortConfigId)
   return effortOption
     ? acpSelectChoices(effortOption).map((choice) => ({
         value: dialect.wireEffortValue
