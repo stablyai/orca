@@ -1,4 +1,6 @@
 import { translate } from '@/i18n/i18n'
+import { outcomeUnknownText } from '@/runtime/errors/ipc-error'
+import { BACKEND_OUTCOME_UNKNOWN_CODE } from '#shared/backend/backend-document-ipc'
 import {
   CODE_HOST_FAILURE_COPY as EN,
   type CodeHostFailureCode
@@ -163,6 +165,9 @@ export function codeHostErrorText(
 export function codeHostErrorText(
   failure: CodeHostFailureLike & { error?: string }
 ): string | undefined {
+  if (failure.errorCode === BACKEND_OUTCOME_UNKNOWN_CODE) {
+    return outcomeUnknownText()
+  }
   if (!isCodeHostFailureCode(failure.errorCode)) {
     return failure.error
   }
