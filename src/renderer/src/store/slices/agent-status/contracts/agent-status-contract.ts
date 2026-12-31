@@ -14,10 +14,7 @@ import type {
   SleepingAgentLaunchConfig
 } from '../../../../../../shared/agent-session/lifecycle/agent-session-resume'
 
-export type AgentStatusWorktreeShutdownReason =
-  | 'manual-sleep'
-  | 'remove-worktree'
-  | 'auto-hibernate-completed-agent'
+export type AgentStatusWorktreeShutdownReason = 'manual-sleep' | 'remove-worktree'
 
 export type AllAgentSessionCaptureMode = 'periodic' | 'quit'
 
