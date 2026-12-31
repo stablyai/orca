@@ -46,6 +46,7 @@ export function publishLinearAccountStatus(
       if (
         !next ||
         next.credentialRevision !== workspace.credentialRevision ||
+        next.credentialError !== workspace.credentialError ||
         next.organizationId !== workspace.organizationId
       ) {
         affected.add(id)

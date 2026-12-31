@@ -6,7 +6,7 @@ import {
   useProviderRuntimeSessionGeneration
 } from '@/runtime/hosts/observations/provider-runtime-context'
 import { recomputeOn } from '@/lib/recompute-on'
-import { hasUsableLinearAccess } from '../../../../../../shared/linear/linear-usable-access'
+import { hasUsableLinearAccess } from '#shared/linear/linear-usable-access'
 import { localPreflightContextKey } from '../../../../runtime/hosts/preflight/local-preflight-context-key'
 
 export type IntegrationStepState = 'active' | 'done' | 'upcoming'

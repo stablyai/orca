@@ -39,8 +39,8 @@ import {
 import { useIntegrationProviderStatusRefresh } from '@/runtime/hosts/observations/use-integration-provider-status-refresh'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import type { LinearConnectionStatus } from '../../../../../../shared/linear/workspace-types'
-import { hasUsableLinearAccess } from '../../../../../../shared/linear/linear-usable-access'
+import type { LinearConnectionStatus } from '#shared/linear/workspace-types'
+import { hasUsableLinearAccess } from '#shared/linear/linear-usable-access'
 import { IntegrationStep } from './connect-integration-step'
 import {
   deriveIntegrationFlowState,

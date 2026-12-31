@@ -122,35 +122,25 @@ async function replaceWorkspaceFile(next: LinearWorkspaceFile): Promise<void> {
   workspaceFileCache.invalidate()
 }
 
-const registryOrderKey = (): string => `${getWorkspaceFilePath()}.registry`
-
 /** Saves whether Linear refused the workspace's API key; writes only when that changed. */
 export async function saveApiKeyRefusal(
   workspaceId: string,
   isRefused: () => Promise<boolean>
 ): Promise<void> {
-  const changedFile = async (): Promise<LinearWorkspaceFile | null> => {
-    const apiKeyRefused = (await isRefused()) ? true : undefined
+  // Compared in order too: an unwritten earlier verdict would make the file look up to date.
+  await inWorkspaceRegistryOrder(async () => {
+    const apiKeyRefused: true | undefined = (await isRefused()) ? true : undefined
     const file = await getWorkspaceFile()
     const saved = file.workspaces.find((workspace) => workspace.id === workspaceId)
-    return !saved || saved.apiKeyRefused === apiKeyRefused
-      ? null
-      : {
-          ...file,
-          workspaces: file.workspaces.map((workspace) =>
-            workspace === saved ? { ...saved, apiKeyRefused } : workspace
-          )
-        }
-  }
-  if (!(await changedFile())) {
-    return
-  }
-  await inCredentialFileOrder(registryOrderKey(), async () => {
-    // The key may have been replaced while this waited.
-    const next = await changedFile()
-    if (next) {
-      await inCredentialFileOrder(getWorkspaceFilePath(), () => replaceWorkspaceFile(next))
+    if (!saved || saved.apiKeyRefused === apiKeyRefused) {
+      return
     }
+    const workspaces = file.workspaces.map((workspace) =>
+      workspace === saved ? { ...saved, apiKeyRefused } : workspace
+    )
+    await inCredentialFileOrder(getWorkspaceFilePath(), () =>
+      replaceWorkspaceFile({ ...file, workspaces })
+    )
   })
 }
 
@@ -287,5 +277,7 @@ export async function resolveWorkspaceId(workspaceId?: string | null): Promise<s
 export function inWorkspaceRegistryOrder<T>(
   run: (upsert: typeof upsertWorkspaceInOrder) => Promise<T>
 ): Promise<T> {
-  return inCredentialFileOrder(registryOrderKey(), () => run(upsertWorkspaceInOrder))
+  return inCredentialFileOrder(`${getWorkspaceFilePath()}.registry`, () =>
+    run(upsertWorkspaceInOrder)
+  )
 }

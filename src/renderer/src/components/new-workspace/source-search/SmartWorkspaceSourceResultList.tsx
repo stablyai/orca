@@ -1,6 +1,7 @@
 import React from 'react'
 import { CircleAlert } from 'lucide-react'
 import { isIntegrationCredentialDecryptionError } from '#shared/secure-storage/integration-credential-errors'
+import { hasUsableLinearAccess } from '#shared/linear/linear-usable-access'
 import { Button } from '@/components/ui/button'
 import { CommandGroup, CommandItem, CommandList } from '@/components/ui/command'
 import { LoadingSpinner } from '@/components/ui/LoadingSpinner'
@@ -147,8 +148,9 @@ export function SmartWorkspaceSourceResultList({
     linearReadError,
     failedSources
   } = model
+  const linearUsable = hasUsableLinearAccess(linearStatus)
   // Why: only the Linear tab speaks for Linear; Smart lists what the other sources return.
-  const visibleLinearReadError = mode === 'linear' ? linearReadError : null
+  const visibleLinearReadError = mode === 'linear' && linearUsable ? linearReadError : null
   const credentialError =
     visibleLinearReadError && isIntegrationCredentialDecryptionError(visibleLinearReadError)
   const failedSourceLabels = failedSources.length
@@ -157,7 +159,7 @@ export function SmartWorkspaceSourceResultList({
         .map(({ label }) => label)
         .join(', ')
     : ''
-  const linearDisconnected = mode === 'linear' && linearStatusChecked && !linearStatus.connected
+  const linearDisconnected = mode === 'linear' && linearStatusChecked && !linearUsable
   const centersMessage = fillsPanel && searchResultRows.length === 0
   const groups = startPage
     ? groupBySource(searchResultRows)

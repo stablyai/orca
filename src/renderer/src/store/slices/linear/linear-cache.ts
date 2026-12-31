@@ -170,7 +170,11 @@ export function shouldRefreshStatusAfterRead(
   status: LinearConnectionStatus
 ): boolean {
   // All-workspace success can hide individual decrypt failures or clear visible credential errors; recheck per-scope evidence.
-  return workspaceId === 'all' || status.credentialError !== undefined
+  return (
+    workspaceId === 'all' ||
+    status.credentialError !== undefined ||
+    status.workspaces?.find(({ id }) => id === workspaceId)?.credentialError !== undefined
+  )
 }
 
 export function linearCollectionCacheKey(

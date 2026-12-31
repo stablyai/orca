@@ -24,7 +24,7 @@ import {
   getWorkspaceTokenProtection
 } from './linear-token-store'
 import { CredentialDecryptionError } from '../../credentials/integration-credential-file'
-import { LINEAR_AUTHENTICATION_ERROR } from '../../../shared/secure-storage/integration-credential-errors'
+import { LINEAR_AUTHENTICATION_ERROR } from '#shared/secure-storage/integration-credential-errors'
 import type {
   LinearConnectionStatus,
   LinearViewer,

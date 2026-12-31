@@ -12,7 +12,7 @@ import { OnboardingInlineCommandTerminal } from './OnboardingInlineCommandTermin
 import { useTranslate } from '@/i18n/use-translate'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 import { appStoreActions } from '@/store/actions'
-import { hasUsableLinearAccess } from '../../../../shared/linear/linear-usable-access'
+import { hasUsableLinearAccess } from '#shared/linear/linear-usable-access'
 
 type GitHubSetupState = 'checking' | 'connected' | 'not-installed' | 'not-authenticated'
 

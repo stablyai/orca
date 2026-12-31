@@ -4,9 +4,10 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { setMainHttpClient } from '../../network/http-client'
-import { LINEAR_REFUSED_WORKSPACES_CLIENT_CAPABILITY } from '../../../shared/linear/linear-client-capabilities'
+import { LINEAR_REFUSED_WORKSPACES_CLIENT_CAPABILITY } from '#shared/linear/linear-client-capabilities'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { RpcDispatcher } from '../../runtime/rpc/dispatcher'
+import { noClientBrowserPages } from '../../runtime/rpc/testing/no-client-browser-pages.test-fixtures'
 import type { RpcDispatchStreamingOptions } from '../../runtime/rpc/dispatch/dispatcher-stream-options'
 
 const home = vi.hoisted(() => ({ dir: '' }))
@@ -20,7 +21,7 @@ const { keepConnectedLinearLogin, readWorkspaceLogin, saveWorkspaceLogin } =
 const { connect, getClients, getStatus, selectWorkspace, testConnection } =
   await import('./linear-account-client')
 const { clearToken } = await import('./linear-token-store')
-const { resetCredentialCaches } = await import('./linear-workspace-registry')
+const { resetCredentialCaches, saveApiKeyRefusal } = await import('./linear-workspace-registry')
 const { RuntimeLinearConnectionCommands } =
   await import('../../runtime/integrations/linear/runtime-linear-connection-commands')
 const { LINEAR_METHODS } = await import('../../runtime/rpc/methods/integrations/linear/linear')
@@ -156,6 +157,30 @@ describe('a saved Linear API key', () => {
     expect((await getStatus()).credentialError).toBeUndefined()
   })
 
+  it.each([1, 2])(
+    'is not left refused on disk by an acceptance that overlaps verdict read %i',
+    async (overlappedRead) => {
+      let refused = true
+      let reads = 0
+      let acceptance: Promise<void> | undefined
+      const accept = (): Promise<void> => {
+        refused = false
+        return saveApiKeyRefusal(WORKSPACE, async () => refused)
+      }
+      await saveApiKeyRefusal(WORKSPACE, async () => {
+        const verdict = refused
+        reads += 1
+        if (reads === overlappedRead) {
+          acceptance = accept()
+        }
+        return verdict
+      })
+      await (acceptance ?? accept())
+      resetCredentialCaches()
+      expect((await getStatus()).credentialError).toBeUndefined()
+    }
+  )
+
   it('gives way to a sign-in made after it was refused', async () => {
     accepted = new Set(['Bearer new'])
     expect(await testConnection(WORKSPACE)).toMatchObject({ ok: false })
@@ -209,9 +234,9 @@ describe('a saved Linear API key', () => {
     expect(await testConnection(WORKSPACE)).toMatchObject({ ok: false })
     const commands = new RuntimeLinearConnectionCommands()
     const dispatcher = new RpcDispatcher({
-      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: these two methods read only the runtime id and the Linear connection commands.
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: these two methods read only the runtime id, the browser routing and the Linear connection commands.
       runtime: Object.assign(commands, {
-        getRuntimeId: () => 'runtime-test'
+        parts: { host: { getRuntimeId: () => 'runtime-test' }, browser: noClientBrowserPages }
       }) as unknown as OrcaRuntimeService,
       methods: LINEAR_METHODS
     })

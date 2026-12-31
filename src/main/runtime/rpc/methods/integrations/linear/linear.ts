@@ -1,7 +1,7 @@
 import { rememberClientWrite } from '../../client-writes/client-write-answers'
 import { defineMethod, type RpcContext } from '../../../core'
 import { assertIntegrationCredentialCaller } from '../../../callers/integration-credential-caller'
-import { LINEAR_REFUSED_WORKSPACES_CLIENT_CAPABILITY } from '../../../../../../shared/linear/linear-client-capabilities'
+import { LINEAR_REFUSED_WORKSPACES_CLIENT_CAPABILITY } from '#shared/linear/linear-client-capabilities'
 import { LINEAR_PROJECT_CREATE_METHOD } from './linear-project-create'
 import { LINEAR_ISSUE_LIST_METHOD, LINEAR_MCP_ISSUE_LIST_METHOD } from './linear-issue-list-method'
 import {
