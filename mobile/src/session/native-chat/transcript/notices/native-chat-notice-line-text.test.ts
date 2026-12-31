@@ -174,9 +174,11 @@ describe('what a phone says about the message above a failed start', () => {
     return projectStructuredAgentSessionMessages(items, [], [submission])
       .map((message, index) => resolveMobileNativeChatRowProps(index, message, lookups))
       .filter(({ message }) => message.role === 'system')
-      .map(({ message, unsentMessage }) =>
-        noticeWords(message.blocks.find(isTextBlock)!, names, unsentMessage, translate)
-      )
+      .map(({ message, unsentMessage }) => {
+        const block = message.blocks.find(isTextBlock)!
+        const { text, details } = noticeWords(block, names, unsentMessage, translate)
+        return { text, details }
+      })
   }
 
   const plain = [{ text: "Claude couldn't start. Send your message to try again." }]

@@ -37,8 +37,8 @@ type MobileNativeChatNotificationRowProps = {
   action?: { label: string; onPress: () => void; disabled?: boolean } | null
   /** Not taken yet, or waiting: the row is quieter. */
   dimmed?: boolean
-  /** A whole sentence that wraps, rather than a line cut to fit. */
-  wraps?: boolean
+  /** A whole sentence that wraps, rather than a line cut to fit. `full`: never cut, even when a tap opens more. */
+  wraps?: boolean | 'full'
   onPress?: () => void
   /** Only beside `onPress`: a row with a long press alone would have no way in by keyboard. */
   onLongPress?: () => void
@@ -130,7 +130,7 @@ export function MobileNativeChatNotificationRow({
           <CountedWords {...{ title, preview, countLabel, dimmed, fontScale }} />
         ) : (
           <Text
-            numberOfLines={wraps ? (onPress ? 3 : undefined) : 1}
+            numberOfLines={wraps ? (onPress && wraps !== 'full' ? 3 : undefined) : 1}
             style={[styles.words, rowType]}
           >
             <Text style={dimmed ? undefined : styles.title}>{title}</Text>

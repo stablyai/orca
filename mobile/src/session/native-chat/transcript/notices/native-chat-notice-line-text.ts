@@ -3,7 +3,11 @@ import {
   type NativeChatBlock,
   type NativeChatTextBlock
 } from '#shared/native-chat/native-chat-types'
-import { readWholeAgentSessionFailureFact } from '#shared/agent-session/failures/agent-session-failure'
+import {
+  readWholeAgentSessionFailureFact,
+  type AgentSessionFailureFact
+} from '#shared/agent-session/failures/agent-session-failure'
+import type { AgentSessionFailureSay } from '#shared/agent-session/failures/agent-session-failure-copy'
 import { commandUnavailableText } from '#shared/agent-session/failures/agent-session-command-refusal-words'
 import { agentSessionFailureSentence } from '#shared/agent-session/failures/agent-session-failure-words'
 import {
@@ -60,43 +64,57 @@ export function noticeWords(
   names: MobileNativeChatNoticeView,
   unsentMessage: 'said' | 'unsaid' | undefined,
   t: Translate
-): { text: string; details?: string } {
-  const say = mobileAgentSessionFailureSay(t)
-  const hostName = names.hostName ?? nativeChatOrcaStopSay(t)('unnamedServer')
+): { text: string; details?: string; startCard?: boolean } {
   const restartFailure = notice.orcaStop ? joinedRestartFailure(notice) : undefined
   if (restartFailure) {
+    const say = mobileAgentSessionFailureSay(t)
+    const hostName = names.hostName ?? nativeChatOrcaStopSay(t)('unnamedServer')
     return {
-      text: noticeLineText(notice, names, t),
+      text: noticeLineText(notice, names, t, undefined),
       details: agentSessionRestartFailureDetails(
         readWholeAgentSessionFailureFact(restartFailure.failure),
         { agentName: names.agentName, hostName },
         say,
         mobileAgentSessionStartNoticeSay(t)
-      )
+      ),
+      startCard: true
     }
   }
-  const failure = readWholeAgentSessionFailureFact(notice.failure)
+  const failure = notice.failure ? readWholeAgentSessionFailureFact(notice.failure) : undefined
+  if (!failure) {
+    return { text: noticeLineText(notice, names, t, undefined) }
+  }
   const { agentName } = names
-  const recorded = failure && recordedStartFailure(notice.text, failure, [agentName])
-  return (
-    (recorded &&
-      agentSessionStartNotice(
-        failure,
-        { agentName, hostName, unsentMessage, command: recorded.command },
-        say,
-        mobileAgentSessionStartNoticeSay(t)
-      )) ?? {
-      text: noticeLineText(notice, names, t),
-      details: agentSessionFailureDetails(failure, say)
-    }
-  )
+  const say = mobileAgentSessionFailureSay(t)
+  const recorded = recordedStartFailure(notice.text, failure, [agentName])
+  const start =
+    recorded &&
+    agentSessionStartNotice(
+      failure,
+      {
+        agentName,
+        hostName: names.hostName ?? nativeChatOrcaStopSay(t)('unnamedServer'),
+        unsentMessage,
+        command: recorded.command
+      },
+      say,
+      mobileAgentSessionStartNoticeSay(t)
+    )
+  return start
+    ? { ...start, startCard: true }
+    : {
+        text: noticeLineText(notice, names, t, failure, say),
+        details: agentSessionFailureDetails(failure, say)
+      }
 }
 
 // The phone always reads its Orca host as remote.
 function noticeLineText(
   notice: NativeChatTextBlock,
   names: MobileNativeChatNoticeView,
-  t: Translate
+  t: Translate,
+  failure: AgentSessionFailureFact | undefined,
+  say?: AgentSessionFailureSay
 ): string {
   if (notice.botContext) {
     return botContextWords(notice.botContext.changed, t)
@@ -109,16 +127,16 @@ function noticeLineText(
     return `${t('chat.tidyUp.tidiedMemory', 'Tidied memory')} · ${changes}`
   }
   if (notice.orcaStop) {
-    const say = nativeChatOrcaStopSay(t)
+    const stopSay = nativeChatOrcaStopSay(t)
     const continued = isContinuedStop(notice)
     const stopped = nativeChatOrcaStopRowText(
       notice.orcaStop.cause,
-      names.hostName ?? say('unnamedServer'),
+      names.hostName ?? stopSay('unnamedServer'),
       {
         continueAvailable: continued || names.continuation?.continueAvailable === true,
         remoteHost: true
       },
-      say
+      stopSay
     )
     return continued
       ? joinSentences([
@@ -139,19 +157,18 @@ function noticeLineText(
     )
   }
   if (notice.tidyUpOff) {
-    const { count, error, failure } = notice.tidyUpOff
+    const { count, error, failure: tidyFailure } = notice.tidyUpOff
     return t('chat.tidyUpOff.turnedOff', TIDY_UP_OFF_NOTE_COPY.turnedOffOther, {
       count,
-      error: botCodedText(error, failure, t),
+      error: botCodedText(error, tidyFailure, t),
       defaultValue_one: TIDY_UP_OFF_NOTE_COPY.turnedOffOne
     })
   }
-  const failure = readWholeAgentSessionFailureFact(notice.failure)
   if (failure?.kind === 'usageLimitReached') {
     return nativeChatUsageLimitText(failure.usageLimit, names.agentName, t)
   }
   if (failure?.kind === 'commandUnavailable') {
-    return commandUnavailableText(notice.text, mobileAgentSessionFailureSay(t))
+    return commandUnavailableText(notice.text, say ?? mobileAgentSessionFailureSay(t))
   }
   // Only reword text fully described by its fact; other host text stays as written.
   const context = { agentName: names.agentName }
@@ -189,7 +206,7 @@ function noticeLineText(
         failure,
         surface,
         { ...context, view: names.view },
-        mobileAgentSessionFailureSay(t)
+        say ?? mobileAgentSessionFailureSay(t)
       )
     : (nativeChatRestartNoteText(notice.text, t) ?? hostCopyStatusRowText(notice, t) ?? notice.text)
 }
