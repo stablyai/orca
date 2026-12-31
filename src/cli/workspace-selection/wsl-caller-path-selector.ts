@@ -1,24 +1,10 @@
-import { HOSTS_BEFORE, isMethodMissing } from '#shared/older-versions/hosts-before'
 import {
   isWslUncPathForCallerLinuxPath,
   isWslUncPathForLinuxMountedPath
 } from '#shared/file-access/wsl-path-aliases'
 import type { RuntimeClient } from '../runtime/client'
 import { getWslCallerDistro } from '../hosts/wsl-caller-distro'
-import { RuntimeClientError, RuntimeRpcFailureError } from '../runtime/connection/types'
-
-async function listFolderPaths(client: RuntimeClient): Promise<string[]> {
-  try {
-    const { result } = await client.call('folderWorkspace.list')
-    return result.folderWorkspaces.map((folder) => folder.folderPath)
-  } catch (error) {
-    // An older host has no folder catalog; its worktrees still translate.
-    if (error instanceof RuntimeRpcFailureError && isMethodMissing(error, HOSTS_BEFORE.v1_4_61)) {
-      return []
-    }
-    throw error
-  }
-}
+import { RuntimeClientError } from '../runtime/connection/types'
 
 /** Resolve Linux selectors to stored UNC paths here, where the caller's distro is known. Worktrees
  * and folder workspaces translate alike; two different stored spellings refuse rather than guess. */
@@ -42,17 +28,19 @@ export async function resolveCallerDistroPathSelector(
   ) {
     return selector
   }
-  const [worktrees, folderPaths] = await Promise.all([
+  const [worktrees, folders] = await Promise.all([
     client.call('worktree.list', { limit: 10_000 }),
-    listFolderPaths(client)
+    client.call('folderWorkspace.list')
   ])
   const matches = [
     ...new Set(
-      [...worktrees.result.worktrees.map((worktree) => worktree.path), ...folderPaths].filter(
-        (path) =>
-          isLinuxMountedPath
-            ? isWslUncPathForLinuxMountedPath(path, linuxPath)
-            : isWslUncPathForCallerLinuxPath(path, linuxPath, callerDistro!)
+      [
+        ...worktrees.result.worktrees.map((worktree) => worktree.path),
+        ...folders.result.folderWorkspaces.map((folder) => folder.folderPath)
+      ].filter((path) =>
+        isLinuxMountedPath
+          ? isWslUncPathForLinuxMountedPath(path, linuxPath)
+          : isWslUncPathForCallerLinuxPath(path, linuxPath, callerDistro!)
       )
     )
   ]

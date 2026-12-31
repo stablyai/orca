@@ -80,6 +80,7 @@ function composer(text: string, scopeKey?: string) {
     textPositions: createPromptTextPositionTracking(),
     scopeKey,
     applyPosition: () => {},
+    readMentionHost: () => undefined,
     onVimModeChange: (value) => {
       mode = value
     }

@@ -1,7 +1,7 @@
 import { lstat } from 'node:fs/promises'
 import * as path from 'node:path'
 import { isBinaryBuffer } from '../../file-preview/binary-buffer'
-import { decodeGitCQuotedPath } from '../paths/git-cquoted-path'
+import { decodeGitCQuotedPath } from '../../text/git-cquoted-path'
 import { DEFAULT_GIT_STATUS_LIMIT } from './git-status-limit'
 import { iterateNulDelimitedFields } from '../commands/nul-delimited-fields'
 import { readNodeFileWithinLimit } from '../../file-content/node-bounded-file-reader'
@@ -11,7 +11,7 @@ export type GitLineStats = { added?: number; removed?: number }
 // Bound untracked line-count reads to avoid exhausting descriptors in large worktrees.
 const UNTRACKED_READ_CONCURRENCY = 8
 // Skip large untracked assets so polling cannot stall the sidebar.
-export const MAX_UNTRACKED_LINE_COUNT_BYTES = 2 * 1024 * 1024
+const MAX_UNTRACKED_LINE_COUNT_BYTES = 2 * 1024 * 1024
 // Hold at least a full capped scan or sequential reads evict everything before the next poll (#8013).
 // 2× leaves headroom for another window/worktree; ~200-byte entries keep memory within a few MB.
 const UNTRACKED_STATS_CACHE_MAX_ENTRIES = 2 * DEFAULT_GIT_STATUS_LIMIT

@@ -1,4 +1,4 @@
-import { isPlainRecord } from '../../../../../shared/validation/plain-record'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 export type PackageSubpathMode = 'import' | 'require'
 const MAX_TARGETS_PER_RULE = 16

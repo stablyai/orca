@@ -1,5 +1,5 @@
 import { session, type Session } from 'electron'
-import type { BrowserSessionProfile } from '../../../../shared/browser/workspaces/browser-workspace-types'
+import type { BrowserSessionProfile } from '#shared/browser/workspaces/browser-workspace-types'
 import { retireProxySessionApplication } from '../../../network/proxy-settings'
 import { withCookieMutationLock } from '../../cookies/mutation/cookie-mutation-lock'
 import {
@@ -79,9 +79,29 @@ export async function retireDeletedBrowserSessionProfile(
       console.warn('[browser-session] Failed to retire route partitions for deleted profile', error)
     }
   })()
+  const partitionDirectoryCleanup = (async () => {
+    try {
+      const [
+        { currentBrowserRoutePartitionBindingFilePath, routePartitionDataRoot },
+        { partitionDirectory },
+        { browserRoutePartitionPendingDeletesPath, queueBrowserRoutePartitionDirectoryDelete }
+      ] = await Promise.all([
+        import('../../routing/partitions/browser-route-partition-binding-runtime'),
+        import('../../routing/partitions/browser-route-partition-storage-lifecycle'),
+        import('../../routing/partitions/browser-route-partition-pending-deletes')
+      ])
+      await queueBrowserRoutePartitionDirectoryDelete(
+        browserRoutePartitionPendingDeletesPath(currentBrowserRoutePartitionBindingFilePath()),
+        partitionDirectory({ partitionDataRoot: routePartitionDataRoot() }, profile.partition)
+      )
+    } catch (error) {
+      console.warn('[browser-session] Failed to queue deleted profile partition directory', error)
+    }
+  })()
   await Promise.all([
     forgetImportRecord,
     routeCleanup,
+    partitionDirectoryCleanup,
     clearDeletedBrowserSessionProfile(profile, pendingCookieRestore, fenced)
   ])
 }

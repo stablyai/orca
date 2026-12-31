@@ -38,7 +38,7 @@ type OrcadFailedStarts = {
   heldBack: string[]
 }
 
-export type OrcadFailedStartNote = { transactionId: string; build: string; reason: string }
+type OrcadFailedStartNote = { transactionId: string; build: string; reason: string }
 
 const filePath = (target: FailedStartsTarget): string =>
   joinRemotePath(target.host, target.remoteHome, RELAY_REMOTE_DIR, FAILED_STARTS_FILENAME)
@@ -141,7 +141,7 @@ export async function clearOrcadFailedStarts(target: FailedStartsTarget): Promis
   )
 }
 
-export type OrcadHeldBuild = { held: 'start-failed'; reason: string } | { held: 'rolled-back' }
+type OrcadHeldBuild = { held: 'start-failed'; reason: string } | { held: 'rolled-back' }
 
 /** Null when a connect may start this build, also when the host's count cannot be read. */
 export async function readOrcadHeldBuild(

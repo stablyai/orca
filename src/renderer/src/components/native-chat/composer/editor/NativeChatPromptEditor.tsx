@@ -28,16 +28,16 @@ import {
 import Placeholder from '@tiptap/extension-placeholder'
 import { BOT_GROUP_DRAFT_SCOPE_PREFIX } from '@/store/native-chat/drafts/native-chat-draft-scope'
 import { useLatestHandler } from '@/lib/use-latest-handler'
-import { NativeChatRoomContext } from '../../native-chat-room-context'
+import { NativeChatLaunchHostContext, NativeChatRoomContext } from '../../native-chat-room-context'
 import { groupMentionSeparators } from '#shared/native-chat/input/composer/dom/group-mention-separators'
 import {
   pastePromptContent,
+  promptMentionContent,
   promptLeafText,
   promptText,
   promptTextPosition,
   promptTextPositions
 } from './native-chat-prompt-document'
-import { promptTextContent } from '@/store/native-chat/drafts/native-chat-prompt-document-text'
 import { toLfPastedText } from '@/lib/clipboard/clipboard-line-endings'
 import type {
   NativeChatComposerInput,
@@ -132,6 +132,8 @@ function NativePromptEditor({
     }
   }
   const addedSlice = useMemo(() => nativeChatAddedSliceProps(scopeKey), [scopeKey])
+  const launchHost = use(NativeChatLaunchHostContext)
+  const readMentionHost = useLatestHandler(() => launchHost)
   const group = scopeKey?.startsWith(BOT_GROUP_DRAFT_SCOPE_PREFIX)
   const room = group ? use(NativeChatRoomContext) : null
   const members = useLatestHandler(() => room?.mentions)
@@ -185,7 +187,10 @@ function NativePromptEditor({
           return false
         }
         const content = editor.schema.nodeFromJSON(
-          promptTextContent(stripNativeChatAddedText(scopeKey, toLfPastedText(text)))
+          promptMentionContent(
+            stripNativeChatAddedText(scopeKey, toLfPastedText(text)),
+            readMentionHost()
+          )
         )
         if (!content) {
           return false
@@ -341,11 +346,12 @@ function NativePromptEditor({
             adopted,
             applyPosition,
             textPositions,
+            readMentionHost,
             historyPaths,
             onVimModeChange
           })
         : null,
-    [editor, scopeKey, applyPosition, textPositions, historyPaths, onVimModeChange]
+    [editor, scopeKey, applyPosition, textPositions, readMentionHost, historyPaths, onVimModeChange]
   )
   useNativeChatPromptEditorHandle(inputRef, editor, input)
   const languagePicker = useNativeChatComposerMarkdown(editor)

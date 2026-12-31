@@ -70,10 +70,14 @@ export function probeInactiveAccount(
   const prevReadAt = host.state.lastReadAt.get(account.id)
   host.state.lastReadAt.set(account.id, Date.now())
   const run = (async (): Promise<InactiveAntigravityProbeOutcome> => {
-    const outcome = await fetchInactiveAntigravityAccountUsage(account, runner, {
-      signal,
-      saveRenewal
-    }).catch(() => null)
+    const read = () =>
+      fetchInactiveAntigravityAccountUsage(account, runner, { signal, saveRenewal })
+    const outcome = await (
+      host.recorder()?.readSavedLogin?.(host.target(), account.id, read) ?? read()
+    ).then(
+      (result) => result ?? { kind: 'skipped' as const },
+      () => null
+    )
     const finishedAt = Date.now()
     if (!outcome) {
       host.state.lastReadAt.set(account.id, finishedAt)

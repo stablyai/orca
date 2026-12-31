@@ -140,7 +140,8 @@ export function useThreadOpening({
       if (thread.untitledChat && host) {
         placeUntitledChat(thread, host, moves)
       }
-      if (thread.unread) {
+      // Showing a terminal's tab reads its bell; its row key is no agent pane to acknowledge.
+      if (thread.unread && !thread.plainTerminal) {
         markThreadRead(thread)
       }
     },

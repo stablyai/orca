@@ -1,6 +1,6 @@
 import { useAppStore } from '@/store/index'
-import { parseRoutableExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
-import { isWslHostRuntimeEnvironment } from '../../../../../../shared/remote-runtime/host-catalog/runtime-environments'
+import { parseRoutableExecutionHostId } from '#shared/execution-host/execution-host'
+import { isWslHostRuntimeEnvironment } from '#shared/remote-runtime/host-catalog/runtime-environments'
 import type { PtyTransport } from '../../pty-transport/pty-transport-types'
 
 function isLocalWslRuntimeEnvironment(runtimeEnvironmentId: string | null | undefined): boolean {

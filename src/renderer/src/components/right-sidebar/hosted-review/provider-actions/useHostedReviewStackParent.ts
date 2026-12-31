@@ -1,10 +1,10 @@
 import { useEffect, useState } from 'react'
-import type { HostedReviewInfo } from '../../../../../../shared/source-control/hosted-review/hosted-review-contracts'
+import type { HostedReviewInfo } from '#shared/source-control/hosted-review/hosted-review-contracts'
 import {
   hostedReviewBaseNeedsRemoteNames,
   normalizeHostedReviewBaseRef,
   normalizeHostedReviewHeadRef
-} from '../../../../../../shared/source-control/hosted-review/hosted-review-refs'
+} from '#shared/source-control/hosted-review/hosted-review-refs'
 
 export type HostedReviewStackParent = Pick<HostedReviewInfo, 'number' | 'url'>
 

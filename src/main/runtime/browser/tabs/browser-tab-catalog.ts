@@ -2,7 +2,8 @@ import { toWireWorkspaceId } from '../../session-tabs/person/person-workspace-ta
 import type { RuntimeBrowserClientPage } from '../client-pages/runtime-browser-page-registry'
 import type { BrowserTabListResult } from '#shared/browser/runtime/runtime-browser-contracts'
 import { browserSessionRegistry } from '../../../browser/sessions/profiles/browser-session-registry'
-import { mergeBrowserTabListing } from './browser-tab-listing'
+import { mergeBrowserTabListing, shownPageIds } from './browser-tab-listing'
+import { markUserCurrentTabs } from '../agent-tabs/user-current-tab'
 import { resolveBrowserPageAlias } from './browser-page-alias'
 import { BrowserError } from '../../../browser/browser-error'
 import { browserManager } from '../../../browser/guest-lifecycle/manager/browser-manager'
@@ -74,7 +75,12 @@ export class RuntimeBrowserTabCatalog {
       !clientPageActive && bridge && typeof bridge.getRoutedPageId === 'function'
         ? bridge.getRoutedPageId(worktreeId)
         : null
-    return mergeBrowserTabListing({ tabBar, liveTabs, clientTabs, routedPageId })
+    const pages = this.host.getRuntimeBrowserPageRegistry()
+    return markUserCurrentTabs(
+      mergeBrowserTabListing({ tabBar, liveTabs, clientTabs, routedPageId }),
+      [bridge?.personPick, (id) => pages.personPick(id)],
+      shownPageIds(rawTabBar)
+    )
   }
 
   async assertClientPageWorkspace(

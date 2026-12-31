@@ -32,7 +32,7 @@ type IdentityRow = Pick<
   Partial<Pick<Worktree, (typeof HOSTED_REVIEW_LINK_KEYS)[number]>>
 
 /** A row from a scan that reached a verdict, with the git run (scan-cache entry) it came from. */
-export type ScannedIdentityRow = IdentityRow & { gitRun: object | null }
+type ScannedIdentityRow = IdentityRow & { gitRun: object | null }
 
 type Observed = {
   instanceId: string
@@ -44,7 +44,7 @@ type Observed = {
   owner: HostedReviewOwner | undefined
 }
 
-export type HostedReviewLinkClear = {
+type HostedReviewLinkClear = {
   target: HostWorktreeTarget
   updates: HostedReviewClearUpdates
 }

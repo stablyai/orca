@@ -9,7 +9,11 @@ import Database from '../../sqlite/sync-database'
 import { SqliteIdleShrinkTimer } from '../../sqlite/row-cache/sqlite-idle-shrink-timer'
 import { journalSqlSourceFailure } from './journal-sql-failure'
 import { journalSqlStorageFailure } from './sql-writer/journal-sql-full-disk'
-import type { JournalSqlReaderRequest, JournalSqlReaderReply } from './journal-sql-reader-protocol'
+import type {
+  JournalSqlReaderClose,
+  JournalSqlReaderRequest,
+  JournalSqlReaderReply
+} from './journal-sql-reader-protocol'
 import { prepareJournalDomainImport, type JournalDomainImport } from './journal-domain-import'
 import { readJournalSqlDatabase } from './chat-reads/journal-sql-database-read'
 import { readJournalSqlFindTexts, readJournalSqlPoint } from './journal-sql-point-read'
@@ -22,7 +26,11 @@ import * as WorkerLedger from '../../worker-threads/worker-send-ledger'
 import { settleJournalLazyOutputs } from './output/journal-stored-output'
 import { measureJournalReaderReply } from './sql-reader/journal-sql-reader-reply-limit'
 import * as ReplyCredit from './sql-reader/journal-sql-reader-reply-credit'
-import { SlowSnapshotTimer } from './sql-reader/journal-read-snapshot-span'
+import {
+  JOURNAL_READ_SNAPSHOT_SLOW_MS,
+  SlowSnapshotTimer,
+  timedSqliteStatement
+} from './sql-reader/journal-read-snapshot-span'
 import { JournalSqlReaderWalGap } from './sql-reader/journal-sql-reader-wal-gap'
 
 WorkerLedger.installWorkerSendLedger('orca-journal-sql-reader')
@@ -118,9 +126,14 @@ try {
   port.close()
 }
 let pendingCount = 0
-port.on('message', ({ id, operation }: JournalSqlReaderRequest) => {
-  pendingCount += 1
+port.on('message', (message: JournalSqlReaderRequest | JournalSqlReaderClose) => {
   idleShrink.clear()
+  if ('type' in message) {
+    void requests.then(closeReader)
+    return
+  }
+  const { id, operation } = message
+  pendingCount += 1
   requests = requests
     .then(() => handle(id, operation))
     .catch(() => {})
@@ -156,6 +169,34 @@ async function handle(id: number, operation: JournalSqlReaderRequest['operation'
     }
     if (!fork && operation.kind !== 'conversion-release') {
       await walGap.wait()
+    }
+    // A staged export releases each read transaction before formatting and file writes.
+    if (
+      operation.kind === 'point' &&
+      operation.request.operation.kind === 'continuation-transcript'
+    ) {
+      const { stageContinuationTranscript } =
+        await import('../conversation-context/agent-session-continuation-transcript')
+      let longest = 0
+      const transcript = await stageContinuationTranscript(
+        db,
+        operation.request.sessionId,
+        operation.request.operation.input,
+        (source, request) =>
+          timedSqliteStatement(
+            (ms) => {
+              longest = Math.max(longest, ms)
+            },
+            () => readJournalSqlPoint(source, request)
+          )
+      )
+      reply({
+        type: 'point',
+        id,
+        result: { kind: 'continuation-transcript', transcript },
+        ...(longest >= JOURNAL_READ_SNAPSHOT_SLOW_MS ? { snapshotMs: longest } : {})
+      })
+      return
     }
     snapshotTimer.start(operation)
     switch (operation.kind) {
@@ -284,14 +325,8 @@ async function handle(id: number, operation: JournalSqlReaderRequest['operation'
       }
     }
     if (retire) {
-      idleShrink.clear()
       reply({ type: 'failed', error: journalSqlStorageFailure(error, databaseDirectory) })
-      closeOriginal()
-      try {
-        db?.close()
-      } catch {}
-      db = undefined
-      port.close()
+      closeReader()
       return
     }
     const failed =
@@ -300,6 +335,16 @@ async function handle(id: number, operation: JournalSqlReaderRequest['operation'
         : journalSqlStorageFailure(error, databaseDirectory)
     reply({ type: 'failed', id, error: failed })
   }
+}
+
+function closeReader(): void {
+  idleShrink.clear()
+  closeOriginal()
+  try {
+    db?.close()
+  } catch {}
+  db = undefined
+  port.close()
 }
 
 function closeOriginal(): void {

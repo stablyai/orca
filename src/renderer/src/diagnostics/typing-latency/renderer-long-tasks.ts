@@ -24,16 +24,16 @@ export type LongTaskEchoSample = Pick<
   | 'parseToPaintMs'
 >
 
-export type RendererLongTaskSource = 'long-animation-frame' | 'longtask' | 'unavailable'
+type RendererLongTaskSource = 'long-animation-frame' | 'longtask' | 'unavailable'
 
-export type RendererLongTaskScript = {
+type RendererLongTaskScript = {
   durationMs: number
   invoker: string
   sourceFunctionName: string
   sourceURL: string
 }
 
-export type RendererLongTask = {
+type RendererLongTask = {
   startTime: number
   durationMs: number
   blockingDurationMs: number | null

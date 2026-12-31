@@ -25,7 +25,7 @@ import {
 } from '../browser-team-policy'
 import { retainLocalGoogleCookieClearTarget } from '../cookies/browser-google-cookie-clear-target'
 import { importCookieFileContent, parseCookieFile } from '../cookies/imports/import-cookie-file'
-import { countImportableCookieSites } from '../cookies/imports/import-validated-cookies'
+import { previewCookieFile } from '../cookies/imports/import-validated-cookies'
 import { browserSessionRegistry } from '../sessions/profiles/browser-session-registry'
 import { retainImportSelection } from './browser-import-selection'
 import { cookieCategoryResult } from './browser-data-import-categories'
@@ -36,6 +36,7 @@ type FileGrant = {
   kind: BrowserImportFileKind
   path: string
   digest: string
+  cookiesExpireAt?: number
   release: () => void
 }
 
@@ -57,13 +58,18 @@ async function readExport(path: string, kind: BrowserImportFileKind) {
   }
 }
 
-function previewCount(kind: BrowserImportFileKind, text: string): number {
+function previewFile(
+  kind: BrowserImportFileKind,
+  text: string
+): { count: number; cookiesExpireAt?: number } {
   if (kind === 'passwords') {
     const csv = parseBrowserPasswordCsv(text)
-    return csv.rows.filter((row) => row.password && toBrowserPasswordOrigin(row.url)).length
+    return {
+      count: csv.rows.filter((row) => row.password && toBrowserPasswordOrigin(row.url)).length
+    }
   }
   const cookies = parseCookieFile(text)
-  return cookies.ok ? countImportableCookieSites(cookies.validated) : 0
+  return cookies.ok ? previewCookieFile(cookies.validated) : { count: 0 }
 }
 
 // Retain neither the export's contents nor a renderer-supplied path between review and import.
@@ -88,7 +94,7 @@ export async function selectImportFile(
     if (signal.aborted || owner.isDestroyed()) {
       return { status: 'canceled' }
     }
-    const count = previewCount(kind, text)
+    const { count, cookiesExpireAt } = previewFile(kind, text)
     if (!count) {
       return { status: 'invalid', name }
     }
@@ -100,7 +106,7 @@ export async function selectImportFile(
       }
     }
     const release = retainImportSelection(owner, [id], () => grants.delete(id))
-    grants.set(id, { id, profileId, path, kind, digest, release })
+    grants.set(id, { id, profileId, path, kind, digest, cookiesExpireAt, release })
     files.set(owner, grants)
     return { status: 'selected', file: { id, kind, name, count } }
   } catch (error) {
@@ -164,6 +170,21 @@ export async function importSelectedFile(
   const imported = await importCookieFileContent(source.text, profile.partition, { signal }).catch(
     () => browserCookieImportFailure('importFailed', { browser: result.browserLabel })
   )
+  // Invalid pairs count as rejected writes even if the last usable cookie expired.
+  if (
+    imported.ok &&
+    imported.summary.importedCookies === 0 &&
+    (!imported.summary.writeRejectedCookies || (grant.cookiesExpireAt ?? Infinity) <= Date.now())
+  ) {
+    grant.release()
+    return {
+      ...expired,
+      reason: t(
+        'browser.import.files.cookiesExpired',
+        'These cookies have expired. Export a new file and try again.'
+      )
+    }
+  }
   const receipt = imported.ok
     ? retainLocalGoogleCookieClearTarget(imported, profile, profileId)
     : imported

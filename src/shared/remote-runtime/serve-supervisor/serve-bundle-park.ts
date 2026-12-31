@@ -53,7 +53,7 @@ function writeJsonAtomic(path: string, value: unknown): void {
 /** Cap coordination JSON reads so oversized or adversarial files never stall startup or supervisors. */
 export const MAX_COORDINATION_JSON_BYTES = 64 * 1024
 
-export function readBoundedRegularFileUtf8Sync(
+function readBoundedRegularFileUtf8Sync(
   filePath: string,
   maxBytes = MAX_COORDINATION_JSON_BYTES
 ): string | null {

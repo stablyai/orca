@@ -62,6 +62,12 @@ const EXT_TO_LANGUAGE: Record<string, string> = {
   '.shproj': 'xml',
   '.wixproj': 'xml',
   '.proj': 'xml',
+  '.dbproj': 'xml',
+  '.sqlproj': 'xml',
+  '.projitems': 'xml',
+  '.resw': 'xml',
+  '.csdef': 'xml',
+  '.cscfg': 'xml',
   '.slnx': 'xml',
   '.nuspec': 'xml',
   '.pubxml': 'xml',
@@ -169,7 +175,7 @@ const EXT_TO_LANGUAGE: Record<string, string> = {
   '.tf': 'hcl',
   '.hcl': 'hcl',
   '.abap': 'abap',
-  '.prisma': 'graphql',
+  '.prisma': 'prisma',
   '.csv': 'csv',
   '.tsv': 'tsv'
 }

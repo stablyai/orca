@@ -15,7 +15,7 @@ import {
 
 /** Keep actionable host status inline and announce updates politely without taking focus. */
 
-export function automationHostLoadSummaryMessage(
+function automationHostLoadSummaryMessage(
   failedHostCount: number,
   totalHostCount: number
 ): string | null {

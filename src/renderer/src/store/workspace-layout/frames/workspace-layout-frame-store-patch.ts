@@ -5,10 +5,10 @@ import {
 } from '@/runtime/workspace-layout/intents/layout-owner-pending-tabs'
 // Patch framed workspaces, reusing equal objects to avoid rerenders and retaining window-owned terminal/editor/page state.
 
-import { omitStoredFields } from '../../../../../shared/workspace-layout/persistence/stored-record-fields'
-import { BROWSER_TAB_LAYOUT_FIELDS } from '../../../../../shared/workspace-layout/persistence/workspace-layout-beside'
-import { sameJson } from '../../../../../shared/workspace-layout/persistence/workspace-layout-load-report'
-import type { TerminalTab } from '../../../../../shared/workspace-layout/terminal-tab-types'
+import { omitStoredFields } from '#shared/workspace-layout/persistence/stored-record-fields'
+import { BROWSER_TAB_LAYOUT_FIELDS } from '#shared/workspace-layout/persistence/workspace-layout-beside'
+import { sameJson } from '#shared/workspace-layout/persistence/workspace-layout-load-report'
+import type { TerminalTab } from '#shared/workspace-layout/terminal-tab-types'
 import {
   draftToRecover,
   textOfClosedTab,
@@ -232,7 +232,12 @@ export function buildLayoutFrameStorePatch(
         builtFileById ??= new Map(built.openFiles.map((entry) => [entry.id, entry]))
         const builtFile = builtFileById.get(file.id)
         if (builtFile !== undefined && builtFile.isUntitled !== true) {
-          keptFiles.push({ ...file, isUntitled: undefined, deleteUntouchedOnClose: undefined })
+          keptFiles.push({
+            ...file,
+            isUntitled: undefined,
+            deleteUntouchedOnClose: undefined,
+            newlyCreatedUntitled: undefined
+          })
           continue
         }
       }

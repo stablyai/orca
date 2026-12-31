@@ -29,7 +29,7 @@ const NO_HARDWARE_ADDRESS = '00:00:00:00:00:00'
  * custom name; real Wi-Fi and Ethernet adapters always have one. Windows TUN adapters can hold the
  * default route, so route evidence alone would advertise them.
  */
-export function isTunnelPairingInterface(name: string, mac: string): boolean {
+function isTunnelPairingInterface(name: string, mac: string): boolean {
   return mac === NO_HARDWARE_ADDRESS || TUNNEL_INTERFACE_NAME_PATTERN.test(name)
 }
 

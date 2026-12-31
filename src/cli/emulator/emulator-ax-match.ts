@@ -15,7 +15,7 @@ type AxNode = {
   truncated?: boolean
 }
 
-export type AxMatch = { x: number; y: number; enabled: boolean }
+type AxMatch = { x: number; y: number; enabled: boolean }
 
 type LabelTest = (nodeLabel: string) => boolean
 

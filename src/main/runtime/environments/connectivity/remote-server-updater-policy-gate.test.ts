@@ -19,7 +19,7 @@ vi.mock('../../../updater/linux-package/linux-update-package-type', () => ({
   getLinuxPackageType: () => 'non-root'
 }))
 // The host under test self-updates; a Linux runner has no $APPIMAGE of its own.
-vi.mock('../../../updater/linux-package/appimage-runtime-identity', () => ({
+vi.mock('../../../cli/appimage/appimage-runtime-identity', () => ({
   hasAppImagePathEnvironment: () => true
 }))
 
