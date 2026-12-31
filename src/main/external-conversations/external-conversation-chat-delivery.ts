@@ -74,6 +74,12 @@ export function linkedChat(worktreeId: string, link: ExternalConversationLink): 
   }
 }
 
+/** The chat with the Slack place that only the message's own ref names. */
+const linkTarget = (key: ConversationKey, chat: LinkableChat, { asker }: ConnectorMessage) => {
+  const place = chat.slackPlace ? null : opaqueSlackPlaceFromRef(key, asker?.messageRef)
+  return place ? { ...chat, slackPlace: place } : chat
+}
+
 export class ChatDeliveries {
   // Chats sent a delivery since their last turn ended; that turn is the delivery's, not Orca-typed.
   private readonly delivered = new Set<string>()
@@ -217,6 +223,11 @@ export class ChatDeliveries {
     }
   }
 
+  /** Links a command's chat as its first message would: no send does it, and the next message needs it. */
+  linkCommand(key: ConversationKey, chat: LinkableChat, message: ConnectorMessage): void {
+    this.link(key, linkTarget(key, chat, message), '', message.asker)
+  }
+
   /** Linked once the chat takes the message, so a refused one never takes a shared chat's replies. */
   async deliver(
     chats: ConversationChatHost | undefined,
@@ -255,8 +266,7 @@ export class ChatDeliveries {
         sent = undefined
       }
     }
-    const place = chat.slackPlace ? null : opaqueSlackPlaceFromRef(key, delivery.asker?.messageRef)
-    const target = place ? { ...chat, slackPlace: place } : chat
+    const target = linkTarget(key, chat, delivery)
     const outcome = await deliverToChat((await chats?.ensure()) ?? null, chatLink(key, target), {
       ...delivery,
       ...(target.botSwitch ? { resolveSwitch: target.botSwitch.resolve } : {}),

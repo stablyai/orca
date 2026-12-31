@@ -1,4 +1,5 @@
 // Words Orca acts on itself when a person sends them alone in their direct message with a bot.
+import { createHash } from 'node:crypto'
 import { agentSessionConversationCommandFields } from '#shared/agent-session/conversation-context/agent-session-conversation-command'
 import {
   agentSessionWriteNoticeParts,
@@ -9,7 +10,10 @@ import {
   AGENT_SESSION_WRITE_NOTICE_COPY,
   type AgentSessionWriteNoticePart
 } from '#shared/agent-session/failures/agent-session-write-notice-copy'
+import { STRUCTURED_COMPOSER_FAILURE_COPY } from '#shared/agent-session/failures/structured-agent-session-composer-failure'
 import { structuredAgentSessionCommandWriteRefusalCause } from '#shared/agent-session/failures/structured-agent-session-command-refusal-cause'
+import { createStructuredAgentSessionOperationId } from '#shared/agent-session/lifecycle/operations/structured-agent-session-mutation'
+import { CHAT_GONE_REFUSAL } from '#shared/connectors/connector-cloud-contract'
 import { heldConversationCommandParts } from '#shared/native-chat/input/commands/structured-conversation-command-hold'
 import { NATIVE_CHAT_NOTICE_COPY } from '#shared/native-chat/transcript/notices/native-chat-notice'
 import { formatAgentTypeLabel } from '#shared/agent-status/presentation/agent-type-label'
@@ -40,7 +44,7 @@ export function directCommandOf(
   { source, externalId }: ConversationKey,
   message: Partial<ConnectorMessage>
 ) {
-  const { asker, reply, images, notAnAnswer } = message
+  const { asker, images, notAnAnswer } = message
   const main =
     source === 'slack'
       ? isSlackDirectMessage({
@@ -53,8 +57,7 @@ export function directCommandOf(
         : source === 'plugin'
           ? externalId.endsWith(':direct')
           : source !== 'lark' || externalId.endsWith(`:${asker?.place.id}`)
-  // Without the reply outbox Orca has no way to answer it, so the agent reads the words.
-  const ordinary = !asker || !reply || images?.length || notAnAnswer || asker.app || asker.via
+  const ordinary = !asker || images?.length || notAnAnswer || asker.app || asker.via
   if (ordinary) {
     return null
   }
@@ -68,7 +71,7 @@ export function directCommandOf(
 
 // The app's words name its own commands.
 const asTyped = (words: string) =>
-  words.replace(/\/clear\b/g, '!new').replace(/\/(?=compact\b|\{\{command\}\})/g, '!')
+  words.replace(/\/clear\b/g, '!new').replace(/\/(?=compact\b|\{\{(?:command|name)\}\})/g, '!')
 const sayFailure = agentFailureSay((key, english) => asTyped(translateMain(key, english)))
 
 /** Why the chat did not take a command, in the app's words. */
@@ -90,22 +93,54 @@ export const commandRefused = (parts: readonly AgentSessionWriteNoticePart[]): s
 /** Why the chat did not finish `!compact`. */
 export const compactFailed = (failure: AgentSessionFailureFact) =>
   agentSessionFailureSentence(failure, 'row', { command: 'compact' }, sayFailure)
-export const compactUnavailable = (agent: string | undefined) => {
-  const context = agent ? { agentName: formatAgentTypeLabel(agent) } : {}
+const compactUnavailable = (agent: string) => {
+  const context = { agentName: formatAgentTypeLabel(agent) }
   return agentSessionFailureSentence({ kind: 'commandUnavailable' }, 'row', context, sayFailure)
+}
+const takesNoWords = () =>
+  asTyped(
+    translateMain(
+      'components.native-chat.composerErrors.commandTakesNoArguments',
+      STRUCTURED_COMPOSER_FAILURE_COPY.commandTakesNoArguments
+    )
+  ).replace('{{name}}', 'compact')
+
+/** The operation a delivery asks for: the same one when a plugin's inbox sends it again as `id/2`. */
+export const deliveryOperationId = (
+  { source, externalId }: ConversationKey,
+  deliveryId: string
+) => {
+  const first = source === 'plugin' ? deliveryId.split('/', 2).join('/') : deliveryId
+  const digest = createHash('sha256').update(JSON.stringify([source, externalId, first]))
+  return createStructuredAgentSessionOperationId(() => digest.digest('hex').slice(0, 32))
 }
 
 /** `!new` is the app's `/clear`, with its admission: null once cleared, else why not. */
 export async function clearChat(
   chats: ConversationChatHost | undefined,
+  key: ConversationKey,
   sessionId: string,
+  deliveryId: string,
   signal: AbortSignal
 ): Promise<string | Delivery | null> {
   const chat = await chats?.ensure()
-  const fields = agentSessionConversationCommandFields('clear')
-  const mutation = chat && envelope(chat, { sessionId }, 'agentSession.conversationCommand', fields)
-  if (!mutation) {
+  if (!chat) {
     return refused('agent_not_reachable')
+  }
+  const fields = agentSessionConversationCommandFields('clear')
+  // Delivered again, it is the clear it was, which the host then only replays.
+  const id = deliveryOperationId(key, deliveryId)
+  const last = chat.deps.store.getConversation(sessionId)?.conversationCommand?.operationId
+  const operationId = last?.slice(-32) === id.slice(-32) ? last : id
+  const mutation = envelope(
+    chat,
+    { sessionId },
+    'agentSession.conversationCommand',
+    fields,
+    operationId
+  )
+  if (!mutation) {
+    return refused(CHAT_GONE_REFUSAL)
   }
   if (signal.aborted) {
     return refused(refusalOf(signal))
@@ -117,10 +152,14 @@ export async function clearChat(
     if (result.ok) {
       return null
     }
+    if (result.refusal.details?.reason === 'journalStorageFull') {
+      return refused('disk_full')
+    }
     const failure = agentSessionRefusalFailure(result.refusal)
-    // As the composer says it: a question before its turn, and background tasks as pending work.
+    // In the composer's order: background tasks, then a question, then the turn it holds.
     const asks = (await chat.currentWork(sessionId))?.hasActionablePrompt()
-    const hold = asks ? 'prompt' : structuredAgentSessionCommandWriteRefusalCause(failure)
+    const cause = structuredAgentSessionCommandWriteRefusalCause(failure)
+    const hold = chat.hasChildWorkOpen(sessionId) ? 'background' : asks ? 'prompt' : cause
     return commandRefused(
       hold && hold !== 'retry'
         ? heldConversationCommandParts('clear', hold)
@@ -131,13 +170,13 @@ export async function clearChat(
   }
 }
 
-/** What `!compact` runs as; `refused` where the chat's agent can't, null for any other message. */
+/** What `!compact` runs as; the app's words where the chat's agent can't, null for any other message. */
 export async function compactOf(
   chats: ConversationChatHost | undefined,
   key: ConversationKey,
   sessionId: string,
   message: Partial<ConnectorMessage>
-): Promise<'refused' | { instructions?: string } | null> {
+): Promise<string | { instructions?: string } | null> {
   if (directCommandOf(key, message) !== 'compact') {
     return null
   }
@@ -149,10 +188,9 @@ export async function compactOf(
   const can = agents.capabilities(provider)
   const instructions = message.asker!.text.trim().slice('!compact'.length).trim()
   if (!can?.compact) {
-    return 'refused'
+    return compactUnavailable(provider)
   }
-  // An agent that would drop the words reads them as a message.
-  return !instructions ? {} : can.compactInstructions ? { instructions } : null
+  return !instructions ? {} : can.compactInstructions ? { instructions } : takesNoWords()
 }
 
 /** Whether a message is a command its chat takes, so an open question is not answered by it. */

@@ -345,6 +345,33 @@ describe('Local connectors: own DM chats, bot-chat migration, and worker reports
       expect(h.clears).toEqual([chat])
     })
 
+    it('sent by the cloud, never clears the Home chat, nor twice for one delivery', async () => {
+      const { h, linkOf, said } = setup()
+      h.seedLegacyBotChatLink('telegram', DM)
+      const key = { source: 'telegram' as const, externalId: DM }
+      const send = (
+        id: string,
+        reply: { account: string } | undefined = { account: 'telegram:77' }
+      ) => h.seam.send(h.host, key, id, { text: '!new', asker: ownerSays('!new'), reply })
+      // A cloud that takes no notes: refused, and no words for the agent.
+      expect(
+        await h.seam.send(h.host, key, 'd0', { text: '!new', asker: ownerSays('!new') })
+      ).toEqual({ outcome: 'refused', reason: 'agent_not_reachable' })
+      expect(h.clears).toEqual([])
+      const unsaid = vi
+        .spyOn(disconnectReplies, 'enqueueLocalFilledReply')
+        .mockResolvedValueOnce(false)
+      expect(await send('d1')).toMatchObject({ outcome: 'refused' })
+      unsaid.mockRestore()
+      const { sessionId, bot } = linkOf()
+      expect([bot?.kind, sessionId === HOME_CHAT_ID]).toEqual(['bot', false])
+      expect(await send('d1')).toMatchObject({ cleared: true })
+      expect(h.clears).toEqual([sessionId])
+      expect(await said()).toEqual(['Context cleared'])
+      await send('d2')
+      expect(h.clears).toEqual([sessionId, sessionId])
+    })
+
     it('opens the first chat of a direct message, and is an ordinary message anywhere else', async () => {
       const { h, say, linkOf } = setup()
       h.seedLegacyBotChatLink('telegram', DM)
@@ -379,10 +406,6 @@ describe('Local connectors: own DM chats, bot-chat migration, and worker reports
         { ...queued, command: { ...compact, instructions: 'keep the login part' } },
         { ...queued, command: compact, sessionId: linkOf(topic).sessionId }
       ])
-      // An agent that would drop the words reads them as a message.
-      h.can.compactInstructions = false
-      await say('m3', '!compact keep the login part')
-      expect(h.sent.at(-1)?.command).toBeUndefined()
     })
 
     it('says once how each `!compact` went, and keeps nothing of it', async () => {
@@ -562,6 +585,26 @@ describe('Local connectors: own DM chats, bot-chat migration, and worker reports
       expect(await said()).toEqual([CUT])
     })
 
+    it('takes one that a plugin sends again after a restart as the one it was', async () => {
+      const { h } = setup()
+      const key = { source: 'plugin' as const, externalId: 'chat:a1:c1:direct' }
+      const message = { asker: ownerSays('!compact'), reply: { account: 'plugin:a1' } }
+      const target = { kind: 'bot' as const, botId: 'bot-scout' }
+      await h.seam.start(h.host, key, 'c1/m1', {
+        ...message,
+        agent: 'codex',
+        target,
+        prompt: '!compact'
+      })
+      expect(h.sent).toHaveLength(1)
+      h.seam.dispose('connectors_disabled')
+      const restarted = h.openSeam()
+      cleanups.push(() => restarted.dispose('connectors_disabled'))
+      const again = await restarted.send(h.host, key, 'c1/m1/2', { ...message, text: '!compact' })
+      expect(again).toEqual({ outcome: 'accepted', command: true })
+      expect(h.sent).toHaveLength(1)
+    })
+
     it('takes back one the chat could not start and holds, and says so', async () => {
       const { h, say, linkOf, said } = setup()
       await say('m1', '!compact')
@@ -604,17 +647,22 @@ describe('Local connectors: own DM chats, bot-chat migration, and worker reports
       expect(linkOf().compacting).toBeUndefined()
     })
 
-    it('leaves `!compact` with words an agent would drop to the question it answers', async () => {
-      const { h, say } = setup()
+    it('says no to `!compact` with words an agent takes none of, also at an open question', async () => {
+      const { h, say, said } = setup()
       await say('m1', 'long job')
       h.can.compactInstructions = false
       const sent = h.sent.length
       const text = '!compact keep the login part'
+      expect(await say('m3', text)).toEqual({ outcome: 'accepted', answered: true })
+      expect(await said()).toContain('Use !compact without arguments.')
       const place = { kind: 'direct_message' as const, id: '501' }
       const asker = { userId: '501', role: 'owner' as const, place, text, context: [] }
       const key = { source: 'telegram' as const, externalId: DM }
       const meta = { deliveryId: 'm2', asker, reply: { account: 'telegram:77' } }
-      await h.seam.answer(h.host, key, 'q1', { text }, meta)
+      expect(await h.seam.answer(h.host, key, 'q1', { text }, meta)).toEqual({
+        outcome: 'refused',
+        reason: 'prompt_unsupported'
+      })
       expect(h.sent).toHaveLength(sent)
     })
 

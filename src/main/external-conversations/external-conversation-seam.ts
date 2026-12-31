@@ -8,7 +8,6 @@ import {
   answersNothing,
   clearChat,
   cleared,
-  compactUnavailable,
   compactOf,
   directCommandOf,
   sayInOrcasWords
@@ -270,6 +269,8 @@ export class ExternalConversationSeam {
     })
   }
 
+  compacting = (account: string): string[] => this.compactions.pending(account)
+
   /** Its delivery receipts: what an earlier process's received delivery came to (never run again),
    *  and the receipts a batch's later sends settle through (connector-delivery-batches). */
   get receipts(): DeliveryReceipts {
@@ -350,19 +351,22 @@ export class ExternalConversationSeam {
   ): Promise<Delivery> {
     this.linked.set(conversationId(key), { key, worktreeId: chat.worktreeId })
     this.compactions.retry()
-    const compact = chat.bot ? await compactOf(host.chat, key, chat.sessionId, message) : null
+    const command = chat.bot ? directCommandOf(key, message) : null
+    if (command && !message.reply) {
+      return refused('agent_not_reachable')
+    }
+    const compact = command && (await compactOf(host.chat, key, chat.sessionId, message))
     if (compact) {
-      // Linked by no send, and its end and the next message both need the link.
-      this.linkChat(key, { ...chat, account: host.account }, '', message.asker)
+      this.chatDeliveries.linkCommand(key, { ...chat, account: host.account }, message)
       const why =
-        compact === 'refused'
-          ? compactUnavailable(chatHost.sessionProviderOf(host.chat, chat.sessionId))
+        typeof compact === 'string'
+          ? compact
           : await this.compactions.run(key, chat.sessionId, message, signal, compact)
       return typeof why === 'string' ? this.say(key, chat.sessionId, message, why) : why
     }
-    if (chat.bot && directCommandOf(key, message) === 'new') {
-      this.linkChat(key, { ...chat, account: host.account }, '', message.asker)
-      const why = await clearChat(host.chat, chat.sessionId, signal)
+    if (command === 'new') {
+      this.chatDeliveries.linkCommand(key, { ...chat, account: host.account }, message)
+      const why = await clearChat(host.chat, key, chat.sessionId, message.deliveryId, signal)
       return why && typeof why !== 'string'
         ? why
         : this.say(key, chat.sessionId, message, why ?? cleared(), why === null)

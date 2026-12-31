@@ -74,6 +74,7 @@ export function createRealSeamHarness(bot: Bot, onFilled: () => void) {
   // Why the host refuses a chat's `/clear`, the chats it cleared, and what each save and admission did, in order.
   const holds = new Map<string, 'turnActive' | 'promptPending' | 'backgroundTasksRunning'>()
   const clears: string[] = []
+  const lastClear = new Map<string, { operationId: string }>()
   const steps: string[] = []
   const sent: { sessionId: string; command: unknown; delivery?: string }[] = []
   const refusals: AgentSessionWireRefusal[] = []
@@ -198,7 +199,9 @@ export function createRealSeamHarness(bot: Bot, onFilled: () => void) {
     deps: {
       store: {
         getConversation: (id: string) =>
-          sessions.has(id) ? { currentFence: 1, provider: bot.agent } : null
+          sessions.has(id)
+            ? { currentFence: 1, provider: bot.agent, conversationCommand: lastClear.get(id) }
+            : null
       },
       agents: { capabilities: () => can }
     },
@@ -252,7 +255,15 @@ export function createRealSeamHarness(bot: Bot, onFilled: () => void) {
       hasActionablePrompt: () => false,
       actionablePrompts: () => []
     }),
-    conversationCommand: async (_c: unknown, { envelope }: { envelope: { sessionId: string } }) => {
+    hasChildWorkOpen: (id: string) => holds.get(id) === 'backgroundTasksRunning',
+    conversationCommand: async (
+      _c: unknown,
+      { envelope }: { envelope: { sessionId: string; clientOperationId: string } }
+    ) => {
+      const operationId = envelope.clientOperationId
+      if (lastClear.get(envelope.sessionId)?.operationId === operationId) {
+        return { ok: true as const, value: {} }
+      }
       const reason = holds.get(envelope.sessionId)
       if (reason) {
         return {
@@ -261,6 +272,7 @@ export function createRealSeamHarness(bot: Bot, onFilled: () => void) {
         }
       }
       clears.push(envelope.sessionId)
+      lastClear.set(envelope.sessionId, { operationId })
       return { ok: true as const, value: {} }
     },
     readStatusSummary: (id: string) =>

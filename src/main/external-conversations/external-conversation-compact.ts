@@ -25,6 +25,7 @@ import {
   compacted,
   compactFailed,
   commandRefused,
+  deliveryOperationId,
   sayInOrcasWords
 } from './external-conversation-direct-command'
 import type { ExternalConversationSeamDeps } from './external-conversation-host'
@@ -42,12 +43,17 @@ type Entry = NonNullable<ExternalConversationLink['compacting']>[number]
 // A running chat's journal moves with every token.
 const SETTLE_AFTER_MS = 500
 
+const operationOf = (key: ConversationKey, deliveryId: string) =>
+  deliveryOperationId(key, deliveryId).slice(-32)
+
 export class Compactions {
   private readonly watches = new Map<string, () => void>()
   private timer: ReturnType<typeof setTimeout> | null = null
   private moved = false
   private failed = false
   private readonly sending = new Set<string>()
+  /** What an earlier run had begun: a plugin's inbox sends it again, as `id/2`. */
+  private readonly begun: ReadonlySet<string>
 
   constructor(
     private readonly deps: Pick<
@@ -63,7 +69,9 @@ export class Compactions {
       this.follow()
     })
     signal.addEventListener('abort', () => (stopFollowing(), this.unwatch()), { once: true })
-    if (this.owed().length > 0) {
+    const owed = this.owed()
+    this.begun = new Set(owed.map(({ link, entry }) => operationOf(link, entry.deliveryId)))
+    if (owed.length > 0) {
       void deps.chats.ensure().then(
         () => this.follow(),
         () => undefined
@@ -79,6 +87,9 @@ export class Compactions {
     signal: AbortSignal,
     { instructions }: { instructions?: string }
   ): Promise<Delivery | string> {
+    if (this.begun.has(operationOf(key, deliveryId))) {
+      return { outcome: 'accepted', command: true }
+    }
     const chat = await this.deps.chats.ensure()
     const conversation = chat?.deps.store.getConversation(sessionId)
     if (!chat || !conversation) {
@@ -122,6 +133,7 @@ export class Compactions {
       })
       if (outcome.kind === 'refused') {
         this.drop(key, messageId)
+        await this.deps.flush()
         return outcome.refusal.details?.reason === 'journalStorageFull'
           ? refused('disk_full')
           : commandRefused(
@@ -147,6 +159,10 @@ export class Compactions {
       this.later()
     }
   }
+
+  /** The deliveries whose `!compact` still waits or runs: no journal row names them. */
+  readonly pending = (account: string): string[] =>
+    this.owed().flatMap(({ entry }) => (entry.account === account ? [entry.deliveryId] : []))
 
   private readonly host = () => (this.signal.aborted ? null : this.deps.chats.current())
   private readonly follow = (): void => (this.watch(), this.later())

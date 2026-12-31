@@ -49,15 +49,19 @@ export type ConversationChat = StructuredAgentTurnHost &
     | 'conversation'
     | 'observeJournalPublications'
     | 'conversationCommand'
+    | 'hasChildWorkOpen'
   > & {
     mutations: Pick<StructuredAgentSessionHost['mutations'], 'respondToPrompt' | 'cancel'>
     readStatusSummary?: StructuredAgentSessionHost['readStatusSummary']
     willAskAgain?: StructuredAgentSessionHost['willAskAgain']
     deps: {
       store: {
-        getConversation(
-          sessionId: string
-        ): { currentFence: number; provider?: string; asyncQuestionsSkippedThrough?: string } | null
+        getConversation(sessionId: string): {
+          currentFence: number
+          provider?: string
+          asyncQuestionsSkippedThrough?: string
+          conversationCommand?: { operationId: string }
+        } | null
         getRecord?(sessionId: string): ConversationSwitchRecord | null
       }
       agents?: Pick<StructuredAgentSessionHost['deps']['agents'], 'capabilities'>
@@ -244,7 +248,8 @@ export function envelope(
   chat: ConversationChat,
   link: Pick<ExternalConversationLink, 'sessionId'>,
   method: string,
-  fields: Record<string, unknown>
+  fields: Record<string, unknown>,
+  clientOperationId = createStructuredAgentSessionOperationId(randomUUID)
 ): AgentSessionMutationEnvelope | null {
   const conversation = chat.deps.store.getConversation(link.sessionId)
   if (!conversation) {
@@ -252,7 +257,7 @@ export function envelope(
   }
   return {
     sessionId: link.sessionId,
-    clientOperationId: createStructuredAgentSessionOperationId(randomUUID),
+    clientOperationId,
     expectedRuntimeFence: conversation.currentFence,
     payloadFingerprint: computeAgentSessionPayloadFingerprint({
       method,
