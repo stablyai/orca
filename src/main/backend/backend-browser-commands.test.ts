@@ -239,14 +239,21 @@ it('delivers a page removal while browser workspace lookups are saturated', asyn
   }
 })
 
-it('keeps a replacement route after the old core closes late', async () => {
+it('ignores a stale disconnect and finishes a close interrupted by core loss', async () => {
   const { hostedRoute } = await import('../backend-desktop/backend-hosted-browser')
   const { hostedBrowserReady, hostedBrowserDisconnected } =
     await import('../backend-desktop/backend-hosted-browser-control')
+  const closing = Promise.withResolvers<void>()
   function boot(port: number) {
     const { port1, port2 } = new MessageChannel()
     const desktop = new BackendPortRpc(wrap(port1), 'desktop', async () => null)
-    const core = new BackendPortRpc(wrap(port2), 'core', async () => ({ host: '127.0.0.1', port }))
+    const core = new BackendPortRpc(wrap(port2), 'core', async (_, params, signal) => {
+      if (params && typeof params === 'object' && 'op' in params && params.op === 'close') {
+        closing.resolve()
+        await new Promise((resolve) => signal.addEventListener('abort', resolve, { once: true }))
+      }
+      return { host: '127.0.0.1', port }
+    })
     hostedBrowserReady(desktop)
     return () => {
       hostedBrowserDisconnected(desktop)
@@ -274,7 +281,10 @@ it('keeps a replacement route after the old core closes late', async () => {
     await route.reconnect()
     stopFirst()
     expect(endpoint.port).toBe(4102)
-    await route.close()
+    const closed = route.close()
+    await closing.promise
+    stopNext()
+    await closed
   } finally {
     stopNext?.()
     stopFirst()

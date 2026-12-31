@@ -1,3 +1,4 @@
+import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
 import type { HostedServer } from '#shared/backend/backend-hosted-browser'
 import type { BrowserNetworkExecutionHost } from '#shared/browser/client-hosting/browser-network-execution-host'
 import type { BrowserHostLeaseAuthority } from '#shared/browser/client-hosting/browser-client-host-protocol'
@@ -25,12 +26,10 @@ export function hostedLease({ environmentId, pairingRevision }: HostedServer) {
       lost: () => callbacks.onClose?.(),
       async receive(event) {
         await ready.promise
-        if (!handle.live()) {
+        if (!handle.live() || event.op === 'tunnel' || event.op === 'unavailable') {
           return
         }
         switch (event.op) {
-          case 'unavailable':
-            return
           case 'response':
             return callbacks.onResponse(event.response)
           case 'error':
@@ -98,10 +97,18 @@ export function hostedRoute(
   let generation = 0
   let closed = false
   let cut: Promise<void> | undefined
+  let tunnel: PromiseWithResolvers<boolean> | undefined
   const sessions = new Map<Electron.Session, (() => void) | undefined>()
 
-  function disconnect() {
+  function suspend() {
+    generation++
     pending = undefined
+    tunnel?.resolve(false)
+    tunnel = undefined
+  }
+
+  function disconnect() {
+    suspend()
     address = undefined
     handle = undefined
     // TURN skips webRequest. Switch to port zero before closing any connections that slipped through.
@@ -121,8 +128,7 @@ export function hostedRoute(
   async function close() {
     closed = true
     const owner = handle
-    pending = undefined
-    if (sessions.size && owner) {
+    if (owner) {
       disconnect()
     }
     try {
@@ -141,13 +147,16 @@ export function hostedRoute(
     const owner = (handle ??= openHostedHandle({
       lost: disconnect,
       receive(event) {
-        if (event.op === 'closed') {
+        if (event.op === 'tunnel') {
+          tunnel?.resolve(event.ready)
+          tunnel = event.ready ? undefined : Promise.withResolvers<boolean>()
+          if (tunnel) {
+            tunnel.promise = withTimeout(tunnel.promise, 15_000, false)
+          }
+        } else if (event.op === 'unavailable' || event.op === 'closed') {
           void close().catch(() => {})
-        }
-        if (event.op === 'unavailable' || event.op === 'closed') {
           unavailable(new Error(event.op === 'closed' ? 'Browser route closed' : event.message))
         }
-        return false
       }
     }))
     let next: Address
@@ -188,17 +197,26 @@ export function hostedRoute(
     return next
   }
 
-  function start() {
-    if (!pending) {
-      const opening = connect().catch((error: unknown) => {
-        if (pending === opening) {
-          pending = undefined
-        }
-        throw error
-      })
-      pending = opening
+  async function start() {
+    const opening = (pending ??= connect())
+    let result: Address
+    try {
+      result = await opening
+    } catch (error) {
+      if (pending === opening) {
+        pending = undefined
+      }
+      throw error
     }
-    return pending
+    while (tunnel) {
+      if (!(await tunnel.promise)) {
+        throw new Error('Browser tunnel unavailable')
+      }
+    }
+    if (pending !== opening) {
+      throw new Error('Browser route superseded')
+    }
+    return result
   }
   return {
     start,
@@ -219,11 +237,7 @@ export function hostedRoute(
         }
       }
     },
-    suspend() {
-      generation++
-      address = undefined
-      pending = undefined
-    },
+    suspend,
     close
   }
 }

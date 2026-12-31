@@ -24,7 +24,8 @@ import { linkTeammateView } from '../runtime/environments/teammate-view/teammate
 type Handle = {
   environmentId: string
   abort: AbortController
-  stop: () => void
+  offRemoval(): void
+  offGeneration(): void
   subscription?: RemoteRuntimeTransportSubscription
   route?: PairedRuntimeBrowserNetworkRoute
 }
@@ -37,7 +38,8 @@ export function createHostedBrowserSockets(root: string, control: BackendPortRpc
       return
     }
     handles.delete(id)
-    handle.stop()
+    handle.offRemoval()
+    handle.offGeneration()
     handle.abort.abort()
     if (handle.subscription) {
       for (const other of handles.values()) {
@@ -103,18 +105,16 @@ export function createHostedBrowserSockets(root: string, control: BackendPortRpc
     }
     const { environmentId } = call
     const abort = new AbortController()
-    const send = (event: HostedEvent) => control.call(HOSTED_BROWSER_EVENT, event, abort.signal)
+    const cancel = () => void close(id).catch(() => {})
     const notify = (event: HostedEvent) => {
-      void send(event)
-        .catch(() => close(id))
-        .catch(() => {})
+      void control.call(HOSTED_BROWSER_EVENT, event, abort.signal).catch(cancel)
     }
     // First control connection after restart also advances transport generation, without retiring the pairing.
     const incarnation = getRuntimeEnvironmentCapabilityIncarnation(environmentId)
     const retire = (removed: string) => {
       if (removed === environmentId) {
         void control.call(HOSTED_BROWSER_EVENT, { id, op: 'closed' }).catch(() => {})
-        void close(id).catch(() => {})
+        cancel()
       }
     }
     const offRemoval = onRuntimeEnvironmentRemoved(retire)
@@ -127,20 +127,13 @@ export function createHostedBrowserSockets(root: string, control: BackendPortRpc
         retire(retired)
       }
     })
-    const handle: Handle = {
-      environmentId,
-      abort,
-      stop() {
-        offRemoval()
-        offGeneration()
-      }
-    }
+    const handle: Handle = { environmentId, abort, offRemoval, offGeneration }
     handles.set(id, handle)
-    const cancel = () => void close(id).catch(() => {})
     signal.addEventListener('abort', cancel, { once: true })
     try {
       signal.throwIfAborted()
       if (call.op === 'route') {
+        let ready = true
         const route = new PairedRuntimeBrowserNetworkRoute({
           environmentId,
           connection: () => resolve(call, abort.signal),
@@ -148,6 +141,12 @@ export function createHostedBrowserSockets(root: string, control: BackendPortRpc
           executionHost: call.executionHost,
           executionHostRevision:
             call.executionHost.kind === 'native' ? call.executionHost.revision : 0,
+          onTunnelChange(next) {
+            if (ready !== next) {
+              ready = next
+              notify({ id, op: 'tunnel', ready })
+            }
+          },
           onUnavailable: (error) => notify({ id, op: 'unavailable', message: error.message })
         })
         handle.route = route

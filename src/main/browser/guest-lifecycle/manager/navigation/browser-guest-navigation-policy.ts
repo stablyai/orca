@@ -283,17 +283,9 @@ export class BrowserGuestNavigationPolicy {
       guest.id,
       (url, reason) => {
         const { processId, routingId } = guest.mainFrame
-        const proxy = reason === 'proxy'
-        guest.emit(
-          'did-fail-load',
-          {},
-          proxy ? -130 : -20,
-          proxy ? 'ERR_PROXY_CONNECTION_FAILED' : 'ERR_BLOCKED_BY_CLIENT',
-          url,
-          true,
-          processId,
-          routingId
-        )
+        const code = reason === 'proxy' ? -130 : -20
+        const message = reason === 'proxy' ? 'ERR_PROXY_CONNECTION_FAILED' : 'ERR_BLOCKED_BY_CLIENT'
+        guest.emit('did-fail-load', {}, code, message, url, true, processId, routingId)
       }
     )
     const disposeUnloadPolicy = installBrowserGuestUnloadPolicy(guest)
