@@ -3,7 +3,7 @@
 // one-time 3-day check-back history — never from the note or a structured waitingOn/role.
 import { automationWaitLabel } from '../../automations/automation-wait-label'
 import type { CopyTranslate } from '../../i18n/english-translate'
-import type { BotItem, BotItemWaitWake } from './bot-items'
+import type { BotItem } from './bot-items'
 
 type BotItemWaitFields = Pick<NonNullable<BotItem['wait']>, 'on' | 'role'>
 
@@ -30,7 +30,8 @@ function prWatchNumber(subject: string): string | null {
 /** Localized labels for active PR watches and active linked automations. */
 export function botItemWaitActiveWakeTexts(
   item: Pick<BotItem, 'links' | 'wait'>,
-  t: CopyTranslate
+  t: CopyTranslate,
+  options?: { excludeAutomation?: string }
 ): string[] {
   const wake = item.wait?.wake
   if (!wake) {
@@ -55,7 +56,12 @@ export function botItemWaitActiveWakeTexts(
   }
   const activeIds = new Set(wake.automations)
   for (const link of item.links) {
-    if (link.kind !== 'automation' || !link.active || !activeIds.has(link.ref)) {
+    if (
+      link.kind !== 'automation' ||
+      !link.active ||
+      !activeIds.has(link.ref) ||
+      link.ref === options?.excludeAutomation
+    ) {
       continue
     }
     texts.push(
@@ -65,20 +71,6 @@ export function botItemWaitActiveWakeTexts(
     )
   }
   return [...new Set(texts)]
-}
-
-/** PR-watch labels only, for a hover card whose heading already names an active automation. */
-export function botItemWaitPrWatchTexts(
-  wake: BotItemWaitWake | undefined,
-  t: CopyTranslate
-): string[] {
-  if (!wake || wake.watches.length === 0) {
-    return []
-  }
-  return botItemWaitActiveWakeTexts(
-    { links: [], wait: { text: '', at: 0, wake: { watches: wake.watches, automations: [] } } },
-    t
-  )
 }
 
 /** One short line telling the owner what will wake the bot, or null from an older host. */
@@ -98,9 +90,16 @@ export function botItemWaitWakeLine(
     return t('bots.items.wait.usageLimit', 'Auto-continues when the usage limit resets')
   }
   if (wake.checkBack) {
-    return 'firedAt' in wake.checkBack
-      ? t('bots.items.wait.checkedBack', 'Checked back once · No active watch')
-      : t('bots.items.wait.noteOnly', 'Note only · One check-back after 3 days')
+    if ('firedAt' in wake.checkBack) {
+      return t('bots.items.wait.checkedBack', 'Checked back once · No active watch')
+    }
+    if (wake.checkBack.botPaused) {
+      return t(
+        'bots.items.wait.noteOnlyPaused',
+        'Note only · One check-back after 3 days once the bot resumes'
+      )
+    }
+    return t('bots.items.wait.noteOnly', 'Note only · One check-back after 3 days')
   }
   return t('bots.items.wait.noActiveWatch', 'No active watch')
 }

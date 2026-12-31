@@ -235,6 +235,48 @@ describe('Structured waiting fields', () => {
     ).uid
   }
 
+  it('leaves an identical structured wait unchanged instead of starting a new wait', () => {
+    const store = open()
+    const uid = addWorking(store)
+    const wait = {
+      status: 'waiting' as const,
+      note: 'Release is unscheduled',
+      waitingOn: { type: 'external' as const, ref: 'release' },
+      waitingRole: 'architect'
+    }
+    store.set(uid, wait, BOT, 1000)
+    const first = store.get(uid)!
+    const repeated = store.set(uid, wait, BOT, 2000)
+    expect(repeated.unchanged).toBe(true)
+    expect(store.get(uid)!.waitEvent).toBe(first.waitEvent)
+    expect(
+      store
+        .events(uid, 0, 20)
+        .filter((event) => event.kind === 'status' && event.data.to === 'waiting')
+    ).toHaveLength(1)
+  })
+
+  it('preserves automatic usage-limit recovery when metadata is added to the same wait note', () => {
+    const store = open()
+    const uid = addWorking(store)
+    store.usageLimitWait(uid, 'Usage limit resets at noon', 1000)
+    const edited = store.set(
+      uid,
+      {
+        status: 'waiting',
+        note: 'Usage limit resets at noon',
+        waitingOn: { type: 'external', ref: 'quota' },
+        waitingRole: 'reviewer'
+      },
+      BOT,
+      2000
+    )
+    expect(edited.unchanged).toBeUndefined()
+    expect(store.usageLimitWaitUids()).toContain(uid)
+    expect(store.usageLimitWait(uid, null, 3000)).not.toBeNull()
+    expect(store.get(uid)!.status).toBe('working')
+  })
+
   it('stores waitingOn and waitingRole on the wait event and updates when only they change', () => {
     const store = open()
     const uid = addWorking(store)

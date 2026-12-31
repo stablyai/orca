@@ -33426,6 +33426,7 @@
         "usageLimit": "用量上限重置后自动继续",
         "checkedBack": "已回访一次 · 当前没有活跃监听",
         "noteOnly": "仅备注 · 3 天后回访一次",
+        "noteOnlyPaused": "仅备注 · 3 天后回访一次（需先恢复机器人）",
         "noActiveWatch": "当前没有活跃监听",
         "considerPlanned": "考虑改为“已计划”"
       },

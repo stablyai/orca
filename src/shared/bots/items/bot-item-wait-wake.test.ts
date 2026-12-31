@@ -2,6 +2,7 @@ import { expect, it } from 'vitest'
 import { englishTranslate } from '../../i18n/english-translate'
 import { makeTestBotItem } from './bot-item.test-fixture'
 import {
+  botItemWaitActiveWakeTexts,
   botItemWaitConsiderPlanned,
   botItemWaitStructuredLine,
   botItemWaitWakeLine
@@ -61,4 +62,49 @@ it('says checked back once and no active watch after the check-back fired', () =
     }
   })
   expect(botItemWaitWakeLine(item, englishTranslate)).toBe('Checked back once · No active watch')
+})
+
+it('qualifies a pending check-back while the owning bot is paused', () => {
+  const item = makeTestBotItem(1, {
+    status: 'waiting',
+    wait: {
+      text: 'Next release',
+      at: 100,
+      wake: {
+        watches: [],
+        automations: [],
+        checkBack: { dueAt: 1000, botPaused: true },
+        considerPlanned: true
+      }
+    }
+  })
+  expect(botItemWaitWakeLine(item, englishTranslate)).toBe(
+    'Note only · One check-back after 3 days once the bot resumes'
+  )
+})
+
+it('lists remaining enabled automation labels beside a hover heading and PR watches', () => {
+  const item = makeTestBotItem(1, {
+    status: 'waiting',
+    wait: {
+      text: 'CI and Slack',
+      at: 100,
+      wake: {
+        watches: ['acme/app#123'],
+        automations: ['auto-1', 'auto-2']
+      }
+    },
+    links: [
+      { kind: 'automation', ref: 'auto-1', name: 'CI checks', active: true },
+      { kind: 'automation', ref: 'auto-2', name: 'Slack reply', active: true }
+    ]
+  })
+  expect(botItemWaitActiveWakeTexts(item, englishTranslate)).toEqual([
+    'Watching PR #123',
+    'CI checks',
+    'Slack reply'
+  ])
+  expect(
+    botItemWaitActiveWakeTexts(item, englishTranslate, { excludeAutomation: 'auto-1' })
+  ).toEqual(['Watching PR #123', 'Slack reply'])
 })

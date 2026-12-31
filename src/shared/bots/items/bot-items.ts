@@ -22,6 +22,21 @@ export const BOT_ITEM_WAIT_ON_TYPES = ['self', 'worker', 'bot', 'owner', 'extern
 export type BotItemWaitOnType = (typeof BOT_ITEM_WAIT_ON_TYPES)[number]
 export type BotItemWaitOn = { type: BotItemWaitOnType; ref?: string }
 
+/** A status event's structured wait, when it was written by a host that has it. */
+export function botItemWaitOnOf(value: unknown): BotItemWaitOn | undefined {
+  if (typeof value !== 'object' || value === null) {
+    return undefined
+  }
+  const { type, ref } = value as { type?: unknown; ref?: unknown }
+  if (typeof type !== 'string' || !BOT_ITEM_WAIT_ON_TYPES.includes(type as never)) {
+    return undefined
+  }
+  return {
+    type: type as BotItemWaitOn['type'],
+    ...(typeof ref === 'string' && ref ? { ref } : {})
+  }
+}
+
 /** Orca's own wait: every worker on the item stopped on its agent's usage limit. */
 export const BOT_ITEM_USAGE_LIMIT_WAIT = 'usage-limit'
 
@@ -33,8 +48,9 @@ export type BotItemWaitWake = {
   watches: string[]
   /** Ids of enabled automations linked to this item. */
   automations: string[]
-  /** Orca's one-time check-back on a note-only wait: when it is due, or when it already fired. */
-  checkBack?: { dueAt: number } | { firedAt: number }
+  /** Orca's one-time check-back on a note-only wait: when it is due (and whether the owning bot is
+   *  paused), or when it already fired. A paused bot's check-back cannot run until it resumes. */
+  checkBack?: { dueAt: number; botPaused?: true } | { firedAt: number }
   /** Orca resumes this wait when the agent's usage limit resets. */
   usageLimit?: true
   /** No active watch/automation will wake the bot; Planned may fit better and Waiting stays manual. */

@@ -8,6 +8,8 @@ export type BotItemAutomationLink = Extract<BotItemLinkView, { kind: 'automation
 export type BotItemWaitingCard = {
   heading: string
   note: string | null
+  /** The automation named by the heading, kept out of a hover card's remaining wake sources. */
+  automationRef: string
 }
 
 /** The active linked automation driving a Waiting row's hover card: soonest future wake first. */
@@ -133,11 +135,11 @@ export function botItemWaitingCard(
 
   const rawNote = item.wait?.text.trim() ?? ''
   if (!rawNote) {
-    return { heading, note: null }
+    return { heading, note: null, automationRef: link.ref }
   }
   const normalizedNote = normalizeForDuplicateCheck(rawNote)
   const isDuplicate =
     normalizedNote === normalizeForDuplicateCheck(heading) ||
     normalizedNote === normalizeForDuplicateCheck(base)
-  return { heading, note: isDuplicate ? null : rawNote }
+  return { heading, note: isDuplicate ? null : rawNote, automationRef: link.ref }
 }

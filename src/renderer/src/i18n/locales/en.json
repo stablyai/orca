@@ -35366,6 +35366,7 @@
         "usageLimit": "Auto-continues when the usage limit resets",
         "checkedBack": "Checked back once · No active watch",
         "noteOnly": "Note only · One check-back after 3 days",
+        "noteOnlyPaused": "Note only · One check-back after 3 days once the bot resumes",
         "noActiveWatch": "No active watch",
         "considerPlanned": "Consider Planned"
       },

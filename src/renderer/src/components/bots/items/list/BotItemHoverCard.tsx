@@ -11,8 +11,8 @@ import {
   type BotItemQuickReply
 } from '../../../../../../shared/bots/items/bot-item-ask'
 import {
+  botItemWaitActiveWakeTexts,
   botItemWaitConsiderPlanned,
-  botItemWaitPrWatchTexts,
   botItemWaitStructuredLine,
   botItemWaitWakeLine
 } from '#shared/bots/items/bot-item-wait-wake'
@@ -61,7 +61,10 @@ export function BotItemHoverCard({
   const structured = botItemWaitStructuredLine(wait, t)
   const planned = botItemWaitConsiderPlanned(item, t)
   if (waitingCard) {
-    const prWatches = botItemWaitPrWatchTexts(item.wait?.wake, t).join(' · ') || null
+    const wake =
+      botItemWaitActiveWakeTexts(item, t, {
+        excludeAutomation: waitingCard.automationRef
+      }).join(' · ') || null
     return (
       <>
         <p className={TITLE_CLASS}>{item.title}</p>
@@ -69,7 +72,7 @@ export function BotItemHoverCard({
           {waitingCard.heading}
         </p>
         {waitingCard.note ? <p className={DESC_CLASS}>{waitingCard.note}</p> : null}
-        <WaitMeta structured={structured} wake={prWatches} planned={planned} />
+        <WaitMeta structured={structured} wake={wake} planned={planned} />
       </>
     )
   }

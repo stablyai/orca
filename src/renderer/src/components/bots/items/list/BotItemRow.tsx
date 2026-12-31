@@ -65,6 +65,13 @@ type BotItemRowProps = {
 type ItemFieldEqual = (a: BotItem, b: BotItem, now: number) => boolean
 const skipped: ItemFieldEqual = () => true
 
+/** Every enabled automation whose label may appear in the hover wake line. */
+function activeAutomationLinks(item: BotItem) {
+  return item.status === 'waiting'
+    ? item.links.filter((link) => link.kind === 'automation' && link.active)
+    : []
+}
+
 /** How each field compares when the version is unchanged. Only the item's own write bumps the version,
  *  so its long texts skip, links compare only the active linked wait on Waiting rows, its question by
  *  its event, and joined parts (names, chat) by value. Typed per field, so a new field needs a rule. */
@@ -94,7 +101,8 @@ const ITEM_FIELD_RULES: Record<keyof BotItem, ItemFieldEqual> = {
   links: (a, b, now) =>
     a.status !== 'waiting' && b.status !== 'waiting'
       ? true
-      : structuralValuesEqual(botItemWaitingAutomation(a, now), botItemWaitingAutomation(b, now)),
+      : structuralValuesEqual(botItemWaitingAutomation(a, now), botItemWaitingAutomation(b, now)) &&
+        structuralValuesEqual(activeAutomationLinks(a), activeAutomationLinks(b)),
   version: (a, b) => a.version === b.version,
   lastEventId: (a, b) => a.lastEventId === b.lastEventId,
   othersLastEventId: (a, b) => a.othersLastEventId === b.othersLastEventId,

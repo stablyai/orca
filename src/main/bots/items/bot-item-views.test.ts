@@ -6,6 +6,7 @@ import { botItemViewsFromRows, type BotItemViewDeps } from './bot-item-views'
 import type { BotItemBotActor, BotItemOwnerActor } from './bot-items-input'
 import { BotItemLinkJoin } from './bot-items-link-join'
 import { BotItemsStore } from './bot-items-store'
+import { makeTestBot } from '../core/bot.test-fixture'
 
 const NOW = 1_800_000_000_000
 const AGENT: BotItemBotActor = { kind: 'bot', botId: 'bot-1', chatId: 'chat-1' }
@@ -107,6 +108,49 @@ it('shows the one-time 3-day check-back, then what happened after it fired', asy
     automations: [],
     checkBack: { firedAt: NOW + 4 * 24 * 60 * 60 * 1000 },
     considerPlanned: true
+  })
+})
+
+it('marks a pending check-back while its owning bot is paused, but keeps fired history unchanged', async () => {
+  const store = BotItemsStore.open(':memory:')
+  stores.push(store)
+  const { uid } = store.add(
+    {
+      ownerBotId: AGENT.botId,
+      chatId: AGENT.chatId,
+      source: { kind: 'home', title: null },
+      title: 'Wait for release',
+      status: 'working',
+      links: []
+    },
+    AGENT,
+    NOW
+  )
+  store.set(uid, { status: 'waiting', note: 'Next release is unscheduled' }, AGENT, NOW + 1000)
+  const pausedDeps: BotItemViewDeps = {
+    ...deps,
+    bots: () => [makeTestBot({ id: AGENT.botId, paused: true })]
+  }
+  const [waiting] = await botItemViewsFromRows(
+    pausedDeps,
+    [store.get(uid)!],
+    store.viewRows([uid]),
+    true
+  )
+  expect(waiting!.wait?.wake?.checkBack).toEqual({
+    dueAt: NOW + 1000 + 3 * 24 * 60 * 60 * 1000,
+    botPaused: true
+  })
+
+  store.waitingCheckBacks(NOW + 4 * 24 * 60 * 60 * 1000, [AGENT.botId])
+  const [checkedBack] = await botItemViewsFromRows(
+    pausedDeps,
+    [store.get(uid)!],
+    store.viewRows([uid]),
+    true
+  )
+  expect(checkedBack!.wait?.wake?.checkBack).toEqual({
+    firedAt: NOW + 4 * 24 * 60 * 60 * 1000
   })
 })
 

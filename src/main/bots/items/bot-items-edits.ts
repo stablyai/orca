@@ -4,8 +4,11 @@ import { randomUUID } from 'node:crypto'
 import type SyncDatabase from '../../sqlite/sync-database'
 import {
   BOT_ITEM_LIMITS,
+  botItemWaitOnOf,
+  BOT_ITEM_USAGE_LIMIT_WAIT,
   BOT_ITEM_WAIT_ON_TYPES,
-  isOpenBotItemStatus
+  isOpenBotItemStatus,
+  type BotItemWaitOn
 } from '../../../shared/bots/items/bot-items'
 import { BotItemError } from './bot-item-error'
 import { botItemStillAsks } from './bot-item-still-asks'
@@ -39,12 +42,19 @@ const WAIT_WORDS = {
 
 const CORRECTION_LOOKBACK = 20
 
+function sameBotItemWaitOn(a: BotItemWaitOn | undefined, b: BotItemWaitOn | undefined): boolean {
+  if (!a || !b) {
+    return a === b
+  }
+  return a.type === b.type && (a.ref || undefined) === (b.ref || undefined)
+}
+
 export class BotItemsEdits {
   constructor(
     private readonly db: SyncDatabase,
     private readonly tables: Pick<
       BotItemsTables,
-      'events' | 'eventsBefore' | 'links' | 'requireItem' | 'requireOwnerWrite' | 'waitText'
+      'events' | 'eventsBefore' | 'links' | 'requireItem' | 'requireOwnerWrite' | 'waitEventOf'
     >,
     private readonly transactions: Pick<
       BotItemTransactions,
@@ -134,7 +144,17 @@ export class BotItemsEdits {
     assertBotItemVersion(item, changes.expectedVersion)
     const waitNote =
       changes.status === 'waiting' ? botItemWaitText(changes.note, WAIT_WORDS) : undefined
-    const waitMeta = changes.waitingOn !== undefined || changes.waitingRole !== undefined
+    const currentWait = this.tables.waitEventOf(item)
+    const currentWaitText =
+      typeof currentWait?.data.note === 'string' ? currentWait.data.note : null
+    const currentWaitOn = botItemWaitOnOf(currentWait?.data.waitingOn)
+    const currentWaitRole =
+      typeof currentWait?.data.waitingRole === 'string' && currentWait.data.waitingRole
+        ? currentWait.data.waitingRole
+        : undefined
+    const waitMetaChanged =
+      (changes.waitingOn !== undefined && !sameBotItemWaitOn(changes.waitingOn, currentWaitOn)) ||
+      (changes.waitingRole !== undefined && (changes.waitingRole || undefined) !== currentWaitRole)
     if (waitNote !== undefined && item.status === 'needs_you') {
       const open = this.transactions.openQuestions(item)
       if (open.length > 0 || !this.canCorrectEmptyNeedsYou(item, actor)) {
@@ -173,8 +193,7 @@ export class BotItemsEdits {
       changes.status !== undefined &&
       (changes.status !== item.status ||
         (changes.status === 'needs_you' && commentData !== undefined) ||
-        (waitNote !== undefined && waitNote !== this.tables.waitText(item)) ||
-        (waitMeta && changes.status === 'waiting'))
+        (waitNote !== undefined && (waitNote !== currentWaitText || waitMetaChanged)))
         ? changes.status
         : undefined
     if (!edited && status === undefined && commentData === undefined) {
@@ -196,12 +215,24 @@ export class BotItemsEdits {
         })
       : { closeNote: null, forceReason: undefined }
     const moveNote = closing ? closeNote : edited ? null : (changes.note ?? null)
+    const autoWaitActor =
+      currentWait?.actor.kind === 'orca' && currentWait.actor.why === BOT_ITEM_USAGE_LIMIT_WAIT
+        ? currentWait.actor
+        : null
+    // Metadata-only edits keep Orca's usage-limit wait source, so the automatic reset still recovers it.
+    const waitActor =
+      item.status === 'waiting' &&
+      waitNote !== undefined &&
+      waitNote === currentWaitText &&
+      autoWaitActor !== null
+        ? autoWaitActor
+        : actor
     const move = (question: number | null) => {
       if (waitNote !== undefined) {
         return this.steps.moveToWait(
           item,
           waitNote,
-          actor,
+          waitActor,
           mail,
           now,
           changes.waitingOn,
