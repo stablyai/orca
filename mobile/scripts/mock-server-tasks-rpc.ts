@@ -90,7 +90,7 @@ export function handleMockTasksRequest(
 
     case 'github.listWorkItems': {
       const items = filterMockWorkItems(request.params)
-      respond(success(request.id, { items, sources: [], errors: [] }))
+      respond(success(request.id, { items, sources: { issues: null, prs: null }, errors: [] }))
       return true
     }
 
@@ -101,7 +101,7 @@ export function handleMockTasksRequest(
       const results = queries.map((query) => ({
         items: filterMockWorkItems({ ...request.params, query })
       }))
-      respond(success(request.id, { results, sources: [] }))
+      respond(success(request.id, { results, sources: { issues: null, prs: null } }))
       return true
     }
 

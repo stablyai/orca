@@ -6,8 +6,12 @@ import {
 } from './mobile-bulk-close-sheet-actions'
 import type { RpcSuccess } from '../../transport/rpc/rpc-wire-types'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
+import { mobileNativeChatHoldsUnsent } from '../native-chat/composer/drafts/mobile-native-chat-unsent'
 import { activateMobileSessionTab } from './mobile-session-tab-activation'
+import { countMobileSessionDesktopTabs, mobileSessionTabStatus } from './mobile-session-tab-rows'
+import { mobileSessionTabKeepsRunning, mobileSessionTabStopKind } from './mobile-session-tab-stop'
 import type { MobileSessionTab, SessionTabsResult } from './mobile-session-tabs'
+import { agentDotState } from '../../worktree/agent-lineage/agent-row-display'
 
 export function useMobileSessionBulkClose(
   scope: Pick<
@@ -29,7 +33,7 @@ export function useMobileSessionBulkClose(
   const { client, connState } = scope.connection
   const { sessionTabs, sessionTabsRef, activeSessionTabIdRef } = scope.tabState
   const { markdownDocsRef } = scope.documents
-  const { orphanedMarkdownTabIdsRef, applySessionTabs } = scope.tabApplication
+  const { orphanedMarkdownTabIdsRef, keepsMarkdownDraft, applySessionTabs } = scope.tabApplication
   const { pendingTerminalActivationAttemptRef, activeSessionTab } = scope.selection
   const { scheduleDelayedAction } = scope.feedback
   const {
@@ -44,7 +48,11 @@ export function useMobileSessionBulkClose(
     null
   )
   // Kept once answered, so the confirm's words hold still while it slides away.
-  const [bulkCloseCount, setBulkCloseCount] = useState(0)
+  const [{ count: bulkCloseCount, stopping, unsent }, setBulkClosing] = useState({
+    count: 0,
+    stopping: 0,
+    unsent: false
+  })
   const resolveBulkCloseConfirm = (confirmed: boolean) => {
     answerBulkClose?.(confirmed)
     setAnswerBulkClose(null)
@@ -59,6 +67,19 @@ export function useMobileSessionBulkClose(
         : t('session.bulkTabClose.titleOthers_other', 'Close {{count}} other tabs?', {
             count: bulkCloseCount
           }),
+    message: [
+      stopping > 0
+        ? t(
+            'session.bulkTabClose.stops',
+            "{{count}} agents haven't finished. Closing stops them.",
+            {
+              count: stopping,
+              defaultValue_one: "{{count}} agent hasn't finished. Closing stops it."
+            }
+          )
+        : '',
+      unsent ? t('session.tabsSheet.unsentToo', "Anything you haven't sent is deleted.") : ''
+    ].filter(Boolean),
     confirmLabel:
       bulkCloseCount === 1
         ? t('session.bulkTabClose.confirm_one', 'Close {{count}} tab', { count: bulkCloseCount })
@@ -73,12 +94,26 @@ export function useMobileSessionBulkClose(
     sessionTabsRef,
     markdownDocsRef,
     orphanedMarkdownTabIdsRef,
+    keepsMarkdownDraft,
     activeSessionTabIdRef,
     switchSessionTab,
     closeSessionTab: (tab) => handleCloseSessionTab(tab, undefined, { ignoreMissing: true }),
-    confirmBulkClose: (count) =>
+    confirmBulkClose: (closing) =>
       new Promise<boolean>((resolve) => {
-        setBulkCloseCount(count)
+        const now = Date.now()
+        setBulkClosing({
+          // A split counts once, as the bar and the sheet count it.
+          count: countMobileSessionDesktopTabs(closing.map((tab) => ({ tab }))),
+          stopping: closing.filter((tab) => {
+            const status = mobileSessionTabStatus(tab)
+            return (
+              status !== undefined &&
+              mobileSessionTabStopKind(agentDotState(status, now)) !== null &&
+              !mobileSessionTabKeepsRunning(client, tab)
+            )
+          }).length,
+          unsent: closing.some((tab) => mobileNativeChatHoldsUnsent(scope.route, tab.id))
+        })
         setAnswerBulkClose(() => resolve)
       })
   })

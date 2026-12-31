@@ -1,13 +1,13 @@
 import type WebSocket from 'ws'
 
-export type RelayConnectionLedgerCounts = {
+type RelayConnectionLedgerCounts = {
   physicalConnections: number
   inFlightConnections: number
   reservedConnectionUnits: number
   enforcedConnectionUnits: number
 }
 
-export type RelayConnectionLedgerSnapshot = RelayConnectionLedgerCounts & {
+type RelayConnectionLedgerSnapshot = RelayConnectionLedgerCounts & {
   inclusionWatermark: number
 }
 
@@ -109,7 +109,7 @@ export class RelayConnectionUpgrade {
   }
 }
 
-export type PhoneConnectionAdmission = {
+type PhoneConnectionAdmission = {
   upgrade: RelayConnectionUpgrade
   hostData: PendingHostDataReservation
 }

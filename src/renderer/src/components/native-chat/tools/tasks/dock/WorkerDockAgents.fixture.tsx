@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { defineFixture } from '../../../../../component-fixtures/component-fixture'
-import type { AgentChildWorkView } from '../../../../../../../shared/agent-status/child-work/agent-status-child-work-view'
+import type { AgentChildWorkView } from '#shared/agent-status/child-work/agent-status-child-work-view'
 import { acceptedAgentStatuses } from '@/store/slices/agent-status/status-ownership/accepted-agent-statuses'
 import type { AgentStatusEntry } from '#shared/agent-status/contracts/agent-status-types'
 import type { WorkerDockRowView } from './WorkerDockRow'

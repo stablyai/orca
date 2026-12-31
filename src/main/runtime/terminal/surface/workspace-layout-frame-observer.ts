@@ -16,7 +16,7 @@ export type LayoutFrameObservation = {
   titlesOnly: boolean
 }
 
-export type LayoutFrameObserver = (observation: LayoutFrameObservation) => void
+type LayoutFrameObserver = (observation: LayoutFrameObservation) => void
 
 let observer: LayoutFrameObserver | null = null
 

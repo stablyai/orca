@@ -14,6 +14,7 @@ export function AccountSwitchRowItem({
   paused = false,
   children,
   action,
+  footer,
   className,
   onFocus,
   onBlur,
@@ -28,6 +29,7 @@ export function AccountSwitchRowItem({
   children?: React.ReactNode
   /** Rendered beside the item, not inside it, so its own menu item stays separately focusable. */
   action?: React.ReactNode
+  footer?: React.ReactNode
 }): React.JSX.Element {
   const t = useTranslate()
   const inSurface = useUsageReadingSurface()
@@ -38,7 +40,7 @@ export function AccountSwitchRowItem({
     <div
       data-current={active ? 'true' : undefined}
       data-paused={paused ? 'true' : undefined}
-      className="flex items-center rounded-[8px] data-[current=true]:bg-accent not-data-[current=true]:hover:has-[[role=menuitem]:not([data-disabled])]:bg-black/8 not-data-[current=true]:has-[[data-highlighted]]:bg-black/8 dark:not-data-[current=true]:hover:has-[[role=menuitem]:not([data-disabled])]:bg-white/14 dark:not-data-[current=true]:has-[[data-highlighted]]:bg-white/14"
+      className="flex flex-wrap items-center rounded-[8px] data-[current=true]:bg-accent data-[current=true]:has-[[data-current]:focus-visible]:inset-ring data-[current=true]:has-[[data-current]:focus-visible]:inset-ring-muted-foreground not-data-[current=true]:hover:has-[[role=menuitem]:not([data-disabled])]:bg-black/8 not-data-[current=true]:has-[[data-highlighted]]:bg-black/8 dark:not-data-[current=true]:hover:has-[[role=menuitem]:not([data-disabled])]:bg-white/14 dark:not-data-[current=true]:has-[[data-highlighted]]:bg-white/14"
     >
       <DropdownMenuItem
         // Why: a title on the whole row would open beside the usage tooltip, so there the name has it.
@@ -62,7 +64,7 @@ export function AccountSwitchRowItem({
         aria-current={active ? 'true' : undefined}
         data-current={active ? 'true' : undefined}
         variant="account-row"
-        className={cn('min-w-0 flex-1', className)}
+        className={cn('min-w-0 flex-1 @max-[320px]/accounts:flex-wrap', className)}
       >
         <span className={cn('flex w-4 shrink-0 justify-center', paused && 'opacity-60')}>
           {active ? (
@@ -98,7 +100,7 @@ export function AccountSwitchRowItem({
         {children ? (
           <div
             className={cn(
-              'pointer-events-auto @container/usage flex min-h-7 w-1/2 max-w-48 shrink-0 flex-col justify-center text-xs transition-[height] duration-150 ease-out [interpolate-size:allow-keywords] motion-reduce:transition-none',
+              'pointer-events-auto @container/usage flex min-h-7 w-1/2 max-w-48 @max-[320px]/accounts:w-full @max-[320px]/accounts:max-w-none shrink-0 flex-col justify-center text-xs transition-[height] duration-150 ease-out [interpolate-size:allow-keywords] motion-reduce:transition-none',
               paused && 'opacity-60'
             )}
           >
@@ -107,6 +109,7 @@ export function AccountSwitchRowItem({
         ) : null}
       </DropdownMenuItem>
       {action ? <div className="shrink-0">{action}</div> : null}
+      {footer ? <div className="basis-full pr-2.5 pb-1.5 pl-[34px]">{footer}</div> : null}
     </div>
   )
 }

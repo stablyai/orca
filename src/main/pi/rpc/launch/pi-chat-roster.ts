@@ -4,7 +4,7 @@ import { piTitlebarExtensionService } from '../../managed-extensions/titlebar-ex
 import type { PiRpcLaunchPartDeps } from './rpc-launch-resolution'
 import { writePiExtensionFile } from './pi-extension-file'
 
-export type PiExtensionPolicy = { managed: boolean; rosterFallback: boolean }
+export type PiExtensionPolicy = { managed: boolean }
 
 // Keep launches without a fallback synchronous, including managed refreshes.
 export function preparePiChatRoster(
@@ -15,7 +15,7 @@ export function preparePiChatRoster(
   const managed = policy?.managed
     ? piTitlebarExtensionService.installManagedExtensions(accountDirectory, 'pi')
     : undefined
-  if (!policy?.rosterFallback || managed?.statusExtensionPath) {
+  if (!policy || managed?.statusExtensionPath) {
     return undefined
   }
   return writePiExtensionFile(

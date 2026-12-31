@@ -3,7 +3,7 @@
 import { randomUUID } from 'node:crypto'
 import { readdir, rm } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
-import type { Bot } from '../../../shared/bot-types'
+import type { Bot } from '#shared/bot-types'
 import {
   BOT_PACKAGE_PURPOSE_MAX,
   BOT_PACKAGE_SCHEMA_VERSION,
@@ -11,15 +11,15 @@ import {
   BotPackageV1Schema,
   type BotPackageV1,
   type BotShareCandidateSummary
-} from '../../../shared/bots/sharing/bot-package'
+} from '#shared/bots/sharing/bot-package'
 import { BOT_SHARE_ERRORS } from '#shared/bots/sharing/bot-share-errors'
-import { botPackageName } from '../../../shared/bots/sharing/bot-share-status'
+import { botPackageName } from '#shared/bots/sharing/bot-share-status'
 import {
   pickedSkillNames,
   type BotShareOutsidePick
-} from '../../../shared/bots/sharing/bot-share-skill-picks'
+} from '#shared/bots/sharing/bot-share-skill-picks'
 import { writeBotPackageArchive } from './bot-package-archive'
-import { scanBotText } from '../../../shared/bots/sharing/bot-text-scan'
+import { scanBotText } from '#shared/bots/sharing/bot-text-scan'
 import {
   buildBotPackageContent,
   withoutHiddenCharacters,
@@ -35,7 +35,7 @@ import { BOT_DISPLAY_NAME_MAX, isLandingText, landingLine } from './bot-package-
 import { availableParts, picked, sharedAutomationIds } from './bot-share-available'
 import { claimNewest } from './bot-share-skill-reads'
 import { deriveConnectors, type BotShareable } from './bot-share-sources'
-import { sliceAtCodeUnitLimit } from '../../../shared/text/surrogate-safe-text-slice'
+import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
 import { InvalidArgumentError } from '../../runtime/rpc/core'
 
 /** The owner's picks: absent lists share everything but memory, which is off unless named. */

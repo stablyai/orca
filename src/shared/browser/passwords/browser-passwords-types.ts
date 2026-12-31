@@ -148,7 +148,7 @@ export type BrowserPasswordFieldBlurEvent = {
   fieldToken: string
 }
 
-export type BrowserPasswordSavePromptMode = 'save' | 'update'
+type BrowserPasswordSavePromptMode = 'save' | 'update'
 
 export type BrowserPasswordSavePrompt = {
   promptId: string

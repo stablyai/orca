@@ -3,12 +3,15 @@ import { ColdRestoreReplayWriter } from '../../history/restoration/cold-restore-
 import { NORMAL_BUFFER_SEAM } from '../../history/restoration/normal-buffer-seam'
 import type {
   DurableHistoryReplayEmulator,
-  NormalBufferHead
+  NormalBufferHead,
+  NormalBufferRows
 } from '../../history/restoration/durable-history-replay-emulator'
 import { isValidTerminalHistorySize } from '../../history/restoration/terminal-history-dimensions'
+import { historyDepthRows, isDeepHistory } from '../../history/restoration/terminal-history-depth'
 import type { TerminalSnapshot } from '../../protocol/terminal-snapshot'
 
 const MIN_DIFFERENT_ROWS = 3
+const MISSING_OUTPUT_NOTE = '[Orca: some output may be missing here]'
 
 /**
  * The rows of `old` that `live` repeats, as [start, end); null without one clear place for them.
@@ -54,7 +57,24 @@ export function findRepeatedRows(
     }
     found = [start, end]
   }
-  return found
+  return found ?? findWholeOldAtLiveStart(old, live, screenStart)
+}
+
+/** Few or equal rows have no unique row to compare, but live that starts with all of them misses nothing. */
+function findWholeOldAtLiveStart(
+  old: readonly string[],
+  live: readonly string[],
+  screenStart: number
+): [start: number, end: number] | null {
+  const lastText = old.findLastIndex((row) => row.trim() !== '')
+  let end = 0
+  while (end <= lastText && end < live.length && old[end] === live[end]) {
+    end++
+  }
+  return end > 0 &&
+    (end > lastText || (screenStart > 0 && end >= Math.max(screenStart, MIN_DIFFERENT_ROWS)))
+    ? [0, end]
+    : null
 }
 
 function indexUniqueRows(rows: readonly string[]): Map<string, number> {
@@ -73,34 +93,80 @@ function indexUniqueRows(rows: readonly string[]): Map<string, number> {
   return indexes
 }
 
-/** Puts live behind the replayed older rows when output in between is missing: both stay complete,
- *  and rows that both hold are kept once where that is certain. `repeatsOldRows` is false when live
- *  is known to start after the missing output. */
+/** Puts live behind the replayed older rows when output in between is missing, with a note between
+ *  them unless they overlap: both stay complete, and rows that both hold are kept once where that is certain. `repeatsOldRows` is false when live
+ *  is known to start after the missing output; `onlyIfRepeated` forgets older rows that live does not repeat. */
 export async function joinLiveOnReplay(
   emulator: DurableHistoryReplayEmulator,
   replay: ColdRestoreReplayWriter,
   live: TerminalSnapshot,
   baseCwd: string | null | undefined,
-  repeatsOldRows: boolean
+  opts: { repeatsOldRows: boolean; onlyIfRepeated: boolean }
 ): Promise<TerminalSnapshot> {
+  const depth = historyDepthRows()
+  if (isDeepHistory(depth) && live.scrollbackLines >= depth) {
+    return { ...live, cwd: live.cwd ?? baseCwd ?? null }
+  }
   let repeated: [start: number, end: number] | null = null
   if (isValidTerminalHistorySize(live.cols, live.rows)) {
     // Rows can only be compared when both wrap at the same width.
     await replay.resize(live.cols, live.rows)
-    if (repeatsOldRows) {
+    await emulator.limitDeepHistory(replay.replayedBytes)
+    if (opts.repeatsOldRows) {
       const { rows, screenStart } = emulator.readNormalBufferRows()
-      repeated = findRepeatedRows(rows, await readLiveRows(live), screenStart)
+      repeated = findRepeatedRows(rows, (await readLiveRows(live)).rows, screenStart)
     }
+  }
+  if (!repeated && opts.onlyIfRepeated) {
+    return { ...live, cwd: live.cwd ?? baseCwd ?? null }
   }
   const shownRows = emulator.countShownNormalBufferRows()
   const [start, end] = repeated ?? [shownRows, shownRows]
+  const noteRows = repeated ? 0 : 1
+  const excess = isDeepHistory(depth)
+    ? shownRows - (end - start) + noteRows + live.scrollbackLines - depth
+    : 0
+  const dropped = excess > 0 ? emulator.dropOldestRows(excess) : 0
+  const head = emulator.serializeNormalBufferWithout(
+    Math.max(0, start - dropped),
+    Math.max(0, end - dropped)
+  )
   return {
-    ...rebaseOnOlderRows(live, emulator.serializeNormalBufferWithout(start, end)),
+    ...rebaseOnOlderRows(live, repeated ? head : withMissingOutputNote(head, live.cols)),
     cwd: live.cwd ?? baseCwd ?? null
   }
 }
 
-export async function readLiveRows(live: TerminalSnapshot): Promise<string[]> {
+function withMissingOutputNote(head: NormalBufferHead, cols: number): NormalBufferHead {
+  return head.rowCount === 0
+    ? head
+    : {
+        ...head,
+        rowCount: head.rowCount + 1,
+        continuesWrappedLine: false,
+        // One row at any width.
+        ansi: `${head.ansi}${NORMAL_BUFFER_SEAM}\r\n${MISSING_OUTPUT_NOTE.slice(0, cols)}`
+      }
+}
+
+/** For output replayed right behind the older rows although some in between is missing. */
+export async function writeMissingOutputNote(
+  emulator: DurableHistoryReplayEmulator,
+  replay: ColdRestoreReplayWriter,
+  cols: number
+): Promise<boolean> {
+  if (emulator.countShownNormalBufferRows() === 0) {
+    return true
+  }
+  const inAlternate = emulator.isAlternateScreen
+  if (!(await replay.write(`${inAlternate ? '\x1b[?1049l' : ''}${NORMAL_BUFFER_SEAM}`))) {
+    return false
+  }
+  const note = `${emulator.belowShownNormalBufferRows()}${MISSING_OUTPUT_NOTE.slice(0, cols)}\r\n`
+  return await replay.write(`${note}${inAlternate ? '\x1b[?1049h' : ''}`)
+}
+
+export async function readLiveRows(live: TerminalSnapshot): Promise<NormalBufferRows> {
   const { DurableHistoryReplayEmulator } = await loadHeadlessEmulator()
   const emulator = new DurableHistoryReplayEmulator({
     cols: live.cols,
@@ -111,10 +177,10 @@ export async function readLiveRows(live: TerminalSnapshot): Promise<string[]> {
     const replay = new ColdRestoreReplayWriter(emulator)
     for (const segment of restoreSegments(live)) {
       if (!(await replay.write(segment))) {
-        return []
+        return { rows: [], screenStart: 0, oldestLineRows: 0 }
       }
     }
-    return emulator.readNormalBufferRows().rows
+    return emulator.readNormalBufferRows()
   } finally {
     emulator.dispose()
   }

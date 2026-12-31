@@ -1,5 +1,5 @@
-import type { PluginThemeBackground } from '../../../../shared/plugins/artifacts/plugin-theme-background'
-import { PLUGIN_THEME_VIDEO_RULE } from '../../../../shared/plugins/media/plugin-theme-video-rules'
+import type { PluginThemeBackground } from '#shared/plugins/artifacts/plugin-theme-background'
+import { PLUGIN_THEME_VIDEO_RULE } from '#shared/plugins/media/plugin-theme-video-rules'
 
 const LAYER_CLASS = 'theme-background-video'
 const OVERLAY_ATTRIBUTES = ['data-modal-overlay-open', 'data-onboarding-overlay-open']

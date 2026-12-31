@@ -20,7 +20,7 @@
 14 src/main/github/pr-watch/pr-pending-actions.ts
 16 src/main/github/pr-watch/pr-watch-tables.ts
 7 src/main/managed-data-accounts/credential-capture.ts
-19 src/main/native-chat/agent-session-attachments/agent-session-attachment-claims.ts
+17 src/main/native-chat/agent-session-attachments/agent-session-attachment-claims.ts
 4 src/main/native-chat/agent-session-journal/database/journal-checkpoint-owner.ts
 1 src/main/native-chat/agent-session-journal/database/journal-database-saved-chats.ts # moved from journal-database.ts with journalDatabaseHoldsAgentSessions
 17 src/main/native-chat/agent-session-journal/database/journal-database.ts

@@ -3,9 +3,9 @@ import { runtimeEnvironment } from '@/runtime/workspace-layout/server/testing/se
 import { makeWorktree } from '@/store/slices/worktrees/worktree.test-fixture'
 import { makeFolderWorkspace } from '@/store/folder-workspaces/folder-workspace.test-fixture'
 import { useAppStore } from '@/store/index'
-import type { Repo } from '../../../../../shared/repository/repo-types'
-import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
-import type { SshConnectionState } from '../../../../../shared/remote-runtime/ssh/ssh-types'
+import type { Repo } from '#shared/repository/repo-types'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import type { SshConnectionState } from '#shared/remote-runtime/ssh/ssh-types'
 import { captureEditorFileDropOpen } from './editor-dropped-file-open'
 
 const { statOnHost, uploadToHost } = vi.hoisted(() => ({

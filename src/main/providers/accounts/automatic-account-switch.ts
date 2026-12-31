@@ -1,3 +1,4 @@
+import { normalizeRuntimePathForComparison } from '#shared/file-access/cross-platform-path'
 import type { OrderedAccountProvider } from '../../../shared/agent-accounts/provider-account-order'
 import type { AgentSessionRecord } from '../../../shared/agent-session/lifecycle/agent-session-record'
 import {
@@ -141,7 +142,7 @@ export async function switchAccountAfterLimit(
     isCurrent,
     hasRoom
   )
-  const first = pending[0]
+  const first = pending.find((c) => !c.spentHost) ?? pending[0]
   const launchP = first?.record
     ? deps.launchHome(first.record)
     : first
@@ -157,9 +158,10 @@ export async function switchAccountAfterLimit(
   ) {
     return stop?.(!first ? 'source_unknown' : !launch ? 'could-not-check' : 'person_or_newer_work')
   }
-  const affected = pending.filter(
-    (c) => (onward || sameAccountHome(c.home, launch)) && isCurrent(c)
+  const local = pending.filter(
+    (c) => !c.spentHost && (onward || sameAccountHome(c.home, launch)) && isCurrent(c)
   )
+  const affected = local.length ? local : pending.filter((c) => c.spentHost && isCurrent(c))
   const trigger = affected[0]
   const active = accounts.find((account) => account.id === id)
   if (!trigger || (id !== null && !active)) {
@@ -222,14 +224,24 @@ export async function switchAccountAfterLimit(
     const search = async () => {
       const now = deps.now()
       const obs = deps.rateLimits?.cachedAccountUsage(provider, true)
-      const lists = affected.map((c) =>
-        standingRefusals(onward ? undefined : c.cut.refused, now, provider, settings, obs)
-      )
+      const blockedHomes = trigger.spentHost && new Set<string>()
+      const lists = affected.map(({ home, cut }) => {
+        if (
+          blockedHomes &&
+          isLegacyAgentSessionAccountHome(home) &&
+          cdCodec.effectiveCutCooldownResetAt(cut, now) > now
+        ) {
+          blockedHomes.add(normalizeRuntimePathForComparison(home.path))
+        }
+        return standingRefusals(onward ? undefined : cut.refused, now, provider, settings, obs)
+      })
       const pick = (mode: 'some' | 'every') =>
         resolveNextHostAccount({
           provider,
           settings: deps.settings(),
-          refused: (account) => lists[mode]((list) => list.has(account)),
+          refused: (account, home) =>
+            blockedHomes?.has(normalizeRuntimePathForComparison(home)) ||
+            lists[mode]((list) => list.has(account)),
           observations: obs,
           cooldowns: settings.accountCooldowns?.[provider],
           launchEnv,
@@ -288,12 +300,12 @@ export async function switchAccountAfterLimit(
       const rec = createManagedRollbackRecorder(
         provider,
         deps,
-        () => current() && deps.now() < deadlineAt,
+        () => current() && deps.now() < deadlineAt && (trigger.spentHost?.() ?? true),
         superseded,
         next.renewed,
         () => provenManagedSwitchCooldown(provider, affected, handled, onward, now, payer, deps),
         handledIds,
-        onward
+        onward || !!trigger.spentHost
       )
       let [moved, settled] = [false, false]
       const sameHost = () => deps.lane.hostId(deps.settings()) === id

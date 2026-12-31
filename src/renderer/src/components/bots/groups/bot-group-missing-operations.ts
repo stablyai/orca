@@ -1,9 +1,6 @@
-import {
-  isBotGroupWokenOperation,
-  type BotGroupJournalLookup
-} from '../../../../../shared/bots/groups/bot-group'
-import { MAX_EARLIER_OPERATIONS_QUERY } from '../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-send-recorded-params'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import { isBotGroupWokenOperation, type BotGroupJournalLookup } from '#shared/bots/groups/bot-group'
+import { MAX_EARLIER_OPERATIONS_QUERY } from '#shared/rpc-contract/structured-agent-session/structured-agent-session-send-recorded-params'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import { callStructuredAgentSession } from '@/runtime/native-chat/requests/structured-agent-session-call'
 import type { StructuredAgentSessionLoadOlder } from '@/runtime/native-chat/session-read/structured-agent-session-read-owner-contract'
 
@@ -25,7 +22,7 @@ export type BotGroupHistoryPagingOptions = {
   trimHistory: () => void
 }
 
-export type BotGroupMissingOperations = {
+type BotGroupMissingOperations = {
   missingKey: string
   admittedOnPage: boolean
 }

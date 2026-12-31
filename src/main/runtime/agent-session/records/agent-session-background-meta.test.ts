@@ -19,7 +19,7 @@ import {
 } from './agent-session-background-meta'
 import type { AgentSessionStoreState } from './agent-session-store-state'
 import { AgentSessionTabTable } from './agent-session-tab-table'
-import { structuredAgentSessionTabId } from '../../../../shared/agent-session/view/structured-agent-session-projection'
+import { structuredAgentSessionTabId } from '#shared/agent-session/view/structured-agent-session-projection'
 
 const cleanup: (() => void)[] = []
 

@@ -1,6 +1,6 @@
 // Single shared exit-retention rule used by Main and the workspace-layout transition model.
 
-export type ExitedPaneRetentionFacts = {
+type ExitedPaneRetentionFacts = {
   /** Proven process exit code (>= 0). Non-proven / negative codes are handled before calling this. */
   exitCode: number
   /** Whether the process ran on a local host (not SSH or a remote runtime server). */

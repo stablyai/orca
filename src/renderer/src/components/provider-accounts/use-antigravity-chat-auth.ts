@@ -6,13 +6,13 @@ import { useStructuredAgentSessionHostCapabilityState } from '@/runtime/native-c
 import {
   ANTIGRAVITY_CHAT_AUTH_CONFIG_RUNTIME_CAPABILITY,
   ANTIGRAVITY_CHAT_KEY_AND_ADC_AUTH_RUNTIME_CAPABILITY
-} from '../../../../shared/remote-runtime/protocol/account-runtime-capabilities'
-import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+} from '#shared/remote-runtime/protocol/account-runtime-capabilities'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import {
   AntigravityChatAuthConfigError,
   resolveAntigravityChatAuthConfig,
   type AntigravityChatAuthConfig
-} from '../../../../shared/agent-accounts/antigravity/antigravity-chat-auth-config'
+} from '#shared/agent-accounts/antigravity/antigravity-chat-auth-config'
 
 export type AntigravityChatAuthMethod = AntigravityChatAuthConfig['method']
 
@@ -35,7 +35,7 @@ export type AntigravityChatAuth = {
 }
 
 /** Chats on these methods skip agy's Google login; Gemini Enterprise still signs in with it. */
-export const chatsSkipGoogleLogin = (config: AntigravityChatAuthConfig | null): boolean =>
+const chatsSkipGoogleLogin = (config: AntigravityChatAuthConfig | null): boolean =>
   config?.method === 'gemini-api-key' || config?.method === 'agent-platform'
 
 const hostKey = (owner: RuntimeClientTarget): string =>

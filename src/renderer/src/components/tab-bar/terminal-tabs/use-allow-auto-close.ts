@@ -1,17 +1,14 @@
 import { useCallback, useEffect, useState } from 'react'
 import { useAppStore } from '@/store/index'
 import { runtimeEnvironmentIdOrLocalUnlessTwin } from '@/lib/workspace/ownership/worktree-runtime-owner'
-import { collectLayoutLeafIdsInOrder } from '../../../../../shared/workspace-layout/terminal-topology/terminal-pane-tree'
+import { collectLayoutLeafIdsInOrder } from '#shared/workspace-layout/terminal-topology/terminal-pane-tree'
 import {
+  allowWorkersAutoClose,
   readWorkerAutoClose,
-  setWorkerKeptOpen,
   type WorkerAutoCloseSubject
 } from '@/runtime/agent-orchestration/worker-auto-close'
-import {
-  isTerminalLeafId,
-  makePaneKey
-} from '../../../../../shared/workspace-layout/stable-pane-id'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import { isTerminalLeafId, makePaneKey } from '#shared/workspace-layout/stable-pane-id'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 
 function tabWorkerSubjects(tabId: string, sessionId: string | undefined): WorkerAutoCloseSubject[] {
   if (sessionId) {
@@ -61,9 +58,7 @@ export function useAllowAutoClose(args: {
     if (!kept) {
       return
     }
-    for (const subject of kept.subjects) {
-      void setWorkerKeptOpen(kept.target, subject, false).catch(() => {})
-    }
+    void allowWorkersAutoClose(kept.target, kept.subjects)
   }, [kept])
   return kept ? allow : undefined
 }
