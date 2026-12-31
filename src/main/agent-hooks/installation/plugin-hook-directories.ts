@@ -8,13 +8,17 @@ import { resolveOpenCodeConfigDirectory } from '../../../shared/agent-launch/plu
 import { expandLeadingHomePath } from '../../filesystem/home-path-expansion'
 import { readShellStartupEnvVarsAsync } from '../../pty/shell-startup/shell-startup-env-async'
 
-export type PluginHookAgent = 'opencode' | 'pi' | 'omp' | 'prime-agent'
+import type { pluginAgents } from './managed-agent-hook-status-report'
+import { isAgentStatusHooksEnabledForAgent as enabled } from '#shared/agent-hook-listener/configuration/agent-status-hooks-setting'
+import type { ManagedHookSettings } from './managed-agent-hook-controls'
+export type PluginHookAgent = (typeof pluginAgents)[number]
 
 export type PluginHookLocations = {
   homeDir?: string
   openCodeConfigDir?: string
   env?: NodeJS.ProcessEnv
-  launchSettings?: AgentLaunchProfileSettings
+  launchSettings?: NonNullable<ManagedHookSettings>
+  agents?: readonly string[]
 }
 
 const AGENT_DIR_MAX_LENGTH = 32_768
@@ -201,10 +205,12 @@ function collectPiAgentExtensionDirs(
     }
   }
   add('pi', env.PI_CODING_AGENT_DIR)
+  add('omp', env.PI_CODING_AGENT_DIR)
   add('omp', env.PI_CONFIG_DIR, usableOmpConfigDir)
   add('prime-agent', env.PRIME_AGENT_CODING_AGENT_DIR)
   for (const value of shellEnv.PI_CODING_AGENT_DIR ?? []) {
     add('pi', value)
+    add('omp', value)
   }
   for (const value of shellEnv.PI_CONFIG_DIR ?? []) {
     add('omp', value, usableOmpConfigDir)
@@ -251,14 +257,18 @@ export async function resolvePluginHookDirectories(
     env.SHELL,
     env.XDG_CONFIG_HOME
   )
+  // Enabled owners claim shared directories before requested removals, then inactive aliases.
+  const priority = (agent: PluginHookAgent) =>
+    locations.agents?.includes(agent) ? 1 : enabled(locations.launchSettings, agent) ? 0 : 2
+  const pi = collectPiAgentExtensionDirs(home, env, shellEnv, locations.launchSettings)
+  if (locations.agents) {
+    pi.sort((a, b) => priority(a.agent) - priority(b.agent))
+  }
   const [openCodeConfigDirs, uniquePiDirs] = await Promise.all([
     dedupeByCanonicalPath(collectOpenCodeConfigDirs(home, env, shellEnv, locations), (dir) =>
       join(dir, 'plugins')
     ),
-    dedupeByCanonicalPath(
-      collectPiAgentExtensionDirs(home, env, shellEnv, locations.launchSettings),
-      (entry) => entry.dir
-    )
+    dedupeByCanonicalPath(pi, (entry) => entry.dir)
   ])
   return { openCodeConfigDirs, piAgentDirs: groupPiAgentExtensionDirs(uniquePiDirs) }
 }
