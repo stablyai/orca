@@ -23,17 +23,21 @@ import {
 } from './external-conversation-report-continuation.test-fixture'
 import { createReportContinuationRig } from './external-conversation-report-continuation-rig.test-fixture'
 
-const usageLimitContinue = async (turnItemId: string, at: number, resetsAt = RESETS_AT) => {
-  const mutation = await usageLimitContinueMutation({
-    sessionId: SESSION_ID,
-    cut: { turnItemId, resetsAt },
-    at,
-    expectedRuntimeFence: 1
-  })
+const withConnectorClaim = (mutation: Awaited<ReturnType<typeof usageLimitContinueMutation>>) => {
   const connectorClaim: AgentJournalConnectorClaim | undefined =
     'connectorClaim' in mutation.body ? mutation.body.connectorClaim : undefined
   return { ...mutation, body: { ...mutation.body, connectorClaim } }
 }
+
+const usageLimitContinue = async (turnItemId: string, at: number, resetsAt = RESETS_AT) =>
+  withConnectorClaim(
+    await usageLimitContinueMutation({
+      sessionId: SESSION_ID,
+      cut: { turnItemId, resetsAt },
+      at,
+      expectedRuntimeFence: 1
+    })
+  )
 
 const restartContinue = (workId: string, id: string) =>
   continuationEnvelopeOf(SESSION_ID, 1, { activity: RESTART_ACTIVITY, work: { id: workId } }, id)
@@ -595,12 +599,14 @@ describe('report turn continuation keeps its connector thread link', () => {
             { resumes: true, failure: { usageLimit: { resetsAt: RESETS_AT + 5000 } } }
           ])
         }
-        let next = await usageLimitContinueMutation({
-          sessionId: SESSION_ID,
-          cut: timedQuota(deps, SESSION_ID, cut),
-          at: NOW + 1400,
-          expectedRuntimeFence: 1
-        })
+        let next = withConnectorClaim(
+          await usageLimitContinueMutation({
+            sessionId: SESSION_ID,
+            cut: timedQuota(deps, SESSION_ID, cut),
+            at: NOW + 1400,
+            expectedRuntimeFence: 1
+          })
+        )
         await ended
         if (!spent) {
           expect(r.postedThreadReplies().turnEndedEvents.map((event) => event.stopReason)).toEqual([
