@@ -18,6 +18,12 @@ import { pluginHostEffect as effect } from './plugin-host-runtime-call'
 import { findPluginPastSession } from './plugin-host-agent-history-bindings'
 import type { PluginHistorySession } from './plugin-agent-history'
 
+// The host's refusals to resume, in a terminal, a conversation a chat owns.
+const CHAT_OWNED_CODES: ReadonlySet<string> = new Set([
+  'agent_session_conflict',
+  'agent_session_ownership_unknown'
+])
+
 // The parts of the host's answer a terminal resume applies; anything else refuses it.
 const preparedAnswer = lazyZodSchema(() =>
   z.object({
@@ -113,11 +119,15 @@ export async function preparePluginPastSession(
     if (error instanceof Error && error.name === 'AbortError') {
       throw error
     }
+    const detail =
+      error instanceof PluginHostCallError ? (error.detail ?? error.message) : String(error)
     throw new PluginHostCallError(
       'action_failed',
-      'Orca could not prepare this session to resume',
+      CHAT_OWNED_CODES.has(detail)
+        ? 'This conversation belongs to an Orca chat, so Orca cannot resume it in a terminal. Resume it from Agent Session History, which opens the chat.'
+        : 'Orca could not prepare this session to resume',
       undefined,
-      error instanceof PluginHostCallError ? (error.detail ?? error.message) : String(error),
+      detail,
       { cause: error }
     )
   }

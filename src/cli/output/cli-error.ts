@@ -25,6 +25,10 @@ import { isPathOutsideAllowedDirectoriesError } from '#shared/file-access/local-
 import { errorMessage } from '#shared/errors/error-message'
 import { FILE_OPEN_SYMLINK_HINT } from '../specs/file'
 import { terminalHandleRecovery } from '../terminals/terminal-handle-recovery'
+import {
+  CHAT_OWNED_RESUME_RECOVERY,
+  isChatOwnedResumeRefusal
+} from '../terminals/chat-owned-resume-refusal'
 import { repoListNextStep } from '../projects/repo-list-next-step'
 import { formatOrchestrationErrorLine } from './orchestration-error-line'
 
@@ -50,6 +54,9 @@ function contextRecovery(error: unknown, context: CliErrorContext): ContextRecov
   if (bareOpen && isPathOutsideAllowedDirectoriesError(error)) {
     return { nextSteps: [FILE_OPEN_SYMLINK_HINT] }
   }
+  if (isChatOwnedResumeRefusal(code, context)) {
+    return CHAT_OWNED_RESUME_RECOVERY
+  }
   return terminalHandleRecovery(code, error, context)
 }
 
@@ -72,7 +79,7 @@ export function cliErrorCode(error: unknown): string | undefined {
 }
 
 export function formatCliError(error: unknown, context: CliErrorContext = {}): string {
-  const message = withInvokedCliCommandInNextStep(readableCliErrorMessage(error))
+  const message = withInvokedCliCommandInNextStep(readableCliErrorMessage(error, context))
   // The host refuses an unknown --repo with only its wire code; --json keeps the code as sent.
   if (message === 'repo_not_found' && context.repoSelector) {
     return formatMessageWithNextSteps(`No project matches --repo "${context.repoSelector}".`, [
