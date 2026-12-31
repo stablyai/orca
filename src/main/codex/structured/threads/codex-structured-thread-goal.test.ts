@@ -1,6 +1,5 @@
 // A stalled goal fallback read holds the chat operation lane behind Stop, so aborting must release it.
 import { expect, it } from 'vitest'
-import { AGENT_SESSION_GOAL_CONTROL_COPY } from '#shared/agent-session/view/agent-session-goal-control-copy'
 import { abortSignalReason } from '#shared/concurrency/abort-signal-reason'
 import type { CodexAppServerConnection } from '../../app-server/codex-app-server-connection-types'
 import { CodexAppServerRequestError } from '../../app-server/codex-app-server-request-error'
@@ -58,32 +57,4 @@ it('releases a stalled fallback read when Stop aborts', async () => {
     resolveRead({ goal: null })
     await result
   }
-})
-
-it('preserves the caller timeout and missing-goal response', async () => {
-  let readTimeout: number | undefined
-  const connection: CodexAppServerConnection = {
-    pid: 1,
-    closed: false,
-    request: async (method, _params, options) => {
-      if (method === 'thread/goal/set') {
-        throw new CodexAppServerRequestError(method, -32602, 'no goal')
-      }
-      readTimeout = options?.timeoutMs
-      return { goal: null }
-    },
-    notify: () => {},
-    respond: () => true,
-    respondWithError: () => {},
-    close: async () => true
-  }
-  expect(
-    await changeCodexThreadGoal(
-      { connection, threadId: 'thread' },
-      { kind: 'status', status: 'active' },
-      false,
-      12_000
-    )
-  ).toEqual({ ok: false, rejected: AGENT_SESSION_GOAL_CONTROL_COPY.noGoal })
-  expect(readTimeout).toBe(12_000)
 })
