@@ -136,20 +136,21 @@ export default function CsvViewer({
             effectiveSort,
             intlLocale,
             document.delimiter,
-            keptRows
+            keptRows,
+            document.source
           )
         : null,
     // oxlint-disable-next-line react-hooks/exhaustive-deps -- sorting collates in the UI language.
     [document, filter, keptRows, effectiveSort, languageRevision, intlLocale]
   )
-  const keepChangedRows = (change: CsvRowChange | undefined): void => {
+  const keepChangedRows = (change: CsvRowChange | undefined, changedSource: string): void => {
     if (!document || !change) {
       return
     }
     if (filter) {
       setKeptRows((kept) => keepCsvRows(kept, document.rows.length, change))
     }
-    setSort((current) => current && keepCsvSortOrder(current, document.rows, change))
+    setSort((current) => current && keepCsvSortOrder(current, document, change, changedSource))
   }
   const editor = useCsvTableEditor({
     document,
@@ -159,11 +160,11 @@ export default function CsvViewer({
     inspectionRows,
     onContentChange,
     onSave,
-    onStructureChange: (mutation) => {
+    onStructureChange: (mutation, changedSource) => {
       if (delimiterChoice === 'auto') {
         setDelimiterChoice(delimiter === ',' ? 'comma' : delimiter === ';' ? 'semicolon' : 'tab')
       }
-      keepChangedRows(csvRowChange(mutation))
+      keepChangedRows(csvRowChange(mutation), changedSource)
       const widths = remapCsvColumnWidths(columnWidths, document?.columnCount ?? 0, mutation)
       if (widths !== columnWidths) {
         changeWidths(widths)

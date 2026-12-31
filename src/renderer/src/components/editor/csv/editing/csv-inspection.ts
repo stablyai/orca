@@ -26,8 +26,15 @@ const MAYBE_COMMA_NUMBER = /^[-+$€£¥\d.]*,[-+\d.,e%]*$/i
 export type CsvInspectionSort = {
   column: number
   direction: 'ascending' | 'descending'
-  /** For each file row edited since, the text it was sorted by: an edit must not move its row away. */
-  sortedBy?: readonly (string | undefined)[]
+  sortedBy?: CsvSortMarks
+}
+
+/** For each edited file row, the text it was sorted by: an edit must not move its row away.
+ *  Another source or delimiter can put other records in the same rows. */
+type CsvSortMarks = {
+  source: string
+  delimiter: string
+  texts: readonly (string | undefined)[]
 }
 
 /** The number in an amount without its unit, spaces or parentheses; other text comes back as it is. */
@@ -239,20 +246,34 @@ export function keepCsvRows(
   })
 }
 
+function csvSortTexts(
+  { sortedBy }: CsvInspectionSort,
+  source: string | undefined,
+  delimiter: string | undefined
+): CsvSortMarks['texts'] {
+  return sortedBy && sortedBy.source === source && sortedBy.delimiter === delimiter
+    ? sortedBy.texts
+    : []
+}
+
 /** The same sort, with the changed rows in the place they had. */
 export function keepCsvSortOrder(
   sort: CsvInspectionSort,
-  rows: readonly string[][],
-  change: CsvRowChange
+  { rows, source, delimiter }: Pick<CsvTextDocument, 'rows' | 'source' | 'delimiter'>,
+  change: CsvRowChange,
+  changedSource: string
 ): CsvInspectionSort {
-  return {
-    ...sort,
-    sortedBy: moveCsvRowMarks<string | undefined>(sort.sortedBy ?? [], rows.length, change, {
+  const texts = moveCsvRowMarks<string | undefined>(
+    csvSortTexts(sort, source, delimiter),
+    rows.length,
+    change,
+    {
       none: undefined,
       added: undefined,
       edited: (row, text) => text ?? rows[row]?.[sort.column] ?? ''
-    })
-  }
+    }
+  )
+  return { ...sort, sortedBy: { source: changedSource, delimiter, texts } }
 }
 
 export function csvInspectionRows(
@@ -261,7 +282,8 @@ export function csvInspectionRows(
   sort: CsvInspectionSort | null,
   intlLocale?: string,
   delimiter?: string,
-  kept: CsvKeptRows = []
+  kept: CsvKeptRows = [],
+  source?: string
 ): number[] | null {
   if (!filter && !sort) {
     return null
@@ -279,7 +301,7 @@ export function csvInspectionRows(
   }
   if (sort) {
     const collator = uiCollator(NUMERIC_COLLATION, intlLocale)
-    const sortedBy = sort.sortedBy?.length === rows.length ? sort.sortedBy : []
+    const sortedBy = csvSortTexts(sort, source, delimiter)
     const texts = rows.map((row, index) => sortedBy[index] ?? row[sort.column] ?? '')
     const compareNumbers = compareNumericColumn(texts, collator, delimiter)
     const direction = sort.direction === 'ascending' ? 1 : -1
