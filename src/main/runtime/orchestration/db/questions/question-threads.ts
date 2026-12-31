@@ -6,9 +6,10 @@ import { exposeQuestionTimestamps } from '../utc-timestamp'
 import { reportedCleanly } from '../dispatch-context/answered-worker-continuation'
 import { generateId } from '../generated-id'
 import { handHelperMailToRun } from '../messages/helper-mailbox-hand-back'
+import { noteQuestionEdge } from '../messages/question-edges'
 import { resetRunMailboxAudienceCache } from '../messages/run-mailbox-audience-cache'
 import { everyColumnOf } from '../row-column-lists'
-import { currentRunCoordinatorAddressesSql } from '../runs/run-coordinator-orca-session'
+import { fromQuestionHolderSql } from '../runs/run-coordinator-orca-session'
 
 /** Names the asking Dispatch in the id, so settlement finds its notices in whichever mailbox took them. */
 export const peerQuestionNoticeIdPrefix = (dispatchId: string): string =>
@@ -279,7 +280,7 @@ export class QuestionStore extends OrchestrationStore {
           runId: asker ? asker.runId : params.runId
         })
         // A later answer is only mail: the question keeps its first.
-        this.db
+        const updated = this.db
           .prepare(
             `UPDATE question_threads
          SET status = 'answered', answer_message_id = ?, answer_body = ?,
@@ -287,6 +288,9 @@ export class QuestionStore extends OrchestrationStore {
          WHERE message_id = ? AND status IN ('pending', 'closed')`
           )
           .run(message.id, params.body, generation, question.message_id)
+        if (Number(updated.changes) > 0) {
+          noteQuestionEdge({ kind: 'dispatch', id: question.dispatch_id })
+        }
         if (continuesWorker) {
           // As the report's own settlement does, so a restart still continues the worker with it.
           this.orchestration.workerReports.markUnreadMailForFollowUp(question.dispatch_id)
@@ -337,7 +341,7 @@ export class QuestionStore extends OrchestrationStore {
   }
 
   /** Whether the Dispatch's last turn ended on its own pending question: no mail has reached it since it
-   *  asked, besides its coordinator's mail holding that question open. */
+   *  asked, besides mail holding that question open. */
   awaitsAnswerToLatestQuestion(dispatchId: string): boolean {
     const row = this.db
       .prepare(
@@ -347,14 +351,9 @@ export class QuestionStore extends OrchestrationStore {
             AND NOT EXISTS (
               SELECT 1 FROM messages m
                WHERE m.to_handle = 'dispatch:' || q.dispatch_id AND m.sequence > asked.sequence
-                 AND NOT EXISTS (
-                   SELECT 1 FROM runs r
-                    WHERE r.id = q.run_id AND asked.to_handle = 'run:' || r.id
-                      AND m.thread_id = q.message_id AND m.type <> 'question'
-                      -- A hold is a send; a reply to the worker's follow-up can be the answer.
-                      AND m.reply_to IS NULL
-                      AND m.from_handle IN ${currentRunCoordinatorAddressesSql('r')}
-                 )
+                 -- A hold is a send; a reply to the worker's follow-up can be the answer.
+                 AND NOT (m.thread_id IS q.message_id AND m.type <> 'question'
+                   AND m.reply_to IS NULL AND ${fromQuestionHolderSql('m.from_handle')})
             )
        ) OR EXISTS (
          -- Bot questions settle through bot request outcomes, outside question_threads. CROSS JOIN keeps
