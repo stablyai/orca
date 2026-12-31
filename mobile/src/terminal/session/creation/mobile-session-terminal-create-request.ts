@@ -2,7 +2,6 @@ import type { MobileQuickCommandLaunch } from '../../quick-commands/quick-comman
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
 import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 import type { NewTabAgentLaunchOptions } from '../../../session/agent-launch/new-tab-agent-host-launch'
-import { reconnectedAfterLostReply } from '../../../transport/rpc/lost-reply'
 import { sessionTabCreateTerminal } from '../../../session/tabs/mobile-session-tab-write-operations'
 
 export type MobileSessionTerminalCreateOptions = NewTabAgentLaunchOptions & {
@@ -14,7 +13,7 @@ export type MobileSessionTerminalCreateOptions = NewTabAgentLaunchOptions & {
   shell?: string
 }
 
-export async function requestMobileSessionTerminalCreate(args: {
+export function requestMobileSessionTerminalCreate(args: {
   client: RpcClient
   worktreeId: string
   afterTabId?: string
@@ -53,18 +52,7 @@ export async function requestMobileSessionTerminalCreate(args: {
     select: true,
     navigation: 'caller' as const
   }
-  const send = () =>
-    sourceChatFork
-      ? sessionTabCreateTerminal.request(client, params, { timeoutMs: 120_000 })
-      : sessionTabCreateTerminal.request(client, params)
-  const sentAt = Date.now()
-  try {
-    return await send()
-  } catch (error) {
-    if (!(await reconnectedAfterLostReply(client, error, sentAt))) {
-      throw error
-    }
-    // The mutation id makes the repeat safe: it answers with the terminal the first one made.
-    return await send()
-  }
+  return sourceChatFork
+    ? sessionTabCreateTerminal.request(client, params, { timeoutMs: 120_000 })
+    : sessionTabCreateTerminal.request(client, params)
 }

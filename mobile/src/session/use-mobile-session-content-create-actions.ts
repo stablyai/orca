@@ -245,6 +245,9 @@ export function useMobileSessionContentCreateActions(
         if (currentBrowserRoute() && answersPick()) {
           // The computer may be making it still: it opens once the list names it.
           pendingBrowserFocusPageIdRef.current = provisionalPageId
+          if (!isLink && !useHomePage) {
+            markNewBrowserTabForAddressFocus(provisionalPageId)
+          }
           void fetchPendingBrowserSessionTabs()
           scheduleDelayedAction(() => {
             if (pendingBrowserFocusPageIdRef.current === provisionalPageId) {

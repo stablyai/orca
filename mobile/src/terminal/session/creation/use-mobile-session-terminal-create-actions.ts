@@ -38,6 +38,7 @@ import {
   withLaunchReply,
   withoutUnansweredLaunch
 } from '../../../session/tabs/pending-session-selection'
+import { findLostCreatedTerminal } from './lost-created-terminal'
 import { openCreatedTerminal } from './open-created-terminal'
 import { showPendingTerminal } from './pending-terminal-tab'
 import { releaseTerminalCreateLock } from './terminal-create-lock'
@@ -165,6 +166,8 @@ export function useMobileSessionTerminalCreateActions(scope: MobileSessionTermin
     creatingTerminalRef.current = clientMutationId
 
     const switchSeq = tabSwitchSeqRef.current
+    const sentAt = Date.now()
+    const openBefore = new Set(scope.tabState.sessionTabsRef.current.map((tab) => tab.id))
 
     setCreating(true)
     setCreateError('')
@@ -330,6 +333,16 @@ export function useMobileSessionTerminalCreateActions(scope: MobileSessionTermin
       if (sourceFork) {
         reportFork(mobileChatForkRequestFailureMessage(agentName, error))
         return sourceOutcome('reported-failure')
+      }
+      // A prompt still to be typed into it would be lost, so that one is reported.
+      const made = options?.initialPrompt
+        ? null
+        : await findLostCreatedTerminal(scope, { error, sentAt, openBefore, isCurrent })
+      if (made) {
+        if (tabSwitchSeqRef.current === switchSeq) {
+          scope.selection.switchSessionTabRef.current?.(made)
+        }
+        return sourceOutcome('created')
       }
       reportCreateFailure(error instanceof Error ? error.message : '')
       return sourceOutcome('reported-failure')
