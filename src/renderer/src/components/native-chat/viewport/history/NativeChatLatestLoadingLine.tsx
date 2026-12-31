@@ -28,7 +28,7 @@ export function NativeChatLatestLoadingLine({
       {shown ? (
         <div
           className={cn(
-            'absolute inset-x-[5px] h-5',
+            'absolute inset-x-[5px] truncate',
             // Midway to the message box, or to the worker chip, which stands a little closer.
             inSheet
               ? 'top-1'

@@ -345,3 +345,30 @@ for (const wait of WAITS) {
     expect(Math.min(...gaps)).toBeGreaterThanOrEqual(4)
   })
 }
+
+test.describe('a long translation in a narrow chat', () => {
+  test.use({ locale: 'es' })
+  // Message text grows to 28px while spacing stops growing at 20px.
+  for (const { font, ui, line } of [
+    { font: 18, ui: 18, line: 28 },
+    { font: 28, ui: 20, line: 43 }
+  ]) {
+    test(`the loading line keeps to one whole line, ${font}px`, async ({ page }) => {
+      const id = encodeURIComponent('native-chat/viewport/scroll/NativeChatTurnScroll:turn')
+      await page.goto(`/fixtures.html?theme=dark&id=${id}`)
+      await page.waitForFunction(() => Reflect.has(window, 'showTurn'))
+      await page.addStyleTag({
+        content: `#component-fixture-frame { width: 320px !important }
+          .native-chat-appearance { --chat-font-size: ${font}px !important; --chat-ui-font-size: ${ui}px !important; --chat-line-height: ${line}px !important }`
+      })
+      await page.evaluate(playWait, { scrollUp: 0 })
+      const text = page.locator('[data-native-chat-latest-loading] > div')
+      await expect(text).toHaveText('Cargando los mensajes más recientes…')
+      const heights = await text.evaluate((box) => ({
+        shown: box.clientHeight,
+        words: box.scrollHeight
+      }))
+      expect(heights).toEqual({ shown: line, words: line })
+    })
+  }
+})
