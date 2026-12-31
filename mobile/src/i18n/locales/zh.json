@@ -1877,7 +1877,8 @@
       "denied": "你的电脑未授予 Orca 此权限",
       "exists": "已存在同名项目",
       "missing": "此内容已不在你的电脑上",
-      "diskFull": "你的电脑磁盘已满"
+      "diskFull": "你的电脑磁盘已满",
+      "needsUpdate": "请更新电脑上的 Orca 以使用此功能"
     },
     "offline": {
       "waitingFor": "正在等待 {{host}}",
@@ -6154,7 +6155,7 @@
     "filterPickers": {
       "allTeams": "所有团队",
       "changeStatus": "更改状态",
-      "statesFailed": "无法加载状态，请重新打开后重试",
+      "statesFailed": "无法加载状态。",
       "loadingStates": "正在加载状态…",
       "noStates": "无可用状态",
       "switchWorkspaceFailed": "切换工作区失败",
