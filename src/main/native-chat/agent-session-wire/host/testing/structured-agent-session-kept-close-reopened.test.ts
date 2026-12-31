@@ -131,8 +131,8 @@ it('settles the turn of a reopened chat whose unanswered close still ended its a
 })
 
 /** Orca restarted before the daemon listed the chat's agent; `daemonState` says how it answers. */
-async function unlistedKeptChat(connectionLost = false) {
-  const current = await relayedWorkingChat('r-unlisted')
+async function unlistedKeptChat(connectionLost = false, relayId = 'r-unlisted') {
+  const current = await relayedWorkingChat(relayId)
   if (connectionLost) {
     await releaseStoredAgentSessionOwnerAfterSurfaceClose(current.store, {
       sessionId: SESSION,
@@ -141,9 +141,9 @@ async function unlistedKeptChat(connectionLost = false) {
       outcomeLost: true
     })
   }
-  const daemonState = { silent: true, beforeList: async (): Promise<void> => {} }
-  let listed: ProviderRelayInfo[] = [{ ...relay('r-unlisted'), chatKey: SESSION }]
-  const client = daemon(INSTANCE, () => listed)
+  const listed: ProviderRelayInfo[] = [{ ...relay(relayId), chatKey: SESSION }]
+  const daemonState = { silent: true, listed, beforeList: async (): Promise<void> => {} }
+  const client = daemon(INSTANCE, () => daemonState.listed)
   const answer = client.request.bind(client)
   const closeRequests: string[] = []
   vi.spyOn(client, 'request').mockImplementation(async (type, ...rest) => {
@@ -157,7 +157,7 @@ async function unlistedKeptChat(connectionLost = false) {
       throw new Error(`${type} timed out`)
     }
     if (type === 'relayClose') {
-      listed = []
+      daemonState.listed = []
       return { closed: true }
     }
     return answer(type, ...rest)
@@ -194,6 +194,23 @@ it('reports a worker stopped when its agent exited but recording the exit failed
     await closeStructuredAgentSessionChild(SESSION, { evictedBy: 'worker-stop' })
   ).toMatchObject({ stopped: true })
   expect(generation).toHaveBeenCalled()
+})
+
+it('reports a worker stopped when its held agent is gone but settling its messages failed', async () => {
+  const { current, daemonState } = await unlistedKeptChat(true, 'r-gone')
+  await current.host.conversation(SESSION)
+  daemonState.silent = false
+  daemonState.listed = []
+  let turnsAtFailure: string[] = []
+  vi.spyOn(current.journal(), 'markQueueReopen').mockImplementation(async () => {
+    turnsAtFailure = await turnState(current)
+    throw new Error('journal write failed')
+  })
+
+  expect(
+    await closeStructuredAgentSessionChild(SESSION, { evictedBy: 'worker-stop' })
+  ).toMatchObject({ stopped: true })
+  expect(turnsAtFailure).toEqual(['interrupted'])
 })
 
 it.each(['before the queued close runs', 'during its liveness check'])(

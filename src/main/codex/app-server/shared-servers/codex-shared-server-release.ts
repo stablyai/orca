@@ -56,6 +56,7 @@ export async function stopLeaseWork(
       threads: [...threads, ...lease.abandonedThreads],
       leaseId: lease.id,
       ...(quietOnly ? { quietOnly } : {}),
+      ...(current ? { current } : {}),
       ...(server.sweep ? { sweep: server.sweep } : {}),
       serverPid: server.pid,
       ...(physical.watcherPid !== undefined ? { watcherPid: physical.watcherPid } : {}),
@@ -81,6 +82,10 @@ export async function stopLeaseWork(
   const owned = released.filter((threadId) => lease.liveThreads.has(threadId))
   const abandonedGone = (await Promise.all(lease.abandoning)).every(Boolean)
   const commandsGone = quietOnly ? true : await listWork(owned)
+  if (!moving && current?.() === false) {
+    // A partial cleanup on record would refuse the reopened chat's reattach.
+    return { writerStopped: true, workloadGone: false }
+  }
   // A chat that resumed one of these threads here owns its subscription now; abandoned threads
   // were already let go by abandon().
   const targets = (moving ? released : owned).filter(

@@ -1,4 +1,4 @@
-import { providerRelayRunGate } from '../../../provider-relay/provider-relay-run-liveness'
+import { providerRelayRunLiveness } from '../../../provider-relay/provider-relay-run-liveness'
 import { StructuredAgentSessionEvictionError } from './structured-agent-session-eviction'
 import {
   stopStructuredAgentSessionAgentUnderSerialize,
@@ -37,7 +37,7 @@ export async function stopClosedChat(
   await stopStructuredAgentSessionAgentUnderSerialize(context, sessionId, { cause, evictedBy })
   // An agent the terminal host still keeps for a chat not reattached yet has no child to stop.
   const record = context.deps.store.getRecord(sessionId)
-  if (!running && keptAgentMayStillRun(record)) {
+  if (!running && record && keptAgentMayStillRun(record)) {
     const runId = keptRelayedRun(record)?.id
     const shouldStop =
       cause === 'user-close' &&
@@ -49,7 +49,11 @@ export async function stopClosedChat(
         : undefined
     let stillRuns = keptAgentStillRuns(sessionId)
     if (!stillRuns) {
-      const verdict = await providerRelayRunGate(sessionId, 'gone', { requireTreeCloseProof: true })
+      // Not the run gate: it answers unknown when the exit is proven but settling it fails.
+      const verdict = await providerRelayRunLiveness(record, {
+        fresh: true,
+        requireTreeCloseProof: true
+      }).catch(() => 'unknown' as const)
       if (verdict === 'gone') {
         await settleEndedKeptAgentTurn(context, sessionId)
         forgetOwedAgentStop(sessionId)
