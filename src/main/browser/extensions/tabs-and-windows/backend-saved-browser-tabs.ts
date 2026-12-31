@@ -1,7 +1,6 @@
 import type { SavedBrowserTabs } from '#shared/backend/backend-saved-browser-tabs'
 import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import type { SavedBrowserTabsSource } from './browser-extension-discarded-tabs'
-import type { WorkspaceSessionWriteListener } from '../../../persistence/loading-store/workspace-sessions/workspace-session-write-listeners'
 
 type HostDelta = SavedBrowserTabs['hosts'][number]
 type SavedPages = NonNullable<NonNullable<HostDelta['pages']>[string]>
@@ -39,7 +38,7 @@ export function createBackendSavedBrowserTabs(core: {
   let syncing = false
   let lastSeq = 0
   let resyncing = false
-  let listener: WorkspaceSessionWriteListener | undefined
+  let listener: ((written: SavedBrowserTabs['written']) => void) | undefined
   let hosts = new Map<string, HostState>()
   const sessions = new Map<Electron.Session, Set<string>>()
 

@@ -47,7 +47,7 @@ type BackendDesktopCoreResult =
 /** Handles main-only `desktop:core` questions against the backend's Store and attachment store. */
 export function registerBackendDesktopCoreCalls(deps: BackendDesktopCoreCallsDeps): () => void {
   const { registrar, store, runtime, services } = deps
-  let stopWatching: (() => void) | undefined
+  let stopWatching: ReturnType<typeof watchSavedBrowserTabs>['stop'] | undefined
   const disposeGroups = registerBackendDesktopGroups(deps)
   let disposed = false
 
@@ -164,13 +164,13 @@ export function registerBackendDesktopCoreCalls(deps: BackendDesktopCoreCallsDep
         return store.getSshTargets().map((target) => target.id)
       }
       if (req.call === 'watchSavedBrowserTabs') {
-        stopWatching?.()
+        const missed = stopWatching?.()
         stopWatching = undefined
         if (req.watching) {
           if (!deps.notifyHost) {
             throw new Error('Saved browser tab delivery is unavailable.')
           }
-          const watch = watchSavedBrowserTabs(store, deps.notifyHost)
+          const watch = watchSavedBrowserTabs(store, deps.notifyHost, missed)
           stopWatching = watch.stop
           await watch.ready
         }

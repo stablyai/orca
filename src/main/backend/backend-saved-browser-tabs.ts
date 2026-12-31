@@ -19,21 +19,24 @@ type HostCache = {
   pages: Record<string, SavedPages>
 }
 
-const pendingByStore = new WeakMap<Store, Map<ExecutionHostId | null, number>>()
+// Keep refused writes until a full snapshot delivers them.
+type PendingWrites = Map<ExecutionHostId, number | 'refused'>
+const pendingByStore = new WeakMap<Store, PendingWrites>()
 
 // A pending snapshot already reconciles this partition when it reaches the desktop.
 export function savedTabsSaveResult(store: Store, result: unknown, hostId: string | null): unknown {
   const pending = pendingByStore.get(store)
-  return pending?.has(null) || pending?.has(normalizeExecutionHostId(hostId) ?? 'local')
+  return pending?.has(normalizeExecutionHostId(hostId) ?? 'local')
     ? { pendingSavedTabs: result }
     : result
 }
 
 export function watchSavedBrowserTabs(
   store: Store,
-  notify: (snapshot: SavedBrowserTabs) => Promise<void>
-): { ready: Promise<void>; stop: () => void } {
-  const pending = new Map<ExecutionHostId | null, number>()
+  notify: (snapshot: SavedBrowserTabs) => Promise<void>,
+  missed: ExecutionHostId[] = []
+): { ready: Promise<void>; stop: () => ExecutionHostId[] } {
+  const pending: PendingWrites = new Map(missed.map((id) => [id, 'refused'] as const))
   const pageCache = new WeakMap<BrowserPage, SavedPages[number]>()
   const projectPage = (p: BrowserPage): SavedPages[number] => {
     let hit = pageCache.get(p)
@@ -72,7 +75,7 @@ export function watchSavedBrowserTabs(
     )
   }
 
-  async function publish(written: string | null): Promise<void> {
+  async function publish(write?: string | null): Promise<void> {
     const hostIds = store.getWorkspaceSessionHostIds()
     if (unchanged(hostIds)) {
       return
@@ -138,25 +141,46 @@ export function watchSavedBrowserTabs(
     if (!full && !hostOrderChanged && !hosts.length) {
       return
     }
-    const host = normalizeExecutionHostId(written)
-    const revision = ++seq
-    pending.set(host, revision)
-    const delivery = notify({
+    const host = normalizeExecutionHostId(write)
+    return deliver({
       op: 'savedBrowserTabs',
-      seq: revision,
+      seq: ++seq,
       full,
-      written: host,
+      written: write === null ? [...hostIds] : host ? [host] : [],
       ...(hostOrderChanged ? { hostIds } : {}),
       hosts
     })
+  }
+
+  async function deliver(snapshot: SavedBrowserTabs): Promise<void> {
+    const { full, written, seq: revision } = snapshot
+    if (full) {
+      for (const [id, status] of pending) {
+        if (status === 'refused' && !written.includes(id)) {
+          written.push(id)
+        }
+      }
+    }
+    for (const id of written) {
+      pending.set(id, revision)
+    }
+    let delivered = false
     try {
-      await delivery
+      await notify(snapshot)
+      delivered = true
       if (full) {
         acknowledgeFullList()
       }
     } finally {
-      if (pending.get(host) === revision) {
-        pending.delete(host)
+      for (const id of written) {
+        if (pending.get(id) !== revision) {
+          continue
+        }
+        if (delivered) {
+          pending.delete(id)
+        } else {
+          pending.set(id, 'refused')
+        }
       }
     }
   }
@@ -166,24 +190,24 @@ export function watchSavedBrowserTabs(
     retryDelay = 1_000
     // Another send may have failed before this full list was acknowledged.
     if (!previous && pendingByStore.get(store) === pending) {
-      update(null)
+      update()
     }
   }
 
   // The desktop retries a failed start. Later failures have no caller waiting for the list.
-  const ready = publish(null).catch((error: unknown) => {
+  const ready = publish().catch((error: unknown) => {
     startFailed = true
     clearTimeout(retry)
     previous = undefined
     throw error
   })
-  function update(written: string | null): void {
+  function update(written?: string | null): void {
     clearTimeout(retry)
     retry = undefined
     void publish(written).catch(() => {
       previous = undefined
       if (!startFailed && !retry && pendingByStore.get(store) === pending) {
-        retry = setTimeout(update, retryDelay, null)
+        retry = setTimeout(update, retryDelay)
         retryDelay = Math.min(30_000, retryDelay * 2)
       }
     })
@@ -198,6 +222,8 @@ export function watchSavedBrowserTabs(
       if (pendingByStore.get(store) === pending) {
         pendingByStore.delete(store)
       }
+      // A replacement watch follows a sequence gap, so its unacknowledged writes still count.
+      return [...pending.keys()]
     }
   }
 }

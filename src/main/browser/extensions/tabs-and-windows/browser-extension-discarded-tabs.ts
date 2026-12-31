@@ -5,7 +5,6 @@ import {
   normalizeExecutionHostId,
   type ExecutionHostId
 } from '../../../../shared/execution-host/execution-host'
-import type { WorkspaceSessionWriteListener } from '../../../persistence/loading-store/workspace-sessions/workspace-session-write-listeners'
 import type {
   BrowserPage,
   BrowserWorkspace
@@ -34,6 +33,8 @@ type SavedPage = Pick<BrowserPage, 'id' | 'url' | 'title'> & {
   remoteBrowserPageClientHosted?: boolean
 }
 
+type SavedWrite = WorkspaceSessionPartitionId | null | ExecutionHostId[]
+
 /** Saved-session reads the core answers for main's extension tab listing. */
 export type SavedBrowserTabsSource = {
   getWorkspaceSessionHostIds(): ExecutionHostId[]
@@ -41,7 +42,7 @@ export type SavedBrowserTabsSource = {
     browserTabsByWorktree?: Record<string, SavedTab[]>
     browserPagesByWorkspace?: Record<string, SavedPage[]>
   }
-  onWorkspaceSessionWritten(listener: WorkspaceSessionWriteListener): () => void
+  onWorkspaceSessionWritten(listener: (written: SavedWrite) => void): () => void
 }
 
 export type DiscardedBrowserTab = {
@@ -166,21 +167,16 @@ export function noteWindowSessionSaveUnchanged(hostId: string | null | undefined
   }
 }
 
-function reconcileSavedBrowserPages(
-  next: SavedBrowserTabsSource,
-  hostId: WorkspaceSessionPartitionId | null
-): void {
+function reconcileSavedBrowserPages(next: SavedBrowserTabsSource, hostId: SavedWrite): void {
   if (unloadedPageIds.size === 0 && assignedByPageId.size === 0) {
     return
   }
   const allHostIds = next.getWorkspaceSessionHostIds()
   const anywhere = savedPageIdsIn(allHostIds)
   if (unloadedPageIds.size > 0) {
-    // Why reuse: a write to every host, or to the only one, saves exactly `anywhere`.
+    const ids = typeof hostId === 'string' ? [hostId] : hostId
     const written =
-      !hostId || (allHostIds.length === 1 && allHostIds[0] === hostId)
-        ? anywhere
-        : savedPageIdsIn([hostId])
+      !ids || (allHostIds.length === 1 && allHostIds[0] === ids[0]) ? anywhere : savedPageIdsIn(ids)
     for (const pageId of unloadedPageIds) {
       if (written.has(pageId) || !anywhere.has(pageId)) {
         unloadedPageIds.delete(pageId)

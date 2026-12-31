@@ -7,7 +7,7 @@ export const savedBrowserTabsSchema = lazyZodSchema(() =>
     op: z.literal('savedBrowserTabs'),
     seq: z.number().int().positive(),
     full: z.boolean(),
-    written: normalizedExecutionHostIdSchema.nullable(),
+    written: z.array(normalizedExecutionHostIdSchema),
     hostIds: z.array(normalizedExecutionHostIdSchema).optional(),
     hosts: z.array(
       z.object({
