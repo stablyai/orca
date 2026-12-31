@@ -279,3 +279,72 @@ it.each([300, 3_000])(
     expect(unquiet.get('first')?.verdict).toBe('failure')
   }
 )
+
+it.each([100, 1_000])(
+  'deduplicates %i distinct quiet turns without quadratic array scans',
+  (quietCount) => {
+    const completed = (itemId: string, userItemId: string, outcome: 'failure' | 'success') =>
+      row(itemId, {
+        kind: 'turn',
+        turnId: itemId,
+        state: 'completed',
+        userItemId,
+        startedAt: 1,
+        completedAt: 501,
+        outcome
+      })
+    const history: AgentJournalRenderItem[] = []
+    const quietTurns: string[] = []
+    for (let i = 0; i < quietCount; i++) {
+      const userId = `u${i}`
+      const turnId = `t${i}`
+      history.push(person(userId), completed(turnId, userId, 'failure'))
+      quietTurns.push(turnId)
+    }
+    history.push(person('kept'), completed('t-kept', 'kept', 'success'))
+    const working = (text: string) => row('working', { kind: 'status', text })
+    const submissions: never[] = []
+    const readTurns = createNativeChatQuietSettledTurnsReader()
+
+    const rows = [...history, working('0')]
+    const initialSettled = selectStructuredAgentTurnBars(rows, submissions, null).settledTurns
+    const first = readTurns(initialSettled, { items: rows, submissions }, quietTurns)
+    expect(first.get('u0')).toBeNull()
+    expect(first.get(`u${quietCount - 1}`)).toBeNull()
+    expect(first.get('kept')?.verdict).toBe('success')
+
+    const next = [...history, working('1')]
+    noteRevisedInPlace(next, rows, [history.length])
+    const freshSettled = selectStructuredAgentTurnBars(next, submissions, null).settledTurns
+
+    let includesCalls = 0
+    let includesPositions = 0
+    const origIncludes = Array.prototype.includes
+    const includesSpy = vi.spyOn(Array.prototype, 'includes').mockImplementation(function (
+      this: unknown[],
+      searchElement: unknown,
+      fromIndex?: number
+    ) {
+      includesCalls++
+      includesPositions += this.length
+      return origIncludes.call(this, searchElement, fromIndex)
+    })
+    let updated: ReturnType<typeof readTurns>
+    let reused: ReturnType<typeof readTurns>
+    try {
+      updated = readTurns(freshSettled, { items: next, submissions }, [
+        ...quietTurns,
+        quietTurns[0]!,
+        'missing-turn'
+      ])
+      reused = readTurns(freshSettled, { items: next, submissions }, quietTurns)
+    } finally {
+      includesSpy.mockRestore()
+    }
+    expect({ includesCalls, includesPositions }).toEqual({ includesCalls: 0, includesPositions: 0 })
+    expect(updated.get('u0')).toBeNull()
+    expect(updated.get(`u${quietCount - 1}`)).toBeNull()
+    expect(updated.get('kept')?.verdict).toBe('success')
+    expect(reused).toBe(updated)
+  }
+)

@@ -34,24 +34,19 @@ export function createNativeChatQuietSettledTurnsReader() {
         ? read.anchors
         : structuredAgentTurnAnchors(items, submissions, latestTurn)
     read = { journal, anchors }
-    const keys: string[] = []
+    const keys = new Set<string>()
     for (const turn of quiet) {
       const anchor = anchors.get(turn)
-      if (anchor !== undefined && settledTurns.get(anchor) && !keys.includes(anchor)) {
-        keys.push(anchor)
+      if (anchor !== undefined && settledTurns.get(anchor)) {
+        keys.add(anchor)
       }
     }
-    if (keys.length === 0) {
+    if (keys.size === 0) {
       shown = null
       return settledTurns
     }
     const prior = shown
-    const quietKeys =
-      prior !== null &&
-      prior.quiet.size === keys.length &&
-      keys.every((key) => prior.quiet.has(key))
-        ? prior.quiet
-        : new Set(keys)
+    const quietKeys = prior !== null && sameQuietKeys(prior.quiet, keys) ? prior.quiet : keys
     if (prior !== null && prior.from === settledTurns && prior.quiet === quietKeys) {
       return prior.turns
     }
@@ -59,6 +54,18 @@ export function createNativeChatQuietSettledTurnsReader() {
     shown = { from: settledTurns, quiet: quietKeys, turns }
     return turns
   }
+}
+
+function sameQuietKeys(a: ReadonlySet<string>, b: ReadonlySet<string>): boolean {
+  if (a.size !== b.size) {
+    return false
+  }
+  for (const key of b) {
+    if (!a.has(key)) {
+      return false
+    }
+  }
+  return true
 }
 
 /** O(1) read-only overlay hiding `quiet` keys as `null` without cloning `base`.
