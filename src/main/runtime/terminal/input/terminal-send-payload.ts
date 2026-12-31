@@ -3,20 +3,20 @@ import {
   TERMINAL_INPUT_TOO_LARGE_ERROR
 } from '#shared/terminal/input/terminal-input'
 
-export const TERMINAL_INTERRUPT = '\x03'
-
-/** An interrupt comes first: after the text it would cancel that text instead of what is running. */
 export function buildTerminalSendPayload(action: {
   text?: string
   enter?: boolean
   interrupt?: boolean
 }): string | null {
-  let payload = action.interrupt ? TERMINAL_INTERRUPT : ''
+  let payload = ''
   if (typeof action.text === 'string' && action.text.length > 0) {
     payload += action.text
   }
   if (action.enter) {
     payload += '\r'
+  }
+  if (action.interrupt) {
+    payload += '\x03'
   }
   return payload.length > 0 ? payload : null
 }

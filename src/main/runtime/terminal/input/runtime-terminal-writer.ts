@@ -8,7 +8,6 @@ import type { TerminalAgent } from '#shared/agent-status/identity/terminal-agent
 import { iterateTerminalInputChunks } from '#shared/terminal/input/terminal-input'
 import { TerminalInputPreparationError, type TerminalInputSource } from './terminal-input-admission'
 import type { TerminalInputKind } from '#shared/terminal/input/terminal-input-kind'
-import { TERMINAL_INTERRUPT } from './terminal-send-payload'
 import {
   WRITE_ACCEPTED,
   writeRefused,
@@ -96,8 +95,11 @@ export class RuntimeTerminalWriter {
   ): Promise<WriteSettlement | undefined> {
     // RPC/mobile text may be paste-sized; chunk for PTY/ConPTY without merging the suffix.
     const text = typeof action.text === 'string' ? action.text : ''
-    const interruptsOnly = action.interrupt && !text && !action.enter
-    if (action.interrupt && !interruptsOnly) {
+    // An idle agent such as Codex quits on Ctrl+C, and its shell would then run the text.
+    const interruptsFirst =
+      action.interrupt && (text || action.enter) && this.getAgent(ptyId) === null
+    const interruptsLast = action.interrupt && !interruptsFirst
+    if (interruptsFirst) {
       const settlement = await this.interruptBeforeInput(ptyId, options)
       if (settlement && settlement.outcome !== 'accepted') {
         return settlement
@@ -109,7 +111,7 @@ export class RuntimeTerminalWriter {
         return settlement
       }
     }
-    if (action.enter || interruptsOnly) {
+    if (action.enter || interruptsLast) {
       const claimStartedAt = performance.now()
       // A shell at its prompt reads one line as typed; agent TUIs need the paste to settle.
       if (text && !(isSingleLine(text) && (await this.claimIdleShellPrompt(ptyId)))) {
@@ -143,7 +145,7 @@ export class RuntimeTerminalWriter {
       if (submitsPrompt && options.signal?.aborted) {
         throw new Error('request_aborted')
       }
-      const suffix = action.enter ? enter : TERMINAL_INTERRUPT
+      const suffix = (action.enter ? enter : '') + (interruptsLast ? '\x03' : '')
       try {
         await options.beforeWrite?.(ptyId, suffix)
       } catch (error) {
@@ -181,7 +183,7 @@ export class RuntimeTerminalWriter {
     options: RuntimeTerminalWriteOptions
   ): Promise<WriteSettlement | undefined> {
     const generation = this.getGeneration(ptyId)
-    const settlement = await this.writeChunks(ptyId, TERMINAL_INTERRUPT, options)
+    const settlement = await this.writeChunks(ptyId, '\x03', options)
     if (settlement && settlement.outcome !== 'accepted') {
       return settlement
     }
