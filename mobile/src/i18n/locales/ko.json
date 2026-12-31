@@ -6337,7 +6337,7 @@
     "filterPickers": {
       "allTeams": "모든 팀",
       "changeStatus": "상태 변경",
-      "statesFailed": "상태를 불러오지 못했습니다. 닫았다가 다시 열어 보세요.",
+      "statesFailed": "상태를 불러오지 못했습니다.",
       "loadingStates": "상태 로드 중…",
       "noStates": "사용 가능한 상태가 없습니다.",
       "switchWorkspaceFailed": "워크스페이스를 전환하지 못했습니다.",
