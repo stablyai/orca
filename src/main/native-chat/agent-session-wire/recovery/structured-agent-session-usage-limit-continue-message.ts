@@ -54,7 +54,8 @@ export async function usageLimitContinueMutation(input: {
         blocks: carry
           ? [{ type: 'text', text: FALLBACK_REFUSED_SEND_CARRIED_MESSAGE }, ...carry.blocks]
           : [{ type: 'text', text: FALLBACK_REFUSED_SEND_MESSAGE }],
-        ...(carry?.card ? { carriedCards: [carry.card] } : {})
+        ...(carry?.card ? { carriedCards: [carry.card] } : {}),
+        ...(carry?.askers ? { carriedAskers: carry.askers } : {})
       },
       ...(input.targetSelection ? { targetSelection: input.targetSelection } : {})
     })

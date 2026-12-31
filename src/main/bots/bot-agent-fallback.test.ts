@@ -224,6 +224,17 @@ describe('bot agent fallback on a usage limit', () => {
     return { agentFallback, updates, bot: () => bot }
   }
 
+  it('never moves a chat started as a worker in the bot’s home, which follows the worker list', () => {
+    const candidates = (isWorker: boolean) =>
+      createBotAgentFallback({
+        botOfRecord: () => botOf(),
+        bots: { update: async () => botOf() },
+        isWorker: () => isWorker
+      }).fallback.candidates(homeRecord('claude'))
+    expect(candidates(false).map(({ agent }) => agent)).toContain('codex')
+    expect(candidates(true)).toEqual([])
+  })
+
   it('records a move to another model of the same agent once its send is taken', async () => {
     const { agentFallback, updates } = fakeFallback()
     const opus = { agent: 'claude', model: 'opus', effort: 'high' } as const

@@ -10,7 +10,10 @@ import {
   agentJournalItemKey,
   agentJournalSubmissionKey
 } from '#shared/agent-session/journal/agent-session-journal-item-key'
-import { AGENT_JOURNAL_THREAD_SCOPE } from '#shared/agent-session/journal/agent-session-journal-types'
+import {
+  AGENT_JOURNAL_THREAD_SCOPE,
+  type AgentJournalMessageItem
+} from '#shared/agent-session/journal/agent-session-journal-types'
 import type { AgentSessionJournal } from '../../../agent-session-journal/store/journal-store'
 import type { StructuredAgentId } from '#shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 import type { StructuredAgentSessionHostDeps } from '../structured-agent-session-host-types'
@@ -154,11 +157,10 @@ it.each([
   }
 )
 
-it('rechecks a move whose send was taken, and tries the next agent once its switch is refused', async () => {
-  let now = NOW
+/** Holds each one-minute retry for the test to run, leaving every other timer as it is. */
+function holdRetries(): (() => void)[] {
   const retries: (() => void)[] = []
   const setTimer = globalThis.setTimeout
-  // Holds the one-minute retry for the test to run, leaving every other timer as it is.
   const holdRetry = (run: () => void, ms?: number, ...rest: unknown[]) => {
     if (ms === FALLBACK_RETRY_MS) {
       retries.push(run)
@@ -167,6 +169,12 @@ it('rechecks a move whose send was taken, and tries the next agent once its swit
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: holdRetry forwards to the real setTimeout and returns its handle.
   vi.spyOn(globalThis, 'setTimeout').mockImplementation(holdRetry as typeof setTimeout)
+  return retries
+}
+
+it('rechecks a move whose send was taken, and tries the next agent once its switch is refused', async () => {
+  let now = NOW
+  const retries = holdRetries()
   const { store, journal, events, fence, moveUnresponsive } = await botChat(undefined, {
     now: () => now,
     candidates: () => [{ agent: 'codex' }, { agent: 'claude', model: 'sonnet' }],
@@ -542,4 +550,102 @@ it.each([
   )
   expect(await host.usageLimitContinue.fallback.mayStopHungTurn(SESSION, 'orca:hang')).toBe(may)
   expect(await host.usageLimitContinue.fallback.mayStopHungTurn(SESSION, 'orca:other')).toBe(false)
+})
+
+const MEMBER: NonNullable<AgentJournalMessageItem['asker']> = {
+  source: 'slack',
+  userId: 'U2',
+  name: 'Member',
+  role: 'member',
+  place: { kind: 'channel', id: 'C1' }
+}
+const START_FAILED = agentSessionFailureFact('providerStartFailed', { neverReachedAgent: true })
+
+/** The body of the newest send still waiting on its agent. */
+async function pendingBody(journal: AgentSessionJournal) {
+  const pending = (await journal.reads.pendingSubmissions()).at(-1)!
+  const body = await journal.reads.itemBody(agentJournalSubmissionKey(pending.clientMessageId))
+  return body?.kind === 'message' ? body : undefined
+}
+
+it.each([
+  ['a named member', { origin: 'connector', asker: MEMBER }, [MEMBER]],
+  ['a connector sender Orca can’t name', { origin: 'connector' }, [null]],
+  [
+    'someone else’s paired device',
+    { typedBy: { by: 'device', deviceId: 'd1', own: false } },
+    [null]
+  ],
+  ['the owner', {}, undefined]
+] as const)('a move carrying a refused message acts for %s', async (_name, sender, askers) => {
+  const { journal, host } = await botChat()
+  const id = await refusedSend(START_FAILED, { internal: true, personsMessage: true, ...sender })
+
+  expect(
+    await host.usageLimitContinue.fallback.moveUnresponsive(SESSION, { refusedSend: id })
+  ).toBe('sent')
+  expect((await pendingBody(journal))?.carriedAskers).toEqual(askers)
+})
+
+it('tries the next agent with the refused message, still its sender’s, when the first switch fails', async () => {
+  let now = NOW
+  const retries = holdRetries()
+  const { host, store, journal, events } = await botChat(
+    (failure) => moveBotChatOffUnresponsiveAgent(failure, rig!.host),
+    {
+      now: () => now,
+      candidates: () => [{ agent: 'codex' }, { agent: 'claude', model: 'sonnet' }],
+      resolveSwitchAccountHome: async (target) => {
+        if (target === 'codex') {
+          throw new Error('codex is signed out')
+        }
+        return CLAUDE_HOME
+      }
+    }
+  )
+  await refusedSend(START_FAILED, {
+    internal: true,
+    personsMessage: true,
+    origin: 'connector',
+    asker: MEMBER
+  })
+  await eventually(() => expect(events).toEqual([`begin ${SESSION} codex`]))
+  await eventually(async () => expect(await journal.reads.pendingSubmissions()).toEqual([]))
+  // The failed-request hook reads the lost move too, before the retry runs.
+  await host.serialize(SESSION, async () => {})
+  await eventually(() => expect(retries).toHaveLength(1))
+  now += FALLBACK_RETRY_MS + 1_000
+  retries[0]!()
+
+  await eventually(() =>
+    expect(events).toEqual([`begin ${SESSION} codex`, `begin ${SESSION} claude`])
+  )
+  await eventually(() => expect(store.getRecord(SESSION)?.options).toEqual({ model: 'sonnet' }))
+  const body = await pendingBody(journal)
+  expect(body?.blocks.at(-1)).toEqual({ type: 'text', text: 'work on this' })
+  expect(body?.carriedAskers).toEqual([MEMBER])
+})
+
+it('carries the refused message on when the agent it moved to cannot start either', async () => {
+  const { host, store, journal, events } = await botChat(undefined, {
+    candidates: () => [{ agent: 'codex' }, { agent: 'claude', model: 'sonnet' }]
+  })
+  const move = (refusedSend: string) =>
+    host.usageLimitContinue.fallback.moveUnresponsive(SESSION, { refusedSend })
+  expect(await move(await refusedSend(START_FAILED))).toBe('sent')
+  await eventually(() => expect(store.getRecord(SESSION)?.provider).toBe('codex'))
+  const [moved] = await journal.reads.pendingSubmissions()
+  await host.mutations.settleLateDispatch({
+    sessionId: SESSION,
+    clientMessageId: moved!.clientMessageId,
+    state: 'rejected',
+    ...agentSessionFailureWords(START_FAILED, { surface: 'rejection' })
+  })
+
+  expect(await move(moved!.clientMessageId)).toBe('sent')
+  expect(events).toEqual([`begin ${SESSION} codex`, `begin ${SESSION} claude`])
+  expect((await pendingBody(journal))?.blocks).toEqual([
+    { type: 'text', text: FALLBACK_REFUSED_SEND_CARRIED_MESSAGE },
+    { type: 'text', text: 'work on this' }
+  ])
 })

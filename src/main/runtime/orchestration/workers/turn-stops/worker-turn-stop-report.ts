@@ -344,8 +344,19 @@ export function failedLeadTurnFence(since: number): string {
   return `${FAILED_LEAD_FENCE_PREFIX}${since}`
 }
 
+const APPROVAL_FENCE_MARK = ':approval:'
+
 export function isFailedLeadTurnFence(fence: string | null): fence is string {
   return fence?.startsWith(FAILED_LEAD_FENCE_PREFIX) === true
+}
+
+/** The fence of a rest on a tool approval, which leaves its turn unfinished. */
+export function approvalRestFence(rest: string, approvalId: string): string {
+  return `${rest}${APPROVAL_FENCE_MARK}${approvalId}`
+}
+
+export function isApprovalRestFence(fence: string | null): boolean {
+  return fence?.includes(APPROVAL_FENCE_MARK) === true
 }
 
 /** A stable message id: writing the same report twice is a no-op. */

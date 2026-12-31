@@ -26,7 +26,12 @@ export type HostUnresponsiveCut = HostUsageLimitCut & {
   refusedSend?: string
   /** The refused send's message, which the move carries to the next agent; its card, when it was
    *  kept as one, is settled by the move's admission so it never runs twice. */
-  refusedCarry?: { blocks: AgentJournalMessageItem['blocks']; card?: AgentJournalCarriedCard }
+  refusedCarry?: {
+    blocks: AgentJournalMessageItem['blocks']
+    card?: AgentJournalCarriedCard
+    /** Who asked it, unless the owner did: the turn that carries it acts for them. */
+    askers?: AgentJournalMessageItem['carriedAskers']
+  }
 }
 
 /** A refused send by its client message id, or a turn Orca stopped because it hung; `running`

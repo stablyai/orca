@@ -18,8 +18,10 @@ const turn: AgentJournalRenderItem = {
 
 /** A bot chat whose turn goes silent, with the Stop in force made by `stopCaller`. */
 function hungChat(stopCaller: string) {
+  let emit: (items: AgentJournalRenderItem[]) => void = () => {}
   const journal: ChatModelWaitJournal = {
     observe: (_id, onItems, onSeed) => {
+      emit = onItems
       queueMicrotask(() => {
         onItems([turn])
         onSeed('ready')
@@ -52,7 +54,7 @@ function hungChat(stopCaller: string) {
     isBotChat: () => true,
     journal
   })
-  return { hung, cancel, moveUnresponsive, mayStopHungTurn, sleep }
+  return { hung, cancel, moveUnresponsive, mayStopHungTurn, sleep, emit: () => emit([turn]) }
 }
 
 it.each([
@@ -73,11 +75,15 @@ it.each([
 )
 
 it('retries a failed Stop of a still-silent turn after another stretch, three times at most', async () => {
-  const { hung, cancel } = hungChat('bot-chat-stall')
+  const { hung, cancel, emit } = hungChat('bot-chat-stall')
   cancel.mockResolvedValue({ ok: false })
   hung.statusChanged(SESSION, 'working')
   await vi.advanceTimersByTimeAsync(11 * 60_000)
   expect(cancel).toHaveBeenCalledTimes(1)
+  await vi.advanceTimersByTimeAsync(60 * 60_000)
+  expect(cancel).toHaveBeenCalledTimes(3)
+  // Activity of the same turn starts another silent stretch, not another three tries.
+  emit()
   await vi.advanceTimersByTimeAsync(60 * 60_000)
   expect(cancel).toHaveBeenCalledTimes(3)
   hung.dispose()

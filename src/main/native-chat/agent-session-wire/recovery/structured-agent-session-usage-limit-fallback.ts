@@ -315,6 +315,16 @@ export class UsageLimitProviderFallbackRunner {
     const read = deps.readUnresponsiveCut
       ? (next: string) => deps.readUnresponsiveCut!(next, target)
       : undefined
+    const sentMove = attempts.get(id)?.sentMove
+    // This cut's own move lost its switch: the pending retry tries the next entry.
+    if (
+      target &&
+      'refusedSend' in target &&
+      target.refusedSend === sentMove?.clientMessageId &&
+      deps.host.store.getRecord(id)?.provider !== sentMove.agent
+    ) {
+      return 'waiting'
+    }
     clearTimeout(this.unresponsiveRetries.get(id))
     this.unresponsiveRetries.delete(id)
     const cut = read && deps.host.usageLimitProviderFallback ? await read(id) : null
