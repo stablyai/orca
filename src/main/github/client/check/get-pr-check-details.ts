@@ -1,4 +1,5 @@
 import type { PRCheckRunDetails } from '#shared/github/checks/check-types'
+import { isRecord } from '#shared/validation/record'
 import { ghExecFileAsync } from '../../../git/command-runner/hosted-cli/gh-exec-file'
 import { acquire, release } from '../../execution/github-operation-slots'
 import type { LocalGitExecOptions } from '../../repositories/github-repository-identity'
@@ -11,6 +12,7 @@ import {
 import type { GhExecOptions } from './../github-exec-scope'
 import { isNotFoundGhError } from './../gh-error-predicates'
 import {
+  nullableNumber,
   nullableString,
   mapCheckAnnotations,
   mapWorkflowJobs,
@@ -30,6 +32,10 @@ import {
 } from './check-details-admission-lifetime'
 import { snapshotCheckJobLogExecution } from './check-job-log-execution'
 import { isCheckRunsPermissionDenied } from './rest-pr-check-pages'
+
+const ANNOTATIONS_PER_PAGE = 100
+const FALLBACK_ANNOTATIONS_PER_PAGE = 20
+const MAX_ANNOTATION_PAGES = 3
 
 export async function getPRCheckDetails(
   repoPath: string,
@@ -87,7 +93,7 @@ export async function getPRCheckDetails(
     }
     let checkRun: Record<string, unknown> | null = null
     let output: Record<string, unknown> | null = null
-    let annotations: PRCheckRunDetails['annotations'] = []
+    const annotations: PRCheckRunDetails['annotations'] = []
     let checkRunReadRefused = false
     if (args.checkRunId) {
       const checkRunPath = `repos/${ownerRepo.owner}/${ownerRepo.repo}/check-runs/${args.checkRunId}`
@@ -111,16 +117,34 @@ export async function getPRCheckDetails(
         checkRun?.output && typeof checkRun.output === 'object'
           ? Object.fromEntries(Object.entries(checkRun.output))
           : null
-      if (
-        !checkRunReadRefused &&
-        (checkRun?.status !== 'completed' || output?.annotations_count !== 0)
-      ) {
+      const annotationsCount =
+        checkRun?.status === 'completed' ? nullableNumber(output?.annotations_count) : null
+      if (!checkRunReadRefused && annotationsCount !== 0) {
         try {
-          const annotationsResult = await fetchMetadata([
-            'api',
-            `repos/${ownerRepo.owner}/${ownerRepo.repo}/check-runs/${args.checkRunId}/annotations?per_page=20`
-          ])
-          annotations = mapCheckAnnotations(JSON.parse(annotationsResult.stdout))
+          let perPage = ANNOTATIONS_PER_PAGE
+          const fetchPage = (page: number) =>
+            fetchMetadata(['api', `${checkRunPath}/annotations?per_page=${perPage}&page=${page}`])
+          for (let page = 1; page <= MAX_ANNOTATION_PAGES; page++) {
+            controller.signal.throwIfAborted()
+            const result = await fetchPage(page).catch((err: unknown) => {
+              if (page !== 1 || !isRecord(err) || err.outputTruncated !== true) {
+                throw err
+              }
+              perPage = FALLBACK_ANNOTATIONS_PER_PAGE
+              return fetchPage(page)
+            })
+            const rows: unknown = JSON.parse(result.stdout)
+            if (!Array.isArray(rows)) {
+              break
+            }
+            annotations.push(...mapCheckAnnotations(rows))
+            if (
+              rows.length < perPage ||
+              (annotationsCount !== null && page * perPage >= annotationsCount)
+            ) {
+              break
+            }
+          }
         } catch (err) {
           rethrowCheckDetailsAbort(controller.signal, err)
           console.warn('getPRCheckDetails', 'annotations_failed')
