@@ -16,7 +16,10 @@ import {
   AgentsParams,
   AvailabilityParams
 } from '../../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-params'
-import { clientReadsStructuredSessionAgent } from '../structured-agent-session-policy'
+import {
+  clientReadsProvisionalAvailability,
+  clientReadsStructuredSessionAgent
+} from '../structured-agent-session-policy'
 import { bindStructuredAgentSessionStream } from '../subscriptions/structured-agent-session-status-stream'
 import { structuredAgentSessionAvailabilitySubscriptionId } from '../subscriptions/structured-agent-session-subscription-id'
 
@@ -68,14 +71,23 @@ export const STRUCTURED_AGENT_SESSION_AGENTS_METHODS = [
       if (stream.isClosed()) {
         return
       }
-      release = ctx.runtime.parts.chats.subscribeStructuredAgentAvailability((agents) => {
-        const frame: AgentSessionAvailabilityFrame = {
-          type: 'availability',
-          // Expose only agents the client can open.
-          agents: agents.filter(({ agent }) => clientReadsStructuredSessionAgent(ctx, agent))
+      const readsProvisional = clientReadsProvisionalAvailability(ctx)
+      release = ctx.runtime.parts.chats.subscribeStructuredAgentAvailability(
+        (agents, publication) => {
+          // The settled snapshot that ends this pass, or the one superseding it, still reaches them.
+          if (publication?.versionsPending && !readsProvisional) {
+            return
+          }
+          const frame: AgentSessionAvailabilityFrame = {
+            type: 'availability',
+            // Expose only agents the client can open.
+            agents: agents.filter(({ agent }) => clientReadsStructuredSessionAgent(ctx, agent)),
+            // An early snapshot, sent before every `--version` check finished.
+            ...(publication?.versionsPending ? { versionsPending: true as const } : {})
+          }
+          emit(frame)
         }
-        emit(frame)
-      })
+      )
       // A replayed snapshot can close the transport before `release` was assigned.
       if (stream.isClosed()) {
         release()

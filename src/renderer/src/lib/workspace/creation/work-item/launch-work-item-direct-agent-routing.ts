@@ -108,7 +108,8 @@ export async function resolveDirectWorkItemAgent(args: {
             args.agentOverride,
             workspace,
             detected,
-            args.preferredSurface
+            args.preferredSurface,
+            true
           ))
     }
   }
@@ -118,7 +119,8 @@ export async function resolveDirectWorkItemAgent(args: {
       defaultTuiAgent: preferences?.defaultTuiAgent,
       detectedAgentIds: detected,
       disabledTuiAgents: preferences?.disabledTuiAgents,
-      chatIn: { store, workspace }
+      chatIn: { store, workspace },
+      settledOnly: true
     }),
     unavailable: false
   }

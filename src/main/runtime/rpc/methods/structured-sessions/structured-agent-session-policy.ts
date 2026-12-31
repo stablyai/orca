@@ -1,5 +1,6 @@
 import {
   AGENT_SESSION_COMMANDS_ON_REQUEST_CAPABILITY,
+  AGENT_SESSION_PROVISIONAL_AVAILABILITY_CLIENT_CAPABILITY,
   PI_STRUCTURED_DIALOGS_RUNTIME_CAPABILITY,
   STRUCTURED_AGENT_SESSION_REGISTERED_AGENTS_RUNTIME_CAPABILITY
 } from '../../../../../shared/agent-session/capabilities/structured-agent-session-surface-capabilities'
@@ -113,6 +114,16 @@ export function isStructuredNativeChatDefaultFor(
   agent: string
 ): boolean {
   return nativeChatPreferenceFor(readAgentLaunchModeSettings(host), agent)
+}
+
+/** Every caller must declare it: one that ignores `versionsPending` would launch on unchecked versions. */
+export function clientReadsProvisionalAvailability(
+  ctx: Pick<RpcContext, 'clientCapabilities'>
+): boolean {
+  return (
+    ctx.clientCapabilities?.includes(AGENT_SESSION_PROVISIONAL_AVAILABILITY_CLIENT_CAPABILITY) ===
+    true
+  )
 }
 
 export function clientRequestsCommands(ctx: Pick<RpcContext, 'clientCapabilities'>): boolean {

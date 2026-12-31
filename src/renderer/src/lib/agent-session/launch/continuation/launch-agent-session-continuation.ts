@@ -99,7 +99,14 @@ async function ensureAgentAvailable(
     route === 'terminal-tui'
       ? choices.detected?.includes(agent)
       : choices.offered.includes(agent) ||
-        agentChoicePending(useAppStore.getState(), agent, worktreeLaunchWorkspace(worktreeId), null)
+        agentChoicePending(
+          useAppStore.getState(),
+          agent,
+          worktreeLaunchWorkspace(worktreeId),
+          null,
+          undefined,
+          true
+        )
   ) {
     return true
   }

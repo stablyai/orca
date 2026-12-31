@@ -51,7 +51,7 @@ export function emptyWorkspaceDefaultChatAwaitsDetection(worktreeId: string): bo
   return (
     detected === null ||
     (!!detected &&
-      chosenAgentChatUnlearned(state, host?.preferences.defaultTuiAgent, detected, workspace))
+      chosenAgentChatUnlearned(state, host?.preferences.defaultTuiAgent, detected, workspace, true))
   )
 }
 
@@ -85,7 +85,15 @@ export function openDefaultAgentChatInEmptyWorkspace(
     host.preferences.defaultTuiAgent,
     detected ?? [],
     host.preferences.disabledTuiAgents,
-    (chosen) => agentChoiceOpensAsChat(state, chosen, worktreeLaunchWorkspace(worktreeId), detected)
+    (chosen) =>
+      agentChoiceOpensAsChat(
+        state,
+        chosen,
+        worktreeLaunchWorkspace(worktreeId),
+        detected,
+        undefined,
+        true
+      )
   )
   if (!agent) {
     return null

@@ -66,6 +66,9 @@ export const STRUCTURED_AGENT_SESSION_AVAILABILITY_RUNTIME_CAPABILITY =
 // Why: hosts before this advertise availability.v1 but refuse agentSession.subscribeAvailability from a phone.
 export const AGENT_SESSION_PHONE_AVAILABILITY_RUNTIME_CAPABILITY =
   'agent-session.availability.phone.v1' as const
+// Clients without it take every availability frame as version-checked, so the host sends them only settled ones.
+export const AGENT_SESSION_PROVISIONAL_AVAILABILITY_CLIENT_CAPABILITY =
+  'agent-session.availability.provisional.v1' as const
 
 // Progress-aware readers renew on listingInProgress before their wait expires.
 export const AGENT_SESSION_MODEL_CATALOG_PROGRESS_CAPABILITY =
