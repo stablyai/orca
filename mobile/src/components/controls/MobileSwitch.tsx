@@ -44,8 +44,13 @@ export function MobileSwitch({
   return (
     <Pressable
       ref={drag.trackRef}
-      onPress={() => change(!value)}
-      disabled={disabled}
+      // Taken while disabled too, or the row under the switch would answer.
+      onPress={() => {
+        if (!disabled) {
+          change(!value)
+        }
+      }}
+      aria-disabled={disabled}
       accessibilityRole="switch"
       accessibilityLabel={accessibilityLabel}
       accessibilityState={{ checked: value, disabled }}
@@ -68,7 +73,7 @@ export function MobileSwitch({
               cssTransition(['transform'], ms, SHEET_CURVE)
             ]}
           >
-            <GlassKnob held={pressed || drag.dragged !== null} />
+            <GlassKnob held={(pressed && !disabled) || drag.dragged !== null} />
           </MotionView>
         </MotionView>
       )}
