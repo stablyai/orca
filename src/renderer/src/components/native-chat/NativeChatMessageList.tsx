@@ -488,13 +488,13 @@ export function NativeChatMessageList({
                   </NativeChatSwitchingAccountsLine>
                 )}
                 <NativeChatWaitingTranscriptItems slots={waitingSlots} context={rowContext} />
-                <NativeChatLatestLoadingLine
-                  key={transcriptKey}
-                  waiting={catchUp === 'waiting' && slots.length > 0}
-                  selecting={historyRetention.selecting}
-                  shown={latestWait}
-                />
               </NativeChatTranscriptColumn>
+              <NativeChatLatestLoadingLine
+                key={transcriptKey}
+                mounted={isVisible && catchUp === 'waiting' && slots.length > 0}
+                shown={latestWait}
+                inSheet={scope.inSheet}
+              />
             </div>
           </NativeChatTranscriptViewport>
           {workerChip}
