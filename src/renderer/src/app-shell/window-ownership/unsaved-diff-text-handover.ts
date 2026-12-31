@@ -17,7 +17,7 @@ type HandedText = {
   readonly editId: string
   readonly text: string
   readonly editDiskSignature: string | undefined
-  readonly workspaceKey: string
+  readonly workspace: WorkspaceIdentity
 }
 
 /** A bare key names no host: it means every copy. */
@@ -41,7 +41,8 @@ export function createUnsavedDiffTextHandover() {
   async function handTextToEditTab(
     transferId: string,
     diff: OpenFile,
-    tab: Tab | undefined
+    tab: Tab | undefined,
+    workspace: WorkspaceIdentity
   ): Promise<boolean> {
     const { filePath, relativePath, worktreeId, language, runtimeEnvironmentId } = diff
     const { targetGroupId, executionHostId } = editorViewPlacement(
@@ -96,7 +97,7 @@ export function createUnsavedDiffTextHandover() {
         editId: editTab.id,
         text,
         editDiskSignature: editTab.lastKnownDiskSignature,
-        workspaceKey: tab?.worktreeId ?? worktreeId
+        workspace
       }
     ])
     return true
@@ -111,8 +112,8 @@ export function createUnsavedDiffTextHandover() {
       const { openFiles, unifiedTabsByWorktree } = useAppStore.getState()
       const { tabIdsByEntityId, tabById, workspaceByTabId } =
         editorPlacementIndex(unifiedTabsByWorktree)
-      const isMoving = (workspaceKey: string | undefined, file: OpenFile): boolean =>
-        workspaces.some(
+      const movingWorkspaceOf = (workspaceKey: string | undefined, file: OpenFile) =>
+        workspaces.find(
           (workspace) =>
             getWorktreeIdFromHostIdentity(workspace) === workspaceKey &&
             // A folder shows files of other hosts.
@@ -125,17 +126,22 @@ export function createUnsavedDiffTextHandover() {
         const tabs = [...(tabIdsByEntityId.get(file.id) ?? [])].flatMap(
           (id) => tabById.get(id) ?? []
         )
-        // A diff that also stays here keeps its text.
-        const isLeaving =
+        const moving =
           tabs.length > 0
-            ? tabs.every((tab) => isInScope(tab) && isMoving(workspaceByTabId.get(tab.id), file))
-            : isMoving(file.worktreeId, file)
-        return isLeaving ? [{ file, tab: tabs[0] }] : []
+            ? tabs.map((tab) =>
+                isInScope(tab) ? movingWorkspaceOf(workspaceByTabId.get(tab.id), file) : undefined
+              )
+            : [movingWorkspaceOf(file.worktreeId, file)]
+        const [workspace] = moving
+        // A diff that also stays here keeps its text.
+        return workspace && moving.every(Boolean) ? [{ file, tab: tabs[0], workspace }] : []
       })
       if (leaving.length > 0) {
         handedByTransferId.set(transferId, [])
       }
-      return leaving.map(({ file, tab }) => handTextToEditTab(transferId, file, tab))
+      return leaving.map(({ file, tab, workspace }) =>
+        handTextToEditTab(transferId, file, tab, workspace)
+      )
     },
 
     /** The move did not happen: each diff shows its text again, unless either tab was edited since. */
@@ -160,9 +166,9 @@ export function createUnsavedDiffTextHandover() {
     },
 
     /** These workspaces have moved. */
-    settle(workspaceKeys: ReadonlySet<string>): void {
+    settle(workspaces: readonly WorkspaceIdentity[]): void {
       for (const [transferId, handed] of handedByTransferId) {
-        const left = handed.filter((entry) => !workspaceKeys.has(entry.workspaceKey))
+        const left = handed.filter((entry) => !workspaces.includes(entry.workspace))
         if (left.length < handed.length) {
           handedByTransferId.set(transferId, left)
         }

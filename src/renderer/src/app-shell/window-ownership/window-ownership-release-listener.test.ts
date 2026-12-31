@@ -6,6 +6,7 @@ import {
 import { workspaceIdentityOf } from '../../../../shared/window-ownership/window-claims'
 import type { PureClientDesktopOverlayPatch } from '../../../../shared/workspace-session/pure-client-desktop-overlay'
 import type {
+  OwnershipMovedNotice,
   OwnershipReleaseRequest,
   OwnershipReleaseResponse
 } from '../../../../shared/window-ownership/window-ownership-contracts'
@@ -77,6 +78,7 @@ import { makeWorktree } from '@/store/slices/worktrees/worktree.test-fixture'
 describe('window ownership release listener draft flush budget', () => {
   let onReleaseHandler: ((request: OwnershipReleaseRequest) => void) | null = null
   let onReleaseAbortedHandler: ((payload: { transferId: string }) => void) | null = null
+  let onMovedHandler: ((notice: OwnershipMovedNotice) => void) | null = null
   let replies: OwnershipReleaseResponse[] = []
   let replayedWrites: { ptyId: string; data: string }[] = []
   let dispose: (() => void) | null = null
@@ -102,7 +104,12 @@ describe('window ownership release listener draft flush budget', () => {
               onReleaseAbortedHandler = null
             }
           },
-          onMoved: () => () => {},
+          onMoved: (cb: (notice: OwnershipMovedNotice) => void) => {
+            onMovedHandler = cb
+            return () => {
+              onMovedHandler = null
+            }
+          },
           replyReleased: (response: OwnershipReleaseResponse) => {
             replies.push(response)
           }
@@ -447,6 +454,13 @@ describe('window ownership release listener draft flush budget', () => {
       )
       if (when === 'after') {
         expect(dirtyTexts(store.getState())[0]?.[0]).toBe('edit')
+        // Another host's copy of the workspace moves meanwhile.
+        onMovedHandler?.({
+          workspaces: [workspaceIdentityOf('ssh:box', 'repo::/w1')],
+          fromWindowKey: 'main',
+          toWindowKey: 'w2',
+          reason: 'claim'
+        })
         abort()
       }
       expect(dirtyTexts(store.getState())).toEqual([

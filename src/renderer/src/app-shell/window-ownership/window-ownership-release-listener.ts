@@ -322,7 +322,7 @@ export function installWindowOwnershipReleaseListener(deps: {
     const workspaceKeys = new Set(
       notice.workspaces.map((ws) => (ws.includes('|') ? getWorktreeIdFromHostIdentity(ws) : ws))
     )
-    diffTexts.settle(workspaceKeys)
+    diffTexts.settle(notice.workspaces)
     for (const wsKey of workspaceKeys) {
       cancelPendingSimulatorPaneShutdown(wsKey)
     }
