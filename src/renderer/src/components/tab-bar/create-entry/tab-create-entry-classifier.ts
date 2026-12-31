@@ -14,6 +14,7 @@ import type { Translate } from '@/i18n/use-translate'
 import { getTabEntryOmniboxPlaceholder } from './tab-create-entry-copy'
 import {
   DEFAULT_SEARCH_ENGINE,
+  SCOPED_CODE_NAME,
   type SearchEngine
 } from '../../../../../shared/browser/navigation/browser-url'
 import { detectLanguage } from '#shared/editor-language/editor-language-detect'
@@ -229,6 +230,14 @@ export function getTabEntryOptions(
   }
 
   const explicitUrl = classifyExplicitUrl(trimmed, t)
+  if (explicitUrl?.kind === 'blocked' && SCOPED_CODE_NAME.test(trimmed)) {
+    // Why: `Foo::bar.baz` looks like a new file and `T::new` like a Windows drive, so offer only a search and real files.
+    const status = fileListStatusOption(fileList, t)
+    const { existingFiles } = findFilesAtTarget(trimmed, status ? [] : fileList.files, limit)
+    const exactFiles = existingFiles.filter(isExactFileMatch)
+    const otherFiles = existingFiles.filter((file) => !isExactFileMatch(file))
+    return toOptions([...exactFiles, search, ...otherFiles], limit, status)
+  }
   if (explicitUrl) {
     return explicitUrl.kind === 'blocked'
       ? [blockedOption('invalid-url', explicitUrl.message)]
