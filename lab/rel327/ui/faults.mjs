@@ -701,14 +701,20 @@ async function nodeCases() {
 async function startTimes(times = 20) {
   await step('start times', async (n) => {
     n.ms = []
+    n.card = []
     for (let i = 0; i < times; i++) {
       await ui.disconnect('h1')
       const k = {}
       killIt(k)
       await sleep(2000)
       must(r.facts().server === 'none', 'VOID: a server runs before the connect')
-      n.ms.push(await ui.connect('h1'))
-      await r.hostBack()
+      const t = Date.now()
+      n.card.push(await ui.connect('h1'))
+      while (!(await r.answers(1000)) || r.facts().server !== 'node') {
+        must(Date.now() - t < 120000, 'no server answers')
+        await sleep(50)
+      }
+      n.ms.push(Date.now() - t)
       dead(k)
       await sleep(3000)
     }

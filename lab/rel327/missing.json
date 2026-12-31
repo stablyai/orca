@@ -1,6 +1,6 @@
 {
  "atOnce": 2,
- "rule": "rule-node.txt",
+ "rule": "rule-node.txt, again: own disk may run programs; start time until the server answers",
  "jobs": [
   {
    "arch": "x64",

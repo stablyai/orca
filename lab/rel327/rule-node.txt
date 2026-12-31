@@ -14,3 +14,8 @@ NEW CASES, Node server, x64 and arm64, two shells, a running counter, an agent a
     (bootstrap over the 40 starts of each) is below 150 ms. Between 150 and 300 ms, or an interval wider than 300 ms: not decided, more starts. Above: blocks.
 VOID: files not really gone, server not really killed, disk not really full (a write of 1 byte must fail), folder still writable.
 A failed case blocks. A case whose check is wrong is fixed, the reason is written here first, and only that case runs again. Judged once.
+
+RUN 53035136075, nothing of it counts.
+  Cases 1 to 5: the first connect failed in both jobs, before any case. My disk for ~/.orca-remote was mounted so that no program may run from it (Docker's default for --tmpfs). It now may. Nothing else changes.
+  Case 6: the time to "Connected" was 358 ms on both sides, but the card says so before the server has started, so the start is not in it. It is now the time from the click until the server answers a request and the Node server is seen on the host.
+  The limits and the order stay.
