@@ -28,6 +28,8 @@ const COPY: Record<EphemeralVmFailureCode, (params: Params | undefined) => strin
   },
   remoteRepoUnsupported: () =>
     translate('ephemeralVm.errors.remoteRepoUnsupported', EN.remoteRepoUnsupported),
+  orcaYamlParseFailed: () =>
+    translate('auto.components.settings.RepositoryHooksSection.623e0c9f31', EN.orcaYamlParseFailed),
   recipeNotFound: (p) => {
     const recipeId = text(p, 'recipeId')
     return recipeId === null

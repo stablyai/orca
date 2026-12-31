@@ -56,10 +56,7 @@ export async function listRecipes(
   const { hooks, invalidVersion } = await readHooksFileAsync(repo.path)
   if (invalidVersion !== undefined) {
     return {
-      ...failedRecipeList(repo.path, {
-        error: '`orca.yaml` could not be parsed',
-        errorCode: 'orcaYamlParseFailed'
-      }),
+      ...failedRecipeList(repo.path, ephemeralVmFailure('orcaYamlParseFailed')),
       recipes: [...pluginRecipes]
     }
   }
