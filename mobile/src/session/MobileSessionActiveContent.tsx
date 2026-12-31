@@ -40,6 +40,7 @@ import { useHostDisplay } from '../host-descriptors/use-host-display'
 import { FileReader } from '../files/session-documents/MobileSessionFileReader'
 import { useAnnounceShownToast } from '../components/feedback/use-toast-announcer'
 import { MobileSessionContentState } from './MobileSessionContentState'
+import { MobileTerminalAccountRefusal } from './MobileTerminalAccountRefusal'
 import { MobileStateView } from '../components/feedback/MobileStateView'
 import { MobileSessionMarkdownPane } from '../files/session-documents/MobileSessionMarkdownReader'
 import { workspaceDraftRowKey } from '../drafts/durable-draft-rows'
@@ -119,7 +120,9 @@ export function MobileSessionActiveContent(props: {
     activeFileTab,
     activeBrowserTab,
     activePendingTerminalTab,
-    isPendingTerminalRecoveryParked
+    isPendingTerminalRecoveryParked,
+    pendingTerminalAccountRefusal,
+    retryRefusedTerminal
   } = controller.bulkClose
   const { retryPendingTerminalRecovery } = controller.tabReconciliation
   const { showLoadingState, showEmptyState } = controller.presentation
@@ -258,7 +261,12 @@ export function MobileSessionActiveContent(props: {
         {toast}
       </View>
     ) : activePendingTerminalTab ? (
-      isPendingTerminalRecoveryParked ? (
+      pendingTerminalAccountRefusal ? (
+        <MobileTerminalAccountRefusal
+          refusal={pendingTerminalAccountRefusal}
+          onRetry={retryRefusedTerminal}
+        />
+      ) : isPendingTerminalRecoveryParked ? (
         <MobileStateView
           icon={CircleAlert}
           title={t(
