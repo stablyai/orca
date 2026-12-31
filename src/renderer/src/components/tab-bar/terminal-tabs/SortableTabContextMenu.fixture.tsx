@@ -1,6 +1,7 @@
 import { ContextMenu, ContextMenuTrigger } from '@/components/ui/context-menu'
 import { FixtureCodeBackdrop } from '../../../component-fixtures/FixtureCodeBackdrop'
 import { defineFixture } from '../../../component-fixtures/component-fixture'
+import { makeWorktree } from '@/store/slices/worktrees/worktree.test-fixture'
 import { SortableTabContextMenu } from './SortableTabContextMenu'
 
 const noop = (): void => {}
@@ -8,8 +9,9 @@ const noop = (): void => {}
 function makeMenuFixture(color: string | null) {
   return defineFixture({
     width: 320,
+    store: { worktreesByRepo: { 'repo-1': [makeWorktree({ id: 'wt-1', repoId: 'repo-1' })] } },
     render: () => (
-      <div className="relative h-[380px] overflow-hidden bg-background">
+      <div className="relative h-[420px] overflow-hidden bg-background">
         <FixtureCodeBackdrop />
         <ContextMenu>
           <ContextMenuTrigger asChild>
