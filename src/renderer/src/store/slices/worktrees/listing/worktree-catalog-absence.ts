@@ -2,15 +2,15 @@ import type { AppState } from '../../../types'
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
-} from '../../../../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import {
   repoCatalogCoversWorktree,
   splitWorktreeId,
   worktreeIdentityKey
-} from '../../../../../../shared/worktree/id'
+} from '#shared/worktree/id'
 import { findIndexedRepoOwnerForHost } from '@/lib/workspace/ownership/repo-owner-index'
-import type { DetectedWorktreeListResult, Worktree } from '../../../../../../shared/worktree/types'
-import { structuralValuesEqualIgnoringUndefined } from '../../../../../../shared/collections/structural-value-equality'
+import type { DetectedWorktreeListResult, Worktree } from '#shared/worktree/types'
+import { structuralValuesEqualIgnoringUndefined } from '#shared/collections/structural-value-equality'
 import {
   selectDetectedWorktreesByRepo,
   selectWorktreesByRepo

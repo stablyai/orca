@@ -3,7 +3,7 @@ import { act, cleanup, renderHook } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { useAppStore } from '@/store'
 import { publicRuntimeEnvironment } from '@/runtime/rpc/testing/paired-runtime-environment-test-fixture'
-import type { RuntimeHostStatusSnapshot } from '../../../../../../../shared/remote-runtime/host-status/runtime-host-status'
+import type { RuntimeHostStatusSnapshot } from '#shared/remote-runtime/host-status/runtime-host-status'
 import { useRelayedHostPairing } from './use-relayed-host-pairing'
 import { useRetryPanesWhenWslHostReturns } from './use-wsl-host-return-retry'
 

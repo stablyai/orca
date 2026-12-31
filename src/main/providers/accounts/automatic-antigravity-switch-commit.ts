@@ -2,7 +2,7 @@ import {
   cutCooldownResetAt,
   readAutomaticAccountSwitchHandledCuts,
   readHandledSwitchRoot
-} from '../../../shared/settings/host-owned-settings'
+} from '#shared/settings/host-owned-settings'
 import {
   isAgyCredentialSignedIn,
   type AgyQuotaGroup
@@ -19,6 +19,7 @@ import type { StoredAntigravityAccount } from '../../antigravity/accounts/native
 import { applyAntigravityAccountSelection } from '../../runtime/rpc/methods/accounts/antigravity-account-select'
 import type { AccountSwitchSettings, AccountSwitchStatePatch } from './automatic-account-switch'
 import * as quotaCuts from './automatic-antigravity-quota-cuts'
+import { isTerminal } from './automatic-antigravity-switch-deferral'
 import type {
   AutomaticAccountSwitchCut,
   AutomaticAccountSwitchResult,
@@ -177,6 +178,7 @@ export function commitAgySwitchSelection(args: {
         { target: hostTarget, accountId: candidate.accountId, movesRunningSessions: true },
         {
           source,
+          kind: isTerminal({ trigger }) ? 'terminal' : 'chat',
           prepare: async () => {
             const at = deps.now()
             beforeState = deps.settings()

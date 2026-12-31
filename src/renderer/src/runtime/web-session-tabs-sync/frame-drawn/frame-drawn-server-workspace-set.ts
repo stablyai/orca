@@ -1,8 +1,5 @@
 // Which server workspaces layout frames draw: a leaf, so store slices can ask without the sync graph.
-import {
-  parseExecutionHostId,
-  type ExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
+import { parseExecutionHostId, type ExecutionHostId } from '#shared/execution-host/execution-host'
 import { clearPendingBrowserActivity } from './frame-drawn-browser-activity'
 import { clearPendingFrameDrawnFollowsForEnvironment } from './frame-drawn-follow-intent'
 

@@ -38,7 +38,7 @@ import { DEVICE_STORE_MAX_VALUE_LENGTH } from './device-store-value-codec'
 
 const UNAVAILABLE: DeviceStoreWriteResult = { written: false, refusal: 'unavailable' }
 
-export function createDeviceStore(options: DeviceStoreOptions): DeviceStore {
+function createDeviceStore(options: DeviceStoreOptions): DeviceStore {
   const fs = options.fileSystem
   const { roots } = options
   const indexes: Record<DeviceStoreTable, RootIndex> = {

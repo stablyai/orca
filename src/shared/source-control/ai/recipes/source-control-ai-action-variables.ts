@@ -24,7 +24,7 @@ export const SOURCE_CONTROL_ACTION_VARIABLES: Record<AiActionId, SourceControlAc
   resolveComments: ['basePrompt']
 }
 
-export type SourceControlActionVariableInfo = {
+type SourceControlActionVariableInfo = {
   description: string
   example: string
 }

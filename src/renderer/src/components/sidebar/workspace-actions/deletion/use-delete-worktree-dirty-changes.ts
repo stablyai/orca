@@ -1,9 +1,9 @@
 import { useMemo } from 'react'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { AppState } from '@/store/types'
-import type { Repo } from '../../../../../../shared/repository/repo-types'
-import type { GitStatusEntry } from '../../../../../../shared/git/status/git-status-types'
-import type { Worktree } from '../../../../../../shared/worktree/types'
+import type { Repo } from '#shared/repository/repo-types'
+import type { GitStatusEntry } from '#shared/git/status/git-status-types'
+import type { Worktree } from '#shared/worktree/types'
 import type { WorktreeDeleteState } from '../../../../store/slices/worktrees/teardown/worktree-delete-state-types'
 import {
   getDeleteWorktreeChangeCheckStates,

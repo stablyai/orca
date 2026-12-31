@@ -5,17 +5,14 @@ import {
   isBotGroupMemberSession,
   type BotGroup,
   type BotGroupMember
-} from '../../../shared/bots/groups/bot-group'
+} from '#shared/bots/groups/bot-group'
 import {
   guessedOperation,
   sendingGroupOperation,
   type GroupTurnOperation
 } from './bot-group-turn-operation'
 import { botGroupRoomTakesOver } from './bot-group-follow-up-delivery'
-import {
-  startsBotGroupRequest,
-  type BotGroupPeerScope
-} from '../../../shared/bots/groups/bot-group-schema'
+import { startsBotGroupRequest, type BotGroupPeerScope } from '#shared/bots/groups/bot-group-schema'
 import type { MessageRow } from '../../runtime/orchestration/db/orchestration-records'
 import type { StructuredMailboxPointerHost } from '../../runtime/orchestration/mailbox/structured-pointer/structured-mailbox-pointer-host-contract'
 import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'

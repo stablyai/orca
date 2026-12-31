@@ -1,5 +1,5 @@
-import { TUI_AGENT_CONFIG } from '../../../../../../shared/agent-launch/catalog/tui-agent-config'
-import type { TuiAgentConfig } from '../../../../../../shared/agent-launch/catalog/tui-agent-config-types'
+import { TUI_AGENT_CONFIG } from '#shared/agent-launch/catalog/tui-agent-config'
+import type { TuiAgentConfig } from '#shared/agent-launch/catalog/tui-agent-config-types'
 import { resolvePaneTuiAgent, type PaneTuiAgentState } from './terminal-pane-tui-agent'
 
 export type KittyCmdArrowEncoding = NonNullable<TuiAgentConfig['kittyCmdArrowEncoding']>

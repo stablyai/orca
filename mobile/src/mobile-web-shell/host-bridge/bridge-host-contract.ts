@@ -3,7 +3,7 @@ import type { BridgeAppFrame } from '../bridge/page-lifecycle/bridge-app-resumed
 import type {
   ConnectorLinkDeepLink,
   ConnectorLinkSource
-} from '../../../../src/shared/connectors/connector-return-link-url'
+} from '#shared/connectors/connector-return-link-url'
 import type { HostStatusReply } from '../../transport/hosts/host-status-reply-schema'
 import type {
   BridgeTerminalKeyId,
@@ -26,6 +26,7 @@ import type {
 import type { BridgeAppFacts } from '../bridge/app-page/bridge-app-page'
 import type { BridgeInitRoute } from '../bridge/protocol/bridge-init-route'
 import type { BridgeClearableRouteParam } from '../bridge/page-lifecycle/bridge-route-update'
+import type { BridgeKeyboardMove } from '../bridge/page-geometry/bridge-keyboard-inset'
 import type { BridgeSafeAreaInsets } from '../bridge/page-geometry/bridge-safe-area-insets'
 import type { BridgeChatDismissZone } from '../bridge/page-geometry/bridge-chat-dismiss-zone'
 import type { BridgeFoldDivision } from '../bridge/page-geometry/bridge-fold-division'
@@ -110,6 +111,8 @@ export type BridgeHostOptions = {
   keyboardInset?: number
   // Default to dark; publishColorScheme moves the app's resolved scheme later.
   colorScheme?: BridgeColorScheme
+  /** 1 when absent; publishFontScale moves it later. */
+  fontScale?: number
   /** The fold splitting the page on a partially folded device. None when absent; moved later with
    *  `publishFoldDivision`. */
   pageGeometry?: BridgePageGeometry
@@ -183,13 +186,15 @@ export type BridgeHost = {
   // Hold same-screen param updates even when posting fails; repair from the next ready without delivery tracking. Different pathnames require remount; the page clears consumed params.
   publishRoute: (next: BridgeInitRoute) => void
   publishSafeAreaInsets: (next: BridgeSafeAreaInsets) => void
-  publishKeyboardInset: (next: number) => void
+  /** `motionMs` is how long the keyboard still takes to get there, `move` all of its way; absent when the app cannot say. */
+  publishKeyboardInset: (next: number, motionMs?: number, move?: BridgeKeyboardMove) => void
   /** Hands this session a moved fold over the same re-sent `init`. */
   publishPageGeometry: (next: BridgePageGeometry) => void
   publishFoldDivision: (next: BridgeFoldDivision | null) => void
   /** Tells this session the shell's key rail shows or hides, over the same re-sent `init`. */
   publishTerminalKeyRail: (next: BridgeTerminalKeyRail) => void
   publishColorScheme: (next: BridgeColorScheme) => void
+  publishFontScale: (next: number) => void
   publishUiLocale: (next: BridgeUiLocale) => void
   /**
    * Hands the page one press on the key rail. False when this session was not granted the rail,

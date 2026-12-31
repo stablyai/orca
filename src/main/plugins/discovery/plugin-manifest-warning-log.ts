@@ -3,7 +3,7 @@ const LOGGED_FOLDER_LIMIT = 512
 
 /** Logs manifest warnings once per plugin folder, again only when they change. Why: discovery
  *  re-reads every manifest on each plugin-list refresh, which repeated the same warnings. */
-export function createPluginManifestWarningLog(
+function createPluginManifestWarningLog(
   warn: (message: string) => void = (message) => console.warn(message)
 ): (rootDir: string, pluginKey: string, warnings: readonly string[]) => void {
   const logged = new Map<string, string>()

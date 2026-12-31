@@ -1,8 +1,5 @@
 // Bounded localStorage codec for remembering each bot or group panel's last open item across restarts.
-import {
-  parseExecutionHostId,
-  type ExecutionHostId
-} from '../../../../../../shared/execution-host/execution-host'
+import { parseExecutionHostId, type ExecutionHostId } from '#shared/execution-host/execution-host'
 
 export const OPEN_BOT_ITEM_STORAGE_KEY = 'orca.bots.openItem.v1'
 const MAX_ENTRIES = 64

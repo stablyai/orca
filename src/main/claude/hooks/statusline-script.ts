@@ -12,7 +12,7 @@ import {
 import {
   CLAUDE_STATUSLINE_MIN_POST_INTERVAL_SECONDS,
   CLAUDE_STATUSLINE_PATHNAME
-} from '../../../shared/agent-usage/rate-limits/claude-statusline-rate-limits'
+} from '#shared/agent-usage/rate-limits/claude-statusline-rate-limits'
 import { wrapWindowsDirectCmdHookCommand } from '../../agent-hooks/installation/commands/windows-direct-cmd-hook-command'
 import {
   WINDOWS_NATIVE_HOOK_EXECUTABLE_NAME,
