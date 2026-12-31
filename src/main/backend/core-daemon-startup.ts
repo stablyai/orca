@@ -1,4 +1,5 @@
 import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
+import { prepareOpenCodeAccountFolders } from '../managed-data-accounts/opencode-account-folders-config'
 import { installOrcadDaemonProviderRelayRoute } from '../orcad/host-runtime/orcad-runtime-attachments'
 import { admitOrcadProviderRelaySpawn } from '../orcad/host-lifecycle/managed-stop/orcad-stop-terminal-admission'
 import type { Store } from '../persistence/loading-store/store'
@@ -32,6 +33,7 @@ export async function installBackendProviderRoutes(
   store: Pick<Store, 'getSettings' | 'getBots'>,
   desktop: boolean
 ): Promise<void> {
+  await prepareOpenCodeAccountFolders()
   if (!desktop || process.versions.bun) {
     installOrcadDaemonProviderRelayRoute(startup, store)
     return

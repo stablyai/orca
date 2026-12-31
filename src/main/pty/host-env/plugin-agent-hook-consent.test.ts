@@ -8,7 +8,15 @@ import { installManagedAgentHooks } from '../../agent-hooks/installation/managed
 import { reconcileStartupManagedAgentHooks } from '../../agent-hooks/installation/managed-agent-hook-startup'
 import { openCodeHookService, openCode2HookService } from '../../opencode/status-hooks/hook-service'
 import type { AgentHookWriteTarget } from '../../../shared/agent-hook-listener/configuration/agent-hook-consent'
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import { dirname, join, resolve, sep } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -25,6 +33,8 @@ import { pathToFileURL } from 'node:url'
 import { createDaemonPtyEnvironment } from '../../daemon/pty-subprocess/spawn-environment'
 import { buildInheritedLocalPtyEnvironment } from '../../providers/local-pty/local-pty-spawn-environment'
 import { getManagedDataAccountService } from '../../managed-data-accounts/service'
+import { prepareOpenCodeAccountFolders } from '../../managed-data-accounts/opencode-account-folders-config'
+import { restoreManagedDataAccountEnvironment } from '#shared/agent-launch/environment/managed-data-account-environment'
 import { environmentForStructuredOpenCodeAccountHome } from '../../opencode/accounts/opencode-structured-account-home'
 import { scrubOpenCodeAcpEnvironment } from '../../opencode/acp/opencode-acp-environment'
 import {
@@ -148,7 +158,8 @@ describe('local plugin selection', () => {
   async function terminal(
     isWsl: boolean,
     project: Record<string, string>,
-    pane: Record<string, string> = {}
+    pane: Record<string, string> = {},
+    start: Pick<Partial<BuildPtyHostEnvOptions>, 'launchAgent' | 'launchCommand'> = {}
   ) {
     const repo = { id: 'api', displayName: 'API', path: tempHome, badgeColor: '', addedAt: 1 }
     const { projects, setups } = projectHostSetupProjectionFromRepos([repo])
@@ -159,10 +170,15 @@ describe('local plugin selection', () => {
       getProjectHostSetups: () => [...setups]
     })
     const { spawnOptions } = await assemblePtySpawnLaunchOptions({
-      args: { cols: 80, rows: 24, worktreeId: composeWorktreeId(repo.id, repo.path) },
-      env: launch(waitingSettings(), { isWsl }, pane),
+      args: {
+        cols: 80,
+        rows: 24,
+        worktreeId: composeWorktreeId(repo.id, repo.path),
+        launchAgent: start.launchAgent
+      },
+      env: launch(waitingSettings(), { isWsl, ...start }, pane),
       envToDelete: [],
-      launchCommand: undefined,
+      launchCommand: start.launchCommand,
       cwd: tempHome,
       isDaemonHostSpawn: true,
       preAdoptedStablePane: false,
@@ -370,7 +386,8 @@ describe('local plugin selection', () => {
     }
   )
 
-  function addOpenCodeAccount() {
+  /** Adds the account, then prepares the folders config as app start does. */
+  async function addOpenCodeAccount() {
     const id = 'aaaaaaaa-0000-4000-8000-000000000001'
     const accounts = join(userData, 'managed-data-accounts', 'opencode')
     const [data, state] = [join(accounts, id, 'data'), join(accounts, id, 'state')]
@@ -381,6 +398,7 @@ describe('local plugin selection', () => {
       JSON.stringify({ accounts: [account], activeAccountId: id }),
       { mode: 0o600 }
     )
+    await prepareOpenCodeAccountFolders()
     return { id, data, state }
   }
 
@@ -412,8 +430,8 @@ describe('local plugin selection', () => {
 
   it.each([true, false])(
     'tells OpenCode the user folders behind an added account (hooks %s)',
-    (hooks) => {
-      const account = addOpenCodeAccount()
+    async (hooks) => {
+      const account = await addOpenCodeAccount()
       const env = launchOpenCode({ OPENCODE_DB: '/user/custom.db' }, hooks)
       expect(env.XDG_DATA_HOME).toBe(account.data)
       expect(env.OPENCODE_CONFIG).toBe(openCodeConfig())
@@ -428,10 +446,10 @@ describe('local plugin selection', () => {
     }
   )
 
-  it('starts the account without the folders config when it cannot be written', () => {
-    const account = addOpenCodeAccount()
-    writeFixture(dirname(openCodeConfig()), 'a file where the folder goes')
+  it('starts the account without the folders config when it cannot be written', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    writeFixture(dirname(openCodeConfig()), 'a file where the folder goes')
+    const account = await addOpenCodeAccount()
     for (const env of [
       launchOpenCode(),
       chatEnvironment({ kind: 'managed', managedProfileId: account.id }, {})
@@ -443,8 +461,8 @@ describe('local plugin selection', () => {
     expect(warn).toHaveBeenCalled()
   })
 
-  it("keeps the user's own OPENCODE_CONFIG", () => {
-    const account = addOpenCodeAccount()
+  it("keeps the user's own OPENCODE_CONFIG", async () => {
+    const account = await addOpenCodeAccount()
     const own = { OPENCODE_CONFIG: join(root, 'mine.json') }
     for (const env of [
       launchOpenCode(own),
@@ -455,11 +473,11 @@ describe('local plugin selection', () => {
     }
   })
 
-  it('never carries the folders config, even another Orca’s, past the account it was set for', () => {
-    const account = addOpenCodeAccount()
+  it('never carries the folders config, even another Orca’s, past the account it was set for', async () => {
+    const account = await addOpenCodeAccount()
     const nested = launchOpenCode()
     userData = join(root, 'second-orca')
-    addOpenCodeAccount()
+    await addOpenCodeAccount()
 
     vi.stubEnv('OPENCODE_CONFIG', nested.OPENCODE_CONFIG)
     vi.stubEnv('ORCA_OPENCODE_ACCOUNT_FOLDERS', nested.ORCA_OPENCODE_ACCOUNT_FOLDERS)
@@ -481,8 +499,41 @@ describe('local plugin selection', () => {
     }
   })
 
+  it.skipIf(process.platform === 'win32').each([
+    ['1.1.65', false],
+    ['2.4.3', true]
+  ])('gives OpenCode %s in a terminal the folders config: %s', async (version, given) => {
+    const account = await addOpenCodeAccount()
+    const bin = join(root, `bin-${version}`)
+    chmodSync(writeFixture(join(bin, 'opencode'), `#!/bin/sh\necho ${version}\n`), 0o755)
+    vi.stubEnv('PATH', `${bin}:/usr/bin:/bin`)
+    const start = { launchAgent: 'opencode', launchCommand: 'opencode' } as const
+    const env = await terminal(false, {}, {}, start)
+    expect(env?.XDG_DATA_HOME).toBe(account.data)
+    expect(env?.OPENCODE_CONFIG).toBe(given ? openCodeConfig() : undefined)
+  })
+
+  it('returns the user’s OPENCODE_DB to what OpenCode starts, where its folders are already back', async () => {
+    const account = await addOpenCodeAccount()
+    const user = { XDG_DATA_HOME: xdgDataHome, OPENCODE_DB: '/user/custom.db' }
+    const managed = { kind: 'managed', managedProfileId: account.id } as const
+    for (const agentEnv of [launchOpenCode(user), chatEnvironment(managed, user)]) {
+      const mcpServer: typeof agentEnv = { ...agentEnv, XDG_DATA_HOME: xdgDataHome }
+      delete mcpServer.XDG_STATE_HOME
+      for (const [env, restoreOriginal, database] of [
+        [mcpServer, true, '/user/custom.db'],
+        [mcpServer, false, undefined],
+        [agentEnv, false, undefined]
+      ] as const) {
+        const restored = { ...env }
+        restoreManagedDataAccountEnvironment(restored, restoreOriginal)
+        expect(restored.OPENCODE_DB).toBe(database)
+      }
+    }
+  })
+
   it('never offers the folders config as a file the user can edit', async () => {
-    addOpenCodeAccount()
+    await addOpenCodeAccount()
     const env = launchOpenCode()
     const context = { env, homeDir: tempHome, platform: process.platform }
     const offered = [
@@ -521,7 +572,7 @@ describe('local plugin selection', () => {
   }
 
   it('gives what OpenCode starts the user folders and keeps ones Orca did not set', async () => {
-    addOpenCodeAccount()
+    await addOpenCodeAccount()
     const env = launchOpenCode({ XDG_STATE_HOME: '/user/state', OPENCODE_DB: '/user/custom.db' })
     const shell = await loadFoldersPlugin(env)
     expect(process.env.XDG_DATA_HOME).toBe(xdgDataHome)
@@ -545,7 +596,7 @@ describe('local plugin selection', () => {
   })
 
   it('unsets what the user never set', async () => {
-    addOpenCodeAccount()
+    await addOpenCodeAccount()
     vi.stubEnv('XDG_DATA_HOME', undefined)
     const env = launchOpenCode()
     const shell = await loadFoldersPlugin(env)

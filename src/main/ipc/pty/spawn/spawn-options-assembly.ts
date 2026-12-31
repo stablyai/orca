@@ -12,6 +12,7 @@ import { resolveEffectiveWindowsTerminalShellAsync } from '../../../pty/shell-st
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
 import { isTuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent-config'
 import { withCodexStartupImageCommand } from '../../../../shared/agent-launch/startup/codex-startup-image-command'
+import { keepAccountFoldersOnlyForOpenCode2 } from '../../../managed-data-accounts/opencode-account-folders-config'
 import { prepareOpenCodePtyLaunch } from '../../../opencode/opencode-pty-launch'
 import { planCodexNoDaemonLaunch } from '../../../pty/shell-startup/codex-no-daemon-launch-command'
 import { applyAgentWorkspaceTrustToSpawn } from '../../../agent-launch/trust/agent-workspace-trust-spawn'
@@ -137,6 +138,7 @@ export async function assemblePtySpawnLaunchOptions(input: PtySpawnLaunchOptions
   })
   const settings = input.getSettings?.()
   const env = { ...openCodeLaunch.env }
+  keepAccountFoldersOnlyForOpenCode2(env, launchAgent)
   if (input.isDaemonHostSpawn && isLocalHostShell && input.expectedWslDistro === null) {
     suppressDeniedDaemonExtensions(env, input.envToDelete, settings)
   }

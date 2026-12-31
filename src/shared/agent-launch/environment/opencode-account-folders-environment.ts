@@ -14,11 +14,12 @@ export type OpenCodeAccountFolders = {
 
 type Environment = Readonly<Record<string, string | undefined>>
 
-function orcaConfigPath(environment: Environment): string | undefined {
+function readAccountFolders(environment: Environment): OpenCodeAccountFolders | null {
   try {
-    return JSON.parse(environment[OPENCODE_ACCOUNT_FOLDERS_ENV] ?? 'null')?.configPath
+    const folders = JSON.parse(environment[OPENCODE_ACCOUNT_FOLDERS_ENV] ?? 'null')
+    return typeof folders?.configPath === 'string' ? folders : null
   } catch {
-    return undefined
+    return null
   }
 }
 
@@ -28,15 +29,17 @@ export function userOpenCodeConfigPath(
   platform?: NodeJS.Platform
 ): string | undefined {
   const path = readEnvironmentVariable(environment, 'OPENCODE_CONFIG', platform)?.trim()
-  return path && path !== orcaConfigPath(environment) ? path : undefined
+  return path && path !== readAccountFolders(environment)?.configPath ? path : undefined
 }
 
+/** Removes Orca's two values and returns what they held. */
 export function removeOpenCodeAccountFolders(
   environment: Record<string, string | undefined>
-): void {
-  const configPath = orcaConfigPath(environment)
-  if (configPath && environment.OPENCODE_CONFIG === configPath) {
+): OpenCodeAccountFolders | null {
+  const folders = readAccountFolders(environment)
+  if (folders && environment.OPENCODE_CONFIG === folders.configPath) {
     delete environment.OPENCODE_CONFIG
   }
   delete environment[OPENCODE_ACCOUNT_FOLDERS_ENV]
+  return folders
 }

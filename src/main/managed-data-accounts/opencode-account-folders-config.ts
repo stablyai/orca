@@ -1,16 +1,21 @@
+import { mkdir, readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import {
   OPENCODE_ACCOUNT_FOLDERS_ENV,
+  removeOpenCodeAccountFolders,
   userOpenCodeConfigPath,
   type OpenCodeAccountFolders
 } from '#shared/agent-launch/environment/opencode-account-folders-environment'
-import { writeOverlayOpenCodePluginAtomically } from '#shared/agent-launch/plugins/opencode/opencode-plugin-atomic-write'
-import { readOpenCodeFile } from '#shared/agent-launch/plugins/opencode/opencode-tui-plugin-install'
 import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
+import { writePluginFileAtomically } from '../plugins/installation/plugin-atomic-file-write'
 import { getOpenCodeAccountFoldersPluginSource } from './opencode-account-folders-plugin-source'
 
-/** Null when it can't be written: the account still starts, only without the user's folders restored. */
-function writeAccountFoldersConfig(): string | null {
+// Null until the files are in place; accounts still start without them, as before.
+let preparedConfigPath: string | null = null
+
+/** Awaited at app start, before any terminal or chat can start, so a start only names the file. */
+export async function prepareOpenCodeAccountFolders(): Promise<void> {
+  preparedConfigPath = null
   try {
     const root = join(getAppEnvironment().getPath('userData'), 'opencode-account-folders')
     const configPath = join(root, 'opencode.json')
@@ -23,15 +28,25 @@ function writeAccountFoldersConfig(): string | null {
       })}\n`,
       [configPath]: `${JSON.stringify({ plugins: ['./plugin'] })}\n`
     }
+    await mkdir(join(root, 'plugin'), { recursive: true })
     for (const [path, content] of Object.entries(files)) {
-      if (readOpenCodeFile(path) !== content) {
-        writeOverlayOpenCodePluginAtomically(path, content)
+      if ((await readFile(path, 'utf8').catch(() => null)) !== content) {
+        await writePluginFileAtomically(path, content)
       }
     }
-    return configPath
+    preparedConfigPath = configPath
   } catch (error) {
     console.warn('[opencode] Could not write the account folders config:', error)
-    return null
+  }
+}
+
+/** OpenCode 1 before 1.18.20 refuses a config with `plugins`, so only a known 2.x launch keeps it. */
+export function keepAccountFoldersOnlyForOpenCode2(
+  environment: Record<string, string>,
+  agent: unknown
+): void {
+  if (agent !== 'opencode2' && environment.ORCA_OPENCODE_PLUGIN_API !== 'v2') {
+    removeOpenCodeAccountFolders(environment)
   }
 }
 
@@ -41,11 +56,8 @@ export function applyOpenCodeAccountFolders(
   account: Readonly<Record<string, string>>,
   user: Readonly<Record<string, string | undefined>>
 ): void {
-  if (userOpenCodeConfigPath(user)) {
-    return
-  }
-  const configPath = writeAccountFoldersConfig()
-  if (!configPath) {
+  const configPath = preparedConfigPath
+  if (!configPath || userOpenCodeConfigPath(user)) {
     return
   }
   environment.OPENCODE_CONFIG = configPath

@@ -1,3 +1,4 @@
+import { keepAccountFoldersOnlyForOpenCode2 } from '../../../managed-data-accounts/opencode-account-folders-config'
 import { ptyHookSettings } from '../../../agent-hooks/installation/agent-hook-host-settings'
 import { readPersistedWindowsPathSegmentsAsync } from '../../../pty/environment/windows-environment-path'
 import { getClaudeAgentViewService } from '../../../claude/agent-view/agent-view-service'
@@ -151,6 +152,7 @@ export function configureLocalPtyProvider(args: {
       hasPairedRemoteClients,
       hostAllowsOsc52Clipboard: ptySettings?.terminalAllowOsc52Clipboard !== false
     })
+    keepAccountFoldersOnlyForOpenCode2(env, ctx?.launchAgent)
     // Supply terminal identity at process start so agents can address orchestration without another RPC.
     const requestedHandle = baseEnv.ORCA_TERMINAL_HANDLE
     const preAllocatedHandle =

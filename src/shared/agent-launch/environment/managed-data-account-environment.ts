@@ -87,7 +87,14 @@ export function restoreManagedDataAccountEnvironment(
   restoreOriginal = true,
   resolveInlineAuth?: (reference: string) => string | undefined
 ): void {
-  removeOpenCodeAccountFolders(environment)
+  const folders = removeOpenCodeAccountFolders(environment)
+  // OpenCode's plugin may have put the folders back, so the checks below no longer see the account's.
+  if (folders && environment.OPENCODE_DB === 'opencode.db') {
+    delete environment.OPENCODE_DB
+    if (restoreOriginal && folders.userDatabase !== null) {
+      environment.OPENCODE_DB = folders.userDatabase
+    }
+  }
   const provider = environment.ORCA_DATA_ACCOUNT_PROVIDER
   const dataHome = environment.ORCA_DATA_ACCOUNT_DATA_HOME
   if (!dataHome) {

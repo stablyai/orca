@@ -53,6 +53,7 @@ import { StatsCollector } from '../stats/collector'
 import { UsageWorktreeHistory } from '../usage/worktree-attribution/usage-worktree-history'
 import { feedAgentSessionStats } from '../stats/agent-session-stats-feed'
 import { feedPRRefreshStats } from '../stats/pr-refresh-stats-feed'
+import { prepareOpenCodeAccountFolders } from '../managed-data-accounts/opencode-account-folders-config'
 import { getCanonicalUserDataPath } from '../persistence/loading-store/user-data-path'
 import { bindCustomAcpAgentsStore } from '../acp/launch/custom-acp-launch-registry'
 import { bindCustomCliAgentsStore } from '../agent-launch/custom-cli-agent-registry'
@@ -190,6 +191,7 @@ export async function composeDesktopCore(
   // Serve answers phones and paired desktops at once; a desktop profile without them loads them on demand.
   // Restart recovery reads an existing orchestration database synchronously during construction.
   await Promise.all([
+    prepareOpenCodeAccountFolders(),
     loadBotSubsystemsForProfile(store, native.isServeMode()),
     loadOrchestrationDbClassIfPresent(store)
   ])
