@@ -186,6 +186,17 @@ describe('finished payloads', () => {
     expect(stopped.chipText).toBe(CHIP_STOPPED)
   })
 
+  it('counts only explicit finished agents in the finished progress', () => {
+    const payload = buildFinalPayload(
+      input([agent('a', { phase: 'done' })], { sessionKeys: new Set(['a', 'b']) })
+    )
+    expect(payload).toMatchObject({
+      title: 'Done',
+      progressFinished: 1,
+      progressTotal: 2
+    })
+  })
+
   it('reports a lost desktop', () => {
     expect(buildDisconnectedPayload(5, 'working')).toMatchObject({
       phase: 'working',

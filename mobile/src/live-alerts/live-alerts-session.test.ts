@@ -98,6 +98,24 @@ describe('LiveAlertsSession', () => {
     expect(step(session, 3, [agent('a', 'working')]).kind).toBe('show')
   })
 
+  it('ends without Done when a session agent drops out of the live list', () => {
+    const session = new LiveAlertsSession()
+    step(session, 0, [agent('a', 'working')])
+    expect(step(session, 1_000, [])).toEqual({ kind: 'cancel' })
+    expect(session.isShowing()).toBe(false)
+  })
+
+  it('stays quiet after dismissal while a session agent is active on a stale host', () => {
+    const session = new LiveAlertsSession()
+    step(session, 0, [agent('a', 'working')])
+    session.dismissed()
+    const stale = { staleHostIds: new Set(['host-1']), lastSuccessAt: new Map([['host-1', 0]]) }
+    expect(step(session, 1_000, [agent('a', 'working')], stale)).toEqual({ kind: 'none' })
+    expect(step(session, 2_000, [agent('a', 'working')])).toEqual({ kind: 'none' })
+    expect(step(session, 3_000, [agent('a', 'done')])).toEqual({ kind: 'none' })
+    expect(step(session, 4_000, [agent('a', 'working')]).kind).toBe('show')
+  })
+
   it('cancels once when the setting is turned off', () => {
     const session = new LiveAlertsSession()
     const off = { allowed: false }

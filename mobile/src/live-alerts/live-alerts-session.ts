@@ -51,6 +51,13 @@ function addKeys(keys: Set<string>, agents: readonly LiveAgent[]): void {
   }
 }
 
+function hasFinishedSessionAgent(input: LiveSessionInput, keys: ReadonlySet<string>): boolean {
+  return input.agents.some(
+    (agent) =>
+      keys.has(agent.key) && !input.staleHostIds.has(agent.hostId) && !isActiveLiveAgent(agent)
+  )
+}
+
 /**
  * One live notification session: it starts when an agent becomes active, lingers on "Done" after
  * the last one finishes, and ends. A user dismissal keeps it quiet until no agent is active.
@@ -90,7 +97,7 @@ export class LiveAlertsSession {
       case 'idle':
         return this.start(input, current)
       case 'suppressed':
-        if (current.length === 0) {
+        if (current.length === 0 && stale.length === 0) {
           this.state = { kind: 'idle' }
         }
         return NONE
@@ -134,6 +141,10 @@ export class LiveAlertsSession {
       }
       return { kind: 'show', mode: 'disconnected', session: view(state) }
     }
+    if (!hasFinishedSessionAgent(input, state.keys)) {
+      this.state = { kind: 'idle' }
+      return { kind: 'cancel' }
+    }
     this.state = { ...state, kind: 'lingering', since: input.now }
     return { kind: 'show', mode: 'lingering', session: view(state) }
   }
@@ -148,6 +159,10 @@ export class LiveAlertsSession {
       addKeys(state.keys, current)
       this.state = { kind: 'live', startedAt: state.startedAt, keys: state.keys }
       return { kind: 'show', mode: 'live', session: view(state) }
+    }
+    if (!hasFinishedSessionAgent(input, state.keys)) {
+      this.state = { kind: 'idle' }
+      return { kind: 'cancel' }
     }
     if (input.now - state.since >= DONE_LINGER_MS) {
       this.state = { kind: 'idle' }

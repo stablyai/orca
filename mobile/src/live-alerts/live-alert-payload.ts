@@ -166,6 +166,7 @@ function buildFinishedPayload(
   const unconfirmed = session.filter((agent) => agent.phase === 'unconfirmed').length
   const last = lastFinishedAgent(session)
   const total = input.sessionKeys.size
+  const finished = done + stopped.length + unconfirmed
   const text = last ? finishedLine(last) : translate('liveAlerts.status.finished', 'Finished')
   return {
     phase,
@@ -174,7 +175,7 @@ function buildFinishedPayload(
     subText: last ? subTextFor(last, spansHosts(session), 0) : null,
     chipText: phase === 'lingering' ? lingerChip(done, stopped.length, unconfirmed) : null,
     startedAt: input.startedAt,
-    progressFinished: total >= 2 ? total : null,
+    progressFinished: total >= 2 ? finished : null,
     progressTotal: total >= 2 ? total : null,
     indeterminate: false,
     targetJson: last ? JSON.stringify(liveAlertTarget(last)) : null
