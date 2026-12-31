@@ -1,5 +1,5 @@
 import { usageFailureMessage } from './usage-failure-message'
-import { useUsageObservation } from '../../store/slices/usage/use-usage-observation'
+import { useUsageObservation } from '@/store/slices/usage/use-usage-observation'
 import { Activity, DatabaseZap, FolderKanban, Sigma, Sparkles } from 'lucide-react'
 import type {
   AntigravityUsageRange,
