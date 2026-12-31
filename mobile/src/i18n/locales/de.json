@@ -1288,9 +1288,9 @@
       "busy": "Ein anderer Chat oder ein Terminal wird geöffnet. Warte und zweige dann den {{agent}}-Chat erneut ab.",
       "unconfirmed": "{{agent}} konnte das Abzweigen nicht bestätigen. Der Chat wurde möglicherweise dennoch geöffnet; prüfe den Agentenverlauf, bevor du erneut abzweigst.",
       "failed": "{{agent}} konnte diesen Chat nicht abzweigen. {{detail}}",
-      "mark": "Zweig ·",
+      "mark": "Abzweigung ·",
       "markedName": "{{mark}} {{name}}",
-      "accessibleName": "Zweig: {{name}}"
+      "accessibleName": "Abzweigung: {{name}}"
     },
     "selectionQuote": {
       "action": "Zitieren",
@@ -3774,7 +3774,8 @@
     "worktreeDelete": {
       "trustArchiveScriptFailed": "Archivierungsskript konnte nicht als vertrauenswürdig eingestuft werden.",
       "keptUnconfirmed": "Die Prüfung mit Git war nicht möglich, daher hat Orca den Arbeitsbereich behalten.",
-      "keptListed": "Git listet an diesem Pfad einen Checkout auf, daher hat Orca den Arbeitsbereich behalten."
+      "keptListed": "Git listet an diesem Pfad einen Checkout auf, daher hat Orca den Arbeitsbereich behalten.",
+      "archiveScriptChanged": "Archivierungsskript nicht ausgeführt: orca.yaml wurde nach deiner Genehmigung geändert. Der Arbeitsbereich wurde behalten. Lösche ihn erneut, um das neue Skript zu prüfen."
     }
   },
   "navigation": {

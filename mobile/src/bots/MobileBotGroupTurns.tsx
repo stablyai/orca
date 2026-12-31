@@ -36,6 +36,7 @@ import {
   nativeChatTurnFold,
   nativeChatTurnFoldRow
 } from '../../../src/shared/native-chat/transcript/folding/native-chat-turn-fold'
+import { isNativeChatTurnStopped } from '#shared/native-chat/transcript/turns/native-chat-turn-status'
 import { isAgentSessionReplyBoundary } from '../../../src/shared/agent-session/journal/agent-session-reply-boundary'
 import { isTaskListControlFrameMessage } from '../../../src/shared/native-chat/input/task-lists/native-chat-task-list-frames'
 import { createStructuredQuestionProjection } from '../../../src/shared/native-chat/transcript/messages/structured-agent-question-projection'
@@ -150,6 +151,7 @@ const MobileBotGroupTurnBody = memo(function MobileBotGroupTurnBody({
   const clock = lifecycle?.kind === 'turn' ? lifecycle : null
   const header = deriveMobileBotGroupTurnHeader({ turn, clock, queued, t })
   const { working, settled } = header
+  const stopped = isNativeChatTurnStopped(header.verdict)
   const limit = botGroupLimitTurn(items)
   const source = useMemo(() => ({ client, sessionId: turn.sessionId }), [client, turn.sessionId])
   const rawMessages = useMemo(
@@ -208,9 +210,10 @@ const MobileBotGroupTurnBody = memo(function MobileBotGroupTurnBody({
           nativeChatTurnFoldRow(message, turn.operationId, undefined, true)
         ),
         settledTurnKeys: new Set(settled ? [turn.operationId] : []),
+        stoppedTurnKeys: new Set(stopped ? [turn.operationId] : []),
         expandedTurnKeys: new Set(expanded ? [turn.operationId] : [])
       }),
-    [messages, turn.operationId, settled, expanded]
+    [messages, turn.operationId, settled, stopped, expanded]
   )
   // The saved reply and the answer a member asked for close what shows; the unfolded messages are the
   // journal, so prose that folding hid is not drawn again.

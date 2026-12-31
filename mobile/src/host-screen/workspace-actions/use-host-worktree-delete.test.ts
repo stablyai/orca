@@ -234,15 +234,45 @@ it('runs a script from a list elsewhere only once that script is approved', asyn
   ])
   await reply(3, { ui: { trustedOrcaHooks: {} } })
   expect(sent()).toHaveLength(5)
-  expect(fake.requests[4].args[1]).toMatchObject({ runHooks: true })
+  expect(fake.requests[4].args[1]).toMatchObject({ runHooks: true, approvedArchiveHash: 'hash-1' })
 })
 
-it("keeps a project-wide approval on the computer's own page", async () => {
+it.each([
+  ['a project-wide approval', { all: { approvedAt: 1 } }, undefined],
+  ['an approved version', { archive: { contentHash: 'hash-1', approvedAt: 1 } }, 'hash-1']
+])("keeps %s on the computer's own page", async (_case, saved, approvedArchiveHash) => {
   await pressDelete()
   await reply(0, SCRIPT)
-  await reply(1, { ui: { trustedOrcaHooks: { 'repo-1': { all: { approvedAt: 1 } } } } })
+  await reply(1, { ui: { trustedOrcaHooks: { 'repo-1': saved } } })
   expect(sent()).toEqual(['repo.hooks', 'ui.get', 'worktree.rm'])
-  expect(fake.requests[2].args[1]).toMatchObject({ runHooks: true })
+  expect(fake.requests[2].args[1]).toEqual({
+    worktree: 'id:repo-1::/w/feature',
+    force: true,
+    runHooks: true,
+    approvedArchiveHash
+  })
+})
+
+// Security: the computer compares this hash with the script it is about to run.
+it.each([
+  ['the approved version', false, 'hash-1'],
+  ['no version once every later one is trusted', true, undefined]
+])('names %s in the delete', async (_case, alwaysTrust, approvedArchiveHash) => {
+  await pressDelete()
+  await reply(0, SCRIPT)
+  await reply(1, { ui: { trustedOrcaHooks: {} } })
+  await settle(() => void deletes.approveArchiveTrust(alwaysTrust))
+  await reply(2, SCRIPT)
+  if (alwaysTrust) {
+    await reply(3, { ui: { trustedOrcaHooks: {} } })
+  }
+  expect(sent().at(-1)).toBe('worktree.rm')
+  expect(fake.requests.at(-1)?.args[1]).toEqual({
+    worktree: 'id:repo-1::/w/feature',
+    force: true,
+    runHooks: true,
+    approvedArchiveHash
+  })
 })
 
 // Security: only the script the user read may run, or be trusted from then on.

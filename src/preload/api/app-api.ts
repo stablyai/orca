@@ -43,6 +43,8 @@ export type AppApi = {
   restart: () => Promise<void>
   /** Experimental desktop core process owner switch (desktop only; optional for web clients). */
   desktopCoreOwner?: {
+    /** True when this desktop session booted with the backend owning the core. */
+    activeInSession?: boolean
     getStatus: () => Promise<DesktopCoreOwnerStatus>
     setEnabled: (enabled: boolean) => Promise<DesktopCoreOwnerStatus>
   }
