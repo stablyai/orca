@@ -16,6 +16,8 @@ import { isAgentInlineImagePath } from '#shared/native-chat/input/composer/agent
 // Path detection on a huge paste would cost a visible pause on every render.
 const MAX_PATH_LINK_TEXT_LENGTH = 16_000
 
+type DrawWords = (markdown: string, drawnMarkdown?: string) => ReactNode
+
 export function NativeChatUserMessageBody({
   messageId,
   prose,
@@ -25,7 +27,8 @@ export function NativeChatUserMessageBody({
   structuredAttachments = false,
   runtimeContext,
   stagedScope,
-  onRefolded
+  onRefolded,
+  aroundWords
 }: {
   messageId: string
   prose?: NativeChatBlock[]
@@ -37,6 +40,8 @@ export function NativeChatUserMessageBody({
   runtimeContext?: RuntimeFileOperationArgs | null
   stagedScope?: string | null
   onRefolded?: () => void
+  /** Wraps the words alone, so what a mod draws there never replaces the images or the quote. */
+  aroundWords?: (drawWords: DrawWords) => ReactNode
 }): React.JSX.Element {
   const content = drawnMarkdown ?? markdown
   // A launch prompt is text only, so its images arrive as `@` paths.
@@ -66,6 +71,36 @@ export function NativeChatUserMessageBody({
   }, [imagePaths, prose])
   const imageCount =
     blocks?.reduce((count, block) => (block.type === 'image-ref' ? count + 1 : count), 0) ?? 0
+  const drawWords: DrawWords = (words, drawnWords) => (
+    <NativeChatUserMessageFold
+      messageId={messageId}
+      markdown={words}
+      onRefolded={onRefolded}
+      // List numbers hang into the bubble's padding; clipping at the text edge cut them off.
+      className="-mx-3.5 px-3.5"
+    >
+      <NativeChatTextAttachments
+        content={drawnWords ?? words}
+        hiddenCardPaths={imagePaths}
+        structured={structuredAttachments}
+        runtimeContext={runtimeContext}
+        stagedScope={stagedScope}
+        renderText={(text) => (
+          <NativeChatMarkdown
+            rowKey={messageId}
+            data-native-chat-find-entry={messageId}
+            content={text}
+            imageCount={imageCount && text.includes('[Image #') ? imageCount : 0}
+            variant="document"
+            slackMentions={drawnWords !== undefined}
+            className="text-sm"
+            renderCodeBlock={NativeChatCodeBlock}
+            linkifyFilePaths={text.length <= MAX_PATH_LINK_TEXT_LENGTH}
+          />
+        )}
+      />
+    </NativeChatUserMessageFold>
+  )
   return (
     <>
       {blocks && imageCount > 0 ? (
@@ -85,34 +120,7 @@ export function NativeChatUserMessageBody({
         />
       ) : null}
       {replyQuote}
-      <NativeChatUserMessageFold
-        messageId={messageId}
-        markdown={markdown}
-        onRefolded={onRefolded}
-        // List numbers hang into the bubble's padding; clipping at the text edge cut them off.
-        className="-mx-3.5 px-3.5"
-      >
-        <NativeChatTextAttachments
-          content={content}
-          hiddenCardPaths={imagePaths}
-          structured={structuredAttachments}
-          runtimeContext={runtimeContext}
-          stagedScope={stagedScope}
-          renderText={(text) => (
-            <NativeChatMarkdown
-              rowKey={messageId}
-              data-native-chat-find-entry={messageId}
-              content={text}
-              imageCount={imageCount && text.includes('[Image #') ? imageCount : 0}
-              variant="document"
-              slackMentions={drawnMarkdown !== undefined}
-              className="text-sm"
-              renderCodeBlock={NativeChatCodeBlock}
-              linkifyFilePaths={text.length <= MAX_PATH_LINK_TEXT_LENGTH}
-            />
-          )}
-        />
-      </NativeChatUserMessageFold>
+      {aroundWords ? aroundWords(drawWords) : drawWords(markdown, drawnMarkdown)}
     </>
   )
 }

@@ -1,4 +1,4 @@
-import { useContext } from 'react'
+import { useContext, useMemo } from 'react'
 import { NativeChatSetupButton } from '../../host-access/NativeChatSetupButton'
 import { NativeChatTranscriptSignInNotice } from '../../host-access/NativeChatSignInRow'
 import { NativeChatUserBubble } from './NativeChatUserBubble'
@@ -12,6 +12,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import type { NativeChatDeliveryNotice } from './NativeChatMessageRow'
 import { NativeChatRewindAction } from '../actions/NativeChatRewindAction'
 import type { NativeChatRewindSurface } from '../actions/use-native-chat-rewind-host'
+import { NativeChatModSite, modSiteText } from '../../mod-panes/NativeChatModSite'
 import { NativeChatUserMessageBody } from './NativeChatUserMessageBody'
 import { NativeChatCopyButton } from '../actions/NativeChatCopyButton'
 import { NativeChatReplyAction } from '../actions/NativeChatReplyAction'
@@ -159,9 +160,6 @@ export function NativeChatUserMessageRow({
   const unfoldedForFind = useContext(NativeChatBotFindUnfoldedContext)
   // A Slack message draws its markup; copy keeps `markdown`, its readable form.
   const drawn = message.drawnMarkdown
-  if (folded && !unfoldedForFind) {
-    return <div ref={rowRef} hidden />
-  }
   // The quote a reply carries is for the agent; the user sees it as one compact line. Orca never
   // writes one into a connector asker's words, so text shaped like it there shows as typed.
   // Copy and Reply keep the cleaned text. Draw the original image positions in the bubble.
@@ -171,6 +169,16 @@ export function NativeChatUserMessageRow({
       : markdown
   const replyQuote = from || message.asker ? null : nativeChatReplyQuoteOf(original)
   const shownMarkdown = replyQuote?.rest ?? original
+  const modProps = useMemo(
+    () =>
+      from || temporary || !shownMarkdown
+        ? null
+        : { text: shownMarkdown, origin: { kind: 'composer' }, isExpanded: false },
+    [from, shownMarkdown, temporary]
+  )
+  if (folded && !unfoldedForFind) {
+    return <div ref={rowRef} hidden />
+  }
   const rewindAction = rewind && !sending ? { itemId: message.id, surface: rewind } : undefined
   const showsMeta =
     !from &&
@@ -221,7 +229,7 @@ export function NativeChatUserMessageRow({
           onRefolded={onRefolded}
         />
       ) : (
-        <NativeChatUserBubble className="select-text">
+        <NativeChatUserBubble className="select-text" messageId={message.id}>
           {temporary ? (
             <PendingUserBubbleContent
               messageId={message.id}
@@ -245,6 +253,14 @@ export function NativeChatUserMessageRow({
               onRefolded={onRefolded}
               prose={prose}
               replyQuote={replyQuote ? <NativeChatReplyQuoteChip quote={replyQuote} /> : null}
+              aroundWords={(drawWords) => (
+                <NativeChatModSite component="UserMessage" instanceId={message.id} props={modProps}>
+                  {(props) => {
+                    const text = modSiteText(props, shownMarkdown)
+                    return drawWords(text, text === shownMarkdown ? drawn : undefined)
+                  }}
+                </NativeChatModSite>
+              )}
             />
           ) : (
             <NativeChatImageAttachments

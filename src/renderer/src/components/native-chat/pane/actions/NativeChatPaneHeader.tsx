@@ -1,3 +1,6 @@
+import { PanelRight } from 'lucide-react'
+import { Button } from '@/components/ui/button'
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store'
 import { useAppStoreEntry, useAppStoreKey } from '@/store/use-app-store-keys'
@@ -19,6 +22,8 @@ import { useBotHomeRuleApplies } from '@/lib/bot-host-status'
 import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import { NativeChatSettingsButton } from '../../appearance/NativeChatSettingsButton'
 import type { NativeChatStructuredViewProps } from '../../native-chat-view-types'
+import { NativeChatModSoundButton } from '../../mod-panes/theme/sound/NativeChatModSoundButton'
+import { useNativeChatModPanesContext } from '../../mod-panes/native-chat-mod-panes-context'
 import type { NativeChatHandOff } from './use-native-chat-hand-off'
 import { PaneHandOffButton } from '../../../pane-header/PaneHandOffButton'
 import {
@@ -84,6 +89,10 @@ export function NativeChatPaneHeader({
   ]
   const documentDark = useDocumentDarkTheme()
   const light = colorScheme ? colorScheme === 'light' : !documentDark
+  const modPanes = useNativeChatModPanesContext()
+  const modPanesLabel = modPanes?.hidden
+    ? t('components.native-chat.modPanes.show', 'Show plugin panes')
+    : t('components.native-chat.modPanes.hide', 'Hide plugin panes')
   const viewerHome = useViewerHome(bot, worktreeId)
   // Whose Home this chat is: the Home slot is the viewer's own, or the person's whose workspace this is.
   const homeOf =
@@ -120,6 +129,29 @@ export function NativeChatPaneHeader({
         <BotHomeBanner bot={bot} note={homeNote} opensPage={sharedHost === null} />
       ) : null}
       <PaneHeaderButtons surface="chat" available={availableButtons} className="ml-auto gap-0">
+        <NativeChatModSoundButton />
+        {modPanes && modPanes.roster.panes.length > 0 ? (
+          <Tooltip>
+            <TooltipTrigger asChild>
+              <Button
+                type="button"
+                variant="pane-title"
+                size="icon-xs"
+                aria-label={modPanesLabel}
+                aria-pressed={!modPanes.hidden}
+                onClick={(event) => {
+                  event.stopPropagation()
+                  modPanes.setHidden(!modPanes.hidden)
+                }}
+              >
+                <PanelRight className="size-3" />
+              </Button>
+            </TooltipTrigger>
+            <TooltipContent side="bottom" sideOffset={4}>
+              {modPanesLabel}
+            </TooltipContent>
+          </Tooltip>
+        ) : null}
         {handOffShown && handOff && focused ? (
           <PaneHandOffButton surface="chat" disabled={handOff.disabled} onHandOff={handOff.open} />
         ) : null}

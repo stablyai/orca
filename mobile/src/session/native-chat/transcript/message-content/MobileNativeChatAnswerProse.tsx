@@ -5,6 +5,7 @@ import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { useNativeChatProseText } from '../../preferences/native-chat-text-settings'
 import { useMobileNativeChatBotAnswers } from '../../mobile-native-chat-bot-identity'
 import { stylesSheet } from '../messages/mobile-native-chat-message-styles'
+import { MobileModMessageSite } from '../../mods/MobileModMessageSite'
 import { MobileNativeChatPacedProse } from './MobileNativeChatPacedProse'
 import { chatReadingSize } from '../../../../theme/chat-reading-size'
 import { useThemedStyles } from '../../../../theme/themed-styles'
@@ -34,7 +35,13 @@ export function MobileNativeChatAnswerProse({
     : { blocks, nothingToReport: false }
   return (
     <>
-      <MobileNativeChatPacedProse {...prose} blocks={answer.blocks} />
+      <MobileModMessageSite
+        messageId={prose.rowKey}
+        blocks={answer.blocks}
+        settled={prose.paced && prose.growingBlock === undefined}
+      >
+        {(shown) => <MobileNativeChatPacedProse {...prose} blocks={shown} />}
+      </MobileModMessageSite>
       {answer.nothingToReport ? <NothingToReport fontScale={fontScale} /> : null}
     </>
   )

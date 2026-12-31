@@ -158,6 +158,8 @@ type CommentMarkdownProps = React.ComponentPropsWithoutRef<'div'> & {
   htmlAsText?: 'unknown' | 'unpaired'
   /** GitHub's ~strike~, dropped `\` in `C:\app\.env`, `src/__tests__/` bold: off for agent text. */
   singleTildeStrikethrough?: boolean
+  /** Replaces which link and image addresses survive, for text from a less trusted author. */
+  urlTransform?: (url: string, key: string) => string | null | undefined
 }
 
 // Why forwardRef + rest props: Radix's HoverCardTrigger asChild merges a ref
@@ -189,6 +191,7 @@ const CommentMarkdown = React.memo(
       onCopy,
       htmlAsText,
       singleTildeStrikethrough = true,
+      urlTransform,
       ...rest
     },
     ref
@@ -337,9 +340,10 @@ const CommentMarkdown = React.memo(
                         : {})}
                       components={components}
                       urlTransform={
-                        allowFileUriLinks
+                        urlTransform ??
+                        (allowFileUriLinks
                           ? commentMarkdownFileUriUrlTransform
-                          : commentMarkdownUrlTransform
+                          : commentMarkdownUrlTransform)
                       }
                     >
                       {markdownBlockContent(displayed)}

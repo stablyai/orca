@@ -56,6 +56,8 @@ import { useVisibleChatHostAgents } from '@/runtime/native-chat/agent-catalogs/h
 import { useNativeChatStartingActivity } from './session/status/use-native-chat-starting-activity'
 import { NativeChatRewindDialogHost } from '@/components/native-chat/messages/actions/NativeChatRewindDialog'
 import { NativeChatDockTranscript } from './pane/dock/NativeChatDock'
+import { NativeChatModDock } from './mod-panes/NativeChatModDock'
+import { NativeChatModTimeline } from './mod-panes/NativeChatModTimeline'
 import { structuredAgentLabel } from '@/lib/agent-session/launch/structured-agent-session-launch-label'
 import { useNativeChatStructuredComposerTransport } from '@/components/native-chat/composer/submit/use-native-chat-structured-composer-transport'
 import { BotChatSwitchScopeContext, useBotChatHarnessSwitch } from '../bots/chats/bot-chat-switch'
@@ -75,10 +77,6 @@ import {
   NativeChatWorkerChipHost,
   NativeChatWorkerChipSlot
 } from './tools/tasks/dock/worker-chip-slot'
-import {
-  NativeChatWorkerApprovalTimeline,
-  nativeChatWorkerApprovalParty
-} from './worker-approvals/NativeChatWorkerApprovals'
 
 export function NativeChatStructuredSession(props: Omit<NativeChatStructuredViewProps, 'mode'>) {
   const { ownerWorktreeId, turnBot, bot: chatBot } = useBotChatOwner(props)
@@ -203,6 +201,9 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
     composerReady: composerShown && !imeHoldsComposer && install.unavailableHint === undefined,
     surfaceReady: !composerShown || imeHoldsComposer || install.unavailableHint !== undefined,
     conversationShown: viewState.kind === 'ready',
+    // A mod can run code on the host, so the host refuses its panes to a team Member.
+    modPaneTarget:
+      activeAgent === 'claude' && !controller.rewind.memberReason ? props.target : null,
     ...paneCommands
   })
   useNativeChatHeldComposerHandoff(surface.rootRef, draftScopeKey, imeHoldsComposer)
@@ -320,9 +321,9 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
                         <NativeChatOrcaStopContext.Provider value={continuation.view}>
                           <NativeChatHostSetupContext.Provider value={setup}>
                             <BotChatSwitchScopeContext.Provider value={switchScope}>
-                              <NativeChatWorkerApprovalTimeline
-                                party={nativeChatWorkerApprovalParty(activeProps)}
-                                target={props.target}
+                              <NativeChatModTimeline
+                                pane={activeProps}
+                                {...{ session, controller }}
                               >
                                 {(timedRows) => (
                                   <NativeChatSubagentTranscripts
@@ -356,7 +357,7 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
                                     workerChip={<NativeChatWorkerChipSlot />}
                                   />
                                 )}
-                              </NativeChatWorkerApprovalTimeline>
+                              </NativeChatModTimeline>
                             </BotChatSwitchScopeContext.Provider>
                           </NativeChatHostSetupContext.Provider>
                         </NativeChatOrcaStopContext.Provider>
@@ -401,6 +402,7 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
                   transport,
                   submits
                 )}
+                <NativeChatModDock {...{ session, controller, prompt, surface }} />
                 <NativeChatStructuredComposerTrayStack
                   hideTabStrips={prompt !== null}
                   runtimeContext={imageRuntimeContext}

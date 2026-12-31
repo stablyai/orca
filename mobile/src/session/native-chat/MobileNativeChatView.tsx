@@ -60,6 +60,7 @@ import { MobileNativeChatPromptStrip } from './input/prompts/MobileNativeChatPro
 import { useMobileNativeChatPromptSlot } from './input/prompts/use-mobile-native-chat-prompt-slot'
 import { MobileNativeChatOfflineQueue } from './input/queued-messages/MobileNativeChatOfflineQueue'
 import { useMobileNativeChatOfflineQueue } from './composer/delivery/use-mobile-native-chat-offline-sends'
+import { MobileModBand } from './mods/MobileModBand'
 import { useThemedStyles } from '../../theme/themed-styles'
 import { LoadedContent } from '../../components/motion/LoadedContent'
 import { useSystemTextScale } from '../../theme/use-system-text-scale'
@@ -363,6 +364,7 @@ export function MobileNativeChatView({
   // The queue sits above a shown prompt card in a closed box, rather than tucking into the composer.
   const lowerContent = (
     <>
+      <MobileModBand hidden={promptShown || promptOwnsInput} {...{ agentWorking, keyboardInset }} />
       <MobileNativeChatPromptStrip prompt={collapsed} />
       <MobileNativeChatPromptStrip prompt={workerApproval.strip} />
       <MobileNativeChatInputLockStatus
@@ -424,9 +426,7 @@ export function MobileNativeChatView({
       <LoadedContent style={styles.listWrap}>
         <MobileNativeChatDisclosureContext.Provider value={disclosures}>
           <MobileBotCardContexts
-            typed={handleSend}
-            {...{ sessionId, fontScale }}
-            answering={questionAnswer.control}
+            {...{ sessionId, fontScale, typed: handleSend, answering: questionAnswer.control }}
           >
             <MobileNativeChatScrollRootsBoundary
               {...{ rowKeys, layoutKey, roots: disclosures.roots }}
@@ -442,7 +442,7 @@ export function MobileNativeChatView({
                     turnEnds={turns.turnEnds}
                     onStepsLeft={turns.onStepsLeft}
                     {...{ roots: disclosures.roots, contentContainerStyle: styles.listContent }}
-                    {...{ itemJump, pinchGesture, promptCardState }}
+                    {...{ itemJump, pinchGesture, promptCardState, status, olderPages }}
                   />
                 </MobileNativeChatChangedFilesCardContext>
               </MobileWorkerApprovalReceiptsContext>

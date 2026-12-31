@@ -12,6 +12,10 @@ export type NativeChatComposerHandle = {
   /** Puts `text` in place of these offsets, with the caret after it. */
   replaceText?: (from: number, to: number, text: string) => void
   insertPastedText?: (text: string) => boolean
+  /** The box's whole text and caret; null while it takes none. */
+  readDraft?: () => { text: string; cursor: number } | null
+  /** Replaces the whole draft; false while the box takes none or is mid-composition. */
+  writeDraft?: (text: string, cursor: number) => boolean
   /** Whether the input is there and enabled, so text given to it lands. */
   acceptsText: () => boolean
   /** Append text after a blank line and place the caret at its end; repeated additions stay separate; `glow` flashes the box once. */

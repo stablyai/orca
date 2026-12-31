@@ -1,5 +1,7 @@
 import { NATIVE_CHAT_IMAGE_OPERATION_PRESENTATION } from '#shared/native-chat/transcript/images/native-chat-generated-image'
-import { useContext } from 'react'
+import { useContext, useMemo } from 'react'
+import { modThemeLook } from '../../mod-panes/theme/mod-theme-rules'
+import { NativeChatModSite, modSiteText } from '../../mod-panes/NativeChatModSite'
 import { NativeChatInSubagentSheet } from '../../subagents/native-chat-subagent-sheet-context'
 import { cn } from '@/lib/class-names'
 import { quietBotAnswer } from '../../../../../../shared/bot-quiet-result'
@@ -88,6 +90,14 @@ export function NativeChatAssistantMessageRow({
     prose[0].presentation === NATIVE_CHAT_IMAGE_OPERATION_PRESENTATION &&
     prose.slice(1).every((block) => block.type === 'image-ref')
   const shownWords = viewed ? '' : withLegacyNativeChatIdeasAsList(quiet.words)
+  // Words still arriving are Orca's to draw: asking mods per chunk would redraw the row each time.
+  const modProps = useMemo(
+    () =>
+      message.role === 'assistant' && !streaming && shownWords
+        ? { text: shownWords, isFirstOfReply: true }
+        : null,
+    [message.role, shownWords, streaming]
+  )
   // Hide controls on system asides and the still-working frontier, where more content may arrive. In
   // a turn they belong to its holder, which may draw only images when folding hid its words.
   // A subagent's sheet is read-only history: its rows offer no turn actions.
@@ -122,20 +132,26 @@ export function NativeChatAssistantMessageRow({
         enablePreview={runtimeContext !== undefined}
       />
       {shownWords ? (
-        <NativeChatPacedMarkdown
-          rowKey={message.id}
-          data-native-chat-find-entry={isSystem ? undefined : message.id}
-          savedRevision={message.journalRevision}
-          content={shownWords}
-          variant="document"
-          className="text-sm"
-          renderCodeBlock={isSystem ? NativeChatPlainCodeBlock : NativeChatCodeBlock}
-          linkifyFilePaths
-          {...(isSystem ? {} : NATIVE_CHAT_QUOTE_SOURCE_PROPS)}
-          visualMessageId={message.role === 'assistant' ? message.id : undefined}
-          // Only the live turn’s prose frontier can be mid-sentence; structured rows have no per-row streaming flag.
-          streaming={streaming}
-        />
+        <NativeChatModSite component="AssistantMessage" instanceId={message.id} props={modProps}>
+          {(props) => (
+            <NativeChatPacedMarkdown
+              rowKey={message.id}
+              data-native-chat-find-entry={isSystem ? undefined : message.id}
+              data-native-chat-look={isSystem ? undefined : 'reply'}
+              data-native-chat-look-turn={isSystem ? undefined : modThemeLook(message.id)}
+              savedRevision={message.journalRevision}
+              content={modSiteText(props, shownWords)}
+              variant="document"
+              className="text-sm"
+              renderCodeBlock={isSystem ? NativeChatPlainCodeBlock : NativeChatCodeBlock}
+              linkifyFilePaths
+              {...(isSystem ? {} : NATIVE_CHAT_QUOTE_SOURCE_PROPS)}
+              visualMessageId={message.role === 'assistant' ? message.id : undefined}
+              // Only the live turn’s prose frontier can be mid-sentence; structured rows have no per-row streaming flag.
+              streaming={streaming}
+            />
+          )}
+        </NativeChatModSite>
       ) : null}
       {quiet.nothingToReport ? (
         <p className="text-sm leading-(--chat-prose-line-height) text-chat-foreground-faint">
