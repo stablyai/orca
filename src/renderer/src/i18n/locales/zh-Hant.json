@@ -24722,6 +24722,7 @@
         "movedProjectUnavailable": "{{project}} 已移至 {{distro}}，但 Orca 在那裡找不到它。"
       },
       "contextUsage": {
+        "compactions": "壓縮次數",
         "label": "上下文 {{used}}/{{window}} token，已用 {{percent}}%",
         "percentLabel": "已使用 {{percent}}% 的上下文",
         "title": "上下文",

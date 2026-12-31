@@ -9,7 +9,7 @@ import type {
   AgentJournalTurnLifecycle
 } from '../../../shared/agent-session/journal/agent-session-journal-types'
 import type { AgentJournalCursor } from '../../../shared/agent-session/journal/agent-session-journal-identity'
-import type { AgentSessionContextUsage } from '../../../shared/agent-session/conversation-context/agent-session-context-usage'
+import type { AgentJournalContextUsage } from '../../../shared/agent-session/conversation-context/agent-session-context-usage'
 import type { JournalItemLinkageVisitor } from './journal-store-contracts'
 import type {
   JournalHistoryItem,
@@ -123,7 +123,7 @@ export type JournalContinuationSpill = JournalContinuationExcerpt & {
 export type JournalOptionsContext = {
   floor: AgentJournalCursor | null
   goalSource: JournalThreadGoalSource
-  contextUsage?: AgentSessionContextUsage
+  contextUsage?: AgentJournalContextUsage
 }
 
 /** Reads a chat answers from its database; scans are filtered so none decodes the whole chat. */

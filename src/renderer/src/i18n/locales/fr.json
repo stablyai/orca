@@ -24420,6 +24420,7 @@
         "movedProjectUnavailable": "{{project}} a été déplacé vers {{distro}}, mais Orca ne le trouve pas à cet endroit."
       },
       "contextUsage": {
+        "compactions": "Compactages",
         "label": "Contexte : {{used}} tokens sur {{window}}, {{percent}} % utilisés",
         "percentLabel": "Contexte utilisé à {{percent}} %",
         "title": "Contexte",

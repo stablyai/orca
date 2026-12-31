@@ -1,3 +1,4 @@
+import { CircleHelp } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState, type RefObject } from 'react'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
@@ -7,6 +8,7 @@ import {
   contextUsageRowGroup,
   formatContextTokenCount,
   keyContextUsageRows,
+  type NativeChatContextCard,
   type NativeChatContextUsageSummary
 } from '#shared/native-chat/native-chat-context-usage-summary'
 
@@ -173,6 +175,16 @@ function contextUsageSource(usage: NativeChatContextUsageSummary, t: Translate):
     : t('components.native-chat.contextUsage.unknownModel', 'Last reported usage (model unknown)')
 }
 
+function CompactionCount({ count = 0 }: { count?: number }): React.JSX.Element | null {
+  const t = useTranslate()
+  return count > 0 ? (
+    <div className="mt-2 flex items-baseline justify-between gap-3 text-xs">
+      <span>{t('components.native-chat.contextUsage.compactions', 'Compactions')}</span>
+      <span className="tabular-nums text-muted-foreground">{count}</span>
+    </div>
+  ) : null
+}
+
 function ContextUsageCard({
   usage,
   label,
@@ -252,6 +264,7 @@ function ContextUsageCard({
             />
           ) : null}
         </div>
+        <CompactionCount count={usage.compactionCount} />
       </div>
       <div
         ref={scrollerRef}
@@ -319,22 +332,28 @@ function scrollCardByKey(
 export function NativeChatContextUsageRing({
   usage
 }: {
-  usage: NativeChatContextUsageSummary
+  usage: NativeChatContextCard
 }): React.JSX.Element {
   const t = useTranslate()
-  const { filled, critical, tokens } = contextUsageRingReadout(usage)
-  const percent = String(Math.round(usage.percentage * 10) / 10)
-  const source = contextUsageSource(usage, t)
-  const label = tokens
-    ? t(
-        'components.native-chat.contextUsage.label',
-        'Context {{used}} of {{window}} tokens, {{percent}}% used',
-        { ...tokens, percent }
-      )
-    : t('components.native-chat.contextUsage.percentLabel', 'Context {{percent}}% used', {
-        percent
-      })
+  const measured = usage.percentage === null ? null : usage
+  const readout = measured && contextUsageRingReadout(measured)
+  const tokens = readout?.tokens
+  const title = t('components.native-chat.contextUsage.title', 'Context')
+  const percent = usage.percentage === null ? null : String(Math.round(usage.percentage * 10) / 10)
+  const label =
+    percent === null
+      ? title
+      : tokens
+        ? t(
+            'components.native-chat.contextUsage.label',
+            'Context {{used}} of {{window}} tokens, {{percent}}% used',
+            { ...tokens, percent }
+          )
+        : t('components.native-chat.contextUsage.percentLabel', 'Context {{percent}}% used', {
+            percent
+          })
   const { open, setOpen, setOpenAfterHover } = useContextCardOpen()
+  const source = measured ? contextUsageSource(measured, t) : undefined
   const cardScroller = useRef<HTMLDivElement>(null)
   return (
     <div
@@ -359,11 +378,11 @@ export function NativeChatContextUsageRing({
             aria-label={label}
             aria-description={source}
             aria-expanded={open}
-            data-native-chat-context-usage={usage.percentage}
-            data-native-chat-context-usage-estimated={usage.estimated ? 'true' : undefined}
+            data-native-chat-context-usage={usage.percentage ?? 'unknown'}
+            data-native-chat-context-usage-estimated={measured?.estimated ? 'true' : undefined}
             className={cn(
               'flex size-7 items-center justify-center rounded-md text-muted-foreground outline-none hover:bg-accent hover:text-accent-foreground focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:size-11',
-              critical && 'text-destructive'
+              readout?.critical && 'text-destructive'
             )}
             // A read-only readout: clicking it must not pull focus out of the composer.
             onMouseDown={(event) => event.preventDefault()}
@@ -374,34 +393,38 @@ export function NativeChatContextUsageRing({
             }}
             onKeyDown={(event) => scrollCardByKey(event, cardScroller.current)}
           >
-            <svg
-              width={RING_SIZE}
-              height={RING_SIZE}
-              viewBox={`0 0 ${RING_SIZE} ${RING_SIZE}`}
-              aria-hidden="true"
-              className="-rotate-90"
-            >
-              <circle
-                cx={RING_SIZE / 2}
-                cy={RING_SIZE / 2}
-                r={RING_RADIUS}
-                fill="none"
-                stroke="currentColor"
-                strokeWidth={RING_STROKE}
-                className="opacity-25"
-              />
-              <circle
-                cx={RING_SIZE / 2}
-                cy={RING_SIZE / 2}
-                r={RING_RADIUS}
-                fill="none"
-                stroke="currentColor"
-                strokeWidth={RING_STROKE}
-                strokeLinecap="round"
-                strokeDasharray={RING_CIRCUMFERENCE}
-                strokeDashoffset={RING_CIRCUMFERENCE * (1 - filled / 100)}
-              />
-            </svg>
+            {readout ? (
+              <svg
+                width={RING_SIZE}
+                height={RING_SIZE}
+                viewBox={`0 0 ${RING_SIZE} ${RING_SIZE}`}
+                aria-hidden="true"
+                className="-rotate-90"
+              >
+                <circle
+                  cx={RING_SIZE / 2}
+                  cy={RING_SIZE / 2}
+                  r={RING_RADIUS}
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth={RING_STROKE}
+                  className="opacity-25"
+                />
+                <circle
+                  cx={RING_SIZE / 2}
+                  cy={RING_SIZE / 2}
+                  r={RING_RADIUS}
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth={RING_STROKE}
+                  strokeLinecap="round"
+                  strokeDasharray={RING_CIRCUMFERENCE}
+                  strokeDashoffset={RING_CIRCUMFERENCE * (1 - readout.filled / 100)}
+                />
+              </svg>
+            ) : (
+              <CircleHelp className="size-4" aria-hidden="true" />
+            )}
           </button>
         </PopoverTrigger>
         <PopoverContent
@@ -416,13 +439,20 @@ export function NativeChatContextUsageRing({
           // Closing on pointer leave or Escape would otherwise focus the ring and strand typing.
           onCloseAutoFocus={(event) => event.preventDefault()}
         >
-          <ContextUsageCard
-            usage={usage}
-            label={label}
-            source={source}
-            percent={percent}
-            scrollerRef={cardScroller}
-          />
+          {measured && percent !== null && source !== undefined ? (
+            <ContextUsageCard
+              usage={measured}
+              label={label}
+              source={source}
+              percent={percent}
+              scrollerRef={cardScroller}
+            />
+          ) : (
+            <div className="p-4">
+              <div className="text-sm font-medium">{title}</div>
+              <CompactionCount count={usage.compactionCount} />
+            </div>
+          )}
         </PopoverContent>
       </Popover>
     </div>
