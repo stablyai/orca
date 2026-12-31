@@ -2,7 +2,8 @@ import { abortSignalReason } from '../../concurrency/abort-signal-reason'
 import {
   isLongWaitRuntimeMethod,
   isBackgroundRuntimeMethod,
-  isBotOpenRuntimeMethod,
+  isBotChatOpenRuntimeMethod,
+  isBotItemShowRuntimeMethod,
   isTerminalAttachRuntimeMethod,
   limitedRead,
   type LimitedRead,
@@ -109,15 +110,17 @@ export class RuntimeRpcCallQueuePool {
         ? `${selector}\u0000stream-control`
         : isTerminalAttachRuntimeMethod(method)
           ? `${selector}\u0000terminal-attach`
-          : isBotOpenRuntimeMethod(method)
-            ? `${selector}\u0000bot-open`
-            : bulkRead
-              ? `${selector}\u0000${chatImage ? 'chat-image' : 'bulk-read'}`
-              : bulkWrite
-                ? `${selector}\u0000bulk-write`
-                : timedPR
-                  ? timedKey
-                  : selector
+          : isBotItemShowRuntimeMethod(method)
+            ? `${selector}\u0000bot-item-show`
+            : isBotChatOpenRuntimeMethod(method)
+              ? `${selector}\u0000bot-chat-open`
+              : bulkRead
+                ? `${selector}\u0000${chatImage ? 'chat-image' : 'bulk-read'}`
+                : bulkWrite
+                  ? `${selector}\u0000bulk-write`
+                  : timedPR
+                    ? timedKey
+                    : selector
     const read = limitedRead(method)
     const background = !timedPR && isBackgroundRuntimeMethod(method)
     const current = this.queues.get(queueKey)

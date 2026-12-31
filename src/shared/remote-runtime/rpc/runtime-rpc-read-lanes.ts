@@ -21,12 +21,17 @@ export function isTerminalAttachRuntimeMethod(method: string): boolean {
   )
 }
 
-// Opening a bot item or chat must not wait behind slow foreground calls or starve terminal attach.
-export function isBotOpenRuntimeMethod(method: string): boolean {
-  return method === 'bots.items.owner.show' || method === 'bots.chat.open' || method === 'bots.list'
+// Opening a bot item must not wait behind slow foreground calls or starve terminal attach.
+export function isBotItemShowRuntimeMethod(method: string): boolean {
+  return method === 'bots.items.owner.show'
 }
 
-export type LimitedRead = 'preview' | 'cloud' | 'bot' | undefined
+// Opening a bot chat must not wait behind slow foreground calls or starve bot items or terminal attach.
+export function isBotChatOpenRuntimeMethod(method: string): boolean {
+  return method === 'bots.chat.open' || method === 'bots.list'
+}
+
+export type LimitedRead = 'preview' | 'cloud' | undefined
 
 export function limitedRead(method: string): LimitedRead {
   switch (method) {
@@ -35,8 +40,6 @@ export function limitedRead(method: string): LimitedRead {
     case 'bots.discord.state':
     case 'bots.linear.state':
       return 'cloud'
-    case 'bots.list':
-      return 'bot'
     case 'files.readPreview':
     case 'files.readDocPreview':
     case 'files.readTerminalArtifact':
