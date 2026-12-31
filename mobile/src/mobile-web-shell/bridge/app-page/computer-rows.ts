@@ -55,12 +55,6 @@ export function createComputerRows(
         }),
       followOtherPages: (listener) => {
         let covered = !computers.facts().focused
-        // With no bridge open nothing of that computer is drawn, and the next screen reads its rows anyway.
-        const tellSaved = (): void => {
-          if (computers.storeOf(hostId) !== null) {
-            listener(false)
-          }
-        }
         let again: ReturnType<typeof setTimeout> | undefined
         const stop = computers.onFacts(({ focused }) => {
           if (focused !== covered) {
@@ -71,10 +65,13 @@ export function createComputerRows(
           if (covered) {
             listener(true)
           } else {
-            tellSaved()
-            again = setTimeout(tellSaved, LEAVING_PAGE_SAVES_WITHIN_MS)
+            listener(false)
+            again = setTimeout(() => listener(false), LEAVING_PAGE_SAVES_WITHIN_MS)
           }
         })
+        if (covered) {
+          listener(true)
+        }
         return () => {
           clearTimeout(again)
           stop()

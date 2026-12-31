@@ -1,4 +1,5 @@
 import { canonicalJson } from '#shared/json/canonical-json'
+import { durableDraftRowKey } from '../../../../drafts/durable-draft-rows'
 import {
   rememberSavedConversations,
   type DraftConversations
@@ -26,6 +27,12 @@ export type MobileNativeChatDraftSource = {
   pause: (scope: string) => void
   // Every scope `move` could take something from.
   held: () => string[]
+}
+
+/** The row a chat's unsent draft is kept in, with the rest of its workspace's. */
+export function mobileNativeChatDraftRowKey(scope: string): string {
+  const [hostId = '', worktreeId = ''] = scope.split('\0')
+  return durableDraftRowKey(hostId, 'chat', worktreeId, '')
 }
 
 /** Takes, tab by tab, what another page saved over what the store held for this one. */
