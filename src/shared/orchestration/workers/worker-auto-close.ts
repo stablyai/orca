@@ -136,7 +136,6 @@ export async function requestWorkerKeptOpen(
     onUnconfirmed: () => void
   }
 ): Promise<void> {
-  const before = readPublishedWorkerAutoClose(key)
   publishWorkerAutoClose(key, shown)
   let unchanged = false
   try {
@@ -157,11 +156,9 @@ export async function requestWorkerKeptOpen(
   if (!unchanged && (answer === undefined || answer?.kept === false)) {
     ask.onUnconfirmed()
   }
-  if (answer !== undefined) {
-    publishWorkerAutoClose(key, answer)
-  } else if (isUntouched()) {
-    // Unchanged, so what the host said before still holds; after a lost answer nobody knows.
-    publishWorkerAutoClose(key, unchanged ? before : null)
+  if (answer !== undefined || isUntouched()) {
+    // Without an answer nobody knows, so nothing is shown until the next poll.
+    publishWorkerAutoClose(key, answer ?? null)
   }
 }
 

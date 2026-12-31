@@ -25,12 +25,12 @@ function replaces(later: SavedPicks, earlier: SavedPicks): boolean {
   return (
     later.agent === earlier.agent &&
     later.sessionId === earlier.sessionId &&
-    earlier.picks.every(({ optionId }) =>
+    earlier.picks.every((old) =>
       later.picks.some(
         (pick) =>
-          pick.optionId === optionId ||
-          // Any option of a model saves that model with it.
-          (optionId === 'model' && pick.adoptModelAsLaunchDefault !== false)
+          pick.optionId === old.optionId &&
+          // Every option but the model itself is stored per model.
+          (old.optionId === 'model' || pick.modelId === old.modelId)
       )
     )
   )
