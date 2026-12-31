@@ -24,7 +24,8 @@ beforeEach(() => {
     getStore: () => store,
     invalidateResolvedWorktrees: () => {},
     invalidateWorktreeScan: () => {},
-    notifyReposChanged: () => {}
+    notifyReposChanged: () => {},
+    enqueueRepositoryMetadata: () => {}
   })
 })
 
