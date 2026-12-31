@@ -236,6 +236,61 @@ it.each([
 
 const CLIPBOARD = '\x1b]52;c;aGk=\x1b\\'
 
+it('sends the signals that an image left waiting in a pause, and what comes behind them', async () => {
+  const { state, events, runtime, open, receive } = connectionWithSixBytesOfCredit()
+  state.ackTotalWindowBytes = 8 * 1024 * 1024
+  const stream = await open(1)
+  const seq = CLIPBOARD.length
+  vi.spyOn(runtime.parts.screens, 'serializeAuthoritativeTerminalBuffer').mockImplementation(
+    async () => {
+      runtime.parts.ingestion.onPtyData(stream.ptyId, CLIPBOARD, NOW)
+      receive(stream, TerminalStreamOpcode.SetOutputPaused, { paused: true })
+      return { data: 'IMAGE', cols: 80, rows: 24, seq, source: 'headless' }
+    }
+  )
+  await state.sendRequestedSnapshot(stream, {})
+  receive(stream, TerminalStreamOpcode.SetOutputPaused, { paused: false })
+  runtime.parts.ingestion.onPtyData(stream.ptyId, 'end', NOW)
+  stream.outputBatcher.flush()
+
+  expect(events.slice(-2)).toEqual([
+    [1, expect.stringContaining(CLIPBOARD)],
+    [1, 'end']
+  ])
+})
+
+it('pushes no image that misses output which a pause dropped', async () => {
+  const { state, events, runtime, open, receive } = connectionWithSixBytesOfCredit()
+  state.ackTotalWindowBytes = 8 * 1024 * 1024
+  const stream = await open(1)
+  runtime.parts.ingestion.onPtyData(stream.ptyId, 'old new', NOW)
+  stream.outputBatcher.flush()
+  events.length = 0
+  let tries = 0
+  vi.spyOn(runtime.parts.screens, 'serializeAuthoritativeTerminalBuffer').mockImplementation(
+    async () => {
+      tries += 1
+      if (tries === 3) {
+        receive(stream, TerminalStreamOpcode.SetOutputPaused, { paused: true })
+        receive(stream, TerminalStreamOpcode.SetOutputPaused, { paused: false })
+      }
+      const isOld = tries <= 3
+      return {
+        data: isOld ? 'old' : 'old new',
+        cols: 80,
+        rows: 24,
+        seq: isOld ? 3 : 7,
+        source: 'headless'
+      }
+    }
+  )
+  stream.ackPendingOutputOverflowed = true
+  await state.sendAckRecoverySnapshot(stream)
+  await vi.waitFor(() => expect(events.at(-1)).toEqual([1, 'old new']))
+
+  expect(events.filter((event) => Array.isArray(event) && event[1] === 'old')).toEqual([])
+})
+
 // The image tells only the ESC, and showing it makes the viewer's terminal forget the start of the sequence.
 it('sends a clipboard write again when an image cuts its end in half', async () => {
   const { state, events, runtime, open, receive } = connectionWithSixBytesOfCredit()

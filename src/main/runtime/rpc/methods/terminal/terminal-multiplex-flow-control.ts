@@ -94,6 +94,11 @@ export function installMultiplexFlowControl(state: TerminalMultiplexConnection):
           holdOutputLostAfterSnapshot(state, stream, stream.recoveryImage!.seq)
         return
       }
+      if (stream.ackRecoveryImageOutdated && isBehindSentOutput(stream, numbering, serialized)) {
+        // A pause dropped output that this image misses.
+        stream.ackPendingOutputOverflowed = true
+        return
+      }
       const displayMode = runtime.parts.views.getMobileDisplayMode(stream.ptyId)
       const publication = sendSnapshotFrames(
         (opcode, payload) =>
