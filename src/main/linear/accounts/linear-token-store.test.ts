@@ -24,6 +24,8 @@ const { clearToken } = await import('./linear-token-store')
 const { resetCredentialCaches, saveApiKeyRefusal } = await import('./linear-workspace-registry')
 const { RuntimeLinearConnectionCommands } =
   await import('../../runtime/integrations/linear/runtime-linear-connection-commands')
+const { resolveLinearTeamInput } =
+  await import('../../runtime/integrations/linear/linear-team-resolution')
 const { LINEAR_METHODS } = await import('../../runtime/rpc/methods/integrations/linear/linear')
 
 const WORKSPACE = 'org-1'
@@ -138,12 +140,27 @@ describe('a saved Linear API key', () => {
           key === 'other-key'
             ? { id: 'org-2', name: 'Other', urlKey: 'other' }
             : { id: WORKSPACE, name: 'Acme', urlKey: 'acme' }
-        return json(200, { data: { viewer: { id: 'u1', displayName: 'Ada', organization } } })
+        const teams = {
+          nodes: [{ id: `${organization.id}-team`, name: 'Engineering', key: 'ENG' }],
+          pageInfo: { hasNextPage: false }
+        }
+        return json(200, {
+          data: { viewer: { id: 'u1', displayName: 'Ada', organization }, teams }
+        })
       },
       proxySession: () => null
     })
     expect(await connect('key-1')).toMatchObject({ ok: true })
   })
+
+  const signIn = (): Promise<void> =>
+    keepConnectedLinearLogin(
+      { accessToken: 'new', refreshToken: 'r2', expiresAt: 4_000_000_000_000, clientId: 'c' },
+      {
+        identity: { userId: 'u1', name: 'Ada', handle: 'Ada' },
+        workspace: { id: WORKSPACE, name: 'Acme', urlKey: 'acme' }
+      }
+    )
 
   it('outlives a refused request and recovers on the next accepted one', async () => {
     const [entry] = await getClients(WORKSPACE)
@@ -184,13 +201,7 @@ describe('a saved Linear API key', () => {
   it('gives way to a sign-in made after it was refused', async () => {
     accepted = new Set(['Bearer new'])
     expect(await testConnection(WORKSPACE)).toMatchObject({ ok: false })
-    await keepConnectedLinearLogin(
-      { accessToken: 'new', refreshToken: 'r2', expiresAt: 4_000_000_000_000, clientId: 'c' },
-      {
-        identity: { userId: 'u1', name: 'Ada', handle: 'Ada' },
-        workspace: { id: WORKSPACE, name: 'Acme', urlKey: 'acme' }
-      }
-    )
+    await signIn()
     // A raised revision is what makes an open list read again.
     expect((await getStatus()).workspaces).toMatchObject([{ credentialRevision: 2 }])
     // A restart forgets what is only in memory.
@@ -208,6 +219,15 @@ describe('a saved Linear API key', () => {
     accepted = new Set(['key-1'])
     expect(await testConnection(WORKSPACE)).toMatchObject({ ok: false })
     expect(await testConnection(WORKSPACE)).toMatchObject({ ok: true })
+  })
+
+  it('does not send an issue elsewhere when it is refused during the team lookup', async () => {
+    expect(await connect('other-key')).toMatchObject({ ok: true })
+    await signIn()
+    accepted = new Set(['other-key', 'Bearer new'])
+    await expect(resolveLinearTeamInput('ENG')).rejects.toMatchObject({
+      code: 'linear_workspace_ambiguous'
+    })
   })
 
   it('is not flagged by a late refusal of the key it replaced', async () => {

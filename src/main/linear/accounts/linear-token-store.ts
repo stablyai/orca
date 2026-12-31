@@ -96,7 +96,7 @@ async function recordKeyVerdict(
       async () => (await workspaceTokenFileCache.error(workspaceId)) === LINEAR_AUTHENTICATION_ERROR
     )
   } catch (error) {
-    // The request itself was answered; only a restart would forget this verdict.
+    // The request itself was answered; the next answer saves its verdict again.
     console.warn('[linear] saving the API key verdict failed:', error)
   }
 }

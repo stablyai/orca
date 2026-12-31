@@ -9,7 +9,11 @@ import type {
 } from '#shared/linear/workspace-types'
 import { errorMessage } from '#shared/errors/error-message'
 import { acquire, release } from '../requests/linear-request-concurrency'
-import { getClients, isAuthError } from '../accounts/linear-account-client'
+import {
+  getClients,
+  isAuthError,
+  type LinearClientForWorkspace
+} from '../accounts/linear-account-client'
 import {
   fetchAllTeamLabels,
   fetchAllTeamMembers,
@@ -55,6 +59,25 @@ export async function listTeams(
   return results.flat().sort((a, b) => a.name.localeCompare(b.name))
 }
 
+/** Reads again with the saved login that takes over when Linear refuses the workspace's API key. */
+async function fetchTeamsPastRefusedKey(
+  entry: LinearClientForWorkspace,
+  signal?: AbortSignal
+): Promise<LinearTeam[]> {
+  try {
+    return await fetchAllTeamsForWorkspace(entry, signal)
+  } catch (error) {
+    const [next] =
+      isAuthError(error) && 'apiKey' in entry.credential
+        ? await getClients(entry.workspace.id, signal)
+        : []
+    if (!next || 'apiKey' in next.credential) {
+      throw error
+    }
+    return fetchAllTeamsForWorkspace(next, signal)
+  }
+}
+
 /** An 'all' read skips workspaces that refused the login; `authError` is the first refusal. */
 export async function listTeamsOrThrow(
   workspaceId?: LinearWorkspaceSelection | null,
@@ -66,7 +89,7 @@ export async function listTeamsOrThrow(
     entries.map(async (entry) => {
       await acquire(signal)
       try {
-        return await fetchAllTeamsForWorkspace(entry, signal)
+        return await fetchTeamsPastRefusedKey(entry, signal)
       } catch (error) {
         if (workspaceId !== 'all' || !isAuthError(error)) {
           throw error
