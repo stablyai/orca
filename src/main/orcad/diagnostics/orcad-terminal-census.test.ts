@@ -1,4 +1,6 @@
 import '../../daemon/pty-subprocess/testing/mock-descendant-sweep'
+import { spawnSync } from 'node:child_process'
+import { rm } from 'node:fs/promises'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { providerRelayChannel } from '../../provider-relay/provider-relay-channel'
 import {
@@ -24,22 +26,9 @@ import { rollbackRecountRefusal } from '../../managed-server/lifecycle/orcad-rol
 import { countOrcadTerminals } from '#shared/remote-runtime/orcad-lifecycle/orcad-terminal-census'
 import { retireOrcadDaemonIfIdle } from '../daemon/orcad-daemon-retirement'
 import type { ProviderRelayListResult } from '../../daemon/protocol/daemon-provider-relay-protocol'
-import {
-  DaemonConnectionLostError,
-  DaemonRequestTimeoutError
-} from '../../daemon/protocol/daemon-errors'
-import {
-  requestIdleRetirement,
-  checkUnansweredIdleRetirement
-} from '../../daemon/launch/daemon-idle-retirement'
-import type * as IdleRetirement from '../../daemon/launch/daemon-idle-retirement'
+import { DaemonRequestTimeoutError } from '../../daemon/protocol/daemon-errors'
 import { cleanupDaemonForProtocol } from '../../daemon/launch/daemon-protocol-cleanup'
-
-// The in-process fixture daemon shares this test process's pid, so its exit can't be proven by pid; only that wait is stubbed.
-vi.mock('../../daemon/launch/daemon-idle-retirement', async (importOriginal) => {
-  const actual = await importOriginal<typeof IdleRetirement>()
-  return { ...actual, checkUnansweredIdleRetirement: vi.fn(actual.checkUnansweredIdleRetirement) }
-})
+import { getDaemonPidPath } from '../../daemon/launch/daemon-spawner'
 
 const cleanups: (() => Promise<void>)[] = []
 async function daemon(...options: Parameters<typeof createRelayCensusDaemon>) {
@@ -230,163 +219,65 @@ describe.skipIf(process.platform === 'win32')('managed kept-chat census', () => 
     await expect(retireOrcadDaemonIfIdle()).resolves.toMatchObject({ retirement: 'unverifiable' })
   })
 
-  it('censuses the replacement after the launch-layer idle retirement retires a daemon that lost a spawn reply', async () => {
+  it('censuses the replacement of a retired daemon that lost a spawn reply', async () => {
     const ownership = trackManagedProviderRelayOwnership()
     cleanups.unshift(async () => ownership())
     const retiring = await daemon()
     const first = await retiring.start()
     replaceDaemonProvider(first.adapter)
-    // The daemon never started this spawn, so its start stays unanswered on this instance.
     await expect(
       spawnSettlingUnanswered(providerRelayChannel(first.client), 'lost-reply', async () => {
         throw new DaemonRequestTimeoutError('spawn reply lost')
       })
     ).rejects.toThrow()
-    // The stale-bundle replacement retires the idle daemon with this sender, not the adapter's.
-    // The adapter's client is the daemon's only connection, so the daemon accepts it as idle.
-    await expect(requestIdleRetirement(first.client, undefined)).resolves.toBe(true)
-    await first.stop()
-    replaceDaemonProvider((await retiring.start()).adapter)
-    await expect(collectOrcadTerminalCensus(0)).resolves.toMatchObject({ liveSessions: 0 })
-  })
-
-  it('censuses the replacement after an unobserved relay ends and the daemon expires it', async () => {
-    const ownership = trackManagedProviderRelayOwnership()
-    cleanups.unshift(async () => ownership())
-    const retiring = await daemon()
-    const first = await retiring.start()
-    replaceDaemonProvider(first.adapter)
-    let agent: Awaited<ReturnType<typeof first.spawn>> | undefined
-    await spawnSettlingUnanswered(providerRelayChannel(first.client), 'detached', async () => {
-      agent = await first.spawn('detached')
-      return { relayId: agent.relayId, pid: process.pid, daemonInstance: first.launchNonce }
-    })
-    // No app observes the exit; the daemon keeps the ended relay until its retention expires it.
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
-    try {
-      agent?.exit()
-      await vi.advanceTimersByTimeAsync(24 * 60 * 60 * 1000 + 1)
-    } finally {
-      vi.useRealTimers()
-    }
-    await expect(requestIdleRetirement(first.client, undefined)).resolves.toBe(true)
-    await first.stop()
-    replaceDaemonProvider((await retiring.start()).adapter)
-    await expect(collectOrcadTerminalCensus(0)).resolves.toMatchObject({ liveSessions: 0 })
-  })
-
-  it('keeps a busy daemon start when it refuses idle retirement', async () => {
-    const ownership = trackManagedProviderRelayOwnership()
-    cleanups.unshift(async () => ownership())
-    const current = await (await daemon()).start()
-    replaceDaemonProvider(current.adapter)
-    await expect(
-      spawnSettlingUnanswered(providerRelayChannel(current.client), 'busy-lost', async () => {
-        throw new DaemonRequestTimeoutError('spawn reply lost')
-      })
-    ).rejects.toThrow()
-    // A live relay makes both retirement requests refused.
-    await current.spawn('busy-live')
-    await expect(requestIdleRetirement(current.client, undefined)).resolves.toBe(false)
-    expect(providerRelayStartsCovered(new Set(['other-start']))).toBe(false)
-  })
-
-  it('settles the starts when only the second idle request answers retiring', async () => {
-    const ownership = trackManagedProviderRelayOwnership()
-    cleanups.unshift(async () => ownership())
-    const retiring = await daemon()
-    const first = await retiring.start()
-    replaceDaemonProvider(first.adapter)
-    await expect(
-      spawnSettlingUnanswered(providerRelayChannel(first.client), 'second-answer', async () => {
-        throw new DaemonRequestTimeoutError('spawn reply lost')
-      })
-    ).rejects.toThrow()
-    const realRequest = first.client.request.bind(first.client)
-    let refused = false
-    vi.spyOn(first.client, 'request').mockImplementation(async (type, payload, timeout, signal) => {
-      if (type === 'shutdownIfIdle' && !refused) {
-        refused = true
-        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the sender reads only `retiring`.
-        return { retiring: false } as never
-      }
-      return realRequest(type, payload, timeout, signal)
-    })
-    await expect(requestIdleRetirement(first.client, undefined)).resolves.toBe(true)
-    await first.stop()
-    replaceDaemonProvider((await retiring.start()).adapter)
-    await expect(collectOrcadTerminalCensus(0)).resolves.toMatchObject({ liveSessions: 0 })
-  })
-
-  it('settles the starts when an idle retirement reply is lost and the exit is proven', async () => {
-    const ownership = trackManagedProviderRelayOwnership()
-    cleanups.unshift(async () => ownership())
-    const retiring = await daemon()
-    const first = await retiring.start()
-    replaceDaemonProvider(first.adapter)
-    await expect(
-      spawnSettlingUnanswered(providerRelayChannel(first.client), 'reply-lost', async () => {
-        throw new DaemonRequestTimeoutError('spawn reply lost')
-      })
-    ).rejects.toThrow()
-    const realRequest = first.client.request.bind(first.client)
-    vi.spyOn(first.client, 'request').mockImplementation(async (type, payload, timeout, signal) => {
-      if (type === 'shutdownIfIdle') {
-        // The daemon accepts the retirement, but its reply never reaches the caller.
-        await realRequest(type, payload, timeout, signal)
-        throw new DaemonConnectionLostError('shutdownIfIdle reply lost')
-      }
-      return realRequest(type, payload, timeout, signal)
-    })
-    const stopped = first.idled.then(() => first.stop())
-    // Exit stands proven once the daemon has shut down; the real wait for it is stubbed.
-    vi.mocked(checkUnansweredIdleRetirement).mockImplementationOnce(async () => {
-      await stopped
-      return { cleaned: true, killedCount: 0, idleOutcome: 'retired' }
-    })
-    await expect(
+    let stopped: Promise<void> | undefined
+    const retire = () =>
       cleanupDaemonForProtocol(retiring.dir, PROTOCOL_VERSION, undefined, {
         idleOnly: true,
-        existingClient: first.client
+        existingClient: first.client,
+        keepClientOnBusy: true,
+        onShutdownAccepted: () => {
+          stopped = first
+            .stop()
+            .then(() => rm(getDaemonPidPath(retiring.dir, PROTOCOL_VERSION), { force: true }))
+        }
       })
-    ).resolves.toMatchObject({ cleaned: true, idleOutcome: 'retired' })
+    const busy = await first.spawn('busy')
+    await expect(retire()).resolves.toMatchObject({ idleOutcome: 'busy' })
+    expect(providerRelayStartsCovered(new Set())).toBe(false)
+
+    await first.client.request('relayClose', { relayId: busy.relayId })
+    await expect(retire()).resolves.toMatchObject({ idleOutcome: 'retired' })
+    await stopped
     replaceDaemonProvider((await retiring.start()).adapter)
     await expect(collectOrcadTerminalCensus(0)).resolves.toMatchObject({ liveSessions: 0 })
   })
 
-  it('keeps the starts when a lost idle reply is not proven retired', async () => {
+  it('stays unverifiable when a daemon with a chat agent dies before answering idle retirement', async () => {
     const ownership = trackManagedProviderRelayOwnership()
     cleanups.unshift(async () => ownership())
-    const retiring = await daemon()
-    const first = await retiring.start()
+    const crashing = await daemon()
+    const first = await crashing.start()
     replaceDaemonProvider(first.adapter)
-    await expect(
-      spawnSettlingUnanswered(providerRelayChannel(first.client), 'unproven-lost', async () => {
-        throw new DaemonRequestTimeoutError('spawn reply lost')
-      })
-    ).rejects.toThrow()
-    const realRequest = first.client.request.bind(first.client)
-    vi.spyOn(first.client, 'request').mockImplementation(async (type, payload, timeout, signal) => {
-      if (type === 'shutdownIfIdle') {
-        await realRequest(type, payload, timeout, signal)
-        throw new DaemonConnectionLostError('shutdownIfIdle reply lost')
-      }
-      return realRequest(type, payload, timeout, signal)
+    await spawnSettlingUnanswered(providerRelayChannel(first.client), 'orphaned', async () => {
+      const { relayId } = await first.spawn('orphaned')
+      return { relayId, pid: process.pid, daemonInstance: first.launchNonce }
     })
-    const stopped = first.idled.then(() => first.stop())
-    // The daemon went away, but the exit is not proven as a retirement: the wait answers without `retired`.
-    vi.mocked(checkUnansweredIdleRetirement).mockImplementationOnce(async () => {
-      await stopped
-      return { cleaned: false, killedCount: 0 }
+    const request = first.client.request.bind(first.client)
+    vi.spyOn(first.client, 'request').mockImplementationOnce(async (...args) => {
+      await first.stop()
+      await rm(getDaemonPidPath(crashing.dir, PROTOCOL_VERSION), { force: true })
+      return request(...args)
     })
     await expect(
-      cleanupDaemonForProtocol(retiring.dir, PROTOCOL_VERSION, undefined, {
+      cleanupDaemonForProtocol(crashing.dir, PROTOCOL_VERSION, undefined, {
         idleOnly: true,
-        existingClient: first.client
+        existingClient: first.client,
+        // The fixture daemon shares this live process, so an exited process stands in for its pid.
+        observedPid: spawnSync(process.execPath, ['--version']).pid
       })
-    ).resolves.toMatchObject({ cleaned: false })
-    replaceDaemonProvider((await retiring.start()).adapter)
-    // The unproven instance's start still covers the census, so it stays unverifiable.
+    ).resolves.toMatchObject({ idleOutcome: 'retired' })
+    replaceDaemonProvider((await crashing.start()).adapter)
     await expect(collectOrcadTerminalCensus(0)).resolves.toMatchObject({ liveSessions: null })
   })
 

@@ -116,6 +116,10 @@ export async function cleanupDaemonForProtocol(
         return { cleaned: false, killedCount: 0, idleOutcome: 'busy' }
       }
       didRequestShutdown = true
+      if (owner) {
+        // Only this answer proves no relay is left; an agent can outlive a daemon that just died.
+        settleRetiredProviderRelayStart(owner.launchNonce)
+      }
       options?.onShutdownAccepted?.()
     } else {
       ;({ killedCount, killedRelayCount } = await countRunningWork(client))
@@ -198,12 +202,7 @@ export async function cleanupDaemonForProtocol(
 
   const target = { socketPath, pidPath, pid: observedPid, identity: shutdownTarget }
   if (idleTransportFailed) {
-    const unanswered = await checkUnansweredIdleRetirement(target, reusableClient !== null, options)
-    // Only an exit proven against the expected identity ends its starts; a lost reply proves nothing more.
-    if (unanswered.idleOutcome === 'retired' && shutdownTarget?.launchNonce) {
-      settleRetiredProviderRelayStart(shutdownTarget.launchNonce)
-    }
-    return unanswered
+    return checkUnansweredIdleRetirement(target, reusableClient !== null, options)
   }
   if (
     didRequestShutdown &&
