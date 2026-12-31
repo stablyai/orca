@@ -14,7 +14,7 @@ import { mobileNativeChatDisplayCopyText } from '../messages/mobile-native-chat-
 import { MobileNativeChatRowOverlaysContext } from './mobile-native-chat-row-overlays'
 import { quoteIntoDraft } from './MobileNativeChatMessageActionsSheet'
 
-/** Dragging the reply row it sits in to the right quotes it, as Quote in the message's menu does. */
+/** Dragging the box it sits in to the right quotes the reply, as Quote in the message's menu does. */
 export function MobileNativeChatQuoteSwipe({ message }: { message: NativeChatMessage }) {
   const t = useMobileTranslation()
   const colors = useMobileColors()
@@ -37,8 +37,6 @@ export function MobileNativeChatQuoteSwipe({ message }: { message: NativeChatMes
       mark.style.opacity = '0'
     }
     const down = ({ target, touches }: TouchEvent) => {
-      // A drag whose end never arrived is still listening.
-      letGo()
       const start = touches[0]
       if (touches.length !== 1 || !start || start.clientX <= EDGE_STRIP_PX) {
         return
@@ -51,8 +49,9 @@ export function MobileNativeChatQuoteSwipe({ message }: { message: NativeChatMes
       let bumped = false
       const move = (event: Event) => {
         const touches = event instanceof TouchEvent && event.touches
-        const touch = touches && touches.length === 1 && touches[0]
-        if (!touch) {
+        const touch = touches && touches[0]
+        // Without a composer (a question opened) there is nothing to quote into.
+        if (!touch || !quoteDraftRef?.current) {
           letGo()
           return
         }
@@ -65,9 +64,10 @@ export function MobileNativeChatQuoteSwipe({ message }: { message: NativeChatMes
           }
           if (
             dx < Math.abs(dy) * 1.5 ||
-            !quoteDraftRef?.current ||
             !readText() ||
             selecting() ||
+            // Redrawn already, so whether it scrolls sideways can't be read.
+            !target.isConnected ||
             hasHorizontalScrollableAncestor(target, row)
           ) {
             letGo()
@@ -92,6 +92,8 @@ export function MobileNativeChatQuoteSwipe({ message }: { message: NativeChatMes
       }
       held = new AbortController()
       const { signal } = held
+      // Another finger anywhere ends the drag, as does the next touch when this one's end never arrived.
+      window.addEventListener('touchstart', letGo, { signal, capture: true, passive: true })
       // On the touched element: a redraw can remove it, and its events then no longer reach the row.
       target.addEventListener('touchmove', move, { signal })
       target.addEventListener('touchend', end, { signal })

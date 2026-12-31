@@ -300,6 +300,12 @@ function MobileNativeChatMessageImpl({
   }
   const proseRows = (blocks: Chat.NativeChatBlock[]) =>
     blocks.map((block, index) => proseRow(block, index, Chat.isTextBlock(block) ? block.text : ''))
+  const quoteSwipe =
+    message.role === 'assistant' && !agentFrom && drawnProse.some(Chat.isTextBlock) ? (
+      <MobileNativeChatQuoteSwipe message={message} />
+    ) : null
+  // Steps and changes in the same row stay put, so there only the words are dragged.
+  const swipeWordsOnly = parts.lines || turnStatusWithin || beforeActions !== undefined
   return (
     <>
       {tookOver ? (
@@ -307,9 +313,7 @@ function MobileNativeChatMessageImpl({
       ) : null}
       {turnStatusAbove ? statusRow : null}
       <View style={[styles.row, isUser && styles.rowUser]} testID={mobileNativeChatRowId(rowId)}>
-        {message.role === 'assistant' && !agentFrom && drawnProse.some(Chat.isTextBlock) ? (
-          <MobileNativeChatQuoteSwipe message={message} />
-        ) : null}
+        {swipeWordsOnly ? null : quoteSwipe}
         <Marks.MobileNativeChatConnectorMarks
           message={message}
           tagged={!agentFrom}
@@ -318,6 +322,7 @@ function MobileNativeChatMessageImpl({
         />
         <Content {...{ onLongPress, around }} style={bubbleStyle}>
           <View style={parts.lead ? (isUser ? styles.leadUser : styles.lead) : undefined}>
+            {swipeWordsOnly ? quoteSwipe : null}
             {agentFrom ? (
               <MobileNativeChatAgentMessageCard
                 message={message}
