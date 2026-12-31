@@ -8,7 +8,7 @@ import {
 import type { MarkdownDocLinkDecorationController } from '../markdown-source-tools/monaco/monaco-markdown-doc-link-decorations'
 import { buildGitConflictDecorations } from './monaco-conflict-decorations'
 
-export type MonacoEditorDecorations = {
+type MonacoEditorDecorations = {
   markdownDocLinkDecorationsRef: MutableRefObject<MarkdownDocLinkDecorationController | null>
   conflictDecorationsRef: MutableRefObject<editor.IEditorDecorationsCollection | null>
   updateMarkdownCompletionDocuments: () => void

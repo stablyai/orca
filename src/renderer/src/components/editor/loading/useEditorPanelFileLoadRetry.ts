@@ -28,17 +28,17 @@ import {
   type FileContent
 } from './editor-panel-content-types'
 
-export const FILE_LOAD_RETRY_DELAYS_MS = [250, 1000, 2500]
+const FILE_LOAD_RETRY_DELAYS_MS = [250, 1000, 2500]
 // Poll unresolved local owner state without network calls; bound the wait to two minutes, then require explicit Retry.
-export const OWNER_NOT_READY_RETRY_DELAY_MS = 750
-export const OWNER_NOT_READY_RETRY_LIMIT = 160
+const OWNER_NOT_READY_RETRY_DELAY_MS = 750
+const OWNER_NOT_READY_RETRY_LIMIT = 160
 
 function isOwnerNotReadyError(message: string): boolean {
   return message === WORKTREE_OWNER_NOT_READY_ERROR
 }
 
 // Shared matching accepts codes on code/message fields or transport-wrapped text; message equality misses valid host failures.
-export function isHostSelectorNotFoundError(
+function isHostSelectorNotFoundError(
   failure: Pick<FileContent, 'loadError' | 'loadErrorCode'>
 ): boolean {
   return hasRuntimeRpcErrorCode(
@@ -76,7 +76,7 @@ export function shouldRetryFileLoadError(message: string, code?: string): boolea
  * A WSL host's connection in the SSH phase's terms, so a read that failed while it was down waits
  * for it and retries once it answers. Null for any other host.
  */
-export function wslHostRetryConnection(
+function wslHostRetryConnection(
   environmentId: string | null,
   state: WslHostConnectionState | undefined
 ): { targetId: string; connecting: boolean; connectedEpoch: string | null } | null {

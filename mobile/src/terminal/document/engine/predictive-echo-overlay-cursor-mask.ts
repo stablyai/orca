@@ -1,4 +1,4 @@
-import type { PredictiveEchoOverlayState } from '../../../../../src/shared/terminal/predictive-echo/contracts'
+import type { PredictiveEchoOverlayState } from '#shared/terminal/predictive-echo/contracts'
 import type { TerminalDocumentCell, TerminalDocumentTerminal } from '../document-terminal-shape'
 import { readDocumentCellDecorations } from './predictive-echo-overlay-cursor'
 import {

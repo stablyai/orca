@@ -19,7 +19,7 @@ type WorkspaceActivityMaps = {
   structuredChatSleptAtByPaneKey: StructuredChatSleptAtByPaneKey
 }
 
-export type WorkspaceLineageMenuActions = {
+type WorkspaceLineageMenuActions = {
   descendants: Worktree[]
   targets: Worktree[]
   sleepableTargets: Worktree[]
@@ -44,7 +44,7 @@ export function hasSleepableWorkspaceActivity(
   )
 }
 
-export function getWorkspaceLineageMenuActions(args: {
+function getWorkspaceLineageMenuActions(args: {
   parent: Worktree
   worktrees: readonly Worktree[]
   lineageById: Record<string, WorktreeLineage>

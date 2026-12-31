@@ -12,7 +12,7 @@ const STATUS_DROP_GAP_TOLERANCE_PX = 24
 const POINTER_DROP_INDICATOR_ATTR = 'data-workspace-board-card-drop-indicator'
 const COMMIT_TARGET_FALLBACK_TOLERANCE_PX = 6
 
-export type WorkspaceKanbanStatusDropRect = {
+type WorkspaceKanbanStatusDropRect = {
   status: WorkspaceStatus
   left: number
   top: number
@@ -20,14 +20,14 @@ export type WorkspaceKanbanStatusDropRect = {
   bottom: number
 }
 
-export type WorkspaceKanbanCardDropRect = {
+type WorkspaceKanbanCardDropRect = {
   top: number
   bottom: number
   // Virtualized DOM positions differ from full lane indexes.
   index?: number
 }
 
-export type WorkspaceKanbanLaneDropRect = {
+type WorkspaceKanbanLaneDropRect = {
   left: number
   top: number
   width: number
@@ -48,7 +48,7 @@ export type WorkspaceKanbanCardTrackedDropTarget = {
   y: number
 }
 
-export function resolveWorkspaceStatusDropTargetFromRects(
+function resolveWorkspaceStatusDropTargetFromRects(
   rects: readonly WorkspaceKanbanStatusDropRect[],
   x: number,
   y: number,
@@ -75,7 +75,7 @@ export function resolveWorkspaceStatusDropTargetFromRects(
   return nearest?.status ?? null
 }
 
-export function resolveWorkspaceCardDropIndexFromRects(
+function resolveWorkspaceCardDropIndexFromRects(
   rects: readonly WorkspaceKanbanCardDropRect[],
   y: number
 ): number {
@@ -93,7 +93,7 @@ function getRenderedCardLanePosition(rect: WorkspaceKanbanCardDropRect, fallback
   return rect.index ?? fallback
 }
 
-export function resolveWorkspaceCardDropIndicatorY(
+function resolveWorkspaceCardDropIndicatorY(
   rects: readonly WorkspaceKanbanCardDropRect[],
   dropIndex: number,
   laneTop: number
@@ -168,7 +168,7 @@ function getStatusDropTargetRects(board: HTMLElement): WorkspaceKanbanStatusDrop
   })
 }
 
-export function getDropTarget(
+function getDropTarget(
   board: HTMLElement,
   x: number,
   y: number

@@ -32,6 +32,7 @@ export type MainChunkGraphSets = {
   sttWorkerIds: Set<string>
   sessionScannerIds: Set<string>
   zodFreeWorkerIds: Set<string>
+  codexTrustWorkerIds: Set<string>
   zodLightWorkerIds: Set<string>
   zodIsolatedWorkerIds: Set<string>
   zodIsolatedStaticIds: Set<string>
@@ -78,6 +79,8 @@ export function classifyMainBuildModule(
   const normalizedId = normalizeModulePath(id)
   if (
     sets.workerCoreIds.has(id) ||
+    // The page metadata worker needs only this leaf; in worker-watchdog it loads the redaction code too.
+    normalizedId.endsWith('/src/shared/text/surrogate-safe-text-slice.ts') ||
     normalizedId.endsWith('/src/main/diagnostics/main-blocking-call-slot.ts') ||
     normalizedId.endsWith('/src/main/diagnostics/main-sync-calls.ts') ||
     normalizedId.endsWith('/src/shared/remote-runtime/wsl-hosts/wsl-host-internal-gate.ts')
@@ -112,6 +115,15 @@ export function classifyMainBuildModule(
       sets.zodIsolatedWorkerIds.has(id))
   ) {
     return `${UNPACKED_CHUNK_PREFIX}worker-watchdog`
+  }
+  // Keep the launcher's Windows job dependencies off unrelated workers' startup paths.
+  if (
+    normalizedId.endsWith('/windows-job-suspended-child.ts') ||
+    normalizedId.endsWith('/windows-kill-on-close-job.ts') ||
+    normalizedId.endsWith('/provider-child.ts') ||
+    normalizedId.endsWith('/runtime-listener-delivery.ts')
+  ) {
+    return `${UNPACKED_CHUNK_PREFIX}worker-job`
   }
   // The journal reader also imports parse5. Keep it off unrelated workers' startup paths.
   if (sets.pageMetadataParserIds.has(id)) {
@@ -162,9 +174,13 @@ export function classifyMainBuildModule(
   }
   if (sets.zodFreeWorkerIds.has(id) && (sets.cliIds.has(id) || sets.unpackedWorkerIds.has(id))) {
     // The Zod workers (journal, bots, SQLite reader) need few of these and would load the whole chunk for them.
-    return sets.zodIsolatedWorkerIds.has(id) || sets.zodLightWorkerIds.has(id)
-      ? `${UNPACKED_CHUNK_PREFIX}worker-zodfree-shared`
-      : `${UNPACKED_CHUNK_PREFIX}worker-zodfree`
+    if (sets.zodIsolatedWorkerIds.has(id) || sets.zodLightWorkerIds.has(id)) {
+      return `${UNPACKED_CHUNK_PREFIX}worker-zodfree-shared`
+    }
+    // Main and the Codex trust worker load worker-zodfree, so code neither needs (mostly orchestration reads) stays out.
+    return isMainStatic || sets.codexTrustWorkerIds.has(id)
+      ? `${UNPACKED_CHUNK_PREFIX}worker-zodfree`
+      : `${UNPACKED_CHUNK_PREFIX}worker-zodfree-lazy`
   }
   if (sets.cliIds.has(id) && sets.zodLightWorkerIds.has(id)) {
     return `${UNPACKED_CHUNK_PREFIX}cli-zod-light`
@@ -182,6 +198,14 @@ export function classifyMainBuildModule(
     return isMainStatic || sets.zodIsolatedStaticIds.has(id)
       ? `${UNPACKED_CHUNK_PREFIX}workers-zod-light-startup`
       : `${UNPACKED_CHUNK_PREFIX}workers-zod-light`
+  }
+  // Pure history-depth/seam helpers shared by packed-backend and node-daemon-emulation:
+  // place above TERMINAL_EMULATION_CHUNK (55.5) so packed-backend never pulls @xterm/headless at boot.
+  if (
+    normalizedId.endsWith('/src/main/daemon/history/restoration/terminal-history-depth.ts') ||
+    normalizedId.endsWith('/src/main/daemon/history/restoration/normal-buffer-seam.ts')
+  ) {
+    return `${UNPACKED_CHUNK_PREFIX}daemon-desktop`
   }
   if (
     sets.terminalEmulationIds.has(id) &&
@@ -295,8 +319,11 @@ export function classifyMainBuildModule(
     if (sets.mainDeferredStartupStaticIds.has(id)) {
       return 'packed-backend-deferred'
     }
-    if (sets.mainPluginStartupStaticIds.has(id) || sets.mainPluginCatalogStaticIds.has(id)) {
+    if (sets.mainPluginStartupStaticIds.has(id)) {
       return 'packed-backend-plugin-startup'
+    }
+    if (sets.mainPluginCatalogStaticIds.has(id)) {
+      return 'packed-backend-lazy-plugin-catalog'
     }
     // Shared by both isolated chunks: in either one, loading the other would load it too.
     if (sets.agentSessionStartupRpcIds.has(id) && sets.orchestrationDbIds.has(id)) {

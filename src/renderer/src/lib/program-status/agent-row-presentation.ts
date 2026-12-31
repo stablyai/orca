@@ -1,8 +1,8 @@
-import type { AgentStatusEntry } from '../../../../shared/agent-status/contracts/agent-status-types'
+import type { AgentStatusEntry } from '#shared/agent-status/contracts/agent-status-types'
 import {
   resolveProgramStatusPresentation,
   type ProgramStatusPresentation
-} from '../../../../shared/program-status/presentation'
+} from '#shared/program-status/presentation'
 
 type RowProgramStatus = {
   presentation: ProgramStatusPresentation

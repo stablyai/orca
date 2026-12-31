@@ -1,11 +1,11 @@
-import type { FeatureInteractionState } from '../../../../../shared/feature-education/interactions/feature-interactions'
-import { hasFeatureInteraction } from '../../../../../shared/feature-education/interactions/feature-interactions'
+import type { FeatureInteractionState } from '#shared/feature-education/interactions/feature-interactions'
+import { hasFeatureInteraction } from '#shared/feature-education/interactions/feature-interactions'
 import {
   FEATURE_WALL_SETUP_STEPS,
   type FeatureWallSetupStepId
-} from '../../../../../shared/feature-education/explore/feature-wall-setup-steps'
-import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
-import type { Worktree } from '../../../../../shared/worktree/types'
+} from '#shared/feature-education/explore/feature-wall-setup-steps'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
+import type { Worktree } from '#shared/worktree/types'
 import { selectWorktreesByRepo } from '../../../store/workspaces/catalog/workspace-record-fields'
 
 export type FeatureWallSetupProgressInput = {

@@ -1,7 +1,7 @@
 // Inline keyboard builders, posting, and retirement for Telegram prompt cards.
 import { randomBytes } from 'node:crypto'
-import type { ConnectorPrompt } from '../../shared/connectors/connector-cloud-contract'
-import { sliceAtCodeUnitLimit } from '../../shared/text/surrogate-safe-text-slice'
+import type { ConnectorPrompt } from '#shared/connectors/connector-cloud-contract'
+import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
 import type { BotItemChatCard } from '../bots/items/bot-item-local-cards'
 import {
   answerLine,
@@ -38,7 +38,9 @@ export const buildStopKeyboard = (id: string): TelegramInlineKeyboardMarkup => (
 export function buildPromptKeyboard(
   token: string,
   options: readonly { id: string; label: string }[],
-  isApproval: boolean
+  isApproval: boolean,
+  prefix = 'p',
+  maxLabelChars = 64
 ): TelegramInlineKeyboardMarkup {
   const rows: TelegramInlineKeyboardMarkup['inline_keyboard'] = []
   for (let i = 0; i < options.length; i += 2) {
@@ -47,8 +49,8 @@ export function buildPromptKeyboard(
         const look = isApproval ? approvalLook(opt) : undefined
         const style = look && (look === 'bad' ? 'danger' : 'success')
         return {
-          text: sliceAtCodeUnitLimit(opt.label, 64),
-          callback_data: `p:${token}:${i + off}`.slice(0, 64),
+          text: sliceAtCodeUnitLimit(opt.label, maxLabelChars),
+          callback_data: `${prefix}:${token}:${i + off}`.slice(0, 64),
           ...(style ? { style } : {})
         }
       })

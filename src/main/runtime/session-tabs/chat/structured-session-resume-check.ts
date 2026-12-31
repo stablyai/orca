@@ -29,7 +29,7 @@ import { throwIfSignalAborted } from '#shared/concurrency/abort-signal-reason'
 import type { StructuredAgentAccountHomes } from './structured-session-account-home'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 
-export type StructuredSessionResumeCheckHost = {
+type StructuredSessionResumeCheckHost = {
   requireStore(): RuntimeStore
   prepareHostAgentLaunch(agent: StructuredAgentId): Promise<unknown>
   resolveWorkspacePath(selector: string): Promise<string>

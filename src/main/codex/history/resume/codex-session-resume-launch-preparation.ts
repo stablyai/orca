@@ -1,3 +1,4 @@
+import { isAutomaticSwitchingOn } from '#shared/settings/automatic-account-switching'
 import { isPerAccountManagedCodexHome } from '#shared/ai-vault/resume/ai-vault-resume-preparation'
 import { lstatIfPresent, sameFile } from '../bridges/codex-legacy-session-copy-name-ops'
 import { errnoCodeOrUnknown } from '#shared/errors/errno-code'
@@ -19,10 +20,10 @@ import {
   restoreCodexThread
 } from '../archive/codex-thread-archive'
 import {
-  prepareCodexAccountRestartResume,
   prepareLegacySharedCodexSessionResume,
   settleLegacySessionCopyBeforeResume
 } from './codex-legacy-session-resume'
+import { prepareCodexAccountRestartResumeWithBases } from './codex-rollout-history-bases'
 import { ManagedCodexHomeTemporarilyUnavailableError } from '../../../codex-accounts/managed-homes/host-codex-managed-home-ownership'
 import { isCodexHistorySharedAcrossAccounts } from '../../../codex-accounts/runtime-home/routing/codex-history-sharing'
 import { ensureCodexDaemonSocketGuard } from '../../configuration/settings/codex-config-mirror'
@@ -31,9 +32,9 @@ import {
   getSystemCodexHomePath,
   resolveOrcaManagedCodexHomePath
 } from '../../configuration/homes/codex-home-paths'
-import { normalizeRuntimePathForComparison } from '../../../../shared/file-access/cross-platform-path'
+import { normalizeRuntimePathForComparison } from '#shared/file-access/cross-platform-path'
 import type { CodexRuntimeHomeService } from '../../../codex-accounts/runtime-home-service'
-import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import {
   CODEX_RESUME_AUTH_UNAVAILABLE_MESSAGE,
   codexHomePathsEqual
@@ -52,7 +53,8 @@ import {
   isCodexHostHomeBlocked,
   resolveCodexHostHomeOwner,
   resolveEligibleSelectedCodexTarget,
-  type CodexResumeBlockedSelectionInput
+  type CodexResumeBlockedSelectionInput,
+  type CodexSystemResume
 } from './codex-resume-account-eligibility'
 
 /** `codex resume` refuses an archived thread, and Orca archives finished workers' threads. */
@@ -109,7 +111,7 @@ async function restoreAccountRollout(
     if (!source) {
       return 'missing'
     }
-    await prepareCodexAccountRestartResume({
+    await prepareCodexAccountRestartResumeWithBases({
       sourceHome: systemHome,
       transcriptPath: source.transcriptPath,
       targetHome: home,
@@ -205,13 +207,11 @@ export function createCodexSessionResumeLaunchPreparation(deps: {
     const trustedHomes = systemOnly
       ? [systemHomePath]
       : trustedCodexResumeHomes(runtimeHome, systemHomePath)
-    const automaticSwitching = initialSettings.automaticAccountSwitching === true
+    const automaticSwitching = isAutomaticSwitchingOn(initialSettings, 'codex')
     const sharingEnabled = isCodexHistorySharedAcrossAccounts(initialSettings)
-    const preserveSourceHome = args.useSelectedAccount === false
+    const ordinaryResume = args.useSelectedAccount === undefined && !args.accountRestart
     const effectiveUseSelectedAccount =
-      args.useSelectedAccount === true
-        ? sharingEnabled
-        : !preserveSourceHome && automaticSwitching && sharingEnabled
+      sharingEnabled && (args.useSelectedAccount ?? automaticSwitching)
     // Refuse unreadable selections before provenance matching can choose another account.
     let selectedAccountCodexHome = runtimeHome.resolveSelectedHostAccountCodexHomePathForResume()
     let targetHome = selectedAccountCodexHome ?? systemHomePath
@@ -288,10 +288,11 @@ export function createCodexSessionResumeLaunchPreparation(deps: {
       })
     }
     await settleLegacySessionCopyBeforeResume(transcriptPath, resolveOrcaManagedCodexHomePath())
-    const observations = () => deps.getRateLimits?.()?.cachedAccountUsage('codex', true)
+    let systemResume: CodexSystemResume | undefined
+    const usage = () => deps.getRateLimits?.()?.cachedAccountUsage('codex', true)
     const now = () => (deps.now ?? Date.now)()
-    const isHomeBlocked = (homePath: string | null): boolean =>
-      isCodexHostHomeBlocked(homePath, systemHomePath, deps.getSettings(), observations(), now())
+    const isHomeBlocked = (home: string) =>
+      isCodexHostHomeBlocked(home, systemHomePath, deps.getSettings(), usage(), now(), systemResume)
     let keptOldAccount = false
     let expectedSelectedAccountId: string | null | undefined
     let requireEligibleAutomaticAccount = false
@@ -302,9 +303,11 @@ export function createCodexSessionResumeLaunchPreparation(deps: {
         systemCodexHomePath: systemHomePath,
         expectedSelectedAccountId,
         requireSharing: requireCrossHomeSharing,
+        automaticRedirect: requireCrossHomeSharing && ordinaryResume,
+        systemResume,
         settings: deps.getSettings(),
-        observations: observations(),
-        now: (deps.now ?? Date.now)()
+        observations: usage(),
+        now: now()
       })
     const resume: Parameters<typeof prepareCodexSessionResume>[0] = {
       sessionId: args.providerSession.id,
@@ -313,11 +316,11 @@ export function createCodexSessionResumeLaunchPreparation(deps: {
       getSelectedAccountCodexHome: () => selectedAccountCodexHome,
       systemCodexHomePath: systemHomePath,
       sharedRuntimeCodexHomePath: getOrcaManagedCodexHomePath(),
-      resolveVerifiedResumeHome: async (verifiedSource) => {
-        const sessionSource = await restoreArchivedResumeSource(
-          args.providerSession.id,
-          verifiedSource
-        )
+      resolveVerifiedResumeHome: async (source) => {
+        const sessionSource = await restoreArchivedResumeSource(args.providerSession.id, source)
+        if (ordinaryResume && codexHomePathsEqual(sessionSource.homePath, systemHomePath)) {
+          systemResume = { launchEnv: args.launchEnv }
+        }
         const posixRestart = process.platform !== 'win32' ? args.accountRestart : undefined
         const originalOwner = args.accountRestart
         const originalHomes =
@@ -388,7 +391,8 @@ export function createCodexSessionResumeLaunchPreparation(deps: {
             getSettings: deps.getSettings,
             resolveSelectedHome: () =>
               runtimeHome.resolveSelectedHostAccountCodexHomePathForResume(),
-            observations,
+            systemResume,
+            observations: usage,
             advanceBlockedSelection: deps.advanceBlockedSelection,
             now
           })
@@ -441,7 +445,7 @@ export function createCodexSessionResumeLaunchPreparation(deps: {
           )
         }
         const resumeHome = effectiveUseSelectedAccount
-          ? await prepareCodexAccountRestartResume({
+          ? await prepareCodexAccountRestartResumeWithBases({
               sourceHome: sessionSource.homePath,
               transcriptPath: sessionSource.transcriptPath,
               targetHome,

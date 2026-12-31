@@ -11,7 +11,7 @@ import {
   RUNNING_CLOSE_PROBE_TIMEOUT_MS
 } from './terminal-close-ptys'
 
-export type RunningTerminalCloseGuardOptions = {
+type RunningTerminalCloseGuardOptions = {
   force?: boolean
   rejectPinned?: boolean
   reason?: TerminalTabCloseIntent
@@ -143,7 +143,8 @@ export function guardRunningTerminalClose(params: {
 
   void probePtyRunningWork(ptyIds, {
     timeoutMs: RUNNING_CLOSE_PROBE_TIMEOUT_MS,
-    leaveStoppedHost: true
+    leaveStoppedHost: true,
+    closing: true
   })
     .then((probes) => {
       if (decided) {

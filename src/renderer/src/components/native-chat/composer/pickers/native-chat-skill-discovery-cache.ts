@@ -3,7 +3,7 @@ import type { SkillDiscoveryResult } from '#shared/skills/discovery/skills'
 const MAX_CACHED_CONTEXTS = 64
 const noopUnsubscribe = (): void => {}
 
-export type PaneDiscoveryCache = {
+type PaneDiscoveryCache = {
   get: (key: string) => SkillDiscoveryResult | undefined
   set: (key: string, result: SkillDiscoveryResult) => void
   delete: (key: string) => void

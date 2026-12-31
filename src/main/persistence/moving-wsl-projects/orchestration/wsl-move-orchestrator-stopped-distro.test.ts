@@ -1,5 +1,6 @@
 // Nothing tells Orca that a stopped distro was started from outside: its own move keeps checking.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { execTimeout } from '../../../ssh/remote-exec/exec-timeout.test-support'
 import { WslMoveOrchestrator } from '../wsl-move-orchestrator'
 import { WSL_MOVE_TURN_LIMIT_MS } from './wsl-move-one-at-a-time'
 import { WSL_MOVE_USER_ASK_LAPSE_MS } from './wsl-move-orchestrator-retake'
@@ -7,6 +8,7 @@ import { blocker, fakePorts, moved, ready, stateOf } from './wsl-move-orchestrat
 import { stage2Harness, type Stage2Harness } from './wsl-move-orchestrator-stage2.test-support'
 
 const FIVE_MINUTES = 5 * 60_000
+const HOUR = 60 * 60_000
 
 let stage2: Stage2Harness
 beforeEach(async () => {
@@ -81,6 +83,50 @@ it.each(['stopped', 'unverifiable', 'running'] as const)(
     expect(ports.start).toHaveBeenCalledTimes(1)
   }
 )
+
+it.each([
+  ['running', 0],
+  ['unverifiable', 0],
+  ['stopped', 1]
+] as const)(
+  'never counts a set-up the computer slept through, unless the distro stopped: %s',
+  async (runsPastFailure, counted) => {
+    const { ports } = stage2
+    const failures = () => stage2.orchestrator().list()[0]?.failing?.tries ?? 0
+    stage2.running = ['Ubuntu']
+    stage2.runsPastFailure = runsPastFailure
+    stage2.connect
+      .mockRejectedValueOnce(await execTimeout(HOUR))
+      .mockRejectedValueOnce(await execTimeout(HOUR))
+    await stage2.orchestrator().trigger('Ubuntu', 'project-restored')
+    expect(failures()).toBe(0)
+    await ports.advance(FIVE_MINUTES)
+    expect(stage2.connect).toHaveBeenCalledTimes(2)
+    expect(failures()).toBe(counted)
+
+    await ports.advance(6 * FIVE_MINUTES)
+    expect(ports.start).toHaveBeenCalledTimes(1)
+  }
+)
+
+it('never counts it while a move the user asked for waits either', async () => {
+  const { ports } = stage2
+  const orchestrator = stage2.orchestrator()
+  stage2.running = ['Ubuntu']
+  stage2.hostReady = true
+  vi.mocked(ports.preview).mockResolvedValueOnce(ready('Ubuntu', [blocker]))
+  await orchestrator.userAction('Ubuntu', 'retry')
+  await orchestrator.whenIdle()
+
+  stage2.hostReady = false
+  stage2.connect.mockRejectedValueOnce(await execTimeout(HOUR))
+  await ports.advance(FIVE_MINUTES / 5)
+  expect(stage2.connect).toHaveBeenCalledTimes(1)
+  expect(orchestrator.list()[0]?.failing?.tries ?? 0).toBe(0)
+
+  await ports.advance(FIVE_MINUTES)
+  expect(ports.start).toHaveBeenCalledTimes(1)
+})
 
 it('counts no failure when the user disconnects the host during the check for a stop', async () => {
   stage2.running = ['Ubuntu']

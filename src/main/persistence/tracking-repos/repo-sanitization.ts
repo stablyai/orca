@@ -1,14 +1,14 @@
 import { homedir } from 'node:os'
 import { getRepoSshConnectionId } from '#shared/execution-host/execution-host'
-import type { RepoProjectHostSetupMethod } from '../../../shared/project/project-types'
-import { FORK_SYNC_MODES, type Repo } from '../../../shared/repository/repo-types'
+import type { RepoProjectHostSetupMethod } from '#shared/project/project-types'
+import { FORK_SYNC_MODES, type Repo } from '#shared/repository/repo-types'
 import {
   dropUnless,
   REPO_UPDATE_CHECKS,
   type RepoUpdate
-} from '../../../shared/rpc-contract/projects/repo-update'
+} from '#shared/rpc-contract/projects/repo-update'
 import type { HookSettingsChange } from '#shared/workspace-setup/orca-yaml-hook-types'
-import type { GitRemoteIdentity } from '../../../shared/git/remotes/git-remote-identity'
+import type { GitRemoteIdentity } from '#shared/git/remotes/git-remote-identity'
 import { expandLeadingHomePath } from '../../filesystem/home-path-expansion'
 
 /** What the store takes: a client's update plus the fields only this host sets. */

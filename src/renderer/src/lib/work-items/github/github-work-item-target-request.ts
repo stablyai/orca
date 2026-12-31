@@ -1,12 +1,12 @@
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import type { TypedReplyMethod } from '#shared/rpc-contract/rpc-typed-call'
-import type { GhAccountBinding } from '../../../../../shared/github/accounts/account-binding'
+import type { GhAccountBinding } from '#shared/github/accounts/account-binding'
 import { isWebClientLocation } from '../../../app-shell/platform/web-client-location'
-import { GITHUB_EXACT_WORK_ITEM_TARGET_RUNTIME_CAPABILITY } from '../../../../../shared/source-control/runtime/source-control-runtime-capabilities'
-import { GITHUB_EXACT_OPERATION_UNSUPPORTED } from '../../../../../shared/github/work-items/work-item-target'
-import type { GitHubRepositoryIdentity as GitHubOwnerRepo } from '../../../../../shared/github/repositories/repository-identity'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import type { RuntimeStatus } from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import { GITHUB_EXACT_WORK_ITEM_TARGET_RUNTIME_CAPABILITY } from '#shared/source-control/runtime/source-control-runtime-capabilities'
+import { GITHUB_EXACT_OPERATION_UNSUPPORTED } from '#shared/github/work-items/work-item-target'
+import type { GitHubRepositoryIdentity as GitHubOwnerRepo } from '#shared/github/repositories/repository-identity'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
+import type { RuntimeStatus } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import {
   captureRuntimeEnvironmentRequestRevision,
@@ -18,7 +18,7 @@ import {
   GITHUB_ACCOUNT_EXPECTATION_RUNTIME_CAPABILITY,
   GITHUB_CANONICAL_DETAILS_RUNTIME_CAPABILITY,
   GITHUB_EXACT_DETAILS_READ_INTENT_RUNTIME_CAPABILITY
-} from '../../../../../shared/work-items/task-source-runtime-capabilities'
+} from '#shared/work-items/task-source-runtime-capabilities'
 
 // Capture before the probe and carry the same authority through the actual queued dispatch.
 export async function callGitHubTargetOperation<Method extends TypedReplyMethod>(args: {

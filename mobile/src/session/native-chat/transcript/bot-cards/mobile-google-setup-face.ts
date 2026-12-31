@@ -1,26 +1,26 @@
 // What a Google setup's one card shows now, from the run. The host's rows only say what was asked when.
-import type { GoogleSetupBlocker } from '../../../../../../src/shared/google/google-setup-blocker'
-import type { GoogleSetupCardRef } from '../../../../../../src/shared/google/google-setup-card'
+import type { GoogleSetupBlocker } from '#shared/google/google-setup-blocker'
+import type { GoogleSetupCardRef } from '#shared/google/google-setup-card'
 import {
   googleSetupAnsweredServices,
   googleSetupBlockerIsConnect,
   googleSetupChoiceChangeable,
   googleSetupConnectOpen,
   googleSetupProgressView
-} from '../../../../../../src/shared/google/google-setup-card-view'
-import { googleSetupWaitingCard } from '../../../../../../src/shared/google/google-setup-waiting-card'
+} from '#shared/google/google-setup-card-view'
+import { googleSetupWaitingCard } from '#shared/google/google-setup-waiting-card'
 import {
   googleSetupRunActive,
   type GoogleSetupRun,
   type GoogleSetupStep,
   type GoogleSetupStepStatus
-} from '../../../../../../src/shared/google/google-setup-run'
+} from '#shared/google/google-setup-run'
 import type { MobileBotCardStepState } from './MobileBotCardParts'
 
 /** A choice the owner opened again. */
 export type MobileGoogleSetupChanging = 'account' | 'services'
 
-export type MobileGoogleSetupFace =
+type MobileGoogleSetupFace =
   | { kind: 'path' | 'account' | 'services' | 'progress' | 'connected' | 'stopped' }
   /** `blocker`: what the sign-in after it also needs, which can be put right meanwhile. */
   | { kind: 'step'; step: GoogleSetupStep; blocker: GoogleSetupBlocker | null }

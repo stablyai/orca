@@ -4,13 +4,13 @@ import type { ReplyFileLinkReader } from './terminal-reply-file-links'
 import type { TerminalPathExistsCache } from './terminal-path-exists-cache'
 import { createTerminalPathExistenceBatch } from './terminal-path-existence-batch'
 import type { IDisposable, ILink, ILinkProvider, Terminal } from '@xterm/xterm'
-import { isWindowsFileLinkHost } from '../../../../../../shared/file-links/file-uri-path'
-import { preferLongestNonOverlappingMatches } from '../../../../../../shared/text/longest-non-overlapping-matches'
+import { isWindowsFileLinkHost } from '#shared/file-links/file-uri-path'
+import { preferLongestNonOverlappingMatches } from '#shared/text/longest-non-overlapping-matches'
 import type { PaneManager } from '@/lib/pane-manager/pane-manager'
 import {
   buildCandidateLogicalLinesForBufferPosition,
   extractLogicalLineFileLinkReadings
-} from '../../../../../../shared/terminal/links/terminal-link-buffer-hit-testing'
+} from '#shared/terminal/links/terminal-link-buffer-hit-testing'
 import { openFilePathLinkAtBufferPosition } from './terminal-file-link-hit-testing'
 import {
   buildTableCellLogicalLines,
@@ -25,7 +25,7 @@ import { probeRepoRootFileLinkHost } from './terminal-file-link-repo-root'
 import {
   rangeForParsedFileLink,
   type WrappedLogicalLine
-} from '../../../../../../shared/terminal/links/wrapped-terminal-link-ranges'
+} from '#shared/terminal/links/wrapped-terminal-link-ranges'
 import { isTerminalLinkDirectActivation } from '../gestures/terminal-link-activation'
 import { getTerminalBufferPositionForMouseEvent } from '../../input/pointer/terminal-mouse-buffer-position'
 import type { TerminalLinkActionContext } from '../terminal-link-action-request'

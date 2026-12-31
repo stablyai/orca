@@ -1,4 +1,4 @@
-import { waitForPromiseWithSignal } from '../../../shared/concurrency/abort-signal-reason'
+import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
 import type { GitExecOptions } from '../../git/command-runner/git-exec-options'
 import type { LocalGitExecOptions } from '../../git/refs/resolution/repo-default-base-ref'
 import {
@@ -13,8 +13,8 @@ import {
   setRepoRefMaintenanceBusyProbe
 } from '../../git/refs/maintenance/local-repo-ref-maintenance'
 import { gitExecFileAsync } from '../../git/command-runner/git-exec-file'
-import { isMissingRemoteRefGitError } from '../../../shared/git/refs/git-missing-remote-ref'
-import { fetchDespiteSubmoduleFailure } from '../../../shared/git/fetch/git-fetch-submodule-failure'
+import { isMissingRemoteRefGitError } from '#shared/git/refs/git-missing-remote-ref'
+import { fetchDespiteSubmoduleFailure } from '#shared/git/fetch/git-fetch-submodule-failure'
 import { abortSignalWithTimeout } from '../../lib/abort-signal-with-timeout'
 import { setBoundedMapEntry } from './remote-fetch-cache'
 import { withRepositoryGitCause } from '../../git/repository-git-cause'

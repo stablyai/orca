@@ -60,7 +60,7 @@ export function readGrokHomeEnvelope(record: Record<string, unknown>): string | 
   return value
 }
 
-export function hasControlCharacter(value: string): boolean {
+function hasControlCharacter(value: string): boolean {
   return Array.from(value).some((character) => {
     const code = character.charCodeAt(0)
     return code <= 0x1f || code === 0x7f
@@ -74,7 +74,7 @@ type GrokSessionMetadata = {
   agentHostProjectsDir: string
 }
 
-export function readGrokSessionMetadata(
+function readGrokSessionMetadata(
   hookPayload: Record<string, unknown>,
   grokHome?: string
 ): GrokSessionMetadata | undefined {
@@ -101,7 +101,7 @@ export function readGrokSessionMetadata(
   }
 }
 
-export function getGrokChatHistoryPath(
+function getGrokChatHistoryPath(
   hookPayload: Record<string, unknown>,
   grokHome?: string
 ): string | undefined {
@@ -189,7 +189,7 @@ export function hasPendingAgentResultText(
   return false
 }
 
-export function hasExplicitLastAssistantResult(record: Record<string, unknown>): boolean {
+function hasExplicitLastAssistantResult(record: Record<string, unknown>): boolean {
   return (
     isNonBlankString(record.last_assistant_message) || isNonBlankString(record.lastAssistantMessage)
   )

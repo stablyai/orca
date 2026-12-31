@@ -21,7 +21,7 @@ function isTypingTarget(target: EventTarget | null): boolean {
   return tag === 'INPUT' || tag === 'TEXTAREA' || target.isContentEditable
 }
 
-export type MarkupKeyboardParams = {
+type MarkupKeyboardParams = {
   pendingText: PendingText | null
   setPendingText: (value: PendingText | null) => void
   undo: () => void

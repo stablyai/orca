@@ -7,19 +7,21 @@ import type {
   AgentSessionBotContextKeys,
   AgentSessionProviderConversationTitle,
   AgentSessionRecord
-} from '../../../../shared/agent-session/lifecycle/agent-session-record'
-import type { AgentSessionOptionsReplacement } from '../../../../shared/agent-session/options/protocol/agent-session-options-replacement'
+} from '#shared/agent-session/lifecycle/agent-session-record'
+import type { AgentSessionOptionsReplacement } from '#shared/agent-session/options/protocol/agent-session-options-replacement'
 import {
   cancelAgentSessionUsageLimitContinue,
   clearAgentSessionUsageLimitContinue,
   type UsageLimitContinueIdentity
-} from '../../../../shared/agent-session/lifecycle/stopping/agent-session-usage-limit-continue'
-import type { AgentSessionRewindRecord } from '../../../../shared/agent-session/lifecycle/rewind/agent-session-rewind'
+} from '#shared/agent-session/lifecycle/stopping/agent-session-usage-limit-continue'
+import type { AgentSessionRewindRecord } from '#shared/agent-session/lifecycle/rewind/agent-session-rewind'
 import {
+  deathEvidenceEndsRun,
   withEndedPooledRunPart,
+  withoutRelayedRunRuntime,
   withRelayedRunRootExited
-} from '../../../../shared/agent-session/lifecycle/agent-session-run-placement'
-import type { AgentSessionLastTurn } from '../../../../shared/agent-session/lifecycle/records/agent-session-last-turn'
+} from '#shared/agent-session/lifecycle/agent-session-run-placement'
+import type { AgentSessionLastTurn } from '#shared/agent-session/lifecycle/records/agent-session-last-turn'
 import {
   applyAgentSessionOwnerProof,
   type createAgentSessionOwnerProof
@@ -129,6 +131,7 @@ export type AgentSessionRecordCommand =
     }
   | { kind: 'exit-observed'; fence: number; observedAt: number }
   | { kind: 'pooled-run-part-ended'; workload: string }
+  | { kind: 'gone-run-settled'; fence: number }
   | AccountMoveCommand
   | AgentSessionProviderSwitchCommand
 
@@ -285,6 +288,14 @@ export function applyAgentSessionRecordCommand(
       break
     case 'pooled-run-part-ended':
       next = withEndedPooledRunPart(record, command.workload)
+      break
+    case 'gone-run-settled':
+      // The run's own death evidence already ends recovery; a live owner is a later run's.
+      next =
+        !deathEvidenceEndsRun(record.lease.deathEvidence, command.fence) &&
+        (record.lease.ownerProcess === null || record.lease.handoffStage === 'recovering')
+          ? withoutRelayedRunRuntime(record, command.fence)
+          : record
       break
     case 'commit-provider-switch':
       next = applyAgentSessionProviderSwitchCommand(record, command)

@@ -44,8 +44,8 @@ const SessionResponseSchema = lazyZodSchema(() =>
     .strict()
 )
 
-export type PushSession = { token: string; expiresAt: number }
-export type PushSessionOutcome = { ok: true; session: PushSession } | PushGatewayFailure
+type PushSession = { token: string; expiresAt: number }
+type PushSessionOutcome = { ok: true; session: PushSession } | PushGatewayFailure
 
 type PushGatewaySessionOptions = {
   origin: string

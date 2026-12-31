@@ -42,12 +42,13 @@ import {
 
 /** Simple controls save immediately; arguments and templates stay drafts until Save. */
 export function useRepositorySourceControlAiGlobalUx({
-  repoId,
+  repo,
   persistedRepoAi,
   settings,
   source,
   updateRepo
 }: UseRepositorySourceControlAiGlobalUxArgs) {
+  const repoId = repo.id
   const mountedRef = useMountedRef()
   const persistedSerialized = useMemo(() => JSON.stringify(persistedRepoAi), [persistedRepoAi])
   const persistedRef = useRef(persistedRepoAi)
@@ -264,20 +265,14 @@ export function useRepositorySourceControlAiGlobalUx({
         if (!hasOwnActionOverride(next.actionOverrides, actionId)) {
           next = withRepoAiActionMode(next, settings, actionId, 'override')
         }
-        return withRepoAiActionRecipeText(next, settings, actionId, draft, repoIdForWrite)
+        return withRepoAiActionRecipeText(next, settings, actionId, draft, repo)
       })
       if (repoIdRef.current !== repoIdForWrite || !mountedRef.current || !ok) {
         return
       }
       // Built outside a state updater: replaying the menu edits reads the store's current settings.
       commitImmediate(
-        withRepoAiActionRecipeText(
-          immediateRepoAiRef.current,
-          settings,
-          actionId,
-          draft,
-          repoIdForWrite
-        )
+        withRepoAiActionRecipeText(immediateRepoAiRef.current, settings, actionId, draft, repo)
       )
       setActionTextDrafts((current) =>
         clearActionTextDraftIfUnchanged(current, actionId, actionTextDrafts[actionId] ?? draft)

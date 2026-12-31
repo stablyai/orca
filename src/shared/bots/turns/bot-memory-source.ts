@@ -14,7 +14,7 @@ const MAX_LABEL_LENGTH = 200
 const MAX_URL_LENGTH = 300
 /** A label shows 200 characters and each place, and each person of a place, adds at least one
  *  after cleaning: a 201st place or a place's 201st person starts past them. */
-export const BOT_MEMORY_SOURCES_SHOWN = MAX_LABEL_LENGTH
+const BOT_MEMORY_SOURCES_SHOWN = MAX_LABEL_LENGTH
 
 /** A chat's outside sources, small enough to cross from the journal worker whatever the chat holds:
  *  places in first-seen order with their people, and up to two links (one is shown, two none). */

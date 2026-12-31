@@ -1,7 +1,7 @@
 import type { AppState } from '@/store/types'
 import { unsavedTextOfTab } from '@/runtime/workspace-layout/server/held-draft-entries'
 import { isEditDroppedOnClose } from '@/store/slices/editor/closing/edits-dropped-on-close'
-import type { PersistedOpenFile } from '../../../../../../shared/workspace-session/workspace-session-state-types'
+import type { PersistedOpenFile } from '#shared/workspace-session/workspace-session-state-types'
 import type { OpenFile } from '../types/open-file'
 
 type Drafts = AppState['editorDrafts'] | undefined

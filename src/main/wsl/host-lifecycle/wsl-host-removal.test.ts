@@ -3,12 +3,12 @@ import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { removeTempDirs } from '../../../shared/testing/remove-temp-dirs.test-support'
-import type { WslHostDeploymentRecord } from '../../../shared/remote-runtime/host-store/wsl-host-deployment-store'
+import { removeTempDirs } from '#shared/testing/remove-temp-dirs.test-support'
+import type { WslHostDeploymentRecord } from '#shared/remote-runtime/host-store/wsl-host-deployment-store'
 import type { WslHostConnector } from './wsl-host-connector-contract'
 import { pinnedWslHostLinuxUser, pinWslHostLinuxUsers } from '../orcad/wsl-orcad-host-user'
 import { createWslOrcadHostTransport } from '../orcad/wsl-orcad-host-transport'
-import { decommissionWslHostOrcad } from './wsl-host-server-stop'
+import { decommissionWslHostOrcad, stopWslHostServer } from './wsl-host-server-stop'
 import { WslDistroReplacedError } from '../orcad/wsl-orcad-replaced-distro'
 import { OrcadManagedIdentityError } from '../../managed-server/lifecycle/orcad-managed-tunnel-identity'
 
@@ -17,7 +17,7 @@ const store = vi.hoisted((): { removed: string[]; pending: string[] } => ({
   pending: []
 }))
 // Only the store worker is faked; the removal decision runs for real.
-vi.mock('../../../shared/remote-runtime/host-store/runtime-environment-wsl-host-store', () => ({
+vi.mock('#shared/remote-runtime/host-store/runtime-environment-wsl-host-store', () => ({
   removeWslHostEnvironment: async (_path: string, id: string) => void store.removed.push(id),
   setWslHostPendingStop: async (_path: string, id: string) => void store.pending.push(id)
 }))
@@ -162,6 +162,34 @@ describe('removing a WSL host whose server Orca cannot reach', () => {
     )
     expect(started).toBe(1)
     transport.dispose()
+  })
+
+  it.each([
+    { name: 'a kept chat', unknownCount: false, liveSessions: 2, liveRelays: 1 },
+    { name: 'an unanswered count before a restart', unknownCount: true, liveSessions: null }
+  ])('ends no terminal when $name keeps the server from stopping', async ({ name, ...counts }) => {
+    const { unknownCount, ...census } = counts
+    const ended: string[] = []
+    const stop = await stopWslHostServer({
+      peerDesktops: async () => ({ kind: 'none' }),
+      endTerminals: async () => {
+        ended.push(name)
+        return []
+      },
+      census: async () => ({ ...census, startedSinceActivation: 0, daemonProtocolVersion: null }),
+      refuseFirst: { unknownCount },
+      sleep: async () => {},
+      servingRuntimeId: async () => 'runtime',
+      closeBridge: async () => {},
+      decommission: async () => ({
+        outcome: 'refused',
+        verdict: 'live',
+        code: 'orcad_decommission_terminals_running',
+        reason: 'refused'
+      })
+    })
+    expect(stop.stopped).toBe(false)
+    expect(ended).toEqual([])
   })
 
   it('forgets it without contacting the distro', async () => {

@@ -12,11 +12,11 @@ import {
 } from '../discovery/wsl-user-act-scope'
 import { isWslHostFailureExitCode } from './wsl-process-failure'
 import { runProcess } from '@orca/process-host'
-import { PROXY_ENVIRONMENT_KEYS } from '../../../shared/network/network-proxy'
+import { PROXY_ENVIRONMENT_KEYS } from '#shared/network/network-proxy'
 import {
   buildWslCapturedLoginShellCommand,
   buildWslExecArgs
-} from '../../../shared/shell/wsl/wsl-login-shell-command'
+} from '#shared/shell/wsl/wsl-login-shell-command'
 
 /** Cache the distro login environment to retain user PATH without repeated blocking profile/login-shell probes (#14288/#9768). */
 

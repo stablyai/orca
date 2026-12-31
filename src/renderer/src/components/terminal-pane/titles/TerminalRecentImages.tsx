@@ -29,8 +29,8 @@ import {
 import { keepFocusPressProps } from '@/lib/overlay-interaction/focus-keeping-press'
 import { basename } from '@/lib/path'
 import type { ManagedPane } from '@/lib/pane-manager/pane-manager-types'
-import { filesystemPathToFileUri } from '../../../../../shared/file-links/file-uri-path'
-import { formatBytes } from '../../../../../shared/text/format-bytes'
+import { filesystemPathToFileUri } from '#shared/file-links/file-uri-path'
+import { formatBytes } from '#shared/text/format-bytes'
 import { openDetectedFilePath } from '../links/files/terminal-file-open-routing'
 import {
   getRecentTerminalImages,

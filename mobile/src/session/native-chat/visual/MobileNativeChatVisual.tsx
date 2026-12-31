@@ -1,26 +1,26 @@
-import { memo, useCallback, useEffect, useMemo, useState } from 'react'
-import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native'
-import { Maximize2, X } from 'lucide-react-native'
-import type { NativeChatVisualDirective } from '../../../../../src/shared/native-chat/visuals/native-chat-visual-directive'
-import { useWindowSafeAreaInsets } from '../../../layout/side-safe-area'
+import { memo, useCallback, useLayoutEffect, useMemo, useState } from 'react'
+import { Pressable, StyleSheet, Text, View } from 'react-native'
+import { Maximize2 } from 'lucide-react-native'
+import type { NativeChatVisualDirective } from '#shared/native-chat/visuals/native-chat-visual-directive'
 import { radii, spacing, typography, pressedStyle } from '../../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../../theme/themed-styles'
 import { useMobileColors } from '../../../theme/use-mobile-color-scheme'
-import { RouteModal } from '../../../navigation/route-modal'
-import { useBackClaim } from '../../../navigation/use-back-claim'
+import { BottomDrawer } from '../../../components/bottom-drawer/BottomDrawer'
+import { SheetHeader } from '../../../components/nav-bar/SheetHeader'
 import type { MobileNativeChatVisualSource } from './mobile-native-chat-visual-read'
-import { MOBILE_NATIVE_CHAT_VISUAL_INITIAL_HEIGHT } from './mobile-native-chat-visual-host-document'
+import { MOBILE_NATIVE_CHAT_VISUAL_INLINE_HEIGHT } from './mobile-native-chat-visual-host-document'
 import { MobileNativeChatVisualFrame } from './MobileNativeChatVisualFrame'
 import { useMobileNativeChatVisual } from './use-mobile-native-chat-visual'
 import type { MobileNativeChatVisualRender } from './mobile-native-chat-visual-context'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
+import { WaitSpinner } from '../../../components/feedback/WaitSpinner'
 
 function MobileNativeChatVisualPlaceholder() {
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
   return (
-    <View style={[styles.frame, styles.placeholder]}>
-      <ActivityIndicator size="small" color={colors.textMuted} />
+    <View style={styles.frame}>
+      <WaitSpinner color={colors.textMuted} style={styles.placeholder} />
     </View>
   )
 }
@@ -101,17 +101,25 @@ export const MobileNativeChatVisual = memo(function MobileNativeChatVisual({
         hitSlop={8}
         style={({ pressed }) => [styles.openButton, pressed && pressedStyle]}
       >
-        <Maximize2 size={14} color={colors.textSecondary} strokeWidth={2.2} />
+        <Maximize2 size={16} color={colors.textPrimary} strokeWidth={2.2} />
       </Pressable>
-      {fullscreen ? (
-        <MobileNativeChatVisualFullscreen
+      <BottomDrawer
+        visible={fullscreen}
+        onClose={closeFullscreen}
+        fillAvailable
+        fullWidth
+        contentScrollable={false}
+      >
+        <PageZoomRestoredOnClose />
+        <SheetHeader title={title} onClose={closeFullscreen} />
+        <MobileNativeChatVisualFrame
           html={state.html}
           hasLocalImages={state.hasLocalImages}
           title={title}
-          onClose={closeFullscreen}
+          mode="fullscreen"
           onFailed={onFrameFailed}
         />
-      ) : null}
+      </BottomDrawer>
     </View>
   )
 })
@@ -121,9 +129,10 @@ const CAP_MS = 300
 
 const pageZoom = () => window.visualViewport?.scale ?? 1
 
-/** A pinch in a frame zooms the whole page, and nothing else zooms it back once the frame closes. */
-function usePageZoomRestoredOnClose(): void {
-  useEffect(() => {
+/** A pinch in a frame zooms the whole page, and nothing else zooms it back. */
+function PageZoomRestoredOnClose(): null {
+  // Runs as the closed sheet leaves the page: Chromium applies the cap only with a layout.
+  useLayoutEffect(() => {
     const opened = pageZoom()
     return () => {
       const viewport = document.querySelector<HTMLMetaElement>('meta[name="viewport"]')
@@ -138,75 +147,7 @@ function usePageZoomRestoredOnClose(): void {
       }, CAP_MS)
     }
   }, [])
-}
-
-function MobileNativeChatVisualFullscreen({
-  html,
-  hasLocalImages,
-  title,
-  onClose,
-  onFailed
-}: {
-  html: string
-  hasLocalImages: boolean
-  title: string
-  onClose: () => void
-  onFailed: () => void
-}) {
-  const colors = useMobileColors()
-  const styles = useThemedStyles(stylesSheet)
-  const t = useMobileTranslation()
-  const insets = useWindowSafeAreaInsets()
-  usePageZoomRestoredOnClose()
-  // In the web shell, system Back reaches the shell's claim stack, not this Modal: without a claim it closes the chat underneath.
-  useBackClaim(() => {
-    onClose()
-    return true
-  })
-  return (
-    <RouteModal
-      visible
-      animationType="slide"
-      presentationStyle="fullScreen"
-      onRequestClose={onClose}
-    >
-      <View
-        style={[
-          styles.sheet,
-          {
-            paddingTop: insets.top,
-            paddingRight: insets.right,
-            paddingBottom: insets.bottom,
-            paddingLeft: insets.left
-          }
-        ]}
-      >
-        <View style={styles.sheetHeader}>
-          <Text style={styles.sheetTitle} numberOfLines={1}>
-            {title}
-          </Text>
-          <Pressable
-            onPress={onClose}
-            accessibilityRole="button"
-            accessibilityLabel={t('common.close', 'Close')}
-            hitSlop={8}
-            style={({ pressed }) => [styles.closeButton, pressed && pressedStyle]}
-          >
-            <X size={18} color={colors.textSecondary} strokeWidth={2.2} />
-          </Pressable>
-        </View>
-        <View style={styles.sheetBody}>
-          <MobileNativeChatVisualFrame
-            html={html}
-            hasLocalImages={hasLocalImages}
-            title={title}
-            mode="fullscreen"
-            onFailed={onFailed}
-          />
-        </View>
-      </View>
-    </RouteModal>
-  )
+  return null
 }
 
 const stylesSheet = themedStyleSheet((colors) => ({
@@ -221,7 +162,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
     backgroundColor: colors.bgBase
   },
   placeholder: {
-    height: MOBILE_NATIVE_CHAT_VISUAL_INITIAL_HEIGHT,
+    height: MOBILE_NATIVE_CHAT_VISUAL_INLINE_HEIGHT,
     alignItems: 'center',
     justifyContent: 'center'
   },
@@ -231,30 +172,13 @@ const stylesSheet = themedStyleSheet((colors) => ({
     position: 'absolute',
     top: spacing.xs,
     right: spacing.xs,
-    width: 28,
-    height: 28,
-    borderRadius: radii.control,
+    width: 36,
+    height: 36,
+    borderRadius: radii.button,
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: colors.chatPanel,
     borderWidth: StyleSheet.hairlineWidth,
     borderColor: colors.borderSubtle
-  },
-  sheet: { flex: 1, backgroundColor: colors.bgBase },
-  sheetBody: { flex: 1, paddingHorizontal: spacing.lg, paddingTop: spacing.md },
-  sheetHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm,
-    borderBottomWidth: StyleSheet.hairlineWidth,
-    borderBottomColor: colors.borderSubtle
-  },
-  sheetTitle: {
-    flex: 1,
-    color: colors.textPrimary,
-    fontSize: typography.bodySize,
-    fontWeight: '600'
-  },
-  closeButton: { padding: spacing.xs }
+  }
 }))

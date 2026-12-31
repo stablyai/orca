@@ -36,7 +36,7 @@ const nonFloatingBrowserPageIdsByMap = new WeakMap<
 >()
 let lastNonFloatingBrowserPageIdsRef: WeakRef<readonly string[]> | null = null
 
-export function collectBrowserPageIds(
+function collectBrowserPageIds(
   tabs: readonly BrowserTabPageIdSource[] | null | undefined
 ): readonly string[] {
   // Why the early return: no browser tabs is the common case, avoid allocating an empty array.

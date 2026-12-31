@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, type CSSProperties, type ReactNode } from 'react'
-import { botMentionText } from '../../../../../../src/shared/native-chat/input/composer/dom/bot-mention'
+import { botMentionText } from '#shared/native-chat/input/composer/dom/bot-mention'
 import * as S from '../../../../components/composer-input/composer-input-styles'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'

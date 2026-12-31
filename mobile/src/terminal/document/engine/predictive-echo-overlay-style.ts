@@ -1,4 +1,4 @@
-import type { PredictiveEchoStyle } from '../../../../../src/shared/terminal/predictive-echo/contracts'
+import type { PredictiveEchoStyle } from '#shared/terminal/predictive-echo/contracts'
 import type { TerminalDocumentTerminal } from '../document-terminal-shape'
 import { unzoomedBoxPx } from '../terminal-text-unzoom'
 
@@ -7,7 +7,7 @@ const ANSI_KEYS =
     ','
   )
 
-export function parseRgb(color: string | undefined): [number, number, number] | null {
+function parseRgb(color: string | undefined): [number, number, number] | null {
   const raw = color ? color.trim() : ''
   const hex = /^#([0-9a-f]{6}|[0-9a-f]{3})(?:[0-9a-f]{1,2})?$/i.exec(raw)
   if (hex) {

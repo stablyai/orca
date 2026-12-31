@@ -4,7 +4,7 @@ import { isHighSurrogate, isLowSurrogate } from '#shared/text/surrogate-safe-tex
 export const TERMINAL_HISTORY_SEED_CHUNK_CODE_UNITS = 512 * 1024
 export const TERMINAL_HISTORY_INLINE_SEED_CODE_UNITS = 1024 * 1024
 
-export type TerminalHistorySeedMetrics = {
+type TerminalHistorySeedMetrics = {
   chunkCount: number
   codeUnits: number
   sha256: string

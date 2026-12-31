@@ -13,9 +13,9 @@ import {
   workspaceOrScratchFileAddress
 } from '../runtime-file-routing'
 import { readRemoteFileContent } from './runtime-remote-file-content'
-import { isAgentSessionAttachmentStorePath } from '../../../../../shared/agent-session/agent-session-attachments'
-import { decodeSvgBase64, isSvgFilePath } from '../../../../../shared/file-preview/svg-document'
-import type { LocalFileAccess } from '../../../../../shared/file-access/local-file-access'
+import { isAgentSessionAttachmentStorePath } from '#shared/agent-session/agent-session-attachments'
+import { decodeSvgBase64, isSvgFilePath } from '#shared/file-preview/svg-document'
+import type { LocalFileAccess } from '#shared/file-access/local-file-access'
 import { withUncHostConfirmation } from '@/lib/files/access/unc-host-confirmation'
 import {
   isHostFileOutsideWorkspaces,
@@ -38,7 +38,11 @@ export async function readRuntimeFileContent(
     return readRuntimeFileContentAsStored(args)
   }
   const result = await readRuntimeFileContentAsStored({ ...args, pageOversizedBinary: false })
-  const markup = result.isBinary && result.content ? decodeSvgBase64(result.content) : null
+  // Why: a new, empty SVG comes back as zero image bytes, which is still editable (empty) markup.
+  const isEmptySvg =
+    result.isImage === true && result.mimeType === 'image/svg+xml' && !result.mediaUrl
+  const markup =
+    result.isBinary && (result.content || isEmptySvg) ? decodeSvgBase64(result.content) : null
   if (markup === null) {
     return result
   }

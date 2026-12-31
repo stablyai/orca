@@ -30,19 +30,19 @@ import { workItemsCacheKey, workItemsInflightRequestKey } from '../cache/cache-i
 import type { Attempt } from '../sources/source-preference-ownership'
 import { findRepoForGitHubOwner, getRuntimeRepoTarget } from '../repositories/repository-routing'
 
-export type GitHubWorkItemRequestContext = {
+type GitHubWorkItemRequestContext = {
   repoId: string
   repoPath: string
   target: GitHubWorkItemRequestTarget
 }
 
-export type GitHubWorkItemRequestTarget =
+type GitHubWorkItemRequestTarget =
   | { kind: 'environment'; environmentId: string; runtimeRepoId: string }
   | { kind: 'local' }
 
 type GitHubSourceRoutingState = Pick<AppState, 'settings' | 'repos'>
 
-export type GitHubWorkItemsListArgs = {
+type GitHubWorkItemsListArgs = {
   limit: number
   query?: string
   page?: number

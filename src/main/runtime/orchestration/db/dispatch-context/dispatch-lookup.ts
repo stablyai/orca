@@ -1,6 +1,6 @@
 import { OrchestrationStore } from '../orchestration-store'
 import { listSessionDispatchesForPresentation } from './dispatch-presentation'
-import { parsePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
+import { parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
 import type { DispatchContextRow, RunRow } from '../orchestration-records'
 import type { TaskRuntimeLineageRow } from '../run-list-page'
 import { TASK_CREATOR_COLUMN_LIST, taskCreatorJoinSql } from '../task-creator-lineage'

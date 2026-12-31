@@ -30,12 +30,12 @@ import {
   selectDetectedWorktreesByRepo,
   selectWorktreesByRepo
 } from '@/store/workspaces/catalog/workspace-record-fields'
-import { getFolderWorkspaceWorktree } from '../../../../../shared/folder-workspaces/folder-workspace-worktree'
+import { getFolderWorkspaceWorktree } from '#shared/folder-workspaces/folder-workspace-worktree'
 import {
   NO_ACTIVITY_STAMPS,
   withWorkspaceActivityStamps
 } from '@/store/slices/worktrees/session/workspace-activity-stamps'
-import type { Worktree } from '../../../../../shared/worktree/types'
+import type { Worktree } from '#shared/worktree/types'
 import { appStoreActions } from '@/store/actions'
 
 const NO_WORKTREES_BY_REPO: AppState['worktreesByRepo'] = {}

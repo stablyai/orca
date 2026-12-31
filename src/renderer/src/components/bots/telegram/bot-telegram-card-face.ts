@@ -11,7 +11,7 @@ import {
 } from '../connectors/bot-connector-status'
 import { formatTelegramOwnerLabel } from './telegram-setup-step'
 
-export type TelegramCardKind =
+type TelegramCardKind =
   | 'connected'
   | 'reconnecting'
   | 'privacy-on'
@@ -23,7 +23,7 @@ export type TelegramCardKind =
   | 'disconnected'
   | 'loading'
 
-export type TelegramCardFace = {
+type TelegramCardFace = {
   kind: TelegramCardKind
   handle: string
   description: string

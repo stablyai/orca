@@ -18,7 +18,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { BotToolLogo } from '@/components/bots/apps/BotToolLogo'
 import { botToolErrorMessage } from '@/components/bots/tools/bot-tools-client'
 import { sameBotToolSettings, type BotToolProblem } from '#shared/bot-tools'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import {
   removeMcpServer,
   signOutMcpServer,

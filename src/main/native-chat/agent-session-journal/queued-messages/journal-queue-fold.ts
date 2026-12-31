@@ -2,12 +2,12 @@ import type { JournalKeyedMap, JournalKeyedSet } from '../in-memory/journal-keye
 import type { JournalInputIndexStorage } from '../input-order/journal-index-storage'
 import { memoryJournalInputIndexStorage } from '../in-memory/journal-memory-input-index-storage'
 import { journalInputOrder } from '../input-order/journal-input-order'
-import type { AgentJournalCursor } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
-import type { AgentJournalSubmission } from '../../../../shared/agent-session/journal/agent-session-journal-types'
-import { agentJournalItemKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
-import { readAgentSessionExecutionOptions } from '../../../../shared/agent-session/options/protocol/agent-session-execution-options'
-import { structuredAgentSessionCommandTurnIdentity } from '../../../../shared/agent-session/view/structured-agent-session-command-turn-identity'
-import { agentSessionSendBodyFingerprint } from '../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
+import type { AgentJournalCursor } from '#shared/agent-session/journal/agent-session-journal-identity'
+import type { AgentJournalSubmission } from '#shared/agent-session/journal/agent-session-journal-types'
+import { agentJournalItemKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
+import { readAgentSessionExecutionOptions } from '#shared/agent-session/options/protocol/agent-session-execution-options'
+import { structuredAgentSessionCommandTurnIdentity } from '#shared/agent-session/view/structured-agent-session-command-turn-identity'
+import { agentSessionSendBodyFingerprint } from '#shared/agent-session/requests/structured-agent-session-send-mutation'
 import { readStoredRejectionFact } from '../projection/journal-dispatch-reducer'
 import {
   queuedHandOffInDoubt,

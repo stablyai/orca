@@ -4,7 +4,7 @@ import { AgentQuestionIcon } from '@/components/agent/status/AgentQuestionIcon'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/class-names'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
-import type { AskPrompt } from '../../../../../shared/native-chat/input/questions/native-chat-ask-types'
+import type { AskPrompt } from '#shared/native-chat/input/questions/native-chat-ask-types'
 import { NativeChatPromptCollapseToggle } from './NativeChatPromptCollapse'
 
 /** The card's accessible name: on a multi-step card, which step it is before the question. */

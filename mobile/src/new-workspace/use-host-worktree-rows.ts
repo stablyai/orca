@@ -16,7 +16,7 @@ import {
 
 const NO_ROWS: readonly Worktree[] = []
 // New Workspace lists these as places to start and checks their paths/branches; reuse recent rows instead of re-fetching on open.
-export const NEW_WORKSPACE_ROWS_STALE_MS = 60_000
+const NEW_WORKSPACE_ROWS_STALE_MS = 60_000
 
 /** Refreshes cached worktree rows only when absent/stale past 60s, on structural events, or after stream gaps. */
 function subscribeHostWorktreeRowsRefresh(
@@ -63,10 +63,13 @@ function subscribeHostWorktreeRowsRefresh(
         ),
         staleTime: force ? 0 : NEW_WORKSPACE_ROWS_STALE_MS
       })
-      .catch(() => {})
-      .finally(() => {
+      .then(
+        () => false,
+        () => true
+      )
+      .then((failed) => {
         inFlight = false
-        if ((wasAlreadyFetching || pendingAfterInFlight) && !disposed) {
+        if ((failed || wasAlreadyFetching || pendingAfterInFlight) && !disposed) {
           pendingAfterInFlight = false
           scheduleRefresh()
         }
@@ -193,12 +196,12 @@ function subscribeHostWorktreeRowsRefresh(
   }
 }
 
-// Read the shared catalog cache without a QueryObserver that would overwrite hostWorktreeCatalogQuery's signal metadata.
+// Undefined until a read has answered; one that failed says nothing of what is there. Read the shared catalog cache without a QueryObserver that would overwrite hostWorktreeCatalogQuery's signal metadata.
 export function useHostWorktreeRows(
   client: RpcClient | null,
   _connected: boolean,
   hostId: string
-): readonly Worktree[] {
+): readonly Worktree[] | undefined {
   const queryClient = useQueryClient()
   const catalogKey = useMemo(() => hostWorktreeCatalogKey(hostId), [hostId])
   const catalogHash = useMemo(() => (hostId ? hashKey(catalogKey) : ''), [hostId, catalogKey])
@@ -218,15 +221,14 @@ export function useHostWorktreeRows(
     [queryClient, catalogHash, homeHash]
   )
 
-  const getSnapshot = useCallback((): readonly Worktree[] => {
+  const getSnapshot = useCallback((): readonly Worktree[] | undefined => {
     if (!hostId) {
       return NO_ROWS
     }
     return (
       queryClient.getQueryData<WorktreeCatalogSnapshot>(catalogKey)?.worktrees ??
       queryClient.getQueryData<{ catalog?: WorktreeCatalogSnapshot }>(homeWorktreeCountsKey(hostId))
-        ?.catalog?.worktrees ??
-      NO_ROWS
+        ?.catalog?.worktrees
     )
   }, [queryClient, hostId, catalogKey])
 

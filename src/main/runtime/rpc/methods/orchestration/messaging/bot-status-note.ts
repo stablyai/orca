@@ -24,7 +24,7 @@ import {
   type ReceivingBot
 } from './bot-recipient'
 
-export type BotStatusNoteReceipt = {
+type BotStatusNoteReceipt = {
   recorded: { item: number; bot: string }
   /** Empty, so an older CLI that knows only sent mail prints this receipt's `next` too. */
   messages: []

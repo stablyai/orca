@@ -11,19 +11,19 @@ import { rejectRemoteSelectionFlags } from '../dispatch/remote-selection-flag-re
 import {
   buildWslExecArgs,
   buildWslLoginShellCommand
-} from '../../shared/shell/wsl/wsl-login-shell-command'
-import { quotePosixShell } from '../../shared/shell/launch/shell-argument-quoting'
+} from '#shared/shell/wsl/wsl-login-shell-command'
+import { quotePosixShell } from '#shared/shell/launch/shell-argument-quoting'
 import {
   getVersionManagerBinPaths,
   resolveCliCommand,
   withCliRuntimeOnPath
-} from '../../shared/shell/command-resolution/node-cli-command-resolution'
-import { isWindowsAppendOnlySeedDir } from '../../shared/shell/command-resolution/windows-append-only-seed-dirs'
+} from '#shared/shell/command-resolution/node-cli-command-resolution'
+import { isWindowsAppendOnlySeedDir } from '#shared/shell/command-resolution/windows-append-only-seed-dirs'
 import { stdioForWindowsInteractiveChild } from './windows-console-input'
 import {
   ACCOUNT_IMPORT_RUNTIME_CAPABILITY,
   CLAUDE_SIGN_IN_RUNTIME_CAPABILITY
-} from '../../shared/remote-runtime/protocol/account-runtime-capabilities'
+} from '#shared/remote-runtime/protocol/account-runtime-capabilities'
 import {
   type InteractiveLoginSession,
   withInteractiveLoginCleanup
@@ -42,8 +42,8 @@ import {
 import { resolveOpenCodeLoginCommand } from './opencode-account-login-command'
 import { listAgentAccounts, removeAgentAccount, selectAgentAccount } from './account-selection'
 import { readAntigravityAccountsForList } from './antigravity-account-commands'
-import type { AntigravityAccountState } from '../../shared/agent-accounts/antigravity/antigravity-account-types'
-import { errorMessage } from '../../shared/errors/error-message'
+import type { AntigravityAccountState } from '#shared/agent-accounts/antigravity/antigravity-account-types'
+import { errorMessage } from '#shared/errors/error-message'
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 
 type AccountsListSnapshot = RpcResultByMethod['accounts.list'] & {

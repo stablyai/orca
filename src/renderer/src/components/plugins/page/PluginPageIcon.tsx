@@ -1,4 +1,4 @@
-import type { PluginHostImage } from '../../../../../shared/plugins/images/plugin-image-url'
+import type { PluginHostImage } from '#shared/plugins/images/plugin-image-url'
 import type { PluginListEntry } from '../list/plugin-list-entries'
 import { PluginRowArt } from '../list/PluginRowArt'
 import { PluginImage } from '../presentation/PluginImage'

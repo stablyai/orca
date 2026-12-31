@@ -9,9 +9,9 @@ import {
 import { useStaleFileListReload } from './use-stale-file-list-reload'
 import { useEffect, useMemo, useRef, useState } from 'react'
 
-import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
-import { isQuickOpenRemoteQueryTooLarge } from '../../../../../shared/quick-open/quick-open-path-search'
-import { QUICK_OPEN_LISTING_MAX_RESULTS } from '../../../../../shared/quick-open/quick-open-listing-limits'
+import { createNonSecureContextUuid as createBrowserUuid } from '#shared/identifiers/non-secure-context-uuid'
+import { isQuickOpenRemoteQueryTooLarge } from '#shared/quick-open/quick-open-path-search'
+import { QUICK_OPEN_LISTING_MAX_RESULTS } from '#shared/quick-open/quick-open-listing-limits'
 import {
   cancelRuntimeFileList,
   listRuntimeFiles,
@@ -19,7 +19,7 @@ import {
 } from '@/runtime/files/search/runtime-file-search-client'
 import { debounceRuntimeFileRequest } from '@/runtime/files/runtime-file-request-debounce'
 import type { ExecutionHostId } from '#shared/execution-host/execution-host'
-import { errorMessage } from '../../../../../shared/errors/error-message'
+import { errorMessage } from '#shared/errors/error-message'
 import {
   cappedNameFilter,
   isRemoteFileListingNearByteLimit,

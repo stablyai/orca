@@ -16,7 +16,7 @@ import type { BotShareCandidateState } from './use-bot-share-candidate'
 import type { BotShareLink, BotShareStart, LinkRead } from './use-bot-share-link'
 
 export const BODY = 'scrollbar-sleek flex min-h-0 flex-col gap-4 overflow-y-auto px-6 pt-6'
-export const FOOT = 'mt-5 flex items-center gap-2 border-t border-border px-6 py-4'
+const FOOT = 'mt-5 flex items-center gap-2 border-t border-border px-6 py-4'
 
 export type Phase =
   | { kind: 'idle' }

@@ -42,7 +42,7 @@ export type LegacyClaim = { uploadId: string; sessionId: string; claimedAt: numb
  * permission mode, or queued text), no content says which changed last, so the original's version
  * is returned to be kept here as well.
  */
-export function legacySessionHold(
+function legacySessionHold(
   source: Database.Database,
   store: Database.Database,
   sessionId: string,
@@ -116,7 +116,7 @@ export function legacySessionHold(
  * A chat the original records but never saved history for (a draft): nothing converts, but its
  * record and claims are weighed the same way.
  */
-export function legacyRecordOnlyHold(
+function legacyRecordOnlyHold(
   source: Database.Database,
   store: Database.Database,
   sessionId: string

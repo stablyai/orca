@@ -3,8 +3,8 @@ import {
   FILE_WATCH_CHANNELS,
   FILESYSTEM_DROP_CHANNELS,
   FILESYSTEM_WATCHER_CHANNELS
-} from '../../shared/backend/backend-filesystem-ipc-channels'
-import type { BackendRuntimeCoreIpcHostParams } from '../../shared/backend/backend-runtime-contract'
+} from '#shared/backend/backend-filesystem-ipc-channels'
+import type { BackendRuntimeCoreIpcHostParams } from '#shared/backend/backend-runtime-contract'
 import { createFilesystemHandlerContext } from '../ipc/filesystem/filesystem-handler-context'
 import { registerFilesystemWriteHandlersOn } from '../ipc/filesystem/mutations/filesystem-write-ipc-registration'
 import { registerFilesystemReadAndSearchHandlersOn } from '../ipc/filesystem/reads/filesystem-read-ipc-registration'

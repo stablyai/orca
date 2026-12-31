@@ -10,7 +10,7 @@ import type { TuiIdleHookTurn } from './tui-idle-hook-lane'
 import type { PtyHookRows } from '../query/pty-hook-rows'
 import type { AgentPromptLifecycle } from '../input/agent-prompt-lifecycles'
 
-export type TuiIdleHookTurnsHost = {
+type TuiIdleHookTurnsHost = {
   getPty(ptyId: string): RuntimePtyWorktreeRecord | undefined
   getHandle(ptyId: string): string | undefined
   getRespawnedAt(ptyId: string): number | undefined

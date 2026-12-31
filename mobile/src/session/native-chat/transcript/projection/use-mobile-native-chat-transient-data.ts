@@ -5,13 +5,13 @@ import {
   buildMobileNativeChatTransientData,
   type MobileNativeChatPendingItem
 } from './mobile-native-chat-render-data'
-import type { NativeChatMessage } from '../../../../../../src/shared/native-chat/native-chat-types'
-import { orderNativeChatDisplayMessages } from '../../../../../../src/shared/native-chat/transcript/messages/native-chat-message-order'
+import type { NativeChatMessage } from '#shared/native-chat/native-chat-types'
+import { orderNativeChatDisplayMessages } from '#shared/native-chat/transcript/messages/native-chat-message-order'
 
 type Input = Parameters<typeof buildMobileNativeChatTransientData>[0]
 type Preview = { urls: readonly string[]; row: NativeChatMessage }
 type Pending = { input: MobileNativeChatPendingItem; row: NativeChatMessage }
-export type MobileNativeChatTransientProjection = {
+type MobileNativeChatTransientProjection = {
   input: Input
   previews: ReadonlyMap<NativeChatMessage, Preview>
   pending: ReadonlyMap<string, Pending>
@@ -32,7 +32,7 @@ function sameUrls(
   )
 }
 
-export function projectMobileNativeChatTransientData(
+function projectMobileNativeChatTransientData(
   input: Input,
   before?: MobileNativeChatTransientProjection
 ): MobileNativeChatTransientProjection {
@@ -74,6 +74,7 @@ export function projectMobileNativeChatTransientData(
       old.text === item.text &&
       old.sentAt === item.sentAt &&
       old.pendingSend === item.pendingSend &&
+      old.resend === item.resend &&
       sameUrls(old.images, item.images)
         ? held
         : {

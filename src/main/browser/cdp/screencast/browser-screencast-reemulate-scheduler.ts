@@ -6,7 +6,7 @@ export const VIEWPORT_APPLY_BUDGET_MS = 8_000
 
 export type BrowserScreencastReemulateSource = 'viewer' | 'clamp'
 
-export type BrowserScreencastReemulateScheduler = {
+type BrowserScreencastReemulateScheduler = {
   reemulate: (source?: BrowserScreencastReemulateSource) => Promise<void>
   getResizeAbortSignal: () => AbortSignal
   dispose: () => void

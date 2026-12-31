@@ -2,8 +2,8 @@ import { getRateLimitHttpClient } from '../../rate-limit-http-client'
 import type {
   ProviderRateLimits,
   RateLimitWindow
-} from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
-import { errorMessage } from '../../../../shared/errors/error-message'
+} from '#shared/agent-usage/rate-limits/rate-limit-types'
+import { errorMessage } from '#shared/errors/error-message'
 import { ensureElectronProxyFromEnvironment } from '../../../network/proxy-settings'
 import type { MainHttpFetchInit } from '../../../network/http-client'
 import { abortSignalWithTimeout } from '../../../lib/abort-signal-with-timeout'

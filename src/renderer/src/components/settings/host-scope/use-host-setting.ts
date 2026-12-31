@@ -10,11 +10,11 @@ import { useLocalHostRename, useSavedHostName } from '@/runtime/hosts/display/sa
 import { runtimeHostConnectionStateForEntry } from '@/runtime/hosts/connections/runtime-host-connection-state'
 import { useRuntimeHostStatusSelector } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import type { Translate } from '@/i18n/use-translate'
-import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import { isConnectedRuntimeHostState } from '../../../../../shared/remote-runtime/host-status/runtime-host-connection-state'
-import { getLocalExecutionHostLabel } from '../../../../../shared/execution-host/execution-host'
-import { errorMessage } from '../../../../../shared/errors/error-message'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
+import { isConnectedRuntimeHostState } from '#shared/remote-runtime/host-status/runtime-host-connection-state'
+import { getLocalExecutionHostLabel } from '#shared/execution-host/execution-host'
+import { errorMessage } from '#shared/errors/error-message'
 import { HOST_SETTINGS_TIMEOUT_MS, readHostSettings } from './host-settings-read'
 import {
   hostAcceptsSettingWrite,
@@ -22,7 +22,7 @@ import {
   resolveHostOwnedSetting,
   type HostOwnedSettingKey,
   type HostOwnedSettings
-} from '../../../../../shared/settings/host-owned-settings'
+} from '#shared/settings/host-owned-settings'
 
 /** `unsupported`: an older host that neither reports nor accepts the setting. */
 export type HostSetting<V> =

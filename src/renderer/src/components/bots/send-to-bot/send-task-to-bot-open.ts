@@ -2,6 +2,7 @@
 // list refresh never closes it.
 import { useSyncExternalStore } from 'react'
 import type { BotTask } from '#shared/bots/bot-task-handoff'
+import { createNonSecureContextUuid } from '#shared/identifiers/non-secure-context-uuid'
 import { createListenerSet } from '#shared/collections/listener-set'
 import type { GitHubWorkItem } from '#shared/github/work-items/work-item-types'
 import type { GitLabWorkItem } from '#shared/gitlab/gitlab-types'
@@ -40,11 +41,10 @@ export const jiraSendTarget = (
   surface: SendTaskToBotTarget['surface']
 ): SendTaskToBotTarget => ({ task: { provider: 'jira', url, identifier: key }, title, surface })
 
-/** `key` remounts the flow when the same task is sent again. */
-export type SendTaskToBotRequest = SendTaskToBotTarget & { key: number }
+/** Reuse the chat on a retry in this picker. Reopening the picker starts a separate chat. */
+export type SendTaskToBotRequest = SendTaskToBotTarget & { key: string }
 
 let request: SendTaskToBotRequest | null = null
-let opened = 0
 const listeners = createListenerSet()
 
 function publish(next: SendTaskToBotRequest | null): void {
@@ -53,8 +53,7 @@ function publish(next: SendTaskToBotRequest | null): void {
 }
 
 export function openSendTaskToBot(target: SendTaskToBotTarget): void {
-  opened += 1
-  publish({ ...target, key: opened })
+  publish({ ...target, key: createNonSecureContextUuid() })
 }
 
 export function closeSendTaskToBot(): void {

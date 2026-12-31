@@ -1,10 +1,10 @@
 import { toast } from 'sonner'
 import { hostCopyCodedText } from '@/lib/host-copy/host-copy-text'
-import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
+import { uncodedFailureToastText, readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { translate } from '@/i18n/i18n'
 import { continueRuntimeGitRebase } from '@/runtime/source-control/git/runtime-git-rebase-client'
 import type { RuntimeGitContext } from '@/runtime/source-control/git/runtime-git-client-context'
-import type { ContinueRebaseResult } from '../../../../../../shared/git/status/git-status-types'
+import type { ContinueRebaseResult } from '#shared/git/status/git-status-types'
 import type { RebaseStopReading } from '../panel/worktree-operation-store'
 import type { SourceControlWorktreeOperationState } from '../panel/use-worktree-operation-state'
 import { recordRebaseStopReading } from './orca-rebase-marker'
@@ -159,14 +159,16 @@ export async function runContinueRequest({
   } catch (error) {
     // A transport timeout leaves the host's result unknown; re-read the stop before any retry.
     operationStore.setState({ rebaseStop: null })
-    toast.error(continueFailureTitle(), {
-      description:
+    toast.error(
+      ...uncodedFailureToastText(
+        continueFailureTitle(),
         readIpcErrorDetail(error) ??
-        translate(
-          'auto.components.right.sidebar.SourceControl.continueRebaseUnconfirmed',
-          "Couldn't confirm the result. Source Control refreshed to show the current state."
-        )
-    })
+          translate(
+            'auto.components.right.sidebar.SourceControl.continueRebaseUnconfirmed',
+            "Couldn't confirm the result. Source Control refreshed to show the current state."
+          )
+      )
+    )
   } finally {
     operationStore.setState({ isAbortingOperation: false, isContinuingRebase: false })
     refresh()

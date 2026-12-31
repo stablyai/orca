@@ -1,9 +1,9 @@
 import type { PluginWorkerFactory } from './workers/worker-supervision/plugin-worker-startup'
-import type { KeybindingOverrides } from '../../shared/keybindings/types'
+import type { KeybindingOverrides } from '#shared/keybindings/types'
 import type {
   PluginBlockNotice,
   PluginKillListEntry
-} from '../../shared/plugins/catalog/plugin-kill-list'
+} from '#shared/plugins/catalog/plugin-kill-list'
 import type { PluginDesktopFrameServices } from './workers/host-api/plugin-host-method-bindings'
 import type { PluginStatusBarState } from './status-bar/plugin-status-bar-state'
 import type { PluginAppearanceService } from './appearance/plugin-appearance-service'

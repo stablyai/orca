@@ -15,6 +15,7 @@ import {
   includesComposedSearchText,
   toComposedSearchQuery
 } from '#shared/quick-open/quick-open-path-search'
+import { foldSearchText } from '#shared/locale-lowercase-index'
 import {
   getRuntimePathBasename,
   relativePathInsideRoot
@@ -46,7 +47,7 @@ export type WorktreeVisibilityListItem =
   | { kind: 'source'; key: string; source: WorktreeVisibilityListSource }
   | { kind: 'worktree'; key: string; worktree: DetectedWorktree; detail: string }
 
-export type WorktreeVisibilitySourceModel = {
+type WorktreeVisibilitySourceModel = {
   sources: WorktreeVisibilityListSource[]
   sourceKeyOf: (worktree: DetectedWorktree) => string
 }
@@ -161,7 +162,7 @@ function comparableName(value: string): string {
 }
 
 /** The path worth reading next to the name: relative to its source, empty when it only repeats the name. */
-export function getHiddenWorktreeDetail(
+function getHiddenWorktreeDetail(
   repo: Repo,
   row: WorktreeVisibilitySourceRow,
   worktree: DetectedWorktree
@@ -192,13 +193,13 @@ export function buildWorktreeVisibilityListItems({
   query: string
   frozenOrder: readonly string[] | null
 }): WorktreeVisibilityListItem[] {
-  const searchQuery = toComposedSearchQuery(query.trim())
+  const searchQuery = toComposedSearchQuery(foldSearchText(query.trim()))
   const bySource = new Map<string, DetectedWorktree[]>()
   for (const worktree of hidden) {
     if (
       searchQuery.lower &&
-      !includesComposedSearchText(worktree.displayName.toLowerCase(), searchQuery) &&
-      !includesComposedSearchText(worktree.path.toLowerCase(), searchQuery)
+      !includesComposedSearchText(foldSearchText(worktree.displayName), searchQuery) &&
+      !includesComposedSearchText(foldSearchText(worktree.path), searchQuery)
     ) {
       continue
     }

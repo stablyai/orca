@@ -651,14 +651,52 @@ describe('a planned move whose saved state can not all be exported', () => {
     })
   })
 
-  it('refuses the whole move when two projects that fit alone are too large together', async () => {
-    const { state, exportManifest, run } = setup(['a', 'b'])
-    state.automations = ['a', 'b'].map((id) => ({
+  it('splits projects too large together into moves that take each exactly once', async () => {
+    // 'c' and 'b' hold nested workspaces, so they never part; 'e' is too large by itself.
+    const ids = ['a', 'b', 'c', 'd', 'e', 'f', 'g']
+    const { state, run } = setup(ids, ['notes'])
+    const kilobytes = { a: 300, b: 200, c: 300, d: 100, e: 800, f: 300, g: 100 }
+    state.automations = Object.entries(kilobytes).map(([id, size]) => ({
+      ...automation(`auto-${id}`, id),
+      prompt: 'x'.repeat(size * 1024)
+    }))
+    const moves: string[][] = []
+    let left: Pick<WslMovePlan, 'repoIds' | 'folderWorkspaceIds'> = {
+      repoIds: ids,
+      folderWorkspaceIds: ['notes']
+    }
+    const refused = { outcome: 'refused', code: 'wsl_move_manifest_too_large' }
+    while (moves.length < ids.length) {
+      const result = await run(left)
+      if ('outcome' in result) {
+        expect(result).toMatchObject(refused)
+        break
+      }
+      const { plan, exported } = result
+      expect(exported.manifest.source).toMatchObject({
+        scopeRepoIds: plan.repoIds,
+        scopeFolderWorkspaceIds: plan.folderWorkspaceIds
+      })
+      moves.push([...plan.repoIds, ...plan.folderWorkspaceIds])
+      const later = (kind: 'repo' | 'folder') =>
+        (plan.later ?? []).flatMap((ref) => (ref.kind === kind ? [ref.id] : []))
+      left = { repoIds: later('repo'), folderWorkspaceIds: later('folder') }
+    }
+    expect(moves).toEqual([['a'], ['b', 'c', 'd'], ['f', 'g', 'notes']])
+    expect(left).toEqual({ repoIds: ['e'], folderWorkspaceIds: [] })
+    // Ticked ones are named for the user to untick, never quietly left.
+    expect(await run({ repoIds: ['a', 'c', 'f'] }, { repoIds: ['a', 'c', 'f'] })).toMatchObject(
+      refused
+    )
+    // One that can't move at all takes no room from the ones behind it.
+    state.automations = ['a', 'd', 'f'].map((id) => ({
       ...automation(`auto-${id}`, id),
       prompt: 'x'.repeat(400 * 1024)
     }))
-    expect(await run()).toMatchObject({ outcome: 'refused', code: 'wsl_move_manifest_too_large' })
-    expect(exportManifest).toHaveBeenCalledTimes(1)
+    state.automations.push(automation('blocked', 'a', false))
+    expect(await run({ repoIds: ['a', 'd', 'f'], folderWorkspaceIds: [] })).toMatchObject({
+      plan: { repoIds: ['d'], later: [{ id: 'a' }, { id: 'f' }] }
+    })
   })
 
   it('signs the runs it leaves out of the manifest, and keeps them inline for an older host', async () => {

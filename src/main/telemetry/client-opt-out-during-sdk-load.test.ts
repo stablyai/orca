@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { gunzipSync } from 'node:zlib'
-import { getDefaultSettings } from '../../shared/orca-profiles/constants'
-import type { GlobalSettings } from '../../shared/settings/global-settings-types'
+import { getDefaultSettings } from '#shared/orca-profiles/constants'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import type { Store } from '../persistence/loading-store/store'
 import type * as LinuxPlatformPropsModule from './linux-platform-props'
 import type { LinuxAppOpenedProps } from './linux-platform-props'
@@ -32,7 +32,7 @@ vi.mock('./linux-platform-props', async (importOriginal) => {
   }
 })
 
-vi.mock('../../shared/app-lifecycle/app-environment', () => ({
+vi.mock('#shared/app-lifecycle/app-environment', () => ({
   getAppEnvironment: () => ({ getVersion: () => '1.5.0' }),
   hasAppEnvironment: () => true
 }))

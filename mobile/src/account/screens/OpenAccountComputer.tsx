@@ -159,6 +159,7 @@ export function OpenAccountComputer({
       ) : (
         <MobileStateView
           loading
+          onRetry={retry}
           title={
             name
               ? t('accounts.screen.connectingTo', 'Connecting to {{name}}…', { name })

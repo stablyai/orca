@@ -3,7 +3,7 @@
 /** Crash-report breadcrumb name these crumbs are mirrored under. */
 export const TERMINAL_WEBGL_DIAGNOSTIC_BREADCRUMB = 'terminal_webgl_diagnostic'
 
-export type WebglDiagnosticRecorder = (
+type WebglDiagnosticRecorder = (
   kind: string,
   detail?: Record<string, string | number | boolean | null>
 ) => void

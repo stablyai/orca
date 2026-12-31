@@ -9,19 +9,19 @@ import { Input } from '../../ui/input'
 import { useTranslate } from '@/i18n/use-translate'
 import { appStoreActions } from '@/store/actions'
 
-export type KagiSessionLinkDraftState = {
+type KagiSessionLinkDraftState = {
   persisted: string
   value: string
 }
 
-export function createKagiSessionLinkDraftState(persisted: string): KagiSessionLinkDraftState {
+function createKagiSessionLinkDraftState(persisted: string): KagiSessionLinkDraftState {
   return {
     persisted,
     value: persisted
   }
 }
 
-export function resolveKagiSessionLinkDraftState(
+function resolveKagiSessionLinkDraftState(
   state: KagiSessionLinkDraftState,
   persisted: string
 ): KagiSessionLinkDraftState {

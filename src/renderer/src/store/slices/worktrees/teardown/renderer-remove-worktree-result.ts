@@ -1,5 +1,5 @@
-import type { PreservedBranchCleanup } from '../../../../../../shared/git/branches/preserved-branch-cleanup'
-import type { RemoveWorktreeResult } from '../../../../../../shared/worktree/create-types'
+import type { PreservedBranchCleanup } from '#shared/git/branches/preserved-branch-cleanup'
+import type { RemoveWorktreeResult } from '#shared/worktree/create-types'
 
 /** Preserved branches carry owner host so later force-delete targets the right multi-host repo. */
 export type RendererRemoveWorktreeResult = Omit<RemoveWorktreeResult, 'preservedBranch'> & {

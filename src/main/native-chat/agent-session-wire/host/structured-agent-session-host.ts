@@ -1,3 +1,4 @@
+import type { ChatMoveCut } from '#shared/native-chat/chat-move-reason'
 import * as usageLimit from '../recovery/structured-agent-session-host-background'
 import { createStructuredAgentSessionConversationReads } from './structured-agent-session-conversation-reads'
 import { createStructuredAgentSessionHostContexts } from './structured-agent-session-host-contexts'
@@ -29,11 +30,20 @@ import { assessUpdateChats } from '../termination/structured-agent-session-updat
 import { rewindCheckpointsAsMovedChat } from '../../checkpoints/rewind-checkpoint-moved-chat'
 import { createStructuredAgentSessionRewindCheckpoints as createCheckpoints } from '../../checkpoints/rewind-checkpoint-host'
 
+import { stopForMove, continueAfterMove } from './structured-agent-session-chat-move'
 import { moveAccount, type AccountMove } from './structured-agent-session-manual-account-move'
 import { firstStartFellBackToAsk } from '../startup/structured-agent-session-refused-auto-fallback'
 
 /** Callers use `reads`, `tabs`, `queued` and `mutations` directly; only private collaborators are forwarded. */
 export class StructuredAgentSessionHost {
+  stopForMove(sessionId: string, moveId: string) {
+    return stopForMove(this.collaborators(), sessionId, moveId)
+  }
+
+  continueAfterMove(sessionId: string, cut: ChatMoveCut | null, destination: 'here' | 'there') {
+    return continueAfterMove(this, this.collaborators(), sessionId, cut, destination)
+  }
+
   moveAccount = (input: AccountMove) => moveAccount(this, this.collaborators(), input)
   private readonly conversationCommands = new CommandController(() => this.mutationContext(), this)
   private readonly sessions = createStructuredAgentSessionPublicationWiring({

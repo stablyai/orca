@@ -11,7 +11,7 @@ import { findKnownWorktreeById } from '@/store/slices/worktrees/listing/detected
 import { useAppStoreFields } from '@/store/use-app-store-keys'
 import { HtmlDocPreview } from './HtmlDocPreview'
 import type { BrowserChromeShortcutScope } from '../describe-page/browser-page-types'
-import type { BrowserPage } from '../../../../../shared/browser/workspaces/browser-workspace-types'
+import type { BrowserPage } from '#shared/browser/workspaces/browser-workspace-types'
 
 /** Document previews replace the whole URL pane because document state supplies chrome, history and identity. */
 export function WorkspaceDocPagePane({

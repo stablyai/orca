@@ -2,7 +2,7 @@ import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import type { ProjectGroupImportProjectResult } from '#shared/project/groups/project-group-types'
 
-export function nestedImportFailureDescription(
+function nestedImportFailureDescription(
   failure: ProjectGroupImportProjectResult | undefined
 ): string | undefined {
   if (!failure?.errorCode) {

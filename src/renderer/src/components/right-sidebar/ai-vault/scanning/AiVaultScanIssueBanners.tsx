@@ -5,7 +5,6 @@ import type { AiVaultListResult, AiVaultScanIssue } from '#shared/ai-vault/contr
 import {
   aiVaultScanNoticeIssues,
   aiVaultScanNoticeKey,
-  blockingAiVaultScanIssue,
   skippedAiVaultTranscriptIssues
 } from '#shared/ai-vault/scanning/ai-vault-scan-issue-state'
 import { Button } from '@/components/ui/button'
@@ -32,6 +31,7 @@ function skippedTranscriptReasons(skipped: readonly AiVaultScanIssue[]): string[
   return [...reasons]
 }
 
+// A failure that blocks the whole list is shown in the list's place, not here.
 // Coded scanner copy is translated; other scanner-authored messages carry host/path details verbatim.
 export function AiVaultScanIssueBanners({
   scanResult
@@ -44,11 +44,6 @@ export function AiVaultScanIssueBanners({
     dismissedNoticeKeys.add(key)
     setDismissVersion((v) => v + 1)
   }
-
-  const blocking = blockingAiVaultScanIssue(scanResult)
-  const blockingKey = blocking ? aiVaultScanNoticeKey(blocking) : null
-  const visibleBlocking =
-    blocking && blockingKey && !dismissedNoticeKeys.has(blockingKey) ? blocking : null
 
   const skipped = skippedAiVaultTranscriptIssues(scanResult)
   const reasons = skippedTranscriptReasons(skipped)
@@ -63,20 +58,6 @@ export function AiVaultScanIssueBanners({
 
   return (
     <>
-      {visibleBlocking && blockingKey ? (
-        <div className="flex items-start gap-2 border-b border-sidebar-border px-3 py-2 text-xs text-destructive wrap-anywhere">
-          <span className="min-w-0 flex-1">{aiVaultScanIssueDisplayText(visibleBlocking)}</span>
-          <Button
-            variant="ghost-destructive"
-            size="icon-xs"
-            className="size-5 shrink-0"
-            onClick={() => dismiss(blockingKey)}
-            aria-label={closeLabel}
-          >
-            <X className="size-3" />
-          </Button>
-        </div>
-      ) : null}
       {hasNoticeRows ? (
         // Why bounded: host and scope notices can outgrow the panel and hide the list.
         <div

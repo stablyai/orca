@@ -1,12 +1,9 @@
 import { useState, useCallback, useMemo, useSyncExternalStore, type SetStateAction } from 'react'
-import type { Repo } from '../../../../../../shared/repository/repo-types'
+import type { Repo } from '#shared/repository/repo-types'
 import { appStoreActions } from '@/store/actions'
-import type { GitHubWorkItem } from '../../../../../../shared/github/work-items/work-item-types'
-import {
-  limitWorkItems,
-  sortWorkItemsByRecency
-} from '../../../../../../shared/work-items/work-item-order'
-import { stripRepoQualifiers } from '../../../../../../shared/work-items/task-query'
+import type { GitHubWorkItem } from '#shared/github/work-items/work-item-types'
+import { limitWorkItems, sortWorkItemsByRecency } from '#shared/work-items/work-item-order'
+import { stripRepoQualifiers } from '#shared/work-items/task-query'
 import type { GitHubSourceCollections } from '@/store/github/sources/source-collections'
 import { githubCollectionScope } from '@/store/github/sources/source-preference-ownership'
 import { getTaskPageRepoSourceContext } from '../../../../lib/work-items/task-repo-source-context'

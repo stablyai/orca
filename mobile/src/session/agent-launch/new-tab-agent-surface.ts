@@ -1,9 +1,9 @@
 import {
   nativeChatPreferenceFor,
   type NativeChatDefaultSettings
-} from '../../../../src/shared/agent-launch/choices/structured-native-chat-launch-route'
-import type { TuiAgent } from '../../../../src/shared/agent-launch/catalog/tui-agent'
-import type { AgentLaunchSurface } from '../../../../src/shared/agent-launch/contracts/agent-launch-surface'
+} from '#shared/agent-launch/choices/structured-native-chat-launch-route'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
+import type { AgentLaunchSurface } from '#shared/agent-launch/contracts/agent-launch-surface'
 
 export type NewTabAgentSurfaces = {
   /** The switch's segment; none when the host's own choice differs between the listed agents. */

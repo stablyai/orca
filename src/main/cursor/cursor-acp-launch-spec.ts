@@ -5,9 +5,9 @@ import { readCursorModelCatalog } from '../acp/acp-dialects/cursor-model-catalog
 import { directoryAccountBinding } from '../acp/launch/acp-account-binding'
 import { cursorMinimumVersion } from '../acp/launch/acp-minimum-versions'
 import { deliverCursorInstructions } from '../acp/launch/acp-instructions'
-import { agentSessionSetupFor } from '../../shared/agent-session/lifecycle/launch/agent-session-setup-commands'
-import { deleteEnvKeys } from '../../shared/runtime/install-sibling-require'
-import { readEnvironmentVariable } from '../../shared/shell/launch/environment-overlay'
+import { agentSessionSetupFor } from '#shared/agent-session/lifecycle/launch/agent-session-setup-commands'
+import { deleteEnvKeys } from '#shared/runtime/install-sibling-require'
+import { readEnvironmentVariable } from '#shared/shell/launch/environment-overlay'
 import type { StructuredAgentSessionHistory } from '../native-chat/conversation-adoption/structured-agent-cli-conversations'
 
 // `--resume <id>` reads the terminal store; it cannot open a chat's ACP session.

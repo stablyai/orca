@@ -3,12 +3,12 @@ import {
   KEPT_PROMPT_VIEWS,
   useNativeChatViewState
 } from '../pane/ownership/native-chat-view-memory'
-import type { ChatApproval } from '../../../../../shared/native-chat/input/native-chat-interactive-prompt'
+import type { ChatApproval } from '#shared/native-chat/input/native-chat-interactive-prompt'
 import {
   readNativeChatApprovalChange,
   type NativeChatApprovalChange
 } from '#shared/native-chat/input/native-chat-approval-change'
-import { readShellApprovalDetail } from '../../../../../shared/agent-session/requests/prompts/agent-session-approval-shell-detail'
+import { readShellApprovalDetail } from '#shared/agent-session/requests/prompts/agent-session-approval-shell-detail'
 
 /** A quiet approval's clamped detail: a shell call's command, its other arguments, and whether Details shows. */
 export function useNativeChatApprovalQuietDetail(

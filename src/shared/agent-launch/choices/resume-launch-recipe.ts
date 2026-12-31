@@ -1,3 +1,4 @@
+import { isAccountOnlyLaunchConfig } from '../../agent-session/lifecycle/resume/agent-resume-record-from-status'
 import type {
   AgentProviderSessionMetadata,
   SleepingAgentLaunchConfig
@@ -35,12 +36,12 @@ export function resolveResumeLaunchRecipe(
   providerSession: AgentProviderSessionMetadata | null | undefined,
   settings: ConfiguredAgentEnv
 ): SleepingAgentLaunchConfig {
-  if (!launchConfig) {
+  if (!launchConfig || isAccountOnlyLaunchConfig(launchConfig)) {
     // Why Claude only: its hooks are the ones that report a root agent's permission mode.
     const bypass = agent === 'claude' && providerSession?.permissionMode === 'bypassPermissions'
     return {
       agentArgs: bypass ? CLAUDE_BYPASS_ARGS : '',
-      agentEnv: configuredConnectionEnv(agent, settings)
+      agentEnv: { ...configuredConnectionEnv(agent, settings), ...launchConfig?.agentEnv }
     }
   }
   return {

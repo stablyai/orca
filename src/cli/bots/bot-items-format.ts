@@ -55,7 +55,7 @@ export function formatBotItemWrite(view: BotItemWriteView): string {
     [
       `item ${item.number}`,
       STATUS_WORDS[item.status],
-      ...(item.madeBy && item.owner.botId !== item.madeBy.botId
+      ...(view.otherBotOwner || (item.madeBy && item.owner.botId !== item.madeBy.botId)
         ? [`for ${item.owner.name ?? item.owner.botId}`]
         : []),
       ...(item.assignee?.kind === 'owner' ? ['assigned to owner'] : []),
@@ -127,6 +127,12 @@ function snoozedUntil(item: BotItem, now: number): string | null {
     : null
 }
 
+/** The first question; `text` opens with the context when the ask has one. */
+function askLine({ text, decisions = [] }: NonNullable<BotItem['question']>): string {
+  const first = decisions[0]?.question ?? text
+  return `${decisions.length > 1 ? '1. ' : ''}${first.split('\n')[0]}`
+}
+
 export function formatBotItemRow(item: BotItem, now: number): string {
   const what = [
     titleLine(item),
@@ -135,7 +141,7 @@ export function formatBotItemRow(item: BotItem, now: number): string {
   ].join(' · ')
   const until = snoozedUntil(item, now)
   const snoozed = until ? `\n    snoozed ${snoozedWords(until)}` : ''
-  const question = item.question ? `\n    asks: ${item.question.text.split('\n')[0]}` : ''
+  const question = item.question ? `\n    asks: ${askLine(item.question)}` : ''
   const wait = item.wait ? `\n    waits on: ${item.wait.text}` : ''
   return `${item.number}  ${STATUS_WORDS[item.status]}  ${what}  ${chatWords(item)}  ${age(item.updatedAt, now)}${snoozed}${question}${wait}`
 }
