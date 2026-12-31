@@ -10,7 +10,7 @@ import type {
   WindowsProcessTreeSnapshot
 } from './windows-process-tree-identity'
 
-export type WindowsTreeSnapshotFailureReason =
+type WindowsTreeSnapshotFailureReason =
   | 'table-unreadable'
   | 'root-pid-reused'
   | 'ambiguous-descendant'

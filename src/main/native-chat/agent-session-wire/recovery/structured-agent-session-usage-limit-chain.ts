@@ -81,6 +81,8 @@ export type NoSubscriptionStop = { limitedAccountId?: string }
  *  ran its turn, which names the account it hit. */
 export type HostUsageLimitCut = NativeChatUsageLimitCut & {
   chain: number
+  /** A timed retry uses the last quota for admission but still owes the original request. */
+  replyTurnItemId?: string
   retryStoppedCommands?: true
   refused?: (AgentSessionUsageLimit & { id: string | null; turnEndedAt: number })[]
   fence?: number
@@ -92,6 +94,18 @@ export type HostUsageLimitCut = NativeChatUsageLimitCut & {
   signedOut?: HostUsageLimitFailedContinue
   /** True when the saved failure detail names a per-model Codex limit. */
   codexModelLimit?: true
+}
+
+export const usageLimitReplyTurns = (
+  cut: Pick<HostUsageLimitCut, 'turnItemId' | 'signedOut' | 'replyTurnItemId'>
+) => ({
+  turnId: cut.replyTurnItemId ?? cut.turnItemId,
+  failedTurnId: cut.replyTurnItemId ? cut.turnItemId : cut.signedOut?.turnItemId
+})
+
+export function matchesUsageLimitReply(cut: HostUsageLimitCut, turnItemId: string) {
+  const { turnId, failedTurnId } = usageLimitReplyTurns(cut)
+  return turnId === turnItemId || failedTurnId === turnItemId
 }
 
 export function hostContinueRejectionCause(
