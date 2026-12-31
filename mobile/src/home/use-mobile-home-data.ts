@@ -92,29 +92,44 @@ function adoptHostCatalogState(
 ): HostCatalogRead {
   const catalog =
     previous === null ? read.catalog : replaceEqualDeep(previous.catalog, read.catalog)
+  const pairedHostIds =
+    previous !== null &&
+    previous.pairedHostIds.length === read.pairedHostIds.length &&
+    previous.pairedHostIds.every((id, index) => id === read.pairedHostIds[index])
+      ? previous.pairedHostIds
+      : read.pairedHostIds
   if (
     previous !== null &&
     previous.authoritative === read.authoritative &&
-    catalog === previous.catalog
+    catalog === previous.catalog &&
+    pairedHostIds === previous.pairedHostIds
   ) {
     return previous
   }
-  return { catalog, authoritative: read.authoritative }
+  return { catalog, authoritative: read.authoritative, pairedHostIds }
 }
 
 const EMPTY_ACTIVITY_BOT_SELECTION: readonly string[] = []
 
 function usePruneActivityBotFilter(input: {
   hostCatalogAuthoritative: boolean
+  pairedHostIds: readonly string[]
   hostCatalog: readonly { id: string; lastKnownInstallationId?: string }[]
   bots: HomeBots
   hostStates: Readonly<Record<string, ConnectionState>>
   unreachableHosts: ReadonlySet<string>
   selectedKeys?: readonly string[]
 }): void {
-  const { hostCatalogAuthoritative, hostCatalog, bots, hostStates, unreachableHosts } = input
+  const {
+    hostCatalogAuthoritative,
+    pairedHostIds: pairedHostIdsList,
+    hostCatalog,
+    bots,
+    hostStates,
+    unreachableHosts
+  } = input
   const selectedKeys = input.selectedKeys ?? EMPTY_ACTIVITY_BOT_SELECTION
-  const pairedHostIds = useMemo(() => new Set(hostCatalog.map((host) => host.id)), [hostCatalog])
+  const pairedHostIds = useMemo(() => new Set(pairedHostIdsList), [pairedHostIdsList])
   const pairedHostByInstallation = useMemo(() => {
     const byInstallation = new Map<string, string>()
     for (const entry of bots.computers) {
@@ -404,6 +419,7 @@ export function useMobileHomeData(options?: {
   })
   usePruneActivityBotFilter({
     hostCatalogAuthoritative: hostCatalogPruneAuthoritative,
+    pairedHostIds: loadedHostCatalog?.pairedHostIds ?? EMPTY_ACTIVITY_BOT_SELECTION,
     hostCatalog,
     bots,
     hostStates,

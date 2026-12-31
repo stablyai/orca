@@ -54,6 +54,8 @@ export type HostCatalogEntry = Omit<HostProfile, 'deviceToken'> & {
 export type HostCatalogRead = {
   catalog: HostCatalogEntry[]
   authoritative: boolean
+  /** Stored pairing membership before display filtering (e.g. account 30-day hiding). */
+  pairedHostIds: readonly string[]
 }
 
 // Salvage unknown/empty platform values independently so persisting them cannot drop the paired host.

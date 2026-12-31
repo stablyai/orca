@@ -170,7 +170,8 @@ describe('host-store cold-start catalog loading', () => {
     dropSharedHostListLoad()
     await expect(loadHostCatalogWithAuthority()).resolves.toEqual({
       catalog: [],
-      authoritative: false
+      authoritative: false,
+      pairedHostIds: []
     })
 
     accountRead.loaded = true
@@ -179,12 +180,14 @@ describe('host-store cold-start catalog loading', () => {
     const resolved = await loadHostCatalogWithAuthority()
     expect(resolved.authoritative).toBe(true)
     expect(resolved.catalog.map(({ id }) => id)).toEqual(['host-signin'])
+    expect(resolved.pairedHostIds).toEqual(['host-signin'])
 
     accountRead.loaded = false
     accountRead.signInKey = undefined
     await expect(rereadHostCatalogWithAuthority()).resolves.toEqual({
       catalog: [],
-      authoritative: false
+      authoritative: false,
+      pairedHostIds: []
     })
     accountRead.loaded = true
     accountRead.signInKey = 'signin-a'
@@ -196,7 +199,8 @@ describe('host-store cold-start catalog loading', () => {
     dropSharedHostListLoad()
     await expect(loadHostCatalogWithAuthority()).resolves.toEqual({
       catalog: [],
-      authoritative: false
+      authoritative: false,
+      pairedHostIds: []
     })
 
     await writeStoredHostProfiles([
@@ -243,6 +247,7 @@ describe('host-store cold-start catalog loading', () => {
     const partial = await loadHostCatalogWithAuthority()
     expect(partial.catalog.map(({ id }) => id)).toEqual(['host-valid'])
     expect(partial.authoritative).toBe(false)
+    expect(partial.pairedHostIds).toEqual(['host-valid'])
     await expect(loadHostCatalog()).resolves.toHaveLength(1)
   })
 })

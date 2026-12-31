@@ -146,6 +146,7 @@ export function useAppPageFacts(
         focused,
         computers: catalog?.map((entry) => appComputer(entry, canRemove(entry, account))) ?? null,
         computersAuthoritative: catalogAuthoritative,
+        computersPairedHostIds: stored?.map(({ id }) => id) ?? null,
         disconnected: (catalog ?? []).flatMap(({ id }) =>
           connections.getExistingClient(id) === null &&
           connections.getKnownState(id) === 'disconnected'
@@ -171,6 +172,7 @@ export function useAppPageFacts(
       returns,
       sent,
       settings,
+      stored,
       version
     ]
   )

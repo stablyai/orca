@@ -119,9 +119,12 @@ export async function loadHostCatalogWithAuthority(): Promise<HostCatalogRead> {
   const catalog = appCatalog()
   if (catalog !== null) {
     const computers = readPageComputers()
+    const facts = computers?.facts()
+    const pairedHostIds = facts?.computersPairedHostIds
     return {
       catalog,
-      authoritative: computers !== null && computers.facts().computersAuthoritative === true
+      authoritative: facts?.computersAuthoritative === true && pairedHostIds != null,
+      pairedHostIds: pairedHostIds ?? []
     }
   }
   return {
@@ -130,7 +133,8 @@ export async function loadHostCatalogWithAuthority(): Promise<HostCatalogRead> {
       credentialStatus: 'ready' as const,
       profile
     })),
-    authoritative: false
+    authoritative: false,
+    pairedHostIds: []
   }
 }
 
@@ -145,7 +149,7 @@ export async function rereadHostCatalogWithAuthority(): Promise<HostCatalogRead>
     throw new Error('the paired computers could not be read')
   }
   // The reread response precedes the app's authority-bearing facts update.
-  return { catalog: listed.map(appComputerEntry), authoritative: false }
+  return { catalog: listed.map(appComputerEntry), authoritative: false, pairedHostIds: [] }
 }
 
 export async function rereadHostCatalog(): Promise<HostCatalogEntry[]> {

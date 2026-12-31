@@ -59,7 +59,11 @@ export const loadHostCatalog = async (): Promise<HostCatalogEntry[]> =>
   (await loadHostListSnapshot()).catalog
 export const loadHostCatalogWithAuthority = async (): Promise<HostCatalogRead> => {
   const snapshot = await loadHostListSnapshot()
-  return { catalog: snapshot.catalog, authoritative: snapshot.catalogAuthoritative }
+  return {
+    catalog: snapshot.catalog,
+    authoritative: snapshot.catalogAuthoritative,
+    pairedHostIds: snapshot.catalog.map(({ id }) => id)
+  }
 }
 /** A page's own copy must ask the app first; here every load reads them. */
 export const rereadHostCatalog = loadHostCatalog
