@@ -27704,7 +27704,6 @@
         "starterFeedback": "反馈跟踪",
         "moreTemplates": "更多模板",
         "templateReadError": "无法读取模板。",
-        "templatesTitle": "模板",
         "templatesDescription": "选择要插入的 Markdown 模板。"
       }
     },

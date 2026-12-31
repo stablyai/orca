@@ -1,7 +1,9 @@
 // @vitest-environment happy-dom
 import { Editor } from '@tiptap/core'
+import { cleanup, fireEvent, render } from '@testing-library/react'
 import { undoDepth } from '@tiptap/pm/history'
 import { TextSelection } from '@tiptap/pm/state'
+import { createElement } from 'react'
 import { describe, expect, it, vi } from 'vitest'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '#shared/workspace/identity/floating-workspace-id'
 import { createRichMarkdownEditorCodec } from '../document/rich-markdown-source-transport'
@@ -12,6 +14,7 @@ import {
   isEmptyPageBodyForStarters
 } from '../schema/rich-markdown-placeholder'
 import {
+  RichMarkdownPageStarters,
   canApplyRichMarkdownPageStarter,
   resolveRichMarkdownPageTemplateRoot
 } from './RichMarkdownPageStarters'
@@ -403,6 +406,51 @@ describe('RichMarkdownPageTitle and starter templates', () => {
       expect(firstBodyCell?.type).toBe(TABLE_CELL_CHECKBOX_NODE)
       expect(firstBodyCell?.attrs?.checked).toBe(false)
     } finally {
+      editor.destroy()
+    }
+  })
+
+  it('previews a starter only after its hover fill ends, never after an early leave, and writes only on click', () => {
+    const { editor, codec } = createPageEditor(true)
+    const { container } = render(
+      createElement(RichMarkdownPageStarters, {
+        editor,
+        codec,
+        visible: true,
+        owner: { fileId: 'f', filePath: 'untitled.md', worktreeId: 'w', worktreeRoot: null },
+        flushPendingSerialization: () => true
+      })
+    )
+    const button = (id: string) => container.querySelector(`[data-page-starter="${id}"]`)!
+    const state = () => [
+      container
+        .querySelector('[data-page-starter-preview]')
+        ?.getAttribute('data-page-starter-preview'),
+      container.querySelector('[data-preview="fill"]')?.getAttribute('data-page-starter')
+    ]
+    try {
+      fireEvent.mouseEnter(button('todo'))
+      expect(state()).toEqual([undefined, 'todo'])
+      fireEvent.mouseLeave(button('todo'))
+      fireEvent.animationEnd(button('todo'))
+      expect(state()).toEqual([undefined, undefined])
+
+      fireEvent.mouseEnter(button('todo'))
+      fireEvent.animationEnd(button('todo'))
+      expect(state()).toEqual(['todo', undefined])
+      fireEvent.mouseLeave(button('todo'), { relatedTarget: button('todo').parentElement })
+      fireEvent.mouseEnter(button('weekly-update'))
+      expect(state()).toEqual(['weekly-update', undefined])
+      fireEvent.mouseLeave(button('todo').parentElement!)
+      expect(state()).toEqual([undefined, undefined])
+
+      fireEvent.focus(button('feedback-tracker'))
+      expect(state()).toEqual(['feedback-tracker', undefined])
+      expect(editor.getMarkdown()).toBe('')
+      fireEvent.click(button('todo'))
+      expect(editor.getMarkdown()).toContain('- [ ] Run propulsion test')
+    } finally {
+      cleanup()
       editor.destroy()
     }
   })

@@ -229,7 +229,7 @@ export function RichMarkdownEditorSurface({
         onFocusLeave={onFocusLeave}
         scrollContainerRef={scrollContainerRef}
         reviewRailExpanded={reviewRailExpanded}
-        hasPageStarters={Boolean(pageStartersSlot && hasPageStarters)}
+        hasPageStarters={hasPageStarters}
         annotationPopoverFrom={annotationPopover?.from}
       >
         <RichMarkdownToolbar
@@ -246,13 +246,12 @@ export function RichMarkdownEditorSurface({
             className="relative h-full overflow-auto scrollbar-editor has-[.katex]:translate-0 [overflow-anchor:none]"
             onMouseDown={(event) => {
               focusRichMarkdownEditorFromSearch(event.nativeEvent, editor?.view ?? null)
-              const hasStarters = Boolean(pageStartersSlot && hasPageStarters)
-              if (!shouldFocusEmptyEditorFromSurfaceClick(event, editor, hasStarters)) {
+              if (!shouldFocusEmptyEditorFromSurfaceClick(event, editor, hasPageStarters)) {
                 return
               }
               // Blank notes have no native caret line box; still allow clicking empty document space to focus.
               event.preventDefault()
-              editor?.commands.focus(hasStarters ? undefined : 'start')
+              editor?.commands.focus(hasPageStarters ? undefined : 'start')
             }}
           >
             <EditorContent className="h-full rich-markdown-editor-content" editor={editor} />

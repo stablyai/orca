@@ -585,15 +585,10 @@
   color: var(--muted-foreground);
 }
 
-.rich-markdown-editor p.is-body-empty {
+.rich-markdown-editor p.is-body-empty:not(.is-caret) {
   height: 0;
   margin: 0;
   overflow: hidden;
-}
-.rich-markdown-editor p.is-body-empty.is-caret {
-  height: auto;
-  margin: 0.75em 0;
-  overflow: visible;
 }
 .rich-markdown-editor-shell.has-rich-markdown-page-starters
   :is(.rich-markdown-editor-content, .rich-markdown-editor) {
@@ -601,25 +596,33 @@
   min-height: auto;
   padding-bottom: 0;
 }
-/* Why: padding-top keeps the 12px gap constant whether or not a trailing p.is-body-empty blocks margin collapse. */
-.rich-markdown-page-starters {
-  padding-top: 12px;
-  padding-bottom: 96px;
-  user-select: none;
+.rich-markdown-page-starters [data-preview='fill']::before {
+  position: absolute;
+  inset: -1px;
+  z-index: -1;
+  content: '';
+  background: color-mix(in srgb, var(--foreground) 12%, transparent);
+  clip-path: inset(0 round 999px);
+  animation: rich-markdown-page-starter-fill 500ms linear;
 }
-.rich-markdown-page-starters-row {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin: 0 0 12px;
+@keyframes rich-markdown-page-starter-fill {
+  from {
+    clip-path: inset(0 100% 0 0 round 999px);
+  }
 }
-.rich-markdown-editor-shell .rich-markdown-editor.rich-markdown-page-starter-preview {
-  padding: 0;
-  opacity: 0.5;
-  pointer-events: none;
+.rich-markdown-page-starter-word {
+  --word-ink: color-mix(in srgb, var(--callout-note) 55%, var(--muted-foreground));
+  animation: rich-markdown-page-starter-word 400ms ease-out both;
 }
-.rich-markdown-editor-shell .rich-markdown-page-starter-preview > :first-child {
-  margin-top: 1.1em;
+@keyframes rich-markdown-page-starter-word {
+  0% {
+    opacity: 0;
+    color: var(--word-ink);
+  }
+  15% {
+    opacity: 0.55;
+    color: var(--word-ink);
+  }
 }
 
 .rich-markdown-editor summary.is-empty::before {
@@ -946,7 +949,8 @@
 }
 
 .rich-markdown-editor table {
-  width: 100%;
+  width: auto;
+  max-width: 100%;
   margin: 1em 0;
   border-collapse: collapse;
   font-size: 0.95em;
@@ -955,7 +959,7 @@
 
 .rich-markdown-editor th,
 .rich-markdown-editor td {
-  padding: 8px 14px;
+  padding: 6px 12px;
   border: 1px solid var(--border);
   text-align: left;
   vertical-align: top;
@@ -974,9 +978,19 @@
   background: color-mix(in srgb, var(--foreground) 4%, transparent);
 }
 
-/* Tiptap emits tbody with a th-only first row; stripe odd rows to start after the header. */
-.rich-markdown-editor tr:nth-child(odd) td {
-  background: color-mix(in srgb, var(--foreground) 1.5%, transparent);
+/* Asks for an even column width that narrow panes can still shrink; ::after is the cell selection overlay. */
+.rich-markdown-editor th::before {
+  display: grid;
+  grid-template-columns: minmax(0, 156px);
+  content: '';
+}
+
+.rich-markdown-editor :is(th, td) > :first-child {
+  margin-top: 0;
+}
+
+.rich-markdown-editor :is(th, td) > :last-child {
+  margin-bottom: 0;
 }
 
 .rich-markdown-editor .selectedCell {

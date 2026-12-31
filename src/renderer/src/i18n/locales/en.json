@@ -1246,7 +1246,6 @@
         "starterFeedback": "Feedback tracker",
         "moreTemplates": "More templates",
         "templateReadError": "Couldn't read template.",
-        "templatesTitle": "Templates",
         "templatesDescription": "Choose a Markdown template to insert."
       }
     },

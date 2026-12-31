@@ -1,11 +1,13 @@
 import { createDocument, type Editor, type JSONContent } from '@tiptap/core'
 import { closeHistory } from '@tiptap/pm/history'
+import { DOMSerializer } from '@tiptap/pm/model'
 import { TextSelection } from '@tiptap/pm/state'
 import { extractFrontMatter } from '#shared/markdown/markdown-front-matter'
 import { markdownPlainText } from '#shared/markdown/markdown-plain-text'
 import { encodeLoadedMarkdownForRichEditor } from '../raw-source/raw-markdown-html'
 import { fillEmptyListItems } from '../schema/rich-markdown-normalize'
 import type { RichMarkdownEditorCodec } from '../document/rich-markdown-source-transport'
+import { TABLE_CELL_CHECKBOX_NODE } from '../tables/rich-markdown-cell-checkbox'
 import { isEmptyPageTitleSlot } from '../schema/rich-markdown-placeholder'
 
 const STARTER_IDS = ['todo', 'project-tracker', 'weekly-update', 'feedback-tracker'] as const
@@ -29,6 +31,31 @@ export function getStarterPreviewDocument(ed: Editor | null, id: RichMarkdownPag
   }
   const map = previewCache.get(ed) ?? previewCache.set(ed, new Map()).get(ed)!
   return map.get(id) ?? map.set(id, ed.markdown.parse(STARTERS[id])).get(id)!
+}
+
+/** The starter as the editor will draw it, with each word in a span that CSS fades in by its index. */
+export function renderStarterPreview(ed: Editor, id: RichMarkdownPageStarterId) {
+  const doc = createDocument(getStarterPreviewDocument(ed, id), ed.schema)
+  const nodes = DOMSerializer.nodesFromSchema(ed.schema)
+  // Its copied form is the text `[ ]`; the preview draws the box.
+  const box = ['input', { type: 'checkbox' }]
+  nodes[TABLE_CELL_CHECKBOX_NODE] = () => ['span', { class: 'rich-markdown-cell-checkbox' }, box]
+  const marks = DOMSerializer.marksFromSchema(ed.schema)
+  const out = new DOMSerializer(nodes, marks).serializeFragment(doc.content)
+  const wrap = (part: string) => {
+    const word = document.createElement('span')
+    word.className = 'rich-markdown-page-starter-word motion-reduce:animate-none!'
+    word.textContent = part
+    return part.trim() ? word : part
+  }
+  const texts = [...out.querySelectorAll('*')].flatMap((el) =>
+    [...el.childNodes].filter((node) => node instanceof Text)
+  )
+  texts.forEach((text) => text.replaceWith(...text.data.split(/(\s+)/).map(wrap)))
+  const words = out.querySelectorAll<HTMLElement>('.rich-markdown-page-starter-word')
+  const step = Math.min(18, 570 / words.length)
+  words.forEach((word, i) => (word.style.animationDelay = `${Math.round(i * step)}ms`))
+  return out
 }
 
 /** Merge a typed title with a workspace template, always keeping YAML frontmatter before any H1. */

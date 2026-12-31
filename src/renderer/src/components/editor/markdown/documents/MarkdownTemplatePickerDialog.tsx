@@ -23,8 +23,12 @@ export function MarkdownTemplatePickerDialog({
 }): JSX.Element {
   const t = useTranslate()
   const isInsert = activeRequest?.mode === 'insert'
+  const templatesHeading = t(
+    'auto.components.editor.MarkdownTemplatePicker.templatesHeading',
+    'Templates'
+  )
   const title = isInsert
-    ? t('editor.richMarkdown.page.templatesTitle', 'Templates')
+    ? templatesHeading
     : t('auto.components.editor.MarkdownTemplatePicker.1829437fce', 'New Markdown')
   const description = isInsert
     ? t('editor.richMarkdown.page.templatesDescription', 'Choose a Markdown template to insert.')
@@ -77,13 +81,7 @@ export function MarkdownTemplatePickerDialog({
           </CommandGroup>
         )}
         {activeRequest && (
-          <CommandGroup
-            heading={
-              isInsert
-                ? undefined
-                : t('auto.components.editor.MarkdownTemplatePicker.templatesHeading', 'Templates')
-            }
-          >
+          <CommandGroup heading={isInsert ? undefined : templatesHeading}>
             {activeRequest.templates.map((template) => (
               <CommandItem
                 key={template.id}
