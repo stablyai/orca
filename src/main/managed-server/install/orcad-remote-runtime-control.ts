@@ -104,6 +104,22 @@ export function readOrcadRemote(target: OrcadRemoteExecTarget, command: string):
   return execOrcadRemote(target, command, target.signal, undefined, true)
 }
 
+/** Readiness waits change nothing on the host, so they check the fence token without taking fd 7. */
+export function runOrcadReadinessWait(
+  target: OrcadRemoteExecTarget,
+  remoteInstallDir: string,
+  waitSeconds: number
+): Promise<string> {
+  return execOrcadRemote(
+    target,
+    orcadReadinessWaitCommand(target.host, remoteInstallDir, waitSeconds),
+    target.signal,
+    undefined,
+    false,
+    false
+  )
+}
+
 /** Only confirmed failures use fallback; unconfirmed failures and lost fences propagate. */
 export function execOrcadRemoteOr(
   target: OrcadRemoteExecTarget,
@@ -220,14 +236,7 @@ export async function launchOrcadAndAwaitReadiness(
     )
     let output: string
     try {
-      output = await execOrcadRemote(
-        target,
-        orcadReadinessWaitCommand(target.host, spec.remoteInstallDir, waitSeconds),
-        target.signal,
-        undefined,
-        false,
-        false
-      )
+      output = await runOrcadReadinessWait(target, spec.remoteInstallDir, waitSeconds)
     } catch (error) {
       if (endsReadinessWait(error)) {
         throw error

@@ -37,6 +37,7 @@ import {
   withOrcadActivationLock,
   withStaleOrcadActivationRecoveryLock
 } from './orcad-activation-lock'
+import { waitOutInterruptedStart } from './orcad-interrupted-start'
 import { orcadActivationFenceLockDir } from './orcad-activation-transaction'
 
 const LINUX_HOST = getRemoteHostPlatform('linux-x64')
@@ -713,6 +714,60 @@ describe.skipIf(!hasFlock)('Linux SSH install-lock and activation-lock holder re
     releaseCut()
     await runCut.catch(() => {})
   }, 25_000)
+
+  it('takes over a recovery killed during waitOutInterruptedStart within seconds', async () => {
+    const remoteHome = makeTempDir('orca-ssh-cut-recovery-wait-')
+    const slotDir = join(remoteHome, 'orcad-1.0.0')
+    const userDataDir = join(remoteHome, 'userdata')
+    mkdirSync(slotDir, { recursive: true })
+    mkdirSync(userDataDir, { recursive: true })
+    writeFileSync(join(slotDir, 'orcad.js'), 'setTimeout(() => {}, 30_000)\n')
+    const recovery1 = createShSshTransport()
+    const recovery2 = createShSshTransport()
+    let releaseRecovery1!: () => void
+    const holdRecovery1 = new Promise<void>((resolve) => {
+      releaseRecovery1 = resolve
+    })
+    const runRecovery1 = withStaleOrcadActivationRecoveryLock(
+      { conn: recovery1.conn, host: LINUX_HOST, remoteHome },
+      async () => {
+        void waitOutInterruptedStart(
+          {
+            conn: recovery1.conn,
+            host: LINUX_HOST,
+            remoteHome,
+            nodePath: process.execPath,
+            userDataDir,
+            bindHost: '127.0.0.1',
+            port: 0,
+            readinessTimeoutMs: 20_000
+          },
+          slotDir,
+          new Date().toISOString()
+        ).catch(() => {})
+        await holdRecovery1
+      }
+    )
+    expect(
+      await waitUntil(
+        () => recovery1.commands.some((c) => c.includes('orcad_readiness_polls')),
+        5_000
+      )
+    ).toBe(true)
+    // Kill recovery1 while its orphaned 20s readiness wait keeps running on the host.
+    recovery1.crash({ keepOrphanedCommands: true })
+    const startedAt = Date.now()
+    const recovered = await withStaleOrcadActivationRecoveryLock(
+      { conn: recovery2.conn, host: LINUX_HOST, remoteHome },
+      async () => 'taken-over-during-recovery-wait'
+    )
+    expect(recovered).toBe('taken-over-during-recovery-wait')
+    expect(Date.now() - startedAt).toBeLessThan(12_000)
+    const readinessWaitCmd = recovery1.commands.find((c) => c.includes('orcad_readiness_polls'))
+    expect(readinessWaitCmd).not.toContain(INSTALL_LOCK_HOLDER_FILENAME)
+    releaseRecovery1()
+    await runRecovery1.catch(() => {})
+  }, 20_000)
 })
 
 // Verify a flock-backed fence guard explicitly preserves token-only behavior when lock=false.
