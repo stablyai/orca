@@ -11,6 +11,8 @@ import type {
   ClaudeStreamJsonConnectionHandlers
 } from '../../claude-stream-json-connection'
 import type { ClaudeKeptAgentConnection } from '../../relay/claude-kept-agent-connection'
+import { CLAUDE_RELAY_KEEP, feedClaudeKeptModeLines } from '../../relay/claude-relay-kept-mode'
+import type { RelayedProviderChild } from '../../../provider-relay/relayed-provider-child'
 import type { ClaudeUnansweredSend } from '../../subagents/claude-subagent-journaled-identities'
 import { ClaudeStructuredSessionAdapter } from '../claude-structured-session-adapter'
 import type { ClaudeLateDispatchOutcome } from '../claude-structured-dispatch-state'
@@ -24,6 +26,17 @@ type KeptClaudeHarnessState = {
   items: AgentJournalRenderItem[]
   submissions: Pick<AgentJournalSubmission, 'clientMessageId' | 'dispatchState'>[]
   unansweredSends: ClaudeUnansweredSend[]
+  /** Claude's latest init, confirmed before the restart and kept by the daemon. */
+  initLine?: string
+}
+
+function keptRelayChild(initLine: string | undefined): RelayedProviderChild {
+  const kept = initLine === undefined ? [] : [{ name: `l:${CLAUDE_RELAY_KEEP.lines[0]}`, seq: 1 }]
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the reader uses only attachResult and kept.
+  return {
+    attachResult: { kept },
+    kept: { lines: new Map(kept.map(({ seq }) => [seq, initLine])), drop: () => {} }
+  } as unknown as RelayedProviderChild
 }
 
 export function openClaudeSessionHarness(options?: {
@@ -148,8 +161,7 @@ export function openClaudeSessionHarness(options?: {
                 taskIds: [],
                 endedTaskIds: [],
                 workCarried: true,
-                confirmedMode: undefined,
-                ownSettings: false,
+                ...feedClaudeKeptModeLines(keptRelayChild(options.kept.initLine), undefined),
                 sparesTasks: true,
                 launchOutgrown: false
               }

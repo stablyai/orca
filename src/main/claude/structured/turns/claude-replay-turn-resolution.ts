@@ -20,12 +20,10 @@ import type {
 } from '../claude-structured-dispatch-state'
 import type { ClaudeSession } from '../claude-structured-session-state'
 import { readClaudeFrameString } from '../startup/claude-structured-init-proof'
+import { keptClaudeAgentRelay } from '../../relay/claude-kept-agent-connection'
 import { claudeDispatchContentKey } from '../dispatch/claude-structured-dispatch-content'
 import { agentJournalSubmissionKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
 import type { AgentJournalAnsweredTurnIdentity } from '#shared/agent-session/journal/agent-session-journal-types'
-
-/** Claude names each send it reads by its own UUID. */
-const MESSAGE_LIFECYCLE_CAPABILITY = 'msg_lifecycle_v1'
 
 /** Settle provider-proven delivery independently of replay-row acceptance reconciliation. */
 export type ClaudeLateDispatchSettlement = (input: ClaudeLateDispatchOutcome) => void
@@ -154,7 +152,7 @@ export function resolveClaudeReplayTurn(
       if (
         live.length + late.length === 0 &&
         message.isReplay === true &&
-        !session.capabilities.includes(MESSAGE_LIFECYCLE_CAPABILITY)
+        keptClaudeAgentRelay(session.connection)?.reportsMessageStates === false
       ) {
         session.latestReadDispatchSequence = Math.max(session.latestReadDispatchSequence, 1)
       }
