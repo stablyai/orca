@@ -152,12 +152,13 @@ it('keeps mail out of an unsent draft when the first output after restart announ
     const run = createBoundRun(db, 'Restart')
     insertDirectRunMessage(db, run.id, 'Worker finished')
     const data = claudeComposer('do not deploy unless ')
+    const attachReply = Promise.withResolvers<void>()
     ptyHost.setPtyController({
       ...ptyHost.ptyController!,
       attach: async (id) => {
         screens.headlessRetention.attachScreens.set(id, { data, ...size, connection: 1 })
         ingestion.onPtyData(id, '\x1b7\x1b[19;1HFinished\x1b8\x1b]0;✳ Claude Code\x07', 1)
-        await screens.headlessTerminals.get(id)!.writeChain
+        await attachReply.promise
         screens.synchronizePtyOutputSequenceFromProvider(
           id,
           { generation: 'continued', value: data.length, connection: 1 },
@@ -169,8 +170,16 @@ it('keeps mail out of an unsent draft when the first output after restart announ
     })
     ptyHost.mainDaemonAttachments.forget(PTY_ID)
     ptyHost.mainDaemonAttachments.ensure(PTY_ID)
-    await vi.advanceTimersByTimeAsync(5_000)
-    mail.deliverPendingMessagesForHandle(TERMINAL_HANDLE)
+    const attachment = ptyHost.mainDaemonAttachments.pending(PTY_ID)
+    try {
+      await vi.advanceTimersByTimeAsync(5_000)
+      mail.deliverPendingMessagesForHandle(TERMINAL_HANDLE)
+      await vi.advanceTimersByTimeAsync(10_000)
+      expect(write).not.toHaveBeenCalled()
+    } finally {
+      attachReply.resolve()
+      await attachment
+    }
     await vi.advanceTimersByTimeAsync(5 * MINUTE)
     expect(write).not.toHaveBeenCalled()
     const lines = screens.headlessTerminals.get(PTY_ID)?.emulator.getVisibleLines() ?? []
