@@ -17,7 +17,8 @@ export function stopSurfaceTouchGestures(scope: TerminalDocumentScope) {
   if (interruptedPinch) {
     scope.userScale = 1
     scope.panX = 0
-    scope.panY = 0
+    scope.panY = scope.newestPanY
+    scope.panMoved = false
     if (scope.surface) {
       updateTransform(scope)
     }

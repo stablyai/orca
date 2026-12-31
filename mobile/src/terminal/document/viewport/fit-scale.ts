@@ -4,7 +4,7 @@ import { getCellHeight, getCellWidth, getTotalScale } from './cell-metrics'
 import type { TerminalDocumentScope } from '../document-scope'
 import type { TerminalViewportChange } from '../document-host-seams'
 import { scheduleDocumentFrame } from '../document-frame-registry'
-import { panToNewestRows } from './desktop-grid-pan'
+import { fitPan } from './desktop-grid-pan'
 import { emitKeyboardAvoidanceMetrics } from './keyboard-avoidance-metrics'
 import { fitDimensionsFromCell } from '../../viewport/terminal-grid-fit'
 
@@ -152,7 +152,7 @@ function commitFitScale(
   }
   scope.userScale = 1
   scope.panX = 0
-  panToNewestRows(scope)
+  fitPan(scope)
   scope.smoothScrollOffsetY = 0
   updateTransform(scope)
   adjustRowsForViewport()

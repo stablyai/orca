@@ -49,8 +49,8 @@ export function attachSurfaceWheelHandler(
         return
       }
 
-      const deltaY = panDesktopRows(scope, wheelEventPixelDeltaY(scope, e))
-      if (deltaY === 0) {
+      const moved = wheelEventPixelDeltaY(scope, e)
+      if (moved === 0) {
         return
       }
 
@@ -58,13 +58,17 @@ export function attachSurfaceWheelHandler(
       if (
         lastWheelAt === null ||
         now - lastWheelAt > WHEEL_SEQUENCE_IDLE_MS ||
-        lastInputLines * deltaY < 0
+        lastInputLines * moved < 0
       ) {
         lastInputLines = 0
         scope.wheelAccumDeltaY = 0
         notify(scope, { type: 'terminal-interaction' })
       }
       lastWheelAt = now
+      const deltaY = panDesktopRows(scope, moved)
+      if (deltaY === 0) {
+        return
+      }
       if (shouldRouteScrollToTerminalInput(scope)) {
         resetSmoothScrollOffset(scope)
         const effectiveCellH = getCellHeight(scope) * getTotalScale(scope)

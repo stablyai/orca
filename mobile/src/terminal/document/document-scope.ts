@@ -46,6 +46,8 @@ type TerminalDocumentState = {
   panY: number
   // Where panY keeps the newest rows of a desktop grid in view.
   newestPanY: number
+  // A finger moved the rows away from there.
+  panMoved: boolean
   terminalGeneration: number
   termObserverDisposables: TerminalDocumentDisposable[]
   initRows: number
@@ -186,6 +188,7 @@ function createTerminalDocumentState(): TerminalDocumentState {
     panX: 0,
     panY: 0,
     newestPanY: 0,
+    panMoved: false,
     terminalGeneration: 0,
     termObserverDisposables: [],
     initRows: 24,

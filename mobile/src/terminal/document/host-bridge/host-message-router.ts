@@ -4,7 +4,6 @@ import { applyFitScale } from '../viewport/fit-scale'
 import { notify } from './host-notify'
 import { panToNewestRows } from '../viewport/desktop-grid-pan'
 import { emitKeyboardAvoidanceMetrics } from '../viewport/keyboard-avoidance-metrics'
-import { updateTransform } from '../viewport/viewport-transform'
 import { emitModesIfChanged } from '../engine/mode-mirroring'
 import { reflow } from '../viewport/reflow'
 import { resumeTerminalDataReplyAuthority } from '../engine/query-reply'
@@ -113,7 +112,8 @@ export function handleMsg(scope: TerminalDocumentScope, msg: TerminalHostMessage
     ) {
       scope.userScale = 1
       scope.panX = 0
-      scope.panY = 0
+      scope.panY = scope.newestPanY
+      scope.panMoved = false
       applyTextScale(scope, msg.fontScale)
     }
   } else if (msg.type === 'set-font-style') {
@@ -143,7 +143,6 @@ export function handleMsg(scope: TerminalDocumentScope, msg: TerminalHostMessage
     }
     if (scope.term) {
       panToNewestRows(scope)
-      updateTransform(scope)
     }
   } else if (msg.type === 'clear') {
     setDocumentPredictiveInitReplaying(scope, false)
