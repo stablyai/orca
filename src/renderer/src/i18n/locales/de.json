@@ -183,7 +183,6 @@
         "distroListUnavailable": "Windows hat Orca die Liste der installierten WSL-Distributionen nicht geliefert. Versuche es gleich noch einmal.",
         "wsl1": "{{distro}} läuft unter WSL 1, das Orca nicht mehr unterstützt. In einem Terminal unter Windows mit folgendem Befehl auf WSL 2 umstellen: {{command}}",
         "notRegistered": "{{distro}} ist keine installierte WSL-Distribution. In einem Terminal unter Windows {{command}} ausführen, um die installierten Distributionen anzuzeigen, oder die Distribution neu installieren und erneut versuchen.",
-        "sshManaged": "In {{distro}} läuft bereits der Orca-Server für „{{server}}“, den dieser Computer über SSH erreicht. Diesen Server zuerst entfernen; der Wechsel zu einem WSL-Host wird noch nicht unterstützt.",
         "nodeDownload": "Orca konnte Node.js für den Host {{distro}} nicht herunterladen. Prüfe dein Netzwerk oder deinen Proxy oder richte einen Node.js-Spiegelserver ein.",
         "nodeDownloadMirrorTried": "Orca konnte Node.js für den Host {{distro}} nicht herunterladen, auch nicht über deinen Node.js-Spiegelserver. Prüfe dein Netzwerk oder deinen Proxy und die Spiegelserver-Einstellung.",
         "diskFull": "{{distro}} hat nicht genug freien Speicherplatz für Orcas Server. Gib Speicherplatz in {{distro}} frei und versuche es erneut.",
@@ -3710,6 +3709,8 @@
         "valuePlaceholder": "Wert",
         "emptyPlain": "Leer",
         "editValue": "Wert bearbeiten",
+        "windowsPathIgnored": "Linux und macOS ignorieren diesen Windows-Pfad.",
+        "ownFolderInstead": "Agenten verwenden dort normalerweise den eigenen Ordner des Computers oder das in Orca gewählte Konto.",
         "remove": "Umgebungsvariable entfernen",
         "removeShort": "Variable entfernen",
         "importEmpty": "Keine gültigen KEY=VALUE-Paare im .env-Text gefunden.",
@@ -5787,7 +5788,7 @@
         "6ca6ff404e": "ORCA",
         "520304a067": "Orca-Logo",
         "c1cf168479": "Ausblenden",
-        "00cee697c1": "\"gh auth login\" in einem Terminal ausführen, um das GitHub-Konto zu verbinden.",
+        "00cee697c1": "„gh auth login“ in einem Terminal ausführen, um das GitHub-Konto zu verbinden.",
         "9f96d018b7": "GitHub CLI ist nicht authentifiziert",
         "73e1ad4282": "Orca verwendet die GitHub CLI (gh), um Pull Requests, Issues und Checks anzuzeigen.",
         "5beaef5f9e": "GitHub CLI ist nicht installiert",
@@ -15752,7 +15753,7 @@
           "invalidArtifact": "Eine Datei für einen Hintergrundprozess oder ein Panel fehlt oder ist unsicher. Behebe das Problem und lade die Plugins anschließend neu.",
           "consentChanged": "Dieses Plugin wurde während deiner Prüfung geändert. Prüfe es erneut.",
           "installGitMoved": "Das Repository hat sich geändert, nachdem Orca es geprüft hat. Erneut versuchen.",
-          "installReservedIdentity": "Dieses Plugin verwendet einen Namen, der offiziellen Orca-Plugins vorbehalten ist, die nur aus dem Orca-Katalog installiert werden. Ändere für deine eigene Kopie oder deinen Fork \"id\" in orca-plugin.json so, dass sie nicht mit \"orca-\" beginnt, und setze \"publisher\" auf deinen eigenen Namen."
+          "installReservedIdentity": "Dieses Plugin verwendet einen Namen, der offiziellen Orca-Plugins vorbehalten ist, die nur aus dem Orca-Katalog installiert werden. Ändere für deine eigene Kopie oder deinen Fork „id“ in orca-plugin.json so, dass sie nicht mit „orca-“ beginnt, und setze „publisher“ auf deinen eigenen Namen."
         },
         "plugins": {
           "search": {
@@ -23942,7 +23943,7 @@
         "forkedFrom": "Abgezweigt von",
         "forkedFromUnknown": "Abgezweigt von einem anderen Chat",
         "forkedFromSchedules": "Geplante Aufgaben sind beim ursprünglichen Chat geblieben.",
-        "antigravityOutdated": "Deine Antigravity CLI ist älter als 1.5.15. Ein Unteragent im Hintergrund kann beendet werden, wenn dieser Chat inaktiv wird, und ein beendeter Hintergrundbefehl wird möglicherweise erst nach deiner nächsten Nachricht angezeigt. Führe \"agy update\" aus und starte dann einen neuen Chat.",
+        "antigravityOutdated": "Deine Antigravity CLI ist älter als 1.5.15. Ein Unteragent im Hintergrund kann beendet werden, wenn dieser Chat inaktiv wird, und ein beendeter Hintergrundbefehl wird möglicherweise erst nach deiner nächsten Nachricht angezeigt. Führe „agy update“ aus und starte dann einen neuen Chat.",
         "dshSandboxKept": "Dieser Chat wurde mit aktivierter DeepSeek-Harness-Sandbox gespeichert, daher starten Befehle und Dateiänderungen in der Sandbox. Mit Vollzugriff werden Anfragen zur Ausführung außerhalb der Sandbox automatisch genehmigt. Für die Arbeit ohne Sandbox einen neuen Chat starten.",
         "antigravityUpdated": "Antigravity CLI wurde aktualisiert. Starte einen neuen Chat, um die neue Version zu verwenden.",
         "compactionTokens": "{{before}} → {{after}} Tokens",
