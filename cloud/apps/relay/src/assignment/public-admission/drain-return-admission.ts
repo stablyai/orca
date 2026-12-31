@@ -3,8 +3,8 @@ import type {
   RelayPublicAssignmentAdmission
 } from './public-assignment-admission.js'
 
-export type DrainReturnGrant = { kind: 'admitted'; lease: { release(): void } }
-export type DrainReturnDeferral = {
+type DrainReturnGrant = { kind: 'admitted'; lease: { release(): void } }
+type DrainReturnDeferral = {
   kind: 'deferred'
   reason: AssignmentAdmissionRejection
   retryAfterSeconds: number

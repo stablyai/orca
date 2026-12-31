@@ -40,7 +40,7 @@ export function headlessBrowserTabsUnchanged(
   })
 }
 
-export function browserCertificateFailuresEqual(
+function browserCertificateFailuresEqual(
   a: RuntimeMobileSessionBrowserTab['certificateFailure'],
   b: RuntimeMobileSessionBrowserTab['certificateFailure']
 ): boolean {

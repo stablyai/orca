@@ -6,7 +6,7 @@ import { CommandFinishArbiter, commandMarkAgent } from './command-finish-arbiter
 import { notifyWorktreeActivity } from '../../../workspaces/catalog/worktree-activity-signal'
 import type { StopMoment } from '../../session-lifecycle/chat-agent-watchdog/agent-process-start-order'
 
-export type ShellCommandMarksHost = {
+type ShellCommandMarksHost = {
   getPty(ptyId: string): RuntimePtyWorktreeRecord | undefined
   /** False on a host that can never find the agent in front. */
   hostProvesAgent(ptyId: string): boolean

@@ -1,10 +1,10 @@
-import { isTerminalInputTooLargeWithDeferredMeasurement } from '../../../../../shared/terminal/input/terminal-input'
+import { isTerminalInputTooLargeWithDeferredMeasurement } from '#shared/terminal/input/terminal-input'
 import { recordRuntimeTerminalInputForPtyId } from './runtime-terminal-input-recording'
 import { noteRuntimePtyAnswer } from './runtime-terminal-answer-watch'
 import { callRuntimeRpc } from '../../rpc/calls/runtime-rpc-call'
 import { getRemoteRuntimePtyOwner } from '../identity/remote-runtime-pty-owner'
 import type { RemotePtyOwner } from '../streams/runtime-terminal-data-subscription'
-import type { TerminalInputKind } from '../../../../../shared/terminal/input/terminal-input-kind'
+import type { TerminalInputKind } from '#shared/terminal/input/terminal-input-kind'
 import { noteTerminalWebglAtlasTyping } from '@/lib/pane-manager/terminal-rendering/terminal-webgl-atlas-rebuild-interaction'
 import { captureOwnershipHeldInput } from '../../window-ownership/pty-ownership-release-hold'
 

@@ -22,6 +22,7 @@ import type { NativeChatComposerSendIntent } from './native-chat-composer-send-i
 import type { NativeChatStructuredComposerTransport } from './native-chat-structured-composer-transport'
 import type { NativeChatStructuredComposerSend } from './use-native-chat-structured-composer-send'
 import type { NativeChatComposerImageAttachment } from '@/store/native-chat/attachments/native-chat-image-attachment'
+import { showOrcaAwayNow } from '@/runtime/orca-away/orca-away-status'
 import { nativeChatImagesHoldSend } from '../../attachments/chips/native-chat-image-reattach'
 import {
   clearNativeChatComposerDraftIfUnchanged,
@@ -315,7 +316,11 @@ export function useNativeChatComposerSubmit(args: {
   const send = useCallback(
     (intent?: NativeChatComposerSendIntent) => {
       // Even /btw must see the pending chips before deciding whether the draft is text-only.
-      if (preparingDrop || orcaCommands?.consume(draft)) {
+      if (preparingDrop) {
+        return
+      }
+      const away = (draft.trim() !== '' || imageAttachments.length > 0) && showOrcaAwayNow()
+      if (away ? orcaCommands?.matchesDraft(draft) : orcaCommands?.consume(draft)) {
         return
       }
       if (held) {

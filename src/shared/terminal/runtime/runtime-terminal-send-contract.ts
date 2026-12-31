@@ -11,7 +11,7 @@ export type RuntimeTerminalSend = {
   writeSettlement?: WriteSettlement
 }
 
-export type RuntimeTerminalPromptStage = 'input_accepted' | 'turn_started'
+type RuntimeTerminalPromptStage = 'input_accepted' | 'turn_started'
 
 export type RuntimeTerminalPromptDelivery = {
   requestId: string

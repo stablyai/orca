@@ -15,7 +15,7 @@ import { paneRestartLaunchConfig } from '#shared/agent-session/lifecycle/resume/
 
 type LaunchScope = Awaited<ReturnType<WorkspaceLookups['resolveTerminalWorkspaceLaunchScope']>>
 
-export type PaneRestartCommandsHost = {
+type PaneRestartCommandsHost = {
   getStore(): RuntimeStore | null
   getSavedRecord(pty: RuntimePtyWorktreeRecord): SleepingAgentSessionRecord | undefined
   resolveLaunchScope(

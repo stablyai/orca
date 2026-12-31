@@ -4,8 +4,10 @@ import { existsSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import type { WslMoveResult } from '#shared/wsl-move/wsl-move-driver-types'
 import type { WslHostDeploymentRecord } from '#shared/remote-runtime/host-store/wsl-host-deployment-store'
 import type * as DistroGate from '../discovery/wsl-background-distro-gate'
+import { execTimeout } from '../../ssh/remote-exec/exec-timeout.test-support'
 import { WslOrcadConnectionManager } from '../orcad/connection/wsl-orcad-connection'
 import type { WslOrcadConnection } from '../orcad/connection/wsl-orcad-connection-types'
 import { WslHostAccountChangedError } from '../orcad/wsl-orcad-account-facts'
@@ -14,6 +16,15 @@ import type * as EnvironmentStore from '#shared/remote-runtime/host-store/runtim
 import type * as ConnectionRecord from './wsl-host-connection-record'
 import type { WslHostConnector } from './wsl-host-connector-contract'
 import { WslHostService } from './wsl-host-service'
+import { notingLeftBehind } from '../../ipc/wsl/wsl-move-left-behind-hold'
+import { holdOnlineForStoppedMoves } from '../../ipc/wsl/wsl-move-stopped-hold-online'
+import { createWslMoveOrchestratorStore } from '../../persistence/moving-wsl-projects/orchestration/wsl-move-orchestrator-store'
+import {
+  fakePorts,
+  moved,
+  ready
+} from '../../persistence/moving-wsl-projects/orchestration/wsl-move-orchestrator.test-support'
+import { WslMoveOrchestrator } from '../../persistence/moving-wsl-projects/wsl-move-orchestrator'
 import {
   loadWslHostSetupFailures,
   noteWslHostAddResult,
@@ -213,4 +224,39 @@ it('waits for the second try with the paired account before it saves a failed co
   noteWslHostAddResult('Debian', { ok: false, kind: 'ssh-managed', message: '' })
   await vi.waitFor(() => expect(saved()).toBe(true))
   expect(await holdsUbuntu()).toBe(false)
+})
+
+it('holds after a set-up command that got no answer while the computer was awake', async () => {
+  await noteWslHostSetupError('Ubuntu', await execTimeout(0), { adding: true })
+  expect(await holdsUbuntu()).toBe(true)
+})
+
+// A check proves nothing about a start that fails each time, after checks that pass.
+it.each<[string, () => Promise<WslMoveResult>]>([
+  ['throws', () => Promise.reject(new Error('connection lost'))],
+  [
+    'is refused',
+    async () => ({ outcome: 'refused', code: 'wsl_move_pause_failed', detail: 'terminals-changed' })
+  ]
+])('holds for a move whose start %s until one finishes', async (_name, start) => {
+  const store = holdOnlineForStoppedMoves(createWslMoveOrchestratorStore(userData))
+  const ports = fakePorts({ ...store, start: vi.fn(start) })
+  const orchestrator = new WslMoveOrchestrator(ports)
+  await orchestrator.trigger('Ubuntu', 'connect')
+  for (let step = 0; step < 60; step++) {
+    await ports.advance(5 * 60_000)
+  }
+  expect(vi.mocked(ports.start).mock.calls.length).toBeGreaterThanOrEqual(4)
+  await vi.waitFor(async () => expect(await holdsUbuntu()).toBe(true))
+  orchestrator.userPreviewed('Ubuntu', ready('Ubuntu'))
+  expect(orchestrator.list()[0]?.failing?.tries).toBeGreaterThanOrEqual(4)
+  notingLeftBehind('Ubuntu', ready('Ubuntu'))
+  await noteWslHostSetUp('Ubuntu')
+  expect(await holdsUbuntu()).toBe(true)
+
+  vi.mocked(ports.start).mockResolvedValue(moved)
+  await orchestrator.userAction('Ubuntu', 'retry')
+  await orchestrator.whenIdle()
+  await vi.waitFor(async () => expect(await holdsUbuntu()).toBe(false))
+  orchestrator.dispose()
 })

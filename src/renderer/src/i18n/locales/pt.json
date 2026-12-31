@@ -207,7 +207,7 @@
         "agentCannotGenerateBranchName": "O agente \"{{agent}}\" não suporta nomes de branches da IA de Controle de Versão. Agentes suportados: {{agents}}, ou Comando personalizado.",
         "agentCannotGenerateChatName": "O agente \"{{agent}}\" não suporta nomes dos chats. Agentes suportados: {{agents}}, ou Comando personalizado.",
         "noModelForAgent": "Nenhum modelo está disponível para {{label}}.",
-        "planCustomCommandEmpty": "O comando personalizado está vazio. Adicione um em Configurações → Git → Mensagens de commit com IA.",
+        "planCustomCommandEmpty": "O comando personalizado está vazio. Adicione um em Configurações → Git e revisão → Padrões da IA de Controle de Versão.",
         "planAgentUnsupported": "O agente \"{{agent}}\" não suporta mensagens de commit com IA.",
         "planModelUnavailable": "O modelo \"{{model}}\" não está disponível para {{label}}.",
         "planModelWithoutThinking": "O modelo \"{{model}}\" não suporta um nível de esforço de raciocínio.",
@@ -376,9 +376,15 @@
     },
     "projectSecrets": {
       "checkFailedTitle": "Não foi possível verificar os segredos obrigatórios neste host",
-      "missingTitle": "{{count}} segredo(s) obrigatório(s) sem vínculo",
-      "failedTitle": "{{count}} segredo(s) obrigatório(s) falharam ao resolver",
-      "attentionTitle": "{{count}} segredo(s) obrigatório(s) precisam de atenção",
+      "missingTitle_one": "{{count}} segredo obrigatório sem vínculo",
+      "missingTitle_many": "{{count}} segredos obrigatórios sem vínculo",
+      "missingTitle_other": "{{count}} segredos obrigatórios sem vínculo",
+      "failedTitle_one": "{{count}} segredo obrigatório falhou ao resolver",
+      "failedTitle_many": "{{count}} segredos obrigatórios falharam ao resolver",
+      "failedTitle_other": "{{count}} segredos obrigatórios falharam ao resolver",
+      "attentionTitle_one": "{{count}} segredo obrigatório precisa de atenção",
+      "attentionTitle_many": "{{count}} segredos obrigatórios precisam de atenção",
+      "attentionTitle_other": "{{count}} segredos obrigatórios precisam de atenção",
       "configure": "Configurar"
     }
   },
@@ -730,6 +736,8 @@
       "addErrors": {
         "alreadyAdded": "{{distro}} já é um host.",
         "distroStopped": "{{distro}} parou após a leitura da lista. Escolha “Iniciar e adicionar” para iniciá-la.",
+        "setUpCommandFailed": "O Orca não conseguiu concluir a configuração de {{distro}}. Tente novamente.",
+        "setUpCommandUnanswered": "{{distro}} não respondeu a tempo enquanto o Orca a configurava. Tente novamente.",
         "distroStoppedInSetUp": "{{distro}} parou enquanto o Orca a configurava. Adicione-a novamente para iniciá-la.",
         "distroUnverifiable": "O WSL não respondeu se {{distro}} está em execução. Atualize a lista ou adicione-a pela caixa de diálogo, que a inicia se necessário.",
         "distroListUnavailable": "O Windows não forneceu ao Orca a lista de distribuições WSL instaladas. Tente novamente em instantes.",
@@ -748,6 +756,9 @@
         "restartGaveUp_one": "Não foi possível reiniciar o servidor Orca em {{distro}} após {{count}} tentativa",
         "restartGaveUp_other": "Não foi possível reiniciar o servidor Orca em {{distro}} após {{count}} tentativas",
         "restartGaveUp_many": "Não foi possível reiniciar o servidor Orca em {{distro}} após {{count}} tentativas",
+        "distroStoppedMeanwhile": "{{distro}} parou antes de o Orca terminar. O Orca só a inicia novamente quando você pedir.",
+        "removeCommandFailed": "O Orca não conseguiu confirmar que o servidor dele em {{distro}} parou.",
+        "removeCommandUnanswered": "{{distro}} não respondeu a tempo enquanto o Orca parava o servidor dele.",
         "serviceUnconfirmed": "O serviço WSL não confirmou se a distribuição está em execução.",
         "peerCheckFailed": "O Orca não conseguiu consultar o host WSL para saber se outro Orca neste computador ainda o usa: {{detail}}",
         "removalUnrecorded": "O Orca não conseguiu registrar o que continuou em execução após esta remoção: {{detail}}",
@@ -1072,7 +1083,7 @@
     "voice": {
       "unassignedInstruction": "Atribua um atalho de ditado antes de iniciar o ditado por voz em um painel em foco.",
       "shortcutInstruction": "Coloque o foco em um terminal, editor ou prompt de agente e pressione <shortcut/> para iniciar o ditado por voz. Pressione <shortcut/> novamente para parar.",
-      "changeInSettings": "Altere o modelo, o modo de ditado ou o atalho a qualquer momento em <link>Configurações → Voz</link>.",
+      "changeInSettings": "Altere o modelo, o modo de ditado ou o atalho a qualquer momento em <link>Configurações → Chat e voz → Voz</link>.",
       "title": "Dite em qualquer painel",
       "description": "Inicie o ditado por voz em qualquer painel em foco e use o atalho novamente para parar.",
       "cta": "Configurar ditado",
@@ -1161,11 +1172,11 @@
       "openSettings": "Abrir Configurações",
       "switchedNoteTitle": "Novos agentes serão abertos na interface de chat",
       "switchedNoteBody": "Prefere o terminal? Volte quando quiser: procure <term>Interface de chat</term> em Configurações.",
-      "changeInSettings": "Altere a qualquer momento em <link>Configurações → Interface de chat</link>.",
+      "changeInSettings": "Altere a qualquer momento em <link>Configurações → Chat e voz → Interface de chat</link>.",
       "switchToTerminal": "Mudar para terminal",
-      "saveFailed": "Não foi possível ativar a interface de chat. Ative-a em Configurações → Interface de chat.",
-      "terminalSaveFailed": "Não foi possível mudar para o terminal. Desative a interface de chat em Configurações → Interface de chat.",
-      "switched": "A interface de chat agora é o padrão para novos agentes. Você pode voltar a qualquer momento em Configurações → Interface de chat.",
+      "saveFailed": "Não foi possível ativar a interface de chat. Ative-a em Configurações → Chat e voz → Interface de chat.",
+      "terminalSaveFailed": "Não foi possível mudar para o terminal. Desative a interface de chat em Configurações → Chat e voz → Interface de chat.",
+      "switched": "A interface de chat agora é o padrão para novos agentes. Você pode voltar a qualquer momento em Configurações → Chat e voz → Interface de chat.",
       "dismiss": "Descartar"
     },
     "botsTeammate": {
@@ -1605,6 +1616,9 @@
     }
   },
   "browser": {
+    "prompts": {
+      "answerFailed": "Sua resposta não foi enviada. Tente novamente ou cancele e comece de novo."
+    },
     "history": {
       "clear": "Limpar histórico",
       "clearAllTime": "Todo o período",
@@ -2077,11 +2091,8 @@
       "retry": "Tentar novamente",
       "done": "Concluir",
       "title": "Importar dados de navegação",
-      "subtitle": "Escolha os dados que deseja importar para o navegador integrado",
-      "fromLabel": "Origem",
       "noBrowsers": "Nenhum navegador compatível foi encontrado neste dispositivo.",
       "detectingBrowsers": "Procurando navegadores instalados…",
-      "fromFile": "Arquivo de cookies…",
       "cancel": "Cancelar",
       "importing": "Importando…",
       "submit": "Importar",
@@ -2132,8 +2143,6 @@
         "writeRejected_other": "Não foi possível gravar {{count}} cookies na sessão."
       },
       "actionShort": "Importar",
-      "completeSubtitle": "Resumo de {{browser}}",
-      "completeSubtitleGeneric": "Confira abaixo os resultados da importação",
       "status": {
         "success": "Importado",
         "warning": "Importado com avisos",
@@ -2637,6 +2646,8 @@
         "unavailable": "A identidade do navegador não está disponível."
       },
       "sitePermissions": {
+        "unsaved": "Esta alteração já está em vigor, mas não foi possível salvá-la. Ela pode ser perdida quando você sair do Orca.",
+        "changeFailed": "Não foi possível alterar esta permissão. Tente novamente.",
         "allow": "Permitir",
         "block": "Bloquear",
         "ask": "Perguntar novamente",
@@ -3197,7 +3208,7 @@
       "permissionFromArgsTerminals": "{{agent}} definido como {{mode}} nos terminais.",
       "permissionOwnAgent": "Usar as configurações próprias de {{agent}}",
       "permissionOwnAll": "Configurações próprias dos agentes",
-      "permissionOwnLegacyDescription": "O Orca não adiciona nenhuma flag de permissão nos terminais; os chats usam Configurações → Chat.",
+      "permissionOwnLegacyDescription": "O Orca não adiciona nenhuma flag de permissão nos terminais; os chats usam Configurações → Chat e voz → Interface de chat.",
       "permissionOwnDescription": "Terminais e chats seguem as configurações de permissão próprias do agente.",
       "permissionOwnShort": "Configurações próprias",
       "permissionWithoutAuto": "Agentes sem Aprovar por mim",
@@ -3286,8 +3297,8 @@
     "followSymlinkedDirectories": "Seguir diretórios com links simbólicos",
     "followSymlinkedDirectoriesDescription": "Inclua pastas vinculadas na Abertura Rápida e expanda links locais no Explorador de Arquivos.",
     "accounts": {
-      "codexRemoveHome": "O Orca exclui a pasta do Codex desta conta em {{host}}, incluindo o login e os logins de MCP. Isso não pode ser desfeito. Se ela estiver selecionada, o próximo Codex que você iniciar usará o Padrão do sistema.",
-      "claudeRemoveProfile": "O Orca exclui a pasta do Claude desta conta e o login salvo nela em {{host}}. Seu login do Padrão do sistema e o histórico de chats compartilhado com ele permanecem. Se ela estiver selecionada, o próximo Claude que você iniciar usará o Padrão do sistema.",
+      "codexRemoveHome": "O Orca exclui a pasta do Codex desta conta em {{host}}, incluindo o login e os logins de MCP. Isso não pode ser desfeito. Se ela estiver selecionada, o próximo Codex que você iniciar usará o login do Codex CLI.",
+      "claudeRemoveProfile": "O Orca exclui a pasta do Claude desta conta e o login salvo nela em {{host}}. Seu login do Claude CLI e o histórico de chats compartilhado com ele permanecem. Se ela estiver selecionada, o próximo Claude que você iniciar usará o login do Claude CLI.",
       "search": {
         "region": "região",
         "group": "grupo"
@@ -3565,7 +3576,8 @@
         "title": "Confirmações",
         "running": "Fechar um chat ou terminal em execução",
         "chat": "Excluir um chat",
-        "phone": "Remover um celular"
+        "phone": "Remover um celular",
+        "thread": "Excluir uma thread"
       },
       "pages": {
         "folder": "Pasta do espaço de trabalho",
@@ -3613,7 +3625,8 @@
           "orcaUpdates": "Atualizações do Orca",
           "aboutTitle": "Sobre",
           "nest": "aninhar",
-          "nonOrca": "fora do Orca"
+          "nonOrca": "fora do Orca",
+          "thread": "thread"
         }
       },
       "cli": {
@@ -4075,6 +4088,7 @@
       "memoryAlreadySaved": "Essa informação já está na memória.",
       "memoryNoFact": "Escreva algumas palavras primeiro.",
       "fileChangedOnDisk": "{{file}} alterado no disco.",
+      "soulEditKept": "Sua edição foi mantida. Abra Alma novamente para salvá-la.",
       "pictureCurrent": "Imagem atual",
       "agent": "Agente",
       "agentModelDescription": "Aplica-se a chats de bots e automações. Home Chats e grupos existentes são atualizados na próxima mensagem.",
@@ -4238,6 +4252,8 @@
     "automaticUpdates": {
       "title": "Comportamento de atualização",
       "description": "Verifique atualizações em segundo plano, instale automaticamente as elegíveis ou desative as atualizações.",
+      "serverTitle": "Atualizar {{host}} automaticamente",
+      "serverDescription": "O Orca instala as novas versões nele e reinicia somente quando não há nada em execução.",
       "saveFailed": "Não foi possível salvar a configuração de atualizações automáticas.",
       "modeOff": "Desativado",
       "modeNotify": "Verificar",
@@ -6139,7 +6155,6 @@
       "codex": {
         "session": {
           "restart": {
-            "4bd4a3a9c7": "Padrão do sistema",
             "9f0b1c2d3e": "Conta do Codex"
           }
         }
@@ -6148,8 +6163,8 @@
         "cookie": {
           "import": {
             "toast": {
-              "undecryptableAppBound": "O Orca não consegue descriptografar {{value0}} dos cookies deste navegador porque eles usam criptografia vinculada ao app. Você pode importar cookies de um arquivo usando “Arquivo de cookies…”.",
-              "undecryptableAppBoundMixed": "O Orca não consegue descriptografar {{value0}} dos cookies deste navegador porque eles usam criptografia vinculada ao app; não foi possível descriptografar mais {{value1}} por outro motivo. Você pode importar cookies de um arquivo usando “Arquivo de cookies…”.",
+              "undecryptableAppBound": "O Orca não consegue descriptografar {{value0}} dos cookies deste navegador porque eles usam criptografia vinculada ao app. Você pode importar cookies de um arquivo usando “Arquivo exportado”.",
+              "undecryptableAppBoundMixed": "O Orca não consegue descriptografar {{value0}} dos cookies deste navegador porque eles usam criptografia vinculada ao app; não foi possível descriptografar mais {{value1}} por outro motivo. Você pode importar cookies de um arquivo usando “Arquivo exportado”.",
               "undecryptableKeyring_one": "{{value0}} cookie não pôde ser descriptografado porque o chaveiro do sistema não estava disponível. Desbloqueie seu chaveiro de login (ou instale um provedor Secret Service como o gnome-keyring) e importe novamente.",
               "undecryptableKeyring_other": "{{value0}} cookies não puderam ser descriptografados porque o chaveiro do sistema não estava disponível. Desbloqueie seu chaveiro de login (ou instale um provedor Secret Service como o gnome-keyring) e importe novamente.",
               "undecryptableKeyring_many": "{{value0}} cookies não puderam ser descriptografados porque o chaveiro do sistema não estava disponível. Desbloqueie seu chaveiro de login (ou instale um provedor Secret Service como o gnome-keyring) e importe novamente.",
@@ -6177,7 +6192,7 @@
               "partitionSkippedCounts": "Cookies com partições de site ilegíveis: {{value0}}. Cookies relacionados também ignorados: {{value1}}. Verifique esses sites neste perfil antes de entrar novamente.",
               "secretToolMissing": "O Orca não conseguiu ler {{count}} dos cookies criptografados do {{browser}} porque o secret-tool não está instalado. Instale o libsecret-tools (ou o equivalente da sua distribuição) e importe novamente.",
               "cookieKeyLocked": "O Orca não conseguiu ler {{count}} dos cookies criptografados do {{browser}} porque o acesso ao chaveiro do sistema estava bloqueado ou foi negado. Desbloqueie seu chaveiro de login, permita o acesso se solicitado e importe novamente.",
-              "cookieKeyUnavailable": "O Orca não conseguiu ler {{count}} dos cookies criptografados do {{browser}} porque a chave de criptografia dos cookies não pôde ser lida. Tente importar novamente, importe os cookies usando “Arquivo de cookies…” ou faça login diretamente no Orca.",
+              "cookieKeyUnavailable": "O Orca não conseguiu ler {{count}} dos cookies criptografados do {{browser}} porque a chave de criptografia dos cookies não pôde ser lida. Tente importar novamente, importe os cookies usando “Arquivo exportado” ou faça login diretamente no Orca.",
               "otherUndecryptableCookies_one": "Mais {{count}} cookie não pôde ser descriptografado por outro motivo.",
               "otherUndecryptableCookies_other": "Outros {{count}} cookies não puderam ser descriptografados por outro motivo.",
               "otherUndecryptableCookies_many": "Outros {{count}} cookies não puderam ser descriptografados por outro motivo."
@@ -7842,7 +7857,7 @@
             "4497e2e2bb": "Mostre erros de ortografia e sugestões no editor de texto rico.",
             "005be5c699": "Quebra linhas longas nos editores de arquivo em vez de exigir rolagem horizontal.",
             "editorFontFamilyDesc": "Aplica-se a editores, diffs e código Markdown. Deixe em branco para usar a fonte do terminal.",
-            "collapseUnchangedDesc": "Mostre alterações com as linhas ao redor. Expanda linhas ocultas conforme necessário. Ver Todas as Alterações sempre recolhe as linhas sem alterações.",
+            "collapseUnchangedDesc": "Mostre alterações com as linhas ao redor. Expanda linhas ocultas conforme necessário. “Ver tudo” sempre recolhe as linhas sem alterações.",
             "collapseUnchangedKw": "recolher",
             "hideUnchangedKw": "ocultar inalterado",
             "foldKw": "recolher",
@@ -7923,13 +7938,8 @@
           "973741a871": "Mantenha as sessões existentes da Gemini CLI disponíveis. As credenciais do Gemini não permitem entrar no Antigravity.",
           "0c64dc2a64": "Gemini CLI (versão legada)",
           "3d245ef7d9": "O Codex informou que este login está desatualizado",
-          "589eba1eee": "Precisa reautenticar",
-          "b4c9450319": "{{value0}} usa seu login padrão do Codex até você adicionar uma conta aqui.",
-          "93c47b333a": "Precisa entrar",
-          "f2a265f8c7": "Padrão do sistema",
           "94d351af4a": "Contas de IA",
           "ef91cfa06b": "Codex",
-          "3fe7862418": "{{value0}} usa seu login padrão do Claude até você adicionar uma conta aqui.",
           "fcc4093fc1": "Usar o login do Codex em {{value0}}.",
           "26ef4b55be": "Claude",
           "2743cdc0af": "Falha ao atualizar a conta do Claude.",
@@ -7943,10 +7953,7 @@
           "0b4591ff93": "Escolha onde ver e adicionar contas do Claude e do Codex.",
           "0c67a2a1aa": "O WSL não está disponível nesta máquina.",
           "2cd197025c": "Veja e adicione contas em {{value0}} ou no WSL.",
-          "fd62f37c24": "O login do Codex em {{value0}} está desatualizado.",
           "e4a28e8894": "Faça login novamente no Codex em {{value0}} antes de iniciar novas sessões.",
-          "75ca9b718e": "O Codex informou que a conta ativa precisa de um novo login. Reautentique-a antes de iniciar novas sessões do Codex.",
-          "e05d0ff737": "Usar o login do Claude em {{value0}}.",
           "8e6f0cb1d8": "O cookie do MiniMax não foi salvo.",
           "8d61637a77": "Cookie do MiniMax salvo.",
           "b43e761fe5": "Falha ao atualizar o cookie do MiniMax.",
@@ -7981,8 +7988,6 @@
           "remoteServerFallback": "o servidor remoto",
           "loadAccountsFailed": "Não foi possível carregar as contas de provedor.",
           "accountScopeRemoteServerUnnamed": "Servidor remoto",
-          "remoteEmptyClaudeAccounts": "{{value0}} usa seu login padrão do Claude. Adicione contas nesse servidor.",
-          "remoteEmptyCodexAccounts": "{{value0}} usa seu login padrão do Codex. Adicione contas nesse servidor.",
           "codexSystemDefaultCustomProvider": "Provedor personalizado — nenhum uso rastreado.",
           "codexSystemDefaultNeedsSignIn": "Nenhum login do Codex foi encontrado para {{value0}}.",
           "codexConfigSyncMissingSource": "O Codex ainda está usando as configurações da última sincronização porque {{value0}} está ausente. Restaure esse arquivo para retomar a sincronização.",
@@ -9360,7 +9365,7 @@
         "AppearancePane": {
           "b707773a0d": "Feche a janela para manter o Orca na bandeja. No Linux sem bandeja detectada, o Orca minimiza.",
           "0cd9b8228f": "Aparece no Dock e no alternador de janelas.",
-          "61d842eca0": "O Orca Mobile fica na Caixa de Ferramentas quando oculto na barra lateral.",
+          "61d842eca0": "O Orca Mobile fica em Configurações > Celular quando oculto na barra lateral.",
           "dc29f3cc0d": "Barra Lateral",
           "ef89200c1f": "quando não estiver em um painel de terminal.",
           "fd89b5487c": "Claro",
@@ -10177,7 +10182,7 @@
           "3f6892f307": "Ativado",
           "5195f0b9ef": "Mostre erros de ortografia e sugestões no editor de texto rico.",
           "9b18de6eea": "Quebra linhas longas nos editores de arquivo em vez de exigir rolagem horizontal.",
-          "collapseUnchangedDescription": "Mostre alterações com as linhas ao redor. Expanda linhas ocultas conforme necessário. Ver Todas as Alterações sempre recolhe as linhas sem alterações.",
+          "collapseUnchangedDescription": "Mostre alterações com as linhas ao redor. Expanda linhas ocultas conforme necessário. “Ver tudo” sempre recolhe as linhas sem alterações.",
           "markdownDefaultViewDesc": "Clique com o botão direito no seletor de visualização de uma aba Markdown para mudar a visualização inicial.",
           "a37865966c": "Salvar arquivos automaticamente",
           "8b3f8e6b83": "Notas de Revisão em Markdown",
@@ -19690,7 +19695,6 @@
               "usage": {
                 "tracking": {
                   "b94ec70eda": "Rastreamento não configurado",
-                  "cc39a87288": "Conectado · Padrão do sistema",
                   "00087eecb2": "Conectado · {{value0}}"
                 }
               }
@@ -21021,7 +21025,7 @@
           "TerminalSessionStateSaveFailureDialog": {
             "6bee0c8f17": "Analisador de espaço em disco",
             "ae20d0ffc2": "Descartar",
-            "38c282a2c4": "O analisador abre diretamente daqui. Você também pode abri-lo depois no menu de ferramentas no canto inferior esquerdo, escolhendo Analisador de Espaço."
+            "38c282a2c4": "O analisador abre diretamente daqui. Você também pode abri-lo depois pela barra de status: Gerenciador de Recursos > Limpeza > Espaço."
           },
           "PinnedTabCloseDialog": {
             "6c190f295a": "Fechar aba fixada?",
@@ -21933,7 +21937,7 @@
             "756bfc25c9": "Abrir",
             "09a9489aa5": "Mostrar",
             "2a4c4b8e1f": "Copiar",
-            "fileUrlUnsupported": "Esta aba do navegador não pode abrir arquivos locais. Use \"Abrir Pré-visualização ao Lado\" no arquivo em vez disso.",
+            "fileUrlUnsupported": "Esta aba do navegador não pode abrir arquivos locais. Use \"Abrir no Navegador do Orca\" no arquivo em vez disso.",
             "undo": "Desfazer",
             "redo": "Refazer",
             "paste": "Colar",
@@ -23794,11 +23798,11 @@
           "55127a3706": "Falha no ditado: {{value0}}",
           "bb7f599ee7": "Abrir Configurações",
           "2d5b9fabf9": "Acesso ao microfone negado. Conceda acesso nas configurações do sistema e reinicie o Orca.",
-          "noModel": "Nenhum modelo de fala selecionado. Baixe um em Configurações > Voz.",
-          "disabled": "O ditado por voz está desativado. Ative-o em Configurações > Voz.",
-          "notReady": "O modelo de fala não está pronto. Baixe-o em Configurações > Voz.",
-          "modelNeedsUpdate": "Seu modelo de voz precisa de uma atualização para continuar funcionando. Atualize para a versão mais rápida em Configurações > Voz.",
-          "unknownModel": "O modelo selecionado não está mais disponível. Escolha outro em Configurações > Voz.",
+          "noModel": "Nenhum modelo de fala selecionado. Baixe um em Configurações > Chat e voz > Voz.",
+          "disabled": "O ditado por voz está desativado. Ative-o em Configurações > Chat e voz > Voz.",
+          "notReady": "O modelo de fala não está pronto. Baixe-o em Configurações > Chat e voz > Voz.",
+          "modelNeedsUpdate": "Seu modelo de voz precisa de uma atualização para continuar funcionando. Atualize para a versão mais rápida em Configurações > Chat e voz > Voz.",
+          "unknownModel": "O modelo selecionado não está mais disponível. Escolha outro em Configurações > Chat e voz > Voz.",
           "5d2c3e7ae3": "Nenhuma fala detectada.",
           "micFallback": "O microfone selecionado não está disponível. Usando o padrão do sistema.",
           "micDisconnected": "Microfone desconectado. O ditado foi interrompido.",
@@ -24387,7 +24391,7 @@
           },
           "accounts": {
             "signInHostOnly": "Adicionar uma conta ou entrar nela novamente só está disponível no aplicativo para desktop, no computador que executa o Orca.",
-            "claudeWslDefaultUnavailable": "Voltar uma instância WSL ao padrão do sistema só está disponível no aplicativo para desktop."
+            "claudeWslDefaultUnavailable": "Voltar uma instância WSL ao login do Claude CLI só está disponível no aplicativo para desktop."
           },
           "copilotAccounts": {
             "hostOnly": "Os detalhes de login da Copilot CLI só podem ser lidos no computador que executa o Orca."
@@ -24788,10 +24792,10 @@
         "opensInTerminalFit": "<em>{{agent}} abre em um terminal</em>, por isso a opção Terminal é mais adequada.",
         "useTerminalInstead": "Usar o terminal",
         "terminalTipHow": "Mostrar como iniciar um agente em um terminal",
-        "terminalTip": "Você pode voltar a qualquer momento em <em>Configurações → Interface de chat</em>. Também pode iniciar qualquer agente em um terminal pelo menu <em>+</em>.",
+        "terminalTip": "Você pode voltar a qualquer momento em <em>Configurações → Chat e voz → Interface de chat</em>. Também pode iniciar qualquer agente em um terminal pelo menu <em>+</em>.",
         "terminalTipWeb": "Você pode voltar a qualquer momento em <em>Configurações → Checklist de introdução</em>. Também pode iniciar qualquer agente em um terminal pelo menu <em>+</em>.",
         "terminalTipCaption": "Clique em <em>+</em> na barra de guias e escolha um agente marcado como <em>(CLI)</em>. Se a CLI de um agente de chat estiver instalada, passe o mouse sobre sua linha e clique no ícone do terminal para usar a CLI.",
-        "chatTip": "Quer usar o chat também? Ative-o a qualquer momento em <em>Configurações → Interface de chat</em>.",
+        "chatTip": "Quer usar o chat também? Ative-o a qualquer momento em <em>Configurações → Chat e voz → Interface de chat</em>.",
         "turnOnChat": "Ativar agora",
         "opensInTerminal": "Abre em um terminal",
         "notInstalled": "Não instalados"
@@ -24808,7 +24812,7 @@
           "label": "Terminal",
           "description": "A CLI própria de cada agente, como é distribuída. Funciona com todos os agentes de CLI."
         },
-        "switchNote": "Esta escolha não é permanente. Mude a qualquer momento em <em>Configurações → Interface de chat</em>.",
+        "switchNote": "Esta escolha não é permanente. Mude a qualquer momento em <em>Configurações → Chat e voz → Interface de chat</em>.",
         "preview": {
           "userMessage": "Adicionar nova tentativa para fetchUser",
           "agentMessage": "Solicitações com falha agora são repetidas até três vezes.",
@@ -25744,7 +25748,7 @@
         "startServiceRestarted": "O serviço em segundo plano do Orca reiniciou enquanto este chat iniciava.",
         "startServerLog": "O log do servidor tem mais detalhes: logs/orcad.trace.ndjson na pasta de dados do Orca nesse computador.",
         "mcpServerFailed": "O servidor MCP {{server}} falhou ao conectar. Reconecte-o ou remova-o.",
-        "codexSystemHomeMissing": "A pasta padrão do sistema do Codex estava ausente quando este chat tentou iniciar. No computador que executa este chat, use um terminal com o mesmo HOME deste chat e execute `cd \"$HOME\" && env -u CODEX_HOME -u CODEX_SQLITE_HOME codex app-server` com a mesma instalação compatível do Codex. Quando o Codex tiver criado ~/.codex, pare esse comando e tente o chat novamente.",
+        "codexSystemHomeMissing": "A pasta do login do Codex CLI estava ausente quando este chat tentou iniciar. No computador que executa este chat, use um terminal com o mesmo HOME deste chat e execute `cd \"$HOME\" && env -u CODEX_HOME -u CODEX_SQLITE_HOME codex app-server` com a mesma instalação compatível do Codex. Quando o Codex tiver criado ~/.codex, pare esse comando e tente o chat novamente.",
         "autoPermissionUnavailable": "{{agent}} não oferece Aprovar por mim neste computador ou nesta conta. Escolha outra permissão e envie sua mensagem novamente.",
         "conversationOpenElsewhere": "Outra janela, terminal ou chat do Codex está com esta conversa aberta. Feche-a lá e tente novamente.",
         "sessionSignInChanged": "A configuração de login mudou, por isso este chat continua em uma nova conversa do Antigravity.",
@@ -26509,10 +26513,10 @@
       },
       "cardKindHidden": {
         "description": "Você pode alterar isso a qualquer momento em",
-        "settingsLink": "Configurações > Interface de chat > Atividade do turno",
-        "failed": "Não foi possível salvar. Você pode desativar em Configurações > Interface de chat > Atividade do turno.",
-        "behaviorSettingsLink": "Configurações > Interface de chat > Comportamento",
-        "behaviorFailed": "Não foi possível salvar isso. Você pode desativá-lo em Configurações > Interface de chat > Comportamento."
+        "settingsLink": "Configurações > Chat e voz > Interface de chat > Atividade do turno",
+        "failed": "Não foi possível salvar. Você pode desativar em Configurações > Chat e voz > Interface de chat > Atividade do turno.",
+        "behaviorSettingsLink": "Configurações > Chat e voz > Interface de chat > Comportamento",
+        "behaviorFailed": "Não foi possível salvar isso. Você pode desativá-lo em Configurações > Chat e voz > Interface de chat > Comportamento."
       },
       "ciResultLine": {
         "failingLead": "CI falhando em",
@@ -28826,6 +28830,7 @@
     },
     "orchestration": {
       "workerAutoClose": {
+        "changeFailed": "Não foi possível alterar o fechamento automático. Tente novamente.",
         "badgeTooltip": "Worker de orquestração",
         "keepOpen": "Manter aberto",
         "badge": "Worker",
@@ -29310,10 +29315,10 @@
       "draftsUnavailable": "Este painel só pode ser movido depois que o Orca carregar os rascunhos de chat salvos."
     },
     "claudeOldTerminalBanner": {
-      "title": "Este terminal foi aberto antes da atualização de contas do Claude no Orca, então o claude aqui usa o login do Padrão do sistema.",
+      "title": "Este terminal foi aberto antes da atualização de contas do Claude no Orca, então o claude aqui usa o login do Claude CLI.",
       "dialogTitle": "Por que o claude aqui não usa a conta selecionada",
       "dialogDescription": "O Orca agora mantém cada conta do Claude em sua própria pasta, e o claude em um novo terminal usa a conta que você selecionar.",
-      "dialogCause": "Terminais abertos antes desta atualização não fazem isso, então o claude aqui usa o login do Padrão do sistema. Abra um novo terminal para usar a conta selecionada."
+      "dialogCause": "Terminais abertos antes desta atualização não fazem isso, então o claude aqui usa o login do Claude CLI. Abra um novo terminal para usar a conta selecionada."
     },
     "claudeDiffPanelNotice": {
       "title": "O Claude Code pode abrir seu próprio painel de diferenças ao lado do chat em terminais largos. Esse painel pertence ao Claude, não ao Orca.",
@@ -29380,6 +29385,8 @@
       "count": "{{count}} terminais em execução"
     },
     "restartedInputNotSent": "O terminal reiniciou enquanto você digitava, então parte da entrada pode não ter chegado a ele. Verifique o novo shell antes de digitar novamente.",
+    "typedTextMayBeLost": "Parte do texto digitado pode não ter chegado ao terminal.",
+    "orcaReconnecting": "Reconectando…",
     "typingBeforeStartNotSent": "Algumas teclas digitadas enquanto o terminal iniciava não foram enviadas.",
     "windowsFontWeight": {
       "title": "O texto do terminal no Windows agora está mais leve",
@@ -29604,7 +29611,6 @@
       "adcTitle": "Credenciais do gcloud",
       "environment": "Ambiente",
       "googleLogin": "Login do Google",
-      "expired": "Expirado",
       "expiredUnused": "Expirou em {{date}} · não salvo",
       "expiredOn": "Expirou em {{date}}",
       "signInAgain": "Entrar novamente",
@@ -29699,14 +29705,11 @@
     },
     "claude": {
       "added": "Conta adicionada. Selecione-a para usar no próximo Claude que iniciar.",
-      "systemDefaultSignInHelp": "Execute claude auth login em um novo terminal em {{value0}} e atualize o uso.",
       "nextLaunch": "{{value0}} → {{value1}}. O próximo terminal do Claude que você iniciar usará essa conta. Os terminais do Claude em execução mantêm suas contas.",
-      "systemDefault": "Padrão do sistema",
       "unnamedAccount": "Conta do Claude",
-      "systemDefaultNamed": "Padrão do sistema: {{value0}}",
       "systemDefaultMissingSignIn": "Nenhum login do Claude foi encontrado para {{value0}}.",
       "systemDefaultExpiredSignIn": "O login do Claude para {{value0}} precisa de um novo login.",
-      "systemDefaultIsSaved": "O Padrão do sistema está conectado como {{value0}}, que também é uma conta salva. Uma versão anterior do Orca pode ter copiado esse login para lá. Se não for seu próprio login, selecione Padrão do sistema e execute claude /login.",
+      "systemDefaultIsSaved": "O login do Claude CLI está conectado como {{value0}}, que também é uma conta salva. Uma versão anterior do Orca pode ter copiado esse login para lá. Se não for seu próprio login, selecione “Login do Claude CLI” e execute claude /login.",
       "systemDefaultIsSavedDismiss": "Dispensar",
       "signInRequired": "Entre novamente para usar esta conta",
       "usageSignInLabel": "Entrar novamente",
@@ -29786,14 +29789,15 @@
       "organizationSuffix": "Organização ···{{suffix}}",
       "personalOrganization": "Pessoal",
       "signedInAsOther": "Conectado como {{value0}} em vez desta conta. Entre novamente para usar esta conta",
-      "signedInAsOtherInfo": "Atenção necessária · Conectado como {{value0}} em vez desta conta",
-      "signedInAsOtherShort": "Conectado como {{value0}} em vez desta conta"
+      "signedInAsOtherShort": "Conectado como {{value0}} em vez desta conta",
+      "systemDefaultSignInSteps": "Execute isto em um novo terminal em {{value0}} e depois atualize o uso."
     },
     "codex": {
       "usageSignInLabel": "Desconectado",
       "usageSignInMessage": "Entre para ver o uso.",
       "usageSignInSettingsMessage": "Abra Configurações → Contas para entrar.",
-      "signInAgain": "Entrar novamente"
+      "signInAgain": "Entrar novamente",
+      "signInBeforeSessions": "Entre novamente antes de iniciar novas sessões do Codex."
     },
     "managedData": {
       "description": "Execute este comando no host do Orca. Sua escolha vale para novas inicializações explícitas nele. Relay SSH direto e inicializações no WSL hospedado no Windows usam suas próprias credenciais.",
@@ -29808,7 +29812,8 @@
       "removeOpenCodeTerminalHistory": "As conversas dos terminais do OpenCode desta conta serão excluídas.",
       "systemHistory": "O OpenCode então os salvará no histórico deste computador.",
       "removeDescription": "Primeiro, pare os agentes que usam este perfil. A remoção exclui as credenciais salvas e os dados de conversas. Seu login do sistema permanece igual.",
-      "cancel": "Cancelar"
+      "cancel": "Cancelar",
+      "system": "Padrão do sistema"
     },
     "hostSignIn": {
       "pasteCodeHelp": "Após entrar, a página mostra um código. Cole-o aqui.",
@@ -29831,7 +29836,7 @@
     },
     "remoteCodexAddFailed": "Não foi possível adicionar uma conta do Codex em {{value0}}.",
     "selection": {
-      "claudeRemoteWslDefaultUnavailable": "Ainda não é possível voltar a usar a conta padrão do sistema para o Claude no WSL deste host por aqui.",
+      "claudeRemoteWslDefaultUnavailable": "Ainda não é possível voltar ao login do Claude CLI no WSL deste host por aqui.",
       "claudeSwitchesHostOnly": "Alterna apenas o host. O WSL mantém sua conta Claude atual.",
       "claudeWslLanesNotReset": "As contas Claude do WSL ainda não podem ser redefinidas aqui.",
       "codexSystemDefaultIncludingWsl": "Usar o login do Codex em {{value0}}, incluindo o WSL.",
@@ -29858,8 +29863,7 @@
       "drag": "Arraste para definir a prioridade"
     },
     "automaticSwitchReason": {
-      "noOtherAccount": "{{agent}} ficou sem uso disponível. Você só tem uma conta {{agent}} salva, portanto não há outra conta para alternar.",
-      "noOtherCodexAccount": "{{agent}} ficou sem uso disponível e não há outra conta {{agent}} salva para alternar. A troca automática só muda para contas salvas no Orca, não para “Padrão do sistema”.",
+      "noOtherAccount": "{{agent}} ficou sem uso disponível. O Orca não encontrou outra conta {{agent}} salva para alternar.",
       "allCoolingDown": "Todas as contas {{agent}} salvas ficaram sem uso disponível. Este chat continuará assim que uma delas for redefinida.",
       "allCoolingDownModel": "Todas as contas {{agent}} salvas ficaram sem uso disponível do {{model}}. Este chat continuará assim que uma delas for redefinida.",
       "allCoolingDownUnnamedModel": "Todas as contas {{agent}} salvas ficaram sem uso disponível deste modelo. Este chat continuará assim que uma delas for redefinida.",
@@ -29873,7 +29877,9 @@
     "automaticSwitch": {
       "saveFailed": "Não foi possível salvar a troca automática de contas",
       "title": "Trocar de conta automaticamente",
-      "codexSystemDefaultNote": "A troca automática só muda para contas salvas no Orca."
+      "offForOne": "Desativada para {{value0}}",
+      "offForTwo": "Desativada para {{value0}} e {{value1}}",
+      "offForMany": "Desativada para {{value0}} provedores"
     },
     "pause": {
       "badge": "Pausada",
@@ -29960,6 +29966,20 @@
     },
     "usage": {
       "otherAccount": "Outra conta"
+    },
+    "cliLogin": {
+      "add": "Adicionar ao Orca",
+      "addHint": "Entre mais uma vez para que a troca automática possa usar esta conta.",
+      "name": "Login do {{agent}} CLI",
+      "here": "Login deste computador, não salvo no Orca",
+      "hereSaved": "Login deste computador, também salvo no Orca",
+      "hereSignedOut": "Login deste computador, desconectado",
+      "onHost": "Login em {{host}}, não salvo no Orca",
+      "onHostSaved": "Login em {{host}}, também salvo no Orca",
+      "onHostSignedOut": "Login em {{host}}, desconectado",
+      "signIn": "Entrar",
+      "hereOnly": "Login deste computador",
+      "onHostOnly": "Login em {{host}}"
     }
   },
   "fileSearch": {
@@ -31245,14 +31265,14 @@
       "selfPairingCode": "Este código de pareamento é desta própria instância do Orca. Gere o código no outro computador.",
       "managedDeployment": "O Orca executa este servidor para você em um host SSH; o pareamento não pode ser substituído nem removido aqui. Para desativá-lo, execute `orca environment stop --environment <name> --yes` ou use Configurações > Orca nos seus hosts SSH; se o host não existir mais, execute `orca environment forget --environment <name> --yes`.",
       "wslHostDeployment": "O Orca executa este servidor para você em uma distribuição WSL; o pareamento não pode ser substituído nem removido aqui. Remova o host WSL no Orca ou execute `orca environment forget --environment <name> --yes` para removê-lo sem entrar em contato com a distribuição.",
-      "sshAccessChangePending": "A alteração do acesso SSH deste servidor não foi concluída. Tente novamente ou cancele em Configurações > Servidores Orca Remotos > Acesso SSH para servidores pareados antes de substituir o pareamento ou remover o servidor.",
-      "sshAccessLinked": "Desvincule o acesso SSH deste servidor em Configurações > Servidores Orca Remotos > Acesso SSH para servidores pareados antes de substituir o pareamento ou removê-lo.",
+      "sshAccessChangePending": "A alteração do acesso SSH deste servidor não foi concluída. Tente novamente ou cancele em Configurações > Servidores Orca Remotos antes de substituir o pareamento ou remover o servidor.",
+      "sshAccessLinked": "Em Configurações > Servidores Orca Remotos, abra o menu deste servidor, escolha \"Rota SSH…\" e depois \"Parar de usar SSH\" antes de substituir o pareamento ou removê-lo.",
       "alreadyPairedCloudWorkspace": "Este servidor já está pareado como \"{{name}}\". Ele pertence a um espaço de trabalho na nuvem, que o pareia novamente ao ser retomado.",
       "alreadyPairedCloudIdentity": "Este servidor já está pareado como \"{{name}}\". O servidor do espaço de trabalho na nuvem reutiliza a identidade desse servidor, por isso não foi salvo.",
       "alreadyPairedWslHost": "Este servidor já está pareado como \"{{name}}\". O Orca o gerencia como um host WSL, por isso o pareamento não pode ser substituído aqui.",
       "alreadyPairedManagedDeployment": "Este servidor já está pareado como \"{{name}}\". O Orca executa este servidor para você em um host SSH; o pareamento não pode ser substituído nem removido aqui. Para desativá-lo, execute `orca environment stop --environment <name> --yes` ou use Configurações > Orca nos seus hosts SSH; se o host não existir mais, execute `orca environment forget --environment <name> --yes`.",
-      "alreadyPairedSshAccessChangePending": "Este servidor já está pareado como \"{{name}}\". A alteração do acesso SSH deste servidor não foi concluída. Tente novamente ou cancele em Configurações > Servidores Orca Remotos > Acesso SSH para servidores pareados antes de substituir o pareamento ou remover o servidor.",
-      "alreadyPairedSshAccessLinked": "Este servidor já está pareado como \"{{name}}\". Desvincule o acesso SSH deste servidor em Configurações > Servidores Orca Remotos > Acesso SSH para servidores pareados antes de substituir o pareamento ou removê-lo.",
+      "alreadyPairedSshAccessChangePending": "Este servidor já está pareado como \"{{name}}\". A alteração do acesso SSH deste servidor não foi concluída. Tente novamente ou cancele em Configurações > Servidores Orca Remotos antes de substituir o pareamento ou remover o servidor.",
+      "alreadyPairedSshAccessLinked": "Este servidor já está pareado como \"{{name}}\". Em Configurações > Servidores Orca Remotos, abra o menu deste servidor, escolha \"Rota SSH…\" e depois \"Parar de usar SSH\" antes de substituir o pareamento ou removê-lo.",
       "alreadyPairedAddAgain": "Este servidor já está pareado como \"{{name}}\". Para atualizar a conexão, adicione-o novamente em Configurações > Servidores Orca Remotos.",
       "alreadyPairedUnreadable": "Este servidor já está pareado como \"{{name}}\", mas esta versão do Orca não consegue ler as configurações salvas.",
       "nameTaken": "Já existe um servidor chamado \"{{name}}\".",
@@ -31584,6 +31604,7 @@
       "whyHost": "O trabalho passa a rodar dentro do Linux, ao lado dos seus arquivos, então terminais, Git e alterações de arquivos ficam mais rápidos e confiáveis. Seus projetos não mudam.",
       "staysUsable": "Enquanto isso, você pode continuar usando estes projetos pelo Windows.",
       "projects": "Projetos em {{distro}}",
+      "inParts": "Juntos, estes projetos têm dados demais para uma única movimentação. Mova primeiro os marcados e depois os outros.",
       "folderBadge": "Pasta",
       "notMoving": "Não será movido",
       "checking": "Verificando os projetos selecionados…",
@@ -31839,6 +31860,13 @@
       "pathConflictUnnamed": "A movimentação de projetos para o host {{distro}} está pausada: um projeto já está no host como um projeto diferente. Remova um deles e escolha Verificar novamente.",
       "autoMovedNotice": "O Orca moveu seus projetos do {{distro}} para o host WSL dele enquanto você estava ausente.",
       "autoMovedNoticeDetail": "Eles agora abrem a partir do host. A barra lateral os lista em Movidos para hosts WSL.",
+      "autoMovedPartNotice": "O Orca moveu alguns dos seus projetos do {{distro}} para o host WSL dele enquanto você estava ausente.",
+      "autoMovedPartNoticeDetail": "Juntos, eles têm dados demais para uma única movimentação.",
+      "autoMovedPartNoticeNext_one": "O Orca tentará mover o outro na próxima vez que você estiver ausente.",
+      "autoMovedPartNoticeNext_many": "O Orca tentará mover os outros {{count}} na próxima vez que você estiver ausente.",
+      "autoMovedPartNoticeNext_other": "O Orca tentará mover os outros {{count}} na próxima vez que você estiver ausente.",
+      "movedPartNotice": "Alguns dos seus projetos do {{distro}} foram movidos para o host WSL dele.",
+      "movedPartNoticeNext": "Para mover os outros, escolha Mover projetos no host {{distro}} em Configurações.",
       "autoMovedNoticeOk": "OK",
       "autoStoppedNotice": "O Orca parou de mover seus projetos do {{distro}} por conta própria.",
       "autoStoppedNoticeDetail": "Verifique o host {{distro}} em Configurações e escolha Verificar novamente.",
@@ -31913,6 +31941,7 @@
       "driveRefusalPaired": "Projetos de unidades do Windows abertos por {{distro}} em outro computador estão offline. Nesse computador, abra-os no caminho da unidade do Windows ou remova-os do Orca.",
       "refusalPaired": "Projetos em {{distro}} abertos pelo Windows em outro computador estão offline. Nesse computador, mova-os para o host {{distro}} ou remova-os do Orca. Se {{distro}} usa WSL 1, converta-o primeiro lá: {{command}}",
       "removeNotInstalled": "Isto remove apenas {{name}} do Orca. Os arquivos estavam em {{distro}}, que o WSL não lista mais como instalado.",
+      "terminalsKeepWorking": "Os terminais que ainda estão em execução continuam funcionando até você fechá-los.",
       "copyCommand": "Copiar {{command}}",
       "move": "Mover para o host {{distro}}…",
       "openOnDrive": "Abrir em {{drivePath}}…",
@@ -32612,12 +32641,12 @@
   },
   "remoteHostBrowserControl": {
     "title": "{{host}} está controlando uma aba do navegador",
-    "description": "Agentes neste host SSH podem abrir e usar abas do navegador Orca nos espaços de trabalho dele. As abas que ele controla mostram o nome dele. Você pode alterar isso em Configurações > SSH.",
+    "description": "Agentes neste host SSH podem abrir e usar abas do navegador Orca nos espaços de trabalho dele. As abas que ele controla mostram o nome dele. Você pode alterar isso em Configurações > Hosts remotos > Hosts SSH.",
     "stop": "Parar",
     "disallow": "Não permitir",
     "stopped": "{{host}} parou de controlar abas do navegador até o Orca reiniciar.",
-    "disallowed": "{{host}} não pode mais controlar abas do navegador. Ative novamente em Configurações > SSH.",
-    "failed": "Não foi possível parar {{host}}. Desative o controle do navegador em Configurações > SSH."
+    "disallowed": "{{host}} não pode mais controlar abas do navegador. Ative novamente em Configurações > Hosts remotos > Hosts SSH.",
+    "failed": "Não foi possível parar {{host}}. Desative o controle do navegador em Configurações > Hosts remotos > Hosts SSH."
   },
   "macosUpdateRequirement": {
     "title": "As atualizações do Orca agora exigem o macOS {{macos}}",
@@ -35550,7 +35579,7 @@
       "groupBotGone": "Um bot selecionado não está mais disponível.",
       "groupLocalOnly": "Por enquanto, os grupos só aceitam bots neste host local.",
       "groupChanged": "O grupo mudou. Abra esta caixa de diálogo de novo e tente novamente.",
-      "groupReplierGone": "Escolha um membro atual em Respostas da sala.",
+      "groupReplierGone": "Escolha um membro atual em “Respostas:”.",
       "groupEmptyBeforeThread": "Todos os bots saíram deste grupo. Adicione um bot antes de iniciar uma thread.",
       "groupNeedsLocalBot": "Este grupo precisa de pelo menos um bot neste computador.",
       "groupNameTaken": "{{name}} já está neste grupo. Os membros precisam de nomes diferentes para que as menções não fiquem ambíguas.",
@@ -36374,11 +36403,11 @@
       "connection": {
         "installedBy": "instalado por {{name}}",
         "yourDefaultHere": "Seu padrão aqui: {{name}}",
-        "removeSharedNote": "As pessoas em {{server}} não poderão mais fazer perguntas a {{name}}. As pessoas e os cargos do Discord deste bot serão removidos daqui. Sua conta continuará conectada a {{server}}. Se nenhum outro computador usar o servidor, desconecte-o em Configurações › Discord.",
+        "removeSharedNote": "As pessoas em {{server}} não poderão mais fazer perguntas a {{name}}. As pessoas e os cargos do Discord deste bot serão removidos daqui. Sua conta continuará conectada a {{server}}. Se nenhum outro computador usar o servidor, desconecte-o em Configurações › Bots › Discord.",
         "removeTeammateNote": "As pessoas em {{server}} não poderão mais fazer perguntas a {{name}}. As pessoas e os cargos do Discord deste bot serão removidos daqui.",
         "removeLastNote": "As pessoas em {{server}} não poderão mais fazer perguntas a {{name}}. As pessoas e os cargos do Discord deste bot serão removidos daqui. O Orca desconectará {{server}} da sua conta e permanecerá no Discord se outra conta do Orca ainda usar o servidor.",
         "removeConfirm": "Remover",
-        "disconnectRetryHint": "{{error}} Você pode tentar desconectar {{server}} novamente em Configurações › Discord.",
+        "disconnectRetryHint": "{{error}} Você pode tentar desconectar {{server}} novamente em Configurações › Bots › Discord.",
         "finishSetup": "Concluir configuração",
         "unlinked": "Vincule sua conta do Discord para que o Orca possa responder em {{server}}.",
         "notInstalled": "O Orca não está instalado em {{server}}.",
@@ -36412,7 +36441,7 @@
         "yourDefaultHere": "Seu bot padrão neste servidor",
         "serverDefaultLabel": "Seu bot padrão em {{server}}",
         "linkFromApp": "Vincule o Discord pelo Orca em um computador pareado com {{host}}.",
-        "unlinked": "Adicione o Discord em Conectores ou em Configurações › Contas › Contas vinculadas para vincular sua conta."
+        "unlinked": "Adicione o Discord em Conectores ou em Configurações › Conta do Orca › Contas vinculadas para vincular sua conta."
       },
       "signOut": {
         "title": "Sair do Discord como @{{username}}?",
@@ -36679,7 +36708,7 @@
         "removeTitle": "Remover {{name}} de {{place}}?",
         "removeNote": "Remover interrompe novos trabalhos do {{service}} e limpa as credenciais dele de {{host}}. Isso não exclui o app no {{service}}.",
         "removeConfirm": "Remover",
-        "howToAsk": "Envie uma mensagem direta para <code>{{name}}</code> ou mencione <code>@{{name}}</code> em um grupo para iniciar uma thread. Responda dentro da thread para continuar.",
+        "howToAsk": "Envie uma mensagem direta para <code>{{name}}</code> ou mencione <code>@{{name}}</code> em um grupo. Responda às mensagens dele para continuar.",
         "appSettings": "Configurações do app {{service}}",
         "exportDiagnostics": "Exportar diagnóstico",
         "listensLocal": "Escuta enquanto {{host}} estiver ativo.",
@@ -36942,8 +36971,8 @@
         "failedNext": "Nada foi perdido. Tente novamente para continuar dali. Se continuar falhando, desconecte e configure {{name}} de novo."
       },
       "prepare": {
-        "seen": "É assim que as pessoas o veem no Teams.",
-        "check": "Confira primeiro o nome e a imagem. Mudá-los depois exige de novo seu admin do Teams."
+        "seen": "No Teams, as pessoas veem este nome, não esta imagem.",
+        "check": "Confira primeiro o nome. Mudá-lo depois exige de novo seu admin do Teams."
       },
       "done": {
         "title": "{{name}} está no Teams",
@@ -37042,16 +37071,16 @@
       "itsMe": {
         "title": "Conecte sua conta da Microsoft",
         "why": "para que seus bots reconheçam você no Teams",
-        "which": "Entre com a conta que você usa no Teams na empresa em que tocou em “It’s me”. Ela será vinculada à sua conta do Orca.",
-        "again": "Cada “It’s me” vale uma vez, por dez minutos. Toque nele de novo no Teams.",
+        "which": "Entre com a conta que você usa no Teams na empresa em que tocou em “Link Orca account”. Ela será vinculada à sua conta do Orca.",
+        "again": "Cada botão “Link Orca account” vale uma vez, por dez minutos. Toque nele de novo no Teams.",
         "goBack": "Volte ao Teams e pergunte de novo.",
         "done": "Sua conta da Microsoft está conectada"
       },
       "update": {
         "button": "Atualizar no Teams",
-        "old": "O Teams ainda mostra o nome ou a imagem antiga de {{name}}.",
+        "old": "O Teams ainda mostra o nome antigo de {{name}}.",
         "title": "Atualizar {{name}} no Teams",
-        "how": "O Teams ainda mostra o nome e a imagem antigos. Seu administrador do Teams os atualiza com este arquivo.",
+        "how": "O Teams ainda mostra o nome antigo. Seu administrador do Teams o atualiza com este arquivo.",
         "message": "Atualize o assistente {{name}} no centro de administração do Teams: abra-o em Gerenciar aplicativos, escolha Carregar arquivo e selecione o arquivo anexado.",
         "addAgain": "Depois da atualização, remova {{name}} de cada equipe e adicione de novo. Caso contrário, ele pode deixar de ver mensagens anteriores nas conversas."
       },
@@ -37086,7 +37115,7 @@
       "european": "25 idiomas europeus",
       "cjk": "CJK + inglês",
       "allLanguages": "Todos os ~100 idiomas",
-      "advanced": "Configurações → Voz · Nuvem e avançado",
+      "advanced": "Configurações → Chat e voz → Voz · Nuvem e avançado",
       "ready": "O ditado está pronto. Pressione <kbd></kbd>",
       "readyNoShortcut": "O ditado está pronto.",
       "failed": "O download parou. Verifique sua conexão.",
@@ -38100,7 +38129,7 @@
     "codexAppServerTimedOut": "A sessão do codex app-server excedeu {{limit}}.",
     "codexNoSignInLink": "O Codex não retornou um link de login.",
     "codexLoginWithoutEmail": "O login do Codex foi concluído, mas o Orca não conseguiu resolver o email da conta.",
-    "codexCustomProviderPinned": "O Orca não pode adicionar uma conta Codex OAuth enquanto ~/.codex/config.toml fixar o provedor personalizado {{provider}}. Continue usando a conta padrão do sistema para este provedor ou remova model_provider (ou defina-o como \"openai\") antes de adicionar uma conta OAuth. O Orca deixou sua configuração inalterada.",
+    "codexCustomProviderPinned": "O Orca não pode adicionar uma conta Codex OAuth enquanto ~/.codex/config.toml fixar o provedor personalizado {{provider}}. Continue usando o login da CLI do Codex para este provedor ou remova model_provider (ou defina-o como \"openai\") antes de adicionar uma conta OAuth. O Orca deixou sua configuração inalterada.",
     "claudeCommandExited": "O comando do Claude saiu com o código {{code}}.",
     "claudeCommandExitedWithoutCode": "O comando do Claude saiu com um código desconhecido.",
     "claudeSignInDenied": "O login do Claude foi recusado. Tente novamente.",
@@ -38205,8 +38234,8 @@
     "finishedUnread": "Agente concluído · Não lido",
     "delete": "Excluir thread",
     "deleteTitle": "Excluir a thread “{{title}}”?",
-    "deleteClosed": "A thread será removida da barra lateral. As sessões salvas e os arquivos do espaço de trabalho serão mantidos.",
-    "deleteOpen": "O painel será fechado, os agentes em execução serão interrompidos e a thread será removida da barra lateral. As sessões salvas e os arquivos do espaço de trabalho serão mantidos.",
+    "deleteClosed": "Remove da barra lateral. As sessões salvas e os arquivos são mantidos.",
+    "deleteOpen": "Fecha o painel e interrompe qualquer agente em execução. As sessões salvas e os arquivos são mantidos.",
     "changed": "A thread mudou. Tente novamente.",
     "stopUnconfirmed": "Não foi possível confirmar se o agente parou. Tente “Excluir thread” novamente.",
     "closeError": "Não foi possível fechar a thread.",
@@ -38215,8 +38244,9 @@
     "deleteCountMenu": "Excluir {{count}} threads",
     "deleteCount": "Excluir {{count}} threads",
     "deleteCountTitle": "Excluir {{count}} threads?",
-    "deleteWorkspace": "Todas as abas serão fechadas, as tarefas em execução serão interrompidas e as mensagens não enviadas serão descartadas. As sessões salvas serão mantidas.",
-    "filesKept": "Os arquivos criados aqui são mantidos.",
+    "deleteWorkspace": "Fecha as abas e interrompe tarefas em execução. As sessões salvas são mantidas.",
+    "deleteWorkspaceUnknownDrafts": "Fecha as abas, interrompe tarefas em execução e descarta mensagens não enviadas. As sessões salvas são mantidas.",
+    "filesKept": "Os arquivos são mantidos.",
     "showFiles": "Mostrar arquivos",
     "filesStayOnHost": "Os arquivos em {{hosts}} são mantidos.",
     "doneError": "Não foi possível salvar o status da thread.",

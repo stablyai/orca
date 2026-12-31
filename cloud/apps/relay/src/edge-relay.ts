@@ -8,7 +8,7 @@ import {
 } from './cell/admission/cell-admission-selector.js'
 import type { RelayDatabase, SqlRow } from './database/database.js'
 import { isPostgresPoolAcquireFailure } from './database/postgres-pool-pressure.js'
-import type { EdgeAssignmentFailureCause } from './observability/relay-observability.js'
+import type { EdgeAssignmentFailureCause } from './observability/relay-runtime-observer.js'
 import {
   EDGE_ADMIN_LOCKED_TIMEOUT_MS,
   EdgeAdminUnavailableError,

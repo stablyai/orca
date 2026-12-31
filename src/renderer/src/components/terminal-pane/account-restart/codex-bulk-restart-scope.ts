@@ -21,10 +21,7 @@ import {
 import { ownWorkspaceEntries } from '@/lib/workspace/ownership/own-workspace-entries'
 import { hasRegisteredRuntimeTerminalTab } from '@/runtime/hosted-terminals/mounted-surfaces/mounted-terminal-tab-registry'
 import type { AppState } from '@/store/types'
-import {
-  isTerminalLeafId,
-  makePaneKey
-} from '../../../../../shared/workspace-layout/stable-pane-id'
+import { isTerminalLeafId, makePaneKey } from '#shared/workspace-layout/stable-pane-id'
 import { ptyDataHandlers } from '../pty-transport/shutdown/pty-shutdown-data-suspension'
 import { awaitsCodexRestartAnswer } from './codex-restart-notice-state'
 

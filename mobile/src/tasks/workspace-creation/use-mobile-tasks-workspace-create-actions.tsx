@@ -22,14 +22,14 @@ import {
   pickWorkspaceAgent
 } from '../../new-workspace/creation/workspace-agent-selection'
 import { buildTaskWorkspaceCreateParams } from '../../new-workspace/creation/workspace-create-params'
-import { getUsableLinearBranchName } from '../../../../src/shared/new-workspace/workspace-source'
+import { getUsableLinearBranchName } from '#shared/new-workspace/workspace-source'
 import {
   createMayRunSetup,
   resolveCreateSetupApproval,
   type CreateSetupApproval
 } from '../../new-workspace/creation/setup-hook-trust'
 import { createdSetupReviewPrompt } from '../../new-workspace/creation/created-worktree-setup-review'
-import { setupHooksCreateSource } from '../../../../src/shared/worktree/setup-hooks-create-source'
+import { setupHooksCreateSource } from '#shared/worktree/setup-hooks-create-source'
 import { shouldResolveHostedReviewStartPoint } from '../../new-workspace/creation/hosted-review-start-point'
 import { useCallback } from 'react'
 import { taskItemResultKey } from '../item-detail/github-task-identity'
@@ -307,6 +307,8 @@ export function useMobileTasksWorkspaceCreateActions(
         })
       } catch (err) {
         triggerError()
+        // The reason shows in the sheet under this question.
+        setSetupPrompt(null)
         setError(
           err instanceof Error
             ? err.message

@@ -278,7 +278,7 @@ export const agentHookTransportBlockedSchema = lazyZodSchema(() =>
   z.object({ count: z.number().int().nonnegative() }).strict()
 )
 
-export const AGENT_HOOK_LATE_STAGES = ['start', 'files', 'input', 'listener'] as const
+const AGENT_HOOK_LATE_STAGES = ['start', 'files', 'input', 'listener'] as const
 export type AgentHookLateStage = (typeof AGENT_HOOK_LATE_STAGES)[number]
 const AGENT_HOOK_LATE_STAGE_SET: ReadonlySet<string> = new Set(AGENT_HOOK_LATE_STAGES)
 
@@ -287,7 +287,7 @@ export function isAgentHookLateStage(value: unknown): value is AgentHookLateStag
 }
 
 // Closed enums only; the helper sends no pane identifiers, paths or payloads.
-export const agentHookRanLongSchema = lazyZodSchema(() =>
+const agentHookRanLongSchema = lazyZodSchema(() =>
   z
     .object({
       agent: z.enum(AGENT_HOOK_SOURCES),

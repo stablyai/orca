@@ -8,8 +8,8 @@ import { retryAgentPickerCatalog } from './agent-launch-picker-acquisition'
 import {
   expiresAgentModelListing,
   keepsRicherAgentModelListing
-} from '../../../../shared/agent-session/options/model-catalog/agent-model-catalog-ownership'
-import type { AgentPickerEntry } from '../../../../shared/agent-launch/picker/agent-launch-picker'
+} from '#shared/agent-session/options/model-catalog/agent-model-catalog-ownership'
+import type { AgentPickerEntry } from '#shared/agent-launch/picker/agent-launch-picker'
 
 // A fast answer still spins long enough to read as a refresh.
 const MIN_SPIN_MS = 400

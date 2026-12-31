@@ -222,6 +222,7 @@ const PORTABLE_SETTINGS = {
   openLinksInAppInBackground: setting('links.openInBackground', bool),
   openLinksInAppModifierInverts: setting('links.invertWithShift', bool),
   skipDeleteWorktreeConfirm: setting('confirm.deleteWorkspace', bool, INVERTED),
+  skipDeleteThreadConfirm: setting('confirm.deleteThread', bool, INVERTED),
   skipCloseTerminalWithRunningProcessConfirm: setting('confirm.closeRunningWork', bool, INVERTED),
   skipDeleteAutomationConfirm: setting('confirm.deleteAutomation', bool, INVERTED),
   skipDeleteArtifactConfirm: setting('confirm.deleteArtifact', bool, INVERTED),

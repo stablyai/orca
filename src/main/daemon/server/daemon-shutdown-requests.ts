@@ -1,5 +1,5 @@
 import type { DaemonRequestRouterOptions } from './daemon-request-router'
-import { errorMessage } from '../../../shared/errors/error-message'
+import { errorMessage } from '#shared/errors/error-message'
 
 type ShutdownOptions = Pick<
   DaemonRequestRouterOptions,

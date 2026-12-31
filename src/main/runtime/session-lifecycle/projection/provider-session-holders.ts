@@ -9,7 +9,7 @@ import {
   type ResumedAgentSession
 } from './agent-session-resume-claims'
 
-export type ProviderSessionHoldersHost = {
+type ProviderSessionHoldersHost = {
   getRowsForSession(
     agent: string,
     session: ResumedAgentSession['providerSession']
