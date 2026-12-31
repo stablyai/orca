@@ -13,6 +13,10 @@ import {
 } from './project-content-field'
 import { localTodayAsUtcMidnightMs } from './project-roadmap-timeline'
 
+// Desktop and mobile sort the same project in any OS language; the default locale would reorder
+// Turkish-i and Swedish-vowel names (ırak vs iraq) from one device to the next.
+const labelCollator = new Intl.Collator('en')
+
 export type ProjectGroup = {
   key: string
   label: string
@@ -237,9 +241,9 @@ export function groupRowsByField(
       groupField.dataType === 'PARENT_ISSUE' ||
       groupField.dataType === 'SUB_ISSUES_PROGRESS'
     ) {
-      return a[1].orderHint - b[1].orderHint || a[1].label.localeCompare(b[1].label)
+      return a[1].orderHint - b[1].orderHint || labelCollator.compare(a[1].label, b[1].label)
     }
-    return a[1].label.localeCompare(b[1].label)
+    return labelCollator.compare(a[1].label, b[1].label)
   })
   return entries.map(([key, v]) => ({
     key,
@@ -267,7 +271,7 @@ function compareSort(
     const cmp =
       typeof aOrder === 'number' && typeof bOrder === 'number'
         ? aOrder - bOrder
-        : String(aOrder).localeCompare(String(bOrder))
+        : labelCollator.compare(String(aOrder), String(bOrder))
     return sort.direction === 'DESC' ? -cmp : cmp
   }
   const aValue = a.fieldValuesByFieldId[field.id]
@@ -300,13 +304,14 @@ function compareSort(
   } else if (aValue.kind === 'number' && bValue.kind === 'number') {
     cmp = aValue.number - bValue.number
   } else if (aValue.kind === 'date' && bValue.kind === 'date') {
+    // ISO text sorts chronologically in any locale.
     cmp = aValue.date.localeCompare(bValue.date)
   } else if (aValue.kind === 'text' && bValue.kind === 'text') {
-    cmp = aValue.text.localeCompare(bValue.text)
+    cmp = labelCollator.compare(aValue.text, bValue.text)
   } else if (aValue.kind === 'users' && bValue.kind === 'users') {
-    cmp = (aValue.users[0]?.login ?? '').localeCompare(bValue.users[0]?.login ?? '')
+    cmp = labelCollator.compare(aValue.users[0]?.login ?? '', bValue.users[0]?.login ?? '')
   } else if (aValue.kind === 'labels' && bValue.kind === 'labels') {
-    cmp = (aValue.labels[0]?.name ?? '').localeCompare(bValue.labels[0]?.name ?? '')
+    cmp = labelCollator.compare(aValue.labels[0]?.name ?? '', bValue.labels[0]?.name ?? '')
   } else {
     // Ignore unknown sort kinds and continue tie-breaks, ending at row.position.
     return 0
