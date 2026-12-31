@@ -11,6 +11,9 @@ const REPLY_SCAN = /\/src\/shared\/terminal\/protocol\/queries\/terminal-reply-q
 const TERMINAL_RPC =
   /\/src\/main\/runtime\/(?:rpc\/methods\/terminal\/terminal|terminal\/query\/runtime-terminal-list)\.ts$/
 const CHAT_STARTUP = /\/src\/main\/runtime\/agent-session\/installation\//
+const PASSWORD_VAULT_CHUNK = `${PACKED_LAZY_CHUNK_PREFIX}password-vault`
+const PASSWORD_VAULT_HELPERS =
+  /\/src\/(?:main\/browser-passwords\/browser-password-(?:reauth|settings-source|vault-directory|vault-file)|main\/agent-secrets\/agent-secret-approval|shared\/browser\/passwords\/browser-password-agent-access)\.ts$/
 
 export const MAIN_LAZY_DOMAIN_RULES: readonly { chunk: string; pattern: RegExp }[] = [
   { chunk: `${PACKED_LAZY_CHUNK_PREFIX}pdf`, pattern: /\/node_modules\/pdfjs-dist\// },
@@ -36,6 +39,12 @@ export const MAIN_LAZY_DOMAIN_RULES: readonly { chunk: string; pattern: RegExp }
     chunk: `${PACKED_LAZY_CHUNK_PREFIX}integrations`,
     pattern:
       /\/src\/(?:main|shared)\/(?:linear|jira|github|gitlab|google|slack|mcp-servers|connectors)\//
+  },
+  {
+    // Above agent-secrets and browser: saved-login vault helpers both use. Here the first tab
+    // loads them without API key code, and a key check loads them without the browser hub.
+    chunk: PASSWORD_VAULT_CHUNK,
+    pattern: PASSWORD_VAULT_HELPERS
   },
   {
     // Above browser: the vault helpers these import land here, so a key check never loads the browser hub.
@@ -115,6 +124,10 @@ export function classifyMainLazyChunk(id: string): string {
   const normalized = normalizeModulePath(id)
   if (RENDERER_RECOVERY_ROOT_SUFFIXES.some((suffix) => normalized.endsWith(suffix))) {
     return `${PACKED_LAZY_CHUNK_PREFIX}renderer-recovery`
+  }
+  // Ahead of the desktop browser paths, which also hold these.
+  if (PASSWORD_VAULT_HELPERS.test(normalized)) {
+    return PASSWORD_VAULT_CHUNK
   }
   if (DESKTOP_BROWSER_MODULE_PATHS.some((path) => normalized.includes(path))) {
     return `${PACKED_LAZY_CHUNK_PREFIX}browser`
