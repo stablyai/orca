@@ -1,5 +1,4 @@
 import { cn } from '@/lib/class-names'
-import '@/lib/terminal/appearance/terminal-theme'
 import { getTheme } from '@/lib/terminal/appearance/terminal-themes-data'
 import {
   DEFAULT_TERMINAL_THEME_DARK,

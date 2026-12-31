@@ -37,7 +37,11 @@ export type DiffSectionItemProps = {
   addLineCommentLabel?: string
   addLineCommentPlaceholder?: string
   inlineComments?: readonly DecoratedDiffComment[]
-  getCommentableLineNumbers?: (section: DiffSection) => readonly number[] | undefined
+  /** `lineChanges` is the open editor's own diff, or null until it is computed. */
+  getCommentableLineNumbers?: (
+    section: DiffSection,
+    lineChanges: readonly monacoEditor.ILineChange[] | null
+  ) => readonly number[] | undefined
   setSectionHeights: Dispatch<SetStateAction<Record<number, number>>>
   setSections: Dispatch<SetStateAction<DiffSection[]>>
   modifiedEditorsRef: MutableRefObject<Map<number, monacoEditor.IStandaloneCodeEditor>>

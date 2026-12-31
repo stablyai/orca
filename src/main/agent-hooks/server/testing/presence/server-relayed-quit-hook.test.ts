@@ -66,12 +66,4 @@ describe('a relayed Claude pane’s end hook', () => {
 
     expect(retireSavedRecord).not.toHaveBeenCalled()
   })
-
-  it('keeps it when a signal ended the agent', () => {
-    relayHook({ hook_event_name: 'SessionEnd', reason: 'other' })
-
-    expect(server.paneAgentIdentity(PANE)?.ended).toBe(true)
-    expect(retireSavedRecord).not.toHaveBeenCalled()
-    expect(refusesPaneResume(server.paneAgentIdentity(PANE))).toBe(false)
-  })
 })

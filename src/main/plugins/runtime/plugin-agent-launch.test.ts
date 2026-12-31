@@ -43,7 +43,7 @@ function launchFixture({ pauseBeforeSpawn = false, pauseBeforePrompt = false } =
       ...(await run()),
       frameSeq: 1
     }),
-    tabListHolderOf: async () => undefined,
+    callerTabLists: { holderOf: async () => undefined },
     teammateChatList: () => undefined,
     bots: { list: () => [] },
     waitForFreshWorkerComposer: async () => {
@@ -112,17 +112,6 @@ function launchFixture({ pauseBeforeSpawn = false, pauseBeforePrompt = false } =
     writtenPrompts
   }
 }
-
-it.each([undefined, prompt])(
-  'returns a legacy terminal handle under Chat preference (prompt %s)',
-  async (firstPrompt) => {
-    const fixture = launchFixture()
-    await expect(fixture.launch(firstPrompt)).resolves.toEqual({ ok: true, value: { terminalId } })
-    await fixture.settled
-    expect(fixture.terminals).toEqual([`id:${workspaceId}`])
-    expect(fixture.writtenPrompts).toEqual(firstPrompt ? [firstPrompt] : [])
-  }
-)
 
 it.each(['abort', 'revoke'] as const)(
   'does not spawn after %s during workspace resolution',

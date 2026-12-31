@@ -133,10 +133,18 @@ export function buildPartitionChatTabBatches(
         leafIds: [],
         ...(initialGroupIds ? { groupIds: initialGroupIds } : {})
       },
-      nextCommand: (workspace, activeGroupId) =>
-        eligible && !eligible()
-          ? null
-          : chatTabLayoutCommand(workspace, activeGroupId, worktreeId, change),
+      nextCommand: (workspace, activeGroupId) => {
+        if (eligible && !eligible()) {
+          return null
+        }
+        return chatTabLayoutCommand(
+          workspace,
+          activeGroupId,
+          worktreeId,
+          change,
+          routing.ownerPlacementVisibilityFor
+        )
+      },
       admitClose: (session, command) => {
         const tab = session.unifiedTabs?.[worktreeId]?.find(
           (candidate) => candidate.id === command.tabIds[0]
@@ -188,7 +196,7 @@ export async function applyQueuedChatTabBatch(
   return true
 }
 
-/** Queue main-owned chat-tab entries together, or apply them directly on windowless hosts with the switch off. */
+/** Queue every entry's chat-tab changes together. */
 export function applyWindowlessChatTabEntries(
   entries: readonly { worktreeId: string; changes: readonly ChatTabChange[] }[],
   eligible: ((change: ChatTabChange) => boolean) | undefined,
@@ -217,7 +225,9 @@ export function applyWindowlessChatTabEntries(
 
 /** Build the runtime's serialized chat-tab layout queue with batched partition commits. */
 export function createRuntimeChatTabLayoutQueue(host: {
-  store: () => (Pick<RuntimeStore, 'applyChatTabBatch'> & SavedPartitionCacheOwner) | null
+  store: () =>
+    | (Pick<RuntimeStore, 'applyChatTabBatch' | 'getHeldLayouts'> & SavedPartitionCacheOwner)
+    | null
   sessionOf: (worktreeId: string) => WorkspaceSessionState | null
   hostIdOf: (worktreeId: string) => WorkspaceSessionPartitionId
   hostIdsForTab: (worktreeId: string, tabId: string) => WorkspaceSessionPartitionId[]
@@ -237,6 +247,8 @@ export function createRuntimeChatTabLayoutQueue(host: {
     sessionOf: host.sessionOf,
     hostIdOf: host.hostIdOf,
     cacheOwner: host.store,
+    heldLayoutsOf: (hostId) => host.store()?.getHeldLayouts?.(hostId),
+    ownerPlacementVisibilityFor: host.ownerPlacementVisibilityFor,
     apply: host.apply,
     applyBatch: (changes) =>
       applyQueuedChatTabBatch(changes, {

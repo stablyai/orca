@@ -13,6 +13,7 @@ import {
   ContextMenuItem,
   ContextMenuTrigger
 } from '@/components/ui/context-menu'
+import { HiddenCommentFold } from '@/components/github/HiddenCommentFold'
 import { cn } from '@/lib/class-names'
 import {
   getPRCommentGroupSurfaceClasses,
@@ -24,6 +25,7 @@ import type {
 } from '../../../../../../shared/github/comments/comment-types'
 import {
   getPRCommentGroupId,
+  getPRCommentGroupRoot,
   type PRCommentGroup
 } from '../../../../../../shared/source-control/review-comments/pr-comment-groups'
 import type { PRCommentGroupActionState } from '@/lib/source-control/review/comments/pr-comment-action-state'
@@ -81,7 +83,7 @@ export function PRCommentGroupView({
     reacted: boolean
   ) => Promise<boolean>
   onQueueForAgent?: () => void
-  onOpenLocation?: (path: string, line: number) => void
+  onOpenLocation?: (path: string, line?: number) => void
 }): React.JSX.Element {
   const t = useTranslate()
   // Replies target any comment ID, including nested replies, rather than only the thread root.
@@ -153,7 +155,7 @@ export function PRCommentGroupView({
         <CommentRow
           comment={group.root}
           isReply={false}
-          showResolve={true}
+          showResolve
           showReply={Boolean(onReply)}
           selectionControl={selectionControl}
           onReply={startReply}
@@ -167,7 +169,7 @@ export function PRCommentGroupView({
                 <CommentRow
                   {...sharedRowProps}
                   comment={reply}
-                  isReply={true}
+                  isReply
                   showResolve={false}
                   showReply={Boolean(onReply)}
                   isQueued={false}
@@ -182,11 +184,8 @@ export function PRCommentGroupView({
       </div>
     )
 
-  if (!onQueueForAgent) {
-    return content
-  }
-
-  return (
+  const { author, hiddenReason } = getPRCommentGroupRoot(group)
+  const card = onQueueForAgent ? (
     <ContextMenu>
       <ContextMenuTrigger asChild>{content}</ContextMenuTrigger>
       <ContextMenuContent>
@@ -196,6 +195,14 @@ export function PRCommentGroupView({
         </ContextMenuItem>
       </ContextMenuContent>
     </ContextMenu>
+  ) : (
+    content
+  )
+
+  return (
+    <HiddenCommentFold hiddenReason={hiddenReason} author={author} defaultOpen={isQueued}>
+      {card}
+    </HiddenCommentFold>
   )
 }
 
@@ -238,7 +245,7 @@ export function ResolvedCommentGroupsSection({
     content: GitHubReactionContent,
     reacted: boolean
   ) => Promise<boolean>
-  onOpenLocation?: (path: string, line: number) => void
+  onOpenLocation?: (path: string, line?: number) => void
 }): React.JSX.Element | null {
   const t = useTranslate()
   if (groups.length === 0) {

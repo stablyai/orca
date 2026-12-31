@@ -29,6 +29,7 @@ export function retryFailedLocalWorktreeRemoval(
   const purgedIdentities = new Map<string, ReturnType<typeof worktreeHostIdentity>>()
   const jobFor = (record: WorktreeRemovalRecord) =>
     interruptedLocalWorktreeRemovalJob(record, {
+      discardSubmoduleWork: args.force === true && args.allowUnverifiedPtyStop === true,
       store,
       acquireWatcherRemoval: (path) => runtime.acquireFileWatcherRemoval(path),
       closeWatchers: (path) => runtime.closeFileWatchersForRemoval(path),

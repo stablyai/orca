@@ -29,6 +29,8 @@ type CommentActionsInput = {
   worktreeId: string
   screenState: ReviewScreenState
   currentItem: MobileDiffReviewQueueItem | null
+  /** The loaded unstaged diff's content id for new notes; a note saved before the diff loads has none and goes stale only by status. */
+  readUnstagedDiffContentId: (() => string) | undefined
   queue: MobileDiffReviewQueueItem[]
   filteredQueue: MobileDiffReviewQueueItem[]
   currentIndex: number
@@ -55,6 +57,7 @@ export function useMobileDiffReviewCommentActions(input: CommentActionsInput) {
     worktreeId,
     screenState,
     currentItem,
+    readUnstagedDiffContentId,
     queue,
     filteredQueue,
     currentIndex,
@@ -116,7 +119,8 @@ export function useMobileDiffReviewCommentActions(input: CommentActionsInput) {
             body: composerBody,
             createdAt: now,
             scope: currentItem.scope,
-            diffIdentity: currentItem.diffIdentity
+            diffIdentity: currentItem.diffIdentity,
+            unstagedDiffContentId: readUnstagedDiffContentId?.()
           })
     if (!result.comment) {
       return
@@ -132,6 +136,7 @@ export function useMobileDiffReviewCommentActions(input: CommentActionsInput) {
     closeSheet,
     composerBody,
     currentItem,
+    readUnstagedDiffContentId,
     saveReviewNotes,
     screenState,
     sheet,

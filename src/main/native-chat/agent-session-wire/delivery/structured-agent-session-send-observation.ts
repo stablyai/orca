@@ -2,7 +2,7 @@
 import type { AgentJournalSnapshot } from '../../../../shared/agent-session/journal/agent-session-journal-types'
 import { readAgentJournalTurn } from '../../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
 import { pendingStructuredAgentSessionPrompt } from '../../../../shared/agent-session/view/structured-agent-session-projection'
-import type { JournalOperationWindowAnchors } from '../../agent-session-journal/journal-domain-operation-window'
+import type { JournalOperationWindowAnchors } from '../../agent-session-journal/operation-window/journal-domain-operation-window'
 import {
   isUnsettledQueuedMessage,
   type QueuedMessageRow

@@ -1,8 +1,14 @@
 import type { StructuredAgentSessionChildExitContext } from './structured-agent-session-child-exit'
-import { agentSessionFailureFact } from '../../../../shared/agent-session/failures/agent-session-failure'
+import {
+  agentSessionFailureFact,
+  type SubmissionRejectionFact
+} from '../../../../shared/agent-session/failures/agent-session-failure'
 import type { StructuredAgentSessionStartFailureCause } from '../startup/structured-agent-session-failure-text'
 import type { StructuredAgentSessionChildEndCause } from './structured-agent-session-stop-cause'
-import type { StructuredAgentSessionEndedChild } from '../host/structured-agent-session-host-types'
+import type {
+  StructuredAgentSessionEndedChild,
+  StructuredAgentSessionProviderChild
+} from '../host/structured-agent-session-host-types'
 
 function providerEndFailure(
   ended: StructuredAgentSessionEndedChild
@@ -43,4 +49,21 @@ export function logExitFailure(
   error: unknown
 ): void {
   context.logger.warn('settling a provider exit did not finish', { scope, sessionId, error })
+}
+
+const FAILED_CLOSE_KINDS = new Set<string>(['hostFault', 'hostDiskFull', 'pluginInputRequired'])
+
+/** Orca closed the agent after a failure, so its turn ended unexpectedly whatever the adapter says. */
+export function isFailedClose(close: StructuredAgentSessionProviderChild['close']): boolean {
+  return FAILED_CLOSE_KINDS.has(close?.failure?.kind ?? '')
+}
+
+/** An agent whose end was not seen may still run, so nothing may say the full disk stopped it. */
+export function provenEndFailure(
+  failure: SubmissionRejectionFact | undefined,
+  outcomeLost: boolean
+): SubmissionRejectionFact | undefined {
+  return outcomeLost && failure?.kind === 'hostDiskFull'
+    ? agentSessionFailureFact('hostFault')
+    : failure
 }

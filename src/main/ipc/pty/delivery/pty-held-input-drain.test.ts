@@ -4,8 +4,8 @@ import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execu
 import { TERMINAL_INPUT_CHUNK_MAX_BYTES } from '../../../../shared/terminal/input/terminal-input'
 import { setPtyHostBindings } from '../pty-host-bindings'
 import { disposePtyIpc } from '../register-handlers'
-import { getLocalPtyProvider, setLocalPtyProvider } from '../provider/registry'
-import { ptyIncarnationById, ptyOwnership } from '../provider/ownership-state'
+import { getLocalPtyProvider, setLocalPtyProvider } from '../../../providers/pty/registry'
+import { ptyIncarnationById, ptyOwnership } from '../../../providers/pty/ownership-state'
 import { disposeActivePtyWindowHolders, movePtyToWindow } from './pty-window-holder'
 import { FakeWindow, setupHarness } from './pty-window-holder-test-harness'
 

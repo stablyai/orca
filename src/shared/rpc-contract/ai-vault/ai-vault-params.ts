@@ -71,7 +71,8 @@ const AiVaultRowResumeParams = lazyZodSchema(() =>
       filePath: z.string().min(1).max(AI_VAULT_SCOPE_PATH_MAX_LENGTH),
       codexHome: z.string().min(1).max(AI_VAULT_SCOPE_PATH_MAX_LENGTH).nullable(),
       executionHostId: z.string().optional(),
-      fork: z.boolean().optional()
+      fork: z.boolean().optional(),
+      followSelectedAccount: z.boolean().optional()
     })
     .strict()
 )
@@ -79,6 +80,14 @@ const AiVaultRowResumeParams = lazyZodSchema(() =>
 export const AiVaultPrepareSessionResumeParams = lazyZodSchema(() =>
   z.union([
     AiVaultRowResumeParams,
+    z
+      .object({
+        agent: z.literal('opencode2'),
+        filePath: z.string().min(1).max(AI_VAULT_SCOPE_PATH_MAX_LENGTH),
+        executionHostId: z.string(),
+        copyCommandOnly: z.literal(true)
+      })
+      .strict(),
     z
       .object({
         sourceChat: z

@@ -39,5 +39,7 @@ export const workspaceCleanupApi = {
       run: WorkspaceCleanupRunFinishedEvent['run']
     ): void => callback(run)
     return subscribeToIpc('workspaceCleanup:runFinished', listener)
-  }
+  },
+  onCodexHistorySizeChanged: (callback) =>
+    subscribeToIpc('workspaceCleanup:codexHistorySizeChanged', () => callback())
 } satisfies PreloadApi['workspaceCleanup']

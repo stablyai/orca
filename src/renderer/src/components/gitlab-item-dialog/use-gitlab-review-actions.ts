@@ -16,7 +16,8 @@ export function useGitLabReviewActions(
   item: GitLabWorkItem | null,
   repoSelector: GitLabDialogRepoSelector | null,
   state: GitLabItemDialogState,
-  handleRefresh: () => void
+  handleRefresh: () => void,
+  onItemChanged: () => void
 ) {
   const {
     claimDetailsOwner,
@@ -43,7 +44,11 @@ export function useGitLabReviewActions(
     setReviewerOptionsLoading(true)
     const ownsResult = claimDetailsOwner()
     try {
-      const users = await gitLabApiFor(repoSelector).listAssignableUsers(repoSelector)
+      // Opened by the user's reviewer-picker click, so it may start a stopped WSL distro.
+      const users = await gitLabApiFor(repoSelector).listAssignableUsers({
+        ...repoSelector,
+        wakeWslDistro: true
+      })
       if (ownsResult()) {
         setReviewerOptions(dedupeGitLabUsers(users))
       }
@@ -112,6 +117,7 @@ export function useGitLabReviewActions(
           showGitLabMutationError(error)
         }
       } finally {
+        onItemChanged()
         // Only while this item is still shown: a switched-to item keeps its own read and busy state.
         if (ownsResult()) {
           setReviewerUpdating(false)
@@ -126,6 +132,7 @@ export function useGitLabReviewActions(
       handleRefresh,
       item,
       mountedRef,
+      onItemChanged,
       repoSelector,
       setDetails,
       setReviewerDraftId,
@@ -224,7 +231,8 @@ export function useGitLabReviewActions(
           ...repoSelector,
           iid: item.number,
           discussionId: threadId,
-          resolved
+          resolved,
+          projectRef: item.projectRef
         })
         if (res.ok) {
           if (mountedRef.current) {

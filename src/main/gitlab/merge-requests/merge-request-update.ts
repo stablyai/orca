@@ -14,6 +14,7 @@ import {
   codeHostFailure,
   classifiedFailure
 } from '../../../shared/source-control/code-host-failure-copy'
+import { errorMessage } from '../../../shared/errors/error-message'
 import { invalidateReviewLookupsAfterPRMutation } from '../../github/pull-requests/refresh/pr-mutation-review-invalidation'
 
 export async function updateMR(
@@ -129,7 +130,7 @@ export async function updateMR(
             error: `GitLab marked the merge request ready, but could not confirm the ${metadata} update. Retry only those edits.`
           }
         }
-        const msg = err instanceof Error ? err.message : String(err)
+        const msg = errorMessage(err)
         return classifiedFailure(classifyGlabError(msg))
       } finally {
         release()

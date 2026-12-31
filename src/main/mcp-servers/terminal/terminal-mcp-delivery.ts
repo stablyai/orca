@@ -17,14 +17,14 @@ import {
 } from '../../../shared/agent-launch/startup/tui-agent-startup-shell'
 import { withClaudeResumeFolderEnv } from '../../../shared/agent-launch/startup/claude-resume-folder'
 import { overlayEnvironmentVariables } from '../../../shared/shell/launch/environment-overlay'
-import { cmdShimmedCommand } from '../../bots/bot-tools-claude'
+import { cmdShimmedCommand } from '../../windows/windows-cmd-shim-command'
 import {
   CLAUDE_CACHED_FLAG_CHECK_BUDGET_MS,
   CLAUDE_MCP_CONFIG_FLAG,
   claudeCliFlagSupport
 } from '../../claude/cli-capabilities/claude-cli-flag-support'
 import { isClaudeSideloadingRefused } from '../../claude/configuration/claude-sideload-policy'
-import { resolveCommandOnLocalPath } from '../../ipc/command-path/command-path-resolver'
+import { resolveCommandOnLocalPath } from '../../command-path/command-path-resolver'
 import { RELAY_AUTHORIZATION } from './codex-terminal-mcp-args'
 import {
   terminalMcpCliSupports,
@@ -132,9 +132,15 @@ export function withTokenReference(server: BotToolServer, reference: string): Bo
   }
 }
 
-export function shimmed(server: BotToolServer, platform: NodeJS.Platform): BotToolServer {
-  return 'url' in server ? server : { ...server, ...cmdShimmedCommand(server, platform) }
-}
+export const shimmed = (
+  servers: readonly BotToolServer[],
+  platform: NodeJS.Platform
+): Promise<BotToolServer[]> =>
+  Promise.all(
+    servers.map(async (server) =>
+      'url' in server ? server : { ...server, ...(await cmdShimmedCommand(server, platform)) }
+    )
+  )
 
 /** A launch file's path as the agent opens it: its guest path in WSL. */
 export async function launchFilePath(

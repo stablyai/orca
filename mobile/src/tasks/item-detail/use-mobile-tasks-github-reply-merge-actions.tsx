@@ -242,7 +242,12 @@ export function useMobileTasksGithubReplyMergeActions<
           )
         }
         triggerSuccess()
-        refreshList()
+        // A merge queue keeps it open until its turn.
+        const queued =
+          item.provider === 'github' &&
+          (item.source.mergeQueueRequired === true ||
+            ('queued' in merged && merged.queued === true))
+        refreshList(queued ? undefined : item, item.provider, item)
         if (!isCurrent()) {
           return
         }
@@ -310,7 +315,7 @@ export function useMobileTasksGithubReplyMergeActions<
             state: nextState
           }) as Extract<TaskItem, { provider: 'linear' }>
         })
-        refreshList()
+        refreshList(undefined, 'linear')
       } catch (err) {
         triggerError()
         setError(

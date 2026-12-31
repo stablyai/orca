@@ -1,5 +1,6 @@
 import { useNativeChatPaneLifetimeEffect } from '../pane/ownership/native-chat-pane-lifetime'
-import { useAgentStatus } from '@/runtime/agent-status/use-agent-status'
+import { useAgentStatusSelector } from '@/runtime/agent-status/use-agent-status'
+import { useShallow } from '@/store/shallow'
 import { useCallback, useLayoutEffect, useMemo, useRef, useSyncExternalStore } from 'react'
 import {
   nativeChatCardDismissKey,
@@ -44,7 +45,14 @@ export function useNativeChatPromptCardPresentation({
   transcriptSettled?: boolean
   dismissAsync?: () => void
 }): NativeChatPromptCardPresentation {
-  const startedAt = nativeChatPromptWaitStartedAt(card, useAgentStatus(paneKey))
+  const wait = useAgentStatusSelector(
+    paneKey,
+    useShallow((entry) => ({
+      interactivePrompt: entry?.interactivePrompt,
+      stateStartedAt: entry?.stateStartedAt
+    }))
+  )
+  const startedAt = nativeChatPromptWaitStartedAt(card, wait)
   const content = nativeChatCardDismissKey(card)
   const promptKey = nativeChatPromptOccurrenceKey(card, content, startedAt)
   const scopeKey = JSON.stringify([paneKey, targetPtyId])

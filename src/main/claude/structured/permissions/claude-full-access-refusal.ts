@@ -6,6 +6,7 @@ import type {
   ClaudeFullAccessRefusalReason,
   ClaudeSession
 } from '../claude-structured-session-state'
+import { isPlainRecord } from '../../../../shared/validation/plain-record'
 
 export type ClaudeBypassFacts = Partial<
   Pick<
@@ -22,12 +23,8 @@ export type ClaudeBypassFacts = Partial<
   >
 >
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
-
 function record(value: unknown): Record<string, unknown> | null {
-  return isRecord(value) ? value : null
+  return isPlainRecord(value) ? value : null
 }
 
 /** Claude's merged settings, policy tiers included, as its `get_settings` reports them. */

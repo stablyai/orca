@@ -22,7 +22,7 @@ import { useHandToBotRequest } from '@/components/bots/hand-to-bot/hand-to-bot-o
 import { SlackSetupMount } from '@/components/bots/slack/SlackSetupMount'
 import { DiscordSetupMount } from '@/components/bots/discord/DiscordSetupMount'
 import { TelegramSetupMount } from '@/components/bots/telegram/TelegramSetupMount'
-import { SharedBotPendingPage } from '@/components/bots/SharedBotPendingPage'
+import { SharedBotPendingPage } from '@/components/bots/sharing/SharedBotPendingPage'
 import { LazyBotNowProbe } from '@/components/bots/LazyBotNowProbe'
 import {
   clampRightSidebarPanelWidth,

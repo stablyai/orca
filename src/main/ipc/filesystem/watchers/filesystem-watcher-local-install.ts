@@ -15,7 +15,7 @@ import {
   isWatcherSubscribeTimeoutFailure,
   isWatcherWatchLimitFailure,
   WATCHER_ROOT_DELETED
-} from '../watcher-process/parcel-watcher-process-failure'
+} from '../../../filesystem/watcher-process/parcel-watcher-process-failure'
 import type {
   LocalWatcherInstallResult,
   LocalWatcherInstallToken
@@ -39,7 +39,7 @@ import {
   waitForWatcherCrashFuseCooldown,
   type WaitForLocalWatcherRetry
 } from './filesystem-watcher-local-capacity'
-import { crashFuseCooldownMs } from '../watcher-process/supervision/parcel-watcher-crash-fuse'
+import { crashFuseCooldownMs } from '../../../filesystem/watcher-process/parcel-watcher-crash-fuse'
 import { setBoundedMapEntry } from '../../../runtime/repositories/remote-fetch-cache'
 import {
   noteWslDistroMayHaveStopped,
@@ -93,13 +93,14 @@ export async function installLocalWatcher(
     )
   const wslPath = isWslPath(worktreePath)
   let root: WatchedRoot
-  // An offline bridge project is never watched: no probe, no 9P stat, no WSL watcher (slice 10).
-  // The gate is fixed for the run, so nothing waits to retry it.
-  if (wslBridgeOfflineDistroOfPath(worktreePath)) {
-    rememberUnwatchableRoot(rootKey)
-    return 'unavailable'
-  }
   try {
+    // An offline bridge project is never watched: no probe, no 9P stat, no WSL watcher.
+    // The gate is fixed for the run, so nothing waits to retry it. Inside the try: the finally
+    // must clear the in-flight install, or the result stays "deferred" and no pause is published.
+    if (wslBridgeOfflineDistroOfPath(worktreePath)) {
+      rememberUnwatchableRoot(rootKey)
+      return 'unavailable'
+    }
     if (isFilesystemDriveRoot(rootPath)) {
       console.warn(`[filesystem-watcher] refusing recursive watch on filesystem root: ${rootKey}`)
       rememberUnwatchableRoot(rootKey)
@@ -229,11 +230,13 @@ export async function installLocalWatcher(
         scheduleRetry(cancelToken.listeners, waitAfterWatchLimit(rootKey))
         return 'capacity'
       }
-      if (!wslPath && isWatcherSubscribeTimeoutFailure(error)) {
-        if (consumeSubscribeTimeoutRetry(rootKey)) {
-          scheduleRetry(cancelToken.listeners, waitForWatcherCrashFuseCooldown)
-          return 'capacity'
-        }
+      if (
+        !wslPath &&
+        isWatcherSubscribeTimeoutFailure(error) &&
+        consumeSubscribeTimeoutRetry(rootKey)
+      ) {
+        scheduleRetry(cancelToken.listeners, waitForWatcherCrashFuseCooldown)
+        return 'capacity'
       }
       rememberUnwatchableRoot(rootKey)
       return 'unavailable'

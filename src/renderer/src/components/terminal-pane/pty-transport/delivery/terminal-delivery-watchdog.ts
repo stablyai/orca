@@ -21,7 +21,7 @@ type TerminalDeliveryWatchdogConfig = {
 type TerminalDeliveryWatchdogDeps = {
   /** Detach and re-subscribe the dispatcher's push-channel listeners. */
   reattachPushListeners: () => void
-  /** True while any PTY handler or eager buffer expects push delivery. */
+  /** True while any PTY handler expects push delivery. */
   hasAttachedPtys: () => boolean
 }
 

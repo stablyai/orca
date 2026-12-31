@@ -1,5 +1,9 @@
 // Which chat each of a bot's workspaces sits under, for `bots.chatTree`.
-import { LOCAL_EXECUTION_HOST_ID, toRuntimeExecutionHostId } from '../execution-host/execution-host'
+import {
+  LOCAL_EXECUTION_HOST_ID,
+  toRuntimeExecutionHostId,
+  type ExecutionHostId
+} from '../execution-host/execution-host'
 import type { OrchestrationSessionWorker } from '../orchestration-session-workers'
 import type { BotChatTreeWorker } from './bot-chat-tree'
 import type { BotChatTreeCursor, BotChatTreeExtra, BotChatTreePlaced } from './bot-chat-tree-model'
@@ -48,6 +52,18 @@ export function botWorkspaceHostKey(hostId: string, worktreeId: string): string 
   return `${hostId}\0${worktreeId}`
 }
 
+/** Where a Dispatch's workspace is, as the bot's own host names it. */
+export function botDispatchHost(
+  dispatch: BotChatTreePlaced['dispatch'],
+  workers?: ReadonlyMap<string, Pick<OrchestrationSessionWorker, 'hostEnvironmentId'>>
+): ExecutionHostId {
+  const envId =
+    dispatch.serverEnvironmentId ??
+    dispatch.hostEnvironmentId ??
+    workers?.get(dispatch.id)?.hostEnvironmentId
+  return envId ? toRuntimeExecutionHostId(envId) : LOCAL_EXECUTION_HOST_ID
+}
+
 /** Unpaginated host-qualified placement (`${hostId}\0${worktreeId}` -> chatId): Dispatches beat resolved
  *  local/paired origins so paginated Dispatches preserve precedence and remapped hidden origins stay aligned. */
 export function botDispatchWorkspaceChatsByHost(
@@ -61,12 +77,7 @@ export function botDispatchWorkspaceChatsByHost(
     if (!dispatch.worktreeId) {
       continue
     }
-    const envId =
-      dispatch.serverEnvironmentId ??
-      dispatch.hostEnvironmentId ??
-      workers?.get(dispatch.id)?.hostEnvironmentId
-    const host = envId ? toRuntimeExecutionHostId(envId) : LOCAL_EXECUTION_HOST_ID
-    const key = botWorkspaceHostKey(host, dispatch.worktreeId)
+    const key = botWorkspaceHostKey(botDispatchHost(dispatch, workers), dispatch.worktreeId)
     const current = newest.get(key)
     if (!current || current.at < dispatch.at) {
       newest.set(key, { chatId, at: dispatch.at })

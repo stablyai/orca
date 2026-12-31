@@ -16,11 +16,8 @@ import { notifyPeerMailQueued } from '../../../../orchestration/federation/peer-
 import { recordReceiptBeforeNudge } from './mutation-replay-nudge'
 import { botAnswerOf } from './bot-request-outcome'
 import { runLifecycleWriteTransaction } from '../../../../orchestration/db/lifecycle-write-transaction-runner'
-import {
-  clientEnvironmentId,
-  clientEnvironmentParts
-} from '../../../../orchestration/federation/client-asks/client-ask-environment'
-import { listenerForClientEnvironment } from '../../../../orchestration/federation/client-asks/client-ask-listeners'
+import { clientEnvironmentParts } from '../../../../orchestration/federation/client-asks/client-ask-environment'
+import { clientReplyConversation } from '../../../../orchestration/federation/client-asks/client-reply-conversation'
 import { queueClientItem } from '../../../../orchestration/federation/client-asks/client-ask-queue'
 import type { ClientReplyPayload } from '../../../../../../shared/rpc-contract/orchestration/orchestration-peer-mail-params'
 import type { z } from 'zod'
@@ -97,22 +94,7 @@ export async function replyOverPeerMail(args: {
   }
   const clientParts = clientEnvironmentParts(environmentId)
   if (clientParts !== null) {
-    // Under the pairing the computer pulls with now; while it is offline, on this conversation,
-    // which it pulls when it reconnects under the same pairing.
-    const client = listenerForClientEnvironment(
-      runtime,
-      clientParts.deviceId,
-      clientParts.installationId,
-      conversation.peer_fingerprint
-    )
-    const current = client
-      ? db.openHomePeerMailConversation({
-          environmentId: clientEnvironmentId(client.deviceId, client.installationId),
-          peerFingerprint: client.fingerprint,
-          localParty: conversation.local_party ?? '',
-          localPaneKey: conversation.local_pane_key
-        })
-      : conversation
+    const current = clientReplyConversation(runtime, conversation, clientParts)
     // A paired computer pulls it as it pulls asks, and gives it to its agent with no consent step.
     queueClientItem(db, {
       conversationId: current.conversation_id,

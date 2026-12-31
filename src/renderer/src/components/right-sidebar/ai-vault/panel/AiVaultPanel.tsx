@@ -22,16 +22,8 @@ import { useAiVaultOriginalPaneActions } from '../session-actions/ai-vault-origi
 import { useAiVaultSessionRowHandlers } from '../session-actions/use-ai-vault-session-row-handlers'
 import { useTranslate } from '@/i18n/use-translate'
 import { AiVaultPanelHeader } from './AiVaultPanelHeader'
-import {
-  aiVaultResultCountLabel,
-  AiVaultSessionListBar,
-  aiVaultSessionCountLabel
-} from '../session-list/AiVaultSessionListBar'
-import {
-  aiVaultBrowseSortDirectionOptions,
-  aiVaultBrowseSortMenu,
-  aiVaultSearchSortMenu
-} from '../scope/ai-vault-sort-options'
+import * as bar from '../session-list/AiVaultSessionListBar'
+import * as sortOptions from '../scope/ai-vault-sort-options'
 import { AiVaultShowMoreSessionsRow } from '../session-list/AiVaultShowMoreSessionsRow'
 import { AiVaultSessionVirtualList } from '../session-list/AiVaultSessionVirtualList'
 import { useAiVaultSessionRefresh } from '../scanning/ai-vault-session-refresh'
@@ -53,10 +45,7 @@ import { aiVaultLocalScanKey } from '../../../../../../shared/ai-vault/scanning/
 import { useAiVaultPanelWorkspace } from '../scope/use-ai-vault-panel-workspace'
 import { useAiVaultPanelQuery } from '../scope/use-ai-vault-panel-query'
 import { useAiVaultGroupRoomRows } from './use-ai-vault-group-room-rows'
-import {
-  aiVaultPanelKeyboardRootProps,
-  type AiVaultSessionListKeyboard
-} from '../session-list/use-ai-vault-session-keyboard-navigation'
+import type { AiVaultSessionListKeyboard } from '../session-list/use-ai-vault-session-keyboard-navigation'
 import { useAiVaultPanelHandle, type AiVaultPanelProps } from '../scope/ai-vault-panel-handle'
 import { aiVaultSearchHitHostLabels } from '../search/ai-vault-search-hit-hosts'
 import {
@@ -70,6 +59,7 @@ export default function AiVaultPanel({
   initialQuery = '',
   initialAgents,
   headerAction,
+  insetGroupScrollbar,
   onSessionOpened,
   resumeHere
 }: AiVaultPanelProps): React.JSX.Element {
@@ -283,7 +273,17 @@ export default function AiVaultPanel({
   return (
     <div
       className="@container/ai-vault flex h-full min-h-0 flex-col bg-sidebar outline-none"
-      {...aiVaultPanelKeyboardRootProps(keyboardRows ? listKeyboardRef : undefined)}
+      // Clicked rows cannot focus; root focus keeps row navigation working.
+      tabIndex={keyboardRows ? -1 : undefined}
+      onKeyDown={
+        keyboardRows
+          ? (event) => {
+              if (event.target === event.currentTarget) {
+                listKeyboardRef.current?.handleKeyDown(event)
+              }
+            }
+          : undefined
+      }
     >
       <AiVaultPanelHeader
         query={query}
@@ -333,22 +333,22 @@ export default function AiVaultPanel({
       >
         {searching
           ? filteredSessions.length > 0 && (
-              <AiVaultSessionListBar
-                label={aiVaultResultCountLabel(filteredSessions.length, t)}
+              <bar.AiVaultSessionListBar
+                label={bar.aiVaultResultCountLabel(filteredSessions.length, t)}
                 value={searchSort}
-                menu={aiVaultSearchSortMenu(t)}
+                menu={sortOptions.aiVaultSearchSortMenu(t)}
                 onChange={setSearchSort}
               />
             )
           : sessions.length > 0 && (
-              <AiVaultSessionListBar
-                label={aiVaultSessionCountLabel(filteredSessions.length, sessions.length, t)}
+              <bar.AiVaultSessionListBar
+                label={bar.aiVaultSessionCountLabel(filteredSessions.length, sessions.length, t)}
                 value={sort}
-                menu={aiVaultBrowseSortMenu(t)}
+                menu={sortOptions.aiVaultBrowseSortMenu(t)}
                 onChange={setSort}
                 direction={{
                   value: sortDirection,
-                  options: aiVaultBrowseSortDirectionOptions(sort, t),
+                  options: sortOptions.aiVaultBrowseSortDirectionOptions(sort, t),
                   onChange: setSortDirection
                 }}
               />
@@ -362,6 +362,7 @@ export default function AiVaultPanel({
             searchHits={searching ? searchHits : undefined}
             searchHitHostLabels={searchHitHostLabels}
             groups={groups}
+            insetGroupScrollbar={insetGroupScrollbar}
             collapsedGroups={collapsedGroups}
             loading={searching ? search.loading : loading}
             scopePending={!searching && scopePending}

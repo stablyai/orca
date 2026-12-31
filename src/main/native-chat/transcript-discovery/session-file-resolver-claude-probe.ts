@@ -4,8 +4,19 @@ import {
   claudeProjectBuckets,
   encodeClaudeProjectPaths
 } from '../../ai-vault/scanners/claude/claude-project-dir-encoding'
-import { isMissingTranscriptPathError } from '../../ai-vault/discovery/session-path-absence'
+import {
+  isAbsentForUserError,
+  isMissingTranscriptPathError
+} from '../../ai-vault/discovery/session-path-absence'
 import { errnoCodeOrUnknown } from '../../../shared/errors/errno-code'
+import {
+  isWslUncPath,
+  parseWslUncPath,
+  windowsDrivePathToLinux,
+  wslUncPathToLinux
+} from '../../../shared/file-access/wsl-paths'
+import { wslGatedLstat } from '../transcript-filesystem/wsl-transcript-fs-access'
+import { WslTranscriptFsError } from '../transcript-filesystem/wsl-transcript-fs-error'
 
 // Ids become path segments here; a separator or dot segment would escape the bucket.
 function isSafeClaudeSessionId(sessionId: string): boolean {
@@ -18,6 +29,15 @@ function isSafeClaudeSessionId(sessionId: string): boolean {
   )
 }
 
+/** Join segments onto a Claude config/projects root while preserving WSL UNC prefixes on all platforms. */
+export function joinClaudeProjectsPath(base: string, ...segments: string[]): string {
+  if (!isWslUncPath(base)) {
+    return join(base, ...segments)
+  }
+  const separator = base.includes('\\') ? '\\' : '/'
+  return `${base.replace(/[\\/]+$/, '')}${separator}${segments.join(separator)}`
+}
+
 type ProbeOptions = { signal?: AbortSignal; strictErrors?: boolean; assertCurrent?: () => void }
 
 // lstat, like the discovery walk's Dirent checks: symlinked buckets and files can point outside this account.
@@ -28,28 +48,90 @@ async function isEntry(
 ): Promise<boolean> {
   options.signal?.throwIfAborted()
   options.assertCurrent?.()
+  let info
   try {
-    const info = await lstat(path)
-    options.signal?.throwIfAborted()
-    options.assertCurrent?.()
-    return kind === 'file' ? info.isFile() : info.isDirectory()
+    info = isWslUncPath(path)
+      ? await wslGatedLstat(path, 'exact', options.signal)
+      : await lstat(path)
   } catch (error) {
     options.signal?.throwIfAborted()
     const longHint = options.hint && errnoCodeOrUnknown(error) === 'ENAMETOOLONG'
-    if (options.strictErrors && !longHint && !isMissingTranscriptPathError(error)) {
+    if (
+      error instanceof WslTranscriptFsError ||
+      (options.strictErrors && !longHint && !isAbsentForUserError(error))
+    ) {
       throw error
     }
     return false
   }
+  options.signal?.throwIfAborted()
+  options.assertCurrent?.()
+  return kind === 'file' ? info.isFile() : info.isDirectory()
 }
 
-async function claudeLaunchCwdBuckets(cwd: string): Promise<Set<string>> {
-  const buckets = claudeProjectBuckets(cwd)
-  const resolved = await realpath(cwd).catch(() => null)
-  for (const bucket of resolved ? claudeProjectBuckets(resolved) : []) {
-    buckets.add(bucket)
+function addBuckets(target: Set<string>, buckets: Iterable<string>): void {
+  for (const bucket of buckets) {
+    target.add(bucket)
+  }
+}
+
+async function claudeCwdBuckets(
+  cwd: string,
+  projectsDir: string,
+  cwdBucketOnly: boolean
+): Promise<Iterable<string>> {
+  const wslProjects = parseWslUncPath(projectsDir)
+  const linuxCwd = wslProjects
+    ? (wslUncPathToLinux(cwd, wslProjects.distro) ?? windowsDrivePathToLinux(cwd))
+    : null
+  if (!cwdBucketOnly) {
+    if (!linuxCwd) {
+      return encodeClaudeProjectPaths(cwd)
+    }
+    // Check the guest Linux bucket before the UNC/Windows spelling for same-distro hits.
+    return new Set([...encodeClaudeProjectPaths(linuxCwd), ...encodeClaudeProjectPaths(cwd)])
+  }
+  const buckets = new Set<string>()
+  if (linuxCwd) {
+    addBuckets(buckets, claudeProjectBuckets(linuxCwd))
+  }
+  addBuckets(buckets, claudeProjectBuckets(cwd))
+  // Skip realpath on WSL UNC cwds (ungated 9P touch / no wsl.exe spawn on miss) and Win32 guest paths.
+  if (!isWslUncPath(cwd) && !(wslProjects && process.platform === 'win32' && cwd.startsWith('/'))) {
+    const resolved = await realpath(cwd).catch(() => null)
+    if (resolved) {
+      addBuckets(buckets, claudeProjectBuckets(resolved))
+      const resolvedLinux = wslProjects ? windowsDrivePathToLinux(resolved) : null
+      if (resolvedLinux) {
+        addBuckets(buckets, claudeProjectBuckets(resolvedLinux))
+      }
+    }
   }
   return buckets
+}
+
+/** Probe only the cwd's own project buckets (using gated lstat on WSL UNC roots). */
+export async function findClaudeCwdSessionFile(
+  projectsDir: string,
+  sessionId: string,
+  options: ProbeOptions & { cwd?: string; cwdBucketOnly?: boolean }
+): Promise<string | null> {
+  if (!isSafeClaudeSessionId(sessionId) || !options.cwd?.trim()) {
+    return null
+  }
+  const fileName = `${sessionId}.jsonl`
+  const preferred = await claudeCwdBuckets(options.cwd, projectsDir, Boolean(options.cwdBucketOnly))
+  const hintOptions = { ...options, hint: true }
+  for (const bucket of preferred) {
+    const bucketDir = joinClaudeProjectsPath(projectsDir, bucket)
+    if (
+      (await isEntry(bucketDir, 'directory', hintOptions)) &&
+      (await isEntry(joinClaudeProjectsPath(bucketDir, fileName), 'file', hintOptions))
+    ) {
+      return joinClaudeProjectsPath(bucketDir, fileName)
+    }
+  }
+  return null
 }
 
 /**
@@ -64,27 +146,11 @@ export async function findClaudeSessionFile(
   if (!isSafeClaudeSessionId(sessionId)) {
     return null
   }
+  const cwdHit = await findClaudeCwdSessionFile(projectsDir, sessionId, options)
+  if (cwdHit || options.cwdBucketOnly) {
+    return cwdHit
+  }
   const fileName = `${sessionId}.jsonl`
-  // A launch probe checks only the cwd's own buckets (given and resolved), as Claude's --session-id check does; other lookups fall back to every bucket.
-  let preferred: Iterable<string> = []
-  if (options.cwd?.trim()) {
-    preferred = options.cwdBucketOnly
-      ? await claudeLaunchCwdBuckets(options.cwd)
-      : encodeClaudeProjectPaths(options.cwd)
-  }
-  const hintOptions = { ...options, hint: true }
-  for (const bucket of preferred) {
-    const bucketDir = join(projectsDir, bucket)
-    if (
-      (await isEntry(bucketDir, 'directory', hintOptions)) &&
-      (await isEntry(join(bucketDir, fileName), 'file', hintOptions))
-    ) {
-      return join(bucketDir, fileName)
-    }
-  }
-  if (options.cwdBucketOnly) {
-    return null
-  }
 
   options.signal?.throwIfAborted()
   options.assertCurrent?.()

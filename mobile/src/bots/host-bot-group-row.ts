@@ -9,7 +9,7 @@ import {
 import { getWorktreeDotStatus } from '../worktree/workspace-list/workspace-list-ordering'
 import type { WorkspaceListItem, Worktree } from '../worktree/workspace-list/workspace-list-types'
 import { mobileBotGroupFaces } from './host-bot-row-facts'
-import type { ListedBot } from './host-bots-operations'
+import type { ListedBot } from './core/host-bots-operations'
 
 type AgentRow = NonNullable<Worktree['agents']>[number]
 

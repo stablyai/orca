@@ -106,7 +106,10 @@ export function billingUsageResult(
   }
 }
 
-export function grokHelpListsSubcommand(help: string, command: 'usage' | 'sessions'): boolean {
+export function grokHelpListsSubcommand(
+  help: string,
+  command: 'usage' | 'sessions' | 'models'
+): boolean {
   const lines = stripAnsiEscapeSequences(help).split(/\r?\n/)
   let inCommands = false
   let sawCommandsHeader = false

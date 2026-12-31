@@ -1,6 +1,6 @@
 import { getRepoExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import type { AgentDetectionTarget } from '@/lib/agent-session/launch/inventory/useDetectedAgents'
-import type { AgentMenuRowsTarget } from '@/components/agent/launch-menu/new-tab-agent-menu-model'
+import type { AgentMenuRowsTarget } from '@/lib/agent-session/launch/new-tab/new-tab-agent-menu-model'
 import type { ComposerModel } from '../composer-model'
 
 export type ComposerAgentRows = {

@@ -217,7 +217,8 @@ export const AutomationRunNow = lazyZodSchema(() =>
   })
 )
 
-export const AutomationRunCancel = lazyZodSchema(() =>
+/** One stored run, by its automation: what cancel and rerun act on. */
+export const AutomationRunRef = lazyZodSchema(() =>
   z.object({
     automationId: requiredString('Missing automation id'),
     runId: requiredString('Missing run id'),

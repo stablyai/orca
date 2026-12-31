@@ -71,12 +71,47 @@ function matchAntigravitySteers(
   return { journalTurns: kept ?? journalTurns, matchedPrefix }
 }
 
-/** Omit unrecorded steers or output-less failed turns when doing so avoids false rewinds. */
+// Same-prompt retries can be the only attempt agy recorded, even after tool or reasoning output.
+function withRecordedRetries(
+  turns: readonly AntigravityJournalTurn[]
+): readonly AntigravityJournalTurn[] {
+  let marked: AntigravityJournalTurn[] | undefined
+  // One map per run of identical prompts. Only answers after the failed attempt count.
+  let answers: Map<string, number> | undefined
+  let following: AntigravityJournalTurn | undefined
+  for (let i = turns.length - 2; i >= 0; i--) {
+    const turn = turns[i]!
+    const next = (marked ?? turns)[i + 1]!
+    if (
+      !turn.failedAttempt ||
+      turn.unansweredSteer ||
+      next.importedOnly ||
+      !samePrompt(turn, next)
+    ) {
+      answers = undefined
+      following = !next.importedOnly && !samePrompt(turn, next) ? next : undefined
+      continue
+    }
+    if (next.hasAssistText && next.assistTextDigest && !answers?.has(next.assistTextDigest)) {
+      answers ??= new Map()
+      answers.set(next.assistTextDigest, i + 1)
+    }
+    if (answers || following) {
+      marked ??= turns.slice()
+      marked[i] = { ...turn, recordedRetry: { answers, index: i, following } }
+    }
+  }
+  return marked ?? turns
+}
+
+/** Omit unrecorded steers or failed attempts when doing so avoids false rewinds. */
 export function matchAntigravityTranscript(
-  journalTurns: readonly AntigravityJournalTurn[],
+  turns: readonly AntigravityJournalTurn[],
   transcriptTurns: readonly AntigravityTranscriptTurn[]
 ): AntigravityTranscriptMatch {
-  const hasFailures = journalTurns.some((turn) => turn.unrecordedFailure === true)
+  const journalTurns = withRecordedRetries(turns)
+  const hasFailures =
+    journalTurns !== turns || journalTurns.some((turn) => turn.unrecordedFailure === true)
   if (!hasFailures && !journalTurns.some((turn) => turn.unansweredSteer)) {
     return {
       journalTurns,
@@ -88,7 +123,12 @@ export function matchAntigravityTranscript(
   if (!hasFailures) {
     return base
   }
-  const dirty = hasDirtyFailureInPrefix(base.journalTurns, transcriptTurns, base.matchedPrefix)
+  const dirty = hasDirtyFailureInPrefix(
+    base.journalTurns,
+    transcriptTurns,
+    base.matchedPrefix,
+    cache
+  )
   if (base.matchedPrefix === base.journalTurns.length && !dirty) {
     return base
   }

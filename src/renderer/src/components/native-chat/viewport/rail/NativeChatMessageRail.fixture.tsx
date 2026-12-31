@@ -12,7 +12,7 @@ const PROMPTS = [
   'Check the build on Windows before lunch',
   'Can you explain how paging older history works in the transcript window and where the rail fits?',
   'Fix the typo in the settings page',
-  'Draft release notes for the bots page'
+  'Draft the release notes for Friday'
 ]
 
 function chat(count: number): NativeChatMessage[] {
@@ -39,6 +39,35 @@ function chat(count: number): NativeChatMessage[] {
   return rows
 }
 
+/** A daily chat: a person's message after every six automation runs. */
+function chatWithRuns(count: number): NativeChatMessage[] {
+  return chat(count).map((row, index) => {
+    const turn = Math.floor(index / 2)
+    if (row.role !== 'user' || turn % 7 === 0) {
+      return row
+    }
+    const name = turn % 2 === 0 ? 'Morning inbox check' : 'Build status'
+    return {
+      ...row,
+      automationRun: {
+        runId: `run-${turn}`,
+        automation: {
+          id: name,
+          name,
+          enabled: true,
+          nextRunAt: STARTED_AT,
+          updatedAt: STARTED_AT,
+          dtstart: STARTED_AT,
+          rrule: 'FREQ=DAILY',
+          workspaceId: null
+        },
+        trigger: 'scheduled',
+        instructionsLength: 0
+      }
+    }
+  })
+}
+
 function sessionOf(rows: NativeChatMessage[]): NativeChatLiveSession {
   return {
     messages: rows,
@@ -58,13 +87,20 @@ const pause = (ms: number): Promise<void> => new Promise((resolve) => setTimeout
 async function hoverRail(frame: HTMLElement): Promise<void> {
   // Let the window measure and the rail mount before the pointer arrives.
   await pause(300)
-  const rail = frame.querySelector('[data-native-chat-rail]')
-  rail?.dispatchEvent(new PointerEvent('pointerover', { bubbles: true, pointerType: 'mouse' }))
+  const ticks = frame.querySelectorAll('[data-native-chat-rail-tick]')
+  const rail = ticks[Math.floor(ticks.length / 2)]
+  rail?.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, pointerType: 'mouse' }))
   await pause(350)
 }
 
-async function filterFor(frame: HTMLElement, query: string): Promise<void> {
+async function openSearch(frame: HTMLElement): Promise<void> {
   await hoverRail(frame)
+  frame.querySelector<HTMLButtonElement>('[data-native-chat-rail-search]')?.click()
+  await pause(150)
+}
+
+async function filterFor(frame: HTMLElement, query: string): Promise<void> {
+  await openSearch(frame)
   const input = frame.querySelector<HTMLInputElement>('[data-native-chat-rail-panel] input')
   if (!input) {
     return
@@ -77,20 +113,18 @@ async function filterFor(frame: HTMLElement, query: string): Promise<void> {
 
 function Chat({
   count,
+  rows = chat(count),
   height = 640,
   composer = false
 }: {
   count: number
+  rows?: NativeChatMessage[]
   height?: number
   composer?: boolean
 }): React.JSX.Element {
   return (
     <div className="flex flex-col" style={{ height }}>
-      <NativeChatMessageList
-        session={sessionOf(chat(count))}
-        isWorking={false}
-        expandSignal={false}
-      />
+      <NativeChatMessageList session={sessionOf(rows)} isWorking={false} expandSignal={false} />
       {composer ? (
         <div className="relative h-24 shrink-0 border-t border-border bg-background p-3 text-sm text-muted-foreground">
           Ask anything
@@ -100,10 +134,22 @@ function Chat({
   )
 }
 
-export const longChatListOpen = defineFixture({
+export const longChatPreview = defineFixture({
   width: 760,
   render: () => <Chat count={180} />,
   interact: hoverRail
+})
+
+export const automationRunsPreview = defineFixture({
+  width: 760,
+  render: () => <Chat count={43} rows={chatWithRuns(43)} />,
+  interact: hoverRail
+})
+
+export const longChatListOpen = defineFixture({
+  width: 760,
+  render: () => <Chat count={180} />,
+  interact: openSearch
 })
 
 export const longChatFiltering = defineFixture({
@@ -139,7 +185,7 @@ export const shortChatPreview = defineFixture({
   interact: async (frame) => {
     await pause(300)
     const tick = frame.querySelectorAll('[data-native-chat-rail-tick]')[5]
-    tick?.dispatchEvent(new PointerEvent('pointerover', { bubbles: true, pointerType: 'mouse' }))
+    tick?.dispatchEvent(new PointerEvent('pointermove', { bubbles: true, pointerType: 'mouse' }))
     await pause(300)
   }
 })
@@ -148,7 +194,7 @@ export const shortChatPreview = defineFixture({
 export const narrowPaneListOpen = defineFixture({
   width: 580,
   render: () => <Chat count={180} height={420} />,
-  interact: hoverRail
+  interact: openSearch
 })
 
 // A 140px list above the composer: the rail must stay inside the list.
@@ -160,9 +206,9 @@ export const shortPaneLongChat = defineFixture({
   }
 })
 
-// More prompts than the short pane has ticks for: hovering lists them all.
+// Search still fits above the composer in a short pane.
 export const shortPaneListOpen = defineFixture({
   width: 760,
   render: () => <Chat count={12} height={236} composer />,
-  interact: hoverRail
+  interact: openSearch
 })

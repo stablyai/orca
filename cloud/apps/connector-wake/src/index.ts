@@ -73,7 +73,7 @@ async function handleUpgrade(env: Env, request: Request): Promise<Response> {
   const gap = /^\d{1,16}$/.test(gapHeader) ? Number(gapHeader) : Number.NaN
   if (Number.isSafeInteger(gap)) { metric(env, 'reconnect_gap', Math.min(gap, GAP_MAX_MS), '', [], '', place) }
   const headers = new Headers(request.headers)
-  for (const name of [...headers.keys()]) {
+  for (const name of Array.from(headers.keys())) {
     if (INTERNAL_HEADER_PREFIXES.some((prefix) => name.startsWith(prefix)) || name === 'authorization') { headers.delete(name) }
   }
   headers.set(HOST_ID_HEADER, verified.hostId)

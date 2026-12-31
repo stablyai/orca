@@ -1,7 +1,7 @@
 import {
   isTerminalNoticeLifetimeCurrent,
   type TerminalNoticeLifetime
-} from '../../provider-notices/terminal-notice-lifetime'
+} from '@/store/terminals/retirement/terminal-notice-lifetime'
 /** Store-free registry/disposal lets shutdown slices stop watchers synchronously without re-entering store initialization through the watcher lifecycle import. */
 import { WorkspaceParkedTerminalRegistry } from './workspace-parked-terminal-registry'
 import { invalidateTerminalParkingInputs } from '../terminal-parking-input-events'

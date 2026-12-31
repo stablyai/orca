@@ -3,7 +3,7 @@ import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import { getDiskBaselineSignature } from '../../../../../../shared/file-write/disk-baseline-signature'
 import type { FileContent } from '../../loading/editor-panel-content-types'
 import { isEditorModelDirty } from '../../save/queue/editor-save-disk-precondition'
-import { flushEditorFrames } from '../../save/flush/editor-pending-flush'
+import { flushEditorFrames } from '@/store/slices/editor/buffers/editor-pending-flush'
 import { isPathSpecificMissingFileError } from '../editor-deleted-file-reload'
 import { reconcileDirtyModel, reconcileDirtyModelWithDisk } from './editor-reload-dirty-model'
 import {

@@ -5,27 +5,26 @@ import {
 import { terminalInputActivityStoreFor } from '@/store/keyed-subscriptions/terminal-input-activity-store'
 import { isRemoteRuntimePtyId } from '../../../../../shared/remote-runtime/remote-runtime-pty-id'
 import { parsePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
-import '@/components/terminal-pane/pty-transport/delivery/pty-dispatcher'
 import {
   restorePtyDataHandlersAfterFailedShutdown,
   unregisterPtyDataHandlers
 } from '@/components/terminal-pane/pty-transport/shutdown/pty-shutdown-data-suspension'
-import { shutdownBufferCaptures } from '@/components/terminal-pane/snapshots/shutdown-buffer-captures'
+import { shutdownBufferCaptures } from '@/store/terminals/sleep/shutdown-buffer-captures'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { toRuntimeWorktreeSelector } from '@/runtime/rpc/targets/runtime-worktree-selector'
-import '../../slices/agent-status/agent-status'
 import { collectSleepingAgentSessionRecordsForWorktree } from '../../slices/agent-status/sleep-recovery/agent-status-recovery-collection'
 import { clearPaneTitleAuthoritativeRevision } from '../tabs/presentation/renderer-owned-pane-title'
-import type { TerminalSlice, TerminalStoreGet, TerminalStoreSet } from '../terminal-state'
+import type { TerminalSlice } from '../terminal-state'
 import { equalStringSets, sortedUniquePtyIds } from '../pty/terminal-pty-identities'
 import { resolveTerminalPtyOwner } from '@/lib/workspace/ownership/terminal-worktree-route'
 import { resolveTerminalTeardownOwner } from './terminal-teardown-owner'
 import { settleAttentionRemovedBy } from '../../slices/workspace-attention/attention-removal-follow-up'
 import { recordPaneSleepThroughLayoutOwner } from './terminal-sleep-layout-owner'
+import type { AppStoreGet, AppStoreSet } from '../../types'
 
 export function createTerminalPaneHibernationActions(
-  set: TerminalStoreSet,
-  get: TerminalStoreGet
+  set: AppStoreSet,
+  get: AppStoreGet
 ): Pick<TerminalSlice, 'shutdownCompletedAgentPaneForHibernation'> {
   return {
     shutdownCompletedAgentPaneForHibernation: async (worktreeId, opts) => {

@@ -8,11 +8,9 @@ import {
 } from '../../../../shared/execution-host/execution-host'
 import { splitWorktreeIdForFilesystem } from '../../../../shared/worktree/id'
 import { readWorktreeMetaForHost } from '../../../persistence/host-qualified-worktree-meta'
-import { stat } from 'node:fs/promises'
 import path from 'node:path'
 import type { Store } from '../../../persistence/loading-store/store'
 import { parseWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
-import { isWslUncPath } from '../../../../shared/file-access/wsl-paths'
 import {
   resolveTerminalStartupCwdForWorkspace,
   type TerminalStartupCwdMissingDirFallback
@@ -72,7 +70,7 @@ export function assertWorkspaceAcceptsNewPty(
   if (offline) {
     return isDaemonSessionProvenLive(sessionId).then((live) => {
       if (!live) {
-        throw new WslBridgeOfflineError(offline.distro, offline.drive)
+        throw new WslBridgeOfflineError(offline.distro, offline.drive, offline.driveProject)
       }
     })
   }
@@ -166,7 +164,7 @@ async function checkFolderWorkspacePtyPath(
   if (passiveWslRestore) {
     const blocked = await blockedWslDistroForPath(workspace.folderPath)
     if (blocked?.state === 'offline') {
-      throw new WslBridgeOfflineError(blocked.distro, blocked.drive)
+      throw new WslBridgeOfflineError(blocked.distro, blocked.drive, blocked.driveProject)
     }
     if (blocked) {
       throw new Error(wslDistroHoldMessage(blocked.distro, blocked.state))
@@ -231,17 +229,4 @@ function resolveSpawnFolder(store: Store, id: string, connectionId?: string | nu
     id,
     getConnectionExecutionHostId(connectionId)
   )
-}
-
-export async function localStartupCwdDirectoryExists(path: string): Promise<boolean> {
-  // Win32 9P stat can falsely report WSL-share absence; defer to WSL-aware provider validation.
-  if (isWslUncPath(path)) {
-    return true
-  }
-  // A dead network mount must not block main's event loop.
-  try {
-    return (await stat(path)).isDirectory()
-  } catch {
-    return false
-  }
 }

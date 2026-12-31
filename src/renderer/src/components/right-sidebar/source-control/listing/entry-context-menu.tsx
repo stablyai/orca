@@ -18,6 +18,7 @@ import {
 import { isRevealOrEditorOpenBlocked } from '@/lib/files/os-open/local-path-open-guard'
 import { runtimeEnvironmentIdOrLocalUnlessTwin } from '@/lib/workspace/ownership/worktree-runtime-owner'
 import { formatClipboardFilePath } from '@/lib/clipboard/clipboard-file-path'
+import { copyPathText } from '@/lib/clipboard/copy-path-text'
 import type { ConflictResolution } from '../../../../../../shared/source-control/listing/source-control-entry-actions'
 import { CONFLICT_RESOLUTION_ICONS, getLocalizedConflictResolutionLabel } from './conflict-label'
 import { OpenInContextSubmenu } from '@/components/file-actions/OpenInContextSubmenu'
@@ -73,14 +74,14 @@ export function SourceControlEntryContextMenu({
     if (!absolutePath) {
       return
     }
-    void window.api.ui.writeClipboardText(formatClipboardFilePath(absolutePath, revealOwner))
+    void copyPathText(formatClipboardFilePath(absolutePath, revealOwner))
   }, [absolutePath, revealOwner])
 
   const handleCopyRelativePath = useCallback(() => {
     if (!relativePath) {
       return
     }
-    void window.api.ui.writeClipboardText(relativePath)
+    void copyPathText(relativePath)
   }, [relativePath])
 
   const handleRevealInOrcaExplorer = useCallback(() => {

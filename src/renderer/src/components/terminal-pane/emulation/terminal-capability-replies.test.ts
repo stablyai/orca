@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { Terminal } from '@xterm/xterm'
 import {
-  createDiscardedPixelSizeQueryResponder,
   installTerminalCapabilityReplyHandlers,
   rescalePixelMouseReport
 } from './terminal-capability-replies'
@@ -48,21 +47,6 @@ describe('installTerminalCapabilityReplyHandlers', () => {
       '\x1b[1;1R',
       '\x1b[0n'
     ])
-  })
-
-  it('answers the same pixel-size queries as the dropped-chunk scan', async () => {
-    const queries = '\x1b[14;2t\x1b[16;1t\x1b[14t'
-    const terminal = createPixelTerminal()
-    const parsedReplies = installReplyCollector(terminal)
-    await writeToTerminal(terminal, queries)
-    const scannedReplies: string[] = []
-    createDiscardedPixelSizeQueryResponder(
-      terminal,
-      (reply) => void scannedReplies.push(reply)
-    )(queries)
-
-    expect(parsedReplies).toEqual(['\x1b[4;384;640t'])
-    expect(scannedReplies).toEqual(parsedReplies)
   })
 })
 

@@ -11,9 +11,9 @@ import {
   startInterruptedSubscribeTimeout,
   startPendingSubscribeTimeout
 } from './parcel-watcher-pending-subscribe'
-import { WatcherProcessFailure } from '../parcel-watcher-process-failure'
-import type { WatcherToHostMessage } from '../parcel-watcher-process-protocol'
-import type { WatcherProcessSubscriptionRecord } from '../parcel-watcher-process-subscription'
+import { WatcherProcessFailure } from '../../../../filesystem/watcher-process/parcel-watcher-process-failure'
+import type { WatcherToHostMessage } from '../../../../filesystem/watcher-process/parcel-watcher-process-protocol'
+import type { WatcherProcessSubscriptionRecord } from '../../../../filesystem/watcher-process/parcel-watcher-process-subscription'
 
 type WatcherSupervisorMessageContext = {
   records: Map<number, WatcherProcessSubscriptionRecord>

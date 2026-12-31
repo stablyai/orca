@@ -11,7 +11,12 @@ export function resumedAcceptedTurn(
   origin: AgentStatusObservationOrigin
 ): EnrichedAgentHookEventPayload | null {
   const continuesTurn =
-    (incoming.payload.agentType === 'claude' || previous.observation?.origin === 'launch') &&
+    (incoming.payload.agentType === 'claude' ||
+      // A live Codex resume restates its session the same way.
+      incoming.payload.agentType === 'codex' ||
+      previous.observation?.origin === 'launch' ||
+      // Replayed starts (local spool or remote envelope) must not replace a saved completion.
+      incoming.isReplay === true) &&
     (incoming.payload.sessionBoundary === true ||
       (origin === 'osc' && previous.observation?.origin === 'launch')) &&
     // Terminal work after a resume is shown as it is on main; only restated verdicts continue.

@@ -22,11 +22,14 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { upcomingAt, upcomingShort } from './bot-upcoming-copy'
-import { BOT_ITEM_ROW_HOVER_ACTIONS } from './items/bot-item-row-hover-actions'
+import {
+  BOT_ITEM_ROW_FOCUS_RING,
+  BOT_ITEM_ROW_HOVER_ACTIONS
+} from './items/bot-item-row-hover-actions'
 import { useBotRowCardPlacement } from './use-bot-row-card-placement'
 
 type BotRowHoverCardProps = {
-  card: React.ReactNode
+  card: React.ReactNode | ((controls: { close: () => void }) => React.ReactNode)
   children: React.ReactElement
 }
 
@@ -42,7 +45,7 @@ function BotRowPreview({ card, children }: BotRowHoverCardProps): React.JSX.Elem
         {children}
       </HoverCardTrigger>
       <HoverCardContent {...placement.content} variant="row-details">
-        {card}
+        {typeof card === 'function' ? card({ close: placement.close }) : card}
       </HoverCardContent>
     </HoverCard>
   )
@@ -191,8 +194,7 @@ export function BotPanelRow({
       data-bot-panel-row={rowKey}
       className={cn(
         'group/item relative flex min-w-0 items-center gap-2 rounded-sm px-2 py-1 hover:bg-accent has-[:focus-visible]:bg-accent has-[[data-state=open]]:bg-accent',
-        hasContextMenu &&
-          'has-[[data-bot-row-open]:focus-visible]:ring-1 has-[[data-bot-row-open]:focus-visible]:ring-ring has-[[data-bot-row-open]:focus-visible]:ring-inset'
+        BOT_ITEM_ROW_FOCUS_RING
       )}
     >
       <span
@@ -209,8 +211,7 @@ export function BotPanelRow({
           aria-keyshortcuts={canOpenContextMenu ? 'Shift+F10' : undefined}
           data-bot-row-open={onOpen ? '' : undefined}
           className={cn(
-            'min-w-0 flex-1 truncate rounded-sm text-left text-[13px] leading-5 focus-visible:outline-none',
-            !hasContextMenu && 'focus-visible:ring-1 focus-visible:ring-ring',
+            'min-w-0 flex-1 truncate text-left text-[13px] leading-5 focus-visible:outline-none',
             onOpen ? 'cursor-pointer' : 'cursor-default',
             dimmed ? 'text-muted-foreground' : 'text-foreground'
           )}

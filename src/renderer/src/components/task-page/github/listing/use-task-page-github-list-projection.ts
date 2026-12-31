@@ -4,13 +4,17 @@ import type { TaskPageJiraCreationMetadataModel } from '../../jira/creation/use-
 import type { GitHubWorkItem } from '../../../../../../shared/github/work-items/work-item-types'
 import { taskPageGitHubItemKey } from '@/components/task-page/github/mutations/task-page-github-work-item-mutation-keys'
 import { deriveAdvertisedTotalPages } from '../../../../../../shared/work-items/work-item-empty-page'
+import {
+  GITHUB_SEARCH_RESULT_WINDOW,
+  hasRepoWithFullPage
+} from '../../../../../../shared/work-items/work-item-pagination'
 import { GITHUB_PR_TASK_GRID_CLASS, GITHUB_TASK_GRID_CLASS } from '../../task-page-source-context'
 import { useTaskPageGitHubListPending } from './use-task-page-github-list-pending'
 import { useTaskPagePRCheckHydration } from '../pull-requests/use-task-page-pr-check-hydration'
 export function useTaskPageGitHubListProjection(model: TaskPageJiraCreationMetadataModel) {
   const {
     tasksFiltering,
-    githubPageSize,
+    githubPerRepoPageLimit,
     pages,
     currentPage,
     countedTotalPages,
@@ -100,10 +104,14 @@ export function useTaskPageGitHubListProjection(model: TaskPageJiraCreationMetad
       lastLoadedPageIndex = index
     }
   }
-  // Why: when counts fail, a full loaded page is enough evidence to expose one more page without faking empty results.
-  const lastLoadedPageFull =
-    (pages[lastLoadedPageIndex]?.length ?? 0) >= Math.max(1, githubPageSize)
-  const fallbackTotalPages = lastLoadedPageFull
+  // Why: when counts fail, one repo that filled its allocation is enough evidence to expose one more reachable page.
+  const mayHaveUncountedPage =
+    (lastLoadedPageIndex + 1) * githubPerRepoPageLimit < GITHUB_SEARCH_RESULT_WINDOW &&
+    hasRepoWithFullPage(
+      (pages[lastLoadedPageIndex] ?? []).map((item) => item.repoId),
+      githubPerRepoPageLimit
+    )
+  const fallbackTotalPages = mayHaveUncountedPage
     ? Math.max(pages.length, lastLoadedPageIndex + 2)
     : Math.max(1, pages.length)
   const totalPages = deriveAdvertisedTotalPages({
@@ -128,7 +136,6 @@ export function useTaskPageGitHubListProjection(model: TaskPageJiraCreationMetad
     githubTaskGridClass,
     ensurePRChecksLoaded,
     lastLoadedPageIndex,
-    lastLoadedPageFull,
     fallbackTotalPages,
     totalPages
   })

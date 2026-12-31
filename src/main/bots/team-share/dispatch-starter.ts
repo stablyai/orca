@@ -6,7 +6,7 @@ import { botHomeKey } from '../../../shared/bots/bot-home-of'
 import type { PersonWorkspaceRef } from '../../../shared/workspace/identity/person-workspace-key'
 import type { RpcCallerScope } from '../../runtime/rpc/callers/rpc-caller-scope'
 import type { DispatchCreator } from '../../runtime/orchestration/db/dispatch-depth'
-import type { BotConversationActsForSources } from '../bot-conversation-acts-for'
+import type { BotConversationActsForSources } from '../access/bot-conversation-acts-for'
 import { chatPersonOf, runStarter } from './chat-tab-person'
 
 /** The owner (`owner`), one teammate by account (`botHomeKey`: `account:<id>`), or a starter Orca

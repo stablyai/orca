@@ -13,6 +13,7 @@ import type { PullRequestLookupData } from './../lookup/pull-request-lookup-data
 import { getRestPRByNumber, getPRByNumber } from './../lookup/pr-number-lookup'
 import { STACK_METADATA_UNAVAILABLE_ERROR } from './../lookup/pr-stack-summary-cache'
 import { codeHostFailure } from '../../../../shared/source-control/code-host-failure-copy'
+import { errorMessage } from '../../../../shared/errors/error-message'
 
 export const PR_HEAD_MOVED_MERGE_ERROR =
   'This pull request changed since you loaded it. Refresh and review the latest commits before merging.'
@@ -26,7 +27,7 @@ export async function mergePR(
   prRepo?: GitHubApiRepository | null,
   expectedHeadSha?: string | null,
   localGitOptions: LocalGitExecOptions = {}
-): Promise<{ ok: true } | { ok: false; error: string }> {
+): Promise<{ ok: true; queued?: boolean } | { ok: false; error: string }> {
   const { ownerRepo, ghOptions } = await resolveGitHubRepoExecution(
     repoPath,
     prRepo,
@@ -45,12 +46,7 @@ export async function mergePR(
         requireUsableStackMetadata: true
       })
     } catch (err) {
-      const diagnostic =
-        err instanceof SyntaxError
-          ? 'invalid JSON response'
-          : err instanceof Error
-            ? err.message
-            : String(err)
+      const diagnostic = err instanceof SyntaxError ? 'invalid JSON response' : errorMessage(err)
       console.warn(
         `mergePR stack metadata probe failed for ${ownerRepo.owner}/${ownerRepo.repo}#${String(prNumber)}:`,
         diagnostic

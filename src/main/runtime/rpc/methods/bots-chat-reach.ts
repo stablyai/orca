@@ -8,7 +8,7 @@ import {
   resolveLineageRunningSession
 } from '../../orchestration/addressing/session-lineage/structured-session-lineage'
 import { structuredSessionMailReach } from '../../orchestration/mailbox/routing/structured-session-mail-address'
-import { isBotBackgroundRun } from '../../../bots/bot-background-run-records'
+import { isBotBackgroundRun } from '../../../bots/automations/bot-background-run-records'
 import type { OrcaRuntimeService } from '../../orca-runtime'
 
 export type BotChatMailReach =

@@ -125,16 +125,19 @@ export async function resolveCodexAutomationRunUsage(
   const scopedModelRows = session.locationModelBreakdown.filter((entry) =>
     isRunWorktreeEntry(input.worktreeId, entry)
   )
-  const modelRows = scopedModelRows.length > 0 ? scopedModelRows : session.modelBreakdown
+  const modelRows = scopedLocations.length > 0 ? scopedModelRows : session.modelBreakdown
   const modelLabels = [...new Set(modelRows.map((entry) => entry.modelLabel))]
   let estimatedCostUsd = 0
   let hasKnownCost = false
-  if (scopedModelRows.length > 0) {
-    for (const modelRow of scopedModelRows) {
+  let hasUnpricedModels = false
+  if (modelRows.length > 0) {
+    for (const modelRow of modelRows) {
       const cost = estimateCostUsd(modelRow.modelKey, modelRow)
       if (cost !== null) {
         hasKnownCost = true
         estimatedCostUsd += cost
+      } else if (modelRow.totalTokens > 0) {
+        hasUnpricedModels = true
       }
     }
   } else if (!session.hasMixedModels) {
@@ -162,6 +165,7 @@ export async function resolveCodexAutomationRunUsage(
     totalTokens: totals.totalTokens,
     estimatedCostUsd: hasKnownCost ? estimatedCostUsd : null,
     estimatedCostSource: hasKnownCost ? 'api_equivalent' : null,
+    ...(hasUnpricedModels ? { hasUnpricedModels } : {}),
     providerSessionId: session.sessionId,
     // Matched by the chat's thread id, else by a unique worktree/time-window match.
     attribution: 'provider_session_time_window',

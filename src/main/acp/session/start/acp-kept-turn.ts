@@ -17,6 +17,7 @@ import {
 import { carryKeptAcpBackgroundWork } from './acp-kept-background-work'
 import { bindKeptAcpPrompts } from './acp-kept-prompt-binding'
 import { probeAcpChildStops } from '../../turns/acp-structured-child-stop'
+import { askAcpSteering, settleAcpSteering } from '../../turns/acp-steering-support'
 import { assertAcpStartingSession, type AcpStructuredChild } from '../children/acp-structured-child'
 
 /** The translator's turn from the journal's spelling of its id; null for host turns and for ids
@@ -169,5 +170,6 @@ export async function carryOnKeptAcpAgent<Opened>(
       },
       () => undefined
     )
+  void settleAcpSteering(child, askAcpSteering(child), deps.onEvent)
   return opened
 }

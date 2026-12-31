@@ -1,3 +1,4 @@
+import type { ChatWorkerRelease } from '../../terminal/records/runtime-terminal-state-records'
 import {
   holdOpenUntilUp,
   pendingVmWake,
@@ -8,7 +9,7 @@ import {
   type RecipeVmState,
   type VmOperation
 } from './recipe-vm-operations'
-import type { RuntimeWorktreeTerminalSleepResult } from '../../../../shared/terminal/runtime/runtime-terminal-contracts'
+import type { OrcaRuntimeService } from '../../orca-runtime'
 import type { EphemeralVmRuntimeRecord } from '../../../../shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-runtimes'
 import type { SleepingAgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-resume'
 import { toRuntimeExecutionHostId } from '../../../../shared/execution-host/execution-host'
@@ -47,7 +48,7 @@ export type WorkspaceSleepRuntime = {
     limit: number,
     opts: { requireFreshPtyLiveness?: boolean }
   ) => Promise<unknown>
-  sleepTerminalsForWorktree: (selector: string) => Promise<RuntimeWorktreeTerminalSleepResult>
+  sleepTerminalsForWorktree: OrcaRuntimeService['sleepTerminalsForWorktree']
   ensureStructuredAgentSessionHost: () => Promise<void>
   notifyWorkspaceSleep: (notice: WorkspaceSleepNotice) => void
   wakeRecordsForWorktree: (worktreeId: string) => SleepingAgentSessionRecord[]
@@ -88,6 +89,8 @@ function needsWindowToast(outcome: WorkspaceSleepOutcome): boolean {
   )
 }
 
+export type LocalSleepRequest = WorkspaceSleepRequest & { workerRelease?: ChatWorkerRelease }
+
 export class WorkspaceSleepCoordinator {
   /** Reopening during sleep prevents subsequent VM suspension. */
   private readonly reopenings = new Map<string, number>()
@@ -98,12 +101,15 @@ export class WorkspaceSleepCoordinator {
 
   constructor(private readonly runtime: WorkspaceSleepRuntime) {}
 
-  sleep(request: WorkspaceSleepRequest, admit?: WorkspaceChatStopAdmission) {
+  sleep(request: LocalSleepRequest, admit?: WorkspaceChatStopAdmission) {
     for (const { worktreeId } of request.targets) {
       this.sleepRequests.noteRequested(worktreeId)
     }
-    return sleepWorkspaces(this.deps(), this.queue(), request, admit)
+    return sleepWorkspaces(this.deps(request.workerRelease), this.queue(), request, admit)
   }
+
+  /** A project move's, outside the queue: a removed workspace may have nothing to look its queue up by. */
+  readonly stopOwnChats = (id: string) => this.deps().stopOwnChats(id, false, undefined, true)
 
   /** A phone is answered on acceptance: it ignores the result and chat stops can outlast its request timeout. */
   async sleepOwnWorktree(
@@ -270,29 +276,26 @@ export class WorkspaceSleepCoordinator {
 
   /** A slept pane was opened: main resumes it, queued like any wake, and the opener attaches. */
   resumePane(pane: RestoredPane, automatic = false): Promise<boolean> {
-    if (!automatic) {
-      this.noteReopened(pane.worktreeId)
-    }
     return queueTerminalWorkspaceCommand(this.runtime, `id:${pane.worktreeId}`, {
       kind: 'wake',
       run: async () => (await this.runtime.ensureRestoredPaneStarted(pane, { automatic })) !== null
     })
   }
 
-  private deps(): WorkspaceSleepDeps {
+  private deps(workerRelease?: ChatWorkerRelease): WorkspaceSleepDeps {
     const { runtime } = this
     const platform = runtime.workspaceSleepPlatform
     return {
       notify: (notice) => runtime.notifyWorkspaceSleep(notice),
-      sleepOwnTerminals: (worktreeId) => runtime.sleepTerminalsForWorktree(`id:${worktreeId}`),
+      sleepOwnTerminals: (id) => runtime.sleepTerminalsForWorktree(`id:${id}`, { workerRelease }),
       callEnvironment: (environmentId) => environmentCall(platform, environmentId),
-      stopOwnChats: async (worktreeId, markAsleep, admit) => {
+      stopOwnChats: async (worktreeId, markAsleep, admit, projectMove) => {
         await runtime.ensureStructuredAgentSessionHost()
         const host = getStructuredAgentSessionHost()
         if (!host) {
           throw new Error('structured_agent_session_host_unavailable')
         }
-        return host.sleepWorkspace(worktreeId, markAsleep, admit)
+        return host.sleepWorkspace(worktreeId, markAsleep, admit, workerRelease?.count, projectMove)
       },
       suspendVm: platform
         ? (worktreeId, wanted) => this.queueVmSuspend(platform, worktreeId, wanted)

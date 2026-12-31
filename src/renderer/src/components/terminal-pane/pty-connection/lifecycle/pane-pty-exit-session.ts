@@ -1,0 +1,36 @@
+import type { PanePtyExit } from './pane-pty-exit'
+import type { PaneSessionBase, PaneStartGate } from '../pane-session-field-groups'
+import type { ConnectPanePtySession } from '../connect-pane-pty-session'
+import type { HiddenAgentResumeDeferral } from '../spawn/hidden-agent-resume-deferral'
+import type { HibernatedPaneWake } from './hibernated-pane-wake'
+
+export type PanePtyExitStateSession = PaneSessionBase &
+  PanePtyExit &
+  Pick<ConnectPanePtySession, 'manager' | 'spawnedFreshPtyId'>
+
+export type PanePtyExitSession = PanePtyExitStateSession &
+  HiddenAgentResumeDeferral &
+  PaneStartGate &
+  HibernatedPaneWake &
+  Pick<
+    ConnectPanePtySession,
+    | 'processExitStateByPtyId'
+    | 'resetRendererOrderedSeqForPtyExit'
+    | 'predictiveEcho'
+    | 'currentProcessExitState'
+    | 'agentCompletionCoordinator'
+    | 'dropSideEffectFactConsumer'
+    | 'releaseHiddenRendererPtyDelivery'
+    | 'clearPanePtyFitBinding'
+    | 'projectRuntime'
+    | 'reportError'
+    | 'clearExitedPanePtyLayoutBinding'
+    | 'writeInputModeGround'
+    | 'isNativeWindowsConpty'
+    | 'hadExistingPaneTransportAtConnect'
+    | 'restoredPtyIdForTransport'
+    | 'lastTerminalInputAt'
+    | 'hasReceivedPtyOutput'
+    | 'restartReplacementPtyId'
+    | 'spawnColdRestoreAgentResume'
+  >

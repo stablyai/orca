@@ -4,7 +4,23 @@ import type { Tab } from '../../../../../shared/workspace-layout/tab-groups/tab-
 import type { DropIndicator } from '../strip/drop-indicator'
 import type { TabBarItem } from './tab-bar-item-model'
 
-type HomeCandidate = Pick<Tab, 'id' | 'contentType' | 'entityId' | 'executionHostId' | 'isPreview'>
+/** Keep the stored order inside each run. Most strips already have a pinned prefix. */
+export function pinnedFirst<T>(items: T[], pinned: (item: T) => boolean): T[] {
+  let ordinary = false
+  for (const item of items) {
+    if (!pinned(item)) {
+      ordinary = true
+    } else if (ordinary) {
+      return items.filter(pinned).concat(items.filter((entry) => !pinned(entry)))
+    }
+  }
+  return items
+}
+
+type HomeCandidate = Pick<
+  Tab,
+  'id' | 'contentType' | 'entityId' | 'executionHostId' | 'isPreview' | 'isPinned'
+>
 /** The bot whose page holds a tab on `hostId`; each tab is asked for its own host, so mixed hosts never cross. */
 export type HomeBotLookup = (hostId: Tab['executionHostId']) => Pick<Bot, 'chatSessionId'> | null
 
@@ -68,19 +84,19 @@ export function withPinnedHomeFirst<T>(
 export function withBotHomeFirstTabIds(
   orderedIds: string[],
   groupTabs: readonly HomeCandidate[],
-  homeBotFor: HomeBotLookup | null
+  homeBotFor: HomeBotLookup | null,
+  lookup?: ReadonlyMap<string, HomeCandidate>
 ): string[] {
-  if (homeBotFor === null) {
+  if (homeBotFor === null && !groupTabs.some((tab) => tab.isPinned)) {
     return orderedIds
   }
-  // Search in drawn order, as the tab bar does, so twin Homes resolve to the same tab on every path.
-  const byId = new Map(groupTabs.map((tab) => [tab.id, tab]))
-  const drawnTabs = orderedIds.flatMap((id) => byId.get(id) ?? [])
-  return withPinnedHomeFirst(
-    orderedIds,
-    findBotHomeTab(drawnTabs, homeBotFor)?.id ?? null,
-    (id) => id
-  )
+  const byId = lookup ?? new Map(groupTabs.map((tab) => [tab.id, tab]))
+  const order = pinnedFirst(orderedIds, (id) => !!byId.get(id)?.isPinned)
+  if (!homeBotFor) {
+    return order
+  }
+  const drawnTabs = order.flatMap((id) => byId.get(id) ?? [])
+  return withPinnedHomeFirst(order, findBotHomeTab(drawnTabs, homeBotFor)?.id ?? null, (id) => id)
 }
 
 /** The strip's ids: every tab but the pinned Home. */

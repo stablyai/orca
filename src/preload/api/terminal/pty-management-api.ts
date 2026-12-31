@@ -5,6 +5,7 @@ import type { DaemonAsyncIoStatus } from '../../../shared/terminal/daemon/daemon
 // Mirrors DaemonSessionInfo; preload cannot import main-only daemon protocol types.
 export type PtyManagementSession = {
   sessionId: string
+  incarnationId?: string
   state: 'created' | 'spawning' | 'running' | 'exiting' | 'exited'
   shellState: 'pending' | 'ready' | 'timed_out' | 'unsupported'
   isAlive: boolean
@@ -14,6 +15,19 @@ export type PtyManagementSession = {
   rows: number
   createdAt: number
   protocolVersion: number
+}
+
+/** The exact terminal the user confirmed; a reused id on another host does not match it. */
+export type PtyManagementConfirmedSession = Pick<
+  PtyManagementSession,
+  'sessionId' | 'protocolVersion' | 'incarnationId'
+>
+
+/** A previous app version's terminal host, kept running for its live terminals. */
+export type PtyManagementOlderHost = {
+  protocolVersion: number
+  /** Host uptime at listing time; null for hosts that predate reporting it. */
+  uptimeMs: number | null
 }
 
 // severed: macOS privacy grants stop applying to daemon terminals until daemon restart.
@@ -53,7 +67,11 @@ export type PtyManagementSeveredDaemonRestartResult =
 export type PtyManagementApi = {
   asyncIoHealth: () => Promise<DaemonAsyncIoStatus>
   // degraded: new PTYs fall back to local spawning without daemon persistence.
-  listSessions: () => Promise<{ sessions: PtyManagementSession[]; degraded: boolean }>
+  listSessions: () => Promise<{
+    sessions: PtyManagementSession[]
+    degraded: boolean
+    olderHosts: PtyManagementOlderHost[]
+  }>
   killAll: () => Promise<{
     killedCount: number
     remainingCount: number
@@ -61,7 +79,10 @@ export type PtyManagementApi = {
     /** Some sessions could not be listed, so the counts may miss some. */
     listingIncomplete?: boolean
   }>
-  killOne: (args: { sessionId: string }) => Promise<{ success: boolean }>
+  killOne: (session: PtyManagementConfirmedSession) => Promise<{ success: boolean }>
+  killOlderHostSessions: (args: {
+    sessions: PtyManagementConfirmedSession[]
+  }) => Promise<{ killedCount: number; remainingCount: number; listingIncomplete?: boolean }>
   restart: (confirmedNonce?: string) => Promise<DaemonRestartResult>
   macTccAttribution: () => Promise<{
     health: PtyManagementMacTccAttributionHealth

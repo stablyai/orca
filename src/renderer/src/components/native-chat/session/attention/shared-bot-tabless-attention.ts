@@ -18,7 +18,7 @@ import { useAppStore } from '@/store'
 import {
   structuredTabsShowingConversation,
   type StructuredTab
-} from '../status/structured-agent-session-tabs'
+} from '@/runtime/native-chat/tab-inventory/structured-agent-session-tabs'
 import {
   dispatchStructuredPromptAttention,
   dispatchStructuredTurnCompletionAttention

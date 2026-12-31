@@ -107,7 +107,7 @@ export async function notifyWindowsCodexRestartKeptOldAccount(
 export function notifyKeptOldAccount(
   ptyId: string,
   replacedPtyId: string | null,
-  startup: { agent?: unknown; launchAgent?: unknown } | null | undefined,
+  startup: { command?: string; agent?: unknown; launchAgent?: unknown } | null | undefined,
   transportOptions?: { launchAgent?: unknown }
 ): Promise<boolean> {
   return notifyWindowsCodexRestartKeptOldAccount(
@@ -146,7 +146,7 @@ export function isWindowsCodexRestartKeptRunning(error: string): boolean {
 export function handleWindowsCodexRestartError(
   message: string,
   claimedReplacedPtyId: string | null,
-  session: ConnectPanePtySession,
+  session: Pick<ConnectPanePtySession, 'settlePaneAttachAttempt' | 'reportError'>,
   onKept: () => void
 ): boolean {
   if (claimedReplacedPtyId && isWindowsCodexRestartKeptRunning(message)) {

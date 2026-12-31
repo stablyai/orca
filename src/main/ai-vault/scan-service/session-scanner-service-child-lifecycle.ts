@@ -1,21 +1,22 @@
 import type { ChildProcess } from 'node:child_process'
 import type { AiVaultSearchStatus } from '../../../shared/ai-vault/search/ai-vault-search-types'
-import {
-  clearBunAotStartupChild,
-  recordBunAotChildPreReadyFault
-} from '../../runtime/bun-aot-runtime-health'
+import { recordScannerBunAotPreReadyFault } from '../../runtime/bun-aot-circuit-breaker'
+import { clearBunAotStartupChild } from '../../runtime/bun-aot-runtime-health'
 import {
   AI_VAULT_SERVICE_READY_TIMEOUT_MS,
   attachAiVaultServiceChild,
   createAiVaultServicePendingCall,
-  createAiVaultServiceReadyWaiter,
   requeueOrRejectAiVaultServiceStart,
   stopAiVaultServiceChild,
   type AiVaultServiceClientOptions,
   type AiVaultServiceInvalidations,
-  type AiVaultServicePendingCall,
-  type AiVaultServiceReadyWaiter
+  type AiVaultServicePendingCall
 } from './session-scanner-service-client-state'
+import {
+  createAiVaultServiceReadyWaiter,
+  WINDOWS_AI_VAULT_SERVICE_READY_TIMEOUT_MS,
+  type AiVaultServiceReadyWaiter
+} from './session-scanner-service-ready-waiter'
 import type { AiVaultServiceOutOfMemoryRecovery } from './session-scanner-service-oom-recovery'
 import type { AiVaultServiceRestartPolicy } from './session-scanner-service-restart-policy'
 import type {
@@ -128,7 +129,11 @@ export function launchAiVaultServiceChild(args: {
   onFault: (error: Error) => void
 }): Promise<ChildProcess> {
   const child = args.options.processFactory({ afterOutOfMemory: args.afterOutOfMemory })
-  const waiter = createAiVaultServiceReadyWaiter(AI_VAULT_SERVICE_READY_TIMEOUT_MS, () =>
+  const readyTimeoutMs =
+    process.platform === 'win32'
+      ? WINDOWS_AI_VAULT_SERVICE_READY_TIMEOUT_MS
+      : AI_VAULT_SERVICE_READY_TIMEOUT_MS
+  const waiter = createAiVaultServiceReadyWaiter(readyTimeoutMs, () =>
     args.onFault(new Error('AI Vault service did not become ready.'))
   )
   args.onCreated(child, waiter)
@@ -215,7 +220,7 @@ export function faultAiVaultServiceChild(args: {
 }): void {
   stopAiVaultServiceChild(args.child, args.retire)
   if (settleAiVaultServiceReadyWaiter(args.readyWaiter, { ok: false, error: args.error })) {
-    recordBunAotChildPreReadyFault(args.child)
+    recordScannerBunAotPreReadyFault(args.child, args.error)
     args.clearReadyWaiter()
     args.deferredInvalidations.restoreOnFault()
   }

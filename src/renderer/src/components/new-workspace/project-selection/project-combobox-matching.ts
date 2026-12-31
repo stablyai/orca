@@ -168,9 +168,13 @@ export function rankProjectOptions(
     ? { lower, folded: normalizePaletteText(trimmed).normalized }
     : null
   const scored: ScoredProjectOption[] = []
+  const recencyById = new Map<string, number>()
   for (const option of options) {
     const recentAt = recentIds.indexOf(option.id)
     const recency = recentAt === -1 ? 0 : 32 - recentAt * 4
+    if (recentAt !== -1) {
+      recencyById.set(option.id, recency)
+    }
     if (lower.length === 0) {
       scored.push({ option, score: recency, nameHits: [], detailHits: [] })
       continue
@@ -180,12 +184,36 @@ export function rankProjectOptions(
       scored.push(match)
     }
   }
-  return scored.sort(
+  scored.sort(
     (a, b) =>
       b.score - a.score ||
       a.option.displayName.localeCompare(b.option.displayName) ||
       a.option.detail.localeCompare(b.option.detail)
   )
+  return liftUsedAboveEqualUnused(scored, recencyById)
+}
+
+/** A negative recency only orders used projects among themselves, so it alone cannot sink one below an equal unused match. */
+function liftUsedAboveEqualUnused(
+  ranked: readonly ScoredProjectOption[],
+  recencyById: ReadonlyMap<string, number>
+): ScoredProjectOption[] {
+  const unused = ranked.filter((match) => !recencyById.has(match.option.id))
+  const merged: ScoredProjectOption[] = []
+  let nextUnused = 0
+  for (const match of ranked) {
+    const recency = recencyById.get(match.option.id)
+    if (recency === undefined) {
+      continue
+    }
+    const scoreWithoutPenalty = match.score - Math.min(0, recency)
+    while (nextUnused < unused.length && unused[nextUnused].score > scoreWithoutPenalty) {
+      merged.push(unused[nextUnused])
+      nextUnused += 1
+    }
+    merged.push(match)
+  }
+  return [...merged, ...unused.slice(nextUnused)]
 }
 
 export type ProjectOptionSection = {

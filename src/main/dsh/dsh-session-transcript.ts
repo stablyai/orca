@@ -4,6 +4,10 @@ import { extractString } from '../../shared/text/trimmed-string'
 import { parseJsonObject } from '../ai-vault/parsing/session-json-object'
 import { asRecord } from '../ai-vault/parsing/session-record-fields'
 import { numberValue } from '../ai-vault/parsing/session-scanner-token-values'
+import {
+  blockText,
+  toolResultOutput
+} from '../native-chat/transcript-decoding/transcript-record-blocks'
 
 export type DshSessionHeader = {
   version: number
@@ -110,10 +114,6 @@ function extractTextPartsFromDshContent(content: unknown, allowInputText: boolea
   return parts
 }
 
-function extractTextFromDshContent(content: unknown): string {
-  return extractTextPartsFromDshContent(content, true).join('\n').trim()
-}
-
 function extractAssistantBlocks(content: unknown): { blocks: NativeChatBlock[]; text: string } {
   const parts = extractTextPartsFromDshContent(content, false)
   const blocks: NativeChatBlock[] = parts.map((text) => ({ type: 'text', text }))
@@ -209,7 +209,7 @@ export function decodeDshTranscriptEvent(
     if (sourceKind !== null && sourceKind !== 'user') {
       return null
     }
-    const text = extractTextFromDshContent(data.content)
+    const text = blockText(extractTextPartsFromDshContent(data.content, true).join('\n'))
     if (!text) {
       return null
     }
@@ -275,7 +275,7 @@ export function decodeDshTranscriptEvent(
     if (!msg || !callId) {
       return null
     }
-    const output = extractTextFromDshContent(msg.content)
+    const output = toolResultOutput(msg.content)
     const isError = msg.isError === true
     const recordId = dshRecordId(record, data, `dsh-result-${callId}`)
     return {

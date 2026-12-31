@@ -16,7 +16,7 @@ import { connectAnotherAccount, useConnectorConnect } from '@/lib/connector-conn
 import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import { refreshBotLinear, useBotLinear } from '@/lib/bot-linear-state'
 import type { ConnectorLinearWorkspace } from '../../../../../shared/connector-bot-linear-contract'
-import { ConnectorDefaultBotPicker } from '../ConnectorDefaultBotPicker'
+import { ConnectorDefaultBotPicker } from '../connectors/ConnectorDefaultBotPicker'
 import { botLinearErrorMessage, linearWorkspaceLabel } from './bot-linear-copy'
 
 function DefaultBotPicker({

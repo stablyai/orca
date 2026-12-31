@@ -42,6 +42,15 @@
       "sourcePatch": "config/patches/xterm-src/@xterm__headless@6.1.0-beta.338.src.patch",
       "patch": "config/patches/@xterm__headless@6.1.0-beta.338.patch",
       "generatedPaths": ["lib-headless/"],
+      "typedSource": {
+        "why": "Bun's AOT compiler only optimizes typed TypeScript, so AOT builds import this source through the `orca-source` export condition. `patch` applies to that copy only; everything else keeps lib-headless/, which is built without it.",
+        "patch": "config/patches/xterm-src/@xterm__headless@6.1.0-beta.338.typed-source.patch",
+        "implementation": "src/headless/public/Terminal.ts",
+        "typings": {
+          "@xterm/xterm": "typings/xterm.d.ts",
+          "@xterm/headless": "typings/xterm-headless.d.ts"
+        }
+      },
       "build": [
         {
           "cwd": "..",

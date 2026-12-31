@@ -118,7 +118,6 @@ export function MobileHomeAgentsTab(props: {
     () => buildAgentList(activeAgentList, { view, hostFilter, query: sessionQuery }),
     [activeAgentList, view, hostFilter, sessionQuery]
   )
-  const nameDesktops = hosts.length > 1 && hostFilter === null
   // Bulk actions reach every row the list holds, never only the shown slice.
   const listed = useMemo(() => agentListRowsIn(list.sections), [list.sections])
   const unreadRows = useMemo(() => listed.filter((row) => row.unread === true), [listed])
@@ -200,7 +199,9 @@ export function MobileHomeAgentsTab(props: {
   const pullToRefresh = () => {
     setRefreshing(true)
     setRefreshes((count) => count + 1)
-    void data.refreshAgents().finally(() => setRefreshing(false))
+    void data
+      .refreshAgents(segment === 'sessions' ? hostFilter : null)
+      .finally(() => setRefreshing(false))
   }
   const setView = (next: typeof view) => {
     stored.setValue(next)
@@ -365,7 +366,7 @@ export function MobileHomeAgentsTab(props: {
           window={listWindow}
           groupBy={view.groupBy}
           hosts={hosts}
-          nameDesktop={nameDesktops}
+          nameDesktop={list.nameDesktop}
           handlers={props.handlers}
           actions={sectionActions}
           onClearDone={clearDone}

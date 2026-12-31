@@ -3,7 +3,18 @@ import { useId, useLayoutEffect, useRef, useState } from 'react'
 import { ChevronRight } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
+import { observeElementsResize } from '@/lib/dom/shared-resize-observer'
+import { textCollapses } from '../../../../../shared/list-overflow'
 import { BotItemMarkdown } from './BotItemMarkdown'
+
+const CLAMP_LINES = 3
+// Fallback when computed line-height is "normal" or unavailable (matches BotItemMarkdown's leading-[19px]).
+const FALLBACK_LINE_HEIGHT_PX = 19
+
+function measuredLineHeight(node: HTMLElement): number {
+  const parsed = Number.parseFloat(getComputedStyle(node.firstElementChild ?? node).lineHeight)
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : FALLBACK_LINE_HEIGHT_PX
+}
 
 export function BotItemClampedText({
   text,
@@ -31,14 +42,13 @@ export function BotItemClampedText({
     if (!node || open) {
       return
     }
-    const measure = (): void => setClamped(node.scrollHeight > node.clientHeight + 1)
-    measure()
-    const observer = new ResizeObserver(measure)
-    observer.observe(node)
-    if (node.firstElementChild) {
-      observer.observe(node.firstElementChild)
+    const measure = (): void => {
+      const lineHeight = measuredLineHeight(node)
+      setClamped(textCollapses(node.scrollHeight, CLAMP_LINES * lineHeight, lineHeight))
     }
-    return () => observer.disconnect()
+    measure()
+    const targets = node.firstElementChild ? [node, node.firstElementChild] : [node]
+    return observeElementsResize(targets, measure)
   }, [text, open])
   const label = open
     ? t('bots.items.view.showLess', 'Show less')
@@ -70,7 +80,7 @@ export function BotItemClampedText({
               }
             : undefined
         }
-        className={open ? undefined : cn('overflow-hidden', clampClassName)}
+        className={clamped && !open ? cn('overflow-hidden', clampClassName) : undefined}
       >
         <BotItemMarkdown text={text} />
       </div>

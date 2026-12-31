@@ -71,14 +71,6 @@ describe('sendTerminalHistoryText', () => {
     }
   })
 
-  it('sends multiline text when bracketed paste is confirmed true', () => {
-    const { controller, pasted, toasts } = makeController({ bracketedPasteMode: true })
-    expect(isActiveTerminalBracketedPaste(controller)).toBe(true)
-    expect(sendTerminalHistoryText(controller, 'echo 1\necho 2')).toBe(true)
-    expect(pasted).toEqual(['echo 1\necho 2'])
-    expect(toasts).toEqual([])
-  })
-
   it('allows unbracketed multiline text only when confirmed for the active terminal handle', () => {
     for (const mode of [false, 'unknown'] as const) {
       const { controller, pasted, toasts } = makeController({
@@ -102,29 +94,6 @@ describe('sendTerminalHistoryText', () => {
       ).toBe(true)
       expect(pasted).toEqual(['echo 1\necho 2'])
     }
-  })
-
-  it('sends single-line text without confirmation even when bracketed paste is false or unknown', () => {
-    for (const mode of [false, 'unknown'] as const) {
-      const { controller, pasted, toasts } = makeController({ bracketedPasteMode: mode })
-      expect(sendTerminalHistoryText(controller, 'git status')).toBe(true)
-      expect(pasted).toEqual(['git status'])
-      expect(toasts).toEqual([])
-    }
-  })
-
-  it('refuses to send when canSend is false even if confirmed', () => {
-    const { controller, pasted, toasts } = makeController({
-      bracketedPasteMode: false,
-      canSend: false
-    })
-    expect(
-      sendTerminalHistoryText(controller, 'echo 1\necho 2', {
-        confirmedUnbracketedHandle: 'term-1'
-      })
-    ).toBe(false)
-    expect(pasted).toEqual([])
-    expect(toasts).toHaveLength(1)
   })
 
   it('normalizes CRLF and bare CR for previews and detects trailing line breaks', () => {

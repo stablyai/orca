@@ -60,23 +60,23 @@ export function captureArguments(args: readonly unknown[]): RecordedValue {
 
 function captureRequestOptions(options: unknown): RecordedValue {
   if (options && typeof options === 'object') {
+    let callbacks: Record<string, string> | undefined
     for (const key of Reflect.ownKeys(options)) {
       const descriptor = Object.getOwnPropertyDescriptor(options, key)
       if (typeof key !== 'string' || !descriptor || !('value' in descriptor)) {
         throw new Error('Request options require string own data properties')
       }
+      if (
+        (key === 'beforeSend' || key === 'onFrameRefused') &&
+        typeof descriptor.value === 'function'
+      ) {
+        callbacks ??= {}
+        callbacks[key] = `[local ${key}]`
+      }
     }
-  }
-  if (
-    options !== null &&
-    typeof options === 'object' &&
-    [Object.prototype, null].includes(Object.getPrototypeOf(options)) &&
-    Object.hasOwn(options, 'beforeSend') &&
-    'beforeSend' in options &&
-    typeof options.beforeSend === 'function'
-  ) {
-    // This copy is evidence only; the original options and callback go to the real client.
-    return captureValue({ ...options, beforeSend: '[local beforeSend]' })
+    if (callbacks && [Object.prototype, null].includes(Object.getPrototypeOf(options))) {
+      return captureValue({ ...options, ...callbacks })
+    }
   }
   return captureValue(options)
 }

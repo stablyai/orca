@@ -63,6 +63,13 @@ export function FullDiskAccessNudgeToast({
           Each property is set only by a container variant so late-loaded utility sheets
           cannot win a base-vs-variant tie. */}
       <div className="mt-3 flex flex-wrap gap-x-2 gap-y-1.5 @[20rem]:ml-[90px] @[20rem]:items-center @max-[20rem]:flex-col @max-[20rem]:items-start">
+        <button
+          type="button"
+          className="rounded-sm text-xs text-muted-foreground underline underline-offset-2 outline-none hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50"
+          onClick={onDontShowAgain}
+        >
+          {t('auto.hooks.useMacosTccPromptNotice.dismiss', "Don't show again")}
+        </button>
         {/* Why: Button is nowrap/shrink-0 by default; let the label wrap rather than overflow. */}
         <Button
           variant="default"
@@ -72,13 +79,6 @@ export function FullDiskAccessNudgeToast({
         >
           {t('auto.hooks.useMacosTccPromptNotice.enable', 'Turn on Full Disk Access')}
         </Button>
-        <button
-          type="button"
-          className="rounded-sm text-xs text-muted-foreground underline underline-offset-2 outline-none hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50"
-          onClick={onDontShowAgain}
-        >
-          {t('auto.hooks.useMacosTccPromptNotice.dismiss', "Don't show again")}
-        </button>
       </div>
     </div>
   )

@@ -24,7 +24,8 @@ type SignInSelectionSlot = {
 export function createAgySignInHost(
   runtime: OrcaRuntimeService,
   selection: SignInSelectionSlot,
-  intent?: string
+  intent?: string,
+  profile?: AntigravityChatSignInHost['profile']
 ): AntigravityChatSignInHost {
   const launchSignature = () =>
     antigravityLaunchSettingsSignature(runtime.requireStore().getSettings())
@@ -32,9 +33,12 @@ export function createAgySignInHost(
   let startedEnv: { env: Record<string, string>; envToDelete: readonly string[] } | null = null
   const launchMatches = () => startedLaunch === null || launchSignature() === startedLaunch
   return {
+    profile,
     agy: async (signal) => {
       // A launch restore that began before this sign-in finishes writing before agy's login can.
-      await (await getAntigravityAccountService({ runtime: 'host' })).settled()
+      if (!profile) {
+        await (await getAntigravityAccountService({ runtime: 'host' })).settled()
+      }
       const settings = runtime.requireStore().getSettings()
       startedLaunch = launchSignature()
       const shell = await resolveHostStructuredAgentLaunchEnvironment('antigravity', settings)
@@ -52,7 +56,7 @@ export function createAgySignInHost(
       }
       const env = agyGoogleSignInEnv(input.env, input.envToDelete)
       // A login agy keeps elsewhere (another home, store or slot) would be saved as the host's own.
-      if (intent === 'changeAccount') {
+      if (!profile && intent === 'changeAccount') {
         await assertHostCredentialAuthority(env, input)
       }
       // agy is a Go CLI that ignores OS system proxies (e.g. Windows WinINET); forward Settings or OS proxy env.
@@ -64,9 +68,11 @@ export function createAgySignInHost(
         },
         signal
       )
-      // agy's sign-in rewrites the keychain item in place (keeping `cdat`), so unname the old login first.
-      await loginChange.forgetAgyLoginRead(true)
-      startedEnv = { env: input.env, envToDelete: input.envToDelete }
+      if (!profile) {
+        // agy's sign-in rewrites the keychain item in place (keeping `cdat`), so unname the old login first.
+        await loginChange.forgetAgyLoginRead(true)
+        startedEnv = { env: input.env, envToDelete: input.envToDelete }
+      }
       return {
         command: input.command,
         prefixArgs: input.prefixArgs,
@@ -87,6 +93,9 @@ export function createAgySignInHost(
       return true
     },
     signedIn: async (completedIntent) => {
+      if (profile) {
+        return
+      }
       const outgoing = completedIntent === 'changeAccount' ? selection.readReplacing() : null
       await loginChange.forgetAgyLoginRead()
       if (completedIntent === 'changeAccount') {

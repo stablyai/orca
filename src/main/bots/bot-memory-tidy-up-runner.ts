@@ -11,7 +11,7 @@ import {
   runGate,
   type RunStart,
   watchBackgroundRun
-} from './bot-background-run'
+} from './automations/bot-background-run'
 import { withoutBackgroundRun } from './bot-look-around-state'
 import type { BotMemoryHistoryRow } from '../../shared/bots/bot-memory-history'
 import {

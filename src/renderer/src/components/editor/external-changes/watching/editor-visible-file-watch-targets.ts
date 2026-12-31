@@ -11,7 +11,10 @@ import { isVirtualEditorFile } from '@/store/slices/editor/tabs/editor-tab-conte
 import { openFileIndex } from '@/store/slices/editor/tabs/workspace-editor-files'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import type { AppState } from '@/store/types'
+import { findServerDiskFileRoute } from '@/lib/files/access/runtime-workspace-file-route'
+import { chatScratchFileAddress } from '@/runtime/files/addressing/runtime-chat-scratch-file-address'
 import { workspaceOwnerKeys } from '@/lib/workspace/ownership/worktree-runtime-owner-state'
+import type { HostFileHolder } from './editor-host-file-watch'
 import { isCoveredByRecursiveWatch } from './editor-external-watch-symlink-coverage'
 import {
   getOpenFileWatchConsumer,
@@ -37,17 +40,22 @@ export type VisibleFileWatchState = Pick<
 export type VisibleFileWatchTarget = EditorExternalWatchTarget & {
   documentPath: string
   fileId: string
+  /** Set for a file on a paired host: the workspace whose watch reports it. */
+  holder?: HostFileHolder
 }
 
 /** Whether a link watch already reports this tab's changes, so it needs no watch of its own. */
 export type LinkWatchCoverage = (file: OpenFile) => boolean
 
 /** One target per document, keyed by workspace, path and access so each keeps its own reads. */
-export function getVisibleFileWatchKey(target: EditorExternalWatchTarget): string {
+export function getVisibleFileWatchKey(target: VisibleFileWatchTarget): string {
   return JSON.stringify([
     target.worktreeId,
-    normalizeRuntimePathForComparison(target.documentPath ?? target.worktreePath),
-    target.access?.kind ?? ''
+    normalizeRuntimePathForComparison(target.documentPath),
+    target.access?.kind ?? '',
+    ...(target.holder
+      ? [target.runtimeEnvironmentId, target.holder.worktreeId, target.holder.worktreePath]
+      : [])
   ])
 }
 
@@ -77,7 +85,45 @@ function localOwnerRoot(rows: EditorExternalWatchTargetRows | null): string | nu
     : null
 }
 
-/** A local file the workspace watch does not report on: outside its root, floating, or below a skipped folder. */
+/** A paired host's file held by another workspace than the tab's, whose watch never matches the tab. */
+function hostFileTarget(
+  state: VisibleFileWatchState,
+  file: OpenFile,
+  runtimeEnvironmentId: string
+): VisibleFileWatchTarget | null {
+  if (file.relativePath !== file.filePath || chatScratchFileAddress(file.filePath)) {
+    return null
+  }
+  const route = findServerDiskFileRoute(state, runtimeEnvironmentId, file.filePath)
+  if (!route || route.worktreeId === file.worktreeId) {
+    return null
+  }
+  const rootOf = (worktreeId: string): string | undefined => {
+    const rows = resolveEditorExternalWatchTargetRows(state, worktreeId, route.executionHostId)
+    return rows?.worktree?.path ?? rows?.folderWorkspace?.folderPath
+  }
+  const holderRoot = rootOf(route.worktreeId)
+  const ownRoot = rootOf(file.worktreeId)
+  if (!holderRoot || (ownRoot && isCoveredByRecursiveWatch(file.filePath, ownRoot))) {
+    return null
+  }
+  return {
+    worktreeId: file.worktreeId,
+    worktreePath: parentDirForWatchPath(file.filePath),
+    connectionId: undefined,
+    runtimeEnvironmentId,
+    documentPath: file.filePath,
+    fileId: file.id,
+    holder: {
+      worktreeId: route.worktreeId,
+      worktreePath: holderRoot,
+      connectionId: undefined,
+      runtimeEnvironmentId
+    }
+  }
+}
+
+/** A shown file the workspace watch does not report on: outside its root, floating, or below a skipped folder. */
 function uncoveredFileTarget(
   state: VisibleFileWatchState,
   file: OpenFile,
@@ -94,7 +140,10 @@ function uncoveredFileTarget(
   }
   const readOnlyLocal = isClientLocalReadOnlyTab(file)
   const consumer = getOpenFileWatchConsumer(file)
-  if (!readOnlyLocal && (consumer.owner !== null || !isLocalHost(consumer.hostId))) {
+  if (consumer.owner !== null) {
+    return hostFileTarget(state, file, consumer.owner)
+  }
+  if (!readOnlyLocal && !isLocalHost(consumer.hostId)) {
     return null
   }
   if (file.worktreeId !== FLOATING_TERMINAL_WORKTREE_ID) {

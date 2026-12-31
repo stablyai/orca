@@ -188,8 +188,8 @@ export function AgentLaunchPickerPane(
           permissionPicked.current = true
         }
         setup.change(draft)
-        // Effort, speed and a kept permission apply at once to the agent in use; another agent's wait.
-        if (current && (edit === 'choice' || edit === 'speed' || edit === 'permission')) {
+        // Effort, speed and a kept permission apply at once, except while browsing another agent in a switcher.
+        if (!browsing && (edit === 'choice' || edit === 'speed' || edit === 'permission')) {
           commit(false)
         }
       }}

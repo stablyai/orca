@@ -44,7 +44,6 @@ export function mockBrowserManager(
     unregisterGuest: vi.fn(),
     holdPaintForCapture: () => () => {},
     holdGuestActive: () => () => {},
-    showAgentViewportInPane: () => {},
     beginAgentCommand: () => ({
       agent: false,
       run: (execute: () => Promise<unknown>) => execute(),
@@ -137,7 +136,7 @@ export function overrideBridgeWebContentsLookup(
     configurable: true,
     enumerable: true,
     writable: true,
-    value: function (id: number) {
+    value(id: number) {
       const target: unknown = webContentsFromIdMock(id)
       return target &&
         typeof target === 'object' &&

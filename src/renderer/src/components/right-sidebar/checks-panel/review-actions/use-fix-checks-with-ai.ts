@@ -1,0 +1,153 @@
+import { getRepoExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import { forgeOwnerHostIdForWorkspace } from '@/runtime/source-control/forge/forge-credential-target'
+import { useCallback } from 'react'
+import { toast } from 'sonner'
+import {
+  buildFixBrokenChecksPrompt,
+  collectFixChecksPromptDetails,
+  getBrokenChecks,
+  hasGitHubCheckHandle
+} from '../../../../../../shared/source-control/checks/pr-checks-fix-prompt'
+import { loadGitLabJobLogDetails } from '@/runtime/repository-gitlab/gitlab-job-trace-client'
+import { startFixChecksAgent } from '@/lib/source-control/checks/fix-checks-agent-launch'
+import { translate } from '@/i18n/i18n'
+import type { ChecksPanelCheckAndReviewActionsInput } from './check-and-review-action-dependencies'
+import { runWithFinally } from '@/lib/run-with-finally'
+import { useStateByKey } from '@/hooks/use-state-by-key'
+
+export function useFixChecksWithAI(model: ChecksPanelCheckAndReviewActionsInput) {
+  const {
+    activeReview,
+    activeWorktree,
+    activeWorktreeId,
+    checks,
+    fetchPRCheckDetails,
+    gitLabPipelineCheck,
+    gitLabProjectRefRef,
+    isCurrentAsyncResult,
+    pr,
+    repo,
+    reviewActionKey,
+    sourceControlAiActionsVisible,
+    stateRequestKey
+  } = model
+  const [isFixingChecksWithAI, setIsFixingChecksWithAI] = useStateByKey<boolean>(
+    reviewActionKey,
+    false
+  )
+  // Read outside the callback so its deps name exactly what it uses.
+  const prRepo = pr?.prRepo ?? null
+  const handleFixChecksWithAI = useCallback(async (): Promise<void> => {
+    if (
+      !sourceControlAiActionsVisible ||
+      isFixingChecksWithAI ||
+      !activeWorktreeId ||
+      !activeReview ||
+      !repo
+    ) {
+      return
+    }
+    // A failed parent pipeline joins the prompt by name and link; it has no job log to load.
+    const fixChecks = gitLabPipelineCheck ? [gitLabPipelineCheck, ...checks] : checks
+    const broken = getBrokenChecks(fixChecks)
+    if (broken.length === 0) {
+      toast.message(
+        translate(
+          'auto.components.right.sidebar.ChecksPanel.5594400d73',
+          'No broken checks to fix.'
+        )
+      )
+      return
+    }
+    const requestKey = stateRequestKey
+    setIsFixingChecksWithAI(true)
+    await runWithFinally(
+      async () => {
+        const checkRunDetailsByCheckKey = await collectFixChecksPromptDetails(
+          fixChecks,
+          async (check) => {
+            const isGitLabJob = Boolean(check.gitlabJobId)
+            if (
+              !isGitLabJob &&
+              (activeReview.provider === 'gitlab' || !hasGitHubCheckHandle(check))
+            ) {
+              return null
+            }
+            try {
+              // Give GitLab fix prompts the same failure logs as the sidebar, not just check names.
+              return isGitLabJob
+                ? await loadGitLabJobLogDetails({
+                    repoPath: repo.path,
+                    repoId: repo.id,
+                    repoOwnerExecutionHostId: forgeOwnerHostIdForWorkspace(repo, activeWorktree),
+                    check,
+                    projectRef: gitLabProjectRefRef.current
+                  })
+                : await fetchPRCheckDetails(
+                    repo.path,
+                    {
+                      checkRunId: check.checkRunId,
+                      workflowRunId: check.workflowRunId,
+                      checkName: check.name,
+                      url: check.url,
+                      prRepo
+                    },
+                    {
+                      repoId: repo.id,
+                      repoOwnerExecutionHostId: getRepoExecutionHostId(repo),
+                      wakeWslDistro: true
+                    }
+                  )
+            } catch {
+              console.warn('[ChecksPanel] failed to load check details for AI fix prompt')
+              return null
+            }
+          }
+        )
+        if (!isCurrentAsyncResult(requestKey)) {
+          return
+        }
+        const basePrompt = buildFixBrokenChecksPrompt({
+          reviewKind: activeReview.provider === 'gitlab' ? 'MR' : 'PR',
+          reviewNumber: activeReview.number,
+          reviewTitle: activeReview.title,
+          reviewUrl: activeReview.url,
+          checks: fixChecks,
+          checkRunDetailsByCheckKey
+        })
+        const started = await startFixChecksAgent({
+          repoId: repo.id,
+          basePrompt,
+          worktreeId: activeWorktreeId,
+          groupId: activeWorktreeId,
+          launchSource: 'task_page'
+        })
+        if (started) {
+          toast.success(
+            translate(
+              'auto.components.right.sidebar.ChecksPanel.2ef90c9819',
+              'Started an AI agent for the broken checks.'
+            )
+          )
+        }
+      },
+      () => setIsFixingChecksWithAI(false)
+    )
+  }, [
+    activeReview,
+    activeWorktreeId,
+    checks,
+    fetchPRCheckDetails,
+    gitLabPipelineCheck,
+    isCurrentAsyncResult,
+    isFixingChecksWithAI,
+    prRepo,
+    repo,
+    activeWorktree,
+    sourceControlAiActionsVisible,
+    stateRequestKey,
+    setIsFixingChecksWithAI,
+    gitLabProjectRefRef
+  ])
+  return { isFixingChecksWithAI, handleFixChecksWithAI }
+}

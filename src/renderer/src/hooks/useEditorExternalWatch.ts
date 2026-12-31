@@ -3,21 +3,29 @@ import { useCallback, useEffect, useReducer, useRef, useState } from 'react'
 import { useAppStore } from '@/store'
 import { useAppStoreFields } from '@/store/use-app-store-keys'
 import { subscribeEditorRuntimeFileWatch } from '../components/editor/external-changes/watching/editor-runtime-file-watch'
-import { normalizeRuntimePathForComparison } from '../../../shared/file-access/cross-platform-path'
 import type { FsChangedPayload } from '../../../shared/file-watch/filesystem-change-event'
+import { errorMessage } from '../../../shared/errors/error-message'
 import {
   getEditorExternalWatchTargetKey,
   selectEditorExternalWatchTargets,
   type EditorExternalWatchTarget
 } from '../components/editor/external-changes/watching/editor-external-watch-targets'
-import { markWorktreeCatchUpPayload } from '../runtime/files/watching/worktree-file-change-event'
+import {
+  markWorktreeCatchUpPayload,
+  ORCA_WORKTREE_FILE_CHANGE_EVENT,
+  type WorktreeFileChangeEventDetail
+} from '../runtime/files/watching/worktree-file-change-event'
 import { buildEditorExternalWatchEventHandler } from '../components/editor/external-changes/watching/editor-external-watch-event-reconciliation'
+import { reconcileEditorTabsAfterOverflow } from '../components/editor/external-changes/watching/editor-external-watch-overflow'
 import { verifyLatchedEditorMoveDestinations } from '../components/editor/external-changes/watching/editor-external-watch-disk-verification'
 import {
   acquireWatchRoot,
+  indexWatchTargetsByRoot,
+  reacquireLocalWatchRoots,
   refreshDeferredWatchRoot,
   releaseAllWatchRoots,
   releaseWatchRoot,
+  watchTargetRootKey,
   type HeldWatchRoots
 } from '../components/editor/external-changes/watching/editor-external-watch-local-roots'
 import { SymlinkedTabFolderWatches } from '../components/editor/external-changes/watching/editor-external-watch-symlink-folders'
@@ -41,7 +49,7 @@ function warnExternalWatchFailure(target: EditorExternalWatchTarget, err: unknow
     worktreeId: target.worktreeId,
     worktreePath: target.worktreePath,
     connectionId: target.connectionId,
-    error: err instanceof Error ? err.message : String(err)
+    error: errorMessage(err)
   })
 }
 
@@ -54,6 +62,7 @@ export function useEditorExternalWatch(): void {
     )
   )
   const targetsRef = useRef<EditorExternalWatchTarget[]>([])
+  const targetsByRootRef = useRef<Map<string, EditorExternalWatchTarget[]>>(new Map())
   const unwatchedTargetKeysRef = useRef<ReadonlySet<string>>(new Set())
   const remoteWatchUnsubsRef = useRef(new Map<string, () => void>())
   const heldWatchRootsRef = useRef<HeldWatchRoots>(new Map())
@@ -100,21 +109,24 @@ export function useEditorExternalWatch(): void {
   useEffect(() => {
     const remoteWatchUnsubs = remoteWatchUnsubsRef.current
     const heldWatchRoots = heldWatchRootsRef.current
+    const findTargets = (
+      worktreePath: string,
+      runtimeEnvironmentId: string | null,
+      connectionId: string | undefined
+    ): EditorExternalWatchTarget[] => {
+      const direct =
+        targetsByRootRef.current.get(
+          watchTargetRootKey(worktreePath, runtimeEnvironmentId, connectionId)
+        ) ?? []
+      if (runtimeEnvironmentId !== null) {
+        return direct
+      }
+      // Why: a watched tab folder reports under its own path; its workspaces reconcile the events.
+      const linked = symlinkedFolders.targetsFor(worktreePath, connectionId, heldWatchRoots)
+      return linked.length > 0 ? [...direct, ...linked] : direct
+    }
     const { handleFsChanged, reconcileFileWatch, dispose } = buildEditorExternalWatchEventHandler(
-      (worktreePath, runtimeEnvironmentId, connectionId) => [
-        ...targetsRef.current.filter(
-          (target) =>
-            normalizeRuntimePathForComparison(target.worktreePath) ===
-              normalizeRuntimePathForComparison(worktreePath) &&
-            target.runtimeEnvironmentId === runtimeEnvironmentId &&
-            // Why: a local and an SSH root can share a path; runtime streams are already per host.
-            (runtimeEnvironmentId !== null || target.connectionId === connectionId)
-        ),
-        // Why: a watched tab folder reports under its own path; its workspaces reconcile the events.
-        ...(runtimeEnvironmentId === null
-          ? symlinkedFolders.targetsFor(worktreePath, connectionId, heldWatchRoots)
-          : [])
-      ],
+      findTargets,
       (payload, runtimeEnvironmentId) =>
         symlinkedFiles.withLinkEvents(payload, runtimeEnvironmentId)
     )
@@ -133,8 +145,46 @@ export function useEditorExternalWatch(): void {
     symlinkedFolders.routeHandOversTo((payload) => handleFsChanged(payload, null))
     const fileWatches = new VisibleFileWatches(reconcileFileWatch)
     fileWatchesRef.current = fileWatches
+    const unsubscribeBackendReady = window.api?.agentStatus?.onBackendReady?.(() => {
+      reacquireLocalWatchRoots(
+        heldWatchRoots,
+        (worktreePath, error) =>
+          console.warn('[filesystem-watch] failed to rewatch worktree after backend restart', {
+            worktreePath,
+            error: errorMessage(error)
+          }),
+        (worktreePath, status) => {
+          symlinkedFolders.noteSettled(worktreePath, heldWatchRoots)
+          if (status !== 'watching') {
+            return
+          }
+          const targets = findTargets(worktreePath, null, undefined)
+          if (targets.length === 0) {
+            return
+          }
+          const payload = markWorktreeCatchUpPayload({
+            worktreePath,
+            events: [{ kind: 'overflow', absolutePath: worktreePath }],
+            resync: true
+          })
+          if (typeof window !== 'undefined' && typeof window.dispatchEvent === 'function') {
+            window.dispatchEvent(
+              new CustomEvent<WorktreeFileChangeEventDetail>(ORCA_WORKTREE_FILE_CHANGE_EVENT, {
+                detail: { payload, runtimeEnvironmentId: targets[0].runtimeEnvironmentId }
+              })
+            )
+          }
+          symlinkedFiles.withLinkEvents(payload, null)
+          for (const target of targets) {
+            reconcileEditorTabsAfterOverflow(target, true)
+          }
+        }
+      )
+      fileWatches.reacquire()
+    })
 
     return () => {
+      unsubscribeBackendReady?.()
       unsubscribe()
       fileWatches.dispose()
       fileWatchesRef.current = null
@@ -148,6 +198,7 @@ export function useEditorExternalWatch(): void {
       symlinkedFolders.clear()
       releaseAllWatchRoots(heldWatchRoots)
       targetsRef.current = []
+      targetsByRootRef.current = new Map()
       unwatchedTargetKeysRef.current = new Set()
       // Why: module-scoped reload timers survive StrictMode's synthetic cleanup; a late reload dispatch is harmless.
     }
@@ -170,6 +221,7 @@ export function useEditorExternalWatch(): void {
 
     // Why: publish first — a runtime stream that is already ready resyncs synchronously and must find its target.
     targetsRef.current = nextTargets
+    targetsByRootRef.current = indexWatchTargetsByRoot(nextTargets)
     // Why: acquire before release so a root shared by an added and a removed target is never dropped in between.
     for (const target of added) {
       // Overflow-resync missed changes through the normal pipeline, scoped to this target.

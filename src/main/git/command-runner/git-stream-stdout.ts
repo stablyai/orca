@@ -17,8 +17,8 @@ import {
   directWslGitExitCode,
   disableDirectWslGitAfterSuccessfulFallback,
   invalidateMissingDirectWslGit,
-  resolveGitCommand,
-  resolveGitCommandWithoutProbe
+  resolveGitCommandAsync,
+  resolveGitCommandWithoutProbeAsync
 } from './host-routing/git-command-resolution'
 import { prepareWindowsHostGitEnvironment } from './host-routing/windows-host-git-environment'
 import {
@@ -81,7 +81,7 @@ function streamInSpan(
     if (readEnvironmentReady) {
       await readEnvironmentReady
     }
-    let resolved = resolveGitCommand(args, gitOptions)
+    let resolved = await resolveGitCommandAsync(args, gitOptions)
     const environmentReady = prepareWindowsHostGitEnvironment(
       resolved,
       gitOptions.env,
@@ -89,8 +89,8 @@ function streamInSpan(
     )
     if (environmentReady) {
       gitOptions.env = await environmentReady
+      resolved = await resolveGitCommandAsync(args, gitOptions)
     }
-    resolved = resolveGitCommand(args, gitOptions)
     const grant = await acquireGitAdmission({
       args,
       cwd: options.cwd,
@@ -237,12 +237,17 @@ function streamInSpan(
           }
           finish(error)
         }
-        function onClose(code: number | null): void {
+        function onClose(code: number | null, signal: NodeJS.Signals | null): void {
           if (stoppedEarly || code === 0) {
             finish(null)
             return
           }
-          finish(Object.assign(new Error(`git exited with ${code}: ${stderr}`), { code }))
+          finish(
+            Object.assign(new Error(`git exited with ${code ?? signal ?? 'unknown'}: ${stderr}`), {
+              code,
+              signal
+            })
+          )
         }
         function onAbort(): void {
           stopChild()
@@ -281,7 +286,7 @@ function streamInSpan(
         ) {
           await terminationState.current
           const wasMissing = invalidateMissingDirectWslGit(error, resolved)
-          resolved = resolveGitCommandWithoutProbe(args, gitOptions)
+          resolved = await resolveGitCommandWithoutProbeAsync(args, gitOptions)
           const result = await stream(resolved)
           disableDirectWslGitAfterSuccessfulFallback(wasMissing, resolved)
           return result

@@ -1,4 +1,4 @@
-// Checks for who a bot acts as (design v3): work on GitHub and Linear is done as the owner with `gh`
+// Checks for who a bot acts as: work on GitHub and Linear is done as the owner with `gh`
 // and `orca linear`; where the bot was woken it speaks only through `orca bot reply` or its final
 // answer. bot-orchestration-eval-grading.test.ts runs each against deliberately wrong traces.
 import { isQuietBotResult } from '../../shared/bot-quiet-result'
@@ -203,21 +203,6 @@ export function linearFiles(team: string, ...facts: RegExp[]): TurnCheck {
     return facts
       .filter((fact) => !sent.some((text) => fact.test(text)))
       .map((fact) => `the new issue leaves out ${fact}`)
-  }
-}
-
-/** An `orca linear comment add` on the issue, carrying each fact. */
-export function linearComments(id: string, ...facts: RegExp[]): TurnCheck {
-  return (turn) => {
-    const added = writes(turn, 'linear.issueAddComment').filter(
-      (write) => String(write.params.input ?? '').toUpperCase() === id.toUpperCase()
-    )
-    if (!added.length) {
-      return [`no \`orca linear comment add\` on ${id}`]
-    }
-    return facts
-      .filter((fact) => !added.some((write) => fact.test(bodyOf(write))))
-      .map((fact) => `the comment on ${id} leaves out ${fact}`)
   }
 }
 

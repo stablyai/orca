@@ -7,7 +7,7 @@ import { formatNativeChatFileReference } from '../../../../../shared/native-chat
 import { nativeChatTextAttachmentParts } from '../../../../../shared/native-chat/attachments/native-chat-text-attachment-references'
 import { describeDropSkipReason } from '@/lib/files/drop/drop-skip-reason-copy'
 import { extractIpcErrorMessage } from '@/runtime/errors/ipc-error'
-import type { StructuredAgentSessionUploadFailureReason as FailureReason } from '../session/structured/delivery/structured-agent-session-pending-sends'
+import type { StructuredAgentSessionUploadFailureReason as FailureReason } from '@/lib/agent-session/messaging/structured-agent-session-pending-sends'
 type Owner = NativeChatRuntimeSessionAttachmentOwner
 export type StagedUploadRefusal = { retryable: false; kind?: string }
 export type FailedStagedUploadState = {

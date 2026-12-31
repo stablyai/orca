@@ -49,7 +49,7 @@ export function normalizeDynamicFields(value: unknown): unknown {
   )
 }
 
-export type FrameTracker = {
+type FrameTracker = {
   stream: WorkspaceLayoutStream
   layouts: Map<string, PublishedWorkspaceLayout>
   events: WorkspaceLayoutStreamEvent[]
@@ -105,7 +105,7 @@ function attachLayoutStream(store: Store): FrameTracker {
   }
 }
 
-export type AdversarialHarness = {
+type AdversarialHarness = {
   store: Store
   authority: DelayedAuthority
   frames: FrameTracker
@@ -197,19 +197,5 @@ export async function createAdversarialHarness(): Promise<AdversarialHarness> {
     pauseWrite,
     readDiskState,
     seedTabs: { localTab1, localTab2, remoteTab1 }
-  }
-}
-
-export function snapshotAll(harness: AdversarialHarness) {
-  const disk = harness.readDiskState()
-  return {
-    memoryLocal: normalizeDynamicFields(harness.store.getWorkspaceSession(LOCAL_HOST)),
-    memoryRemote: normalizeDynamicFields(harness.store.getWorkspaceSession(REMOTE_HOST)),
-    heldLocal: normalizeDynamicFields(harness.store.getHeldLayouts(LOCAL_HOST) ?? {}),
-    heldRemote: normalizeDynamicFields(harness.store.getHeldLayouts(REMOTE_HOST) ?? {}),
-    frameLocal: normalizeDynamicFields(harness.frames.layouts.get(LOCAL_WS) ?? null),
-    frameRemote: normalizeDynamicFields(harness.frames.layouts.get(REMOTE_WS) ?? null),
-    diskLocal: normalizeDynamicFields(disk.workspaceSession),
-    diskRemote: normalizeDynamicFields(disk.workspaceSessionsByHostId?.[REMOTE_HOST])
   }
 }

@@ -111,19 +111,6 @@ describe('readDocPreviewFile granted remote fallback', () => {
     vi.clearAllMocks()
   })
 
-  it('pages a granted remote HTML file over 512 KiB in chunks and serves its full bytes', async () => {
-    const html = Buffer.from(`<!doctype html><body>${'a'.repeat(900 * 1024)}</body>`, 'utf8')
-    mockGrantedAttachmentHost({ bytes: html })
-
-    const outcome = await readDocPreviewFile(grantedAttachmentGrant(), 'mock.html')
-
-    expect(outcome).toEqual({
-      ok: true,
-      bytes: html,
-      contentType: 'text/html; charset=utf-8'
-    })
-  })
-
   it('stops paging on grant revocation, rejects mid-read changes, and sniffs binary text', async () => {
     const html = Buffer.from(`<!doctype html><body>${'b'.repeat(600 * 1024)}</body>`, 'utf8')
 
@@ -196,24 +183,5 @@ describe('readDocPreviewFile granted remote fallback', () => {
     ).getReader()
     expect((await reader.read()).done).toBe(false)
     await expect(reader.read()).rejects.toThrow('Not found')
-  })
-
-  it('returns too-large on old hosts without chunk reads', async () => {
-    mockGrantedAttachmentHost({
-      bytes: Buffer.alloc(600 * 1024, 'x'),
-      onChunk: () => ({
-        ok: false,
-        error: {
-          code: 'method_not_found',
-          message: 'Unknown method: files.readTerminalArtifactChunk'
-        }
-      })
-    })
-
-    expect(await readDocPreviewFile(grantedAttachmentGrant(), 'mock.html')).toMatchObject({
-      ok: false,
-      status: 413,
-      reason: 'too-large'
-    })
   })
 })

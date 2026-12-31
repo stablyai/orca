@@ -2,7 +2,7 @@
 // continues that request's chain.
 import { createHash } from 'node:crypto'
 import type { Bot } from '../../../../../../shared/bot-types'
-import type { BotActingTurn } from '../../../../../bots/bot-request-asker'
+import type { BotActingTurn } from '../../../../../bots/access/bot-request-asker'
 import type { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
 import { createChatOrcaSessionIdResolver } from '../../../../orchestration/addressing/session-lineage/canonical-orca-session-id'
 

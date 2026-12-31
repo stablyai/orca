@@ -1,6 +1,5 @@
 import type { RuntimeStore } from '../../runtime/construction/runtime-store-contract'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
-import { worktreeIdentityKey } from '../../../shared/worktree/id'
 import {
   applyWorkspaceCleanupRepoOverride,
   buildFolderMembership,
@@ -13,6 +12,7 @@ import {
   type PairedFolderChildren
 } from './workspace-cleanup-paired-folder-children'
 import { scanWorkspaceCleanup } from '../../ipc/workspace-cleanup/workspace-cleanup-scan'
+import { createWorkspaceCleanupListing } from '../../ipc/workspace-cleanup/workspace-cleanup-worktree-listing'
 import { backfillWorkspaceCleanupPRCache } from '../../ipc/workspace-cleanup/workspace-cleanup-pr-backfill'
 import type { Repo } from '../../../shared/repository/repo-types'
 import {
@@ -43,16 +43,17 @@ import {
   createPassBotAutomationIndex,
   type BotAutomationIndex
 } from './workspace-cleanup-bot-automation-index'
+import type { WorkspaceCleanupCatalogCheck } from '../../ipc/workspace-cleanup/workspace-cleanup-progress-emitter'
 import type { WorkspaceCleanupGitEvidencePass } from '../../ipc/workspace-cleanup/workspace-cleanup-git-evidence-reuse'
 import {
   cleanupInputWithoutGit,
-  dirtyEditorWorktreeIds,
   findBotCleanupPRBackfillIds,
   isOwnedCleanupSummary,
   listWorkspaceCleanupOwnedRepos,
   needsCleanupGitEvidence,
   withCleanupHostBlockers
 } from './workspace-cleanup-host-evidence'
+import { readCleanupSessions } from './workspace-cleanup-session-evidence'
 import { workspaceCleanupPaneAgentStates } from './workspace-cleanup-terminal-activity'
 
 export { listWorkspaceCleanupOwnedRepos } from './workspace-cleanup-host-evidence'
@@ -82,9 +83,11 @@ async function scanTargets(
   worktreeIds: string[],
   signal: AbortSignal | undefined,
   readAutomationIndex: () => BotAutomationIndex,
-  gitEvidenceReuse: WorkspaceCleanupGitEvidencePass | undefined
+  gitEvidenceReuse: WorkspaceCleanupGitEvidencePass | undefined,
+  catalogCheck: WorkspaceCleanupCatalogCheck
 ): Promise<Map<string, WorkspaceCleanupCandidate>> {
   const candidates = new Map<string, WorkspaceCleanupCandidate>()
+  const verified = catalogCheck === 'verify' ? new Set<string>() : undefined
   for (let start = 0; start < worktreeIds.length; start += WORKSPACE_CLEANUP_TARGET_BATCH_LIMIT) {
     const batch = worktreeIds.slice(start, start + WORKSPACE_CLEANUP_TARGET_BATCH_LIMIT)
     // Re-stat activity: a time rule must not fire on a stale persisted stamp.
@@ -99,12 +102,14 @@ async function scanTargets(
           const runRead = readAutomationIndex().readRun(runId)
           return runRead.status === 'ok' ? runRead.run : undefined
         },
-        gitEvidenceReuse
+        gitEvidenceReuse,
+        catalogCheck: (repoId) => (verified?.has(repoId) ? 'reuse' : catalogCheck)
       }
     )
     for (const candidate of result.candidates) {
       // A same-id repo row on another host scans too; only this host's checkout is evidence here.
       if (normalizeExecutionHostId(candidate.executionHostId) === LOCAL_EXECUTION_HOST_ID) {
+        verified?.add(candidate.repoId)
         candidates.set(candidate.worktreeId, candidate)
       }
     }
@@ -176,12 +181,15 @@ export async function collectWorkspaceCleanupWorkspaces(args: {
       }
       const membership = buildFolderMembership(store, ps.worktrees, runtime)
       const owned = ps.worktrees.filter((summary) => isOwnedCleanupSummary(summary, repos))
-      const summaries = selectOwnedCleanupSummaries({
+      const selected = selectOwnedCleanupSummaries({
         owned,
         membership,
         ...args,
         repoOverrideId: repoOverride?.repoId
       })
+      // The Git scan below decides how fresh its own listings are, so this filter forces no check.
+      const listing = createWorkspaceCleanupListing(store, signal, () => 'reuse')
+      const summaries = await listing.withoutCompanionCheckouts(selected)
       return { membership, summaries }
     }
     let { membership, summaries } = await loadSummaries()
@@ -245,7 +253,9 @@ export async function collectWorkspaceCleanupWorkspaces(args: {
       gitTargets,
       signal,
       readAutomationIndex,
-      args.gitEvidenceReuse
+      args.gitEvidenceReuse,
+      // A single removal checks its own lock. One locked sibling must veto the whole folder first.
+      scopedWorktreeId !== undefined ? 'reuse' : isRecheck ? 'fresh' : 'verify'
     )
     // Fresh scan reads Git directly, so catch branch switches or HEAD detachments inside getWorktreePs's short cache window.
     const freshSummaries = summaries.map((summary) => {
@@ -265,7 +275,7 @@ export async function collectWorkspaceCleanupWorkspaces(args: {
       preGit
     })
 
-    const dirtyEditors = dirtyEditorWorktreeIds(store, runtime)
+    const sessionOf = readCleanupSessions(store, runtime, summaries.length)
     const scanned = new Set(gitTargets)
     const reviewAt = args.reviewNow ? args.reviewNow() : now
     return summaries.map((summary, index) => {
@@ -278,11 +288,8 @@ export async function collectWorkspaceCleanupWorkspaces(args: {
         : scanned.has(summary.worktreeId)
           ? { ...cleanupInputWithoutGit(summary), blockers: ['git-status-error'] }
           : cleanupInputWithoutGit(summary)
-      const hostInput = withCleanupHostBlockers(
-        baseInput,
-        summary,
-        dirtyEditors.has(worktreeIdentityKey(summary.worktreeId))
-      )
+      const session = sessionOf(summary.worktreeId)
+      const hostInput = withCleanupHostBlockers(baseInput, summary, session)
       const folderSiblings = membership.siblingsOf(summary)
       const localFolderKey = membership.localFolderKeyOf(summary)
       const input = applyBotWorkspaceEvidence({
@@ -293,7 +300,8 @@ export async function collectWorkspaceCleanupWorkspaces(args: {
         now: reviewAt,
         hostInput,
         botCtx,
-        isSharedFolderMember: localFolderKey !== null || folderSiblings.length > 0
+        isSharedFolderMember: localFolderKey !== null || folderSiblings.length > 0,
+        hasSavedAgent: session.savedAgentTurnAt !== undefined
       })
       return {
         ref: {

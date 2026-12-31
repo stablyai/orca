@@ -243,11 +243,6 @@ export type AgyLoginExit = null | {
   exited: boolean
 }
 
-export const agyLoginExitFailure = (
-  exit: AgyLoginExit,
-  proxyFallbackReason?: string
-): string | null => exit && agyLoginFailure(exit.tail, { ...exit, proxyFallbackReason })
-
 export const agyLoginExitFailureInfo = (
   exit: AgyLoginExit,
   proxyFallbackReason?: string

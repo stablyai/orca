@@ -10,8 +10,8 @@ import { join } from 'node:path'
 import { inCredentialFileOrder } from '../credentials/credential-file-io'
 import { isNativeChatScratchFolderName } from '../native-chat/conversation-files/native-chat-scratch-folder'
 import {
+  antigravityUsesFileStoreAsync,
   createAntigravityFileCredentialBackend,
-  forcesAntigravityFileStore,
   readAntigravityCredentialFile
 } from './native-file-credentials'
 import { parseAntigravityNativeCredential } from './native-credential-codec'
@@ -35,8 +35,8 @@ type KeychainItem = 'present' | 'absent' | 'locked'
 type Outcome = 'published' | 'none' | 'unpublished'
 
 // Elsewhere agy's keyring writes don't race, and on a file-store host a slot's login is Orca's copy.
-const strandsLoginsHere = (env: NodeJS.ProcessEnv = process.env): boolean =>
-  process.platform === 'darwin' && !forcesAntigravityFileStore(env)
+const strandsLoginsHere = async (env: NodeJS.ProcessEnv): Promise<boolean> =>
+  process.platform === 'darwin' && !(await antigravityUsesFileStoreAsync(env))
 
 const mtimeMs = (path: string): Promise<number | null> =>
   stat(path).then(
@@ -51,7 +51,7 @@ export async function markAgyLoginAbsent(
   folder: string,
   env: NodeJS.ProcessEnv = process.env
 ): Promise<void> {
-  if (!strandsLoginsHere(env)) {
+  if (!(await strandsLoginsHere(env))) {
     return
   }
   await writeFile(marker(folder), '', { flag: 'wx', mode: 0o600 }).catch(
@@ -221,7 +221,7 @@ export async function publishStrandedAgyLogin(
   keychainItem?: () => Promise<KeychainItem>,
   env: NodeJS.ProcessEnv = process.env
 ): Promise<Outcome> {
-  if (!strandsLoginsHere(env)) {
+  if (!(await strandsLoginsHere(env))) {
     return 'none'
   }
   const checkKeychain = keychainItem ?? (() => agyKeychainLogin(userHome, env))
@@ -247,7 +247,7 @@ export async function publishStrandedAgyLoginFromSlots(
   keychainItem: 'absent' | 'present',
   env: NodeJS.ProcessEnv = process.env
 ): Promise<boolean> {
-  if (!strandsLoginsHere(env)) {
+  if (!(await strandsLoginsHere(env))) {
     return false
   }
   const slotsRoot = antigravitySessionSlotsRoot(dataDirectory)

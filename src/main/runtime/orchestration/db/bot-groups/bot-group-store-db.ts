@@ -106,8 +106,18 @@ export function ensureBotGroupTables(this: OrchestrationDbConnection): boolean {
   return indexRemoteAsks(this)
 }
 
-export function listBotGroups(this: OrchestrationDbConnection, strict = false): BotGroup[] {
-  return readRecords(this, strict).flatMap((group) =>
+function readBotGroupsIncludingLegacy(
+  this: OrchestrationDbConnection
+): (BotGroup | LegacyBotGroup)[] {
+  return readRecords(this, true)
+}
+
+export function listBotGroups(
+  this: OrchestrationDbConnection,
+  strict = false,
+  possibleSessionId?: string
+): BotGroup[] {
+  return readRecords(this, strict, possibleSessionId).flatMap((group) =>
     'folderWorkspaceId' in group ? [withoutClearedRoster(group)] : []
   )
 }
@@ -231,6 +241,7 @@ export function deleteBotGroup(this: OrchestrationDbConnection, groupId: string)
 const botGroupStoreDbMethods = {
   ensureBotGroupTables,
   listBotGroups,
+  readBotGroupsIncludingLegacy,
   listBotGroupListing,
   setBotGroupSidebarOrder,
   setBotGroupLatest,

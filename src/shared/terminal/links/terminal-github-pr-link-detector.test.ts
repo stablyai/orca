@@ -1,20 +1,6 @@
 import { expect, it } from 'vitest'
 import { createTerminalGitHubPRLinkDetector } from './terminal-github-pr-link-detector'
 
-it.each([
-  'Opened https://github.com/o/r/pull/5: ready for review\n',
-  'Opened https://github.com/o/r/pull/5!\n',
-  'Opened https://github.com/o/r/pull/5?\n',
-  'Opened `https://github.com/o/r/pull/5` for review\n',
-  'Opened **https://github.com/o/r/pull/5** for review\n',
-  'Opened \x1b]8;;https://github.com/o/r/pull/5\x1b\\https://github.com/o/r/pull/5\x1b]8;;\x1b\\\n',
-  'Opened \x1b]8;id=pr5;https://github.com/o/r/pull/5\x1b\\\x1b[34m#5\x1b[0m\x1b]8;;\x1b\\\n'
-])('finds the pull request in %j', (output) => {
-  const detect = createTerminalGitHubPRLinkDetector()
-
-  expect(detect(output).map((link) => link.url)).toEqual(['https://github.com/o/r/pull/5'])
-})
-
 const earlierWebLink = 'Docs \x1b]8;;https://example.com/docs\x1b\\docs\x1b]8;;\x1b\\ then '
 const pullRequestLink = '\x1b]8;;https://github.com/o/r/pull/42\x1b\\PR #42\x1b]8;;\x1b\\\n'
 

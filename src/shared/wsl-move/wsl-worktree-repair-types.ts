@@ -20,6 +20,8 @@ export type WslWorktreeRepairResult =
       outcome: 'repaired'
       /** Worktrees whose links now name paths this Git can follow; 0 when nothing needed it. */
       repaired: number
+      /** Worktrees still linked for the other Git after some were repaired, as that Git names them. */
+      remaining?: string[]
     }
   /** All or nothing: some record can't be repaired, so none was touched. */
   | {

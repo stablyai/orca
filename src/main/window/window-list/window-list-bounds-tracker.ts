@@ -83,9 +83,10 @@ export function buildWindowListSnapshot(
       continue
     }
     const meta = metadataByKey.get(entry.windowKey)
+    const persistedKind = entry.kind !== 'main' && meta?.kind ? meta.kind : entry.kind
     byKey.set(entry.windowKey, {
       windowKey: entry.windowKey,
-      kind: entry.kind,
+      kind: persistedKind,
       bounds: tracked.bounds,
       display: tracked.display,
       ...(tracked.maximized ? { maximized: true } : {}),

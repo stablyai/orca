@@ -8,7 +8,7 @@ import {
   groupDialogLayout,
   useBotDialogNameRef,
   type BotDialogDismissRef
-} from './bot-dialog-layout'
+} from './create/bot-dialog-layout'
 import { useImperativeHandle, useRef, useMemo, useState } from 'react'
 import { Button } from '@/components/ui/button'
 import {
@@ -22,15 +22,16 @@ import {
 import { Input } from '@/components/ui/input'
 import { Label } from '@/components/ui/label'
 import { useBots } from '@/lib/bot-catalog'
+import { publishCreatedBotGroup } from '@/lib/bot-group-catalog-snapshot'
 import { refreshBotGroups } from '@/lib/bot-group-list'
-import { openCreatedBotGroup } from './bot-create-open'
+import { openCreatedBotGroup } from './create/bot-create-open'
 import type { BotGroup } from '../../../../shared/bots/bot-group'
 import { sliceAtCodeUnitLimit } from '../../../../shared/text/surrogate-safe-text-slice'
 import type { Bot } from '../../../../shared/bot-types'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import { BotGroupMemberHostGroup, BotGroupMemberRow } from './BotGroupMemberRow'
-import { useBotPurposes } from './use-bot-purposes'
-import { BotNameSuggestion, takeSuggestionOnTab } from './BotNameSuggestion'
+import { useBotPurposes } from './create/use-bot-purposes'
+import { BotNameSuggestion, takeSuggestionOnTab } from './create/BotNameSuggestion'
 import {
   BotPickNoMatches,
   BotPickFilter,
@@ -200,6 +201,7 @@ export function BotGroupMembersDialog({
       await refreshBotGroups()
       onClose()
       if (!group) {
+        publishCreatedBotGroup(saved)
         openCreatedBotGroup(saved)
       }
     } catch (error) {

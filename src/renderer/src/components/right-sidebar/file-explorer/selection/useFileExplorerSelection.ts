@@ -1,5 +1,6 @@
 import { useCallback, useLayoutEffect, useRef, useState } from 'react'
 import type React from 'react'
+import { copyPathText } from '@/lib/clipboard/copy-path-text'
 import type { TreeNode } from '../tree/file-explorer-types'
 import type { FileExplorerRowProjection } from '../tree/file-explorer-row-projection'
 import type { LocalPathOpenOwner } from '@/lib/files/os-open/local-path-open-guard'
@@ -121,7 +122,7 @@ export function useFileExplorerSelection(
       ? rowProjectionRef.current.getRowsByPaths(selectedPaths)
       : []
     const actionNodes = selectedNodes.length > 0 ? selectedNodes : [node]
-    void window.api.ui.writeClipboardText(
+    void copyPathText(
       formatFileExplorerPathsForClipboard(actionNodes, pathKind, pathOwnerRef.current)
     )
   }, [])

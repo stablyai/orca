@@ -7,12 +7,12 @@ import {
   stampBotHost,
   type BotHostListing
 } from '@/lib/bot-catalog-snapshot'
-import { refreshBotPurposes } from './use-bot-purposes'
+import { refreshBotPurposes } from './create/use-bot-purposes'
 import { makeFolderWorkspace } from '@/store/folder-workspaces/folder-workspace.test-fixture'
 import { useAppStore } from '@/store'
 import type { Bot } from '../../../../shared/bot-types'
 import WorktreeJumpPalette from '../worktree-jump/WorktreeJumpPalette'
-import { registerNativeChatComposerReclaim } from '../native-chat/composer/focus/native-chat-composer-focus-intent'
+import { registerNativeChatComposerReclaim } from '@/lib/text-input/focus/native-chat-composer-focus-intent'
 import { publishBotGroups } from '@/lib/bot-group-catalog-snapshot'
 import { stubBots } from '../../component-fixtures/fixture-bots'
 import { SidebarBotsSection } from './SidebarBotsSection'
@@ -217,6 +217,13 @@ export const groupReveal = defineFixture({
       hideSleepingBots: false,
       hideSharedBots: false,
       hidePoppedOutBots: false,
+      workerDisplay: {
+        projectBadge: false,
+        projectName: false,
+        agentIcon: true,
+        timestamp: true,
+        status: true
+      },
       hideSleepingWorkers: false
     },
     folderWorkspaces: [...sidebarBots, council].map((owner) =>

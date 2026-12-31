@@ -50,6 +50,14 @@ export abstract class RateLimitServiceReadings extends RateLimitServiceState {
     limits: ProviderRateLimits | null | undefined,
     explicitAccountKey?: string | null
   ): void {
+    if (
+      !explicitAccountKey &&
+      limits?.provider === 'antigravity' &&
+      this.antigravityAccounts.length > 0 &&
+      !limits.usageMetadata?.account?.id
+    ) {
+      return
+    }
     this.readingsStore?.recordProviderLimits(
       LOCAL_USAGE_READINGS_HOST_ID,
       limits,

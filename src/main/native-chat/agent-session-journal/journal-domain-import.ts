@@ -3,8 +3,8 @@ import {
   restoredJournalDomainSubmissions,
   readImportedRetiredAcceptances,
   type JournalDomainImportAttempt
-} from './journal-domain-import-submissions'
-export type { JournalDomainImportAttempt } from './journal-domain-import-submissions'
+} from './history-import/journal-domain-import-submissions'
+export type { JournalDomainImportAttempt } from './history-import/journal-domain-import-submissions'
 import type {
   AgentJournalAcceptanceReceipt,
   AgentJournalRenderItem,
@@ -28,10 +28,10 @@ import {
 } from './input-order/journal-input-obligations'
 import { journalInputOrder } from './input-order/journal-input-order'
 import { journalOutcomeSource } from './outcomes/journal-outcome-format'
-import { memoryJournalMap, memoryJournalSet } from './journal-memory-collections'
+import { memoryJournalMap, memoryJournalSet } from './in-memory/journal-memory-collections'
 import type { JournalReducerState } from './projection/journal-reducer'
-import { journalDomainStopNote } from './journal-domain-stop-notes'
-import { placeImportedLegacyQueue } from './journal-domain-import-queue'
+import { journalDomainStopNote } from './stops/journal-domain-stop-notes'
+import { placeImportedLegacyQueue } from './history-import/journal-domain-import-queue'
 import type { JournalQueuePauseMarks } from './queued-messages/queued-message-pause-marks'
 import type { JournalHistoryOrigin } from './context-epochs/journal-history-origin'
 import {

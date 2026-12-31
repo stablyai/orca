@@ -12,6 +12,8 @@ export type CrossStoreLineageInputs = Pick<
   | 'crossStoreLineageByStoreKey'
   | 'ownLineageInstallationId'
   | 'removedRuntimeEnvironmentIds'
+  // Required: a caller omitting it thrashes the shared parent cache mid-drop (React #185).
+  | 'pendingSidebarParents'
 > &
   Partial<Pick<AppState, 'workspaceLineageByChildKey' | 'folderWorkspaces'>>
 

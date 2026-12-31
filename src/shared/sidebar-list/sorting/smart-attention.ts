@@ -24,8 +24,7 @@ import type { MigrationUnsupportedPtyEntry } from '../../agent-status/contracts/
 import { parsePaneKey } from '../../workspace-layout/stable-pane-id'
 
 /** Attention priority: 1 Needs you; 2 recent unrequested Done; 3 Working; 4 stale evidence with a live PTY;
- * 5 Idle (including stopped/aged Done or stale without live PTY). Lower wins; ties use attention timestamps.
- * See docs/smart-worktree-order-redesign.md. */
+ * 5 Idle (including stopped/aged Done or stale without live PTY). Lower wins; ties use attention timestamps. */
 export type SmartClass = 1 | 2 | 3 | 4 | 5
 
 /** Per-sort resolution. Timestamps: needs-you entry start; Done completion; Working latest prior attention
@@ -117,7 +116,7 @@ export function resolveAttention(panes: PaneInput[], now: number): WorktreeAtten
           const observedAt = agentStatusEvidenceObservedAt(entry)
           if (
             Number.isFinite(observedAt) &&
-            (4 < bestCls || (bestCls === 4 && observedAt > bestTs))
+            (bestCls > 4 || (bestCls === 4 && observedAt > bestTs))
           ) {
             bestCls = 4
             bestTs = observedAt
@@ -158,18 +157,16 @@ export function resolveAttention(panes: PaneInput[], now: number): WorktreeAtten
           ts = prior
         }
       }
-    } else {
+    } else if (pane.status === 'permission') {
       // Title-heuristic fallback: only fires for panes with no fresh hook entry.
-      if (pane.status === 'permission') {
-        cls = 1
-        // Why now: title detector exposes no stateStartedAt; `now` pins it to the top of Class 1 until a hook event.
-        ts = now
-      } else if (pane.status === 'working') {
-        cls = 3
-        ts = pane.worktreeLastActivityAt
-      } else {
-        continue
-      }
+      cls = 1
+      // Why now: title detector exposes no stateStartedAt; `now` pins it to the top of Class 1 until a hook event.
+      ts = now
+    } else if (pane.status === 'working') {
+      cls = 3
+      ts = pane.worktreeLastActivityAt
+    } else {
+      continue
     }
 
     // Min class wins (higher priority); tie-break on max timestamp so the freshest attention event wins.

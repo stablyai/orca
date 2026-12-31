@@ -67,6 +67,10 @@ export function useBotItemActivityFollow(args: { scopeKey: string; hasItems: boo
   const onScroll = useCallback(
     (event: { nativeEvent: MobileScrollTailMetrics }) => {
       const { contentOffset, contentSize, layoutMeasurement } = event.nativeEvent
+      // A sent comment grows the page and shrinks its box: a scroll event told after that isn't the reader's.
+      const resized =
+        contentSize.height !== contentHeight.current ||
+        layoutMeasurement.height !== viewHeight.current
       offset.current = contentOffset.y
       viewHeight.current = layoutMeasurement.height
       contentHeight.current = contentSize.height
@@ -83,7 +87,7 @@ export function useBotItemActivityFollow(args: { scopeKey: string; hasItems: boo
       } else {
         centring.current = null
       }
-      report(event.nativeEvent, step === 'reader')
+      report(event.nativeEvent, step === 'reader' && !resized)
     },
     [report, scopeKey]
   )

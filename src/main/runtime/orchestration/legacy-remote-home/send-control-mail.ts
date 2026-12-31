@@ -8,12 +8,11 @@ import { encodeFederatedControlMessage } from '../legacy-remote/federation-contr
 import { ORCHESTRATION_FEDERATION_CONTROL_MAIL_PROTOCOL_VERSION } from '../../../../shared/orchestration/orchestration-runtime-capabilities'
 import { recordReceiptBeforeNudge } from '../../rpc/methods/orchestration/messaging/mutation-replay-nudge'
 import type { SendParams } from '../../rpc/methods/orchestration/messaging/send-params'
-import type { SendRecipientWarning } from '../../rpc/methods/orchestration/messaging/recipient-routing'
+import type { SendReceipt } from '../../rpc/methods/orchestration/messaging/send-recipient-warning'
 import { relayedDeliveryUnknownWarning } from '../../rpc/methods/orchestration/messaging/send-delivery-hold'
 import type { z } from 'zod'
 
 type SendParamsInput = z.infer<typeof SendParams>
-type SendReceipt = <T extends object>(receipt: T) => T & { warnings?: SendRecipientWarning[] }
 
 /** Delivers coordinator control mail to a federated worker when `to` names its exact Dispatch. */
 export function sendFederatedControlMail(args: {

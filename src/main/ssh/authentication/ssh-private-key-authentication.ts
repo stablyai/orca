@@ -5,6 +5,7 @@ import { observeAgentSigning } from './ssh-agent-sign-observer'
 const passphraseKeyPaths = new WeakMap<ConnectConfig, string>()
 const deferredKeyboardInteractive = new WeakSet<ConnectConfig>()
 const offeredKeyboardInteractive = new WeakSet<ConnectConfig>()
+const passwordListedByHost = new WeakSet<ConnectConfig>()
 
 // Bounds an `AuthenticationMethods a,b,c` ladder so a host that keeps replying
 // "partial success" cannot keep the client prompting forever.
@@ -72,6 +73,10 @@ export function configurePrivateKeyAuthentication(
       }
     : undefined
   config.authHandler = (authsLeft, partialSuccess, next) => {
+    const hostListsPassword = Array.isArray(authsLeft) && authsLeft.includes('password')
+    if (hostListsPassword) {
+      passwordListedByHost.add(config)
+    }
     if (authsLeft == null) {
       agentSigned = false
       queue = buildAuthQueue(config, keys, onAgentSign)
@@ -88,6 +93,10 @@ export function configurePrivateKeyAuthentication(
       })
     }
     let attempt = queue.shift()
+    // Like OpenSSH, never disclose a password to a host that does not list the method.
+    if (attempt && authMethodName(attempt) === 'password' && !hostListsPassword) {
+      attempt = queue.shift()
+    }
     // Why: a deferring attempt must not show the host's password challenge before its deferred keys
     // are tried. A host that lists keyboard-interactive offers it as a first factor, so skip it while
     // publickey is listed too (otherwise the deferred key cannot help). After an agent sign the host
@@ -119,6 +128,11 @@ export function didDeferKeyboardInteractive(config: ConnectConfig): boolean {
 /** True once this config's handler sent keyboard-interactive to the host. */
 export function didOfferKeyboardInteractive(config: ConnectConfig): boolean {
   return offeredKeyboardInteractive.has(config)
+}
+
+/** True once the host dialled with this config listed password among the methods it accepts. */
+export function didHostListPassword(config: ConnectConfig): boolean {
+  return passwordListedByHost.has(config)
 }
 
 export function getPassphrasePrivateKeyPath(config: ConnectConfig): string | undefined {

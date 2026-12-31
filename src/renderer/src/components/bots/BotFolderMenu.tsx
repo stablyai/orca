@@ -72,11 +72,19 @@ import {
   FolderPlus,
   FolderMinus,
   Check,
+  ArrowDown,
+  ArrowUp,
+  Pin,
+  PinOff,
   type LucideIcon
 } from 'lucide-react'
+import type React from 'react'
+import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
+import { isBotPin } from './bot-pins'
 import {
   ContextMenuItem,
   ContextMenuSeparator,
+  ContextMenuShortcut,
   ContextMenuSub,
   ContextMenuSubContent,
   ContextMenuSubTrigger
@@ -205,9 +213,72 @@ export const FolderMenuContext = createContext<{
   manualOrder?: readonly string[]
   edit: (action: FolderAction) => void
   move: (keys: readonly string[], id: string | null) => void
+  newBot?: (folderId: string) => void
+  pins: PinMenu | null
 } | null>(null)
 
+/** Null where Pinned is not shown. */
+type PinMenu = {
+  listed: readonly string[]
+  own: ReadonlySet<string> | undefined
+  /** The folder a separate pin is filed in, though it is drawn in Pinned. */
+  filedIn: (id: string) => string | undefined
+  toggle: (id: string) => void
+  shift: (id: string, step: number) => void
+}
+
+export function PinItem({ id, Item }: { id: string; Item: React.ElementType }) {
+  const pins = useContext(FolderMenuContext)?.pins
+  const t = useTranslate()
+  return pins ? (
+    <Item onSelect={() => pins.toggle(id)}>
+      {isBotPin(id) ? <PinOff /> : <Pin />}
+      {isBotPin(id)
+        ? t('auto.components.sidebar.WorktreeContextMenu.697d0f6e1b', 'Unpin')
+        : t('auto.components.sidebar.WorktreeContextMenu.3baa7d6507', 'Pin')}
+    </Item>
+  ) : null
+}
+
+/** Alt with an up or down arrow moves the pin, but only from its own name, the first in its row, or the box around one that can't be edited. */
+export function movePinByKey(event: React.KeyboardEvent, pins: PinMenu | null, id: string): void {
+  const step = event.key === 'ArrowUp' ? -1 : event.key === 'ArrowDown' ? 1 : 0
+  if (!step || !event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) {
+    return
+  }
+  const title = event.currentTarget.querySelector('[data-worktree-title-inline-rename]')
+  const stop = title ? title.closest('[tabindex="0"]') : event.currentTarget
+  if (event.target === stop && pins?.listed.includes(id)) {
+    event.preventDefault()
+    pins.shift(id, step)
+  }
+}
+
+/** One row's pin and folder items. A selection has no pin items. */
 export function MoveToBotFolder({ keys }: { keys: readonly string[] }) {
+  const pins = useContext(FolderMenuContext)?.pins
+  const t = useTranslate()
+  const id = keys.length === 1 ? keys[0]! : ''
+  const at = pins?.listed.indexOf(id) ?? -1
+  const alt = getShortcutPlatform() === 'darwin' ? '⌥' : 'Alt+'
+  const move = (step: number, icon: React.ReactNode, label: string, arrow: string) => (
+    <ContextMenuItem disabled={!pins?.listed[at + step]} onSelect={() => pins?.shift(id, step)}>
+      {icon}
+      {label}
+      <ContextMenuShortcut>{alt + arrow}</ContextMenuShortcut>
+    </ContextMenuItem>
+  )
+  return (
+    <>
+      {id && <PinItem id={id} Item={ContextMenuItem} />}
+      {at !== -1 && move(-1, <ArrowUp />, t('bots.folders.up', 'Move up'), '↑')}
+      {at !== -1 && move(1, <ArrowDown />, t('bots.folders.down', 'Move down'), '↓')}
+      <FolderSubmenu keys={keys} />
+    </>
+  )
+}
+
+function FolderSubmenu({ keys }: { keys: readonly string[] }) {
   const menu = useContext(FolderMenuContext)
   const t = useTranslate()
   if (!menu) {

@@ -95,6 +95,7 @@ export function refreshAgentModelCatalogListing(input: {
   budget?: AgentModelCatalogListingBudget
   refreshes: Map<string, InFlightListing>
   listingWaiters: AgentModelCatalogListingWaiters
+  hydrateStamp?: (stamp: string) => void
   failed: (error: unknown) => void
   writeSuccess: (
     fingerprint: string,
@@ -218,7 +219,12 @@ export function refreshAgentModelCatalogListing(input: {
           deferred = { read, known }
         }
       },
-      demanded: () => flight.targets
+      demanded: () => flight.targets,
+      observePreparedStamp: (stamp: string) => {
+        if (current() && !stopped.signal.aborted) {
+          input.hydrateStamp?.(stamp)
+        }
+      }
     })
     flush = (model) => {
       if (!current() || stopped.signal.aborted || !deferred || (model && !deferred.known(model))) {

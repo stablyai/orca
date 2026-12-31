@@ -5,11 +5,9 @@ import {
   filterWindowClaims,
   type WindowClaimMutationResult
 } from '../../../shared/window-ownership/window-claim-mutations'
-import { parentWindowKeyOfClaim } from '../../../shared/window-ownership/window-owner-resolution'
 import {
   MAIN_WINDOW_KEY,
   workspaceIdentityOf,
-  type WindowClaim,
   type WindowClaims,
   type WorkspaceIdentity,
   type WorkspaceSplitWindow
@@ -25,7 +23,6 @@ import type { WorkspaceLayout } from '../../../shared/workspace-layout/workspace
 import { groupOfTab } from '../../../shared/workspace-layout/client-views/workspace-layout-cross-owner-moves'
 
 export { groupOfTab }
-import type { ProjectRootLookup } from './window-ownership-ports'
 import type { WindowOwnershipState } from './window-ownership-state'
 
 export type WorkspaceLayoutReader = (ws: WorkspaceIdentity) => WorkspaceLayout | undefined
@@ -125,7 +122,7 @@ export function groupOwnersOfClaims(
   return owners
 }
 
-/** S5: drop claims on groups a read layout no longer has; a tab window left with none closes (S4). */
+/** Drop claims on groups a read layout no longer has; a tab window left with none closes. */
 export function pruneMissingGroupClaims(
   windows: readonly WindowClaims[],
   layouts: ReadonlyMap<WorkspaceIdentity, Pick<WorkspaceLayout, 'groups'>>
@@ -191,7 +188,7 @@ export function ptyHolderMoves(
   return moves
 }
 
-/** The PTYs a workspace move must leave in their tab windows (N5); empty unless the workspace is split. */
+/** The PTYs a workspace move must leave in their tab windows; empty unless the workspace is split. */
 export function ptysInClaimedGroups(
   state: WindowOwnershipState,
   read: WorkspaceLayoutReader,
@@ -214,7 +211,7 @@ export function ptysInClaimedGroups(
   return kept
 }
 
-/** §3.4: each split workspace's claimed tabs per tab window, for every window's strip chip. */
+/** Each split workspace's claimed tabs per tab window, for every window's strip chip. */
 export function splitByWorkspaceOf(
   state: WindowOwnershipState,
   read: WorkspaceLayoutReader
@@ -254,24 +251,14 @@ export function splitByWorkspaceOf(
         }
       }
     }
+    const mayHaveRoom = !layout || layout.tabs.some((tab) => tab.kind === 'room')
     split[ws] = [...byWindow].map(([windowKey, { tabIds, agentSessionIds, browserPageIds }]) => ({
       windowKey,
       tabIds,
       ...(agentSessionIds.length > 0 ? { agentSessionIds } : {}),
-      ...(browserPageIds.length > 0 ? { browserPageIds } : {})
+      ...(browserPageIds.length > 0 ? { browserPageIds } : {}),
+      ...(mayHaveRoom ? { mayHaveRoom } : {})
     }))
   }
   return split
-}
-
-/** P4's ordering hint: a tab window restores after the window drawing its workspace (§8 step 5). */
-export function persistedParentOf(
-  state: WindowOwnershipState,
-  primary: WindowClaim,
-  roots: ProjectRootLookup,
-  windowKey: string
-): string | undefined {
-  return primary.kind === 'group'
-    ? state.applied.get(workspaceIdentityOf(primary.hostId, primary.workspaceKey))
-    : parentWindowKeyOfClaim(primary, state.currentWindowClaims(), roots, windowKey)
 }

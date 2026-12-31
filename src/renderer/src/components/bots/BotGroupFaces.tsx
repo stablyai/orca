@@ -7,7 +7,7 @@ import {
   BOT_GROUP_FACE_SLOT,
   type BotGroupFace
 } from '../../../../shared/bots/bot-group-face-layout'
-import { BotAvatar, BotAvatarTile } from './BotAvatar'
+import { BotAvatar, BotAvatarTile } from './avatars/BotAvatar'
 
 /** A group's overlapping member circles, laid out by one of the face layouts. */
 export function BotGroupFaces({

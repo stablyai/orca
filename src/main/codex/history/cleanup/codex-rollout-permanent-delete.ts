@@ -17,10 +17,8 @@ import {
 } from './codex-rollout-writer-lock'
 import { codexPhysicalRolloutId } from '../../../native-chat/transcript-history/codex/codex-rollout-history-source'
 import type { RolloutHistoryMode } from './codex-rollout-history-base-header'
-import {
-  createCodexRolloutHistoryReferences,
-  type CodexRolloutHistoryReferences
-} from './codex-rollout-history-references'
+import { createCodexRolloutHistoryReferences } from './codex-rollout-history-references'
+import type { CodexRolloutHistoryReferences } from './codex-rollout-history-references-contract'
 import { codexRolloutHistoryCachePath } from './codex-rollout-history-references-client'
 import { resolveProtectedRoots, type RolloutHomes } from './codex-rollout-protected-roots'
 import {

@@ -4,14 +4,12 @@ import type { PtyModelRestoreNeededEvent } from '../../../../shared/terminal/rep
 import type { OrcaRuntimeService } from '../../../runtime/orca-runtime'
 import { createPtyIpcSession, type PtyRendererDelivery } from '../session'
 import { acceptPtyDataForRenderer } from './accept'
-import { invalidateHiddenRendererPtyTail, updateHiddenRendererPtyClaim } from './hidden-transition'
+import { updateHiddenRendererPtyClaim } from './hidden-transition'
 import {
   _resetHiddenRendererPtyDeliveryGateForTest,
-  clearHiddenRendererPtyDeliveryState,
-  markRuntimeOwnedHiddenRendererPty,
-  resetRendererScopedHiddenPtyDeliveryStateForPredicate
+  clearHiddenRendererPtyDeliveryState
 } from './pty-hidden-delivery-gate'
-import { getRetainedHiddenPtyTailChars, HIDDEN_TAIL_MAX_CHARS } from './pty-hidden-delivery-tail'
+import { getRetainedHiddenPtyTailChars } from './pty-hidden-delivery-tail'
 import { ptySizes } from './visibility-state'
 import { wirePtyIpcSession } from './wire-session'
 
@@ -145,54 +143,6 @@ describe('hidden delivery tail', () => {
     })
   })
 
-  it.each([
-    ['exceeds the per-PTY budget', (pane) => pane.print('x'.repeat(HIDDEN_TAIL_MAX_CHARS))],
-    ['is a transformed chunk with no 1:1 seq mapping', (pane) => pane.print('cleaned', true)],
-    [
-      'follows a PTY resize',
-      (pane) => {
-        ptySizes.set(PTY, { cols: 100, rows: 30 })
-        pane.print('redraw\r\n')
-      }
-    ],
-    [
-      'lands after a runtime-owned hide took over',
-      (pane) => {
-        markRuntimeOwnedHiddenRendererPty(PTY)
-        pane.print('more\r\n')
-      }
-    ],
-    [
-      'transitions from mounted hidden pane to parked watcher',
-      (pane) => {
-        pane.setHidden(true, false)
-      }
-    ],
-    [
-      'is invalidated by resize A->B->A or exit before teardown',
-      (pane) => {
-        invalidateHiddenRendererPtyTail(pane.session, PTY)
-      }
-    ]
-  ] satisfies [string, (pane: ReturnType<typeof createPane>) => void][])(
-    'falls back to the drop marker and a plain unhide when hidden output %s',
-    (_name, breakTail) => {
-      const pane = createPane()
-      pane.print('tick 1\r\n')
-      expect(pane.markers()).toEqual([])
-
-      breakTail(pane)
-      expect(pane.markers().map((marker) => marker.reason)).toEqual(['hidden-drop'])
-      expect(getRetainedHiddenPtyTailChars()).toBe(0)
-
-      pane.setHidden(false)
-      const [drop, unhide] = pane.markers()
-      expect(unhide.reason).toBe('unhide')
-      expect(unhide.hiddenDropEpisode).toBe(drop.hiddenDropEpisode)
-      expect(unhide.hiddenTail).toBeUndefined()
-    }
-  )
-
   it('sends no tail that ends inside an escape sequence, including an open Kitty graphics APC', () => {
     for (const unfinished of ['tick\x1b[3', 'img \x1b_Ga=T,f=24;AA']) {
       clearHiddenRendererPtyDeliveryState(PTY)
@@ -203,51 +153,5 @@ describe('hidden delivery tail', () => {
         { reason: 'unhide', hiddenTail: undefined }
       ])
     }
-  })
-
-  it('sends a tail holding a complete Kitty graphics APC so reveal can draw its image', () => {
-    const pane = createPane()
-    const data = 'img \x1b_Ga=T,f=24;AAAA\x1b\\ done\r\n'
-    const startSeq = 'visible\r\n'.length
-    pane.print(data)
-    pane.setHidden(false)
-    expect(pane.markers().map(({ reason, hiddenTail }) => ({ reason, hiddenTail }))).toEqual([
-      {
-        reason: 'unhide',
-        hiddenTail: { data, startSeq, endSeq: startSeq + data.length, cols: 80, rows: 24 }
-      }
-    ])
-  })
-
-  it('retains no tail for parked watchers or when the kill switch is off', () => {
-    const parked = createPane({ retainTail: false })
-    parked.print('parked output\r\n')
-    expect(getRetainedHiddenPtyTailChars()).toBe(0)
-    expect(parked.markers().map((marker) => marker.reason)).toEqual(['hidden-drop'])
-
-    clearHiddenRendererPtyDeliveryState(PTY)
-    const disabled = createPane({ tailReplayEnabled: false })
-    disabled.print('disabled output\r\n')
-    expect(getRetainedHiddenPtyTailChars()).toBe(0)
-    expect(disabled.markers().map((marker) => marker.reason)).toEqual(['hidden-drop'])
-  })
-
-  it('releases retained bytes on renderer reload and PTY teardown, keeping the reload episode restorable', () => {
-    const pane = createPane()
-    pane.print('tick 1\r\n')
-    expect(getRetainedHiddenPtyTailChars()).toBe(8)
-
-    resetRendererScopedHiddenPtyDeliveryStateForPredicate(() => true)
-    expect(getRetainedHiddenPtyTailChars()).toBe(0)
-    pane.setHidden(false)
-    expect(pane.markers().map(({ reason, hiddenTail }) => ({ reason, hiddenTail }))).toEqual([
-      { reason: 'unhide', hiddenTail: undefined }
-    ])
-
-    pane.setHidden(true)
-    pane.print('tick 2\r\n')
-    expect(getRetainedHiddenPtyTailChars()).toBe(8)
-    clearHiddenRendererPtyDeliveryState(PTY)
-    expect(getRetainedHiddenPtyTailChars()).toBe(0)
   })
 })

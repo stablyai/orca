@@ -27,9 +27,11 @@ import { useBotGroupComposerTransport } from './use-bot-group-composer-transport
 import { useBotTranscriptFollow } from './use-bot-transcript-follow'
 import { NativeChatMentionNamesContext } from '../native-chat/native-chat-markdown-mentions'
 import { botGroupRoomTimeline } from '../../../../shared/bots/bot-group-room-order'
+import { unaskedOwnerPostIds } from './BotGroupUnaskedLine'
 import { NativeChatTranscriptColumn } from '../native-chat/NativeChatTranscriptColumn'
 import { BOT_GROUP_TRANSCRIPT_COLUMN_CLASS } from '../native-chat/appearance/native-chat-appearance-style'
 import { NativeChatTranscriptViewport } from '../native-chat/NativeChatTranscriptViewport'
+import { useNativeChatViewState } from '../native-chat/pane/ownership/native-chat-view-memory'
 import { NativeChatDock, NativeChatDockTranscript } from '../native-chat/pane/dock/NativeChatDock'
 import { useNativeChatSurface } from '../native-chat/use-native-chat-surface'
 import { BotGroupChatHeader } from './BotGroupChatHeader'
@@ -102,6 +104,7 @@ export function BotGroupChat({
     () => botGroupRoomTimeline(loaded, data?.replies),
     [loaded, data?.replies]
   )
+  const unaskedOwnerIds = useMemo(() => unaskedOwnerPostIds(loaded), [loaded])
   const readers = useBotGroupReaders(group, bots, messages)
   const roomScope = `${BOT_GROUP_DRAFT_SCOPE_PREFIX}${roomId}`
   const { room, mentionNames, recipientId, localBots } = useBotGroupComposerRoom(
@@ -210,14 +213,30 @@ export function BotGroupChat({
       }
       writeNativeChatDraftCache(
         roomScope,
-        botGroupReplyDraft(botId, readNativeChatDraftCache(roomScope), group, bots)
+        botGroupReplyDraft(botId, readNativeChatDraftCache(roomScope), group, localBots)
       )
       composerRef.current?.focus()
     },
-    [roomScope, group, bots]
+    [roomScope, group, localBots]
   )
 
   const { jumpToLatest, scrollMessageToTop } = follow
+  // This visit takes a notification click's request from the tab, so leaving the room ends it.
+  const [asked, setAsked] = useNativeChatViewState<object | null>('bot-group-show-latest', null)
+  const [latestAsked, setLatestAsked] = useState<object | null>(null)
+  const isFront = isVisible && isFocusedGroup
+  useEffect(() => {
+    if (asked) {
+      setAsked((current) => (current === asked ? null : current))
+    }
+    if (asked || !isFront) {
+      setLatestAsked(isFront ? asked : null)
+    }
+  }, [asked, isFront, setAsked])
+  const showLatest = useCallback(() => {
+    jumpToLatest()
+    setLatestAsked(null)
+  }, [jumpToLatest])
   const onSent = useCallback(
     (message: BotGroupMessage) => {
       apply({ kind: 'sent', message })
@@ -225,7 +244,7 @@ export function BotGroupChat({
     },
     [apply, jumpToLatest]
   )
-  const { transport, pendingPost, retryPendingPost, discardPendingPost } =
+  const { transport, post, pendingPost, retryPendingPost, discardPendingPost } =
     useBotGroupComposerTransport({
       roomId,
       threadId,
@@ -246,6 +265,7 @@ export function BotGroupChat({
                 key={turn.sessionId}
                 target={botTarget(group)}
                 turn={turn}
+                chosen={turn.sessionId === chosenId}
                 visible={isVisible}
                 report={report}
               />
@@ -307,8 +327,10 @@ export function BotGroupChat({
                       }
                       scrollRef={follow.scrollRef}
                       programmaticScrollMarks={follow.programmaticScrollMarks}
+                      isFollowingEnd={follow.isFollowingEnd}
                       readerAtEnd={follow.readerAtEnd}
                       leaveEnd={follow.leaveEnd}
+                      showLatest={isFront && latestAsked ? showLatest : null}
                       ownerRows={ownerRows}
                       roomContext={roomContext}
                       fileContexts={fileContexts}
@@ -318,6 +340,7 @@ export function BotGroupChat({
                       onStop={stop}
                       onReply={reply}
                       scrollMessageToTop={scrollMessageToTop}
+                      unaskedOwnerIds={unaskedOwnerIds}
                     />
                   )}
                   {data && pendingRow ? (
@@ -343,14 +366,28 @@ export function BotGroupChat({
           </NativeChatMentionNamesContext.Provider>
         </NativeChatDockTranscript>
         <NativeChatDock active={isVisible}>
-          {group ? <BotGroupApprovalDock group={group} sessions={sessions} /> : null}
+          {group ? (
+            <BotGroupApprovalDock
+              group={group}
+              messages={loaded}
+              sessions={sessions}
+              bots={localBots}
+              post={post}
+              isPosting={pendingPost !== null}
+              onError={setError}
+            />
+          ) : null}
           <GroupComposer
             ref={composerRef}
             terminalTabId={tabId}
             paneKey={roomScope}
             draftScopeKey={roomScope}
             targetPtyId={null}
-            agent={readers.find((reader) => reader.sessionId === chosenId)?.agent ?? 'claude'}
+            agent={
+              chosen?.agent ??
+              readers.find((reader) => reader.sessionId === chosenId)?.agent ??
+              'claude'
+            }
             structuredTransport={transport}
             room={room}
             isWorking={working}

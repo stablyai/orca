@@ -11,7 +11,7 @@ type PluginContentListState<Entry> = {
   fetchEntries: () => Promise<Entry[]>
 }
 
-// Share startup discovery only within a bound; wedged requests must not pin ensureLoaded consumers to built-ins forever. Later consumers retry independently (main/git/coalesced-probe.ts).
+// Share startup discovery only within a bound; wedged requests must not pin ensureLoaded consumers to built-ins forever. Later consumers retry independently (src/main/git/remotes/coalesced-probe.ts).
 const STARTUP_REQUEST_JOIN_WINDOW_MS = 10_000
 const VALIDATOR_LOAD_RETRY_DELAYS_MS = [250, 500] as const
 const VALIDATOR_RECOVERY_RETRY_MS = 2_000

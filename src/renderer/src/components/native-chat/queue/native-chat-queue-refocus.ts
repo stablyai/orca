@@ -12,10 +12,11 @@ export function refocusAfterQueueAction(
   const root = anchor?.closest(NATIVE_CHAT_ROOT_SELECTOR)
   void action.then(() => {
     const active = document.activeElement
-    if (!active || active === document.body || !active.isConnected || anchor?.contains(active)) {
-      if (!root || !focusNativeChatPromptCard(root, null)) {
-        focusComposer?.()
-      }
+    if (
+      (!active || active === document.body || !active.isConnected || anchor?.contains(active)) &&
+      (!root || !focusNativeChatPromptCard(root, null))
+    ) {
+      focusComposer?.()
     }
   })
 }

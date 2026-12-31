@@ -1,3 +1,4 @@
+import type { GitPushLease, GitPushTarget } from '../../../../../shared/worktree/types'
 import type { MultiRepoWorkspaceStatusSnapshot } from '../../../../../shared/project/source-control/multi-repo-source-control-types'
 import type { TaskFolderMemberCheckout } from '../../../../../shared/project/task-folder/task-folder-types'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
@@ -47,20 +48,31 @@ export function isUnknownTaskFolderMethodError(error: unknown): boolean {
 
 export function getTaskFolderStatus(
   route: TaskFolderSourceControlRoute,
-  local: { workspaceRoot: string; members: readonly TaskFolderMemberCheckout[] }
+  local: {
+    workspaceRoot: string
+    members: readonly TaskFolderMemberCheckout[]
+    memberRootPath?: string
+  },
+  wakeWslDistro = false
 ): Promise<MultiRepoWorkspaceStatusSnapshot> {
   if (route.target.kind === 'local') {
     return window.api.projects.getMultiRepoStatus({
       worktreeId: route.worktreeId,
+      memberRootPath: local.memberRootPath,
       workspaceRoot: local.workspaceRoot,
       explicitMembers: [...local.members],
-      discoverNested: false
+      discoverNested: false,
+      ...(wakeWslDistro ? { wakeWslDistro: true } : {})
     })
   }
   return callRuntimeRpc(
     route.target,
     'git.taskFolderStatus',
-    { worktree: toRuntimeWorktreeSelector(route.worktreeId) },
+    {
+      worktree: toRuntimeWorktreeSelector(route.worktreeId),
+      memberRootPath: local.memberRootPath,
+      ...(wakeWslDistro ? { wakeWslDistro: true } : {})
+    },
     { timeoutMs: 30_000 }
   )
 }
@@ -74,7 +86,7 @@ export function commitTaskFolderMember(
     selectedPaths?: string[]
     expectedStatus: string | undefined
   }
-): Promise<{ commitHash: string; committedStagedOnly: boolean }> {
+): Promise<{ commitHash: string; committedStagedOnly: boolean; statusToken?: string }> {
   if (!args.expectedStatus) {
     return Promise.reject(new Error('Update the workspace host and refresh before committing.'))
   }
@@ -92,7 +104,12 @@ export function commitTaskFolderMember(
 export function pushTaskFolderMember(
   route: TaskFolderSourceControlRoute,
   memberRootPath: string,
-  expectedStatus: string | undefined
+  expectedStatus: string | undefined,
+  options: {
+    pushTarget?: GitPushTarget
+    forceWithLease?: boolean | GitPushLease
+    setUpstream?: boolean
+  } = {}
 ): Promise<{ branch: string; remote: string; compareUrl: string | null }> {
   if (!expectedStatus) {
     return Promise.reject(new Error('Update the workspace host and refresh before pushing.'))
@@ -101,13 +118,20 @@ export function pushTaskFolderMember(
     return window.api.projects.pushCompanionMember({
       worktreeId: route.worktreeId,
       memberRootPath,
-      expectedStatus
+      expectedStatus,
+      ...options
     })
   }
+  const needsOptions = options.pushTarget || options.forceWithLease || options.setUpstream
   return callRuntimeRpc(
     route.target,
-    'git.taskFolderPushMember',
-    { worktree: toRuntimeWorktreeSelector(route.worktreeId), memberRootPath, expectedStatus },
+    needsOptions ? 'git.taskFolderPushReviewedMember' : 'git.taskFolderPushMember',
+    {
+      worktree: toRuntimeWorktreeSelector(route.worktreeId),
+      memberRootPath,
+      expectedStatus,
+      ...(needsOptions ? options : {})
+    },
     // Pushes wait on the network and credential helpers.
     { timeoutMs: 120_000 }
   )
@@ -115,7 +139,7 @@ export function pushTaskFolderMember(
 
 export function getTaskFolderMemberDiff(
   route: TaskFolderSourceControlRoute,
-  args: { memberRootPath: string; filePath: string; untracked: boolean }
+  args: { memberRootPath: string; filePath: string; untracked: boolean; wakeWslDistro: boolean }
 ): Promise<{ diff: string }> {
   if (route.target.kind === 'local') {
     return window.api.projects.getCompanionFileDiff({ worktreeId: route.worktreeId, ...args })

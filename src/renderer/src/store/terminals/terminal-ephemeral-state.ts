@@ -2,14 +2,14 @@ import { isClaudeAgent as isClaudeAgentDefault } from '../../../../shared/agent-
 import { recordTerminalInputActivity } from '@/lib/terminal/input/terminal-input-activity-coalescing'
 import { detectAgentStatusFromTitle } from '../../../../shared/agent-status/title/agent-title-status'
 import type { StoreApi } from 'zustand'
-import type { AppState } from '../types'
+import type { AppState, AppStoreGet, AppStoreSet } from '../types'
 import { ensureKeyedStoreSync } from '../keyed-subscriptions/keyed-store-sync'
 import { recordKeyedTerminalInput } from '../keyed-subscriptions/terminal-input-activity-store'
-import type { TerminalSlice, TerminalStoreGet, TerminalStoreSet } from './terminal-state'
+import type { TerminalSlice } from './terminal-state'
 
 export function createTerminalEphemeralActions(
-  set: TerminalStoreSet,
-  get: TerminalStoreGet,
+  set: AppStoreSet,
+  get: AppStoreGet,
   isClaudeAgent = isClaudeAgentDefault,
   api?: Pick<StoreApi<AppState>, 'getState' | 'subscribe'>
 ): Pick<

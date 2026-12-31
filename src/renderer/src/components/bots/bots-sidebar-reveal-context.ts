@@ -9,6 +9,7 @@ export type BotsRevealRequest = {
   target: SidebarBotsRevealTarget
   nonce: number
   beginRename: boolean
+  keepFolds?: boolean
 }
 
 export type BotsRevealContextValue = {

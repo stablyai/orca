@@ -1,7 +1,9 @@
 // A usage-limited look a later look superseded (see `supersededLimitedLooks`) is closed like a replaced
 // Home Chat: Orca no longer continues it, and no client shows its stop on the bot.
 import type { StructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-host'
+import { orchestrationMailNotice } from '../../shared/agent-session/journal/agent-session-message-source'
 import { chatIsIdle } from '../external-conversations/external-conversation-chat'
+import { journalSqlReads } from '../native-chat/agent-session-journal/journal-sql-reads'
 
 class SupersededLookNoLongerClosable extends Error {}
 
@@ -15,6 +17,26 @@ function isClosableSupersededLook(host: StructuredAgentSessionHost, sessionId: s
   )
 }
 
+/** A send or question the published status does not show yet, or a person's queued message the limit
+ *  holds: closing would strand it. Reader-pool reads keep an unloaded chat unloaded. */
+async function hasWaitingInput(
+  host: StructuredAgentSessionHost,
+  sessionId: string
+): Promise<boolean> {
+  const reads = journalSqlReads(host.deps.journalDatabase.readers, sessionId)
+  const [work, pending, queue] = await Promise.all([
+    host.currentWork(sessionId),
+    reads.pendingSubmissions(),
+    reads.queue({ kind: 'list', facts: { reopenFloor: null } })
+  ])
+  return (
+    work?.hasActionablePrompt() === true ||
+    pending.length > 0 ||
+    queue.kind !== 'list' ||
+    queue.cards.some((card) => !orchestrationMailNotice(card.body.from))
+  )
+}
+
 export async function closeSupersededLook(
   host: StructuredAgentSessionHost,
   sessionId: string
@@ -23,12 +45,18 @@ export async function closeSupersededLook(
     return
   }
   try {
-    await host.setSessionTabVisibility(sessionId, false, undefined, {
-      check: () => {
-        if (!isClosableSupersededLook(host, sessionId)) {
-          throw new SupersededLookNoLongerClosable()
-        }
+    // The chat's lane: no send lands between the read and the close.
+    await host.serialize(sessionId, async () => {
+      if (await hasWaitingInput(host, sessionId)) {
+        return
       }
+      await host.setSessionTabVisibility(sessionId, false, undefined, {
+        check: () => {
+          if (!isClosableSupersededLook(host, sessionId)) {
+            throw new SupersededLookNoLongerClosable()
+          }
+        }
+      })
     })
   } catch (error) {
     if (error instanceof SupersededLookNoLongerClosable) {

@@ -123,7 +123,9 @@ export const ConnectorDelivery = lazyZodSchema(() => {
       .object({
         ...DeliveryBase,
         kind: z.literal('answer'),
-        ...ConnectorAnswerFields
+        ...ConnectorAnswerFields,
+        asker: OptionalAsker,
+        askedAt: OptionalAskedAt
       })
       .refine((answer) => (answer.optionId === undefined) !== (answer.text === undefined)),
     // A Stop names the turn it was pressed for (its turn-started `at`).
@@ -184,6 +186,7 @@ export const ConnectorPollResponse = lazyZodSchema(() =>
       .transform((entries) => entries.flatMap((entry) => Unsettled.safeParse(entry).data ?? []))
       .optional(),
     deliveries: z.array(z.unknown()),
+    refillItemAsks: z.literal(true).optional().catch(undefined),
     control: z.unknown().optional()
   })
 )

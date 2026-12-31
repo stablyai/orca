@@ -306,6 +306,7 @@ export const MCP_SERVER_METHODS = [
     requires: ['unshownPlacement'],
     ...notShared('workspace'),
     params: McpServerSessions,
-    handler: (_params, context) => onHost(context, () => context.runtime.restartMcpStaleTerminals())
+    handler: (_params, context) =>
+      onHost(context, () => context.runtime.mcpStaleTerminals.restartIdle())
   })
 ]

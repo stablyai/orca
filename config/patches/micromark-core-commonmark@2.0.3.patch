@@ -22,6 +22,54 @@ index 386199fd79f026cae0c05ea860be519a47dc6960..ace35f55f44156f4a3e47716de23bf88
        code === codes.greaterThan ||
        markdownLineEndingOrSpace(code)
      ) {
+diff --git a/dev/lib/label-end.js b/dev/lib/label-end.js
+index 492756f04eb7e5f0b77d0c4283692ef7457e6d7c..69e33ee9441f72559ade444527fef3192a3d947c 100644
+--- a/dev/lib/label-end.js
++++ b/dev/lib/label-end.js
+@@ -193,18 +193,43 @@ function tokenizeLabelEnd(effects, ok, nok) {
+   /** @type {boolean} */
+   let defined
+ 
++  // Resume from earlier searches, so many unmatched `]` stay linear.
++  // Searches whose opening became a link or image no longer apply.
++  const current = search => {
++    while (search && self.events[search.index] !== search.start) {
++      search = search.prior
++    }
++    return search
++  }
++  let last = current(self._labelEndSearch)
++  let found = -1
++
+   // Find an opening.
+   while (index--) {
++    if (last && self.events[index] === last.end) {
++      index = last.index
++      last = current(last.prior)
++      if (index < 0) break
++    }
++
+     if (
+       (self.events[index][1].type === types.labelImage ||
+         self.events[index][1].type === types.labelLink) &&
+       !self.events[index][1]._balanced
+     ) {
+       labelStart = self.events[index][1]
++      found = index
+       break
+     }
+   }
+ 
++  self._labelEndSearch = {
++    end: self.events[self.events.length - 1],
++    index: found,
++    start: self.events[found],
++    prior: last
++  }
++
+   return start
+ 
+   /**
 diff --git a/lib/html-flow.js b/lib/html-flow.js
 index 2d4b5f39f127fc23a8803bface2f309eddb19231..e4bd9780145f14ff5e47c672ade8260c0c0ee74c 100644
 --- a/lib/html-flow.js
@@ -48,3 +96,44 @@ index a455bb09227fc88e0e72932bdd1a3daa00885910..0c060a5226ccf8781f5ee4ef348dbf86
        return tagOpenBetween(code);
      }
      effects.consume(code);
+diff --git a/lib/label-end.js b/lib/label-end.js
+index 927808f648bac3803c8149d3b24c97e6def7e103..bb5d837a8e093aa21079bdbd21409c1f285b3dd4 100644
+--- a/lib/label-end.js
++++ b/lib/label-end.js
+@@ -166,13 +166,36 @@ function tokenizeLabelEnd(effects, ok, nok) {
+   /** @type {boolean} */
+   let defined;
+ 
++  // Resume from earlier searches, so many unmatched `]` stay linear.
++  // Searches whose opening became a link or image no longer apply.
++  const current = search => {
++    while (search && self.events[search.index] !== search.start) {
++      search = search.prior;
++    }
++    return search;
++  };
++  let last = current(self._labelEndSearch);
++  let found = -1;
++
+   // Find an opening.
+   while (index--) {
++    if (last && self.events[index] === last.end) {
++      index = last.index;
++      last = current(last.prior);
++      if (index < 0) break;
++    }
+     if ((self.events[index][1].type === "labelImage" || self.events[index][1].type === "labelLink") && !self.events[index][1]._balanced) {
+       labelStart = self.events[index][1];
++      found = index;
+       break;
+     }
+   }
++  self._labelEndSearch = {
++    end: self.events[self.events.length - 1],
++    index: found,
++    start: self.events[found],
++    prior: last
++  };
+   return start;
+ 
+   /**

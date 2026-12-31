@@ -1,8 +1,6 @@
-import { ipcMain } from 'electron'
 import { z } from 'zod'
 import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
 import {
-  BROWSER_EXTENSION_WEB_STORE_CHANNEL,
   isChromeWebStoreUrl,
   type ChromeWebStoreReply
 } from '../../../../shared/browser/extensions/browser-extension-webstore'
@@ -163,9 +161,4 @@ export function handleChromeWebStoreBridgeRequest(
     return { error: 'Not allowed' } satisfies ChromeWebStoreReply
   }
   return dispatch(frame, request)
-}
-
-export function installChromeWebStoreBridgeHost(): void {
-  ipcMain.removeHandler(BROWSER_EXTENSION_WEB_STORE_CHANNEL)
-  ipcMain.handle(BROWSER_EXTENSION_WEB_STORE_CHANNEL, handleChromeWebStoreBridgeRequest)
 }

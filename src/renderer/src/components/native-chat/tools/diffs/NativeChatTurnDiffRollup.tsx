@@ -1,5 +1,6 @@
 import { ChevronRight } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
 import { NATIVE_CHAT_TURN_DIFF_SETTING_SECTION_ID } from '../../../settings/chat/native-chat-turn-diff-setting-target'
 import { DiffLineCounts } from '../../../right-sidebar/source-control/listing/diff-line-counts'
@@ -15,6 +16,10 @@ import {
   NATIVE_CHAT_HIDEABLE_CARD_CLASS
 } from '../../messages/disclosure/NativeChatCardHideButton'
 import { useNativeChatDisclosure } from '../../messages/disclosure/native-chat-disclosure-store'
+import {
+  NATIVE_CHAT_TIMELINE_ICON_ONLY_CLASS,
+  nativeChatTimelineChevronStateClass
+} from '../../messages/events/native-chat-timeline-row'
 import { nativeChatEditFileBaseName } from '../../../../../../shared/native-chat/tools/native-chat-edit-model'
 import { NATIVE_CHAT_TURN_DIFF_SHOWN_FILES } from '../../viewport/virtualization/native-chat-row-height-estimate'
 import {
@@ -60,7 +65,7 @@ function TurnDiffFileRow({
   const shownPath = getRelativePathInsideRoot(file.path, worktreePath) ?? file.path
   return (
     <div>
-      <div className="flex min-w-0 items-center gap-0.5">
+      <div className="group/timeline-row flex min-w-0 items-center gap-0.5">
         <NativeChatFileCard
           variant="row"
           path={file.path}
@@ -90,7 +95,14 @@ function TurnDiffFileRow({
           onPointerEnter={() => warmNativeChatDiffCard(file.path)}
           onFocus={() => warmNativeChatDiffCard(file.path)}
         >
-          <ChevronRight aria-hidden className={open ? 'size-3.5 rotate-90' : 'size-3.5'} />
+          <ChevronRight
+            aria-hidden
+            className={cn(
+              'size-3.5',
+              nativeChatTimelineChevronStateClass(open),
+              NATIVE_CHAT_TIMELINE_ICON_ONLY_CLASS
+            )}
+          />
         </Button>
       </div>
       <NativeChatExpandable open={open}>

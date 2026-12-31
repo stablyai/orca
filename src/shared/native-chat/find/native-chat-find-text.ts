@@ -2,6 +2,7 @@ import remarkParse from 'remark-parse'
 import remarkRehype from 'remark-rehype'
 import { unified } from 'unified'
 import type { Nodes } from 'hast'
+import type { Root } from 'mdast'
 import type { NativeChatMessage } from '../native-chat-types'
 import { nativeChatMessageCopyText } from '../transcript/messages/native-chat-message-copy-text'
 import { isNoiseMessage } from '../transcript/messages/native-chat-noise'
@@ -13,16 +14,35 @@ import {
 import { NATIVE_CHAT_FIND_SEGMENT_BREAK } from './native-chat-find-match-count'
 import { plainMarkdownParagraphText } from '../../markdown/plain-markdown-paragraph'
 import { boundUnclosedHtmlComments } from '../../markdown/markdown-html-comment-guard'
+import {
+  CLAUDE_INSIGHT_TITLE,
+  quoteClaudeInsights,
+  takeClaudeInsightHeading
+} from '../../markdown/claude-insight-quotes'
 import { agentMessageDisplayText } from '../../agent-session/view/messages/agent-message-display-text'
 import { stripNativeChatAttachmentTokens } from '../attachments/native-chat-text-attachment-references'
 
 const MATH_CLASS_NAMES = new Set(['language-math', 'math-inline', 'math-display'])
+
+function remarkInsightTitles(): (tree: Root) => void {
+  return (tree) => {
+    for (const node of tree.children) {
+      if (takeClaudeInsightHeading(node)) {
+        node.children.unshift({
+          type: 'paragraph',
+          children: [{ type: 'text', value: CLAUDE_INSIGHT_TITLE }]
+        })
+      }
+    }
+  }
+}
 
 let processor: ReturnType<typeof createProcessor> | null = null
 function createProcessor() {
   return unified()
     .use(remarkParse)
     .use(chatMarkdownRemarkPlugins)
+    .use(remarkInsightTitles)
     .use(remarkRehype, { allowDangerousHtml: true })
     .use(commentMarkdownRehypePlugins)
 }
@@ -99,7 +119,7 @@ export function nativeChatFindText(markdown: string): string {
     return plain
   }
   processor ??= createProcessor()
-  const source = boundUnclosedHtmlComments(markdown)
+  const source = boundUnclosedHtmlComments(quoteClaudeInsights(markdown, false))
   const segments: string[] = []
   collect(processor.runSync(processor.parse(source), source), segments, false)
   return segments.join(NATIVE_CHAT_FIND_SEGMENT_BREAK)

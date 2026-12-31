@@ -114,6 +114,8 @@ export const AGENT_SESSION_FAILURE_COPY = {
     "Orca couldn't prepare {{agent}} to start on the computer running this chat.",
   conversationOpenElsewhere:
     'Another Codex window, terminal or chat has this conversation open. Close it there and try again.',
+  conversationHeldByOrcaServer:
+    "Orca's own Codex server still holds this conversation. Close your other Codex chats, wait about two minutes, then try again.",
   claudeBackgroundSessionOwned:
     'Claude is already running this conversation in a background session; to continue here, find it with `claude agents` and stop it, which interrupts its work.',
   conversationOpenInTerminal:
@@ -201,6 +203,8 @@ export const AGENT_SESSION_FAILURE_COPY = {
   answerUnconfirmed: 'Your answer was recorded but the agent did not confirm it.',
   hostFault: "Orca ran into a problem, so this didn't go through.",
   hostFaultTryAgain: "Orca ran into a problem, so this didn't go through. Try again.",
+  hostDiskFull: '{{agent}} stopped because the disk on the computer running this chat was full.',
+  freeDiskSpace: 'Free up space on that disk, then try again.',
   hostStopped: '{{agent}} never finished starting, so Orca stopped it.',
   providerRateLimited: '{{agent}} is rate-limited and retrying.',
   providerRetrying: '{{agent}} hit a temporary problem and is retrying.',

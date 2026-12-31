@@ -64,6 +64,7 @@ function buildDevcontainerCandidate(
     label: 'Dev Container',
     files: [configPath],
     setup,
+    devcontainerCommands: commands,
     unsupportedFields
   }
 }

@@ -44,7 +44,6 @@ export type QuickCreationExecutionInput = Pick<
   | 'selectedRepoIsGit'
   | 'selectedRepoIsRemote'
   | 'selectedRepoTarget'
-  | 'selectedRepoStartupShell'
   | 'selectedWorkspaceTarget'
   | 'settings'
   | 'sparseEnabled'

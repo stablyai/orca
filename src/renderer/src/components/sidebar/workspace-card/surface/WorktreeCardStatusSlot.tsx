@@ -7,7 +7,6 @@ import { cn } from '@/lib/class-names'
 import { observeOffscreenAnimation } from '@/lib/window-activity/offscreen-animation-pause'
 import { getWorktreeStatusLabel } from '@/lib/workspace/activity/worktree-status'
 import type { WorktreeStatus } from '../../../../../../shared/worktree/row-display/worktree-status-rollup'
-import '../activity/worktree-card-empty-inputs'
 import { FilledBellIcon } from '../identity/worktree-card-glyphs'
 import StatusIndicator from './StatusIndicator'
 import { useWorktreeActivityStatus } from '../activity/use-worktree-activity-status'
@@ -342,10 +341,7 @@ export function WorktreeCardStatusSlot({
               )
             ) : showsUnreadBell ? (
               <>
-                <FilledBellIcon
-                  className="size-[13px] text-unread-bell drop-shadow-sm"
-                  data-status-glyph-ink="bell"
-                />
+                <FilledBellIcon className="size-[13px] text-unread-bell drop-shadow-sm" />
                 {hasHeldBrowserPrompt ? classicAlertDot : null}
               </>
             ) : showStatus ? (

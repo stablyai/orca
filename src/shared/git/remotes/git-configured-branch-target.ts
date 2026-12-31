@@ -1,5 +1,6 @@
 import { gitRefTargetsBranchOnRemote, splitRemoteBranchName } from './git-remote-branch-name'
 import { findGitRemoteNameByFetchUrl } from './git-remote-url-index'
+import { errorMessage } from '../../errors/error-message'
 
 type GitCommandRunner = (args: string[]) => Promise<{ stdout: string }>
 
@@ -175,7 +176,7 @@ export async function hasConfiguredRemote(
 
 export class GitTrackingRefReadError extends Error {
   constructor(refName: string, cause: unknown) {
-    const detail = cause instanceof Error ? cause.message : String(cause)
+    const detail = errorMessage(cause)
     super(`Failed to verify remote tracking ref '${refName}': ${detail}`)
     this.name = 'GitTrackingRefReadError'
   }

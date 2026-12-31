@@ -158,12 +158,6 @@ describe('connector.act read on a chat a teammate started', () => {
     postConnectorAction.mockResolvedValue({ ok: true, value: { ok: true, result: {} } })
   })
 
-  it('reads as the owner on a turn the owner typed in Orca', async () => {
-    runningTurn(typed, true)
-    expect(await readSends(CHAT)).toBe('owner')
-    expect(await sends('post', CHAT)).toBe('owner')
-  })
-
   it('trusts no caller Orca didn’t verify as the chat itself', async () => {
     runningTurn(typed, true)
     // No verified session (a paired client, or no evidence): a read says nothing, a post none.

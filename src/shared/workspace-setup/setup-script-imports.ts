@@ -25,6 +25,7 @@ export type SetupScriptImportCandidate = {
   label: string
   files: string[]
   setup: string
+  devcontainerCommands?: string[]
   archive?: string
   unsupportedFields?: string[]
 }

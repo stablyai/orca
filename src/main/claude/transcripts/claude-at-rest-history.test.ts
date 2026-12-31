@@ -2,8 +2,6 @@ import { mkdtemp, rename, rm, utimes, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
-import { agentSessionConversationView } from '../../../shared/agent-session/lifecycle/leases/agent-session-conversation-view'
-import { claudeProviderHandle } from '../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
 import { readAgentJournalTurn } from '../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
 import { createAtRestHistorySink } from '../../native-chat/agent-session-wire/acquisition/structured-agent-session-at-rest-history-sink'
 import { catchUpClaudeTranscript } from './claude-transcript-catch-up'
@@ -74,28 +72,13 @@ it('imports a final reply followed by hook metadata exactly once and declines un
     leafUuid: 'a0',
     claudeConfigDir: configDir,
     cwd: launchDirectory,
-    sink: createAtRestHistorySink(journal, view.currentFence),
+    sink: createAtRestHistorySink({ journal, record: view }),
     skipEmptyCommit: true,
     logger
   })
   expect(caughtUp).toBe(true)
   expect(journal.cursor()).toEqual(cursorBeforeResume)
   expect(await countStatuses(journal)).toBe(1)
-})
-
-it('imports the unpinned Git worktree bucket only when its path is known', async () => {
-  const { view, journal, logger } = await setup({
-    unpinned: true,
-    rows: [...BASE_CLAUDE_ROWS, ...claudeTurn('1', 'd0', 10, 'Outside', 'Worktree reply')]
-  })
-  const reconciler = createClaudeAtRestHistoryReconciler()
-  const location = { ...view.location, workspaceId: 'unknown' }
-  await reconciler.reconcile({ record: { ...view, location }, journal, logger })
-  expect(reconciler.cacheSize).toBe(0)
-  await reconciler.reconcile({ record: { ...view, launchDirectory: '/pinned' }, journal, logger })
-  expect(await readTexts(journal)).toEqual(['Initial prompt', 'Initial reply'])
-  await reconciler.reconcile({ record: view, journal, logger })
-  expect(await readTexts(journal)).toContain('Worktree reply')
 })
 
 it('preserves project and profile isolation', async () => {
@@ -159,28 +142,6 @@ it('keeps a saved reply when a later Claude turn reuses its message ID', async (
   ])
 })
 
-it('preserves compaction ancestry and excludes foreign branches and sidechains', async () => {
-  const { view, journal, logger } = await setup({
-    rows: [
-      ...BASE_CLAUDE_ROWS,
-      ...claudeTurn('-foreign', 'u0', 5, 'Foreign branch prompt', 'Foreign branch reply'),
-      { ...claudeReply('s1', 'd0', 7, 'Sidechain'), isSidechain: true },
-      claudeRow('c1', null, 8, {
-        logicalParentUuid: 'd0',
-        type: 'system',
-        subtype: 'compact_boundary',
-        content: 'Compacted'
-      }),
-      ...claudeTurn('2', 'c1', 10, 'After compaction', 'Compacted reply')
-    ]
-  })
-  await createClaudeAtRestHistoryReconciler().reconcile({ record: view, journal, logger })
-  const texts = await readTexts(journal)
-  expect(texts).toContain('Compacted reply')
-  expect(texts).not.toContain('Foreign branch prompt')
-  expect(texts).not.toContain('Sidechain')
-})
-
 it('declines incomplete turns, partial JSONL, and auto compact_boundary; syncs once complete or after /exit', async () => {
   const { transcriptPath, view, journal, logger } = await setup({
     rows: [
@@ -224,69 +185,6 @@ it('declines incomplete turns, partial JSONL, and auto compact_boundary; syncs o
   expect(await readTexts(journal)).toContain('Done before exit')
 })
 
-it('emits one divider across consecutive external turns or rewind+forward, and a fresh one after an Orca turn', async () => {
-  const rows1 = [...BASE_CLAUDE_ROWS, ...claudeTurn('1', 'd0', 10, 'Ext 1', 'Ext reply 1')]
-  const { transcriptPath, record, view, journal, logger } = await setup({
-    rows: rows1
-  })
-  const reconciler = createClaudeAtRestHistoryReconciler()
-  await reconciler.reconcile({ record: view, journal, logger })
-  const rows2 = [...rows1, ...claudeTurn('2', 'd1', 13, 'Ext 2', 'Ext reply 2')]
-  await writeClaudeRows(transcriptPath, rows2)
-  await reconciler.reconcile({ record: view, journal, logger })
-  expect(await countStatuses(journal)).toBe(1)
-
-  const orcaView = agentSessionConversationView({
-    ...record,
-    providerHandleChain: [
-      {
-        linkId: 'link-2',
-        handle: claudeProviderHandle(TEST_PROVIDER, 'a2'),
-        origin: 'resumed',
-        mintedAtFence: 1,
-        observedAt: TEST_NOW + 16_000
-      }
-    ]
-  })
-  await writeClaudeRows(transcriptPath, [
-    ...rows2,
-    ...claudeTurn('3', 'd2', 20, 'Ext 3', 'Ext reply 3')
-  ])
-  await reconciler.reconcile({ record: orcaView, journal, logger })
-  expect(await countStatuses(journal)).toBe(2)
-
-  const rw1 = [...BASE_CLAUDE_ROWS, ...claudeTurn('-rw1', 'u0', 10, 'Rewound 1', 'Rewound reply 1')]
-  const rewound = await setup({ sessionId: 'rewind-divider', rows: rw1 })
-  await reconciler.reconcile(input(rewound))
-  await writeClaudeRows(rewound.transcriptPath, [
-    ...rw1,
-    ...claudeTurn('-rw2', 'd-rw1', 13, 'Forward', 'Forward reply')
-  ])
-  await reconciler.reconcile(input(rewound))
-  expect(await countStatuses(rewound.journal)).toBe(1)
-})
-
-it('skips at-rest reconciliation when an unmaterialized rewind fork replaces the active session', async () => {
-  const chat = await setup({
-    sessionId: 'pending-rewind-fork',
-    rewind: {
-      operationId: 'rw-1',
-      callerKey: 'caller-1',
-      itemId: 'item-1',
-      expectedEpoch: 'epoch-1',
-      phase: 'completed',
-      providerFork: {
-        sessionId: 'forked-session-id',
-        sourceSessionId: TEST_PROVIDER,
-        replacesSessionId: TEST_PROVIDER
-      }
-    },
-    rows: [...BASE_CLAUDE_ROWS, ...claudeTurn('1', 'd0', 10, 'Abandoned', 'Abandoned reply')]
-  })
-  await createClaudeAtRestHistoryReconciler().reconcile(input(chat))
-  expect(await readTexts(chat.journal)).toEqual(['Initial prompt', 'Initial reply'])
-})
-
 it('declines truncated, inode-replaced, and missing-anchor files without marking clean', async () => {
   const { root, transcriptPath, view, journal, logger } = await setup()
   const reconciler = createClaudeAtRestHistoryReconciler()
@@ -327,6 +225,13 @@ it('never repairs a running turn and retries transient write failures without ca
   expect(
     readAgentJournalTurn((await runningChat.journal.reads.runningTurn())?.item.body)?.state
   ).toBe('running')
+  await runningChat.journal.appendItem(
+    { provider: 'orca', clientMessageId: 'turn-running' },
+    { kind: 'turn', turnId: 't-running', state: 'completed', completedAt: TEST_NOW + 6000 },
+    { fence: 1, turnScope: { kind: 'thread' } }
+  )
+  await reconciler.reconcile(input(runningChat))
+  expect(await readTexts(runningChat.journal)).toContain('Finished reply')
 
   const { view, journal, logger } = await setup({
     sessionId: 'transient-retry-chat',

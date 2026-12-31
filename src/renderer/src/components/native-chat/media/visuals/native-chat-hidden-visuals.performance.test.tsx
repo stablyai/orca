@@ -112,7 +112,7 @@ describe('hidden native-chat visuals perf contract', () => {
     async (count) => {
       const tracked = trackWindowListeners(['message', ORCA_EDITOR_FILE_SAVED_EVENT])
       try {
-        const { container, rerender } = render(<VisualBatch count={count} isVisible={true} />)
+        const { container, rerender } = render(<VisualBatch count={count} isVisible />)
         await waitFor(() => {
           expect(container.querySelectorAll('iframe').length).toBe(count)
         })

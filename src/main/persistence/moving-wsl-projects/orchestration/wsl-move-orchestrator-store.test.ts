@@ -134,6 +134,19 @@ describe('WSL move orchestrator sidecar', () => {
     expect(distrosOnDisk(path)[wslMoveJournalKey('Ubuntu-A')].state).toEqual({ kind: 'pending' })
   })
 
+  it('keeps why a host did not connect across a restart', () => {
+    const state = {
+      kind: 'backoff',
+      nextAttemptAt: 5,
+      reason: 'wsl_move_host_unavailable',
+      error: 'no server'
+    } as const
+    createWslMoveOrchestratorStore(userDataPath).save(
+      new Map([[wslMoveJournalKey('Ubuntu'), { ...declined('Ubuntu'), state }]])
+    )
+    expect(stateOf(start(), 'Ubuntu')).toEqual(state)
+  })
+
   it("leaves a newer build's sidecar in place and moves nothing on its own", async () => {
     const newer = JSON.stringify({ version: 2, distros: {} })
     writeFileSync(path, newer)

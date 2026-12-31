@@ -8,13 +8,17 @@ import type { KeybindingOverrides } from '../../../../../shared/keybindings/type
 import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../shared/workspace/identity/floating-workspace-id'
 import type { BrowserPageZoomDirection } from '../../../../../shared/browser/site-settings/browser-page-zoom'
 import type { BrowserFindTarget } from '../../../../../shared/browser/guest-lifecycle/browser-find-source'
-import type { BrowserPageTabShortcut } from '../../../../../shared/browser/guest-lifecycle/browser-page-command-target'
+import { replayableShortcut } from '../../../../../shared/browser/guest-lifecycle/browser-page-command-target'
+import { claimChordForPlugin } from '../../../../plugins/commands/plugin-chord-claims'
 import type { ResolveRenderer } from '../../browser-guest-renderer-target'
 import {
   matchesGuestTabShortcut,
   matchesGuestReboundWorktreeChord
 } from './browser-guest-tab-shortcut'
-import { textInputOwnsComposition } from '../../../../../shared/keybindings/text-input-shortcut-policy'
+import {
+  shortcutProducesText,
+  textInputOwnsComposition
+} from '../../../../../shared/keybindings/text-input-shortcut-policy'
 
 export type ShouldForwardDictationShortcut = () => boolean
 export type IsMobileEmulatorEnabled = () => boolean
@@ -65,6 +69,26 @@ export function forwardGuestShortcutInput(
   } = ctx
   const page = ctx.browserPage !== false
   const keybindings = getKeybindings?.()
+  // Why lazy: held keys with no Orca action never pay for the page-chord match; the claim check and the chain share one result.
+  let pageChord: BrowserPageChord | null | undefined
+  const matchPageChord = (): BrowserPageChord | null => {
+    if (pageChord === undefined) {
+      pageChord = page
+        ? matchBrowserPageChord(input, keybindings, () =>
+            Boolean(resolveWorkspaceId?.(browserTabId))
+          )
+        : null
+    }
+    return pageChord
+  }
+  // Replay in the renderer for plugin bindings, after the page and its grab shortcut get priority.
+  const replayRightSidebar =
+    page &&
+    action?.type === 'toggleRightSidebar' &&
+    matchPageChord() === null &&
+    !textInputOwnsComposition(input) &&
+    !shortcutProducesText(input, process.platform) &&
+    !keybindingMatchesAction('browser.grabElement', input, process.platform, keybindings)
   // An IME composition keeps the key, as in the main window.
   const forwardsDictation =
     action?.type === 'dictationKeyDown' &&
@@ -87,6 +111,27 @@ export function forwardGuestShortcutInput(
       const renderer = resolveRenderer(browserTabId)
       return renderer !== null && isLocalRenderer?.(renderer) === true
     })()
+  // Why: a key Orca takes from the page as its own action runs a plugin bound to it instead, as in Orca's
+  // own UI; keys the page keeps (its zoom, address bar and browser chords, undelivered dictation) stay.
+  if (
+    action !== null &&
+    (action.type !== 'dictationKeyDown' || forwardsDictation) &&
+    !(action.type === 'zoom' && (page || ctx.ownsPageZoom)) &&
+    !(page && action.type === 'toggleRightSidebar') &&
+    matchPageChord() === null &&
+    !mayBeAltGraph &&
+    claimChordForPlugin({
+      action,
+      input,
+      keybindings,
+      matchOptions: { context: 'app' },
+      isAutoRepeat: Boolean(input.isAutoRepeat),
+      target: resolveRenderer(browserTabId)
+    })
+  ) {
+    event.preventDefault()
+    return true
+  }
   if (action?.type === 'zoom') {
     if (!page && !ctx.ownsPageZoom) {
       // Why: a plugin frame has no page zoom; Orca zooms what it would with focus outside a pane.
@@ -100,6 +145,7 @@ export function forwardGuestShortcutInput(
   if (input.isAutoRepeat) {
     if (
       forwardsDictation ||
+      replayRightSidebar ||
       matchesPlugins ||
       action?.type === 'toggleLeftSidebar' ||
       // Why: Orca claims a held tab or worktree chord on every repeat but acts once, so repeats never reach the page.
@@ -144,57 +190,32 @@ export function forwardGuestShortcutInput(
   }
   // Route floating guests to their own workspace for tab-number shortcuts.
   const isFloatingGuest = resolveWorktreeId?.(browserTabId) === FLOATING_TERMINAL_WORKTREE_ID
-  if (
-    page &&
-    keybindingMatchesAction('browser.focusAddressBar', input, process.platform, keybindings)
-  ) {
+  const chord = matchPageChord()
+  if (chord === 'browser.focusAddressBar') {
     // Transfer WebContents focus off the guest before the renderer focuses the address bar input.
     if (typeof renderer.focus === 'function') {
       renderer.focus()
     }
     renderer.send('ui:focusBrowserAddressBar', { browserPageId: browserTabId })
-  } else if (
-    page &&
-    keybindingMatchesAction('browser.showHistory', input, process.platform, keybindings)
-  ) {
+  } else if (chord === 'browser.showHistory') {
     renderer.send('ui:showBrowserHistory', { browserPageId: browserTabId })
-  } else if (
-    page &&
-    keybindingMatchesAction('browser.hardReload', input, process.platform, keybindings)
-  ) {
+  } else if (chord === 'browser.hardReload') {
     // The renderer owns the parked webview used for reload.
     renderer.send('ui:hardReloadBrowserPage', { browserPageId: browserTabId })
-  } else if (
-    page &&
-    keybindingMatchesAction('browser.reload', input, process.platform, keybindings)
-  ) {
+  } else if (chord === 'browser.reload') {
     // Renderer reload also handles parked-webview eviction.
     renderer.send('ui:reloadBrowserPage', { browserPageId: browserTabId })
-  } else if (
-    page &&
-    keybindingMatchesAction('browser.find', input, process.platform, keybindings)
-  ) {
+  } else if (chord === 'browser.find') {
     // Target the owning split; client-hosted guests can receive Find without a workspace ID.
     const browserWorkspaceId = resolveWorkspaceId?.(browserTabId) || undefined
     const target: BrowserFindTarget = { browserPageId: browserTabId, browserWorkspaceId }
     renderer.send('ui:findInBrowserPage', target)
-  } else if (
-    // Client-hosted panes have no workspace or annotation listener; leave the chord to the page.
-    page &&
-    resolveWorkspaceId?.(browserTabId) &&
-    keybindingMatchesAction('browser.annotateElement', input, process.platform, keybindings)
-  ) {
+  } else if (chord === 'browser.annotateElement') {
     renderer.send('browser:grabModeToggle', browserTabId, 'annotate')
-  } else if (
-    page &&
-    keybindingMatchesAction('browser.back', input, process.platform, keybindings)
-  ) {
+  } else if (chord === 'browser.back') {
     // macOS side-button remaps can arrive as history keys instead of mouse events.
     renderer.send('ui:browserHistoryNavigate', { browserPageId: browserTabId, direction: 'back' })
-  } else if (
-    page &&
-    keybindingMatchesAction('browser.forward', input, process.platform, keybindings)
-  ) {
+  } else if (chord === 'browser.forward') {
     renderer.send('ui:browserHistoryNavigate', {
       browserPageId: browserTabId,
       direction: 'forward'
@@ -214,7 +235,6 @@ export function forwardGuestShortcutInput(
     // Why: Orca takes Mod+B over page shortcuts, as it does in terminals and editors.
     renderer.send('ui:toggleLeftSidebar')
   } else if (!page && action?.type === 'toggleRightSidebar') {
-    // Why: a browser page keeps Mod+L for its address bar.
     renderer.send('ui:toggleRightSidebar')
   } else if (action?.type === 'toggleWorktreePalette') {
     renderer.send('ui:toggleWorktreePalette')
@@ -252,6 +272,7 @@ export function forwardGuestShortcutInput(
     }
     renderer.send('ui:dictationKeyDown')
   } else if (
+    replayRightSidebar ||
     matchesPlugins ||
     matchesGuestTabShortcut(
       input,
@@ -262,21 +283,40 @@ export function forwardGuestShortcutInput(
     matchesGuestReboundWorktreeChord(input, process.platform, keybindings)
   ) {
     // Why: replay into the renderer's own shortcut owners so a page answers these chords exactly as the rest of Orca does.
-    const { key, code, alt, meta, control, shift, doubleTapModifier } = input
-    const shortcut: BrowserPageTabShortcut = {
-      key,
-      code,
-      alt,
-      meta,
-      control,
-      shift,
-      doubleTapModifier
-    }
-    renderer.send('ui:browserPageTabShortcut', shortcut)
+    renderer.send('ui:browserPageTabShortcut', replayableShortcut(input))
   } else {
     return false
   }
   // Prevent the guest from also handling the forwarded chord.
   event.preventDefault()
   return true
+}
+
+// In precedence order: the first match wins, for the dispatch chain and the plugin-claim exclusion alike.
+const BROWSER_PAGE_CHORDS = [
+  'browser.focusAddressBar',
+  'browser.showHistory',
+  'browser.hardReload',
+  'browser.reload',
+  'browser.find',
+  'browser.annotateElement',
+  'browser.back',
+  'browser.forward'
+] as const
+
+type BrowserPageChord = (typeof BROWSER_PAGE_CHORDS)[number]
+
+function matchBrowserPageChord(
+  input: GuestShortcutInput,
+  keybindings: KeybindingOverrides | undefined,
+  hasWorkspace: () => boolean
+): BrowserPageChord | null {
+  return (
+    BROWSER_PAGE_CHORDS.find(
+      (id) =>
+        keybindingMatchesAction(id, input, process.platform, keybindings) &&
+        // Client-hosted panes have no workspace or annotation listener; leave the chord to the page.
+        (id !== 'browser.annotateElement' || hasWorkspace())
+    ) ?? null
+  )
 }

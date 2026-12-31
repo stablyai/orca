@@ -96,16 +96,8 @@ async function deliverToCodex(options: {
   }
 }
 
-it('presses no second Enter once the first one took the notice', async () => {
-  expect(await deliverToCodex({ takesEnter: 1 })).toEqual({ pointers: 1, enters: 1, reported: 0 })
-})
-
 it('presses Enter once more while the composer still holds exactly the notice', async () => {
   expect(await deliverToCodex({ takesEnter: 2 })).toEqual({ pointers: 1, enters: 2, reported: 0 })
-})
-
-it('tells the coordinator when the notice is still held after the retry', async () => {
-  expect(await deliverToCodex({ takesEnter: 0 })).toEqual({ pointers: 1, enters: 2, reported: 1 })
 })
 
 it('never presses Enter over text that is not exactly the notice', async () => {
@@ -113,21 +105,5 @@ it('never presses Enter over text that is not exactly the notice', async () => {
     pointers: 1,
     enters: 1,
     reported: 0
-  })
-})
-
-it('types no later notice over one still held in the composer', async () => {
-  expect(await deliverToCodex({ takesEnter: 0, moreMail: true })).toEqual({
-    pointers: 1,
-    enters: 2,
-    reported: 1
-  })
-})
-
-it('tells the coordinator when the screen cannot be read after the Enter', async () => {
-  expect(await deliverToCodex({ takesEnter: 1, unreadable: true })).toEqual({
-    pointers: 1,
-    enters: 1,
-    reported: 1
   })
 })

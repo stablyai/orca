@@ -84,6 +84,12 @@ export class ProjectCollectionOperations {
     }
   }
 
+  updateLocalForgottenPaths(
+    ...args: Parameters<ProjectHostPersistenceOperations['updateLocalForgottenPaths']>
+  ) {
+    return getProjectHostOperations(this).updateLocalForgottenPaths(...args)
+  }
+
   getRepos(): Repo[] {
     return getProjectHostOperations(this).getRepos()
   }
@@ -265,28 +271,19 @@ export function getProjectHostOperations(
 function createProjectHostOperations(
   owner: ProjectCollectionOperations
 ): ProjectHostPersistenceOperations {
+  const { runtime, repos, scheduling } = owner[projectCollectionOperationsContext]
   return new ProjectHostPersistenceOperations({
-    state: owner[projectCollectionOperationsContext].runtime.state,
-    gitUsernameCache: owner[projectCollectionOperationsContext].runtime.gitUsernameCache,
+    state: runtime.state,
+    gitUsernameCache: runtime.gitUsernameCache,
     bumpLocalWorktreeScanGeneration,
-    hydrateRepo: (repo) => hydrateRepo(owner[projectCollectionOperationsContext].repos, repo),
+    hydrateRepo: (repo) => hydrateRepo(repos, repo),
     updateRepoBackedProjectHostSetup: (setup, repo, updates) =>
-      updateRepoBackedProjectHostSetup(
-        owner[projectCollectionOperationsContext].repos,
-        setup,
-        repo,
-        updates
-      ),
+      updateRepoBackedProjectHostSetup(repos, setup, repo, updates),
     updateIndependentProjectHostSetup: (setup, updates) =>
-      updateIndependentProjectHostSetup(
-        owner[projectCollectionOperationsContext].repos,
-        setup,
-        updates
-      ),
-    removeProjectForHost: (target) =>
-      owner[projectCollectionOperationsContext].repos.removeProjectForHost(target),
-    scheduleSave: (domains) =>
-      scheduleSave(owner[projectCollectionOperationsContext].scheduling, domains)
+      updateIndependentProjectHostSetup(repos, setup, updates),
+    removeProjectForHost: (target) => repos.removeProjectForHost(target),
+    scheduleSave: (domains, options) =>
+      scheduleSave(scheduling, domains, undefined, undefined, options)
   })
 }
 

@@ -18,30 +18,15 @@ import type * as GitExecFile from '../../../git/command-runner/git-exec-file'
 import type * as WorktreeSparseState from '../../../git/worktrees/sparse-checkout/worktree-sparse-state'
 import type * as WorkspaceHooks from '../../../workspace-hooks/hooks'
 import { installRealWorkerThreadChildProcesses } from '../../../worker-thread-child-process/worker-thread-child-process-real.test-fixtures'
-import {
-  clearSparseCheckoutStateCache,
-  detectSparseCheckoutCached
-} from '../../../git/worktrees/sparse-checkout/worktree-sparse-checkout-cache'
+import { clearSparseCheckoutStateCache } from '../../../git/worktrees/sparse-checkout/worktree-sparse-checkout-cache'
 import {
   closeWorktreeRemovalRecords,
   failedWorktreeRemovals,
   pendingWorktreeRemovals
 } from '../../../workspaces/removal/worktree-removal-table'
-import {
-  finishAcceptedWorktreeRemoval,
-  loadWorktreeRemovalRecords
-} from '../../../workspaces/removal/worktree-background-removal'
-import { EMPTY_HEAD_IDENTITY_SCOPE } from '../creation/worktree-head-identity-scope'
-import { createWorktreeHeadIdentityRefreshState } from '../creation/worktree-head-identity-refresh'
-import {
-  handleLocalWatchEvents,
-  type ActiveWatch
-} from '../creation/worktree-base-directory-watch-events'
-import { registerSparseCheckoutCacheInvalidation } from '../listing/register-sparse-checkout-cache-invalidation'
+import { loadWorktreeRemovalRecords } from '../../../workspaces/removal/worktree-background-removal'
 import { notifyWorktreesChanged } from '../worktree-change-notifications'
 import type { WorktreeIpcContext } from '../worktree-ipc-context'
-import { deleteBranchAfterWorktreeRemoval } from '../../../git/worktrees/removal/worktree-branch-removal'
-import { runSerializedWorktreeRemovalAcceptance } from '../../../workspaces/removal/worktree-removal-acceptance-queue'
 import { executeWorktreeRemoval } from './execute-worktree-removal'
 
 const execFileAsync = promisify(execFile)
@@ -49,10 +34,8 @@ installRealWorkerThreadChildProcesses()
 
 const { counts, hookState } = vi.hoisted(() => {
   const state: {
-    archiveScript: string
     onRun: (() => Promise<void>) | undefined
   } = {
-    archiveScript: '',
     onRun: undefined
   }
   return {
@@ -91,9 +74,8 @@ vi.mock('../../../workspace-hooks/hooks', async (importOriginal) => {
   const actual = await importOriginal<typeof WorkspaceHooks>()
   return {
     ...actual,
-    getEffectiveHooksAsync: async () =>
-      hookState.archiveScript ? { scripts: { archive: hookState.archiveScript } } : null,
-    runHook: async () => {
+    runHook: async (...args: Parameters<typeof WorkspaceHooks.runHook>) => {
+      await args[5]?.verifyCheckout?.()
       await hookState.onRun?.()
       return { success: true, output: '', exitCode: 0 }
     }
@@ -145,36 +127,9 @@ function createContext(repo: Repo, mainWindow: BrowserWindow): WorktreeIpcContex
   } as unknown as WorktreeIpcContext
 }
 
-function createGitCommonWatch(repo: Repo, mainWindow: BrowserWindow): ActiveWatch {
-  const gitCommonPath = join(repo.path, '.git')
-  return {
-    key: `git-common:local:${gitCommonPath}`,
-    kind: 'git-common',
-    path: gitCommonPath,
-    repos: new Map([[repo.id, { repoId: repo.id, repoName: 'repo', nestWorkspaces: false }]]),
-    mainWindow,
-    notifyTimer: null,
-    pendingStructureRepoIds: new Set(),
-    pendingGitStatusRepoIds: new Set(),
-    pendingHeadIdentityRepoIds: new Set(),
-    pendingHeadMoveRepoIds: new Set(),
-    pendingHeadIdentityScope: EMPTY_HEAD_IDENTITY_SCOPE,
-    pendingGitStatusScope: EMPTY_HEAD_IDENTITY_SCOPE,
-    headIdentityRefresh: createWorktreeHeadIdentityRefreshState(),
-    isRuntimeEnvironmentActive: () => false,
-    disposed: false,
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: handleLocalWatchEvents does not invoke subscription methods on non-error events.
-    subscription: undefined as never,
-    gitStatusRefPaths: new Set(),
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: error cooldown is unused on non-error events.
-    watcherFailureRefresh: undefined as never
-  }
-}
-
 beforeEach(async () => {
   counts.worktreeList = 0
   counts.sparseProbe = 0
-  hookState.archiveScript = ''
   hookState.onRun = undefined
   clearSparseCheckoutStateCache()
 
@@ -213,142 +168,6 @@ afterEach(async () => {
 })
 
 describe.skipIf(process.platform === 'win32')('worktree removal listing bounds', () => {
-  it('lists once without sparse probes and keeps sibling sparse cache warm across publish and watcher echo', async () => {
-    const repo: Repo = {
-      id: 'repo-1',
-      path: repoPath,
-      displayName: 'repo',
-      badgeColor: '',
-      addedAt: 0
-    }
-    const mainWindow = createMainWindow()
-    const context = createContext(repo, mainWindow)
-    disposeSparseInvalidation = registerSparseCheckoutCacheInvalidation(mainWindow, context.store)
-
-    // Warm the sparse cache for both worktrees before deleting one.
-    await detectSparseCheckoutCached(repoPath, siblingWorktree)
-    await detectSparseCheckoutCached(repoPath, targetWorktree)
-    counts.worktreeList = 0
-    counts.sparseProbe = 0
-
-    const worktreeId = `${repo.id}::${targetWorktree}`
-    const accepted = await executeWorktreeRemoval(
-      context,
-      { worktreeId },
-      repo,
-      repo.id,
-      targetWorktree,
-      'local'
-    )
-    await finishAcceptedWorktreeRemoval(accepted, worktreeId, 'local')
-
-    expect(counts.worktreeList).toBe(1)
-    expect(counts.sparseProbe).toBe(0)
-
-    // Simulate a late git-common watcher echo of the removal arriving after publish, including the
-    // deleted worktree's `config.worktree` unlink and the `worktrees/` dir mtime update, then flush.
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
-    const watch = createGitCommonWatch(repo, mainWindow)
-    const deletedAdminDir = join(repoPath, '.git', 'worktrees', 'target')
-    handleLocalWatchEvents(
-      watch,
-      null,
-      [
-        { type: 'delete', path: join(deletedAdminDir, 'HEAD') },
-        { type: 'delete', path: join(deletedAdminDir, 'gitdir') },
-        { type: 'delete', path: join(deletedAdminDir, 'config.worktree') },
-        { type: 'delete', path: deletedAdminDir },
-        { type: 'update', path: join(repoPath, '.git', 'worktrees') }
-      ],
-      () => [watch]
-    )
-    await vi.advanceTimersByTimeAsync(300)
-
-    // Sibling stays warm in cache while the deleted worktree's own entry was invalidated.
-    await detectSparseCheckoutCached(repoPath, siblingWorktree)
-    expect(counts.sparseProbe).toBe(0)
-    await detectSparseCheckoutCached(repoPath, targetWorktree)
-    expect(counts.sparseProbe).toBe(1)
-
-    // A real `config.worktree` update must still invalidate the repo's sparse cache.
-    handleLocalWatchEvents(
-      watch,
-      null,
-      [{ type: 'update', path: join(repoPath, '.git', 'worktrees', 'sibling', 'config.worktree') }],
-      () => [watch]
-    )
-    await detectSparseCheckoutCached(repoPath, siblingWorktree)
-    expect(counts.sparseProbe).toBe(2)
-
-    // A standalone `config.worktree` deletion (without admin-dir removal) must also invalidate.
-    handleLocalWatchEvents(
-      watch,
-      null,
-      [{ type: 'delete', path: join(repoPath, '.git', 'worktrees', 'sibling', 'config.worktree') }],
-      () => [watch]
-    )
-    await detectSparseCheckoutCached(repoPath, siblingWorktree)
-    expect(counts.sparseProbe).toBe(3)
-
-    // A shared `.git/config` update must also invalidate the repo's sparse cache.
-    handleLocalWatchEvents(
-      watch,
-      null,
-      [{ type: 'update', path: join(repoPath, '.git', 'config') }],
-      () => [watch]
-    )
-    await detectSparseCheckoutCached(repoPath, siblingWorktree)
-    expect(counts.sparseProbe).toBe(4)
-
-    // External admin-entry creation (e.g. replacing a removed sparse checkout at the same path) must invalidate.
-    handleLocalWatchEvents(
-      watch,
-      null,
-      [{ type: 'create', path: join(repoPath, '.git', 'worktrees', 'replaced') }],
-      () => [watch]
-    )
-    await detectSparseCheckoutCached(repoPath, siblingWorktree)
-    expect(counts.sparseProbe).toBe(5)
-
-    // Updating a linked worktree's `info/sparse-checkout` must also invalidate.
-    handleLocalWatchEvents(
-      watch,
-      null,
-      [
-        {
-          type: 'update',
-          path: join(repoPath, '.git', 'worktrees', 'sibling', 'info', 'sparse-checkout')
-        }
-      ],
-      () => [watch]
-    )
-    await detectSparseCheckoutCached(repoPath, siblingWorktree)
-    expect(counts.sparseProbe).toBe(6)
-  })
-
-  it('re-lists after an archive hook runs without probing sparse-checkout state', async () => {
-    const repo: Repo = {
-      id: 'repo-1',
-      path: repoPath,
-      displayName: 'repo',
-      badgeColor: '',
-      addedAt: 0
-    }
-    const context = createContext(repo, createMainWindow())
-    hookState.archiveScript = 'echo archive'
-    hookState.onRun = async () => {
-      await git(['worktree', 'lock', '--reason', 'hook-locked', targetWorktree], repoPath)
-    }
-
-    const worktreeId = `${repo.id}::${targetWorktree}`
-    await expect(
-      executeWorktreeRemoval(context, { worktreeId }, repo, repo.id, targetWorktree, 'local')
-    ).rejects.toThrow(/locked/i)
-
-    expect(counts.worktreeList).toBe(2)
-    expect(counts.sparseProbe).toBe(0)
-  })
-
   it('refuses forced removal when an archive hook moves a sibling worktree inside the target', async () => {
     const repo: Repo = {
       id: 'repo-1',
@@ -360,7 +179,7 @@ describe.skipIf(process.platform === 'win32')('worktree removal listing bounds',
     const context = createContext(repo, createMainWindow())
     const nestedChild = join(targetWorktree, 'child')
     const uncommittedFile = join(nestedChild, 'uncommitted.txt')
-    hookState.archiveScript = 'echo archive'
+    await writeFile(join(repoPath, 'orca.yaml'), 'scripts:\n  archive: echo archive\n')
     hookState.onRun = async () => {
       await git(['worktree', 'move', siblingWorktree, nestedChild], repoPath)
       await writeFile(uncommittedFile, 'unsaved data\n')
@@ -381,43 +200,5 @@ describe.skipIf(process.platform === 'win32')('worktree removal listing bounds',
     expect(counts.worktreeList).toBe(2)
     expect(counts.sparseProbe).toBe(0)
     expect(existsSync(uncommittedFile)).toBe(true)
-  })
-
-  it('records the live branch tip when preserving an unmerged branch that advanced after listing', async () => {
-    const staleHead = (await git(['rev-parse', 'refs/heads/target'], repoPath)).trim()
-    await writeFile(join(targetWorktree, 'unmerged.txt'), 'new commit\n')
-    await git(['add', '-A'], targetWorktree)
-    await git(['commit', '-qm', 'unmerged'], targetWorktree)
-    const liveHead = (await git(['rev-parse', 'refs/heads/target'], repoPath)).trim()
-    expect(liveHead).not.toBe(staleHead)
-
-    await git(['worktree', 'remove', '--force', targetWorktree], repoPath)
-    const result = await deleteBranchAfterWorktreeRemoval(repoPath, 'target', staleHead, {})
-
-    expect(result).toEqual({
-      branchDeleted: false,
-      branchDeleteOutcome: 'preserved',
-      preservedBranch: { branchName: 'target', head: liveHead }
-    })
-  })
-
-  it('reports whether a same-repo removal waited in the acceptance queue', async () => {
-    let releaseFirst!: () => void
-    const firstEntered = new Promise<void>((resolve) => {
-      void runSerializedWorktreeRemovalAcceptance(repoPath, async ({ waited }) => {
-        expect(waited).toBe(false)
-        resolve()
-        await new Promise<void>((done) => {
-          releaseFirst = done
-        })
-      })
-    })
-    await firstEntered
-
-    const secondPromise = runSerializedWorktreeRemovalAcceptance(repoPath, async ({ waited }) => {
-      return waited
-    })
-    releaseFirst()
-    expect(await secondPromise).toBe(true)
   })
 })

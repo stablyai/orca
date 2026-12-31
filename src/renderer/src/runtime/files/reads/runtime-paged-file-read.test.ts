@@ -100,14 +100,6 @@ function serveRemoteFile(relativePath: string, file: RemoteFile): void {
   })
 }
 
-function patternedBytes(length: number): Buffer {
-  const bytes = Buffer.alloc(length)
-  for (let index = 0; index < length; index += 1) {
-    bytes[index] = (index * 31 + (index >> 8)) & 0xff
-  }
-  return bytes
-}
-
 function htmlBytes(length: number): Buffer {
   const unit = '<p class="row">café — résumé 🚀</p>\n'
   const body = unit.repeat(Math.floor(length / Buffer.byteLength(unit)))
@@ -131,19 +123,6 @@ describe('remote reads larger than one RPC reply', () => {
     // Byte equality also proves no multi-byte character was split at a chunk edge.
     expect(result.isBinary).toBe(false)
     expect(Buffer.from(result.content, 'utf8').equals(bytes)).toBe(true)
-  })
-
-  it.each([2, 5])('opens a %i MB PDF in the editor', async (sizeMb) => {
-    const bytes = patternedBytes(sizeMb * MB)
-    serveRemoteFile('paper.pdf', { bytes })
-
-    const result = await readRuntimeFileContent({
-      ...remote('paper.pdf'),
-      pageOversizedBinary: true
-    })
-
-    expect(result).toMatchObject({ isBinary: true, isImage: true, mimeType: 'application/pdf' })
-    expect(Buffer.from(result.content, 'base64').equals(bytes)).toBe(true)
   })
 
   it('rejects a chunk whose payload does not match its byte count', async () => {

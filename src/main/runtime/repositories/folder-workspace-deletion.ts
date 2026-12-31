@@ -1,4 +1,5 @@
 import { isRepoOnCatalogHost } from '../../../shared/execution-host/execution-host'
+import { holdsUnsavedText } from '../../../shared/workspace-session/repeated-editor-files'
 import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
 import { projectGroupHookOwner } from '../../../shared/workspace-setup/hooks/workspace-hook-owner'
 import type {
@@ -39,9 +40,7 @@ function hasUnsavedDraft(
   ownerKey: string
 ): boolean {
   return (store.getWorkspaceSessionHostIds?.() ?? []).some((hostId) =>
-    store
-      .getWorkspaceSession?.(hostId)
-      ?.openFilesByWorktree?.[ownerKey]?.some((file) => file.dirtyDraftContent !== undefined)
+    store.getWorkspaceSession?.(hostId)?.openFilesByWorktree?.[ownerKey]?.some(holdsUnsavedText)
   )
 }
 
@@ -119,9 +118,7 @@ export async function deleteFolderWorkspaceRow(
       if (!options.allowBotHome) {
         options.assertNoLiveChildWorker?.(worktreeId)
       }
-      const group = store
-        .getProjectGroups?.()
-        .find((entry) => entry.id === workspace.projectGroupId)
+      const group = store.getProjectGroups().find((entry) => entry.id === workspace.projectGroupId)
       const owner = group && projectGroupHookOwner(group)
       if (owner) {
         archiveHookOverride = await gateFolderWorkspaceRemovalOnArchiveHook({

@@ -29,6 +29,10 @@ export function registerBrowserRequestIpcBridge(unsubs: (() => void)[]): void {
     ])
     return { ...requests, ...activate }
   })
+  const createTab = handlers.bind(
+    (module, data: IpcEventPayload<UiApi['onRequestTabCreate']>, activeWorktreeId: string | null) =>
+      module.createRequestedBrowserTab(data, activeWorktreeId)
+  )
   const { ui, browser } = window.api
   unsubs.push(
     handlers.dispose,
@@ -37,11 +41,8 @@ export function registerBrowserRequestIpcBridge(unsubs: (() => void)[]): void {
         module.answerRemoteCliBrowserScope(data)
       )
     ),
-    ui.onRequestTabCreate(
-      handlers.bind((module, data: IpcEventPayload<UiApi['onRequestTabCreate']>) =>
-        module.createRequestedBrowserTab(data)
-      )
-    ),
+    // A request that names no workspace means the one on screen as it arrives, not once handlers load.
+    ui.onRequestTabCreate((data) => createTab(data, useAppStore.getState().activeWorktreeId)),
     ui.onRequestTabSetProfile(
       handlers.bind((module, data: IpcEventPayload<UiApi['onRequestTabSetProfile']>) =>
         module.setRequestedBrowserTabProfile(data)

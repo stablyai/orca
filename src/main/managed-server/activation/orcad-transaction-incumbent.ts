@@ -1,7 +1,8 @@
 import type { OrcadActivationLockControl } from './orcad-activation-lock'
+import type { OrcadManagedStopRequest } from '../../../shared/remote-runtime/orcad-lifecycle/orcad-stop-request'
+import { settleOrcadDecommissionStop } from '../lifecycle/orcad-decommission-stop'
 import type { OrcadSnapshotVerdict } from './orcad-activation-transaction'
 import type { OrcadCandidateProcess } from './orcad-foreground-candidate-process'
-import { orcadStopFreedTheHost } from '../install/orcad-remote-process-control'
 import {
   ORCAD_LAUNCHER_FILENAME,
   ORCAD_SERVER_ENTRY_FILENAME
@@ -34,6 +35,7 @@ import {
   resolveOrcadSlotIdentity,
   slotProvenStopped,
   stopOrcadSlot,
+  stopOrcadSlotKillingStuckBun,
   ORCAD_SLOT_STOP_WAIT_SECONDS,
   type OrcadSlotIdentity,
   type OrcadSlotOptions
@@ -75,18 +77,30 @@ export async function stopTransactionIncumbent(
   /** Called when the stop signalled a live process: that incumbent was serving and must be relaunched on rollback. */
   onSignalled?: () => void,
   /** The candidate slot, whose runtime can read owner records if the incumbent's broke. */
-  candidateDir?: string
+  candidateDir?: string,
+  managed?: { request: OrcadManagedStopRequest; stillFenced: () => boolean }
 ): Promise<{ reason: string; stopMayBeUnderway: boolean } | null> {
+  if (managed) {
+    const stop = await settleOrcadDecommissionStop(options, managed.request, managed.stillFenced)
+    if (stop.state === 'exited') {
+      onSignalled?.()
+      return null
+    }
+    if (stop.state === 'unsettled') {
+      lock.retain()
+    }
+    return { reason: stop.reason, stopMayBeUnderway: stop.state === 'unsettled' }
+  }
   const stopped = await stopOrcadSlot(options, incumbent.remoteDir, false)
   if (stopped === 'stopped') {
     onSignalled?.()
   }
-  if (orcadStopFreedTheHost(stopped)) {
+  if (stopped === 'stopped' || stopped === 'killed') {
     return null
   }
-  // No stop was sent: a slot that died before readiness (or exec) has no PID to agree with (#52171).
+  // Even matching PID and readiness files can predate the current data-root owner.
   if (
-    (stopped === 'unknown' || stopped === 'no-pid') &&
+    (stopped === 'already-exited' || stopped === 'unknown' || stopped === 'no-pid') &&
     (await slotProvenStopped(options, incumbent.remoteDir, candidateDir ? [candidateDir] : []))
   ) {
     return null
@@ -219,14 +233,19 @@ export async function restoreAfterRejectedCandidate(
           `if [ -e ${lockDir} ]; then echo UNKNOWN; fi`
         )
       })()
-  const blockedSlotCleared = async (): Promise<string> => {
+  const blockedSlotCleared = async (candidateAnswers = true): Promise<string> => {
     const cleanOptions = withoutAbortSignal(options)
     const liveness = parseOrcadLiveness(await execOrcadRemote(cleanOptions, blockedProbeCommand))
     if (!orcadLivenessProvenExited(liveness)) {
       return liveness.toLowerCase()
     }
     const fallbackDirs = input.incumbent ? [input.incumbent.remoteDir] : []
-    const cleared = await slotProvenStopped(cleanOptions, launchedDir, fallbackDirs)
+    const cleared = await slotProvenStopped(
+      cleanOptions,
+      launchedDir,
+      fallbackDirs,
+      candidateAnswers
+    )
     if (!cleared) {
       return 'data-root-held'
     }
@@ -240,16 +259,20 @@ export async function restoreAfterRejectedCandidate(
     (isWindowsRemoteHost(options.host) || launchSpawnedPid != null)
   const rawStopped = !canStopVerifiedCandidate
     ? await blockedSlotCleared().catch((error: unknown) => `unverifiable: ${errorMessage(error)}`)
-    : await stopOrcadSlot(
+    : await stopOrcadSlotKillingStuckBun(
         withoutAbortSignal(options),
         launchedDir,
-        true,
         launchSpawnedPid ?? undefined
       ).catch((error: unknown) => `unverifiable: ${errorMessage(error)}`)
   const stopped =
     canStopVerifiedCandidate &&
-    (rawStopped === 'stopped' || rawStopped === 'no-pid' || rawStopped === 'already-exited')
-      ? await blockedSlotCleared().catch((error: unknown) => `unverifiable: ${errorMessage(error)}`)
+    (rawStopped === 'stopped' ||
+      rawStopped === 'killed' ||
+      rawStopped === 'no-pid' ||
+      rawStopped === 'already-exited')
+      ? await blockedSlotCleared(rawStopped !== 'killed').catch(
+          (error: unknown) => `unverifiable: ${errorMessage(error)}`
+        )
       : rawStopped
   if (stopped !== 'stopped' && stopped !== 'already-exited') {
     lock.retain()

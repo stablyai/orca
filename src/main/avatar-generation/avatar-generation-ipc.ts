@@ -52,6 +52,11 @@ export function registerAvatarGenerationHandlers(
     const prepared = await prepareLocalCommitMessageAgentEnv(agent, agentEnvironment())
     return prepared.ok ? prepared.env : null
   }
+  const antigravitySignIn = async (env: NodeJS.ProcessEnv | undefined) =>
+    (await import('./antigravity-avatar-sign-in')).antigravityAvatarSignIn(env)
+  // Windows share a check still running; its answer is never kept.
+  let pickerSignIn: ReturnType<typeof antigravitySignIn> | null = null
+  let signOutsSeen = 0
   const capability = (allowSignedOutRefresh = false): Promise<AvatarGenerationCapability> => {
     const age = cached ? Date.now() - cached.at : Infinity
     if (
@@ -82,6 +87,7 @@ export function registerAvatarGenerationHandlers(
 
   if (ipc === ipcMain) {
     ipcMain.removeHandler('avatarGeneration:capability')
+    ipcMain.removeHandler('avatarGeneration:antigravitySignIn')
     ipcMain.removeHandler('avatarGeneration:generate')
     ipcMain.removeHandler('avatarGeneration:cancel')
   }
@@ -91,6 +97,14 @@ export function registerAvatarGenerationHandlers(
       return { agents: [] } satisfies AvatarGenerationCapability
     })
   )
+  ipc.handle('avatarGeneration:antigravitySignIn', () => {
+    pickerSignIn ??= envFor('antigravity')
+      .then((env) => (env === null ? 'ready' : antigravitySignIn(env)))
+      .finally(() => {
+        pickerSignIn = null
+      })
+    return pickerSignIn
+  })
 
   ipc.handle(
     'avatarGeneration:generate',
@@ -100,6 +114,7 @@ export function registerAvatarGenerationHandlers(
       runs.get(requestId)?.abort()
       const controller = new AbortController()
       runs.set(requestId, controller)
+      const signOutsBefore = signOutsSeen
       const releaseOwner = abortWhenOwnerDocumentEnds(event.sender, controller)
       // The picker offers only agents the probe found; a stale pick is refused, not swapped.
       const found = (await capability().catch(() => null))?.agents.find(
@@ -125,6 +140,19 @@ export function registerAvatarGenerationHandlers(
         if (env === null) {
           return { ok: false, error: 'failed', agent }
         }
+        if (agent === 'antigravity') {
+          const signIn = await antigravitySignIn(env)
+          if (controller.signal.aborted) {
+            return { ok: false, error: 'canceled', agent }
+          }
+          if (signIn === 'signed-out') {
+            signOutsSeen += 1
+          }
+          // One seen by another check or run since this was asked counts too, whatever this check says.
+          if (signOutsSeen !== signOutsBefore) {
+            return { ok: false, error: 'signed-out', agent }
+          }
+        }
         const prompt = avatarGenerationPrompt(description)
         const outcome = await runAvatarImageAgent({
           agent,
@@ -140,6 +168,7 @@ export function registerAvatarGenerationHandlers(
         }
         if (outcome.error === 'signed-out') {
           cached = null
+          signOutsSeen += agent === 'antigravity' ? 1 : 0
         }
         return { ok: false, error: outcome.error, agent }
       } finally {

@@ -42,7 +42,7 @@ afterEach(() => {
   }
 })
 
-describe('terminal pane account registry and replay dedupe (D5)', () => {
+describe('terminal pane account registry and replay dedupe', () => {
   it('persists account identity across restart, preserves null vs unknown, and rejects reused PTY or foreign invocation', async () => {
     tempDir = mkdtempSync(join(tmpdir(), 'orca-d5-pane-'))
     recordTerminalPaneAccount('pty-1', {
@@ -88,13 +88,19 @@ describe('terminal pane account registry and replay dedupe (D5)', () => {
     for (const mismatch of [
       { incarnationId: 'inc-reused' },
       { launchTokenHash: 'hash-foreign' },
-      { sessionId: 'sess-foreign' }
+      { incarnationId: 'inc-reused', sessionId: 'sess-foreign' },
+      { launchTokenHash: 'hash-foreign', sessionId: 'sess-foreign' }
     ]) {
       expect(matchTerminalPaneAccount(record, { ...identity, ...mismatch })).toEqual({
         matched: false,
         hasRecord: true
       })
     }
+    expect(matchTerminalPaneAccount(record, { ...identity, sessionId: 'sess-next' })).toEqual({
+      matched: false,
+      hasRecord: true,
+      sameTerminal: { accountId: null }
+    })
 
     // Teardown clears persisted record.
     forgetTerminalPaneAccount('pty-1')

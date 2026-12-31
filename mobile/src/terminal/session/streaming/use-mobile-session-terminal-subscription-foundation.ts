@@ -6,8 +6,33 @@ import type { MobileDisplayMode } from '../mobile-terminal-model'
 import * as streamSub from './mobile-terminal-stream-subscribe'
 import { TerminalResumeState } from './terminal-stream-resume'
 
+type MobileSessionTerminalSubscriptionFoundationScope = Pick<
+  MobileSessionNativeChatDictationModel,
+  | 'hostId'
+  | 'worktreeId'
+  | 'setCoveredStreamRevision'
+  | 'setTerminalKeyboardMetrics'
+  | 'terminalCwdRef'
+  | 'terminalRefs'
+  | 'terminalUnsubsRef'
+  | 'subscribingHandlesRef'
+  | 'explicitOpenHandlesRef'
+  | 'leaseOnlyHandlesRef'
+  | 'initializedHandlesRef'
+  | 'terminalDiagnosticsRef'
+  | 'viewportResubscribeBudgetRef'
+  | 'webReadyHandlesRef'
+  | 'activeHandleRef'
+  | 'subscribeSeqRef'
+  | 'layoutSeqRef'
+  | 'nativeChatInputLeaseReadyRef'
+  | 'clearNativeChatInputLease'
+  | 'visibleTerminalHandlesRef'
+  | 'pendingSelectionRef'
+>
+
 export function useMobileSessionTerminalSubscriptionFoundation(
-  scope: MobileSessionNativeChatDictationModel
+  scope: MobileSessionTerminalSubscriptionFoundationScope
 ) {
   const {
     hostId,

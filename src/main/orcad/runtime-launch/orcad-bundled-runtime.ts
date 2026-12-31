@@ -25,10 +25,8 @@ export function resolveBundledOrcadRuntime(directory: string): string | null {
   if (!hasMarker && isBunCompiledExecutable()) {
     return join(directory, orcadStandaloneExecutable(process.platform))
   }
-  if (!hasMarker && !hasTarget) {
-    if (!existsSync(join(directory, ORCAD_VERSION_FILENAME))) {
-      return null
-    }
+  if (!hasMarker && !hasTarget && !existsSync(join(directory, ORCAD_VERSION_FILENAME))) {
+    return null
   }
   if (!hasTarget) {
     throw new OrcadBundledRuntimeError('The bundled Orca runtime target is missing')

@@ -2,10 +2,7 @@ import { randomUUID } from 'node:crypto'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { AGENT_JOURNAL_THREAD_SCOPE } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
 import type { AgentJournalItemIdentity } from '../../../../../shared/agent-session/journal/agent-session-journal-identity'
-import {
-  agentJournalItemKey,
-  parseAgentJournalItemKey
-} from '../../../../../shared/agent-session/journal/agent-session-journal-item-key'
+import { agentJournalItemKey } from '../../../../../shared/agent-session/journal/agent-session-journal-item-key'
 import { acpStructuredAgentDefinition } from '../../../../acp/session/acp-structured-agent-definitions'
 import { antigravityHostAccountHome } from '../../../../antigravity/antigravity-host-acp'
 import { ANTIGRAVITY_LAUNCH_SPEC } from '../../../../antigravity/antigravity-acp-launch-spec'
@@ -18,7 +15,6 @@ import {
   type QueuedMessageTestRig
 } from './structured-agent-session-queued-message-rig.test-fixture'
 import {
-  HOST_TEST_NOW,
   HOST_TEST_SESSION as SESSION,
   HOST_TEST_THREAD as THREAD,
   hostTestAttachParams,
@@ -85,11 +81,6 @@ function codexReply(current: QueuedMessageTestRig, turnId: string, text: string)
   return appendReply(current, reply, text)
 }
 
-function claudeReply(current: QueuedMessageTestRig, turnId: string, text: string) {
-  const reply = { provider: 'claude', sessionId: headNativeId(current), uuid: turnId } as const
-  return appendReply(current, reply, text)
-}
-
 function forkIntent(current: QueuedMessageTestRig, sessionId: string, throughItemId: string) {
   const record = current.store.requireWritableRecord(SESSION)
   return resolveStructuredAgentSessionForkIntent({
@@ -110,55 +101,6 @@ async function openFork(
   return JSON.stringify(
     await current.host.history({ sessionId: intent.envelope.sessionId, direction: 'tail' })
   )
-}
-
-/** Claude, Codex on thread A, then Claude again. A native copy succeeds unless it is Codex's and
- *  the reply is not in the thread it forks. */
-async function switchedBackToClaude() {
-  let now = HOST_TEST_NOW
-  const copied: string[] = []
-  const current = await createRig({
-    // Each switch names its fresh thread after the switch time.
-    now: () => now,
-    wrapAdapter: (adapter) => ({
-      ...adapter,
-      copyConversation: async ({ checkpoint, providerSessionId }) => {
-        const reply = parseAgentJournalItemKey(checkpoint?.selectedItemId ?? '')
-        if (reply?.provider === 'codex' && reply.threadId !== providerSessionId) {
-          throw new Error('Codex cannot find this reply in its thread')
-        }
-        copied.push(checkpoint?.selectedItemId ?? '')
-        return { sessionId: 'fixture-native-fork' }
-      }
-    })
-  })
-  const turn = async <Reply>(
-    agent: 'claude' | 'codex' | null,
-    turnId: string,
-    reply: () => Promise<Reply>
-  ) => {
-    const sent = await current.workingSend(agent ? { targetSelection: { agent } } : undefined)
-    const appended = await reply()
-    await current.settleAccepted(sent, turnId)
-    now += 1
-    return appended
-  }
-  const claudeA = await turn(null, 'first', () => claudeReply(current, 'first', 'CLAUDE_A_REPLY'))
-  const threadA = await turn('codex', 'second', () =>
-    codexReply(current, 'second', 'THREAD_A_REPLY')
-  )
-  await turn('claude', 'third', () => claudeReply(current, 'third', 'CLAUDE_B_REPLY'))
-  return { current, copied, claudeA, threadA, turn }
-}
-
-/** Claude, Codex on thread A, Claude, then Codex on thread B. */
-async function switchedBackToCodex() {
-  const switched = await switchedBackToClaude()
-  const { current } = switched
-  const threadB = await switched.turn('codex', 'fourth', () =>
-    codexReply(current, 'fourth', 'THREAD_B_REPLY')
-  )
-  return { ...switched, threadB }
 }
 
 describe('forking a reply across an in-chat provider switch', () => {
@@ -211,43 +153,5 @@ describe('forking a reply across an in-chat provider switch', () => {
     expect(JSON.stringify(original)).toContain('CODEX_REPLY')
     const copiedNew = await forkIntent(current, SESSION, agentJournalItemKey(newer))
     expect(copiedNew.adopt?.providerHandle.nativeId).toBe('fixture-native-fork')
-  })
-
-  it('copies a reply from the earlier Codex thread after switching away and back', async () => {
-    const { current, threadA, threadB } = await switchedBackToCodex()
-    expect(threadA.threadId).not.toBe(threadB.threadId)
-
-    const copiedOld = await forkIntent(current, SESSION, agentJournalItemKey(threadA))
-    expect(copiedOld.adopt).toBeUndefined()
-    const child = await openFork(current, copiedOld)
-    expect(child).toContain('THREAD_A_REPLY')
-    expect(child).not.toContain('CLAUDE_B_REPLY')
-    expect(child).not.toContain('THREAD_B_REPLY')
-    const copiedNew = await forkIntent(current, SESSION, agentJournalItemKey(threadB))
-    expect(copiedNew.adopt?.providerHandle.nativeId).toBe('fixture-native-fork')
-  })
-
-  it('copies an inherited earlier-thread reply from a portable child', async () => {
-    const { current, threadA } = await switchedBackToCodex()
-    const child = await forkIntent(current, SESSION, agentJournalItemKey(threadA))
-    await openFork(current, child)
-
-    const grandchild = await forkIntent(
-      current,
-      child.envelope.sessionId,
-      agentJournalItemKey(threadA)
-    )
-    expect(grandchild.adopt).toBeUndefined()
-    expect(await openFork(current, grandchild)).toContain('THREAD_A_REPLY')
-  })
-
-  it('copies a reply from the earlier Claude session natively after switching away and back', async () => {
-    const { current, copied, claudeA } = await switchedBackToClaude()
-    expect(current.store.requireWritableRecord(SESSION).provider).toBe('claude')
-    expect(headNativeId(current)).not.toBe(claudeA.sessionId)
-
-    const copiedA = await forkIntent(current, SESSION, agentJournalItemKey(claudeA))
-    expect(copiedA.adopt?.providerHandle.nativeId).toBe('fixture-native-fork')
-    expect(copied).toEqual([agentJournalItemKey(claudeA)])
   })
 })

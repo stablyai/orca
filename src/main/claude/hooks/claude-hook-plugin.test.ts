@@ -1,6 +1,14 @@
-import { describe, expect, it } from 'vitest'
+import type * as NodeOs from 'node:os'
+import { describe, expect, it, vi } from 'vitest'
 import { CLAUDE_MANAGED_HOOK_COMMAND_PATTERN } from '../../../shared/agent-hook-listener/providers/claude/claude-hook-plugin'
 import { wrapWindowsDirectCmdHookCommand } from '../../agent-hooks/installation/commands/windows-direct-cmd-hook-command'
+
+const { homedirMock } = vi.hoisted(() => ({ homedirMock: vi.fn<() => string>() }))
+
+vi.mock('node:os', async () => {
+  const actual = await vi.importActual<typeof NodeOs>('node:os')
+  return { ...actual, homedir: homedirMock }
+})
 import { getRemoteManagedEventCommand, getWindowsManagedLifecycleHook } from './hook-settings'
 
 // The pane's claude shell function greps settings.json text with this pattern so it never loads Orca's hooks twice.

@@ -24,6 +24,7 @@ const ENTRY_POINTS = [
   'config/scripts/development/setup/install-dev-cli.mjs',
   'config/scripts/development/launch/orca-dev.mjs',
   'config/scripts/runtime-verification/daemon-lifecycle/runtime-serve-terminal-smoke.mjs',
+  'config/scripts/runtime-verification/packaged-main/smoke-helper-entries.mjs',
   'config/scripts/orcad-distribution/qualification/orcad-terminal-smoke-change-scope.mjs'
 ]
 

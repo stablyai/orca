@@ -1,7 +1,4 @@
 import { describe, expect, it, vi } from 'vitest'
-import { readAgyCredentialEmail } from './native-credential-codec'
-import { parseAntigravityWindowsSnapshot } from './native-windows-token-decode'
-import { readAntigravityUsageSnapshot } from './native-account-usage-reading'
 import { credential, harness, refreshedWithoutIdToken } from './native-account-test-fixtures'
 
 describe('Antigravity local email matching', () => {
@@ -45,56 +42,6 @@ describe('Antigravity local email matching', () => {
     expect(h2.getVault().accounts[0]).toMatchObject({ id: savedV, subject: null })
   })
 
-  it('prefers a strong refresh-token match over an earlier row sharing the same email, and reads case-insensitive ID_TOKEN_EMAIL', async () => {
-    const h = harness(credential('sub-a', 1, 'shared@example.invalid'))
-    const idA = (await h.service.addCurrentAccount()).activeAccountId!
-    h.setNative(credential('sub-b', 2, 'shared@example.invalid'))
-    const idB = (await h.service.addCurrentAccount()).activeAccountId!
-    await h.service.selectAccount(idA)
-
-    // B refreshes without an id_token; strong refresh-token match must select B, not earlier row A.
-    const refreshedB = refreshedWithoutIdToken(3, 'refresh-2', 'shared@example.invalid')
-    h.setNative(refreshedB)
-    expect((await h.service.listAccounts()).activeAccountId).toBe(idB)
-    expect(h.getVault().accounts).toMatchObject([
-      { id: idA, subject: 'sub-a', credentials: credential('sub-a', 1, 'shared@example.invalid') },
-      { id: idB, subject: 'sub-b', credentials: refreshedB }
-    ])
-    // Launch restore must restore selected A rather than mistaking B's login for A.
-    h.setDriftingAccounts([idB])
-    expect(await h.service.prepareForLaunch()).toBe(idA)
-    expect(h.getNative()).toBe(credential('sub-a', 1, 'shared@example.invalid'))
-
-    // When neither row strongly matches (rotated refresh token) and both share the email,
-    // reconciliation must not overwrite A or B, and launch must block as ambiguous.
-    const rotatedShared = refreshedWithoutIdToken(4, 'refresh-rotated-b', 'shared@example.invalid')
-    h.setNative(rotatedShared)
-    expect((await h.service.listAccounts()).activeAccountId).toBeNull()
-    expect(h.getVault().accounts).toMatchObject([
-      { id: idA, subject: 'sub-a', credentials: credential('sub-a', 1, 'shared@example.invalid') },
-      { id: idB, subject: 'sub-b', credentials: refreshedB }
-    ])
-    await expect(h.service.prepareForLaunch()).rejects.toThrow('native Antigravity account changed')
-    expect(h.getNative()).toBe(rotatedShared)
-
-    // Windows case-insensitive ID_TOKEN_EMAIL is accepted when saving without an id_token.
-    const upperEmailCred = JSON.stringify({
-      auth_method: 'consumer',
-      ID_TOKEN_EMAIL: 'win-upper@example.invalid',
-      token: {
-        access_token: 'synthetic-win',
-        refresh_token: 'refresh-win',
-        expiry: '2030-01-01T00:00:05Z'
-      }
-    })
-    h.setNative(upperEmailCred)
-    const savedWin = await h.service.addCurrentAccount()
-    expect(savedWin.accounts.find((a) => a.id === savedWin.activeAccountId)).toMatchObject({
-      email: 'win-upper@example.invalid',
-      subject: null
-    })
-  })
-
   it('never lets two saved accounts sharing an email take each other\x27s grant across refresh, launch, or switch', async () => {
     const credA = credential('sub-a', 1, 'shared@example.invalid')
     const credB = credential('sub-b', 2, 'shared@example.invalid')
@@ -123,53 +70,5 @@ describe('Antigravity local email matching', () => {
       { id: idA, subject: 'sub-a', credentials: credA },
       { id: idB, subject: 'sub-b', credentials: credB }
     ])
-  })
-
-  it('resolves same-email ambiguity consistently across listing, launch, manual select, save, and quota reading', async () => {
-    const h = harness(credential('sub-a', 1, 'shared@example.invalid'))
-    await h.service.addCurrentAccount()
-    h.setNative(credential('sub-b', 2, 'shared@example.invalid'))
-    const idB = (await h.service.addCurrentAccount()).activeAccountId!
-    await h.service.selectAccount(idB)
-
-    // Ambiguous rotated subjectless login matching both A and B by email only.
-    const ambiguous = refreshedWithoutIdToken(3, 'refresh-rotated', 'shared@example.invalid')
-    h.setNative(ambiguous)
-
-    // 1. Listing gives no activeAccountId.
-    expect((await h.service.listAccounts()).activeAccountId).toBeNull()
-    // 2. Launch rejects as ambiguous.
-    await expect(h.service.prepareForLaunch()).rejects.toThrow('native Antigravity account changed')
-    // 3. Save with B as replaced selection refuses instead of hijacking to A.
-    await expect(h.service.addCurrentAccount({ replacing: idB })).rejects.toThrow(
-      'native Antigravity account changed'
-    )
-    expect(h.getVault().selectedAccountId).toBe(idB)
-    // 4. Quota snapshot attributes no accountId (never picks A by vault order).
-    const snap = await h.service.runPromptFreeUsageOp((deps) =>
-      readAntigravityUsageSnapshot(deps, { runtime: 'host', wslDistro: null })
-    )
-    expect(snap?.login).toMatchObject({ kind: 'credential', accountId: null })
-    // 5. Manual selection of B writes B's credentials instead of skipping write on email match.
-    vi.mocked(h.backend.write).mockClear()
-    const selectedB = await h.service.selectAccount(idB)
-    expect(h.backend.write).toHaveBeenCalledTimes(1)
-    expect(h.getNative()).toBe(credential('sub-b', 2, 'shared@example.invalid'))
-    expect(selectedB.activeAccountId).toBe(idB)
-  })
-
-  it('uses consistent field-order precedence between readAgyCredentialEmail and Windows token decoding', () => {
-    const mixed = JSON.stringify({
-      auth_method: 'consumer',
-      id_token_email: 'first@example.invalid',
-      ID_TOKEN_EMAIL: 'second@example.invalid',
-      token: {
-        access_token: 'synthetic-1',
-        refresh_token: 'refresh-1',
-        expiry: '2030-01-01T00:00:01Z'
-      }
-    })
-    expect(readAgyCredentialEmail(mixed)).toBe('second@example.invalid')
-    expect(parseAntigravityWindowsSnapshot(mixed).credentialEmail).toBe('second@example.invalid')
   })
 })

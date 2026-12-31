@@ -3,6 +3,7 @@ import {
   type SleepingAgentSessionRecord
 } from '../../../../../../shared/agent-session/lifecycle/agent-session-resume'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
+import type { PaneSessionBase } from '../pane-session-field-groups'
 import type { ColdRestoreAgentResumeStartup, PendingStartupCommand } from './fresh-spawn-types'
 
 export function isColdRestoreStartup(
@@ -19,7 +20,7 @@ export function isColdRestoreStartup(
 
 /** Keeps an existing pane resumable until the agent reports its identity again. */
 export function paneResumeRecord(
-  session: ConnectPanePtySession,
+  session: PaneSessionBase & Pick<ConnectPanePtySession, 'paneStartup'>,
   startupOverride: PendingStartupCommand | null | undefined
 ): SleepingAgentSessionRecord | null {
   const coldRestore = isColdRestoreStartup(startupOverride) ? startupOverride : null

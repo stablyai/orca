@@ -12,7 +12,7 @@ import {
 import type Database from '../../../sqlite/sync-database'
 import type { RetiredAgentSessionClaimKey } from './agent-session-store-state'
 
-export type PersistedTestAgentSessionStore = {
+type PersistedTestAgentSessionStore = {
   /** Every record row as stored, including one this build cannot read. */
   records: Record<string, PersistedAgentSessionRecord>
   operations: Record<string, AgentSessionOperationRow>
@@ -87,7 +87,7 @@ function writePersisted(db: Database.Database, persisted: PersistedTestAgentSess
 }
 
 /** Accept live fixtures or raw rows, whose handles already use persisted form. */
-export function storedTestAgentSessionRecord(
+function storedTestAgentSessionRecord(
   record: AgentSessionRecord | PersistedAgentSessionRecord
 ): PersistedAgentSessionRecord {
   return {
@@ -175,21 +175,4 @@ function readPersisted(db: Database.Database): PersistedTestAgentSessionStore {
       .map((row) => ({ tabId: String(row.tab_id), sessionId: String(row.session_id) }))
   }
   return persisted
-}
-
-/** Compare committed text to prove a value/action never changed disk state. */
-export async function readPersistedTestAgentSessionStoreText(
-  stateDirectory: string
-): Promise<string> {
-  return JSON.stringify(await readPersistedTestAgentSessionStore(stateDirectory))
-}
-
-/** Simulate older-build or disk changes outside the open store. */
-export async function editPersistedTestAgentSessionStore(
-  stateDirectory: string,
-  edit: (persisted: PersistedTestAgentSessionStore) => void
-): Promise<void> {
-  const persisted = await readPersistedTestAgentSessionStore(stateDirectory)
-  edit(persisted)
-  await withTestAgentSessionDatabase(stateDirectory, (db) => writePersisted(db, persisted))
 }

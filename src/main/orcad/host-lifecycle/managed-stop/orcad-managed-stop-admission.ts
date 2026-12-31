@@ -1,4 +1,5 @@
 import type { OrcadManagedStopRequest } from '../../../../shared/remote-runtime/orcad-lifecycle/orcad-stop-request'
+import { errorMessage } from '../../../../shared/errors/error-message'
 import { persistOrcadDaemonRetirementRecord } from './orcad-completed-stop-receipt'
 import type { OrcadDaemonRetirement } from '../../daemon/orcad-daemon-retirement'
 import { stopOrcadAutomationScheduler } from '../../host-runtime/orcad-automations'
@@ -31,7 +32,7 @@ export async function prepareOrcadManagedStop(
   const outcome = await retire(signal).catch((error: unknown): OrcadDaemonRetirement => ({
     retirement: 'unverifiable',
     liveSessions: null,
-    reason: `Retirement failed: ${error instanceof Error ? error.message : String(error)}`
+    reason: `Retirement failed: ${errorMessage(error)}`
   }))
   // Late completion after the bounded prepare budget elapsed must not write stale receipts.
   if (signal?.aborted) {

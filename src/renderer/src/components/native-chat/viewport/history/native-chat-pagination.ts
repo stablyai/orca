@@ -22,6 +22,15 @@ export function hasMoreNativeChatHistory(returnedCount: number, requestedLimit: 
   return returnedCount >= requestedLimit
 }
 
+/** Rows on screen: the base plus the live rows past it, which overlap. */
+export function nativeChatHeldRowCount(
+  base: readonly NativeChatMessage[],
+  liveTail: readonly NativeChatMessage[]
+): number {
+  const overlap = base.findIndex((message) => message.id === liveTail[0]?.id)
+  return Math.max(base.length, liveTail.length + Math.max(overlap, 0))
+}
+
 /** JSONL rows page by record byte start; OpenCode-family routes keep the full reread and its existing depth limits. */
 export function nativeChatHistoryCursor(
   agent: AgentType,

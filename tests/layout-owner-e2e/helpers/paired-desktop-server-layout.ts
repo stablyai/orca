@@ -1,4 +1,4 @@
-// Compare the server’s authoritative workspace layout to the tree its paired desktop actually draws (H5b, H5c).
+// Compare the server’s authoritative workspace layout to the tree its paired desktop actually draws.
 import type { Page } from '@stablyai/playwright-test'
 import { pairedRuntimeConnectionFromOffer } from '../../../src/shared/remote-runtime/pairing/paired-runtime-connection'
 import { decodePairingOffer } from '../../../src/shared/remote-runtime/pairing/pairing'

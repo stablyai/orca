@@ -1,7 +1,7 @@
 import { translate } from '@/i18n/i18n'
 import { hasRuntimeRpcErrorCode } from '../../../../../../shared/remote-runtime/rpc/runtime-rpc-error-code'
 import { captureRuntimeEnvironmentRequestRevision } from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
-import type { BrowserSlice, BrowserSliceGet, BrowserSliceSet } from '../browser-slice-contract'
+import type { BrowserSlice } from '../browser-slice-contract'
 import type { BrowserCookieImportResult } from '../../../../../../shared/browser/workspaces/browser-workspace-types'
 import type { BrowserProfileImportFromBrowserResult } from '../../../../../../shared/browser/runtime/runtime-browser-contracts'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
@@ -20,6 +20,7 @@ import {
 import { parseExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import { clearPairedServerProfileCookies } from './browser-paired-server-cookie-clear'
 import { notifyCookieRefreshSourcesChanged } from '@/lib/browser/cookies/browser-cookie-refresh-events'
+import type { AppStoreGet, AppStoreSet } from '../../../types'
 
 /** Chosen sites use their own method, so a server too old to scope refuses instead of importing all. */
 async function importOnServer(
@@ -50,8 +51,8 @@ async function importOnServer(
 }
 
 export function createBrowserCookieImportActions(
-  set: BrowserSliceSet,
-  get: BrowserSliceGet
+  set: AppStoreSet,
+  get: AppStoreGet
 ): Pick<BrowserSlice, 'importCookiesFromBrowser' | 'clearBrowserProfileCookies'> {
   return {
     importCookiesFromBrowser: async (

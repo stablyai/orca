@@ -26,6 +26,7 @@ export const PAIRED_DESKTOP_METHODS = [
   'pairing.provisionRelay',
   'pairing.registerDeviceKey',
   'pairing.exchangeTicket',
+  'pairing.renewPhonePass',
   // The agents shared with this computer's account, and the phone's own key to each.
   SHARED_BOTS_PHONE_LIST_METHOD,
   SHARED_BOTS_PHONE_PROVISION_METHOD,
@@ -73,6 +74,8 @@ export const PAIRED_DESKTOP_METHODS = [
   'artifacts.mobileList',
   'accounts.renameClaude',
   'accounts.renameCodex',
+  'accounts.usageLimitedAgents',
+  'accounts.continueLimitedAgents',
   'accounts.selectClaude',
   'accounts.selectCodex',
   'accounts.selectCodexForTarget',

@@ -24,6 +24,8 @@ export type BrowserAgentPresenceApi = {
   onScreencastViewportApplied?: (
     callback: (data: BrowserScreencastHostViewportEvent) => void
   ) => () => void
+  reportHostDevicePixelRatio?: (ratio: number) => void
+  reportScreencastFitScale?: (guestId: number, scale: number) => void
   screencastViewportReady?: (token: string) => void
   /** Main says, once per SSH host, that the host started controlling a browser tab. */
   onRemoteHostControlNotice?: (

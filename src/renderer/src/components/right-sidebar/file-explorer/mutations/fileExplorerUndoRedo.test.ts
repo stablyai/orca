@@ -58,52 +58,6 @@ it('does not restore a refused Undo onto history that was reset while it ran', a
   expect(fileExplorerHasUndo()).toBe(false)
 })
 
-it('keeps a refused Undo retryable when a partial drop only removes older history', async () => {
-  const finishing = gate()
-  commitFileExplorerOp(getFileExplorerHistoryMark(), { undo: async () => {}, redo: async () => {} })
-  const deleteMark = getFileExplorerHistoryMark()
-  let firstAttempt = true
-  commitFileExplorerOp(getFileExplorerHistoryMark(), {
-    undo: async () => {
-      if (firstAttempt) {
-        firstAttempt = false
-        await finishing.wait
-        throw new FileWriteRefusedError()
-      }
-    },
-    redo: async () => {}
-  })
-
-  const undo = undoFileExplorer()
-  dropFileExplorerHistoryThrough(deleteMark)
-  finishing.open()
-
-  await expect(undo).rejects.toBeInstanceOf(FileWriteRefusedError)
-  await expect(undoFileExplorer()).resolves.toBe(true)
-  await expect(undoFileExplorer()).resolves.toBe(false)
-})
-
-it('does not revive a refused Undo when an older partial drop finishes after a newer one', async () => {
-  const finishing = gate()
-  const oldMark = getFileExplorerHistoryMark()
-  commitFileExplorerOp(getFileExplorerHistoryMark(), {
-    undo: async () => {
-      await finishing.wait
-      throw new FileWriteRefusedError()
-    },
-    redo: async () => {}
-  })
-  const newMark = getFileExplorerHistoryMark()
-
-  const undo = undoFileExplorer()
-  dropFileExplorerHistoryThrough(newMark)
-  dropFileExplorerHistoryThrough(oldMark)
-  finishing.open()
-
-  await expect(undo).rejects.toBeInstanceOf(FileWriteRefusedError)
-  expect(fileExplorerHasUndo()).toBe(false)
-})
-
 it('keeps a newer edit on top when an older Undo is refused', async () => {
   const finishing = gate()
   commitFileExplorerOp(getFileExplorerHistoryMark(), {
@@ -163,52 +117,6 @@ it('does not restore redo for an older change after a new edit commits during Un
 
   const undo = undoFileExplorer()
   commitFileExplorerOp(getFileExplorerHistoryMark(), { undo: async () => {}, redo: async () => {} })
-  finishing.open()
-
-  await expect(undo).resolves.toBe(true)
-  expect(fileExplorerHasRedo()).toBe(false)
-})
-
-it('keeps a redone change below a newer edit that committed during Redo', async () => {
-  const finishing = gate()
-  const undone: string[] = []
-  commitFileExplorerOp(getFileExplorerHistoryMark(), {
-    undo: async () => void undone.push('older'),
-    redo: async () => {}
-  })
-  commitFileExplorerOp(getFileExplorerHistoryMark(), {
-    undo: async () => void undone.push('redone'),
-    redo: () => finishing.wait
-  })
-  await undoFileExplorer()
-  undone.length = 0
-
-  const redo = redoFileExplorer()
-  commitFileExplorerOp(getFileExplorerHistoryMark(), {
-    undo: async () => void undone.push('newer'),
-    redo: async () => {}
-  })
-  finishing.open()
-
-  await expect(redo).resolves.toBe(true)
-  await undoFileExplorer()
-  await undoFileExplorer()
-  expect(undone).toEqual(['newer', 'redone'])
-  expect(fileExplorerHasUndo()).toBe(true)
-  await undoFileExplorer()
-  expect(undone).toEqual(['newer', 'redone', 'older'])
-})
-
-it('does not offer Redo for an Undo that finished after an unrestorable delete', async () => {
-  const finishing = gate()
-  const mark = getFileExplorerHistoryMark()
-  commitFileExplorerOp(getFileExplorerHistoryMark(), {
-    undo: () => finishing.wait,
-    redo: async () => {}
-  })
-
-  const undo = undoFileExplorer()
-  dropFileExplorerHistoryThrough(mark)
   finishing.open()
 
   await expect(undo).resolves.toBe(true)

@@ -14,6 +14,8 @@ export type SpeechServiceFactories = {
   createModelManager(customModelsDir: string | undefined): ModelManager
   /** `gpuEnabled` reads the user's Voice setting at each recognizer start. */
   createSttService(models: ModelManager, gpuEnabled: () => boolean): SttService
+  /** The system locale the host's menus use, which decides how Auto-detect writes Chinese. */
+  getSystemLocale?: () => string
 }
 
 let factories: SpeechServiceFactories | null = null
@@ -58,6 +60,10 @@ export function ensureSpeechServiceFactories(): Promise<void> {
       })
   }
   return factoriesPromise
+}
+
+export function getSpeechHostSystemLocale(): string {
+  return factories?.getSystemLocale?.() ?? Intl.DateTimeFormat().resolvedOptions().locale
 }
 
 function requireFactories(): SpeechServiceFactories {

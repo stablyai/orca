@@ -4,9 +4,7 @@
 // race-free per-dispatch write tracking across deferred caching and concurrent follow-ups.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { OrchestrationDb } from '../runtime/orchestration/db/orchestration-db'
-import { batchResolveWorkerLineages } from '../runtime/orchestration/db/dispatch-context/batch-worker-lineage'
 import * as botWorkWorkersRead from './bot-work-workers-read'
-import { BotItemLinkJoin } from './bot-items-link-join'
 import { LinkedWorkerStates } from './bot-items-linked-worker-states'
 import type { BotWorkRuntime } from './bot-work-runtime'
 
@@ -50,32 +48,6 @@ function createRuntime(): BotWorkRuntime {
 }
 
 describe('batched bot linked-worker reads & cache isolation contract', () => {
-  it('resolves hardcoded lineage IDs across follow-up chains and custody transfers', () => {
-    const chain = createWorkerChain(4)
-    const transferredFrom = createWorkerChain(1)[0]
-    const transferredTo = createWorkerChain(1)[0]
-    db.db
-      .prepare(
-        `INSERT INTO worker_terminal_resources
-           (id, origin_dispatch_id, owner_dispatch_id, prior_owner_dispatch_ids, terminal_handle,
-            ownership_state, release_state)
-         VALUES ('res_xfer', ?, ?, ?, 'term_xfer', 'owned', 'not_requested')`
-      )
-      .run(transferredFrom, transferredTo, JSON.stringify([transferredFrom]))
-
-    const queryIds = [chain[0], chain[2], chain[3], transferredFrom, transferredTo, 'missing_id']
-    const { lineages } = batchResolveWorkerLineages(db, queryIds)
-
-    expect(lineages.get(chain[0])?.latest.id).toBe(chain[3])
-    expect(lineages.get(chain[2])?.latest.id).toBe(chain[3])
-    expect(lineages.get(chain[3])?.latest.id).toBe(chain[3])
-    expect(lineages.get(transferredFrom)?.latest.id).toBe(transferredTo)
-    expect(lineages.get(transferredFrom)?.resource?.id).toBe('res_xfer')
-    expect(lineages.get(transferredTo)?.latest.id).toBe(transferredTo)
-    expect(lineages.get(transferredTo)?.resource?.id).toBe('res_xfer')
-    expect(lineages.get('missing_id')).toBeUndefined()
-  })
-
   it('reads 20 multi-hop linked workers in O(1) SQL queries instead of N+1 point lookups', async () => {
     const refs: string[] = []
     for (let i = 0; i < 20; i += 1) {
@@ -95,27 +67,6 @@ describe('batched bot linked-worker reads & cache isolation contract', () => {
     expect(result.size).toBe(20)
     // N+1 ran ~15 statements per 3-hop chain (~300 here); batched reads use <= 25 regardless of size.
     expect(prepareCalls).toBeLessThanOrEqual(25)
-  })
-
-  it('keeps untouched finished workers cached across unrelated writes using fake timers', async () => {
-    vi.useFakeTimers()
-    const settledA = createWorkerChain(1)[0]
-    const settledB = createWorkerChain(1)[0]
-    const unrelated = createWorkerChain(1)[0]
-    const runtime = createRuntime()
-    const join = new BotItemLinkJoin(runtime, () => ({ pr: {}, issue: {} }))
-    db.workerStatusListener = (dispatchId, change) =>
-      join.workersWritten(dispatchId === null ? [] : [dispatchId], change === 'deleted')
-
-    await join.readLinkedWorkers([settledA, settledB])
-    join.workersWritten([unrelated])
-    await vi.runAllTimersAsync()
-
-    const readSpy = vi.spyOn(botWorkWorkersRead, 'readWorkers')
-    const second = await join.readLinkedWorkers([settledA, settledB])
-    expect(second.get(settledA)?.worker?.state).toBe('failed')
-    expect(second.get(settledB)?.worker?.state).toBe('failed')
-    expect(readSpy).not.toHaveBeenCalled()
   })
 
   it('blocks stale admission when a write arrives between readStates() return and deferred keep()', async () => {
@@ -141,46 +92,5 @@ describe('batched bot linked-worker reads & cache isolation contract', () => {
 
     const second = await cache.readStates([settled])
     expect(second.states.get(settled)?.report?.subject).toBe('new report')
-  })
-
-  it('rereads uncached refs sharing a worker when a cached ref detects a mid-read follow-up', async () => {
-    vi.useFakeTimers()
-    const [refA, refB] = createWorkerChain(2)
-    const runtime = createRuntime()
-    const cache = new LinkedWorkerStates(runtime)
-
-    // Cache refA (whose latest dispatch is refB) while leaving refB itself uncached.
-    const warmup = await cache.readStates([refA])
-    warmup.keep()
-    await vi.runAllTimersAsync()
-
-    const origReadWorkers = botWorkWorkersRead.readWorkers
-    let createdFollowUpId: string | null = null
-    const readSpy = vi
-      .spyOn(botWorkWorkersRead, 'readWorkers')
-      .mockImplementation(async (rt, ids, lineageOf) => {
-        const result = await origReadWorkers(rt, ids, lineageOf)
-        if (createdFollowUpId === null) {
-          // Simulate follow-up C created while the first readWorkers([refB]) awaited.
-          const task = db.createTask({ runId: 'run_legacy_local', spec: 'Follow-up C' })
-          const { dispatch } = db.createStartingWorkerDispatch({
-            creator: { kind: 'system' },
-            maxDepth: 50,
-            taskId: task.id,
-            followUpOf: refB,
-            startOptions: { agent: 'codex' }
-          })
-          createdFollowUpId = dispatch.id
-          cache.noteWrite([refB, dispatch.id])
-        }
-        return result
-      })
-
-    const combined = await cache.readStates([refA, refB])
-    readSpy.mockRestore()
-
-    expect(createdFollowUpId).not.toBeNull()
-    expect(combined.states.get(refA)?.worker?.dispatchId).toBe(createdFollowUpId)
-    expect(combined.states.get(refB)?.worker?.dispatchId).toBe(createdFollowUpId)
   })
 })

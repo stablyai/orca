@@ -70,7 +70,7 @@ export async function linkImportedFolderToProject(
     })
     return repo
   }
-  const project = store.getProjects?.().find((entry) => entry.id === args.projectId)
+  const project = store.getProjects().find((entry) => entry.id === args.projectId)
   const provider = project?.providerIdentity ?? args.projectProviderIdentity
   const selectedProvider =
     provider && getProjectIdForProviderIdentity(provider) === args.projectId ? provider : undefined

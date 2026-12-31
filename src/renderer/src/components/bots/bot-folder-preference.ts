@@ -8,16 +8,17 @@ export function hasBotFolderPreference(): boolean {
   }
 }
 
-const listeners = new Set<() => void>()
-export function notifyBotFolders(): void {
-  listeners.forEach((fn) => fn())
+type FolderListener = (previous?: string | null) => void
+const listeners = new Set<FolderListener>()
+export function notifyBotFolders(previous?: string | null): void {
+  listeners.forEach((fn) => fn(previous))
 }
 function changed(e: StorageEvent): void {
   if (!e.key || e.key === BOT_FOLDER_KEY) {
-    notifyBotFolders()
+    notifyBotFolders(e.oldValue)
   }
 }
-export function subscribeBotFolders(fn: () => void): () => void {
+export function subscribeBotFolders(fn: FolderListener): () => void {
   listeners.add(fn)
   if (listeners.size === 1) {
     window.addEventListener('storage', changed)

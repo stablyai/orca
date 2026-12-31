@@ -1,10 +1,3 @@
-import { homedir } from 'node:os'
-import { join, resolve as resolvePath } from 'node:path'
-import {
-  getSystemCodexHomePath,
-  resolveOrcaManagedCodexHomePath
-} from '../../configuration/homes/codex-home-paths'
-import { agentModelCatalogInputStamp } from '../../../native-chat/agent-model-catalog/agent-model-catalog-input-stamp'
 import {
   assertStructuredAgentResolutionCurrent,
   type StructuredAgentResolutionOperation
@@ -32,11 +25,9 @@ import {
 } from './codex-models-cache-freshness'
 import {
   codexProjectConfigIsolationArgs,
-  isolatedCatalogConfigDigest
+  createCodexCatalogInputStamper
 } from './codex-project-config-isolation'
 import { applyCodexConfiguredLaunchDefaults } from '../launch/codex-configured-launch-defaults'
-import { readCodexTopLevelString } from '../../configuration/toml/config-toml-top-level-string'
-import { expandLeadingHomePath } from '../../../filesystem/home-path-expansion'
 import {
   resolveCodexStructuredInvocation,
   type CodexStructuredInvocationDeps
@@ -56,20 +47,16 @@ export type CodexModelCatalogProbeDeps = CodexStructuredInvocationDeps & {
   resolveEnv?: () => Record<string, string>
   resolveLaunchArgs?: () => Promise<string[]> | string[]
   resolveAccountKind?: (home: string) => AgentSessionAccountKind | undefined
-  /** Match launch-time home sync so probes use the same login. */
-  prepareHome?: (home: string) => void | Promise<void>
+  /** Match launch-time home sync so probes use the same login and config. */
+  prepareHome?: (home: string) => boolean | void | Promise<boolean | void>
   runSession?: typeof runCodexAppServerSession
   now?: () => number
 }
 
 function definedEnv(env: NodeJS.ProcessEnv | undefined): Record<string, string> {
-  const next: Record<string, string> = {}
-  for (const [key, value] of Object.entries(env ?? {})) {
-    if (value !== undefined) {
-      next[key] = value
-    }
-  }
-  return next
+  return Object.fromEntries(
+    Object.entries(env ?? {}).filter((entry): entry is [string, string] => entry[1] !== undefined)
+  )
 }
 
 // Share launch invocation resolution so probes list models with the session's binary, environment and account.
@@ -122,29 +109,19 @@ export function createCodexModelCatalogProbe(
         : definedEnv(environment)),
       CODEX_HOME: accountHomePath
     }
-    const sourceHome =
-      resolvePath(accountHomePath) === resolvePath(resolveOrcaManagedCodexHomePath())
-        ? getSystemCodexHomePath()
-        : accountHomePath
+    const stamper = await createCodexCatalogInputStamper({
+      command,
+      prefixArgs,
+      cwd,
+      listIn,
+      launchDirectory,
+      env,
+      environment,
+      accountHomePath,
+      accountKind: deps.resolveAccountKind?.(accountHomePath)
+    })
     return {
-      inputStamp: await agentModelCatalogInputStamp({
-        command,
-        prefixArgs,
-        cwd: listIn ?? process.cwd(),
-        env: launchDirectory ? envWithPathRelativeTo(env, launchDirectory) : env,
-        configFiles: [join(sourceHome, 'config.toml')],
-        ...(cwd && listIn === cwd ? { configDigest: isolatedCatalogConfigDigest } : {}),
-        // Codex resolves the catalog file against config.toml's folder and reads it at launch.
-        // Its `~` is $HOME on POSIX but the profile folder on Windows, where HOME is ignored.
-        referencedFileFor: (bytes) => {
-          const path = readCodexTopLevelString(bytes.toString('utf8'), 'model_catalog_json')
-          const home = process.platform === 'win32' ? homedir() : (environment?.HOME ?? homedir())
-          return path ? resolvePath(sourceHome, expandLeadingHomePath(path, home)) : undefined
-        },
-        credentialFiles: [...new Set([sourceHome, accountHomePath])].map((home) =>
-          join(home, 'auth.json')
-        )
-      }),
+      inputStamp: stamper.initialStamp,
       identity: { command, args, cwd: listIn, overlay: Object.entries(overlay).sort() },
       run: async (
         signal?: AbortSignal,
@@ -152,36 +129,46 @@ export function createCodexModelCatalogProbe(
         _selectedModels?: readonly string[],
         publish?: AgentModelCatalogProgress
       ): Promise<AgentModelCatalogSuccess> => {
-        assertStructuredAgentResolutionCurrent(runOperation)
-        signal?.throwIfAborted()
-        await deps.prepareHome?.(accountHomePath)
-        assertStructuredAgentResolutionCurrent(runOperation)
-        signal?.throwIfAborted()
+        const checkActive = () => {
+          assertStructuredAgentResolutionCurrent(runOperation)
+          signal?.throwIfAborted()
+        }
+        checkActive()
+        let configMirrorIncomplete = (await deps.prepareHome?.(accountHomePath)) === false
+        checkActive()
+        if (stamper.isManagedAccount && deps.prepareHome && !configMirrorIncomplete) {
+          const postPrepareStamp = await stamper.stampAfterPrepare()
+          if (postPrepareStamp !== null) {
+            publish?.observePreparedStamp?.(postPrepareStamp)
+          } else {
+            configMirrorIncomplete = true
+          }
+          checkActive()
+        }
         const run = deps.runSession ?? runCodexAppServerSession
         const successFromListing = (
           listing: Awaited<ReturnType<typeof fetchCodexModelCatalogListing>>,
           unavailable: AgentModelCatalogSuccess['unavailable']
-        ): AgentModelCatalogSuccess => {
-          return {
-            models: cwd
-              ? listing.models
-              : applyCodexConfiguredLaunchDefaults(listing.models, {
-                  model: listing.configured?.model ?? null,
-                  effort: listing.configured?.effort ?? null,
-                  ...(listing.configured?.serviceTier
-                    ? { serviceTier: listing.configured.serviceTier }
-                    : {})
-                }),
-            complete: listing.complete !== false,
-            ...(listing.canPersistVerification === false ? { canPersistVerification: false } : {}),
-            ...(cwd && listing.configured ? { configured: listing.configured } : {}),
-            origin: 'probe',
-            ...(unavailable ? { unavailable } : {})
-          }
-        }
+        ): AgentModelCatalogSuccess => ({
+          models: cwd
+            ? listing.models
+            : applyCodexConfiguredLaunchDefaults(listing.models, {
+                model: listing.configured?.model ?? null,
+                effort: listing.configured?.effort ?? null,
+                ...(listing.configured?.serviceTier
+                  ? { serviceTier: listing.configured.serviceTier }
+                  : {})
+              }),
+          complete: listing.complete !== false,
+          ...(listing.canPersistVerification === false || configMirrorIncomplete
+            ? { canPersistVerification: false }
+            : {}),
+          ...(cwd && listing.configured ? { configured: listing.configured } : {}),
+          origin: 'probe',
+          ...(unavailable ? { unavailable } : {})
+        })
         const cacheBefore = await readCodexModelsCacheStat(accountHomePath)
-        assertStructuredAgentResolutionCurrent(runOperation)
-        signal?.throwIfAborted()
+        checkActive()
         const { listing, unavailable, accountKnown, accountRead } = await run(
           {
             command,

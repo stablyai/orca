@@ -1,3 +1,4 @@
+import { tellChatReadListeners } from './chat-read-listener-guard'
 import { createReadOwnerTransport } from './structured-agent-session-read-owner-transport'
 import type { RuntimeClientTarget } from '../../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { createStructuredAgentSessionPRLinkObserver } from './structured-agent-session-pr-link-observer'
@@ -39,9 +40,8 @@ export function createReadOwner(
   let preserveInitialPage = initialSnapshot?.preserveInitialPage ?? false
   // Only a chat a transcript showed is worth keeping for a fast reopen; prompt and tool-step readers aren't.
   let shownAsTranscript = initialSnapshot?.state.epoch !== null && initialSnapshot !== undefined
-  const emit = (): void => listeners.forEach((listener) => listener())
   const store = createStructuredAgentSessionReadSnapshotStore({
-    emit,
+    emit: () => tellChatReadListeners('transcript', listeners),
     observeActivity: (state) => activity.observe(state),
     canTrim: () => !disposed && !parked && historyReaders.size === 0,
     initialSnapshot

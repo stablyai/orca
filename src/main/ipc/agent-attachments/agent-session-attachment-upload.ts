@@ -1,7 +1,7 @@
 // Main pumps client-local attachment bytes into the paired server store; the renderer receives only server paths.
 
 import { randomUUID } from 'node:crypto'
-import type { CopyTranslate } from '../../../shared/i18n/english-translate'
+import type { CopyTranslate } from '#shared/i18n/english-translate'
 import { lstat } from '../../filesystem/asar-transparent-fs'
 import {
   AGENT_SESSION_ATTACHMENT_CHUNK_BYTES,
@@ -14,7 +14,7 @@ import {
   type AgentSessionAttachmentUploadCommitResult,
   type AgentSessionAttachmentUploadStartResult,
   type AgentSessionAttachmentUploadTarget
-} from '../../../shared/agent-session/agent-session-attachments'
+} from '#shared/agent-session/agent-session-attachments'
 import {
   AGENT_SESSION_ATTACHMENT_UPLOAD_FILE_CONCURRENCY,
   AGENT_SESSION_ATTACHMENT_UPLOAD_PIPELINE_WINDOW,
@@ -22,14 +22,15 @@ import {
   createAttachmentBatchSlotGate,
   createAttachmentChunkPipeline,
   type AttachmentBatchSlotGate
-} from '../../../shared/agent-session/agent-session-attachment-upload-pipeline'
-import { mapWithConcurrencyUntilFailure } from '../../../shared/concurrency/map-with-concurrency'
+} from '#shared/agent-session/agent-session-attachment-upload-pipeline'
+import { mapWithConcurrencyUntilFailure } from '#shared/concurrency/map-with-concurrency'
 import { stageOneSourceForRuntimeUpload } from '../filesystem/imports/filesystem-runtime-upload-staging'
 import { streamExternalFileSlices } from '../runtime-transfers/runtime-upload-file-stream'
 import {
   ATTACHMENT_STREAM_FRAME_BYTES,
   ATTACHMENT_STREAM_WINDOW_FRAMES
-} from '../../../shared/agent-session/agent-session-attachment-upload-stream'
+} from '#shared/agent-session/agent-session-attachment-upload-stream'
+import { errorMessage } from '#shared/errors/error-message'
 import { uploadOverLimitMessage } from './agent-session-attachment-upload-copy'
 import {
   streamAgentSessionAttachmentUpload,
@@ -272,7 +273,7 @@ export async function uploadExternalPathsToAgentSessionAttachments(
         if (context.signal?.aborted) {
           throw error
         }
-        const reason = error instanceof Error ? error.message : String(error)
+        const reason = errorMessage(error)
         return () => result.failed.push({ sourcePath, reason, sourceIndex })
       }
     }

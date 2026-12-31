@@ -49,7 +49,7 @@ export function WorkspaceTabDragLayer({
         {/* Unmount DragOverlay with activeDrag so dnd-kit's AnimationManager does not clone-and-teardown across extra commits when dropAnimation is null. */}
         {dragSplit.activeDrag ? (
           <DragOverlay dropAnimation={null}>
-            <TabDragPreview drag={dragSplit.activeDrag} />
+            <TabDragPreview nodeRef={dragSplit.setTabPreviewNode} drag={dragSplit.activeDrag} />
           </DragOverlay>
         ) : null}
         {dragSplit.hoveredDropTarget &&

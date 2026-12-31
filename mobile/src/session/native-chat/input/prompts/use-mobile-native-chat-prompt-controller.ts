@@ -83,9 +83,13 @@ export function useMobileNativeChatPromptController({
     asyncSourceScope,
     hiddenAsyncIds: asyncHides.hidden
   })
-  // A never-read transcript cannot prove that a dismissed prompt cleared.
+  // Unread or unconfirmed rows cannot prove that a dismissed prompt cleared.
   const nativeChatTranscriptSettled =
-    session.status === 'ready' || (session.status === 'error' && session.messages.length > 0)
+    session.status === 'ready' ||
+    (session.status === 'error' && session.messages.length > 0 && !session.transcriptLoading)
+  // These take the card slot from a question that is still open.
+  const askDisplaced =
+    (legacyNativeChatPermission ?? structured?.permission ?? structured?.question) != null
   const askDismissal = useMobileNativeChatAskDismiss({
     ask: nativeChatAskPrompt,
     dismissAsync: asyncHides.capture(
@@ -96,7 +100,8 @@ export function useMobileNativeChatPromptController({
     startedAt: nativeChatPromptStartedAt,
     scopeKey,
     sessionKey: nativeChatAskPrompt?.replyAsMessage ? streamIdentity : sessionId,
-    observing: visible && (nativeChatAskPrompt != null || nativeChatTranscriptSettled)
+    observing:
+      visible && (nativeChatAskPrompt != null || (nativeChatTranscriptSettled && !askDisplaced))
   })
   const answerAsk = useNativeChatAcceptedAction(
     async (
@@ -136,8 +141,13 @@ export function useMobileNativeChatPromptController({
     onSendResolved
   })
 
+  const foldedAsyncAsk =
+    askDismissal.collapsedAsk !== null && nativeChatAskPrompt?.replyAsMessage === true
+
   return {
-    hasPromptCard: (legacyNativeChatPermission ?? nativeChatAskPrompt) != null,
+    // The agent isn't waiting on a folded async question, so it must not hold queued sends.
+    hasPromptCard:
+      legacyNativeChatPermission != null || (nativeChatAskPrompt != null && !foldedAsyncAsk),
     ...promptCards,
     nativeChatAsk: askDismissal.showAsk || askDismissal.collapsedAsk ? nativeChatAskPrompt : null,
     nativeChatAskPending: answerPending,
@@ -151,8 +161,11 @@ export function useMobileNativeChatPromptController({
     nativeChatAskKey: askDismissal.askKey,
     dismissNativeChatAsk: askDismissal.dismissAsk,
     collapseNativeChatAsk: askDismissal.collapseAsk,
+    // Async questions have no waiting turn to cancel from the strip; keep Stop for blocking asks only.
     nativeChatCollapsedPrompt: askDismissal.collapsedAsk
-      ? { ...askDismissal.collapsedAsk, stop: stopFoldedAsk }
+      ? foldedAsyncAsk
+        ? askDismissal.collapsedAsk
+        : { ...askDismissal.collapsedAsk, stop: stopFoldedAsk }
       : promptCards.nativeChatCollapsedPrompt,
     handleNativeChatAnswerAsk: answerAsk,
     handleNativeChatCancelAsk: cancelAsk

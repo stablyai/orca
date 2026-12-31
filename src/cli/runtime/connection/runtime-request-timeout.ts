@@ -13,6 +13,8 @@ import { MAX_TIMER_DELAY_MS } from '../../../shared/concurrency/timer-delay'
 import { RuntimeClientError } from './types'
 
 const LONG_POLL_CLIENT_GRACE_MS = 10_000
+// The budget desktop and mobile give the same clone.
+const PROJECT_CLONE_TIMEOUT_MS = 10 * 60_000
 
 /** Give server-side waits time to finish before the client transport times out. */
 export function resolveRuntimeMethodTimeoutMs(
@@ -47,6 +49,17 @@ export function resolveRuntimeMethodTimeoutMs(
     workspaceMutationTimeoutMs(method, params),
     requestTimeoutMs
   )
+}
+
+/** A longer reply limit once a remote host has the request; `timeoutMs` still bounds everything before. */
+export function resolveRemoteReplyTimeoutMs(
+  method: string,
+  timeoutMs: number,
+  explicit?: { timeoutMs?: number }
+): number | undefined {
+  return method === 'projectHostSetup.clone' && explicit?.timeoutMs === undefined
+    ? Math.max(PROJECT_CLONE_TIMEOUT_MS, timeoutMs)
+    : undefined
 }
 
 export function isWaitingCheck(params: unknown): boolean {

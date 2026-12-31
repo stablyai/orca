@@ -29,6 +29,7 @@ import type {
   RemoteRuntimeTransportSubscription,
   RemoteRuntimeTransportSubscriptionCallbacks
 } from './remote-runtime-subscription-contract'
+import { errorMessage } from '../../errors/error-message'
 
 type DialRemoteRuntimeSubscriptionParams<TResult> = {
   connection: PairedRuntimeConnection
@@ -209,7 +210,7 @@ export function dialRemoteRuntimeSubscription<TResult>({
     try {
       ws = new WebSocket(connection.endpoint, connectOptions)
     } catch (error) {
-      const message = error instanceof Error ? error.message : String(error)
+      const message = errorMessage(error)
       fail(new RemoteRuntimeClientError('invalid_argument', `Invalid remote endpoint: ${message}`))
       return
     }

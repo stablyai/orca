@@ -2,11 +2,51 @@ import type { AgentSessionModelOption } from '../../../shared/agent-session/opti
 import { structuredModelEfforts } from '../../../shared/agent-session/options/model-catalog/structured-agent-session-discovered-model'
 import type {
   AgentModelCatalogListing,
+  AgentModelCatalogRelisting,
   AgentModelCatalogConfiguredDefault,
   AgentModelCatalogConfiguredChoice
 } from './agent-model-catalog-entry'
 
-/** Newer listings own membership/menus; configured facts then discovery/live determine defaults. */
+/** The listing whose model IDs are the newest evidence of what the agent offers. */
+export function newestModelList(
+  discovered: AgentModelCatalogListing | null,
+  live: AgentModelCatalogListing | null
+): AgentModelCatalogListing | null {
+  const listedAt = (listing: AgentModelCatalogListing) => listing.listedAt ?? listing.at
+  return live && (!discovered || listedAt(live) >= listedAt(discovered)) ? live : discovered
+}
+
+export function sameListedModels(
+  models: readonly AgentSessionModelOption[],
+  others: readonly AgentSessionModelOption[]
+): boolean {
+  return (
+    models.length === others.length && models.every((model, index) => model.id === others[index].id)
+  )
+}
+
+/** Relisting brings newer menus, not newer evidence of which models exist. */
+export function relistedLiveListing(
+  listing: AgentModelCatalogListing,
+  live: AgentModelCatalogListing | null,
+  relisted: AgentModelCatalogRelisting | undefined
+): AgentModelCatalogListing {
+  if (
+    !live ||
+    !relisted ||
+    (relisted === 'reattached' && !sameListedModels(listing.models, live.models))
+  ) {
+    return listing
+  }
+  const reported = new Map(listing.models.map((model) => [model.id, model]))
+  return {
+    ...listing,
+    models: live.models.map((model) => reported.get(model.id) ?? model),
+    listedAt: live.listedAt ?? live.at
+  }
+}
+
+/** Newer listings own menus; configured facts then discovery/live determine defaults. */
 export function mergedAgentModelCatalogModels(
   discovered: AgentModelCatalogListing | null,
   live: AgentModelCatalogListing | null,
@@ -14,12 +54,12 @@ export function mergedAgentModelCatalogModels(
   modelSpecificEfforts = false
 ): AgentSessionModelOption[] {
   const liveIsNewer = live !== null && (discovered === null || live.at >= discovered.at)
-  const newer = liveIsNewer ? live : discovered
-  const older = liveIsNewer ? discovered : live
-  return (newer?.models ?? []).map((model) => {
-    const listed = discovered?.models.find((entry) => entry.id === model.id)
-    const reported = live?.models.find((entry) => entry.id === model.id)
-    const olderModel = older?.models.find((entry) => entry.id === model.id)
+  const membership = newestModelList(discovered, live)
+  return (membership?.models ?? []).map((member) => {
+    const listed = discovered?.models.find((entry) => entry.id === member.id)
+    const reported = live?.models.find((entry) => entry.id === member.id)
+    const [newerModel, olderModel] = liveIsNewer ? [reported, listed] : [listed, reported]
+    const model = newerModel ?? member
     const olderEfforts = olderModel?.efforts ?? []
     const runsConfigured =
       configured?.modelId === model.id || configured?.sameModelIds?.includes(model.id) === true
@@ -28,7 +68,7 @@ export function mergedAgentModelCatalogModels(
       menu.some((choice) => choice.value === configuredEffort)
     // Coarser probe menus must not discard a chat-confirmed effort unless a newer chat menu does.
     const keepsChatMenu =
-      older === live && !offersConfigured(model.efforts) && offersConfigured(olderEfforts)
+      !liveIsNewer && !offersConfigured(model.efforts) && offersConfigured(olderEfforts)
     // Chat-only levels belong to the menu they came with.
     const {
       efforts: keptEfforts,

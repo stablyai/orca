@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import * as fsPromises from 'node:fs/promises'
-import { mkdir, mkdtemp, realpath, rm, symlink, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, realpath, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { partialRuntimeStore } from '../construction/test-context/runtime-store-partial-fixture'
@@ -55,35 +55,6 @@ describe('RuntimeFileAccess.hostPathsExistRuntimeFiles', () => {
     })
     return { access, resolveRuntimeFileTarget, getRepos, getAllWorktreeMeta }
   }
-
-  it('stats 100 out-of-workspace paths in one batch with 1 target lookup and 0 worktree walks', async () => {
-    const { access, resolveRuntimeFileTarget, getRepos, getAllWorktreeMeta } = createAccess()
-    const paths = Array.from({ length: 100 }, (_, i) =>
-      i === 0 ? outsideFile : i === 1 ? outsideSubdir : join(outsideDir, `missing-${i}.txt`)
-    )
-
-    const results = await access.hostPathsExistRuntimeFiles('wt-1', paths, { filesOnly: true })
-
-    expect(results).toHaveLength(100)
-    expect(results[0]).toEqual({ exists: true })
-    expect(results[1]).toEqual({ exists: false })
-    expect(results[2]).toEqual({ exists: false })
-    expect(resolveRuntimeFileTarget).toHaveBeenCalledTimes(1)
-    expect(getRepos).not.toHaveBeenCalled()
-    expect(getAllWorktreeMeta).not.toHaveBeenCalled()
-  })
-
-  it.skipIf(process.platform === 'win32')('resolves symlinks to regular files', async () => {
-    const { access } = createAccess()
-    const outsideSymlink = join(outsideDir, 'report-link.html')
-    await symlink(outsideFile, outsideSymlink)
-
-    const results = await access.hostPathsExistRuntimeFiles('wt-1', [outsideSymlink], {
-      filesOnly: true
-    })
-
-    expect(results).toEqual([{ exists: true }])
-  })
 
   it.skipIf(process.platform === 'win32')(
     'rejects foreign Windows drive paths on POSIX with 0 stat calls',

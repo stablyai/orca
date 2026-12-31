@@ -12,6 +12,7 @@ import type {
 } from '../../../../src/shared/connector-webhook-contract'
 import { WEBHOOK_ERROR_CODES } from '../../../../src/shared/rpc-contract/webhooks-params'
 import type { Translate } from '../../i18n/mobile-i18n'
+import { formatList } from '../../i18n/list-format'
 import { commentRelativeTime } from '../../source-control/review/pull-request/comments/pr-comment-relative-time'
 import type { PhoneWebhook, PhoneWebhookCall } from './mobile-webhook-operations'
 
@@ -64,7 +65,7 @@ export function webhookChecks(adapter: WebhookAdapterId | null, t: Translate): s
 }
 
 function whereWords(where: WebhookWhere, t: Translate, intlLocale: string): string {
-  const values = new Intl.ListFormat(intlLocale, { type: 'disjunction' }).format(where.values ?? [])
+  const values = formatList(t, where.values ?? [], intlLocale, { type: 'disjunction' })
   switch (where.op) {
     case '=':
     case 'in':

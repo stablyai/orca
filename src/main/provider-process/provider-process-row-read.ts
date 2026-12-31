@@ -6,7 +6,7 @@ import {
   registerNativeRequest,
   isNativeReaderHealthy
 } from '../../shared/process-observation/darwin/libproc-native-reads'
-import { monotonicNow, DEADLINE_PASSED } from '../../shared/concurrency/deadline-settle-notifier'
+import { DEADLINE_PASSED, monotonicNow } from '../../shared/concurrency/deadline-settle-notifier'
 import {
   inProcessSliceMs,
   runPsInProcess
@@ -92,7 +92,13 @@ async function readDarwinProcessRow(pid: number, preciseOnly: boolean): Promise<
         registerNativeRequest(),
         preciseOnly ? monotonicNow() + inProcessSliceMs(PROCESS_ROW_TIMEOUT_MS) : deadline
       )
-      if (rows !== DEADLINE_PASSED && rows !== 'stalled' && rows !== null) {
+      if (
+        rows === 'helper-stalled' ||
+        (rows === DEADLINE_PASSED && addon.isOutOfProcessHelper && !addon.isTableWarmingUp?.())
+      ) {
+        return 'unverifiable'
+      }
+      if (Array.isArray(rows)) {
         const row = rows.find((entry) => entry.pid === pid)
         if (!row && (!preciseOnly || providerOwnerPidAbsent(pid))) {
           return null
@@ -110,6 +116,9 @@ async function readDarwinProcessRow(pid: number, preciseOnly: boolean): Promise<
     } catch {
       // Older native readers still have the bounded ps fallback.
     }
+  }
+  if (addon?.isTableStalled?.()) {
+    return 'unverifiable'
   }
   return preciseOnly ? readProviderExecProcessRow(pid, deadline) : readPsProcessRow(pid)
 }

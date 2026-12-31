@@ -117,13 +117,14 @@ function getOrCreateManager(state: BootState, store: Store): BunAotRuntimeManage
     onCircuitBreakerCleared: () => {
       state.disabledAfterFailure = false
       state.failureMarkerChecked = true
-      state.earlyFallbackCount = 0
+      state.breaker.reset()
       state.lifecycle?.resetCircuitBreaker()
     },
     onNoExecInstallFailure: () => {
       const userDataPath = app.getPath('userData')
       const appVersion = app.getVersion()
       state.disabledAfterFailure = true
+      state.breaker.trip()
       void writeBunAotDisabledAfterFailureMarker(userDataPath, appVersion, 'noexec_filesystem')
     }
   })
@@ -187,7 +188,7 @@ export async function startBunAotRuntimeLifecycle(store: Store): Promise<BunAotR
       resourcesPath: state.resourcesPath,
       bundled: boot.bundled,
       disabledAfterFailure: state.disabledAfterFailure,
-      initialFallbackCount: state.earlyFallbackCount,
+      breaker: state.breaker,
       isEnabled,
       isRolloutEnabled,
       isExplicitOptOut,

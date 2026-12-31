@@ -1,4 +1,4 @@
-// A desktop's own browser tabs in a server workspace (pages in this desktop's webview) are written to the server before frames draw it (L315).
+// A desktop's own browser tabs in a server workspace (pages in this desktop's webview) are written to the server before frames draw it.
 
 import type { AppState } from '@/store/types'
 import type { PublishedWorkspaceLayout } from '../../../../../shared/workspace-layout/published-layout/workspace-layout-published'

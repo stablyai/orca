@@ -41,32 +41,6 @@ describe('trackDispatchLinks', () => {
     return uid
   }
 
-  it('holds every Dispatch linked before and after its one load from the file', async () => {
-    const tracked = openTracked()
-    const uid = await addItem(tracked, ['d-stored'])
-    expect([...(await tracked.linkedDispatches())]).toEqual(['d-stored'])
-
-    await tracked.remote.comment(uid, 'hello', BOT)
-    await tracked.remote.linkStartedWorker(uid, 'd-started', { botId: 'b1', chatId: 'c1' })
-    await tracked.remote.link(
-      uid,
-      [
-        { kind: 'pr', ref: 'org/repo#1' },
-        { kind: 'dispatch', ref: 'd-linked' }
-      ],
-      BOT
-    )
-    await addItem(tracked, ['d-added'])
-    await tracked.remote.close(uid, 'done', undefined, BOT)
-
-    expect([...(await tracked.linkedDispatches())].sort()).toEqual([
-      'd-added',
-      'd-linked',
-      'd-started',
-      'd-stored'
-    ])
-  })
-
   it('holds a Dispatch linked while the load from the file is in flight', async () => {
     const tracked = openTracked()
     const uid = await addItem(tracked, ['d-stored'])

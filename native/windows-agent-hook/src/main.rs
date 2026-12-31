@@ -5,7 +5,7 @@
 //! Why native: the `.cmd` form costs a cmd.exe start (plus the user's AutoRun) and
 //! a curl.exe start on every event, and only an executable runs the same way under
 //! Git Bash, PowerShell, and a direct CreateProcess (#20913). The `claude` contract
-//! mirrors the managed Windows script in src/main/claude/hook-script.ts. The `antigravity`
+//! mirrors the managed Windows script in src/main/claude/hooks/hook-script.ts. The `antigravity`
 //! contract replaces the Electron-as-Node reader that src/main/antigravity/hook-script.ts
 //! falls back to; that script prints agy's reply and discards this program's stdout.
 
@@ -25,7 +25,7 @@ const CONNECT_TIMEOUT: Duration = Duration::from_millis(500);
 const TOTAL_TIMEOUT: Duration = Duration::from_millis(1500);
 const ENDPOINT_FILE_BYTE_LIMIT: u64 = 64 * 1024;
 // Same cap as src/shared/agent-hook-listener/request-body.ts HOOK_REQUEST_MAX_BYTES.
-const REQUEST_BYTE_LIMIT: usize = 1_000_000;
+const REQUEST_BYTE_LIMIT: usize = 1280 * 1024;
 // agy writes its payload at spawn and kills the hook at 10 s, so stdin plus the post must
 // stay far below that even when a loaded host delays this process (#41298).
 const ANTIGRAVITY_STDIN_LIMITS: Limits = Limits {
@@ -127,18 +127,13 @@ fn main() {
 }
 
 fn run(agent: &Agent) {
-    // Why: refresh the listener coordinates for terminals that survived an Orca restart.
-    let endpoint = read_endpoint_file();
-    let coordinate = |key: &str| endpoint_value(&endpoint, key).unwrap_or_else(|| var(key));
-    let port = coordinate("ORCA_AGENT_HOOK_PORT");
-    let token = coordinate("ORCA_AGENT_HOOK_TOKEN");
-    let identity_var = |names| identity_value(names, agent.restores_scrubbed_identity, var);
-    let pane_key = identity_var(PANE_KEY);
-    // Why (#11549): without Orca's env the hook ran outside an Orca pane, where the caller
-    // may abandon stdin; exit before reading it.
-    if port.is_empty() || token.is_empty() || pane_key.is_empty() {
+    let Some((pane_key, endpoint, port, token)) =
+        admit_and_load_coordinates(agent, var, read_endpoint_file)
+    else {
         return;
-    }
+    };
+    let coordinate = |key: &str| endpoint_value(&endpoint, key).unwrap_or_else(|| var(key));
+    let identity_var = |names| identity_value(names, agent.restores_scrubbed_identity, var);
     if vetoes_reporting(agent, var) {
         return;
     }
@@ -171,6 +166,28 @@ fn run(agent: &Agent) {
     post(agent.source, &port, &token, &form, &payload, identity.as_deref());
 }
 
+/// Admits only events with pane identity before opening any endpoint file or reading stdin.
+fn admit_and_load_coordinates(
+    agent: &Agent,
+    lookup: impl Fn(&str) -> String,
+    read_endpoint: impl FnOnce() -> String,
+) -> Option<(String, String, String, String)> {
+    let pane_key = identity_value(PANE_KEY, agent.restores_scrubbed_identity, &lookup);
+    // Why (#11549): outside an Orca pane exit before opening any endpoint file or reading stdin.
+    if pane_key.is_empty() {
+        return None;
+    }
+    // Why: refresh the listener coordinates for terminals that survived an Orca restart.
+    let endpoint = read_endpoint();
+    let coordinate = |key: &str| endpoint_value(&endpoint, key).unwrap_or_else(|| lookup(key));
+    let port = coordinate("ORCA_AGENT_HOOK_PORT");
+    let token = coordinate("ORCA_AGENT_HOOK_TOKEN");
+    if port.is_empty() || token.is_empty() {
+        return None;
+    }
+    Some((pane_key, endpoint, port, token))
+}
+
 fn var(name: &str) -> String {
     env::var_os(name)
         .map(|value| value.to_string_lossy().into_owned())
@@ -196,7 +213,7 @@ fn identity_value(
     }
 }
 
-/// The file src/shared/agent-hook-listener/endpoint-publication.ts writes, or "" if unreadable.
+/// The file src/shared/agent-hook-listener/transport/endpoint-publication.ts writes, or "" if unreadable.
 fn read_endpoint_file() -> String {
     let mut text = String::new();
     let read = File::open(var("ORCA_AGENT_HOOK_ENDPOINT")).and_then(|file| {
@@ -308,8 +325,10 @@ fn append_form_field(body: &mut Vec<u8>, name: &str, value: &[u8]) {
 #[cfg(test)]
 mod tests {
     use super::{
-        agent, append_form_field, identity_value, vetoes_reporting, PANE_KEY, REQUEST_BYTE_LIMIT,
+        admit_and_load_coordinates, agent, append_form_field, identity_value, vetoes_reporting,
+        ANTIGRAVITY_HANDLED_EXIT_CODE, CLAUDE_REPLY, PANE_KEY, REQUEST_BYTE_LIMIT,
     };
+    use std::cell::Cell;
 
     #[test]
     fn only_claude_restores_a_scrubbed_pane_key_from_its_alias() {
@@ -321,6 +340,58 @@ mod tests {
         assert_eq!(resolve("antigravity"), "");
         let both = |name: &str| if name == "ORCA_PANE_KEY" { "live" } else { "alias" }.into();
         assert_eq!(identity_value(PANE_KEY, true, both), "live");
+    }
+
+    #[test]
+    fn outside_orca_skips_endpoint_read_while_preserving_agent_replies_and_exit_codes() {
+        let claude = agent("claude").unwrap();
+        let agy = agent("antigravity").unwrap();
+        assert_eq!(claude.reply, CLAUDE_REPLY);
+        assert_eq!(claude.exit_code, 0);
+        assert_eq!(agy.reply, b"");
+        assert_eq!(agy.exit_code, ANTIGRAVITY_HANDLED_EXIT_CODE);
+
+        // Endpoint-only env (no pane key) must never open the endpoint file for either agent.
+        let endpoint_only = |name: &str| match name {
+            "ORCA_AGENT_HOOK_PORT" => "4321".into(),
+            "ORCA_AGENT_HOOK_TOKEN" => "tok".into(),
+            "ORCA_AGENT_HOOK_ENDPOINT" => "/tmp/should-not-open".into(),
+            _ => String::new(),
+        };
+        for current in [&claude, &agy] {
+            let opened = Cell::new(false);
+            let result = admit_and_load_coordinates(current, endpoint_only, || {
+                opened.set(true);
+                "set ORCA_AGENT_HOOK_PORT=9999\r\nset ORCA_AGENT_HOOK_TOKEN=fresh\r\n".into()
+            });
+            assert!(result.is_none());
+            assert!(!opened.get(), "endpoint file opened outside Orca for {}", current.source);
+        }
+
+        // Scrub-safe alias alone must be rejected without opening endpoint for antigravity,
+        // and admitted with rotated endpoint refresh for claude.
+        let alias_only = |name: &str| match name {
+            "ORCA_AGENT_PANE" => "pane-alias".into(),
+            "ORCA_AGENT_HOOK_PORT" => "1111".into(),
+            "ORCA_AGENT_HOOK_TOKEN" => "stale".into(),
+            _ => String::new(),
+        };
+        let agy_opened = Cell::new(false);
+        assert!(admit_and_load_coordinates(&agy, alias_only, || {
+            agy_opened.set(true);
+            String::new()
+        })
+        .is_none());
+        assert!(!agy_opened.get());
+
+        let claude_opened = Cell::new(false);
+        let admitted = admit_and_load_coordinates(&claude, alias_only, || {
+            claude_opened.set(true);
+            "set ORCA_AGENT_HOOK_PORT=2222\r\nset ORCA_AGENT_HOOK_TOKEN=rotated\r\n".into()
+        });
+        assert!(claude_opened.get());
+        let (pane_key, _, port, token) = admitted.expect("claude alias should admit");
+        assert_eq!((pane_key.as_str(), port.as_str(), token.as_str()), ("pane-alias", "2222", "rotated"));
     }
 
     #[test]

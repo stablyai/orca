@@ -1,5 +1,4 @@
 import type { Session, WebContents } from 'electron'
-import '../../../../shared/orca-profiles/constants'
 import { ORCA_BROWSER_BLANK_URL } from '../../../../shared/browser/browser-blank-page'
 import {
   isBlankBrowserPopupUrl,
@@ -228,7 +227,8 @@ export function createBrowserRouteGuestPopupController(input: {
         source,
         gesture,
         ...request,
-        features: details?.features
+        features: details?.features,
+        referrer: details?.referrer
       })
       const allowTab = !noOpener.preserveSandbox
       const openTab = (opener?: Electron.WebFrameMain | null) =>

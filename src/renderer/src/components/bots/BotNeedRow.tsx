@@ -11,7 +11,10 @@ import type { BotOnHost } from '@/lib/bot-hosts'
 import { openBotAutomation } from './bot-automation-open'
 import { BotItemNumberColumn } from './items/BotItemNumberColumn'
 import { BotRowHoverCard } from './BotPanelRow'
-import { BOT_ITEM_ROW_HOVER_ACTIONS } from './items/bot-item-row-hover-actions'
+import {
+  BOT_ITEM_ROW_FOCUS_RING,
+  BOT_ITEM_ROW_HOVER_ACTIONS
+} from './items/bot-item-row-hover-actions'
 import { useNeedsYouRowCommit } from './use-needs-you-focus'
 import type { Bot } from '../../../../shared/bot-types'
 import { BotItemRowFace } from './items/BotItemRowFace'
@@ -135,7 +138,10 @@ export function NeedRow({
   return (
     <div
       role="listitem"
-      className="group/item relative flex min-w-0 items-start gap-2 rounded-sm px-2 py-1 hover:bg-accent has-[:focus-visible]:bg-accent"
+      className={cn(
+        'group/item relative flex min-w-0 items-start gap-2 rounded-sm px-2 py-1 hover:bg-accent has-[:focus-visible]:bg-accent',
+        BOT_ITEM_ROW_FOCUS_RING
+      )}
     >
       <span className="flex h-5 w-4 shrink-0 items-center justify-center">
         <NeedGlyph kind={kind} />
@@ -147,7 +153,7 @@ export function NeedRow({
             type="button"
             aria-label={action.named ? action.label : actionFor(t, action.label, title)}
             aria-describedby={descriptionId}
-            className="min-w-0 flex-1 cursor-pointer rounded-sm text-left focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring"
+            className="min-w-0 flex-1 cursor-pointer text-left focus-visible:outline-none"
             onClick={action.onOpen}
           >
             {body}

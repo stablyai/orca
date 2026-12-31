@@ -42,33 +42,35 @@ import { isBotDroppedByLiveHost } from './activity-inbox'
 export type ItemEntry = Extract<ActivityInboxEntry, { kind: 'item' }>
 export type BotItemsByBot = ReadonlyMap<string, BotItemsNeedingYou>
 
-/** `previous` with one bot's reported items; the same map when nothing a reader uses changed. */
+/** Each frame has one final report per bot. Copy the previous map only on the first change. */
 export function withBotItemsNeedingYou(
   previous: BotItemsByBot,
-  key: string,
-  value: BotItemsNeedingYou | undefined
+  reports: ReadonlyMap<string, BotItemsNeedingYou | undefined>
 ): BotItemsByBot {
-  const current = previous.get(key)
-  if (
-    current === value ||
-    (current !== undefined &&
-      value !== undefined &&
-      current.items === value.items &&
-      current.open === value.open &&
-      current.seen === value.seen &&
-      current.landed === value.landed &&
-      current.current === value.current &&
-      current.source === value.source)
-  ) {
-    return previous
+  let next: Map<string, BotItemsNeedingYou> | undefined
+  for (const [key, value] of reports) {
+    const current = previous.get(key)
+    if (
+      current === value ||
+      (current !== undefined &&
+        value !== undefined &&
+        current.items === value.items &&
+        current.open === value.open &&
+        current.seen === value.seen &&
+        current.landed === value.landed &&
+        current.current === value.current &&
+        current.source === value.source)
+    ) {
+      continue
+    }
+    next ??= new Map(previous)
+    if (value) {
+      next.set(key, value)
+    } else {
+      next.delete(key)
+    }
   }
-  const next = new Map(previous)
-  if (value) {
-    next.set(key, value)
-  } else {
-    next.delete(key)
-  }
-  return next
+  return next ?? previous
 }
 
 /**

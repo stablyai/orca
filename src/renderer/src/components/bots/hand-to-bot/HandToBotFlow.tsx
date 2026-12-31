@@ -32,14 +32,14 @@ import { BOT_TAKE_OVER_GOAL_MAX, type BotTakeOver } from '../../../../../shared/
 import type { Bot } from '../../../../../shared/bot-types'
 import { folderWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
 import type { Worktree } from '../../../../../shared/worktree/types'
-import { BotAvatar } from '../BotAvatar'
-import { BotCreateButton } from '../BotCreateButton'
+import { BotAvatar } from '../avatars/BotAvatar'
+import { BotCreateButton } from '../create/BotCreateButton'
 import { BotPickFilter, BotPickRow, BotPickRows, FILTER_FROM, filterByName } from '../BotPickList'
-import { NewBotDialog } from '../NewBotDialog'
+import { NewBotDialog } from '../create/NewBotDialog'
 import { openBotSession } from '../bot-session-open'
 import { botErrorMessage } from '../bot-presentation'
 import { botOfFolders, selectFolderAncestors } from '../use-worktree-bot'
-import { useBotPurposes } from '../use-bot-purposes'
+import { useBotPurposes } from '../create/use-bot-purposes'
 import { closeHandToBot, type HandToBotRequest } from './hand-to-bot-open'
 import {
   botHomeParentFor,

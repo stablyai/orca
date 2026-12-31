@@ -34,6 +34,8 @@ export type BotItemAutomations = () => readonly (Pick<
 > &
   Partial<Pick<Automation, 'once' | 'bot' | 'createdAt' | 'dtstart' | 'nextRunAt'>>)[]
 
+type AutomationsById = ReadonlyMap<string, ReturnType<BotItemAutomations>[number]>
+
 type CacheEntry<T> = { data: T; fetchedAt: number }
 
 /** A cache's entries by URL, indexed once per cache record instead of scanned per link: the host
@@ -146,10 +148,15 @@ export class BotItemLinkJoin {
       openPrOnly,
       includeReports: false
     })
-    const automationsById = links.some((link) => link.kind === 'automation')
+    const automationsById = this.automationsById(links)
+    return links.map((link) => this.linkView(link, workers.get(link.ref), automationsById))
+  }
+
+  /** One read of the host's automations for all of `links`: each read copies and sorts them all. */
+  automationsById(links: readonly BotItemLinkRecord[]): AutomationsById | undefined {
+    return links.some((link) => link.kind === 'automation')
       ? new Map(this.automations().map((entry) => [entry.id, entry]))
       : undefined
-    return links.map((link) => this.linkView(link, workers.get(link.ref), automationsById))
   }
 
   /** A write to these Dispatches' rows, or a paired server's verdict on them: their kept reads go (all, on
@@ -230,7 +237,7 @@ export class BotItemLinkJoin {
   linkView(
     link: BotItemLinkRecord,
     read: WorkerRead | undefined,
-    automationsById?: ReadonlyMap<string, ReturnType<BotItemAutomations>[number]>
+    automationsById?: AutomationsById
   ): BotItemLinkView {
     switch (link.kind) {
       case 'dispatch': {

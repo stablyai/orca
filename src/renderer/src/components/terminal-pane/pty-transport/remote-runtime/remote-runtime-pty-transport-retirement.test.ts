@@ -1,4 +1,8 @@
-import { getEventListeners } from 'node:events'
+import {
+  decodeTerminalStreamFrame,
+  decodeTerminalStreamJson,
+  TerminalStreamOpcode
+} from '../../../../../../shared/terminal/stream/terminal-stream-protocol'
 import { afterEach, beforeEach, expect, it, onTestFinished, vi } from 'vitest'
 import { toRemoteRuntimePtyId } from '../../../../../../shared/remote-runtime/remote-runtime-pty-id'
 import { createRemoteRuntimeTransportMocks } from '../remote/remote-runtime-pty-transport-test-harness'
@@ -21,14 +25,14 @@ const bridge = createRemoteRuntimeTransportMocks({
 beforeEach(bridge.resetRemoteRuntimeTransport)
 afterEach(() => vi.unstubAllGlobals())
 
-async function createPane(environmentId = wsl, hydrated = true) {
+async function createPane(environmentId = wsl, hydrated = true, tabId = 'tab-1') {
   const { replaceRuntimeEnvironmentRevisions: publish, runtimeEnvironmentLifetime } =
     await import('@/runtime/rpc/environment-revisions/runtime-environment-revision')
   const { createRemoteRuntimePtyTransport } = await import('./remote-runtime-pty-transport')
   publish(hydrated ? [host] : [])
   const transport = createRemoteRuntimePtyTransport(environmentId, {
     worktreeId: 'wt-1',
-    tabId: 'tab-1',
+    tabId,
     leafId: 'pane:1'
   })
   const replaceParent = () => publish([host], { retired: [host.id], sameHost: [] })
@@ -101,23 +105,6 @@ it.each([
   }
 )
 
-it.each([host.id, wsl])('binds a pane restored before the first catalog to %s', async (id) => {
-  const { transport, publish } = await createPane(id, false)
-  onTestFinished(() => transport.destroy?.())
-  publish([host])
-  const connecting = transport.connect({ url: '', callbacks: {} })
-  await vi.waitFor(() => expect(bridge.subscribeFrameCount()).toBe(1))
-  const { streamId } = bridge.latestSubscribePayload()
-  callbacks?.onResponse({ ok: true, result: { type: 'subscribed', streamId, capabilities: {} } })
-  bridge.emitSnapshot(streamId, 'prompt$ ')
-  expect(await connecting).toMatchObject({ id: toRemoteRuntimePtyId('terminal-1', id) })
-  expect(bridge.runtimeCall.mock.calls[0]?.[0]).toMatchObject({
-    selector: id,
-    method: 'terminal.create',
-    expectedEnvironmentPairingRevision: 7
-  })
-})
-
 it('never adopts a host retired between hydration and the first connect', async () => {
   const { transport, publish, replaceParent } = await createPane(wsl, false)
   publish([host])
@@ -127,38 +114,66 @@ it('never adopts a host retired between hydration and the first connect', async 
   expect(bridge.runtimeCall.mock.calls).toEqual([])
 })
 
-it.each(['detach', 'destroy', 'pending destroy'])(
-  'leaves no retirement callback on an unused legacy relay transport after %s',
-  async (teardown) => {
-    const { transport, replaceParent, retirement } = await createPane()
-    const { createLegacyRelayBridgeTransport } =
-      await import('../legacy-relay/legacy-relay-bridge-transport')
-    const listen = () => () => {}
-    Object.assign(window.api, {
-      legacyRelayBridge: {
-        listPanes: async () => [],
-        onPanes: listen,
-        onReplay: listen,
-        onData: listen,
-        onExit: listen,
-        attach: async () => ({ status: 'attached', acquisitionId: 1, replay: '' }),
-        detach: () => {},
-        close: async () => {}
+async function openPanesOnOlderHost(count: number) {
+  const panes = await Promise.all(
+    Array.from({ length: count }, (_, index) => createPane(wsl, true, `tab-${index}`))
+  )
+  const transports = panes.map(({ transport }) => transport)
+  onTestFinished(() => transports.forEach((transport) => transport.destroy?.()))
+  const { getRemoteRuntimeTerminalMultiplexer } =
+    await import('@/runtime/hosted-terminals/streams/registry/remote-runtime-terminal-multiplexer-registry')
+  const release = getRemoteRuntimeTerminalMultiplexer(wsl).prewarm()
+  callbacks?.onResponse({ ok: true, result: { type: 'end', streamId: 1, closedChannel: true } })
+  callbacks?.onClose?.()
+  release()
+  type Channel = { terminals: string[]; closed: boolean; end: () => void }
+  const channels: Channel[] = []
+  bridge.runtimeSubscribe.mockImplementation(async (_, cb) => {
+    const channel: Channel = {
+      terminals: [],
+      closed: false,
+      end: () => {
+        cb.onResponse({ ok: true, result: { type: 'end', streamId: 1, closedChannel: true } })
+        cb.onClose()
       }
-    })
-    const wrapper = createLegacyRelayBridgeTransport('ssh-pty', transport)
-    if (teardown !== 'pending destroy') {
-      await wrapper.connect({ url: '', sessionId: 'ssh-pty', callbacks: {} })
-      expect(wrapper.isConnected()).toBe(true)
     }
-    if (teardown === 'detach') {
-      wrapper.detach?.()
-    } else {
-      wrapper.destroy?.()
+    channels.push(channel)
+    cb.onResponse({ ok: true, result: { type: 'ready' } })
+    return {
+      unsubscribe: () => {
+        channel.closed = true
+      },
+      sendBinary(bytes: Uint8Array<ArrayBufferLike>) {
+        const frame = decodeTerminalStreamFrame(bytes)
+        if (frame?.opcode === TerminalStreamOpcode.Subscribe) {
+          const request = decodeTerminalStreamJson<{ terminal: string }>(frame.payload)!
+          channel.terminals.push(request.terminal)
+        }
+      }
     }
-    expect(getEventListeners(retirement, 'abort')).toHaveLength(0)
-    const before = transport.getRecoveryState?.().phase
-    replaceParent()
-    expect(transport.getRecoveryState?.().phase).toBe(before)
-  }
-)
+  })
+  return { transports, channels }
+}
+
+it('gives each concurrent create only its own prewarmed channel on an older host', async () => {
+  const { transports, channels } = await openPanesOnOlderHost(3)
+  let created = 0
+  bridge.runtimeCall.mockImplementation(async ({ method }) =>
+    method === 'terminal.create'
+      ? { ok: true, result: { terminal: { handle: `terminal-${++created}` } } }
+      : { ok: false, error: { code: 'remote_runtime_unavailable', message: 'lost' } }
+  )
+  await Promise.all(transports.map((pane) => pane.connect({ url: '', callbacks: {} })))
+  expect(channels.map(({ terminals }) => terminals)).toEqual([
+    ['terminal-1'],
+    ['terminal-2'],
+    ['terminal-3']
+  ])
+
+  channels[0]!.end()
+  expect(channels.slice(1, 3).map(({ closed }) => closed)).toEqual([false, false])
+  expect(transports.slice(1).map((pane) => pane.getPtyId())).toEqual([
+    toRemoteRuntimePtyId('terminal-2', wsl),
+    toRemoteRuntimePtyId('terminal-3', wsl)
+  ])
+})

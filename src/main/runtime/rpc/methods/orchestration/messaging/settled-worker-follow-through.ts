@@ -1,4 +1,5 @@
 import { parseOrcaSessionAddress } from '../../../../../../shared/agent-session/identity/orca-session-address'
+import { errorMessage } from '../../../../../../shared/errors/error-message'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
 import type { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
 import {
@@ -131,12 +132,7 @@ async function continueUnreadMail(
         : plan
   } catch (error) {
     // The mail stays unread and marked, so the next start, report replay or send retries it.
-    noticeUnreadMailNotContinued(
-      runtime,
-      db,
-      dispatchId,
-      error instanceof Error ? error.message : String(error)
-    )
+    noticeUnreadMailNotContinued(runtime, db, dispatchId, errorMessage(error))
     const claimed = plan?.kind === 'start' ? getFollowUpDispatch(db, plan.latest.id) : undefined
     if (claimed) {
       markUnreadFollowUpMail(db, claimed.id)

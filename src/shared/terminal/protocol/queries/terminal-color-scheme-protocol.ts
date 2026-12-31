@@ -1,4 +1,6 @@
 import type { GlobalSettings } from '../../../settings/global-settings-types'
+import { ownRetainedString } from '../../../text/own-retained-string'
+import { shouldDetachTerminalTail, terminalModeScanTail } from '../escape/terminal-mode-scan-tail'
 
 export type TerminalColorSchemeMode = 'dark' | 'light'
 
@@ -127,24 +129,17 @@ function hasMode2031(params: string): boolean {
 }
 
 function extractPrivateModeScanTail(input: string): string {
-  const start = Math.max(input.lastIndexOf('\x1b'), input.lastIndexOf('\x9b'))
-  if (start === -1) {
-    return ''
-  }
-  const tail = input.slice(start)
-  if (tail.length > MODE_2031_SCAN_TAIL_LIMIT) {
-    return ''
-  }
-  if (tail === '\x1b' || tail === '\x1b[' || tail === '\x9b') {
+  const tail = terminalModeScanTail(input, MODE_2031_SCAN_TAIL_LIMIT)
+  if (!tail || tail === '\x1b' || tail === '\x1b[' || tail === '\x9b') {
     return tail
   }
-  if (tail.startsWith('\x1b[?')) {
-    return isIncompletePrivateModeParams(tail.slice(3)) ? tail : ''
+  const paramsStart = tail.startsWith('\x1b[?') ? 3 : tail.startsWith('\x9b?') ? 2 : 0
+  if (!paramsStart || !isIncompletePrivateModeParams(tail.slice(paramsStart))) {
+    return ''
   }
-  if (tail.startsWith('\x9b?')) {
-    return isIncompletePrivateModeParams(tail.slice(2)) ? tail : ''
-  }
-  return ''
+  // Match the replay tracker's budget, including its normalization of 8-bit CSI to ESC [.
+  const retainedLength = tail.length + (paramsStart === 2 ? 1 : 0)
+  return shouldDetachTerminalTail(input, tail, retainedLength) ? ownRetainedString(tail) : tail
 }
 
 function isIncompletePrivateModeParams(params: string): boolean {

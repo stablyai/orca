@@ -60,7 +60,7 @@ async function enrichRepoGitUsernamesInBackground(
     }
     // A local project's runtime may run its Git in a distro, whatever its path.
     const git = runtimeGit?.get(repo) ?? {}
-    // E9: git on a stopped distro's repo boots it; leave it unattempted so a later pass retries.
+    // Git on a stopped distro's repo boots it; leave it unattempted so a later pass retries.
     if (
       wslDistroForPath(repo.path, git.wslDistro) &&
       (await blockedWslDistroForPath(repo.path, git.wslDistro))
@@ -104,7 +104,7 @@ export function enrichRepoGitUsernames(
     rerunRequested = true
     return
   }
-  // One shared pass for every repo: a request inside a WSL user act must not lend it that act (E9).
+  // One shared pass for every repo: a request inside a WSL user act must not lend it that act.
   enrichmentInFlight = outsideWslUserAct(() => enrichRepoGitUsernamesInBackground(store, options))
     .catch((error: unknown) => {
       console.error('[repo-username] Failed to enrich git usernames:', error)

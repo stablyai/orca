@@ -3,6 +3,7 @@
 import { useCallback, useMemo, useState } from 'react'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { formatUiShortTimeAgo } from '@/i18n/short-time-ago'
+import { useBots } from '@/lib/bot-catalog'
 import { useBotHostHas, useBotHostVerified } from '@/lib/bot-host-status'
 import type { Bot } from '../../../../shared/bot-types'
 import type { BotChatRow } from '../../../../shared/bots/bot-chat-row'
@@ -19,7 +20,7 @@ import type {
   NativeChatMentionChat,
   NativeChatMentionChatsView
 } from '../native-chat/native-chat-mention-chats'
-import { BotAvatar } from './BotAvatar'
+import { BotAvatar } from './avatars/BotAvatar'
 import { BotChatStatusSlot } from './BotChatOriginIcon'
 import { BotChatLine } from './BotChatTreeGroup'
 import { useBotChatMentionTitle } from './BotChatMentionTitle'
@@ -58,9 +59,14 @@ export function useBotChatPicker(
   const capable = hostId !== null && hostHasChatPicks
   const botOf = useCallback((botId: string) => bots.find((bot) => bot.id === botId), [bots])
   const viewed = (viewing && botOf(viewing)) || null
+  // A watched pick needs a fresh check on host changes, including disconnects that keep the last bot list.
+  const catalog = useBots(bots.length > 0 && (viewing !== null || pilled.length > 0))
   const watched = useMemo(
-    () => bots.filter((bot) => bot.id === viewing || pilled.includes(bot.id)),
-    [bots, viewing, pilled]
+    () =>
+      catalog.filter(
+        (bot) => bot.hostId === hostId && (bot.id === viewing || pilled.includes(bot.id))
+      ),
+    [catalog, hostId, viewing, pilled]
   )
   useBotMentionChatsWatch(watched, caller)
   const tree = useBotOwnChatTree(viewed)

@@ -28,7 +28,7 @@ async function resolveWslExecDistro(distro: string | null | undefined): Promise<
 
 /**
  * Why a background `wsl.exe` run in `distro` (null: the default) must not start now, or null when
- * it may. Any `-d`/`--exec` boots a stopped distro (E9); a user act for that distro passes.
+ * it may. Any `-d`/`--exec` boots a stopped distro; a user act for that distro passes.
  */
 export async function blockedWslDistroForExec(
   distro: string | null | undefined
@@ -61,7 +61,7 @@ export async function assertWslDistroRunningForExec(
 
 /**
  * A terminal launch someone asked for runs as a user act on its distro (null: the default); a
- * passive restore (#35813) or a non-WSL launch runs as-is, so the E9 gates apply to it.
+ * passive restore (#35813) or a non-WSL launch runs as-is, so the background gates apply to it.
  */
 export function runAsWslLaunchUserAct<T>(
   launch: { isWsl: boolean; passiveRestore: boolean; distro: string | null | undefined },

@@ -1,16 +1,24 @@
-import {
-  OrcaRuntimeWithCreateMobileSessionTerminal,
-  type MobileTerminalCreateOptions,
-  type OwnedMobileTerminalCreateOptions
+import type {
+  MobileTerminalCreateOptions,
+  OwnedMobileTerminalCreateOptions
 } from './mobile-terminal-create'
 import { windowOwns } from '../../session-tabs/person/person-workspace-target'
 import type { TerminalWorkspaceLaunchScope } from '../../orchestration/terminal-authority/structured-sessions/runtime-legacy-worker-terminal-recovery-types'
-import type { RuntimeMobileSessionCreateTerminalResult } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import type {
+  RuntimeMobileSessionCreateTerminalResult,
+  RuntimeMobileSessionTabsSnapshot
+} from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import {
   prepareStructuredChatCliFork,
   isStructuredChatCliForkSourceCurrent
 } from '../../../ai-vault/structured-sessions/structured-chat-cli-fork'
 import { buildMobileTerminalChatFork } from './mobile-terminal-chat-fork'
+import type { AiVaultSessionResumePreparation } from '../../../../shared/ai-vault/resume/ai-vault-resume-preparation'
+import type { TuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent'
+import type { AgentLaunchRuntime } from '../../../../shared/agent-launch/startup/agent-launch-runtime'
+import type { RuntimeNotifier } from '../../client/events/runtime-notifier-contract'
+import type { RuntimeStore } from '../../construction/runtime-store-contract'
+import type { RuntimePtyWorktreeRecord } from '../records/runtime-terminal-state-records'
 import { isWslUncPath } from '../../../../shared/file-access/wsl-paths'
 import { isTuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent-config'
 import { applyRemoteViewerLaunchEnv } from './remote-viewer-launch-env'
@@ -45,17 +53,33 @@ export function resolveSavedChatForkAnchor(
   return group && tab ? { afterDesktopTabId: tab.id, targetGroupId: group.id } : {}
 }
 
-export abstract class OrcaRuntimeWithMobileChatForkCreate extends OrcaRuntimeWithCreateMobileSessionTerminal {
-  protected abstract captureReadyGraphEpoch(): number
-  protected abstract assertStableReadyGraph(expectedGraphEpoch: number): void
-  protected abstract createRuntimeOwnedMobileSessionTerminal(
-    worktreeId: string,
+export type MobileChatForkCreationHost = {
+  getStore(): RuntimeStore | null
+  ensureStructuredAgentSessionHost(): Promise<void>
+  prepareSessionResume: AiVaultSessionResumePreparation
+  assertStableReadyGraph(expectedGraphEpoch: number): void
+  readMobileTabs(list: string): RuntimeMobileSessionTabsSnapshot | undefined
+  resolveAgentLaunchRuntime(
+    workspace: TerminalWorkspaceLaunchScope,
+    agent: TuiAgent
+  ): AgentLaunchRuntime
+  getAvailableAuthoritativeWindowId(): number | null
+  getWorkspaceSession(list: string): WorkspaceSessionState | null
+  createOwnedTerminal(
+    list: string,
     activate: boolean,
-    afterTabId?: string,
-    opts?: OwnedMobileTerminalCreateOptions
+    afterTabId: string | undefined,
+    opts: OwnedMobileTerminalCreateOptions
   ): Promise<RuntimeMobileSessionCreateTerminalResult>
+  getLivePty(handle: string): RuntimePtyWorktreeRecord | undefined
+  getNotifier(): Pick<RuntimeNotifier, 'revealTerminalSession'> | null
+}
 
-  protected async createMobileChatForkTerminal(args: {
+/** Forks a chat into a terminal running the agent's own CLI, for a paired client. */
+export class MobileChatForkCreation {
+  constructor(private readonly host: MobileChatForkCreationHost) {}
+
+  async create(args: {
     workspace: TerminalWorkspaceLaunchScope
     worktreeId: string
     /** The tab list the fork joins; a teammate's own is headless, as on a paired server. */
@@ -67,28 +91,28 @@ export abstract class OrcaRuntimeWithMobileChatForkCreate extends OrcaRuntimeWit
     const { workspace, worktreeId, list, opts, afterTabId, graphEpoch } = args
     const sourceId = opts.sourceChatFork?.sessionId
     const mutationId = opts.clientMutationId
+    const store = this.host.getStore()
     if (
       !sourceId ||
       !mutationId ||
       workspace.connectionId ||
       isWslUncPath(workspace.path) ||
-      !this.store
+      !store
     ) {
       throw new Error('chat_fork_runtime_incompatible')
     }
-    const store = this.store
     const preflight = await (async () => {
       try {
-        await this.ensureStructuredAgentSessionHost()
+        await this.host.ensureStructuredAgentSessionHost()
         const prepared = await prepareStructuredChatCliFork(
           { sourceChat: { sessionId: sourceId, workspaceId: worktreeId }, fork: true },
-          (prepareArgs) => this.aiVault.prepare(prepareArgs)
+          (prepareArgs) => this.host.prepareSessionResume(prepareArgs)
         )
-        this.assertStableReadyGraph(graphEpoch)
+        this.host.assertStableReadyGraph(graphEpoch)
         if (
           !isStructuredChatCliForkSourceCurrent(sourceId, worktreeId) ||
-          !this.mobileSessionTabsByWorktree
-            .get(list)
+          !this.host
+            .readMobileTabs(list)
             ?.tabs.some((tab) => tab.type === 'agent-session' && tab.sessionId === sourceId)
         ) {
           throw new Error('chat_fork_source_unavailable')
@@ -101,7 +125,7 @@ export abstract class OrcaRuntimeWithMobileChatForkCreate extends OrcaRuntimeWit
           throw new Error('chat_fork_source_unavailable')
         }
         const settings = store.getSettings()
-        const launchRuntime = this.resolveAgentLaunchRuntime(workspace, sourceAgent)
+        const launchRuntime = this.host.resolveAgentLaunchRuntime(workspace, sourceAgent)
         const startup = applyRemoteViewerLaunchEnv(
           buildMobileTerminalChatFork({
             prepared,
@@ -110,14 +134,14 @@ export abstract class OrcaRuntimeWithMobileChatForkCreate extends OrcaRuntimeWit
           }),
           opts.terminalImageViewerSupported
         )
-        const windowId = windowOwns(list) ? this.getAvailableAuthoritativeWindowId() : null
+        const windowId = windowOwns(list) ? this.host.getAvailableAuthoritativeWindowId() : null
         const placement = resolveSavedChatForkAnchor(
-          this.getWorkspaceSessionForWorktree(list),
+          this.host.getWorkspaceSession(list),
           list,
           afterTabId
         )
-        const phoneAnchor = this.mobileSessionTabsByWorktree
-          .get(list)
+        const phoneAnchor = this.host
+          .readMobileTabs(list)
           ?.tabs.some((tab) => tab.id === afterTabId)
           ? afterTabId
           : undefined
@@ -157,7 +181,7 @@ export abstract class OrcaRuntimeWithMobileChatForkCreate extends OrcaRuntimeWit
     const releaseThrottle =
       windowId !== null ? (desktop.holdRendererPublication?.(windowId) ?? (() => {})) : () => {}
     try {
-      const created = await this.createRuntimeOwnedMobileSessionTerminal(
+      const created = await this.host.createOwnedTerminal(
         list,
         opts.activate !== false,
         phoneAnchor,
@@ -182,8 +206,7 @@ export abstract class OrcaRuntimeWithMobileChatForkCreate extends OrcaRuntimeWit
         return created
       }
       const tab = created.tab
-      const pty =
-        typeof tab.terminal === 'string' ? this.getLivePtyForHandle(tab.terminal)?.pty : null
+      const pty = typeof tab.terminal === 'string' ? this.host.getLivePty(tab.terminal) : null
       if (
         typeof tab.terminal !== 'string' ||
         !pty ||
@@ -195,10 +218,11 @@ export abstract class OrcaRuntimeWithMobileChatForkCreate extends OrcaRuntimeWit
         return { ...created, warning: 'desktop-tab-not-shown' }
       }
       try {
-        if (!this.notifier?.revealTerminalSession) {
+        const notifier = this.host.getNotifier()
+        if (!notifier?.revealTerminalSession) {
           throw new Error('runtime_unavailable')
         }
-        const revealed = await this.notifier.revealTerminalSession(worktreeId, {
+        const revealed = await notifier.revealTerminalSession(worktreeId, {
           ptyId: tab.ptyId,
           tabId: tab.parentTabId,
           leafId: tab.leafId,
@@ -231,7 +255,7 @@ export abstract class OrcaRuntimeWithMobileChatForkCreate extends OrcaRuntimeWit
         ) {
           throw new Error('terminal_reveal_identity_mismatch')
         }
-        if (this.getLivePtyForHandle(tab.terminal)?.pty.incarnationId !== tab.incarnationId) {
+        if (this.host.getLivePty(tab.terminal)?.incarnationId !== tab.incarnationId) {
           throw new Error('terminal_reveal_identity_mismatch')
         }
       } catch (error) {

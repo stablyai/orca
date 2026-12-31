@@ -54,11 +54,10 @@ export async function stopStructuredWorkerForRelease(args: {
   // Once Sleep has judged the admission, it is spent: a close now would skip the turn check.
   const stop =
     slept === 'not_applicable'
-      ? await stopStructuredWorker(
-          structured,
-          runtime,
-          admitClose ? { admitClose, closesHeldTab: true } : undefined
-        )
+      ? await stopStructuredWorker(structured, runtime, {
+          evictedBy: 'worker-release',
+          ...(admitClose ? { admitClose, closesHeldTab: true } : {})
+        })
       : { stopped: false, closeAttempted: slept === 'unproven' }
   if (!stop.stopped) {
     const current = db.getWorkerTerminalResource(resource.id)
@@ -182,7 +181,10 @@ export async function releaseFailedPreHandoverStructuredWorker(args: {
     structuredSessionCloseSettled(sessionId) ||
     (await structuredWorkerSessionForgotten(structuredWorkerProcessIncarnation(sessionId)))
   if (!alreadyClosed) {
-    const outcome = await closeStructuredAgentSessionChild(sessionId, { runtime })
+    const outcome = await closeStructuredAgentSessionChild(sessionId, {
+      evictedBy: 'worker-release',
+      runtime
+    })
     const closed = outcome.stopped || (outcome.whenStartEnds ? await outcome.whenStartEnds : false)
     if (!closed) {
       return retainUnproven(outcome.reason ?? 'The structured worker session could not be closed.')

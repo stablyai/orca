@@ -1,4 +1,4 @@
-// WSL-runtime Windows-drive project -> Windows Git (D1c) or Windows; off Windows, or Windows Git with the WSL hosts gate closed, refused.
+// WSL-runtime Windows-drive project -> Windows Git or Windows; off Windows, or Windows Git with the WSL hosts gate closed, refused.
 import { ipcMain } from 'electron'
 import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
 import { WSL_DRIVE_PROJECT_HANDLER_CHANNELS } from './lazy-wsl-drive-project-handlers'
@@ -14,6 +14,7 @@ import {
   isWslMappedDriveLastKnownInWsl,
   wslMappedDriveAnswers
 } from '../../wsl/filesystem/wsl-mapped-drive-last-known'
+import { isGuessedWslMappedDriveAnswer } from '../../wsl/filesystem/wsl-mapped-drive-last-known-read'
 import {
   alignWslDriveProjectLineEndings,
   convertWslDriveProjectToWindowsGit,
@@ -91,7 +92,11 @@ function registerWindowsTargetHandlers(store: Store, ipc: IpcHandleRegistrar): v
     const known = [
       ...classified,
       ...wslMappedDriveAnswers()
-        .filter((answer) => !classified.some((kind) => kind.letter === answer.letter))
+        .filter(
+          (answer) =>
+            !isGuessedWslMappedDriveAnswer(answer) &&
+            !classified.some((kind) => kind.letter === answer.letter)
+        )
         .map(({ letter, share }) => ({ letter, share }))
     ]
     // Settled answers only: an advisory must not start a classification of its own.

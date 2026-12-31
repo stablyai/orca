@@ -24,7 +24,7 @@ import type { Translate } from '../i18n/mobile-i18n'
 import { agentDotState, agentRowTimeAt } from '../worktree/agent-lineage/agent-row-display'
 import type { MobileBotRowFacts } from './host-bot-row-facts'
 import { botOthersWorkScope, type BotOthersWork } from '../../../src/shared/bots/bot-others-work'
-import { mobileUsageLimitStopText } from './mobile-usage-limit-copy'
+import { mobileUsageLimitStopText } from './core/mobile-usage-limit-copy'
 
 const phoneRows = (t: Translate): BotRowLineReader<RuntimeWorktreeAgentRow> => ({
   paneKey: (row) => row.paneKey,
@@ -67,11 +67,30 @@ export function mobileBotRowNeedsYou(
   now: number,
   othersWork?: BotOthersWork
 ): number {
-  const asking = readersRows(rows, othersWork).filter((row) => {
-    const dot = agentDotState(row, now)
-    return dot === 'blocked' || dot === 'waiting'
-  }).length
+  const asking = waitingRows(rows, othersWork, now).length
   return botNeedsYouCount(asking + (line.workers?.permission ?? 0), line.itemsNeedingYou ?? 0)
+}
+
+/** The bot's own chats and runs still asking its reader, newest first. */
+export function waitingRows(
+  rows: readonly RuntimeWorktreeAgentRow[],
+  othersWork: BotOthersWork | undefined,
+  now: number
+): RuntimeWorktreeAgentRow[] {
+  return readersRows(rows, othersWork)
+    .filter((row) => {
+      const dot = agentDotState(row, now)
+      return dot === 'blocked' || dot === 'waiting'
+    })
+    .sort((a, b) => b.updatedAt - a.updatedAt)
+}
+
+/** The pane to open for one of a bot's chats; none for its Home Chat, where its home opens anyway. */
+export function sideChatPaneKey(
+  row: Pick<RuntimeWorktreeAgentRow, 'paneKey'>,
+  chatSessionId: string | null | undefined
+): string | undefined {
+  return chatSessionId && row.paneKey === chatPaneKey(chatSessionId) ? undefined : row.paneKey
 }
 
 /** The Home's agent rows its reader's status counts: other people's chats and workers left out. */
@@ -118,6 +137,7 @@ export function mobileBotRowLimitText(
     dot: BotRowStatus | null
     workers?: MobileBotRowFacts['line']['workers']
     chatSessionId: string | null | undefined
+    chats?: MobileBotRowFacts['line']['chats']
   },
   now: number,
   t: Translate,
@@ -129,7 +149,7 @@ export function mobileBotRowLimitText(
     dot === 'permission' ||
     (workers?.working ?? 0) > 0 ||
     (workers?.permission ?? 0) > 0
-  const limit = botRowLimit(stop, line, busy, bot.chatSessionId, t)
+  const limit = botRowLimit(stop, line, busy, bot, t)
   if (!limit) {
     return null
   }
@@ -148,6 +168,7 @@ export function mobileBotRowLimitAndPane(
     dot: BotRowStatus | null
     workers?: MobileBotRowFacts['line']['workers']
     chatSessionId: string | null | undefined
+    chats?: MobileBotRowFacts['line']['chats']
   },
   now: number,
   t: Translate,

@@ -73,6 +73,7 @@ import {
 import { resolveAntigravityProcessCwd } from './antigravity-process-cwd'
 import { readAntigravityOwnHttpMcpServers } from './antigravity-own-mcp-servers'
 import { ANTIGRAVITY_SESSION_STORE_HOOKS } from './antigravity-session-store-hooks'
+import { observeAntigravityTurnRetries } from './antigravity-turn-retries'
 import { classifyAntigravityAuthError } from './antigravity-oauth-network-error'
 
 // Chats and terminals share agy's conversation store when a chat runs the host's `agy acp`. A bare
@@ -125,6 +126,7 @@ const ANTIGRAVITY_AGY_LAUNCH_SPEC = {
     !auth || savedChatAuthUsesAgyLogin(auth)
       ? readAntigravityConfiguredModel(env)
       : Promise.resolve(undefined),
+  configuredModelNamesEffort: true,
   // Match terminal and quota launches: a background updater steals focus on Windows (#27390)
   // and can replace agy mid-probe.
   env: { AGY_CLI_DISABLE_AUTO_UPDATE: 'true' },
@@ -154,6 +156,7 @@ const ANTIGRAVITY_AGY_LAUNCH_SPEC = {
     }
   },
   classifyAuthError: classifyAntigravityAuthError,
+  observeTurnRetries: observeAntigravityTurnRetries,
   loginCommand: agentSessionSetupFor('antigravity')?.loginCommand ?? [],
   modelDiscovery: agySessionModelDiscovery(),
   modelConfigFiles: ({ env, homePath }) =>

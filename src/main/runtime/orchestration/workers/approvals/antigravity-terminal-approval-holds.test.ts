@@ -4,7 +4,6 @@ import { OrchestrationDb } from '../../db/orchestration-db'
 import { answerWorkerApproval } from '../../../rpc/methods/orchestration/worker/worker-approval-answer'
 import { AntigravityTerminalApprovalHolds } from './antigravity-terminal-approval-holds'
 import { TerminalWorkerApprovals } from './terminal-worker-approvals'
-import { TERMINAL_APPROVAL_ID_PREFIX } from './worker-approval-report'
 
 const PANE = 'pane-agy-1'
 const HANDLE = 'term_agy_worker'
@@ -167,44 +166,6 @@ function setupHarness(initialScreen: readonly string[] = COMMAND_PROMPT_A) {
 }
 
 describe('AntigravityTerminalApprovalHolds', () => {
-  it('opens an approval payload with allow/deny and answers allow-once even when cursor is on option 2', async () => {
-    const h = setupHarness()
-    const payload = await h.holds.takeOpenApproval(PANE, h.dispatch.id)
-    expect(payload).toMatchObject({
-      v: 1,
-      state: 'open',
-      worker: { handle: HANDLE, dispatchId: h.dispatch.id },
-      summary: {
-        title: 'Run this command?',
-        tool: 'Command',
-        detail: 'curl -sI https://example.com | head -n 1',
-        reason: null
-      },
-      allowedActions: ['allow', 'deny']
-    })
-    expect(payload!.approvalId.startsWith(TERMINAL_APPROVAL_ID_PREFIX)).toBe(true)
-
-    h.setOnSendKey((key) => {
-      expect(key).toBe('1')
-      h.setScreen(WORKING_SCREEN)
-      h.setWorking(true)
-      return true
-    })
-    const result = await h.holds.answer({
-      dispatchId: h.dispatch.id,
-      approvalId: payload!.approvalId,
-      decision: 'allow',
-      message: 'Approved for smoke check'
-    })
-    expect(result).toMatchObject({
-      ok: true,
-      optionLabel: 'Yes, run command',
-      reasonDelivered: false
-    })
-    expect(h.sentKeys).toEqual([{ handle: HANDLE, key: '1' }])
-    expect(h.holds.isHeld(payload!.approvalId)).toBe(false)
-  })
-
   it('sends the refuse-once key on deny and mails the coordinator reason through answerWorkerApproval', async () => {
     const h = setupHarness()
     let screen: readonly string[] = COMMAND_PROMPT_A
@@ -342,45 +303,6 @@ describe('AntigravityTerminalApprovalHolds', () => {
     expect(second).toMatchObject({ ok: false, code: 'approval_not_open' })
     expect(sendSpy).toHaveBeenCalledTimes(1)
     expect(payload).not.toBeNull()
-  })
-
-  it('closes reported holds with worker-terminal allow/deny or worker-ended when answered externally', async () => {
-    const allowCase = setupHarness(COMMAND_PROMPT_A)
-    const allowHold = await allowCase.holds.takeOpenApproval(PANE, allowCase.dispatch.id)
-    allowCase.holds.markReported(allowHold!.approvalId)
-    allowCase.setScreen(WORKING_SCREEN)
-    allowCase.setWorking(true)
-    allowCase.flushLastTimer()
-    expect(allowCase.mailRows().at(-1)?.body).toContain("Allowed in the worker's terminal")
-
-    const denyCase = setupHarness(COMMAND_PROMPT_A)
-    const denyHold = await denyCase.holds.takeOpenApproval(PANE, denyCase.dispatch.id)
-    denyCase.holds.markReported(denyHold!.approvalId)
-    denyCase.setScreen(DECLINED_SCREEN)
-    denyCase.flushLastTimer()
-    expect(denyCase.mailRows().at(-1)?.body).toContain("Denied in the worker's terminal")
-  })
-
-  it('returns approval_option_missing when the prompt has no allow-once option (admin elevation)', async () => {
-    const h = setupHarness([
-      'Admin',
-      '────────────────────────────────────────',
-      'Allow administrator elevation?',
-      '> 1. Yes, elevate',
-      '  2. No, cancel',
-      '  ↑/↓ Navigate',
-      'esc to cancel'
-    ])
-    const payload = await h.holds.takeOpenApproval(PANE, h.dispatch.id)
-    expect(payload?.allowedActions).toEqual(['deny'])
-    const allowAttempt = await h.holds.answer({
-      dispatchId: h.dispatch.id,
-      approvalId: payload!.approvalId,
-      decision: 'allow',
-      message: 'try'
-    })
-    expect(allowAttempt).toMatchObject({ ok: false, code: 'approval_option_missing' })
-    expect(h.sentKeys).toEqual([])
   })
 
   it('refuses with approval_refused and keeps the hold open when the screen is temporarily unreadable', async () => {

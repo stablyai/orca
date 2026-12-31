@@ -1,4 +1,4 @@
-// Per-file editor-draft diffing and write-sender tracking for desktop window layout subscriptions (H6).
+// Per-file editor-draft diffing and write-sender tracking for desktop window layout subscriptions.
 
 import type { WorkspaceSessionPartitionId } from '../../../../shared/workspace-session/teammate-homes-session-partition'
 import {
@@ -174,7 +174,7 @@ export function resolveOwnerChangeEntries(
   return entries
 }
 
-/** Per-desktop-window draft state: attaches drafts on full layouts and emits per-file diffs on non-self writes (H6). */
+/** Per-desktop-window draft state: attaches drafts on full layouts and emits per-file diffs on non-self writes. */
 export function createWindowDraftSync(params: {
   readonly windowKey: string
   readonly epoch: string
@@ -236,7 +236,7 @@ export function createWindowDraftSync(params: {
           continue
         }
         lastSentByKey.set(key, nextDrafts)
-        // Suppress self-echo when this desktop window itself wrote the draft (H5/H6).
+        // Suppress self-echo when this desktop window itself wrote the draft.
         if (writerOf(key) === params.windowKey) {
           continue
         }

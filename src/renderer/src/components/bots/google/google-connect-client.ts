@@ -24,6 +24,7 @@ import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/h
 import type { Bot } from '../../../../../shared/bot-types'
 import { errorMessage } from '../../../../../shared/errors/error-message'
 import { googleReachAreas, type GoogleReachArea } from '../../../../../shared/bots/bot-access-reach'
+import { createListenerSet } from '../../../../../shared/collections/listener-set'
 
 export type GoogleHostView =
   | { status: 'loading' }
@@ -43,7 +44,7 @@ let readsStarted = 0
 const latestReadOf = new Map<string, number>()
 const inFlightReadOf = new Map<string, number>()
 const views = new Map<string, GoogleHostEntry>()
-const listeners = new Set<() => void>()
+const listeners = createListenerSet()
 function publish(target: RuntimeClientTarget, view: GoogleHostView, read: number): void {
   const key = keyOf(target)
   // A read that started later owns the status, even if this one answers after it.
@@ -52,12 +53,7 @@ function publish(target: RuntimeClientTarget, view: GoogleHostView, read: number
   }
   inFlightReadOf.delete(key)
   views.set(key, { view, read, pending: false })
-  notify()
-}
-function notify(): void {
-  for (const listener of listeners) {
-    listener()
-  }
+  listeners.notify()
 }
 /** A read starts: the host's last status stays shown, marked as being read again. */
 function startRead(target: RuntimeClientTarget): number {
@@ -68,13 +64,9 @@ function startRead(target: RuntimeClientTarget): number {
   const entry = views.get(key)
   if (entry && !entry.pending) {
     views.set(key, { ...entry, pending: true })
-    notify()
+    listeners.notify()
   }
   return read
-}
-function subscribe(listener: () => void): () => void {
-  listeners.add(listener)
-  return () => listeners.delete(listener)
 }
 
 async function supportsGoogle(target: RuntimeClientTarget): Promise<boolean> {
@@ -120,7 +112,7 @@ function useGoogleHostEntry(
   afterRead = 0
 ): GoogleHostEntry | undefined {
   const key = keyOf(target)
-  const entry = useSyncExternalStore(subscribe, () => views.get(key))
+  const entry = useSyncExternalStore(listeners.subscribe, () => views.get(key))
   const environmentId = target.kind === 'environment' ? target.environmentId : null
   useEffect(() => {
     if (shown && (inFlightReadOf.get(key) ?? 0) <= afterRead) {
@@ -157,15 +149,14 @@ export function useBotGoogleReach(bot: Pick<Bot, 'google'> & BotOnHost): {
 
 export async function importGoogleApp(
   target: RuntimeClientTarget,
-  file: string
+  file: string,
+  run?: { id: string; botId: string }
 ): Promise<GoogleClientView> {
-  const { client } = await callRuntimeRpc<{ client: GoogleClientView }>(
-    target,
-    'google.client.import',
-    { file }
-  )
+  const params = { file, setup: run && { botId: run.botId, runId: run.id } }
+  type Imported = { client: GoogleClientView }
+  const reply = await callRuntimeRpc<Imported>(target, 'google.client.import', params)
   await refreshGoogle(target)
-  return client
+  return reply.client
 }
 
 export const exportGoogleApp = async (target: RuntimeClientTarget): Promise<string> =>

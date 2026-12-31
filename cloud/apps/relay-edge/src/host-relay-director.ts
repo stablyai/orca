@@ -18,7 +18,11 @@ import {
 } from './user-index'
 
 // The cell URL the director endpoints last handed out for this host (object KV, so no schema
-// change; an erasure or sweep deletes it with everything else).
+// change; an erasure or sweep deletes it with everything else). Present also marks the host as
+// natively assigned: from then on a legacy push for the same account on this cell keeps the
+// object's devices (object-store.ts keepsHostData). Written by every native assign right after its
+// assignment row, with no I/O between, so both commit together; nothing but an erasure or the
+// sweep's wipe removes it.
 export const DIRECTOR_URL_KEY = 'directorCellUrl'
 // Set when the director drains or exports the host (it is taking the host away), cleared by its
 // next assignment of the host. While set, the front door confirms nothing (front-door-director.ts):
@@ -79,6 +83,9 @@ export abstract class HostRelayDirector extends HostRelayPhones {
       this.pushedCache = null
       if (result.outcome !== 'applied') { return { outcome: 'unavailable' } }
       if (takingBack) { metric(this.env, 'director', 1, 'assign:take_back') }
+    } else {
+      // The planner refuses a frozen host, so a row left here is an abandoned export's, lapsed.
+      this.store.clearExport()
     }
     if (handedUrl !== ask.cellUrl) { await this.ctx.storage.put(DIRECTOR_URL_KEY, ask.cellUrl) }
     await this.releaseFrontDoor()

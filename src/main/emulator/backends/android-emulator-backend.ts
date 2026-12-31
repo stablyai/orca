@@ -1,30 +1,32 @@
-import { EmulatorError, emulatorErrorCodedMessage } from '../emulator-errors'
-import {
-  emulatorCodedMessage,
-  emulatorFailureText
-} from '../../../shared/emulator/emulator-failure-copy'
+import { EmulatorError } from '../emulator-errors'
+import { emulatorFailureText } from '../../../shared/emulator/emulator-failure-copy'
+import { runDeviceAdd } from '../emulator-dropped-file'
+import type { EmulatorKeyName } from '../../../shared/emulator/emulator-key-name'
 import type { EmulatorSessionInfo } from '../emulator-types'
+import type { EmulatorAddedFile } from '../../../shared/emulator/emulator-added-file'
+import { addFileToAndroid } from '../android/android-file-add'
 import type {
   BackendAvailability,
   EmulatorBackend,
   EmulatorBackendCapabilities,
-  EmulatorDevice
+  EmulatorDevice,
+  EmulatorShutdownOptions,
+  EmulatorStartOptions
 } from './emulator-backend'
+import { checkAndroidAvailability } from './android-emulator-availability'
 import type { AndroidSdkPaths } from '../android/android-sdk-discovery'
 import { AndroidSdkState } from '../android/android-sdk-state'
-import { emuKillArgs } from '../android/avd-manager'
 import { androidExec, androidRotate } from '../android/android-input-commands'
+import { androidButtonNameForKey } from '../android/android-input-mapping'
 import { AndroidDeviceInput } from '../android/android-device-input'
 import {
   execFileAndroidCommandRunner,
   type AndroidCommandRunner
 } from '../android/android-command-runner'
-import { ensureAdbOk } from '../android/android-adb-result'
 import {
-  findRunningAvdSerial,
+  findRunningSerial,
   listAndroidDevices,
-  listConfirmedAdbSerials,
-  listRunningAdbDevices
+  listConfirmedAdbSerials
 } from '../android/android-device-inventory'
 import {
   captureAndroidLogcat,
@@ -34,7 +36,11 @@ import {
   setAndroidPermission
 } from '../android/android-capability-operations'
 import type { AndroidPermissionOp } from '../android/android-permissions'
+import { openAndroidUrl } from '../android/android-open-url'
+import { captureAndroidScreenshot } from '../android/android-screenshot'
+import { androidShake } from '../android/android-shake'
 import { bootAndroidDevice } from '../android/android-avd-boot'
+import { AndroidBootOwnership } from '../android/android-boot-ownership'
 import { ensureScrcpyServerJar } from '../android/scrcpy-server-download'
 import {
   startAndroidStreamSession,
@@ -67,7 +73,9 @@ export class AndroidEmulatorBackend implements EmulatorBackend {
     launch: true,
     permissions: true,
     accessibilityTree: true,
-    logcat: true
+    logcat: true,
+    openUrl: true,
+    screenshot: true
   }
 
   private readonly runner: AndroidCommandRunner
@@ -82,6 +90,7 @@ export class AndroidEmulatorBackend implements EmulatorBackend {
   private readonly input: AndroidDeviceInput
   // A second launch of a booting AVD exits on its lock, so concurrent attaches share one boot.
   private readonly bootsInFlight = new Map<string, Promise<string>>()
+  private readonly bootOwnership = new AndroidBootOwnership()
 
   constructor(options: AndroidEmulatorBackendOptions = {}) {
     this.runner = options.runner ?? execFileAndroidCommandRunner
@@ -112,31 +121,7 @@ export class AndroidEmulatorBackend implements EmulatorBackend {
   }
 
   async checkAvailability(): Promise<BackendAvailability> {
-    const sdk = this.sdkState.resolve()
-    if (!sdk) {
-      return { available: false, devices: [], ...emulatorCodedMessage('androidSdkMissing') }
-    }
-    const sdkPath = sdk.sdkRoot ?? sdk.adb
-    let devices: EmulatorDevice[] = []
-    try {
-      devices = await this.listDevices()
-    } catch (error) {
-      return {
-        available: false,
-        devices: [],
-        ...emulatorErrorCodedMessage(error, 'adbUnavailable'),
-        sdkPath
-      }
-    }
-    if (devices.length === 0) {
-      return {
-        available: false,
-        devices,
-        ...emulatorCodedMessage('noAndroidDevices'),
-        sdkPath
-      }
-    }
-    return { available: true, devices, message: 'Ready', sdkPath }
+    return checkAndroidAvailability(this.sdkState.resolve(), () => this.listDevices())
   }
 
   async listDevices(): Promise<EmulatorDevice[]> {
@@ -159,12 +144,7 @@ export class AndroidEmulatorBackend implements EmulatorBackend {
   }
 
   async resolveDeviceId(deviceOrName: string): Promise<string> {
-    const sdk = this.requireSdk()
-    const running = await listRunningAdbDevices(this.runner, sdk)
-    if (running.some((device) => device.serial === deviceOrName)) {
-      return deviceOrName
-    }
-    const serial = await findRunningAvdSerial(this.runner, sdk, deviceOrName, running)
+    const serial = await findRunningSerial(this.runner, this.requireSdk(), deviceOrName)
     if (serial) {
       return serial
     }
@@ -174,8 +154,11 @@ export class AndroidEmulatorBackend implements EmulatorBackend {
     )
   }
 
-  async startSession(deviceId: string): Promise<EmulatorSessionInfo> {
-    return this.streams.start(await this.ensureBooted(deviceId))
+  async startSession(
+    deviceId: string,
+    options?: EmulatorStartOptions
+  ): Promise<EmulatorSessionInfo> {
+    return this.streams.start(await this.ensureBooted(deviceId, options))
   }
 
   async stopHelperForDevice(
@@ -186,11 +169,14 @@ export class AndroidEmulatorBackend implements EmulatorBackend {
     this.streams.stop(deviceId)
   }
 
-  async shutdownDevice(deviceId: string): Promise<void> {
-    const sdk = this.requireSdk()
-    const serial = await this.resolveDeviceId(deviceId)
-    this.input.forgetScreenSize(serial)
-    ensureAdbOk(await this.runner(sdk.adb, emuKillArgs(serial)), 'adb emulator shutdown')
+  async shutdownDevice(deviceId: string, options?: EmulatorShutdownOptions): Promise<void> {
+    await this.withSerial(deviceId, (sdk, serial) =>
+      this.bootOwnership.powerOff(this.runner, sdk, serial, options)
+    )
+  }
+
+  async shutdownDevicesBootedByOrca(): Promise<void> {
+    await this.bootOwnership.powerOffOwned(this.runner, () => this.sdkState.resolve())
   }
 
   async isSessionReusable(info: EmulatorSessionInfo): Promise<boolean> {
@@ -210,26 +196,38 @@ export class AndroidEmulatorBackend implements EmulatorBackend {
     await this.input.gesture(deviceId, points)
   }
 
-  async type(deviceId: string, text: string, paste = false): Promise<void> {
-    await this.input.type(deviceId, text, paste)
+  async type(deviceId: string, text: string, paste = false, sensitive = false): Promise<void> {
+    await this.input.type(deviceId, text, paste, sensitive)
+  }
+
+  async key(deviceId: string, key: EmulatorKeyName): Promise<void> {
+    await this.input.button(deviceId, androidButtonNameForKey(key))
   }
 
   async button(deviceId: string, name: string): Promise<void> {
+    if (name === 'shake') {
+      await this.withSerial(deviceId, (sdk, serial) =>
+        androidShake(this.runner, sdk, serial, this.sleep)
+      )
+      return
+    }
     await this.input.button(deviceId, name)
   }
 
   async rotate(deviceId: string, orientation: string): Promise<void> {
     const serial = await this.resolveDeviceId(deviceId)
-    this.input.forgetScreenSize(serial)
     await androidRotate(this.runner, this.requireSdk(), serial, orientation)
   }
 
   async exec(deviceId: string, command: string): Promise<unknown> {
-    return androidExec(
-      this.runner,
-      this.requireSdk(),
-      await this.resolveDeviceId(deviceId),
-      command
+    return this.withSerial(deviceId, (sdk, serial) =>
+      androidExec(this.runner, sdk, serial, command)
+    )
+  }
+
+  async addFile(deviceId: string, filePath: string): Promise<EmulatorAddedFile> {
+    return this.withSerial(deviceId, (sdk, serial) =>
+      runDeviceAdd(serial, () => addFileToAndroid(this.runner, sdk, serial, filePath))
     )
   }
 
@@ -260,6 +258,16 @@ export class AndroidEmulatorBackend implements EmulatorBackend {
     )
   }
 
+  async openUrl(deviceId: string, link: string): Promise<void> {
+    await this.withSerial(deviceId, (sdk, serial) => openAndroidUrl(this.runner, sdk, serial, link))
+  }
+
+  async screenshot(deviceId: string): Promise<Buffer> {
+    return this.withSerial(deviceId, (sdk, serial) =>
+      captureAndroidScreenshot(this.runner, sdk, serial)
+    )
+  }
+
   async accessibilityTree(deviceId: string): Promise<unknown> {
     return this.withSerial(deviceId, (sdk, serial) =>
       dumpAndroidAccessibilityTree(this.runner, sdk, serial)
@@ -282,15 +290,17 @@ export class AndroidEmulatorBackend implements EmulatorBackend {
     return run(this.requireSdk(), await this.resolveDeviceId(deviceId))
   }
 
-  async ensureBooted(deviceOrName: string): Promise<string> {
+  async ensureBooted(deviceOrName: string, options?: EmulatorStartOptions): Promise<string> {
     const inFlight = this.bootsInFlight.get(deviceOrName)
     if (inFlight) {
       return inFlight
     }
     const boot = bootAndroidDevice(this.runner, this.requireSdk(), deviceOrName, {
+      gpu: options?.gpu,
       bootTimeoutMs: this.bootTimeoutMs,
       pollIntervalMs: this.pollIntervalMs,
-      sleep: this.sleep
+      sleep: this.sleep,
+      ownership: this.bootOwnership
     }).finally(() => this.bootsInFlight.delete(deviceOrName))
     this.bootsInFlight.set(deviceOrName, boot)
     return boot

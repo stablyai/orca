@@ -28,7 +28,7 @@ export type DaemonActionCallbacks = {
   onKillAllStart?: () => void
   onKillAllError?: () => void
   onKillAllSettled?: () => void
-  onRestartSettled?: () => void
+  onRestartSettled?: (terminalsRestarted: boolean) => void
 }
 
 type PendingConfirm =
@@ -90,8 +90,10 @@ export function useDaemonActions(callbacks?: DaemonActionCallbacks): DaemonActio
           'Couldn’t restart the terminal service.'
         )
     let next: NonNullable<PendingConfirm> | undefined
+    let terminalsRestarted = false
     try {
       const result = await window.api.pty.management.restart(approval?.adoptedNonce)
+      terminalsRestarted = result.success || result.reason === 'relay-failed'
       if (result.success) {
         outcome = null
         toast.success(
@@ -130,7 +132,7 @@ export function useDaemonActions(callbacks?: DaemonActionCallbacks): DaemonActio
     } finally {
       settlePendingAction(outcome, next)
       if (mountedRef.current) {
-        callbacks?.onRestartSettled?.()
+        callbacks?.onRestartSettled?.(terminalsRestarted)
       }
     }
   }, [callbacks, settlePendingAction, mountedRef, pending])

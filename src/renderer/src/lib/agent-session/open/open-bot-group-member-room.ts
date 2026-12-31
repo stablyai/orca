@@ -7,6 +7,7 @@ import { isBotGroupMemberSession } from '../../../../../shared/bots/bot-group'
 import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import { folderWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import { errorMessage } from '../../../../../shared/errors/error-message'
 import { getRuntimeTargetHostId } from '@/runtime/rpc/targets/runtime-client-target'
 import { useAppStore } from '@/store/index'
 import { readBotGroupsForOpen } from '../../bot-group-list'
@@ -256,7 +257,7 @@ async function openResolvedRoom(
       return { kind: 'unavailable' }
     }
     feedback.unavailable(session.agent, {
-      detail: error instanceof Error ? error.message : String(error),
+      detail: errorMessage(error),
       retry: onRetry
     })
     return { kind: 'unavailable' }

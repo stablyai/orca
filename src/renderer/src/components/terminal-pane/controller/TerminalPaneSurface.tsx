@@ -1,4 +1,4 @@
-import { Suspense, useState } from 'react'
+import { Suspense, useState, type CSSProperties } from 'react'
 import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
 import { TerminalRestoringPlaceholder } from '../mounting/TerminalRestoringPlaceholder'
 import { terminalPaneMenuAgentIdProps } from '../context-menu/terminal-pane-menu-agent-session-actions'
@@ -23,10 +23,11 @@ import { TerminalPaneLazyOverlays } from './TerminalPaneLazyOverlays'
 import type { TerminalPaneController } from './use-terminal-pane-controller'
 // oxfmt-ignore
 import { canCloseTerminalPane, terminalPaneCloseLabel } from '../layout/close/terminal-pane-close-affordance'
-import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
+import { useAppStoreFieldsWhen, useAppStoreKey } from '@/store/use-app-store-keys'
 import { getKnownExecutionHostIdForWorktree } from '@/lib/workspace/ownership/worktree-runtime-owner'
 import { workspaceOwnerKeys } from '@/lib/workspace/ownership/worktree-runtime-owner-state'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
+import { makePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
 import { useWslHostStartCardReplacesPaneError } from '../pty-transport/recovery/wsl/use-wsl-host-stopped-pane'
 import { terminalPaneMenuAddToChat } from '../clipboard/terminal-pane-menu-copy-actions'
 import { useDocumentDarkTheme } from '@/hooks/theme/use-document-dark-theme'
@@ -81,7 +82,6 @@ export function TerminalPaneSurface({
     managedPanes,
     managerRef,
     menuAgentIds,
-    menuPaneHasCustomTitle,
     openQuickCommandEditor,
     paneCount,
     paneTitleBackground,
@@ -104,21 +104,25 @@ export function TerminalPaneSurface({
     splitTerminalPaneFromHeader,
     tabId,
     terminalMountPhase,
+    terminalBackground,
     terminalManager,
     terminalContainerStyle,
     terminalContentVisible,
     titleUsesLightSurface,
     visibleQuickCommandHosts,
     visibleLaunchRefusal,
+    visibleTerminalError,
     worktreeId
   } = controller
   // Why: an SSH, runtime, or not-yet-known host must not be described with this client's OS/shell.
-  const paneOnClient = useAppStoreFields(
+  const paneOnClient = useAppStoreFieldsWhen(
+    Boolean(visibleTerminalError),
     workspaceOwnerKeys,
-    (state) => getKnownExecutionHostIdForWorktree(state, worktreeId) === LOCAL_EXECUTION_HOST_ID
+    (state) => getKnownExecutionHostIdForWorktree(state, worktreeId) === LOCAL_EXECUTION_HOST_ID,
+    false
   )
   const errorReplacedByStartCard = useWslHostStartCardReplacesPaneError(
-    worktreeId,
+    visibleTerminalError ? worktreeId : null,
     activePaneRuntimeEnvironmentId
   )
   const hasPaneHeader = showsPaneHeaders({ showSplitButton })
@@ -137,6 +141,13 @@ export function TerminalPaneSurface({
           titleBg: chatMatchesTerminal ? undefined : 'var(--chat-canvas)'
         }
       : null
+  // The chat sets its colors below this root, whose top border continues its canvas (native-chat-appearance.css).
+  const rootStyle: CSSProperties & Record<`--${string}`, string> = {
+    ...terminalContainerStyle,
+    '--terminal-chat-canvas': chatMatchesTerminal
+      ? (terminalBackground ?? '#000000')
+      : 'var(--chat-canvas)'
+  }
   const [hasOpenedSearch, setHasOpenedSearch] = useState(searchOpen)
   if (searchOpen && !hasOpenedSearch) {
     setHasOpenedSearch(true)
@@ -158,11 +169,7 @@ export function TerminalPaneSurface({
         data-pane-headers={hasPaneHeader ? '' : undefined}
         data-pane-title-surface={titleUsesLightSurface ? 'light' : 'dark'}
         inert={!terminalManager}
-        style={
-          terminalManager
-            ? terminalContainerStyle
-            : { ...terminalContainerStyle, visibility: 'hidden' }
-        }
+        style={terminalManager ? rootStyle : { ...rootStyle, visibility: 'hidden' }}
         onContextMenuCapture={contextMenu.onContextMenuCapture}
         onMouseDownCapture={(event) => {
           contextMenu.onMouseDownCapture(event)
@@ -270,6 +277,7 @@ export function TerminalPaneSurface({
             onContinueAgentSessionInNewSession={contextMenu.onContinueAgentSessionInNewSession}
             onForkAgentSession={() => void contextMenu.onForkAgentSession()}
             canToggleNativeChat={contextMenuCanToggleChat}
+            draftPaneKey={contextMenu.menuPane && makePaneKey(tabId, contextMenu.menuPane.leafId)}
             isNativeChatView={contextMenuIsChatView}
             onToggleNativeChat={handleContextMenuToggleNativeChat}
             canResumeInNewNativeChat={contextMenuCanResumeInChat}
@@ -286,9 +294,6 @@ export function TerminalPaneSurface({
                 : openQuickCommandEditor({ type: 'global' }, hostId)
             }
             onToggleExpand={contextMenu.onToggleExpand}
-            onSetTitle={contextMenu.onSetTitle}
-            onClearPaneTitle={contextMenu.onClearPaneTitle}
-            canClearPaneTitle={menuPaneHasCustomTitle}
             onCopyTerminalId={() => void contextMenu.onCopyTerminalId()}
             onCopyPaneId={contextMenu.onCopyPaneId}
             {...terminalPaneMenuAgentIdProps(contextMenu, menuAgentIds)}

@@ -7,6 +7,10 @@ import {
   type ExecutionHostId
 } from '../../../shared/execution-host/execution-host'
 import {
+  formatQualifiedWindowClaimLabel,
+  formatWorkspaceWindowClaimLabel
+} from '../../../shared/window-ownership/window-claim-title-format'
+import {
   workspaceIdentityOf,
   type WindowClaim,
   type WorkspaceIdentity
@@ -21,7 +25,7 @@ import {
   splitWorktreeIdForFilesystem
 } from '../../../shared/worktree/id'
 import type { Worktree } from '../../../shared/worktree/types'
-import type { CachedPairedBotRoster } from '../../bots/paired-bot-rosters'
+import type { CachedPairedBotRoster } from '../../bots/hosts/paired-bot-rosters'
 import type { CatalogBotGroupRef } from './runtime-window-ownership-bot-catalog'
 import type { RuntimeStore } from '../construction/runtime-store-contract'
 import type { PairedServerRowsProducer } from '../sidebar-inputs/workspace-rows/paired-server-rows-producer'
@@ -90,10 +94,8 @@ export function describeWindowClaimTitles(params: {
     )
   }
 
-  const withHostLabel = (title: string, hostId: ExecutionHostId): string => {
-    const hostLabel = resolveHostLabel(hostId)
-    return hostLabel ? `${title} (${hostLabel})` : title
-  }
+  const withHostLabel = (title: string, hostId: ExecutionHostId): string =>
+    formatQualifiedWindowClaimLabel(title, resolveHostLabel(hostId))
 
   const resolveRepoName = (hostId: ExecutionHostId, repoId: string): string | null =>
     repoNameByHostAndId.get(`${hostId}|${repoId}`) ?? repoNameById.get(repoId) ?? null
@@ -202,9 +204,11 @@ export function describeWindowClaimTitles(params: {
         repoId = splitWorktreeIdForFilesystem(claim.workspaceKey)?.repoId
       }
       const repoName = repoId ? resolveRepoName(claim.hostId, repoId) : null
-      const baseTitle =
-        repoName && repoName !== workspaceLabel ? `${repoName} · ${workspaceLabel}` : workspaceLabel
-      return withHostLabel(baseTitle, claim.hostId)
+      return formatWorkspaceWindowClaimLabel({
+        workspaceLabel,
+        repoName,
+        hostLabel: resolveHostLabel(claim.hostId)
+      })
     }
 
     return null

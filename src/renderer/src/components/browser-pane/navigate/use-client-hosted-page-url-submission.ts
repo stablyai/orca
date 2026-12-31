@@ -6,7 +6,7 @@ import { redactKagiSessionToken } from '../../../../../shared/browser/navigation
 import type { BrowserLoadError } from '../../../../../shared/browser/workspaces/browser-workspace-types'
 import { resolveBrowserAddressBarSubmission } from './browser-address-bar-navigation'
 import { routeWorkspaceDocAddressSubmission } from './workspace-doc-address-submission'
-import { deferBrowserPageNavigation } from './browser-page-deferred-navigation'
+import { deferBrowserPageNavigation } from '@/lib/browser/navigation/browser-page-deferred-navigation'
 import { getBrowserDisplayTitle, toDisplayUrl } from '../describe-page/browser-page-url-display'
 import type { BrowserPageUrlSetter, BrowserTabPageState } from '../describe-page/browser-page-types'
 

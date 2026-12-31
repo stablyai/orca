@@ -1,7 +1,8 @@
-import { lstat, readdir, stat } from 'node:fs/promises'
+import { lstat, readdir } from 'node:fs/promises'
 import { basename, resolve } from 'node:path'
 import { waitForPromiseWithSignal } from '../../shared/concurrency/abort-signal-reason'
 import { isDefinitiveAbsence } from '../../shared/errors/definitive-filesystem-absence'
+import { credentialFileHasContent } from '../credentials/integration-credential-file'
 import {
   credentialStagePaths,
   hasPrePublishHeldEntry,
@@ -100,12 +101,7 @@ async function pollCrossProcessSettlement(
     if (signal.aborted) {
       return 'pending'
     }
-    if (
-      await stat(path).then(
-        () => true,
-        () => false
-      )
-    ) {
+    if (await credentialFileHasContent(path)) {
       return 'settled'
     }
     if (!(await pauseAbortable(CROSS_PROCESS_SETTLE_MS, signal))) {

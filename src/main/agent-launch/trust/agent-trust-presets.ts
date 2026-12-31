@@ -170,12 +170,13 @@ function kimiWorkspaceTrustKey(root: string): string {
 /** Lock configs in hook-installer order: managed runtime home before system home. */
 export function markCodexProjectTrusted(
   workspacePath: string,
-  configFiles: readonly string[]
+  configFiles: readonly string[],
+  directoryId?: string
 ): Promise<void> {
   // Serialize with hook installs so their capture/restore cannot overwrite the trust grant (#16441).
   const write = configFiles.reduceRight<() => Promise<void>>(
     (inner, configFile) => () => runExclusivelyForCodexTrustConfig(configFile, inner),
-    () => grantCodexProjectTrustOffMain(configFiles, workspacePath)
+    () => grantCodexProjectTrustOffMain(configFiles, workspacePath, directoryId)
   )
   return write()
 }

@@ -113,3 +113,13 @@ export function useWorkingSweep(active: boolean): WorkingMotion<{
     onLayout: (event) => setSegmentWidth(event.nativeEvent.layout.width)
   }
 }
+
+/** The page sweeps a band of light through live-work words (use-working-motion.web.ts); native text
+ *  holds still beside its breathing glyph. */
+export function useWorkingShimmer(
+  _active: boolean,
+  _base: string,
+  _peak: string
+): WorkingMotion<never> {
+  return { ref: noRef, style: undefined }
+}

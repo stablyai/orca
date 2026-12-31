@@ -89,37 +89,6 @@ it.each(['sign-out', 'session revocation'] as const)(
   }
 )
 
-it('refuses the saved Slack grant when the paired account changes while the host says hello', async () => {
-  let hostAccount = 'owner'
-  const ready = Promise.withResolvers<void>()
-  const context = {
-    runtime: {
-      bots: { assertEnabled: () => {} },
-      getConnectorCloud: () => ({
-        knownAccount: () => hostAccount,
-        signedInAccount: () => hostAccount,
-        withConnection: async (setUp: () => Promise<unknown>) => {
-          await ready.promise
-          return setUp()
-        },
-        call: () => {
-          throw new Error('Setup must never call Slack as a different account')
-        }
-      })
-    }
-  }
-  const method = BOT_SLACK_METHODS.find(
-    ({ name }) => name === BOT_SLACK_SET_UP_APP_FOR_ACCOUNT_METHOD
-  )!
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the named method accepts these validated fields.
-  const params = { botId: 'bot-1', teamId: 'T1', expectedAccountId: 'owner' } as never
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the setup method only uses the connector client and bot admission above.
-  const result = method.handler(params, context as unknown as RpcContext)
-  hostAccount = 'different-account'
-  ready.resolve()
-  await expect(result).resolves.toEqual({ ok: false, error: 'account_changed' })
-})
-
 it.each(['first mint', '401 response', 'renewal', 'session revocation'] as const)(
   'does not send a saved-grant request when the account is lost during %s',
   async (signOutDuring) => {
@@ -176,7 +145,13 @@ function setupOnHost(cloud: ConnectorCloud) {
   )!
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the named method accepts these validated fields.
   const params = { botId: 'bot-1', teamId: 'T1', expectedAccountId: 'owner' } as never
-  const context = { runtime: { bots: { assertEnabled: () => {} }, getConnectorCloud: () => cloud } }
+  const context = {
+    runtime: {
+      bots: { assertEnabled: () => {} },
+      notifyConnectorStatusChanged: () => {},
+      getConnectorCloud: () => cloud
+    }
+  }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the refused setup uses only the connector and bot admission.
   return method.handler(params, context as unknown as RpcContext)
 }

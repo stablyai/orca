@@ -1,4 +1,4 @@
-// P3 baseline: emulate mobile-android-v0.0.52 capabilities and request shapes against current serve, not a released app.
+// Baseline: emulate mobile-android-v0.0.52 capabilities and request shapes against current serve, not a released app.
 // Record terminal/file operations, pin handling and selection across restart against main’s shapes.
 import { expect, test } from './helpers/orca-app'
 import {

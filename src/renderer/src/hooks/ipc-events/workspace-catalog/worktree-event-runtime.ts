@@ -58,6 +58,7 @@ type WorktreeEventActivationOptions = {
   executionHostId?: ExecutionHostId
   isCurrent?: () => boolean
   fromOwnerRouting?: boolean
+  keepFolds?: boolean
 }
 
 export type WorktreeEventRuntime = {
@@ -316,7 +317,8 @@ export function createWorktreeEventRuntime(
       // Do not echo runtime-stream activation back to its host or selection can loop.
       notifyHostRuntime: false,
       ...(options.executionHostId ? { executionHostId: options.executionHostId } : {}),
-      ...(options.fromOwnerRouting ? { fromOwnerRouting: true } : {})
+      ...(options.fromOwnerRouting ? { fromOwnerRouting: true } : {}),
+      ...(options.keepFolds ? { keepFolds: true } : {})
     })
   }
 

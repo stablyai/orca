@@ -170,12 +170,6 @@ export function ensureStructuredAgentSessionHost(
   )
 }
 
-/** Wait until observed exits publish and host reconciliation settles; callbacks alone cannot tell callers when lease updates land. */
-export async function waitForStructuredAgentSessionRecovery(): Promise<void> {
-  const installed = await installing?.catch(() => null)
-  await installed?.waitForRecovery()
-}
-
 /** Stop every provider child; retain failed teardowns for retry after the install slot clears. */
 export function stopStructuredAgentSessionRuntime(options?: {
   trigger?: AgentSessionResumeTrigger

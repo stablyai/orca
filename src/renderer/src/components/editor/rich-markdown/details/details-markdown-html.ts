@@ -61,6 +61,7 @@ export function parseDetailsAttributes(rawAttributes: string): Record<string, un
   )
   return {
     open: /\sopen(?:\s|=|$)/i.test(rawAttributes),
+    plain: !/\sclass\s*=/i.test(rawAttributes),
     variant: parseToggleHeadingVariant(
       (variantMatch?.[1] ?? variantMatch?.[2] ?? variantMatch?.[3])?.toLowerCase()
     )
@@ -75,8 +76,9 @@ export function detailsBodyHtmlToMarkdown(body: string): string {
     .trim()
 }
 
-export function renderDetailsAttributes(attrs: Record<string, unknown> | undefined): string {
-  const attributes = ['class="orca-details"']
+export function renderDetailsOpeningTag(attrs: Record<string, unknown> | undefined): string {
+  // Linear and GitHub text must not gain Orca's class just because it was edited here.
+  const attributes = attrs?.plain === true ? ['<details'] : ['<details class="orca-details"']
 
   const variant = parseToggleHeadingVariant(attrs?.variant)
   if (variant) {
@@ -87,7 +89,7 @@ export function renderDetailsAttributes(attrs: Record<string, unknown> | undefin
     attributes.push('open')
   }
 
-  return attributes.join(' ')
+  return `${attributes.join(' ')}>`
 }
 
 export function createDetailsMatcher(content: string): (start: number) => DetailsHtmlBlock | null {
@@ -166,7 +168,7 @@ export function normalizeDetailsOpeningTag(fragment: string): string {
   if (!match || !hasOnlySupportedDetailsAttributes(attributes)) {
     return fragment
   }
-  return `<details ${renderDetailsAttributes(parseDetailsAttributes(attributes))}>`
+  return renderDetailsOpeningTag(parseDetailsAttributes(attributes))
 }
 
 function hasOnlyPlainParagraphAndBreakTags(content: string): boolean {

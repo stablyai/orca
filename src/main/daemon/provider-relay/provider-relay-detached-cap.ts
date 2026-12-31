@@ -28,6 +28,7 @@ export function providerRelayExit(
     code: exit.code,
     signal: exit.signal,
     ...(exit.ownerLost ? { ownerLost: true as const } : {}),
+    ...(exit.inputAtExit ? { inputAtExit: exit.inputAtExit } : {}),
     ...(failure ? { error: failure } : {}),
     ...providerRelayStopFlags(stop),
     ...(closeRequested ? { closed: true as const } : {})

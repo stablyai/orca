@@ -11,8 +11,8 @@ import {
   BotPrWatchTables,
   type BotPrWatchArmInput,
   type BotPrWatchSyncScope
-} from './bot-pr-watch-tables'
-import type { BotPrWatchPatch } from './bot-pr-watch-triggers'
+} from './automations/bot-pr-watch-tables'
+import type { BotPrWatchPatch } from './automations/bot-pr-watch-triggers'
 import { ownerCommentAttachmentBody } from './bot-item-comment-attachment-body'
 import { agentSessionAttachmentReferences } from '../native-chat/agent-session-attachments/agent-session-attachment-references'
 import { eventRecordOf } from './bot-items-rows'

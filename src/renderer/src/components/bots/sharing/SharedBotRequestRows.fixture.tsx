@@ -105,7 +105,7 @@ function AgentList({ folded }: { folded: boolean }): React.JSX.Element {
         fold={{
           folded,
           total: 2,
-          counts: { permission: 0, working: 0, failed: 0 },
+          counts: { permission: 0, working: 0 },
           onToggle: () => {}
         }}
       />

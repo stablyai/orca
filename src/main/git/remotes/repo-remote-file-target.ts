@@ -1,4 +1,6 @@
-import { parseHostedRemote } from './hosted-remote-url'
+import type { GitHubHostAuthBatch } from '../../github/repositories/github-enterprise-repository'
+import { parseHostedRemote, type HostedRemote } from './hosted-remote-url'
+import { resolveEnterpriseGitHubRemote } from './enterprise-github-remote'
 import { parseGitRemoteFetchUrls } from '../../../shared/git/remotes/git-remote-url-index'
 import { sourceRefsForTarget } from '../../../shared/git/branches/git-branch-cleanup-fetch'
 import { waitForPromiseWithSignal } from '../../../shared/concurrency/abort-signal-reason'
@@ -16,7 +18,7 @@ type ExactRefRow = {
 }
 
 /** `atBranch` names the branch when `ref` is a commit linked in its place. */
-type RemoteFileTarget = { remoteUrl: string; ref: string; atBranch?: string }
+type RemoteFileTarget = { remote: HostedRemote; ref: string; atBranch?: string }
 
 export async function getRemoteFileTarget(
   repoPath: string,
@@ -57,6 +59,27 @@ export async function getRemoteFileTarget(
   }
   try {
     const urls = parseGitRemoteFetchUrls(await run(['remote', '-v']))
+    const hostedRemotes = new Map<string, HostedRemote>()
+    for (const [remote, url] of urls) {
+      const hosted = parseHostedRemote(url)
+      if (hosted) {
+        hostedRemotes.set(remote, hosted)
+      }
+    }
+    // Public forges never pay for the gh sign-in probe.
+    if (hostedRemotes.size === 0) {
+      const authBatch: GitHubHostAuthBatch = new Map()
+      for (const [remote, url] of urls) {
+        checkpoint()
+        const enterprise = await waitForPromiseWithSignal(
+          resolveEnterpriseGitHubRemote(repoPath, url, options, authBatch),
+          controller.signal
+        )
+        if (enterprise) {
+          hostedRemotes.set(remote, enterprise)
+        }
+      }
+    }
     const mappings = new Map<string, string[]>()
     for (const record of (
       await run(['config', '--null', '--get-regexp', '^remote\\..*\\.fetch$'])
@@ -73,9 +96,8 @@ export async function getRemoteFileTarget(
     }
     const refs = new Map<string, ExactRefRow>()
     const target = (remote: string, ref: string, trackingRef?: string): RemoteFileTarget | null => {
-      const remoteUrl = urls.get(remote)
-      const hosted = remoteUrl ? parseHostedRemote(remoteUrl) : null
-      if (!remoteUrl || !hosted) {
+      const hosted = hostedRemotes.get(remote)
+      if (!hosted) {
         return null
       }
       // Bitbucket's /src/<commitish>/ splits at slashes, even encoded ones, so link the pushed commit.
@@ -83,7 +105,7 @@ export async function getRemoteFileTarget(
         trackingRef && hosted.provider === 'bitbucket' && ref.includes('/')
           ? refs.get(trackingRef)?.objectName
           : undefined
-      return pushedSha ? { remoteUrl, ref: pushedSha, atBranch: ref } : { remoteUrl, ref }
+      return pushedSha ? { remote: hosted, ref: pushedSha, atBranch: ref } : { remote: hosted, ref }
     }
     const owners = (ref: string) => {
       const matches: { remote: string; source: string }[] = []
@@ -133,11 +155,9 @@ export async function getRemoteFileTarget(
       }
     }
     const defaults: string[] = []
-    for (const [remote, url] of urls) {
+    for (const remote of hostedRemotes.keys()) {
       checkpoint()
-      if (parseHostedRemote(url)) {
-        defaults.push(`refs/remotes/${remote}/HEAD`)
-      }
+      defaults.push(`refs/remotes/${remote}/HEAD`)
     }
     await readExact([branch, ...defaults, ...DEFAULT_BASE_REF_PROBES.map(({ ref }) => ref)])
     const {

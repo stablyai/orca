@@ -74,7 +74,7 @@ export function CommentRow({
     reacted: boolean
   ) => Promise<boolean>
   onQueueForAgent?: () => void
-  onOpenLocation?: (path: string, line: number) => void
+  onOpenLocation?: (path: string, line?: number) => void
 }): React.JSX.Element {
   const t = useTranslate()
   const images = useGitHubImagePending()
@@ -308,6 +308,10 @@ export function CommentRow({
                   : undefined
               }
               autoFocus
+              aria-label={t(
+                'auto.components.github.project.slug.dialog.Comments.editCommentLabel',
+                'Edit comment'
+              )}
               value={draft}
               onValueChange={setDraft}
               onClick={(event) => event.stopPropagation()}

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { decodeLegacyGitDiffText } from './git-diff-text-encoding'
+import { decodeGitDiffUtf16Text, decodeLegacyGitDiffText } from './git-diff-text-encoding'
 
 const NodeTextDecoder = TextDecoder
 
@@ -56,4 +56,37 @@ it('keeps a character that straddles a 256 KB decode window intact', async () =>
   await expect(
     decodeLegacyGitDiffText(bytes, { fileEncoding: 'gbk', guessFileEncoding: false })
   ).resolves.toBe(new NodeTextDecoder('gbk').decode(bytes))
+})
+
+it.each([
+  ['ASCII with a stray NUL', 'hello world\0'],
+  ['single-character columns with a stray NUL', '1\t2\t3\t4\t5\0'],
+  ['NUL-separated paths', 'src/a.ts\0src/b.tsx\0'],
+  ['UTF-32', 'h\0\0\0i\0\0\0']
+])('does not decode %s as UTF-16', async (_name, text) => {
+  const bytes = Buffer.from(text)
+
+  await expect(decodeGitDiffUtf16Text(bytes, 'utf16le', true)).resolves.toBeUndefined()
+  await expect(decodeGitDiffUtf16Text(bytes, 'utf16be', true)).resolves.toBeUndefined()
+})
+
+it.each([
+  ['Korean', 'bbe7bfebc0da20c0ccb8a7c0bb20c8aec0cec7d5b4cfb4d9', '사용자 이름을 확인합니다'],
+  // Its own sample scores as Central European.
+  ['French', '2f2f2056e97269666965206c65206e6f6d20e920e02063f474e9', '// Vérifie le nom é à côté']
+])('guesses the encoding of %s text that starts after 8 KB of ASCII', async (_name, hex, text) => {
+  const ascii = 'int x;\n'.repeat(1400)
+
+  await expect(
+    decodeLegacyGitDiffText(Buffer.concat([Buffer.from(ascii), Buffer.from(hex, 'hex')]), {})
+  ).resolves.toBe(ascii + text)
+})
+
+it('keeps UTF-8 text with one bad byte as UTF-8 when it starts after 8 KB of ASCII', async () => {
+  const bytes = Buffer.concat([
+    Buffer.from(`${'int x;\n'.repeat(1400)}// naïve café “quoted” – dash\n`),
+    Buffer.from([0xe9, 0x0a])
+  ])
+
+  await expect(decodeLegacyGitDiffText(bytes, {})).resolves.toBeUndefined()
 })

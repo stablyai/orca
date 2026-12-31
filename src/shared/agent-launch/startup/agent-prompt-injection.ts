@@ -6,10 +6,6 @@ import {
 } from './claude-pasted-text-chip'
 import { terminalDisplayWidth } from '../../terminal/display-width/terminal-display-width'
 import { AGENT_PROMPT_EFFECT_TIMEOUT_MS } from '../../orchestration/orchestration-timing-budgets'
-import {
-  iterateTerminalInputChunks,
-  TERMINAL_INPUT_CHUNK_MAX_BYTES
-} from '../../terminal/input/terminal-input'
 import type { TerminalAgent } from '../../agent-status/identity/terminal-agent'
 import { isTuiAgent, TUI_AGENT_CONFIG } from '../catalog/tui-agent-config'
 
@@ -114,6 +110,7 @@ const COPILOT_PASTED_LINES_PLACEHOLDER = /^\[Paste #1 - (\d+) lines?\]$/
 const ANTIGRAVITY_PASTED_CHARS_PLACEHOLDER = /^\[Pasted text #\d+ (\d+) chars?\]$/
 const OPENCODE_PASTE_COLLAPSE_MIN_LINES = 3
 const OPENCODE_PASTE_COLLAPSE_OVER_CHARS = 150
+const CURSOR_PASTE_COLLAPSE_OVER_CHARS = 800
 // dsh-tui 0.20 folds a paste of 6+ lines or 600+ chars into `▸ N lines・M chars・<first line>・hover
 // to peek` (zh `N 行・M 字`); String.raw keeps the orcad bundle ASCII.
 const DSH_PASTE_FOLD_CHIP = new RegExp(
@@ -131,6 +128,17 @@ export function openCodeCollapsesPaste(prompt: string): boolean {
   return (
     pasted.length > OPENCODE_PASTE_COLLAPSE_OVER_CHARS ||
     countAgentTuiInputLines(pasted) >= OPENCODE_PASTE_COLLAPSE_MIN_LINES
+  )
+}
+
+/** Whether Cursor Agent shows `prompt` as `[Pasted text #N +M lines]`: it measures a paste with LF
+ *  line endings and each tab as 2 spaces. */
+export function cursorCollapsesPaste(prompt: string): boolean {
+  // Why a prefix: CRLF at most halves the length, so this much of a huge prompt decides it.
+  const measured = prompt.slice(0, 2 * (CURSOR_PASTE_COLLAPSE_OVER_CHARS + 1))
+  return (
+    sanitizeAgentPromptText(measured).replace(/\r\n?/g, '\n').replace(/\t/g, '  ').length >
+    CURSOR_PASTE_COLLAPSE_OVER_CHARS
   )
 }
 
@@ -346,11 +354,4 @@ export function buildAgentPromptPasteBytes(prompt: string, leadLine?: string): s
   // oxlint-disable-next-line no-control-regex -- the lead must type no C0 control or DEL.
   const lead = leadLine ? `${leadLine.replace(/[\x00-\x1f\x7f]+/g, ' ')} ` : ''
   return `${lead}${AGENT_PROMPT_BRACKETED_PASTE_START}${sanitizeAgentPromptText(prompt)}${AGENT_PROMPT_BRACKETED_PASTE_END}`
-}
-
-export function* iterateAgentPromptPasteChunks(
-  prompt: string,
-  maxChunkBytes = TERMINAL_INPUT_CHUNK_MAX_BYTES
-): Generator<string> {
-  yield* iterateTerminalInputChunks(buildAgentPromptPasteBytes(prompt), maxChunkBytes)
 }

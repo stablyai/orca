@@ -12,6 +12,7 @@ import { translate } from '../../../../i18n/mobile-i18n'
 import type { RpcClient } from '../../../../transport/rpc/rpc-client-contract'
 import type { ConnectionState } from '../../../../transport/connection/connection-state'
 import type { MobileImageSource } from '../../../../platform/media-picking/media-picker-contract'
+import { takeMobileNativeChatDraftImage } from '../drafts/mobile-native-chat-draft-store'
 import type { PendingNativeChatImage } from './mobile-native-chat-image-attachment'
 import type { MobilePastedImages } from './mobile-native-chat-composer-paste'
 import {
@@ -73,6 +74,7 @@ type Args = {
   ) => Promise<MobileNativeChatSendOutcome>
   /** Structured sessions send attachments without the terminal paste path. */
   readonly structuredNativeChat: boolean
+  readonly attachmentSessionId: string | null
   /** A structured chat's stored files ride the next send beside its images. */
   readonly files?: readonly PendingNativeChatFile[]
   /** Drops the files a send carried once the host took it. */
@@ -88,6 +90,7 @@ type Args = {
 }
 
 export type MobileNativeChatImageAttachments = {
+  readonly phoneAttachments: boolean
   /** Pending chips for the active scope (tab) only. */
   readonly attachments: PendingNativeChatImage[]
   readonly isAttaching: boolean
@@ -99,6 +102,9 @@ export type MobileNativeChatImageAttachments = {
 }
 
 const NO_FILES: readonly PendingNativeChatFile[] = []
+// Images riding a send, by terminal: removing one leaves the text as sent, or the draft won't clear.
+// Module scope, as the send outlives its screen.
+const sendingImageIds = new Map<string | null, readonly string[]>()
 const notSent = () => translate('session.structuredSendDelivery.messageNotSent', 'Message not sent')
 const notSentDisconnected = () =>
   translate('chat.sendError.notSentDisconnected', 'Message not sent (disconnected)')
@@ -115,16 +121,14 @@ export function useMobileNativeChatImageAttachments({
   connState,
   scopeKey,
   enabled,
-  showToast,
   onSendError,
   baseSend,
   structuredNativeChat,
   files = NO_FILES,
   onFilesSent,
   readSeededLaunchDraft,
-  onUploadStart,
-  onError,
-  sleep = defaultSleep
+  sleep = defaultSleep,
+  ...upload
 }: Args): MobileNativeChatImageAttachments {
   const images = useMobileNativeChatDraftInputs(scopeKey, 'images')
   const pending = useMobileNativeChatDraftInputs(scopeKey, 'pending')
@@ -137,19 +141,16 @@ export function useMobileNativeChatImageAttachments({
     connState,
     scopeKey,
     structuredNativeChat,
-    showToast,
-    onImagesUploaded: addMobileNativeChatDraftImages,
-    onUploadStart,
-    onError
+    ...upload,
+    onImagesUploaded: addMobileNativeChatDraftImages
   })
 
   const removeAttachment = useCallback(
     (id: string): void => {
-      const scope = scopeKey
-      if (!scope) {
-        return
+      if (scopeKey) {
+        const riding = [...sendingImageIds.values()].some((ids) => ids.includes(id))
+        takeMobileNativeChatDraftImage(scopeKey, id, !riding)
       }
-      removeMobileNativeChatDraftImages(scope, [id])
     },
     [scopeKey]
   )
@@ -176,6 +177,7 @@ export function useMobileNativeChatImageAttachments({
         }
         const pendingImages = queued ? queued.images : attachments
         const sentImageIds = pendingImages.map((attachment) => attachment.id)
+        sendingImageIds.set(operationTerminal, sentImageIds)
         // Hold Send until all selected files finish uploading.
         const sentFiles = structuredNativeChat
           ? (queued?.files ?? files).filter(
@@ -310,6 +312,7 @@ export function useMobileNativeChatImageAttachments({
           return false
         }
       } finally {
+        sendingImageIds.delete(operationTerminal)
         if (operationTerminal) {
           releaseMobileNativeChatTerminalWrite(operationTerminal)
         }
@@ -334,6 +337,7 @@ export function useMobileNativeChatImageAttachments({
   )
 
   return {
+    phoneAttachments: Boolean(upload.attachmentSessionId),
     attachments,
     isAttaching: isAttaching || (pending ?? 0) > 0,
     attachImage,

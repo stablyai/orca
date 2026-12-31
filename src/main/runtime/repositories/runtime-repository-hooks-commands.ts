@@ -139,7 +139,7 @@ export class RuntimeRepositoryHooksCommands<TRepo extends WorkspaceHookOwner = R
 
   async inspectRepoSetupScriptImports(repoSelector: string) {
     const repo = await this.deps.resolveRepo(repoSelector)
-    // A stopped distro's `\\wsl.localhost` paths would boot it for a background inspection (E9).
+    // A stopped distro's `\\wsl.localhost` paths would boot it for a background inspection.
     if (
       isFolderRepo(repo) ||
       getRepoDialableSshTargetId(repo) ||

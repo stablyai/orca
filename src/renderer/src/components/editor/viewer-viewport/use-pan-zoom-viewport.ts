@@ -1,6 +1,7 @@
 import type React from 'react'
 import { useCallback, useMemo, useRef, useState } from 'react'
 import type { EditorTabViewStateOwner } from '../model-lifetime/retention/editor-view-state-cache'
+import { snapToDevicePixels } from './snap-to-device-pixels'
 import { usePanZoomManualView } from './use-pan-zoom-manual-view'
 import {
   type PanZoomCursor,
@@ -17,6 +18,7 @@ import {
   type PanZoomInsets,
   type PanZoomPoint,
   type PanZoomSize,
+  canPanPanZoomView,
   getFittedPanZoomView,
   getMaxPanZoom,
   getMinPanZoom,
@@ -144,7 +146,10 @@ export function usePanZoomViewport({
         ? fittedPanZoomView(geometry)
         : (manualView ?? (content ? getFittedPanZoomView(content) : null))
   const scale = geometry && view ? geometry.fitScale * view.zoom : 0
-  const offset = geometry && view ? getPanZoomViewOffset(view, geometry.viewport, scale) : null
+  const offset =
+    geometry && view
+      ? snapToDevicePixels(getPanZoomViewOffset(view, geometry.viewport, scale), scale)
+      : null
 
   usePanZoomWheel(canvas, geometry, setManualView, metaWheelZooms)
 
@@ -298,10 +303,12 @@ export function usePanZoomViewport({
     ]
   )
 
+  // A viewer that a click beside the image closes keeps its zoom cursor, drawn on the image alone.
+  const showsGrab = zoomedDragPans && !onClickOutsideContent && !atFit
   let cursor: PanZoomCursor | null = null
   if (dragging) {
     cursor = 'grabbing'
-  } else if (altHeld) {
+  } else if (altHeld || (showsGrab && geometry && view && canPanPanZoomView(view, geometry))) {
     cursor = 'grab'
   } else if (geometry && view && (!atFit || clickZoom)) {
     // Zoom is relative to the fit, so a click's target is clickZoom from the fit and 1 otherwise.
@@ -311,6 +318,7 @@ export function usePanZoomViewport({
 
   return {
     canvas,
+    viewport,
     setCanvas,
     canvasHandlers,
     cursor,

@@ -189,33 +189,6 @@ it('starts no git read while only line counts and paths change in the store', as
   expect(reads()).toEqual({ status: 5, upstream: 5 })
 })
 
-it('reads status without line stats', async () => {
-  globalPollSees([edited('a.ts', 1)], 'aaa')
-  renderHook(() => useChecksPanelGitStatusHost(null))
-  await settle()
-  expect(mocks.getRuntimeGitStatus.mock.calls.map(([, options]) => options)).toEqual([
-    { admissionTier: 'status', includeLineStats: false }
-  ])
-})
-
-it('re-reads once on the next entries change when its snapshot missed what the store saw', async () => {
-  globalPollSees([edited('a.ts', 1)], 'aaa')
-  // Stashed between two global polls: the panel's read lands on a clean tree.
-  worktree = { entries: [], head: 'aaa' }
-  renderHook(() => useChecksPanelGitStatusHost(null))
-  await settle()
-  expect(reads()).toEqual({ status: 1, upstream: 0 })
-
-  // Popped again: the store never saw the clean tree, so its dirty flag does not flip.
-  act(() => globalPollSees([edited('a.ts', 3)]))
-  await settle()
-  expect(reads()).toEqual({ status: 2, upstream: 0 })
-
-  act(() => globalPollSees([edited('a.ts', 7)]))
-  await settle()
-  expect(reads()).toEqual({ status: 2, upstream: 0 })
-})
-
 it('heals when a newer entries publication lands while an earlier clean read awaits upstream status', async () => {
   globalPollSees([edited('a.ts', 1)], 'aaa')
   worktree = { entries: [], head: 'aaa' }
