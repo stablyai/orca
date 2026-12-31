@@ -9,6 +9,7 @@ import { shouldPreserveEditableFocus } from '../../../../lib/text-input/focus/ed
 export const rebuiltManagers = new WeakSet<PaneManager>()
 
 export function focusActivePane(manager: PaneManager): void {
+  const rebuilt = rebuiltManagers.delete(manager)
   // Tab rename focuses next frame; queued layout focus must not blur it closed first.
   if (typeof document !== 'undefined' && document.querySelector('[data-tab-rename-input="true"]')) {
     return
@@ -18,10 +19,7 @@ export function focusActivePane(manager: PaneManager): void {
     return
   }
   const panes = manager.getPanes()
-  if (
-    rebuiltManagers.delete(manager) &&
-    !panes.some((pane) => isFocusInsideOrUnclaimed(pane.container))
-  ) {
+  if (rebuilt && !panes.some((pane) => isFocusInsideOrUnclaimed(pane.container))) {
     return
   }
   const activePane = manager.getActivePane() ?? panes[0]
