@@ -15,7 +15,7 @@ const input: BotPageInput = {
     madeAt: 'Page made'
   },
   name: 'Reviewer',
-  avatar: { src: null },
+  avatar: { src: null, emoji: null },
   purpose: null,
   counts: null,
   itemTitles: null,
@@ -32,7 +32,7 @@ describe('buildBotPage', () => {
     const { html } = buildBotPage({
       ...input,
       name: hostile,
-      avatar: { src: 'https://tracker.example/x.png' },
+      avatar: { src: 'https://tracker.example/x.png', emoji: '<script>' },
       purpose: hostile,
       itemTitles: [hostile],
       automations: [hostile],
@@ -46,7 +46,7 @@ describe('buildBotPage', () => {
 
     const quoted = buildBotPage({
       ...input,
-      avatar: { src: 'data:image/png;base64,AAAA" onerror="alert(1)' }
+      avatar: { src: 'data:image/png;base64,AAAA" onerror="alert(1)', emoji: null }
     })
     expect(quoted.html).not.toContain('onerror')
   })
@@ -62,5 +62,17 @@ describe('buildBotPage', () => {
     expect(html).toContain('<p>[…]</p>')
     expect(html).toContain('<li>[…]</li><li>Fix src/main/app.ts</li>')
     expect(html).not.toMatch(/abcdefgh12345678|hunter2/)
+
+    const named = buildBotPage({
+      ...input,
+      name: 'Authorization: Bearer tulip',
+      purpose: 'Signs in with password:\ntulip',
+      itemTitles: ['password: tulip', 'Fix the password reset page'],
+      automations: ['api_key=tulip']
+    })
+    expect(named.title).toBe('[…]')
+    expect(named.html).toContain('<p>[…]</p>')
+    expect(named.html).toContain('<li>[…]</li><li>Fix the password reset page</li>')
+    expect(named.html).not.toContain('tulip')
   })
 })

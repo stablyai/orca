@@ -99,9 +99,15 @@ export function botPageConnectors(bot: Bot): string[] {
   ]
 }
 
+/** The emoji a bot from before mascots shows as its picture. */
+export function botPageEmoji(avatar: Bot['avatar']): string | null {
+  const parsed = parseBotAvatar(avatar)
+  return parsed?.kind === 'emoji' ? parsed.emoji : null
+}
+
 type PictureBot = BotRef & Pick<Bot, 'avatar' | 'avatarColor' | 'avatarOutfit'>
 
-/** The picture as a small PNG data URL; null shows the initial instead. */
+/** The picture as a small PNG data URL; null shows the emoji or initial instead. */
 export async function readBotPagePicture(bot: PictureBot): Promise<string | null> {
   const parsed = parseBotAvatar(bot.avatar)
   try {

@@ -1,6 +1,6 @@
 // A bot's public page: one self-contained HTML file built from exactly the facts below.
 import { botInitial } from '#shared/bots/avatars/bot-avatar-fallback'
-import { scanBotText } from '#shared/bots/sharing/bot-text-scan'
+import { redactBotText, scanBotText } from '#shared/bots/sharing/bot-text-scan'
 
 /** A larger picture is left out for the initial. */
 const BOT_PAGE_AVATAR_MAX_CHARS = 512 * 1024
@@ -29,8 +29,8 @@ export type BotPageInput = {
     madeAt: string
   }
   name: string | null
-  /** `src` is a PNG data URL; anything else shows the name's initial. */
-  avatar: { src: string | null } | null
+  /** `src` is a PNG data URL; anything else shows the emoji, else the name's initial. */
+  avatar: { src: string | null; emoji: string | null } | null
   purpose: string | null
   counts: BotPageCounts | null
   itemTitles: readonly string[] | null
@@ -53,10 +53,14 @@ function escaped(value: string): string {
 
 /** One line as its owner wrote it, cut to `max`; a text that holds a secret is replaced whole. */
 function publicBotText(value: string, max: number): string {
-  if (scanBotText(value).some((flag) => flag.kind === 'secret')) {
+  const line = value.replace(HIDDEN_CHARACTERS, ' ').replace(/\s+/gu, ' ').trim()
+  // Only scanBotText reads keys in a URL query, only redactBotText "password: x"; joining lines can form one.
+  if (
+    scanBotText(value).some((flag) => flag.kind === 'secret') ||
+    redactBotText(`${value}\n${line}`).leftOut > 0
+  ) {
     return REMOVED
   }
-  const line = value.replace(HIDDEN_CHARACTERS, ' ').replace(/\s+/gu, ' ').trim()
   const characters = Array.from(line)
   return characters.length > max ? `${characters.slice(0, max - 1).join('')}…` : line
 }
@@ -85,7 +89,10 @@ li:last-child{border-radius:0 0 10px 10px}
 li:only-child{border-radius:10px}
 footer{margin-top:32px}`
 
-function avatarHtml(src: string | null, name: string | null): string {
+function avatarHtml(
+  { src, emoji }: NonNullable<BotPageInput['avatar']>,
+  name: string | null
+): string {
   if (
     src !== null &&
     src.length <= BOT_PAGE_AVATAR_MAX_CHARS &&
@@ -93,9 +100,9 @@ function avatarHtml(src: string | null, name: string | null): string {
   ) {
     return `<img class="avatar" alt="" src="${src}">`
   }
-  return name === null
-    ? ''
-    : `<div class="avatar initial" aria-hidden="true">${escaped(botInitial(name))}</div>`
+  // Any text can be stored as an emoji, so it is checked and cut like the rest.
+  const letter = publicBotText(emoji ?? '', 16) || (name === null ? '' : botInitial(name))
+  return letter ? `<div class="avatar initial" aria-hidden="true">${escaped(letter)}</div>` : ''
 }
 
 function countsHtml(counts: BotPageCounts, labels: BotPageInput['labels']): string {
@@ -128,7 +135,7 @@ export function buildBotPage(input: BotPageInput): { title: string; html: string
   const name = input.name === null ? null : publicBotText(input.name, 100) || null
   const purpose = input.purpose === null ? '' : publicBotText(input.purpose, 600)
   const title = name ?? labels.untitled
-  const avatar = input.avatar ? avatarHtml(input.avatar.src, name) : ''
+  const avatar = input.avatar ? avatarHtml(input.avatar, name) : ''
   const heading = name === null ? '' : `<h1>${escaped(name)}</h1>`
   const { madeAt } = input
   const body = [

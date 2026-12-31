@@ -11,6 +11,7 @@ import { botTemplateText } from '#shared/bots/create/bot-template-text'
 import { readBotPurpose } from '../create/use-bot-purposes'
 import {
   botPageConnectors,
+  botPageEmoji,
   readBotPageApps,
   readBotPageAutomations,
   readBotPageItems,
@@ -161,7 +162,7 @@ export function useBotPage(
         madeAt: t('bots.publishPage.madeAt', 'Page made')
       },
       name: choices.name ? bot.name : null,
-      avatar: choices.avatar ? { src: valueOf(picture) } : null,
+      avatar: choices.avatar ? { src: valueOf(picture), emoji: botPageEmoji(bot.avatar) } : null,
       // A template's purpose is saved in English; it reads in the UI language until it is rewritten.
       purpose: choices.purpose && purposeText ? botTemplateText(purposeText, t) : null,
       counts: choices.counts ? (valueOf(items)?.counts ?? null) : null,
