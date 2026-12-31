@@ -82,6 +82,7 @@ export function readSessionAccumulatorSnapshot(
     title: null,
     fallbackTitle: null,
     cwd: null,
+    latestCwd: typeof value.latestCwd === 'string' ? value.latestCwd : undefined,
     branch: null,
     model: null,
     createdAt: null,

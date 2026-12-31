@@ -194,7 +194,8 @@
     },
     "resume": {
       "hostConnectionChanged": "Die Host-Verbindung hat sich geändert. Fortsetzen erneut versuchen.",
-      "metadataFailed": "Arbeitsbereichsmetadaten konnten nicht geladen werden."
+      "metadataFailed": "Arbeitsbereichsmetadaten konnten nicht geladen werden.",
+      "oldFolder": "Dieser Thread lief in {{folder}}, und sein Arbeitsbereich ist seitdem möglicherweise umgezogen. Um ihn fortzusetzen, nutze Orca auf deinem Computer."
     },
     "interrupted": {
       "failed": "Die unterbrochenen Chats konnten nicht fortgesetzt werden.",
