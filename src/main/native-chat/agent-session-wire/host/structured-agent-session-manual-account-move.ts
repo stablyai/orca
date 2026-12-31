@@ -1,6 +1,6 @@
 import { finishWorkerMove } from './structured-agent-session-account-move-worker'
 import { isDeepStrictEqual as same } from 'node:util'
-import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
+import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
 import { commitAccountMove } from '../../../runtime/agent-session/records/agent-session-account-move'
 
 import { structuredAgentSessionHostRestartResumeSurfaces } from '../recovery/structured-agent-session-restart-resume-wiring'

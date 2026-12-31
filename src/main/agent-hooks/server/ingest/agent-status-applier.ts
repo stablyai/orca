@@ -14,6 +14,10 @@ import {
 } from '#shared/agent-status/identity/agent-status-identity'
 import { sameAgentStatusTerminalOwner } from '#shared/agent-status/identity/agent-status-terminal-owner'
 import {
+  type AgentProcessIdentity,
+  isSameAgentProcess
+} from '#shared/agent-status/process/agent-process-presence'
+import {
   attachClaudePermissionToolUseId,
   shouldKeepClaudePermissionVisible,
   withPairedClaudeWork,
@@ -53,6 +57,34 @@ type Row = EnrichedAgentHookEventPayload
 type Restatement = {
   /** A person answered the Claude permission dialog the hold would otherwise keep. */
   settlesClaudePermission: boolean
+}
+
+function isLiveClaudeSessionClear(
+  fromAgentHook: boolean,
+  payload: AgentHookEventPayload,
+  identity: { inheritedFromActivePane: boolean },
+  rootContext: { continuesOwnerSession?: boolean },
+  incoming: IncomingAgentHookEvent,
+  sender: AgentProcessIdentity | undefined,
+  enriched: Row
+): boolean {
+  return (
+    fromAgentHook &&
+    payload.isReplay !== true &&
+    !identity.inheritedFromActivePane &&
+    enriched.payload.agentType === 'claude' &&
+    incoming.hookEventName === 'SessionStart' &&
+    payload.payload.sessionBoundary === true &&
+    payload.payload.hasEarlierTurns !== true &&
+    rootContext.continuesOwnerSession === true &&
+    (!enriched.agentPresence ||
+      (enriched.agentPresence.agent === 'claude' &&
+        (!enriched.agentPresence.process ||
+          (sender !== undefined && isSameAgentProcess(enriched.agentPresence.process, sender))) &&
+        (!enriched.agentPresence.session ||
+          !incoming.providerSession?.id ||
+          enriched.agentPresence.session === incoming.providerSession.id)))
+  )
 }
 
 /** Turns one admitted report into its pane's next row: who owns the pane, whether the turn may
@@ -351,11 +383,22 @@ export class AgentStatusApplier {
       sender
     )
     this.parts.rowTiming.noteTurnCompleted(enriched.paneKey, enriched.payload.turnCompletedAt)
+    const fromAgentHook = origin === 'hook' && !restatement
+    const sessionCleared = isLiveClaudeSessionClear(
+      fromAgentHook,
+      payload,
+      identity,
+      rootContext,
+      incoming,
+      sender,
+      enriched
+    )
     return this.parts.writer.writeNextRow(enriched, {
       rowBefore,
       onCommitted: liftRestartTokenFence,
-      fromAgentHook: origin === 'hook' && !restatement,
-      authorityRestartId: payload.isReplay === true ? undefined : authorityRestartId
+      fromAgentHook,
+      authorityRestartId: payload.isReplay === true ? undefined : authorityRestartId,
+      sessionCleared
     })
   }
 }

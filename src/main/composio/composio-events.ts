@@ -24,7 +24,7 @@ import {
   type ComposioSavedIngress
 } from './composio-events-ingress'
 
-export type ComposioEventsHost = {
+type ComposioEventsHost = {
   /** The bot that owns the hook, or null. */
   botOf: (hookId: string) => string | null
   /** The hook's address without its key, for telling ours from another's. */

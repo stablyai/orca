@@ -4,19 +4,19 @@ import {
   toRuntimeExecutionHostId,
   toSshExecutionHostId,
   type ExecutionHostId
-} from '../../../../../../shared/execution-host/execution-host'
-import { getManagedOrcadSshTargetId } from '../../../../../../shared/execution-host/managed-orcad-execution-host'
-import type { GlobalSettings } from '../../../../../../shared/settings/global-settings-types'
+} from '#shared/execution-host/execution-host'
+import { getManagedOrcadSshTargetId } from '#shared/execution-host/managed-orcad-execution-host'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import type {
   PredictiveEchoMode,
   PredictiveEchoStyle
-} from '../../../../../../shared/terminal/predictive-echo/contracts'
+} from '#shared/terminal/predictive-echo/contracts'
 import {
   parsePredictiveEchoMode,
   parsePredictiveEchoStyle,
   resolveEffectivePredictiveEchoMode,
   resolveEffectivePredictiveEchoStyle
-} from '../../../../../../shared/terminal/predictive-echo/settings'
+} from '#shared/terminal/predictive-echo/settings'
 
 type SettingsListener = () => void
 type HostOverridesMap = GlobalSettings['hostSettingOverrides']

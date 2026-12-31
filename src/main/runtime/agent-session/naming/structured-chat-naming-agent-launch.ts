@@ -4,6 +4,7 @@ import {
   type AgentSessionAccountHome
 } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import { resolveTuiAgentLaunchEnv } from '../../../../shared/agent-launch/choices/tui-agent-launch-defaults'
+import { expandHomeEnv } from '#shared/shell/command-resolution/node-cli-command-resolution'
 import {
   overlayEnvironmentVariables,
   readEnvironmentVariable
@@ -46,7 +47,7 @@ export async function chatNamingAgentTarget(
   if (record.provider === 'claude') {
     env = overlayEnvironmentVariables(
       withoutInheritedClaudeConfigDir(env),
-      resolveTuiAgentLaunchEnv('claude', settings),
+      expandHomeEnv(resolveTuiAgentLaunchEnv('claude', settings)),
       process.platform
     )
     const path = chosenHome

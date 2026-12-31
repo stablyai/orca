@@ -2,15 +2,15 @@ import { isAbsolute, join, relative, sep } from 'node:path'
 import {
   AGENT_SESSION_ATTACHMENTS_DIR_NAME,
   sanitizeAgentSessionAttachmentName
-} from '../../../shared/agent-session/agent-session-attachments'
-import type { AgentSessionExpiredAttachment } from '../../../shared/agent-session/failures/agent-session-expired-attachments'
+} from '#shared/agent-session/agent-session-attachments'
+import type { AgentSessionExpiredAttachment } from '#shared/agent-session/failures/agent-session-expired-attachments'
 import { botSentFilesOf } from '#shared/bots/connectors/bot-sent-files'
 import type {
   AgentJournalMessageItem,
   AgentJournalQuestionItem,
   AgentJournalStatusItem,
   AgentJournalToolCallItem
-} from '../../../shared/agent-session/journal/agent-session-journal-types'
+} from '#shared/agent-session/journal/agent-session-journal-types'
 
 /** Items that name store uploads: messages, tool calls' images and app snapshots, answers' files, sent files. */
 export type AgentSessionAttachmentReferrer =
@@ -106,7 +106,7 @@ const REFERENCE_PATTERN = new RegExp(REFERENCE_SOURCE, 'g')
 const WINDOWS_REFERENCE_PATTERN = new RegExp(REFERENCE_SOURCE, 'gi')
 
 /** Match exact decoded store roots; quoting/spaces cannot hide references and Windows accepts either separator. */
-function* textReferences(
+export function* textReferences(
   root: string,
   text: string,
   platform: NodeJS.Platform

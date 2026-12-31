@@ -1,15 +1,15 @@
 // One WSL sidebar card at a time, by priority: edits an older move left, move prompt, Windows-drive runtime ask, removal notice.
 // API: render a card only when useWslSidebarAskTurn(id, hasCard); useHoldWslSidebarAsk(id, reviewOpen) keeps its slot.
 import { useEffect, useSyncExternalStore } from 'react'
-import { createListenerSet } from '../../../../shared/collections/listener-set'
+import { createListenerSet } from '#shared/collections/listener-set'
 
-export const WSL_SIDEBAR_ASK_ORDER = [
+const WSL_SIDEBAR_ASK_ORDER = [
   'wsl-kept-edits',
   'wsl-move',
   'wsl-drive-runtime',
   'wsl-removal'
 ] as const
-export type WslSidebarAskId = (typeof WSL_SIDEBAR_ASK_ORDER)[number]
+type WslSidebarAskId = (typeof WSL_SIDEBAR_ASK_ORDER)[number]
 
 type AskSlotState = { wanting: ReadonlySet<WslSidebarAskId>; holder: WslSidebarAskId | null }
 
@@ -43,7 +43,7 @@ function setHolding(id: WslSidebarAskId, holding: boolean): void {
 }
 
 /** Whether `id` may show now: the card holding the slot keeps it, else the highest-priority card that wants it. */
-export function wslSidebarAskMayShow(id: WslSidebarAskId, current: AskSlotState): boolean {
+function wslSidebarAskMayShow(id: WslSidebarAskId, current: AskSlotState): boolean {
   if (current.holder !== null) {
     return current.holder === id
   }

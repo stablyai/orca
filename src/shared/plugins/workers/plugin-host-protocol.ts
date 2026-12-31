@@ -77,7 +77,9 @@ export const pluginWorkerReadySchema = lazyZodSchema(() =>
     /** Command ids the worker registered handlers for (⊆ manifest commands). */
     commands: z.array(pluginCommandIdSchema).max(PLUGIN_COMMAND_LIMIT),
     /** Ids passed to `orca.chat.register`; only from a worker that has `orca.chat`. */
-    chatApps: z.array(pluginIdSchema).max(PLUGIN_CHAT_APP_LIMIT).optional()
+    chatApps: z.array(pluginIdSchema).max(PLUGIN_CHAT_APP_LIMIT).optional(),
+    /** Those of them that have a `signIn`. */
+    chatSignIns: z.array(pluginIdSchema).max(PLUGIN_CHAT_APP_LIMIT).optional()
   })
 )
 
@@ -89,7 +91,11 @@ export const pluginWorkerLogSchema = lazyZodSchema(() =>
 )
 
 export const pluginWorkerFatalSchema = lazyZodSchema(() =>
-  z.object({ error: z.string().max(8192) })
+  z.object({
+    error: z.string().max(8192),
+    /** The file itself is at fault, so another try gives the same. */
+    cannotLoad: z.literal(true).optional()
+  })
 )
 
 export type PluginWorkerReady = z.infer<typeof pluginWorkerReadySchema>
@@ -116,8 +122,11 @@ export function pluginWorkerLog(level: 'info' | 'warn' | 'error', message: strin
   return pluginEvent(WORKER_EVENTS.log, { level, message: sliceAtCodeUnitLimit(message, 8192) })
 }
 
-export function pluginWorkerFatal(error: string): PluginEvent {
-  return pluginEvent(WORKER_EVENTS.fatal, { error: sliceAtCodeUnitLimit(error, 8192) })
+export function pluginWorkerFatal(error: string, cannotLoad = false): PluginEvent {
+  return pluginEvent(WORKER_EVENTS.fatal, {
+    error: sliceAtCodeUnitLimit(error, 8192),
+    ...(cannotLoad ? { cannotLoad } : {})
+  })
 }
 
 export const PLUGIN_WORKER_READY_TIMEOUT_MS = 10_000

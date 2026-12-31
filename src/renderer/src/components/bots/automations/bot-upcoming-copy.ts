@@ -6,7 +6,7 @@ import {
   LOOK_AROUND_EVERY,
   lookedDay,
   type BotLookAround
-} from '../../../../../shared/bots/look-around/bot-look-around'
+} from '#shared/bots/look-around/bot-look-around'
 import { formatWaitTime } from './bot-wait-copy'
 
 const CLOCK = { hour: 'numeric', minute: '2-digit' } as const

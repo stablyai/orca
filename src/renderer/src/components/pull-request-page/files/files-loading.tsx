@@ -7,7 +7,7 @@ import {
   COMBINED_DIFF_FILE_TREE_MIN_DIFF_WIDTH,
   COMBINED_DIFF_FILE_TREE_MIN_WIDTH,
   clampCombinedDiffFileTreeWidth
-} from '../../../../../shared/source-control/diff/combined-diff-file-tree-width'
+} from '#shared/source-control/diff/combined-diff-file-tree-width'
 
 // Why: same shade as the checks panel skeleton (#47812); bg-muted is the sidebar's own shade in light theme.
 const bar = 'block shrink-0 rounded bg-muted-foreground/15'

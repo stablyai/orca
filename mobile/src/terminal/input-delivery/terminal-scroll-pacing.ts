@@ -1,4 +1,4 @@
-import { TERMINAL_ORDERED_INPUT_WINDOW } from '../../../../src/shared/terminal/input/terminal-ordered-input'
+import { TERMINAL_ORDERED_INPUT_WINDOW } from '#shared/terminal/input/terminal-ordered-input'
 import { isScrollInput, type Owner } from './mobile-terminal-input-owner'
 
 // Claude drops wheel acceleration at roughly 40 ms between reports.

@@ -25,10 +25,8 @@ import { AgentPickerModelRow } from '../../../../agent/AgentPickerModelRow'
 import { AgentPickerLegacyModelsToggle } from '../../../../agent/AgentPickerLegacyModelsToggle'
 import { useLegacyModelsExpanded } from '../../../../agent/use-legacy-models-expanded'
 import { useSetupModelHighlight } from '../../../../agent/use-setup-model-highlight'
-import {
-  NativeChatModelCliUpdatePrompt,
-  resolveModelCliUpdatePrompt
-} from './NativeChatModelCliUpdatePrompt'
+import { NativeChatModelCliUpdatePrompt } from './NativeChatModelCliUpdatePrompt'
+import { resolveModelCliUpdatePrompt } from '#shared/native-chat/input/session-options/native-chat-model-cli-update'
 
 type NativeChatModelComboboxProps = {
   choices: readonly SessionOptionSelectChoice[]

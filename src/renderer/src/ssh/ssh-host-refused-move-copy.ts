@@ -1,7 +1,7 @@
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 import type { SshHostServerStatusLine } from './ssh-host-server-status-copy'
-import { sliceAtCodeUnitLimit } from '../../../shared/text/surrogate-safe-text-slice'
+import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
 
 // Why a cap: a refusal can list every blocking tab; the whole text stays behind "Details".
 export const REFUSAL_INLINE_CHARS = 280

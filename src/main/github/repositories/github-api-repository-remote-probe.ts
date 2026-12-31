@@ -4,12 +4,12 @@ import {
   type GitHubRemoteIdentityProbeOptions,
   type LocalGitExecOptions
 } from './github-repository-identity'
-import type { GitHubRepositoryIdentity as GitHubApiRepository } from '../../../shared/github/repositories/repository-identity'
+import type { GitHubRepositoryIdentity as GitHubApiRepository } from '#shared/github/repositories/repository-identity'
 import { shouldProbeGitRemote } from '../../git/remotes/remote-name-listing'
 import { resolveOriginWithStandIn } from '../../git/remotes/origin-stand-in-remote'
 import { readCachedRemoteVerbose } from '../../git/remotes/remote-verbose-cache'
-import { parseGitRemoteFetchUrls } from '../../../shared/git/remotes/git-remote-url-index'
-import { githubRepoIdentityKey } from '../../../shared/github/repositories/repository-identity-key'
+import { parseGitRemoteFetchUrls } from '#shared/git/remotes/git-remote-url-index'
+import { githubRepoIdentityKey } from '#shared/github/repositories/repository-identity-key'
 
 import {
   getEnterpriseGitHubRepoSlug,

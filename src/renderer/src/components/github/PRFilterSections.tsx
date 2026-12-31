@@ -8,7 +8,7 @@ import {
 } from '@/components/github/PRFilterPickers'
 import { cn } from '@/lib/class-names'
 import { filterAuthorsValue, filterLabelsValue } from '@/components/github/pr-filter-value-summary'
-import type { ParsedTaskQuery } from '../../../../shared/work-items/task-query'
+import type { ParsedTaskQuery } from '#shared/work-items/task-query'
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 

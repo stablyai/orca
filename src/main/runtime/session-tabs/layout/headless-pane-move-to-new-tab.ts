@@ -17,7 +17,7 @@ import { windowOwns } from '../person/person-workspace-target'
 /** Where the client dropped the new tab, in the host's group ids. */
 export type MovedPanePlacement = { targetGroupId: string; index?: number }
 
-export type HeadlessPaneMovesHost = {
+type HeadlessPaneMovesHost = {
   explicitWorktreeId(worktreeSelector: string): string | null
   resolveWorktreeId(worktreeSelector: string): Promise<string>
   hasAuthoritativeWindow(): boolean

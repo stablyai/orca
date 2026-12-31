@@ -1,12 +1,13 @@
 import type { MutableRefObject } from 'react'
 import type { Editor } from '@tiptap/react'
 import { reconcileRichMarkdownBlockSource } from './rich-markdown-block-source'
+import { setRichMarkdownCommittedSource } from './rich-markdown-source-blocks'
 import {
   reconcileSerializedMarkdown,
   restoreMarkdownSourceEol
 } from './rich-markdown-source-reconcile'
 
-export type RichMarkdownReconcileRefs = {
+type RichMarkdownReconcileRefs = {
   /** Source-style baseline, advanced by each serialization commit. */
   originalSourceRef: MutableRefObject<string>
   /** Canonical serialization of `originalSourceRef` (getMarkdown of the unedited doc). */
@@ -15,7 +16,7 @@ export type RichMarkdownReconcileRefs = {
   lastCommittedMarkdownRef: MutableRefObject<string>
 }
 
-export type RichMarkdownSerializationCommit = {
+type RichMarkdownSerializationCommit = {
   /** Bytes to persist to disk (reconciled, or last committed on a torn-down editor). */
   markdown: string
   /** False when the editor was torn down before serializing (refs left untouched). */
@@ -122,5 +123,8 @@ export function commitRichMarkdownSerialization(
   refs.baseCanonicalRef.current = edited
   // External-change guards need the exact reconciled output, not its canonical representation.
   refs.lastCommittedMarkdownRef.current = reconciled
+  if (editor) {
+    setRichMarkdownCommittedSource(editor, reconciled)
+  }
   return { markdown: reconciled, didSerialize: true }
 }

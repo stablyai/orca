@@ -1,4 +1,4 @@
-import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import type { StoredWebRuntimeEnvironment } from '../../pairing/web-runtime-environment'
 import { webRuntimeState } from '../../runtime/client/web-runtime-session'
 

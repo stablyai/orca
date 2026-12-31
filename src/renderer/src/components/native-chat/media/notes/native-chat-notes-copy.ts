@@ -4,7 +4,7 @@ import { nativeChatNotesText, type NativeChatMediaNote } from './native-chat-med
 import { isSupersededClipboardWriteError } from '@/lib/clipboard/clipboard-write-failure'
 
 /** Copies image positions too, since no marked image goes to the clipboard. */
-export async function copyNativeChatNotesText(
+async function copyNativeChatNotesText(
   mediaName: string,
   notes: readonly NativeChatMediaNote[],
   write: (text: string) => Promise<unknown> = (text) => window.api.ui.writeClipboardText(text)

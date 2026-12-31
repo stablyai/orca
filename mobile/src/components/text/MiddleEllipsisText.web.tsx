@@ -1,7 +1,7 @@
 // The page's text engine ellipsizes only at the end, so the line is measured and shortened here.
 import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { StyleSheet, Text, type HostInstance, type StyleProp, type TextStyle } from 'react-native'
-import { emailEllipsis, middleEllipsis } from '../../../../src/shared/text/middle-ellipsis'
+import { emailEllipsis, middleEllipsis } from '#shared/text/middle-ellipsis'
 import { intlLocaleFor } from '../../i18n/ui-intl-locale'
 import { useMobileUiLocale } from '../../i18n/use-mobile-translation'
 

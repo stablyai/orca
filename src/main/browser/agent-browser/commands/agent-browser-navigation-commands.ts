@@ -14,6 +14,7 @@ import {
 import { ORCA_TAB_SESSION_PREFIX } from '../session-lifecycle/agent-browser-session-name'
 import {
   EMBEDDED_NAVIGATION_TIMEOUT_MS,
+  failedLoadBecameDownload,
   isAbortedNavigationError,
   isWaitingForMainFrameResponse,
   isWebContentsLoading,
@@ -109,11 +110,11 @@ export class AgentBrowserNavigationCommands {
             )
           }
           // ERR_ABORTED can also mean the page vetoed unloading.
-          if (
-            !isAbortedNavigationError(error) ||
-            (navigationState.preventUnloadEvent !== null &&
-              !navigationState.preventUnloadEvent.defaultPrevented)
-          ) {
+          const accepted = isAbortedNavigationError(error)
+            ? navigationState.preventUnloadEvent === null ||
+              navigationState.preventUnloadEvent.defaultPrevented
+            : await failedLoadBecameDownload(wc, navigationUrl, error)
+          if (!accepted) {
             const failedUrl = isPlainRecord(error) && typeof error.url === 'string' ? error.url : ''
             const privateFailure = [navigationUrl, failedUrl].some(
               (url) => redactKagiSessionToken(url) !== url
@@ -123,7 +124,7 @@ export class AgentBrowserNavigationCommands {
               `Failed to navigate browser page ${target.browserPageId}: ${privateFailure ? 'Private navigation failed.' : errorMessage(error)}`
             )
           }
-          navigationAborted = true
+          navigationAborted = isAbortedNavigationError(error)
         } finally {
           wc.removeListener('will-prevent-unload', onWillPreventUnload)
           if (navigationTimeout) {

@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react'
-import { soulDescription } from '../../../../../shared/bot-soul'
-import { botTemplateText } from '../../../../../shared/bots/create/bot-template-text'
+import { soulDescription } from '#shared/bot-soul'
+import { botTemplateText } from '#shared/bots/create/bot-template-text'
 import { useTranslate } from '@/i18n/use-translate'
-import { normalizeRuntimePathForComparison } from '../../../../../shared/file-access/cross-platform-path'
+import { normalizeRuntimePathForComparison } from '#shared/file-access/cross-platform-path'
 import { ORCA_EDITOR_FILE_SAVED_EVENT } from '@/lib/editor/autosave/editor-autosave'
 import { editorSavedEventView } from '@/components/editor/save/commands/editor-saved-event-view'
 import { botTarget } from '@/lib/bot-hosts'
@@ -10,7 +10,7 @@ import { useBotHostOffline } from '@/lib/bot-host-views'
 import { isOpenFileOnMoveOwner } from '@/lib/editor/file-operations/open-editor-move-owner'
 import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
 import { useAppStore } from '@/store'
-import { folderWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import {
   type BotHome,
   botHomeKey,

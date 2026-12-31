@@ -3,7 +3,7 @@ import {
   PLUGIN_FILTER_KINDS,
   type PluginFilterKind
 } from '@/store/plugins/navigation/plugin-filter-kind'
-import type { PluginCatalogType } from '../../../../../shared/plugins/catalog/plugin-catalog-types'
+import type { PluginCatalogType } from '#shared/plugins/catalog/plugin-catalog-types'
 import type { PluginListEntry } from './plugin-list-entries'
 
 /** Narrowing the list by kind and by catalog; empty sets mean "any". */

@@ -5,7 +5,7 @@ import {
   spacedDestinationReader,
   windowsFileTailReader,
   WINDOWS_DRIVE_PREFIX
-} from '../../../../../src/shared/markdown/markdown-spaced-file-destination'
+} from '#shared/markdown/markdown-spaced-file-destination'
 
 type ParseLinkDestination = MarkdownIt['helpers']['parseLinkDestination']
 

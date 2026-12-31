@@ -21,7 +21,7 @@ export const agentHookSetupSchema = lazyZodSchema(() =>
   ])
 )
 
-export const agentHookSetupEndedSchema = lazyZodSchema(() =>
+const agentHookSetupEndedSchema = lazyZodSchema(() =>
   z
     .object({
       outcome: z.enum(['completed', 'dismissed']),
@@ -35,7 +35,7 @@ export const agentHookSetupEndedSchema = lazyZodSchema(() =>
     .strict()
 )
 
-export const agentHookFirstHeardSchema = lazyZodSchema(() =>
+const agentHookFirstHeardSchema = lazyZodSchema(() =>
   z
     .object({
       agent: z.enum([...AGENT_HOOK_WRITE_TARGETS, 'other']),
@@ -46,7 +46,7 @@ export const agentHookFirstHeardSchema = lazyZodSchema(() =>
     .strict()
 )
 
-export const agentHookFailedSchema = lazyZodSchema(() =>
+const agentHookFailedSchema = lazyZodSchema(() =>
   z
     .object({
       step: z.enum(['save', 'setup', 'remove']),
