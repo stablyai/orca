@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
-import { mkdir, readdir, stat } from 'node:fs/promises'
-import { isAbsolute, join } from 'node:path'
+import { mkdir, readdir, realpath, stat } from 'node:fs/promises'
+import { isAbsolute, join, normalize } from 'node:path'
 import { DEFAULT_REPO_BADGE_COLOR } from '#shared/repository/appearance/repo-badge-color'
 import {
   LOCAL_EXECUTION_HOST_ID,
@@ -61,6 +61,10 @@ export class RuntimeRepositoryRegistrationController {
       const { assertExistingLocalFolder } =
         await import('../../workspaces/catalog/existing-local-folder')
       await assertExistingLocalFolder(path, store)
+      // A search returns files without the dots. Off Windows, `link/..` is the link target's parent, so only the disk can tell.
+      if (/(^|[\\/])\.\.?([\\/]|$)/.test(path)) {
+        path = process.platform === 'win32' ? normalize(path) : await realpath(path)
+      }
     }
     if (kind === 'git') {
       await awaitWindowsHostGitEnvironmentReady({ cwd: path })
