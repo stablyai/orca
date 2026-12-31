@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { closeTestStores, createStore, testState } from '../../persistence/persistence-test-harness'
 import type { Store } from '../../persistence/loading-store/store'
-import { BOT_AVATAR_FILE, mascotAvatar } from '../../../shared/bot-avatar'
+import { BOT_AVATAR_FILE, mascotAvatar } from '#shared/bot-avatar'
 import { RuntimeProjectGroupController } from '../../runtime/repositories/runtime-project-group-controller'
 import { BotController } from '../core/bot-controller'
 import { botsRootFolder, localBotHomeFilesystem } from '../workspaces/bot-home'
@@ -44,6 +44,7 @@ describe('BotController', () => {
       getStore: () => store,
       resolveRepo: vi.fn(),
       notifyReposChanged: vi.fn(),
+      assertNoLiveChildWorker: vi.fn(),
       resolveFolderConnectionId: () => null,
       teardownFolderWorkspacePtys: vi.fn(async () => undefined),
       acquireFileWatcherRemoval: vi.fn(async () => ({ finish: async () => undefined })),
@@ -60,6 +61,7 @@ describe('BotController', () => {
       leaveBotGroups: vi.fn(async () => {}),
       botsRoot: () => botsRootFolder(),
       slackIconsRoot: () => join(testState.dir, 'bot-slack-icons'),
+      shareRolesFile: () => join(testState.dir, 'bot-share-roles.json'),
       filesystem: localBotHomeFilesystem,
       forgetBot: vi.fn()
     })

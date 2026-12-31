@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useAppStore } from '@/store'
 import { joinPath } from '@/lib/path'
 import { runtimePathsExist } from '@/runtime/files/metadata/runtime-path-existence-batch'
-import type { FsChangeEvent } from '../../../../../../shared/file-watch/filesystem-change-event'
+import type { FsChangeEvent } from '#shared/file-watch/filesystem-change-event'
 import {
   buildEditorExternalWatchEventHandler,
   EXTERNAL_MUTATION_DEBOUNCE_MS

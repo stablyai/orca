@@ -1,6 +1,6 @@
 import type { LucideIcon } from 'lucide-react-native'
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react'
-import { Dimensions, I18nManager, Pressable, Text } from 'react-native'
+import { Dimensions, I18nManager, Pressable } from 'react-native'
 import { Gesture, GestureDetector } from 'react-native-gesture-handler'
 import Animated, {
   ReduceMotion,
@@ -8,56 +8,39 @@ import Animated, {
   useAnimatedStyle,
   useSharedValue,
   withSpring,
-  withTiming
+  withTiming,
+  type SharedValue
 } from 'react-native-reanimated'
-import { feedback, typography } from '../../theme/mobile-theme'
+import { feedback, radii } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useReduceMotion } from '../../platform/accessibility/use-reduced-motion'
 import { triggerEdgeBump } from '../../platform/haptics/haptics'
-import { SETTLE_SPRING } from '../motion/sheet-motion-values'
+import { COMMIT_VELOCITY, projectedRelease } from '../motion/gesture-release-motion'
 import {
-  COMMIT_VELOCITY,
-  FLICK_SPRING,
-  projectedRelease,
-  RUBBER_BAND
-} from '../motion/gesture-release-motion'
+  COMMIT_EXIT_MS,
+  COMMIT_RESTORE_MS,
+  DRAG_CLICK_WINDOW_MS,
+  forgetLastSwiped,
+  ROW_FLICK,
+  ROW_SETTLE,
+  rubberBand,
+  takeLastSwiped,
+  uncoveredStyle
+} from './swiped-row'
+import { useTapAfterFlick } from './use-tap-after-flick'
 
-// The width an action uncovers; a release heading past half of it settles open.
-const ACTION_WIDTH = 84
-// A row is smaller than a sheet or the side panel, so it settles a little sooner; it never
-// swings past where it rests, which would bare a sliver of the side with no action.
-const ROW_SETTLE = { ...SETTLE_SPRING, duration: 300, overshootClamping: true }
-const ROW_FLICK = { ...FLICK_SPRING, duration: 300 }
-const DRAG_CLICK_WINDOW_MS = 400
-// How far left a committing row is dragged before letting go runs its action, and its slide off after.
+// Measured from iOS 27's own lists: round buttons, evenly apart, on whatever the row slid off.
+const ACTION_SIZE = 50
+const ACTION_GAP = 10
+/** The width `count` actions uncover; a release heading past half of it settles open. */
+const actionsWidth = (count: number): number =>
+  count === 0 ? 0 : count * (ACTION_SIZE + ACTION_GAP) + ACTION_GAP
+/** The row is a full card this far into a swipe. */
+const CARD_AFTER_PX = 24
+// How far left a committing row is dragged before letting go runs its action.
 const COMMIT_DISTANCE = 110
-const COMMIT_EXIT_MS = 160
-const COMMIT_RESTORE_MS = 400
 
-type SwipeRow = { shut: () => void }
-
-// One open row at a time: touching a row shuts the one last swiped.
-let lastSwipedRow: SwipeRow | null = null
-
-function takeLastSwiped(row: SwipeRow): void {
-  if (lastSwipedRow !== row) {
-    lastSwipedRow?.shut()
-    lastSwipedRow = row
-  }
-}
-
-function forgetLastSwiped(row: SwipeRow): void {
-  if (lastSwipedRow === row) {
-    lastSwipedRow = null
-  }
-}
-
-// iOS's rubber band: the further past the actions, the less of the drag the row follows.
-function rubberBand(overshoot: number, rowWidth: number): number {
-  'worklet'
-  const band = RUBBER_BAND.edge
-  return (overshoot * rowWidth * band) / (rowWidth + band * overshoot)
-}
+export { closeSwipedRow } from './swiped-row'
 
 export type SwipeRowAction = {
   label: string
@@ -79,6 +62,8 @@ export function SwipeRowActions({
   leading,
   trailing,
   trailingCommits = false,
+  trailingRemoves = false,
+  inMenu = false,
   enabled = true,
   children
 }: {
@@ -86,6 +71,10 @@ export function SwipeRowActions({
   trailing?: SwipeRowAction | readonly SwipeRowAction[]
   /** A left swipe past the line runs the one trailing action itself, which must remove the row; short of it, the row springs back. */
   trailingCommits?: boolean
+  /** Every trailing action takes the row away: it slides off and closes up before the action runs. */
+  trailingRemoves?: boolean
+  /** Holding the row offers these too, so a screen reader skips the ones behind it. */
+  inMenu?: boolean
   enabled?: boolean
   /**
    * Gets a wrapper for the row's press (a tap on a swiped row closes it instead), and one for a
@@ -109,6 +98,8 @@ export function SwipeRowActions({
       leading={leading}
       trailingActions={trailingActions}
       commits={trailingCommits && trailingActions.length === 1}
+      removes={trailingRemoves}
+      inMenu={inMenu}
       enabled={enabled}
     >
       {children}
@@ -120,12 +111,16 @@ function SwipeRowActionsInner({
   leading,
   trailingActions,
   commits,
+  removes,
+  inMenu,
   enabled,
   children
 }: {
   leading?: SwipeRowAction
   trailingActions: readonly SwipeRowAction[]
   commits: boolean
+  removes: boolean
+  inMenu: boolean
   enabled: boolean
   children: (
     guardPress: (onPress: () => void) => () => void,
@@ -147,8 +142,8 @@ function SwipeRowActionsInner({
   useEffect(() => {
     reduced.value = reducedMotion
   }, [reduced, reducedMotion])
-  const maxRight = leading ? ACTION_WIDTH : 0
-  const maxLeft = -ACTION_WIDTH * trailingActions.length
+  const maxRight = actionsWidth(leading ? 1 : 0)
+  const maxLeft = -actionsWidth(trailingActions.length)
   // From wherever the row is, at the release's speed, so a catch or a reversal never jumps.
   const settle = useCallback(
     (to: number, velocity = 0, flicked = false) => {
@@ -178,10 +173,10 @@ function SwipeRowActionsInner({
   const height = useSharedValue(0)
   const collapsed = useSharedValue(-1)
   // Schedule on release so filtering or recycling the row cannot cancel an accepted swipe.
-  const runCommit = useCallback(
-    (delay: number) => {
-      if (commit) {
-        setTimeout(commit, delay)
+  const runAfterExit = useCallback(
+    (action: (() => void) | undefined, delay: number) => {
+      if (action) {
+        setTimeout(action, delay)
       }
       setTimeout(() => {
         collapsed.value = -1
@@ -189,8 +184,29 @@ function SwipeRowActionsInner({
         exiting.value = false
       }, delay + COMMIT_RESTORE_MS)
     },
-    [collapsed, commit, exiting, offset]
+    [collapsed, exiting, offset]
   )
+  const runCommit = useCallback(
+    (delay: number) => runAfterExit(commit, delay),
+    [commit, runAfterExit]
+  )
+  /** Slides the row off, then closes its space up; returns how long that takes. */
+  const exit = useCallback(() => {
+    'worklet'
+    exiting.value = true
+    const timing = {
+      duration: reduced.value ? 0 : COMMIT_EXIT_MS,
+      reduceMotion: ReduceMotion.Never
+    }
+    offset.value = withTiming(-rowWidth, timing, (slidOff) => {
+      'worklet'
+      if (slidOff) {
+        collapsed.value = height.value
+        collapsed.value = withTiming(0, timing)
+      }
+    })
+    return timing.duration * 2
+  }, [collapsed, exiting, height, offset, reduced, rowWidth])
   const halfLine = useCallback(
     (x: number) => {
       'worklet'
@@ -247,18 +263,7 @@ function SwipeRowActionsInner({
           const flicked = Math.abs(velocity) > COMMIT_VELOCITY.row
           if (commits && start.value <= 0 && offset.value < 0) {
             if (halfLine(offset.value) < 0) {
-              exiting.value = true
-              const timing = {
-                duration: reduced.value ? 0 : COMMIT_EXIT_MS,
-                reduceMotion: ReduceMotion.Never
-              }
-              runOnJS(runCommit)(timing.duration * 2)
-              offset.value = withTiming(-rowWidth, timing, (slidOff) => {
-                if (slidOff) {
-                  collapsed.value = height.value
-                  collapsed.value = withTiming(0, timing)
-                }
-              })
+              runOnJS(runCommit)(exit())
             } else {
               offset.value = settle(0, velocity, flicked)
             }
@@ -275,18 +280,16 @@ function SwipeRowActionsInner({
           offset.value = settle(Math.min(highest, Math.max(lowest, rest)), velocity, flicked)
         }),
     [
-      collapsed,
       commits,
       dragEndedAt,
       enabled,
+      exit,
       exiting,
       halfLine,
-      height,
       maxLeft,
       maxRight,
       offset,
       pastHalf,
-      reduced,
       rowWidth,
       runCommit,
       settle,
@@ -295,19 +298,28 @@ function SwipeRowActionsInner({
     ]
   )
   // Web has no worklet plugin; mapper hooks need this explicit dependency list.
-  const rowStyle = useAnimatedStyle(() => ({ transform: [{ translateX: offset.value }] }), [offset])
   // Each side stays hidden unless the row slides to uncover it, so the opposite action never shows
-  // through rounded corners or a translucent frame while swiping the other way.
-  const leadingStyle = useAnimatedStyle(() => ({ opacity: offset.value > 0 ? 1 : 0 }), [offset])
-  const trailingStyle = useAnimatedStyle(() => ({ opacity: offset.value < 0 ? 1 : 0 }), [offset])
-  // Past the actions the outermost one's colour stretches with the row, so no gap opens behind it.
-  const leadingStretch = useAnimatedStyle(
-    () => ({ width: Math.max(0, offset.value - maxRight) }),
-    [offset, maxRight]
+  // through a see-through row.
+  const leadingStyle = useAnimatedStyle(
+    () => uncoveredStyle(offset.value > 0, inMenu),
+    [offset, inMenu]
   )
-  const trailingStretch = useAnimatedStyle(
-    () => ({ width: Math.max(0, maxLeft - offset.value) }),
-    [offset, maxLeft]
+  const trailingStyle = useAnimatedStyle(
+    () => uncoveredStyle(offset.value < 0, inMenu),
+    [offset, inMenu]
+  )
+  // A slid row is a card of its own: its corners round and it lifts off the list's surface.
+  const rowStyle = useAnimatedStyle(() => {
+    const card = Math.min(Math.abs(offset.value) / CARD_AFTER_PX, 1)
+    return {
+      transform: [{ translateX: offset.value }],
+      borderRadius: radii.group * card,
+      overflow: card > 0 ? ('hidden' as const) : ('visible' as const)
+    }
+  }, [offset])
+  const cardStyle = useAnimatedStyle(
+    () => ({ opacity: Math.min(Math.abs(offset.value) / CARD_AFTER_PX, 1) }),
+    [offset]
   )
   // The click a drag release produces belongs to the drag, not to the row.
   const guardDragRelease = useCallback(
@@ -335,33 +347,34 @@ function SwipeRowActionsInner({
   const mirror = commits && I18nManager.isRTL && I18nManager.doLeftAndRightSwapInRTL
   const left = mirror ? 'right' : 'left'
   const right = mirror ? 'left' : 'right'
-  // `fromRight` counts trailing actions in from the row's right edge.
-  const renderAction = (action: SwipeRowAction, fromRight: number | null) => {
-    const Icon = action.icon
-    return (
-      <Pressable
-        key={action.label}
-        style={({ pressed }) => [
-          styles.action,
-          fromRight === null ? { [left]: 0 } : { [right]: fromRight * ACTION_WIDTH },
-          { backgroundColor: action.background },
-          pressed && styles.actionPressed
-        ]}
-        disabled={!enabled}
-        onPress={() => {
-          if (!exiting.value) {
-            row.shut()
-            action.onPress()
-          }
-        }}
-        accessibilityRole="button"
-        accessibilityLabel={action.accessibilityLabel}
-      >
-        <Icon size={17} color={action.foreground} strokeWidth={2.2} />
-        <Text style={[styles.actionText, { color: action.foreground }]}>{action.label}</Text>
-      </Pressable>
-    )
-  }
+  const renderAction = (
+    action: SwipeRowAction,
+    side: 'leading' | 'trailing',
+    place: number,
+    count: number
+  ) => (
+    <SwipeActionButton
+      key={action.label}
+      action={action}
+      offset={offset}
+      side={side}
+      edge={side === 'leading' ? left : right}
+      place={place}
+      count={count}
+      disabled={!enabled}
+      onPress={() => {
+        if (exiting.value) {
+          return
+        }
+        if (removes && side === 'trailing') {
+          runAfterExit(action.onPress, exit())
+          return
+        }
+        row.shut()
+        action.onPress()
+      }}
+    />
+  )
   const collapseStyle = useAnimatedStyle(
     () =>
       collapsed.value < 0
@@ -371,9 +384,9 @@ function SwipeRowActionsInner({
   )
   return (
     <Animated.View
-      style={commits ? collapseStyle : undefined}
+      style={commits || removes ? collapseStyle : undefined}
       onLayout={
-        commits
+        commits || removes
           ? (event) => {
               if (collapsed.value < 0) {
                 height.value = event.nativeEvent.layout.height
@@ -384,50 +397,110 @@ function SwipeRowActionsInner({
     >
       {leading ? (
         <Animated.View pointerEvents="box-none" style={[styles.actions, leadingStyle]}>
-          <Animated.View
-            style={[
-              styles.stretch,
-              { [left]: ACTION_WIDTH, backgroundColor: leading.background },
-              leadingStretch
-            ]}
-          />
-          {renderAction(leading, null)}
+          {renderAction(leading, 'leading', 0, 1)}
         </Animated.View>
       ) : null}
       {trailingActions.length > 0 ? (
         <Animated.View pointerEvents="box-none" style={[styles.actions, trailingStyle]}>
-          <Animated.View
-            style={[
-              styles.stretch,
-              { [right]: -maxLeft, backgroundColor: trailingActions[0].background },
-              trailingStretch
-            ]}
-          />
           {trailingActions.map((action, index) =>
-            renderAction(action, trailingActions.length - 1 - index)
+            renderAction(
+              action,
+              'trailing',
+              trailingActions.length - 1 - index,
+              trailingActions.length
+            )
           )}
         </Animated.View>
       ) : null}
       {/* pan-y keeps the page scrolling vertically over the row on the web. */}
       <GestureDetector gesture={pan} touchAction="pan-y">
-        <Animated.View style={rowStyle}>{children(guardPress, guardDragRelease)}</Animated.View>
+        <Animated.View style={rowStyle}>
+          {children(guardPress, guardDragRelease)}
+          <Animated.View pointerEvents="none" style={[styles.card, cardStyle]} />
+        </Animated.View>
       </GestureDetector>
     </Animated.View>
   )
 }
 
-const stylesSheet = themedStyleSheet(() => ({
+/**
+ * One round button. The set spreads and grows out from the row's edge as the row makes room, and a
+ * pull past it stretches the outermost one into a capsule.
+ */
+function SwipeActionButton({
+  action,
+  offset,
+  side,
+  edge,
+  place,
+  count,
+  disabled,
+  onPress
+}: {
+  action: SwipeRowAction
+  offset: SharedValue<number>
+  side: 'leading' | 'trailing'
+  edge: 'left' | 'right'
+  /** Counted in from the row's edge. */
+  place: number
+  count: number
+  disabled: boolean
+  onPress: () => void
+}) {
+  const styles = useThemedStyles(stylesSheet)
+  const Icon = action.icon
+  const tap = useTapAfterFlick(onPress, disabled)
+  const inward = side === 'leading' ? 1 : -1
+  const full = actionsWidth(count)
+  const rest = ACTION_GAP + place * (ACTION_SIZE + ACTION_GAP)
+  const style = useAnimatedStyle(() => {
+    const room = Math.max(0, offset.value * inward)
+    const grown = Math.min(room / full, 1)
+    const spare = Math.max(0, room - full)
+    const middle = rest + (place > 0 ? spare : 0) + ACTION_SIZE / 2
+    return {
+      width: ACTION_SIZE + (place === 0 ? spare : 0),
+      transform: [{ translateX: inward * (middle * grown - ACTION_SIZE / 2) }, { scale: grown }]
+    }
+  }, [offset, inward, full, rest, place])
+  return (
+    <Animated.View style={[styles.slot, { [edge]: 0 }, style]}>
+      <Pressable
+        style={({ pressed }) => [
+          styles.action,
+          { backgroundColor: action.background },
+          pressed && styles.actionPressed
+        ]}
+        hitSlop={ACTION_GAP / 2}
+        disabled={disabled}
+        {...tap}
+        accessibilityRole="button"
+        accessibilityLabel={action.accessibilityLabel}
+      >
+        <Icon size={22} color={action.foreground} strokeWidth={2} />
+      </Pressable>
+    </Animated.View>
+  )
+}
+
+const stylesSheet = themedStyleSheet((colors) => ({
+  actions: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0 },
+  slot: { position: 'absolute', top: 0, bottom: 0, justifyContent: 'center' },
+  // A row shorter than the button keeps a point clear above and below it.
   action: {
+    height: ACTION_SIZE,
+    maxHeight: '96%',
+    borderRadius: radii.button,
+    alignItems: 'center',
+    justifyContent: 'center'
+  },
+  actionPressed: { opacity: feedback.pressedOpacity },
+  card: {
     position: 'absolute',
     top: 0,
+    right: 0,
     bottom: 0,
-    width: ACTION_WIDTH,
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 2
-  },
-  actions: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0 },
-  stretch: { position: 'absolute', top: 0, bottom: 0 },
-  actionPressed: { opacity: feedback.pressedOpacity },
-  actionText: { fontSize: typography.metaSize, fontWeight: '600' }
+    left: 0,
+    backgroundColor: colors.translucentFill
+  }
 }))

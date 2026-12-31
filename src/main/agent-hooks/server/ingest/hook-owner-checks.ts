@@ -41,7 +41,12 @@ export class HookOwnerChecks {
   }
 
   /** A drain passes the one answer deadline all its records share. */
-  check(source: AgentHookSource, body: unknown, answerBy?: number): Promise<unknown> | undefined {
+  check(
+    source: AgentHookSource,
+    body: unknown,
+    answerBy?: number,
+    agentTypeOverride?: string
+  ): Promise<unknown> | undefined {
     let release: (() => void) | undefined
     const read = this.readRootEvidence
     const pending = checkHookOwnerPresence(
@@ -65,7 +70,8 @@ export class HookOwnerChecks {
             this.host.apply(event)
           }
         }
-      }
+      },
+      agentTypeOverride
     )
     // The caller admits or refuses the hook as soon as this settles, with no await in between.
     return pending?.finally(() => release?.())

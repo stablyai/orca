@@ -5,11 +5,12 @@ import {
   type WorkspaceKey
 } from '../../../../shared/workspace/identity/workspace-scope'
 import { collectLeafIds } from '../../../../shared/workspace-layout/terminal-topology/terminal-pane-layout-tree'
+import { isTransientEditorContentType } from '#shared/workspace-layout/editor-tabs/saved-editor-tab-restore'
 import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
 import { withSavedStrandedDrafts } from '@/lib/workspace/persistence/stranded-editor-drafts'
 import type { AppState } from '@/store/types'
 import { useAppStore } from '@/store/index'
-import { showPaneWithCaret } from './moved-in-pane-caret'
+import { showPaneWithCaret } from '@/lib/workspace/ownership/moved-in-pane-caret'
 import type { MovedInRuntimeWorkspace } from '@/runtime/window-ownership/window-ownership-move-in-detection'
 
 type RehydrationStore = {
@@ -20,7 +21,8 @@ type RehydrationStore = {
 function hydrateScopedWorkspaces(
   state: AppState,
   workspaceKeys: readonly string[],
-  session: WorkspaceSessionState
+  session: WorkspaceSessionState,
+  isRuntimePartition: boolean
 ): void {
   const validKeys: WorkspaceKey[] = workspaceKeys.map((key) =>
     isWorkspaceKey(key) ? key : worktreeWorkspaceKey(key)
@@ -28,7 +30,8 @@ function hydrateScopedWorkspaces(
   state.hydrateWorkspaceSession(session, {
     replaceWorkspaceKeys: workspaceKeys,
     additionalValidWorkspaceKeys: validKeys,
-    preserveActiveSelection: true
+    preserveActiveSelection: true,
+    ...(isRuntimePartition ? { serverSavedTerminalKeys: new Set(workspaceKeys) } : {})
   })
   state.hydrateEditorSession(session, {
     replaceWorkspaceKeys: workspaceKeys,
@@ -45,6 +48,90 @@ function hydrateScopedWorkspaces(
   })
 }
 
+/** `current` plus the saved entries it lacks; the same object when nothing is added. */
+function withMissingEntries<T>(
+  current: Record<string, T> | undefined,
+  saved: Record<string, T> | undefined,
+  mayAdd: (key: string) => boolean = () => true,
+  heldElsewhere?: Record<string, unknown>
+): Record<string, T> | undefined {
+  const missing = Object.entries(saved ?? {}).filter(
+    ([key]) => mayAdd(key) && !(key in (current ?? {})) && !(heldElsewhere && key in heldElsewhere)
+  )
+  return missing.length > 0 ? { ...current, ...Object.fromEntries(missing) } : current
+}
+
+/** Fill in a tab's missing saved scrollback; a saved ref is skipped where a buffer exists. */
+function mergeSavedScrollback(
+  fresh: AppState,
+  tabId: string,
+  session: WorkspaceSessionState
+): void {
+  const savedLocal = session.localOnlyScrollbackByTabId?.[tabId]
+  if (
+    savedLocal &&
+    Object.keys(savedLocal).length > 0 &&
+    !(tabId in fresh.localOnlyScrollbackByTabId) &&
+    !(fresh.ptyIdsByTabId[tabId]?.length > 0)
+  ) {
+    fresh.setTabLocalOnlyScrollback(tabId, savedLocal)
+  }
+  const saved = session.terminalLayoutsByTabId[tabId]
+  const layout = fresh.terminalLayoutsByTabId[tabId]
+  if (!saved || !layout || !(saved.buffersByLeafId || saved.scrollbackRefsByLeafId)) {
+    return
+  }
+  const leaves = new Set(collectLeafIds(layout.root))
+  const liveLeaves = new Set(Object.keys(layout.ptyIdsByLeafId ?? {}))
+  const isIdleLeaf = (leafId: string): boolean => leaves.has(leafId) && !liveLeaves.has(leafId)
+  const buffers = withMissingEntries(layout.buffersByLeafId, saved.buffersByLeafId, isIdleLeaf)
+  const refs = withMissingEntries(
+    layout.scrollbackRefsByLeafId,
+    saved.scrollbackRefsByLeafId,
+    isIdleLeaf,
+    buffers
+  )
+  if (buffers !== layout.buffersByLeafId || refs !== layout.scrollbackRefsByLeafId) {
+    fresh.setTabLayout(tabId, {
+      ...layout,
+      ...(buffers ? { buffersByLeafId: buffers } : {}),
+      ...(refs ? { scrollbackRefsByLeafId: refs } : {})
+    })
+  }
+}
+
+/** Adds the saved pages, with their notes, of browser tabs this window has no pages for. */
+function browserPagesPatch(
+  fresh: AppState,
+  workspaceKeys: readonly string[],
+  session: WorkspaceSessionState
+): Partial<AppState> {
+  const pages: AppState['browserPagesByWorkspace'] = {}
+  const notes: AppState['browserAnnotationsByPageId'] = {}
+  const browserTabIds = new Set(
+    workspaceKeys.flatMap((ws) => (session.browserTabsByWorktree?.[ws] ?? []).map((tab) => tab.id))
+  )
+  for (const tabId of browserTabIds) {
+    const savedPages = session.browserPagesByWorkspace?.[tabId]
+    if (!savedPages?.length || tabId in fresh.browserPagesByWorkspace) {
+      continue
+    }
+    // The store keeps a page's notes beside its record.
+    pages[tabId] = savedPages.map(({ annotations, ...page }) => {
+      if (annotations?.length) {
+        notes[page.id] = annotations
+      }
+      return page
+    })
+  }
+  return Object.keys(pages).length > 0
+    ? {
+        browserPagesByWorkspace: { ...fresh.browserPagesByWorkspace, ...pages },
+        browserAnnotationsByPageId: { ...fresh.browserAnnotationsByPageId, ...notes }
+      }
+    : {}
+}
+
 function mergeNonClobberingMainOwnedState(
   store: RehydrationStore,
   workspaceKeys: readonly string[],
@@ -56,56 +143,7 @@ function mergeNonClobberingMainOwnedState(
     workspaceKeys.flatMap((ws) => (session.tabsByWorktree[ws] ?? []).map((tab) => tab.id))
   )
   for (const tabId of tabIds) {
-    const savedLocal = session.localOnlyScrollbackByTabId?.[tabId]
-    if (
-      savedLocal &&
-      Object.keys(savedLocal).length > 0 &&
-      !(tabId in fresh.localOnlyScrollbackByTabId) &&
-      !(fresh.ptyIdsByTabId[tabId]?.length > 0)
-    ) {
-      fresh.setTabLocalOnlyScrollback(tabId, savedLocal)
-    }
-    const savedLayout = session.terminalLayoutsByTabId[tabId]
-    const existingLayout = fresh.terminalLayoutsByTabId[tabId]
-    if (
-      savedLayout &&
-      existingLayout &&
-      (savedLayout.buffersByLeafId || savedLayout.scrollbackRefsByLeafId)
-    ) {
-      const existingLeaves = new Set(collectLeafIds(existingLayout.root))
-      const liveLeaves = new Set(Object.keys(existingLayout.ptyIdsByLeafId ?? {}))
-      let nextBuffers = existingLayout.buffersByLeafId
-      for (const [leafId, buffer] of Object.entries(savedLayout.buffersByLeafId ?? {})) {
-        if (
-          existingLeaves.has(leafId) &&
-          !liveLeaves.has(leafId) &&
-          !(leafId in (nextBuffers ?? {}))
-        ) {
-          nextBuffers = { ...nextBuffers, [leafId]: buffer }
-        }
-      }
-      let nextRefs = existingLayout.scrollbackRefsByLeafId
-      for (const [leafId, ref] of Object.entries(savedLayout.scrollbackRefsByLeafId ?? {})) {
-        if (
-          existingLeaves.has(leafId) &&
-          !liveLeaves.has(leafId) &&
-          !(leafId in (nextRefs ?? {})) &&
-          !(leafId in (nextBuffers ?? {}))
-        ) {
-          nextRefs = { ...nextRefs, [leafId]: ref }
-        }
-      }
-      if (
-        nextBuffers !== existingLayout.buffersByLeafId ||
-        nextRefs !== existingLayout.scrollbackRefsByLeafId
-      ) {
-        fresh.setTabLayout(tabId, {
-          ...existingLayout,
-          ...(nextBuffers ? { buffersByLeafId: nextBuffers } : {}),
-          ...(nextRefs ? { scrollbackRefsByLeafId: nextRefs } : {})
-        })
-      }
-    }
+    mergeSavedScrollback(fresh, tabId, session)
   }
   if (!store.setState) {
     return
@@ -115,49 +153,26 @@ function mergeNonClobberingMainOwnedState(
     const stranded = fresh.strandedEditorDrafts
     patch.strandedEditorDrafts = withSavedStrandedDrafts(stranded, workspaceKeys, session)
   }
-  const bwIds = new Set(
-    workspaceKeys.flatMap((ws) => (session.browserTabsByWorktree?.[ws] ?? []).map((t) => t.id))
-  )
-  let nextBrowserPages: AppState['browserPagesByWorkspace'] | null = null
-  for (const bwId of bwIds) {
-    const savedPages = session.browserPagesByWorkspace?.[bwId]
-    if (savedPages && savedPages.length > 0 && !(bwId in fresh.browserPagesByWorkspace)) {
-      nextBrowserPages ??= { ...fresh.browserPagesByWorkspace }
-      nextBrowserPages[bwId] = savedPages
-    }
-  }
-  if (nextBrowserPages) {
-    patch.browserPagesByWorkspace = nextBrowserPages
-  }
-  let nextFrontmatter: AppState['markdownFrontmatterVisible'] | null = null
-  for (const [fileId, visible] of Object.entries(session.markdownFrontmatterVisible ?? {})) {
-    if (!(fileId in fresh.markdownFrontmatterVisible)) {
-      nextFrontmatter ??= { ...fresh.markdownFrontmatterVisible }
-      nextFrontmatter[fileId] = visible
-    }
-  }
-  if (nextFrontmatter) {
+  Object.assign(patch, browserPagesPatch(fresh, workspaceKeys, session))
+  const frontmatter = fresh.markdownFrontmatterVisible
+  const nextFrontmatter = withMissingEntries(frontmatter, session.markdownFrontmatterVisible)
+  if (nextFrontmatter !== frontmatter) {
     patch.markdownFrontmatterVisible = nextFrontmatter
   }
-  if (allStillOwned.length > 0 && session.lastVisitedAtByWorktreeId) {
-    let nextVisited: AppState['lastVisitedAtByWorktreeId'] | null = null
-    for (const [key, ts] of Object.entries(session.lastVisitedAtByWorktreeId)) {
-      const existing = fresh.lastVisitedAtByWorktreeId[key] ?? 0
-      if (ts > existing) {
-        nextVisited ??= { ...fresh.lastVisitedAtByWorktreeId }
-        nextVisited[key] = ts
-      }
-    }
-    if (nextVisited) {
-      patch.lastVisitedAtByWorktreeId = nextVisited
-    }
+  const visits = fresh.lastVisitedAtByWorktreeId
+  const savedVisits = allStillOwned.length > 0 ? session.lastVisitedAtByWorktreeId : undefined
+  const newerVisits = Object.entries(savedVisits ?? {}).filter(
+    ([key, at]) => at > (visits[key] ?? 0)
+  )
+  if (newerVisits.length > 0) {
+    patch.lastVisitedAtByWorktreeId = { ...visits, ...Object.fromEntries(newerVisits) }
   }
   if (Object.keys(patch).length > 0) {
     store.setState(patch)
   }
 }
 
-export type BoundedTimerPool = {
+type BoundedTimerPool = {
   readonly sleep: (delayMs: number) => Promise<boolean>
   readonly raceWithTimeout: <T>(promise: Promise<T>, timeoutMs: number, label: string) => Promise<T>
   readonly dispose: () => void
@@ -277,7 +292,7 @@ export function applyMovedInSessionRehydration(params: {
   const { store, isRuntimePartition, snapshot, entries, stillOwned, session } = params
   const state = store.getState()
   if (isRuntimePartition) {
-    hydrateScopedWorkspaces(state, stillOwned, session)
+    hydrateScopedWorkspaces(state, stillOwned, session, isRuntimePartition)
     return
   }
   // On main-owned partitions (local/ssh), layout frames own structure and live PTYs. Only run
@@ -296,14 +311,23 @@ export function applyMovedInSessionRehydration(params: {
     )
     // Shown but not drawn yet: nothing to clobber, and hydrating first lets it draw the saved tabs.
     const isDrawn = (state.groupsByWorktree[ws]?.length ?? 0) > 0
-    if ((ws === state.activeWorktreeId && isDrawn) || splitWorkspaceKeys.has(ws) || hasLivePty) {
+    // A session holds no diff, conflict or check tabs: hydrating would drop the drawn ones.
+    const drawsUnsavedTabs = state.unifiedTabsByWorktree[ws]?.some((tab) =>
+      isTransientEditorContentType(tab.contentType)
+    )
+    if (
+      (ws === state.activeWorktreeId && isDrawn) ||
+      splitWorkspaceKeys.has(ws) ||
+      hasLivePty ||
+      drawsUnsavedTabs
+    ) {
       activeOrLiveOrSplit.push(ws)
     } else {
       unvisitedNonSplit.push(ws)
     }
   }
   if (unvisitedNonSplit.length > 0) {
-    hydrateScopedWorkspaces(state, unvisitedNonSplit, session)
+    hydrateScopedWorkspaces(state, unvisitedNonSplit, session, isRuntimePartition)
   }
   mergeNonClobberingMainOwnedState(store, activeOrLiveOrSplit, stillOwned, session)
   for (const ws of activeOrLiveOrSplit) {

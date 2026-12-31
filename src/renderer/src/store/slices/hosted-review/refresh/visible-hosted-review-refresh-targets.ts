@@ -5,8 +5,8 @@ import {
   getRepoExecutionHostId,
   getSettingsFocusedExecutionHostId,
   parseExecutionHostId
-} from '../../../../../../shared/execution-host/execution-host'
-import { reviewRefreshIntervalMs } from '../../../../../../shared/source-control/hosted-review/review-refresh-policy'
+} from '#shared/execution-host/execution-host'
+import { reviewRefreshIntervalMs } from '#shared/source-control/hosted-review/review-refresh-policy'
 import {
   buildPRRefreshCandidate,
   findWorktreeReviewOwner,
@@ -30,7 +30,7 @@ import {
 } from '../../../workspaces/catalog/workspace-record-fields'
 import { isWslHostOffForForge } from '../../../github/repositories/wsl-host-off-forge'
 import { withBridgeFlag } from './bridge-review-blur-pause'
-import type { PRSnapshotReply } from '../../../../../../shared/github/pull-requests/refresh/pull-request-refresh-types'
+import type { PRSnapshotReply } from '#shared/github/pull-requests/refresh/pull-request-refresh-types'
 
 export function* getVisibleHostedReviewWorkspaces(
   state: AppState,
@@ -44,6 +44,9 @@ export function* getVisibleHostedReviewWorkspaces(
   // An open item page shows its PRs whatever host the left sidebar is filtered to.
   const itemPageIds = new Set(state.visibleItemPageReviewWorktreeIds ?? [])
   for (const id of options?.worktreeIds ?? state.reviewVisibility.getState().reported) {
+    if (options?.selectedOnly && id !== state.activeWorktreeId) {
+      continue
+    }
     const lookupIndex = getWorktreeLookupIndex(state)
     const trackedOwners = lookupIndex.byId.get(id)?.owners
     const owners = new Set(trackedOwners)

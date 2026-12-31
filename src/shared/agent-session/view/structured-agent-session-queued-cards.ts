@@ -132,6 +132,37 @@ export function queuedMessageSteersIn(
   )
 }
 
+/** Reads each card's agent switch in queue order. Mail, bot items and Orca's own sends offer no stop,
+ *  so the first other card that switches states it again, with the wait of a held one ahead of it. */
+function queuedSwitchReader(
+  chatAgent: string | undefined,
+  held: AgentSessionQueuedMessage | undefined
+) {
+  const switches = (target: string | undefined): boolean =>
+    target !== undefined && chatAgent !== undefined && target !== chatAgent
+  let agent = chatAgent
+  let statedAgent = chatAgent
+  let unstatedWaitFrom = held && switches(held.targetAgent) ? held.position : Infinity
+  return (message: AgentSessionQueuedMessage, resumeEligible: boolean, offersStop: boolean) => {
+    const target = message.targetAgent
+    const switching = switches(target)
+    const states = resumeEligible && offersStop
+    // Returned and paused cards do not advance the queue's agent.
+    const priorAgent = resumeEligible ? agent : chatAgent
+    const differs = target !== priorAgent || (states && target !== statedAgent)
+    const switchesTo = target && priorAgent !== undefined && differs ? target : undefined
+    if (target && resumeEligible) {
+      agent = target
+      statedAgent = offersStop ? target : statedAgent
+    }
+    const statesWait = states && switching && message.position >= unstatedWaitFrom
+    if (statesWait) {
+      unstatedWaitFrom = Infinity
+    }
+    return { switching, switchesTo, heldSwitch: switching && (message === held || statesWait) }
+  }
+}
+
 /** Hide waiting cards after live submission hand-off to avoid catch-up duplicates; rejected hand-offs restore cards, and returned cards never hide. */
 export function projectQueuedMessageCards(
   queuedMessages: readonly AgentSessionQueuedMessage[] | null | undefined,
@@ -154,24 +185,22 @@ export function projectQueuedMessageCards(
     // Orca's own sends and automation runs are not the person's, so they wait unseen; one on hold needs the person, so it shows.
     .filter((message) => queuedMessageShowsAsCard(message, session.queuePaused === true))
   // Establish semantic membership before handoff filtering, including during catch-up.
-  let agent = session.chatAgent
+  const readSwitch = queuedSwitchReader(
+    session.chatAgent,
+    sorted.find((message) => message.messageId === session.nextWhileMonitoring)
+  )
   const cards = ordered.map((message) => {
     const resumeEligible = message.state === 'waiting' && !message.paused
-    const targetsOtherAgent =
-      message.targetAgent !== undefined &&
-      session.chatAgent !== undefined &&
-      message.targetAgent !== session.chatAgent
-    let switchesTo: string | undefined
-    if (message.targetAgent) {
-      // Returned/paused cards will not auto-drain ahead of waiting cards, so compare them against chatAgent without advancing the cursor.
-      const priorAgent = resumeEligible ? agent : session.chatAgent
-      if (priorAgent !== undefined && message.targetAgent !== priorAgent) {
-        switchesTo = message.targetAgent
-      }
-      if (resumeEligible) {
-        agent = message.targetAgent
-      }
-    }
+    const from = readAgentMessageSource(message.body.from)
+    const isMail = resumeEligible && from !== undefined && message.body.command === undefined
+    const rawOwner = message.itemOwner ?? message.body.itemOwner
+    const itemOwner = rawOwner ? normalizeBotItemOwner(rawOwner.botId, rawOwner.name) : null
+    const orcaText = orcaSendText(message.body)
+    const { switching, switchesTo, heldSwitch } = readSwitch(
+      message,
+      resumeEligible,
+      !isMail && !itemOwner && orcaText === undefined
+    )
     const hold: QueuedMessageCardHold =
       message.state === 'returned'
         ? 'returned'
@@ -180,12 +209,8 @@ export function projectQueuedMessageCards(
           : queuedMessageShowsQueuePause(message, session.queuePaused)
             ? 'queue-paused'
             : 'turn'
-    const taskWait = targetsOtherAgent && session.nextWhileMonitoring === message.messageId
-    const from = readAgentMessageSource(message.body.from)
-    const rawOwner = message.itemOwner ?? message.body.itemOwner
-    const itemOwner = rawOwner ? normalizeBotItemOwner(rawOwner.botId, rawOwner.name) : null
+    const taskWait = hold === 'turn' && heldSwitch
     const typist = from ? undefined : personTypistOf(message.body.typedBy)
-    const orcaText = orcaSendText(message.body)
     const content = queuedMessageCardContent(message.body, session.chatAgent)
     return {
       messageId: message.messageId,
@@ -203,15 +228,16 @@ export function projectQueuedMessageCards(
       ...(resumeEligible ? { resumeEligible: true as const } : {}),
       ...(queuedMessageEditableText(message.body) === null ? { notEditable: true as const } : {}),
       ...(message.body.command !== undefined ? { command: true as const } : {}),
-      ...((message.body.command !== undefined && session.agentWorking) ||
-      (targetsOtherAgent &&
+      ...(taskWait ||
+      (message.body.command !== undefined && session.agentWorking) ||
+      (switching &&
         (session.agentWorking || session.nextWhileMonitoring != null) &&
         (message.messageId !== leading || !TURN_INTERRUPT_AGENTS.has(session.chatAgent ?? '')))
         ? { waitsForAgent: true as const }
         : {}),
       ...(switchesTo !== undefined ? { switchesTo } : {}),
-      ...(hold === 'turn' && taskWait ? { waitsForBackgroundTasks: true as const } : {}),
-      ...(targetsOtherAgent ? { targetsOtherAgent: true as const } : {}),
+      ...(taskWait ? { waitsForBackgroundTasks: true as const } : {}),
+      ...(switching ? { targetsOtherAgent: true as const } : {}),
       ...(message.pausedReason !== undefined ? { pausedReason: message.pausedReason } : {}),
       ...(message.returnedReason !== undefined ? { returnedReason: message.returnedReason } : {}),
       ...(message.returnedRejection !== undefined

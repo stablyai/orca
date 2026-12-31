@@ -3,9 +3,12 @@ import {
   providerKey,
   ProviderTimelineRows
 } from '../../../native-chat/agent-session-timeline/provider-timeline-rows'
-import { backgroundTaskBlocks } from '../../../../shared/native-chat/input/task-lists/native-chat-background-task-row'
-import type { AgentType } from '../../../../shared/agent-status/contracts/agent-status-types'
-import { ACP_WAKE_TASK_WORK } from '../../process/acp-relay-work-markers'
+import { backgroundTaskBlocks } from '#shared/native-chat/input/task-lists/native-chat-background-task-row'
+import type { AgentType } from '#shared/agent-status/contracts/agent-status-types'
+import {
+  ACP_NON_STOPPABLE_SUBAGENT_WORK,
+  ACP_WAKE_TASK_WORK
+} from '../../process/acp-relay-work-markers'
 import type { AcpStructuredChild } from '../children/acp-structured-child'
 
 /** Saved rows read at once; every carried task is read, in batches of this many. */
@@ -31,10 +34,17 @@ export async function carryKeptAcpBackgroundWork(
   const subagentIds = carried('subagent')
   if (translator && subagentIds.length > 0) {
     // The host keeps each subagent's record; this run's evidence keeps it (and the agent) live.
+    const nonStoppableIds = new Set(carried(ACP_NON_STOPPABLE_SUBAGENT_WORK))
     const join = { thread: translator.providerSessionId }
-    const working = subagentIds.map((id) => ({ id, state: 'working' as const }))
+    const working = subagentIds.map((id) => ({
+      id,
+      state: 'working' as const,
+      ...(nonStoppableIds.has(id) ? { stoppable: false as const } : {})
+    }))
     child.lane?.apply(translator.subagents.translate(working, join, Date.now()))
-    translator.children.carryRunning(kept?.openWork('subagent') ?? [])
+    translator.children.carryRunning(
+      (kept?.openWork('subagent') ?? []).filter((id) => !nonStoppableIds.has(id))
+    )
   }
   const history = child.events?.journalHistory?.()
   if (!translator || !history) {

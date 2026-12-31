@@ -1,12 +1,12 @@
 import type { RefObject } from 'react'
 import type { TextInputInstance } from 'react-native'
-import type { SlashCommandSuggestion } from '../../../../../../src/shared/native-chat/input/commands/native-chat-slash-commands'
-import type { NativeChatContextUsageSummary } from '../../../../../../src/shared/native-chat/native-chat-context-usage-summary'
+import type { SlashCommandSuggestion } from '#shared/native-chat/input/commands/native-chat-slash-commands'
+import type { NativeChatContextUsageSummary } from '#shared/native-chat/native-chat-context-usage-summary'
 import type { MobileNativeChatSessionOptionsController } from '../../input/session-options/use-mobile-native-chat-session-options'
 import type { MobileNativeChatContext } from './MobileNativeChatContextUsage'
 import type { MobileNativeChatSendIntent } from '../delivery/mobile-native-chat-send'
 import type { MobileNativeChatPlanSwitch } from '../attachments/MobileNativeChatComposerAttachButton'
-import { createNonSecureContextUuid } from '../../../../../../src/shared/identifiers/non-secure-context-uuid'
+import { createNonSecureContextUuid } from '#shared/identifiers/non-secure-context-uuid'
 
 /** The + sheet's Plan first switch and Set a goal (while goal mode is off), and the context line's /compact where the chat has it. */
 export function mobileNativeChatComposerModes(args: {

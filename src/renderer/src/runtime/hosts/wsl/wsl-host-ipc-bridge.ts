@@ -8,6 +8,7 @@ import { parseExecutionHostId } from '../../../../../shared/execution-host/execu
 import { workspaceOwnerHostId } from '../../../lib/workspace/ownership/workspace-row-owner-host'
 import type { AppState } from '../../../store/types'
 import { useAppStore } from '../../../store/index'
+import { subscribeAppStoreKeys } from '@/store/use-app-store-keys'
 import { isAutomaticWorkspaceOpen } from '@/lib/workspace/activation/automatic-workspace-open'
 import { onWorkspaceActivation } from '@/lib/workspace/activation/workspace-activation-signal'
 import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-record-fields'
@@ -17,7 +18,7 @@ import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-rec
  * in this window that still have tabs (their panes stay mounted). Saved tabs alone never count, and
  * a launch boots none: the focused host connects only if its distro already runs.
  */
-export function selectWslHostsWithVisibleWork(
+function selectWslHostsWithVisibleWork(
   state: AppState,
   focusedThisSession: ReadonlySet<string> = new Set()
 ): string[] {
@@ -83,14 +84,34 @@ export function registerWslHostIpcBridge(unsubs: (() => void)[]): void {
   unsubs.push(api.onStatusChanged(apply), () => {
     stopped = true
   })
-  void api
-    .getStatuses()
-    .then((statuses) => {
-      if (!stopped) {
-        statuses.forEach(apply)
+  const readStatuses = (): void =>
+    void api
+      .getStatuses()
+      .then((statuses) => {
+        if (!stopped) {
+          statuses.forEach(apply)
+        }
+      })
+      .catch((error) => console.error('Failed to read WSL host statuses:', error))
+  readStatuses()
+  let listed = useAppStore.getState().runtimeEnvironments
+  unsubs.push(
+    subscribeAppStoreKeys(['runtimeEnvironments'], () => {
+      const { runtimeEnvironments, wslHostStatuses } = useAppStore.getState()
+      const before = listed
+      listed = runtimeEnvironments
+      // A host back in the list lost its status with its entry, and main publishes only changes.
+      const returned = runtimeEnvironments.some(
+        (host) =>
+          isWslHostRuntimeEnvironment(host) &&
+          !wslHostStatuses[host.id] &&
+          !before.some(({ id }) => id === host.id)
+      )
+      if (returned) {
+        readStatuses()
       }
     })
-    .catch((error) => console.error('Failed to read WSL host statuses:', error))
+  )
 
   let reported = ''
   let inputs: readonly unknown[] = []

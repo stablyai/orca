@@ -1,14 +1,14 @@
 import {
   KITTY_REPORT_EVENT_TYPES,
   kittyReportsAllKeysAsEscapeCodes
-} from '../../../../../../shared/terminal/protocol/input-modes/terminal-kitty-keyboard-flags'
+} from '#shared/terminal/protocol/input-modes/terminal-kitty-keyboard-flags'
 import {
   encodeTerminalOptionKittyEvent,
   resolveTerminalKittyPrimaryCodePoint
 } from '../keyboard/terminal-kitty-csi-u-encoding'
 
 /** The physical keydown that produced a commit, captured before the input event. */
-export type ImeCommitKeyPress = {
+type ImeCommitKeyPress = {
   key: string
   code?: string
   shiftKey: boolean
@@ -36,7 +36,7 @@ export type ImeCommitReleaseObligation = {
   readonly primaryCodePoint: number
 }
 
-export type ImeCommitKittyEncoding = {
+type ImeCommitKittyEncoding = {
   /** CSI-u press/repeat report, or null when the commit goes out as raw text. */
   report: string | null
   /** Non-null when the commit-time flags requested press/repeat/release events. */

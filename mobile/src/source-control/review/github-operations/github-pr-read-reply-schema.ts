@@ -1,14 +1,14 @@
 import * as z from 'zod'
-import { salvagedOptional, salvagingArray } from '../../../../../src/shared/validation/zod-salvage'
+import { salvagedOptional, salvagingArray } from '#shared/validation/zod-salvage'
 import {
   isPRRevalidationOnly,
   type PRRevalidationOnly
-} from '../../../../../src/shared/github/pull-requests/refresh/pull-request-refresh-types'
-import type { PRInfo } from '../../../../../src/shared/github/pull-requests/pull-request-types'
+} from '#shared/github/pull-requests/refresh/pull-request-refresh-types'
+import type { PRInfo } from '#shared/github/pull-requests/pull-request-types'
 import type {
   GitHubWorkItem,
   GitHubWorkItemDetails
-} from '../../../../../src/shared/github/work-items/work-item-types'
+} from '#shared/github/work-items/work-item-types'
 import { hostedReviewForBranchSchema } from '../pull-request/mobile-gitlab-mr-schemas'
 import {
   CHECK_STATUS,
@@ -239,6 +239,7 @@ export const githubWorkItemDetailsSchema = z
     body: prText('body'),
     bodyUnavailable: prFlag('bodyUnavailable'),
     comments: prCommentList('comments'),
+    commentsLoaded: prFlag('commentsLoaded'),
     headSha: prText('headSha'),
     baseSha: prText('baseSha'),
     pullRequestId: prText('pullRequestId'),
@@ -258,6 +259,7 @@ export const githubWorkItemDetailsSchema = z
           body: details.body ?? '',
           ...(details.bodyUnavailable === true ? { bodyUnavailable: true } : {}),
           comments: details.comments ?? [],
+          ...(details.commentsLoaded === false ? { commentsLoaded: false } : {}),
           headSha: details.headSha,
           baseSha: details.baseSha,
           pullRequestId: details.pullRequestId,

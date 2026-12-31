@@ -1,4 +1,4 @@
-import type { Tab } from '../../../../../../shared/workspace-layout/tab-groups/tab-types'
+import type { Tab } from '#shared/workspace-layout/tab-groups/tab-types'
 import { ownWorkspaceValues } from '@/lib/workspace/ownership/own-workspace-entries'
 
 function findUnifiedTabForPresentation(

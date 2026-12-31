@@ -1,4 +1,4 @@
-import type { JournalConnectorReplyCut } from '../../shared/agent-session/journal/journal-connector-reply'
+import type { JournalConnectorReplyCut } from '#shared/agent-session/journal/journal-connector-reply'
 import type { ConnectorReplyCutJournal } from '../connector-cloud/connector-reply-outbox'
 import type { UsageLimitPause } from './external-conversation-reply-fill'
 
@@ -28,7 +28,6 @@ export function usageLimitReplyPause(
     for (const claim of new Set(rows.flatMap((row) => row.claimMessageId ?? []))) {
       await store?.recut(claim, cut, turn.failure)
     }
-    const resumesAt = await dueAt(turn.sessionId)
-    return resumesAt === undefined ? {} : { resumesAt }
+    return { resumesAt: () => dueAt(turn.sessionId) }
   }
 }

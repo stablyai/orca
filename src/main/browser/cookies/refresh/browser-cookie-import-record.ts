@@ -1,14 +1,14 @@
 import { app } from 'electron'
 import { mkdir, readFile, unlink, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
-import { renameFileWithWindowsRetryAsync } from '../../../../shared/file-write/windows-retry-file-operations'
+import { renameFileWithWindowsRetryAsync } from '#shared/file-write/windows-retry-file-operations'
 import { forgetAgentCookieApprovalsForPartition } from '../agent-approval/browser-cookie-agent-approval-store'
 import {
   mergeCookieImportRecord,
   type CookieFingerprint,
   type CookieImportRecord
 } from './cookie-import-record-model'
-import { isPlainRecord } from '../../../../shared/validation/plain-record'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 /** Keyed by the jar's partition: a profile's own, an SSH host's or a paired server's route jar. */
 const FILE_NAME = 'browser-cookie-import-records.json'
@@ -117,7 +117,8 @@ function change(apply: (records: StoredRecords) => StoredRecords | null): Promis
       )
       await renameFileWithWindowsRetryAsync(tmp, path)
       loaded = Promise.resolve(next)
-    } catch {
+    } catch (error) {
+      console.warn('[browser-cookies] Failed to save import records:', error)
       await unlink(tmp).catch(() => {})
     }
   })

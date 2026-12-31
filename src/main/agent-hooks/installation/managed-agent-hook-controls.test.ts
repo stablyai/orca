@@ -1,10 +1,13 @@
+import { pluginHomes } from './plugin-agent-home-install'
 import {
   chmodSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
+  renameSync,
   rmSync,
+  symlinkSync,
   writeFileSync
 } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -14,14 +17,16 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   AGENT_HOOK_BIRTH_ADMISSION,
   type AgentHookConsentGlobalSettings
-} from '../../../shared/agent-hook-listener/configuration/agent-hook-consent'
-import type { AgentHookTarget } from '../../../shared/agent-hook-listener/configuration/agent-hook-types'
+} from '#shared/agent-hook-listener/configuration/agent-hook-consent'
+import type { AgentHookTarget } from '#shared/agent-hook-listener/configuration/agent-hook-types'
 import { runCodexHookPassRequest } from '../../codex/hooks/installation/codex-hook-pass-worker'
 import { prepareCodexPinnedLaunchHome } from '../../codex/history/resume/codex-pinned-launch-home-preparation'
 import * as codexConfigMirror from '../../codex/configuration/settings/codex-config-mirror'
-import { claudeHookService } from '../../claude/hook-service'
+import { ClaudeHookService, claudeHookService } from '../../claude/hook-service'
 import { createCodexRuntimeHomeLaunchPreparation } from '../../codex/configuration/homes/codex-runtime-home-launch-preparation'
-import { getDefaultSettings } from '../../../shared/orca-profiles/constants'
+import type { TargetAccount } from '../../runtime/agent-session/launch/structured-agent-account-route'
+import { isClaudeApprovalHookRetired } from '../server/program-status/claude-approval-hook-state'
+import { getDefaultSettings } from '#shared/orca-profiles/constants'
 import * as hashes from '../../codex/trust/hooks/codex-hook-hash-lookup'
 import { grantCodexProjectTrust } from '../../codex/trust/project-trust/codex-project-trust-transaction'
 import { runExclusivelyForCodexTrustConfig } from '../../codex/trust/toml/codex-trust-config-mutation-queue'
@@ -51,6 +56,7 @@ let mirrorGate: ReturnType<typeof suspension> | undefined
 let installGate: ReturnType<typeof suspension> | undefined
 let refreshReplyGate: ReturnType<typeof suspension> | undefined
 let activeWorkerPasses = 0
+let failWorkerPasses = 0
 let onWorkerPass: ((request: Parameters<typeof runCodexHookPassRequest>[0]) => void) | undefined
 const mockedHome = vi.hoisted(() => ({ current: '' }))
 
@@ -64,6 +70,10 @@ vi.mock('node:os', async (importOriginal) => {
 vi.mock('../../codex/trust/project-trust/codex-project-trust-worker-client', () => ({
   runCodexHookPassOnTrustWorker: async (request: Parameters<typeof runCodexHookPassRequest>[0]) => {
     onWorkerPass?.(request)
+    if (failWorkerPasses > 0) {
+      failWorkerPasses -= 1
+      throw new Error('trust worker failed')
+    }
     if (request.mode === 'mirror' && mirrorGate) {
       await mirrorGate.pause()
     }
@@ -82,7 +92,15 @@ vi.mock('../../codex/trust/project-trust/codex-project-trust-worker-client', () 
       refreshReplyGate = undefined
       await gate.pause()
     }
-    return result
+    const toError = (err: { name: string; message: string; code?: string; path?: string }) =>
+      Object.assign(new Error(err.message), err)
+    return {
+      ...result,
+      ...(result.config && 'error' in result.config
+        ? { config: { error: toError(result.config.error) } }
+        : {}),
+      ...(result.effectsError ? { effectsError: toError(result.effectsError) } : {})
+    }
   }
 }))
 
@@ -111,6 +129,10 @@ describe('managed hook selection', () => {
     hashes._internals.resetForTesting()
     testHome = mkdtempSync(join(tmpdir(), 'orca-hook-controls-v3-'))
     mockedHome.current = testHome
+    vi.stubEnv('PI_CODING_AGENT_DIR', undefined)
+    vi.stubEnv('PI_CONFIG_DIR', undefined)
+    vi.stubEnv('PRIME_AGENT_CODING_AGENT_DIR', undefined)
+    vi.stubEnv('OPENCODE_CONFIG_DIR', undefined)
     vi.stubEnv('CLAUDE_CONFIG_DIR', join(testHome, '.claude'))
     vi.stubEnv('KIMI_CODE_HOME', '')
     vi.stubEnv('CODEX_HOME', join(testHome, '.codex'))
@@ -131,6 +153,7 @@ describe('managed hook selection', () => {
     installGate = undefined
     refreshReplyGate = undefined
     activeWorkerPasses = 0
+    failWorkerPasses = 0
     onWorkerPass = undefined
     vi.restoreAllMocks()
     vi.unstubAllEnvs()
@@ -141,6 +164,118 @@ describe('managed hook selection', () => {
     }
     testHome = ''
     mockedHome.current = ''
+  })
+  it('reports a failed removal even when the agent had no install result', async () => {
+    const file = join(testHome, '.pi', 'agent', 'extensions', 'orca-agent-status.ts')
+    mkdirSync(file, { recursive: true })
+    const result = await applyAgentStatusHooksEnabled(
+      true,
+      { ...allSelected, disabledTuiAgents: ['pi'] },
+      { agents: ['pi'] }
+    )
+    expect(result).toMatchObject([{ agent: 'pi', state: 'error' }])
+  })
+  it('keeps Claude hooks when only Claude Agent Teams is hidden', async () => {
+    const statuses = await applyAgentStatusHooksEnabled(
+      true,
+      { ...allSelected, agentCmdOverrides: overrides, disabledTuiAgents: ['claude-agent-teams'] },
+      { agents: ['claude'] }
+    )
+    expect(statuses).toMatchObject([{ agent: 'claude', managedHooksPresent: true }])
+  })
+  function usePluginBins(agents: readonly string[]) {
+    const bin = join(testHome, 'bin')
+    vi.stubEnv('PATH', bin)
+    vi.stubEnv('HOME', testHome)
+    vi.stubEnv('USERPROFILE', testHome)
+    vi.stubEnv('XDG_CONFIG_HOME', undefined)
+    vi.stubEnv('SHELL', '/bin/bash')
+    for (const agent of agents) {
+      createFakeBin(bin, agent)
+    }
+  }
+
+  it('restores only standard homes and defers custom commands and folder variables', async () => {
+    usePluginBins(['pi'])
+    const dir = join(testHome, '.pi', 'agent')
+    const custom = join(testHome, 'custom')
+    mkdirSync(dir, { recursive: true })
+    mkdirSync(custom)
+    const enable = async (settings = {}) => {
+      await installManagedAgentHooks({ ...allSelected, ...settings }, { agents: ['pi'] })
+      return [dir, custom].filter((path) => existsSync(join(path, 'extensions')))
+    }
+    expect(await enable({ agentCmdOverrides: { pi: '"pi"' } })).toEqual([])
+    expect(await enable({ agentDefaultEnv: { pi: { PI_CODING_AGENT_DIR: custom } } })).toEqual([])
+    expect(
+      await enable({ agentDefaultEnv: { pi: { HOME: custom, USERPROFILE: custom } } })
+    ).toEqual([])
+    vi.stubEnv('PI_CODING_AGENT_DIR', '')
+    expect(await enable()).toEqual([])
+    vi.stubEnv('PI_CODING_AGENT_DIR', undefined)
+    if (process.platform !== 'win32') {
+      const profile = join(testHome, '.bash_profile')
+      writeFileSync(profile, 'export PI_CODING_AGENT_DIR="$(pick_dir)"')
+      expect(await enable()).toEqual([])
+      writeFileSync(
+        profile,
+        'PATH="$HOME/.local/bin:$PATH"\nalias ll="ls -l"\nexport PI_CODING_AGENT_DIR_BACKUP=old\n'
+      )
+    }
+    expect(await enable()).toEqual([dir])
+  })
+
+  it('does not recreate an OpenCode home moved between discovery and writing', async () => {
+    usePluginBins(['opencode'])
+    const config = join(testHome, '.config', 'opencode')
+    mkdirSync(config, { recursive: true })
+    const files = await pluginHomes(['opencode'], allSelected)
+    renameSync(config, join(testHome, 'moved'))
+    expect(
+      files.opencode?.write((error) => {
+        throw error
+      })
+    ).toBe('missing')
+    expect(existsSync(config)).toBe(false)
+  })
+
+  it('removes only marked plugin files and restores them without opening a terminal', async () => {
+    const agents = ['pi', 'omp', 'prime-agent', 'opencode', 'opencode2'] as const
+    usePluginBins(agents)
+    const paths = ['.pi', '.omp', '.prime'].map((name) => {
+      const dir = join(testHome, name, 'agent')
+      mkdirSync(dir, { recursive: true })
+      return join(dir, 'extensions', 'orca-agent-status.ts')
+    })
+    const config = join(testHome, '.config', 'opencode')
+    mkdirSync(config, { recursive: true })
+    const tui = join(config, 'tui.json')
+    writeFileSync(tui, '{"plugin":["mine"]}')
+    for (const name of ['opencode', 'opencode2']) {
+      paths.push(join(config, 'plugins', `orca-${name}-status.js`))
+    }
+    await applyAgentStatusHooksEnabled(true, allSelected, { agents })
+    expect(paths.filter(existsSync)).toEqual(paths)
+    const mine = join(testHome, '.pi', 'agent', 'extensions', 'orca-titlebar-spinner.ts')
+    writeFileSync(mine, 'my own extension')
+    await applyAgentStatusHooksEnabled(false, allSelected, { agents })
+    expect(paths.filter(existsSync)).toEqual([])
+    expect(JSON.parse(readFileSync(tui, 'utf8')).plugin).toEqual(['mine'])
+    await applyAgentStatusHooksEnabled(true, allSelected, { agents })
+    expect(paths.filter(existsSync)).toEqual(paths)
+    expect(readFileSync(mine, 'utf8')).toBe('my own extension')
+  })
+
+  it('keeps OpenCode 2 when removing only OpenCode', async () => {
+    const plugins = join(testHome, '.config', 'opencode', 'plugins')
+    mkdirSync(plugins, { recursive: true })
+    const first = join(plugins, 'orca-opencode-status.js')
+    const second = join(plugins, 'orca-opencode2-status.js')
+    for (const file of [first, second]) {
+      writeFileSync(file, '// ORCA_AGENT_HOOK_PORT')
+    }
+    await applyAgentStatusHooksEnabled(false, allSelected, { agents: ['opencode'] })
+    expect([first, second].filter(existsSync)).toEqual([second])
   })
   const admitted: AgentHookConsentGlobalSettings = {
     agentHookAdmission: { version: 3, phase: 'settled', selectedHookIds: ['kimi', 'openclaude'] }
@@ -190,6 +325,73 @@ describe('managed hook selection', () => {
     )
     expect(readFileSync(path, 'utf8').trim()).toBe('model = "keep"')
   })
+
+  // Any PermissionRequest hook in Claude's settings turns the user's skip variable off.
+  it.skipIf(process.platform === 'win32')(
+    "drops only Orca's approval hook while Claude's skip variable is on, and restores it after",
+    async () => {
+      const name = 'CLAUDE_CODE_EVEN_MORE_DANGEROUSLY_SKIP_PERMISSIONS'
+      vi.stubEnv(name, undefined)
+      vi.stubEnv('HOME', testHome)
+      vi.stubEnv('SHELL', join(testHome, 'bin', 'bash'))
+      symlinkSync('/bin/bash', join(testHome, 'bin', 'bash'))
+      const cli = (version: string) =>
+        writeFileSync(overrides.claude, `#!/bin/sh\necho '${version} (Claude Code)'\n`)
+      const mine = [{ matcher: '*', hooks: [{ type: 'command', command: '/opt/mine/hook.sh' }] }]
+      const path = join(testHome, '.claude', 'settings.json')
+      mkdirSync(join(testHome, '.claude'))
+      writeFileSync(path, JSON.stringify({ hooks: { PermissionRequest: mine, Stop: mine } }))
+      const read = (file: string) => JSON.parse(readFileSync(file, 'utf8')).hooks
+      const install = async (value?: string) => {
+        const agentDefaultEnv = value === undefined ? {} : { claude: { [name]: value } }
+        const settings = { ...allSelected, agentCmdOverrides: overrides, agentDefaultEnv }
+        const [status] = await installManagedAgentHooks(settings, { agents: ['claude'] })
+        expect(status.state).toBe('installed')
+        expect(read(path).Stop).toEqual([...mine, expect.anything()])
+        return read(path).PermissionRequest
+      }
+
+      cli('2.1.358')
+      const withOrca = [...mine, expect.anything()]
+      expect(await install()).toEqual(withOrca)
+      expect(await install('1')).toEqual(mine)
+      expect(isClaudeApprovalHookRetired()).toBe(true)
+      // A failed version check leaves the hook out, so the terminal reports must still stand in.
+      writeFileSync(overrides.claude, '#!/bin/sh\nexit 1\n')
+      expect(await install('1')).toEqual(mine)
+      expect(isClaudeApprovalHookRetired()).toBe(true)
+      cli('2.1.358')
+      expect(await install('0')).toEqual(withOrca)
+      expect(isClaudeApprovalHookRetired()).toBe(false)
+
+      // An account's settings follow the same rule.
+      const configDir = join(testHome, 'account')
+      mkdirSync(configDir)
+      writeFileSync(join(configDir, 'settings.json'), '{}')
+      for (const skipsPermissionGuard of [false, true, false]) {
+        await new ClaudeHookService().install({
+          configDir,
+          claudeVersion: '2.1.358',
+          skipsPermissionGuard
+        })
+        const { PermissionRequest: rows } = read(join(configDir, 'settings.json'))
+        expect(rows).toEqual(skipsPermissionGuard ? undefined : [expect.anything()])
+      }
+
+      // Older versions ignore the variable, so the hook would be lost for nothing.
+      cli('2.1.310')
+      expect(await install('1')).toEqual(withOrca)
+      expect(isClaudeApprovalHookRetired()).toBe(false)
+
+      // A pane's shell sets it too.
+      cli('2.1.358')
+      mkdirSync(join(testHome, 'login'))
+      symlinkSync('/bin/bash', join(testHome, 'login', 'bash'))
+      vi.stubEnv('SHELL', join(testHome, 'login', 'bash'))
+      writeFileSync(join(testHome, '.bash_profile'), `export ${name}=true\n`)
+      expect(await install()).toEqual(mine)
+    }
+  )
 
   function codexStopHook(command: string): string {
     return JSON.stringify({ hooks: { Stop: [{ hooks: [{ type: 'command', command }] }] } })
@@ -457,5 +659,172 @@ describe('managed hook selection', () => {
     await prepareCodexPinnedLaunchHome(pinnedDeps('waiting'), waitingHomePath, systemHomePath)
     expect(readFileSync(join(waitingHomePath, 'config.toml'), 'utf8')).toContain('model = "burst"')
     expect(existsSync(join(waitingHomePath, 'hooks.json'))).toBe(false)
+  })
+
+  function seedDisabledHooks(systemHomePath: string, runtimeHomePath: string) {
+    writeFileSync(join(systemHomePath, 'hooks.json'), codexStopHook('echo keep-user'))
+    writeFileSync(
+      join(runtimeHomePath, 'hooks.json'),
+      JSON.stringify({
+        hooks: {
+          Stop: [
+            {
+              hooks: [
+                { type: 'command', command: `/bin/sh "/old/${managedScriptFileName('codex')}"` }
+              ]
+            },
+            { hooks: [{ type: 'command', command: 'echo keep-user' }] }
+          ]
+        }
+      })
+    )
+  }
+
+  it('removes Orca hooks and keeps user hooks when the settings copy throws with hooks off', async () => {
+    const systemHomePath = join(testHome, '.codex')
+    const runtimeHomePath = join(testHome, 'copy-throws-home')
+    mkdirSync(systemHomePath, { recursive: true })
+    mkdirSync(runtimeHomePath, { recursive: true })
+
+    writeFileSync(join(systemHomePath, 'config.toml'), 'model = "next"\n')
+    seedDisabledHooks(systemHomePath, runtimeHomePath)
+
+    vi.spyOn(codexConfigMirror, 'syncSystemConfigIntoManagedCodexHome').mockImplementation(() => {
+      throw new Error('forced settings failure')
+    })
+
+    const settings = hooksOffSettings('settled')
+    const launch = createCodexRuntimeHomeLaunchPreparation({
+      getSettings: () => settings,
+      getRuntimeHome: () => ({
+        async prepareForCodexLaunchAsync(_target, _env, options) {
+          options?.deferConfigSync?.({ runtimeHomePath, systemHomePath })
+          return runtimeHomePath
+        }
+      })
+    })
+
+    await expect(launch()).rejects.toThrow('forced settings failure')
+    const runtimeHooks = readFileSync(join(runtimeHomePath, 'hooks.json'), 'utf8')
+    expect(runtimeHooks).not.toContain(managedScriptFileName('codex'))
+    expect(runtimeHooks).toContain('echo keep-user')
+  })
+
+  it.each([
+    { name: '1 exit', failures: 1, declineMain: false },
+    { name: '2 exits', failures: 2, declineMain: false },
+    { name: '2 exits, declined main copy', failures: 2, declineMain: true }
+  ])('recovers settings and hooks ($name)', async ({ failures, declineMain }) => {
+    const systemHomePath = join(testHome, '.codex')
+    const runtimeHomePath = join(testHome, 'worker-fails-home')
+    mkdirSync(systemHomePath, { recursive: true })
+    mkdirSync(runtimeHomePath, { recursive: true })
+
+    writeFileSync(join(systemHomePath, 'config.toml'), 'model = "fallback"\n')
+    writeFileSync(join(runtimeHomePath, 'config.toml'), 'model = "old"\n')
+    seedDisabledHooks(systemHomePath, runtimeHomePath)
+
+    const realSync = codexConfigMirror.syncSystemConfigIntoManagedCodexHome
+    vi.spyOn(codexConfigMirror, 'syncSystemConfigIntoManagedCodexHome').mockImplementation(
+      (homes) => {
+        if (activeWorkerPasses === 0 && declineMain) {
+          return false
+        }
+        return realSync(homes)
+      }
+    )
+
+    failWorkerPasses = failures
+    const pinnedDeps = {
+      getRuntimeHome: () => ({ prepareAccountHistoryForPinnedHome: async () => {} }),
+      getSettings: () => hooksOffSettings('settled'),
+      ensureSocketGuard: () => {}
+    }
+
+    await Promise.all(
+      Array.from({ length: 4 }, () =>
+        prepareCodexPinnedLaunchHome(pinnedDeps, runtimeHomePath, systemHomePath)
+      )
+    )
+    expect(readFileSync(join(runtimeHomePath, 'config.toml'), 'utf8')).toContain(
+      'model = "fallback"'
+    )
+    const runtimeHooks = readFileSync(join(runtimeHomePath, 'hooks.json'), 'utf8')
+    expect(runtimeHooks).not.toContain(managedScriptFileName('codex'))
+    expect(runtimeHooks).toContain('echo keep-user')
+  })
+
+  it('writes nothing on a failed named ownership check', async () => {
+    const systemHomePath = join(testHome, '.codex')
+    const accountsRoot = join(testHome, 'accounts')
+    const runtimeHomePath = join(accountsRoot, 'acct-1', 'home')
+    mkdirSync(systemHomePath, { recursive: true })
+    mkdirSync(runtimeHomePath, { recursive: true })
+    writeFileSync(join(runtimeHomePath, '.orca-managed-home'), 'acct-1\n')
+    writeFileSync(
+      join(runtimeHomePath, 'auth.json'),
+      JSON.stringify({
+        auth_mode: 'chatgpt',
+        tokens: {
+          id_token: ['{}', JSON.stringify({ email: 'acct-1@test.local' }), 'x']
+            .map((part) => Buffer.from(part).toString('base64url'))
+            .join('.'),
+          access_token: 'a',
+          refresh_token: 'r',
+          account_id: 'provider-1'
+        }
+      })
+    )
+    writeFileSync(join(systemHomePath, 'config.toml'), 'model = "named-v1"\n')
+    writeFileSync(join(systemHomePath, 'hooks.json'), codexStopHook('echo named-user'))
+
+    let failCheck = false
+    const guard = {
+      account: {
+        id: 'acct-1',
+        email: 'acct-1@test.local',
+        providerAccountId: 'provider-1',
+        managedHomePath: runtimeHomePath,
+        managedHomeRuntime: 'host' as const,
+        createdAt: 0,
+        updatedAt: 0,
+        lastAuthenticatedAt: 0
+      },
+      managedAccountsRoot: accountsRoot,
+      systemHome: systemHomePath,
+      ownershipOnly: true as const
+    }
+    const targetAccount: TargetAccount = { accountId: 'acct-1', current: () => true }
+    const settings = hooksOffSettings('settled')
+    const launchNamed = createCodexRuntimeHomeLaunchPreparation({
+      getSettings: () => settings,
+      getRuntimeHome: () => ({
+        async prepareForCodexLaunchAsync() {
+          throw new Error('unexpected selected launch')
+        },
+        async prepareNamedCodexLaunch(_targetAccount, _env, options) {
+          options?.deferConfigSync?.({ runtimeHomePath, systemHomePath })
+          options?.onVerified?.(async () => {
+            if (failCheck) {
+              throw new Error('ownership check failed')
+            }
+          }, guard)
+          return runtimeHomePath
+        }
+      })
+    })
+
+    // Two launches settle the fixed point.
+    await launchNamed(undefined, undefined, { launchesCodex: true }, targetAccount)
+    await launchNamed(undefined, undefined, { launchesCodex: true }, targetAccount)
+
+    writeFileSync(join(systemHomePath, 'config.toml'), 'model = "blocked"\n')
+    failCheck = true
+    await expect(
+      launchNamed(undefined, undefined, { launchesCodex: true }, targetAccount)
+    ).rejects.toThrow('ownership check failed')
+    expect(readFileSync(join(runtimeHomePath, 'config.toml'), 'utf8')).toContain(
+      'model = "named-v1"'
+    )
   })
 })

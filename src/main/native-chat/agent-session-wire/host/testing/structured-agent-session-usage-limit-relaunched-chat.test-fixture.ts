@@ -214,7 +214,12 @@ export async function publishedQueue(
 }
 
 /** Queue mutations as any client sends them; a usage-limit refusal comes back as its message. */
-export function queueActions({ current, fence, host, journal }: Relaunched) {
+export function queueActions({
+  current,
+  fence,
+  host,
+  journal
+}: Pick<Relaunched, 'current' | 'fence' | 'host' | 'journal'>) {
   const envelope = (method: string, fields: Record<string, unknown> = {}) => ({
     ...current.envelope(fields, `agentSession.${method}`, hostTestOperationId()),
     expectedRuntimeFence: fence()
@@ -249,10 +254,10 @@ export function queueActions({ current, fence, host, journal }: Relaunched) {
       })
       return messageId
     },
-    stop: () => host.cancel(QUEUED_RIG_CALLER, { envelope: envelope('cancel') }),
+    stop: () => host.mutations.cancel(QUEUED_RIG_CALLER, { envelope: envelope('cancel') }),
     send: (messageId: string) =>
       outcome(
-        host.queuedMessageSend(QUEUED_RIG_CALLER, {
+        host.queued.queuedMessageSend(QUEUED_RIG_CALLER, {
           envelope: envelope('queuedMessageSend', { messageId }),
           messageId
         })
@@ -262,7 +267,7 @@ export function queueActions({ current, fence, host, journal }: Relaunched) {
       const messageIds = olderCards.map(({ messageId }) => messageId)
       const batch = { revision: older[0]!.batchRevision!, messageIds }
       return outcome(
-        host.queuedMessagesSendAll(QUEUED_RIG_CALLER, {
+        host.queued.queuedMessagesSendAll(QUEUED_RIG_CALLER, {
           envelope: envelope('queuedMessagesSendAll', { batch }),
           batch
         })
@@ -270,7 +275,60 @@ export function queueActions({ current, fence, host, journal }: Relaunched) {
     },
     resume: () =>
       outcome(
-        host.queuedMessagesResume(QUEUED_RIG_CALLER, { envelope: envelope('queuedMessagesResume') })
+        host.queued.queuedMessagesResume(QUEUED_RIG_CALLER, {
+          envelope: envelope('queuedMessagesResume')
+        })
+      )
+  }
+}
+
+export function queuedGateActions(current: QueuedMessageTestRig, fence: () => number) {
+  const envelope = (method: string, fields: Record<string, unknown> = {}) => ({
+    ...current.envelope(fields, `agentSession.${method}`, hostTestOperationId()),
+    expectedRuntimeFence: fence()
+  })
+  const outcome = async (
+    result: Promise<{ ok: true } | { ok: false; refusal: { message: string } }>
+  ) => {
+    const settled = await result
+    return settled.ok ? 'done' : settled.refusal.message
+  }
+  return {
+    queue: async (text: string, { mail = false }: { mail?: boolean } = {}) => {
+      const messageId = hostTestOperationId()
+      const from = { kind: 'agent' as const, senders: [], orchestration: null }
+      const journal = (await current.host.conversation(SESSION)).journal
+      await journal.queuedMessages.insert({
+        messageId,
+        body: { ...hostTestMessage(text), ...(mail ? { from } : {}) },
+        unattended: mail,
+        deliveryMode: 'queue'
+      })
+      return messageId
+    },
+    send: (messageId: string) =>
+      outcome(
+        current.host.queued.queuedMessageSend(QUEUED_RIG_CALLER, {
+          envelope: envelope('queuedMessageSend', { messageId }),
+          messageId
+        })
+      ),
+    sendAll: async () => {
+      const { older, olderCards } = await publishedQueue(current.host)
+      const messageIds = olderCards.map(({ messageId }) => messageId)
+      const batch = { revision: older[0]!.batchRevision!, messageIds }
+      return outcome(
+        current.host.queued.queuedMessagesSendAll(QUEUED_RIG_CALLER, {
+          envelope: envelope('queuedMessagesSendAll', { batch }),
+          batch
+        })
+      )
+    },
+    resume: () =>
+      outcome(
+        current.host.queued.queuedMessagesResume(QUEUED_RIG_CALLER, {
+          envelope: envelope('queuedMessagesResume')
+        })
       )
   }
 }

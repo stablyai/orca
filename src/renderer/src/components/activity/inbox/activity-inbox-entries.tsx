@@ -7,30 +7,31 @@ import { useAppStore } from '@/store'
 import { reviewAccessRequest, type HostAccessRequest } from '@/lib/bot-access-requests'
 import { AgentStateDot } from '@/components/agent/status/AgentStateDot'
 import { BotAvatar } from '@/components/bots/avatars/BotAvatar'
-import { openBotHomePanelFromSidebar } from '@/components/bots/sidebar/rows/BotRow'
-import { beginItemChatFollow } from '@/components/bots/items/bot-item-beside-chat-open'
-import { openBotItem } from '@/components/bots/items/bot-item-open'
+import { openBotFromSidebar } from '@/components/bots/sidebar/rows/BotRow'
+import { beginItemChatFollow } from '@/components/bots/items/opening/bot-item-beside-chat-open'
+import { openBotItem } from '@/components/bots/items/opening/bot-item-open'
+import { routeBotOpen } from '@/lib/workspace/ownership/route-bot-open'
 import { isWorkspaceOwnedByThisWindow } from '@/lib/workspace/ownership/window-ownership-client'
-import { folderWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import {
   botItemLastRead,
   botItemsLastRead,
   isBotItemsReadLanded
-} from '@/components/bots/items/use-bot-items'
+} from '@/components/bots/items/list/use-bot-items'
 import {
   botNeedsYouItemsLastRead,
   readBotChatItems,
   useBotNeedsYouItems
-} from './use-bot-needs-you-items'
+} from '@/components/bots/hosts/use-bot-needs-you-items'
 import { botItemForChat, chatSessionIdOfTab } from './activity-inbox-chat-item'
 import { isBotDroppedByLiveHost } from './activity-inbox'
 import { botItemLeftNeedsYou } from './activity-inbox-bot-item-reads'
 import { useNow } from '@/lib/window-activity/use-now'
 import { readBotHostState, subscribeToBotChanges } from '@/lib/bot-catalog-snapshot'
 import { findBotByWorkspace } from '@/lib/bots/workspaces/bot-workspace'
-import type { Bot } from '../../../../../shared/bot-types'
-import { markdownPlainText } from '../../../../../shared/markdown/markdown-plain-text'
-import { formatBotItemNumber, type BotItem } from '../../../../../shared/bots/items/bot-items'
+import type { Bot } from '#shared/bot-types'
+import { markdownPlainText } from '#shared/markdown/markdown-plain-text'
+import { formatBotItemNumber, type BotItem } from '#shared/bots/items/bot-items'
 import {
   activityThreadRowCopy,
   activityThreadStatusId,
@@ -42,6 +43,8 @@ import { ActivityInboxBotItemPopover } from './ActivityInboxBotItemPopover'
 import { ThreadAgentMark, ThreadProjectMark } from './ActivityInboxThreadMarks'
 import { useActivityInboxRowControls } from './ActivityInboxRowControls'
 import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
+import { CONNECTOR_SOURCE_NAMES } from '#shared/connectors/external-conversation-link'
+import { subscribeToNothing } from '#shared/collections/subscribe-to-nothing'
 
 export type ActivityInboxEntry =
   | {
@@ -49,6 +52,8 @@ export type ActivityInboxEntry =
       key: string
       at: number
       thread: AgentPaneThread
+      /** While a follow-up runs, show the unread result but keep actions and live state on the chat. */
+      result?: AgentPaneThread
       ask: boolean
       /** Read rows stay listed, drawn read, until cleared. */
       read: boolean
@@ -258,7 +263,10 @@ function AgentEntryRow({
 }: RowProps<'agent'> & { onOpenThread: (thread: AgentPaneThread) => void }): React.JSX.Element {
   const { thread, bot } = entry
   const t = useTranslate()
-  const { taskTitle, statusLine, statusKind, workspaceLabel } = activityThreadRowCopy(thread, t)
+  const { taskTitle, statusLine, statusKind, workspaceLabel } = activityThreadRowCopy(
+    entry.result ?? thread,
+    t
+  )
   const where = bot ? taskTitle : workspaceLabel
   const controls = useActivityInboxRowControls(entry)
   return (
@@ -268,7 +276,7 @@ function AgentEntryRow({
       {...controls}
       avatar={bot ? botAvatar(bot) : <ThreadProjectMark thread={thread} />}
       title={bot ? bot.name : taskTitle}
-      timestamp={thread.latestTimestamp}
+      timestamp={entry.at}
       line={statusKind === 'message' ? markdownPlainText(statusLine) : statusLine}
       contextIcon={
         <AgentStateDot state={activityThreadStatusId(thread)} size="sm" unread={thread.unread} />
@@ -296,8 +304,6 @@ function AgentEntryRow({
   )
 }
 
-const NO_SUBSCRIPTION = (): (() => void) => () => {}
-
 function ItemEntryRow({
   entry,
   isFirst,
@@ -316,7 +322,7 @@ function ItemEntryRow({
   // Said only once a fresh read of the bot's Needs you items, from a host live now, shows it; until then (a host
   // reconnecting or offline) the row keeps its question. Only a kept row reads them, and none that Unreads keeps past its reply.
   const list = useBotNeedsYouItems(gone && keptLeft === undefined ? bot : null)
-  const watch = gone ? subscribeToBotChanges : NO_SUBSCRIPTION
+  const watch = gone ? subscribeToBotChanges : subscribeToNothing
   const live = useSyncExternalStore(watch, () => gone && readBotHostState(bot.hostId) === 'live')
   const botDropped = useSyncExternalStore(
     watch,
@@ -337,8 +343,8 @@ function ItemEntryRow({
       cancelPendingBotChatItemLookup()
       if (ownsBotHome(bot)) {
         const follow = gone ? undefined : beginItemChatFollow(bot, item.uid, true)
-        openBotHomePanelFromSidebar(bot, () => openBotItem(bot, item.uid, undefined, follow))
-      } else {
+        openBotFromSidebar(bot, () => openBotItem(bot, item.uid, undefined, follow))
+      } else if (gone || !routeBotOpen(bot, { kind: 'item', uid: item.uid, followChat: true })) {
         openBotItem(bot, item.uid)
       }
     }
@@ -399,7 +405,7 @@ function AccessEntryRow({
   const t = useTranslate()
   // The name can be empty; the request toast falls back to the handle the same way.
   const requester = request.requester.name || request.requester.handle
-  const source = request.source === 'slack' ? 'Slack' : 'Linear'
+  const source = CONNECTOR_SOURCE_NAMES[request.source]
   return (
     <ActivityInboxRow
       rowKey={entry.key}

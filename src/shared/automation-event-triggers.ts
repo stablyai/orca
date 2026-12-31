@@ -41,6 +41,11 @@ export const AUTOMATION_EVENT_KINDS = {
     'workflow_finished'
   ],
   linear: ['assigned', 'mentioned', 'issue_created', 'issue_moved'],
+  // Only where the host's Orca Cloud lists `triggers.teams`.
+  teams: ['mentioned', 'message'],
+  // Heard and matched on the host that holds the app's connection; never sent to Orca Cloud.
+  lark: ['message'],
+  telegram: ['message'],
   // The automation's own URL; whoever holds its key or signature can call it.
   webhook: ['call'],
   // Checked on the host that holds the Google sign-in; never sent to Orca Cloud.
@@ -83,8 +88,12 @@ export function automationEventKind(source: string, event: string): AutomationEv
   return { source, event } as AutomationEventKind
 }
 
-/** The sources Orca Cloud delivers: a connector app's events. */
+/** A connected app's events. */
 export type ConnectorEventSource = Exclude<AutomationEventSource, 'webhook' | GoogleEventSource>
+/** The apps this host is connected to itself, so it matches their rules. */
+export type LocalChatEventSource = 'lark' | 'telegram'
+/** The apps whose events come through Orca Cloud. */
+export type CloudEventSource = Exclude<ConnectorEventSource, LocalChatEventSource>
 
 /** One rule that starts the automation; the filters narrow where it listens. */
 export type AutomationEventTrigger =
@@ -96,21 +105,48 @@ export function isConnectorSource(source: AutomationEventSource): source is Conn
   return source !== 'webhook' && !isGoogleTrigger({ source })
 }
 
-/** A Slack, GitHub or Linear rule: the ones Orca Cloud matches. */
+/** A connected app's rule. */
 export function isConnectorTrigger(
   trigger: AutomationEventTrigger
 ): trigger is AutomationConnectorEventTrigger {
   return !isWebhookTrigger(trigger) && !isGoogleTrigger(trigger)
 }
 
-/** A Slack, GitHub or Linear rule. */
+export type AutomationLocalChatTrigger = Extract<
+  AutomationConnectorEventTrigger,
+  { source: LocalChatEventSource }
+>
+/** A Slack, GitHub, Linear or Teams rule: the ones Orca Cloud matches. */
+export type AutomationCloudEventTrigger = Exclude<
+  AutomationConnectorEventTrigger,
+  AutomationLocalChatTrigger
+>
+
+export function isLocalChatTrigger<Rule extends { source: string }>(
+  trigger: Rule
+): trigger is Extract<Rule, { source: LocalChatEventSource }> {
+  return trigger.source === 'lark' || trigger.source === 'telegram'
+}
+
+/** This host answers threads in its own chat apps; the rest need Orca Cloud to. */
+export function hostAnswersThreads(on: readonly { source: string }[] | undefined): boolean {
+  return Boolean(on?.length && on.every(isLocalChatTrigger))
+}
+
+export function isCloudEventTrigger(
+  trigger: AutomationEventTrigger
+): trigger is AutomationCloudEventTrigger {
+  return isConnectorTrigger(trigger) && !isLocalChatTrigger(trigger)
+}
+
+/** A connected app's rule. */
 export type AutomationConnectorEventTrigger = {
   [Source in ConnectorEventSource]: {
     /** Stable, so run history and the cloud's copy can name it. */
     id: string
     source: Source
     event: (typeof AUTOMATION_EVENT_KINDS)[Source][number]
-    /** Slack channel ids, GitHub "owner/name" repos or Linear team keys ("ENG"); absent listens wherever the bot hears. */
+    /** Slack channel ids, GitHub "owner/name" repos, Linear team keys ("ENG") or Teams, Feishu/Lark and Telegram refs; absent listens wherever the bot hears. */
     in?: string[]
     /** Linear only: issues in one of these projects, as refs (linear:<org>:project:<projectId>). */
     project?: string[]
@@ -147,6 +183,10 @@ export type AutomationWebhookTrigger = WebhookFilters & {
   /** Raised on each filter edit; the id, and so the URL, stays. */
   rev: number
 }
+
+/** Whether these rules ask the host for a webhook it has yet to make. */
+export const asksForNewWebhook = (on: readonly AutomationEventTrigger[] | undefined): boolean =>
+  on?.some((trigger) => isWebhookTrigger(trigger) && trigger.id === '') ?? false
 
 export function isWebhookTrigger(
   trigger: AutomationEventTrigger
@@ -199,11 +239,15 @@ export type AutomationRunEvent = {
   place?: string
   url?: string
   text?: string
+  /** A Feishu/Lark or Telegram message's ref, as this host's own connection named it. */
+  messageRef?: string
   webhook?: AutomationRunWebhookCall
   /** A Gmail or Calendar event: the account it came on and Orca's ref for the mail or event. */
   google?: { account: string; ref: string }
   /** The cloud conversation the event came in; a run that answers in the thread links to it. */
   conversation?: { source: AutomationConnectorEventTrigger['source']; externalId: string }
+  /** The Orca account whose cloud brought that conversation. */
+  account?: string
   /** The chat that already owns that thread, and whom it acts for (null: not recorded, so the owner
    *  only), as the cloud found it; a run may go into it instead of taking the thread. */
   threadOwner?: {
@@ -274,7 +318,7 @@ function assertThreadResults(automation: Automation): void {
   const refuse = (why: string) => new Error(automation.once ? `${why} ${CALLER_THREAD_WAIT}` : why)
   if (hasAutomationSchedule(automation) || triggers.length === 0) {
     throw refuse(
-      "--results-to thread answers in each event's thread, so only events can start the automation."
+      "--results-to thread answers in each event's thread, so only events can start the automation. To answer in the thread of one of the bot's chats, add --runs-in chat:<id>."
     )
   }
   if (triggers.some(isWebhookTrigger)) {
@@ -285,7 +329,7 @@ function assertThreadResults(automation: Automation): void {
   }
   if (automation.bot?.runsIn !== 'new') {
     throw refuse(
-      "A run that answers in the event's thread needs its own conversation (--runs-in new)."
+      "A run that answers in the event's thread needs its own conversation (--runs-in new); --runs-in chat:<id> answers in that chat's own thread."
     )
   }
 }

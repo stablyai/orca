@@ -1,4 +1,4 @@
-import { structuredChatDisplayName } from '../../../../../../shared/agent-session/view/structured-chat-row-name'
+import { structuredChatDisplayName } from '#shared/agent-session/view/structured-chat-row-name'
 import { useSyncExternalStore } from 'react'
 import { useAppStore } from '@/store/index'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
@@ -11,7 +11,7 @@ import { useBotGroups } from '@/lib/bot-group-list'
 import { botGroupRoomOfRow } from '@/lib/bot-group-room-history'
 import { useStructuredChatNaming } from '@/runtime/native-chat/naming/structured-conversation-name'
 import { getKnownExecutionHostIdForWorktree } from '@/lib/workspace/ownership/worktree-runtime-owner'
-import type { AiVaultSession } from '../../../../../../shared/ai-vault/contracts/ai-vault-types'
+import type { AiVaultSession } from '#shared/ai-vault/contracts/ai-vault-types'
 import type { AiVaultOriginalPaneTarget } from '../session-actions/ai-vault-original-pane'
 
 /** Terminal rows show their open tab's rename, else the name the tab had when it closed; native rows use live saved names, falling back to authoritative host titles across closed tabs and restarts. */
@@ -30,7 +30,7 @@ export function useAiVaultSessionDisplayTitle(
       : undefined
   })
   const terminalTabTitle = useAppStore((state) =>
-    // Why: the pane matcher is host-blind, and unknown worktrees must not default to local.
+    // Why: the pane matcher keeps panes whose host is unknown; those must not name the row.
     !owner &&
     originalPane &&
     getKnownExecutionHostIdForWorktree(state, originalPane.worktreeId) === session.executionHostId

@@ -3,13 +3,18 @@ import {
   filterProjectGroupsForVisibleHosts
 } from '../../../../shared/sidebar-list/hosts/host-filtering'
 import { getRenderableFolderWorkspaces } from '../../../../shared/sidebar-list/folders/folder-workspace-lanes'
+import { selectListedThreadHomes } from '@/components/sidebar/worktree-list/listing/no-project-rows'
 import { worktreeMatchesVisibleHost } from '@/components/sidebar/worktree-list/listing/visible-worktree-host-scope'
+import type { AppState } from '@/store/types'
+import { isThreadHomeOpen } from '@/store/workspaces/catalog/folders-on-offer'
+import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-record-fields'
 import {
   filterFolderWorkspacesFromOtherDevices,
   isWorkspaceOwnedBySomeoneElse
 } from '../../../../shared/workspace-view/workspace-creator-visibility'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folder-workspace-types'
+import { isThreadHomeRequestOrGroup } from '../../../../shared/folder-workspaces/thread-home'
 import type { ProjectGroup } from '../../../../shared/project/groups/project-group-types'
 import {
   createFolderParentListing,
@@ -25,6 +30,7 @@ import {
   type RelayedWslCopies
 } from '../../../../shared/remote-runtime/relay/relayed-wsl-listed-copies'
 import { getFolderWorkspaceHostIdentity } from '../../../../shared/folder-workspaces/folder-workspace-worktree'
+import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
 
 export type UnreadBadgeCountSources = {
   worktreeBuckets: Readonly<Record<string, readonly Worktree[]>>
@@ -258,4 +264,52 @@ export function countUnreadFolderRows(
     copies
   )
   return new Set(shown.filter((folder) => folder.isUnread).map(getFolderWorkspaceHostIdentity)).size
+}
+
+/** The unread "No project" folders with a card, as one comparable string; '' when none could count.
+ * Runs on every store write, so it scans the folders only when their list changes. */
+export function createOpenUnreadThreadHomeReader(): (state: AppState) => string {
+  let folders: readonly FolderWorkspace[] | undefined
+  let unreadKeys: readonly string[] = []
+  return (state) => {
+    if (state.settings?.experimentalUnifiedSidebar !== true) {
+      return ''
+    }
+    const next = selectFolderWorkspaces(state)
+    if (next !== folders) {
+      folders = next
+      unreadKeys = next
+        .filter(
+          (folder) =>
+            isThreadHomeRequestOrGroup(folder.projectGroupId) &&
+            folder.isUnread &&
+            !folder.isArchived
+        )
+        .map(({ id }) => folderWorkspaceKey(id))
+    }
+    return unreadKeys.length === 0
+      ? ''
+      : unreadKeys
+          .filter((key) => isThreadHomeOpen(state, key))
+          // The shared folder counts only while it has a tab.
+          .map((key) => (state.unifiedTabsByWorktree[key]?.length ? key : `${key}:empty`))
+          .join()
+  }
+}
+
+/** Unread "No project" cards. Like the other counts, this ignores the project filter and popped-out windows. */
+export function countUnreadThreadHomes(
+  state: AppState,
+  {
+    hiddenOtherDevicePairings,
+    relayedWslCopies
+  }: Pick<UnreadBadgeCountSources, 'hiddenOtherDevicePairings' | 'relayedWslCopies'>
+): number {
+  return selectListedThreadHomes(state, {
+    ignoreProjectFilter: true,
+    hidePoppedOutWorkspaces: false,
+    hideWorkspacesFromOtherDevices: hiddenOtherDevicePairings !== null,
+    pairedDeviceIdsByEnvironment: hiddenOtherDevicePairings ?? undefined,
+    relayedWslCopies
+  }).filter(({ isUnread }) => isUnread).length
 }

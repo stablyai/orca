@@ -2,8 +2,8 @@
 
 import type { BigIntStats } from 'node:fs'
 import { open, type FileHandle } from 'node:fs/promises'
-import { BoundedMap } from '../../../shared/collections/bounded-map'
-import { waitForPromiseWithSignal } from '../../../shared/concurrency/abort-signal-reason'
+import { BoundedMap } from '#shared/collections/bounded-map'
+import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
 import type { TranscriptReadState } from './antigravity-transcript-turn-overlay'
 
 const ANCHOR_BYTES = 4096

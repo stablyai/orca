@@ -179,16 +179,11 @@ export function LinearApiKeyDialog({
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
       <DialogContent
+        scrollable
         overlayClassName={overlayClassName}
         className={cn('sm:max-w-lg', contentClassName)}
         onPointerDownOutside={guardOutsideDismiss}
         onInteractOutside={guardOutsideDismiss}
-        onKeyDown={(event) => {
-          if (event.key === 'Enter' && connectState !== 'connecting') {
-            event.preventDefault()
-            void handleConnect()
-          }
-        }}
       >
         <DialogHeader className="gap-3">
           <DialogTitle className="leading-tight">{resolvedTitle}</DialogTitle>
@@ -212,6 +207,13 @@ export function LinearApiKeyDialog({
                   connectState: current.connectState === 'error' ? 'idle' : current.connectState,
                   connectError: current.connectState === 'error' ? null : current.connectError
                 }))
+              }}
+              onKeyDown={(event) => {
+                // Why: Enter on Cancel or the help links must run that control, not submit the key.
+                if (event.key === 'Enter' && connectState !== 'connecting') {
+                  event.preventDefault()
+                  void handleConnect()
+                }
               }}
               disabled={connectState === 'connecting'}
               aria-invalid={connectState === 'error'}

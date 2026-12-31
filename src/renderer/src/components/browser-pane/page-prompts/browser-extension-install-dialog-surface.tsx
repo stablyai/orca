@@ -2,6 +2,7 @@ import { Puzzle } from 'lucide-react'
 import { useRef, useState } from 'react'
 
 import { Button } from '@/components/ui/button'
+import { Collapse } from '@/components/ui/collapse'
 import {
   Dialog,
   DialogContent,
@@ -10,11 +11,12 @@ import {
   DialogHeader,
   DialogTitle
 } from '@/components/ui/dialog'
+import { DialogError } from '@/components/ui/dialog-parts'
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
 import { translateBrowserSessionProfileLabel } from '@/lib/browser/profiles/browser-session-profile-label'
-import { browserExtensionHostWarning } from '../../../../../shared/browser/extensions/browser-extension-permission-warnings'
-import type { BrowserExtensionInstallPromptRequest } from '../../../../../shared/browser/extensions/browser-extension-webstore'
+import { browserExtensionHostWarning } from '#shared/browser/extensions/browser-extension-permission-warnings'
+import type { BrowserExtensionInstallPromptRequest } from '#shared/browser/extensions/browser-extension-webstore'
 import {
   browserExtensionUnsupportedFeatureLabels,
   describeBrowserExtensionAccess
@@ -210,8 +212,8 @@ function PromptBody({ request }: { request: BrowserExtensionInstallPromptRequest
         </div>
       ) : null}
 
-      {detailsOpen ? (
-        <div className="scrollbar-sleek flex max-h-60 flex-col gap-3 overflow-y-auto text-[13px] wrap-anywhere">
+      <Collapse open={detailsOpen} className="-mt-3 flow-root">
+        <div className="scrollbar-sleek flex max-h-60 flex-col gap-3 overflow-y-auto pt-3 text-[13px] wrap-anywhere">
           {access.length > 0 ? (
             <DetailsSection label={t('browserExtensions.install.accessLabel', 'Access')}>
               <ul className="list-disc space-y-0.5 pl-5">
@@ -248,7 +250,7 @@ function PromptBody({ request }: { request: BrowserExtensionInstallPromptRequest
             </DetailsSection>
           ) : null}
         </div>
-      ) : null}
+      </Collapse>
     </div>
   )
 }
@@ -256,10 +258,12 @@ function PromptBody({ request }: { request: BrowserExtensionInstallPromptRequest
 export function BrowserExtensionInstallDialogSurface({
   activeRequest,
   respondingRequestId,
+  failed,
   respond
 }: {
   activeRequest: BrowserExtensionInstallPromptRequest | null
   respondingRequestId: string | null
+  failed: boolean
   respond: (accepted: boolean) => void
 }): React.JSX.Element {
   const t = useTranslate()
@@ -280,13 +284,24 @@ export function BrowserExtensionInstallDialogSurface({
       <DialogContent
         surface="security"
         size="form"
-        className="max-h-[calc(100vh-3rem)] grid-rows-[minmax(0,1fr)_auto] sm:max-w-md"
+        // Opens by itself with its action focused, so it must never sit behind a z-80 close question.
+        className="z-[80] max-h-[calc(100vh-3rem)] grid-rows-[minmax(0,1fr)_auto] sm:max-w-md"
+        overlayClassName="z-[80]"
         onOpenAutoFocus={(event) => {
           event.preventDefault()
           confirmRef.current?.focus()
         }}
       >
         {displayed ? <PromptBody key={displayed.requestId} request={displayed} /> : null}
+
+        {failed ? (
+          <DialogError>
+            {t(
+              'browser.prompts.answerFailed',
+              "Your answer didn't go through. Try again, or cancel and start over."
+            )}
+          </DialogError>
+        ) : null}
 
         <DialogFooter>
           <Button type="button" variant="ghost" disabled={busy} onClick={() => respond(false)}>

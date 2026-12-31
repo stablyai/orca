@@ -1,9 +1,9 @@
 import { useEffect, useMemo, useRef } from 'react'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
-import type { AgentChildRowModel } from '../../../../../shared/agent-status/presentation/agent-child-row-model'
-import { backgroundTaskRowStopId } from '../../../../../shared/agent-status/presentation/background-tasks/background-task-roster'
-import type { StructuredSessionBackgroundTasksView } from '../../../../../shared/agent-session/view/structured-session-background-tasks-view'
+import type { AgentChildRowModel } from '#shared/agent-status/presentation/agent-child-row-model'
+import { backgroundTaskRowStopId } from '#shared/agent-status/presentation/background-tasks/background-task-roster'
+import type { StructuredSessionBackgroundTasksView } from '#shared/agent-session/view/structured-session-background-tasks-view'
 import { structuredSessionBackgroundTaskGroups } from '../tools/tasks/background-task-roster'
 import { sayBackgroundTaskTranslated as sayTask } from '@/lib/agent-status/presentation/background-task-words-text'
 import { useStructuredSessionChildRowContext } from '../tools/tasks/use-structured-session-child-row-context'
@@ -67,10 +67,13 @@ export function NativeChatStructuredSubagentStop({
           type="button"
           variant="outline"
           size="xs"
+          className="min-w-0 shrink"
           disabled={stopping}
           onClick={() => stop.onStop(stopId)}
         >
-          {stopping ? t('components.native-chat.status.stopping', 'Stopping…') : sayTask('stop')}
+          <span className="truncate">
+            {stopping ? t('components.native-chat.status.stopping', 'Stopping…') : sayTask('stop')}
+          </span>
         </Button>
       )}
     </span>

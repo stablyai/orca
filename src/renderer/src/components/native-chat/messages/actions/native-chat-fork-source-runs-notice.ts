@@ -1,8 +1,7 @@
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
-import type { OrchestrationSessionActiveRunsResult } from '../../../../../../shared/orchestration/orchestration-caller-status'
-import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 
 /** A fork copies the conversation, never the Runs its source coordinates; says where their mail goes. */
 export async function noticeNativeChatForkSourceRuns(
@@ -10,11 +9,9 @@ export async function noticeNativeChatForkSourceRuns(
   sourceSessionId: string
 ): Promise<void> {
   // Older hosts don't have this read; the fork itself worked, so nothing is said.
-  const source = await callRuntimeRpc<OrchestrationSessionActiveRunsResult>(
-    target,
-    'orchestration.sessionActiveRuns',
-    { sessionId: sourceSessionId }
-  ).catch(() => null)
+  const source = await callRuntimeRpc(target, 'orchestration.sessionActiveRuns', {
+    sessionId: sourceSessionId
+  }).catch(() => null)
   if (!source || source.runIds.length === 0) {
     return
   }

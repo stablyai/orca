@@ -1,7 +1,8 @@
-import { mkdtemp, readdir, readFile, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { saveDownload } from './slack-action-files'
 import type { callAct } from './slack'
 import { SLACK_HANDLERS } from './slack'
 
@@ -35,6 +36,32 @@ async function runRead(flags: Record<string, string>, result: unknown, cwd = tmp
 }
 
 describe('Slack reads', () => {
+  it.each([
+    { replaced: true, left: ['first.part', 'report.txt'] },
+    { replaced: false, left: [] }
+  ])('removes only its own partial file when a download fails: %o', async ({ replaced, left }) => {
+    const cwd = await mkdtemp(join(tmpdir(), 'slack-read-'))
+    const path = join(cwd, 'report.txt')
+    try {
+      const file = { id: 'F2', name: 'report.txt', url: 'https://cloud.test/f/F2', ticket: 't2' }
+      await expect(
+        saveDownload(cwd, 'report.txt', file, async () => {
+          if (replaced) {
+            await rename(path, join(cwd, 'first.part'))
+            await writeFile(path, 'second')
+          }
+          return new Response('first', { status: 503 })
+        })
+      ).rejects.toThrow("Slack didn't send report.txt")
+      expect((await readdir(cwd)).toSorted()).toEqual(left)
+      if (replaced) {
+        expect(await readFile(path, 'utf8')).toBe('second')
+      }
+    } finally {
+      await rm(cwd, { recursive: true, force: true })
+    }
+  })
+
   it('saves beside a stale file of the same name instead of leaving the old one to be read', async () => {
     const cwd = await mkdtemp(join(tmpdir(), 'slack-read-'))
     await writeFile(join(cwd, 'image.png'), 'stale')
@@ -61,6 +88,32 @@ describe('Slack reads', () => {
       )
     }
     expect((await readdir(cwd)).sort()).toEqual(['F3', 'F3-2', 'F3-3'])
+  })
+
+  it.each([
+    [
+      'a name too long for the disk',
+      `${'a'.repeat(300)}.png`,
+      'F5',
+      `${'a'.repeat(process.platform === 'win32' ? 250 : 251)}.png`
+    ],
+    ['a hidden name', '.env', 'F5', 'env'],
+    ['an id that names a folder', '...', '../outside.txt', 'outside.txt']
+  ])('saves a file with %s in the folder, twice', async (_case, name, id, saved) => {
+    const cwd = join(await mkdtemp(join(tmpdir(), 'slack-read-')), 'here')
+    await mkdir(cwd)
+    vi.stubGlobal('fetch', async () => new Response('bytes', { status: 200 }))
+    for (let n = 0; n < 2; n++) {
+      await runRead(
+        { ref: SLACK_REF, download: id },
+        { download: { id, name, url: 'https://cloud.test/f/F5', ticket: 't5' } },
+        cwd
+      )
+    }
+    const files = await readdir(cwd)
+    expect(files).toHaveLength(2)
+    expect(files).toContain(saved)
+    expect(await readdir(join(cwd, '..'))).toEqual(['here'])
   })
 
   it('saves a Windows device-named file under a name Windows tools can open', async () => {

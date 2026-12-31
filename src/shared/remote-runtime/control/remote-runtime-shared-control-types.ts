@@ -1,4 +1,9 @@
-import type { RuntimeRpcResponse } from '../rpc/runtime-rpc-envelope'
+import type {
+  RuntimeOrchestrationEnvelope,
+  RuntimeRequestGuard,
+  RuntimeRequestPreparation,
+  RuntimeRpcResponse
+} from '../rpc/runtime-rpc-envelope'
 import type { RemoteRuntimeClientError } from '../remote-runtime-client-error'
 import type { RemoteRuntimePreparedRequest } from '../requests/remote-runtime-prepared-request-admission'
 import type { RuntimeCapability } from '../protocol/protocol-version'
@@ -132,17 +137,45 @@ export type SharedControlSocketCloseRecord = SharedControlSocketClose & {
   pendingRequestCount: number
   subscriptionCount: number
 }
+export type SharedControlRawRequest = <TResult>(
+  method: string,
+  params: unknown,
+  timeoutMs: number,
+  envelope?: RuntimeOrchestrationEnvelope,
+  signal?: AbortSignal,
+  send?: {
+    beforeSend?: () => void
+    onDispatched?: () => void
+    prepareRequest?: RuntimeRequestPreparation
+    prepareGuard?: RuntimeRequestGuard
+    responseTimeoutMs?: number
+    idlePassive?: boolean
+    binaryChannel?: number
+  }
+) => Promise<RuntimeRpcResponse<TResult>>
+
+export type SharedControlRequestHandler = <TResult>(
+  rawRequest: SharedControlRawRequest,
+  captureSocketGuard: () => () => void,
+  ...args: Parameters<SharedControlRawRequest>
+) => Promise<RuntimeRpcResponse<TResult>>
+
 export type RemoteRuntimeSharedControlConnectionOptions = {
   environmentId?: string
   clientCapabilities?: readonly RuntimeCapability[]
+  /** Intercepts outgoing shared-control RPCs on this connection, e.g. to read selected replies in parts. */
+  handleRequest?: SharedControlRequestHandler
   isManuallyDisconnected?: () => boolean
   isCapabilityPaused?: () => boolean
   /** Orca's own idle stop holds this server down: no socket is opened or retried until cleared. */
   isIdleStopped?: () => boolean
-  /** The server closed this socket saying it stopped idle, before the close is handled. */
-  onIdleStop?: () => void
+  /** The server closed this socket saying it stopped idle, before the close is handled.
+   *  `terminalsGone`: it also proved that no terminal is left. */
+  onIdleStop?: (terminalsGone: boolean) => void
   /** The server's VM is asleep: no socket is opened or retried until its workspace wakes it. */
   prepareSleepCheck?: () => (() => boolean) | Promise<() => boolean>
+  /** Opens what the endpoint is reached through (an SSH tunnel) before each dial; failing is a failed dial. */
+  prepareTransport?: () => Promise<void>
   /** Publishes local transport diagnostics after a meaningful state transition. */
   onDiagnosticsChanged?: (diagnostics: RemoteRuntimeSharedConnectionDiagnostics) => void
   /** Any inbound frame, ping or pong on the current socket. */

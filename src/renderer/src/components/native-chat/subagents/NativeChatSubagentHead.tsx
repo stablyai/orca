@@ -1,7 +1,7 @@
 import { Bot, ChevronRight } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
-import { normalizeSubagentState } from '../../../../../shared/native-chat/transcript/subagents/native-chat-subagent-summary'
-import type { NativeChatSubagentEntry } from '../../../../../shared/native-chat/native-chat-types'
+import { normalizeSubagentState } from '#shared/native-chat/transcript/subagents/native-chat-subagent-summary'
+import type { NativeChatSubagentEntry } from '#shared/native-chat/native-chat-types'
 import { NativeChatSubagentStatusIcon } from './NativeChatSubagentStatusIcon'
 
 /** Head for a subagent no loaded roster row names; unnamed agents have no invented label or state. */

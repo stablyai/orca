@@ -29,8 +29,8 @@ function pendingActivation() {
     wakeWorkspaceVm: async (worktreeId: string) => wakes.push(worktreeId)
   })
   orchestration.getExistingOrchestrationDb = () => null
-  runtime.attachWindow(7)
-  runtime.graphLifecycle.markGraphReady(7)
+  runtime.parts.graph.attachWindow(7)
+  runtime.parts.graph.graphLifecycle.markGraphReady(7)
   return { runtime, resolving: resolving.promise, resolve: () => resolved.resolve(WORKTREE), wakes }
 }
 

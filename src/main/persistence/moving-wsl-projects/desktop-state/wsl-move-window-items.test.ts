@@ -7,13 +7,13 @@ import {
   workspaceIdentityOf,
   type WindowClaim,
   type WindowWorkspaceRef
-} from '../../../../shared/window-ownership/window-claims'
+} from '#shared/window-ownership/window-claims'
 import {
   WSL_MOVE_CUTOVER_PHASES,
   type WslMoveCutoverPhase
-} from '../../../../shared/wsl-move/wsl-move-cutover'
-import type { WorkspaceLayout } from '../../../../shared/workspace-layout/workspace-layout-model'
-import type { Worktree } from '../../../../shared/worktree/types'
+} from '#shared/wsl-move/wsl-move-cutover'
+import type { WorkspaceLayout } from '#shared/workspace-layout/workspace-layout-model'
+import type { Worktree } from '#shared/worktree/types'
 import { WindowOwnershipService } from '../../../runtime/window-ownership/window-ownership'
 import { createNoopWindowOwnershipPorts } from '../../../runtime/window-ownership/window-ownership-validation'
 import { wslMoveCutoverFixture } from '../../__fixtures__/wsl-mover/wsl-move-cutover-fixture'

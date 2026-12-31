@@ -1,10 +1,10 @@
-import { botQueueFollowUps } from '../../../shared/bots/settings/bot-follow-up-behavior'
-import { botGroupTurnOperation } from '../../../shared/bots/groups/bot-group-turn-operations'
+import { botQueueFollowUps } from '#shared/bots/settings/bot-follow-up-behavior'
+import { botGroupTurnOperation } from '#shared/bots/groups/bot-group-turn-operations'
 import {
   isBotGroupPersonPost,
   type BotGroupTakesOver
-} from '../../../shared/bots/groups/bot-group-turn-takeovers'
-import type { BotGroupMessage } from '../../../shared/bots/groups/bot-group-schema'
+} from '#shared/bots/groups/bot-group-turn-takeovers'
+import type { BotGroupMessage } from '#shared/bots/groups/bot-group-schema'
 import type { StructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-host'
 import type { BotGroupRuntime } from './bot-group-runtime'
 import { groupOperationTurn, isGroupTurnStopped } from './bot-group-stopped-turn'
@@ -15,7 +15,7 @@ import {
   type StructuredSessionTurnOutcome,
   type StructuredSessionTurnSend
 } from '../../runtime/orchestration/turn-delivery/send-agent-turn'
-import type { AgentSessionWireRefusal } from '../../../shared/agent-session/failures/agent-session-wire-refusals'
+import type { AgentSessionWireRefusal } from '#shared/agent-session/failures/agent-session-wire-refusals'
 
 /** A room post that takes over a turn it joins: a person's own post in that same room (any of the
  *  group's threads with `anyThread`, for readers of a whole group; a steer only joins its own). */
@@ -74,6 +74,7 @@ async function personTurnToJoin(
     return undefined
   }
   const { snapshot } = await reads.operationWindow({
+    caller: 'bot-group-follow-up-delivery',
     itemIds: [running.id],
     throughAnchoredTurns: true,
     turnShape: true
@@ -95,7 +96,7 @@ async function personTurnToJoin(
 
 function queuesFollowUps(groups: Pick<BotGroupRuntime, 'runtime'>): boolean {
   try {
-    return botQueueFollowUps(groups.runtime.requireStore().getSettings())
+    return botQueueFollowUps(groups.runtime.parts.host.requireStore().getSettings())
   } catch {
     // A runtime without its store (tests, early startup) keeps queueing, as before.
     return true

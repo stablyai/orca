@@ -1,9 +1,10 @@
 import type {
   RemotePairingFailure,
   RemotePairingFailureKind
-} from '../../../../shared/remote-runtime/pairing/remote-pairing-verification'
+} from '#shared/remote-runtime/pairing/remote-pairing-verification'
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
+import { describeServerTooOld } from '@/runtime/hosts/display/runtime-host-copy'
 import { translateRemotePairingFailureDescription } from '@/lib/remote-pairing/remote-pairing-copy'
 import { remoteServerPairingFailureMessage } from '@/lib/remote-pairing/remote-server-pairing-error-copy'
 
@@ -66,7 +67,9 @@ export function RuntimeHostAccessFailureAlert({
       <p className="text-xs text-muted-foreground">
         {failure.kind === 'environment-save-failed'
           ? remoteServerPairingFailureMessage(failure)
-          : translateRemotePairingFailureDescription(failure.kind, endpoint, t)}
+          : failure.errorCode === 'server-too-old' && endpoint
+            ? describeServerTooOld(endpoint, t)
+            : translateRemotePairingFailureDescription(failure.kind, endpoint, t)}
       </p>
     </div>
   )

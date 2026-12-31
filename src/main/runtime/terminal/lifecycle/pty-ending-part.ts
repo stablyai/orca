@@ -1,7 +1,7 @@
 import { SSH_EXIT_UNCONFIRMED_REASON } from '#shared/terminal/pty/lifecycle/pty-liveness-verdict'
 import { advertisedUrlWatcher } from '../../../ports/advertised-url-watcher'
 import { isReplacedIntentionalStop } from '../stop/terminal-intentional-stops'
-import { mainPaneRecordFacts, noteMainPaneRecordChange } from '../surface/main-pane-record-change'
+import { mainPaneRecordFacts } from '../surface/main-pane-record-change'
 import { endExitedLeaves, settleExitedDispatches } from './exited-pty-dispatches'
 import { collectExitedSurfaces } from './exited-pty-surfaces'
 import { exitedSplitPaneFacts } from './exited-split-pane-rule'
@@ -32,7 +32,7 @@ export class PtyEndingPart implements PtyEnding {
     try {
       const surfaces = collectExitedSurfaces(this.deps, exit)
       this.dropViewers(ptyId)
-      output.recentPtyOutputs.release(ptyId, exit.pty)
+      output.recentPtyOutputs.release(ptyId, exit.pty, !exit.stopRequested && !exit.retainsPane)
       input.agentPromptLifecycles.forgetExplicitStatusFloor(ptyId)
       records.ptyGenerations.forget(ptyId)
       pruning.forgetProcess(ptyId)
@@ -65,17 +65,19 @@ export class PtyEndingPart implements PtyEnding {
     return retirement
   }
 
-  private settleLaunchAuthority({ ptyId, isUnconfirmedSshExit }: PtyExit): void {
+  private settleLaunchAuthority(exit: PtyExit): void {
+    const { ptyId, isUnconfirmedSshExit } = exit
     const { orchestration, ptyHost } = this.deps
     if (!isUnconfirmedSshExit) {
       orchestration.retirePtyAgentLaunchAuthority(ptyId)
       return
     }
     const known = ptyHost.getPtyLivenessVerdict(ptyId)
-    ptyHost.ptyLiveness.remember(ptyId, {
-      status: 'unverifiable',
-      reason: known?.status === 'unverifiable' ? known.reason : SSH_EXIT_UNCONFIRMED_REASON
-    })
+    ptyHost.ptyLiveness.markUnverifiable(
+      ptyId,
+      known?.status === 'unverifiable' ? known.reason : SSH_EXIT_UNCONFIRMED_REASON,
+      exit.incarnationId ?? exit.candidateIncarnationId
+    )
     orchestration.forgetRestoredAuthority(ptyId)
   }
 
@@ -100,6 +102,7 @@ export class PtyEndingPart implements PtyEnding {
   private claimIntentionalStops(exit: PtyExit): ClaimedPtyExit {
     const { intentionalPtyStops } = this.deps.records
     const endedIncarnationId = exit.incarnationId ?? exit.pty?.incarnationId
+    intentionalPtyStops.noteExit(exit.ptyId, endedIncarnationId, exit.reportedCause)
     const intentionalStops = intentionalPtyStops.claimExit(exit.ptyId, endedIncarnationId)
     return {
       ...exit,
@@ -147,13 +150,14 @@ export class PtyEndingPart implements PtyEnding {
     }
   }
 
-  /** Saves a sleeping pane's grid while its binding still stands; a replacement discards the pending one. */
+  /** Saves the pending grid while the binding stands, since an exited pane can restart; a replacement discards it. */
   private dropLayouts(exit: ClaimedPtyExit): Promise<void> | undefined {
-    const { ptyId, retainsPane, intentionalStops } = exit
+    const { ptyId, intentionalStops } = exit
     const { terminalSizes } = this.deps.views
     terminalSizes.records.layouts.delete(ptyId)
-    const keepsGrid = retainsPane && !isReplacedIntentionalStop(intentionalStops)
-    const saved = keepsGrid ? terminalSizes.phoneFits.flushPane(ptyId) : undefined
+    const saved = isReplacedIntentionalStop(intentionalStops)
+      ? undefined
+      : terminalSizes.phoneFits.flushPane(ptyId)
     terminalSizes.dropLayouts(ptyId)
     terminalSizes.records.freshLayouts.clear(ptyId)
     terminalSizes.phones.cancelPendingChanges(ptyId)
@@ -208,7 +212,7 @@ export class PtyEndingPart implements PtyEnding {
     { ptyId, exitCode, cause, intentionalStops }: ClaimedPtyExit,
     firstCertified: boolean
   ): void {
-    const { host, records, tabs, input, pruning } = this.deps
+    const { mainSurfaces, records, tabs, input, pruning } = this.deps
     // Without prior facts main's panes recompose even when the record was already disconnected.
     const prior = firstCertified ? undefined : mainPaneRecordFacts(pty)
     records.terminalIdentity.setPtyConnected(pty, false)
@@ -222,7 +226,7 @@ export class PtyEndingPart implements PtyEnding {
     pty.lastAgentStatusObservedLive = false
     input.resolvePtyExitWaiters(pty, ptyId)
     pruning.pruneDisconnectedPtyTranscript(pty)
-    noteMainPaneRecordChange(host.service, prior, pty)
+    mainSurfaces.terminalRecordChanged(prior, pty)
   }
 
   /** Retired before the listeners hear of the exit, so a paired client never saves a ghost tab. */

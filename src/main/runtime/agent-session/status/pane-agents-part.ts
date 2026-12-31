@@ -26,7 +26,7 @@ import type {
 import type { RuntimePtyWorktreeRecord } from '../../terminal/records/runtime-terminal-state-records'
 import type { WindowlessTerminalActivity } from '../../terminal/stop/windowless-terminal-activity'
 import type { AntigravityMailGuard } from '../../terminal/wait/antigravity-mail-guard'
-import type { LaunchedAgentForeground } from '../../terminal/wait/launched-agent-foreground'
+import type { LaunchedAgentForeground } from '../../terminal/wait/launched-agent-foreground-verdict'
 import type { LaunchedAgentForegrounds } from '../../terminal/wait/launched-agent-foregrounds'
 import type { RestoredAgentDialogs } from '../../terminal/wait/restored-agent-dialogs'
 import type { TuiIdleEvidenceSource } from '../../terminal/wait/tui-idle-evidence-source'
@@ -95,7 +95,7 @@ export class PaneAgentsPart implements PaneAgents {
     this.agentOrchestrationProjection = this.agentProjections.orchestration
     this.terminalActivity = createTerminalActivity(deps)
     this.agentTransitions = new AgentTransitionDetector({
-      resolveTabWorktreeId: (tabId) => deps.records.tabs.get(tabId)?.worktreeId,
+      resolveTabWorktreeId: (tabId) => deps.records.windowTabs.get(tabId)?.worktreeId,
       subscribeToPtyExit: (ptyId, listener) => deps.ptyHost.subscribeToPtyExit(ptyId, listener),
       now: Date.now
     })
@@ -196,6 +196,10 @@ export class PaneAgentsPart implements PaneAgents {
     return this.screenClaims.shellPrompt(ptyId)
   }
 
+  shellTakesPaste(ptyId: string): Promise<boolean> {
+    return this.screenClaims.shellPaste(ptyId)
+  }
+
   claimStartupDialogChoice(ptyId: string, prompt: string): boolean {
     return this.screenClaims.startupDialogChoice(ptyId, prompt)
   }
@@ -281,8 +285,10 @@ export class PaneAgentsPart implements PaneAgents {
     return this.freshHookStatuses.ofHandle(handle, ptyId)
   }
 
-  getFreshExplicitAgentStatusForPty(handle: string, ptyId: string): FreshHookStatus {
-    return this.freshHookStatuses.ofCurrentProcess(handle, ptyId)
+  getFreshExplicitAgentStatusForPty(
+    ...args: Parameters<FreshHookStatuses['ofCurrentProcess']>
+  ): FreshHookStatus {
+    return this.freshHookStatuses.ofCurrentProcess(...args)
   }
 
   hookReportsTurns(ptyId: string): boolean {
@@ -317,7 +323,7 @@ export class PaneAgentsPart implements PaneAgents {
   /** The window decides, and its answer is kept so the next worktree.ps already shows it. */
   async applyAgentPaneActivity(change: AgentPaneActivityChange): Promise<void> {
     const { window, events } = this.deps
-    if (!window.notifier?.applyAgentPaneActivity) {
+    if (!window.notifier) {
       throw new Error('agent_activity_needs_desktop_window')
     }
     events.agentList.set(await window.notifier.applyAgentPaneActivity(change))

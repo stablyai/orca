@@ -42,6 +42,7 @@ export type AcpTimelineTranslatorOptions = {
   numbersMessages?: boolean
   /** Present only when the provider child shares this OS PID namespace. */
   probeLocalPid?: AcpLocalPidProbe
+  workingContextWindow?: (reported: number) => number
 }
 
 /** Consume frames once; callers retry returned events. State lasts only for this provider child. */
@@ -59,17 +60,19 @@ export class AcpTimelineTranslator {
   private readonly started = new BoundedMap<string, true>({ maxEntries: 128 })
   readonly elicitations = new AcpUrlElicitations()
   readonly failures: AcpTurnFailures
-  readonly context = new AcpContextTimeline()
+  readonly context: AcpContextTimeline
   protected activeTurn?: string
   /** Sees each live update of the session's own before it joins a turn. */
   beforeUpdate?: (update: SessionUpdate | undefined) => void
   /** Runs for a card this session's own agent opens live, before the card joins a turn. */
   beforeRequest?: (request: AcpSteerReadRequest) => void
+  private scheduleHoldUntil?: number
   private readonly agentTurns: AcpAgentTurns
   private readonly updateContext: AcpPreparedSessionUpdateContext
 
   constructor(private readonly options: AcpTimelineTranslatorOptions) {
     this.dialect = options.dialect ?? GENERIC_ACP_DIALECT
+    this.context = new AcpContextTimeline(options.workingContextWindow)
     this.ownership = new AcpTimelineOwnership(this.dialect)
     this.providerSessionId = options.sessionId
     this.injectsPromptIdentity = this.dialect.injectedPromptIdentity === true
@@ -97,6 +100,7 @@ export class AcpTimelineTranslator {
 
   dispose(): void {
     this.failures.provisional.dispose()
+    this.failures.onDispose?.()
     this.prompts.dispose()
     this.ownership.dispose()
     this.children.dispose()
@@ -130,6 +134,11 @@ export class AcpTimelineTranslator {
   endAgentTurn(at: number, stopReason = 'end_turn', cancel?: AcpPromptCancel) {
     const turn = this.agentTurns.take(this.activeTurn, at, stopReason)
     return turn ? this.endTurn(turn, { stopReason, at, ...(cancel ? { cancel } : {}) }) : []
+  }
+
+  usageLimitWork(now: number) {
+    const hold = now < (this.scheduleHoldUntil ?? 0) ? this.dialect.canOutliveFailedTurn : undefined
+    return this.ownership.tools.backgrounded.usageLimitWork(now, hold)
   }
 
   isSyntheticBackgroundTask = (taskId: string): boolean => this.ownership.tools.backgrounds(taskId)
@@ -247,7 +256,7 @@ export class AcpTimelineTranslator {
     }
     const join = { thread: this.options.sessionId, ...(turn === undefined ? {} : { turn }) }
     const events = turn && opens ? this.start(turn, extension?.at ?? at, operation) : []
-    this.agentTurns.commitWake(turn, events.length > 0)
+    this.agentTurns.commitWake(turn, events)
     this.ownership.messages.observe(owner.turn, update)
     events.push(...acpExtensionSideEvents(extension, join, at, this.updateContext, !!compacting))
     const frame = { turn, at, standard, update, extension, join }
@@ -262,7 +271,9 @@ export class AcpTimelineTranslator {
     }
     const end = extension?.end
     if (end && turn) {
-      if (!this.prompts.awaitsReply(turn, end)) {
+      if (this.activeTurn !== turn) {
+        events.push(...this.failures.ended(turn, { ...end, at }))
+      } else if (!this.prompts.awaitsReply(turn, end)) {
         events.push(...this.endTurn(turn, { ...end, at }))
       }
       return events
@@ -297,12 +308,21 @@ export class AcpTimelineTranslator {
 
   // Write failure reasons before ending the turn so their rows join it.
   private endTurn(turn: string, ending: AcpTurnEnding): ProviderTimelineEvent[] {
-    const events = this.prompts.endCompaction(turn, ending, this.failures) ?? [
-      ...this.failures.settlePending(turn, ending.stopReason, this.emitStandardUpdate),
-      ...this.agentTurns.background(turn, ending, this.options.sessionId),
-      ...this.failures.ended(turn, ending),
-      ...acpTurnEndEvents(this.options.sessionId, turn, this.failures.ending(turn, ending))
-    ]
+    let events = this.prompts.endCompaction(turn, ending, this.failures)
+    if (!events) {
+      events = this.failures.settlePending(turn, ending.stopReason, this.emitStandardUpdate)
+      const resolved = this.failures.ending(turn, ending)
+      events.push(
+        ...this.agentTurns.background(turn, resolved, this.options.sessionId),
+        ...this.failures.ended(turn, ending),
+        ...acpTurnEndEvents(this.options.sessionId, turn, resolved)
+      )
+      if (this.failures.usageLimited(turn)) {
+        this.scheduleHoldUntil ??= ending.at + 15 * 60_000
+      } else if (resolved.stopReason === 'end_turn' && this.prompts.current?.turn === turn) {
+        this.scheduleHoldUntil = undefined
+      }
+    }
     this.end(turn)
     if (this.prompts.current?.turn === turn) {
       this.prompts.finish()

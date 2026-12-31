@@ -9,7 +9,7 @@ import {
 import type { AttachProviderSequence, EndpointLoss } from './provider-sequence-reconciliation'
 
 /** What synchronizing with the provider found out about the stream it numbered. */
-export type SynchronizedOutputSequence = {
+type SynchronizedOutputSequence = {
   sequence: number
   wasReconciled: boolean
   /** Output may have crossed the attach unseen, so only a full snapshot is safe. */
@@ -31,6 +31,10 @@ export class PtyOutputSequences {
 
   of(ptyId: string): number {
     return this.sequences.get(ptyId) ?? 0
+  }
+
+  has(ptyId: string): boolean {
+    return this.sequences.has(ptyId)
   }
 
   /** Counts output just printed or lost, and returns the new position. */

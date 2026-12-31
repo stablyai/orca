@@ -2,6 +2,7 @@ import React, { useContext, useMemo } from 'react'
 import type { Components } from 'react-markdown'
 import type { MarkdownDocument } from '../../../../../../shared/file-listing/file-document'
 import CodeBlockCopyButton from './CodeBlockCopyButton'
+import { MarkdownPreviewDetails } from './MarkdownPreviewDetails'
 import {
   MarkdownPreviewImage,
   MarkdownPreviewImageContext,
@@ -80,6 +81,7 @@ function annotatedHeading(
 // Why: review-note state reaches blocks through context; new component types would remount the
 // whole document and reset its scroll position.
 const annotatedBlockComponents = {
+  details: MarkdownPreviewDetails,
   pre: function MarkdownPreviewPre({ node, children, ...props }) {
     const { wrapAnnotatedBlock } = useMarkdownPreviewAnnotations()
     const { imageContext, onModifierClick } = useContext(MarkdownPreviewImageContext)
@@ -92,6 +94,9 @@ const annotatedBlockComponents = {
       code && classes.some(hasMarkdownCarouselCodeClass)
         ? parseMarkdownImageCarousel(getMarkdownPreviewTreeText(code))
         : null
+    // Markdown code blocks give pre and code one source start; raw HTML tags keep their own.
+    const codeStart = code?.position?.start.offset
+    const hasRenderedNewline = codeStart !== undefined && codeStart === node?.position?.start.offset
     return wrapAnnotatedBlock(
       'pre',
       node,
@@ -102,7 +107,11 @@ const annotatedBlockComponents = {
           onModifierClick={onModifierClick}
         />
       ) : (
-        <CodeBlockCopyButton {...props} wrapInPre={!hasMermaidCodeClass(classes.join(' '))}>
+        <CodeBlockCopyButton
+          {...props}
+          wrapInPre={!hasMermaidCodeClass(classes.join(' '))}
+          hasRenderedNewline={hasRenderedNewline}
+        >
           {children}
         </CodeBlockCopyButton>
       )
@@ -199,11 +208,13 @@ export function useMarkdownPreviewComponents({
   foundation,
   viewport,
   filePath,
+  scrollCacheKey,
   onOpenDocument
 }: {
   foundation: MarkdownPreviewFoundation
   viewport: Pick<MarkdownPreviewViewport, 'scrollToAnchor'>
   filePath: string
+  scrollCacheKey: string
   onOpenDocument?: (
     document: MarkdownDocument,
     options?: { anchor?: string | null }
@@ -229,6 +240,11 @@ export function useMarkdownPreviewComponents({
   // Why: saving a review note rewrites the worktree rows. Links read them at click time so that
   // write cannot rebuild components and remount images and Mermaid diagrams.
   const readWorktreeRouting = useLatestHandler(() => ({ worktreesByRepo, sourceWorktree }))
+  // A reload replaces the opener; a new component type would remount images and Mermaid diagrams.
+  const openDocument = useLatestHandler(
+    (document: MarkdownDocument, options?: { anchor?: string | null }) =>
+      onOpenDocument?.(document, options)
+  )
 
   const onModifierClick = useLatestHandler(
     (event: React.MouseEvent<HTMLImageElement>, src?: string) => {
@@ -253,8 +269,12 @@ export function useMarkdownPreviewComponents({
     }
   )
   const previewImageContext = useMemo<MarkdownPreviewImageContextValue>(
-    () => ({ imageContext: { filePath, runtimeContext: imageRuntimeContext }, onModifierClick }),
-    [filePath, imageRuntimeContext, onModifierClick]
+    () => ({
+      imageContext: { filePath, runtimeContext: imageRuntimeContext },
+      scrollCacheKey,
+      onModifierClick
+    }),
+    [filePath, imageRuntimeContext, scrollCacheKey, onModifierClick]
   )
 
   const components = useMemo<Components>(() => {
@@ -302,8 +322,8 @@ export function useMarkdownPreviewComponents({
 
           const handleDocLinkClick = (event: React.MouseEvent<HTMLAnchorElement>): void => {
             event.preventDefault()
-            if (resolution.status === 'resolved' && onOpenDocument) {
-              void onOpenDocument(resolution.document, {
+            if (resolution.status === 'resolved') {
+              void openDocument(resolution.document, {
                 anchor: getMarkdownDocLinkAnchor(resolution.heading)
               })
             }
@@ -379,7 +399,7 @@ export function useMarkdownPreviewComponents({
     activateMarkdownLink,
     expandMermaidDiagram,
     isMac,
-    onOpenDocument,
+    openDocument,
     openFile,
     openMarkdownPreview,
     readWorktreeRouting,

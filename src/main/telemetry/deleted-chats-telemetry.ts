@@ -1,10 +1,10 @@
-import type { WorkspaceCleanupRunTrigger } from '../../shared/workspace-cleanup/workspace-cleanup-run'
-import type { EventProps } from '../../shared/telemetry/telemetry-event-classification'
+import type { WorkspaceCleanupRunTrigger } from '#shared/workspace-cleanup/workspace-cleanup-run'
+import type { EventProps } from '#shared/telemetry/telemetry-event-classification'
 import type {
   DeletedChatsDiscardFailureReason,
   DeletedChatsDiscardStage
-} from '../../shared/telemetry/schemas/telemetry-deleted-chats-event-schemas'
-import { storageCapacityErrorCode } from '../../shared/errors/storage-capacity-error'
+} from '#shared/telemetry/schemas/telemetry-deleted-chats-event-schemas'
+import { storageCapacityErrorCode } from '#shared/errors/storage-capacity-error'
 import { isSqliteCorruption, isSqliteDriverError } from '../sqlite/sqlite-read-failure'
 import { JOURNAL_READER_START_TIMEOUT_CODE } from '../native-chat/agent-session-journal/journal-sql-failure'
 import {
@@ -15,7 +15,7 @@ import {
   isBackgroundRefreshSuspended,
   systemPowerGeneration
 } from '../power/system-power-lifecycle'
-import { isHostStoppingOrShuttingDown } from '../startup/quit/host-shutdown-state'
+import { isHostStoppingOrShuttingDown } from '../host/host-shutdown-state'
 import { track } from './client'
 import { HEALTH_SAMPLE_RATE } from './event-sampling'
 
@@ -113,6 +113,11 @@ export function reportChatHistoryCleanupRun(run: {
   const claude = agents?.claude ?? EMPTY_AGENT_TOTALS
   const codex = agents?.codex ?? EMPTY_AGENT_TOTALS
   const otherAgents = agents?.otherAgents ?? EMPTY_AGENT_TOTALS
+  const deleted = orcaChats.deleted + claude.deleted + codex.deleted + otherAgents.deleted
+  const failed = orcaChats.failed + claude.failed + codex.failed + otherAgents.failed
+  if (run.outcome === 'completed' && deleted <= 0 && failed <= 0) {
+    return
+  }
   track('chat_history_cleanup_run', {
     trigger: run.trigger,
     outcome: run.outcome,
