@@ -15,7 +15,7 @@ import { bindDeferredRpcOperation, defineRpcOperation } from '../../transport/rp
 import { rpcResultVariant } from '../../transport/rpc/rpc-operation-result-reader'
 
 // The shell refuses network requests, so the host fetches remote images and returns their bytes.
-const remoteImageRead = bindDeferredRpcOperation(
+export const remoteImageRead = bindDeferredRpcOperation(
   defineRpcOperation({
     name: 'linkPreview.image-or-skip',
     method: 'linkPreview.image',

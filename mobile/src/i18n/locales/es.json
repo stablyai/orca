@@ -316,6 +316,7 @@
       "keyRow": "Fila de teclas",
       "leaveAppFooter": "Cuándo vuelven los terminales al tamaño de tu equipo. Con «Nunca» se queda el tamaño del teléfono.",
       "leaveAppSaveFailed": "No se guardó tu elección para {{name}}. Vuelve a intentarlo.",
+      "leaveAppNeedsNewerOrca": "Cambiar esto requiere una versión más reciente.",
       "noComputers": "Aún no hay equipos emparejados.",
       "pinchFooter": "Pellizca en una terminal para cambiar el tamaño.",
       "reorderKeys": "Reordenar teclas",
@@ -2008,7 +2009,8 @@
       "denied": "Tu equipo no le dio permiso a Orca para esto.",
       "exists": "Ya existe algo con este nombre.",
       "missing": "Esto ya no está en tu equipo.",
-      "diskFull": "El disco de tu equipo está lleno."
+      "diskFull": "El disco de tu equipo está lleno.",
+      "needsUpdate": "Actualiza Orca en tu equipo para usar esto."
     },
     "offline": {
       "waitingFor": "Esperando a {{host}}",
@@ -3877,6 +3879,7 @@
     "sent": {
       "ready": "Listo",
       "unconfirmed": "No se pudo confirmar el espacio de trabajo",
+      "unconfirmedStart": "No se pudo confirmar el inicio",
       "title": "Nuevos espacios de trabajo",
       "creatingSeveral_one": "Creando {{count}} espacio de trabajo…",
       "creatingSeveral_other": "Creando {{count}} espacios de trabajo…",
@@ -6492,7 +6495,7 @@
     "filterPickers": {
       "allTeams": "Todos los equipos",
       "changeStatus": "Cambiar estado",
-      "statesFailed": "No se pudieron cargar los estados. Vuelve a abrir para intentarlo de nuevo.",
+      "statesFailed": "No se pudieron cargar los estados.",
       "loadingStates": "Cargando estados…",
       "noStates": "No hay estados disponibles",
       "switchWorkspaceFailed": "No se pudo cambiar de espacio de trabajo",
