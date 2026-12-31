@@ -49,9 +49,13 @@ export function MobileNativeChatComposerModeChip({
         pressed && composerInputStyles.pressed
       ]}
       onPress={onExit}
+      // Only the pill on show takes a press, not the empty room beside it.
+      pointerEvents="box-none"
       testID={testID}
     >
-      <View style={styles.iconOnly}>{pill(null)}</View>
+      <View style={styles.iconOnly} pointerEvents="box-none">
+        {pill(null)}
+      </View>
       {pill(<Text style={styles.label}>{label}</Text>)}
     </Pressable>
   )

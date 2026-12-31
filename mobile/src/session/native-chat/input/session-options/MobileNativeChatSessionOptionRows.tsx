@@ -101,7 +101,7 @@ export function ModelPill({
               style={styles.pillIcon}
             />
           ) : null}
-          {leadingElement}
+          <View style={styles.pillIcon}>{leadingElement}</View>
         </>
       ) : PillIcon ? (
         <PillIcon
