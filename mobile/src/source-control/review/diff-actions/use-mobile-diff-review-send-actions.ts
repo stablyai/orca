@@ -8,6 +8,7 @@ import { triggerError, triggerSelection } from '../../../platform/haptics/haptic
 import { formatDiffComments } from '#shared/file-review/diff-comments-format'
 import { TERMINAL_AGENT_STATUS_NO_RETRY_RUNTIME_CAPABILITY } from '#shared/terminal/runtime-policy/terminal-runtime-capabilities'
 import { clearSentMobileDiffComments } from '../review-notes/mobile-diff-comment-edit'
+import { formatDiffCommentsForTyping } from '../review-notes/mobile-diff-comments'
 import {
   reviewTerminalAwaitsAnswer,
   reviewTerminalListRead,
@@ -26,11 +27,6 @@ import type { ReviewSheetIntents } from './mobile-diff-review-sheets'
 import { offlineRefusal } from '../../../query/offline-refusal'
 
 const NO_NOTES: readonly DiffComment[] = []
-
-// A picked terminal may be a plain shell, or its agent may have just exited: a shell would run each line of code.
-function withoutCodeExcerpt(comment: DiffComment): DiffComment {
-  return comment.source === 'markdown' ? comment : { ...comment, selectedText: undefined }
-}
 
 type SendActionsInput = {
   client: RpcClient | null
@@ -142,7 +138,7 @@ export function useMobileDiffReviewSendActions(input: SendActionsInput) {
         }
         const accepted = await sendReviewTerminalText(
           client,
-          { terminal, text: formatDiffComments(comments.map(withoutCodeExcerpt)) },
+          { terminal, text: formatDiffCommentsForTyping(comments) },
           sendFailed
         )
         if (!accepted) {
