@@ -310,13 +310,14 @@ function isNetworkFailure(error: unknown): boolean {
   if (cause instanceof ReleaseMismatchError) {
     return false
   }
+  // `<`: a proxy answered the lookup with its own page instead of JSON.
   return (
     isRetryableDownloadError(cause) ||
     connectionFailure(cause) !== null ||
     findInErrorChain(cause, (link: HttpStatusError) =>
       link.httpStatusCode !== undefined ||
       link.name === 'TimeoutError' ||
-      /net::ERR_|fetch failed/.test(link.message)
+      /net::ERR_|fetch failed|(?:Unexpected|Unrecognized) token '<'/.test(link.message)
         ? true
         : undefined
     ) === true

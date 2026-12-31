@@ -73,7 +73,7 @@ export async function recoverAccountCommand(
 }
 
 /** Whether starting `command` would still find the program where no lookup does: a relative or empty
- *  PATH entry, or a PowerShell script on Windows. */
+ *  PATH entry, or a .ps1 or .com on Windows. */
 export async function startFindsAccountCommand(
   agent: AccountAgent,
   command: string,
@@ -90,7 +90,9 @@ export async function startFindsAccountCommand(
     // The folder Orca started in is gone, so nothing in it can be found either.
     return false
   }
-  for (const name of process.platform === 'win32' ? [agent, `${agent}.ps1`] : [agent]) {
+  for (const name of process.platform === 'win32'
+    ? [agent, `${agent}.ps1`, `${agent}.com`]
+    : [agent]) {
     if (!(await bareCommandAbsentFromSpawnPath(name, path, cwd, signal))) {
       return true
     }

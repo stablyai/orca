@@ -101,7 +101,16 @@ export async function runClaudeCommandProcess(
         networkKeys = [...SHELL_NETWORK_ENVIRONMENT_KEYS, 'PATH']
       }
     } else {
-      const startable = await startFindsAccountCommand('claude', hostClaudeCommand)
+      const { signal } = options
+      const startable = await waitForPromiseWithSignal(
+        startFindsAccountCommand('claude', hostClaudeCommand, signal),
+        signal
+      ).catch((error: unknown) => {
+        if (signal?.aborted) {
+          return false
+        }
+        throw error
+      })
       if (options.signal?.aborted) {
         throw new Error('Claude sign-in was cancelled.')
       }

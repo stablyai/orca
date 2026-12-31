@@ -132,11 +132,13 @@ describe('runClaudeCommandProcess Windows interactive login', () => {
   it('opens no console when no Claude is found', async () => {
     noteLaunchReleasesRecorded()
     const home = createTempDir()
+    vi.stubEnv('PATH', home)
     spawnProcess.mockClear()
     const failure = await runWindowsLogin('claude', {
       configPath: createTempDir(),
       resolveBaseEnvironment: async () => ({ HOME: home, USERPROFILE: home, PATH: home })
     }).catch((error: unknown) => error)
+    vi.unstubAllEnvs()
     const starts = spawnProcess.mock.calls.length
     // Drops the console the helper queued, which nothing took.
     spawnProcess.mockReset()
