@@ -178,7 +178,7 @@ export function useOpenTaskItem(
       )
     }
   }, [])
-  const [itemCommentDraft, setItemCommentDraft] = useTaskCommentDraft(actionItem)
+  const [itemCommentDraft, setItemCommentDraft] = useTaskCommentDraft(hostId, actionItem)
   const { detail: detailPayload } = useTaskDetail(hostId, actionItem)
   return {
     actionItem,

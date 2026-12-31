@@ -15,7 +15,7 @@ import {
 } from './symbol-definition-resolver'
 import { resolveSymbolHoverPreview } from './symbol-hover-resolver'
 
-describe('Python, Java, and C/C++ direct import & sibling resolution (zero ripgrep)', () => {
+describe('Python, JavaScript, Java, and C/C++ direct import & sibling resolution (zero ripgrep)', () => {
   beforeEach(() => {
     clearDefinitionResolutionCache()
     clearComposerPsr4Cache()
@@ -33,7 +33,7 @@ describe('Python, Java, and C/C++ direct import & sibling resolution (zero ripgr
           'DEFAULT_RATE = 0.1\n\ndef discount(total): return total * DEFAULT_RATE',
         '/repo/discount.py': 'REDUCED_RATE = 0.15'
       }
-      const resolve = () =>
+      const resolve = (moduleFile = 'discount.py') =>
         resolveSymbolDefinitions(
           {
             worktreePath: '/repo',
@@ -48,7 +48,7 @@ describe('Python, Java, and C/C++ direct import & sibling resolution (zero ripgr
             disableWorkspaceSearch: true
           },
           {
-            listDir: async () => [{ name: 'discount.py', isDirectory: false }],
+            listDir: async () => [{ name: moduleFile, isDirectory: false }],
             pathsExist: async (paths) => paths.map((path) => path in files),
             readFile: async (path) => (files[path] ? { content: files[path] } : null),
             searchFiles: async () => ({ files: [], totalMatches: 0, truncated: false })
@@ -62,6 +62,14 @@ describe('Python, Java, and C/C++ direct import & sibling resolution (zero ripgr
         files['/repo/__init__.py'] = `${scope}\n    def discount(total): return total`
         expect(await resolve()).toMatchObject([{ relativePath: 'discount.py', line: 1 }])
       }
+
+      clearDefinitionResolutionCache()
+      files['/repo/__init__.py'] = 'def helper():\n    from .legacy import discount'
+      expect(await resolve()).toMatchObject([{ relativePath: 'discount.py', line: 1 }])
+
+      // A case-insensitive stat can still see discount.py when only Discount.py exists.
+      clearDefinitionResolutionCache()
+      expect(await resolve('Discount.py')).toEqual([])
 
       // A stub alone must not shadow the real source module.
       clearDefinitionResolutionCache()
@@ -354,6 +362,43 @@ describe('Python, Java, and C/C++ direct import & sibling resolution (zero ripgr
     expect(pythonPackageImportsName(quotesInComment, 'refund', 'app/reexp/__init__.py')).toBe(true)
   })
 
+  it('opens the public CommonJS member even when both files declare the same name', async () => {
+    const call = '  return prices.total(items)'
+    const resolve = async (content: string, loader = '') => {
+      clearDefinitionResolutionCache()
+      return resolveSymbolDefinitions(
+        {
+          worktreePath: '/repo',
+          filePath: '/repo/receipt.cjs',
+          relativePath: 'receipt.cjs',
+          languageId: 'javascript',
+          sourceText: `${loader}const prices = require('./prices.cjs')\nfunction total(items) {\n${call}\n}`,
+          lineText: call,
+          lineNumber: 3,
+          column: 17,
+          symbolName: 'total',
+          disableWorkspaceSearch: true
+        },
+        {
+          pathsExist: async (paths) => paths.map((path) => path === '/repo/prices.cjs'),
+          readFile: async () => ({ content }),
+          searchFiles: async () => ({ files: [], totalMatches: 0, truncated: false })
+        }
+      )
+    }
+    const helper = 'function total(items) { return items.length }'
+    const wrapper = `${helper}\nexports.total = items => total(items)`
+    expect(await resolve(wrapper)).toMatchObject([
+      { relativePath: 'prices.cjs', line: 2, column: 9 }
+    ])
+    expect(await resolve(`${helper}\nmodule.exports = { total }`)).toMatchObject([
+      { relativePath: 'prices.cjs', line: 1, column: 10 }
+    ])
+    const local = [{ relativePath: 'receipt.cjs', line: 2 }]
+    expect(await resolve('module.exports = {}\nexports.total = () => 1')).toMatchObject(local)
+    expect(await resolve(wrapper, 'require = () => ({total: () => 1}); ')).toMatchObject(local)
+  })
+
   it('resolves members of unaliased Python dotted imports', async () => {
     const files: Record<string, string> = {
       '/repo/tools/__init__.py': 'def open_report(): pass\n',
@@ -361,6 +406,8 @@ describe('Python, Java, and C/C++ direct import & sibling resolution (zero ripgr
       '/repo/other.py': 'def open_report(): pass\n'
     }
     const host: DefinitionSearchHost = {
+      listDir: async (dir) =>
+        dir === '/repo/tools' ? [{ name: 'formatters.py', isDirectory: false }] : [],
       searchFiles: async () => ({ files: [], totalMatches: 0, truncated: false }),
       readFile: async (filePath) => (files[filePath] ? { content: files[filePath] } : null),
       pathsExist: async (paths) => paths.map((path) => path in files)
