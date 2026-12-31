@@ -79,6 +79,7 @@ export type ExecutionHostPushCoverage = {
 export type MirrorCoverage = {
   digests: ReadonlySet<string>
   receipts: ReadonlyMap<string, string>
+  desktopAway?: boolean
 }
 
 /** Only a mirrored session needs its execution host's verdict. Other sends stay synchronous. */
@@ -91,8 +92,13 @@ export function mirrorCoverage(
     return
   }
   const tokenDigests: string[] = []
+  let needsPresence = false
   for (const { registration } of livePushTargets(registry.listDevices(), Date.now())) {
-    if (!registration.tokenDigest || !allowsMobilePushDelivery(registration.filter, event)) {
+    if (!allowsMobilePushDelivery(registration.filter, event)) {
+      continue
+    }
+    needsPresence ||= registration.filter.onlyWhenDesktopAway === true
+    if (!registration.tokenDigest) {
       continue
     }
     tokenDigests.push(registration.tokenDigest)
@@ -100,7 +106,7 @@ export function mirrorCoverage(
       break
     }
   }
-  if (!tokenDigests.length) {
+  if (!tokenDigests.length && !needsPresence) {
     return
   }
   const pane = phoneAlertPane(event)

@@ -1,7 +1,6 @@
-// A look-around schedule as people read it; the desktop and the phone both say it here.
-import type { LookAroundEvery } from './bot-look-around'
-
-type Translate = (key: string, fallback: string, values?: Record<string, unknown>) => string
+// A look-around schedule as the phone says it.
+import type { LookAroundEvery } from '#shared/bots/look-around/bot-look-around'
+import type { Translate } from '../../i18n/mobile-i18n'
 
 export function lookAroundEveryLabel(every: LookAroundEvery, t: Translate): string {
   switch (every) {
