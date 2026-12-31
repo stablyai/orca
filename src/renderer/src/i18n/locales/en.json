@@ -26122,7 +26122,15 @@
         "text": "This project moved to the {{distro}} host, so new chats start there.",
         "open": "New chat there"
       },
-      "loadingLatestMessages": "Loading latest messages…"
+      "loadingLatestMessages": "Loading latest messages…",
+      "terminalInstall": {
+        "installing": "Installing {{agent}}",
+        "terminal": "Installs in a terminal.",
+        "pairedTerminal": "Installs in a terminal on the computer running this chat.",
+        "website": "Opens {{agent}}'s website.",
+        "orCheckCommand": "Or check its Command in Settings › Agents",
+        "checkCommand": "Check its Command in Settings › Agents"
+      }
     },
     "tab": {
       "bar": {
@@ -37888,9 +37896,13 @@
     "description": "Choose a workspace on the same host."
   },
   "pullRequestSidebar": {
+    "changes": "Changes",
     "checksPassed": "{{count}} passed",
+    "couldNotLoadChanges": "Couldn't load changed files",
     "couldNotLoadChecks": "Couldn't load checks",
+    "loadingChangedFiles": "Loading changed files",
     "loadingChecks": "Loading checks",
+    "noChangedFiles": "No changed files",
     "noChecksYet": "No checks yet",
     "openOnProvider": "Open on {{provider}}",
     "retry": "Retry",

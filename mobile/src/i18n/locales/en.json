@@ -596,6 +596,7 @@
     },
     "usage": {
       "percentLeft": "{{value}}% left",
+      "resetsIn": "Resets in {{duration}}",
       "noBalanceReported": "No balance reported",
       "insufficientBalance": "Insufficient balance for API calls",
       "currencyBalance": "Balance ({{currency}})",
@@ -1707,6 +1708,7 @@
       "addFileNote": "Add File Note",
       "pullRequest": "Pull Request",
       "discardChanges": "Discard changes",
+      "rangeGone": "These lines have changed. Close this and pick them again. Your note is kept.",
       "rangeLine": "Line {{line}}",
       "rangeLines": "Lines {{startLine}}–{{line}}",
       "rangePlaceholder": "What should change here?",

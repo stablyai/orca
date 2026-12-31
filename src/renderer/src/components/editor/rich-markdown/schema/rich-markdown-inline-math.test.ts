@@ -53,6 +53,70 @@ it.each<[source: string, math: string[]]>([
   expect(openAndSave(source)).toEqual({ math, saved: source })
 })
 
+// A `$$` that opens no formula is text, so it must not start a new line in the saved paragraph.
+it.each([
+  'The shell expands $$ to its own PID.',
+  '> the PID is $$ here',
+  'first line\nPID $$ on the second'
+])('keeps a lone $$ inside its line: %j', (source) => {
+  expect(openAndSave(source).saved).toBe(source)
+})
+
+it('still reads display math after prose', () => {
+  expect(openAndSave('Energy:\n$$\nE = mc^2\n$$').saved).toBe('Energy:\n\n$$\nE = mc^2\n$$')
+  expect(openAndSave('Rows:\n  $$\na\n\nb\n  $$').saved).toBe('Rows:\n\n$$\na\n\nb\n$$')
+  expect(openAndSave('  $$\na\n\nb\n  $$').saved).toBe('$$\na\n\nb\n$$')
+  expect(openAndSave('Energy $$E = mc^2$$').saved).toBe('Energy \n\n$$\nE = mc^2\n$$')
+  // The closing `$$` of a formula opened after prose must not open one over the next heading.
+  expect(
+    openAndSave('First: $$\nx = 1\n\ny = 2\n$$\n\nLong prose.\n\n## Heading\n\n$$\nz\n$$\n\nEnd.')
+      .saved
+  ).toBe('First: \n\n$$\nx = 1\n\ny = 2\n$$\n\nLong prose.\n\n## Heading\n\n$$\nz\n$$\n\nEnd.')
+  expect(openAndSave('Eq: $$\n\na*b*c = \\{x\\} \\\\ \\, y_1\n\n$$').saved).toBe(
+    'Eq: \n\n$$\na*b*c = \\{x\\} \\\\ \\, y_1\n$$'
+  )
+  expect(openAndSave('Eq: $$\nx\n\ny\n$$.\n\n## H\n\n$$\nz\n$$').saved).toBe(
+    'Eq: \n\n$$\nx\n\ny\n$$\n\n.\n\n## H\n\n$$\nz\n$$'
+  )
+  expect(openAndSave('The set is $$f = \\{a\\} \\, b\n\ng = 2$$ as shown.').saved).toBe(
+    'The set is \n\n$$\nf = \\{a\\} \\, b\n\ng = 2\n$$\n\n as shown.'
+  )
+  // Backticks around a formula on its own lines are quote marks.
+  expect(openAndSave("The ``set'' is\n$$\nx = 1\ny = 2\n$$\nand the ``ring'' is not.").saved).toBe(
+    "The ``set'' is\n\n$$\nx = 1\ny = 2\n$$\n\nand the ``ring'' is not."
+  )
+  expect(
+    openAndSave('Let A`` be $$\nx = 1\n$$\nand B`` the rest.\n\n## H\n\n$$\nz\n$$\n\nEnd.').saved
+  ).toBe('Let A`` be \n\n$$\nx = 1\n$$\n\nand B`` the rest.\n\n## H\n\n$$\nz\n$$\n\nEnd.')
+  expect(openAndSave('The value $x$$$\ny\n$$\n\n## H\n\n$$\nz\n$$').saved).toBe(
+    'The value $x$\n\n$$\ny\n$$\n\n## H\n\n$$\nz\n$$'
+  )
+  // A saved `$$` line above the formula would reopen as an empty formula.
+  expect(openAndSave('$$$$\nx\n$$').saved).toBe('$\n$\n\n$$\nx\n$$')
+})
+
+it.each([
+  'Use `$$...$$` for display math.',
+  '`$$x$$` starts the line',
+  'Both `$$a$$` and `$$b$$` are code',
+  'Inside `$$` or as $$ it is the PID',
+  'The PID is $$, written `$$` in scripts',
+  'Use $$ or `$HOME` and then $$ again'
+])('keeps $$ in inline code inside its paragraph: %j', (source) => {
+  expect(openAndSave(source)).toEqual({ math: [], saved: source })
+})
+
+it('still reads display math after inline code', () => {
+  expect(openAndSave('`code` then $$E = mc^2$$').saved).toBe('`code` then \n\n$$\nE = mc^2\n$$')
+  expect(openAndSave("A $$\\text{``a''}$$ and $$\\text{``b''}$$").saved).toBe(
+    "A \n\n$$\n\\text{``a''}\n$$\n\n and \n\n$$\n\\text{``b''}\n$$"
+  )
+  // Backticks in different paragraphs pair with nothing.
+  expect(openAndSave('it`s\n\nEnergy $$a$$\n\nisn`t').saved).toBe(
+    'it`s\n\nEnergy \n\n$$\na\n$$\n\nisn`t'
+  )
+})
+
 it('saves a formula typed into a note as typed, and escapes only the text around it', () => {
   const editor = new Editor({
     element: null,
