@@ -1,7 +1,7 @@
 import { Editor } from '@tiptap/core'
 import { describe, expect, it } from 'vitest'
 import { createRichMarkdownEditorCodec } from '../document/rich-markdown-source-transport'
-import { reconcileSerializedMarkdown } from '../document/rich-markdown-source-reconcile'
+import { reconcileSerializedMarkdown } from '#shared/markdown/rich-markdown-source/rich-markdown-source-reconcile'
 import { encodeRawMarkdownHtmlForRichEditor } from '../raw-source/raw-markdown-html'
 import { createRichMarkdownExtensions } from '../schema/rich-markdown-extensions'
 import { deleteAdjacentEmptyParagraph } from '../schema/rich-markdown-empty-paragraph-delete'
