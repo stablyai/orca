@@ -1,4 +1,5 @@
 import { runProcess } from '@orca/process-host'
+import type { ProcessSpec } from '@orca/process-host/process-spec'
 import { resolveCommandOnLocalPath } from '../../command-path/command-path-resolver'
 import { BACKGROUND_PROBE_NO_INSTALL_ENV } from '../../lib/background-probe-no-install-env'
 import {
@@ -9,6 +10,7 @@ import {
 import { resolveInstalledRuntimeReleaseAsync } from '../../node-runtime/managed-runtime-release-async'
 import { getProfileUserDataPath } from '../../orca-profiles/profile-storage-paths'
 import { readInstalledManagedAgents } from '../../preflight/managed-agent-detection'
+import { windowsDiscovery } from '../../worker-thread-child-process/windows-discovery'
 import { createHash } from 'node:crypto'
 import { stat } from 'node:fs/promises'
 
@@ -137,14 +139,18 @@ async function probeBackend(
   cwd: string
 ): Promise<OpenCodeCredentialBackend | null> {
   try {
-    const result = await runProcess({
+    const spec: ProcessSpec = {
       program,
       args: ['--version'],
       env: { ...environment, ...BACKGROUND_PROBE_NO_INSTALL_ENV },
       cwd,
       timeoutMs: 5_000,
       maxOutputBytes: 1_024
-    })
+    }
+    // On Windows scanning opencode.exe can block process creation for seconds, so main never does it.
+    const result = await (windowsDiscovery
+      ? windowsDiscovery.runVersion(spec, { limitFromStart: true })
+      : runProcess(spec))
     if (result.code !== 0 || result.timedOut || result.outputTruncated) {
       return null
     }
