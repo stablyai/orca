@@ -1,5 +1,5 @@
 import type { Node, Tree } from '@vscode/tree-sitter-wasm'
-import { stripScriptComments } from '#shared/text/script-comment-stripping'
+import { stripModuleCommentsAndTemplates } from '#shared/text/script-comment-stripping'
 import type { TreeSitterGrammarId } from './language-grammar-registry'
 import { isHoistedProgramVar } from './lexical-name-scope'
 import { NAMED_REEXPORT_PATTERN, parseNamedReexportItem } from './named-reexport-specifiers'
@@ -34,7 +34,6 @@ type ModuleExports = {
   links: BarrelReexportLink[]
   /** Local binding behind `export { local as symbolName }` or `export default local`. */
   localExport: string | null
-  importStatementsText?: string
   /** Definitions of the local name (`localExport ?? symbolName`). */
   sites: SymbolDefinitionSite[]
   /** The subset of `sites` declared by a top-level non-default `export` statement; when set, `links` and `localExport` are left empty. */
@@ -152,7 +151,7 @@ function scanReexportLinks(
   links: BarrelReexportLink[],
   addWildcard: (specifier: string) => void
 ): void {
-  const code = stripScriptComments(statementText, false)
+  const code = stripModuleCommentsAndTemplates(statementText)
   for (const [, body, specifier] of code.matchAll(NAMED_REEXPORT_PATTERN)) {
     for (const rawItem of body.split(',')) {
       const parsed = parseNamedReexportItem(rawItem)
@@ -242,9 +241,9 @@ export function readModuleExports(
     symbolName === 'default'
       ? DEFAULT_EXPORT_LINE_PATTERN.test(sourceText) || LOCAL_DEFAULT_ALIAS.test(sourceText)
       : hasSymbol
-  // A line of template text can look exactly like a module statement.
-  const hasBacktick = sourceText.includes('`')
-  if ((!mayDefineSymbol && !hasBacktick) || isOversizedOrMinifiedSource(sourceText)) {
+  // A template expression can itself contain a template. Let the parser find its boundaries.
+  const mayNestTemplates = followStars && sourceText.includes('${')
+  if ((!mayDefineSymbol && !mayNestTemplates) || isOversizedOrMinifiedSource(sourceText)) {
     const links: BarrelReexportLink[] = []
     scanReexportLinks(
       sourceText,
@@ -258,12 +257,6 @@ export function readModuleExports(
     grammarId,
     sourceText,
     (tree, grammar) => {
-      if (!mayDefineSymbol) {
-        return {
-          ...NO_MODULE_EXPORTS,
-          ...readExportStatements(tree.rootNode, symbolName, followStars)
-        }
-      }
       const hasUnparsedStatements = tree.rootNode.hasError
       const readDefinitions = (name: string) => {
         const definitionNodes = collectSymbolCaptures(tree, grammar, name)?.definitionNodes ?? []
@@ -282,13 +275,6 @@ export function readModuleExports(
       }
       const { links, localExport } = readExportStatements(tree.rootNode, symbolName, followStars)
       const localName = localExport ?? symbolName
-      const importsFor = (name: string) =>
-        hasBacktick && !hasUnparsedStatements
-          ? tree.rootNode.namedChildren
-              .flatMap((node) => (node?.type === 'import_statement' ? [node.text] : []))
-              .filter((text) => text.includes(name))
-              .join('\n')
-          : undefined
       if (localName === 'default') {
         const { identifierName, sites } = findDefaultExportTarget(tree)
         if (!identifierName) {
@@ -299,7 +285,6 @@ export function readModuleExports(
         return {
           links,
           localExport: identifierName,
-          importStatementsText: importsFor(identifierName),
           sites: definitionNodes.filter(isModuleLevelDefinition).map(nodeToSite),
           exportedSites: [],
           defaultExportLine: sites
@@ -315,14 +300,7 @@ export function readModuleExports(
         : definitionNodes.filter((node) => node.parent?.type !== 'method_signature')
       const localNodes =
         localExport || links.length > 0 || bindings.length > 0 ? bindings : definitionNodes
-      return {
-        links,
-        localExport,
-        importStatementsText:
-          localExport && !localNodes.length ? importsFor(localExport) : undefined,
-        sites: localNodes.map(nodeToSite),
-        exportedSites
-      }
+      return { links, localExport, sites: localNodes.map(nodeToSite), exportedSites }
     },
     NO_MODULE_EXPORTS
   )
