@@ -11,7 +11,7 @@ import { resolveNativeChatDraftOwner } from '@/store/native-chat/drafts/native-c
 import { chatImageAccess } from '@/lib/files/access/local-file-access'
 import { isAgentSessionAttachmentStorePath } from '#shared/agent-session/agent-session-attachments'
 import {
-  records,
+  draftScopesWithLocalImageIn,
   restoredImageChecks,
   restoredImageKey,
   NO_IMAGE_CHECKS,
@@ -182,7 +182,11 @@ function isInsideUploadDir(path: string, uploadDir: string): boolean {
 
 /** Recheck every draft referencing a swept upload directory, including hidden composers with earlier successful checks. */
 export function recheckNativeChatComposerDraftImagesIn(uploadDir: string): void {
-  for (const scopeKey of records.keys()) {
+  const scopes = draftScopesWithLocalImageIn(uploadDir)
+  if (!scopes) {
+    return
+  }
+  for (const scopeKey of Array.from(scopes)) {
     const named = readNativeChatComposerDraft(scopeKey).images.filter(
       (image) =>
         image.unavailableName === undefined &&

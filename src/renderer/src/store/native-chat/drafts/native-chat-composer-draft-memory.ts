@@ -34,6 +34,54 @@ export type UnconfirmedDraftChange = {
 }
 
 export const records = new Map<string, DraftRecord>()
+const draftScopesByImageDir = new Map<string, Set<string>>()
+
+export function draftScopesWithLocalImageIn(uploadDir: string): ReadonlySet<string> | undefined {
+  return draftScopesByImageDir.get(uploadDir)
+}
+
+function collectLocalImageDirs(images?: readonly NativeChatComposerDraftImage[]): Set<string> {
+  const dirs = new Set<string>()
+  for (const image of images ?? []) {
+    if (image.unavailableName !== undefined || image.connectionId || !image.path) {
+      continue
+    }
+    for (let i = 0; i < image.path.length; i++) {
+      if (image.path[i] === '/' || image.path[i] === '\\') {
+        dirs.add(image.path.slice(0, i))
+      }
+    }
+  }
+  return dirs
+}
+
+function updateDraftImageDirIndex(
+  scope: string,
+  previous?: readonly NativeChatComposerDraftImage[],
+  next?: readonly NativeChatComposerDraftImage[]
+): void {
+  if (previous === next || (!previous?.length && !next?.length)) {
+    return
+  }
+  const prevDirs = collectLocalImageDirs(previous)
+  const nextDirs = collectLocalImageDirs(next)
+  for (const dir of prevDirs) {
+    if (!nextDirs.has(dir)) {
+      const scopes = draftScopesByImageDir.get(dir)
+      scopes?.delete(scope)
+      if (scopes?.size === 0) {
+        draftScopesByImageDir.delete(dir)
+      }
+    }
+  }
+  for (const dir of nextDirs) {
+    if (!prevDirs.has(dir)) {
+      const scopes = draftScopesByImageDir.get(dir) ?? new Set<string>()
+      scopes.add(scope)
+      draftScopesByImageDir.set(dir, scopes)
+    }
+  }
+}
 export type NativeChatDraftPosition = (
   | { at: 'loaded' | 'end' }
   | { at: 'selection'; from: number; to: number }
@@ -77,6 +125,7 @@ export function installNativeChatDraftRecord(
   } else {
     records.delete(scope)
   }
+  updateDraftImageDirIndex(scope, previous?.images, draft?.images)
   reconcileNativeChatStagedDraft(scope, draft)
 }
 
@@ -228,6 +277,7 @@ export function clearDraftMemoryForTests(): void {
     retireNativeChatDraftPosition(draft)
   }
   records.clear()
+  draftScopesByImageDir.clear()
   dirtyScopes.clear()
   unconfirmed.clear()
   deferredRemovals.clear()
