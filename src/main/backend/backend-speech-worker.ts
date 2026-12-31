@@ -2,9 +2,13 @@ import type { BackendPortRpc } from '#shared/backend/backend-port-rpc'
 import type { SpawnSttChild } from '../speech/stt-worker-cpu-fallback'
 import { SttWorkerChildProcess, type SttWorkerRequest } from '../speech/stt-worker-process'
 
-const SPEECH_PROCESS_TIMEOUT_MS = 10_000
 let nextId = 0
 const waiting = new Map<number, (port: Electron.MessagePortMain) => void>()
+const exits = new Map<number, (code: number) => void>()
+
+export function acceptSpeechExit(id: number, code: number): void {
+  exits.get(id)?.(code)
+}
 
 export function acceptSpeechPort(id: number, port: Electron.MessagePortMain): void {
   const accept = waiting.get(id)
@@ -16,13 +20,21 @@ export function acceptSpeechPort(id: number, port: Electron.MessagePortMain): vo
 }
 
 export function backendSpeechSpawner(
-  control: Pick<BackendPortRpc, 'call'> & { readonly isClosed?: boolean }
+  control: Pick<BackendPortRpc, 'call'> & { readonly connectionSignal?: AbortSignal }
 ): SpawnSttChild {
   return ({ cpuOnly }) => {
     const id = ++nextId
     let port: Electron.MessagePortMain | undefined
-    let refused = false
-    let stopping: Promise<number> | undefined
+    const exit = Promise.withResolvers<number>()
+    let stopping = false
+    const disconnect = (): void => finish(1)
+    function finish(code: number): void {
+      exits.delete(id)
+      control.connectionSignal?.removeEventListener('abort', disconnect)
+      exit.resolve(code)
+    }
+    exits.set(id, finish)
+    control.connectionSignal?.addEventListener('abort', disconnect, { once: true })
     // The GPU fallback posts its existing replay synchronously when replacing the worker.
     const pending: { message: SttWorkerRequest; audio?: Electron.MessagePortMain }[] = []
     let timer: NodeJS.Timeout | undefined
@@ -35,44 +47,22 @@ export function backendSpeechSpawner(
       pending.length = 0
     }
     function stop(): Promise<number> {
-      if (stopping) {
-        return stopping
-      }
       detach()
-      // A driver can outlive the kill. Main keeps reaping it even after this caller gives up.
-      const abort = new AbortController()
-      timer = setTimeout(() => abort.abort(), SPEECH_PROCESS_TIMEOUT_MS)
-      stopping = control
-        .call('speech.process', { op: 'stop', id }, abort.signal)
-        .then((code) => {
-          if (typeof code !== 'number') {
-            throw new Error('Speech process exit was not confirmed')
-          }
-          return code
-        })
-        .finally(() => clearTimeout(timer))
-        .catch((error: unknown) => {
-          if (control.isClosed) {
-            return 1
-          }
-          stopping = undefined
-          // If main keeps refusing, a responsive recognizer also exits on control-port close.
-          if (refused) {
-            port?.close()
-          }
-          refused = true
-          throw error
-        })
+      if (!stopping && exits.has(id)) {
+        stopping = true
+        const refused = (): void => {
+          stopping = false
+          // Closing our end asks the recognizer to exit. Only main can confirm that it did.
+          port?.close()
+        }
+        void control
+          .call('speech.process', { op: 'stop', id })
+          .then((code) => (typeof code === 'number' ? finish(code) : refused()), refused)
+      }
       if (!port) {
         worker.receiveExit(1)
       }
-      return stopping
-    }
-    function stopDetached(): void {
-      void stop().catch((error: unknown) => {
-        port?.close()
-        console.warn('[speech] Could not stop recognizer:', error)
-      })
+      return exit.promise
     }
     const worker = new SttWorkerChildProcess({
       send(message) {
@@ -95,10 +85,7 @@ export function backendSpeechSpawner(
     waiting.set(id, (link) => {
       port = link
       link.on('message', ({ data }) => worker.receiveMessage(data))
-      link.once('close', () => {
-        worker.receiveExit(1)
-        stopDetached()
-      })
+      link.once('close', () => worker.receiveExit(1))
       link.start()
       try {
         for (const entry of pending) {
@@ -106,7 +93,7 @@ export function backendSpeechSpawner(
           entry.audio = undefined
         }
       } catch {
-        stopDetached()
+        void stop()
         return
       }
       detach()
@@ -115,12 +102,14 @@ export function backendSpeechSpawner(
       () => {
         // A new core may have waited for the previous recognizer to exit before launch.
         if (waiting.has(id)) {
-          timer = setTimeout(stopDetached, SPEECH_PROCESS_TIMEOUT_MS)
+          timer = setTimeout(() => void stop(), 10000)
         }
       },
       () => {
         if (!port) {
-          stopDetached()
+          detach()
+          finish(1)
+          worker.receiveExit(1)
         }
       }
     )

@@ -69,6 +69,14 @@ export function createBackendSpeechProcesses(
           clearTimeout(sweep)
           jobs.delete(id)
           exit.resolve(code)
+          // A refused stop has no RPC reply. Confirm spontaneous exits over the handoff channel.
+          if (!sweep && !closed && current()) {
+            try {
+              core.postMessage({ type: 'speech-exit', id, code })
+            } catch {
+              // The core disconnected while the exit was being delivered.
+            }
+          }
         }
         child.once('exit', finish)
         child.once('spawn', () => {
@@ -104,7 +112,8 @@ export function createBackendSpeechProcesses(
         } catch (error) {
           port1.close()
           port2.close()
-          void stop()
+          // A rejected start must not leave a process whose exit the core still needs to await.
+          await stop()
           throw error
         }
         return null
