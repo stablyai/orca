@@ -1,4 +1,6 @@
+import { lstat } from 'node:fs/promises'
 import { join } from 'node:path'
+import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
 import { isDirectory } from '../claude-profile-homes'
 // Keep the router setup graph out of scan workers.
 import type { ClaudeProfileRouter } from './claude-profile-router'
@@ -47,11 +49,26 @@ export function withClaudeProfileTerminalEnv<Env extends Record<string, string> 
 
 /** The user's CLAUDE_CONFIG_DIR from the login shell, folders Orca saw Claude use, and account homes. */
 export function claudeProfileHistoryDirs(surface: 'projects' | 'transcripts'): string[] {
-  const homes = [
-    installed?.userConfigDir(),
-    ...(installedObserved?.list() ?? []),
-    ...(installed?.accountHomes() ?? [])
-  ].filter((home): home is string => Boolean(home))
-  const dirs = homes.map((home) => join(home, surface)).filter(isDirectory)
+  const dirs = historyDirsIn(installed?.accountHomes(), surface).filter(isDirectory)
   return dirs.filter((dir, index) => dirs.indexOf(dir) === index)
 }
+
+/** Throws when one of those folders can't be checked, which `claudeProfileHistoryDirs` leaves out like a
+ *  missing one. */
+export async function assertClaudeProfileHistoryReadable(
+  surface: 'projects' | 'transcripts'
+): Promise<void> {
+  const accountHomes = await installed?.accountHomesAsync({ strictErrors: true })
+  for (const dir of historyDirsIn(accountHomes, surface)) {
+    await lstat(dir).catch((error: unknown) => {
+      if (!isDefinitiveAbsence(error)) {
+        throw error
+      }
+    })
+  }
+}
+
+const historyDirsIn = (accountHomes: readonly string[] = [], surface: string): string[] =>
+  [installed?.userConfigDir(), ...(installedObserved?.list() ?? []), ...accountHomes].flatMap(
+    (home) => (home ? [join(home, surface)] : [])
+  )

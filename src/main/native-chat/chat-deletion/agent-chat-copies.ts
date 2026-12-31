@@ -5,9 +5,11 @@ import { basename, join } from 'node:path'
 import { mapWithConcurrency } from '#shared/concurrency/map-with-concurrency'
 import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
 import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import { parseWslUncPath } from '#shared/file-access/wsl-paths'
 import { deleteHostAiVaultSessionsPermanently } from '../../ai-vault/deletion/host-session-delete'
 import { claudeProjectsRootDirs } from '../../ai-vault/discovery/session-scanner-roots'
 import { rowConversationOwners } from '../../ai-vault/structured-sessions/history-row-ownership-lookup'
+import { assertClaudeProfileHistoryReadable } from '../../claude-accounts/profiles/routing/claude-profile-installed-router'
 import { listHostCodexRolloutHomes } from '../../codex/history/cleanup/codex-host-rollout-homes'
 import { createCodexRolloutHistoryReferencesClient } from '../../codex/history/cleanup/codex-rollout-history-references-client'
 import { codexRolloutThreadId } from '../../codex/history/cleanup/codex-rollout-names'
@@ -30,16 +32,8 @@ export async function deleteAgentCopies(
   conversations: readonly Conversation[]
 ): Promise<string[]> {
   const hostStore = runtime.parts.host.requireStore()
-  const codexHomes = await listHostCodexRolloutHomes(hostStore.getSettings())
-  const roots: Record<CopyAgent, string[]> = {
-    claude: claudeProjectsRootDirs({}),
-    codex: [...codexHomes.homes, ...codexHomes.protectedRoots].flatMap((home) => [
-      join(home, 'sessions'),
-      join(home, 'archived_sessions')
-    ])
-  }
   const left = new Set<string>()
-  const copiesOf = async (agent: CopyAgent): Promise<Copy[]> => {
+  const copiesOf = async (agent: CopyAgent, roots: readonly string[]): Promise<Copy[]> => {
     const list = (dir: string, recursive: boolean) =>
       readdir(dir, { recursive }).then(
         (names) => names.map((name) => join(dir, name)),
@@ -51,8 +45,7 @@ export async function deleteAgentCopies(
         }
       )
     const wanted = new Set(conversations.flatMap((held) => (held.agent === agent ? held.id : [])))
-    const inRoots = wanted.size === 0 ? [] : roots[agent].map((dir) => list(dir, agent === 'codex'))
-    const found = (await Promise.all(inRoots)).flat()
+    const found = (await Promise.all(roots.map((dir) => list(dir, agent === 'codex')))).flat()
     // One folder per project, with its chats directly inside.
     const files =
       agent === 'codex'
@@ -79,18 +72,47 @@ export async function deleteAgentCopies(
       ))
     )
   }
-  const claude = await copiesOf('claude')
-  const codex = await copiesOf('codex')
-  await deleteHostAiVaultSessionsPermanently(claude, isFree)
-  if (codex.length > 0) {
-    // Reads which chats were forked from which, in a thread of its own.
-    const references = createCodexRolloutHistoryReferencesClient(new AbortController().signal)
-    await deleteCodexRolloutsPermanently(codex, isFree, async () => codexHomes, references)
-      .finally(() => references.save())
-      .finally(() => references.close())
+  const deleteClaude = async () => {
+    await assertClaudeProfileHistoryReadable('projects').catch(() => left.add('claude'))
+    const roots = claudeProjectsRootDirs({})
+    await deleteHostAiVaultSessionsPermanently(await copiesOf('claude', roots), isFree)
+    return copiesOf('claude', roots)
   }
-  for (const { agent } of [...(await copiesOf('claude')), ...(await copiesOf('codex'))]) {
-    left.add(agent)
+  const deleteCodex = async () => {
+    const homes = await listHostCodexRolloutHomes(hostStore.getSettings())
+    // Reading a folder inside WSL can start a stopped distro, so what it holds stays unknown.
+    const inWsl = homes.protectedRoots.filter((root) => parseWslUncPath(root))
+    if (inWsl.length > 0) {
+      left.add('codex')
+    }
+    const roots = [...homes.homes, ...homes.protectedRoots].flatMap((home) =>
+      inWsl.includes(home) ? [] : [join(home, 'sessions'), join(home, 'archived_sessions')]
+    )
+    const copies = await copiesOf('codex', roots)
+    if (copies.length > 0) {
+      // Reads which chats were forked from which, in a thread of its own.
+      const references = createCodexRolloutHistoryReferencesClient(new AbortController().signal)
+      await deleteCodexRolloutsPermanently(copies, isFree, async () => homes, references)
+        .finally(() => references.save())
+        .finally(() => references.close())
+    }
+    return copiesOf('codex', roots)
+  }
+  for (const [agent, deleteCopies] of [
+    ['claude', deleteClaude],
+    ['codex', deleteCodex]
+  ] as const) {
+    if (!conversations.some((held) => held.agent === agent)) {
+      continue
+    }
+    // One agent's failure never keeps the other's copies.
+    const kept = await deleteCopies().catch((error: unknown) => {
+      console.warn(`[chat-delete] could not delete the copies in ${agent}`, error)
+      return [agent]
+    })
+    if (kept.length > 0) {
+      left.add(agent)
+    }
   }
   return [...left].sort()
 }
