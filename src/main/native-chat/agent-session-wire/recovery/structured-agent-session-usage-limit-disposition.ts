@@ -67,7 +67,8 @@ export function cutPredatesModelSwitch(
   )
 }
 
-/** A person's model pick gives the scheduled continue one try before the reset. */
+/** A person's model pick gives the scheduled continue one try per chain before the reset, unless the
+ *  limit covers every model or the account's reading shows no room. */
 export function usageLimitContinueReadiness(
   store: Pick<UsageLimitContinueDeps['host']['store'], 'getRecord'>,
   holds: UsageLimitAccountHolds,
@@ -81,7 +82,10 @@ export function usageLimitContinueReadiness(
   return readiness !== 'queue_or_busy' &&
     !cut.signedOut &&
     !cut.switchOnly &&
+    cut.chain === 0 &&
     !attempts.get(id)?.count &&
+    !wholeAccountStillSpent(cut, now) &&
+    !holds.readsSpent(id, now) &&
     cutPredatesModelSwitch(store.getRecord(id), cut)
     ? 'ready'
     : readiness

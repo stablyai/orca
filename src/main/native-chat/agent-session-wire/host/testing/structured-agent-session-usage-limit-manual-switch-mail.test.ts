@@ -415,6 +415,7 @@ it.each(['limited again', 'refused by the host'] as const)(
       await appendRunningTurn(await chat.journal(), again)
       await chat.current.settleAccepted(id, 'limited-again')
       await appendUsageLimitedTurn(await chat.journal(), { ...again, resetsAt: NOW + 3_600_000 })
+      await chat.switchModel('second-model', 50_000)
     }
     for (const offset of [100_000, 1_000_000, 3_000_000]) {
       await chat.pass(offset, null)
@@ -424,6 +425,36 @@ it.each(['limited again', 'refused by the host'] as const)(
     expect(await chat.current.handoff(mail)).toBeUndefined()
   }
 )
+
+it.each([
+  { limit: 'the whole week', window: 'weekly', spent: null },
+  { limit: 'an unnamed window on a spent account', window: undefined, spent: 100 }
+] as const)('waits for the reset after a model pick when the limit is $limit', async (limited) => {
+  const reset = NOW + 3_600_000
+  const chat = await manualPickChat({
+    reset,
+    read: true,
+    model: 'old-model',
+    window: limited.window
+  })
+  const deps: UsageLimitSweepDeps = Reflect.get(chat.host.usageLimitContinue, 'deps')
+  const send = vi.spyOn(deps, 'send')
+  const mail = await chat.queueAgent('wait for the reset', mailNotice())
+  const usage = (offset: number) =>
+    limited.spent === null ? null : reading(limited.spent, NOW + offset, reset)
+  await chat.pass(1_000, usage(1_000))
+  await chat.switchModel('new-model', 5_000)
+  for (const offset of [100_000, 1_000_000, 3_000_000]) {
+    await chat.pass(offset, usage(offset))
+  }
+  expect(send).not.toHaveBeenCalled()
+  expect(await chat.current.handoff(mail)).toBeUndefined()
+
+  await eventually(async () => {
+    await chat.pass(3_700_000, reading(0, NOW + 3_700_000, reset + 604_800_000))
+    expect(send).toHaveBeenCalledTimes(1)
+  })
+})
 
 it('releases held mail after a model pick when the continue was cancelled', async () => {
   const chat = await manualPickChat({ read: true, model: 'old-model' })
