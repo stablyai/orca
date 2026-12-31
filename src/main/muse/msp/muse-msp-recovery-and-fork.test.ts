@@ -408,7 +408,10 @@ describe('Muse MSP fork guards, lost-session warnings, and attachment rejection'
       const fail = (message) => send({ id: msg.id, error: { code: -32030, message } });
       if (msg.method === 'initialize') return send({ id: msg.id, result: { grantedCapabilities: [], experimentalApi: true } });
       if (msg.method === 'session/start') return send({ id: msg.id, result: { session: { sessionId: 'muse-s1', model: { modelId: 'muse-opus' }, reasoningEffort: 'medium', approvalMode: 'onRequest' }, viewCursor: 'c1' } });
-      if (msg.method === 'turn/start') return send({ id: msg.id, result: { commandId: msg.params.commandId, status: 'accepted', disposition: 'started', turnId: 'turn-1' } });
+      if (msg.method === 'turn/start') {
+        if (msg.params?.input?.[0]?.text === 'auth-turn') return fail('Authentication required for Muse');
+        return send({ id: msg.id, result: { commandId: msg.params.commandId, status: 'accepted', disposition: 'started', turnId: 'turn-1' } });
+      }
       if (msg.method === 'session/setReasoningEffort') return fail('Effort unsupported');
       if (msg.method !== 'session/setModel') return send({ id: msg.id, result: { models: [], skills: [], left: true } });
       const model = msg.params?.model?.modelId;
@@ -472,6 +475,23 @@ describe('Muse MSP fork guards, lost-session warnings, and attachment rejection'
       const perm = send('cm-perm', { model: 'muse-ok' }, { onInputPreparation: escalateMode })
       await expect(perm).rejects.toMatchObject({ reason: 'permission' })
       permissionMode = 'ask'
+
+      expect(
+        await send(
+          'cm-turn-auth',
+          {},
+          {
+            body: { kind: 'message', role: 'user', blocks: [{ type: 'text', text: 'auth-turn' }] }
+          }
+        )
+      ).toMatchObject({
+        state: 'rejected',
+        rejection: {
+          kind: 'notSignedIn',
+          agent: 'muse',
+          detail: detail('Authentication required for Muse')
+        }
+      })
 
       expect((await send('cm-sync', { model: 'muse-pro', effort: 'high' })).state).toBe('accepted')
 

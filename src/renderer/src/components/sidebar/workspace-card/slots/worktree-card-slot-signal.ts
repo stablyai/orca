@@ -6,7 +6,13 @@ import { lastEnteredDoneAt } from '@/components/dashboard/rows/agent-finished-ti
 export type SlotLineKind = 'needs' | 'failed' | 'unread' | 'working' | 'seen' | 'idle'
 
 /** `monitoring`: working, but watching rather than taking turns; drawn with its own glyph. */
-export type SlotLineSignal = { kind: SlotLineKind; at: number | null; monitoring?: boolean }
+export type SlotLineSignal = {
+  kind: SlotLineKind
+  at: number | null
+  monitoring?: boolean
+  /** A lead shown waiting only for its subagent, whose own line already adds to the count. */
+  countedByChild?: boolean
+}
 
 /** One right-hand slot: the first exception that applies, otherwise a time, or quiet. */
 export type SlotSignal =
@@ -88,7 +94,7 @@ const SLOT_EXCEPTION_ORDER: readonly SlotException['kind'][] = [
 /** Every exception a set of lines reports, one per kind, most urgent first. */
 export function slotExceptionsFor(lines: readonly SlotLineSignal[]): SlotException[] {
   const exceptions: SlotException[] = []
-  const needs = lines.filter((line) => line.kind === 'needs').length
+  const needs = lines.filter((line) => line.kind === 'needs' && !line.countedByChild).length
   if (needs > 0) {
     exceptions.push({ kind: 'needs', count: needs })
   }

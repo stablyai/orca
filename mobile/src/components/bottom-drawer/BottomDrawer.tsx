@@ -36,6 +36,7 @@ import {
 } from '../nav-bar/sheet-page-scroll'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { KeyedBottomDrawer } from './keyed-bottom-drawer'
+import { NavRailTab } from '../../layout/nav-rail-scope'
 import { InsideBottomDrawerContext } from './bottom-drawer-modal-host-scope'
 import type { MountedBottomDrawerProps } from './mounted-bottom-drawer'
 
@@ -75,17 +76,9 @@ export function BottomDrawer({
   onClose,
   onAfterClose,
   question,
-  children: content,
+  children,
   ...drawerProps
 }: Props) {
-  const children = question ?? content
-  // A closing sheet leaves as it was: its parent has often cleared what the children draw.
-  const shown = useRef(children)
-  useLayoutEffect(() => {
-    if (visible) {
-      shown.current = children
-    }
-  })
   // Closed drawers render nothing to avoid Reanimated/Gesture setup in hot paths even when parent mounts them.
   return (
     <KeyedBottomDrawer
@@ -95,8 +88,7 @@ export function BottomDrawer({
       onClose={onClose}
       onAfterClose={onAfterClose}
     >
-      {/* react-doctor-disable-next-line react-doctor/no-ref-current-in-render */}
-      {() => (visible ? children : shown.current)}
+      {() => question ?? children}
     </KeyedBottomDrawer>
   )
 }
@@ -222,6 +214,7 @@ export function OptionPager(props: {
   const screenLeft = useContext(RouteLeftContext)
   const pageLeft = useCallback(() => screenLeft() || swipe.current.closing, [screenLeft, swipe])
   const page = <RouteLeftContext value={pageLeft}>{props.page}</RouteLeftContext>
+  const inSheet = useContext(InsideBottomDrawerContext)
   const lifted = held && LIFTED
   // A page that fills a screen scrolls itself.
   const { place, offset } = usePagePlace(pageOpen && !props.fill)
@@ -261,14 +254,14 @@ export function OptionPager(props: {
           pointerEvents={pageOpen ? 'none' : 'auto'}
           aria-hidden={pageOpen}
         >
-          {props.main}
+          <NavRailTab shown={!pageOpen}>{props.main}</NavRailTab>
           {pageOpen && <Animated.View pointerEvents="none" style={[styles.dim, dimStyle]} />}
         </Animated.View>
         {pageOpen && (
           <Animated.View
             style={[
               styles.fillPage,
-              props.inset && [styles.gutter, styles.moving],
+              props.inset && [styles.gutter, inSheet ? styles.moving : styles.movingPage],
               lifted,
               pageStyle
             ]}
@@ -564,5 +557,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
   },
   // Opaque while two levels overlap, as the pager's page is.
   moving: { backgroundColor: GLASS_ON ? undefined : colors.sheetSurface },
+  // Over a whole screen rather than in a sheet.
+  movingPage: { backgroundColor: GLASS_ON ? undefined : colors.panelPage },
   fillPage: { ...StyleSheet.absoluteFill, backgroundColor: colors.bgBase }
 }))

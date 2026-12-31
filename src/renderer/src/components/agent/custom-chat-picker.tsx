@@ -1,3 +1,8 @@
+import { foldSearchText } from '#shared/locale-lowercase-index'
+import {
+  includesComposedSearchText,
+  toComposedSearchQuery
+} from '#shared/quick-open/quick-open-path-search'
 import { DynamicAgentIcon } from './icons/AgentIcon'
 import type { AgentPickerChoice } from './agent-picker-search-rows'
 import { structuredModelEfforts } from '#shared/agent-session/options/model-catalog/structured-agent-session-discovered-model'
@@ -20,6 +25,29 @@ import type {
   AgentPickerEntry,
   AgentPickerModel
 } from '#shared/agent-launch/picker/agent-launch-picker'
+
+// Why: toLowerCase misses İstanbul, a curly apostrophe, final sigma, and a name macOS stores decomposed.
+function customChatNameMatches(name: string, query: string): boolean {
+  const trimmed = query.trim()
+  if (!trimmed) {
+    return true
+  }
+  return includesComposedSearchText(
+    foldSearchText(name),
+    toComposedSearchQuery(foldSearchText(trimmed))
+  )
+}
+
+export function customChatFoldedWordsMatch(haystack: string, query: string): boolean {
+  const trimmed = query.trim()
+  if (!trimmed) {
+    return true
+  }
+  const folded = foldSearchText(haystack)
+  return foldSearchText(trimmed)
+    .split(/\s+/)
+    .every((word) => includesComposedSearchText(folded, toComposedSearchQuery(word)))
+}
 
 export type CustomChatPicker = {
   agent: string
@@ -54,17 +82,16 @@ export function customChatChoice({
     (!chat.live && known?.listingNamesConfiguredModel
       ? known.models.find((item) => item.isDefault)?.id
       : undefined)
+  const iconAt = (size: number) => (
+    <DynamicAgentIcon agent={agent} executionHostId={executionHostId} label={label} size={size} />
+  )
   return {
     id: `custom:${agent}`,
     label,
     checked,
-    icon: (
-      <DynamicAgentIcon agent={agent} executionHostId={executionHostId} label={label} size={14} />
-    ),
-    matches: (query) => {
-      const q = query.trim().toLowerCase()
-      return label.toLowerCase().includes(q) || agent.toLowerCase().includes(q)
-    },
+    icon: iconAt(14),
+    iconAt,
+    matches: (query) => customChatNameMatches(label, query) || customChatNameMatches(agent, query),
     onSelect,
     customChat: known?.models.length
       ? {
