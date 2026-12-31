@@ -84,15 +84,15 @@ private final class MobileWebShellSchemeHandler: NSObject, WKURLSchemeHandler {
     qos: .userInitiated,
     attributes: .concurrent
   )
-  /// Main-thread live-task set prevents stopped-task delivery’s uncatchable Objective-C exception.
-  private var liveTasks: Set<ObjectIdentifier> = []
+  /// Main-thread task table: stops stopped-task delivery's ObjC exception and keeps WKURLSchemeTask off readQueue.
+  private var liveTasks: [ObjectIdentifier: WKURLSchemeTask] = [:]
 
   var sessionId: String?
   var generation: MobileWebShellGeneration?
 
   func webView(_ webView: WKWebView, start urlSchemeTask: WKURLSchemeTask) {
     let key = ObjectIdentifier(urlSchemeTask)
-    liveTasks.insert(key)
+    liveTasks[key] = urlSchemeTask
     guard
       let sessionId,
       let generation,
@@ -100,7 +100,7 @@ private final class MobileWebShellSchemeHandler: NSObject, WKURLSchemeHandler {
       let parts = MobileWebShellRequestParts(request: urlSchemeTask.request),
       let path = MobileWebShellOrigin.resolveRequestPath(parts, sessionId: sessionId)
     else {
-      fail(urlSchemeTask, key)
+      fail(key)
       return
     }
     if path == MobileWebShellChatVisualFrame.path {
@@ -113,50 +113,65 @@ private final class MobileWebShellSchemeHandler: NSObject, WKURLSchemeHandler {
           path: path
         )
       else {
-        fail(urlSchemeTask, key)
+        fail(key)
         return
       }
-      liveTasks.remove(key)
-      urlSchemeTask.didReceive(response)
-      urlSchemeTask.didReceive(data)
-      urlSchemeTask.didFinish()
+      guard let task = liveTasks.removeValue(forKey: key) else { return }
+      task.didReceive(response)
+      task.didReceive(data)
+      task.didFinish()
       return
     }
     guard let asset = generation.entries[path] else {
-      fail(urlSchemeTask, key)
+      fail(key)
       return
     }
+    let file = asset.file
+    let contentType = asset.contentType
     readQueue.async { [weak self] in
-      let data = try? Data(contentsOf: asset.file)
+      let data = try? Data(contentsOf: file)
       DispatchQueue.main.async {
-        guard let self, self.liveTasks.contains(key) else { return }
-        guard
-          let data,
-          let response = Self.makeResponse(
-            url: url,
-            contentType: asset.contentType,
-            byteCount: data.count,
-            path: path
-          )
-        else {
-          self.fail(urlSchemeTask, key)
-          return
-        }
-        self.liveTasks.remove(key)
-        urlSchemeTask.didReceive(response)
-        urlSchemeTask.didReceive(data)
-        urlSchemeTask.didFinish()
+        self?.deliver(key: key, url: url, path: path, contentType: contentType, data: data)
       }
     }
   }
 
   func webView(_ webView: WKWebView, stop urlSchemeTask: WKURLSchemeTask) {
-    liveTasks.remove(ObjectIdentifier(urlSchemeTask))
+    liveTasks.removeValue(forKey: ObjectIdentifier(urlSchemeTask))
   }
 
-  private func fail(_ urlSchemeTask: WKURLSchemeTask, _ key: ObjectIdentifier) {
-    guard liveTasks.remove(key) != nil else { return }
-    urlSchemeTask.didFailWithError(URLError(.resourceUnavailable))
+  func cancelAll() {
+    liveTasks.removeAll()
+  }
+
+  private func deliver(
+    key: ObjectIdentifier,
+    url: URL,
+    path: String,
+    contentType: String,
+    data: Data?
+  ) {
+    guard let task = liveTasks.removeValue(forKey: key) else { return }
+    guard
+      let data,
+      let response = Self.makeResponse(
+        url: url,
+        contentType: contentType,
+        byteCount: data.count,
+        path: path
+      )
+    else {
+      task.didFailWithError(URLError(.resourceUnavailable))
+      return
+    }
+    task.didReceive(response)
+    task.didReceive(data)
+    task.didFinish()
+  }
+
+  private func fail(_ key: ObjectIdentifier) {
+    guard let task = liveTasks.removeValue(forKey: key) else { return }
+    task.didFailWithError(URLError(.resourceUnavailable))
   }
 
   private static func makeResponse(
@@ -302,6 +317,7 @@ final class MobileWebShellDocument: NSObject, WKNavigationDelegate, WKUIDelegate
     clearBridgeTarget()
     pendingDocumentUrl = nil
     webView.stopLoading()
+    schemeHandler.cancelAll()
     webView.removeFromSuperview()
   }
 
