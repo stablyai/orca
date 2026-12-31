@@ -2,12 +2,12 @@
 // whose type needs every event type, so a new one can't reach a teammate without a decision. Events
 // about one workspace pass when it is the agent's (before or after the latest re-read of the set, so
 // a removal still reaches them); the host's own (settings, SSH, Relay, navigation...) never do.
-import type { RuntimeClientEvent } from '../../../shared/remote-runtime/session-graph/runtime-client-events'
+import type { RuntimeClientEvent } from '#shared/remote-runtime/session-graph/runtime-client-events'
 import {
   agentHasWorkspace,
   type AgentWorkspaceSet
 } from '../../runtime/workspaces/process-listing/agent-workspace-set'
-import type { BotChangeKind } from '../../../shared/bots/bot-change-scope'
+import type { BotChangeKind } from '#shared/bots/core/bot-change-scope'
 import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { toWireWorkspaceId } from '../../runtime/session-tabs/person/person-workspace-target'
 import { ptyWorkspaceOf } from '../../runtime/terminal/records/pty-audience'
@@ -76,6 +76,11 @@ export const TEAMMATE_CLIENT_EVENT_DECISIONS: { [T in RuntimeClientEvent['type']
   worktreeTerminalSleepState: (event, sets) => {
     const wired = { ...event, worktreeId: toWireWorkspaceId(event.worktreeId) }
     return hasEither(sets, wired.worktreeId) ? wired : null
+  },
+  // Current set alone: it announces no removal, so a workspace that left is no longer theirs to hear of.
+  agentHeldForUnsentText: (event, { now }) => {
+    const wired = { ...event, worktreeId: toWireWorkspaceId(event.worktreeId) }
+    return agentHasWorkspace(now, wired.worktreeId) ? wired : null
   },
   terminalSideEffects: (event, sets) => {
     const filed = event.batch.worktreeId ?? ptyWorkspaceOf(event.batch.ptyId)

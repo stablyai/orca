@@ -3,7 +3,7 @@ import { ACP_PROMPT_TURN_PREFIX, acpTurnEndEvents } from '../../timeline/acp-pro
 import {
   isStructuredAgentSessionCommandTurnId,
   structuredAgentSessionCommandTurn
-} from '../../../../shared/agent-session/view/structured-agent-session-command-turn-identity'
+} from '#shared/agent-session/view/structured-agent-session-command-turn-identity'
 import type { StructuredAgentSessionCommandRun } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter'
 import type { PromptResponse } from '../../generated/acp-protocol.generated'
 import {

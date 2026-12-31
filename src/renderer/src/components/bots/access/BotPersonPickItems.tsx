@@ -4,13 +4,13 @@ import { Check, Users } from 'lucide-react'
 import { DropdownMenuItem, DropdownMenuSeparator } from '@/components/ui/dropdown-menu'
 import { useTranslate } from '@/i18n/use-translate'
 import { useBotHostOrcaAccount } from '@/lib/bot-host-orca-account'
-import type { Bot } from '../../../../../shared/bot-types'
-import { botAccountDisplayName } from '../../../../../shared/bots/bot-home-of'
+import type { Bot } from '#shared/bot-types'
+import { botAccountDisplayName } from '#shared/bots/chats/bot-home-of'
 import {
   botPeoplePicker,
   sameBotPersonPick,
   type BotChatPersonPick
-} from '../../../../../shared/bots/bot-chat-people'
+} from '#shared/bots/chats/bot-chat-people'
 import { BotOwnerAvatar } from '../connectors/bot-connector-people'
 
 /** One person the pick offers, labelled; the viewer leads. */

@@ -1,14 +1,14 @@
 import type {
   AgentJournalRenderItem,
   AgentJournalSubmission
-} from '../../../../shared/agent-session/journal/agent-session-journal-types'
+} from '#shared/agent-session/journal/agent-session-journal-types'
 import {
   isStructuredAgentSessionAsyncQuestionRow,
   newestOpenStructuredAgentSessionAsyncQuestion
-} from '../../../../shared/agent-session/view/structured-agent-session-async-questions'
-import { projectStructuredAgentSessionMessages } from '../../../../shared/agent-session/view/structured-agent-session-message-projection'
-import { isDeliveredNativeChatUserMessage } from '../../../../shared/native-chat/input/questions/native-chat-ask-answer'
-import type { AgentSessionAwaitedQuestion } from '../../../../shared/agent-session/agent-session-wire'
+} from '#shared/agent-session/view/structured-agent-session-async-questions'
+import { projectStructuredAgentSessionMessages } from '#shared/agent-session/view/structured-agent-session-message-projection'
+import { isDeliveredNativeChatUserMessage } from '#shared/native-chat/input/questions/native-chat-ask-answer'
+import type { AgentSessionAwaitedQuestion } from '#shared/agent-session/agent-session-wire'
 import type { JournalSqlStatusContext } from './journal-sql-status-context'
 import type { JournalStatusPosition } from './journal-status-items'
 

@@ -4,6 +4,7 @@ import { installRealWorkerThreadChildProcesses } from '../../../worker-thread-ch
 import { deleteFolderWorkspaceRow } from '../../repositories/folder-workspace-deletion'
 import type { RuntimeProjectGroupDependencies } from '../../repositories/runtime-project-group-contract'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
+import { withCatalogReads } from '../../construction/test-context/catalog-reads-fixture'
 import { RuntimeWorktreeRemovalInFlight } from './runtime-worktree-removal-in-flight'
 import {
   CALLER_STOP_GRACE_MS,
@@ -37,11 +38,12 @@ function createFolderRemoval(options: { botHome?: boolean } = {}) {
     }
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Minimal test double implementing only the RuntimeStore methods read by deleteFolderWorkspaceRow.
-  const store = rawStore as unknown as RuntimeStore
+  const store = withCatalogReads(rawStore) as unknown as RuntimeStore
   const deps: RuntimeProjectGroupDependencies = {
     getStore: () => store,
     resolveRepo: vi.fn(),
     notifyReposChanged: vi.fn(),
+    assertNoLiveChildWorker: vi.fn(),
     resolveFolderConnectionId: () => null,
     teardownFolderWorkspacePtys: vi.fn(async () => {
       steps.push('stop terminals')

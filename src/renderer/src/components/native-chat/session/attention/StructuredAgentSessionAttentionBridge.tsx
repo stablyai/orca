@@ -1,7 +1,7 @@
 import {
   toRuntimeExecutionHostId,
   type ExecutionHostId
-} from '../../../../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import { memo, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { useShallow } from '@/store/shallow'
 import {
@@ -10,13 +10,13 @@ import {
   sameStructuredReadTarget,
   type StructuredSubjectRead
 } from '@/attention/agent-subject-read-actions'
-import { findStructuredAgentSessionReadOwner } from '../structured/read/structured-agent-session-read-owner-registry'
-import { structuredAttentionReadObservation } from './structured-attention-read-observation'
+import { findStructuredAgentSessionReadOwner } from '@/runtime/native-chat/session-read/structured-agent-session-read-owner-registry'
+import { structuredAttentionReadObservation } from '#shared/agent-session/view/structured-attention-read-observation'
 import { useAppStore } from '@/store'
 import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
 import { workspaceOwnerKeys } from '@/lib/workspace/ownership/worktree-runtime-owner-state'
-import { alertsOnViewedPrompts } from '../../../../../../shared/notifications/notification-source-gate'
-import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import { alertsOnViewedPrompts } from '#shared/notifications/notification-source-gate'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import {
   resolveStructuredAgentSessionOwner,
   structuredAgentSessionTargetForHost
@@ -24,20 +24,20 @@ import {
 import { getStructuredAgentSessionTurnCompletionFeed } from '@/runtime/native-chat/status/structured-agent-session-turn-completion-feed'
 import { getStructuredAgentSessionStatusFeed } from '@/runtime/native-chat/status/structured-agent-session-status-feed'
 import { acknowledgeStructuredAgentSessionAttention } from '@/runtime/native-chat/attention/structured-agent-session-attention-acknowledgment'
-import type { AgentJournalCursor } from '../../../../../../shared/agent-session/journal/agent-session-journal-identity'
-import type { AgentSessionExecutionLocation } from '../../../../../../shared/agent-session/lifecycle/agent-session-record'
-import type { AgentSessionStatusSummary } from '../../../../../../shared/agent-session/agent-session-wire'
+import type { AgentJournalCursor } from '#shared/agent-session/journal/agent-session-journal-identity'
+import type { AgentSessionExecutionLocation } from '#shared/agent-session/lifecycle/agent-session-record'
+import type { AgentSessionStatusSummary } from '#shared/agent-session/agent-session-wire'
 import {
   dispatchStructuredPromptAttention,
   dispatchStructuredTurnCompletionAttention
 } from './structured-attention-dispatch'
 import type { StructuredTab } from '@/runtime/native-chat/tab-inventory/structured-agent-session-tabs'
 import { createAttentionTabsSelector } from './structured-attention-tabs'
-import { chatPaneKey } from '../../../../../../shared/agent-session/view/structured-agent-session-projection'
+import { chatPaneKey } from '#shared/agent-session/view/structured-agent-session-projection'
 import {
   readBotBackgroundSessionTabs,
   subscribeBotBackgroundSessionTabs
-} from '../../../bots/bot-background-sessions'
+} from '../../../bots/chats/bot-background-sessions'
 import { useSharedBotTablessAttention } from './shared-bot-tabless-attention'
 
 /** Subscribe per open tab: attention needs that tab’s surface/liveness, and reading it retires its host-pushed phone alerts. */

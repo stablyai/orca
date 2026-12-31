@@ -199,6 +199,9 @@ export function spawnSttEngine(
   config: SttRecognizerConfig,
   manifest: SpeechModelManifest
 ): SttEngine {
+  if (state.shutDown) {
+    throw new Error(STT_WORKER_EXITED_ERROR)
+  }
   const speechModulesDir = getSpeechEngineModulesDir()
   if (!speechModulesDir) {
     throw new Error(LOCAL_SPEECH_UNAVAILABLE_ERROR)

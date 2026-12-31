@@ -3,7 +3,7 @@ import {
   getRuntimeRestartMarkerPath,
   type RuntimeRestartMarker,
   type RuntimeRestartReason
-} from '../../../../shared/remote-runtime/bootstrap/runtime-restart-marker'
+} from '#shared/remote-runtime/bootstrap/runtime-restart-marker'
 
 /** Tells CLI callers in surviving terminals that the app is coming back, not gone. */
 export async function writeRuntimeRestartMarker(

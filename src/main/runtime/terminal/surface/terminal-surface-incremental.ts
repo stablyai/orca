@@ -1,7 +1,7 @@
 // Incremental updates for TerminalSurfaceIndex when partitions come from partial reloads.
 
-import type { WorkspaceSessionPartitionId } from '../../../../shared/workspace-session/teammate-homes-session-partition'
-import type { LoadedWorkspaceLayoutRead } from '../../../../shared/workspace-layout/persistence/workspace-layout-load-types'
+import type { WorkspaceSessionPartitionId } from '#shared/workspace-session/teammate-homes-session-partition'
+import type { LoadedWorkspaceLayoutRead } from '#shared/workspace-layout/persistence/workspace-layout-load-types'
 import type { ProjectedWorkspaceEntry } from './projected-workspaces-by-worktree'
 import type { WorkspaceSurfaceCache, WorkspaceSurfaces } from './terminal-surface-workspaces'
 import type { AssembledSurfaces } from './terminal-surface-splice'
@@ -36,7 +36,7 @@ export type IncrementalSurfaceState = {
   spillHeldPtyIds: Set<string>
 }
 
-export type IncrementalSurfaceUpdateArgs = {
+type IncrementalSurfaceUpdateArgs = {
   hostIds: readonly WorkspaceSessionPartitionId[]
   loaded: readonly (LoadedWorkspaceLayoutRead | null)[]
   titles: boolean

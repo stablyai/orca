@@ -5,10 +5,11 @@ import { join } from 'node:path'
 import { PassThrough } from 'node:stream'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { DaemonClient } from '../daemon/transport/client/daemon-client'
+import { DaemonClientListeners } from '../daemon/transport/client/daemon-client-listener-registry'
 import type { ManagedProviderProcess } from '../provider-process/managed-provider-process'
 import type { ProviderProcessCloseResult } from '../provider-process/provider-process-close'
 import { ProviderRelayHost } from '../daemon/provider-relay/provider-relay-host'
-import { LOCAL_EXECUTION_HOST_ID } from '../../shared/execution-host/execution-host'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import {
   KeptProviderRelayEndedError,
   KeptProviderRelayUnreachableError,
@@ -138,7 +139,7 @@ function createHostDaemonClient(host: ProviderRelayHost, clientId = 'client-1') 
   let omitCloseFlag = false
   let advertiseClosesFinished = true
   const raw = {
-    connectedListeners: new Set<() => void>(),
+    connectedListeners: new DaemonClientListeners<() => void>(),
     isConnected: () => true,
     ensureConnected: async () => {},
     ensureConnectedWithin: async () => {},

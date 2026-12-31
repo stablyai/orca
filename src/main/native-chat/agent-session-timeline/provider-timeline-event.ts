@@ -18,7 +18,7 @@ import type { AgentJournalTurnOutcome } from '../../../shared/agent-status/lifec
 import type { StructuredAgentSessionTurnVerdict } from '../agent-session-wire/termination/structured-agent-session-stale-turn-verdict'
 
 /** The assembler owns turn rows; prompts travel as requests. */
-export type ProviderTimelineItemBody = Exclude<
+type ProviderTimelineItemBody = Exclude<
   AgentJournalItemBody,
   { kind: 'turn' | 'approval' | 'question' }
 >
@@ -75,6 +75,8 @@ export type ProviderTimelineEvent =
       outcome?: AgentJournalTurnOutcome
       /** A cancellation Orca made only to take a newer message (AgentJournalTurnLifecycle). */
       steered?: true
+      /** Silence ended it, not the agent (AgentJournalTurnLifecycle). */
+      endInferred?: true
       durationMs?: number
     }
   /** Background-task messages outlive their initiating call/turn and become unverifiable on session end. */

@@ -6,8 +6,8 @@ import {
   copyTerminalPaneMenuTerminalId
 } from './terminal-pane-menu-copy-actions'
 import { useAppStore } from '@/store/index'
-import { makePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
-import { toHostSessionPaneKey } from '../../../../../shared/workspace-layout/terminal-surface-id'
+import { makePaneKey } from '#shared/workspace-layout/stable-pane-id'
+import { toHostSessionPaneKey } from '#shared/workspace-layout/terminal-surface-id'
 import type {
   TerminalPaneAgentIdCopy,
   UseTerminalPaneContextMenuDeps
@@ -56,7 +56,7 @@ export function createTerminalPaneMenuCopyActions({
       if (!pane || !target) {
         return null
       }
-      const result = await callRuntimeRpc<{ orcaSessionId: string | null }>(
+      const result = await callRuntimeRpc(
         target,
         'terminal.agentId',
         // The host matches its own pane keys, not this client's mirrored ones.

@@ -1,18 +1,18 @@
 import { chatPaneKey } from '#shared/agent-session/view/chat-pane-address'
-import { readBotChats } from '../use-bot-chat-tree'
+import { readBotChats } from '../chat-tree/use-bot-chat-tree'
 import { openBotChat, openBotHomeTab, openBotWorkspace } from '@/lib/bot-catalog'
-import { openBotAutomation } from '../bot-automation-open'
+import { openBotAutomation } from '../automations/bot-automation-open'
 import { openBotGroupRoom } from '@/lib/bot-group-catalog'
 import { botGroupRoomLabel } from '@/lib/bot-group-room-label'
 import { cancelPendingBotThreadOpen } from '@/lib/agent-session/open/bot-thread-open-lifecycle'
 import { cancelPendingChatOpen } from '@/lib/agent-session/open/chat-open-intent'
 import { isSharedBotPlaceholder } from '@/lib/shared-bot-placeholder'
-import { movedRoomFeed, readBotRoomStatus } from '../bot-feed-home-status'
-import type { FolderReview } from '../bot-folder-attention'
+import { movedRoomFeed, readBotRoomStatus } from '../home-chat/bot-feed-home-status'
+import type { FolderReview } from '../folders/bot-folder-attention'
 import { isBotHomeTabOwnedLocally } from '@/lib/workspace/ownership/route-bot-open'
 import { deliver } from '@/lib/workspace/ownership/review-bot-open'
-import { currentBotNeedsYouItems } from '../../activity/inbox/use-bot-needs-you-items'
-import { mapWithConcurrency } from '../../../../../shared/concurrency/map-with-concurrency'
+import { currentBotNeedsYouItems } from '@/components/bots/hosts/use-bot-needs-you-items'
+import { mapWithConcurrency } from '#shared/concurrency/map-with-concurrency'
 import type { AppStateView } from '@/store/retained-views/app-state-view'
 import { botRefKey, botTarget, callBotRpc } from '@/lib/bot-hosts'
 import {
@@ -20,15 +20,14 @@ import {
   readBotItemsNeedingOwner,
   readBotPairedServerAsk
 } from '@/lib/bot-catalog-snapshot'
-import { botItemActivityAt, isBotItemSnoozed } from '../../../../../shared/bots/bot-items'
-import type { BotItemsListRead } from '../../../../../shared/bots/bot-item-schema'
-import type { Bot } from '../../../../../shared/bot-types'
-import { revealBotHome } from '../BotHoverNeedsYou'
-import { openBotItem } from '../items/bot-item-open'
-import { openReviewedBotChat } from '../bot-session-open'
-import { botWorkerRowOpener } from '../bot-worker-open'
-import { readPublishedBotNeedsYou } from '../bot-needs-you-published'
-import { readBotNow } from '../use-bot-now'
+import { botItemActivityAt, isBotItemSnoozed } from '#shared/bots/items/bot-items'
+import type { Bot } from '#shared/bot-types'
+import { revealBotHome } from '../needs-you/BotHoverNeedsYou'
+import { openBotItem } from '../items/opening/bot-item-open'
+import { openReviewedBotChat } from '../chats/bot-session-open'
+import { botWorkerRowOpener } from '../work/bot-worker-open'
+import { readPublishedBotNeedsYou } from '../needs-you/bot-needs-you-published'
+import { readBotNow } from '../needs-you/use-bot-now'
 
 // Load individual decisions only on demand. The sidebar normally needs just the catalog counts.
 async function pendingItems(bot: Bot, signal: AbortSignal) {
@@ -37,7 +36,7 @@ async function pendingItems(bot: Bot, signal: AbortSignal) {
   }
   const { items } =
     currentBotNeedsYouItems(bot) ??
-    (await callBotRpc<BotItemsListRead>(
+    (await callBotRpc(
       bot,
       'bots.items.owner.list',
       {
@@ -66,7 +65,7 @@ async function openPanel(bot: Bot, signal: AbortSignal, uid?: string) {
     if (uid) {
       openBotItem(bot, uid)
     } else {
-      revealBotHome()
+      revealBotHome(bot)
     }
     return true
   })
@@ -143,7 +142,8 @@ type Decision = { key: string; open: () => Promise<boolean> }
 export async function folderDecisions(
   { bots, permissions, rooms }: FolderReview,
   view: AppStateView,
-  signal: AbortSignal
+  signal: AbortSignal,
+  singleBot = false
 ) {
   const live = bots.filter((bot) => readBotHostState(bot.hostId) === 'live')
   const results = await mapWithConcurrency(live, 4, async (bot) => {
@@ -181,7 +181,8 @@ export async function folderDecisions(
       missingAsk ||
       publishedAsks > needs.length ||
       missingPermission ||
-      (results[i] !== null && !results[i]?.length && itemCount > 0)
+      // In a folder, a bot whose items cannot load must not stop the other bots' decisions.
+      ((singleBot || results[i] !== null) && !results[i]?.length && itemCount > 0)
     ) {
       decisions.push({ key, open: () => openNeed(bot, undefined, signal) })
     }
@@ -206,8 +207,7 @@ export async function folderDecisions(
             roomId,
             botGroupRoomLabel(group, threadId),
             () => !signal.aborted,
-            signal,
-            'shown'
+            signal
           )
         })
       }

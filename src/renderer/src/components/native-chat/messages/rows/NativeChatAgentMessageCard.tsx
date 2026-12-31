@@ -5,13 +5,13 @@ import { AgentTypeIcon } from '@/components/agent/icons/agent-type-icon'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { useBotItemOwnerName } from '@/lib/bot-item-owner-name'
 import type { RuntimeFileOperationArgs } from '@/runtime/files/runtime-file-client-types'
-import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import type { NativeChatMessage } from '../../../../../../shared/native-chat/native-chat-types'
-import { botItemMailOwner, isBotItemMailSource } from '../../../../../../shared/bots/bot-item-owner'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
+import type { NativeChatMessage } from '#shared/native-chat/native-chat-types'
+import { botItemMailOwner, isBotItemMailSource } from '#shared/bots/items/bot-item-owner'
 import {
   agentMessageSendersShown,
   type AgentMessageSource
-} from '../../../../../../shared/agent-session/journal/agent-session-message-source'
+} from '#shared/agent-session/journal/agent-session-message-source'
 import {
   agentMessageHeading,
   agentMessagePrimarySender,
@@ -20,27 +20,27 @@ import {
   agentMessageHeadingNamesRecipient,
   agentMessageSenderIsSelfNamed,
   type AgentMessageHeading
-} from '../../../../../../shared/agent-session/view/messages/agent-message-presentation'
+} from '#shared/agent-session/view/messages/agent-message-presentation'
 import {
   foldedMailCard,
   foldedMailSenderLabel
-} from '../../../../../../shared/agent-session/view/messages/folded-mail-card'
-import { agentMessageTranscriptText } from '../../../../../../shared/agent-session/view/messages/agent-message-display-text'
-import { agentMessagePreviewLine } from '../../../../../../shared/agent-session/view/messages/agent-message-preview-line'
-import { agentMessageSessionWorker } from '../../../../../../shared/agent-session/view/messages/agent-message-dispatch'
+} from '#shared/agent-session/view/messages/folded-mail-card'
+import { agentMessageTranscriptText } from '#shared/agent-session/view/messages/agent-message-display-text'
+import { agentMessagePreviewLine } from '#shared/agent-session/view/messages/agent-message-preview-line'
+import { agentMessageSessionWorker } from '#shared/agent-session/view/messages/agent-message-dispatch'
 import {
   isWorkerMailSender,
   sessionWorkerActivityBadge,
   unlistedWorkerActivityBadge
-} from '../../../../../../shared/orchestration/workers/worker-activity-badge'
+} from '#shared/orchestration/workers/worker-activity-badge'
 import { NativeChatAgentMessageSenderNames } from '../agent-senders/NativeChatAgentMessageSenders'
 import { useAgentMessageSenderView } from '../agent-senders/native-chat-agent-message-sender-view'
 import {
   useAgentMessageSenderBot,
   useAgentMessageSenderName
-} from '../agent-senders/native-chat-agent-message-sender-label'
+} from '@/lib/agent-session/senders/native-chat-agent-message-sender-label'
 import { senderBotAvatar } from './NativeChatFoldedMailIcons'
-import { useNativeChatVisualOwner } from '../../media/visuals/native-chat-visual-owner'
+import { useNativeChatVisualOwner } from '@/lib/agent-session/tab-identity/native-chat-visual-owner'
 import { useNativeChatWorkers } from '../../native-chat-workers-context'
 import { NativeChatMarkdown } from '../../markdown/NativeChatMarkdown'
 import { NativeChatTextAttachments } from '../../media/text/NativeChatTextAttachments'
@@ -264,6 +264,7 @@ function SingleAgentMessageCard({
         )
       }
       preview={preview.line}
+      workerReply={heading === 'worker'}
       more={
         (unfoldedForFind && canCopy) ||
         preview.more ||

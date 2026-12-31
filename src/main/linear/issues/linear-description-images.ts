@@ -1,4 +1,4 @@
-import { extractLinearInlineMedia } from '../../../shared/linear/inline-media'
+import { extractLinearInlineMedia } from '#shared/linear/inline-media'
 import {
   getPublicFileUrlClient,
   isAuthError,

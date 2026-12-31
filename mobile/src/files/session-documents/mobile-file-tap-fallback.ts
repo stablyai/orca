@@ -2,9 +2,9 @@ import type { TerminalFileTapFallback } from '../../terminal/webview/terminal-we
 import type { MobileFileTapFailure } from './mobile-file-tap-open'
 
 // A slow or reconnect-queued probe must not fire a stale click on a redrawn TUI or pop the keyboard seconds later.
-export const MAX_TERMINAL_FILE_TAP_FALLBACK_AGE_MS = 1_000
+const MAX_TERMINAL_FILE_TAP_FALLBACK_AGE_MS = 1_000
 
-export type TerminalFileTapFailureResolutionOptions = {
+type TerminalFileTapFailureResolutionOptions = {
   readonly failure: MobileFileTapFailure
   readonly fallback?: TerminalFileTapFallback
   readonly tapStartedAtMs: number

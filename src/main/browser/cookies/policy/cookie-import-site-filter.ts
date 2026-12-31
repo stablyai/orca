@@ -1,4 +1,4 @@
-import { cookieImportSite } from '../../../../shared/browser/cookies/cookie-import-sites'
+import { cookieImportSite } from '#shared/browser/cookies/cookie-import-sites'
 
 /** Null imports every site; otherwise keeps cookies whose domain belongs to one of `sites`. */
 export function cookieImportSiteFilter(

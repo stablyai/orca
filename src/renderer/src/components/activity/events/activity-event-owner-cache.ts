@@ -1,8 +1,9 @@
 import type { Translate } from '@/i18n/use-translate'
 import { readTabMapChanges } from '@/store/record-transitions/keyed-record-change-reads'
-import type { TerminalTab } from '../../../../../shared/workspace-layout/terminal-tab-types'
+import type { TerminalTab } from '#shared/workspace-layout/terminal-tab-types'
 import type { BuildActivityEventsArgs } from './activity-event-builder'
-import type { ActivityEventOwner, ActivityTabHostIndex } from './activity-event-builder-context'
+import type { ActivityEventOwner } from './activity-event-builder-context'
+import type { ActivityTabHostIndex } from '@/lib/workspace/activity/activity-tab-hosts'
 import { standaloneActivityWorktreeScope } from './activity-standalone-worktree'
 
 export type ActivityOwnerCache = {
@@ -21,7 +22,7 @@ export type ActivityOwnerCache = {
   entries: Map<string, ActivityEventOwner>
 }
 
-export type ActivityOwnerCacheHost = {
+type ActivityOwnerCacheHost = {
   owners?: ActivityOwnerCache
   ownerGeneration: number
 }

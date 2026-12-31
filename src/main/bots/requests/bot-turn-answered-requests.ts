@@ -1,9 +1,9 @@
-import type { AgentJournalItemBody } from '../../../shared/agent-session/journal/agent-session-journal-types'
-import { NATIVE_CHAT_USAGE_LIMIT_CONTINUE_MESSAGE } from '../../../shared/native-chat/transcript/continuation/native-chat-usage-limit-cut'
+import type { AgentJournalItemBody } from '#shared/agent-session/journal/agent-session-journal-types'
+import { isNativeChatUsageLimitContinue } from '#shared/native-chat/transcript/continuation/native-chat-usage-limit-cut'
 import type { JournalSqlReads } from '../../native-chat/agent-session-journal/journal-sql-reads'
 import type { BotActingTurnLookups } from '../access/bot-request-asker'
-import { mailIdsOf } from '../bot-turn-window'
-import { readNewestBotActingTurn } from '../bot-acting-turn-read'
+import { mailIdsOf } from '../turns/bot-turn-window'
+import { readNewestBotActingTurn } from '../turns/bot-acting-turn-read'
 
 /** The bot requests a turn answered, as its provider recorded them (journalTurnAnsweredMessages):
  *  its opener and the sends it steered in, never one the host only scoped to it. None when the
@@ -48,7 +48,7 @@ export async function botRequestsTurnAnswered(
   if (
     direct.length > 0 ||
     !reportFallback ||
-    messages.some((item) => !isAgentMail(item.body) && !isUsageLimitContinueOpener(item.body))
+    messages.some((item) => !isAgentMail(item.body) && !isNativeChatUsageLimitContinue(item.body))
   ) {
     return [...new Set([...direct, ...wokenParents])]
   }
@@ -68,10 +68,3 @@ export async function botRequestsTurnAnswered(
 
 const isAgentMail = (body: AgentJournalItemBody): boolean =>
   body.kind === 'message' && body.from !== undefined
-
-const isUsageLimitContinueOpener = (body: AgentJournalItemBody): boolean =>
-  body.kind === 'message' &&
-  body.role === 'user' &&
-  body.blocks.length === 1 &&
-  body.blocks[0].type === 'text' &&
-  body.blocks[0].text === NATIVE_CHAT_USAGE_LIMIT_CONTINUE_MESSAGE

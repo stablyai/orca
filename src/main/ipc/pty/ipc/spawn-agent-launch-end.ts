@@ -20,9 +20,9 @@ export function endPaneAgentLaunch(ctx: PtyIpcSpawnState, end: PaneAgentLaunchEn
   ) {
     return error
   }
-  const handle = launch.runtime.getTerminalHandleForPaneKey(launch.paneKey)
+  const handle = launch.runtime.parts.records.getTerminalHandleForPaneKey(launch.paneKey)
   if (handle) {
-    void launch.runtime.deliverStartupFollowup(handle, followup, {
+    void launch.runtime.parts.startupPrompts.deliverStartupFollowup(handle, followup, {
       assertBeforePromptWrite: launch.refuseIfClosed
     })
   }

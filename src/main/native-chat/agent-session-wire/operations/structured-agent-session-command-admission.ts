@@ -1,14 +1,15 @@
-import { parseAgentSessionOperationTimestamp } from '../../../../shared/agent-session/lifecycle/operations/agent-session-host-authority'
+import { parseAgentSessionOperationTimestamp } from '#shared/agent-session/lifecycle/operations/agent-session-host-authority'
 import {
   agentSessionLedgerRefusal,
   refuseUnlessWriterAdmitted
-} from '../../../../shared/agent-session/lifecycle/operations/agent-session-mutation-envelope'
+} from '#shared/agent-session/lifecycle/operations/agent-session-mutation-envelope'
 import {
   agentSessionRefusalFromReference,
   isAgentSessionRefusalError
-} from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
-import type { AgentSessionOperationOutcome } from '../../../../shared/agent-session/lifecycle/operations/agent-session-operation-ledger'
-import type { AgentSessionMutationResult } from '../../../../shared/agent-session/agent-session-wire'
+} from '#shared/agent-session/failures/agent-session-wire-refusals'
+import { journalOpenRefusal } from '../../agent-session-journal/replay/journal-open-failure'
+import type { AgentSessionOperationOutcome } from '#shared/agent-session/lifecycle/operations/agent-session-operation-ledger'
+import type { AgentSessionMutationResult } from '#shared/agent-session/agent-session-wire'
 import {
   commandReceiptScope,
   type CommandReceipt
@@ -63,7 +64,10 @@ export async function admitCommandReceiptMutation<TValue>(
       operationId: envelope.clientOperationId,
       error
     })
-    return unknown(request)
+    const refusal = journalOpenRefusal(error)
+    return refusal.details?.reason === 'journalStorageFull'
+      ? refuseAgentSessionMutation(refusal)
+      : unknown(request)
   }
   if (read.verdict !== 'absent') {
     return answerCommandReceipt(request, hostFingerprint, read)

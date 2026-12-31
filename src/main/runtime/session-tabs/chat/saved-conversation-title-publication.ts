@@ -1,15 +1,15 @@
-import type { WorkspaceSessionPartitionId } from '../../../../shared/workspace-session/teammate-homes-session-partition'
+import type { WorkspaceSessionPartitionId } from '#shared/workspace-session/teammate-homes-session-partition'
 import { StructuredConversationLabelChanges } from './structured-conversation-label-changes'
 import { retitleStructuredConversationTabs } from './structured-conversation-tab-title'
 import { savedWorkspaceRoutingCatalog } from '../../../persistence/profile-save-domains'
 import { getStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
-import { structuredChatDisplayName } from '../../../../shared/agent-session/view/structured-chat-row-name'
+import { structuredChatDisplayName } from '#shared/agent-session/view/structured-chat-row-name'
 import { agentSessionRecordShownNameIn } from '../../agent-session/records/agent-session-record-shown-name'
-import type { RuntimeMobileSessionTabsSnapshot } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import type { RuntimeMobileSessionTabsSnapshot } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import type { ResolvedWorktree } from '../../workspaces/catalog/runtime-worktree-path-identity'
 
-export type SavedConversationTitlePublisherHost = {
+type SavedConversationTitlePublisherHost = {
   getStore(): RuntimeStore | null
   tryGetHostId(workspaceId: string): WorkspaceSessionPartitionId | null
   peekWorktrees(): readonly ResolvedWorktree[] | undefined
@@ -45,7 +45,7 @@ export class SavedConversationTitlePublisher {
     // Desktop chat renames reach main through saved window sessions only.
     this.host
       .getStore()
-      ?.onWorkspaceSessionWritten?.((hostId, workspaces, refs) =>
+      ?.onWorkspaceSessionWritten((hostId, workspaces, refs) =>
         this.refreshSavedConversationTitles(hostId, workspaces, refs)
       )
   }

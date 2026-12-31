@@ -1,36 +1,37 @@
 // A window only ever views a teammate's workspace; it never saves one. Every window write and the
 // local load pass here, so the rule holds whatever an older or buggy renderer sends.
-import { LOCAL_EXECUTION_HOST_ID } from '../../shared/execution-host/execution-host'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import {
   homeOfPersonWorkspace,
   isPersonWorkspaceKey
-} from '../../shared/workspace/identity/person-workspace-key'
+} from '#shared/workspace/identity/person-workspace-key'
 import {
   isTeammateViewHostId,
   isTeammateViewOwner
-} from '../../shared/workspace/identity/teammate-view-owner-name'
-import { isTeammateHomesSessionPartition } from '../../shared/workspace-session/teammate-homes-session-partition'
+} from '#shared/workspace/identity/teammate-view-owner-name'
+import { isTeammateHomesSessionPartition } from '#shared/workspace-session/teammate-homes-session-partition'
 import {
   sessionEntryWorkspaceId,
   type SessionEntryOwnerIndex
-} from '../../shared/workspace-session/workspace-session-entry-workspace'
+} from '#shared/workspace-session/workspace-session-entry-workspace'
 import {
   SESSION_FOCUS_FIELDS,
   WORKSPACE_SESSION_FIELD_OWNERSHIP
-} from '../../shared/workspace-session/workspace-session-host-field-ownership'
+} from '#shared/workspace-session/workspace-session-host-field-ownership'
 import {
   buildWorktreeIdByFileId,
   buildWorktreeIdByTabId,
   isWorkspaceSessionRecord
-} from '../../shared/workspace-session/workspace-session-host-records'
+} from '#shared/workspace-session/workspace-session-host-records'
 import {
   collectTeammateViewTabIds,
   hasTeammateViewFocus,
   stripTeammateViewSessionTabs
-} from '../../shared/workspace-session/strip-teammate-view-session-entries'
-import type { WorkspaceSessionEntriesPatch } from '../../shared/workspace-session/workspace-session-entries-patch'
-import type { WorkspaceSessionState } from '../../shared/workspace-session/workspace-session-state-types'
-import type { WindowViewRecord } from '../../shared/workspace-layout/persistence/window-view-record'
+} from '#shared/workspace-session/strip-teammate-view-session-entries'
+import type { WorkspaceSessionEntriesPatch } from '#shared/workspace-session/workspace-session-entries-patch'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
+import type { WindowViewRecord } from '#shared/workspace-layout/persistence/window-view-record'
+import type { Store } from './loading-store/store'
 import {
   closeIntentHasTeammateOwner,
   entryChangesForField,
@@ -39,6 +40,12 @@ import {
   hasAnyTeammateViewTabSource,
   isFieldGuaranteedCleanOfTeammates
 } from './window-session-teammate-cache'
+
+// The beforeunload checkpoint must apply the same pending history removals as session saves.
+export const checkpointHistoryFilters = new WeakMap<
+  Store,
+  (state: WorkspaceSessionState, windowKey: string) => WorkspaceSessionState
+>()
 
 const CLOSE_INTENT_FIELDS = [
   'clientHostedBrowserCloseIntentsByEnvironment',

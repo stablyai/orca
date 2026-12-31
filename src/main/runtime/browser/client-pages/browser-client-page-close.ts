@@ -3,7 +3,7 @@ import { BrowserError } from '../../../browser/browser-error'
 import {
   sameRuntimeBrowserPlacement,
   type RuntimeBrowserPlacement
-} from '../../../../shared/browser/client-hosting/runtime-browser-placement'
+} from '#shared/browser/client-hosting/runtime-browser-placement'
 import { closeRuntimeBrowserClientPage } from './runtime-browser-client-page-creation'
 import type { RuntimeBrowserClientPage } from './runtime-browser-page-registry'
 import type { RuntimeBrowserCommandHost } from '../commands/browser-command-contracts'
@@ -127,7 +127,7 @@ export async function resolveClientPageToClose(
   return tab ? pages.getPage(tab.browserPageId) : undefined
 }
 
-export async function closeRegisteredBrowserClientPage(
+async function closeRegisteredBrowserClientPage(
   host: BrowserClientPageCloseHost,
   params: PageCloseParams
 ): Promise<{ closed: true } | null> {

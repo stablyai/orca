@@ -1,15 +1,18 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
-import type { PtyModelRestoreNeededEvent } from '../../../../shared/terminal/replay/pty-model-restore-marker'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
+import type { PtyModelRestoreNeededEvent } from '#shared/terminal/replay/pty-model-restore-marker'
 import type { OrcaRuntimeService } from '../../../runtime/orca-runtime'
-import { createPtyIpcSession, type PtyRendererDelivery } from '../session'
+import type { PtyRendererDelivery } from '../../../runtime/terminal/pty/pty-host-bindings'
+import { createPtyIpcSession } from '../session'
 import { acceptPtyDataForRenderer } from './accept'
 import { updateHiddenRendererPtyClaim } from './hidden-transition'
 import {
   _resetHiddenRendererPtyDeliveryGateForTest,
-  clearHiddenRendererPtyDeliveryState
+  clearHiddenRendererPtyDeliveryState,
+  consumeHiddenRendererPtyDropMemory,
+  setRendererPtyDeliveryInterest
 } from './pty-hidden-delivery-gate'
-import { getRetainedHiddenPtyTailChars } from './pty-hidden-delivery-tail'
+import { getRetainedHiddenPtyTailChars, HIDDEN_TAIL_MAX_CHARS } from './pty-hidden-delivery-tail'
 import { ptySizes } from './visibility-state'
 import { wirePtyIpcSession } from './wire-session'
 
@@ -48,7 +51,15 @@ function createPane(options: { tailReplayEnabled?: boolean; retainTail?: boolean
         removeListener: () => {}
       }
     }),
-    runtime: testDouble<OrcaRuntimeService>({ getPtyOutputSequence: () => seq }),
+    runtime: testDouble<OrcaRuntimeService>({
+      parts: {
+        output: {
+          getPtyOutputSequence: () => seq,
+          consumeLastPtyEscapeBoundary: () => undefined
+        },
+        views: {}
+      }
+    }),
     getSettings: () =>
       testDouble<GlobalSettings>({
         terminalMainSideEffectAuthority: true,
@@ -153,5 +164,40 @@ describe('hidden delivery tail', () => {
         { reason: 'unhide', hiddenTail: undefined }
       ])
     }
+  })
+
+  it('reports an image too large for the tail on reveal, until its restore is painted', () => {
+    const revealed = (pane: ReturnType<typeof createPane>) => {
+      pane.setHidden(false)
+      const { hiddenTail, droppedInlineImage } = pane.markers().at(-1)!
+      return { hiddenTail, droppedInlineImage }
+    }
+    const pane = createPane()
+    pane.print('x'.repeat(HIDDEN_TAIL_MAX_CHARS + 1))
+    expect(revealed(pane)).toEqual({ hiddenTail: undefined, droppedInlineImage: undefined })
+
+    pane.setHidden(true)
+    pane.print('text \x1b')
+    pane.print(`_Ga=T,f=100;${'A'.repeat(HIDDEN_TAIL_MAX_CHARS)}\x1b\\`)
+    expect(revealed(pane)).toEqual({ hiddenTail: undefined, droppedInlineImage: true })
+
+    // Hidden again before that restore painted: the next episode still owes the image.
+    pane.setHidden(true)
+    pane.print('more text\r\n')
+    expect(revealed(pane).droppedInlineImage).toBe(true)
+
+    const painted = pane.markers().at(-1)!.hiddenDropEpisode
+    consumeHiddenRendererPtyDropMemory(PTY, painted)
+    pane.setHidden(true)
+    pane.print('later text\r\n')
+    expect(revealed(pane).droppedInlineImage).toBeUndefined()
+
+    // An image still queued when a raw-byte interest ends is dropped with the next chunk.
+    setRendererPtyDeliveryInterest(PTY, true)
+    pane.setHidden(true)
+    pane.print('\x1b_Ga=T,f=100;AAAA\x1b\\')
+    setRendererPtyDeliveryInterest(PTY, false)
+    pane.print('text\r\n')
+    expect(revealed(pane).droppedInlineImage).toBe(true)
   })
 })

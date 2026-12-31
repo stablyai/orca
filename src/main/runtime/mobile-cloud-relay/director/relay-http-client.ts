@@ -1,10 +1,10 @@
-import { mainSessionFetch } from '../../../network/main-session-fetch'
+import { cloudSessionFetch } from '../../../network/main-session-fetch'
 import { createHash } from 'node:crypto'
 import { z } from 'zod'
-import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import type { E2EEKeypair } from '../../rpc/server/pairing/e2ee-keypair'
 import { cancelUnreadResponseBody } from '../../../lib/unread-response-body'
-import { parseRetryAfterHeaderMs } from '../../../../shared/network/retry-after-header'
+import { parseRetryAfterHeaderMs } from '#shared/network/retry-after-header'
 import {
   RelayAssignAbortedError,
   RelayAssignRateLimitedError,
@@ -127,7 +127,7 @@ export async function exchangeRelayAuthorization(input: {
   requestDeadlineMs?: number
 }): Promise<RelayAuthorization> {
   const relayHostId = deriveRelayHostId(input.keypair.publicKey)
-  const response = await (input.fetch ?? mainSessionFetch)(input.endpoint, {
+  const response = await (input.fetch ?? cloudSessionFetch)(input.endpoint, {
     method: 'POST',
     headers: {
       authorization: `Bearer ${input.accessToken}`,
@@ -288,7 +288,7 @@ async function sendRelayAssignment(
 }
 
 function postRelayAssignment(input: RelayAssignmentRequest, targetUrl: string): Promise<Response> {
-  return (input.fetch ?? mainSessionFetch)(`${targetUrl}/v1/assign`, {
+  return (input.fetch ?? cloudSessionFetch)(`${targetUrl}/v1/assign`, {
     method: 'POST',
     headers: {
       authorization: `Bearer ${input.relayToken}`,

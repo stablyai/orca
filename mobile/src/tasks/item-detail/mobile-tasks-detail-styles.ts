@@ -4,7 +4,6 @@ import {
   composerInputStylesSheet,
   COMPOSER_TEXT_SIZE
 } from '../../components/composer-input/composer-input-styles'
-import { LIST_ROW_PADDING } from '../../components/list/ListGroup'
 
 export const mobileTasksDetailStylesSheet = themedStyleSheet((colors, scheme) => ({
   sheetHeader: {
@@ -30,11 +29,6 @@ export const mobileTasksDetailStylesSheet = themedStyleSheet((colors, scheme) =>
     fontSize: 12,
     color: colors.textMuted,
     marginTop: 2
-  },
-  // Lines prose up with the row text of the groups above it.
-  itemSectionBody: {
-    paddingHorizontal: LIST_ROW_PADDING,
-    gap: spacing.sm
   },
   detailGroup: {
     backgroundColor: colors.sheetGroup,
@@ -74,37 +68,6 @@ export const mobileTasksDetailStylesSheet = themedStyleSheet((colors, scheme) =>
     fontSize: 13,
     color: colors.textPrimary,
     fontWeight: '600'
-  },
-  chipRow: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: spacing.xs
-  },
-  detailChip: {
-    borderWidth: 1,
-    borderColor: colors.borderSubtle,
-    backgroundColor: colors.translucentFill,
-    borderRadius: radii.pill,
-    paddingHorizontal: spacing.sm,
-    paddingVertical: 2
-  },
-  detailChipSelected: {
-    borderColor: colors.accentBlue,
-    backgroundColor: colors.translucentFill
-  },
-  detailChipText: {
-    fontSize: 11,
-    color: colors.textSecondary
-  },
-  issueTypeChipContent: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.xs
-  },
-  issueTypeDot: {
-    width: 7,
-    height: 7,
-    borderRadius: radii.pill
   },
   detailSection: {
     gap: spacing.xs

@@ -1,9 +1,9 @@
-import type { GlobalSettings } from '../../../../../../shared/settings/global-settings-types'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import type {
   RepoSourceControlAiOverrides,
   SourceControlAiSettings
-} from '../../../../../../shared/source-control/ai/settings/source-control-ai-settings-types'
-import type { SourceControlAiRepoUpdate } from '../../../../../../shared/source-control/ai/settings/source-control-ai-recipe-save'
+} from '#shared/source-control/ai/settings/source-control-ai-settings-types'
+import type { SourceControlAiRepoUpdate } from '#shared/source-control/ai/settings/source-control-ai-recipe-save'
 
 export type HostedReviewDefaultKey = keyof NonNullable<
   RepoSourceControlAiOverrides['prCreationDefaults']

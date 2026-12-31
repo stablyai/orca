@@ -1,5 +1,7 @@
 import { Button } from '@/components/ui/button'
+import { Collapse } from '@/components/ui/collapse'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { cn } from '@/lib/class-names'
 import { manageConnectors } from '@/components/bots/connectors/bot-connector-descriptions'
 import { useTranslate } from '@/i18n/use-translate'
 import { useBots, useBotsEnabled, useBotWebhooks } from '@/lib/bot-catalog'
@@ -7,7 +9,7 @@ import type { Automation } from '../../../../../shared/automations/automation-de
 import type { Bot } from '../../../../../shared/bot-types'
 import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import { automationWontFire } from './automation-wont-fire'
-import { AttentionDot } from '@/components/bots/AttentionDot'
+import { AttentionDot } from '@/components/bots/needs-you/AttentionDot'
 import { useOrcaCloudSignedOut } from '../../bots/connectors/orca-cloud-signed-out'
 
 type WontFireProps = { automation: Pick<Automation, 'bot' | 'on' | 'dtstart'> }
@@ -54,7 +56,10 @@ export function AutomationWontFireMark({
 }
 
 /** The detail's quiet line under the title, with the way to add the connector. */
-export function AutomationWontFireNote({ automation }: WontFireProps): React.JSX.Element | null {
+export function AutomationWontFireNote({
+  automation,
+  className
+}: WontFireProps & { className?: string }): React.JSX.Element {
   const t = useTranslate()
   const bots = useBots(useBotsEnabled())
   const wontFire = automationWontFire(
@@ -63,18 +68,21 @@ export function AutomationWontFireNote({ automation }: WontFireProps): React.JSX
     useBotWebhooks(automationBotHost(automation, bots)),
     useOrcaCloudSignedOut()
   )
-  if (!wontFire) {
-    return null
-  }
   return (
-    <p className="mt-1 flex items-center gap-1.5 text-xs text-muted-foreground">
-      <AttentionDot />
-      <span className="min-w-0 truncate">{wontFire.label}</span>
-      {wontFire.needsConnector ? (
-        <Button variant="link" size="xs" onClick={() => manageConnectors(wontFire.bot)}>
-          {t('automations.openConnectors', 'Open connectors')}
-        </Button>
+    <Collapse open={Boolean(wontFire)}>
+      {wontFire ? (
+        <div className={className}>
+          <p className={cn('mt-1 flex items-center gap-1.5 text-xs text-muted-foreground')}>
+            <AttentionDot />
+            <span className="min-w-0 truncate">{wontFire.label}</span>
+            {wontFire.needsConnector ? (
+              <Button variant="link" size="xs" onClick={() => manageConnectors(wontFire.bot)}>
+                {t('automations.openConnectors', 'Open connectors')}
+              </Button>
+            ) : null}
+          </p>
+        </div>
       ) : null}
-    </p>
+    </Collapse>
   )
 }

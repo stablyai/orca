@@ -1,8 +1,8 @@
 import { createElement } from 'react'
 import { act, create, type ReactTestRenderer } from 'react-test-renderer'
 import { afterEach, expect, it, vi } from 'vitest'
-import type { BotItemShowRead } from '../../../../../../src/shared/bots/bot-item-schema'
-import type { BotItem, BotItemEvent } from '../../../../../../src/shared/bots/bot-items'
+import type { BotItemShowRead } from '#shared/bots/items/bot-item-schema'
+import type { BotItem, BotItemEvent } from '#shared/bots/items/bot-items'
 import { hostBotsKey } from '../../../../bots/core/host-bots-read'
 import type { RpcClient } from '../../../../transport/rpc/rpc-client-contract'
 import type { RpcResponse } from '../../../../transport/rpc/rpc-wire-types'
@@ -113,7 +113,13 @@ function makeFakeClient(handler: (method: string, params: unknown) => Promise<Rp
     }
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test stub implementing only the methods used by reads and event subscription
-  const client = { sendRequest, subscribe } as unknown as RpcClient
+  const client = {
+    sendRequest,
+    subscribe,
+    getState: () => 'connected',
+    getLastConnectedAt: () => 1,
+    onStateChange: () => () => {}
+  } as unknown as RpcClient
   return {
     client,
     emit: (payload: unknown) => listener?.(payload)

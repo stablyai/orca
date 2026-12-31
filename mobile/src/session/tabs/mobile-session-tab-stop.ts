@@ -34,6 +34,19 @@ export function mobileSessionTabStopKind(
   }
 }
 
+/** Chats whose close only hides the tab (the host's `runsForBot`). */
+export function mobileSessionTabKeepsRunning(
+  client: RpcClient | null,
+  tab: MobileSessionTab
+): boolean {
+  return (
+    tab.type === 'agent-session' &&
+    client !== null &&
+    mobileStructuredSessionStatusFeed(client).getSnapshot().get(tab.sessionId)
+      ?.keepRunningOnClose === true
+  )
+}
+
 /** Whether closing these tabs stops an active agent; returns the stop-confirm payload or null. */
 export function mobileSessionTabStopPrompt(
   closing: readonly { tab: MobileSessionTab; title: string; dotState: AgentDotState | undefined }[],
@@ -61,12 +74,5 @@ export function useMobileSessionKeepRunningOnClose(
         : undefined,
     [client, hasAgentSessionTab]
   )
-  return useCallback(
-    (tab: MobileSessionTab) =>
-      tab.type === 'agent-session' &&
-      client !== null &&
-      mobileStructuredSessionStatusFeed(client).getSnapshot().get(tab.sessionId)
-        ?.keepRunningOnClose === true,
-    [client]
-  )
+  return useCallback((tab: MobileSessionTab) => mobileSessionTabKeepsRunning(client, tab), [client])
 }

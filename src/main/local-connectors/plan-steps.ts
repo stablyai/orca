@@ -1,5 +1,8 @@
-import type { ConnectorTurnActivityStep } from '../../shared/connectors/connector-turn-activity-contract'
-import { clipActivityText } from '../../shared/connectors/connector-turn-activity-line'
+import type {
+  ConnectorTurnActivity,
+  ConnectorTurnActivityStep
+} from '#shared/connectors/connector-turn-activity-contract'
+import { clipActivityText } from '#shared/connectors/connector-turn-activity-line'
 
 const MAX_SHOWN_PLAN_STEPS = 8
 
@@ -47,4 +50,13 @@ export function formatPlanSteps(
         ]
       : foldedLines(clean.slice(end)))
   ].join('\n')
+}
+
+export const WORKING_TEXT = 'Working on it…'
+
+/** Plain words: a step can hold markup characters. */
+export function turnStatusText(activity: Pick<ConnectorTurnActivity, 'text' | 'steps'>): string {
+  const line = activity.text || WORKING_TEXT
+  const plan = formatPlanSteps(activity.steps ?? [])
+  return plan ? `${line}\n\n${plan}` : line
 }

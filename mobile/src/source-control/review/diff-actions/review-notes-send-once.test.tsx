@@ -1,11 +1,12 @@
 import { useReducer, useState } from 'react'
 import { act, create, type ReactTestRenderer } from 'react-test-renderer'
 import { afterEach, expect, it, vi } from 'vitest'
-import type { DiffComment } from '../../../../../src/shared/file-review/diff-comment-types'
+import type { DiffComment } from '#shared/file-review/diff-comment-types'
 import { createFakeRpcClient } from '../../../mobile-web-shell/test-support/bridge-host-test-fakes'
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
 import type { RpcResponse } from '../../../transport/rpc/rpc-wire-types'
 import type { ReviewScreenState } from '../diff-state/mobile-diff-review-screen-model'
+import { updateMobileDiffComment } from '../review-notes/mobile-diff-comment-edit'
 import {
   NO_REVIEW_SHEETS,
   reduceReviewSheets,
@@ -75,10 +76,20 @@ function renderSendActions({
   }
   const saved: DiffComment[][] = []
   let actions!: SendActions
+  let edit!: (id: string, body: string) => void
   function Screen() {
     const [, setActionError] = useState<string | null>(null)
     const [, dispatch] = useReducer(reduceReviewSheets, NO_REVIEW_SHEETS)
     const [screenState, setScreenState] = useState(readyState)
+    edit = (id, body) =>
+      setScreenState((prev) =>
+        prev.kind === 'ready'
+          ? {
+              ...prev,
+              comments: updateMobileDiffComment(prev.comments, { id, body, updatedAt: 2 }).comments
+            }
+          : prev
+      )
     actions = useMobileDiffReviewSendActions({
       client,
       connState: 'connected',
@@ -103,6 +114,7 @@ function renderSendActions({
   return {
     client: host,
     saved,
+    edit: (id: string, body: string) => edit(id, body),
     send: (terminal: string, comments: readonly DiffComment[]) =>
       actions.sendPromptToTerminal(terminal, comments),
     launch: (comments: readonly DiffComment[]) => actions.createTerminalAndSend(comments)
@@ -126,11 +138,21 @@ it('sends each note once while a send waits, and lets a failed one go again', as
   const sent = () => client.requests.map(({ method, args }) => [method, args[1]])
   const FIRST = [
     'terminal.send',
-    { terminal: 't1', text: 'File: a.ts\nLine: 1\nUser comment: "first"', enter: true }
+    {
+      terminal: 't1',
+      text: 'File: a.ts\nLine: 1\nUser comment: "first"',
+      enter: true,
+      clientWriteId: expect.any(String)
+    }
   ]
   const SECOND = [
     'terminal.send',
-    { terminal: 't1', text: 'File: a.ts\nLine: 1\nUser comment: "second"', enter: true }
+    {
+      terminal: 't1',
+      text: 'File: a.ts\nLine: 1\nUser comment: "second"',
+      enter: true,
+      clientWriteId: expect.any(String)
+    }
   ]
   expect(sent()).toEqual([FIRST, SECOND])
 
@@ -157,4 +179,14 @@ it('types nothing and keeps the note unsent until the agent’s question is answ
     client.requests[0].resolve(ACCEPTED)
   })
   expect(saved.map(sentIds)).toEqual([['first']])
+})
+
+it('keeps a note unsent when it was edited while its send was running', async () => {
+  const { client, saved, send, edit } = renderSendActions()
+  await act(async () => {
+    void send('t1', [note('first'), note('second')])
+  })
+  await act(async () => edit('first', 'new text'))
+  await act(async () => client.requests[0].resolve(ACCEPTED))
+  expect(saved.map(sentIds)).toEqual([['second']])
 })

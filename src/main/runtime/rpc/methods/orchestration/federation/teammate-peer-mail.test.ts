@@ -7,16 +7,13 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { z } from 'zod'
-import { ORCHESTRATION_CONTRACT_VERSION } from '../../../../../../shared/orchestration/orchestration-runtime-capabilities'
-import { BOTS_SHARE_WORKSPACES_CAPABILITY } from '../../../../../../shared/bot-runtime-capabilities'
-import { setAppEnvironment } from '../../../../../../shared/app-lifecycle/app-environment'
-import {
-  setSharedHosts,
-  type SharedHost
-} from '../../../../../../shared/remote-runtime/pairing/shared-host-keys'
+import { ORCHESTRATION_CONTRACT_VERSION } from '#shared/orchestration/orchestration-runtime-capabilities'
+import { BOTS_SHARE_WORKSPACES_CAPABILITY } from '#shared/bot-runtime-capabilities'
+import { setAppEnvironment } from '#shared/app-lifecycle/app-environment'
+import { setSharedHosts, type SharedHost } from '#shared/remote-runtime/pairing/shared-host-keys'
 import type { OrcaRuntimeRpcServer } from '../../../server/runtime-rpc'
-import type { RuntimeRpcResponse } from '../../../../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
-import { createOrchestrationEnvironmentTransport } from '../../../../../ipc/runtime-environments/requests/orchestration-environment-transport'
+import type { RuntimeRpcResponse } from '#shared/remote-runtime/rpc/runtime-rpc-envelope'
+import { createOrchestrationEnvironmentTransport } from '../../../../environments/requests/orchestration-environment-transport'
 import { OrcaRuntimeService } from '../../../../orca-runtime'
 import { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
 import type { OrchestrationSessionCaller } from '../../../../orchestration/addressing/orchestration-caller-identity'
@@ -29,9 +26,9 @@ import { RpcDispatcher } from '../../../dispatcher'
 import type { RpcContext } from '../../../core'
 import { ORCHESTRATION_METHODS } from '../orchestration'
 import { PAIRED_SERVER_ASKS_METHODS } from '../../paired-server-asks/paired-server-asks-methods'
-import { makeTestBot } from '../../../../../bots/bot.test-fixture'
+import { makeTestBot } from '../../../../../bots/core/bot.test-fixture'
 import type * as RecipientRouting from '../messaging/recipient-routing'
-import type * as SharedHostKeys from '../../../../../../shared/remote-runtime/pairing/shared-host-keys'
+import type * as SharedHostKeys from '#shared/remote-runtime/pairing/shared-host-keys'
 import {
   DOCS_CHAT,
   journals,
@@ -49,7 +46,7 @@ vi.mock(
   })
 )
 // The one gate every reader of shared hosts passes, watched so a test can see a reader wait on it.
-vi.mock('../../../../../../shared/remote-runtime/pairing/shared-host-keys', async (original) => {
+vi.mock('#shared/remote-runtime/pairing/shared-host-keys', async (original) => {
   const actual = await original<typeof SharedHostKeys>()
   return { ...actual, sharedHostsReady: vi.fn(actual.sharedHostsReady) }
 })
@@ -58,19 +55,19 @@ vi.mock('../../../../hosts/platform-probe/host-descriptor', async (original) => 
   getPublishedHostDescriptor: () => ({ installationId: 'install_dana' })
 }))
 vi.mock(
-  '../../../../../bots/bot-session-tabs',
+  '../../../../../bots/chats/bot-session-tabs',
   async () => (await import('../messaging/bot-recipient.test-fixture')).botSessionTabsMock
 )
 vi.mock(
-  '../../../../../bots/bot-chat-session',
+  '../../../../../bots/chats/bot-chat-session',
   async () => (await import('../messaging/bot-recipient.test-fixture')).botChatSessionMock
 )
 vi.mock(
-  '../../../../../bots/bot-chat-mail-hold',
+  '../../../../../bots/chats/bot-chat-mail-hold',
   async () => (await import('../messaging/bot-recipient.test-fixture')).botChatMailHoldMock
 )
 vi.mock(
-  '../../../../../bots/bot-chat-status-line',
+  '../../../../../bots/chats/bot-chat-status-line',
   async () => (await import('../messaging/bot-recipient.test-fixture')).botChatStatusLineMock
 )
 vi.mock('../messaging/recipient-routing', async (importOriginal) =>
@@ -185,13 +182,15 @@ describe("a teammate's bots and the agent shared with them", () => {
   ): Side {
     const db = new OrchestrationDb(join(dir, `${name}.db`))
     const runtime = new OrcaRuntimeService(null, undefined, transport)
-    vi.spyOn(runtime, 'readMachineName').mockReturnValue(machine)
-    vi.spyOn(runtime, 'getTerminalHandleForPaneKey').mockReturnValue(null)
-    vi.spyOn(runtime.bots, 'list').mockReturnValue(bots)
-    vi.spyOn(runtime.bots, 'enabled').mockReturnValue(true)
-    vi.spyOn(runtime, 'ensureStructuredAgentSessionHost').mockResolvedValue(undefined)
-    vi.spyOn(runtime, 'listAutomationRuns').mockReturnValue([])
-    runtime.setOrchestrationDb(db)
+    vi.spyOn(runtime.parts.host, 'readMachineName').mockReturnValue(machine)
+    vi.spyOn(runtime.parts.records, 'getTerminalHandleForPaneKey').mockReturnValue(null)
+    vi.spyOn(runtime.parts.bots.records, 'list').mockReturnValue(bots)
+    vi.spyOn(runtime.parts.bots.records, 'enabled').mockReturnValue(true)
+    vi.spyOn(runtime.parts.chatHost, 'ensureStructuredAgentSessionHost').mockResolvedValue(
+      undefined
+    )
+    vi.spyOn(runtime.parts.commands.automations, 'listRuns').mockReturnValue([])
+    runtime.parts.crew.setOrchestrationDb(db)
     return { db, runtime }
   }
 
@@ -211,7 +210,7 @@ describe("a teammate's bots and the agent shared with them", () => {
       params.waitMs = Math.min(Number(params.waitMs ?? 0), 100)
     }
     if (method === 'status.get') {
-      const status = owner.runtime.getStatus()
+      const status = owner.runtime.parts.host.getStatus()
       return {
         id: 'status',
         ok: true,
@@ -220,7 +219,7 @@ describe("a teammate's bots and the agent shared with them", () => {
           capabilities: ownerCapabilities(status.capabilities ?? []),
           hostDescriptor: { installationId: 'install_owner' }
         },
-        _meta: { runtimeId: owner.runtime.getRuntimeId() }
+        _meta: { runtimeId: owner.runtime.parts.host.getRuntimeId() }
       }
     }
     const principal = botSharePrincipalOf(shareDevice)
@@ -241,7 +240,7 @@ describe("a teammate's bots and the agent shared with them", () => {
         clientId: principal.clientId,
         pairedDeviceId: shareDevice.deviceId,
         clientKind: 'runtime',
-        callerScope: botShareCallerScopeOf(shareDevice, [BOTS_SHARE_WORKSPACES_CAPABILITY])
+        callerScope: botShareCallerScopeOf(shareDevice, [BOTS_SHARE_WORKSPACES_CAPABILITY], 'full')
       }
     )) as RuntimeRpcResponse<unknown>
   }
@@ -302,8 +301,8 @@ describe("a teammate's bots and the agent shared with them", () => {
 
   afterEach(async () => {
     await ownerServer?.stop()
-    dana.runtime.stopOrchestrationFederationRelay()
-    owner.runtime.stopOrchestrationFederationRelay()
+    dana.runtime.parts.orchestration.stopOrchestrationFederationRelay()
+    owner.runtime.parts.orchestration.stopOrchestrationFederationRelay()
     dana.db.close()
     owner.db.close()
     setSharedHosts(null)
@@ -354,7 +353,7 @@ describe("a teammate's bots and the agent shared with them", () => {
     await expect(docsAsksRanger({ to: 'bot:Vault' })).rejects.toThrow(
       'Only the agent shared with you'
     )
-    expect(owner.db.getUnreadMessages('orca_session_id:owner-home')).toEqual([])
+    expect(owner.db.inbox.getUnreadMessages('orca_session_id:owner-home')).toEqual([])
   })
 
   /** Dana's switch for a share's host, as Settings › This computer › Messages from other computers sets it. */
@@ -362,7 +361,7 @@ describe("a teammate's bots and the agent shared with them", () => {
     call('pairedServerAsks.setServerAccess', { environmentId, allowed })
   /** Dana's computer listens to the share, as it does once one of her agents is active. */
   async function danaListens(count = 1): Promise<void> {
-    dana.runtime.ensureOrchestrationFederationRelay()
+    dana.runtime.parts.orchestration.ensureOrchestrationFederationRelay()
     await vi.waitFor(() =>
       expect(listeningClients(owner.runtime, 'install_dana')).toHaveLength(count)
     )
@@ -377,6 +376,6 @@ describe("a teammate's bots and the agent shared with them", () => {
       "Dana's Mac isn't connected right now; nothing was sent. Try again when it's online."
     )
     await ask('Review this PR?')
-    await vi.waitFor(() => expect(dana.db.getUnreadMessages(DOCS_HOME)).toHaveLength(1))
+    await vi.waitFor(() => expect(dana.db.inbox.getUnreadMessages(DOCS_HOME)).toHaveLength(1))
   })
 })

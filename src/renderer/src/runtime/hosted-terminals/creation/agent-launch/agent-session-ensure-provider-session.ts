@@ -1,15 +1,15 @@
-import type { AgentProviderSessionMetadata } from '../../../../../../shared/agent-session/lifecycle/agent-session-resume'
+import type { AgentProviderSessionMetadata } from '#shared/agent-session/lifecycle/agent-session-resume'
 import {
   AGENT_SESSION_RESUME_EFFORT_RUNTIME_CAPABILITY,
   AGENT_SESSION_RESUME_MODEL_RUNTIME_CAPABILITY
-} from '../../../../../../shared/agent-session/lifecycle/operations/agent-session-create-capabilities'
-import { AGENT_SESSION_RESTORE_SOURCE_PANE_RUNTIME_CAPABILITY } from '../../../../../../shared/agent-session/capabilities/agent-session-runtime-capabilities'
+} from '#shared/agent-session/lifecycle/operations/agent-session-create-capabilities'
+import { AGENT_SESSION_RESTORE_SOURCE_PANE_RUNTIME_CAPABILITY } from '#shared/agent-session/capabilities/agent-session-runtime-capabilities'
 import {
   runtimeEnvironmentSupportsCapabilities,
   runtimeEnvironmentSupportsCapability
 } from '../../../rpc/compatibility/runtime-capability-proof'
 import { isRuntimeCompatBlockError } from '../../../rpc/compatibility/runtime-protocol-compat'
-import { toHostSessionPaneKey } from '../../../../../../shared/workspace-layout/terminal-surface-id'
+import { toHostSessionPaneKey } from '#shared/workspace-layout/terminal-surface-id'
 
 const RESUME_EFFORT_CAPABILITY = [AGENT_SESSION_RESUME_EFFORT_RUNTIME_CAPABILITY] as const
 const RESUME_MODEL_CAPABILITY = [AGENT_SESSION_RESUME_MODEL_RUNTIME_CAPABILITY] as const

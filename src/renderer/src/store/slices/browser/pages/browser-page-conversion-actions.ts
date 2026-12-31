@@ -11,11 +11,11 @@ import { runtimeEnvironmentIdOrLocalUnlessTwin } from '@/lib/workspace/ownership
 import { closeRemoteBrowserPageInOwningEnvironment } from '../hosts/browser-remote-close'
 import { releaseDocPreviewGrant } from '@/lib/browser/documents/doc-preview-grants'
 import { isLocalBrowserPageOwner } from '../hosts/browser-host-state'
-import { getBrowserPageRuntimeEnvironmentId } from '../../../../../../shared/browser/browser-page-runtime-owner'
-import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../../shared/identifiers/non-secure-context-uuid'
+import { getBrowserPageRuntimeEnvironmentId } from '#shared/browser/browser-page-runtime-owner'
+import { createNonSecureContextUuid as createBrowserUuid } from '#shared/identifiers/non-secure-context-uuid'
 import { sendBrowserLayoutCommand } from '../tabs/browser-layout-owner-commands'
 import type { BrowserSlice, RemoteBrowserPageHandle } from '../browser-slice-contract'
-import type { BrowserPage } from '../../../../../../shared/browser/workspaces/browser-workspace-types'
+import type { BrowserPage } from '#shared/browser/workspaces/browser-workspace-types'
 import type { AppStoreGet, AppStoreSet } from '../../../types'
 
 export function createBrowserPageConversionActions(
@@ -94,6 +94,13 @@ export function createBrowserPageConversionActions(
             const nextBrowserAnnotationsByPageId = { ...s.browserAnnotationsByPageId }
             const nextBrowserAnnotationMarkerIdsByPageId = {
               ...s.browserAnnotationMarkerIdsByPageId
+            }
+            const notes = nextBrowserAnnotationsByPageId[plan.oldPage.id]
+            if (notes?.length) {
+              nextBrowserAnnotationsByPageId[plan.newPage.id] = [
+                ...notes.map((note) => ({ ...note, browserPageId: plan.newPage.id })),
+                ...(nextBrowserAnnotationsByPageId[plan.newPage.id] ?? [])
+              ]
             }
             delete nextBrowserAnnotationsByPageId[plan.oldPage.id]
             delete nextBrowserAnnotationMarkerIdsByPageId[plan.oldPage.id]
@@ -239,7 +246,7 @@ export function createBrowserPageConversionActions(
       })
     },
 
-    setActiveBrowserPage: (workspaceId, pageId) => {
+    setActiveBrowserPage: (workspaceId, pageId, options) => {
       set((s) => {
         const workspace = findWorkspace(s.browserTabsByWorktree, workspaceId)
         if (!workspace) {
@@ -272,6 +279,7 @@ export function createBrowserPageConversionActions(
       )
       const workspace = findWorkspace(get().browserTabsByWorktree, workspaceId)
       if (
+        options?.notifyActivation !== false &&
         workspace &&
         isLocalBrowserPageOwner(
           get(),
@@ -286,9 +294,9 @@ export function createBrowserPageConversionActions(
       if (!workspace) {
         return
       }
-      const item = Object.values(get().unifiedTabsByWorktree)
-        .flat()
-        .find((entry) => entry.contentType === 'browser' && entry.entityId === workspaceId)
+      const item = get().unifiedTabsByWorktree[workspace.worktreeId]?.find(
+        (entry) => entry.contentType === 'browser' && entry.entityId === workspaceId
+      )
       if (item) {
         get().setTabLabel(item.id, workspace.title)
       }

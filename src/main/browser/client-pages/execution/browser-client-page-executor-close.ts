@@ -1,12 +1,12 @@
 import type { BrowserClientPageCommandExecutorDependencies } from './browser-client-page-command-executor-dependencies'
-import type { BrowserClientPageRendererIdentity } from '../../../../shared/browser/client-hosting/browser-client-page-renderer-protocol'
+import type { BrowserClientPageRendererIdentity } from '#shared/browser/client-hosting/browser-client-page-renderer-protocol'
 import { cleanupRetainedBrowserClientPage } from '../lifecycle/browser-client-page-cleanup'
 import type { BrowserClientRetainedPage } from '../lifecycle/browser-client-page-retained-state'
 import type { BrowserClientUploadStaging } from '../../client-hosts/file-transfers/browser-client-upload-staging'
 import { forgetBrowserClientRetainedPage } from '../lifecycle/browser-client-page-retained-state'
 import type { BrowserClientProfileSwitches } from '../lifecycle/browser-client-page-profile-switch'
 
-export async function closeBrowserClientExecutorPages(input: {
+async function closeBrowserClientExecutorPages(input: {
   profileSwitches: Pick<BrowserClientProfileSwitches, 'retainedCleanups' | 'stagedPages'>
   creatingPages: ReadonlyMap<string, unknown>
   failedPages: ReadonlyMap<string, unknown>

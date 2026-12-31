@@ -14,7 +14,7 @@ import {
   SKILL_CLOUD_UNCODED_ERROR,
   SkillCloudRequestError
 } from '../../skills/cloud/skill-cloud-request-error'
-import { BOT_SHARE_ERRORS } from '../../../shared/bots/bot-share-errors'
+import { BOT_SHARE_ERRORS } from '../../../shared/bots/sharing/bot-share-errors'
 import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
 
 const ID_PATTERN = /^[A-Za-z0-9_-]{1,128}$/

@@ -7,17 +7,17 @@ import { createCodexDispatchEchoes } from '../../../../codex/structured/turns/co
 import { createCodexTurnOpenWaits } from '../../../../codex/structured/turns/codex-structured-turn-open-wait'
 import { CodexAppServerRequestError } from '../../../../codex/app-server/codex-app-server-request-error'
 import { afterEach, expect, it, vi } from 'vitest'
-import type { AgentJournalMessageItem } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
-import { queueBatchAttempt } from '../../../../../shared/agent-session/view/structured-agent-session-queue-batch'
+import type { AgentJournalMessageItem } from '#shared/agent-session/journal/agent-session-journal-types'
+import { queueBatchAttempt } from '#shared/agent-session/view/structured-agent-session-queue-batch'
 import { batchRequest, openBatchTurn } from './structured-agent-session-queue-batch.test-fixture'
 import { withTestAgentSessionDatabase } from '../../../../runtime/agent-session/records/agent-session-record-store-persistence.test-fixture'
-import { agentSessionFailureFact } from '../../../../../shared/agent-session/failures/agent-session-failure'
-import { agentSessionFailureWords } from '../../../../../shared/agent-session/failures/agent-session-failure-words'
-import { typedOnAnotherDevice } from '../../../../bots/bot-typed-in-orca'
+import { agentSessionFailureFact } from '#shared/agent-session/failures/agent-session-failure'
+import { agentSessionFailureWords } from '#shared/agent-session/failures/agent-session-failure-words'
+import { typedOnAnotherDevice } from '../../../../bots/turns/bot-typed-in-orca'
 import {
   QUEUE_BATCH_BLOCK_COPY,
   type AgentSessionQueueBatch
-} from '../../../../../shared/agent-session/requests/agent-session-queued-message-wire'
+} from '#shared/agent-session/requests/agent-session-queued-message-wire'
 import {
   HOST_TEST_SESSION as SESSION,
   hostTestMessage,
@@ -130,14 +130,16 @@ it('admits all 51 published cards once and preserves byte-for-byte text order', 
 
 it.each(['idle', 'live'])('%s restores rejected cards in order for retry', async (mode) => {
   const image = { type: 'image-ref' as const, path: '/fixture/picture.png' }
+  const secondImage = { type: 'image-ref' as const, path: '/fixture/second.png' }
   const skill = { name: 'review', path: '/fixture/review/SKILL.md' }
   const finish = await seedQueue([
     { ...hostTestMessage(''), blocks: [image] },
     {
       ...hostTestMessage(''),
       blocks: [
-        { type: 'text', text: 'check' },
-        { type: 'text', text: 'this with $review' }
+        { type: 'text', text: 'check [Image #1]' },
+        { type: 'text', text: 'this with $review' },
+        secondImage
       ],
       typedBy: {
         by: 'device',
@@ -171,7 +173,11 @@ it.each(['idle', 'live'])('%s restores rejected cards in order for retry', async
     blocks: [
       { type: 'text', text: 'Queued 1\n\n' },
       image,
-      { type: 'text', text: '\n\n---\n\nQueued 2 (from Jamie)\n\ncheck\nthis with $review' }
+      {
+        type: 'text',
+        text: '\n\n---\n\nQueued 2 (from Jamie)\n\ncheck [Image #2]\nthis with $review'
+      },
+      secondImage
     ],
     skills: [skill]
   })

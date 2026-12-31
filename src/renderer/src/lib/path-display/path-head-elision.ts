@@ -1,7 +1,7 @@
-import type { MatchRange } from '../../../../shared/palette-match/normalized-text'
-import { isWindowsAbsolutePathLike } from '../../../../shared/file-access/cross-platform-path'
+import type { MatchRange } from '#shared/palette-match/normalized-text'
+import { isWindowsAbsolutePathLike } from '#shared/file-access/cross-platform-path'
 
-export type PathHeadElisionSplit = {
+type PathHeadElisionSplit = {
   head: string
   tail: string
   tailRanges: readonly MatchRange[]

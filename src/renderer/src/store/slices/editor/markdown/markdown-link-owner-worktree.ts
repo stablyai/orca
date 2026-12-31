@@ -1,5 +1,5 @@
-import { relativePathInsideRoot } from '../../../../../../shared/file-access/cross-platform-path'
-import { isLocalExecutionHost } from '../../../../../../shared/execution-host/execution-host'
+import { relativePathInsideRoot } from '#shared/file-access/cross-platform-path'
+import { isLocalExecutionHost } from '#shared/execution-host/execution-host'
 import { findMarkdownPreviewTargetWorktree } from '@/components/editor/markdown-preview/links/markdown-preview-source-routing'
 import { getResolvedExecutionHostIdForWorktree } from '@/lib/workspace/ownership/resolved-worktree-execution-host'
 import { isWorkspaceOwnedByThisWindow } from '@/lib/workspace/ownership/window-ownership-client'

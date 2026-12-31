@@ -1,8 +1,8 @@
 import type {
   CrashReportBreadcrumbData,
   CrashReportDetailValue
-} from '../../../shared/crash-reporting/crash-reporting'
-import { errorMessage } from '../../../shared/errors/error-message'
+} from '#shared/crash-reporting/crash-reporting'
+import { errorMessage } from '#shared/errors/error-message'
 import {
   recordCoalescedDurableCrashBreadcrumb,
   recordDurableCrashBreadcrumb

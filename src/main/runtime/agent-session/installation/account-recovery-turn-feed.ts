@@ -14,7 +14,10 @@ import {
   roomReadingAt
 } from '../../../../shared/settings/account-fallback-cooldowns'
 import type { AutomaticAccountSwitchProvider } from '../../../../shared/settings/host-owned-settings'
-import { CLAUDE_NON_SUBSCRIPTION_ENV } from '../../../claude/structured/lifecycle/claude-structured-acquisition-message'
+import {
+  CLAUDE_NON_SUBSCRIPTION_ENV,
+  isNonSubscriptionEnvInUse
+} from '../../../claude/structured/lifecycle/claude-structured-acquisition-message'
 import type { RateLimitService } from '../../../rate-limits/service/rate-limit-service'
 import type { StructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-host'
 type Cooldowns = Partial<Pick<GlobalSettings, 'accountCooldowns' | 'accountFallbackCooldowns'>>
@@ -56,11 +59,11 @@ export function createHostAccountRecovery(
       return at !== undefined && (noteRecovered(p, keys[0], at), true)
     },
     activeCooldownKeys: (p: AutomaticAccountSwitchProvider, now: number) =>
-      activeCooldownKeys(settings(), p, obs, now),
+      activeCooldownKeys(settings(), p, rateLimitsSource?.usageRateLimits(), now),
     readCooldowns: (p: string, now: number) =>
-      p === 'claude' || p === 'codex'
-        ? effectiveProviderCooldowns(settings(), p, obs, now)
-        : p === 'antigravity' || p === 'devin' || p === 'opencode'
+      p === 'claude' || p === 'codex' || p === 'antigravity'
+        ? effectiveProviderCooldowns(settings(), p, rateLimitsSource?.usageRateLimits(), now)
+        : p === 'devin' || p === 'opencode'
           ? settings().accountCooldowns?.[p]
           : undefined,
     options: {
@@ -69,7 +72,9 @@ export function createHostAccountRecovery(
         const env = p === 'claude' ? launchEnv(p) : undefined
         return Boolean(
           env &&
-          CLAUDE_NON_SUBSCRIPTION_ENV.some((n) => (n in env ? env[n] : process.env[n])?.trim())
+          CLAUDE_NON_SUBSCRIPTION_ENV.some((n) =>
+            isNonSubscriptionEnvInUse(n, n in env ? env[n] : process.env[n])
+          )
         )
       },
       rateLimitsSource
