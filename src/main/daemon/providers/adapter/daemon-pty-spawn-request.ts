@@ -31,6 +31,7 @@ import type { DaemonClient } from '../../transport/client/daemon-client'
 import type { PtySpawnOptions } from '../../../providers/pty/provider-contract'
 import { resolveSafePtyDefaultCwd } from '../../../providers/working-directory/default-cwd'
 import { isMissingWorkingDirectoryError } from '../../../providers/working-directory/validation'
+import { envToDeleteForOrcaVirtualDisplay } from '#shared/agent-launch/startup/parent-agent-session-env'
 import { resolveWindowsHostShellRequestAsync } from '../../../pty/shell-startup/windows-host-shell-request'
 
 /** A daemon kept running across an update trusts `interactive` even for a claimed resume. */
@@ -106,7 +107,9 @@ export class DaemonPtySpawnRequest {
         ...(!context.attachOnly && !context.restoreInfo && opts.cell ? { cell: opts.cell } : {}),
         cwd: context.effectiveCwd,
         env: opts.env,
-        envToDelete: opts.envToDelete,
+        envToDelete: context.attachOnly
+          ? opts.envToDelete
+          : envToDeleteForOrcaVirtualDisplay(opts.envToDelete, opts.env),
         command: context.attachOnly ? undefined : opts.command,
         ...(!context.attachOnly && opts.startupNotice ? { startupNotice: opts.startupNotice } : {}),
         startupCommandDelivery: context.attachOnly ? undefined : opts.startupCommandDelivery,
