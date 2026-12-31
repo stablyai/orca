@@ -118,7 +118,7 @@ export function answersTeammateViewHere(selector: string): boolean {
   return isTeammateViewSelector(selector) && resolveView(selector, true) !== null
 }
 
-/** Refused as a call naming an unknown person is today. */
+/** The same refusal as for a call that names an unknown person. */
 export function refusal(id: string): RuntimeRpcResponse<unknown> {
   return mapRuntimeError(
     id,

@@ -609,6 +609,36 @@ it('leaves another window’s paired sign-in alone when an idle window closes', 
   expect(rpc).not.toHaveBeenCalled()
 })
 
+it('cancels on the host only a sign-in it was asked to begin', async () => {
+  const sent = (): unknown[] => rpc.mock.calls.map(([, method]) => method)
+  const answers: ((status: unknown) => void)[] = []
+  const pressWhileChecking = (): Promise<void> => {
+    readStatus.mockImplementation(() => new Promise((resolve) => void answers.push(resolve)))
+    return startConnectorConnect(bot.hostId, 'github', { bot, destination: 'regular' })
+  }
+  cancelConnectorConnect(bot.hostId, 'github')
+  rpc.mockClear()
+  const early = pressWhileChecking()
+  cancelConnectorConnect(bot.hostId, 'github')
+  expect(sent()).toEqual([])
+
+  capabilities([CONNECTOR_SIGN_IN_ON_PHONE_RUNTIME_CAPABILITY])
+  await startConnectorConnect(bot.hostId, 'github', { bot, destination: 'regular' })
+  rpc.mockClear()
+  // Pressed again: the first sign-in still runs on the host, so this cancel is for it.
+  const again = pressWhileChecking()
+  cancelConnectorConnect(bot.hostId, 'github')
+  expect(sent()).toEqual(['bots.connect.cancel'])
+
+  const ready = {
+    ...createCompatibleRuntimeStatusResponse('server').result,
+    capabilities: [CONNECTOR_SIGN_IN_ON_PHONE_RUNTIME_CAPABILITY]
+  }
+  answers.forEach((answer) => answer(ready))
+  await Promise.all([early, again])
+  expect(sent()).toEqual(['bots.connect.cancel'])
+})
+
 it('ends a sign-in cancelled before the computer had begun it, and opens no page for it', async () => {
   const started = Promise.withResolvers<object>()
   const ended: unknown[] = []
