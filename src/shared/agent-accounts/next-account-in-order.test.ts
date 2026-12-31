@@ -167,6 +167,39 @@ describe('evaluatePayerDemand soft usage caps', () => {
       })
     ).toBe(true)
   })
+
+  it('uses the same Claude window scope for soft-cap crossing and ordinary candidate evaluation', () => {
+    const softCap = { weeklyPercent: 50 }
+    const fableOnlyHigh = reading(
+      'claude',
+      { session: { usedPercent: 10 }, weekly: { usedPercent: 20 } },
+      {
+        fableWeekly: {
+          usedPercent: 60,
+          windowMinutes: 10_080,
+          resetsAt: NOW + 24 * HOUR,
+          resetDescription: null
+        }
+      }
+    )
+    const ordinaryDemand = { provider: 'claude' as const, scope: 'ordinary' as const }
+    const ordinaryVerdict = evaluatePayerDemand(ordinaryDemand, fableOnlyHigh, NOW, {
+      staleMs: STALE_MS,
+      softCap
+    })
+    // Ordinary proactive checks must not trigger on fableWeekly when candidate selection ignores it.
+    expect(ordinaryVerdict.status).toBe('room')
+    expect(hasCrossedSoftUsageCap(fableOnlyHigh, softCap, NOW, { staleMs: STALE_MS })).toBe(false)
+
+    // When evaluated under fable demand, both trigger and candidate checks treat it as soft-capped.
+    const fableDemand = { provider: 'claude' as const, scope: 'fable' as const }
+    const fableVerdict = evaluatePayerDemand(fableDemand, fableOnlyHigh, NOW, {
+      staleMs: STALE_MS,
+      softCap
+    })
+    expect(fableVerdict.status).toBe('spent')
+    expect(fableVerdict.softCapped).toBe(true)
+  })
 })
 
 describe('soft usage caps validation and normalization', () => {

@@ -54,6 +54,7 @@ export async function initializeMainProcessAccountServices(
   core.codexAccounts = services.codexAccounts
   core.claudeRuntimeAuth = services.claudeRuntimeAuth
   core.claudeAccounts = services.claudeAccounts
+  core.checkProactiveSoftCapSwitch = services.checkProactiveSoftCapSwitch
   core.orcaAccount = createDesktopOrcaAccountService(openExternal)
   const orcaAccount = core.orcaAccount
   // A paired client may sign this host in too; the desktop keeps its own window sign-in.

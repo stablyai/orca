@@ -82,6 +82,7 @@ export const ACCOUNT_COMMAND_SPECS: CommandSpec[] = [
     usage:
       'orca account cap [--agent claude|codex|opencode|devin|muse|antigravity] [--account <id|email|label>] [--session <1-99|off>] [--weekly <1-99|off>] [--clear] [--json]',
     allowedFlags: [...LOCAL_COMMAND_FLAGS, 'agent', 'account', 'session', 'weekly', 'clear'],
+    booleanFlags: ['clear'],
     notes: [
       'Without --session, --weekly, or --clear, lists configured soft usage caps (default is disabled / 100%).',
       'Pass --session <1-99|off> and/or --weekly <1-99|off> with --agent and --account to set or clear individual window caps, or --clear to remove all caps for that account.',

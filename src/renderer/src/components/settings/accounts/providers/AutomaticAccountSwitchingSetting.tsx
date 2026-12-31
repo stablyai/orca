@@ -2,6 +2,7 @@ import type { HostSettingsReply } from '#shared/rpc-contract/client-ui/client-se
 import { useEffect, useId, useMemo, useRef, useState, useTransition } from 'react'
 import { toast } from 'sonner'
 import { useTranslate } from '@/i18n/use-translate'
+import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { indexPausedAccounts } from '@/runtime/provider-accounts/observations/owner-accounts-stream'
 import { onAutomaticAccountSwitchChanged } from '@/app-shell/ipc-events/runtime-events/runtime-client-events'
 import { errorMessage } from '#shared/errors/error-message'
@@ -174,21 +175,33 @@ export function useAutomaticAccountSwitching({
             id: string,
             cap: AccountSoftUsageCap | null
           ) => {
-            const nextProviderCaps = withAccountSoftUsageCap(softCapsValue[provider], id, cap)
-            const nextMap: SoftUsageCaps = { ...softCapsValue, [provider]: nextProviderCaps }
-            const patch = { softUsageCaps: { [provider]: nextProviderCaps } }
+            const rpcTarget = owner
+              ? ({ kind: 'environment', environmentId: owner } as const)
+              : ({ kind: 'local' } as const)
+            const params =
+              cap === null
+                ? { provider, accountId: id, clear: true as const }
+                : {
+                    provider,
+                    accountId: id,
+                    sessionPercent: cap.sessionPercent ?? null,
+                    weeklyPercent: cap.weeklyPercent ?? null
+                  }
             if (owner) {
-              void update(patch, {
-                enabled,
-                pausedAccounts: pausedValue,
-                softUsageCaps: nextMap,
-                byProvider
-              })
+              void callRuntimeRpc(rpcTarget, 'accounts.setSoftUsageCap', params)
+                .then(() => {
+                  retry()
+                })
+                .catch((error) => {
+                  toast.error(updateFailedMessage, { description: errorMessage(error) })
+                })
               return
             }
+            const nextProviderCaps = withAccountSoftUsageCap(softCapsValue[provider], id, cap)
+            const nextMap: SoftUsageCaps = { ...softCapsValue, [provider]: nextProviderCaps }
             const generation = ++localCapsGenerationRef.current
             setLocalPendingCaps(nextMap)
-            void Promise.resolve(updateSettingsOrThrow(patch))
+            void callRuntimeRpc(rpcTarget, 'accounts.setSoftUsageCap', params)
               .catch((error) => {
                 toast.error(updateFailedMessage, { description: errorMessage(error) })
               })

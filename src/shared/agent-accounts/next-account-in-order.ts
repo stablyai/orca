@@ -155,11 +155,23 @@ export function windowSoftCapThreshold(
 }
 const hasAnySoftCap = (cap: AccountSoftUsageCap | undefined): boolean =>
   cap !== undefined && (cap.sessionPercent !== undefined || cap.weeklyPercent !== undefined)
+const defaultSoftCapDemand = (provider: ProviderRateLimits['provider']): Demand =>
+  provider === 'antigravity'
+    ? { provider: 'antigravity', scope: 'all' }
+    : provider === 'claude'
+      ? { provider: 'claude', scope: 'ordinary' }
+      : { provider: 'codex', scope: 'all' }
+
 export function hasCrossedSoftUsageCap(
   r: Reading,
   cap: AccountSoftUsageCap | undefined,
   now: number,
-  o?: { staleMs?: number; auth?: { lastAuthenticatedAt: number }; retainStale?: boolean }
+  o?: {
+    staleMs?: number
+    auth?: { lastAuthenticatedAt: number }
+    retainStale?: boolean
+    demand?: Demand
+  }
 ): boolean {
   if (!hasAnySoftCap(cap) || r?.status !== 'ok') {
     return false
@@ -174,10 +186,8 @@ export function hasCrossedSoftUsageCap(
   if (!fresh && (o?.retainStale === false || !sameGen)) {
     return false
   }
-  const windows =
-    ok.provider === 'antigravity'
-      ? (ok.buckets ?? [])
-      : [ok.session, ok.weekly, ok.monthly, ok.fableWeekly]
+  // Use the same window scope as candidate selection so a trigger cannot pick an equally capped account.
+  const windows = demandWins(ok, o?.demand ?? defaultSoftCapDemand(ok.provider))
   return windows.some((w) => {
     if (!w) {
       return false

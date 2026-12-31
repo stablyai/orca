@@ -146,7 +146,7 @@ export function readAccountSoftUsageCap(
   return normalizeAccountSoftUsageCap(providerCaps[accountId])
 }
 
-export function sameAccountSoftUsageCap(
+function sameAccountSoftUsageCap(
   left: AccountSoftUsageCap | undefined,
   right: AccountSoftUsageCap | undefined
 ): boolean {

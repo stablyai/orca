@@ -1,4 +1,5 @@
 import { isAutomaticSwitchingOn } from '#shared/settings/automatic-account-switching'
+import { automaticAccountSwitchAfter } from '#shared/settings/host-owned-settings'
 import { withTimeoutResult } from '#shared/concurrency/promise-timeout-fallback'
 import { evaluatePayerDemand } from '#shared/agent-accounts/next-account-in-order'
 import { hostCooldownPayer } from '#shared/agent-accounts/account-cooldown-codec'
@@ -62,7 +63,13 @@ export function isCodexHostAccountBlocked(args: {
     : null
   const cd = effectiveProviderCooldowns(settings, 'codex', observations, now)
   const payers = [hostCooldownPayer('codex', accountId)]
-  const softCap = readAccountSoftUsageCap(settings, 'codex', accountId)
+  // Respect a newer manual-pick floor (or disabled auto-switching) for soft caps while keeping hard limits strict.
+  const applySoftCap =
+    isAutomaticSwitchingOn(settings, 'codex') &&
+    (accountId !== hostSelectionId('codex', settings) ||
+      !latest ||
+      latest.updatedAt > automaticAccountSwitchAfter(settings, 'codex'))
+  const softCap = applySoftCap ? readAccountSoftUsageCap(settings, 'codex', accountId) : undefined
   const opts = {
     payers,
     cd,

@@ -40,12 +40,10 @@ function formatSoftUsageCapSummary(
 export function AccountSoftUsageCapTag({
   cap,
   reading,
-  onEdit,
   t = translate
 }: {
   cap: AccountSoftUsageCap | undefined
   reading: ProviderRateLimits | null | undefined
-  onEdit?: () => void
   t?: Translate
 }): React.JSX.Element | null {
   const summary = formatSoftUsageCapSummary(cap, t)
@@ -60,42 +58,17 @@ export function AccountSoftUsageCapTag({
     ? t('accounts.softCap.atCapTooltip', 'Reached soft usage cap ({{summary}})', { summary })
     : t('accounts.softCap.capTooltip', 'Soft usage cap: {{summary}}', { summary })
 
-  const badge = (
-    <Badge
-      variant={atCap ? 'compactWarning' : 'accountRuntimeTag'}
-      className={atCap ? 'h-4 shrink-0' : 'shrink-0'}
-    >
-      <span className="truncate">{label}</span>
-    </Badge>
-  )
-
-  if (!onEdit) {
-    return (
-      <Tooltip>
-        <TooltipTrigger asChild>
-          <span className="inline-flex shrink-0">{badge}</span>
-        </TooltipTrigger>
-        <TooltipContent side="top" sideOffset={4}>
-          {tooltipText}
-        </TooltipContent>
-      </Tooltip>
-    )
-  }
-
   return (
     <Tooltip>
       <TooltipTrigger asChild>
-        <button
-          type="button"
-          className="inline-flex shrink-0 cursor-pointer rounded focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
-          aria-label={tooltipText}
-          onClick={(event) => {
-            event.stopPropagation()
-            onEdit()
-          }}
-        >
-          {badge}
-        </button>
+        <span className="inline-flex shrink-0">
+          <Badge
+            variant={atCap ? 'compactWarning' : 'accountRuntimeTag'}
+            className={atCap ? 'h-4 shrink-0' : 'shrink-0'}
+          >
+            <span className="truncate">{label}</span>
+          </Badge>
+        </span>
       </TooltipTrigger>
       <TooltipContent side="top" sideOffset={4}>
         {tooltipText}
@@ -159,7 +132,7 @@ export function buildAccountRowSoftCapControls({
     runtime === 'wsl' || cap ? (
       <>
         {runtime === 'wsl' ? <AccountCardTag>{runtimeLabel}</AccountCardTag> : null}
-        <AccountSoftUsageCapTag cap={cap} reading={reading} t={t} onEdit={openEdit} />
+        <AccountSoftUsageCapTag cap={cap} reading={reading} t={t} />
       </>
     ) : undefined
   const menu = openEdit ? { hasCap: cap !== undefined, disabled, onEdit: openEdit } : undefined

@@ -6,21 +6,54 @@ import type { CodexAccountService } from '../../codex-accounts/service'
 import type { CodexRuntimeHomeService } from '../../codex-accounts/runtime-home-service'
 import type { ClaudeAccountService } from '../../claude-accounts/service'
 import type { ClaudeRuntimeAuthService } from '../../claude-accounts/runtime-auth-service'
+import {
+  claudeStateFileAsync,
+  isSameClaudeLogin,
+  readClaudeFolderLoginAsync
+} from '../../claude-accounts/sign-in/claude-account-folder'
 import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { createProactiveSoftCapSwitcher } from './proactive-soft-cap-switch'
 import { hostSelectionId } from './host-account-mutation-queue'
 
-async function resolveProviderHostHome(
+export async function resolveProviderHostHome(
   provider: OrderedAccountProvider,
-  store: Store,
-  claudeRuntimeAuth: ClaudeRuntimeAuthService,
-  codexRuntimeHome: CodexRuntimeHomeService
+  store: Pick<Store, 'getSettings'>,
+  claudeRuntimeAuth: {
+    router: Pick<
+      ClaudeRuntimeAuthService['router'],
+      'userHome' | 'accountHome' | 'systemDefaultHome' | 'systemDefaultLoginAsync'
+    >
+  },
+  codexRuntimeHome: Pick<
+    CodexRuntimeHomeService,
+    'resolveSelectedHostAccountCodexHomePathForResumeAsync'
+  >
 ): Promise<AgentSessionAccountHome | null> {
-  if (provider === 'claude') {
-    const dir = claudeRuntimeAuth.getRuntimeConfigDir({ runtime: 'host' })
-    return dir ? { variable: 'CLAUDE_CONFIG_DIR', path: dir } : null
-  }
   const settings = store.getSettings()
+  if (provider === 'claude') {
+    const activeId = hostSelectionId('claude', settings)
+    const { router } = claudeRuntimeAuth
+    const account = activeId
+      ? settings.claudeManagedAccounts.find((entry) => entry.id === activeId)
+      : undefined
+    if (!account) {
+      return { variable: 'CLAUDE_CONFIG_DIR', path: router.systemDefaultHome() }
+    }
+    // Use the selected profile's effective launch home rather than personal ~/.claude so billing checks match launch.
+    const profileHome = router.accountHome(account.id)
+    const profileLogin = await readClaudeFolderLoginAsync(
+      await claudeStateFileAsync(profileHome, router.userHome)
+    )
+    if (profileLogin) {
+      return { variable: 'CLAUDE_CONFIG_DIR', path: profileHome }
+    }
+    const systemLogin = await router.systemDefaultLoginAsync()
+    const covered = Boolean(systemLogin && isSameClaudeLogin(account, systemLogin))
+    return {
+      variable: 'CLAUDE_CONFIG_DIR',
+      path: covered ? router.systemDefaultHome() : profileHome
+    }
+  }
   const activeId = hostSelectionId('codex', settings)
   const account = activeId
     ? settings.codexManagedAccounts.find((entry) => entry.id === activeId)

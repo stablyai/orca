@@ -28665,7 +28665,7 @@
       "capTooltip": "Límite flexible de uso: {{summary}}",
       "clear": "Quitar límite",
       "detailsLine": "Límite flexible de uso: {{summary}}",
-      "dialogDescription": "Cambiar fuera de {{account}} cuando el uso alcance un umbral (1–99 %). Déjalo vacío para usar el límite predeterminado del 100 %.",
+      "dialogDescription": "Cambiar de {{account}} a otra cuenta cuando el uso alcance un umbral (1–99 %). Déjalo vacío para usar el límite predeterminado del 100 %.",
       "dialogTitle": "Límite flexible de uso",
       "invalidPercent": "Introduce un porcentaje entero entre 1 y 99, o déjalo vacío para 100 %.",
       "menuAction": "Límite flexible de uso…",
@@ -28675,7 +28675,8 @@
       "summaryBoth": "5h {{session}}% · Semanal {{weekly}}%",
       "summarySession": "5h {{session}}%",
       "summaryWeekly": "Semanal {{weekly}}%",
-      "weeklyLabel": "Límite semanal (%)"
+      "weeklyLabel": "Límite semanal (%)",
+      "unavailableError": "Activa el cambio automático de cuentas para guardar límites flexibles de uso."
     }
   },
   "osDocumentOpen": {

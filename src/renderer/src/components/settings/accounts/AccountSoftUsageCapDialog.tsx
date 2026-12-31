@@ -35,12 +35,14 @@ function parsePercentField(raw: string): { valid: boolean; value: number | undef
 
 function AccountSoftUsageCapForm({
   target,
+  saveUnavailable,
   onClose,
   onSave
 }: {
   target: SoftUsageCapTarget
+  saveUnavailable: boolean
   onClose: () => void
-  onSave: (cap: AccountSoftUsageCap | null) => void
+  onSave: (cap: AccountSoftUsageCap | null) => boolean
 }): React.JSX.Element {
   const t = useTranslate()
   const sessionId = useId()
@@ -60,20 +62,26 @@ function AccountSoftUsageCapForm({
     'accounts.softCap.invalidPercent',
     'Enter a whole percentage between 1 and 99, or leave blank for 100%.'
   )
+  const unavailableMessage = t(
+    'accounts.softCap.unavailableError',
+    'Turn on automatic account switching to save soft usage caps.'
+  )
 
   const handleSubmit = (event: React.FormEvent<HTMLFormElement>): void => {
     event.preventDefault()
-    if (hasError) {
+    if (hasError || saveUnavailable) {
       return
     }
     const nextCap: AccountSoftUsageCap = {
       ...(sessionParsed.value !== undefined ? { sessionPercent: sessionParsed.value } : {}),
       ...(weeklyParsed.value !== undefined ? { weeklyPercent: weeklyParsed.value } : {})
     }
-    onSave(
+    const saved = onSave(
       nextCap.sessionPercent !== undefined || nextCap.weeklyPercent !== undefined ? nextCap : null
     )
-    onClose()
+    if (saved) {
+      onClose()
+    }
   }
 
   return (
@@ -129,6 +137,10 @@ function AccountSoftUsageCapForm({
           <p role="alert" className="text-xs text-destructive">
             {invalidMessage}
           </p>
+        ) : saveUnavailable ? (
+          <p role="alert" className="text-xs text-destructive">
+            {unavailableMessage}
+          </p>
         ) : null}
       </div>
       <DialogFooter className="sm:justify-between">
@@ -137,9 +149,11 @@ function AccountSoftUsageCapForm({
             <Button
               type="button"
               variant="ghost"
+              disabled={saveUnavailable}
               onClick={() => {
-                onSave(null)
-                onClose()
+                if (!saveUnavailable && onSave(null)) {
+                  onClose()
+                }
               }}
             >
               {t('accounts.softCap.clear', 'Clear cap')}
@@ -150,7 +164,7 @@ function AccountSoftUsageCapForm({
           <Button type="button" variant="ghost" onClick={onClose}>
             {t('accounts.softCap.cancel', 'Cancel')}
           </Button>
-          <Button type="submit" disabled={hasError}>
+          <Button type="submit" disabled={hasError || saveUnavailable}>
             {t('accounts.softCap.save', 'Save')}
           </Button>
         </div>
@@ -178,12 +192,14 @@ export function useSoftUsageCapDialogState(accountOwnerKey: string): {
 
 export function AccountSoftUsageCapDialog({
   target,
+  saveUnavailable = false,
   onClose,
   onSave
 }: {
   target: SoftUsageCapTarget | null
+  saveUnavailable?: boolean
   onClose: () => void
-  onSave: (target: SoftUsageCapTarget, cap: AccountSoftUsageCap | null) => void
+  onSave: (target: SoftUsageCapTarget, cap: AccountSoftUsageCap | null) => boolean
 }): React.JSX.Element {
   return (
     <Dialog
@@ -199,6 +215,7 @@ export function AccountSoftUsageCapDialog({
           <AccountSoftUsageCapForm
             key={`${target.provider}:${target.id}:${target.cap?.sessionPercent ?? ''}:${target.cap?.weeklyPercent ?? ''}`}
             target={target}
+            saveUnavailable={saveUnavailable}
             onClose={onClose}
             onSave={(cap) => onSave(target, cap)}
           />

@@ -29159,7 +29159,8 @@
       "summaryBoth": "5小时 {{session}}% · 每周 {{weekly}}%",
       "summarySession": "5小时 {{session}}%",
       "summaryWeekly": "每周 {{weekly}}%",
-      "weeklyLabel": "每周上限 (%)"
+      "weeklyLabel": "每周上限 (%)",
+      "unavailableError": "请开启自动切换账号以保存软使用上限。"
     }
   },
   "osDocumentOpen": {

@@ -29456,7 +29456,8 @@
       "summaryBoth": "5h {{session}}% · Weekly {{weekly}}%",
       "summarySession": "5h {{session}}%",
       "summaryWeekly": "Weekly {{weekly}}%",
-      "weeklyLabel": "Weekly cap (%)"
+      "weeklyLabel": "Weekly cap (%)",
+      "unavailableError": "Turn on automatic account switching to save soft usage caps."
     }
   },
   "fileSearch": {

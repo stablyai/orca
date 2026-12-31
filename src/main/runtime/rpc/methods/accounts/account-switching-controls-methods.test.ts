@@ -90,7 +90,7 @@ describe('accounts soft-cap & pause RPC methods', () => {
       ).resolves.toMatchObject({ ok: false })
     }
 
-    // Mobile and plugin callers are blocked from mutating caps or paused state.
+    // Mobile, plugin, and paired CLI agent callers are blocked from mutating caps or paused state.
     await expect(
       dispatch(
         'accounts.setSoftUsageCap',
@@ -102,6 +102,49 @@ describe('accounts soft-cap & pause RPC methods', () => {
         }
       )
     ).resolves.toMatchObject({ ok: false })
+
+    await expect(
+      dispatch(
+        'accounts.setSoftUsageCap',
+        { provider: 'codex', accountId: 'acc-1', sessionPercent: 40 },
+        {
+          clientKind: 'runtime',
+          caller: { kind: 'paired-device', deviceId: 'dev-1', agent: true },
+          callerScope: { kind: 'runtime-paired', grants: [] },
+          pairedDeviceId: 'dev-1'
+        }
+      )
+    ).resolves.toMatchObject({ ok: false })
+
+    await expect(
+      dispatch(
+        'accounts.setPaused',
+        { provider: 'codex', accountId: 'acc-1', paused: true },
+        {
+          clientKind: 'runtime',
+          caller: { kind: 'paired-device', deviceId: 'dev-1', agent: true },
+          callerScope: { kind: 'runtime-paired', grants: [] },
+          pairedDeviceId: 'dev-1'
+        }
+      )
+    ).resolves.toMatchObject({ ok: false })
+
+    // Paired desktop human callers remain allowed to update soft caps.
+    await expect(
+      dispatch(
+        'accounts.setSoftUsageCap',
+        { provider: 'codex', accountId: 'acc-1', sessionPercent: 40 },
+        {
+          clientKind: 'runtime',
+          caller: { kind: 'paired-device', deviceId: 'desktop-1' },
+          callerScope: { kind: 'runtime-paired', grants: [] },
+          pairedDeviceId: 'desktop-1'
+        }
+      )
+    ).resolves.toMatchObject({
+      ok: true,
+      result: { cap: { sessionPercent: 40, weeklyPercent: 55 } }
+    })
 
     // Clear removes the cap completely.
     await expect(

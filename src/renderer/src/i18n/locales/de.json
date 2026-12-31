@@ -29426,7 +29426,8 @@
       "summaryBoth": "5h {{session}} % · Woche {{weekly}} %",
       "summarySession": "5h {{session}} %",
       "summaryWeekly": "Woche {{weekly}} %",
-      "weeklyLabel": "Wochenlimit (%)"
+      "weeklyLabel": "Wochenlimit (%)",
+      "unavailableError": "Aktiviere den automatischen Kontowechsel, um weiche Nutzungsgrenzen zu speichern."
     }
   },
   "fileSearch": {

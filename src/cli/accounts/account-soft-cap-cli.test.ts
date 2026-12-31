@@ -3,6 +3,10 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { RuntimeClient } from '../runtime/client'
+import { parseArgs, validateCommandAndFlags } from '../arguments/args'
+import { formatCommandHelp } from '../discovery/help'
+import { ACCOUNT_COMMAND_SPECS } from '../specs/account'
+import { COMPUTER_COMMAND_SPECS } from '../specs/computer'
 import { ACCOUNT_HANDLERS } from './account'
 
 let directory: string
@@ -158,5 +162,50 @@ describe('orca account cap / pause / unpause CLI handlers', () => {
       method: 'accounts.setPaused',
       params: { provider: 'codex', accountId: 'codex-1', paused: true }
     })
+  })
+
+  it('rejects --clear values as boolean flag errors and documents cap flags without altering computer --session', () => {
+    const commandPaths = ACCOUNT_COMMAND_SPECS.map((spec) => spec.path)
+
+    const withEquals = parseArgs(
+      ['account', 'cap', '--agent', 'codex', '--account', 'work@example.test', '--clear=true'],
+      commandPaths,
+      ACCOUNT_COMMAND_SPECS
+    )
+    expect(() => validateCommandAndFlags(ACCOUNT_COMMAND_SPECS, withEquals)).toThrow(
+      /--clear does not take a value/
+    )
+
+    const withOperand = parseArgs(
+      ['account', 'cap', '--agent', 'codex', '--account', 'work@example.test', '--clear', 'true'],
+      commandPaths,
+      ACCOUNT_COMMAND_SPECS
+    )
+    expect(() => validateCommandAndFlags(ACCOUNT_COMMAND_SPECS, withOperand)).toThrow(
+      /Unknown command/
+    )
+
+    const bareClear = parseArgs(
+      ['account', 'cap', '--agent', 'codex', '--account', 'work@example.test', '--clear'],
+      commandPaths,
+      ACCOUNT_COMMAND_SPECS
+    )
+    expect(() => validateCommandAndFlags(ACCOUNT_COMMAND_SPECS, bareClear)).not.toThrow()
+    expect(bareClear.flags.get('clear')).toBe(true)
+
+    const capSpec = ACCOUNT_COMMAND_SPECS.find(
+      (spec) => spec.path[0] === 'account' && spec.path[1] === 'cap'
+    )!
+    const capHelp = formatCommandHelp(capSpec)
+    expect(capHelp).toMatch(/--session <1-99\|off>.*5-hour/i)
+    expect(capHelp).toMatch(/--weekly <1-99\|off>.*Weekly/i)
+    expect(capHelp).toMatch(/--clear\s+Remove/i)
+
+    const computerWithSession = COMPUTER_COMMAND_SPECS.find((spec) =>
+      spec.allowedFlags.includes('session')
+    )!
+    expect(formatCommandHelp(computerWithSession)).toContain(
+      '--session <id>        Snapshot namespace for a related computer-use workflow'
+    )
   })
 })

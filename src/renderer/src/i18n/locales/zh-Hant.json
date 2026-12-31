@@ -29425,7 +29425,8 @@
       "summaryBoth": "5小時 {{session}}% · 每週 {{weekly}}%",
       "summarySession": "5小時 {{session}}%",
       "summaryWeekly": "每週 {{weekly}}%",
-      "weeklyLabel": "每週上限 (%)"
+      "weeklyLabel": "每週上限 (%)",
+      "unavailableError": "請開啟自動切換帳號以儲存軟使用上限。"
     }
   },
   "fileSearch": {

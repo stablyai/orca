@@ -29153,7 +29153,8 @@
       "summaryBoth": "5시간 {{session}}% · 주간 {{weekly}}%",
       "summarySession": "5시간 {{session}}%",
       "summaryWeekly": "주간 {{weekly}}%",
-      "weeklyLabel": "주간 상한 (%)"
+      "weeklyLabel": "주간 상한 (%)",
+      "unavailableError": "소프트 사용량 상한을 저장하려면 자동 계정 전환을 켜세요."
     }
   },
   "osDocumentOpen": {

@@ -1,5 +1,9 @@
 import { isAutomaticSwitchingOn } from '#shared/settings/automatic-account-switching'
-import { automaticHostPick } from '../../../providers/accounts/host-account-mutation-queue'
+import { automaticAccountSwitchAfter } from '#shared/settings/host-owned-settings'
+import {
+  automaticHostPick,
+  hostSelectionId
+} from '../../../providers/accounts/host-account-mutation-queue'
 import { usageLoginRefusedAt } from '#shared/agent-usage/rate-limits/usage-sign-out'
 import type { SwitchProvider } from '#shared/agent-accounts/usage-limited-switch'
 import { withTimeoutResult } from '#shared/concurrency/promise-timeout-fallback'
@@ -90,7 +94,16 @@ export function switchTargetHold(
       auth?: { lastAuthenticatedAt: number }
     ) => {
       const payers = [codec.hostCooldownPayer(provider, selected)]
-      const softCap = readAccountSoftUsageCap(s, provider, selected)
+      const floor = automaticAccountSwitchAfter(s, provider)
+      const skipSoftCap =
+        !isAutomaticSwitchingOn(s, provider) ||
+        (selected !== null &&
+          reading !== null &&
+          reading.updatedAt <= floor &&
+          (provider === 'antigravity' ||
+            (selected === hostSelectionId(provider, s) &&
+              automaticHostPick(provider, s) !== selected)))
+      const softCap = skipSoftCap ? undefined : readAccountSoftUsageCap(s, provider, selected)
       const o = {
         payers,
         cd,

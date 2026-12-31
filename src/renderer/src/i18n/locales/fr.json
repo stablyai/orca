@@ -29693,7 +29693,8 @@
       "summaryBoth": "5 h {{session}} % · Hebdo {{weekly}} %",
       "summarySession": "5 h {{session}} %",
       "summaryWeekly": "Hebdo {{weekly}} %",
-      "weeklyLabel": "Plafond hebdomadaire (%)"
+      "weeklyLabel": "Plafond hebdomadaire (%)",
+      "unavailableError": "Activez le changement automatique de compte pour enregistrer des seuils d’utilisation souples."
     }
   },
   "osDocumentOpen": {

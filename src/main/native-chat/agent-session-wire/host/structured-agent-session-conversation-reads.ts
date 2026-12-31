@@ -52,8 +52,42 @@ type ReadContext = {
   retireIdleChild?: StructuredAgentSessionIdleSweep['retireIdleChild']
   runtimeState: Pick<
     StructuredAgentSessionHostRuntimeState,
-    'startFlights' | 'currentEventSink' | 'hasDeliveryWork' | 'acquireAborts' | 'hasPendingIngress'
+    | 'startFlights'
+    | 'currentEventSink'
+    | 'hasDeliveryWork'
+    | 'hasDirectActivity'
+    | 'acquireAborts'
+    | 'hasPendingIngress'
   >
+}
+
+/** True while any session for `agent` has delivery, ingress, startup, or an open journal turn in flight. */
+export function hasActiveTurnForProvider(
+  agent: string,
+  state: {
+    runtimeState: {
+      hasDeliveryWork: (id: string) => boolean
+      hasDirectActivity: (id: string) => boolean
+      hasPendingIngress: (id: string) => boolean
+      startFlights: { startingSessionIds: () => readonly string[] }
+    }
+    sessions: ReadonlyMap<string, { child: { phase: string } | null }>
+    getProvider: (id: string) => string | undefined
+  }
+): boolean {
+  const { runtimeState, sessions, getProvider } = state
+  for (const [id, session] of sessions) {
+    if (
+      getProvider(id) === agent &&
+      (runtimeState.hasDeliveryWork(id) ||
+        runtimeState.hasDirectActivity(id) ||
+        runtimeState.hasPendingIngress(id) ||
+        session.child?.phase === 'starting')
+    ) {
+      return true
+    }
+  }
+  return runtimeState.startFlights.startingSessionIds().some((id) => getProvider(id) === agent)
 }
 
 /** Readers share the conversation owner; inventory never founds a journal or prepares a provider. */
@@ -252,22 +286,14 @@ export function createStructuredAgentSessionConversationReads(context: () => Rea
       const { runtimeState, sessions } = context()
       return runtimeState.startFlights.has(id) || sessions.get(id)?.child != null
     },
-    /** True while any conversation for `agent` has a turn/delivery or start in flight. */
+    /** True while any conversation for `agent` has an active turn, delivery, ingress, or start in flight. */
     hasActiveTurnForAgent: (agent: string): boolean => {
       const { runtimeState, sessions, deps } = context()
-      for (const [id, session] of sessions) {
-        if (
-          deps.store.getConversation(id)?.provider === agent &&
-          (runtimeState.hasDeliveryWork(id) ||
-            runtimeState.startFlights.has(id) ||
-            session.child?.phase === 'starting')
-        ) {
-          return true
-        }
-      }
-      return runtimeState.startFlights
-        .startingSessionIds()
-        .some((id) => deps.store.getConversation(id)?.provider === agent)
+      return hasActiveTurnForProvider(agent, {
+        runtimeState,
+        sessions,
+        getProvider: (id) => deps.store.getConversation(id)?.provider
+      })
     },
     /** Its Codex is writing an answer, which a steer would cut off. */
     writingAnswer: (id: string): boolean => liveCodex(id)?.writingAnswer === true,

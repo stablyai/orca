@@ -29975,7 +29975,7 @@
       "capTooltip": "Limite flexível de uso: {{summary}}",
       "clear": "Limpar limite",
       "detailsLine": "Limite flexível de uso: {{summary}}",
-      "dialogDescription": "Sair de {{account}} quando o uso atingir um limite (1–99%). Deixe em branco para usar o limite padrão de 100%.",
+      "dialogDescription": "Trocar de {{account}} para outra conta quando o uso atingir um limite (1–99%). Deixe em branco para usar o limite padrão de 100%.",
       "dialogTitle": "Limite flexível de uso",
       "invalidPercent": "Digite uma porcentagem inteira entre 1 e 99, ou deixe em branco para 100%.",
       "menuAction": "Limite flexível de uso…",
@@ -29985,7 +29985,8 @@
       "summaryBoth": "5h {{session}}% · Semanal {{weekly}}%",
       "summarySession": "5h {{session}}%",
       "summaryWeekly": "Semanal {{weekly}}%",
-      "weeklyLabel": "Limite semanal (%)"
+      "weeklyLabel": "Limite semanal (%)",
+      "unavailableError": "Ative a troca automática de contas para salvar limites flexíveis de uso."
     }
   },
   "fileSearch": {

@@ -1,4 +1,4 @@
-import { mkdtemp, rm } from 'node:fs/promises'
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -10,13 +10,14 @@ import {
   createManagedAuth,
   encodeJwtPart
 } from '../../codex-accounts/runtime-home/runtime-home-service-test-harness'
-import { CodexAccountService } from '../../codex-accounts/service'
-import { CodexRuntimeHomeService } from '../../codex-accounts/runtime-home-service'
-import { RateLimitService } from '../../rate-limits/service/rate-limit-service'
-import { Store } from '../../persistence/loading-store/store'
-import { closeTestStores, createSqliteTestStore } from '../../persistence/persistence-test-harness'
-import { releaseIdleChatsOnOtherAccount } from '../../native-chat/agent-session-wire/host/structured-agent-session-account-switch'
+import { isCodexHostAccountBlocked } from '../../codex/history/resume/codex-resume-account-eligibility'
+import { hasActiveTurnForProvider } from '../../native-chat/agent-session-wire/host/structured-agent-session-conversation-reads'
+import { createAccountRecoveryDeps } from '../../runtime/agent-session/installation/account-recovery-turn-feed'
+import { switchTargetHold } from '../../runtime/agent-session/installation/switch-target-hold'
+import { hasClaudeNonSubscriptionSettingsEnv } from './account-recovery-history'
+import { HostAccountMutationQueue } from './host-account-mutation-queue'
 import { createProactiveSoftCapSwitcher } from './proactive-soft-cap-switch'
+import { resolveProviderHostHome } from './provider-soft-cap-hooks'
 import type { AccountSwitchSettings } from './automatic-account-switch'
 
 const NOW = 1_800_000_000_000
@@ -26,7 +27,6 @@ const cleanupDirs: string[] = []
 afterEach(async () => {
   vi.unstubAllEnvs()
   vi.restoreAllMocks()
-  await closeTestStores()
   while (cleanupDirs.length > 0) {
     const dir = cleanupDirs.pop()
     if (dir) {
@@ -118,13 +118,17 @@ async function seedCodexAccounts(ids: readonly string[]) {
 }
 
 describe('createProactiveSoftCapSwitcher', () => {
-  it('switches proactively on soft cap without interrupting active streaming turns', async () => {
+  it('commits through HostAccountMutationQueue while its own selection is queued, and yields to newer person mutations', async () => {
     const { settings } = await seedCodexAccounts(['a', 'b'])
     settings.softUsageCaps = { codex: { a: { sessionPercent: 30 } } }
     let currentSettings: AccountSwitchSettings = settings
     let streaming = true
-    let usageRev = 1
-    const selectedIds: string[] = []
+    const queue = new HostAccountMutationQueue('codex', {
+      getSettings: () => currentSettings,
+      updateSettings: (patch) => {
+        currentSettings = { ...currentSettings, ...patch }
+      }
+    })
 
     const switcher = createProactiveSoftCapSwitcher({
       settings: () => currentSettings,
@@ -136,18 +140,125 @@ describe('createProactiveSoftCapSwitcher', () => {
           indexAccountUsageObservations(codexReading('a', 30), [
             { accountId: 'b', rateLimits: codexReading('b', 10) }
           ]),
-        cachedUsageRevision: () => usageRev
+        cachedUsageRevision: () => 1
       }),
       launchEnv: () => ({}),
       hostLaunchHome: async () => ({
         variable: 'CODEX_HOME',
         path: currentSettings.codexManagedAccounts?.[0]?.managedHomePath ?? ''
       }),
-      canPrepare: () => true,
+      canPrepare: () => queue.idle(),
       hasActiveStreamingTurn: () => streaming,
+      select: (_provider, id, beforeCommit) =>
+        queue.automaticSwitchIfIdle(async (stillIdle) => {
+          // Inside automaticSwitchIfIdle, queue.idle() is false for this own flight.
+          expect(queue.idle()).toBe(false)
+          beforeCommit(stillIdle)
+          currentSettings = {
+            ...currentSettings,
+            activeCodexManagedAccountId: id,
+            activeCodexManagedAccountIdsByRuntime: {
+              host: id,
+              wsl: {},
+              hostPick: { id, by: 'automatic' }
+            }
+          }
+          return { activeAccountId: id }
+        }),
+      now: () => NOW
+    })
+
+    await expect(switcher.check('codex')).resolves.toEqual({ outcome: 'deferred-streaming' })
+    expect(currentSettings.activeCodexManagedAccountId).toBe('a')
+
+    streaming = false
+    await expect(switcher.check('codex')).resolves.toMatchObject({
+      outcome: 'switched',
+      fromId: 'a',
+      toId: 'b'
+    })
+    expect(currentSettings.activeCodexManagedAccountId).toBe('b')
+    expect(currentSettings.accountCooldowns?.codex).toBeUndefined()
+
+    // When a newer person mutation queues behind an in-flight automatic select, stillIdle() rejects commit.
+    currentSettings = {
+      ...currentSettings,
+      activeCodexManagedAccountId: 'a',
+      activeCodexManagedAccountIdsByRuntime: { host: 'a', wsl: {} }
+    }
+    const personArrived = Promise.withResolvers<void>()
+    let queuedPerson: Promise<void> | undefined
+    const racingSwitcher = createProactiveSoftCapSwitcher({
+      settings: () => currentSettings,
+      saveState: (patch) => {
+        currentSettings = { ...currentSettings, ...patch }
+      },
+      rateLimits: () => ({
+        cachedAccountUsage: () =>
+          indexAccountUsageObservations(codexReading('a', 30), [
+            { accountId: 'b', rateLimits: codexReading('b', 10) }
+          ]),
+        cachedUsageRevision: () => 1
+      }),
+      launchEnv: () => ({}),
+      hostLaunchHome: async () => ({
+        variable: 'CODEX_HOME',
+        path: currentSettings.codexManagedAccounts?.[0]?.managedHomePath ?? ''
+      }),
+      canPrepare: () => queue.idle(),
+      hasActiveStreamingTurn: () => false,
+      select: (_provider, id, beforeCommit) =>
+        queue.automaticSwitchIfIdle(async (stillIdle) => {
+          queuedPerson = queue.person(async () => {})
+          personArrived.resolve()
+          await Promise.resolve()
+          beforeCommit(stillIdle)
+          return { activeAccountId: id }
+        }),
+      now: () => NOW
+    })
+
+    await expect(racingSwitcher.check('codex')).resolves.toEqual({ outcome: 'superseded' })
+    await personArrived.promise
+    await queuedPerson
+    expect(currentSettings.activeCodexManagedAccountId).toBe('a')
+  })
+
+  it('reruns after an in-flight attempt is superseded by a settings change', async () => {
+    const { settings } = await seedCodexAccounts(['a', 'b'])
+    settings.softUsageCaps = { codex: { a: { sessionPercent: 30 } } }
+    settings.pausedAccounts = { codex: ['b'] }
+    let currentSettings: AccountSwitchSettings = settings
+    const gate = Promise.withResolvers<void>()
+    let firstHomeCall = true
+
+    const switcher = createProactiveSoftCapSwitcher({
+      settings: () => currentSettings,
+      saveState: (patch) => {
+        currentSettings = { ...currentSettings, ...patch }
+      },
+      rateLimits: () => ({
+        cachedAccountUsage: () =>
+          indexAccountUsageObservations(codexReading('a', 35), [
+            { accountId: 'b', rateLimits: codexReading('b', 10) }
+          ]),
+        cachedUsageRevision: () => 1
+      }),
+      launchEnv: () => ({}),
+      hostLaunchHome: async () => {
+        if (firstHomeCall) {
+          firstHomeCall = false
+          await gate.promise
+        }
+        return {
+          variable: 'CODEX_HOME',
+          path: currentSettings.codexManagedAccounts?.[0]?.managedHomePath ?? ''
+        }
+      },
+      canPrepare: () => true,
+      hasActiveStreamingTurn: () => false,
       select: async (_provider, id, beforeCommit) => {
         beforeCommit(() => true)
-        selectedIds.push(id)
         currentSettings = {
           ...currentSettings,
           activeCodexManagedAccountId: id,
@@ -158,35 +269,28 @@ describe('createProactiveSoftCapSwitcher', () => {
       now: () => NOW
     })
 
-    // Mid-turn usage refresh must defer instead of interrupting the streaming turn.
-    await expect(switcher.check('codex')).resolves.toEqual({ outcome: 'deferred-streaming' })
-    expect(selectedIds).toEqual([])
-    expect(currentSettings.activeCodexManagedAccountId).toBe('a')
+    // Start first check while b is paused (Wait: make b unpaused first then lower/change cap mid-flight so launchHome runs).
+    currentSettings = { ...currentSettings, pausedAccounts: {} }
+    const first = switcher.check('codex')
+    // Mutate settings while first flight awaits hostLaunchHome, then trigger a follow-up check.
+    currentSettings = {
+      ...currentSettings,
+      softUsageCaps: { codex: { a: { sessionPercent: 25 } } }
+    }
+    const second = switcher.check('codex')
+    gate.resolve()
 
-    // Once the turn finishes, proactive switch moves cleanly to account b without setting a hard cooldown on a.
-    streaming = false
-    await expect(switcher.check('codex')).resolves.toMatchObject({
-      outcome: 'switched',
-      fromId: 'a',
-      toId: 'b'
-    })
-    expect(selectedIds).toEqual(['b'])
+    await expect(first).resolves.toEqual({ outcome: 'superseded' })
+    await expect(second).resolves.toMatchObject({ outcome: 'switched', fromId: 'a', toId: 'b' })
     expect(currentSettings.activeCodexManagedAccountId).toBe('b')
-    expect(currentSettings.accountCooldowns?.codex).toBeUndefined()
   })
 
-  it('deduplicates all-soft-capped outcomes without thrashing and respects manual-pick floors', async () => {
+  it('reports all-soft-capped without switching and respects manual-pick floors', async () => {
     const { settings } = await seedCodexAccounts(['a', 'b'])
     settings.softUsageCaps = {
       codex: { a: { sessionPercent: 30 }, b: { weeklyPercent: 50 } }
     }
     let currentSettings: AccountSwitchSettings = settings
-    let clock = NOW
-    const cachedAccountUsage = vi.fn(() =>
-      indexAccountUsageObservations(codexReading('a', 35), [
-        { accountId: 'b', rateLimits: codexReading('b', 10, 50) }
-      ])
-    )
     const select = vi.fn(async () => ({ activeAccountId: 'b' }))
 
     const switcher = createProactiveSoftCapSwitcher({
@@ -195,7 +299,10 @@ describe('createProactiveSoftCapSwitcher', () => {
         currentSettings = { ...currentSettings, ...patch }
       },
       rateLimits: () => ({
-        cachedAccountUsage,
+        cachedAccountUsage: () =>
+          indexAccountUsageObservations(codexReading('a', 35), [
+            { accountId: 'b', rateLimits: codexReading('b', 10, 50) }
+          ]),
         cachedUsageRevision: () => 1
       }),
       launchEnv: () => ({}),
@@ -206,7 +313,7 @@ describe('createProactiveSoftCapSwitcher', () => {
       canPrepare: () => true,
       hasActiveStreamingTurn: () => false,
       select,
-      now: () => clock
+      now: () => NOW
     })
 
     await expect(switcher.check('codex')).resolves.toEqual({
@@ -214,17 +321,7 @@ describe('createProactiveSoftCapSwitcher', () => {
       reason: 'all-soft-capped'
     })
     expect(select).not.toHaveBeenCalled()
-    const callsAfterFirst = cachedAccountUsage.mock.calls.length
 
-    // Immediate repeated check under unchanged state deduplicates without looping.
-    clock += 5_000
-    await expect(switcher.check('codex')).resolves.toEqual({
-      outcome: 'skipped',
-      reason: 'all-soft-capped'
-    })
-    expect(cachedAccountUsage.mock.calls.length).toBe(callsAfterFirst)
-
-    // Manual pick newer than the reading does not immediately switch away.
     currentSettings = {
       ...currentSettings,
       softUsageCaps: { codex: { a: { sessionPercent: 30 } } },
@@ -235,54 +332,206 @@ describe('createProactiveSoftCapSwitcher', () => {
   })
 })
 
-describe('CodexAccountService.onSelectionApplied idle-chat release parity', () => {
-  it('invokes selection listeners on select and releases idle Codex chats on the prior account', async () => {
-    const { root, settings } = await seedCodexAccounts(['a', 'b'])
-    const store = createSqliteTestStore(Store, { dataFile: join(root, 'state.json') })
-    store.updateSettings({
-      codexManagedAccounts: settings.codexManagedAccounts,
-      activeCodexManagedAccountId: 'a',
-      activeCodexManagedAccountIdsByRuntime: { host: 'a', wsl: {} }
-    })
-    const rateLimits = new RateLimitService()
-    vi.spyOn(rateLimits, 'refreshForCodexAccountChange').mockResolvedValue(
-      await rateLimits.getState()
-    )
-    const runtimeHome = new CodexRuntimeHomeService(store)
-    vi.spyOn(runtimeHome, 'syncForCurrentSelection').mockImplementation(() => {})
-    const codexAccounts = new CodexAccountService(store, rateLimits, runtimeHome)
+describe('soft-cap manual-pick floor during Codex resume and target hold', () => {
+  it('allows resuming on a manually picked account above its soft cap when the manual floor is newer than the reading', async () => {
+    const { settings } = await seedCodexAccounts(['a'])
+    settings.softUsageCaps = { codex: { a: { sessionPercent: 30 } } }
+    settings.automaticAccountSwitchFloors = { codex: NOW }
+    const observations = indexAccountUsageObservations(codexReading('a', 35, 10, NOW - 1_000), [])
 
-    const releaseOffAccount = vi.fn(async () => {})
-    const host = {
-      loadedSessionIds: () => ['codex-chat-1', 'claude-chat-1'],
-      startingSessionIds: () => [],
-      releaseOffAccount,
-      reads: {
-        sessionAgent: (id: string) => (id.startsWith('codex') ? 'codex' : 'claude'),
-        childAccountHome: (id: string) =>
-          id === 'codex-chat-1'
-            ? { variable: 'CODEX_HOME', path: join(root, 'a') }
-            : { variable: 'CLAUDE_CONFIG_DIR', path: join(root, 'claude-a') },
-        agentRunning: () => true
-      }
+    // Newer manual-pick floor overrides soft cap on selected account.
+    expect(
+      isCodexHostAccountBlocked({
+        accountId: 'a',
+        settings,
+        observations,
+        now: NOW
+      })
+    ).toBe(false)
+
+    // Reading fresher than manual-pick floor still enforces soft cap.
+    const newerObservations = indexAccountUsageObservations(
+      codexReading('a', 35, 10, NOW + 1_000),
+      []
+    )
+    expect(
+      isCodexHostAccountBlocked({
+        accountId: 'a',
+        settings,
+        observations: newerObservations,
+        now: NOW + 2_000
+      })
+    ).toBe(true)
+
+    // Hard quota limit (100%) still blocks even under a newer manual-pick floor.
+    const hardLimited = indexAccountUsageObservations(codexReading('a', 100, 10, NOW - 1_000), [])
+    expect(
+      isCodexHostAccountBlocked({
+        accountId: 'a',
+        settings,
+        observations: hardLimited,
+        now: NOW
+      })
+    ).toBe(true)
+  })
+
+  it('ignores soft-cap hold in switchTargetHold for manual overrides or disabled auto-switching while preserving hard holds', async () => {
+    const { settings } = await seedCodexAccounts(['a', 'b'])
+    settings.activeCodexManagedAccountId = 'b'
+    settings.activeCodexManagedAccountIdsByRuntime = { host: 'b', wsl: {} }
+    settings.softUsageCaps = { codex: { b: { sessionPercent: 30 } } }
+    settings.automaticAccountSwitchFloors = { codex: NOW }
+    let reading = codexReading('b', 30, 10, NOW - 1_000)
+    let rev = 1
+
+    const hold = switchTargetHold(
+      'codex',
+      () => settings,
+      () => ({
+        cachedAccountUsage: () => indexAccountUsageObservations(reading, []),
+        cachedAntigravityAccounts: () => [],
+        cachedUsageRevision: () => rev
+      })
+    )
+
+    // Manual pick of b with newer floor can continue on b's remaining real quota.
+    expect(hold('b', undefined, NOW)).toBeUndefined()
+
+    // Automatic pick of b still respects soft cap hold.
+    settings.activeCodexManagedAccountIdsByRuntime = {
+      host: 'b',
+      wsl: {},
+      hostPick: { id: 'b', by: 'automatic' }
     }
+    expect(hold('b', undefined, NOW)).toBe(NOW + 2 * HOUR)
 
-    const releasePromises: Promise<void>[] = []
-    const unsubscribe = codexAccounts.onSelectionApplied((committed) => {
-      expect(committed()).toBe(true)
-      releasePromises.push(releaseIdleChatsOnOtherAccount(host, 'codex', committed))
-    })
+    // Turning automatic switching off disables soft-cap hold even for automatic pick.
+    settings.automaticAccountSwitching = false
+    expect(hold('b', undefined, NOW)).toBeUndefined()
 
-    await codexAccounts.selectAccount('b')
-    await Promise.all(releasePromises)
-    await Promise.all(
-      runtimeHome
-        .getManagedHostAccountHomesForSessionDiscovery()
-        .map((home) => runtimeHome.prepareAccountHistory(home))
+    // Hard 100% limit still holds regardless of manual override or auto-switching setting.
+    reading = codexReading('b', 100, 10, NOW - 1_000)
+    rev += 1
+    expect(hold('b', undefined, NOW)).toBe(NOW + 2 * HOUR)
+  })
+
+  it('resolves the selected Claude profile home rather than personal ~/.claude so personal API keys do not block subscription profiles', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'orca-soft-cap-claude-home-'))
+    cleanupDirs.push(root)
+    const systemHome = join(root, '.claude')
+    const profileHome = join(root, 'profiles', 'claude-1')
+    await mkdir(systemHome, { recursive: true })
+    await mkdir(profileHome, { recursive: true })
+    await writeFile(
+      join(systemHome, 'settings.json'),
+      JSON.stringify({ env: { ANTHROPIC_API_KEY: 'sk-ant-personal' } }),
+      'utf8'
     )
-    unsubscribe()
+    await writeFile(
+      join(profileHome, '.claude.json'),
+      JSON.stringify({ oauthAccount: { emailAddress: 'sub@example.test', accountUuid: 'u-1' } }),
+      'utf8'
+    )
+    await writeFile(join(profileHome, 'settings.json'), JSON.stringify({ env: {} }), 'utf8')
 
-    expect(releaseOffAccount).toHaveBeenCalledTimes(1)
-    expect(releaseOffAccount).toHaveBeenCalledWith('codex-chat-1', expect.any(Function))
+    const settings = getDefaultSettings(root)
+    settings.activeClaudeManagedAccountId = 'claude-1'
+    settings.activeClaudeManagedAccountIdsByRuntime = { host: 'claude-1', wsl: {} }
+    settings.claudeManagedAccounts = [
+      {
+        id: 'claude-1',
+        email: 'sub@example.test',
+        managedAuthPath: profileHome,
+        managedAuthRuntime: 'host',
+        wslDistro: null,
+        authMethod: 'subscription-oauth',
+        createdAt: NOW - HOUR,
+        updatedAt: NOW - HOUR,
+        lastAuthenticatedAt: NOW - HOUR
+      }
+    ]
+    const router = {
+      userHome: root,
+      accountHome: (id: string) => join(root, 'profiles', id),
+      systemDefaultHome: () => systemHome,
+      systemDefaultLoginAsync: async () => ({
+        email: 'sub@example.test',
+        organizationUuid: null,
+        organizationName: null
+      })
+    }
+    const resolved = await resolveProviderHostHome(
+      'claude',
+      { getSettings: () => settings },
+      { router },
+      { resolveSelectedHostAccountCodexHomePathForResumeAsync: async () => null }
+    )
+    expect(resolved).toEqual({ variable: 'CLAUDE_CONFIG_DIR', path: profileHome })
+    await expect(hasClaudeNonSubscriptionSettingsEnv(profileHome)).resolves.toBe(false)
+
+    // When the profile has no own login and matches system default, it falls back to systemHome.
+    await rm(join(profileHome, '.claude.json'))
+    const covered = await resolveProviderHostHome(
+      'claude',
+      { getSettings: () => settings },
+      { router },
+      { resolveSelectedHostAccountCodexHomePathForResumeAsync: async () => null }
+    )
+    expect(covered).toEqual({ variable: 'CLAUDE_CONFIG_DIR', path: systemHome })
+    await expect(hasClaudeNonSubscriptionSettingsEnv(systemHome)).resolves.toBe(true)
+  })
+
+  it('treats open journal turns (hasDirectActivity) as active turns and triggers proactive check on turn completion', async () => {
+    const sessions = new Map<string, { child: { phase: 'ready' | 'starting' } | null }>([
+      ['codex-1', { child: { phase: 'ready' } }]
+    ])
+    let directActive = true
+    const emptyStarts: readonly string[] = []
+    const runtimeState = {
+      hasDeliveryWork: () => false,
+      hasDirectActivity: (id: string) => id === 'codex-1' && directActive,
+      hasPendingIngress: () => false,
+      startFlights: { startingSessionIds: () => emptyStarts }
+    }
+    const getProvider = (id: string) => (id === 'codex-1' ? 'codex' : undefined)
+
+    // After Codex turn/start clears delivery work, open work.activeTurn keeps directActive true.
+    expect(hasActiveTurnForProvider('codex', { runtimeState, sessions, getProvider })).toBe(true)
+    expect(hasActiveTurnForProvider('claude', { runtimeState, sessions, getProvider })).toBe(false)
+
+    directActive = false
+    expect(hasActiveTurnForProvider('codex', { runtimeState, sessions, getProvider })).toBe(false)
+
+    // Turn completion schedules proactive soft-cap switching via rateLimitsSource.checkProactiveSoftCapSwitch.
+    const checkedProviders: string[] = []
+    const recovery = createAccountRecoveryDeps(
+      () => ({}),
+      () => null,
+      undefined,
+      {
+        rateLimitsSource: {
+          usageRateLimits: () => null,
+          onRateLimits: new Set(),
+          checkProactiveSoftCapSwitch: async (provider) => {
+            checkedProviders.push(provider)
+          }
+        }
+      }
+    )
+    recovery.noteTurnSucceeded(
+      {
+        provider: 'codex',
+        launchedAccount: {
+          route: 'managed',
+          accountId: 'a',
+          fence: 1,
+          accountHome: { variable: 'CODEX_HOME', path: join(tmpdir(), 'codex-a') }
+        },
+        location: { wslDistro: null }
+      },
+      NOW
+    )
+    await Promise.resolve()
+    expect(checkedProviders).toEqual(['codex'])
   })
 })

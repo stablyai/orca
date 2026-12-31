@@ -14,9 +14,13 @@ import {
 import { defineMethod, InvalidArgumentError, notShared, type RpcContext } from '../../core'
 
 function assertAccountControlCallerAllowed(
-  context: Pick<RpcContext, 'clientKind' | 'plugin'>
+  context: Pick<RpcContext, 'clientKind' | 'caller' | 'plugin'>
 ): void {
-  if (context.clientKind === 'mobile' || context.plugin) {
+  if (
+    context.clientKind === 'mobile' ||
+    context.plugin ||
+    (context.caller?.kind === 'paired-device' && context.caller.agent === true)
+  ) {
     throw new InvalidArgumentError(
       'Change account switching controls from Orca Settings on desktop or the local Orca CLI.'
     )

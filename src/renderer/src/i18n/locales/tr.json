@@ -29416,7 +29416,7 @@
       "capTooltip": "Esnek kullanım sınırı: {{summary}}",
       "clear": "Sınırı temizle",
       "detailsLine": "Esnek kullanım sınırı: {{summary}}",
-      "dialogDescription": "Kullanım belirli bir eşiğe (1–99%) ulaştığında {{account}} hesabından çıkış yapın. Varsayılan %100 sınırı için boş bırakın.",
+      "dialogDescription": "Kullanım belirli bir eşiğe (%1–99) ulaştığında {{account}} hesabından otomatik olarak başka bir hesaba geçin. Varsayılan %100 sınırı için boş bırakın.",
       "dialogTitle": "Esnek kullanım sınırı",
       "invalidPercent": "1 ile 99 arasında bir tam yüzde girin veya %100 için boş bırakın.",
       "menuAction": "Esnek kullanım sınırı…",
@@ -29426,7 +29426,8 @@
       "summaryBoth": "5 sa {{session}}% · Haftalık {{weekly}}%",
       "summarySession": "5 sa {{session}}%",
       "summaryWeekly": "Haftalık {{weekly}}%",
-      "weeklyLabel": "Haftalık sınır (%)"
+      "weeklyLabel": "Haftalık sınır (%)",
+      "unavailableError": "Esnek kullanım sınırlarını kaydetmek için otomatik hesap değiştirmeyi açın."
     }
   },
   "fileSearch": {

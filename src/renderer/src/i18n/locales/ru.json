@@ -30512,7 +30512,8 @@
       "summaryBoth": "5ч {{session}}% · Неделя {{weekly}}%",
       "summarySession": "5ч {{session}}%",
       "summaryWeekly": "Неделя {{weekly}}%",
-      "weeklyLabel": "Недельный лимит (%)"
+      "weeklyLabel": "Недельный лимит (%)",
+      "unavailableError": "Включите автоматическое переключение аккаунтов, чтобы сохранить мягкие лимиты использования."
     }
   },
   "fileSearch": {

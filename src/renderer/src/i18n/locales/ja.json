@@ -29141,7 +29141,8 @@
       "summaryBoth": "5時間 {{session}}% · 週間 {{weekly}}%",
       "summarySession": "5時間 {{session}}%",
       "summaryWeekly": "週間 {{weekly}}%",
-      "weeklyLabel": "週間上限 (%)"
+      "weeklyLabel": "週間上限 (%)",
+      "unavailableError": "ソフト使用上限を保存するには、アカウントの自動切り替えをオンにしてください。"
     }
   },
   "osDocumentOpen": {

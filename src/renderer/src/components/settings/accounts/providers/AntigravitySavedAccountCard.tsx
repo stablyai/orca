@@ -161,11 +161,7 @@ export function AntigravitySavedAccountCard({
         )
       }
       active={current}
-      tags={
-        softCap ? (
-          <AccountSoftUsageCapTag cap={softCap} reading={limits} onEdit={onEditSoftCap} t={t} />
-        ) : undefined
-      }
+      tags={softCap ? <AccountSoftUsageCapTag cap={softCap} reading={limits} t={t} /> : undefined}
       label={label}
       usage={
         limits ? (

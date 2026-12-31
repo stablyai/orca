@@ -1,5 +1,9 @@
 import type { OrderedAccountProvider } from '#shared/agent-accounts/provider-account-order'
-import { hasCrossedSoftUsageCap } from '#shared/agent-accounts/next-account-in-order'
+import {
+  deriveAccountQuotaDemand,
+  hasCrossedSoftUsageCap
+} from '#shared/agent-accounts/next-account-in-order'
+import { isAutomaticSwitchingOn } from '#shared/settings/automatic-account-switching'
 import { getManagedAccountDisplayName } from '#shared/agent-accounts/managed-account-display-names'
 import {
   isLegacyAgentSessionAccountHome,
@@ -129,10 +133,9 @@ function checkStaticPreconditions(
   provider: OrderedAccountProvider,
   deps: ProactiveSoftCapSwitchDeps,
   settings: AccountSwitchSettings,
-  launchEnv: NodeJS.ProcessEnv,
-  now: number
+  launchEnv: NodeJS.ProcessEnv
 ): ProactiveSoftCapSwitchResult | null {
-  if (automaticAccountSwitchAfter(settings, provider) >= now) {
+  if (!isAutomaticSwitchingOn(settings, provider)) {
     return { outcome: 'disabled' }
   }
   if (!deps.canPrepare(provider)) {
@@ -156,7 +159,7 @@ async function prepareProactiveSwitchContext(
   const now = nowFn()
   const settings = deps.settings()
   const launchEnv = deps.launchEnv(provider)
-  const blocked = checkStaticPreconditions(provider, deps, settings, launchEnv, now)
+  const blocked = checkStaticPreconditions(provider, deps, settings, launchEnv)
   if (blocked) {
     return { result: blocked }
   }
@@ -206,8 +209,13 @@ async function prepareProactiveSwitchContext(
   if (reading.updatedAt <= after) {
     return { result: { outcome: 'before-floor' } }
   }
+  const demand = deriveAccountQuotaDemand({ provider })
   if (
-    !hasCrossedSoftUsageCap(reading, softCap, now, { staleMs: STALE_THRESHOLD_MS, auth: active })
+    !hasCrossedSoftUsageCap(reading, softCap, now, {
+      staleMs: STALE_THRESHOLD_MS,
+      auth: active,
+      demand
+    })
   ) {
     skipCache.delete(provider)
     return { result: { outcome: 'under-cap' } }
@@ -358,12 +366,16 @@ async function runProactiveSwitchAttempt(
   }
   const { ready: ctx } = prepared
   const lane = MANAGED_ACCOUNT_LANES[provider]
-  const current = () =>
+  // Before entering select, require an idle mutation queue; inside select, the queue's own stillIdle() guards commit.
+  const canAdmit = () =>
     deps.canPrepare(provider) &&
     deps.hasActiveStreamingTurn?.(provider) !== true &&
     sameAutomaticSwitchSettings(provider, ctx.settings, deps.settings(), lane)
+  const stillValidForCommit = () =>
+    deps.hasActiveStreamingTurn?.(provider) !== true &&
+    sameAutomaticSwitchSettings(provider, ctx.settings, deps.settings(), lane)
   const assertCurrent = () => {
-    if (!current()) {
+    if (!canAdmit()) {
       throw ctx.superseded
     }
   }
@@ -378,7 +390,7 @@ async function runProactiveSwitchAttempt(
       })
       return { outcome: 'skipped', reason: next.reason }
     }
-    return await commitProactiveSwitch(provider, deps, ctx, next, current, skipCache)
+    return await commitProactiveSwitch(provider, deps, ctx, next, stillValidForCommit, skipCache)
   } catch (error) {
     if (error === ctx.superseded) {
       return { outcome: 'superseded' }
@@ -389,25 +401,47 @@ async function runProactiveSwitchAttempt(
 
 export function createProactiveSoftCapSwitcher(deps: ProactiveSoftCapSwitchDeps) {
   const inFlight = new Map<OrderedAccountProvider, Promise<ProactiveSoftCapSwitchResult>>()
+  const pendingRecheck = new Map<
+    OrderedAccountProvider,
+    {
+      promise: Promise<ProactiveSoftCapSwitchResult>
+      resolve: (result: ProactiveSoftCapSwitchResult) => void
+    }
+  >()
   const skipCache = new Map<OrderedAccountProvider, SkipCacheEntry>()
 
-  const check = (provider: OrderedAccountProvider): Promise<ProactiveSoftCapSwitchResult> => {
-    const existing = inFlight.get(provider)
-    if (existing) {
-      return existing
-    }
+  const launch = (provider: OrderedAccountProvider): Promise<ProactiveSoftCapSwitchResult> => {
     const flight = runProactiveSwitchAttempt(provider, deps, skipCache)
       .catch((error: unknown): ProactiveSoftCapSwitchResult => {
         console.warn(`[accounts] Proactive soft-cap check failed for ${provider}:`, error)
         return { outcome: 'superseded' }
       })
       .finally(() => {
-        if (inFlight.get(provider) === flight) {
-          inFlight.delete(provider)
+        if (inFlight.get(provider) !== flight) {
+          return
+        }
+        inFlight.delete(provider)
+        const pending = pendingRecheck.get(provider)
+        if (pending) {
+          pendingRecheck.delete(provider)
+          void launch(provider).then(pending.resolve)
         }
       })
     inFlight.set(provider, flight)
     return flight
+  }
+
+  const check = (provider: OrderedAccountProvider): Promise<ProactiveSoftCapSwitchResult> => {
+    if (!inFlight.has(provider)) {
+      return launch(provider)
+    }
+    const existing = pendingRecheck.get(provider)
+    if (existing) {
+      return existing.promise
+    }
+    const deferred = Promise.withResolvers<ProactiveSoftCapSwitchResult>()
+    pendingRecheck.set(provider, deferred)
+    return deferred.promise
   }
 
   const checkAll = (): Promise<void> =>
