@@ -48,13 +48,15 @@ export function useOpenDiffRefresh(
       }
       reading = false
     }
+    // A stream that opens again missed what happened in between, even if it had failed before it was ready.
+    let broke = false
     const stopEvents = subscribeSharedClientEvents(client, (event) => {
-      if (
-        event.type === 'gitStatusChanged'
-          ? gitEventNames(event, worktreeId)
-          : // A stream that opened again missed what happened in between.
-            event.type === 'ready' && 'replayed' in event
-      ) {
+      if (event.type === 'end' || event.type === 'error') {
+        broke = true
+      } else if (event.type === 'ready' && (broke || 'replayed' in event)) {
+        broke = false
+        void refresh()
+      } else if (event.type === 'gitStatusChanged' && gitEventNames(event, worktreeId)) {
         void refresh()
       }
     })

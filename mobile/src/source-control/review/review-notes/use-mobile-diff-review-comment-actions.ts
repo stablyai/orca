@@ -196,11 +196,11 @@ export function useMobileDiffReviewCommentActions(input: CommentActionsInput) {
         nextReviewState = completeMobileDiffReviewState(nextReviewState, now)
       }
       try {
-        const hostReviewState = await saveReview(screenState.comments, {
+        const held = await saveReview(screenState.comments, {
           key: descriptor.key,
           state: nextReviewState
         })
-        return { saved: true, hostReviewState }
+        return { saved: true, hostReviewState: held?.reviewState }
       } catch {
         // The failed save already rolled back and showed its error.
         return { saved: false }

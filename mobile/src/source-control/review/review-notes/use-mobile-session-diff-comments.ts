@@ -98,9 +98,12 @@ export function useMobileSessionDiffComments(
     })
   }, [client, connState, worktreeId, isFloatingWorkspaceRoute, notesSync, showDiffComments])
 
-  // Shows `next` at once, then the host's merged list; on failure drops only this change.
+  // Shows `next` at once, then the host's merged list, which it resolves with; on failure drops only this change.
   const saveDiffComments = useCallback(
-    async (next: DiffComment[], options: SendRequestOptions = NOTES_REQUEST_OPTIONS) => {
+    async (
+      next: DiffComment[],
+      options: SendRequestOptions = NOTES_REQUEST_OPTIONS
+    ): Promise<DiffComment[]> => {
       const sync = notesSync
       const save = { base: diffCommentsRef.current, next }
       sync.pending = [...sync.pending, save]
@@ -133,6 +136,7 @@ export function useMobileSessionDiffComments(
               : rebased
           showDiffComments(sync)
         })
+        return sync.host
       } catch (err) {
         sync.pending = sync.pending.filter((pending) => pending !== save)
         showDiffComments(sync)
@@ -167,7 +171,7 @@ export function useMobileSessionDiffComments(
         const saved = await saveNewMobileDiffComment(
           diffCommentsRef.current,
           { ...note, worktreeId, createdAt: Date.now() },
-          saveDiffComments
+          (next) => saveDiffComments(next)
         )
         if (!saved) {
           return false

@@ -6,7 +6,8 @@ import { lostWriteText } from '../../../query/offline-refusal'
 import {
   saveNewMobileDiffComment,
   unansweredNoteId,
-  type NewMobileDiffComment
+  type NewMobileDiffComment,
+  type SaveMobileDiffComments
 } from './mobile-diff-comments'
 import { isRpcDeliveryUnknown } from '../../../transport/rpc/rpc-delivery-ambiguity'
 import type { LineRange } from '../diff-state/mobile-diff-line-changes'
@@ -20,7 +21,7 @@ type Input = {
   currentItem: MobileDiffReviewQueueItem | null
   readUnstagedDiffContentId: (() => string) | undefined
   composerBody: string
-  saveReviewNotes: (comments: DiffComment[]) => Promise<void>
+  saveReviewNotes: SaveMobileDiffComments
 }
 
 /** Saves the range sheet's text as a note on those lines, for the agent; null when there is nothing to save. */

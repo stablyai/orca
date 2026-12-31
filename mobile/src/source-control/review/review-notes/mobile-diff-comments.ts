@@ -106,8 +106,8 @@ function createMobileDiffComment(id: string, input: NewMobileDiffComment): DiffC
   return comment ?? null
 }
 
-// New notes whose save lost its answer, by id: their lines and latest words. The computer may hold them, so the
-// same words on the same lines picked again go under the same id and can't be there twice.
+// New notes whose save lost its answer: the id each try waits under, by its lines and words. The computer may hold
+// them, so the same words on the same lines picked again go under the same id and can't be there twice.
 const unanswered = new Map<string, string>()
 
 function unansweredKey(note: NewMobileDiffComment): string {
@@ -121,46 +121,76 @@ function unansweredKey(note: NewMobileDiffComment): string {
 
 /** The id a new note waits under for its lost answer. */
 export function unansweredNoteId(input: NewMobileDiffComment): string | null {
-  const key = unansweredKey(input)
-  return [...unanswered].find(([, waiting]) => waiting === key)?.[0] ?? null
+  return unanswered.get(unansweredKey(input)) ?? null
+}
+
+/** Saves a changed note list; resolves with the list the computer answered, if it did. */
+export type SaveMobileDiffComments = (
+  comments: DiffComment[],
+  /** What the change was made to; the notes on screen unless given. */
+  base?: readonly DiffComment[]
+) => Promise<readonly DiffComment[] | undefined>
+
+/** The list with the new note, or with the copy an earlier save got through brought up to date. */
+function withNewNote(
+  comments: readonly DiffComment[],
+  fresh: DiffComment
+): { note: DiffComment; comments: DiffComment[] } {
+  const saved = comments.find((known) => known.id === fresh.id)
+  if (!saved) {
+    return { note: fresh, comments: [...comments, fresh] }
+  }
+  const { startLine, lineNumber, body, createdAt, diffIdentity, unstagedDiffContentId } = fresh
+  const note = {
+    ...saved,
+    startLine,
+    lineNumber,
+    diffIdentity,
+    unstagedDiffContentId,
+    ...(saved.body === body ? {} : { body, updatedAt: createdAt, sentAt: undefined })
+  }
+  return { note, comments: comments.map((known) => (known === saved ? note : known)) }
 }
 
 /** Adds a new note and saves the list; null when there is nothing to save. */
 export async function saveNewMobileDiffComment(
   comments: readonly DiffComment[],
   input: NewMobileDiffComment,
-  save: (comments: DiffComment[]) => Promise<void>
+  save: SaveMobileDiffComments
 ): Promise<DiffComment | null> {
-  const id = unansweredNoteId(input) ?? input.id
-  const comment = createMobileDiffComment(id, input)
-  if (!comment) {
+  const key = unansweredKey(input)
+  const id = unanswered.get(key) ?? input.id
+  const fresh = createMobileDiffComment(id, input)
+  if (!fresh) {
     return null
   }
-  // An earlier save got through: the note takes its words and moves to where its lines are now.
-  const saved = comments.find((known) => known.id === id)
-  const { startLine, lineNumber, body, diffIdentity, unstagedDiffContentId } = comment
-  const note = saved
-    ? {
-        ...saved,
-        startLine,
-        lineNumber,
-        diffIdentity,
-        unstagedDiffContentId,
-        ...(saved.body === body ? {} : { body, updatedAt: input.createdAt, sentAt: undefined })
-      }
-    : comment
+  let next = withNewNote(comments, fresh)
   try {
-    await save(
-      saved ? comments.map((known) => (known === saved ? note : known)) : [...comments, note]
-    )
+    const answered = await save(next.comments)
+    const held = answered?.find((known) => known.id === id)
+    // The computer had the note before this phone read it back, and a merge keeps the copy it has.
+    if (
+      answered &&
+      held &&
+      (held.body !== fresh.body ||
+        held.lineNumber !== fresh.lineNumber ||
+        held.startLine !== fresh.startLine)
+    ) {
+      next = withNewNote(answered, fresh)
+      await save(next.comments, answered)
+    }
   } catch (error) {
-    if (isRpcDeliveryUnknown(error) || unanswered.has(id)) {
-      unanswered.set(id, unansweredKey(input))
+    if (isRpcDeliveryUnknown(error) || [...unanswered.values()].includes(id)) {
+      unanswered.set(key, id)
     }
     throw error
   }
-  unanswered.delete(id)
-  return note
+  for (const [tried, waiting] of unanswered) {
+    if (waiting === id) {
+      unanswered.delete(tried)
+    }
+  }
+  return next.note
 }
 
 /** Whether a note this save added is missing from the list the host answered with. */
