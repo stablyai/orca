@@ -169,6 +169,7 @@
       "notificationSettingsFailed": "無法更新通知設定，請重試。",
       "progress": "入門導覽進度",
       "saveChoiceFailed": "無法儲存你的選擇，請重試。",
+      "saveChoiceUnconfirmed": "Orca 無法確認你的選擇是否已儲存。",
       "stepProgress": "第 {{step}} 步，共 {{total}} 步"
     },
     "notifications": {
@@ -3621,6 +3622,7 @@
       "markRead": "標記為已讀",
       "markUnread": "標記為未讀",
       "muteNotifications": "將通知靜音",
+      "muteUnconfirmed": "Orca 無法確認你的通知變更是否已儲存。",
       "unmuteNotifications": "取消通知靜音",
       "status": "狀態",
       "handOff": "交接",
@@ -3632,6 +3634,7 @@
       "rename": "重新命名"
     },
     "workspaceDetailsSheet": {
+      "checksCancelled": "檢查：已取消",
       "checksFailing": "檢查：未通過",
       "checksPassing": "檢查：已通過",
       "checksPending": "檢查：待處理",

@@ -2126,6 +2126,7 @@
       "updateHost": "Diesen Server aktualisieren, um seine Einstellungen zum Agentenstart zu bearbeiten.",
       "readFailed": "Die Agenteneinstellungen konnten nicht gelesen werden. Die Verbindung zum Host prüfen und erneut versuchen.",
       "saveFailed": "Die Agenteneinstellungen konnten nicht gespeichert werden. Die Verbindung zum Host prüfen und erneut versuchen.",
+      "choiceSaveUnconfirmed": "Orca konnte nicht bestätigen, dass die Auswahl gespeichert wurde.",
       "hostDefaults": "Standardwerte für neue Agenten auf dem ausgewählten Host.",
       "defaultOpensAs": "{{value0}} öffnen als",
       "defaultOpensAsChat": "Chat",
@@ -31656,6 +31657,21 @@
       "replaceDetails": "Name, Prompt, Zeitplan und Nachholfrist der Automatisierung werden ersetzt.",
       "discardNamed": "Änderungen an „{{name}}“ gehen verloren.",
       "discardDetails": "Beim Schließen des Editors wird dieser Entwurf gelöscht."
+    },
+    "batch": {
+      "failed": "Konnte nicht geändert werden: {{names}}. {{reason}}",
+      "deleteTitle_one": "{{count}} Automatisierung löschen?",
+      "deleteTitle_other": "{{count}} Automatisierungen löschen?",
+      "deleteDescription": "Löscht auch den Ausführungsverlauf. Arbeitsbereiche bleiben erhalten.",
+      "more": "und {{count}} weitere",
+      "deleteConfirm_one": "{{count}} Automatisierung löschen",
+      "deleteConfirm_other": "{{count}} Automatisierungen löschen",
+      "pause_one": "{{count}} Automatisierung pausieren",
+      "pause_other": "{{count}} Automatisierungen pausieren",
+      "resume_one": "{{count}} Automatisierung fortsetzen",
+      "resume_other": "{{count}} Automatisierungen fortsetzen",
+      "delete_one": "{{count}} Automatisierung löschen…",
+      "delete_other": "{{count}} Automatisierungen löschen…"
     }
   },
   "codeHost": {
@@ -37226,7 +37242,9 @@
     },
     "looseFilesAcrossDrives": "Orca konnte einige Dateien außerhalb von Git nicht laufwerksübergreifend verknüpfen. Öffne sie im Projektordner oder erstelle einen Arbeitsbereich auf demselben Laufwerk wie das Projekt.",
     "looseFilesUnavailable": "Orca konnte einige Dateien außerhalb von Git nicht mit diesem Arbeitsbereich verknüpfen. Öffne sie im Projektordner.",
-    "memberOnOtherFilesystem": "„{{member}}“ liegt auf {{memberPlace}}, aber der Ordner dieses Arbeitsbereichs liegt auf {{rootPlace}}, wo sein Checkout nicht funktionieren würde. Wähle in den Einstellungen dieses Projekts einen Arbeitsbereichsordner auf {{memberPlace}} oder lass „{{member}}“ weg und versuche es dann erneut."
+    "memberOnOtherFilesystem": "„{{member}}“ liegt auf {{memberPlace}}, aber der Ordner dieses Arbeitsbereichs liegt auf {{rootPlace}}, wo sein Checkout nicht funktionieren würde. Wähle in den Einstellungen dieses Projekts einen Arbeitsbereichsordner auf {{memberPlace}} oder lass „{{member}}“ weg und versuche es dann erneut.",
+    "wslHomeUnreadable": "Der Home-Ordner der WSL-Distribution {{distro}}, in den neue Worktrees dieses Projekts kommen, konnte nicht gelesen werden. Versuche es erneut oder gib in den Projekteinstellungen unter „Worktree-Speicherort“ einen relativen Pfad wie ../worktrees an.",
+    "wslHomeUnreadableRetry": "Der Home-Ordner der WSL-Distribution {{distro}}, in den neue Worktrees dieses Projekts kommen, konnte nicht gelesen werden. Versuche es erneut."
   },
   "orchestration": {
     "progressNote": {

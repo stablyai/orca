@@ -177,6 +177,7 @@
       "notificationSettingsFailed": "Не удалось обновить настройки уведомлений. Повторите попытку.",
       "progress": "Ход первоначальной настройки",
       "saveChoiceFailed": "Не удалось сохранить ваш выбор. Повторите попытку.",
+      "saveChoiceUnconfirmed": "Orca не удалось подтвердить, что ваш выбор сохранён.",
       "stepProgress": "Шаг {{step}} из {{total}}"
     },
     "notifications": {
@@ -3785,6 +3786,7 @@
       "markUnread": "Отметить непрочитанным",
       "deleteFailed": "Не удалось удалить «{{name}}»",
       "muteNotifications": "Отключить уведомления",
+      "muteUnconfirmed": "Orca не удалось подтвердить, что изменение уведомлений сохранено.",
       "unmuteNotifications": "Включить уведомления",
       "status": "Статус",
       "handOff": "Передать",
@@ -3793,6 +3795,7 @@
       "workspaceKept": "«{{name}}» сохранено"
     },
     "workspaceDetailsSheet": {
+      "checksCancelled": "Проверки: отменены",
       "checksFailing": "Проверки: не пройдены",
       "checksPassing": "Проверки: пройдены",
       "checksPending": "Проверки: в ожидании",

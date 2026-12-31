@@ -2122,6 +2122,7 @@
       "updateHost": "Update this server to edit its agent launch settings.",
       "readFailed": "Couldn’t read agent settings. Check the host connection and try again.",
       "saveFailed": "Couldn’t save agent settings. Check the host connection and try again.",
+      "choiceSaveUnconfirmed": "Orca couldn’t confirm that your choice was saved.",
       "hostDefaults": "Defaults for new agents on the selected host.",
       "defaultOpensAs": "Open {{value0}} as",
       "defaultOpensAsChat": "Chat",
@@ -28125,7 +28126,9 @@
     },
     "looseFilesAcrossDrives": "Orca couldn’t link some files outside Git across drives. Open them in the project folder or create a workspace on the same drive as the project.",
     "looseFilesUnavailable": "Orca couldn’t link some files outside Git to this workspace. Open them in the project folder.",
-    "memberOnOtherFilesystem": "“{{member}}” is on {{memberPlace}}, but this workspace’s folder is on {{rootPlace}}, where its checkout would not work. Choose a workspace folder on {{memberPlace}} in this project’s settings, or leave “{{member}}” out, then try again."
+    "memberOnOtherFilesystem": "“{{member}}” is on {{memberPlace}}, but this workspace’s folder is on {{rootPlace}}, where its checkout would not work. Choose a workspace folder on {{memberPlace}} in this project’s settings, or leave “{{member}}” out, then try again.",
+    "wslHomeUnreadable": "Could not read the home folder of WSL distro {{distro}}, where new worktrees of this project go. Try again, or set “Worktree location” in the project’s settings to a relative path such as ../worktrees.",
+    "wslHomeUnreadableRetry": "Could not read the home folder of WSL distro {{distro}}, where new worktrees of this project go. Try again."
   },
   "sourceControl": {
     "sectionAgentStarted": "Started in {{value0}}",
@@ -31750,6 +31753,21 @@
       "replaceDetails": "This replaces the automation’s name, prompt, schedule and grace period.",
       "discardNamed": "Changes to “{{name}}” will be lost.",
       "discardDetails": "Closing the editor will delete this draft."
+    },
+    "batch": {
+      "failed": "Couldn’t change {{names}}: {{reason}}",
+      "deleteTitle_one": "Delete {{count}} automation?",
+      "deleteTitle_other": "Delete {{count}} automations?",
+      "deleteDescription": "Deletes their run history. Workspaces stay.",
+      "more": "and {{count}} more",
+      "deleteConfirm_one": "Delete {{count}} automation",
+      "deleteConfirm_other": "Delete {{count}} automations",
+      "pause_one": "Pause {{count}} Automation",
+      "pause_other": "Pause {{count}} Automations",
+      "resume_one": "Resume {{count}} Automation",
+      "resume_other": "Resume {{count}} Automations",
+      "delete_one": "Delete {{count}} Automation…",
+      "delete_other": "Delete {{count}} Automations…"
     }
   },
   "codeHost": {
