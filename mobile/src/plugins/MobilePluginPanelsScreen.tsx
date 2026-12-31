@@ -1,6 +1,6 @@
 // Host ⋯ › Plugins: the panels this computer's plugins let a phone show, and one of them open.
 // Shown only when the host lists plugins.mobile-panels.v1 (an older host doesn't).
-import { useCallback, useEffect, useState, useSyncExternalStore } from 'react'
+import { useCallback, useEffect, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { useLocalSearchParams } from 'expo-router'
@@ -8,11 +8,8 @@ import { Puzzle } from 'lucide-react-native'
 import { PLUGIN_MOBILE_PANELS_RUNTIME_CAPABILITY } from '../../../src/shared/remote-runtime/protocol/plugin-runtime-capabilities'
 import type { PluginHostCallOutcome } from '../../../src/shared/plugins/frames/plugin-protocol'
 import { ListRow } from '../components/list/ListRow'
-import {
-  MobileLoadErrorState,
-  MobileOfflineState,
-  MobileStateView
-} from '../components/feedback/MobileStateView'
+import { MobileLoadErrorState, MobileStateView } from '../components/feedback/MobileStateView'
+import { MobileOfflineState } from '../components/host-connection/MobileOfflineState'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { firstParam } from '../navigation/route-param-reader'
 import { useBackClaim } from '../navigation/use-back-claim'
@@ -26,7 +23,7 @@ import {
 } from '../settings/settings-screen-frame'
 import { useThemedStyles } from '../theme/themed-styles'
 import { hostConnectionEpoch } from '../query/host-status-query'
-import { useForceReconnect, useHostClient } from '../transport/connection/host-client-hooks'
+import { useHostClient } from '../transport/connection/host-client-hooks'
 import { useRouteCapability } from '../worktree/execution-hosts/use-route-capability'
 import { MobilePluginPanelFrame } from './MobilePluginPanelFrame'
 import {
@@ -50,7 +47,6 @@ export function MobilePluginPanelsScreen() {
   // Plugins run on the paired Mac, even when a server executes the route's workspaces.
   const { client, state } = useHostClient(hostId)
   const online = state === 'connected'
-  const forceReconnect = useForceReconnect()
   const capable = useRouteCapability(PLUGIN_MOBILE_PANELS_RUNTIME_CAPABILITY)
   const scripted = useMobileNativeChatVisualFrameGrant()
   const [list, setList] = useState<Read<PhonePluginPanel[]>>({ kind: 'loading' })
@@ -90,7 +86,6 @@ export function MobilePluginPanelsScreen() {
   }
 
   const title = t('plugins.title', 'Plugins')
-  const reconnect = hostId && forceReconnect ? () => void forceReconnect(hostId) : null
   let body
   if (!capable && online) {
     body = (
@@ -111,7 +106,7 @@ export function MobilePluginPanelsScreen() {
       state === 'connecting' || state === 'reconnecting' ? (
         <MobileStateView loading title={t('plugins.connecting', 'Connecting…')} />
       ) : (
-        <MobileOfflineState onReconnect={reconnect} />
+        <MobileOfflineState />
       )
   } else if (list.kind === 'failed') {
     body = <MobileLoadErrorState error={list.error} onRetry={() => setRound((n) => n + 1)} />
@@ -129,29 +124,46 @@ export function MobilePluginPanelsScreen() {
       />
     )
   } else {
-    body = (
-      <SettingsSection first>
-        {list.value.map((panel) => (
-          <ListRow
-            key={`${panel.pluginKey}/${panel.id}`}
-            title={panel.title}
-            subtitle={panel.pluginName === panel.title ? undefined : panel.pluginName}
-            emphasis="content"
-            navigates
-            onPress={() => setOpened(panel)}
-          />
-        ))}
-      </SettingsSection>
+    return (
+      <SettingsScreen title={title} onBack={() => router.back()}>
+        <SettingsSection first>
+          {list.value.map((panel) => (
+            <ListRow
+              key={`${panel.pluginKey}/${panel.id}`}
+              title={panel.title}
+              subtitle={panel.pluginName === panel.title ? undefined : panel.pluginName}
+              emphasis="content"
+              navigates
+              onPress={() => setOpened(panel)}
+            />
+          ))}
+        </SettingsSection>
+      </SettingsScreen>
     )
   }
   return (
-    <SettingsScreen
-      title={title}
-      onBack={() => router.back()}
-      fillContent={list.kind !== 'ready' || list.value.length === 0 || !capable || !online}
-    >
+    <FilledPage title={title} onBack={() => router.back()}>
       {body}
-    </SettingsScreen>
+    </FilledPage>
+  )
+}
+
+/** The bar, then a centred state (or a panel) filling the rest of the screen. */
+function FilledPage({
+  title,
+  onBack,
+  children
+}: {
+  title: string
+  onBack: () => void
+  children: ReactNode
+}) {
+  const styles = useThemedStyles(settingsScreenStylesSheet)
+  return (
+    <SafeAreaView style={styles.container} edges={['top', 'bottom']}>
+      <SettingsNavBar title={title} onBack={onBack} />
+      <View style={{ flex: 1 }}>{children}</View>
+    </SafeAreaView>
   )
 }
 
@@ -167,7 +179,6 @@ function PanelPage({
   onBack: () => void
 }) {
   const t = useMobileTranslation()
-  const styles = useThemedStyles(settingsScreenStylesSheet)
   const [read, setRead] = useState<{
     on: string
     entry: Read<{ html: string; sessionToken: string } | null>
@@ -233,9 +244,8 @@ function PanelPage({
     )
   }
   return (
-    <SafeAreaView style={styles.container} edges={['top', 'bottom']}>
-      <SettingsNavBar title={panel.title} onBack={onBack} />
-      <View style={{ flex: 1 }}>{body}</View>
-    </SafeAreaView>
+    <FilledPage title={panel.title} onBack={onBack}>
+      {body}
+    </FilledPage>
   )
 }
