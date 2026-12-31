@@ -17,6 +17,12 @@ import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { orchestrationReader } from '../../runtime/orchestration/db/reader-worker/orchestration-reader-client'
 import { readWorkerHandoffs } from '../../runtime/orchestration/db/bot-requests/worker-handoff-reports'
 import { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
+import { recordRemoteDispatchState } from '../../runtime/orchestration/db/remote-owned/remote-dispatch-records'
+import {
+  recordRemoteStart,
+  reserveRemotePlacement
+} from '../../runtime/orchestration/db/remote-owned/remote-placements'
+import { openRemoteRunLink } from '../../runtime/orchestration/db/remote-owned/remote-run-links'
 import { StructuredSessionMail } from '../../runtime/orchestration/mailbox/routing/structured-session-mail'
 import { OrchestrationStructuredMailboxPointerDelivery } from '../../runtime/orchestration/mailbox/structured-pointer/structured-mailbox-pointer-delivery'
 import {
@@ -526,6 +532,47 @@ it('ends an answered superseded handoff even when no sender needs a notice', asy
     endedAt: expect.any(String)
   })
   expect(askerTold()).toEqual([])
+})
+
+it('waits for a worker on a paired computer, from its start being sent until it settles', async () => {
+  const { finish } = limitedHandoff(['msg_open', 'msg_answered'])
+  db.botRequestOutcomes.recordBotAnswer('msg_answered')
+  const link = openRemoteRunLink(db, handoffRun(OLD_HOME), {
+    environmentId: 'env',
+    name: 'Paired computer',
+    peerFingerprint: 'peer'
+  })
+  const { task } = reserveRemotePlacement(db, {
+    link,
+    taskId: 'task_remote',
+    requestKey: 'start',
+    create: { spec: 'Tidy' },
+    creator: { kind: 'session', orcaSessionId: OLD_HOME }
+  })
+  const ends = () => [
+    db.botRequestOutcomes.getBotRequestOutcome('msg_open'),
+    db.botRequestOutcomes.getBotRequestOutcomeEnd('msg_answered')?.endedAt
+  ]
+  await finish('person')
+  expect(ends()).toEqual([null, null])
+
+  recordRemoteStart(db, {
+    conversationId: link.conversation_id,
+    taskId: task.id,
+    dispatchId: 'ctx_remote',
+    requestKey: 'start'
+  })
+  await finish('person')
+  expect(ends()).toEqual([null, null])
+
+  recordRemoteDispatchState(db, 'ctx_remote', {
+    status: 'completed',
+    worker_state: 'succeeded',
+    last_failure: null,
+    agent: null
+  })
+  await finish('person')
+  expect(ends()).toEqual(['unanswered', expect.any(String)])
 })
 
 it('closes a long-forgotten handoff without asking its sender to redo it', async () => {
