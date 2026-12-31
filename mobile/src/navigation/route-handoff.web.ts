@@ -176,12 +176,15 @@ export function useRouteHandoff(): RouteHandoff {
   const canGoBack = useCanGoBack()
   // Recheck at the press because claim and Back cross separately; false returns a stale claim’s press to native.
   useBackClaim(
-    canGoBack
+    canGoBack || besideHome
       ? () => {
-          if (!router.canGoBack()) {
+          if (router.canGoBack()) {
+            router.back()
+          } else if (besideHome) {
+            router.replace('/')
+          } else {
             return false
           }
-          router.back()
           return true
         }
       : null,
@@ -241,6 +244,11 @@ export function useRouteHandoff(): RouteHandoff {
       },
       // Pop in-page history when present; otherwise ask native, with local no-op fallback if posting is unavailable.
       back: () => {
+        // The first screen beside Home has only Home behind it.
+        if (besideHome && !router.canGoBack()) {
+          router.replace('/')
+          return
+        }
         if (router.canGoBack() || !client.notifyNavigateBack()) {
           router.back()
         }

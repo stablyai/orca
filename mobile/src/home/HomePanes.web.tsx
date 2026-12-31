@@ -53,10 +53,12 @@ export function HomePanes({ children }: { children: ReactNode }) {
     return () => setOpensBeside(null)
   }, [wide, open])
   useEffect(() => {
-    if (atHome) {
+    const beside = shownBeside()
+    // Its row is lit only while the screen itself, or one opened from it, is up.
+    if (beside && !decodeURIComponent(pathname).includes(beside.worktreeId)) {
       showBeside(null)
     }
-  }, [atHome])
+  }, [pathname])
   // The computer's own page may still draw what broke here, so the app opens it over Home.
   const onFault = useCallback(
     (error: unknown) => {
