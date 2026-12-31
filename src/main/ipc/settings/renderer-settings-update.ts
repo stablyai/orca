@@ -6,9 +6,10 @@ import {
 import { validateDesktopSettingsUpdate } from '#shared/desktop-settings/desktop-settings-update-schema'
 
 export function sanitizeRendererSettingsUpdate(
-  args: Partial<GlobalSettings>
+  args: Partial<GlobalSettings>,
+  currentSettings?: Partial<GlobalSettings>
 ): Partial<GlobalSettings> {
-  const sanitizedArgs = validateDesktopSettingsUpdate(args)
+  const sanitizedArgs = validateDesktopSettingsUpdate(args, currentSettings)
   for (const key of Object.values(NEW_TAB_MENU_LAYOUT_SETTING)) {
     if (Object.hasOwn(sanitizedArgs, key)) {
       sanitizedArgs[key] = normalizeNewTabMenuLayout(sanitizedArgs[key])

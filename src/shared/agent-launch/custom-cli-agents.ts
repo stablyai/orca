@@ -12,6 +12,7 @@ import {
   buildSleepingAgentLaunchConfig,
   type SleepingAgentLaunchConfig
 } from '../agent-session/lifecycle/resume/sleeping-agent-launch-config'
+import { splitKnownKeys } from '../validation/settings-object-guards'
 
 const CUSTOM_CLI_AGENT_ID_PATTERN = /^[A-Za-z][A-Za-z0-9_-]{0,63}$/
 const CUSTOM_CLI_ICON_MAX_URL_LENGTH = 65_536
@@ -167,8 +168,9 @@ export function normalizeCustomCliAgents(raw: unknown): CustomCliAgentConfig[] {
     if (normalized.length >= MAX_CUSTOM_CLI_AGENTS) {
       break
     }
-    const parsed = customCliAgentConfigSchema.safeParse(item)
-    if (!parsed.success) {
+    const split = splitKnownKeys(item, customCliAgentConfigSchema.shape)
+    const parsed = split ? customCliAgentConfigSchema.safeParse(split.known) : null
+    if (!parsed?.success) {
       continue
     }
     const entry = parsed.data
@@ -177,6 +179,7 @@ export function normalizeCustomCliAgents(raw: unknown): CustomCliAgentConfig[] {
     }
     seen.add(entry.id)
     normalized.push({
+      ...split!.extras,
       id: entry.id,
       name: entry.name,
       command: entry.command,

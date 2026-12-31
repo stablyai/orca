@@ -587,7 +587,11 @@ describe('corrupt settings startup recovery (STA-6266)', () => {
       notifications: { ...settled.settings.notifications, enabled: false, futureNotifFlag: true },
       unifiedSidebarView: { workspaces: true, futureViewOpt: 1 },
       threadRowDisplay: { workspaceName: false, futureCol: true },
-      worktreeVisibilityDefaults: { external: 'show', futureVis: true }
+      worktreeVisibilityDefaults: { external: 'show', futureVis: true },
+      automaticAccountSwitchingByProvider: { codex: false, future: false },
+      customAcpAgents: [
+        { id: 'myagent', name: 'My Agent', command: 'test', args: [], future: true }
+      ]
     })
     writePersistedStateJson(dataFile(), JSON.stringify(settled))
 
@@ -615,8 +619,16 @@ describe('corrupt settings startup recovery (STA-6266)', () => {
     expect(probed.settings.editorMinimapEnabled).toBe(true)
     expect(probed.settings.terminalFontFamily).toBe('JetBrains Mono')
     expect(Reflect.get(probed.settings, 'futureTopLevelPref')).toEqual({ v: 2 })
+    expect(Reflect.get(probed.settings.notifications, 'futureNotifFlag')).toBe(true)
     expect(Reflect.get(probed.settings.unifiedSidebarView ?? {}, 'futureViewOpt')).toBe(1)
     expect(Reflect.get(probed.settings.threadRowDisplay ?? {}, 'futureCol')).toBe(true)
+    expect(probed.settings.automaticAccountSwitchingByProvider).toEqual({
+      codex: false,
+      future: false
+    })
+    expect(probed.settings.customAcpAgents).toEqual([
+      { id: 'myagent', name: 'My Agent', command: 'test', args: [], future: true }
+    ])
 
     const repairedStore = createStore()
     await repairedStore.flushPendingOrThrowAsync()
@@ -633,7 +645,54 @@ describe('corrupt settings startup recovery (STA-6266)', () => {
     expect(cleanLoaded.settings.editorMinimapEnabled).toBe(true)
     expect(cleanLoaded.settings.terminalFontFamily).toBe('JetBrains Mono')
     expect(Reflect.get(cleanLoaded.settings, 'futureTopLevelPref')).toEqual({ v: 2 })
+    expect(Reflect.get(cleanLoaded.settings.notifications, 'futureNotifFlag')).toBe(true)
     expect(Reflect.get(cleanLoaded.settings.unifiedSidebarView ?? {}, 'futureViewOpt')).toBe(1)
     expect(Reflect.get(cleanLoaded.settings.threadRowDisplay ?? {}, 'futureCol')).toBe(true)
+    expect(cleanLoaded.settings.automaticAccountSwitchingByProvider).toEqual({
+      codex: false,
+      future: false
+    })
+    expect(cleanLoaded.settings.customAcpAgents).toEqual([
+      { id: 'myagent', name: 'My Agent', command: 'test', args: [], future: true }
+    ])
+  })
+
+  it('salvages valid map siblings when one entry is damaged and reloads cleanly', async () => {
+    seedDamagedSqliteProfile({})
+    const seedStore = createStore()
+    await seedStore.flushPendingOrThrowAsync()
+    await closeTestStores()
+
+    const settled = JSON.parse(readPersistedStateJson())
+    Object.assign(settled.settings, {
+      nativeChatSessionOptions: { claude: { model: 'a' }, codex: { model: 42 } },
+      keybindings: { good: ['ctrl+z'], bad: 42 },
+      providerAccountOrder: { claude: ['a'], codex: 123 }
+    })
+    writePersistedStateJson(dataFile(), JSON.stringify(settled))
+
+    const probeRuntime = new StoreRuntimeState({ dataFile: dataFile() })
+    const probed = new LoadedStateParsingOperations(
+      probeRuntime,
+      new LoadedCohortMigrationOperations(probeRuntime)
+    ).loadFromAuthority(readPersistedStateJson())
+    expect(probeRuntime.load.needsSave).toBe(true)
+    expect(probed.settings.nativeChatSessionOptions).toEqual({ claude: { model: 'a' } })
+    expect(probed.settings.keybindings).toEqual({ good: ['ctrl+z'] })
+    expect(probed.settings.providerAccountOrder).toEqual({ claude: ['a'] })
+
+    const repairedStore = createStore()
+    await repairedStore.flushPendingOrThrowAsync()
+    await closeTestStores()
+
+    const cleanRuntime = new StoreRuntimeState({ dataFile: dataFile() })
+    const cleanLoaded = new LoadedStateParsingOperations(
+      cleanRuntime,
+      new LoadedCohortMigrationOperations(cleanRuntime)
+    ).loadFromAuthority(readPersistedStateJson())
+    expect(cleanRuntime.load.needsSave).toBe(false)
+    expect(cleanLoaded.settings.nativeChatSessionOptions).toEqual({ claude: { model: 'a' } })
+    expect(cleanLoaded.settings.keybindings).toEqual({ good: ['ctrl+z'] })
+    expect(cleanLoaded.settings.providerAccountOrder).toEqual({ claude: ['a'] })
   })
 })

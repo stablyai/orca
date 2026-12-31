@@ -60,7 +60,7 @@ export async function handleSettingsSet(
   result: GlobalSettings
   hookResult?: AgentHookEditResult
 }> {
-  const sanitizedArgs = sanitizeRendererSettingsUpdate(args)
+  const sanitizedArgs = sanitizeRendererSettingsUpdate(args, store.getSettings())
   if (
     sanitizedArgs.workspaceDir !== undefined &&
     !(await acceptWorkspaceDirectory(sanitizedArgs.workspaceDir, store.getSettings().workspaceDir))
@@ -220,7 +220,7 @@ export async function handleSettingsSet(
   const before = saved?.before ?? initial
   trackAgentHookMasterSettingUpdate(before, result, sanitizedArgs, 'desktop')
   if (sanitizedArgs.theme) {
-    hostEffects?.onThemeChanged?.(sanitizedArgs.theme)
+    hostEffects?.onThemeChanged?.(store.getSettings().theme)
   }
   // Enter side effects synchronously after persisting so proxy request barriers activate before yielding.
   await hostEffects?.applySideEffects?.({

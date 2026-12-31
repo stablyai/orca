@@ -166,10 +166,17 @@ const HOST_OWNED_SETTINGS = {
   codexTerminalServerIsolation: hostSwitch(true),
   providerAccountOrder: hostSetting(() => ProviderAccountOrderSchema, {}),
   automaticAccountSwitching: hostSwitch(false),
-  automaticAccountSwitchingByProvider: hostSetting(
-    () => z.partialRecord(z.enum(AUTOMATIC_ACCOUNT_SWITCH_PROVIDERS), z.boolean()),
-    {}
-  ),
+  automaticAccountSwitchingByProvider: hostSetting(() => {
+    const b = z.boolean().optional()
+    return z.object({
+      claude: b,
+      codex: b,
+      antigravity: b,
+      opencode: b,
+      devin: b,
+      muse: b
+    } satisfies Record<AutomaticAccountSwitchProvider, z.ZodType>)
+  }, {}),
   pausedAccounts: hostSetting(() => PausedAccountsSchema, {}),
   deleteChatHistoryWithWorkspace: hostSwitch(false),
   deleteOrcaChatsWithWorkspace: hostSwitch(false),
@@ -304,6 +311,9 @@ export const HOST_OWNED_SETTING_UPDATE_SHAPE = {
   // COMPAT: accept legacy opt-out writes from older desktops (null or experimentalAccountSwitching: false).
   automaticAccountSwitching: lazyZodSchema(() =>
     z.union([z.boolean(), z.null().transform(() => false)]).optional()
+  ),
+  automaticAccountSwitchingByProvider: lazyZodSchema(() =>
+    z.partialRecord(z.enum(AUTOMATIC_ACCOUNT_SWITCH_PROVIDERS), z.boolean()).optional()
   ),
   experimentalAccountSwitching: lazyZodSchema(() => z.literal(false).optional()),
   providerAccountOrder: lazyZodSchema(() => ProviderAccountOrderUpdateSchema.optional()),

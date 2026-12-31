@@ -3,9 +3,19 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { getDefaultPersistedState } from '#shared/orca-profiles/constants'
-import { isValidGlobalSettingValue } from '#shared/desktop-settings/desktop-settings-update-schema'
+import {
+  isValidGlobalSettingValue,
+  validateDesktopSettingsUpdate
+} from '#shared/desktop-settings/desktop-settings-update-schema'
+import { resetNativeChatAppearanceSettings } from '#shared/native-chat/settings/native-chat-appearance-settings'
 import type { GlobalSettings } from '#shared/settings/global-settings-types'
-import { closeTestStores, createStore, testState } from '../../persistence/persistence-test-harness'
+import {
+  closeTestStores,
+  createStore,
+  readPersistedStateJson,
+  testState,
+  writePersistedStateJson
+} from '../../persistence/persistence-test-harness'
 import { SettingsFileService } from '../../settings-file/settings-file-service'
 import { handleSettingsSet, type SettingsSetHostEffects } from './settings-set-handler'
 
@@ -59,7 +69,7 @@ describe('settings:set validation and restart persistence (STA-6266)', () => {
       null,
       undefined,
       ['theme'],
-      new Date(),
+      new Date(0),
       new Map([['theme', 'dark']]),
       { theme: 'corrupt-theme' },
       { theme: 'dark', terminalFontSize: -999 },
@@ -101,6 +111,20 @@ describe('settings:set validation and restart persistence (STA-6266)', () => {
       },
       { __unknownInjectedKey__: 'SECRET_VALUE_MUST_NOT_LEAK' },
       JSON.parse('{"__proto__":{"polluted":true},"constructor":{"bad":true}}'),
+      {
+        githubProjects: {
+          pinned: [],
+          recent: [],
+          activeProject: null,
+          lastViewByProject: { constructor: { viewId: 'x' } }
+        }
+      },
+      { terminalQuickCommandsUnavailable: [{ prototype: 'bad' }] },
+      { keybindings: { foo: Object.assign([], { length: 1 }) } },
+      { theme: 'dark', nativeChatAppearance: { fontSize: -5 } },
+      { nativeChatAppearance: { codeFontSize: 99 } },
+      { nativeChatAppearance: { lineHeight: 0.5 } },
+      { nativeChatAppearance: { contrast: 200 } },
       { theme: undefined }
     ]
 
@@ -191,6 +215,7 @@ describe('settings:set validation and restart persistence (STA-6266)', () => {
       worktreeVisibilityDefaults: { external: 'show' },
       providerAccountOrder: { claude: ['acc-1'] },
       agentCmdOverrides: { claude: '/usr/local/bin/claude' },
+      nativeChatAppearance: { fontSize: 16, codeFontSize: 14, lineHeight: 1.5, contrast: 110 },
       editorFontSize: undefined,
       editorFontWeight: undefined,
       editorLineHeight: undefined,
@@ -209,10 +234,17 @@ describe('settings:set validation and restart persistence (STA-6266)', () => {
       activeRuntimeEnvironmentId: 'spoofed-env',
       terminalScrollbackBytes: 12345
     })
+    expect(store.getSettings().nativeChatAppearance).toEqual({
+      fontSize: 16,
+      codeFontSize: 14,
+      contrast: 110
+    })
+    await sendRawSettingsSet(store, { nativeChatAppearance: undefined })
     await store.flushPendingOrThrowAsync()
     await closeTestStores()
 
     const reopened = createStore().getSettings()
+    expect(reopened.nativeChatAppearance).toBeUndefined()
     expect(reopened.notifications.enabled).toBe(false)
     expect(reopened.worktreeVisibilityDefaults?.external).toBe('show')
     expect(reopened.providerAccountOrder?.claude).toEqual(['acc-1'])
@@ -221,5 +253,91 @@ describe('settings:set validation and restart persistence (STA-6266)', () => {
     expect(reopened.terminalMinimumContrastRatio).toBeUndefined()
     expect(reopened.activeRuntimeEnvironmentId).toBeNull()
     expect(reopened.telemetry?.installId).not.toBe('spoofed')
+  })
+
+  it('allows unchanged stored opaque echoes while rejecting new or altered unknown keys', async () => {
+    const seedStore = createStore()
+    await seedStore.flushPendingOrThrowAsync()
+    await closeTestStores()
+
+    const dataFile = join(testState.dir, 'orca-state.json')
+    const settled = JSON.parse(readPersistedStateJson())
+    settled.settings.voice = { ...settled.settings.voice, enabled: false, future: true }
+    settled.settings.nativeChatAppearance = { fontSize: 16, future: true }
+    writePersistedStateJson(dataFile, JSON.stringify(settled))
+
+    const store = createStore()
+    const voice = store.getSettings().voice!
+    await handleSettingsSet(store, undefined, event, {
+      voice: { ...voice, enabled: true },
+      nativeChatAppearance: resetNativeChatAppearanceSettings(
+        store.getSettings().nativeChatAppearance
+      )
+    })
+    await expect(sendRawSettingsSet(store, { voice: { ...voice, bogus: 1 } })).rejects.toThrow(
+      /Invalid settings update: voice/
+    )
+    await expect(sendRawSettingsSet(store, { voice: { ...voice, future: false } })).rejects.toThrow(
+      /Invalid settings update: voice/
+    )
+    await expect(sendRawSettingsSet(store, { nativeChatAppearance: { bogus: 1 } })).rejects.toThrow(
+      /Invalid settings update: nativeChatAppearance/
+    )
+
+    await store.flushPendingOrThrowAsync()
+    await closeTestStores()
+
+    const reopened = createStore().getSettings()
+    expect(reopened.voice?.enabled).toBe(true)
+    expect(Reflect.get(reopened.voice ?? {}, 'future')).toBe(true)
+    expect(reopened.nativeChatAppearance).toEqual({ future: true })
+  })
+
+  it('reads current theme after an overlapping flush and visits agentDefaultEnv entries once', async () => {
+    let envReads = 0
+    const envEntry = Object.defineProperty({}, 'FOO', {
+      enumerable: true,
+      get: () => {
+        envReads += 1
+        return 'bar'
+      }
+    })
+    validateDesktopSettingsUpdate({ agentDefaultEnv: { claude: envEntry } })
+    expect(envReads).toBe(1)
+
+    const store = createStore()
+    const themes: GlobalSettings['theme'][] = []
+    let releaseFirst!: () => void
+    const firstGate = new Promise<void>((resolve) => {
+      releaseFirst = resolve
+    })
+    const realFlush = store.updateSettingsAndFlush.bind(store)
+    let calls = 0
+    vi.spyOn(store, 'updateSettingsAndFlush').mockImplementation(async (updates, opts) => {
+      calls += 1
+      if (calls === 1) {
+        store.updateSettings(updates, opts)
+        await firstGate
+        return store.getSettings()
+      }
+      return realFlush(updates, opts)
+    })
+
+    const first = handleSettingsSet(
+      store,
+      undefined,
+      event,
+      { theme: 'dark', alwaysForceDeleteWorktrees: false },
+      undefined,
+      { onThemeChanged: (next) => themes.push(next) }
+    )
+    await handleSettingsSet(store, undefined, event, { theme: 'light' }, undefined, {
+      onThemeChanged: (next) => themes.push(next)
+    })
+    releaseFirst()
+    await first
+
+    expect(store.getSettings().theme).toBe('light')
+    expect(themes).toEqual(['light', 'light'])
   })
 })

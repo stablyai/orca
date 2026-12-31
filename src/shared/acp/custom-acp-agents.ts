@@ -7,6 +7,7 @@ import { withoutPastedWindowsPathWrapping } from '../file-access/typed-wsl-host-
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
 import { isValidCustomAcpHttpsUrl, isValidCustomAcpIconUrl } from './custom-acp-agent-icon'
 import { isReservedCustomAcpAgentId, isValidCustomAcpAgentId } from './custom-acp-agent-id'
+import { splitKnownKeys } from '../validation/settings-object-guards'
 
 export { isReservedCustomAcpAgentId, isValidCustomAcpAgentId }
 
@@ -152,12 +153,13 @@ export function normalizeCustomAcpAgents(value: unknown): CustomAcpAgentConfig[]
     if (result.length >= CUSTOM_ACP_AGENT_LIMIT) {
       break
     }
-    const parsed = customAcpAgentConfigSchema.safeParse(item)
-    if (!parsed.success || seen.has(parsed.data.id)) {
+    const split = splitKnownKeys(item, customAcpAgentConfigSchema.shape)
+    const parsed = split ? customAcpAgentConfigSchema.safeParse(split.known) : null
+    if (!parsed?.success || seen.has(parsed.data.id)) {
       continue
     }
     seen.add(parsed.data.id)
-    result.push(canonicalizeCustomAcpAgent(parsed.data))
+    result.push({ ...split!.extras, ...canonicalizeCustomAcpAgent(parsed.data) })
   }
   return result
 }
