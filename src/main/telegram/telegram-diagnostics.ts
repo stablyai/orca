@@ -1,6 +1,6 @@
 // Strict allowlisted diagnostics export for Telegram: zero tokens, chat IDs, usernames, or message bodies.
-import { sliceAtCodeUnitLimit } from '../../shared/text/surrogate-safe-text-slice'
-import type { TelegramPollState } from '../../shared/connector-bot-telegram-contract'
+import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
+import type { TelegramPollState } from '#shared/connector-bot-telegram-contract'
 import { redactTelegramTokenFromText } from './telegram-api-types'
 import type { TelegramBotCredential } from './telegram-credential-store'
 import type {
@@ -9,7 +9,7 @@ import type {
   TelegramStateTransition
 } from './telegram-poller'
 
-export type TelegramDiagnosticsBundle = {
+type TelegramDiagnosticsBundle = {
   schemaVersion: 1
   generatedAt: string
   platform: string

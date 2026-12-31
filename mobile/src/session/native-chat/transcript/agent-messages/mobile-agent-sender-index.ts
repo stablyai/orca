@@ -1,17 +1,17 @@
-import { chatPaneKey } from '../../../../../../src/shared/agent-session/view/structured-agent-session-projection'
-import type { AgentMessageSenderView } from '../../../../../../src/shared/agent-session/view/messages/agent-message-presentation'
+import { chatPaneKey } from '#shared/agent-session/view/structured-agent-session-projection'
+import type { AgentMessageSenderView } from '#shared/agent-session/view/messages/agent-message-presentation'
 import type {
   AgentSenderAssociation,
   AgentSenderPublication
-} from '../../../../../../src/shared/orchestration/mailbox/agent-sender-associations'
+} from '#shared/orchestration/mailbox/agent-sender-associations'
 import {
   HostPartDraft,
   merge,
   wholeHostRowsFor,
   type HostPart,
   type LocatedRows
-} from '../../../../../../src/shared/orchestration/mailbox/agent-sender-host-part'
-import type { AgentSenderPublications } from '../../../../../../src/shared/orchestration/mailbox/agent-sender-publication-patch'
+} from '#shared/orchestration/mailbox/agent-sender-host-part'
+import type { AgentSenderPublications } from '#shared/orchestration/mailbox/agent-sender-publication-patch'
 import type { MobileSessionTab } from '../../../tabs/mobile-session-tabs'
 import { resolveMobileTerminalTabAgentId } from '../../../tabs/mobile-terminal-tab-agent'
 

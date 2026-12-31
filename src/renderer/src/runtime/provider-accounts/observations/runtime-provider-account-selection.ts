@@ -20,7 +20,7 @@ export type ProviderAccountSelection = {
 export function claudeRemoteWslDefaultUnavailableMessage(): string {
   return translate(
     'accounts.selection.claudeRemoteWslDefaultUnavailable',
-    "Switching this host's WSL lane back to the system default isn't available from here yet."
+    "Switching this host's WSL lane back to the Claude CLI login isn't available from here yet."
   )
 }
 

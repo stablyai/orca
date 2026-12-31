@@ -3,7 +3,7 @@ import { ArrowDown, ArrowUp } from 'lucide-react'
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
 
-export type RailPageSortDirection = 'asc' | 'desc'
+type RailPageSortDirection = 'asc' | 'desc'
 
 export type RailPageSort<F extends string> = {
   field: F

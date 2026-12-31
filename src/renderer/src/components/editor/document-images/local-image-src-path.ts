@@ -7,9 +7,9 @@ import {
   isWindowsAbsolutePathLike,
   normalizeRuntimePathForComparison
 } from '#shared/file-access/cross-platform-path'
-import { isCommittedAgentSessionAttachmentPath } from '../../../../../shared/agent-session/agent-session-attachments'
-import type { LocalFileAccess } from '../../../../../shared/file-access/local-file-access'
-import { filesystemPathToFileUri } from '../../../../../shared/file-links/file-uri-path'
+import { isCommittedAgentSessionAttachmentPath } from '#shared/agent-session/agent-session-attachments'
+import type { LocalFileAccess } from '#shared/file-access/local-file-access'
+import { filesystemPathToFileUri } from '#shared/file-links/file-uri-path'
 import { resolveImageAbsolutePath } from '../markdown/link-routing/markdown-preview-links'
 import {
   isBrowserAttachmentFileToken,

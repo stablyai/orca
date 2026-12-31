@@ -1,7 +1,7 @@
-import type { GlobalSettings } from '../../../../../../shared/settings/global-settings-types'
-import { normalizeRuntimePathForComparison } from '../../../../../../shared/file-access/cross-platform-path'
-import { structuralValuesEqual } from '../../../../../../shared/collections/structural-value-equality'
-import { normalizeCodexAccountEmail } from '../../../../../../shared/agent-accounts/codex-account-display-label'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
+import { normalizeRuntimePathForComparison } from '#shared/file-access/cross-platform-path'
+import { structuralValuesEqual } from '#shared/collections/structural-value-equality'
+import { normalizeCodexAccountEmail } from '#shared/agent-accounts/codex-account-display-label'
 import { accountRuntimeScope } from './ai-vault-account-binding'
 import type { NativeAccountEvidence } from './ai-vault-native-account-index'
 import { AccountDisplayPeers } from './ai-vault-account-display'
@@ -110,7 +110,7 @@ export class SavedAccountIndex {
 
 type Slot = 'paths' | 'topology' | 'proofs' | 'orders' | 'scopedProofs' | 'emailProofs'
 const emptyProofs: readonly string[] = []
-export class SavedAccountComparison {
+class SavedAccountComparison {
   private readonly slots = new Map<Slot, Map<string, boolean>>()
   private readonly evidence = new WeakMap<NativeAccountEvidence, Map<string, boolean>>()
   constructor(

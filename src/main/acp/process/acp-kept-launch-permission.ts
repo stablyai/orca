@@ -1,4 +1,4 @@
-import type { AgentChatPermissionChoice } from '../../../shared/agent-launch/permissions/agent-chat-permission-mode'
+import type { AgentChatPermissionChoice } from '#shared/agent-launch/permissions/agent-chat-permission-mode'
 import { readProcessCommandLine } from '../../daemon/endpoint/identity/daemon-process-inspection'
 import type { AcpLaunchSpec } from '../launch/acp-launch-contract'
 import { acpLaunchGrantArgs, acpLaunchPermission } from '../launch/acp-launch-permission-modes'

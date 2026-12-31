@@ -13,7 +13,7 @@ import type {
 } from './browser-command-contracts'
 import type { RuntimeBrowserCommandTargets } from './browser-command-targets'
 
-export type BrowserTabProfileCloneDependencies = {
+type BrowserTabProfileCloneDependencies = {
   host: BrowserClientPageOpeningHost &
     Pick<
       RuntimeBrowserCommandHost,

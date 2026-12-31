@@ -1,13 +1,13 @@
-import type { AgentType } from '../../../../../../src/shared/agent-status/contracts/agent-status-types'
-import type { NativeChatMessage } from '../../../../../../src/shared/native-chat/native-chat-types'
+import type { AgentType } from '#shared/agent-status/contracts/agent-status-types'
+import type { NativeChatMessage } from '#shared/native-chat/native-chat-types'
 import { noteMobileNativeChatRowTail } from './mobile-native-chat-row-tail'
-import { isOrphanRowId } from '../../../../../../src/shared/native-chat/tools/native-chat-folded-tool-results'
-import { subagentItemBlock } from '../../../../../../src/shared/native-chat/transcript/subagents/native-chat-subagent-items'
+import { isOrphanRowId } from '#shared/native-chat/tools/native-chat-folded-tool-results'
+import { subagentItemBlock } from '#shared/native-chat/transcript/subagents/native-chat-subagent-items'
 import {
   hasImagePromptMarker,
   imageSourcePathsFromMessage,
   normalizeImageTranscriptUnit
-} from '../../../../../../src/shared/native-chat/transcript/images/native-chat-image-transcript-markers'
+} from '#shared/native-chat/transcript/images/native-chat-image-transcript-markers'
 import type { MobileNativeChatProjection } from './mobile-native-chat-projection'
 import {
   prepareMobileNativeChatSource,
@@ -17,7 +17,7 @@ import {
   buildNativeChatFoldUnit,
   groupNativeChatFoldUnitMembers,
   type NativeChatFoldUnit as Unit
-} from '../../../../../../src/shared/native-chat/transcript/folding/native-chat-fold-units'
+} from '#shared/native-chat/transcript/folding/native-chat-fold-units'
 import { finishMobileNativeChatMessages } from './mobile-native-chat-render-data'
 
 // A tail harness row that is its own image unit and no roster member leaves every earlier unit as it was.

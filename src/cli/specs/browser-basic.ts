@@ -1,9 +1,9 @@
 import type { CommandSpec } from '../discovery/command-spec'
-import { CLI_GLOBAL_FLAGS as GLOBAL_FLAGS } from '../../shared/cli/cli-argument-boundary'
+import { CLI_GLOBAL_FLAGS as GLOBAL_FLAGS } from '#shared/cli/cli-argument-boundary'
 import { TOOL_OUTPUT_MAX_CHARS } from '#shared/tool-output-limits'
 import { withBrowserPageTarget } from './browser-page-target'
 import { BROWSER_IDENTITY_SPECS } from './browser-identity'
-import { BROWSER_WAIT_DEFAULT_TIMEOUT_MS } from '../../shared/browser/automation/browser-wait-timeout'
+import { BROWSER_WAIT_DEFAULT_TIMEOUT_MS } from '#shared/browser/automation/browser-wait-timeout'
 
 export const BROWSER_BASIC_COMMAND_SPECS: CommandSpec[] = withBrowserPageTarget([
   ...BROWSER_IDENTITY_SPECS,

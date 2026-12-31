@@ -19,7 +19,7 @@ import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
-import type { QueuedMessageCard } from '../../../../../shared/agent-session/view/structured-agent-session-queued-cards'
+import type { QueuedMessageCard } from '#shared/agent-session/view/structured-agent-session-queued-cards'
 import type { QueuedMessageReorder } from './use-structured-agent-session-queued-reorder'
 
 export type QueuedMessageDragPresentation = {

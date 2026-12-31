@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react'
-import type { WslHostConnectionState } from '../../../../../../../shared/remote-runtime/wsl-hosts/wsl-host-types'
+import type { WslHostConnectionState } from '#shared/remote-runtime/wsl-hosts/wsl-host-types'
 import type { PtyTransport } from '../../pty-transport-types'
 
 type RetriablePane = Pick<
@@ -8,7 +8,7 @@ type RetriablePane = Pick<
 >
 
 /** Arms on a stop or while WSL hosts are off and the host is not Ready; fires once that host is Ready. */
-export function wslHostReturnStep(
+function wslHostReturnStep(
   armedFor: string | null,
   ownerEnvironmentId: string | null,
   status: WslHostConnectionState | undefined,

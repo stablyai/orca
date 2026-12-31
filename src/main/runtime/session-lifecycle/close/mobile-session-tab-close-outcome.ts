@@ -3,7 +3,7 @@ import type { TabPerson } from '../../../bots/team-share/teammate-rules'
 import type {
   RuntimeMobileSessionTabCloseResult,
   RuntimeSessionTabCloseReason
-} from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+} from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 import type { RuntimePtyTabCloseAuthority } from '../../terminal/records/runtime-terminal-state-records'
 import type { ClientSessionTabSelectionStore } from '../../client/navigation/client-session-tab-selection'
 

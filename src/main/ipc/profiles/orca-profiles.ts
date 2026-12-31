@@ -1,4 +1,5 @@
 import {
+  ORCA_PROFILE_ACTION_CHANNELS,
   ORCA_SIGN_IN_CHANNELS,
   ORCA_ACCOUNT_SESSION_CHANNELS,
   ORCA_ACCOUNT_DELETION_CHANNELS
@@ -7,7 +8,7 @@ import type { Store } from '../../persistence/loading-store/store'
 import type {
   OrcaCloudSignInProgress,
   OrcaProfileListResult
-} from '../../../shared/orca-profiles/orca-profiles'
+} from '#shared/orca-profiles/orca-profiles'
 import { getOrcaProfileListState } from '../../orca-profiles/profile-index-store'
 import { isMultiProfileUiEnabled } from '../../orca-profiles/profile-ui-scope'
 import type { OrcaAccountService } from '../../orca-profiles/orca-account-service'
@@ -29,12 +30,8 @@ import {
 import type { RegisterOrcaProfileHandlersOptions } from './orca-profile-action-handlers'
 
 const ORCA_PROFILE_ACTION_IPC_CHANNELS = [
-  'orcaProfiles:createLocal',
-  'orcaProfiles:switch',
-  'orcaProfiles:transferProject',
-  'orcaProfiles:findProjectProfiles',
+  ...ORCA_PROFILE_ACTION_CHANNELS,
   ...ORCA_SIGN_IN_CHANNELS,
-  'orcaProfiles:createCloudLinked',
   ...ORCA_ACCOUNT_SESSION_CHANNELS
 ] as const
 
@@ -58,7 +55,7 @@ export function registerOrcaProfileHandlers(
   ipc: IpcHandleRegistrar,
   orcaAccount: OrcaAccountService,
   isTrusted: IsTrusted,
-  profiles?: ProfileActions
+  profiles: ProfileActions
 ): () => void {
   ipc.handle('orcaProfiles:authStatus', () => orcaAccount.readAuthStatus())
 
@@ -71,15 +68,10 @@ export function registerOrcaProfileHandlers(
   const stopPolicy = broadcastTeamPolicyChanges()
   const stopProgress = onOrcaCloudSignInProgressChanged(broadcastOrcaProfileSignInProgressChanged)
 
-  const channels = profiles
-    ? ORCA_PROFILE_ACTION_IPC_CHANNELS
-    : ([...ORCA_SIGN_IN_CHANNELS, ...ORCA_ACCOUNT_SESSION_CHANNELS] as const)
-  registerLazyIpcGroup(ipc, channels, async (actions) => {
+  registerLazyIpcGroup(ipc, ORCA_PROFILE_ACTION_IPC_CHANNELS, async (actions) => {
     const { registerOrcaProfileActionHandlers, registerOrcaAccountActions } =
       await import('./orca-profile-action-handlers')
-    if (profiles) {
-      registerOrcaProfileActionHandlers(profiles.store, orcaAccount, profiles, actions)
-    }
+    registerOrcaProfileActionHandlers(profiles.store, orcaAccount, profiles, actions)
     registerOrcaAccountActions(orcaAccount, actions)
   })
 

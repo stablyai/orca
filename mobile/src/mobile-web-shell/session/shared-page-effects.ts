@@ -16,7 +16,7 @@ import type {
 
 type Screen = { readonly hostId: string; readonly session: () => MobileWebShellSession }
 
-export type SharedPageEffects = {
+type SharedPageEffects = {
   /** Runs `effect` against the shared page; false leaves it to the computer's own. */
   readonly run: (
     effect: MobileWebShellSessionEffect,

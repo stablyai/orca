@@ -1,12 +1,12 @@
 // Connection-migration and CLI timeout retries reuse clientMutationId to avoid duplicate workspaces.
 import { createHash } from 'node:crypto'
-import { RETRY_NOT_REPLAYABLE_CODE } from '../../../../shared/orchestration/orchestration-retry-request-id'
+import { RETRY_NOT_REPLAYABLE_CODE } from '#shared/orchestration/orchestration-retry-request-id'
 
 // Exceed the 10-minute client create timeout with a 10-minute retry margin even after an early lost reply.
 export const WORKTREE_CREATE_RESULT_TTL_MS = 20 * 60_000
 // Non-evictable floor matching shipped mobile's 60s unguarded replay ceiling.
 export const WORKTREE_CREATE_MIN_RETENTION_MS = 60_000
-export const MAX_WORKTREE_CREATE_IDEMPOTENCY_ENTRIES = 256
+const MAX_WORKTREE_CREATE_IDEMPOTENCY_ENTRIES = 256
 
 type LedgerEntry = {
   fingerprint: string

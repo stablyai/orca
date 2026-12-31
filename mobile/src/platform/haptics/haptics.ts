@@ -15,11 +15,24 @@ import * as Haptics from 'expo-haptics'
  * | silent | — | copy, tap-opened menus, sheet drag-dismiss, side panel, Home tab bar, success of other writes, dictation auto-stop |
  *
  * Rules: same frame as the visual (fire before the await, not after); one per semantic event;
- * never the only feedback. Prefer `useMobilePendingControl` / `MobilePendingButton` (they tick at
- * the start) over hand calls.
+ * never the only feedback. Prefer the parts that do it over hand calls: `MobilePendingButton`,
+ * `SheetHeader` and `useMobilePendingControl` tick as a send starts, `failToast` buzzes a failure.
  */
 
+// Shared parts and callers can both report one event; it buzzes once.
+const SAME_EVENT_MS = 100
+let buzzedAt = -Infinity
+let failedAt = -Infinity
+
+// A destructive confirm often starts a send that ticks in the same press; the press buzzes once.
+let pressBuzzed = false
+
 export function triggerMediumImpact(): void {
+  buzzedAt = Date.now()
+  pressBuzzed = true
+  queueMicrotask(() => {
+    pressBuzzed = false
+  })
   if (Platform.OS === 'android') {
     // Use Android HapticFeedbackConstants without VIBRATE permission; impactAsync’s Vibrator API is unreliable for feedback.
     void Haptics.performAndroidHapticsAsync(Haptics.AndroidHaptics.Long_Press).catch(() => {})
@@ -29,10 +42,21 @@ export function triggerMediumImpact(): void {
 }
 
 export function triggerSelection(): void {
+  if (pressBuzzed) {
+    return
+  }
+  buzzedAt = Date.now()
   if (Platform.OS === 'android') {
     void Haptics.performAndroidHapticsAsync(Haptics.AndroidHaptics.Gesture_Start).catch(() => {})
   } else {
     void Haptics.selectionAsync().catch(() => {})
+  }
+}
+
+/** A send starts; silent when the press that started it has just buzzed. */
+export function triggerStart(): void {
+  if (Date.now() - buzzedAt >= SAME_EVENT_MS) {
+    triggerSelection()
   }
 }
 
@@ -45,6 +69,11 @@ export function triggerSuccess(): void {
 }
 
 export function triggerError(): void {
+  const now = Date.now()
+  if (now - failedAt < SAME_EVENT_MS) {
+    return
+  }
+  failedAt = now
   if (Platform.OS === 'android') {
     void Haptics.performAndroidHapticsAsync(Haptics.AndroidHaptics.Reject).catch(() => {})
   } else {

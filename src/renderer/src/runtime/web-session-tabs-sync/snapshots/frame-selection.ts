@@ -2,7 +2,7 @@ import { createDraftOverlay } from '../../../store/status-transaction/draft-over
 import { deriveActiveSurfaceForWorktree } from '../../../store/slices/tabs/tabs-surface'
 import type { applyWorktreeRecordUpdates } from './apply-worktree-records'
 import { toVisibleTabType } from './state-equality-files'
-import { toVisibleTabType as toContentVisibleTabType } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
+import { toVisibleTabType as toContentVisibleTabType } from '#shared/workspace-layout/tab-groups/tab-types'
 
 type ActiveStateContext = ReturnType<typeof applyWorktreeRecordUpdates>
 

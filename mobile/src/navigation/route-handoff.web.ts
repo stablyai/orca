@@ -7,6 +7,7 @@ import {
   BRIDGE_ROUTE_HREF_PATTERN
 } from '../mobile-web-shell/bridge/protocol/bridge-caps'
 import {
+  BRIDGE_BACK_OR_HOME_GRANT,
   BRIDGE_RELAYED_GROUP_ROUTE_GRANT,
   BRIDGE_SESSION_PANE_RETURN_GRANT
 } from '../mobile-web-shell/bridge/protocol/bridge-frame-fields'
@@ -14,8 +15,11 @@ import { readPageComputers } from '../mobile-web-shell/bridge/app-page/page-comp
 import { matchesRoutePattern } from '../mobile-web-shell/routing/page-route-policy'
 import type { BridgeRpcClient } from '../mobile-web-shell/bridge/client-state/bridge-rpc-client-contract'
 import { usePageBridgeClient } from '../transport/connection/client-context.web'
+import { forgetLastPush, repeatsLastPush } from './repeated-push'
 import { stringifyRouteHref, type RouterHref } from './route-href'
+import { RouteLeftContext } from './route-shown'
 import { useBackClaim } from './use-back-claim.web'
+import { leaveHostRoute } from '../host-route-exit'
 import { WorkspacePeerContext, workspacePeerHref } from './workspace-peer-route'
 import type { RouteHandoff, ShellSessionHandoff } from './route-handoff'
 import {
@@ -165,6 +169,7 @@ export function useRouteHandoff(): RouteHandoff {
   const client = usePageBridgeClient()
   const peer = useContext(WorkspacePeerContext)
   const router = useRouter()
+  const hasLeft = useContext(RouteLeftContext)
   const canGoBack = useCanGoBack()
   // Recheck at the press because claim and Back cross separately; false returns a stale claim’s press to native.
   useBackClaim(
@@ -201,8 +206,15 @@ export function useRouteHandoff(): RouteHandoff {
     return {
       ...router,
       push: (href, options) => {
-        if (handOff(href) === 'local') {
+        // An answer that comes as its screen slides away must not open over the one it was left for.
+        if (hasLeft() || repeatsLastPush(stringifyRouteHref(href))) {
+          return
+        }
+        const outcome = handOff(href)
+        if (outcome === 'local') {
           router.push(workspacePeerHref(href, peer), options)
+        } else if (outcome === 'refused') {
+          forgetLastPush()
         }
       },
       // Native handoff uses push; Expo’s existing-screen collapse applies only within this document.
@@ -239,7 +251,7 @@ export function useRouteHandoff(): RouteHandoff {
         }
       }
     }
-  }, [client, router, peer])
+  }, [client, hasLeft, router, peer])
 }
 
 // The session to return to is an entry on the native stack, so the shell is asked even for a target this document serves.
@@ -258,6 +270,23 @@ export function useShellSessionHandoff(): ShellSessionHandoff {
       }
     }
   }, [client, peer])
+}
+
+/** Back out of a host's list, to whatever opened the host. The sidebar shares its page with the
+ *  session beside it, so its Back leaves the whole page. */
+export function useLeaveHostList(embedded: boolean): () => void {
+  const client = usePageBridgeClient()
+  const router = useRouteHandoff()
+  return useCallback(() => {
+    if (!embedded && router.canGoBack()) {
+      router.back()
+      return
+    }
+    const held = client.getShellSession()?.grants.native ?? []
+    if (!held.includes(BRIDGE_BACK_OR_HOME_GRANT) || !client.notifyNavigateBack()) {
+      leaveHostRoute(router)
+    }
+  }, [client, embedded, router])
 }
 
 // With nothing beneath both in the page, the shell leaves the page, as the screen beneath's own Back would.

@@ -3,7 +3,7 @@ import { memo } from 'react'
 import { Pressable, Text, View } from 'react-native'
 import { intlLocaleFor } from '../../i18n/ui-intl-locale'
 import { useMobileTranslation, useMobileUiLocale } from '../../i18n/use-mobile-translation'
-import { spacing, type } from '../../theme/mobile-theme'
+import { pressedStyle, spacing, type } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { areStructurallyEqual } from '../../worktree/catalog/structural-equality'
@@ -12,7 +12,7 @@ import { homeBotPreview } from './home-bot-row-views'
 import { MobileHomeBotFace } from './MobileHomeBotFace'
 import { BOT_LANE, type BotFaceState } from '../../bots/avatars/BotFace'
 import { useHomeBotRowLimit } from './MobileHomeBotRow'
-import { pinPlaceLabel, pinRowProps, type PinnableProps } from './use-home-bot-pins'
+import { botRowProps, pinPlaceLabel, type PinnableProps } from './use-home-bot-pins'
 import { LineageRail } from '../list-style/LineageRail'
 
 /** Where a folder's line runs down its tile's middle. */
@@ -51,7 +51,7 @@ function HomeBotListRowComponent(props: {
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
   const { row, state, ask } = props
-  const { limitText, previewPaneKey } = useHomeBotRowLimit(row)
+  const { limitText, previewPaneKey } = useHomeBotRowLimit(row, intlLocale)
   // Asks it can't word stay off this list's lines: it says what it last did, not a count.
   const said = ask?.text ?? limitText ?? homeBotPreview(row, t, intlLocale)
   // A shared agent runs on its owner's computer, so its line names none.
@@ -63,13 +63,15 @@ function HomeBotListRowComponent(props: {
   const age = ask?.age ?? row.age
   const asleep = state === 'asleep'
   const pending = row.pending === true && line === ''
+  const { onLongPress, ...rowActions } = botRowProps(row, props, t, ask?.onPress)
   return (
     <View style={styles.cell}>
       {props.nested ? (
         <LineageRail depth={1} fades={props.nested === 'last'} center={BOT_RAIL_CENTER} />
       ) : null}
       <Pressable
-        {...pinRowProps(row.key, props, t)}
+        {...rowActions}
+        onLongPress={onLongPress}
         accessibilityRole="button"
         accessibilityLabel={[
           row.title,
@@ -81,7 +83,8 @@ function HomeBotListRowComponent(props: {
         ]
           .filter(Boolean)
           .join(', ')}
-        onPress={ask ? ask.onPress : () => props.onOpen(row, previewPaneKey)}
+        // The line of an asking bot names its ask, not the chat it last spoke in.
+        onPress={() => props.onOpen(row, ask ? undefined : previewPaneKey)}
         style={({ pressed }) => [
           styles.row,
           props.nested && { paddingLeft: NESTED_INSET },
@@ -107,11 +110,25 @@ function HomeBotListRowComponent(props: {
             {props.marksPin && props.place ? <Pin size={14} color={colors.textMuted} /> : null}
           </View>
           <View style={styles.subLine}>
-            <Text numberOfLines={1} style={styles.sub}>
-              {line}
-            </Text>
+            {ask ? (
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel={[line, more].filter(Boolean).join(', ')}
+                onPress={ask.onPress}
+                onLongPress={onLongPress}
+                style={({ pressed }) => [styles.ask, pressed && pressedStyle]}
+              >
+                <Text numberOfLines={1} style={styles.askText}>
+                  {line}
+                </Text>
+                {more ? <Text style={styles.more}>{more}</Text> : null}
+              </Pressable>
+            ) : (
+              <Text numberOfLines={1} style={styles.sub}>
+                {line}
+              </Text>
+            )}
             {pending ? <View style={styles.pendingLine} /> : null}
-            {more ? <Text style={styles.more}>{more}</Text> : null}
             <View style={styles.fill} />
             {age ? <Text style={styles.age}>{age}</Text> : null}
           </View>
@@ -137,7 +154,8 @@ const stylesSheet = themedStyleSheet((colors) => ({
   },
   pressed: { backgroundColor: colors.translucentFill },
   text: { flex: 1, minWidth: 0 },
-  titleLine: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs },
+  // Over the ask's touch area, so the name always opens the bot.
+  titleLine: { flexDirection: 'row', alignItems: 'center', gap: spacing.xs, zIndex: 1 },
   // 400 at rest, 500 when it asks or finished unread, as the Sessions rows.
   title: { ...type.rowTitle, flexShrink: 1, fontWeight: '400', color: colors.textPrimary },
   strong: { fontWeight: '500' },
@@ -149,6 +167,18 @@ const stylesSheet = themedStyleSheet((colors) => ({
     marginTop: spacing.xxs
   },
   sub: { ...type.rowSubtitle, flexShrink: 1, maxWidth: '80%', color: colors.textMuted },
+  // 44 pt to touch, in the line's own height.
+  ask: {
+    flexShrink: 1,
+    maxWidth: '88%',
+    minWidth: 44,
+    minHeight: 44,
+    marginVertical: (type.rowSubtitle.lineHeight - 44) / 2,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: spacing.sm
+  },
+  askText: { ...type.rowSubtitle, flexShrink: 1, color: colors.textMuted },
   // The skeleton's line, over the empty text that keeps the row's height at any text size.
   pendingLine: {
     position: 'absolute',

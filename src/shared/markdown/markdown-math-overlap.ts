@@ -20,7 +20,7 @@ const SKIPPED_FORMULA_CONTAINERS = new Set([
 const PAINTED_KATEX_SELECTOR =
   'svg, .rule, .katex-rule, .frac-line, .overline-line, .underline-line, .hline, .katex-hline, .hdashline, .katex-hdashline, .vertical-separator, .katex-stretchy'
 
-export type FormulaEndpointTrim =
+type FormulaEndpointTrim =
   | { empty: true }
   | { empty: false; startNode: Node; startOffset: number; endNode: Node; endOffset: number }
 

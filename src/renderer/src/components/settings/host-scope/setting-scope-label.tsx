@@ -1,7 +1,7 @@
 import { createContext, useContext } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
-import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
-import { settingScope } from '../../../../../shared/settings/host-owned-settings'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
+import { settingScope } from '#shared/settings/host-owned-settings'
 
 const PickedSettingsHostContext = createContext<string | null>(null)
 

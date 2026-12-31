@@ -1,4 +1,5 @@
 // Keep Electron imports out: both desktop and orcad bundle these account services.
+import { isTuiAgentEnabled } from '#shared/agent-launch/catalog/tui-agent-selection'
 import { setAntigravityAccountSwitchingEnabled } from '../../antigravity/accounts/native-account-host'
 import { getClaudeAgentViewService } from '../../claude/agent-view/agent-view-service'
 import {
@@ -72,7 +73,7 @@ export function createProviderAccountServices(
   }, onAntigravityChatAuthChanged)
   setAntigravityAccountSwitchingEnabled(accountSwitchingEnabled)
   const codexRuntimeHome = new CodexRuntimeHomeService(store)
-  const codexAccounts = new CodexAccountService(store, rateLimits, codexRuntimeHome, {
+  const lifecycle: ConstructorParameters<typeof CodexAccountService>[3] = {
     ...options.codexAccountLifecycle,
     // Reauthenticating a managed Codex account rewrites auth.json in place; recycle stale app-servers.
     onAccountReauthenticated: async (account) => {
@@ -103,7 +104,14 @@ export function createProviderAccountServices(
         console.warn('[accounts] Failed to recycle Codex chats after reauthentication:', error)
       }
     }
-  })
+  }
+  const codexAccounts = new CodexAccountService(
+    store,
+    rateLimits,
+    codexRuntimeHome,
+    lifecycle,
+    options.resolveBaseEnvironment
+  )
   const claudeRuntimeAuth = new ClaudeRuntimeAuthService(store)
   const claudeAccounts = new ClaudeAccountService(
     store,
@@ -256,6 +264,7 @@ export function createProviderAccountServices(
     () => {
       const settings = store.getSettings()
       return {
+        isAgentEnabled: (agent) => isTuiAgentEnabled(agent, store.getSettings().disabledTuiAgents),
         sessionCookie: settings.opencodeSessionCookie,
         workspaceIdOverride: settings.opencodeWorkspaceId
       }

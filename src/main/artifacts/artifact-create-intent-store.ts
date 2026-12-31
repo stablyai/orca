@@ -2,14 +2,14 @@ import { createHash } from 'node:crypto'
 import { existsSync, readdirSync, rmSync } from 'node:fs'
 import { mkdir, readdir, rm, stat } from 'node:fs/promises'
 import { join } from 'node:path'
-import { errnoCodeOrUnknown } from '../../shared/errors/errno-code'
+import { errnoCodeOrUnknown } from '#shared/errors/errno-code'
 import {
   ARTIFACT_MAX_CONTENT_BYTES,
   ARTIFACT_MAX_REQUEST_BYTES,
   artifactContentByteLength
-} from '../../shared/artifacts/artifacts'
-import { bestEffortFsyncDirectorySync } from '../../shared/secure-storage/secure-file'
-import { bestEffortFsyncDirectory } from '../../shared/secure-storage/secure-file-async-write'
+} from '#shared/artifacts/artifacts'
+import { bestEffortFsyncDirectorySync } from '#shared/secure-storage/secure-file'
+import { bestEffortFsyncDirectory } from '#shared/secure-storage/secure-file-async-write'
 import {
   serializeArtifactFileChange,
   writeArtifactFileWhileCurrent

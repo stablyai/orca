@@ -1,3 +1,4 @@
+import { useLatestThreadPutAside } from '../../agents/threads/put-aside-reach'
 import { useEffect, useMemo, useReducer, useRef, useState } from 'react'
 import { AppState } from 'react-native'
 import { canRemove } from '../../account/computers/account-computers'
@@ -18,7 +19,7 @@ import {
 import { recomputeOn } from '../../hooks/recompute-on'
 import { loadHostCatalog } from '../../host-catalog/host-store'
 import {
-  MAX_SENT_CARDS,
+  MAX_SENT_ON_PAGE,
   useSentWorkspaces,
   type SentWorkspace
 } from '../../new-workspace/sent/sent-workspaces'
@@ -54,11 +55,11 @@ const canRemoveNow = (entry: HostCatalogEntry) => canRemove(entry, phoneComputer
 const clip = (text: string) => text.slice(0, BRIDGE_MAX_HOST_FIELD_CHARS)
 const clipped = (text: string | undefined) => (text === undefined ? undefined : clip(text))
 
-/** A text over the page's limit would drop the whole card. */
+/** A text over the page's limit would drop the whole entry. */
 function appSentWorkspace(sent: SentWorkspace): SentWorkspace {
-  const { state, task } = sent
+  const { state, task, news: _news, ...rest } = sent
   return {
-    ...sent,
+    ...rest,
     project: clip(sent.project),
     computer: clipped(sent.computer),
     task: clipped(task?.trim().split('\n')[0]),
@@ -129,6 +130,7 @@ export function useAppPageFacts(
 
   const settings = useAppSettingsFacts()
   const sent = useSentWorkspaces()
+  const putAside = useLatestThreadPutAside()
   const version = isRetiredGithubAndroidApp ? undefined : update?.version
   const facts = useMemo(
     (): BridgeAppFacts =>
@@ -145,7 +147,8 @@ export function useAppPageFacts(
         ...(launchTap === null ? {} : { launchTap }),
         returns,
         settings,
-        sentWorkspaces: sent.slice(-MAX_SENT_CARDS).map(appSentWorkspace)
+        sentWorkspaces: sent.slice(-MAX_SENT_ON_PAGE).map(appSentWorkspace),
+        ...(putAside === null ? {} : { putAside })
       })),
     [
       account,
@@ -154,6 +157,7 @@ export function useAppPageFacts(
       connectionsTick,
       focused,
       launchTap,
+      putAside,
       returns,
       sent,
       settings,

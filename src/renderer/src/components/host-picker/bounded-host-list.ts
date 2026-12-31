@@ -4,7 +4,7 @@ import {
   matchComposedSearchText,
   toComposedSearchQuery,
   type ComposedSearchQuery
-} from '../../../../shared/quick-open/quick-open-path-search'
+} from '#shared/quick-open/quick-open-path-search'
 
 // Why: a generated ~/.ssh/config can import >10k hosts; a row each made one list cost GBs of DOM.
 export const HOST_LIST_ROW_LIMIT = 50

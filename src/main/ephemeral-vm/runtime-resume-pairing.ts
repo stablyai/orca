@@ -10,7 +10,7 @@ import { ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES } from '#shared/remote-runt
 
 const SAVED_PAIRING_PROBE_TIMEOUT_MS = 10_000
 
-export type ResumedRuntimePairingOutcome = {
+type ResumedRuntimePairingOutcome = {
   environment: KnownRuntimeEnvironment
   reusedPairing: boolean
   endpointChanged: boolean

@@ -38,7 +38,7 @@ import {
 import {
   assertFileWriteApplied,
   missingOrIdenticalPrecondition
-} from '../../../../../../shared/file-write/file-write-disk-precondition'
+} from '#shared/file-write/file-write-disk-precondition'
 import {
   awaitUndoAfterFileOperation,
   useFileOperationConfirmation
@@ -54,7 +54,7 @@ import type { RuntimeFileOperationArgs } from '@/runtime/files/runtime-file-clie
 
 type UseFileDeletionParams = {
   activeWorktreeId: string | null
-  closeFile: (fileId: string) => void
+  closeFile: (fileId: string, opts?: { pinConfirmed?: boolean }) => void
   refreshDir: (dirPath: string) => Promise<void>
   setSelectedPaths: (paths: Set<string>) => void
   isWindows: boolean
@@ -70,8 +70,9 @@ type RunDeleteOptions = {
 
 type UseFileDeletionResult = {
   deleteShortcutLabel: string
-  requestDelete: (node: TreeNode) => void
-  requestDeleteAll: (nodes: TreeNode[]) => void
+  requestDelete: (node: TreeNode) => Promise<void>
+  /** Settles once the delete finished, failed or was cancelled. */
+  requestDeleteAll: (nodes: TreeNode[]) => Promise<void>
 }
 
 export function useFileDeletion({
@@ -196,7 +197,7 @@ export function useFileDeletion({
                     permanent
                   })
                   for (const file of editors) {
-                    closeFile(file.id)
+                    closeFile(file.id, { pinConfirmed: true })
                   }
                   await refreshDir(parentDir)
                 }
@@ -207,7 +208,7 @@ export function useFileDeletion({
             options.onRecorded?.()
 
             for (const file of filesToClose) {
-              closeFile(file.id)
+              closeFile(file.id, { pinConfirmed: true })
             }
 
             if (activeWorktreeId) {
@@ -235,11 +236,11 @@ export function useFileDeletion({
   )
 
   const requestDelete = useCallback(
-    (node: TreeNode) => {
+    (node: TreeNode): Promise<void> => {
       const started = startFileExplorerOp()
       awaitUndoAfterFileOperation()
       setSelectedPaths(new Set([node.path]))
-      void runDelete(node, { started, onRecorded: started.end })
+      return runDelete(node, { started, onRecorded: started.end })
         .then((deleted) => {
           if (deleted) {
             setSelectedPaths(new Set())
@@ -251,13 +252,12 @@ export function useFileDeletion({
   )
 
   const requestDeleteAll = useCallback(
-    (nodes: TreeNode[]) => {
+    async (nodes: TreeNode[]): Promise<void> => {
       if (nodes.length === 0) {
         return
       }
       if (nodes.length === 1) {
-        requestDelete(nodes[0])
-        return
+        return requestDelete(nodes[0])
       }
       const roots = selectDeletionRoots(nodes)
       // Mixed batches must distinguish permanent remote deletion from local Trash.
@@ -269,7 +269,7 @@ export function useFileDeletion({
       const started = startFileExplorerOp()
       awaitUndoAfterFileOperation()
       // Clear selection after the whole batch so concurrent completions cannot restore stale partial sets.
-      void (async () => {
+      await (async () => {
         const deletedRoots = await runBatchDeletion({
           roots,
           // Local Trash remains prompt-free; only permanent deletes need confirmation.

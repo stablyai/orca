@@ -1,4 +1,4 @@
-export type BackendWindowReadyWaiters = {
+type BackendWindowReadyWaiters = {
   waitUntilReady(key: string, timeoutMs: number): Promise<boolean>
   cancelWaiters(key: string): void
   cancelAll(): void

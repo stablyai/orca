@@ -16,6 +16,7 @@ import {
   storeReconcileCooldown,
   storeReconcileSuccess
 } from './antigravity-transcript-reconcile-cache'
+import { planDiscardedAntigravitySteps } from './antigravity-transcript-discarded-steps'
 import { planAntigravityReconcileBatches } from './antigravity-transcript-reconcile-plan'
 import {
   findAntigravityTranscriptSource,
@@ -232,15 +233,7 @@ async function runReconcile(
           }
           throw error
         }
-        if (
-          matchedPrefix === journalTurns.length &&
-          matchedPrefix === read.turns.length &&
-          normalizePlans.length === 0
-        ) {
-          cacheOutcome = 'ok'
-          return null
-        }
-        const planned = await planAntigravityReconcileBatches({
+        const planInput = {
           sessionId: record.sessionId,
           providerSessionId,
           isFullTranscript: source.isFullTranscript,
@@ -251,13 +244,23 @@ async function runReconcile(
           history,
           signal,
           check
-        })
+        }
+        const repairs = [...normalizePlans, ...(await planDiscardedAntigravitySteps(planInput))]
+        if (
+          matchedPrefix === journalTurns.length &&
+          matchedPrefix === read.turns.length &&
+          repairs.length === 0
+        ) {
+          cacheOutcome = 'ok'
+          return null
+        }
+        const planned = await planAntigravityReconcileBatches(planInput)
         if (planned.kind === 'cooldown') {
           cacheOutcome = 'cooldown'
           warn(planned.reason)
           return null
         }
-        const allPlans = [...normalizePlans, ...planned.plans]
+        const allPlans = [...repairs, ...planned.plans]
         if (allPlans.length === 0) {
           cacheOutcome = 'ok'
           return null

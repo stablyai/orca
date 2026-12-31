@@ -17,11 +17,11 @@ import {
 } from '../../../packages/connector-contract/src/wake-messages'
 import type { Env } from './env'
 
-export type AdminOp = typeof CONNECTOR_WAKE_ADMIN_OP
+type AdminOp = typeof CONNECTOR_WAKE_ADMIN_OP
 
 // 500 host ids are ~50 KB.
 const ADMIN_BODY_MAX = CONNECTOR_WAKE_ADMIN_BODY_MAX_BYTES
-export const ADMIN_TOKEN_MAX_AGE_S = 120
+const ADMIN_TOKEN_MAX_AGE_S = 120
 
 async function sha256B64url(bytes: ArrayBuffer): Promise<string> {
   const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))
@@ -69,7 +69,7 @@ export async function verifyAdminRequest(
   return null
 }
 
-export async function verifyWith(
+async function verifyWith(
   token: string,
   key: string,
   issuer: string,

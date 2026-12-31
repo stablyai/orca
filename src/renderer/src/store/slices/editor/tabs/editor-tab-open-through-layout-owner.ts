@@ -123,7 +123,8 @@ export function openEditorTabThroughLayoutOwner(
     ...(open.isPreview ? { preview: true } : {}),
     ...(dirtyTabIds.length > 0 ? { dirtyTabIds } : {})
   }
-  const settle = beginPendingTab(tabId, worktreeId, fileId, { kind: 'open', groupId })
+  const willShow = (): boolean => open.selection !== 'none' && open.isCurrentRequest?.() !== false
+  const settle = beginPendingTab(tabId, worktreeId, fileId, { kind: 'open', groupId, willShow })
   const show = (shownId: string): void => {
     if (!isPendingTab(tabId)) {
       return

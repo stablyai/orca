@@ -6,7 +6,7 @@ import {
 import { useWindowSupportsWorkspaceHeader } from '@/lib/workspace/ownership/window-ownership-client'
 import { useWorkspaceListRegionPresent } from '../../app-rail/workspace-list-region-presence'
 import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
-import { hasFeatureInteraction } from '../../../../../shared/feature-education/interactions/feature-interactions'
+import { hasFeatureInteraction } from '#shared/feature-education/interactions/feature-interactions'
 import { selectHasPromptedAgent } from '@/store/onboarding/prompted-agent-gate'
 import { selectStartPageShown } from '@/store/slices/ui/start-page-state'
 import { setForegroundTerminalTabIds } from '@/store/terminals/parking/foreground-terminal-tabs'

@@ -38,7 +38,7 @@ export type ProviderTimelineTurnEnd =
   | { state: 'unverifiable' }
 
 /** Unverifiable turns have no end/verdict; preserve canonical field order for byte-identical rows. */
-export function endedProviderTimelineTurn(
+function endedProviderTimelineTurn(
   running: AgentJournalTurnLifecycle,
   end: ProviderTimelineTurnEnd
 ): AgentJournalTurnLifecycle {
@@ -66,7 +66,7 @@ export function endedProviderTimelineTurn(
 export type ProviderTimelineSettlementScope = { turnItemId: string } | 'session'
 
 /** Without ending, settle prompts only; running tools remain the provider’s responsibility. */
-export type ProviderTimelineSettlementEnding = {
+type ProviderTimelineSettlementEnding = {
   turns: readonly { identity: AgentJournalItemIdentity; itemId: string }[]
   end: ProviderTimelineTurnEnd
   /** Observed session-end time marks live subagents’ contact loss. */

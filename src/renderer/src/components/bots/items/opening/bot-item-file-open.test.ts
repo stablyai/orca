@@ -12,7 +12,7 @@ import {
   downloadRemoteTerminalFile
 } from '@/components/terminal-pane/links/files/terminal-remote-file-download-open'
 import type { LinkActionRequest } from '@/components/link-actions/link-action-request'
-import { PATH_OUTSIDE_ALLOWED_DIRECTORIES } from '../../../../../../shared/file-access/local-file-access'
+import { PATH_OUTSIDE_ALLOWED_DIRECTORIES } from '#shared/file-access/local-file-access'
 import {
   handleBotItemFileLinkClick,
   type BotItemFileContext,

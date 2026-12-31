@@ -13,9 +13,12 @@ export class LocalPtyProviderChangedError extends Error {
 
 export type RestartOptions = {
   elevated?: boolean
+  onBeforeDaemonStart?: () => void
   relayOnly?: boolean
   expectedDaemonPid?: number
   confirmedDaemon?: DaemonEndpointIdentity
+  /** Confirmed while silent: if it answers now, the user is asked again. */
+  onlyIfSilent?: boolean
   confirmedRelay?: DaemonEndpointIdentity
   confirmedRetired?: readonly RetiredMacPrimary[]
   /** A retired daemon may already have left; only a different live owner aborts. */
@@ -60,6 +63,7 @@ function sameRequest(left: RestartOptions, right: RestartOptions): boolean {
   return (
     left.relayOnly === right.relayOnly &&
     left.elevated === right.elevated &&
+    left.onlyIfSilent === right.onlyIfSilent &&
     left.expectedDaemonPid === right.expectedDaemonPid &&
     !!left.endpointMayBeGone === !!right.endpointMayBeGone &&
     sameRetiredMacPrimaries(left.confirmedRetired, right.confirmedRetired) &&

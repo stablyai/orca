@@ -104,7 +104,7 @@ export function buildWorktreePurgeState(
 }
 
 /** Drops every bucket under the targets' ids; visit recency alone stays host-scoped. */
-export function buildFullWorktreePurgeState(
+function buildFullWorktreePurgeState(
   s: AppState,
   normalizedTargets: readonly WorktreePurgeTarget[],
   changedPaneKeys?: Set<string>

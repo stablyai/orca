@@ -38,6 +38,7 @@ export const HOST_COPY = {
   claudeLoginMismatch:
     'You signed in as {{login}}, not {{account}}. Sign in again as {{account}}, or add it as a new account.',
   claudeAccountAlreadyAdded: 'This Claude account is already added.',
+  folderInaccessible: 'Cannot access folder: {{path}}. Check its permissions and try again.',
   gitAmInProgress: 'Finish or abort the git am in progress before committing.',
   noMergeInProgress: 'There is no merge in progress.',
   rebaseStateChanged: 'Rebase state changed while checking.',
@@ -81,10 +82,7 @@ export type WorkspacePortHostCopyCode = Extract<HostCopyCode, `workspacePort${st
 export type GitCommitOutcome = { success: boolean; error?: string; errorCode?: string }
 
 /** Orca's fixed status-row sentences, matched only on the rows that carry them. */
-export type HostCopyStatusRowCode = Extract<
-  HostCopyCode,
-  'claudeUnrenderableContent' | 'piDialogTooLarge'
->
+type HostCopyStatusRowCode = Extract<HostCopyCode, 'claudeUnrenderableContent' | 'piDialogTooLarge'>
 
 /** Which fixed sentence a status row shows: Claude's unrenderable-content fallback row (it keeps
  *  the provider frame) or Pi's cancelled-dialog warning. Any other row is shown as the host wrote it. */

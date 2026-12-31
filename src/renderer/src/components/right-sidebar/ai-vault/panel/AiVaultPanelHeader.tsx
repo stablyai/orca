@@ -1,5 +1,5 @@
 import { ImeInput } from '@/lib/text-input/ime/ime-text-field'
-import type { KeyboardEvent, ReactNode, Ref } from 'react'
+import type { KeyboardEvent, ReactNode, RefObject } from 'react'
 import { LoaderCircle, RefreshCw, Search, X } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
@@ -28,7 +28,7 @@ type AiVaultPanelHeaderProps = {
   hideEmptySessions: boolean
   sessionLimit: AiVaultSessionLimit
   adjustmentCount: number
-  searchInputRef?: Ref<HTMLInputElement>
+  searchInputRef?: RefObject<HTMLInputElement | null>
   headerAction?: ReactNode
   /** Sees search keys first; a handled key is default-prevented. */
   onSearchKeyDown?: (event: KeyboardEvent<HTMLInputElement>) => void
@@ -181,7 +181,10 @@ export function AiVaultPanelHeader({
             variant="ghost"
             size="icon-xs"
             className="size-5 rounded-sm text-muted-foreground hover:text-foreground"
-            onClick={() => onQueryChange('')}
+            onClick={() => {
+              onQueryChange('')
+              searchInputRef?.current?.focus()
+            }}
             aria-label={t('auto.components.right.sidebar.AiVaultPanel.clearSearch', 'Clear search')}
           >
             <X className="size-3" />

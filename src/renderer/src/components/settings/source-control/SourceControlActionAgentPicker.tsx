@@ -2,7 +2,7 @@ import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
 import { AgentLaunchDefaultsFields } from '@/components/agent/AgentLaunchDefaultsFields'
 import { sameAgentLaunchPickerModel } from '@/lib/agent-session/launch/new-tab/new-tab-agent-menu-model'
 import { memo, useCallback, useLayoutEffect, useRef, type ComponentProps } from 'react'
-import { pickSourceControlLaunchAgent } from '../../../../../shared/source-control/ai/source-control-launch-agent-selection'
+import { pickSourceControlLaunchAgent } from '#shared/source-control/ai/source-control-launch-agent-selection'
 import { AgentLaunchPicker } from '@/components/agent/AgentLaunchPicker'
 import {
   sourceControlPickerDraft,
@@ -13,7 +13,7 @@ import {
   canonicalSourceControlActionSelection,
   pickSourceControlActionAgent,
   type CurrentActionSelection
-} from '../../../../../shared/source-control/ai/recipes/source-control-action-selection'
+} from '#shared/source-control/ai/recipes/source-control-action-selection'
 import { useAgentMenuObservation } from '@/components/agent/launch-menu/use-new-tab-agent-menu-rows'
 import { useAppStore } from '@/store/index'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
@@ -23,9 +23,9 @@ import {
   type SourceControlAgentRows
 } from '@/lib/source-control/ai/source-control-agent-picker'
 import { buildAgentLaunchRouteInput } from '@/lib/agent-session/launch/routing/agent-launch-route-input'
-import { AGENT_LAUNCH_SURFACE_RUNTIME_CAPABILITY } from '../../../../../shared/agent-launch/contracts/agent-launch-runtime-capability'
-import type { SourceControlActionRecipe } from '../../../../../shared/source-control/ai/recipes/source-control-ai-actions'
-import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
+import { AGENT_LAUNCH_SURFACE_RUNTIME_CAPABILITY } from '#shared/agent-launch/contracts/agent-launch-runtime-capability'
+import type { SourceControlActionRecipe } from '#shared/source-control/ai/recipes/source-control-ai-actions'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 import { useTranslate } from '@/i18n/use-translate'
 
 /** The shared surface rows configure a recipe here; they never start an agent. */

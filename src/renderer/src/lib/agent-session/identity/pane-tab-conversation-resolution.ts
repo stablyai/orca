@@ -1,12 +1,12 @@
-import type { AgentProviderSessionMetadata } from '../../../../../shared/agent-session/lifecycle/agent-session-resume'
-import type { AgentType } from '../../../../../shared/agent-status/contracts/agent-status-types'
-import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
-import { parsePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
+import type { AgentProviderSessionMetadata } from '#shared/agent-session/lifecycle/agent-session-resume'
+import type { AgentType } from '#shared/agent-status/contracts/agent-status-types'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import { parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
 import type {
   TerminalPaneLayoutNode,
   TerminalTab
-} from '../../../../../shared/workspace-layout/terminal-tab-types'
-import { collectLayoutLeafIdsInOrder } from '../../../../../shared/workspace-layout/terminal-topology/terminal-pane-tree'
+} from '#shared/workspace-layout/terminal-tab-types'
+import { collectLayoutLeafIdsInOrder } from '#shared/workspace-layout/terminal-topology/terminal-pane-tree'
 import { getExecutionHostIdForWorktree } from '@/lib/workspace/ownership/worktree-runtime-owner'
 import { getIndexedRepoMap } from '@/store/repos/repository-catalog-index'
 import type { AgentPaneConversationIdentity } from '@/store/slices/agent-status/conversation/agent-pane-conversation'
@@ -29,7 +29,7 @@ export type TabConversationRecordSources = {
   conversationKeysForTab: (tabId: string) => Iterable<string>
 }
 
-export type ResolveTabConversationOptions = {
+type ResolveTabConversationOptions = {
   runningAgentsOnly?: boolean
   includeLastReported?: boolean
   skipHostNamedTabs?: boolean

@@ -1,4 +1,4 @@
-import type { GlobalSettings } from '../../../../../src/shared/settings/global-settings-types'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import { defineHostQuery, useHostQuery } from '../../../query/host-query'
 import { useHostSettingsChangeSignal } from '../../../query/settings-change-signal'
 import { settingsSignal } from '../../../query/settings-query-signal'

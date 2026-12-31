@@ -1,7 +1,7 @@
 import type { WorkspaceAndProjectStateModel } from './use-mobile-tasks-workspace-and-project-state'
 import { isHostedTaskRepo, listTaskSourceRepos } from '../repositories/hosted-repo-selection'
 import { useMemo } from 'react'
-import { pickerRepos } from '../../../../src/shared/project/catalog/hidden-projects'
+import { pickerRepos } from '#shared/project/catalog/hidden-projects'
 
 export function useMobileTasksProjectProjection(model: WorkspaceAndProjectStateModel) {
   const { client, connState, repos, effectiveRepoIds, taskStateHydrated, tasksSupportState } = model

@@ -1,7 +1,7 @@
 import { revealAgentPane } from '@/lib/workspace/activation/reveal-agent-pane'
 import { selectActivityInboxEnabled } from '@/lib/activity-center-enabled'
 import { useAppStore } from '@/store/index'
-import type { DashboardRevealAgentArgs } from '../../../../../shared/agent-status/presentation/dashboard-snapshot'
+import type { DashboardRevealAgentArgs } from '#shared/agent-status/presentation/dashboard-snapshot'
 
 export function revealDashboardAgent(args: DashboardRevealAgentArgs): boolean {
   return revealAgentPane(

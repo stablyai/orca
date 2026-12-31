@@ -2,7 +2,10 @@ import { useCallback, useLayoutEffect, useRef } from 'react'
 import { appStoreActions } from '@/store/actions'
 import { toast } from 'sonner'
 import { formatCreateError } from '../../hosted-review/creation/create-pull-request-review-copy'
-import { localizedCreateException } from '../../hosted-review/provider-actions/hosted-review-create-failure-copy'
+import {
+  localizedCreateException,
+  localizedCreateFailure
+} from '../../hosted-review/provider-actions/hosted-review-create-failure-copy'
 import { getRepoExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import {
   hostedReviewBaseMatchesHead,
@@ -163,6 +166,10 @@ export function useChecksPanelCreateReview(
         if (prImageUploadPendingRef.current) {
           return
         }
+        const startedInForeground = createdReviewIsForeground(
+          activeWorktreeId,
+          visibleTargetIdRef.current === activeWorktreeId
+        )
         const result = stacked
           ? await createStackedHostedReview(repo.path, createInput)
           : await createHostedReview(repo.path, createInput)
@@ -176,6 +183,7 @@ export function useChecksPanelCreateReview(
           )
           if (
             prCreationDefaults.openAfterCreate &&
+            startedInForeground &&
             foreground &&
             createdReviewIsForeground(
               activeWorktreeId,
@@ -239,8 +247,8 @@ export function useChecksPanelCreateReview(
             return
           }
         }
-        // Stack registration can fail after PR creation; link the existing PR before reporting the stack error.
         if ('createdReview' in result && result.createdReview?.url) {
+          toast.error(localizedCreateFailure(result, hostedReviewCreateProvider))
           const { number, url } = result.createdReview
           if (number) {
             await handlePullRequestCreated(
@@ -248,6 +256,7 @@ export function useChecksPanelCreateReview(
               panelShowsReview
             )
           }
+          return
         }
         showCreateError(formatCreateError(result, pushed, hostedReviewCreateProvider))
       } catch (error) {

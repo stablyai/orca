@@ -1,6 +1,6 @@
 import { Platform } from 'react-native'
-import { DEVICE_KEY_RUNTIME_CAPABILITY } from '../../../src/shared/remote-runtime/pairing/device-key-capability'
-import { mobileDeviceLabelSpecificity } from '../../../src/shared/remote-runtime/pairing/mobile-device-label'
+import { DEVICE_KEY_RUNTIME_CAPABILITY } from '#shared/remote-runtime/pairing/device-key-capability'
+import { mobileDeviceLabelSpecificity } from '#shared/remote-runtime/pairing/mobile-device-label'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import { readActiveHostDeviceKey } from '../host-credentials/host-device-key-store'
 import { resolveMobileDeviceLabel } from '../host-credentials/mobile-device-label'

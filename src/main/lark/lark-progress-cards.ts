@@ -30,7 +30,7 @@ export type LarkCard2 = {
 
 export type LarkCardStep = { title: string; status: 'completed' | 'in_progress' | 'pending' }
 
-export type LarkSettledStatusKind = 'done' | 'failed' | 'stopped'
+export type LarkSettledStatusKind = 'done' | 'failed' | 'stopped' | 'background'
 
 export const LARK_CARD_SUMMARY_MAX_BYTES = 120
 const LARK_CARD_SUMMARY_SCAN_MAX_CHARS = 2_048

@@ -1,7 +1,7 @@
 // Slack-specific CLI arguments (cards, search, scheduling, pin, canvas, lists); core verbs delegate to chat-app-cli.
 import { randomUUID } from 'node:crypto'
-import type { ConnectorActionArgs } from '../../shared/connector-action-contract'
-import { hasImpossibleLeadingDate } from '../../shared/validation/calendar-date'
+import type { ConnectorActionArgs } from '#shared/connector-action-contract'
+import { hasImpossibleLeadingDate } from '#shared/validation/calendar-date'
 import {
   getOptionalPositiveIntegerFlag,
   getOptionalStringFlagAllowingEmpty,

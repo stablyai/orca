@@ -1,6 +1,6 @@
 import type { GitHubPrStartPoint } from '../worktree/types'
 
-export const FORK_PUSH_NO_MAINTAINER_EDIT_WARNING =
+const FORK_PUSH_NO_MAINTAINER_EDIT_WARNING =
   'This PR has "Allow edits from maintainers" off; pushing to the fork may be rejected by GitHub.'
 
 // This fork target permits workspace preparation even when GitHub may later refuse push permissions.

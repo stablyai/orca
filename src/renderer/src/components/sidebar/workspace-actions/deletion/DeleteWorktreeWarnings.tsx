@@ -21,7 +21,9 @@ export function DeleteWorktreeWarnings({
 }): JSX.Element {
   const t = useTranslate()
   // Closing a workspace's terminals goes without saying; losing words typed for an agent does not.
-  const lostTextLines = useRemovalLostTextLines(targets, undefined, undefined, false)
+  const lostTextLines = useRemovalLostTextLines(targets, undefined, undefined, {
+    includeSavedTerminals: false
+  })
   const archiveHookOnlyInCheckout = [...localFiles.values()].some(
     (state) => state.status === 'complete' && state.files.archiveHookOnlyInCheckout
   )

@@ -32,6 +32,7 @@ function terminalSwitch() {
     readAgentRows: () => [row],
     readAgentPaneRows: () => [row],
     currentAgent: () => row,
+    pinnedChatFolder: () => '/project',
     observedPane: () => ({ kind: 'unobserved' }),
     ptys: () => terminals,
     paneOf: () => ({ paneKey: 'pane', tabId: 'tab' }),
@@ -47,6 +48,15 @@ function terminalSwitch() {
 
 it('protects a nested terminal whose busy hook omitted its workspace', async () => {
   const { blocker, row } = terminalSwitch()
+  expect(await blocker()).toEqual(expect.any(String))
+  row.state = 'done'
+  expect(await blocker()).toBeNull()
+})
+
+it('protects the folder a working chat kept after moving to another workspace', async () => {
+  const { blocker, row } = terminalSwitch()
+  row.worktreeId = 'repo::/elsewhere'
+  row.structuredHost = 'owned'
   expect(await blocker()).toEqual(expect.any(String))
   row.state = 'done'
   expect(await blocker()).toBeNull()

@@ -4,7 +4,7 @@ import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 const LOOPBACK_HOSTNAMES = new Set(['localhost', '127.0.0.1', '[::1]'])
 
 /** A remote caller's base URL receives the credential, so it must be https (plain http only to loopback). */
-export function isAllowedBitbucketBaseUrl(value: string): boolean {
+function isAllowedBitbucketBaseUrl(value: string): boolean {
   const trimmed = value.trim()
   if (!trimmed) {
     // Blank means the default Bitbucket Cloud API.

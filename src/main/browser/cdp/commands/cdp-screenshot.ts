@@ -172,7 +172,7 @@ export function captureUntilDrawn(
   })
 }
 
-export type OversizedViewportCapture = (
+type OversizedViewportCapture = (
   webContents: WebContents,
   viewport: CaptureViewport,
   format: 'png' | 'jpeg',

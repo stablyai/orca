@@ -5,10 +5,10 @@ import {
   AGENT_JOURNAL_THREAD_SCOPE,
   type AgentJournalItemBody,
   type AgentJournalRenderItem
-} from '../../../../shared/agent-session/journal/agent-session-journal-types'
-import type { AgentJournalItemIdentity } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
-import type { AgentJournalTurnScope } from '../../../../shared/agent-session/journal/agent-session-journal-turn-scope'
-import { agentJournalItemKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
+} from '#shared/agent-session/journal/agent-session-journal-types'
+import type { AgentJournalItemIdentity } from '#shared/agent-session/journal/agent-session-journal-identity'
+import type { AgentJournalTurnScope } from '#shared/agent-session/journal/agent-session-journal-turn-scope'
+import { agentJournalItemKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
 import type { JournalSqlReads } from '../../../native-chat/agent-session-journal/journal-sql-reads-types'
 import { createJournalHistoryItems } from '../../../native-chat/agent-session-journal/history/journal-history-items'
 import * as helperRows from './codex-history-helper-import'
@@ -20,7 +20,11 @@ import {
   type CodexHistoryObservedTurn,
   type HistoryAnchor
 } from './codex-history-source-facts'
-import { codexHistoryTurnOpener, skipsDelegatedPrompt } from './codex-history-turn-opener'
+import {
+  codexHistoryTurnOpener,
+  skipsDelegatedPrompt,
+  skipsUnavailableImagePrompt
+} from './codex-history-turn-opener'
 import { createCodexHistoryTurnBatch } from './codex-history-turn-batch'
 import { createCodexHistoryObservations } from './codex-history-observations'
 import { withSavedTurnTiming } from './codex-history-workspace'
@@ -28,7 +32,7 @@ import {
   CODEX_RESTORE_MAX_BYTES,
   historicalTurnLifecycle
 } from '../../structured/journal/codex-structured-journal-translation-restore'
-import { agentJournalTurnBody as codexTurnLifecycleBody } from '../../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
+import { agentJournalTurnBody as codexTurnLifecycleBody } from '#shared/agent-session/lifecycle/records/agent-session-turn-record'
 import { codexRefusedPromptIdentity } from '../../structured/journal/codex-frame-row-write'
 import { reviseCodexTurnRow } from '../../structured/journal/codex-structured-journal-translation-turns'
 import { codexCompactionKey } from '../../structured/journal/codex-structured-journal-compactions'
@@ -231,7 +235,11 @@ export function createCodexHistoryImportPlan(input: {
     }
     for (const observation of turn.items.values()) {
       input.check()
-      if (observation.native || skipsDelegatedPrompt(turn, observation)) {
+      if (
+        observation.native ||
+        skipsDelegatedPrompt(turn, observation) ||
+        skipsUnavailableImagePrompt(turn, observation)
+      ) {
         continue
       }
       const item = observation.item

@@ -17,7 +17,7 @@ import {
 } from '../../credentials/project-secrets/project-runtime-secret-env'
 import type { ProjectSecretReadinessResult } from '../../../shared/project/secrets/project-secret-types'
 
-export type ProjectRuntimePrincipal =
+type ProjectRuntimePrincipal =
   | { kind: 'user-terminal' }
   | { kind: 'agent' }
   | { kind: 'chat' }
@@ -44,7 +44,7 @@ export type ResolveProjectRuntimeContextArgs = {
   }) => Promise<ProjectSecretReadinessResult>
 }
 
-export type ResolvedProjectRuntimeContext = {
+type ResolvedProjectRuntimeContext = {
   project: Project | null
   env: Record<string, string>
   missingRequiredSecrets: string[]

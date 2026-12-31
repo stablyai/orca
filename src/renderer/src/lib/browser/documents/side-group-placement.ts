@@ -1,4 +1,4 @@
-import { findSiblingGroupId } from '../../../../../shared/workspace-layout/tab-groups/tab-group-layout-tree'
+import { findSiblingGroupId } from '#shared/workspace-layout/tab-groups/tab-group-layout-tree'
 import type { AppState } from '@/store/types'
 
 /** The group a side preview targets: the source tab's group (or the active one) and its existing sibling, if any. */

@@ -5,7 +5,7 @@ import { CollapsePresence } from '@/components/ui/collapse'
 import { i18n } from '@/i18n/i18n'
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
-import { formatAgentTypeLabel } from '../../../../../../shared/agent-status/presentation/agent-type-label'
+import { formatAgentTypeLabel } from '#shared/agent-status/presentation/agent-type-label'
 import {
   cancelNativeChatReplyTarget,
   nativeChatReplyWasCancelled,

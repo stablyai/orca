@@ -13,6 +13,8 @@ const TOOL_INPUT_KEYS_BY_TOOL: ReadonlyMap<string, readonly string[]> = new Map(
     MultiEdit: ['file_path', 'filePath', 'path'],
     NotebookEdit: ['notebook_path', 'file_path', 'filePath', 'path'],
     Bash: ['command'],
+    // Claude Code on Windows; lookups are case-sensitive, so Copilot's powershell does not cover it.
+    PowerShell: ['command'],
     Glob: ['pattern'],
     Grep: ['pattern'],
     WebFetch: ['url'],

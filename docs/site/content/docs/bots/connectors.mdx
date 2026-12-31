@@ -61,7 +61,7 @@ When Orca can tell that someone other than you asked for the work, it adds a lin
 
 ## How a request reaches your computer
 
-For cloud connectors, your computer connects out to Orca Cloud and picks up new requests; nothing has to reach in. If the computer is asleep or offline, a person's request waits up to a day and then runs when it's back. A bot answers in the thread, pull request or issue where it was asked.
+For cloud connectors, your computer connects out to Orca Cloud and picks up new requests; nothing has to reach in. If the computer is asleep or offline, a person's GitHub or Linear request waits up to a day, a Slack or Discord request only a short time. A bot answers in the thread, pull request or issue where it was asked.
 
 ## Telegram
 
@@ -79,7 +79,7 @@ If group privacy is still on, turn it off in `@BotFather` with `/setprivacy` or 
 
 Open **Connectors → Add → Feishu / Lark**, choose your service and follow the setup. You can scan a QR code when offered or set up an app manually. Your organization may need an administrator to enable the app.
 
-Send the bot a direct message or mention it in a group. Use **Who can ask** on the connector to grant access to people or groups. For an allowed group, mention the bot to ask; depending on your organization's approval, you may need to mention it again for each follow-up. In a direct message, each topic you open is its own conversation, answered in that topic.
+Send the bot a direct message or mention it in a group. Use **Who can ask** on the connector to grant access to people or groups. In a group the assistant quotes the message it answers; quote its answer to continue. When work there takes longer than 20 seconds, a card with **Stop** appears. Before that, quote your question and reply "stop". In a thread or a topic group it answers in the thread. For an allowed group, mention the bot to ask; depending on your organization's approval, you may need to mention it again for each follow-up. In a direct message, each topic you open is its own conversation, answered in that topic.
 
 In a group, the bot stays quiet unless it's mentioned. To have it act on other messages, ask it for an automation, such as "when someone posts in Support Desk, check if it's a bug". It starts on people's new messages in groups you and the bot are both in, and answers in the message's thread. Each matching message is a run on your agent's plan, so name the group and, if it's busy, the words or people to listen for. This needs the `im:message.group_msg` permission, and your computer must be on.
 
@@ -93,7 +93,7 @@ Each bot gets its own Slack app, so people see it as `@bot-name` and can mention
 
 The first time you add a bot to a Slack workspace, Orca asks for a Slack **App Configuration Token**. This is a token Slack gives you so a tool can create apps for you; Orca uses it to make one Slack app per bot, with its own name and picture.
 
-1. In Orca, select **Get your configuration token**. In Slack app settings, find **Your App Configuration Tokens** and choose **Generate Token**.
+1. In Orca, select **Get config token**. In Slack app settings, find **Your App Configuration Tokens** and choose **Generate Token**.
 2. Select the workspace for your bot.
 3. Copy the **Refresh Token** (it starts with `xoxe-`) and paste it into Orca.
 
@@ -121,7 +121,7 @@ Removing the Discord connector stops new work from that server and clears its Di
 ## GitHub
 
 1. Sign in to Orca. Then, in the bot's **Connectors**, pick GitHub and select **Connect GitHub**. Sign in with GitHub in your browser.
-2. Select **Install the Orca app** and install it on the repositories the bot may work in. In an organization, an owner may need to approve it.
+2. Select **Install app** and install it on the repositories the bot may work in. In an organization, an owner may need to approve it.
 3. Select **Turn on** for your bot.
 
 To link another GitHub account, choose **Add another GitHub account** from the connector row menu. Manage each linked account under **Settings → Bots** (in your account's **GitHub** section).
