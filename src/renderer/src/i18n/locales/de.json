@@ -6707,7 +6707,7 @@
         "pr": {
           "merge": {
             "state": {
-              "a80132573b": "GitHub prüft, ob dieser Pull Request gemergt werden kann. Aktualisieren Sie, um erneut zu prüfen.",
+              "a80132573b": "GitHub prüft, ob dieser Pull Request gemergt werden kann. Zum erneuten Prüfen aktualisieren.",
               "f958920f3a": "Wird geprüft",
               "9bd983ce8f": "Laut GitHub ist ein Merge dieses PRs möglich, aber es laufen noch Checks",
               "4e2507176b": "Checks ausstehend",
@@ -37896,9 +37896,13 @@
     "description": "Wähle einen Arbeitsbereich auf demselben Host."
   },
   "pullRequestSidebar": {
+    "changes": "Änderungen",
     "checksPassed": "{{count}} bestanden",
+    "couldNotLoadChanges": "Geänderte Dateien konnten nicht geladen werden",
     "couldNotLoadChecks": "Checks konnten nicht geladen werden",
+    "loadingChangedFiles": "Geänderte Dateien werden geladen",
     "loadingChecks": "Checks werden geladen",
+    "noChangedFiles": "Keine geänderten Dateien",
     "noChecksYet": "Noch keine Checks",
     "openOnProvider": "Auf {{provider}} öffnen",
     "retry": "Erneut versuchen",

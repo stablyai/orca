@@ -96,7 +96,7 @@ export type AntigravityWorkspaceIndexCache = {
   set(historyPath: string, fingerprint: string, index: AntigravityWorkspaceIndex): void
 }
 
-export type AntigravityWorkspaceResolverOptions = {
+type AntigravityWorkspaceResolverOptions = {
   fingerprintMetadata?: (historyPath: string) => Promise<string | null>
   indexCache?: AntigravityWorkspaceIndexCache
   /** Optional scan-local retention cap; callers that enable it should group candidates by root. */
@@ -111,12 +111,12 @@ export type AntigravityWorkspaceResolverOptions = {
   slotJournalCwd?: (historyPath: string, sessionId: string) => string | null
 }
 
-export type AntigravityWorkspaceTarget = Pick<
+type AntigravityWorkspaceTarget = Pick<
   AiVaultSession,
   'agent' | 'cwd' | 'filePath' | 'sessionId' | 'antigravityOpeningPrompt'
 >
 
-export type AntigravityWorkspaceEnrichOptions = {
+type AntigravityWorkspaceEnrichOptions = {
   /** Allow legacy transcript opening-prompt reads strictly for unparsed backfill stubs. */
   allowOpeningPromptRead?: boolean
 }
@@ -130,7 +130,7 @@ export type AntigravityWorkspaceResolver = {
   metadataTitle?: (historyPath: string, sessionId: string) => Promise<string | null>
 }
 
-export type AntigravitySummaryWorkspaceLookup = (
+type AntigravitySummaryWorkspaceLookup = (
   dbPath: string,
   sessionId: string,
   alreadyResolved: {

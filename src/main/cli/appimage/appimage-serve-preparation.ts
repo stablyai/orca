@@ -17,16 +17,16 @@ import { rememberRunningAppImageCopy } from './appimage-running-copy'
 import { withAppImageRegistrationLock } from './appimage-registration-lock'
 import { errorMessage } from '#shared/errors/error-message'
 
-export const APPIMAGE_SERVE_PREPARATION_BUDGET_MS = APPIMAGE_EXTRACTION_TIMEOUT_MS
+const APPIMAGE_SERVE_PREPARATION_BUDGET_MS = APPIMAGE_EXTRACTION_TIMEOUT_MS
 const PROGRESS_INTERVAL_MS = 15_000
 // An extracted payload is about 2.7x the AppImage file; leave headroom for the staging copy.
 const FREE_SPACE_FACTOR = 3
 
-export type AppImageServePreparation =
+type AppImageServePreparation =
   | { status: 'ready'; deadlineAt: number }
   | { status: 'unavailable'; reason: string; deadlineAt: number }
 
-export type AppImageServePreparationOptions = Omit<AppImageExtractionOptions, 'deadlineAt'> & {
+type AppImageServePreparationOptions = Omit<AppImageExtractionOptions, 'deadlineAt'> & {
   budgetMs?: number
   progressIntervalMs?: number
   log?: (line: string) => void

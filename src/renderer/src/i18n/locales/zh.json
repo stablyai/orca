@@ -37888,9 +37888,13 @@
     "description": "选择同一主机上的工作区。"
   },
   "pullRequestSidebar": {
+    "changes": "更改",
     "checksPassed": "{{count}} 项已通过",
+    "couldNotLoadChanges": "无法加载已更改的文件",
     "couldNotLoadChecks": "无法加载检查",
+    "loadingChangedFiles": "正在加载已更改的文件",
     "loadingChecks": "正在加载检查",
+    "noChangedFiles": "没有已更改的文件",
     "noChecksYet": "暂无检查",
     "openOnProvider": "在 {{provider}} 上打开",
     "retry": "重试",

@@ -26,7 +26,7 @@ const ALREADY_COMPRESSED_EXTENSIONS = new Set([
   '.zip'
 ])
 
-export type StreamedLocalTar = {
+type StreamedLocalTar = {
   stdout: Readable
   done: Promise<void>
   localFailure: () => Error | null
