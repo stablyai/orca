@@ -42,7 +42,7 @@ export async function changePullRequestState(args: {
     confirmVariant?: 'destructive' | 'default'
   }) => Promise<boolean>
   setStatePending: (value: boolean) => void
-  applyStatePatch: (state: GitHubWorkItem['state']) => void
+  applyStatePatch: (state: GitHubWorkItem['state'], refused?: boolean) => void
   announce: (message: string) => void
   onMutated: () => void
 }): Promise<void> {
@@ -90,7 +90,7 @@ export async function changePullRequestState(args: {
         : translate('auto.components.PullRequestPage.710e47aa06', 'Pull request reopened')
     )
   } catch (err) {
-    args.applyStatePatch(previousState)
+    args.applyStatePatch(previousState, true)
     // Why: full sentences per state — interpolating the localized verb into a template mangles other locales.
     toast.error(
       readIpcErrorDetail(err) ??

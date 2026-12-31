@@ -31,7 +31,7 @@ export function usePullRequestStateChange({
   sourceContext?: TaskSourceContext | null
   projectOrigin: GitHubItemDialogProjectOrigin | undefined
   holdState: (state: GitHubWorkItem['state']) => { revert: () => boolean }
-  showState: (state: GitHubWorkItem['state']) => void
+  showState: (state: GitHubWorkItem['state'], refused?: boolean) => void
   announce: (message: string) => void
   onMutated: () => void
 }): { nextState: 'open' | 'closed'; statePending: boolean; changeState: () => Promise<void> } {
@@ -86,7 +86,7 @@ export function usePullRequestStateChange({
       )
     } catch (err) {
       if (held.revert()) {
-        showState(localState)
+        showState(localState, true)
       }
       // Why: full sentences per branch — interpolating a lowercased label breaks locales with different casing rules.
       toast.error(

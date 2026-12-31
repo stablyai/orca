@@ -45,7 +45,7 @@ it('remembers a failed re-read until a read is accepted', async () => {
 
 it("keeps the user's own close through failed re-reads until a read is accepted", async () => {
   await read(async () => details)
-  keepOwnPRState(KEY, 'closed')
+  keepOwnPRState(KEY, { state: 'closed', updatedAt: new Date().toISOString() })
   invalidateWorkItemDetailsCacheForKey(KEY)
   await read(async () => null)
   await read(() => Promise.reject(new Error('Request timed out')))
@@ -53,4 +53,14 @@ it("keeps the user's own close through failed re-reads until a read is accepted"
 
   await read(async () => details)
   expect(ownState()).toBeUndefined()
+})
+
+it('keeps an own change that a read begun before it could not have seen', async () => {
+  await read(async () => details)
+  const answer = Promise.withResolvers<GitHubWorkItemDetails>()
+  const old = read(() => answer.promise)
+  keepOwnPRState(KEY, { state: 'closed', updatedAt: new Date(Date.now() + 5).toISOString() })
+  answer.resolve(details)
+  await old
+  expect(ownState()).toBe('closed')
 })

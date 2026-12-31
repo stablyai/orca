@@ -179,7 +179,8 @@ export async function settleWorkItemDetailsFetch(
     errorCode: undefined,
     rereadOwed: undefined,
     failedReads: undefined,
-    ownChange: undefined,
+    // A read begun before the user's change cannot have seen it.
+    ownChange: Date.parse(prev.ownChange?.updatedAt ?? '') > startedAt ? prev.ownChange : undefined,
     fetchedAt: Date.now()
   })
   args.onAccepted?.(details)

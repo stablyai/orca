@@ -93,9 +93,9 @@ export function usePullRequestStateActions({
   const canMergeWithRepoContext = !!repoPath || mergeTarget.kind === 'environment'
 
   const applyStatePatch = useCallback(
-    (state: GitHubWorkItem['state']) => {
+    (state: GitHubWorkItem['state'], refused?: boolean) => {
       onStateChange(state)
-      reread.keepState(state)
+      reread.keepState(state, refused)
       patchWorkItem(item.id, { state }, item.repoId, {
         sourceContext,
         ownerRepo: parseGitHubIssueOrPRLink(item.url)?.slug

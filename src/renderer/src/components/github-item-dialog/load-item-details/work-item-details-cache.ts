@@ -231,10 +231,12 @@ export function patchCachedPRChecks(
   })
 }
 
-export function keepOwnPRState(cacheKey: string | null, state: GitHubWorkItem['state']): void {
+export function keepOwnPRState(
+  cacheKey: string | null,
+  ownChange: WorkItemDetailsCacheEntry['ownChange']
+): void {
   const prev = cacheKey ? workItemDetailsCache.get(cacheKey) : undefined
   if (cacheKey && prev?.details) {
-    const ownChange = { state, updatedAt: new Date().toISOString() }
     touchWorkItemDetailsCache(cacheKey, { ...prev, ownChange })
   }
 }

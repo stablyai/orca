@@ -20,7 +20,8 @@ export type FailedDetailsReread = {
   /** The live answer, for a write that waited on a confirmation. */
   failedNow: () => boolean
   ownChange?: WorkItemDetailsCacheEntry['ownChange']
-  keepState: (state: GitHubWorkItem['state']) => void
+  /** `refused` puts back the own change from before this one. */
+  keepState: (state: GitHubWorkItem['state'], refused?: boolean) => void
 }
 
 export const FailedDetailsRereadContext = createContext<FailedDetailsReread>({
@@ -65,7 +66,11 @@ export function useFailedDetailsReread(detailsCacheKey: string | null): FailedDe
       retrying: count > 0 && rereading,
       failedNow: () => failedRereadCount(readEntry(detailsCacheKey)) > 0,
       ownChange,
-      keepState: (state) => keepOwnPRState(detailsCacheKey, state)
+      keepState: (state, refused) =>
+        keepOwnPRState(
+          detailsCacheKey,
+          refused ? ownChange : { state, updatedAt: new Date().toISOString() }
+        )
     }),
     [count, rereading, ownChange, detailsCacheKey]
   )
