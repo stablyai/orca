@@ -4,7 +4,7 @@ import type { WorktreeAtRiskLocalFiles } from '#shared/worktree/removal/at-risk-
 import { keptCheckoutCertainty } from '#shared/worktree/create-types'
 import { printResult } from '../output/command-result-output'
 
-type ReportedLocalOnlyFiles = {
+export type ReportedLocalOnlyFiles = {
   count: number
   paths: string[]
   complete: boolean
@@ -16,42 +16,35 @@ type CliWorktreeRemoveResult = RuntimeWorktreeRemoveResult & {
 
 export function reportedLocalOnlyFiles(
   localOnlyFiles: WorktreeAtRiskLocalFiles | null | undefined,
-  result: Pick<
-    RuntimeWorktreeRemoveResult,
-    | 'removed'
-    | 'removing'
-    | 'stopsCaller'
-    | 'replacementCheckoutAtPath'
-    | 'replacementCheckoutUnconfirmed'
-  >
+  result: RuntimeWorktreeRemoveResult
 ): ReportedLocalOnlyFiles | null {
-  if (!localOnlyFiles || localOnlyFiles.count <= 0) {
+  if (
+    !localOnlyFiles ||
+    localOnlyFiles.count <= 0 ||
+    keptCheckoutCertainty(result) !== 'none' ||
+    !(result.removed === true || result.removing || result.stopsCaller)
+  ) {
     return null
   }
-  if (keptCheckoutCertainty(result) !== 'none') {
+  const paths = localOnlyFiles.paths ?? localOnlyFiles.samplePaths
+  // Missing .git inside the repo makes Git answer for the enclosing repo as `./`.
+  if (paths.includes('./')) {
     return null
   }
-  if (!(result.removed === true || result.removing || result.stopsCaller)) {
-    return null
-  }
-  return {
-    count: localOnlyFiles.count,
-    paths: localOnlyFiles.paths ?? localOnlyFiles.samplePaths,
-    complete: localOnlyFiles.complete
-  }
+  return { count: localOnlyFiles.count, paths, complete: localOnlyFiles.complete }
 }
 
 /** A kept workspace exits 1 so `worktree rm && next` does not run next. */
 export function printWorktreeRemovalOutcome(
   response: RuntimeRpcSuccess<RuntimeWorktreeRemoveResult>,
   json: boolean,
-  localOnlyFiles?: WorktreeAtRiskLocalFiles | null
+  localOnlyFiles?: ReportedLocalOnlyFiles | null
 ): void {
   const kept = keptCheckoutCertainty(response.result)
-  const reported = json ? reportedLocalOnlyFiles(localOnlyFiles, response.result) : null
-  const output: RuntimeRpcSuccess<CliWorktreeRemoveResult> = reported
-    ? { ...response, result: { ...response.result, localOnlyFiles: reported } }
-    : response
+  const output: RuntimeRpcSuccess<CliWorktreeRemoveResult> =
+    json && localOnlyFiles
+      ? { ...response, result: { ...response.result, localOnlyFiles } }
+      : response
   printResult(output, json, (value) => formatOutcome(value, kept))
   if (kept !== 'none') {
     process.exitCode = 1

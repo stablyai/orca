@@ -1,13 +1,11 @@
-import type { RuntimeWorktreeRemoveResult } from '#shared/worktree/catalog/runtime-worktree-contracts'
 import { terminalSafeLine } from '#shared/terminal/output/terminal-safe-text'
-import type { WorktreeAtRiskLocalFiles } from '#shared/worktree/removal/at-risk-local-files'
 import type { WorktreeBranchDeleteOutcome } from '../../shared/worktree/create-types'
 import {
   formatArchiveHookOverride,
   type ArchiveHookOverride,
   type ArchiveHookSkipped
 } from '../../shared/worktree/removal/archive-hook-removal-gate'
-import { reportedLocalOnlyFiles } from './worktree-removal-outcome'
+import type { ReportedLocalOnlyFiles } from './worktree-removal-outcome'
 
 type HookWarningResult = {
   warning?: string
@@ -72,32 +70,18 @@ export function printPreservedBranchWarning(result: PreservedBranchResult, json:
   }
 }
 
-type RemovedLocalOnlyFilesResult = Pick<
-  RuntimeWorktreeRemoveResult,
-  | 'removed'
-  | 'removing'
-  | 'stopsCaller'
-  | 'replacementCheckoutAtPath'
-  | 'replacementCheckoutUnconfirmed'
->
-
 export function printRemovedLocalOnlyFilesWarning(
-  localOnlyFiles: WorktreeAtRiskLocalFiles | null,
-  result: RemovedLocalOnlyFilesResult,
+  reported: ReportedLocalOnlyFiles | null,
+  removed: boolean,
   json: boolean
 ): void {
-  if (json) {
-    return
-  }
-  const reported = reportedLocalOnlyFiles(localOnlyFiles, result)
-  if (!reported) {
+  if (json || !reported) {
     return
   }
   const noun = reported.count === 1 ? 'local-only file' : 'local-only files'
-  const header =
-    result.removed === true
-      ? `warning: removed ${reported.count} ${noun} the main checkout has no copy of:`
-      : `warning: removal will delete ${reported.count} ${noun} the main checkout has no copy of:`
+  const header = removed
+    ? `warning: removed ${reported.count} ${noun} the main checkout has no copy of:`
+    : `warning: removal will delete ${reported.count} ${noun} the main checkout has no copy of:`
   const lines = [header, ...reported.paths.map((path) => `  ${terminalSafeLine(path)}`)]
   const remaining = reported.count - reported.paths.length
   if (remaining > 0) {
@@ -105,7 +89,7 @@ export function printRemovedLocalOnlyFilesWarning(
   }
   if (!reported.complete) {
     lines.push(
-      result.removed === true
+      removed
         ? '  the check stopped early; more may have been removed'
         : '  the check stopped early; more may be deleted'
     )

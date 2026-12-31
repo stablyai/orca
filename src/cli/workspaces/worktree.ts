@@ -11,10 +11,10 @@ import {
   printPreservedBranchWarning,
   printRemovedLocalOnlyFilesWarning
 } from './worktree-removal-warnings'
-import { refuseRemovalWithHiddenEdits } from './worktree-removal-hidden-edits'
+import { checkWorktreeRemovalLocalFiles } from './worktree-removal-hidden-edits'
 import { requestWorktreeRemoval } from './worktree-removal-request'
 import { followUpServerFlag } from '../hosts/remote-server-selection'
-import { printWorktreeRemovalOutcome } from './worktree-removal-outcome'
+import { printWorktreeRemovalOutcome, reportedLocalOnlyFiles } from './worktree-removal-outcome'
 import { removeIfFolderWorkspace, setIfFolderWorkspace } from './folder-workspace-mutations'
 import { formatWorktreeList, formatWorktreeShow } from './workspace-format'
 import { printResult } from '../output/command-result-output'
@@ -284,7 +284,7 @@ export const WORKTREE_HANDLERS: Record<string, CommandHandler> = {
     const force = flags.get('force') === true
     const localOnlyFiles = force
       ? null
-      : await refuseRemovalWithHiddenEdits(client, worktree, resolved.result.worktree)
+      : await checkWorktreeRemovalLocalFiles(client, worktree, resolved.result.worktree)
     const result = await requestWorktreeRemoval(
       client,
       {
@@ -299,9 +299,10 @@ export const WORKTREE_HANDLERS: Record<string, CommandHandler> = {
       },
       followUpServerFlag(flags)
     )
+    const reportedLocalFiles = reportedLocalOnlyFiles(localOnlyFiles, result.result)
     printHookWarning(result.result, json)
     printPreservedBranchWarning(result.result, json)
-    printRemovedLocalOnlyFilesWarning(localOnlyFiles, result.result, json)
-    printWorktreeRemovalOutcome(result, json, localOnlyFiles)
+    printRemovedLocalOnlyFilesWarning(reportedLocalFiles, result.result.removed === true, json)
+    printWorktreeRemovalOutcome(result, json, reportedLocalFiles)
   }
 }

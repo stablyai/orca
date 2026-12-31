@@ -4,11 +4,8 @@ import { DIRTY_WORKTREE_REMOVAL_DETAIL } from '#shared/worktree/removal/removal'
 import type { RuntimeClient } from '../runtime/client'
 import { RuntimeClientError, RuntimeRpcFailureError } from '../runtime/connection/types'
 
-/**
- * Refuses removal when the checkout holds tracked edits hidden from `git status`
- * (skip-worktree or assume-unchanged); otherwise returns the scanned local-only files.
- */
-export async function refuseRemovalWithHiddenEdits(
+/** Refuses hidden tracked edits (skip-worktree or assume-unchanged); otherwise returns scanned local-only files. */
+export async function checkWorktreeRemovalLocalFiles(
   client: RuntimeClient,
   selector: string,
   worktree: { id: string; isMainWorktree?: boolean }
