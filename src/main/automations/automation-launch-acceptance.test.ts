@@ -212,6 +212,43 @@ describe('a launch counts as taken once its agent has the prompt', () => {
     }
   })
 
+  it('retains skipped setup review when terminal prompt delivery fails', async () => {
+    const { store, automation } = await storeWith({
+      workspaceMode: 'new_per_run',
+      setupDecision: 'run',
+      setupTrustHash: 'a'.repeat(64)
+    })
+    const service = new AutomationService(store, {
+      terminalLauncher: {
+        available: () => true,
+        launch: async () => ({
+          workspaceId: 'r1::wt-new',
+          terminalSessionId: 't1',
+          setupSkippedReason: 'setup-changed',
+          setupSkippedContent: { contentHash: 'b'.repeat(64), scriptContent: 'npm ci' },
+          delivery: Promise.resolve({ error: 'Prompt not delivered' })
+        })
+      }
+    })
+    try {
+      const run = await service.runNow(automation.id)
+      const failed = await vi.waitFor(() => {
+        const saved = store.listAutomationRuns(automation.id).find((entry) => entry.id === run.id)
+        assert(saved)
+        expect(saved.status).toBe('dispatch_failed')
+        return saved
+      })
+      expect(failed.error).toBe('Prompt not delivered')
+      expect(failed.setupSkippedReason).toBe('setup-changed')
+      expect(failed.setupSkippedContent).toEqual({
+        contentHash: 'b'.repeat(64),
+        scriptContent: 'npm ci'
+      })
+    } finally {
+      service.stop()
+    }
+  })
+
   it("never admits a reused chat's prompt once its limit ran out while the journal was busy", async () => {
     const journal = hold(undefined)
     const committed = reusedChatHost(journal.held, Promise.resolve())
