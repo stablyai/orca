@@ -42,7 +42,7 @@ function useClientAskReading(
 ): BotRequestCardReading {
   const target = useNativeChatVisualOwner()?.target ?? null
   const readingKey = `${target ? getRuntimeTargetHostId(target) : ''}:${messageId}`
-  const [kept] = useState(() => lastReadings.peek(readingKey) ?? NOT_READ)
+  const kept = lastReadings.peek(readingKey) ?? NOT_READ
   const [reading, setReading] = useState<BotRequestCardReading | null>(null)
   const settled = reading !== null && reading.outcome !== null
   useEffect(() => {
