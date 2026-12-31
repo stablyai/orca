@@ -319,8 +319,11 @@ async function main() {
     const { ensureWslHookRelayForReattach } = await jiti.import(
       '../../../../src/main/agent-hooks/wsl-relay/wsl-hook-relay-reattach.ts'
     )
-    const { codexHookService } = await jiti.import(
-      '../../../../src/main/codex/hooks/installation/hook-service.ts'
+    const { getManagedScript } = await jiti.import(
+      '../../../../src/main/codex/hooks/definitions/codex-hook-script.ts'
+    )
+    const { writeManagedScriptRemote } = await jiti.import(
+      '../../../../src/main/agent-hooks/installation/scripts/managed-script-write-remote.ts'
     )
     const { MANAGED_AGENT_HOOK_TARGETS } = await jiti.import(
       '../../../../src/shared/agent-hook-listener/configuration/managed-agent-hook-targets.ts'
@@ -417,12 +420,10 @@ async function main() {
         ingest: () => {
           delivered++
         },
-        installHooks: async (sftp) => [
-          await codexHookService.installRemote(sftp, benchmarkRoot, {
-            codexHomeDir: `${benchmarkRoot}/codex-home`,
-            deferTrustUntilConfigToml: true
-          })
-        ],
+        installHooks: async (sftp) => {
+          await writeManagedScriptRemote(sftp, scriptPath, getManagedScript('posix'))
+          return []
+        },
         managedHookSettings: () => ({
           agentCmdOverrides: { codex: '/bin/true' },
           disabledTuiAgents
