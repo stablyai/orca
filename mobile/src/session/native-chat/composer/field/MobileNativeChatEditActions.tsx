@@ -41,9 +41,9 @@ export function MobileNativeChatEditActions({
         label={t('common.save', 'Save')}
         accessibilityLabel={t('chat.composer.saveEditedMessage', 'Save edited message')}
         style={inputStyles.sendLabelButton}
-        labelStyle={{ color: canSave ? colors.bgBase : colors.textMuted }}
+        labelStyle={{ color: canSave ? colors.onAccent : colors.textMuted }}
         disabledStyle={inputStyles.sendButtonDisabled}
-        spinnerColor={colors.bgBase}
+        spinnerColor={colors.onAccent}
         pending={saving}
         disabled={!canSave}
         onPress={onSave}
