@@ -1,4 +1,5 @@
 import { BRACKETED_PASTE_END } from '#shared/terminal/input/terminal-bracketed-paste-text'
+import { readTerminalSendAcknowledgment } from '#shared/terminal/pty/lifecycle/terminal-send-acknowledgment'
 import {
   TERMINAL_ORDERED_INPUT_MAX_BYTES,
   TERMINAL_ORDERED_INPUT_MAX_WAITERS,
@@ -431,6 +432,10 @@ export class MobileTerminalInputSender {
       const canceled = owner.canceled === true || !isTerminalInputOwnerConnected(owner)
       if (canceled || terminalInputSend.interpret(reply) !== true) {
         this.fail(owner, canceled)
+        // Its word that it typed nothing, which a lost reply is not.
+        if (reply.ok && readTerminalSendAcknowledgment(reply.result) === 'refused') {
+          batch.callers.forEach(({ options }) => options.onAdmission?.(false))
+        }
       } else if (owner.strict) {
         recordTerminalInputLatency(owner, Date.now() - start)
       }

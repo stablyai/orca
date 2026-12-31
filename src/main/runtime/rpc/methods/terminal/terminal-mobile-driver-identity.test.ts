@@ -213,8 +213,9 @@ describe('mobile terminal driver identity boundary', () => {
         })
       }
       await type('a', { interactivePromptSeen: threadPromptDigest(asked) })
-      // The phone may never hear of it.
-      askedAt = 4_000
+      // The phone may never hear of it, though the agent keeps reporting it.
+      vi.setSystemTime(15_000)
+      askedAt = 15_000
       await type('b', { interactivePromptSeen: null })
       expect(writes).toEqual(['1', 'a', 'b'])
     } finally {

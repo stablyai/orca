@@ -139,11 +139,12 @@ export function useMobileScreenDictation(
       return false
     }
     dictationRouteContextRef.current = null
+    const { current: startedAt } = startedAtRef
     void (async () => {
       const sent =
         (await flushPendingLiveInputBeforeExternalSend(insertHandle)) &&
         // What the agent asked since then is not what was spoken to.
-        terminalQuestionSeen(insertHandle, { pressedAt: startedAtRef.current }) !== null &&
+        terminalQuestionSeen(insertHandle, { pressedAt: startedAt }) !== null &&
         (await sendLiveTerminalInput(insertHandle, text))
       // Live input lands in a terminal the keyboard may cover, so say where the words went.
       if (sent) {

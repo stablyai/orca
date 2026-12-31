@@ -157,7 +157,7 @@ export function useMobileSessionFeedbackCapabilities(
         showNotSent()
         return
       }
-      if (failure === 'delivery-unconfirmed' && refusesUnreadAnswer()) {
+      if (failure === 'refused' && refusesUnreadAnswer()) {
         return
       }
       failToast(
