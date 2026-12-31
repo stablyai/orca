@@ -38,7 +38,7 @@ export function formatCodexQuestionReplyText(text: string): string {
   return answers
     .map(({ question, answer }) => {
       const quote = question
-        .split(/\r?\n/)
+        .split(/\r\n|\n|\r/)
         .map((line) => `> ${line}`)
         .join('\n')
       return `${quote}\n\n${answer}`

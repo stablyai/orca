@@ -11,6 +11,13 @@ it('turns each Codex question reply into a quote above its answer', () => {
   )
 })
 
+it('quotes every line of a question split by a bare carriage return', () => {
+  const reply = `<send_user_message_question_reply>
+${JSON.stringify([{ question: 'First line\rSecond line', answer: 'Answer' }])}
+</send_user_message_question_reply>`
+  expect(formatCodexQuestionReplyText(reply)).toBe('> First line\n> Second line\n\nAnswer')
+})
+
 it.each([
   ['plain text', 'just a normal message'],
   ['incomplete wrapper', `<send_user_message_question_reply>\n[{"question":"Q"}]`],
