@@ -199,9 +199,10 @@ export async function initializeBackendOwnedMainProcessReady(
     | ReturnType<typeof createBackendWindowHostBridge>['readWindowRestore']
     | undefined
   const recovery = createBackendProfileRecovery(relaunchBackendProfile)
-  const backend = new BackendSupervisor(null, {
+  const backend: BackendSupervisor = new BackendSupervisor(null, {
     deferRestart: recovery.deferRestart,
     role: 'runtime',
+    readTerminalViewAttributes: () => terminalForwarder.readTerminalViewAttributes(),
     readWindowRestore: () => readWindowRestore?.(),
     onRuntimeControl: (method, params, signal) =>
       handleRuntimeControl
@@ -366,6 +367,7 @@ export async function initializeBackendOwnedMainProcessReady(
       setInstalledBunAotRuntimePath(null)
       setBunAotHelpersHeld(false)
     }
+    terminalForwarder.onConnectionChanged(connected)
     appearanceConnectionChanged(connected)
     nativeUiWrites.onConnectionChanged(connected)
     notifications.connectionChanged(connected)

@@ -1,5 +1,6 @@
 import { SERVER_CALL } from '#shared/backend/backend-server-calls'
 import { invokeServerCall } from './backend-server-calls'
+import { setTerminalViewAttributes } from '../runtime/terminal/view/terminal-view-attribute-store'
 import { installBackendMobileHost } from './backend-mobile-host'
 import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
 import { BACKEND_EMULATOR_INVOKES } from '#shared/backend/backend-emulator-ipc-channels'
@@ -183,6 +184,9 @@ export async function startDesktopBackendRuntimeHost(args: {
     coreIpcHost.registrar,
     config.systemPrefersDark ?? true
   )
+  if (config.terminalViewAttributes) {
+    setTerminalViewAttributes(config.terminalViewAttributes)
+  }
   const terminalIpcHost = createBackendTerminalIpcHost(
     createBackendNoticeSurface(notifyHost, (signal) =>
       control.call(
@@ -271,6 +275,7 @@ export async function startDesktopBackendRuntimeHost(args: {
           config.desktopLaunchId
         )
         return startBackendSsh({
+          pages: documentLifecycle,
           userDataPath: config.paths.userData,
           registerCleanup,
           onLaunchHoldsReady: () =>
@@ -390,7 +395,14 @@ export async function startDesktopBackendRuntimeHost(args: {
   registerCleanup(() => documentLifecycle.dispose())
 
   return {
-    terminal: withServerStreams(terminalDirect, documentLifecycle, runtime, store, callHost),
+    terminal: withServerStreams(
+      terminalDirect,
+      documentLifecycle,
+      runtime,
+      store,
+      callHost,
+      coreIpcHost
+    ),
     async invokeControl(method, params, signal, binding) {
       if (method === BACKEND_BROWSER_ROWS) {
         return updateBrowserRows(params)
