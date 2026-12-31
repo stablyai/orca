@@ -27,7 +27,7 @@ it('sends an image although more output comes in every turn than it reads', asyn
   const { state, stream, print, images } = await openFlooded()
   void state.sendAckRecoverySnapshot(stream)
   for (let turn = 0; turn < 60; turn += 1) {
-    print('x'.repeat(64 * 1024))
+    print('\x1b]0;a\x07'.repeat(24 * 1024))
     await nextTurn()
   }
   expect(images()).toBe(1)
