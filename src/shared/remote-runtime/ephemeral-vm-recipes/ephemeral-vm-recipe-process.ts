@@ -1,4 +1,5 @@
 import { quoteCmdDoubleQuoted, quotePosixShell } from '../../shell/launch/shell-argument-quoting'
+import { overlayEnvironmentKeepingNames } from '../../shell/launch/environment-overlay'
 import { spawn, type ChildProcessWithoutNullStreams } from 'node:child_process'
 import { StringDecoder } from 'node:string_decoder'
 import { endSubprocessStdin } from '../../process-streams/subprocess-stdin-write'
@@ -11,7 +12,7 @@ import { windowsSystem32Binary } from '@orca/process-host/windows-system-binary'
 import { deleteEnvKeys } from '../../runtime/install-sibling-require'
 import { removeWslEnvKeys } from '../../shell/wsl/wsl-env'
 
-export const DEFAULT_MAX_CAPTURE_BYTES = 1024 * 1024
+const DEFAULT_MAX_CAPTURE_BYTES = 1024 * 1024
 const CANCEL_FORCE_KILL_DELAY_MS = 5_000
 
 export type ProcessRunResult = {
@@ -198,7 +199,7 @@ export async function runRecipeCommand(args: {
 }
 
 /** No production caller overrides the cap, so odd values are clamped rather than coerced per chunk. */
-export function clampRecipeCaptureBytes(value: number | undefined): number {
+function clampRecipeCaptureBytes(value: number | undefined): number {
   if (value === undefined || Number.isNaN(value)) {
     return DEFAULT_MAX_CAPTURE_BYTES
   }
@@ -284,8 +285,7 @@ function buildRecipeEnv(
 ): NodeJS.ProcessEnv {
   const childEnv = {
     // Why: without passEnv recipes keep inheriting everything; provider CLIs and git auth rely on it.
-    ...buildRecipeInheritedEnv(process.env, passEnv),
-    ...env,
+    ...overlayEnvironmentKeepingNames(buildRecipeInheritedEnv(process.env, passEnv), env),
     ORCA_VM_MODE: mode,
     ORCA_VM_INSTANCE_ID: context.instanceId ?? '',
     ORCA_RECIPE_ID: context.recipeId,

@@ -1,3 +1,4 @@
+import { BRIDGE_WORKSPACE_PEER_ROUTES_GRANT } from './page-lifecycle/workspace-peer-route-support'
 import type {
   BridgeRpcClient,
   BridgeRpcClientOptions
@@ -42,6 +43,7 @@ import {
 import { createBridgeInboundFrameReader } from './client-state/bridge-client-inbound-frames'
 import { createBridgeClientNotifications } from './client-state/bridge-client-notifications'
 import { createBridgeClientTerminalKeys } from './client-state/bridge-client-terminal-keys'
+import { createBridgeClientBackSwipe } from './client-state/bridge-client-back-swipe'
 import { createPageBackConsumers } from './page-lifecycle/page-back-consumers'
 import { BridgeClientRequests } from './client-state/bridge-client-requests'
 import { createBridgeReplyInParts } from './client-state/bridge-client-reply-in-parts'
@@ -140,6 +142,9 @@ export function createBridgeRpcClient(options: BridgeRpcClientOptions): BridgeRp
     }
   })
 
+  // A swipe the page follows ends here instead of in a `back` frame; a committed one goes Back the same way.
+  const backSwipe = createBridgeClientBackSwipe(back.press)
+
   const appPresence = createBridgeAppPresence({
     requestIds: () => requests.ids(),
     hasRequest: (id) => requests.has(id),
@@ -169,9 +174,13 @@ export function createBridgeRpcClient(options: BridgeRpcClientOptions): BridgeRp
       }
     },
     acceptAppInactive: appPresence.acceptAppInactive,
-    acceptAppResumed: appPresence.acceptAppResumed,
+    acceptAppResumed: (round, reloading) => {
+      backSwipe.resumed()
+      appPresence.acceptAppResumed(round, reloading)
+    },
     acceptConnectorReturn: emitPageConnectorReturn,
-    acceptTerminalKey: (key, inputOwner) => terminalKeys.accept(key, inputOwner)
+    acceptTerminalKey: (key, inputOwner) => terminalKeys.accept(key, inputOwner),
+    acceptBackSwipe: backSwipe.accept
   })
 
   function receive(json: string): void {
@@ -305,6 +314,7 @@ export function createBridgeRpcClient(options: BridgeRpcClientOptions): BridgeRp
     getShellHostStatus: () => shellSession.current()?.hostStatus ?? null,
     isShellHostStatusComplete: () => shellSession.current()?.hostStatusComplete === true,
     carriesRpcEnvelope: () => hasGrant(BRIDGE_RPC_ENVELOPE_GRANT),
+    supportsWorkspacePeerRoutes: () => hasGrant(BRIDGE_WORKSPACE_PEER_ROUTES_GRANT),
     // Allow listener registration before init so providers can observe the first state change; it reads no unprimed value.
     onStateChange: (listener) => cache.onStateChange(listener),
     notifyForeground: notifications.notifyForeground,
@@ -312,6 +322,7 @@ export function createBridgeRpcClient(options: BridgeRpcClientOptions): BridgeRp
     notifyNavigate: notifications.notifyNavigate,
     notifyNavigateBack: notifications.notifyNavigateBack,
     notifyExternalLink: notifications.notifyExternalLink,
+    notifyThreadPutAside: notifications.notifyThreadPutAside,
     callNativeVerb: nativeVerbCaller(sendRequest),
     notifyStorageWrite: (key, value) =>
       shellSession.writeStorage(key, value, notifications.notifyStorageWrite),
@@ -332,6 +343,8 @@ export function createBridgeRpcClient(options: BridgeRpcClientOptions): BridgeRp
     close,
     ...shellSessionListeners(shellSession),
     claimTerminalKeyRail: terminalKeys.claim,
+    followBackSwipe: backSwipe.follow,
+    backSwipePopsStack: back.popsStack,
     getShellSession: shellSession.current,
     nativeRequestRoom: () => bridgePendingRequestCap(true) - requests.size,
     clearRouteParam: (param, value) => posted(routeParamClearFrame(param, value))

@@ -1,13 +1,13 @@
 import {
   githubRepoIdentityKey,
   isDefaultGitHubHost
-} from '../../../../src/shared/github/repositories/repository-identity-key'
+} from '#shared/github/repositories/repository-identity-key'
 import {
   compareTaskProjectPickerCandidate,
   type TaskRepo
-} from '../../../../src/shared/work-items/task-repo-selection'
+} from '#shared/work-items/task-repo-selection'
 
-export type GitHubProjectRepoMatch = TaskRepo & {
+type GitHubProjectRepoMatch = TaskRepo & {
   path: string
   displayName: string
   // Absent fork parent means non-fork or not yet resolved.
@@ -41,7 +41,7 @@ type CachedSlugState =
   | { status: 'stale' }
   | { status: 'resolved'; repository: GitHubRepoSlugCacheEntry['repository'] }
 
-export function normalizeGitHubRepositorySlug(value: string | null | undefined): string | null {
+function normalizeGitHubRepositorySlug(value: string | null | undefined): string | null {
   const trimmed = value?.trim()
   if (!trimmed) {
     return null

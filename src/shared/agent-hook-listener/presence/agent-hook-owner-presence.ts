@@ -140,7 +140,7 @@ export function readHookProcessAdmission(
 }
 
 /** The pane's committed row when a hook posted on this host could belong to it. */
-export function readLocalHookOwnerRow(
+function readLocalHookOwnerRow(
   rows: ReadonlyMap<string, AgentHookEventPayload>,
   paneKey: string,
   worktreeId: string | undefined
@@ -162,7 +162,7 @@ function readHookPaneOwner(
   env: string,
   agentTypeOverride?: string
 ) {
-  const envelope = parseHookEnvelope(state, source, body, env)
+  const envelope = parseHookEnvelope(state, source, body, env, false, agentTypeOverride)
   if (!envelope) {
     return undefined
   }

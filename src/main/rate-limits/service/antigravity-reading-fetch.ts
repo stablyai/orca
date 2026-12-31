@@ -1,23 +1,28 @@
 import {
   localAccountRuntimeTargetKey,
   type LocalAccountRuntimeTarget
-} from '../../../shared/agent-accounts/local-account-runtime'
-import { antigravityAccountUnconfirmedUsage } from '../../../shared/agent-usage/rate-limits/antigravity-unconfirmed-usage'
+} from '#shared/agent-accounts/local-account-runtime'
+import {
+  antigravityAccountUnconfirmedUsage,
+  UNATTRIBUTED_ACCOUNTS_UNREADABLE_SUFFIX
+} from '#shared/agent-usage/rate-limits/antigravity-unconfirmed-usage'
 import type {
   AntigravityAccountUsage,
   ProviderRateLimits,
   RateLimitRuntimeTarget
-} from '../../../shared/agent-usage/rate-limits/rate-limit-types'
+} from '#shared/agent-usage/rate-limits/rate-limit-types'
 import type {
   AntigravityAccountUsageRecorder,
   AntigravityRecorderSnapshot
 } from '../providers/antigravity/antigravity-account-usage'
 import type { BeforeAntigravityUsageResult } from '../providers/antigravity/antigravity-usage-credential-gate'
 import type { AntigravityUsageProxySettings } from '../providers/antigravity/antigravity-usage-proxy-env'
+import { AntigravityAccountsUnreadableError } from '../../antigravity/accounts/native-account-usage-reading'
 import { withStrictMacOSProbeRunner } from '../../antigravity/credentials/native-macos-credentials'
 import { antigravityCredentialSlotOf } from '../../antigravity/credentials/native-credential-slot'
 import { runProcessSpecOnPosixWorkerStrict } from '../../git/command-runner/process-capture/strict-posix-worker-run'
 import { hostShellEnvironment } from '../../runtime/agent-session/environment/structured-agent-shell-environment'
+import { track } from '../../telemetry/client'
 
 export type AntigravityUsageRefreshOrigin = 'default' | 'usage-menu'
 export type AntigravityQueuedFetch = AntigravityFetchOptions & { force: boolean }
@@ -71,6 +76,7 @@ export function runWithAntigravityOriginProbeMode<T>(
     : operation()
 }
 
+export { AntigravityAccountsUnreadableError as Unreadable }
 export type AntigravityAccountRead = {
   targetKey: string
   target: RateLimitRuntimeTarget
@@ -142,12 +148,51 @@ export async function finishAccountRead(
     : null
 }
 
+const trackedUnreadableRuntimes = new Set<'host' | 'wsl'>()
+
+export function unattributedAntigravityReading(
+  limits: ProviderRateLimits,
+  target: RateLimitRuntimeTarget,
+  unreadable: AntigravityAccountsUnreadableError
+): ProviderRateLimits {
+  const { runtime } = target
+  if (!trackedUnreadableRuntimes.has(runtime)) {
+    trackedUnreadableRuntimes.add(runtime)
+    const outcome = limits.status === 'ok' ? 'ok' : (limits.usageMetadata?.failureKind ?? 'unknown')
+    track('antigravity_unreadable_usage_result', { runtime, outcome })
+  }
+  const key = limits.usageMetadata?.authProvenance ?? localAccountRuntimeTargetKey(target)
+  if (unreadable.savedAccounts.loaded) {
+    return antigravityAccountUnconfirmedUsage(key)
+  }
+  return {
+    ...limits,
+    usageMetadata: {
+      ...limits.usageMetadata,
+      authProvenance: `${key}${UNATTRIBUTED_ACCOUNTS_UNREADABLE_SUFFIX}`,
+      account: { id: null, email: null }
+    }
+  }
+}
+
+export function _resetAntigravityUnreadableUsageTelemetryForTests(): void {
+  trackedUnreadableRuntimes.clear()
+}
+
 export async function readAntigravitySnapshotDecision(
   target: RateLimitRuntimeTarget,
   targetKey: string,
   readSnapshot: () => Promise<AntigravityRecorderSnapshot | undefined>
 ) {
-  const snapshot = (await readSnapshot().catch(() => undefined)) ?? null
+  const snapshot =
+    (await readSnapshot().catch((error: unknown) =>
+      error instanceof AntigravityAccountsUnreadableError && !error.savedAccounts.loaded
+        ? error
+        : null
+    )) ?? null
+  if (snapshot instanceof AntigravityAccountsUnreadableError) {
+    return { snapshot: null, unconfirmed: null, unreadable: snapshot }
+  }
   const ok =
     snapshot !== null &&
     (snapshot.accounts.length === 0 ||
@@ -155,7 +200,8 @@ export async function readAntigravitySnapshotDecision(
       (target.runtime === 'wsl' && snapshot.readDirect !== undefined))
   return {
     snapshot,
-    unconfirmed: ok ? null : antigravityAccountUnconfirmedUsage(targetKey)
+    unconfirmed: ok ? null : antigravityAccountUnconfirmedUsage(targetKey),
+    unreadable: null
   }
 }
 

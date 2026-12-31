@@ -58,9 +58,11 @@ export function hookPathname(url: string | undefined): string {
 export type CustomHookRoute = {
   source: Extract<AgentHookSource, 'claude' | 'pi'>
   agentId: string
+  /** True for `/hook/custom/status/<agentId>` generic status webhooks. */
+  translateStatusPayload?: true
 }
 
-const CUSTOM_HOOK_PATH_RE = /^\/hook\/custom\/(claude|pi)\/([^/]+)$/
+const CUSTOM_HOOK_PATH_RE = /^\/hook\/custom\/(claude|pi|status)\/([^/]+)$/
 
 /** Routes `/hook/custom/<preset>/<agentId>` for user-configured CLI agents using built-in hook dialects. */
 export function resolveCustomHookRoute(pathname: string): CustomHookRoute | null {
@@ -68,10 +70,14 @@ export function resolveCustomHookRoute(pathname: string): CustomHookRoute | null
   if (!match) {
     return null
   }
-  const source: CustomHookRoute['source'] = match[1] === 'claude' ? 'claude' : 'pi'
+  const preset = match[1]
   const agentId = match[2]
   if (!agentId || !isValidCustomAcpAgentId(agentId)) {
     return null
   }
+  if (preset === 'status') {
+    return { source: 'claude', agentId, translateStatusPayload: true }
+  }
+  const source: CustomHookRoute['source'] = preset === 'claude' ? 'claude' : 'pi'
   return { source, agentId }
 }

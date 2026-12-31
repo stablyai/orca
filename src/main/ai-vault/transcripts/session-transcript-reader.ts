@@ -6,7 +6,7 @@ import { noteAiVaultScanContentRead } from '../scan-lifecycle/ai-vault-scan-prog
 import { createPrefixHasher } from '../parse-cache/session-resume-points'
 import { readTranscriptSlice } from '../../native-chat/transcript-filesystem/wsl-transcript-fs-access'
 import { WslTranscriptFsError } from '../../native-chat/transcript-filesystem/wsl-transcript-fs-error'
-import type { AiVaultSession } from '../../../shared/ai-vault/contracts/ai-vault-types'
+import type { AiVaultSession } from '#shared/ai-vault/contracts/ai-vault-types'
 import { parseAgentSessionFile } from '../parsing/session-scanner-agent-parser'
 import {
   consumeCompleteJsonlLines,

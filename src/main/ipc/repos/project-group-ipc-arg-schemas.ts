@@ -1,7 +1,10 @@
 import { z } from 'zod'
 import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
 import { InfisicalConnector } from '#shared/project/secrets/infisical-secret-schema'
-import { WorkspaceHookSettingsSchema } from '../../../shared/workspace-setup/hooks/workspace-hook-settings-schema'
+import {
+  hookSettingsChangeFields,
+  WorkspaceHookSettingsSchema
+} from '../../../shared/workspace-setup/hooks/workspace-hook-settings-schema'
 import { normalizeExecutionHostId } from '../../../shared/execution-host/execution-host'
 
 export const ProjectGroupCreateArgs = lazyZodSchema(() =>
@@ -19,6 +22,7 @@ export const ProjectGroupUpdateArgs = lazyZodSchema(() =>
     groupId: z.string().min(1),
     updates: z.object({
       hookSettings: WorkspaceHookSettingsSchema.optional(),
+      ...hookSettingsChangeFields(),
       name: z.string().optional(),
       isCollapsed: z.boolean().optional(),
       tabOrder: z.number().finite().optional(),

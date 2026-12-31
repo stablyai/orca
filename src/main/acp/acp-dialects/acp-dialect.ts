@@ -43,6 +43,11 @@ import type {
   ToolCallUpdate
 } from '../generated/acp-protocol.generated'
 import type { AgentSessionCompactionTokens } from '../../../shared/agent-session/conversation-context/agent-session-compaction'
+import {
+  genericAcpSubagentNotification,
+  genericToolSubagents,
+  ORCA_CHILD_SESSION_CAPABILITY
+} from './generic-subagents'
 
 export const pendingAcpResolution = {
   state: 'pending',
@@ -126,6 +131,8 @@ export type AcpSubagentUpdate = {
   restart?: true
   /** The subagent that spawned this one; absent for the main agent's. */
   ownerId?: string
+  /** Tool-call subagents cannot be stopped via child-session close. */
+  stoppable?: false
 }
 
 /** A subagent's own report, relayed on its root session; it never opens or ends the root's turns. */
@@ -317,7 +324,11 @@ export type AcpDialect = AcpDialectBase & {
   /** A completed receipt that still runs in the background: its background id (and optional pid), or false. */
   toolReceiptRunning?(update: ToolCallUpdate): { taskId: string; pid?: number } | false
   agentTaskKill?: AcpAgentTaskKill
-  toolSubagents?(update: ToolCallUpdate, tool: AgentJournalToolCallItem): AcpSubagentUpdate[]
+  toolSubagents?(
+    update: ToolCallUpdate,
+    tool: AgentJournalToolCallItem,
+    context?: { pending?: boolean; rememberedSubagentId?: string }
+  ): AcpSubagentUpdate[]
   /** Background work whose completion may go unreported after a turn ends (gates idle stop only). */
   toolIdleWork?(
     update: ToolCallUpdate,
@@ -468,5 +479,13 @@ export type AcpDialect = AcpDialectBase & {
 export type AcpChildStops = { subagents: boolean; backgroundTasks: boolean }
 
 export const GENERIC_ACP_DIALECT: AcpDialect = {
-  clientCapabilities: { elicitation: { form: {} } }
+  clientCapabilities: {
+    elicitation: { form: {} },
+    _meta: { [ORCA_CHILD_SESSION_CAPABILITY]: true }
+  },
+  childSessionStop: {
+    supported: (initialized) => initialized.agentCapabilities?.sessionCapabilities?.close != null
+  },
+  notification: (method, params) => genericAcpSubagentNotification(method, params),
+  toolSubagents: genericToolSubagents
 }

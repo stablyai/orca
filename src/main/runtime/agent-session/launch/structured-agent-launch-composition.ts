@@ -158,7 +158,7 @@ export type StructuredAgentLaunchResolver<L> = (
 ) => Promise<ComposedStructuredLaunch<L>>
 
 /** The same launch for a read that starts no child: the agent's own env, unsealed. */
-export type StructuredAgentLaunchReader<L> = (
+type StructuredAgentLaunchReader<L> = (
   identity: AgentSessionJournalIdentity
 ) => Promise<ComposedStructuredLaunch<L>>
 

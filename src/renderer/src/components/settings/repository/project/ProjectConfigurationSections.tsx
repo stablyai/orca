@@ -1,7 +1,7 @@
 import { useState } from 'react'
-import type { Project, ProjectUpdateArgs } from '../../../../../../shared/project/project-types'
-import type { Repo } from '../../../../../../shared/repository/repo-types'
-import type { OrcaHooks } from '../../../../../../shared/workspace-setup/orca-yaml-hook-types'
+import type { Project, ProjectUpdateArgs } from '#shared/project/project-types'
+import type { Repo } from '#shared/repository/repo-types'
+import type { OrcaHooks } from '#shared/workspace-setup/orca-yaml-hook-types'
 import { ProjectMembersSection } from './ProjectMembersSection'
 import { ProjectEnvVarsSection } from './ProjectEnvVarsSection'
 import {

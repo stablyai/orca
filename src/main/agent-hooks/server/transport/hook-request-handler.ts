@@ -1,4 +1,5 @@
 import type { IncomingMessage, ServerResponse } from 'node:http'
+import { translateCustomStatusHookBody } from '#shared/agent-hook-listener/custom-status-hook'
 import { mergeAgentHookRequestHeaders } from '#shared/agent-hook-listener/hook-envelope'
 import { HOOK_REQUEST_SLOWLORIS_MS } from '#shared/agent-hook-listener/listener-limits'
 import { CLAUDE_AGENT_VIEW_PATH } from '#shared/agent-hook-listener/providers/claude/view/claude-agent-view'
@@ -130,7 +131,15 @@ export class HookRequestHandler {
         respond(res, 404)
         return
       }
-      await this.answerHook(req, res, source, body, live, customRoute?.agentId)
+      await this.answerHook(
+        req,
+        res,
+        source,
+        body,
+        live,
+        customRoute?.agentId,
+        customRoute?.translateStatusPayload
+      )
     } catch (error) {
       respondToHookRequestError({
         error,
@@ -180,11 +189,20 @@ export class HookRequestHandler {
     source: AgentHookSource,
     body: unknown,
     live: () => boolean,
-    agentTypeOverride?: string
+    agentTypeOverride?: string,
+    translateStatusPayload?: true
   ): Promise<void> {
     const hookBody = readWindowsHookAgentProcess(mergeAgentHookRequestHeaders(body, req.headers))
     trackEmptyPaneKeyHook(hookBody, this.parts.attributionDiagnostics)
-    const aliasedBody = this.parts.aliases.normalizeHookBody(hookBody)
+    const normalizedAliased = this.parts.aliases.normalizeHookBody(hookBody)
+    const aliasedBody = translateStatusPayload
+      ? translateCustomStatusHookBody(normalizedAliased, {
+          isTurnActive: (paneKey) => {
+            const state = this.parts.rows.state.lastStatusByPaneKey.get(paneKey)?.payload.state
+            return state === 'working' || state === 'waiting'
+          }
+        })
+      : normalizedAliased
     if (await this.parts.tmuxStatus.ingest(source, aliasedBody)) {
       respond(res, 204)
       return

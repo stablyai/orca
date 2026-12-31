@@ -47,7 +47,12 @@ export function useNewWorktreeDrawerNavigation(modalVisible: boolean): {
   openSourceDrawer: (from: 'form' | 'details', page?: SourcePage) => void
   closeSourceDrawer: () => void
   detailsVisible: boolean
+  mountPickers: boolean
+  mountDrawers: boolean
 } {
+  // Mount on first use, then keep each set through its native close animation.
+  const [mountPickers, setMountPickers] = useState(false)
+  const [mountDrawers, setMountDrawers] = useState(false)
   const [drawerView, setDrawerView] = useState<NewWorktreeDrawerView>('form')
   // The view a transition leaves, which the form's drawer keeps showing for that one frame.
   const [leaving, setLeaving] = useState<NewWorktreeDrawerView>('form')
@@ -83,6 +88,11 @@ export function useNewWorktreeDrawerNavigation(modalVisible: boolean): {
     setDrawerView('transition')
     drawerTransitionTimerRef.current = setTimeout(() => {
       drawerTransitionTimerRef.current = null
+      if (nextView === 'runTarget' || nextView === 'trust' || nextView === 'source') {
+        setMountDrawers(true)
+      } else if (nextView !== 'form' && !isAddProjectView(nextView)) {
+        setMountPickers(true)
+      }
       setDrawerView(nextView)
     }, NEW_WORKTREE_DRAWER_TRANSITION_MS)
   }
@@ -99,12 +109,15 @@ export function useNewWorktreeDrawerNavigation(modalVisible: boolean): {
       clearTimeout(drawerTransitionTimerRef.current)
     }
     drawerTransitionTimerRef.current = null
+    setMountDrawers(true)
     setDrawerView('source')
   }
 
   const formContentView = drawerView === 'transition' ? leaving : drawerView
   return {
     drawerView,
+    mountPickers,
+    mountDrawers,
     formContentView,
     // Pickers stack over the pinned form, so closing one reveals it in place and the host is never empty (#16165).
     formSheetVisible: modalVisible,

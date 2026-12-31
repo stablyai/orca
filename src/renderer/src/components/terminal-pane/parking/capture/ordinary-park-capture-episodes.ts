@@ -1,7 +1,7 @@
 import {
   shouldPreserveTerminalScrollbackBuffers,
   type RepoConnection
-} from '../../../../../../shared/workspace-session/workspace-session-terminal-buffers'
+} from '#shared/workspace-session/workspace-session-terminal-buffers'
 
 /** Serializes a mounted tab's scrollback, one pane per task; the result stores it client-locally. */
 export type OrdinaryParkCapture = (signal: AbortSignal) => Promise<() => void>

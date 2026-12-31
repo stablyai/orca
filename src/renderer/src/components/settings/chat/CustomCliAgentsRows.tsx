@@ -17,6 +17,8 @@ function hookPresetBadge(preset: CustomCliHookPreset | undefined, t: Translate):
   switch (preset) {
     case 'osc-7501':
       return t('settings.chat.customCli.badgeOsc', 'OSC 7501')
+    case 'http-status':
+      return t('settings.chat.customCli.badgeHttpStatus', 'HTTP webhook')
     case 'claude-hooks':
       return t('settings.chat.customCli.badgeClaudeHooks', 'Claude hooks')
     case 'pi-extension':

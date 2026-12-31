@@ -33,7 +33,7 @@ import {
   ProjectSecretBindingsList,
   ProjectSecretsReadinessCheck,
   ProjectUpdate
-} from '../../../../../shared/rpc-contract/projects/project-runtime-params'
+} from '#shared/rpc-contract/projects/project-runtime-params'
 import {
   projectCatalogIcons,
   readCatalogIcons

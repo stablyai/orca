@@ -5,13 +5,12 @@ import {
   settledRequest,
   committedTransaction
 } from '@/app-shell/storage/indexeddb-connection'
-import { chatPaneKeySessionId } from '../../../../../shared/agent-session/view/chat-pane-address'
+import { chatPaneKeySessionId } from '#shared/agent-session/view/chat-pane-address'
 import {
   getWorktreeExecutionHostId,
   type ExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
-import type { RelayedWslCopies } from '../../../../../shared/remote-runtime/relay/relayed-wsl-listed-copies'
-import { isAgentStatusHeldOpenByChildWork } from '../../../../../shared/agent-status/lifecycle/agent-lead-status-fold'
+} from '#shared/execution-host/execution-host'
+import type { RelayedWslCopies } from '#shared/remote-runtime/relay/relayed-wsl-listed-copies'
 import {
   choiceRevision,
   messageFields,
@@ -20,6 +19,7 @@ import {
 } from './snooze/snooze-history'
 import { isClientAuthoritativeAgentStatusPane } from '@/lib/agent-status/ownership/renderer-owned-agent-status-registry'
 import { threadMessageIdentity } from '#shared/notifications/thread-snooze'
+import { threadTurn } from '#shared/threads/thread-record'
 import type { AgentPaneThread } from '../../activity/threads/activity-thread-types'
 
 export type PendingClose = { revision?: number } & (
@@ -45,6 +45,8 @@ export type SavedThread = {
   archived?: boolean
   done?: boolean
   completionAt?: number
+  /** The `completionAt` of a Done that a week without activity made, and no person. */
+  restedAt?: number
   turn?: number
   /** When a person last sent it a message; its host may not say. */
   sentAt?: number
@@ -122,13 +124,7 @@ export async function saveChanges(profile: string, rows: SavedThread[], removed:
 
 function threadActivity(thread: SidebarThread, entry?: AgentStatusEntry) {
   return {
-    turn:
-      entry?.turnStartedAt ??
-      // A conversation command or background child work keeps the row working without a request turn.
-      (entry?.state === 'working' && !entry.commandOnly && !isAgentStatusHeldOpenByChildWork(entry)
-        ? ((entry.mainAgent?.state === 'working' ? entry.mainAgent.stateStartedAt : undefined) ??
-          entry.stateStartedAt)
-        : undefined),
+    turn: threadTurn(entry),
     ...(entry?.mirroredSubmission ??
       threadMessageIdentity(
         entry,
@@ -292,11 +288,16 @@ export function closedDeadline(row: SavedThread) {
   return deadline(row, !!row.pendingClose && row.protectedFromCompletion)
 }
 
+/** Done by a week without activity. */
+export function settled(row: SavedThread, completionAt: number): SavedThread {
+  return { ...row, ...snoozeOf(), done: true, completionAt, restedAt: completionAt }
+}
+
 export function settleInactive(row: SavedThread, now: number): SavedThread {
   if (now < completionDeadline(row)) {
     return row
   }
-  return { ...row, ...snoozeOf(), done: true, completionAt: now }
+  return settled(row, completionDeadline(row))
 }
 
 function reconcileCompletion(row: SavedThread, other: SavedThread): SavedThread {
@@ -322,6 +323,7 @@ function reconcileCompletion(row: SavedThread, other: SavedThread): SavedThread 
     turn: Math.max(row.turn ?? 0, other.turn ?? 0),
     ...messageFields(latest, latest === row ? other : row),
     completionAt: choice.completionAt,
+    restedAt: choice.restedAt,
     done: choice.done,
     archived: choice.archived,
     reopenedAt: choice.reopenedAt
@@ -406,6 +408,7 @@ export function transferTabChoice(
       ...snoozeAfterMessage(baseline, record),
       done: saved.done,
       completionAt: at,
+      restedAt: saved.restedAt,
       reopenedAt: saved.reopenedAt,
       archived: undefined
     }
@@ -429,6 +432,7 @@ const MERGED_FIELDS = [
   'agent',
   'done',
   'completionAt',
+  'restedAt',
   'turn',
   'sentAt',
   'promptId',
@@ -486,6 +490,7 @@ export function mergeThread(
     archived: undefined,
     done,
     completionAt,
+    restedAt: prior?.restedAt,
     turn,
     ...messageFields(row, prior),
     reopenedAt

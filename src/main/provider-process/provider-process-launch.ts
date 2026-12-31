@@ -1,6 +1,6 @@
-import { deleteEnvKeys } from '../../shared/runtime/install-sibling-require'
+import { deleteEnvKeys } from '#shared/runtime/install-sibling-require'
 import { removeAppImageRuntimeEnv } from '../pty/shell-startup/appimage-terminal-env'
-import { boundWindowsPathEnv } from '../../shared/shell/launch/windows-path-budget'
+import { boundWindowsPathEnv } from '#shared/shell/launch/windows-path-budget'
 import { scrubProjectSecretEnv } from '../credentials/project-secrets/project-runtime-secret-env'
 
 export type ProviderProcessLaunch = {

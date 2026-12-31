@@ -263,4 +263,83 @@ describe('/hook/custom multi-step transitions', () => {
       prompt: 'hello custom pi'
     })
   })
+
+  it('tracks multi-step /hook/custom/status transitions and preserves prompt across plain working updates', async () => {
+    const env = server.buildPtyEnv()
+    const postStatus = (body: Record<string, unknown>) =>
+      fetch(`http://127.0.0.1:${env.ORCA_AGENT_HOOK_PORT}/hook/custom/status/loop-cli`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Connection: 'close',
+          'X-Orca-Agent-Hook-Token': env.ORCA_AGENT_HOOK_TOKEN
+        },
+        body: JSON.stringify({ env: 'production', paneKey: PANE, tabId: 'tab-1', ...body })
+      })
+    const latest = () => server.getStatusSnapshotForPane(PANE)[0]
+
+    expect((await postStatus({ status: 'working', prompt: 'build app' })).status).toBe(204)
+    const first = latest()
+    expect(first).toMatchObject({
+      agentType: 'loop-cli',
+      state: 'working',
+      prompt: 'build app'
+    })
+    const startedAt = first?.turnStartedAt
+
+    // Plain working during an active turn keeps prompt and turnStartedAt.
+    expect((await postStatus({ status: 'working' })).status).toBe(204)
+    expect(latest()).toMatchObject({
+      agentType: 'loop-cli',
+      state: 'working',
+      prompt: 'build app',
+      turnStartedAt: startedAt
+    })
+
+    // Waiting and resuming with plain working also keeps prompt and turnStartedAt.
+    expect((await postStatus({ status: 'waiting', toolName: 'Bash' })).status).toBe(204)
+    expect(latest()).toMatchObject({ agentType: 'loop-cli', state: 'waiting', prompt: 'build app' })
+
+    expect((await postStatus({ status: 'working' })).status).toBe(204)
+    expect(latest()).toMatchObject({
+      agentType: 'loop-cli',
+      state: 'working',
+      prompt: 'build app',
+      turnStartedAt: startedAt
+    })
+
+    // Done, error, and stopped all transition cleanly under loop-cli.
+    expect((await postStatus({ status: 'done', message: 'finished' })).status).toBe(204)
+    expect(latest()).toMatchObject({
+      agentType: 'loop-cli',
+      state: 'done',
+      lastAssistantMessage: 'finished'
+    })
+
+    expect((await postStatus({ status: 'working' })).status).toBe(204)
+    expect(latest()).toMatchObject({ agentType: 'loop-cli', state: 'working', prompt: '' })
+
+    expect((await postStatus({ status: 'stopped' })).status).toBe(204)
+    expect(latest()).toMatchObject({ agentType: 'loop-cli', state: 'done', interrupted: true })
+
+    expect((await postStatus({ status: 'working', prompt: 'retry' })).status).toBe(204)
+    expect((await postStatus({ status: 'error', message: 'boom' })).status).toBe(204)
+    expect(latest()).toMatchObject({
+      agentType: 'loop-cli',
+      state: 'done',
+      lastAssistantMessage: 'boom'
+    })
+
+    // Tool-bearing working after completion starts a fresh turn (clearing prior prompt) and accepts ses_ session IDs.
+    expect(
+      (await postStatus({ status: 'working', toolName: 'Bash', sessionId: 'ses_custom123' })).status
+    ).toBe(204)
+    expect(latest()).toMatchObject({
+      agentType: 'loop-cli',
+      state: 'working',
+      prompt: '',
+      toolName: 'Bash',
+      providerSession: { id: 'ses_custom123' }
+    })
+  })
 })

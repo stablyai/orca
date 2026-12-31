@@ -1,11 +1,11 @@
 import crypto from 'node:crypto'
 import fs from 'node:fs/promises'
 import path from 'node:path'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host/execution-host'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import type {
   ProjectSecretConnectorsConfig,
   ProjectSecretDeclaration
-} from '../../../shared/project/project-config-types'
+} from '#shared/project/project-config-types'
 import {
   discardObsoleteInfisicalValues,
   summarizeSecretBinding,
@@ -16,7 +16,7 @@ import {
   type ProjectSecretCheckEntry,
   type ProjectSecretReadinessResult,
   type SetProjectSecretBindingInput
-} from '../../../shared/project/secrets/project-secret-types'
+} from '#shared/project/secrets/project-secret-types'
 import {
   InfisicalBindingInput,
   InfisicalHostAuthSet
@@ -34,7 +34,7 @@ import {
   type InfisicalHostAuthWrite
 } from './infisical-host-auth-store'
 import { projectSecretEnvToDelete } from './project-runtime-secret-env'
-import { getSecretStore, hasSecretStore } from '../../../shared/secure-storage/secret-store'
+import { getSecretStore, hasSecretStore } from '#shared/secure-storage/secret-store'
 import { getProfileUserDataPath } from '../../orca-profiles/profile-storage-paths'
 import { ProjectSecretResolver } from './project-secret-resolver'
 import { infisicalEnvironmentMachine, trustedMachineDomain } from './infisical-connection'

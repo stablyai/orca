@@ -4,11 +4,11 @@ import type { StructuredAgentLaunchBasis } from '../../../runtime/agent-session/
 import { mergeSessionEnvironment } from '../../../runtime/agent-session/environment/structured-session-child-env'
 import { unpackSessionEnvironment } from '../../../runtime/agent-session/launch/structured-session-env-resolver'
 import { resolveProviderChildEnv } from '../../../provider-process/provider-process-launch'
-import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
+import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
 import {
   requireLegacyAgentSessionAccountHome,
   type AgentSessionAccountHome
-} from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
+} from '#shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import type { CodexPreparedLaunchAccount } from '../../../codex/structured/launch/codex-structured-launch-account'
 import {
   codexEnvironmentOverridesLogin,
@@ -16,7 +16,7 @@ import {
   readCodexHomeFile
 } from '../../../codex/structured/launch/codex-configured-launch-defaults'
 import { lstat, stat } from 'node:fs/promises'
-import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
+import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
 import {
   codexHomeOverrideOffMain,
   guardCodexHomeWrites,
@@ -24,9 +24,9 @@ import {
 } from '../../../codex/trust/project-trust/codex-project-trust-worker-client'
 import type { NamedCodexHomeGuard } from '../../../codex/trust/project-trust/codex-project-trust-worker-protocol'
 import { join } from 'node:path'
-import type { CodexManagedAccount } from '../../../../shared/agent-accounts/managed-account-types'
-import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
-import { parseWslUncPath } from '../../../../shared/file-access/wsl-paths'
+import type { CodexManagedAccount } from '#shared/agent-accounts/managed-account-types'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
+import { parseWslUncPath } from '#shared/file-access/wsl-paths'
 import { launchAccountFencedError } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-adapter-errors'
 import type { TargetAccount } from '../../../runtime/agent-session/launch/structured-agent-account-route'
 import { validAccountId } from '../../../runtime/agent-session/records/agent-session-account-move'

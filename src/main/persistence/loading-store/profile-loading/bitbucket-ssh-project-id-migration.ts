@@ -91,7 +91,7 @@ function fillFoldedProjectRows(projects: Project[]): boolean {
 /** Re-key profiles saved under legacy remote keys, so the catalog and bot bindings move together
  * instead of waiting for the next remote probe. Idempotent. */
 export function migrateLegacyRemoteProjectIds(
-  state: Pick<PersistedState, 'repos' | 'projects' | 'bots' | 'botsNewerAgents'>
+  state: Pick<PersistedState, 'repos' | 'projects' | 'bots' | 'botsNewerAgents' | 'botsOverLimits'>
 ): boolean {
   let changed = fillFoldedProjectRows(state.projects)
   for (const repo of state.repos) {
@@ -105,7 +105,11 @@ export function migrateLegacyRemoteProjectIds(
       changed = true
     }
   }
-  for (const bot of [...(state.bots ?? []), ...(state.botsNewerAgents ?? [])]) {
+  for (const bot of [
+    ...(state.bots ?? []),
+    ...(state.botsNewerAgents ?? []),
+    ...(state.botsOverLimits ?? [])
+  ]) {
     const projectId = bot.projectId ? foldLegacyRemoteProjectId(bot.projectId) : bot.projectId
     if (projectId !== bot.projectId) {
       bot.projectId = projectId

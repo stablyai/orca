@@ -8,6 +8,7 @@ import { DialogDisclosure } from '../../../ui/dialog-parts'
 import { Input } from '../../../ui/input'
 import { Label } from '../../../ui/label'
 import type { SecretProviderDialogKind } from './ProjectSecretConnectorsSection'
+import { ProjectValueField } from './ProjectValueField'
 
 type SelectableSecretProviderKind = Exclude<ProjectSecretProviderKind, 'host-env'>
 type InfisicalFields = { secretKey: string; environment: string; path: string }
@@ -30,6 +31,7 @@ type ProjectSecretBindingFieldsProps = {
   isWhitespaceOnly: boolean
   opReferenceValid: boolean
   onPrimaryInputChange: (value: string) => void
+  onSubmit: () => void
   onToggleReveal: () => void
   onAwsJsonKeyChange: (value: string) => void
   onAwsRegionChange: (value: string) => void
@@ -54,6 +56,7 @@ export function ProjectSecretBindingFields({
   isWhitespaceOnly,
   opReferenceValid,
   onPrimaryInputChange,
+  onSubmit,
   onToggleReveal,
   onAwsJsonKeyChange,
   onAwsRegionChange,
@@ -182,25 +185,25 @@ export function ProjectSecretBindingFields({
             : t('settings.project.secrets.sourceValue', 'Value')}
         </Label>
         <div className="relative flex items-center">
-          <Input
-            ref={primaryInputRef}
+          <ProjectValueField
+            fieldRef={primaryInputRef}
             id="secret-vault-value"
-            type={revealValue ? 'text' : 'password'}
+            hidden={!revealValue}
             value={primaryInput}
             autoFocus={!isCreate}
             disabled={saving}
             aria-invalid={isWhitespaceOnly}
             {...required.props}
-            onChange={(e) => onPrimaryInputChange(e.target.value)}
+            onValueChange={onPrimaryInputChange}
+            onSubmit={onSubmit}
             placeholder={t('settings.project.secrets.placeholderVaultShort', 'Paste secret value')}
-            variant="code"
             adornment="trailing"
           />
           <Button
             type="button"
             size="icon-xs"
             variant="ghost-muted"
-            className="absolute right-1.5"
+            className="absolute top-1.5 right-1.5 [textarea~&]:right-3.5"
             aria-label={
               revealValue
                 ? t('settings.project.secrets.hideValue', 'Hide value')

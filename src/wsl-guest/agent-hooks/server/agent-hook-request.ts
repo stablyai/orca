@@ -1,34 +1,35 @@
-import { checkHookOwnerPresence } from '../../../shared/agent-hook-listener/presence/agent-hook-owner-presence'
-import type { HookRootEvidenceReader } from '../../../shared/agent-hook-listener/presence/hook-process-root-evidence'
+import { checkHookOwnerPresence } from '#shared/agent-hook-listener/presence/agent-hook-owner-presence'
+import type { HookRootEvidenceReader } from '#shared/agent-hook-listener/presence/hook-process-root-evidence'
 import type { IncomingMessage, ServerResponse } from 'node:http'
-import { HOOK_REQUEST_SLOWLORIS_MS } from '../../../shared/agent-hook-listener/listener-limits'
-import { mergeAgentHookRequestHeaders } from '../../../shared/agent-hook-listener/hook-envelope'
+import { HOOK_REQUEST_SLOWLORIS_MS } from '#shared/agent-hook-listener/listener-limits'
+import { translateCustomStatusHookBody } from '#shared/agent-hook-listener/custom-status-hook'
+import { mergeAgentHookRequestHeaders } from '#shared/agent-hook-listener/hook-envelope'
 import {
   isHookRequestPayloadTooLargeError,
   readRequestBody
-} from '../../../shared/agent-hook-listener/request-body'
+} from '#shared/agent-hook-listener/request-body'
 import {
   resolveCustomHookRoute,
   resolveHookSource
-} from '../../../shared/agent-hook-listener/source-routing'
-import { isMatchingAgentHookToken } from '../../../shared/agent-hook-listener/transport/agent-hook-token-check'
-import type { createHookTransportInterferenceTracker } from '../../../shared/agent-hook-listener/transport/agent-hook-transport-interference'
-import { isHookRequestTruncatedError } from '../../../shared/agent-hook-listener/transport/agent-hook-transport-interference'
-import type { HookListenerState } from '../../../shared/agent-hook-listener/listener-state'
-import type { AgentHookEventPayload } from '../../../shared/agent-hook-listener/listener-event'
-import type { AgentHookSource } from '../../../shared/agent-hook-listener/transport/agent-hook-relay'
+} from '#shared/agent-hook-listener/source-routing'
+import { isMatchingAgentHookToken } from '#shared/agent-hook-listener/transport/agent-hook-token-check'
+import type { createHookTransportInterferenceTracker } from '#shared/agent-hook-listener/transport/agent-hook-transport-interference'
+import { isHookRequestTruncatedError } from '#shared/agent-hook-listener/transport/agent-hook-transport-interference'
+import type { HookListenerState } from '#shared/agent-hook-listener/listener-state'
+import type { AgentHookEventPayload } from '#shared/agent-hook-listener/listener-event'
+import type { AgentHookSource } from '#shared/agent-hook-listener/transport/agent-hook-relay'
 import type { AgentHookResultRetryScheduler } from '../results/agent-hook-result-retry-scheduler'
 import { hookBodyEnv, hookBodyVersion } from '../publication/agent-hook-envelope-build'
-import { bindOpenCodeTuiSession } from '../../../shared/agent-hook-listener/opencode-session-registry'
+import { bindOpenCodeTuiSession } from '#shared/agent-hook-listener/opencode-session-registry'
 import type { RelayProviderHookNormalization } from '../status/agent-hook-provider-normalization'
 import {
   relayHookRootAcquisition,
   type RelayHookAdmissionOptions
 } from '../status/agent-hook-event-admission'
-import { CLAUDE_AGENT_VIEW_PATH } from '../../../shared/agent-hook-listener/providers/claude/view/claude-agent-view'
-import { withPrefetchedAntigravityTranscriptReads } from '../../../shared/agent-hook-listener/providers/antigravity/antigravity-transcript-prefetch-scope'
-import { withStopTranscriptReadsSkipped } from '../../../shared/agent-hook-listener/transcript-lines'
-import { errorMessage } from '../../../shared/errors/error-message'
+import { CLAUDE_AGENT_VIEW_PATH } from '#shared/agent-hook-listener/providers/claude/view/claude-agent-view'
+import { withPrefetchedAntigravityTranscriptReads } from '#shared/agent-hook-listener/providers/antigravity/antigravity-transcript-prefetch-scope'
+import { withStopTranscriptReadsSkipped } from '#shared/agent-hook-listener/transcript-lines'
+import { errorMessage } from '#shared/errors/error-message'
 
 export async function handleRelayHookRequest(
   req: IncomingMessage,
@@ -94,7 +95,15 @@ export async function handleRelayHookRequest(
       res.end()
       return
     }
-    const hookBody = mergeAgentHookRequestHeaders(body, req.headers)
+    const mergedBody = mergeAgentHookRequestHeaders(body, req.headers)
+    const hookBody = customRoute?.translateStatusPayload
+      ? translateCustomStatusHookBody(mergedBody, {
+          isTurnActive: (paneKey) => {
+            const state = options.state.lastStatusByPaneKey.get(paneKey)?.payload.state
+            return state === 'working' || state === 'waiting'
+          }
+        })
+      : mergedBody
     if (await options.ingestTmuxHook?.(source, hookBody)) {
       res.writeHead(204)
       res.end()

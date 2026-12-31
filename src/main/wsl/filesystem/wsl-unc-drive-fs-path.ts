@@ -3,7 +3,7 @@
  * answers EPERM (WSL 2.7). The same folder opens through its drive path, `C:\x`.
  */
 import { realpathWithoutArchiveLock } from '../../filesystem/asar-transparent-fs'
-import { parseWslUncPath, toWindowsWslDrivePath } from '../../../shared/file-access/wsl-paths'
+import { parseWslUncPath, toWindowsWslDrivePath } from '#shared/file-access/wsl-paths'
 
 // The namespaced `\\?\UNC\` spelling too, which parseWslUncPath also reads.
 const WSL_UNC_PREFIX = /^[\\/]{2}(?:[?.][\\/]UNC[\\/])?(?:wsl\.localhost|wsl\$)[\\/][^\\/]+/i

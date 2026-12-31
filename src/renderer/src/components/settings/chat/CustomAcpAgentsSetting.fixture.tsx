@@ -19,6 +19,7 @@ import type { NativeChatLiveSession } from '@/components/native-chat/session/ter
 import { AcpRegistryAgentDialog } from './AcpRegistryAgentDialog'
 import { CustomAcpAgentsSetting } from './CustomAcpAgentsSetting'
 import { CustomAcpAgentDialog } from './CustomAcpAgentDialog'
+import { CustomCliAgentDialog } from './CustomCliAgentDialog'
 import { LOCAL_SETTINGS_HOST_SCOPE } from '@/runtime/hosts/selection/settings-host-scope'
 
 function svgDataUrl(svg: string): string {
@@ -223,6 +224,26 @@ export const customCliForm = defineFixture({
       onSaveAgent={async () => {}}
       onSaveCliAgent={async () => {}}
       onManageAgent={() => {}}
+    />
+  )
+})
+
+export const customCliHttpStatus = defineFixture({
+  width: 720,
+  render: () => (
+    <CustomCliAgentDialog
+      open
+      onOpenChange={() => {}}
+      initial={{
+        id: 'loop-cli',
+        name: 'Loop CLI',
+        command: 'loop',
+        args: ['--tui'],
+        hookPreset: 'http-status'
+      }}
+      existingIds={['loop-cli']}
+      target={{ kind: 'local' }}
+      onSave={async () => {}}
     />
   )
 })

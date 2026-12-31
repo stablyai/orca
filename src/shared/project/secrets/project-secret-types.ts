@@ -103,7 +103,7 @@ export type ProjectSecretBindingSummary = {
   | { kind: 'infisical'; infisicalReference: InfisicalSecretReference }
 )
 
-export type ProjectSecretResolutionStatus =
+type ProjectSecretResolutionStatus =
   | 'resolved'
   | 'missing-binding'
   | 'resolution-failed'

@@ -28,19 +28,24 @@ export function CustomCliAdvancedFields({
           'Emit OSC 7501 with app={{id}} to report live working/idle status to Orca.',
           { id: derivedId || 'my-agent' }
         )
-      : form.hookPreset === 'claude-hooks'
+      : form.hookPreset === 'http-status'
         ? t(
-            'settings.chat.customCli.hookHintClaude',
-            'Orca injects its Claude-compatible hook plugin and routes /hook/custom/claude/{{id}}.',
-            { id: derivedId || 'my-agent' }
+            'settings.chat.customCli.hookHintHttpStatus',
+            'POST JSON { "paneKey": "$ORCA_PANE_KEY", "status": "working" | "waiting" | "done" | "stopped" | "error" } to http://127.0.0.1:$ORCA_AGENT_HOOK_PORT$ORCA_CUSTOM_HOOK_PATH with header X-Orca-Agent-Hook-Token: $ORCA_AGENT_HOOK_TOKEN.'
           )
-        : form.hookPreset === 'pi-extension'
+        : form.hookPreset === 'claude-hooks'
           ? t(
-              'settings.chat.customCli.hookHintPi',
-              'Orca installs its Pi status extension into PI_CODING_AGENT_DIR and routes /hook/custom/pi/{{id}}.',
+              'settings.chat.customCli.hookHintClaude',
+              'Orca injects its Claude-compatible hook plugin and routes /hook/custom/claude/{{id}}.',
               { id: derivedId || 'my-agent' }
             )
-          : null
+          : form.hookPreset === 'pi-extension'
+            ? t(
+                'settings.chat.customCli.hookHintPi',
+                'Orca installs its Pi status extension into PI_CODING_AGENT_DIR and routes /hook/custom/pi/{{id}}.',
+                { id: derivedId || 'my-agent' }
+              )
+            : null
 
   return (
     <div className="space-y-3 pt-2">
@@ -65,6 +70,9 @@ export function CustomCliAdvancedFields({
               <SelectItem value="none">{t('settings.chat.customCli.hookNone', 'None')}</SelectItem>
               <SelectItem value="osc-7501">
                 {t('settings.chat.customCli.hookOsc', 'OSC 7501 terminal status')}
+              </SelectItem>
+              <SelectItem value="http-status">
+                {t('settings.chat.customCli.hookHttpStatus', 'HTTP status webhook')}
               </SelectItem>
               <SelectItem value="claude-hooks">
                 {t('settings.chat.customCli.hookClaude', 'Claude-compatible HTTP hooks')}
@@ -106,7 +114,7 @@ export function CustomCliAdvancedFields({
         </div>
       </div>
 
-      {hookHint ? <p className="text-xs text-muted-foreground">{hookHint}</p> : null}
+      {hookHint ? <p className="text-xs text-muted-foreground wrap-anywhere">{hookHint}</p> : null}
 
       {form.promptInjectionMode === 'flag-prompt' ? (
         <div className="space-y-1.5">

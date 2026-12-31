@@ -30,6 +30,7 @@ import {
 import {
   agentCliUpdatesFact,
   appUpdateNotice,
+  outdatedServersNotice,
   serverUpdatesNotice,
   skillUpdateNotice,
   wslRuntimeUpdatesNotice,
@@ -50,7 +51,7 @@ export type AttentionHost = Readonly<{
   revision: string
 }>
 
-export type StatusBarAttention = Readonly<{
+type StatusBarAttention = Readonly<{
   hosts: readonly AttentionHost[]
   notices: readonly AttentionUpdateNotice[]
   cliGroups: readonly AgentCliUpdateGroup[]
@@ -179,7 +180,8 @@ export function useStatusBarAttention(): StatusBarAttention {
     () =>
       [
         appUpdateNotice(updateStatus, t),
-        serverUpdatesNotice([...serverUpdates.values()], serversRunning, t, outdatedServers),
+        serverUpdatesNotice([...serverUpdates.values()], serversRunning, t),
+        outdatedServersNotice(outdatedServers, t),
         wslRuntimeUpdatesNotice(wslPendingHostIds, t),
         skillUpdateNotice(skillRun, t)
       ].filter((notice): notice is AttentionUpdateNotice => notice !== null),
