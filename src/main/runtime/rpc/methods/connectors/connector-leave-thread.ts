@@ -2,8 +2,8 @@
 // answers, until someone @mentions it. Orca decides which bot, which thread and whether this turn
 // may, from its own records; the agent names nothing. The thread is then owed Orca's own
 // confirmation, saved with the mute, which the turn's end posts.
-import type { SlackPlace } from '../../../../../shared/connectors/external-conversation-link'
-import { ConnectorLeaveThread } from '../../../../../shared/rpc-contract/connectors/connector-params'
+import type { SlackPlace } from '#shared/connectors/external-conversation-link'
+import { ConnectorLeaveThread } from '#shared/rpc-contract/connectors/connector-params'
 import { botOfSession } from '../../../../bots/chats/bot-session-tabs'
 import { sameSession } from '../../../../bots/turns/bot-turn-for'
 import { sessionCallerOf } from '../../../orchestration/addressing/orchestration-caller-identity'
@@ -20,21 +20,18 @@ import {
 import { chatPaneKey } from '../../../../external-conversations/external-conversation-chat'
 import {
   isKnownLarkGroupThread,
-  isTelegramGroupThread,
+  isLocalGroupThread,
   parseDiscordGuildThread
 } from '../../../../external-conversations/external-conversation-leave-eligibility'
 import { readThreadMute } from '../../../../external-conversations/external-conversation-link-writes'
 import type { ConversationKey } from '../../../../external-conversations/external-conversation-types'
 import { defineMethod } from '../../core'
 import { ConnectorActError } from './connector-act'
-import {
-  isLeaveThreadCloudSource,
-  leaveThreadCloudFeature
-} from '../../../../../shared/connector-cloud-features'
+import { isLeaveThreadCloudSource, leaveThreadCloudFeature } from '#shared/connector-cloud-features'
 import {
   LEAVE_THREAD_REFUSALS,
   LEAVE_THREAD_UNCONFIRMED
-} from '../../../../../shared/connectors/connector-leave-thread-copy'
+} from '#shared/connectors/connector-leave-thread-copy'
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 
 const {
@@ -91,7 +88,7 @@ export const CONNECTOR_LEAVE_THREAD_METHOD = defineMethod({
             ? isKnownLarkGroupThread(key, runtime.parts.bots.larkHost?.stateStore)
             : key.source === 'teams'
               ? typeof thread === 'object' && thread?.teamsChannel === true
-              : key.source === 'telegram' && isTelegramGroupThread(key)
+              : isLocalGroupThread(key)
     if (!allowedThread || !thread || thread === 'not_bot' || thread.botId !== bot.id) {
       throw new ConnectorActError('not_a_thread', NOT_A_THREAD)
     }

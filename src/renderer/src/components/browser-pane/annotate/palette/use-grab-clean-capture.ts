@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, type RefObject } from 'react'
-import { createNonSecureContextUuid } from '../../../../../../shared/identifiers/non-secure-context-uuid'
+import { createNonSecureContextUuid } from '#shared/identifiers/non-secure-context-uuid'
 import type { BrowserGuestToolsTransport } from '../browser-guest-tools-transport'
 import { flattenCapturedPage, type MarkupBaseImage } from '../capture/markup-base-image'
 import {
@@ -42,7 +42,7 @@ async function settleCleanCapture(
  * Draw's whole wait for main, from before its clean is admitted (which waits for the page's load)
  * through the readback: the bound Draw had when it captured in the renderer.
  */
-export const DRAW_CAPTURE_DEADLINE_MS = 10_000
+const DRAW_CAPTURE_DEADLINE_MS = 10_000
 
 async function captureCleanRequest(
   request: CleanCaptureRequest,

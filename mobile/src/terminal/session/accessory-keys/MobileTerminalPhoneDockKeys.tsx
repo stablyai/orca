@@ -15,10 +15,7 @@ import { useKeyboardPersistingTaps } from '../../../platform/keyboard/keyboard-p
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
 import { useThemedStyles } from '../../../theme/themed-styles'
 import { useMobileColors } from '../../../theme/use-mobile-color-scheme'
-import type {
-  AgentSmartKey,
-  AgentSmartKeySet
-} from '../../../../../src/shared/terminal/input/agent-smart-keys'
+import type { AgentSmartKey, AgentSmartKeySet } from '#shared/terminal/input/agent-smart-keys'
 import { SIDEBAR_SWIPE_OWNER_ATTRIBUTE } from '../../document/surface-input/sidebar-swipe-handoff'
 import type { TerminalAccessoryKey } from '../../key-input/terminal-accessory-keys'
 import { createTerminalKeyChordInput } from '../../key-input/terminal-key-chord-input'

@@ -8,12 +8,12 @@ import { activateAndRevealWorkspaceWithOutcome } from '@/lib/workspace/activatio
 import { getSpeculativeStructuredAgentSessionReadOwner } from '@/runtime/native-chat/session-read/structured-agent-session-read-owner'
 import { resetStructuredAgentSessionReadOwnersForTests } from '@/runtime/native-chat/session-read/structured-agent-session-read-owner-registry'
 import type { startStructuredAgentSessionReadTransport } from '@/runtime/native-chat/session-read/structured-agent-session-read-transport'
-import type { AgentSessionSubscribeEvent } from '../../../../shared/agent-session/agent-session-wire'
-import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import { folderWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
-import { EMPTY_STRUCTURED_AGENT_SESSION } from '../../../../shared/agent-session/view/live-read/structured-agent-session-reducer'
-import type { StructuredAgentSessionState } from '../../../../shared/agent-session/view/live-read/structured-agent-session-reducer'
-import type { OpenPerformanceCountInput } from '../../../../shared/telemetry/schemas/telemetry-open-performance-schemas'
+import type { AgentSessionSubscribeEvent } from '#shared/agent-session/agent-session-wire'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
+import { EMPTY_STRUCTURED_AGENT_SESSION } from '#shared/agent-session/view/live-read/structured-agent-session-reducer'
+import type { StructuredAgentSessionState } from '#shared/agent-session/view/live-read/structured-agent-session-reducer'
+import type { OpenPerformanceCountInput } from '#shared/telemetry/schemas/telemetry-open-performance-schemas'
 import { beginChatOpen, beginWorkspaceOpen } from './open-timing'
 
 type TransportOptions = Parameters<typeof startStructuredAgentSessionReadTransport>[0]

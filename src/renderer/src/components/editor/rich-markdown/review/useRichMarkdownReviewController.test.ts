@@ -9,6 +9,7 @@ import { encodeRawMarkdownHtmlForRichEditor } from '../raw-source/raw-markdown-h
 import { createRichMarkdownExtensions } from '../schema/rich-markdown-extensions'
 import { createRichMarkdownEditorCodec } from '../document/rich-markdown-source-transport'
 import { useRichMarkdownReviewController } from './useRichMarkdownReviewController'
+import { useRichMarkdownReviewData } from './useRichMarkdownReviewData'
 import { useRichMarkdownReviewEditorEffects } from './useRichMarkdownReviewEditorEffects'
 
 const SENTENCE = 'Ship the parser before the renderer.'
@@ -101,4 +102,39 @@ it('gives a half-typed note to the next rich editor of its view, on its text, an
   const afterCancel = openView('pane-a:plan.md:rich', PLAN_GROWN)
   expect(afterCancel.result.current.annotationPopover).toBeNull()
   afterCancel.leave()
+})
+
+it('keeps the notes on a file outside the workspace, from Code mode and from older versions', () => {
+  const scratchPath = '/home/user/chat-scratch/plan.md'
+  const noteSavedUnder = (filePath: string) => ({
+    id: filePath,
+    worktreeId: 'wt',
+    filePath,
+    source: 'markdown' as const,
+    lineNumber: 3,
+    body: 'Ship it.',
+    createdAt: 0,
+    side: 'modified' as const
+  })
+  const { result, unmount } = renderHook(() =>
+    useRichMarkdownReviewData({
+      allDiffComments: [
+        scratchPath,
+        'home/user/chat-scratch/plan.md',
+        'home/user/chat-scratch/other.md'
+      ].map(noteSavedUnder),
+      filePath: scratchPath,
+      markdownAnnotationFilePath: scratchPath,
+      markdownAnnotationsEnabled: true,
+      markdownReviewContent: PLAN,
+      worktreeId: 'wt',
+      worktreeRoot: null
+    })
+  )
+  expect(result.current.sourceRelativePath).toBe('/home/user/chat-scratch/plan.md')
+  expect(result.current.markdownComments.map((comment) => comment.id)).toEqual([
+    '/home/user/chat-scratch/plan.md',
+    'home/user/chat-scratch/plan.md'
+  ])
+  unmount()
 })

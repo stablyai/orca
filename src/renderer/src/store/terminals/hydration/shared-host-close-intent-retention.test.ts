@@ -7,9 +7,9 @@ import { followSharedHostsInRepoCatalog } from '@/store/repos/shared-host-repo-c
 import type {
   SharedBotHostsState,
   SharedBotHostView
-} from '../../../../../shared/bots/shared-with-me/shared-bot-hosts'
-import { getDefaultWorkspaceSession } from '../../../../../shared/orca-profiles/constants'
-import type { KnownRuntimeEnvironment } from '../../../../../shared/remote-runtime/host-catalog/runtime-environments'
+} from '#shared/bots/shared-with-me/shared-bot-hosts'
+import { getDefaultWorkspaceSession } from '#shared/orca-profiles/constants'
+import type { KnownRuntimeEnvironment } from '#shared/remote-runtime/host-catalog/runtime-environments'
 
 const PAIRED = 'paired-server'
 const SHARED = 'shared-agent-host'

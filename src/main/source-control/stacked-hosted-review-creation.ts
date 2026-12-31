@@ -4,12 +4,12 @@ import {
   getHostedReviewLocalGitOptions,
   type HostedReviewExecutionOptions
 } from './hosted-review-git-options'
-import type { ExecutionHostId } from '../../shared/execution-host/execution-host'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import type {
   CreateStackedHostedReviewInput,
   CreateStackedHostedReviewResult,
   HostedReviewSummary
-} from '../../shared/source-control/hosted-review/hosted-review-contracts'
+} from '#shared/source-control/hosted-review/hosted-review-contracts'
 import {
   prepareGitHubStackedPullRequest,
   registerGitHubStackedPullRequest
@@ -17,7 +17,7 @@ import {
 import { createHostedReview } from './hosted-review-creation'
 import { resolveHostedReviewTrackingBaseRef } from './hosted-review-creation-git-state'
 
-import { stackedReviewFailure } from '../../shared/source-control/hosted-review/stacked-hosted-review-failure-copy'
+import { stackedReviewFailure } from '#shared/source-control/hosted-review/stacked-hosted-review-failure-copy'
 
 export async function createStackedHostedReview(
   repoPath: string,

@@ -1,7 +1,7 @@
 // mcpServers.*: the host's own MCP server list, for any of the user's clients. Every change tells
 // the other clients to re-read.
 import { join } from 'node:path'
-import type { McpHostList, McpServer } from '../../../../../shared/mcp-servers/mcp-servers'
+import type { McpHostList, McpServer } from '#shared/mcp-servers/mcp-servers'
 import {
   McpServerAdd,
   McpServerConnect,
@@ -14,7 +14,7 @@ import {
   McpServerTarget,
   McpServerUpdate,
   McpServersList
-} from '../../../../../shared/rpc-contract/mcp-servers-params'
+} from '#shared/rpc-contract/mcp-servers-params'
 import { botToolProblems } from '../../../../bots/tools/bot-tools-host'
 import { listProjectBoundBotHomeKeys } from '../../../../bots/workspaces/bot-project-session-context'
 import { botToolsEpoch } from '../../../../bots/tools/bot-tools-revision'

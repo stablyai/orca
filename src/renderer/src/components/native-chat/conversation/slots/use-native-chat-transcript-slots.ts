@@ -4,12 +4,13 @@ import {
   nativeChatVisualMarkdownImageSources
 } from '../../markdown/native-chat-markdown-image-sources'
 import { useContext, useDeferredValue, useMemo, useState } from 'react'
-import type { AgentSessionTurnRetryActivity } from '../../../../../../shared/agent-session/agent-session-wire'
+import type { AgentSessionTurnRetryActivity } from '#shared/agent-session/agent-session-wire'
 import { nativeChatPauseReasoning } from '#shared/native-chat/transcript/row-content/native-chat-reasoning-row'
 import {
+  NATIVE_CHAT_LIVE_LINE_SPACE,
   nativeChatLiveLine,
   type NativeChatLiveLine
-} from '../../../../../../shared/native-chat/transcript/row-content/native-chat-live-line'
+} from '#shared/native-chat/transcript/row-content/native-chat-live-line'
 import { useShallow } from '@/store/shallow'
 import {
   isNativeChatThoughtHeadline,
@@ -17,11 +18,11 @@ import {
   nativeChatLiveTail,
   type NativeChatLiveTail
 } from '#shared/native-chat/tools/native-chat-live-step'
-import { isNativeChatRowInLiveWorkingTurn } from '../../../../../../shared/native-chat/transcript/turns/native-chat-live-turn-membership'
+import { isNativeChatRowInLiveWorkingTurn } from '#shared/native-chat/transcript/turns/native-chat-live-turn-membership'
 import { useNativeChatLiveStep } from './native-chat-transcript-tail-row'
 import type { NativeChatTranscriptSlotsInput } from './native-chat-transcript-input'
 import { createNativeChatStreamedTranscript } from './native-chat-transcript-streamed-slots'
-import type { NativeChatMessage } from '../../../../../../shared/native-chat/native-chat-types'
+import type { NativeChatMessage } from '#shared/native-chat/native-chat-types'
 import { useNativeChatWorkers } from '../../native-chat-workers-context'
 import { useBotForChat } from '@/lib/bots/workspaces/bot-workspace'
 import { useResolvedAskMessageIds } from '../../bot-items/bot-item-live-read'
@@ -251,7 +252,6 @@ export function useNativeChatTranscriptSlots(
   )
   // An ended turn's bar says how it ended, so its line goes at once; one that fades out takes it along.
   const held = input.turnEnded ? turnWatch.read() : null
-  const lastLine = !input.turnEnded ? stepLine : held && held.key === liveTurnKey ? held.line : null
   const liveLine = input.turnEnded ? null : stepLine
   const liveThoughtIds = useShallow(
     (shown: NativeChatLiveLine | null) => shown?.reasoning?.rowIds ?? NO_THOUGHT_IDS
@@ -324,10 +324,13 @@ export function useNativeChatTranscriptSlots(
     ]
   )
   const [streamedTranscript] = useState(createNativeChatStreamedTranscript)
-  const { slots, forkPoint, quietTurnKeys, foldedTurnOf } = useMemo(
+  const { slots, forkPoint, quietTurnKeys, foldedTurnOf, owesLineSpace } = useMemo(
     () => streamedTranscript(buildInput, structureRows, messages),
     [streamedTranscript, buildInput, structureRows, messages]
   )
+  const keepsLineSpace = tailRow === 'activity' && owesLineSpace
+  const standing = stepLine ?? (keepsLineSpace ? NATIVE_CHAT_LIVE_LINE_SPACE : null)
+  const lastLine = !input.turnEnded ? standing : held && held.key === liveTurnKey ? held.line : null
   useNativeChatQuietTurnLeave({
     quietTurnKeys,
     liveTurnKey,
@@ -342,6 +345,7 @@ export function useNativeChatTranscriptSlots(
     foldedTurnOf,
     forkPoint,
     liveLine,
+    keepsLineSpace,
     liveStep,
     botChat,
     unfoldedForFind,
