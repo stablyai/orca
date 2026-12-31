@@ -147,6 +147,7 @@ export function installExternalConversations(
     const restartCuts = heldTurnEnds(() => seam)
     seam = new ExternalConversationSeam({
       slackMirror: () => mirror,
+      repliesFilled: () => wakeReplyDrainers(runtime),
       watched: () => {
         mirror?.flushHeld()
         restartCuts.flush()
