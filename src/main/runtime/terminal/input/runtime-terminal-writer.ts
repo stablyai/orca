@@ -98,15 +98,9 @@ export class RuntimeTerminalWriter {
     const text = typeof action.text === 'string' ? action.text : ''
     const interruptsOnly = action.interrupt && !text && !action.enter
     if (action.interrupt && !interruptsOnly) {
-      const generation = this.getGeneration(ptyId)
-      const settlement = await this.writeChunks(ptyId, TERMINAL_INTERRUPT, options)
+      const settlement = await this.interruptBeforeInput(ptyId, options)
       if (settlement && settlement.outcome !== 'accepted') {
         return settlement
-      }
-      await waitForTerminalWriteDelay(INTERRUPT_SETTLE_MS, options.signal)
-      // The terminal can restart during the wait; the text was not meant for the new process.
-      if (this.getGeneration(ptyId) !== generation) {
-        throw new Error('terminal_handle_stale')
       }
     }
     if (text) {
@@ -179,6 +173,23 @@ export class RuntimeTerminalWriter {
       return settlement
     }
     await options.afterWrite?.(ptyId)
+    return settlement
+  }
+
+  private async interruptBeforeInput(
+    ptyId: string,
+    options: RuntimeTerminalWriteOptions
+  ): Promise<WriteSettlement | undefined> {
+    const generation = this.getGeneration(ptyId)
+    const settlement = await this.writeChunks(ptyId, TERMINAL_INTERRUPT, options)
+    if (settlement && settlement.outcome !== 'accepted') {
+      return settlement
+    }
+    await waitForTerminalWriteDelay(INTERRUPT_SETTLE_MS, options.signal)
+    // The terminal can restart during the wait; the text was not meant for the new process.
+    if (this.getGeneration(ptyId) !== generation) {
+      throw new Error('terminal_handle_stale')
+    }
     return settlement
   }
 
