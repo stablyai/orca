@@ -113,7 +113,7 @@ export function MobileDiffReviewLines({
   // Long lines run on one line and the whole file scrolls sideways, so every row is as wide as the longest (capped for layout safety).
   const { charWidth, lineHeight, viewportWidth, measure } = useCodeLineMetrics()
   const language = useMemo(() => resolveMobileSyntaxLanguage(filePath), [filePath])
-  const { coloured, onViewableItemsChanged } = useDiffLineColours(language, lines, rows)
+  const { colourOf, onViewableItemsChanged } = useDiffLineColours(language, lines, rows)
   // Parent-owned per-line display limits keep row truncation and frame width in sync across virtualization; resets on reload.
   const [expanded, setExpanded] = useState<{
     lines: ReviewDiffLine[]
@@ -400,7 +400,7 @@ export function MobileDiffReviewLines({
                 </View>
               ) : (
                 <MobileDiffReviewLine
-                  line={coloured?.get(row.lineIndex) ?? row.line}
+                  line={colourOf(row.lineIndex) ?? row.line}
                   comments={commentsByLine.get(row.line.newLineNumber ?? -1) ?? NO_LINE_NOTES}
                   staleCommentIds={staleCommentIds}
                   numberWidth={numberWidth}
