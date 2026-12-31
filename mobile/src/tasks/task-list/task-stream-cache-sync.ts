@@ -15,6 +15,7 @@ import {
   taskItemStateBucket,
   type HostedTaskStateBucket
 } from './task-stream-state-match'
+import { readGitHubListsFresh } from './github-work-item-client-slots'
 import { createTaskCacheMatchers } from './hosted-stream-cache-diff'
 import { useStreamEpochTracker } from './stream-epoch-tracker'
 import { clearStreamSnapshotSource } from './stream-snapshot-sources'
@@ -68,6 +69,10 @@ export function useTaskStreamCacheSync({
     (options: InvalidateTaskStreamsOptions = {}) => {
       const targetProvider =
         options.provider ?? (options.removed ? taskItemProvider(options.removed) : undefined)
+      // The host would answer the re-read as before the change.
+      if (targetProvider === 'github' && clientRef.current) {
+        readGitHubListsFresh(clientRef.current)
+      }
       if (options.activeConnection !== false) {
         bumpInvalidationEpoch({
           provider: targetProvider,
