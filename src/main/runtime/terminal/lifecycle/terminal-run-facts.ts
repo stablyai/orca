@@ -34,6 +34,7 @@ export type TerminalSpawnCommit = Parameters<typeof spawnCommitBindingOrigin>[0]
 type TerminalRunSpawnOrigin = PtySpawnCommitOrigin | 'cold-restore'
 
 type TerminalRunRecord = {
+  submittedText?: boolean
   incarnationId: string | null
   spawnOrigin: TerminalRunSpawnOrigin
   firstUserInputAt: number | null
@@ -127,6 +128,7 @@ export class TerminalRunFactsRegister {
     const inputBeforeCommit = pending?.incarnationId === incarnationId ? pending : null
     this.runsByPtyId.set(commit.id, {
       incarnationId,
+      submittedText: sameProcess && previous?.submittedText,
       spawnOrigin: origin === 'spawn' && commit.coldRestore !== undefined ? 'cold-restore' : origin,
       processStartedAt: sameProcess
         ? (previous?.processStartedAt ?? null)
@@ -148,6 +150,7 @@ export class TerminalRunFactsRegister {
       return
     }
     this.lastInputAtByPtyId.set(ptyId, now)
+    const run = this.runsByPtyId.get(ptyId)
     const isPointerReport = isTerminalPointerReportOnly(data)
     if (!isPointerReport) {
       this.lastTextInputAtByPtyId.set(ptyId, now)
@@ -155,10 +158,16 @@ export class TerminalRunFactsRegister {
       if (inputKind === 'driving' && (!data.endsWith('\r') || data.endsWith('\x1b\r'))) {
         this.personTypingByPtyId.add(ptyId)
       } else {
+        if (
+          run &&
+          inputKind === 'driving' &&
+          (this.personTypingByPtyId.has(ptyId) || data.length > 1)
+        ) {
+          run.submittedText = true
+        }
         this.personTypingByPtyId.delete(ptyId)
       }
     }
-    const run = this.runsByPtyId.get(ptyId)
     if (isDrivingInputKind(inputKind)) {
       if (inputKind === 'driving') {
         this.lastDrivingInputAtByPtyId.set(ptyId, now)
@@ -195,6 +204,11 @@ export class TerminalRunFactsRegister {
   /** The `driving` text just recorded came from a program such as the CLI, not from a person. */
   noteProgramInput(ptyId: string): void {
     this.personTypingByPtyId.delete(ptyId)
+  }
+
+  hasSubmittedText(ptyId: string, incarnationId: string | null): boolean {
+    const run = this.runsByPtyId.get(ptyId)
+    return run?.incarnationId === incarnationId && run.submittedText === true
   }
 
   /** Whether a person typed the last text, and no Enter followed it. */

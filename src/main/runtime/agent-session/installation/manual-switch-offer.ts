@@ -19,7 +19,7 @@ type Request = { provider: Provider; accountId: string | null; version: 1 } & (
   | { statusId: string }
 )
 type Offer = {
-  sleeping: ReturnType<typeof sleepingPanes>
+  sleeping: Awaited<ReturnType<typeof sleepingPanes>>
   id: string
   keys: Map<string, string>
   running?: Batch['running']
@@ -202,7 +202,7 @@ async function inspect(receipt: Receipt, previous?: Offer, admitted?: Tracking) 
     if (unread && pick.current()) {
       listFailed(receipt, unread)
     }
-    const sleeping = sleepingPanes(pick, previous?.sleeping, keys)
+    const sleeping = await sleepingPanes(pick, previous?.sleeping, keys)
     if ((!keys.size && !sleeping.size) || !pick.current()) {
       return none
     }

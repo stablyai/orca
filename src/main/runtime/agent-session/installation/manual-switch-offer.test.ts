@@ -18,7 +18,7 @@ import { selectedMoveTarget } from '../../../native-chat/agent-session-wire/reco
 import { claudeService, fixture, holdOtherMoves } from './manual-switch-offer.test-fixture'
 import { AGENT_JOURNAL_THREAD_SCOPE } from '#shared/agent-session/journal/agent-session-journal-types'
 import { afterEach, assert, expect, it, vi } from 'vitest'
-import { rmSync, writeFileSync } from 'node:fs'
+import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { desktopSelection } from '../../../providers/accounts/host-account-mutation-queue'
 import { rig } from '../../../native-chat/agent-session-wire/host/structured-agent-session-manual-account-move.test-fixture'
@@ -156,11 +156,13 @@ it('returns the desktop receipt before the Claude selection queue settles', asyn
       }
     })
     vi.spyOn(paths, 'getOrcaUserDataPath').mockReturnValue(home)
+    const transcriptPath = join(home, 'sleeping.jsonl')
+    writeFileSync(transcriptPath, 'used')
     const sleeping = makeRow({
       agentType: 'claude',
       paneKey: 'aaaaaaaa-0000-4000-8000-000000000001:bbbbbbbb-0000-4000-8000-000000000001',
       paneSleep: { ptyId: 'slept', incarnationId: 'original' },
-      providerSession: { key: 'session_id', id: 'sleeping-session' }
+      providerSession: { key: 'session_id', id: 'sleeping-session', transcriptPath }
     })
     vi.spyOn(runtime.parts.agents, 'getAgentProviderSessionRows').mockReturnValue([sleeping])
     vi.spyOn(runtime.parts.agents, 'getAgentStatusRowsForPane').mockReturnValue([sleeping])
@@ -176,6 +178,8 @@ it('returns the desktop receipt before the Claude selection queue settles', asyn
           transcriptPath: join(router.homeA.path, 'projects', 'repo', 'same.jsonl')
         }
       })
+      mkdirSync(join(router.homeA.path, 'projects', 'repo'), { recursive: true })
+      writeFileSync(alreadyThere.providerSession!.transcriptPath!, 'used')
       vi.mocked(runtime.parts.agents.getAgentProviderSessionRows).mockReturnValueOnce([
         alreadyThere
       ])
@@ -207,7 +211,20 @@ it('returns the desktop receipt before the Claude selection queue settles', asyn
       router.uninstall()
     }
     adapter.terminal!.resumePaneAccount = () => 'old-account'
+    const empty = join(home, 'empty.jsonl')
+    writeFileSync(empty, '')
+    vi.mocked(runtime.parts.agents.getAgentProviderSessionRows).mockReturnValueOnce([
+      sleeping,
+      ...[undefined, empty].map((path, index) =>
+        makeRow({
+          ...sleeping,
+          paneKey: `unused-${index}`,
+          providerSession: { key: 'session_id', id: `unused-${index}`, transcriptPath: path }
+        })
+      )
+    ])
     const first = await list()
+    expect(first).toMatchObject({ count: 2 })
     assert(first.action === 'offer')
     const second = await list()
     assert(second.action === 'offer')
