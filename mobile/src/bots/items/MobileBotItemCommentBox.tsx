@@ -48,7 +48,11 @@ import {
   useMobileNativeChatDictationFailed
 } from '../../session/native-chat/composer/dictation/MobileNativeChatDictationLeading'
 import { useMobileNativeChatComposerDictation } from '../../session/native-chat/composer/dictation/use-mobile-native-chat-composer-dictation'
-import { useMobileComposerFocus } from '../../session/native-chat/composer/drafts/mobile-native-chat-draft-inputs'
+import {
+  readMobileNativeChatDraftInputs,
+  updateMobileNativeChatDraftInputs,
+  useMobileComposerFocus
+} from '../../session/native-chat/composer/drafts/mobile-native-chat-draft-inputs'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { pressedStyle } from '../../theme/mobile-theme'
 import { useThemedStyles } from '../../theme/themed-styles'
@@ -63,10 +67,6 @@ import {
   readMobileNativeChatDraftText,
   useMobileNativeChatDraft
 } from '../../session/native-chat/composer/drafts/mobile-native-chat-draft-store'
-import {
-  readMobileNativeChatDraftInputs,
-  updateMobileNativeChatDraftInputs
-} from '../../session/native-chat/composer/drafts/mobile-native-chat-draft-inputs'
 import { botItemHeldAnswersLimitNotice } from './bot-item-held-answers-notice'
 import { useMobileNativeChatHiddenCharacters } from '../../session/native-chat/composer/hidden-characters/use-mobile-native-chat-hidden-characters'
 import { hiddenCharacterRemovalNotice } from '#shared/text/prompt-hidden-characters'
