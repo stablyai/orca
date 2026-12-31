@@ -1,6 +1,7 @@
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { linearIssueReadFailureMessage } from '#shared/secure-storage/integration-credential-errors'
 import { fetchJiraTaskIssues } from '../providers/jira/mobile-jira-task-source'
+import { mobileLinearIssueReadFailure } from '../providers/linear/linear-issue-read-failure'
 import { joinSentences } from '../../../../src/shared/text/sentence-joining'
 import { translate } from '../../i18n/mobile-i18n'
 import { gitlabTodoListRead } from './mobile-task-list-operations'
@@ -147,12 +148,15 @@ export async function readTaskListRows(
       : await readLinearIssueList(input, signal)
     const teams = input.selectedLinearTeamIds
     const filtered = teams.size > 0 ? issues.filter((issue) => teams.has(issue.team.id)) : issues
-    const notice = errors?.[0] ? linearIssueReadFailureMessage(errors[0].message) : ''
-    // A failed refresh must leave the last good list in the query cache. Keep usable partial rows.
-    if (notice && filtered.length === 0) {
-      throw new Error(notice)
+    const failure = errors?.[0]
+    // Reject an empty failed refresh to keep the cache. Preserve the credential marker until display.
+    if (failure && filtered.length === 0) {
+      throw new Error(linearIssueReadFailureMessage(failure.message))
     }
-    return { items: sortLinearIssues(filtered, input.linearOrderBy).map(createLinearTask), notice }
+    return {
+      items: sortLinearIssues(filtered, input.linearOrderBy).map(createLinearTask),
+      notice: failure ? mobileLinearIssueReadFailure(failure.message) : ''
+    }
   }
   if (provider === 'github') {
     const page = await input.fetchGitHubItemsPage(
