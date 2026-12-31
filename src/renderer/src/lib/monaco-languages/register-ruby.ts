@@ -11,10 +11,35 @@ function withClosedRubyStrings(language: MonarchLanguage): MonarchLanguage {
     keyword: new RegExp(language.keywords.join('|')),
     tokenizer: {
       ...language.tokenizer,
-      root: [{ include: '@dividend' }, ...root],
-      dodecl: [{ include: '@dividend' }, ...dodecl],
+      root: [
+        // An `end` without an open block is only a keyword; popping the last state would throw.
+        [
+          /(\s*)(end)(?![\w!?=])/,
+          [
+            'white',
+            {
+              cases: {
+                '$S0==root': 'keyword',
+                '@default': { token: 'keyword.$S2', next: '@pop' }
+              }
+            }
+          ]
+        ],
+        { include: '@dividend' },
+        ...root
+      ],
+      // The line-start rule stays first, or a line such as `a/b.each do` misses the reset.
+      dodecl: [dodecl[0], { include: '@dividend' }, ...dodecl.slice(1)],
       // The brace in `"item#{'s' if many}"` ends the modifier too, or the string never ends.
-      modifier: [[/(?=\})/, '', '@pop'], { include: '@dividend' }, ...modifier],
+      modifier: [
+        modifier[0],
+        [/(?=\})/, '', '@pop'],
+        [/\{/, '@brackets', '@braces'],
+        { include: '@dividend' },
+        ...modifier.slice(1)
+      ],
+      // Braces of a block or hash in a modifier; they end with the line, as the modifier does.
+      braces: [modifier[0], [/\}/, '@brackets', '@pop'], { include: '@root' }],
       dividend: [
         // After a value, `/` divides, as in `prefix/"etc/app"`. Monaco starts a regexp there.
         [
@@ -36,7 +61,7 @@ function withClosedRubyStrings(language: MonarchLanguage): MonarchLanguage {
       ],
       division: [
         [/\s+/, 'white'],
-        [/\//, 'operator', '@pop']
+        [/\/=?/, 'operator', '@pop']
       ],
       dstring: [
         [
