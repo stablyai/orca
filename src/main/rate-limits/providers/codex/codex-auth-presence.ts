@@ -50,8 +50,11 @@ async function configKeepsLoginOutsideFile(home: string, signal: AbortSignal): P
     const config = await readCodexConfigText(join(home, 'config.toml'), signal)
     const store = readCodexTopLevelString(config, 'cli_auth_credentials_store')
     return store === 'keyring' || store === 'auto'
-  } catch {
-    return false
+  } catch (error) {
+    if (isDefinitiveAbsence(error)) {
+      return false
+    }
+    throw error
   }
 }
 
