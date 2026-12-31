@@ -94,21 +94,38 @@ export function installPtyWriteIpcHandlers(deps: {
       reply(false, error)
     }
   })
-  ipcMain.handle('pty:writeAccepted', (event, args: unknown): boolean | Promise<boolean> => {
-    if (
-      isActiveManagedAuthBlocked() ||
-      !isPtyWritePayload(args) ||
-      !isHoldingWindowForPty(event, args.id)
-    ) {
-      return false
+  ipcMain.handle(
+    'pty:writeAccepted',
+    (
+      event,
+      args: unknown
+    ): boolean | { ok: false; paused: true } | Promise<boolean | { ok: false; paused: true }> => {
+      if (
+        isActiveManagedAuthBlocked() ||
+        !isPtyWritePayload(args) ||
+        !isHoldingWindowForPty(event, args.id)
+      ) {
+        return false
+      }
+      const pausedReply = (error: unknown): { ok: false; paused: true } => {
+        if (error instanceof TerminalInputPausedError) {
+          return { ok: false, paused: true }
+        }
+        throw error
+      }
+      try {
+        const result = runAfterHeldInput(args.id, () => {
+          const claimTail = hostViewportClaimTails.get(args.id)
+          return claimTail
+            ? claimTail.then((claimed) => (claimed ? writePtyInputAccepted(args) : false))
+            : writePtyInputAccepted(args)
+        })
+        return typeof result === 'boolean' ? result : result.catch(pausedReply)
+      } catch (error) {
+        return pausedReply(error)
+      }
     }
-    return runAfterHeldInput(args.id, () => {
-      const claimTail = hostViewportClaimTails.get(args.id)
-      return claimTail
-        ? claimTail.then((claimed) => (claimed ? writePtyInputAccepted(args) : false))
-        : writePtyInputAccepted(args)
-    })
-  })
+  )
   ipcMain.removeHandler('pty:evaluateDraftHook')
   ipcMain.handle(
     'pty:evaluateDraftHook',

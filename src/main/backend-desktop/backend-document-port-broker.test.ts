@@ -1,4 +1,5 @@
 import { BackendDocumentDelivery, serverStreamEndpoint } from '../backend/backend-document-delivery'
+import { setupDriverWriteHarness } from '../ipc/pty/delivery/pty-window-holder-test-harness'
 import { serverSubscriptionControls } from '../ipc/runtime-environments/subscriptions/runtime-environment-binary-payload'
 import { isDocumentRuntimeMethod } from '#shared/rpc-contract/document-runtime-methods'
 import { BACKEND_DOCUMENT_RPC_LIMITS } from '#shared/backend/backend-runtime-contract'
@@ -495,36 +496,61 @@ it('blocks a broken preview command and reports the next loss without a full ter
   }
 })
 
-it('keeps typing in order after a phone refuses a desktop key and hands back control', async () => {
+it('keeps typing in order after a phone refuses a key, Escape or paste and hands back control', async () => {
   const { pair, replacement } = mockPtyPorts()
+  const { ipc, main, fakeProvider, admission, setDriver, cleanup } = setupDriverWriteHarness(
+    't',
+    'mobile'
+  )
+  const peers = new BackendDocumentPeers('one', async () => false, undefined, {
+    onAdmit: (_b, send) => void (main.webContents.send = (c, p) => void send({ t: 'pty', c, p })),
+    onStream: (_b, f) => {
+      if (f.t === 'pty') {
+        ipc.emitFrom(main.webContents, f.c, f.p)
+      }
+    },
+    invoke: async (_b, m, p) => ipc.invokeFrom(main.webContents, m, p)
+  })
   try {
+    expect(peers.admit(admission, pair.backendSide.toBackendPort(), true)).toBe(true)
     const { ptyApi } = await import('../../preload/api/terminal/pty-bridge')
-    const frames: unknown[] = []
-    pair.backendSide.toBackendPort().onMessage((frame) => frames.push(frame))
     const lost: string[] = []
     const off = ptyApi.onDroppedReconnectInput?.((ids) => lost.push(...ids))
     const offData = ptyApi.onData(() => {})
     await vi.advanceTimersByTimeAsync(0)
     ptyApi.write('t', 'x', 'driving')
     await vi.advanceTimersByTimeAsync(0)
-    pair.backendSide.postMessage({
-      t: 'pty',
-      c: 'pty:inputSettled',
-      p: { id: 't', seq: 1, ok: false, paused: true }
-    })
-    await vi.advanceTimersByTimeAsync(0)
+    setDriver('desktop')
     ptyApi.write('t', 'fresh', 'driving')
     ptyApi.write('t', '\r', 'driving')
     await vi.advanceTimersByTimeAsync(0)
-    expect(frames).toMatchObject([
-      { p: { data: 'x' } },
-      { p: { data: 'fresh' } },
-      { p: { data: '\r' } }
-    ])
+    expect(fakeProvider.writes.map((w) => w.data)).toEqual(['fresh', '\r'])
     expect(lost).toEqual([])
+    setDriver('mobile')
+    await expect(ptyApi.writeAccepted('t', '\x1b', 'driving')).resolves.toBe(false)
+    await expect(ptyApi.writeAccepted('t', 'pasted text', 'driving')).resolves.toBe(false)
+    expect(
+      ipc.invokeFrom(main.webContents, 'pty:writeAccepted', {
+        id: 't',
+        data: 'v',
+        inputKind: 'driving',
+        requireWriteSettlement: 'typing'
+      })
+    ).toBe(false)
+    setDriver('desktop')
+    ptyApi.write('t', 'after-paste', 'driving')
+    ptyApi.write('t', '\r', 'driving')
+    await vi.advanceTimersByTimeAsync(0)
+    expect(fakeProvider.writes.map((w) => w.data)).toEqual(['fresh', '\r', 'after-paste', '\r'])
+    expect(lost).toEqual([])
+    fakeProvider.state.refuseWrites = true
+    await expect(ptyApi.writeAccepted('t', 'drop', 'driving')).resolves.toBe(false)
+    expect(lost).toEqual(['t'])
     offData()
     off?.()
   } finally {
+    peers.closeAll()
+    cleanup()
     pair.backendSide.close()
     replacement.backendSide.close()
     vi.useRealTimers()

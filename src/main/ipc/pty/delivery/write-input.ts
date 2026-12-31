@@ -280,7 +280,14 @@ export function createPtyWriteInput(deps: {
 
   const writePtyInputAccepted = (args: PtyWritePayload): boolean | Promise<boolean> => {
     if (args.requireWriteSettlement === true || args.requireWriteSettlement === 'typing') {
-      return writePtyInputSettled(args, args.requireWriteSettlement)
+      const verify: Verification =
+        args.requireWriteSettlement === 'typing' &&
+        typeof args.seq === 'number' &&
+        Number.isSafeInteger(args.seq) &&
+        args.seq > 0
+          ? 'numbered'
+          : args.requireWriteSettlement
+      return writePtyInputSettled(args, verify)
     }
     // Only local ownership can acknowledge delivery; SSH relay writes remain fire-and-forget.
     if (ptyOwnership.get(args.id) !== LOCAL_EXECUTION_HOST_ID) {

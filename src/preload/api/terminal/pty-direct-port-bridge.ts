@@ -236,12 +236,21 @@ const writeAccepted: PtyApi['writeAccepted'] = async (id, data, inputKind, optio
   }
   const state = beginInput(id, data)
   let ok = false
+  let paused = false
   try {
-    ok = await invokePty<boolean>('pty:writeAccepted', request)
+    const reply = await invokePty<boolean | { ok: false; paused: true }>('pty:writeAccepted', {
+      ...request,
+      seq: state.sent
+    })
+    if (typeof reply === 'boolean') {
+      ok = reply
+    } else if (reply && typeof reply === 'object' && reply.ok === false && reply.paused === true) {
+      paused = true
+    }
     return ok
   } finally {
     if (progress.get(id) === state) {
-      settleInput(id, state, ok)
+      settleInput(id, state, ok || paused)
     }
   }
 }
