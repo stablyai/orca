@@ -34,7 +34,7 @@ function targetOf(raw: string): string {
 }
 
 // `/home` on its own names nobody's folder, and is a page of many web apps.
-const HOME_PAGE = /^\/home(?:\/?(?:[?#][^\\/]*)?|[，。、；：！？）][^\\/]*)$/
+const HOME_PAGE = /^\/home(?:\/?(?:[?#][^\\/]*)?|[，。、；：！？）”’»」』】》][^\\/]*)$/
 
 /** A local path's file name; the home folder itself is `~`. Never empty. */
 function nameOf(path: string): string {
