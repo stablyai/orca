@@ -18,6 +18,11 @@ export abstract class RoutedPtyProvider implements Partial<IPtyProvider> {
     return this.providerFor(id).write(id, data)
   }
 
+  writeNumbered: NonNullable<IPtyProvider['writeNumbered']> = (id, data, frame, reply) => {
+    const provider = this.providerFor(id)
+    return provider.writeNumbered ? provider.writeNumbered(id, data, frame, reply) : 'unsupported'
+  }
+
   async writeWithSettlement(id: string, data: string, policy?: 'typing'): Promise<WriteSettlement> {
     return await this.providerFor(id).writeWithSettlement(id, data, policy)
   }

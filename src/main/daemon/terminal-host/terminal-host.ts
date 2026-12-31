@@ -1,3 +1,4 @@
+import type { InputReply, NumberedInput } from '#shared/terminal/input/numbered-input'
 import type { PtyCellSize } from '../../../shared/terminal/pty/pty-cell-size'
 import type { DaemonLaunchNoteChange } from '../protocol/daemon-launch-note-protocol'
 import type { TerminalHostHandoverAccess } from './terminal-host-handover'
@@ -15,7 +16,7 @@ import {
   killLiveSessionGroupsSync
 } from './terminal-host-disposal'
 import { getAliveTerminalHostSession } from './terminal-host-session-access'
-import { writeSessionInput } from '../sessions/session-input-path'
+import { writeNumberedSessionInput, writeSessionInput } from '../sessions/session-input-path'
 import { TerminalSessionTeardown, type TerminalKillOptions } from './terminal-session-teardown'
 import { ClaimedAgentPtyOwnerRegistry } from '../../../shared/agent-session/lifecycle/leases/claimed-agent-pty-owner'
 import {
@@ -176,6 +177,10 @@ export class TerminalHost {
       return getAliveTerminalHostSession(this.sessions, sessionId).prepareInput()
     }
     writeSessionInput(getAliveTerminalHostSession(this.sessions, sessionId), data)
+  }
+
+  writeNumbered(sessionId: string, data: string, frame: NumberedInput, reply: InputReply): boolean {
+    return writeNumberedSessionInput(this.sessions.get(sessionId), data, frame, reply)
   }
 
   closeStartupQueryAuthority(sessionId: string): number {

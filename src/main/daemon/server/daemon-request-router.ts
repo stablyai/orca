@@ -1,3 +1,4 @@
+import { isNumberedInput, type InputReply } from '#shared/terminal/input/numbered-input'
 import type { PtyCellSize } from '../../../shared/terminal/pty/pty-cell-size'
 import { parseDaemonLaunchNoteChange } from '../protocol/daemon-launch-note-protocol'
 import { handleDaemonTerminalKill } from './daemon-terminal-kill'
@@ -118,6 +119,17 @@ export class DaemonRequestRouter {
         applyPtyOwnerDeviceThemes(request.payload)
         return {}
       case 'write':
+        if (request.payload.numbered !== undefined) {
+          const { sessionId, data, numbered } = request.payload
+          if (!client || !isNumberedInput(numbered) || typeof data !== 'string') {
+            return {}
+          }
+          const reply = this.inputReply(client, sessionId)
+          if (this.options.host.writeNumbered(sessionId, data, numbered, reply)) {
+            this.options.attachments.recordInput(sessionId)
+          }
+          return {}
+        }
         return this.write(
           client,
           request.payload.sessionId,
@@ -235,6 +247,19 @@ export class DaemonRequestRouter {
         return answerShutdown(this.options, clientId, request.id, request.payload.killSessions)
     }
     throw new Error(`Unknown request type: ${(request as { type: string }).type}`)
+  }
+
+  private inputReply(client: ConnectedDaemonClient, sessionId: string): InputReply {
+    return (payload) => {
+      if (this.options.connections.get(client.clientId) === client) {
+        this.options.streamDataBatcher.enqueueControlEvent(client.clientId, sessionId, {
+          type: 'event',
+          event: 'inputAck',
+          sessionId,
+          payload
+        })
+      }
+    }
   }
 
   private async write(

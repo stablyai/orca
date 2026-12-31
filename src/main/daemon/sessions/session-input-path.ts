@@ -1,3 +1,4 @@
+import type { InputReply, NumberedInput } from '#shared/terminal/input/numbered-input'
 import { SessionInputClosedError, SessionNotFoundError } from '../protocol/daemon-errors'
 import type { Session } from './session'
 import type { SubprocessHandle } from './session-subprocess-handle'
@@ -69,4 +70,67 @@ export function writeSessionInput(session: Session, data: string): void {
   session.write(data)
   // A native write failure during this call also retires the master.
   assertSessionInputOpen(session)
+}
+
+type Stream = {
+  applied: number
+  failed?: true
+  bytes: number
+  timer?: NodeJS.Timeout
+}
+
+const streamsBySession = new WeakMap<Session, Map<string, Stream>>()
+
+function confirm(state: Stream, stream: string, shell: string, reply: InputReply): void {
+  clearTimeout(state.timer)
+  state.timer = undefined
+  state.bytes = 0
+  reply({ stream, shell, applied: state.applied, ...(state.failed && { reason: 'closed' }) })
+}
+
+export function writeNumberedSessionInput(
+  session: Session | undefined,
+  data: string,
+  frame: NumberedInput,
+  reply: InputReply
+): boolean {
+  const { stream, shell, seq, resumed } = frame
+  if (!session || session.incarnationId !== shell) {
+    reply({ stream, shell, applied: 0, reason: 'other-shell' })
+    return false
+  }
+  let streams = streamsBySession.get(session)
+  if (!streams) {
+    streams = new Map()
+    streamsBySession.set(session, streams)
+  }
+  let state = streams.get(stream)
+  if (!state) {
+    // Eviction would let a late replay of frame one write twice.
+    if (seq !== 1 || streams.size >= 64) {
+      reply({ stream, shell, applied: 0, reason: 'unknown' })
+      return false
+    }
+    state = { applied: 0, bytes: 0 }
+    streams.set(stream, state)
+  }
+  if (state.failed || seq <= state.applied || seq > state.applied + 1) {
+    const reason = state.failed ? 'closed' : seq > state.applied ? 'gap' : undefined
+    reply({ stream, shell, applied: state.applied, reason })
+    return false
+  }
+  state.applied = seq
+  try {
+    writeSessionInput(session, data)
+    state.bytes += Buffer.byteLength(data)
+  } catch {
+    state.applied--
+    state.failed = true
+  }
+  if (state.failed || seq === 1 || resumed || state.bytes >= 256 * 1024) {
+    confirm(state, stream, shell, reply)
+  } else {
+    state.timer ??= setTimeout(confirm, 2000, state, stream, shell, reply)
+  }
+  return !state.failed
 }

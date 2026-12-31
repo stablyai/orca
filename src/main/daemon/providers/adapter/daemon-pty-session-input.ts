@@ -1,3 +1,4 @@
+import type { InputAck, InputReply, NumberedInput } from '#shared/terminal/input/numbered-input'
 import type { PtyCellSize } from '#shared/terminal/pty/pty-cell-size'
 import type { DaemonPtyClosure } from './daemon-pty-closure'
 import type { DaemonPtyDaemonRecovery } from './daemon-pty-daemon-recovery'
@@ -23,6 +24,7 @@ type SessionInputParts = {
     | 'notify'
     | 'notifyWithSettlement'
     | 'request'
+    | 'supportsNumberedInput'
     | 'supportsInputFocusClaim'
   >
   closure: Pick<DaemonPtyClosure, 'adoptionClosed'>
@@ -36,6 +38,10 @@ type SessionInputParts = {
 
 /** Everything Orca sends into a terminal, refused while its daemon cannot take it. */
 export class DaemonPtySessionInput {
+  private readonly pending = new Map<
+    string,
+    { id: string; shell: string; seq: number; reply: InputReply; timer: NodeJS.Timeout }
+  >()
   private focusLossReportRejected = false
 
   constructor(private readonly parts: SessionInputParts) {}
@@ -115,6 +121,63 @@ export class DaemonPtySessionInput {
       }
     }
     return delivered
+  }
+
+  writeNumbered(
+    id: string,
+    data: string,
+    frame: NumberedInput,
+    reply: InputReply
+  ): InputAck['reason'] {
+    const { client } = this.parts
+    if (this.reportClosedInput(id)) {
+      return 'closed'
+    }
+    const recoverable = this.prepareWrite(id)
+    if (!client.isConnected()) {
+      return 'not-ready'
+    }
+    if (!client.supportsNumberedInput()) {
+      return 'unsupported'
+    }
+    const pending = this.pending.get(frame.stream)
+    if (pending && (pending.id !== id || pending.shell !== frame.shell)) {
+      return 'other-shell'
+    }
+    const delivered = client.notify('write', { sessionId: id, data, numbered: frame })
+    if (!this.finishWrite(id, delivered, recoverable)) {
+      return 'not-ready'
+    }
+    this.trackReply(id, frame, reply)
+    return undefined
+  }
+
+  private trackReply(id: string, { stream, shell, seq }: NumberedInput, reply: InputReply): void {
+    const pending = this.pending.get(stream)
+    if (pending) {
+      pending.reply = reply
+      pending.seq = Math.max(seq, pending.seq)
+      return
+    }
+    // A missed stream event must release the document and let it retry the unconfirmed suffix.
+    const timer = setTimeout(() => {
+      this.acknowledge(id, { stream, shell, applied: 0, reason: 'not-ready' })
+    }, 5000)
+    this.pending.set(stream, { id, shell, seq, reply, timer })
+  }
+
+  acknowledge(id: string, ack: InputAck): void {
+    const pending = this.pending.get(ack.stream)
+    if (!pending || pending.id !== id || pending.shell !== ack.shell) {
+      return
+    }
+    if (ack.reason || ack.applied >= pending.seq) {
+      clearTimeout(pending.timer)
+      this.pending.delete(ack.stream)
+    } else {
+      pending.timer.refresh()
+    }
+    pending.reply(ack)
   }
 
   /** Preserve ambiguous delivery as a settlement: throwing would look like proven refusal and permit replay. */
