@@ -1,6 +1,6 @@
 // Hiding some tabs of a tab list frame from a reader while its groups, layout and active tab stay
 // consistent: a group left empty goes, and the layout closes over it.
-import type { TabGroupLayoutNode } from '../../workspace-layout/tab-groups/tab-types'
+import { pruneTabGroupLayout } from '../../workspace-layout/tab-groups/tab-group-moves'
 import type { RuntimeMobileSessionClientTab } from './runtime-mobile-session-tab-contracts'
 import type {
   RuntimeMobileSessionTabGroup,
@@ -99,22 +99,4 @@ function projectTabGroups(
     })
     .filter((group): group is RuntimeMobileSessionTabGroup => group !== null)
   return projected && projected.length > 0 ? projected : undefined
-}
-
-function pruneTabGroupLayout(
-  layout: TabGroupLayoutNode | null | undefined,
-  groupIds: ReadonlySet<string>
-): TabGroupLayoutNode | null {
-  if (!layout) {
-    return null
-  }
-  if (layout.type === 'leaf') {
-    return groupIds.has(layout.groupId) ? layout : null
-  }
-  const first = pruneTabGroupLayout(layout.first, groupIds)
-  const second = pruneTabGroupLayout(layout.second, groupIds)
-  if (first && second) {
-    return { ...layout, first, second }
-  }
-  return first ?? second
 }

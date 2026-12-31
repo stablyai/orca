@@ -6,7 +6,7 @@ import type {
   RuntimeMobileSessionTabsResult,
   RuntimeMobileSessionTabsSnapshot
 } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
-import type { TabGroupLayoutNode } from '#shared/workspace-layout/tab-groups/tab-types'
+import { pruneTabGroupLayout } from '#shared/workspace-layout/tab-groups/tab-group-moves'
 import {
   clientRendersStructuredAgent,
   supportsStructuredAgentSessions
@@ -207,20 +207,8 @@ function projectAgentSessionTabsOut<TPayload extends SessionTabsPayload>(
     activeTabType: active?.type ?? null,
     ...(groups ? { tabGroups: groups } : { tabGroups: undefined }),
     ...(payload.tabGroupLayout !== undefined
-      ? { tabGroupLayout: pruneStructuredTabGroupLayout(payload.tabGroupLayout, validGroupIds) }
+      ? { tabGroupLayout: pruneTabGroupLayout(payload.tabGroupLayout, validGroupIds) }
       : {}),
     tabs: tabs.map((tab) => ({ ...tab, isActive: tab.id === active?.id }))
   } as TPayload
-}
-
-function pruneStructuredTabGroupLayout(
-  layout: TabGroupLayoutNode | null,
-  validGroupIds: ReadonlySet<string>
-): TabGroupLayoutNode | null {
-  if (!layout || layout.type === 'leaf') {
-    return layout && validGroupIds.has(layout.groupId) ? layout : null
-  }
-  const first = pruneStructuredTabGroupLayout(layout.first, validGroupIds)
-  const second = pruneStructuredTabGroupLayout(layout.second, validGroupIds)
-  return first && second ? { ...layout, first, second } : (first ?? second)
 }
