@@ -37757,6 +37757,7 @@
     }
   },
   "startPage": {
+    "botMentionBlocked": "Switch back to chat on the original computer or remove the bot mentions to send.",
     "searchingFor": "Searching for “{{query}}”…",
     "chatWith": "Chat with {{name}}",
     "messageContact": "Message {{name}}",

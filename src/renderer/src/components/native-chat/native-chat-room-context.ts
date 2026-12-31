@@ -26,6 +26,7 @@ export const NativeChatRoomContext = createContext<{
 /** The owner's bots a chat's composers list under `@`; `token` is what picking one puts in the
  *  draft, `@name` when absent; `opened` runs when `@` opens, to read what each is for. */
 export type NativeChatBotChatRoom = NativeChatComposerRoom & {
+  hostId?: string | null
   /** What picking the member with this `@` menu value puts in the draft. */
   token?: (value: string) => string | undefined
   opened?: () => void

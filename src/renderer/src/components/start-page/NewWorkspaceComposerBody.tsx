@@ -182,6 +182,7 @@ function useComposerLaunch(
   const [folder, setFolder] = useState<Record<string, unknown> | null>(null)
   const addingProject = addProject.addProjectOpen || folder !== null
   const createDisabled =
+    page.composerProps?.botMentionBlocked === true ||
     (startsThread ? page.startDisabled : formDisabled) ||
     (!page.talksToContact &&
       (!launchSelection.ready || hostUpdate?.need === 'start' || hostUpdate?.running === true)) ||

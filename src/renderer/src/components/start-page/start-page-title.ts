@@ -1,3 +1,4 @@
+import { botMentionLabel, splitBotMentions } from '#shared/bots/turns/bot-mention-context'
 import { getMarkdownFenceRanges } from '#shared/markdown/markdown-fence-scanner'
 import { basename } from '@/lib/path'
 import type { Translate } from '@/i18n/use-translate'
@@ -19,7 +20,12 @@ import {
 export const MAX_DRAFT_TITLE = 200
 
 function withoutChips(text: string) {
-  const parts = replaceImageReferences(text, () => '').split(NATIVE_CHAT_PASTED_TEXT_TOKEN)
+  const labeled = text.includes('[Bot: ')
+    ? splitBotMentions(text)
+        .map((part) => (typeof part === 'string' ? part : botMentionLabel(part)))
+        .join('')
+    : text
+  const parts = replaceImageReferences(labeled, () => '').split(NATIVE_CHAT_PASTED_TEXT_TOKEN)
   // The tokens are at the odd places.
   const written = parts.filter((_, index) => index % 2 === 0).join('')
   return { written, pasted: parts.length > 1 }
@@ -46,6 +52,9 @@ function hasOpenCodeSpan(text: string): boolean {
 // A token cut by the boundary or Markdown that can close later needs the complete parser.
 function prefixTitle(text: string): string | undefined {
   const prefix = text.slice(0, MAX_DRAFT_TITLE * 3)
+  if (prefix.includes('[Bot: ')) {
+    return
+  }
   const { written } = withoutChips(prefix)
   // The longest chip suffix is "image:" plus a 200-character attachment id.
   if (

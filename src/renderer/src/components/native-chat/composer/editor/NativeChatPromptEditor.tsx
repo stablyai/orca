@@ -28,16 +28,17 @@ import {
 import Placeholder from '@tiptap/extension-placeholder'
 import { BOT_GROUP_DRAFT_SCOPE_PREFIX } from '@/store/native-chat/drafts/native-chat-draft-scope'
 import { useLatestHandler } from '@/lib/use-latest-handler'
-import { NativeChatRoomContext } from '../../native-chat-room-context'
+import { START_PAGE_DRAFT_SCOPE_PREFIX } from '#shared/native-chat/input/drafts/draft-namespace'
+import { NativeChatBotChatRoomContext, NativeChatRoomContext } from '../../native-chat-room-context'
 import { groupMentionSeparators } from '#shared/native-chat/input/composer/dom/group-mention-separators'
 import {
   pastePromptContent,
+  promptMentionContent,
   promptLeafText,
   promptText,
   promptTextPosition,
   promptTextPositions
 } from './native-chat-prompt-document'
-import { promptTextContent } from '@/store/native-chat/drafts/native-chat-prompt-document-text'
 import { toLfPastedText } from '@/lib/clipboard/clipboard-line-endings'
 import type {
   NativeChatComposerInput,
@@ -130,6 +131,10 @@ function NativePromptEditor({
     }
   }
   const addedSlice = useMemo(() => nativeChatAddedSliceProps(scopeKey), [scopeKey])
+  const launchRoom = scopeKey?.startsWith(START_PAGE_DRAFT_SCOPE_PREFIX)
+    ? use(NativeChatBotChatRoomContext)
+    : null
+  const readMentionHost = useLatestHandler(() => launchRoom?.hostId)
   const group = scopeKey?.startsWith(BOT_GROUP_DRAFT_SCOPE_PREFIX)
   const room = group ? use(NativeChatRoomContext) : null
   const members = useLatestHandler(() => room?.mentions)
@@ -183,7 +188,10 @@ function NativePromptEditor({
           return false
         }
         const content = editor.schema.nodeFromJSON(
-          promptTextContent(stripNativeChatAddedText(scopeKey, toLfPastedText(text)))
+          promptMentionContent(
+            stripNativeChatAddedText(scopeKey, toLfPastedText(text)),
+            readMentionHost()
+          )
         )
         if (!content) {
           return false
@@ -330,9 +338,16 @@ function NativePromptEditor({
   const input = useMemo<NativeChatComposerInput | null>(
     () =>
       editor
-        ? createNativeChatPromptInput({ editor, scopeKey, adopted, applyPosition, textPositions })
+        ? createNativeChatPromptInput({
+            editor,
+            scopeKey,
+            adopted,
+            applyPosition,
+            textPositions,
+            readMentionHost
+          })
         : null,
-    [editor, scopeKey, applyPosition, textPositions]
+    [editor, scopeKey, applyPosition, textPositions, readMentionHost]
   )
   useNativeChatPromptEditorHandle(inputRef, editor, input)
   const languagePicker = useNativeChatComposerMarkdown(editor)
