@@ -67,6 +67,8 @@ export type SavedThread = {
   snoozedPromptIds?: readonly string[]
   snoozedWorkers?: readonly WorkerRequests[]
   snoozedFault?: number | string
+  /** Set on another computer: what already stood there, only its host knows, so news ends it from there. */
+  snoozeFromHost?: boolean
   /** When a snooze ended by itself; kept until the user sees the thread. */
   wokeAt?: number
   key: string
@@ -271,7 +273,7 @@ export function routelessKey({ key, host }: SavedThread): string {
   return key.replace(JSON.stringify(host), '')
 }
 
-const WEEK = 7 * 24 * 60 * 60 * 1000
+export const WEEK = 7 * 24 * 60 * 60 * 1000
 
 function deadline(row: SavedThread, protectedFromCompletion: boolean | undefined) {
   return row.done || row.archived || protectedFromCompletion || row.at <= 0
@@ -446,6 +448,7 @@ const MERGED_FIELDS = [
   'snoozedPromptIds',
   'snoozedWorkers',
   'snoozedFault',
+  'snoozeFromHost',
   'wokeAt',
   'protectedFromCompletion'
 ] as const satisfies readonly (keyof SavedThread)[]
