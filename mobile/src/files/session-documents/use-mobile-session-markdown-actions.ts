@@ -8,6 +8,7 @@ import { useWorkspaceExecutionHost } from '../../navigation/workspace-execution-
 import { keepReturnedFile } from '../../session/tabs/pending-session-selection'
 import { useSessionLeaveGuard } from '../../session/session-leave-guard'
 import { useLeaveSession } from '../../session/use-leave-session'
+import { withSourceStyle } from '../../components/rich-markdown/source-style'
 import { markdownTabRead, markdownTabSave } from './mobile-markdown-tab-operations'
 import { dropMarkdownTabDraft } from '../../drafts/document-edit-draft-rows'
 import { triggerError, triggerSelection } from '../../platform/haptics/haptics'
@@ -85,6 +86,7 @@ export function useMobileSessionMarkdownActions(
           localRevision: (current.localRevision ?? 0) + 1,
           localContent: content,
           isDirty: content !== current.content,
+          savedFrom: undefined,
           saveError: undefined
         })
         return next
@@ -242,13 +244,16 @@ export function useMobileSessionMarkdownActions(
       const target = { worktree: `id:${scopeRef.current.route.worktreeId}`, tabId: tab.id }
       try {
         // Why re-read: the save still refuses a change made after the one being overwritten.
-        const baseVersion = overwrite
-          ? markdownTabRead.interpret(await markdownTabRead.request(client, target)).version
-          : edits.baseVersion
+        const onFile = overwrite
+          ? markdownTabRead.interpret(await markdownTabRead.request(client, target))
+          : undefined
+        const source =
+          onFile?.content ?? (current?.status === 'ready' ? current.content : undefined)
         const response = await markdownTabSave.request(client, {
           ...target,
-          ...edits,
-          baseVersion
+          baseVersion: onFile?.version ?? edits.baseVersion,
+          content:
+            source === undefined ? edits.content : await withSourceStyle(source, edits.content)
         })
         const result = markdownTabSave.interpret(response)
         if (scopeRef.current.markdownSaves.markdownSaveSeqRef.current.get(tab.id) !== saveSeq) {
@@ -266,6 +271,7 @@ export function useMobileSessionMarkdownActions(
             status: 'ready',
             content: result.content,
             localContent,
+            savedFrom: edits.content,
             baseVersion: result.version,
             isDirty: localContent !== result.content,
             editable: true
