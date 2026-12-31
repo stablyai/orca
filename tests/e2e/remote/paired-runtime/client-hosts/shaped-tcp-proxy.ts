@@ -30,7 +30,6 @@ export async function startShapedTcpProxy(options: {
 }): Promise<ShapedTcpProxy> {
   const { targetPort, bytesPerSecond = 350_000, oneWayLatencyMs = 110 } = options
   const sockets = new Set<Socket>()
-  const bpTimers = new Set<ReturnType<typeof setTimeout>>()
   const upstream: DirectionFifo = { nextAt: 0, queue: [], timer: null }
   const downstream: DirectionFifo = { nextAt: 0, queue: [], timer: null }
   let shaping = false
@@ -88,25 +87,7 @@ export async function startShapedTcpProxy(options: {
     const backend = track(net.connect(targetPort, '127.0.0.1'))
     client.on('data', (chunk: Buffer) => {
       const copy = Buffer.from(chunk)
-      const depthMs = enqueue(
-        upstream,
-        copy.length,
-        true,
-        () => !backend.destroyed && backend.write(copy)
-      )
-      if (shaping && copy.length >= 16_384 && upstreamBytes >= 2_000_000 && depthMs > 330) {
-        client.pause()
-        const t = setTimeout(
-          () => {
-            bpTimers.delete(t)
-            if (!client.destroyed) {
-              client.resume()
-            }
-          },
-          Math.max(1, Math.ceil(depthMs - 330))
-        )
-        bpTimers.add(t)
-      }
+      enqueue(upstream, copy.length, true, () => !backend.destroyed && backend.write(copy))
     })
     backend.on('data', (chunk: Buffer) => {
       const copy = Buffer.from(chunk)
@@ -203,12 +184,11 @@ export async function startShapedTcpProxy(options: {
     getStats: () => ({ upstreamBytes, maxUpstreamWaitMs: Math.round(maxUpstreamWaitMs) }),
     async close() {
       clearGate()
-      for (const t of [upstream.timer, downstream.timer, ...bpTimers]) {
+      for (const t of [upstream.timer, downstream.timer]) {
         if (t) {
           clearTimeout(t)
         }
       }
-      bpTimers.clear()
       sockets.forEach((s) => s.destroy())
       sockets.clear()
       await new Promise<void>((resolve) => server.close(() => resolve()))
