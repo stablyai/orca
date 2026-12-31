@@ -11,6 +11,7 @@ import {
 } from './structured-agent-session-usage-limit-chain'
 import type { UsageLimitAccountHolds } from './structured-agent-session-usage-limit-account-hold'
 import type { UsageLimitColdCuts } from './structured-agent-session-usage-limit-cold-cuts'
+import { isSignedOutContinueAllowed } from '../../../providers/accounts/automatic-switch-onward'
 import * as send from './structured-agent-session-usage-limit-send'
 
 export function resolveUsageLimitReadState(args: {
@@ -238,15 +239,17 @@ export async function runUsageLimitContinueSweep(args: {
         }
       }
     }
-    const cancel = deps.host.store.getRecord(id)?.usageLimitContinueCancel
     const schedulable = Boolean(
       cut &&
       disp.canRetryUsageLimitAttempt(attempt) &&
-      !disp.cancelsCut(cancel, cut) &&
+      disp.usageLimitCutStanding(deps.host, id, cut) &&
+      isSignedOutContinueAllowed(deps.host, id, cut) &&
       holds.schedulable(id, cut, deps.now())
     )
     // Before the pause check: a paused or sleeping chat still gives up.
-    syncOwed(id, schedulable ? cutId : undefined)
+    if (cut || args.owed?.has(id)) {
+      syncOwed(id, schedulable ? cutId : undefined)
+    }
     const retryAt =
       attempt && attempt.count > 0 ? attempt.at + 60_000 * 2 ** (attempt.count - 1) : 0
     const paused = read !== null && deps.host.chatPaused?.(id) === true

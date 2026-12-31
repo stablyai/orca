@@ -19,6 +19,7 @@ import {
 import { createQueuedMessageTestRig } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig.test-fixture'
 import { eventually } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig-provider.test-fixture'
 import {
+  appendFailedTurn,
   appendRunningTurn,
   appendUsageLimitedTurn
 } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-usage-limited-turn.test-fixture'
@@ -32,22 +33,51 @@ import { earlierRunWaitsInChat } from '../dispatch/earlier-run-waits'
 async function setup(
   hops: number,
   onSwitch?: () => void,
-  options?: { enabled?: boolean; asleep?: () => boolean }
+  options?: { enabled?: boolean; asleep?: () => boolean; pick?: () => number }
 ) {
   let n = 0
   let clock = NOW + 1000
   const homes = ['/A', '/B', '/C']
-  const home = () => ({ variable: 'CLAUDE_CONFIG_DIR' as const, path: homes[n] })
+  const picked = () => options?.pick?.() ?? -1
+  const home = () => ({
+    variable: 'CLAUDE_CONFIG_DIR' as const,
+    path: homes[picked() >= 0 ? picked() : n]
+  })
   const rig = await createQueuedMessageTestRig({
     agent: 'claude',
     restartable: true,
     attach: { accountHome: home() },
     acquiredAccountHome: home,
+    accountKey: () => home().path,
     now: () => clock,
     usageLimitAutoContinue: {
       accountWitness: () => home().path,
-      isAccountSwitchingEnabled: () => true,
-      isAutomaticAccountSwitchingOn: () => hops > 0,
+      isAccountSwitchingEnabled: () => picked() < 0,
+      launchAccountId: () => home().path,
+      accountUsage: async (_provider, accountHome) =>
+        picked() === 2 && 'path' in accountHome && accountHome.path === '/C'
+          ? {
+              scope: '/C',
+              account: {
+                key: '/C',
+                refresh: () => false,
+                read: () => ({
+                  provider: 'claude' as const,
+                  status: 'ok' as const,
+                  updatedAt: clock,
+                  session: {
+                    usedPercent: 100,
+                    resetsAt: NOW + 7_200_000,
+                    windowMinutes: 300,
+                    resetDescription: null
+                  },
+                  weekly: null,
+                  error: null
+                })
+              }
+            }
+          : undefined,
+      isAutomaticAccountSwitchingOn: () => picked() < 0 && hops > 0,
       isEnabled: () => options?.enabled ?? true,
       isWorkspaceAsleep: () => options?.asleep?.() ?? false,
       subscribe: () => () => {},
@@ -59,7 +89,7 @@ async function setup(
             label: 'Claude',
             after: () => 0,
             idle: () => true,
-            onwardAccount: () => (n === 1 ? homes[n] : undefined),
+            onwardAccount: () => (picked() < 0 && n === 1 ? homes[n] : undefined),
             stateKey: () => `v${n}`,
             hasOtherAccount: () => n < hops,
             switch: async ({ cuts }) => {
@@ -89,7 +119,7 @@ async function setup(
     clientMessageId: id,
     fingerprint: (await journal.reads.submission(id))!.payloadFingerprint
   }
-  const turn = async (msg: string, name: string, kind: 'limit' | 'ok', at: number) => {
+  const turn = async (msg: string, name: string, kind: 'limit' | 'ok' | 'out', at: number) => {
     await rig.settleAccepted(msg, name)
     await appendRunningTurn(journal, {
       fence: fence(),
@@ -105,6 +135,12 @@ async function setup(
         userItemId: agentJournalSubmissionKey(msg),
         resetsAt: NOW + 3_600_000
       })
+    } else if (kind === 'out') {
+      await appendFailedTurn(
+        journal,
+        { fence: fence(), name, at, userItemId: agentJournalSubmissionKey(msg) },
+        agentSessionFailureFact('notSignedIn', {})
+      )
     } else {
       const turnItemId = agentJournalItemKey({ provider: 'orca', clientMessageId: name })
       await journal.appendItem(
@@ -303,11 +339,17 @@ it.each([
   'overdue while asleep',
   'overdue while paused',
   'five refusals',
-  'unconfirmed send'
+  'unconfirmed send',
+  'signed-out account picked again'
 ] as const)('ends a waiting run once and promptly when the chat gives up (%s)', async (reason) => {
   let asleep = false
   let paused = false
-  const t = await setup(0, undefined, { asleep: () => asleep })
+  let pick = -1
+  const signedOut = reason === 'signed-out account picked again'
+  const t = await setup(signedOut ? 1 : 0, undefined, {
+    asleep: () => asleep,
+    pick: () => pick
+  })
   t.host.deps.chatPaused = () => paused
   try {
     let wakes = 0
@@ -316,6 +358,12 @@ it.each([
     })
     const end = t.bot()
     await t.turn(t.id, 'a', 'limit', NOW + 500)
+    if (signedOut) {
+      const next = await t.continued(2)
+      pick = 2
+      await t.turn(next, 'b', 'out', NOW + 2000)
+      await t.host.usageLimitContinue.tick()
+    }
     await t.host.usageLimitContinue.tick()
     const wakesAfterFirstPass = wakes
     await t.host.usageLimitContinue.tick()
@@ -326,7 +374,10 @@ it.each([
 
     // oxlint-disable-next-line typescript/no-explicit-any -- test fault injection on continue send dep
     const deps = (t.host.usageLimitContinue as any).deps
-    if (
+    if (signedOut) {
+      pick = 1
+      await t.host.usageLimitContinue.tick()
+    } else if (
       reason === 'overdue' ||
       reason === 'overdue while asleep' ||
       reason === 'overdue while paused'
