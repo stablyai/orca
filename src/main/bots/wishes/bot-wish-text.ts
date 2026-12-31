@@ -106,17 +106,14 @@ export function readNewerLine(
     return {}
   }
   const soul = wish.file === 'soul'
-  const key = (lines: string): string =>
-    soul ? lines.split(LINE_BREAK).join('\n') : botMemoryLineFact(lines).text
-  const facts = soul ? [] : parseBotMemoryFacts(text)
-  const times = (lines: string): number =>
-    soul
-      ? `\n${key(text)}\n`.split(`\n${key(lines)}\n`).length - 1
-      : facts.filter((fact) => fact.text === key(lines)).length
+  const whole = (lines: string): string => `\n${lines.split(LINE_BREAK).join('\n')}\n`
+  // Of the memory, as many as a yes takes out.
+  const times = (lines: string, within = text): number =>
+    soul ? whole(within).split(whole(lines)).length - 1 : dropBotMemoryFact(within, lines).dropped
   const [newer, ...competing] = others.flatMap(({ file, edits, askedBy, decided }) =>
     file === wish.file && decided?.how === 'yes' && decided.at > wish.createdAt
       ? edits
-          .filter(({ old }) => old && key(old) === key(edit.old))
+          .filter(({ old }) => old && times(edit.old, old) > 0)
           .map(({ next }) => ({ line: next, askedBy }))
       : []
   )

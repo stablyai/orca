@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { teamShareIdPrefix } from '#shared/bots/sharing/bot-share-role'
 import type { BotWishPage } from '#shared/bots/wishes/bot-wish'
+import { botWishCard } from '#shared/bots/wishes/bot-wish-card'
 import { makeTestBot } from '../../../../../bots/core/bot.test-fixture'
 import { createBotMemoryRecord } from '../../../../../bots/soul-memory/bot-memory-record'
 import {
@@ -421,6 +422,35 @@ describe('a wish for the soul or memory', () => {
     expect(await show(later)).not.toHaveProperty('today')
     await press(id)
     expect(text()).toBe(SOUL.replace(FRIDAY.old, FRIDAY.next))
+  })
+
+  it('names no newer memory line while a yes would take out a second one', async () => {
+    writeFileSync(memoryFile(), '- Keep red\n')
+    const [first, id] = [
+      await ask({ id: 'w2', file: 'memory', edits: [{ old: 'Keep red', next: 'Keep blue' }] }),
+      await ask({ file: 'memory', edits: [{ old: 'Keep red', next: 'Keep green' }] })
+    ]
+    vi.setSystemTime(NOW + 1)
+    await press(first)
+    expect(await show(id)).toHaveProperty('today')
+    writeFileSync(memoryFile(), `${text(memoryFile())}- Keep   blue\n`)
+    expect(await show(id)).not.toHaveProperty('today')
+    await expect(press(id)).rejects.toMatchObject({ code: 'item_changed' })
+  })
+
+  it('shows today’s own words in a conflict too long to compare', async () => {
+    const block = (word: string): string =>
+      Array.from({ length: 300 }, (_line, index) => `${word} ${index}`).join('\n')
+    writeFileSync(soul(), `${block('old')}\n`)
+    const first = await ask({ id: 'w2', edits: [{ old: block('old'), next: block('today') }] })
+    const id = await ask({ edits: [{ old: block('old'), next: block('wanted') }] })
+    vi.setSystemTime(NOW + 1)
+    await press(first)
+    const { texts } = botWishCard(await show(id), 'Scout', (_key, text) => text)
+    const added = texts.map(({ lines }) =>
+      lines.flatMap(({ parts }) => parts.flatMap(({ kind, text }) => (kind === 'new' ? text : [])))
+    )
+    expect(added.map((lines) => lines.join('\n'))).toEqual(['', block('today'), block('wanted')])
   })
 
   it('has no requests of a deleted bot, and follows the profile', async () => {

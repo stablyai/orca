@@ -69,9 +69,9 @@ export function botWishCard(page: BotWishPage, botName: string, t: Translate): B
     before: edits.map(({ old }) => old).join('\n'),
     after: edits.map(({ next }) => next).join('\n')
   }
-  const change = (caption: string, before: string, after: string) => ({
+  const change = (caption: string, before: string, after: string, named = { before, after }) => ({
     caption,
-    lines: botWishTextChange({ before, after }, file, wanted)
+    lines: botWishTextChange({ before, after }, file, named)
   })
   const approve = {
     answer: 'yes',
@@ -87,7 +87,7 @@ export function botWishCard(page: BotWishPage, botName: string, t: Translate): B
     const shown = text ?? wanted
     return {
       sentence: why,
-      texts: [change(name, shown.before, shown.after)],
+      texts: [change(name, shown.before, shown.after, wanted)],
       question: null,
       answers: []
     }
@@ -112,7 +112,7 @@ export function botWishCard(page: BotWishPage, botName: string, t: Translate): B
   if (fit !== 'changed') {
     return {
       sentence: why,
-      texts: text ? [change(name, text.before, text.after)] : [],
+      texts: text ? [change(name, text.before, text.after, wanted)] : [],
       question: questionOf(file, edits, t),
       answers: [approve, decline]
     }
