@@ -6,6 +6,7 @@ import {
   getOptionalMouseButtonFlag,
   getOptionalNumberFlag,
   getOptionalStringFlagAllowingEmpty,
+  getPresentStringFlag,
   getRequiredFiniteNumber,
   getRequiredStringFlag,
   getRequiredStringFlagAllowingEmpty
@@ -260,10 +261,15 @@ export const BROWSER_INTERACT_HANDLERS: Record<string, CommandHandler> = {
     const value = getRequiredStringFlag(flags, 'value')
     const action = getRequiredStringFlag(flags, 'action')
     const text = getOptionalStringFlagAllowingEmpty(flags, 'text')
+    const name = getPresentStringFlag(flags, 'name')
+    if (name !== undefined && locator !== 'role') {
+      throw new RuntimeClientError('invalid_argument', '--name goes with --locator role.')
+    }
     const target = await getBrowserCommandTarget(flags, cwd, client)
     const result = await client.call<unknown>('browser.find', {
       locator,
-      value,
+      // An older host finds no such role; a separate field it would drop and act on the first match.
+      value: name === undefined ? value : `${value} "${name}"`,
       action,
       text,
       ...target

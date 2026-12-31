@@ -1,3 +1,4 @@
+import { agentBrowserFindArguments } from '../protocol/agent-browser-find-arguments'
 import type {
   BrowserClickResult,
   BrowserFillResult,
@@ -310,8 +311,7 @@ export class AgentBrowserElementCommands {
     worktreeId?: string,
     browserPageId?: string
   ): Promise<unknown> {
-    const args =
-      text !== undefined ? ['find', locator, value, action, text] : ['find', locator, value, action]
+    const args = agentBrowserFindArguments({ locator, value, action, text })
     const run = (sessionName: string): Promise<unknown> =>
       this.executor.execAgentBrowser(sessionName, args)
     // `text` reads the element; every other find action acts on it.
