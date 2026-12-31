@@ -2,6 +2,7 @@ import { resolveSessionSearchLimit, SESSION_SEARCH_LIMIT_MAX } from './ai-vault-
 import { z } from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 import { AiVaultSessionAccountHomeSchema } from '../contracts/ai-vault-session-account-home'
+import { AiVaultSessionMovedToSchema } from '../contracts/ai-vault-session-moved-to'
 import { AiVaultAgentSchema } from '../contracts/ai-vault-agent-schema'
 import { AI_VAULT_SCOPE_PATHS_MAX_COUNT, AI_VAULT_SEARCH_SORTS } from '../contracts/ai-vault-types'
 import { AiVaultSearchScopeIdentitySchema } from './ai-vault-search-scope'
@@ -93,7 +94,9 @@ export const AiVaultSearchHitSchema = lazyZodSchema(() =>
       sessionId: z.string(),
       title: z.string(),
       cwd: z.string().nullable(),
+      movedTo: AiVaultSessionMovedToSchema,
       branch: z.string().nullable(),
+      createdAt: z.string().nullable().optional(),
       updatedAt: z.string().nullable(),
       subagentSource: z.enum(['orca', 'codex']).optional(),
       messageCount: z.number().int().nonnegative(),

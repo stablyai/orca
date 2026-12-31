@@ -102,7 +102,10 @@ export function formatCleanupKeepCause(
         'Archive not available'
       )
     case 'archive-script':
-      return t('components.settings.workspaceCleanup.keep.archiveScript', 'Has an archive script')
+      return t(
+        'components.settings.workspaceCleanup.keep.archiveScript',
+        'May have an archive script'
+      )
     case 'removing':
       return t('components.settings.workspaceCleanup.keep.removing', 'Already being removed')
     case 'folder-workspace-sibling':
