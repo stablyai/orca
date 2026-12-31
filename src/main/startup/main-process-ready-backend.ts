@@ -42,10 +42,8 @@ import {
   relaunchBackendProfile,
   setDesktopSettingsSnapshotHandler
 } from '../ipc/runtime-client/backend-desktop-host-actions'
-import {
-  forwardFocusAndWslSignalsToBackend,
-  forwardSystemPowerSignalsToBackend
-} from '../ipc/runtime-client/backend-host-signals'
+import { forwardFocusAndWslSignalsToBackend } from '../ipc/runtime-client/backend-host-signals'
+import { forwardSystemPowerSignalsToBackend } from '../ipc/runtime-client/backend-power'
 import { createBackendNativeUiWrites } from '../ipc/runtime-client/backend-native-ui-writes'
 import {
   createBackendShutdownCheckpointService,
