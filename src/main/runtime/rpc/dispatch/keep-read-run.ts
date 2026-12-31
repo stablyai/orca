@@ -12,6 +12,13 @@ const PLAIN_ACTS = new Set([
   'agentSession.skipAsyncQuestions'
 ])
 
+function isPlainAct(method: string, params: Record<string, unknown>): boolean {
+  if (method === 'agentSession.mcp') {
+    return isRecord(params.operation) && params.operation.action !== 'status'
+  }
+  return PLAIN_ACTS.has(method)
+}
+
 /** Whose background runs open without a tab: the owner's phone, never a teammate's. */
 export function isOwnersPhone(ctx: Pick<RpcContext, 'clientKind' | 'callerScope'>): boolean {
   return ctx.clientKind === 'mobile' && ctx.callerScope?.kind !== 'bot-share'
@@ -34,7 +41,7 @@ export async function keepReadRunActedOn(
     return
   }
   const given = isRecord(params) ? params : {}
-  const act = isRecord(given.envelope) ? given.envelope : PLAIN_ACTS.has(method) ? given : {}
+  const act = isRecord(given.envelope) ? given.envelope : isPlainAct(method, given) ? given : {}
   const rowId = typeof act.sessionId === 'string' && structuredAgentSessionHostTabId(act.sessionId)
   const { chatHost, chats, tabs } = runtime.parts
   if (!rowId || !tabs.readRuns.has(pairedDeviceId, rowId)) {
@@ -42,7 +49,8 @@ export async function keepReadRunActedOn(
   }
   // The first act after a restart can come before the chats are loaded.
   await chatHost.ensureStructuredAgentSessionHost()
-  const run = tabs.readRuns.read(pairedDeviceId, rowId)
+  // The phone may have closed its row while this waited; the act still needs the run's tab.
+  const run = tabs.readRuns.runWithoutTab(rowId)
   if (!run) {
     return
   }
@@ -54,7 +62,7 @@ export async function keepReadRunActedOn(
     activate: false
   })
   // A tab that could not be saved is only logged there, and leaves the run as it was.
-  if (tabs.readRuns.read(pairedDeviceId, rowId)) {
+  if (tabs.readRuns.runWithoutTab(rowId)) {
     throw agentSessionRefusalError('agent_session_operation_invalid', {
       reason: 'journalWriteFailed'
     })

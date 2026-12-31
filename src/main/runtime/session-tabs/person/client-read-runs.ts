@@ -50,7 +50,12 @@ export class ClientReadRuns {
 
   /** The run behind a row only this client reads. */
   read(client: string | undefined, rowId: string) {
-    const run = this.has(client, rowId) ? this.runOf(rowId) : null
+    return this.has(client, rowId) ? this.runWithoutTab(rowId) : null
+  }
+
+  /** The background run behind a row, whoever reads it, until it gets its tab. */
+  runWithoutTab(rowId: string) {
+    const run = this.runOf(rowId)
     return run && !run.reopenedAt ? run : null
   }
 
