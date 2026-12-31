@@ -11,18 +11,19 @@
     margin-inline-end: -0.125rem;
   }
 
-  .compact-agent-summary-button[aria-expanded='false'] {
+  .compact-agent-summary:not(.compact-agent-summary-expanded) {
     margin-inline-start: 0.5rem;
     width: calc(100% - 0.5rem);
     translate: none;
   }
 
   /* The heading already carries the count. Move the same disclosure into its trailing slot. */
-  .compact-agent-summary-button-expanded {
+  .compact-agent-summary-expanded {
     position: absolute;
     inset-block-start: -0.125rem;
     inset-inline-end: -0.125rem;
     width: 1.5rem;
+    padding: 0;
     justify-content: center;
 
     > span {
@@ -30,7 +31,7 @@
     }
   }
 
-  &:has(.compact-agent-summary-button-expanded) > [data-worktree-detail-heading] {
+  &:has(.compact-agent-summary-expanded) > [data-worktree-detail-heading] {
     padding-inline-end: 1.5rem;
   }
 }
@@ -74,10 +75,10 @@
     .agent-disclosure-row:not(:hover, :focus-visible, :has(:focus-visible))
     [data-agent-child-disclosure-button],
   [data-worktree-card-line-activity]:not(:hover, :has(:focus-visible))
-    .compact-agent-summary-button-expanded,
+    .compact-agent-summary-expanded,
   [data-worktree-card-line-activity]
-    .compact-agent-summary-button[aria-expanded='false']:not(:hover, :focus-visible)
-    > svg {
+    .compact-agent-summary:not(:hover)
+    > button[aria-expanded='false']:not(:focus-visible) {
     opacity: 0;
     pointer-events: none;
   }
@@ -109,8 +110,8 @@
 @media (hover: hover) and (prefers-reduced-motion: no-preference) {
   [data-worktree-detail-actions],
   [data-worktree-card-line-activity] [data-agent-child-disclosure-button],
-  [data-worktree-card-line-activity] .compact-agent-summary-button-expanded,
-  [data-worktree-card-line-activity] .compact-agent-summary-button[aria-expanded='false'] > svg {
+  [data-worktree-card-line-activity] .compact-agent-summary-expanded,
+  [data-worktree-card-line-activity] .compact-agent-summary > button[aria-expanded='false'] {
     transition: opacity 150ms ease-out;
   }
 }
