@@ -14,7 +14,7 @@ import { getDaemonHostRootDir } from '../executable-host/windows/daemon-host-rel
 
 let cachedBundledHash: { path: string; size: number; mtimeMs: number; sha256: string } | null = null
 
-export function isPathInsideDirCaseInsensitive(rootDir: string, candidatePath: string): boolean {
+function isPathInsideDirCaseInsensitive(rootDir: string, candidatePath: string): boolean {
   const rel = relative(resolve(rootDir).toLowerCase(), resolve(candidatePath).toLowerCase())
   return (
     rel === '' ||

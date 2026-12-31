@@ -1,4 +1,4 @@
-import { Pressable, StyleSheet, Text, View } from 'react-native'
+import { Pressable, Text, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { MobilePendingButton } from '../../components/controls/MobilePendingButton'
 import { feedback, spacing, type } from '../../theme/mobile-theme'
@@ -28,7 +28,7 @@ export function MobileMarkdownNoteBar({ reason, quiet, primary }: MobileMarkdown
   const styles = useThemedStyles(stylesSheet)
   const primaryStyles = useThemedStyles(sheetPrimaryButtonStylesSheet)
   const insets = useSafeAreaInsets()
-  const ink = primary?.secondary ? colors.textPrimary : colors.bgBase
+  const ink = primary?.secondary ? colors.textPrimary : colors.onAccent
   // With no quiet action, the reason takes the leading slot beside the button.
   const inlineReason = reason && !quiet && primary ? reason : null
   return (
@@ -96,8 +96,6 @@ const stylesSheet = themedStyleSheet((colors) => ({
     gap: spacing.sm,
     paddingTop: spacing.sm,
     paddingHorizontal: spacing.lg,
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: colors.borderSubtle,
     backgroundColor: colors.chatCanvas
   },
   reason: {
@@ -117,7 +115,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
   quietLabel: { ...type.button, color: colors.textSecondary },
   // The sheet's primary button, kept wide enough that Save and Refresh read as the bar's one action.
   button: { minWidth: 120 },
-  buttonSecondary: { backgroundColor: colors.bgRaised },
+  buttonSecondary: { backgroundColor: colors.translucentFill },
   pressed: { opacity: feedback.pressedOpacity },
   disabled: { opacity: feedback.disabledOpacity }
 }))

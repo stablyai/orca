@@ -410,9 +410,7 @@ export function HostWorkspaceList({
             ListFooterComponentStyle={!hasRows && { flexGrow: 1 }}
             sections={lineage.sections}
             extraData={colorScheme}
-            initialNumToRender={16}
-            maxToRenderPerBatch={12}
-            windowSize={7}
+            {...activeWorktreeScroll.drawing}
             // Avoid Android blanking clipped subviews inside a display:none embedded sidebar on re-show.
             removeClippedSubviews={Platform.OS === 'android' && !embedded}
             keyExtractor={({ row, view }) => view.sectionListKey ?? getWorktreeRowIdentity(row)}

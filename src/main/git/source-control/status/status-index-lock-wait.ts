@@ -49,7 +49,7 @@ export async function waitForIndexLockRelease(
   }
 }
 
-async function pathExists(filePath: string): Promise<boolean> {
+export async function pathExists(filePath: string): Promise<boolean> {
   try {
     await access(filePath)
     return true

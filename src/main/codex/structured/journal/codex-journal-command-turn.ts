@@ -25,7 +25,7 @@ import {
 } from './codex-structured-journal-contracts'
 
 /** A carried command's end: its own failure row, if any, apart from the rows that settle it. */
-export type CodexCommandEnd = {
+type CodexCommandEnd = {
   failure: {
     row: JournalLifecycleIdentityMutationInput & { kind: 'item' }
     stop: CodexFailureStop

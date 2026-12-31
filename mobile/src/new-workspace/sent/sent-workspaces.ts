@@ -13,9 +13,18 @@ export type SentPlace = {
   computer?: string
   /** What was typed; empty for a workspace with no task. */
   task?: string
+  /** A chat started in a workspace that was already there, or with a bot. */
+  thread?: true
 }
 
-type CreatedWorkspace = { worktreeId: string; name: string; warning?: string }
+type CreatedWorkspace = {
+  worktreeId: string
+  name: string
+  warning?: string
+  /** Where a thread opens. */
+  paneKey?: string
+  expectedPeerFingerprint?: string
+}
 
 export type SentWorkspace = SentPlace & {
   id: number

@@ -29,7 +29,7 @@ import {
 } from './acp-history-journal-view'
 import { acpAgentName } from '../session/acp-structured-agent-definitions'
 
-export type AcpHistoryCatchUpInput = AcpHistoryScope & {
+type AcpHistoryCatchUpInput = AcpHistoryScope & {
   frames: readonly AcpLoadHistoryFrame[]
   sink: StructuredAgentSessionEventSink
   assertCurrent: () => void

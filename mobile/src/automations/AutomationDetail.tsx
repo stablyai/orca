@@ -116,26 +116,34 @@ export function AutomationDetail(props: {
           valueIcon={<MobileAgentIcon agentId={automation.agentId} size={13} />}
           {...drill('where')}
         />
-        <ListRow
-          title={t('automations.mobile.project', 'Project')}
-          value={props.projectName ?? setup?.label ?? unavailable}
-          {...drill('where')}
-        />
-        <ListRow
-          title={t('automations.mobile.workspace', 'Workspace')}
-          value={
-            automation.workspaceMode === 'existing'
-              ? workspace?.displayName || unavailable
-              : t('automations.mobile.newEachRun', 'New each run')
-          }
-          {...drill('where')}
-        />
-        {automation.bot ? null : (
+        {automation.bot ? (
           <ListRow
-            title={t('automations.mobile.runSession.policyRow', 'Close run session')}
-            subtitle={mobileRunSessionPolicyText(automation.runSessionClose, t, intlLocale)}
-            subtitleLines={4}
+            title={t('newWorkspace.launcher.bot', 'Bot')}
+            value={props.row.botName === null ? unavailable : props.row.botName}
+            {...drill('where')}
           />
+        ) : (
+          <>
+            <ListRow
+              title={t('automations.mobile.project', 'Project')}
+              value={props.projectName ?? setup?.label ?? unavailable}
+              {...drill('where')}
+            />
+            <ListRow
+              title={t('automations.mobile.workspace', 'Workspace')}
+              value={
+                automation.workspaceMode === 'existing'
+                  ? workspace?.displayName || unavailable
+                  : t('automations.mobile.newEachRun', 'New each run')
+              }
+              {...drill('where')}
+            />
+            <ListRow
+              title={t('automations.mobile.runSession.policyRow', 'Close run session')}
+              subtitle={mobileRunSessionPolicyText(automation.runSessionClose, t, intlLocale)}
+              subtitleLines={4}
+            />
+          </>
         )}
       </SettingsSection>
       <SettingsSection title={t('automations.mobile.instructions', 'Instructions')}>

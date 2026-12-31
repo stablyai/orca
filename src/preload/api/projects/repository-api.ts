@@ -34,7 +34,10 @@ import type {
   ProjectSecretBindingSummary,
   ProjectSecretCheckEntry
 } from '../../../shared/project/secrets/project-secret-types'
-import type { MultiRepoWorkspaceStatusSnapshot } from '../../../shared/project/source-control/multi-repo-source-control-types'
+import type {
+  MultiRepoStatusSelection,
+  MultiRepoWorkspaceStatusSnapshot
+} from '../../../shared/project/source-control/multi-repo-source-control-types'
 import type { TaskFolderMemberCheckout } from '../../../shared/project/task-folder/task-folder-types'
 import type {
   BaseRefDefaultResult,
@@ -127,6 +130,7 @@ export type ProjectsApi = {
     maxDepth?: number
     ignoreRelativePaths?: string[]
     wakeWslDistro?: boolean
+    selection?: MultiRepoStatusSelection
   }) => Promise<MultiRepoWorkspaceStatusSnapshot>
   listSecretBindings: (args: { projectId: string }) => Promise<ProjectSecretBindingSummary[]>
   setSecretBinding: (args: SetProjectSecretBindingArgs) => Promise<ProjectSecretBindingSummary>
@@ -190,7 +194,7 @@ export type ProjectGroupsApi = {
   updateMany: (args: {
     mutations: readonly ProjectGroupMutation[]
   }) => Promise<ProjectGroup[] | null>
-  delete: (args: { groupId: string }) => Promise<boolean>
+  delete: (args: { groupId: string; workspacesDeletedFirst?: boolean }) => Promise<boolean>
   upgradeToMultiRepoProject: (args: { groupId: string }) => Promise<{
     upgraded: boolean
     projectId?: string
