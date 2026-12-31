@@ -1,32 +1,38 @@
 {
- "atOnce": 2,
- "rule": "rule-node.txt, again: own disk may run programs; start time until the server answers",
+ "atOnce": 4,
+ "rule": "rule-lines-2.txt, 40 more Bun rounds, each on a new host",
  "jobs": [
   {
    "arch": "x64",
-   "mode": "node-faults",
+   "mode": "bun-faults",
    "from": "fresh",
-   "part": "H",
+   "part": "B1",
    "build": 53028354122,
-   "version": "1.4.329-hourly.202612311200"
-  },
-  {
-   "arch": "arm64",
-   "mode": "node-faults",
-   "from": "fresh",
-   "part": "H",
-   "build": 53033628462,
    "version": "1.4.329-hourly.202612311200"
   },
   {
    "arch": "x64",
-   "mode": "node-faults",
+   "mode": "bun-faults",
    "from": "fresh",
-   "part": "T",
+   "part": "B2",
    "build": 53028354122,
-   "version": "1.4.329-hourly.202612311200",
-   "base": 53033639802,
-   "baseVersion": "1.4.329-hourly.202612311100"
+   "version": "1.4.329-hourly.202612311200"
+  },
+  {
+   "arch": "x64",
+   "mode": "bun-faults",
+   "from": "fresh",
+   "part": "B3",
+   "build": 53028354122,
+   "version": "1.4.329-hourly.202612311200"
+  },
+  {
+   "arch": "x64",
+   "mode": "bun-faults",
+   "from": "fresh",
+   "part": "B4",
+   "build": 53028354122,
+   "version": "1.4.329-hourly.202612311200"
   }
  ]
 }

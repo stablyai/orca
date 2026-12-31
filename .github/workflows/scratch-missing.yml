@@ -57,6 +57,11 @@ jobs:
             i=0; for arm in node bun bun node; do i=$((i+1)); L=~/lab-$i; O=~/out/$i-$arm; mkdir -p $L/run $O; chmod 700 $L/run; cp ~/lab/key* $L/
               MODE=$arm-ab REPEATS=60 LABHOME=$L OUT=$O timeout 3000 node drive.mjs || echo "session $i $arm ended with $?"; pkill -f orca-ide || true; sleep 3; rm -rf $L; done
             test "$(cat ~/out/[0-9]*/results.json | jq -s '[.[].results[]|select(.step|startswith("paired flood"))|select((.notes.lines|length)==60)]|length')" = 4
+          elif [ "$MODE" = bun-faults ] && [[ "$PART" =~ ^B[1-9]$ ]]; then
+            # A new host and a new app for every round: after the move to Node a host with chats does not go back to Bun.
+            for i in 1 2 3 4 5 6 7 8 9 10; do L=~/lab-$i; O=~/out/round-$i; mkdir -p $L/run $O; chmod 700 $L/run; cp ~/lab/key* $L/
+              PART=B0 LABHOME=$L OUT=$O timeout 1800 node drive.mjs || echo "round $i ended with $?"; pkill -f orca-ide || true; sleep 3; cp -r $L/.config/orca/logs $O/applogs 2>/dev/null || true; rm -rf $L; done
+            test "$(cat ~/out/round-*/results.json | jq -s '[.[].results[]|select(.step=="bun line round 1" and .ok)]|length')" = 10
           elif [ "$PART" = T ]; then
             # Both apps are unpacked the same way; main, PR, PR, main, each with a new host.
             mkdir -p ~/basepkg; gh run download "$BASE" -R stablyai/orca -n app-x64 -D ~/basepkg
