@@ -1,4 +1,5 @@
-import { noteMoveMessage, handleMoveWindowAction } from './backend-wsl-move-windows'
+import { handleMoveWindowAction } from './backend-wsl-move-windows'
+import { refusedWindowRelaySend } from './backend-window-relay-send'
 import { WSL_HOST_PUSH_CHANNELS } from '#shared/backend/backend-wsl-ipc-channels'
 import { routeWslHostSend } from './backend-host-signals'
 import {
@@ -57,7 +58,7 @@ import {
 } from '../profiles/orca-profile-relaunch'
 import { reportProfileStateSaveDelay } from '../../startup/profile-startup/profile-state-save-delay'
 import { focusExistingMainWindow } from '../../window/activation/focus-existing-window'
-import { appWindowByKey, windowOfSender } from '../../window/app-window-registry'
+import { appWindowByKey } from '../../window/app-window-registry'
 import {
   sendToAllFullWindows,
   sendToMainWindow,
@@ -99,33 +100,6 @@ const SENDER_ONLY_HOST_SEND_CHANNELS = new Set<string>([
   ...BACKEND_SKILLS_HOST_SEND_CHANNELS,
   ...BACKEND_WINDOW_RELAY_WINDOW_SEND_CHANNELS
 ])
-
-function refusedWindowRelaySend(
-  parsed: Extract<BackendRuntimeCoreIpcHostParams, { op: 'send' }>
-): string | null {
-  if (parsed.senderId === null) {
-    return lookupWindowRelayChannel(parsed.channel)?.kind === 'new-broadcast'
-      ? sendToAllFullWindows(parsed.channel, ...parsed.args) > 0
-        ? null
-        : 'no-full-window'
-      : 'missing-sender'
-  }
-  const target = webContents.fromId(parsed.senderId)
-  if (!target) {
-    return 'missing-webcontents'
-  }
-  if (target.isDestroyed()) {
-    return 'destroyed-webcontents'
-  }
-  if (windowOfSender(target)?.trust !== 'full') {
-    return 'non-full-window'
-  }
-  if (!sendToSenderWindow(target, parsed.channel, ...parsed.args)) {
-    return 'send-failed'
-  }
-  noteMoveMessage(target, parsed.channel, parsed.args[0])
-  return null
-}
 
 export function setDesktopWindowHostActionHandler(
   handler: DesktopWindowHostActionHandler | null
