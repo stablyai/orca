@@ -95,9 +95,9 @@ Every subprocess should start through [`@orca/process-host`](../src/packages/pro
 ### Naming a file
 
 - `.ts` files: kebab-case, hooks included, like [`use-bounded-host-rows.ts`](../src/renderer/src/components/host-picker/use-bounded-host-rows.ts).
-- `.tsx` files that export a component, on desktop and phone: PascalCase after that component, like [`HostCombobox.tsx`](../src/renderer/src/components/host-picker/HostCombobox.tsx). Its `.test.ts` and `.styles.ts` files may keep that name.
+- `.tsx` files that export a component, on desktop and phone: PascalCase after that component, like [`HostCombobox.tsx`](../src/renderer/src/components/host-picker/HostCombobox.tsx). Its `.web.tsx`, `.test.ts` and `.styles.ts` files keep that name.
 - Kebab-case components only in [`ui/`](../src/renderer/src/components/ui), or when every component file directly in that folder already is, as in [`discuss-item/`](../src/renderer/src/components/github-item-dialog/discuss-item).
-- Not covered: Expo routes in [`mobile/app/`](../mobile/app), native modules in [`mobile/packages/`](../mobile/packages) and vendored code in [`src/packages/xterm/`](../src/packages/xterm).
+- Not covered: Expo routes in [`mobile/app/`](../mobile/app), native modules in [`mobile/modules/`](../mobile/modules) and [`mobile/packages/`](../mobile/packages), and vendored code in [`src/packages/xterm/`](../src/packages/xterm).
 
 This is for new files. Many older ones differ; do not rename a file only to fit this.
 
