@@ -11,7 +11,9 @@ function withScalaTripleQuotedFStrings(language: MonarchLanguage): MonarchLangua
       root: [
         [/\bf"""/, { token: 'string.quote', bracket: '@open', next: '@fstringt' }],
         ...language.tokenizer.root
-      ]
+      ],
+      // Monaco's `@fstringt` reads plain text one character at a time.
+      fstringt: [[/[^\\"$%]+/, 'string'], ...language.tokenizer.fstringt]
     }
   }
 }
