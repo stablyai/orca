@@ -240,7 +240,9 @@ async function runStep(
     }
     const stop = { ...identity, targetSessionId: step.retry, confirm: false }
     const { signal } = new AbortController()
-    const next = await stopSource(ctx, host, { ...stop, action: 'stop' }, signal, cut)
+    const next = await stopSource(ctx, host, { ...stop, action: 'stop' }, signal, cut).catch(
+      () => ({ reason: 'invalid' as const })
+    )
     if (!('reason' in next)) {
       return { state, cut }
     }
