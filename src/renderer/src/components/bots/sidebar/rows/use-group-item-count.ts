@@ -138,12 +138,18 @@ export function useGroupItemCounts(rooms: readonly GroupRoom[], now: number): re
   )
   const lists = useSyncExternalStore(readers.subscribe, () => snapshot(owners))
   return useMemo(() => {
-    const waiting = lists.flatMap((list) =>
-      (list?.items ?? []).filter((item) => !isBotItemSnoozed(item, now))
+    const waiting = new Map(
+      owners.map((bot, index) => [
+        botRefKey(bot),
+        (lists[index]?.items ?? []).filter((item) => !isBotItemSnoozed(item, now))
+      ])
     )
-    return chatsByRoom.map((ids) => {
-      const sessions = new Set(ids)
-      return waiting.filter((item) => botGroupItemInGroup(item, sessions)).length
+    return rooms.map(({ members }, index) => {
+      const sessions = new Set(chatsByRoom[index])
+      // Its own members' only: one that left can still be read for another group.
+      return members
+        .flatMap((bot) => waiting.get(botRefKey(bot)) ?? [])
+        .filter((item) => botGroupItemInGroup(item, sessions)).length
     })
-  }, [chatsByRoom, lists, now])
+  }, [rooms, chatsByRoom, owners, lists, now])
 }
