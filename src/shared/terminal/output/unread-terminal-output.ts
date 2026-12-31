@@ -5,6 +5,7 @@ import { CoveredOutputSignals } from './terminal-covered-output-signals'
 const MAX_CHARS = 320 * 1024
 const BLOCK_CHARS = 32
 const MAX_CHARS_READ_AHEAD = 32 * 1024
+const SHORT_CHARS = 8 * 1024
 
 /** How far a viewer has the output, or at least its signals. */
 export type UnreadOutputReader = { settledSeq: number }
@@ -82,6 +83,11 @@ export class UnreadTerminalOutput {
     const scan = new UnreadOutputScan(this.blocks)
     scan.readTo(reader.settledSeq)
     return scan
+  }
+
+  /** So little that reading it takes no notable time. */
+  get isShort(): boolean {
+    return this.chars <= SHORT_CHARS
   }
 
   /** Reads some of it early, as all at once takes milliseconds; returns whether there is more. */

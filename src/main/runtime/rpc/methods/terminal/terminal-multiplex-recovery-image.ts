@@ -65,7 +65,8 @@ export function takeImageAndReadAhead<T>(
 
 async function readAhead<T>(output: UnreadTerminalOutput, taken: Promise<T>): Promise<T> {
   const image = await taken
-  let hasMore = true
+  // A viewer that is nearly up to date does not queue behind those that are flooded.
+  let hasMore = !output.isShort
   for (let turn = 0; hasMore && turn < MAX_TURNS_READ_AHEAD; turn += 1) {
     lastRead = lastRead.then(() => new Promise((resolve) => setImmediate(resolve)))
     await lastRead

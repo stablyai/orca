@@ -47,3 +47,28 @@ it('sends the next image when the viewer has the last one, not later and not bef
     receive(stream, TerminalStreamOpcode.Ack, { bytes: stream.ackInFlightBytes })
   }
 })
+
+it('makes no viewer that is up to date wait for flooded ones', async () => {
+  const connection = connectionWithSixBytesOfCredit()
+  const { state, runtime, events } = connection
+  const { ingestion, output, screens } = runtime.parts
+  vi.spyOn(screens, 'serializeAuthoritativeTerminalBuffer').mockImplementation(async (id) => ({
+    data: id,
+    cols: 80,
+    rows: 24,
+    seq: output.outputSequences.of(id),
+    source: 'headless'
+  }))
+  for (const [index, size] of [300_000, 300_000, 300_000, 100].entries()) {
+    const stream = await connection.open(index + 1)
+    ingestion.onPtyData(stream.ptyId, 'x'.repeat(size), Date.now())
+    stream.ackPendingOutputOverflowed = true
+    void state.sendAckRecoverySnapshot(stream)
+  }
+  const images = (): unknown[] =>
+    events.flatMap((event) =>
+      Array.isArray(event) && String(event[1]).startsWith('term-') ? [event[1]] : []
+    )
+  await vi.waitFor(() => expect(images()).toHaveLength(4))
+  expect(images()[0]).toBe('term-4')
+})
