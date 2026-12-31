@@ -339,6 +339,7 @@ export function readHandoffContinuation(
         const ordinal = Number(row.ordinal)
         return { item, bytes, ordinal, clipped: false, taken: null, taskList: false }
       }
+      return undefined
     }
     const proposal = prior(anchor, true)
     if (proposal?.item.body.kind === 'message' && !proposal.taken) {
