@@ -42,11 +42,13 @@ const QUOTED_PATH = String.raw`(?<=["'])(?:${LOCAL_ROOT}|${UNC_SLASH_BARE})${END
 const LABEL_ATOM = String.raw`(?:\\[^\n]|[^\\[\]\n])`
 const LABEL = String.raw`(?:${LABEL_ATOM}|\[${LABEL_ATOM}{0,1000}\]){0,1000}`
 const DESTINATION = String.raw`(?:[^()\n]|\([^()\n]{0,4096}\)){0,4096}`
-// Not a route: a path to a file name, or one side of a folder mapping like "/users:/home/ada".
-const ROUTE_END = String.raw`${END}(?!:\S|[^\s?#()<>\[\]{}\x60"'|*]{0,256}\.[A-Za-z])`
-// Lowercase /users is also an API route: alone, or before a placeholder, a number or "me".
-const USERS_ROUTE = String.raw`\/users(?:\/(?![\\/.~]|\$USER\b)${END}|(?:\/(?:me|\d+)|(?![\\/]))${ROUTE_END})`
-const VERB_ROUTE = String.raw`(?<=\b(?:GET|POST|PUT|PATCH|DELETE|OPTIONS)[ \t\x60*|]{1,6})\/(?:users|volumes|private(?!\/(?:etc|tmp|var)))${ROUTE_END}`
+// Paths with "..", "~", a second path after ":" or a spaced folder name stay local, and so do ones too long to check.
+const NOT_LOCAL = String.raw`(?![^\s\x60"']{257}|[^\s\x60"']{0,256}(?:\.\.|(?<!~)~(?!~)|~[\\/\p{L}\p{N}_]|:(?!\/\/)[\\/]|${FOLDER_SPACE}))`
+// Not a route: a path to a file name, or one side of a folder mapping like "/users:ro".
+const NOT_FILE = String.raw`(?!:\S|[^\s?#()<>\[\]{}\x60"'|*]{0,256}\.[\p{L}\p{N}])`
+// Lowercase /users is also an API route: alone or before a placeholder, and before any name after an HTTP verb.
+const USERS_ROUTE = String.raw`\/users(?:\/(?=[:<\[]|\$?\{(?!USER\b)|$|[\s?#,;!)\x60"'|*])|(?![^\s?#()<>\[\]{}\x60"'|*]*[\\/])${END}${NOT_FILE})${NOT_LOCAL}`
+const VERB_ROUTE = String.raw`(?<=\b(?:GET|POST|PUT|PATCH|DELETE|OPTIONS)[ \t\x60*|]{1,6})\/users${END}${NOT_FILE}${NOT_LOCAL}`
 // Whole references first; remote URL targets are skipped before looking for another reference.
 export const REFERENCE = new RegExp(
   [
