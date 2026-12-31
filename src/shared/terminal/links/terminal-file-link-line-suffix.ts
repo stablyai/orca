@@ -202,6 +202,10 @@ const SCRIPT_HOST_LINE_SUFFIX_REGEX = /(?<=\.(?:vb[es]|jse?|ws[cf]))\((\d+), (\d
 // extension anchors it.
 const NIM_LINE_SUFFIX_REGEX = /(?<=\.nim(?:s|ble)?)\((\d+)(?:, (\d+))?\)(?= +\S)/iy
 
+// Simplified Chinese .NET Framework prints `位置 path:行号 12` and Windows PowerShell `在 f、path 中: 第 12 行`.
+const ZH_CN_LINE_SWALLOWED_REGEX = /:行号$/
+const ZH_CN_LINE_SUFFIX_REGEX = /(?::行号 | 中: 第 (?=\d+ 行))(\d+)(?!\w)/y
+
 function withEnclosedLineSuffix(
   link: ParsedTerminalFileLink,
   lineText: string,
@@ -429,6 +433,12 @@ export function createTerminalLineSuffixReader(
       lineText,
       PAREN_LINE_SWALLOWED_REGEX,
       NIM_LINE_SUFFIX_REGEX
+    )
+    resolved = withEnclosedLineSuffix(
+      resolved,
+      lineText,
+      ZH_CN_LINE_SWALLOWED_REGEX,
+      ZH_CN_LINE_SUFFIX_REGEX
     )
     resolved = withToolLineSuffix(resolved, lineText)
     resolved = withFileLabelLocation(resolved, lineText)
