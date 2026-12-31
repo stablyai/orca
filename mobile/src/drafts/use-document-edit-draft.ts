@@ -69,7 +69,7 @@ export function useDocumentEditDraft({
   })
 
   // Typing reruns the decision below; the slow comparison is shared between those runs.
-  const savedCheck = useRef<{ draft: string; host: string; saved: Promise<boolean> } | null>(null)
+  const savedCheck = useRef<{ stored: string; host: string; saved: Promise<boolean> } | null>(null)
   const canDecide = draftKey !== null && base !== null && state.phase === 'pending'
   // Rerun on typing too, so a read the store dropped is retried.
   useEffect(() => {
@@ -84,10 +84,11 @@ export function useDocumentEditDraft({
       const checked = latest.current
       let savedAs: string | null = null
       if (stored && checked.markdown && checked.base !== null && stored.content !== checked.base) {
-        const { content: draft } = stored
+        // Tabs with the same words can be based on different versions.
+        const key = JSON.stringify([stored.baseHash, stored.content])
         const host = checked.base
-        if (savedCheck.current?.draft !== draft || savedCheck.current.host !== host) {
-          savedCheck.current = { draft, host, saved: savedInSourceStyle(stored, host) }
+        if (savedCheck.current?.stored !== key || savedCheck.current.host !== host) {
+          savedCheck.current = { stored: key, host, saved: savedInSourceStyle(stored, host) }
         }
         savedAs = (await savedCheck.current.saved) ? host : null
         if (!active) {
