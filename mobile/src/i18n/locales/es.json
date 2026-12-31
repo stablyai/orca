@@ -5564,6 +5564,7 @@
       "selectAll": "Seleccionar todo"
     },
     "terminalInput": {
+      "notSentAsking": "No se envió, el agente tiene una pregunta",
       "notSentReconnecting": "No se envió, reconectando"
     }
   },
