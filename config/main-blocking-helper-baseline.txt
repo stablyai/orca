@@ -1274,7 +1274,7 @@
 1 src/main/runtime/orchestration/workers/turn-stops/reported-failed-lead-fence.ts
 16 src/main/runtime/orchestration/workers/turn-stops/restart-worker-stop-report.ts
 3 src/main/runtime/orchestration/workers/turn-stops/restart-worker-stop-reporter.ts
-8 src/main/runtime/orchestration/workers/turn-stops/terminal-worker-turn-stops.ts
+9 src/main/runtime/orchestration/workers/turn-stops/terminal-worker-turn-stops.ts # Read pending worker report generation once before a confirmed limited terminal move.
 3 src/main/runtime/orchestration/workers/turn-stops/unconfirmed-worker-start-reporter.ts
 5 src/main/runtime/orchestration/workers/turn-stops/unconfirmed-worker-start.ts
 5 src/main/runtime/orchestration/workers/turn-stops/worker-background-waits.ts
