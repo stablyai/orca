@@ -23,7 +23,7 @@ import {
   type BackendPortIpcRenderer
 } from '../../preload/backend/acquire-backend-port'
 import { BackendDocumentPortBroker } from './backend-document-port-broker'
-import { createMockPortPair } from './backend-document-port-test-helper'
+import { createMockPortPair } from './backend-document-port-test-harness'
 import type { MessagePortMain, UtilityProcess, WebContents, WebFrameMain } from 'electron'
 
 function toMessagePortMain(port: unknown): MessagePortMain {
