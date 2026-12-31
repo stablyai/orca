@@ -21,7 +21,7 @@ import { CompactAgentRow } from '@/components/sidebar/workspace-card/activity/wo
 import { VaultSessionRow } from '@/components/right-sidebar/ai-vault/session-list/AiVaultSessionRow'
 import AiVaultSessionDropLayer from '@/components/tab-group/drag/AiVaultSessionDropLayer'
 import type { DashboardAgentRow } from '@/lib/agent-status/presentation/dashboard-agent-row'
-import type { AiVaultSession } from '../../../src/shared/ai-vault/contracts/ai-vault-types'
+import type { AiVaultSession } from '#shared/ai-vault/contracts/ai-vault-types'
 import { AgentRowAwareMenuContent } from '@/components/sidebar/workspace-actions/context-menu/AgentRowMenuItems'
 import {
   AgentRowMenuTargetContext,
@@ -33,7 +33,7 @@ import {
   conversationReferenceUri,
   withConversationReferenceInstructions,
   type ConversationReferenceCreate
-} from '../../../src/shared/conversation-reference'
+} from '#shared/conversation-reference'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import './fixture.css'
 

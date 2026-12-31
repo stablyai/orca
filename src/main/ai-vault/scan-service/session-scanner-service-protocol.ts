@@ -1,4 +1,8 @@
-import { isAiVaultTitleAgent } from '../../../shared/ai-vault/contracts/ai-vault-session-title'
+import {
+  isAiVaultTitleAgent,
+  type AiVaultSessionTitleRequest,
+  type AiVaultSessionTitlesResult
+} from '#shared/ai-vault/contracts/ai-vault-session-title'
 import type { ConversationReferencePage } from '#shared/conversation-reference'
 import type { ConversationTranscriptRead } from '../conversation-transcript-reader'
 import type {
@@ -7,10 +11,6 @@ import type {
   AiVaultSubagentListResult
 } from '#shared/ai-vault/contracts/ai-vault-types'
 import type { CachedAiVaultSessionTitle } from '../session-titles/session-title-file-reader'
-import type {
-  AiVaultSessionTitleRequest,
-  AiVaultSessionTitlesResult
-} from '#shared/ai-vault/contracts/ai-vault-session-title'
 import type {
   AiVaultSearchRequest,
   AiVaultSearchResponse,

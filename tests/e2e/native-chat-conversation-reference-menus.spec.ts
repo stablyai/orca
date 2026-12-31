@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto'
 import { mkdirSync, unlinkSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { expect, type Page } from '@stablyai/playwright-test'
-import { ConversationReferencePageSchema } from '../../src/shared/conversation-reference'
+import { ConversationReferencePageSchema } from '#shared/conversation-reference'
 import { test } from './desktop/electron-fixtures/orca-app'
 import {
   ensureTerminalVisible,
