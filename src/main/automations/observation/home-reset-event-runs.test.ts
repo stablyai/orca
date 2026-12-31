@@ -306,10 +306,13 @@ async function eventBot(waitsAt: 'limit' | 'turn', continueOn = false) {
           })
         ).toMatchObject({ ok: true })
       }),
-    /** Past the reset, and past the day in which Orca would still continue by itself. */
-    passReset: async () => {
-      await passTo(3_660_000)
-      await passTo(30 * 3_600_000)
+    /** The limit's reset passes; returns the Continues Orca then sends by itself. */
+    continuesAtReset: async () => {
+      const sent = []
+      for (const minute of [1, 2, 3, 4]) {
+        sent.push(...(await passTo(3_600_000 + minute * 60_000)))
+      }
+      return sent
     },
     changeAgent: () => (bot = { ...bot, agent: 'claude' }),
     closeHome: () => closeChat(OLD_HOME),
@@ -417,7 +420,8 @@ it.each([
     }
     await home.clearContext()
     if (waitsAt === 'limit') {
-      await home.passReset()
+      // The clear withdrew the Continue, so the reset sends nothing: the next event frees the first.
+      expect(await home.continuesAtReset()).toEqual([])
     }
     const second = await home.comment()
     expect(second.id).not.toBe(first.id)
