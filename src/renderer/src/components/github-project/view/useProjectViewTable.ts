@@ -101,8 +101,7 @@ export function useProjectViewTable(
         }
         if (!result.ok) {
           setKeyedError({ key, error: result.error, totalCount: result.totalCount })
-          // Another host may use a GitHub account that can't see this project.
-          if (sourceTarget.kind === 'local' && isProjectGone(result.error)) {
+          if (isProjectGone(result.error)) {
             await forgetProject(selection, result.error)
           }
         }
@@ -314,8 +313,14 @@ async function forgetProject(
   selection: ResolvedProjectSelection,
   error: GitHubProjectViewError
 ): Promise<void> {
-  const { settings, updateSettings } = useAppStore.getState()
-  const previous = settings?.githubProjects
+  const { runtimeEnvironmentCatalogSettled, runtimeEnvironments, updateSettings } =
+    useAppStore.getState()
+  // Hosts share this list, and another host's GitHub account may still see the project.
+  if (!runtimeEnvironmentCatalogSettled || runtimeEnvironments.length > 0) {
+    return
+  }
+  // The store misses a pick or pin that is still being saved.
+  const previous = (await window.api.settings.get()).githubProjects
   if (!previous) {
     return
   }
