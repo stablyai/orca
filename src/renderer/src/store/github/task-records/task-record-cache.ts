@@ -1,24 +1,21 @@
-import { mergeGitHubLabelColors } from '../../../../../shared/github/work-items/label-colors'
-import type { GitHubWorkItem } from '../../../../../shared/github/work-items/work-item-types'
-import type { GitHubAssignableUser } from '../../../../../shared/github/pull-requests/pull-request-types'
-import type { Repo } from '../../../../../shared/repository/repo-types'
+import { mergeGitHubLabelColors } from '#shared/github/work-items/label-colors'
+import type { GitHubWorkItem } from '#shared/github/work-items/work-item-types'
+import type { GitHubAssignableUser } from '#shared/github/pull-requests/pull-request-types'
+import type { Repo } from '#shared/repository/repo-types'
 import type { AppState } from '../../types'
 import type { StoreApi } from 'zustand'
 import { githubTaskIdentity } from '@/lib/work-items/github/github-task-target'
 import { getWorkItemRepo } from '@/lib/work-items/work-item-repo-row'
 import { lookupReposBySlugFromCache } from '@/lib/workspace/catalog/repo-slug-cache'
-import { getRepoExecutionHostId } from '../../../../../shared/execution-host/execution-host'
-import { structuralValuesEqual } from '../../../../../shared/collections/structural-value-equality'
+import { getRepoExecutionHostId } from '#shared/execution-host/execution-host'
+import { structuralValuesEqual } from '#shared/collections/structural-value-equality'
 import { projectViewSourceScope } from '../cache/cache-identity'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import { githubRepoIdentityKey } from '../../../../../shared/github/repositories/repository-identity-key'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
+import { githubRepoIdentityKey } from '#shared/github/repositories/repository-identity-key'
 import { patchGitHubProjectRowContent } from '../projects/project-row-content'
 import { buildProjectWorkItem } from '@/lib/work-items/github/project-work-item'
 import { isEmptyTaskChange, type TaskChange, type TaskFacts } from './task-change'
-import type {
-  GitHubProjectRow,
-  GitHubProjectTable
-} from '../../../../../shared/github/projects/project-types'
+import type { GitHubProjectRow, GitHubProjectTable } from '#shared/github/projects/project-types'
 import {
   PROJECT_ASSIGNEE_LIMIT,
   PROJECT_LABEL_LIMIT,

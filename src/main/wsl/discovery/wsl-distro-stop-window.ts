@@ -21,6 +21,7 @@ const wokenAt = new Map<string, number>()
 // When the last user act that woke the distro started; only one begun after a stop proves a start.
 const wakeActStartedAt = new Map<string, number>()
 const stopSeenAt = new Map<string, number>()
+const runningDoubtedAt = new Map<string, number>()
 const recordedStopListeners = new Set<(distro: string, observedAt: number) => void>()
 
 export function onWslDistroStopRecorded(
@@ -75,6 +76,19 @@ export function recordWslDistroMayHaveStopped(
       }
     }
   }
+}
+
+/** No stop, but older "running" answers no longer count: `wsl --terminate` ends a run without a word. */
+export function doubtWslDistroRunning(distro: string): void {
+  const key = wslStopWindowKey(distro)
+  stopSettleAt.set(key, performance.now())
+  runningDoubtedAt.set(key, performance.now())
+}
+
+/** A list from the confirm window may name a stopping distro: it counts, but not past that window. */
+function wslRunningDoubtFloor(distro: string): number {
+  const over = (runningDoubtedAt.get(wslStopWindowKey(distro)) ?? -Infinity) + WSL_STOP_CONFIRM_MS
+  return over <= performance.now() ? over : -Infinity
 }
 
 /** When a link into the distro last died (or a read saw it stop); -Infinity if never. */
@@ -163,12 +177,16 @@ export function wslStopConfirmFloor(distro: string): number {
  * user act never stops a distro.
  */
 export function wslRunningProofFloor(distro: string): number {
-  return Math.max(wslStopSettleFloor(distro), wslStopConfirmFloor(distro))
+  return Math.max(
+    wslStopSettleFloor(distro),
+    wslStopConfirmFloor(distro),
+    wslRunningDoubtFloor(distro)
+  )
 }
 
 /** The earliest start a read naming the distro may have to prove it runs: settled and confirmed. */
 export function confirmedWslRunningFloor(distro: string): number {
-  return Math.max(settledWslRunningFloor(distro), wslStopConfirmFloor(distro))
+  return Math.max(settledWslRunningFloor(distro), wslRunningProofFloor(distro))
 }
 
 /** Timers truncate to whole ms on a ms clock and can wake ~2ms short; sleep until `at` has passed. */

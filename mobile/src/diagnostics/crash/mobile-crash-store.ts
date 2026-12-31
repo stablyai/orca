@@ -1,4 +1,4 @@
-import { sanitizeCrashReportDetails } from '../../../../src/shared/crash-reporting/crash-report-redaction'
+import { sanitizeCrashReportDetails } from '#shared/crash-reporting/crash-report-redaction'
 import {
   isContainedMobileCrash,
   mobileCrashBuild,
@@ -7,7 +7,7 @@ import {
   type MobileCrashReport,
   type MobileCrashReportInput
 } from './mobile-crash-report'
-import { isRecord } from '../../../../src/shared/validation/record'
+import { isRecord } from '#shared/validation/record'
 
 /** How many reports are kept; an importer with a backlog leaves the unsent ones their place. */
 export const MAX_MOBILE_CRASH_REPORTS = 5
@@ -34,12 +34,12 @@ type CrashFile = {
 }
 
 /** Synchronous on purpose: a fatal error ends the process as soon as its handler returns. */
-export type MobileCrashStoreFile = {
+type MobileCrashStoreFile = {
   read: () => string | null
   write: (text: string) => void
 }
 
-export type MobileCrashStore = {
+type MobileCrashStore = {
   /** Null for a crash this build was already asked about. */
   record: (input: MobileCrashReportInput, options?: { hold?: boolean }) => MobileCrashReport | null
   /** Newest first, without the held ones. */

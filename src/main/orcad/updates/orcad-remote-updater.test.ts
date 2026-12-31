@@ -1,14 +1,21 @@
+import {
+  holdChatMoveInstall,
+  releaseChatMoveInstall
+} from '../../updater/lifecycle/chat-move-install-hold'
 import { existsSync } from 'node:fs'
-import { mkdtemp, readFile, rm } from 'node:fs/promises'
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { OrcadTerminalCensus } from '#shared/remote-runtime/orcad-lifecycle/orcad-terminal-census'
 import {
   foregroundReplacementServeArgs,
   orcadServeArgs
 } from '#shared/remote-runtime/serve-supervisor/orcad-serve-argv'
-import { orcadPendingActivationPath } from '#shared/remote-runtime/serve-supervisor/orcad-supervised-update-handoff'
+import {
+  orcadPendingActivationPath,
+  orcadUpdateNoticePath
+} from '#shared/remote-runtime/serve-supervisor/orcad-supervised-update-handoff'
 import { UPDATER_FAILURE_COPY } from '#shared/updater/updater-failure-copy'
 import { parseArgs } from '../serve-startup/orcad-command-arguments'
 import type { LiveDaemonGeneration } from '../../daemon/launch/daemon-generation-liveness'
@@ -112,6 +119,30 @@ async function makeServer(overrides: Partial<OrcadRemoteUpdaterSetupOptions> = {
 }
 
 describe('terminal admission across an install', () => {
+  it('a working step holds the restart back until it ends, also after its move was released', async () => {
+    const server = await makeServer()
+    await server.download()
+    const starting = await server.admission.admit(undefined)
+    const installing = server.updater.install('runtime', INSTALL_PIN)
+    const step = Promise.withResolvers<void>()
+    const working = holdChatMoveInstall('one', () => step.promise)
+    try {
+      await holdChatMoveInstall('two', async () => {})
+      releaseChatMoveInstall('two')
+      releaseChatMoveInstall('one')
+      starting.release()
+      await expect(installing).rejects.toThrow('remote_update_busy')
+      expect(existsSync(server.intentPath)).toBe(false)
+      await server.expectOpenToTerminals()
+    } finally {
+      step.resolve()
+      await working
+    }
+    await expect(server.updater.install('runtime', INSTALL_PIN)).resolves.toMatchObject({
+      accepted: true
+    })
+  })
+
   it('waits for a terminal that was already starting, counts it, and refuses the install', async () => {
     const server = await makeServer()
     await server.download()
@@ -230,6 +261,17 @@ describe('version pins', () => {
     await expect(
       server.updater.install('runtime', { expectedVersion: '1.4.302' })
     ).resolves.toMatchObject({ accepted: true, targetVersion: '1.4.302' })
+  })
+
+  it('offers the newest release to a client that names no version, as phones do', async () => {
+    const server = await makeServer()
+    server.updater.check('runtime', { includePrerelease: false, includePerfPrerelease: false })
+    await vi.waitFor(() => expect(server.state()).not.toBe('checking'))
+
+    expect(server.updater.getSnapshot('runtime').status).toMatchObject({
+      state: 'available',
+      version: '1.4.301'
+    })
   })
 
   it.each(['not-published', 'asset-missing'] as const)(
@@ -396,5 +438,77 @@ describe('foreground cutover replacement args', () => {
       noPairing: true,
       allowPublic: true
     })
+  })
+})
+
+describe('a server that updates itself', () => {
+  afterEach(() => vi.useRealTimers())
+
+  /** Runs the server's own schedule on a fast clock; its file work stays real. */
+  async function scheduled(overrides: Partial<OrcadRemoteUpdaterSetupOptions> = {}) {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'performance'] })
+    const server = await makeServer(overrides)
+    cleanups.push(() => server.updater.close())
+    const work = { running: false, startsAtCommit: false }
+    server.updater.startSchedule({
+      checksEnabled: () => true,
+      installsEnabled: () => true,
+      delayDays: () => 0,
+      hasWork: () => work.running || work.startsAtCommit,
+      isQuiet: async () => !work.running
+    })
+    /** Fires the schedule's next look and waits until it has set the one after. */
+    const look = async (times: number): Promise<void> => {
+      for (let count = 0; count < times; count += 1) {
+        await vi.advanceTimersToNextTimerAsync()
+        do {
+          await new Promise((resolve) => setImmediate(resolve))
+        } while (vi.getTimerCount() === 0)
+      }
+    }
+    return { ...server, work, look }
+  }
+
+  it('waits while an agent works, and is not caught out by one that starts as it commits', async () => {
+    const server = await scheduled()
+    server.work.running = true
+    await server.look(5)
+    expect(server.state()).toBe('downloaded')
+    expect(server.host.stops).toEqual([])
+
+    server.work.running = false
+    server.work.startsAtCommit = true
+    await server.look(2)
+    expect(server.host.censusCount).toBe(1)
+    expect(server.host.stops).toEqual([])
+    expect(existsSync(server.intentPath)).toBe(false)
+    expect(server.state()).toBe('downloaded')
+    await server.expectOpenToTerminals()
+
+    server.work.startsAtCommit = false
+    await server.look(3)
+    expect(server.host.stops).toEqual(['remote update'])
+  })
+
+  it('never restarts by itself onto a version that was rolled back here', async () => {
+    const root = await mkdtemp(join(tmpdir(), 'orcad-rolled-back-'))
+    cleanups.push(() => rm(root, { recursive: true, force: true }))
+    await mkdir(dirname(orcadUpdateNoticePath(root)), { recursive: true })
+    await writeFile(
+      orcadUpdateNoticePath(root),
+      JSON.stringify({ targetVersion: '1.4.301', message: 'It did not start.' })
+    )
+    const server = await scheduled({ userDataPath: root })
+    await server.look(4)
+    expect(server.state()).toBe('available')
+    // A client's check clears the notice, and its download leaves the build ready.
+    await server.download()
+    await server.look(4)
+    expect(server.host.stops).toEqual([])
+
+    const restarted = await scheduled({ userDataPath: root })
+    await restarted.look(4)
+    expect(restarted.state()).toBe('available')
+    expect(restarted.host.stops).toEqual([])
   })
 })

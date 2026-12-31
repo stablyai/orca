@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 import Svg, { Path } from 'react-native-svg'
-import type { ConnectorSource } from '../../../../src/shared/connectors/external-conversation-link'
+import type { ConnectorSource } from '#shared/connectors/external-conversation-link'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 
 // Slack's mark in its four colours; joined, its one-colour mark.

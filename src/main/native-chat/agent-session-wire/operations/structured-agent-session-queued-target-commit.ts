@@ -229,12 +229,7 @@ export function createHostSwitchHandoverHooks(
         }
         return failSwitch(ctx, sessionId, session, record, submission, target.agent, initialRefusal)
       }
-      const mode = queuedPickPermissionMode(
-        target.agent,
-        target.permissionMode,
-        record,
-        ctx.deps.configuredPermissionMode
-      )
+      const mode = queuedPickPermissionMode(target.agent, target.permissionMode, record, ctx.deps)
       const flightKey = `${sessionId}:${target.agent}:${mode ?? ''}:${recovering ? (target.options?.model ?? '') : ''}`
       const existing = lookups.get(sessionId)
       if (
@@ -282,7 +277,7 @@ export function createHostSwitchHandoverHooks(
           rechecked.agent,
           rechecked.permissionMode,
           latest,
-          ctx.deps.configuredPermissionMode
+          ctx.deps
         )
         if (
           rechecked.agent !== target.agent ||
@@ -307,7 +302,7 @@ export function createHostSwitchHandoverHooks(
         target.agent,
         target.permissionMode,
         latest,
-        ctx.deps.configuredPermissionMode
+        ctx.deps
       )
       if (permissionMode !== mode) {
         return retry()

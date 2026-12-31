@@ -7,7 +7,7 @@ import {
 const XTERM_COMPOSITION_TRANSACTION_ACCEPTED_EVENT = 'xterm-composition-transaction-accepted'
 const XTERM_COMPOSITION_TRANSACTION_SETTLED_EVENT = 'xterm-composition-transaction-settled'
 
-export type TerminalImeCompositionTransaction = {
+type TerminalImeCompositionTransaction = {
   /** True from xterm accepting a composition until its finalizer settles it; xterm owns commits meanwhile. */
   isPending: () => boolean
   /** Text of the ended composition xterm has yet to send; empty once settled or when it ended without text. */

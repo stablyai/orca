@@ -1,4 +1,4 @@
-import type { AgentSessionProcessIdentity } from '../../../shared/agent-session/lifecycle/agent-session-record'
+import type { AgentSessionProcessIdentity } from '#shared/agent-session/lifecycle/agent-session-record'
 import { providerSpawnedProcessIdentity } from '../../provider-process/provider-spawned-process-identity'
 import type {
   StructuredAgentSessionAcquireInput,
@@ -10,7 +10,7 @@ import { JsonlRpcAgentExitError } from '../../jsonl-rpc/agent-connection'
 import { withProviderSpawnAbsence } from '../../provider-process/provider-executable-missing'
 import type { PiRpcSession } from './rpc-session'
 import { piStartFailure } from './rpc-startup-outcome'
-import { waitForPromiseWithSignal } from '../../../shared/concurrency/abort-signal-reason'
+import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
 import {
   AgentSessionPreSpawnError,
   launchPreparationFailure

@@ -1,5 +1,5 @@
-import type { JiraIssueUpdate, JiraSiteSelection } from '../../../shared/jira/jira-types'
-import { isPlainRecord } from '../../../shared/validation/plain-record'
+import type { JiraIssueUpdate, JiraSiteSelection } from '#shared/jira/jira-types'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 export function normalizeJiraSiteId(value: unknown): string | undefined {
   return typeof value === 'string' && value.trim() ? value.trim() : undefined

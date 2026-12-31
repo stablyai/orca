@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { Platform, type LayoutChangeEvent } from 'react-native'
-import { agentJournalSubmissionKey } from '../../../../../../src/shared/agent-session/journal/agent-session-journal-item-key'
+import { agentJournalSubmissionKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
+import type { MobileNativeChatRowToggle } from './mobile-native-chat-leave-tail-context'
 import { forgetMobileNativeChatPlace } from './use-mobile-native-chat-place-keeper'
 import { useMobileNativeChatPinnedTurn } from './use-mobile-native-chat-pinned-turn'
 import { useMobileNativeChatRowToggle } from './use-mobile-native-chat-row-toggle'
@@ -57,6 +58,8 @@ export type MobileNativeChatListHandle = {
   sentRowAnswered?: (messageId?: string) => void
   /** Lists anchored at their end keep the reader's place only once it is noted. */
   notePlace?: () => void
+  /** Lists that slide rows to their new places note where they are before a change. */
+  markRows?: () => void
   /** Lists anchored at their end measure the reader's distance from it; others use the viewport's. */
   fromEnd?: () => number | null
 }
@@ -77,6 +80,8 @@ export type MobileNativeChatTailFollow = {
     onLaidOut: () => void
   }
   showJumpToTail: boolean
+  /** The reader scrolled up or opened a row; a message pinned by a send is not that. */
+  readerAway: boolean
   pinToTail: (event?: LayoutChangeEvent) => void
   pinToTailAfterContentResize: (_width: number, height: number) => void
   jumpToTail: () => void
@@ -85,7 +90,7 @@ export type MobileNativeChatTailFollow = {
   onStructuredSendSettled: (clientMessageId: string) => void
   releaseFollow: () => void
   /** Before the reader opens or closes text in a row; see MobileNativeChatLeaveTailContext. */
-  onRowToggle: (opening: boolean) => void
+  onRowToggle: MobileNativeChatRowToggle
   beginUserScroll: () => void
   endUserDrag: (event: MobileScrollTailEvent) => void
   beginMomentum: () => void
@@ -108,6 +113,7 @@ export function useMobileNativeChatTailFollow(args: {
   const { hasItems, scopeKey, turnLive = false } = args
   const listRef = useRef<MobileNativeChatListHandle | null>(null)
   const [showJumpToTail, setShowJumpToTail] = useState(false)
+  const [readerAway, setReaderAway] = useState(false)
   // Event handlers read intent at event time, before a re-render lands.
   const followingRef = useRef(true)
   const atTailRef = useRef(true)
@@ -129,6 +135,7 @@ export function useMobileNativeChatTailFollow(args: {
     (next: boolean) => {
       toggledRowRef.current = false
       detachedByOpenRowRef.current = false
+      setReaderAway(!next)
       if (followingRef.current === next) {
         return
       }
@@ -232,6 +239,7 @@ export function useMobileNativeChatTailFollow(args: {
       setAtTail(fromEnd <= AT_TAIL_SLOP)
       if (byReader) {
         setFollowing(fromEnd <= 1 && !pinned.active())
+        setReaderAway(fromEnd > 1)
       }
     },
     [pinned, setAtTail, setFollowing]
@@ -278,6 +286,7 @@ export function useMobileNativeChatTailFollow(args: {
     pinned.pin()
     notePinned()
     setFollowing(false)
+    setReaderAway(false)
   }, [clearUserScrollSettle, notePinned, pinned, setFollowing])
 
   // Nothing is pinned any more, so a reader left at the end follows it again.
@@ -390,6 +399,7 @@ export function useMobileNativeChatTailFollow(args: {
       onLaidOut
     },
     showJumpToTail,
+    readerAway,
     pinToTail,
     pinToTailAfterContentResize,
     jumpToTail,

@@ -5,18 +5,18 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
 import { useFocusEffect } from 'expo-router'
-import type { BotToolProblem } from '../../../src/shared/bot-tools'
+import type { BotToolProblem } from '#shared/bot-tools'
 import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
-} from '../../../src/shared/execution-host/execution-host'
-import { getRuntimePathBasename } from '../../../src/shared/file-access/cross-platform-path'
-import { MCP_SERVER_AGENTS, normalizeMcpAgentId } from '../../../src/shared/mcp-servers/mcp-servers'
+} from '#shared/execution-host/execution-host'
+import { getRuntimePathBasename } from '#shared/file-access/cross-platform-path'
+import { MCP_SERVER_AGENTS, normalizeMcpAgentId } from '#shared/mcp-servers/mcp-servers'
 import {
   getRepoDisplayLabelKey,
   getRepoDisplayLabelsByPath
-} from '../../../src/shared/repository/appearance/repo-display-labels'
+} from '#shared/repository/appearance/repo-display-labels'
 import { hostRepoCatalogQuery, NO_HOST_LIST_INPUT } from '../host-screen/catalog/host-list-queries'
 import { defineHostQuery, useHostQuery } from '../query/host-query'
 import { hostQueryKey } from '../query/host-query-key'

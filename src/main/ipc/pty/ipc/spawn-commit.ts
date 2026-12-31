@@ -1,6 +1,6 @@
 import { goesOnAfterAgent } from '../../../runtime/terminal/input/terminal-command-paint-record'
 import type { PtySpawnOutcome } from '../spawn/spawn-outcome'
-import { provenSpawnResponse } from '../../../../shared/terminal/pty/lifecycle/terminal-spawn-response'
+import { provenSpawnResponse } from '#shared/terminal/pty/lifecycle/terminal-spawn-response'
 import { admitRendererAgentLaunchAuthority } from '../pane/launch-authority'
 import { resolveLaunchedAgent } from '../../../runtime/terminal/launch/runtime-agent-launch-resolution'
 import type { PtyIpcSpawnState } from './spawn-state'
@@ -8,7 +8,7 @@ import { startupCwdFallbackOutcome } from '../../../pty/host-env/spawn-startup-t
 import { commitPtySpawn } from '../spawn/spawn-commit-assembly'
 import type { PtySpawnPaneBinding } from '../spawn/spawn-commit-binding'
 import { spawnCommitBindingOrigin } from '../../../persistence/loading-store/terminal-bindings/pty-binding-span'
-import { parseTerminalPanePlacement } from '../../../../shared/workspace-layout/terminal-topology/terminal-pane-placement'
+import { parseTerminalPanePlacement } from '#shared/workspace-layout/terminal-topology/terminal-pane-placement'
 import { commitPtyWithOpenCodePromptIntent } from '../../../opencode/startup-prompts/opencode-startup-prompt-owner'
 import { resumeSpawnRefusal, savedResumeResult } from '../../../pty/host-env/saved-resume-admission'
 import {

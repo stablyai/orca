@@ -3,7 +3,7 @@ import type { RuntimePtyController } from '../../terminal/lifecycle/runtime-pty-
 import type { RuntimePtyWorktreeRecord } from '../../terminal/records/runtime-terminal-state-records'
 import type { PtyPaneOf } from '../../terminal/surface/pty-pane-query'
 
-export type RendererTerminalRescueHost = {
+type RendererTerminalRescueHost = {
   getPtys(): ReadonlyMap<string, RuntimePtyWorktreeRecord>
   paneOfPty: PtyPaneOf
   /** The command a mobile create still waits to run in the tab. */

@@ -5,7 +5,7 @@ import {
   type GitHubPRMergeChipKind,
   type GitHubPRMergeStateInput,
   type HostedReviewMergeTone
-} from '../../../../shared/github/pull-requests/merge/pull-request-merge-state'
+} from '#shared/github/pull-requests/merge/pull-request-merge-state'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 

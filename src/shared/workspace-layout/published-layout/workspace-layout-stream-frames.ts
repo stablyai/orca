@@ -11,7 +11,7 @@ type Sequenced = {
   /** Upstream paired-server seq when fanned out by desktop main. */ sourceSeq?: number
 }
 
-export type WorkspaceLayoutEvent = (
+type WorkspaceLayoutEvent = (
   | { type: 'workspace'; key: string; layout: PublishedWorkspaceLayout }
   | { type: 'removed'; key: string }
 ) &

@@ -13,7 +13,7 @@ import {
 import { readApprovalReport } from '../workers/approvals/worker-approval-report'
 
 const nullable = lazyZodSchema(() => z.string().nullable())
-export const CrewAssignment = lazyZodSchema(() =>
+const CrewAssignment = lazyZodSchema(() =>
   z.object({
     ordinal: z.number(),
     id: z.string(),
@@ -134,7 +134,7 @@ const Traffic = lazyZodSchema(() =>
     created_at: z.string()
   })
 )
-export type CrewTraffic = z.infer<typeof Traffic>
+type CrewTraffic = z.infer<typeof Traffic>
 
 // Only an agent's own words can be a row's latest line: Orca's failure notices (escalations), empty setup
 // receipts and rejected lifecycle rewrites carry IDs or nothing. Heartbeat stays its own term so the

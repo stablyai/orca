@@ -13,12 +13,12 @@ import {
 } from '@/components/ui/dialog'
 import { useTranslate } from '@/i18n/use-translate'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
-import { readSourceControlLaunchRecipeAgentId } from '../../../../../../shared/source-control/ai/source-control-launch-agent-selection'
-import type { SourceControlLaunchActionId } from '../../../../../../shared/source-control/ai/recipes/source-control-ai-actions'
+import { readSourceControlLaunchRecipeAgentId } from '#shared/source-control/ai/source-control-launch-agent-selection'
+import type { SourceControlLaunchActionId } from '#shared/source-control/ai/recipes/source-control-ai-actions'
 import type { FailureFix, RecoveryAgent } from './commit-area-types'
 import { SourceControlFixSplitButton } from '../panel/source-control-fix-split-button'
 
-export type SourceControlRecoveryKind = 'commit' | 'push'
+type SourceControlRecoveryKind = 'commit' | 'push'
 
 type ErrorMessage = {
   id: string
@@ -257,7 +257,7 @@ export function SourceControlRecoveryNotice({
   )
 }
 
-export function SourceControlErrorCard({
+function SourceControlErrorCard({
   id,
   detailsTitle,
   summary,

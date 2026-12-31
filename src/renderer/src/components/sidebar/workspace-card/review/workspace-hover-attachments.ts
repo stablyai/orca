@@ -1,8 +1,8 @@
-import type { WorkspaceAttachment, Worktree } from '../../../../../../shared/worktree/types'
-import { getWorkspaceAttachments } from '../../../../../../shared/workspace-attachments/workspace-attachments'
-import { getWorkspaceAttachmentKey } from '../../../../../../shared/workspace-attachments/workspace-attachment-normalization'
-import { getProvenWorkspaceReferenceIdentity } from '../../../../../../shared/workspace-attachments/workspace-reference-identity'
-import { parseWorkspaceKey } from '../../../../../../shared/workspace/identity/workspace-scope'
+import type { WorkspaceAttachment, Worktree } from '#shared/worktree/types'
+import { getWorkspaceAttachments } from '#shared/workspace-attachments/workspace-attachments'
+import { getWorkspaceAttachmentKey } from '#shared/workspace-attachments/workspace-attachment-normalization'
+import { getProvenWorkspaceReferenceIdentity } from '#shared/workspace-attachments/workspace-reference-identity'
+import { parseWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import { getActiveWorkspaceReviewKey } from '@/lib/workspace/references/worktree-attachment-editing'
 import type {
   WorktreeCardDetailsHoverProps,
