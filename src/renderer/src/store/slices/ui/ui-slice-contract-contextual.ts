@@ -114,6 +114,7 @@ export type UISliceContextual = {
     | 'new-workspace-composer'
     | 'confirm-orca-yaml-hooks'
     | 'diagram-viewer'
+    | 'bot-mention-peek'
     | 'agent-session-history'
     | 'chat-account-usage'
     | 'node-dist-mirror'

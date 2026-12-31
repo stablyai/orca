@@ -89,6 +89,12 @@
   font-weight: 500;
 }
 
+[data-native-chat-message-author='user']
+  [data-native-chat-user-bubble]
+  [data-orca-mention='bot'][data-orca-bot-mention-interactive='true']:hover {
+  filter: brightness(0.95);
+}
+
 .native-chat-markdown pre:not([data-native-chat-code-content]) {
   border: 1px solid var(--chat-code-border);
   border-radius: var(--radius);
