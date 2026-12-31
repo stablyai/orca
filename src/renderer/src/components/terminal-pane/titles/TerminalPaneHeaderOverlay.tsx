@@ -195,6 +195,13 @@ export default function TerminalPaneHeaderOverlay({
     })
     const shownButtons = available.filter((button) => !hiddenButtons.includes(button))
     const canDrag = paneCount > 1 || (hasPaneHeader && !isTabPinned)
+    const headerStyle = {
+      left: overlayRect.left,
+      top: overlayRect.top,
+      width: overlayRect.width,
+      '--pane-title-top': `${overlayRect.top}px`,
+      '--orca-pane-title-bg': chatHeader?.titleBg
+    }
     return (
       <TerminalPaneHeaderDropSurface
         destination={{ pane, tabId, worktreeId, cwd, managerRef, paneTransportsRef }}
@@ -221,13 +228,7 @@ export default function TerminalPaneHeaderOverlay({
             onPaneTitleContextMenu(event, pane.id)
           }
         }}
-        style={{
-          left: overlayRect.left,
-          top: overlayRect.top,
-          ['--pane-title-top' as string]: `${overlayRect.top}px`,
-          width: overlayRect.width,
-          ['--orca-pane-title-bg' as string]: chatHeader?.titleBg
-        }}
+        style={headerStyle}
       >
         {isEditing ? (
           <ImeInput
