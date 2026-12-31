@@ -6,6 +6,7 @@ import { AWAKE_CLOCK_SLEEP_GAP_MS, awakeNow } from '../../../../power/awake-cloc
 import { chatWorkerDispatches } from './chat-worker-error-escalation'
 import { hostJournal, type ChatModelWaitJournal } from './chat-model-wait-journal'
 import {
+  chatSleepEndAfter,
   clearChatWorkerModelWaitStalls,
   reportChatWorkerModelWaitElapsed,
   ChatWorkerRetryNote,
@@ -333,8 +334,8 @@ export class ChatWorkerModelWait {
     if (this.watches.get(sessionId) !== watch) {
       return
     }
-    const sleepEnd = this.deps.chatSleepingUntil?.(sessionId) ?? 0
-    if (sleepEnd > watch.silentSince) {
+    const sleepEnd = chatSleepEndAfter(this.deps, sessionId, watch.silentSince)
+    if (sleepEnd !== undefined) {
       const now = Date.now()
       const computerSlept = now - watch.silentSince - (this.now() - watch.activityAt)
       // The agent's own sleep stood still with the computer, so its planned end is too early then.
