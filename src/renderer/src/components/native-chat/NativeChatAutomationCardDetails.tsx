@@ -17,7 +17,10 @@ import {
 } from '@/components/automations/authoring/automation-bot-runs-in-chat'
 import { useBots, useBotsEnabled } from '@/lib/bot-catalog'
 import { eventTriggerLine } from '@/components/automations/authoring/AutomationBotEventsField'
-import { formatUiAutomationScheduleDescriptor } from '@/components/automations/details/automation-schedule-label'
+import {
+  formatUiAutomationScheduleDescriptor,
+  withOtherTimeZone
+} from '@/components/automations/details/automation-schedule-label'
 import {
   runAutomationNowForTarget,
   updateAutomationForTarget,
@@ -37,7 +40,7 @@ import { useAutomationCardDetails } from './use-automation-card-details'
 function whenLines(automation: Automation): string[] {
   return botAutomationWhenParts(automation).map((part) =>
     part.kind === 'schedule'
-      ? formatUiAutomationScheduleDescriptor(part.schedule)
+      ? withOtherTimeZone(formatUiAutomationScheduleDescriptor(part.schedule), part.namedZone)
       : eventTriggerLine(part.trigger)
   )
 }

@@ -1,11 +1,17 @@
 import { translate } from '@/i18n/i18n'
-import { formatUiAutomationScheduleDescriptor } from '../../automations/details/automation-schedule-label'
+import {
+  formatUiAutomationScheduleDescriptor,
+  withOtherTimeZone
+} from '../../automations/details/automation-schedule-label'
 import {
   isConnectorSource,
   type AutomationEventKind,
   type AutomationEventTrigger
 } from '../../../../../shared/automation-event-triggers'
-import { botAutomationWhenParts } from '../../../../../shared/bots/automations/bot-automation-when'
+import {
+  botAutomationWhenParts,
+  type BotAutomationTiming
+} from '../../../../../shared/bots/automations/bot-automation-when'
 import { placesPhrase, subjectPhrase } from './bot-automation-event-places'
 import type {
   BotAutomationFacts,
@@ -139,11 +145,11 @@ function eventWithPlace(trigger: BotAutomationTrigger): string {
 }
 
 /** When an automation runs, in words: its schedule, then each event that starts it. */
-export function botAutomationWhen(automation: BotAutomationFacts): string {
+export function botAutomationWhen(automation: BotAutomationFacts & BotAutomationTiming): string {
   return botAutomationWhenParts(automation)
     .map((part) =>
       part.kind === 'schedule'
-        ? formatUiAutomationScheduleDescriptor(part.schedule)
+        ? withOtherTimeZone(formatUiAutomationScheduleDescriptor(part.schedule), part.namedZone)
         : eventWithPlace(part.trigger)
     )
     .join(' · ')

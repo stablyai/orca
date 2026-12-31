@@ -1,4 +1,5 @@
 // The bot's automations as its Automations tab lists them, paused ones included.
+import type { BotAutomationTiming } from './bot-automation-when'
 import { indexLatestAutomationRuns } from '../../automation-last-run'
 import type {
   AutomationConnectorEventTrigger,
@@ -208,7 +209,13 @@ export function botAutomationRows(
   runs: readonly BotAutomationRunFacts[]
 ): BotAutomationRow[] {
   const createdAt = new Map(automations.map((automation) => [automation.id, automation.createdAt]))
-  return buildBotAutomationRows(automations.map(botAutomationFacts), runs).map((row) => ({
+  const listed = automations.map((automation): BotAutomationFacts & BotAutomationTiming => ({
+    ...botAutomationFacts(automation),
+    ...(automation.timezoneExplicit
+      ? { timezone: automation.timezone, timezoneExplicit: true }
+      : {})
+  }))
+  return buildBotAutomationRows(listed, runs).map((row) => ({
     ...row,
     createdAt: createdAt.get(row.automation.id)
   }))
