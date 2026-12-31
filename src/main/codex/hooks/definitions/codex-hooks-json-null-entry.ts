@@ -5,10 +5,7 @@ import {
   stripManagedHookEntries
 } from '../../../agent-hooks/installation/commands/managed-hook-command-matching'
 import type { HooksConfig } from '../../../agent-hooks/installation/configuration/hook-config-schema'
-import {
-  hooksJsonErrorStatus,
-  readHooksJson
-} from '../../../agent-hooks/installation/configuration/hooks-json-read'
+import { hooksJsonErrorStatus } from '../../../agent-hooks/installation/configuration/hooks-json-read'
 import { getSystemConfigPath } from './codex-hook-definition'
 import { CODEX_HOOK_EVENT_LABEL, getCodexManagedScriptFileName } from './codex-hook-identity'
 
@@ -63,7 +60,8 @@ export function codexNullHookEntryStatus(
 /** A read reports what is in the file; the null is only the reason why Orca's hook does not run. */
 export function withCodexNullHookEntry(
   status: AgentHookInstallStatus,
-  hooks: HooksConfig['hooks']
+  hooks: HooksConfig['hooks'],
+  readHooks: (configPath: string) => HooksConfig['hooks']
 ): AgentHookInstallStatus {
   const own = describeCodexNullHookEntry(status.configPath, hooks)
   if (own === null) {
@@ -74,7 +72,7 @@ export function withCodexNullHookEntry(
   const detail =
     systemPath === status.configPath
       ? own
-      : (describeCodexNullHookEntry(systemPath, readHooksJson(systemPath)?.hooks) ?? own)
+      : (describeCodexNullHookEntry(systemPath, readHooks(systemPath)) ?? own)
   return {
     ...status,
     state: status.managedHooksPresent ? 'partial' : 'not_installed',

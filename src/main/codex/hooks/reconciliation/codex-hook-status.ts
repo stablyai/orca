@@ -77,7 +77,7 @@ export function readCodexHookHomeStatus(
   runtimeHomePath: string,
   answer: CodexHookAnswer | null
 ): AgentHookInstallStatus {
-  return readHomeStatus(getManagedCodexHookHome(runtimeHomePath), answer)
+  return readHomeStatus(getManagedCodexHookHome(runtimeHomePath), answer).status
 }
 
 function readRealHomeCodexHookStatus(answer: CodexHookAnswer | null): AgentHookInstallStatus {
@@ -93,11 +93,11 @@ function readRealHomeCodexHookStatus(answer: CodexHookAnswer | null): AgentHookI
       failureKind: problem.unparsable ? 'parse' : 'read'
     }
   }
-  const status = readHomeStatus(home, answer)
+  const { status, hooks } = readHomeStatus(home, answer)
   if (status.state === 'installed' || status.state === 'error' || status.failureKind === 'read') {
     return status
   }
-  const inline = describeInlineApprovals(home, answer)
+  const inline = describeInlineApprovals(home, hooks, answer)
   return inline ? { ...status, detail: inline } : status
 }
 
@@ -127,6 +127,15 @@ function findChangedOrcaEvents(
 function readHomeStatus(
   home: CodexHookHome,
   answer: CodexHookAnswer | null
+): { status: AgentHookInstallStatus; hooks: HooksConfig['hooks'] } {
+  const source = readHooksJsonWithRaw(home.hooksJsonPath)
+  return { status: describeHomeStatus(home, source, answer), hooks: source.config?.hooks }
+}
+
+function describeHomeStatus(
+  home: CodexHookHome,
+  { config, unparsable }: ReturnType<typeof readHooksJsonWithRaw>,
+  answer: CodexHookAnswer | null
 ): AgentHookInstallStatus {
   const configPath = home.hooksJsonPath
   const command = getManagedCommand(getManagedScriptPath())
@@ -136,8 +145,11 @@ function readHomeStatus(
     detail: string | null
   ): AgentHookInstallStatus => ({ agent: 'codex', state, configPath, managedHooksPresent, detail })
   const status = (...args: Parameters<typeof plainStatus>): AgentHookInstallStatus =>
-    withCodexNullHookEntry(plainStatus(...args), config?.hooks)
-  const { config, unparsable } = readHooksJsonWithRaw(configPath)
+    withCodexNullHookEntry(
+      plainStatus(...args),
+      config?.hooks,
+      (path) => readHooksJson(path)?.hooks
+    )
   if (!config) {
     return hooksJsonErrorStatus('codex', configPath, 'Could not parse Codex hooks.json', unparsable)
   }
@@ -237,13 +249,13 @@ function readHomeStatus(
 // Appending approval tables to inline config would make Codex refuse the file.
 function describeInlineApprovals(
   home: CodexHookHome,
+  hooks: HooksConfig['hooks'],
   answer: CodexHookAnswer | null
 ): string | null {
   if (!existsSync(home.tomlPath)) {
     return null
   }
   const command = getManagedCommand(getManagedScriptPath())
-  const hooks = readHooksJson(home.hooksJsonPath)?.hooks
   const slots = findOrcaEntrySlots(hooks, command)
   const probes: CodexTrustEntry[] = CODEX_EVENTS.flatMap((eventName) => {
     const label = CODEX_EVENT_LABEL[eventName]
