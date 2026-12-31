@@ -27,7 +27,7 @@ import type {
   PickedMobileFile,
   PickedMobileImage
 } from '../../platform/media-picking/media-picker-contract'
-import { isAgentConvertibleImagePath } from '../../../../src/shared/native-chat/input/composer/agent-inline-image-types'
+import { filePreviewExtension } from '#shared/file-preview/file-preview-kind'
 
 // Page-only: decodes and re-encodes through the WebView's canvas.
 
@@ -253,9 +253,10 @@ export async function fitMobileAgentImage(image: PickedMobileImage): Promise<Pic
   }
 }
 
-/** A HEIC/HEIF/TIFF picked from Files becomes a JPEG when this WebView decodes it; otherwise it goes as picked. */
+/** Files keeps the original HEIC/HEIF and its metadata. Photos provides an agent-readable JPEG. */
 export async function agentReadablePickedFile(file: PickedMobileFile): Promise<PickedMobileFile> {
-  if (!isAgentConvertibleImagePath(file.name)) {
+  const extension = filePreviewExtension(file.name)
+  if (extension !== '.tif' && extension !== '.tiff') {
     return file
   }
   // One JPEG would drop a scan's later pages, so such a TIFF goes as picked. Its directory can sit at
