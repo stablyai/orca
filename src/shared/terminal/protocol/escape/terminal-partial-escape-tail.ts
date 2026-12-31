@@ -276,6 +276,25 @@ export function advancePreScannedPartialEscapeTail(
     : advancePartialEscapeTail(pendingTail, chunk)
 }
 
+const STRING_OPENERS = ']PX^_\x90\x98\x9d\x9e\x9f'
+
+/** An escape to write once more: its C0 controls already ran, and DEL keeps the parser state without running them again. */
+export function withoutExecutedControls(escape: string): string {
+  let result = ''
+  let isOpening = true
+  for (let i = 0; i < escape.length; i++) {
+    const char = escape[i]!
+    // A string holds its controls as payload or ends with one.
+    if (isOpening && STRING_OPENERS.includes(char)) {
+      return result + escape.slice(i)
+    }
+    const isControl = char < ' ' && char !== '\x1b'
+    result += isControl ? '\x7f' : char
+    isOpening &&= isControl || char === '\x1b' || char === '\x7f'
+  }
+  return result
+}
+
 /** Past the cap, replace a tail with an inert prefix in the same parser state. */
 export function capPartialEscapeTail(tail: string): string {
   if (tail.length <= MAX_PARTIAL_ESCAPE_TAIL_LENGTH) {

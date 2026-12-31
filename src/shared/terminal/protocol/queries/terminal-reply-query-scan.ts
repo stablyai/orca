@@ -203,7 +203,12 @@ function resumedOsc(input: string, body: number): { end: number; retained?: stri
   return change ? { end, retained: `\x1b]${id};${slots.join(';')}\x1b\\` } : { end }
 }
 
-type Recovery = { ascii: boolean; resume?: boolean }
+type Recovery = {
+  ascii: boolean
+  resume?: boolean
+  /** The caller replays what is found instead of removing it, so color-scheme subscriptions count too. */
+  subscriptions?: boolean
+}
 type StringEnd = { endIndex: number; matches: boolean; retained?: string }
 const PARTIAL: StringEnd = { endIndex: -1, matches: false }
 
@@ -270,7 +275,7 @@ export function scanTerminalReplyQuerySequences(
 
   const covered = recovery !== undefined
   // A warm gap must keep color-scheme subscription and withdrawal where they appeared.
-  const queryFinals = recovery?.resume ? 'cpnqtu' : 'cpnqtuhl'
+  const queryFinals = recovery?.resume && !recovery.subscriptions ? 'cpnqtu' : 'cpnqtuhl'
   const searchC1 = covered && (!recovery.ascii || pending.length !== 0)
   while (offset < input.length) {
     let candidateIndex: number

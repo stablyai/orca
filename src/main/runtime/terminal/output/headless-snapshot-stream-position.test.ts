@@ -166,9 +166,14 @@ it('resolves exact continued provider snapshotSeq even while live output advance
   }
 })
 
-const printed = 'first\r\nsecond\r\n\x1b[6nthi\x1b[1mrd\r\nfourth'
-const rest = printed.slice('first\r\nsecond\r\n'.length)
+// It subscribes to color schemes, asks for that and for its status, then for the cursor in a form with a backspace inside.
+const printed =
+  'first\r\nsecond\r\n\x1b[?2031h\x1b[?2031$p\x1b]7501;?\x07thix\x1b[0\b6nrd\r\nfourth'
+const early = 'second\r\n\x1b[?'
+const rest = printed.slice('first\r\n'.length + early.length)
+const bell = rest.indexOf('\x07')
 const lines = ['first', 'second', 'third', 'fourth']
+const answers = ['\x1b[?2031;1$y', expect.stringContaining(']7501;'), expect.stringMatching(/R$/)]
 
 async function captureDaemon(seq: number, size: typeof grid) {
   const daemon = new HeadlessEmulator(size)
@@ -187,7 +192,7 @@ async function captureDaemon(seq: number, size: typeof grid) {
   }
 }
 
-/** A program that printed `second` before the attach that brings `first` was answered. The daemon's
+/** A program that printed `early` before the attach that brings `first` was answered. The daemon's
  *  captures reach `captured`, one after the other; none is left when it can't answer. */
 async function reattachBusy(
   captured: number[],
@@ -212,7 +217,7 @@ async function reattachBusy(
     }
   })
   vi.spyOn(views, 'shouldAnswerQueriesForLiveChunk').mockReturnValue(true)
-  ingestion.onPtyData(id, 'second\r\n', 1)
+  ingestion.onPtyData(id, early, 1)
   screens.synchronizePtyOutputSequenceFromProvider(id, { value: 7, generation: 'continued' }, 0)
   screens.seedHeadlessTerminal(id, 'first\r\n', attached)
   known = now
@@ -228,14 +233,15 @@ async function reattachBusy(
 }
 
 it.each([
-  { taken: 'in the middle of a batch', captured: [printed.indexOf('fourth')], received: [rest] },
-  { taken: 'inside an escape sequence', captured: [printed.indexOf('1m')], received: [] },
-  { taken: 'inside one of a batch', captured: [printed.indexOf('1m')], received: [rest] },
-  { taken: 'ahead of the stream', captured: [printed.length], received: [rest.slice(0, 6)] },
+  { taken: 'in the middle of a batch', captured: [printed.indexOf('rd\r')], received: [rest] },
+  { taken: 'inside an escape sequence', captured: [printed.indexOf('6n')], received: [] },
+  { taken: 'inside one of a batch', captured: [printed.indexOf('6n')], received: [rest] },
+  { taken: 'ahead of the stream', captured: [printed.length], received: [rest.slice(0, -3)] },
   {
+    // The daemon sends the BEL that ends a query in a chunk of its own.
     taken: 'after a query cut in two',
     captured: [printed.length],
-    received: [rest.slice(0, 3), rest.slice(3)]
+    received: [rest.slice(0, bell), rest.slice(bell)]
   },
   { taken: 'too early, for another reader', captured: [7, printed.length], received: [rest] }
 ])(
@@ -245,7 +251,7 @@ it.each([
     try {
       const saved = await runtime.parts.screens.serializeMainTerminalBuffer(id)
       expect(await replay(saved, printed.slice(saved?.seq))).toEqual(lines)
-      expect(replies).toHaveLength(received.join('').includes('\x1b[6n') ? 1 : 0)
+      expect(replies).toEqual(received.length ? answers : [])
     } finally {
       await runtime.parts.exits.onPtyExit(id, 0)
     }

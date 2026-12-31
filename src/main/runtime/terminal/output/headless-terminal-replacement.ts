@@ -1,3 +1,4 @@
+import { withoutExecutedControls } from '#shared/terminal/protocol/escape/terminal-partial-escape-tail'
 import type { ProviderTerminalBuffers } from './provider-terminal-buffers'
 import type { TerminalCwdTracker } from './terminal-cwd-tracker'
 import type { HeadlessTerminalRetention } from './headless-terminal-retention'
@@ -90,7 +91,7 @@ export class HeadlessTerminalReplacement {
           await state.emulator.applyKittyKeyboardFlags(snapshot.kittyKeyboardFlags)
         }
         if (snapshot.pendingEscapeTailAnsi) {
-          await state.emulator.write(snapshot.pendingEscapeTailAnsi)
+          await state.emulator.write(withoutExecutedControls(snapshot.pendingEscapeTailAnsi))
         }
         if (this.models.live.get(ptyId) !== state) {
           return

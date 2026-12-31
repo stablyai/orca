@@ -8,11 +8,11 @@ import {
   observeCodexReconnectFailure
 } from './codex-notice-terminal-status'
 import type { TrustDialogStatusObserver } from './trust-dialog-status-observer'
-import { advancePartialEscapeTail } from '#shared/terminal/protocol/escape/terminal-partial-escape-tail'
 import {
-  EMPTY_TERMINAL_REPLY_QUERY_SCAN_STATE,
-  scanTerminalReplyQuerySequences
-} from '#shared/terminal/protocol/queries/terminal-reply-query-scan'
+  advancePartialEscapeTail,
+  withoutExecutedControls
+} from '#shared/terminal/protocol/escape/terminal-partial-escape-tail'
+import { scanTerminalReplyQuerySequences } from '#shared/terminal/protocol/queries/terminal-reply-query-scan'
 import type { RuntimeHeadlessTerminal } from '../records/runtime-terminal-state-records'
 import type { TerminalAgentStatusPublisher } from './terminal-derived-agent-facts'
 import type { HeadlessTerminalModels } from './headless-terminal-models'
@@ -25,6 +25,9 @@ export type HeadlessTerminalLiveOutputHost = {
   settleLostAgentSession(ptyId: string): void
   publishStatus(ptyId: string, chunk: Parameters<TerminalAgentStatusPublisher['publish']>[1]): void
 }
+
+/** All that the model answers, plus the color-scheme subscription that no snapshot carries. */
+const SKIPPED_QUERIES = { ascii: false, resume: true, subscriptions: true }
 
 /** Writes live PTY bytes into the headless model in order and reports the agent states only its screen shows. */
 export class HeadlessTerminalLiveOutput {
@@ -54,14 +57,13 @@ export class HeadlessTerminalLiveOutput {
         await this.answerSkippedQueries(
           state,
           data.slice(0, data.length - unseeded.length),
-          outputSequence - unseededChars,
-          forwardQueryReplies
+          forwardQueryReplies,
+          preScanned?.escapeTail?.before
         )
         if (unseededChars === 0) {
           return
         }
         state.providerSeedSeq = undefined
-        state.skippedQueryScan = undefined
       }
       // Capture reply ownership at ingestion, then scan inside the chain so live bytes and seeds retain total order.
       state.ownership.scan(unseeded)
@@ -157,20 +159,22 @@ export class HeadlessTerminalLiveOutput {
     state.writeChain = completion.catch(() => {})
   }
 
-  /** The snapshot shows what skipped output painted, but the program still waits for what it asked. */
+  /** The snapshot shows what skipped output painted, but the program still waits for what it asked.
+   *  `openEscape` is what the output before it left unfinished, perhaps read by a model since replaced. */
   private async answerSkippedQueries(
     state: RuntimeHeadlessTerminal,
     skipped: string,
-    endSequence: number,
-    forwardQueryReplies: boolean
+    forwardQueryReplies: boolean,
+    openEscape = ''
   ): Promise<void> {
-    const scan = scanTerminalReplyQuerySequences(
+    const queries = scanTerminalReplyQuerySequences(
       skipped,
-      endSequence - skipped.length,
-      state.skippedQueryScan ?? EMPTY_TERMINAL_REPLY_QUERY_SCAN_STATE
+      0,
+      { pending: openEscape, pendingStartSeq: -openEscape.length },
+      SKIPPED_QUERIES
     )
-    state.skippedQueryScan = scan.state
-    const queries = scan.queries.map((query) => query.data).join('')
+      .queries.map((query) => withoutExecutedControls(query.data))
+      .join('')
     if (queries && forwardQueryReplies) {
       const tail = state.emulator.partialEscapeTailAnsi
       // CAN keeps the snapshot's unfinished escape from swallowing them; the tail then re-arms it.

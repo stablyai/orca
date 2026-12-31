@@ -23,7 +23,6 @@ import type { TerminalLineRing } from '../output/tail/terminal-line-ring'
 import type { TerminalTailWaitState } from '../wait/terminal-wait-tail-state'
 import type { TerminalCommandPaint } from '../input/terminal-command-paint'
 import type { PtyShellOwnershipMirror } from '../query/pty-shell-ownership-mirror'
-import type { TerminalReplyQueryScanState } from '#shared/terminal/protocol/queries/terminal-reply-query-scan'
 import type { LaunchEvidence } from '../launch/launch-evidence'
 import type { TerminalExitCause } from '../../../../shared/terminal/pty/lifecycle/terminal-exit-cause'
 import type { AgentSessionOwnerBinding } from '../../../../shared/agent-session/lifecycle/operations/agent-session-host-authority'
@@ -269,8 +268,6 @@ export type RuntimeHeadlessTerminal = {
   rendererSeedEscapeTail?: string
   /** Output seq the provider's snapshot reached. The model stands exactly there, so queued live output up to it is skipped. */
   providerSeedSeq?: number
-  /** Where a terminal query stands that is cut between two skipped chunks. */
-  skippedQueryScan?: TerminalReplyQueryScanState
   /** The grid a reattach reflowed the model onto, until a PTY resize off it repaints the TUI. */
   unrepaintedReflowGrid?: { cols: number; rows: number }
   launchUnexpectedComposerCache?: {
