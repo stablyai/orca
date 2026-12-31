@@ -60,10 +60,13 @@ function confirmDelete(
       title: shownThreadTitle(thread, t)
     }),
     description: historyOnly
-      ? t('threads.deleteClosed', 'Removes it from the sidebar. Saved sessions and files stay.')
+      ? t(
+          'threads.deleteClosed',
+          'Removes it from the list on all your devices. Saved sessions and files stay.'
+        )
       : t(
           'threads.deleteOpen',
-          'Closes the pane and stops any running agent. Saved sessions and files stay.'
+          'Closes the pane, stops any running agent and removes the thread from all your devices. Saved sessions and files stay.'
         ),
     confirmLabel: t('common.delete', 'Delete'),
     confirmVariant: 'destructive',
