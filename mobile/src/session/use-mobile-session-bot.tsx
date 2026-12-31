@@ -316,15 +316,16 @@ export function useMobileSessionBot(
     if (!showCreateTabDrawer || !client || !sideChatsKey || !routeBotAgent) {
       return
     }
-    let live = true
-    void readHostNewChatAgents(client, routeBotAgent).then((agents) => {
-      if (live) {
-        setAgentChoices({ client, key: sideChatsKey, agents })
-      }
-    })
-    return () => {
-      live = false
-    }
+    const reading = new AbortController()
+    void readHostNewChatAgents(client, routeBotAgent, reading.signal).then(
+      (agents) => {
+        if (!reading.signal.aborted) {
+          setAgentChoices({ client, key: sideChatsKey, agents })
+        }
+      },
+      () => undefined
+    )
+    return () => reading.abort()
   }, [showCreateTabDrawer, client, sideChatsKey, routeBotAgent])
   const hostAgents =
     agentChoices?.client === client && agentChoices.key === sideChatsKey
