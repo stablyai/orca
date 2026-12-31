@@ -2,6 +2,11 @@ import type { VirtualizedScrollAnchor } from '@/lib/list-interaction/virtualized
 import type { DiffSection } from '../../diff/sections/diff-section-types'
 import { hasUnsavedEdit } from '../load-sections/combined-diff-section-load-state'
 import {
+  clearEvictedCombinedDiffSectionBody,
+  isReloadableCombinedDiffSection,
+  reloadableCombinedDiffBodyCharacters
+} from '../load-sections/combined-diff-body-budget'
+import {
   inheritClosedDiffView,
   type CombinedDiffViewSuccession,
   type CombinedDiffViewSuccessionTag
@@ -184,34 +189,11 @@ export function markCombinedDiffViewForReload(
   rememberCombinedDiffView(lease, { view: view && { ...view, sections, requiresReload: true } })
 }
 
-// Dirty edits and save conflicts must survive invalidation; loading and on-demand sections hold no body to release.
-function isReloadableSection(section: DiffSection): boolean {
-  return !hasUnsavedEdit(section) && !section.loading && section.loadOnDemand !== true
-}
-
-function reloadableBodyCharacters(section: DiffSection): number {
-  if (!isReloadableSection(section)) {
-    return 0
-  }
-  const result = section.diffResult
-  // Text results mirror the section strings; binary bodies live only in the result.
-  return (
-    section.originalContent.length +
-    section.modifiedContent.length +
-    (result && result.originalContent !== section.originalContent
-      ? result.originalContent.length
-      : 0) +
-    (result && result.modifiedContent !== section.modifiedContent
-      ? result.modifiedContent.length
-      : 0)
-  )
-}
-
 function cachedBodyCharacters(view: CachedCombinedDiffViewState): number {
   let characters = bodyCharactersBySections.get(view.sections)
   if (characters === undefined) {
     characters = view.sections.reduce(
-      (total, section) => total + reloadableBodyCharacters(section),
+      (total, section) => total + reloadableCombinedDiffBodyCharacters(section),
       0
     )
     bodyCharactersBySections.set(view.sections, characters)
@@ -244,7 +226,7 @@ function trimInactiveDiffBodies(): void {
     }
     const view = invalidateCleanSections(
       memory.view,
-      (section) => reloadableBodyCharacters(section) > 0
+      (section) => reloadableCombinedDiffBodyCharacters(section) > 0
     )
     memoryByViewKey.set(viewKey, { ...memory, view })
     retainedCharacters -= characters
@@ -258,20 +240,11 @@ function invalidateCleanSections(
 ): CachedCombinedDiffViewState {
   let changed = false
   const sections = view.sections.map((section) => {
-    if (!isReloadableSection(section) || !isStale(section)) {
+    if (!isReloadableCombinedDiffSection(section) || !isStale(section)) {
       return section
     }
     changed = true
-    return {
-      ...section,
-      originalContent: '',
-      modifiedContent: '',
-      loading: true,
-      error: undefined,
-      diffResult: null,
-      largeDiffRenderLimit: null,
-      contentGeneration: (section.contentGeneration ?? 0) + 1
-    }
+    return clearEvictedCombinedDiffSectionBody(section)
   })
   if (!changed) {
     return view

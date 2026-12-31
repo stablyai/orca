@@ -17,6 +17,7 @@ import {
 } from './combined-diff-section-load-timeout'
 import { getInitialCombinedDiffSectionLoadIndices } from './combined-diff-initial-section-load'
 import { hasUnsavedEdit, isUnchangedDiffSectionReload } from './combined-diff-section-load-state'
+import { trimMountedOffscreenDiffBodies } from './combined-diff-body-budget'
 import { isRetiredReload, takeIndexPin } from './combined-diff-index-pin'
 import type { CombinedDiffSectionLoadRegistry } from './combined-diff-section-load-registry'
 import { acquireCombinedDiffSectionOperation } from './combined-diff-section-connection'
@@ -65,6 +66,7 @@ export function useCombinedDiffSectionLoader({
     loadedIndicesRef,
     loadingIndicesRef,
     pendingIndexOidReloadsRef,
+    renderedIndicesRef,
     requestSectionReloadRef,
     sectionLoadTokensRef,
     sectionsRef,
@@ -85,7 +87,7 @@ export function useCombinedDiffSectionLoader({
       if (
         hasUnsavedEdit(section) ||
         (section?.diffResult && encodingChanged && !isVisible) ||
-        (loadedIndicesRef.current.has(index) && !encodingChanged) ||
+        (loadedIndicesRef.current.has(index) && !section?.loading && !encodingChanged) ||
         loadingIndicesRef.current.has(index)
       ) {
         return
@@ -244,7 +246,7 @@ export function useCombinedDiffSectionLoader({
         } catch {
           return prev
         }
-        return prev.map((s, i) =>
+        const updated = prev.map((s, i) =>
           i === index && !hasUnsavedEdit(s)
             ? {
                 ...s,
@@ -266,6 +268,10 @@ export function useCombinedDiffSectionLoader({
               }
             : s
         )
+        return trimMountedOffscreenDiffBodies(updated, {
+          protectedIndices: renderedIndicesRef.current,
+          anchorIndex: index
+        })
       })
     },
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -289,11 +295,15 @@ export function useCombinedDiffSectionLoader({
 
   const loadSection = useCallback(
     (index: number, options: CombinedDiffLoadRequest = { viewportOnly: true }) => {
-      if (sectionsRef.current[index]?.collapsed || sectionsRef.current[index]?.loadOnDemand) {
+      const section = sectionsRef.current[index]
+      if (section?.collapsed || section?.loadOnDemand) {
         return
       }
-      if (sectionsRef.current[index]?.encodingKey !== encodingKey) {
-        if (!isVisible && sectionsRef.current[index]?.diffResult) {
+      if (section?.loading) {
+        loadedIndicesRef.current.delete(index)
+      }
+      if (section?.encodingKey !== encodingKey) {
+        if (!isVisible && section?.diffResult) {
           return
         }
         loadedIndicesRef.current.delete(index)
