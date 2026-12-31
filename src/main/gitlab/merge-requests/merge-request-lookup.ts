@@ -5,12 +5,7 @@ import {
   type GitLabBranchReview
 } from './branch-review-discovery'
 import { resolveReviewSourceProject } from './branch-review-source'
-import {
-  forgetReviewProjectIdentity,
-  peekForkParent,
-  readReviewProjectIdentity,
-  type ForkParent
-} from './review-project-identity'
+import { forgetReviewProjectIdentity, readReviewProjectIdentity } from './review-project-identity'
 import { forgetMergedMRCommitMembership } from './merged-mr-commit-membership'
 import { isStaleCompletedImplicitMR } from './completed-mr-visibility'
 import {
@@ -165,6 +160,10 @@ function mayMeanProjectAccessChanged(error: unknown): boolean {
   )
 }
 
+function isNotFound(error: unknown): boolean {
+  return classifyGlabError(glabErrorText(error)).type === 'not_found'
+}
+
 async function fetchMergeRequest(lookup: BranchMergeRequestLookup, iid: number) {
   const { repoPath, projectRef, connectionId, localGitOptions } = lookup
   const { stdout } = await glabExecFileAsync(
@@ -186,11 +185,8 @@ async function fetchMergeRequest(lookup: BranchMergeRequestLookup, iid: number) 
   return { raw, info: { ...mapMRInfo(raw, pipelineStatus), projectRef } }
 }
 
-function inForkParent(
-  lookup: BranchMergeRequestLookup,
-  parent: ForkParent
-): BranchMergeRequestLookup {
-  return { ...lookup, projectRef: { host: lookup.projectRef.host, path: parent.path } }
+function inForkParent(lookup: BranchMergeRequestLookup, path: string): BranchMergeRequestLookup {
+  return { ...lookup, projectRef: { host: lookup.projectRef.host, path } }
 }
 
 /** Compare and rebase put a review's base on origin's remote, where a parent's branch may be stale. */
@@ -203,46 +199,24 @@ async function findLinkedMergeRequest(
   lookup: BranchMergeRequestLookup,
   iid: number
 ): Promise<MRInfo> {
-  const { repoPath, projectRef, connectionId, localGitOptions, options } = lookup
-  const answerKey = `!${iid}`
-  const readInParent = async (parent: ForkParent): Promise<MRInfo | null> => {
-    try {
-      const parentLookup = inForkParent(lookup, parent)
-      const { info } = await fetchMergeRequest(parentLookup, iid)
-      parent.answered.set(answerKey, true)
-      return withholdParentBase(parentLookup, info)
-    } catch {
-      parent.answered.delete(answerKey)
-      return null
-    }
-  }
-  const known = options.userRefresh
-    ? undefined
-    : peekForkParent(repoPath, projectRef, connectionId, localGitOptions)
-  const remembered = known?.answered.get(answerKey) ? await readInParent(known) : null
-  if (remembered) {
-    return remembered
-  }
   try {
     return (await fetchMergeRequest(lookup, iid)).info
   } catch (error) {
-    if (classifyGlabError(glabErrorText(error)).type !== 'not_found') {
+    if (!isNotFound(error)) {
       throw error
     }
-    const parent = await readReviewProjectIdentity(
+    const { repoPath, projectRef, connectionId, localGitOptions } = lookup
+    const { parentPath } = await readReviewProjectIdentity(
       repoPath,
       projectRef,
       connectionId,
       localGitOptions
-    ).then(
-      (identity) => identity.parent,
-      () => undefined
     )
-    const inParent = parent && (await readInParent(parent))
-    if (!inParent) {
+    if (!parentPath) {
       throw error
     }
-    return inParent
+    const parentLookup = inForkParent(lookup, parentPath)
+    return withholdParentBase(parentLookup, (await fetchMergeRequest(parentLookup, iid)).info)
   }
 }
 
@@ -272,16 +246,9 @@ async function findMergeRequestOfBranch(lookup: BranchMergeRequestLookup): Promi
         readSourceProject(urls, isRetry)
       )
     try {
-      const { forkParent } = sourceProject
-      return forkParent
-        ? await findInForkOrParent(lookup, forkParent, discover)
-        : await findInProject(lookup, discover)
+      return await findInOriginOrParent(lookup, sourceProject.forkParentPath, discover)
     } catch (error) {
-      if (
-        isRetry ||
-        error instanceof ForkParentUnavailableError ||
-        classifyGlabError(glabErrorText(error)).type !== 'not_found'
-      ) {
+      if (isRetry || !isNotFound(error)) {
         throw error
       }
       forgetReviewProjectIdentity(repoPath, sourceProject.project, connectionId, localGitOptions)
@@ -290,57 +257,24 @@ async function findMergeRequestOfBranch(lookup: BranchMergeRequestLookup): Promi
   return null
 }
 
-type DiscoverReview = (target: BranchMergeRequestLookup) => Promise<GitLabBranchReview | null>
-
-/** Origin has no merge request to show and its parent could not be read, so neither is confirmed. */
-class ForkParentUnavailableError extends Error {}
-
-async function findInProject(
+/** Asks the parent of a fork only when origin has no open merge request; a failed read of either is thrown. */
+async function findInOriginOrParent(
   lookup: BranchMergeRequestLookup,
-  discover: DiscoverReview
+  parentPath: string | undefined,
+  discover: (target: BranchMergeRequestLookup) => Promise<GitLabBranchReview | null>
 ): Promise<MRInfo | null> {
-  const candidate = await discover(lookup)
-  return candidate && (await readVisibleMergeRequest(lookup, candidate))
-}
-
-/** An open merge request in the fork wins; otherwise the parent is asked, and the fork's completed one is kept. */
-async function findInForkOrParent(
-  lookup: BranchMergeRequestLookup,
-  parent: ForkParent,
-  discover: DiscoverReview
-): Promise<MRInfo | null> {
-  const { branchName } = lookup
-  let parentAnswer: Promise<{ review: MRInfo | null; error: unknown }> | undefined
-  const askParent = () =>
-    (parentAnswer ??= findInProject(inForkParent(lookup, parent), discover).then(
-      (review) => ({ review, error: null }),
-      (error: unknown) => ({ review: null, error })
-    ))
-  if (parent.answered.get(branchName)) {
-    const { review } = await askParent()
-    if (review) {
-      return review
-    }
-    parent.answered.delete(branchName)
+  const own = await discover(lookup)
+  const readOwn = async () => own && (await readVisibleMergeRequest(lookup, own))
+  if (!parentPath || (own && isActiveGitLabReview(own))) {
+    return readOwn()
   }
-  const candidate = await discover(lookup)
-  const own = candidate && (await readVisibleMergeRequest(lookup, candidate))
-  if (own && (isActiveGitLabReview(candidate) || parent.answered.get(branchName) === false)) {
-    return own
-  }
-  const { review, error } = await askParent()
-  if (review && (!own || (review.state !== 'closed' && review.state !== 'merged'))) {
-    parent.answered.set(branchName, true)
-    return review
-  }
-  if (own) {
-    parent.answered.set(branchName, false)
-    return own
-  }
-  if (error) {
-    throw new ForkParentUnavailableError(glabErrorText(error), { cause: error })
-  }
-  return null
+  const parentLookup = inForkParent(lookup, parentPath)
+  const inParent = await discover(parentLookup)
+  const readInParent = async () =>
+    inParent && (await readVisibleMergeRequest(parentLookup, inParent))
+  return inParent && isActiveGitLabReview(inParent)
+    ? readInParent()
+    : ((await readOwn()) ?? (await readInParent()))
 }
 
 /** Looks under the branch's push name, then under the differently named branch it tracks. */

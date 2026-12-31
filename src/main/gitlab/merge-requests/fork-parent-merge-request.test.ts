@@ -102,36 +102,39 @@ it('shows an open merge request inside the fork without asking the parent', asyn
   })
 })
 
-it('finds the merge request into the parent, withholds its base and asks the parent first next time', async () => {
-  reviews = [{ project: 'team/orca', iid: 7, state: 'opened' }]
+it('finds the open merge request into the parent and withholds its base', async () => {
+  reviews = [
+    { project: 'me/orca', iid: 3, state: 'closed' },
+    { project: 'team/orca', iid: 7, state: 'opened' }
+  ]
   expect(await look()).toEqual({
     found: 'team/orca !7 base withheld',
     asked: ['me/orca', 'me/orca list', 'team/orca list', 'team/orca !7']
   })
-  expect(await look()).toEqual({
-    found: 'team/orca !7 base withheld',
-    asked: ['team/orca list', 'team/orca !7']
-  })
+  reviews = [
+    { project: 'me/orca', iid: 4, state: 'opened' },
+    { project: 'team/orca', iid: 7, state: 'opened' }
+  ]
+  expect((await look()).found).toBe('me/orca !4 base release')
 })
 
-it('does not report a confirmed absence while the parent cannot be read', async () => {
+it('reports a parent that cannot be read unless the fork has an open merge request', async () => {
   unreadable = 'team/orca'
   expect((await look()).found).toBe('unavailable')
   reviews = [{ project: 'me/orca', iid: 3, state: 'closed' }]
+  expect((await look()).found).toBe('unavailable')
+  reviews = [{ project: 'me/orca', iid: 3, state: 'opened' }]
   expect((await look()).found).toBe('me/orca !3 base release')
-  expect(await look()).toEqual({
-    found: 'me/orca !3 base release',
-    asked: ['me/orca list', 'me/orca !3']
-  })
 })
 
 it('reads a linked number from the parent only when the fork has no such number', async () => {
-  reviews = [{ project: 'team/orca', iid: 7, state: 'opened' }]
+  reviews = [
+    { project: 'team/orca', iid: 7, state: 'opened' },
+    { project: 'me/orca', iid: 8, state: 'opened' }
+  ]
   expect(await look(7)).toEqual({
     found: 'team/orca !7 base withheld',
     asked: ['me/orca !7', 'me/orca', 'team/orca !7']
   })
-  expect(await look(7)).toEqual({ found: 'team/orca !7 base withheld', asked: ['team/orca !7'] })
-  reviews.push({ project: 'me/orca', iid: 8, state: 'opened' })
   expect(await look(8)).toEqual({ found: 'me/orca !8 base release', asked: ['me/orca !8'] })
 })

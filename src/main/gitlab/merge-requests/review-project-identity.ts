@@ -11,12 +11,7 @@ import type { LocalGitExecOptions } from '../projects/gitlab-known-host-probe'
 import { encodedProject } from '../projects/project-path-encoding'
 import { type ProjectRef, normalizeGitLabHost } from '../projects/project-ref-parser'
 
-export type ForkParent = {
-  path: string
-  /** Per branch or linked number: true asks the parent first, false keeps the fork's completed review. */
-  answered: Map<string, boolean>
-}
-type ProjectIdentity = { id: number; path: string; sshUrl?: string; parent?: ForkParent }
+type ProjectIdentity = { id: number; path: string; sshUrl?: string; parentPath?: string }
 type CachedIdentity = { value: ProjectIdentity; expiresAt: number; configSignature?: string }
 const identities = new Map<string, CachedIdentity>()
 const pending: CoalescedProbes<ProjectIdentity> = new Map()
@@ -44,28 +39,6 @@ export function forgetReviewProjectIdentity(
   const key = identityKey(repoPath, project, connectionId, options)
   identities.delete(key)
   pending.delete(key)
-}
-
-/** The parent of a fork read within the last five minutes; never asks GitLab. */
-export function peekForkParent(
-  repoPath: string,
-  project: ProjectRef,
-  connectionId: string | null | undefined,
-  options: LocalGitExecOptions
-): ForkParent | undefined {
-  const cached = identities.get(identityKey(repoPath, project, connectionId, options))
-  return cached && cached.expiresAt > Date.now() ? cached.value.parent : undefined
-}
-
-function parseForkParent(data: object): ForkParent | undefined {
-  const parent = 'forked_from_project' in data ? data.forked_from_project : null
-  return parent &&
-    typeof parent === 'object' &&
-    'path_with_namespace' in parent &&
-    typeof parent.path_with_namespace === 'string' &&
-    parent.path_with_namespace
-    ? { path: parent.path_with_namespace, answered: new Map() }
-    : undefined
 }
 
 export async function readReviewProjectIdentity(
@@ -111,9 +84,15 @@ export async function readReviewProjectIdentity(
       if ('ssh_url_to_repo' in data && typeof data.ssh_url_to_repo === 'string') {
         value.sshUrl = data.ssh_url_to_repo
       }
-      const parent = parseForkParent(data)
-      if (parent) {
-        value.parent = parent
+      const parent = 'forked_from_project' in data ? data.forked_from_project : null
+      if (
+        parent &&
+        typeof parent === 'object' &&
+        'path_with_namespace' in parent &&
+        typeof parent.path_with_namespace === 'string' &&
+        parent.path_with_namespace
+      ) {
+        value.parentPath = parent.path_with_namespace
       }
       if (ownsKey()) {
         identities.set(key, {

@@ -2,7 +2,7 @@ import type { GitReviewBranchSource } from '#shared/git/remotes/git-review-branc
 import { parseRemoteProjectRefCandidate, normalizeGitLabHost } from '../projects/project-ref-parser'
 import { isUnresolvedSshHostAlias } from '#shared/git/remotes/git-remote-host-alias'
 import { resolveSshRemoteEndpoint } from '../../git/remotes/ssh-alias-remote'
-import { readReviewProjectIdentity, type ForkParent } from './review-project-identity'
+import { readReviewProjectIdentity } from './review-project-identity'
 import { resolveGitLabRemoteProjectPath } from '../projects/glab-remote-web-origin'
 import {
   getGlabHostsForSshHost,
@@ -21,7 +21,7 @@ type ReviewSourceProject = {
   project: ProjectRef
   id: number
   /** Set when the source is the target project itself and that is a fork. */
-  forkParent?: ForkParent
+  forkParentPath?: string
 }
 
 export async function resolveReviewSourceProject(args: {
@@ -111,7 +111,7 @@ export async function resolveReviewSourceProject(args: {
     }
     source ??= { project: { ...project, path: identity.path }, id: identity.id }
     if (project.path === args.target.path) {
-      source.forkParent = identity.parent
+      source.forkParentPath = identity.parentPath
     }
   }
   if (!source) {
