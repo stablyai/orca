@@ -1,5 +1,6 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react'
 import { useActiveWorktree } from '@/store/workspaces/selection/use-selected-worktree'
+import { BoundedMap } from '#shared/collections/bounded-map'
 import type { GitLabProjectRef } from '#shared/gitlab/gitlab-types'
 import type { PRCheckDetail, PRCheckRunDetails } from '#shared/github/checks/check-types'
 import type { GitHubRepositoryIdentity } from '#shared/github/repositories/repository-identity'
@@ -39,6 +40,14 @@ export type ChecksListProps = {
 export type CheckDetailsReadOptions = { wakeWslDistro?: boolean }
 
 const USER_CHECK_DETAILS_READ: CheckDetailsReadOptions = { wakeWslDistro: true }
+
+// Only remember explicit collapses across sidebar remounts.
+const collapsedFailures = new BoundedMap<string, true>({ maxEntries: 128 })
+
+function collapseKey(row: CheckRow): string {
+  // A folder card can reuse its context and a status URL across commits.
+  return JSON.stringify([row.key, row.check.observedHeadSha])
+}
 
 export function useChecksListState({
   checks,
@@ -95,10 +104,14 @@ export function useChecksListState({
       setDetailsByCheckKey(nextDetails)
     }
     // An empty list may still be loading, so it does not use up the one auto-expand.
-    const autoExpandKey =
+    const firstFailure =
       openFirstFailure &&
       (reconciledFor?.contextKey !== checkDetailsContextKey || reconciledFor.rows.length === 0)
-        ? rows.find((row) => isFailedCheck(row.check))?.key
+        ? rows.find((row) => isFailedCheck(row.check))
+        : undefined
+    const autoExpandKey =
+      firstFailure && !collapsedFailures.has(collapseKey(firstFailure))
+        ? firstFailure.key
         : undefined
     const nextExpanded = reconcileExpandedCheckKeys(expandedCheckKeys, rows, autoExpandKey)
     if (nextExpanded !== expandedCheckKeys) {
@@ -307,10 +320,15 @@ export function useChecksListState({
         return next
       })
       if (willExpand) {
+        if (openFirstFailure) {
+          collapsedFailures.delete(collapseKey(row))
+        }
         requestCheckDetails(row, USER_CHECK_DETAILS_READ)
+      } else if (openFirstFailure && isFailedCheck(row.check)) {
+        collapsedFailures.set(collapseKey(row), true)
       }
     },
-    [expandedCheckKeys, requestCheckDetails]
+    [expandedCheckKeys, openFirstFailure, requestCheckDetails]
   )
   // Retry is the user's own act; auto-expand on render is not.
   const retryCheckDetails = useCallback(
