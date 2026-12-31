@@ -10,11 +10,11 @@ import type { SshExecOptions } from '../../connection/ssh-exec-options'
 import { isSshSessionLimitError } from '../../connection/ssh-session-limit-error'
 
 /** Below OpenSSH's default 10, leaving each side connection room for its own short execs. */
-export const RELAY_CHANNELS_PER_SIDE_CONNECTION = 8
+const RELAY_CHANNELS_PER_SIDE_CONNECTION = 8
 /** Fallback onto the target's connection keeps 4 of the default 10 for its own work. */
-export const RELAY_CHANNELS_ON_PRIMARY = 6
+const RELAY_CHANNELS_ON_PRIMARY = 6
 
-export const LEGACY_RELAY_CHANNEL_BUDGET_EXHAUSTED = 'legacy_relay_channel_budget_exhausted'
+const LEGACY_RELAY_CHANNEL_BUDGET_EXHAUSTED = 'legacy_relay_channel_budget_exhausted'
 
 type Side = {
   conn: SshConnection
@@ -25,13 +25,13 @@ type Side = {
   failed: boolean
 }
 
-export type LegacyRelayBridgeConnections = {
+type LegacyRelayBridgeConnections = {
   open: (command: string, options?: SshExecOptions) => Promise<ClientChannel>
   /** Close side connections; relay daemons and their shells keep running. */
   dispose: () => void
 }
 
-export function createLegacyRelayBridgeConnections(deps: {
+function createLegacyRelayBridgeConnections(deps: {
   primary: () => SshConnection | null
   /** Tests swap the connection; production signs in like the target without ever prompting. */
   createSide?: (primary: SshConnection) => SshConnection

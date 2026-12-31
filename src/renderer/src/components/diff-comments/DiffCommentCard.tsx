@@ -15,6 +15,8 @@ import {
   useUnsentReviewText
 } from '@/lib/source-control/review/comments/use-unsent-review-text'
 import { takeInterruptedNoteEditCaret, trackNoteEditFocus } from './note-edit-focus'
+import CommentMarkdown from '@/components/comment-markdown/CommentMarkdown'
+import { gitHubEmojiMarkdown } from '@/components/github/github-emoji-shortcodes'
 
 // Render note cards in per-zone React roots; keep persisted DiffComment names while UI says Note to distinguish PR review comments.
 
@@ -27,9 +29,11 @@ type Props = {
   quote?: string
   body: string
   sentAt?: number
+  /** Set on GitHub review comments, whose body is Markdown; a note is plain text. */
   author?: string
   postedAt?: string
   url?: string
+  bodyImageUrls?: Record<string, string>
   onDelete?: () => void
   // Monaco zones do not auto-measure; notify the decorator when wrapping/growth needs a new heightInPx.
   onContentResize?: () => void
@@ -56,6 +60,7 @@ export function DiffCommentCard({
   author,
   postedAt,
   url,
+  bodyImageUrls,
   onDelete,
   onContentResize,
   observeRenderedSize,
@@ -66,7 +71,6 @@ export function DiffCommentCard({
   // Zone cards live in separate React roots, so subscribe directly to language changes.
   useUiLanguageRevision()
   const [startedEdit, setStartedEdit] = useState(false)
-  const editTextKey = `note-edit:${editKey}`
   const {
     body: unsentEdit,
     edited,
@@ -74,7 +78,7 @@ export function DiffCommentCard({
     setBody: setUnsentEdit,
     send,
     discard: discardEdit
-  } = useUnsentReviewText(editTextKey)
+  } = useUnsentReviewText(editKey)
   const editing = startedEdit || edited
   const draft = edited ? unsentEdit : body
   const cardRef = useRef<HTMLDivElement | null>(null)
@@ -173,11 +177,11 @@ export function DiffCommentCard({
     return () => {
       stopTracking()
       // Saved, cancelled or unchanged: no edit is left to come back to.
-      if (!hasUnsentReviewText(editTextKey)) {
+      if (!hasUnsentReviewText(editKey)) {
         takeInterruptedNoteEditCaret(editKey)
       }
     }
-  }, [editKey, editTextKey, editing, settleRestoredEdit])
+  }, [editKey, editing, settleRestoredEdit])
 
   const handleCancel = (): void => {
     setStartedEdit(false)
@@ -368,8 +372,16 @@ export function DiffCommentCard({
               </Button>
             </div>
           </div>
-        ) : (
+        ) : author === undefined ? (
           <div className="orca-diff-comment-body">{body}</div>
+        ) : (
+          <CommentMarkdown
+            content={body}
+            bodyImageUrls={bodyImageUrls}
+            variant="document"
+            extension={gitHubEmojiMarkdown}
+            className="min-w-0 max-w-full overflow-hidden break-words text-[13px] leading-relaxed [&_a]:break-all [&_code]:break-words [&_pre]:max-w-full"
+          />
         )}
       </div>
     </div>

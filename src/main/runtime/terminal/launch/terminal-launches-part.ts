@@ -61,7 +61,12 @@ export class TerminalLaunchesPart implements TerminalLaunches {
     const { host, records, catalog, ptyHost, agents, startupPrompts } = deps
     this.paneRestartCommands = new PaneRestartCommands({
       getStore: () => host.store,
-      getSavedRecord: (pty) => this.savedRecordOf(records.paneOfPty(pty).paneKey),
+      // The PTY's own workspace: finding it by pane walks every saved tab.
+      getSavedRecord: (pty) => this.savedRecordIn(pty.worktreeId, records.paneOfPty(pty).paneKey),
+      getStatusRows: (pty) => {
+        const { paneKey } = records.paneOfPty(pty)
+        return paneKey ? agents.getAgentStatusRowsForPane(paneKey) : []
+      },
       resolveLaunchScope: (...scope) => catalog.resolveTerminalWorkspaceLaunchScope(...scope),
       resolveResumeCommand: (...resume) => this.resolveMobileSessionResumeCommand(...resume),
       resolveFreshCommand: (workspace, agent) =>
@@ -150,7 +155,7 @@ export class TerminalLaunchesPart implements TerminalLaunches {
     ) {
       const worktreeId = this.deps.records.handles.get(split.handle)?.worktreeId
       if (worktreeId) {
-        this.deps.window.notifier?.terminalSplitEqualized?.(worktreeId, split.tabId)
+        this.deps.window.notifier?.terminalSplitEqualized(worktreeId, split.tabId)
       }
     }
     this.deps.agents.terminalActivity.noteSplit(split)
@@ -285,10 +290,15 @@ export class TerminalLaunchesPart implements TerminalLaunches {
 
   private savedRecordOf(paneKey: string | null): SleepingAgentSessionRecord | undefined {
     const worktreeId = paneKey && this.deps.records.getTerminalWorktreeIdForPaneKey(paneKey)
-    return worktreeId
-      ? this.deps.sessions.getWorkspaceSessionForWorktree(worktreeId)
-          ?.sleepingAgentSessionsByPaneKey?.[paneKey]
-      : undefined
+    return worktreeId ? this.savedRecordIn(worktreeId, paneKey) : undefined
+  }
+
+  private savedRecordIn(
+    worktreeId: string,
+    paneKey: string | null
+  ): SleepingAgentSessionRecord | undefined {
+    const session = paneKey && this.deps.sessions.getWorkspaceSessionForWorktree(worktreeId)
+    return session ? session.sleepingAgentSessionsByPaneKey?.[paneKey] : undefined
   }
 
   /** The launch statement for a pane whose PTY the caller already resolved. */

@@ -1,9 +1,9 @@
 import {
   hasFeatureInteraction,
   type FeatureInteractionState
-} from '../../../../../shared/feature-education/interactions/feature-interactions'
+} from '#shared/feature-education/interactions/feature-interactions'
 
-export type FloatingWorkspaceTourInteractionSnapshot = {
+type FloatingWorkspaceTourInteractionSnapshot = {
   wasPreviouslyInteracted?: boolean
   persisted?: Promise<void>
   recordFeatureInteractionForTour: boolean

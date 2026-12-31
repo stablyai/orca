@@ -7,7 +7,7 @@ import {
 } from './markdown-escaping'
 
 /** Holds how the source spelled a `<`, `>` or `&` as a reference. Written bare, it could start HTML, a comment, an autolink, a quote or another reference. */
-export const SPELLED_ANGLE_ATTRIBUTE = 'data-spelled-angle'
+const SPELLED_ANGLE_ATTRIBUTE = 'data-spelled-angle'
 
 const ANGLE_REFERENCE = /&(?:lt|gt|#0*6[02]|#x0*3[ce]);/gi
 

@@ -13,8 +13,10 @@ import { ATTEMPT_OBSERVATION_FACT_COLUMN_LIST } from '../row-column-lists'
 export type WorkerAttentionFacts = {
   outcome: AttemptProjectedOutcome
   pendingInput: boolean
+  pendingInputSequence?: number
   pendingGuidance: boolean
   pendingApproval: boolean
+  pendingApprovalSequence?: number
   terminationReason: TerminalExitCause['kind'] | null
   isRoot: boolean
   workerState: WorkerDispatchState | null
@@ -40,8 +42,8 @@ type WorkerAttentionRow = {
   resource_id: string | null
   host_scope: string | null
   release_state: string | null
-  pending_input: number
-  pending_approval: number
+  pending_input: number | null
+  pending_approval: number | null
   pending_guidance: number
   active_sibling: number
 }
@@ -76,13 +78,15 @@ export function readWorkerAttentionInputs(
               ${NEVER_ATTACHED_SQL} AS never_attached,
               t.parent_id AS parent_task_id,
               r.id AS resource_id, r.host_scope, r.release_state,
-              EXISTS (
-                SELECT 1 FROM question_threads q
+              (
+                SELECT q.rowid FROM question_threads q
                  WHERE q.dispatch_id = d.id AND q.status = 'pending'
+                 ORDER BY q.rowid DESC LIMIT 1
               ) AS pending_input,
-              EXISTS (
-                SELECT 1 FROM decision_gates g
+              (
+                SELECT g.rowid FROM decision_gates g
                  WHERE g.task_id = d.task_id AND g.status = 'pending'
+                 ORDER BY g.rowid DESC LIMIT 1
               ) AS pending_approval,
               EXISTS (
                 SELECT 1 FROM messages m
@@ -143,9 +147,11 @@ export function projectWorkerAttentionInput(
       activeSibling: row.active_sibling === 1,
       authorityNow: { home: authorityNow }
     }).taskOutcome,
-    pendingInput: row.pending_input === 1,
+    pendingInput: row.pending_input !== null,
+    ...(row.pending_input !== null && { pendingInputSequence: row.pending_input }),
     pendingGuidance: row.pending_guidance === 1,
-    pendingApproval: row.pending_approval === 1,
+    pendingApproval: row.pending_approval !== null,
+    ...(row.pending_approval !== null && { pendingApprovalSequence: row.pending_approval }),
     terminationReason: row.termination_reason,
     isRoot: row.parent_task_id === null,
     workerState: row.worker_state,

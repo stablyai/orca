@@ -1,3 +1,4 @@
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import { EventEmitter } from 'node:events'
 import { vi } from 'vitest'
 import type { OrcaRuntimeService } from '../../../runtime/orca-runtime'
@@ -13,8 +14,10 @@ import { wirePtyIpcSession } from './wire-session'
 import { installPtyWriteIpcHandlers } from '../ipc/write'
 import { installPtyResizeVisibilityIpc } from '../ipc/resize-visibility'
 import { installPtySerializeBufferIpc } from '../ipc/serialize-buffer'
-import { installPtyIpc } from '../register-handlers'
-import { setLocalPtyProvider } from '../../../providers/pty/registry'
+import { disposePtyIpc, installPtyIpc } from '../register-handlers'
+import { getLocalPtyProvider, setLocalPtyProvider } from '../../../providers/pty/registry'
+import { ptyOwnership } from '../../../providers/pty/ownership-state'
+import { disposeActivePtyWindowHolders } from './pty-window-holder'
 
 let nextWebContentsId = 100
 
@@ -146,6 +149,13 @@ export function createFakeProvider() {
       writes.push({ id, data })
       return true
     }),
+    writeWithSettlement: vi.fn((id: string, data: string) => {
+      if (state.refuseWrites) {
+        return { outcome: 'refused' as const, reason: 'not_found' as const }
+      }
+      writes.push({ id, data })
+      return { outcome: 'accepted' as const }
+    }),
     resize: vi.fn((id: string, cols: number, rows: number) => {
       resizes.push({ id, cols, rows })
     }),
@@ -249,4 +259,47 @@ export function setupInstalledPtyHarness(windows: FakeWindow[]) {
   setLocalPtyProvider(fakeProvider.provider)
   const session = installPtyIpc()
   return { ipc, session, fakeProvider }
+}
+
+export function setupDriverWriteHarness(ptyId: string, initial: 'desktop' | 'mobile' = 'mobile') {
+  const prevProvider = getLocalPtyProvider()
+  let driver = initial
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test runtime stub implements only the terminal input hooks used by writePtyInput.
+  const runtime = {
+    parts: {
+      records: { terminalRunFacts: { recordInput: () => {} } },
+      agents: { claimStartupDialogChoice: () => true },
+      output: { observeClaudeTerminalEvidence: () => {} },
+      views: { getDriver: () => ({ kind: driver }), noteRemoteDesktopHostInput: () => {} }
+    }
+  } as unknown as OrcaRuntimeService
+  const harness = setupHarness([], { runtime })
+  ptyOwnership.set(ptyId, LOCAL_EXECUTION_HOST_ID)
+  const admission = {
+    type: 'client' as const,
+    incarnation: 'one',
+    document: {
+      id: crypto.randomUUID(),
+      role: 'main' as const,
+      kind: 'main' as const,
+      windowId: 1,
+      webContentsId: 1,
+      windowKey: 'main',
+      trust: 'full' as const
+    }
+  }
+  return {
+    ...harness,
+    admission,
+    setDriver: (next: 'desktop' | 'mobile') => {
+      driver = next
+    },
+    cleanup: () => {
+      disposePtyIpc()
+      disposeActivePtyWindowHolders()
+      ptyOwnership.delete(ptyId)
+      setLocalPtyProvider(prevProvider)
+      setPtyHostBindings({})
+    }
+  }
 }

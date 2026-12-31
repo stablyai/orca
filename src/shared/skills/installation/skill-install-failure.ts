@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
 
-export const SkillInstallFailureCategorySchema = lazyZodSchema(() =>
+const SkillInstallFailureCategorySchema = lazyZodSchema(() =>
   z.enum([
     'admission',
     'transport',
@@ -78,11 +78,7 @@ export function classifySkillInstallFailureCode(code: string): SkillInstallFailu
   ) {
     return { category: 'transport', code, retryable: retryableCode(code) }
   }
-  if (
-    code.includes('update-required') ||
-    code.includes('unsupported') ||
-    code.includes('remote-download-unavailable')
-  ) {
+  if (code.includes('unsupported')) {
     return { category: 'compatibility', code, retryable: false }
   }
   if (

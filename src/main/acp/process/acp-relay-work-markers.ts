@@ -185,15 +185,22 @@ export function acpRelayWorkMarkers(agent: string, envGrant = false): ProviderRe
 /** Work only the agent knows of; nothing ends it, so its agent is never idle-stopped while kept. */
 export const ACP_UNKNOWN_WORK = 'unknown'
 
+/** Open tool-call subagents retained across detach so reattach keeps them non-stoppable. */
+export const ACP_NON_STOPPABLE_SUBAGENT_WORK = 'subagent-tool'
+
 /** The background tasks and subagents a chat holds open at detach, keyed as the markers key them. */
 export function acpRelayOpenWork(open: {
   tasks: readonly string[]
   wakeTasks?: readonly string[]
   subagents: readonly string[]
+  nonStoppableSubagents?: readonly string[]
 }): Record<string, string[][]> {
   return {
     task: open.tasks.map((id) => [id]),
     ...(open.wakeTasks?.length ? { [ACP_WAKE_TASK_WORK]: open.wakeTasks.map((id) => [id]) } : {}),
-    subagent: open.subagents.map((id) => [id])
+    subagent: open.subagents.map((id) => [id]),
+    ...(open.nonStoppableSubagents?.length
+      ? { [ACP_NON_STOPPABLE_SUBAGENT_WORK]: open.nonStoppableSubagents.map((id) => [id]) }
+      : {})
   }
 }

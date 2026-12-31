@@ -81,3 +81,25 @@ it('refuses a second Restart on the newly bound process before create returns', 
   finish()
   expect((await runtime.parts.mobileTerminals.settledPaneForAttach(pane)).ptyId).toBeUndefined()
 })
+
+// Without the exit status, viewing the new tab runs the pane's startup command again.
+it('keeps a finished pane exited when it moves to its own tab', async () => {
+  const { runtime } = await setupMainOwnedWorkspace({ split: true })
+  runtime.parts.records.paneStarts.noteExited(`${TAB_ID}:${LEAF_B}`, 1, PTY_B)
+  const detached = await runtime.parts.layout.applyLayoutCommand({
+    type: 'movePaneToNewTab',
+    workspace: WORKTREE_ID,
+    tabId: TAB_ID,
+    leafId: LEAF_B,
+    windowDetach: { ptyId: PTY_B }
+  })
+  if (!detached.ok || !detached.result.tabId) {
+    throw new Error('missing destination tab')
+  }
+  const moved = { worktreeId: WORKTREE_ID, tabId: detached.result.tabId, leafId: LEAF_B }
+  expect(await runtime.parts.mobileTerminals.settledPaneForAttach(moved)).toMatchObject({
+    ptyId: PTY_B,
+    consumed: true,
+    start: { status: 'exited', exitCode: 1 }
+  })
+})

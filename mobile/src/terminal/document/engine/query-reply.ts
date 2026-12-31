@@ -1,4 +1,4 @@
-import { installProgramStatusQueryResponder } from '../../../../../src/shared/program-status/query-responder'
+import { installProgramStatusQueryResponder } from '#shared/program-status/query-responder'
 import { enqueueWriteBoundary } from './write-queue'
 import { notify } from '../host-bridge/host-notify'
 import type { TerminalDocumentScope } from '../document-scope'
@@ -7,7 +7,7 @@ import type {
   TerminalDocumentTerminal
 } from '../document-terminal-shape'
 
-export type QueryReplyTerminal = {
+type QueryReplyTerminal = {
   attachCustomKeyEventHandler: (handler: () => boolean) => void
   textarea?: {
     readOnly: boolean
@@ -25,13 +25,13 @@ export function resumeTerminalDataReplyAuthority(scope: TerminalDocumentScope) {
   scope.terminalDataRepliesEnabled = true
 }
 
-export function forwardTerminalDataReply(scope: TerminalDocumentScope, data: string) {
+function forwardTerminalDataReply(scope: TerminalDocumentScope, data: string) {
   if (scope.terminalDataRepliesEnabled) {
     notify(scope, { type: 'terminal-data', bytes: data })
   }
 }
 
-export function enqueueTerminalDataReplyBoundary(scope: TerminalDocumentScope, gen: number) {
+function enqueueTerminalDataReplyBoundary(scope: TerminalDocumentScope, gen: number) {
   enqueueWriteBoundary(scope, function () {
     if (gen === scope.terminalGeneration) {
       scope.terminalDataRepliesEnabled = true

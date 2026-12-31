@@ -3,9 +3,9 @@ import { Activity, ChevronDown, MoreHorizontal } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
-import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
-import { formatAgentTypeLabel } from '../../../../../../shared/agent-status/presentation/agent-type-label'
-import { agentRowDisplayDotState } from '../../../../../../shared/agent-row-dot-state'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import { formatAgentTypeLabel } from '#shared/agent-status/presentation/agent-type-label'
+import { agentRowDisplayDotState } from '#shared/agent-row-dot-state'
 import { resolveRowProgramStatus } from '@/lib/program-status/agent-row-presentation'
 import { buildAgentRowLineageTree } from '@/lib/agent-status/presentation/agent-row-lineage-model'
 import type { DashboardAgentRow } from '@/lib/agent-status/presentation/dashboard-agent-row'
@@ -240,7 +240,11 @@ function hasMultipleDotStates(dotStates: readonly AgentDotState[]): boolean {
 const MONITORING_LOGO_CUTOUT_CLASS =
   'mask-[radial-gradient(circle_at_11px_11px,transparent_5px,#000_5.5px)]'
 
-function MarkBadgeGlyph({ badge }: { badge: Exclude<MarkBadgeKind, null> }): React.JSX.Element {
+export function MarkBadgeGlyph({
+  badge
+}: {
+  badge: Exclude<MarkBadgeKind, null>
+}): React.JSX.Element {
   if (badge === 'monitoring') {
     return (
       <Activity

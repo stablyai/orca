@@ -14,7 +14,7 @@ import {
 } from './tab-group-panel-split-target'
 
 /** Marks a tab strip's horizontal scroller, whose box is the only part of the strip a user can see. */
-export const TAB_STRIP_SCROLLER_ATTRIBUTE = 'data-tab-strip-scroller'
+const TAB_STRIP_SCROLLER_ATTRIBUTE = 'data-tab-strip-scroller'
 
 function intersectRects(a: ClientRect, b: ClientRect): ClientRect | null {
   const left = Math.max(a.left, b.left)

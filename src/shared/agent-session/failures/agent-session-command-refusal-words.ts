@@ -1,9 +1,22 @@
 // Reuse actionable refusal wording so the row names what to wait for instead of suggesting a retry.
 
 import type { AgentSessionFailureFact } from './agent-session-failure'
-import type { AgentSessionFailureSay } from './agent-session-failure-copy'
+import {
+  AGENT_SESSION_FAILURE_COPY,
+  type AgentSessionFailureSay
+} from './agent-session-failure-copy'
 import type { AgentSessionConversationCommand } from '../conversation-context/agent-session-conversation-command'
 import { joinSentences } from '../../text/sentence-joining'
+
+/** Keep the host's agent name, which a phone or a remote client may not know. */
+export function commandUnavailableText(text: string, say: AgentSessionFailureSay): string {
+  const [prefix, suffix] = AGENT_SESSION_FAILURE_COPY.commandUnavailable.split('{{agent}}')
+  if (!text.startsWith(prefix) || !text.endsWith(suffix)) {
+    return text
+  }
+  const agent = text.slice(prefix.length, -suffix.length)
+  return agent ? say('commandUnavailable', { agent }) : text
+}
 
 type ReasonWords = (
   say: AgentSessionFailureSay,

@@ -35,7 +35,7 @@ import { resolveRemoteCliBrowserScopeSelector } from '../../desktop-browser-brid
 import type { RpcContext } from '../../rpc/core'
 import { resolveBrowserPageReference, type BrowserPageAliasHost } from '../tabs/browser-page-alias'
 
-export type BrowserRpcRoutingHost = {
+type BrowserRpcRoutingHost = {
   readonly key: RuntimeKey
   readonly pages: RuntimeBrowserPageRegistry
   readonly leases: BrowserHostLeaseRegistry
@@ -110,6 +110,10 @@ export class BrowserRpcRouting {
       worktreeSelector
     )
     return resolved ?? page
+  }
+
+  async workspaceIdOf(selector: string): Promise<string> {
+    return (await this.host.resolveWorkspace(selector)).id
   }
 
   routeToClientPages(

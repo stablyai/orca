@@ -3,6 +3,7 @@ import type { PendingCreationRef } from '#shared/sidebar-list/row-types'
 import { getWorktreeHostIdentity } from '#shared/worktree/host-qualified-identity'
 import type { Worktree } from '#shared/worktree/types'
 import type { UnifiedSidebarView } from '#shared/settings/unified-sidebar-view'
+import type { ScopedSnoozes } from '../snooze/closed-snoozes'
 import type { SidebarThread } from '../thread-record'
 import type {
   arrangeThreadListProjects,
@@ -24,7 +25,7 @@ export type ThreadListHeader = ThreadListHeading & {
 type ThreadListLine =
   /** The space above a heading, apart from it so a pinned heading sits flush. */
   | { kind: 'gap'; key: string }
-  | { kind: 'thread'; key: string; thread: SidebarThread; archived: boolean }
+  | { kind: 'thread'; key: string; thread: SidebarThread; archived: boolean; snoozed: boolean }
   | { kind: 'more'; key: string; open: boolean }
   | { kind: 'workspace'; key: string; worktree: Worktree }
   | ({ kind: 'pending'; key: string } & PendingCreationRef)
@@ -50,50 +51,83 @@ export function createThreadListRowsBuilder(
 
 // Opens on request, unlike a project, so its stored key means open.
 export const ARCHIVED_GROUP_KEY = 'threads:archived'
+export const SNOOZED_GROUP_KEY = 'threads:snoozed'
+/** The headings that stand apart from the list. */
+export const isSectionKey = (key: string): boolean =>
+  key === ARCHIVED_GROUP_KEY || key === SNOOZED_GROUP_KEY
 /** Threads without a project have no heading to name their "more" row after. */
 export const NO_PROJECT_MORE_KEY = 'threads:no-project:more'
 /** The folds under which no heading hides a row. */
 export const PROJECTS_OPEN: ReadonlySet<string> = new Set()
-export const EVERY_HEADING_OPEN: ReadonlySet<string> = new Set([ARCHIVED_GROUP_KEY])
+export const EVERY_HEADING_OPEN: ReadonlySet<string> = new Set([
+  ARCHIVED_GROUP_KEY,
+  SNOOZED_GROUP_KEY
+])
 
 const MAX_THREADS = 6
 
 export const workspaceRowKey = (worktree: Worktree) =>
   `workspace:${getWorktreeHostIdentity(worktree)}`
 
+/** Whether the heading stands for another copy of the workspace's project, such as one on C:. */
+export const isUnderAnotherCopy = (
+  heading: Pick<ThreadListHeading, 'repo'> | undefined,
+  { repoId }: Worktree
+): boolean => heading?.repo !== undefined && heading.repo.id !== repoId
+
 /** The first six, and past them any thread with something to say and the one in front. */
 function capThreads(
   threads: readonly SidebarThread[],
-  frontKey: string | undefined
+  frontKey: string | undefined,
+  records: ThreadRecords | undefined
 ): readonly SidebarThread[] {
   if (threads.length <= MAX_THREADS + 1) {
     return threads
   }
   const kept = threads.filter(
-    (thread, index) => index < MAX_THREADS || thread.paneKey === frontKey || threadMark(thread)
+    (thread, index) =>
+      index < MAX_THREADS ||
+      thread.paneKey === frontKey ||
+      threadMark(thread) ||
+      records?.get(thread.paneKey)?.wokeAt !== undefined
   )
   // Hiding a single row saves nothing over the line that says so.
   return threads.length - kept.length < 2 ? threads : kept
 }
 
-/** Done comes last, and is drawn apart from the list. */
-export function splitDoneRows(rows: ThreadListRow[]): {
+/** Snoozed and then Done come last, and are drawn apart from the list. */
+export function splitSectionRows(rows: ThreadListRow[]): {
   listed: ThreadListRow[]
+  snoozed: ThreadListRow[]
   done: ThreadListRow[]
 } {
-  const at = rows.findIndex((row) => row.key === ARCHIVED_GROUP_KEY)
-  return at === -1
-    ? { listed: rows, done: [] }
-    : { listed: rows.slice(0, at), done: rows.slice(at) }
+  const first = rows.findIndex((row) => isSectionKey(row.key))
+  if (first === -1) {
+    return { listed: rows, snoozed: [], done: [] }
+  }
+  let done = first
+  if (rows[first].key === SNOOZED_GROUP_KEY) {
+    done++
+    while (done < rows.length && rows[done].key !== ARCHIVED_GROUP_KEY) {
+      done++
+    }
+  }
+  return {
+    listed: rows.slice(0, first),
+    snoozed: rows.slice(first, done),
+    done: rows.slice(done)
+  }
 }
 
-/** Threads without a project, then the workspace cards' projects and project groups; or the cards'
- *  lanes; then Archived. */
+/** Ungrouped threads precede projects. Snoozed and Done follow the active list in every view. */
 export function buildThreadListRows(
   args: ThreadListContent & {
     archived: readonly SidebarThread[]
+    /** Soonest to wake first. */
+    snoozed: ScopedSnoozes
     records: ThreadRecords
     archivedLabel: string
+    snoozedLabel: string
     groupBy: UnifiedSidebarView['threadGroupBy']
     /** Set while the threads sit under a status or pull request lane. */
     lanes: ThreadListLanes | null
@@ -103,8 +137,10 @@ export function buildThreadListRows(
     /** Ignore `capThreads` so reveal can locate rows behind "Show more". */
     uncapped?: boolean
     frontKey: string | undefined
-    /** The workspace you are in, when it has no thread. */
-    currentWorkspace: Worktree | undefined
+    /** Of the workspaces without a thread, those that get a row of their own. */
+    shownWorkspaces: ReadonlySet<Worktree>
+    /** Offline WSL workspaces that get a row where another copy of their project has the heading. */
+    offlineCopies: readonly Worktree[]
     present?: (row: SidebarThread) => SidebarThread
     live: ReadonlyMap<string, SidebarThread>
     arranged: ReturnType<typeof arrangeThreadListProjects> | null
@@ -112,15 +148,19 @@ export function buildThreadListRows(
 ): ThreadListRow[] {
   const rows: ThreadListRow[] = []
   const { lanes, records } = args
+  const wakes = records.hasWoke === false ? undefined : records
   const current = (row: SidebarThread) => {
     const listed = args.live.get(row.paneKey) ?? row
     return args.present ? args.present(listed) : listed
   }
   let depth = 0
   const addLine = (line: ThreadListLine) => rows.push({ ...line, depth })
-  const addThreads = (threads: readonly SidebarThread[], archived = false): void => {
+  const addThreads = (
+    threads: readonly SidebarThread[],
+    { archived = false, snoozed = false } = {}
+  ): void => {
     for (const thread of threads) {
-      addLine({ kind: 'thread', key: thread.paneKey, thread, archived })
+      addLine({ kind: 'thread', key: thread.paneKey, thread, archived, snoozed })
     }
   }
   const addPending = (creations: readonly PendingCreationRef[] = []): void => {
@@ -128,10 +168,14 @@ export function buildThreadListRows(
       addLine({ kind: 'pending', key: `pending:${creation.creationId}`, ...creation })
     }
   }
-  const addCurrentWorkspace = (workspaces: readonly Worktree[]): void => {
-    const worktree = args.currentWorkspace
-    if (worktree && workspaces.includes(worktree)) {
-      addLine({ kind: 'workspace', key: workspaceRowKey(worktree), worktree })
+  const addWorkspaces = (workspaces: readonly Worktree[], heading?: ThreadListHeading): void => {
+    for (const worktree of workspaces) {
+      if (
+        args.shownWorkspaces.has(worktree) ||
+        (isUnderAnotherCopy(heading, worktree) && args.offlineCopies.includes(worktree))
+      ) {
+        addLine({ kind: 'workspace', key: workspaceRowKey(worktree), worktree })
+      }
     }
   }
   const addHeader = (header: Omit<ThreadListHeader, 'kind'>): void => {
@@ -143,7 +187,7 @@ export function buildThreadListRows(
   }
   const addCappedThreads = (ordered: readonly SidebarThread[], moreKey: string): void => {
     const threads = ordered.map(current)
-    const capped = capThreads(threads, args.frontKey)
+    const capped = capThreads(threads, args.frontKey, wakes)
     const open = Boolean(args.uncapped) || args.opened.has(moreKey)
     addThreads(open ? threads : capped)
     if (threads.length > capped.length) {
@@ -160,14 +204,14 @@ export function buildThreadListRows(
       ...heading,
       folded,
       count: args.groupBy === 'agent-status' ? ordered.length + workspaces.length : undefined,
-      mark: folded && !heading.agentStatus ? worstThreadMark(under.map(current)) : undefined
+      mark: folded && !heading.agentStatus ? worstThreadMark(under.map(current), wakes) : undefined
     })
     if (folded) {
       return false
     }
     addPending(pending)
     addCappedThreads(ordered, `${heading.key}:more`)
-    addCurrentWorkspace(workspaces)
+    addWorkspaces(workspaces, heading)
     return true
   }
 
@@ -179,39 +223,40 @@ export function buildThreadListRows(
     const threadsByLane = groupedBy(threads, (thread) =>
       lanes.keyOf(thread.worktree, current(thread))
     )
-    const { currentWorkspace } = args
-    const currentLane = currentWorkspace && lanes.keyOf(currentWorkspace)
+    const workspacesByLane = groupedBy([...args.shownWorkspaces], (worktree) =>
+      lanes.keyOf(worktree)
+    )
     for (const heading of lanes.headings) {
       const own = threadsByLane.get(heading.key) ?? []
-      const workspaces = currentWorkspace && currentLane === heading.key ? [currentWorkspace] : []
+      const workspaces = workspacesByLane.get(heading.key) ?? []
       if (own.length > 0 || workspaces.length > 0) {
         addGroup(heading, { threads: own, workspaces })
       }
     }
   } else if (!args.arranged) {
     addThreads(threads.map(current))
-    addCurrentWorkspace(args.workspaces)
+    addWorkspaces(args.workspaces)
   } else {
     const { noProject, walk } = args.arranged
     addCappedThreads(noProject.threads, NO_PROJECT_MORE_KEY)
-    addCurrentWorkspace(noProject.workspaces)
+    addWorkspaces(noProject.workspaces)
     walk(addGroup)
   }
-  if (args.archived.length > 0) {
-    const folded = !args.folded.has(ARCHIVED_GROUP_KEY)
-    const count = args.archived.length
-    depth = 0
-    rows.push({
-      kind: 'header',
-      key: ARCHIVED_GROUP_KEY,
-      label: args.archivedLabel,
-      depth,
-      folded,
-      count
-    })
-    if (!folded) {
-      addThreads(sortThreads(args.archived, threadDoneAt(records)), true)
+  /** Whether its threads show. */
+  const addSection = (key: string, label: string, { length: count }: { length: number }) => {
+    if (count === 0) {
+      return false
     }
+    const folded = !args.folded.has(key)
+    depth = 0
+    rows.push({ kind: 'header', key, label, depth, folded, count })
+    return !folded
+  }
+  if (addSection(SNOOZED_GROUP_KEY, args.snoozedLabel, args.snoozed)) {
+    addThreads(args.snoozed.rows(), { snoozed: true })
+  }
+  if (addSection(ARCHIVED_GROUP_KEY, args.archivedLabel, args.archived)) {
+    addThreads(sortThreads(args.archived, threadDoneAt(records)), { archived: true })
   }
   return rows
 }

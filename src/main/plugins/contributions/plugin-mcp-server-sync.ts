@@ -31,7 +31,7 @@ type PluginSource = {
  * version (an update installs before its approval carries over or is asked for) is held, not
  * dropped; a disabled, blocked, uninstalled, revoked or unverified one adds nothing.
  */
-export function pluginMcpServers(service: PluginSource): PluginMcpServers {
+function pluginMcpServers(service: PluginSource): PluginMcpServers {
   const held = new Set<string>()
   const consents = service.options.getPluginConsents()
   const declared = service.getDiscovered().flatMap((plugin) => {

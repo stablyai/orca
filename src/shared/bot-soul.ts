@@ -36,11 +36,25 @@ function paragraphsOf(soul: string): string[] {
 // `#support answers questions.` is a sentence opening with a channel name; `#support bot` is a heading typed without its space.
 const HEADING_ENTRY = /^#(?![\p{Ll}\d]\S*\s.*[.!?\u3002\uff01\uff1f]$)/u
 
-/** The first paragraph that isn't a heading or the starter line, or null when there is none. */
+// \u2022 and \u2013 are the bullets text pasted from a document has; a lead-in may close its emphasis after the colon.
+const LIST_ENTRY = /^(?:[-*+\u2022\u2013]|\d+[.)])\s/
+const LIST_LEAD_IN = /[:\uff1a][*_]*$/
+
+/** The first paragraph that isn't a heading or the starter line, with the list it introduces; null when there is none. */
 export function soulDescription(soul: string): string | null {
+  const entries = paragraphsOf(soul)
   // The starter line keeps the name the bot was created with, so a renamed bot's is matched by shape.
-  return (
-    paragraphsOf(soul).find((entry) => !HEADING_ENTRY.test(entry) && !STARTER_LINE.test(entry)) ??
-    null
+  const start = entries.findIndex(
+    (entry) => !HEADING_ENTRY.test(entry) && !STARTER_LINE.test(entry)
   )
+  if (start === -1) {
+    return null
+  }
+  let end = start + 1
+  if (LIST_LEAD_IN.test(entries[start])) {
+    while (end < entries.length && LIST_ENTRY.test(entries[end])) {
+      end += 1
+    }
+  }
+  return entries.slice(start, end).join(' ')
 }

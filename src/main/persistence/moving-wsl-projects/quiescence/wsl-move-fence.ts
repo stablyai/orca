@@ -28,7 +28,7 @@ import {
   type WslDriveUncConversion
 } from '../../../wsl/filesystem/wsl-drive-unc-conversion-journal'
 
-export type WslMoveScopeIds = {
+type WslMoveScopeIds = {
   repoIds: ReadonlySet<string>
   folderWorkspaceIds: ReadonlySet<string>
 }
@@ -57,7 +57,7 @@ export type WslMoveFenceState = {
   hostDriveFolders: ReadonlyMap<string, readonly WslMoveDriveFolder[]>
 }
 
-export type WslMoveFencedRoots = {
+type WslMoveFencedRoots = {
   distro: string
   roots: readonly string[]
   /** The move's mapped drives, from its cutover: a spawn in `W:\x` names a fenced folder too. */
@@ -119,7 +119,7 @@ function windowsDrivesOf(
  * them: a terminal started in between would keep the old worktree id. After the profile rewrite
  * the projects are ordinary again, even while another store retries.
  */
-export function withWslDriveUncConversions(
+function withWslDriveUncConversions(
   fence: WslMoveFenceState,
   conversions: readonly (Pick<
     WslDriveUncConversion,

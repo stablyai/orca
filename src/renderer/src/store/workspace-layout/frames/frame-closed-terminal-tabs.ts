@@ -4,14 +4,14 @@ import { recordTabWasClosed } from '@/lib/agent-session/resume/sleeping-agent-wa
 import { subscribeToPtyExit } from '@/components/terminal-pane/pty-transport/delivery/pty-dispatcher'
 // upward-import-ok: an exit heard before the close's frame is kept only there.
 import { hasPreHandlerPtyExit } from '@/components/terminal-pane/pty-transport/delivery/pty-pre-handler-buffer'
-import { sameJson } from '../../../../../shared/workspace-layout/persistence/workspace-layout-load-report'
+import { sameJson } from '#shared/workspace-layout/persistence/workspace-layout-load-report'
 import { recordDraft } from '../../record-transitions/keyed-record-transitions'
 import { removeTabsAttention } from '../../slices/workspace-attention/subject-attention-transitions'
 import { settleAttentionRemovedBy } from '../../slices/workspace-attention/attention-removal-follow-up'
 import { sweepRetiredTerminalTabState } from '../../terminals/retirement/retired-terminal-tab-state-sweep'
 import { sleepingAgentRecordIndex } from '../../terminals/sleep/sleeping-agent-record-index'
 import type { AppState, AppStoreSet } from '../../types'
-import type { WorkspaceLayoutChangeFrame } from '../../../../../shared/workspace-layout/published-layout/workspace-layout-stream-frames'
+import type { WorkspaceLayoutChangeFrame } from '#shared/workspace-layout/published-layout/workspace-layout-stream-frames'
 import type { WorkspaceLayoutCache, WorkspaceLayoutCachePrevious } from '../workspace-layout-cache'
 
 /** Main's close records are authoritative and retire the closed tabs' sleeping records; pty-exit ones are skipped, as a window never records them. */

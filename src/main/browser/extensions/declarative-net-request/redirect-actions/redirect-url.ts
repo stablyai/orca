@@ -7,7 +7,7 @@ import type { DnrRedirect, DnrUrlTransform } from '../rule-compilation/rule-type
 
 type Component = { kind: 'keep' } | { kind: 'clear' } | { kind: 'set'; value: string }
 
-export type DnrUrlTransformSpec = {
+type DnrUrlTransformSpec = {
   scheme?: string
   host?: string
   port: Component
@@ -36,7 +36,7 @@ function parsedUrl(text: string): URL | null {
 }
 
 /** base::EscapeQueryParamValue(use_plus=true): the encodeURIComponent set, space as '+'. */
-export function escapeQueryParamValue(text: string): string {
+function escapeQueryParamValue(text: string): string {
   return encodeURIComponent(text.toWellFormed()).replace(/%20/g, '+')
 }
 

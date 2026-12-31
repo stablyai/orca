@@ -114,9 +114,7 @@ export function assessProcessHostImports(
         !isTestOnlySourcePath(file) &&
         (specifier === 'child_process' || specifier === 'node:child_process')
       ) {
-        runtimeSpecifiers ??= new Set(
-          collectModuleSpecifiers(file, contents, { runtimeOnly: true })
-        )
+        runtimeSpecifiers ??= new Set(specifiersFor(file, contents, { runtimeOnly: true }))
         if (runtimeSpecifiers.has(specifier)) {
           direct.add(file)
         }

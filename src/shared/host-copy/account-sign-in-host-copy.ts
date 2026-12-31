@@ -26,3 +26,7 @@ export const ACCOUNT_SIGN_IN_HOST_COPY = {
   claudeLoginWithoutEmail: 'Claude login completed, but Orca could not resolve the account email.',
   claudeSignInFailed: CLAUDE_SIGN_IN_FAILED_MESSAGE
 } as const
+
+// Older hosts send the original English above, which Electron clients match verbatim.
+export const CODEX_PINNED_PROVIDER_MESSAGE =
+  'Orca cannot add a Codex OAuth account while ~/.codex/config.toml pins the custom provider {{provider}}. Keep using the Codex CLI login for this provider, or remove model_provider (or set it to "openai") before adding an OAuth account. Orca left your config unchanged.'

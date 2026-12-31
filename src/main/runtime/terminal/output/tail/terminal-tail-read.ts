@@ -1,8 +1,9 @@
 import type {
+  RuntimeTerminalProjection,
   RuntimeTerminalRead,
-  RuntimeTerminalRowMetadata,
   RuntimeTerminalState
 } from '../../../../../shared/terminal/runtime/runtime-terminal-contracts'
+import { isTooTallForAgentTuiClear } from '#shared/agent-launch/startup/agent-tui-input-clear'
 import { sliceFromCodeUnitStart } from '../../../../../shared/text/surrogate-safe-text-slice'
 import { trimTerminalLineRight } from './terminal-tail-line-controls'
 import { sliceTailLines, tailLineAt, type TerminalTailLineSource } from './terminal-tail-state'
@@ -156,11 +157,14 @@ export function visibleNonBlankTerminalLines(lines: string[]): string[] {
 
 export function buildVisibleSnapshotReadFallback(
   read: RuntimeTerminalRead,
-  visibleLines: string[],
-  limit: number | undefined,
-  draft?: string,
-  tailRows?: RuntimeTerminalRowMetadata[]
+  projection: RuntimeTerminalProjection,
+  limit: number | undefined
 ): RuntimeTerminalRead {
+  const { lines: visibleLines, tailRows, composerScrolledPart } = projection
+  // Why: a phone refuses to clear a draft this tall, but only `draft` tells it one is there.
+  const draft =
+    projection.draft ??
+    (isTooTallForAgentTuiClear(composerScrolledPart) ? composerScrolledPart : undefined)
   const lineLimit = terminalReadLimit(limit, DEFAULT_TERMINAL_READ_LIMIT)
   const lineBoundedTail = visibleLines.slice(-lineLimit)
   const charBoundedTail = trimTerminalPreviewToCharacterBudget(

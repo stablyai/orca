@@ -1,9 +1,9 @@
 import { reportBrowserPageFitScale } from '@/lib/browser/guest/browser-page-fit-scale-report'
-import type { BrowserViewportPresetId } from '../../../../../../shared/browser/workspaces/browser-workspace-types'
+import type { BrowserViewportPresetId } from '#shared/browser/workspaces/browser-workspace-types'
 import {
   browserViewportPresetToOverride,
   getBrowserViewportPreset
-} from '../../../../../../shared/browser/guest-lifecycle/browser-viewport-presets'
+} from '#shared/browser/guest-lifecycle/browser-viewport-presets'
 import {
   getBrowserPageViewportContainer,
   readBrowserPageViewportScrollState,

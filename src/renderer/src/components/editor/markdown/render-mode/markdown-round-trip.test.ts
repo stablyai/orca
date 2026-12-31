@@ -107,6 +107,20 @@ describe('rich markdown round trip', () => {
   })
 
   it.each([
+    '- plain\n\n- [ ] read [the\n  docs](https://x.dev) first\n- [ ] next',
+    '- outer\n  - plain\n  - [ ] milk and\n    eggs'
+  ])('keeps a wrapped task below a plain bullet in one paragraph in %j', (markdown) => {
+    // Why: the wrapped line became a second paragraph, and the blank line saved with it broke the link.
+    expect(roundTripMarkdown(markdown)).toBe(markdown)
+  })
+
+  it('saves only the written text of a checkbox on the line below its bullet', () => {
+    expect(roundTripMarkdown('- plain\n-\n  [ ] foo\n  bar')).toBe(
+      '- plain\n\n- [ ] \n\n  [ ] foo\n  bar'
+    )
+  })
+
+  it.each([
     ['./Setup Guide.md', './Setup%20Guide.md'],
     ['./Setup Guide).md', './Setup%20Guide\\).md'],
     ['./Setup (draft).md', './Setup%20(draft).md'],
@@ -466,8 +480,50 @@ describe('rich markdown heading closing sequence', () => {
   })
 })
 
+describe('rich markdown heading line breaks', () => {
+  it.each([
+    ['Foo\nbar\n===', '# Foo bar'],
+    ['Foo  \nbar\n---', '## Foo<br>bar'],
+    ['$HOME  \n$PATH\n---', '## $HOME<br>$PATH'],
+    ['Hello!  \n(2026)\n---', '## Hello!<br>(2026)'],
+    ['<!--\nnote\n-->\nTitle\n===', '# <!--\nnote\n--> Title']
+  ])('saves %j as one heading', (source, expected) => {
+    // Why: text after a line break left the heading and reopened as a paragraph.
+    expect(roundTripMarkdown(source)).toBe(expected)
+    expect(roundTripMarkdown(expected)).toBe(expected)
+  })
+
+  it('stays in code mode when no node reads an HTML line back', () => {
+    // Why: saving would write the internal envelope into the file in place of `<br>`.
+    expect(getMarkdownRichModeUnsupportedReason('Thanks  \n<br>\n---')).toBe('html-or-jsx')
+  })
+})
+
 describe('rich markdown table cell pipes', () => {
   const table = (cell: string): string => `| a | b |\n|---|---|\n| x | ${cell} |\n`
+
+  it('keeps both list items when a command after a table contains a pipe', () => {
+    // Why: the table swallowed the next line, so the first list item vanished.
+    const markdown = `${table('z')}- Run \`npm test | tee test.log\`\n- Publish results\n`
+
+    function parseAndSerialize(source: string): string {
+      const editor = createTestEditor(source)
+      try {
+        const list = editor.state.doc.child(1)
+        expect(list.type.name).toBe('bulletList')
+        expect(list.children.map((item) => item.textContent)).toEqual([
+          'Run npm test | tee test.log',
+          'Publish results'
+        ])
+        return editor.getMarkdown()
+      } finally {
+        editor.destroy()
+      }
+    }
+
+    const saved = parseAndSerialize(markdown)
+    parseAndSerialize(saved)
+  })
 
   function cellTexts(markdown: string): string[][] {
     const editor = createTestEditor(markdown)
@@ -485,6 +541,17 @@ describe('rich markdown table cell pipes', () => {
       editor.destroy()
     }
   }
+
+  it.each([
+    ['`alpha-beta`', 'alpha\\|beta'],
+    ['\\``alpha-beta`', '`alpha\\|beta']
+  ])('keeps a literal pipe typed into table code in %s', (input, expected) => {
+    const saved = markdownAfterTextReplace(table(input), '-', '\\|')
+    expect(cellTexts(saved).at(-1)).toEqual(['x', expected])
+    expect(getMarkdownRichModeUnsupportedReason(saved)).toBeNull()
+    expect(roundTripMarkdown(saved)).toBe(saved)
+    expect(markdownAfterTextReplace(saved, '\\|', '-')).toContain('`alpha-beta`')
+  })
 
   it.each([
     ['a typed pipe', table('z'), 'z', 'z | w', '| x   | z \\| w |', 'z | w'],
@@ -642,7 +709,8 @@ describe('rich markdown links around inline HTML', () => {
 
 describe('rich markdown underline', () => {
   it('keeps saved underlines and reads no underline between the pluses of other text', () => {
-    const source = '++under **bold**++ C++ and C++, `gcc-c++` (or `CXX=g++-13`)'
+    const source =
+      '++under **bold**++ C++ and C++, `gcc-c++` (or `CXX=g++-13`), un++believ++able C++14 and C++draft [C++17](https://a.b), i++, j++'
     const editor = new Editor({
       element: null,
       extensions: createRichMarkdownExtensions({ codec: createRichMarkdownEditorCodec() }),
@@ -651,7 +719,11 @@ describe('rich markdown underline', () => {
     })
     try {
       expect(editor.getMarkdown()).toBe(source)
-      expect(editor.getHTML().match(/<u>.*?<\/u>/g)).toEqual(['<u>under </u>', '<u>bold</u>'])
+      expect(editor.getHTML().match(/<u>.*?<\/u>/g)).toEqual([
+        '<u>under </u>',
+        '<u>bold</u>',
+        '<u>believ</u>'
+      ])
     } finally {
       editor.destroy()
     }
