@@ -8,7 +8,7 @@ import { BOT_ORCA_CLI } from '../turns/bot-orca-cli-command'
 import { joinQuotedParts } from '#shared/quoted-text-fence'
 import { automationRunMemoryLabel } from '../turns/bot-turn-source'
 
-export type BotGroupTurnBodyInput = {
+type BotGroupTurnBodyInput = {
   /** The line the turn is on. */
   message: BotGroupMessage
   /** The post it serves: the line itself, or the person's post a hand-off continues. */
@@ -29,7 +29,7 @@ export type BotGroupTurnBodyInput = {
 
 /** Where a post's words came from when they are not the owner's: an automation's run, an item
  *  update, a worker report after a Stop, or a member's request from another of its chats. */
-export function botGroupPostSource(
+function botGroupPostSource(
   original: BotGroupMessage,
   roomName: string
 ): Pick<BotRunFields, 'memorySource' | 'triggeredBy'> {

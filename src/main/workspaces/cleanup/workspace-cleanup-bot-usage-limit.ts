@@ -23,9 +23,9 @@ import {
 } from './workspace-cleanup-open-chat-index'
 
 /** Caps cold SQLite journal reads per cleanup pass; remaining candidates stay held until the next pass. */
-export const MAX_CLEANUP_COLD_USAGE_LIMIT_READS = 16
+const MAX_CLEANUP_COLD_USAGE_LIMIT_READS = 16
 
-export type BotUsageLimitHoldOutcome = 'none' | 'waiting' | 'unverified'
+type BotUsageLimitHoldOutcome = 'none' | 'waiting' | 'unverified'
 
 export type BotUsageLimitHoldHost = {
   deps: {
@@ -51,7 +51,7 @@ export type BotUsageLimitHoldChecker = {
 }
 
 /** Derives every WSL distro a chat in this checkout could have launched under (checkout path + project runtime). */
-export function resolveCandidateChatWslDistros(
+function resolveCandidateChatWslDistros(
   store: RuntimeStore,
   repo: Repo,
   worktreePath: string

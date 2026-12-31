@@ -6233,6 +6233,7 @@
       "orderBy": "Ordnen nach",
       "title": "Filter & Anzeige",
       "done": "Fertig",
+      "reset": "Zurücksetzen",
       "repositories": "Repositorys",
       "sort": "Sortieren",
       "project": "Projekt",
@@ -6682,13 +6683,9 @@
       "addProjectFailed": "Projekt konnte nicht hinzugefügt werden.",
       "addRepoBeforeCreateWorkspace": "Füge das Repository des Projekteintrags zu Orca hinzu, bevor du einen Arbeitsbereich erstellst.",
       "expectedProjectUrlOrOwnerNumber": "Eine Projekt-URL oder Eigentümer/Nummer wurde erwartet.",
-      "itemNotEditableOnMobile": "Dieser Projekteintrag kann mobil nicht bearbeitet werden.",
       "loadProjectViewFailed": "Projektansicht konnte nicht geladen werden",
-      "mergePullRequestFailed": "Pull Request konnte nicht gemergt werden",
       "noSupportedViews": "Dieses Projekt hat keine unterstützten Ansichten.",
       "selectProjectFailed": "Projekt konnte nicht ausgewählt werden",
-      "updateGitHubItemFailed": "GitHub-Eintrag konnte nicht aktualisiert werden",
-      "updateItemFailed": "Eintrag konnte nicht aktualisiert werden",
       "updateStatusFailed": "Status konnte nicht aktualisiert werden"
     },
     "workspaceCreationErrors": {

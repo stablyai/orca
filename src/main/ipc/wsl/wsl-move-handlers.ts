@@ -46,7 +46,7 @@ import {
 
 type WslHostsSetting = Parameters<typeof wslHostsOptedIn>[0]
 
-export const WSL_MOVE_HANDLER_CHANNELS = [
+const WSL_MOVE_HANDLER_CHANNELS = [
   'wslMove:listPendingRendererRewrites',
   'wslMove:recordStoreRewritten',
   'wslMove:preview',

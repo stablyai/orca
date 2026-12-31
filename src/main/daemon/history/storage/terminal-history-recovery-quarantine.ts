@@ -11,7 +11,7 @@ import { getHistorySessionDirName } from './history-paths'
 const QUARANTINE_DIR_NAME = '.recovery-quarantine'
 const RECOVERY_PROTECTION_MARKER = '.unreadable-recovery'
 
-export type TerminalHistoryDirectoryFingerprint = string | null
+type TerminalHistoryDirectoryFingerprint = string | null
 
 export type HistoryRecoveryFreeze = {
   readonly sessionId: string

@@ -6389,6 +6389,7 @@
       "orderBy": "Ordenar por",
       "title": "Filtrar y mostrar",
       "done": "Listo",
+      "reset": "Restablecer",
       "repositories": "Repositorios",
       "sort": "Ordenar",
       "project": "Proyecto",
@@ -6844,13 +6845,9 @@
       "addProjectFailed": "Error al agregar el proyecto.",
       "addRepoBeforeCreateWorkspace": "Agrega el repositorio del elemento del proyecto a Orca antes de crear un espacio de trabajo.",
       "expectedProjectUrlOrOwnerNumber": "Se esperaba una URL de proyecto o propietario/número.",
-      "itemNotEditableOnMobile": "Este elemento del proyecto no se puede editar desde el móvil.",
       "loadProjectViewFailed": "Error al cargar la vista del proyecto",
-      "mergePullRequestFailed": "Error al fusionar la pull request",
       "noSupportedViews": "Este proyecto no tiene vistas compatibles.",
       "selectProjectFailed": "Error al seleccionar el proyecto",
-      "updateGitHubItemFailed": "Error al actualizar el elemento de GitHub",
-      "updateItemFailed": "Error al actualizar el elemento",
       "updateStatusFailed": "Error al actualizar el estado"
     },
     "workspaceCreationErrors": {

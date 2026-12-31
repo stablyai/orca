@@ -36,8 +36,6 @@ import { installTerminalImeCandidateAnchor } from './terminal-input/terminal-ime
 import { cancelPendingTerminalViewportPresents } from './terminal-rendering/pane-viewport-present'
 import { releaseReplayGuardsForDisposedTerminal } from '@/lib/pane-manager/terminal-replay/replay-guard'
 
-import './pane-dom-creation'
-
 /** Open after DOM insertion; named options prevent silently swapped adjacent booleans. */
 export function openTerminal(
   pane: ManagedPaneInternal,
