@@ -54,6 +54,9 @@ const CODEX_UPDATE = {
   runnable: true
 } as const
 
+const UNWRITABLE =
+  "Orca can't update Claude Code: it's installed in /usr/local/lib, which this account can't write to. Update it with the tool that installed it."
+
 export const claude = defineFixture({
   width: 600,
   render: () => (
@@ -89,6 +92,28 @@ export const codexFailed = defineFixture({
             finishedAt: 0
           }
         }
+      }}
+    />
+  )
+})
+
+/** An install Orca can't write to: no Update, and the reason behind Details. */
+export const blocked = defineFixture({
+  width: 600,
+  render: () => (
+    <CliTooOldNotice
+      tooOld={CLAUDE_TOO_OLD}
+      host={{
+        updates: [
+          {
+            agent: 'claude',
+            installedVersion: '2.1.278',
+            latestVersion: '2.1.354',
+            command: UNWRITABLE,
+            message: UNWRITABLE,
+            runnable: false
+          }
+        ]
       }}
     />
   )

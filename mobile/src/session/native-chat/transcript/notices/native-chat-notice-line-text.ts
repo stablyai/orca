@@ -5,6 +5,10 @@ import {
 } from '#shared/native-chat/native-chat-types'
 import { readWholeAgentSessionFailureFact } from '#shared/agent-session/failures/agent-session-failure'
 import { commandUnavailableText } from '#shared/agent-session/failures/agent-session-command-refusal-words'
+import {
+  modelCliTooOldWords,
+  ownCliTooOld
+} from '#shared/agent-session/failures/agent-session-model-failure-words'
 import { agentSessionFailureSentence } from '#shared/agent-session/failures/agent-session-failure-words'
 import { nativeChatOrcaStopRowText } from '#shared/native-chat/transcript/continuation/native-chat-orca-stop-words'
 import { botCodedText } from '#shared/bots/core/bot-failure-copy'
@@ -90,6 +94,11 @@ export function noticeLineText(
   if (failure?.kind === 'usageLimitReached') {
     return nativeChatUsageLimitText(failure.usageLimit, names.agentName, t)
   }
+  const tooOld = ownCliTooOld(failure)
+  if (tooOld) {
+    // A saved row may hold an older host's sentence.
+    return modelCliTooOldText(modelCliTooOldWords(tooOld), t)
+  }
   if (failure?.kind === 'commandUnavailable') {
     return commandUnavailableText(notice.text, mobileAgentSessionFailureSay(t))
   }
@@ -132,6 +141,32 @@ export function noticeLineText(
         mobileAgentSessionFailureSay(t)
       )
     : (nativeChatRestartNoteText(notice.text, t) ?? hostCopyStatusRowText(notice, t) ?? notice.text)
+}
+
+export function modelCliTooOldText(
+  words: ReturnType<typeof modelCliTooOldWords>,
+  t: Translate
+): string {
+  switch (words.copy) {
+    case 'needsUpdate':
+      return t('chat.notice.modelNeedsUpdate', '{{model}} needs a {{cli}} update.', words.values)
+    case 'updated':
+      return t('chat.notice.cliUpdatedSendAgain', '{{cli}} updated. Send again.', words.values)
+    case 'updatedNewChat':
+      return t(
+        'chat.notice.cliUpdatedNewChat',
+        '{{cli}} updated. Start a new chat to use the new version.',
+        words.values
+      )
+    case 'updatedOnly':
+      return t('chat.notice.cliUpdated', '{{cli}} updated.', words.values)
+    case 'updatedSendMessage':
+      return t(
+        'chat.notice.cliUpdatedSendMessage',
+        '{{cli}} updated. Send a message to continue.',
+        words.values
+      )
+  }
 }
 
 function changedWords(t: Translate, via: AgentSessionChangeSurface | undefined, when: string) {
