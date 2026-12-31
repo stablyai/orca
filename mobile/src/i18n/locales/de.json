@@ -10465,7 +10465,9 @@
       "notItsOwn": "Sein Ordner bleibt: Er gehört vielleicht nicht nur diesem Bot.",
       "changed": "Was beim Löschen passiert, hat sich geändert. Er wurde noch nicht gelöscht.",
       "agentCopies_one": "{{agents}} behält eine eigene Kopie der Chats.",
-      "agentCopies_other": "{{agents}} behalten eigene Kopien der Chats."
+      "agentCopies_other": "{{agents}} behalten eigene Kopien der Chats.",
+      "agentCopiesGo": "Die Chatkopien in {{agents}} werden auch gelöscht.",
+      "copiesLeft": "Einige Chatkopien bleiben in {{agents}}, weil sie vielleicht noch benutzt werden."
     }
   },
   "hostMutation": {

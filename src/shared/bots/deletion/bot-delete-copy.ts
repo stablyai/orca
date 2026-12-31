@@ -31,17 +31,38 @@ function folderSentence(t: Translate, folder: BotDeletePlan['folder']): string {
 
 export function agentCopiesText(
   t: Translate,
-  agents: readonly string[],
+  plans: readonly Pick<BotDeletePlan, 'agentCopiesGo' | 'agentsKeepingCopies'>[],
   nameAgents: NameAgents
 ): string {
-  return agents.length === 0
-    ? ''
-    : t('bots.delete.agentCopies', '{{agents}} keep their own copies of the chats.', {
-        agents: nameAgents(agents),
-        count: agents.length,
-        defaultValue_one: '{{agents}} keeps its own copy of the chats.'
-      })
+  const all = (key: 'agentCopiesGo' | 'agentsKeepingCopies') =>
+    [...new Set(plans.flatMap((plan) => plan[key]))].sort()
+  const [go, agents] = [all('agentCopiesGo'), all('agentsKeepingCopies')]
+  return joinSentences([
+    go.length === 0
+      ? ''
+      : t('bots.delete.agentCopiesGo', 'The chat copies in {{agents}} go too.', {
+          agents: nameAgents(go)
+        }),
+    agents.length === 0
+      ? ''
+      : t('bots.delete.agentCopies', '{{agents}} keep their own copies of the chats.', {
+          agents: nameAgents(agents),
+          count: agents.length,
+          defaultValue_one: '{{agents}} keeps its own copy of the chats.'
+        })
+  ])
 }
+
+export const copiesLeftText = (
+  t: Translate,
+  agents: readonly string[],
+  nameAgents: NameAgents
+): string =>
+  t(
+    'bots.delete.copiesLeft',
+    'Some chat copies stay in {{agents}}, because they may still be in use.',
+    { agents: nameAgents(agents) }
+  )
 
 export function botDeleteText(
   t: Translate,
@@ -64,6 +85,6 @@ export function botDeleteText(
         )
       : t('bots.delete.chats', 'Its chats are deleted for good.'),
     folderSentence(t, plan.folder),
-    agentCopiesText(t, plan.agentsKeepingCopies, nameAgents)
+    agentCopiesText(t, [plan], nameAgents)
   ])
 }

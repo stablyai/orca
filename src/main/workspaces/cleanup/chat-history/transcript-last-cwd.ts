@@ -62,6 +62,12 @@ export async function readLastRecordedCwd(
   }
 }
 
+/** For a folder that may still be there: how long a chat must have been idle, and where it last ran. */
+export type IdleChatRule = { idleMs: number; isFolder: (cwd: string) => boolean }
+
+const idleMsOf = (folder: string | IdleChatRule): number =>
+  typeof folder === 'string' ? WORKSPACE_CLEANUP_RULE_GRACE_MS : folder.idleMs
+
 export type IdleInGoneFolderVerdict = 'eligible' | 'idleGrace' | 'resumedElsewhere' | 'unreadable'
 
 /**
@@ -70,7 +76,7 @@ export type IdleInGoneFolderVerdict = 'eligible' | 'idleGrace' | 'resumedElsewhe
  */
 export async function checkStillIdleInGoneFolder(
   filePath: string,
-  folderKey: string,
+  folderKey: string | IdleChatRule,
   now: number,
   readLastCwd: (filePath: string) => Promise<string | null> = readLastRecordedCwd
 ): Promise<IdleInGoneFolderVerdict> {
@@ -79,13 +85,16 @@ export async function checkStillIdleInGoneFolder(
     return 'unreadable'
   }
   try {
-    if (now - (await stat(filePath)).mtimeMs < WORKSPACE_CLEANUP_RULE_GRACE_MS) {
+    if (now - (await stat(filePath)).mtimeMs < idleMsOf(folderKey)) {
       return 'idleGrace'
     }
     // No recorded location, or one on an unverified drive, is no proof the chat stayed: keep it.
     const lastCwd = await readLastCwd(filePath)
     if (lastCwd === null || !isSafeCleanupPath(lastCwd, wslMappedDriveAnswers())) {
       return 'unreadable'
+    }
+    if (typeof folderKey !== 'string') {
+      return folderKey.isFolder(lastCwd) ? 'eligible' : 'resumedElsewhere'
     }
     const lastFolder = await goneFolderOf(lastCwd)
     return lastFolder !== null && goneFolderKey(lastFolder) === folderKey
@@ -98,7 +107,7 @@ export async function checkStillIdleInGoneFolder(
 
 export async function isStillIdleInGoneFolder(
   filePath: string,
-  folderKey: string,
+  folderKey: string | IdleChatRule,
   now: number,
   readLastCwd: (filePath: string) => Promise<string | null> = readLastRecordedCwd
 ): Promise<boolean> {
@@ -137,7 +146,7 @@ async function companionFiles(filePath: string): Promise<string[] | null> {
 /** The chat and every companion it deletes with it: all idle, all last written in the gone folder. */
 export async function isChatStillIdleInGoneFolder(
   filePath: string,
-  folderKey: string,
+  folderKey: string | IdleChatRule,
   now: number
 ): Promise<boolean> {
   if (!isSafeCleanupPath(filePath, wslMappedDriveAnswers())) {
@@ -157,7 +166,7 @@ export async function isChatStillIdleInGoneFolder(
     const idle = companion.endsWith('.jsonl')
       ? await isStillIdleInGoneFolder(companion, folderKey, now)
       : await stat(companion).then(
-          (stats) => now - stats.mtimeMs >= WORKSPACE_CLEANUP_RULE_GRACE_MS,
+          (stats) => now - stats.mtimeMs >= idleMsOf(folderKey),
           () => false
         )
     if (!idle) {

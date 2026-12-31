@@ -37170,7 +37170,9 @@
       "changed": "Ce que fait la suppression a changé. Il n'a pas encore été supprimé.",
       "agentCopies_one": "{{agents}} garde sa propre copie des discussions.",
       "agentCopies_other": "{{agents}} gardent leurs propres copies des discussions.",
-      "agentCopies_many": "{{agents}} gardent leurs propres copies des discussions."
+      "agentCopies_many": "{{agents}} gardent leurs propres copies des discussions.",
+      "agentCopiesGo": "Les copies des discussions dans {{agents}} sont aussi supprimées.",
+      "copiesLeft": "Certaines copies des discussions restent dans {{agents}}, car elles sont peut-être encore utilisées."
     }
   },
   "plugins": {

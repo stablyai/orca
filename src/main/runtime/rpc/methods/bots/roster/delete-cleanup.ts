@@ -33,7 +33,7 @@ import {
   planBotFolder
 } from '../../../../../bots/workspaces/bot-home-removal'
 import {
-  agentsKeepingCopies,
+  agentCopies,
   botChatStartsEnded,
   deleteBotChats,
   readBotChats
@@ -227,10 +227,12 @@ export async function readBotDeletePlan(
   ) {
     throw new BotFailureError('deleteWorkerRunning')
   }
+  const { go, stay } = agentCopies(chats)
   return {
     shared: (bot.shares ?? []).some((share) => share.kind === 'account' && botShareUsable(share)),
     folder: await planBotFolder(runtime, bot),
-    agentsKeepingCopies: agentsKeepingCopies(chats),
+    agentCopiesGo: go,
+    agentsKeepingCopies: stay,
     chats: chats.chats.map(({ root }) => root).sort()
   }
 }
@@ -308,7 +310,7 @@ async function finishBotDeletion(
   // A room closes the member's chat as it leaves, so while that chat is still there.
   await leaveBotGroups({ host: { service: runtime } }, bot.id)
   const { host, chats } = await readChats()
-  await deleteBotChats(runtime, {
+  const copiesLeft = await deleteBotChats(runtime, bot, {
     host,
     chats: chats.filter(({ root }) => confirmedChats.includes(root))
   })
@@ -316,7 +318,8 @@ async function finishBotDeletion(
     await keepBot(runtime, bot)
     return { deleted: false, changed: await readBotDeletePlan(runtime, bot.id) }
   }
-  return deleteBotRecord({ botId: bot.id }, runtime, { sessionIds, tools })
+  const deleted = await deleteBotRecord({ botId: bot.id }, runtime, { sessionIds, tools })
+  return { ...deleted, copiesLeft }
 }
 
 /** A delete that a quit or a failure cut. Still preparing, with its folder there: nothing was deleted, and

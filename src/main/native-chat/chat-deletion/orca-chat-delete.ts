@@ -20,6 +20,7 @@ import { handOverBotChatToHome } from '../../bots/runs/bot-side-chat-handover'
 import type { Bot } from '../../../shared/bot-types'
 import { withoutBotHome } from '../../../shared/bots/chats/bot-home-of'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
+import { deleteAgentCopies } from './agent-chat-copies'
 import type { DeletedChatConversation } from './deleted-chats'
 import { structuredAgentRuntimeMetadata } from '../../runtime/agent-session/installation/structured-agent-runtime-metadata'
 import { getStructuredAgentSessionHost } from '../agent-session-wire/host/structured-agent-session-registry'
@@ -344,17 +345,19 @@ export async function readBotChats(runtime: OrcaRuntimeService, bot: Bot) {
 
 type BotChats = Awaited<ReturnType<typeof readBotChats>>
 
-/** The agents that list a conversation of these chats in a history of their own. */
-export function agentsKeepingCopies({ host, chats }: BotChats): string[] {
+/** The agents that list a conversation of these chats in a history of their own, by whether it goes too. */
+export function agentCopies({ host, chats }: BotChats): { go: string[]; stay: string[] } {
   const providers = chats.flatMap(({ records }) =>
     records.flatMap(({ sessionId }) => {
       const chat = host.deps.store.getConversation(sessionId)
       return chat ? chatConversations(chat).map(({ provider }) => provider) : []
     })
   )
-  return [...new Set(providers)]
+  const agents = [...new Set(providers)]
     .filter((agent) => structuredAgentRuntimeMetadata(agent)?.sessionHistory.rowAgents.length)
     .sort()
+  const goes = (agent: string) => agent === 'claude' || agent === 'codex'
+  return { go: agents.filter(goes), stay: agents.filter((agent) => !goes(agent)) }
 }
 
 /** Whether no agent of these chats is coming up any more: until then they can't be deleted. */
@@ -364,11 +367,27 @@ export function botChatStartsEnded({ host, chats }: BotChats): Promise<boolean> 
   return withTimeout(ended.then(Boolean), START_END_MS, false)
 }
 
-/** Deletes a deleted bot's chats: nothing is handed on. */
+/** Deletes a deleted bot's chats: nothing is handed on. Answers the agents that kept a copy after all. */
 export async function deleteBotChats(
   runtime: OrcaRuntimeService,
+  bot: Bot,
   { host, chats }: BotChats
-): Promise<void> {
+): Promise<string[]> {
+  for (const { records } of chats) {
+    if (!(await stopChat(runtime, host, records))) {
+      throw new BotFailureError('deleteUnfinished')
+    }
+  }
+  // Before Orca's own chats, which say whose the copies are, also when a quit cuts this.
+  const { go } = agentCopies({ host, chats })
+  const ids = new Set(chats.flatMap(({ records }) => records.map(({ sessionId }) => sessionId)))
+  const left =
+    go.length === 0
+      ? []
+      : await deleteAgentCopies(runtime, host.deps.store, bot, ids, go).catch((error: unknown) => {
+          console.warn("[chat-delete] could not delete the agents' own copies", error)
+          return go
+        })
   for (const chat of chats) {
     if ((await stopAndForget(runtime, host, chat, true)) !== 'forgotten') {
       throw new BotFailureError('deleteUnfinished')
@@ -376,6 +395,7 @@ export async function deleteBotChats(
     settleDeletedChat(runtime, chat.records)
     retireDeletedChat(runtime, host, chat.records)
   }
+  return left
 }
 
 /** Deletes the chat `sessionId` belongs to, stopping it first when it runs. */

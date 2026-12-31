@@ -1,0 +1,110 @@
+// Claude Code and Codex keep files of their own for every chat. A deleted bot's go with it: found as
+// Session History lists them, and each only if it is this bot's alone at the moment it goes.
+import { realpath } from 'node:fs/promises'
+import { basename, join } from 'node:path'
+import type { Bot } from '#shared/bot-types'
+import type { AiVaultSession } from '#shared/ai-vault/contracts/ai-vault-types'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import { isPathInsideOrEqual } from '#shared/file-access/cross-platform-path'
+import { deleteHostAiVaultSessionsPermanently } from '../../ai-vault/deletion/host-session-delete'
+import { listAiVaultSessions } from '../../ai-vault/listing/cached-session-list'
+import { rowConversationOwners } from '../../ai-vault/structured-sessions/history-row-ownership-lookup'
+import { botHomeFolder, botsRootFolder } from '../../bots/workspaces/bot-home'
+import { isGone } from '../../bots/workspaces/bot-home-removal'
+import { listHostCodexRolloutHomes } from '../../codex/history/cleanup/codex-host-rollout-homes'
+import { createCodexRolloutHistoryReferencesClient } from '../../codex/history/cleanup/codex-rollout-history-references-client'
+import { deleteCodexRolloutsPermanently } from '../../codex/history/cleanup/codex-rollout-permanent-delete'
+import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
+import { checkCodexRolloutStillIdleInGoneFolder } from '../../workspaces/cleanup/chat-history/codex-rollout-last-cwd'
+import { isChatStillIdleInGoneFolder } from '../../workspaces/cleanup/chat-history/transcript-last-cwd'
+import type { getStructuredAgentSessionHost } from '../agent-session-wire/host/structured-agent-session-registry'
+
+type Store = NonNullable<ReturnType<typeof getStructuredAgentSessionHost>>['deps']['store']
+
+/** A file written this recently may still be in use, also by an agent that Orca can't see. */
+const IN_USE_MS = 5 * 60_000
+
+/** Answers the agents that still have a file of these chats. */
+export async function deleteAgentCopies(
+  runtime: OrcaRuntimeService,
+  store: Store,
+  bot: Bot,
+  leaving: ReadonlySet<string>,
+  agents: readonly string[]
+): Promise<string[]> {
+  const folders = [botHomeFolder(bot), join(await realpath(botsRootFolder()), bot.folder)]
+  const { sessions, issues } = await listAiVaultSessions({
+    unlimited: true,
+    force: true,
+    scopePaths: folders,
+    scopeOnly: true,
+    includeArchived: true
+  })
+  const rows = new Map(
+    sessions.filter(({ agent }) => agents.includes(agent)).map((row) => [row.sessionId, row])
+  )
+  const isIts = (row: AiVaultSession): boolean => {
+    const owners = rowConversationOwners(store)(row.agent, row.sessionId)
+    // A Codex helper has a file of its own; Claude's go with the chat they belong to.
+    const parent = row.agent === 'codex' && rows.get(row.subagent?.parentSessionId ?? '')
+    return owners.length > 0
+      ? owners.every(({ sessionId }) => leaving.has(sessionId))
+      : !!parent && isIts(parent)
+  }
+  const mayRunElsewhere = async ({ agent, sessionId: id }: AiVaultSession) => {
+    const { sleepingAgentSessionsByPaneKey: asleep = {} } = runtime.parts.host
+      .requireStore()
+      .getWorkspaceSession(LOCAL_EXECUTION_HOST_ID)
+    return (
+      Object.values(asleep).some(({ providerSession }) => providerSession.id === id) ||
+      runtime.parts.chats.mayRunInAnotherTerminal(
+        { agent, providerSession: { key: 'session_id', id } },
+        ''
+      )
+    )
+  }
+  const rule = {
+    idleMs: IN_USE_MS,
+    isFolder: (cwd: string) => folders.some((folder) => isPathInsideOrEqual(folder, cwd))
+  }
+  const targets = [...rows.values()].filter(isIts)
+  const mayGo = async ({ filePath }: { filePath: string }): Promise<boolean> => {
+    const row = targets.find(({ sessionId }) => basename(filePath).includes(sessionId))
+    if (!row || !isIts(row) || (await mayRunElsewhere(row))) {
+      return false
+    }
+    return row.agent === 'codex'
+      ? (await checkCodexRolloutStillIdleInGoneFolder(filePath, rule, Date.now())) === 'eligible'
+      : isChatStillIdleInGoneFolder(filePath, rule, Date.now())
+  }
+  const of = (codex: boolean) => targets.filter(({ agent }) => (agent === 'codex') === codex)
+  await deleteHostAiVaultSessionsPermanently(of(false), mayGo)
+  if (of(true).length > 0) {
+    const settings = runtime.parts.host.requireStore().getSettings()
+    // Reads which chats were forked from which, in a thread of its own.
+    const references = createCodexRolloutHistoryReferencesClient(new AbortController().signal)
+    await deleteCodexRolloutsPermanently(
+      of(true),
+      mayGo,
+      () => listHostCodexRolloutHomes(settings),
+      references
+    ).finally(() => references.close())
+  }
+  const left = new Set<string>()
+  for (const { agent, filePath } of targets) {
+    if (!(await isGone(filePath))) {
+      left.add(agent)
+    }
+  }
+  // Files that couldn't be read are not known to be gone.
+  for (const { agent, kind } of issues) {
+    if (
+      kind !== 'notice' &&
+      agents.includes(agent) &&
+      !targets.some((row) => row.agent === agent)
+    ) {
+      left.add(agent)
+    }
+  }
+  return [...left]
+}

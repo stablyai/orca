@@ -10389,7 +10389,9 @@
       "notItsOwn": "它的資料夾會保留：它可能不只屬於這個機器人。",
       "changed": "刪除的結果已改變，因此尚未刪除。",
       "agentCopies_one": "{{agents}} 會保留自己的聊天副本。",
-      "agentCopies_other": "{{agents}} 會保留自己的聊天副本。"
+      "agentCopies_other": "{{agents}} 會保留自己的聊天副本。",
+      "agentCopiesGo": "{{agents}} 中的聊天副本也會刪除。",
+      "copiesLeft": "部分聊天副本可能仍在使用，因此會保留在 {{agents}} 中。"
     }
   },
   "hostMutation": {

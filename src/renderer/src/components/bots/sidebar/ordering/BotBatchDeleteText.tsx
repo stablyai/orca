@@ -73,7 +73,7 @@ function manyFoldersText(t: Translate, folder: BotDeletePlan['folder']): string 
 function groupText(t: Translate, group: readonly BotToDelete[]): string {
   const [first] = group
   if (group.length === 1 || !first.plan) {
-    const plan = first.plan && { ...first.plan, agentsKeepingCopies: [] }
+    const plan = first.plan && { ...first.plan, agentCopiesGo: [], agentsKeepingCopies: [] }
     return deleteQuestionText(t, { ...first, plan })
   }
   return joinSentences([
@@ -100,7 +100,11 @@ export function BotBatchDeleteText({
   const groups = groupedBy(asked, ({ bot, plan, again }) =>
     plan && !again ? `${plan.shared} ${plan.folder}` : `${bot.hostId}:${bot.id}`
   )
-  const agents = [...new Set(asked.flatMap(({ plan }) => plan?.agentsKeepingCopies ?? []))].sort()
+  const copies = agentCopiesText(
+    t,
+    asked.flatMap(({ plan }) => plan ?? []),
+    botAgentNames
+  )
   const names = (entries: readonly BotToDelete[]) => entries.map(({ bot }) => bot.name)
   return (
     <DialogDescription asChild>
@@ -114,7 +118,7 @@ export function BotBatchDeleteText({
             </li>
           ))}
         </ul>
-        {agents.length > 0 ? <p>{agentCopiesText(t, agents, botAgentNames)}</p> : null}
+        {copies ? <p>{copies}</p> : null}
       </div>
     </DialogDescription>
   )

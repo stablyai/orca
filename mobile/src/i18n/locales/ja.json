@@ -10455,7 +10455,9 @@
       "notItsOwn": "このボット専用ではない可能性があるため、フォルダーは残ります。",
       "changed": "削除の内容が変わったため、まだ削除されていません。",
       "agentCopies_one": "{{agents}} はチャットの独自のコピーを保持します。",
-      "agentCopies_other": "{{agents}} はチャットの独自のコピーを保持します。"
+      "agentCopies_other": "{{agents}} はチャットの独自のコピーを保持します。",
+      "agentCopiesGo": "{{agents}} にあるチャットのコピーも削除されます。",
+      "copiesLeft": "使用中の可能性があるため、一部のチャットのコピーは {{agents}} に残ります。"
     }
   },
   "hostMutation": {

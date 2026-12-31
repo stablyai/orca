@@ -10669,7 +10669,9 @@
       "agentCopies_one": "{{agents}} хранит свою копию чатов.",
       "agentCopies_other": "{{agents}} хранят свои копии чатов.",
       "agentCopies_many": "{{agents}} хранят свои копии чатов.",
-      "agentCopies_few": "{{agents}} хранят свои копии чатов."
+      "agentCopies_few": "{{agents}} хранят свои копии чатов.",
+      "agentCopiesGo": "Копии чатов в {{agents}} тоже будут удалены.",
+      "copiesLeft": "Некоторые копии чатов останутся в {{agents}}: возможно, они ещё используются."
     }
   },
   "sidebar": {

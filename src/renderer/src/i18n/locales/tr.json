@@ -36258,7 +36258,9 @@
       "notItsOwn": "Klasörü kalır: yalnızca bu bota ait olmayabilir.",
       "changed": "Silindiğinde olacaklar değişti, bu yüzden henüz silinmedi.",
       "agentCopies_one": "{{agents}}, sohbetlerin kendi kopyasını tutar.",
-      "agentCopies_other": "{{agents}}, sohbetlerin kendi kopyasını tutar."
+      "agentCopies_other": "{{agents}}, sohbetlerin kendi kopyasını tutar.",
+      "agentCopiesGo": "{{agents}} içindeki sohbet kopyaları da silinir.",
+      "copiesLeft": "Bazı sohbet kopyaları {{agents}} içinde kalır, çünkü hâlâ kullanılıyor olabilirler."
     }
   },
   "plugins": {

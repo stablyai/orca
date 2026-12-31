@@ -7,6 +7,7 @@ import {
 import {
   checkStillIdleInGoneFolder,
   readLastRecordedCwd,
+  type IdleChatRule,
   type IdleInGoneFolderVerdict
 } from './transcript-last-cwd'
 import { isRecord } from '#shared/validation/record'
@@ -67,7 +68,7 @@ function readLastRolloutCwd(filePath: string): Promise<string | null> {
 
 export function checkCodexRolloutStillIdleInGoneFolder(
   filePath: string,
-  folderKey: string,
+  folderKey: string | IdleChatRule,
   now: number
 ): Promise<IdleInGoneFolderVerdict> {
   return checkStillIdleInGoneFolder(filePath, folderKey, now, readLastRolloutCwd)

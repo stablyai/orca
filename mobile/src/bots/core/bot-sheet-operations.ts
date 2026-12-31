@@ -51,7 +51,11 @@ export const botDelete = bindDeferredRpcOperation(
     barrier: 'after-caller-barrier',
     read: rpcResultVariant(
       'bot-deleted',
-      z.looseObject({ deleted: z.boolean(), changed: BotDeletePlanSchema.optional() })
+      z.looseObject({
+        deleted: z.boolean(),
+        changed: BotDeletePlanSchema.optional(),
+        copiesLeft: z.array(z.string()).optional()
+      })
     )
   })
 )

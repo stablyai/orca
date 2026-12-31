@@ -10675,7 +10675,9 @@
       "changed": "O que acontece ao excluir mudou, então ele ainda não foi excluído.",
       "agentCopies_one": "{{agents}} mantém a própria cópia dos chats.",
       "agentCopies_other": "{{agents}} mantêm as próprias cópias dos chats.",
-      "agentCopies_many": "{{agents}} mantêm as próprias cópias dos chats."
+      "agentCopies_many": "{{agents}} mantêm as próprias cópias dos chats.",
+      "agentCopiesGo": "As cópias dos chats em {{agents}} também são excluídas.",
+      "copiesLeft": "Algumas cópias dos chats continuam em {{agents}}, porque talvez ainda estejam em uso."
     }
   },
   "hostMutation": {

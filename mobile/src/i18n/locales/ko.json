@@ -10461,7 +10461,9 @@
       "notItsOwn": "이 봇만의 폴더가 아닐 수 있어 폴더는 남습니다.",
       "changed": "삭제할 때 일어나는 일이 바뀌어 아직 삭제되지 않았습니다.",
       "agentCopies_one": "{{agents}}에는 자체 채팅 사본이 남습니다.",
-      "agentCopies_other": "{{agents}}에는 자체 채팅 사본이 남습니다."
+      "agentCopies_other": "{{agents}}에는 자체 채팅 사본이 남습니다.",
+      "agentCopiesGo": "{{agents}}에 있는 채팅 사본도 삭제됩니다.",
+      "copiesLeft": "아직 사용 중일 수 있어 일부 채팅 사본은 {{agents}}에 남습니다."
     }
   },
   "sidebar": {

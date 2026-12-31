@@ -9,7 +9,8 @@ export const BotDeletePlanSchema = lazyZodSchema(() =>
     /** `gone`: moved or deleted by hand earlier. The last three stay where they are: this computer has no
      *  Trash, a project or workspace is inside, or it can't be shown to be this bot's. */
     folder: z.enum(['trash', 'recycle-bin', 'gone', 'no-trash', 'in-use', 'not-its-own']),
-    /** Agents that keep their own copy of these chats. */
+    /** Agents whose own copy of these chats goes too, and those that keep theirs. */
+    agentCopiesGo: z.array(z.string()),
     agentsKeepingCopies: z.array(z.string()),
     /** The chats that go, so one more is asked about again. */
     chats: z.array(z.string())
@@ -18,4 +19,9 @@ export const BotDeletePlanSchema = lazyZodSchema(() =>
 export type BotDeletePlan = z.infer<typeof BotDeletePlanSchema>
 
 /** `changed`: not what was confirmed any more, so nothing was deleted and the person is asked again. */
-export type BotDeleted = { deleted: boolean; changed?: BotDeletePlan }
+export type BotDeleted = {
+  deleted: boolean
+  changed?: BotDeletePlan
+  /** Agents that kept a copy after all, as it may still be in use. */
+  copiesLeft?: string[]
+}
