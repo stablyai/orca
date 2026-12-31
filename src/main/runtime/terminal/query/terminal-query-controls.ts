@@ -71,7 +71,9 @@ export function createTerminalQueryControls(
     setPaneSleeping: (paneKey, sleeping) =>
       sleeping
         ? records.paneStarts.noteSleeping(paneKey)
-        : records.paneStarts.clearSleeping(paneKey)
+        : records.paneStarts.clearSleeping(paneKey),
+    endTerminalsOfRemovedWorkspaces: (terminals) =>
+      deps.workspaceRemoval().endTerminalsOfRemovedWorkspaces(terminals)
   })
 
   const localTerminalCensus = new LocalTerminalCensus(tabs.sessionTabsInventoryPublication, {

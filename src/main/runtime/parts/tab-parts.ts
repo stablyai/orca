@@ -101,7 +101,8 @@ export function createTabParts(
     restoredPanes: later.restoredPanes,
     launches: later.launches,
     resume: later.resume,
-    registry: later.registry
+    registry: later.registry,
+    workspaceRemoval: later.workspaceRemoval
   })
   const tabEdits = new SessionTabEditsPart({
     window,

@@ -56,7 +56,8 @@ import {
   codexSharedServerProblemSchema,
   rustNativeDaemonLaunchSchema,
   slowProcessStartSchema,
-  appImageCopyMissingSchema
+  appImageCopyMissingSchema,
+  unseenTerminalCleanupSchema
 } from './schemas/telemetry-daemon-runtime-event-schemas'
 import {
   bunAotRuntimeHealthSchema,
@@ -200,6 +201,7 @@ export const eventSchemas = {
   rust_native_daemon_launch: rustNativeDaemonLaunchSchema,
   slow_process_start: slowProcessStartSchema,
   appimage_copy_missing: appImageCopyMissingSchema,
+  unseen_terminal_cleanup: unseenTerminalCleanupSchema,
   bun_aot_runtime_lifecycle: bunAotRuntimeLifecycleSchema,
   bun_aot_runtime_health: bunAotRuntimeHealthSchema,
   main_thread_hang_detected: mainThreadHangDetectedSchema,

@@ -16,7 +16,12 @@ import type { PtyPaneOf, PtyPaneSource } from '../surface/pty-pane-query'
 type PlacementPty = PtyPaneSource &
   Pick<
     RuntimePtyWorktreeRecord,
-    'incarnationId' | 'worktreeId' | 'connectionId' | 'runtimeSessionOwned' | 'connected'
+    | 'incarnationId'
+    | 'worktreeId'
+    | 'worktreeInferredFromCwd'
+    | 'connectionId'
+    | 'runtimeSessionOwned'
+    | 'connected'
   >
 
 export type LiveTerminalPlacementPorts = {
@@ -37,7 +42,14 @@ export type LiveTerminalPlacementPorts = {
   recordPane: (ptyId: string, paneKey: string) => void
 }
 
-export type LiveTerminalPlacement = { placed: string[]; declined: string[] }
+export type UnknownWorkspaceTerminal = { ptyId: string; worktreeId: string }
+
+export type LiveTerminalPlacement = {
+  placed: string[]
+  declined: string[]
+  /** Terminals whose workspace this host does not list; that alone does not prove it gone. */
+  unknownWorkspace: UnknownWorkspaceTerminal[]
+}
 
 function paneBoundPtyIds(ports: LiveTerminalPlacementPorts): Set<string> {
   const bound = new Set<string>()
@@ -73,11 +85,10 @@ function recordedPaneKeyOf(
 /** Fast O(1) eligibility check before scanning all partitions for pane-bound PTY ids. */
 function isPlacementCandidate(
   pty: PlacementPty,
-  inventory: { exitingPtyIds?: ReadonlySet<string>; workspaceIds: ReadonlySet<string> }
+  inventory: { exitingPtyIds?: ReadonlySet<string> }
 ): boolean {
   return (
     pty.connected &&
-    inventory.workspaceIds.has(pty.worktreeId) &&
     pty.connectionId === null &&
     !pty.runtimeSessionOwned &&
     pty.worktreeId !== FLOATING_TERMINAL_WORKTREE_ID &&
@@ -89,7 +100,7 @@ function isPlacementCandidate(
 export async function placeUnshownLiveTerminals(
   ports: LiveTerminalPlacementPorts
 ): Promise<LiveTerminalPlacement> {
-  const placement: LiveTerminalPlacement = { placed: [], declined: [] }
+  const placement: LiveTerminalPlacement = { placed: [], declined: [], unknownWorkspace: [] }
   const failures: string[] = []
   const inventory = await ports.refreshInventory().catch((error: unknown) => {
     failures.push(`census: ${errorMessage(error)}`)
@@ -111,6 +122,12 @@ export async function placeUnshownLiveTerminals(
     for (const { pty } of candidates) {
       try {
         if (!isPlacementCandidate(pty, inventory) || ports.isStillBinding(pty)) {
+          continue
+        }
+        if (!inventory.workspaceIds.has(pty.worktreeId)) {
+          if (!pty.worktreeInferredFromCwd) {
+            placement.unknownWorkspace.push({ ptyId: pty.ptyId, worktreeId: pty.worktreeId })
+          }
           continue
         }
         bound ??= paneBoundPtyIds(ports)

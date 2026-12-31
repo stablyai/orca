@@ -1,4 +1,5 @@
 import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import type { Repo } from '#shared/repository/repo-types'
 import { splitWorktreeId, worktreeIdsEqual } from '#shared/worktree/id'
 import { invalidateAuthorizedRootsCacheForRepo } from '../../../workspaces/authorized-roots/registered-worktree-roots-scoped-invalidation'
 import {
@@ -20,6 +21,8 @@ import { stopMissingWorktreeTerminals } from './missing-worktree-terminal-reconc
 import { isLocalWorktreeProvenRemoved } from './removed-local-worktree-proof'
 import { RuntimeNestedWorktreeRemoval } from './runtime-nested-worktree-removal'
 import type { WorkspaceRemoval, WorkspaceRemovalDeps } from './workspace-removal-contract'
+import type { WorktreeTerminalStopOptions } from '../../terminal/stop/worktree-terminal-stop-options'
+import { UnknownWorkspaceTerminals } from './unknown-workspace-terminals'
 import { dropOrcaCreatedAgentTrustForRemovedWorktree } from './worktree-removal-agent-trust-cleanup'
 
 export class WorkspaceRemovalPart implements WorkspaceRemoval {
@@ -59,6 +62,38 @@ export class WorkspaceRemovalPart implements WorkspaceRemoval {
     purge: (...args) => this.purgeRemovedWorktree(...args),
     emitWorktreeLifecycle: (event) => this.deps.events.emitWorktreeLifecycle(event),
     publish: (repoId) => this.publishWorktreeRemovalChange(repoId)
+  })
+
+  private readonly unknownWorkspaceTerminals = new UnknownWorkspaceTerminals({
+    getRepos: () => this.deps.host.store?.getRepos() ?? [],
+    getAllWorktreeMeta: () => this.deps.host.requireStore().getAllWorktreeMeta(),
+    findLive: ({ ptyId, worktreeId }) => {
+      const pty = this.deps.records.ptysById.get(ptyId)
+      return pty?.connected && pty.worktreeId === worktreeId
+        ? { ptyId, worktreeId, rootPid: pty.adoptedRootProcess?.pid }
+        : null
+    },
+    provenRemoved: async (repo, worktreeIds) => {
+      const keptIds = await this.listWorktreesNotProvenRemoved(repo, worktreeIds)
+      return keptIds && worktreeIds.filter((id) => !keptIds.includes(id))
+    },
+    stop: async (repo, terminals) => {
+      const named = new Set(terminals.map(({ ptyId }) => ptyId))
+      const ended = new Set<string>()
+      const worktreeIds = terminals.map(({ worktreeId }) => worktreeId)
+      await this.stopMissingTerminals(repo, worktreeIds, [], async (ptyId, stop) => {
+        // The sweep goes by workspace; a workspace made again under the name has terminals too.
+        if (!named.has(ptyId)) {
+          return { stopped: false, owner: false }
+        }
+        const result = await this.stopMissingWorktreePty(ptyId, stop)
+        if (result.stopped) {
+          ended.add(ptyId)
+        }
+        return result
+      })
+      return ended
+    }
   })
 
   readonly managedRemoval: ManagedWorktreeRemoval
@@ -103,31 +138,57 @@ export class WorkspaceRemovalPart implements WorkspaceRemoval {
     knownWorktreeIds: readonly string[],
     connectionId?: string | null
   ): Promise<{ stoppedWorktreeIds: string[] }> {
-    const { host, catalog } = this.deps
-    const repo = await catalog.resolveRepoSelectorForConnection(repoSelector, connectionId)
+    const repo = await this.deps.catalog.resolveRepoSelectorForConnection(
+      repoSelector,
+      connectionId
+    )
+    const keptIds = await this.listWorktreesNotProvenRemoved(repo, knownWorktreeIds)
+    return keptIds
+      ? await this.stopMissingTerminals(repo, knownWorktreeIds, keptIds, (ptyId, stop) =>
+          this.stopMissingWorktreePty(ptyId, stop)
+        )
+      : { stoppedWorktreeIds: [] }
+  }
+
+  readonly endTerminalsOfRemovedWorkspaces: WorkspaceRemoval['endTerminalsOfRemovedWorkspaces'] = (
+    terminals
+  ) => this.unknownWorkspaceTerminals.end(terminals)
+
+  /** The project's worktrees, listed or not, that a fresh Git listing leaves standing; null when it proves nothing. */
+  private async listWorktreesNotProvenRemoved(
+    repo: Repo,
+    knownWorktreeIds: readonly string[]
+  ): Promise<string[] | null> {
+    const { catalog } = this.deps
     // Stop PTYs against fresh host evidence: cached scans can miss removed Git registrations and strand processes after renderer purge.
-    catalog.invalidateWorktreeScanCacheForRepo(repo.id)
+    // The resolved list goes too, or a pass right after a removal gives its terminal a tab there.
+    catalog.invalidateWorktreeCatalog(repo.id)
     // Reuse the resolved repo; duplicate ids across hosts could make a second id lookup ambiguous and lose the sweep.
     const detected = await catalog.listDetectedWorktreesForResolvedRepo(repo)
     if (!detected.authoritative) {
-      return { stoppedWorktreeIds: [] }
+      return null
     }
     const detectedIds = detected.worktrees.map((worktree) => worktree.id)
     const keptIds = await worktreesNotProvenRemoved(
       repo,
       knownWorktreeIds.filter((id) => !detectedIds.includes(id))
     )
-    return await stopMissingWorktreeTerminals(
-      repo,
-      knownWorktreeIds,
-      [...detectedIds, ...keptIds],
-      {
-        runtime: host.service,
-        getLocalProvider: () => host.getLocalProvider(),
-        onPtyStopped: host.inputs.onPtyStopped ?? undefined,
-        stopPty: (ptyId, stop) => this.stopMissingWorktreePty(ptyId, stop)
-      }
-    )
+    return [...detectedIds, ...keptIds]
+  }
+
+  private stopMissingTerminals(
+    repo: Repo,
+    knownWorktreeIds: readonly string[],
+    keptIds: readonly string[],
+    stopPty: NonNullable<WorktreeTerminalStopOptions['stopPty']>
+  ): Promise<{ stoppedWorktreeIds: string[] }> {
+    const { host } = this.deps
+    return stopMissingWorktreeTerminals(repo, knownWorktreeIds, keptIds, {
+      runtime: host.service,
+      getLocalProvider: () => host.getLocalProvider(),
+      onPtyStopped: host.inputs.onPtyStopped ?? undefined,
+      stopPty
+    })
   }
 
   // The directory's id can name a recreated workspace next, so nothing kept under it may survive.

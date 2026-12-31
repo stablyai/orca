@@ -11,7 +11,8 @@ import {
   placeUnshownLiveTerminals,
   placeUnshownLiveTerminalsBestEffort,
   type LiveTerminalPlacement,
-  type LiveTerminalPlacementPorts
+  type LiveTerminalPlacementPorts,
+  type UnknownWorkspaceTerminal
 } from '../../terminal/adoption/unshown-live-terminal-placement'
 import { onLocalPtyProviderRebound } from '../../../providers/pty/local-provider-listeners'
 import {
@@ -36,6 +37,7 @@ type RestoredTerminalPlacementHost = {
   isStillBinding: LiveTerminalPlacementPorts['isStillBinding']
   applyLayoutCommand(command: WindowLayoutCommand): Promise<LayoutApplyReply>
   setPaneSleeping(paneKey: string, sleeping: boolean): void
+  endTerminalsOfRemovedWorkspaces(terminals: readonly UnknownWorkspaceTerminal[]): Promise<void>
 }
 
 /** Shows live terminals no saved pane holds, at startup, window load, attach and provider rebind. */
@@ -136,7 +138,7 @@ export class RestoredTerminalPlacement {
       if (scope === 'all') {
         this.markDeadBoundPanesSleeping()
       }
-      return { placed: [], declined: [] }
+      return { placed: [], declined: [], unknownWorkspace: [] }
     }
     let censusRead = false
     const placement = await placeUnshownLiveTerminals({
@@ -174,6 +176,10 @@ export class RestoredTerminalPlacement {
     // Only a census that answered proves a terminal gone; an unread one leaves panes as they are.
     if (censusRead && scope === 'all') {
       this.reconcileLocalBoundPaneSleepStatuses()
+      if (placement.unknownWorkspace.length > 0) {
+        // Not awaited: it lists with Git, and first surfaces wait for this pass.
+        void this.host.endTerminalsOfRemovedWorkspaces(placement.unknownWorkspace)
+      }
     }
     return placement
   }

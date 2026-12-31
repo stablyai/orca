@@ -373,3 +373,13 @@ export const slowProcessStartSchema = lazyZodSchema(() =>
     })
     .strict()
 )
+
+// Live terminals whose workspace or project is gone: whether Orca ended them, once per pass that found any.
+export const unseenTerminalCleanupSchema = lazyZodSchema(() =>
+  z
+    .object({
+      missing: z.enum(['workspace']),
+      outcome: z.enum(['ended', 'not_proven', 'stop_failed'])
+    })
+    .strict()
+)

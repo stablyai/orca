@@ -16,6 +16,7 @@ import type { RuntimeWindow } from '../../window-ownership/runtime-window-contra
 import type { WorkspaceLayouts } from '../../workspace-layout/workspace-layouts-contract'
 import type { WorkspaceLookups } from '../../workspaces/catalog/workspace-lookups-contract'
 import type { RestoredTerminalPlacement } from '../../workspaces/persisted-surfaces/restored-terminal-placement'
+import type { WorkspaceRemoval } from '../../workspaces/removal/workspace-removal-contract'
 import type { SavedSessions } from '../../workspaces/session-hosts/saved-sessions-contract'
 import type { TerminalFocus } from '../focus/terminal-focus'
 import type { TerminalInput } from '../input/terminal-input-contract'
@@ -75,4 +76,5 @@ export type TerminalQueriesDeps = {
   launches: Late<TerminalLaunches, 'createTerminal' | 'getPtyExecutionHostMetadata'>
   resume: Late<AgentResume, 'sleptAgents' | 'wakeSleptAgentHandle'>
   registry: Late<PtyRegistry, 'refreshRecordsWithInventory'>
+  workspaceRemoval: Late<WorkspaceRemoval, 'endTerminalsOfRemovedWorkspaces'>
 }
