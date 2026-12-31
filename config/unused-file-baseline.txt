@@ -37,6 +37,7 @@
 1 mobile/src/ui/theme/typography-fonts.ts # new phone UI kit, no screen uses it yet
 1 mobile/src/ui/theme/typography.ts # new phone UI kit, no screen uses it yet
 1 src/main/bots/automations/bot-pr-watch-policy.ts # PR #56828 adds the first user
+1 src/main/browser-passwords/browser-password-agent-audit-log.ts # saved-login stack: #56117 wires it in, #56146 on the API key parts
 1 src/main/browser/cdp/commands/cdp-bridge-state.ts # left over after #63993; PR #80334 still changes this group
 1 src/main/browser/cdp/commands/cdp-navigation-operations.ts # left over after #63993; PR #80334 still changes this group
 1 src/main/browser/cdp/commands/cdp-ref-resolution.ts # left over after #63993; PR #27269 still uses this group
