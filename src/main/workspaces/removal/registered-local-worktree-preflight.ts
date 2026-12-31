@@ -29,6 +29,7 @@ import {
   differentCheckoutAtPathError,
   unconfirmedCheckoutAtPathError,
   PreflightWorktreeLockError,
+  WorktreePreflightRefusal,
   SUBMODULE_REMOVAL_REFUSAL,
   CheckoutIdentityRefusal
 } from '#shared/worktree/removal/removal'
@@ -247,12 +248,12 @@ export async function prepareRegisteredLocalWorktreeRemoval(args: {
     if (error instanceof CheckoutIdentityRefusal) {
       throw error
     }
-    if (error instanceof WorktreeStatusRefusal) {
-      throw new Error(
-        [error.message, canonicalWorktreePath, error.stdout?.trim()].filter(Boolean).join('\n')
-      )
-    }
-    throw new Error(formatWorktreeRemovalError(error, canonicalWorktreePath, force))
+    const message =
+      error instanceof WorktreeStatusRefusal
+        ? [error.message, canonicalWorktreePath, error.stdout?.trim()].filter(Boolean).join('\n')
+        : formatWorktreeRemovalError(error, canonicalWorktreePath, force)
+    // As with a lock, a refusal after an archive hook cannot prove the checkout was untouched.
+    throw args.canSkipLocked ? new WorktreePreflightRefusal(message) : new Error(message)
   }
   return {
     refreshed,

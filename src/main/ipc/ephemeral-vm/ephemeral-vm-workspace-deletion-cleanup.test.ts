@@ -21,6 +21,7 @@ import { encodePairingOffer } from '#shared/remote-runtime/pairing/pairing'
 import type { RuntimeRpcResponse } from '#shared/remote-runtime/rpc/runtime-rpc-envelope'
 import { removeTempDirs } from '#shared/testing/remove-temp-dirs.test-support'
 import { vmCommitsOnRemotes } from '../../ephemeral-vm/vm-commit-reachability'
+import { recipeWorkspaceRemovalRouting } from '../../ephemeral-vm/workspace-removal'
 import { git } from '../../git/worktrees/catalog/core-worktree-repo.test-fixture'
 import { Store } from '../../persistence/loading-store/store'
 import {
@@ -263,8 +264,12 @@ it.each([
     checkout: 'provisioned-root' as const,
     deletion: { workspaceId: A, lastSeenWorkspaceId: B }
   }
-])('destroys without asking the VM for $cause', async ({ checkout, deletion }) => {
+])('destroys despite a pending sibling removal for $cause', async ({ checkout, deletion }) => {
   seedVm(checkout)
-  expect(await cleanup(deletion)).toMatchObject({ destroyed: true })
-  expect(environment.list).not.toHaveBeenCalled()
+  const finish = recipeWorkspaceRemovalRouting(() => environment.userDataPath).trackRelayed('env')
+  try {
+    expect(await cleanup(deletion)).toMatchObject({ destroyed: true })
+  } finally {
+    finish({ ok: true, result: { removed: true } })
+  }
 })

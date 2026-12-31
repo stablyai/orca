@@ -1,6 +1,11 @@
-import { needsVmForCommitRecovery } from '#shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-workspace-owner'
+import {
+  isProvisionedRootRuntime,
+  needsVmForCommitRecovery
+} from '#shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-workspace-owner'
 import type { EphemeralVmRuntimeRecord } from '#shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-runtimes'
 import { isPlainRecord } from '#shared/validation/plain-record'
+import { ARCHIVE_HOOK_FAILED_REMOVAL_CODE } from '#shared/worktree/removal/archive-hook-removal-gate'
+import { WORKTREE_PREFLIGHT_REFUSAL } from '#shared/worktree/removal/removal'
 
 type MatchesHost = (runtime: EphemeralVmRuntimeRecord) => boolean
 const pending = new Set<{ userDataPath: string; matches: MatchesHost }>()
@@ -9,6 +14,9 @@ export function hasPendingRelayedRemoval(
   userDataPath: string,
   runtime: EphemeralVmRuntimeRecord
 ): boolean {
+  if (isProvisionedRootRuntime(runtime)) {
+    return false
+  }
   for (const entry of pending) {
     if (entry.userDataPath === userDataPath && entry.matches(runtime)) {
       return true
@@ -39,10 +47,12 @@ export function trackRelayedRemoval(
     settled = true
     const refused = isPlainRecord(reply) && reply.ok === false
     const failure = refused && isPlainRecord(reply.error) ? reply.error : undefined
+    const details = isPlainRecord(failure?.data) ? failure.data : undefined
     const result = isPlainRecord(reply) && reply.ok === true ? reply.result : undefined
     const retain = refused
-      ? (isPlainRecord(failure?.data) && needsVmForCommitRecovery(failure.data)) ||
-        failure?.code === 'runtime_error'
+      ? needsVmForCommitRecovery(details) ||
+        failure?.code === ARCHIVE_HOOK_FAILED_REMOVAL_CODE ||
+        (failure?.code === 'runtime_error' && details?.kind !== WORKTREE_PREFLIGHT_REFUSAL)
       : !isPlainRecord(result) ||
         (result.removed !== true && result.replacementCheckoutAtPath !== true) ||
         needsVmForCommitRecovery(result)
