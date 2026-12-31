@@ -4,7 +4,10 @@ import { Button } from '@/components/ui/button'
 import { Command, CommandInput, CommandList, CommandOption } from '@/components/ui/command'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { TooltipProvider } from '@/components/ui/tooltip'
-import { FilePathCursorTooltip } from '@/components/file-actions/file-path-cursor-tooltip'
+import {
+  FilePathCursorTooltip,
+  splitTrailingSegment
+} from '@/components/file-actions/file-path-cursor-tooltip'
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
 import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-keyboard-event'
@@ -50,6 +53,15 @@ function choiceFullLabel(choice: SkillInstallWorkspaceChoice, kindLabel: string)
   return [choice.label, choice.path, kindLabel].filter(Boolean).join(' · ')
 }
 
+/** A folder named like the choice would only repeat its name, so show where it is instead. */
+function choiceVisiblePath({ label, path }: SkillInstallWorkspaceChoice): string | undefined {
+  if (!path) {
+    return undefined
+  }
+  const { directory, filename } = splitTrailingSegment(path)
+  return filename.replace(/[\\/]$/, '') === label ? directory : path
+}
+
 function ChoiceLabel({
   choice,
   kindLabel
@@ -57,17 +69,18 @@ function ChoiceLabel({
   choice: SkillInstallWorkspaceChoice
   kindLabel: string
 }): React.JSX.Element {
+  const visiblePath = choiceVisiblePath(choice)
   return (
     <span className="flex min-w-0 gap-1 whitespace-nowrap">
       {/* Long names and paths share the width evenly; a short one leaves its rest to the other. */}
       <span className="grid min-w-0 auto-cols-[minmax(0,max-content)] grid-flow-col gap-1">
         <span className="truncate">{choice.label}</span>
-        {choice.path ? (
+        {visiblePath ? (
           <>
             <span>·</span>
-            {/* rtl cuts the start, so the folder that differs stays visible. */}
+            {/* rtl cuts the start, so the end of the path stays visible. */}
             <span className="truncate text-left text-muted-foreground" dir="rtl">
-              <bdi dir="ltr">{choice.path}</bdi>
+              <bdi dir="ltr">{visiblePath}</bdi>
             </span>
           </>
         ) : null}
