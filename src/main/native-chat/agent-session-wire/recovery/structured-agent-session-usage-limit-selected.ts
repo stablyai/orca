@@ -139,6 +139,16 @@ export class SelectedAccountChats {
     return new SelectedAccountChats({ ...this.context, holds, preview: true })
   }
 
+  async stillStopped(id: string, turnItemId: string) {
+    const { activeCut, cold, deps } = this.context
+    const cut = activeCut(id, await cold.read(id, true, 'fresh'))
+    return (
+      !!cut &&
+      cut.turnItemId === turnItemId &&
+      cuts.usageLimitCutContinuable(deps.host, id, cut, true)
+    )
+  }
+
   async prepare(ids: string[]) {
     await this.context.cold.readUnread(ids)
     this.context.holds.beginPass(this.context.deps.now())

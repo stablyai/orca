@@ -21,15 +21,8 @@ const ACCOUNT = '{account}'
 const HOST = '{host}'
 
 /** One line in which the names give way first, then the words around them. */
-function NamedText({
-  text,
-  names,
-  place
-}: {
-  text: string
-  names: Record<string, string>
-  place: KeptAccountWordsProps['place']
-}) {
+type Words = { text: string; names: Record<string, string>; place: KeptAccountWordsProps['place'] }
+function NamedText({ text, names, place }: Words) {
   return text.split(/(\{account\}|\{host\})/).map((part) =>
     part in names ? (
       <bdi
@@ -65,7 +58,7 @@ export function NativeChatKeptAccountDock({
   const { account } = kept
   const card = account ? (
     <NativeChatDockJoinedCardFrame>
-      <div className="flex min-h-8 min-w-0 items-center gap-2 py-[3px] pr-2.5 pl-3.5">
+      <div className="flex min-h-8 min-w-0 flex-wrap items-center gap-2 py-[3px] pr-2.5 pl-3.5">
         <KeptAccountWords
           account={account}
           target={dock.pane.target}
@@ -172,6 +165,11 @@ function SignedOut({ account, target, place }: KeptAccountWordsProps): React.JSX
   const managed = useManagedAccountSignIn('claude', local ? account.accountId : null, null, 0)
   const remote = useSavedHostSignIn(local ? null : target, account.accountId, host)
   const signIn = remote ?? managed
+  const box =
+    place === 'chat'
+      ? 'order-last w-full'
+      : 'absolute inset-x-0 top-full bg-popover whitespace-normal select-text'
+  const names = { [ACCOUNT]: account.label ?? '', [HOST]: host }
   const text = local
     ? t('components.native-chat.signInNotice.notSignedInOnAccount', '{{account}} is signed out.', {
         account: ACCOUNT
@@ -186,18 +184,16 @@ function SignedOut({ account, target, place }: KeptAccountWordsProps): React.JSX
         data-kept-account-text=""
         className={cn(
           'flex flex-1 select-text',
+          remote?.prompt && '[&>bdi:last-of-type]:min-w-0',
           place === 'chat' ? 'min-w-0 overflow-hidden' : 'basis-auto',
           textClass(place)
         )}
       >
-        <NamedText
-          text={text}
-          names={{ [ACCOUNT]: account.label ?? '', [HOST]: host }}
-          place={place}
-        />
+        <NamedText text={text} names={names} place={place} />
       </p>
-      {remote?.prompt}
-      {signIn ? (
+      {remote?.prompt ? (
+        <div className={box}>{remote.prompt}</div>
+      ) : signIn ? (
         <Tooltip>
           <TooltipTrigger asChild>
             <Button
