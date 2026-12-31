@@ -133,7 +133,8 @@ async function afterMainAttach(
     | 'unobserved'
     | 'handover'
     | 'recognized-handover' = 'restart',
-  launchAgent: TuiAgent = 'claude'
+  launchAgent: TuiAgent = 'claude',
+  paneFirst = false
 ) {
   const { runtime } = setupLayoutOwnerRuntime()
   const incarnationId = 'incarnation-a'
@@ -210,8 +211,19 @@ async function afterMainAttach(
     })
   } as unknown as IPtyProvider
   setLocalPtyProvider(surviving)
+  const reattachPane = () =>
+    registerBoundPty(runtime, 'pty-a', WORKTREE_ID, null, {
+      tabId: 'tab-a',
+      leafId,
+      incarnationId,
+      providerReattachLaunchIdentity: { incarnationId, launchAgent },
+      reattach: { launchNote: launchNote.forAttach }
+    })
   // Windows can't name the agent in front, so it never gets this far.
   using _platform = vi.spyOn(process, 'platform', 'get').mockReturnValue('linux')
+  if (paneFirst) {
+    reattachPane()
+  }
   try {
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: main's attach reads only `runtime`.
     const deps = { runtime } as unknown as PtyRuntimeControllerDeps
@@ -225,13 +237,7 @@ async function afterMainAttach(
   }
   await checked(1)
   const openPane = async () => {
-    registerBoundPty(runtime, 'pty-a', WORKTREE_ID, null, {
-      tabId: 'tab-a',
-      leafId,
-      incarnationId,
-      providerReattachLaunchIdentity: { incarnationId, launchAgent },
-      reattach: { launchNote: launchNote.forAttach }
-    })
+    reattachPane()
     await checked(2)
   }
   const optionsFor = (id: string) => {
@@ -266,6 +272,11 @@ it('leaves the launch for the pane to settle when only a setup step was seen bef
   expect(optionsFor('session-a')).toEqual(fullAccess)
   expect(optionsFor('session-b')).toBeUndefined()
   await openPane()
+  expect(optionsFor('session-b')).toEqual(fullAccess)
+})
+
+it("keeps a pane's running check when main's own attach finishes behind it", async () => {
+  const { optionsFor } = await afterMainAttach({ pgid: 22 }, 'unobserved', 'claude', true)
   expect(optionsFor('session-b')).toEqual(fullAccess)
 })
 

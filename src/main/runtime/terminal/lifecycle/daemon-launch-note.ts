@@ -105,7 +105,7 @@ export class DaemonLaunchNotes {
     if (!pty || !note || !incarnationId || pty.incarnationId !== incarnationId) {
       return
     }
-    if (note.handoverPgid !== undefined && (!agent || pty.launchEvidence)) {
+    if (pty.launchEvidence || (note.handoverPgid !== undefined && !agent)) {
       return
     }
     this.recordReattached(pty, incarnationId, note, agent, 'main')
