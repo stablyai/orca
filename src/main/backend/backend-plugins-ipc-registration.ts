@@ -41,6 +41,8 @@ async function loadHost(
       import('../plugins/bootstrap/plugin-bundled-bootstrap'),
       import('../network/main-session-fetch')
     ])
+  const { createPluginWindowActions } = await import('./backend-plugin-window-actions')
+  const actions = await createPluginWindowActions(core.desktop.call, store)
   const app = getAppEnvironment()
   const appPath = app.getAppPath()
   const isPackaged = app.isPackaged()
@@ -59,9 +61,9 @@ async function loadHost(
       isOnline,
       setThemeSource: () => {},
       bindShortcutClaims: () => {},
-      getDesktopFrameServices: () => null,
+      getDesktopFrameServices: () => actions.frames,
       registerImageHandler: core.desktop.registerImageHandler,
-      bindHostViews: () => {},
+      bindHostViews: actions.bindHostViews,
       bindSnapshot: (service, register, initial, helpers) =>
         bindPluginSnapshot(core, store, service, register, core.desktop.publish, initial, helpers),
       bindHostNotices: (service) => {
