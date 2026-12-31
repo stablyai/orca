@@ -24,6 +24,7 @@ export const WORK_ITEM_DETAILS_FRESH_MS = 30_000
 export const WORK_ITEM_DETAILS_UNAVAILABLE_MESSAGE = 'Unable to load details for this GitHub item.'
 export type WorkItemDetailsCacheEntry = {
   details: GitHubWorkItemDetails | null
+  /** 0 when the next open must read again, e.g. after a failed read or a posted comment. */
   fetchedAt: number
   pending?: Promise<GitHubWorkItemDetails | null> & { isCurrent?: () => boolean }
   error?: string
@@ -216,7 +217,7 @@ export function patchCachedPRChecks(
       checks,
       item: refreshedOwner ? projectPRCheckOwner(refreshedOwner, refreshedItem) : refreshedItem
     },
-    fetchedAt: Date.now(),
+    fetchedAt: prev.fetchedAt && Date.now(),
     // Why: checks read for a newer push would otherwise stay beside the old push's details.
     rereadOwed: headMoved ? true : prev.rereadOwed,
     error: undefined,
@@ -238,7 +239,7 @@ export function patchCachedPRReviewRequests(
       ...prev.details,
       item: { ...prev.details.item, reviewRequests }
     },
-    fetchedAt: Date.now(),
+    fetchedAt: prev.fetchedAt && Date.now(),
     error: undefined,
     errorCode: undefined
   })
@@ -269,7 +270,7 @@ export function patchCachedWorkItemBody(
   touchWorkItemDetailsCache(cacheKey, {
     ...prev,
     details: { ...prev.details, body, ...representation },
-    fetchedAt: Date.now(),
+    fetchedAt: prev.fetchedAt && Date.now(),
     pending: supersedesRead ? undefined : prev.pending,
     rereadOwed: retiresOrdinaryRead ? true : prev.rereadOwed,
     error: undefined,

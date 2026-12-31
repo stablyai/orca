@@ -1,3 +1,4 @@
+import type { AgentSessionConversationView } from '#shared/agent-session/lifecycle/leases/agent-session-conversation-view'
 import type { ReplayProgress } from '../startup/structured-agent-session-replay-progress'
 import type { ConfiguredPermissionModeReader } from '../operations/structured-agent-session-provider-handoff'
 import type { SupersededRunCheck } from '../recovery/superseded-scheduled-automation-sessions'
@@ -275,6 +276,8 @@ export type StructuredAgentSessionHostDeps = {
     isSupersededRun?: SupersededRunCheck
   }
   assertQueuedMessageAllowed?: (sessionId: string, messageId: string) => void
+  /** The chat is a paused bot's own: it starts no turn, and its queue waits. `founding`: not saved yet. */
+  chatPaused?: (sessionId: string, founding?: AgentSessionConversationView) => boolean
   /** Settles once this start has carried on what the last run cut; groups go on from there. */
   restartContinued?: () => Promise<unknown>
   startupLimits?: Partial<StructuredAgentSessionStartupLimits>

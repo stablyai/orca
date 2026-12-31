@@ -15,7 +15,7 @@ import { isENOENT } from '../filesystem/local-file-io/filesystem-path-containmen
 import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
 
 /** Formatter paths use '/'; a backslash is a file-name character on POSIX worktrees. */
-export function formatterRelativePath(worktreePath: string, filePath: string): string {
+function formatterRelativePath(worktreePath: string, filePath: string): string {
   return normalizeRelativePath(relative(worktreePath, filePath), worktreePath)
 }
 

@@ -297,7 +297,7 @@ export function ShellStateScreen({
             label={
               state.kind === 'activating'
                 ? openingLabel
-                : t('webShell.shellStateScreen.checkingHost', 'Checking host')
+                : t('webShell.shellStateScreen.checkingHost', 'Checking computer')
             }
           />
         </ShellWaitingChrome>

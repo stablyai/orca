@@ -64,6 +64,7 @@ const AGENT_SESSION_REFUSAL_REASONS = {
     'queueTooLarge',
     /** A queued message's Send, Send all or Resume before the chat's usage limit resets. */
     'usageLimitReached',
+    'botPaused',
     'rewindRefused',
     'rewindUnconfirmed',
     // A prompt card or an option
