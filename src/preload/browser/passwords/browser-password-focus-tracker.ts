@@ -6,7 +6,7 @@ import type {
   BrowserPasswordFieldRole,
   BrowserPasswordGuestFieldBlurred,
   BrowserPasswordGuestFieldFocused
-} from '../../../shared/browser/passwords/browser-passwords-types'
+} from '#shared/browser/passwords/browser-passwords-types'
 import { PRELOAD_BROWSER_PASSWORDS_GUEST_CHANNELS } from './browser-password-guest-channels'
 import type { BrowserPasswordGuestPort } from './browser-password-guest-port'
 import {
@@ -15,7 +15,7 @@ import {
   type BrowserPasswordFormScanner
 } from './browser-password-form-scan'
 
-export type BrowserPasswordFocusTracker = {
+type BrowserPasswordFocusTracker = {
   onFocusIn: (event: Event) => void
   onFocusOut: (event: Event) => void
   /** Hides the dropdown, e.g. after a fill moved focus while focus reports were muted. */

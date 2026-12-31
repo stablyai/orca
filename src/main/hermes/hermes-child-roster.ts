@@ -5,6 +5,7 @@ import type {
   HermesSubagentMessageDelta,
   HermesSubagentSnapshot
 } from '../foreign-sqlite-readers/hermes-subagents-result'
+import { isRecord } from '#shared/validation/record'
 
 type TrackedChild = {
   id: string
@@ -28,10 +29,6 @@ export const isTerminalHermesChildState = (state: NativeChatSubagentState): bool
 
 export function isDelegateToolTitle(value: unknown): boolean {
   return typeof value === 'string' && DELEGATE_TOOL_TITLE.test(value.trim())
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null
 }
 
 export function extractLiveDelegateChildIds(rawOutput: unknown, target: Set<string>): void {

@@ -1,9 +1,9 @@
-import type { PluginCatalogType } from '../../../../../shared/plugins/catalog/plugin-catalog-types'
+import type { PluginCatalogType } from '#shared/plugins/catalog/plugin-catalog-types'
 import {
   derivePluginExecutionProfile,
   type PluginExecutionProfile
-} from '../../../../../shared/plugins/contributions/plugin-execution-profile'
-import type { PluginManifest } from '../../../../../shared/plugins/manifest/plugin-manifest'
+} from '#shared/plugins/contributions/plugin-execution-profile'
+import type { PluginManifest } from '#shared/plugins/manifest/plugin-manifest'
 
 type PluginSafetySubject = {
   /** Orca's verified profile (installed list entry, catalog release or preview); null while unknown. */
@@ -16,7 +16,7 @@ type PluginSafetySubject = {
  * Whether nothing the plugin ships runs or acts for you (themes, icon themes, grammars, language
  * packs, file templates). Unknown is never safe. Tighten here only.
  */
-export function isSafeContentOnlyPlugin({ execution, manifest }: PluginSafetySubject): boolean {
+function isSafeContentOnlyPlugin({ execution, manifest }: PluginSafetySubject): boolean {
   if (execution !== 'data') {
     return false
   }
@@ -25,7 +25,7 @@ export function isSafeContentOnlyPlugin({ execution, manifest }: PluginSafetySub
 }
 
 /** What a non-official plugin's page and approvals must say about trusting its publisher. */
-export type PluginPublisherNotice = 'none' | 'translations' | 'code'
+type PluginPublisherNotice = 'none' | 'translations' | 'code'
 
 export function pluginPublisherNotice(
   subject: PluginSafetySubject & {

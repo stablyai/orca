@@ -12,7 +12,7 @@ import type {
 import type { AgentType } from '../../../agent-status/contracts/agent-status-types'
 import type { CommitMessageModelCapability } from '../../../source-control/ai/generation/commit-message-agent-spec'
 
-export type NativeChatModelDiscoveryResult =
+type NativeChatModelDiscoveryResult =
   | {
       success: true
       models: readonly CommitMessageModelCapability[]

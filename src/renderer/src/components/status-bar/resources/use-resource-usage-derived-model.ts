@@ -1,11 +1,8 @@
 import { useMemo, useState } from 'react'
 import type { AppState } from '../../../store/types'
-import type { MemorySnapshot } from '../../../../../shared/diagnostics/process-stats-types'
-import type { Worktree } from '../../../../../shared/worktree/types'
-import {
-  getRepoExecutionHostId,
-  parseExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
+import type { MemorySnapshot } from '#shared/diagnostics/process-stats-types'
+import type { Worktree } from '#shared/worktree/types'
+import { getRepoExecutionHostId, parseExecutionHostId } from '#shared/execution-host/execution-host'
 import { mergeSnapshotAndSessions } from './workspace-attribution/merge-snapshot-and-sessions'
 import { teammateResourceRows } from './workspace-attribution/resource-teammate-rows'
 import { createResourceMergeCache } from './workspace-attribution/resource-chat-row-groups'
@@ -14,7 +11,7 @@ import {
   resolveResourceWorkspaceHost
 } from './workspace-attribution/resource-workspace-host'
 import type { RuntimeHostResourceSample } from './workspace-attribution/resource-usage-merge-types'
-import type { PtyListedSession as DaemonSession } from '../../../../../shared/terminal/pty/lifecycle/pty-listed-session'
+import type { PtyListedSession as DaemonSession } from '#shared/terminal/pty/lifecycle/pty-listed-session'
 
 import {
   type ResourceSessionBindingInputs,

@@ -56,7 +56,7 @@ export type OrcadMigrationManifestExportOptions = {
   inlineAutomationRuns?: boolean
 }
 
-export type OrcadMigrationManifestExport = {
+type OrcadMigrationManifestExport = {
   manifest: OrcadMigrationManifest
   /** The bytes of every blob the manifest names. */
   blobs: OrcadMigrationExportedBlob[]

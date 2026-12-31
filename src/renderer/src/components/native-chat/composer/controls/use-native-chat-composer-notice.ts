@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { translate } from '@/i18n/i18n'
-import { hiddenCharacterRemovalNotice } from '../../../../../../shared/text/prompt-hidden-characters'
+import { hiddenCharacterRemovalNotice } from '#shared/text/prompt-hidden-characters'
 import {
   clearNativeChatHiddenCharacters,
   useNativeChatHiddenCharacters

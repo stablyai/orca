@@ -6,12 +6,12 @@ import { STRUCTURED_AGENT_SESSION_SEND_BUDGET_MS } from '@/lib/agent-session/mes
 import {
   structuredAgentSessionSendBody,
   type StructuredAgentSessionAttachment
-} from '../../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+} from '#shared/agent-session/requests/structured-agent-session-send-mutation'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import { structuredAgentSessionTargetForTab } from '@/runtime/native-chat/session-ownership/structured-agent-session-owner'
 import { structuredAgentSessionHostSupports } from '@/runtime/native-chat/host-capabilities/structured-agent-session-host-support'
-import { AGENT_SESSION_QUEUED_MESSAGES_RUNTIME_CAPABILITY } from '../../../../../shared/agent-session/capabilities/agent-session-runtime-capabilities'
-import { isAgentSessionHandleProvider } from '../../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
+import { AGENT_SESSION_QUEUED_MESSAGES_RUNTIME_CAPABILITY } from '#shared/agent-session/capabilities/agent-session-runtime-capabilities'
+import { isAgentSessionHandleProvider } from '#shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 import { readHostStructuredAgents } from '@/runtime/native-chat/agent-catalogs/host-structured-agents'
 import { readRuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import { useAppStore } from '@/store/index'
@@ -47,7 +47,7 @@ type QueuedInput = {
   files: ReturnType<typeof captureNativeChatStagedInput>
 }
 
-export type PendingCreationQueuedChatDelivery = {
+type PendingCreationQueuedChatDelivery = {
   /** Lets go of the staged files when the messages will not be delivered. */
   release: () => void
   /** The first message's images, as its send takes them. */
@@ -128,7 +128,7 @@ export function batchPendingChatMessages(
  *  Codex, which inject on every session, and only where their host does not list them otherwise;
  *  other agents may settle steering once their session starts, and without it a mid-turn send
  *  cancels the running prompt. */
-export function agentJoinsTurn(
+function agentJoinsTurn(
   agent: string | null | undefined,
   registered?: { capabilities: { steering: string } }
 ): boolean {

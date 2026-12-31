@@ -1,3 +1,4 @@
+import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
 import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
 import { isNativeLocalLocation } from '#shared/execution-host/execution-host'
 import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
@@ -91,7 +92,8 @@ export async function stopOpenCodeChats(
     profileId(r) === id &&
     (r.lease.ownerProcess ||
       r.lease.claimStatus !== 'released' ||
-      host.reads.agentRunning(r.sessionId))
+      host.reads.agentRunning(r.sessionId) ||
+      host.reads.startWindingDown(r.sessionId))
   const chats = host.deps.store.listRecords().filter((r) => profileId(r) === id)
   const matches = chats.filter(active)
   const unpicked = chats.filter((r) => !r.options?.model)
@@ -123,6 +125,14 @@ export async function stopOpenCodeChats(
       const current = host.deps.store.getRecord(sessionId)
       return !!current && profileId(current) === id
     }
+  )
+  // Closing cancels startup before the acquisition finishes releasing its lease.
+  await Promise.all(
+    matches
+      .filter(({ sessionId }) => host.reads.startWindingDown(sessionId))
+      .map(({ sessionId }) =>
+        withTimeout(host.reads.startAttemptsEnded(sessionId), 5_000, undefined)
+      )
   )
   const blocked = matches.find(({ sessionId }) => {
     const current = host.deps.store.getRecord(sessionId)

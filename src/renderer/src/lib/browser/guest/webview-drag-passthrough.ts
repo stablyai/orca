@@ -1,6 +1,6 @@
 /** Reference-count passthrough for overlapping renderer drags across local guests and retained hosts; registration/show owns applying it to newly hittable surfaces. */
 
-export type WebviewDragPassthroughSurface = (passthrough: boolean) => void
+type WebviewDragPassthroughSurface = (passthrough: boolean) => void
 
 const passthroughTokens = new Set<symbol>()
 // Subset of passthroughTokens held for native HTML5 drags (file paths, text) rather than pointer gestures.

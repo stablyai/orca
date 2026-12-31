@@ -4,13 +4,13 @@ import type {
   ChatAgentMemory,
   MemorySnapshot,
   WorktreeMemory
-} from '../../../../../../shared/diagnostics/process-stats-types'
-import type { PtyListedSession } from '../../../../../../shared/terminal/pty/lifecycle/pty-listed-session'
-import type { WorkspaceSpaceAnalysis } from '../../../../../../shared/workspace-disk-space/workspace-space-types'
+} from '#shared/diagnostics/process-stats-types'
+import type { PtyListedSession } from '#shared/terminal/pty/lifecycle/pty-listed-session'
+import type { WorkspaceSpaceAnalysis } from '#shared/workspace-disk-space/workspace-space-types'
 import type { AppState } from '../../../../store/types'
-import type { Repo } from '../../../../../../shared/repository/repo-types'
-import type { Worktree } from '../../../../../../shared/worktree/types'
-import type { TerminalTab } from '../../../../../../shared/workspace-layout/terminal-tab-types'
+import type { Repo } from '#shared/repository/repo-types'
+import type { Worktree } from '#shared/worktree/types'
+import type { TerminalTab } from '#shared/workspace-layout/terminal-tab-types'
 import { makeWorktree } from '../../../../store/slices/worktrees/worktree.test-fixture'
 
 const GiB = 1024 * 1024 * 1024

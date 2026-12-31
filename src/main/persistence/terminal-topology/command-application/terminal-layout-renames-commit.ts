@@ -1,8 +1,8 @@
-import type { WorkspaceSessionPartitionId } from '../../../../shared/workspace-session/teammate-homes-session-partition'
+import type { WorkspaceSessionPartitionId } from '#shared/workspace-session/teammate-homes-session-partition'
 import type {
   CommandOf,
   LayoutRefusalCode
-} from '../../../../shared/workspace-layout/workspace-layout-command-types'
+} from '#shared/workspace-layout/workspace-layout-command-types'
 import type { BatchableDurableProfileStateMutation } from '../../loading-store/store-runtime-state'
 import { writeRestorable } from './restorable-write'
 import { applyRenamesToSession } from '../pane-admission/pane-admission-renames'

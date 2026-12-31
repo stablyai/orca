@@ -67,6 +67,7 @@ import { useStructuredAgentSessionDeliveryNotices } from '@/components/native-ch
 import { dispatchWasWithdrawn } from '../../../../shared/agent-session/requests/structured-agent-session-dispatch-rejection'
 import { useNativeChatHostOutage } from '@/components/native-chat/host-access/use-native-chat-host-outage'
 import { useNativeChatHostOutageNotice } from '@/components/native-chat/host-access/use-native-chat-host-outage-notice'
+import { usePausedBotSendHold } from '@/components/native-chat/host-access/use-paused-bot-send-hold'
 import { useNativeChatHostSendGate } from '@/components/native-chat/host-access/use-native-chat-host-send-gate'
 import { useStructuredAgentSessionStartFailureFacts } from '@/components/native-chat/messages/notices/use-structured-agent-session-start-failure-facts'
 import { pendingPromptsAllUnanswerableHere } from '../../../../shared/agent-session/requests/prompts/agent-session-approval-subject'
@@ -91,6 +92,7 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
     useNativeChatStructuredSessionController(props, provisionalLaunch)
   const activeAgent = hostExecution.agent ?? props.agent
   const { stagedTargetSelection: staged } = hostExecution
+  const switchesAgent = staged ? staged.agent !== activeAgent : undefined
   const activeProps = activeAgent === props.agent ? props : { ...props, agent: activeAgent }
   useRecheckNativeChatFileLinksWhenTurnEnds(controller.isWorking)
   const { optionPickerRequest, setOptionPickerRequest, transcriptResetCount } =
@@ -115,9 +117,22 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
     hostExecution.startingMcpServers,
     agentLabel
   )
-  const hostSendGate = useNativeChatHostSendGate(props.target, activeAgent, hostOutage)
+  const home = ownerWorktreeId ? { worktreeId: ownerWorktreeId, target: props.target } : null
+  const pausedReason = usePausedBotSendHold(home, props.sessionId)
+  const hostSendGate = useNativeChatHostSendGate(
+    props.target,
+    activeAgent,
+    hostOutage,
+    pausedReason
+  )
   const hostHeld = hostSendGate.sendBlockedReason !== null
-  const submits = useSubmitReveal(controller, provisionalLaunch.retry, hostHeld, focusComposer)
+  const submits = useSubmitReveal(
+    controller,
+    provisionalLaunch.retry,
+    hostHeld,
+    focusComposer,
+    switchesAgent
+  )
   const { steerHead, editNewest } = submits.queuedMessages
   const promptResponse = useStructuredPromptResponseHold(submits.respond)
   const needsFailureFacts =
@@ -182,7 +197,18 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
   })
   // Somebody else's chat keeps its agent: without a switch the pill only shows it.
   const harnessSwitch = controller.rewind.memberReason ? null : agentSwitch
-  const install = useNativeChatInstallSlot(activeProps, installLayout, sessionActive, harnessSwitch)
+  const install = useNativeChatInstallSlot(
+    {
+      ...activeProps,
+      worktreeId: ownerWorktreeId,
+      startFoundNone:
+        controller.unavailable?.reason === 'cliMissing' ||
+        startFailures.some((fact) => fact.kind === 'cliMissing')
+    },
+    installLayout,
+    sessionActive,
+    harnessSwitch
+  )
   const surface = useNativeChatSurface({
     tabId: props.tabId,
     sessionId: props.sessionId,
@@ -233,7 +259,6 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
     transport
   })
 
-  const home = ownerWorktreeId ? { worktreeId: ownerWorktreeId, target: props.target } : null
   const bot = useNativeChatBotHome(session, controller, transport, home, hostExecution)
 
   const { setup, notices } = useNativeChatStructuredPaneNotices({
@@ -331,6 +356,7 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
                                     journalHostWork={controller.hostWork}
                                     hostClockOffsetMs={controller.hostClockOffsetMs}
                                     subagentRoster={controller.subagentRoster}
+                                    askers={controller.askers}
                                     railOutline={controller.railOutline}
                                     isVisible={props.isVisible}
                                     isWorking={controller.isWorking}
@@ -404,8 +430,9 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
                     agentName: agentLabel,
                     statedFailures: startFailures,
                     steerHeld: bot.stopControls.stopping || hostHeld,
+                    botPaused: pausedReason !== null,
                     hideSwitchBadge: hidePreWorkSwitchUi,
-                    retrySwitches: staged ? staged.agent !== activeAgent : undefined,
+                    retrySwitches: switchesAgent,
                     focusComposer,
                     editAttachTo: { terminalTabId: props.tabId, agent: activeAgent, transport }
                   }}

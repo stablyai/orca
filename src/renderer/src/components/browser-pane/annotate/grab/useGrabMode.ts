@@ -4,7 +4,7 @@ import type {
   BrowserGrabResult,
   BrowserGrabScreenshot,
   BrowserSetGrabModeResult
-} from '../../../../../../shared/browser/element-grab/browser-grab-types'
+} from '#shared/browser/element-grab/browser-grab-types'
 import { installWindowVisibilityInterval } from '@/lib/window-activity/window-visibility-interval'
 import { useMountedRef } from '@/hooks/useMountedRef'
 import { getGrabEnableError } from './grab-enable-error'

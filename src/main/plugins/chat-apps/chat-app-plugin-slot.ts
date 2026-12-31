@@ -7,6 +7,8 @@ import type { PluginWorkerChatHandle } from '../workers/parent-process/plugin-ho
 export type RunningChatApp = {
   chat: PluginWorkerChatHandle
   name: string
+  /** Another one after each update. */
+  version: string
   /** Keys of the login that are secret. */
   secretKeys: (loginKeys: readonly string[]) => string[]
 }
@@ -49,14 +51,29 @@ export function listChatApps(): ConnectorPluginApp[] {
 
 export function runningChatApp(pluginKey: string, app: string): RunningChatApp | null {
   const chat = service?.runningWorker(pluginKey)?.chat
-  const entry = service
-    ?.findApprovedPlugin(pluginKey, true)
-    ?.manifest.contributes.chatApps?.find(({ id }) => id === app)
-  if (!chat || !entry) {
+  const plugin = service?.findApprovedPlugin(pluginKey, true)
+  const entry = plugin?.manifest.contributes.chatApps?.find(({ id }) => id === app)
+  if (!chat || !plugin || !entry) {
     return null
   }
   const plain = new Set(entry.fields?.filter(({ secret }) => !secret).map(({ key }) => key))
-  return { chat, name: entry.name, secretKeys: (keys) => keys.filter((key) => !plain.has(key)) }
+  return {
+    chat,
+    name: entry.name,
+    version: plugin.devRevision ?? plugin.consentFingerprint,
+    secretKeys: (keys) => keys.filter((key) => !plain.has(key))
+  }
+}
+
+/** Whether the plugin has this app, and runs or starts again by itself: not one that is turned off or
+ *  refused. */
+export function chatAppStaysOn(pluginKey: string, app: string): boolean {
+  return (
+    listChatApps().some((each) => each.pluginKey === pluginKey && each.app === app) &&
+    !!service &&
+    service.activationError(pluginKey) === null &&
+    service.workerState(pluginKey).state !== 'errored'
+  )
 }
 
 export function logChatApp(pluginKey: string, line: string): void {

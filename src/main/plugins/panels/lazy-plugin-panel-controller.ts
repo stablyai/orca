@@ -1,7 +1,7 @@
 import type { PluginPanelController } from './plugin-panel-controller'
 
-export type PluginPanelControllerOptions = ConstructorParameters<typeof PluginPanelController>[0]
-export type PluginPanelControllerSurface = Pick<PluginPanelController, keyof PluginPanelController>
+type PluginPanelControllerOptions = ConstructorParameters<typeof PluginPanelController>[0]
+type PluginPanelControllerSurface = Pick<PluginPanelController, keyof PluginPanelController>
 
 /** Defers loading the plugin panel controller until a plugin panel or custom editor is opened. */
 export class LazyPluginPanelController implements PluginPanelControllerSurface {

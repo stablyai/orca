@@ -33,8 +33,15 @@ function targetOf(raw: string): string {
   return trimmed.startsWith('<') && trimmed.endsWith('>') ? trimmed.slice(1, -1) : trimmed
 }
 
+// `/home` on its own names nobody's folder, and is a page of many web apps. After its `/`, even `#x` can be a folder.
+const HOME_PAGE =
+  /^\/home(?:\/?|[?#][^\\/]*|[\uff0c\u3002\u3001\uff1b\uff1a\uff01\uff1f\uff09\u201d\u2019\u00bb\u300d\u300f\u3011\u300b][^\\/]*)$/
+
 /** A local path's file name; the home folder itself is `~`. Never empty. */
 function nameOf(path: string): string {
+  if (HOME_PAGE.test(path)) {
+    return path
+  }
   const home = HOME_PREFIX.exec(path)?.[0]
   if (home !== undefined && /^[\\/]*$/.test(path.slice(home.length))) {
     return '~'

@@ -4,6 +4,7 @@
 export const DAEMON_REPLACE_REASONS = [
   'unhealthy_resolver',
   'stale_bundle',
+  'runtime_changed',
   'different_app_path',
   'failed_health_check',
   'severed_tcc_attribution',
@@ -31,7 +32,7 @@ export const DAEMON_LIFECYCLE_TRANSITIONS = [
 
 // Bucket counts to avoid fingerprinting heavy users; unknown covers unverifiable wedged/dead targets.
 export const DAEMON_LIFECYCLE_SESSION_BUCKETS = ['0', '1', '2-5', '6+', 'unknown'] as const
-export type DaemonLifecycleSessionBucket = (typeof DAEMON_LIFECYCLE_SESSION_BUCKETS)[number]
+type DaemonLifecycleSessionBucket = (typeof DAEMON_LIFECYCLE_SESSION_BUCKETS)[number]
 
 export function bucketDaemonLiveSessionCount(count: number | null): DaemonLifecycleSessionBucket {
   if (count === null) {

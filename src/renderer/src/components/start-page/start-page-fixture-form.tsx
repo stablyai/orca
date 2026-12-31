@@ -159,7 +159,7 @@ export function StartPage({
             onPick: noop,
             onCleared: noop
           },
-          noProject: { selected: false, onSelect: noop },
+          noProject: { selected: false, onSelect: noop, onNewChat: noop },
           contacts: {
             offered: true,
             list: CONTACTS,

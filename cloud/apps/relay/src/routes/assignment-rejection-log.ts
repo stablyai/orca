@@ -1,7 +1,7 @@
 import { AssignmentRejectionLogWindow } from '../assignment/assignment-rejection-log-window.js'
 import type { AssignmentAdmissionRejection } from '../assignment/public-admission/public-assignment-admission.js'
 import { relayHostLogDigest } from '../observability/relay-host-log-digest.js'
-import type { AssignmentAdmissionLane } from '../observability/relay-observability.js'
+import type { AssignmentAdmissionLane } from '../observability/relay-runtime-observer.js'
 
 const ASSIGNMENT_REJECTION_LOG_WINDOW_MS = 10_000
 

@@ -203,10 +203,7 @@ function untrackOwnerIfUncached(
 }
 
 /** Evict consumed message IDs in O(k) via the reverse ID->mailbox index and drop drained mailboxes. */
-export function pruneReadMessagesFromAudienceCache(
-  db: OrchestrationDb,
-  ids: readonly string[]
-): void {
+function pruneReadMessagesFromAudienceCache(db: OrchestrationDb, ids: readonly string[]): void {
   if (ids.length === 0) {
     return
   }

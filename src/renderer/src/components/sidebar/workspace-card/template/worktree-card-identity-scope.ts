@@ -1,5 +1,5 @@
 import type { AppState } from '@/store/types'
-import { isFolderRepo } from '../../../../../../shared/repository/repo-kind'
+import { isFolderRepo } from '#shared/repository/repo-kind'
 import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-record-fields'
 
 export type WorktreeCardIdentityScope = 'branch' | 'folder' | 'both'
