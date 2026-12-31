@@ -11,7 +11,7 @@ import type { MobileDiffReviewQueueItem } from './mobile-diff-review-queue'
 import type { MobileDiffReviewFileDescriptor } from './mobile-diff-review-state'
 import type { MobileFileMedia } from '../../../files/media/mobile-file-media'
 import type { MobileHighlightedDiffLine } from '../../../files/session-documents/mobile-file-syntax'
-import type { MobileReviewTerminalTab } from '../terminal-delivery/review-terminal-reply-schema'
+import type { MobileReviewNotesTarget } from '../terminal-delivery/review-terminal-reply-schema'
 import type { Translate } from '../../../i18n/mobile-i18n'
 
 export type ReviewReadyState = {
@@ -63,8 +63,8 @@ export type ComposerState =
 
 export type SendSheetState =
   | { kind: 'loading' }
-  | { kind: 'ready'; terminals: MobileReviewTerminalTab[] }
-  | { kind: 'error'; message: string; terminals: MobileReviewTerminalTab[] }
+  | { kind: 'ready'; targets: MobileReviewNotesTarget[] }
+  | { kind: 'error'; message: string; targets: MobileReviewNotesTarget[] }
 
 export function firstReviewParam(value: string | string[] | undefined): string {
   return Array.isArray(value) ? (value[0] ?? '') : (value ?? '')

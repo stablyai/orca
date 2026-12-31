@@ -2,8 +2,13 @@ import { useReducer, useState } from 'react'
 import { act, create, type ReactTestRenderer } from 'react-test-renderer'
 import { afterEach, expect, it, vi } from 'vitest'
 import type { DiffComment } from '#shared/file-review/diff-comment-types'
-import { createFakeRpcClient } from '../../../mobile-web-shell/test-support/bridge-host-test-fakes'
+import { formatDiffComments } from '#shared/file-review/diff-comments-format'
+import {
+  createFakeRpcClient,
+  rpcSuccess
+} from '../../../mobile-web-shell/test-support/bridge-host-test-fakes'
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
+import { markRpcDeliveryUnknown } from '../../../transport/rpc/rpc-delivery-ambiguity'
 import type { RpcResponse } from '../../../transport/rpc/rpc-wire-types'
 import type { ReviewScreenState } from '../diff-state/mobile-diff-review-screen-model'
 import { updateMobileDiffComment } from '../review-notes/mobile-diff-comment-edit'
@@ -118,7 +123,9 @@ function renderSendActions({
     saved,
     edit: (id: string, body: string) => edit(id, body),
     send: (terminal: string, comments: readonly DiffComment[]) =>
-      actions.sendPromptToTerminal(terminal, comments),
+      actions.sendNotes({ id: terminal, terminal, title: terminal }, comments),
+    sendToChat: (sessionId: string, comments: readonly DiffComment[]) =>
+      actions.sendNotes({ id: sessionId, sessionId, title: 'Chat', agent: 'claude' }, comments),
     launch: (comments: readonly DiffComment[]) => actions.createTerminalAndSend(comments)
   }
 }
@@ -175,6 +182,36 @@ it('never types the noted code, which a shell would run, and still marks the not
     text: 'File: a.ts\nLine: 1\nUser comment: "first"'
   })
   await act(async () => client.requests[0].resolve(ACCEPTED))
+  expect(saved.map(sentIds)).toEqual([['first']])
+})
+
+it('gives a chat the note with its code, once, though the first answer was lost', async () => {
+  const noted = { ...note('first'), selectedText: 'const rate = 1.19' }
+  const { client, saved, sendToChat } = renderSendActions({ comments: [noted] })
+  await act(async () => {
+    void sendToChat('s1', [noted])
+  })
+  await act(async () =>
+    client.requests.forEach(({ method, resolve }) =>
+      resolve(
+        rpcSuccess('r', method === 'agentSession.history' ? { ok: true, page: { fence: 3 } } : {})
+      )
+    )
+  )
+  const sends = () => client.requests.filter(({ method }) => method === 'agentSession.send')
+  await act(async () => sends()[0].reject(markRpcDeliveryUnknown(new Error('Lost'))))
+  expect(sends()).toHaveLength(2)
+  expect(sends()[1].args[1]).toEqual(sends()[0].args[1])
+  expect(sends()[0].args[1]).toMatchObject({
+    envelope: { sessionId: 's1', expectedRuntimeFence: 3 },
+    body: { blocks: [{ text: formatDiffComments([noted]) }] }
+  })
+
+  await act(async () =>
+    sends()[1].resolve(
+      rpcSuccess('r', { ok: true, value: { clientMessageId: 'm', submission: {} } })
+    )
+  )
   expect(saved.map(sentIds)).toEqual([['first']])
 })
 

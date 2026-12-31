@@ -164,22 +164,25 @@ function useSendActions(
     const comments = only
       ? controller.unsentComments.filter((comment) => only.includes(comment.id))
       : controller.unsentComments
-    const terminalActions =
+    const targetActions =
       load.kind === 'ready' || load.kind === 'error'
-        ? load.terminals.map((terminal) => ({
-            id: `terminal:${terminal.terminal}`,
-            label: t('components.diffReviewDrawers.terminalLabel', '{{title}} ({{id}})', {
-              title: terminal.title || t('components.diffReviewDrawers.terminal', 'Terminal'),
-              id: terminal.terminal.slice(0, 6)
-            }),
+        ? load.targets.map((target) => ({
+            id: target.id,
+            label:
+              'sessionId' in target
+                ? target.title
+                : t('components.diffReviewDrawers.terminalLabel', '{{title}} ({{id}})', {
+                    title: target.title || t('components.diffReviewDrawers.terminal', 'Terminal'),
+                    id: target.terminal.slice(0, 6)
+                  }),
             icon: Send,
             disabled: comments.length === 0,
             skipAutoClose: true,
-            onPress: () => void controller.sendPromptToTerminal(terminal.terminal, comments)
+            onPress: () => void controller.sendNotes(target, comments)
           }))
         : []
     return [
-      ...terminalActions,
+      ...targetActions,
       {
         id: 'newAgentSession',
         label: t('components.diffReviewDrawers.newAgentSession', 'New Agent Thread'),
