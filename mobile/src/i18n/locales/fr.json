@@ -3577,10 +3577,21 @@
         "openSite": "Veut ouvrir {{site}}",
         "useTool": "Veut utiliser {{tool}}"
       },
-      "moreWaiting": "Encore {{count}} en attente"
+      "moreWaiting": "Encore {{count}} en attente",
+      "previousAsk": "Précédent qui vous attend",
+      "nextAsk": "Suivant qui vous attend",
+      "askPosition": "{{at}} sur {{count}}"
     },
     "bottomBar": {
       "new": "Nouveau"
+    },
+    "beside": {
+      "opensFullScreen": "Ceci s’ouvre en plein écran",
+      "nothingOpen": "Rien d’ouvert",
+      "pickFromList": "Choisissez un élément de la liste pour l’ouvrir ici.",
+      "foldList": "Replier la liste",
+      "allClear": "Tout est réglé. Et maintenant ?",
+      "whatsNext": "Et maintenant ?"
     }
   },
   "hooks": {
@@ -3894,6 +3905,7 @@
     },
     "worktreeDelete": {
       "trustArchiveScriptFailed": "Échec de l'approbation du script d'archivage.",
+      "archiveUnreadable": "Le script d'archivage n'a pas été exécuté : impossible de lire orca.yaml. L'espace de travail a été conservé. Corrigez le fichier, ou supprimez à nouveau l'espace de travail pour le supprimer sans le script.",
       "keptUnconfirmed": "Impossible de vérifier avec Git, donc Orca a conservé l’espace de travail.",
       "keptListed": "Git répertorie un checkout à cet emplacement, donc Orca a conservé l’espace de travail.",
       "archiveScriptChanged": "Le script d'archivage n'a pas été exécuté : orca.yaml a changé après votre approbation. L'espace de travail a été conservé. Supprimez-le à nouveau pour examiner le nouveau script."
@@ -4839,7 +4851,8 @@
       "sourceControl": "Contrôle de code source",
       "itemsNeedYou": "Éléments, {{count}} à traiter",
       "quickCommands": "Commandes rapides",
-      "items": "Éléments"
+      "items": "Éléments",
+      "tabsAndFiles": "Onglets et fichiers"
     },
     "headerMoreActionsSheet": {
       "agentHistory": "Historique des agents",
@@ -5903,6 +5916,10 @@
       "confirmMessage": "La branche revient à son état antérieur et les résolutions de conflits sont perdues.",
       "abortRebase": "Abandonner le rebase",
       "aborting": "Abandon en cours…"
+    },
+    "forcePushConfirm": {
+      "title": "Faire un force push de {{branch}} ?",
+      "message": "Cela remplace la branche sur le remote par vos commits. Les commits que d’autres y ont poussés peuvent être perdus."
     },
     "content": {
       "cancelGeneration": "Annuler la génération du message de commit",

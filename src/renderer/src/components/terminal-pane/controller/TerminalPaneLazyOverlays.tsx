@@ -6,6 +6,7 @@ import {
   isPaneOwnerRecoveryError,
   isWslLoginCheckTimeout
 } from '../errors/terminal-error-display'
+import { useRetrySilentServicePanes } from '../errors/use-retry-silent-service-panes'
 import { requestTerminalPaneRecovery } from '../render-health/recovery/terminal-pane-recovery'
 import { useStartRetryOffered } from '../render-health/recovery/manual-recovery-offer'
 import { openTerminalBesideTab } from '../context-menu/open-terminal-beside-tab'
@@ -109,6 +110,10 @@ export function TerminalPaneLazyOverlays({
   } = dialogs
   const { sessionStateSaveFailureMessage, setSessionStateSaveFailureMessage } = errors
   const { dismissTerminalError, onPtyErrorClearedRef } = ptyCallbacks
+  useRetrySilentServicePanes({
+    paneTransportsRef,
+    terminalErrorsByPaneId: errors.terminalErrorsByPaneId
+  })
   const { saveQuickCommand } = quickCommands
   const { openDiskSpaceAnalyzer } = startupActions
   const { handleRequestClosePane } = closeActions

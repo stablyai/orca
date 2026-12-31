@@ -49,8 +49,8 @@ import {
   botNamed,
   pageSize,
   parseCursor,
-  parseItemLink,
   resolveItem,
+  searchedItemLink,
   writerOf
 } from './write-support'
 import { botChatAddress } from '../../orchestration/messaging/bot-chat-address'
@@ -82,7 +82,10 @@ const LIST = defineMethod({
       : params.chat?.replace(/^chat:/, '')
     const limit = pageSize(params.limit, BOT_ITEM_LIMITS.listPage, BOT_ITEM_LIMITS.listPageMax)
     const cursor = parseCursor(params.cursor)
-    const link = params.link !== undefined ? parseItemLink(params.link) : undefined
+    const link =
+      params.link !== undefined
+        ? await searchedItemLink(params.link, params.linkPath, bot)
+        : undefined
     const page = await runtime.parts.bots.botItems.store().list({
       botId: bot.id,
       statuses,
