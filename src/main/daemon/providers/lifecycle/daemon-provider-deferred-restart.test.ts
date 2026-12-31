@@ -1,10 +1,10 @@
 import { spawn } from 'node:child_process'
 import { once } from 'node:events'
 import * as fsPromises from 'node:fs/promises'
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
-import { Socket } from 'node:net'
+import { mkdir, mkdtemp, readFile, rename, rm, writeFile } from 'node:fs/promises'
+import { Server, Socket } from 'node:net'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { dirname, join } from 'node:path'
 import { expect, it, vi } from 'vitest'
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
 import { LocalPtyProvider } from '../../../providers/local-pty/local-pty-provider'
@@ -37,6 +37,13 @@ import { DaemonRelayServer } from '../../server/daemon-relay-server'
 import { DegradedDaemonPtyProvider } from '../routing/degraded-daemon-pty-provider'
 import { deferredDaemonPreviewToken, resolveDaemonPreviewNonce } from './daemon-deferred-preview'
 import { DaemonServer } from '../../server/daemon-server'
+import { startDaemon } from '../../server/daemon-main'
+import { ensureDaemonSocketDir } from '../../endpoint/publication/daemon-socket-endpoint-path'
+import {
+  loadDaemonSocketBindRefusal,
+  SOCKET_BIND_REFUSED_MARKER
+} from '../../endpoint/publication/daemon-unix-socket-path'
+import { hasLiveOrUnprovenDaemonInDir } from '../../endpoint/publication/daemon-live-endpoint-scan'
 import { createRecordingMockSubprocess } from '../testing/daemon-pty-adapter-harness.test-fixture'
 import { createDaemonRestartHandler } from '../../../ipc/pty/ipc/daemon-restart-confirmation'
 import { registerDaemonManagementHandlers } from '../../../ipc/pty/ipc/pty-management'
@@ -754,3 +761,62 @@ it('settles a missing worker while the daemon start is deferred and no daemon ru
     await shutdownDaemon()
   }
 })
+
+it.skipIf(process.platform === 'win32')(
+  'connects on first start when the runtime dir filesystem refuses socket binds (#63885)',
+  async () => {
+    const fallback = getLocalPtyProvider()
+    const dir = getDaemonRuntimeDir()
+    const preferred = getDaemonSocketPath(dir)
+    const listen = Server.prototype.listen
+    // No test filesystem refuses AF_UNIX binds, so only the syscall result is faked.
+    using _listen = vi.spyOn(Server.prototype, 'listen').mockImplementation(function (
+      this: Server,
+      ...args
+    ) {
+      if (!String(args[0]).startsWith(`${dir}/`)) {
+        return Reflect.apply(listen, this, args)
+      }
+      const refused = Object.assign(new Error('listen ENOTSUP'), {
+        code: 'ENOTSUP',
+        syscall: 'listen'
+      })
+      process.nextTick(() => this.emit('error', refused))
+      return this
+    })
+    // The real launcher forks, which would escape the faked bind.
+    using _launcher = vi
+      .spyOn(launcher, 'createOutOfProcessLauncher')
+      .mockReturnValue(async ({ socketPath, tokenPath }) => {
+        ensureDaemonSocketDir(socketPath)
+        const daemon = await startDaemon({
+          socketPath,
+          tokenPath,
+          spawnSubprocess: () => {
+            throw new Error('Unexpected session')
+          }
+        })
+        return { shutdown: () => daemon.shutdown() }
+      })
+    try {
+      await initDaemonPtyProvider()
+      expect(preferred.startsWith(`${dir}/`)).toBe(true)
+      expect(getDaemonSocketPath(dir)).toMatch(/^\/tmp\/\.orca-daemon-/)
+      await expect(listLiveDaemonPtyIds()).resolves.toEqual([])
+
+      // A later app start holds nothing in memory and has only the marker to go on.
+      const marker = join(dir, SOCKET_BIND_REFUSED_MARKER)
+      await rename(marker, `${marker}.aside`)
+      await loadDaemonSocketBindRefusal(dir)
+      await rename(`${marker}.aside`, marker)
+      await expect(hasLiveOrUnprovenDaemonInDir(dir)).resolves.toBe(true)
+    } finally {
+      const relocated = getDaemonSocketPath(dir)
+      await shutdownDaemon()
+      setLocalPtyProvider(fallback)
+      await rm(join(dir, SOCKET_BIND_REFUSED_MARKER), { force: true })
+      await loadDaemonSocketBindRefusal(dir)
+      await rm(dirname(relocated), { recursive: true, force: true })
+    }
+  }
+)
