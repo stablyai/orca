@@ -164,4 +164,30 @@ describe('a completed turn whose record is above the loaded rows', () => {
       }).partialTurnKey
     ).toBe('tA')
   })
+
+  it('keys an older cut turn only while its start can still load, so its rows never stay hidden', () => {
+    const next: AgentJournalTurnLifecycle = {
+      turnId: 'tB',
+      userItemId: 'B',
+      startedAt: 62_000,
+      state: 'completed',
+      completedAt: 70_000
+    }
+    const items = [...tail, row('tB', 53, { kind: 'turn', ...next })]
+    const messages = projectStructuredItemsToNativeChat(items)
+    const membership = (hasOlder: boolean) =>
+      nativeChatTurnMembership(messages, {
+        items,
+        submissions: [],
+        latestTurn: { itemId: 'tB', observedAt: 62_000, turn: next },
+        hasOlder
+      })
+    expect(membership(true)).toMatchObject({
+      cutTurnKey: 'tA',
+      partialTurnKey: 'tA',
+      turnKeys: ['tA', 'tA', 'tA']
+    })
+    expect(membership(false).cutTurnKey).toBeUndefined()
+    expect(membership(false).turnKeys).toEqual([undefined, undefined, undefined])
+  })
 })
