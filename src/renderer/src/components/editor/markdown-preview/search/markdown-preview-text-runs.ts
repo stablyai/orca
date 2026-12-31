@@ -1,5 +1,5 @@
 const INLINE_TAGS = new Set(
-  'a b bdi bdo cite code del em i ins kbd mark q rp rt ruby s samp small span strike strong sub sup time u var wbr'.split(
+  'a b bdi bdo cite code del em i ins kbd mark q rp rt ruby s samp small span strike strong sub sup time tt u var wbr'.split(
     ' '
   )
 )
