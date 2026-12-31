@@ -65,9 +65,10 @@ export async function deleteAgentCopies(
   for (const { sessionId, filePath } of helpers) {
     helperParents.set(sessionId, await codexHelperParent(filePath).catch(() => null))
   }
+  const ownersOf = (row: AiVaultSession) => rowConversationOwners(store)(row.agent, row.sessionId)
   /** The deleted session whose copy this is; none when anyone else holds it too. */
   const ownerOf = (row: AiVaultSession): string | undefined => {
-    const owners = rowConversationOwners(store)(row.agent, row.sessionId)
+    const owners = ownersOf(row)
     const parent = rows.get(helperParents.get(row.sessionId) ?? '')
     if (owners.length === 0) {
       return parent ? ownerOf(parent) : undefined
@@ -115,8 +116,11 @@ export async function deleteAgentCopies(
       references
     ).finally(() => references.close())
   }
+  const held = [...rows.values()].filter((row) =>
+    ownersOf(row).some(({ sessionId }) => leaving.has(sessionId))
+  )
   const left = new Set<string>()
-  for (const { agent, filePath } of targets) {
+  for (const { agent, filePath } of new Set([...targets, ...held])) {
     if (!(await isGone(filePath))) {
       left.add(agent)
     }

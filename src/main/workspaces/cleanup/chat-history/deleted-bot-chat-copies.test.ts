@@ -77,7 +77,7 @@ it("deletes a chat's Claude file only when no other chat holds it and nobody wro
       writeFileSync(path, `${JSON.stringify({ cwd: home })}\n`)
       utimesSync(path, WRITTEN / 1000, WRITTEN / 1000)
     }
-    await run(['another-chat'], WRITTEN + 1000)
+    expect(await run(['another-chat'], WRITTEN + 1000)).toEqual(['claude'])
     expect(existsSync(file)).toBe(true)
 
     expect(await run([], WRITTEN - 1000)).toEqual(['claude'])
