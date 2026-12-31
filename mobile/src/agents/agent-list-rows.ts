@@ -204,7 +204,9 @@ export function hostAgents(input: AgentListInput, hostId: string): HostAgents {
     // A reopened thread keeps the name it had until something is said, or it is renamed.
     const kept =
       agent.thread?.title?.trim() && (agent.conversationName?.trim() || agent.thread.title)
-    const title = kept?.trim() || verdict?.title.trim() || agentListTitle(agent)
+    // Unchecked wire data: a faulty computer may leave the title out.
+    const listed = typeof verdict?.title === 'string' ? verdict.title.trim() : ''
+    const title = kept?.trim() || listed || agentListTitle(agent)
     const timeAt = verdict?.sortAt ?? agentRowTimeAt(agent)
     return {
       key,

@@ -36,6 +36,7 @@
     },
     "usage": {
       "percentLeft": "%{{value}} kaldı",
+      "resetsIn": "{{duration}} içinde sıfırlanır",
       "balance": "Bakiye",
       "balanceBreakdown": "Yüklenen: {{toppedUp}} · Verilen: {{granted}}",
       "currencyBalance": "Bakiye ({{currency}})",
@@ -238,6 +239,7 @@
       "keyRow": "Tuş satırı",
       "leaveAppFooter": "Terminallerin bilgisayarınızın boyutuna ne zaman döneceği. “Hiçbir zaman” telefon boyutunu korur.",
       "leaveAppSaveFailed": "{{name}} için seçiminiz kaydedilmedi. Yeniden deneyin.",
+      "leaveAppNeedsNewerOrca": "Bunu değiştirmek daha yeni bir sürüm gerektirir.",
       "noComputers": "Henüz eşleştirilmiş bilgisayar yok.",
       "pinchFooter": "Boyutu değiştirmek için terminalde iki parmağınızla kıstırın.",
       "reorderKeys": "Tuşları yeniden sırala",
@@ -1901,13 +1903,15 @@
       "denied": "Bilgisayarınız Orca’ya bunun için izin vermedi.",
       "exists": "Bu adda bir öğe zaten var.",
       "missing": "Bu artık bilgisayarınızda değil.",
-      "diskFull": "Bilgisayarınızın diski dolu."
+      "diskFull": "Bilgisayarınızın diski dolu.",
+      "needsUpdate": "Bunu kullanmak için bilgisayarınızdaki Orca’yı güncelleyin."
     },
     "offline": {
       "waitingFor": "{{host}} bekleniyor",
       "waiting": "Bilgisayarınız bekleniyor",
       "reconnect": "Yeniden bağlan",
-      "nothingChanged": "Bilgisayarınıza ulaşılamıyor. Hiçbir şey değiştirilmedi."
+      "nothingChanged": "Bilgisayarınıza ulaşılamıyor. Hiçbir şey değiştirilmedi.",
+      "mayHaveGoneThrough": "Bağlantı koptu. İşlem yine de tamamlanmış olabilir; yeniden denemeden önce kontrol edin."
     },
     "noMatch": {
       "title": "Eşleşme yok",
@@ -2331,11 +2335,11 @@
     "useCodexResetCreditAction": {
       "confirmTitle": "Hız sınırı sıfırlama hakkı kullanılsın mı?",
       "detailsChanged": "Sıfırlama ayrıntıları değişti",
-      "detailsChangedMessage": "Sunucu Codex ile iletişime geçmeden önce hesap veya sıfırlama teklifi değişti. Güncellenen ayrıntıları inceleyin, ardından yeniden onaylayın.",
-      "hostAccount": "Sunucudaki {{identity}}",
-      "hostAccountConfirmMessage": "Bu işlem, sunucudaki {{identity}} hesabı için kazanılmış bir sıfırlama hakkı kullanır ve uygun hız sınırı pencerelerini hemen sıfırlar.",
-      "hostSelectedAccount": "sunucudaki seçili yönetilen hesap",
-      "hostSelectedAccountConfirmMessage": "Bu işlem, sunucudaki seçili yönetilen hesap için kazanılmış bir sıfırlama hakkı kullanır ve uygun hız sınırı pencerelerini hemen sıfırlar.",
+      "detailsChangedMessage": "Bilgisayarınız Codex ile iletişime geçmeden önce hesap veya sıfırlama teklifi değişti. Güncellenen ayrıntıları inceleyin, ardından yeniden onaylayın.",
+      "hostAccount": "Bilgisayarınızdaki {{identity}}",
+      "hostAccountConfirmMessage": "Bu işlem, bilgisayarınızdaki {{identity}} hesabı için kazanılmış bir sıfırlama hakkı kullanır ve uygun hız sınırı pencerelerini hemen sıfırlar.",
+      "hostSelectedAccount": "bilgisayarınızdaki seçili yönetilen hesap",
+      "hostSelectedAccountConfirmMessage": "Bu işlem, bilgisayarınızdaki seçili yönetilen hesap için kazanılmış bir sıfırlama hakkı kullanır ve uygun hız sınırı pencerelerini hemen sıfırlar.",
       "resetFailed": "Hız sınırları sıfırlanamadı",
       "wslAccount": "WSL {{distro}} üzerindeki {{identity}}",
       "wslAccountConfirmMessage": "Bu işlem, WSL {{distro}} üzerindeki {{identity}} hesabı için kazanılmış bir sıfırlama hakkı kullanır ve uygun hız sınırı pencerelerini hemen sıfırlar.",
@@ -3717,7 +3721,13 @@
     "sent": {
       "ready": "Hazır",
       "unconfirmed": "Çalışma alanı doğrulanamadı",
+      "unconfirmedStart": "Başladığı doğrulanamadı",
       "title": "Yeni çalışma alanları",
+      "titleChats": "Yeni sohbetler",
+      "titleMixed": "Yeni çalışma alanları ve sohbetler",
+      "readyOf": "{{total}} taneden {{ready}} tanesi hazır",
+      "severalNeedAttention_one": "{{count}} tanesi ilgilenmenizi bekliyor",
+      "severalNeedAttention_other": "{{count}} tanesi ilgilenmenizi bekliyor",
       "creatingSeveral_one": "{{count}} çalışma alanı oluşturuluyor…",
       "creatingSeveral_other": "{{count}} çalışma alanı oluşturuluyor…",
       "someReady": "{{total}} çalışma alanından {{ready}} tanesi hazır",
@@ -3742,8 +3752,8 @@
     "groupSetupSkipped": "Bu grubun kurulumu o bilgisayarda henüz onaylanmadığı için kurulum çalışmadı.",
     "groupCreateUnconfirmed": "Bilgisayar hangi çalışma alanını oluşturduğunu bildirmedi. Başka bir tane oluşturmadan önce çalışma alanlarınızı kontrol edin.",
     "errors": {
-      "connectBeforeCreate": "Çalışma alanı oluşturmadan önce {{repo}} deposuna bağlanın.",
-      "sshConnectFailed": "SSH deposuna bağlanılamadı.",
+      "connectBeforeCreate": "Çalışma alanı oluşturmadan önce {{repo}} reposuna bağlanın.",
+      "sshConnectFailed": "SSH repository'sine bağlanılamadı.",
       "sshStateReadFailed": "SSH bağlantı durumu okunamadı.",
       "chooseSetupScript": "Kurulum betiğinin çalıştırılıp çalıştırılmayacağını seçin.",
       "projectUnavailableOnHost": "Bu öğenin projesi bu ana makinede kullanılamıyor.",
@@ -5135,6 +5145,9 @@
       "stopWaiting": "{{title}} sizi bekliyor. Sekmeyi kapatmak işlemi durdurur.",
       "stopWorking": "{{title}} hâlâ çalışıyor. Sekmeyi kapatmak işlemi durdurur.",
       "stopConfirm": "Durdur ve kapat",
+      "unsentTitle": "Bu sohbet kapatılsın mı?",
+      "unsent": "{{title}} içinde göndermediğiniz bir mesaj var. Sekmeyi kapatmak onu siler.",
+      "unsentToo": "Göndermediğiniz her şey silinir.",
       "olderCount": "{{count}} daha eski",
       "closeFinished": "Bitenleri kapat",
       "tabs": "Sekmeler",
@@ -6132,7 +6145,7 @@
       "unableToLoadPrDetails": "Pull request ayrıntıları yüklenemedi.",
       "connectionChanged": "Orca sunucu bağlantısı değişti. Yeniden deneyin.",
       "targetCheckTimedOut": "Yürütücü Orca sunucusu doğrulanırken zaman aşımına uğradı.",
-      "desktopUpdateRequired": "Bu öğeyi düzenlemek veya depo seçeneklerini yüklemek için Orca masaüstünü güncelleyin."
+      "desktopUpdateRequired": "Bu öğeyi düzenlemek veya repository seçeneklerini yüklemek için Orca masaüstünü güncelleyin."
     },
     "createReviewFailure": {
       "baseAndTitleRequired": "Temel branch ve başlık gereklidir.",
@@ -6173,7 +6186,7 @@
       "switchWorkspaceFailed": "Çalışma alanı değiştirilemedi",
       "teams_one": "{{count}} takım",
       "teams_other": "{{count}} takım",
-      "statesFailed": "Durumlar yüklenemedi. Yeniden denemek için kapatıp açın."
+      "statesFailed": "Durumlar yüklenemedi."
     },
     "githubProjectList": {
       "browseProjects": "Projelere göz at",
@@ -6577,7 +6590,7 @@
     },
     "github": {
       "needsNewerOrca": "GitHub öğelerini düzenlemek için daha yeni bir sürüm gerekiyor.",
-      "repositoryServer": "bu depoyu çalıştıran sunucu"
+      "repositoryServer": "bu repository'yi çalıştıran sunucu"
     },
     "trackerAccount": {
       "destinationChanged": "Bu hesabı kaydeden bilgisayar değişti. Yeni hedefi onaylamak için kurulumu yeniden açın.",
@@ -6609,7 +6622,7 @@
     },
     "projectBoard": {
       "addProjectFailed": "Proje eklenemedi.",
-      "addRepoBeforeCreateWorkspace": "Çalışma alanı oluşturmadan önce proje öğesinin deposunu Orca’ya ekleyin.",
+      "addRepoBeforeCreateWorkspace": "Çalışma alanı oluşturmadan önce proje öğesinin repository'sini Orca’ya ekleyin.",
       "expectedProjectUrlOrOwnerNumber": "Bir proje URL’si veya sahip/numara bekleniyordu.",
       "loadProjectViewFailed": "Proje görünümü yüklenemedi",
       "noSupportedViews": "Bu projenin desteklenen görünümü yok.",
@@ -6628,12 +6641,12 @@
       "reopenConfirm": "{{item}} yeniden açılsın mı?"
     },
     "repositories": {
-      "count_one": "{{count}} depo",
-      "count_other": "{{count}} depo",
-      "partialLoadFailed_one": "{{count}} depodan {{failed}} tanesi yüklenemedi.",
-      "partialLoadFailed_other": "{{count}} depodan {{failed}} tanesi yüklenemedi.",
+      "count_one": "{{count}} repository",
+      "count_other": "{{count}} repository",
+      "partialLoadFailed_one": "{{count}} repository'den {{failed}} tanesi yüklenemedi.",
+      "partialLoadFailed_other": "{{count}} repository'den {{failed}} tanesi yüklenemedi.",
       "localHooks": "yerel kancalar",
-      "repositoryHooks": "depo kancaları"
+      "repositoryHooks": "repository kancaları"
     },
     "itemMapping": {
       "gitlabTodoAction": {
@@ -6932,7 +6945,7 @@
       "enterAValidTimeZoneSuchAsAmericaLosAngeles": "America/Los_Angeles gibi geçerli bir saat dilimi girin.",
       "missedRunGraceMustBeZeroOrAPositiveNumberOfMinutes": "Tolerans sıfır veya pozitif bir dakika sayısı olmalıdır.",
       "precheckTimeoutRange": "Ön kontrol zaman aşımı 1 ile {{maximum}} saniye arasında olmalıdır.",
-      "outcomeUnknown": "Ana makine bu işlemi uygulamış olabilir. Tekrar denemeden önce kontrol etmek için yenileyin.",
+      "outcomeUnknown": "Bilgisayarınız bunu yapmış olabilir. Tekrar denemeden önce kontrol etmek için yenileyin.",
       "ownerChanged": "Bu otomasyonun ana makinesi değişti. Devam etmeden önce yeniden yükleyin.",
       "targetRemoved": "Bu otomasyonun SSH ana makinesi kaldırıldı, dolayısıyla çalışamaz. Otomasyonu silin veya ana makineyi yeniden ekleyin.",
       "fencingRequired": "Bu otomasyon bir SSH ana makinesine sabitlenmiştir; istek beklediği ana makineyi belirtmelidir.",
@@ -6940,8 +6953,8 @@
       "agentDiscoveryUnavailable": "Bu proje ana makinesinde ajan keşfi kullanılamıyor. Kaydedilen ajan seçimleri korunur.",
       "agentVerificationUnavailable": "Bu ana makine projenin ajanlarını doğrulayamıyor. Ana makineyi güncelleyip tekrar deneyin.",
       "hostUnavailable": "Bu ana makinede otomasyonlar kullanılamıyor. Ana makinedeki Orca’yı güncelleyip yeniden bağlanın.",
-      "hostUnreachable": "Bu ana makineye ulaşılamadı. Yeniden bağlanıp mevcut durumunu kontrol etmek için yenileyin.",
-      "actionFailed": "Bu işlem ana makinede tamamlanamadı. Yenileyip tekrar deneyin.",
+      "hostUnreachable": "Bilgisayarınıza ulaşılamadı. Yeniden bağlanıp kontrol etmek için yenileyin.",
+      "actionFailed": "Bu, bilgisayarınızda yapılamadı. Yenileyip tekrar deneyin.",
       "skippedPrecheck": "Atlandı · ön kontrol",
       "skippedHostUnavailable": "Atlandı · ana makine kullanılamıyor",
       "skippedSignInNeeded": "Atlandı · oturum açılması gerekiyor",
@@ -8342,7 +8355,7 @@
       "firstChat": "İlk yaptığı şey",
       "needsSetup": "Kurulum gerekli",
       "comesWith": "Birlikte gelenler",
-      "comesWithNote": "Zamanlamalar kapalı başlar. Otomasyonlar ve bağlayıcılar, depo veya kanalı seçtiğinizde ilk sohbetinde kurulur.",
+      "comesWithNote": "Zamanlamalar kapalı başlar. Otomasyonlar ve bağlayıcılar, repo veya kanalı seçtiğinizde ilk sohbetinde kurulur.",
       "stateOff": "Kapalı",
       "stateFirstChat": "İlk sohbet",
       "stateNotConnected": "Bağlı değil",
@@ -10141,7 +10154,6 @@
       "backToBots": "Botlara dön",
       "newChat": "Yeni sohbet",
       "yourChats": "Sohbetleriniz",
-      "backLabel": "Botlar",
       "reconnecting": "{{owner}} kullanıcısının bilgisayarına yeniden bağlanılıyor…"
     },
     "newAgentChatUnavailable": "Kullanılamıyor",
@@ -10486,18 +10498,18 @@
   "projectAdmission": {
     "openFolder": "Klasör aç",
     "cloneFromUrl": "URL'den klonla",
-    "newRepository": "Yeni depo",
+    "newRepository": "Yeni repository",
     "addRepo": "“{{name}}” ekle",
     "addAsFolder": "“{{name}}” klasör olarak ekle",
     "addProject": "Proje ekle",
     "computer": "Bilgisayar",
     "cloningName": "{{name}} klonlanıyor",
-    "cloneRepository": "Depoyu klonla",
+    "cloneRepository": "Repository'yi klonla",
     "clone": "Klonla",
     "cancelClone": "Klonlamayı iptal et",
     "cancelCloneUnconfirmed": "İptal doğrulanamadı. Klonlama hâlâ devam ediyor olabilir.",
     "cloningElapsed": "Klonlanıyor… {{elapsed}}",
-    "repositoryUrl": "Depo URL'si",
+    "repositoryUrl": "Repository URL'si",
     "name": "Ad",
     "into": "Konum",
     "cloneTargetTaken": "{{path}} zaten var. Adı değiştirin.",
@@ -10508,7 +10520,7 @@
     "cloneLost": "{{host}} ile bağlantı kesildi",
     "cloneLostMessage": "{{name}} orada hâlâ klonlanıyor olabilir. Bittiğinde projelerinizde görünür.",
     "hostUnavailable": "Bu bilgisayara ulaşılamıyor",
-    "cloneAccessFailed": "Bu depo bulunamadı ya da özel. {{host}} üzerinde {{service}} hesabına giriş yapıp yeniden deneyin.",
+    "cloneAccessFailed": "Bu repository bulunamadı ya da özel. {{host}} üzerinde {{service}} hesabına giriş yapıp yeniden deneyin.",
     "cloneFailedLine": "{{name}} klonlanamadı."
   },
   "queueBatch": {

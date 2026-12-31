@@ -270,7 +270,7 @@
 26 src/main/codex/configuration/homes/codex-home-paths.ts # +1 once per Codex launch prep: holdsOnlyCodexSystemSkills lists a present skills dir (#64387); +1 only when AGENTS.md changed: rename its finished copy into place; rmSync became removeTreeKeepingLinkTargetsSync; a copy is renamed before it is deleted
 2 src/main/codex/configuration/homes/codex-managed-home-resource-copy-marker.ts # writeFileAtomically replaces the same file's own writeFileSync (sync-fs row 6 -> 5): one small marker save per managed-home resource copy, never per keystroke or stream chunk
 3 src/main/codex/configuration/homes/codex-managed-home-rules.ts
-10 src/main/codex/configuration/homes/codex-pane-account-registry.ts
+9 src/main/codex/configuration/homes/codex-pane-account-registry.ts
 3 src/main/codex/configuration/homes/codex-real-home-path.ts
 2 src/main/codex/configuration/homes/codex-runtime-home-launch-preparation.ts # +1: the deferred config mirror now runs here from data (it was a closure built in runtime-home-service-*); main runs it only when the trust worker did not
 1 src/main/codex/configuration/homes/codex-stale-pane-accounts.ts
@@ -385,7 +385,6 @@
 1 src/main/daemon/executable-host/linux/daemon-appimage-launch.ts
 1 src/main/daemon/executable-host/macos/macos-daemon-launchd.ts
 1 src/main/daemon/executable-host/windows/daemon-host-pinned-versions.ts # moved unchanged from daemon-host-relocation.ts, whose row shrank by more; once per daemon provider init
-13 src/main/daemon/executable-host/windows/daemon-host-relocation.ts
 3 src/main/daemon/health/daemon-health.ts
 3 src/main/daemon/health/daemon-liveness-report.ts
 4 src/main/daemon/history/restoration/history-reader.ts # +1: openDirectorySync replaces its own opendirSync (sync-fs count dropped by 1); one-shot restore listing
@@ -403,7 +402,7 @@
 2 src/main/daemon/launch/daemon-launch-paths.ts
 1 src/main/daemon/launch/daemon-launched-child-spawn.ts
 8 src/main/daemon/launch/daemon-launched-child.ts
-11 src/main/daemon/launch/daemon-out-of-process-launcher.ts
+10 src/main/daemon/launch/daemon-out-of-process-launcher.ts
 1 src/main/daemon/launch/daemon-preserved-handle.ts # moved unchanged from daemon-out-of-process-launcher.ts (total unchanged at 16)
 6 src/main/daemon/launch/daemon-replacement-preflight.ts
 5 src/main/daemon/launch/daemon-spawner.ts
@@ -1522,6 +1521,7 @@
 1 src/main/startup/backend-native-ipc.ts # Registers the same deferred diagnostic preview as normal mode. No file access at registration.
 9 src/main/startup/configure-process.ts # one-time i915 driver probe before Wayland GPU launch; +1 one-shot at process entry: must read Orca's folders before the instance lock writes into them (a saved profile stops at one marker stat)
 10 src/main/startup/desktop-core-owner-store.ts # pre-Store startup read/crash-loop guard, one-shot ready/quit clear, and explicit user toggle for desktop-core-owner.json
+8 src/main/startup/desktop-start-shared.ts # One-shot profile, deferred secret report, Windows install repair and AppImage preparation shared by both desktop startup paths.
 1 src/main/startup/diagnostics/event-loop-stall-probe.ts
 3 src/main/startup/gpu-recovery/gpu-fallback-marker.ts
 11 src/main/startup/gpu-recovery/gpu-lifecycle.ts
@@ -1534,23 +1534,22 @@
 2 src/main/startup/main-observability-hang-reporting.ts # moved unchanged from main-process-observers.ts (one-shot startup observability and previous-hang reporting)
 1 src/main/startup/main-process-preflight-failure.ts
 25 src/main/startup/main-process-preflight.ts # set Wayland GPU switches before app readiness using the i915 probe; +1 one-shot startup captureBackendBootstrap desktop-core-owner resolution; +1 one-shot pre-ready macOS update-restart sentinel
-11 src/main/startup/main-process-ready-backend.ts # backend exit profile check before restart + one-shot startup foundation + linux realtime scheduling guard + desktop-core-owner ready/quit/unavailable lifecycle hooks for backend-owned desktop mode
-11 src/main/startup/main-process-ready-foundation.ts
+12 src/main/startup/main-process-ready-backend.ts # first HTTP marker sync moved from main-process-ready-foundation.ts + backend exit profile check before restart + one-shot startup foundation + linux realtime scheduling guard + desktop-core-owner ready/quit/unavailable lifecycle hooks for backend-owned desktop mode
+9 src/main/startup/main-process-ready-foundation.ts
 2 src/main/startup/main-process-ready-runtime.ts
 2 src/main/startup/main-process-ready.ts # one-shot startup dispatch to initializeBackendOwnedMainProcessReady, initializeMainProcessI18nAndMenu, and Windows signing-bridge one-hop startup (#66318)
 1 src/main/startup/main-window/main-process-i18n-menu.ts
 15 src/main/startup/main-window/main-window-controller.ts
 3 src/main/startup/main-window/main-window-core-services.ts
-1 src/main/startup/native-setting-subscriptions.ts # HTTP/1 marker write moved here from main-process-ready-foundation.ts (settings change only)
+1 src/main/startup/native-setting-subscriptions.ts # HTTP/1 marker shared by both startup paths, once and on change
 3 src/main/startup/network-compatibility/http1-compatibility-marker.ts
 9 src/main/startup/network-compatibility/http1-compatibility-profile-state.ts
-1 src/main/startup/plugin-startup/lazy-main-process-plugins.ts # moved unchanged from desktop-core-composition.ts (one-shot lazy plugin startup)
 2 src/main/startup/plugin-startup/main-process-plugins.ts
 2 src/main/startup/profile-startup/backend-profile-recovery.ts # read index and move intents at core exit before a replacement writer can start
 2 src/main/startup/profile-startup/desktop-profile-instance-lock.ts
 5 src/main/startup/profile-startup/profile-state-recovery-preflight.ts
 2 src/main/startup/profile-startup/single-instance-lock.ts
-10 src/main/startup/pty-startup/main-process-pty-startup.ts
+9 src/main/startup/pty-startup/main-process-pty-startup.ts
 4 src/main/startup/quit/appimage-mount-exit.ts # moved from appimage-crashpad-handler-exit.ts (net -2 across quit/crashpad); Node exit hook requires sync /proc reads (#18200)
 5 src/main/startup/runtime-startup/launch-serve-mode.ts # one-shot headless serve startup split out of main-process-runtime-launch.ts for lazy desktop boot (net -1)
 8 src/main/startup/runtime-startup/main-process-runtime-launch.ts

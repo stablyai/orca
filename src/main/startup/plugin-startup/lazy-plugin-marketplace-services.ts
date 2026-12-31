@@ -1,4 +1,4 @@
-import type { DesktopCore } from '../../core-desktop/desktop-core'
+import type { PluginStartupState } from './plugin-startup-state'
 import type { Store } from '../../persistence/loading-store/store'
 import type { PluginImageCache } from '../../plugins/media/plugin-image-cache'
 import type { PluginKillListEntry } from '#shared/plugins/catalog/plugin-kill-list'
@@ -12,7 +12,7 @@ export type PluginMarketplaceServicesPair = {
 }
 
 export function createLazyPluginMarketplaceServicesLoader(deps: {
-  core: DesktopCore
+  core: PluginStartupState
   store: Store
   pluginsDataDir: string
   userDataPath: string

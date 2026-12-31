@@ -77,7 +77,7 @@ export type EditorSaveAndCloseDetail = {
   tabId?: string
   pinConfirmed?: boolean
   /** Called at once when the tab stays open, so a waiting dialog needn't time out. */
-  onNotClosed?: (reason: 'blocked-stale' | 'not-utf8' | 'not-saved') => void
+  onNotClosed?: (reason: 'blocked-stale' | 'not-utf8' | 'not-saved' | 'edited') => void
   /** Set when only the window closes: called once nothing here is left to save, and the tab stays open. */
   onSavedOpen?: () => void
 }

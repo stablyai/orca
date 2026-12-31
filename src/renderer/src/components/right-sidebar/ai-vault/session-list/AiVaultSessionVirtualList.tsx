@@ -65,6 +65,7 @@ export function AiVaultSessionVirtualList({
   filteredSessionsCount,
   noAgentsSelected,
   error,
+  blockedReason = null,
   vaultScope,
   buildResumeStartup,
   getOriginalPaneTarget,
@@ -110,6 +111,8 @@ export function AiVaultSessionVirtualList({
   filteredSessionsCount: number
   noAgentsSelected: boolean
   error: string | null
+  /** Why the scan could not list anything, so an empty list does not read as no sessions. */
+  blockedReason?: string | null
   vaultScope: AiVaultScope
   buildResumeStartup: (session: AiVaultSession, worktreeId?: string | null) => AiVaultResumeStartup
   getOriginalPaneTarget: (session: AiVaultSession) => AiVaultOriginalPaneTarget | null
@@ -337,10 +340,13 @@ export function AiVaultSessionVirtualList({
 
         {!loading && sessionsCount === 0 && !error ? (
           <EmptyState
-            title={t(
-              'auto.components.right.sidebar.AiVaultPanel.noAgentSessionsFound',
-              'No agent sessions found'
-            )}
+            title={
+              blockedReason ||
+              t(
+                'auto.components.right.sidebar.AiVaultPanel.noAgentSessionsFound',
+                'No agent sessions found'
+              )
+            }
           />
         ) : null}
 

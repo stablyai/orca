@@ -3634,6 +3634,10 @@
     },
     "projects": {
       "showCheckouts": "Show checkouts for {{name}}",
+      "thisComputer": "This computer",
+      "machineCheckoutCount": "{{name}} ({{count}})",
+      "moreMachines": "+{{count}} more",
+      "checkoutsOnMachines": "{{count}} checkouts: {{machines}}",
       "scripts": "Scripts",
       "overviewDescription": "Choose a project to edit repositories, secrets, hooks and workspace defaults."
     },
@@ -6717,7 +6721,7 @@
         "pr": {
           "merge": {
             "state": {
-              "a80132573b": "GitHub is still computing this pull request merge status",
+              "a80132573b": "GitHub is checking whether this pull request can be merged. Refresh to check again.",
               "f958920f3a": "Checking",
               "9bd983ce8f": "GitHub says this PR can merge, but checks are still running",
               "4e2507176b": "Checks pending",
@@ -37893,10 +37897,20 @@
     "description": "Choose a workspace on the same host."
   },
   "pullRequestSidebar": {
+    "changes": "Changes",
     "checksPassed": "{{count}} passed",
+    "couldNotLoadChanges": "Couldn't load changed files",
     "couldNotLoadChecks": "Couldn't load checks",
+    "loadingChangedFiles": "Loading changed files",
     "loadingChecks": "Loading checks",
+    "noChangedFiles": "No changed files",
     "noChecksYet": "No checks yet",
-    "openOnProvider": "Open on {{provider}}"
+    "openOnProvider": "Open on {{provider}}",
+    "retry": "Retry",
+    "statusChangeFailed": "Couldn't change status",
+    "statusRefreshFailed": "Couldn't refresh status",
+    "writePermissionDenied": "You don't have permission to change this {{review}}.",
+    "writeUnreachable": "Can't reach {{host}}.",
+    "writeFailureDetails": "Details"
   }
 }

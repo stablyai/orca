@@ -7,7 +7,6 @@ import { folderWorkspaceToWorktree } from '../../../../src/shared/folder-workspa
 import { getFolderWorkspaceHostId } from '../../../../src/shared/sidebar-list/hosts/folder-workspace-host-id'
 import type { HostSectionRow } from '../../../../src/shared/sidebar-list/hosts/host-section-rows'
 import type { GroupHeaderRow } from '../../../../src/shared/sidebar-list/row-types'
-import { PR_GROUP_LABELS } from '../../../../src/shared/workspace-view/workspace-pr-groups'
 import type { Worktree as HostWorktree } from '../../../../src/shared/worktree/types'
 import { composeWorktreeHostIdentity } from '../../../../src/shared/worktree/host-qualified-identity'
 import type {
@@ -33,6 +32,11 @@ import type { HiddenProjects } from '../../../../src/shared/project/catalog/hidd
 import type { ProjectGroup } from '../../../../src/shared/project/groups/project-group-types'
 import { buildProjectGroupSearchScope } from '../../worktree/workspace-list/workspace-list-search'
 import { narrowFeedSections } from './narrow-feed-sections'
+import type { Translate } from '../../i18n/mobile-i18n'
+import {
+  translateWorkspaceStatusLabel,
+  workspaceGroupLabels
+} from '../../worktree/workspace-list/workspace-status-label'
 
 export type HostFeedListSources = {
   rows: readonly HostSectionRow[]
@@ -44,21 +48,27 @@ export type HostFeedListSources = {
   search: string
   projectGroups?: readonly ProjectGroup[]
   repos?: readonly SectionRepo[]
+  t: Translate
 }
 
 // Clients name Pinned/All/PR lanes themselves; the builder names data headers.
-function headerTitle(row: GroupHeaderRow): string {
+function headerTitle(
+  row: GroupHeaderRow,
+  groupLabels: ReturnType<typeof workspaceGroupLabels>,
+  t: Translate
+): string {
   switch (row.icon.kind) {
     case 'pinned':
-      return row.label ?? 'Pinned'
+      return row.label ?? groupLabels.pinned
     case 'all':
-      return row.label ?? 'All'
+      return row.label ?? groupLabels.all
     case 'other-windows':
       return row.label ?? 'In other windows'
     case 'pr-status':
-      return row.label ?? PR_GROUP_LABELS[row.icon.prGroup]
-    case 'project':
+      return row.label ?? groupLabels[row.icon.prGroup]
     case 'workspace-status':
+      return translateWorkspaceStatusLabel({ id: row.icon.status, label: row.label ?? '' }, t)
+    case 'project':
       return row.label ?? ''
   }
 }
@@ -123,6 +133,7 @@ function hostSectionKeys(
 export function buildHostFeedSections(sources: HostFeedListSources): Section[] {
   const liveRowOf = indexLiveRows(sources.liveRows, sources.repoHostIdByRepoId)
   const query = sources.search.trim().toLowerCase()
+  const groupLabels = workspaceGroupLabels(sources.t)
   const sections: Section[] = []
   let sectionHostId: ExecutionHostId | null = null
   const itemOf = (
@@ -170,7 +181,7 @@ export function buildHostFeedSections(sources: HostFeedListSources): Section[] {
         }
         push({
           ...hostSectionKeys(row.collapseKey ?? row.key, sectionHostId),
-          title: headerTitle(row),
+          title: headerTitle(row, groupLabels, sources.t),
           count: row.count,
           ...(row.icon.kind === 'pinned' ? { icon: 'pin' as const } : {}),
           ...(row.repo ? { repo: row.repo } : {}),
