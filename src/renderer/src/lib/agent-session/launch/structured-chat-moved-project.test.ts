@@ -451,3 +451,65 @@ it('keeps a concurrent next-agent pick with the same timestamp on atomic retirem
   await nativeChatComposerDraftWritesSettled()
   expect(disk.drafts.has(OLD_DRAFT)).toBe(false)
 })
+
+it('does not consume a spared competing source draft on repeated destination mounts or reload', async () => {
+  clearNativeChatComposerDraftsForTests()
+  const disk = createMemoryNativeChatComposerDraftStorage()
+  setNativeChatComposerDraftStorageForTests(disk)
+  const initialSelection: NativeChatComposerTargetSelection = {
+    agent: 'codex',
+    options: { model: 'gpt-6.3-astra', effort: 'low' },
+    modelLabel: 'GPT-6.3-Astra',
+    pickedOnHost: 'local',
+    pickedFromAgent: 'claude'
+  }
+  updateNativeChatComposerDraft(
+    OLD_DRAFT,
+    {
+      text: 'Basket 23641',
+      targetSelection: initialSelection,
+      owner: { workspaceId: KEY, executionHostId: 'local' }
+    },
+    'immediate'
+  )
+  await nativeChatComposerDraftWritesSettled()
+  const savedAt = disk.drafts.get(OLD_DRAFT)!.savedAt
+  const competing = {
+    text: 'Basket 23641',
+    images: [],
+    savedAt,
+    owner: { workspaceId: KEY, executionHostId: 'local' as const },
+    targetSelection: {
+      ...initialSelection,
+      options: { model: 'gpt-6.3-astra', effort: 'high' }
+    }
+  }
+  // A second IndexedDB connection edits only effort with the same savedAt before the initial move writes.
+  disk.drafts.set(OLD_DRAFT, competing)
+
+  showNewChat()
+  const destination = { sessionId: 'new', worktreeId: KEY, executionHostId: HOST } as const
+  const newScope = structuredAgentSessionDraftScopeKey('new')
+
+  await moveChatDraft(destination, 'old-chat')
+  await nativeChatComposerDraftWritesSettled()
+  expect(disk.drafts.get(OLD_DRAFT)).toEqual(competing)
+  expect(disk.drafts.get(newScope)?.text).toBe('Basket 23641')
+  expect(disk.drafts.get(newScope)?.targetSelection).toBeUndefined()
+
+  // Repeated visible mount in the same session must not consume the spared source draft.
+  await moveChatDraft(destination, 'old-chat')
+  await nativeChatComposerDraftWritesSettled()
+  expect(disk.drafts.get(OLD_DRAFT)).toEqual(competing)
+  expect(disk.drafts.get(newScope)?.text).toBe('Basket 23641')
+
+  // Simulate renderer reload with the same IndexedDB storage and destination visible mount.
+  clearNativeChatComposerDraftsForTests()
+  setNativeChatComposerDraftStorageForTests(disk)
+  showNewChat()
+  await moveChatDraft(destination, 'old-chat')
+  await nativeChatComposerDraftWritesSettled()
+  expect(disk.drafts.get(OLD_DRAFT)).toEqual(competing)
+  expect(disk.drafts.get(newScope)?.text).toBe('Basket 23641')
+  expect(disk.drafts.get(newScope)?.targetSelection).toBeUndefined()
+})

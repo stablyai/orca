@@ -20,6 +20,7 @@ import {
 } from '@/store/native-chat/drafts/native-chat-composer-draft-load'
 import {
   flushNativeChatComposerDrafts,
+  isChatDraftMoveSettled,
   persistNativeChatComposerDraft
 } from '@/store/native-chat/drafts/native-chat-composer-draft-persistence'
 import {
@@ -262,7 +263,12 @@ export function moveNativeChatComposerDraft(
   owner?: NativeChatComposerDraftOwner,
   position?: (draft: NativeChatComposerDraft) => NativeChatDraftPosition
 ): void {
-  if (sourceScope === destinationScope) {
+  if (
+    sourceScope === destinationScope ||
+    isChatDraftMoveSettled(sourceScope, destinationScope) ||
+    (deferredRemovals.get(sourceScope)?.together &&
+      deferredRemovals.get(sourceScope)?.destinationScope === destinationScope)
+  ) {
     return
   }
   const source = readNativeChatComposerDraft(sourceScope)
