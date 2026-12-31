@@ -5,11 +5,11 @@ import { emitCmdJRowIndexJump } from '@/lib/workspace/search/palette/cmd-j-row-i
 import { getVisibleWorktreeShortcutTargets } from '@/components/sidebar/worktree-list/listing/visible-worktrees'
 import { activateAndRevealWorkspace } from '@/lib/workspace/activation/worktree-activation'
 import { focusWindowByKey } from '@/lib/workspace/ownership/window-ownership-client'
-import { isGitRepoKind } from '../../../../shared/repository/repo-kind'
+import { isGitRepoKind } from '#shared/repository/repo-kind'
 import { runBuiltInOrReplacement } from '@/lib/plugins/commands/plugin-command-replacements'
 import { useAppStore } from '@/store/index'
 import { leaveRailPageForWorkspaces } from '@/components/app-rail/app-rail-navigation'
-import { isWorkspaceBoardAvailable } from '../../../../shared/settings/workspace-board-availability'
+import { isWorkspaceBoardAvailable } from '#shared/settings/workspace-board-availability'
 import { toggleAgentDashboardFromShortcut } from './agent-dashboard-command'
 import { openNewWorkspaceFromShortcut } from './new-workspace-command'
 import { toggleQuickOpenFromShortcut } from './quick-open-command'
@@ -109,7 +109,11 @@ export function jumpToTabIndexFromShortcut(index: number): void {
 export function navigateWorktreeHistoryFromShortcut(direction: 'back' | 'forward'): void {
   const store = useAppStore.getState()
   // Why: mirror the title-bar arrows and in-renderer shortcut availability across all platforms.
-  if (selectPendingCreationShown(store) || !canNavigateWorktreeHistory(store)) {
+  if (
+    selectPendingCreationShown(store) ||
+    !canNavigateWorktreeHistory(store) ||
+    isModalBackdropShown()
+  ) {
     return
   }
   if (direction === 'back') {

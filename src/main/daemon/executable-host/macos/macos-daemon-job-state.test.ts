@@ -1,11 +1,11 @@
-import { mkdir, mkdtemp, readFile, realpath, rm, writeFile } from 'node:fs/promises'
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type * as TimersPromises from 'node:timers/promises'
 import type * as ProcessHost from '@orca/process-host'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { installFakeAppEnvironment } from '../../../../../config/scripts/test-runtime/environment/vitest-host-ports-setup'
-import { setStagedBunAotHelperResolver } from '../../../../shared/runtime/desktop-bun-aot-runtime'
+import { setStagedBunAotHelperResolver } from '#shared/runtime/desktop-bun-aot-runtime'
 import * as adoption from '../../launch/daemon-endpoint-adoption'
 import { DaemonClient } from '../../transport/client/daemon-client'
 import {
@@ -13,7 +13,6 @@ import {
   getDaemonSocketPath,
   getDaemonTokenPath
 } from '../../launch/daemon-spawner'
-import * as codeIdentity from './daemon-mac-code-identity'
 import * as macBundle from './macos-daemon-bundle'
 import * as jitCopy from './macos-daemon-jit-copy'
 import * as launchJob from './macos-daemon-launch-job'
@@ -75,22 +74,6 @@ describe('on macOS', () => {
         getSystemVersion: { value: () => '26.0' }
       })
     )
-  })
-
-  it('finds the parked app enclosing the running desktop core after an update', async () => {
-    const root = await mkdtemp(join(tmpdir(), 'ShipIt-'))
-    const app = join(root, 'Orca.app')
-    try {
-      await mkdir(app)
-      vi.stubGlobal('process', Object.create(process, { type: { value: 'utility' } }))
-      vi.spyOn(codeIdentity, 'inspectMacProcessCodeIdentity').mockResolvedValue({
-        identity: 'parked',
-        executablePath: join(app, 'Contents/Frameworks/Orca Helper.app/Contents/MacOS/Orca Helper')
-      })
-      await expect(macBundle.resolveRunningMacAppBundle()).resolves.toBe(await realpath(app))
-    } finally {
-      await rm(root, { recursive: true, force: true })
-    }
   })
 
   describe('launching', () => {

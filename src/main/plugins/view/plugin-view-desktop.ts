@@ -14,14 +14,14 @@ import type {
   PluginShotChromeParams,
   PluginShotEditorParams,
   PluginShotReplayParams
-} from '../../../shared/rpc-contract/plugins/plugins-params'
+} from '#shared/rpc-contract/plugins/plugins-params'
 import {
   PLUGIN_VIEW_NO_WORKSPACE_CODE,
   PLUGIN_VIEW_NOT_SHOWN_CODE,
   type PluginViewColorScheme,
   type PluginViewReply
-} from '../../../shared/plugins/view/plugin-view-protocol'
-import { PluginCliError } from '../../../shared/plugins/approval/plugin-cli-approval'
+} from '#shared/plugins/view/plugin-view-protocol'
+import { PluginCliError } from '#shared/plugins/approval/plugin-cli-approval'
 import {
   capturePluginPanelPng,
   type BitmapImageFactory,
@@ -31,7 +31,7 @@ import {
 import { requestPluginViewFromRenderer } from './plugin-view-renderer-relay'
 import { pluginShotActRefusal, pluginShotThemeDecision } from './plugin-shot-policy'
 import { shootPluginReplay } from './plugin-view-replay-shot'
-import type { PluginShotAct } from '../../../shared/plugins/view/plugin-shot-acts'
+import type { PluginShotAct } from '#shared/plugins/view/plugin-shot-acts'
 import { pluginEditorFileTarget, shootPluginEditor } from './plugin-view-editor-shot'
 import { shootPluginChrome } from './plugin-view-chrome-shot'
 import {

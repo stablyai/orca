@@ -11,7 +11,7 @@ import type { BrowserClientHostViewer as BrowserRouteViewer } from '#shared/brow
  * `*` bypasses everything, the later `<-loopback>` takes loopback and link-local back out of that
  * bypass, and the CIDRs return link-local to it, as in t3code's LoopbackTunnel.ts:586-599.
  */
-export function browserRouteProxyBypassRules(viewer: BrowserRouteViewer): string {
+function browserRouteProxyBypassRules(viewer: BrowserRouteViewer): string {
   return viewer === 'teammate' ? '*,<-loopback>,169.254.0.0/16,fe80::/10' : '<-loopback>'
 }
 
@@ -25,16 +25,11 @@ export type BrowserRouteElectronSession = {
   resolveProxy(url: string): Promise<string>
 }
 
-export type BrowserRouteProxyEndpoint = Readonly<{
-  host: '127.0.0.1'
-  port: number
-  bindSession?: (session: Electron.Session) => () => void
-}>
+export type BrowserRouteProxyEndpoint = Readonly<{ host: '127.0.0.1'; port: number }>
 
 type BrowserRouteSessionPolicyDependencies = {
   getSession(partition: string): BrowserRouteElectronSession
   setupPolicies(input: {
-    bindSession?: BrowserRouteProxyEndpoint['bindSession']
     profileMetadata?: BrowserClientProfileMetadata
     partition: string
     browserProfileId: string
@@ -42,33 +37,6 @@ type BrowserRouteSessionPolicyDependencies = {
     viewer: BrowserRouteViewer
   }): void | Promise<void>
   clearPolicies(input: { partition: string; session: BrowserRouteElectronSession }): void
-}
-
-export function setBrowserRouteProxy(
-  session: BrowserRouteElectronSession,
-  port: number,
-  viewer: BrowserRouteViewer
-): Promise<void> {
-  return session.setProxy({
-    mode: 'fixed_servers',
-    proxyRules: `socks5://127.0.0.1:${port}`,
-    proxyBypassRules: browserRouteProxyBypassRules(viewer)
-  })
-}
-
-export async function verifyBrowserRouteProxy(
-  session: BrowserRouteElectronSession,
-  endpoint: { host: string; port: number },
-  viewer: BrowserRouteViewer
-): Promise<void> {
-  const socks = `SOCKS5 ${endpoint.host}:${endpoint.port}`
-  const [loopback, other] = await Promise.all([
-    session.resolveProxy(LOOPBACK_PROBE_URL),
-    session.resolveProxy(PROXY_PROBE_URL)
-  ])
-  if (loopback.trim() !== socks || other.trim() !== (viewer === 'teammate' ? 'DIRECT' : socks)) {
-    throw new Error('browser_route_partition_proxy_verification_failed')
-  }
 }
 
 export async function prepareBrowserRouteSessionPolicy(input: {
@@ -84,9 +52,12 @@ export async function prepareBrowserRouteSessionPolicy(input: {
   const viewer = input.viewer ?? 'own-computer'
   let proxySetup: Promise<void> | null = null
   try {
-    proxySetup = setBrowserRouteProxy(session, input.proxyEndpoint.port, viewer)
+    proxySetup = session.setProxy({
+      mode: 'fixed_servers',
+      proxyRules: `socks5://${input.proxyEndpoint.host}:${input.proxyEndpoint.port}`,
+      proxyBypassRules: browserRouteProxyBypassRules(viewer)
+    })
     await input.dependencies.setupPolicies({
-      ...(input.proxyEndpoint.bindSession && { bindSession: input.proxyEndpoint.bindSession }),
       ...(input.profileMetadata ? { profileMetadata: input.profileMetadata } : {}),
       partition: input.partition,
       browserProfileId: input.browserProfileId,
@@ -95,7 +66,14 @@ export async function prepareBrowserRouteSessionPolicy(input: {
     })
     await proxySetup
     await session.closeAllConnections()
-    await verifyBrowserRouteProxy(session, input.proxyEndpoint, viewer)
+    const socks = `SOCKS5 ${input.proxyEndpoint.host}:${input.proxyEndpoint.port}`
+    const [loopback, other] = await Promise.all([
+      session.resolveProxy(LOOPBACK_PROBE_URL),
+      session.resolveProxy(PROXY_PROBE_URL)
+    ])
+    if (loopback.trim() !== socks || other.trim() !== (viewer === 'teammate' ? 'DIRECT' : socks)) {
+      throw new Error('browser_route_partition_proxy_verification_failed')
+    }
   } catch (error) {
     await proxySetup?.catch(() => {})
     try {

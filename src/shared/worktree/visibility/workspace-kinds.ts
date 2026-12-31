@@ -71,7 +71,7 @@ export const WORKSPACE_KIND_SWITCH = {
 export type WorkspaceKindSwitches = Record<(typeof WORKSPACE_KIND_SWITCH)[WorkspaceKind], boolean>
 
 /** Query only kinds whose hiding switch is on. */
-export function isHiddenByKindSwitch(
+function isHiddenByKindSwitch(
   switches: WorkspaceKindSwitches,
   isKind: (kind: WorkspaceKind) => boolean
 ): boolean {

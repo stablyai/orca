@@ -1,5 +1,5 @@
-import { keybindingMatchesAction } from '../../../../../../shared/keybindings/matching'
-import type { KeybindingOverrides } from '../../../../../../shared/keybindings/types'
+import { keybindingMatchesAction } from '#shared/keybindings/matching'
+import type { KeybindingOverrides } from '#shared/keybindings/types'
 
 export function isMarkdownPreviewAddReviewNoteShortcut(
   event: Pick<KeyboardEvent, 'key' | 'code' | 'metaKey' | 'ctrlKey' | 'altKey' | 'shiftKey'>,

@@ -24,8 +24,9 @@ export function installOrcadConnector(
     isFenced: () => lifetime.signal.aborted
   })
   const fence = (): void => {
-    sharedHosts?.hosts.stop()
     lifetime.abort()
+    // Stop shared hosts before a fenced connector can return a signed-out read.
+    sharedHosts?.hosts.stop()
     runtime.parts.bots.getConnectorCloud()?.fence()
   }
   return {

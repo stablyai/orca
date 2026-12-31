@@ -39,7 +39,6 @@ export const BACKEND_SSH_IPC_INVOKE_CHANNELS = [
   'sharedBotHosts:setSidebarOrder',
   'ssh:browseDir',
   'ssh:submitCredential',
-  'runtimeEnvironments:prepareBrowserClientHostPlacement',
   'runtimeEnvironments:list',
   'runtimeEnvironments:desktopCreatedChatIds',
   'runtimeEnvironments:addFromPairingCode',
@@ -50,6 +49,7 @@ export const BACKEND_SSH_IPC_INVOKE_CHANNELS = [
   'runtimeEnvironments:remove',
   'runtimeEnvironments:disconnect',
   'runtimeEnvironments:connect',
+  'runtimeEnvironments:prepareBrowserClientHostPlacement',
   'runtimeEnvironments:listPortForwards',
   'runtimeEnvironments:addPortForward',
   'runtimeEnvironments:updatePortForward',
@@ -105,15 +105,16 @@ export const SSH_TERMINAL_OUTPUT = [
 export const BACKEND_SSH_HOST_SEND_CHANNELS = [
   ...SSH_TERMINAL_OUTPUT,
   'sharedBotHosts:changed',
+  'session:pure-client-frozen-changed',
   'ssh:state-changed',
   'ssh:target-removed',
   'ssh:port-forwards-changed',
   'ssh:credential-request',
   'ssh:credential-resolved',
   'runtimeEnvironments:catalogChanged',
+  'runtimeEnvironments:relayedWslHostListStale',
   'runtimeEnvironments:portForwardsChanged',
   'runtimeEnvironments:statusChanged',
-  'runtimeEnvironments:relayedWslHostListStale',
   'runtimeEnvironments:sharedControlDiagnostics'
 ] as const
 

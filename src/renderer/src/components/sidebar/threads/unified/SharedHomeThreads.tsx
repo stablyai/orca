@@ -4,16 +4,13 @@ import { useTranslate } from '@/i18n/use-translate'
 import { useIsSleepingWorktree } from '@/lib/workspace/sleep/use-worktree-sleep-state'
 import { getStructuredAgentSessionTabsByPaneKey } from '@/runtime/native-chat/tab-inventory/structured-agent-session-tabs'
 import { selectActiveTabForWorktree } from '@/store/slices/tabs/active-tab-selection'
-import { useAppStoreFields, useAppStoreEntry } from '@/store/use-app-store-keys'
-import {
-  isThreadHomeWorktree,
-  isThreadWorktree
-} from '#shared/folder-workspaces/thread-home-worktree'
+import { useAppStoreEntry, useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
 import { getReadonlyWorkspaceAttachments } from '#shared/workspace-attachments/workspace-attachments'
 import { parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
 import type { Tab } from '#shared/workspace-layout/tab-groups/tab-types'
 import WorktreeContextMenu from '../../workspace-actions/context-menu/WorktreeContextMenu'
 import { WORKTREE_CONTEXT_MENU_SCOPE_ATTR } from '../../workspace-actions/context-menu/worktree-context-menu-policy'
+import { useWorktreeAgentRows } from '../../workspace-card/activity/useWorktreeAgentRows'
 import { useFocusedAgentPaneKey } from '../../workspace-card/activity/focused-agent-row-highlight'
 import {
   ThreadAgentRows,
@@ -24,6 +21,7 @@ import {
   type ThreadRowLook
 } from '../../workspace-card/activity/worktree-card-thread-row'
 import type { WorktreeCardController } from '../../workspace-card/controller/use-worktree-card-controller'
+import { isSharedThreadHome } from '../../worktree-list/listing/no-project-rows'
 import {
   useWorktreeCardTitleStatus,
   WorktreeCardTitleStatusProvider
@@ -34,6 +32,7 @@ import { useFrontThreadKey } from '../use-front-thread-key'
 import { CardThreadRows } from './CardThreadRows'
 import { plainTerminalKey } from './plain-terminal-threads'
 import { RowDoneButton } from './RowDoneButton'
+import { TabCards } from './TabCards'
 import { ThreadHoverCard } from './ThreadHoverCard'
 import { useThreadRowFacts } from './thread-row-facts'
 import { ThreadRowTime } from './ThreadRowTime'
@@ -43,22 +42,19 @@ import {
   type CardThreads,
   type UnifiedThreadActions
 } from './unified-threads-store'
+import { useArchivedPanes, useUnarchivedAgentRows } from './unarchived-agent-rows'
 import { useCardThreadRows } from './use-card-thread-rows'
+import { holdsPane, useThreadHomeTabs, withoutSetAside } from './use-thread-home-tabs'
 
 const NO_THREADS: readonly SidebarThread[] = []
+const NO_AGENTS: WorktreeCardController['inlineAgentRows'] = []
 
 /** Whether the folder's threads can stand for it. Anything they cannot show keeps the folder's own card. */
 export function useSplitsIntoThreads(card: WorktreeCardController): boolean {
   const t = useTranslate()
   const { worktree } = card
   return (
-    isThreadHomeWorktree(worktree) &&
-    !isThreadWorktree(worktree) &&
-    worktree.pendingFirstAgentMessageRename !== false &&
-    card.showInlineAgentList &&
-    !card.compactCards &&
-    // The list gives the folder this name until the user renames it.
-    worktree.displayName === t('startPage.noProject', 'No project') &&
+    isSharedThreadHome(worktree, t('startPage.noProject', 'No project')) &&
     !worktree.comment.trim() &&
     getReadonlyWorkspaceAttachments(worktree).length === 0 &&
     !worktree.automationProvenance &&
@@ -109,37 +105,110 @@ function lastFocused(
   return last
 }
 
+/** The open tabs no agent row stands for: all of them while the folder has no such row, then only agents'
+ *  tabs, such as a chat still asleep after a restart. */
+function useTabsWithoutRow(
+  card: WorktreeCardController,
+  roots: readonly string[]
+): { tabs: readonly Tab[]; frontIsTab: boolean; tabUnread: boolean } {
+  const { worktree, inlineAgentRows } = card
+  const all = useThreadHomeTabs(worktree, true, true)
+  const archived = useArchivedPanes(worktree.id)
+  const terminals = useAppStoreEntry('tabsByWorktree', all.length > 0 ? worktree.id : null)
+  const frontId = useAppStoreFields(
+    ['activeGroupIdByWorktree', 'groupsByWorktree', 'unifiedTabsByWorktree'],
+    (state) => (all.length > 0 ? selectActiveTabForWorktree(state, worktree.id)?.id : undefined)
+  )
+  const tabs = useMemo(() => {
+    if (roots.length === 0) {
+      return withoutSetAside(all, frontId, archived)
+    }
+    const isDone = holdsPane(archived)
+    const hasRow = holdsPane([...roots, ...inlineAgentRows.map(({ paneKey }) => paneKey)])
+    const agentTabIds = new Set(terminals?.filter((tab) => tab.launchAgent).map(({ id }) => id))
+    return all.filter(
+      (tab) =>
+        (tab.contentType === 'agent-session' || agentTabIds.has(tab.entityId)) &&
+        !hasRow(tab) &&
+        !isDone(tab)
+    )
+  }, [all, archived, frontId, inlineAgentRows, roots, terminals])
+  const tabUnread = useAppStoreKey('unreadTerminalTabs', (unread) =>
+    tabs.some(({ entityId }) => unread[entityId])
+  )
+  return { tabs, frontIsTab: tabs.some(({ id }) => id === frontId), tabUnread }
+}
+
 /** The threads of the folder older versions shared, each on a row of its own beside newer threads. */
 export function SharedHomeThreads({
   card,
+  drawTab,
   fallback
 }: {
   card: WorktreeCardController
-  /** Drawn while no thread is listed, so an open folder never disappears. */
+  drawTab: (card: WorktreeCardController) => React.JSX.Element
+  /** Drawn while neither threads nor tabs can stand for the folder, so an open one never disappears. */
   fallback: React.JSX.Element
 }): React.JSX.Element {
   const { worktree } = card
   const { roots } = useCardAgentRoots(worktree.id, worktree.hostId)
+  // Some card styles leave these out, and the rows need them to tell whose status is whose.
+  const agents = useUnarchivedAgentRows(
+    worktree.id,
+    useWorktreeAgentRows(worktree.id, true, worktree.hostId)
+  )
+  const withAgents = useMemo(() => ({ ...card, inlineAgentRows: agents }), [card, agents])
   // No agent list folds these rows here.
-  const rows = useCardThreadRows(card, { standalone: true })
+  const rows = useCardThreadRows(withAgents, { standalone: true })
+  const { tabs, frontIsTab, tabUnread } = useTabsWithoutRow(withAgents, roots)
   const sleeping = useIsSleepingWorktree(worktree.id)
   // Every agent has its row, so the title's roll-up is left with what no agent says.
   const listed = useMemo<WorktreeCardController>(
     () => ({
-      ...card,
+      ...withAgents,
       agentActivityDisplayMode: 'full',
+      showInlineAgentList: true,
       // The older styles leave part of the roll-up to their status lane.
       newCardStyleV2: true
     }),
-    [card]
+    [withAgents]
+  )
+  const tabCards = (earlier: readonly SidebarThread[]) => (
+    <TabCards
+      // The agents here have rows of their own, so no tab may repeat them.
+      card={{
+        ...card,
+        inlineAgentRows: NO_AGENTS,
+        showInlineAgentList: false,
+        cardProps: card.cardProps.filter((name) => name !== 'inline-agents')
+      }}
+      rows={{ terminals: NO_THREADS, tabs, replacesTitle: true, earlier, agents: 'none' }}
+      agentRowCount={roots.length}
+      draw={drawTab}
+    />
   )
   if (roots.length === 0) {
-    return fallback
+    return tabs.length > 0 ? tabCards(rows?.earlier ?? NO_THREADS) : fallback
   }
-  return (
+  const threads = (
     <WorktreeCardTitleStatusProvider card={listed} sleeping={sleeping}>
-      <ThreadRows card={card} roots={roots} rows={rows} sleeping={sleeping} />
+      <ThreadRows
+        card={card}
+        roots={roots}
+        rows={rows}
+        sleeping={sleeping}
+        frontIsTab={frontIsTab}
+        tabUnread={tabUnread}
+      />
     </WorktreeCardTitleStatusProvider>
+  )
+  return tabs.length > 0 ? (
+    <div className="flex flex-col gap-1.5">
+      {threads}
+      {tabCards(NO_THREADS)}
+    </div>
+  ) : (
+    threads
   )
 }
 
@@ -147,12 +216,18 @@ function ThreadRows({
   card,
   roots,
   rows,
-  sleeping
+  sleeping,
+  frontIsTab,
+  tabUnread
 }: {
   card: WorktreeCardController
   roots: readonly string[]
   rows: CardThreads | null
   sleeping: boolean
+  /** The tab in front has a card of its own. */
+  frontIsTab: boolean
+  /** A tab's own card says it is unread. */
+  tabUnread: boolean
 }): React.JSX.Element {
   const t = useTranslate()
   const { worktree } = card
@@ -217,9 +292,14 @@ function ThreadRows({
     (recent ? (rootByPane.get(recent) ?? recent) : null)
   const marksLast =
     card.isActiveSurface &&
+    !frontIsTab &&
     !focusedRoot &&
     !terminals.some(({ paneKey }) => paneKey === frontTerminal)
-  const unread = status?.unread === true && !unreadRoots.size
+  const unread =
+    status?.unread === true &&
+    !unreadRoots.size &&
+    !tabUnread &&
+    !terminals.some((thread) => thread.unread)
   const attention = status?.ownAttention ?? null
   const browserPrompt = status?.pendingBrowserPrompt === true
   const offline = card.isRuntimeDisconnected || card.isSshDisconnected
@@ -231,6 +311,7 @@ function ThreadRows({
       sleeping,
       full,
       lastKey,
+      takesPress: !frontIsTab,
       marksLast,
       unreadRoots,
       folder: { unread, attention, browserPrompt }
@@ -241,6 +322,7 @@ function ThreadRows({
       sleeping,
       full,
       lastKey,
+      frontIsTab,
       marksLast,
       unreadRoots,
       unread,
@@ -319,8 +401,13 @@ function TerminalRow({
               rowKey={thread.paneKey}
               selected={selected}
               title={title}
+              unread={thread.unread}
               tabIndex={0}
-              aria-label={title}
+              aria-label={
+                thread.unread
+                  ? t('workspace.activity.unreadLabel', '{{status}} · Unread', { status: title })
+                  : title
+              }
               onOpen={open}
               onKeyDown={(event) => {
                 if (

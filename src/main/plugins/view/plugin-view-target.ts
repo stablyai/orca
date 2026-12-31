@@ -1,9 +1,6 @@
-import {
-  PluginCliError,
-  PluginNotFoundError
-} from '../../../shared/plugins/approval/plugin-cli-approval'
-import { matchPluginFile } from '../../../shared/plugins/contributions/plugin-file-match'
-import type { PluginHostListEntry } from '../../../shared/plugins/plugin-list-entry'
+import { PluginCliError, PluginNotFoundError } from '#shared/plugins/approval/plugin-cli-approval'
+import { matchPluginFile } from '#shared/plugins/contributions/plugin-file-match'
+import type { PluginHostListEntry } from '#shared/plugins/plugin-list-entry'
 import { pluginFrameContentRevision } from '../development/plugin-dev-revision'
 import type { ValidDiscoveredPlugin } from '../discovery/plugin-discovery'
 

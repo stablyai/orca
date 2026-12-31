@@ -20,6 +20,8 @@ export type LarkRoutedMessage = {
   via?: { userId: string; name: string }
   isGroup: boolean
   mentionedBot?: boolean
+  /** Follows up in the group's stream by quoting the assistant, which addresses it as a mention does. */
+  quotedBot?: boolean
   existingThreadId?: string
   existingRootMessageId?: string
   teammateContext: LarkBufferedLine[]
@@ -51,6 +53,10 @@ export type LarkRouterDeps = {
   getBot: (botId: string) => Bot | null
   /** A bot's message as the person our own assistant wrote it for, if it did. */
   asAsker?: (event: LarkInboundMessageEvent) => Promise<LarkInboundMessageEvent>
+  quotesAssistant?: (
+    app: LarkAppCredential,
+    event: LarkInboundMessageEvent
+  ) => Promise<boolean | undefined>
   /** Whether an event that came late is for a message recalled since. */
   isMessageGone?: (event: LarkInboundMessageEvent) => Promise<boolean>
   /** Asked before a message takes anything along: whether it answered a question. */
@@ -82,7 +88,9 @@ export type LarkRouterDeps = {
     appId: string,
     externalId: string,
     openMessageId?: string,
-    turnId?: number
+    turnId?: number,
+    /** Stops only while this request is open. */
+    request?: string
   ) => Promise<boolean>
   now?: () => number
 }

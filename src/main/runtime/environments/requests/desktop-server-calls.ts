@@ -1,13 +1,13 @@
 import type {
+  ServerPairing,
   callRuntimeEnvironment,
   subscribeRuntimeEnvironment
 } from './runtime-environment-transport-routing'
 
 export type DesktopServerCalls = {
-  revision(selector: string, signal?: AbortSignal): Promise<number>
   call: typeof callRuntimeEnvironment
   subscribe: (
-    revision: number,
+    pairing: ServerPairing,
     ...args: Parameters<typeof subscribeRuntimeEnvironment>
   ) => ReturnType<typeof subscribeRuntimeEnvironment>
 }

@@ -8,10 +8,8 @@ import {
  * Why an install must wait: quitting would interrupt a move (it recovers, but the projects stay
  * read-only until then) or an undo midway through stopping the host's terminals. Null otherwise.
  */
-export function wslMoveInstallHold(
-  backendMove?: 'move' | 'undo' | null
-): { lifecycleEvent: string; message: string } | null {
-  if (isAnyWslMoveRunning() || backendMove === 'move') {
+export function wslMoveInstallHold(): { lifecycleEvent: string; message: string } | null {
+  if (isAnyWslMoveRunning()) {
     return {
       lifecycleEvent: 'quit_and_install_held_for_wsl_move',
       message: translateMain(
@@ -20,7 +18,7 @@ export function wslMoveInstallHold(
       )
     }
   }
-  if (isWslMoveUndoRunning() || backendMove === 'undo') {
+  if (isWslMoveUndoRunning()) {
     return {
       lifecycleEvent: 'quit_and_install_held_for_wsl_move_undo',
       message: translateMain(

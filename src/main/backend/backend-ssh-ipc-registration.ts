@@ -1,30 +1,24 @@
 import { BackendServerPreview } from './backend-server-preview'
 import { toRemoteRuntimePtyId } from '#shared/remote-runtime/remote-runtime-pty-id'
-import { registerBackendWslHosts } from './backend-wsl-ipc-registration'
-import { BrowserClientHostPlacementPreparationRequest } from '#shared/browser/client-hosting/browser-client-host-placement'
-import { toBrowserClientHostPrepareIpcError } from '#shared/browser/client-hosting/browser-client-host-prepare-error-code'
-import { isTeammateViewSelector } from '../bots/team-share/teammate-view-caller'
-import { prepareTeammateViewBrowserPlacement } from '../runtime/environments/teammate-view/teammate-view-browser-host'
-import {
-  prepareRuntimeEnvironmentBrowserPlacement,
-  type PlacementHost
-} from '../runtime/environments/browser-hosting/prepare-browser-placement'
 import { backendWindowKeys } from './backend-window-host'
 import { serverSubscriptionControls } from '../ipc/runtime-environments/subscriptions/runtime-environment-binary-payload'
 import type { BackendDocumentDirect } from './backend-document-peers'
 import type { BackendDocumentSenderLifecycle } from './backend-document-sender-lifecycle'
 import { BackendDocumentDelivery, serverStreamEndpoint } from './backend-document-delivery'
+import type { BackendCoreIpcHost } from './backend-core-ipc-host'
+import { SSH_TERMINAL_INPUT, SSH_TERMINAL_OUTPUT } from '#shared/backend/backend-ssh-ipc-channels'
+import type { Store } from '../persistence/loading-store/store'
+import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import {
   openServerSubscription,
   serverSubscriptionDependencies
 } from '../ipc/runtime-environments/subscriptions/runtime-environment-subscription-handlers'
-
 import { BACKEND_SYSTEM_UNLOCK_NOTIFY_CHANNEL } from '#shared/backend/backend-control-lane'
+import { setDesktopAppProcessCheck } from '../browser/network/tunnels/remote-browser-socks-client-owner'
 import { hasLiveFullWindowOrFallback } from '../host/full-window-broadcast-port'
 import { quitTeardownStartGate } from '../host/quit-teardown-start-gate'
 import { retryConnectionsNow } from '../ipc/runtime-environments/connectivity/runtime-environment-retry'
 import { registerSshBrowseHandler } from '../ipc/ssh/ssh-browse'
-import { SSH_TERMINAL_INPUT, SSH_TERMINAL_OUTPUT } from '#shared/backend/backend-ssh-ipc-channels'
 import {
   installSshBridgeBeforeReady,
   registerSshTerminalHandlers
@@ -54,8 +48,6 @@ type BackendSshOptions = Pick<
   'runtime' | 'store' | 'registerCleanup' | 'userDataPath' | 'coreIpcHost' | 'hostSend' | 'callHost'
 > & {
   pages: BackendDocumentSenderLifecycle
-  placementHost: PlacementHost
-  installBridge: () => () => void
   onLaunchHoldsReady: () => void
   abortSignal: AbortSignal
   awaitAfterProfileSave: (pending: Promise<void>) => void
@@ -85,6 +77,12 @@ async function initializeBackendSsh(options: BackendSshOptions): Promise<void> {
   abortSignal.throwIfAborted()
   const hasDocument = () => hasLiveFullWindowOrFallback(null)
   let stopResume: (() => void) | undefined
+  if (process.platform === 'win32') {
+    setDesktopAppProcessCheck(
+      async (pid) => (await callHost({ op: 'isOwnAppProcess', pid })) === true
+    )
+    abortSignal.addEventListener('abort', () => setDesktopAppProcessCheck(null), { once: true })
+  }
   setNodeDistMirrorSettingReader(() => store.getSettings().nodeDistMirrorUrl)
   installDesktopServerLayouts(
     runtime,
@@ -155,30 +153,10 @@ async function initializeBackendSsh(options: BackendSshOptions): Promise<void> {
     process.parentPort ? (id) => options.pages.fullDelivery(id) : undefined
   )
   registrar.handle('runtimeEnvironments:retryConnectionsNow', retryConnectionsNow)
-  registrar.handle(
-    'runtimeEnvironments:prepareBrowserClientHostPlacement',
-    async (event, input: unknown) => {
-      try {
-        const args = {
-          ...BrowserClientHostPlacementPreparationRequest.parse(input),
-          enabled: store.getSettings().browserClientHostedRemoteEnabled !== false
-        }
-        return await (isTeammateViewSelector(args.selector)
-          ? prepareTeammateViewBrowserPlacement(
-              args,
-              resolveBackendSenderWindow(event.sender) !== null,
-              options.placementHost
-            )
-          : prepareRuntimeEnvironmentBrowserPlacement(
-              options.userDataPath,
-              args,
-              async () => options.placementHost
-            ))
-      } catch (error) {
-        throw toBrowserClientHostPrepareIpcError(error)
-      }
-    }
-  )
+  // #90610 replaces server placement with desktop hosting in the core.
+  registrar.handle('runtimeEnvironments:prepareBrowserClientHostPlacement', () => ({
+    kind: 'server'
+  }))
   setRemovedServerStorageRetirement((environmentId, retiring) => {
     void retiring
       .catch(() => {})
@@ -195,11 +173,6 @@ async function initializeBackendSsh(options: BackendSshOptions): Promise<void> {
     },
     () => runtime.parts.bots.getConnectorCloud()?.knownAccount() ?? null
   )
-  const hostInitialization = started.then(() => {
-    abortSignal.throwIfAborted()
-    options.registerCleanup(options.installBridge())
-  })
-  registerBackendWslHosts(options, hostInitialization)
   await Promise.all([
     started,
     startSavedRuntimeEnvironments(
@@ -207,7 +180,7 @@ async function initializeBackendSsh(options: BackendSshOptions): Promise<void> {
       () => {
         void sendBackendHostPush(hostSend, null, RUNTIME_ENVIRONMENT_CATALOG_CHANGED_CHANNEL, [])
       },
-      hostInitialization
+      started.then(() => abortSignal.throwIfAborted())
     )
   ])
 }
@@ -225,12 +198,15 @@ function hasSubscriptionId(args: unknown): args is { subscriptionId: string } {
 export function withServerStreams(
   direct: Required<BackendDocumentDirect>,
   pages: BackendDocumentSenderLifecycle,
-  {
-    runtime,
-    store,
-    callHost,
-    coreIpcHost
-  }: Pick<BackendSshOptions, 'runtime' | 'store' | 'callHost' | 'coreIpcHost'>
+  runtime: OrcaRuntimeService,
+  store: Store,
+  callHost: BackendSshOptions['callHost'],
+  coreIpcHost: Pick<BackendCoreIpcHost, 'notify'>,
+  feedSpeech: (
+    sender: Electron.WebContents,
+    channel: 'speech:audioBehind' | 'speech:feedAudio',
+    args: unknown[]
+  ) => void
 ): Required<BackendDocumentDirect> {
   const deps = serverSubscriptionDependencies(store, (id) =>
     runtime.parts.layout.remoteServerLayouts.isPureClientOrFrozen(id)
@@ -266,6 +242,15 @@ export function withServerStreams(
         }
       } else if (frame.t === 'receipt') {
         pages.delivery(binding)?.confirm(frame.p)
+      } else if (frame.t === 'speech') {
+        const sender = pages.deviceSender(binding)
+        if (sender && Array.isArray(frame.p)) {
+          feedSpeech(
+            sender,
+            frame.c === 'speech:audioBehind' ? frame.c : 'speech:feedAudio',
+            frame.p
+          )
+        }
       } else if (
         frame.c === 'terminalPreview:serverFrame' ||
         frame.c === 'terminalPreview:serverClose'

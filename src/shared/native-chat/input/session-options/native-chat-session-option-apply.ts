@@ -133,7 +133,8 @@ async function handleAgentPicker(
 ): Promise<SessionOptionSetResult> {
   await ctx.dispatchCommand(midSession.command, {
     delivery: midSession.delivery,
-    keepUnsentText: optionId === 'effort'
+    keepUnsentText: optionId === 'effort' || midSession.delivery === 'type',
+    optionId
   })
   ctx.clearModelTruth()
   const snapshot = ctx.publish()
@@ -179,7 +180,10 @@ async function dispatchLiveCommand(
         detectAgentInteraction,
         expectedChoiceLabel
       })
-    : await ctx.dispatchCommand(command, { keepUnsentText: args.optionId === 'effort' })
+    : await ctx.dispatchCommand(command, {
+        keepUnsentText: args.optionId === 'effort',
+        optionId: args.optionId
+      })
 }
 
 function applyDispatchOutcome(

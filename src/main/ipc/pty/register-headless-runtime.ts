@@ -1,9 +1,7 @@
 import type { RuntimeSystemAppearancePort } from '../../host/runtime-desktop-host-ports'
-import { isHostShuttingDown } from '../../host/host-shutdown-state'
-import type { FirstWindowStartupServicesResult } from '../../startup/pty-startup/first-window-startup-services'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import type { Store } from '../../persistence/loading-store/store'
-import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import type { IPtyProvider } from '../../providers/pty/provider-contract'
 import type {
   CodexHomePtySpawnedLifecycleArgs,
@@ -43,8 +41,7 @@ export function registerHeadlessPtyRuntime(
       provider: IPtyProvider
     ) => void
   },
-  desktop?: FirstWindowStartupServicesResult,
-  windowRestoresTerminals = false
+  desktop = false
 ): Promise<void> {
   const session = installPtyIpc({
     runtime,
@@ -56,9 +53,7 @@ export function registerHeadlessPtyRuntime(
       prepareCodexSessionResume,
       ...lifecycle,
       systemPrefersDark: lifecycle?.systemAppearance?.prefersDark,
-      onSystemThemeChanged: lifecycle?.systemAppearance?.onUpdated,
-      awaitLocalPtyStartup: desktop ? () => desktop.localPtyReady : undefined,
-      awaitLocalPtyProviderStartup: desktop ? () => desktop.localPtyProviderReady : undefined
+      onSystemThemeChanged: lifecycle?.systemAppearance?.onUpdated
     }
   })
   lifecycle?.onInstalled?.(session, {
@@ -68,11 +63,5 @@ export function registerHeadlessPtyRuntime(
   if (!store) {
     return Promise.resolve()
   }
-  if (!desktop) {
-    return hydrateLocalPtyRegistryAtBoot(store)
-  }
-  const hydrated = desktop.localPtyProviderReady.then(() =>
-    isHostShuttingDown() ? undefined : hydrateDesktopPtyRegistry(store, runtime)
-  )
-  return windowRestoresTerminals ? Promise.race([hydrated, desktop.firstWindowReady]) : hydrated
+  return desktop ? hydrateDesktopPtyRegistry(store, runtime) : hydrateLocalPtyRegistryAtBoot(store)
 }

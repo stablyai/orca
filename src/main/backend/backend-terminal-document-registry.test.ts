@@ -15,7 +15,7 @@ import {
 } from '#shared/terminal/stream/terminal-stream-protocol'
 import { BackendTerminalPreview } from './backend-terminal-preview'
 import { OrcaRuntimeService } from '../runtime/orca-runtime'
-import { afterEach, expect, it, vi } from 'vitest'
+import { afterEach, expect, it } from 'vitest'
 import type { BackendDocumentBinding } from '#shared/backend/backend-service-contract'
 import type { BackendStreamFrame } from '#shared/backend/backend-terminal-port-contract'
 import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
@@ -218,7 +218,7 @@ it('isolates preview output, credit and presence by admitted document lifetime',
   }
 })
 
-it('refuses main writes to a project window’s adopted PTY until late rows settle, after aborted quit, and never adopts a replaced shell', async () => {
+it('after a failed scan, only the restored project window can write to its surviving shell', async () => {
   const prevProvider = getLocalPtyProvider()
   const writes: [string, string][] = []
   const liveIds = new Set(['pty-second', 'pty-replaced'])
@@ -294,7 +294,6 @@ it('refuses main writes to a project window’s adopted PTY until late rows sett
   const main = document(1, 'main')
   const second = document(2, secondWindowKey)
   const signal = new AbortController().signal
-  const rowsReady = Promise.withResolvers<void>()
   let rowsLoaded = false
   const writeFrom = (binding: BackendDocumentBinding, id: string, data: string) =>
     host.direct.invoke(binding, 'pty:writeAccepted', { id, data, inputKind: 'driving' }, signal)
@@ -328,8 +327,11 @@ it('refuses main writes to a project window’s adopted PTY until late rows sett
         listRegisteredWindowKeys: () => ['main', secondWindowKey]
       },
       catalog: {
-        waitForInitialRows: () => rowsReady.promise,
+        waitForInitialRows: async () => {
+          throw new Error('initial scan failed')
+        },
         getMembershipInput: () => ({
+          initialRowsAvailable: rowsLoaded,
           rows: rowsLoaded
             ? [
                 {
@@ -365,11 +367,8 @@ it('refuses main writes to a project window’s adopted PTY until late rows sett
         getMainActiveRepoId: () => null
       }
     })
-    // 1. Late project rows (missed beginRestore's 5s wait): never settles, nothing recorded, main refused even after rows arrive.
-    vi.useFakeTimers()
-    const makeProjectRestore = (): Parameters<
-      typeof runtime.parts.window.windowOwnership.beginRestore
-    >[0] =>
+    const ownership = runtime.parts.window.windowOwnership
+    await ownership.beginRestore(
       Promise.resolve([
         {
           windowKey: secondWindowKey,
@@ -381,16 +380,9 @@ it('refuses main writes to a project window’s adopted PTY until late rows sett
           }
         }
       ])
-    const lateRestore = runtime.parts.window.windowOwnership.beginRestore(makeProjectRestore())
-    await vi.advanceTimersByTimeAsync(5_000)
-    await lateRestore
-    vi.useRealTimers()
-    await runtime.parts.window.windowOwnership.finishRestore(new Set(['main', secondWindowKey]))
-    expect(
-      runtime.parts.window.windowOwnership.ownerOf(
-        workspaceIdentityOf(LOCAL_EXECUTION_HOST_ID, worktreeId)
-      )
-    ).toBe('main')
+    )
+    await ownership.finishRestore(new Set(['main', secondWindowKey]))
+    expect(ownership.ownerOf(workspaceIdentityOf(LOCAL_EXECUTION_HOST_ID, worktreeId))).toBe('main')
 
     runtime.parts.registry.recordPtyWorktree('pty-second', worktreeId, {
       connected: true,
@@ -408,36 +400,22 @@ it('refuses main writes to a project window’s adopted PTY until late rows sett
     host.direct.onAdmit(main, () => true)
     host.desktopTerminal.onRuntimePtyAttached('pty-second', 'shell-2', provider)
     host.desktopTerminal.onRuntimePtyAttached('pty-replaced', 'shell-new', provider)
-    runtime.parts.window.windowOwnership.settleOwners()
+    ownership.settleOwners()
 
     await expect(writeFrom(main, 'pty-second', 'before-rows')).resolves.toBe(false)
-    rowsLoaded = true
-    rowsReady.resolve()
-    await Promise.resolve()
-    await Promise.resolve()
+    await ownership.reconcileMembershipNow()
     expect(ptyOwnership.has('pty-second')).toBe(false)
-    await expect(writeFrom(main, 'pty-second', 'after-late-rows')).resolves.toBe(false)
-
-    // 2. Rows present during restore + cancelled quit + holder gate + direct saved-shell comparison.
-    await runtime.parts.window.windowOwnership.beginRestore(makeProjectRestore())
-    await runtime.parts.window.windowOwnership.finishRestore(new Set(['main', secondWindowKey]))
-    expect(
-      runtime.parts.window.windowOwnership.ownerOf(
-        workspaceIdentityOf(LOCAL_EXECUTION_HOST_ID, worktreeId)
-      )
-    ).toBe(secondWindowKey)
-
-    runtime.parts.window.windowOwnership.freezeForQuit()
-    runtime.parts.window.windowOwnership.settleOwners()
-    expect(ptyOwnership.has('pty-second')).toBe(false)
-
-    runtime.parts.window.windowOwnership.resumeAfterQuitAborted()
-    // Settled, before second window is admitted: nothing recorded, main still refused.
-    expect(ptyOwnership.has('pty-second')).toBe(false)
-    await expect(writeFrom(main, 'pty-second', 'before-second')).resolves.toBe(false)
-
-    // Once second window is admitted: main is refused, only second window may write.
     host.direct.onAdmit(second, () => true)
+    await expect(writeFrom(second, 'pty-second', 'before-rows')).resolves.toBe(false)
+    ownership.freezeForQuit()
+    rowsLoaded = true
+    await ownership.reconcileMembershipNow()
+    expect(ownership.ownerOf(workspaceIdentityOf(LOCAL_EXECUTION_HOST_ID, worktreeId))).toBe(
+      secondWindowKey
+    )
+
+    await expect(writeFrom(second, 'pty-second', 'during-quit')).resolves.toBe(false)
+    ownership.resumeAfterQuitAborted()
     await expect(writeFrom(main, 'pty-second', 'still-main')).resolves.toBe(false)
     await expect(writeFrom(second, 'pty-second', 'from-second')).resolves.toBe(true)
     await expect(writeFrom(second, 'pty-replaced', 'wrong-shell')).resolves.toBe(false)
@@ -466,7 +444,6 @@ it('refuses main writes to a project window’s adopted PTY until late rows sett
     expect(admitted).toEqual([])
     adopted.dispose()
   } finally {
-    vi.useRealTimers()
     disposePtyIpc()
     host.dispose()
     setLocalPtyProvider(prevProvider)
@@ -529,7 +506,8 @@ it('rings for a live approval but not when a replacement core restores it', asyn
       const session = createPtyIpcSession({ runtime })
       wirePtyIpcSession(session)
       host.desktopTerminal.onInstalled(session)
-      host.direct.onAdmit(document(1, 'main'), () => true)
+      host.getSettings = () => ({ terminalMainSideEffectAuthority: false })
+      host.direct.onAdmit(document(1, 'main'), () => restarted)
       const cleanups: BackendServiceCleanup[] = []
       try {
         const publish = backendAgentStatusPublisher(() => {}, host)(agentHookServer, (cleanup) =>
@@ -548,6 +526,8 @@ it('rings for a live approval but not when a replacement core restores it', asyn
           payload: { agentType: 'droid', state: 'blocked', prompt: 'Review', toolName: 'Bash' }
         })
         if (!restarted) {
+          expect(bells).toEqual([])
+          host.direct.onAdmit(document(2, 'main'), () => true)
           expect(agentHookServer.flushStatusPersistSync()).toBe(true)
         }
         expect(bells).toEqual(['folder:demo@@pty'])

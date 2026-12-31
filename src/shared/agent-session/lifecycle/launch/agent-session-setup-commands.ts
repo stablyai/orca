@@ -5,12 +5,13 @@ import {
   type AgentStartupShell
 } from '../../../agent-launch/startup/tui-agent-startup-shell'
 import {
+  isSafeSignInWord,
   isStockSignInProgramOnly,
   renderSignInArgv,
   resolveSignInOverrideHead
 } from './agent-session-sign-in-override'
 
-/** How a chat host installs and signs in each agent. `installCommand` is a POSIX shell line; `windowsInstallScript` is the official PowerShell installer. */
+/** How a chat host installs and signs in each agent. `installCommand` is a POSIX shell line; `windowsInstallScript` is the official PowerShell installer, `windowsInstallCommand` a line every Windows shell runs. */
 export const AGENT_SESSION_SETUP_COMMANDS = [
   {
     agent: 'claude',
@@ -37,7 +38,13 @@ export const AGENT_SESSION_SETUP_COMMANDS = [
     installCommand: 'curl -fsSL https://opencode.ai/install | bash'
   },
   { agent: 'opencode2', loginCommand: ['opencode2', 'auth', 'login'] },
-  { agent: 'pi', loginCommand: ['pi'], slashCommand: '/login' },
+  {
+    agent: 'pi',
+    loginCommand: ['pi'],
+    slashCommand: '/login',
+    installCommand: 'curl -fsSL https://pi.dev/install.sh | sh',
+    windowsInstallScript: 'https://pi.dev/install.ps1'
+  },
   { agent: 'omp', loginCommand: ['omp'], slashCommand: '/login' },
   {
     agent: 'copilot',
@@ -100,8 +107,19 @@ export const AGENT_SESSION_SETUP_COMMANDS = [
     installCommand:
       'npm install -g @minimax-ai/code --allow-scripts=@minimax-ai/code,better-sqlite3'
   },
-  { agent: 'muse', loginCommand: ['muse', 'login'] },
-  { agent: 'gemini', loginCommand: ['gemini'], slashCommand: '/auth' },
+  {
+    agent: 'muse',
+    loginCommand: ['muse', 'login'],
+    installCommand: 'curl -fsSL https://dev.meta.ai/install.sh | bash',
+    windowsInstallScript: 'https://dev.meta.ai/install.ps1'
+  },
+  {
+    agent: 'gemini',
+    loginCommand: ['gemini'],
+    slashCommand: '/auth',
+    installCommand: 'npm install -g @google/gemini-cli',
+    windowsInstallCommand: 'npm.cmd install -g @google/gemini-cli'
+  },
   {
     agent: 'droid',
     loginCommand: ['droid'],
@@ -199,6 +217,39 @@ export function agentSessionSignInCommand(
     : renderSignInArgv(argv, options.shell)
 }
 
+const LEADING_ENV_ASSIGNMENT = /^[A-Za-z_][A-Za-z0-9_]*=/
+
+/** Formats a custom ACP agent's configured sign-in argv for `shell`; `shell: null` is an unknown Windows shell. */
+export function customAgentSignInCommand(
+  tokens: readonly string[] | null,
+  shell: AgentStartupShell | null
+): string | null {
+  if (!tokens?.length) {
+    return null
+  }
+  const programIndex =
+    shell === 'posix' ? tokens.findIndex((token) => !LEADING_ENV_ASSIGNMENT.test(token)) : 0
+  const program = tokens[programIndex]
+  if (!program || program.startsWith('-')) {
+    return null
+  }
+  if (shell === null) {
+    return renderSignInArgv(tokens, null)
+  }
+  const quoteWord = (word: string): string =>
+    isSafeSignInWord(word, shell) ? word : quoteStartupArg(word, shell)
+  const assignments = tokens.slice(0, programIndex).map((token) => {
+    const valueStart = token.indexOf('=') + 1
+    return token.slice(0, valueStart) + quoteWord(token.slice(valueStart))
+  })
+  // Why: only the program's `~/` is this host's home; in `ssh host ~/bin/x` it is the remote one.
+  return [
+    ...assignments,
+    renderSignInArgv([program], shell, shell === 'posix' ? undefined : 'line'),
+    ...tokens.slice(programIndex + 1).map(quoteWord)
+  ].join(' ')
+}
+
 /** Human-readable command label for the sign-in hint, omitting shell-dispatch wrappers. */
 export function agentSessionSignInDisplayCommand(
   agent: string | undefined,
@@ -294,6 +345,9 @@ export function agentSessionInstallCommand(
     return null
   }
   if (hostPlatform === 'win32') {
+    if ('windowsInstallCommand' in entry) {
+      return entry.windowsInstallCommand
+    }
     // Why powershell.exe: one line that runs the same from PowerShell, cmd and Git Bash terminals.
     return 'windowsInstallScript' in entry
       ? `powershell.exe -NoProfile -ExecutionPolicy Bypass -Command "irm ${entry.windowsInstallScript} | iex"`

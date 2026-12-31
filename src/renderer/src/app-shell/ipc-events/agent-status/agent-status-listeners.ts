@@ -14,7 +14,7 @@ import type {
   AgentStatusClearIpcPayload,
   AgentStatusIpcPayload,
   RefusedPaneResume
-} from '../../../../../shared/agent-status/contracts/agent-status-ipc-payload'
+} from '#shared/agent-status/contracts/agent-status-ipc-payload'
 import type {
   MissedAgentPanes,
   PendingAgentStatusEvent

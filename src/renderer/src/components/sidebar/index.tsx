@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo } from 'react'
+import React, { useEffect, useMemo, useState } from 'react'
 import { useAppStore } from '@/store/index'
 import { useAppStoreFields, useAppStoreKey } from '@/store/use-app-store-keys'
 import { TooltipProvider } from '@/components/ui/tooltip'
@@ -36,6 +36,7 @@ import { LocalGitToolchainScanBanner } from '../repo/toolchain/LocalGitToolchain
 import { SeveredTerminalDaemonBanner } from '../maintenance/terminal-daemon/SeveredTerminalDaemonBanner'
 import { StalledTerminalDaemonBanner } from '../maintenance/terminal-daemon/StalledTerminalDaemonBanner'
 import { UnkeptTerminalsBanner } from '../maintenance/terminal-daemon/UnkeptTerminalsBanner'
+import { LazySidebarViewExample } from './view-example/LazySidebarViewExample'
 import { WslSidebarAskSlot } from '../wsl-move/WslSidebarAskSlot'
 import { SidebarBotsSplit, SidebarProjectsListSlot } from './SidebarBotsSplit'
 import { SidebarContentViewport } from './SidebarContentViewport'
@@ -51,7 +52,7 @@ import {
 } from '@/components/app-rail/app-rail-layout'
 import { useRailPageListFocusRelease } from '@/components/app-rail/rail-page-list-focus-loss'
 import { setWorkspaceListRegionPresent } from '@/components/app-rail/workspace-list-region-presence'
-import { isWorkspaceBoardAvailable } from '../../../../shared/settings/workspace-board-availability'
+import { isWorkspaceBoardAvailable } from '#shared/settings/workspace-board-availability'
 import { appStoreActions } from '@/store/actions'
 
 type SidebarProps = {
@@ -102,6 +103,7 @@ function Sidebar({
   // Retain scroll geometry across Agents-list unmounts.
   const agentsScrollTopRef = React.useRef(0)
   const statusBarVisible = useAppStoreKey('statusBarVisible')
+  const [exampleShown, setExampleShown] = useState(false)
   const leftSidebarStyle = useMemo(() => resolveLeftSidebarStyleVariables(settings), [settings])
   const { dropOwnerRef, dropHandlers, affordance } = useSidebarProjectDrop()
   const {
@@ -224,7 +226,14 @@ function Sidebar({
           <SidebarProjectsListSlot
             botsShown={sections.bots.shown || sections.threads.shown}
             collapsed={sections.projects.collapsed}
+            covered={exampleShown}
           >
+            {unified ? (
+              <LazySidebarViewExample
+                workspaces={!threadListOnly}
+                onShownChange={setExampleShown}
+              />
+            ) : null}
             {threadListOnly ? (
               <ThreadListSection visible={projectsVisible} collapseTarget={collapseTarget} />
             ) : (

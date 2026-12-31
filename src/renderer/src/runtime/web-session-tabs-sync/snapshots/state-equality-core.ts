@@ -23,7 +23,7 @@ export function sameStringArray(a: readonly string[], b: readonly string[]): boo
   return a.every((value, index) => value === b[index])
 }
 
-export function sameAgentStateHistory(
+function sameAgentStateHistory(
   a: AgentStatusEntry['stateHistory'],
   b: AgentStatusEntry['stateHistory']
 ): boolean {
@@ -35,6 +35,7 @@ export function sameAgentStateHistory(
       entry.state === b[index]?.state &&
       entry.prompt === b[index]?.prompt &&
       entry.startedAt === b[index]?.startedAt &&
+      entry.attentionTurnAt === b[index]?.attentionTurnAt &&
       entry.interrupted === b[index]?.interrupted &&
       mainAgentStatusEqual(entry.mainAgent, b[index]?.mainAgent)
   )
@@ -53,6 +54,7 @@ export function agentStatusEntryEqual(
     a.prompt === b.prompt &&
     a.updatedAt === b.updatedAt &&
     a.stateStartedAt === b.stateStartedAt &&
+    a.attentionTurnAt === b.attentionTurnAt &&
     a.turnStartedAt === b.turnStartedAt &&
     a.personSentAt === b.personSentAt &&
     a.promptInteractionDigest === b.promptInteractionDigest &&
@@ -152,24 +154,20 @@ export function writableWebSessionTabsRecord<K extends WebSessionTabsBatchRecord
   batchContext?: WebSessionTabsBatchContext
 ): NonNullable<WebSessionTabsSyncState[K]> {
   const record = (state[recordKey] ?? {}) as NonNullable<WebSessionTabsSyncState[K]>
-  if (!batchContext) {
+  const entries: object = record
+  const copyRecord = () =>
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Each branch copies the selected record without changing its value type; TypeScript cannot narrow generic K.
-    return (
-      recordKey === 'remoteBrowserPageHandlesByPageId'
-        ? copyBrowserPageHandles(state.remoteBrowserPageHandlesByPageId)
-        : { ...record }
-    ) as NonNullable<WebSessionTabsSyncState[K]>
+    (recordKey === 'remoteBrowserPageHandlesByPageId'
+      ? copyBrowserPageHandles(state.remoteBrowserPageHandlesByPageId)
+      : { ...entries }) as NonNullable<WebSessionTabsSyncState[K]>
+  if (!batchContext) {
+    return copyRecord()
   }
   // Batch-owned record copies can be updated in place without recopying all workspaces.
   if (batchContext.changedRecords.has(recordKey)) {
     return record
   }
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Each branch copies the selected record without changing its value type; TypeScript cannot narrow generic K.
-  const next = (
-    recordKey === 'remoteBrowserPageHandlesByPageId'
-      ? copyBrowserPageHandles(state.remoteBrowserPageHandlesByPageId)
-      : { ...record }
-  ) as NonNullable<WebSessionTabsSyncState[K]>
+  const next = copyRecord()
   const mutableState = state as unknown as Record<
     WebSessionTabsBatchRecordKey,
     Record<string, unknown>

@@ -35,6 +35,9 @@ export class PaneStartFacts {
   moveLaunchFacts(from: string, to: string, ptyId: string | null): void {
     this.launchStatuses.move(from, to, ptyId)
     this.resumeOutcomes.move(from, to, ptyId)
+    if (this.startStatuses.peek(from)?.status === 'exited') {
+      this.startStatuses.move(from, to, ptyId)
+    }
   }
 
   /** The live start facts main lays over each published pane. */

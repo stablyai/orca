@@ -1,4 +1,5 @@
 import type { TeamUpdateRestart } from '#shared/updater/update-status-types'
+import { chatMoveInstallHeld } from './chat-move-install-hold'
 import {
   sameTeamUpdateRestartScope,
   TeamUpdateRestartRecordStore,
@@ -23,7 +24,7 @@ type VerifiedUpdate = {
 type RestartPorts = {
   scope: () => TeamUpdateRestartScope | undefined
   deadlineHours: (version: string) => number | undefined
-  hasWorkingAgents: () => boolean | Promise<boolean>
+  hasWorkingAgents: () => boolean
   publish: (version: string, state: TeamUpdateRestart) => void
   install: (isCurrent: () => boolean) => void
 }
@@ -99,6 +100,10 @@ export class TeamUpdateRestartController {
     }
     const key = this.attemptKey(update)
     if (automatic && (update.record.installAttempts >= MAX_ATTEMPTS || this.attempted.has(key))) {
+      return false
+    }
+    if (automatic && chatMoveInstallHeld()) {
+      await this.refresh(update)
       return false
     }
     this.attempted.add(key)
@@ -188,17 +193,11 @@ export class TeamUpdateRestartController {
       return
     }
     const agentCutoff = deadlineAt + AGENT_DEFERRAL_MS
-    if (now < agentCutoff) {
-      const agents = this.ports.hasWorkingAgents()
-      const working = typeof agents === 'boolean' ? agents : await agents
-      if (this.deadline(update) !== deadlineAt || this.attempted.has(this.attemptKey(update))) {
-        return
-      }
-      if (working) {
-        publish('waiting-for-agents')
-        this.wakeAt(update, Math.min(now + AGENT_RECHECK_MS, agentCutoff))
-        return
-      }
+    const moving = chatMoveInstallHeld()
+    if (moving || (now < agentCutoff && this.ports.hasWorkingAgents())) {
+      publish('waiting-for-agents')
+      this.wakeAt(update, Math.min(now + AGENT_RECHECK_MS, moving ? Infinity : agentCutoff))
+      return
     }
     this.ports.install(() => this.isCurrent(update))
   }

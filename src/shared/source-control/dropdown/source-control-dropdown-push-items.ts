@@ -7,7 +7,10 @@ import type { RemoteDropdownCopy } from './source-control-dropdown-remote-copy'
 // still block both pushes, so force-with-lease cannot push the wrong review head.
 function isPushDisabled(ctx: DropdownActionContext): boolean {
   return (
-    ctx.globalBusy || ctx.publishBlockedByDetachedHead || ctx.pushBlockedByOpenHostedReviewTarget
+    ctx.globalBusy ||
+    ctx.publishBlockedByDetachedHead ||
+    ctx.publishBlockedByNoCommits ||
+    ctx.pushBlockedByOpenHostedReviewTarget
   )
 }
 
@@ -45,6 +48,9 @@ function pushTitle(ctx: DropdownActionContext, copy: RemoteDropdownCopy): string
   const { ahead, behind, upstreamStatus } = ctx
   if (ctx.publishBlockedByDetachedHead) {
     return copy.checkOutBranchToPush
+  }
+  if (ctx.publishBlockedByNoCommits) {
+    return copy.nothingToPush
   }
   if (ctx.pushBlockedByOpenHostedReviewTarget) {
     return copy.linkedReviewTargetUnavailable
@@ -102,6 +108,9 @@ function forcePushTitle(ctx: DropdownActionContext, copy: RemoteDropdownCopy): s
   const upstreamName = ctx.upstreamStatus?.upstreamName
   if (ctx.publishBlockedByDetachedHead) {
     return copy.checkOutBranchToForcePush
+  }
+  if (ctx.publishBlockedByNoCommits) {
+    return copy.nothingToForcePush
   }
   if (ctx.pushBlockedByOpenHostedReviewTarget) {
     return copy.linkedReviewTargetUnavailable

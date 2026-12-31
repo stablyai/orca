@@ -65,7 +65,11 @@ export function installBackendPluginHost(
       }
     })
     sessions.configurePluginFrameGuests({
-      ...state,
+      findApprovedPlugin: state.findApprovedPlugin,
+      listPluginKeys: state.listPluginKeys,
+      available: state.available,
+      revision: state.revision,
+      isKillListed: state.isKillListed,
       getKeybindings: () => mainProcessState.core.keybindings?.getOverrides(),
       getFloatingWorkspaceShortcutsActive: () =>
         mainProcessState.core.keybindings?.committedFloatingWorkspaceShortcutsActive() === true,

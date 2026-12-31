@@ -6,7 +6,13 @@ import {
 } from './bot-item-ask'
 import { botItemQuestionPairing } from './bot-item-question-answers'
 import type { BotItemEvent } from './bot-items'
-import { botItemAnswersText, botItemNamedAnswers } from './bot-item-answer-lines'
+import {
+  botItemAnswer,
+  botItemAnswersText,
+  botItemNamedAnswers,
+  botItemRideAlongText,
+  botItemWordsBesideAnswers
+} from './bot-item-answer-lines'
 
 it('keeps each answer on its own line when two questions share a first line', () => {
   const shape: BotItemQuestionShape = {
@@ -25,6 +31,29 @@ it('keeps each answer on its own line when two questions share a first line', ()
   expect(botItemNamedAnswers(shape, botItemAnswersText(shape, later))).toEqual(later)
   expect(botItemAnswersText(shape, ['the internal ones', null])).toBe('Target? → the internal ones')
   expect(botItemAnswersText(shape, [null, null])).toBe('')
+})
+
+it('keeps the lines of an answer to one of several questions', () => {
+  const shape = botItemQuestionShape({
+    ask: {
+      questions: [
+        { prompt: 'Which steps?', options: [{ label: 'None' }, { label: 'Tag\nUpload' }] },
+        { prompt: 'Who signs off?', options: [{ label: 'Mia' }] }
+      ]
+    }
+  })
+  const answers = ['None\n\n```sh\nif true; then\n  ls\nfi\n```', 'Mia']
+  const posted = botItemAnswersText(shape, answers)
+  expect(posted.split('\n').at(-1)).toBe('Who signs off? → Mia')
+  expect(posted).not.toMatch(/ $/m)
+  expect(botItemNamedAnswers(shape, posted)).toEqual(answers)
+  // Its first line alone is a quick reply; the answer is not.
+  expect(botItemAnswer(shape, 0, { text: posted })).toEqual({ words: answers[0], picked: false })
+  const picked = botItemAnswersText(shape, ['Tag\nUpload', 'Mia'])
+  expect(botItemAnswer(shape, 0, { text: picked })).toEqual({ words: 'Tag\nUpload', picked: true })
+  const withWords = botItemRideAlongText(shape, answers, 'Also:\n  - tag it')
+  expect(botItemNamedAnswers(shape, withWords)).toEqual(answers)
+  expect(botItemWordsBesideAnswers(shape, withWords, [true, true])).toBe('Also:\n  - tag it')
 })
 
 it('round-trips a typed answer that would otherwise make a longer question heading', () => {

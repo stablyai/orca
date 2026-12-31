@@ -11,14 +11,6 @@ import {
   ORCHESTRATION_DB_ROOT_SUFFIXES,
   WORKSPACE_CLEANUP_RUNNER_ROOT_SUFFIXES,
   TERMINAL_EMULATION_ROOT_SUFFIXES,
-  BACKEND_BROWSER_COMMAND_ROOT_SUFFIXES,
-  BACKEND_BROWSER_HOST_ROOT_SUFFIXES,
-  BACKEND_BROWSER_ROOT_SUFFIXES,
-  BACKEND_CORE_STARTUP_ROOT_SUFFIXES,
-  BACKEND_FIRST_CHAT_ROOT_SUFFIXES,
-  BACKEND_ACTION_ROOT_SUFFIXES,
-  BACKEND_TOOL_ROOT_SUFFIXES,
-  BACKEND_AFTER_PAINT_ROOT_SUFFIXES,
   BACKEND_READY_BOOT_ROOT_SUFFIXES,
   DESKTOP_BOOT_ROOT_SUFFIXES,
   DESKTOP_DEFERRED_STARTUP_ROOT_SUFFIXES,
@@ -65,14 +57,14 @@ export {
   ZOD_LIGHT_WORKER_ENTRY_NAMES
 }
 
-// +4 for the daemon/session-scanner/workers-zod/workers `-desktop` halves that keep worker-only code off idle boot, +1 daemon-emulation, +1 worker-login-shell.
+// +4 for the daemon/session-scanner/workers-zod/workers `-desktop` halves that keep worker-only code off idle boot, +1 daemon-emulation, +1 worker-login-shell, +1 worker-zodfree-shared, +1 worker-zodfree-lazy.
 export const MAX_UNPACKED_MAIN_CHUNKS = maxUnpackedMainChunks
 export const MAX_PRE_WHEN_READY_CHUNKS = 27
 // One packed catalog per non-English language. English uses caller fallbacks.
 const LAZY_CATALOG_COUNT = SUPPORTED_UI_LOCALES.filter((locale) => locale !== 'en').length
-// Allow packed lazy domain chunks (main-only + shared backend) alongside the fixed main chunks (+5 `-desktop` halves, +1 orchestration-db, +1 workspace cleanup runner, +1 daemon-emulation, +1 page parser, +2 backend after paint, +4 net for desktop actions and tools, +2 core startup and first chat, +8 browser, host, commands and shared dependencies).
+// Allow packed lazy domain chunks (main-only + shared backend) alongside the fixed main chunks (+5 `-desktop` halves, +1 orchestration-db, +1 workspace cleanup runner, +1 daemon-emulation, +1 page parser, +1 electron-backend-entry, +1 worker-zodfree-lazy).
 export const MAX_TOTAL_MAIN_CHUNKS =
-  75 + MAIN_LAZY_DOMAIN_RULES.length + PACKED_BACKEND_LAZY_DOMAIN_CHUNKS.length + LAZY_CATALOG_COUNT
+  61 + MAIN_LAZY_DOMAIN_RULES.length + PACKED_BACKEND_LAZY_DOMAIN_CHUNKS.length + LAZY_CATALOG_COUNT
 
 const UNPACKED_ENTRY_SET = new Set<string>(UNPACKED_MAIN_ENTRY_NAMES)
 const CLI_ENTRY_SET = new Set<string>(CLI_MAIN_ENTRY_NAMES)
@@ -157,17 +149,14 @@ export function createMainChunkGrouping(): MainChunkGrouping {
 
       const reachableFor = (names: Iterable<string>): Set<string> =>
         collectReachableModules(idsFor([...names]), getModuleInfo, true)
-      const findModuleBySuffix = (suffix: string): string => {
-        const root = allModuleIds.find((id) => normalizeModulePath(id).endsWith(suffix))
-        if (!root) {
-          throw new Error(
-            `[orca-main-chunk-groups] Missing root "${suffix}". Update main-chunk-classification-rules.ts if it moved.`
-          )
-        }
-        return root
-      }
+      const findModuleBySuffix = (suffix: string): string | undefined =>
+        allModuleIds.find((id) => normalizeModulePath(id).endsWith(suffix))
       const staticClosureForSuffixes = (suffixes: readonly string[]): Set<string> =>
-        collectReachableModules(suffixes.map(findModuleBySuffix), getModuleInfo, false)
+        collectReachableModules(
+          suffixes.map(findModuleBySuffix).filter((id): id is string => typeof id === 'string'),
+          getModuleInfo,
+          false
+        )
 
       // Runner modules other code also imports stay in deferred startup, so no other chunk requires the runner's.
       const workspaceCleanupRunnerIds = staticClosureForSuffixes(
@@ -192,42 +181,14 @@ export function createMainChunkGrouping(): MainChunkGrouping {
         normalizeModulePath(id).endsWith('/src/main/backend/usage-service.ts')
       )
 
-      const browserHostIds = staticClosureForSuffixes(BACKEND_BROWSER_HOST_ROOT_SUFFIXES)
-      const browserCommandIds = staticClosureForSuffixes(BACKEND_BROWSER_COMMAND_ROOT_SUFFIXES)
-      const browserIds = staticClosureForSuffixes(BACKEND_BROWSER_ROOT_SUFFIXES)
-      const actionIds = staticClosureForSuffixes(BACKEND_ACTION_ROOT_SUFFIXES)
-      const toolIds = staticClosureForSuffixes(BACKEND_TOOL_ROOT_SUFFIXES)
-      const mainBackendAfterPaintStaticIds = staticClosureForSuffixes(
-        BACKEND_AFTER_PAINT_ROOT_SUFFIXES
-      )
-      const mainBootStaticIds = staticClosureForSuffixes(DESKTOP_BOOT_ROOT_SUFFIXES)
-      // Keep the static dependencies of shared window helpers in the ready group too.
-      const sharedBoot = [...mainBootStaticIds].filter(
-        (id) =>
-          browserIds.has(id) ||
-          mainBackendAfterPaintStaticIds.has(id) ||
-          (!backendIds.has(id) &&
-            (actionIds.has(id) || toolIds.has(id) || browserCommandIds.has(id)))
-      )
-
       const sets: MainChunkGraphSets = {
         rawMainStaticIds,
         // Tiny pre-whenReady leaf helpers stay isolated from controller/menu backend-ready chunks.
         mainPreReadyLeafStaticIds: staticClosureForSuffixes(PRE_READY_LEAF_ROOT_SUFFIXES),
         // Backend-owned desktop boot (`ORCA_DESKTOP_CORE_OWNER=backend`) stays separate from main's desktop core.
-        browserHostIds,
-        browserCommandIds,
-        browserIds,
-        actionIds,
-        toolIds,
-        mainBackendAfterPaintStaticIds,
-        mainBackendReadyStaticIds: collectReachableModules(
-          [...BACKEND_READY_BOOT_ROOT_SUFFIXES.map(findModuleBySuffix), ...sharedBoot],
-          getModuleInfo,
-          false
-        ),
+        mainBackendReadyStaticIds: staticClosureForSuffixes(BACKEND_READY_BOOT_ROOT_SUFFIXES),
         // Normal desktop post-whenReady boot static closure; dynamic imports stay in lazy domain chunks.
-        mainBootStaticIds,
+        mainBootStaticIds: staticClosureForSuffixes(DESKTOP_BOOT_ROOT_SUFFIXES),
         // Post-first-paint startup maintenance, diagnostics, and push helpers stay off heavy lazy domains.
         mainDeferredStartupStaticIds: new Set([
           ...staticClosureForSuffixes(DESKTOP_DEFERRED_STARTUP_ROOT_SUFFIXES),
@@ -256,6 +217,7 @@ export function createMainChunkGrouping(): MainChunkGrouping {
         sttWorkerIds: reachableFor(STT_WORKER_ENTRY_NAMES),
         sessionScannerIds: reachableFor(SESSION_SCANNER_WORKER_ENTRY_NAMES),
         zodFreeWorkerIds: reachableFor(ZOD_FREE_WORKER_ENTRY_NAMES),
+        codexTrustWorkerIds: reachableFor(['codex-project-trust-worker-entry']),
         zodLightWorkerIds: reachableFor(ZOD_LIGHT_WORKER_ENTRY_NAMES),
         zodIsolatedWorkerIds: reachableFor(ZOD_ISOLATED_WORKER_ENTRY_NAMES),
         zodIsolatedStaticIds: collectReachableModules(
@@ -273,17 +235,13 @@ export function createMainChunkGrouping(): MainChunkGrouping {
         ),
         packedWorkerIds: reachableFor(PACKED_WORKER_ENTRY_NAMES),
         backendIds,
-        backendFirstChatIds: staticClosureForSuffixes(BACKEND_FIRST_CHAT_ROOT_SUFFIXES),
-        backendCoreStartupIds: staticClosureForSuffixes(BACKEND_CORE_STARTUP_ROOT_SUFFIXES),
         backendStaticIds: collectReachableModules(idsFor(['backend-entry']), getModuleInfo, false),
         backendUsageIds: usageServiceModuleId
           ? collectReachableModules([usageServiceModuleId], getModuleInfo, true)
           : new Set<string>()
       }
 
-      // Platform-only registrations must keep their dynamic boundary even when only the core imports them.
-      const ipcRows = findModuleBySuffix('/src/main/backend/backend-ipc-rows.ts')
-      const lazyRegistrations = new Set(getModuleInfo(ipcRows)?.dynamicallyImportedIds)
+      const browserRoots: string[] = []
       for (const id of allModuleIds) {
         const info = getModuleInfo(id)
         // Keep non-CLI entries in their own entry files; shared CLI entries stay behind facades.
@@ -291,14 +249,26 @@ export function createMainChunkGrouping(): MainChunkGrouping {
           continue
         }
         const sharedCount = entryShareCount.get(id) ?? 0
-        if (sharedCount <= 1 && (!dynamicReachableIds.has(id) || lazyRegistrations.has(id))) {
+        if (sharedCount <= 1 && !dynamicReachableIds.has(id)) {
           continue
         }
         // Preserve the per-language dynamic imports in main-i18n.
         if (isMainLocaleCatalog(id)) {
           continue
         }
-        chunkNameByModuleId.set(id, classifyMainBuildModule(id, sharedCount, sets))
+        const chunk = classifyMainBuildModule(id, sharedCount, sets)
+        chunkNameByModuleId.set(id, chunk)
+        if (chunk === 'main-lazy-browser') {
+          browserRoots.push(id)
+        }
+      }
+
+      // Keep shared helpers off unrelated lazy domains without pulling Electron into the backend.
+      for (const id of collectReachableModules(browserRoots, getModuleInfo, false)) {
+        const chunk = chunkNameByModuleId.get(id)
+        if (chunk?.startsWith(PACKED_BACKEND_LAZY_CHUNK_PREFIX)) {
+          chunkNameByModuleId.set(id, 'packed-backend-lazy-browser-shared')
+        }
       }
     }
   }

@@ -64,6 +64,8 @@ export type AgentSessionOptionsResult = {
     reportedModel?: string
     /** The current child runs this provider fallback in place of `model`; display only, never sent. */
     fallbackModel?: string
+    /** A model observed alongside the selection. Older clients treat fallbackModel as a picker value. */
+    answeringModel?: string
     effort?: string
     /** Child-scoped actual for display only; effort remains accepted raw input. */
     reportedEffort?: string

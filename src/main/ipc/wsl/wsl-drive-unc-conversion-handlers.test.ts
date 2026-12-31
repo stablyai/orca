@@ -26,7 +26,6 @@ vi.mock('../../wsl/filesystem/wsl-drive-unc-conversion-run', () => ({
   }
 }))
 
-import { wslMoveMainPorts } from './wsl-move-main-ports'
 import { registerWslDriveUncConversionHandlers } from './wsl-drive-unc-conversion-handlers'
 
 it('leaves second windows waiting for the user when a failed conversion finds the distro stopped', async () => {
@@ -38,7 +37,7 @@ it('leaves second windows waiting for the user when a failed conversion finds th
     const store = { getSettings: () => ({}) } as never
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the mocked driver deps take the runtime.
     const runtime = {} as never
-    registerWslDriveUncConversionHandlers(store, runtime, { handle }, wslMoveMainPorts())
+    registerWslDriveUncConversionHandlers(store, runtime, { handle })
     const convert = handle.mock.calls.find(([channel]) => channel === 'wslDriveUnc:convert')?.[1]
     const request = { distro: 'Ubuntu', repoIds: ['repo-1'], folderWorkspaceIds: [] }
 

@@ -4,9 +4,9 @@ import { join } from 'node:path'
 import { mainWindow } from '../../window/app-window-registry'
 import type { NativeSettingsProjection } from '../../core-desktop/native-settings-projection'
 import { logStartupMilestone } from '../../diagnostics/startup-diagnostics'
-import { normalizeUpdateDelayDays } from '../../../shared/updater/update-delay'
-import { resolveAutomaticUpdateMode } from '../../../shared/updater/automatic-update-mode'
-import { isReleaseChannel } from '../../../shared/updater/release-channel'
+import { normalizeUpdateDelayDays } from '#shared/updater/update-delay'
+import { resolveAutomaticUpdateMode } from '#shared/updater/automatic-update-mode'
+import { isReleaseChannel } from '#shared/updater/release-channel'
 import {
   getActiveTeamCapabilities,
   getActiveTeamProfileScope,
@@ -18,8 +18,8 @@ import {
   markUpdaterSetupRegistered,
   pendingUpdaterSetupRegistration
 } from './updater-setup-registration'
-import { memoizeSuccessfulLoad } from '../../../shared/concurrency/memoize-successful-load'
-import { errorMessage } from '../../../shared/errors/error-message'
+import { memoizeSuccessfulLoad } from '#shared/concurrency/memoize-successful-load'
+import { errorMessage } from '#shared/errors/error-message'
 import type { PreQuitCleanupFailureMode, UpdateInstallMode } from './updater-state'
 import type { UpdaterSetupOptions } from './updater-setup'
 import type { RuntimeHostPart } from '../../runtime/construction/runtime-host-part'
@@ -47,13 +47,11 @@ export async function ensureAutoUpdaterConfigured(): Promise<void> {
 }
 
 type UpdaterSetupHooks = {
-  whenReady?: Promise<void>
-  createBackendCheck?: UpdaterSetupOptions['createBackendCheck']
   onBeforeUpdateQuit?: () => void | Promise<void>
   onBeforeUpdateQuitFailure?: PreQuitCleanupFailureMode
   updateInstallMode?: UpdateInstallMode
   isServeMode?: boolean
-  hasWorkingAgents?: () => boolean | Promise<boolean>
+  hasWorkingAgents?: () => boolean
 }
 
 type UpdaterPolicyModule = {
@@ -70,7 +68,6 @@ function buildUpdaterSetupOptions(
   return {
     getMainWindow: mainWindow,
     getLastUpdateCheckAt: () => nativeSettings.getUI().lastUpdateCheckAt,
-    createBackendCheck: options?.createBackendCheck,
     onBeforeQuit: async () => {
       try {
         await options?.onBeforeUpdateQuit?.()
@@ -155,9 +152,6 @@ async function setupAutoUpdaterWithAppProxy(
   nativeSettings: NativeSettingsProjection,
   options?: UpdaterSetupHooks
 ): Promise<void> {
-  if (options?.whenReady) {
-    await options.whenReady
-  }
   const [
     updaterService,
     { applyProxyToElectronUpdaterSession },

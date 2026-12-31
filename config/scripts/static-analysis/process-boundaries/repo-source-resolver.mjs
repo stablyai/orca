@@ -14,6 +14,17 @@ const TYPESCRIPT_SPELLINGS = {
 }
 const BUILTINS = new Set(builtinModules)
 
+// Each graph sees one directory inventory. Keep importer-specific checks outside this cache.
+function cacheResolutions(lookup) {
+  const answers = new Map()
+  return (target) => {
+    if (!answers.has(target)) {
+      answers.set(target, lookup(target))
+    }
+    return answers.get(target)
+  }
+}
+
 /**
  * Resolves the specifiers that need no config lookup, the way esbuild does: a repo-relative path, or null for a
  * package. Undefined means "not sure" (missing file, tsconfig alias, nested package): ask esbuild.
@@ -85,7 +96,7 @@ export function createRepoSourceResolver(root) {
     return nested.get(directory)
   }
 
-  function resolvePath(target) {
+  const resolvePath = cacheResolutions((target) => {
     if (target.startsWith('..')) {
       return undefined
     }
@@ -118,10 +129,23 @@ export function createRepoSourceResolver(root) {
     return !children.has('package.json') && index && children.get(index) === 'file'
       ? `${target}/${index}`
       : undefined
-  }
+  })
 
-  const packageAnswers = new Map()
-  function resolvePackage(specifier) {
+  const resolveShared = cacheResolutions((specifier) => {
+    const name = specifier.slice(sharedImports.prefix.length)
+    if (
+      name.split('/').some((segment) => ['', '.', '..', 'node_modules'].includes(segment)) ||
+      /[\\%?#]/.test(name)
+    ) {
+      return undefined
+    }
+    const target = sharedImports.target.replace('*', () => name)
+    return entriesOf(path.posix.dirname(target)).get(path.posix.basename(target)) === 'file'
+      ? target
+      : undefined
+  })
+
+  const resolvePackage = cacheResolutions((specifier) => {
     if (!specifier.startsWith('@orca/')) {
       const name = specifier
         .split('/')
@@ -137,7 +161,7 @@ export function createRepoSourceResolver(root) {
     } catch {
       return undefined
     }
-  }
+  })
 
   /** Lists `files`' directories with overlapping reads; without it each is read when first needed. */
   async function preload(files) {
@@ -163,26 +187,12 @@ export function createRepoSourceResolver(root) {
         : resolvePath(path.posix.join(path.posix.dirname(importer), specifier))
     }
     if (sharedImports && specifier.startsWith(sharedImports.prefix)) {
-      const name = specifier.slice(sharedImports.prefix.length)
-      if (
-        name.split('/').some((segment) => ['', '.', '..', 'node_modules'].includes(segment)) ||
-        /[\\%?#]/.test(name) ||
-        hasOwnConfig(path.posix.dirname(importer))
-      ) {
-        return undefined
-      }
-      const target = sharedImports.target.replace('*', () => name)
-      return entriesOf(path.posix.dirname(target)).get(path.posix.basename(target)) === 'file'
-        ? target
-        : undefined
+      return hasOwnConfig(path.posix.dirname(importer)) ? undefined : resolveShared(specifier)
     }
     if (!/^[@\w]/.test(specifier)) {
       return undefined
     }
-    if (!packageAnswers.has(specifier)) {
-      packageAnswers.set(specifier, resolvePackage(specifier))
-    }
-    return packageAnswers.get(specifier)
+    return resolvePackage(specifier)
   }
 
   /** False for a file under another package.json or tsconfig.json, whose settings only esbuild reads. */

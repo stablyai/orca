@@ -22,15 +22,3 @@ export function allowedAccountUrl(value: string, consoleOrigin?: string): string
     (url.protocol === 'https:' && url.origin === consoleOrigin)
   return allowed ? url.href : null
 }
-
-export function allowedSignInPage(value: string): string | null {
-  if (!URL.canParse(value)) {
-    return null
-  }
-  const url = new URL(value)
-  // A bot tool on this computer may serve its own sign-in page, as secure-oauth-fetch allows.
-  const web =
-    url.protocol === 'https:' ||
-    (url.protocol === 'http:' && ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname))
-  return web && !url.username && !url.password ? url.href : null
-}

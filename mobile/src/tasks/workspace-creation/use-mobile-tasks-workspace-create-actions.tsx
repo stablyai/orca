@@ -22,16 +22,17 @@ import {
   pickWorkspaceAgent
 } from '../../new-workspace/creation/workspace-agent-selection'
 import { buildTaskWorkspaceCreateParams } from '../../new-workspace/creation/workspace-create-params'
-import { getUsableLinearBranchName } from '../../../../src/shared/new-workspace/workspace-source'
+import { getUsableLinearBranchName } from '#shared/new-workspace/workspace-source'
 import {
   createMayRunSetup,
   resolveCreateSetupApproval,
   type CreateSetupApproval
 } from '../../new-workspace/creation/setup-hook-trust'
 import { createdSetupReviewPrompt } from '../../new-workspace/creation/created-worktree-setup-review'
-import { setupHooksCreateSource } from '../../../../src/shared/worktree/setup-hooks-create-source'
+import { setupHooksCreateSource } from '#shared/worktree/setup-hooks-create-source'
 import { shouldResolveHostedReviewStartPoint } from '../../new-workspace/creation/hosted-review-start-point'
 import { useCallback } from 'react'
+import { taskItemResultKey } from '../item-detail/github-task-identity'
 import type { TaskWorkspaceCreateRequest } from '../mobile-tasks-project-workspace-types'
 import type { RuntimeTaskSettings } from '../mobile-tasks-view-state-types'
 import {
@@ -56,7 +57,11 @@ export function useMobileTasksWorkspaceCreateActions(
     setActionItem,
     setCreatingKey,
     setError,
+    clearItemFailure,
+    setMergeMethodTaskItem,
     setOrcaYamlTrustPrompt,
+    setPendingHostedMerge,
+    setPendingHostedStateChange,
     setRuntimeTaskSettings,
     setSetupPrompt,
     setWorkspaceRepoPickerItem,
@@ -87,6 +92,7 @@ export function useMobileTasksWorkspaceCreateActions(
       }
       setCreatingKey(item.key)
       setError('')
+      clearItemFailure(taskItemResultKey(item), 'create')
       try {
         const targetRepo = getWorkspaceTargetRepo(item, repoIdOverride)
         if (!targetRepo) {
@@ -186,7 +192,8 @@ export function useMobileTasksWorkspaceCreateActions(
               : hostedStartPoint?.branchNameOverride),
           pushTarget: hostedStartPoint?.pushTarget,
           sparseCheckout: sparseCheckoutOverride,
-          nameIsAutoManaged
+          nameIsAutoManaged,
+          jiraIssueKeyCasing: latestRuntimeTaskSettings.jiraIssueKeyCasing
         })
         let approvedSetup = approved?.setup
         // The checkout may lack setup the created branch has, so check whenever setup isn't skipped.
@@ -260,6 +267,10 @@ export function useMobileTasksWorkspaceCreateActions(
         }
         triggerSuccess()
         setActionItem(null)
+        // Its page closes here, so an unanswered question about it would be left over the list.
+        setMergeMethodTaskItem(null)
+        setPendingHostedMerge(null)
+        setPendingHostedStateChange(null)
         // This list is drawn above every screen, so it would cover the new session.
         setWorkspaceRepoPickerItem(null)
         updateForm({ target: null })
@@ -296,10 +307,14 @@ export function useMobileTasksWorkspaceCreateActions(
         })
       } catch (err) {
         triggerError()
+        // The reason shows in the sheet under this question.
+        setSetupPrompt(null)
         setError(
           err instanceof Error
             ? err.message
-            : translate('tasks.worktreeCreateRetry.createFailed', 'Failed to create workspace')
+            : translate('tasks.worktreeCreateRetry.createFailed', 'Failed to create workspace'),
+          item,
+          'create'
         )
       } finally {
         setCreatingKey(null)

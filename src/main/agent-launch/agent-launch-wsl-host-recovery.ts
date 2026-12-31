@@ -1,11 +1,11 @@
 /** What a chat refused in a Windows-opened WSL folder can do instead: run it on a WSL host. */
 
-import { wslHostMovableDistroOfPath } from '../../shared/file-access/wsl-paths'
+import { wslHostMovableDistroOfPath } from '#shared/file-access/wsl-paths'
 import { wslHostsAcceptNewWork } from '../wsl/host-lifecycle/wsl-host-gate'
 import {
   isWslHostsSettingOn,
   type WslHostsSetting
-} from '../../shared/remote-runtime/wsl-hosts/wsl-hosts-setting'
+} from '#shared/remote-runtime/wsl-hosts/wsl-hosts-setting'
 import { getWslHostService } from '../wsl/host-lifecycle/wsl-host-service-instance'
 import { AgentLaunchSurfaceUnavailableError } from './agent-launch-surface-refusal'
 

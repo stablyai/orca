@@ -1,7 +1,7 @@
 import { writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { setTimeout as delay } from 'node:timers/promises'
-import { errorMessage } from '../../../../shared/errors/error-message'
+import { errorMessage } from '#shared/errors/error-message'
 import { runProcess } from '@orca/process-host'
 import { rm } from '../../../filesystem/asar-transparent-fs'
 import { DaemonClient } from '../../transport/client/daemon-client'
@@ -78,7 +78,6 @@ export async function launchMacDaemonJob(
 ): Promise<MacStableBundleLaunchResult> {
   signal?.throwIfAborted()
   setLastMacDaemonForkReason(null)
-  options.onProgress?.('daemon-start')
   const isBun = bunBundle !== undefined
   const bunReadyByMs = deadlineMs - NODE_RETRY_BUDGET_MS
   const fallBack = (
@@ -249,7 +248,6 @@ export async function launchMacDaemonJob(
     { forkEntryPath: options.entryFileName ?? '' },
     isBun ? 'jit_daemon' : null
   )
-  options.onProgress?.('daemon-bootstrap')
   const bootstrap = await runProcess({
     program: '/bin/launchctl',
     args: ['bootstrap', domain, jobPath],
@@ -265,7 +263,6 @@ export async function launchMacDaemonJob(
     return await abandon('bootstrap-refused', new Error('launchd refused the terminal service'))
   }
 
-  options.onProgress?.('daemon-connect')
   const noteCompetingOwner = (owner: ReturnType<DaemonClient['getDaemonIdentity']>): void => {
     if (owner && owner.launchNonce !== options.launchNonce) {
       options.onLiveOwnerObserved?.(owner)
@@ -284,54 +281,39 @@ export async function launchMacDaemonJob(
   let readyByMs = baseReadyByMs
   let kickstarted = false
   let nextJobCheckMs = 0
-  let runningProgress: NodeJS.Timeout | undefined
-  try {
-    for (;;) {
-      try {
-        if (Date.now() >= readyByMs) {
-          throw new Error('Timed out waiting for macOS terminal service before handoff deadline')
-        }
-        await client.ensureConnectedWithin(Math.max(1, readyByMs - Date.now()))
-        break
-      } catch (error) {
-        client.disconnect()
-        if (Date.now() >= Math.min(nextJobCheckMs, readyByMs)) {
-          // A helper refused at exec cannot answer; fall back once its job stops or readiness times out.
-          const state = await jobState.readMacDaemonStartupJobState(service)
-          nextJobCheckMs = Date.now() + JOB_CHECK_INTERVAL_MS
-          if (state === 'stopped' || (state === 'missing' && Date.now() >= trustMissingAtMs)) {
-            return await abandon(
-              reasonUnlessNeverRan(isBootstrapTimedOut, state, 'exited-before-ready'),
-              error
-            )
-          }
-          if (state === 'running' && !isBun && isOnlyTerminalHost(options)) {
-            readyByMs = deadlineMs - 1_000
-            // A single handshake can occupy the entire extension, with no further job polls.
-            if (options.onProgress && !runningProgress && readyByMs > baseReadyByMs) {
-              runningProgress = setTimeout(
-                () => options.onProgress?.('daemon-running'),
-                Math.max(0, baseReadyByMs - Date.now())
-              )
-            }
-          }
-          if (Date.now() >= (signal?.aborted ? baseReadyByMs : readyByMs)) {
-            return await abandon(
-              reasonUnlessNeverRan(isBootstrapTimedOut, state, 'deadline'),
-              error
-            )
-          }
-          // launchd can register a RunAtLoad job without ever spawning it.
-          if (state === 'starting' && !kickstarted) {
-            kickstarted = true
-            await jobState.kickstartMacDaemonJob(service, readyByMs)
-          }
-        }
-        await delay(Math.max(1, Math.min(CONNECT_RETRY_INTERVAL_MS, readyByMs - Date.now())))
+  for (;;) {
+    try {
+      if (Date.now() >= readyByMs) {
+        throw new Error('Timed out waiting for macOS terminal service before handoff deadline')
       }
+      await client.ensureConnectedWithin(Math.max(1, readyByMs - Date.now()))
+      break
+    } catch (error) {
+      client.disconnect()
+      if (Date.now() >= Math.min(nextJobCheckMs, readyByMs)) {
+        // A helper refused at exec cannot answer; fall back once its job stops or readiness times out.
+        const state = await jobState.readMacDaemonStartupJobState(service)
+        nextJobCheckMs = Date.now() + JOB_CHECK_INTERVAL_MS
+        if (state === 'stopped' || (state === 'missing' && Date.now() >= trustMissingAtMs)) {
+          return await abandon(
+            reasonUnlessNeverRan(isBootstrapTimedOut, state, 'exited-before-ready'),
+            error
+          )
+        }
+        if (state === 'running' && !isBun && isOnlyTerminalHost(options)) {
+          readyByMs = deadlineMs - 1_000
+        }
+        if (Date.now() >= (signal?.aborted ? baseReadyByMs : readyByMs)) {
+          return await abandon(reasonUnlessNeverRan(isBootstrapTimedOut, state, 'deadline'), error)
+        }
+        // launchd can register a RunAtLoad job without ever spawning it.
+        if (state === 'starting' && !kickstarted) {
+          kickstarted = true
+          await jobState.kickstartMacDaemonJob(service, readyByMs)
+        }
+      }
+      await delay(Math.max(1, Math.min(CONNECT_RETRY_INTERVAL_MS, readyByMs - Date.now())))
     }
-  } finally {
-    clearTimeout(runningProgress)
   }
   const owner = client.getDaemonIdentity()
   if (!owner || owner.launchNonce !== options.launchNonce) {

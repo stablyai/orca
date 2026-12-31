@@ -34,10 +34,7 @@ import {
   resetWslMoveDesktopRewriteStoresForTests
 } from './wsl-move-desktop-rewrite-stores'
 import { registerWslMoveLocalAutomationsStore } from './wsl-move-local-automations-rewrite'
-import {
-  setWslMoveWindowFlush,
-  registerWslMoveMainRewriteStores
-} from './wsl-move-main-rewrite-stores'
+import { registerWslMoveMainRewriteStores } from './wsl-move-main-rewrite-stores'
 
 vi.mock('electron', async () => ({
   ipcMain: new (await import('node:events')).EventEmitter()
@@ -143,9 +140,7 @@ beforeEach(async () => {
   second = fakeWindow()
   open = [main, second]
   // As in the app: every call wraps the windows anew.
-  setWslMoveReloadableWindows(() =>
-    open.map(({ contents }) => wslMoveReloadableWindow(contents, ipcMain))
-  )
+  setWslMoveReloadableWindows(() => open.map(({ contents }) => wslMoveReloadableWindow(contents)))
   onFlush = async () => {
     onFlush = async () => {}
     throw new Error('disk full')
@@ -155,32 +150,11 @@ beforeEach(async () => {
 })
 afterEach(async () => {
   settleWslMoveWindowWriteHoldForCommit('m1', false)
-  setWslMoveWindowFlush()
   setWslMoveReloadableWindows(() => [])
   setWslMoveReloadLanding(() => {})
   resetWslMoveDesktopRewriteStoresForTests()
   await closeTestStores()
   rmSync(root, { recursive: true, force: true })
-})
-
-it('does not record a window rewrite until the desktop can reload stale pages after a crash', async () => {
-  const answer = Promise.withResolvers<void>()
-  const waiting = Promise.withResolvers<void>()
-  setWslMoveWindowFlush(async () => {
-    await store.flushPendingOrThrowAsync({ drainToStableGeneration: false, trackedOnly: true })
-    waiting.resolve()
-    await answer.promise
-  })
-  const running = pass()
-  await waiting.promise
-  expect(journal().rewrittenStores).toEqual([])
-  answer.reject(new Error('desktop disconnected'))
-  await running
-  expect(journal().rewrittenStores).toEqual(['local-automations'])
-  setWslMoveWindowFlush()
-  onFlush = async () => {}
-  await pass()
-  expect(journal().phase).toBe('client-rewritten')
 })
 
 it.each([

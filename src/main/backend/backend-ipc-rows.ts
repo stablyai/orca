@@ -1,10 +1,9 @@
 import { registerBackendEmulatorHandlers } from './backend-emulator-ipc-registration'
-import { registerBackendEphemeralVmHandlers } from './backend-ephemeral-vm-ipc-registration'
-import type {
-  BackendWindowRestore,
-  BackendStatusBarVisibilitySnapshot
-} from '#shared/backend/backend-window-host-contract'
 import { installBackendNotifications } from './backend-notifications'
+import type {
+  BackendStatusBarVisibilitySnapshot,
+  BackendWindowRestore
+} from '#shared/backend/backend-window-host-contract'
 import type {
   BackendCoreIpcHostSendChannel,
   BackendRuntimeCoreIpcHostParams
@@ -32,7 +31,6 @@ import { registerBackendLocalToolsIpcHandlers } from './backend-local-tools-ipc-
 import { registerBackendMobileIpcHandlers } from './backend-mobile-ipc-registration'
 import { registerBackendNotebookIpcHandlers } from './backend-notebook-ipc-registration'
 import { registerBackendOrcaProfilesIpcHandlers } from './backend-orca-profiles-ipc-registration'
-import { installDesktopCoreUpkeep } from './desktop-core-upkeep'
 import { registerBackendStarNag } from './backend-star-nag-ipc-registration'
 import { registerBackendSkillsIpcHandlers } from './backend-skills-ipc-registration'
 import { registerBackendTelemetryIpcHandlers } from './backend-telemetry-ipc-registration'
@@ -61,7 +59,7 @@ export type RegisterBackendIpcRowsOptions = {
     channel: BackendCoreIpcHostSendChannel,
     args: unknown[]
   ) => Promise<void>
-  callHost: (params: BackendRuntimeCoreIpcHostParams) => Promise<unknown>
+  callHost: (params: BackendRuntimeCoreIpcHostParams, signal?: AbortSignal) => Promise<unknown>
   notifyHost: (params: BackendRuntimeCoreIpcHostParams) => Promise<void>
   setWindowSurface: (surface: BackendDesktopWindowSurface | null) => void
   applyStatusBarVisibility?: (next: BackendStatusBarVisibilitySnapshot) => void
@@ -105,12 +103,10 @@ export async function registerBackendIpcRows(
 
   registerCleanup(installBackendTeamRulesFeed(notifyHost))
   registerCleanup(installBackendWindowBroadcast(hostSend))
-  registerBackendEphemeralVmHandlers(ipcOptions)
   if (services.plugins) {
     registerBackendPluginHandlers(services.plugins, store, coreIpcHost.registrar)
   }
-  registerCleanup(installDesktopCoreUpkeep(ipcOptions))
-  registerCleanup(installBackendWslReask(ipcOptions))
+  registerCleanup(installBackendWslReask({ ...ipcOptions, notifyHost }))
   registerCleanup(registerBackendAccountsIpcHandlers({ ...ipcOptions, notifyHost }))
   registerCleanup(registerBackendLimitsIpcHandlers(ipcOptions))
   registerCleanup(registerBackendLocalToolsIpcHandlers(ipcOptions))
@@ -147,8 +143,8 @@ export async function registerBackendIpcRows(
     }
   })
   registerCleanup(registerBackendOrcaProfilesIpcHandlers(ipcOptions))
-  registerCleanup(registerBackendEmulatorHandlers(ipcOptions))
   registerBackendSpeech(ipcOptions)
+  registerCleanup(registerBackendEmulatorHandlers(ipcOptions))
   registerBackendMobileIpcHandlers(coreIpcHost.registrar, services.rpc)
   registerBackendSkillsIpcHandlers(ipcOptions)
   registerCleanup(registerBackendNativeChatIpcHandlers(ipcOptions))
@@ -164,22 +160,9 @@ export async function registerBackendIpcRows(
       ? createBackendLimitsWindowSync(services.accountServices.rateLimits, hostSend)
       : undefined
   })
-  if (process.platform === 'win32' || import.meta.env.MODE === 'e2e') {
-    const { registerBackendWslMoves } = await import('./backend-wsl-move-ipc-registration')
-    registerBackendWslMoves(options, relays.moveWindows)
-  }
   senderCleanups.push(relays.onSenderCleanup)
   registerCleanup(relays.dispose)
-  const startStarNag = registerBackendStarNag(options, relays.starNagWindows)
-  relays.afterFirstWindow(() => {
-    startStarNag()
-    // The first visible chat subscribes to the worker dock. Warm its chunk before the first switch.
-    if (process.versions.electron) {
-      void import('../runtime/rpc/methods/orchestration/orchestration').catch((error) =>
-        console.warn('[backend] Could not warm chat commands:', error)
-      )
-    }
-  })
+  relays.afterFirstWindow(registerBackendStarNag(options, relays.starNagWindows))
   registerCleanup(
     registerBackendWindowGraphIpcHandlers({
       ...ipcOptions,
@@ -196,7 +179,14 @@ export async function registerBackendIpcRows(
   })
   registerCleanup(windowHost.dispose)
   await windowHost.installed
-  registerCleanup(registerBackendDesktopCoreCalls({ ...ipcOptions, notifyHost }))
+  registerCleanup(
+    registerBackendDesktopCoreCalls({
+      ...ipcOptions,
+      notifyHost: async (snapshot) => {
+        await callHost(snapshot)
+      }
+    })
+  )
   registerBackendUninstall(ipcOptions)
   if (telemetry) {
     registerCleanup(

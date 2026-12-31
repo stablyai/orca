@@ -16,43 +16,25 @@ const HANDOFF_MS = 10_000
 
 export function installBackendHeavyWorkerHost(control: Pick<BackendPortRpc, 'call'>) {
   let nextId = 0
-  let generation = 0
-  let paused: string | null = null
-  let pending: Promise<string | null> | undefined
   const jobs = new Map<number, { worker: HostedWorker; timer?: ReturnType<typeof setTimeout> }>()
   const call = (params: unknown) => control.call(BACKEND_HEAVY_WORKER_METHOD, params)
   setHeavyWorkerHost({
-    pauseMessage: () => paused ?? pending ?? null,
+    pauseMessage: async () => {
+      const message = await call({ op: 'status' }).catch(() => null)
+      return typeof message === 'string' ? message : null
+    },
     retry: () => {
-      generation++
-      paused = null
-      pending = undefined
       void call({ op: 'retry' }).catch(() => {})
     },
     spawn: (filename, { name, workerData }) => {
       const id = ++nextId
-      const attempt = generation
       let reported = false
       const report = (reason: BackendHeavyWorkerEndReason): void => {
         if (reported) {
           return
         }
         reported = true
-        const result = call({ op: 'ended', id, reason }).catch(() => null)
-        if (reason === 'exit' && name !== 'orca-workspace-space-scan') {
-          return
-        }
-        // Let main count this crash before Space measures its next folder.
-        const status = result.then((message) => {
-          if (pending === status) {
-            pending = undefined
-            if (typeof message === 'string') {
-              paused = message
-            }
-          }
-          return paused
-        })
-        pending = status
+        void call({ op: 'ended', id, reason }).catch(() => {})
       }
       const worker = new HostedWorker(
         id,
@@ -99,9 +81,6 @@ export function installBackendHeavyWorkerHost(control: Pick<BackendPortRpc, 'cal
         .then(
           (message) => {
             if (typeof message === 'string') {
-              if (attempt === generation) {
-                paused = message
-              }
               worker.fail(new Error(message), 1)
             }
           },

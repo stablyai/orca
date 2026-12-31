@@ -1,4 +1,4 @@
-import type { ClaudeUsageDailyPoint } from '../../../../shared/agent-usage/analytics/claude-usage-types'
+import type { ClaudeUsageDailyPoint } from '#shared/agent-usage/analytics/claude-usage-types'
 import type {
   UsageHeatmapDay,
   UsageOverviewDailyPoint,

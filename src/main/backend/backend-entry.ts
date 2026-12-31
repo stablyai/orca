@@ -1,6 +1,6 @@
 import type { AgentSessionResumeTrigger } from '#shared/agent-session/lifecycle/resume/agent-session-resume-marker'
-import { BACKEND_RUNTIME_CONTROL_NOTIFY_METHOD } from '#shared/backend/backend-document-ipc'
 import type { ElectronRequestFactory } from '../host/electron-client-request-fetch'
+import { BACKEND_RUNTIME_CONTROL_NOTIFY_METHOD } from '#shared/backend/backend-document-ipc'
 import { randomUUID } from 'node:crypto'
 import { join } from 'node:path'
 import {
@@ -8,16 +8,17 @@ import {
   BACKEND_CAPABILITIES,
   BACKEND_PUBLIC_USAGE_METHOD,
   UsageCallParams
-} from '../../shared/backend/backend-service-contract'
+} from '#shared/backend/backend-service-contract'
 import {
   BACKEND_RUNTIME_CORE_IPC_INVOKE_METHOD,
   BACKEND_RUNTIME_RPC_LIMITS
-} from '../../shared/backend/backend-runtime-contract'
-import { setDesktopCoreOwnerForProcess } from '../../shared/backend/desktop-core-owner-switch'
-import { BackendPortRpc } from '../../shared/backend/backend-port-rpc'
-import { setAppEnvironment } from '../../shared/app-lifecycle/app-environment'
-import { agentTokenUsageDailySchema } from '../../shared/telemetry/schemas/telemetry-agent-token-usage-schema'
+} from '#shared/backend/backend-runtime-contract'
+import { setDesktopCoreOwnerForProcess } from '#shared/backend/desktop-core-owner-switch'
+import { BackendPortRpc } from '#shared/backend/backend-port-rpc'
+import { setAppEnvironment } from '#shared/app-lifecycle/app-environment'
+import { agentTokenUsageDailySchema } from '#shared/telemetry/schemas/telemetry-agent-token-usage-schema'
 import { backendMessagePort, type BackendNativePort } from './backend-message-port'
+import { acceptSpeechExit, acceptSpeechPort } from './backend-speech-worker'
 import { createBackendChildIpcParent, type BackendParentChannel } from './backend-ipc-port'
 import { createDesktopBackendEnvironment } from './node-service-environment'
 import { BackendDocumentPeers } from './backend-document-peers'
@@ -29,14 +30,14 @@ import { clearWindowsStdHandleInheritance } from '../startup/windows-startup/win
 import { installWindowsIsolatedSpawner } from '../startup/windows-startup/windows-isolated-spawner'
 import { scheduleCompileCacheRelease } from '../startup/compile-cache-release'
 import { dropE2eSpawnLogOutsideE2e } from '../startup/testing/e2e-spawn-log-env'
-import { ignoreInheritedWslHostsGateState } from '../../shared/remote-runtime/wsl-hosts/wsl-host-internal-gate'
-import { errorMessage } from '../../shared/errors/error-message'
+import { ignoreInheritedWslHostsGateState } from '#shared/remote-runtime/wsl-hosts/wsl-host-internal-gate'
+import { errorMessage } from '#shared/errors/error-message'
 import type { createUsageService } from './usage-service'
 import type { DesktopBackendRuntimeHost } from './backend-runtime-host'
 import type { UsageWorktreeCatalog } from '../usage/usage-store-host'
 import { installFatalSignalListenerGuard } from '../crash-reporting/fatal-signal-listener-guard'
 import { stripElectronJsFlagsFromExecArgv } from '../worker-threads/strip-electron-js-flags'
-import { stripInternalCompileCacheEnv } from '../../shared/runtime/internal-compile-cache-env'
+import { stripInternalCompileCacheEnv } from '#shared/runtime/internal-compile-cache-env'
 import { classifyBackendStartupError } from '../bun-runtime/bun-aot-circuit-breaker'
 import { markHostShuttingDown } from '../host/host-shutdown-state'
 import { DESKTOP_OWNER_POLL_MS, watchDesktopOwner } from './backend-desktop-owner-watch'
@@ -70,14 +71,14 @@ let usage: ReturnType<typeof createUsageService> | undefined
 let runtimeHost: DesktopBackendRuntimeHost | undefined
 const documents = new BackendDocumentPeers(
   incarnation,
-  async (binding, method, params, signal) => {
+  async (binding, method, params, signal, ports) => {
     if (runtimeHost) {
       if (
         (method === BACKEND_RUNTIME_CORE_IPC_INVOKE_METHOD ||
           method === BACKEND_RUNTIME_CONTROL_NOTIFY_METHOD) &&
         process.parentPort
       ) {
-        return runtimeHost.invokeControl(method, params, signal, binding)
+        return runtimeHost.invokeControl(method, params, signal, binding, ports)
       }
       return runtimeHost.invokeDocument(binding, method, params, signal)
     }
@@ -239,9 +240,6 @@ async function bootstrap(raw: unknown, port: BackendNativePort): Promise<void> {
           !__ORCA_DESKTOP_AOT_USAGE_ONLY__
         ) {
           if (process.versions.electron) {
-            const { installMainProcessLaunchers } =
-              await import('../startup/main-process-launchers')
-            installMainProcessLaunchers()
             // Main loads startup and login-shell code before changing the V8 flags baked into cached bytecode.
             const { enableLinearRegexpFallback } =
               await import('../startup/chromium-policy/linear-regexp-fallback')
@@ -313,6 +311,7 @@ parent.on('message', (event) => {
     type?: unknown
     config?: unknown
     id?: unknown
+    code?: unknown
     error?: unknown
     document?: unknown
     reason?: unknown
@@ -320,6 +319,25 @@ parent.on('message', (event) => {
   const [port, ...surplus] = event.ports
   for (const extra of surplus) {
     extra.close()
+  }
+  if (
+    message?.type === 'speech-exit' &&
+    typeof message.id === 'number' &&
+    typeof message.code === 'number'
+  ) {
+    port?.close()
+    acceptSpeechExit(message.id, message.code)
+    return
+  }
+  if (
+    message?.type === 'speech-worker' &&
+    typeof message.id === 'number' &&
+    port &&
+    process.parentPort
+  ) {
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Electron parent messages carry native ports, never the Bun bridge.
+    acceptSpeechPort(message.id, port as Electron.MessagePortMain)
+    return
   }
   if (message?.type === 'heavy-worker' && typeof message.id === 'number' && acceptWorker) {
     acceptWorker(message.id, port, typeof message.error === 'string' ? message.error : undefined)

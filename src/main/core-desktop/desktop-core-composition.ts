@@ -1,12 +1,18 @@
 import { sweepOrphanedAgentBrowserSessionsIfPresent } from '../browser/agent-browser/helper-process/sweep-orphaned-sessions'
 import { registerAgentCliConsent } from '../runtime/host-runtime-capabilities'
 import { agentCliAutoUpdate } from '../runtime/construction/runtime-agent-cli-auto-update'
-import { createBrowserAutomationRpc, dispatchBrowserAutomation } from './browser-automation-rpc'
+import { randomUUID } from 'node:crypto'
 import { join } from 'node:path'
 import type { DesktopCore } from './desktop-core'
 import type { Store } from '../persistence/loading-store/store'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import type { RpcDispatcher } from '../runtime/rpc/dispatcher'
+import {
+  DESKTOP_RPC_CALLER,
+  LOCAL_CLI_RPC_CALLER
+} from '../runtime/rpc/callers/rpc-caller-identity'
+import { BrowserExpectedUrlMismatch } from '#shared/browser/client-hosting/browser-expected-url'
+import { BrowserClientPageCommandError } from '../browser/client-pages/execution/browser-client-page-command-failure'
 import {
   codexHookHomes,
   startDesktopAgentHooks
@@ -39,7 +45,8 @@ import { installRepoMaintenanceIdleGate } from '../workspaces/catalog/repo-maint
 import { startSkillTransactionRecovery } from '../skills/transaction-state/lazy-skill-transaction-startup-recovery'
 import {
   createAutomationRunsDailyOutcomeReporter,
-  createOrchestrationDailyOutcomeReporter
+  createOrchestrationDailyOutcomeReporter,
+  startDailyUsageTelemetryScheduler
 } from '../telemetry/daily-outcome-reporters'
 import { setOrchestrationPreRetirementHook } from '../runtime/orchestration/db/maintenance/orchestration-db-maintenance'
 import { StatsCollector } from '../stats/collector'
@@ -47,6 +54,8 @@ import { UsageWorktreeHistory } from '../usage/worktree-attribution/usage-worktr
 import { feedAgentSessionStats } from '../stats/agent-session-stats-feed'
 import { feedPRRefreshStats } from '../stats/pr-refresh-stats-feed'
 import { getCanonicalUserDataPath } from '../persistence/loading-store/user-data-path'
+import { bindCustomAcpAgentsStore } from '../acp/launch/custom-acp-launch-registry'
+import { bindCustomCliAgentsStore } from '../agent-launch/custom-cli-agent-registry'
 
 import type {
   DesktopCoreComposition,
@@ -118,13 +127,39 @@ function startBrowserAutomation(
     }
     return dispatcherPromise
   }
-  native.configureBrowserAutomation(
-    createBrowserAutomationRpc(async (call, signal, beforeInvoke) => {
-      const dispatcher = await getDispatcher()
-      beforeInvoke()
-      return dispatchBrowserAutomation(dispatcher, call, signal, beforeInvoke)
-    })
-  )
+  native.configureBrowserAutomation(async (method, params, agent, signal, beforeInvoke) => {
+    let guardError: unknown = null
+    const runGuard = (): void => {
+      try {
+        if (signal.aborted) {
+          throw new BrowserClientPageCommandError('browser_client_page_command_aborted')
+        }
+        beforeInvoke?.()
+      } catch (error) {
+        guardError = error
+        throw error
+      }
+    }
+    runGuard()
+    const dispatcher = await getDispatcher()
+    runGuard()
+    const response = await dispatcher.dispatch(
+      { id: randomUUID(), authToken: 'local-browser-client-automation', method, params },
+      // Why: the cursor, glow and tab badge key off an agent caller; relayed people are not one.
+      { signal, caller: agent ? LOCAL_CLI_RPC_CALLER : DESKTOP_RPC_CALLER, beforeInvoke: runGuard }
+    )
+    if (guardError !== null) {
+      throw guardError
+    }
+    if (!response.ok) {
+      const mismatch = BrowserExpectedUrlMismatch.safeParse(response.error.data)
+      throw new BrowserClientPageCommandError(response.error.code, {
+        expectedUrlMismatch: mismatch.success ? mismatch.data : undefined,
+        detail: response.error.message
+      })
+    }
+    return response.result
+  })
   // Only Orca-managed emulator helpers belong to workspaces; external serve-sim stays independent. macOS capability gates live in CLI/runtime.
   runtime.parts.browser.setEmulatorBridgeLoader(async () => {
     const { EmulatorBridge } = await import('../emulator/emulator-bridge')
@@ -140,6 +175,8 @@ export async function composeDesktopCore(
   deps: DesktopCoreComposition
 ): Promise<void> {
   const { store, paths, native } = deps
+  deps.registerCleanup(bindCustomAcpAgentsStore(store))
+  deps.registerCleanup(bindCustomCliAgentsStore(store))
   // Load interrupted deletion records before listings so first paint shows Deleting.
   await prepareWorktreeRemovalsForStore(store)
   native.startObservers()
@@ -233,5 +270,8 @@ export async function composeDesktopCore(
   await repairDuplicatePtyPanesOnStart(store.parts.layoutCommands, runtime.parts)
   registerAgentCliConsent(runtime, store)
   agentCliAutoUpdate(runtime).activate()
+  if (!native.isServeMode()) {
+    core.stopDailyUsageTelemetry = startDailyUsageTelemetryScheduler(store)
+  }
   logStartupMilestone('services-initialized')
 }

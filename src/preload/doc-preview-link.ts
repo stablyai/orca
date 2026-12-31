@@ -13,8 +13,8 @@ import { installBrowserGuestPinchZoom } from './browser/pinch-zoom/browser-guest
 import { installNativeChatVisualGuestTheme } from './native-chat/native-chat-visual-guest-theme'
 import { installBrowserGuestEditProtection } from './browser/edit-protection/browser-guest-edit-protection'
 import { installBrowserGuestPageVisibilityReport } from './browser/visibility/browser-guest-page-visibility-report'
-import { BROWSER_GUEST_PROTECTION_REPORT } from '../shared/browser/guest-lifecycle/browser-guest-discard-protection'
-import { BROWSER_GUEST_PAGE_VISIBILITY_CHANNEL } from '../shared/browser/guest-lifecycle/browser-guest-page-visibility'
+import { BROWSER_GUEST_PROTECTION_REPORT } from '#shared/browser/guest-lifecycle/browser-guest-discard-protection'
+import { BROWSER_GUEST_PAGE_VISIBILITY_CHANNEL } from '#shared/browser/guest-lifecycle/browser-guest-page-visibility'
 
 // Raw require keeps the sandboxed preload standalone in the CJS build.
 const electron: {

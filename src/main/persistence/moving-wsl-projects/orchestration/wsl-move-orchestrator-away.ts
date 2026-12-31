@@ -85,7 +85,12 @@ export class WslMoveOrchestratorAwayWaits {
       return
     }
     if ('hostFailed' in end) {
-      const event = { kind: 'host-failed' as const, reason: end.hostFailed }
+      const event = {
+        kind: 'host-failed' as const,
+        reason: end.hostFailed,
+        step: end.step,
+        hang: end.hang
+      }
       this.reportDaily(key, record, 'host-failed', event)
       return
     }
@@ -180,10 +185,10 @@ export class WslMoveOrchestratorAwayWaits {
 }
 
 /** Why Orca's own move waits, or nothing when it may go ahead. */
-export async function userPresent(
+export function userPresent(
   ports: Pick<WslMoveOrchestratorPorts, 'presence'>
-): Promise<WslMoveOrchestratorStepEnd> {
-  const presence = await ports.presence()
+): WslMoveOrchestratorStepEnd {
+  const presence = ports.presence()
   return presence === 'away' ? undefined : { away: presence }
 }
 
@@ -200,7 +205,7 @@ export function hostNotReady(
     return { keptDisconnected: true }
   }
   if (typeof readiness === 'object') {
-    return { hostFailed: readiness.failed }
+    return { hostFailed: readiness.failed, step: readiness.step, hang: readiness.hang }
   }
   return (own || awayRecheck) && readiness === 'unverifiable' ? { unverified: true } : undefined
 }

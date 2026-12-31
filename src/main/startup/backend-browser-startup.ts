@@ -1,12 +1,15 @@
-import { onTeamCapabilitiesInvalidated } from '../orca-profiles/cloud-auth/active-team-capabilities'
 import { createBackendSavedBrowserTabs } from '../browser/extensions/tabs-and-windows/backend-saved-browser-tabs'
-import type { DesktopBrowserBridgeManager } from '../browser/desktop-browser-bridge/desktop-browser-bridge-manager'
+import { onTeamCapabilitiesInvalidated } from '../orca-profiles/cloud-auth/active-team-capabilities'
 import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import {
   isTeamBrowserExtensionsBlocked,
-  isTeamBrowserUseBlocked,
   setAgentBrowserUseEnabledResolver
 } from '../browser/browser-team-policy'
+import {
+  getConfiguredBrowserExtensionSupport,
+  initializeBrowserExtensionSupportIfEnabled,
+  setBrowserExtensionSupportPolicy
+} from '../browser/extensions/browser-extension-support'
 import {
   browserHubNeededFromLocalFiles,
   configureBrowserHubStartup,
@@ -58,40 +61,9 @@ export function startBackendBrowserStartup(
 
   let confirmedAgentBrowserUseEnabled: boolean | null = null
   let extensionsEnabled: boolean | undefined
-  let appliedExtensionsEnabled: boolean | undefined
   let extensionChange = Promise.resolve()
   let connectionGeneration = 0
   let disposed = false
-  let manager: Pick<DesktopBrowserBridgeManager, 'reconcile' | 'dispose'> | undefined
-  let starting = false
-  let hasSettings = false
-  async function syncBridge() {
-    if (disposed || !hasSettings || starting) {
-      return
-    }
-    if (manager) {
-      manager.reconcile()
-      return
-    }
-    starting = true
-    try {
-      await whenBackendTeamCapabilitiesReady()
-      if (disposed || !areBackendTeamCapabilitiesKnown()) {
-        return
-      }
-      const { prepareBackendBrowserBridge } = await import('./backend-browser-bridge')
-      const install = await prepareBackendBrowserBridge(nativeSettings)
-      if (!disposed && areBackendTeamCapabilitiesKnown()) {
-        manager = install()
-      }
-    } catch {
-      console.warn('[desktop-browser-bridge] Failed to start browser bridge')
-    } finally {
-      starting = false
-    }
-  }
-  const offRules = onBrowserPermissionChanged(() => void syncBridge())
-  let disposeSsh: (() => void) | undefined
 
   setAgentBrowserUseEnabledResolver(
     () =>
@@ -100,24 +72,22 @@ export function startBackendBrowserStartup(
       nativeSettings.getSettings().agentBrowserUseEnabled === true
   )
 
-  async function applyExtensions(attachToOpenPages: boolean): Promise<void> {
+  function desiredExtensionSupport(): boolean | undefined {
     if (disposed || !areBackendTeamCapabilitiesKnown() || extensionsEnabled === undefined) {
+      return undefined
+    }
+    return extensionsEnabled && !isTeamBrowserExtensionsBlocked()
+  }
+
+  setBrowserExtensionSupportPolicy(() => desiredExtensionSupport() === true)
+
+  async function applyExtensions(attachToOpenPages: boolean): Promise<void> {
+    const enabled = desiredExtensionSupport()
+    const configured = getConfiguredBrowserExtensionSupport()
+    if (enabled === undefined || configured === enabled) {
       return
     }
-    const enabled = extensionsEnabled && !isTeamBrowserExtensionsBlocked()
-    const stillCurrent = () =>
-      !disposed &&
-      areBackendTeamCapabilitiesKnown() &&
-      enabled === (extensionsEnabled && !isTeamBrowserExtensionsBlocked())
-    if (appliedExtensionsEnabled === enabled) {
-      return
-    }
-    if (appliedExtensionsEnabled === undefined) {
-      const { initializeBrowserExtensionSupportIfEnabled } =
-        await import('../browser/extensions/browser-extension-support')
-      if (!stillCurrent()) {
-        return
-      }
+    if (configured === undefined) {
       await initializeBrowserExtensionSupportIfEnabled({
         enabled,
         attachToOpenPages,
@@ -126,12 +96,8 @@ export function startBackendBrowserStartup(
     } else {
       const { switchBrowserExtensionSupport } =
         await import('../browser/extensions/browser-extension-startup')
-      if (!stillCurrent()) {
-        return
-      }
-      await switchBrowserExtensionSupport(enabled)
+      await switchBrowserExtensionSupport(enabled, () => desiredExtensionSupport() === enabled)
     }
-    appliedExtensionsEnabled = enabled
   }
 
   function syncExtensions(enabled: boolean) {
@@ -158,15 +124,6 @@ export function startBackendBrowserStartup(
   configureBrowserHubStartup({
     orcaProfileId,
     start: async (hub) => {
-      const { installHostedSshBrowserRoutes } =
-        await import('../backend-desktop/backend-hosted-ssh-route')
-      if (disposed) {
-        return
-      }
-      disposeSsh = installHostedSshBrowserRoutes(coreCalls, async (targetId) => {
-        const { clearTargetBrowserStorage } = await import('../ipc/ssh/ssh-electron-desktop-host')
-        await clearTargetBrowserStorage(targetId)
-      })
       await whenBackendTeamCapabilitiesReady()
       await applyExtensions(false)
       await hub.initializeBrowserSessionsForApp({
@@ -177,18 +134,6 @@ export function startBackendBrowserStartup(
         // Fetch current SSH targets from the backend; failing throws so live SSH jars are never swept.
         listLocalSshTargetIds: () => coreCalls.listLocalSshTargetIds()
       })
-      const [
-        { configureBrowserAutomationWhenHubLoads },
-        { dispatchHostedPageAutomation },
-        { createBrowserAutomationRpc }
-      ] = await Promise.all([
-        import('./browser-hub-startup'),
-        import('../backend-desktop/backend-bridge-commands'),
-        import('../core-desktop/browser-automation-rpc')
-      ])
-      configureBrowserAutomationWhenHubLoads(
-        createBrowserAutomationRpc(dispatchHostedPageAutomation)
-      )
       hub.browserSiteDisplayController.followZoomSettings(nativeSettings)
       hub.browserManager.setSiteDisplayController(hub.browserSiteDisplayController)
     }
@@ -235,10 +180,6 @@ export function startBackendBrowserStartup(
 
     onSettingsSnapshot(next) {
       if (!disposed) {
-        if (!hasSettings) {
-          hasSettings = true
-          void syncBridge()
-        }
         const candidate = next ?? nativeSettings.getSettings()
         syncExtensions(candidate.browserExtensionsEnabled !== false)
         confirmedAgentBrowserUseEnabled =
@@ -266,27 +207,13 @@ export function startBackendBrowserStartup(
         return
       }
       disposed = true
-      stopFollowingPolicy()
       savedBrowserTabs.dispose()
-      offRules()
-      manager?.dispose()
-      disposeSsh?.()
+      stopFollowingPolicy()
+      setBrowserExtensionSupportPolicy(() => false)
       connectionGeneration += 1
       confirmedAgentBrowserUseEnabled = null
       setAgentBrowserUseEnabledResolver(null)
       resetBackendTeamCapabilities()
     }
   }
-}
-
-function onBrowserPermissionChanged(onChange: () => void): () => void {
-  const rulesAllowBridge = () => areBackendTeamCapabilitiesKnown() && !isTeamBrowserUseBlocked()
-  let allowed = rulesAllowBridge()
-  return onTeamCapabilitiesInvalidated(() => {
-    const next = rulesAllowBridge()
-    if (next !== allowed) {
-      allowed = next
-      onChange()
-    }
-  })
 }
