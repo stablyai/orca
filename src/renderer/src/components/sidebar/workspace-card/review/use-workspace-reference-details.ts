@@ -2,13 +2,13 @@ import { useEffect, useMemo } from 'react'
 import { useShallow } from '@/store/shallow'
 import { useAppStore } from '@/store'
 import { useAppStoreFieldsWhen } from '@/store/use-app-store-keys'
-import type { Repo } from '../../../../../../shared/repository/repo-types'
-import type { Worktree } from '../../../../../../shared/worktree/types'
-import { getWorkspaceAttachmentKey } from '../../../../../../shared/workspace-attachments/workspace-attachment-normalization'
+import type { Repo } from '#shared/repository/repo-types'
+import type { Worktree } from '#shared/worktree/types'
+import { getWorkspaceAttachmentKey } from '#shared/workspace-attachments/workspace-attachment-normalization'
 import {
   getReadonlyWorkspaceAttachments,
   hasWorkspaceAttachments
-} from '../../../../../../shared/workspace-attachments/workspace-attachments'
+} from '#shared/workspace-attachments/workspace-attachments'
 import type { WorktreeCardPrDisplay } from '@/lib/workspace/references/worktree-card-pr-display'
 import { findReviewReferenceRequest } from './worktree-card-current-review'
 import { useWslHostOffForRepo } from './use-wsl-host-off-review'

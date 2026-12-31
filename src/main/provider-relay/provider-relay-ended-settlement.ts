@@ -1,5 +1,5 @@
-import { withTimeout } from '../../shared/concurrency/promise-timeout-fallback'
-import { jsonProperty } from '../../shared/json-stream/json-value-property'
+import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
+import { jsonProperty } from '#shared/json-stream/json-value-property'
 import { connectedRelayClient } from './provider-relay-connected-client'
 import {
   forgetKeptProviderRelay,

@@ -4,25 +4,19 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { readBotHostState } from '@/lib/bot-catalog-snapshot'
 import { botRefKey, callBotRpc, type BotRef } from '@/lib/bot-hosts'
 import { onBotsChanged } from '@/lib/bots-changed-window-event'
-import type { Bot } from '../../../../../../shared/bot-types'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../../../shared/execution-host/execution-host'
+import type { Bot } from '#shared/bot-types'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import {
   BOT_ITEM_LIMITS,
   type BotItem,
   type BotItemCommentSkill
-} from '../../../../../../shared/bots/items/bot-items'
-import {
-  botItemsWhoseParams,
-  type BotItemsWhose
-} from '../../../../../../shared/bots/chats/bot-chat-people'
-import type { BotItemsListRead } from '../../../../../../shared/bots/items/bot-item-schema'
-import {
-  loadBotItemsList,
-  type BotItemsListCall
-} from '../../../../../../shared/bots/items/bot-items-list-load'
+} from '#shared/bots/items/bot-items'
+import { botItemsWhoseParams, type BotItemsWhose } from '#shared/bots/chats/bot-chat-people'
+import type { BotItemsListRead } from '#shared/bots/items/bot-item-schema'
+import { loadBotItemsList, type BotItemsListCall } from '#shared/bots/items/bot-items-list-load'
 import type { BotChangeKind, BotChangeScope } from '#shared/bots/core/bot-change-scope'
-import { botItemsNoticeParts } from '../../../../../../shared/bots/items/bot-items-notice-parts'
-import { BotReadMoreFailed } from '../../../../../../shared/bots/core/bot-read-more-failed'
+import { botItemsNoticeParts } from '#shared/bots/items/bot-items-notice-parts'
+import { BotReadMoreFailed } from '#shared/bots/core/bot-read-more-failed'
 import { addBotReadAsk, botReadLoadAsk, type BotReadAsk } from '../../hosts/bot-host-read-asks'
 import {
   documentHidden,
@@ -395,7 +389,7 @@ type BotItemShowReply = RpcResultByMethod['bots.items.owner.show']
 
 /** What a call without `eventsOnly` gets. */
 export type BotItemShow = Extract<BotItemShowReply, { item: object }>
-export type BotItemShowEvents = Exclude<BotItemShowReply, BotItemShow>
+type BotItemShowEvents = Exclude<BotItemShowReply, BotItemShow>
 
 type BotItemShowPage =
   | { after: string; eventsOnly?: boolean }

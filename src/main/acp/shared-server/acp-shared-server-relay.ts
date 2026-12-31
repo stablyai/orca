@@ -52,7 +52,7 @@ const FALLBACK_EXIT: ProviderProcessExit = {
   outcomeLost: true
 }
 
-export const acpSharedRelayAgent = (agent: string): string => `acp-shared:${agent}`
+const acpSharedRelayAgent = (agent: string): string => `acp-shared:${agent}`
 
 export async function launchRelayedSharedServerProcess(input: {
   launch: ProviderProcessLaunch

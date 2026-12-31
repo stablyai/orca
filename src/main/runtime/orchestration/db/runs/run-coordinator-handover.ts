@@ -3,7 +3,7 @@
 import {
   formatOrcaSessionAddress,
   type OrcaSessionId
-} from '../../../../../shared/agent-session/identity/orca-session-address'
+} from '#shared/agent-session/identity/orca-session-address'
 import type { OrchestrationDb } from '../orchestration-db'
 import {
   mailboxAddressOf,
@@ -12,7 +12,7 @@ import {
 } from '../../addressing/orchestration-caller-identity'
 import { noteRunQuestionTakers } from '../questions/run-question-takers'
 
-export type HandOverCoordinatorRunsOptions = {
+type HandOverCoordinatorRunsOptions = {
   /** Put still-open Run-addressed worker asks these takers hold back to unread, so a fresh
    *  replacement Home receives them. */
   reopenQuestionsOf?: readonly string[]

@@ -15,7 +15,7 @@ import { setsEqual } from '#shared/collections/sets-equal'
 const POST_STOP_LIVENESS_RETRY_MS = PTY_CONTROLLER_LIST_TIMEOUT_MS
 
 const POST_STOP_LIVENESS_RETRY_DELAY_MS = 100
-export type ExactTerminalStopHost = {
+type ExactTerminalStopHost = {
   getPtys(): ReadonlyMap<string, RuntimePtyWorktreeRecord>
   getPtyController(): RuntimePtyController | null
   /** Throws when the agent in the terminal must not be put to sleep. */

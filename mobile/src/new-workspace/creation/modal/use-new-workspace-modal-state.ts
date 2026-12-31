@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef } from 'react'
-import type { ExecutionHostId } from '../../../../../src/shared/execution-host/execution-host'
-import { getComposerRepoWorktreeBranches } from '../../../../../src/shared/new-workspace/composer-branch-selection'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import { getComposerRepoWorktreeBranches } from '#shared/new-workspace/composer-branch-selection'
 import type { SmartModeAvailabilityInput } from '../../source-selection/mobile-smart-source-modes'
 import type { ComposerSourceState } from '../../source-selection/use-composer-source-state'
 import { useMobileComposerSource } from '../../source-selection/use-mobile-composer-source'
@@ -10,7 +10,7 @@ import type { useNewWorkspaceRuntimeContext } from '../runtime/use-new-workspace
 import type { useNewWorkspaceSetupScript } from '../runtime/use-new-workspace-setup-script'
 import { useLauncherFrame } from '../../launcher/launcher-frame'
 import type { useLauncherDraft } from '../../launcher/use-launcher-draft'
-import { forgetRestoredSource } from '../../launcher/launcher-restored-source'
+import { closeLauncherSource, holdLauncherSource } from '../../launcher/launcher-restored-source'
 import type { LauncherSend } from '../../launcher/launcher-sent-drafts'
 import {
   dismissFailedSends,
@@ -20,7 +20,7 @@ import {
   type WorkspaceSend,
   type WorkspaceSendResult
 } from '../../sent/sent-workspaces'
-import type { JiraIssueKeyCasing } from '../../../../../src/shared/ui-chrome/ui-chrome-types'
+import type { JiraIssueKeyCasing } from '#shared/ui-chrome/ui-chrome-types'
 import type { MobileWorkspaceRepo, NewWorktreeModalProps } from '../forms/new-worktree-modal-types'
 import { formHostRepos, type resolveFormHost } from './new-workspace-form-host'
 import type { useNewWorkspaceAddProject } from './use-new-workspace-add-project'
@@ -33,6 +33,7 @@ export function useNewWorkspaceComposerState(args: {
   existingWorktrees: NewWorktreeModalProps['existingWorktrees']
   group: unknown
   folderLaunch: NewWorktreeModalProps['folderLaunch']
+  draftKey: string
   /** From a create that failed after its launcher closed. */
   restoredSource: ComposerSourceState | null
   jiraIssueKeyCasing: JiraIssueKeyCasing | undefined
@@ -56,7 +57,9 @@ export function useNewWorkspaceComposerState(args: {
   const { movable } = composer
   const onShown = source?.onShown
   useEffect(() => onShown?.(movable), [movable, onShown])
-  const { restoredSource } = args
+  const { draftKey, restoredSource } = args
+  const { isEmpty } = composer
+  useLayoutEffect(() => (isEmpty ? undefined : holdLauncherSource(draftKey)), [draftKey, isEmpty])
   const restore = useRef(composer.restore)
   useLayoutEffect(() => {
     restore.current = composer.restore
@@ -171,13 +174,13 @@ export function useModalLifecycle(
   function leave() {
     if (!dismissed.current) {
       dismissed.current = true
-      forgetRestoredSource(draft.task.key)
+      closeLauncherSource(draft.task.key)
       props.onClose('cancel')
     }
   }
   function onClose() {
     if (!dismissed.current) {
-      forgetRestoredSource(draft.task.key)
+      closeLauncherSource(draft.task.key)
       props.onClose('started')
     }
   }
