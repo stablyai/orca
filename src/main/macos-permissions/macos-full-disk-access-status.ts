@@ -42,7 +42,7 @@ async function probeDatabasePath(
   }
 }
 
-export async function probeMacosFullDiskAccess({
+async function probeMacosFullDiskAccess({
   homeDirectory = homedir(),
   readProbe = readProbeByte
 }: {
