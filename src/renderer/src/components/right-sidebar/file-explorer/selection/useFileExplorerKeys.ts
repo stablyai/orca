@@ -40,6 +40,15 @@ export function shouldIgnoreFileExplorerKeyTarget(target: EventTarget | null): b
   )
 }
 
+function isToolbarMenuOpenKey(e: KeyboardEvent, focused: Element | null): boolean {
+  return (
+    e.key === 'ArrowDown' &&
+    !(e.shiftKey || e.altKey || e.metaKey || e.ctrlKey) &&
+    focused !== null &&
+    focused.closest('[data-explorer-toolbar] [aria-haspopup="menu"]') !== null
+  )
+}
+
 /** Only Copy Path also works in the selected file's editor; the rest need explorer focus so typing stays untouched. */
 export function useFileExplorerKeys(opts: {
   containerRef: React.RefObject<HTMLDivElement | null>
@@ -196,15 +205,8 @@ export function useFileExplorerKeys(opts: {
       }
 
       const focusedButton = document.activeElement
-      // Leave bare ArrowDown unhandled so it opens the focused toolbar menu.
-      if (
-        e.key === 'ArrowDown' &&
-        !e.shiftKey &&
-        !e.altKey &&
-        !e.metaKey &&
-        !e.ctrlKey &&
-        focusedButton?.closest('[data-explorer-toolbar] [aria-haspopup="menu"]')
-      ) {
+      // Leave the key unhandled so the menu receives it.
+      if (isToolbarMenuOpenKey(e, focusedButton)) {
         return
       }
       const segmentPath =
