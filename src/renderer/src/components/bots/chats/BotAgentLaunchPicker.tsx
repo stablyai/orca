@@ -306,7 +306,11 @@ function customBotChoice(
   const launch = checked ? value.launch : undefined
   const catalog = saved && keptSetupCatalog(agent, saved)
   const choose = (next?: BotLaunch, modelLabel?: string) => {
-    const permissionMode = permissionOn(agent, carried, hostId)
+    const permissionMode = permissionOn(
+      agent,
+      value.agent === agent ? value.permissionMode : carried,
+      hostId
+    )
     onChange(
       {
         agent,
