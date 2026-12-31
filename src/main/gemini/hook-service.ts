@@ -6,6 +6,7 @@ import type {
   AgentHookInstallStatus
 } from '#shared/agent-hook-listener/configuration/agent-hook-types'
 import { errorMessage } from '#shared/errors/error-message'
+import { isPlainRecord } from '#shared/validation/plain-record'
 import {
   buildManagedCommandHook,
   MANAGED_HOOK_TIMEOUT_MILLISECONDS,
@@ -174,12 +175,20 @@ export class GeminiHookService {
     }
 
     const command = getManagedCommand(scriptPath)
+    const hooksByEvent = isPlainRecord(config.hooks) ? config.hooks : null
     const missing: string[] = []
     let presentCount = 0
     for (const eventName of GEMINI_EVENTS) {
-      const definitions = Array.isArray(config.hooks?.[eventName]) ? config.hooks![eventName]! : []
-      const hasCommand = definitions.some((definition) =>
-        (definition.hooks ?? []).some((hook) => hook.command === command)
+      const rawDefinitions = hooksByEvent?.[eventName]
+      const definitions = Array.isArray(rawDefinitions) ? rawDefinitions : []
+      const hasCommand = definitions.some(
+        (definition) =>
+          isPlainRecord(definition) &&
+          Array.isArray(definition.hooks) &&
+          definition.hooks.some(
+            (hook) =>
+              isPlainRecord(hook) && typeof hook.command === 'string' && hook.command === command
+          )
       )
       if (hasCommand) {
         presentCount += 1
