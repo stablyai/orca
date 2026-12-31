@@ -72,7 +72,7 @@ export class RuntimeTerminalWriter {
         }
       : options
     try {
-      const settlement = await this.writeActionWithinLimit(ptyId, action, payload, guardedOptions)
+      const settlement = await this.writeActionInOrder(ptyId, action, payload, guardedOptions)
       return acknowledgedPrefix && settlement?.outcome === 'refused'
         ? writeUnverifiable('partial_write', true)
         : settlement
@@ -87,6 +87,32 @@ export class RuntimeTerminalWriter {
     }
   }
 
+  /** After the text, an interrupt would cancel that text instead of the program that is running. */
+  private async writeActionInOrder(
+    ptyId: string,
+    action: { text?: string; enter?: boolean; interrupt?: boolean },
+    payload: string,
+    options: RuntimeTerminalWriteOptions
+  ): Promise<WriteSettlement | undefined> {
+    // An idle agent such as Codex quits on Ctrl+C, and its shell would then run the text.
+    const interruptsFirst =
+      action.interrupt && (action.text || action.enter) && this.getAgent(ptyId) === null
+    if (!interruptsFirst) {
+      return this.writeActionWithinLimit(ptyId, action, payload, options)
+    }
+    const generation = this.getGeneration(ptyId)
+    const settlement = await this.writeChunks(ptyId, '\x03', options)
+    if (settlement && settlement.outcome !== 'accepted') {
+      return settlement
+    }
+    await waitForTerminalWriteDelay(INTERRUPT_SETTLE_MS, options.signal)
+    // The terminal can restart during the wait; the text was not meant for the new process.
+    if (this.getGeneration(ptyId) !== generation) {
+      throw new Error('terminal_handle_stale')
+    }
+    return this.writeActionWithinLimit(ptyId, { ...action, interrupt: false }, payload, options)
+  }
+
   private async writeActionWithinLimit(
     ptyId: string,
     action: { text?: string; enter?: boolean; interrupt?: boolean },
@@ -95,23 +121,14 @@ export class RuntimeTerminalWriter {
   ): Promise<WriteSettlement | undefined> {
     // RPC/mobile text may be paste-sized; chunk for PTY/ConPTY without merging the suffix.
     const text = typeof action.text === 'string' ? action.text : ''
-    // An idle agent such as Codex quits on Ctrl+C, and its shell would then run the text.
-    const interruptsFirst =
-      action.interrupt && (text || action.enter) && this.getAgent(ptyId) === null
-    const interruptsLast = action.interrupt && !interruptsFirst
-    if (interruptsFirst) {
-      const settlement = await this.interruptBeforeInput(ptyId, options)
-      if (settlement && settlement.outcome !== 'accepted') {
-        return settlement
-      }
-    }
+    const hasSuffix = action.enter || action.interrupt
     if (text) {
       const settlement = await this.writeChunks(ptyId, text, options)
       if (settlement && settlement.outcome !== 'accepted') {
         return settlement
       }
     }
-    if (action.enter || interruptsLast) {
+    if (hasSuffix) {
       const claimStartedAt = performance.now()
       // A shell at its prompt reads one line as typed; agent TUIs need the paste to settle.
       if (text && !(isSingleLine(text) && (await this.claimIdleShellPrompt(ptyId)))) {
@@ -145,7 +162,7 @@ export class RuntimeTerminalWriter {
       if (submitsPrompt && options.signal?.aborted) {
         throw new Error('request_aborted')
       }
-      const suffix = (action.enter ? enter : '') + (interruptsLast ? '\x03' : '')
+      const suffix = (action.enter ? enter : '') + (action.interrupt ? '\x03' : '')
       try {
         await options.beforeWrite?.(ptyId, suffix)
       } catch (error) {
@@ -175,23 +192,6 @@ export class RuntimeTerminalWriter {
       return settlement
     }
     await options.afterWrite?.(ptyId)
-    return settlement
-  }
-
-  private async interruptBeforeInput(
-    ptyId: string,
-    options: RuntimeTerminalWriteOptions
-  ): Promise<WriteSettlement | undefined> {
-    const generation = this.getGeneration(ptyId)
-    const settlement = await this.writeChunks(ptyId, '\x03', options)
-    if (settlement && settlement.outcome !== 'accepted') {
-      return settlement
-    }
-    await waitForTerminalWriteDelay(INTERRUPT_SETTLE_MS, options.signal)
-    // The terminal can restart during the wait; the text was not meant for the new process.
-    if (this.getGeneration(ptyId) !== generation) {
-      throw new Error('terminal_handle_stale')
-    }
     return settlement
   }
 
