@@ -39,7 +39,7 @@ import { NativeChatPaneMenuItems } from './NativeChatPaneMenuItems'
 import { NativeChatStructuredPaneMenuItems } from './NativeChatStructuredPaneMenuItems'
 import type { NativeChatComposerHandle } from '@/store/native-chat/mounted-composers/native-chat-composer-handle'
 import { isPaneHeaderButtonsTarget } from '@/components/pane-header/PaneHeaderButtons'
-import { AgentSessionContinuationMenuItem } from '@/components/agent-session-continuation/AgentSessionContinuationMenuItem'
+import { NativeChatHandOffMenuItem } from './NativeChatHandOffMenuItem'
 import type { NativeChatHandOff } from './use-native-chat-hand-off'
 import { AgentSessionContextCopyMenuItem } from '@/components/terminal-pane/clipboard/AgentSessionContextCopyMenuItem'
 import {
@@ -179,8 +179,7 @@ export function useNativeChatContextMenu({
     Boolean(target.quoteText ?? target.link ?? target.codeText ?? target.messageText) ||
     (target.rewindItemId !== null && rewind !== undefined) ||
     target.slackPostedItemId !== null
-  const hasSessionItems =
-    onFind !== undefined || handOff?.available === true || showTerminalPaneActions
+  const hasSessionItems = onFind !== undefined || showTerminalPaneActions
   const hasItems =
     hasEditItems || hasSessionItems || chatPane !== undefined || resolveOrcaSessionId !== undefined
 
@@ -303,12 +302,7 @@ export function useNativeChatContextMenu({
           {hasEditItems && hasSessionItems ? <DropdownMenuSeparator /> : null}
           {onFind ? <NativeChatFindMenuItem onSelect={() => onFind(state.returnFocusTo)} /> : null}
           {standaloneMenu.quickCommands}
-          {handOff?.available ? (
-            <AgentSessionContinuationMenuItem
-              disabled={handOff.preparing || handOff.dialog !== null}
-              onSelect={handOff.open}
-            />
-          ) : null}
+          <NativeChatHandOffMenuItem handOff={handOff} onPaneHandOff={actions.onHandOff} />
           {standaloneMenu.sessionItems}
           {showTerminalPaneActions ? (
             <>
@@ -323,9 +317,6 @@ export function useNativeChatContextMenu({
                     <DropdownMenuShortcut>{shortcutLabel}</DropdownMenuShortcut>
                   ) : null}
                 </DropdownMenuItem>
-              ) : null}
-              {handOff === undefined && actions.onHandOff ? (
-                <AgentSessionContinuationMenuItem onSelect={actions.onHandOff} />
               ) : null}
               <AgentSessionContextCopyMenuItem onSelect={actions.onCopyAgentSessionContext} />
             </>
