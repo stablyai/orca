@@ -243,7 +243,23 @@ export function createTiptapMarkedFacade(transportKey: string): typeof marked {
   // Tiptap 3.22.5 parses via new instance.Lexer, so that constructor must retain the injected private registry.
   class RegistryLexer extends Lexer {
     private readonly registeredExtensions = this.options.extensions
-    inlineTokens(source: string, tokens?: Token[]): Token[] {
+    private insideParagraph = false
+
+    inlineTokens(source: string, tokens: Token[] = []): Token[] {
+      const outer = this.insideParagraph
+      // Emphasis and links lex their text into a list of their own.
+      if (outer) {
+        paragraphInlineTokens.add(tokens)
+      }
+      this.insideParagraph = paragraphInlineTokens.has(tokens)
+      try {
+        return this.inlineTokensWithCursors(source, tokens)
+      } finally {
+        this.insideParagraph = outer
+      }
+    }
+
+    private inlineTokensWithCursors(source: string, tokens: Token[]): Token[] {
       const previous = this.options.extensions
       // Nested links and marks parse a new string, even when the parent has active cursors.
       const starts = this.registeredExtensions?.startInline
