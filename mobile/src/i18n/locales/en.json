@@ -8129,6 +8129,9 @@
       "working": "{{name}} is working on it",
       "saving": "Orca can’t tell yet if this was saved",
       "about": "{{what}}, asked for by {{name}}",
+      "before": "Before: {{text}}",
+      "after": "After: {{text}}",
+      "emptyLine": "an empty line",
       "write": "Answer {{name}}"
     },
     "needs": {

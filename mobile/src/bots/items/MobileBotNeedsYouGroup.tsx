@@ -272,6 +272,7 @@ export function MobileBotNeedsYouGroup({
     ) : row.ask?.open && 'wish' in row.ask.open ? (
       <MobileBotWishCard
         wish={row.ask.open.wish}
+        reread={row.ask.open.reread}
         botName={botName}
         now={now}
         disabled={disabled}

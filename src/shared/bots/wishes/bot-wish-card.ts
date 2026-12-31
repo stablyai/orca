@@ -140,10 +140,13 @@ export function botWishCard(page: BotWishPage, botName: string, t: Translate): B
   const [was, saved] = [text.before.split(/\r?\n/), text.after.split(/\r?\n/)]
   const at = was.findIndex((line, index) => line !== saved[index])
   const line = was[at] ?? today.line
-  const original =
-    file === 'memory'
-      ? line.replace(botMemoryLineFact(line).text, () => botMemoryLineFact(wanted.before).text)
-      : wanted.before
+  // Compared with the original at today's date, so that no date looks new.
+  let original = wanted.before
+  if (file === 'memory') {
+    const { date, text: fact } = botMemoryLineFact(line)
+    const from = line.indexOf(fact, date ? line.indexOf(date) + date.length : 0)
+    original = `${line.slice(0, from)}${botMemoryLineFact(original).text}${line.slice(from + fact.length)}`
+  }
   const now = change(
     t('bots.wish.todayFor', '{{file}} today, approved for {{name}}', { file: name, name: other }),
     original,
@@ -165,7 +168,7 @@ export function botWishCard(page: BotWishPage, botName: string, t: Translate): B
       }
     ),
     texts: [
-      change(t('bots.wish.original', 'Original line'), original, original),
+      change(t('bots.wish.original', 'Original line'), wanted.before, wanted.before),
       now,
       change(wantedBy, original, wanted.after && (saved[at] ?? ''))
     ],

@@ -74,10 +74,10 @@ export function MobileBotNeedsYouCard({
         }
         delayLongPress={onLongPress ? 400 : undefined}
         disabled={disabled || unreachable || !onPress}
-        accessibilityRole={selecting ? 'checkbox' : 'button'}
+        accessibilityRole={selecting ? 'checkbox' : onPress || unreachable ? 'button' : undefined}
         accessibilityLabel={accessibilityLabel}
         accessibilityState={{
-          disabled: disabled || unreachable || !onPress,
+          disabled: disabled || unreachable,
           ...(selecting ? { checked } : {})
         }}
         aria-checked={selecting ? checked : undefined}

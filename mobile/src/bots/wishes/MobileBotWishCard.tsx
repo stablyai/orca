@@ -32,13 +32,20 @@ import type { NeedsYouAnswer } from '../items/needs-you-held-answers'
 import { answerBotWish } from './bot-wish-operations'
 
 const CLOSED_LINES = 4
+// A longer line is cut until opened.
+const CLOSED_LETTERS = 240
+const isLong = ({ parts }: BotWishTextChangeLine) =>
+  parts.reduce((letters, { text }) => letters + text.length, 0) > CLOSED_LETTERS
 const GAP: BotWishTextChangeLine = { changed: false, parts: [{ kind: 'same', text: '…' }] }
 const removes = ({ parts }: BotWishTextChangeLine) => parts.some(({ kind }) => kind === 'old')
 
 /** The lines beside a change; past four, those from the first change on, and where they take nothing out but
  *  a later one does, that one last. */
 function closedLines(lines: readonly BotWishTextChangeLine[]): readonly BotWishTextChangeLine[] {
-  const near = botWishTextChangeRows(lines).flatMap((row) => ('hidden' in row ? [] : [row]))
+  const rows = botWishTextChangeRows(lines)
+  const near = rows.flatMap((row, index) =>
+    !('hidden' in row) ? [row] : index > 0 && index < rows.length - 1 ? [GAP] : []
+  )
   if (near.length <= CLOSED_LINES) {
     return near
   }
@@ -46,13 +53,39 @@ function closedLines(lines: readonly BotWishTextChangeLine[]): readonly BotWishT
   const shown = from.slice(0, CLOSED_LINES)
   const gone = shown.some(removes) ? undefined : from.find(removes)
   const closed = gone ? [...shown.slice(0, -1), GAP, gone] : shown
-  return from.at(-1) === closed.at(-1) ? closed : [...closed, GAP]
+  return (from.at(-1) === closed.at(-1) ? closed : [...closed, GAP]).filter(
+    (line, index, all) => line !== GAP || all[index - 1] !== GAP
+  )
+}
+
+/** Without its colors: what a changed line was, then what it becomes. */
+function readAloud(
+  { changed, parts }: BotWishTextChangeLine,
+  t: ReturnType<typeof useMobileTranslation>
+): string | undefined {
+  const without = (gone: 'old' | 'new') => {
+    const left = parts.filter(({ kind }) => kind !== gone)
+    return left.length > 0
+      ? left.map(({ text }) => text).join('') || t('bots.wish.emptyLine', 'an empty line')
+      : null
+  }
+  const [before, after] = [without('new'), without('old')]
+  if (!changed) {
+    return undefined
+  }
+  return [
+    before && t('bots.wish.before', 'Before: {{text}}', { text: before }),
+    after && t('bots.wish.after', 'After: {{text}}', { text: after })
+  ]
+    .filter(Boolean)
+    .join(' ')
 }
 
 const capitalized = (text: string): string => text.charAt(0).toLocaleUpperCase() + text.slice(1)
 
 export function MobileBotWishCard({
   wish,
+  reread,
   botName,
   now,
   disabled,
@@ -60,6 +93,7 @@ export function MobileBotWishCard({
   answer
 }: {
   wish: BotWishPage
+  reread: () => void
   botName: string
   now: number
   disabled: boolean
@@ -94,13 +128,23 @@ export function MobileBotWishCard({
       if (!client) {
         return somethingWrong(t)
       }
-      await answerBotWish(client, wish, picked)
+      try {
+        await answerBotWish(client, wish, picked)
+      } catch (error) {
+        // Refused, its text or its answer is a newer one.
+        reread()
+        throw error
+      }
       return null
     })
   // At rest it is one line until opened: the next step is somebody else's.
   const shown = !rests || open
   const hasMore =
-    rests || texts.some(({ lines, closed }) => lines.length > closed.length && closed.includes(GAP))
+    rests ||
+    texts.some(
+      ({ lines, closed }) =>
+        closed.length < lines.length || closed.includes(GAP) || closed.some(isLong)
+    )
   return (
     <MobileBotNeedsYouCard
       context={context}
@@ -114,17 +158,22 @@ export function MobileBotWishCard({
         {shown && fit !== 'fits' && !today ? (
           <Text style={styles.text}>{card.sentence}</Text>
         ) : null}
-        {shown ? (
+        {shown && texts.length > 0 ? (
           <View style={[markdown.codeBlock, styles.change]}>
             {texts.map(({ caption, lines, closed }) => (
               <View key={caption}>
                 {texts.length > 1 ? <Text style={styles.caption}>{caption}</Text> : null}
-                {(open ? lines : closed).map(({ parts }, line) => (
-                  <Text key={line} style={styles.text}>
-                    {parts.map(({ kind, text }, part) => (
+                {(open ? lines : closed).map((whole, line) => (
+                  <Text
+                    key={line}
+                    style={styles.text}
+                    accessibilityLabel={readAloud(whole, t)}
+                    {...(!open && isLong(whole) ? { numberOfLines: 6 } : {})}
+                  >
+                    {whole.parts.map(({ kind, text }, part) => (
                       <Fragment key={part}>
                         {/* The words that go and those that come stand apart; an empty line shows as one. */}
-                        {kind === 'new' && parts[part - 1]?.kind === 'old' ? ' ' : ''}
+                        {kind === 'new' && whole.parts[part - 1]?.kind === 'old' ? ' ' : ''}
                         <Text style={styles[kind]}>{text || (kind === 'same' ? '' : '↵')}</Text>
                       </Fragment>
                     ))}
@@ -150,6 +199,7 @@ export function MobileBotWishCard({
       ) : null}
       <TextInputModal
         visible={writing}
+        submitBlocked={disabled}
         title={t('bots.wish.write', 'Answer {{name}}', { name: botName })}
         subtitle={title}
         submitLabel={t('bots.sendTask.send', 'Send')}

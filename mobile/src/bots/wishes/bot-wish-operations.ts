@@ -71,10 +71,12 @@ const wishSay = bindDeferredRpcOperation(
 const isGone = (reply: RpcResponse): boolean =>
   !reply.ok && (reply.error.code === 'not_found' || reply.error.code === 'forbidden')
 
-/** The bot's requests nobody has decided, each as its page has it; null when they can't be read. */
+/** The bot's requests nobody has decided, each as its page has it, in `last` when it can't be read now; null
+ *  when the list can't. */
 export async function readBotWishes(
   client: RpcClient,
-  botId: string
+  botId: string,
+  last: readonly BotWishPage[]
 ): Promise<readonly BotWishPage[] | null> {
   try {
     const reply = await wishList.request(client, { botId })
@@ -84,11 +86,18 @@ export async function readBotWishes(
     }
     const pages = await Promise.all(
       read.value.map(async ({ id }) => {
-        const shown = await wishShow.request(client, { botId, id })
-        return isGone(shown) ? null : wishShow.interpret(shown)
+        try {
+          const shown = await wishShow.request(client, { botId, id })
+          return isGone(shown) ? undefined : wishShow.interpret(shown)
+        } catch {
+          return last.find((page) => page.id === id)
+        }
       })
     )
-    return pages.filter((page) => page !== null)
+    // One may be decided elsewhere since the list was read.
+    return pages.flatMap((page) =>
+      !page || page.status === 'approved' || page.status === 'declined' ? [] : page
+    )
   } catch {
     return null
   }

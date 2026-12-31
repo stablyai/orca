@@ -34,7 +34,7 @@ import {
 } from '../../../../src/shared/bots/sharing/bot-others-work'
 import type { BotWishPage } from '../../../../src/shared/bots/wishes/bot-wish'
 import { botWishKey, botWishRests } from '../../../../src/shared/bots/wishes/bot-wish-card'
-import { useBotWishes } from '../wishes/use-bot-wishes'
+import { useBotWishes, type BotWishes } from '../wishes/use-bot-wishes'
 import { isOthersAsk } from './phone-ask-owner'
 import type { PhoneBotItems } from './use-phone-bot-items'
 import { chatSessionId, useChatPrompts, type PhoneChatPrompt } from './use-phone-chat-prompts'
@@ -66,7 +66,7 @@ export type PhoneAsk = {
     | { worker: BotChatTreeWorker; coordinator: string }
     | { access: ConnectorAccessRequest }
     /** A request for the bot's soul or memory: its card has everything to answer it. */
-    | { wish: BotWishPage }
+    | { wish: BotWishPage; reread: () => void }
     /** Every connector that needs a sign-in or fix, one row for them all. */
     | { connectors: readonly PhoneConnectorNeed[] }
     /** A paired server's agent waiting to message the bot: its card waits in the Home chat, null
@@ -92,7 +92,7 @@ function phoneNeedsYouAsks(
   itemOf: (dispatchId: string) => Pick<BotItem, 'title' | 'number'> | null,
   chatPrompt: (chat: BotChatTreeChat) => PhoneChatPrompt | undefined,
   connectors: readonly PhoneConnectorNeed[],
-  requests: { access: readonly ConnectorAccessRequest[]; wishes: readonly BotWishPage[] },
+  requests: { access: readonly ConnectorAccessRequest[]; wishes: BotWishes },
   pairedAsks: readonly PairedServerAskCard[] = []
 ): PhoneAsk[] {
   const asks: PhoneAsk[] = []
@@ -155,7 +155,8 @@ function phoneNeedsYouAsks(
       open: { access: request }
     })
   }
-  for (const wish of requests.wishes) {
+  const { wishes, reread } = requests.wishes
+  for (const wish of wishes) {
     asks.push({
       // Answered here, the version seen is what goes; a newer one shows.
       key: `${botWishKey(wish.id)}:${wish.mark ?? ''}`,
@@ -166,7 +167,7 @@ function phoneNeedsYouAsks(
       tool: null,
       question: null,
       at: wish.createdAt,
-      open: { wish }
+      open: { wish, reread }
     })
   }
   const home = chats.find((chat) => chat.origin === 'home' && !chat.closed) ?? null
@@ -263,7 +264,7 @@ export const phoneAskRests = ({ open }: PhoneAsk): boolean =>
   open !== null && 'wish' in open && botWishRests(open.wish)
 
 const NO_CONNECTORS: readonly PhoneConnectorNeed[] = []
-const NO_WISHES: readonly BotWishPage[] = []
+const NO_WISHES: BotWishes = { wishes: [], reread: () => {} }
 const NO_ITEMS: readonly BotItem[] = []
 const NO_PAIRED_ASKS: readonly PairedServerAskCard[] = []
 // The panel lists the cards; they are answered in the Home chat.
@@ -298,7 +299,7 @@ export function usePhoneNeedsYouAsks({
   /** Paired servers' agents waiting to message the bot; a group lists none. */
   pairedAsks?: readonly PairedServerAskCard[]
   /** Requests for its soul or memory; a group lists none. */
-  wishes?: readonly BotWishPage[]
+  wishes?: BotWishes
   /** Needs you items that aren't stale, unfiltered. */
   itemCount: number
   /** Other people's work, which the count leaves out; the list keeps every ask. */
