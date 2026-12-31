@@ -418,6 +418,8 @@ SILENT 4 Added before any run, asked for by the coordinator. #93937 now also ask
           all alive: the terminal host, login, and the shell, by name; the shell tells the same PID before and after; the reattached terminal answers.
           LAST repeat of B: if it fails for any reason, the row counts as failed. Tree: the one that would be merged, main bb3fbcbfb58d as BASE, FIX 47986098048f = that main (it holds #98456) + #93937
           (33f8b4c48a19) + #94528 (05a0291dbf05) with its conflicts resolved. B: FIX three rounds, BASE one; also "A moved aside", one round each, rule unchanged. Both chips.
+          RESULT, run 52996099445: arm64 job 164090517134 and Intel job 164090517058 passed every row. B 3 of 3 per runtime and chip, one question: arm64 Node 8.8-9.0 s, Bun 15.4-16.7 s;
+          Intel Node 9.1-9.6 s, Bun 23.0-23.8 s; BASE two questions, 51.1-65.8 s. A one of one each, 10.4-16.1 s, BASE 54.0-60.0 s. Left out in all 16 B rounds: one "orca-process-query" each.
           "It answers after all" beside an older service isn't a row here; the PR's own test holds it, with real services: asked again, nothing ended.
 
 PANES   Added before any run. The same PR in a signed full build of it (FIX=1), on Node only, next to published v1.4.327 (no pass or fail: what it does today, and Retry after
