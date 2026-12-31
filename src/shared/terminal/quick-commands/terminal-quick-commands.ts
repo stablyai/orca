@@ -328,7 +328,7 @@ export function flattenTerminalQuickCommandForReportedShell(
     false,
     true
   )
-  const forPosix = flattenTerminalQuickCommand(command, hostPlatform, 'posix')
+  const forPosix = flattenTerminalQuickCommand(command, hostPlatform, 'posix', false, true)
   return forPowerShell.command === forPosix.command
     ? forPowerShell
     : flattenTerminalQuickCommand(command, hostPlatform)
