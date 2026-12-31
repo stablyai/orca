@@ -29,7 +29,6 @@ type RuntimeBrowserClientPageNavigation = {
 type RuntimeBrowserClientPageRetirement = {
   browserPageId: string
   placement: RuntimeBrowserClientPlacement
-  pairedDeviceId?: string
 }
 
 export async function createRuntimeBrowserClientPage(
@@ -71,14 +70,15 @@ export async function navigateRuntimeBrowserClientPage(
   }
 }
 
-export function startCloseRuntimeBrowserClientPage(
-  authority: Pick<
-    BrowserHostLeaseRegistry,
-    'authorityRuntimeId' | 'authorityEpoch' | 'closeClientPage'
-  >,
+export async function closeRuntimeBrowserClientPage(
+  authority: RuntimeBrowserClientPageAuthority &
+    Pick<
+      BrowserHostLeaseRegistry,
+      'beginPageRetirement' | 'completePageRetirement' | 'requireClientPage'
+    >,
   input: RuntimeBrowserClientPageRetirement
-): Promise<void> | null {
-  return authority.closeClientPage(
+): Promise<void> {
+  const issued = authority.issueClientPageCommand(
     {
       authorityRuntimeId: authority.authorityRuntimeId,
       authorityEpoch: authority.authorityEpoch,
@@ -87,13 +87,31 @@ export function startCloseRuntimeBrowserClientPage(
       browserHostGeneration: input.placement.browserHostGeneration,
       pageHostGeneration: input.placement.pageHostGeneration
     },
-    input.pairedDeviceId
+    {
+      type: 'closePage',
+      targetAuthority: {
+        authorityRuntimeId: authority.authorityRuntimeId,
+        authorityEpoch: authority.authorityEpoch,
+        browserHostClientId: input.placement.browserHostClientId,
+        browserHostGeneration: input.placement.browserHostGeneration,
+        pageHostGeneration: input.placement.pageHostGeneration
+      }
+    }
   )
-}
-
-export async function closeRuntimeBrowserClientPage(
-  authority: Parameters<typeof startCloseRuntimeBrowserClientPage>[0],
-  input: RuntimeBrowserClientPageRetirement
-): Promise<void> {
-  await startCloseRuntimeBrowserClientPage(authority, input)
+  const result = await issued.result
+  if (result.status === 'failed') {
+    throw new Error(result.errorCode)
+  }
+  const canonicalPlacement = authority.requireClientPage({
+    authorityRuntimeId: authority.authorityRuntimeId,
+    authorityEpoch: authority.authorityEpoch,
+    browserPageId: input.browserPageId,
+    browserHostClientId: input.placement.browserHostClientId,
+    browserHostGeneration: input.placement.browserHostGeneration,
+    pageHostGeneration: input.placement.pageHostGeneration
+  })
+  const retirement = authority.beginPageRetirement(input.browserPageId, canonicalPlacement)
+  if (!authority.completePageRetirement(retirement)) {
+    throw new Error('browser_page_placement_stale')
+  }
 }

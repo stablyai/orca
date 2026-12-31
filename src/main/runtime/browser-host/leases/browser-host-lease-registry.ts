@@ -6,7 +6,6 @@ import { switchBrowserHostClientProfile } from '../profiles/browser-host-client-
 import { randomUUID } from 'node:crypto'
 import type { BrowserClientHostCommandEvent } from '#shared/browser/client-hosting/browser-client-host-protocol'
 import type { BrowserHostCommandResultParams } from '../commands/browser-host-command-state'
-import { assertBrowserHostPageCommandAdmission } from '../commands/browser-host-page-command-admission'
 import { requireBrowserHostCommandResultLedger } from './browser-host-lease-records'
 import type {
   BrowserHostCommandResultIdentity,
@@ -28,9 +27,10 @@ import {
   type BrowserClientPageAuthority,
   type BrowserPageRetirement
 } from '../reconciliation/browser-host-page-placement'
-import type {
-  RuntimeBrowserClientPlacement,
-  RuntimeBrowserPlacement
+import {
+  sameRuntimeBrowserPlacement,
+  type RuntimeBrowserClientPlacement,
+  type RuntimeBrowserPlacement
 } from '#shared/browser/client-hosting/runtime-browser-placement'
 import { requireLiveBrowserClientPage } from '../reconciliation/browser-host-page-authority'
 import type { BrowserHostFenceReason } from './browser-host-lease-fence'
@@ -106,19 +106,7 @@ export class BrowserHostLeaseRegistry {
       leasesByKey: this.leasesByKey,
       reconnects: this.controllers.reconnects,
       generations: this.generations,
-      retireDetachedClose: (state, id, gen) => {
-        const p = this.pagePlacements.getPlacement(id)
-        if (
-          p?.kind === 'client' &&
-          p.browserHostClientId === state.lease.browserHostClientId &&
-          p.browserHostGeneration === state.lease.browserHostGeneration &&
-          p.pageHostGeneration === gen
-        ) {
-          this.completePageRetirement(this.beginPageRetirement(id, p))
-        } else {
-          state.commandLedger?.retirePage(id, gen)
-        }
-      },
+      retirePage: (id) => this.retirePlacedPage(id, this.getPlacement(id)),
       observeInventory: this.controllers.observeInventory(onReconciled),
       fenceLease: (state) => this.fenceLease(state, 'replaced')
     })
@@ -283,58 +271,53 @@ export class BrowserHostLeaseRegistry {
     return issueBrowserHostClientPageCommand(authority, command, this.leasesByKey)
   }
 
-  closeClientPage(authority: BrowserClientPageAuthority, pairedDeviceId?: string) {
-    const placement = this.pagePlacements.requireClientPage(authority)
-    const { state, hasClientId } = findBrowserHostLeaseStateByGeneration(
+  /** Queues the close for a computer that is away; false leaves the page to the live close. */
+  queueAwayPageClose(browserPageId: string, expected: RuntimeBrowserClientPlacement): boolean {
+    const { state } = findBrowserHostLeaseStateByGeneration(
       this.leasesByKey,
-      authority.browserHostClientId,
-      authority.browserHostGeneration
+      expected.browserHostClientId,
+      expected.browserHostGeneration
     )
-    if (!state || (pairedDeviceId !== undefined && state.lease.pairedDeviceId !== pairedDeviceId)) {
-      throw new Error(
-        !state && !hasClientId ? 'browser_host_lease_required' : 'browser_host_lease_stale'
-      )
+    const placement = this.getPlacement(browserPageId)
+    const ledger =
+      state?.status === 'reconnecting' && state.lease.pageReconciliationProtocolVersion === 1
+        ? state.commandLedger
+        : undefined
+    if (!ledger || !placement || !sameRuntimeBrowserPlacement(placement, expected)) {
+      return false
     }
-    const ledger = state.commandLedger
-    if (!ledger) {
-      throw new Error('browser_host_command_protocol_required')
-    }
-    const { browserPageId: id, ...targetAuthority } = authority
-    const command: BrowserClientHostCommandEvent['command'] = { type: 'closePage', targetAuthority }
-    assertBrowserHostPageCommandAdmission(state.lease, command, (k) =>
-      state.executionHostGrants.require(k)
-    )
-    const detached = state.status !== 'active'
-    const { pageHostGeneration } = authority
+    const { kind: _kind, ...identity } = expected
+    const { authorityRuntimeId, authorityEpoch } = this
+    const targetAuthority = { authorityRuntimeId, authorityEpoch, ...identity }
+    const { pageHostGeneration } = expected
     const result =
-      ledger.terminalCloseResult(id, pageHostGeneration) ??
-      ledger.issue({ browserPageId: id, pageHostGeneration, command, allowDetached: detached })
-        .result
-    const done = result.then((settled) => {
-      if (settled.status === 'failed') {
-        if (!detached) {
-          throw new Error(settled.errorCode)
+      ledger.issuedCloseResult(browserPageId, pageHostGeneration) ??
+      ledger.issue({
+        browserPageId,
+        pageHostGeneration,
+        command: { type: 'closePage', targetAuthority },
+        allowDetached: true
+      }).result
+    // The fence releases the placement when the computer never answers.
+    void result.then(
+      (settled) => {
+        if (settled.status === 'failed') {
+          console.warn('[browser-host-lease] detached client page close failed:', {
+            browserPageId,
+            errorCode: settled.errorCode
+          })
         }
-        console.warn('[browser-host-lease] detached client page close failed:', {
-          browserPageId: id,
-          errorCode: settled.errorCode
-        })
-      }
-      const current = detached
-        ? this.pagePlacements.getPlacement(id)
-        : this.requireClientPage(authority)
-      if (detached && current !== placement) {
-        return
-      }
-      if (!this.completePageRetirement(this.beginPageRetirement(id, current!)) && !detached) {
-        throw new Error('browser_page_placement_stale')
-      }
-    })
-    if (!detached) {
-      return done
+        this.retirePlacedPage(browserPageId, placement)
+      },
+      () => undefined
+    )
+    return true
+  }
+
+  private retirePlacedPage(id: string, placement: RuntimeBrowserPlacement | undefined): void {
+    if (placement && this.getPlacement(id) === placement) {
+      this.completePageRetirement(this.beginPageRetirement(id, placement))
     }
-    void done.catch(() => undefined)
-    return null
   }
 
   settleClientPageCommand(

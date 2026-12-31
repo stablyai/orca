@@ -99,8 +99,7 @@ export class BrowserHostCommandLedger {
     if (this.closed) {
       throw new Error('browser_host_command_ledger_closed')
     }
-    const detached = input.allowDetached === true && input.command.type === 'closePage'
-    if (!this.delivery && !detached) {
+    if (!this.delivery && !input.allowDetached) {
       throw new Error('browser_host_command_delivery_required')
     }
     if (this.outstandingCommands >= this.maxOutstandingCommands) {
@@ -141,12 +140,12 @@ export class BrowserHostCommandLedger {
     page.outstanding += 1
     this.outstandingCommands += 1
     onAdmitted?.()
-    if (detached) {
+    if (!this.delivery) {
       record.detached = true
       return { event, result: record.result }
     }
     try {
-      this.delivery!(event)
+      this.delivery(event)
     } catch {
       this.close()
       throw new Error('browser_host_command_delivery_failed')
@@ -154,32 +153,18 @@ export class BrowserHostCommandLedger {
     return { event, result: record.result }
   }
 
-  terminalCloseResult(browserPageId: string, pageHostGeneration: number) {
+  issuedCloseResult(browserPageId: string, generation: number) {
     const page = this.pages.get(browserPageId)
-    if (!page || page.generation !== pageHostGeneration || !page.terminalCommandIssued) {
-      return undefined
-    }
-    for (const r of page.records.values()) {
-      if (r.event.command.type === 'closePage' && r.settled?.status !== 'failed') {
-        return r.result
-      }
-    }
-    return page.activeCapacityReleased
-      ? Promise.resolve({ status: 'completed' as const })
+    return page?.generation === generation && page.terminalCommandIssued
+      ? page.records.get(page.nextIssueSequence - 1)?.result
       : undefined
   }
 
-  pendingDetachedCloses() {
-    const pending: { browserPageId: string; pageHostGeneration: number }[] = []
-    for (const [browserPageId, page] of this.pages) {
-      for (const r of page.records.values()) {
-        if (r.detached && !r.settled && r.event.command.type === 'closePage') {
-          pending.push({ browserPageId, pageHostGeneration: page.generation })
-          break
-        }
-      }
-    }
-    return pending
+  undeliveredCloses(): BrowserClientHostCommandEvent[] {
+    return [...this.pages.values()].flatMap((page) => {
+      const last = page.records.get(page.nextIssueSequence - 1)
+      return last?.detached && !last.settled ? [last.event] : []
+    })
   }
 
   isReconciliationResult(params: BrowserHostCommandResultParams): boolean {

@@ -4,7 +4,7 @@ import {
   sameRuntimeBrowserPlacement,
   type RuntimeBrowserPlacement
 } from '#shared/browser/client-hosting/runtime-browser-placement'
-import { startCloseRuntimeBrowserClientPage } from './runtime-browser-client-page-creation'
+import { closeRuntimeBrowserClientPage } from './runtime-browser-client-page-creation'
 import type { RuntimeBrowserClientPage } from './runtime-browser-page-registry'
 import type { RuntimeBrowserCommandHost } from '../commands/browser-command-contracts'
 import { resolveBrowserPageReference } from '../tabs/browser-page-alias'
@@ -50,16 +50,22 @@ export async function retireRuntimeBrowserClientPage(
     clientPage.placement
   )
   // Retained tabs outlive placements; requiring an absent host would make them impossible to dismiss.
-  if (!initializing && authority.getPlacement(clientPage.browserPageId)) {
-    const pending = startCloseRuntimeBrowserClientPage(authority, clientPage)
-    if (pending) {
-      await pending
-    }
-  }
+  const hadPlacement = Boolean(!initializing && authority.getPlacement(clientPage.browserPageId))
   if (
-    !host.getRuntimeBrowserPageRegistry().retirePage(clientPage.browserPageId, clientPage.placement)
+    hadPlacement &&
+    !authority.queueAwayPageClose(clientPage.browserPageId, clientPage.placement)
   ) {
-    throw new Error('browser_page_placement_stale')
+    await closeRuntimeBrowserClientPage(authority, {
+      browserPageId: clientPage.browserPageId,
+      placement: clientPage.placement
+    })
+  }
+  const pages = host.getRuntimeBrowserPageRegistry()
+  if (!pages.retirePage(clientPage.browserPageId, clientPage.placement)) {
+    if (!hadPlacement || pages.getPage(clientPage.browserPageId)) {
+      throw new Error('browser_page_placement_stale')
+    }
+    return { closed: true }
   }
   if (host.retireRuntimeOwnedBrowserSessionTab) {
     host.retireRuntimeOwnedBrowserSessionTab(clientPage.workspaceId, clientPage.browserPageId)

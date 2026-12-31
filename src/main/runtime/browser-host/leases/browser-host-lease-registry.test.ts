@@ -650,9 +650,101 @@ describe('BrowserHostLeaseRegistry detached close during reconnect grace', () =>
       closeCountBeforeDrop
     )
 
-    await inFlightClose.catch(() => undefined)
+    // The first close must also report closed once the page's saved row is already gone for this same placement.
+    await expect(inFlightClose).resolves.toEqual({ closed: true })
     await Promise.resolve()
     expect(registry.getPlacement('page-a')).toBeUndefined()
+
+    // A stale handle must still fail if a newer placement now owns the page id.
+    const newerPage = await createPublishedPage(
+      registry,
+      pages,
+      restored.lease,
+      'page-a',
+      syncSaved
+    )
+    expect(newerPage.placement.pageHostGeneration).not.toBe(pageA.placement.pageHostGeneration)
+    await expect(retireRuntimeBrowserClientPage(host, pageA)).rejects.toThrow(
+      'browser_page_placement_stale'
+    )
+    expect(pages.getPage('page-a')).toEqual(newerPage)
+
+    detachA2()
+    restored.release()
+  })
+
+  it('never retires a newer page when a late close answer for an older placement settles', async () => {
+    const registry = makeRegistry(15_000)
+    const pages = new RuntimeBrowserPageRegistry()
+    const { host, syncSaved } = createCloseHarness(registry, pages)
+
+    const grantA = registry.attach(
+      attachInput({ pairedDeviceId: 'device-a', connectionId: 'conn-a-1' })
+    )
+    const detachA1 = registry.attachCommandDelivery(grantA.lease, (event) => {
+      queueMicrotask(() => settleCommand(registry, grantA.lease, event))
+    })
+    const oldPage = await createPublishedPage(registry, pages, grantA.lease, 'page-a', syncSaved)
+
+    detachA1()
+    grantA.disconnect()
+    await expect(retireRuntimeBrowserClientPage(host, oldPage)).resolves.toEqual({ closed: true })
+
+    const restored = registry.attach(
+      attachInput({
+        pairedDeviceId: 'device-a',
+        connectionId: 'conn-a-2',
+        pageInventory: [
+          {
+            authorityRuntimeId: registry.authorityRuntimeId,
+            authorityEpoch: registry.authorityEpoch,
+            browserHostClientId: grantA.lease.browserHostClientId,
+            browserHostGeneration: grantA.lease.browserHostGeneration,
+            pageHostGeneration: oldPage.placement.pageHostGeneration,
+            browserPageId: 'page-a',
+            browserProfileId: 'default',
+            executionHostKey: 'native:runtime-owner:1',
+            workspaceId: 'ws-1',
+            state: 'active',
+            currentUrl: 'https://example.test/page-a'
+          }
+        ]
+      })
+    )
+
+    let replayedClose: BrowserClientHostCommandEvent | undefined
+    const detachA2 = registry.attachCommandDelivery(restored.lease, (event) => {
+      if (event.command.type === 'closePage') {
+        replayedClose = event
+        return
+      }
+      queueMicrotask(() => settleCommand(registry, restored.lease, event))
+    })
+    expect(replayedClose).toBeDefined()
+
+    // Settle the old close synchronously, then immediately retire the old placement and create a newer placement
+    // for the same page id before the detached close's microtask continuation runs.
+    settleCommand(registry, restored.lease, replayedClose!)
+    const oldRetirement = registry.beginPageRetirement('page-a', registry.getPlacement('page-a')!)
+    expect(registry.completePageRetirement(oldRetirement)).toBe(true)
+
+    const newerPage = await createPublishedPage(
+      registry,
+      pages,
+      restored.lease,
+      'page-a',
+      syncSaved
+    )
+    expect(newerPage.placement.pageHostGeneration).toBeGreaterThan(
+      oldPage.placement.pageHostGeneration
+    )
+
+    // Flush microtasks so the old close's .then handler runs; the newer placement and grant must survive.
+    await Promise.resolve()
+    await Promise.resolve()
+    expect(registry.getPlacement('page-a')).toEqual(newerPage.placement)
+    expect(registry.getClientPageExecutionHostKey('page-a')).toBe('native:runtime-owner:1')
+    expect(pages.getPage('page-a')).toEqual(newerPage)
 
     detachA2()
     restored.release()
