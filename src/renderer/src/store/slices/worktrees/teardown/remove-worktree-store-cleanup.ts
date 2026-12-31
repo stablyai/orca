@@ -21,7 +21,8 @@ import {
   type ConfirmedUnsavedDiscards
 } from './removed-workspace-unsaved-files'
 import { dropKeptLateEdits } from '../../editor/buffers/editor-buffer-kept'
-import type { AppStoreSet } from '../../../types'
+import type { WorktreeKeyedField } from './per-worktree-state-maps'
+import type { AppState, AppStoreSet } from '../../../types'
 
 /** Clears worktree-owned renderer state after successful removal so a reused identity cannot inherit stale preferences. */
 export function applyRemoveWorktreeSuccessState(
@@ -134,6 +135,8 @@ export function applyRemoveWorktreeSuccessState(
         : s.activeWorkspaceExecutionHostId,
       // Why: closeBrowserTab records a Cmd+Shift+T undo snapshot, but a deleted worktree's tabs can't be restored; purge it.
       recentlyClosedBrowserTabsByWorktree: omitByWorktree(s.recentlyClosedBrowserTabsByWorktree),
+      rightSidebarTabByWorktree: omitByWorktree(s.rightSidebarTabByWorktree),
+      recentlyClosedChatTabsByWorktree: omitByWorktree(s.recentlyClosedChatTabsByWorktree),
       rightSidebarExplorerViewByWorktree: omitByWorktree(s.rightSidebarExplorerViewByWorktree),
       pendingReconnectTabByWorktree: omitByWorktree(s.pendingReconnectTabByWorktree),
       editorDrafts: omitByFileId(s.editorDrafts),
@@ -183,6 +186,6 @@ export function applyRemoveWorktreeSuccessState(
       // Provider-session events can reinsert worktree-scoped sleep records after terminal shutdown while teardown awaits (#24784).
       ...omitSleepingAgentSessionsForWorktrees(s, new Set(worktreeIds)),
       sortEpoch: s.sortEpoch + 1
-    }
+    } satisfies Partial<AppState> & Record<WorktreeKeyedField, unknown>
   })
 }

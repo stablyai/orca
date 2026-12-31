@@ -55,9 +55,16 @@ export async function atLatestTurnEnd(
   )
 }
 
-export type WorkerRecovery = { otherReports: string[]; current: () => boolean }
+export type HandoffRecovery = {
+  otherReports: string[]
+  current: () => boolean
+  /** Previously answered handoffs whose end was superseded. */
+  answered?: string[]
+  /** Left open over a day ago: settled without asking their senders to redo the work. */
+  old?: string[]
+}
 
-/** End answered handoffs, settle the turn's own requests, then check workers displaced by a later turn. */
+/** End answered handoffs, settle the turn's own requests, then recover displaced handoffs. */
 export async function finishBotHandoffs(
   db: OrchestrationDb,
   botId: string,
@@ -79,7 +86,7 @@ export async function finishBotHandoffs(
     turnMailIds: ReadonlySet<string>
     inheritsRuns: boolean
   },
-  settle: (ids: readonly string[], recovery?: WorkerRecovery) => Promise<'stale' | void>
+  settle: (ids: readonly string[], recovery?: HandoffRecovery) => Promise<'stale' | void>
 ): Promise<void> {
   // Only handoffs answered and not yet closed: a later turn on the same acting turn stops here.
   const closing = requestIds.filter((id) => {
@@ -89,10 +96,6 @@ export async function finishBotHandoffs(
     const end = db.botRequestOutcomes.getBotRequestOutcomeEnd(id)
     return end?.endedAt === null && (end.outcome === 'answered' || end.outcome === 'posted')
   })
-  if (closing.length === 0 && workerReports.length === 0) {
-    await settle(requestIds)
-    return
-  }
   const own = [...turnMailIds, ...requestIds]
   const ignore = JSON.stringify(own)
   const handles = chatHandles(sessionId)
@@ -120,15 +123,12 @@ export async function finishBotHandoffs(
           parentId: id
         })
       ) {
-        db.botRequestOutcomes.recordBotHandoffEnded(id)
+        db.botRequestOutcomes.recordBotHandoffsEnded([id])
       }
     }
   }
   // Never delay this turn's own requests on the reader or on a second journal read.
   await settle(requestIds)
-  if (workerReports.length === 0) {
-    return
-  }
   try {
     // A cold reader often spans unrelated writes. Allow up to three quick rechecks on the warm thread.
     for (let attempt = 0; attempt < 4; attempt++) {
@@ -142,8 +142,15 @@ export async function finishBotHandoffs(
       if (!result) {
         return
       }
-      const ids = result.ids.filter((id) => !requestIds.includes(id))
-      if (ids.length === 0) {
+      const ids = result.ids.filter((id) => !own.includes(id))
+      const answered = result.answered?.filter((id) => !own.includes(id))
+      if (ids.length === 0 && !answered?.length) {
+        return
+      }
+      if (
+        workerReports.length === 0 &&
+        hasPendingFollowUpMail(db, sessionMailboxes(db, handles), own)
+      ) {
         return
       }
       const exclude = JSON.stringify([...own, ...result.otherReports])
@@ -155,13 +162,18 @@ export async function finishBotHandoffs(
       const current = () => version(exclude) === before
       if (
         after === before &&
-        (await settle(ids, { otherReports: result.otherReports, current })) !== 'stale'
+        (await settle(ids, {
+          answered,
+          old: result.old,
+          otherReports: result.otherReports,
+          current
+        })) !== 'stale'
       ) {
         return
       }
     }
-    console.warn('[bots] handoff changed while checking worker reports', turnId)
+    console.warn('[bots] handoff changed during recovery', turnId)
   } catch (error) {
-    console.warn('[bots] could not check reported handoffs', turnId, error)
+    console.warn('[bots] could not recover handoffs', turnId, error)
   }
 }

@@ -3,7 +3,7 @@
 import { botCodedText } from '#shared/bots/core/bot-failure-copy'
 import { useMemo } from 'react'
 import { LoaderCircle, RefreshCw, Settings, Eye } from 'lucide-react'
-import { useTranslate } from '@/i18n/use-translate'
+import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { AgentWorkingSpinner } from '@/components/agent/status/AgentWorkingSpinner'
 import type { Bot } from '#shared/bot-types'
 import { botLookAround, type UpNextState } from '#shared/bots/look-around/bot-look-around'
@@ -55,6 +55,7 @@ export function LookAroundRow({
   folded: boolean
 }): React.JSX.Element | null {
   const t = useTranslate()
+  const intlLocale = useIntlLocale()
   const setting = botLookAround(bot)
   const { looking, lookNowClicked } = useLooking(bot, state ?? NOT_LOOKED)
   // Its last look stopped on the usage limit: the stop says so in place of Failed.
@@ -69,7 +70,7 @@ export function LookAroundRow({
         ? {
             kind: 'alert',
             label: t('bots.upcoming.stopped', 'Stopped'),
-            reason: usageLimitStopTip(t, stop)
+            reason: usageLimitStopTip(t, stop, intlLocale)
           }
         : state?.error && !state.running
           ? {

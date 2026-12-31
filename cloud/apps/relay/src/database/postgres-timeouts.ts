@@ -4,28 +4,30 @@ const POSTGRES_STATEMENT_TIMEOUT_MS = 5_000
 // Allow routine 5–7s VM stalls to deliver already-timed replies; shorter read deadlines would destroy otherwise healthy clients (connect-burst RCA).
 const POSTGRES_READ_TIMEOUT_MARGIN_MS = 10_000
 
-export function relayPostgresStatementTimeoutMs(env: NodeJS.ProcessEnv = process.env): number {
-  const configured = env.ORCA_RELAY_POSTGRES_STATEMENT_TIMEOUT_MS
+function positiveMs(configured: string | undefined, fallback: number, errorCode: string): number {
   if (configured === undefined || configured === '') {
-    return POSTGRES_STATEMENT_TIMEOUT_MS
+    return fallback
   }
   const milliseconds = Number(configured)
-  // 0 is PostgreSQL's "no timeout"; refusing it keeps the deadline this exists
-  // to enforce from being disabled by a typo in an environment variable.
   if (!Number.isInteger(milliseconds) || milliseconds < 1) {
-    throw new Error('invalid_statement_timeout')
+    throw new Error(errorCode)
   }
   return milliseconds
 }
 
+export function relayPostgresStatementTimeoutMs(env: NodeJS.ProcessEnv = process.env): number {
+  // 0 is PostgreSQL's "no timeout"; refusing it keeps a typo from disabling the deadline.
+  return positiveMs(
+    env.ORCA_RELAY_POSTGRES_STATEMENT_TIMEOUT_MS,
+    POSTGRES_STATEMENT_TIMEOUT_MS,
+    'invalid_statement_timeout'
+  )
+}
+
 export function relayPostgresReadTimeoutMarginMs(env: NodeJS.ProcessEnv = process.env): number {
-  const configured = env.ORCA_RELAY_POSTGRES_READ_TIMEOUT_MARGIN_MS
-  if (configured === undefined || configured === '') {
-    return POSTGRES_READ_TIMEOUT_MARGIN_MS
-  }
-  const milliseconds = Number(configured)
-  if (!Number.isInteger(milliseconds) || milliseconds < 1) {
-    throw new Error('invalid_read_timeout_margin')
-  }
-  return milliseconds
+  return positiveMs(
+    env.ORCA_RELAY_POSTGRES_READ_TIMEOUT_MARGIN_MS,
+    POSTGRES_READ_TIMEOUT_MARGIN_MS,
+    'invalid_read_timeout_margin'
+  )
 }

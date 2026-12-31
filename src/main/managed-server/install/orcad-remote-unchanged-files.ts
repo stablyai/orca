@@ -35,7 +35,7 @@ const MAX_BATCH_FILES = 16
 type BundleFile = { path: string; size: number; executable: boolean }
 
 /** `sizes` by path; only a filter, since the copies themselves are hashed. */
-export type InstalledSlot = { name: string; sizes: ReadonlyMap<string, number> }
+type InstalledSlot = { name: string; sizes: ReadonlyMap<string, number> }
 
 /** Appended to the stage command, so a host without another slot costs no extra round trip. */
 export function listNewestOtherSlotStatement(slotDir: string): string {
@@ -77,7 +77,7 @@ export function parseNewestOtherSlot(output: string): InstalledSlot | null {
  * Reads a line of folders, one batch of paths per line, then a blank line; ending stdin stops after the current batch.
  * Hashes the finished copy, not its source, so a slot that changes or disappears midway cannot pass.
  */
-export function copyAndHashCommand(sourceDir: string, stageDir: string): string {
+function copyAndHashCommand(sourceDir: string, stageDir: string): string {
   return [
     `src=${quotePosixShell(sourceDir)}; stage=${quotePosixShell(stageDir)}; batches=; stop=;`,
     'IFS= read -r folders; while IFS= read -r batch && [ -n "$batch" ]; do batches="$batches$batch|"; done;',
@@ -95,7 +95,7 @@ export function copyAndHashCommand(sourceDir: string, stageDir: string): string 
 }
 
 /** Input for the command above. Largest first; small batches keep the wait short once the parallel upload has finished. */
-export function copyBatches(files: readonly BundleFile[]): string {
+function copyBatches(files: readonly BundleFile[]): string {
   const batches: string[][] = []
   let bytes = Infinity
   for (const { path, size } of files.toSorted((a, b) => b.size - a.size)) {
@@ -111,7 +111,7 @@ export function copyBatches(files: readonly BundleFile[]): string {
 }
 
 /** Paths whose copy has the bundle's exact bytes and the execute bit a full upload would give it. */
-export function verifiedCopies(
+function verifiedCopies(
   output: string,
   expected: readonly (BundleFile & { sha256: string })[]
 ): Set<string> {
