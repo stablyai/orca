@@ -164,6 +164,7 @@ export function createReportContinuationRig() {
           return () => paneListeners.delete(listener)
         },
         replyFill: () => liveFill,
+        slackNotice: recovery.slackNotice,
         actsForOf: () => 'owner',
         promptsAudience: () => true
       })
@@ -302,6 +303,7 @@ export function createReportContinuationRig() {
   }
 
   return {
+    statusChanged: () => recovery.statusChanged(SESSION_ID),
     recover: () => recovery.boot(),
     journalDb: backing.journalDb,
     admitMessage,
