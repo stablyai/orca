@@ -28,6 +28,7 @@ const RUNS_VIEWPORT_INITIAL_RECT = { width: 1024, height: 600 }
 
 export function AutomationRunsTable({
   entries,
+  scrollLeftRef,
   hasLoadedRuns,
   loading,
   hasMore,
@@ -36,6 +37,8 @@ export function AutomationRunsTable({
   worktreeForRun
 }: {
   entries: readonly AutomationRunsDashboardEntry[]
+  /** Sideways position, kept by the page across the remount a filter change causes. */
+  scrollLeftRef: React.RefObject<number>
   hasLoadedRuns: boolean
   loading: boolean
   hasMore: boolean
@@ -63,6 +66,11 @@ export function AutomationRunsTable({
     loadMoreRequestedRef.current = true
     onLoadMore()
   }
+  useLayoutEffect(() => {
+    if (scrollRef.current) {
+      scrollRef.current.scrollLeft = scrollLeftRef.current
+    }
+  }, [scrollLeftRef])
   const hasEntries = entries.length > 0
   useLayoutEffect(() => {
     const rows = rowsRef.current
@@ -123,9 +131,11 @@ export function AutomationRunsTable({
         ref={scrollRef}
         className="scrollbar-sleek flex min-h-0 flex-1 flex-col overflow-auto"
         onScroll={(event) => {
-          const { clientHeight, scrollHeight, scrollTop } = event.currentTarget
+          const { clientHeight, scrollHeight, scrollLeft, scrollTop } = event.currentTarget
+          scrollLeftRef.current = scrollLeft
           const nearEnd = scrollHeight - scrollTop - clientHeight < RUN_ROW_HEIGHT_PX * 10
-          if (nearEnd) {
+          // Why: restoring the sideways position also fires a scroll, which must not load history.
+          if (scrollTop > 0 && nearEnd) {
             requestMore()
           }
         }}

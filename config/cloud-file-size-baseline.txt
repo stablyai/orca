@@ -3,5 +3,4 @@
 # Prune after a fix: pnpm check:ratchets cloud-file-size --prune
 762 cloud/apps/relay-edge/src/splice-relay.ts
 635 cloud/apps/relay/src/assignment/assignment-store.ts
-726 cloud/apps/relay/src/assignment/reserve-placement/reserve-assignment.ts
 820 cloud/apps/relay/src/credentials/credential-store.ts
