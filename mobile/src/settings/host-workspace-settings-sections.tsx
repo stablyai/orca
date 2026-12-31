@@ -5,11 +5,8 @@ import { ConfirmModal } from '../components/sheets/ConfirmModal'
 import { PickerModal, type PickerOption } from '../components/sheets/PickerModal'
 import { TextInputModal } from '../components/sheets/TextInputModal'
 import type { Translate } from '../i18n/mobile-i18n'
-import {
-  getBranchPrefixIssue,
-  normalizeBranchPrefix
-} from '../../../src/shared/git/branches/branch-prefix'
-import type { HostOwnedSettings } from '../../../src/shared/settings/host-owned-settings'
+import { getBranchPrefixIssue, normalizeBranchPrefix } from '#shared/git/branches/branch-prefix'
+import type { HostOwnedSettings } from '#shared/settings/host-owned-settings'
 import { SettingsNote, SettingsSection } from './settings-screen-frame'
 import type { HostChatSettingKey, HostChatSettings } from './host-chat-settings-model'
 
