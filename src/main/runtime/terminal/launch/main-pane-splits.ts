@@ -29,9 +29,9 @@ import type { TerminalWorkspaceLaunchScope } from '../../orchestration/terminal-
 // Allows a cold macOS lsof; past it the split starts in its fallback cwd.
 const SPLIT_CWD_LOOKUP_MS = 1000
 
-export type SplitPaneSource = { worktreeId: string; tabId: string; leafId: string }
+type SplitPaneSource = { worktreeId: string; tabId: string; leafId: string }
 
-export type SplitPaneInMainOptions = Pick<TerminalCreateOptions, 'terminalImageViewerSupported'> & {
+type SplitPaneInMainOptions = Pick<TerminalCreateOptions, 'terminalImageViewerSupported'> & {
   direction: 'horizontal' | 'vertical'
   /** The caller's id for the new pane; main refuses one another pane holds. */
   newLeafId?: string
@@ -53,7 +53,7 @@ export type SplitPaneInMainOptions = Pick<TerminalCreateOptions, 'terminalImageV
   preAllocatedHandle?: string
 }
 
-export type MainPaneSplitsHost = {
+type MainPaneSplitsHost = {
   getPtyController(): RuntimePtyController | null
   getStore(): RuntimeStore | null
   resolveLaunchScope: ResolveTerminalLaunchScope

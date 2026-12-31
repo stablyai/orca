@@ -22,7 +22,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import {
   filterAvailableTaskProviders,
   normalizeVisibleTaskProviders
-} from '../../../../src/shared/work-items/task-providers'
+} from '#shared/work-items/task-providers'
 
 import { translate } from '../../i18n/mobile-i18n'
 import { EMPTY_GITHUB_PROJECT_SETTINGS } from '../task-list/mobile-tasks-options'
