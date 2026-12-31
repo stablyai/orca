@@ -32,7 +32,11 @@ import type { SessionOptionsSurface } from '#shared/native-chat/input/native-cha
 import type { NativeChatLaunchToolbar } from '../native-chat/composer/native-chat-composer-types'
 import type { AgentPickerEntry } from '#shared/agent-launch/picker/agent-launch-picker'
 import { terminalPendingLabel } from '@/lib/agent-session/launch/new-tab/new-tab-agent-menu-model'
-import { runLaunchPromptWhenReady, type LaunchPromptReadiness } from './launch-prompt-send-gate'
+import {
+  runLaunchPromptWhenReady,
+  createEmptyLaunchPromptSubmit,
+  type LaunchPromptReadiness
+} from './launch-prompt-send-gate'
 
 const NO_OPTIONS_SURFACE: SessionOptionsSurface = {
   getSnapshot: () => [],
@@ -47,6 +51,13 @@ const NO_COMMAND_CAUSES = {
   sending: false,
   retry: false
 } as const
+
+function launchPromptRefusalNotice(t: ReturnType<typeof useTranslate>): string {
+  return t(
+    'components.native-chat.composer.sendTemporarilyBlocked',
+    "Can't send right now — wait for the current action to finish"
+  )
+}
 
 /** One prompt per agent and workspace owner, kept while the panel closes and reopens. */
 export function agentLaunchPromptScopeKey(entry: AgentPickerEntry): string {
@@ -103,6 +114,7 @@ export function LaunchPromptComposer({
   placeholder: string
   toolbar?: NativeChatLaunchToolbar
 }): React.JSX.Element {
+  const t = useTranslate()
   const ownerEnvironmentId = useAppStoreFields(workspaceOwnerKeys, (state) =>
     runtimeEnvironmentIdOrLocalUnlessTwin(state, worktreeId)
   )
@@ -281,19 +293,17 @@ export function LaunchPromptComposer({
   )
   const launchPrompt = useMemo(
     () => ({
-      onEmptySubmit: () => {
-        if (disabled || uploading) {
-          return
-        }
-        const submitted = readNativeChatComposerDraft(scopeKey)
-        if (captureLaunch()('', []) !== false) {
-          clearNativeChatComposerDraftIfUnchanged(scopeKey, submitted)
-        }
-      },
+      onEmptySubmit: createEmptyLaunchPromptSubmit(
+        Boolean(disabled || uploading),
+        captureLaunch,
+        () => readNativeChatComposerDraft(scopeKey),
+        (submitted) => clearNativeChatComposerDraftIfUnchanged(scopeKey, submitted),
+        () => transport.onError(launchPromptRefusalNotice(t))
+      ),
       placeholder,
       ...(toolbar ? { toolbar } : {})
     }),
-    [disabled, uploading, captureLaunch, placeholder, scopeKey, toolbar]
+    [disabled, uploading, captureLaunch, placeholder, scopeKey, toolbar, transport, t]
   )
   return (
     <NativeChatComposer

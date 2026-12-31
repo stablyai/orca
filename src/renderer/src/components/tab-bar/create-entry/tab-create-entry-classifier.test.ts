@@ -1,5 +1,8 @@
 import { describe, expect, it, vi } from 'vitest'
-import { runLaunchPromptWhenReady } from '../../agent/launch-prompt-send-gate'
+import {
+  runLaunchPromptWhenReady,
+  createEmptyLaunchPromptSubmit
+} from '../../agent/launch-prompt-send-gate'
 import type { RuntimeFileListState } from '../../file-actions/quick-open/quick-open-file-list'
 import { classifyTabEntryQuery, getTabEntryOptions } from './tab-create-entry-classifier'
 import { ensureListedDomainParserLoaded } from './tab-create-entry-url-classification'
@@ -158,6 +161,25 @@ it('refuses pending composer Send before uploading attachments', () => {
   expect(
     runLaunchPromptWhenReady({ readLaunchReadiness: () => ({ ready: true }) }, upload, onRefused)
   ).toBe('uploaded')
+})
+
+it('reports empty-submit refusals and retains the draft after the host surface settles', () => {
+  const launch = vi.fn(() => true)
+  const clearDraft = vi.fn()
+  const reportRefusal = vi.fn()
+  createEmptyLaunchPromptSubmit(
+    false,
+    () =>
+      Object.assign(launch, {
+        readLaunchReadiness: () => ({ ready: false as const, reason: 'refused' as const })
+      }),
+    () => 'draft',
+    clearDraft,
+    reportRefusal
+  )()
+  expect(launch).not.toHaveBeenCalled()
+  expect(clearDraft).not.toHaveBeenCalled()
+  expect(reportRefusal).toHaveBeenCalledOnce()
 })
 
 it('keeps custom explicit surface options launchable while the host default is pending', () => {
