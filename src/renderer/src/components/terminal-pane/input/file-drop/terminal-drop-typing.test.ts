@@ -230,7 +230,7 @@ it('pastes overlapping screenshots, but never into a draft typed during the uplo
   })
   vi.stubGlobal('api', { ui: { readClipboardPasteContent, saveClipboardImageAsTempFile } })
   const context = {
-    managerRef: { current: { getPanes: () => [pane], getActivePane: () => pane } },
+    managerRef: { current: { getPanes: () => [pane] } },
     paneTransportsRef: { current: new Map([[pane.id, transport]]) },
     tabId: TAB_ID,
     worktreeId: 'wt-1',

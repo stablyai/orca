@@ -1,6 +1,5 @@
 import type { ManagedPane } from '@/lib/pane-manager/pane-manager-types'
 import type { PaneManager } from '@/lib/pane-manager/pane-manager'
-import { focusPaneIfFocusUnclaimed } from '@/lib/pane-manager/pane-focus/pane-overlay-focus'
 import type { PtyTransport } from '../../pty-transport/pty-transport-types'
 import { requestNativeChatCoverPaste } from './native-chat-cover-paste'
 import { getConnectionId } from '@/lib/workspace/ownership/connection-context'
@@ -103,6 +102,8 @@ export const pasteTerminalPaneMenuClipboard = async (
   if (requestNativeChatCoverPaste(pane)) {
     return
   }
+  // Focus before the upload: the user may work elsewhere by the time it ends.
+  pane.terminal.focus()
   const { tabId, worktreeId, forceBracketedMultilineTextPaste, onPasteError } = context
   const connectionId = getConnectionId(worktreeId) ?? null
   const state = useAppStore.getState()
@@ -141,9 +142,5 @@ export const pasteTerminalPaneMenuClipboard = async (
   })
   if (result.status !== 'pasted') {
     requestNativePasteForUnreadWindowsClipboard(result, pane)
-    return
-  }
-  if (context.managerRef.current?.getActivePane()?.terminal === pane.terminal) {
-    focusPaneIfFocusUnclaimed(pane)
   }
 }
