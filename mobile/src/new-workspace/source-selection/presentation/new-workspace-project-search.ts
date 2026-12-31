@@ -1,10 +1,10 @@
-import type { Repo } from '../../../../../src/shared/repository/repo-types'
-import { getRepoExecutionHostId } from '../../../../../src/shared/execution-host/execution-host'
+import type { Repo } from '#shared/repository/repo-types'
+import { getRepoExecutionHostId } from '#shared/execution-host/execution-host'
 import {
   foldProjectHostText,
   matchProjectHostQuery,
   scoreProjectHostQuery
-} from '../../../../../src/shared/project-host-query'
+} from '#shared/project-host-query'
 import {
   newWorkspaceProjectOptionIdLookup,
   type NewWorkspaceProjectOption,

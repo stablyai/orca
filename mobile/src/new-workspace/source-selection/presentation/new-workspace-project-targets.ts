@@ -115,11 +115,6 @@ export function buildNewWorkspaceProjectOptions<TRepo extends WorkspaceRepo>(
   })
 }
 
-/** A same-host clone's own row, whose detail names its checkout. */
-export function isNewWorkspaceCheckoutOption(option: NewWorkspaceProjectOption<WorkspaceRepo>) {
-  return option.id === getCheckoutOptionId(option.repo)
-}
-
 /** The picker row for the picked repo: its own checkout row when it has one, else its project's. */
 /** getSelectedNewWorkspaceProjectOption's id for many repos, without scanning the options per repo. */
 export function newWorkspaceProjectOptionIdLookup(
