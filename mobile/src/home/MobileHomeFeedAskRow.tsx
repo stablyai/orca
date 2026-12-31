@@ -21,6 +21,8 @@ import { homeListStylesSheet } from './home-list-styles'
 export const MobileHomeFeedAskRow = memo(function MobileHomeFeedAskRow(props: {
   leading: ReactNode
   title: string
+  /** Its workspace or project, when the title alone doesn't tell it from another row. */
+  detail?: string | null
   /** Named when another row has the same title. */
   computer: HostProfile | null
   ask: string
@@ -40,7 +42,7 @@ export const MobileHomeFeedAskRow = memo(function MobileHomeFeedAskRow(props: {
   const list = useThemedStyles(homeListStylesSheet)
   const { agent, handlers } = props
   const computer = useHostDisplay(props.computer).title
-  const ask = props.computer ? `${computer} · ${props.ask}` : props.ask
+  const ask = [props.detail, props.computer && computer, props.ask].filter(Boolean).join(' · ')
   const more = props.more > 0 ? `+${props.more}` : null
   const swipe = agent && handlers ? agentRowSwipeActions(agent, handlers, colors, t) : {}
   const longPress =
