@@ -47,7 +47,7 @@ import {
 import { emitRepoAdded } from './repo-added-telemetry'
 import { notifyReposChanged } from '../../runtime/events/repos-changed-notification'
 import { runWithResolvedClonePathLock } from '../../git/repositories/cloning/clone-path-lock'
-import { onHostShutdown } from '../../host/host-shutdown-state'
+import { isHostShuttingDown, onHostShutdown } from '../../host/host-shutdown-state'
 import { emitCloneProgressFromText } from './repo-clone-progress'
 import { resolveClonedFolderConversion } from '../../workspaces/catalog/folder-repo-git-conversion'
 import { findExtraFolderWorkspaceIds } from '../../workspaces/catalog/folder-workspace-meta-presence'
@@ -107,6 +107,10 @@ export function registerRepoCloneHandlers(
     // Register before the first await so Cancel can abort at any pre-spawn point.
     const pendingController = new AbortController()
     addPendingDesktopCloneController(pendingController)
+    // This handler loads on first use, so its shutdown listener may have run already.
+    if (process.platform !== 'win32' && isHostShuttingDown()) {
+      pendingController.abort()
+    }
     let savedPathKeys: string[] = []
     const add = startProjectAdd()
     const findSaved = (kind?: 'git'): Repo | undefined => findLocalSaved(savedPathKeys, kind)
