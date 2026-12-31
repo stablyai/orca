@@ -1,4 +1,4 @@
-import { isLocalEnvironmentSelector } from '../../shared/cli/local-environment-selector'
+import { isLocalEnvironmentSelector } from '#shared/cli/local-environment-selector'
 import type { RuntimeClient } from '../runtime/client'
 import { RuntimeClientError } from '../runtime/connection/types'
 import { quoteCliCommandArgument } from '../arguments/shell-command-quote'
@@ -6,10 +6,10 @@ import { quoteCliCommandArgument } from '../arguments/shell-command-quote'
 export {
   isLocalEnvironmentSelector,
   LOCAL_ENVIRONMENT
-} from '../../shared/cli/local-environment-selector'
+} from '#shared/cli/local-environment-selector'
 
 /** `local` is reserved, so a saved entry named local is reached only by its id. */
-export async function savedEnvironmentNamedLocal(): Promise<{ id: string } | undefined> {
+async function savedEnvironmentNamedLocal(): Promise<{ id: string } | undefined> {
   const [{ getDefaultUserDataPath }, { listEnvironments }] = await Promise.all([
     import('../runtime/profile/metadata.js'),
     import('../../shared/remote-runtime/host-store/runtime-environment-store.js')

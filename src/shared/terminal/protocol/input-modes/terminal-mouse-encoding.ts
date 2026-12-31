@@ -1,5 +1,5 @@
 /** Mouse report encoding armed by DECSET 1006 (SGR) or 1016 (SGR pixels); independent of the tracking protocol. */
-export type TerminalMouseEncoding = 'default' | 'sgr' | 'sgr-pixels'
+type TerminalMouseEncoding = 'default' | 'sgr' | 'sgr-pixels'
 
 /** Private xterm surface read below; optional because an xterm upgrade can move or drop it. */
 type TerminalWithMouseStateCore = {

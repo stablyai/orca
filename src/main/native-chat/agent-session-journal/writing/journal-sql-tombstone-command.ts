@@ -1,5 +1,5 @@
 import type Database from '../../../sqlite/sync-database'
-import { agentJournalItemKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
+import { agentJournalItemKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
 import { applyJournalDomainTombstone } from '../items/journal-domain-item-removal'
 import { finishJournalSqlCommand } from '../journal-sql-command-result'
 import type { JournalWriterCommand } from './journal-writer-command'

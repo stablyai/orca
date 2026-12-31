@@ -1,5 +1,6 @@
 // What a chat's unsent draft saves to disk, and how a saved one comes back.
 import {
+  mobileNativeChatDraftDestinationScopes,
   mobileNativeChatDraftInputScopes,
   readMobileNativeChatDraftInputs,
   updateMobileNativeChatDraftInputs
@@ -22,6 +23,7 @@ import {
 } from '../delivery/mobile-native-chat-in-flight-sends'
 import {
   mobileNativeChatOfflineSendScopes,
+  pauseMobileNativeChatOfflineSends,
   restoreMobileNativeChatOfflineSends,
   savedMobileNativeChatOfflineSends
 } from '../delivery/mobile-native-chat-offline-sends'
@@ -34,7 +36,9 @@ import {
 
 setMobileNativeChatDraftSource({
   move: moveMobileNativeChatTabDraft,
-  saved: () => {
+  pause: pauseMobileNativeChatOfflineSends,
+  held: () => [...mobileNativeChatDraftDestinationScopes(), ...mobileNativeChatOfflineSendScopes()],
+  saved: (only) => {
     const saved = new Map<string, MobileNativeChatSavedDraft>()
     const inFlightByScope = readMobileNativeChatInFlightSendsByScope()
     const scopes = [
@@ -43,7 +47,7 @@ setMobileNativeChatDraftSource({
       ...inFlightByScope.keys(),
       ...mobileNativeChatOfflineSendScopes()
     ]
-    for (const scope of new Set(scopes)) {
+    for (const scope of new Set(only ?? scopes)) {
       const inFlight = inFlightByScope.get(scope) ?? []
       // Chips riding a send are saved with it, not twice.
       const sending = new Set(

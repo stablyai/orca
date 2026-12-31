@@ -1,7 +1,9 @@
-/** Startup phase timing for the real-distro lane; inert unless its launch env sets the variable. */
-export const ORCAD_STARTUP_TIMING_ENV = 'ORCA_E2E_ORCAD_STARTUP_TIMING'
+import { ORCAD_WSL_HOST_ENV } from '#shared/remote-runtime/serve-supervisor/orcad-server-launch-env'
 
-export const ORCAD_STARTUP_TIMING_PREFIX = '[orcad] startup timing '
+/** Startup phase timing: on in a WSL host, whose slow starts are hard to see from Windows (#87168), and in the real-distro lane. */
+const ORCAD_STARTUP_TIMING_ENV = 'ORCA_E2E_ORCAD_STARTUP_TIMING'
+
+const ORCAD_STARTUP_TIMING_PREFIX = '[orcad] startup timing '
 
 /** Each phase's start and end, in ms since this process started. */
 type OrcadStartupPhase = [name: string, startMs: number, endMs: number]
@@ -12,7 +14,7 @@ export function createOrcadStartupTiming(
   write: (line: string) => void = (line) => console.error(line),
   onPhaseStart?: (name: string) => void
 ) {
-  const enabled = env[ORCAD_STARTUP_TIMING_ENV] === '1'
+  const enabled = env[ORCAD_STARTUP_TIMING_ENV] === '1' || env[ORCAD_WSL_HOST_ENV] === '1'
   const phases: OrcadStartupPhase[] = []
   return {
     async time<T>(name: string, run: () => Promise<T>): Promise<T> {

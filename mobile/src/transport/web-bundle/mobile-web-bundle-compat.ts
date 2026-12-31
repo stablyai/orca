@@ -1,4 +1,4 @@
-import { MOBILE_WEB_BUNDLE_CAPABILITY } from '../../../../src/shared/mobile-web-bundle/mobile-web-bundle-capability'
+import { MOBILE_WEB_BUNDLE_CAPABILITY } from '#shared/mobile-web-bundle/mobile-web-bundle-capability'
 import type { HostStatusReply } from '../hosts/host-status-reply-schema'
 
 // Keep this shell’s page floor explicit; older pages require updating the desktop.
@@ -36,6 +36,8 @@ export type MobileWebBundleCompatManifest = {
   pageVersion?: number
   /** The desktop that built the page; a page crash report names it. */
   desktopVersion?: string
+  /** The app holds this page itself, so the computer need not serve one; its versions must still fit. */
+  heldByApp?: boolean
 }
 
 export type MobileWebBundleCompatVerdict =
@@ -79,10 +81,13 @@ export function evaluateMobileWebBundleCompat(input: {
   hostStatus: MobileWebBundleHostStatus
   manifest: MobileWebBundleCompatManifest | null
 }): MobileWebBundleCompatVerdict {
-  if (!input.hostCapabilities.includes(MOBILE_WEB_BUNDLE_CAPABILITY)) {
+  const { manifest } = input
+  if (
+    manifest?.heldByApp !== true &&
+    !input.hostCapabilities.includes(MOBILE_WEB_BUNDLE_CAPABILITY)
+  ) {
     return { kind: 'blocked', reason: 'bundle-unavailable' }
   }
-  const { manifest } = input
   if (manifest === null) {
     return { kind: 'ok', manifestChecked: false }
   }

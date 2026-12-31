@@ -1,7 +1,7 @@
 // The current bots, for judging the grants a daemon start hands back for the agents it kept, and the
 // startup trigger that serves those daemon starts' fronts. Light on purpose: the relay itself loads
 // only when a daemon start says it keeps an agent's grants, or a chat launches.
-import type { Bot } from '../../../shared/bot-types'
+import type { Bot } from '#shared/bot-types'
 import { botHomeFolder } from '../workspaces/bot-home'
 import { mcpHostListFolder } from '../../mcp-servers/mcp-host-list-folder'
 import {
@@ -10,7 +10,7 @@ import {
   type RelayFolders
 } from './bot-tool-relay-grants'
 
-export type KeptToolGrantsConfig = {
+type KeptToolGrantsConfig = {
   /** The current bots; null while they can't be read (a kept grant's own folders are used then). */
   bots: () => readonly Pick<Bot, 'id' | 'folder' | 'hostMcpServers'>[] | null
 }

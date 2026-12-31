@@ -1,13 +1,13 @@
 import type { TerminalUrlHandlers } from './terminal-url-hover'
-import { rangeForParsedLinkOnRow } from '../../../../../shared/terminal/links/terminal-link-row-range'
+import { rangeForParsedLinkOnRow } from '#shared/terminal/links/terminal-link-row-range'
 import type { ILink, ILinkProvider, Terminal } from '@xterm/xterm'
 import {
   buildTerminalHttpLogicalLines,
   hasHardWrappedRows
-} from '../../../../../shared/terminal/links/terminal-http-logical-lines'
-import { extractTerminalHttpLinks } from '../../../../../shared/terminal/links/terminal-http-url-extraction'
-import { rangeForParsedFileLink } from '../../../../../shared/terminal/links/wrapped-terminal-link-ranges'
-import { terminalLogicalLinkHasOscLink } from '../../../../../shared/terminal/links/terminal-osc-link-cells'
+} from '#shared/terminal/links/terminal-http-logical-lines'
+import { extractTerminalHttpLinks } from '#shared/terminal/links/terminal-http-url-extraction'
+import { rangeForParsedFileLink } from '#shared/terminal/links/wrapped-terminal-link-ranges'
+import { terminalLogicalLinkHasOscLink } from '#shared/terminal/links/terminal-osc-link-cells'
 
 export function createWrappedTerminalHttpLinkProvider(
   terminal: Pick<Terminal, 'buffer'>,
@@ -52,6 +52,17 @@ export function createWrappedTerminalHttpLinkProvider(
             range: rowRange,
             ...handlers,
             hover: (event: MouseEvent) => handlers.hover(event, parsed.url, range),
+            getSiblingRanges: () =>
+              logicalLine.rows.flatMap(({ y }) =>
+                y + 1 === bufferLineNumber
+                  ? []
+                  : (rangeForParsedLinkOnRow(
+                      logicalLine,
+                      parsed.startIndex,
+                      parsed.endIndex,
+                      y + 1
+                    ) ?? [])
+              ),
             isBufferValid: () =>
               logicalLine.rows.every((row) => {
                 const line = terminal.buffer.active.getLine(row.y)

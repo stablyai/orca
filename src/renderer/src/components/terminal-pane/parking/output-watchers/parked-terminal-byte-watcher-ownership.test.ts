@@ -4,10 +4,18 @@ import { makeTab } from '@/store/terminals/testing/terminal-tab.test-fixture'
 import { makeUnifiedTab } from '@/store/slices/tabs/tab-group.test-fixture'
 import type { GlobalSettings } from '../../../../../../shared/settings/global-settings-types'
 import { createGlobalSettingsFixture } from '../../../../../../shared/settings/global-settings-test-fixture'
+import {
+  clearTerminalProviderGoneSessions,
+  markTerminalProviderSessionBound,
+  probeTerminalProviderGoneSessions
+} from '@/components/terminal/provider-snapshots/terminal-provider-gone-sessions'
+import { terminalProviderAllowsParking } from '@/components/terminal/provider-snapshots/terminal-provider-snapshot-capability'
+import { isEvictionExemptTerminalTab } from '../retention/terminal-eviction-exempt-tabs'
 import { startParkedTerminalByteWatcher } from './parked-terminal-byte-watcher'
 import {
   enqueueTerminalSideEffectBatch,
-  flushPendingTerminalSideEffectBatches
+  flushPendingTerminalSideEffectBatches,
+  registerTerminalSideEffectFactConsumer
 } from '../../pty-transport/output/terminal-side-effect-facts-handler'
 
 const LEAF_A = '11111111-1111-4111-8111-111111111111'
@@ -54,6 +62,34 @@ afterEach(() => {
 })
 
 describe('parked terminal byte-watcher ownership', () => {
+  it('allows only ordinary eviction while a restored terminal is confirmed gone', async ({
+    onTestFinished
+  }) => {
+    onTestFinished(() => {
+      clearTerminalProviderGoneSessions()
+    })
+    const worktreeId = 'repo::/wt'
+    const ptyId = 'repo::/wt@@ended'
+    const tab = { id: 'restored', ptyId }
+    useAppStore.setState({
+      terminalLayoutsByTabId: {
+        restored: {
+          root: { type: 'leaf', leafId: LEAF_A },
+          activeLeafId: LEAF_A,
+          expandedLeafId: null
+        }
+      }
+    })
+    const exempt = () => isEvictionExemptTerminalTab(tab, worktreeId, terminalProviderAllowsParking)
+    const probe = probeTerminalProviderGoneSessions([ptyId], async () => [ptyId])
+    expect(exempt()).toBe(true)
+    await probe
+    expect(exempt()).toBe(false)
+    expect(isEvictionExemptTerminalTab(tab, worktreeId)).toBe(true)
+    markTerminalProviderSessionBound(ptyId)
+    expect(exempt()).toBe(true)
+  })
+
   it('delivers queued burst title facts across shared-PTY handoff and solo dispose without bouncing the hidden gate (STA-21584)', async () => {
     vi.useFakeTimers()
     vi.setSystemTime(10_000)
@@ -180,5 +216,33 @@ describe('parked terminal byte-watcher ownership', () => {
       disposeClosing?.()
       disposeStandby()
     }
+  })
+
+  it('does not revive a withdrawn light/dark subscription from an older snapshot', async () => {
+    const snapshot = { seq: 5, facts: [{ kind: '2031-subscribe' }] }
+    vi.stubGlobal('window', {
+      api: {
+        pty: {
+          getSideEffectSnapshot: (ptyId: string) => Promise.resolve({ ...snapshot, ptyId })
+        }
+      }
+    })
+    const restored: string[] = []
+    const register = (ptyId: string) =>
+      registerTerminalSideEffectFactConsumer({
+        ptyId,
+        restoreTitleOnRegister: true,
+        callbacks: { onMode2031Restored: () => restored.push(ptyId) }
+      })
+    const unregister = [register('pty-withdrew'), register('pty-subscribed')]
+    enqueueTerminalSideEffectBatch({
+      ptyId: 'pty-withdrew',
+      seq: 10,
+      facts: [{ kind: '2031-unsubscribe' }]
+    })
+    await Promise.resolve()
+
+    expect(restored).toEqual(['pty-subscribed'])
+    unregister.forEach((stop) => stop())
   })
 })

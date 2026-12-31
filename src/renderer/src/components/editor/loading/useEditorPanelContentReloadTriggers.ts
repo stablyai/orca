@@ -10,7 +10,7 @@ import {
   worktreeHostFoldsUnicodeSpellings,
   worktreeHostIgnoresLetterCase
 } from '@/runtime/hosts/platform/worktree-host-folds-unicode-spellings'
-import { listedPathSpelling } from '../../../../../shared/git/status/git-path-decoration'
+import { listedPathSpelling } from '#shared/git/status/git-path-decoration'
 import type { EditorPanelDiffContentLoader } from './useEditorPanelDiffContentLoader'
 
 type GitStatusByWorktree = ReturnType<typeof useAppStore.getState>['gitStatusByWorktree']

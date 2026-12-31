@@ -1,4 +1,4 @@
-export type BrowserPagePaintabilityState = {
+type BrowserPagePaintabilityState = {
   isActive: boolean
   isAutomationVisible: boolean
   isMobileDriven: boolean

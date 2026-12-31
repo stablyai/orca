@@ -1,11 +1,11 @@
-import { releaseWindowClaims } from '../../../shared/window-ownership/window-claim-mutations'
-import { releaseWindowClaimItems } from '../../../shared/window-ownership/window-claim-batch-mutations'
+import { releaseWindowClaims } from '#shared/window-ownership/window-claim-mutations'
+import { releaseWindowClaimItems } from '#shared/window-ownership/window-claim-batch-mutations'
 import {
   MAIN_WINDOW_KEY,
   claimItemIdentity,
   type WindowClaim
-} from '../../../shared/window-ownership/window-claims'
-import type { ClaimResult } from '../../../shared/window-ownership/window-ownership-contracts'
+} from '#shared/window-ownership/window-claims'
+import type { ClaimResult } from '#shared/window-ownership/window-ownership-contracts'
 import type { CommitMutationFn } from './window-ownership-commit'
 import type { WindowOwnershipPorts } from './window-ownership-ports'
 import type { WindowOwnershipState } from './window-ownership-state'

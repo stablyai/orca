@@ -42,7 +42,8 @@ export class AgentTerminalSleep {
           }
           resume.sleptAgents.noteWorkspaceSleepStops([ptyId])
           return true
-        }
+        },
+        onLateSleep: () => void resume.sleepResumeRecords.persist(id, resumeCapture, [ptyId])
       })
       if (stop.remainingLivePtyIds?.includes(ptyId)) {
         return false

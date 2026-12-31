@@ -1,5 +1,6 @@
-import type { AutomationUpdateInput } from '../../../../shared/automations/automation-definition'
-import { botAutomationSetup } from '../../../../shared/bots/settings/bot-agent-setup'
+import type { AutomationUpdateInput } from '#shared/automations/automation-definition'
+import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
+import { botAutomationSetup } from '#shared/bots/settings/bot-agent-setup'
 import { assertHostBotsEnabled } from '../../../bots/access/bot-team-policy'
 import type {
   AutomationBatchUpdate,
@@ -30,7 +31,7 @@ export async function updateRuntimeAutomations(
   store: RuntimeStore | null,
   entries: readonly RuntimeAutomationBatchUpdate[]
 ): Promise<AutomationBatchUpdateResult[]> {
-  if (!store?.updateAutomations) {
+  if (!store) {
     throw new Error('runtime_unavailable')
   }
   if (entries.length === 0) {
@@ -48,11 +49,9 @@ export async function updateRuntimeAutomations(
   }
   const needsLookup = hasAgentId || (hasClearBotChat && !botsDisabledError)
   const autosById = needsLookup
-    ? new Map((store.listAutomations?.() ?? []).map((entry) => [entry.id, entry]))
+    ? new Map(store.listAutomations().map((entry) => [entry.id, entry]))
     : null
-  const botsById = needsLookup
-    ? new Map((store.getBots?.() ?? []).map((entry) => [entry.id, entry]))
-    : null
+  const botsById = needsLookup ? new Map(store.getBots().map((entry) => [entry.id, entry])) : null
   const valid: AutomationBatchUpdate[] = []
   const slots: ({ kind: 'error'; result: AutomationBatchUpdateResult } | { kind: 'ok' })[] = []
   for (const { id, updates } of entries) {
@@ -116,6 +115,16 @@ export async function updateRuntimeAutomations(
           patch.workspaceId = botAutomationTarget(bot).workspaceId
         }
       } else {
+        if (!isTuiAgent(updates.agentId)) {
+          slots.push({
+            kind: 'error',
+            result: {
+              id,
+              error: new Error('Custom ACP agents are currently supported only on bot automations.')
+            }
+          })
+          continue
+        }
         patch.agentId = updates.agentId
       }
     }
@@ -124,7 +133,7 @@ export async function updateRuntimeAutomations(
   }
   const written = valid.length > 0 ? store.updateAutomations(valid) : []
   if (written.some((result) => 'automation' in result)) {
-    await store.flushPendingOrThrowAsync?.({ drainToStableGeneration: false })
+    await store.flushPendingOrThrowAsync({ drainToStableGeneration: false })
   }
   let cursor = 0
   return slots.map((slot) => (slot.kind === 'error' ? slot.result : written[cursor++]))

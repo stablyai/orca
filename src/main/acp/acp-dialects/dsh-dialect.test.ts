@@ -5,7 +5,7 @@ import { AcpAgentError } from '../transport/acp-errors'
 import { applyAcpMessageOptions } from '../turns/acp-message-execution-options'
 import { applyAcpSessionOption } from '../options/acp-session-option-write'
 import type { AcpStructuredSession } from '../session/acp-structured-session-contract'
-import { acpLaunchSpecFor } from '../launch/acp-launch-registry'
+import { acpLaunchSpecFor } from '../../agent-acp/acp-launch-registry'
 import { AgentSessionOptionRejectedError } from '../../native-chat/agent-session-wire/options/structured-agent-session-option-error'
 import type { SessionConfigOption } from '../generated/acp-protocol.generated'
 

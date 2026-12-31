@@ -8,9 +8,7 @@ import {
   isEphemeralVmRuntimeEnvironment,
   type PublicKnownRuntimeEnvironment
 } from '../remote-runtime/host-catalog/runtime-environments'
-
-/** A client-configured notification source, not authority for executing work. */
-export type NotificationSourceId = ExecutionHostId
+import type { NotificationSourceId } from './notification-settings-types'
 
 export type NotificationWorkspaceOwner = {
   executionHostId: ExecutionHostId | null
@@ -28,7 +26,10 @@ export function notificationWorkspaceExecutionHostForOwner(
 
 type NotificationSourceCatalog = {
   sshTargetLabels?: ReadonlyMap<string, string>
-  runtimeEnvironments?: readonly Pick<PublicKnownRuntimeEnvironment, 'id' | 'source'>[]
+  runtimeEnvironments?: readonly Pick<
+    PublicKnownRuntimeEnvironment,
+    'id' | 'source' | 'orcadDeployment'
+  >[]
 }
 
 function ownerRuntimeEnvironmentId(owner: NotificationWorkspaceOwner): string | null {

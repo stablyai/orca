@@ -23,6 +23,8 @@ import {
   settleLaunchPromptDisposal,
   terminalPromptCreateInputs
 } from './agent-launch-prompt-delivery'
+import { AgentLaunchSurfaceUnavailableError } from './agent-launch-surface-refusal'
+import { structuredAgentSessionRefusalMessage } from '../native-chat/agent-session-wire/operations/structured-agent-session-refusal-message'
 import { isDefinitiveAgentSessionCreateRefusal } from '../../shared/agent-session/failures/agent-session-definitive-refusal'
 import {
   resolveAgentLaunchModeOnHost,
@@ -174,9 +176,21 @@ export async function openAgentLaunch(
     } catch (error) {
       if (
         settled.mode !== 'structured' ||
-        !(error instanceof AgentLaunchStructuredSessionRefusedError) ||
-        !isDefinitiveAgentSessionCreateRefusal(error.code)
+        !(error instanceof AgentLaunchStructuredSessionRefusedError)
       ) {
+        throw error
+      }
+      if (
+        intent.target.kind === 'existing' &&
+        intent.surface === 'chat' &&
+        error.refusal.createAttemptRefusedBeforeCommit
+      ) {
+        throw new AgentLaunchSurfaceUnavailableError(
+          structuredAgentSessionRefusalMessage(error.refusal, null)?.message ?? error.message,
+          error.code
+        )
+      }
+      if (!isDefinitiveAgentSessionCreateRefusal(error.code)) {
         throw error
       }
       // Cancellation must prevent a fallback from starting a new agent and argv prompt.

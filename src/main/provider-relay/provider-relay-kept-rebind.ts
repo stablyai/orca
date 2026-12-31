@@ -1,4 +1,5 @@
-import { providerDiagnostic } from '../../shared/agent-session/failures/agent-session-failure'
+import { providerDiagnostic } from '#shared/agent-session/failures/agent-session-failure'
+import { DaemonRequestTimeoutError } from '../daemon/protocol/daemon-errors'
 import type { ProviderRelayPlacementLogFields } from './provider-relay-placed-records'
 const KEPT_UNREACHABLE_START_DETAIL =
   "Orca can't reach this chat's agent, which may still be running, so it won't start a second one. Send again once Orca reconnects to it."
@@ -95,6 +96,21 @@ export class KeptProviderRelayEndedError extends Error {
     super('agent_kept_running_ended')
     this.name = 'KeptProviderRelayEndedError'
   }
+}
+
+/** Kept relays whose last attach got no answer in time: a busy stream, not a refusal. */
+const attachTimedOut = new Set<string>()
+
+export function noteKeptProviderRelayAttach(relayId: string, error?: unknown): void {
+  if (error instanceof DaemonRequestTimeoutError) {
+    attachTimedOut.add(relayId)
+  } else {
+    attachTimedOut.delete(relayId)
+  }
+}
+
+export function keptProviderRelayAttachTimedOut(relayId: string | undefined): boolean {
+  return relayId !== undefined && attachTimedOut.has(relayId)
 }
 
 /** Chats being reattached at launch: a proven-gone agent ends the rebind instead of starting anew. */

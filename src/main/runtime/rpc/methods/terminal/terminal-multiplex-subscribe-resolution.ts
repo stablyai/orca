@@ -1,8 +1,8 @@
-import { TerminalStreamOpcode } from '../../../../../shared/terminal/stream/terminal-stream-protocol'
+import { TerminalStreamOpcode } from '#shared/terminal/stream/terminal-stream-protocol'
 import {
   TERMINAL_MULTIPLEX_MAX_ACTIVE_STREAMS_PER_CONNECTION,
   TERMINAL_MULTIPLEX_STREAM_LIMIT_ERROR
-} from '../../../../../shared/terminal/stream/terminal-multiplex-flow-control'
+} from '#shared/terminal/stream/terminal-multiplex-flow-control'
 import type {
   MultiplexSubscribeRequest,
   TerminalMultiplexConnection
@@ -49,7 +49,7 @@ export function resolveMultiplexSubscribePty(
   let leaf: { ptyId: string | null } | null
   try {
     // Never bind stale handles to a pane's replacement PTY (#7718).
-    leaf = runtime.resolveLiveLeafForHandle(request.terminal)
+    leaf = runtime.parts.records.resolveLiveLeafForHandle(request.terminal)
   } catch {
     state.sendStreamError(request.streamId, 'terminal_handle_stale')
     emit({ type: 'end', streamId: request.streamId })
@@ -86,8 +86,8 @@ export function resolveMultiplexSubscribePty(
         return null
       }
       // Mount the exact never-viewed tab to create its graph leaf and PTY without activating its workspace.
-      runtime.rendererTerminalSerializer.requestTabMount(request.terminal)
-      const ptyId = await runtime.paneWaits.waitForPtyId(
+      runtime.parts.screens.rendererTerminalSerializer.requestTabMount(request.terminal)
+      const ptyId = await runtime.parts.records.paneWaits.waitForPtyId(
         request.terminal,
         10_000,
         waitController.signal

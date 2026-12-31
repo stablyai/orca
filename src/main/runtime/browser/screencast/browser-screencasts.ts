@@ -1,4 +1,4 @@
-import type { BrowserScreencastResult } from '../../../../shared/browser/runtime/runtime-browser-contracts'
+import type { BrowserScreencastResult } from '#shared/browser/runtime/runtime-browser-contracts'
 import { BrowserError } from '../../../browser/browser-error'
 import { randomUUID } from 'node:crypto'
 import { CLEAN_FRAME_CAPTURE_BUDGET_MS } from '../../../browser/cdp/screencast/browser-screencast-clean-frame'
@@ -88,6 +88,7 @@ export class RuntimeBrowserScreencasts {
   async browserScreencast(
     params: BrowserScreencastParams,
     stream: {
+      signal?: AbortSignal
       sendBinary: RpcBinarySender
       registerBinaryMessageHandler?: (handler: (bytes: Uint8Array) => void) => () => void
       emit?: (event: BrowserScreencastResult) => void
@@ -302,6 +303,7 @@ export class RuntimeBrowserScreencasts {
         format: active.format,
         tab: this.catalog.describeBrowserTab(browserPageId, target.worktreeId),
         ...(subscriber.frameCredit ? { frameAck: true as const } : {}),
+        ...(params.positionedWheel === 1 ? { positionedWheel: true as const } : {}),
         ...(binaryControlRegistered ? { binaryControl: true as const } : {}),
         ...(subscriber.pointerEvents ? { pointer: active.pointer() } : {}),
         ...(subscriber.contextMenus ? { contextMenus: true as const } : {})

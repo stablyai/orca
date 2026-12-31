@@ -49,7 +49,7 @@ export function isNonProjectWorkspaceRow(row: {
 }
 
 /** The project a workspace row belongs to directly, or null for folders, floating terminal, or unhosted rows. */
-export function projectOfWorkspaceRow(
+function projectOfWorkspaceRow(
   row: Pick<Worktree, 'id' | 'hostId'> & { readonly repoId?: string }
 ): ProjectRef | null {
   if (!row.repoId || isNonProjectWorkspaceRow(row)) {
@@ -60,6 +60,7 @@ export function projectOfWorkspaceRow(
 }
 
 export type WorkspaceMembershipRoots = {
+  readonly rootRowByIdentity?: ReadonlyMap<WorkspaceIdentity, Worktree>
   readonly projectByIdentity: ReadonlyMap<WorkspaceIdentity, ProjectRef | null>
   /** Nearest claimed bot home on a workspace's ancestor path (including the home itself); sparse. */
   readonly botHomeByIdentity: ReadonlyMap<WorkspaceIdentity, WorkspaceIdentity>
@@ -92,6 +93,129 @@ function combineClaimedAnchors(
   return combined
 }
 
+/** The inputs of one walk and, in the `ByKey` maps, its answers. A row in `rootByKey` is settled. */
+type LineageWalk<Row extends Worktree> = {
+  readonly rowsByIdentity: ReadonlyMap<string, Row>
+  readonly parentByIdentity: ReadonlyMap<string, Row>
+  readonly claimedBotHomes: ReadonlySet<WorkspaceIdentity>
+  /** Includes the bot homes. */
+  readonly claimedAnchors: ReadonlySet<WorkspaceIdentity>
+  readonly rootByKey: Map<string, Row>
+  readonly botHomeByKey: Map<string, WorkspaceIdentity | null>
+  readonly enclosingAnchorByKey: Map<string, WorkspaceIdentity | null>
+}
+
+/** What the rows of a path start from, taken from whatever is above them. */
+type Inherited<Row extends Worktree> = {
+  readonly root: Row
+  readonly botHome: WorkspaceIdentity | null
+  /** The nearest claimed anchor above the path. */
+  readonly anchor: WorkspaceIdentity | null
+}
+
+function inheritedFromSettled<Row extends Worktree>(
+  walk: LineageWalk<Row>,
+  identity: string,
+  row: Row,
+  root: Row
+): Inherited<Row> {
+  if (walk.claimedAnchors.size === 0) {
+    return { root, botHome: null, anchor: null }
+  }
+  const wsId = rowWorkspaceIdentity(row)
+  return {
+    root,
+    botHome: walk.botHomeByKey.get(identity) ?? null,
+    anchor:
+      wsId !== null && walk.claimedAnchors.has(wsId)
+        ? wsId
+        : (walk.enclosingAnchorByKey.get(identity) ?? null)
+  }
+}
+
+/** Defensive guard: a cyclic edge makes each node on the cycle its own root. Returns what the rows leading into it inherit. */
+function settleCycle<Row extends Worktree>(
+  walk: LineageWalk<Row>,
+  path: readonly [string, Row][],
+  cycleStart: number
+): Inherited<Row> {
+  for (const [identity, row] of path.slice(cycleStart)) {
+    walk.rootByKey.set(identity, row)
+  }
+  const root = path[cycleStart][1]
+  if (walk.claimedAnchors.size === 0) {
+    return { root, botHome: null, anchor: null }
+  }
+  return {
+    root,
+    botHome: assignCycleBotHomes(path, cycleStart, walk.claimedBotHomes, walk.botHomeByKey),
+    anchor: assignCycleEnclosingAnchors(
+      path,
+      cycleStart,
+      walk.claimedAnchors,
+      walk.enclosingAnchorByKey
+    )
+  }
+}
+
+/** Follow parents up to a settled row, a cycle or a root, settling a cycle on the way. `path` holds the rows left to settle, lowest first. */
+function walkUp<Row extends Worktree>(
+  walk: LineageWalk<Row>,
+  startIdentity: string,
+  startRow: Row
+): { path: [string, Row][]; inherited: Inherited<Row> } {
+  const path: [string, Row][] = []
+  const pathIndex = new Map<string, number>()
+  let identity = startIdentity
+  let row = startRow
+  while (true) {
+    const settledRoot = walk.rootByKey.get(identity)
+    if (settledRoot) {
+      return { path, inherited: inheritedFromSettled(walk, identity, row, settledRoot) }
+    }
+    const cycleStart = pathIndex.get(identity)
+    if (cycleStart !== undefined) {
+      const inherited = settleCycle(walk, path, cycleStart)
+      return { path: path.slice(0, cycleStart), inherited }
+    }
+    pathIndex.set(identity, path.length)
+    path.push([identity, row])
+
+    const parent = walk.parentByIdentity.get(identity)
+    const parentIdentity = parent && getWorktreeHostIdentity(parent)
+    const parentRow = parentIdentity && walk.rowsByIdentity.get(parentIdentity)
+    if (!parentRow) {
+      return { path, inherited: { root: row, botHome: null, anchor: null } }
+    }
+    identity = parentIdentity
+    row = parentRow
+  }
+}
+
+/** Settle the rows of `path` from the top down. */
+function settlePath<Row extends Worktree>(
+  walk: LineageWalk<Row>,
+  path: readonly [string, Row][],
+  { root, botHome, anchor }: Inherited<Row>
+): void {
+  for (let index = path.length - 1; index >= 0; index -= 1) {
+    const [identity, row] = path[index]
+    walk.rootByKey.set(identity, root)
+    if (walk.claimedAnchors.size === 0) {
+      continue
+    }
+    const wsId = rowWorkspaceIdentity(row)
+    if (wsId !== null && walk.claimedBotHomes.has(wsId)) {
+      botHome = wsId
+    }
+    walk.botHomeByKey.set(identity, botHome)
+    walk.enclosingAnchorByKey.set(identity, anchor)
+    if (wsId !== null && walk.claimedAnchors.has(wsId)) {
+      anchor = wsId
+    }
+  }
+}
+
 /** Walk the unfiltered lineage parent map in O(rows), resolving each row's topmost ancestor and nearest claimed anchors. */
 export function resolveLineageMembershipFromParents<Row extends Worktree>(
   rowsByIdentity: ReadonlyMap<string, Row>,
@@ -103,137 +227,37 @@ export function resolveLineageMembershipFromParents<Row extends Worktree>(
   readonly botHomeByIdentity: Map<WorkspaceIdentity, WorkspaceIdentity>
   readonly enclosingClaimAnchorByIdentity: Map<WorkspaceIdentity, WorkspaceIdentity>
 } {
-  const trackBotHomes = claimedBotHomes.size > 0
-  const claimedAnchors = combineClaimedAnchors(claimedBotHomes, claimedWorkspaceAnchors)
-  const trackAnchors = claimedAnchors.size > 0
-  const rootByKey = new Map<string, Row>()
-  const botHomeByKey = new Map<string, WorkspaceIdentity | null>()
-  const enclosingAnchorByKey = new Map<string, WorkspaceIdentity | null>()
+  const walk: LineageWalk<Row> = {
+    rowsByIdentity,
+    parentByIdentity,
+    claimedBotHomes,
+    claimedAnchors: combineClaimedAnchors(claimedBotHomes, claimedWorkspaceAnchors),
+    rootByKey: new Map(),
+    botHomeByKey: new Map(),
+    enclosingAnchorByKey: new Map()
+  }
   const roots = new Map<WorkspaceIdentity, Row>()
   const botHomeByIdentity = new Map<WorkspaceIdentity, WorkspaceIdentity>()
   const enclosingClaimAnchorByIdentity = new Map<WorkspaceIdentity, WorkspaceIdentity>()
-
   for (const [identity, row] of rowsByIdentity) {
-    const cached = rootByKey.get(identity)
-    if (cached) {
-      const wsId = rowWorkspaceIdentity(row)
-      if (wsId !== null) {
-        roots.set(wsId, cached)
-        if (trackBotHomes) {
-          const botHome = botHomeByKey.get(identity) ?? null
-          if (botHome !== null) {
-            botHomeByIdentity.set(wsId, botHome)
-          }
-        }
-        if (trackAnchors) {
-          const anchor = enclosingAnchorByKey.get(identity) ?? null
-          if (anchor !== null) {
-            enclosingClaimAnchorByIdentity.set(wsId, anchor)
-          }
-        }
-      }
+    if (!walk.rootByKey.has(identity)) {
+      const { path, inherited } = walkUp(walk, identity, row)
+      settlePath(walk, path, inherited)
+    }
+    const wsId = rowWorkspaceIdentity(row)
+    if (wsId === null) {
       continue
     }
-
-    const path: [string, Row][] = []
-    const pathIndex = new Map<string, number>()
-    let currentIdentity = identity
-    let currentRow = row
-    let resolvedRoot: Row | undefined
-    let resolvedBotHome: WorkspaceIdentity | null = null
-    let resolvedAnchorForChild: WorkspaceIdentity | null = null
-
-    while (true) {
-      const existingRoot = rootByKey.get(currentIdentity)
-      if (existingRoot) {
-        resolvedRoot = existingRoot
-        if (trackBotHomes) {
-          resolvedBotHome = botHomeByKey.get(currentIdentity) ?? null
-        }
-        if (trackAnchors) {
-          const curWsId = rowWorkspaceIdentity(currentRow)
-          resolvedAnchorForChild =
-            curWsId !== null && claimedAnchors.has(curWsId)
-              ? curWsId
-              : (enclosingAnchorByKey.get(currentIdentity) ?? null)
-        }
-        break
-      }
-      const cycleStart = pathIndex.get(currentIdentity)
-      if (cycleStart !== undefined) {
-        // Defensive guard: a cyclic edge makes each node on the cycle its own root.
-        for (let index = cycleStart; index < path.length; index += 1) {
-          rootByKey.set(path[index][0], path[index][1])
-        }
-        if (trackBotHomes) {
-          resolvedBotHome = assignCycleBotHomes(path, cycleStart, claimedBotHomes, botHomeByKey)
-        }
-        if (trackAnchors) {
-          resolvedAnchorForChild = assignCycleEnclosingAnchors(
-            path,
-            cycleStart,
-            claimedAnchors,
-            enclosingAnchorByKey
-          )
-        }
-        resolvedRoot = path[cycleStart][1]
-        path.length = cycleStart
-        break
-      }
-      pathIndex.set(currentIdentity, path.length)
-      path.push([currentIdentity, currentRow])
-
-      const parent = parentByIdentity.get(currentIdentity)
-      if (!parent) {
-        resolvedRoot = currentRow
-        break
-      }
-      const parentIdentity = getWorktreeHostIdentity(parent)
-      const parentRow = rowsByIdentity.get(parentIdentity)
-      if (!parentRow) {
-        resolvedRoot = currentRow
-        break
-      }
-      currentIdentity = parentIdentity
-      currentRow = parentRow
+    roots.set(wsId, walk.rootByKey.get(identity) ?? row)
+    const botHome = walk.botHomeByKey.get(identity)
+    if (botHome) {
+      botHomeByIdentity.set(wsId, botHome)
     }
-
-    for (let index = path.length - 1; index >= 0; index -= 1) {
-      const [visitedIdentity, visitedRow] = path[index]
-      rootByKey.set(visitedIdentity, resolvedRoot)
-      const wsId = trackBotHomes || trackAnchors ? rowWorkspaceIdentity(visitedRow) : null
-      if (trackBotHomes) {
-        if (wsId !== null && claimedBotHomes.has(wsId)) {
-          resolvedBotHome = wsId
-        }
-        botHomeByKey.set(visitedIdentity, resolvedBotHome)
-      }
-      if (trackAnchors) {
-        enclosingAnchorByKey.set(visitedIdentity, resolvedAnchorForChild)
-        if (wsId !== null && claimedAnchors.has(wsId)) {
-          resolvedAnchorForChild = wsId
-        }
-      }
-    }
-
-    const wsId = rowWorkspaceIdentity(row)
-    if (wsId !== null) {
-      roots.set(wsId, rootByKey.get(identity) ?? row)
-      if (trackBotHomes) {
-        const botHome = botHomeByKey.get(identity) ?? null
-        if (botHome !== null) {
-          botHomeByIdentity.set(wsId, botHome)
-        }
-      }
-      if (trackAnchors) {
-        const anchor = enclosingAnchorByKey.get(identity) ?? null
-        if (anchor !== null) {
-          enclosingClaimAnchorByIdentity.set(wsId, anchor)
-        }
-      }
+    const anchor = walk.enclosingAnchorByKey.get(identity)
+    if (anchor) {
+      enclosingClaimAnchorByIdentity.set(wsId, anchor)
     }
   }
-
   return { roots, botHomeByIdentity, enclosingClaimAnchorByIdentity }
 }
 
@@ -312,7 +336,12 @@ export function resolveWorkspaceMembershipRoots(
   for (const [identity, rootRow] of roots) {
     projectByIdentity.set(identity, projectOfWorkspaceRow(rootRow))
   }
-  return { projectByIdentity, botHomeByIdentity, enclosingClaimAnchorByIdentity }
+  return {
+    rootRowByIdentity: roots,
+    projectByIdentity,
+    botHomeByIdentity,
+    enclosingClaimAnchorByIdentity
+  }
 }
 
 /** Resolve lineage membership roots for all bot, workspace, and project claims in `windows`. */

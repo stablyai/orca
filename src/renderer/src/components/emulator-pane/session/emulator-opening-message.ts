@@ -1,4 +1,4 @@
-import type { EmulatorSelectionRequired } from '../../../../../shared/emulator/emulator-opening-preferences'
+import type { EmulatorSelectionRequired } from '#shared/emulator/emulator-opening-preferences'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 export function emulatorOpeningMessage(
@@ -25,17 +25,7 @@ export function emulatorOpeningMessage(
         'The saved device runtime is unavailable. Choose another device or install its runtime.'
       )
     case 'ask':
-      return t('emulator.opening.askPrompt', 'Choose a device to open.')
     case 'first-use':
-      return serverLabel
-        ? t(
-            'emulator.opening.firstUseOnServer',
-            'Choose your first device. Orca will remember successful selections on {{host}}.',
-            { host: serverLabel }
-          )
-        : t(
-            'emulator.opening.firstUse',
-            'Choose your first device. Orca will remember successful selections on this computer.'
-          )
+      return t('emulator.opening.askPrompt', 'Choose a device to open.')
   }
 }

@@ -6,7 +6,11 @@ import type {
   AgentJournalItemBody,
   AgentJournalPlainStatusItem
 } from '../../agent-session/journal/agent-session-journal-types'
-import { CONNECTOR_SOURCE_NAMES } from '../../connectors/external-conversation-link'
+import {
+  CONNECTOR_OFFER_NAMES,
+  CONNECTOR_OFFER_SOURCES,
+  type ConnectorOfferSource
+} from './bot-connector-offer-sources'
 import { botLinearWorkspaces, botSlackApps, type Bot } from '../../bot-types'
 import { googleBotAsk, type GoogleBotConnectState } from '../../google/google-bot-connect-state'
 import { CONNECTOR_OFFER_NO_DIRECTIONS } from './connector-offer-directions'
@@ -17,15 +21,14 @@ import {
   type OrcaSignInServer
 } from '../hosts/host-orca-sign-in'
 
-export const CONNECTOR_OFFER_SOURCES = ['slack', 'linear', 'github', 'google'] as const
-export type ConnectorOfferSource = (typeof CONNECTOR_OFFER_SOURCES)[number]
+export {
+  CONNECTOR_OFFER_NAMES,
+  CONNECTOR_OFFER_SOURCES,
+  type ConnectorOfferSource
+} from './bot-connector-offer-sources'
+
 /** The sources whose card a bot's own links decide; Google's depends on this computer too. */
 export type LinkedOfferSource = Exclude<ConnectorOfferSource, 'google'>
-
-export const CONNECTOR_OFFER_NAMES: Record<ConnectorOfferSource, string> = {
-  ...CONNECTOR_SOURCE_NAMES,
-  google: 'Google'
-}
 
 /** What `--offer` takes: the connectors, and webhooks, which are offered only as Sign in. */
 export const OFFER_SOURCES = [...CONNECTOR_OFFER_SOURCES, 'webhook'] as const

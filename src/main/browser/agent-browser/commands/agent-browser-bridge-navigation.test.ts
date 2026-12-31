@@ -34,6 +34,7 @@ const { CdpWsProxyMock } = vi.hoisted(() => {
     this.start = vi.fn(async () => 'ws://127.0.0.1:9222')
     this.stop = vi.fn(async () => {})
     this.getPort = vi.fn(() => 9222)
+    this.missesFrames = () => false
     instances.push(this)
   })
   return { CdpWsProxyMock: Object.assign(MockClass, { instances }) }
@@ -41,6 +42,11 @@ const { CdpWsProxyMock } = vi.hoisted(() => {
 
 vi.mock('../../cdp/transport/cdp-ws-proxy', () => ({
   CdpWsProxy: CdpWsProxyMock
+}))
+// Fake timers do not reach the promise timers.
+vi.mock('node:timers/promises', () => ({
+  // ast-grep-ignore: test-no-real-time-wait -- Routes the promise timer to the fake clock.
+  setTimeout: (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms))
 }))
 vi.mock('../../browser-error', () => ({
   BrowserError: class BrowserError extends Error {
@@ -53,6 +59,11 @@ vi.mock('../../browser-error', () => ({
 }))
 
 import { AgentBrowserBridge } from '../agent-browser-bridge'
+import {
+  keepBrowserDocument,
+  trackBrowserGuestDocument
+} from '../../guest-lifecycle/browser-guest-document'
+import { waitForBrowserPageReady } from '../../guest-lifecycle/browser-page-memory'
 
 import {
   answerAgentBrowserCommands,
@@ -138,6 +149,42 @@ describe('AgentBrowserBridge', () => {
     ).rejects.toThrow('ERR_CONNECTION_REFUSED (-102) loading https://example.com/')
   })
 
+  it('accepts a failed load only when that load became the download', async () => {
+    const wc = mockWebContents(100, 'https://example.com/builds', 'Builds')
+    webContentsFromIdMock.mockReturnValue(wc)
+    const file = 'https://example.com/app.zip'
+    const gotoWhileDownloading = (
+      url: string | null,
+      contents = wc,
+      state = 'progressing',
+      defaultPrevented = false
+    ) => {
+      wc.loadURL.mockImplementationOnce(async () => {
+        if (url) {
+          const item = { getState: () => state, getURL: () => url, getURLChain: () => [url] }
+          const event = { defaultPrevented }
+          setTimeout(() => wc.session.emit('will-download', event, item, contents), 5)
+        }
+        throw Object.assign(new Error(`ERR_FAILED (-2) loading '${file}'`), { errno: -2 })
+      })
+      return bridge.goto(file, undefined, 'tab-1', { reportEffects: false })
+    }
+    await expect(gotoWhileDownloading(file)).resolves.toEqual({
+      url: 'https://example.com/builds',
+      title: 'Builds'
+    })
+    const otherPage = mockWebContents(200)
+    for (const failed of [
+      gotoWhileDownloading(null),
+      gotoWhileDownloading('https://example.com/other.zip'),
+      gotoWhileDownloading(file, otherPage),
+      gotoWhileDownloading(file, wc, 'cancelled'),
+      gotoWhileDownloading(file, wc, 'progressing', true)
+    ]) {
+      await expect(failed).rejects.toThrow('ERR_FAILED (-2)')
+    }
+  })
+
   it('rejects exec batch refs from another tab before a snapshot', async () => {
     const wc1 = mockWebContents(100, 'https://a.example', 'A')
     const wc2 = mockWebContents(200, 'https://b.example', 'B')
@@ -191,5 +238,192 @@ describe('AgentBrowserBridge', () => {
     ])
   })
 
-  // Electron resolves loadURL on the old page's beforeunload replaceState while the request is open.
+  it('ignores subframe and aborted did-fail-load during reload and waits for main-frame load completion', async () => {
+    const { EventEmitter } = await import('node:events')
+    const emitter = new EventEmitter()
+    let title = 'Before'
+    answerAgentBrowserCommands(execFileMock, stdinWrites, (_command, cb) => {
+      cb(null, JSON.stringify({ success: true, data: {} }))
+    })
+    const wc = Object.assign(mockWebContents(100, 'https://example.com', 'Before'), {
+      getTitle: () => title,
+      reload: vi.fn(),
+      reloadIgnoringCache: vi.fn(),
+      on: vi.fn((event: string, listener: (...args: unknown[]) => void) => {
+        emitter.on(event, listener)
+      }),
+      once: vi.fn((event: string, listener: (...args: unknown[]) => void) => {
+        emitter.once(event, listener)
+      }),
+      removeListener: vi.fn((event: string, listener: (...args: unknown[]) => void) => {
+        emitter.removeListener(event, listener)
+      })
+    })
+    webContentsFromIdMock.mockReturnValue(wc)
+    const reloadBridge = new AgentBrowserBridge(mockBrowserManager(new Map([['tab-1', 100]])))
+
+    let settled = false
+    const pending = reloadBridge.reload(undefined, 'tab-1').then((res) => {
+      settled = true
+      return res
+    })
+    await vi.waitFor(() => expect(wc.reload).toHaveBeenCalledTimes(1))
+
+    // Subframe failure, ERR_ABORTED from a cancelled load, and an outgoing document's did-finish-load
+    // before the reload commits must not end the wait early.
+    emitter.emit('did-fail-load', {}, -105, 'ERR_NAME_NOT_RESOLVED', 'https://ads.example', false)
+    emitter.emit('did-fail-load', {}, -3, 'ERR_ABORTED', 'https://example.com/old', true)
+    emitter.emit('did-finish-load')
+    await Promise.resolve()
+    expect(settled).toBe(false)
+
+    title = 'After'
+    emitter.emit('did-navigate', {}, 'https://example.com')
+    emitter.emit('did-finish-load')
+    await expect(pending).resolves.toEqual({ url: 'https://example.com', title: 'After' })
+  })
+
+  it('does not report a page that never finishes loading as the next one while that commits', async () => {
+    vi.useFakeTimers()
+    try {
+      const { EventEmitter } = await import('node:events')
+      const guest = new EventEmitter()
+      let url = 'https://example.com/old'
+      const wc = Object.assign(guest, mockWebContents(100), {
+        getURL: () => url,
+        on: guest.on.bind(guest),
+        removeListener: guest.removeListener.bind(guest),
+        loadURL: vi.fn(() => new Promise<void>(() => {}))
+      })
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: The tracker uses only the events and state of this guest.
+      const stopTracking = trackBrowserGuestDocument(wc as unknown as Electron.WebContents)
+      webContentsFromIdMock.mockReturnValue(wc)
+      guest.emit('did-navigate')
+      guest.emit('dom-ready')
+      await vi.advanceTimersByTimeAsync(6_000)
+
+      const settled = vi.fn()
+      const next = 'https://example.com/next'
+      const pending = bridge.goto(next, undefined, 'tab-1', { reportEffects: false }).then(settled)
+      await vi.advanceTimersByTimeAsync(1_000)
+      expect(wc.loadURL).toHaveBeenCalledWith(next)
+      expect(settled).not.toHaveBeenCalled()
+
+      url = next
+      guest.emit('did-navigate')
+      guest.emit('dom-ready')
+      await vi.advanceTimersByTimeAsync(6_000)
+      await pending
+      expect(settled).toHaveBeenCalledWith({ url: next, title: 'Example' })
+      stopTracking()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('keeps a command off the page being left until the next one is usable', async () => {
+    vi.useFakeTimers()
+    try {
+      const { EventEmitter } = await import('node:events')
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Readiness uses only the events and state of this guest.
+      const guest = Object.assign(new EventEmitter(), {
+        id: 100,
+        isDestroyed: () => false,
+        isLoadingMainFrame: () => true,
+        isWaitingForResponse: () => false
+      }) as unknown as Electron.WebContents & InstanceType<typeof EventEmitter>
+      const stopTracking = trackBrowserGuestDocument(guest)
+      guest.emit('did-navigate')
+      guest.emit('dom-ready')
+      await vi.advanceTimersByTimeAsync(6_000)
+
+      guest.emit('did-start-navigation', {}, 'https://example.com/file', false, true)
+      const ready = vi.fn()
+      const afterDownload = waitForBrowserPageReady('tab-1', guest).then(ready)
+      await vi.advanceTimersByTimeAsync(1_000)
+      expect(ready).not.toHaveBeenCalled()
+      keepBrowserDocument(guest)
+      await vi.advanceTimersByTimeAsync(200)
+      await afterDownload
+      expect(ready).toHaveBeenCalledTimes(1)
+
+      guest.emit('did-start-navigation', {}, 'https://example.com/next', false, true)
+      const afterNavigation = waitForBrowserPageReady('tab-1', guest).then(ready)
+      await vi.advanceTimersByTimeAsync(1_000)
+      guest.emit('did-navigate')
+      guest.emit('dom-ready')
+      await vi.advanceTimersByTimeAsync(1_000)
+      expect(ready).toHaveBeenCalledTimes(1)
+      await vi.advanceTimersByTimeAsync(5_000)
+      await afterNavigation
+      expect(ready).toHaveBeenCalledTimes(2)
+      stopTracking()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('fails immediately with browser_no_tab if the tab is destroyed during reload', async () => {
+    const { EventEmitter } = await import('node:events')
+    const emitter = new EventEmitter()
+    let destroyed = false
+    answerAgentBrowserCommands(execFileMock, stdinWrites, (_command, cb) => {
+      cb(null, JSON.stringify({ success: true, data: {} }))
+    })
+    const wc = Object.assign(mockWebContents(100, 'https://example.com', 'Page'), {
+      isDestroyed: () => destroyed,
+      getURL: () => {
+        if (destroyed) {
+          throw new Error('Object has been destroyed')
+        }
+        return 'https://example.com'
+      },
+      reload: vi.fn(),
+      reloadIgnoringCache: vi.fn(),
+      on: vi.fn((event: string, listener: (...args: unknown[]) => void) => {
+        emitter.on(event, listener)
+      }),
+      once: vi.fn((event: string, listener: (...args: unknown[]) => void) => {
+        emitter.once(event, listener)
+      }),
+      removeListener: vi.fn((event: string, listener: (...args: unknown[]) => void) => {
+        emitter.removeListener(event, listener)
+      })
+    })
+    webContentsFromIdMock.mockReturnValue(wc)
+    const reloadBridge = new AgentBrowserBridge(mockBrowserManager(new Map([['tab-1', 100]])))
+
+    const pending = reloadBridge.reload(undefined, 'tab-1')
+    await vi.waitFor(() => expect(wc.reload).toHaveBeenCalledTimes(1))
+
+    destroyed = true
+    emitter.emit('destroyed')
+
+    await expect(pending).rejects.toMatchObject({ code: 'browser_no_tab' })
+  })
+
+  it('returns the cookies of the requested URL, not those of the active tab', async () => {
+    const wc = mockWebContents(100, 'https://active.example/app')
+    const cookie = { name: 'session', value: 'tok', domain: 'other.example', path: '/api' }
+    wc.debugger.sendCommand.mockImplementation(async (method: string, params?: unknown) => ({
+      cookies:
+        method === 'Network.getCookies' &&
+        JSON.stringify(params) === '{"urls":["https://other.example/api"]}'
+          ? [cookie]
+          : [{ ...cookie, domain: 'active.example' }]
+    }))
+    webContentsFromIdMock.mockReturnValue(wc)
+    const cookieBridge = new AgentBrowserBridge(mockBrowserManager(new Map([['tab-1', 100]])))
+
+    await expect(
+      cookieBridge.cookieGet('https://other.example/api', undefined, 'tab-1')
+    ).resolves.toEqual({
+      cookies: [{ ...cookie, expires: -1, httpOnly: false, secure: false, sameSite: '' }]
+    })
+    for (const url of ['not-a-url', 'javascript:alert(1)']) {
+      await expect(cookieBridge.cookieGet(url, undefined, 'tab-1')).rejects.toMatchObject({
+        code: 'invalid_argument'
+      })
+    }
+  })
 })

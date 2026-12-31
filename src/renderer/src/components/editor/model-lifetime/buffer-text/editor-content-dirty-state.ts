@@ -1,4 +1,4 @@
-import type { EditorLineEnding } from '../../../../../../shared/editor/saving/editor-end-of-line'
+import type { EditorLineEnding } from '#shared/editor/saving/editor-end-of-line'
 import type { DiffContent, FileContent } from '../../loading/editor-panel-content-types'
 import { LONE_LINE_BREAK_RE, toModelLineEnding } from './monaco-content-sync'
 

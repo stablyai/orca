@@ -13,7 +13,7 @@ import {
   type ConnectorWakeCloseAction
 } from '../../../packages/connector-contract/src/wake-messages'
 
-export type WakeSocketState = {
+type WakeSocketState = {
   open: boolean
   // HTTP status of a refused upgrade (401, 429, 503...), with its Retry-After.
   refused: { status: number; retryAfter: string | null } | null

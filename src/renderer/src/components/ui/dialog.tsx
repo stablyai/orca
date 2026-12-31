@@ -83,6 +83,8 @@ const dialogContentVariants = cva('', {
     density: {
       default: '',
       compact: 'gap-3.5 p-4',
+      // Each step supplies its own header, scrolling body and footer.
+      step: 'flex max-h-[calc(100dvh-3rem)] flex-col gap-0 overflow-hidden bg-popover p-0 tracking-normal text-popover-foreground',
       responsive: '[@media(max-height:460px)]:gap-2 [@media(max-height:460px)]:p-3'
     },
     surface: {
@@ -172,8 +174,9 @@ function DialogContent({
     phoneSheet?: boolean
     /** Work is running: Esc, outside presses and `DialogCancel` cannot close the dialog. */
     busy?: boolean
-    /** `cancel` starts focus on the `DialogCancel`, for destructive and trust decisions. */
-    initialFocus?: 'cancel'
+    /** `cancel` starts focus on the `DialogCancel`, for destructive and trust decisions.
+     *  `dialog` is for questions that can open while someone types, so no button has the focus. */
+    initialFocus?: 'cancel' | 'dialog'
   }) {
   const insidePopover = useInsidePopover()
   const { ref: focusScopeRef, scope } = useOverlayFocusScope(props.ref)
@@ -221,16 +224,16 @@ function DialogContent({
         ref={contentRef}
         onOpenAutoFocus={(event) => {
           onOpenAutoFocus?.(event)
-          if (event.defaultPrevented || initialFocus !== 'cancel') {
+          if (event.defaultPrevented || !initialFocus || !(event.target instanceof HTMLElement)) {
             return
           }
-          const cancel =
-            event.target instanceof HTMLElement
-              ? event.target.querySelector<HTMLElement>('[data-dialog-cancel]')
-              : null
-          if (cancel && !cancel.matches(':disabled')) {
+          const target =
+            initialFocus === 'dialog'
+              ? event.target
+              : event.target.querySelector<HTMLElement>('[data-dialog-cancel]')
+          if (target && !target.matches(':disabled')) {
             event.preventDefault()
-            cancel.focus()
+            target.focus()
           }
         }}
         onPointerDownOutside={(event) => {
@@ -372,7 +375,7 @@ function DialogTitle({
 }: React.ComponentProps<typeof DialogPrimitive.Title> & {
   /** `display` is the large headline of the two-column feature tip dialogs; `compact` is a short
    *  confirmation's title. */
-  size?: 'default' | 'display' | 'compact'
+  size?: 'default' | 'display' | 'compact' | 'step'
 }) {
   const { unified } = useDialogLayout()
   return (
@@ -382,6 +385,7 @@ function DialogTitle({
       className={cn(
         'text-lg leading-snug font-semibold break-words data-[size=compact]:text-sm data-[size=display]:text-2xl data-[size=display]:leading-tight data-[size=display]:tracking-tight md:data-[size=display]:text-[1.75rem]',
         unified && 'text-[15px] data-[size=compact]:text-[15px]',
+        size === 'step' && 'leading-5.5 outline-none',
         className
       )}
       {...props}
@@ -396,7 +400,7 @@ function DialogDescription({
 }: React.ComponentProps<typeof DialogPrimitive.Description> & {
   /** `compact` pairs with a compact title in a short confirmation; in the unified layout it is
    *  the 12px meta line under the title. */
-  size?: 'default' | 'compact'
+  size?: 'default' | 'compact' | 'step'
 }) {
   const { unified } = useDialogLayout()
   return (
@@ -406,6 +410,7 @@ function DialogDescription({
       className={cn(
         'text-sm text-muted-foreground data-[size=compact]:text-xs',
         unified && 'text-[13px] leading-normal',
+        size === 'step' && 'leading-4.5',
         className
       )}
       {...props}

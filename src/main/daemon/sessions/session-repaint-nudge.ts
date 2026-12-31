@@ -1,4 +1,4 @@
-import { TERMINAL_VIEWPORT_MIN_ROWS } from '../../../shared/terminal/viewport/terminal-viewport'
+import { TERMINAL_VIEWPORT_MIN_ROWS } from '#shared/terminal/viewport/terminal-viewport'
 
 // Why: long enough for the program to read the shorter size before the grid comes back.
 const REPAINT_RESTORE_MS = 250

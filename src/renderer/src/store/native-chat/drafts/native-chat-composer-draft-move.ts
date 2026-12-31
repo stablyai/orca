@@ -5,19 +5,29 @@ import {
 import { deleteNativeChatComposerDraft } from './native-chat-composer-draft-removal'
 import {
   parseDraftPane,
-  pendingCreationId
+  pendingCreationId,
+  structuredAgentSessionIdOfDraftScope
 } from '@/store/native-chat/drafts/native-chat-draft-scope'
 import { pendingLaunchReceipts } from '@/store/native-chat/drafts/native-chat-launch-draft-checkpoint'
 import { preparePendingLaunchDraftMove } from '@/store/native-chat/drafts/native-chat-launch-draft-recovery'
 import {
   terminalLeafMovePaneKeys,
   type TerminalLeafMoveRequest
-} from '../../../../../shared/workspace-layout/terminal-topology/terminal-leaf-move'
+} from '#shared/workspace-layout/terminal-topology/terminal-leaf-move'
 import {
   hydrateNativeChatComposerDrafts,
   installMovedPaneDraft
 } from '@/store/native-chat/drafts/native-chat-composer-draft-load'
-import { persistNativeChatComposerDraft } from '@/store/native-chat/drafts/native-chat-composer-draft-persistence'
+import {
+  flushNativeChatComposerDrafts,
+  isChatDraftMoveSettled,
+  notePendingChatDraftMove,
+  persistNativeChatComposerDraft,
+  stillHolds,
+  type ChatMoveReconciler
+} from '@/store/native-chat/drafts/native-chat-composer-draft-persistence'
+import { withNativeChatComposerDraftAddition } from './native-chat-composer-draft-addition'
+import { savedForm } from './native-chat-composer-draft-saved-form'
 import {
   pendingPaneDraftRecoveries,
   previousPaneDrafts,
@@ -26,10 +36,13 @@ import {
 } from '@/store/native-chat/drafts/native-chat-pane-draft-moves'
 import {
   deferredRemovals,
+  dirtyScopes,
   hasLocalChange,
   isNativeChatMemoryOnlyDraft,
   installNativeChatDraftRecord,
   load,
+  movedRevisions,
+  nextSavedAt,
   notifyScope,
   reconcileRestoredImageChecks,
   records,
@@ -39,7 +52,8 @@ import {
 import type {
   CopiedPaneDraft,
   NativeChatComposerDraft,
-  NativeChatComposerDraftOwner
+  NativeChatComposerDraftOwner,
+  StoredNativeChatComposerDraft
 } from '@/store/native-chat/drafts/native-chat-composer-draft-storage'
 import {
   moveNativeChatPendingAttachments,
@@ -255,7 +269,12 @@ export function moveNativeChatComposerDraft(
   owner?: NativeChatComposerDraftOwner,
   position?: (draft: NativeChatComposerDraft) => NativeChatDraftPosition
 ): void {
-  if (sourceScope === destinationScope) {
+  const pending = deferredRemovals.get(sourceScope)
+  if (
+    sourceScope === destinationScope ||
+    isChatDraftMoveSettled(sourceScope, destinationScope) ||
+    (pending?.together && pending.destinationScope === destinationScope)
+  ) {
     return
   }
   const source = readNativeChatComposerDraft(sourceScope)
@@ -265,8 +284,25 @@ export function moveNativeChatComposerDraft(
     owner ??= resolveNativeChatComposerDraftOwner(destinationScope) ?? source.owner
   }
   const checkpoint = launch && preparePendingLaunchDraftMove(sourceScope, destinationScope, owner)
+  const moving = nonempty && records.get(sourceScope)
+  if (moving) {
+    // Saved first, so storage holds exactly the revision that moves.
+    if (dirtyScopes.has(sourceScope)) {
+      flushNativeChatComposerDrafts()
+    }
+    movedRevisions.set(sourceScope, moving)
+  }
   movePendingInput(sourceScope, destinationScope)
+  // Between two chats, the write that saves the draft there also removes it here.
+  const together = [sourceScope, destinationScope].every(structuredAgentSessionIdOfDraftScope)
+  const removeSource = (savedAt: number) =>
+    deferredRemovals.set(sourceScope, { destinationScope, savedAt, ...(together && { together }) })
   if (nonempty) {
+    if (together) {
+      removeSource(nextSavedAt())
+      const reconciler = chatMoveReconciler(destinationScope, source.text)
+      notePendingChatDraftMove(sourceScope, destinationScope, reconciler)
+    }
     const durable = appendToNativeChatComposerDraft(
       destinationScope,
       checkpoint
@@ -279,14 +315,124 @@ export function moveNativeChatComposerDraft(
     const waitForStorage = checkpoint
       ? !isNativeChatMemoryOnlyDraft(sourceScope) &&
         (hasLocalChange(destinationScope) || load.appendsBeforeLoad.has(destinationScope))
-      : !durable
+      : together
+        ? !hasLocalChange(destinationScope)
+        : !durable
     if (destination && waitForStorage) {
-      deferredRemovals.set(sourceScope, { destinationScope, savedAt: destination.savedAt })
+      removeSource(destination.savedAt)
       if (checkpoint) {
         pendingLaunchReceipts.set(destinationScope, checkpoint.transferId)
+      } else if (together) {
+        persistNativeChatComposerDraft(destinationScope, 'immediate')
       }
     }
   }
   reconcileNativeChatStagedDraft(destinationScope, records.get(destinationScope))
   deleteNativeChatComposerDraft(sourceScope)
+}
+
+type Saved = StoredNativeChatComposerDraft | null
+type Span = readonly [number, number]
+type R = ChatMoveReconciler
+const imgKey = (x: StoredNativeChatComposerDraft['images'][number]) =>
+  JSON.stringify([x.id, x.path, x.connectionId, x.unavailableName])
+const hasImg = (d: Saved | undefined, k: string) => Boolean(d?.images.some((i) => imgKey(i) === k))
+function shiftSpan(cur: string, next: string, [a, b]: Span): Span {
+  const [cl, nl, m] = [cur.length, next.length, Math.min(cur.length, next.length)]
+  let [p, s] = [0, 0]
+  for (let i = 0; i < m && (p === i || s === i); i++) {
+    p += Number(p === i && cur[i] === next[i])
+    s += Number(s === i && cur[cl - 1 - i] === next[nl - 1 - i])
+  }
+  const [d, ov, lo] = [nl - cl, p + s > m, m - s]
+  const [del, ins] = [ov ? Math.max(0, -d) : cl - s - p, ov ? Math.max(0, d) : nl - p - s]
+  const [ok, w] = [(k: number) => k + del <= a || k >= b, (c?: string) => /\w/.test(c ?? '')]
+  const at = ov && ok(lo) && (!ok(p) || (ins > 0 && w(next[p]) && !w(next[lo + ins - 1]))) ? lo : p
+  const [na, nb] = at <= a ? [at + ins, b + d] : [a, at + del >= b ? at : ins ? a : b + d]
+  return at >= b ? [a, b] : at + del <= a ? [a + d, b + d] : na < nb ? [na, nb] : [0, 0]
+}
+function chatMoveReconciler(to: string, added: string): R {
+  const [before, hadLocal, byAt] = [records.get(to), hasLocalChange(to), new Map<number, Span>()]
+  const prev = before?.text ?? ''
+  let [shown, base, synced]: [Saved, Saved, boolean] = [null, null, false]
+  let [committed, syncedOut, syncedRev]: [Saved | undefined, Saved, number] = [undefined, null, -1]
+  let [cur, at, span, init]: [string, number, Span, Span] = ['', -1, [0, 0], [0, 0]]
+  const observe = (d: Saved) => {
+    if (!d) {
+      ;[cur, span] = shown ? ['', [0, 0]] : [cur, span]
+    } else if (!shown || d.savedAt > at || (!byAt.has(d.savedAt) && d.savedAt === at)) {
+      const n = added && d.text !== prev && d.text.endsWith(added) ? added.length : 0
+      span = shown ? shiftSpan(cur, d.text, span) : (init = [d.text.length - n, d.text.length])
+      byAt.set((([shown, cur, at] = [shown ?? d, d.text, d.savedAt]), at), span)
+    }
+  }
+  const strip = (d: StoredNativeChatComposerDraft, all: readonly R[]) => {
+    const spans = all.map((r) => r.span(d)).filter(([a, b]) => a < b)
+    if (all.length === 1 && d.text === shown?.text) {
+      return spans.length ? prev : d.text
+    }
+    const merged: [number, number][] = []
+    for (const [a, b] of spans.sort((x, y) => x[0] - y[0])) {
+      const last = merged.at(-1)
+      void (last && a <= last[1] ? (last[1] = Math.max(last[1], b)) : merged.push([a, b]))
+    }
+    return merged.reduceRight((out, [a, b]) => {
+      const [l, r, c] = [out.slice(0, a), out.slice(b), out[a - 1]]
+      const sp = c !== '\n' && !/^\s*\n/.test(r) && (c === ' ' || r[0] === ' ') ? ' ' : '\n\n'
+      return [l.trimEnd(), r.trimStart()].filter(Boolean).join(sp)
+    }, d.text)
+  }
+  const apply = (stored: Saved, draft: Saved, more: readonly R[] = [], must = false) => {
+    if (!must && !more.length && !hadLocal && shown && draft?.savedAt === shown.savedAt) {
+      return undefined
+    }
+    const [all, saw] = [[self, ...more], Boolean(stored && before && stillHolds(stored, before))]
+    const text = draft ? strip(draft, all) : ''
+    const images = (draft?.images ?? []).filter((x) => !all.some((r) => r.ownImg(x)))
+    if (!draft || (!text && !images.length && !draft.targetSelection)) {
+      return saw && stored ? null : must ? stored : undefined
+    }
+    const { document, skillOrigin } =
+      (text === draft.text ? draft : !more.length && text === prev ? before : undefined) ?? {}
+    const paste = Object.entries(draft.pastedTextFiles ?? {}).filter(([id]) => text.includes(id))
+    const pastedTextFiles = paste.length ? Object.fromEntries(paste) : undefined
+    const clean = { ...draft, text, images, pastedTextFiles, document, skillOrigin }
+    if (!stored || saw) {
+      return savedForm(clean) ?? (stored || must ? null : undefined)
+    }
+    const fills: string[] = []
+    const extra = images.filter((x) => {
+      const h = stored.images.find((i) => i.id === x.id)
+      const fill = h?.unavailableName !== undefined && x.unavailableName === undefined
+      return (fill && fills.push(x.id), !h || fill)
+    })
+    const add = withNativeChatComposerDraftAddition(stored, { ...clean, images: extra, fills })
+    const targetSelection = clean.targetSelection ?? stored.targetSelection
+    const owner = stored.owner ?? clean.owner
+    const savedAt = Math.max(draft.savedAt, stored.savedAt + 1)
+    return savedForm({ ...stored, ...add, targetSelection, owner, savedAt }) ?? null
+  }
+  const baseFor = (s: Saved) =>
+    committed !== undefined && (committed ? stillHolds(s, committed) : s === null) ? base : s
+  const self: R = {
+    won: false,
+    set: observe,
+    span: (d) => (observe(d), byAt.get(d.savedAt) ?? shiftSpan(shown?.text ?? '', d.text, init)),
+    ownImg: (x) => hasImg(shown, imgKey(x)) && !hasImg(before, imgKey(x)),
+    write: (s, d, more, must, rev = -1) =>
+      synced && !must && rev >= 0 && rev < syncedRev ? undefined : apply(baseFor(s), d, more, must),
+    live: (d, seen, next, m, more, [r, l] = [-1, d?.savedAt ?? -1]) => {
+      ;[base, committed] = [baseFor(seen), next === undefined ? committed : next]
+      if (m === undefined && synced) {
+        const t = next !== undefined ? next : more?.length ? base : undefined
+        const same = syncedOut ? Boolean(d && stillHolds(d, syncedOut)) : d === null
+        const ok = t !== undefined && same && r >= syncedRev && (!t || !stillHolds(d, t))
+        return ok ? ((syncedOut = t), (syncedRev = r), t) : undefined
+      }
+      const res = m === undefined ? apply(base, d, more) : m
+      const out = res === undefined ? base : res
+      return ((synced = true), (syncedOut = out), (syncedRev = m === undefined ? l : r), out)
+    }
+  }
+  return self
 }

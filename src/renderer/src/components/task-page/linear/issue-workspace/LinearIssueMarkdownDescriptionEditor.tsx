@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react'
+import React, { useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react'
 import 'katex/dist/katex.min.css'
 import '@/assets/rich-markdown-editor.css'
 import { useTranslation } from 'react-i18next'
@@ -9,7 +9,11 @@ import { LoaderCircle } from 'lucide-react'
 
 import { createRichMarkdownExtensions } from '@/components/editor/rich-markdown/schema/rich-markdown-extensions'
 import { setRichMarkdownImageResolverContext } from '@/components/editor/rich-markdown/images/rich-markdown-image-context'
-import { encodeRawMarkdownHtmlForRichEditor } from '@/components/editor/rich-markdown/raw-source/raw-markdown-html'
+import { encodeLoadedMarkdownForRichEditor } from '@/components/editor/rich-markdown/raw-source/raw-markdown-html'
+import { getRichMarkdownRoundTripOutput } from '@/components/editor/markdown/render-mode/markdown-round-trip'
+import { reconcileSerializedMarkdown } from '#shared/markdown/rich-markdown-source/rich-markdown-source-reconcile'
+import { replaceChangedRichMarkdown } from '@/components/editor/rich-markdown/document/rich-markdown-changed-ranges'
+import { keepLoadedCodeEmphasis } from '@/components/editor/rich-markdown/document/rich-markdown-code-emphasis'
 import {
   createRichMarkdownEditorCodec,
   type RichMarkdownEditorCodec
@@ -17,6 +21,7 @@ import {
 import { LinearIssueMarkdownToolbar } from '@/components/task-page/linear/issue-workspace/LinearIssueMarkdownToolbar'
 import { RichMarkdownTableControls } from '@/components/editor/rich-markdown/tables/RichMarkdownTableControls'
 import { isScreenSubmitShortcut } from '@/lib/keyboard/screen-submit-shortcut'
+import { isImeOwnedKeyboardEvent } from '@/lib/text-input/ime/ime-composition-keyboard-event'
 import { cn } from '@/lib/class-names'
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
@@ -26,12 +31,19 @@ import {
   useRichMarkdownSpellcheckAttribute
 } from '@/components/editor/rich-markdown/instance/rich-markdown-spellcheck'
 import { recomputeOn } from '@/lib/recompute-on'
+import { useLatestHandler } from '@/lib/use-latest-handler'
+
+// Blur waits for the reparse; longer nested lists can take more than 16 ms.
+const MAX_RECONCILED_DESCRIPTION_LENGTH = 6_000
 
 type LinearIssueMarkdownDescriptionEditorProps = {
   value: string
+  savedValue: string
   imageUrls?: Record<string, string>
   onChange: (value: string) => void
   onSave: (value: string) => void
+  /** Reads the text to save, with the lines nobody edited as they were loaded. */
+  readTextRef: React.Ref<() => string>
   density: 'page' | 'drawer'
   disabled: boolean
   submitShortcutLabel: string
@@ -50,11 +62,26 @@ function createLinearIssueMarkdownExtensions(codec: RichMarkdownEditorCodec) {
   ]
 }
 
+function readLoadedDescription(editor: Editor, value: string) {
+  keepLoadedCodeEmphasis(editor.state.doc)
+  return { value, markdown: editor.getMarkdown() }
+}
+
+function loadDescription(editor: Editor, value: string, codec: RichMarkdownEditorCodec) {
+  editor.commands.setContent(encodeLoadedMarkdownForRichEditor(value, codec), {
+    contentType: 'markdown',
+    emitUpdate: false
+  })
+  return readLoadedDescription(editor, value)
+}
+
 export function LinearIssueMarkdownDescriptionEditor({
   value,
+  savedValue,
   imageUrls,
   onChange,
   onSave,
+  readTextRef,
   density,
   disabled,
   submitShortcutLabel
@@ -78,11 +105,20 @@ export function LinearIssueMarkdownDescriptionEditor({
   )
   const [initialEncoded, setInitialEncoded] = useState(() => ({
     codec,
-    content: encodeRawMarkdownHtmlForRichEditor(value, codec)
+    content: encodeLoadedMarkdownForRichEditor(value, codec)
   }))
   if (initialEncoded.codec !== codec) {
-    setInitialEncoded({ codec, content: encodeRawMarkdownHtmlForRichEditor(value, codec) })
+    setInitialEncoded({ codec, content: encodeLoadedMarkdownForRichEditor(value, codec) })
   }
+  const discardDraft = useLatestHandler(() => {
+    const current = editorRef.current
+    if (!current) {
+      return
+    }
+    // Blur saves the draft, so the saved description must be back before it.
+    loadedRef.current = loadDescription(current, savedValue, codec)
+    current.commands.blur()
+  })
   const editorProps = useMemo(
     () => ({
       attributes: {
@@ -94,6 +130,15 @@ export function LinearIssueMarkdownDescriptionEditor({
         )
       },
       handleKeyDown: (_view: unknown, event: KeyboardEvent) => {
+        if (
+          event.key === 'Escape' &&
+          !isImeOwnedKeyboardEvent(event) &&
+          editorRef.current?.view.composing !== true
+        ) {
+          event.preventDefault()
+          discardDraft()
+          return true
+        }
         if (!isScreenSubmitShortcut(event)) {
           return false
         }
@@ -102,7 +147,7 @@ export function LinearIssueMarkdownDescriptionEditor({
         return true
       }
     }),
-    [richMarkdownSpellcheckEnabled, t]
+    [discardDraft, richMarkdownSpellcheckEnabled, t]
   )
   const mirrorMarkdownEditorFocus = (focused: boolean): void => {
     mirroredMarkdownFocusRef.current = focused
@@ -121,6 +166,19 @@ export function LinearIssueMarkdownDescriptionEditor({
     return markdown.trimEnd() === loaded.markdown.trimEnd() ? loaded.value : markdown
   }
 
+  const readTextToSave = (source: Editor): string => {
+    const loaded = loadedRef.current
+    const text = reconcileSerializedMarkdown({
+      originalSource: loaded.value,
+      baseCanonical: loaded.markdown.trimEnd(),
+      edited: source.getMarkdown().trimEnd(),
+      roundTrip: getRichMarkdownRoundTripOutput,
+      maxLength: MAX_RECONCILED_DESCRIPTION_LENGTH
+    })
+    // Saves drop trailing whitespace; a draft that kept it would count as edited for good.
+    return text === loaded.value ? text : text.trimEnd()
+  }
+
   const editor = useEditor(
     {
       immediatelyRender: false,
@@ -134,7 +192,7 @@ export function LinearIssueMarkdownDescriptionEditor({
       },
       onBlur: ({ editor: nextEditor }) => {
         mirrorMarkdownEditorFocus(false)
-        const nextValue = toStoredMarkdown(nextEditor)
+        const nextValue = readTextToSave(nextEditor)
         lastEditorMarkdownRef.current = nextValue
         onChange(nextValue)
         onSave(nextValue)
@@ -153,6 +211,7 @@ export function LinearIssueMarkdownDescriptionEditor({
     [codec, language]
   )
   useRichMarkdownSpellcheckAttribute(editor, richMarkdownSpellcheckEnabled)
+  useImperativeHandle(readTextRef, () => () => (editor ? readTextToSave(editor) : value))
 
   useEffect(() => {
     if (editor) {
@@ -163,7 +222,7 @@ export function LinearIssueMarkdownDescriptionEditor({
   useEffect(() => {
     editorRef.current = editor
     if (editor) {
-      loadedRef.current = { value: lastEditorMarkdownRef.current, markdown: editor.getMarkdown() }
+      loadedRef.current = readLoadedDescription(editor, lastEditorMarkdownRef.current)
     }
   }, [editor])
 
@@ -183,13 +242,10 @@ export function LinearIssueMarkdownDescriptionEditor({
       return
     }
 
-    // Follow Linear’s value on issue changes and optimistic rollback.
-    editor.commands.setContent(encodeRawMarkdownHtmlForRichEditor(value, codec), {
-      contentType: 'markdown',
-      emitUpdate: false
-    })
+    // Follow Linear’s value on a teammate's change and optimistic rollback; the caret stays where it is.
+    replaceChangedRichMarkdown(editor, encodeLoadedMarkdownForRichEditor(value, codec))
+    loadedRef.current = readLoadedDescription(editor, value)
     lastEditorMarkdownRef.current = value
-    loadedRef.current = { value, markdown: editor.getMarkdown() }
   }, [codec, editor, value])
 
   return (

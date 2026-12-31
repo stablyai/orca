@@ -1,21 +1,21 @@
 // Match Codex hook tool names so structured and CLI child rows use the same vocabulary.
-import { ownRetainedString } from '../../../../shared/text/own-retained-string'
-import type { AgentChildWorkOutcome } from '../../../../shared/agent-status/child-work/agent-status-child-work'
-import type { NativeChatSubagentState } from '../../../../shared/native-chat/native-chat-types'
+import { ownRetainedString } from '#shared/text/own-retained-string'
+import type { AgentChildWorkOutcome } from '#shared/agent-status/child-work/agent-status-child-work'
+import type { NativeChatSubagentState } from '#shared/native-chat/native-chat-types'
 import {
   deriveFallbackToolInputPreview,
   deriveToolInputPreview
-} from '../../../../shared/agent-hook-listener/tool-input-preview'
+} from '#shared/agent-hook-listener/tool-input-preview'
 import { readRecord, readString, readTextContent } from '../../app-server/codex-item-field-readers'
 import type { CodexThreadItem } from '../items/codex-thread-item-identity'
 import {
   unwrapLoginShellCommand,
   unwrapPowerShellCommand
-} from '../../../../shared/native-chat/tools/native-chat-tool-preview-prefix'
-import { sliceAtCodeUnitLimit } from '../../../../shared/text/surrogate-safe-text-slice'
+} from '#shared/native-chat/tools/native-chat-tool-preview-prefix'
+import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
 
 /** Raw provider text kept for a record; admission folds it to its own one-line bound. */
-export const CODEX_CHILD_WORK_TEXT_MAX_CHARS = 2_048
+const CODEX_CHILD_WORK_TEXT_MAX_CHARS = 2_048
 
 export type CodexChildToolCall = { toolName: string; input?: string }
 

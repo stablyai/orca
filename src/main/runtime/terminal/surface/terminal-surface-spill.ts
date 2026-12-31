@@ -1,12 +1,12 @@
 // Cached projection of legacy spilled local terminal tabs inside runtime:* partitions.
 
-import { structuralValuesEqualIgnoringUndefined } from '../../../../shared/collections/structural-value-equality'
+import { structuralValuesEqualIgnoringUndefined } from '#shared/collections/structural-value-equality'
 import { markImmutableSyncedTab } from '../identity/synced-tab-equality'
-import type { RuntimeSyncedLeaf } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
-import type { WorkspaceSessionPartitionId } from '../../../../shared/workspace-session/teammate-homes-session-partition'
-import type { LoadedWorkspaceLayoutRead } from '../../../../shared/workspace-layout/persistence/workspace-layout-load-types'
-import { collectLayoutLeafIdsInOrder } from '../../../../shared/workspace-layout/terminal-topology/terminal-pane-tree'
-import type { WorkspaceLayout } from '../../../../shared/workspace-layout/workspace-layout-model'
+import type { RuntimeSyncedLeaf } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
+import type { WorkspaceSessionPartitionId } from '#shared/workspace-session/teammate-homes-session-partition'
+import type { LoadedWorkspaceLayoutRead } from '#shared/workspace-layout/persistence/workspace-layout-load-types'
+import { collectLayoutLeafIdsInOrder } from '#shared/workspace-layout/terminal-topology/terminal-pane-tree'
+import type { WorkspaceLayout } from '#shared/workspace-layout/workspace-layout-model'
 import { projectRuntimeSurfaces } from '../records/runtime-leaf-record-projection'
 import { bindingOf } from './pane-live-facts'
 import {

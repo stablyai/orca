@@ -6,7 +6,7 @@ import type { StructuredAgentSessionQueuedMessagesController } from './use-struc
 
 /** A usage limit's known reset is ahead, so the host refuses Send, Send all and Resume. */
 export function useUsageLimitHoldsQueue(): boolean {
-  const { usageLimitContinueAt } = useNativeChatOrcaStopView()
+  const { queueUsageLimitContinueAt: usageLimitContinueAt } = useNativeChatOrcaStopView()
   const passed = useUsageLimitContinueClock(usageLimitContinueAt)
   return usageLimitContinueAt !== undefined && !passed
 }

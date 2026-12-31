@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import { posix as pathPosix, win32 as pathWin32 } from 'node:path'
-import type { SkillDeletePlacement } from '../../../shared/skills/deletion/skill-delete-contract'
-import { nativeSkillPathSemantics } from '../../../shared/skills/paths/skill-path-containment'
+import type { SkillDeletePlacement } from '#shared/skills/deletion/skill-delete-contract'
+import { nativeSkillPathSemantics } from '#shared/skills/paths/skill-path-containment'
 import type { SkillDeleteJournalMove } from './skill-delete-recovery'
 import type { SkillInstallFilesystem } from '../filesystem/skill-install-filesystem'
 import { SKILL_FILE_NAME } from '../discovery/skill-root-file-walk'
@@ -43,7 +43,7 @@ export function planSkillDeleteMoves(
     })
 }
 
-export type SkillDeleteStagingOutcome =
+type SkillDeleteStagingOutcome =
   | { status: 'staged' }
   | { status: 'rolled-back'; error: unknown }
   | { status: 'partial'; error: unknown; stagedPaths: string[] }
@@ -70,14 +70,12 @@ export async function stageSkillDeleteMoves(input: {
   return { status: 'staged' }
 }
 
-export async function rollbackSkillDeleteMoves(
+async function rollbackSkillDeleteMoves(
   staged: readonly SkillDeleteJournalMove[],
   filesystem: SkillInstallFilesystem
 ): Promise<string[]> {
   const unrestored: string[] = []
-  // Indexed reverse iteration supports the Node 18 relay, which lacks toReversed().
-  for (let index = staged.length - 1; index >= 0; index -= 1) {
-    const move = staged[index]
+  for (const move of staged.toReversed()) {
     try {
       await filesystem.rename(move.stagedPath, move.sourcePath)
     } catch {
@@ -88,7 +86,7 @@ export async function rollbackSkillDeleteMoves(
   return unrestored
 }
 
-export type SkillDeleteRemovalOutcome = { removedPaths: string[]; unremoved: string[] }
+type SkillDeleteRemovalOutcome = { removedPaths: string[]; unremoved: string[] }
 
 export async function removeStagedSkillDeleteMoves(
   moves: readonly SkillDeleteJournalMove[],

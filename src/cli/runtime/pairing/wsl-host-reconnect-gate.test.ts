@@ -1,7 +1,7 @@
 // @orca-isolated-worker: the environment store fixture owns a real worker.
 // #78581: the CLI dials a WSL host's saved loopback address itself, so while the host's bridge is down
 // the desktop never heard the command. Real saved servers and a real refused dial; fake desktop and host.
-import '../../../shared/remote-runtime/host-store/environment-store-worker-test-fixture'
+import '#shared/remote-runtime/host-store/environment-store-worker-test-fixture'
 import { mkdtempSync } from 'node:fs'
 import { createServer, type AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
@@ -10,13 +10,14 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import {
   addWslHostEnvironment,
   refreshWslHostPairing
-} from '../../../shared/remote-runtime/host-store/runtime-environment-wsl-host-operations'
-import { encodePairingOffer } from '../../../shared/remote-runtime/pairing/pairing'
-import { RUNTIME_PROTOCOL_VERSION } from '../../../shared/remote-runtime/protocol/protocol-version'
-import { RemoteRuntimeClientError } from '../../../shared/remote-runtime/remote-runtime-client-error'
-import type * as RequestSocket from '../../../shared/remote-runtime/requests/remote-runtime-request-socket'
-import { removeTempDirs } from '../../../shared/testing/remove-temp-dirs.test-support'
+} from '#shared/remote-runtime/host-store/runtime-environment-wsl-host-operations'
+import { encodePairingOffer } from '#shared/remote-runtime/pairing/pairing'
+import { RUNTIME_PROTOCOL_VERSION } from '#shared/remote-runtime/protocol/protocol-version'
+import { RemoteRuntimeClientError } from '#shared/remote-runtime/remote-runtime-client-error'
+import type * as RequestSocket from '#shared/remote-runtime/requests/remote-runtime-request-socket'
+import { removeTempDirs } from '#shared/testing/remove-temp-dirs.test-support'
 import { RuntimeClient } from '../client'
+import { RuntimeConnectionLostError } from '../connection/types'
 import type * as ProfileMetadata from '../profile/metadata'
 
 const RECONNECT = 'runtimeEnvironment.reconnectWslHost'
@@ -43,7 +44,7 @@ const world = vi.hoisted((): World => ({
   asked: []
 }))
 
-vi.mock('../../../shared/remote-runtime/requests/remote-runtime-request-socket', async (load) => {
+vi.mock('#shared/remote-runtime/requests/remote-runtime-request-socket', async (load) => {
   const actual = await load<typeof RequestSocket>()
   return {
     sendRemoteRuntimeRequestOnSocket: async (
@@ -69,7 +70,7 @@ vi.mock('../../../shared/remote-runtime/requests/remote-runtime-request-socket',
   }
 })
 // Written without waiting, so it would race the temp folder's removal.
-vi.mock('../../../shared/remote-runtime/host-store/runtime-environment-usage-record', () => ({
+vi.mock('#shared/remote-runtime/host-store/runtime-environment-usage-record', () => ({
   recordRuntimeEnvironmentUsage: () => {}
 }))
 vi.mock('../profile/metadata', async (load) => ({
@@ -162,7 +163,9 @@ afterEach(async () => {
 })
 
 it('asks the desktop to reconnect a WSL host that refused the dial, then runs the command once', async () => {
-  await expect(cli().call('repo.list')).resolves.toMatchObject({ result: { ran: 'repo.list' } })
+  await expect(cli().call<unknown>('repo.list')).resolves.toMatchObject({
+    result: { ran: 'repo.list' }
+  })
   expect(world.asked).toMatchObject([
     { method: RECONNECT, params: { environmentId: 'wsl:ubuntu' } }
   ])
@@ -180,10 +183,27 @@ it('never sends a command again once the host answered the handshake', async () 
     world.fail = new RemoteRuntimeClientError('remote_runtime_unavailable', 'lost', {
       pairingStage
     })
-    await expect(cli().call('repo.list')).rejects.toMatchObject({ message: 'lost' })
+    const error = await cli()
+      .call<unknown>('repo.list')
+      .catch((failure: unknown) => failure)
+    expect(error).toMatchObject({ message: 'lost' })
+    // Callers advise "it may still be running" on this class, so only a sent request may get it.
+    expect(error instanceof RuntimeConnectionLostError).toBe(pairingStage === 'runtime')
   }
   expect(world.dials).toHaveLength(3)
   expect(world.asked).toEqual([])
+})
+
+it('does not call a request lost when the connection dropped before it was written', async () => {
+  world.fail = new RemoteRuntimeClientError('remote_runtime_unavailable', 'lost', {
+    pairingStage: 'runtime',
+    data: { requestSent: false }
+  })
+  const error = await cli()
+    .call<unknown>('repo.list')
+    .catch((failure: unknown) => failure)
+  expect(error).toMatchObject({ message: 'lost', data: { requestSent: false } })
+  expect(error).not.toBeInstanceOf(RuntimeConnectionLostError)
 })
 
 it('never sends a command again when its large reply cannot be fetched', async () => {
@@ -194,7 +214,13 @@ it('never sends a command again when its large reply cannot be fetched', async (
     error: { code: 'reply_staged', message: 'staged', data: { replyId: 'x', length: 10 } },
     _meta: { runtimeId: 'wsl-runtime' }
   }
-  await expect(cli().call('repo.list')).rejects.toMatchObject(CONNECT_FAILED)
+  const error = await cli()
+    .call<unknown>('repo.list')
+    .catch((failure: unknown) => failure)
+  expect(error).toMatchObject(CONNECT_FAILED)
+  // The command ran, so a failed part read must not report it as unsent.
+  expect(error).toBeInstanceOf(RuntimeConnectionLostError)
+  expect(error).not.toHaveProperty('data.requestSent')
   expect(world.dials.map(({ method }) => method)).toEqual(['repo.list', 'rpc.readStagedReply'])
   expect(world.asked).toEqual([])
 })

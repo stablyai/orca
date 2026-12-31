@@ -16,6 +16,7 @@ import {
   setPresenceGated
 } from './agent-auto-ack-presence'
 import type { AppState } from '@/store/types'
+import { selectStartPageShown } from '@/store/slices/ui/start-page-state'
 import { selectFloatingWorkspacePanelVisible } from '@/store/workspaces/floating/floating-workspace-panel-selector'
 import {
   acknowledgeViewedAutoAckTarget,
@@ -44,7 +45,7 @@ type ScanStore = {
  * The window the scan runs in. Window visibility+focus is read from the real document (the
  * characterization fixture stubs it), so marking and the scan share one window check.
  */
-export type OnScreenAttentionEnvironment = {
+type OnScreenAttentionEnvironment = {
   /** Null where there is no native idle query (browsers): the window gate stands alone. */
   readDesktopAway: (() => Promise<boolean | undefined>) | null
   subscribeStructuredViews: (onView: (view: StructuredSubjectRead) => void) => () => void
@@ -88,6 +89,7 @@ export function startOnScreenAttentionScan(
   let lastUnreadTerminalTabs: unknown = undefined
   let lastUnreadAgentCompletionPanes: unknown = undefined
   let lastFloatingPanelVisible = false
+  let lastStartPageShown = false
   // The screen last read, or null when none has been read since the window or workspace left.
   let lastReadScreenKey: string | null = null
 
@@ -113,9 +115,13 @@ export function startOnScreenAttentionScan(
     const floatingPanelClosed = !floatingPanelVisible && lastFloatingPanelVisible
     const floatingPanelToggled = floatingPanelVisible !== lastFloatingPanelVisible
     lastFloatingPanelVisible = floatingPanelVisible
+    const startPageShown = selectStartPageShown(s)
+    const startPageToggled = startPageShown !== lastStartPageShown
+    lastStartPageShown = startPageShown
     if (
       !options?.force &&
       !floatingPanelToggled &&
+      !startPageToggled &&
       s.activeView === lastActiveView &&
       s.activeTabId === lastActiveTabId &&
       s.activeWorktreeId === lastActiveWorktreeId &&

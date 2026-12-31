@@ -1,11 +1,15 @@
 import { cancelPendingEditorLineRevealFrames } from '@/store/slices/editor/focus/editor-focus-reveal'
-import { createListenerSet } from '../../../../shared/collections/listener-set'
+import { createListenerSet } from '#shared/collections/listener-set'
 
 let lastOrder = 0
 let latestRequest = 0
 const listeners = createListenerSet()
 
 export const subscribeLinkOpenRequests = listeners.subscribe
+
+export function isLinkOpenModifier(event: Event): boolean {
+  return event instanceof KeyboardEvent && ['Shift', 'Alt', 'Control', 'Meta'].includes(event.key)
+}
 
 /** A click's place in line, for a handler that loads before it knows whether it opens anything. */
 export function takeLinkOpenOrder(): number {

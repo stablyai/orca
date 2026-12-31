@@ -41,6 +41,16 @@ const ISOLATED_LAZY_CHUNKS = [
     why: 'A profile with an orchestration database loads only the database class graph.'
   },
   {
+    name: 'packed-backend-deferred',
+    roots: [
+      '/src/main/runtime/mobile-cloud-relay/desktop-relay-service.ts',
+      '/src/main/runtime/rpc/methods/host-management/host-capabilities.ts',
+      '/src/main/runtime/rpc/methods/host-management/stats.ts'
+    ],
+    rootsName: 'DESKTOP_DEFERRED_STARTUP_ROOT_SUFFIXES',
+    why: 'Every launch loads the relay service; Windows adds the shell checks and Settings the stats. From packed-backend-lazy-misc, each would load most lazy domains.'
+  },
+  {
     name: `${PACKED_BACKEND_LAZY_CHUNK_PREFIX}terminal-rpc`,
     roots: [
       '/src/main/runtime/rpc/methods/terminal/terminal.ts',
@@ -52,6 +62,34 @@ const ISOLATED_LAZY_CHUNKS = [
       `${PACKED_BACKEND_LAZY_CHUNK_PREFIX}terminal-queries`
     ]),
     why: 'Keep terminal.list independent of unrelated feature code.'
+  },
+  {
+    name: `${PACKED_BACKEND_LAZY_CHUNK_PREFIX}media-preview`,
+    roots: ['/src/main/media/backend-media-preview-reader.ts'],
+    rootsName: 'the media-preview rule in MAIN_LAZY_DOMAIN_RULES',
+    why: 'The first media request must not load unrelated features in the desktop process.'
+  },
+  {
+    name: `${PACKED_BACKEND_LAZY_CHUNK_PREFIX}link-preview`,
+    roots: [
+      '/src/main/runtime/rpc/methods/link-preview/link-preview.ts',
+      '/src/main/link-preview/link-preview.ts',
+      '/src/shared/browser/link-preview.ts'
+    ],
+    rootsName: 'the link-preview rule in MAIN_LAZY_DOMAIN_RULES',
+    why: "A link's first hover card must not load unrelated feature code."
+  },
+  {
+    name: 'main-lazy-browser',
+    roots: ['/src/main/browser/hub/browser-hub.ts'],
+    rootsName: 'the browser rule in MAIN_LAZY_DOMAIN_RULES',
+    allowed: new Set([
+      'main-lazy-backend-ready',
+      'main-lazy-boot',
+      'main-lazy-deferred',
+      'packed-backend-lazy-browser-shared'
+    ]),
+    why: 'Opening the first tab must not load unrelated desktop features.'
   }
 ] as const
 

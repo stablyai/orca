@@ -58,7 +58,7 @@ export function createHeadlessTabEdits(
   })
 
   const createdBrowserTabSelection = new CreatedBrowserTabSelection({
-    getClientPage: (pageId) => getRuntimeBrowserPageRegistry(host.service).getPage(pageId),
+    getClientPage: (pageId) => getRuntimeBrowserPageRegistry(host.key).getPage(pageId),
     hasOffscreenBrowser: () => Boolean(browser.offscreenBrowserBackend),
     isListedPopup: (pageId) =>
       browser.agentBrowserBridge?.isListedServerPopupPage?.(pageId) === true,

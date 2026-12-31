@@ -43,4 +43,4 @@ export type CreateVenvResult =
   | { ok: true; environment: PythonEnvironment }
   | { ok: false; detail: string }
 
-export type KernelFrameEvent = { filePath: string; frame: KernelFrame }
+export type KernelFrameEvent = { kernelId: string; frame: KernelFrame }

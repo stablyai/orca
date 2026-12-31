@@ -18,7 +18,7 @@ import type {
   SshTarget,
   SshConnectionState,
   SshConnectionStatus
-} from '../../../shared/remote-runtime/ssh/ssh-types'
+} from '#shared/remote-runtime/ssh/ssh-types'
 import { SshSignIn, type SshCachedCredentials } from '../authentication/ssh-sign-in'
 import type { SystemSshBuildArgsOptions } from '../system-transport/system-ssh-args'
 import type { SshExecOptions } from './ssh-exec-options'
@@ -144,6 +144,11 @@ export class SshConnection {
     return !this.systemSsh.isInUse || this.systemSsh.hasOrcaControlMaster()
   }
 
+  /** The control socket of the login that system SSH commands reuse; null when each makes, and asks for, its own. */
+  sharedLoginSocketPath(): string | null {
+    return this.systemSsh.isInUse ? this.systemSsh.sharedLoginSocketPath() : null
+  }
+
   /** True when exec channels forward an SSH agent over a persistent SSH session (ssh2 or ControlMaster). */
   hasPersistentAgentForwarding(): boolean {
     return this.systemSsh.isInUse
@@ -243,6 +248,7 @@ export class SshConnection {
     return connectSshWithRetries({
       attempts: this.attempts,
       dial: (connectGeneration) => this.dial(connectGeneration),
+      isLastQuestionDeclined: () => this.signIn.isLastQuestionDeclined,
       onConnected: () => this.reconnector.markInitialConnect(),
       setState: (status, error) => this.setState(status, error)
     })

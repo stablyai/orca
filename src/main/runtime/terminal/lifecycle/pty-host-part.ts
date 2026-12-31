@@ -2,6 +2,7 @@ import { optionCatalogAgent } from '#shared/agent-session/options/option-catalog
 import { parseAppSshPtyId } from '#shared/remote-runtime/ssh/ssh-pty-id'
 import type { PtyLivenessVerdict } from '#shared/terminal/pty/lifecycle/pty-liveness-verdict'
 import type { WorkerTerminalProcessExitProof } from '../../orchestration/terminal-authority/release/worker-terminal-process-exit-proof'
+import { ClosingPtyFence } from '../../session-tabs/terminal-retirement/closing-pty-fence'
 import { ExpiredSshPaneLeases } from '../../session-lifecycle/projection/expired-ssh-pane-leases'
 import type { ResolvedWorktree } from '../../workspaces/catalog/runtime-worktree-path-identity'
 import { PtyExecutionContexts } from '../launch/pty-execution-contexts'
@@ -29,6 +30,7 @@ export class PtyHostPart implements PtyHost {
 
   readonly ptyLiveness: PtyLiveness
   readonly ptyRegistrationClaims: PtyRegistrationClaims
+  readonly closingPtys = new ClosingPtyFence()
   readonly ptyExecutionContexts: PtyExecutionContexts
   readonly mainDaemonAttachments = new MainDaemonAttachments({
     isAttachableLocalSession: (ptyId) => {
@@ -61,8 +63,16 @@ export class PtyHostPart implements PtyHost {
     getLeavesForPty: (ptyId) => this.deps.records.getLeavesForPty(ptyId),
     watchLaunchComposer: (ptyId, agent) =>
       this.deps.startupPrompts().watchLaunchComposer(ptyId, agent),
-    readLaunchedAgentForeground: (ptyId, agent) =>
-      this.deps.agents().readLaunchedAgentForeground(ptyId, agent),
+    readLaunchedAgentForeground: (ptyId, agent, exact) =>
+      this.deps.agents().readLaunchedAgentForeground(ptyId, agent, exact),
+    retireLaunch: (ptyId, confirmedExit) => {
+      this.deps.orchestration.retirePtyAgentLaunchAuthority(ptyId, confirmedExit)
+      const pty = this.deps.records.ptysById.get(ptyId)
+      if (pty) {
+        pty.foregroundAgent = null
+      }
+      this.deps.tabs().touchMobileSessionSnapshotsForPty(ptyId)
+    },
     retireLaunchlessAgent: (paneKey) =>
       this.deps.orchestration.retireHookAuthority(paneKey, { launchRetired: true })
   })
@@ -87,6 +97,7 @@ export class PtyHostPart implements PtyHost {
     this.ptyLiveness = new PtyLiveness(records.terminalIdentity, {
       hasPane: (ptyId) => records.leafExistsForPty(ptyId),
       recheckAgentPresence: (ptyId) => deps.workers().recheckHookAgentPresenceForPty(ptyId),
+      exitedPtyReplaced: (ptyId) => deps.pruning().resetStateLeftByExitedProcess(ptyId),
       statusChanged: (ptyId) => this.refreshSidebarPty(ptyId)
     })
     this.ptyRegistrationClaims = new PtyRegistrationClaims(this.ptyLiveness)
@@ -162,7 +173,7 @@ export class PtyHostPart implements PtyHost {
     // Project-group folder workspaces are not in the worktree map; they resolve on their own.
     const workspaces = [
       ...(await catalog.getResolvedWorktreeMap()).values(),
-      ...(host.store?.getFolderWorkspaces?.() ?? []).map((folder) =>
+      ...(host.store?.getFolderWorkspaces() ?? []).map((folder) =>
         catalog.folderWorkspaceToResolvedWorktree(folder)
       )
     ]
@@ -197,8 +208,8 @@ export class PtyHostPart implements PtyHost {
   }
 
   // Whether a terminal is alive.
-  markPtyLivenessUnverifiable(ptyId: string, reason: string): void {
-    this.ptyLiveness.markUnverifiable(ptyId, reason)
+  markPtyLivenessUnverifiable(...args: Parameters<PtyLiveness['markUnverifiable']>): void {
+    this.ptyLiveness.markUnverifiable(...args)
   }
 
   markPtyLivenessLive(ptyId: string, observedNoLaterThan?: number): void {

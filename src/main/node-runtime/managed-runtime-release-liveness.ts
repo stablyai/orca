@@ -5,7 +5,7 @@ import { readdir, readFile, rename, unlink, writeFile } from 'node:fs/promises'
 import { uptime } from 'node:os'
 import { join } from 'node:path'
 import { readSystemBootId } from '../system/system-boot'
-import { isDefinitiveAbsence } from '../../shared/errors/definitive-filesystem-absence'
+import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
 import {
   processExists,
   processStartIdentity,
@@ -85,7 +85,7 @@ async function readUsage(folder: string, identity: boolean): Promise<ReleaseUsag
   return { records }
 }
 
-export type ReleaseUse = 'used' | 'unused'
+type ReleaseUse = 'used' | 'unused'
 
 /**
  * Whether a live process recorded itself in each folder, dropping records of exited processes.

@@ -1,9 +1,10 @@
+import { CLAUDE_NON_SUBSCRIPTION_USAGE_MESSAGE } from '#shared/agent-accounts/claude/claude-system-default-auth-warning'
 import type {
   ProviderRateLimits,
   UsageRateLimitMetadata
-} from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
+} from '#shared/agent-usage/rate-limits/rate-limit-types'
 
-export const CLAUDE_NON_SUBSCRIPTION_USAGE_MESSAGE = 'No subscription plan — API key billing'
+export { CLAUDE_NON_SUBSCRIPTION_USAGE_MESSAGE }
 
 export function abortedClaudeRateLimitResult(): ProviderRateLimits {
   return {
