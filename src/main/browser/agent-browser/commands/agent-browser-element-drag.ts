@@ -51,22 +51,30 @@ export async function dragElement(
     }
   }
 
+  const dragInOneStep = async (): Promise<void> => {
+    // What the source opens on hover may cover the target.
+    await moveTo(-1, -1)
+    await run(['drag', from, to])
+  }
+
   // Hover scrolls to the element and refuses a covered one. The target goes first, so that the
   // pointer ends on the source; scrolling again would move the source away from it.
   await run(['hover', to])
+  // Off the page first: what the target opens on hover may cover the source.
+  await moveTo(-1, -1)
   await run(['hover', from])
   // Kept for the whole drag: once it starts, the page may change what the selector matches.
   const target = await capture(to)
   const source = await capture(from)
   // Points in a frame of another site or origin count from that frame, not from the page.
   if (target.captured.sessionId || source.captured.sessionId) {
-    await run(['drag', from, to])
+    await dragInOneStep()
     return
   }
   const start = await findMiddle(from, source, false)
   const drop = await findMiddle(to, target, false)
   if (!start.reachesPage || !drop.reachesPage) {
-    await run(['drag', from, to])
+    await dragInOneStep()
     return
   }
   const distance = Math.hypot(drop.x - start.x, drop.y - start.y)

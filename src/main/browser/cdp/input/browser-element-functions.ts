@@ -145,7 +145,11 @@ export const READ_ELEMENT_VALUE_FUNCTION = `function () {
 // Returns the element's middle, counted from the page, after scrolling there if allowed and needed.
 // A frame of another origin hides its place from script: reachesPage is then false.
 export const ELEMENT_MIDDLE_FUNCTION = `function (mayScroll) {
-  const isInView = (node, x, y) => node.getRootNode().elementsFromPoint(x, y).some((hit) => node.contains(hit));
+  // A hollow element is hit only through its parent. Its other ancestors are hit even when a panel clips it.
+  const isInView = (node, x, y) => {
+    const parent = node.ownerSVGElement ?? node.parentElement;
+    return node.getRootNode().elementsFromPoint(x, y).some((hit) => node.contains(hit) || hit === parent);
+  };
   const locate = () => {
     // The box around a wrapped link can have its middle beside every line.
     const box = [...this.getClientRects()].reduce((a, b) => (b.width * b.height > a.width * a.height ? b : a));
