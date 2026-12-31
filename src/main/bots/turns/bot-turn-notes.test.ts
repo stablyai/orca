@@ -6,6 +6,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { AgentJournalMessageItem } from '#shared/agent-session/journal/agent-session-journal-types'
 import type { BotAgent } from '#shared/bot-types'
 import { OWNER_ACTS_FOR } from '#shared/bots/access/bot-acts-for'
+import { botItemEventId } from '#shared/bots/items/bot-items'
 import { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
 import { readBotActiveWork } from '../work/bot-active-work-read'
 import type { BotItemRecord } from '../items/bot-items-schema'
@@ -91,11 +92,13 @@ const runtime = () =>
               const question = rows.questions[record.uid]
               return {
                 ...record,
-                othersLastEventId: rows.othersLast[record.uid] ?? 0,
+                lastEventId: botItemEventId(record.lastEventId),
                 links: [],
                 wait: null,
                 chat: { id: record.chatId },
-                question: question ? { asked: { actor: question.actor } } : null
+                question: question
+                  ? { eventId: botItemEventId(question.id), asked: { actor: question.actor } }
+                  : null
               }
             })
           }
@@ -383,6 +386,8 @@ it('sends the Needs you list once per context, and again only for a question the
 
   const foreign: Record<string, () => unknown> = {
     'asked by another chat': () => ask(region.uid, 'Which zone?', OTHER_CHAT),
+    'edited by another chat after the ask': () =>
+      items.set(colour.uid, { description: 'For the flyer' }, chatActor(OTHER_CHAT)),
     'moved here': () =>
       items.reassign(
         add('Which font', OTHER_CHAT).uid,

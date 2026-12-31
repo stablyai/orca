@@ -8,7 +8,8 @@ import {
   botItemActivityAt,
   botItemHasLiveWake,
   botItemStaleAgeDays,
-  isBotItemSnoozed
+  isBotItemSnoozed,
+  parseBotItemEventId
 } from '#shared/bots/items/bot-items'
 import type { BotAgent } from '#shared/bot-types'
 import type { BotWorkerSummary } from '#shared/bots/work/bot-work-list'
@@ -55,7 +56,7 @@ type ItemRead = Pick<
   | 'links'
   | 'wait'
 > &
-  Partial<Pick<BotItem, 'chat' | 'question' | 'othersLastEventId'>>
+  Partial<Pick<BotItem, 'chat' | 'question'>>
 
 type BotItemInChat = { number: number; key: string; chatId: string }
 
@@ -65,7 +66,7 @@ export type BotIdleItemInChat = BotItemInChat & { uid: string; since: number }
 /** A Needs you item, with its row as that chat's note lists it. */
 export type BotNeedsYouItem = BotItemInChat & {
   line: string
-  /** The item's own chat asked this, and its owner hasn't touched it since: the chat knows of it. */
+  /** The item's own chat asked this, and nothing happened to the item since: the chat knows of it. */
   chatAsked: boolean
 }
 
@@ -297,14 +298,17 @@ export function botActiveWorkSection(
   return { text, key, idle, idleLookItems, needsYou }
 }
 
-/** False for a question from anywhere else, one the owner acted on last, or one back from a snooze. */
+/** Whether the item's last event is its own chat's ask: the comment, or the status move right behind it. */
 function askedByItsChat(item: ItemRead): boolean {
   const asker = item.question?.asked?.actor
+  const askedAt = parseBotItemEventId(item.question?.eventId ?? '')
+  const lastAt = parseBotItemEventId(item.lastEventId)
   return (
     asker?.kind === 'bot' &&
     asker.chatId === item.chat?.id &&
-    item.lastEventId === item.othersLastEventId &&
-    !item.snoozedUntil
+    askedAt !== null &&
+    lastAt !== null &&
+    lastAt <= askedAt + 1
   )
 }
 
