@@ -25,10 +25,10 @@ const probes = new Map<
 >()
 const MAX_PROBES = 32
 
-/** managedCopy: no CLI on this host's PATH, so Orca's own copy answered. */
+/** unconfirmed: no enabled CLI on PATH answered, so this only says where to look for a key. */
 type OpenCodeCredentialBackendDetection = {
   backend: OpenCodeCredentialBackend
-  managedCopy: boolean
+  unconfirmed: boolean
 }
 
 export async function detectOpenCodeCredentialBackend(
@@ -36,35 +36,31 @@ export async function detectOpenCodeCredentialBackend(
   cwd = process.cwd(),
   isAgentEnabled: OpenCodeAgentEnabled = () => true
 ): Promise<OpenCodeCredentialBackendDetection | null> {
+  let foundDisabled = false
   for (const agent of OPEN_CODE_AGENTS) {
-    if (!isAgentEnabled(agent)) {
+    const program = await resolveCommandOnLocalPath(agent, { env: environment, cwd })
+    if (!program) {
       continue
     }
-    const program = await resolveCommandOnLocalPath(agent, { env: environment, cwd })
-    if (program) {
-      const backend = await cachedProbe(program, environment, cwd, () => isAgentEnabled(agent))
-      return backend && isAgentEnabled(agent) ? { backend, managedCopy: false } : null
+    const isEnabled = (): boolean => isAgentEnabled(agent)
+    const backend = isEnabled() ? await cachedProbe(program, environment, cwd, isEnabled) : null
+    if (isEnabled()) {
+      return backend && { backend, unconfirmed: false }
     }
+    foundDisabled = true
   }
-  const backend = await managedOpenCodeBackend(isAgentEnabled)
-  return backend && { backend, managedCopy: true }
+  // A disabled CLI is never run to learn its version; v2's lookup also covers v1's auth.json.
+  const backend = foundDisabled ? 'v2' : await managedOpenCodeBackend()
+  return backend && { backend, unconfirmed: true }
 }
 
 // Orca's copies serve hosts without one; only child launches get them on PATH. Install proved each
 // release answers its folder's version, so nothing runs here.
-async function managedOpenCodeBackend(
-  isAgentEnabled: OpenCodeAgentEnabled
-): Promise<OpenCodeCredentialBackend | null> {
-  if (!OPEN_CODE_AGENTS.some(isAgentEnabled)) {
-    return null
-  }
+async function managedOpenCodeBackend(): Promise<OpenCodeCredentialBackend | null> {
   // Until launch reclaim records the releases, read the ones it will record instead of waiting.
   const onDisk = launchReleasesPending() && (await readInstalledManagedAgents())
   const [openCode, openCode2] = await Promise.all(
-    OPEN_CODE_AGENTS.map(async (agent) => {
-      if (!isAgentEnabled(agent)) {
-        return null
-      }
+    (['opencode', 'opencode2'] as const).map(async (agent) => {
       if (!onDisk) {
         return installedManagedAgentVersion(agent)
       }
@@ -77,7 +73,7 @@ async function managedOpenCodeBackend(
       return release?.version ?? null
     })
   )
-  // With both enabled copies installed, which one the user runs is unknown.
+  // With both copies installed, which one the user runs is unknown.
   return openCode && openCode2
     ? null
     : backendForMajorVersion((openCode ?? openCode2)?.split('.')[0])

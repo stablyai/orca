@@ -193,7 +193,7 @@ export async function resolveOpenCodeGoApiKey(input: {
     }
   }
   const detected = input.backend
-    ? { backend: input.backend, managedCopy: false }
+    ? { backend: input.backend, unconfirmed: false }
     : await detectOpenCodeCredentialBackend(environment, input.cwd, input.isAgentEnabled)
   const backend = detected?.backend
   let databaseUnreadable = false
@@ -221,8 +221,8 @@ export async function resolveOpenCodeGoApiKey(input: {
     }
   }
   const fromEnvironment = trimmedKey(environment[OPENCODE_API_KEY_ENV])
-  // Orca's own copy is only a hint, so its unreadable database does not withhold the env key.
-  if (fromEnvironment && databaseUnreadable && !detected?.managedCopy) {
+  // An unconfirmed backend is only a hint, so its unreadable database does not withhold the env key.
+  if (fromEnvironment && databaseUnreadable && !detected?.unconfirmed) {
     return { status: 'credential-database-unreadable' }
   }
   if (fromEnvironment) {

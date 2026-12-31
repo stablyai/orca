@@ -23,7 +23,7 @@ it('reads an OpenCode auth.json saved with a UTF-8 BOM', async () => {
   ).toEqual({ status: 'found', key: 'saved-go-key', tier: 'opencode-auth-file' })
 })
 
-it('only runs the enabled OpenCode CLI when resolving Go credentials on PATH', async () => {
+it('never runs a disabled OpenCode CLI but still finds its saved Go key', async () => {
   dir = await mkdtemp(join(tmpdir(), 'opencode-probe-'))
   const bin = join(dir, 'bin')
   await mkdir(bin)
@@ -47,14 +47,27 @@ it('only runs the enabled OpenCode CLI when resolving Go credentials on PATH', a
     OPENCODE_AUTH_CONTENT: '{"opencode-go":{"type":"api","key":"v1-key"}}',
     OPENCODE_API_KEY: 'env-key'
   }
-  const disabled = new Set(['opencode'])
+  const disabled = new Set(['opencode', 'opencode2'])
   const input = { environment, isAgentEnabled: (agent: string) => !disabled.has(agent) }
+  const ranCommands = async () => (await readdir(dir)).filter((name) => name.endsWith('.ran'))
+  const authFile = join(dir, 'opencode', 'auth.json')
+  await mkdir(join(dir, 'opencode'))
+  await writeFile(authFile, '{"opencode-go":{"type":"api","key":"saved-key"}}')
+  expect(await resolveOpenCodeGoApiKey(input)).toEqual({
+    status: 'found',
+    key: 'saved-key',
+    tier: 'opencode-auth-file'
+  })
+  expect(await ranCommands()).toEqual([])
+  await rm(authFile)
+
+  disabled.delete('opencode2')
   expect(await resolveOpenCodeGoApiKey(input)).toEqual({
     status: 'found',
     key: 'env-key',
     tier: 'environment'
   })
-  expect((await readdir(dir)).filter((name) => name.endsWith('.ran'))).toEqual(['opencode2.ran'])
+  expect(await ranCommands()).toEqual(['opencode2.ran'])
 
   disabled.delete('opencode')
   disabled.add('opencode2')
@@ -62,11 +75,5 @@ it('only runs the enabled OpenCode CLI when resolving Go credentials on PATH', a
     status: 'found',
     key: 'v1-key',
     tier: 'opencode-auth-content'
-  })
-  disabled.add('opencode')
-  expect(await resolveOpenCodeGoApiKey(input)).toEqual({
-    status: 'found',
-    key: 'env-key',
-    tier: 'environment'
   })
 })
