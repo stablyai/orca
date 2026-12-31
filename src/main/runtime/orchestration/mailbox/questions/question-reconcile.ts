@@ -325,14 +325,14 @@ export function reconcileQuestions(
   for (const { messageId, kind } of candidates) {
     const table = QUESTION_TABLE[kind]
     const notice = runLifecycleWriteTransaction(db.db, 'agent_question_notice', () => {
-      const mailbox = db.inbox.getMessageById(messageId)?.to_handle ?? ''
+      // Only a worker stays waiting on a person; a bot's asker is told its question is held.
+      const mailbox = kind === 'bot' ? '' : (db.inbox.getMessageById(messageId)?.to_handle ?? '')
       // Decided again inside the write, so a commit that raced the reads above is seen; a worker
       // ask told just before can have woken the worker started for this one.
       if (
         busy(db, facts, taker) ||
         linkedWorking(db, facts, messageId) ||
-        // A bot's asker is told its question is held; a worker just stays waiting.
-        (kind !== 'bot' && facts.awaitsPerson(taker, mailbox)) ||
+        facts.awaitsPerson(taker, mailbox) ||
         (kind === 'bot' && passedOnWorking(db, facts, messageId))
       ) {
         return null
