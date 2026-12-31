@@ -1,7 +1,9 @@
 import { useTranslate, type Translate } from '@/i18n/use-translate'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { agentSessionShownName } from '#shared/agent-session/conversation-naming/agent-session-fork-name'
 import { formatAgentTypeLabel } from '#shared/agent-status/presentation/agent-type-label'
 import { isThreadHomeWorktree } from '#shared/folder-workspaces/thread-home-worktree'
+import { getRepoDisplayLabel } from '#shared/repository/appearance/repo-display-labels'
 import { threadAgentStateLabel } from '../../../activity/threads/activity-thread-presentation'
 import { sidebarWorkspaceName } from '../../workspace-card/identity/worktree-card-title-display'
 import type { SidebarThread } from '../thread-record'
@@ -64,6 +66,8 @@ export function useThreadRowFacts(
 ) {
   const t = useTranslate()
   const { worktree, repo } = thread
+  const repos = useAppStoreKey('repos')
+  const project = repo ? getRepoDisplayLabel(repo, repos) : undefined
   const workspace = isThreadHomeWorktree(worktree)
     ? t('startPage.noProject', 'No project')
     : sidebarWorkspaceName(worktree, t).trim() || worktree.branch?.trim()
@@ -97,10 +101,13 @@ export function useThreadRowFacts(
       ? t('workspace.activity.unreadLabel', '{{status}} · Unread', { status })
       : status
   // A folder's own workspace goes by the project's name.
-  const fullPlace = [...new Set([repo?.displayName, workspace, host])].filter(Boolean).join(' · ')
+  const fullPlace = [project, workspace === repo?.displayName ? undefined : workspace, host]
+    .filter(Boolean)
+    .join(' · ')
   return {
     title,
     forked,
+    project,
     workspace,
     host,
     mark,
