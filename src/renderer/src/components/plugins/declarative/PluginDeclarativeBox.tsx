@@ -1,4 +1,4 @@
-import type { PluginDeclarativeProps } from '../../../../../shared/plugins/declarative/plugin-declarative-catalog'
+import type { PluginDeclarativeProps } from '#shared/plugins/declarative/plugin-declarative-catalog'
 
 type BoxProps = PluginDeclarativeProps<'Box'>
 

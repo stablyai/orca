@@ -21,10 +21,10 @@ import {
   reserveIdlePaneSpawn
 } from '../pane/spawn-reservation'
 import { restoreProvisionalPtySize } from './spawn-size-seed'
-import { parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
+import { parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
 import { forgetSwapAccount, releaseBindingOfFailedStart } from '../pane/pane-owner-replacement'
 import { LocalPtyProviderChangedError } from '../provider/local-startup-promises'
-import { getConnectionExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import { getConnectionExecutionHostId } from '#shared/execution-host/execution-host'
 import {
   admitColdRestoreReattach,
   captureSavedResumeCleanup,

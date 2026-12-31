@@ -11,7 +11,7 @@ import { editorFileWorkspaces } from '@/store/slices/editor/tabs/workspace-edito
 import { cancelPendingSimulatorPaneShutdown } from '@/lib/simulator/tabs/simulator-pane-shutdown-timers'
 import { flushPureClientDesktopOverlays } from '@/runtime/workspace-layout/server/pure-client-overlay-flush'
 import { useAppStore } from '@/store/index'
-import { getWorktreeIdFromHostIdentity } from '../../../../shared/worktree/host-qualified-identity'
+import { getWorktreeIdFromHostIdentity } from '#shared/worktree/host-qualified-identity'
 import {
   abortOwnershipReleaseHold,
   beginOwnershipReleaseHold,
@@ -28,7 +28,7 @@ import type { WorkspaceIdentity } from '#shared/window-ownership/window-claims'
 import { createUnsavedDiffTextHandover } from './unsaved-diff-text-handover'
 
 // Bound renderer flush inside main's 1 s quiesce timeout so ownership:released still delivers heldInput.
-export const RENDERER_DRAFT_FLUSH_BUDGET_MS = 850
+const RENDERER_DRAFT_FLUSH_BUDGET_MS = 850
 
 type ReleaseScope = {
   readonly groupIds?: readonly string[]

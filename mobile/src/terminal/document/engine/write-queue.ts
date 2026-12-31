@@ -81,11 +81,11 @@ export function resetWriteQueue(scope: TerminalDocumentScope) {
   scope.writeQueueHead = 0
 }
 
-export function isStatusDotPresentationSelector(value: string) {
+function isStatusDotPresentationSelector(value: string) {
   return value === TEXT_PRESENTATION_SELECTOR || value === EMOJI_PRESENTATION_SELECTOR
 }
 
-export function endsWithStatusDotPresentationSequence(data: string) {
+function endsWithStatusDotPresentationSequence(data: string) {
   let i = data.length - 1
   while (i >= 0 && isStatusDotPresentationSelector(data.charAt(i))) {
     i--
@@ -93,7 +93,7 @@ export function endsWithStatusDotPresentationSequence(data: string) {
   return i >= 0 && data.charAt(i) === CLAUDE_STATUS_DOT
 }
 
-export function normalizeStatusDotPresentation(scope: TerminalDocumentScope, data: string) {
+function normalizeStatusDotPresentation(scope: TerminalDocumentScope, data: string) {
   if (typeof data !== 'string' || data.length === 0) {
     return data
   }
@@ -162,7 +162,7 @@ export function afterQueuedWrites(scope: TerminalDocumentScope, callback: () => 
   pumpWrites(scope, scope.terminalGeneration)
 }
 
-export function nextQueuedWrite(scope: TerminalDocumentScope) {
+function nextQueuedWrite(scope: TerminalDocumentScope) {
   if (scope.writeQueueHead >= scope.writeQueue.length) {
     resetWriteQueue(scope)
     return undefined

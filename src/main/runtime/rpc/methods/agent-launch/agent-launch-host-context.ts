@@ -1,4 +1,4 @@
-import type { AgentLaunchResult } from '../../../../../shared/agent-launch/contracts/agent-launch-intent'
+import type { AgentLaunchResult } from '#shared/agent-launch/contracts/agent-launch-intent'
 import type { RpcContext } from '../../core'
 
 /** An in-process launch: `onSurfacePublished` sees the tab as it is published; an aborted

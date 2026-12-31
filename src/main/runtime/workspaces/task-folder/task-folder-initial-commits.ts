@@ -1,5 +1,5 @@
-import { mapWithConcurrency } from '../../../../shared/concurrency/map-with-concurrency'
-import { isShowRefNoMatchError } from '../../../../shared/git/refs/git-show-ref-no-match'
+import { mapWithConcurrency } from '#shared/concurrency/map-with-concurrency'
+import { isShowRefNoMatchError } from '#shared/git/refs/git-show-ref-no-match'
 import {
   resolveProjectPrimaryMembersForWorktree,
   type ProjectMultiMemberWorktreePlan

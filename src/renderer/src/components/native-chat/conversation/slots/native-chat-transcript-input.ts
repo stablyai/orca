@@ -1,9 +1,9 @@
 import type { NativeChatShownPauses } from '../turns/NativeChatLiveClock'
-import type { NativeChatMessage } from '../../../../../../shared/native-chat/native-chat-types'
-import type { NativeChatTurnStatus } from '../../../../../../shared/native-chat/transcript/turns/native-chat-turn-status'
-import type { NativeChatResolvedPrompt } from '../../../../../../shared/native-chat/input/questions/native-chat-resolution-receipt'
-import type { NativeChatTurnDiff } from '../../../../../../shared/native-chat/tools/native-chat-turn-diffs'
-import type { NativeChatOpenedPullRequest } from '../../../../../../shared/native-chat/tools/native-chat-opened-pull-requests'
+import type { NativeChatMessage } from '#shared/native-chat/native-chat-types'
+import type { NativeChatTurnStatus } from '#shared/native-chat/transcript/turns/native-chat-turn-status'
+import type { NativeChatResolvedPrompt } from '#shared/native-chat/input/questions/native-chat-resolution-receipt'
+import type { NativeChatTurnDiff } from '#shared/native-chat/tools/native-chat-turn-diffs'
+import type { NativeChatOpenedPullRequest } from '#shared/native-chat/tools/native-chat-opened-pull-requests'
 import type { NativeChatTranscriptSlot } from './native-chat-transcript-slots'
 import type { NativeChatRowTypography } from '../../viewport/virtualization/native-chat-row-height-estimate'
 import type {
@@ -14,8 +14,8 @@ import type { NativeChatSideChatForkOffer } from '../../messages/actions/native-
 import type { NativeChatSubagentHead } from '../../subagents/native-chat-subagent-scope'
 
 import type { NativeChatMcpAppRef } from '#shared/native-chat/mcp-apps/native-chat-mcp-app'
-import type { OrchestrationSessionWorker } from '../../../../../../shared/orchestration-session-workers'
-import type { NativeChatMarkdownImageSources } from '../../../../../../shared/native-chat/transcript/images/native-chat-generated-image-answers'
+import type { OrchestrationSessionWorker } from '#shared/orchestration-session-workers'
+import type { NativeChatMarkdownImageSources } from '#shared/native-chat/transcript/images/native-chat-generated-image-answers'
 
 export type NativeChatTranscriptSlotsInput = {
   imageSources?: NativeChatMarkdownImageSources

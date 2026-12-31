@@ -28,7 +28,7 @@ import {
 } from '#shared/remote-runtime/orcad-lifecycle/orcad-terminal-census'
 
 /** What the connect serves after checking how its server was started. */
-export type WslOrcadHostRelaunch =
+type WslOrcadHostRelaunch =
   | {
       ready: true
       /** Set when the server restarted and was probed again. */

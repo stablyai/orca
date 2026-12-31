@@ -1,6 +1,6 @@
 import type { DetectedTerminalFileLinkRange } from './terminal-file-link-detection-ranges'
 
-export type LsListingMarkStatus = 'allow-extensionless' | 'allow-known' | 'reject'
+type LsListingMarkStatus = 'allow-extensionless' | 'allow-known' | 'reject'
 
 // Matches `ls -l` / `eza -l` mode prefixes; capture file type and 9-char permission bits.
 const LS_LONG_LISTING_PREFIX =

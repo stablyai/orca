@@ -1,14 +1,14 @@
 import type { FreshWorkspaceAgentLaunch } from '@/lib/workspace/creation/worktree-startup-payload'
-import type { EventProps } from '../../../../../../shared/telemetry/telemetry-event-classification'
-import type { StartupCommandDelivery } from '../../../../../../shared/agent-launch/startup/codex-startup-delivery'
-import type { TuiAgent } from '../../../../../../shared/agent-launch/catalog/tui-agent'
+import type { EventProps } from '#shared/telemetry/telemetry-event-classification'
+import type { StartupCommandDelivery } from '#shared/agent-launch/startup/codex-startup-delivery'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 import type {
   SavedResumeStartupSource,
   AgentProviderSessionMetadata,
   SleepingAgentLaunchConfig
-} from '../../../../../../shared/agent-session/lifecycle/agent-session-resume'
-import type { SessionOptionValue } from '../../../../../../shared/native-chat/input/native-chat-session-options'
-import type { AgentPaneLaunchRequest } from '../../../../../../shared/agent-launch/contracts/agent-pane-launch-request'
+} from '#shared/agent-session/lifecycle/agent-session-resume'
+import type { SessionOptionValue } from '#shared/native-chat/input/native-chat-session-options'
+import type { AgentPaneLaunchRequest } from '#shared/agent-launch/contracts/agent-pane-launch-request'
 
 export type PtyPaneStartup = {
   /** Absent when the startup carries only spawn env, e.g. a paired viewer's plain terminal (#39852). */
