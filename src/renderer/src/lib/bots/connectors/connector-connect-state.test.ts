@@ -15,16 +15,16 @@ import {
   useConnectorConnect
 } from './connector-connect-state'
 import { useRunPendingGitHubAccess } from './bot-github-pending-access'
-import { refreshBotGitHub, useBotGitHubRead } from './bot-github-state'
+import { refreshBotGitHub, useBotGitHubRead } from '@/lib/bot-github-state'
 import {
   addGitHubAccount,
   closeGitHubInstall,
   minimizeGitHubInstall
 } from './bot-github-install-record'
 import type { Bot } from '#shared/bot-types'
-import { useConnectorSetup } from '../components/bots/connectors/ConnectorSetupDialogs'
-import { GitHubAccountSettings } from '../components/bots/github/GitHubAccountSettings'
-import { makeBot } from '../components/automations/automations-page-fixtures'
+import { useConnectorSetup } from '@/components/bots/connectors/ConnectorSetupDialogs'
+import { GitHubAccountSettings } from '@/components/bots/github/GitHubAccountSettings'
+import { makeBot } from '@/components/automations/automations-page-fixtures'
 
 const { rpc, readStatus, openHostPage, openPairedPage } = vi.hoisted(() => ({
   rpc: vi.fn(),
@@ -39,7 +39,7 @@ vi.mock('@/runtime/rpc/calls/runtime-rpc-call', () => ({ callRuntimeRpc: rpc }))
 vi.mock('@/runtime/rpc/compatibility/runtime-compatibility-probe', () => ({
   getRuntimeEnvironmentStatus: readStatus
 }))
-vi.mock('./bot-host-page', () => ({
+vi.mock('@/lib/bot-host-page', () => ({
   botHostHasPageBot: () => true,
   useBotHostPagesOpen: () => true,
   openBotHostPage: openHostPage,

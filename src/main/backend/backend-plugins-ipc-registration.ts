@@ -41,6 +41,8 @@ async function loadHost(
       import('../plugins/bootstrap/plugin-bundled-bootstrap'),
       import('../network/main-session-fetch')
     ])
+  const { createPluginWindowActions } = await import('./backend-plugin-window-actions')
+  const actions = await createPluginWindowActions(core.desktop.call, store)
   const app = getAppEnvironment()
   const appPath = app.getAppPath()
   const isPackaged = app.isPackaged()
@@ -59,9 +61,16 @@ async function loadHost(
       isOnline,
       setThemeSource: () => {},
       bindShortcutClaims: () => {},
-      getDesktopFrameServices: () => null,
+      getDesktopFrameServices: () => actions.frames,
       registerImageHandler: core.desktop.registerImageHandler,
-      bindHostViews: () => {},
+      bindHostViews: actions.bindHostViews,
+      openFrameDevTools: async (pluginKey) => {
+        const count = await core.desktop.call({ kind: 'inspect', pluginKey })
+        if (typeof count !== 'number') {
+          throw new Error('Plugin unavailable')
+        }
+        return count
+      },
       bindSnapshot: (service, register, initial, helpers) =>
         bindPluginSnapshot(core, store, service, register, core.desktop.publish, initial, helpers),
       bindHostNotices: (service) => {
@@ -81,7 +90,7 @@ export async function startBackendPlugins(
   shortcuts: BackendBootstrap['pluginShortcuts']
 ): Promise<BackendPlugins> {
   const core: BackendPlugins = {
-    desktop: createPluginDesktop(call),
+    desktop: createPluginDesktop(call, runtime),
     runtime,
     keybindings: {
       getOverrides: () => shortcuts?.overrides ?? store.getSettings().keybindings ?? {},
