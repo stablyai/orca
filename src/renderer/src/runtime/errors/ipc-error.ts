@@ -8,6 +8,7 @@ import {
   OPENCODE_MODEL_VERSION_REFUSAL,
   OPENCODE_MODEL_VERSION_UNREADABLE_REFUSAL
 } from '#shared/agent-launch/choices/opencode-model-refusals'
+import { ARCHIVE_HOOK_CHANGED_REMOVAL_ERROR } from '#shared/worktree/removal/archive-hook-removal-gate'
 import { PARTIAL_WORKTREE_REMOVAL_WARNING } from '#shared/worktree/removal/removal'
 import { wslBridgeOfflineRefusalText } from './wsl-bridge-offline-refusal-text'
 import { wslBridgeOfflineRefusal } from '#shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
@@ -122,6 +123,14 @@ export function unwrapIpcErrorMessage(
           'Cannot access folder: {{path}}. Check its permissions and try again.',
           { path: inaccessible[1] }
         )
+      }
+      if (unwrapped.startsWith(ARCHIVE_HOOK_CHANGED_REMOVAL_ERROR)) {
+        const changed = t(
+          'worktree.archiveTrust.changedKept',
+          "Archive script didn't run: orca.yaml changed after you approved it. The workspace was kept. Delete it again to review the new script."
+        )
+        // The host can append branches that nested deletions kept.
+        return changed + unwrapped.slice(ARCHIVE_HOOK_CHANGED_REMOVAL_ERROR.length)
       }
       // Main's offline-bridge refusal is English text (the IPC contract); show the locale's copy.
       const offline = wslBridgeOfflineRefusal(unwrapped)
