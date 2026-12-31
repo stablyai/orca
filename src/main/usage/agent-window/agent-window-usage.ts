@@ -122,7 +122,13 @@ async function antigravityWindowUsage(input: AgentWindowUsageInput): Promise<Aut
   }
   // agy stamps whole seconds: wait out the second the window is still open in so its steps count,
   // then end before the read's own second to keep a follow-up's steps out.
-  const end = windowEnd(input, completedAt)
+  // A second two runs share is the later one's, whose window opens at its start.
+  const end = windowEnd(
+    typeof input.nextStartedAt === 'number'
+      ? { ...input, nextStartedAt: Math.floor(input.nextStartedAt / 1000) * 1000 }
+      : input,
+    completedAt
+  )
   const openSecondEnd = Math.floor(Date.now() / 1000) * 1000 + 1000
   while (end >= openSecondEnd - 1000 && Date.now() < openSecondEnd) {
     await new Promise((resolve) => setTimeout(resolve, openSecondEnd - Date.now()))

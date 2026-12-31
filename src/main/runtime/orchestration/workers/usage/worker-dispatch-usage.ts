@@ -82,11 +82,14 @@ function assignee(row: Row): ['assignee_orca_session_id' | 'assignee_handle', st
 
 /** The first later Dispatch in the same provider session: one to the same chat or kept terminal, or
  *  the follow-up that reopened its conversation. A follow-up that started fresh shares nothing. */
-function nextStartedAt({ db }: OrchestrationDbConnection, row: Row): number | null {
+function nextDispatch(
+  { db }: OrchestrationDbConnection,
+  row: Row
+): { createdAt: number | null; turnStartedAt: number | null } {
   const [column, value] = assignee(row)
   const next: Row | undefined = db
     .prepare(
-      `SELECT created_at FROM dispatch_contexts
+      `SELECT created_at, turn_started_at FROM dispatch_contexts
         WHERE id <> ?
           AND (${column} = ? OR (follow_up_of_dispatch_id = ?
             AND ${reopenedSessionSql('follow_up_of_dispatch_id', 'dispatch_contexts.id')}))
@@ -103,7 +106,10 @@ function nextStartedAt({ db }: OrchestrationDbConnection, row: Row): number | nu
       text(row.created_at),
       Number(row.row_order)
     )
-  return timestampMs(text(next?.created_at))
+  return {
+    createdAt: timestampMs(text(next?.created_at)),
+    turnStartedAt: timestampMs(text(next?.turn_started_at))
+  }
 }
 
 /** A Dispatch continues its worker's session when an earlier one had the same assignee, or when it
@@ -155,7 +161,7 @@ export function readWorkerDispatchesAwaitingUsage(
       .get(toSqliteUtcTimestamp(now - SETTLE_DELAY_MS)) !== undefined
   const rows: Row[] = connection.db
     .prepare(
-      `SELECT id, rowid AS row_order, follow_up_of_dispatch_id, dispatched_at, created_at,
+      `SELECT id, rowid AS row_order, follow_up_of_dispatch_id, dispatched_at, created_at, turn_started_at,
               completed_at, assignee_handle, assignee_orca_session_id, host_scope,
               (SELECT environment_id FROM federated_dispatches f
                 WHERE f.dispatch_id = dispatch_contexts.id) AS environment_id
@@ -178,6 +184,7 @@ export function readWorkerDispatchesAwaitingUsage(
       return []
     }
     const start = workerStart(connection, id)
+    const next = nextDispatch(connection, row)
     return [
       {
         id,
@@ -192,8 +199,10 @@ export function readWorkerDispatchesAwaitingUsage(
           ['absent', 'local'].includes(readWorkerTerminalHostScope(text(row.host_scope)).kind),
         environmentId: text(row.environment_id),
         resumed: continuesEarlierDispatch(connection, row),
-        nextStartedAt: nextStartedAt(connection, row),
+        nextStartedAt: next.createdAt,
+        nextTurnStartedAt: next.turnStartedAt,
         startedAt: timestampMs(text(row.dispatched_at) ?? text(row.created_at)),
+        turnStartedAt: timestampMs(text(row.turn_started_at)),
         completedAt: timestampMs(text(row.completed_at))
       }
     ]

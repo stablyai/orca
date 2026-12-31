@@ -961,7 +961,7 @@
 1 src/main/runtime/agent-session/bots/bot-removal.ts
 2 src/main/runtime/agent-session/environment/structured-session-child-env.ts
 3 src/main/runtime/agent-session/installation/manual-switch-limited-agents.ts
-6 src/main/runtime/agent-session/installation/runtime-structured-agent-session-bootstrap.ts
+7 src/main/runtime/agent-session/installation/runtime-structured-agent-session-bootstrap.ts # noteDispatchTurnStart: one row write when a chat begins a Dispatch's task
 1 src/main/runtime/agent-session/installation/structured-agent-runtime-registrations.ts
 1 src/main/runtime/agent-session/installation/structured-agent-session-host-assembly.ts
 1 src/main/runtime/agent-session/installation/structured-agent-session-runtime.ts

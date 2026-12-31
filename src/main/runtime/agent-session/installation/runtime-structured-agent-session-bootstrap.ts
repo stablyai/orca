@@ -4,6 +4,7 @@ import {
 } from '../../../opencode/accounts/opencode-account-removal'
 import type { RuntimeBots } from '../runtime-bots-contract'
 import type { agentModelCatalogDeps } from '../../session-tabs/chat/agent-model-catalog-deps'
+import { noteDispatchTurnStart } from '../../orchestration/workers/usage/dispatch-turn-start'
 import type { botChatHostDeps } from '../../session-tabs/chat/bot-chat-host-deps'
 import { bindWorkerRuntime } from '../../orchestration/workers/launch/worker-runtime'
 import { crewChatStatusChange } from '../../orchestration/crew/crew-changes'
@@ -158,6 +159,10 @@ export async function ensureRuntimeStructuredAgentSessionHost(
         logger
       )
     )
+    const botDeps = context.botStructuredSessionHostDeps(
+      () => context.requireStore(),
+      botStructuredSessionWiring
+    )
     return {
       legacySessionTabIds: context.legacySessionTabIds,
       teammateHomeBots: context.teammateHomeBots,
@@ -165,10 +170,14 @@ export async function ensureRuntimeStructuredAgentSessionHost(
       claimKeyId: context.claimKeyId,
       logger,
       ...context.structuredAgentCatalogDependencies(),
-      ...context.botStructuredSessionHostDeps(
-        () => context.requireStore(),
-        botStructuredSessionWiring
-      ),
+      ...botDeps,
+      turnContext: {
+        ...botDeps.turnContext,
+        handedOver: (sessionId, message) => {
+          noteDispatchTurnStart(() => context.getExistingOrchestrationDb(), message)
+          botDeps.turnContext.handedOver?.(sessionId, message)
+        }
+      },
       usageLimitAutoContinue: context.usageLimitAutoContinueHostDeps(),
       isWorkspaceGone: (workspaceId, hostId) =>
         workspaceRecordGone(context.requireStore(), workspaceId, hostId),

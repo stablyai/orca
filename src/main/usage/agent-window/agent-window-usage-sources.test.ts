@@ -111,7 +111,7 @@ describe('Antigravity chat window usage', () => {
       })
     } as unknown as ReturnType<typeof readChatRecords>)
 
-    const collect = () =>
+    const collect = (nextStartedAt: number | null = null) =>
       collectAgentWindowUsage(
         'antigravity',
         {
@@ -119,10 +119,16 @@ describe('Antigravity chat window usage', () => {
           terminalSessionId: null,
           startedAt: Date.parse('2026-06-01T10:00:00Z'),
           completedAt: Date.parse('2026-06-01T10:02:00Z'),
-          chatSessionId: 'chat-1'
+          chatSessionId: 'chat-1',
+          nextStartedAt
         },
         { claudeUsage: null, codexUsage: null }
       )
+    // The follow-up began 400 ms into 10:01:00, so the step stamped with that second is its own.
+    expect(await collect(Date.parse('2026-06-01T10:01:00.400Z'))).toMatchObject({
+      status: 'known',
+      inputTokens: 9_000
+    })
     expect(await collect()).toMatchObject({
       status: 'known',
       inputTokens: 10_000,

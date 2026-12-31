@@ -44,7 +44,7 @@ export function unavailableAgentUsage(
 }
 
 /** A worker reports done a response or two before its turn ends. */
-const WINDOW_TAIL_MS = 60_000
+export const WINDOW_TAIL_MS = 60_000
 
 export type AgentWindowUsageInput = AutomationUsageInput & {
   /** The Orca chat that ran it; terminal runs have none. */

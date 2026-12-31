@@ -33,7 +33,12 @@ export type WorkerDispatchAwaitingUsage = {
   /** When a later Dispatch to the same chat or terminal was created; its turns are not this
    *  Dispatch's. Null when none was. */
   nextStartedAt: number | null
+  /** When that later Dispatch's own turn began in the chat; null when unknown. */
+  nextTurnStartedAt: number | null
   startedAt: number | null
+  /** When this Dispatch's own turn began in its chat, after any wait in the queue; null when it never
+   *  did, when its task joined a running turn, and on rows from before it was stored. */
+  turnStartedAt: number | null
   completedAt: number | null
 }
 

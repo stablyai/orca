@@ -9,6 +9,7 @@ import {
   unavailableAgentUsage,
   type AgentUsageClients
 } from '../../../../usage/agent-window/agent-window-usage'
+import { WINDOW_TAIL_MS } from '../../../../usage/agent-window/agent-window-usage-core'
 import {
   SESSION_METER_TAIL_MS,
   settledScanFloor,
@@ -80,6 +81,18 @@ export type FederatedWorkerUsageRead = (
   }
 ) => Promise<AutomationRunUsage>
 
+/** Whether both ends of a chat Dispatch's own turns are known: its start, and that of a later
+ *  Dispatch sent to the chat before this one's window closed. */
+function chatWindowKnown(dispatch: WorkerDispatchAwaitingUsage): boolean {
+  return (
+    dispatch.turnStartedAt !== null &&
+    (dispatch.nextTurnStartedAt !== null ||
+      dispatch.nextStartedAt === null ||
+      (dispatch.completedAt !== null &&
+        dispatch.nextStartedAt > dispatch.completedAt + WINDOW_TAIL_MS))
+  )
+}
+
 function collect(
   dispatch: WorkerDispatchAwaitingUsage,
   clients: AgentUsageClients,
@@ -131,17 +144,29 @@ function collect(
   if (sharedProvider) {
     return Promise.resolve(sharedSessionUsage(sharedProvider))
   }
+  const perResponse =
+    dispatch.orcaSessionId !== null && (provider === 'grok' || provider === 'antigravity')
+  if (perResponse && !chatWindowKnown(dispatch)) {
+    return Promise.resolve(
+      unavailableAgentUsage(
+        Date.now(),
+        provider,
+        'ambiguous_session',
+        "Orca doesn't know when this Dispatch's own turn began, so other turns could be counted."
+      )
+    )
+  }
   return collectAgentWindowUsage(
     agent,
     {
       worktreeId: dispatch.worktreeId,
       terminalSessionId: null,
       providerSessionId: chatProviderSessionId(dispatch.orcaSessionId, provider),
-      startedAt: dispatch.startedAt,
+      startedAt: perResponse ? dispatch.turnStartedAt : dispatch.startedAt,
       completedAt: dispatch.completedAt,
       scanStartedAfter: settledScanFloor(dispatch.completedAt),
       chatSessionId: dispatch.orcaSessionId,
-      nextStartedAt: dispatch.nextStartedAt
+      nextStartedAt: perResponse ? dispatch.nextTurnStartedAt : dispatch.nextStartedAt
     },
     clients
   )

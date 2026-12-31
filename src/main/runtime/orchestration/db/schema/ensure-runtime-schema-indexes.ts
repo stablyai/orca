@@ -25,7 +25,11 @@ export function ensurePostMigrationColumns(db: Database.Database): void {
     ['message_dispatch_provenance', ['sender_snapshot']],
     ['peer_mail_messages', ['teammate_asker']],
     // usage: the worker's tokens over this Dispatch as JSON, once collected after it settled.
-    ['dispatch_contexts', ['creator_answer_delivery_id', 'handoff_message_id', 'usage']]
+    // turn_started_at: when its chat's agent was handed its task, after any wait behind a busy chat.
+    [
+      'dispatch_contexts',
+      ['creator_answer_delivery_id', 'handoff_message_id', 'usage', 'turn_started_at']
+    ]
   ] as const) {
     const existing = new Set(
       db
