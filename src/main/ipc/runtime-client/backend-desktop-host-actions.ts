@@ -57,6 +57,7 @@ import {
   parseGitHubWorkItemMutation
 } from '../source-control/github-work-item-mutation-events'
 import { routeAgentStatusHostSend } from './backend-agent-status-routing'
+import { backgroundRunAwake } from './backend-power'
 
 export type DesktopWindowHostActionHandler = (
   action: BackendWindowHostAction,
@@ -312,6 +313,10 @@ export async function handleDesktopHostAction(
     const { receiveNotificationEvent } =
       await import('../notifications/backend-notification-bridge')
     receiveNotificationEvent(parsed.event)
+    return null
+  }
+  if (parsed.op === 'backgroundRunAwake') {
+    backgroundRunAwake.update(parsed.sequence, parsed.held)
     return null
   }
   if (parsed.op === 'teamRules') {

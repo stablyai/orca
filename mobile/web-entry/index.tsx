@@ -312,6 +312,7 @@ bootstrapShellPage({
     publishShellKeyboardSource({
       read: () => client.getShellSession()?.keyboardInset ?? 0,
       motionMs: () => client.getShellSession()?.keyboardMotionMs,
+      move: () => client.getShellSession()?.keyboardMove,
       subscribe: client.onKeyboardInsetUpdate
     })
     startBlurringOnKeyboardClose()
