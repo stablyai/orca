@@ -20,7 +20,6 @@ import {
   useOptionPager
 } from '../../components/bottom-drawer/BottomDrawer'
 import { BottomDrawerModalHost } from '../../components/bottom-drawer/bottom-drawer-modal-host'
-import { useBottomDrawerModalHostBackClaim } from '../../components/bottom-drawer/bottom-drawer-modal-host-scope'
 import { MobileSearchField } from '../../components/controls/MobileSearchField'
 import { ListGroup, ListRow, SectionHeader } from '../../components/list/ListGroup'
 import { SheetHeader } from '../../components/nav-bar/SheetHeader'
@@ -31,7 +30,6 @@ import {
   SwitchRow
 } from '../../host-screen/workspace-options/workspace-option-rows'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
-import { useBackClaim } from '../../navigation/use-back-claim'
 import { spacing } from '../../theme/mobile-theme'
 import { homeComputerTitle } from '../workspaces/use-home-workspace-sections'
 
@@ -98,15 +96,6 @@ function AgentsFilterContent({
     return [...view.projects.filter((project) => !keys.has(project.key)), ...listed]
   }, [agentList, hostFilter, view.projects])
   const projectsOpen = pager.page === 'projects'
-  useBottomDrawerModalHostBackClaim(projectsOpen ? pager.close : null)
-  useBackClaim(
-    projectsOpen
-      ? () => {
-          pager.close()
-          return true
-        }
-      : null
-  )
   const groupByLabels: Record<AgentListGroupBy, string> = {
     none: t('agents.groupBy.none', 'None'),
     project: t('agents.groupBy.project', 'Project'),
