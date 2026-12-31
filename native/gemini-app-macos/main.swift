@@ -43,8 +43,22 @@ func descendants(_ root: AXUIElement) throws -> [AXUIElement] {
 func only<T>(_ items: [T]) -> T? { items.count == 1 ? items.first : nil }
 func identifier(_ node: AXUIElement) -> String { string(node, "AXIdentifier") }
 func selected(_ node: AXUIElement) -> Bool {
-    (attribute(node, "AXSelected") as? Bool) == true ||
-        (attribute(node, "AXValue") as? Bool) == true
+    if (attribute(node, "AXSelected") as? Bool) == true ||
+        (attribute(node, "AXValue") as? Bool) == true { return true }
+    if let n = attribute(node, "AXSelected") as? NSNumber, n.intValue == 1 { return true }
+    if let n = attribute(node, "AXValue") as? NSNumber, n.intValue == 1 { return true }
+    return false
+}
+func rowSelected(_ node: AXUIElement) -> Bool {
+    if selected(node) { return true }
+    if let parent = attribute(node, "AXParent"), CFGetTypeID(parent) == AXUIElementGetTypeID() {
+        let p = parent as! AXUIElement
+        if selected(p) { return true }
+        if let grand = attribute(p, "AXParent"), CFGetTypeID(grand) == AXUIElementGetTypeID() {
+            if selected(grand as! AXUIElement) { return true }
+        }
+    }
+    return false
 }
 
 func accessibilityTrustedSettled() -> Bool {
@@ -84,7 +98,7 @@ struct Pane {
             throw Refusal("Show the Gemini Tasks sidebar in a single unminimized window.")
         }
         let rows = try descendants(sidebar).filter { identifier($0).hasPrefix("sidebar.conversation.") }
-        let active = rows.filter(selected)
+        let active = rows.filter(rowSelected)
         guard active.count <= 1 else { throw Refusal("Ambiguous Gemini conversation.") }
         window = main
         conversation = active.first.map { digest(identifier($0)) }
@@ -100,8 +114,12 @@ struct Pane {
 
     var lines: [String] {
         items.filter { string($0, "AXRole") == "AXStaticText" }
-            .flatMap { string($0, "AXValue").components(separatedBy: .newlines) }
-            .map { $0.trimmingCharacters(in: .whitespaces) }
+            .flatMap { node -> [String] in
+                let raw = string(node, "AXValue")
+                let text = raw.isEmpty ? string(node, "AXTitle") : raw
+                return text.components(separatedBy: .newlines)
+            }
+            .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
     }
 
     func button(_ id: String) -> AXUIElement? {
@@ -151,10 +169,30 @@ struct Receipt: Codable {
     var end: String { "ORCA-END-\(tag)" }
 
     func response(_ lines: [String]) -> String? {
-        guard let start = only(lines.indices.filter({ lines[$0] == begin })),
-              let finish = only(lines.indices.filter({ lines[$0] == end })),
-              start + 1 < finish else { return nil }
-        let text = lines[(start + 1)..<finish].joined(separator: "\n")
+        if let start = only(lines.indices.filter({ lines[$0] == begin })),
+           let finish = only(lines.indices.filter({ lines[$0] == end })),
+           start + 1 < finish {
+            let text = lines[(start + 1)..<finish].joined(separator: "\n")
+            guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
+                  text.utf8.count <= 64000 else { return nil }
+            return text
+        }
+        guard let start = only(lines.indices.filter({ lines[$0].contains(begin) && !lines[$0].contains(end) })),
+              let finish = only(lines.indices.filter({ lines[$0].contains(end) && !lines[$0].contains(begin) })),
+              start < finish else { return nil }
+        var body: [String] = []
+        if let r = lines[start].range(of: begin) {
+            let tail = String(lines[start][r.upperBound...]).trimmingCharacters(in: .whitespacesAndNewlines)
+            if !tail.isEmpty { body.append(tail) }
+        }
+        if start + 1 < finish {
+            body.append(contentsOf: lines[(start + 1)..<finish])
+        }
+        if let r = lines[finish].range(of: end) {
+            let head = String(lines[finish][..<r.lowerBound]).trimmingCharacters(in: .whitespacesAndNewlines)
+            if !head.isEmpty { body.append(head) }
+        }
+        let text = body.joined(separator: "\n")
         guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty,
               text.utf8.count <= 64000 else { return nil }
         return text
