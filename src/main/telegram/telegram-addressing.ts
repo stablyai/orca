@@ -255,7 +255,8 @@ export function findStrippableMentions(
   entities: readonly TelegramMessageEntity[] = []
 ): { at: number; end: number }[] {
   const mentionRe = new RegExp(
-    `(?<![a-z0-9_/])@${escapeRegex(username)}(?![a-z0-9_])(?<!://\\S*)`,
+    // Telegram writes the bot onto a command picked in a group: `/compact@bot`.
+    `(?:(?<![a-z0-9_/])|(?<=^\\s*/(?:new|compact)))@${escapeRegex(username)}(?![a-z0-9_])(?<!://\\S*)`,
     'gi'
   )
   const code = entities.filter(({ type }) => type === 'code' || type === 'pre')
