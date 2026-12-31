@@ -112,8 +112,8 @@ export async function finishBotHandoffs(
       )
       .get(sessionId, exclude)
   const version = (exclude: string | null = ignore) => state(exclude)?.stamp
-  // A held request settles on the turn the server's report, failure or unlinking wakes, or any later
-  // clean turn once the chat is idle. A failed check must not hold it: nothing would wake the chat.
+  // A held request settles on a later clean turn once the chat is idle, such as the one the server's
+  // report, failure or unlinking wakes. A failed check alone must not hold it: nothing would wake the chat.
   if (requestIds.length > 0 && state(null)?.linked === 1) {
     const remote = await orchestrationReader()
       .read(db, 'remoteWorkPending', { handles })
@@ -121,7 +121,8 @@ export async function finishBotHandoffs(
         console.warn('[bots] could not check paired-server work', turnId, error)
         return false
       })
-    if (remote) {
+    // A turn that started during the check may continue this request.
+    if (remote || !(await atLatestTurnEnd(reads, turnId, 'close'))) {
       return
     }
   }
@@ -144,29 +145,26 @@ export async function finishBotHandoffs(
       }
     }
   }
-  // Never delay this turn's own requests on a second journal read.
+  // Without open paired-server links, this turn's own unanswered requests settle with no further journal read.
   await settle(requestIds)
   try {
     // A cold reader often spans unrelated writes. Allow up to three quick rechecks on the warm thread.
     for (let attempt = 0; attempt < 4; attempt++) {
       // Only the reader knows which reserved messages belong to unrelated work.
       const before = version(null)
+      const idle = !hasPendingFollowUpMail(db, sessionMailboxes(db, handles), own)
       const result = await orchestrationReader().read(db, 'workerHandoffs', {
         botId,
         handles,
-        reports: workerReports
+        reports: workerReports,
+        idle,
+        own
       })
       if (!result) {
         return
       }
-      // Pending mail holds displaced handoffs, never one whose own worker reported.
-      const held =
-        result.displaced && hasPendingFollowUpMail(db, sessionMailboxes(db, handles), own)
-          ? result.displaced
-          : []
-      const skip = new Set([...own, ...held])
-      const ids = result.ids.filter((id) => !skip.has(id))
-      const answered = result.answered?.filter((id) => !skip.has(id))
+      const ids = result.ids.filter((id) => !own.includes(id))
+      const answered = result.answered?.filter((id) => !own.includes(id))
       if (ids.length === 0 && !answered?.length) {
         return
       }

@@ -83,27 +83,30 @@ export function readRemoteWorkPending(
 }
 
 /** Another request or a person's turn can displace the handoff a worker was started on.
- *  An accepted report of the current attempt recovers its link. Any clean turn recovers displaced
- *  handoffs once the chat is idle. Pending paired-server work holds both. */
+ *  With worker mail, an accepted report of the current attempt recovers its linked handoff even while
+ *  other linked work runs here; once the chat itself is idle, any other read handoffs recover too.
+ *  Pending paired-server work holds both: it names no handoff. */
 export function readWorkerHandoffs(
   db: OrchestrationDbConnection,
-  { botId, handles, reports }: { botId: string; handles: string[]; reports: string[] }
-): {
-  ids: string[]
-  /** Recovered because the chat is idle, not through a report's link. */
-  displaced?: string[]
-  answered?: string[]
-  old?: string[]
-  otherReports: string[]
-} | null {
+  {
+    botId,
+    handles,
+    reports,
+    idle,
+    own = []
+  }: { botId: string; handles: string[]; reports: string[]; idle: boolean; own?: readonly string[] }
+): { ids: string[]; answered?: string[]; old?: string[]; otherReports: string[] } | null {
   if (!handles.every((handle) => handle.startsWith(ORCA_SESSION_ADDRESS_PREFIX))) {
     return null
   }
   const chat = JSON.stringify(handles)
   const sessions = sessionsOf(handles)
-  const linked = db.db
-    .prepare(
-      `WITH chat AS (SELECT value FROM json_each(?))
+  const reported =
+    reports.length === 0
+      ? []
+      : db.db
+          .prepare(
+            `WITH chat AS (SELECT value FROM json_each(?))
        SELECT DISTINCT h.id, h.sequence FROM json_each(?) taken
        CROSS JOIN messages m ON m.id = taken.value
        CROSS JOIN attempt_observation_facts f ON f.id = 'worker_report:' || m.id
@@ -129,15 +132,25 @@ export function readWorkerHandoffs(
            SELECT 1 FROM runs origin WHERE origin.id = h.run_id
              AND origin.coordinator_orca_session_id_generation = origin.consumer_generation
              AND origin.coordinator_orca_session_id IN chat)))`
-    )
-    .all(sessions, JSON.stringify(reports), botId, chat)
-  const chatRows = readChatHandoffs(db, chat, botId, sessions)
-  if ((linked.length === 0 && chatRows.length === 0) || remoteWorkPending(db, sessions)) {
+          )
+          .all(sessions, JSON.stringify(reports), botId, chat)
+  let chatRows: ReturnType<typeof readChatHandoffs> | undefined
+  if (reported.length === 0) {
+    if (!idle) {
+      return null
+    }
+    chatRows = readChatHandoffs(db, chat, botId, sessions)
+    if (chatRows.length === 0) {
+      return null
+    }
+  }
+  if (remoteWorkPending(db, sessions)) {
     return null
   }
 
   // Look for sibling workers, including inherited Runs, and any replies still on the way.
   // Leave deliverable status requests visible: a new request stops follow-up mail deferring this one.
+  // Exclude the ended turn's own mail while its send row is unretired. Without one, an unread message was only pointed at.
   const pending = db.db
     .prepare(
       `${CHAT_MAILBOXES}
@@ -145,7 +158,8 @@ export function readWorkerHandoffs(
                      NOT EXISTS (SELECT 1 FROM bot_requests b WHERE b.message_id = m.id)
                      OR EXISTS (SELECT 1 FROM structured_mail_sends s WHERE s.message_id = m.id)))
                    THEN m.id END AS id, m.type, p.dispatch_id, d.handoff_message_id, child.sequence AS child,
-              CASE WHEN json_valid(c.record) THEN json_extract(c.record, '$.answersRequest') END AS parent_id
+              CASE WHEN json_valid(c.record) THEN json_extract(c.record, '$.answersRequest') END AS parent_id,
+              EXISTS (SELECT 1 FROM structured_mail_sends s WHERE s.message_id = m.id) AS reserved
        FROM boxes box
        CROSS JOIN messages m INDEXED BY idx_messages_unread_current_inbox_type ON m.to_handle = box.value
        LEFT JOIN message_dispatch_provenance p ON p.message_id = m.id
@@ -155,39 +169,42 @@ export function readWorkerHandoffs(
        LEFT JOIN messages child ON child.id = c.message_id
        WHERE m.read = 0 AND m.delivery_contract = 'current_delivery'
          AND m.type IN ('worker_done', 'escalation', 'status', 'merge_ready', 'handoff', 'decision_gate', 'question')
+         AND NOT (m.id IN (SELECT value FROM json_each(?4))
+           AND EXISTS (SELECT 1 FROM structured_mail_sends s WHERE s.message_id = m.id))
        UNION ALL
-       SELECT NULL, 'active', d.id, d.handoff_message_id, NULL, NULL
+       SELECT NULL, 'active', d.id, d.handoff_message_id, NULL, NULL, 0
        FROM json_each(?3) a
        CROSS JOIN dispatch_contexts d INDEXED BY idx_dispatch_active_creator_orca_session
          ON d.creator_orca_session_id = +a.value
        WHERE d.status IN ('pending', 'dispatched')
        UNION ALL
-       SELECT NULL, 'active', d.id, d.handoff_message_id, NULL, NULL
+       SELECT NULL, 'active', d.id, d.handoff_message_id, NULL, NULL, 0
        FROM json_each(?3) a
        CROSS JOIN runs r ON r.coordinator_orca_session_id = +a.value
        CROSS JOIN dispatch_contexts d ON d.run_id = r.id
        WHERE d.status IN ('pending', 'dispatched')
          AND d.creator_orca_session_id IS NOT r.coordinator_orca_session_id
        UNION ALL
-       SELECT NULL, 'child', NULL, NULL, child.sequence, json_extract(c.record, '$.answersRequest')
+       SELECT NULL, 'child', NULL, NULL, child.sequence, json_extract(c.record, '$.answersRequest'), 0
        FROM json_each(?1) a
        CROSS JOIN open_bot_requests o ON o.from_handle = a.value
        CROSS JOIN bot_requests c ON c.message_id = o.message_id AND c.from_bot_id = ?2
        CROSS JOIN messages child ON child.id = c.message_id
        WHERE c.purpose <> 'handoff' OR json_extract(c.record, '$.group') IS NULL
-       LIMIT ?`
+       LIMIT ?5`
     )
-    .all(chat, botId, sessions, ORCHESTRATION_DELIVERY_BATCH_LIMIT + 1)
+    .all(chat, botId, sessions, JSON.stringify(own), ORCHESTRATION_DELIVERY_BATCH_LIMIT + 1)
   if (pending.length > ORCHESTRATION_DELIVERY_BATCH_LIMIT) {
     return null
   }
+  const hasActive = pending.some((row) => row.type === 'active')
   // With no report tying the turn to one worker, wait for the whole chat to be idle.
-  const idle = !pending.some((row) => row.type === 'active')
-  if (linked.length === 0 && !idle) {
+  if (reported.length === 0 && hasActive) {
     return null
   }
   const waiting = new Set<string>()
   const otherReports: string[] = []
+  let hasInFlightOther = false
   let latestChild = 0
   for (const row of pending) {
     if (typeof row.child === 'number') {
@@ -210,32 +227,41 @@ export function readWorkerHandoffs(
     }
     if (typeof row.id === 'string') {
       otherReports.push(row.id)
+      if (row.type !== 'status' || row.reserved === 1) {
+        hasInFlightOther = true
+      }
     }
   }
-  const linkedIds = new Set(linked.map((row) => row.id))
-  const superseded =
-    idle && (linked.length === 0 || otherReports.length === 0)
-      ? chatRows.filter((row) => !linkedIds.has(row.id))
-      : []
+  const ownSet = new Set(own)
   // Any child sent since this handoff could have inherited an unrelated acting request.
-  const ids = [...linked, ...superseded].flatMap(({ id, sequence }) =>
-    typeof id === 'string' &&
-    typeof sequence === 'number' &&
-    sequence > latestChild &&
-    !waiting.has(id)
-      ? [id]
-      : []
-  )
-  if (superseded.length > 0) {
-    const answered = new Set(superseded.filter((row) => row.answered === 1).map((row) => row.id))
-    const old = new Set(superseded.filter((row) => row.old === 1).map((row) => row.id))
-    return {
-      ids: ids.filter((id) => !answered.has(id)),
-      displaced: ids.filter((id) => !linkedIds.has(id)),
-      answered: ids.filter((id) => answered.has(id)),
-      old: ids.filter((id) => old.has(id)),
-      otherReports: []
-    }
+  const eligible = (rows: readonly Record<string, unknown>[]) =>
+    rows.flatMap(({ id, sequence }) =>
+      typeof id === 'string' &&
+      typeof sequence === 'number' &&
+      sequence > latestChild &&
+      !waiting.has(id) &&
+      !ownSet.has(id)
+        ? [id]
+        : []
+    )
+  const reportedIds = eligible(reported)
+  const canRecoverIdle = idle && !hasActive && !(reportedIds.length > 0 && hasInFlightOther)
+  if (!canRecoverIdle) {
+    return reportedIds.length > 0 ? { ids: reportedIds, otherReports } : null
   }
-  return { ids, otherReports }
+  const idleRows = chatRows ?? readChatHandoffs(db, chat, botId, sessions)
+  const reportedSet = new Set(reportedIds)
+  const idleIds = eligible(idleRows).filter((id) => !reportedSet.has(id))
+  if (idleIds.length === 0) {
+    return reportedIds.length > 0 ? { ids: reportedIds, otherReports } : null
+  }
+  const answered = new Set(idleRows.filter((row) => row.answered === 1).map((row) => row.id))
+  const old = new Set(idleRows.filter((row) => row.old === 1).map((row) => row.id))
+  const supersededUnanswered = idleIds.filter((id) => !answered.has(id))
+  return {
+    ids: [...reportedIds, ...supersededUnanswered],
+    answered: idleIds.filter((id) => answered.has(id)),
+    old: supersededUnanswered.filter((id) => old.has(id)),
+    otherReports: []
+  }
 }

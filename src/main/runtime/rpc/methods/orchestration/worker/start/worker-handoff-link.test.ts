@@ -44,24 +44,26 @@ let turns: Record<string, AgentJournalRenderItem[]>
 let cleared: boolean
 let handoffs = 0
 
+const records = () =>
+  [MAPLE, CEDAR, BIRCH, CEDAR_CLEARED].map((id) => {
+    const chat = id === CEDAR_CLEARED ? CEDAR : id
+    const record = { ...botChat(chat, chat).record, sessionId: id }
+    return id === CEDAR && cleared
+      ? {
+          ...record,
+          conversationCommand: {
+            command: 'clear',
+            phase: 'committed',
+            replacementSessionId: CEDAR_CLEARED
+          }
+        }
+      : record
+  })
+
 beforeEach(() => {
   ;({ db, runtime } = h.setup(false))
   turns = {}
   cleared = false
-  const records = () =>
-    [MAPLE, CEDAR, BIRCH, CEDAR_CLEARED].map((id) => {
-      const { record } = botChat(id, id === CEDAR_CLEARED ? CEDAR : id)
-      return id === CEDAR && cleared
-        ? {
-            ...record,
-            conversationCommand: {
-              command: 'clear',
-              phase: 'committed',
-              replacementSessionId: CEDAR_CLEARED
-            }
-          }
-        : record
-    })
   const host = {
     deps: {
       store: {
@@ -329,14 +331,22 @@ const acceptReport = (dispatchId: string, outcome: 'succeeded' | 'failed' = 'suc
   return report.id
 }
 
+const handoffsOnReport = (report: string, idle: boolean) =>
+  readWorkerHandoffs(db, {
+    botId: CEDAR,
+    handles: chatHandles(CEDAR),
+    reports: [report],
+    idle,
+    own: [report]
+  })
+
 it('keeps a handoff open until the chat consumes both workers’ reports', async () => {
   const handoff = handOver(MAPLE)
   const take = (id: string) => db.inbox.markAsReadAndDelivered([id], sessionMailTaker(CEDAR))
   take(handoff)
   turn(CEDAR, handoff)
   const [first, last] = [await start(), await start()].map((id) => acceptReport(id))
-  const reported = (id: string) =>
-    readWorkerHandoffs(db, { botId: CEDAR, handles: chatHandles(CEDAR), reports: [id] })?.ids ?? []
+  const reported = (id: string) => handoffsOnReport(id, false)?.ids ?? []
   take(first)
   expect(reported(first)).toEqual([])
   take(last)
@@ -356,26 +366,10 @@ function multiTurnBotSession(session = CEDAR) {
   let importSeq = 0
   const history: AgentJournalRenderItem[] = []
   const byTurn = new Map<string, AgentJournalRenderItem>()
-  let latestTurn = { turnId: '', state: 'completed' as const }
-  const cedar = botChat('Cedar', CEDAR)
-  const cedarCleared = botChat('Cedar', CEDAR_CLEARED)
-  const records = () => [
-    botChat('Maple', MAPLE).record,
-    cleared
-      ? {
-          ...cedar.record,
-          conversationCommand: {
-            command: 'clear' as const,
-            phase: 'committed' as const,
-            replacementSessionId: CEDAR_CLEARED
-          }
-        }
-      : cedar.record,
-    botChat('Birch', BIRCH).record,
-    { ...cedarCleared.record, location: cedar.record.location }
-  ]
+  let latestTurn = { turnId: '', state: 'completed' }
+  let submissions: object[] = []
   vi.spyOn(runtime.parts.bots.records, 'list').mockReturnValue([
-    { ...cedar.bot, id: CEDAR, chatSessionId: session }
+    { ...botChat(CEDAR, CEDAR).bot, id: CEDAR, chatSessionId: session }
   ])
   vi.spyOn(orchestrationReader(), 'read').mockImplementation(async (connection, read, args) => {
     if (read === 'remoteWorkPending' && 'handles' in args) {
@@ -392,7 +386,7 @@ function multiTurnBotSession(session = CEDAR) {
     input: async () => ({
       results: [
         { kind: 'newest-turn', turn: latestTurn },
-        { kind: 'pending-submissions', submissions: [] },
+        { kind: 'pending-submissions', submissions },
         { kind: 'waiting-person', answer: undefined }
       ]
     }),
@@ -447,6 +441,7 @@ function multiTurnBotSession(session = CEDAR) {
       } as AgentJournalRenderItem
     )
     latestTurn = { turnId, state: 'completed' }
+    submissions = []
   }
   const openLink = (coordinatorOrcaSessionId: typeof CEDAR) =>
     openRemoteRunLink(
@@ -512,6 +507,13 @@ function multiTurnBotSession(session = CEDAR) {
       return reportId
     },
     take,
+    startNext: (as: 'working' | 'pending') => {
+      if (as === 'working') {
+        latestTurn = { turnId: 't_next', state: 'running' }
+      } else {
+        submissions = [{}]
+      }
+    },
     openLink,
     placeRemote: (
       link: ReturnType<typeof openLink>,
@@ -733,6 +735,25 @@ it('settles a reported handoff while pending mail holds a displaced one', async 
   ).toEqual([null, 'unanswered'])
 })
 
+it.each(['working', 'pending'] as const)(
+  'leaves a handoff to the next turn when one is %s once the paired-server check returns',
+  async (next) => {
+    const chat = multiTurnBotSession()
+    chat.openLink(CEDAR)
+    const [handoff] = chat.openHandoffs('t_open')
+    const report = await chat.completeLocalWorker(handoff!)
+    vi.spyOn(orchestrationReader(), 'read').mockImplementationOnce(async () => {
+      chat.startNext(next)
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the first read is remoteWorkPending, a boolean.
+      return false as never
+    })
+    await chat.runTurn('t_report', [report])
+    expect(db.botRequestOutcomes.getBotRequestOutcome(handoff!)).toBeNull()
+    await chat.runTurn('t_next', null)
+    expect(db.botRequestOutcomes.getBotRequestOutcome(handoff!)).toBe('unanswered')
+  }
+)
+
 it('settles a turn’s own handoff when the paired-server check fails', async () => {
   const chat = multiTurnBotSession()
   chat.openLink(CEDAR)
@@ -742,4 +763,99 @@ it('settles a turn’s own handoff when the paired-server check fails', async ()
   vi.spyOn(orchestrationReader(), 'read').mockRejectedValue(new Error('reader down'))
   await chat.runTurn('t_report', [report])
   expect(db.botRequestOutcomes.getBotRequestOutcome(handoff!)).toBe('unanswered')
+})
+
+it('recovers deferred handoffs once an unlinked worker reports and the chat goes idle, keeping active work and exclusions open', async () => {
+  const handoff = handOver(MAPLE)
+  const limitHeld = handOver(MAPLE)
+  const peerOld = handOver(MAPLE)
+  const otherChat = handOver(MAPLE, BIRCH)
+  const take = (id: string) => db.inbox.markAsReadAndDelivered([id], sessionMailTaker(CEDAR))
+  take(handoff)
+  take(limitHeld)
+  take(peerOld)
+  db.inbox.markAsReadAndDelivered([otherChat], sessionMailTaker(BIRCH))
+  db.botRequestOutcomes.saveHandoffLimit([limitHeld], CEDAR, 't1')
+  db.peerMail.linkPeerMailMessage({
+    conversationId: 'paired',
+    peerFingerprint: 'peer',
+    messageId: peerOld,
+    senderLabel: 'Paired'
+  })
+  db.db
+    .prepare("UPDATE messages SET created_at = datetime('now', '-2 days') WHERE id = ?")
+    .run(peerOld)
+
+  turn(CEDAR, handoff)
+  const linked = await start()
+  turn(CEDAR)
+  const unlinked = await start()
+
+  // Linked worker reports while unlinked worker still runs: handoff must stay open.
+  const firstReport = acceptReport(linked)
+  take(firstReport)
+  expect(handoffsOnReport(firstReport, true)).toBeNull()
+
+  // A report the turn was only pointed at and never read still holds the handoff.
+  const secondReport = acceptReport(unlinked)
+  expect(handoffsOnReport(secondReport, true)).toBeNull()
+
+  // Once the turn took it whole, even before its send row is retired to read = 1, the deferred
+  // handoff recovers while limitTurn, old paired handoff, and other chat stay untouched.
+  db.structuredMailSends.reserveStructuredMailSend({
+    mailbox_handle: db.inbox.getMessageById(secondReport)!.to_handle,
+    message_id: secondReport,
+    session_id: CEDAR,
+    operation_id: 'second-report',
+    minted_at_ms: 1
+  })
+  expect(handoffsOnReport(secondReport, false)).toBeNull()
+  expect(handoffsOnReport(secondReport, true)).toEqual({
+    ids: [handoff],
+    answered: [],
+    old: [],
+    otherReports: []
+  })
+  take(secondReport)
+
+  // With an in-flight sibling report alongside a linked report, settle only the linked handoff
+  // and keep otherReports so reservation checks still pass for it.
+  const h1 = handOver(MAPLE)
+  const h2 = handOver(MAPLE)
+  take(h1)
+  take(h2)
+  turn(CEDAR, h1)
+  const w1 = await start()
+  turn(CEDAR, h2)
+  const w2 = await start()
+  const r1 = acceptReport(w1)
+  const r2 = acceptReport(w2)
+  take(r1)
+  expect(handoffsOnReport(r1, true)).toEqual({ ids: [h1], otherReports: [r2] })
+
+  // A delivered, unreserved status does not block settling both the linked and deferred handoffs,
+  // and an old paired handoff whose own worker just reported still settles through its report.
+  take(r2)
+  const shown = db.messages.insertMessage({
+    type: 'status',
+    from: `orca_session_id:${MAPLE}`,
+    to: `orca_session_id:${CEDAR}`,
+    subject: 'Shown'
+  })
+  db.db.prepare("UPDATE messages SET delivered_at = datetime('now') WHERE id = ?").run(shown.id)
+  expect(handoffsOnReport(r1, true)).toEqual({
+    ids: [h1, handoff, h2],
+    answered: [],
+    old: [],
+    otherReports: []
+  })
+
+  db.peerMail.linkPeerMailMessage({
+    conversationId: 'paired2',
+    peerFingerprint: 'peer2',
+    messageId: h2,
+    senderLabel: 'Paired'
+  })
+  db.db.prepare("UPDATE messages SET created_at = datetime('now', '-2 days') WHERE id = ?").run(h2)
+  expect(handoffsOnReport(r2, false)).toEqual({ ids: [h2], otherReports: [shown.id] })
 })
