@@ -28,11 +28,11 @@ export type PtyIpcSurface = {
   removeAllListeners(channel: string): void
 }
 
-export type PtyPowerSurface = {
+type PtyPowerSurface = {
   on(event: 'suspend' | 'resume', listener: () => void): void
 }
 
-export type PtyFullTrustWindowResolver = (
+type PtyFullTrustWindowResolver = (
   sender: Pick<PtyWebContents, 'id' | 'isDestroyed'>
 ) => PtyRendererDelivery | null
 
@@ -43,7 +43,7 @@ export const noopPtyIpcSurface: PtyIpcSurface = {
   removeAllListeners: () => {}
 }
 
-export const noopPtyPowerSurface: PtyPowerSurface = {
+const noopPtyPowerSurface: PtyPowerSurface = {
   on: () => {}
 }
 

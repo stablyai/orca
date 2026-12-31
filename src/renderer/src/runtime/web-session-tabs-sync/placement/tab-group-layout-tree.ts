@@ -81,7 +81,7 @@ export function pruneTabGroupLayout(
   return first ?? second
 }
 
-export function dropTabGroupLayoutGroups(
+function dropTabGroupLayoutGroups(
   layout: TabGroupLayoutNode | null,
   excludedGroupIds: ReadonlySet<string>
 ): TabGroupLayoutNode | null {
