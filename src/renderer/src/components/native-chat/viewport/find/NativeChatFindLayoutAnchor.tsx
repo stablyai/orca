@@ -16,6 +16,19 @@ function withinHeight(offset: number, height: number): number {
   return Math.min(offset, Math.max(0, height - 1))
 }
 
+/** Where an open fold's undrawn member should start, judged from the drawn members around it. */
+function undrawnMemberTop(members: HTMLElement, at: number, count: number): number {
+  const drawn = [...members.querySelectorAll<HTMLElement>(':scope > [data-index]')]
+  const before = drawn.findLast((member) => Number(member.dataset.index) < at)
+  const after = drawn.find((member) => Number(member.dataset.index) > at)
+  const bounds = members.getBoundingClientRect()
+  const from = before?.getBoundingClientRect().bottom ?? bounds.top
+  const to = after?.getBoundingClientRect().top ?? bounds.bottom
+  const first = before ? Number(before.dataset.index) + 1 : 0
+  const end = after ? Number(after.dataset.index) : count
+  return from + ((to - from) * (at - first)) / Math.max(1, end - first)
+}
+
 export function useNativeChatRestoreFindAnchor({
   slots,
   scrollRef,
@@ -62,9 +75,12 @@ export function useNativeChatRestoreFindAnchor({
         ) ?? null
       let ownAlign: object | null = null
       const insetIn = (target: HTMLElement): number => {
-        const height = target.offsetHeight + (settles ? nativeChatRowDrawnAbove(target) : 0)
+        if (!settles) {
+          return withinHeight(offset, target.offsetHeight)
+        }
+        const height = target.getBoundingClientRect().height + nativeChatRowDrawnAbove(target)
         // A result closed to less than the reader had scrolled past shows whole instead of a sliver.
-        return settles && offset >= height ? 0 : withinHeight(offset, height)
+        return offset >= height ? 0 : withinHeight(offset, height)
       }
       const alignTo = (target: HTMLElement): void => {
         alignToViewportTop(target, 'start', insetIn(target))
@@ -75,25 +91,30 @@ export function useNativeChatRestoreFindAnchor({
         }
       }
       const land = (): boolean => {
+        if (settles) {
+          // Rows still count at their heights from before the regroup. Landing by those misplaces this
+          // row, and can run past the end, which follows new messages again.
+          for (const drawn of drawnRows()) {
+            virtualizer.resizeItem(
+              Number(drawn.dataset.index),
+              drawn.getBoundingClientRect().height
+            )
+          }
+        }
         const row = slotRow()
         if (!row) {
           return false
         }
-        if (settles) {
-          // Rows still count at their heights from before the regroup. Landing by those misplaces this
-          // row, and an offset past its own would leave it out of the window, undrawn.
-          for (const drawn of drawnRows()) {
-            virtualizer.resizeItem(Number(drawn.dataset.index), drawn.offsetHeight)
-          }
-        }
         const member = memberIn(row)
-        if (settles && !member && row.querySelector('[data-native-chat-bot-fold-children]')) {
-          // A long open fold draws only the members in view: go near this one, then settle on it.
-          const at = updates?.findIndex((update) => botUpdateMemberIds(update).includes(messageId))
-          const share = Math.max(0, at ?? 0) / (updates?.length ?? 1)
-          alignToViewportTop(row, 'start', offset + row.offsetHeight * share)
+        const members = row.querySelector<HTMLElement>('[data-native-chat-bot-fold-children]')
+        if (settles && !member && members && updates) {
+          // A long open fold draws only the members in view: go near this one until it is drawn.
+          const at = updates.findIndex((update) => botUpdateMemberIds(update).includes(messageId))
+          const memberTop = undrawnMemberTop(members, Math.max(0, at), updates.length)
+          const inset = memberTop - row.getBoundingClientRect().top + Math.min(0, offset)
+          alignToViewportTop(row, 'start', inset)
           ownAlign = heldAlign()
-          return true
+          return false
         }
         // A message refolded behind a collapsed summary keeps the reader on that summary, not past it.
         alignTo(member ?? row)
@@ -118,7 +139,7 @@ export function useNativeChatRestoreFindAnchor({
           -offset
         )
       }
-      if (landed) {
+      if (landed || ownAlign) {
         return
       }
       if (settles) {
