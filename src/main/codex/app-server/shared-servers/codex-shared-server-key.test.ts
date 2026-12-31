@@ -14,6 +14,23 @@ const launch = (cwd: string, args: string[]) => ({
 })
 
 describe('shared Codex server key', () => {
+  it('starts a new server when custom provider configuration changes', async () => {
+    const home = await mkdtemp(join(tmpdir(), 'codex-shared-config-'))
+    const keyFor = async (bearerToken: string) => {
+      await writeFile(
+        join(home, 'config.toml'),
+        `model_provider = "custom"\n[model_providers.custom]\nbase_url = "http://127.0.0.1:3425/v1"\nexperimental_bearer_token = "${bearerToken}"\n`
+      )
+      const env = { CODEX_HOME: home }
+      return (await codexSharedServerSpec({ ...launch('/repo', []), env }, [], VERSION)).key
+    }
+    try {
+      expect(await keyFor('token-a')).not.toBe(await keyFor('token-b'))
+    } finally {
+      await rm(home, { recursive: true, force: true })
+    }
+  })
+
   it('starts a new server for another login in the same home, not for its refreshed tokens', async () => {
     const home = await mkdtemp(join(tmpdir(), 'codex-shared-login-'))
     const keyFor = async (

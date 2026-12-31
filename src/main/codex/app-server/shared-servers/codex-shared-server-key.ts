@@ -155,16 +155,29 @@ async function launchGeneration(
 /** Codex keeps its login in memory, so a home signed in to another account needs a new server.
  *  Only ids that survive a token refresh or plan change; no readable login adds nothing. */
 async function launchLogin(launch: CodexAppServerLaunch): Promise<unknown[]> {
-  const home = launch.envToDelete?.includes('CODEX_HOME') ? undefined : launch.env?.CODEX_HOME
-  const contents = await readCodexHomeFile(home || getSystemCodexHomePath(), 'auth.json').catch(
-    () => ''
-  )
+  const contents = await readCodexHomeFile(launchHome(launch), 'auth.json').catch(() => '')
   const login = readCodexAuthIdentity(contents)
   return [login?.providerAccountId, login?.workspaceAccountId, login?.email]
 }
 
-/** Chats share a server only when the binary, flags, account home, base env and skill roots match,
- *  plus the login if Codex unloads a released thread at once: else the old server keeps its lock. */
+/** Codex reads config.toml once at startup, including custom provider credentials. */
+async function launchConfigRevision(launch: CodexAppServerLaunch): Promise<string> {
+  try {
+    const contents = await readCodexHomeFile(launchHome(launch), 'config.toml')
+    return createHash('sha256').update(contents).digest('hex')
+  } catch {
+    return randomUUID()
+  }
+}
+
+function launchHome(launch: CodexAppServerLaunch): string {
+  const home = launch.envToDelete?.includes('CODEX_HOME') ? undefined : launch.env?.CODEX_HOME
+  return home || getSystemCodexHomePath()
+}
+
+/** Chats share a server only when the binary, config, flags, account home, base env and skill
+ *  roots match, plus the login if Codex unloads a released thread at once: else the old server
+ *  keeps its lock. */
 export async function codexSharedServerSpec(
   launch: CodexAppServerLaunch,
   skillRoots: readonly string[],
@@ -178,9 +191,10 @@ export async function codexSharedServerSpec(
     compareAppVersions(version, '0.154.0') >= 0 &&
     launch.args.at(-1) === 'app-server' &&
     !configs.some((value) => parseTomlKeyPath(value)?.segments[0] === THREAD_UNLOAD_DELAY)
-  const [generation, login] = await Promise.all([
+  const [generation, login, config] = await Promise.all([
     launchGeneration(launch, codexVersion),
-    unloadsAtOnce ? launchLogin(launch) : undefined
+    unloadsAtOnce ? launchLogin(launch) : undefined,
+    launchConfigRevision(launch)
   ])
   // Codex otherwise keeps an idle unsubscribed writer beyond the resume retry budget.
   const args = unloadsAtOnce
@@ -206,6 +220,7 @@ export async function codexSharedServerSpec(
     .update(
       JSON.stringify({
         command: launch.command,
+        config,
         generation,
         login,
         args,
