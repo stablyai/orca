@@ -223,6 +223,7 @@ export function ProviderPanel({
   const hasOwnStatusCopy =
     p.usageMetadata?.refreshNeedsGhSetup ||
     isMuseUsageNotReported(p) ||
+    p.usageMetadata?.failureKind === 'rate-limited' ||
     (p.provider === 'deepseek' && p.usageMetadata?.failureKind === 'stale-token')
   // Older hosts still report Claude resets.
   const rawResetCount =

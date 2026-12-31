@@ -7556,7 +7556,6 @@
                 "label": "Sin suscripción"
               }
             },
-            "7ad719c4bf": "Limitado",
             "e740f92596": "Error al actualizar",
             "2c35eca8d4": "No se pudo obtener el uso",
             "d1b7f509ac": "Ejecuta grok en una terminal del equipo que ejecuta Orca y espera a que se inicie. Si se te solicita, completa el inicio de sesión y vuelve a consultar el uso. No hace falta enviar ningún mensaje de chat.",

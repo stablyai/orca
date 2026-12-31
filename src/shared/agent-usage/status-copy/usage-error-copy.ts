@@ -172,9 +172,6 @@ export function getProviderUsageStatusLabel(
   if (p.usageMetadata?.failureKind === 'no-subscription') {
     return t('auto.components.status.bar.tooltip.usage.noSubscription.label', 'No subscription')
   }
-  if (isUsageRateLimitError(p)) {
-    return t('auto.components.status.bar.tooltip.7ad719c4bf', 'Limited')
-  }
   return t('auto.components.status.bar.tooltip.e740f92596', 'Refresh failed')
 }
 
@@ -296,7 +293,12 @@ export function getProviderUsageErrorMessage(
         break
     }
   }
-  if (isCodexUsageSignInRequired(p) || isCodexUsageUnavailable(p)) {
+  // Why 'rate-limited': naming the refused request reads as if the plan itself were used up.
+  if (
+    isCodexUsageSignInRequired(p) ||
+    isCodexUsageUnavailable(p) ||
+    p.usageMetadata?.failureKind === 'rate-limited'
+  ) {
     return getProviderUsageStatusLabel(p, t)
   }
   // The entitlement verdict names the account state; generic auth copy would bury it.
