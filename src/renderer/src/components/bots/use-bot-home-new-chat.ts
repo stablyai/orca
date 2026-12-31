@@ -62,7 +62,7 @@ async function resetHome(
 ): Promise<boolean> {
   let resetCommitted = false
   try {
-    const { sessionId } = await callBotRpc<{ sessionId: string | null }>(bot, 'bots.chat.reset', {
+    const { sessionId } = await callBotRpc(bot, 'bots.chat.reset', {
       botId: bot.id
     })
     resetCommitted = true
