@@ -25695,7 +25695,7 @@
           "folderWorkspaceSibling": "このワークスペースの別のリポジトリが使用中",
           "activeWorkspace": "現在開いています",
           "agentRunning": "Agent が実行中",
-          "archiveScript": "アーカイブスクリプトあり",
+          "archiveScript": "アーカイブスクリプトがある可能性あり",
           "archiveUnavailable": "アーカイブを利用できません",
           "gitUnknown": "Git の状態を読み取れませんでした",
           "wslStopped": "WSL ディストリビューションが実行されていません",

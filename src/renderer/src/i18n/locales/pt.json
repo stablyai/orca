@@ -28346,7 +28346,7 @@
           "gitUnknown": "Não foi possível ler o status do Git",
           "wslStopped": "A distribuição WSL não está em execução",
           "archiveUnavailable": "Arquivamento indisponível",
-          "archiveScript": "Tem um script de arquivamento",
+          "archiveScript": "Pode ter um script de arquivamento",
           "removing": "Já está sendo removido",
           "folderWorkspaceSibling": "Outro repositório neste espaço de trabalho ainda está em uso",
           "waiting": "Aguardando",

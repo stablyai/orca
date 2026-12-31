@@ -26984,7 +26984,7 @@
           "gitUnknown": "Git-Status konnte nicht gelesen werden",
           "wslStopped": "WSL-Distribution läuft nicht",
           "archiveUnavailable": "Archivieren nicht verfügbar",
-          "archiveScript": "Hat ein Archivierungsskript",
+          "archiveScript": "Hat möglicherweise ein Archivierungsskript",
           "removing": "Wird bereits entfernt",
           "folderWorkspaceSibling": "Ein anderes Repository in diesem Arbeitsbereich wird noch verwendet",
           "waiting": "Wartet",
