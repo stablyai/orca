@@ -57,7 +57,11 @@ export function RichMarkdownTaskMenu({ editor }: { editor: Editor | null }): JSX
           style={{ left: target.x, top: target.y }}
         />
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="start" onCloseAutoFocus={(event) => event.preventDefault()}>
+      <DropdownMenuContent
+        align="start"
+        onCloseAutoFocus={(event) => event.preventDefault()}
+        onEscapeKeyDown={() => editor.commands.focus()}
+      >
         <DropdownMenuRadioGroup
           value={target.marker}
           onValueChange={(marker) => setTaskSymbol(editor, target.item, marker)}

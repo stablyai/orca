@@ -7,6 +7,7 @@ import {
   isNumberedList,
   readOrderedTaskListAttrs
 } from './rich-markdown-ordered-task-list'
+import { taskSymbol } from './rich-markdown-task-state'
 
 type ListItemTypeName = 'listItem' | 'taskItem'
 
@@ -198,10 +199,10 @@ function insertTaskMarkers(
   for (let index = tasks.length - 1; index >= 0; index--) {
     const { attrs, childCount, firstChild } = tasks[index]
     // A new empty task holds nothing to keep; its marker would end up in the text typed next.
-    if (!attrs.checked && childCount === 1 && firstChild?.content.size === 0) {
+    if (!attrs.checked && !attrs.taskMarker && childCount === 1 && firstChild?.content.size === 0) {
       continue
     }
-    const marker = tr.doc.type.schema.text(attrs.checked ? '[x] ' : '[ ] ')
+    const marker = tr.doc.type.schema.text(`[${taskSymbol(attrs)}] `)
     // Not insertText: it collapses a selection that ends where the marker goes, and only that item would be lifted.
     tr.insert(starts[index], marker)
   }
