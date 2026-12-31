@@ -102,3 +102,78 @@ it.each([
     expect(await text(proc.stdin)).toBe(`cd-one\n${answer}`)
   }
 )
+
+it('stops a waiting agy on shutdown, blocks late launches, and lets a committing save finish', async () => {
+  vi.resetModules()
+  try {
+    const shutdown1 = await import('../../host/host-shutdown-state')
+    const agy1 = await import('./antigravity-chat-sign-in')
+    const waitingProc = fakeAgy()
+    agy.queue = [waitingProc]
+    const waitingSignedIn = vi.fn()
+    const beforeWaiting = agy.args.length
+    agy1.startAntigravityChatSignIn(
+      { agy: async () => ({ command: 'agy', env: {} }), signedIn: waitingSignedIn },
+      'shutdown-wait'
+    )
+    await vi.waitFor(() => expect(agy.args).toHaveLength(beforeWaiting + 1))
+    waitingProc.stdout.write(`${LINK}\n`)
+    await vi.waitFor(() =>
+      expect(agy1.readAntigravityChatSignInStatus('shutdown-wait').flow?.phase).toBe('waiting')
+    )
+    shutdown1.markHostShuttingDown()
+    expect(agy1.readAntigravityChatSignInStatus('shutdown-wait').flow?.phase).toBe('cancelled')
+    expect(waitingProc.kill).toHaveBeenCalledWith('SIGTERM')
+    waitingProc.emit('close', null, 'SIGTERM')
+    await agy1.antigravitySignInReleased()
+    expect(waitingSignedIn).not.toHaveBeenCalled()
+
+    const beforeLate = agy.args.length
+    agy1.startAntigravityChatSignIn(
+      { agy: async () => ({ command: 'agy', env: {} }), signedIn: waitingSignedIn },
+      'shutdown-late'
+    )
+    await agy1.antigravitySignInReleased()
+    expect(agy.args).toHaveLength(beforeLate)
+    expect(agy1.readAntigravityChatSignInStatus('shutdown-late').flow?.phase).toBe('cancelled')
+
+    vi.resetModules()
+    const shutdown2 = await import('../../host/host-shutdown-state')
+    const agy2 = await import('./antigravity-chat-sign-in')
+    const savingProc = fakeAgy()
+    agy.queue = [savingProc]
+    const saveStarted = Promise.withResolvers<void>()
+    const saveGate = Promise.withResolvers<void>()
+    let saved = false
+    const beforeSaving = agy.args.length
+    agy2.startAntigravityChatSignIn(
+      {
+        agy: async () => ({ command: 'agy', env: {} }),
+        signedIn: async () => {
+          saveStarted.resolve()
+          await saveGate.promise
+          saved = true
+        }
+      },
+      'shutdown-save'
+    )
+    await vi.waitFor(() => expect(agy.args).toHaveLength(beforeSaving + 1))
+    savingProc.emit('close', 0, null)
+    await saveStarted.promise
+
+    shutdown2.markHostShuttingDown()
+    expect(agy2.readAntigravityChatSignInStatus('shutdown-save').flow?.phase).toBe('signedIn')
+    let settled = false
+    const wait = shutdown2.settlePendingSignIns().then(() => {
+      settled = true
+    })
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    expect(settled).toBe(false)
+    saveGate.resolve()
+    await wait
+    expect(saved).toBe(true)
+    expect(agy2.readAntigravityChatSignInStatus('shutdown-save').flow?.phase).toBe('signedIn')
+  } finally {
+    vi.resetModules()
+  }
+})

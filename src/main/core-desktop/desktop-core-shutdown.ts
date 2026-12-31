@@ -5,7 +5,7 @@ import type { DesktopCoreProfile } from './desktop-core-startup-failure'
 import type { NamedQuitTeardown } from '../startup/quit/quit-teardown-deadline'
 import { settleWithinMs } from '../startup/quit/quit-teardown-deadline'
 import { cleanUpGrokHooksOnWindows } from '../startup/quit/grok-hook-cleanup'
-import { markHostShuttingDown } from '../host/host-shutdown-state'
+import { markHostShuttingDown, settlePendingSignIns } from '../host/host-shutdown-state'
 import { killAllPty } from '../providers/pty/kill-all'
 import * as daemon from '../daemon/providers/lifecycle/daemon-provider-state'
 import { beginSshShutdown } from '../ipc/ssh/ssh-shutdown-drain'
@@ -138,6 +138,7 @@ export function beginDesktopCoreShutdown(
   const paintLedgerSave = runtime?.parts.output.saveReattachedPaintLedger() ?? null
   // A renderer can veto before-quit; push must survive until quit is committed.
   markHostShuttingDown()
+  const signInsSettled = settlePendingSignIns()
   runtime?.parts.mail.stopRestoredMailRedrive()
   const profileCheckpoint = core.checkpointProfile(profile.store, () => paneGridFlush)
   const removalShutdown = worktreeRemovalLifetime.close()
@@ -216,7 +217,8 @@ export function beginDesktopCoreShutdown(
     removalQuiescence,
     pendingDisabledAutomationPersistence?.catch(() => {}),
     profileCheckpoint.catch(() => {}),
-    finalStore && closeSettingsFile(finalStore)
+    finalStore && closeSettingsFile(finalStore),
+    signInsSettled
   ]).then(([, , stopped]) => beginSshShutdownAndFinalSave(stopped))
   const sshShutdown = finalSaves.then((saves) => saves.sshShutdown)
   const storeFlush = finalSaves.then((saves) => saves.storeFlush)
@@ -284,6 +286,7 @@ export function beginDesktopCoreShutdown(
     { name: 'google-setup-runs', promise: googleSetupRunsFlush },
     { name: 'bot-memory-history', promise: botMemoryHistoryFlush },
     { name: 'bot-slack-icon-records', promise: botSlackIconRecordsFlush },
+    { name: 'account-sign-ins', promise: signInsSettled },
     { name: 'state', promise: storeFlush }
   ]
 }

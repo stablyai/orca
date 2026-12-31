@@ -740,4 +740,52 @@ describe('account_sign_in_result telemetry', () => {
       expect.objectContaining({ provider: 'antigravity', kind: 'add', result: 'cancelled' })
     ])
   })
+
+  it('cancels late sign-ins on shutdown, blocks Codex launch after shutdown, and waits for an in-flight save', async () => {
+    vi.resetModules()
+    try {
+      const hostShutdown = await import('../host/host-shutdown-state')
+      const { createSignInTracker } = await import('./account-sign-in-telemetry')
+      const { runCodexLoginSession: runFreshCodexLogin } =
+        await import('../codex-accounts/login/codex-login-session')
+
+      const tracker = createSignInTracker('codex', () => [])
+      const saveGate = Promise.withResolvers<string>()
+      const saving = tracker.watch('browser', {}, saveGate.promise)
+
+      hostShutdown.markHostShuttingDown()
+
+      const lateCancel = vi.fn(() => true)
+      tracker.setCancel(lateCancel)
+      expect(lateCancel).toHaveBeenCalledTimes(1)
+
+      const spawn = vi.fn(() => {
+        throw new Error('unexpected spawn after shutdown')
+      })
+      await expect(
+        runFreshCodexLogin(makeRoot(), {
+          wslCommand: 'wsl.exe',
+          proxyEnv: {},
+          spawn,
+          killProcessTree() {},
+          setCancel: tracker.setCancel,
+          onAuthUrl() {}
+        })
+      ).rejects.toThrow('Codex sign-in was cancelled.')
+      expect(spawn).not.toHaveBeenCalled()
+
+      let settled = false
+      const wait = hostShutdown.settlePendingSignIns().then(() => {
+        settled = true
+      })
+      await new Promise((resolve) => setTimeout(resolve, 20))
+      expect(settled).toBe(false)
+      saveGate.resolve('saved')
+      await expect(saving).resolves.toBe('saved')
+      await wait
+      expect(settled).toBe(true)
+    } finally {
+      vi.resetModules()
+    }
+  })
 })

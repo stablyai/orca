@@ -26,6 +26,7 @@ import { agyLoginAnswer, agyLoginLink } from '../login/antigravity-sign-in-url'
 import { HOST_COPY } from '#shared/host-copy/host-copy'
 import * as reasons from '../../telemetry/sign-in-failure'
 import * as signInTelemetry from '../../telemetry/account-sign-in-telemetry'
+import { onHostShutdown, trackPendingSignIn } from '../../host/host-shutdown-state'
 
 // Google's sign-in page stays usable about this long.
 const FLOW_DEADLINE_MS = 300_000
@@ -135,13 +136,18 @@ export function startAntigravityChatSignIn(
     ...value,
     flow: { flowId: current.id, owner, intent, phase: 'starting' }
   })
-  current.done = runFlow(current, host)
+  current.done = trackPendingSignIn(runFlow(current, host))
   return { flowId: current.id, status: readAntigravityChatSignInStatus(owner) }
 }
 
 async function runFlow(current: Flow, host: AntigravityChatSignInHost): Promise<void> {
   const expire = () => publish(current, { phase: 'expired' }, undefined, 'timeout')
   const deadline = setTimeout(expire, FLOW_DEADLINE_MS)
+  const unsubShutdown = onHostShutdown(() => {
+    if (running(current)) {
+      publish(current, { phase: 'cancelled' }, undefined, 'cancelled')
+    }
+  })
   let signedIn = false
   try {
     const failure = await logIn(current, host)
@@ -175,6 +181,7 @@ async function runFlow(current: Flow, host: AntigravityChatSignInHost): Promise<
       publish(current, { phase: 'failed', error: message }, undefined, outcome)
     }
   } finally {
+    unsubShutdown()
     clearTimeout(deadline)
     current.attempt.finish(
       'error',

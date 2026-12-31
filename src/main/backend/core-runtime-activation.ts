@@ -52,6 +52,7 @@ import {
   sweepOrcadWorktreeTrash
 } from '../orcad/host-runtime/orcad-runtime-attachments'
 import { startBackendRuntimeRpc } from './backend-runtime-rpc-startup'
+import { settlePendingSignIns } from '../host/host-shutdown-state'
 
 export async function activateBackendRuntime(
   host: BackendCoreHost,
@@ -259,6 +260,7 @@ export async function activateBackendRuntime(
       clientCodexHomes: codexAccountHomes,
       statusBarVisibility: host.statusBarVisibility
     })
+  registerCleanup(settlePendingSignIns)
   const { accountLaunch, desktopTerminal } = host.desktopProfile
     ? await (
         await import('./desktop-account-startup')

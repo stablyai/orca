@@ -3,6 +3,7 @@ import { CLAUDE_SIGN_IN_CLOSED_EARLY_MESSAGE as CLAUDE_EARLY } from '#shared/age
 import { CLAUDE_PASTED_CODE_REJECTED_MESSAGE as CLAUDE_CODE_REFUSED } from '../claude-accounts/sign-in/claude-pasted-code-login'
 import * as codex from '#shared/agent-accounts/codex/codex-auth-errors'
 import type { AccountSignInResultProps as Props } from '#shared/telemetry/schemas/telemetry-automatic-account-switch-event-schemas'
+import { onHostShutdown, trackPendingSignIn } from '../host/host-shutdown-state'
 import { SIGN_IN_REPLACED } from '../runtime/caller-owned-sign-in-flows'
 import { signInReason, type SignInReason } from './sign-in-failure'
 import { track } from './client'
@@ -79,11 +80,19 @@ export function createSignInTracker(
   accounts: () => readonly AccountRow[]
 ) {
   let cancelFn: (() => boolean) | null = null
+  let unsubShutdown: (() => void) | null = null
   let active: (() => void) | null = null
   const cancel = (): boolean => cancelFn?.() ?? false
   const label = provider === 'claude' ? 'Claude' : 'Codex'
   return {
-    setCancel: (fn: (() => boolean) | null) => void (cancelFn = fn),
+    setCancel: (fn: (() => boolean) | null) => {
+      unsubShutdown?.()
+      unsubShutdown = null
+      cancelFn = fn
+      if (fn) {
+        unsubShutdown = onHostShutdown(() => void fn())
+      }
+    },
     cancel,
     supersede: (replaced = false): void => {
       if (cancel()) {
@@ -102,7 +111,7 @@ export function createSignInTracker(
       const mark = () => void (replaced = true)
       active = mark
       try {
-        const res = await p
+        const res = await trackPendingSignIn(p)
         attempt.finish('ok')
         return res
       } catch (err) {

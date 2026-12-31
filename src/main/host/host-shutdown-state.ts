@@ -1,3 +1,5 @@
+import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
+
 // Set synchronously once the host commits to shutting down (Electron will-quit, orcad shutdown admission).
 let hostShuttingDown = false
 const shutdownListeners = new Set<() => void>()
@@ -9,6 +11,8 @@ let hostUninstallFenced = false
 let hostUninstallValidation: (PromiseWithResolvers<void> & { count: number }) | null = null
 let launchController = new AbortController()
 const launches = new Set<Promise<unknown>>()
+const pendingSignIns = new Set<Promise<unknown>>()
+const PENDING_SIGN_IN_QUIT_DEADLINE_MS = 1_000
 
 export function getHostDaemonLaunchSignal(): AbortSignal {
   return launchController.signal
@@ -36,6 +40,26 @@ export async function trackHostLaunch<T>(work: Promise<T>): Promise<T> {
 
 export async function drainHostLaunches(): Promise<void> {
   await Promise.allSettled(launches)
+}
+
+export async function trackPendingSignIn<T>(work: Promise<T>): Promise<T> {
+  pendingSignIns.add(work)
+  try {
+    return await work
+  } finally {
+    pendingSignIns.delete(work)
+  }
+}
+
+export function settlePendingSignIns(): Promise<void> {
+  if (pendingSignIns.size === 0) {
+    return Promise.resolve()
+  }
+  return withTimeout(
+    Promise.allSettled(pendingSignIns).then(() => {}),
+    PENDING_SIGN_IN_QUIT_DEADLINE_MS,
+    undefined
+  )
 }
 
 export function markHostQuitPending(): void {

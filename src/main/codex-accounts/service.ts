@@ -44,17 +44,18 @@ async function killLoginProcessTree(
   child: CodexLoginChild,
   interactiveLogin?: WindowsHostInteractiveLoginSpawn | null
 ): Promise<void> {
-  const pid = interactiveLogin?.getTerminationPid?.() ?? child.pid
-  if (
-    process.platform === 'win32' &&
-    typeof pid === 'number' &&
-    (child.exitCode ?? child.signalCode) === null
-  ) {
-    const killed = await terminateWindowsProcessTree(pid, {
-      site: 'codex-account-login-teardown'
-    }).catch(() => false)
-    if (killed) {
-      return
+  if (process.platform === 'win32') {
+    const pid =
+      (await interactiveLogin?.waitForTerminationPid?.().catch(() => null)) ??
+      interactiveLogin?.getTerminationPid?.() ??
+      ((child.exitCode ?? child.signalCode) === null ? child.pid : null)
+    if (typeof pid === 'number') {
+      const killed = await terminateWindowsProcessTree(pid, {
+        site: 'codex-account-login-teardown'
+      }).catch(() => false)
+      if (killed) {
+        return
+      }
     }
   }
   child.kill()
