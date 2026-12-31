@@ -304,14 +304,38 @@ const stopConfirmedDaemon = (
       })
     : null
 
+type RestartPreparation =
+  | Extract<RestartDaemonResult, { status: 'confirmation-required' }>
+  | { started: boolean; deferredKills: number; retired: RestartOptions['confirmedRetired'] }
+
+/** Only older daemons were adopted, so the installed provider stands in for a current one that never answered. */
+const hasStandInProvider = (): boolean => {
+  const provider = getDaemonProvider()
+  return provider !== null && !inventoriesCurrentDaemon(provider)
+}
+
+/** Ends only the confirmed daemon; the adopted older ones keep their terminals and chats. */
+async function stopSilentBesideOlder(
+  options: RestartOptions,
+  retired: RestartOptions['confirmedRetired'],
+  isCanceled: () => boolean
+): Promise<RestartPreparation> {
+  const { relay } = await discoverRestartRelay(getDaemonRuntimeDirPath())
+  if (retired || relay) {
+    // The silent question named neither, so ask about them before anything ends.
+    return { ...askAgain(options, retired), adoptedRelay: relay?.identity }
+  }
+  const stopped = await stopConfirmedDaemon(options, isCanceled)
+  return stopped?.cleaned
+    ? { started: false, deferredKills: stopped.killedCount, retired }
+    : askAgain(options, retired)
+}
+
 export async function prepareDaemonRestart(
   installed: boolean,
   options: RestartOptions,
   isRestartCanceled: () => boolean
-): Promise<
-  | Extract<RestartDaemonResult, { status: 'confirmation-required' }>
-  | { started: boolean; deferredKills: number; retired: RestartOptions['confirmedRetired'] }
-> {
+): Promise<RestartPreparation> {
   if (!installed) {
     await getInFlightDaemonProviderInit()
   }
@@ -324,16 +348,8 @@ export async function prepareDaemonRestart(
     throw new Error('Daemon restart canceled during shutdown')
   }
   let retired = targeted ? undefined : await discoverRetiredMacPrimaries()
-  const installedProvider = getDaemonProvider()
-  // Older daemons were adopted, so a provider stands in for the silent one.
-  const hasStandIn =
-    options.onlyIfSilent && !!installedProvider && !inventoriesCurrentDaemon(installedProvider)
-  if (hasStandIn) {
-    const { relay } = await discoverRestartRelay(getDaemonRuntimeDirPath())
-    if (retired || relay) {
-      // The silent question named neither, so ask about them before anything ends.
-      return { ...askAgain(options, retired), adoptedRelay: relay?.identity }
-    }
+  if (options.onlyIfSilent && hasStandInProvider()) {
+    return stopSilentBesideOlder(options, retired, isRestartCanceled)
   }
   if (
     (options.confirmedRetired || options.confirmedDaemon) &&
@@ -344,10 +360,7 @@ export async function prepareDaemonRestart(
     )
   }
   if (options.onlyIfSilent && !start) {
-    const stopped = hasStandIn ? await stopConfirmedDaemon(options, isRestartCanceled) : null
-    return stopped?.cleaned
-      ? { started: false, deferredKills: stopped.killedCount, retired }
-      : askAgain(options, retired)
+    return askAgain(options, retired)
   }
   if (!start) {
     if (options.confirmedRetired && !options.confirmedDaemon) {
