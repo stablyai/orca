@@ -6,10 +6,10 @@ import { ConfirmContent } from '../../components/sheets/ConfirmModal'
 import {
   LOCAL_EXECUTION_HOST_ID,
   normalizeExecutionHostId
-} from '../../../../src/shared/execution-host/execution-host'
-import type { TerminalQuickCommand } from '../../../../src/shared/terminal/quick-commands/terminal-quick-command-types'
-import { terminalQuickCommandMatchesWorkspaceProject } from '../../../../src/shared/terminal/quick-commands/terminal-quick-command-project-scope'
-import { searchTerminalQuickCommands } from '../../../../src/shared/terminal/quick-commands/terminal-quick-command-search'
+} from '#shared/execution-host/execution-host'
+import type { TerminalQuickCommand } from '#shared/terminal/quick-commands/terminal-quick-command-types'
+import { terminalQuickCommandMatchesWorkspaceProject } from '#shared/terminal/quick-commands/terminal-quick-command-project-scope'
+import { searchTerminalQuickCommands } from '#shared/terminal/quick-commands/terminal-quick-command-search'
 import { useQuickCommands } from './use-quick-commands'
 import { QuickCommandEditorForm } from './QuickCommandEditorForm'
 import { QuickCommandAgentPicker, QuickCommandsList } from './QuickCommandsList'

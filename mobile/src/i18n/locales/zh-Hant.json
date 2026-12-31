@@ -3267,6 +3267,12 @@
       "activity": "活動",
       "sessions": "討論串"
     },
+    "tabBar": {
+      "workspaces": "工作區",
+      "activity": "活動",
+      "automations": "自動化",
+      "artifacts": "成品"
+    },
     "usage": {
       "active": "使用中",
       "connectDesktop": "請連線 {{desktop}}，才能查看代理程式帳戶用量。",
@@ -5977,7 +5983,7 @@
       "openCodeInvalidEvents": "OpenCode 傳回無效的 JSON 事件。",
       "outputTooLarge": "{{label}} CLI 命令產生過多輸出。請檢查代理程式的 CLI 設定，然後再試一次。",
       "planAgentUnsupported": "代理程式「{{agent}}」不支援 AI 提交訊息。",
-      "planCustomCommandEmpty": "自訂命令為空白。請在「設定 → Git → AI 提交訊息」中新增。",
+      "planCustomCommandEmpty": "自訂命令為空白。請在「設定 → Git 與審查 → 原始碼控制 AI 預設值」中新增。",
       "planModelUnavailable": "模型「{{model}}」無法用於 {{label}}。",
       "planModelWithoutThinking": "模型「{{model}}」不支援設定思考強度。",
       "planThinkingLevelInvalid": "思考強度「{{level}}」不適用於 {{model}}。",

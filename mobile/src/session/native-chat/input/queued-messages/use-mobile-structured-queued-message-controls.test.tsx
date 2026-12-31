@@ -1,19 +1,19 @@
 import { createElement } from 'react'
 import { act, create } from 'react-test-renderer'
 import { afterEach, expect, it, vi } from 'vitest'
-import type { AgentSessionQueuedMessage } from '../../../../../../src/shared/agent-session/requests/agent-session-queued-message-wire'
+import type { AgentSessionQueuedMessage } from '#shared/agent-session/requests/agent-session-queued-message-wire'
 import { structuredAgentSessionHostSupport } from '../../agent-session/mobile-structured-agent-session-host-support'
 import {
   useMobileStructuredSends,
   type MobileStructuredSends
 } from '../../composer/delivery/use-mobile-structured-sends'
 import { useMobileStructuredQueuedMessageControls } from './use-mobile-structured-queued-message-controls'
-import type * as QueueBatch from '../../../../../../src/shared/agent-session/view/structured-agent-session-queue-batch'
+import type * as QueueBatch from '#shared/agent-session/view/structured-agent-session-queue-batch'
 
 // Counts offers built, payloads built and cache releases at the shared offer's boundary.
 const counts = vi.hoisted(() => ({ offers: 0, builds: 0, clears: 0 }))
 vi.mock(
-  '../../../../../../src/shared/agent-session/view/structured-agent-session-queue-batch',
+  '#shared/agent-session/view/structured-agent-session-queue-batch',
   async (importOriginal) => {
     const actual = await importOriginal<typeof QueueBatch>()
     return {

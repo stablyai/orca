@@ -25,7 +25,8 @@ import {
   ROW_FLICK,
   ROW_SETTLE,
   rubberBand,
-  takeLastSwiped
+  takeLastSwiped,
+  uncoveredStyle
 } from './swiped-row'
 
 /** `leaves`: acting takes the row out of its section, so it slides off first. */
@@ -296,7 +297,10 @@ function useSwipeStyles(offset: SharedValue<number>, collapsed: SharedValue<numb
     [collapsed]
   )
   const leadingStyle = useAnimatedStyle(
-    () => ({ opacity: offset.value > 0 ? 1 : 0, width: Math.max(ACTION_WIDTH, offset.value) }),
+    () => ({
+      ...uncoveredStyle(offset.value > 0, true),
+      width: Math.max(ACTION_WIDTH, offset.value)
+    }),
     [offset]
   )
   return { rowStyle, collapseStyle, leadingStyle }
@@ -317,7 +321,7 @@ function TrailingAction(props: {
     const share = Math.max(ACTION_WIDTH, open / count)
     const last = index === count - 1
     return {
-      opacity: open > 0 ? 1 : 0,
+      ...uncoveredStyle(open > 0, true),
       right: (count - 1 - index) * share,
       // A pixel over its neighbour, so no seam shows while they move.
       width: 1 + (last ? share + (Math.max(share, open) - share) * filled.value : share)

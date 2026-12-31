@@ -1,4 +1,4 @@
-import { botGroupRoom } from '../../../src/shared/bots/groups/bot-group'
+import { botGroupRoom } from '#shared/bots/groups/bot-group'
 import type { BotGroupRoomPlace } from './bot-group-room-host'
 import type { ListedBotGroup } from './listed-bot-group'
 import type { BotGroupRoomRow } from '#shared/bots/groups/bot-group-room-order'
@@ -24,11 +24,11 @@ import { NavBarButton } from '../components/nav-bar/NavBarButton'
 import {
   BOTS_GROUP_ATTACHMENTS_RUNTIME_CAPABILITY,
   BOTS_ITEMS_RUNTIME_CAPABILITY
-} from '../../../src/shared/bot-runtime-capabilities'
+} from '#shared/bot-runtime-capabilities'
 import { MobileBotGroupItems } from './MobileBotGroupItems'
 import { MobileBotGroupRepliesSheet } from './MobileBotGroupRepliesSheet'
 import { MobileBotGroupApprovalDock } from './MobileBotGroupApprovalDock'
-import { botGroupReplyDraft } from '../../../src/shared/bots/groups/bot-group-mentions'
+import { botGroupReplyDraft } from '#shared/bots/groups/bot-group-mentions'
 import { useMobileBotGroupComposer } from './use-mobile-bot-group-composer'
 import { MobileBotGroupDeleteConfirm } from './MobileBotGroupDeleteConfirm'
 import { botGroupMenuActions } from './bot-group-menu-actions'

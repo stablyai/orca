@@ -20,7 +20,7 @@ import { bounceUnreadWorkerMail } from '../reports/unread-worker-mail-bounce'
 type WorkerState = WorkerDispatchRow['state'] | undefined
 
 /** The coordinator asked for a stop: the worker going away is what it asked for. */
-export function isWorkerStopRequested(state: WorkerState): boolean {
+function isWorkerStopRequested(state: WorkerState): boolean {
   return state === 'stopping' || state === 'stop_unknown'
 }
 
@@ -113,7 +113,7 @@ function releaseExitedStoppedOrAbandonedWorkerTerminal(
   }
 }
 
-export type WorkerEnd = Pick<
+type WorkerEnd = Pick<
   TerminalWorkerExit,
   'error' | 'options' | 'processExited' | 'processDeathCertified' | 'gone'
 > & {

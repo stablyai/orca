@@ -1,8 +1,8 @@
 import { translate } from '../../../../i18n/mobile-i18n'
 import { isMobileMethodUnavailableError } from '../../../../transport/rpc/mobile-method-unavailable'
-import type { AgentType } from '../../../../../../src/shared/agent-status/contracts/agent-status-types'
-import type { NativeChatSessionOptionSettingsMutation } from '../../../../../../src/shared/native-chat/input/native-chat-session-options'
-import type { StructuredSessionOptionPick } from '../../../../../../src/shared/agent-session/options/structured-agent-session-options'
+import type { AgentType } from '#shared/agent-status/contracts/agent-status-types'
+import type { NativeChatSessionOptionSettingsMutation } from '#shared/native-chat/input/native-chat-session-options'
+import type { StructuredSessionOptionPick } from '#shared/agent-session/options/structured-agent-session-options'
 import type { RpcClient } from '../../../../transport/rpc/rpc-client-contract'
 import { nativeChatSessionOptionsWrite } from './mobile-native-chat-options-operations'
 

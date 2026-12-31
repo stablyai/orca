@@ -2,8 +2,8 @@
 // Each stands over one version of the item, which any change the host makes moves past. Only for drawing:
 // what decides on the host's word (retiring a kept answer) reads the item itself.
 import { useCallback, useMemo, useSyncExternalStore } from 'react'
-import type { BotItem, BotItemStatus } from '../../../../src/shared/bots/items/bot-items'
-import { createListenerSet } from '../../../../src/shared/collections/listener-set'
+import type { BotItem, BotItemStatus } from '#shared/bots/items/bot-items'
+import { createListenerSet } from '#shared/collections/listener-set'
 import { botItemAskCardKey } from './bot-item-ask-card-drafts'
 
 type Change = Partial<BotItem>

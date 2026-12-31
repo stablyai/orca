@@ -1,5 +1,5 @@
-import type { DiffComment } from '../../../../../src/shared/file-review/diff-comment-types'
-import { createDeliveredDiffCommentMatcher } from '../../../../../src/shared/file-review/diff-comment-mutation'
+import type { DiffComment } from '#shared/file-review/diff-comment-types'
+import { createDeliveredDiffCommentMatcher } from '#shared/file-review/diff-comment-mutation'
 
 type UpdateMobileDiffCommentInput = {
   id: string

@@ -1,7 +1,7 @@
 import type { MobileSessionGroups } from './mobile-session-groups'
 import { memo } from 'react'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
-import { getRepoIdFromWorktreeId } from '../../../src/shared/worktree/id'
+import { getRepoIdFromWorktreeId } from '#shared/worktree/id'
 import { useClipboardWriter } from '../platform/clipboard/clipboard'
 import { Copy } from 'lucide-react-native'
 import {
@@ -167,7 +167,7 @@ export const MobileSessionSheets = memo(function MobileSessionSheets({
           void handleCreateTerminal(
             option.agent,
             option.chatOnly
-              ? { chatOnly: true }
+              ? { chatOnly: true, ...(option.custom ? { agentLabel: option.label } : {}) }
               : option.terminalView
                 ? { terminalView: true }
                 : undefined,
