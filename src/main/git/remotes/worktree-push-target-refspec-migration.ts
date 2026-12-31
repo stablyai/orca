@@ -7,8 +7,8 @@ import {
   remoteHasUrl,
   wildcardForkFetchRefspec
 } from '../refs/fork-remotes/fork-remote-refspec'
-import { getRepoIdFromWorktreeId } from '../../../shared/worktree/id'
-import { parseGitRemoteFetchUrls } from '../../../shared/git/remotes/git-remote-url-index'
+import { getRepoIdFromWorktreeId } from '#shared/worktree/id'
+import { parseGitRemoteFetchUrls } from '#shared/git/remotes/git-remote-url-index'
 import {
   listBranchRemoteConfig,
   remoteHasOrcaProvenance,

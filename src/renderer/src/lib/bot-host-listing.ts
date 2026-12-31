@@ -57,7 +57,7 @@ type BotHostListingStoreState = Pick<
   'runtimeEnvironments' | 'runtimeEnvironmentCatalogHydrated' | 'folderWorkspaces'
 >
 
-export type BotHostListingInput = BotHostListingStoreState & {
+type BotHostListingInput = BotHostListingStoreState & {
   runtimeStatusByEnvironmentId: RuntimeStatuses
   /** Agents other people shared with this account: listed live while their relay link is. */
   sharedBotHosts?: readonly SharedBotHostView[]
@@ -81,7 +81,7 @@ type HostRead = {
  * whose status isn't known yet keeps what it had. In a paired web window this app's own runtime is
  * the server, so only the server is listed.
  */
-export function computeBotHostListing(
+function computeBotHostListing(
   input: BotHostListingInput,
   previous: HostRead,
   { webClient }: { webClient: boolean }

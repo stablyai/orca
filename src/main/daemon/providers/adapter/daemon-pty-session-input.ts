@@ -1,4 +1,4 @@
-import type { PtyCellSize } from '../../../../shared/terminal/pty/pty-cell-size'
+import type { PtyCellSize } from '#shared/terminal/pty/pty-cell-size'
 import type { DaemonPtyClosure } from './daemon-pty-closure'
 import type { DaemonPtyDaemonRecovery } from './daemon-pty-daemon-recovery'
 import type { DaemonPtyDaemonRespawn } from './daemon-pty-daemon-respawn'
@@ -13,7 +13,7 @@ import { PtyWriteUnavailableError } from '../../../providers/pty/write-unavailab
 import {
   writeRefused,
   type WriteSettlement
-} from '../../../../shared/terminal/pty/lifecycle/pty-write-settlement'
+} from '#shared/terminal/pty/lifecycle/pty-write-settlement'
 
 type SessionInputParts = {
   client: Pick<

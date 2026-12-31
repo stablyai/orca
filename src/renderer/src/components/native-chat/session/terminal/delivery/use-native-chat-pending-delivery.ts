@@ -5,8 +5,8 @@ import { chatWorkspaceByTabId } from '@/lib/agent-session/tab-identity/structure
 import { useAppStore } from '@/store/index'
 import { useTranslate } from '@/i18n/use-translate'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
-import type { AgentType } from '../../../../../../../shared/agent-status/contracts/agent-status-types'
-import type { NativeChatMessage } from '../../../../../../../shared/native-chat/native-chat-types'
+import type { AgentType } from '#shared/agent-status/contracts/agent-status-types'
+import type { NativeChatMessage } from '#shared/native-chat/native-chat-types'
 import {
   prunePendingSends,
   rejectNativeChatPendingSend,
@@ -14,7 +14,7 @@ import {
   retireOutsideSends,
   visibleNativeChatPendingSends,
   type NativeChatPendingSend
-} from '../../../../../../../shared/native-chat/transcript/pending-sends/native-chat-pending-sends'
+} from '#shared/native-chat/transcript/pending-sends/native-chat-pending-sends'
 import {
   appendPendingSendCache,
   nextNativeChatPendingSendId,
@@ -29,7 +29,7 @@ import {
 } from '../read/native-chat-live-session-contract'
 
 /** Wait for transcript evidence after lost write acknowledgment; mobile uses the same hold. */
-export const NATIVE_CHAT_UNCONFIRMED_SEND_HOLD_MS = 20_000
+const NATIVE_CHAT_UNCONFIRMED_SEND_HOLD_MS = 20_000
 
 function holdStartedAt(entry: NativeChatPendingSend): number | undefined {
   return entry.delivery || entry.unanswered?.shown
@@ -202,16 +202,23 @@ export function useNativeChatPendingDelivery(args: {
     [save]
   )
   const holdUnconfirmed = useCallback(
-    (id: string) =>
+    (id: string, showNotice: boolean) => {
+      const since = Date.now()
       save((entries) =>
         entries.map((entry) =>
           entry.id === id &&
           (!entry.delivery || entry.recovery) &&
           entry.writeUnconfirmedAt === undefined
-            ? { ...entry, delivery: undefined, writeUnconfirmedAt: Date.now() }
+            ? {
+                ...entry,
+                delivery: undefined,
+                writeUnconfirmedAt: since,
+                ...(showNotice ? { unanswered: { since } } : {})
+              }
             : entry
         )
-      ),
+      )
+    },
     [save]
   )
   const holdUnanswered = useCallback(

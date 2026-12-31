@@ -31,7 +31,7 @@ export type WslHostAutomationDue = {
   lastSeenReadyAt: number
 }
 
-export type WslHostAutomationWakeDeps = {
+type WslHostAutomationWakeDeps = {
   load: () => Record<string, WslHostAutomationDue>
   save: (due: Record<string, WslHostAutomationDue>) => void
   listAutomations: (environmentId: string) => Promise<Automation[]>

@@ -25,7 +25,7 @@ export function isSuccessor(
   return expected != null && current != null && current !== expected
 }
 
-export type ExplicitClosePtyStopsHost = {
+type ExplicitClosePtyStopsHost = {
   getIncarnationId(ptyId: string): PtyIncarnationId | null | undefined
   getController(): RuntimePtyController | null
   getLivenessVerdict(ptyId: string): PtyLivenessVerdict | null | undefined

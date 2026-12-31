@@ -9,7 +9,7 @@ import {
 } from '@/components/ui/select'
 import { isRuntimeServerTooOld } from '#shared/execution-host/runtime-execution-host-health'
 import type { RuntimeEnvironmentStatus } from '#shared/remote-runtime/host-status/runtime-host-status'
-import type { SkillInstallProviderId } from '../../../../../shared/skills/installation/skill-install-providers'
+import type { SkillInstallProviderId } from '#shared/skills/installation/skill-install-providers'
 import {
   isWslHostRuntimeEnvironment,
   type PublicKnownRuntimeEnvironment
