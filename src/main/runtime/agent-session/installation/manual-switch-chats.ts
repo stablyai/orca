@@ -84,6 +84,19 @@ export async function discoverChats(pick: Pick, batch: Batch, counted?: Map<stri
     }
     return { record, session, writer }
   }
+  type Work = Parameters<typeof prompts.movePrompts>[0]
+  const moveTurn = (id: string, work: Work, active: ReturnType<Work['activeTurn']> | undefined) => {
+    const userItemId = active && readAgentJournalTurn(active.item.body)?.userItemId
+    if (!active || !userItemId || (counted && batch.asked?.get(id) !== active.item.itemId)) {
+      return
+    }
+    return {
+      itemId: active.item.itemId,
+      turnId: active.turnId,
+      userItemId,
+      ...prompts.movePrompts(work)
+    }
+  }
   const inspect = async (id: string, starting?: boolean, listed?: string) => {
     const open = () => pick.running() && tabs.isUsageLimitChatOpen(store, id)
     const key = open() && (listed ?? keyFor(id))
@@ -141,21 +154,8 @@ export async function discoverChats(pick: Pick, batch: Batch, counted?: Map<stri
     const { record, session, writer } = movable
     const work = session && (await host.currentWork(id))
     const active = work?.activeTurn()
-    const userItemId = active && readAgentJournalTurn(active.item.body)?.userItemId
     const bot = host.deps.isBotHome?.(record.location.workspaceId) === true
-    const turn =
-      work &&
-      active &&
-      userItemId &&
-      !bot &&
-      (!counted || batch.asked?.get(id) === active.item.itemId)
-        ? {
-            itemId: active.item.itemId,
-            turnId: active.turnId,
-            userItemId,
-            ...prompts.movePrompts(work)
-          }
-        : undefined
+    const turn = work && !bot ? moveTurn(id, work, active) : undefined
     const queue = session && (await prompts.captureMoveQueue(session.journal))
     const finishes =
       writer && (bot || (active ? !turn : !work || work.working() || !!queue?.pending))
