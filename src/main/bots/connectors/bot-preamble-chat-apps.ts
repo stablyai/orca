@@ -1,6 +1,10 @@
 // Per-bot chat app tool lines rendered outside the shared bot-preamble rules cache.
 import { CHAT_APPS, type ChatAppSource } from '../../../shared/connectors/chat-app-registry'
 
+// Whose name a chat app's own command posts under, and how far the owner asking for theirs goes.
+export const CHAT_APP_IDENTITY =
+  "as yourself; a request for your owner's own tool covers that request only"
+
 const LEAVE_APPS: Partial<Record<ChatAppSource, string>> = {
   slack: 'Slack',
   lark: 'Lark',
@@ -54,7 +58,7 @@ export function buildNonSlackChatAppLines(
       lines.push(
         readOnly
           ? `- ${app.label}: ${verbList} (\`${cli} ${app.command} --help\`).`
-          : `- ${app.label}: ${verbList} (\`${cli} ${app.command} --help\`; never ${source === 'teams' ? 'post with it' : 'use it'} in the waking thread — use \`${cli} bot reply\`).`
+          : `- ${app.label}: ${verbList}, ${CHAT_APP_IDENTITY} (\`${cli} ${app.command} --help\`; never ${source === 'teams' ? 'post with it' : 'use it'} in the waking thread — use \`${cli} bot reply\`).`
       )
     } else if (app.ownerOnly) {
       availableCount += 1
