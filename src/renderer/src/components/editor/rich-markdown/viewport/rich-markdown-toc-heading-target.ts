@@ -7,24 +7,49 @@ import { foldWhitespace } from '../../../../../../shared/text/whitespace-folding
 const RICH_MARKDOWN_TOC_HEADING_SELECTOR = 'h1, h2, h3, h4, h5'
 
 // Image node views render alt text as an attribute, but the TOC title includes it.
-function headingText(node: Node): string {
-  if (node.nodeType === Node.TEXT_NODE) {
-    return node.textContent ?? ''
+function headingText(root: Node): string {
+  const parts: string[] = []
+  let underlined = false
+
+  // Keep one delimiter pair for contiguous underlined text, even across other inline marks.
+  function append(value: string, underline: boolean): void {
+    if (!value) {
+      return
+    }
+    if (underline !== underlined) {
+      parts.push('++')
+      underlined = underline
+    }
+    parts.push(value)
   }
-  if (!(node instanceof Element)) {
-    return ''
+
+  function visit(node: Node, inheritedUnderline: boolean): void {
+    if (node.nodeType === Node.TEXT_NODE) {
+      append(node.textContent ?? '', inheritedUnderline)
+      return
+    }
+    if (!(node instanceof Element)) {
+      return
+    }
+    const underline = inheritedUnderline || node.tagName === 'U'
+    if (node.tagName === 'IMG') {
+      append(node.getAttribute('alt') ?? '', underline)
+      return
+    }
+    // KaTeX renders multiple text copies; keep the outline's original formula text.
+    if (node.matches('[data-type="inline-math"][data-latex]')) {
+      const latex = node.getAttribute('data-latex') ?? ''
+      append(`$${latex.replace(ASCII_PUNCTUATION_ESCAPE, '$1')}$`, underline)
+      return
+    }
+    node.childNodes.forEach((child) => visit(child, underline))
   }
-  if (node.tagName === 'IMG') {
-    return node.getAttribute('alt') ?? ''
+
+  visit(root, false)
+  if (underlined) {
+    parts.push('++')
   }
-  // Why: KaTeX renders a formula as several text copies; the TOC title keeps its `$…$` source, unescaped.
-  if (node.matches('[data-type="inline-math"][data-latex]')) {
-    const latex = node.getAttribute('data-latex') ?? ''
-    return `$${latex.replace(ASCII_PUNCTUATION_ESCAPE, '$1')}$`
-  }
-  const text = Array.from(node.childNodes, headingText).join('')
-  // The outline parser retains Orca's ++underline++ syntax while the rich editor renders <u>.
-  return node.tagName === 'U' ? `++${text}++` : text
+  return parts.join('')
 }
 
 function matchingTitle(value: string): string {
