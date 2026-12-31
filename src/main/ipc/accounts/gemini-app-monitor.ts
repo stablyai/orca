@@ -43,16 +43,33 @@ export function registerGeminiAppMonitor(ipc: IpcHandleRegistrar, store: Store):
     profile = null
     publish({ status: 'loading' })
   }
-  function accountChanged(_event: Electron.Event, cookie: Electron.Cookie): void {
+  const ACCOUNT_CHANGE_DEBOUNCE_MS = 1500
+  function accountChanged(
+    _event: Electron.Event,
+    cookie: Electron.Cookie,
+    cause: string,
+    removed: boolean
+  ): void {
     if (
-      /^(?:__Secure-[13]P)?(?:SID|HSID|SSID|SAPISID|APISID)$/.test(cookie.name) &&
-      /(^|\.)google\.com$/.test(cookie.domain ?? '')
+      !/^(?:__Secure-[13]P)?(?:SID|HSID|SSID|SAPISID|APISID)$/.test(cookie.name) ||
+      !/(^|\.)google\.com$/.test(cookie.domain ?? '')
     ) {
+      return
+    }
+    // Chromium emits `overwrite` before replacing an existing cookie, and Google frequently refreshes
+    // auth cookies during background usage-page loads; never abort an in-flight fetch for that.
+    if (cause === 'overwrite' || (pending && !removed)) {
+      return
+    }
+    if (removed) {
       invalidate()
-      publish({ status: 'notReady' })
-      if (enabled()) {
-        schedule()
-      }
+      publish({ status: 'signIn' })
+    } else {
+      clearTimeout(timer)
+      timer = undefined
+    }
+    if (enabled()) {
+      timer = setTimeout(() => void refresh(), ACCOUNT_CHANGE_DEBOUNCE_MS)
     }
   }
   function schedule(): void {
