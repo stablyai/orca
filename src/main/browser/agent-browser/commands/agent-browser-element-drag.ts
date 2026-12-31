@@ -93,17 +93,23 @@ export async function dragElement(
     // The page may have moved the source since the hover.
     await moveTo(start.x, start.y)
     await run(['mouse', 'down'])
-    // The drag must begin before the page scrolls, and towards the target: sliders that see a first
-    // move across their axis ignore the rest.
-    await (distance > 0
-      ? moveTo(start.x + (drop.x - start.x) * startShare, start.y + (drop.y - start.y) * startShare)
-      : moveTo(start.x + DRAG_START_PIXELS, start.y))
-    const end = drop.inView ? drop : await findMiddle(to, target, true)
-    const path = ['--steps', '10', '--duration', '100']
-    await run(['mouse', 'move', String(end.x - 1), String(end.y - 1), ...path])
-    // The first move over a drop zone only enters it; it accepts the drop on the next one.
-    await moveTo(end.x, end.y)
-    await run(['mouse', 'up'])
+    // One gesture from here: a slider may write its value into the page's URL while it is dragged.
+    await runWithoutExpectedPageUrl(async () => {
+      // The drag must begin before the page scrolls, and towards the target: sliders that see a first
+      // move across their axis ignore the rest.
+      await (distance > 0
+        ? moveTo(
+            start.x + (drop.x - start.x) * startShare,
+            start.y + (drop.y - start.y) * startShare
+          )
+        : moveTo(start.x + DRAG_START_PIXELS, start.y))
+      const end = drop.inView ? drop : await findMiddle(to, target, true)
+      const path = ['--steps', '10', '--duration', '100']
+      await run(['mouse', 'move', String(end.x - 1), String(end.y - 1), ...path])
+      // The first move over a drop zone only enters it; it accepts the drop on the next one.
+      await moveTo(end.x, end.y)
+      await run(['mouse', 'up'])
+    })
   } catch (error) {
     // Off the page, where the release is neither a drop nor a click.
     await runWithoutExpectedPageUrl(async () => {
