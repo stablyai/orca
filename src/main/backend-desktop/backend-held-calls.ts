@@ -4,6 +4,8 @@ import { backendRoleMessages, isBackendUnavailable } from './backend-supervisor-
 export type BackendControlCallOptions = BackendPortRpcCallOptions & {
   /** An unsent call waits out an outage. Unset: it fails or waits as if nothing could be held. */
   holdUntilBack?: boolean
+  /** A held call whose answer was lost goes out again: it only reads, or the core answers from its record. */
+  sendAgain?: boolean
 }
 
 const HOLD_LIMIT_MS = 20_000
@@ -85,7 +87,7 @@ export class BackendHeldCalls {
 
   async run(
     isRead: boolean,
-    options: BackendPortRpcCallOptions | undefined,
+    options: BackendControlCallOptions | undefined,
     signal: AbortSignal | undefined,
     send: (options: BackendPortRpcCallOptions, again: boolean) => Promise<unknown>
   ): Promise<unknown> {
@@ -104,14 +106,17 @@ export class BackendHeldCalls {
       try {
         return await send({ ...options, dispatch }, again)
       } catch (error) {
-        again ||= dispatch.sent === true
-        attempts += wasReady || dispatch.sent ? 1 : 0
+        const sentNow = dispatch.sent === true
+        again ||= sentNow
+        // Also for a refusal while it waits again: an earlier attempt may have been done.
+        dispatch.sent = again || undefined
+        attempts += wasReady || sentNow ? 1 : 0
         if (
           !isBackendUnavailable(error) ||
           'code' in error || // the core answered
           !this.core.isRunning() ||
           signal?.aborted ||
-          (dispatch.sent && !isRead) ||
+          (sentNow && !isRead && !options?.sendAgain) ||
           attempts >= MAX_LOSSES ||
           (isRead && this.failedStarts >= MAX_LOSSES)
         ) {

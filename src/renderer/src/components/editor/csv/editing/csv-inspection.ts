@@ -1,4 +1,4 @@
-import type { CsvTextDocument } from '@/lib/editor/csv/csv-text-document'
+import type { CsvTableMutation, CsvTextDocument } from '@/lib/editor/csv/csv-text-document'
 import { csvSelectionBounds, type CsvCellSelection } from '../grid/csv-cell-selection'
 import { uiCollator } from '@/i18n/ui-intl-formatters'
 import { foldSearchText } from '#shared/locale-lowercase-index'
@@ -175,12 +175,58 @@ function compareNumericColumn(
   }
 }
 
+/** One mark for each file row: edited or added rows stay in view until the filter changes.
+ *  Marks of another length are out of date, such as after another program changed the file. */
+export type CsvKeptRows = readonly boolean[]
+
+/** Rows are file rows: for an insert where they end up, for a delete where they were. */
+export type CsvRowChange = { kind: 'edit' | 'insert' | 'delete'; rows: readonly number[] }
+
+export function csvRowChange(mutation: CsvTableMutation): CsvRowChange | undefined {
+  if (mutation.kind === 'cells') {
+    return { kind: 'edit', rows: [...new Set(mutation.edits.map(({ row }) => row))] }
+  }
+  if (mutation.kind === 'insert-rows') {
+    return { kind: 'insert', rows: mutation.rows.map((_, index) => mutation.at + index) }
+  }
+  return mutation.kind === 'delete-rows' ? { kind: 'delete', rows: mutation.rows } : undefined
+}
+
+export function undoneCsvRowChange({ kind, rows }: CsvRowChange): CsvRowChange {
+  return { kind: kind === 'insert' ? 'delete' : kind === 'delete' ? 'insert' : kind, rows }
+}
+
+export function keepCsvRows(
+  previous: CsvKeptRows,
+  rowCount: number,
+  { kind, rows }: CsvRowChange
+): CsvKeptRows {
+  const kept =
+    previous.length === rowCount ? [...previous] : Array.from({ length: rowCount }, () => false)
+  if (kind === 'edit') {
+    for (const row of rows) {
+      kept[row] = true
+    }
+    return kept
+  }
+  const changed = new Set(rows)
+  if (kind === 'delete') {
+    return kept.filter((_, row) => !changed.has(row))
+  }
+  let from = 0
+  return Array.from(
+    { length: rowCount + changed.size },
+    (_, row) => changed.has(row) || kept[from++]!
+  )
+}
+
 export function csvInspectionRows(
   rows: readonly string[][],
   filter: string,
   sort: CsvInspectionSort | null,
   intlLocale?: string,
-  delimiter?: string
+  delimiter?: string,
+  kept: CsvKeptRows = []
 ): number[] | null {
   if (!filter && !sort) {
     return null
@@ -190,6 +236,7 @@ export function csvInspectionRows(
   for (let row = 1; row < rows.length; row += 1) {
     if (
       !query ||
+      (kept.length === rows.length && kept[row]) ||
       rows[row]!.some((cell) => includesComposedSearchText(foldSearchText(cell), query))
     ) {
       result.push(row)
@@ -219,6 +266,31 @@ export type CsvInspectionView = {
   locallyAppliedSource?: string
   /** Where an undone or redone edit was made, in file rows. */
   restoredSelection?: CsvCellSelection | null
+}
+
+function sameCells(a: readonly string[] | undefined, b: readonly string[] | undefined): boolean {
+  return !!a && a.length === b?.length && a.every((value, column) => value === b[column])
+}
+
+/** The row of a record after another program changed the file; -1 when that is not certain. */
+function rowOfSameCsvRecord(
+  before: CsvTextDocument,
+  after: CsvTextDocument,
+  index: number
+): number {
+  const record = before.rows[index]
+  // Under another header the same cells can mean other fields.
+  if (!sameCells(before.rows[0], after.rows[0])) {
+    return -1
+  }
+  if (sameCells(record, after.rows[index])) {
+    return index
+  }
+  const [only, second] = after.rows.flatMap((row, at) => (at && sameCells(row, record) ? [at] : []))
+  const wasOnly = before.rows.every(
+    (row, at) => at === 0 || at === index || !sameCells(row, record)
+  )
+  return only !== undefined && second === undefined && wasOnly ? only : -1
 }
 
 /** Changing the delimiter can split a quoted multiline record or merge fields. */
@@ -252,11 +324,17 @@ export function remapCsvInspectionSelection(
   if (!selection || !before || !after) {
     return null
   }
-  // A replacement can put a different record at the same source row.
-  if (before.source !== after.source && after.source !== locallyAppliedSource) {
-    return null
-  }
   const { firstRow, lastRow, lastColumn } = csvSelectionBounds(selection)
+  if (before.source !== after.source && after.source !== locallyAppliedSource) {
+    // A replacement can put a different record at the same source row.
+    return firstRow === lastRow && lastColumn < after.columnCount
+      ? selectCsvSourceRow(
+          selection,
+          rowOfSameCsvRecord(before, after, csvSourceRow(firstRow, previous)),
+          next
+        )
+      : null
+  }
   if (before.delimiter !== after.delimiter) {
     if (before.source !== after.source || lastColumn >= after.columnCount) {
       return null
@@ -279,10 +357,18 @@ export function remapCsvInspectionSelection(
     }
     return selection
   }
-  const source = csvSourceRow(firstRow, previous)
-  if (source <= 0) {
-    return source === 0 ? selection : null
-  }
-  const row = next ? next.indexOf(source) + 1 : source
-  return row ? { anchor: { ...selection.anchor, row }, focus: { ...selection.focus, row } } : null
+  return selectCsvSourceRow(selection, csvSourceRow(firstRow, previous), next)
+}
+
+/** The same cells in the view row that shows a source row; null when it is not in view. */
+function selectCsvSourceRow(
+  selection: CsvCellSelection,
+  source: number,
+  inspectionRows: readonly number[] | null
+): CsvCellSelection | null {
+  // The header is the first row of every view.
+  const row = source > 0 && inspectionRows ? inspectionRows.indexOf(source) + 1 || -1 : source
+  return row < 0
+    ? null
+    : { anchor: { ...selection.anchor, row }, focus: { ...selection.focus, row } }
 }

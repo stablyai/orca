@@ -3581,6 +3581,11 @@
     },
     "bottomBar": {
       "new": "Novo"
+    },
+    "beside": {
+      "opensFullScreen": "Isto abre em tela cheia",
+      "nothingOpen": "Nada aberto",
+      "pickFromList": "Escolha algo na lista para abrir aqui."
     }
   },
   "hooks": {
@@ -4477,6 +4482,12 @@
     }
   },
   "session": {
+    "accountRefusal": {
+      "removed": "Conta do {{agent}} removida",
+      "removedDetail": "A conversa deste terminal foi excluída com ela.",
+      "unreadable": "Não foi possível ler a conta do {{agent}}",
+      "tryAgain": "Tentar novamente"
+    },
     "accessoryKeys": {
       "dismissKeyboard": "Ocultar teclado",
       "sendKey": "Enviar {{label}}",
@@ -4833,7 +4844,8 @@
       "sourceControl": "Controle de código-fonte",
       "itemsNeedYou": "Itens, {{count}} precisam de você",
       "quickCommands": "Comandos rápidos",
-      "items": "Itens"
+      "items": "Itens",
+      "tabsAndFiles": "Abas e arquivos"
     },
     "headerMoreActionsSheet": {
       "agentHistory": "Histórico de Agentes",
@@ -5897,6 +5909,10 @@
       "confirmMessage": "A branch volta para onde estava, e as resoluções de conflitos são perdidas.",
       "abortRebase": "Abortar rebase",
       "aborting": "Abortando…"
+    },
+    "forcePushConfirm": {
+      "title": "Fazer force push de {{branch}}?",
+      "message": "Isso substitui a branch no remoto pelos seus commits. Commits que outras pessoas enviaram para lá podem ser perdidos."
     },
     "content": {
       "cancelGeneration": "Cancelar geração da mensagem de commit",

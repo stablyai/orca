@@ -3581,6 +3581,11 @@
     },
     "bottomBar": {
       "new": "Nuevo"
+    },
+    "beside": {
+      "opensFullScreen": "Esto se abre a pantalla completa",
+      "nothingOpen": "Nada abierto",
+      "pickFromList": "Elige algo de la lista para abrirlo aquí."
     }
   },
   "hooks": {
@@ -4477,6 +4482,12 @@
     }
   },
   "session": {
+    "accountRefusal": {
+      "removed": "Cuenta de {{agent}} eliminada",
+      "removedDetail": "La conversación de esta terminal se eliminó con ella.",
+      "unreadable": "No se pudo leer la cuenta de {{agent}}",
+      "tryAgain": "Intentar de nuevo"
+    },
     "accessoryKeys": {
       "dismissKeyboard": "Ocultar teclado",
       "sendKey": "Enviar {{label}}",
@@ -4833,7 +4844,8 @@
       "sourceControl": "Control de código fuente",
       "itemsNeedYou": "Elementos, por atender: {{count}}",
       "quickCommands": "Comandos rápidos",
-      "items": "Elementos"
+      "items": "Elementos",
+      "tabsAndFiles": "Pestañas y archivos"
     },
     "headerMoreActionsSheet": {
       "agentHistory": "Historial de agentes",
@@ -5897,6 +5909,10 @@
       "confirmMessage": "La rama vuelve al estado en que estaba y se pierden los archivos resueltos.",
       "abortRebase": "Abortar rebase",
       "aborting": "Abortando…"
+    },
+    "forcePushConfirm": {
+      "title": "¿Hacer force push de {{branch}}?",
+      "message": "Esto reemplaza la rama en el remoto por tus commits. Se pueden perder los commits que otros hayan subido allí."
     },
     "content": {
       "cancelGeneration": "Cancelar la generación del mensaje de commit",
