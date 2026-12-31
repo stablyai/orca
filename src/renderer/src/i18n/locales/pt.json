@@ -29021,7 +29021,10 @@
         "silentDescription": "O serviço de terminal não está respondendo. Reiniciá-lo encerrará os terminais e agentes que ele executa, inclusive os que não têm uma aba aberta, e os que você abriu desde que ele parou de responder. O trabalho não salvo será perdido. Os terminais em hosts remotos não são afetados.",
         "killAllSessionsDescription": "Encerra todas as sessões de terminal e seus agentes, inclusive as sem aba aberta. O trabalho não salvo é perdido.",
         "someSessionsUnchecked": "Não foi possível verificar algumas sessões.",
-        "restartDescription": "Reiniciar encerra tudo o que está em execução nos seus terminais abertos, incluindo os agentes. O trabalho não salvo será perdido. Os terminais em hosts remotos não são afetados."
+        "restartDescription": "Reiniciar encerra tudo o que está em execução nos seus terminais abertos, incluindo os agentes. O trabalho não salvo será perdido. Os terminais em hosts remotos não são afetados.",
+        "restartedOlderServiceKept": "Serviço de terminal reiniciado.",
+        "adoptedOlderKeptDescription": "Reiniciar encerrará seus terminais e agentes, inclusive os que não têm uma aba aberta. O trabalho não salvo será perdido. Um serviço de terminal mais antigo continua ativo. Os terminais e agentes dele seguem em execução, mas o Orca não consegue acessá-los.",
+        "olderServiceKept": "Um serviço de terminal mais antigo continua ativo. Os terminais e agentes dele seguem em execução, mas o Orca não consegue acessá-los."
       }
     },
     "sidebar": {

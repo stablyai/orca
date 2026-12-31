@@ -306,7 +306,12 @@ const stopConfirmedDaemon = (
 
 type RestartPreparation =
   | Extract<RestartDaemonResult, { status: 'confirmation-required' }>
-  | { started: boolean; deferredKills: number; retired: RestartOptions['confirmedRetired'] }
+  | {
+      started: boolean
+      deferredKills: number
+      retired: RestartOptions['confirmedRetired']
+      preserved?: RestartOptions['confirmedRetired']
+    }
 
 /** Only older daemons were adopted, so the installed provider stands in for a current one that never answered. */
 const hasStandInProvider = (): boolean => {
@@ -351,6 +356,7 @@ export async function prepareDaemonRestart(
     throw new Error('Daemon restart canceled during shutdown')
   }
   let retired = targeted ? undefined : await discoverRetiredMacPrimaries()
+  let preserved: typeof retired
   if (options.onlyIfSilent && !start) {
     return stopSilentBesideOlder(options, retired, isRestartCanceled)
   }
@@ -377,7 +383,7 @@ export async function prepareDaemonRestart(
       options.confirmedRetired,
       isRestartCanceled
     )
-    retired = recovery.preserved
+    retired = preserved = recovery.preserved
   }
   if (isRestartCanceled()) {
     throw new Error('Daemon restart canceled during shutdown')
@@ -426,5 +432,5 @@ export async function prepareDaemonRestart(
   }
   const deferredKills =
     (stopped?.killedCount ?? 0) + localTerminalCount - (await countLocalTerminals())
-  return { started: true, deferredKills, retired }
+  return { started: true, deferredKills, retired, preserved }
 }

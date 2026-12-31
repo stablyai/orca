@@ -27559,7 +27559,10 @@
         "silentDescription": "Le service de terminal ne répond pas. Son redémarrage fermera les terminaux et arrêtera les agents qu’il exécute, y compris ceux sans onglet ouvert, ainsi que ceux ouverts depuis qu’il ne répond plus. Tout travail non enregistré sera perdu. Les terminaux des hôtes distants ne sont pas affectés.",
         "killAllSessionsDescription": "Termine chaque session de terminal et ses agents, y compris ceux sans onglet ouvert. Le travail non enregistré est perdu.",
         "someSessionsUnchecked": "Certaines sessions n’ont pas pu être vérifiées.",
-        "restartDescription": "Le redémarrage arrête tous les processus en cours dans vos terminaux ouverts, y compris les agents. Tout travail non enregistré sera perdu. Les terminaux sur les hôtes distants ne sont pas affectés."
+        "restartDescription": "Le redémarrage arrête tous les processus en cours dans vos terminaux ouverts, y compris les agents. Tout travail non enregistré sera perdu. Les terminaux sur les hôtes distants ne sont pas affectés.",
+        "restartedOlderServiceKept": "Service de terminal redémarré.",
+        "adoptedOlderKeptDescription": "Le redémarrage fermera vos terminaux et arrêtera vos agents, y compris ceux sans onglet ouvert. Tout travail non enregistré sera perdu. Un ancien service de terminal reste actif. Ses terminaux et ses agents continuent de fonctionner, mais Orca ne peut pas y accéder.",
+        "olderServiceKept": "Un ancien service de terminal reste actif. Ses terminaux et ses agents continuent de fonctionner, mais Orca ne peut pas y accéder."
       }
     },
     "sidebar": {
