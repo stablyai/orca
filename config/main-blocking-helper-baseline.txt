@@ -957,8 +957,6 @@
 4 src/main/rate-limits/providers/codex/codex-fetcher.ts # app-server-first consume and System default share existing Codex app-server probe helpers
 3 src/main/rate-limits/providers/codex/codex-rpc-rate-limit-probe.ts
 1 src/main/rate-limits/providers/muse/muse-usage-fetcher.ts
-1 src/main/rate-limits/providers/opencode-go/opencode-go-api-key-source.ts
-1 src/main/rate-limits/providers/opencode-go/opencode-go-usage-source-selection.ts
 4 src/main/rate-limits/providers/zcode/zcode-usage-credentials.ts
 2 src/main/rate-limits/providers/zcode/zcode-usage-fetcher.ts
 1 src/main/rate-limits/service/service-full-cycle-application.ts
