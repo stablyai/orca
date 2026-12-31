@@ -12,7 +12,8 @@ export function getRenderedProjectCollapseKeys(
 ): string[] {
   const keys = new Set(visibleKeys)
   for (const row of rows) {
-    if (row.type !== 'header') {
+    // A merged project has nothing to fold.
+    if (row.type !== 'header' || row.treeRow === 'merged' || row.unfoldable) {
       continue
     }
     const key = row.collapseKey ?? row.key

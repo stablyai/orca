@@ -9,7 +9,7 @@ import {
   requestVirtualizedScrollAnchorRecord,
   supersedeVirtualizedScrollAnchorRestore
 } from '@/lib/list-interaction/virtualized-scrolling/requestVirtualizedScrollAnchorRecord'
-import { getRenderRowSidebarKey, rowKeyMatchesRenderRow } from './render-row-lookup'
+import { findRevealRow, getRenderRowSidebarKey } from './render-row-lookup'
 import {
   getPreferredMountedWorktreeOptionId,
   revealMountedSidebarRowElement,
@@ -205,10 +205,8 @@ export function usePendingSidebarReveal(
       if (!pendingRevealSidebarRow || !isCurrent()) {
         return
       }
-      const targetIndex = argsRef.current.renderRows.findIndex((row) =>
-        rowKeyMatchesRenderRow(row, pendingRevealSidebarRow.rowKey)
-      )
-      if (targetIndex === -1) {
+      const target = findRevealRow(argsRef.current.renderRows, pendingRevealSidebarRow.rowKey)
+      if (!target) {
         if (!retry()) {
           finish()
           toastSidebarRowRevealMissing()
@@ -223,7 +221,7 @@ export function usePendingSidebarReveal(
       const revealedElement = container
         ? revealMountedSidebarRowElement(
             container,
-            pendingRevealSidebarRow.rowKey,
+            target.rowKey,
             pendingRevealSidebarRow.behavior,
             markRevealScroll,
             scrollToReveal
@@ -231,11 +229,11 @@ export function usePendingSidebarReveal(
         : null
       if (revealedElement) {
         if (pendingRevealSidebarRow.highlight && isCurrent()) {
-          flashRevealedRow(pendingRevealSidebarRow.rowKey)
+          flashRevealedRow(target.rowKey)
         }
         finish()
       } else {
-        stageRow(targetIndex)
+        stageRow(target.index)
       }
     }
     schedulePendingRevealFrame(pendingRevealWorktree ? revealWorktree : revealSidebarRow)

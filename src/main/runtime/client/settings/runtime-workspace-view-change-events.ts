@@ -12,6 +12,7 @@ const WORKSPACE_VIEW_SETTINGS: readonly (keyof GlobalSettings)[] = [
   'compactWorktreeCards',
   'experimentalNewWorktreeCardStyle',
   'experimentalWorktreeCardV2',
+  'worktreeCardCompactTree',
   'worktreeCardDetailsRow',
   'showPinnedWorktreesInGroups'
 ]

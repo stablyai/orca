@@ -103,6 +103,14 @@ export function buildWorktreeVirtualRowContext(args: BuildArgs): WorktreeVirtual
       toggleGroupWithScrollAnchor: args.toggleGroupWithScrollAnchor,
       toggleAllProjects: props.onToggleAllProjects,
       projectActions: args.projectActions,
+      hiddenWorktrees: {
+        importedState: props.importedWorktreeCardActionState,
+        inboxState: props.newExternalWorktreeInboxActionState,
+        onShow: props.handleShowImportedWorktrees,
+        onKeepHidden: props.handleKeepImportedWorktreesHidden,
+        onReview: props.handleOpenWorktreeVisibility,
+        onSuppress: props.handleOpenSuppressExternalWorktreeInbox
+      },
       onRenameProjectGroup: props.handleRenameProjectGroup,
       onDeleteProjectGroup: props.handleDeleteProjectGroup,
       onRefreshProjectGroup: props.handleRefreshProjectGroup,

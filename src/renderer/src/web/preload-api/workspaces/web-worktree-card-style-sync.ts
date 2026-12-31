@@ -5,6 +5,7 @@ type CardStyleSettings = Pick<
   Partial<GlobalSettings>,
   | 'experimentalNewWorktreeCardStyle'
   | 'experimentalWorktreeCardV2'
+  | 'worktreeCardCompactTree'
   | 'worktreeCardStyleInSettings'
   | 'worktreeCardDetailsRow'
   | 'compactWorktreeCards'
@@ -21,6 +22,8 @@ export function read(
       typeof host.worktreeCardDetailsRow === 'boolean' ? environmentId : null
     webRuntimeState.worktreeCardV2RuntimeEnvironmentId =
       typeof host.experimentalWorktreeCardV2 === 'boolean' ? environmentId : null
+    webRuntimeState.worktreeCardCompactTreeRuntimeEnvironmentId =
+      typeof host.worktreeCardCompactTree === 'boolean' ? environmentId : null
   }
   return {
     ...(environmentStillActive && typeof host.worktreeCardDetailsRow === 'boolean'
@@ -39,6 +42,7 @@ export function read(
             typeof host.experimentalWorktreeCardV2 === 'boolean'
               ? host.experimentalWorktreeCardV2
               : false,
+          worktreeCardCompactTree: host.worktreeCardCompactTree === true,
           worktreeCardStyleInSettings:
             typeof host.worktreeCardStyleInSettings === 'boolean'
               ? host.worktreeCardStyleInSettings
@@ -64,6 +68,10 @@ export function updates(patch: CardStyleSettings, environmentId: string): CardSt
     ...(typeof patch.experimentalWorktreeCardV2 === 'boolean' &&
     webRuntimeState.worktreeCardV2RuntimeEnvironmentId === environmentId
       ? { experimentalWorktreeCardV2: patch.experimentalWorktreeCardV2 }
+      : {}),
+    ...(typeof patch.worktreeCardCompactTree === 'boolean' &&
+    webRuntimeState.worktreeCardCompactTreeRuntimeEnvironmentId === environmentId
+      ? { worktreeCardCompactTree: patch.worktreeCardCompactTree }
       : {})
   }
 }

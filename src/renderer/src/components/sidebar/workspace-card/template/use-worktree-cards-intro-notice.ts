@@ -6,6 +6,7 @@ import {
   useAppStoreKey
 } from '@/store/use-app-store-keys'
 import {
+  isMinimalWorktreeCardStyle,
   isWorktreeCardStyleInSettings,
   selectSavedWorktreeCardStyle
 } from '@/store/appearance/worktree-card-style'
@@ -121,7 +122,7 @@ export function useWorktreeCardsIntroNotice(): WorktreeCardsIntroNoticeState | n
     if (store.appRailIntroStage != null) {
       return
     }
-    if (savedStyle === 'v2') {
+    if (isMinimalWorktreeCardStyle(savedStyle)) {
       if (!store.worktreeCardsIntroNoticeSeen) {
         store.markWorktreeCardsIntroNoticeSeen()
       }
@@ -199,7 +200,7 @@ export function useWorktreeCardsIntroNotice(): WorktreeCardsIntroNoticeState | n
     // Why: switching to v2 (or another style) in the options menu or Settings while open answers it.
     if (
       choice !== null &&
-      (savedStyle === 'v2' ||
+      (isMinimalWorktreeCardStyle(savedStyle) ||
         (savedStyle === 'classic' && choice === 'v1') ||
         (savedStyle === 'v1' && choice === 'classic'))
     ) {
@@ -217,7 +218,7 @@ export function useWorktreeCardsIntroNotice(): WorktreeCardsIntroNoticeState | n
   if (savedStyle === null || hiddenByRailPage || proactiveSurfaceBusy) {
     return null
   }
-  if (savedStyle === 'v2') {
+  if (isMinimalWorktreeCardStyle(savedStyle)) {
     return minimalDisplayOpen && !canSwitchCardStyle ? { kind: 'minimal-display' } : null
   }
   if (choice === null) {

@@ -1,5 +1,6 @@
 import React, { useRef, useState } from 'react'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { cn } from '@/lib/class-names'
 import { HostRowIcon } from '@/components/host-picker/host-row-icon'
 import {
   useWslHostDistro,
@@ -11,17 +12,28 @@ import type { ProjectHeaderHostContext } from './project-header-host-context'
 import { useTranslate } from '@/i18n/use-translate'
 
 export function ProjectHeaderHostLabel({
-  context
+  context,
+  className
 }: {
   context: ProjectHeaderHostContext
+  className?: string
 }): React.JSX.Element {
   const wslDistro = useWslHostDistro(context.hostId)
   if (wslDistro) {
     // The header's identity tooltip names the host, so the mark has none of its own.
-    return <WslHostMark distro={wslDistro} withTooltip={false} />
+    return (
+      <span className={cn('inline-flex shrink-0', className)}>
+        <WslHostMark distro={wslDistro} withTooltip={false} />
+      </span>
+    )
   }
   return (
-    <span className="flex min-w-0 max-w-1/2 shrink-0 items-center gap-1 text-xs font-normal leading-4 text-muted-foreground">
+    <span
+      className={cn(
+        'flex min-w-0 max-w-1/2 shrink-0 items-center gap-1 text-xs font-normal leading-4 text-muted-foreground',
+        className
+      )}
+    >
       <HostRowIcon hostId={context.hostId} className="size-3.5 shrink-0" />
       <span className="truncate">{context.label}</span>
     </span>

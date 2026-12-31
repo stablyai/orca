@@ -31,6 +31,7 @@ type ImportedWorktreesVisibilityLineProps = {
   onShow?: () => void
   onKeepHidden?: () => void
   className?: string
+  defaultExpanded?: boolean
 }
 
 const PREVIEW_LIMIT = 3
@@ -81,10 +82,11 @@ export default function ImportedWorktreesVisibilityLine({
   error,
   onShow,
   onKeepHidden,
-  className
+  className,
+  defaultExpanded = false
 }: ImportedWorktreesVisibilityLineProps): React.JSX.Element | null {
   const t = useTranslate()
-  const [isExpanded, setIsExpanded] = useState(false)
+  const [isExpanded, setIsExpanded] = useState(defaultExpanded)
   const [expandedGroupPathKeys, setExpandedGroupPathKeys] = useState<Set<string>>(new Set())
   const hiddenCount = hiddenWorktrees.length
   const worktreeGroups = groupWorktreesByParentPath(hiddenWorktrees)

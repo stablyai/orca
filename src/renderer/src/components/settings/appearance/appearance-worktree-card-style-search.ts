@@ -27,6 +27,7 @@ export const getWorktreeCardStyleEntry = createLocalizedCatalog((): SettingsSear
     ['auto.components.settings.appearance.search.5bff6a2ef0', 'sidebar'],
     ['auto.components.settings.ExperimentalPane.worktreeCardStyle.classic', 'Classic'],
     ['settings.appearance.worktreeCardStyle.prFocused', 'PR focused'],
-    ['settings.appearance.worktreeCardStyle.minimal', 'Minimal']
+    ['settings.appearance.worktreeCardStyle.minimal', 'Minimal'],
+    ['settings.appearance.worktreeCardStyle.compactTree', 'Compact tree']
   ])
 }))

@@ -83,11 +83,12 @@ export const CARD_ACTIVITY_PARTS = {
       className={props.tight === true ? '-mt-1' : 'mt-0'}
     />
   )),
-  AgentMarkStack: part(['hasHoverDetails'], (props, _children, card) => (
+  AgentMarkStack: part(['maxMarks', 'hasHoverDetails'], (props, _children, card) => (
     <WorktreeCardAgentMarkStack
       worktreeId={card.worktree.id}
       executionHostId={card.worktree.hostId}
       agents={card.inlineAgentRows}
+      maxMarks={typeof props.maxMarks === 'number' ? props.maxMarks : undefined}
       onHoverOpenChange={card.detailsHoverControl.handleHoverOpenChange}
       hasHoverDetails={props.hasHoverDetails === true}
     />

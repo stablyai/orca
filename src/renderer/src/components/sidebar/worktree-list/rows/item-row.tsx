@@ -10,6 +10,8 @@ import type { Repo } from '#shared/repository/repo-types'
 import type { Worktree } from '../../../../../../shared/worktree/types'
 import { getWorktreeHostIdentity } from '../../../../../../shared/worktree/host-qualified-identity'
 import { isActiveSidebarWorkspace } from '../../../../../../shared/sidebar-list/selection/active-workspace'
+import { MergedProjectContext } from '../../workspace-card/identity/MergedProjectTitle'
+import type { MergedProjectRow } from './merged-project-row'
 import WorktreeCard from '../../workspace-card/surface/WorktreeCard'
 import type { ActiveSurfaceVariant } from '../../workspace-card/controller/worktree-card-model'
 import { PINNED_GROUP_KEY } from '../../../../../../shared/sidebar-list/sections/group-keys'
@@ -63,7 +65,8 @@ export function renderWorktreeItemRow(
   frame: LineageRowFrame,
   forceActiveSurface = false,
   /** The project copy the heading above stands for. */
-  headingRepo?: Repo
+  headingRepo?: Repo,
+  project?: MergedProjectRow
 ): React.JSX.Element {
   const { left: surfaceInset, right, contentIndent: cardContentIndent } = frame
   const groupedByProject = ctx.groupBy === 'repo' && itemRow.sectionKey !== PINNED_GROUP_KEY
@@ -95,6 +98,51 @@ export function renderWorktreeItemRow(
     })
   const isInFront = isActiveWorktree && !ctx.startPageFocused
   const isMultiSelected = ctx.selectedWorktreeIds.has(worktreeIdentity)
+  const card = (
+    <WorktreeCard
+      worktree={itemRow.worktree}
+      repo={itemRow.repo}
+      isActive={isActiveWorktree}
+      isCurrentWorktree={!isWindowMarker && ctx.currentWorktreeId === itemRow.worktree.id}
+      // Why: a child-active parent should look active without the active-card side effects (e.g. SSH reconnect UI).
+      isActiveSurface={!isWindowMarker && (forceActiveSurface || isInFront)}
+      activeSurfaceVariant={isActiveWorktree ? ctx.getActiveSurfaceVariant(itemRow) : 'primary'}
+      windowMarkerLabel={windowMarkerLabel}
+      windowMarkerOwnerKey={windowMarkerOwnerKey}
+      isMultiSelected={isMultiSelected}
+      revealHighlight={ctx.highlightedRevealRowKey === itemRow.rowKey}
+      revealHighlightTone={ctx.agentSendTargetWorktreeId === itemRow.worktree.id ? 'ai' : 'default'}
+      // Only selected rows act on the selection; passing it to the rest would re-render every card per click.
+      selectedWorktrees={isMultiSelected ? ctx.selectedWorktrees : undefined}
+      nativeDragEnabled={false}
+      isLineageDropTarget={Boolean(isLineageDropTarget)}
+      contentIndent={cardContentIndent}
+      flushSurface
+      activationRowKey={itemRow.rowKey}
+      onImmediateActivate={ctx.onImmediateActivate}
+      onSelectionGesture={ctx.onSelectionGesture}
+      onWorktreeCardClick={ctx.onWorktreeCardClick}
+      onContextMenuSelect={ctx.onContextMenuSelect}
+      hideRepoBadge={groupedByProject && !itemRow.showProjectName}
+      offlineMarkInHeader={
+        groupedByProject && !itemRow.showProjectName && headingRepo?.id === itemRow.worktree.repoId
+      }
+      // Why: pinned worktrees mix repos; cross-repo children opt into the existing project-name badge.
+      hostContextLabel={itemRow.hostContextLabel ?? project?.hostLabel}
+      projectLabel={project?.label}
+      showProjectName={itemRow.showProjectName}
+      showProjectNameBadge={!groupedByProject && ctx.multipleProjects}
+      inPinnedSection={itemRow.sectionKey === PINNED_GROUP_KEY}
+      renameRowKey={itemRow.rowKey}
+      lineageChildCount={itemRow.lineageChildCount}
+      lineageChildRefs={itemRow.lineageChildRefs}
+      lineageCollapsed={itemRow.lineageCollapsed}
+      lineageDescendantIdentities={itemRow.lineageDescendantIdentities}
+      onLineageToggle={
+        itemRow.lineageGroupKey ? ctx.getLineageToggleHandler(itemRow.lineageGroupKey) : undefined
+      }
+    />
+  )
   return (
     <div
       key={itemRow.rowKey}
@@ -110,7 +158,11 @@ export function renderWorktreeItemRow(
       data-worktree-drag-id={
         ctx.groupKeyByRowKey.get(itemRow.rowKey) ? itemRow.worktree.id : undefined
       }
+      {...project?.drag.headerAttributes}
       className={cn(
+        'group/tree-row',
+        project && 'group/project-row',
+        project?.drag.isDragging && 'opacity-50',
         // Why: don't transition 'transform' — it lags/flashes when TanStack Virtual repositions adjacent rows.
         'relative transition-[opacity,filter] duration-150 ease-out',
         ctx.worktreeDragState.draggingWorktreeId === worktreeIdentity &&
@@ -123,59 +175,24 @@ export function renderWorktreeItemRow(
       onClick={forwardOptionPressToCardSurface}
       onClickCapture={ctx.onRowClickCapture}
       onPointerDown={(event) => {
-        ctx.onRowPointerDown(event, itemRow.worktree, itemRow.rowKey)
+        // A merged row moves its project, as the header it replaces would.
+        if (project?.drag.onPointerDown) {
+          project.drag.onPointerDown(event)
+        } else {
+          ctx.onRowPointerDown(event, itemRow.worktree, itemRow.rowKey)
+        }
       }}
       style={{
-        paddingLeft: surfaceInset > 0 ? `${surfaceInset}px` : undefined,
+        marginLeft: surfaceInset < 0 ? surfaceInset : undefined,
+        paddingLeft: surfaceInset > 0 ? surfaceInset : undefined,
         paddingRight: right || undefined
       }}
     >
-      <WorktreeCard
-        worktree={itemRow.worktree}
-        repo={itemRow.repo}
-        isActive={isActiveWorktree}
-        isCurrentWorktree={!isWindowMarker && ctx.currentWorktreeId === itemRow.worktree.id}
-        // Why: a child-active parent should look active without the active-card side effects (e.g. SSH reconnect UI).
-        isActiveSurface={!isWindowMarker && (forceActiveSurface || isInFront)}
-        activeSurfaceVariant={isActiveWorktree ? ctx.getActiveSurfaceVariant(itemRow) : 'primary'}
-        windowMarkerLabel={windowMarkerLabel}
-        windowMarkerOwnerKey={windowMarkerOwnerKey}
-        isMultiSelected={isMultiSelected}
-        revealHighlight={ctx.highlightedRevealRowKey === itemRow.rowKey}
-        revealHighlightTone={
-          ctx.agentSendTargetWorktreeId === itemRow.worktree.id ? 'ai' : 'default'
-        }
-        // Only selected rows act on the selection; passing it to the rest would re-render every card per click.
-        selectedWorktrees={isMultiSelected ? ctx.selectedWorktrees : undefined}
-        nativeDragEnabled={false}
-        isLineageDropTarget={Boolean(isLineageDropTarget)}
-        contentIndent={cardContentIndent}
-        flushSurface
-        activationRowKey={itemRow.rowKey}
-        onImmediateActivate={ctx.onImmediateActivate}
-        onSelectionGesture={ctx.onSelectionGesture}
-        onWorktreeCardClick={ctx.onWorktreeCardClick}
-        onContextMenuSelect={ctx.onContextMenuSelect}
-        hideRepoBadge={groupedByProject && !itemRow.showProjectName}
-        offlineMarkInHeader={
-          groupedByProject &&
-          !itemRow.showProjectName &&
-          headingRepo?.id === itemRow.worktree.repoId
-        }
-        // Why: pinned worktrees mix repos; cross-repo children opt into the existing project-name badge.
-        hostContextLabel={itemRow.hostContextLabel}
-        showProjectName={itemRow.showProjectName}
-        showProjectNameBadge={!groupedByProject && ctx.multipleProjects}
-        inPinnedSection={itemRow.sectionKey === PINNED_GROUP_KEY}
-        renameRowKey={itemRow.rowKey}
-        lineageChildCount={itemRow.lineageChildCount}
-        lineageChildRefs={itemRow.lineageChildRefs}
-        lineageCollapsed={itemRow.lineageCollapsed}
-        lineageDescendantIdentities={itemRow.lineageDescendantIdentities}
-        onLineageToggle={
-          itemRow.lineageGroupKey ? ctx.getLineageToggleHandler(itemRow.lineageGroupKey) : undefined
-        }
-      />
+      {project ? (
+        <MergedProjectContext.Provider value={project.parts}>{card}</MergedProjectContext.Provider>
+      ) : (
+        card
+      )}
     </div>
   )
 }
