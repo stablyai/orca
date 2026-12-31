@@ -1,16 +1,11 @@
-import { isRecentBrowserGuestInput } from '../../guest-lifecycle/input/browser-guest-input-gesture'
+import {
+  isRecentBrowserGuestInput,
+  isRecentBrowserGuestPopupInput
+} from '../../guest-lifecycle/input/browser-guest-input-gesture'
 import {
   isAgentRpcCaller,
   type RpcCallerIdentity
 } from '../../../runtime/rpc/callers/rpc-caller-identity'
-
-// Async OAuth state/PKCE handshakes stay inside Chromium's 5s transient activation window.
-const BROWSER_PAGE_POPUP_CREDIT_WINDOW_MS = 4_500
-
-function isRecentPopupCredit(observedAt: number, now: number): boolean {
-  const elapsed = now - observedAt
-  return elapsed >= 0 && elapsed <= BROWSER_PAGE_POPUP_CREDIT_WINDOW_MS
-}
 
 type Runner = {
   pairedDeviceId: string | null
@@ -74,7 +69,7 @@ export class BrowserPageInputCredit {
     const now = this.now()
     // Unconsumed credits for tabs that opened nothing would otherwise pile up.
     for (const [tabId, credit] of this.creditByTabId) {
-      if (!isRecentPopupCredit(credit.at, now)) {
+      if (!isRecentBrowserGuestPopupInput(credit.at, now)) {
         this.creditByTabId.delete(tabId)
       }
     }
@@ -109,7 +104,7 @@ export class BrowserPageInputCredit {
     if (!credit) {
       return null
     }
-    if (!isRecentPopupCredit(credit.at, this.now())) {
+    if (!isRecentBrowserGuestPopupInput(credit.at, this.now())) {
       this.creditByTabId.delete(browserTabId)
       return null
     }
@@ -120,7 +115,9 @@ export class BrowserPageInputCredit {
   consumePopup(browserTabId: string): string | null {
     const credit = this.creditByTabId.get(browserTabId)
     this.creditByTabId.delete(browserTabId)
-    return credit && isRecentPopupCredit(credit.at, this.now()) ? credit.pairedDeviceId : null
+    return credit && isRecentBrowserGuestPopupInput(credit.at, this.now())
+      ? credit.pairedDeviceId
+      : null
   }
 
   /** Single-use, like the input gesture it accompanies: one click cannot steer a second tab. */

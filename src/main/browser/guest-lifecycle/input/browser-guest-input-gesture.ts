@@ -24,11 +24,19 @@ const ACTIVATING_OTHER_INPUT_TYPES: ReadonlySet<string> = new Set([
 ])
 
 export const BROWSER_GUEST_INPUT_GESTURE_WINDOW_MS = 1_000
+// Exported for popup activation callers alongside isRecentBrowserGuestPopupInput (inside Chromium's 5s transient activation window).
+export const BROWSER_GUEST_POPUP_GESTURE_WINDOW_MS = 4_500
 
 /** Whether activation observed at `observedAt` still lets the page act on it. */
 export function isRecentBrowserGuestInput(observedAt: number, now: number): boolean {
   const elapsed = now - observedAt
   return elapsed >= 0 && elapsed <= BROWSER_GUEST_INPUT_GESTURE_WINDOW_MS
+}
+
+/** Whether activation observed at `observedAt` still falls inside Chromium's transient popup window. */
+export function isRecentBrowserGuestPopupInput(observedAt: number, now: number): boolean {
+  const elapsed = now - observedAt
+  return elapsed >= 0 && elapsed <= BROWSER_GUEST_POPUP_GESTURE_WINDOW_MS
 }
 
 type ActivatingBrowserGuestInputKind = 'mouse' | 'other'
@@ -43,7 +51,7 @@ const PRESS_OTHER_INPUT_TYPES: ReadonlySet<string> = new Set([
   'gestureTap'
 ])
 
-const GESTURE_START_TYPES: ReadonlySet<Electron.InputEvent['type']> = new Set([
+const GESTURE_START_TYPES: ReadonlySet<string> = new Set([
   'mouseDown',
   'rawKeyDown',
   'keyDown',
@@ -51,10 +59,12 @@ const GESTURE_START_TYPES: ReadonlySet<Electron.InputEvent['type']> = new Set([
   'pointerDown'
 ])
 
+type OtherBrowserInput = Electron.InputEvent | Electron.Input
+
 type BrowserInputListener = (
   ...event:
     | [kind: 'mouse', input: Electron.MouseInputEvent]
-    | [kind: 'other', input: Electron.InputEvent]
+    | [kind: 'other', input: OtherBrowserInput]
 ) => void
 
 function onBrowserInputOfTypes(
@@ -63,11 +73,16 @@ function onBrowserInputOfTypes(
   otherTypes: ReadonlySet<string>,
   listener: BrowserInputListener
 ): () => void {
-  // Why: input-event only sees the main frame's widget, so clicks in out-of-process (cross-site
-  // or sandboxed) frames reach before-mouse-event alone.
+  // Why: input-event only sees the main frame's widget, so clicks and keys in out-of-process
+  // (cross-site or sandboxed) frames reach before-mouse-event and before-input-event alone.
   const onMouse = (_event: Electron.Event, mouse: Electron.MouseInputEvent): void => {
     if (mouseTypes.has(mouse.type)) {
       listener('mouse', mouse)
+    }
+  }
+  const onBeforeInput = (_event: Electron.Event, input: Electron.Input): void => {
+    if (otherTypes.has(input.type)) {
+      listener('other', input)
     }
   }
   const onInput = (_event: Electron.Event, input: Electron.InputEvent): void => {
@@ -76,10 +91,12 @@ function onBrowserInputOfTypes(
     }
   }
   contents.on('before-mouse-event', onMouse)
+  contents.on('before-input-event', onBeforeInput)
   contents.on('input-event', onInput)
   return () => {
     try {
       contents.off('before-mouse-event', onMouse)
+      contents.off('before-input-event', onBeforeInput)
       contents.off('input-event', onInput)
     } catch {
       // Contents may already be destroyed.
@@ -87,7 +104,7 @@ function onBrowserInputOfTypes(
   }
 }
 
-/** Calls `listener` for each click in any of the page's frames, and each key press or tap in its main frame. */
+/** Calls `listener` for each click or key press in any of the page's frames, and each tap in its main frame. */
 export function onActivatingBrowserGuestInput(
   contents: WebContents,
   listener: BrowserInputListener
@@ -164,16 +181,23 @@ export function getLastDesktopUserInputStartedAt(guest: WebContents): number | n
   return lastDesktopUserInputStartedAtByGuest.get(guest) ?? null
 }
 
+function isAutoRepeatInput(input: Electron.MouseInputEvent | OtherBrowserInput): boolean {
+  return (
+    ('isAutoRepeat' in input && input.isAutoRepeat === true) ||
+    ('modifiers' in input && input.modifiers?.includes('isautorepeat') === true)
+  )
+}
+
 function noteSessionInput(
   contents: WebContents,
-  input: Electron.InputEvent,
+  input: Electron.MouseInputEvent | OtherBrowserInput,
   at: number,
   byAgent: boolean,
   startedAt = at
 ): void {
   let gestureStartedAt = startedAt
   if (!byAgent && GESTURE_START_TYPES.has(input.type)) {
-    if (input.modifiers?.includes('isautorepeat')) {
+    if (isAutoRepeatInput(input)) {
       gestureStartedAt = lastDesktopUserInputStartedAtByGuest.get(contents) ?? startedAt
     } else {
       lastDesktopUserInputStartedAtByGuest.set(contents, startedAt)
@@ -212,6 +236,11 @@ export type ObservedBrowserGuestGesture = {
   systemBrowserChord: boolean
 }
 
+type ObservedBrowserGuestPopupGesture = ObservedBrowserGuestGesture & {
+  /** Observed past the 1s activation window, still within Chromium's 4.5s transient popup window. */
+  late: boolean
+}
+
 const domActivationsByGuest = new WeakMap<WebContents, number>()
 
 /** A DOM-activated tap fires no guest input event; drop earlier input so the tap cannot inherit its sender. */
@@ -222,6 +251,8 @@ export function forgetBrowserGuestInputGestures(guest: WebContents): void {
 export type BrowserGuestInputGesture = {
   /** Single-use: one observed click cannot be replayed into a second window or tab. */
   consume: () => ObservedBrowserGuestGesture | null
+  /** Single-use: like `consume`, but also reports late input within Chromium's 4.5s transient popup window. */
+  consumeForPopup: () => ObservedBrowserGuestPopupGesture | null
   /** Single-use: matches a pending preload-reported noopener link or form navigation for this request. */
   consumeNoOpenerNavigation: NoOpenerNavigationTracker['consume']
   hasRestrictedSandbox: NoOpenerNavigationTracker['hasRestrictedSandbox']
@@ -311,24 +342,41 @@ export function trackBrowserGuestInputGesture(
     stopInput?.()
     // Fail closed: an unobservable input stream never counts as a gesture.
   }
+  const consumeWithin = (allowLatePopup: boolean): ObservedBrowserGuestPopupGesture | null => {
+    const observedAt = lastGestureAt
+    const systemBrowserChord = lastGestureSystemBrowserChord
+    lastGestureAt = null
+    lastGestureKind = null
+    lastGestureSystemBrowserChord = false
+    if (
+      !unsubscribe ||
+      observedAt === null ||
+      lastGestureDomActivations !== (domActivationsByGuest.get(guest) ?? 0)
+    ) {
+      return null
+    }
+    const current = now()
+    const fresh = isRecentBrowserGuestInput(observedAt, current)
+    if (!fresh && (!allowLatePopup || !isRecentBrowserGuestPopupInput(observedAt, current))) {
+      return null
+    }
+    return {
+      byAgent: lastGestureByAgent,
+      fromThisDesktop: lastGestureFromThisDesktop,
+      systemBrowserChord: fresh ? systemBrowserChord : false,
+      late: !fresh
+    }
+  }
   return {
     consume: () => {
-      const observedAt = lastGestureAt
-      const systemBrowserChord = lastGestureSystemBrowserChord
-      lastGestureAt = null
-      lastGestureKind = null
-      lastGestureSystemBrowserChord = false
-      return unsubscribe &&
-        observedAt !== null &&
-        isRecentBrowserGuestInput(observedAt, now()) &&
-        lastGestureDomActivations === (domActivationsByGuest.get(guest) ?? 0)
-        ? {
-            byAgent: lastGestureByAgent,
-            fromThisDesktop: lastGestureFromThisDesktop,
-            systemBrowserChord
-          }
-        : null
+      const consumed = consumeWithin(false)
+      if (!consumed) {
+        return null
+      }
+      const { late: _late, ...observed } = consumed
+      return observed
     },
+    consumeForPopup: () => consumeWithin(true),
     consumeNoOpenerNavigation: (request) => (unsubscribe ? noOpener.consume(request) : null),
     hasRestrictedSandbox: noOpener.hasRestrictedSandbox,
     dispose: () => {
