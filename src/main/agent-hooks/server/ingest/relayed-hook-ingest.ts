@@ -2,6 +2,7 @@ import {
   MAX_PANE_KEY_LEN,
   warnOnHookEnvOrVersionMismatch
 } from '#shared/agent-hook-listener/listener-limits'
+import { reportsOnlyClaudeModel } from '#shared/agent-hook-listener/providers/claude/lifecycle/claude-model-switch'
 import type { AgentHookAttributionDiagnostics } from '#shared/agent-hook-listener/state/agent-hook-attribution-diagnostics'
 import { normalizeHostTurnRevision } from '#shared/agent-hook-listener/transport/agent-hook-interrupt-reconciliation'
 import { restoreShedStatusFields } from '#shared/agent-hook-listener/transport/agent-hook-shed-fields'
@@ -183,7 +184,8 @@ export class RelayedHookIngest {
     if (
       envelope.providerSessionOnly === true &&
       !agentPresence?.ended &&
-      !isValidPiProviderSessionOnly(providerSession, normalizedPayload.agentType)
+      !isValidPiProviderSessionOnly(providerSession, normalizedPayload.agentType) &&
+      !reportsOnlyClaudeModel({ hookEventName, payload: normalizedPayload })
     ) {
       return
     }
