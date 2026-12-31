@@ -25,7 +25,7 @@ export function mobileQuotePrefixes(text: string): ReadonlyMap<number, number> {
   }
   for (const { line, index, block } of fencedLines(text)) {
     // Keep literal > characters in quoted code, even when they follow the outer marker.
-    const marker = !block && /^ {0,3}>(?:[ \t]|$)/.exec(line.text)
+    const marker = !block && /^ {0,3}>[ \t]?/.exec(line.text)
     if (marker) {
       prefixes.set(index, marker[0].length)
     }
@@ -92,8 +92,8 @@ export const mobileComposerQuotes = Extension.create({
           decorations: (state) => quoteKey.getState(state),
           handleDOMEvents: {
             compositionend(view) {
-              // Wait for ProseMirror to finish the keyboard's marked text before restyling it.
-              queueMicrotask(() => {
+              // ProseMirror queues its final DOM flush in a microtask after this handler.
+              setTimeout(() => {
                 if (!view.isDestroyed && !view.composing) {
                   view.dispatch(view.state.tr.setMeta(quoteKey, true))
                 }
