@@ -31,9 +31,11 @@ import {
 } from '../definitions/codex-hook-definition'
 import { buildCodexHookCommand as getManagedCommand } from '../definitions/codex-hook-command-form'
 import { getCodexManagedScriptFileName } from '../definitions/codex-hook-identity'
-import { codexNullHookEntryStatus } from '../definitions/codex-hooks-json-null-entry'
+import {
+  codexNullHookEntryStatus,
+  describeCodexNullHookEntry
+} from '../definitions/codex-hooks-json-null-entry'
 import { getManagedScript } from '../definitions/codex-hook-script'
-import { writeCodexRuntimeUserHookRefreshEffects } from './codex-hook-refresh-effects'
 import type { CodexHookHashes } from '../../trust/hooks/codex-hook-trust-derivation'
 import { writeCodexHookApprovalsBeforeEntries } from '../../trust/hooks/codex-hook-approval-first-write'
 import { removeStaleRuntimeHookTrustEntries } from '../../trust/hooks/codex-hook-trust-cleanup'
@@ -52,27 +54,44 @@ export type CodexHookPassEffects =
   | { kind: 'status'; status: AgentHookInstallStatus; cleanupFirst?: boolean }
   | { kind: 'written'; complete: boolean }
 
+/** A trailing null stops Codex loading the copy but keeps the positions unsaved approvals are keyed to. */
+function silenceRuntimeHooks(
+  configPath: string,
+  { raw, config }: ReturnType<typeof readHooksJsonWithRaw>
+): void {
+  if (!raw || !config || describeCodexNullHookEntry(configPath, config.hooks) !== null) {
+    return
+  }
+  const stop = Array.isArray(config.hooks?.Stop) ? config.hooks.Stop : []
+  const hooks = { ...config.hooks, Stop: [...stop, null as never] }
+  writeCodexHooksJson(configPath, hooks, { managedHome: true })
+}
+
 /** An install pass's file effects, up to legacy cleanup; synchronous so it runs on the Codex trust worker. */
 export function writeCodexHookInstallEffects(
   runtimeHomePath: string,
   hashes: CodexHookHashes
 ): CodexHookPassEffects {
   const systemConfigPath = getSystemConfigPath()
+  const configPath = getConfigPath(runtimeHomePath)
+  const copy = readHooksJsonWithRaw(configPath)
   const nullEntry = codexNullHookEntryStatus(
     systemConfigPath,
     readHooksJsonWithRaw(systemConfigPath).config?.hooks
   )
   if (nullEntry) {
-    // Without Orca's hook, but rebuilt: a hook the user deleted must not live on in the copy.
-    const refreshed = writeCodexRuntimeUserHookRefreshEffects(runtimeHomePath)
-    return refreshed.kind === 'status' ? refreshed : { kind: 'status', status: nullEntry }
+    try {
+      silenceRuntimeHooks(configPath, copy)
+    } catch (error) {
+      return { kind: 'status', status: trustWriteError(configPath, true, error) }
+    }
+    return { kind: 'status', status: nullEntry }
   }
 
-  const configPath = getConfigPath(runtimeHomePath)
   const scriptPath = getManagedScriptPath()
   // Save in-Orca approvals before rewriting their runtime positions or cleaning stale trust.
   let complete = promoteCodexRuntimeHookApprovalsToSystem(runtimeHomePath)
-  const { config, unparsable } = readHooksJsonWithRaw(configPath)
+  const { config, unparsable } = copy
   if (!config) {
     return {
       kind: 'status',

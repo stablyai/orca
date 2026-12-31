@@ -20,7 +20,7 @@ vi.mock('node:os', async (importOriginal) => {
 })
 import type { CodexHookHome } from '../../trust/hooks/codex-hook-orca-approvals'
 import type { CodexHookHashes } from '../../trust/hooks/codex-hook-trust-derivation'
-import { readHookTrustEntries } from '../../trust/toml/config-toml-trust'
+import { readHookTrustEntries, upsertHookTrustEntries } from '../../trust/toml/config-toml-trust'
 import { computeCodexTrustKey } from '../../trust/identity/codex-trust-identity'
 import { writeCodexHookInstallEffects } from '../installation/codex-hook-install-effects'
 import { writeCodexRuntimeUserHookRefreshEffects } from '../installation/codex-hook-refresh-effects'
@@ -188,6 +188,8 @@ describe('installing when hooks.json holds a null', () => {
     const deleted = { type: 'command', command: 'echo deleted' }
     writeFileSync(home.hooksJsonPath, JSON.stringify({ hooks: { Stop: [{ hooks: [deleted] }] } }))
     writeCodexHookInstallEffects(runtimeHome, HASHES)
+    const readCopy = () => JSON.parse(readFileSync(join(runtimeHome, 'hooks.json'), 'utf-8')).hooks
+    const copied = readCopy()
     writeFileSync(home.hooksJsonPath, raw)
 
     const failure = await reconcileCodexHookEntriesInHome(home, {
@@ -215,7 +217,54 @@ describe('installing when hooks.json holds a null', () => {
     expect(existsSync(home.tomlPath)).toBe(false)
     expect(status).toMatchObject({ ...expected, state: 'not_installed' })
     expect(runtime).toMatchObject({ kind: 'status', status: { ...expected, state: 'error' } })
-    expect(JSON.parse(readFileSync(join(runtimeHome, 'hooks.json'), 'utf-8'))).toEqual({ hooks })
+    // Codex loads nothing from a copy with a null, so the deleted hook cannot run.
+    expect(readCopy()).toEqual({ ...copied, Stop: [...copied.Stop, null] })
+  })
+
+  it.each([
+    { shape: 'null entry', stop: [null, { hooks: [user] }] },
+    { shape: 'null hook', stop: [{ hooks: [null, user] }] },
+    { shape: 'null hook list', stop: [{ hooks: null }, { hooks: [user] }] }
+  ])('keeps a hook disabled in Orca off after a $shape comes and goes', ({ stop }) => {
+    const home = createHome('.codex')
+    const runtimeHome = join(rootDir, 'runtime')
+    const runtimeToml = join(runtimeHome, 'config.toml')
+    const approval = 'sha256:3333333333333333333333333333333333333333333333333333333333333333'
+    const clean = JSON.stringify({ hooks: { Stop: [{ hooks: [user] }] } })
+    writeFileSync(home.hooksJsonPath, clean)
+    writeFileSync(
+      home.tomlPath,
+      `[hooks.state.${JSON.stringify(stopApprovalKey(home))}]\ntrusted_hash = "${approval}"\nenabled = true\n`
+    )
+    writeCodexHookInstallEffects(runtimeHome, HASHES)
+    const runtimeKey = computeCodexTrustKey({
+      sourcePath: join(runtimeHome, 'hooks.json'),
+      eventLabel: 'stop',
+      groupIndex: 1,
+      handlerIndex: 0
+    })
+    upsertHookTrustEntries(runtimeToml, [
+      {
+        sourcePath: join(runtimeHome, 'hooks.json'),
+        eventLabel: 'stop',
+        groupIndex: 1,
+        handlerIndex: 0,
+        command: user.command,
+        trustedHash: approval,
+        enabled: false
+      }
+    ])
+
+    writeFileSync(home.hooksJsonPath, JSON.stringify({ hooks: { Stop: stop } }))
+    writeCodexHookInstallEffects(runtimeHome, HASHES)
+    writeCodexHookInstallEffects(runtimeHome, HASHES)
+    writeFileSync(home.hooksJsonPath, clean)
+    expect(writeCodexHookInstallEffects(runtimeHome, HASHES).kind).toBe('written')
+
+    expect(readHookTrustEntries(home.tomlPath).get(stopApprovalKey(home))?.enabled).toBe(false)
+    expect(readHookTrustEntries(runtimeToml).get(runtimeKey)?.enabled).toBe(false)
+    const copy = readFileSync(join(runtimeHome, 'hooks.json'), 'utf-8')
+    expect(JSON.parse(copy).hooks.Stop).toHaveLength(2)
   })
 
   it("still finds and removes Orca's hook when the null came later", async () => {
