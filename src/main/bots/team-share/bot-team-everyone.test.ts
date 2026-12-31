@@ -36,7 +36,7 @@ const member = (name: string, role = 'member', email: string | null = `${name}@a
   role
 })
 const MAYA = member('maya', 'owner')
-const listOf = (...members: unknown[]) => ({ status: 200, body: { members } })
+const listOf = (...members: unknown[]) => ({ status: 200, body: { teamPlan: true, members } })
 const NOT_ON_IT = { status: 403, body: { error: 'not_a_member' } }
 const DOWN = { status: 503, body: null }
 const byHand = (name: string): BotAccountShare => ({
@@ -199,9 +199,11 @@ describe('Everyone on the team', () => {
   it.each([
     ['empty', listOf()],
     ['without the owner', listOf(member('ben'))],
-    ['cut in the middle', { status: 200, body: { members: [MAYA, { role: 'member' }] } }],
+    ['cut in the middle', listOf(MAYA, { role: 'member' })],
     ['no list', { status: 200, body: null }],
-    ['a refusal of another kind', { status: 403, body: { error: 'suspended' } }]
+    ['a refusal of another kind', { status: 403, body: { error: 'suspended' } }],
+    ['of a team without a plan', { status: 200, body: { teamPlan: false, members: [MAYA] } }],
+    ['silent about the plan', { status: 200, body: { members: [MAYA] } }]
   ])('2: changes nobody for a list that is %s', async (_name, broken) => {
     const r = rig([byHand('zoe')])
     const host = r.start()
@@ -218,6 +220,12 @@ describe('Everyone on the team', () => {
       ['zoe', 'ben']
     ])
     expect(host.roles.teamOf('scout')!.readAt).toBe(readAt)
+    r.later(90 * 24 * HOUR)
+    await host.everyone.sync()
+    expect([host.access('ben'), host.access('zoe')]).toEqual(['paused', 'full'])
+    expect(r.people()).toEqual(['zoe', 'ben'])
+    await host.everyone.set('scout', SEEN, false)
+    expect(await host.everyone.view('scout', true)).toBeNull()
   })
 
   it('2: keeps the role of somebody whose email goes missing', async () => {
