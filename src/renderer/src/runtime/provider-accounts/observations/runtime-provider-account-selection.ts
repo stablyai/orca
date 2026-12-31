@@ -25,9 +25,10 @@ export function claudeRemoteWslDefaultUnavailableMessage(): string {
 
 export async function selectClaudeProviderAccount(
   target: RuntimeClientTarget,
-  selection: ProviderAccountSelection
+  selection: ProviderAccountSelection,
+  limitedChat?: { sessionId: string; turnItemId: string }
 ): Promise<ClaudeAccountSelectResult> {
-  if (target.kind === 'environment') {
+  if (target.kind === 'environment' || (limitedChat && selection.runtime === 'host')) {
     // No targeted Claude select RPC: a null ID would clear the host's own slot, not its WSL lane.
     if (selection.runtime === 'wsl' && selection.accountId === null) {
       throw new Error(claudeRemoteWslDefaultUnavailableMessage())
@@ -36,7 +37,12 @@ export async function selectClaudeProviderAccount(
       target,
       'accounts.selectClaude',
       // An older server ignores asksToMove; 'ask' has it leave sessions running and report them.
-      { accountId: selection.accountId, asksToMove: true, runningSessions: 'ask' },
+      {
+        accountId: selection.accountId,
+        asksToMove: true,
+        runningSessions: 'ask',
+        ...(limitedChat && { limitedChat })
+      },
       { timeoutMs: REMOTE_ACCOUNT_MUTATION_TIMEOUT_MS }
     )
   }

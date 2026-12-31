@@ -30,6 +30,7 @@ import type { RuntimePtyWorktreeRecord } from '../../terminal/records/runtime-te
 
 export type ClaudeRunningPaneMovesHost = {
   getSettings(): ReturnType<RuntimeStore['getSettings']> | undefined
+  updateSettings?: RuntimeStore['updateSettings']
   getAccounts(): ClaudeRateLimitAccountsState
   tellWindowPaneHeld(ptyId: string, worktreeId: string): void
 }
@@ -115,6 +116,26 @@ export class ClaudeRunningPaneMoves {
       (!change.runningSessions && keep && manualAccountMovesEnabled('claude'))
     ) {
       return undefined
+    }
+    if (keep && change.runningSessions === 'restart' && manualAccountMovesEnabled('claude')) {
+      const selected = settings.activeClaudeManagedAccountIdsByRuntime
+      if (
+        !selected ||
+        selected.host !== change.after.accountId ||
+        hostSwitch !== this.hostSwitches ||
+        !this.host.updateSettings
+      ) {
+        return
+      }
+      this.host.updateSettings({
+        activeClaudeManagedAccountIdsByRuntime: {
+          ...selected,
+          hostPick: { id: change.after.accountId, by: 'person' }
+        }
+      })
+      if (this.host.getSettings()?.activeClaudeManagedAccountIdsByRuntime?.hostPick?.keep) {
+        return
+      }
     }
     const keepsUnsentText = !onlyPtyIds
     const saved = settings?.claudeManagedAccounts ?? []

@@ -6,8 +6,7 @@ export function desktop({ caller, callerScope, clientKind, plugin }: RpcContext)
     plugin ||
     clientKind === 'mobile' ||
     callerScope?.kind === 'mobile' ||
-    callerScope?.kind === 'bot-share' ||
-    (callerScope?.kind === 'runtime-paired' && callerScope.browser)
+    callerScope?.kind === 'bot-share'
   ) {
     return
   }
@@ -26,11 +25,16 @@ export const ACCOUNT_SELECTION_METHODS = [
     ...notShared('accounts-admin'),
     callers: { phone: 'paired-desktop', teammate: 'refused' },
     params: params.SelectClaudeAccountParams,
-    handler: async ({ accountId, ...options }, ctx) =>
+    handler: async ({ accountId, limitedChat, ...options }, ctx) =>
       desktopSelection(
         ctx.runtime.parts.host.accounts.selectClaude(accountId, options),
         accountId,
-        options.movesRunningSessions || options.asksToMove ? desktop(ctx) : undefined
+        limitedChat && (ctx.clientKind === 'mobile' || ctx.callerScope?.kind === 'mobile')
+          ? 'mobile'
+          : options.movesRunningSessions || options.asksToMove
+            ? desktop(ctx)
+            : undefined,
+        limitedChat
       )
   }),
   defineMethod({

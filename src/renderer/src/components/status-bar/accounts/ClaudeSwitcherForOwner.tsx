@@ -163,7 +163,8 @@ export function ClaudeSwitcherForOwner({
           }
           const { runningSessions, manualSwitchId, ...next } = await selectClaudeProviderAccount(
             runtimeTarget,
-            { accountId, runtime: target.runtime, wslDistro: target.wslDistro }
+            { accountId, runtime: target.runtime, wslDistro: target.wslDistro },
+            chatAction?.limitedChat
           )
           recordFeatureInteraction('claude-account-switching')
           if (mountedRef.current) {

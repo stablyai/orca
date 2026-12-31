@@ -207,6 +207,10 @@ it('keeps text typed while a terminal waits for the host to restart it, unless a
   const guard = vi.spyOn(routes, 'manualAccountMovesEnabled').mockReturnValue(true)
   const moves = panes.parts.usageLimits['paneMoves'].claude
   const host = moves['host']
+  const update = (patch: Partial<ReturnType<typeof getDefaultSettings>>) => {
+    settings.mockReturnValue({ ...host.getSettings()!, ...patch })
+  }
+  Object.assign(host, { updateSettings: update })
   const settings = vi.spyOn(host, 'getSettings').mockReturnValue({
     ...getDefaultSettings('/fixture'),
     claudeAccountSwitchRunningSessions: 'restart',
@@ -218,6 +222,10 @@ it('keeps text typed while a terminal waits for the host to restart it, unless a
   })
   expect(await moves.move(A_TO_B)).toBeUndefined()
   await moves.move({ ...A_TO_B, runningSessions: 'restart' })
+  expect(host.getSettings()?.activeClaudeManagedAccountIdsByRuntime?.hostPick).toEqual({
+    id: 'b',
+    by: 'person'
+  })
   settings.mockRestore()
   guard.mockRestore()
   // The plan read both prompts as empty, so one unreadable by now still moves as announced.

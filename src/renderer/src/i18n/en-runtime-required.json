@@ -22,8 +22,8 @@
         "body_other": "{{count}} Claude sessions are still running on {{previous}}. Restarting continues each conversation on {{next}}. Busy sessions stop their current work and restart now.",
         "restartCount_one": "Restart {{count}} session",
         "restartCount_other": "Restart {{count}} sessions",
-        "reviewBody_one": "{{count}} Claude session wasn't moved to {{next}}.",
-        "reviewBody_other": "{{count}} Claude sessions weren't moved to {{next}}."
+        "reviewBody_one": "Couldn't confirm moving {{count}} Claude session to {{next}}.",
+        "reviewBody_other": "Couldn't confirm moving {{count}} Claude sessions to {{next}}."
       }
     },
     "hostSignIn": {
@@ -3170,6 +3170,7 @@
         "answerFirst": "Answer the question or approval first.",
         "attachmentExpired": "This attachment expired.",
         "backgroundTasksRunning": "Background tasks are still running.",
+        "botPaused": "This bot is paused.",
         "cancelNotSaved": "Couldn't cancel this question or approval.",
         "cannotRunHere": "Orca can't run this agent in a chat here.",
         "capacity": "Orca on the computer running this chat has hit a request limit. Update Orca there, then try again.",
@@ -3716,6 +3717,11 @@
     "error": {
       "tooLargeCount_one": "This view has {{count}} item — too large to render in Orca. Narrow the view's filter on GitHub.",
       "tooLargeCount_other": "This view has {{count}} items — too large to render in Orca. Narrow the view's filter on GitHub."
+    }
+  },
+  "relayedWsl": {
+    "errors": {
+      "computerDisconnected": "The computer this WSL host runs on is disconnected."
     }
   },
   "resourceManager": {

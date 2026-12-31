@@ -125,6 +125,7 @@ export class SelectedAccountChats {
       title: record.conversationName,
       model: record.options?.model,
       group: record.options?.model ? undefined : agyRecordQuotaGroup(record) || undefined,
+      turnItemId: read.turnItemId,
       cutId: `${id}:${chain.attemptIdentity(read)}${owners?.length ? JSON.stringify(owners) : ''}`,
       eligible
     }
