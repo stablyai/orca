@@ -1,8 +1,15 @@
 import { mkdir, mkdtemp, readdir, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, expect, it } from 'vitest'
+import { afterEach, expect, it, vi } from 'vitest'
+import { readOpenCodeGoStoredCredential } from '../../../foreign-sqlite-readers/readers/opencode-go-credential'
+import SyncDatabase from '../../../sqlite/sync-database'
 import { resolveOpenCodeGoApiKey } from './opencode-go-api-key-source'
+
+// The worker entry exists only in a build, so read the database in-process.
+vi.mock('../../../foreign-sqlite-readers/foreign-sqlite-reader-spawn', () => ({
+  readOpenCodeGoCredential: async (path: string) => readOpenCodeGoStoredCredential(path)
+}))
 
 let dir = ''
 
@@ -52,13 +59,44 @@ it('never runs a disabled OpenCode CLI but still finds its saved Go key', async 
   const ranCommands = async () => (await readdir(dir)).filter((name) => name.endsWith('.ran'))
   const authFile = join(dir, 'opencode', 'auth.json')
   await mkdir(join(dir, 'opencode'))
-  await writeFile(authFile, '{"opencode-go":{"type":"api","key":"saved-key"}}')
   expect(await resolveOpenCodeGoApiKey(input)).toEqual({
+    status: 'found',
+    key: 'v1-key',
+    tier: 'opencode-auth-content'
+  })
+
+  await writeFile(authFile, '{"opencode-go":{"type":"api","key":"saved-key"}}')
+  const withoutInlineGoKey = {
+    ...input,
+    environment: { ...environment, OPENCODE_AUTH_CONTENT: '{}' }
+  }
+  expect(await resolveOpenCodeGoApiKey(withoutInlineGoKey)).toEqual({
     status: 'found',
     key: 'saved-key',
     tier: 'opencode-auth-file'
   })
+
+  const databaseFile = join(dir, 'opencode', 'opencode.db')
+  const db = new SyncDatabase(databaseFile)
+  try {
+    db.exec(`CREATE TABLE credential (
+      id text PRIMARY KEY, integration_id text, label text NOT NULL, value text NOT NULL,
+      connector_id text, method_id text, active integer,
+      time_created integer NOT NULL, time_updated integer NOT NULL
+    );
+    INSERT INTO credential (id, integration_id, label, value, time_created, time_updated)
+    VALUES ('cred', 'opencode-go', 'Go', '{"type":"key","key":"imported-key"}', 1, 1);`)
+  } finally {
+    db.close()
+  }
+  expect(await resolveOpenCodeGoApiKey(withoutInlineGoKey)).toEqual({
+    status: 'found',
+    key: 'imported-key',
+    tier: 'opencode-credential-database',
+    alternate: { key: 'saved-key', tier: 'opencode-auth-file' }
+  })
   expect(await ranCommands()).toEqual([])
+  await rm(databaseFile)
   await rm(authFile)
 
   disabled.delete('opencode2')

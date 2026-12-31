@@ -226,7 +226,7 @@ export async function fetchOpenCodeGoUsage(
     return fetchWithoutApiKey(input)
   }
 
-  const { key, tier, consoleLogin } = apiKeyResolution
+  const { key, tier, alternate, consoleLogin } = apiKeyResolution
   const outcome = await fetchOpenCodeGoUsageWithApiKey(key, input.signal)
   if (input.signal?.aborted) {
     return emptyResult('OpenCode Go usage request cancelled', 'unavailable')
@@ -234,9 +234,18 @@ export async function fetchOpenCodeGoUsage(
   if (outcome.kind === 'ok') {
     return usageResult(outcome.windows, tier)
   }
+  const refused = outcome.kind === 'unauthorized' || outcome.kind === 'no-subscription'
+  if (refused && alternate) {
+    const alternateOutcome = await fetchOpenCodeGoUsageWithApiKey(alternate.key, input.signal)
+    if (input.signal?.aborted) {
+      return emptyResult('OpenCode Go usage request cancelled', 'unavailable')
+    }
+    if (alternateOutcome.kind === 'ok') {
+      return usageResult(alternateOutcome.windows, alternate.tier)
+    }
+  }
   if (!hasCookie) {
     // The Go key can be one OpenCode 2 imported long ago, while its own sign-in is the live one.
-    const refused = outcome.kind === 'unauthorized' || outcome.kind === 'no-subscription'
     const consoleResult =
       refused && consoleLogin ? await fetchProvenConsoleUsage(input, consoleLogin) : null
     return consoleResult ?? apiFailureResult(outcome, tier)

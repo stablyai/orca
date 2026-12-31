@@ -25,10 +25,10 @@ const probes = new Map<
 >()
 const MAX_PROBES = 32
 
-/** unconfirmed: no enabled CLI on PATH answered, so this only says where to look for a key. */
+/** disabled-cli: a disabled CLI is never run, so its version is unknown and 'v2' is only a guess. */
 type OpenCodeCredentialBackendDetection = {
   backend: OpenCodeCredentialBackend
-  unconfirmed: boolean
+  source: 'enabled-cli' | 'managed-copy' | 'disabled-cli'
 }
 
 export async function detectOpenCodeCredentialBackend(
@@ -45,13 +45,15 @@ export async function detectOpenCodeCredentialBackend(
     const isEnabled = (): boolean => isAgentEnabled(agent)
     const backend = isEnabled() ? await cachedProbe(program, environment, cwd, isEnabled) : null
     if (isEnabled()) {
-      return backend && { backend, unconfirmed: false }
+      return backend && { backend, source: 'enabled-cli' }
     }
     foundDisabled = true
   }
-  // A disabled CLI is never run to learn its version; v2's lookup also covers v1's auth.json.
-  const backend = foundDisabled ? 'v2' : await managedOpenCodeBackend()
-  return backend && { backend, unconfirmed: true }
+  if (foundDisabled) {
+    return { backend: 'v2', source: 'disabled-cli' }
+  }
+  const backend = await managedOpenCodeBackend()
+  return backend && { backend, source: 'managed-copy' }
 }
 
 // Orca's copies serve hosts without one; only child launches get them on PATH. Install proved each
