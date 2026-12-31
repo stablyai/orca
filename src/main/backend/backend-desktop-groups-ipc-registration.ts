@@ -1,4 +1,4 @@
-import { SPEECH_IPC_CHANNELS } from '#shared/backend/backend-document-ipc'
+import { SPEECH_REPLAY_CHANNELS, SPEECH_IPC_CHANNELS } from '#shared/backend/backend-document-ipc'
 import type { BackendRuntimeCoreIpcHostParams } from '#shared/backend/backend-runtime-contract'
 import { ensureSpeechServiceFactories } from '../speech/speech-runtime-service'
 import { lstat, readdir } from 'node:fs/promises'
@@ -53,18 +53,22 @@ export function registerBackendSpeech({
   runtime: OrcaRuntimeService
   callHost: (params: BackendRuntimeCoreIpcHostParams) => Promise<unknown>
 }): void {
-  registerLazyIpcGroup(registrar, SPEECH_IPC_CHANNELS, async (ipc) => {
-    const [, { registerSpeechHandlers }] = await Promise.all([
-      ensureSpeechServiceFactories(),
-      import('../ipc/speech')
-    ])
-    registerSpeechHandlers(
-      store,
-      runtime.parts.host.accounts.getCommitMessageAgentEnvironment(),
-      ipc,
-      () => callHost({ op: 'speechMicrophone' })
-    )
-  })
+  registerLazyIpcGroup(
+    registrar,
+    [...SPEECH_IPC_CHANNELS, ...SPEECH_REPLAY_CHANNELS],
+    async (ipc) => {
+      const [, { registerSpeechHandlers }] = await Promise.all([
+        ensureSpeechServiceFactories(),
+        import('../ipc/speech')
+      ])
+      registerSpeechHandlers(
+        store,
+        runtime.parts.host.accounts.getCommitMessageAgentEnvironment(),
+        ipc,
+        () => callHost({ op: 'speechMicrophone' })
+      )
+    }
+  )
 }
 
 export function registerBackendDesktopGroups({
