@@ -31,6 +31,7 @@ type PluginConsentInput = PluginConsentRequest & {
 /** Approval records current reviewed identity; declining disables future consent prompts. */
 export async function applyPluginConsent(input: PluginConsentInput): Promise<void> {
   const { pluginService, pluginKey } = input
+  const revision = pluginConsentRevision(input.store, pluginKey)
   const plugin = pluginService.findValidPlugin(pluginKey)
   if (!plugin) {
     throw new Error(`cannot record consent for unknown plugin ${pluginKey}`)
@@ -62,37 +63,57 @@ export async function applyPluginConsent(input: PluginConsentInput): Promise<voi
       ) {
         return false
       }
-      writePluginConsent(input, plugin.consentFingerprint)
+      await writePluginConsent(input, plugin.consentFingerprint, revision)
       return true
     })
     if (!approved) {
       return
     }
   } else {
-    writePluginConsent(input, plugin.consentFingerprint)
+    await writePluginConsent(input, plugin.consentFingerprint, revision)
   }
   await pluginService.reconcileActivationState()
 }
 
-function writePluginConsent(input: PluginConsentInput, fingerprint: string): void {
+async function writePluginConsent(
+  input: PluginConsentInput,
+  fingerprint: string,
+  revision: number
+): Promise<void> {
   const { store, pluginKey } = input
-  const settings = store.getSettings()
-  const disabled = new Set(normalizePluginIdList(settings.disabledPlugins))
-  const consents = normalizePluginConsents(settings.pluginConsents)
-  if (input.decision === 'approve') {
-    consents[pluginKey] = fingerprint
-    if (!input.teamRequirementStillApplies) {
-      disabled.delete(pluginKey)
-    }
-  } else {
+  if (input.decision !== 'approve') {
+    const disabled = new Set(normalizePluginIdList(store.getSettings().disabledPlugins))
     disabled.add(pluginKey)
+    store.updateSettings({ disabledPlugins: [...disabled] }, { notifyListeners: true })
+    return
   }
-  // Why every window, the clicking one too: its store never applied this write itself, and
-  // theme resolution reads `disabledPlugins` from it.
-  store.updateSettings(
-    { disabledPlugins: [...disabled], pluginConsents: consents },
-    { notifyListeners: true }
+  // Derive inside the profile write queue so concurrent approvals cannot overwrite each other.
+  const saved = await store.updateSettingsAndFlush(
+    {},
+    {
+      notifyListeners: true,
+      deriveUpdates(settings) {
+        if (
+          pluginConsentRevision(store, pluginKey) !== revision ||
+          input.pluginService.findValidPlugin(pluginKey)?.consentFingerprint !== fingerprint
+        ) {
+          throw new Error(`plugin ${pluginKey} changed since its permissions were reviewed`)
+        }
+        const pluginConsents = normalizePluginConsents(settings.pluginConsents)
+        pluginConsents[pluginKey] = fingerprint
+        if (input.teamRequirementStillApplies) {
+          return { pluginConsents }
+        }
+        const disabledPlugins = normalizePluginIdList(settings.disabledPlugins).filter(
+          (key) => key !== pluginKey
+        )
+        return { pluginConsents, disabledPlugins }
+      }
+    }
   )
+  if (saved.pluginConsents?.[pluginKey] !== fingerprint) {
+    throw new Error(`plugin ${pluginKey} approval changed while saving`)
+  }
 }
 
 /**
@@ -116,9 +137,7 @@ export function revokePluginConsent(input: {
   revisions.set(pluginKey, pluginConsentRevision(store, pluginKey) + 1)
   consentRevocations.set(store, revisions)
   const consents = normalizePluginConsents(store.getSettings().pluginConsents)
-  if (!(pluginKey in consents)) {
-    return async () => undefined
-  }
+  // The confirmed snapshot can hide an approval still being saved.
   delete consents[pluginKey]
   store.updateSettings({ pluginConsents: consents }, { notifyListeners: true })
   return () => pluginService.reconcileActivationState()

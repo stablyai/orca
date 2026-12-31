@@ -194,6 +194,25 @@ describe('Store', () => {
     expect(readPersistedState().settings.activeCodexManagedAccountIdsByRuntime?.host).toBeNull()
   })
 
+  it('hides a plugin approval from concurrent launches until disk accepts it', async () => {
+    const store = createStore()
+    await store.flushPendingOrThrowAsync()
+    const pluginConsents = { 'samples.demo': 'reviewed' }
+    vi.spyOn(
+      ProfileStateSqliteAuthority.prototype,
+      'writeSerializedDomains'
+    ).mockImplementationOnce(() => {
+      expect(store.getSettings().pluginConsents).toEqual({})
+      throw new Error('settings write failed')
+    })
+    await expect(store.updateSettingsAndFlush({ pluginConsents })).rejects.toThrow(
+      'settings write failed'
+    )
+    expect(store.getSettings().pluginConsents).toEqual({})
+    await store.updateSettingsAndFlush({ pluginConsents })
+    expect(readPersistedState().settings.pluginConsents).toEqual(pluginConsents)
+  })
+
   it('keeps Orca cleanup off after a failed opt-in, another save and a restart', async () => {
     writeDataFile({
       settings: {

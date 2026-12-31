@@ -5,11 +5,11 @@ import {
 import type { BackendDocumentDelivery } from './backend-document-delivery'
 import { isDocumentPushChannel } from '#shared/backend/backend-document-ipc'
 import type { BackendDocumentBinding } from '#shared/backend/backend-service-contract'
-import { BACKEND_FILESYSTEM_UNINTERRUPTED_WRITE_CHANNELS } from '#shared/backend/backend-filesystem-ipc-channels'
+import { UNINTERRUPTED_WRITE_CHANNELS } from '#shared/backend/backend-runtime-ipc-channels'
 import { BACKEND_SHUTDOWN_CHECKPOINT_CHANNEL } from '#shared/backend/backend-control-lane'
 
 const durable = new Set<string>([
-  ...BACKEND_FILESYSTEM_UNINTERRUPTED_WRITE_CHANNELS,
+  ...UNINTERRUPTED_WRITE_CHANNELS,
   BACKEND_SHUTDOWN_CHECKPOINT_CHANNEL
 ])
 

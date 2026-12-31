@@ -16,31 +16,28 @@ export type SettingsFlushOptions = {
   shouldUpdate?: (current: GlobalSettings) => boolean
 }
 
-type AgentHookSettings = Pick<
-  GlobalSettings,
-  'agentHookAdmission' | 'agentStatusHooksEnabled' | 'disabledTuiAgents'
->
-
 /** Settings writes that wait for disk, and take the change back when it cannot be saved. */
 export class SettingsFlush {
   private readonly switchWrites: SwitchWrites = {}
-  /** The agent hook settings on disk, while a save that changes them is still tentative. */
-  private committedHooks: AgentHookSettings | undefined
+  /** Keep tentative permissions out of concurrent launches until the save commits. */
+  private committed: Partial<GlobalSettings> | undefined
 
   constructor(
     private readonly runtime: Pick<StoreRuntimeState, 'settingsListeners' | 'state'>,
     private readonly writes: Pick<PrimaryStateWriteOperations, 'runDurableMutation'>
   ) {}
 
-  /** The live settings, but with agent hook settings only once they are saved. */
   confirmedSettings(): GlobalSettings {
     const { settings } = this.runtime.state
-    return this.committedHooks ? { ...settings, ...this.committedHooks } : settings
+    return this.committed ? { ...settings, ...this.committed } : settings
   }
 
   /** A later explicit choice survives the rollback of an earlier failed save. */
   recordWrite(updates: Partial<GlobalSettings>): void {
     recordSwitchWrites(this.switchWrites, updates)
+    if (this.committed && 'pluginConsents' in updates) {
+      delete this.committed.pluginConsents
+    }
   }
 
   async flush(
@@ -81,11 +78,14 @@ export class SettingsFlush {
         updates.agentHookAdmission?.version === 3 ||
         (previous.agentHookAdmission?.version === 3 && 'disabledTuiAgents' in updates)
       ) {
-        this.committedHooks = {
+        this.committed = {
           agentHookAdmission: previous.agentHookAdmission,
           agentStatusHooksEnabled: previous.agentStatusHooksEnabled,
           disabledTuiAgents: previous.disabledTuiAgents
         }
+      }
+      if ('pluginConsents' in updates) {
+        this.committed = { ...this.committed, pluginConsents: previous.pluginConsents }
       }
       const rollback = createSettingsFlushRollback(runtime, this.switchWrites, previous, next, {
         ...updates,
@@ -96,7 +96,7 @@ export class SettingsFlush {
         value: undefined,
         writtenHostIds: [],
         rollback: () => {
-          this.committedHooks = undefined
+          this.committed = undefined
           const tentative = runtime.state.settings
           rollback()
           // After the failed save has unwound: a listener may write settings itself.
@@ -113,10 +113,10 @@ export class SettingsFlush {
           }
         },
         rollbackOnIndeterminate:
-          !!this.committedHooks || shouldRollbackSettingsOnIndeterminate(updates, enablingRail)
+          !!this.committed || shouldRollbackSettingsOnIndeterminate(updates, enablingRail)
       }
     })
-    this.committedHooks = undefined
+    this.committed = undefined
     options.onCommitted?.()
     publishLiveChanges(options.originWebContentsId)
     return this.confirmedSettings()
