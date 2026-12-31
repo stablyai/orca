@@ -100,9 +100,10 @@ type ResumeLaunch = {
   customCliAgents?: readonly CustomCliAgentConfig[]
 }
 
-/** Resumes a custom agent's conversation with its current Settings, but never turns off permission
- *  prompts for a conversation that last had them on. Null once it was removed and left no
- *  command: plain Claude could reopen the conversation on another login. */
+/** Resumes a custom agent's conversation with its current Settings, minus the full-access flags it
+ *  can see when the conversation last had permission prompts on; what a wrapper script passes on is
+ *  its own. Null once the agent was removed and left no command: plain Claude could reopen the
+ *  conversation on another login. */
 export function withCustomAgentLaunch<T extends ResumeLaunch>(
   launch: T,
   shell: AgentStartupShell
