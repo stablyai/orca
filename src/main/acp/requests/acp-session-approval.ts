@@ -59,6 +59,26 @@ function hasBlockedAutoReviewEscalation(request: RequestPermissionRequest): bool
   return !isAntigravityAutoReviewEscalation(request)
 }
 
+function readMcpIdentity(
+  rawInput: unknown
+): { readonly serverName: string; readonly toolName: string } | null | undefined {
+  if (!isRecord(rawInput)) {
+    return undefined
+  }
+  if (COMMAND_INPUT_KEYS.some((key) => key in rawInput && rawInput[key] !== undefined)) {
+    return undefined
+  }
+  const serverName = readConsistentStringField(rawInput, MCP_SERVER_KEYS, false)
+  const toolName = readConsistentStringField(rawInput, MCP_TOOL_KEYS, false)
+  if (serverName === null || toolName === null) {
+    return null
+  }
+  if (serverName?.trim() && toolName?.trim()) {
+    return { serverName, toolName }
+  }
+  return undefined
+}
+
 /** Fail-closed match and grant scopes for remembering an ACP approval within the current session. */
 export function acpSessionAllowScope(
   request: RequestPermissionRequest,
@@ -85,6 +105,20 @@ export function acpSessionAllowScope(
   }
   const reviewGround = isAntigravityAutoReviewEscalation(request) ? 'auto-fallback' : 'standard'
   const { toolCall } = request
+  const mcpIdentity = readMcpIdentity(toolCall.rawInput)
+  if (mcpIdentity === null) {
+    return null
+  }
+  if (mcpIdentity) {
+    const key = JSON.stringify([
+      'mcp',
+      reviewGround,
+      toolCall.kind ?? '',
+      mcpIdentity.serverName,
+      mcpIdentity.toolName
+    ])
+    return { matchKey: key, grantKeys: [key] }
+  }
   if (toolCall.kind === 'execute') {
     if (!isRecord(toolCall.rawInput)) {
       return null

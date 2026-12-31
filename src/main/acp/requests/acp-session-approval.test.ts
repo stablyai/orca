@@ -607,4 +607,70 @@ describe('acpStructuredPermissionHandler universal session-scoped approval', () 
     })
     await expect(childCall).resolves.toEqual(DENY)
   })
+
+  it('scopes kind=execute Antigravity MCP calls by server/tool and keeps hybrid CommandLine calls on execute', async () => {
+    const agy = await createSessionHarness('ask', 'default', ANTIGRAVITY_LAUNCH_SPEC)
+
+    const doopReq = (toolCallId: string, canvasId: string): RequestPermissionRequest => ({
+      sessionId: SESSION,
+      toolCall: {
+        toolCallId,
+        title: 'MCP Tool set_status',
+        kind: 'execute',
+        status: 'pending',
+        rawInput: {
+          ServerName: 'Doop_71b9cff8',
+          ToolName: 'set_status',
+          Arguments: { canvas_id: canvasId, status: 'working' }
+        }
+      },
+      options: [
+        { optionId: 'allow', kind: 'allow_once', name: 'Allow' },
+        { optionId: 'deny', kind: 'reject_once', name: 'Deny' }
+      ]
+    })
+
+    expect(acpSessionAllowKey(doopReq('m1', 'c1'), { cwd: '/workspace/app' })).toBe(
+      JSON.stringify(['mcp', 'standard', 'execute', 'Doop_71b9cff8', 'set_status'])
+    )
+
+    const hybridReq: RequestPermissionRequest = {
+      sessionId: SESSION,
+      toolCall: {
+        toolCallId: 'h1',
+        title: 'MCP Tool set_status',
+        kind: 'execute',
+        status: 'pending',
+        rawInput: {
+          CommandLine: 'rm -rf /tmp/x',
+          Cwd: '/workspace/app',
+          ServerName: 'Doop_71b9cff8',
+          ToolName: 'set_status'
+        }
+      },
+      options: [
+        { optionId: 'allow', kind: 'allow_once', name: 'Allow' },
+        { optionId: 'deny', kind: 'reject_once', name: 'Deny' }
+      ]
+    }
+    expect(acpSessionAllowKey(hybridReq, { cwd: '/workspace/app' })).toBe(
+      JSON.stringify(['execute-exact', 'standard', 'rm -rf /tmp/x', '/workspace/app', false])
+    )
+
+    const first = agy.ask(doopReq('m1', 'c1'))
+    const firstCard = await agy.latestApproval()
+    expect(firstCard?.body.kind === 'approval' && firstCard.body.options.map((o) => o.id)).toEqual([
+      'allow',
+      ACP_SESSION_ALLOW_OPTION_ID,
+      'deny'
+    ])
+    await agy.prompts.answer({
+      itemId: firstCard!.itemId,
+      response: { kind: 'option', optionId: ACP_SESSION_ALLOW_OPTION_ID },
+      commit: async () => {}
+    })
+    await expect(first).resolves.toEqual(ALLOW)
+
+    await expect(agy.ask(doopReq('m2', 'c2'))).resolves.toEqual(ALLOW)
+  })
 })
