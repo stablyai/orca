@@ -53,7 +53,7 @@ export function MobileNativeChatCardButton({
   const colors = useMobileColors()
   const pressLook = useMobileNativeChatCardPress()
   const { shown, swapping } = useSwappedLabel(action.label)
-  const ink = kind === 'filled' ? colors.composerSurface : colors.textPrimary
+  const ink = kind === 'filled' ? colors.onAccent : colors.textPrimary
   return (
     <MobilePendingButton
       label={shown}
@@ -85,7 +85,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
     minHeight: CHAT_CARD_BUTTON,
     paddingHorizontal: spacing.md,
     paddingVertical: spacing.xsm,
-    borderRadius: radii.control,
+    borderRadius: radii.button,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center'
@@ -98,7 +98,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
     minWidth: 0,
     paddingHorizontal: spacing.xsm
   },
-  filled: { backgroundColor: colors.textPrimary },
+  filled: { backgroundColor: colors.accentBlue },
   soft: { backgroundColor: colors.translucentFill },
   label: { fontWeight: '600', textAlign: 'center' },
   swapping: { opacity: 0 }
