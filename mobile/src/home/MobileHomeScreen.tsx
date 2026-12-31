@@ -232,9 +232,9 @@ export function MobileHomeScreen() {
       !data.needsYou.loading &&
       data.bots.firstListed &&
       data.bots.unavailable.length === 0 &&
-      // A kept copy says nothing of what waits.
+      // A kept copy, of a computer away or still answering, says nothing of what waits.
       !data.bots.awaiting &&
-      data.bots.computers.every(({ mode }) => mode !== 'pending') &&
+      data.bots.computers.every(({ mode }) => mode === 'live') &&
       !data.answers.refused &&
       data.needsYou.asks.length + data.needsYou.awayAsks.length + data.needsYou.unfetchedAsks === 0
   )
