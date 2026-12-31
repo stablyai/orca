@@ -29,7 +29,11 @@ function highlightRailMessage(root: HTMLElement, selector: string): () => void {
       }
       return
     }
-    const target = row.querySelector<HTMLElement>('[data-native-chat-user-bubble]') ?? row
+    // An ask's slot is shortened by its row gaps, so its ring goes around the rows themselves.
+    const target =
+      row.querySelector<HTMLElement>('[data-native-chat-user-bubble]') ??
+      row.querySelector('[data-bot-needs-you]')?.parentElement ??
+      row
     const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
     const ring = { outline: '2px solid var(--color-theme-accent)', outlineOffset: '-2px' }
     animation = target.animate?.(

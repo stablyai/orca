@@ -6,14 +6,17 @@ import {
 } from '#shared/agent-status/presentation/agent-turn-unread'
 import type { RuntimeMobileSessionTabsResult } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 import { sessionTabPaneKey } from '#shared/remote-runtime/session-graph/session-tab-pane-key'
+import type { PaneAgentsPart } from '../../../agent-session/status/pane-agents-part'
 import type { RuntimeEvents } from '../../../events/runtime-events-contract'
 import { withFallbackActivity } from '../../../workspaces/process-listing/runtime-worktree-agent-rows'
 
 type SessionTab = RuntimeMobileSessionTabsResult['tabs'][number]
 
-export type SessionTabUnreadRuntime = {
-  parts: { events: Pick<RuntimeEvents, 'agentList' | 'readWindowlessMarks'> }
-  readAgentStatusOfPanes?: (paneKeys: readonly string[]) => AgentStatusIpcPayload[]
+type SessionTabUnreadRuntime = {
+  parts: {
+    agents: Pick<PaneAgentsPart, 'readAgentStatusOfPanes'>
+    events: Pick<RuntimeEvents, 'agentList' | 'readWindowlessMarks'>
+  }
 }
 
 const DEFAULT_SOURCE = { state: 'done' as const, stateStartedAt: 0 }
@@ -44,14 +47,14 @@ function unreadSortAtResolver(
       }
       let source: Pick<AgentStatusIpcPayload, 'state' | 'stateStartedAt'> | undefined =
         tabAgentStatus(tab)
-      if (!source && runtime.readAgentStatusOfPanes) {
+      if (!source) {
         if (!fallbackStatuses) {
           const keys = snapshot.tabs.flatMap((t) => {
             const k = sessionTabPaneKey(t)
             return k && fallbacks?.has(k) ? [k] : []
           })
           fallbackStatuses = new Map(
-            runtime.readAgentStatusOfPanes(keys).map((s) => [s.paneKey, s] as const)
+            runtime.parts.agents.readAgentStatusOfPanes(keys).map((s) => [s.paneKey, s] as const)
           )
         }
         source = fallbackStatuses.get(paneKey)
@@ -65,12 +68,12 @@ function unreadSortAtResolver(
   if (!marks || paneKeys.length === 0) {
     return null
   }
-  const statuses = runtime.readAgentStatusOfPanes
-    ? new Map(runtime.readAgentStatusOfPanes(paneKeys).map((s) => [s.paneKey, s] as const))
-    : null
+  const statuses = new Map(
+    runtime.parts.agents.readAgentStatusOfPanes(paneKeys).map((s) => [s.paneKey, s] as const)
+  )
   return (tab) => {
     const paneKey = sessionTabPaneKey(tab)
-    const status = paneKey ? (statuses?.get(paneKey) ?? tabAgentStatus(tab)) : undefined
+    const status = paneKey ? (statuses.get(paneKey) ?? tabAgentStatus(tab)) : undefined
     if (
       !paneKey ||
       !status ||

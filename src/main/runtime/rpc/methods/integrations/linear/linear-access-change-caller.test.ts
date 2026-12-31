@@ -1,6 +1,6 @@
 import { expect, it, vi } from 'vitest'
-import { ORCHESTRATION_PERSON_APPROVALS_CLIENT_CAPABILITY } from '../../../../../../shared/orchestration/orchestration-runtime-capabilities'
-import { CLI_AGENT_CALLER_CLIENT_CAPABILITY } from '../../../../../../shared/remote-runtime/cli-agent-caller-capability'
+import { ORCHESTRATION_PERSON_APPROVALS_CLIENT_CAPABILITY } from '#shared/orchestration/orchestration-runtime-capabilities'
+import { CLI_AGENT_CALLER_CLIENT_CAPABILITY } from '#shared/remote-runtime/cli-agent-caller-capability'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
 import { RpcDispatcher } from '../../../dispatcher'
 import type { RpcDispatchStreamingOptions } from '../../../dispatch/dispatcher-stream-options'
@@ -45,8 +45,12 @@ const allowed: Record<string, RpcDispatchStreamingOptions> = {
 
 it('refuses Linear access changes only from a CLI calling over a pairing', async () => {
   const runtime = {
-    getRuntimeId: () => 'runtime-test',
-    parts: { browser: noClientBrowserPages },
+    parts: {
+      host: {
+        getRuntimeId: () => 'runtime-test'
+      },
+      browser: noClientBrowserPages
+    },
     linearConnect: vi.fn(async () => ({ ok: true })),
     linearDisconnect: vi.fn(async () => ({ ok: true })),
     linearSelectWorkspace: vi.fn(async () => ({ connected: true })),

@@ -2,7 +2,7 @@ import type {
   SkillDiscoveryResult,
   SkillDiscoverySource,
   SkillSourceKind
-} from '../../../shared/skills/discovery/skills'
+} from '#shared/skills/discovery/skills'
 import {
   blockedWslDistroForPath,
   wslDistroForPath,
@@ -11,7 +11,7 @@ import {
 } from '../../wsl/filesystem/wsl-unc-access-gate'
 import { stablePathId } from './skill-discovery-classification'
 import type { SkillScanRoot } from './skill-discovery-sources'
-import { skillSourceLabel } from '../../../shared/host-copy/host-copy'
+import { skillSourceLabel } from '#shared/host-copy/host-copy'
 
 const ALL_SOURCE_KINDS: readonly SkillSourceKind[] = ['home', 'repo', 'bundled', 'plugin']
 

@@ -5,20 +5,20 @@ import {
 } from '../profile-loading/legacy-opencode-go-api-key-migration'
 import type { SettingsAppliedListener, SettingsChangedListener } from './settings-listeners'
 import { SettingsFlush, type SettingsFlushOptions } from './settings-flush'
-import type { OnboardingProgress } from '../../../../shared/orca-profiles/persisted-ui-state-types'
-import { normalizeFeatureTipIds } from '../../../../shared/feature-education/feature-tips'
-import { DEFAULT_STATUS_BAR_ITEMS } from '../../../../shared/status-bar/status-bar-defaults'
-import type { StatusBarItem } from '../../../../shared/ui-chrome/ui-chrome-types'
-import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
-import type { OnboardingChecklistState } from '../../../../shared/onboarding/onboarding-state-types'
-import type { PersistedState } from '../../../../shared/orca-profiles/persisted-state-types'
-import { getDefaultOnboardingState } from '../../../../shared/onboarding/onboarding-defaults'
-import type { FeatureInteractionId } from '../../../../shared/feature-education/interactions/feature-interaction-catalog'
+import type { OnboardingProgress } from '#shared/orca-profiles/persisted-ui-state-types'
+import { normalizeFeatureTipIds } from '#shared/feature-education/feature-tips'
+import { DEFAULT_STATUS_BAR_ITEMS } from '#shared/status-bar/status-bar-defaults'
+import type { StatusBarItem } from '#shared/ui-chrome/ui-chrome-types'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
+import type { OnboardingChecklistState } from '#shared/onboarding/onboarding-state-types'
+import type { PersistedState } from '#shared/orca-profiles/persisted-state-types'
+import { getDefaultOnboardingState } from '#shared/onboarding/onboarding-defaults'
+import type { FeatureInteractionId } from '#shared/feature-education/interactions/feature-interaction-catalog'
 import {
   chatUiLaunchTipVariant,
   parseChatUiLaunchTipAudience,
   type ChatUiLaunchTipVariant
-} from '../../../../shared/feature-education/chat-ui-launch-tip-audience'
+} from '#shared/feature-education/chat-ui-launch-tip-audience'
 import { updateSettings as updateSettingsOperation } from '../../applying-settings/settings-update'
 import { getPersistedUI } from '../../applying-settings/ui-state-read'
 import { updatePersistedUI, type UIUpdateOperations } from '../../applying-settings/ui-state-update'
@@ -91,6 +91,16 @@ export class ProfilePreferences {
     updates: Partial<GlobalSettings>,
     options: { notifyListeners?: boolean; originWebContentsId?: number } = {}
   ): GlobalSettings {
+    return this.applySettings(updates, options, (changed, origin) =>
+      this.notifySettingsChanged(changed, origin)
+    )
+  }
+
+  private applySettings(
+    updates: Partial<GlobalSettings>,
+    options: { notifyListeners?: boolean; originWebContentsId?: number },
+    notifySettingsChanged: (changed: Partial<GlobalSettings>, origin?: number) => void
+  ): GlobalSettings {
     const { runtime, scheduling } = this
     const ui = runtime.state.ui
     const previous = runtime.state.settings
@@ -103,8 +113,7 @@ export class ProfilePreferences {
           this.settingsFlush.recordWrite(updates)
           scheduling.scheduleSave(ui === runtime.state.ui ? ['settings'] : ['settings', 'ui'])
         },
-        notifySettingsChanged: (changed, originWebContentsId) =>
-          this.notifySettingsChanged(changed, originWebContentsId)
+        notifySettingsChanged
       },
       updates,
       options
@@ -120,7 +129,7 @@ export class ProfilePreferences {
     return this.settingsFlush.flush(
       updates,
       options,
-      (changes) => this.updateSettings(changes),
+      (changes, capture) => this.applySettings(changes, { notifyListeners: true }, capture),
       (changed, origin) => this.notifySettingsChanged(changed, origin)
     )
   }

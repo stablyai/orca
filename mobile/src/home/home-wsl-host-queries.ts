@@ -3,7 +3,9 @@ import {
   MOBILE_RELAY_HOST_ROWS_SERVER_DELTA_RUNTIME_CAPABILITY,
   MOBILE_RELAY_HOST_ROWS_TOO_LARGE_RUNTIME_CAPABILITY,
   MOBILE_RELAY_HOST_WORKTREE_DELTAS_RUNTIME_CAPABILITY
-} from '../../../src/shared/remote-runtime/relay/mobile-desktop-relay-contract'
+} from '#shared/remote-runtime/relay/mobile-desktop-relay-contract'
+import { THREAD_RECORDS_RUNTIME_CAPABILITY } from '#shared/remote-runtime/protocol/mobile-runtime-capabilities'
+import { noteRowSnoozes } from '../agents/threads/thread-snooze-deadlines'
 import type { NO_HOST_LIST_INPUT } from '../host-screen/catalog/host-list-queries'
 import { defineHostQuery } from '../query/host-query'
 import { ReadCrossedReconnectError } from '../query/host-query-errors'
@@ -15,6 +17,7 @@ import {
 import { relaysToServers } from '../worktree/execution-hosts/execution-host-scoped-rpc-client'
 import { relayHostsFeed } from '../worktree/execution-hosts/relay-hosts-feed'
 import { ServerRowSnapshots } from '../worktree/execution-hosts/server-workspaces'
+import { acceptedRowWrites } from '../worktree/catalog/accepted-row-writes'
 import {
   HOME_ROWS_TOO_LARGE,
   homeWslHosts,
@@ -23,7 +26,7 @@ import {
 } from './home-wsl-host-agents'
 
 // Same pace as the workspace list's poll; a busy agent's notices can arrive many times a second.
-export const HOME_WSL_REFRESH_FLOOR_MS = 3000
+const HOME_WSL_REFRESH_FLOOR_MS = 3000
 
 // Home's own snapshots (deltas only), so its single-host reads never prune the workspace list's.
 const homeWslRowSnapshots = new ServerRowSnapshots(true)
@@ -55,18 +58,24 @@ export const homeWslHostsQuery = defineHostQuery<typeof NO_HOST_LIST_INPUT, Home
     if (epoch !== hostConnectionEpoch(client)) {
       throw new ReadCrossedReconnectError()
     }
+    const relaysThreads = capabilities.includes(THREAD_RECORDS_RUNTIME_CAPABILITY)
     const ownInstallationId = status?.hostDescriptor?.installationId
     if (
       listed === null &&
       ownInstallationId &&
       previous?.stores.ownInstallationId === ownInstallationId
     ) {
-      return { ...previous, hasRoster: false }
+      return { ...previous, hasRoster: false, relaysThreads }
     }
     // Without an installation ID only this connection’s snapshot is safe. The feed clears it on disconnect.
     const available = listed ?? (!ownInstallationId ? feed?.getSnapshot() : null)
     if (!available) {
-      return { hasRoster: false, available: [], stores: { ownInstallationId, servers: [] } }
+      return {
+        hasRoster: false,
+        available: [],
+        stores: { ownInstallationId, servers: [] },
+        relaysThreads
+      }
     }
     // An older desktop re-reads a paired server's whole list per notice, or one too large for a reply,
     // so only its WSL hosts list.
@@ -80,6 +89,7 @@ export const homeWslHostsQuery = defineHostQuery<typeof NO_HOST_LIST_INPUT, Home
     return {
       hasRoster: allHosts != null,
       available: hosts,
+      relaysThreads,
       stores: {
         ownInstallationId,
         servers: allHosts?.map(({ hostId, installationId }) => ({ hostId, installationId })) ?? []
@@ -95,7 +105,8 @@ export const homeWslHostsQuery = defineHostQuery<typeof NO_HOST_LIST_INPUT, Home
 /** One WSL host's rows as a delta: read only after its notice, never again on focus alone. */
 export const homeWslHostRowsQuery = defineHostQuery<typeof NO_HOST_LIST_INPUT, HomeWslHostRows>({
   family: 'relayHosts.homeWslHostRows',
-  fetch: async (client, target) => {
+  fetch: async (client, target, _input, _previous, { hostId }) => {
+    const writesSeen = acceptedRowWrites()
     const rows = await homeWslRowSnapshots.readOne(client, target.exec)
     // The desktop answers this without reading the server; Home shows the server unavailable, not failed.
     if (rows === null && homeWslRowSnapshots.isTooLarge(client, target.exec)) {
@@ -105,7 +116,8 @@ export const homeWslHostRowsQuery = defineHostQuery<typeof NO_HOST_LIST_INPUT, H
     if (rows === null) {
       throw new Error('The WSL host’s rows could not be read.')
     }
-    return rows
+    noteRowSnoozes(hostId, target.exec, rows.worktrees)
+    return { ...rows, writesSeen }
   },
   // Fresh until its notice: one heard while Home was blurred marks it stale, so focus reads only then.
   staleTime: Infinity,

@@ -18,7 +18,7 @@ import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
 import { useLatestHandler } from '@/lib/use-latest-handler'
 import { useAppStore } from '@/store'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
-import { routeNativeChatHref } from '../../../../../../shared/native-chat/file-access/native-chat-href-routing'
+import { routeNativeChatHref } from '#shared/native-chat/file-access/native-chat-href-routing'
 import { resolveNativeChatFileLink } from '../../../native-chat/links/actions/native-chat-file-link'
 import type { NativeChatFileLinkContext } from '../../../native-chat/links/actions/native-chat-file-link-context'
 import { nativeChatPlainLinkClickBehavior } from '../../../native-chat/links/actions/native-chat-link-click-behavior'
@@ -85,7 +85,7 @@ function withLinkOpened(action: LinkAction, onLinkOpened: () => void): LinkActio
   }
 }
 
-export function withBotItemLinkActionOpened(
+function withBotItemLinkActionOpened(
   request: LinkActionRequest | null,
   onLinkOpened: (() => void) | null
 ): LinkActionRequest | null {
@@ -122,7 +122,7 @@ function isNativeAnchorNavigation(event: MouseEvent<HTMLElement>): boolean {
 
 /** Whether a click routed through `useNativeChatLinkClick` opened directly rather than opening the
  *  link-action chooser or doing nothing. `'defer'` lets a default `<a target="_blank">` navigate first. */
-export function botItemDirectLinkOpen(
+function botItemDirectLinkOpen(
   event: MouseEvent<HTMLElement>,
   href: string | undefined,
   fileLinkContext: NativeChatFileLinkContext | null

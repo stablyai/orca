@@ -1,5 +1,7 @@
 import React from 'react'
 import { cn } from '@/lib/class-names'
+import type { Tab } from '#shared/workspace-layout/tab-groups/tab-types'
+import { TabFace } from '../../threads/unified/TabFace'
 import { WorktreeTitleInlineRename } from '../identity/WorktreeTitleInlineRename'
 
 type WorktreeCardHoverIdentityHeaderProps = {
@@ -13,7 +15,21 @@ type WorktreeCardHoverIdentityHeaderProps = {
   onWorkspaceTitleEditingChange?: (editing: boolean) => void
 }
 
+/** The heading, under the tab's current name when the card stands for a tab. */
 export function WorktreeCardHoverIdentityHeader({
+  tab,
+  ...props
+}: WorktreeCardHoverIdentityHeaderProps & { tab?: Tab }): React.JSX.Element {
+  return tab ? (
+    <TabFace tab={tab}>
+      {({ title }) => <IdentityHeader {...props} workspaceTitle={title} />}
+    </TabFace>
+  ) : (
+    <IdentityHeader {...props} />
+  )
+}
+
+function IdentityHeader({
   branchName,
   workspaceTitle,
   identityNotes,

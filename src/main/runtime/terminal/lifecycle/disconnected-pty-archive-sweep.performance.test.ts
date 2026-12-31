@@ -31,14 +31,18 @@ it('keeps the 128 ordinary archive cap when a graph drops a sleeper without a PT
   try {
     const rows: AgentStatusIpcPayload[] = []
     const { runtime } = await createRuntime(db, { getAgentStatusSnapshotForPane: () => rows })
-    const handle = runtime.getTerminalHandleForPaneKey(PANE_KEY)
+    const handle = runtime.parts.records.getTerminalHandleForPaneKey(PANE_KEY)
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the sleep lookup only reads the pane, timestamp, and stopped PTY.
     rows.push({
       paneKey: PANE_KEY,
       receivedAt: 1,
       paneSleep: { ptyId: PTY_ID }
     } as AgentStatusIpcPayload)
-    const finishStop = runtime.intentionalPtyStops.mark(PTY_ID, 'reversible', 'mailbox-incarnation')
+    const finishStop = runtime.parts.records.intentionalPtyStops.mark(
+      PTY_ID,
+      'reversible',
+      'mailbox-incarnation'
+    )
     await runtime.parts.exits.onPtyExit(PTY_ID, 0, 'mailbox-incarnation', {
       providerExitObserved: true
     })
@@ -67,14 +71,14 @@ it('keeps the 128 ordinary archive cap when a graph drops a sleeper without a PT
     }
     function knownExited(id: string): boolean {
       let exited = false
-      runtime.subscribeToPtyExit(id, () => {
+      runtime.parts.ptyHost.subscribeToPtyExit(id, () => {
         exited = true
       })()
       return exited
     }
     expect([PTY_ID, ...ended].filter(knownExited)).toHaveLength(129)
 
-    runtime.setPtyController({
+    runtime.parts.ptyHost.setPtyController({
       write: () => true,
       kill: () => true,
       getForegroundProcess: async () => null,

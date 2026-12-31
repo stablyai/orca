@@ -4,11 +4,12 @@ import { createElement, Fragment, type ComponentProps } from 'react'
 import { act, create, type ReactTestRenderer } from 'react-test-renderer'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import type { HostRowSheets } from '../../host-screen/host-screen-view'
-import { mountFixture } from '../../test-support/rpc-recording/react-mounting/recorder-fixture-shape'
+import { mountFixture } from '../../test-support/mount-fixture'
+import { acceptedRowWrites } from '../../worktree/catalog/accepted-row-writes'
 import type { HostWorktreeInfo } from '../../worktree/catalog/home-worktree-info'
 import type { Worktree } from '../../worktree/workspace-list/workspace-list-types'
 import type { MobileHomeData } from '../use-mobile-home-data'
-import { useHomeWorkspaceSheets, withoutTakenRows } from './use-home-workspace-sheets'
+import { useHomeWorkspaceSheets, withRowEdits } from './use-home-workspace-sheets'
 
 type SheetsProps = ComponentProps<typeof HostRowSheets>
 type Page = {
@@ -68,8 +69,7 @@ const Home = () => {
   home = useHomeWorkspaceSheets(data, listShown, 0)
   return createElement(Fragment, null, ...home.sheets)
 }
-const listed = (hostId: string) =>
-  withoutTakenRows(infos[hostId], home.taken[hostId] ?? new Set()).rows
+const listed = (hostId: string) => withRowEdits(infos[hostId], home.edits[hostId] ?? new Map()).rows
 const redraw = () => act(async () => renderer?.update(createElement(Home)))
 // The sheets load with the first press.
 const swipeOnB = () =>
@@ -78,8 +78,17 @@ const swipeOnB = () =>
     await import('../../host-screen/host-screen-view')
     await new Promise((resolve) => setImmediate(resolve))
   })
-const deleteOnB = (isTaken: boolean) =>
-  act(() => page.mounted.get('b')?.onRowTaken('b', row, isTaken))
+const deleteOnB = (isTaken: boolean | 'deleted', deleted = row) =>
+  act(() => page.mounted.get('b')?.onRowTaken('b', deleted, isTaken))
+/** B's list lands, from a read that began after `seen` accepted deletes: all of them unless given. */
+const listOnB = (
+  rows: Worktree[],
+  seen = acceptedRowWrites(),
+  more?: Partial<HostWorktreeInfo>
+) => {
+  infos = { ...infos, b: { ...lists('b', rows), writesSeen: seen, ...more } }
+  act(() => renderer?.update(createElement(Home)))
+}
 
 beforeEach(() => {
   listShown = true
@@ -112,7 +121,68 @@ it('shows the row again when its delete fails', async () => {
   deleteOnB(false)
   expect(listed('b')).toEqual([row])
   // An empty entry would filter this computer's list on every later update.
-  expect(home.taken).toEqual({})
+  expect(home.edits).toEqual({})
+})
+
+it('shows a row again when its accepted delete fails before the next list', async () => {
+  await swipeOnB()
+  deleteOnB(true)
+  // A script may run for minutes; no list shows the row meanwhile.
+  listOnB([row])
+  expect(listed('b')).toEqual([])
+  const before = acceptedRowWrites()
+  deleteOnB('deleted')
+  listOnB([row], before)
+  expect(listed('b')).toEqual([])
+  listOnB([row])
+  expect(listed('b')).toEqual([row])
+  expect(home.edits).toEqual({})
+})
+
+it('keeps quick deletes hidden until a list read after them, though an earlier read was replaced', async () => {
+  const other = { ...row, worktreeId: 'repo-1::/w/other' }
+  await swipeOnB()
+  listOnB([row, other])
+  deleteOnB(true)
+  deleteOnB(true, other)
+  deleteOnB('deleted')
+  // The read for the first delete was replaced, so nothing new landed.
+  await redraw()
+  deleteOnB('deleted', other)
+  await redraw()
+  expect(listed('b')).toEqual([])
+  // The first is gone; the second failed.
+  listOnB([other])
+  expect(listed('b')).toEqual([other])
+})
+
+it('keeps a deleted row hidden through a failed read, and lets the next good one decide', async () => {
+  await swipeOnB()
+  const before = acceptedRowWrites()
+  deleteOnB(true)
+  deleteOnB('deleted')
+  // A failed read keeps the last list.
+  listOnB([row], before, { catalogUnavailable: true, staleCounts: true })
+  expect(listed('b')).toEqual([])
+  listOnB([row])
+  expect(listed('b')).toEqual([row])
+})
+
+it('frees a WSL row by its own list, not by the computer’s', async () => {
+  const wslRow = { ...row, hostId: 'runtime:wsl' as const }
+  const wsl = (writesSeen: number) => ({
+    wslWorkspaces: [{ hostId: wslRow.hostId, writesSeen, rows: [wslRow] }]
+  })
+  const wslListed = () => withRowEdits(infos.b, home.edits.b ?? new Map()).wslWorkspaces?.[0]?.rows
+  await swipeOnB()
+  const before = acceptedRowWrites()
+  listOnB([], before, wsl(before))
+  deleteOnB(true, wslRow)
+  deleteOnB('deleted', wslRow)
+  listOnB([], acceptedRowWrites(), wsl(before))
+  expect(wslListed()).toEqual([])
+  listOnB([], acceptedRowWrites(), wsl(acceptedRowWrites()))
+  expect(wslListed()).toEqual([wslRow])
 })
 
 it('stops hiding a row once its computer no longer lists it', async () => {

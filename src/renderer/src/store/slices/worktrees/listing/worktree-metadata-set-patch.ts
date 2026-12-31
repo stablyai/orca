@@ -1,11 +1,11 @@
 import {
   parseExecutionHostId,
   toRuntimeExecutionHostId
-} from '../../../../../../shared/execution-host/execution-host'
-import type { Worktree } from '../../../../../../shared/worktree/types'
-import type { WorkspaceMetadataSet } from '../../../../../../shared/worktree/metadata/workspace-metadata-set'
-import { getWorkspaceAttachments } from '../../../../../../shared/workspace-attachments/workspace-attachments'
-import { getWorkspaceReferenceIdentity } from '../../../../../../shared/workspace-attachments/workspace-reference-identity'
+} from '#shared/execution-host/execution-host'
+import type { Worktree } from '#shared/worktree/types'
+import type { WorkspaceMetadataSet } from '#shared/worktree/metadata/workspace-metadata-set'
+import { getWorkspaceAttachments } from '#shared/workspace-attachments/workspace-attachments'
+import { getWorkspaceReferenceIdentity } from '#shared/workspace-attachments/workspace-reference-identity'
 import type { AppState } from '../../../types'
 import { worktreeHostMatchOptions, worktreeMatchesHost } from './worktree-host-ownership'
 import { selectWorktreesByRepo } from '../../../workspaces/catalog/workspace-record-fields'
@@ -33,11 +33,7 @@ function rowMatcher(
     (sshHost ? row.hostId === sshHost : parseExecutionHostId(row.hostId ?? null)?.kind !== 'ssh')
 }
 
-/**
- * Fills a producer's addressed `workspaceMetadata` record into the row it names. The only producer
- * today saves issue titles, so only still-untitled links with the same identity take a title; the
- * record's links never replace the row's. `applied` is false when the row or link isn't listed yet.
- */
+// Fill pending names and missing issue titles without replacing local edits.
 export function patchWorktreeMetadataSet(
   state: AppState,
   set: WorkspaceMetadataSet,
@@ -51,32 +47,55 @@ export function patchWorktreeMetadataSet(
     }
   }
   const rows = selectWorktreesByRepo(state)[set.repoId]
-  const index = titles.size > 0 && rows ? rows.findIndex(rowMatcher(state, set, source)) : -1
+  const name = set.row.automaticName
+  const index =
+    (name || titles.size > 0) && rows ? rows.findIndex(rowMatcher(state, set, source)) : -1
   if (!rows || index === -1) {
-    return { patch: null, applied: titles.size === 0 }
+    return { patch: null, applied: !name && titles.size === 0 }
   }
+  const row = rows[index]
+  if (name && row.instanceId !== name.instanceId) {
+    return { patch: null, applied: true }
+  }
+  // A later title (a "-2" suffix) replaces only the automatic one still shown.
+  const rename =
+    name && (row.pendingFirstAgentMessageRename === true || row.displayName === name.replaces)
   const seen = new Set<string>()
   let filled = false
-  const linkedItems = getWorkspaceAttachments(rows[index]).map((item) => {
-    const identity = getWorkspaceReferenceIdentity(item)
-    const title = titles.get(identity)
-    if (!title) {
-      return item
-    }
-    seen.add(identity)
-    if (item.title?.trim()) {
-      return item
-    }
-    filled = true
-    return { ...item, title }
-  })
+  const linkedItems =
+    titles.size === 0
+      ? row.linkedItems
+      : getWorkspaceAttachments(row).map((item) => {
+          const identity = getWorkspaceReferenceIdentity(item)
+          const title = titles.get(identity)
+          if (!title) {
+            return item
+          }
+          seen.add(identity)
+          if (item.title?.trim()) {
+            return item
+          }
+          filled = true
+          return { ...item, title }
+        })
   // Every titled link must be listed here; one that isn't needs a listing that includes it.
   const applied = seen.size === titles.size
-  if (!filled) {
+  if (!filled && !rename) {
     return { patch: null, applied }
   }
   const next = rows.slice()
-  next[index] = { ...rows[index], linkedItems }
+  next[index] = {
+    ...row,
+    ...(filled ? { linkedItems } : {}),
+    ...(rename
+      ? {
+          displayName: name.displayName,
+          displayNameMode: 'fixed',
+          pendingFirstAgentMessageRename: false,
+          firstAgentMessageRenameError: null
+        }
+      : {})
+  }
   return {
     patch: {
       worktreesByRepo: replaceRecordEntries(selectWorktreesByRepo(state), [[set.repoId, next]])

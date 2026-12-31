@@ -21,7 +21,9 @@ export async function deliverLocalMessage(
         text: input.prompt,
         asker: input.asker,
         reply: input.reply,
-        ...(input.images?.length ? { images: input.images } : {})
+        ...(input.images?.length ? { images: input.images } : {}),
+        ...(input.sentBefore ? { sentBefore: input.sentBefore } : {}),
+        ...(input.notAnAnswer ? { notAnAnswer: true as const } : {})
       }
       const sent = await seam.send(host, key, id, message, prepare)
       if (sent.outcome !== 'refused' || sent.reason !== 'chat_gone') {

@@ -8,7 +8,10 @@ import { BottomDrawerModalHost } from '../components/bottom-drawer/bottom-drawer
 import { ConfirmModal } from '../components/sheets/ConfirmModal'
 import { OrcaHookTrustDrawer } from '../components/hook-trust/OrcaHookTrustDrawer'
 import { NewWorktreeModalController } from '../new-workspace/creation/modal/NewWorktreeModalController'
-import { hostNewWorktreeSessionRoute } from '../host-new-worktree-session-route'
+import {
+  hostNewWorktreeSessionRoute,
+  startedThreadSessionRoute
+} from '../host-new-worktree-session-route'
 import type { Worktree } from '../worktree/workspace-list/workspace-list-types'
 import { WorkspaceOptionsSheet } from './workspace-options/workspace-options-sheet'
 import { HostNewBotSheet } from './host-new-bot-sheet'
@@ -27,7 +30,6 @@ import { useMobileColors } from '../theme/use-mobile-color-scheme'
 import { useRepoLookById } from './catalog/host-repo-looks'
 import { HostUpdateToast } from '../host-update-notice/HostUpdateNotice'
 import { isRemoteExecutionHostId } from '../../../src/shared/execution-host/execution-host'
-import { useSafeAreaInsets } from 'react-native-safe-area-context'
 
 // The sheet's one muted line: the project, then the branch when the name doesn't already say it.
 function workspaceSubjectLine(row: Worktree, computer: string | undefined): string {
@@ -38,10 +40,12 @@ function workspaceSubjectLine(row: Worktree, computer: string | undefined): stri
 
 export function HostScreenOverlays({
   controller,
+  bottomBarHeight,
   computer,
   confirmOnly = false
 }: {
   controller: HostScreenController
+  bottomBarHeight: number
   /** Named by a list that mixes computers. */
   computer?: string
   /** The confirm opened by itself, so Cancel has no menu to go back to. */
@@ -49,7 +53,6 @@ export function HostScreenOverlays({
 }) {
   const colors = useMobileColors()
   const t = useMobileTranslation()
-  const insets = useSafeAreaInsets()
   // A workspace on a server the computer reaches: its refusal names that server.
   const deleteHostId = controller.actions.deleteFailure?.item.hostId
   const failedDeleteName =
@@ -165,6 +168,7 @@ export function HostScreenOverlays({
             handToBot.sheet(actionTarget, closeActionSheet)
           ) : handOffChoices ? (
             <ActionSheetContent
+              key="handOff"
               title={t('hostScreen.hostScreenOverlays.handOff', 'Hand off')}
               actions={handOffChoices.map((choice) => ({
                 ...choice,
@@ -252,7 +256,7 @@ export function HostScreenOverlays({
         visible={!controller.hidden && actions.deleteFailure?.hostUpdate === true}
         {...(deleteServerName ? { serverName: deleteServerName } : {})}
         onDismiss={actions.dismissDeleteFailure}
-        bottomInset={insets.bottom}
+        bottomInset={bottomBarHeight}
         {...(hostId ? { hostId } : {})}
       />
 
@@ -272,11 +276,12 @@ export function HostScreenOverlays({
 
       <NewWorktreeModalController
         visible={state.showNewWorktree}
+        closesOnSend
         client={client}
         hostCapabilities={hostCapabilities}
         hostId={hostId}
         hostLabelById={state.hostLabelById}
-        existingWorktrees={state.worktrees}
+        existingWorktrees={catalog.launcherWorktrees}
         // Use the platform opener: React Native Linking.openURL resolves without opening anything inside the shell’s WebView.
         openExternalUrl={openExternalLink}
         onCreated={(worktreeId, worktreeName, warning, executionHost) => {
@@ -288,6 +293,12 @@ export function HostScreenOverlays({
             )
           )
         }}
+        onThreadStarted={(thread, executionHost) =>
+          actions.navigateFromHostList(
+            workspaceRouteHref(startedThreadSessionRoute(hostId, thread), executionHost),
+            thread.paneKey !== undefined
+          )
+        }
         onClose={actions.closeNewWorktreeModal}
       />
     </>

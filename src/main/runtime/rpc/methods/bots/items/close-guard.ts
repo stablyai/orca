@@ -25,7 +25,7 @@ export async function checkBotItemCloseGuard(args: {
   if (force) {
     return {}
   }
-  const { botItems } = context.runtime
+  const { botItems } = context.runtime.parts.bots
   const rawLinks = await botItems.store().links(item.uid)
   if (rawLinks.length === 0) {
     return { checkedLinks: [] }

@@ -5,13 +5,10 @@ import {
   buildServeSimKeyboardFramesForCode,
   encodeServeSimKeyboardFrame,
   type ServeSimKeyboardFrame
-} from '../../shared/emulator/emulator-keyboard-frame'
-import {
-  unknownEmulatorKeyMessage,
-  type EmulatorKeyName
-} from '../../shared/emulator/emulator-key-name'
-import { runKeyedSerializedOperation } from '../../shared/concurrency/keyed-serialized-operations'
-import { psLocaleEnvironment } from '../../shared/process-observation/tables/ps-locale-environment'
+} from '#shared/emulator/emulator-keyboard-frame'
+import { unknownEmulatorKeyMessage, type EmulatorKeyName } from '#shared/emulator/emulator-key-name'
+import { runKeyedSerializedOperation } from '#shared/concurrency/keyed-serialized-operations'
+import { psLocaleEnvironment } from '#shared/process-observation/tables/ps-locale-environment'
 import { EmulatorError } from './emulator-errors'
 import { sendServeSimFrameSequence } from './emulator-gesture-sender'
 import { sensitiveInputBlockedWhileTyping, sensitiveTypingFailure } from './sensitive-text-input'

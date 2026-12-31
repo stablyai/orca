@@ -6,8 +6,8 @@ import {
   deleteCalendarEvent,
   respondToCalendarEvent,
   updateCalendarEvent
-} from '../../../../google/google-calendar-write'
-import { suggestCalendarTime } from '../../../../google/google-calendar-free-time'
+} from '../../../../google/calendar/google-calendar-write'
+import { suggestCalendarTime } from '../../../../google/calendar/google-calendar-free-time'
 import {
   modifyGmail,
   saveGmailDraft,

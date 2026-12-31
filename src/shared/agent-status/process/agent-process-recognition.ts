@@ -19,6 +19,7 @@ import {
 } from './agent-command-line-entrypoint'
 import { isFreshOmpLaunchCommand } from '../../agent-launch/startup/omp-fresh-launch'
 import { unwrapCodexStartupImageCommand } from '../../agent-launch/startup/codex-startup-image-command'
+import { isCustomCliAgentId, recognizeCustomCliProcess } from './custom-cli-process-registry'
 
 export type RecognizedAgentProcess = { agent: TerminalAgent; processName: string }
 
@@ -209,11 +210,32 @@ export function isAgentForegroundProcess(
   )
 }
 
+/** The same for an agent known only by name, which may be a custom CLI. */
+export function isNamedAgentForeground(
+  processName: string | null | undefined,
+  agent: string
+): boolean {
+  return isTuiAgent(agent)
+    ? isAgentForegroundProcess(processName, agent)
+    : recognizeCustomCliAgentProcess(processName)?.agent === agent
+}
+
 export function recognizeAgentProcess(
   processName: string | null | undefined
 ): RecognizedAgentProcess | null {
   const normalized = normalizeProcessName(processName)
   return recognizedAgentForProcess(normalized)
+}
+
+export function recognizeCustomCliAgentProcess(
+  processName: string | null | undefined
+): { agent: string; processName: string } | null {
+  const normalized = normalizeProcessName(processName)
+  if (!normalized) {
+    return null
+  }
+  const agent = recognizeCustomCliProcess(normalized)
+  return agent ? { agent, processName: normalized } : null
 }
 
 export function recognizeAgentProcessFromCommandLine(
@@ -304,8 +326,11 @@ export function isRecognizedAgentType(agentType: AgentType | null | undefined): 
   if (typeof agentType !== 'string') {
     return false
   }
+  const normalized = normalizeProcessName(agentType)
   return (
     AGENT_TYPE_IDS.has(agentType) ||
-    agentForNormalizedProcess(normalizeProcessName(agentType)) !== undefined
+    isCustomCliAgentId(agentType) ||
+    agentForNormalizedProcess(normalized) !== undefined ||
+    recognizeCustomCliProcess(normalized) !== null
   )
 }

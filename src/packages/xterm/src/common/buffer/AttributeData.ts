@@ -3,7 +3,7 @@
  * @license MIT
  */
 
-import { IColorRGB } from '../Types';
+import { IColorRGB, IOscLinkData } from '../Types';
 import { IAttributeData, IExtendedAttrs } from './Types';
 import { Attributes, FgFlags, BgFlags, UnderlineStyle, ExtFlags } from './Constants';
 
@@ -172,11 +172,14 @@ export class ExtendedAttrs implements IExtendedAttrs {
   }
 
   private _urlId: number = 0;
+  // Orca: a linked cell can outlive its line marker after scrolling or reflow.
+  public urlData?: IOscLinkData;
   public get urlId(): number {
     return this._urlId;
   }
   public set urlId(value: number) {
     this._urlId = value;
+    this.urlData = undefined;
   }
 
   public get underlineVariantOffset(): number {
@@ -200,7 +203,9 @@ export class ExtendedAttrs implements IExtendedAttrs {
   }
 
   public clone(): IExtendedAttrs {
-    return new ExtendedAttrs(this._ext, this._urlId);
+    const copy = new ExtendedAttrs(this._ext, this._urlId);
+    copy.urlData = this.urlData;
+    return copy;
   }
 
   /**

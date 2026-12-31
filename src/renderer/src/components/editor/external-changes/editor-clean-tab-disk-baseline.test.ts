@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { expect, it } from 'vitest'
 import { useAppStore } from '@/store/index'
-import { getDiskBaselineSignature } from '../../../../../shared/file-write/disk-baseline-signature'
+import { getDiskBaselineSignature } from '#shared/file-write/disk-baseline-signature'
 import { stampCleanTabDiskBaseline } from './editor-clean-tab-disk-baseline'
 
 it('keeps a trailing-whitespace draft of a mixed-ending Markdown file across a reload', () => {

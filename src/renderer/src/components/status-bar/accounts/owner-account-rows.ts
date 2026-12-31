@@ -1,7 +1,7 @@
 import type {
   InactiveAccountUsage,
   RateLimitRuntimeTarget
-} from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
+} from '#shared/agent-usage/rate-limits/rate-limit-types'
 import {
   getProviderAccountsOwnerKey,
   type ProviderAccountsSnapshot

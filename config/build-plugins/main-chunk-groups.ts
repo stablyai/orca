@@ -24,7 +24,7 @@ import {
   LIGHTWEIGHT_WORKER_ENTRY_NAMES,
   MAIN_CHUNK_TIERS,
   MAIN_LAZY_DOMAIN_RULES,
-  type ModuleInfoLookup,
+  type MainChunkModule,
   normalizeModulePath,
   PACKED_BACKEND_LAZY_CHUNK_PREFIX,
   PACKED_BACKEND_LAZY_DOMAIN_CHUNKS,
@@ -57,14 +57,14 @@ export {
   ZOD_LIGHT_WORKER_ENTRY_NAMES
 }
 
-// +4 for the daemon/session-scanner/workers-zod/workers `-desktop` halves that keep worker-only code off idle boot, +1 daemon-emulation, +1 worker-login-shell.
+// +4 for the daemon/session-scanner/workers-zod/workers `-desktop` halves that keep worker-only code off idle boot, +1 daemon-emulation, +1 worker-login-shell, +1 worker-zodfree-shared, +1 worker-zodfree-lazy.
 export const MAX_UNPACKED_MAIN_CHUNKS = maxUnpackedMainChunks
 export const MAX_PRE_WHEN_READY_CHUNKS = 27
 // One packed catalog per non-English language. English uses caller fallbacks.
 const LAZY_CATALOG_COUNT = SUPPORTED_UI_LOCALES.filter((locale) => locale !== 'en').length
-// Allow packed lazy domain chunks (main-only + shared backend) alongside the fixed main chunks (+5 `-desktop` halves, +1 orchestration-db, +1 workspace cleanup runner, +1 daemon-emulation, +1 page parser).
+// Allow packed lazy domain chunks (main-only + shared backend) alongside the fixed main chunks (+5 `-desktop` halves, +1 orchestration-db, +1 workspace cleanup runner, +1 daemon-emulation, +1 page parser, +1 electron-backend-entry, +1 worker-zodfree-lazy).
 export const MAX_TOTAL_MAIN_CHUNKS =
-  59 + MAIN_LAZY_DOMAIN_RULES.length + PACKED_BACKEND_LAZY_DOMAIN_CHUNKS.length + LAZY_CATALOG_COUNT
+  61 + MAIN_LAZY_DOMAIN_RULES.length + PACKED_BACKEND_LAZY_DOMAIN_CHUNKS.length + LAZY_CATALOG_COUNT
 
 const UNPACKED_ENTRY_SET = new Set<string>(UNPACKED_MAIN_ENTRY_NAMES)
 const CLI_ENTRY_SET = new Set<string>(CLI_MAIN_ENTRY_NAMES)
@@ -92,13 +92,22 @@ export function createMainChunkGrouping(): MainChunkGrouping {
     name: 'orca-main-chunk-groups',
     buildEnd() {
       chunkNameByModuleId.clear()
-      const getModuleInfo: ModuleInfoLookup = (id) => this.getModuleInfo(id)
       const allModuleIds = [...this.getModuleIds()]
-
+      const modules = new Map<string, MainChunkModule>()
+      const getModuleInfo = (id: string): MainChunkModule | null =>
+        modules.get(id) ?? this.getModuleInfo(id)
+      const dynamicRoots: string[] = []
       const entryIdByName = new Map<string, string>()
+      // Reuse edges across traversals without retaining Rolldown's source text.
       for (const id of allModuleIds) {
-        const info = getModuleInfo(id)
-        if (!info?.isEntry) {
+        const info = this.getModuleInfo(id)
+        if (!info) {
+          continue
+        }
+        const { isEntry, importedIds, dynamicallyImportedIds, importers } = info
+        modules.set(id, { isEntry, importedIds, dynamicallyImportedIds, importers })
+        dynamicRoots.push(...dynamicallyImportedIds)
+        if (!isEntry) {
           continue
         }
         const resolvedId = resolve(id)
@@ -124,19 +133,16 @@ export function createMainChunkGrouping(): MainChunkGrouping {
       const entryShareCount = new Map<string, number>()
       const nonDaemonIds = new Set<string>()
       for (const [name, entryId] of entryIdByName) {
+        // The Electron wrapper and backend-entry run together, never as separate consumers.
+        if (name === 'electron-backend-entry') {
+          continue
+        }
         const daemon = isDaemonHostEntry(name)
         for (const id of collectReachableModules([entryId], getModuleInfo, true)) {
           entryShareCount.set(id, (entryShareCount.get(id) ?? 0) + 1)
           if (!daemon) {
             nonDaemonIds.add(id)
           }
-        }
-      }
-      const dynamicRoots: string[] = []
-      for (const id of allModuleIds) {
-        const info = getModuleInfo(id)
-        if (info) {
-          dynamicRoots.push(...info.dynamicallyImportedIds)
         }
       }
       const dynamicReachableIds = collectReachableModules(dynamicRoots, getModuleInfo, true)
@@ -211,6 +217,7 @@ export function createMainChunkGrouping(): MainChunkGrouping {
         sttWorkerIds: reachableFor(STT_WORKER_ENTRY_NAMES),
         sessionScannerIds: reachableFor(SESSION_SCANNER_WORKER_ENTRY_NAMES),
         zodFreeWorkerIds: reachableFor(ZOD_FREE_WORKER_ENTRY_NAMES),
+        codexTrustWorkerIds: reachableFor(['codex-project-trust-worker-entry']),
         zodLightWorkerIds: reachableFor(ZOD_LIGHT_WORKER_ENTRY_NAMES),
         zodIsolatedWorkerIds: reachableFor(ZOD_ISOLATED_WORKER_ENTRY_NAMES),
         zodIsolatedStaticIds: collectReachableModules(

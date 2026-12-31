@@ -1,8 +1,8 @@
 import type {
   PairedE2EEAuthReply,
   PairedE2EEClientHandshake
-} from '../../../../../shared/remote-runtime/e2ee/paired-e2ee-client-handshake'
-import type { RuntimeRpcResponse } from '../../../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
+} from '#shared/remote-runtime/e2ee/paired-e2ee-client-handshake'
+import type { RuntimeRpcResponse } from '#shared/remote-runtime/rpc/runtime-rpc-envelope'
 import { resolveWebRuntimeAuthRejection } from '../security/web-runtime-auth-verdict'
 import {
   createWebRuntimeUnauthorizedError,
@@ -13,7 +13,7 @@ import {
   sealWebRuntimePlanAuth,
   type WebRuntimeConnectionState
 } from './web-runtime-connection-frame-router'
-import type { PairedRuntimeConnection } from '../../../../../shared/remote-runtime/pairing/paired-runtime-connection'
+import type { PairedRuntimeConnection } from '#shared/remote-runtime/pairing/paired-runtime-connection'
 import { WEB_PAIRED_E2EE_PRIMITIVES } from '../security/web-paired-e2ee-primitives'
 import {
   tokenOnlyCredentialSource,
@@ -24,7 +24,7 @@ import {
 } from '../security/web-runtime-credential-source'
 import { migrateWebRuntimeToDeviceKey } from '../security/web-runtime-device-key-migration'
 import { WebTokenFraming } from '../security/web-token-framing'
-import { pairedRuntimeConnectionToken } from '../../../../../shared/remote-runtime/pairing/paired-runtime-connection'
+import { pairedRuntimeConnectionToken } from '#shared/remote-runtime/pairing/paired-runtime-connection'
 
 const UNSUPPORTED_HELLO_CLOSE_CODE = 4001
 

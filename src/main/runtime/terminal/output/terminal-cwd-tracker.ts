@@ -13,7 +13,7 @@ import type { RuntimePtyWorktreeRecord } from '../records/runtime-terminal-state
 
 const findOsc7PrefixCarry = createTrailingMarkerPrefixFinder(OSC7_PREFIX)
 
-export type TerminalCwdTrackerHost = {
+type TerminalCwdTrackerHost = {
   getPty(ptyId: string): RuntimePtyWorktreeRecord | undefined
   getWslDistro(ptyId: string): string | undefined
 }

@@ -9,9 +9,10 @@ import {
   runtimeHostStatusEntry,
   type RuntimeStatuses
 } from '@/store/slices/runtime-status/views/runtime-status-owner'
-import { parseExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import { parseExecutionHostId } from '#shared/execution-host/execution-host'
 import { workspaceOwnerKeys } from './worktree-runtime-owner-state'
 import { getExecutionHostIdForWorktree } from './worktree-runtime-owner'
+import { runtimeEnvironmentIdForWorkspaceOwner } from './resolve-owner'
 import { worktreeOwnerRowsTokenOf } from './worktree-owner-rows-token'
 
 type OwnerInputs = Pick<AppState, (typeof workspaceOwnerKeys)[number]>
@@ -50,18 +51,34 @@ function ownerVersion(state: OwnerInputs): object {
   return version
 }
 
+/** An SSH workspace a paired server proxies runs on `ssh:`, yet still goes down with that server. */
+function runtimeOwnerEnvironmentIdOf(state: OwnerInputs, worktreeId: string): string | null {
+  const host = parseExecutionHostId(getExecutionHostIdForWorktree(state, worktreeId))
+  if (host?.kind === 'runtime') {
+    return host.environmentId
+  }
+  if (host?.kind !== 'ssh') {
+    return null
+  }
+  const owner = runtimeEnvironmentIdForWorkspaceOwner(state, {
+    workspaceId: worktreeId,
+    hostId: host.id
+  })
+  return owner.kind === 'resolved' ? owner.environmentId : null
+}
+
 function groupRuntimeWorkspaces(state: OwnerInputs, ids: readonly string[]) {
   const groups = new Map<string, HostGroup>()
   for (const id of ids) {
-    const host = parseExecutionHostId(getExecutionHostIdForWorktree(state, id))
-    if (host?.kind !== 'runtime') {
+    const environmentId = runtimeOwnerEnvironmentIdOf(state, id)
+    if (!environmentId) {
       continue
     }
-    const group = groups.get(host.environmentId)
+    const group = groups.get(environmentId)
     if (group) {
       group.ids.push(id)
     } else {
-      groups.set(host.environmentId, { ids: [id], down: false })
+      groups.set(environmentId, { ids: [id], down: false })
     }
   }
   return groups

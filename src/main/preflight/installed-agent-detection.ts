@@ -7,17 +7,16 @@ import {
   KNOWN_TUI_AGENT_DETECTION_COMMANDS,
   resolveDetectedTuiAgentIds,
   type TuiAgentDetectionCommand
-} from '../../shared/agent-launch/catalog/tui-agent-detection-commands'
+} from '#shared/agent-launch/catalog/tui-agent-detection-commands'
 import { hydrateShellPathForAgentDetection } from '../command-path/agent-detection-shell-path'
 import { getPreflightWslTarget, type PreflightRuntimeContext } from './preflight-runtime-target'
 import { detectAgentCommandsOnHost } from './agent-command-detection'
-import { normalizeDisabledTuiAgents } from '../../shared/agent-launch/catalog/tui-agent-selection'
-import type { TuiAgent } from '../../shared/agent-launch/catalog/tui-agent'
-import type { TuiAgentDetectionRuntime } from '../../shared/agent-launch/catalog/tui-agent-config-types'
-import { extractExecutableToken } from '../../shared/agent-launch/installation/managed-agent-command-token'
-import { isTuiAgent } from '../../shared/agent-launch/catalog/tui-agent-config'
+import { normalizeDisabledTuiAgents } from '#shared/agent-launch/catalog/tui-agent-selection'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
+import type { TuiAgentDetectionRuntime } from '#shared/agent-launch/catalog/tui-agent-config-types'
+import { extractExecutableToken } from '#shared/agent-launch/installation/managed-agent-command-token'
+import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
 import { readInstalledManagedAgents } from './managed-agent-detection'
-import { findBundledZcodeRuntime } from '../zcode/structured/launch/zcode-runtime-resolution'
 
 export type InstalledAgentDetectionOptions = {
   /** Agents disabled in Settings → Agents. Background callers skip probing them entirely. */
@@ -103,7 +102,7 @@ function overrideProbeCommands(
 export async function detectInstalledAgents(
   context?: PreflightRuntimeContext,
   options?: InstalledAgentDetectionOptions
-): Promise<string[]> {
+): Promise<TuiAgent[]> {
   const runtime = getPreflightWslTarget(context) ? 'wsl' : process.platform
   const commands = activeDetectionCommands(options)
   // Why: a CLI outside PATH (e.g. agy in a custom install dir) is reachable only through its override.
@@ -127,9 +126,6 @@ export async function detectInstalledAgents(
         detected.push(id)
       }
     }
-    if (enabled.has('zcode') && !detected.includes('zcode') && (await findBundledZcodeRuntime())) {
-      detected.push('zcode')
-    }
   }
   for (const [id, probe] of overrides) {
     if (
@@ -146,7 +142,7 @@ export async function detectInstalledAgents(
 export async function detectInstalledAgentsWithShellPathHydration(
   context?: PreflightRuntimeContext,
   options?: InstalledAgentDetectionOptions
-): Promise<string[]> {
+): Promise<TuiAgent[]> {
   await hydrateShellPathForAgentDetection(context)
   return detectInstalledAgents(context, options)
 }

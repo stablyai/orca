@@ -1,9 +1,9 @@
 import React from 'react'
 import { useAppStore } from '@/store'
 import { defineFixture } from '../../../../component-fixtures/component-fixture'
-import type { Worktree } from '../../../../../../shared/worktree/types'
-import { composeWorktreeHostIdentity } from '../../../../../../shared/worktree/host-qualified-identity'
-import { lineageChildRef } from '../../../../../../shared/sidebar-list/sections/row-builders'
+import type { Worktree } from '#shared/worktree/types'
+import { composeWorktreeHostIdentity } from '#shared/worktree/host-qualified-identity'
+import { lineageChildRef } from '#shared/sidebar-list/sections/row-builders'
 import * as rows from '../../worktree-list/rows/indentation'
 import {
   FIXTURE_REPO,
@@ -13,7 +13,7 @@ import {
   type WorkspaceSeed
 } from '../../worktree-card-slot-fixture-seeds'
 import WorktreeCard from './WorktreeCard'
-import type { HostedReviewInfo } from '../../../../../../shared/source-control/hosted-review/hosted-review-contracts'
+import type { HostedReviewInfo } from '#shared/source-control/hosted-review/hosted-review-contracts'
 import { getHostedReviewCacheKey } from '@/store/slices/hosted-review/hosted-review-cache-identity'
 import { getWorkspaceReferenceRequest } from '@/lib/workspace/references/workspace-reference-details'
 import { getWorktreeReviewCacheKeys } from '../review/worktree-card-pr-derivation'

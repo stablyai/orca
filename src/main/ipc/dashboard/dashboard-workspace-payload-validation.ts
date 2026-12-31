@@ -35,7 +35,7 @@ function isReview(value: unknown): boolean {
   )
 }
 
-export function isDashboardWorkspace(value: unknown): value is DashboardWorkspace {
+function isDashboardWorkspace(value: unknown): value is DashboardWorkspace {
   if (!value || typeof value !== 'object' || Array.isArray(value)) {
     return false
   }

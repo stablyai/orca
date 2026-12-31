@@ -5,7 +5,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '.
 import { Button } from '../../ui/button'
 import { SettingsRow } from '../form-controls/SettingsFormControls'
 import { exclusion, type useConsentFleet } from './agent-cli-consent-fleet'
-import type { AgentCliUpdateMode as Mode } from '../../../../../shared/updater/agent-cli-update-mode'
+import type { AgentCliUpdateMode as Mode } from '#shared/updater/automatic-update-mode'
 
 const modes: Mode[] = ['off', 'remind', 'auto']
 type Props = { fleet: ReturnType<typeof useConsentFleet>; labels: Record<Mode, string> }

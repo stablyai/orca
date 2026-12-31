@@ -55,7 +55,8 @@ const getAllOrchestrationPaneSearchEntries = createLocalizedCatalog(() => [
       ['auto.components.settings.orchestration.search.f278fd04db', 'codex'],
       ['auto.components.settings.orchestration.search.08c65b12a2', 'examples'],
       ['auto.components.settings.orchestration.search.c766a01978', 'handoff'],
-      ['auto.components.settings.orchestration.search.f5d39af41e', 'child agents']
+      ['auto.components.settings.orchestration.search.f5d39af41e', 'child agents'],
+      ['auto.components.settings.OrchestrationPane.07641b9768', 'Orchestration skill']
     ])
   },
   {
