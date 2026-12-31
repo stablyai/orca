@@ -206,14 +206,15 @@ export function saveJournalDomainOutlineCache(
     ...items.map((item) => item.itemId),
     ...submissions.map(agentJournalSubmissionKey)
   ])
-  // A message that moved out of the finished part is caught by its name on the next read.
+  // By name too: a message that moved after the read is no longer placed in the finished part.
   const touched =
     changes.some(({ removedItemIds }) => removedItemIds?.length) ||
     db
-      .prepare(`SELECT 1 FROM json_each(?) changed CROSS JOIN journal_items item
-      WHERE item.session_id=? AND item.epoch=? AND item.item_id=changed.value
-        AND item.sequence<=? LIMIT 1`)
-      .get(JSON.stringify(changed), ...prefix, cache.sequence)
+      .prepare(`SELECT 1 FROM json_each(?) changed LEFT JOIN journal_items item
+        ON item.session_id=? AND item.epoch=? AND item.item_id=changed.value
+      WHERE item.sequence<=?
+        OR changed.value IN (SELECT value FROM json_each(?,'$.names')) LIMIT 1`)
+      .get(JSON.stringify(changed), ...prefix, cache.sequence, cache.json)
   if (touched) {
     return false
   }

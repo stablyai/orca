@@ -136,6 +136,11 @@ it('reads an unchanged chat once and refuses a save that changed or fell behind 
 
     remove('q3', 't3', 'a3', 'q4', 't4', 'a4')
     expect(saveJournalDomainOutlineCache(db, newer)).toBe(false)
+
+    ask(5)
+    const beforeMove = read().cache!
+    say('q1', null, 'user')
+    expect(saveJournalDomainOutlineCache(db, beforeMove)).toBe(false)
   } finally {
     db.close()
   }
