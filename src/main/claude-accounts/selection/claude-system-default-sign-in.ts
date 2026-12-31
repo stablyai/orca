@@ -82,7 +82,7 @@ function authEnvSignature(
   return parts.join('\0')
 }
 
-async function readCachedCredentialsFile(
+export async function readCachedCredentialsFile(
   credentialsPath: string,
   signature: string
 ): Promise<ClaudeOAuthCredentialReadResult | null> {
@@ -144,7 +144,7 @@ async function hasSettingsOAuthToken(configDir: string): Promise<boolean> {
   })
 }
 
-async function defaultHasSecureStorageOverride(): Promise<boolean> {
+export async function hasSecureStorageOverride(): Promise<boolean> {
   const loginEnv = await resolveLoginShellEnvironment({ cachedOnly: true }).catch(() => null)
   return hasClaudeSecureStorageOverride(loginEnv) || hasClaudeSecureStorageOverride(process.env)
 }
@@ -170,7 +170,7 @@ export async function readClaudeSystemDefaultSignInIssue(
     ((activeOnly: boolean) =>
       agentModelCatalogStore.failures.latestNotSignedInAt('claude', 'system', activeOnly))
   const isNonSubscriptionAuth = deps.isNonSubscriptionAuth ?? defaultIsNonSubscriptionAuth
-  const hasSecureStorageOverride = deps.hasSecureStorageOverride ?? defaultHasSecureStorageOverride
+  const keepsLoginsElsewhere = deps.hasSecureStorageOverride ?? hasSecureStorageOverride
   const credentialsPath = join(configDir, '.credentials.json')
 
   if (platform === 'darwin') {
@@ -182,7 +182,7 @@ export async function readClaudeSystemDefaultSignInIssue(
     return systemDefaultEmail ? 'expired' : 'missing'
   }
 
-  if (await hasSecureStorageOverride()) {
+  if (await keepsLoginsElsewhere()) {
     return undefined
   }
 

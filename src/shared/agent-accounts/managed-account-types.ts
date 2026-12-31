@@ -136,6 +136,8 @@ export type ClaudeManagedAccount = {
   organizationName?: string | null
   /** Who Claude says this login is. Main process only: never part of a summary or window settings. */
   claudeUser?: { id: string; organizationUuid: string }
+  /** macOS only: when its Keychain login ends, unless Claude ran after `unlessRunAfter` and may have renewed it. */
+  loginEnds?: { at: number; unlessRunAfter: number }
   createdAt: number
   updatedAt: number
   lastAuthenticatedAt: number

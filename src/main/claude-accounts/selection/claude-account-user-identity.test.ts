@@ -7,6 +7,7 @@ import {
   readFileSync,
   rmSync,
   symlinkSync,
+  utimesSync,
   writeFileSync
 } from 'node:fs'
 import { tmpdir } from 'node:os'
@@ -32,6 +33,7 @@ import { ClaudeAccountService } from '../service'
 import type * as ClaudeAccountFolder from '../sign-in/claude-account-folder'
 import { claudeStateFile, isSameClaudeLogin } from '../sign-in/claude-account-folder'
 import type { ClaudeCommandConfig } from '../sign-in/claude-command-process'
+import { claudeLoginEndRecorder } from './claude-managed-login-end'
 
 vi.mock('../../macos-keychain/generic-password', async (importOriginal) => ({
   ...(await importOriginal<object>()),
@@ -71,6 +73,7 @@ afterEach(async () => {
     await cleanup()
   }
   vi.unstubAllEnvs()
+  vi.restoreAllMocks()
 })
 
 const writeLogin = (home: string, emailAddress: string, accountUuid?: string, org?: string) => {
@@ -210,6 +213,7 @@ function savedAccounts(rows: Partial<ClaudeManagedAccount>[], configDir?: string
   const login = vi.fn(async (_args: string[], _folder: ClaudeCommandConfig) => '')
   const router = new ClaudeProfileRouter({
     getSettings,
+    saveAccounts: (claudeManagedAccounts) => updateSettings({ claudeManagedAccounts }),
     dataRoot: root,
     userHome: root,
     env: { CLAUDE_CONFIG_DIR: configDir }
@@ -326,6 +330,56 @@ it('refuses to select a managed account whose access and refresh logins both exp
 
   await expect(service.selectAccount('0')).rejects.toThrow(/sign in/i)
   expect(settings().activeClaudeManagedAccountId).toBeNull()
+})
+
+it('lists a fully expired login as signed out until its file is renewed', async () => {
+  vi.spyOn(process, 'platform', 'get').mockReturnValue('linux')
+  const { service, home } = savedAccounts([{}])
+  // The second is the list a usage update pushes.
+  const needsSignIn = async () => [
+    (await service.listAccountsAsync()).accounts[0]?.needsSignIn,
+    (await service.withSystemDefaultSignInStatus(service.listAccounts())).accounts[0]?.needsSignIn
+  ]
+  writeExpiredLogin(home('0'), 'a@example.test')
+  expect(await needsSignIn()).toEqual([true, true])
+
+  writeLogin(home('0'), 'a@example.test')
+  expect(await needsSignIn()).toEqual([undefined, undefined])
+})
+
+it('never calls a macOS login expired once Claude may have renewed it', async () => {
+  vi.spyOn(process, 'platform', 'get').mockReturnValue('darwin')
+  const { service, home, router, settings, updateSettings } = savedAccounts([{}])
+  writeLogin(home('0'), 'a@example.test')
+  const start = Date.now()
+  const hour = 60 * 60_000
+  const login = {
+    token: 'access',
+    hasRefreshableCredentials: true,
+    accessTokenExpiresAt: start + hour,
+    refreshTokenExpiresAt: start + 2 * hour,
+    source: 'scoped-keychain'
+  } as const
+  const needsSignIn = async () => (await service.listAccountsAsync()).accounts[0]?.needsSignIn
+  await claudeLoginEndRecorder(router, '0')(login)
+  expect(await needsSignIn()).toBeUndefined()
+
+  vi.useFakeTimers({ toFake: ['Date'], now: start + 3 * hour })
+  cleanups.push(() => vi.useRealTimers())
+  expect(await needsSignIn()).toBe(true)
+
+  const ranAt = new Date(start + hour)
+  utimesSync(claudeStateFile(home('0')), ranAt, ranAt)
+  expect(await needsSignIn()).toBeUndefined()
+  await claudeLoginEndRecorder(router, '0')(login)
+  expect(await needsSignIn()).toBe(true)
+
+  // A read of the old login that ends after a new sign-in must not mark the new one.
+  const late = claudeLoginEndRecorder(router, '0')
+  const [{ loginEnds: _old, ...signedIn }] = settings().claudeManagedAccounts
+  updateSettings({ claudeManagedAccounts: [signedIn] })
+  await late(login)
+  expect(await needsSignIn()).toBeUndefined()
 })
 
 it('writes nothing on listing and never hands the user ID to a list or a window', () => {
