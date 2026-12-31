@@ -16,7 +16,7 @@ export type CodexHookTrustGrantRequest = {
   managedCommand: string
 }
 
-export type CodexGrantedHookTrust = {
+type CodexGrantedHookTrust = {
   /** Trust key exactly as Codex reported it. */
   key: string
   normalizedKey: string
