@@ -32,6 +32,30 @@ const A4_HEIGHT_IN = 11.69
 const PAGE_MARGIN_IN = 0.75
 const PDF_MAX_PAGE_HEIGHT_IN = 200
 
+// Printing shrinks an overflowing document only so far, then drops what is still past the page edge.
+const FIT_WIDE_TABLES_SCRIPT = `
+(() => {
+  const tables = Array.from(document.querySelectorAll('table')).filter(
+    (table) => !table.parentElement.closest('table')
+  )
+  if (tables.length === 0) return
+  document.body.style.width = '${A4_WIDTH_IN - 2 * PAGE_MARGIN_IN}in'
+  const wide = tables
+    .map((table) => {
+      const { paddingLeft, paddingRight } = getComputedStyle(table.parentElement)
+      const room = table.parentElement.clientWidth - parseFloat(paddingLeft) - parseFloat(paddingRight)
+      return { table, room, width: table.getBoundingClientRect().width }
+    })
+    .filter(({ room, width }) => width > room + 1)
+  document.body.style.width = ''
+  wide.forEach(({ table, room, width }) => {
+    table.style.width = width + 'px'
+    // Two pixels keep the outer border, which does not scale, on the page.
+    table.style.zoom = String((room - 2) / width)
+  })
+})()
+`
+
 // Shrinking a diagram taller than A4 makes its labels unreadable and splitting it cuts through nodes, so its page grows instead.
 const SIZE_PAGES_FOR_TALL_DIAGRAMS_SCRIPT = `
 (() => {
@@ -162,6 +186,9 @@ export async function htmlToPdf(html: string, signal?: AbortSignal): Promise<Buf
         await Promise.all([win.loadFile(tempPath), loadPromise])
         signal?.throwIfAborted()
         await win.webContents.mainFrame.executeJavaScript(WAIT_FOR_IMAGES_SCRIPT, true)
+        signal?.throwIfAborted()
+        // Runs first: a scaled table changes the heights the diagram pages are measured from.
+        await win.webContents.mainFrame.executeJavaScript(FIT_WIDE_TABLES_SCRIPT, true)
         signal?.throwIfAborted()
         await win.webContents.mainFrame.executeJavaScript(SIZE_PAGES_FOR_TALL_DIAGRAMS_SCRIPT, true)
         signal?.throwIfAborted()
