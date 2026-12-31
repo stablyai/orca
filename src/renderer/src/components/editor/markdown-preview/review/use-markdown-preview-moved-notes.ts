@@ -2,37 +2,71 @@ import { useLayoutEffect, useState, type RefObject } from 'react'
 import type { DiffComment } from '#shared/file-review/diff-comment-types'
 
 type PreviewBlock = { element: HTMLElement; startLine: number; endLine: number }
-type BlockText = { original: string; text: string; wordEdges?: Set<number> }
+type BlockText = { original: string; text: string; wordEdges?: Uint8Array }
 
 const NOTHING_MOVED: ReadonlyMap<string, number> = new Map()
+
+// Scripts written without spaces, with their long-vowel and voicing marks: a quote can start or end at any letter.
+const UNSPACED = String.raw`[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Thai}\p{Script=Lao}\p{Script=Khmer}\p{Script=Myanmar}\u30fc\uff70\uff9e\uff9f\u3099\u309a]`
+const WORD_OR_MARK = new RegExp(
+  String.raw`${UNSPACED}|(?:(?!${UNSPACED})[\p{L}\p{M}\p{N}_])+|\S`,
+  'gu'
+)
 
 /** Quotes and rendered blocks put different spaces between cells, links and lines. */
 function withoutSpaces(text: string): string {
   return text.replace(/\s+/g, '')
 }
 
-/** Places in the text without spaces that are not inside a word. */
-function readWordEdges(original: string): Set<number> {
+/** Marks the places in the text without spaces that are not inside a word. */
+function readWordEdges({ original, text }: BlockText): Uint8Array {
   let end = 0
-  const edges = new Set([end])
-  for (const [token] of original.matchAll(/[\p{L}\p{M}\p{N}_]+|\S/gu)) {
+  const edges = new Uint8Array(text.length + 1)
+  edges[end] = 1
+  for (const [token] of original.matchAll(WORD_OR_MARK)) {
     end += token.length
-    edges.add(end)
+    edges[end] = 1
   }
   return edges
 }
 
-/** Finds the quote with any spacing, but not "Cart" in "Cartoon". */
-function hasWholeWords(block: BlockText, quote: string): boolean {
-  let start = block.text.indexOf(quote)
-  if (start === -1) {
+/** Knuth-Morris-Pratt: `includes` and a search restarted per match can take seconds on a long repetitive quote. */
+function hasQuote(
+  text: string,
+  quote: string,
+  accepts: (start: number, end: number) => boolean = () => true
+): boolean {
+  // Most blocks do not even have its first characters, which the native search finds out fastest.
+  if (!text.includes(quote.slice(0, 32))) {
     return false
   }
-  const edges = (block.wordEdges ??= readWordEdges(block.original))
-  while (start !== -1 && !(edges.has(start) && edges.has(start + quote.length))) {
-    start = block.text.indexOf(quote, start + 1)
+  const fallback = new Int32Array(quote.length)
+  const extendMatch = (length: number, unit: string): number => {
+    let matched = length
+    while (matched > 0 && quote[matched] !== unit) {
+      matched = fallback[matched - 1]
+    }
+    return quote[matched] === unit ? matched + 1 : 0
   }
-  return start !== -1
+  for (let index = 1; index < quote.length; index++) {
+    fallback[index] = extendMatch(fallback[index - 1], quote[index])
+  }
+  let matched = 0
+  for (let end = 1; end <= text.length; end++) {
+    matched = extendMatch(matched, text[end - 1])
+    if (matched === quote.length && accepts(end - matched, end)) {
+      return true
+    }
+  }
+  return false
+}
+
+/** Finds the quote with any spacing, but not "Cart" in "Cartoon". */
+function hasWholeWords(block: BlockText, quote: string): boolean {
+  return hasQuote(block.text, quote, (start, end) => {
+    const edges = (block.wordEdges ??= readWordEdges(block))
+    return edges[start] === 1 && edges[end] === 1
+  })
 }
 
 /** A note quotes the rendered text or the Markdown source, so a block is read as both. */
@@ -85,7 +119,7 @@ export function useMarkdownPreviewMovedNotes(
         const quote = withoutSpaces(selectedText ?? '')
         const saved = sourceLines.slice((firstLine ?? lineNumber) - 1, lineNumber).join('')
         // A parent list item, front matter and others have no block of their own.
-        if (!quote || withoutSpaces(saved).includes(quote)) {
+        if (!quote || hasQuote(withoutSpaces(saved), quote)) {
           continue
         }
         const textsOf = (block: PreviewBlock): BlockText[] => {
@@ -97,7 +131,7 @@ export function useMarkdownPreviewMovedNotes(
           startLine <= lineNumber && lineNumber <= endLine
         if (
           !blocks.some(
-            (block) => isAtLine(block) && textsOf(block).some(({ text }) => text.includes(quote))
+            (block) => isAtLine(block) && textsOf(block).some(({ text }) => hasQuote(text, quote))
           )
         ) {
           const found = blocks.filter((block) =>
