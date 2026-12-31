@@ -292,7 +292,11 @@ async function finishBotDeletion(
     discardUnsavedDrafts: true,
     allowBotHome: true
   })
-  await deleteBotChats(runtime, await readBotChats(runtime, bot))
+  // Its folder may be gone by now, so no longer "nothing was deleted".
+  const chats = await readBotChats(runtime, bot).catch(() => {
+    throw new BotFailureError('deleteUnfinished')
+  })
+  await deleteBotChats(runtime, chats)
   return deleteBotRecord({ botId: bot.id }, runtime, { sessionIds, tools })
 }
 
