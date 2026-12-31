@@ -258,7 +258,6 @@ describe('a message still being prepared for the agent', () => {
         sessionId!,
         { kind: 'state' }
       )
-      expect(state.commandAdmission.handoverOwesSend).toBe(true)
       const crashed = end === 'a crash'
       await (crashed
         ? rig.crashRestartHostFromDisk()
@@ -270,6 +269,7 @@ describe('a message still being prepared for the agent', () => {
           }))
       prepared.resolve()
       await tried.promise
+      expect(state.commandAdmission.handoverOwesSend).toBe(true)
       expect(await rig.drafts()).toHaveLength(crashed ? 1 : 0)
       expect(written).not.toHaveBeenCalled()
       expect((await rig.submission(id))?.dispatchState).toBe('rejected')
