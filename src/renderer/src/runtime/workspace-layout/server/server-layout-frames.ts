@@ -91,6 +91,8 @@ function openServerFrames(
   const owns = (key: string): boolean => draws(store.getState())(key)
   /** The mirror stays out of these: what the frames draw, and held ones whose hand-over is unanswered. */
   let held = inherited
+  /** The held ones the frames do not draw. */
+  let undrawn = [...inherited]
   /** What the frames draw. Empty until the first snapshot: tabs opened since are handed over first. */
   let gated: ReadonlySet<string> = new Set()
   /** From the stream's snapshot until it stops: only then do its frames draw. */
@@ -105,7 +107,8 @@ function openServerFrames(
   /** Gates `keys`; a workspace leaving the gate that is still this server's returns to the mirror.
    *  `serverRemoved`: a live stream's frame took unlisted ones away, so they have nothing to return. */
   const gate = (keys: ReadonlySet<string>, serverRemoved = false, releasePure = false): void => {
-    const nextHeld = new Set([...keys, ...[...held].filter(handover.isWaiting)])
+    undrawn = [...held].filter((k) => !keys.has(k) && handover.isWaiting(k))
+    const nextHeld = undrawn.length > 0 ? new Set([...keys, ...undrawn]) : keys
     const listed = serverRemoved ? new Set(translator.keys()) : null
     const returned = [...held].filter(
       (k) => !nextHeld.has(k) && owns(k) && (!listed || listed.has(k))
@@ -142,7 +145,8 @@ function openServerFrames(
       (key) => handover.admits(key)
     )
     const { keys, added } = selectForFrame(listed, serverRemoved)
-    if (added.length > 0 || keys.size !== gated.size || keys.size !== held.size) {
+    const released = undrawn.some((key) => !handover.isWaiting(key))
+    if (added.length > 0 || keys.size !== gated.size || released) {
       gate(keys, serverRemoved)
     } else if (live || serverRemoved) {
       syncPureClientMirrorGate(environmentId, true)

@@ -39,8 +39,15 @@ function previewTabIdsOf(s: AppState, fileId: string): string[] {
 
 /** An edit or save no server frame answers makes the file's tabs this window's own, kept ones. */
 function keepEditedTabsHere(s: AppState, fileId: string): AppState['unifiedTabsByWorktree'] {
+  const { tabIdsByEntityId, tabById, workspacesByEntityId } = editorPlacementIndex(
+    s.unifiedTabsByWorktree
+  )
+  const flagged = [...(tabIdsByEntityId.get(fileId) ?? [])].some(
+    (id) => tabById.get(id)?.isPreview || tabById.get(id)?.serverEntityId
+  )
   const replacements: [string, Tab[]][] = []
-  for (const [worktreeId, tabs] of Object.entries(s.unifiedTabsByWorktree ?? {})) {
+  for (const worktreeId of (flagged && workspacesByEntityId.get(fileId)) || []) {
+    const tabs = s.unifiedTabsByWorktree[worktreeId] ?? []
     let bucketChanged = false
     const nextTabs = tabs.map((tab) => {
       if (

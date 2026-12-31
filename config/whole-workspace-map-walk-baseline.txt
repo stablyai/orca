@@ -91,7 +91,6 @@
 1 src/renderer/src/store/slices/editor/hydration/hydrate-editor-session.ts
 1 src/renderer/src/store/slices/editor/hydration/restored-session-files.ts
 2 src/renderer/src/store/slices/editor/markdown/markdown-preview-actions.ts
-1 src/renderer/src/store/slices/editor/opening/open-file-mutations.ts
 1 src/renderer/src/store/slices/editor/tabs/editor-tab-close-through-layout-owner.ts
 1 src/renderer/src/store/slices/editor/tabs/editor-tab-layout-owner.ts
 1 src/renderer/src/store/slices/ssh/ssh-target-cleanup.ts
