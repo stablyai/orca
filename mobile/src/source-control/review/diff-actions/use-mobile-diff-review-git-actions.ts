@@ -1,5 +1,5 @@
 import { useCallback, type Dispatch, type SetStateAction } from 'react'
-import { GIT_WRITE_RPC_RESPONSE_TIMEOUT_MS } from '../../../../../src/shared/git/commands/git-write-rpc-timeout'
+import { GIT_WRITE_RPC_RESPONSE_TIMEOUT_MS } from '#shared/git/commands/git-write-rpc-timeout'
 import { translate } from '../../../i18n/mobile-i18n'
 import type { ConnectionState } from '../../../transport/connection/connection-state'
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'

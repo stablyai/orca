@@ -1,13 +1,13 @@
 import { useCallback, useEffect, useSyncExternalStore } from 'react'
 import * as z from 'zod'
-import { getAgentSessionOptionCatalog } from '../../../../../../src/shared/agent-session/options/agent-session-option-catalog'
-import type { CatalogModel } from '../../../../../../src/shared/agent-session/options/catalog-providers/agent-session-option-catalog-types'
-import { optionCatalogAgent } from '../../../../../../src/shared/agent-session/options/option-catalog-agent'
-import { structuralValuesEqual } from '../../../../../../src/shared/collections/structural-value-equality'
+import { getAgentSessionOptionCatalog } from '#shared/agent-session/options/agent-session-option-catalog'
+import type { CatalogModel } from '#shared/agent-session/options/catalog-providers/agent-session-option-catalog-types'
+import { optionCatalogAgent } from '#shared/agent-session/options/option-catalog-agent'
+import { structuralValuesEqual } from '#shared/collections/structural-value-equality'
 import {
   catalogModelsFromModelDiscovery,
   mergeDiscoveredCatalogModels
-} from '../../../../../../src/shared/native-chat/input/session-options/native-chat-discovered-catalog-models'
+} from '#shared/native-chat/input/session-options/native-chat-discovered-catalog-models'
 import { defineRpcOperation, runRpcOperation } from '../../../../transport/rpc/rpc-operation'
 
 type DiscoveryClient = Parameters<typeof runRpcOperation>[0]

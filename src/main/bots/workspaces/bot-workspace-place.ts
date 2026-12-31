@@ -24,7 +24,7 @@ import { getCanonicalUserDataPath } from '../../persistence/loading-store/user-d
 
 const REMOTE_BOT_HOME = '\0remote-bot-home'
 
-export type ResolvedWorkspaceBotOwner =
+type ResolvedWorkspaceBotOwner =
   | {
       kind: 'bot'
       installationId?: string
@@ -65,7 +65,7 @@ type BotOwnerRow = Pick<Worktree, 'id' | 'hostId' | 'instanceId' | 'botOwner'> &
   lineage?: { origin?: string } | null
 }
 
-export type BotOwnerWorkspaceInput = {
+type BotOwnerWorkspaceInput = {
   workspaceId: string
   executionHostId?: ExecutionHostId
   botOwner?: WorkspaceBotOwner

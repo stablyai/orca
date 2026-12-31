@@ -8,11 +8,11 @@ import { ListGroup, ListRow, SectionHeader } from '../../components/list/ListGro
 import { SettingsNote } from '../../settings/settings-screen-frame'
 import { HostUpdateNotice } from '../../host-update-notice/HostUpdateNotice'
 import { getQuickCommandAgentLabel } from './quick-commands'
-import { getTerminalQuickCommandBodySize } from '../../../../src/shared/terminal/quick-commands/terminal-quick-command-prompt-limit'
+import { getTerminalQuickCommandBodySize } from '#shared/terminal/quick-commands/terminal-quick-command-prompt-limit'
 import {
   MAX_QUICK_COMMAND_LABEL_LENGTH,
   MAX_QUICK_COMMAND_TERMINAL_TEXT_LENGTH
-} from '../../../../src/shared/terminal/quick-commands/terminal-quick-commands'
+} from '#shared/terminal/quick-commands/terminal-quick-commands'
 
 import { type QuickCommandDraft, isQuickCommandDraftPromptTooLong } from './quick-command-draft'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
@@ -107,8 +107,6 @@ export function QuickCommandEditorForm({
         value={draft.label}
         onChangeText={(label) => onChange({ label })}
         placeholder={t('session.quickCommandEditorForm.labelPlaceholder', 'Start dev server')}
-        autoCapitalize="none"
-        autoCorrect={false}
         maxLength={MAX_QUICK_COMMAND_LABEL_LENGTH}
       />
 

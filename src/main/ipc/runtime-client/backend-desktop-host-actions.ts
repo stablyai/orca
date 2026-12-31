@@ -1,21 +1,17 @@
+import {
+  setInstalledBunAotRuntimePath,
+  setBunAotHelpersHeld
+} from '#shared/runtime/desktop-bun-aot-runtime'
 import { readDesktopMetrics } from './backend-resource-view'
 import { BACKEND_EMULATOR_PUSHES } from '#shared/backend/backend-emulator-ipc-channels'
 import { retainBackendSshHolds } from '../../backend-desktop/backend-ssh-holds'
 import { BACKEND_SSH_HOST_SEND_CHANNELS } from '#shared/backend/backend-ssh-ipc-channels'
-import { app, BrowserWindow, powerMonitor, session, shell, webContents } from 'electron'
+import { app, BrowserWindow, session, shell, webContents } from 'electron'
 import { CODEX_PENDING_LOGIN_URL_CHANGED_CHANNEL } from '#shared/agent-accounts/codex/codex-auth-errors'
 import {
   RATE_LIMIT_UPDATE_CHANNEL,
   RATE_LIMIT_USAGE_UPDATE_CHANNEL
 } from '#shared/backend/backend-limits-ipc-channels'
-import {
-  BACKEND_RUNTIME_CONTROL_NOTIFY_METHOD,
-  BACKEND_SYSTEM_RESUME_NOTIFY_CHANNEL,
-  BACKEND_SYSTEM_UNLOCK_NOTIFY_CHANNEL,
-  BACKEND_SYSTEM_SUSPEND_NOTIFY_CHANNEL,
-  BACKEND_WSL_DISTRO_LAUNCHED_NOTIFY_CHANNEL,
-  BACKEND_WSL_WINDOW_FOCUSED_NOTIFY_CHANNEL
-} from '../../../shared/backend/backend-control-lane'
 import { BACKEND_FILESYSTEM_HOST_SEND_CHANNELS } from '../../../shared/backend/backend-filesystem-ipc-channels'
 import { BACKEND_NOTEBOOK_HOST_SEND_CHANNELS } from '../../../shared/backend/backend-notebook-ipc-channels'
 import { BACKEND_SKILLS_HOST_SEND_CHANNELS } from '#shared/backend/backend-skills-ipc-channels'
@@ -37,7 +33,6 @@ import { applySavedProxySettings } from '../../host/desktop-http-relay'
 import { electronPRRefreshRenderer } from '../../host/electron-pr-refresh-renderer'
 import { hasShownVisibleWindow } from '../../host/full-window-broadcast-port'
 import { isProxySessionPinnedOverride } from '../../network/proxy-settings'
-import { subscribeSystemPowerLifecycle } from '../../power/system-power-lifecycle'
 import { applyBackendTeamRules } from '../../startup/backend-team-capabilities'
 import { relaunchApp } from '../../startup/quit/app-relaunch'
 import { mainProcessState as state } from '../../startup/main-process-state'
@@ -56,14 +51,12 @@ import {
   sendToSenderWindow
 } from '../../window/app-window-routing'
 import { noteWslDistroMayHaveStopped } from '../../wsl/discovery/wsl-background-distro-gate'
-import { onWslDistroLaunchSignal } from '../../wsl/discovery/wsl-distro-launch-signal'
 import { openAccountSignInLink } from '../accounts/account-sign-in-link-opener'
 import {
   broadcastGitHubWorkItemMutation,
   parseGitHubWorkItemMutation
 } from '../source-control/github-work-item-mutation-events'
 import { routeAgentStatusHostSend } from './backend-agent-status-routing'
-import type { BackendRuntimeControlClient } from './backend-runtime-forwarding'
 
 export type DesktopWindowHostActionHandler = (
   action: BackendWindowHostAction,
@@ -128,82 +121,6 @@ export function setDesktopUiStateChangedHandler(
   handler: DesktopUiStateChangedHandler | null
 ): void {
   uiStateChangedHandler = handler
-}
-
-/** Windows only: forwards window focus and main-side WSL launch signals to the backend. */
-export function forwardWslSignalsToBackend(
-  backend: Pick<BackendRuntimeControlClient, 'callRuntimeControl'>,
-  isQuitting: () => boolean
-): () => void {
-  if (process.platform !== 'win32') {
-    return () => {}
-  }
-  const notify = (
-    channel:
-      | typeof BACKEND_WSL_WINDOW_FOCUSED_NOTIFY_CHANNEL
-      | typeof BACKEND_WSL_DISTRO_LAUNCHED_NOTIFY_CHANNEL,
-    args: unknown[]
-  ): void => {
-    if (isQuitting()) {
-      return
-    }
-    void backend
-      .callRuntimeControl(BACKEND_RUNTIME_CONTROL_NOTIFY_METHOD, {
-        channel,
-        senderId: 0,
-        args
-      })
-      .catch(() => {})
-  }
-  const onFocus = (): void => notify(BACKEND_WSL_WINDOW_FOCUSED_NOTIFY_CHANNEL, [])
-  app.on('browser-window-focus', onFocus)
-  const stopLaunch = onWslDistroLaunchSignal((distro) =>
-    notify(BACKEND_WSL_DISTRO_LAUNCHED_NOTIFY_CHANNEL, [distro])
-  )
-  return () => {
-    app.off('browser-window-focus', onFocus)
-    stopLaunch()
-  }
-}
-
-/** Forwards OS sleep and wake lifecycle transitions from Electron main to the desktop backend. */
-export function forwardSystemPowerSignalsToBackend(
-  backend: Pick<BackendRuntimeControlClient, 'callRuntimeControl'>,
-  isQuitting: () => boolean
-): () => void {
-  const notify = (
-    channel:
-      | typeof BACKEND_SYSTEM_SUSPEND_NOTIFY_CHANNEL
-      | typeof BACKEND_SYSTEM_UNLOCK_NOTIFY_CHANNEL
-      | typeof BACKEND_SYSTEM_RESUME_NOTIFY_CHANNEL
-  ): void => {
-    if (isQuitting()) {
-      return
-    }
-    void backend
-      .callRuntimeControl(BACKEND_RUNTIME_CONTROL_NOTIFY_METHOD, {
-        channel,
-        senderId: 0,
-        args: []
-      })
-      .catch(() => {})
-  }
-  let initialized = false
-  const unsubscribe = subscribeSystemPowerLifecycle({
-    onSuspend: () => notify(BACKEND_SYSTEM_SUSPEND_NOTIFY_CHANNEL),
-    onResume: () => {
-      if (initialized) {
-        notify(BACKEND_SYSTEM_RESUME_NOTIFY_CHANNEL)
-      }
-    }
-  })
-  initialized = true
-  const unlock = () => notify(BACKEND_SYSTEM_UNLOCK_NOTIFY_CHANNEL)
-  powerMonitor.on('unlock-screen', unlock)
-  return () => {
-    powerMonitor.off('unlock-screen', unlock)
-    unsubscribe()
-  }
 }
 
 // Electron keeps a successful registration across vetoes. Only registration is one-shot.
@@ -406,6 +323,11 @@ export async function handleDesktopHostAction(
     settingsSnapshotHandler?.(parsed.settings as unknown as Readonly<GlobalSettings>)
     return null
   }
+  if (parsed.op === 'bunAotRuntime') {
+    setBunAotHelpersHeld(parsed.held)
+    setInstalledBunAotRuntimePath(parsed.path)
+    return null
+  }
   if (parsed.op === 'profileSaveDelay') {
     reportProfileStateSaveDelay(parsed.delayed)
     return null
@@ -483,6 +405,7 @@ export function routeBackendHostSend(
     return
   }
   if (
+    parsed.channel === 'bun-aot-runtime:progress' ||
     parsed.channel === 'app:structuredAgentSessionsHeldChanged' ||
     isCatalogBroadcast(parsed.channel) ||
     BACKEND_SSH_HOST_SEND_CHANNELS.some((channel) => channel === parsed.channel)

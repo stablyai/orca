@@ -71,7 +71,7 @@ function pendingSubmissionInFlight(
 }
 
 /** Prefer a current running turn, then its unanswered send; exclude ended generations. */
-export function structuredAgentSessionWorkInFlight(
+function structuredAgentSessionWorkInFlight(
   items: readonly AgentJournalRenderItem[],
   submissions: readonly AgentJournalSubmission[],
   scope?: StructuredAgentSessionWorkScope

@@ -501,6 +501,8 @@ impl PlatformListener {
         &self,
         shutdown_flag: &AtomicBool,
     ) -> Result<Option<AcceptedConnection>, io::Error> {
+        // Before the handle is taken: a failure here must not leak it.
+        let event = OwnedEvent::new()?;
         let handle = {
             let mut guard = self
                 .pending_first
@@ -513,7 +515,6 @@ impl PlatformListener {
                     .map_err(|(_, msg)| io::Error::other(msg))?
             }
         };
-        let event = OwnedEvent::new()?;
         let mut ov = Overlapped {
             internal: 0,
             internal_high: 0,
@@ -559,14 +560,18 @@ impl PlatformListener {
                             connected = true;
                             break;
                         }
+                        // Before CloseHandle, which can overwrite the error code.
+                        let error = io::Error::last_os_error();
                         // SAFETY: close failed handle before returning error.
                         unsafe {
                             CloseHandle(handle);
                         }
-                        return Err(io::Error::last_os_error());
+                        return Err(error);
                     } else if wait == WAIT_OBJECT_0 + 1 {
                         continue;
                     } else {
+                        // Before the cleanup calls, which can overwrite the error code.
+                        let error = io::Error::last_os_error();
                         // SAFETY: cancel overlapped op before closing handle on wait failure.
                         unsafe {
                             CancelIoEx(handle, &mut ov);
@@ -574,7 +579,7 @@ impl PlatformListener {
                             GetOverlappedResult(handle, &mut ov, &mut dummy, 1);
                             CloseHandle(handle);
                         }
-                        return Err(io::Error::last_os_error());
+                        return Err(error);
                     }
                 }
             } else {
