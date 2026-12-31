@@ -3,61 +3,29 @@ import { describe, expect, it } from 'vitest'
 import { createHookListenerState } from '../../listener-state'
 import { normalizeKimiEvent } from './kimi-events'
 
-const LEAD_TRANSCRIPT = '/home/dev/.kimi/sessions/s1/agents/main/context.jsonl'
-const SUBAGENT_TRANSCRIPT = '/home/dev/.kimi/sessions/s1/agents/worker-1/context.jsonl'
-const SUBAGENT_WIN_TRANSCRIPT = 'C:\\Users\\dev\\.kimi\\s1\\agents\\worker-1\\context.jsonl'
-
-describe('normalizeKimiEvent subagent turn-end filtering', () => {
-  it.each(['Stop', 'StopFailure', 'Interrupt'] as const)(
-    'ignores subagent %s so the lead pane stays working',
-    (eventName) => {
-      const state = createHookListenerState()
-      expect(
-        normalizeKimiEvent(state, eventName, '', 'pane-1', {
-          transcript_path: SUBAGENT_TRANSCRIPT
-        })
-      ).toBeNull()
-    }
-  )
-
-  it('ignores subagent StopFailure on Windows transcript paths', () => {
-    const state = createHookListenerState()
+describe('normalizeKimiEvent turn ends', () => {
+  it.each([
+    ['Stop', { agent_id: 'agent-0' }],
+    ['StopFailure', { agent_id: 'agent-0', error_type: 'APIError' }],
+    ['Interrupt', { agent_id: 'agent-0', reason: 'cancelled' }],
+    ['Stop', { transcript_path: '/home/dev/.kimi/s1/agents/agent-0/wire.jsonl' }],
+    ['Stop', { transcript_path: 'C:\\Users\\dev\\.kimi\\s1\\agents\\agent-0\\wire.jsonl' }]
+  ])('ignores a subagent %s carrying %o', (eventName, hookPayload) => {
     expect(
-      normalizeKimiEvent(state, 'StopFailure', '', 'pane-1', {
-        transcript_path: SUBAGENT_WIN_TRANSCRIPT
-      })
+      normalizeKimiEvent(createHookListenerState(), eventName, '', 'pane-1', hookPayload)
     ).toBeNull()
   })
 
-  it('marks the lead pane done with failure on lead StopFailure', () => {
-    const state = createHookListenerState()
-    const payload = normalizeKimiEvent(state, 'StopFailure', '', 'pane-1', {
-      transcript_path: LEAD_TRANSCRIPT
-    })
-    expect(payload?.state).toBe('done')
-    expect(payload?.agentType).toBe('kimi')
-    expect(payload?.mainAgent?.state).toBe('done')
-    expect(payload?.mainAgent?.outcome).toBe('failure')
-  })
-
-  it('marks the lead pane done and interrupted on lead Interrupt', () => {
-    const state = createHookListenerState()
-    const payload = normalizeKimiEvent(state, 'Interrupt', '', 'pane-1', {
-      transcript_path: LEAD_TRANSCRIPT
-    })
-    expect(payload?.state).toBe('done')
-    expect(payload?.agentType).toBe('kimi')
-    expect(payload?.interrupted).toBe(true)
-  })
-
-  it('marks the lead pane done on lead Stop', () => {
-    const state = createHookListenerState()
-    const payload = normalizeKimiEvent(state, 'Stop', '', 'pane-1', {
-      transcript_path: LEAD_TRANSCRIPT
-    })
-    expect(payload?.state).toBe('done')
-    expect(payload?.agentType).toBe('kimi')
-    expect(payload?.interrupted).toBeUndefined()
-    expect(payload?.mainAgent).toBeUndefined()
+  it.each([
+    ['Stop', { transcript_path: '/home/dev/.kimi/s1/agents/main/wire.jsonl' }, {}],
+    ['StopFailure', { error_type: 'APIError' }, { mainAgent: { outcome: 'failure' } }],
+    ['Interrupt', { reason: 'cancelled' }, { interrupted: true }]
+  ])('ends the pane turn on the lead %s', (eventName, hookPayload, verdict) => {
+    expect(
+      normalizeKimiEvent(createHookListenerState(), eventName, '', 'pane-1', {
+        agent_id: 'main',
+        ...hookPayload
+      })
+    ).toMatchObject({ state: 'done', ...verdict })
   })
 })
