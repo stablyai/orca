@@ -13,15 +13,10 @@ import { structuredAgentSessionPermissionDescriptor as permDesc } from '#shared/
 import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import { resetStructuredAgentSessionStatusFeedsForTests as resetFeeds } from '@/runtime/native-chat/status/structured-agent-session-status-feed'
 import type { useNativeChatProvisionalLaunch } from './host-access/use-native-chat-provisional-launch'
-import { readNativeChatComposerDraft as readDraft } from '@/store/native-chat/drafts/native-chat-composer-draft-store'
+import * as draftApi from '@/store/native-chat/drafts/native-chat-composer-draft-store'
 import * as draftMem from '@/store/native-chat/drafts/native-chat-composer-draft-memory'
 import { nativeChatComposerDraftWriteSettled as writeSettled } from '@/store/native-chat/drafts/native-chat-composer-draft-persistence'
-import {
-  createMemoryNativeChatComposerDraftStorage as memStore,
-  parseStoredNativeChatComposerDraft as parseDraft,
-  setNativeChatComposerDraftStorageForTests as setStore,
-  type StoredNativeChatComposerDraft as StoredDraft
-} from '@/store/native-chat/drafts/native-chat-composer-draft-storage'
+import * as draftStore from '@/store/native-chat/drafts/native-chat-composer-draft-storage'
 import { hydrateNativeChatComposerDrafts as hydrateDrafts } from '@/store/native-chat/drafts/native-chat-composer-draft-load'
 import { clearNativeChatComposerDraftsForTests as clearDrafts } from '@/store/native-chat/drafts/native-chat-draft-reset'
 import { structuredAgentSessionDraftScopeKey as scopeOf } from '@/store/native-chat/drafts/native-chat-draft-scope'
@@ -36,20 +31,12 @@ type Sa = { agent: string; sessionId: string; target: RuntimeClientTarget }
 type Staged = Parameters<typeof useNativeChatHarnessSwitch>[0]['stagedTargetSelection']
 type SwCtrl = ReturnType<typeof useNativeChatHarnessSwitch>
 type OptState = ReturnType<typeof useStructuredAgentSessionOptionState>
-type Mocks = {
-  subs: Set<Listener>
-  opts: ReturnType<typeof vi.fn<() => Promise<OptRes>>>
-  setTarget: ReturnType<typeof vi.fn<() => Promise<{ ok: boolean }>>>
-  fence: Fence
-  opt: OptState | null
-}
-const mocks = vi.hoisted((): Mocks => ({
-  subs: new Set(),
-  opts: vi.fn(),
-  setTarget: vi.fn(() => Promise.resolve({ ok: true })),
-  fence: 4,
-  opt: null
-}))
+const mocks = vi.hoisted(() => {
+  const state: { fence: Fence; opt: OptState | null } = { fence: 4, opt: null }
+  const opts = vi.fn<() => Promise<OptRes>>()
+  const setTarget = vi.fn<() => Promise<{ ok: boolean }>>(() => Promise.resolve({ ok: true }))
+  return Object.assign(state, { subs: new Set<Listener>(), opts, setTarget })
+})
 const LOCAL: RuntimeClientTarget = { kind: 'local' }
 // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: controller only reads transportEnabled and launch.
 const LAUNCH = { transportEnabled: true } as ReturnType<typeof useNativeChatProvisionalLaunch>
@@ -90,16 +77,19 @@ const EDIT = { launchPermissionMode: 'accept-edits', runningPermissionMode: 'acc
 const CODEX = { agent: 'codex', options: { model: 'gpt-6.2-sol' } }
 const CODEX2 = { agent: 'codex', options: { model: 'gpt-6.3-astra' } }
 const AGY = { agent: 'antigravity' }
-const NONE = [undefined, { agent: 'claude' }, undefined]
-const KEPT = [CODEX, CODEX, 'codex']
+const [NONE, KEPT] = [
+  [undefined, { agent: 'claude' }, undefined],
+  [CODEX, CODEX, 'codex']
+]
 const BASE = { tabId: 't', agent: 'claude' as const, target: LOCAL, isVisible: true }
 const S0 = { workspaceId: 'w', agent: 'claude' as const, providerSwitchedAtFence: 0 }
 const S1 = { status: 'idle' as const, latestPrompt: '', updatedAt: 1 }
 const C0 = { ultracode: false, fastMode: false, interactionMode: 'default' as const }
 const push = (id: string, over: Partial<Sum> = {}, snap = false) => {
   const s: Sum = { ...S0, ...S1, sessionId: id, ...over }
-  const ev: Ev = snap ? { type: 'snapshot', sessions: [s] } : { type: 'status', session: s }
-  mocks.subs.forEach((l) => l.onEvent(ev))
+  mocks.subs.forEach((l) =>
+    l.onEvent(snap ? { type: 'snapshot', sessions: [s] } : { type: 'status', session: s })
+  )
 }
 const askOpts = (agent: string, pf: number, permissionMode = 'ask'): OptRes => {
   const current = { ...C0, permissionMode }
@@ -113,7 +103,7 @@ const mountSw = (id: string, f: Fence, s?: Staged, tf: Fence = 6) => {
   const initialProps: { f: Fence; s?: Staged; tf?: Fence } = { f, s, tf }
   return renderHook((p) => useSw(id, p.f, p.s, p.tf ?? tf), { initialProps })
 }
-const draftOf = (id: string) => readDraft(scopeOf(id)).targetSelection
+const draftOf = (id: string) => draftApi.readNativeChatComposerDraft(scopeOf(id)).targetSelection
 const waitAns = () => waitFor(() => expect(mocks.opt?.optionState.optionsAnswerPresent).toBe(true))
 const pickCodex = async (get: () => SwCtrl) => {
   await act(async () => expect(await get()?.switchTo('codex', CODEX.options)).toBe(true))
@@ -151,8 +141,12 @@ const sw = (m: ReturnType<typeof mountSw>, a: string, o?: Record<string, string>
   act(() => m.result.current!.switchTo(a, o))
 const snap = (c: Awaited<ReturnType<typeof mountCase>>, id: string) => {
   const { s, h } = c.cur()
-  const st = s.hostExecution.stagedTargetSelection
-  return [s.providerSwitchFence, st, ...sel(h), draftOf(id)?.agent]
+  return [
+    s.providerSwitchFence,
+    s.hostExecution.stagedTargetSelection,
+    ...sel(h),
+    draftOf(id)?.agent
+  ]
 }
 const end = (c: { unmount(): void }, a: unknown, b: unknown) => (expect(a).toEqual(b), c.unmount())
 const mountPicked = async (id: string, f = 6) => {
@@ -176,8 +170,19 @@ describe('resolveStructuredSessionActiveAgent', () => {
 })
 
 describe('superseded status gating', () => {
-  let mem: ReturnType<typeof memStore>
-  beforeEach(async () => (setStore((mem = memStore())), hydrateDrafts()))
+  let mem: ReturnType<typeof draftStore.createMemoryNativeChatComposerDraftStorage>
+  const parseDraft = draftStore.parseStoredNativeChatComposerDraft
+  const restore = async (id: string) => {
+    const key = scopeOf(id)
+    expect(await writeSettled(key)).toBe(true)
+    const r = parseDraft(await mem.read(key))!
+    expect([r.targetSelection, r.targetSelection === draftOf(id)]).toEqual([draftOf(id), false])
+    return (draftMem.installNativeChatDraftRecord(key, r), r)
+  }
+  beforeEach(async () => {
+    mem = draftStore.createMemoryNativeChatComposerDraftStorage()
+    return (draftStore.setNativeChatComposerDraftStorageForTests(mem), hydrateDrafts())
+  })
   afterEach(() => {
     const fns = [cleanup, vi.restoreAllMocks, resetFeeds, clearDrafts, () => mocks.subs.clear()]
     fns.forEach((f) => f())
@@ -203,8 +208,12 @@ describe('superseded status gating', () => {
     expect(mocks.opts.mock.calls.length).toBe(reads)
     expect(curPerm()).toMatchObject({ valueSource: 'dispatched', activeValue: 'accept-edits' })
     rt.unmount()
-    const stOv = { stagedTargetSelection: CODEX }
-    const st = await mountCase('s-stage', 6, stOv, askOpts(AGY.agent, 6))
+    const st = await mountCase(
+      's-stage',
+      6,
+      { stagedTargetSelection: CODEX },
+      askOpts(AGY.agent, 6)
+    )
     await waitFor(() => expect(st.cur().s.activeAgent).toBe('antigravity'))
     expect(st.cur().s.hostExecution.stagedTargetSelection).toBeUndefined()
   })
@@ -225,10 +234,15 @@ describe('superseded status gating', () => {
     old.unmount()
     expect(picked('s-draft', 6)).toEqual(CODEX)
     const fresh = await mountPicked('s-6-0')
+    draftApi.updateNativeChatComposerDraft(scopeOf('s-6-0'), { text: 'keep me' }, 'immediate')
     await fresh.settle(askOpts('claude', 6))
     end(fresh, snap(fresh, 's-6-0'), [6, undefined, ...KEPT])
+    expect((await restore('s-6-0')).text).toBe('keep me')
+    const writes = vi.spyOn(mem, 'write')
     const replay = await mountCase('s-6-0', 6)
     expect(snap(replay, 's-6-0')).toEqual([0, null, ...KEPT])
+    await replay.settle(askOpts('claude', 6))
+    expect([await writeSettled(scopeOf('s-6-0')), writes.mock.calls.length]).toEqual([true, 0])
     act(() => push('s-6-0', { providerSwitchedAtFence: 6, updatedAt: 2 }))
     end(replay, replay.cur().h?.pickedTargetSelection ?? draftOf('s-6-0'), undefined)
     await pickOut('s-lease', 0, null, 6)
@@ -298,37 +312,30 @@ describe('superseded status gating', () => {
       await c.settle(askOpts('claude', 6))
       end(c, snap(c, id).slice(2), exp)
     }
-    const cases = [
+    const cs = [
       [6, 6, 6, KEPT],
       [6, 6, 0, KEPT],
       [0, 2, 0, NONE]
     ] as const
-    for (const [pf, tf, init, exp] of cases) {
+    for (const [pf, tf, init, exp] of cs) {
       const id = `s-r-${pf}-${tf}-${init}`
-      const [key, first] = [scopeOf(id), mountSw(id, pf, undefined, tf)]
+      const first = mountSw(id, pf, undefined, tf)
       await pickCodex(() => first.result.current)
-      expect(await writeSettled(key)).toBe(true)
       first.unmount()
-      const r = parseDraft(await mem.read(key))!
-      expect([r.targetSelection, r.targetSelection === draftOf(id)]).toEqual([draftOf(id), false])
-      draftMem.installNativeChatDraftRecord(key, r)
-      const c = await mountCase(id, 6, {
-        providerSwitchedAtFence: init,
-        stagedTargetSelection: CODEX
-      })
+      await restore(id)
+      const ov = { providerSwitchedAtFence: init, stagedTargetSelection: CODEX }
+      const c = await mountCase(id, 6, ov)
       expect(c.cur().h?.pickedTargetSelection).toEqual(CODEX)
       await check(c, id, exp)
     }
-    const send = async (key: string, next: StoredDraft) => {
+    const send = async (key: string, next: draftStore.StoredNativeChatComposerDraft) => {
       await mem.write(key, next)
       const ch = new BroadcastChannel('orca-native-chat-composer-drafts')
-      const wait = () =>
-        new Promise<void>((r) => {
-          const u = draftMem.subscribeToNativeChatComposerDraft(key, () => (u(), r()))
-          ch.postMessage({ scopeKey: key })
-        })
-      await act(wait)
-      ch.close()
+      const notify = (r: () => void) => {
+        const u = draftMem.subscribeToNativeChatComposerDraft(key, () => (u(), r()))
+        ch.postMessage({ scopeKey: key })
+      }
+      return (await act(() => new Promise<void>(notify)), ch.close())
     }
     const adopt = async (id: string, u = false, t?: Record<string, unknown>, clr = false) => {
       const [c, key] = [await mountPicked(id), scopeOf(id)]
@@ -345,10 +352,11 @@ describe('superseded status gating', () => {
       expect(draftOf(id)).not.toBe(prev)
       return u ? mountCase(id, 6, { stagedTargetSelection: CODEX, updatedAt: 3 }) : c
     }
-    for (const [id, u] of [
+    const pairs = [
       ['s-adopt-m', false],
       ['s-adopt-u', true]
-    ] as const) {
+    ] as const
+    for (const [id, u] of pairs) {
       const c = await adopt(id, u)
       expect(c.cur().h?.pickedTargetSelection).toEqual(CODEX)
       await c.settle(askOpts('claude', 6))

@@ -111,35 +111,39 @@ function switchFailureText(clearing: boolean, failure?: AgentSessionWriteFailure
 }
 
 type DraftPick = ReturnType<typeof readNativeChatComposerTargetSelection>
+type Pick = NonNullable<DraftPick>
 type Fence = number | null
 type PickStamp = { watermark: Fence; providerFence: Fence }
 type OptState = OptimisticHarnessSwitchState & { fromWatermark: Fence; anchor: object }
 
 // Newer requests may still hold a rejected or cleared pick as their rollback target.
-const discardedPicks = new WeakMap<NonNullable<DraftPick>, DraftPick>()
-const pickedAtFence = new WeakMap<NonNullable<DraftPick>, PickStamp>()
+const discardedPicks = new WeakMap<Pick, DraftPick>()
+const pickOrigin = new WeakMap<Pick, Pick>()
+const pickedAtFence = new WeakMap<Pick, PickStamp>()
 const optimisticAnchors = new WeakMap<object, number>()
-const pickWatermarkOf = (p: DraftPick): Fence =>
-  p ? (pickedAtFence.get(p)?.watermark ?? p.pickedAtFence ?? null) : null
+const pickId = (p: DraftPick): DraftPick => (p ? (pickOrigin.get(p) ?? p) : undefined)
+const stampOf = (p: DraftPick) => (p ? pickedAtFence.get(p) : undefined)
+const pickWatermarkOf = (p: DraftPick): Fence => stampOf(p)?.watermark ?? p?.pickedAtFence ?? null
 const pickProviderFenceOf = (p: DraftPick): Fence =>
-  p ? (pickedAtFence.get(p)?.providerFence ?? p.pickedAtProviderFence ?? null) : null
+  stampOf(p)?.providerFence ?? p?.pickedAtProviderFence ?? null
 
 function retainedPick(pick: DraftPick): DraftPick {
   let current = pick
-  while (current && discardedPicks.has(current)) {
-    current = discardedPicks.get(current)
+  for (let id = pickId(current); id && discardedPicks.has(id); id = pickId(current)) {
+    current = discardedPicks.get(id)
   }
   return current
 }
 
 function discardPick(scopeKey: string, rejected: DraftPick, previous?: DraftPick): void {
-  if (rejected) {
-    if (discardedPicks.has(rejected)) {
+  const id = pickId(rejected)
+  if (id) {
+    if (discardedPicks.has(id)) {
       return
     }
-    discardedPicks.set(rejected, previous)
+    discardedPicks.set(id, previous)
   }
-  if (readNativeChatComposerDraft(scopeKey).targetSelection === rejected) {
+  if (pickId(readNativeChatComposerDraft(scopeKey).targetSelection) === id) {
     setNativeChatComposerTargetSelection(scopeKey, retainedPick(previous))
   }
 }
@@ -302,10 +306,15 @@ export function useNativeChatHarnessSwitch(args: {
       return
     }
     if (switchFence !== null && (pickProviderFenceOf(picked) ?? -Infinity) < switchFence) {
-      pickedAtFence.set(picked, {
-        watermark: pickWatermarkOf(picked) ?? switchFence,
-        providerFence: switchFence
-      })
+      const watermark = pickWatermarkOf(picked) ?? switchFence
+      pickedAtFence.set(picked, { watermark, providerFence: switchFence })
+      const diff =
+        picked.pickedAtFence !== watermark || picked.pickedAtProviderFence !== switchFence
+      if (diff && readNativeChatComposerDraft(scopeKey).targetSelection === picked) {
+        const next = { ...picked, pickedAtFence: watermark, pickedAtProviderFence: switchFence }
+        pickOrigin.set(next, pickId(picked)!)
+        setNativeChatComposerTargetSelection(scopeKey, next)
+      }
     }
   }, [
     activeAgent,
@@ -362,9 +371,6 @@ export function useNativeChatHarnessSwitch(args: {
               ...(pickWatermark !== null ? { pickedAtFence: pickWatermark } : {}),
               ...(switchFence !== null ? { pickedAtProviderFence: switchFence } : {})
             }
-      if (nextDraft) {
-        pickedAtFence.set(nextDraft, { watermark: pickWatermark, providerFence: switchFence })
-      }
       const clearingOtherHost =
         !nextDraft && previousPicked && !readNativeChatComposerTargetSelection(scopeKey, hostId)
       if (!clearingOtherHost && !setNativeChatComposerTargetSelection(scopeKey, nextDraft)) {
