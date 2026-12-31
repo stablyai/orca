@@ -24,6 +24,7 @@ import {
   fitOversizedItemToBudget,
   ITEM_CLIPPED_SQL
 } from './journal-sql-continuation-payload'
+import { hydrateJournalItemOwner } from './items/journal-item-owner-column'
 import { hasJournalStoredOutput } from './output/journal-stored-output'
 import {
   EXPORT_STORED_BLOB,
@@ -78,7 +79,7 @@ const EARLIER_MESSAGES = `SELECT item_id, (SELECT octet_length(payload_json) FRO
     WHERE hidden=0 AND ${ASSISTANT_PROSE} AND ${FENCED_ROWS} AND sequence<=?
     ${NEWEST_FIRST} LIMIT ${EARLIER_MESSAGE_ROWS})
 ) AS earlier ${NEWEST_FIRST}`
-const HANDOFF_COLUMNS = `item_id, sequence, ordinal, kind, message_role, item_owner_json,
+const HANDOFF_COLUMNS = `${POSITION}, kind, message_role, item_owner_json,
   CASE WHEN prompt=1 AND EXISTS (
     SELECT 1 FROM journal_delivered_prompts AS prompt
     WHERE prompt.session_id=items.session_id AND prompt.epoch=items.epoch AND prompt.item_id=items.item_id
@@ -102,12 +103,8 @@ export function readHandoffContinuation(
   boundary: JournalContinuationBoundary
 ): { items: AgentJournalRenderItem[]; continued: JournalContinuedPayload[]; truncated: boolean } {
   const prefix = [target.sessionId, target.epoch] as const
-  const bounds = [
-    ...prefix,
-    clear,
-    boundary.beforeFence,
-    agentJournalSubmissionKey(boundary.excludeSubmission)
-  ] as const
+  const excluded = agentJournalSubmissionKey(boundary.excludeSubmission)
+  const bounds = [...prefix, clear, boundary.beforeFence, excluded] as const
   const budget = boundary.maxReplyBytes ?? Number.MAX_SAFE_INTEGER
   const scanLimit = boundary.maxScanRows ?? 256
   const hydrated = new Map<string, Candidate | null>()
@@ -156,7 +153,7 @@ export function readHandoffContinuation(
   const latest = new Map<Role, Candidate | null>()
   let remaining = budget - 1
   let scanned = 0
-  let oldestScanned = Number.MAX_SAFE_INTEGER
+  let oldestScanned: SqliteRow | undefined
   let truncated = scanLimit <= 0
   let droppedTaskListAt: number | null = null
   if (!truncated) {
@@ -167,7 +164,7 @@ export function readHandoffContinuation(
       .iterate(budget, ...bounds, scanLimit)
     for (const row of rows) {
       scanned++
-      oldestScanned = Number(row.sequence)
+      oldestScanned = row
       if (
         (row.kind === 'status' && row.task_list_frame !== 1) ||
         row.message_role === 'reasoning'
@@ -257,9 +254,10 @@ export function readHandoffContinuation(
     const earlier: Candidate[] = []
     let room = EARLIER_MESSAGES_BYTES
     let readRoom = EARLIER_MESSAGES_READ_BYTES
+    const end = Number(oldestScanned?.sequence ?? Number.MAX_SAFE_INTEGER)
     for (const { item_id: id, stored_bytes: storedBytes } of db
       .prepare(EARLIER_MESSAGES)
-      .iterate(...prefix, ...bounds, oldestScanned, ...bounds, oldestScanned)) {
+      .iterate(...prefix, ...bounds, end, ...bounds, end)) {
       if (known.has(String(id)) || Number(storedBytes) > readRoom) {
         continue
       }
@@ -278,15 +276,103 @@ export function readHandoffContinuation(
     return earlier
   }
 
+  const recoverExchange = (selected: Map<string, Candidate>, spare: number): void => {
+    if (!oldestScanned || spare <= 0) {
+      return
+    }
+    const edge = {
+      item: {
+        sequence: Number(oldestScanned.sequence),
+        sequenceIndex: Number(oldestScanned.sequence_index)
+      },
+      ordinal: Number(oldestScanned.ordinal)
+    }
+    let anchor: Candidate | undefined
+    for (const row of selected.values()) {
+      if (
+        row.role === 'user' &&
+        comparePosition(row, edge) < 0 &&
+        (!anchor || comparePosition(row, anchor) > 0)
+      ) {
+        anchor = row
+      }
+    }
+    if (!anchor) {
+      return
+    }
+    // Seek the immediate predecessor before checking eligibility. Never scan past a mismatch.
+    const inline = 'octet_length(payload_json)+coalesce(octet_length(item_owner_json),0)+1<=?'
+    const previous = db.prepare(`SELECT ${POSITION}, revision, kind, ${ASSISTANT_PROSE} AS prose,
+      owner_fence, CASE WHEN ${inline} THEN payload_json END AS payload_json,
+      CASE WHEN ${inline} THEN item_owner_json END AS item_owner_json
+      FROM journal_items INDEXED BY journal_items_root_position
+      WHERE session_id=? AND epoch=? AND hidden=0 AND root=1
+        AND (sequence,sequence_index,ordinal)<(?,?,?) ${NEWEST_FIRST} LIMIT 1`)
+    let room = Math.min(spare, OLDER_MESSAGE_BYTES)
+    const prior = (next: Candidate, prose: boolean): Candidate | undefined => {
+      const { sequence, sequenceIndex = 0 } = next.item
+      const row = previous.get(room, room, ...prefix, sequence, sequenceIndex, next.ordinal)
+      if (
+        !row ||
+        Number(row.sequence) <= clear ||
+        Number(row.owner_fence) >= boundary.beforeFence ||
+        row.item_id === excluded ||
+        (prose ? row.prose !== 1 : row.kind !== 'tool-call')
+      ) {
+        return
+      }
+      const kept = selected.get(String(row.item_id))
+      if (kept) {
+        return kept.item.revision === row.revision ? kept : undefined
+      }
+      if (typeof row.payload_json !== 'string') {
+        return
+      }
+      const parsed: AgentJournalRenderItem = JSON.parse(row.payload_json)
+      const item = hydrateJournalItemOwner(parsed, row.item_owner_json)
+      if (item.revision !== row.revision || item.itemId !== row.item_id) {
+        return
+      }
+      const bytes = jsonBytes(item) + 1
+      room -= bytes
+      if (room >= 0) {
+        const ordinal = Number(row.ordinal)
+        return { item, bytes, ordinal, clipped: false, taken: null, taskList: false }
+      }
+    }
+    const proposal = prior(anchor, true)
+    if (proposal?.item.body.kind === 'message' && !proposal.taken) {
+      const tool = prior(proposal, false)
+      const call = tool?.item.body
+      if (
+        tool &&
+        call?.kind === 'tool-call' &&
+        call.state === 'completed' &&
+        call.output &&
+        !call.output.truncated &&
+        !tool.taken &&
+        !hasJournalStoredOutput(tool.item) &&
+        !nativeChatTaskListTool(journalTaskCall(tool.item.itemId, call).name)
+      ) {
+        selected.set(proposal.item.itemId, proposal)
+        selected.set(tool.item.itemId, tool)
+      }
+    }
+  }
+
   const select = (): Candidate[] => {
     const pinned = [newest('user'), newest('assistant'), earliest()] as const
-    return selectHandoffTail(
+    const { selected, spare } = selectHandoffTail(
       tail,
       ...pinned,
       boundary.fillEarlierMessages ? earlierThan([...tail, ...pinned]) : [],
       budget,
       droppedTaskListAt
     )
+    if (boundary.fillEarlierMessages) {
+      recoverExchange(selected, spare)
+    }
+    return [...selected.values()].sort(comparePosition)
   }
   const selected = truncated ? select() : tail.toReversed()
   return {
@@ -336,6 +422,17 @@ function shortenToolCandidate(candidate: Candidate, allowance: number): Candidat
     : candidate
 }
 
+function comparePosition(
+  a: Candidate,
+  b: { item: { sequence: number; sequenceIndex?: number }; ordinal: number }
+): number {
+  return (
+    a.item.sequence - b.item.sequence ||
+    (a.item.sequenceIndex ?? 0) - (b.item.sequenceIndex ?? 0) ||
+    a.ordinal - b.ordinal
+  )
+}
+
 function selectHandoffTail(
   tail: Candidate[],
   user: Candidate | null,
@@ -344,7 +441,7 @@ function selectHandoffTail(
   earlier: Candidate[],
   budget: number,
   droppedTaskListAt: number | null
-): Candidate[] {
+): { selected: Map<string, Candidate>; spare: number } {
   const selected = new Map<string, Candidate>()
   let remaining = budget - 1
   const add = (candidate: Candidate | null, allowance: number, trim = false): void => {
@@ -421,10 +518,5 @@ function selectHandoffTail(
   for (const message of earlier) {
     add(message, remaining)
   }
-  return [...selected.values()].sort(
-    (a, b) =>
-      a.item.sequence - b.item.sequence ||
-      (a.item.sequenceIndex ?? 0) - (b.item.sequenceIndex ?? 0) ||
-      a.ordinal - b.ordinal
-  )
+  return { selected, spare: remaining }
 }
