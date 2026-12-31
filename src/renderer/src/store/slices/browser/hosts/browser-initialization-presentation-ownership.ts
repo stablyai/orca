@@ -5,7 +5,9 @@ import type { BrowserInitializationDelivery } from '@/runtime/web-session-tabs-s
 type Handles = Record<string, RemoteBrowserPageHandle>
 type HandleWrite = Set<string> | 'hydration'
 const writes = new WeakMap<Handles, HandleWrite>()
+const writeEpochs = new WeakMap<Handles, number>()
 const reorderedWrites = new WeakSet<Handles>()
+let epoch = 0
 
 export function annotateBrowserPageHandles(
   next: Handles,
@@ -21,6 +23,7 @@ export function annotateBrowserPageHandles(
   if (!changed) {
     changed = carried === 'hydration' ? 'hydration' : new Set(carried)
     writes.set(next, changed)
+    writeEpochs.set(next, (previous && writeEpochs.get(previous)) ?? epoch)
   }
   if (changed !== 'hydration') {
     if (carried === 'hydration') {
@@ -87,7 +90,7 @@ export function commitBrowserPageHandleOwnership(
       : nestedIds?.size
         ? new Set(write)
         : write
-  let reordered = reorderedWrites.has(next)
+  let reordered = reorderedWrites.has(next) || (writeEpochs.get(next) ?? epoch) !== epoch
   if (nestedIds) {
     for (const id of nestedIds) {
       void (write !== 'hydration' && write.has(id) && (reordered = true))
@@ -116,9 +119,7 @@ export function commitBrowserPageHandleOwnership(
   for (const [delivery, delta] of deltas) {
     delivery.publishedPresentationCount += delta
   }
-  if (write !== 'hydration' && !reordered) {
-    linkRecordWrite(next, previous, ids)
-  }
+  void (write === 'hydration' || reordered ? (epoch += 1) : linkRecordWrite(next, previous, ids))
   writes.delete(next)
   reorderedWrites.delete(next)
   return ids

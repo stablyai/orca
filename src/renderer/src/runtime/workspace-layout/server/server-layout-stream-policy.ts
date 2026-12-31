@@ -185,16 +185,19 @@ export type ServerLayoutStreamHandle = {
 }
 
 export const recoveringTexts = new Map<string, UnsentLeftTexts>()
+export const heldRecoveryEnvs = new Set<string>()
 let unsubRec: (() => void) | null = null
-export const ensureRecoveringTexts = (id: string, left?: UnsentLeftTexts): UnsentLeftTexts => {
-  const map = left ?? recoveringTexts.get(id) ?? new Map()
+export const ensureRecoveringTexts = (id: string, held = false): UnsentLeftTexts => {
+  const map = recoveringTexts.get(id) ?? recoveringTexts.set(id, new Map()).get(id)!
+  void (held && heldRecoveryEnvs.add(id))
   unsubRec ??= onPureClientPartitionUnfrozen((k) => forgetRecoveringTexts(k, true))
-  return (recoveringTexts.set(id, map), map)
+  return map
 }
-export const forgetRecoveringTexts = (id: string, clear = false): void => {
-  void (clear && recoveringTexts.get(id)?.clear())
+export const forgetRecoveringTexts = (id: string, clear = false): void => (
+  void (clear && recoveringTexts.get(id)?.clear()),
+  heldRecoveryEnvs.delete(id),
   void (recoveringTexts.delete(id) && !recoveringTexts.size && (unsubRec?.(), (unsubRec = null)))
-}
+)
 
 export function createServerStreamReconciler(
   readStatuses: () => RuntimeStatuses,
@@ -230,7 +233,7 @@ export function createServerStreamReconciler(
           setPureClientPartitionFrozen(environment.id, false)
         }
       }
-      retiring?.forEach((id) => forgetRecoveringTexts(id))
+      retiring?.forEach((id) => forgetRecoveringTexts(id, true))
       const replaced = new Map<string, ReadonlySet<string>>()
       for (const [environmentId, entry] of open) {
         const refusedId = refusedRuntimeByEnv.get(environmentId)
@@ -253,7 +256,7 @@ export function createServerStreamReconciler(
           let entry: { identity: string; frames: ServerLayoutStreamHandle } | null = null
           const frames = openStream(environmentId, replaced.get(environmentId) ?? new Set(), () => {
             if (entry === null || open.get(environmentId) === entry) {
-              forgetRecoveringTexts(environmentId)
+              forgetRecoveringTexts(environmentId, true)
               refusedRuntimeByEnv.set(environmentId, runtimeIdOf(readStatuses(), environmentId))
             }
           })

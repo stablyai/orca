@@ -89,10 +89,9 @@ export function createBrowserAnnotationActions(
         ) {
           return s
         }
-        void (
-          notes !== s.browserAnnotationsByPageId &&
+        if (notes !== s.browserAnnotationsByPageId) {
           linkRecordWrite(notes, s.browserAnnotationsByPageId, [pageId])
-        )
+        }
         return { browserAnnotationsByPageId: notes, browserAnnotationMarkerIdsByPageId: markers }
       }),
     invalidateBrowserPageAnnotationGeometry: (pageId) =>

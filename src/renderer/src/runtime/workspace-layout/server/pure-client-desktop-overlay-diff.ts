@@ -15,6 +15,7 @@ import {
 import type { PersistedOpenFile } from '#shared/workspace-session/workspace-session-state-types'
 import { toRuntimeExecutionHostId } from '#shared/execution-host/execution-host'
 import { isWorkspaceOwnedByThisWindow } from '@/lib/workspace/ownership/window-ownership-client'
+import { withStrandedEditorDrafts } from '@/lib/workspace/persistence/stranded-editor-drafts'
 import { buildPersistedBrowserPagesByWorkspace } from '@/lib/workspace/persistence/workspace-session-browser-tabs'
 import { structuralValuesEqual } from '#shared/collections/structural-value-equality'
 import {
@@ -66,15 +67,12 @@ function sameTabMeta(
   )
 }
 
-/** Live drawn frames while connected, or restored groups while offline/blocked/held. */
 export const hasServerWorkspaceInWindow = (
   g: Readonly<Record<string, unknown>> | undefined,
   env: string,
   k: string
-): boolean =>
-  frameDrawnServerWorkspaceIds(env) !== undefined
-    ? drawsServerWorkspaceFrames(g, env, k)
-    : g?.[k] !== undefined
+) =>
+  frameDrawnServerWorkspaceIds(env) ? drawsServerWorkspaceFrames(g, env, k) : g?.[k] !== undefined
 
 /** Workspaces with sent content that left this window whole, not to another window; closing its last tab leaves the workspace. */
 export function goneWorkspaces(
@@ -136,6 +134,42 @@ export function recoveredDraftPatches(
   return patches
 }
 
+type DM = ReadonlyMap<string, PureClientDraft>
+type FD = readonly [readonly OpenFile[], DM, ((k: string) => boolean)?]
+
+function fastDraftDiff(
+  s: DraftState,
+  env: string,
+  sent: Map<string, TrackedDraft>,
+  st: Set<string>,
+  [ch, retry, uniq]: FD
+) {
+  const out: [string, string, PureClientDraft][] = []
+  for (const f of ch) {
+    const d = f.runtimeEnvironmentId === env ? unsavedTextOfTab(s, f) : undefined
+    const [wt, k] = [f.worktreeId, pureClientDraftTabKey(f.worktreeId, f.filePath)]
+    const p = sent.get(k)
+    const base = p?.inTab ? p.entry : retry.get(k)
+    if (d === undefined || !base || (uniq && !uniq(k))) {
+      return null
+    }
+    const { strandedDrafts: _s, waiting: _w, startedHere: _h, ...rest } = base
+    const r: PersistedOpenFile = { ...rest, dirtyDraftContent: d }
+    const sd = s.strandedEditorDrafts[wt]
+    const str = sd?.filter((x) => x.runtimeEnvironmentId === env && x.filePath === f.filePath)
+    const f0 = str?.length ? withStrandedEditorDrafts({ [wt]: [r] }, { [wt]: str })[wt]![0]! : r
+    const e: PureClientDraft = { ...f0, worktreeId: wt }
+    const dr = e.dirtyDraftContent ?? ''
+    void ((!p || p.draft !== dr || !sameDraftMeta(p.entry, e)) && out.push([k, dr, e]))
+  }
+  const draftsSet: Record<string, PureClientDraft> = {}
+  for (const [k, d, e] of out) {
+    sent.set(k, { draft: d, entry: e, inTab: true })
+    draftsSet[k] = st.has(k) ? { ...e, startedHere: true } : e
+  }
+  return out.length ? { draftsSet } : {}
+}
+
 export function diffDraftOverlayEntries(
   state: DraftState,
   environmentId: string,
@@ -143,31 +177,13 @@ export function diffDraftOverlayEntries(
   forgetsCleanFile: (tabKey: string) => boolean,
   ended: ReadonlySet<string>,
   started: Set<string>,
-  changed?: readonly OpenFile[]
+  fast?: FD
 ): Pick<PureClientDesktopOverlayPatch, 'draftsSet' | 'draftsRemove' | 'draftsEnded'> {
-  const draftsSet: Record<string, PureClientDraft> = {}
-  if (changed?.length) {
-    const out: [string, string, PureClientDraft][] = []
-    let ok = true
-    for (const f of changed) {
-      const d = f.runtimeEnvironmentId === environmentId ? unsavedTextOfTab(state, f) : undefined
-      const k = pureClientDraftTabKey(f.worktreeId, f.filePath)
-      const p = sentDrafts.get(k)
-      const str = state.strandedEditorDrafts[f.worktreeId]?.length
-      if (d === undefined || !p?.inTab || p.entry.strandedDrafts || str) {
-        ok = false
-        break
-      }
-      void (p.draft !== d && out.push([k, d, { ...p.entry, dirtyDraftContent: d }]))
-    }
-    if (ok) {
-      for (const [k, d, e] of out) {
-        sentDrafts.set(k, { draft: d, entry: e, inTab: true })
-        draftsSet[k] = started.has(k) ? { ...e, startedHere: true } : e
-      }
-      return out.length ? { draftsSet } : {}
-    }
+  const fp = fast?.[0].length ? fastDraftDiff(state, environmentId, sentDrafts, started, fast) : 0
+  if (fp) {
+    return fp
   }
+  const draftsSet: Record<string, PureClientDraft> = {}
   const draftsRemove: string[] = []
   const { drafts, cleanKeys, tabKeys } = heldDraftEntries(state, environmentId)
   for (const [tabKey, entry] of drafts) {

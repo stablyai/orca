@@ -5,7 +5,7 @@ import { clearPendingFrameDrawnFollowsForEnvironment } from './frame-drawn-follo
 
 // Why one source per workspace: frames and the mirror writing the same tree would fight.
 const frameDrawnWorktreeIdsByEnvironment = new Map<string, ReadonlySet<string>>()
-const frameDrawnEnvsByWorktreeId = new Map<string, Set<string>>()
+const envsByWt = new Map<string, Set<string>>()
 /** Pure-client servers also block legacy mirroring for workspaces owned by other windows (filtered out of this window's frames). */
 const pureClientBlockedWorkspaceByEnvironment = new Map<string, (worktreeId: string) => boolean>()
 /** Pure-client paired servers whose handover settled (or loaded offline from last-seen): renderer skips all runtime:* saves. */
@@ -13,10 +13,8 @@ const frozenPureClientEnvs = new Set<string>()
 const coldStartFrozenEnvs = new Set<string>()
 const frozenChangedListeners = new Set<(environmentId: string, frozen: boolean) => void>()
 
-const unlinkFrameDrawn = (envId: string, wtId: string) => {
-  const envs = frameDrawnEnvsByWorktreeId.get(wtId)
-  void (envs?.delete(envId) && !envs.size && frameDrawnEnvsByWorktreeId.delete(wtId))
-}
+const unlinkFrameDrawn = (e: string, w: string) =>
+  void (envsByWt.get(w)?.delete(e) && !envsByWt.get(w)?.size && envsByWt.delete(w))
 
 /** Replace this environment’s frame-drawn set; leaving workspaces retain frames until resyncMirroredServerWorkspace replaces them. */
 export function setFrameDrawnServerWorkspaces(
@@ -37,12 +35,11 @@ export function setFrameDrawnServerWorkspaces(
       clearPendingBrowserActivity(environmentId, id)
     }
   }
-  worktreeIds.forEach((id) => {
-    if (!prev?.has(id)) {
-      const s = frameDrawnEnvsByWorktreeId.get(id) ?? new Set<string>()
-      frameDrawnEnvsByWorktreeId.set(id, s.add(environmentId))
-    }
-  })
+  worktreeIds.forEach(
+    (id) =>
+      !prev?.has(id) &&
+      (envsByWt.get(id) ?? envsByWt.set(id, new Set()).get(id)!).add(environmentId)
+  )
   frameDrawnWorktreeIdsByEnvironment.set(environmentId, new Set(worktreeIds))
 }
 
@@ -64,8 +61,7 @@ export function frameDrawnServerWorkspaceIds(
   return frameDrawnWorktreeIdsByEnvironment.get(environmentId)
 }
 
-export const frameDrawnServerEnvsForWorkspace = (wt: string): ReadonlySet<string> | undefined =>
-  frameDrawnEnvsByWorktreeId.get(wt)
+export const frameDrawnServerEnvsForWorkspace = (wt: string) => envsByWt.get(wt)
 
 /** Drawn from this server's frames now; tabs only this computer holds can keep its groups alone. */
 export function drawsServerWorkspaceFrames(
@@ -106,9 +102,10 @@ export function setPureClientPartitionFrozen(
 
 export const listFrozenPureClientEnvs = () => [...frozenPureClientEnvs]
 export const isColdStartFrozenPureClientEnv = (id: string) => coldStartFrozenEnvs.has(id)
-export const onPureClientPartitionFrozenChanged = (
-  fn: (environmentId: string, frozen: boolean) => void
-) => (frozenChangedListeners.add(fn), () => void frozenChangedListeners.delete(fn))
+export const onPureClientPartitionFrozenChanged = (fn: (id: string, frozen: boolean) => void) => (
+  frozenChangedListeners.add(fn),
+  () => void frozenChangedListeners.delete(fn)
+)
 export const onPureClientPartitionUnfrozen = (fn: (environmentId: string) => void) =>
   onPureClientPartitionFrozenChanged((id, f) => void (!f && fn(id)))
 
