@@ -41,6 +41,8 @@ export const PLUGIN_APP_THEME_TOKENS = [
   '--worktree-sidebar-border',
   '--worktree-sidebar-section-divider',
   '--worktree-sidebar-ring',
+  '--worktree-sidebar-resting',
+  '--worktree-sidebar-resting-border',
   '--worktree-sidebar-active',
   '--worktree-sidebar-active-border',
   '--host-badge',

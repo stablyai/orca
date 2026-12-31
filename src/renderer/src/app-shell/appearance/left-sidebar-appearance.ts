@@ -41,6 +41,8 @@ function buildTintedSurfaceVariables(background: string): LeftSidebarStyleVariab
     '--sidebar-ring': ring,
     // Why `initial`: the chosen appearance owns this subtree, so a plugin theme's row colors yield
     // to each consumer's built-in fallback derived from the tokens above.
+    '--worktree-sidebar-resting': 'initial',
+    '--worktree-sidebar-resting-border': 'initial',
     '--worktree-sidebar-active': 'initial',
     '--worktree-sidebar-active-border': 'initial',
     // Why not the theme's mix: it was measured on the theme's sidebar, not this tint.

@@ -53,6 +53,9 @@ const TOKEN_ROLES: Record<PluginAppThemeToken, string> = {
   '--worktree-sidebar-border': 'Workspace sidebar borders, including its edge beside the workspace',
   '--worktree-sidebar-section-divider': 'Line between Bots and Projects in the workspace sidebar',
   '--worktree-sidebar-ring': 'Focus rings in the workspace sidebar',
+  '--worktree-sidebar-resting':
+    'Background of workspace cards at rest, including when grouped by status',
+  '--worktree-sidebar-resting-border': 'Border of workspace cards at rest',
   '--worktree-sidebar-active':
     'The current workspace row; may be translucent, it paints over `--worktree-sidebar`',
   '--worktree-sidebar-active-border': 'Border of the current workspace row',
@@ -107,6 +110,8 @@ const OMITTED_DESCRIPTIONS: Partial<Record<PluginAppThemeToken, string>> = {
     'light: `--foreground` mixed into `--tab-bar`, up to 10%, as deep as keeps active tab text as readable as at 4% (never under 4%); dark: `--foreground` mixed into `--tab-bar`, up to 14%, as deep as keeps active tab text as readable as at 6% (never under 6%)',
   '--tab-active-indicator': 'ignored',
   '--tab-inactive': 'transparent over `--tab-bar`',
+  '--worktree-sidebar-resting': 'transparent',
+  '--worktree-sidebar-resting-border': 'transparent',
   '--worktree-sidebar-active-border': 'a mix of `--worktree-sidebar-border`',
   '--chat-user-message': '`--foreground` mixed lightly into the chat background',
   '--chat-bold-foreground': 'the chat text color around it',

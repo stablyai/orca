@@ -46,6 +46,8 @@ Every key an app theme may set in `tokens` (see [plugin themes](plugin-themes.md
 | `--worktree-sidebar-border` | Workspace sidebar borders, including its edge beside the workspace | no | same as `--sidebar-border` |
 | `--worktree-sidebar-section-divider` | Line between Bots and Projects in the workspace sidebar | no | Orca's built-in color |
 | `--worktree-sidebar-ring` | Focus rings in the workspace sidebar | no | same as `--sidebar-ring` |
+| `--worktree-sidebar-resting` | Background of workspace cards at rest, including when grouped by status | no | transparent |
+| `--worktree-sidebar-resting-border` | Border of workspace cards at rest | no | transparent |
 | `--worktree-sidebar-active` | The current workspace row; may be translucent, it paints over `--worktree-sidebar` | no | light: `--worktree-sidebar-foreground` at 8% opacity; dark: `--worktree-sidebar-foreground` at 10% opacity |
 | `--worktree-sidebar-active-border` | Border of the current workspace row | no | a mix of `--worktree-sidebar-border` |
 | `--host-badge` | Execution-host badge on workspaces (for example `Local`, an SSH host) | no | light: same as `--accent`; dark: `--accent` at 80% opacity |

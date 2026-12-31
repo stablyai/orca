@@ -64,6 +64,11 @@ const CONTRAST_RULE_DEFINITIONS: readonly ContrastRule[] = [
   textPair('--worktree-sidebar', '--worktree-sidebar-foreground'),
   textPair('--worktree-sidebar-accent', '--worktree-sidebar-accent-foreground'),
   {
+    ...textPair('--worktree-sidebar-resting', '--worktree-sidebar-foreground'),
+    drop: ['--worktree-sidebar-resting'],
+    over: '--worktree-sidebar'
+  },
+  {
     ...textPair('--worktree-sidebar-active', '--worktree-sidebar-foreground'),
     drop: ['--worktree-sidebar-active'],
     over: '--worktree-sidebar'
@@ -161,6 +166,7 @@ export const BORDERS = [
   '--sidebar-border',
   '--worktree-sidebar-border',
   '--worktree-sidebar-section-divider',
+  '--worktree-sidebar-resting-border',
   '--worktree-sidebar-active-border',
   '--split-divider',
   '--split-divider-hover'
