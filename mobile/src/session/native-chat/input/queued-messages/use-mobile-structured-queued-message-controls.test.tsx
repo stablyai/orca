@@ -8,6 +8,10 @@ import {
   type MobileStructuredSends
 } from '../../composer/delivery/use-mobile-structured-sends'
 import { useMobileStructuredQueuedMessageControls } from './use-mobile-structured-queued-message-controls'
+import { mobileQueuedMessageCards } from './mobile-structured-queued-message-cards'
+import { translate } from '../../../../i18n/mobile-i18n'
+import { agentSessionFailureFact } from '#shared/agent-session/failures/agent-session-failure'
+import { agentSessionFailureWords } from '#shared/agent-session/failures/agent-session-failure-words'
 import type * as QueueBatch from '#shared/agent-session/view/structured-agent-session-queue-batch'
 
 // Counts offers built, payloads built and cache releases at the shared offer's boundary.
@@ -269,4 +273,76 @@ it('refuses a live batch without building or sending when an unconfirmed send is
   })
   expect([accepted, counts.builds, sent]).toEqual([false, 0, []])
   expect(queued.sendAll?.block).toBe('working')
+})
+
+it('attributes returned mobile queued cards via queuedMessageReturnedNotice without blaming the switched agent', () => {
+  const antigravity = agentSessionFailureWords(agentSessionFailureFact('notSignedIn'), {
+    surface: 'rejection',
+    agentName: 'Antigravity'
+  })
+  const managedClaude = agentSessionFailureWords(
+    agentSessionFailureFact('notSignedIn', { account: 'managed' }),
+    { surface: 'rejection', agentName: 'Claude', provider: 'claude' }
+  )
+  const legacyReason =
+    "Claude isn't signed in. Run `claude auth login`, or choose an account in Claude Accounts settings."
+  const returned = (
+    messageId: string,
+    position: number,
+    returnedReason: string | null,
+    returnedRejection: AgentSessionQueuedMessage['returnedRejection'],
+    extra: Partial<AgentSessionQueuedMessage> = {}
+  ): AgentSessionQueuedMessage => ({
+    messageId,
+    position,
+    state: 'returned',
+    returnedReason,
+    returnedRejection,
+    body: { kind: 'message', role: 'user', blocks: [{ type: 'text', text: messageId }] },
+    ...extra
+  })
+
+  const cards = mobileQueuedMessageCards(
+    [
+      returned('ag-signed-out', 0, antigravity.reason, antigravity.rejection),
+      returned('claude-managed', 1, managedClaude.reason, managedClaude.rejection),
+      returned('legacy-with-reason', 2, legacyReason, { kind: 'notSignedIn' }),
+      returned('legacy-no-reason', 3, null, { kind: 'notSignedIn' }),
+      returned(
+        'refused-switch',
+        4,
+        null,
+        agentSessionFailureFact('agentSwitchFailed', {
+          agentSwitch: { toAgent: 'codex', cause: 'unavailable' }
+        })
+      ),
+      returned(
+        'targeted-attachment',
+        5,
+        null,
+        agentSessionFailureFact('attachmentInvalid', {
+          attachment: { reason: 'tooMany', limit: 4 }
+        }),
+        { targetAgent: 'codex' }
+      ),
+      returned('stopped', 6, null, agentSessionFailureFact('cancelled'))
+    ],
+    [],
+    translate,
+    { agentName: 'Claude', chatAgent: 'claude' }
+  )
+
+  const captionById = Object.fromEntries(cards.map((card) => [card.messageId, card.caption]))
+  expect(captionById['ag-signed-out']).toContain('Antigravity')
+  expect(captionById['ag-signed-out']).not.toContain('Claude')
+  expect(captionById['claude-managed']).toBe(
+    "This Claude account isn't signed in. Sign in again in Claude Accounts settings."
+  )
+  expect(captionById['legacy-with-reason']).toBe(legacyReason)
+  expect(captionById['legacy-no-reason']).toBe('The agent is not signed in.')
+  expect(captionById['refused-switch']).toContain('Codex')
+  expect(captionById['targeted-attachment']).toBe(
+    'Codex accepts at most 4 images in one message, so this message was not sent.'
+  )
+  expect(captionById['stopped']).toBe('Stopped before it was sent')
 })
