@@ -27,7 +27,7 @@ export function installPreviewTerminalKeyHandler(args: {
   terminal: Terminal
   claimImeKeyEvent: (event: KeyboardEvent) => boolean
   pasteClipboardText: (activeElement: Element | null, source: 'keyboard') => void
-  sendInput: (data: string) => void
+  sendInput: (data: string, keydown?: KeyboardEvent) => void
   requestClose?: () => void
   /** Everything but optionKeyLocations, which this installer tracks itself. */
   getShortcutContext: () => Omit<PreviewShortcutContext, 'optionKeyLocations'>
@@ -183,7 +183,7 @@ export function installPreviewTerminalKeyHandler(args: {
             getLayoutCharacterForCode
           )
         }
-        args.sendInput(action.data)
+        args.sendInput(action.data, event)
         return consumeEvent(event)
       case 'trackNativeOptionDeadKey':
         optionKittyReleases.armNativeDeadKey(event)

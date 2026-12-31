@@ -503,10 +503,8 @@ it('requires a fresh Enter to submit a damaged line after another reconnect', as
     const off = ptyApi.onData(() => {})
     await vi.advanceTimersByTimeAsync(0)
     ipc.emit('backend:connectionChanged', {}, { connected: false })
-    const ssh = 'ssh:box@@relay-1'
-    for (const id of ['t', ssh, 'cancel']) {
-      ptyApi.refuseUnboundInput?.(id, 'd')
-    }
+    ptyApi.refuseUnboundInput?.('t', 'd')
+    ptyApi.refuseUnboundInput?.('cancel', 'd')
     await vi.advanceTimersByTimeAsync(6000)
     replace()
     ipc.emit('backend:connectionChanged', {}, { connected: true })
@@ -521,6 +519,10 @@ it('requires a fresh Enter to submit a damaged line after another reconnect', as
     ptyApi.bindInterruptedLine?.('pane', 'fresh', true)
     expect(hold('fresh', 'start')).toBe(false)
     expect(hold('fresh', '\r', 'press')).toBe(true)
+    const ssh = 'ssh:box@@relay-1'
+    ptyApi.refuseUnboundInput?.(ssh, 'd')
+    expect(hold(ssh, 'first chunk')).toBe(true)
+    await vi.advanceTimersByTimeAsync(1000)
     expect(hold(ssh, 'run\r', 'submit')).toBe(false)
     expect(hold(ssh, '\x1b\r', 'press')).toBe(false)
     expect(hold('cancel', '\r', 'press')).toBe(true)

@@ -30,6 +30,7 @@ type StandaloneTerminalArgs = {
   sessionKey: string
   /** The user's keystrokes and pastes, plus xterm's replies to output when `answersQueries`. */
   sendInput: (data: string) => boolean | Promise<boolean>
+  onShortcut?: (key: string, domEvent: KeyboardEvent) => void
   writePasteChunk?: (data: string) => boolean | Promise<boolean>
   /** Only the session’s sole emulator answers terminal queries; mirrors leave replies to the real pane. */
   answersQueries: boolean
@@ -110,7 +111,12 @@ export function openStandaloneTerminal(args: StandaloneTerminalArgs): Standalone
     claimImeKeyEvent: (event) => imeBridge?.claimKeyEvent(event) ?? false,
     pasteClipboardText: (activeElement, source) => void pasteClipboardText(activeElement, source),
     // Why: route through terminal.input so the chord's bytes carry core's user-input signal, like typed keys.
-    sendInput: (data) => terminal.input(data),
+    sendInput: (data, keydown) => {
+      if (keydown) {
+        args.onShortcut?.(data, keydown)
+      }
+      terminal.input(data)
+    },
     requestClose: args.requestClose,
     getShortcutContext: () => ({
       clientPlatform: getShortcutPlatform(),

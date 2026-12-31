@@ -27,6 +27,7 @@ import { createPreviewGridClaim } from './geometry/preview-grid-claim'
 import { createPreviewBoxFit } from './geometry/preview-terminal-box-fit'
 import { openStandaloneTerminal } from '../../standalone-terminal/open-standalone-terminal'
 import type { StandaloneTerminal } from '../../standalone-terminal/open-standalone-terminal'
+import { parseAppSshPtyId } from '#shared/remote-runtime/ssh/ssh-pty-id'
 import { isRemoteRuntimePtyId } from '#shared/remote-runtime/remote-runtime-pty-id'
 import { terminalPreviewApiFor } from './transport/terminal-preview-api'
 import { LinkActionPopover } from '@/components/link-actions/LinkActionPopover'
@@ -266,7 +267,9 @@ export function AgentTerminalPreview({
           }),
           kittyKeyboardModes,
           sessionKey: ptyId,
-          writePasteChunk: localBackend ? (data) => sendInput(data, true) : undefined,
+          onShortcut: (key, domEvent) => keys?.record({ key, domEvent }),
+          writePasteChunk:
+            localBackend && !parseAppSshPtyId(ptyId) ? (data) => sendInput(data, true) : undefined,
           sendInput: (data) =>
             linkInteraction ? linkInteraction.sendInput(data) : sendInput(data),
           ...(linkSourceRef.current ? { linkHandlers } : {}),

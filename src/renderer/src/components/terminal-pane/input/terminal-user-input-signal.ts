@@ -56,7 +56,7 @@ export function subscribeToTerminalInputData(
 // xterm fires onKey immediately before onData. Only a real keydown can confirm a held line.
 export function trackTerminalKeyPress(terminal: Terminal) {
   let pending: { key: string; domEvent: KeyboardEvent } | undefined
-  const keys = terminal.onKey?.((event) => {
+  const record = (event: NonNullable<typeof pending>) => {
     if (
       event.domEvent.type === 'keydown' &&
       event.domEvent.isTrusted &&
@@ -69,8 +69,10 @@ export function trackTerminalKeyPress(terminal: Terminal) {
         }
       })
     }
-  })
+  }
+  const keys = terminal.onKey?.(record)
   return {
+    record,
     take(data: string): 'press' | 'repeat' | 'bracketed' | undefined {
       const event = pending
       pending = undefined
