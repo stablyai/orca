@@ -9,12 +9,25 @@ import { RailStepper } from '../../../components/nav-bar/RailStepper'
 import type { ActionSheetAction } from '../../../components/sheets/ActionSheetModal'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
 import { NavRailSlot } from '../../../layout/nav-rail'
+import { MobileDiffReviewFooter } from './MobileDiffReviewFooter'
 import type { MobileDiffReviewSteps } from './use-mobile-diff-review-steps'
 
-/** The footer's one next step in the side strip, with the way out of picked lines over it. */
-export function MobileDiffReviewRailActions({ steps }: { steps: MobileDiffReviewSteps }) {
+/** The review's next step: its bar, or in the side strip with the way out of picked lines over it. */
+export function MobileDiffReviewNextStep({
+  steps,
+  inRail,
+  covered
+}: {
+  steps: MobileDiffReviewSteps
+  inRail: boolean
+  /** The strip is out of reach of what covers the page. */
+  covered: boolean
+}) {
   const { clearSelection, primary } = steps
-  return (
+  if (!inRail) {
+    return <MobileDiffReviewFooter steps={steps} />
+  }
+  return covered ? null : (
     <>
       {clearSelection ? (
         <NavRailSlot slot="tools">
@@ -33,12 +46,10 @@ export function MobileDiffReviewRailActions({ steps }: { steps: MobileDiffReview
 /** Before ⋯ in the side strip: the files on either side of this one, and its notes. */
 export function MobileDiffReviewRailButtons({
   steps,
-  place,
   actions,
   unsentNotes
 }: {
   steps: MobileDiffReviewSteps
-  place: { position: number; count: number }
   /** The ⋯ menu's, which holds what the note button does. */
   actions: readonly ActionSheetAction[]
   unsentNotes: number
@@ -50,7 +61,7 @@ export function MobileDiffReviewRailButtons({
   const send = actions.find((action) => action.id === 'sendUnsentNotes')
   return (
     <>
-      <RailStepper previous={steps.previous} next={steps.next} place={place} />
+      <RailStepper previous={steps.previous} next={steps.next} place={steps.place} />
       <NavBarButton
         ref={anchor}
         icon={MessageSquarePlus}

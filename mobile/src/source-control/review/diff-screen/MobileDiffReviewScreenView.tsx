@@ -25,9 +25,8 @@ import { Presence } from '../../../components/motion/AutoHeight'
 import { MobileStateButton } from '../../../components/feedback/MobileStateView'
 import { MobileDiffReviewDrawers } from './MobileDiffReviewDrawers'
 import { MobileDiffReviewFileSummary } from './MobileDiffReviewFileSummary'
-import { MobileDiffReviewFooter } from './MobileDiffReviewFooter'
 import { MobileDiffReviewHeader } from './MobileDiffReviewHeader'
-import { MobileDiffReviewRailActions, MobileDiffReviewRailButtons } from './MobileDiffReviewRail'
+import { MobileDiffReviewNextStep, MobileDiffReviewRailButtons } from './MobileDiffReviewRail'
 import { useMobileDiffReviewOverflowActions } from './use-mobile-diff-review-overflow-actions'
 import { useMobileDiffReviewSteps } from './use-mobile-diff-review-steps'
 import { MobilePRSidebar } from '../pull-request/MobilePRSidebar'
@@ -106,14 +105,10 @@ export function MobileDiffReviewScreenView({ controller, hostConnection, onBack 
   const { openingTarget } = controller
   const named =
     item ?? (openingTarget && { ...openingTarget, scope: scopeForTargetArea(openingTarget.area) })
-  const place = item && {
-    position: controller.currentIndex + 1,
-    count: controller.filteredQueue.length
-  }
   const position =
     named &&
     // The side strip counts the files between its own arrows.
-    mobileDiffReviewPositionLabel({ item: named, place: inRail ? null : place }, t)
+    mobileDiffReviewPositionLabel({ item: named, place: inRail ? null : (steps?.place ?? null) }, t)
   // A thread's Reply or row opens it over the diff, as the Comments page does.
   const threadPager = useOptionPager<'thread'>()
   const [openThread, setOpenThread] = useState<{ id: string; focusReply: boolean } | null>(null)
@@ -136,12 +131,7 @@ export function MobileDiffReviewScreenView({ controller, hostConnection, onBack 
           .find((thread) => thread.threadId === openThread.id) ?? null)
   // Dock review sidebar only when wide; otherwise showPRSidebar toggles RightDrawer overlay.
   const showInlineDock = presentationMode === 'inline' && controller.prSidebarIsSupportedRepo
-  // The pull request's drawer covers the page, not the side strip beside it.
-  const drawerOpen =
-    presentationMode === 'overlay' &&
-    controller.showPRSidebar &&
-    controller.prSidebarIsSupportedRepo
-  const railSteps = inRail && !drawerOpen ? steps : null
+  const drawerOpen = isPrDrawerOpen(presentationMode, controller)
   const gitStatus = controller.screenState.kind === 'ready' ? controller.screenState.status : null
 
   // Load docked PR data on visibility; overlay loads on trigger press.
@@ -185,10 +175,9 @@ export function MobileDiffReviewScreenView({ controller, hostConnection, onBack 
           onBack={onBack}
           onOpenFiles={() => item && controller.openSheet({ kind: 'files' })}
           railButtons={
-            railSteps && place ? (
+            inRail && !drawerOpen && steps ? (
               <MobileDiffReviewRailButtons
-                steps={railSteps}
-                place={place}
+                steps={steps}
                 actions={overflowActions}
                 unsentNotes={controller.unsentComments.length}
               />
@@ -286,8 +275,9 @@ export function MobileDiffReviewScreenView({ controller, hostConnection, onBack 
               filter={controller.filter}
               onBack={onBack}
             />
-            {railSteps ? <MobileDiffReviewRailActions steps={railSteps} /> : null}
-            {steps && !inRail ? <MobileDiffReviewFooter steps={steps} /> : null}
+            {steps ? (
+              <MobileDiffReviewNextStep steps={steps} inRail={inRail} covered={drawerOpen} />
+            ) : null}
           </View>
           {showInlineDock ? (
             <View style={mobilePrSidebarStyles.dockColumn}>
@@ -337,6 +327,14 @@ export function MobileDiffReviewScreenView({ controller, hostConnection, onBack 
       </SafeAreaView>
     </ThreadPages>
   )
+}
+
+/** The pull request's drawer covers the page, not the side strip beside it. */
+function isPrDrawerOpen(
+  mode: ReturnType<typeof resolvePresentationMode>,
+  controller: Props['controller']
+): boolean {
+  return mode === 'overlay' && controller.showPRSidebar && controller.prSidebarIsSupportedRepo
 }
 
 /** The diff, with the thread opened from it pushed over it. */

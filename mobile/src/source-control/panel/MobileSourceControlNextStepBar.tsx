@@ -116,13 +116,11 @@ export function MobileSourceControlNextStepBar({
   const lift = ownKeyboard > 0 ? ownKeyboard + KEYBOARD_COMMIT_BAR_CLEARANCE - bottomInset : 0
   const follow = useKeyboardFollow(lift)
   const reason = view.kind === 'button' ? view.reason : null
-  const inRail = useNavRail()
-  // Merge when ready asks nothing before it lets a pull request merge itself, so it stays on the page.
-  const railStep = inRail && view.kind === 'button' && view.tone !== 'secondary' ? view : null
+  const railStep = stepInRail(view, useNavRail())
   const empty = railStep
-    ? !reason && !notice && !(agentNotice && saysAgentLaunch(agentNotice))
-    : view.kind === 'hidden' && !notice
-  const hidden = empty || (keyboardLift > 0 && lift === 0)
+    ? !reason && !(agentNotice && saysAgentLaunch(agentNotice))
+    : view.kind === 'hidden'
+  const hidden = (empty && !notice) || (keyboardLift > 0 && lift === 0)
   const [barHeight, setBarHeight] = useState(0)
   // A dictation pill floats above this bar instead of over its buttons.
   useMobileDictationClearance(hidden ? 0 : barHeight + lift)
@@ -235,17 +233,29 @@ export function MobileSourceControlNextStepBar({
     <>
       {bar}
       {railStep ? (
-        <RailMainAction
-          key={railStep.id}
-          label={railStep.label}
-          icon={ICONS[railStep.icon]}
-          busy={railStep.loading}
-          disabled={railStep.disabled}
-          accessibilityHint={railStep.accessibilityHint ?? reason?.text}
-          onPress={once(railStep.onPress)}
-        />
+        <RailStep key={railStep.id} step={railStep} onPress={once(railStep.onPress)} />
       ) : null}
     </>
+  )
+}
+
+type ButtonView = Extract<MobileNextStepBarView, { kind: 'button' }>
+
+/** Merge when ready asks nothing before it lets a pull request merge itself, so it stays on the page. */
+function stepInRail(view: MobileNextStepBarView, inRail: boolean): ButtonView | null {
+  return inRail && view.kind === 'button' && view.tone !== 'secondary' ? view : null
+}
+
+function RailStep({ step, onPress }: { step: ButtonView; onPress: () => void }) {
+  return (
+    <RailMainAction
+      label={step.label}
+      icon={ICONS[step.icon]}
+      busy={step.loading}
+      disabled={step.disabled}
+      accessibilityHint={step.accessibilityHint ?? step.reason?.text}
+      onPress={onPress}
+    />
   )
 }
 

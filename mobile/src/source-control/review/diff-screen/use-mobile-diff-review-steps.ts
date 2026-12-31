@@ -8,6 +8,7 @@ import { canMarkMobileDiffReviewItemViewed } from './MobileDiffReviewFileSummary
 type Step = { label: string; onPress: () => void }
 
 export type MobileDiffReviewSteps = {
+  place: { position: number; count: number }
   primary: Step & { icon: LucideIcon; disabled?: boolean }
   previous: Step
   next: Step
@@ -78,6 +79,7 @@ export function useMobileDiffReviewSteps(
             onPress: once(() => void controller.markReviewed())
           }
   return {
+    place: { position: controller.currentIndex + 1, count: controller.filteredQueue.length },
     primary,
     previous: {
       label: t('components.diffReviewFooter.previousFile', 'Previous file'),
