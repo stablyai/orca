@@ -71,6 +71,7 @@ export function FeedAskSteps({
   const first = asks.find(canOpen)
   // Once each time the phone is opened, and only for what waits then: nothing opens by itself later, or after Back.
   const settled = useRef(false)
+  const attempt = useRef(0)
   const open = useEffectEvent((key: string) => {
     // It may have been answered or have run out meanwhile.
     const ask = asks.find((one) => one.key === key && canOpen(one))
@@ -79,14 +80,17 @@ export function FeedAskSteps({
     }
   })
   useEffect(() => {
-    if (!opensBeside) {
-      settled.current = false
-    } else if (hasBeside) {
-      settled.current = true
+    if (!opensBeside || hasBeside) {
+      // What was asked for since comes before the one on its way.
+      attempt.current += 1
+      settled.current = opensBeside
     } else if (active && focused && !settled.current) {
       settled.current = first !== undefined || ready
       if (first) {
-        void isHomeInView('feed').then((inView) => inView && open(first.key))
+        const mine = ++attempt.current
+        void isHomeInView('feed').then(
+          (inView) => inView && mine === attempt.current && open(first.key)
+        )
       }
     }
   }, [active, first, focused, hasBeside, opensBeside, ready])
