@@ -8,3 +8,7 @@ Order. Jobs come from lab/macd/jobs.json; a push that changes it starts them. At
 5  M4 Air  m4air.sh facts -> setup -> run -> facts -> clean
 A published release needs again: the asset under its real address (download by the app without an override), its checksum and signature,
 and one update from 1.4.324 through the app's own updater.
+
+FOLLOW-UPS, not started, asked for by the coordinator to be kept here.
+F1 Missing notice: while the current service is frozen, an unreachable older service isn't mentioned in the question or the result of Restart (#94528 says so only when the current one answers).
+F2 The 10 s age limit: a silent service younger than 10 s without a record isn't asked about, which protects one that is just starting. It could be skipped only for a service proven to have moved aside.
