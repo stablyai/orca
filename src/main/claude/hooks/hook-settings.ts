@@ -209,10 +209,15 @@ export function findManagedEventHookForms(
 ): { missing: string[]; matchedForms: number[] } {
   const missing: string[] = []
   const matchedForms: number[] = []
+  const hooksByEvent = isPlainRecord(config.hooks) ? config.hooks : null
   for (const eventName of eventNames) {
-    const definitions = config.hooks?.[eventName]
+    const definitions = hooksByEvent?.[eventName]
     const hooks = Array.isArray(definitions)
-      ? definitions.flatMap((definition) => definition.hooks ?? [])
+      ? definitions.flatMap((definition) =>
+          isPlainRecord(definition) && Array.isArray(definition.hooks)
+            ? definition.hooks.filter((hook) => isPlainRecord(hook))
+            : []
+        )
       : []
     const form = claudeManagedHookForms(eventName, formsFor(eventName)).findIndex((expected) =>
       hooks.some((hook) => hasSameManagedHookInvocation(hook, expected))

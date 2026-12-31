@@ -149,7 +149,7 @@ export class SlackMirror extends SlackMirrorLinks {
   }
 
   /** Whether the thread saw the chat's running turn: one of its messages is posted or posting, not
-   *  failed or dismissed. A restart ends the turn (its continuation is Orca's), so memory suffices. */
+   *  failed or dismissed. A continuation recovers its posts from the journal at its end. */
   turnPosted(sessionId: string): boolean {
     const posts = this.linkOfSession(sessionId)?.link.mirrorPosts ?? {}
     return [...(this.turnPosts.get(sessionId) ?? [])].some((itemId) => {
@@ -159,9 +159,11 @@ export class SlackMirror extends SlackMirrorLinks {
   }
 
   /** The chat's turn ended: null when none of its messages posted, so its reply stays in Orca. */
-  turnEnded(sessionId: string): SlackMirrorTurn | null {
-    const posts = [...(this.turnPosts.get(sessionId) ?? [])]
-    this.turnPosts.delete(sessionId)
+  turnEnded(sessionId: string, continued?: string[]): SlackMirrorTurn | null {
+    const posts = continued ?? [...(this.turnPosts.get(sessionId) ?? [])]
+    if (!continued) {
+      this.turnPosts.delete(sessionId)
+    }
     if (posts.length === 0) {
       return null
     }

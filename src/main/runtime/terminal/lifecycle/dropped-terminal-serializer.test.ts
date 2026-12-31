@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { RendererTerminalSerializerReadiness } from '../../../ipc/pty/pane/renderer-terminal-serializer-readiness'
+import { RendererTerminalSerializerReadiness } from '../../../pty/pane/renderer-terminal-serializer-readiness'
 import { OrcaRuntimeService } from '../../orca-runtime'
 
 const RETAINED = 128
