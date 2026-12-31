@@ -1,3 +1,5 @@
+import { spawnSync } from 'node:child_process'
+import { pathToFileURL } from 'node:url'
 import { describe, expect, it } from 'vitest'
 import { groupRowsByField, sortRows } from './project-group-sort'
 import type { GitHubProjectField, GitHubProjectRow, GitHubProjectTable } from './project-types'
@@ -73,5 +75,37 @@ describe('project-group-sort', () => {
     expect(sortRows(tableWithSort(), rows).map((entry) => entry.id)).toEqual(
       pinnedEnOrder(TURKISH_I_NAMES)
     )
+  })
+
+  // The checks above inherit this process's locale, which an English development or CI machine
+  // shares with the pin; a reverted (default-locale) comparison would still pass them there.
+  // Run the same case in a child Node with a Turkish default locale, where it would not.
+  it('keeps the pinned order in a child process with a Turkish default locale', () => {
+    const script = `
+      const { groupRowsByField } = await import(${JSON.stringify(
+        pathToFileURL(new URL('./project-group-sort.ts', import.meta.url).pathname).href
+      )})
+      const field = { kind: 'field', id: 'F', name: 'Notes', dataType: 'TEXT' }
+      const rows = ${JSON.stringify(TURKISH_I_NAMES)}.map((name, at) => ({
+        id: name,
+        itemType: 'ISSUE',
+        content: { title: 't', assignees: [], labels: [] },
+        fieldValuesByFieldId: { F: { kind: 'text', fieldId: 'F', text: name } },
+        updatedAt: '2026-01-01T00:00:00Z',
+        position: at
+      }))
+      process.stdout.write(groupRowsByField(field, rows).map((group) => group.label).join('\\n'))
+    `
+    // Node, not this process: the test runtime's default locale cannot be overridden from env.
+    const run = spawnSync('node', ['--import', 'tsx', '--input-type=module', '--eval', script], {
+      cwd: new URL('../../../../', import.meta.url).pathname,
+      env: { ...process.env, LC_ALL: 'tr_TR.UTF-8', LANG: 'tr_TR.UTF-8' },
+      encoding: 'utf8'
+    })
+    if (run.status !== 0) {
+      console.log('child stderr:', run.stderr?.slice(0, 500))
+    }
+    expect(run.status).toBe(0)
+    expect(run.stdout.split('\n')).toEqual(pinnedEnOrder(TURKISH_I_NAMES))
   })
 })
