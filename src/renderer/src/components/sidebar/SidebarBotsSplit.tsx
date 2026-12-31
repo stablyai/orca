@@ -1,6 +1,8 @@
 import React, { useCallback, useEffect, useLayoutEffect, useRef } from 'react'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { getNextSidebarResizeWidth, useSidebarResize } from '@/hooks/useSidebarResize'
+import { useBotsListedOrPending } from '@/lib/bot-catalog'
+import { readBotsListedOrPending } from '@/lib/bot-catalog-snapshot'
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
 import { BOTS_GROUP_KEY } from '#shared/sidebar-list/sections/group-keys'
@@ -34,20 +36,20 @@ function isThreads(section: HTMLElement): boolean {
   return section.hasAttribute('data-sidebar-threads-split')
 }
 
-/** Threads always takes its saved height. A Bots height may only be a maximum, and the main window's
- *  height is one in a window that lists fewer bots. */
+/** An empty Bots section takes only its header, and the main window's height is only a maximum in a
+ *  window that lists fewer bots. */
+function botsMayBeExact(): boolean {
+  return readBotsListedOrPending() && !isSecondarySidebarWindow()
+}
+
+/** Threads always takes its saved height. A Bots height may only be a maximum. */
 function savedHeightIsExact(section: HTMLElement): boolean {
-  return (
-    isThreads(section) ||
-    (useAppStore.getState().sidebarBotsHeightIsExact && !isSecondarySidebarWindow())
-  )
+  return isThreads(section) || (useAppStore.getState().sidebarBotsHeightIsExact && botsMayBeExact())
 }
 
 /** Whether the section takes the height the user is dragging it to, even with fewer rows. */
 function resizedHeightIsExact(section: HTMLElement): boolean {
-  return (
-    isThreads(section) || (visibleProjectsList(section) !== null && !isSecondarySidebarWindow())
-  )
+  return isThreads(section) || (visibleProjectsList(section) !== null && botsMayBeExact())
 }
 
 function measureResizeMaxHeight(section: HTMLElement): number {
@@ -59,9 +61,7 @@ function measureResizeMaxHeight(section: HTMLElement): number {
 /** Whether Bots keeps the height a resize ends with: only if the Projects list still has its rows. */
 function endedBotsHeightIsExact(section: HTMLElement): boolean {
   const list = visibleProjectsList(section)
-  return (
-    list !== null && !isSecondarySidebarWindow() && renderedHeight(list) >= PROJECTS_KEPT_HEIGHT
-  )
+  return list !== null && botsMayBeExact() && renderedHeight(list) >= PROJECTS_KEPT_HEIGHT
 }
 
 /** An exact size is taken even by a section with fewer rows; any other is only a maximum. */
@@ -306,6 +306,7 @@ export function SidebarSectionSplit({
   const cap = collapsed || fillsSidebar ? DEFAULT_CAP : (savedHeight ?? DEFAULT_CAP)
   const sizedWithoutProjects = useAppStoreKey('sidebarThreadsSizedWithoutProjects')
   const botsHeightIsExact = useAppStoreKey('sidebarBotsHeightIsExact')
+  const botsListed = useBotsListedOrPending()
   const resizeDirection = projectsFirst ? -1 : 1
   // Set from drag start until the drag ends: only then do applied sizes move the search hold.
   const dragRef = useRef<ResizeStart | null>(null)
@@ -426,7 +427,16 @@ export function SidebarSectionSplit({
         syncBotsKeepsProjects(containerRef.current)
       }
     }
-  }, [cap, collapsed, fillsSidebar, threads, sizedWithoutProjects, botsHeightIsExact, containerRef])
+  }, [
+    cap,
+    collapsed,
+    fillsSidebar,
+    threads,
+    sizedWithoutProjects,
+    botsHeightIsExact,
+    botsListed,
+    containerRef
+  ])
 
   const startResize = useCallback(
     (event: React.MouseEvent) => {
@@ -460,6 +470,8 @@ export function SidebarSectionSplit({
         threads && projectsFirst && 'mt-auto',
         !hideDivider && (projectsFirst ? 'scroll-mt-1 border-t' : 'scroll-mb-1 border-b'),
         'has-[>:where([role=status]:not(:empty))]:min-h-22',
+        // `:where` lets the search floors below win.
+        '[&:where([data-sidebar-bots-keeps-projects])]:min-h-22',
         'has-[[data-bot-sidebar-search=single-row]]:min-h-34 has-[[data-bot-sidebar-search=multiple-rows]]:min-h-47',
         fillsSidebar ? 'flex-1' : threads ? 'max-h-[35%]' : 'max-h-[40%]'
       )}
