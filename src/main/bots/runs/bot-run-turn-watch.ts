@@ -369,7 +369,8 @@ function watchSession(host: BotTurnHost, options?: WatchOptions): BotTurnWatch {
           if (move?.kind === 'moved') {
             // The move's turn is the run's now; a limit there may move it again.
             shared ||= endedShared(end)
-            send = { ...send, clientMessageId: move.clientMessageId }
+            // In place: a chat closing on its own turn is marked on this object.
+            send.clientMessageId = move.clientMessageId
             undecidedIn = undefined
             fallbackWait.restart()
             // It remembers turns before the move, whose continuation would take the run back.

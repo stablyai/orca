@@ -51,14 +51,17 @@ export type UsageLimitSentMove = NonNullable<UsageLimitFallbackAttempt['sentMove
 /** Kept for the moves made lately, so a long-lived host never grows it without bound. */
 const MAX_REMEMBERED_MOVES = 500
 
+/** `unconfirmed`: its send threw, so the journal says whether it was made at all. */
+type NotedMove = UsageLimitSentMove & { switched?: true; unconfirmed?: true }
+
 const moveKey = (id: string, turnItemId: string): string => JSON.stringify([id, turnItemId])
 
 /** The moves chats made, each by the turn whose cut it continued: a later move of the same chat
  *  keeps an earlier one a run may still follow. A replacement after a refused switch takes its place. */
 export class UsageLimitFallbackMoves {
-  private readonly moves = new Map<string, UsageLimitSentMove & { switched?: true }>()
+  private readonly moves = new Map<string, NotedMove>()
 
-  note(id: string, turnItemId: string, move: UsageLimitSentMove): void {
+  note(id: string, turnItemId: string, move: NotedMove): void {
     const key = moveKey(id, turnItemId)
     this.moves.delete(key)
     this.moves.set(key, { ...move })
@@ -70,7 +73,7 @@ export class UsageLimitFallbackMoves {
     }
   }
 
-  sentFor(id: string, turnItemId: string): (UsageLimitSentMove & { switched?: true }) | undefined {
+  sentFor(id: string, turnItemId: string): NotedMove | undefined {
     return this.moves.get(moveKey(id, turnItemId))
   }
 
@@ -97,13 +100,24 @@ type MoveOfArgs = {
   turnItemId: string
 }
 
-/** Whether a sent move's agent switch committed, was refused, or is still pending. Its own send
- *  says so too, as the chat may have moved on past its agent before this read. */
+/** Whether a sent move's agent switch committed, was refused, or is still pending, or 'unsent' for
+ *  one that never reached the journal. Its own send says so too, as the chat may have moved on past its agent before this read. */
 async function sentMoveState(
   args: MoveOfArgs,
-  move: UsageLimitSentMove & { switched?: true }
-): Promise<'switched' | 'refused' | 'pending'> {
+  move: NotedMove
+): Promise<'switched' | 'refused' | 'pending' | 'unsent'> {
   const { deps, moves, id, turnItemId } = args
+  if (
+    !move.switched &&
+    move.unconfirmed &&
+    (await deps.moveSubmitted?.(id, move.clientMessageId)) === false
+  ) {
+    return 'unsent'
+  }
+  // Its agent already runs the chat, so only its send can say it was refused.
+  if (move.sameAgent && (await deps.moveRefused?.(id, move.clientMessageId))) {
+    return 'refused'
+  }
   if (
     move.switched ||
     deps.host.store.getRecord(id)?.provider === move.agent ||
@@ -127,6 +141,9 @@ export async function usageLimitFallbackMoveOf(
   if (sentState === 'pending') {
     return { kind: 'due' }
   }
+  if (sentState === 'unsent') {
+    return { kind: 'none' }
+  }
   const fallback = deps.host.usageLimitProviderFallback
   if (!fallback) {
     return { kind: 'none' }
@@ -143,9 +160,10 @@ export async function usageLimitFallbackMoveOf(
   // A move, or its replacement after a refused switch, may have been sent while the cut was read.
   const sentSince = moves.sentFor(id, turnItemId)
   if (sentSince && sentSince.clientMessageId !== sent?.clientMessageId) {
-    return (await sentMoveState(args, sentSince)) === 'switched'
+    const state = await sentMoveState(args, sentSince)
+    return state === 'switched'
       ? { kind: 'moved', clientMessageId: sentSince.clientMessageId }
-      : { kind: 'due' }
+      : { kind: state === 'unsent' ? 'none' : 'due' }
   }
   const cut = raw === 'unreadable' || raw?.signedOut ? null : args.activeCut(id, raw)
   const record = deps.host.store.getRecord(id)

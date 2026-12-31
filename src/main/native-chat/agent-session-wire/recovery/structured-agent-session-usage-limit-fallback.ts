@@ -224,11 +224,11 @@ export async function sendUsageLimitProviderFallback(args: {
       return failedAttempt(deps, attempts, id, attempt)
     }
     // An exception cannot prove the message was refused; never send it twice unless it reads so.
-    attempts.set(id, {
-      ...attempt,
-      sent: true,
-      ...(sentId ? { sentMove: sentMoveOf(sentId) } : {})
-    })
+    const sentMove = sentId === undefined ? undefined : sentMoveOf(sentId)
+    if (sentMove) {
+      args.moves?.note(id, cut.turnItemId, { ...sentMove, unconfirmed: true })
+    }
+    attempts.set(id, { ...attempt, sent: true, ...(sentMove ? { sentMove } : {}) })
     deps.publish(id)
     return 'waiting'
   }

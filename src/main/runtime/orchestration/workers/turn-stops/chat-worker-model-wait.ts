@@ -244,6 +244,10 @@ export class ChatWorkerModelWait {
     const { body, itemId, turnScope, agentId } = item
     if (body.kind === 'tool-call' && !isRootAgentJournalItem(item)) {
       if (body.state === 'running') {
+        if (!watch.childTools.has(itemId)) {
+          // A started tool ends the stall, so a move queued for it leaves the worker running.
+          clearChatWorkerModelWaitStalls(watch)
+        }
         watch.childTools.set(itemId, body.name)
       } else if (watch.childTools.delete(itemId)) {
         // The quiet wait ran on the tool's clock; the model wait starts when it finishes.

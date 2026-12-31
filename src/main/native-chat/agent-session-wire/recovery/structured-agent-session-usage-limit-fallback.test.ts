@@ -537,8 +537,32 @@ describe('usage-limit provider fallback', () => {
     })
   })
 
-  it('ends a run on its limit once the last fallback agent’s switch is refused', async () => {
+  it.each([
+    ['waits for a move whose send threw after it was made', true, 'due'],
+    ['ends on its limit when the send that threw was never made', false, 'none']
+  ] as const)('a run %s', async (_name, submitted, kind) => {
     const rig = harness(['codex'])
+    Object.assign(rig.deps, {
+      send: async () => {
+        throw new Error('fault after commit')
+      },
+      moveSubmitted: async () => submitted
+    })
+    const runner = new UsageLimitProviderFallbackRunner(
+      rig.deps,
+      rig.cold,
+      (_id, read) => read,
+      new Map()
+    )
+    await runner.remaining(['chat-1'])
+    expect(await runner.moveOf('chat-1', 'turn-1')).toEqual({ kind })
+  })
+
+  it.each([
+    ['', 'codex' as const],
+    [' of the same agent', { agent: 'claude' as const, model: 'sonnet' }]
+  ])('ends a run on its limit once the last fallback move%s is refused', async (_name, step) => {
+    const rig = harness([step])
     Object.assign(rig.deps, { moveRefused: async () => true })
     const runner = new UsageLimitProviderFallbackRunner(
       rig.deps,

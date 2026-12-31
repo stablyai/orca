@@ -13,6 +13,7 @@ import {
 import { eventually } from '../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig-provider.test-fixture'
 import { appendUsageLimitedTurn } from '../native-chat/agent-session-wire/host/testing/structured-agent-session-usage-limited-turn.test-fixture'
 import type { UsageLimitFallbackEntry } from '../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-fallback-types'
+import { markChatClosingOnItsOwnTurn } from './runs/bot-run-chat-own-close'
 import { watchBotTurnEnds } from './runs/bot-run-turn-watch'
 
 const RESET = NOW + 6 * 60 * 60_000
@@ -64,7 +65,10 @@ async function limitedRun(entries: readonly UsageLimitFallbackEntry[]) {
   return { host, store, journal, watch, ended, moves }
 }
 
-it('a bot run whose turn hit its usage limit ends with the fallback agent’s turn', async () => {
+it.each([
+  ['ends with the fallback agent’s turn', false],
+  ['succeeds when the fallback agent’s turn closes its own chat', true]
+])('a bot run whose turn hit its usage limit %s', async (_name, closesChat) => {
   const { host, store, journal, watch, ended, moves } = await limitedRun([
     { agent: 'claude', model: 'sonnet' }
   ])
@@ -72,14 +76,18 @@ it('a bot run whose turn hit its usage limit ends with the fallback agent’s tu
   await eventually(() => expect(moves).toHaveLength(1))
   const [move] = moves
   await rig!.settleAccepted(move!, 'moved')
+  if (closesChat) {
+    markChatClosingOnItsOwnTurn(SESSION)
+  }
   await journal.appendItem(
     { provider: 'orca', clientMessageId: 'moved-turn' },
     {
       kind: 'turn',
       turnId: 'moved-turn',
       userItemId: agentJournalSubmissionKey(move!),
-      state: 'completed',
-      outcome: 'success',
+      ...(closesChat
+        ? { state: 'interrupted' as const }
+        : { state: 'completed' as const, outcome: 'success' as const }),
       startedAt: NOW,
       completedAt: NOW
     },

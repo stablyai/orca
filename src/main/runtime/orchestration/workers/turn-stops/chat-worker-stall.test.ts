@@ -44,13 +44,18 @@ function chatWorker() {
     }
   }
   let sequence = 0
-  const write = (itemId: string, body: AgentJournalItemBody) => {
+  const write = (
+    itemId: string,
+    body: AgentJournalItemBody,
+    producer: Pick<AgentJournalRenderItem, 'agentId' | 'turnScope'> = {}
+  ) => {
     const item: AgentJournalRenderItem = {
       itemId,
       body,
       revision: ++sequence,
       sequence,
-      observedAt: Date.now()
+      observedAt: Date.now(),
+      ...producer
     }
     onItems?.([item])
   }
@@ -72,6 +77,18 @@ function chatWorker() {
   watch.observe(SESSION, 'working')
   return { dispatchId, write }
 }
+
+it('ends the stall when a child agent’s tool starts, so a move queued for it leaves the worker', async () => {
+  const { dispatchId, write } = chatWorker()
+  await vi.advanceTimersByTimeAsync(11 * MINUTE)
+  expect(readWorkerModelWaitStall(dispatchId)).toBeDefined()
+  const tool = { kind: 'tool-call', name: 'bash', state: 'running', input: {} } as const
+  write('child-tool', tool, {
+    agentId: 'child-1',
+    turnScope: { kind: 'turn', turnItemId: 'child-turn' }
+  })
+  expect(readWorkerModelWaitStall(dispatchId)).toBeUndefined()
+})
 
 it('ends the stall when the provider starts retrying, so a fallback never stops it as hung', async () => {
   const { dispatchId, write } = chatWorker()
