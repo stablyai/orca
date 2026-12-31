@@ -131,7 +131,7 @@ export class HeadlessScreensPart implements HeadlessScreens {
     snapshot?: string,
     ring?: TerminalPublishedOutputRing
   ): number {
-    const { output, pruning, records } = this.deps
+    const { output, pruning } = this.deps
     if (
       ring &&
       snapshot &&
@@ -139,11 +139,6 @@ export class HeadlessScreensPart implements HeadlessScreens {
       !output.outputSequences.reconciled().has(ptyId)
     ) {
       this.joinFirstAttachTail(ptyId, providerSequence, snapshot, ring)
-    }
-    const known = records.ptysById.get(ptyId)
-    if (known?.tailSeed && known.tailSeed.connection !== providerSequence.connection) {
-      // Another connection sends only output that is new, not what the saved text already showed.
-      known.tailSeed = undefined
     }
     const synchronized = output.outputSequences.synchronize(
       ptyId,
@@ -209,7 +204,8 @@ export class HeadlessScreensPart implements HeadlessScreens {
       applyRestoredTerminalTailSeed(target, seed, { claimOwner: target === pty })
       target.tailWaitState = undefined
     }
-    if (lead > early) {
+    // A connection already lost no longer sends what the saved text shows.
+    if (lead > early && !output.outputSequences.lost(ptyId, sequence.connection)) {
       pty.tailSeed = { through: sequence.value + lead, connection: sequence.connection }
     }
     checks.forget(ptyId)
