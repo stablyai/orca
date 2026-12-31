@@ -8,7 +8,8 @@ import { stopWorkerAndHelpers } from '../../../rpc/methods/orchestration/worker/
 import { orchestrationReader } from '../../db/reader-worker/orchestration-reader-client'
 import {
   usageCutoffStopReason,
-  watchWorkerDispatchUsageCutoff
+  watchWorkerDispatchUsageCutoff,
+  type DispatchUsageBreach
 } from './worker-dispatch-usage-cutoff'
 import type { RunningWorkerDispatchForCutoff } from '../../db/worker-dispatch/running-worker-dispatches-read'
 
@@ -25,43 +26,74 @@ export function hostWorkerDispatchUsageCutoff(
       const db = runtime.parts.orchestration.openedDb
       return db ? orchestrationReader().read(db, 'runningWorkerDispatchesForUsageCutoff', {}) : null
     },
-    readUsage: (dispatch) => readRunningDispatchUsage(clients, dispatch),
+    readUsage: (dispatch) => readRunningDispatchUsage(runtime, clients, dispatch),
     halt: (dispatchId, reason) => {
-      void stopWorkerAndHelpers(runtime, dispatchId, undefined)
-        .then(() =>
-          runtime.parts.orchestration.openedDb?.workerStops.recordWorkerStopReason(
-            dispatchId,
-            usageCutoffStopReason(reason)
-          )
-        )
-        .catch((error: unknown) => {
-          console.warn('[orchestration] per-dispatch usage cutoff stop failed', dispatchId, error)
-        })
+      void stopWorkerOverUsage(runtime, dispatchId, reason).catch((error: unknown) => {
+        console.warn('[orchestration] per-dispatch usage cutoff stop failed', dispatchId, error)
+      })
     }
   })
   onHostShutdown(stop)
 }
 
-async function readRunningDispatchUsage(
+export async function stopWorkerOverUsage(
+  runtime: OrcaRuntimeService,
+  dispatchId: string,
+  reason: DispatchUsageBreach
+): Promise<void> {
+  const db = runtime.parts.orchestration.openedDb
+  // It may have settled, or begun another stop, while its usage was read.
+  if (db?.workerDispatches.getWorkerDispatch(dispatchId)?.state !== 'ready') {
+    return
+  }
+  const receipt = await stopWorkerAndHelpers(runtime, dispatchId, undefined)
+  // An unproven stop keeps its own diagnostic in last_error.
+  if (receipt.state === 'stopped' && !receipt.alreadySettled) {
+    db.workerStops.recordWorkerStopReason(dispatchId, usageCutoffStopReason(reason))
+  }
+}
+
+/** Null without the worker's own provider session: worktree usage may be another session's. */
+export async function readRunningDispatchUsage(
+  runtime: OrcaRuntimeService,
   clients: UsageClients,
   dispatch: RunningWorkerDispatchForCutoff
 ): Promise<AutomationRunUsage | null> {
-  // A chat worker's record names its provider session, which the usage index keys exactly.
-  const record = dispatch.orcaSessionId
-    ? readAgentSessionRecordStore()?.getRecord(dispatch.orcaSessionId)
-    : null
-  const agent = record?.provider ?? dispatch.agent
-  const client = agent === 'claude' ? clients.claude : agent === 'codex' ? clients.codex : null
-  if (!client) {
+  const session = workerProviderSession(runtime, dispatch)
+  const client =
+    session?.agent === 'claude' ? clients.claude : session?.agent === 'codex' ? clients.codex : null
+  if (!session || !client) {
     return null
   }
+  // A session that predates the Dispatch (a reused chat or terminal) reads as unavailable.
   return client.getAutomationRunUsage({
     worktreeId: dispatch.worktreeId,
     terminalSessionId: null,
-    providerSessionId: record
-      ? (agentSessionProviderHandleChainHead(record.providerHandleChain)?.handle.nativeId ?? null)
-      : null,
+    providerSessionId: session.id,
     startedAt: dispatch.startedAt,
     completedAt: Date.now()
   })
+}
+
+function workerProviderSession(
+  runtime: OrcaRuntimeService,
+  dispatch: RunningWorkerDispatchForCutoff
+): { agent: string; id: string } | null {
+  const record = dispatch.orcaSessionId
+    ? readAgentSessionRecordStore()?.getRecord(dispatch.orcaSessionId)
+    : null
+  if (record) {
+    const id = agentSessionProviderHandleChainHead(record.providerHandleChain)?.handle.nativeId
+    return id ? { agent: record.provider, id } : null
+  }
+  const reported = dispatch.terminalHandle
+    ? runtime.parts.workers.getExactWorkerProviderSession(
+        dispatch.terminalHandle,
+        dispatch.startedAt
+      )
+    : null
+  // Another agent run inside the worker's pane reports its own session there.
+  return reported && reported.agent === dispatch.agent
+    ? { agent: reported.agent, id: reported.providerSession.id }
+    : null
 }

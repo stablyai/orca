@@ -8,6 +8,7 @@ export type RunningWorkerDispatchForCutoff = {
   agent: string | null
   worktreeId: string | null
   orcaSessionId: string | null
+  terminalHandle: string | null
   startedAt: number
 }
 
@@ -22,8 +23,8 @@ function startOptionsAgent(startOptions: string | null): string | null {
   }
   try {
     const parsed = asRecord(JSON.parse(startOptions))
-    const effective = asRecord(parsed?.launch)?.effective
-    const agent = typeof effective === 'string' ? effective : parsed?.agent
+    // A reused terminal names its agent only in the launch receipt.
+    const agent = asRecord(asRecord(parsed?.launch)?.effective)?.agent ?? parsed?.agent
     return typeof agent === 'string' ? agent : null
   } catch {
     return null
@@ -37,7 +38,7 @@ export function readRunningWorkerDispatchesForUsageCutoff(
   const rows: Record<string, unknown>[] = connection.db
     .prepare(
       `SELECT d.id, d.dispatched_at, d.assignee_orca_session_id, d.host_scope,
-              w.worktree_id, w.start_options
+              w.worktree_id, w.start_options, w.agent_terminal_handle
          FROM dispatch_contexts d
          JOIN worker_dispatches w ON w.dispatch_id = d.id
         WHERE d.status = 'dispatched' AND w.state = 'ready' AND w.worktree_id IS NOT NULL
@@ -67,6 +68,8 @@ export function readRunningWorkerDispatchesForUsageCutoff(
         worktreeId: typeof row.worktree_id === 'string' ? row.worktree_id : null,
         orcaSessionId:
           typeof row.assignee_orca_session_id === 'string' ? row.assignee_orca_session_id : null,
+        terminalHandle:
+          typeof row.agent_terminal_handle === 'string' ? row.agent_terminal_handle : null,
         startedAt
       }
     ]

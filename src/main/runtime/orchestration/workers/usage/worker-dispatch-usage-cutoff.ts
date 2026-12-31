@@ -3,6 +3,7 @@
 // retry it into more spend.
 
 import type { AutomationRunUsage } from '#shared/automations/history/automation-run'
+import { MAX_TIMER_DELAY_MS } from '#shared/concurrency/timer-delay'
 import type { RunningWorkerDispatchForCutoff } from '../../db/worker-dispatch/running-worker-dispatches-read'
 
 export const DISPATCH_MAX_TOKENS_ENV = 'DISPATCH_MAX_TOKENS'
@@ -38,7 +39,7 @@ export function readDispatchUsageCutoffConfig(
   return {
     maxTokens,
     maxCostUsd,
-    pollMs: Math.max(MIN_POLL_MS, pollMs),
+    pollMs: Math.min(MAX_TIMER_DELAY_MS, Math.max(MIN_POLL_MS, pollMs)),
     enabled: maxTokens !== null || maxCostUsd !== null
   }
 }
@@ -116,6 +117,11 @@ export function watchWorkerDispatchUsageCutoff(opts: {
   }
   let timer: ReturnType<typeof setTimeout> | null = null
   let stopped = false
+  const haltUnlessStopped: DispatchUsageCutoffHalt = (dispatchId, reason) => {
+    if (!stopped) {
+      opts.halt(dispatchId, reason)
+    }
+  }
   const arm = (delayMs: number): void => {
     if (stopped) {
       return
@@ -125,7 +131,7 @@ export function watchWorkerDispatchUsageCutoff(opts: {
       const config = readConfig()
       const running = opts.listRunning()
       const pass = running
-        ? runWorkerDispatchUsageCutoffPass(() => running, config, opts.readUsage, opts.halt)
+        ? runWorkerDispatchUsageCutoffPass(() => running, config, opts.readUsage, haltUnlessStopped)
         : Promise.resolve()
       void pass
         .catch((error: unknown) => {
