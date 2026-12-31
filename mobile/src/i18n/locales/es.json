@@ -4974,7 +4974,7 @@
       "terminal": "Terminal",
       "terminalWithShell": "Terminal: {{shell}}",
       "shellPowerShell": "PowerShell",
-      "shellCmd": "CMD Prompt",
+      "shellCmd": "Símbolo del sistema (CMD)",
       "shellGitBash": "Git Bash",
       "shellWsl": "WSL",
       "terminalName": "Nombre de la terminal",
