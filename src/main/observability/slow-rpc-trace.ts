@@ -6,7 +6,7 @@ export const MAX_SLOW_RPC_RATE_LIMIT_ENTRIES = 64
 export const MAX_SLOW_RPC_PER_METHOD_PER_WINDOW = 8
 export const MAX_SLOW_RPC_GLOBAL_PER_WINDOW = 64
 
-const LOOP_GAP_REPORT_MIN_MS = 100
+type GapReader = (start: number, end: number) => Record<string, number>
 
 export type SlowRpcScope = 'remote' | 'remote-server' | 'local'
 export type SlowRpcOutcome = 'ok' | 'error' | 'aborted'
@@ -21,11 +21,9 @@ const rateLimitByMethod = new Map<string, RateLimitEntry>()
 let globalWindowStartMs = -Infinity
 let globalWindowCount = 0
 let globalSuppressedCount = 0
-let readEventLoopGap: ((startMs: number, endMs: number, now?: number) => number) | null = null
+let readEventLoopGap: GapReader | null = null
 
-export function setSlowRpcEventLoopGapReader(
-  reader: ((startMs: number, endMs: number, now?: number) => number) | null
-): void {
+export function setSlowRpcEventLoopGapReader(reader: GapReader | null): void {
   readEventLoopGap = reader
 }
 
@@ -81,7 +79,8 @@ export function beginTrackedRpcCall(
       globalSuppressedCount += 1
       return
     }
-    const suppressedCount = (existing?.suppressedCount ?? 0) + globalSuppressedCount
+    const suppressedCount = existing?.suppressedCount ?? 0
+    const globallySuppressed = globalSuppressedCount
     globalSuppressedCount = 0
     globalWindowStartMs = inGlobal ? globalWindowStartMs : endMs
     globalWindowCount = inGlobal ? globalWindowCount + 1 : 1
@@ -99,7 +98,6 @@ export function beginTrackedRpcCall(
       suppressedCount: 0
     })
 
-    const loopGapMs = readEventLoopGap?.(startMs, endMs, endMs) ?? 0
     const { environmentId } = call
     startSpan('runtime.rpc.slow', {
       kind: call.scope === 'remote' ? 'client' : 'server',
@@ -107,7 +105,8 @@ export function beginTrackedRpcCall(
         'rpc.scope': call.scope,
         'rpc.method': call.method,
         'rpc.duration_ms': durationMs,
-        ...(loopGapMs >= LOOP_GAP_REPORT_MIN_MS ? { 'rpc.loop_gap_ms': loopGapMs } : {}),
+        ...readEventLoopGap?.(startMs, endMs),
+        ...(globallySuppressed && { globalSuppressedCount: globallySuppressed }),
         'rpc.outcome': outcome,
         ...(environmentId ? { environmentId } : {}),
         ...(suppressedCount > 0 ? { suppressedCount } : {})

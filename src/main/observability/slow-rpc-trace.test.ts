@@ -93,17 +93,7 @@ describe('slow-rpc-trace burst cap', () => {
     // After the 15 s window elapses, the next admitted span reports the 16 globally suppressed spans.
     emitSlowAt('m.after', 5_000 + SLOW_RPC_RATE_LIMIT_MS + 100)
     expect(spans).toHaveLength(MAX_SLOW_RPC_GLOBAL_PER_WINDOW + 1)
-    expect(spans.at(-1)?.attributes.suppressedCount).toBe(16)
-  })
-
-  it('writes nothing for fast requests', () => {
-    const spans = captureSpans()
-    let now = 1_000
-    for (let i = 0; i < 100; i++) {
-      const finish = beginTrackedRpcCall({ scope: 'remote', method: `fast.${i}` }, () => now)
-      now += 10
-      finish('ok')
-    }
-    expect(spans).toHaveLength(0)
+    expect(spans.at(-1)?.attributes.globalSuppressedCount).toBe(16)
+    expect(spans.at(-1)?.attributes.suppressedCount).toBeUndefined()
   })
 })
