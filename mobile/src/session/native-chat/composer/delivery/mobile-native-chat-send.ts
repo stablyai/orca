@@ -86,6 +86,7 @@ export type MobileNativeChatOwnInputs = {
   skills: readonly AgentJournalSkillRef[]
   skillOrigin: string | null
   targetSelection?: StructuredAgentSessionTargetSelection
+  clientMessageId?: string
 }
 
 export type MobileNativeChatWriteOutcome = Exclude<MobileNativeChatSendOutcome, 'queued'>
