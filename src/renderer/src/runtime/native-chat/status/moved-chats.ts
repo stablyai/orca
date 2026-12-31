@@ -3,33 +3,49 @@ import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import { lastVerifiedRuntimeStatus } from '#shared/remote-runtime/host-status/runtime-host-status'
 import type { AppState } from '@/store/types'
 
-const [computers, installations] = [new Map<string, string>(), new Set<string>()]
-const listeners = new Set<(moved: readonly string[]) => void>()
-const computerOf = (id: string) => computers.get(id)
-const read = () => ({ installations: [...installations], computerOf })
-let snapshot = read()
+const KEY = 'orca:local-moved-chats:v1'
+const [map, listeners] = [new Map<string, string>(), new Set<(m: readonly string[]) => void>()]
+const computerOf = (id: string) => map.get(id)
+const snap = () => ({ installations: [...new Set(map.values())], computerOf })
+let [hydrated, snapshot] = [false, snap()]
+const store = <T>(fn: (s: Storage) => T) => {
+  try {
+    return fn(localStorage)
+  } catch {
+    return undefined
+  }
+}
+export const readMovedChats = () => {
+  if (!hydrated) {
+    hydrated = true
+    const raw: unknown = store((s) => JSON.parse(s.getItem(KEY) ?? 'null'))
+    const rows = raw && typeof raw === 'object' && !Array.isArray(raw) ? Object.entries(raw) : []
+    rows.forEach(([k, v]) => typeof v === 'string' && v && map.set(k, v))
+    snapshot = map.size ? snap() : snapshot
+  }
+  return snapshot
+}
 export function publishMovedChats(_host: ExecutionHostId, names: readonly Name[]): void {
-  const moved: string[] = []
-  for (const { sessionId: chat, movedTo: to } of names) {
-    if (to?.state === 'moved' && computers.get(chat) !== to.installationId) {
-      computers.set(chat, to.installationId)
-      installations.add(to.installationId)
-      moved.push(chat)
-    }
-  }
+  readMovedChats()
+  const moved = names.flatMap(({ sessionId: c, movedTo: to }) =>
+    to?.state === 'moved' && map.get(c) !== to.installationId
+      ? (map.set(c, to.installationId), [c])
+      : []
+  )
   if (moved.length > 0) {
-    snapshot = read()
-    listeners.forEach((listener) => listener(moved))
+    store((s) => s.setItem(KEY, JSON.stringify(Object.fromEntries(map))))
+    snapshot = snap()
+    listeners.forEach((fn) => fn(moved))
   }
 }
-export const readMovedChats = () => snapshot
-export const subscribeMovedChats = (listener: (moved: readonly string[]) => void) => {
-  listeners.add(listener)
-  return () => listeners.delete(listener)
-}
-export function resetMovedChatsForTests(): void {
-  ;[computers, installations, listeners].forEach((c) => c.clear())
-  snapshot = read()
+export const subscribeMovedChats = (fn: (m: readonly string[]) => void) => (
+  listeners.add(fn),
+  () => listeners.delete(fn)
+)
+export function resetMovedChatsForTests(keep = false): void {
+  ;[map, listeners].forEach((c) => c.clear())
+  ;[hydrated, snapshot] = [false, snap()]
+  return keep ? undefined : void store((s) => s.removeItem(KEY))
 }
 export const COMPUTER_FIELDS = [
   'ownLineageInstallationId',
@@ -40,13 +56,9 @@ export const COMPUTER_FIELDS = [
 type ComputerState = Pick<AppState, (typeof COMPUTER_FIELDS)[number]>
 export function environmentOfComputer(s: ComputerState, id: string): string | null | undefined {
   const own = s.ownLineageInstallationId
-  if (id === own) {
-    return ''
-  }
-  const paired = s.runtimeEnvironments.find(
-    ({ id: env, installationId: saved }) =>
-      (lastVerifiedRuntimeStatus(s.runtimeStatusByEnvironmentId.get(env))?.hostDescriptor
-        ?.installationId ?? saved) === id
-  )
-  return paired?.id ?? (own && s.runtimeEnvironmentCatalogHydrated ? null : undefined)
+  const envId = (e: ComputerState['runtimeEnvironments'][number]) =>
+    lastVerifiedRuntimeStatus(s.runtimeStatusByEnvironmentId.get(e.id))?.hostDescriptor
+      ?.installationId ?? e.installationId
+  const found = id === own ? '' : s.runtimeEnvironments.find((e) => envId(e) === id)?.id
+  return found ?? (own && s.runtimeEnvironmentCatalogHydrated ? null : undefined)
 }

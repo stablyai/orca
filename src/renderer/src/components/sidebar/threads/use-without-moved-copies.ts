@@ -25,20 +25,16 @@ export function useWithoutMovedCopies(history: ReturnType<typeof useThreadHistor
     }
     const [chats, remotes] = [new Set<string>(), new Set<string>()]
     let hasLocal = false
-    for (const list of [closed.threads, closed.doneThreads]) {
-      for (const row of list) {
-        const chat = chatOf(row)
-        const t = chat && row.saved && structuredAgentSessionTargetForHost(row.saved.host)
-        if (chat) {
-          chats.add(chat)
-        }
-        if (t && t.kind === 'local') {
-          hasLocal = true
-        } else if (t) {
-          remotes.add(t.environmentId)
-        }
-      }
+    const scan = (row: SidebarThread) => {
+      const chat = chatOf(row)
+      const t = chat && row.saved && structuredAgentSessionTargetForHost(row.saved.host)
+      return (
+        chat &&
+        (chats.add(chat),
+        t && (t.kind === 'local' ? (hasLocal = true) : remotes.add(t.environmentId)))
+      )
     }
+    ;[closed.threads, closed.doneThreads].forEach((l) => l.forEach(scan))
     return { chats, hasLocal, remotes: [...remotes].sort() }
   }, [hasPaired, closed.threads, closed.doneThreads])
   const connected = useAppStoreFieldsWhen(
@@ -50,21 +46,28 @@ export function useWithoutMovedCopies(history: ReturnType<typeof useThreadHistor
   )
   useEffect(() => {
     const env = (environmentId: string) => ({ kind: 'environment' as const, environmentId })
-    const targets = [
+    const releases = [
       ...(closedChats.hasLocal ? [{ kind: 'local' as const }] : []),
       ...(connected ? connected.split('\n').map(env) : [])
-    ]
-    const releases = targets.map((t) => getStructuredAgentSessionStatusFeed(t).activate())
+    ].map((t) => getStructuredAgentSessionStatusFeed(t).activate())
     return releases.length ? () => releases.forEach((r) => r()) : undefined
   }, [closedChats.hasLocal, connected])
   const subscribe = useCallback(
     (wake: () => void) =>
-      movedChats.subscribeMovedChats((m) =>
-        m.some((c) => listed(chatPaneKey(c)) || closedChats.chats.has(c)) ? wake() : undefined
-      ),
-    [listed, closedChats.chats]
+      movedChats.subscribeMovedChats((m) => {
+        const rows = closedChats.chats.size ? [] : [...closed.threads, ...closed.doneThreads]
+        const hit = (c: string) =>
+          listed(chatPaneKey(c)) || closedChats.chats.has(c) || rows.some((r) => chatOf(r) === c)
+        return m.some(hit) && wake()
+      }),
+    [listed, closedChats.chats, closed]
   )
   const { installations, computerOf } = useSyncExternalStore(subscribe, movedChats.readMovedChats)
+  const watchLocal =
+    installations.length > 0 &&
+    [closed.threads, closed.doneThreads].some((l) => l.some((r) => r.saved?.host === 'local'))
+  const feed = getStructuredAgentSessionStatusFeed
+  useEffect(() => (watchLocal ? feed({ kind: 'local' }).activate() : undefined), [feed, watchLocal])
   const unpaired = useAppStoreFieldsWhen(
     installations.length > 0,
     movedChats.COMPUTER_FIELDS,
@@ -75,11 +78,10 @@ export function useWithoutMovedCopies(history: ReturnType<typeof useThreadHistor
     if (!installations.length) {
       return null
     }
+    const gone = unpaired ? new Set(unpaired.split(' ')) : null
     const keep = (rows: SidebarThread[]) => {
-      const kept = rows.filter(
-        (r) => !computerOf(chatOf(r)) || unpaired.includes(computerOf(chatOf(r))!)
-      )
-      return kept.length === rows.length ? rows : kept
+      const k = rows.filter((r) => !computerOf(chatOf(r)) || gone?.has(computerOf(chatOf(r))!))
+      return k.length === rows.length ? rows : k
     }
     return {
       threads: keep(threads),

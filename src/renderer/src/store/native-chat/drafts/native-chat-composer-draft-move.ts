@@ -349,7 +349,8 @@ function shiftSpan(cur: string, next: string, [a, b]: Span): Span {
 function chatMoveReconciler(to: string, added: string) {
   const [before, hadLocal, byAt] = [records.get(to), hasLocalChange(to), new Map<number, Span>()]
   const prev = before?.text ?? ''
-  let [shown, base, wrote, synced]: [Saved, Saved, boolean, boolean] = [null, null, false, false]
+  let [shown, base, synced]: [Saved, Saved, boolean] = [null, null, false]
+  let [committed, syncedAt]: [Saved | undefined, number] = [undefined, -1]
   let [cur, at, span, init]: [string, number, Span, Span] = ['', -1, [0, 0], [0, 0]]
   const observe = (d: Saved) => {
     if (!d) {
@@ -399,21 +400,22 @@ function chatMoveReconciler(to: string, added: string) {
     }
     return savedForm(merged) ?? null
   }
+  const baseFor = (s: Saved) =>
+    committed !== undefined && (committed ? stillHolds(s, committed) : s === null) ? base : s
   return {
     won: false,
     set: observe,
-    write: (s: Saved, d: Saved) => {
-      const next = apply((base = wrote ? base : s), d)
-      wrote ||= next !== undefined
-      return next
-    },
-    live: (d: Saved, matched?: Saved) => {
-      if (matched === undefined && synced) {
-        return undefined
+    write: (s: Saved, d: Saved) => apply(baseFor(s), d),
+    live: (d: Saved, seen: Saved, next?: Saved, m?: Saved) => {
+      ;[base, committed] = [baseFor(seen), next === undefined ? committed : next]
+      if (m === undefined && synced) {
+        return next !== undefined && d?.savedAt === syncedAt && (!next || !stillHolds(d, next))
+          ? next
+          : undefined
       }
-      synced = true
-      const next = matched === undefined ? apply(base, d) : matched
-      return next === undefined ? base : next
+      const res = m === undefined ? apply(base, d) : m
+      const out = res === undefined ? base : res
+      return ((synced = true), (syncedAt = out?.savedAt ?? -1), out)
     }
   }
 }
