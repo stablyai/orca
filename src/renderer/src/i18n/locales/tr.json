@@ -34582,7 +34582,7 @@
         "slackRefusedReason": "Slack uygulamanın kurulmasına izin vermedi: {{reason}}",
         "unknownBot": "Bu bot henüz Orca Cloud’da görünmüyor. Bir dakika sonra yeniden deneyin.",
         "wrongWorkspace": "Bu botun Slack uygulaması başka bir çalışma alanında. Önce uygulamayı Slack’ten kaldırın.",
-        "workspaceLimit": "Bu bot zaten {{count}} Slack çalışma alanında; bir bot en fazla bu kadar çalışma alanında olabilir. Birinden kaldırıp tekrar deneyin.",
+        "workspaceLimit": "Bu botun, onay bekleyenler dahil en fazla {{count}} Slack çalışma alanı olabilir. Çalışma alanı sayısı {{count}} altına inene kadar botu çalışma alanlarından kaldırın, ardından tekrar deneyin.",
         "notInstalled": "Önce bu botu Slack’e ekleyin.",
         "signedOut": "Slack’i bağlamak için Orca Cloud’da oturum açın.",
         "unreachable": "Orca Cloud’a ulaşılamadı. Bağlantınızı kontrol edip yeniden deneyin.",
