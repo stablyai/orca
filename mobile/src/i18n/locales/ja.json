@@ -7487,7 +7487,7 @@
           "antigravityCliVersionUnreadable": "agy CLI のバージョンを読み取れなかったため、Antigravity の使用量を取得できません。agy を {{minVersion}} 以降に更新してください。",
           "antigravityUnifiedSessionCliTooOld": "アクティブな統合セッションで Antigravity の使用量を取得するには agy {{minVersion}} 以降が必要です（検出: {{detectedVersion}}）。正確なクォータを表示するには `agy update` を実行してください。",
           "zcodeAccountChanged": "更新中に ZCode Coding Plan アカウントが変更されました",
-          "zcodeUnsupportedRules": "現在の ZCode プロバイダーまたはモデルのルールでは、Orca は Coding Plan の認証情報を自動で読み取れません。「設定」→「アカウント」で GLM Coding Plan の API キーを保存してください。"
+          "zcodeUnsupportedRules": "現在の ZCode プロバイダーまたはモデルのルールでは、Orca は Coding Plan の認証情報を自動で読み取れません。「設定」→「AI プロバイダーアカウント」で GLM Coding Plan の API キーを保存してください。"
         }
       },
       "codex": {

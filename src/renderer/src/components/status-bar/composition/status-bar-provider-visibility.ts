@@ -1,4 +1,4 @@
-import { hasZcodePlanRuleDiagnostic } from '../../../../../shared/agent-usage/rate-limits/zcode-plan-diagnostic'
+import { hasZcodePlanRuleDiagnostic } from '#shared/agent-usage/rate-limits/zcode-plan-diagnostic'
 import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
 import { isTuiAgentEnabled } from '../../../../../shared/agent-launch/catalog/tui-agent-selection'
 import type {

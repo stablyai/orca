@@ -1,5 +1,5 @@
-import { hasZcodePlanRuleDiagnostic } from '../../../../../shared/agent-usage/rate-limits/zcode-plan-diagnostic'
-import { formatRateLimitUserFacingError } from '../../../../../shared/agent-usage/status-copy/rate-limit-user-facing-error'
+import { hasZcodePlanRuleDiagnostic } from '#shared/agent-usage/rate-limits/zcode-plan-diagnostic'
+import { formatRateLimitUserFacingError } from '#shared/agent-usage/status-copy/rate-limit-user-facing-error'
 import { getIntlLocale, translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
