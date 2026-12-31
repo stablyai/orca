@@ -1,3 +1,8 @@
+import {
+  conversationAgentOf,
+  customAgentKeepsOwnClaudeLogin,
+  launchConfigNamedByStatus
+} from '#shared/agent-session/lifecycle/resume/custom-agent-resume'
 import type { AgentPaneRestarts, RunningAgentPanes } from './running-agent-panes'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import { isRemoteRuntimePtyId } from '../../../../shared/remote-runtime/remote-runtime-pty-id'
@@ -125,7 +130,7 @@ export class ClaudeRunningPaneMoves {
     let notMoved = 0
     let canRestart = 0
     for (const pane of panes) {
-      if (onlyPtyIds && !onlyPtyIds.has(pane.pty.ptyId)) {
+      if ((onlyPtyIds && !onlyPtyIds.has(pane.pty.ptyId)) || pane.cannotFollow) {
         continue
       }
       const folder = resolveHostClaudePaneFolder(
@@ -213,11 +218,15 @@ export class ClaudeRunningPaneMoves {
     }
     const row = this.panes
       .statusRowsOf(recorded)
-      .find((candidate) => candidate.agentType === 'claude')
+      .find((candidate) => conversationAgentOf(candidate.agentType) === 'claude')
     if (row?.structuredHost) {
       return null
     }
     const record = this.panes.savedSessionOf(pty, recorded)
+    const launch = pty.launchConfig ?? record?.launchConfig
+    if (customAgentKeepsOwnClaudeLogin(launchConfigNamedByStatus(launch, row?.agentType))) {
+      return null
+    }
     const savedSession = record?.agent === 'claude' ? record.providerSession : undefined
     const rowSession = normalizeAgentProviderSession(row?.providerSession)
     // A launch-seeded row repeats the resumed session's old transcript; only a hook names the new folder.
@@ -231,7 +240,12 @@ export class ClaudeRunningPaneMoves {
     if (!row && !session && pty.launchAgent !== 'claude' && pty.foregroundAgent !== 'claude') {
       return null
     }
-    return { pty, paneKey: `${pty.worktreeId}\0${recorded}`, session: session ?? null }
+    return {
+      pty,
+      paneKey: `${pty.worktreeId}\0${recorded}`,
+      session: session ?? null,
+      ...(row?.executionHost === 'shared' ? { cannotFollow: true } : {})
+    }
   }
 
   private async restartPanes(panes: readonly ClaudePaneRestart[]): Promise<void> {
@@ -278,7 +292,10 @@ export class ClaudeRunningPaneMoves {
     if (isClaudePaneOnAccount(folder, claudeLaunchAccountId(host, host.activeAccountId), host)) {
       return false
     }
-    return justRestarted || (await this.panes.readForeground(ptyId, 'claude')) === true
+    return (
+      justRestarted ||
+      (await this.panes.readForeground(ptyId, 'claude', this.panes.restartRead)) === true
+    )
   }
 
   /** A switch landing during the restart leaves unknown which account its spawn read: restart again

@@ -2,12 +2,9 @@
 import { createElement } from 'react'
 import { act, create, type ReactTestRenderer } from 'react-test-renderer'
 import { afterEach, describe, it, vi } from 'vitest'
-import type { BotItemShowRead } from '../../../../../../src/shared/bots/bot-item-schema'
-import type { BotItem, BotItemEvent } from '../../../../../../src/shared/bots/items/bot-items'
-import {
-  countIo,
-  expectIoAtScale
-} from '../../../../../../src/shared/testing/operation-count.test-support'
+import type { BotItemShowRead } from '#shared/bots/items/bot-item-schema'
+import type { BotItem, BotItemEvent } from '#shared/bots/items/bot-items'
+import { countIo, expectIoAtScale } from '#shared/testing/operation-count.test-support'
 import { hostBotsKey } from '../../../../bots/core/host-bots-read'
 import {
   createFakeRpcClient,

@@ -4,7 +4,10 @@ import { stripAnsiEscapeSequences } from '../../../../../shared/terminal/protoco
 import { extractPublishFailureDetail, truncateDetail } from './source-control-remote-error-detail'
 import {
   GIT_AUTHENTICATION_FAILED_MESSAGE,
+  GIT_NETWORK_ERROR_MESSAGE,
+  GIT_NO_UPSTREAM_MESSAGE,
   PUSH_TRACKING_FAILURE_PREFIX,
+  REBASE_STOP_LINE_PATTERN,
   formatSubmodulePushFailureDetail,
   stripCredentialsFromMessage
 } from '../../../../../shared/git/remotes/git-remote-error'
@@ -77,6 +80,23 @@ export function isSyncPushStageError(error: unknown): boolean {
   return (
     error instanceof Error && (error as SyncPushStageMarkedError)[SYNC_PUSH_STAGE_ERROR] === true
   )
+}
+
+function translateNormalizedRemoteError(message: string): string | null {
+  switch (message) {
+    case GIT_NETWORK_ERROR_MESSAGE:
+      return translate(
+        'sourceControl.remoteError.networkError',
+        'Network error. Check your connection.'
+      )
+    case GIT_NO_UPSTREAM_MESSAGE:
+      return translate(
+        'sourceControl.remoteError.noUpstream',
+        'Branch has no upstream. Publish the branch first.'
+      )
+    default:
+      return null
+  }
 }
 
 function unconcludedMergeMessage(operation: PullLikeOperation): string {
@@ -189,12 +209,15 @@ export function resolveRemoteOperationErrorMessage(
 
   const pullLikeOperation = requestedOperation(options, PULL_LIKE_OPERATION_PRECEDENCE) ?? 'pull'
 
-  if (UNCONCLUDED_MERGE_ERROR_PATTERN.test(message)) {
-    return unconcludedMergeMessage(pullLikeOperation)
+  // Checked first: a conflict line quotes file names and commit subjects.
+  if (FRESH_MERGE_CONFLICT_ERROR_PATTERN.test(message)) {
+    return mergeConflictsMessage(
+      REBASE_STOP_LINE_PATTERN.test(message) ? 'rebase' : pullLikeOperation
+    )
   }
 
-  if (FRESH_MERGE_CONFLICT_ERROR_PATTERN.test(message)) {
-    return mergeConflictsMessage(pullLikeOperation)
+  if (UNCONCLUDED_MERGE_ERROR_PATTERN.test(message)) {
+    return unconcludedMergeMessage(pullLikeOperation)
   }
 
   const operation = requestedOperation(options, OPERATION_PRECEDENCE)
@@ -271,13 +294,22 @@ export function resolveRemoteOperationErrorMessage(
   }
 
   // Prefer git fatal/remote detail over generic connection messages for auth/protected-branch failures.
-  if (isPushLikeOperation(operation)) {
-    return remoteAccessFailedMessage(operation, extractPublishFailureDetail(message))
+  const gitDetail = extractPublishFailureDetail(message)
+  const gitExplainsPull =
+    operation === 'sync' &&
+    !options?.isSyncPushStage &&
+    (gitDetail || message.startsWith("Your configuration specifies to merge with the ref '"))
+  if (isPushLikeOperation(operation) && !gitExplainsPull) {
+    return remoteAccessFailedMessage(operation, gitDetail)
+  }
+
+  const normalizedDetail = translateNormalizedRemoteError(message)
+  if (normalizedDetail) {
+    return operation ? operationFailedWithDetail(operation, normalizedDetail) : normalizedDetail
   }
 
   if (operation) {
-    const detail = extractPublishFailureDetail(message) ?? truncateDetail(message)
-    return operationFailedWithDetail(operation, detail)
+    return operationFailedWithDetail(operation, gitDetail ?? truncateDetail(message))
   }
 
   return message

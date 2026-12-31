@@ -1,4 +1,3 @@
-import './constants'
 import { ORCA_BROWSER_PARTITION } from '../browser/browser-session-partition'
 import type { ExecutionHostId } from '../execution-host/execution-host'
 import type { HostCopyCode } from '../host-copy/host-copy'
@@ -6,6 +5,7 @@ import type { OrcaCloudCapabilities } from './orca-cloud-capabilities'
 import type { OrcaManagedAuthGateState } from './orca-managed-policy'
 
 export const ORCA_PROFILE_INDEX_SCHEMA_VERSION = 1
+export const MAX_MEMORY_CLOUD_SESSIONS = 64
 export const DEFAULT_LOCAL_ORCA_PROFILE_ID = 'local-default'
 export const DEFAULT_LOCAL_ORCA_PROFILE_NAME = 'Personal'
 export {
@@ -14,13 +14,13 @@ export {
 } from './orca-profile-channels'
 const LEGACY_ORCA_BROWSER_SESSION_PARTITION_PREFIX = 'persist:orca-browser-session-'
 
-export type OrcaProfileAvatar = {
+type OrcaProfileAvatar = {
   kind: 'initials'
   initials: string
   color: 'neutral'
 }
 
-export type OrcaProfileKind = 'local' | 'cloud-linked'
+type OrcaProfileKind = 'local' | 'cloud-linked'
 
 export type OrcaProfileCloudSummary = {
   cloudProfileId: string
@@ -46,7 +46,7 @@ export type OrcaCloudOrgSummary = {
   role?: string
 }
 
-export type { OrcaCloudCapabilities, OrcaCloudCapabilityFlags } from './orca-cloud-capabilities'
+export type { OrcaCloudCapabilities } from './orca-cloud-capabilities'
 
 export type OrcaCloudSessionPersistence = 'none' | 'encrypted' | 'memory-only' | 'dev-plaintext'
 
@@ -118,7 +118,7 @@ export type SwitchOrcaProfileResult = {
   status: 'already-active' | OrcaProfileAppExit
 }
 
-export type TransferOrcaProfileProjectMode = 'move' | 'copy'
+type TransferOrcaProfileProjectMode = 'move' | 'copy'
 
 export type TransferOrcaProfileProjectArgs = {
   sourceProfileId: string
@@ -134,7 +134,7 @@ export type FindOrcaProfileProjectsByPathArgs = {
   excludeProfileId?: string | null
 }
 
-export type OrcaProfileProjectPresence = {
+type OrcaProfileProjectPresence = {
   profileId: string
   profileName: string
   profileKind: OrcaProfileKind
@@ -287,7 +287,7 @@ function profilePartitionHash(value: string): string {
   return (hash >>> 0).toString(16).padStart(8, '0')
 }
 
-export function getOrcaProfileBrowserPartitionSegment(profileId: string): string {
+function getOrcaProfileBrowserPartitionSegment(profileId: string): string {
   const safe = profileId.replace(/[^A-Za-z0-9_-]/g, '_').slice(0, 48) || 'profile'
   return `${safe}-${profilePartitionHash(profileId)}`
 }

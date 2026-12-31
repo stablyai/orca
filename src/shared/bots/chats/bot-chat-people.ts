@@ -1,9 +1,9 @@
 // Whose chat or item each of a shared bot's is on the owner's lists, and the person filters of Chats and Items.
 import type { Bot } from '../../bot-types'
 import type { BotItem } from '../items/bot-items'
-import type { BotChatPerson, BotChatTreeChat, BotChatWhose } from '../bot-chat-tree'
-import { botSharePersonName } from '../bot-home-of'
-import { botShareUsable } from '../bot-team-shares'
+import type { BotChatPerson, BotChatTreeChat, BotChatWhose } from '../chat-tree/bot-chat-tree'
+import { botSharePersonName } from './bot-home-of'
+import { botShareUsable } from '../sharing/bot-team-shares'
 
 /** A teammate as the owner's lists name them: the one name lookup for whose chat or item it is. */
 export function botChatPerson(bot: Pick<Bot, 'shares'>, accountId: string): BotChatPerson {
@@ -25,7 +25,7 @@ export type BotChatPersonPick =
   | { kind: 'person'; person: BotChatPerson }
 
 /** Whose a chat is, as its host stamped it; a chat from an older host is a teammate's or the owner's. */
-export function botChatWhose(chat: Pick<BotChatTreeChat, 'person'>): BotChatWhose {
+function botChatWhose(chat: Pick<BotChatTreeChat, 'person'>): BotChatWhose {
   return chat.person ?? 'owner'
 }
 
@@ -86,7 +86,7 @@ export function botChatPickOfParam(person: string | null | undefined): BotChatPe
 }
 
 /** One person the pick offers, the viewer ("you") first; `name` null when the host doesn't know it. */
-export type BotPeopleEntry = { pick: BotChatPersonPick; name: string | null }
+type BotPeopleEntry = { pick: BotChatPersonPick; name: string | null }
 
 /** Whom an agent's Chats and Items filters offer, as its viewer sees them: the viewer first, then the owner (on
  *  a teammate's copy) and the teammates; null for an agent shared with no one. The owner's own copy

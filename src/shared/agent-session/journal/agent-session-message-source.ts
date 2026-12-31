@@ -30,6 +30,8 @@ export type AgentMessageSender = Readonly<{
   answerDeliveryId?: string
   /** `name` is the bot whose home the sender's chat is in; it outranks the chat's own live name. */
   bot?: true
+  /** A worker whose chat is in a bot's home: `name` is its own, so its place never makes it the bot. */
+  botWorker?: true
   /** The paired computer the mail came from, by the name it gave; absent for this Orca's own senders. */
   host?: string
   /** That bot's avatar as its own Orca stores it, for a bot this Orca's catalog doesn't hold. */
@@ -105,6 +107,15 @@ export function orchestrationMailNotice(
     : null
 }
 
+/** Mail or a Dispatch's Task: orchestration may take either back, and a failed turn lets both go first.
+ *  Matched by name, since a stored card can carry a kind a newer build wrote. */
+export function isOrchestrationMessage(
+  from: AgentMessageSource | undefined
+): from is AgentMessageSource & { orchestration: OrchestrationAgentMessage } {
+  const message = from?.kind === 'agent' ? from.orchestration?.message : undefined
+  return message === 'mail-notice' || message === 'task'
+}
+
 /** Persist only the source kind so restart/close retains human unsent cards; sender identities stay on the message body. */
 export type AgentSessionMessageSource = Readonly<{ kind: 'user' | 'agent' }>
 
@@ -174,6 +185,7 @@ const senderSchema = lazyZodSchema(() =>
     toConversation: salvagedOptional('toConversation', z.literal(true)),
     answerDeliveryId: salvagedOptional('answerDeliveryId', z.string().min(1)),
     bot: salvagedOptional('bot', z.literal(true)),
+    botWorker: salvagedOptional('botWorker', z.literal(true)),
     host: salvagedOptional('host', z.string().transform(agentMessageSenderName).pipe(z.string())),
     botAvatar: salvagedOptional('botAvatar', z.string().min(1).max(200)),
     botId: salvagedOptional('botId', z.string().min(1).max(200)),

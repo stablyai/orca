@@ -12,7 +12,8 @@ import { withAgentModelCatalogVerification } from './agent-model-catalog-hydrati
 import type { AgentModelCatalogPersistence } from './agent-model-catalog-persistence'
 
 export function agentModelListingExpired(entry: AgentModelCatalogEntry, now: number): boolean {
-  if (!expiresAgentModelListing(entry.agent) || !entry.discovered) {
+  // Hermes rechecks on the host without adding a manual relist to the picker.
+  if (!entry.discovered || (entry.agent !== 'hermes' && !expiresAgentModelListing(entry.agent))) {
     return false
   }
   const age = now - (entry.verifiedAt ?? entry.discovered.at)
@@ -25,7 +26,12 @@ function agentModelCatalogEntryIsDoubted(
   due: boolean,
   now: number
 ): boolean {
-  return due || !entry.discovered || now >= (entry.seen?.relistAfter ?? Infinity)
+  return (
+    due ||
+    !!entry.hermesRetention?.restored ||
+    !entry.discovered ||
+    now >= (entry.seen?.relistAfter ?? Infinity)
+  )
 }
 
 export function agentModelCatalogEntryIsStale(
@@ -89,9 +95,30 @@ export function recordAgentModelCatalogListingFailure(
   if (error instanceof AgentModelCatalogListingDeferredError && !onlyExpired()) {
     return
   }
+  // Recording unavailability invalidates verification, hiding an age-only refresh.
+  const hermes = agent === 'hermes' ? state.entries.get(fingerprint) : undefined
+  const holdHermesRetry =
+    hermes && (onlyExpired() || (hermes.hermesRetention && !state.dueEntries.has(fingerprint)))
   state.partialAttempts.delete(fingerprint)
   recordAgentModelCatalogProbeFailure(state, fingerprint, agent, error)
-  if (state.entries.has(fingerprint) && !onlyExpired()) {
+  if (holdHermesRetry) {
+    const failure = state.failures.get(fingerprint)
+    if (failure) {
+      failure.holdMs = EXPIRING_AGENT_MODEL_LISTING_TTL_MS
+      if (failure.unavailable) {
+        const unverified = state.entries.get(fingerprint)
+        const retry =
+          hermes.hermesRetention ??
+          (hermes.inputStamp && { stamp: hermes.inputStamp, at: hermes.fetchedAt })
+        if (unverified && retry) {
+          state.entries.set(
+            fingerprint,
+            carryHermesRetry(hermes, unverified, { ...retry, recovery: true })
+          )
+        }
+      }
+    }
+  } else if (state.entries.has(fingerprint) && !onlyExpired()) {
     state.dueEntries.add(fingerprint)
   }
 }
@@ -109,4 +136,32 @@ export function invalidateAgentModelCatalogVerification(
     state.entries.set(fingerprint, unverified)
     state.persistence?.save(() => [...state.entries.values()], [unverified])
   }
+}
+
+/** A half-finished Claude check holds off the next one for 15 minutes; other agents wait for a change. */
+export function claudePartialAttemptHeld(
+  attempts: Map<string, { agent: string; at: number }>,
+  fingerprint: string,
+  now: number
+): boolean {
+  const attempt = attempts.get(fingerprint)
+  if (attempt?.agent === 'claude') {
+    const age = now - attempt.at
+    if (age >= 0 && age < EXPIRING_AGENT_MODEL_LISTING_TTL_MS) {
+      return true
+    }
+    attempts.delete(fingerprint)
+  }
+  return false
+}
+
+export function carryHermesRetry(
+  previous: AgentModelCatalogEntry | undefined,
+  rebuilt: AgentModelCatalogEntry,
+  retained?: AgentModelCatalogEntry['hermesRetention']
+): AgentModelCatalogEntry {
+  const retry =
+    retained ??
+    (previous?.discovered === rebuilt.discovered ? previous?.hermesRetention : undefined)
+  return retry ? { ...rebuilt, hermesRetention: retry } : rebuilt
 }

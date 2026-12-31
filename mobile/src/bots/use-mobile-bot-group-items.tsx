@@ -1,10 +1,12 @@
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react'
 import { AppState } from 'react-native'
+import { useQueryClient } from '@tanstack/react-query'
+import type { BotItemsListRead } from '#shared/bots/items/bot-item-schema'
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
-} from '../../../src/shared/execution-host/execution-host'
-import { botWorkerChatMap } from '../../../src/shared/bots/groups/bot-group-items-scope'
+} from '#shared/execution-host/execution-host'
+import { botWorkerChatMap } from '#shared/bots/groups/bot-group-items-scope'
 import {
   botItemInChats,
   botItemsByDispatch,
@@ -13,10 +15,10 @@ import {
   filterBotItems,
   groupBotsItems,
   isBotItemUnseen
-} from '../../../src/shared/bots/bot-item-groups'
-import { mergeBotItemsByUid } from '../../../src/shared/bots/items/bot-item-merge'
-import type { BotItem } from '../../../src/shared/bots/items/bot-items'
-import { botGroupHostMemberBots } from '../../../src/shared/bots/groups/bot-group-roster'
+} from '#shared/bots/bot-item-groups'
+import { mergeBotItemsByUid } from '#shared/bots/items/bot-item-merge'
+import type { BotItem } from '#shared/bots/items/bot-items'
+import { botGroupHostMemberBots } from '#shared/bots/groups/bot-group-roster'
 import { readHostMethodReply } from '../host-screen/sidebar-feed/host-sidebar-feed-operations'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import { botActivityRead, type SheetActivity } from './core/bot-sheet-operations'
@@ -30,7 +32,7 @@ import {
   type PhoneAsk
 } from './items/phone-needs-you-asks'
 import { useNeedsYouUnanswered } from './items/needs-you-held-answers'
-import { usePhoneBotItems, type PhoneBotItems } from './items/use-phone-bot-items'
+import { botItemsQueryKey, usePhoneBotItems, type PhoneBotItems } from './items/use-phone-bot-items'
 import { useBotGroupItemsScope } from './bot-group-items-scope-store'
 import { groupItemsFresh, memberItemReads } from './phone-group-items-freshness'
 import { phoneAskChatId, useMobileGroupList } from './phone-group-item-source'
@@ -80,6 +82,8 @@ const MemberItemsReader = memo(function MemberItemsReader({
   hostKey,
   botId,
   chatIds,
+  offlineGroupChats,
+  itemsShowing,
   showing,
   reads,
   askReads,
@@ -90,6 +94,8 @@ const MemberItemsReader = memo(function MemberItemsReader({
   hostKey: string
   botId: string
   chatIds: readonly string[] | null
+  offlineGroupChats: readonly string[] | null
+  itemsShowing: boolean
   showing: boolean
   reads: number
   askReads: number
@@ -102,7 +108,21 @@ const MemberItemsReader = memo(function MemberItemsReader({
   ) => void
 }) {
   useLayoutEffect(() => () => forget(botId), [botId, forget])
-  const items = usePhoneBotItems({ client, hostKey, botId, chatIds, showing, reads })
+  const cache = useQueryClient()
+  const current = usePhoneBotItems({
+    client,
+    hostKey,
+    botId,
+    chatIds,
+    showing: itemsShowing,
+    reads
+  })
+  // Everywhere includes the group. Its own cache may still be restoring from the phone.
+  const retained =
+    !current.read && offlineGroupChats
+      ? cache.getQueryData<BotItemsListRead>(botItemsQueryKey(hostKey, botId, offlineGroupChats))
+      : null
+  const items = retained ? { ...current, read: retained } : current
   const tree = usePhoneBotChatTree({ client, botId, showing, reads: askReads })
   const workers = useMemberWorkers(client, botId, showing, askReads)
   const chats = tree.kind === 'tree' ? tree.chats : null
@@ -158,7 +178,8 @@ export function useMobileBotGroupItems({
   now: number
 }) {
   const settledRef = useRef(true)
-  const reads = useRelayedGroupItemReads(incomingReads, visible, online, executionHost, settledRef)
+  const relayed = executionHost !== undefined && executionHost !== LOCAL_EXECUTION_HOST_ID
+  const reads = useRelayedGroupItemReads(incomingReads, visible, online, relayed, settledRef)
   const [groupAttempt, setGroupAttempt] = useState(0)
   const groupState = useMobileGroupList(visible, client, groupId, reads.rooms, groupAttempt)
   const { group, allGroups, groupChatIds, groupError } = groupState
@@ -283,7 +304,8 @@ export function useMobileBotGroupItems({
     [version, members, shownKey, scope, groupChatIds, needsYouOnly, now]
   )
   // Answered here under the member-prefixed keys the group's rows answer with.
-  const asks = useNeedsYouUnanswered(listed, groupAskKey, groupAskWorker)
+  const asks = useNeedsYouUnanswered(listed, groupAskKey, groupAskWorker, true)
+  const waitingAsks = useNeedsYouUnanswered(listed, groupAskKey, groupAskWorker)
   const isUnseen = (item: BotItem) => {
     const owner = ownerOf.get(item.uid)
     const seen = owner ? readOf(owner)?.read?.seenEventId : undefined
@@ -335,6 +357,7 @@ export function useMobileBotGroupItems({
       ).length ?? 0
     )
   }
+  // Direct rooms refresh reads on reconnect. A relay polls only after the first read settles.
   const readers = members.map((bot) => (
     <MemberItemsReader
       key={bot.id}
@@ -342,6 +365,11 @@ export function useMobileBotGroupItems({
       hostKey={hostKey}
       botId={bot.id}
       chatIds={scope === 'group' ? groupChatIds : null}
+      offlineGroupChats={!online && scope === 'all' ? groupChatIds : null}
+      itemsShowing={
+        visible &&
+        (online || !relayed || readOf(bot)?.currentReads === memberItemReads(reads, bot.id))
+      }
       showing={visible}
       reads={memberItemReads(reads, bot.id)}
       askReads={memberAskReads(reads, bot.id)}
@@ -366,6 +394,7 @@ export function useMobileBotGroupItems({
     byDispatch,
     workerChatByBot,
     asks,
+    waitingAsks,
     askBots,
     isUnseen,
     allRead,
@@ -384,15 +413,14 @@ export function useMobileBotGroupItems({
 }
 
 /** Adds a bounded foreground poll to group item reads only while a relayed server's drawer is open and settled. */
-export function useRelayedGroupItemReads(
+function useRelayedGroupItemReads(
   reads: BotGroupItemReads,
   visible: boolean,
   online: boolean,
-  executionHost: ExecutionHostId | undefined,
+  relayed: boolean,
   settledRef: RefObject<boolean>
 ): BotGroupItemReads {
   const [tick, setTick] = useState(0)
-  const relayed = executionHost !== undefined && executionHost !== LOCAL_EXECUTION_HOST_ID
   useEffect(() => {
     if (!visible || !online || !relayed) {
       return

@@ -2,11 +2,11 @@
 // that must be a value of the English catalog, and bots UI errors whose message is shown as it is.
 import fs from 'node:fs/promises'
 import path from 'node:path'
-import ts from 'typescript-api'
+import { getTypeScript } from '../../tool-invocation/typescript-api.mjs'
 import {
-  COPY_PRESERVING_BINARY_OPERATORS,
   expressionNameText,
   hasAncestorObjectPropertyName,
+  isCopyPreservingBinaryOperator,
   nearestObjectPropertyName
 } from './localization-ast-queries.mjs'
 
@@ -19,7 +19,7 @@ export const CATALOG_DATA_KEYS = [
     // An event's name is keyed by its trigger and action parts, never whole.
     skipUnder: new Set(['events'])
   },
-  { prefix: 'src/shared/bots/bot-mcp-apps.ts', keys: new Set(['line']) },
+  { prefix: 'src/shared/bots/connectors/bot-mcp-apps.ts', keys: new Set(['line']) },
   { prefix: 'src/shared/composio/composio-curated-apps.ts', keys: new Set(['line']) }
 ]
 
@@ -36,6 +36,7 @@ export const ENGLISH_CATALOG_PATH = path.join(
 export const ERROR_MESSAGE_PREFIXES = [
   'src/renderer/src/components/bots/',
   'src/renderer/src/components/settings/bots/',
+  'src/renderer/src/lib/bots/',
   'mobile/src/bots/'
 ]
 
@@ -54,12 +55,13 @@ export function isErrorMessage(relativePath, node) {
   if (!ERROR_MESSAGE_PREFIXES.some((prefix) => relativePath.startsWith(prefix))) {
     return false
   }
+  const ts = getTypeScript()
   let current = node
   while (
     ts.isConditionalExpression(current.parent) ||
     ts.isParenthesizedExpression(current.parent) ||
     (ts.isBinaryExpression(current.parent) &&
-      COPY_PRESERVING_BINARY_OPERATORS.has(current.parent.operatorToken.kind))
+      isCopyPreservingBinaryOperator(current.parent.operatorToken.kind))
   ) {
     if (ts.isConditionalExpression(current.parent) && current.parent.condition === current) {
       return false

@@ -15,13 +15,16 @@ import {
 } from '../../save/flush/editor-stale-view-edit'
 import {
   deleteIpynbCell,
+  findIpynbCellIndex,
   insertIpynbCell,
   moveIpynbCell,
+  restoreIpynbCell,
   updateIpynbCellKind,
   updateIpynbCellSources,
-  type NotebookSource
+  type DeletedIpynbCell
 } from './ipynb-cell-mutations'
-import { parseIpynb, type IpynbCellKind, type ParsedIpynb } from './ipynb-parse'
+import { useIpynbDeletedCellUndo } from './useIpynbDeletedCellUndo'
+import { parseIpynb, type IpynbCellKind, type ParsedIpynb } from '@/lib/editor/notebook/ipynb-parse'
 import {
   getIpynbCellKey,
   rebaseIpynbSourceDrafts,
@@ -59,13 +62,18 @@ function requestStructuralFrame(
   }
 }
 
+/** Null leaves the notebook as it is. */
+type StructuralChange = (latest: ParsedIpynb, changedSinceRequest: boolean) => string | null
+type CellChange = (latest: ParsedIpynb, index: number) => string
+
 type UseIpynbDocumentEditingArgs = {
   content: string
   fileId: string
   notebook: ParsedIpynb | null
   onContentChange: (content: string) => void
   onDirtyStateHint: (dirty: boolean) => void
-  onDeactivateEditor: () => void
+  /** Null ends editing. */
+  onEditCell: (cellKey: string | null) => void
 }
 
 export function useIpynbDocumentEditing({
@@ -74,7 +82,7 @@ export function useIpynbDocumentEditing({
   notebook,
   onContentChange,
   onDirtyStateHint,
-  onDeactivateEditor
+  onEditCell
 }: UseIpynbDocumentEditingArgs) {
   const rootRef = useRef<HTMLDivElement>(null)
   const [sourceDrafts, setSourceDrafts] = useState<Record<string, string>>({})
@@ -88,7 +96,12 @@ export function useIpynbDocumentEditing({
   const draftBasesRef = useRef<Record<string, IpynbSourceDraftBase>>({})
   const draftGenerationRef = useRef<EditorDiscardGeneration | null>(null)
   const structuralFrameIdsRef = useRef<number[]>([])
+  const deletedCellsRef = useRef<DeletedIpynbCell[]>([])
   useLayoutEffect(() => {
+    // Why: text from outside can still hold a deleted cell that has no id to recognize it by.
+    if (content !== contentRef.current) {
+      deletedCellsRef.current = deletedCellsRef.current.filter(({ id }) => id !== null)
+    }
     contentRef.current = content
     notebookRef.current = notebook
     onContentChangeRef.current = onContentChange
@@ -250,28 +263,50 @@ export function useIpynbDocumentEditing({
   )
 
   const applyStructuralChange = useCallback(
-    (getNextContent: (latestContent: NotebookSource) => string): void => {
+    (getNextContent: StructuralChange): void => {
       const text = flushSourceDrafts()
-      const latestContent = notebookRef.current?.sourceText === text ? notebookRef.current : text
-      onDeactivateEditor()
+      onEditCell(null)
       requestStructuralFrame(structuralFrameIdsRef, () => {
-        applyContent(getNextContent(latestContent))
+        // Why: read in the frame, or this edit would overwrite an earlier one in the same frame.
+        const latest = latestNotebook()
+        const nextContent = latest && getNextContent(latest, latest.sourceText !== text)
+        if (nextContent !== null) {
+          applyContent(nextContent)
+        }
       })
     },
-    [applyContent, flushSourceDrafts, onDeactivateEditor]
+    [applyContent, flushSourceDrafts, latestNotebook, onEditCell]
   )
+  const applyCellChange = (index: number, getNextContent: CellChange): void => {
+    const rendered = notebookRef.current
+    applyStructuralChange((latest, changed) => {
+      const at = changed && rendered ? findIpynbCellIndex(rendered, index, latest) : index
+      return at === null ? null : getNextContent(latest, at)
+    })
+  }
 
   const updateCellKind = (index: number, kind: IpynbCellKind): void => {
-    applyStructuralChange((latestContent) => updateIpynbCellKind(latestContent, index, kind))
+    applyCellChange(index, (latest, at) => updateIpynbCellKind(latest, at, kind))
   }
   const insertCell = (index: number, kind: IpynbCellKind): void => {
-    applyStructuralChange((latestContent) => insertIpynbCell(latestContent, index, kind))
+    applyCellChange(index, (latest, at) => insertIpynbCell(latest, at, kind, onEditCell))
   }
   const moveCell = (index: number, direction: -1 | 1): void => {
-    applyStructuralChange((latestContent) => moveIpynbCell(latestContent, index, direction))
+    applyCellChange(index, (latest, at) => moveIpynbCell(latest, at, direction))
   }
+  const restoreCell = useCallback(
+    (cell: DeletedIpynbCell): void =>
+      applyStructuralChange((latest) => restoreIpynbCell(latest, cell)),
+    [applyStructuralChange]
+  )
+  const rememberDeletedCell = useIpynbDeletedCellUndo({
+    rootRef,
+    deletedCellsRef,
+    notebook,
+    restoreCell
+  })
   const deleteCell = (index: number): void => {
-    applyStructuralChange((latestContent) => deleteIpynbCell(latestContent, index))
+    applyCellChange(index, (latest, at) => deleteIpynbCell(latest, at, rememberDeletedCell))
   }
 
   return {

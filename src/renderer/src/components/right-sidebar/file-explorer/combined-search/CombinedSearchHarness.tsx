@@ -2,13 +2,13 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
 import { getRuntimeFileSearchRejectedField } from '@/runtime/files/search/runtime-file-search-bounds'
 import { ROOT, PATHS, searchText, FixtureTree } from './combined-search-fixture-workspace'
-import type { SearchResult } from '../../../../../../shared/file-search/code-search-types'
+import type { SearchResult } from '#shared/file-search/code-search-types'
 import {
   getTextSearchTimeoutMessage,
   getTextSearchTooLongMessage
 } from '../content-search/useFileSearchRunner'
 import { buildSearchRows } from '../content-search/search-rows'
-import type { TreeNode } from '../tree/file-explorer-types'
+import type { TreeNode } from '@/lib/files/explorer/file-explorer-types'
 import { CombinedSearchResults } from './CombinedSearchResults'
 import { CombinedSearchStrip } from './CombinedSearchStrip'
 import {

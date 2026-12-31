@@ -5,12 +5,15 @@ import type { ProviderRateLimits } from '../../../../shared/agent-usage/rate-lim
 import type { GrokAuthSession } from './grok-auth'
 import {
   markGrokUsageSubcommandUnsupported,
-  resetGrokBinaryCacheForTests,
   resolveGrokBinary,
   runGrokSubprocess,
   type GrokCliCommandOptions
 } from './grok-cli-binary'
-import { parseGrokCliUsageStdout } from './grok-usage-result'
+import {
+  grokRefusedPlanUsage,
+  grokRejectedUsageCommand,
+  parseGrokCliUsageStdout
+} from './grok-usage-result'
 
 export type { GrokCliCommandOptions } from './grok-cli-binary'
 
@@ -22,7 +25,7 @@ const MAX_REFRESH_COOLDOWN_ENTRIES = 16
 
 export type GrokCliUsageOutcome =
   | { kind: 'ok'; limits: ProviderRateLimits }
-  | { kind: 'unsupported' }
+  | { kind: 'unsupported'; reason?: 'plan' }
   | { kind: 'error'; message: string }
 
 type SharedRun<T> = { controller: AbortController; consumers: number; promise: Promise<T> }
@@ -31,13 +34,6 @@ type RunSlot<T> = { current: SharedRun<T> | null }
 const usageRunSlot: RunSlot<GrokCliUsageOutcome> = { current: null }
 const refreshRunSlot: RunSlot<boolean> = { current: null }
 const refreshCooldownUntil = new Map<string, number>()
-
-export function resetGrokCliUsageCachesForTests(): void {
-  resetGrokBinaryCacheForTests()
-  usageRunSlot.current = null
-  refreshRunSlot.current = null
-  refreshCooldownUntil.clear()
-}
 
 async function joinSharedRun<T>(
   slotRef: RunSlot<T>,
@@ -128,11 +124,10 @@ export async function fetchGrokCliUsage(
           return { kind: 'error', message: 'Grok usage request timed out' }
         }
         if (proc.code !== 0) {
-          if (
-            /unknown (?:command|subcommand|flag)|unrecognized (?:command|subcommand|option|flag|argument)/i.test(
-              proc.stderr
-            )
-          ) {
+          if (grokRefusedPlanUsage(`${proc.stderr}\n${proc.stdout}`)) {
+            return { kind: 'unsupported', reason: 'plan' }
+          }
+          if (grokRejectedUsageCommand(proc.stderr)) {
             markGrokUsageSubcommandUnsupported(resolved.program)
             return { kind: 'unsupported' }
           }

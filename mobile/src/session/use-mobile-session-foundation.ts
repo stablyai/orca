@@ -2,16 +2,19 @@ import { useState } from 'react'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useLocalSearchParams } from 'expo-router'
 import { useRouteHandoff } from '../navigation/route-handoff'
-import { ITEM_ONLY_PARAM, STANDALONE_SESSION_PARAM } from '../navigation/host-stack-navigation'
+import { ITEM_ONLY_PARAM } from '../navigation/host-stack-navigation'
 import { HOST_DOCK_MIN_WIDTH } from '../storage/preferences'
 import { useForceReconnect } from '../transport/connection/host-client-hooks'
 import { useWorkspaceClient } from '../worktree/execution-hosts/use-workspace-client'
-import {
-  useLastConnectedAt,
-  useReconnectAttempt
-} from '../transport/connection/client-context-connection-metrics'
+import { useLastConnectedAt } from '../transport/connection/client-context-connection-metrics'
+import { useCalmConnectionState } from '../transport/connection/calm-connection-state'
 import { useResponsiveLayout } from '../layout/responsive-layout'
-import { type ActivePanel, canDockSessionPanel } from './session-panel-host'
+import {
+  type ActivePanel,
+  ITEMS_DOCK_MIN_MAIN_WIDTH,
+  ITEMS_DOCK_MIN_WIDTH,
+  canDockSessionPanel
+} from './session-panel-host'
 import { useMobilePrBranchContext } from '../source-control/review/pull-request/use-mobile-pr-branch-context'
 import { isFloatingWorkspaceWorktreeId } from './floating-workspace'
 import { useLiveWorktreeName } from '../worktree/row-presentation/use-live-worktree-name'
@@ -34,7 +37,6 @@ export function useMobileSessionFoundation() {
     warning: createdWarning,
     [CREATED_SETUP_UPDATE_PARAM]: setupParam,
     [CREATED_HOST_WARNING_PARAM]: hostWarningParam,
-    [STANDALONE_SESSION_PARAM]: standaloneParam,
     [ITEM_ONLY_PARAM]: itemOnlyParam
   } = useLocalSearchParams<{
     hostId: string
@@ -44,7 +46,6 @@ export function useMobileSessionFoundation() {
     warning?: string
     [CREATED_SETUP_UPDATE_PARAM]?: string
     [CREATED_HOST_WARNING_PARAM]?: string
-    [STANDALONE_SESSION_PARAM]?: string
     [ITEM_ONLY_PARAM]?: string
   }>()
   const isFolderWorkspaceRoute = worktreeId.startsWith('folder:')
@@ -60,8 +61,9 @@ export function useMobileSessionFoundation() {
     workspaceServer
   } = useWorkspaceClient(hostId)
   const { hostCapabilities } = useHostProtocolGates()
-  const reconnectAttempts = useReconnectAttempt(hostId)
   const lastConnectedAt = useLastConnectedAt(hostId)
+  // What every part of the screen shows, so a brief self-healing drop flickers no label and dims no key.
+  const presentedConnState = useCalmConnectionState(connState, lastConnectedAt, hostId)
   const forceReconnectHost = useForceReconnect()
   const {
     name: worktreeName,
@@ -86,10 +88,10 @@ export function useMobileSessionFoundation() {
     hostId,
     worktreeId,
     resolution: worktreeResolution,
-    bounce: (id) => router.replace(hostRouteWithNotice(id, 'worktree-missing'))
+    bounce: (id) => router.dismissTo(hostRouteWithNotice(id, 'worktree-missing'))
   })
   const { isWideLayout } = useResponsiveLayout()
-  const [activePanel, setActivePanel] = useState<ActivePanel>(null)
+  const [dockedPanel, setActivePanel] = useState<ActivePanel>(null)
   const [sessionContentRowWidth, setSessionContentRowWidth] = useState(0)
   const canDockPanel =
     !isFloatingWorkspaceRoute &&
@@ -98,10 +100,18 @@ export function useMobileSessionFoundation() {
       availableWidth: sessionContentRowWidth,
       dockWidth: HOST_DOCK_MIN_WIDTH
     })
-  // Clear dock selection when rotation makes it too narrow so it cannot survive into push/overlay layout.
-  if (!canDockPanel && activePanel !== null) {
-    setActivePanel(null)
-  }
+  // Too narrow to dock, a panel waits for its room to come back; the push layout never sees it.
+  const activePanel = canDockPanel ? dockedPanel : null
+  // Items needs the wider row only to open: closing an open dock would drop its unsaved edits.
+  const canDockItems =
+    canDockPanel &&
+    (activePanel === 'items' ||
+      canDockSessionPanel({
+        isWideLayout,
+        availableWidth: sessionContentRowWidth,
+        dockWidth: ITEMS_DOCK_MIN_WIDTH,
+        minMainWidth: ITEMS_DOCK_MIN_MAIN_WIDTH
+      }))
   // Gate hosted reviews on repo provider without paying for unused branch identity reads.
   const { isSupportedRepo: prIsGithubRepo, repoLoaded: prRepoContextLoaded } =
     useMobilePrBranchContext({
@@ -120,43 +130,50 @@ export function useMobileSessionFoundation() {
     hostWarning: typeof hostWarningParam === 'string' ? hostWarningParam : undefined
   })
   return {
-    hostId,
-    worktreeId,
-    routeWorktreeName,
-    created,
-    createdWarning,
-    isFolderWorkspaceRoute,
-    isFloatingWorkspaceRoute,
-    router,
-    standalone: standaloneParam === '1',
-    itemOnly: itemOnlyParam === '1',
-    insets,
-    client,
-    clientId,
-    connState,
-    pairedHostClient,
-    pairedHostState,
-    workspaceServer,
-    hostCapabilities,
-    reconnectAttempts,
-    lastConnectedAt,
-    forceReconnectHost,
-    worktreeName,
-    worktreePath,
-    worktreeHostId,
-    worktreeBranch,
-    worktreeRepo,
-    worktreeResolution,
-    isWideLayout,
-    activePanel,
-    setActivePanel,
-    sessionContentRowWidth,
-    setSessionContentRowWidth,
-    canDockPanel,
-    prIsGithubRepo,
-    prRepoContextLoaded,
-    initialCreateWarning
+    route: {
+      hostId,
+      worktreeId,
+      routeWorktreeName,
+      created,
+      createdWarning,
+      isFolderWorkspaceRoute,
+      isFloatingWorkspaceRoute,
+      router,
+      itemOnly: itemOnlyParam === '1',
+      initialCreateWarning
+    },
+    connection: {
+      client,
+      clientId,
+      connState,
+      presentedConnState,
+      pairedHostClient,
+      pairedHostState,
+      workspaceServer,
+      hostCapabilities,
+      lastConnectedAt,
+      forceReconnectHost
+    },
+    workspace: {
+      worktreeName,
+      worktreePath,
+      worktreeHostId,
+      worktreeBranch,
+      worktreeRepo,
+      worktreeResolution,
+      prIsGithubRepo,
+      prRepoContextLoaded
+    },
+    screenLayout: {
+      insets,
+      isWideLayout,
+      activePanel,
+      dockedPanel,
+      setActivePanel,
+      sessionContentRowWidth,
+      setSessionContentRowWidth,
+      canDockPanel,
+      canDockItems
+    }
   }
 }
-
-export type MobileSessionFoundationModel = ReturnType<typeof useMobileSessionFoundation>

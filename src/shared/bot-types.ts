@@ -1,21 +1,25 @@
 import {
-  BOT_AGENTS,
   BotSchema,
+  isValidBotAgent,
   type Bot,
   type BotAgent,
   type BotDiscordLink,
   type BotLarkLink,
+  type BotPluginAccount,
   type BotLinearLink,
   type BotMember,
   type BotSlackLink,
+  type BotTeamsLink,
   type BotTelegramLink
-} from './bots/bot-record-schemas'
+} from './bots/core/bot-record-schemas'
+import { overOlderBuildLimits } from './bots/sharing/bot-older-build-support'
 import { normalizeTelegramUsername } from './connector-bot-telegram-contract'
 
 export {
   BOT_HELD_BACK_AGENTS,
   BOT_AGENTS,
   BOT_NEW_AGENT_PRIORITY,
+  BotAgentSchema,
   BOT_NAME_MAX_LENGTH,
   BOT_HANDED_PAIRED_WORKSPACES_MAX,
   BOT_MAX_MEMBERS,
@@ -41,20 +45,20 @@ export {
   type BotNotifications,
   type BotSlackApp,
   type BotLinear,
-  type BotGitHub,
   type BotDiscordServer,
-  type BotTelegramBot,
   type BotLarkApp,
   type Bot,
   type BotSlackLink,
   type BotLinearLink,
   type BotDiscordLink,
+  type BotTeamsLink,
   type BotTelegramLink,
-  type BotLarkLink
-} from './bots/bot-record-schemas'
+  type BotLarkLink,
+  type BotPluginAccount
+} from './bots/core/bot-record-schemas'
 
 export function isBotAgent(agent: string): agent is BotAgent {
-  return BOT_AGENTS.some((entry) => entry === agent)
+  return isValidBotAgent(agent)
 }
 
 /** Memory upkeep runs tool-free, so every bot agent runs it; Look around is `lookAroundSupported`. */
@@ -62,7 +66,7 @@ export function tidyUpSupported(agent: string): boolean {
   return isBotAgent(agent)
 }
 
-export const UNNAMED_BOT_NAME = 'New bot'
+const UNNAMED_BOT_NAME = 'New bot'
 
 /** `requested`, or with none "New bot", else the first free "New bot 2", "New bot 3"… among `bots`. */
 export function newBotName(requested: string, bots: readonly { name: string }[]): string {
@@ -94,6 +98,11 @@ export function botDiscordServers(bot: Pick<Bot, 'discordServers'>): BotDiscordL
   return bot.discordServers ?? []
 }
 
+/** Microsoft companies the bot's Teams app is in or being set up in, in saved order. */
+export function botTeamsCompanies(bot: Pick<Bot, 'teamsCompanies'>): BotTeamsLink[] {
+  return bot.teamsCompanies ?? []
+}
+
 /** Connected local Telegram bots, in saved order. */
 export function botTelegramBots(bot: Pick<Bot, 'telegramBots'>): BotTelegramLink[] {
   return bot.telegramBots ?? []
@@ -102,6 +111,11 @@ export function botTelegramBots(bot: Pick<Bot, 'telegramBots'>): BotTelegramLink
 /** Connected local Feishu/Lark apps, in saved order. */
 export function botLarkApps(bot: Pick<Bot, 'larkApps'>): BotLarkLink[] {
   return bot.larkApps ?? []
+}
+
+/** Accounts of chat apps that plugins connect, in saved order. */
+export function botPluginAccounts(bot: Partial<Pick<Bot, 'pluginAccounts'>>): BotPluginAccount[] {
+  return bot.pluginAccounts ?? []
 }
 
 /** "@name" for a linked Telegram bot. */
@@ -114,18 +128,25 @@ export function botLarkServiceName(app: Pick<BotLarkLink, 'region'>): 'Feishu' |
   return app.region === 'feishu' ? 'Feishu' : 'Lark'
 }
 
-/** Whether any cloud connector is attached: Slack, Linear, GitHub, or Discord. */
+/** Whether any cloud connector is attached: Slack, Linear, GitHub, Discord, or Teams. */
 export function botHasConnector(
   bot: Pick<
     Bot,
-    'slack' | 'slackApps' | 'linear' | 'linearWorkspaces' | 'github' | 'discordServers'
+    | 'slack'
+    | 'slackApps'
+    | 'linear'
+    | 'linearWorkspaces'
+    | 'github'
+    | 'discordServers'
+    | 'teamsCompanies'
   >
 ): boolean {
   return (
     botSlackApps(bot).length > 0 ||
     botLinearWorkspaces(bot).length > 0 ||
     bot.github !== null ||
-    botDiscordServers(bot).length > 0
+    botDiscordServers(bot).length > 0 ||
+    botTeamsCompanies(bot).length > 0
   )
 }
 
@@ -137,8 +158,10 @@ export const BOT_WAKE_CONNECTION_FIELDS = [
   'linearWorkspaces',
   'github',
   'discordServers',
+  'teamsCompanies',
   'telegramBots',
-  'larkApps'
+  'larkApps',
+  'pluginAccounts'
 ] as const satisfies readonly (keyof Bot)[]
 
 export type BotWakeConnectionField = (typeof BOT_WAKE_CONNECTION_FIELDS)[number]
@@ -152,8 +175,10 @@ export function botHasWakeConnection(bot: BotWakeConnectionOwner): boolean {
       .length > 0 ||
     (bot.github ?? null) !== null ||
     botDiscordServers({ discordServers: bot.discordServers }).length > 0 ||
+    botTeamsCompanies({ teamsCompanies: bot.teamsCompanies }).length > 0 ||
     botTelegramBots({ telegramBots: bot.telegramBots }).length > 0 ||
-    botLarkApps({ larkApps: bot.larkApps }).length > 0
+    botLarkApps({ larkApps: bot.larkApps }).length > 0 ||
+    botPluginAccounts(bot).length > 0
   )
 }
 
@@ -203,7 +228,15 @@ export function botMembersFrom(members: readonly BotMember[], source: string): B
 }
 
 /** One person on a connector's service, as Who can ask names them for removal. */
-export type BotMemberKey = Pick<BotMember, 'id' | 'workspaceId'> & { source: string }
+type BotMemberKey = Pick<BotMember, 'id' | 'workspaceId'> & { source: string }
+
+export function botMemberKey(member: BotMember): BotMemberKey {
+  return {
+    id: member.id,
+    source: botMemberSource(member),
+    ...(member.workspaceId ? { workspaceId: member.workspaceId } : {})
+  }
+}
 
 /** Everyone but that person; a key without a workspace matches them in every workspace of the service. */
 export function withoutBotMember(members: readonly BotMember[], key: BotMemberKey): BotMember[] {
@@ -223,6 +256,11 @@ export function linearMembersOf(members: readonly BotMember[], workspaceId: stri
 /** Discord people and roles allowed in one Discord server. */
 export function discordMembersOf(members: readonly BotMember[], guildId: string): BotMember[] {
   return botMembersFrom(members, 'discord').filter((member) => member.workspaceId === guildId)
+}
+
+/** Teams people allowed in one Microsoft company. */
+export function teamsMembersOf(members: readonly BotMember[], companyId: string): BotMember[] {
+  return botMembersFrom(members, 'teams').filter((member) => member.workspaceId === companyId)
 }
 
 /** Feishu/Lark people allowed in one connected app. */
@@ -281,10 +319,19 @@ export function partitionPersistedBots(
   const unreadable: unknown[] = []
   const seen = new Set<string>()
   for (const source of [records, retry]) {
-    for (const candidate of source) {
-      const parsed = BotSchema.safeParse(candidate)
+    const rows = source.map((candidate) => ({ candidate, parsed: BotSchema.safeParse(candidate) }))
+    const withinLimits = new Set(
+      rows.flatMap(({ parsed }) =>
+        parsed.success && !overOlderBuildLimits(parsed.data) ? [parsed.data.id] : []
+      )
+    )
+    for (const { candidate, parsed } of rows) {
       if (!parsed.success) {
         unreadable.push(candidate)
+        continue
+      }
+      // Builds with the limits refused this copy, so it can hold people and shares removed since.
+      if (withinLimits.has(parsed.data.id) && overOlderBuildLimits(parsed.data)) {
         continue
       }
       const duplicate = seen.has(parsed.data.id)
@@ -300,5 +347,3 @@ export function partitionPersistedBots(
   }
   return { bots, shareRecords, unreadable }
 }
-
-export { botFolderName } from './bots/folders/bot-folder-name'

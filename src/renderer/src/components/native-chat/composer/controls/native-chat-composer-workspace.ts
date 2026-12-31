@@ -5,10 +5,10 @@ import { findIndexedRepoOwnerForHost } from '@/lib/workspace/ownership/repo-owne
 import { getWslDistroFromPath } from '@/runtime/hosts/preflight/local-preflight-context'
 import { selectWslHostDistro } from '@/components/wsl-host-mark/WslHostMark'
 import { resolvePaneWslDistro } from '@/components/terminal-pane/host-state/terminal-pane-wsl-distro'
-import { getHostSettingOverride } from '../../../../../../shared/execution-host/host-setting-overrides'
-import { isFolderRepo } from '../../../../../../shared/repository/repo-kind'
-import { physicalWorkspaceOf } from '../../../../../../shared/workspace/identity/person-workspace-key'
-import { parseWorkspaceKey } from '../../../../../../shared/workspace/identity/workspace-scope'
+import { getHostSettingOverride } from '#shared/execution-host/host-setting-overrides'
+import { isFolderRepo } from '#shared/repository/repo-kind'
+import { physicalWorkspaceOf } from '#shared/workspace/identity/person-workspace-key'
+import { parseWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import { getKnownExecutionHostIdForWorktree } from '@/lib/workspace/ownership/worktree-runtime-owner'
 import { findKnownWorktreeById } from '@/store/slices/worktrees/listing/detected-worktree-meta'
 import {
@@ -20,18 +20,19 @@ import {
   isUnresolvedOwnerHostId,
   parseExecutionHostId,
   toRuntimeExecutionHostId
-} from '../../../../../../shared/execution-host/execution-host'
-import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import {
   floatingWorkspaceToWorktree,
   isFloatingWorkspaceId
-} from '../../../../../../shared/workspace/identity/floating-workspace-worktree'
-import { getWorktreeGitIdentityDisplay } from '../../../../../../shared/worktree/row-display/git-identity-display'
-import { createNativeChatTabOwnerSelector } from '../../pane/ownership/native-chat-tab-owner'
+} from '#shared/workspace/identity/floating-workspace-worktree'
+import { getWorktreeGitIdentityDisplay } from '#shared/worktree/row-display/git-identity-display'
+import { createNativeChatTabOwnerSelector } from '@/lib/agent-session/tab-identity/native-chat-tab-owner'
 import { FILE_LINK_CONTEXT_INPUT_KEYS } from '../../links/actions/native-chat-file-link-context'
+import { findNativeChatMovedCheckout } from '../../pane/routing/native-chat-moved-checkout'
 import { resolveNativeChatTabDirectory } from '../../pane/routing/native-chat-tab-directory'
 import type { AppState } from '@/store/types'
-import type { Repo } from '../../../../../../shared/repository/repo-types'
+import type { Repo } from '#shared/repository/repo-types'
 import type { NativeChatStructuredComposerTransport } from '../submit/native-chat-structured-composer-transport'
 
 const OWNER_CONTEXT_INPUT_KEYS = FILE_LINK_CONTEXT_INPUT_KEYS.filter(
@@ -74,8 +75,9 @@ export function createNativeChatComposerWorkspaceSelector(
   } = {}
   return (state: AppState) => {
     const pendingOwner = creationId ? pendingChatAccountOwner(state, creationId) : undefined
-    const worktreeId = pendingOwner
-      ? pendingOwner.sourceWorktreeId
+    // The pending transport points at the source checkout until the new workspace is published.
+    const worktreeId = creationId
+      ? state.pendingWorktreeCreations[creationId]?.worktreeId
       : (target?.worktreeId ?? selectOwner(state))
     const unified = worktreeId ? workspaceTabs(state.unifiedTabsByWorktree, worktreeId) : undefined
     if (unifiedBucket !== unified) {
@@ -126,13 +128,9 @@ export function createNativeChatComposerWorkspaceSelector(
       const host = pendingOwner
         ? pendingOwner.hostId
         : (explicitHost ?? getKnownExecutionHostIdForWorktree(state, worktreeId))
-      const path = worktreeId ? resolveNativeChatTabDirectory(state, tabId, worktreeId, host) : null
-      const row =
-        path && worktreeId
-          ? isFloatingWorkspaceId(worktreeId)
-            ? floatingWorkspaceToWorktree(path)
-            : findKnownWorktreeById(catalog, worktreeId, host ?? undefined)
-          : undefined
+      const { path, row } = worktreeId
+        ? resolveComposerCheckout(state, catalog, tabId, worktreeId, host)
+        : {}
       const repo = row
         ? findIndexedRepoOwnerForHost(state.repos, row.repoId, host ?? 'local')
         : undefined
@@ -140,7 +138,7 @@ export function createNativeChatComposerWorkspaceSelector(
         host: host && !isUnresolvedOwnerHostId(host) ? host : undefined,
         row,
         repo,
-        path: path ?? undefined
+        path
       }
       const kind = row
         ? (repo && isFolderRepo(repo)) ||
@@ -173,7 +171,7 @@ export function createNativeChatComposerWorkspaceSelector(
         repoId: repo?.id,
         checkout,
         kind,
-        path: path ?? undefined,
+        path,
         branch: row?.branch,
         head: row?.head
       }
@@ -183,6 +181,30 @@ export function createNativeChatComposerWorkspaceSelector(
       presentation = { ...presentation, hostId: context.host, machine }
     }
     return presentation
+  }
+}
+
+function resolveComposerCheckout(
+  state: AppState,
+  catalog: Parameters<typeof findKnownWorktreeById>[0],
+  tabId: string,
+  worktreeId: string,
+  host: ExecutionHostId | null | undefined
+): Pick<ComposerWorkspaceContext, 'path' | 'row'> {
+  // A moved chat's agent still works in the checkout it started in.
+  const moved = findNativeChatMovedCheckout(state, tabId, worktreeId, host ?? null)
+  if (moved) {
+    return { path: moved.path, row: moved }
+  }
+  const path = resolveNativeChatTabDirectory(state, tabId, worktreeId, host)
+  if (!path) {
+    return {}
+  }
+  return {
+    path,
+    row: isFloatingWorkspaceId(worktreeId)
+      ? floatingWorkspaceToWorktree(path)
+      : findKnownWorktreeById(catalog, worktreeId, host ?? undefined)
   }
 }
 

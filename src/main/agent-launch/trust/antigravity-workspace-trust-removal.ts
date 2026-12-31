@@ -1,8 +1,9 @@
-import { readFileSync } from 'node:fs'
-import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
+import { readFileSync, statSync } from 'node:fs'
+import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
 import { isAbsentTrustPath, isDirectTrustPath } from './agent-trust-path-absence'
 import { resolve } from 'node:path'
-import { parseJsonWithoutByteOrderMark } from '../../../shared/text/byte-order-mark'
+import { resolveCanonicalPluginWritePath } from '#shared/agent-launch/plugins/opencode/opencode-plugin-atomic-write'
+import { parseJsonWithoutByteOrderMark } from '#shared/text/byte-order-mark'
 import { writeFileAtomically } from '../../filesystem/atomic-file-publication'
 import { ConcurrentFileEditError } from '../../filesystem/concurrent-file-edit-guard'
 import { createAgentTrustOwnershipLedger } from './agent-trust-ownership-ledger'
@@ -56,7 +57,9 @@ export function removeOrcaCreatedAntigravityTrust(
       break
     }
     try {
-      writeFileAtomically(settingsPath, updated, {
+      const settingsTarget = resolveCanonicalPluginWritePath(settingsPath)
+      writeFileAtomically(settingsTarget, updated, {
+        mode: statSync(settingsTarget).mode & 0o777,
         beforeRename: () => {
           try {
             if (

@@ -1,17 +1,15 @@
 import { botRefKey } from '@/lib/bot-hosts'
-import type { BotGroup } from '../../../../../shared/bots/bot-group'
+import type { Bot } from '#shared/bot-types'
 import { botGroupFaces } from '../../../../../shared/bots/groups/bot-group-face-layout'
 import { BotGroupFaces } from './BotGroupFaces'
-import { useBotGroupMembers } from './use-bot-group-members'
 
 export function BotGroupChatHeader({
-  group,
+  members,
   title
 }: {
-  group: BotGroup
+  members: readonly Bot[]
   title: string
 }): React.JSX.Element {
-  const members = useBotGroupMembers(group)
   return (
     <header
       data-bot-group-header=""

@@ -1,9 +1,11 @@
 import { once } from 'node:events'
+import { setImmediate } from 'node:timers/promises'
 import { beforeEach, expect, it, vi } from 'vitest'
 import type { DaemonClient } from '../../../../daemon/transport/client/daemon-client'
 import type { ProviderRelayInfo } from '../../../../daemon/protocol/daemon-provider-relay-protocol'
-import type { AgentSessionRecord } from '../../../../../shared/agent-session/lifecycle/agent-session-record'
+import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
 import { readProcessStartTimeMs } from '../../../../runtime/agent-session/ownership/agent-session-process-identity-probe'
+import { turnVerdictFromDeathEvidence } from '../../termination/structured-agent-session-stale-turn-verdict'
 import {
   INSTANCE,
   SESSION,
@@ -119,7 +121,7 @@ it('owner release keeps the run placement; only the next run replaces it', async
   const { commitAgentSessionProcessIdentity, releaseUnprovenAgentSessionOwner } =
     await import('../../../../runtime/agent-session/ownership/agent-session-lease-transitions')
   const { agentSessionRunPlacement } =
-    await import('../../../../../shared/agent-session/lifecycle/agent-session-run-placement')
+    await import('#shared/agent-session/lifecycle/agent-session-run-placement')
   const reserved = {
     sessionId: SESSION,
     lease: {
@@ -216,7 +218,7 @@ it.skipIf(process.platform === 'win32')(
     const { applyAgentSessionRecordCommand } =
       await import('../../../../runtime/agent-session/records/agent-session-record-command')
     const { agentSessionConversationView } =
-      await import('../../../../../shared/agent-session/lifecycle/leases/agent-session-conversation-view')
+      await import('#shared/agent-session/lifecycle/leases/agent-session-conversation-view')
 
     const relays = await fresh([daemon('daemon-start-b', () => [])])
     const ownership = await import('../../../../provider-relay/provider-relay-ownership')
@@ -300,13 +302,20 @@ it.skipIf(process.platform === 'win32')(
       }).record
       expect(await relays.providerRelayRunLiveness(upgraded, { fresh: true })).toBe('gone')
 
-      const probedOut = evictAgentSessionOwner({
-        record: { ...live, lease: { ...live.lease, handoffStage: 'recovering' } },
-        expectedFence: 3,
-        probe: { outcome: 'pid-absent' },
-        now: 5
-      })
-      expect(await relays.providerRelayRunLiveness(probedOut, { fresh: true })).toBe('gone')
+      // A probed exit, absent pid or not, proves the root gone and ends the turn at its last proof of life.
+      for (const outcome of ['pid-absent', 'exit-observed'] as const) {
+        const probedOut = evictAgentSessionOwner({
+          record: { ...live, lease: { ...live.lease, handoffStage: 'recovering' } },
+          expectedFence: 3,
+          probe: { outcome },
+          now: 5
+        })
+        expect(await relays.providerRelayRunLiveness(probedOut, { fresh: true })).toBe('gone')
+        expect(turnVerdictFromDeathEvidence(probedOut.lease.deathEvidence, 3)).toEqual({
+          state: 'interrupted',
+          completedAt: 2
+        })
+      }
 
       // Pooled workloads settle when their shared server PID is proven dead (except under delete's
       // requireTreeCloseProof), stay unknown while their shared server PID is live, and unstamped
@@ -341,9 +350,23 @@ it.skipIf(process.platform === 'win32')(
       expect(await relays.providerRelayRunLiveness(unstampedLegacy, { fresh: true })).toBe(
         'unknown'
       )
+
+      const { noteRetiringProviderRelayDaemon, retiringProviderRelayAtLaunch } =
+        await import('../../../../provider-relay/provider-relay-exit-probes')
+      noteRetiringProviderRelayDaemon({ ...daemonInfo, launchNonce: 'daemon-start-alive' })
+      const retirement = retiringProviderRelayAtLaunch(unstampedLegacy)
+      expect(retiringProviderRelayAtLaunch({ ...unstampedLegacy, sessionId: 'peer' })).toBe(
+        retirement
+      )
+      expect(await Promise.race([retirement, setImmediate('pending')])).toBe('pending')
+      liveDaemon.kill('SIGKILL')
+      expect(await retirement).toBe(true)
+      expect(await relays.providerRelayRunLiveness(unstampedLegacy, { fresh: true })).toBe('gone')
     } finally {
       stopTracking()
-      liveDaemon.kill('SIGKILL')
+      if (!liveDaemon.killed) {
+        liveDaemon.kill('SIGKILL')
+      }
     }
   }
 )
@@ -369,6 +392,7 @@ it.skipIf(process.platform === 'win32')(
       // A send's reservation already moved the fence; writes go at the current one.
       fence: () => 4,
       settle,
+      reattachKept: async () => 'attached',
       logger: { warn: () => {} }
     })
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the reconciler reads only child and journal.cursor
@@ -392,5 +416,119 @@ it.skipIf(process.platform === 'win32')(
     await expect(launch()).resolves.toBeNull()
     expect(settle).toHaveBeenCalledTimes(1)
     opens.dispose()
+  }
+)
+
+it.skipIf(process.platform === 'win32').each(['attached', 'gone'] as const)(
+  "a closed chat's late '%s' reattach leaves the reopened chat waiting for its own",
+  async (staleOutcome) => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
+    let listing: ProviderRelayInfo[] | 'busy' = 'busy'
+    const relays = await fresh([daemon(INSTANCE, () => listing)])
+    const record = chat(relayed(process.pid, process.pid))
+    expect(await relays.providerRelayRunLiveness(record)).toBe('unknown')
+    const { StructuredAgentSessionKeptOpens } =
+      await import('../../delivery/structured-agent-session-kept-open-reconciler')
+    const openChat = () =>
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the reconciler reads only child and journal.cursor
+      ({ child: null, journal: { cursor: () => ({ epoch: 'e', sequence: 5 }) } }) as never
+    const closed = openChat()
+    const reopened = openChat()
+    const sessions = new Map([[SESSION, closed]])
+    const stale = Promise.withResolvers<'attached' | 'gone'>()
+    const closedAsked = Promise.withResolvers<void>()
+    const reopenedAsked = Promise.withResolvers<void>()
+    const settle = vi.fn(async () => {})
+    const opens = new StructuredAgentSessionKeptOpens({
+      sessions,
+      serialize: (_id, task) => task(),
+      trackStart: (start) => start,
+      record: () => record,
+      fence: () => 4,
+      settle,
+      reattachKept: async (_id, open) => {
+        if (open === closed) {
+          closedAsked.resolve()
+          return stale.promise
+        }
+        reopenedAsked.resolve()
+        return 'attached'
+      },
+      logger: { warn: () => {} }
+    })
+    try {
+      opens.adopted(SESSION, closed)
+      listing = [relay('r-1')]
+      await vi.advanceTimersByTimeAsync(2_000)
+      await closedAsked.promise
+
+      opens.closed(SESSION)
+      sessions.set(SESSION, reopened)
+      expect(opens.adopted(SESSION, reopened, true)).toBe(true)
+      stale.resolve(staleOutcome)
+      await vi.advanceTimersByTimeAsync(4_000)
+
+      await reopenedAsked.promise
+      expect(settle).not.toHaveBeenCalled()
+    } finally {
+      opens.dispose()
+      vi.useRealTimers()
+    }
+  }
+)
+
+it.skipIf(process.platform === 'win32')(
+  "one chat's unfinished reattach never holds the next ask for its daemon start's other chats",
+  async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'] })
+    const OTHER = 'other-chat'
+    let listing: ProviderRelayInfo[] | 'busy' = 'busy'
+    const relays = await fresh([daemon(INSTANCE, () => listing)])
+    const run = relayed(process.pid, process.pid)
+    const records = new Map([
+      [SESSION, chat(run)],
+      [OTHER, { ...chat({ ...run, relayId: 'r-2' }), sessionId: OTHER }]
+    ])
+    const { StructuredAgentSessionKeptOpens } =
+      await import('../../delivery/structured-agent-session-kept-open-reconciler')
+    const openChat = () =>
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the reconciler reads only child and journal.cursor
+      ({ child: null, journal: { cursor: () => ({ epoch: 'e', sequence: 5 }) } }) as never
+    const sessions = new Map([
+      [SESSION, openChat()],
+      [OTHER, openChat()]
+    ])
+    const asked = new Map([...records.keys()].map((id) => [id, Promise.withResolvers<void>()]))
+    const settled = Promise.withResolvers<string>()
+    const opens = new StructuredAgentSessionKeptOpens({
+      sessions,
+      serialize: (_id, task) => task(),
+      trackStart: (start) => start,
+      record: (id) => records.get(id) ?? null,
+      fence: () => 4,
+      settle: async (id) => settled.resolve(id),
+      reattachKept: async (id) => {
+        asked.get(id)?.resolve()
+        return id === SESSION ? new Promise(() => {}) : 'unresolved'
+      },
+      logger: { warn: () => {} }
+    })
+    try {
+      for (const [id, record] of records) {
+        expect(await relays.providerRelayRunLiveness(record)).toBe('unknown')
+        opens.adopted(id, sessions.get(id)!)
+      }
+      const other = { ...relay('r-2'), chatKey: OTHER }
+      listing = [relay('r-1'), other]
+      await vi.advanceTimersByTimeAsync(2_000)
+      await Promise.all([...asked.values()].map(({ promise }) => promise))
+
+      listing = [relay('r-1'), { ...other, exit: { code: 0, signal: null } }]
+      await vi.advanceTimersByTimeAsync(4_000)
+      expect(await settled.promise).toBe(OTHER)
+    } finally {
+      opens.dispose()
+      vi.useRealTimers()
+    }
   }
 )

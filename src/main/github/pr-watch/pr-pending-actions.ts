@@ -2,9 +2,10 @@ import type { JournalWriterCommit } from '../../native-chat/agent-session-journa
 // A finished call's PR obligations, saved in the transaction that commits the call, so a crash
 // between the call and its verification loses nothing and nothing older is ever replayed.
 
-import type { AgentJournalItemBody } from '../../../shared/agent-session/journal/agent-session-journal-types'
+import type { AgentJournalItemBody } from '#shared/agent-session/journal/agent-session-journal-types'
 import type { SqliteRow } from '../../sqlite/sqlite-statement'
 import type Database from '../../sqlite/sync-database'
+import type { PRActionOutput } from './pr-action-output'
 import type { GitPushUpdate } from './git-push-update-lines'
 import {
   finishedShellCall,
@@ -16,9 +17,9 @@ import { numberColumn, textColumn } from './pr-watch-sqlite-columns'
 import { hasPRChatActionFrom } from './pr-watch-tables'
 
 /** Workspace and repository resolution may still succeed until then. */
-export const PR_ACTION_RESOLVE_WINDOW_MS = 24 * 60 * 60_000
+const PR_ACTION_RESOLVE_WINDOW_MS = 24 * 60 * 60_000
 /** A push's PR-head check: git's two minutes, plus three for GitHub to show the push. */
-export const PR_ACTION_VERIFY_WINDOW_MS = 5 * 60_000
+const PR_ACTION_VERIFY_WINDOW_MS = 5 * 60_000
 
 /** `done`: verified (its action already saved) or terminal; the row ends when all are. */
 export type PRPendingObligation = (
@@ -49,14 +50,30 @@ export function finishesPRActionCall(commit: JournalWriterCommit | undefined): b
 }
 
 /** The call's obligations: each PR it created and each ref its own output says it updated. */
-function obligationsOf(chatId: string, item: ItemWrite, finishedAt: number): PRPendingObligation[] {
+function obligationsOf(
+  chatId: string,
+  item: ItemWrite,
+  finishedAt: number,
+  output?: PRActionOutput
+): PRPendingObligation[] {
   const call = finishedShellCall(chatId, item, finishedAt)
   if (!call) {
     return []
   }
+  const opened =
+    output?.urls === null
+      ? []
+      : pullRequestsOpenedByCall(output ? { ...call, output: output.urls } : call)
+  const pushed =
+    output?.updates === null
+      ? []
+      : pushUpdatesByCall(output ? { ...call, output: output.updates } : call)
   return [
-    ...pullRequestsOpenedByCall(call).map((target) => ({ kind: 'opened' as const, target })),
-    ...pushUpdatesByCall(call).map(({ branch, ...evidence }) => ({
+    ...opened.map((target) => ({
+      kind: 'opened' as const,
+      target
+    })),
+    ...pushed.map(({ branch, ...evidence }) => ({
       kind: 'pushed' as const,
       target: { branch },
       evidence
@@ -70,7 +87,8 @@ export function capturePRPendingAction(
   sessionId: string,
   item: ItemWrite,
   committedAt: number,
-  previous: AgentJournalItemBody | undefined
+  previous: AgentJournalItemBody | undefined,
+  prActionOutput?: PRActionOutput
 ): void {
   if (
     item.body.kind !== 'tool-call' ||
@@ -81,7 +99,7 @@ export function capturePRPendingAction(
     return
   }
   try {
-    const obligations = obligationsOf(sessionId, item, committedAt)
+    const obligations = obligationsOf(sessionId, item, committedAt, prActionOutput)
     if (obligations.length === 0 || hasPRChatActionFrom(db, sessionId, item.itemId)) {
       return
     }
@@ -207,7 +225,7 @@ export function deferPRPendingAction(
   ).run(nextAttemptAt, row.chatId, row.anchor.itemId)
 }
 
-export function deletePRPendingAction(db: Database.Database, row: PRPendingActionRow): void {
+function deletePRPendingAction(db: Database.Database, row: PRPendingActionRow): void {
   db.prepare('DELETE FROM pr_pending_actions WHERE chat_id = ? AND anchor_item_id = ?').run(
     row.chatId,
     row.anchor.itemId

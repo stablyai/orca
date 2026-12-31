@@ -8,7 +8,7 @@
  * classifier run), and only while another distro may be stopped, since a remap to a running distro
  * boots nothing.
  */
-import { parseWslUncPath } from '../../../shared/file-access/wsl-paths'
+import { parseWslUncPath } from '#shared/file-access/wsl-paths'
 import { loadWindowsNativeRegistry } from '../../windows/windows-native-registry'
 import { getCachedWslDistros } from '../discovery/distro-catalog'
 import { peekConfirmedRunningWslDistrosObservation } from '../discovery/wsl-running-distro-cache'
@@ -44,7 +44,6 @@ const REGISTRY_READ_TTL_MS = 1_000
 const TIMER_KNOWN_STOPPED_MS = MINUTE
 const TIMER_UNKNOWN_MS = 5 * MINUTE
 const TIMER_MAX_MS = 30 * MINUTE
-const DRIVE_PATH = /^([A-Za-z]):(?:[\\/]|$)/
 
 type RegistryRead = { share: string } | 'absent' | 'unreadable'
 type Registry = ReturnType<typeof loadWindowsNativeRegistry>
@@ -54,7 +53,7 @@ let registry: Registry | null | undefined
 // Consecutive timed runs in which the classifier named no drive at the letter (a dropped mapping).
 const misses = new Map<string, number>()
 let running: Promise<void> | null = null
-const registryReads = new Map<string, { read: RegistryRead; at: number }>()
+const registryReads = new Map<string, { read: RegistryRead; at: number; unavailable?: boolean }>()
 // Letters whose persistent mapping was seen since their last run: its key vanishing is a remap
 // (`net use L: /delete`, then a subst or a session-only mapping) even where the timer never runs.
 const seenPersistent = new Set<string>()
@@ -100,7 +99,15 @@ function readRegistryShare(letter: string, now: number): RegistryRead {
     return cached.read
   }
   const read = readRegistryShareUncached(letter)
-  registryReads.set(letter, { read, at: now })
+  // Slow authorization may outlive a registry poll. Keep the same fallback only until recheck.
+  const unavailable =
+    cached?.unavailable &&
+    now >= cached.at &&
+    now - (driveLetterAskedAt(letter) ?? 0) < MISMATCH_RERUN_MS &&
+    typeof read === 'object' &&
+    typeof cached.read === 'object' &&
+    read.share === cached.read.share
+  registryReads.set(letter, { read, at: now, unavailable })
   return read
 }
 
@@ -108,7 +115,7 @@ function readRegistryShare(letter: string, now: number): RegistryRead {
  * Whether two spellings name one share: either UNC host, the distro in any case, and the Linux path
  * with or without a trailing slash (a user act saves the resolved spelling, not the registry's).
  */
-function sameShare(left: string, right: string): boolean {
+export function sameShare(left: string, right: string): boolean {
   const parsedLeft = parseWslUncPath(left)
   const parsedRight = parseWslUncPath(right)
   if (!parsedLeft || !parsedRight) {
@@ -196,6 +203,17 @@ function dueReason(letter: string, now: number): DueReason {
   return interval !== null && age >= interval ? 'timer' : null
 }
 
+/** Refreshes the cached registry observation when due. Windows must confirm a changed mapping. */
+export function wslMappedDrivePendingConfirmation(letter: string): string | null {
+  const reason = dueReason(letter, Date.now())
+  const observation = registryReads.get(letter)
+  if (reason !== 'mismatch' && (reason !== 'session' || observation?.unavailable)) {
+    return null
+  }
+  const read = observation?.read
+  return typeof read === 'object' ? read.share : (read ?? 'unreadable')
+}
+
 /** One classifier run for every letter saved in WSL; a run in flight is joined, not repeated. */
 function runForAllWslLetters(): Promise<void> {
   running ??= (async () => {
@@ -233,8 +251,7 @@ function runForAllWslLetters(): Promise<void> {
 }
 
 function letterOfPath(path: string): string | null {
-  const letter = process.platform === 'win32' ? DRIVE_PATH.exec(path)?.[1]?.toUpperCase() : null
-  return letter && letter !== 'C' ? letter : null
+  return process.platform === 'win32' ? wslMappedDriveLetterForCheck(path) : null
 }
 
 /** Asks Windows, in-process, what this logon has at the letter, and settles it on the answer. */
@@ -258,6 +275,11 @@ function savedMapping(letter: string, now: number): string | null {
 
 function settleAnswer(letter: string, connection: WindowsDriveConnection, now: number): void {
   const saved = savedMapping(letter, now)
+  const observation = registryReads.get(letter)
+  if (observation) {
+    // Let this registry observation stand when Windows cannot answer at all in this session.
+    observation.unavailable = connection === 'unavailable'
+  }
   if (saved && (typeof connection === 'object' || connection === 'local')) {
     overruled.set(letter, saved)
   } else {
@@ -274,7 +296,7 @@ export async function askWindowsBeforeDriveRestore(
   path: string,
   now: number = Date.now()
 ): Promise<void> {
-  const letter = process.platform === 'win32' ? wslMappedDriveLetterForCheck(path) : null
+  const letter = letterOfPath(path)
   if (!letter || noWslForMappedDrives()) {
     return
   }

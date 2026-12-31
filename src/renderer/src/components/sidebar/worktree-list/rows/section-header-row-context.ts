@@ -1,12 +1,9 @@
 import type React from 'react'
-import type { FolderWorkspacePathStatus } from '../../../../../../shared/folder-workspaces/folder-workspace-path-status'
-import type { ProjectGroup } from '../../../../../../shared/project/groups/project-group-types'
-import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
-import type {
-  WorkspaceStatus,
-  WorkspaceStatusDefinition
-} from '../../../../../../shared/worktree/types'
-import type { WorktreeGroupBy } from '../../../../../../shared/sidebar-list/row-types'
+import type { FolderWorkspacePathStatus } from '#shared/folder-workspaces/folder-workspace-path-status'
+import type { ProjectGroup } from '#shared/project/groups/project-group-types'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import type { WorkspaceStatus, WorkspaceStatusDefinition } from '#shared/worktree/types'
+import type { WorktreeGroupBy } from '#shared/sidebar-list/row-types'
 import type { WorktreeSidebarHeaderDrag } from '../drag/use-header-drag'
 import type { ProjectHeaderHostContext } from './project-header-host-context'
 import type { RepoHeaderProjectActions } from './repo-header-project-actions'
@@ -15,6 +12,8 @@ export type SectionHeaderRowContext = {
   groupBy: WorktreeGroupBy
   projectHeaderHostContexts?: ReadonlyMap<string, ProjectHeaderHostContext>
   collapsedGroups: Set<string>
+  /** Unified sidebar: the fold arrow follows the name instead of joining the hover actions. */
+  foldBesideTitle?: boolean
   workspaceStatuses: readonly WorkspaceStatusDefinition[]
   projectGroups: readonly ProjectGroup[]
   highlightedRevealRowKey: string | null

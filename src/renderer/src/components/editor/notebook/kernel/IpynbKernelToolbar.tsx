@@ -29,7 +29,7 @@ import { cn } from '@/lib/class-names'
 import type {
   PythonEnvironment,
   PythonEnvironments
-} from '../../../../../../shared/editor/notebooks/notebook-kernel-types'
+} from '#shared/editor/notebooks/notebook-kernel-types'
 import { IpynbToolbarButton } from '../cells/IpynbCellToolbar'
 import { IpynbKernelSetupDialog } from './IpynbKernelSetupDialog'
 import {
@@ -38,7 +38,7 @@ import {
   restartKernel,
   selectEnvironment
 } from './ipynb-kernel-session'
-import { useNotebookKernelState } from './ipynb-kernel-store'
+import { useNotebookKernelState } from '@/lib/editor/notebook/ipynb-kernel-store'
 
 type KernelState = ReturnType<typeof useNotebookKernelState>
 
@@ -148,14 +148,13 @@ export function IpynbKernelToolbar({
 
   return (
     <div className="flex items-center gap-1">
-      {kernel.busy ? (
-        <IpynbToolbarButton
-          label={t('auto.components.editor.IpynbViewer.interrupt', 'Interrupt')}
-          onClick={() => interruptKernel(filePath)}
-        >
-          <Square />
-        </IpynbToolbarButton>
-      ) : null}
+      <IpynbToolbarButton
+        label={t('auto.components.editor.IpynbViewer.interrupt', 'Interrupt')}
+        disabled={!kernel.busy}
+        onClick={() => interruptKernel(filePath)}
+      >
+        <Square />
+      </IpynbToolbarButton>
       <IpynbToolbarButton
         label={t('auto.components.editor.IpynbViewer.restart', 'Restart kernel')}
         // No kernel can start before trust, so a restart there would silently do nothing.

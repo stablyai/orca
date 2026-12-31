@@ -1,4 +1,4 @@
-import type { AgentStatusIpcPayload } from '../../../../shared/agent-status/contracts/agent-status-ipc-payload'
+import type { AgentStatusIpcPayload } from '#shared/agent-status/contracts/agent-status-ipc-payload'
 import {
   workingHookOwnsIdleTitleInterval,
   codexHookReportsRunningTurn,
@@ -8,9 +8,10 @@ import {
 import {
   AGENT_STATUS_STALE_AFTER_MS,
   agentStatusAuthorityObservedAt
-} from '../../../../shared/agent-status/contracts/agent-status-freshness'
-import type { AgentStatusEntry } from '../../../../shared/agent-status/contracts/agent-status-types'
-import type { AgentProviderSessionMetadata } from '../../../../shared/agent-session/lifecycle/agent-session-resume'
+} from '#shared/agent-status/contracts/agent-status-freshness'
+import { isClaudeLeadAwaitingWatchedShell } from '#shared/agent-status/lifecycle/agent-lead-status-fold'
+import type { AgentStatusEntry } from '#shared/agent-status/contracts/agent-status-types'
+import type { AgentProviderSessionMetadata } from '#shared/agent-session/lifecycle/agent-session-resume'
 import {
   classifyAgentTitle,
   terminalTitleBlocksExplicitAgentStatus
@@ -24,6 +25,7 @@ import type {
   RuntimePtyWorktreeRecord
 } from '../../terminal/records/runtime-terminal-state-records'
 import { codexAsyncQuestionOutlivesWorkingTitle } from './codex-async-question-title-hold'
+import { publishedSessionFields } from './published-session-fields'
 
 export function renewRuntimeMobileAgentStatusFromPtyTitle(
   status: AgentStatusEntry | null,
@@ -91,6 +93,7 @@ export function renewRuntimeMobileAgentStatusFromPtyTitle(
     stateStartedAt,
     paneKey: status.paneKey,
     stateHistory: [],
+    ...(status.personSentAt !== undefined ? { personSentAt: status.personSentAt } : {}),
     ...(status.agentType ? { agentType: status.agentType } : {}),
     // The model outlives the turn, not the agent: a shell title means it quit (#26191).
     ...(terminalTitleBlocksExplicitAgentStatus(pty.lastOscTitle)
@@ -104,8 +107,7 @@ export function renewRuntimeMobileAgentStatusFromPtyTitle(
     ...(status.worktreeId ? { worktreeId: status.worktreeId } : {}),
     ...(status.tabId ? { tabId: status.tabId } : {}),
     ...(status.terminalTitle ? { terminalTitle: status.terminalTitle } : {}),
-    ...(status.providerSession ? { providerSession: status.providerSession } : {}),
-    ...(status.orcaSessionId !== undefined ? { orcaSessionId: status.orcaSessionId } : {}),
+    ...publishedSessionFields(status),
     ...(state === 'done' ? completedTurnFields(status) : {})
   })
   const titleConfirmsState =
@@ -197,7 +199,8 @@ export function selectRuntimeHookAgentRowForPane(
     if (
       entry.agentType &&
       (entry.providerSessionOnly !== true ||
-        (entry.agentType === 'pi' && entry.providerSession != null)) &&
+        // A resumed idle Pi has only its resume-only row (#10814); after its exit that row stays for resume alone.
+        (entry.agentType === 'pi' && entry.providerSession != null && entry.agentEnded !== true)) &&
       (entry.paneSleep || (entry.evidenceObservedAt ?? entry.receivedAt) >= freshAfter) &&
       (!agent || entry.receivedAt > agent.receivedAt)
     ) {
@@ -213,7 +216,9 @@ export function selectRuntimeHookAgentRowForPane(
       entry.providerSessionOnly !== true &&
       // Restored rows cannot prove liveness because the turn may have ended while offline (#12346).
       entry.restoredUnconfirmed !== true &&
-      (entry.paneSleep || (entry.evidenceObservedAt ?? entry.receivedAt) >= freshAfter) &&
+      (entry.paneSleep ||
+        isClaudeLeadAwaitingWatchedShell(entry) ||
+        (entry.evidenceObservedAt ?? entry.receivedAt) >= freshAfter) &&
       (!live || entry.receivedAt > live.receivedAt)
     ) {
       live = entry

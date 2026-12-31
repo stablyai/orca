@@ -29,16 +29,16 @@ export function memorySaverIdleMs(settings: BrowserMemorySaverGlobalSettings | u
 /** Freeing would retarget page-less commands to another page, or drop the agent's request routes,
  * HAR capture, an open dialog, the page's popups, or what desktop Memory Saver's page check keeps
  * (typed form input, a POST result, picture-in-picture, a PDF, iframes, recent sound). */
-export function mustKeepOffscreenPage(
+function mustKeepOffscreenPage(
   browserPageId: string,
   contents: WebContents,
   deps: {
-    browserManager: Pick<BrowserManager, 'isAgentUsingPage' | 'getPopupPages'>
+    browserManager: Pick<BrowserManager, 'control' | 'getPopupPages'>
     bridge: Pick<AgentBrowserBridge, 'isRoutedPage' | 'holdsPageNetworkState'> | null
   }
 ): boolean {
   return (
-    deps.browserManager.isAgentUsingPage(browserPageId) ||
+    deps.browserManager.control.isAgentUsingPage(browserPageId) ||
     deps.bridge?.isRoutedPage(browserPageId) === true ||
     deps.bridge?.holdsPageNetworkState(browserPageId) === true ||
     getBrowserJavaScriptDialog(contents.id) !== null ||
@@ -166,7 +166,7 @@ export function probeOffscreenPageIdleFree(input: {
   isCurrent: () => boolean
   isEnabled: () => boolean
   isSaved: ((page: { browserPageId: string; worktreeId: string }) => boolean) | undefined
-  browserManager: Pick<BrowserManager, 'isAgentUsingPage' | 'getPopupPages'>
+  browserManager: Pick<BrowserManager, 'control' | 'getPopupPages'>
   bridge: Pick<AgentBrowserBridge, 'isRoutedPage' | 'holdsPageNetworkState'> | null
   freedPages: Map<string, OffscreenFreedPage>
   unloadProbes: Map<string, AbortController>

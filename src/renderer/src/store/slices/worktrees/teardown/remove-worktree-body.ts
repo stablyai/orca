@@ -1,7 +1,7 @@
 import { getWorktreeRemovalHostChangedError } from '../listing/worktree-slice-constants'
-import { differentCheckoutAtPathError } from '../../../../../../shared/worktree/removal/removal'
-import { getRepoIdFromWorktreeId } from '../../../../../../shared/worktree/id'
-import { parseExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import { differentCheckoutAtPathError } from '#shared/worktree/removal/removal'
+import { getRepoIdFromWorktreeId } from '#shared/worktree/id'
+import { parseExecutionHostId } from '#shared/execution-host/execution-host'
 import { runtimeTargetForOwnerEnvironment } from '../../../../runtime/rpc/targets/runtime-client-target'
 import { forgetHugeRepoWarningDismissalsForWorktrees } from '@/lib/source-control/warnings/source-control-huge-repo-warning-dismissals'
 import { forgetWorktreeSleepIntent } from '@/lib/workspace/sleep/worktree-sleep-intent'
@@ -32,6 +32,7 @@ import {
 } from '../listing/runtime-worktree-rpc-errors'
 import { recordRemovedWorktreeSnapshotPrune } from './removed-worktree-snapshot-prune'
 import { retireRemovedWorktreeCommitDrafts } from '@/lib/source-control/drafts/source-control-commit-draft-session'
+import { forgetRemovedWorktreeContent } from './removed-workspace-kept-content'
 import { dispatchWorktreeRemoval } from './dispatch-worktree-removal'
 import { tearDownRemovedWorktreeRendererState } from './removed-worktree-renderer-teardown'
 import {
@@ -46,11 +47,9 @@ import {
   resolveArchiveDisposition
 } from '@/diagnostics/telemetry/workflow-outcomes'
 import type { CompleteWorktreeRemoval } from './remove-worktree'
-import type { RemoveWorktreeResult } from '../../../../../../shared/worktree/create-types'
-import { errorMessage } from '../../../../../../shared/errors/error-message'
+import type { RemoveWorktreeResult } from '#shared/worktree/create-types'
+import { errorMessage } from '#shared/errors/error-message'
 import type { AppStoreGet, AppStoreSet } from '../../../types'
-
-export type { AdmittedWorktreeRemoval, CompleteWorktreeRemoval } from './remove-worktree'
 
 export function createCompleteWorktreeRemoval(
   set: AppStoreSet,
@@ -73,19 +72,23 @@ export function createCompleteWorktreeRemoval(
     const setOut = (patch: Partial<NonNullable<typeof outcome>>) =>
       outcome && Object.assign(outcome, patch)
     const repoId = getRepoIdFromWorktreeId(worktreeId)
+    const completionHostId = requiredExecutionHostId ?? hostId ?? null
+    const runtimeEnvironmentId = removalRoute?.runtimeEnvironmentId
+    const captureCheckout = () =>
+      captureRemovalCheckout(get, worktreeId, completionHostId, runtimeEnvironmentId)
+    // Captured before the question, so its answer cannot approve a replacement.
+    const confirmedCheckout = captureCheckout()
     // forget-local touches no remote/archive hooks; read current trust so concurrent same-repo deletes share one approval.
     const archiveHook = await prepareWorktreeArchiveHookRemoval(
       get,
       repoId,
       hostId,
       policy.forgetLocalOnly,
-      removalRoute?.runtimeEnvironmentId
+      runtimeEnvironmentId
     )
     setOut({ phase: 'removal_dispatch' })
 
-    const completionHostId = requiredExecutionHostId ?? hostId ?? null
-    const runtimeEnvironmentId = removalRoute?.runtimeEnvironmentId
-    const checkout = captureRemovalCheckout(get, worktreeId, completionHostId, runtimeEnvironmentId)
+    const checkout = captureCheckout()
     let beforeRemoval = captureWorktreeStateBeforeRemoval(get(), worktreeId, hostId)
     // Why: forget-local clears Orca's records via local IPC regardless of host — the remote is gone or unreachable.
     const target = runtimeTargetForOwnerEnvironment(runtimeEnvironmentId ?? null)
@@ -117,6 +120,7 @@ export function createCompleteWorktreeRemoval(
         hostId,
         force: policy.force,
         skipArchive: archiveHook.skipArchive,
+        approvedArchiveHash: archiveHook.approvedArchiveHash,
         get,
         target,
         options: policy.options,
@@ -125,6 +129,9 @@ export function createCompleteWorktreeRemoval(
         onRefused: () => branchCleanup.claim?.refuse(),
         assertCurrent: () => {
           assertDeleteGuard(removalGenerationGuard, outcome, proof?.runtimeId)
+          if (confirmedCheckout.worktreeBeforeRemoval && confirmedCheckout.instanceChanged()) {
+            throw differentCheckoutAtPathError(confirmedCheckout.worktreeBeforeRemoval.path)
+          }
           if (paired && checkout.worktreeBeforeRemoval && checkout.instanceChanged()) {
             throw differentCheckoutAtPathError(checkout.worktreeBeforeRemoval.path)
           }
@@ -216,6 +223,8 @@ export function createCompleteWorktreeRemoval(
     setOut({ phase: 'local_cleanup' })
 
     if (samePairing()) {
+      const nested = options?.approvedNestedWorktrees
+      forgetRemovedWorktreeContent(runtimeEnvironmentId, worktreeId, nested)
       retireRemovedWorktreeCommitDrafts(worktreeId, requiredExecutionHostId ?? hostId)
       beforeRemoval = retireWorktreeDraftOwners(beforeRemoval)
     }

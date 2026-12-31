@@ -7,9 +7,9 @@ import { hostRouteForAuthority } from '@/runtime/rpc/targets/runtime-client-targ
 import { getRuntimeEnvironmentRevision } from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
 import { resolveOwnerOrLocal } from '../../workspace/ownership/worktree-runtime-owner'
 import { findActiveRuntimeTerminal } from '../messaging/terminal/active-agent-note-target'
-import { parsePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
-import { authorityKey } from '../../../../../shared/execution-host/host-authority'
-import { openNativeChatSubagent } from '@/components/native-chat/subagents/native-chat-open-subagent'
+import { parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
+import { authorityKey } from '#shared/execution-host/host-authority'
+import { openNativeChatSubagent } from '@/lib/agent-session/navigation/native-chat-open-subagent'
 
 const pendingViews = new Map<string, AbortController>()
 

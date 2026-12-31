@@ -2,12 +2,12 @@
 
 import { realpath } from 'node:fs/promises'
 import type { runProcess } from '@orca/process-host'
-import type { MacTccFolderClass } from '../../../shared/telemetry/daemon-adoption-telemetry'
+import type { MacTccFolderClass } from '#shared/telemetry/daemon-adoption-telemetry'
 import type {
   FolderFlag,
   IcloudManaged,
   VolumeType
-} from '../../../shared/terminal/daemon/daemon-tcc-denial-capture'
+} from '#shared/terminal/daemon/daemon-tcc-denial-capture'
 
 const PROBE_TIMEOUT_MS = 1_500
 // sys/stat.h SF_DATALESS: the entry's contents live in a file provider, not on disk.
@@ -36,7 +36,7 @@ export type TccFolderState = {
 
 type ProbeOutput = { code: number | null; timedOut: boolean; stdout: string; stderr: string }
 
-export function classifyStatFlags(output: ProbeOutput | null): FolderFlag {
+function classifyStatFlags(output: ProbeOutput | null): FolderFlag {
   if (!output || output.timedOut || output.code !== 0) {
     return 'unknown'
   }
@@ -47,7 +47,7 @@ export function classifyStatFlags(output: ProbeOutput | null): FolderFlag {
   return (flags & SF_DATALESS) !== 0 ? 'yes' : 'no'
 }
 
-export function classifyIcloudSetting(output: ProbeOutput | null): IcloudManaged {
+function classifyIcloudSetting(output: ProbeOutput | null): IcloudManaged {
   if (!output || output.timedOut) {
     return 'unknown'
   }
@@ -60,7 +60,7 @@ export function classifyIcloudSetting(output: ProbeOutput | null): IcloudManaged
 }
 
 /** Volume type of the longest mount point containing `path`, from `/sbin/mount` output. */
-export function classifyVolumeType(output: ProbeOutput | null, path: string): VolumeType {
+function classifyVolumeType(output: ProbeOutput | null, path: string): VolumeType {
   if (!output || output.timedOut || output.code !== 0) {
     return 'unknown'
   }

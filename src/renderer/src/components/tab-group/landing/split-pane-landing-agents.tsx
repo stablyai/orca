@@ -1,14 +1,14 @@
 import { Suspense } from 'react'
 import { Bot, ChevronDown } from 'lucide-react'
 import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
-import { useLatchedOpen } from '@/app-shell/root-surfaces/use-latched-open'
+import { useLatchedOpen } from '@/hooks/use-latched-open'
 import { useAppStore } from '../../../store/index'
 import { useAppStoreWithHostStatuses } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import { useOptionalShortcutLabel } from '@/lib/keyboard/useShortcutLabel'
 import { useTranslate } from '@/i18n/use-translate'
 import { getAgentCatalog } from '@/lib/agent-catalog/agent-catalog'
 import { AgentIcon } from '@/components/agent/icons/AgentIcon'
-import { focusTerminalTabSurface } from '@/components/terminal-pane/input/focus/focus-terminal-tab-surface'
+import { focusTerminalTabSurface } from '@/lib/pane-manager/pane-focus/focus-terminal-tab-surface'
 import { getDetectionTargetIdentityForWorktree } from '@/lib/agent-session/launch/inventory/agent-detection-target-inventory'
 import { useAgentDetectionTargetForWorktree } from '@/lib/agent-session/launch/inventory/useAgentDetectionTarget'
 import { CommandGroup, CommandItem } from '@/components/ui/command'
@@ -84,8 +84,8 @@ export function LandingDefaultAgentItem({
       useAppStore.getState(),
       worktreeId
     )
-    // Why: same cancellation as the keyboard shortcut, plus the pane must still be waiting.
-    launchAgentTabShortcut(worktreeId, resolved, () => {
+    // Focus can move to another pane between pointer down and selection.
+    launchAgentTabShortcut(worktreeId, { ...resolved, groupId }, () => {
       const latest = useAppStore.getState()
       return (
         latest.activeWorktreeId === worktreeId &&
@@ -185,7 +185,7 @@ export function LandingAgentResults({
           selection="palette"
           onSelect={() => runLaunch(row)}
         >
-          <AgentIcon agent={row.agent} size={16} />
+          <AgentIcon agent={row.agent} icon={row.icon} size={16} />
           <span className="min-w-0 flex-1 truncate">{rowLabel(row, t)}</span>
           {rowStatusLabel(row, t) ? (
             <span className="text-xs text-muted-foreground">{rowStatusLabel(row, t)}</span>

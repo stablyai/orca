@@ -5,18 +5,15 @@ import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { formatUiShortTimeAgo } from '@/i18n/short-time-ago'
 import { useBots } from '@/lib/bot-catalog'
 import { useBotHostHas, useBotHostVerified } from '@/lib/bot-host-status'
-import type { Bot } from '../../../../../shared/bot-types'
-import type { BotChatRow } from '../../../../../shared/bots/bot-chat-row'
-import type { BotChatTreeChat } from '../../../../../shared/bots/bot-chat-tree'
-import {
-  botMentionOffersChat,
-  botMentionToken
-} from '../../../../../shared/bots/turns/bot-mention-context'
-import { BOTS_CHAT_MENTIONS_RUNTIME_CAPABILITY } from '../../../../../shared/bot-runtime-capabilities'
+import type { Bot } from '#shared/bot-types'
+import type { BotChatRow } from '#shared/bots/chats/bot-chat-row'
+import type { BotChatTreeChat } from '#shared/bots/chat-tree/bot-chat-tree'
+import { botMentionOffersChat, botMentionToken } from '#shared/bots/turns/bot-mention-context'
+import { BOTS_CHAT_MENTIONS_RUNTIME_CAPABILITY } from '#shared/bot-runtime-capabilities'
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import type {
   NativeChatBotChatPick,
   NativeChatBotChatPicker,
@@ -25,7 +22,7 @@ import type {
 } from '../../native-chat/native-chat-mention-chats'
 import { BotAvatar } from '../avatars/BotAvatar'
 import { BotChatStatusSlot } from './BotChatOriginIcon'
-import { BotChatLine } from '../BotChatTreeGroup'
+import { BotChatLine } from '../chat-tree/BotChatTreeGroup'
 import { useBotChatMentionTitle } from './BotChatMentionTitle'
 import {
   requestBotMentionChats,

@@ -1,7 +1,6 @@
 import { readTranscriptLines } from '../../native-chat/transcript-streaming/transcript-stream-lines'
 import { waitForAiVaultScan } from '../scan-lifecycle/ai-vault-scan-cancellation'
 import { rovoSessionCwd, rovoRoleFromKind } from './session-scanner-rovo-metadata'
-export { rovoSessionCwd, rovoRoleFromKind } from './session-scanner-rovo-metadata'
 import { foldOmpTranscriptTitle, type OmpTranscriptTitle } from './omp/session-scanner-omp-title'
 import { isOmpWrittenRecord } from './omp/session-scanner-omp-written-record'
 import {
@@ -9,9 +8,9 @@ import {
   wslGatedReadFile
 } from '../../native-chat/transcript-filesystem/wsl-transcript-fs-access'
 import { basename, dirname } from 'node:path'
-import type { AiVaultSession } from '../../../shared/ai-vault/contracts/ai-vault-types'
-import { rovoTranscriptPathForMetadata } from '../../../shared/ai-vault/session-display/ai-vault-session-log-resource'
-import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
+import type { AiVaultSession } from '#shared/ai-vault/contracts/ai-vault-types'
+import { rovoTranscriptPathForMetadata } from '#shared/ai-vault/session-display/ai-vault-session-log-resource'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import { withOmpSubagentTranscriptCount } from './omp/session-scanner-omp-subagent-transcripts'
 import type {
   FileWithMtime,
@@ -29,7 +28,7 @@ import {
 } from '../parsing/session-scanner-accumulator'
 import { addSessionContent } from '../parsing/session-scanner-messages'
 import { arrayValue, firstString, asRecord } from '../parsing/session-record-fields'
-import { extractString } from '../../../shared/text/trimmed-string'
+import { extractString } from '#shared/text/trimmed-string'
 import { parseJsonObject } from '../parsing/session-json-object'
 import { readJsonObjectIfExists } from '../discovery/session-json-file'
 import {
@@ -89,7 +88,7 @@ export async function parseRovoSessionFile(
   return finalizeSession(accumulator, platform)
 }
 
-export function consumeRovoSessionContext(
+function consumeRovoSessionContext(
   accumulator: SessionAccumulator,
   context: Record<string, unknown>
 ): void {
@@ -111,7 +110,7 @@ export function consumeRovoSessionContext(
   }
 }
 
-export function consumeRovoHistoryEntry(
+function consumeRovoHistoryEntry(
   accumulator: SessionAccumulator,
   record: Record<string, unknown> | null
 ): void {
@@ -161,7 +160,7 @@ function rovoTextParts(parts: unknown[], role: 'user' | 'assistant'): string[] {
   return textParts
 }
 
-export type MessageGraphAgent = 'openclaw' | 'pi' | 'omp' | 'prime-agent'
+type MessageGraphAgent = 'openclaw' | 'pi' | 'omp' | 'prime-agent'
 
 export async function parseMessageGraphSessionFile(
   agent: MessageGraphAgent,

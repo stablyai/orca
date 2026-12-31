@@ -1,11 +1,19 @@
 import { useEffect } from 'react'
-import { focusTerminalTabSurface } from '@/components/terminal-pane/input/focus/focus-terminal-tab-surface'
+import { focusTerminalTabSurface } from '@/lib/pane-manager/pane-focus/focus-terminal-tab-surface'
+import { isNativeChatPromptTarget } from '@/lib/text-input/focus/editable-target'
 import { cancelPendingTerminalImeInputContextRefocusIn } from '@/lib/text-input/ime/terminal-ime-input-context-refresh'
 import { isFocusKeepingPress } from '@/lib/overlay-interaction/focus-keeping-press'
 import { clearFloatingPanelReclaimIntent } from '@/store/workspaces/floating/floating-workspace-focus-reclaim'
-import { isFloatingWorkspaceTerminalInputTarget } from '@/components/floating-terminal/workspace/floating-workspace-terminal-actions'
+import {
+  isEventTargetInsideFloatingWorkspacePanel,
+  isFloatingWorkspaceTerminalInputTarget
+} from '@/store/workspaces/floating/floating-workspace-terminal-actions'
 import { reportFloatingFocus } from './floating-terminal-focus-reporting'
 import type { FloatingTerminalPanelLocalState } from '../state/use-floating-terminal-panel-local-state'
+
+function isFloatingWorkspaceChatComposerTarget(target: HTMLElement): boolean {
+  return isEventTargetInsideFloatingWorkspacePanel(target) && isNativeChatPromptTarget(target)
+}
 
 type FloatingTerminalFocusLifecycleInput = { activeTerminalId: string | null } & Pick<
   FloatingTerminalPanelLocalState,
@@ -38,6 +46,7 @@ export function useFloatingTerminalFocusLifecycle({
     let windowFocusReclaimGeneration = 0
     let pendingReclaim: FloatingTerminalFocusLifecycleInput['reclaimTerminalInputOnWindowFocusRef']['current'] =
       null
+    let pendingChatComposer: HTMLElement | null = null
     const handleOutsidePointerDown = (event: PointerEvent): void => {
       const panel = panelRef.current
       if (
@@ -50,6 +59,7 @@ export function useFloatingTerminalFocusLifecycle({
       }
       windowFocusReclaimGeneration += 1
       pendingReclaim = null
+      pendingChatComposer = null
       reclaimTerminalInputOnWindowFocusRef.current = null
       cancelPendingTerminalImeInputContextRefocusIn(panel)
       reportFloatingFocus(null, true)
@@ -66,6 +76,7 @@ export function useFloatingTerminalFocusLifecycle({
       const panel = panelRef.current
       const active = document.activeElement
       reclaimTerminalInputOnWindowFocusRef.current = null
+      pendingChatComposer = null
       if (!panel || !(active instanceof HTMLElement) || !panel.contains(active)) {
         reportFloatingFocus(null, true)
         if (interruptedReclaim && (active === null || active === document.body)) {
@@ -82,9 +93,32 @@ export function useFloatingTerminalFocusLifecycle({
         }
         return
       }
+      // Keep the chat caret: blurring the composer is what loses focus after Cmd+Tab.
+      if (isFloatingWorkspaceChatComposerTarget(active)) {
+        pendingChatComposer = active
+        return
+      }
       active.blur()
     }
     const handleWindowFocus = (): void => {
+      const chatComposer = pendingChatComposer
+      pendingChatComposer = null
+      if (chatComposer) {
+        windowFocusReclaimGeneration += 1
+        const panel = panelRef.current
+        const active = document.activeElement
+        if (chatComposer.isConnected && panel?.contains(chatComposer)) {
+          if (active === chatComposer || chatComposer.contains(active)) {
+            reportFloatingFocus(chatComposer)
+            return
+          }
+          if (active === null || active === document.body) {
+            chatComposer.focus({ preventScroll: true })
+            reportFloatingFocus(chatComposer)
+            return
+          }
+        }
+      }
       const reclaim = reclaimTerminalInputOnWindowFocusRef.current
       if (!reclaim) {
         return
@@ -130,6 +164,7 @@ export function useFloatingTerminalFocusLifecycle({
     return () => {
       windowFocusReclaimGeneration += 1
       pendingReclaim = null
+      pendingChatComposer = null
       reclaimTerminalInputOnWindowFocusRef.current = null
       document.removeEventListener('pointerdown', handleOutsidePointerDown, true)
       window.removeEventListener('blur', handleWindowBlur)

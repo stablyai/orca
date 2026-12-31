@@ -1,4 +1,4 @@
-import type { ExternalConversationLink } from '../../shared/connectors/external-conversation-link'
+import type { ExternalConversationLink } from '#shared/connectors/external-conversation-link'
 import type { AgentPaneWorkspace } from '../agent-hooks/observations/agent-transition-detector'
 import type { ConversationKey } from './external-conversation-types'
 

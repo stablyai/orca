@@ -1,4 +1,4 @@
-import { isPosixAbsolutePath } from '../../../../../../shared/file-access/cross-platform-path'
+import { isPosixAbsolutePath } from '#shared/file-access/cross-platform-path'
 
 export function splitPathForDisplay(
   path: string,

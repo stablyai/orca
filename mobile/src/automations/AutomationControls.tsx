@@ -1,10 +1,11 @@
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
+import type { Translate } from '../i18n/mobile-i18n'
 import type { ReactNode } from 'react'
 import { MobileSegmentedControl } from '../components/controls/MobileSegmentedControl'
 import { Plus } from 'lucide-react-native'
 import { describeLoadError } from '../components/feedback/load-error-description'
 import { MobileLoadErrorState } from '../components/feedback/MobileStateView'
-import { NavBarButton } from '../components/nav-bar/NavBarButton'
+import { asNavBarButton, NavBarButton } from '../components/nav-bar/NavBarButton'
 import { SettingsNote } from '../settings/settings-screen-frame'
 import { ListGroup } from '../components/list/ListGroup'
 import { automationStylesSheet as stylesSheet } from './automation-styles'
@@ -13,7 +14,7 @@ import { HostUpdateNotice } from '../host-update-notice/HostUpdateNotice'
 
 export type AutomationHeaderBar = {
   /** On an automation's page: its name, next run and the way back to the list, in place of the tabs. */
-  page?: { title: string; subtitle: string; onBack: () => void }
+  page?: { title: string; subtitle?: string; onBack: () => void }
   trailing?: ReactNode
 }
 
@@ -29,10 +30,10 @@ export function AutomationNewButton(props: { disabled: boolean; onPress: () => v
     />
   )
 }
+asNavBarButton(AutomationNewButton)
 
-/** Above the content: offline, a failed action, or a list that never loaded. */
+/** Above the content: a failed action, or a list that never loaded. */
 export function AutomationCatalogNotes(props: {
-  connected: boolean
   error: string | null
   /** The error is a computer too old for phone automations. */
   hostOutdated: boolean
@@ -40,30 +41,33 @@ export function AutomationCatalogNotes(props: {
   onRetry: (() => void) | null
 }) {
   const t = useMobileTranslation()
-  return (
-    <>
-      {!props.connected ? (
-        <SettingsNote>
-          {t('automations.mobile.offlineSaved', 'Offline. Showing saved automations.')}
-        </SettingsNote>
-      ) : null}
-      {props.hostOutdated ? (
-        <ListGroup>
-          <HostUpdateNotice
-            variant="row"
-            feature={t('automations.mobile.needsNewerOrca', 'Needed to run automations here')}
-          />
-        </ListGroup>
-      ) : props.failedLoad ? (
-        <MobileLoadErrorState error={props.error} onRetry={props.onRetry} />
-      ) : props.error ? (
-        <SettingsNote error>{describeLoadError(props.error, t).message}</SettingsNote>
-      ) : null}
-    </>
-  )
+  return props.hostOutdated ? (
+    <ListGroup>
+      <HostUpdateNotice
+        variant="row"
+        feature={t('automations.mobile.needsNewerOrca', 'Needed to run automations here')}
+      />
+    </ListGroup>
+  ) : props.failedLoad ? (
+    <MobileLoadErrorState error={props.error} onRetry={props.onRetry} />
+  ) : props.error ? (
+    <SettingsNote error>{describeLoadError(props.error, t).message}</SettingsNote>
+  ) : null
 }
 
 // The bar's Automations / Runs switch, inset like Source Control's.
+/** A page opened on one target shows no list, so its bar only goes back; on its runs it names
+ *  the automation they belong to. */
+export function automationRootedListBar(
+  runs: boolean,
+  automationName: string | undefined,
+  onBack: () => void,
+  t: Translate
+): AutomationHeaderBar {
+  const title = runs ? t('automations.mobile.runs', 'Runs') : ''
+  return { page: { title, subtitle: runs ? automationName : undefined, onBack } }
+}
+
 export function AutomationTabs(props: {
   selected: 'automations' | 'runs'
   onSelect: (tab: 'automations' | 'runs') => void

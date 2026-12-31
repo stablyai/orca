@@ -1,3 +1,4 @@
+import { snapshotTools, writeKeptSnapshotItem } from './codex-kept-replay'
 import type { AgentJournalMcpApp } from '../../../../shared/native-chat/mcp-apps/native-chat-mcp-app'
 import { hasAppData, mcpAppReferenceBytes } from '../../../native-chat/mcp-apps/mcp-app-snapshot'
 import type { JournalRetainedOutput } from '../../../native-chat/agent-session-journal/writing/journal-writer-step'
@@ -212,14 +213,16 @@ export function appendCodexTranslatedItem(
   item: CodexThreadItem,
   live?: { mcpApps?: CodexMcpAppCapture; attributionFor: CodexRowAttribution }
 ): CodexJournalTranslationAdmission {
-  const { threadId, method, helperSnapshot } = event
+  const { threadId, method, helperSnapshot, helperRevision } = event
   const attach = (mcpApp: AgentJournalMcpApp, retainedOutput?: JournalRetainedOutput) => {
     if (live && identity.provider === 'orca' && body.kind === 'tool-call') {
       return writeMcpAppRow(
         sink,
         identity,
         { ...body, mcpApp },
-        live.attributionFor(threadId, turnId),
+        typeof helperSnapshot === 'string'
+          ? { turnScope: attribution.turnScope }
+          : live.attributionFor(threadId, turnId),
         attribution.agentId ? 'codex-kept-tool' : 'literal-if-present',
         retainedOutput
       )
@@ -231,13 +234,20 @@ export function appendCodexTranslatedItem(
       turnId &&
       helperSnapshot &&
       sink.tryReviseResolvedItemAndPublish &&
-      ['commandExecution', 'mcpToolCall', 'dynamicToolCall'].includes(item.type)
+      snapshotTools.includes(item.type)
     ) {
+      if (
+        helperSnapshot !== true &&
+        item.type !== 'commandExecution' &&
+        item.arguments === undefined
+      ) {
+        body.input = undefined
+      }
       const bytes = estimateStructuredAgentSessionItemBytes(identity, body)
       const options = { ...attribution, lifecycle: true as const }
       const revise = sink.tryReviseResolvedItemAndPublish
       const withdraw = (app: AgentJournalMcpApp, extra: number) =>
-        revise(bytes + extra, { kind: 'missing-mcp-app', identity, app }, options)
+        revise(bytes + extra + 32, { kind: 'missing-mcp-app', identity, app }, options)
       const apps = live?.mcpApps
       const onOutcome = apps?.afterSnapshot(threadId, turnId, item, bytes, attach, withdraw)
       const fillText = item.type === 'mcpToolCall' && !!body.output
@@ -246,6 +256,7 @@ export function appendCodexTranslatedItem(
         identity,
         body,
         hasArguments: item.arguments !== undefined,
+        guarded: helperSnapshot === true ? undefined : helperSnapshot,
         appData: !!onOutcome && hasAppData(item.result),
         capture: !!onOutcome && (appResourceUri(item) || true)
       }
@@ -266,6 +277,11 @@ export function appendCodexTranslatedItem(
         }
       )
     }
+  }
+  if (typeof helperSnapshot === 'string') {
+    return helperSnapshot === 'recover'
+      ? writeKeptSnapshotItem(sink, identity, body, turnId, attribution, helperRevision)
+      : { accepted: false, reason: 'untranslated' }
   }
   const admission = appendTranslatedItem(sink, method, identity, body, attribution)
   if (admission.accepted && identity.provider === 'orca') {

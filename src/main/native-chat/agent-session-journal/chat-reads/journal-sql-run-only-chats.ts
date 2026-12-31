@@ -1,5 +1,10 @@
 import type Database from '../../../sqlite/sync-database'
 import { JOURNAL_ASYNC_QUESTION_ROWS } from '../database/journal-async-question-index'
+import { readJournalDomainEndedTurnCount } from './journal-domain-send-and-prompt-reads'
+import { JournalSqlScope } from './journal-sql-scope'
+
+/** `singleTurn`: exactly one of the chat's turns has ended, so nothing was answered after the run's. */
+export type JournalRunOnlyChat = { runId: string; singleTurn: boolean }
 
 const senderOf = (json: string, body: string): string =>
   ['automationRun.runId', 'from.kind']
@@ -14,9 +19,9 @@ const senderOf = (json: string, body: string): string =>
 export function readJournalSqlRunOnlyChats(
   db: Database.Database,
   sessionIds: readonly string[]
-): [string, string][] {
+): [sessionId: string, chat: JournalRunOnlyChat][] {
   return db
-    .prepare(`SELECT chat.value AS id, (WITH sent(run, sender) AS (
+    .prepare(`SELECT chat.value AS id, head.epoch AS epoch, (WITH sent(run, sender) AS (
       SELECT ${senderOf('admission_body_json', '$')}
         FROM journal_submission_attempts WHERE session_id=chat.value
       UNION ALL SELECT ${senderOf('payload_json', '$.body')}
@@ -34,7 +39,14 @@ export function readJournalSqlRunOnlyChats(
       AND NOT EXISTS (SELECT 1 FROM journal_items
         WHERE session_id=chat.value AND hidden=0 AND ${JOURNAL_ASYNC_QUESTION_ROWS})`)
     .all(JSON.stringify(sessionIds))
-    .flatMap(({ id, run }): [string, string][] =>
-      typeof run === 'string' ? [[String(id), run]] : []
-    )
+    .flatMap(({ id, epoch, run }): [string, JournalRunOnlyChat][] => {
+      if (typeof run !== 'string') {
+        return []
+      }
+      const sessionId = String(id)
+      const singleTurn =
+        typeof epoch === 'string' &&
+        readJournalDomainEndedTurnCount(new JournalSqlScope(db, sessionId, epoch)) === 1
+      return [[sessionId, { runId: run, singleTurn }]]
+    })
 }

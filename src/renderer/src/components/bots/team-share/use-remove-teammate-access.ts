@@ -2,8 +2,8 @@
 // Settings list asks in the app's confirm; the Share dialog draws the same confirm in place.
 import { useCallback, useMemo } from 'react'
 import { toast } from 'sonner'
-import { useConfirmationDialog } from '@/components/dismiss/confirmation/confirmation-dialog-context'
-import { persistConfirmationSkipPreference } from '@/components/dismiss/confirmation/confirmation-skip-preference'
+import { useConfirmationDialog } from '@/lib/confirmation/confirmation-dialog-context'
+import { persistConfirmationSkipPreference } from '@/lib/confirmation/confirmation-skip-preference'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store'
 import type { Bot } from '../../../../../shared/bot-types'
@@ -12,7 +12,7 @@ import { removeBotTeamShare } from './bot-team-share-rpc'
 
 export type RemovableTeammate = { shareId: string; name: string }
 
-export type RemoveAccessCopy = { title: string; description: string; confirmLabel: string }
+type RemoveAccessCopy = { title: string; description: string; confirmLabel: string }
 
 export type TeammateAccessRemoval = {
   copy: (person: RemovableTeammate) => RemoveAccessCopy

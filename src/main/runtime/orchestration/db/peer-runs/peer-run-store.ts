@@ -1,5 +1,5 @@
 import type Database from '../../../../sqlite/sync-database'
-import type { RemoteOwnedPeerRun } from '../../../../../shared/orchestration/remote-owned-wire'
+import type { RemoteOwnedPeerRun } from '#shared/orchestration/remote-owned-wire'
 import { OrchestrationError } from '../../orchestration-error'
 import { generateId } from '../generated-id'
 import type { OrchestrationDb } from '../orchestration-db'
@@ -80,9 +80,9 @@ export class PeerRunStore {
           )
           .run(runId, peerRun.conversationId, peerFingerprint, peerRun.runId, peerRun.label)
       }
-      if (!this.orchestration.getRunRaw(runId)) {
+      if (!this.orchestration.runs.getRunRaw(runId)) {
         const coordinator = peerCoordinatorAddress(peerRun.conversationId)
-        this.orchestration.insertRunRow(runId, {
+        this.orchestration.runs.insertRunRow(runId, {
           objective: `Coordinated from ${peerRun.label}`,
           coordinatorHandle: coordinator,
           coordinatorPaneKey: coordinator

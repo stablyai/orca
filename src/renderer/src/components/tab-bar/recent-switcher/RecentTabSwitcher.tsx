@@ -3,19 +3,20 @@ import { lazyWithRetry } from '@/app-shell/startup/lazy-with-retry'
 import { useAppStore } from '../../../store/index'
 import { activateCyclableTab } from '../../../lib/workspace/tabs/ipc-tab-switch'
 import { getShortcutPlatform } from '../../../lib/keyboard/shortcut-platform'
-import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../shared/workspace/identity/floating-workspace-id'
+import { FLOATING_TERMINAL_WORKTREE_ID } from '#shared/workspace/identity/floating-workspace-id'
 import {
   activateFloatingWorkspaceCyclableTab,
   isFloatingWorkspacePanelFocused
-} from '@/components/floating-terminal/workspace/floating-workspace-terminal-actions'
+} from '@/store/workspaces/floating/floating-workspace-terminal-actions'
 import {
   isRecentTabSwitcherCommitRelease,
   matchesRecentTabSwitcherChord
-} from '../../../../../shared/keybindings/window-shortcut-policy'
-import type { WindowWorkspaceRef } from '../../../../../shared/window-ownership/window-claims'
-import type { OtherWindowTabOverview } from '../../../../../shared/window-ownership/window-ownership-contracts'
+} from '#shared/keybindings/window-shortcut-policy'
+import type { WindowWorkspaceRef } from '#shared/window-ownership/window-claims'
+import type { OtherWindowTabOverview } from '#shared/window-ownership/window-ownership-contracts'
 import {
   focusWindowByKey,
+  isCurrentTabWindowWorkspace,
   splitWindowsElsewhere,
   workspaceRefForRenderer
 } from '@/lib/workspace/ownership/window-ownership-client'
@@ -50,6 +51,8 @@ type PendingLookup = {
   targetRef: WindowWorkspaceRef
   directions: (1 | -1)[]
   released: boolean
+  /** The pick passed an end of the local list, so other windows' tabs can change it. */
+  wrapped: boolean
   fallbackItem?: RecentTabSwitcherItem
 }
 
@@ -95,6 +98,12 @@ function commitSwitcherItem(
   }
 }
 
+function commitFallback(pending: PendingLookup | null): void {
+  if (pending?.released && pending.fallbackItem && isLiveWorkspaceRef(pending.targetRef)) {
+    commitSwitcherItem(pending.fallbackItem, pending.targetWorktreeId, pending.targetRef)
+  }
+}
+
 function consumeKeyboardEvent(event: KeyboardEvent): void {
   event.preventDefault()
   event.stopPropagation()
@@ -111,19 +120,24 @@ export default function RecentTabSwitcher(): React.JSX.Element | null {
     setSwitcher(next)
   }, [])
 
+  // The user's next input ends a released lookup, so a late reply can't move them afterwards.
+  const settleReleasedLookup = useCallback((): void => {
+    const pending = pendingRef.current
+    if (pending?.released) {
+      openGenerationRef.current += 1
+      pendingRef.current = null
+      commitFallback(pending)
+    }
+  }, [])
+
   const openOrAdvance = useCallback(
     (direction: 1 | -1): void => {
       const current = switcherRef.current
+      settleReleasedLookup()
       if (pendingRef.current) {
-        if (!pendingRef.current.released) {
-          pendingRef.current.directions.push(direction)
-          if (!current) {
-            return
-          }
-        } else {
-          // A new Ctrl+Tab supersedes a released pending lookup before its reply arrives.
-          openGenerationRef.current += 1
-          pendingRef.current = null
+        pendingRef.current.directions.push(direction)
+        if (!current) {
+          return
         }
       }
       // Why: the chord stays claimed, but must not switch tabs hidden behind a modal.
@@ -153,6 +167,7 @@ export default function RecentTabSwitcher(): React.JSX.Element | null {
         otherWindowTabs,
         targetRef?.hostId
       )
+      let wrapped = false
       const selectedKey = current?.items[current.selectedIndex]?.key ?? null
       if (model) {
         const currentIndex =
@@ -164,6 +179,10 @@ export default function RecentTabSwitcher(): React.JSX.Element | null {
           currentIndex,
           direction
         )
+        wrapped = selectedIndex !== currentIndex + direction
+        if (pendingRef.current && wrapped) {
+          pendingRef.current.wrapped = true
+        }
         setSwitcherState({
           items: model.items,
           selectedIndex,
@@ -173,12 +192,13 @@ export default function RecentTabSwitcher(): React.JSX.Element | null {
         })
       }
 
-      // First open on a split workspace: append tabs held by other windows once fetched.
+      // First open on a split workspace or from a tab window (its owner isn't in the split list): append other windows' tabs.
       if (
         !current &&
         !isFloating &&
         targetRef &&
-        splitWindowsElsewhere(targetRef.workspaceKey, targetRef.hostId).length > 0 &&
+        (isCurrentTabWindowWorkspace(targetRef.workspaceKey, targetRef.hostId) ||
+          splitWindowsElsewhere(targetRef.workspaceKey, targetRef.hostId).length > 0) &&
         typeof window !== 'undefined' &&
         typeof window.api?.ownership?.listOtherWindowTabs === 'function'
       ) {
@@ -188,13 +208,8 @@ export default function RecentTabSwitcher(): React.JSX.Element | null {
           targetWorktreeId,
           targetRef,
           directions: [direction],
-          released: false
-        }
-        const commitFallback = (pending: PendingLookup | null): void => {
-          if (pending?.released && pending.fallbackItem && isLiveWorkspaceRef(targetRef)) {
-            openGenerationRef.current += 1
-            commitSwitcherItem(pending.fallbackItem, targetWorktreeId, targetRef)
-          }
+          released: false,
+          wrapped
         }
         void window.api.ownership
           .listOtherWindowTabs()
@@ -272,16 +287,17 @@ export default function RecentTabSwitcher(): React.JSX.Element | null {
           })
       }
     },
-    [setSwitcherState]
+    [setSwitcherState, settleReleasedLookup]
   )
 
   const commit = useCallback((): void => {
     const current = switcherRef.current
-    if (pendingRef.current) {
-      if (!pendingRef.current.released) {
-        pendingRef.current.released = true
+    const pending = pendingRef.current
+    if (pending && (pending.wrapped || !current)) {
+      if (!pending.released) {
+        pending.released = true
         if (current) {
-          pendingRef.current.fallbackItem = current.items[current.selectedIndex]
+          pending.fallbackItem = current.items[current.selectedIndex]
           setSwitcherState(null)
         }
       }
@@ -289,6 +305,7 @@ export default function RecentTabSwitcher(): React.JSX.Element | null {
     }
     if (current) {
       openGenerationRef.current += 1
+      pendingRef.current = null
       setSwitcherState(null)
       const selected = current.items[current.selectedIndex]
       if (selected) {
@@ -329,6 +346,8 @@ export default function RecentTabSwitcher(): React.JSX.Element | null {
       if (event.key === 'Escape') {
         consumeKeyboardEvent(event)
         cancel()
+      } else if (!event.repeat) {
+        settleReleasedLookup()
       }
     }
     const onKeyUp = (event: KeyboardEvent): void => {
@@ -341,15 +360,24 @@ export default function RecentTabSwitcher(): React.JSX.Element | null {
       consumeKeyboardEvent(event)
       commit()
     }
+    const onPointerDown = (): void => {
+      if (pendingRef.current?.released) {
+        settleReleasedLookup()
+      } else if (switcherRef.current || pendingRef.current) {
+        cancel()
+      }
+    }
     addAppKeyListener('keydown', onKeyDown)
     addAppKeyListener('keyup', onKeyUp)
+    window.addEventListener('pointerdown', onPointerDown, { capture: true })
     window.addEventListener('blur', cancel)
     return () => {
       removeAppKeyListener('keydown', onKeyDown)
       removeAppKeyListener('keyup', onKeyUp)
+      window.removeEventListener('pointerdown', onPointerDown, { capture: true })
       window.removeEventListener('blur', cancel)
     }
-  }, [cancel, commit, openOrAdvance])
+  }, [cancel, commit, openOrAdvance, settleReleasedLookup])
 
   if (!switcher) {
     return null

@@ -1,6 +1,6 @@
-import { getBrowserPageRuntimeEnvironmentId } from '../../../../../shared/browser/browser-page-runtime-owner'
+import { getBrowserPageRuntimeEnvironmentId } from '#shared/browser/browser-page-runtime-owner'
 import type { AppState } from '@/store/types'
-import type { BrowserPage } from '../../../../../shared/browser/workspaces/browser-workspace-types'
+import type { BrowserPage } from '#shared/browser/workspaces/browser-workspace-types'
 
 type RemoteBrowserTabOwnershipState = Pick<
   AppState,

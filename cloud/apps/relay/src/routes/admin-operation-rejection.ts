@@ -2,14 +2,10 @@ import { RELAY_PROTOCOL_LIMITS } from '@orca-cloud/relay-contract/protocol-limit
 import type { Context } from 'hono'
 import { RelayCellInReserveModeError } from '../cell/reservations/cell-reserve-modes.js'
 import type { RelayConfig } from '../config.js'
-import { isRelayDatabaseTransientError } from '../database/database.js'
+import { isRelayDatabaseTransientError } from '../database/relay-database-transient-error.js'
 import { operationError } from './operation-error.js'
 
-export type RejectAdminOperation = (
-  context: Context,
-  error: unknown,
-  status: 404 | 409
-) => Response
+export type RejectAdminOperation = (context: Context, error: unknown, status: 404 | 409) => Response
 
 // Rollout tooling retries only 503; classify transient admin DB failures like public routes while preserving other route mappings.
 export function createAdminOperationRejector(config: RelayConfig): RejectAdminOperation {

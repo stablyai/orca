@@ -1,5 +1,6 @@
 import type {
   PaneManagerOptions,
+  PaneCloseOptions,
   PaneStyleOptions,
   ManagedPane,
   ManagedPaneInternal,
@@ -31,7 +32,7 @@ import {
   setPaneGpuRenderingState,
   suspendPaneManagerRendering
 } from './terminal-rendering/pane-rendering-control'
-import type { TerminalLeafId } from '../../../../shared/workspace-layout/stable-pane-id'
+import type { TerminalLeafId } from '#shared/workspace-layout/stable-pane-id'
 import {
   notePaneManagerVisibility,
   registerLivePaneManager,
@@ -66,8 +67,8 @@ import {
 } from './pane-manager-layout-sweeps'
 import { collectPaneRenderingDiagnostics } from './terminal-rendering/pane-rendering-diagnostics'
 import { applyPaneLayoutGeometry } from './pane-layout/pane-layout-geometry-apply'
-import type { TerminalPaneLayoutNode } from '../../../../shared/workspace-layout/terminal-tab-types'
-import { FIRST_PANE_ID } from '../../../../shared/workspace-layout/pane-key'
+import type { TerminalPaneLayoutNode } from '#shared/workspace-layout/terminal-tab-types'
+import { FIRST_PANE_ID } from '#shared/workspace-layout/pane-key'
 
 export class PaneManager {
   private root: HTMLElement
@@ -144,8 +145,8 @@ export class PaneManager {
     )
   }
 
-  closePane(paneId: number): void {
-    closePaneOnManager(this.host, paneId)
+  closePane(paneId: number, options?: PaneCloseOptions): void {
+    closePaneOnManager(this.host, paneId, options)
   }
 
   detachPaneForExternalMove(paneId: number): boolean {

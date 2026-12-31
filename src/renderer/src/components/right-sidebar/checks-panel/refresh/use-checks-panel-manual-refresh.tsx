@@ -1,10 +1,11 @@
-import { getRepoExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import { getRepoExecutionHostId } from '#shared/execution-host/execution-host'
+import { appStoreActions } from '@/store/actions'
 import { useCallback } from 'react'
 import { useAppStore } from '@/store/index'
 import { buildGitHubPRRefreshStateClearToken } from '@/store/github/refresh/pr-refresh-state'
 import { getRuntimeGitStatus } from '@/runtime/source-control/git/runtime-git-status-client'
 import { getRuntimeGitUpstreamStatus } from '@/runtime/source-control/git/runtime-git-sync-client'
-import { needsUpstreamStatusFollowUp } from '../../../../../../shared/git/remotes/git-publish-target-status'
+import { needsUpstreamStatusFollowUp } from '#shared/git/remotes/git-publish-target-status'
 import { resolveWorktreeGitCopyNow } from '@/lib/workspace/ownership/worktree-git-copy'
 import {
   hasChecksPanelGitStatusBranchChanged,
@@ -16,15 +17,16 @@ import { checksPanelAsyncResultKey } from './checks-panel-async-result-key'
 import { loadRefreshedPullRequestDetails } from './manual-refresh-pull-request-details'
 import { recordManualRefreshBreadcrumb } from './manual-refresh-breadcrumb'
 import { getHostedReviewManualRefreshError } from '../../hosted-review/provider-actions/github-refresh-error-copy'
-import type { PRInfo } from '../../../../../../shared/github/pull-requests/pull-request-types'
+import type { PRInfo } from '#shared/github/pull-requests/pull-request-types'
 import {
   checksPanelManualRefreshProvider,
+  isWslHostStoppedOrIdle,
   refreshChecksPanelHostedReview,
-  refreshHostedReviewForClick,
+  refreshFallbackCard,
   useChecksPanelManualRefreshFailure
 } from './hosted-review-manual-refresh'
-import type { ChecksPanelManualRefreshInput } from './manual-refresh-dependencies'
 import { runWithFinally } from '@/lib/run-with-finally'
+import type { ChecksPanelGroups } from '../panel/panel-groups'
 
 // The manual Refresh is a user act: it may start a stopped WSL distro.
 const MANUAL_STATUS_READ = {
@@ -32,37 +34,52 @@ const MANUAL_STATUS_READ = {
   wakeWslDistro: true,
   bypassEffectiveUpstreamNegativeCache: true
 } as const
-export function useChecksPanelManualRefresh(model: ChecksPanelManualRefreshInput) {
+export function useChecksPanelManualRefresh(
+  groups: Pick<
+    ChecksPanelGroups,
+    | 'workspace'
+    | 'panel'
+    | 'checksRead'
+    | 'commentsRead'
+    | 'refreshState'
+    | 'readTracking'
+    | 'creation'
+    | 'gitStatus'
+    | 'review'
+    | 'eligibility'
+    | 'activeRead'
+    | 'polling'
+  >
+) {
+  const { workspace, panel, refreshState, readTracking, creation, gitStatus, review, activeRead } =
+    groups
   const {
     activeConnectionId,
     activeWorktreeId,
     activeWorktreePath,
     activeWorktreePushTarget,
-    asyncResultKeyRef,
     branch,
-    expireGitHubPRRefreshState,
-    fallbackGitHubPRNumber,
-    fetchPRForBranch,
-    gitStatusSnapshot,
-    hostedReviewCacheKey,
-    isCurrentAsyncResult,
-    isFolder,
-    linkedPR,
     ownerCopyHostId,
     ownerTarget,
-    panelContextKey,
-    panelContextKeyRef,
+    repo
+  } = workspace
+  const { panelContextKey, panelContextKeyRef } = panel
+  const { refreshInFlightRef, refreshRequestKeyRef, setIsRefreshing } = refreshState
+  const { asyncResultKeyRef } = readTracking
+  const { setEligibilityRefreshNonce } = creation
+  const { gitStatusSnapshot, setGitStatusSnapshot } = gitStatus
+  const { expireGitHubPRRefreshState, fetchPRForBranch, updateWorktreeGitIdentity } =
+    appStoreActions
+  const {
+    fallbackGitHubPRNumber,
+    hostedReviewCacheKey,
+    isFolder,
+    linkedPR,
     pr,
     prCacheKey,
-    prNumber,
-    refreshInFlightRef,
-    refreshRequestKeyRef,
-    repo,
-    setEligibilityRefreshNonce,
-    setGitStatusSnapshot,
-    setIsRefreshing,
-    updateWorktreeGitIdentity
-  } = model
+    prNumber
+  } = review
+  const { isCurrentAsyncResult } = activeRead
   const { manualRefreshError, setManualFailure } = useChecksPanelManualRefreshFailure(
     panelContextKey,
     hostedReviewCacheKey
@@ -90,10 +107,11 @@ export function useChecksPanelManualRefresh(model: ChecksPanelManualRefreshInput
       refreshRequestKeyRef.current === refreshRequestKey &&
       panelContextKeyRef.current === panelContextKey
     const refreshStartedAt = Date.now()
-    const refreshProvider = checksPanelManualRefreshProvider(model)
+    const refreshProvider = checksPanelManualRefreshProvider(groups)
+    const wslHostStoppedOrIdleAtClick = isWslHostStoppedOrIdle(repoOptions.repoOwnerExecutionHostId)
     let refreshOutcome = 'started'
     setIsRefreshing(true)
-    recordManualRefreshBreadcrumb(model, repo.id, refreshProvider, { event: 'start' })
+    recordManualRefreshBreadcrumb(groups, repo.id, refreshProvider, { event: 'start' })
     await runWithFinally(
       async () => {
         try {
@@ -171,7 +189,7 @@ export function useChecksPanelManualRefresh(model: ChecksPanelManualRefreshInput
           }
           if (refreshProvider !== 'github') {
             refreshOutcome = await refreshChecksPanelHostedReview(
-              model,
+              groups,
               refreshProvider,
               isCurrentRequest
             )
@@ -200,20 +218,17 @@ export function useChecksPanelManualRefresh(model: ChecksPanelManualRefreshInput
               }
             }
           )
-          // Read this click's settlement now; the key-wide slot can belong to another read after the card read.
+          // A confirmed GitHub PR read also writes the review card.
           const prLookupFailed =
             !refreshedPR && useAppStore.getState().prRefreshStates[prCacheKey]?.status === 'error'
-          if (!isCurrentRequest()) {
-            return
-          }
-          // The PR read above owns GitHub's refresh status, checks and comments; the review card read only refreshes the card.
-          await refreshHostedReviewForClick(
-            model,
-            repo,
-            branch,
-            refreshedPR?.number ?? fallbackGitHubPRNumber
-          ).catch(() => null)
-          if (!isCurrentRequest()) {
+          if (
+            !(await refreshFallbackCard(
+              groups,
+              refreshedPR?.number ?? null,
+              wslHostStoppedOrIdleAtClick,
+              isCurrentRequest
+            ))
+          ) {
             return
           }
           if (prLookupFailed) {
@@ -235,7 +250,7 @@ export function useChecksPanelManualRefresh(model: ChecksPanelManualRefreshInput
             // Forced refresh may discover the number before React repaints; mark these checks current now.
             asyncResultKeyRef.current = prRequestKey
             await loadRefreshedPullRequestDetails(
-              model,
+              groups,
               repo,
               branch,
               refreshedPR,
@@ -255,7 +270,7 @@ export function useChecksPanelManualRefresh(model: ChecksPanelManualRefreshInput
         }
       },
       () => {
-        recordManualRefreshBreadcrumb(model, repo.id, refreshProvider, {
+        recordManualRefreshBreadcrumb(groups, repo.id, refreshProvider, {
           event: 'done',
           outcome: refreshOutcome,
           durationMs: Date.now() - refreshStartedAt,
@@ -273,7 +288,7 @@ export function useChecksPanelManualRefresh(model: ChecksPanelManualRefreshInput
       }
     )
   }, [
-    model,
+    groups,
     repo,
     branch,
     activeConnectionId,

@@ -8,10 +8,12 @@ import { botAvatarRead, type ListedBot } from '../core/host-bots-operations'
 // drawn go first past this many base64 characters (bytes, as Hermes stores them).
 const UNDRAWN_PICTURES_BUDGET = 8 * 1024 * 1024
 
+const listedIdsByKey = new Map<string, Set<string>>()
+
 // Every map below is keyed by uploadId(hostKey, botId): two hosts may list the same bot id and upload
 // version, and each must draw only its own picture.
-// The client and listing key that last listed each bot, so a drawn upload reads from that bot's host.
-const listedBy = new Map<string, { client: RpcClient; key: string }>()
+// The client that last listed each bot, so a drawn upload reads from that bot's host.
+const listedBy = new Map<string, RpcClient>()
 // A drawn upload whose host has not listed it yet: read once it does.
 const waiting = new Map<string, string>()
 // Each bot's last picture and the upload versions already asked for; the host answers a bot's current
@@ -45,15 +47,20 @@ export function noteListedBots(
   bots: readonly Pick<ListedBot, 'id' | 'avatar'>[]
 ): void {
   const listed = new Set(bots.map((bot) => uploadId(key, bot.id)))
-  for (const [id, by] of listedBy) {
+  for (const id of listedIdsByKey.get(key) ?? []) {
     // Gone from its host's list: nothing reads it there again. A wait stays, for a list that brings it back.
-    if (by.key === key && !listed.has(id)) {
+    if (!listed.has(id)) {
       listedBy.delete(id)
     }
   }
+  if (listed.size) {
+    listedIdsByKey.set(key, listed)
+  } else {
+    listedIdsByKey.delete(key)
+  }
   for (const { id: botId, avatar } of bots) {
     const id = uploadId(key, botId)
-    listedBy.set(id, { client, key })
+    listedBy.set(id, client)
     if (avatar && waiting.get(id) === avatar) {
       waiting.delete(id)
       readUpload(id, botId, avatar)
@@ -64,9 +71,12 @@ export function noteListedBots(
 /** Lets go of a removed paired host's clients, for its own bots and its servers'. Their pictures stay
  *  while drawn, as another paired host may relay the same server, and go under the budget after. */
 export function forgetBotAvatarClients(pairedHostId: string): void {
-  for (const [id, { key }] of listedBy) {
+  for (const [key, ids] of listedIdsByKey) {
     if (key === pairedHostId || key.startsWith(`${pairedHostId}\n`)) {
-      listedBy.delete(id)
+      for (const id of ids) {
+        listedBy.delete(id)
+      }
+      listedIdsByKey.delete(key)
     }
   }
 }
@@ -121,7 +131,7 @@ function readUpload(id: string, botId: string, avatar: string): void {
   if (upload.asked.has(avatar)) {
     return
   }
-  const client = listedBy.get(id)?.client
+  const client = listedBy.get(id)
   if (!client) {
     waiting.set(id, avatar)
     return

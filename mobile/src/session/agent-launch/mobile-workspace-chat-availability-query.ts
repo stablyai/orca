@@ -2,23 +2,23 @@ import { useEffect, useMemo, useRef } from 'react'
 import { defineHostQuery, useHostQuery } from '../../query/host-query'
 import type { HostQueryTarget } from '../../query/host-query-key'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
-import { AGENT_LAUNCH_SURFACE_RUNTIME_CAPABILITY } from '../../../../src/shared/agent-launch/contracts/agent-launch-runtime-capability'
-import { chatProgramInstalled } from '../../../../src/shared/agent-launch/picker/agent-launch-picker-rows'
-import { AGENT_SESSION_PHONE_AVAILABILITY_RUNTIME_CAPABILITY } from '../../../../src/shared/agent-session/capabilities/structured-agent-session-surface-capabilities'
+import { AGENT_LAUNCH_SURFACE_RUNTIME_CAPABILITY } from '#shared/agent-launch/contracts/agent-launch-runtime-capability'
+import { chatProgramInstalled } from '#shared/agent-launch/picker/agent-launch-picker-rows'
+import { AGENT_SESSION_PHONE_AVAILABILITY_RUNTIME_CAPABILITY } from '#shared/agent-session/capabilities/structured-agent-session-surface-capabilities'
 import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID
-} from '../../../../src/shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import {
   normalizeGlobalWindowsRuntimeDefault,
   normalizeProjectRuntimePreference,
   type LocalWindowsRuntimePreference
-} from '../../../../src/shared/execution-host/project-runtime-preference'
-import { parseWslUncPath } from '../../../../src/shared/file-access/wsl-paths'
+} from '#shared/execution-host/project-runtime-preference'
+import { parseWslUncPath } from '#shared/file-access/wsl-paths'
 import {
   findFolderWorkspaceCandidateRepos,
   resolveFolderWorkspaceHost
-} from '../../../../src/shared/folder-workspaces/folder-workspace-execution-host'
+} from '#shared/folder-workspaces/folder-workspace-execution-host'
 import { useRouteRelaysCapability } from '../../worktree/execution-hosts/workspace-server-context'
 import { isFloatingWorkspaceWorktreeId } from '../floating-workspace'
 import {
@@ -36,11 +36,11 @@ import {
 
 const WINDOWS_DRIVE_PATH_PATTERN = /^[a-zA-Z]:[\\/]/
 
-export function isWindowsDrivePath(path: string | null | undefined): boolean {
+function isWindowsDrivePath(path: string | null | undefined): boolean {
   return typeof path === 'string' && WINDOWS_DRIVE_PATH_PATTERN.test(path)
 }
 
-export function windowsGlobalWslDefaultOf(settings: unknown): boolean {
+function windowsGlobalWslDefaultOf(settings: unknown): boolean {
   if (!settings || typeof settings !== 'object' || !('localWindowsRuntimeDefault' in settings)) {
     return false
   }

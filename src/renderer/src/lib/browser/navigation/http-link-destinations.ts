@@ -4,8 +4,10 @@ import { translate } from '@/i18n/i18n'
 import {
   openHttpLink,
   captureHttpLinkIntent,
-  canHttpLinkOpenInSourceGroup
+  canHttpLinkOpenInSourceGroup,
+  httpLinkModifierInverts
 } from '@/lib/browser/navigation/http-link-routing'
+import { resolveModifierRouting } from './http-link-modifier-routing'
 import { isRemoteLoopbackHttpLink } from '@/lib/browser/navigation/http-link-localhost-route'
 import type { HttpLinkSourceOwner } from '@/lib/browser/navigation/http-link-routing'
 import type { BrowserLinkOpenContext } from './browser-link-destination'
@@ -89,11 +91,18 @@ export function httpLinkActionDestinationsFor(
     : { primary: 'system', alternate: 'orca' }
 }
 
+/** Where a modifier click goes; Shift reaches the alternate only as the inversion setting allows. */
 export function httpLinkDirectClickDestination(
-  destinations: HttpLinkActionDestinations,
+  { primary, alternate }: HttpLinkActionDestinations,
   shiftKey: boolean
 ): HttpLinkDestination {
-  return shiftKey ? (destinations.alternate ?? destinations.primary) : destinations.primary
+  const { wantsOrca, wantsSystemBrowser } = resolveModifierRouting(
+    shiftKey,
+    primary === 'orca',
+    httpLinkModifierInverts()
+  )
+  const takesAlternate = alternate === 'orca' ? wantsOrca : wantsSystemBrowser
+  return alternate && takesAlternate ? alternate : primary
 }
 
 export function httpLinkDestinationLabel(
@@ -110,7 +119,7 @@ export function buildHttpLinkActions(
   open: (destination: HttpLinkDestination | undefined) => void | Promise<void>,
   source?: {
     worktreeId: string
-    url?: string
+    url: string
     sourceOwner?: HttpLinkSourceOwner
     sourceTabId?: string | null
     openInSourceGroup: () => void | Promise<void>
@@ -144,19 +153,20 @@ export function buildHttpLinkActions(
           }
         ]
       : undefined
-  const alternateDestination = destinations?.alternate
-  if (!alternateDestination) {
+  if (!destinations?.alternate) {
     return { primary, ...(secondaryActions ? { secondaryActions } : {}) }
   }
-  return {
-    primary,
-    ...(secondaryActions ? { secondaryActions } : {}),
-    alternate: {
-      external: alternateDestination === 'system',
-      label: httpLinkDestinationLabel(alternateDestination, t),
-      run: () => open(alternateDestination)
-    }
+  const alternateDestination = destinations.alternate
+  const alternate = {
+    external: alternateDestination === 'system',
+    label: httpLinkDestinationLabel(alternateDestination, t),
+    run: () => open(alternateDestination)
   }
+  // Local HTML files have no source URL here and always use Shift for the other browser.
+  if (source && httpLinkDirectClickDestination(destinations, true) !== alternateDestination) {
+    return { primary, secondaryActions: [alternate, ...(secondaryActions ?? [])] }
+  }
+  return { primary, alternate, ...(secondaryActions ? { secondaryActions } : {}) }
 }
 
 export type HttpLinkRoutingPreferenceRequester = (

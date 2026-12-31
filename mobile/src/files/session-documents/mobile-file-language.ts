@@ -1,4 +1,4 @@
-import { detectLanguage } from '../../../../src/shared/editor-language/editor-language-detect'
+import { detectLanguage } from '#shared/editor-language/editor-language-detect'
 
 // Desktop leaves these as plaintext so plugin suggestions apply; mobile has no plugins.
 const MOBILE_ONLY_EXT_TO_LANGUAGE = new Map([
@@ -62,6 +62,8 @@ const LANGUAGE_ALIASES = new Map([
   ['handlebars', 'xml'],
   ['liquid', 'xml'],
   ['twig', 'xml'],
+  // lowlight has no prisma grammar; graphql covers blocks, fields, strings and attributes.
+  ['prisma', 'graphql'],
   // lowlight common has no dockerfile grammar; bash covers comments, strings and RUN lines.
   ['dockerfile', 'bash']
 ])

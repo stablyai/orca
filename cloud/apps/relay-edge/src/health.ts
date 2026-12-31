@@ -7,8 +7,8 @@ import type { Env } from './env'
 import { admitPreAuth } from './preauth'
 
 // Can never be a relay host id (HOST_ID allows no ':'), so it never shares an object with a host.
-export const HEALTH_CANARY_OBJECT = 'health:canary'
-export const OBJECT_HEALTH_TIMEOUT_MS = 3_000
+const HEALTH_CANARY_OBJECT = 'health:canary'
+const OBJECT_HEALTH_TIMEOUT_MS = 3_000
 
 async function canaryAnswers(env: Env): Promise<boolean> {
   let timer: ReturnType<typeof setTimeout> | undefined
@@ -30,8 +30,12 @@ async function canaryAnswers(env: Env): Promise<boolean> {
 }
 
 export async function objectHealth(env: Env, request: Request): Promise<Response> {
-  if (request.method !== 'GET') { return new Response(null, { status: 405 }) }
-  if (!(await admitPreAuth(env, request, 'health'))) { return new Response(null, { status: 429 }) }
+  if (request.method !== 'GET') {
+    return new Response(null, { status: 405 })
+  }
+  if (!(await admitPreAuth(env, request, 'health'))) {
+    return new Response(null, { status: 429 })
+  }
   const ok = await canaryAnswers(env)
   return Response.json({ ok }, { status: ok ? 200 : 503, headers: { 'cache-control': 'no-store' } })
 }

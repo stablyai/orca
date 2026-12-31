@@ -1,5 +1,9 @@
 import { describe, expect, it, vi } from 'vitest'
-import { INGRESS_HEADER, signIngressHeader, verifyIngressHeader } from '../../../packages/relay-contract/src/ingress-header'
+import {
+  INGRESS_HEADER,
+  signIngressHeader,
+  verifyIngressHeader
+} from '../../../packages/relay-contract/src/ingress-header'
 import type { Env } from '../src/env'
 import { inCidrs, parseCidr, parseIp } from '../src/ingress'
 
@@ -19,28 +23,45 @@ const CLAIM = { name: 'cn', origin: 'https://cn.relay.example', clientIp: '198.5
 const HOST = 'AbCdEfGhIjKlMnOp'
 
 describe('ingress header', () => {
-
   it('refuses a wrong secret, any edited field, skew past the window, and junk', async () => {
     const now = 1_800_000_000_000
     const header = await signIngressHeader(SECRET, CLAIM, now)
     expect(await verifyIngressHeader(header, [OLD_SECRET], now)).toBeNull()
     expect(await verifyIngressHeader(header, [], now)).toBeNull()
-    expect(await verifyIngressHeader(header.replace('198.51.100.7', '198.51.100.8'), [SECRET], now)).toBeNull()
-    expect(await verifyIngressHeader(header.replace('https://cn.', 'https://xx.'), [SECRET], now)).toBeNull()
+    expect(
+      await verifyIngressHeader(header.replace('198.51.100.7', '198.51.100.8'), [SECRET], now)
+    ).toBeNull()
+    expect(
+      await verifyIngressHeader(header.replace('https://cn.', 'https://xx.'), [SECRET], now)
+    ).toBeNull()
     expect(await verifyIngressHeader(header, [SECRET], now + 121_000)).toBeNull()
     expect(await verifyIngressHeader(header, [SECRET], now - 121_000)).toBeNull()
     expect(await verifyIngressHeader(header, [SECRET], now + 119_000)).toEqual(CLAIM)
-    for (const junk of ['', 'v1', `${header} extra`, header.replace('v1', 'v2'), header.slice(0, -1)]) {
+    for (const junk of [
+      '',
+      'v1',
+      `${header} extra`,
+      header.replace('v1', 'v2'),
+      header.slice(0, -1)
+    ]) {
       expect(await verifyIngressHeader(junk, [SECRET], now)).toBeNull()
     }
-    const path = await signIngressHeader(SECRET, { ...CLAIM, origin: 'https://cn.relay.example/x' }, now)
+    const path = await signIngressHeader(
+      SECRET,
+      { ...CLAIM, origin: 'https://cn.relay.example/x' },
+      now
+    )
     expect(await verifyIngressHeader(path, [SECRET], now)).toBeNull()
   })
 })
 
 // Drives the Worker's router with stub objects and records what reaches them.
 function harness(extra: Partial<Env> = {}) {
-  const seen: { limiterKeys: string[]; forwarded: Record<string, string>[]; statuses: number[] } = { limiterKeys: [], forwarded: [], statuses: [] }
+  const seen: { limiterKeys: string[]; forwarded: Record<string, string>[]; statuses: number[] } = {
+    limiterKeys: [],
+    forwarded: [],
+    statuses: []
+  }
   // Metrics as '<event>:<label>' (kept out of `seen`, which compares requests with today's).
   const metrics: string[] = []
   const capture = async (request: Request) => {
@@ -58,14 +79,25 @@ function harness(extra: Partial<Env> = {}) {
     ORPHAN_GRACE_MS: '30000',
     HOST_RELAY: namespace({ fetch: capture, allocateConnId: async (id: string) => `${id}.0.conn` }),
     SPLICE_RELAY: namespace({ fetch: capture }),
-    PREAUTH_LIMITER: { limit: async ({ key }: { key: string }) => (seen.limiterKeys.push(key), { success: true }) },
-    METRICS: { writeDataPoint: ({ blobs }: { blobs: string[] }) => metrics.push(`${blobs[0]}:${blobs[1]}`) },
+    PREAUTH_LIMITER: {
+      limit: async ({ key }: { key: string }) => (seen.limiterKeys.push(key), { success: true })
+    },
+    METRICS: {
+      writeDataPoint: ({ blobs }: { blobs: string[] }) => metrics.push(`${blobs[0]}:${blobs[1]}`)
+    },
     ...extra
   } as unknown as Env
   const send = async (headers: Record<string, string> = {}) => {
     const base = { 'cf-connecting-ip': '203.0.113.1', upgrade: 'websocket', ...headers }
     for (const path of [`/v1/connect/${HOST}`, `/__spike/host/${HOST}`]) {
-      seen.statuses.push((await worker.fetch(new Request(`https://edge.relay.example${path}`, { headers: base }), env)).status)
+      seen.statuses.push(
+        (
+          await worker.fetch(
+            new Request(`https://edge.relay.example${path}`, { headers: base }),
+            env
+          )
+        ).status
+      )
     }
     return seen
   }
@@ -73,19 +105,24 @@ function harness(extra: Partial<Env> = {}) {
 }
 
 describe('worker behind an ingress', () => {
-
   it('a header that fails to verify is dropped and the request is treated as direct', async () => {
     const today = await harness().send()
     const forged = { [INGRESS_HEADER]: await signIngressHeader(OLD_SECRET, CLAIM) }
     expect(await harness({ INGRESS_SECRETS: SECRET }).send(forged)).toEqual(today)
     // No secret configured: even a validly signed header is ignored.
-    expect(await harness().send({ [INGRESS_HEADER]: await signIngressHeader(SECRET, CLAIM) })).toEqual(today)
+    expect(
+      await harness().send({ [INGRESS_HEADER]: await signIngressHeader(SECRET, CLAIM) })
+    ).toEqual(today)
   })
 })
 
 describe('token-mode ingress (a load balancer that cannot sign)', () => {
   const TOKEN = 't'.repeat(40)
-  const tokenEnv = { INGRESS_TOKENS: `${TOKEN},${'u'.repeat(40)}`, INGRESS_ORIGINS: 'https://cn.relay.example', INGRESS_SOURCE_CIDRS: '34.96.0.0/20, 34.127.192.0/18, 2001:db8:a::/48' }
+  const tokenEnv = {
+    INGRESS_TOKENS: `${TOKEN},${'u'.repeat(40)}`,
+    INGRESS_ORIGINS: 'https://cn.relay.example',
+    INGRESS_SOURCE_CIDRS: '34.96.0.0/20, 34.127.192.0/18, 2001:db8:a::/48'
+  }
   const lb = (over: Record<string, string> = {}) => ({
     [INGRESS_HEADER]: `v1s cn https://cn.relay.example ${TOKEN}`,
     'cf-connecting-ip': '34.96.3.9',
@@ -100,9 +137,15 @@ describe('token-mode ingress (a load balancer that cannot sign)', () => {
     for (const headers of seen.forwarded) {
       expect(headers['x-edge-origin']).toBe('https://cn.relay.example')
       expect(headers['x-edge-place']).toBe('local/cn')
-      expect([headers[INGRESS_HEADER], headers['x-orca-client-ip'], headers['x-orca-client-country']]).toEqual([undefined, undefined, undefined])
+      expect([
+        headers[INGRESS_HEADER],
+        headers['x-orca-client-ip'],
+        headers['x-orca-client-country']
+      ]).toEqual([undefined, undefined, undefined])
     }
-    expect((await harness(tokenEnv).send(lb({ 'cf-connecting-ip': '2001:db8:a:ffff::1' }))).limiterKeys).toEqual(['phone:198.51.100.7'])
+    expect(
+      (await harness(tokenEnv).send(lb({ 'cf-connecting-ip': '2001:db8:a:ffff::1' }))).limiterKeys
+    ).toEqual(['phone:198.51.100.7'])
   })
 
   it('from the front door ranges but failing the rule: 403 before anything is keyed or forwarded', async () => {
@@ -128,7 +171,9 @@ describe('token-mode ingress (a load balancer that cannot sign)', () => {
     const today = await harness().send()
     for (const ip of ['203.0.113.1', '34.96.16.1']) {
       const seen = await harness(tokenEnv).send(lb({ 'cf-connecting-ip': ip }))
-      expect(seen.forwarded.map((h) => h['x-edge-origin'])).toEqual(today.forwarded.map((h) => h['x-edge-origin']))
+      expect(seen.forwarded.map((h) => h['x-edge-origin'])).toEqual(
+        today.forwarded.map((h) => h['x-edge-origin'])
+      )
       expect(seen.forwarded.map((h) => h['x-edge-place'])).toEqual(['local', 'local'])
       expect(seen.limiterKeys).toEqual([`phone:${ip}`])
     }
@@ -137,9 +182,10 @@ describe('token-mode ingress (a load balancer that cannot sign)', () => {
     expect(unset.statuses).toEqual(today.statuses)
     expect(unset.limiterKeys).toEqual(['phone:34.96.3.9'])
     // Only the HMAC path is configured: a token header is not accepted by it.
-    expect((await harness({ INGRESS_SECRETS: SECRET }).send(lb())).limiterKeys).toEqual(['phone:34.96.3.9'])
+    expect((await harness({ INGRESS_SECRETS: SECRET }).send(lb())).limiterKeys).toEqual([
+      'phone:34.96.3.9'
+    ])
   })
-
 })
 
 describe('address parsing', () => {
@@ -151,7 +197,17 @@ describe('address parsing', () => {
     expect(inCidrs('2001:DB8:ffff::1', cidrs)).toBe(true)
     expect(inCidrs('2001:db9::1', cidrs)).toBe(false)
     expect(inCidrs('::ffff:34.96.0.1', cidrs)).toBe(false)
-    for (const bad of ['', '1.2.3', '256.1.1.1', '1::2::3', '1:2:3:4:5:6:7:8:9', 'g::1', '1:2:3:4:5:6:7::8']) { expect(parseIp(bad)).toBeNull() }
+    for (const bad of [
+      '',
+      '1.2.3',
+      '256.1.1.1',
+      '1::2::3',
+      '1:2:3:4:5:6:7:8:9',
+      'g::1',
+      '1:2:3:4:5:6:7::8'
+    ]) {
+      expect(parseIp(bad)).toBeNull()
+    }
     expect(parseIp('::')).toEqual({ v6: true, value: 0n })
     expect(parseCidr('34.96.0.0/x')).toBeNull()
   })

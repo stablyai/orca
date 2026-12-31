@@ -1,17 +1,19 @@
 // Parsing and structural equality helpers for RemoteServerDesktopOverlayStore.
 
-import { structuralValuesEqual } from '../../../shared/collections/structural-value-equality'
-import type { BrowserPage } from '../../../shared/browser/workspaces/browser-workspace-types'
+import { structuralValuesEqual } from '#shared/collections/structural-value-equality'
+import type { BrowserPageAnnotation } from '#shared/browser/element-grab/browser-grab-types'
+import type { BrowserPage } from '#shared/browser/workspaces/browser-workspace-types'
 import type {
-  PureClientDesktopBrowserTabMeta,
-  PureClientDraft
-} from '../../../shared/workspace-session/pure-client-desktop-overlay'
-import { foldRepeatedEditorFile } from '../../../shared/workspace-session/repeated-editor-files'
+  PureClientBrowserAnnotations,
+  PureClientDesktopBrowserTabMeta
+} from '#shared/workspace-session/pure-client-desktop-overlay'
+import { readableDraft, type StoredDraft } from './remote-server-draft-origins'
+import { foldRepeatedEditorFile } from '#shared/workspace-session/repeated-editor-files'
 import type {
   PersistedBrowserPage,
   PersistedOpenFile
-} from '../../../shared/workspace-session/workspace-session-state-types'
-import { isPlainRecord } from '../../../shared/validation/plain-record'
+} from '#shared/workspace-session/workspace-session-state-types'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 export const OVERLAY_VERSION = 1
 export const MIGRATED_WINDOW_KEY = '__migrated__'
@@ -36,7 +38,8 @@ export const isStagedDraftsKey = (windowKey: string): boolean =>
 export type WindowOverlayBucket = {
   browserPages: Record<string, readonly BrowserPage[]>
   browserTabMeta: Record<string, PureClientDesktopBrowserTabMeta>
-  drafts: Record<string, PureClientDraft>
+  browserAnnotations: Record<string, PureClientBrowserAnnotations>
+  drafts: Record<string, StoredDraft>
 }
 
 export type PersistedServerOverlay = {
@@ -44,23 +47,32 @@ export type PersistedServerOverlay = {
   byWindow: Record<string, WindowOverlayBucket>
   /** Moves whose unsaved edits reached the windows, so a later recovery must not offer them again. */
   movesWithEditsHandled?: string[]
+  /** Windows saved to the session while the file with this server's texts was unreadable, so those are older. */
+  isSessionNewer?: true
 }
 
 export function emptyOverlayBucket(): WindowOverlayBucket {
-  return { browserPages: {}, browserTabMeta: {}, drafts: {} }
+  return { browserPages: {}, browserTabMeta: {}, browserAnnotations: {}, drafts: {} }
 }
 
 export function isOverlayBucketEmpty(bucket: WindowOverlayBucket): boolean {
   return (
     Object.keys(bucket.browserPages).length === 0 &&
     Object.keys(bucket.browserTabMeta).length === 0 &&
+    Object.keys(bucket.browserAnnotations).length === 0 &&
     Object.keys(bucket.drafts).length === 0
   )
 }
 
+export const newOverlayEntry = (): PersistedServerOverlay => ({
+  draftsInitialized: false,
+  byWindow: {}
+})
+
 export function isOverlayEntryEmpty(entry: PersistedServerOverlay): boolean {
   return (
     !entry.draftsInitialized &&
+    !entry.isSessionNewer &&
     Object.keys(entry.byWindow).length === 0 &&
     !entry.movesWithEditsHandled?.length
   )
@@ -93,6 +105,24 @@ function parseBucket(raw: unknown): WindowOverlayBucket | null {
       }
     }
   }
+  if (isPlainRecord(raw.browserAnnotations)) {
+    for (const [pageId, entry] of Object.entries(raw.browserAnnotations)) {
+      if (
+        pageId &&
+        isPlainRecord(entry) &&
+        typeof entry.worktreeId === 'string' &&
+        entry.worktreeId &&
+        Array.isArray(entry.annotations) &&
+        entry.annotations.length > 0
+      ) {
+        bucket.browserAnnotations[pageId] = {
+          worktreeId: entry.worktreeId,
+          // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: validated array from own persisted JSON file.
+          annotations: entry.annotations as readonly BrowserPageAnnotation[]
+        }
+      }
+    }
+  }
   if (isPlainRecord(raw.drafts)) {
     for (const [tabKey, file] of Object.entries(raw.drafts)) {
       if (
@@ -118,10 +148,12 @@ function withoutWindowOwners(byWindow: PersistedServerOverlay['byWindow']): type
   const shared = emptyOverlayBucket()
   const out: typeof byWindow = {}
   for (const key of orderedWindowKeys(byWindow)) {
-    const { browserPages, browserTabMeta, drafts } = byWindow[key]!
+    const { browserPages, browserTabMeta, browserAnnotations, drafts } = byWindow[key]!
     Object.assign(shared.browserPages, browserPages)
     Object.assign(shared.browserTabMeta, browserTabMeta)
-    for (const [tabKey, { startedHere: _startedHere, ...file }] of Object.entries(drafts)) {
+    Object.assign(shared.browserAnnotations, browserAnnotations)
+    for (const [tabKey, draft] of Object.entries(drafts)) {
+      const file = readableDraft(draft, undefined)
       const older = shared.drafts[tabKey]
       shared.drafts[tabKey] = older ? foldRepeatedEditorFile(file, older) : file
     }
@@ -135,7 +167,10 @@ function withoutWindowOwners(byWindow: PersistedServerOverlay['byWindow']): type
   return out
 }
 
-export function parsePersistedOverlayFile(raw: unknown): Map<string, PersistedServerOverlay> {
+export function parsePersistedOverlayFile(
+  raw: unknown,
+  runId?: string
+): Map<string, PersistedServerOverlay> {
   const out = new Map<string, PersistedServerOverlay>()
   if (!isPlainRecord(raw) || raw.version !== OVERLAY_VERSION || !isPlainRecord(raw.servers)) {
     return out
@@ -160,8 +195,9 @@ export function parsePersistedOverlayFile(raw: unknown): Map<string, PersistedSe
       : []
     const entry: PersistedServerOverlay = {
       draftsInitialized,
-      byWindow: withoutWindowOwners(byWindow),
-      ...(handled.length > 0 ? { movesWithEditsHandled: handled } : {})
+      byWindow: runId && raw.run === runId ? byWindow : withoutWindowOwners(byWindow),
+      ...(handled.length > 0 ? { movesWithEditsHandled: handled } : {}),
+      ...(serverRaw.isSessionNewer === true ? { isSessionNewer: true } : {})
     }
     if (!isOverlayEntryEmpty(entry)) {
       out.set(envId, entry)
@@ -170,11 +206,13 @@ export function parsePersistedOverlayFile(raw: unknown): Map<string, PersistedSe
   return out
 }
 
-export function sameOverlayDraft(a: PureClientDraft | undefined, b: PureClientDraft): boolean {
+export function sameOverlayDraft(a: StoredDraft | undefined, b: StoredDraft): boolean {
   return (
     a !== undefined &&
     a.dirtyDraftContent === b.dirtyDraftContent &&
     a.startedHere === b.startedHere &&
+    a.waiting === b.waiting &&
+    a.continuedElsewhere === b.continuedElsewhere &&
     a.filePath === b.filePath &&
     a.relativePath === b.relativePath &&
     a.worktreeId === b.worktreeId &&
@@ -193,6 +231,17 @@ export function sameOverlayMeta(
     a !== undefined &&
     a.sessionProfileId === b.sessionProfileId &&
     a.sessionPartition === b.sessionPartition
+  )
+}
+
+export function sameOverlayAnnotations(
+  a: PureClientBrowserAnnotations | undefined,
+  b: PureClientBrowserAnnotations
+): boolean {
+  return (
+    a !== undefined &&
+    a.worktreeId === b.worktreeId &&
+    structuralValuesEqual(a.annotations, b.annotations)
   )
 }
 

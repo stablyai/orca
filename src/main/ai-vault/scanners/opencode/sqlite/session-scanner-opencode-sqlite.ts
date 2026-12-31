@@ -1,13 +1,16 @@
 import type {
   AiVaultSession,
   AiVaultSessionPreviewMessage
-} from '../../../../../shared/ai-vault/contracts/ai-vault-types'
+} from '#shared/ai-vault/contracts/ai-vault-types'
 import {
   createAccumulator,
   finalizeSession,
   updateTimeline
 } from '../../../parsing/session-scanner-accumulator'
-import { addPreviewMessage } from '../../../parsing/session-scanner-messages'
+import {
+  addPreviewMessage,
+  applyOrcaWorkerOpening
+} from '../../../parsing/session-scanner-messages'
 import {
   normalizeFullFirstUserPromptText,
   shouldCaptureFullFirstUserPrompt
@@ -23,7 +26,7 @@ import { normalizeTitleText } from '../../../parsing/session-scanner-text-normal
 import { zcodeVisibleMessageFilter } from '../../zcode/session-scanner-zcode-visibility'
 import { zcodeTranscriptOrder } from '../../zcode/session-scanner-zcode-order'
 import type SyncDatabase from '../../../../sqlite/sync-database'
-import { columnExists, tableExists } from '../../../../opencode-usage/schema-helpers'
+import { columnExists, tableExists } from '../../../../sqlite/sqlite-schema-probes'
 import { sessionTokenTotal } from '../../../../opencode-usage/opencode-usage-row-queries'
 
 const OPENCODE_SQLITE_PREVIEW_LIMIT = 5
@@ -33,6 +36,8 @@ const OPENCODE_SQLITE_PREVIEW_MESSAGE_WINDOW = 100
 const FIRST_USER_PROMPT_PART_LIMIT = 512
 // Previews skip hidden blocks of up to 256K chars; reading more of a part only costs worker heap.
 const OPENCODE_SQLITE_PREVIEW_TEXT_CHARS = 512 * 1024
+// Enough of the opening prompt to cover a dispatch preamble and its first task line.
+const OPENING_PROMPT_TEXT_CHARS = 64 * 1024
 // The longest JSON string escape, `\uXXXX`.
 const MAX_JSON_ESCAPE_CHARS = 6
 
@@ -206,6 +211,45 @@ function readFirstUserPromptFromOpenCodeDb(
   }
 }
 
+function readOpeningUserPromptFromOpenCodeDb(
+  db: SyncDatabase,
+  sessionId: string,
+  agent: 'opencode' | 'zcode'
+): string | null {
+  try {
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: The query projects one bounded JSON-quoted text column.
+    const row = db
+      .prepare(
+        `SELECT CASE WHEN json_type(p.data, '$.text') = 'text'
+                  THEN substr(json_quote(json_extract(p.data, '$.text')), 1, ${OPENING_PROMPT_TEXT_CHARS})
+                END AS part_text_json
+         FROM part p
+         WHERE p.message_id = (
+                 SELECT m.id
+                 FROM message m
+                 JOIN part fp ON fp.message_id = m.id
+                 WHERE m.session_id = ?
+                   ${zcodeVisibleMessageFilter(agent)}
+                   AND json_extract(m.data, '$.role') = 'user'
+                   AND json_extract(fp.data, '$.type') = 'text'
+                   AND trim(COALESCE(json_extract(fp.data, '$.text'), '')) <> ''
+                   ${openCodeVisiblePartFilter('fp')}
+                 ORDER BY ${zcodeTranscriptOrder(db, agent, 'message', 'm', 'ASC')}
+                 LIMIT 1
+               )
+           AND json_extract(p.data, '$.type') = 'text'
+           AND trim(COALESCE(json_extract(p.data, '$.text'), '')) <> ''
+           ${openCodeVisiblePartFilter()}
+         ORDER BY ${zcodeTranscriptOrder(db, agent, 'part', 'p', 'ASC')}
+         LIMIT 1`
+      )
+      .get(sessionId) as { part_text_json?: string | null } | undefined
+    return previewTextFromJson(row?.part_text_json ?? null)
+  } catch {
+    return null
+  }
+}
+
 function buildPreviewQuery(db: SyncDatabase, agent: 'opencode' | 'zcode'): string | null {
   if (!canReadOpenCodeMessageParts(db)) {
     return null
@@ -287,6 +331,7 @@ export function readOpenCodeSqliteSession(args: {
   updateTimeline(accumulator, row.time_updated)
 
   const previewSql = buildPreviewQuery(db, agent)
+  let openingUserPrompt: string | null = null
   if (previewSql) {
     // Probe one extra row because SQL windowing prevents the accumulator from detecting omitted previews.
     const probedRows = db
@@ -295,6 +340,9 @@ export function readOpenCodeSqliteSession(args: {
     if (probedRows.length > OPENCODE_SQLITE_PREVIEW_LIMIT) {
       accumulator.previewMessagesTruncated = true
     }
+    const previewMayOmitOpening =
+      accumulator.previewMessagesTruncated ||
+      accumulator.messageCount > OPENCODE_SQLITE_PREVIEW_MESSAGE_WINDOW
     const previewRows = probedRows.slice(0, OPENCODE_SQLITE_PREVIEW_LIMIT)
     // Reverse newest-first query results before pushing into the chronological preview ring.
     for (let i = previewRows.length - 1; i >= 0; i--) {
@@ -305,6 +353,14 @@ export function readOpenCodeSqliteSession(args: {
       const text = previewTextFromJson(previewRow.part_text_json)
       if (!text) {
         continue
+      }
+      if (
+        !previewMayOmitOpening &&
+        previewRow.role === 'user' &&
+        !openingUserPrompt &&
+        text.trim()
+      ) {
+        openingUserPrompt = text
       }
       addPreviewMessage(accumulator, {
         role: mapPreviewRole(previewRow.role),
@@ -322,6 +378,16 @@ export function readOpenCodeSqliteSession(args: {
   // On-demand copy needs the earliest real prompt, which may lie outside the recent preview window.
   if (shouldCaptureFullFirstUserPrompt()) {
     accumulator.firstUserPrompt = readFirstUserPromptFromOpenCodeDb(db, sessionId, agent)
+  }
+  openingUserPrompt ??=
+    accumulator.firstUserPrompt ??
+    ((accumulator.previewMessagesTruncated ||
+      accumulator.messageCount > OPENCODE_SQLITE_PREVIEW_MESSAGE_WINDOW) &&
+    previewSql
+      ? readOpeningUserPromptFromOpenCodeDb(db, sessionId, agent)
+      : null)
+  if (openingUserPrompt) {
+    applyOrcaWorkerOpening(accumulator, openingUserPrompt)
   }
 
   return finalizeSession(accumulator, platform)

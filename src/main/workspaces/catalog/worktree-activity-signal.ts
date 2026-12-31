@@ -11,12 +11,25 @@ export type RepoActivitySubscription = {
 }
 
 const listenersByRepoId = new Map<string, Set<RepoActivityListener>>()
+const anyRepoListeners = new Set<(repoId: string) => void>()
+
+/** Hears every repo, for a host that keeps no per-repo watch. */
+export function onAnyRepoActivity(listener: (repoId: string) => void): () => void {
+  anyRepoListeners.add(listener)
+  return () => {
+    anyRepoListeners.delete(listener)
+  }
+}
 
 export function notifyWorktreeActivity(worktreeId: string | undefined): void {
-  if (!worktreeId || listenersByRepoId.size === 0) {
+  if (!worktreeId || (listenersByRepoId.size === 0 && anyRepoListeners.size === 0)) {
     return
   }
-  const listeners = listenersByRepoId.get(getRepoIdFromWorktreeId(physicalWorkspaceOf(worktreeId)))
+  const repoId = getRepoIdFromWorktreeId(physicalWorkspaceOf(worktreeId))
+  for (const listener of anyRepoListeners) {
+    listener(repoId)
+  }
+  const listeners = listenersByRepoId.get(repoId)
   if (!listeners) {
     return
   }

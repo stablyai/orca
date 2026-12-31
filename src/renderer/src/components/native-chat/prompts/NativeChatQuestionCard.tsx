@@ -11,9 +11,9 @@ import {
 import { NativeChatQuestionAnswerField } from './NativeChatQuestionAnswerField'
 import { QuestionContextOverlay } from './NativeChatQuestionContextOverlay'
 import { NativeChatQuestionAttachmentChips } from './NativeChatQuestionAttachments'
-import type { AskAnswerSelection } from '../../../../../shared/native-chat/input/questions/native-chat-ask-answer'
+import type { AskAnswerSelection } from '#shared/native-chat/input/questions/native-chat-ask-answer'
 import { usePromptCardColumn } from './NativeChatPromptCollapse'
-import { useNativeChatPromptCardFocus } from './use-native-chat-prompt-card-focus'
+import { useNativeChatPromptCardFocus } from '@/lib/text-input/focus/use-native-chat-prompt-card-focus'
 import { useNativeChatQuestionAutoAdvance } from './use-native-chat-question-auto-advance'
 import { useNativeChatQuestionKeys } from './use-native-chat-question-keys'
 import { useNativeChatQuestionStepHeight } from './use-native-chat-question-step-height'
@@ -36,9 +36,7 @@ import {
   askTypedText,
   askUnansweredRequired,
   toggleAskOption
-} from '../../../../../shared/native-chat/input/questions/native-chat-ask-card-rules'
-
-export type { NativeChatQuestionCardProps } from './NativeChatQuestionCardParts'
+} from '#shared/native-chat/input/questions/native-chat-ask-card-rules'
 
 // Reserve a non-option index so single-select holds either an option or typed text.
 const TYPED_ANSWER = -1
@@ -55,27 +53,32 @@ export function NativeChatQuestionCard({
   requiresEveryAnswer = false,
   onCollapse,
   shouldFocus = false,
+  takesFocusedKeys = false,
   answerInputRef,
   look,
   draft,
   memoryKey,
+  savedAnswer,
   joinedAbove = null,
   attachments
 }: NativeChatQuestionCardProps): React.JSX.Element {
   const t = useTranslate()
   const column = usePromptCardColumn('px-3 pb-4 sm:px-4')
   const cardRef = useRef<HTMLDivElement>(null)
+  const localAnswerRef = useRef<HTMLTextAreaElement>(null)
+  const answerRef = answerInputRef ?? localAnswerRef
   const surfaceRef = useRef<HTMLDivElement>(null)
   const scrollRef = useRef<HTMLDivElement>(null)
   const headerRef = useRef<HTMLDivElement>(null)
   const overlayRef = useRef<{ escape: () => boolean; returnToDraft: () => void } | null>(null)
+  const clickedStepRef = useRef<number | null>(null)
   const [showBack, setShowBack] = useState(false)
   const blocked = isSubmitting || isCancelling
   // An upload still on its way holds the answer, as it holds a message.
   const waitsOnFiles = attachments?.pending === true
   const autoAdvance = useNativeChatQuestionAutoAdvance(blocked)
   const { index, setIndex, selections, setSelections, otherText, setOtherText } =
-    useNativeChatQuestionForm({ prompt, freeTextInputs, draft, memoryKey })
+    useNativeChatQuestionForm({ prompt, freeTextInputs, draft, memoryKey, savedAnswer })
   useNativeChatPromptCardFocus(cardRef, shouldFocus, index)
   useNativeChatQuestionStepHeight(surfaceRef, index)
   // Holds a sent answer until the next commit, which carries the caller's own pending state;
@@ -246,6 +249,15 @@ export function NativeChatQuestionCard({
     }
   }
 
+  // The rest of a double-click must not answer the question its first click advanced to.
+  const clickOption = (optionIndex: number, repeatClick: boolean): void => {
+    if (repeatClick && clickedStepRef.current !== index) {
+      return
+    }
+    clickedStepRef.current = index
+    pickOption(optionIndex)
+  }
+
   const confirm = (fromKeyboard = false): void => {
     autoAdvance.cancel()
     if (blocked) {
@@ -267,7 +279,7 @@ export function NativeChatQuestionCard({
   }
   useNativeChatQuestionKeys(
     cardRef,
-    shouldFocus && !isSubmitting,
+    isSubmitting ? 'none' : shouldFocus ? 'pane' : takesFocusedKeys ? 'card' : 'none',
     q.options.length,
     pickOption,
     (delta) => {
@@ -285,6 +297,7 @@ export function NativeChatQuestionCard({
     <NativeChatQuestionAnswerField
       step={index}
       multiline={freeTextInput?.multiline === true}
+      singleLine={freeTextInput !== undefined && freeTextInput.multiline !== true}
       compact={typedOnly}
       inline={inlineAnswerSubmit}
       value={otherText[index] ?? ''}
@@ -292,7 +305,7 @@ export function NativeChatQuestionCard({
       disabled={isSubmitting}
       takesFocus={q.options.length === 0}
       placeholder={answerPlaceholder}
-      inputRef={answerInputRef}
+      inputRef={answerRef}
       onChange={(value) => setOther(index, value)}
       onPointerChoose={() => {
         autoAdvance.cancel()
@@ -308,10 +321,17 @@ export function NativeChatQuestionCard({
   const attachmentChips =
     attachments && takesFiles ? (
       <NativeChatQuestionAttachmentChips
-        className={cn(inlineAnswerSubmit ? 'mb-1 basis-full px-2' : 'mx-4 mt-2')}
+        className={cn(inlineAnswerSubmit ? 'mb-1 basis-full px-2' : 'mx-5 mt-2')}
         files={attachments.list(index)}
         hostEnvironmentId={attachments.hostEnvironmentId}
-        onRemove={isSubmitting ? undefined : attachments.remove}
+        onRemove={
+          isSubmitting
+            ? undefined
+            : (id) => {
+                attachments.remove(id)
+                answerRef.current?.focus({ preventScroll: true })
+              }
+        }
       />
     ) : null
 
@@ -320,6 +340,7 @@ export function NativeChatQuestionCard({
       ref={cardRef}
       data-native-chat-prompt-card-focus={shouldFocus || undefined}
       data-native-chat-question-card
+      data-native-chat-question-takes-keys={takesFocusedKeys || undefined}
       data-native-chat-composer-scope={attachments?.dropScope}
       // How many choices its digit keys pick, for a surface that sends other typing elsewhere.
       data-native-chat-question-options={q.options.length}
@@ -355,7 +376,7 @@ export function NativeChatQuestionCard({
               ref={scrollRef}
               data-native-chat-dock-clip
               data-native-chat-typed-only={typedOnly || undefined}
-              className="native-chat-question-card-scroll scrollbar-sleek flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain"
+              className="native-chat-question-card-scroll scrollbar-sleek relative flex min-h-0 flex-1 flex-col overflow-y-auto overscroll-contain"
             >
               <NativeChatQuestionCardHeader
                 headerRef={headerRef}
@@ -376,7 +397,7 @@ export function NativeChatQuestionCard({
                   <div
                     // Two choices stay in view to compare before the transcript keeps its larger share.
                     data-native-chat-dock-floor-items={2}
-                    className="native-chat-question-card-options min-h-0 shrink-0 overflow-visible px-2 py-0.5"
+                    className="native-chat-question-card-options min-h-0 shrink-0 overflow-visible px-3 pb-0.5"
                   >
                     <div data-native-chat-dock-content className="flex flex-col gap-0.5">
                       {q.options.map((opt, i) => (
@@ -389,7 +410,7 @@ export function NativeChatQuestionCard({
                           preview={opt.preview}
                           selected={(selections[index] ?? []).includes(i)}
                           disabled={isSubmitting}
-                          onSelect={() => pickOption(i)}
+                          onSelect={(repeatClick) => clickOption(i, repeatClick)}
                           onEnter={() => pickOption(i, 'enter')}
                         />
                       ))}
@@ -421,7 +442,7 @@ export function NativeChatQuestionCard({
                       ? t('components.native-chat.question.skipAndSubmit', 'Skip and submit')
                       : CONFIRM_LABEL[confirmLabel]()
                 }
-                answered={confirmLabel !== 'skip' && !outlinedConfirm}
+                tone={confirmLabel === 'skip' ? 'quiet' : outlinedConfirm ? 'outline' : 'primary'}
                 disabled={blocked || waitsOnFiles || nothingToSend || confirmBlocked}
                 onConfirm={() => confirm()}
               />

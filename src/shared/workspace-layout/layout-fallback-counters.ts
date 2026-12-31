@@ -37,7 +37,7 @@ const LAYOUT_FALLBACK_COUNTER_NAMES = [
 
 export type LayoutFallbackCounterName = (typeof LAYOUT_FALLBACK_COUNTER_NAMES)[number]
 
-export type LayoutFallbackCounterDelta = Partial<Record<LayoutFallbackCounterName, number>>
+type LayoutFallbackCounterDelta = Partial<Record<LayoutFallbackCounterName, number>>
 
 // Shared helpers (e.g. session refs cache) also run in renderers, where nothing reads these counters.
 const IS_RENDERER_PROCESS = typeof process === 'undefined' || process.type === 'renderer'
@@ -82,7 +82,7 @@ export function recordLayoutFallback(name: LayoutFallbackCounterName): void {
   counts[name] += 1
 }
 
-export type LayoutFallbackWindowTracker = {
+type LayoutFallbackWindowTracker = {
   /** Return non-zero deltas since the last read or reset, and advance the baseline. */
   readonly read: () => { total: number; fallbacks: LayoutFallbackCounterDelta } | null
   /** Format non-zero window deltas as span attributes (allocates nothing when zero). */

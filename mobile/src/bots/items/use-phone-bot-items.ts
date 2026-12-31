@@ -7,7 +7,7 @@ import { hashKey, skipToken, useQuery, useQueryClient } from '@tanstack/react-qu
 import {
   BotItemsListReadSchema,
   type BotItemsListRead
-} from '../../../../src/shared/bots/bot-item-schema'
+} from '../../../../src/shared/bots/items/bot-item-schema'
 import { parseBotItemEventId, type BotItem } from '../../../../src/shared/bots/items/bot-items'
 import {
   LOCAL_EXECUTION_HOST_ID,
@@ -20,7 +20,9 @@ import {
   botItemAskCardDraftsClock,
   retireClosedBotItemAskCardDrafts
 } from './bot-item-ask-card-drafts'
+import { useHeldBotItemMoves } from './bot-item-held-moves'
 import { readBotItems } from './bot-item-operations'
+import { useHeldItemCloses, withHeldClose } from './needs-you-held-answers'
 
 export type PhoneBotItems = {
   /** The last good read, with any Closed pages read past it; null until one lands. It may be an earlier
@@ -45,7 +47,7 @@ export type PhoneBotItems = {
   closedEnded: boolean
 }
 
-export const botItemsFamily: PersistedHostFamily<BotItemsListRead> = {
+const botItemsFamily: PersistedHostFamily<BotItemsListRead> = {
   family: 'bots.items',
   persist: {
     version: 1,
@@ -85,6 +87,8 @@ export function botItemsQueryKey(
 function laterMark(next: string, current: string): boolean {
   return (parseBotItemEventId(next) ?? 0) > (parseBotItemEventId(current) ?? 0)
 }
+
+const NO_ITEMS: BotItem[] = []
 
 type Status = {
   key: string
@@ -147,7 +151,7 @@ export function usePhoneBotItems({
   const generation = useRef(0)
 
   useEffect(() => {
-    if (!showing || !client) {
+    if (!showing || !client || client.getState() !== 'connected') {
       return
     }
     let current = true
@@ -233,12 +237,34 @@ export function usePhoneBotItems({
     return { items: next.items, more: next.cursor !== null }
   }, [client, read, cursor, hostKey, botId, chatIds, key])
 
+  const closes = useHeldItemCloses(hostKey)
+  const moves = useHeldBotItemMoves(hostKey)
+  const pageItems = ownPages?.items
+  const { shownRead, closedPages } = useMemo(() => {
+    const pages = pageItems ?? NO_ITEMS
+    if (!read || (closes.size === 0 && !moves.held)) {
+      return { shownRead: read, closedPages: pages }
+    }
+    const counts = { ...read.counts }
+    const draw = (item: BotItem) => {
+      const shown = moves.draw(withHeldClose(item, closes))
+      if (shown.status !== item.status) {
+        counts[item.status] = Math.max(0, (counts[item.status] ?? 0) - 1)
+        counts[shown.status] = (counts[shown.status] ?? 0) + 1
+      }
+      return shown
+    }
+    return {
+      shownRead: { ...read, items: read.items.map(draw), counts },
+      closedPages: pages.map(draw)
+    }
+  }, [read, pageItems, closes, moves])
   return {
-    read,
+    read: shownRead,
     landed: landedKey === key,
     noteSeen,
     // While the depth is read again, the old rows stay up.
-    items: ownPages?.items ?? [],
+    items: closedPages,
     error: status?.key === key ? status.error : failedFirst?.key === key ? failedFirst.error : null,
     retry: () => setAttempt((value) => value + 1),
     currentReads:

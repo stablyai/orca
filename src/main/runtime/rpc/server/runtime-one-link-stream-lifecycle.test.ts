@@ -1,8 +1,8 @@
 // What a stream or call had on a socket of its own, it keeps on its host's one link: its own
 // capabilities, no calls once it ended, and a status check pinned to the socket its call goes on.
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { subscribeRemoteRuntimeTransport } from '../../../../shared/remote-runtime/requests/remote-runtime-subscription-transport'
-import { sendRemoteRuntimeRequestOnSocket } from '../../../../shared/remote-runtime/requests/remote-runtime-request-socket'
+import { subscribeRemoteRuntimeTransport } from '#shared/remote-runtime/requests/remote-runtime-subscription-transport'
+import { sendRemoteRuntimeRequestOnSocket } from '#shared/remote-runtime/requests/remote-runtime-request-socket'
 import { defineMethod, defineStreamingMethod } from '../core'
 import { startOneLinkHostBehindCell } from '../testing/one-link-host-behind-cell'
 let mutations = 0
@@ -11,6 +11,7 @@ const refuse = defineStreamingMethod({
   name: 'test.refuse',
   permission: 'workspace',
   share: 'not-shared',
+  callers: { phone: 'refused', teammate: 'refused' },
   params: null,
   handler: async () => {
     refusals += 1
@@ -21,6 +22,7 @@ const mutate = defineMethod({
   name: 'test.mutate',
   permission: 'workspace',
   share: 'not-shared',
+  callers: { phone: 'refused', teammate: 'refused' },
   params: null,
   handler: async () => ({ count: ++mutations })
 })

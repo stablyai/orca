@@ -3,7 +3,7 @@ import type {
   GitHubPRRefreshCandidate,
   GitHubPRRefreshReason,
   PRRefreshOutcome
-} from '../../../../shared/github/pull-requests/refresh/pull-request-refresh-types'
+} from '#shared/github/pull-requests/refresh/pull-request-refresh-types'
 import {
   deliverablePRBranchOutcome,
   type PRBranchReadResult,
@@ -13,7 +13,7 @@ import type { PRRefreshEventPublisher } from './pr-refresh-event-publisher'
 import type { PRRefreshQueue } from './pr-refresh-queue'
 import type { PRRefreshQueueScheduler } from './pr-refresh-queue-scheduler'
 
-export type LocalPRReadDelivery = {
+type LocalPRReadDelivery = {
   key: string
   candidate: GitHubPRRefreshCandidate
   aliases: GitHubPRRefreshAlias[]

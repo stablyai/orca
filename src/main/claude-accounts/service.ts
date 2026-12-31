@@ -1,3 +1,4 @@
+import { prefetchDefaultLogin, type ListingRouter } from './selection/claude-listing-logins'
 import type {
   ClaudeAccountSignIn,
   ClaudeRateLimitAccountsState,
@@ -65,9 +66,10 @@ export class ClaudeAccountService {
     private readonly rateLimits: ClaudeAccountUsage,
     private readonly runtimeAuth: ClaudeAccountRuntime &
       Pick<ClaudeRuntimeAuthService, 'getRuntimeConfigDir'> & {
-        router: Pick<ClaudeRuntimeAuthService['router'], 'userHome' | 'systemDefaultLoginAsync'>
+        router: ListingRouter
       },
-    private readonly runLoginCommand = runClaudeCommandProcess
+    private readonly runLoginCommand = runClaudeCommandProcess,
+    private readonly resolveBaseEnvironment?: () => Promise<Record<string, string>>
   ) {
     this.mutations = new HostAccountMutationQueue('claude', store, (id) =>
       runtimeAuth.router.coveredBySystemDefault(id)
@@ -92,6 +94,7 @@ export class ClaudeAccountService {
     const { httpProxyUrl, httpProxyBypassRules } = this.store.getSettings()
     return this.runLoginCommand(args, config, timeoutMs, {
       ...options,
+      resolveBaseEnvironment: this.resolveBaseEnvironment,
       networkProxySettings: { httpProxyUrl, httpProxyBypassRules }
     })
   }
@@ -100,20 +103,21 @@ export class ClaudeAccountService {
     return this.selection.list(mode)
   }
 
-  /** `listAccounts` after reading, off main's thread, the state files it reads for each host
-   *  account and System default: they share readClaudeFolderLogin's per-file cache, so its sync
-   *  reads only stat them. A file it reads that this misses is still read, synchronously. */
   async listAccountsAsync(): Promise<ClaudeRateLimitAccountsState> {
     const { router } = this.runtimeAuth
+    const accounts = this.store.getSettings().claudeManagedAccounts
+    if (!accounts.length) {
+      const prefetched = await prefetchDefaultLogin(router)
+      return this.withSystemDefaultSignInStatus(this.selection.list(undefined, prefetched))
+    }
+    // Warm the cache, but recheck managed logins before selection can persist metadata.
     await Promise.allSettled([
-      ...this.store
-        .getSettings()
-        .claudeManagedAccounts.filter((account) => account.managedAuthRuntime !== 'wsl')
-        .map(async (account) =>
-          readClaudeFolderLoginAsync(
-            await claudeStateFileAsync(router.accountHome(account.id), router.userHome)
-          )
-        ),
+      ...accounts
+        .filter((account) => account.managedAuthRuntime !== 'wsl')
+        .map(async ({ id }) => {
+          const file = await claudeStateFileAsync(router.accountHome(id), router.userHome)
+          return readClaudeFolderLoginAsync(file)
+        }),
       router.systemDefaultLoginAsync()
     ])
     return this.withSystemDefaultSignInStatus(this.selection.list())

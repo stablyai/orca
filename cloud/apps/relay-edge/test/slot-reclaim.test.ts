@@ -2,7 +2,6 @@
 // HostRelay and SpliceRelay objects over fake sockets; workerd is covered by test/slots-workerd.ts.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { RelayCredentialStore, hashCredential } from '../../relay/src/credentials/credential-store'
-import type { ObjectStore } from '../src/object-store'
 import { EDGE_URL, fakeObjectState, stubObjectGlobals } from './director-fixture'
 
 vi.mock('cloudflare:workers', () => ({
@@ -41,13 +40,16 @@ function spliceObject(env: Record<string, unknown>) {
       sockets.push(ws)
     },
     getTags: (ws: Socket) => ws.tags,
-    getWebSockets: (tag?: string) => sockets.filter((ws) => tag === undefined || ws.tags.includes(tag))
+    getWebSockets: (tag?: string) =>
+      sockets.filter((ws) => tag === undefined || ws.tags.includes(tag))
   }
   const start = () => new SpliceRelay(state as never, env as never)
   return { sockets, start, object: start() }
 }
 
-async function fullHost(vars: Record<string, string> = { SLOT_RECLAIM_SILENT_MS: String(SILENT_MS) }) {
+async function fullHost(
+  vars: Record<string, string> = { SLOT_RECLAIM_SILENT_MS: String(SILENT_MS) }
+) {
   const h = setup()
   const metrics: Metric[] = []
   const splices = new Map<string, ReturnType<typeof spliceObject>>()
@@ -63,12 +65,23 @@ async function fullHost(vars: Record<string, string> = { SLOT_RECLAIM_SILENT_MS:
       }
     }
   })
-  const { assignmentEpoch } = (await h.relay.directorAssign({ userId: USER, relayHostId: h.key.relayHostId, cellUrl: EDGE_URL })) as { assignmentEpoch: number }
+  const { assignmentEpoch } = (await h.relay.directorAssign({
+    userId: USER,
+    relayHostId: h.key.relayHostId,
+    cellUrl: EDGE_URL
+  })) as { assignmentEpoch: number }
   const control = await h.activate(assignmentEpoch)
-  const { database } = Reflect.get(h.relay, 'store') as ObjectStore
+  const { database } = h.relay['database'].store
   const credentials = new RelayCredentialStore(database)
   const pair = async (device: string) => {
-    await credentials.recordDirectAuthorization({ userId: USER, relayHostId: h.key.relayHostId, relayDeviceId: device, directAuthId: `direct-${device}`, owningControlGeneration: 1, deadline: Date.now() + MINUTE })
+    await credentials.recordDirectAuthorization({
+      userId: USER,
+      relayHostId: h.key.relayHostId,
+      relayDeviceId: device,
+      directAuthId: `direct-${device}`,
+      owningControlGeneration: 1,
+      deadline: Date.now() + MINUTE
+    })
     await credentials.installCredential({
       userId: USER,
       relayHostId: h.key.relayHostId,
@@ -87,17 +100,34 @@ async function fullHost(vars: Record<string, string> = { SLOT_RECLAIM_SILENT_MS:
     splices.set(name, splices.get(name) ?? spliceObject(h.env))
     const object = () => splices.get(name)!
     const upgrade = (kind: string) =>
-      object().object.fetch(new Request('https://edge.internal/', { headers: { 'x-edge-kind': kind, 'x-edge-conn-id': connId, 'x-edge-place': `AS/${kind}` } }))
+      object().object.fetch(
+        new Request('https://edge.internal/', {
+          headers: { 'x-edge-kind': kind, 'x-edge-conn-id': connId, 'x-edge-place': `AS/${kind}` }
+        })
+      )
     await upgrade('phone')
     const phone = object().sockets.at(-1)!
-    await object().object.webSocketMessage(phone as never, JSON.stringify({ type: 'relay-auth', v: 1, mode: 'connect', credential: token }))
-    const open = control.sent.findLast((frame) => frame.type === 'conn-open' && frame.connId === connId)
+    await object().object.webSocketMessage(
+      phone as never,
+      JSON.stringify({ type: 'relay-auth', v: 1, mode: 'connect', credential: token })
+    )
+    const open = control.sent.findLast(
+      (frame) => frame.type === 'conn-open' && frame.connId === connId
+    )
     const attach = async () => {
       await upgrade('data')
       const data = object().sockets.at(-1)!
       if (open) {
-        const session = (await Reflect.get(h.relay, 'readSession').call(h.relay)) as { generation: number }
-        await object().object.webSocketMessage(data as never, JSON.stringify({ type: 'host-data-auth', v: 1, connTicket: open.connTicket, generation: session.generation }))
+        const session = (await h.relay['session'].read())!
+        await object().object.webSocketMessage(
+          data as never,
+          JSON.stringify({
+            type: 'host-data-auth',
+            v: 1,
+            connTicket: open.connTicket,
+            generation: session.generation
+          })
+        )
       }
       return data
     }
@@ -114,8 +144,22 @@ async function fullHost(vars: Record<string, string> = { SLOT_RECLAIM_SILENT_MS:
     }
   }
   const resume = (device: string) => dial(resumeToken(device))
-  const conns = () => Reflect.get(h.relay, 'conns').call(h.relay) as Promise<Record<string, unknown>>
-  return { ...h, control, assignmentEpoch, credentials, database, metrics, pair, dial, resume, conns, useStub: (next: typeof stub) => { stub = next } }
+  const conns = () => h.relay['connections'].read()
+  return {
+    ...h,
+    control,
+    assignmentEpoch,
+    credentials,
+    database,
+    metrics,
+    pair,
+    dial,
+    resume,
+    conns,
+    useStub: (next: typeof stub) => {
+      stub = next
+    }
+  }
 }
 
 type Host = Awaited<ReturnType<typeof fullHost>>
@@ -125,7 +169,9 @@ async function fill(host: Host, mine = 1) {
   await host.pair('a')
   await host.pair('b')
   const slots: Awaited<ReturnType<Host['resume']>>[] = []
-  for (let i = 0; i < 32; i++) { slots.push(await host.resume(i < mine ? 'a' : 'b')) }
+  for (let i = 0; i < 32; i++) {
+    slots.push(await host.resume(i < mine ? 'a' : 'b'))
+  }
   expect(slots.map((slot) => slot.code)).toEqual(Array(32).fill('admitted'))
   return slots
 }
@@ -152,7 +198,9 @@ async function rebind(host: Host, from = host.control): Promise<Socket> {
 }
 function gate() {
   let open = () => {}
-  const passed = new Promise<void>((resolve) => { open = resolve })
+  const passed = new Promise<void>((resolve) => {
+    open = resolve
+  })
   return { open: () => open(), passed }
 }
 
@@ -168,7 +216,6 @@ afterEach(() => {
 })
 
 describe('a full host', () => {
-
   it('never takes a slot from another device, however silent', async () => {
     const host = await fullHost()
     const slots = await fill(host)
@@ -200,7 +247,9 @@ describe('a full host', () => {
     await fill(host)
     elapse(SILENT_MS)
     let answer = () => {}
-    const held = new Promise<void>((resolve) => { answer = resolve })
+    const held = new Promise<void>((resolve) => {
+      answer = resolve
+    })
     host.useStub((object) => ({
       isAlive: (id: string, detail?: boolean) => object.isAlive(id, detail),
       closeIfSilent: async (id: string, ms: number) => {
@@ -220,7 +269,10 @@ describe('a full host', () => {
   it('refuses an invite, which proves no device, even for the same device id', async () => {
     const host = await fullHost()
     const [mine] = await fill(host)
-    const { inviteToken } = await host.credentials.createInvite({ userId: USER, relayHostId: host.key.relayHostId }, 'a')
+    const { inviteToken } = await host.credentials.createInvite(
+      { userId: USER, relayHostId: host.key.relayHostId },
+      'a'
+    )
     elapse(SILENT_MS)
     expect((await host.dial(inviteToken)).code).toBe(4429)
     expect(mine.phone.closed).toBeNull()
@@ -234,12 +286,16 @@ describe('pruning a full host', () => {
     const slots = await fill(host)
     slots[1].object().object.closeSplice(slots[1].connId, 4408, '')
     let release = () => {}
-    const held = new Promise<void>((resolve) => { release = resolve })
+    const held = new Promise<void>((resolve) => {
+      release = resolve
+    })
     let calls = 0
     host.useStub((object) => ({
       isAlive: async (id: string, detail?: boolean) => {
         const answer = await object.isAlive(id, detail)
-        if (calls++ < 32) { await held }
+        if (calls++ < 32) {
+          await held
+        }
         return answer
       }
     }))
@@ -256,12 +312,15 @@ describe('pruning a full host', () => {
 })
 
 describe('a control that changes during the calls', () => {
-
-  it('keeps a phone admitted while the old control\'s waiting phones are closed', async () => {
+  it("keeps a phone admitted while the old control's waiting phones are closed", async () => {
     const host = await fullHost({})
     await host.pair('a')
     const send = host.control.send.bind(host.control)
-    host.control.send = (text) => { if (!text.includes('conn-open')) { send(text) } }
+    host.control.send = (text) => {
+      if (!text.includes('conn-open')) {
+        send(text)
+      }
+    }
     const waiting = await host.resume('a')
     const { open, passed } = gate()
     host.useStub((object) => ({

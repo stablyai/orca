@@ -1,7 +1,7 @@
 import React from 'react'
 import { useTranslate } from '@/i18n/use-translate'
-import { MAIN_WINDOW_KEY } from '../../../../shared/window-ownership/window-claims'
-import type { WindowMoveDestination } from '../../../../shared/window-ownership/window-ownership-contracts'
+import { MAIN_WINDOW_KEY } from '#shared/window-ownership/window-claims'
+import type { WindowMoveDestination } from '#shared/window-ownership/window-ownership-contracts'
 
 /** Renders a Move to Window label within `max-w-52`, shortening only names so `and N more` never clips. */
 export function WindowDestinationLabel({

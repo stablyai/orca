@@ -1,5 +1,4 @@
 import { webContents } from 'electron'
-// oxlint-disable-next-line import/no-cycle -- browser subsystem singleton hub (browserManager); breaking it needs DI and test-mock updates, left for a human
 import { browserManager } from './manager/browser-manager'
 import { onWorkspaceDocGuestRegistered } from '../document-preview/doc-preview-guest-policy'
 
@@ -125,9 +124,7 @@ export function waitForWorktreeTabRegistration(
   })
 }
 
-export function waitForAnyTabRegistration(
-  timeoutMs = DEFAULT_TAB_REGISTRATION_TIMEOUT_MS
-): Promise<void> {
+function waitForAnyTabRegistration(timeoutMs = DEFAULT_TAB_REGISTRATION_TIMEOUT_MS): Promise<void> {
   for (const webContentsId of browserManager.getWebContentsIdByTabId().values()) {
     if (isLiveBrowserWebContentsId(webContentsId)) {
       return Promise.resolve()

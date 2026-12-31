@@ -1,8 +1,7 @@
 import { AlertCircle } from 'lucide-react'
 import { Badge } from '../ui/badge'
 import { Button } from '../ui/button'
-import { formatUsageCost } from './usage-overview-model'
-import { formatTokens } from './usage-formatters'
+import { formatCost, formatTokens } from './usage-formatters'
 import type {
   UsageHeatmapDay,
   UsageOverviewDailyPoint,
@@ -299,7 +298,7 @@ export function ProviderUsageRow({
           })}
         </span>
         <span>{providerSessionsSummary(provider, t, intlLocale)}</span>
-        <span>{formatUsageCost(provider.estimatedCostUsd)}</span>
+        <span>{formatCost(provider.estimatedCostUsd, intlLocale)}</span>
       </div>
       <div className="mt-3 h-1.5 overflow-hidden rounded-full bg-muted">
         <div

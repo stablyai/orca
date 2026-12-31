@@ -7,7 +7,7 @@ import { translate } from '@/i18n/i18n'
 import { useAppStore } from '@/store'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-record-fields'
-import type { WslMoveOrchestratorUserAction } from '../../../../shared/wsl-move/wsl-move-orchestrator-types'
+import type { WslMoveOrchestratorUserAction } from '#shared/wsl-move/wsl-move-orchestrator-types'
 import {
   wslBridgeChoiceRecorded,
   wslBridgeDistroProjects,
@@ -17,9 +17,12 @@ import {
 } from './wsl-bridge-move-prompt-eligibility'
 import { useWslBridgeOpenedDistros } from './wsl-bridge-opened-distros'
 import { useWslMoveOrchestratorStatus } from './wsl-move-orchestrator-status'
+import { useWslMoveGitDistros } from './use-wsl-move-git-distros'
 import { useWslMoveProjectDrives } from './use-wsl-move-project-drives'
 import { useHoldWslSidebarAsk } from './wsl-sidebar-ask-order'
 import { SidebarNoticeCard } from '../sidebar/SidebarNoticeCard'
+import { useWslBridgeCardHostSetup } from './wsl-bridge-host-setup'
+import { wslBridgeRemovalMoveStep, wslBridgeRemovalWhy } from './wsl-bridge-removal-copy'
 import { moveWslBridgeDistro } from './wsl-bridge-move-distro'
 
 const EMPTY_LEGACY_IDS: readonly string[] = []
@@ -55,13 +58,13 @@ export function WslBridgeMovePromptCard({
   prompt: WslBridgeMovePrompt
 }): React.JSX.Element {
   const t = useTranslate()
-  const [busy, setBusy] = useState(false)
+  const { distro, projects, askedBefore } = prompt
+  const bridgeOffline = useAppStoreKey('wslBridgeOffline')
+  const { busy, progress } = useWslBridgeCardHostSetup(distro)
   // Setting up a host can take a while: keep the slot so the card isn't swapped out mid-click.
   useHoldWslSidebarAsk('wsl-move', busy)
-  const { distro, projects } = prompt
   const move = (): void => {
-    setBusy(true)
-    void moveWslBridgeDistro(distro).finally(() => setBusy(false))
+    void moveWslBridgeDistro(distro)
   }
   return (
     <SidebarNoticeCard
@@ -82,7 +85,9 @@ export function WslBridgeMovePromptCard({
             })}
       </p>
       <p className="text-xs leading-snug text-muted-foreground">
-        {t('wslMove.bridgePrompt.why', 'Git and terminals get faster and more reliable.')}
+        {askedBefore
+          ? `${wslBridgeRemovalWhy(bridgeOffline, t)} ${wslBridgeRemovalMoveStep(prompt, t)}`
+          : t('wslMove.bridgePrompt.why', 'Git and terminals get faster and more reliable.')}
       </p>
       <p className="text-xs leading-snug text-muted-foreground">
         {t(
@@ -90,6 +95,11 @@ export function WslBridgeMovePromptCard({
           "Projects with running work can't move until it ends. Orca won't stop it for you."
         )}
       </p>
+      {progress ? (
+        <p className="text-xs leading-snug text-muted-foreground" aria-live="polite">
+          {progress}
+        </p>
+      ) : null}
       <div className="flex flex-wrap gap-1.5">
         <Button type="button" size="xs" onClick={move} disabled={busy}>
           {busy
@@ -147,6 +157,7 @@ export function useWslBridgeMovePrompts(enabled: boolean): WslBridgeMovePrompt[]
     asksDrives ? repos : NO_REPOS,
     asksDrives ? folders : null
   )
+  const gitDistros = useWslMoveGitDistros(asksDrives ? repos : NO_REPOS)
   return useMemo(
     () =>
       wslBridgeMovePrompts({
@@ -159,7 +170,8 @@ export function useWslBridgeMovePrompts(enabled: boolean): WslBridgeMovePrompt[]
         hostStatuses: Object.values(statuses),
         openedDistros: opened,
         now: Math.max(mountedAt, openedAt),
-        mappedDrives
+        mappedDrives,
+        gitDistros
       }),
     [
       enabled,
@@ -172,7 +184,8 @@ export function useWslBridgeMovePrompts(enabled: boolean): WslBridgeMovePrompt[]
       opened,
       mountedAt,
       openedAt,
-      mappedDrives
+      mappedDrives,
+      gitDistros
     ]
   )
 }

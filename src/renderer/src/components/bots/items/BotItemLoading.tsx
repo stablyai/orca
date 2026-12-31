@@ -8,7 +8,7 @@ import {
   BOT_ITEM_RAIL_OVER,
   BOT_ITEM_RAIL_ROW,
   BOT_ITEM_RAIL_UNDER
-} from './bot-item-activity-rail'
+} from './activity/bot-item-activity-rail'
 
 const BAR =
   'block max-w-full animate-pulse rounded bg-muted-foreground/15 motion-reduce:animate-none'
@@ -45,7 +45,7 @@ function CardBars({ name, lines }: { name: string; lines: readonly string[] }): 
     <div className={cn(BOT_ITEM_RAIL_OVER, BOT_ITEM_RAIL_UNDER)}>
       <div className={cn('relative my-1.5', BOT_ITEM_RAIL_CARD)}>
         <div className="rounded-[12px] bg-foreground/[0.032] px-4 py-3.5 inset-ring inset-ring-foreground/[0.045]">
-          <div className="mb-1 flex h-5 items-center gap-2">
+          <div className="mb-2.5 flex h-5 items-center gap-2">
             <span className={cn(BAR, 'size-5 shrink-0')} />
             <span className={cn(BAR, 'h-2.5', name)} />
             <span className={cn(BAR, 'ml-auto h-2 w-11 shrink-0')} />
@@ -104,7 +104,7 @@ export function BotItemLoading(): React.JSX.Element {
           </div>
         </div>
         <div className="flex flex-1 flex-col gap-4 px-3.5 pt-2 pb-2">
-          <dl className="grid grid-cols-[84px_minmax(0,1fr)] items-start gap-x-2 gap-y-1 text-xs @max-[284px]:grid-cols-[72px_minmax(0,1fr)]">
+          <dl className="grid grid-cols-[minmax(84px,min-content)_minmax(0,1fr)] items-start gap-x-2 gap-y-1 text-xs @max-[284px]:grid-cols-[minmax(72px,min-content)_minmax(0,1fr)]">
             <dt className="leading-6 text-muted-foreground">
               {t('bots.items.field.chat', 'Chat')}
             </dt>

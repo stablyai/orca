@@ -1,11 +1,12 @@
 import type React from 'react'
 import type { AppState } from '@/store/types'
-import { getDefaultSettings } from '../../../../shared/orca-profiles/constants'
+import { getDefaultSettings } from '#shared/orca-profiles/constants'
 import { defineFixture } from '../../component-fixtures/component-fixture'
-import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folder-workspace-types'
-import type { PublicKnownRuntimeEnvironment } from '../../../../shared/remote-runtime/host-catalog/runtime-environments'
-import type { Repo } from '../../../../shared/repository/repo-types'
-import type { WslMovePreview } from '../../../../shared/wsl-move/wsl-move-driver-types'
+import type { FolderWorkspace } from '#shared/folder-workspaces/folder-workspace-types'
+import type { PublicKnownRuntimeEnvironment } from '#shared/remote-runtime/host-catalog/runtime-environments'
+import type { Repo } from '#shared/repository/repo-types'
+import type { WslMovePreview } from '#shared/wsl-move/wsl-move-driver-types'
+import type { WslMoveBlockerView } from './WslMoveBlockerList'
 import { WslMovePreviewBody, wslMoveNotMovingLines } from './WslMovePreviewBody'
 
 const LONG_PATH =
@@ -44,7 +45,10 @@ const PREVIEW_LEAVING_TWO: WslMovePreview = {
 
 export const longPathRefusal = defineFixture({
   width: DIALOG_CONTENT_WIDTH,
-  store: { settings: { ...getDefaultSettings('/tmp'), uiLanguage: 'en' } },
+  store: {
+    settings: { ...getDefaultSettings('/tmp'), uiLanguage: 'en' },
+    wslBridgeOffline: true
+  },
   render: () => (
     <WslMovePreviewBody
       distro="Ubuntu"
@@ -117,10 +121,43 @@ const PreviewLeavingProjects = ({ preview }: { preview: WslMovePreview }): React
   />
 )
 
+export const tooMuchForOneMove = defineFixture({
+  width: DIALOG_CONTENT_WIDTH,
+  store: LEFT_OUT_STORE,
+  render: () => (
+    <WslMovePreviewBody
+      distro="Ubuntu"
+      rows={['billing', 'storefront', 'docs'].map((id) => ({ kind: 'repo', id, name: id }))}
+      selected={['billing', 'storefront'].map((id) => ({ kind: 'repo', id }))}
+      tooMuchForOneMove
+      counts={{ projects: 2, workspaces: 14, terminals: 9, chats: 3 }}
+      preview={{ ...PREVIEW_LEAVING_TWO, repoIds: ['billing', 'storefront'], refused: [] }}
+      notMoving={[]}
+      notMovingRefused={false}
+      blockers={[]}
+      onToggle={() => undefined}
+      onSkip={() => undefined}
+      onRecheck={() => undefined}
+      onStart={() => undefined}
+      onClose={() => undefined}
+    />
+  )
+})
+
 export const projectsLeftForSavedState = defineFixture({
   width: DIALOG_CONTENT_WIDTH,
   store: LEFT_OUT_STORE,
   render: () => <PreviewLeavingProjects preview={PREVIEW_LEAVING_TWO} />
+})
+
+export const relayedPhonesLoseProjects = defineFixture({
+  width: DIALOG_CONTENT_WIDTH,
+  store: LEFT_OUT_STORE,
+  render: () => (
+    <PreviewLeavingProjects
+      preview={{ ...PREVIEW_LEAVING_TWO, refused: [], relayedPhonesLoseProjects: true }}
+    />
+  )
 })
 
 const PREVIEW_WITH_OUTSIDE_FOLDERS: WslMovePreview = {
@@ -149,4 +186,113 @@ export const projectsWithOutsideFolders = defineFixture({
   width: DIALOG_CONTENT_WIDTH,
   store: LEFT_OUT_STORE,
   render: () => <PreviewLeavingProjects preview={PREVIEW_WITH_OUTSIDE_FOLDERS} />
+})
+
+export const projectWithWorktreesOnDrive = defineFixture({
+  width: DIALOG_CONTENT_WIDTH,
+  store: LEFT_OUT_STORE,
+  render: () => (
+    <PreviewLeavingProjects
+      preview={{
+        ...PREVIEW_WITH_OUTSIDE_FOLDERS,
+        refused: [
+          {
+            kind: 'repo',
+            id: 'docs',
+            reason: 'mixed-locations',
+            outsideFolders: {
+              folders: ['login', 'search', 'billing', 'emails', 'imports'].map(
+                (name) => `C:\\work\\docs-${name}`
+              )
+            },
+            hostPath: '/home/dev/docs'
+          }
+        ]
+      }}
+    />
+  )
+})
+
+const WORK_IN_THE_WAY: WslMoveBlockerView[] = [
+  {
+    blocker: {
+      kind: 'process-running',
+      ids: ['tab-1:leaf-1'],
+      actions: ['end', 'skip-project']
+    },
+    projects: [{ kind: 'repo', id: 'billing', name: 'billing' }]
+  },
+  {
+    blocker: {
+      kind: 'agent-working',
+      ids: ['chat-1'],
+      actions: ['wait', 'end', 'skip-project'],
+      chats: [{ sessionId: 'chat-1', workspaceId: 'billing', title: 'Fix the invoice export' }]
+    },
+    projects: [{ kind: 'repo', id: 'storefront', name: 'storefront' }]
+  },
+  {
+    blocker: {
+      kind: 'unverifiable',
+      ids: ['tab-2:leaf-1', 'pty:billing@@1'],
+      actions: ['wait', 'skip-project'],
+      causes: { 'tab-2:leaf-1': 'no_shell', 'pty:billing@@1': 'no_pane' }
+    },
+    projects: []
+  }
+]
+
+export const workInTheWay = defineFixture({
+  width: DIALOG_CONTENT_WIDTH,
+  store: LEFT_OUT_STORE,
+  render: () => (
+    <WslMovePreviewBody
+      distro="Ubuntu"
+      rows={[
+        { kind: 'repo', id: 'billing', name: 'billing' },
+        { kind: 'repo', id: 'storefront', name: 'storefront' }
+      ]}
+      selected={[
+        { kind: 'repo', id: 'billing' },
+        { kind: 'repo', id: 'storefront' }
+      ]}
+      counts={{ projects: 2, workspaces: 2, terminals: 3, chats: 1 }}
+      preview={{
+        ...PREVIEW_LEAVING_TWO,
+        refused: [],
+        blockers: WORK_IN_THE_WAY.map(({ blocker }) => blocker),
+        usableUntilRestart: true
+      }}
+      notMoving={[]}
+      notMovingRefused={false}
+      blockers={WORK_IN_THE_WAY}
+      onToggle={() => undefined}
+      onSkip={() => undefined}
+      onRecheck={() => undefined}
+      onStart={() => undefined}
+      onClose={() => undefined}
+    />
+  )
+})
+
+export const failedCheck = defineFixture({
+  width: DIALOG_CONTENT_WIDTH,
+  store: LEFT_OUT_STORE,
+  render: () => (
+    <WslMovePreviewBody
+      distro="Ubuntu"
+      rows={[{ kind: 'repo', id: 'billing', name: 'billing' }]}
+      selected={[{ kind: 'repo', id: 'billing' }]}
+      counts={null}
+      preview={{ outcome: 'refused', code: 'wsl_move_unavailable', detail: 'preview-failed' }}
+      notMoving={[]}
+      notMovingRefused={false}
+      blockers={[]}
+      onToggle={() => undefined}
+      onSkip={() => undefined}
+      onRecheck={() => undefined}
+      onStart={() => undefined}
+      onClose={() => undefined}
+    />
+  )
 })

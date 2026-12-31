@@ -47,7 +47,7 @@ export function relayWorkerMail(
     onInserted?: (sequence: number) => void
   }
 ): true {
-  db.enqueueFederationRelay({
+  db.relayQueue.enqueueFederationRelay({
     dispatchId: attachment.dispatch_id,
     direction: 'to_home',
     kind: 'escalation',

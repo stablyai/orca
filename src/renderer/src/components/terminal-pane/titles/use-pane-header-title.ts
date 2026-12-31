@@ -13,17 +13,18 @@ import {
 import { readAgentAttentionUnreadReason } from '@/attention/agent-attention-contract'
 import type { AgentDotState } from '@/components/agent/status/AgentStateDot'
 import { terminalTabActivityToAgentDotState } from '@/components/tab-bar/terminal-tabs/terminal-tab-activity-status'
-import { agentRowDisplayDotState } from '../../../../../shared/agent-row-dot-state'
+import { agentRowDisplayDotState } from '#shared/agent-row-dot-state'
 import { resolveRowProgramStatus } from '@/lib/program-status/agent-row-presentation'
-import { isProgramStatusRow } from '../../../../../shared/program-status/program-status-row'
-import { makePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
+import { isProgramStatusRow } from '#shared/program-status/program-status-row'
+import { makePaneKey } from '#shared/workspace-layout/stable-pane-id'
 import {
   resolvePaneHeaderTitle,
   type PaneHeaderTitleResult
-} from '../../../../../shared/agent-status/presentation/pane-header-title'
-import { generatedTitleReplacesExisting } from '../../../../../shared/agent-status/presentation/agent-generated-tab-title-rules'
-import type { AgentType } from '../../../../../shared/agent-status/contracts/agent-status-types'
-import type { AiVaultSessionTitle } from '../../../../../shared/ai-vault/contracts/ai-vault-session-title'
+} from '#shared/agent-status/presentation/pane-header-title'
+import { generatedTitleReplacesExisting } from '#shared/agent-status/presentation/agent-generated-tab-title-rules'
+import type { AgentType } from '#shared/agent-status/contracts/agent-status-types'
+import type { AiVaultSessionTitle } from '#shared/ai-vault/contracts/ai-vault-session-title'
+import { subscribeToNothing } from '#shared/collections/subscribe-to-nothing'
 
 /** Title inputs every pane of one tab shares; read once per tab, not once per pane. */
 export type PaneHeaderTabSources = {
@@ -34,7 +35,7 @@ export type PaneHeaderTabSources = {
   leafAgentTypes: Readonly<Record<string, AgentType | undefined>>
 }
 
-export type PaneHeaderTitleView = PaneHeaderTitleResult & {
+type PaneHeaderTitleView = PaneHeaderTitleResult & {
   agentType: AgentType | null
   isProgramStatus: boolean
   /** Null while idle: the header shows a glyph only for live or settled agent states. */
@@ -44,8 +45,6 @@ export type PaneHeaderTitleView = PaneHeaderTitleResult & {
 }
 
 type StickyConversation = { identity: string | null; name: string | null }
-
-const subscribeNothing = (): (() => void) => () => {}
 
 function samePaneHeaderTitle(a: PaneHeaderTitleResult, b: PaneHeaderTitleResult): boolean {
   return a.title === b.title && a.subLabel === b.subLabel && a.source === b.source
@@ -117,7 +116,7 @@ export function usePaneHeaderTitle({
   const liveTitles = getAppLiveTabTitleStore()
   const subscribe = useCallback(
     (listener: () => void) =>
-      liveTitles ? liveTitles.paneTitles.subscribeKey(tabId, listener) : subscribeNothing(),
+      liveTitles ? liveTitles.paneTitles.subscribeKey(tabId, listener) : subscribeToNothing(),
     [liveTitles, tabId]
   )
   // The live pane-title key also fires when the baseline record changes, so one subscription covers both.

@@ -50,6 +50,7 @@ import {
 } from '#shared/execution-host/execution-host'
 import {
   type ScopedWorktreeReads,
+  lineageConnectedRepos,
   resolveScopedWorktreeIdRow
 } from './scoped-worktree-row-resolution'
 import type { Repo } from '#shared/repository/repo-types'
@@ -64,7 +65,7 @@ import { resolveWorktreeMetaOwner } from '../../../persistence/host-qualified-wo
 import { resolvedWorktreeRow, resolvedWorktreeForHost } from './resolved-worktree-row'
 
 const RESOLVED_WORKTREE_CACHE_TTL_MS = 1000
-export type ResolvedWorktreeCatalogHost = {
+type ResolvedWorktreeCatalogHost = {
   getStore(): RuntimeStore | null
   requireStore(): RuntimeStore
 }
@@ -93,13 +94,27 @@ export class ResolvedWorktreeCatalog {
     )
   }
 
-  async compute(): Promise<ResolvedWorktreeSnapshot> {
+  /** Scans only `repo` and the repos its lineage reaches, never joining or replacing the fleet snapshot. */
+  async listForRepo(repo: Repo): Promise<ResolvedWorktree[]> {
+    if (!this.store || this.isFresh()) {
+      return (await this.snapshot()).worktrees
+    }
+    const scoped = lineageConnectedRepos(this.store, repo)
+    const { worktrees } = await this.compute(scoped)
+    // A parent set during the scan can live in a repo it left out; list again with that repo.
+    const scannedIds = new Set(scoped.map(({ id }) => id))
+    const complete = lineageConnectedRepos(this.store, repo).every(({ id }) => scannedIds.has(id))
+    return complete ? worktrees : this.listForRepo(repo)
+  }
+
+  async compute(scopedRepos?: readonly Repo[]): Promise<ResolvedWorktreeSnapshot> {
     if (!this.store) {
       return { worktrees: [], platformByRepoId: new Map() }
     }
     const metaById = this.store.getAllWorktreeMeta() ?? {}
-    const repos = this.store.getRepos()
-    const repoOwners = createRepoRowExecutionHostLookup(repos)
+    const repos = scopedRepos ?? this.store.getRepos()
+    // Owner counts are fleet-wide even for a scoped scan, so rows keep the same ids.
+    const repoOwners = createRepoRowExecutionHostLookup(this.store.getRepos())
     const projectRuntimeByRepoId = resolveLocalProjectRuntimesForRepos(
       this.host.requireStore(),
       repos
@@ -122,9 +137,18 @@ export class ResolvedWorktreeCatalog {
     this.rowMemo.retainRepos(
       new Set(this.host.requireStore().getRepos().map(worktreeRowMemoRepoKey))
     )
-    const lineageById = this.store?.getAllWorktreeLineage?.() ?? {}
+    const lineageById = this.store.getAllWorktreeLineage()
     const worktrees = projectResolvedWorktreeLineage(perRepoWorktrees.flat(), lineageById)
     return { worktrees, platformByRepoId }
+  }
+
+  /** Counts every change to the listed workspaces; a snapshot whose scan it moved past may be stale. */
+  revision(): number {
+    return this.cache.generation + getWorktreeScanMutationRevision()
+  }
+
+  isCurrent(): boolean {
+    return this.cache.isCurrent(getWorktreeScanMutationRevision())
   }
 
   /** A warm fleet snapshot already answers any selector for free, so scoped scanning must yield to it. */
@@ -303,5 +327,15 @@ export class ResolvedWorktreeCatalog {
    *  that host's metadata. Null when no repo is registered on that host. */
   forHost(worktreeId: string, hostId: ExecutionHostId): ResolvedWorktree | null {
     return this.store ? resolvedWorktreeForHost(this.store, worktreeId, hostId) : null
+  }
+
+  /** The saved row of a workspace only this computer can own, read without Git; null while it is being created. */
+  savedLocal(worktreeId: string): ResolvedWorktree | null {
+    const owner = this.store && resolveWorktreeMetaOwner(this.store, worktreeId)
+    const row =
+      owner?.hostId === LOCAL_EXECUTION_HOST_ID
+        ? this.forHost(worktreeId, LOCAL_EXECUTION_HOST_ID)
+        : null
+    return row && withoutInFlightWorktreeCreates(row.repoId, [row]).length > 0 ? row : null
   }
 }

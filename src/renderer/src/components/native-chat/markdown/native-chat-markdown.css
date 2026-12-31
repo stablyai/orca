@@ -27,6 +27,17 @@
   font-size: 1.0714285714em;
 }
 
+/* Agents structure a subagent's prompt with headings; at document size they shout over the chat. */
+.native-chat-markdown.native-chat-subagent-prompt :is(h1, h2, h3, h4, h5, h6) {
+  margin-block: calc(var(--spacing) * 3) var(--spacing);
+  font-size: inherit;
+  line-height: inherit;
+}
+
+.native-chat-markdown.native-chat-subagent-prompt > :first-child {
+  margin-top: 0;
+}
+
 /* A step under body text; em follows Text size the way headings do. */
 .native-chat-markdown table {
   font-size: 0.9285714286em;
@@ -83,6 +94,11 @@
   border-radius: var(--radius);
   background: var(--chat-code-surface);
   color: var(--chat-code-foreground);
+}
+
+/* Match diff line spacing in fenced chat blocks without altering shared text-chat-code consumers. */
+.native-chat-markdown pre[data-native-chat-code-content] {
+  line-height: 1.625;
 }
 
 /* Dark code colors are translucent. Keep the chat canvas behind them inside a colored bubble. */

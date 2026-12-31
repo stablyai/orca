@@ -37,7 +37,7 @@ import {
 } from './keyboard/xterm-bypass-policy'
 import { useAppStore } from '@/store'
 import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
-import { keybindingMatchesAction } from '../../../../../shared/keybindings/matching'
+import { keybindingMatchesAction } from '#shared/keybindings/matching'
 import { markTerminalPinnedViewport } from '@/lib/pane-manager/terminal-scroll/terminal-scroll-intent'
 import { syncTerminalScrollIntentSoon } from '@/lib/pane-manager/terminal-scroll/terminal-scroll-intent-settle'
 
@@ -178,6 +178,10 @@ export function installTerminalPaneInputHandling(context: PaneInputContext): voi
       return false
     }
     if (shouldSuppressTerminalModifierKeyboardEvent(event)) {
+      // xterm skips updateCursorStyle when customKeyEventHandler suppresses a modifier-only keyup.
+      if (event.type === 'keyup' && !event.altKey) {
+        pane.terminal.element?.classList.remove('column-select')
+      }
       return false
     }
     const jisYenInput = resolveTerminalJisYenInput(event, {
@@ -257,5 +261,3 @@ function isOpenHarmonyDesktopUserAgent(userAgent: string): boolean {
   // Scoped to ArkWeb PC UAs, the only HarmonyOS device type whose IME commit trace (#36015) was recorded.
   return /\(PC;[^)]*\bOpenHarmony\b/i.test(userAgent)
 }
-
-export type { PaneInputContext }

@@ -1,6 +1,7 @@
-import type { GlobalSettings } from '../../../../../../shared/settings/global-settings-types'
-import type { Project, ProjectUpdateArgs } from '../../../../../../shared/project/project-types'
-import type { Repo } from '../../../../../../shared/repository/repo-types'
+import { useState } from 'react'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
+import type { Project, ProjectUpdateArgs } from '#shared/project/project-types'
+import type { Repo } from '#shared/repository/repo-types'
 import { SearchableSetting } from '../../section-layout/SearchableSetting'
 
 import { type SettingsSearchEntry, matchesSettingsSearch } from '../../search/settings-search'
@@ -11,11 +12,12 @@ import { useTranslate } from '@/i18n/use-translate'
 import { useWslMoveTargetForRepo } from '../../../wsl-move/wsl-move-entry'
 import { WslMoveRuntimeRow } from '../../../wsl-move/WslMoveRuntimeRow'
 import { WslDriveProjectGitRow } from '../../../wsl-drive-project/WslDriveProjectGitRow'
+import { WslDriveWorktreeMoveNotices } from '../../../wsl-drive-project/WslDriveWorktreeMoveNotice'
 import { WslDriveUncConversionRow } from '../../../wsl-drive-project/WslDriveUncConversionRow'
 import { useWslHostsAcceptNewWork } from '../../../../runtime/hosts/wsl/use-wsl-hosts-enabled'
-import { resolveProjectExecutionRuntime } from '../../../../../../shared/execution-host/project-execution-runtime'
-import { projectRunsWindowsGit } from '../../../../../../shared/execution-host/project-runtime-preference'
-import { isGitRepoKind } from '../../../../../../shared/repository/repo-kind'
+import { resolveProjectExecutionRuntime } from '#shared/execution-host/project-execution-runtime'
+import { projectRunsWindowsGit } from '#shared/execution-host/project-runtime-preference'
+import { isGitRepoKind } from '#shared/repository/repo-kind'
 
 type RepositoryWindowsRuntimeSectionProps = {
   repo?: Pick<Repo, 'id' | 'path' | 'connectionId' | 'executionHostId' | 'kind'>
@@ -60,6 +62,7 @@ export function RepositoryWindowsRuntimeSection({
   // The drive-path conversion ships with WSL hosts; serve-only, a live block or the setting off hide its offers, as main
   // refuses them. A project already on Git for Windows still shows that state.
   const d1cAvailable = useWslHostsAcceptNewWork()
+  const [noticeReads, setNoticeReads] = useState(0)
   if (!settings || !project || !updateProject || !isLocalWindowsProject) {
     return null
   }
@@ -68,8 +71,8 @@ export function RepositoryWindowsRuntimeSection({
     <SearchableSetting
       title={t('auto.components.settings.RepositoryPane.41ccd99b57', 'Project runtime')}
       description={t(
-        'auto.components.settings.RepositoryPane.projectRuntimeDescription',
-        'Choose whether this project runs on Windows or WSL.'
+        'settings.repository.projectRuntimeWhere',
+        'Choose where this project’s terminals and agents run.'
       )}
       keywords={searchKeywords(
         [
@@ -117,8 +120,14 @@ export function RepositoryWindowsRuntimeSection({
             availableWslDistros: wslDistros
           })}
           updateProject={updateProject}
+          onMoveResultCleared={() => setNoticeReads((reads) => reads + 1)}
         />
       ) : null}
+      <WslDriveWorktreeMoveNotices
+        key={`${project.id}:${noticeReads}`}
+        projectId={project.id}
+        runsWindowsGit={projectRunsWindowsGit(project)}
+      />
       {d1cAvailable && repo ? <WslDriveUncConversionRow repo={repo} /> : null}
     </SearchableSetting>
   )

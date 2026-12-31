@@ -1,5 +1,5 @@
 import { defineFixture } from '../../../component-fixtures/component-fixture'
-import type { WebhookCallRow } from '../../../../../shared/rpc-contract/webhooks-params'
+import type { WebhookCallRow } from '#shared/rpc-contract/webhooks-params'
 import { setWebhookHostTransportForTests } from './webhook-host-client'
 import { WebhookRecentCalls } from './WebhookRecentCalls'
 

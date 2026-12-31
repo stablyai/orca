@@ -16,8 +16,11 @@ import {
   hostGrantedEditorFields,
   resolveHostWorkspaceFile,
   type HostWorkspaceFile
-} from '../../host-files/terminal-host-workspace-file'
-import type { ExplicitFileOpenDestination, FileOpenFailure } from './terminal-file-open-failure'
+} from '@/lib/files/open/terminal-host-workspace-file'
+import type {
+  ExplicitFileOpenDestination,
+  FileOpenFailure
+} from '@/lib/files/open/terminal-file-open-failure'
 
 /** How openDetectedFilePath opens one detected path: its owner, gesture and destination. */
 export type TerminalFileOpenDeps = {
@@ -31,6 +34,8 @@ export type TerminalFileOpenDeps = {
   downloadOnly?: boolean
   /** Where a local HTML file opens, chosen from its popover; otherwise link routing decides. */
   browserDestination?: HttpLinkDestination
+  /** A local HTML link's #fragment belongs to the browser URL, never the filesystem path. */
+  htmlHash?: string
   /** The paired-server terminal that printed the link; lets its host grant a file outside workspaces. */
   terminalHandle?: string | null
   /** Original relative link text so paired servers resolve against live terminal cwd first. */
@@ -53,6 +58,8 @@ export type TerminalFileOpenDeps = {
   /** Require the file to stay inside this folder (no cross-workspace fallback, host grant, symlink escape, or directory); it still opens in worktreeId. */
   confineTo?: ConfinedFolder
   onContainmentRefused?: (reason: 'outside-worktree' | 'is-directory') => void
+  /** Runs before the host is asked, for a click outside its workspaces, which wakes nothing itself. */
+  wakeHost?: () => Promise<void>
   /** Opens the file in the window that shows deps.worktreeId instead; true when it went there. */
   openInOwnerWindow?: (open: OwnerWindowFileOpen) => boolean
 }

@@ -2,8 +2,8 @@ import type { AgentSessionStatusSummary } from '../../agent-session/agent-sessio
 import { readWholeAgentSessionFailureFact } from '../../agent-session/failures/agent-session-failure'
 import { formatUsageLimitResetClock } from '../../agent-session/failures/agent-session-usage-limit'
 import type { AgentJournalRenderItem } from '../../agent-session/journal/agent-session-journal-types'
-import type { BotChatTranslate as Translate } from '../bot-chat-tree'
-import { usageLimitStopOf } from '../bot-usage-limit-stop'
+import type { BotChatTranslate as Translate } from '../chat-tree/bot-chat-tree'
+import { usageLimitStopOf } from '../core/bot-usage-limit-stop'
 
 export function isBotGroupLimitRow({ body }: AgentJournalRenderItem): boolean {
   return (

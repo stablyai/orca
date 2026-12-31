@@ -3,18 +3,19 @@ import { acceptedAgentStatuses } from '@/store/slices/agent-status/status-owners
 import { defineFixture } from '../../../../component-fixtures/component-fixture'
 import { stubBots } from '../../../../component-fixtures/fixture-bots'
 import { publishBots } from '@/lib/bot-catalog-snapshot'
+import { saveBotPins } from '../ordering/bot-pins'
 import { publishBotGroups } from '@/lib/bot-group-catalog-snapshot'
-import type { BotGroup } from '../../../../../../shared/bots/bot-group'
+import type { BotGroup } from '#shared/bots/groups/bot-group'
 import { makeFolderWorkspace } from '@/store/folder-workspaces/folder-workspace.test-fixture'
-import type { AgentStatusEntry } from '../../../../../../shared/agent-status/contracts/agent-status-types'
-import type { Bot } from '../../../../../../shared/bot-types'
-import { mascotAvatar, type BotMascotId } from '../../../../../../shared/bot-avatar'
-import { folderWorkspaceKey } from '../../../../../../shared/workspace/identity/workspace-scope'
+import type { AgentStatusEntry } from '#shared/agent-status/contracts/agent-status-types'
+import type { Bot } from '#shared/bot-types'
+import { mascotAvatar, type BotMascotId } from '#shared/bot-avatar'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import { ConfirmationDialogProvider } from '../../../dismiss/confirmation/confirmation-dialog'
 import { SidebarBotsSection } from '../SidebarBotsSection'
-import { chatPaneKey } from '../../../../../../shared/agent-session/view/structured-agent-session-projection'
+import { chatPaneKey } from '#shared/agent-session/view/structured-agent-session-projection'
 import { setRendererUiLanguage } from '@/i18n/i18n'
-import type { SupportedUiLocale } from '../../../../../../shared/i18n/ui-locale'
+import type { SupportedUiLocale } from '#shared/i18n/ui-locale'
 
 function bot(
   id: string,
@@ -333,6 +334,31 @@ export const foldedUnreadManyNarrowHeader = defineFixture({
     )
   },
   setup: () => stubBots(MANY_BOTS)
+})
+
+/** Pins outlive a fixture, so these bots get ids no other fixture lists. */
+function stubPinnedBots(owners: readonly Bot[], pinned: readonly Bot[]) {
+  stubBots(owners.map((owner) => ({ ...owner, id: `pinned-${owner.id}` })))
+  saveBotPins(() => ({ keys: pinned.map(({ id }) => `local/pinned-${id}`), folded: false }))
+}
+
+/** Two quiet pins, in pin order, follow the bots that need you and lead the unread and working ones. */
+export const foldedPinnedHeader = defineFixture({
+  ...foldedHeader,
+  setup: () => stubPinnedBots(BOTS, [BOTS[6]!, BOTS[5]!])
+})
+
+/** The same pins with the list open, where they lead every other bot. */
+export const expandedPinned = defineFixture({
+  ...foldedPinnedHeader,
+  store: { ...foldedHeader.store, collapsedGroups: new Set() }
+})
+
+/** Bots that need you fill a narrow header first, so its edge counts them with ten quiet pins behind. */
+export const foldedManyPinnedNarrowHeader = defineFixture({
+  ...foldedManyNarrowHeader,
+  setup: () =>
+    stubPinnedBots(MANY_BOTS, MANY_BOTS.filter((_, index) => index % 2 === 0).slice(0, 10))
 })
 
 function SeededFolderList() {

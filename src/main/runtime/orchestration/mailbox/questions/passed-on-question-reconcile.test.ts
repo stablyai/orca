@@ -9,7 +9,7 @@ import '../../db/dispatch-row-writer'
 import '../../db/attempt-outcome-projection'
 import { createRootDispatch } from '../../db/root-dispatch-test-fixture'
 import { sessionMailTaker } from '../../db/messages/mail-taker'
-import { testOrcaSessionId } from '../../../../../shared/agent-session/identity/orca-session-address-test-fixture'
+import { testOrcaSessionId } from '#shared/agent-session/identity/orca-session-address-test-fixture'
 import { QuestionReconciler } from './question-reconciler'
 import type { QuestionPartyReads } from './question-party-facts'
 import { botQuestionNotices } from '../../../rpc/methods/orchestration/messaging/bot-question-notices'
@@ -59,13 +59,13 @@ class Harness {
   stop: () => void = () => undefined
 
   constructor() {
-    this.askerRunId = this.db.createRun({
+    this.askerRunId = this.db.runs.createRun({
       objective: 'ask',
       coordinatorHandle: null,
       coordinatorPaneKey: null,
       coordinatorOrcaSessionId: ASKER_SESSION
     }).id
-    this.homeRunId = this.db.createRun({
+    this.homeRunId = this.db.runs.createRun({
       objective: 'home',
       coordinatorHandle: null,
       coordinatorPaneKey: null,
@@ -85,11 +85,13 @@ class Harness {
   private runtime() {
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: botQuestionNotices and tellSender read only these runtime members on local run routing.
     return {
-      getOrchestrationDb: () => this.db,
-      bots: { list: () => [] },
-      getLiveTerminalPaneKey: () => null,
-      ensureStructuredAgentSessionHost: async () => {},
-      notifyMessageArrived: () => {}
+      parts: {
+        bots: { records: { list: () => [] } },
+        records: { getLiveTerminalPaneKey: () => null },
+        orchestration: { getOrchestrationDb: () => this.db },
+        chatHost: { ensureStructuredAgentSessionHost: async () => {} },
+        mail: { notifyMessageArrived: () => {} }
+      }
     } as never
   }
 
@@ -190,7 +192,7 @@ class Harness {
     to = BRAVO_OTHER_CHAT
   ): Promise<string> {
     this.setRunning(HOME_SESSION, true)
-    this.db.markAsRead([questionId], sessionMailTaker(HOME_SESSION))
+    this.db.inbox.markAsRead([questionId], sessionMailTaker(HOME_SESSION))
     await this.quiesce()
 
     const linked = answersRequest(this.db, {
@@ -246,8 +248,8 @@ class Harness {
   }
 
   answerQuestionFromOther(questionId: string, body: string): void {
-    const original = this.db.getMessageById(questionId)!
-    this.db.insertMessage({
+    const original = this.db.inbox.getMessageById(questionId)!
+    this.db.messages.insertMessage({
       from: OTHER_MAILBOX,
       to: this.askerMailbox,
       subject: `Re: ${original.subject}`,
@@ -257,15 +259,15 @@ class Harness {
       runId: this.askerRunId,
       payload: botAnswerPayload(this.db, original)
     })
-    this.db.markAsRead([original.id], { kind: 'reply' })
+    this.db.inbox.markAsRead([original.id], { kind: 'reply' })
   }
 
   askerMessages() {
-    return this.db.getAllMessages(this.askerMailbox)
+    return this.db.inbox.getAllMessages(this.askerMailbox)
   }
 
   homeMessages() {
-    return this.db.getAllMessages(this.homeRunMailbox)
+    return this.db.inbox.getAllMessages(this.homeRunMailbox)
   }
 
   dispose(): void {
@@ -292,7 +294,7 @@ describe('question passed to another chat of the same agent', () => {
     expect(harness.askerMessages()).toEqual([])
 
     harness.setRunning(OTHER_SESSION, true)
-    harness.db.markAsRead([forwardId], sessionMailTaker(OTHER_SESSION))
+    harness.db.inbox.markAsRead([forwardId], sessionMailTaker(OTHER_SESSION))
     await harness.quiesce()
 
     harness.answerQuestionFromOther(questionId, 'Reviewed and approved.')
@@ -318,7 +320,7 @@ describe('question passed to another chat of the same agent', () => {
     expect(harness.db.botRequestOutcomes.getBotRequestOutcome(questionId)).toBeNull()
 
     harness.setRunning(OTHER_SESSION, true)
-    harness.db.markAsRead([forwardId], sessionMailTaker(OTHER_SESSION))
+    harness.db.inbox.markAsRead([forwardId], sessionMailTaker(OTHER_SESSION))
     await harness.quiesce()
     expect(harness.askerMessages()).toEqual([])
 
@@ -353,14 +355,14 @@ describe('question whose taker asked another bot to answer it', () => {
       CHARLIE
     )
     harness.setRunning(CHARLIE_SESSION, true)
-    harness.db.markAsRead([childId], sessionMailTaker(CHARLIE_SESSION))
+    harness.db.inbox.markAsRead([childId], sessionMailTaker(CHARLIE_SESSION))
     await harness.quiesce()
     return { questionId, childId }
   }
 
   it('holds the question until the other bot settles its own, then tells the asker once', async () => {
     const { questionId, childId } = await askCharlieAndEndHome()
-    const task = harness.db.createTask({ spec: 'review', runId: harness.homeRunId })
+    const task = harness.db.tasks.createTask({ spec: 'review', runId: harness.homeRunId })
     const worker = createRootDispatch(harness.db, task.id, 'term_worker')
     harness.db.db
       .prepare(
@@ -404,7 +406,7 @@ describe('question whose taker asked another bot to answer it', () => {
     expect(harness.askerMessages()).toEqual([])
 
     harness.setRunning(HOME_SESSION, true)
-    harness.db.markAsRead(
+    harness.db.inbox.markAsRead(
       harness.homeMessages().map(({ id }) => id),
       sessionMailTaker(HOME_SESSION)
     )
@@ -457,7 +459,7 @@ describe('question whose taker asked another bot to answer it', () => {
   it("keeps the other bot's question open when the taker answers first", async () => {
     const { questionId, childId } = await askCharlieAndEndHome()
 
-    botAnswerPayload(harness.db, harness.db.getMessageById(questionId)!)
+    botAnswerPayload(harness.db, harness.db.inbox.getMessageById(questionId)!)
 
     expect(harness.db.botRequestOutcomes.getBotRequestOutcome(questionId)).toBe('answered')
     expect(harness.db.botRequestOutcomes.getBotRequestOutcome(childId)).toBeNull()

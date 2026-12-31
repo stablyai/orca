@@ -4,17 +4,17 @@ import {
   parseAppSshPtyId,
   toAppSshPtyId,
   toRelaySshPtyId
-} from '../../../shared/remote-runtime/ssh/ssh-pty-id'
+} from '#shared/remote-runtime/ssh/ssh-pty-id'
 import { ptyOwnership } from './ownership-state'
-import type { TerminalOscColorQueryReplyColors } from '../../../shared/terminal/protocol/queries/terminal-osc-color-reply'
-import { colorQueryReplyColorsEqual } from '../../../shared/terminal/pty/ingress/pty-owner-color-query-colors'
+import type { TerminalOscColorQueryReplyColors } from '#shared/terminal/protocol/queries/terminal-osc-color-reply'
+import { colorQueryReplyColorsEqual } from '#shared/terminal/pty/ingress/pty-owner-color-query-colors'
 import {
   getSshTargetIdForExecutionHost,
   LOCAL_EXECUTION_HOST_ID,
   toSshExecutionHostId,
   type ExecutionHostId
-} from '../../../shared/execution-host/execution-host'
-import { getPtyExecutionHost } from '../../../shared/terminal/pty/lifecycle/terminal-execution-host'
+} from '#shared/execution-host/execution-host'
+import { getPtyExecutionHost } from '#shared/terminal/pty/lifecycle/terminal-execution-host'
 
 export let localProvider: IPtyProvider = new LocalPtyProvider()
 let colorQueryReplyColors: TerminalOscColorQueryReplyColors | null = null
@@ -38,6 +38,12 @@ export function publishColorQueryReplyColors(colors: TerminalOscColorQueryReplyC
   colorQueryReplyColors = colors
   for (const { provider } of registeredPtyProviders()) {
     pushColorQueryReplyColors(provider)
+  }
+}
+
+export function publishDeviceTheme(deviceId: string): void {
+  for (const { provider } of registeredPtyProviders()) {
+    provider.syncDeviceThemes?.(deviceId)
   }
 }
 
@@ -156,4 +162,5 @@ export function getLocalPtyProvider(): IPtyProvider {
 export function setLocalPtyProvider(provider: IPtyProvider): void {
   localProvider = provider
   pushColorQueryReplyColors(provider)
+  provider.syncDeviceThemes?.()
 }

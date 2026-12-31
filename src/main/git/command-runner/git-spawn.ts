@@ -8,9 +8,9 @@ import type { ResolvedCommand } from './host-routing/wsl-command-resolution'
 import { pendingWslDriveCheckoutGitRouting } from './host-routing/wsl-drive-checkout-git-routing'
 import { baseGitProcessEnv } from './git-environment/git-process-env'
 import { prepareWindowsHostGitEnvironment } from './host-routing/windows-host-git-environment'
-import type { GitAdmissionTier } from '../../../shared/rpc-contract/source-control/git-admission-tier-params'
+import type { GitAdmissionTier } from '#shared/rpc-contract/source-control/git-admission-tier-params'
 import { acquireGitAdmission } from './admission/git-subprocess-admission'
-import { classifyGitCommand } from '../../../shared/git/commands/git-command-classification'
+import { classifyGitCommand } from '#shared/git/commands/git-command-classification'
 import { buildNetworkSshPolicyEnv } from './git-environment/git-ssh-policy-env'
 import {
   admitWslGit,
@@ -71,10 +71,7 @@ export async function withGitAdmission(
   spawnChild?: () => ChildProcess
 ): Promise<ChildProcess> {
   const options = routeLocalGitOptions(callerOptions)
-  const admission = admitWslGit(options)
-  if (admission) {
-    await admission
-  }
+  const unlessStopped = await admitWslGit(options)
   const span = startGitSpan({ args, cwd: options.cwd, admissionTier: options.admissionTier })
   let grant: Awaited<ReturnType<typeof acquireGitAdmission>> | null = null
   try {
@@ -107,6 +104,7 @@ export async function withGitAdmission(
     }
     // A WSL read whose distro may have stopped since it began starts no wsl.exe.
     throwIfWslStopTripped()
+    unlessStopped?.()
     const child = runSpawn()
     let finalized = false
     let liveError: Error | null = null

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { ProcessTableRow } from '../../../shared/process-observation/tables/process-table-snapshot'
+import type { ProcessTableRow } from '#shared/process-observation/tables/process-table-snapshot'
 import type { Session } from '../sessions/session'
 import { rememberIdleShellProof } from './terminal-host-idle-shell-proof'
 

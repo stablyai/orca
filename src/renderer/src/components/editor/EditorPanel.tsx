@@ -15,7 +15,10 @@ import {
   EditorAutoFocusOwnerContext,
   EditorCommandOwnerContext
 } from './commands/editor-command-owner-context'
-import { useInvalidateEditorFocusOnOwnershipLoss } from './commands/pending-editor-focus-request'
+import {
+  retirePendingEditorFocusRequest,
+  useInvalidateEditorFocusOnOwnershipLoss
+} from './commands/pending-editor-focus-request'
 import { canUseChangesModeForFile } from './view-mode/editor-panel-file-mode'
 import { repoFileHasGitBaseline } from './view-mode/changes-mode-git-baseline'
 import { useFolderGitMarkerPresent } from './view-mode/folder-git-marker'
@@ -24,7 +27,7 @@ import { useEditorCmdSaveRequest } from './save/commands/useEditorCmdSaveRequest
 import { useEditorPanelContentState } from './loading/useEditorPanelContentState'
 import { useMarkdownPreviewShortcut } from './view-mode/useMarkdownPreviewShortcut'
 import { useUntitledFileRename } from './panel/untitled-rename/useUntitledFileRename'
-import { extractFrontMatter } from '../../../../shared/markdown/markdown-front-matter'
+import { extractFrontMatter } from '#shared/markdown/markdown-front-matter'
 import { useEditorContentChangeHandler } from './model-lifetime/buffer-text/use-editor-content-change-handler'
 import {
   selectEditorPanelGitBranchEntries,
@@ -32,6 +35,7 @@ import {
 } from './loading/editor-panel-git-entry-selector'
 import { createEditorPanelDraftSelector } from './loading/editor-panel-draft-selector'
 import {
+  copyCurrentEditorMarkdown,
   createCurrentEditorArtifactRequest,
   editorArtifactContentType
 } from './panel/editor-artifact-upload'
@@ -43,6 +47,7 @@ import { editorPanelFileActions } from './panel/editor-panel-file-actions'
 import { runAfterEditorFramesFlush } from '@/store/slices/editor/buffers/editor-pending-flush'
 import { useEditorPanelReloadFromDisk } from './external-changes/reload-from-disk/useEditorPanelReloadFromDisk'
 import { appStoreActions } from '@/store/actions'
+import { useWorkspaceMemberReason } from '@/lib/bots/use-bot-member-limit'
 
 function EditorPanelInner({
   activeFileId: activeFileIdProp,
@@ -70,6 +75,9 @@ function EditorPanelInner({
       : activeFile.id
     : null
   const activeWorktreeId = activeFile?.worktreeId
+  const memberReason = useWorkspaceMemberReason(
+    activeWorktreeId && activeFile?.runtimeEnvironmentId !== null ? activeWorktreeId : null
+  )
   const canOpenWorkspaceFileBrowser = useAppStore((s) =>
     activeWorktreeId && activeFile
       ? canShowWorkspaceFileBrowserAction(s, activeWorktreeId, activeFile.filePath)
@@ -200,7 +208,7 @@ function EditorPanelInner({
   }
   // Why: a copy its source can't save back, such as a file larger than its grant saves, shows as read-only.
   const viewedFile =
-    fileContents[activeFile.id]?.readOnly && !activeFile.readOnly
+    (fileContents[activeFile.id]?.readOnly || memberReason) && !activeFile.readOnly
       ? { ...activeFile, readOnly: true }
       : activeFile
   const model = getEditorPanelRenderModel({
@@ -236,6 +244,7 @@ function EditorPanelInner({
   }
   const applyEditorToggle = (next: EditorToggleValue): void => {
     const fileId = activeFile.id
+    retirePendingEditorFocusRequest(fileId)
     if (activeFile.mode === 'diff' && model.isMarkdown && next === 'rich') {
       handleOpenDiffTargetFile('rich')
       return
@@ -255,16 +264,28 @@ function EditorPanelInner({
     (renameDialogFile ? getConnectionId(renameDialogFile.worktreeId) : null)
   )
   const activeMarkdownDocumentStateFileId = markdownDocumentStateFileId ?? activeFile.id
+  const activeFileContent = fileContents[activeFile.id]
+  const loadedActiveFileContent =
+    activeFileContent && !activeFileContent.isBinary && !activeFileContent.loadError
+      ? activeFileContent.content
+      : null
   let activeDocumentContent: string | null = null
   if (activeFile.mode === 'markdown-preview') {
     activeDocumentContent =
-      editorDrafts[activeMarkdownDocumentStateFileId] ??
-      fileContents[activeFile.id]?.content ??
-      null
+      editorDrafts[activeMarkdownDocumentStateFileId] ?? loadedActiveFileContent
   } else if (activeFile.mode === 'edit') {
-    activeDocumentContent =
-      editorDrafts[activeFile.id] ?? fileContents[activeFile.id]?.content ?? null
+    activeDocumentContent = editorDrafts[activeFile.id] ?? loadedActiveFileContent
   }
+  const handleCopyMarkdown =
+    !model.isDiffSurface && model.isMarkdown && activeDocumentContent !== null
+      ? () => {
+          void copyCurrentEditorMarkdown(
+            activeFile,
+            activeMarkdownDocumentStateFileId,
+            activeDocumentContent
+          )
+        }
+      : undefined
   const canShowMarkdownFrontmatterToggle = Boolean(
     model.isMarkdown &&
     (activeFile.mode === 'markdown-preview' || model.mdViewMode !== 'source') &&
@@ -318,6 +339,7 @@ function EditorPanelInner({
             renameError={renameError}
             disableRenameBrowse={disableRenameBrowse}
             onCopyPath={() => void handleCopyPath()}
+            onCopyMarkdown={handleCopyMarkdown}
             onOpenDiffTargetFile={handleOpenDiffTargetFile}
             onOpenPreview={handleOpenPreview}
             onOpenMarkdownPreview={handleOpenMarkdownPreview}

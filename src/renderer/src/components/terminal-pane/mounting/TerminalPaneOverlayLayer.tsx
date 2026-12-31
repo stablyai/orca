@@ -1,8 +1,8 @@
 import { memo, useCallback, useLayoutEffect, useMemo } from 'react'
 import { createWorktreePanePrewarm } from '@/lib/pane-manager/terminal-rendering/pane-webgl-prewarm'
 import { useShallow } from '@/store/shallow'
-import type { Tab, TabGroup } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
-import type { TerminalTab } from '../../../../../shared/workspace-layout/terminal-tab-types'
+import type { Tab, TabGroup } from '#shared/workspace-layout/tab-groups/tab-types'
+import type { TerminalTab } from '#shared/workspace-layout/terminal-tab-types'
 import { useAppStoreFields } from '@/store/use-app-store-keys'
 import {
   findActivityTerminalPortal,
@@ -13,7 +13,7 @@ import type { HiddenTerminalPrewarm } from '../controller/terminal-pane-types'
 import {
   shouldMountBackgroundWorktreeTab,
   withUnadmittedMountTabIds
-} from '../../terminal/workspace-mounting/background-terminal-worktree-mount'
+} from '@/store/terminals/mounting/background-terminal-worktree-mount'
 import { useNativeChatToggleShortcut } from '../../native-chat/pane/routing/use-native-chat-toggle-shortcut'
 import { RetainedPaneHost } from '../../tab-group/retained-pane/RetainedPaneHost'
 import { TerminalOverlaySlot } from './TerminalOverlaySlot'

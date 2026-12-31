@@ -4,6 +4,10 @@ import {
   ensureBrowserClientPageRendererAttached,
   installBrowserClientPageRendererLifecycle
 } from '../client-pages/renderer/browser-client-page-renderer-runtime'
+import { buildBrowserExtensionPageContextMenu } from '../extensions/context-menus/browser-extension-context-menu-host'
+import { browserManager } from '../guest-lifecycle/manager/browser-manager'
+
+browserManager.setExtensionMenuBuilder(buildBrowserExtensionPageContextMenu)
 
 export {
   browserCertificateTrustController,
@@ -16,7 +20,8 @@ export { memorySaverIdleMs } from '../backends/offscreen-page-idle-freeing'
 export {
   browserSessionsInitialized,
   initializeBrowserSessionsForApp,
-  whenBrowserSessionsReadyForRestoredTabs
+  whenBrowserSessionsReadyForRestoredTabs,
+  whenBrowserSessionsReadyForRestoredTabsFromHints
 } from '../sessions/browser-session-startup'
 export { whenBrowserRoutePartitionsReady } from '../routing/partitions/browser-route-partition-retirement-gate'
 export { activeBrowserRoutePartitionOrcaProfileId } from '../routing/partitions/browser-route-partition-binding-runtime'

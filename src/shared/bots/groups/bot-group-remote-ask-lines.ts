@@ -1,7 +1,7 @@
 // What a group post's question to a bot on a paired computer says: a short status beside the bot's
 // name, a sentence under it while no answer came, and the shortened note; desktop and phone say it here.
-import type { BotGroupRemoteAsk } from '../bot-group-schema'
-import { botCodedText } from '../bot-failure-copy'
+import type { BotGroupRemoteAsk } from './bot-group-schema'
+import { botCodedText } from '../core/bot-failure-copy'
 import { endsInCjkText, joinSentences } from '../../text/sentence-joining'
 
 type Translate = (key: string, fallback: string, values?: Record<string, unknown>) => string

@@ -4,8 +4,8 @@ import { createManagedLoopback } from '@/runtime/mcp-servers/remote-oauth-loopba
 import {
   CONNECTOR_CONNECT_CODE_PATTERN,
   CONNECTOR_CONNECT_LOOPBACK_PATH
-} from '../../../shared/connectors/connector-return-link-url'
-import type { OauthLoopbackOutcome } from '../../../shared/oauth-loopback-ipc'
+} from '#shared/connectors/connector-return-link-url'
+import type { OauthLoopbackOutcome } from '#shared/oauth-loopback-ipc'
 
 export type ConnectorLoopbackHandle = {
   readonly port: number

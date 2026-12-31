@@ -1,5 +1,5 @@
+import { OrchestrationStore } from '../orchestration-store'
 import type Database from '../../../../sqlite/sync-database'
-import type { OrchestrationDb } from '../orchestration-db'
 import { currentRunCoordinatorSessionAddressSql } from './run-coordinator-orca-session'
 import { orcaSessionAddressSql, orcaSessionIdOfAddressSql } from '../orca-session-address-sql'
 import { resetRunMailboxAudienceCache } from '../messages/run-mailbox-audience-cache'
@@ -55,20 +55,6 @@ export function runOwnsDirectMessageSql(messageSql: string): string {
   return `(EXISTS (SELECT 1 FROM runs WHERE runs.id = ${runIdSql} AND runs.legacy = 0)
     AND (${coordinatorAliasSql(runIdSql, addressSql)}
       OR ${activeDispatchOwnsAddressSql(runIdSql, addressSql)}))`
-}
-
-/** True when the alias is new; the calling mutation announces it with its own changes. */
-export function rememberRunCoordinatorHandle(
-  this: OrchestrationDb,
-  runId: string,
-  terminalHandle: string
-): boolean {
-  const changed = this.db
-    .prepare(
-      `INSERT OR IGNORE INTO run_coordinator_handles (run_id, terminal_handle) VALUES (?, ?)`
-    )
-    .run(runId, terminalHandle)
-  return Number(changed.changes) > 0
 }
 
 const CURRENT_COORDINATOR_SESSION_ADDRESS_SQL = currentRunCoordinatorSessionAddressSql('runs')
@@ -147,14 +133,21 @@ export function createCoordinatorMailRoutingTrigger(db: Database.Database): void
   }
 }
 
-export function routeAllUnreadDirectMessagesToRunMailbox(
-  this: OrchestrationDb,
-  runId: string,
-  directHandle: string
-): number {
-  const moved = this.db
-    .prepare(
-      `UPDATE messages SET to_handle = ?
+export class RunCoordinatorMailStore extends OrchestrationStore {
+  /** True when the alias is new; the calling mutation announces it with its own changes. */
+  rememberRunCoordinatorHandle(runId: string, terminalHandle: string): boolean {
+    const changed = this.db
+      .prepare(
+        `INSERT OR IGNORE INTO run_coordinator_handles (run_id, terminal_handle) VALUES (?, ?)`
+      )
+      .run(runId, terminalHandle)
+    return Number(changed.changes) > 0
+  }
+
+  routeAllUnreadDirectMessagesToRunMailbox(runId: string, directHandle: string): number {
+    const moved = this.db
+      .prepare(
+        `UPDATE messages SET to_handle = ?
        WHERE run_id = ? AND to_handle = ? AND read = 0
          AND delivery_contract = 'current_delivery'
          AND NOT ${activeDispatchOwnsAddressSql('messages.run_id', 'messages.to_handle')}
@@ -163,22 +156,11 @@ export function routeAllUnreadDirectMessagesToRunMailbox(
            WHERE alias.run_id = messages.run_id AND alias.terminal_handle = messages.to_handle
              AND ${workerSeatGrabSql('alias')}
          )`
-    )
-    .run(`run:${runId}`, runId, directHandle)
-  if (Number(moved.changes) > 0) {
-    resetRunMailboxAudienceCache(this, `run:${runId}`)
+      )
+      .run(`run:${runId}`, runId, directHandle)
+    if (Number(moved.changes) > 0) {
+      resetRunMailboxAudienceCache(this.orchestration, `run:${runId}`)
+    }
+    return Number(moved.changes)
   }
-  return Number(moved.changes)
-}
-
-export type RunCoordinatorMailRoutingMethods = {
-  rememberRunCoordinatorHandle: typeof rememberRunCoordinatorHandle
-  routeAllUnreadDirectMessagesToRunMailbox: typeof routeAllUnreadDirectMessagesToRunMailbox
-}
-
-export function attachRunCoordinatorMailRouting(ctor: { prototype: object }): void {
-  Object.assign(ctor.prototype, {
-    rememberRunCoordinatorHandle,
-    routeAllUnreadDirectMessagesToRunMailbox
-  })
 }

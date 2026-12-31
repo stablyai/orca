@@ -8,7 +8,7 @@ import type {
 } from '../../agent-session/journal/agent-session-journal-types'
 import type { BotCreateParams } from '../../rpc-contract/bots-params'
 import { isBotMascotId, mascotAvatar } from '../../bot-avatar'
-import { BOT_AGENTS, type Bot, type BotAgent, BotNameSchema } from '../../bot-types'
+import { BotAgentSchema, type Bot, type BotAgent, BotNameSchema } from '../../bot-types'
 import { tuiAgentDisplayName } from '../../agent-launch/catalog/tui-agent-display-names'
 import { BotLaunchSchema, type BotLaunch } from '../chats/bot-launch'
 import {
@@ -20,6 +20,7 @@ import {
 import { HANDED_WORKSPACES_MAX, HandedWorkspaceSchema } from '../workspaces/bot-made-for-workspaces'
 import { RuntimeHostDescriptorSchema } from '../../remote-runtime/host-status/runtime-host-descriptor'
 import { escapeRegex } from '../../text/regex-escaping'
+import { sentenceStop } from '../../text/sentence-joining'
 
 const line = (max: number) => z.string().trim().min(1).max(max)
 
@@ -73,7 +74,7 @@ export const BotProposalSchema = lazyZodSchema(() =>
     /** Workspaces it is made for: its first turn offers to take them over. */
     worktrees: z.array(HandedWorkspaceSchema).max(HANDED_WORKSPACES_MAX).optional(),
     /** The agent a bot's card asks for (`--agent`); absent, the card makes it on its proposer's. */
-    agent: z.enum(BOT_AGENTS).optional(),
+    agent: BotAgentSchema.optional(),
     launch: BotLaunchSchema.optional(),
     destination: BotOfferDestinationSchema.optional()
   })
@@ -198,9 +199,11 @@ export function proposalSoul(name: string, seed: BotProposalSeed): string {
       : null,
     template ? `- Started from the ${template.name} template.` : null
   ].filter((entry): entry is string => entry !== null)
+  const purpose = seed.purpose.trim().replace(/\r\n?/g, '\n')
   return `${[
     `# ${name}`,
-    oneLine(seed.purpose),
+    // New bot's identity box takes several lines, so its lists and paragraphs stay as typed.
+    purpose.includes('\n') ? purpose : oneLine(purpose),
     ...(how.length ? [`## How I work\n\n${how.join('\n')}`] : []),
     `## Never\n\n${READ_ONLY_START}`
   ].join('\n\n')}\n`
@@ -211,7 +214,8 @@ const PROPOSAL_SOUL = new RegExp(
   `^# .+${NL}${NL}.+${NL}${NL}(?:## How I work${NL}${NL}(?:- (?:Watches|Does|Reports|Automations to set up once my owner agrees): .+${NL}|- Started from the .+ template\\.${NL})+${NL})?## Never${NL}${NL}${escapeRegex(READ_ONLY_START)}$`
 )
 
-/** SOUL.md still in the shape proposalSoul wrote: no section or line added, moved or dropped since. */
+/** SOUL.md still in the shape proposalSoul wrote: no section or line added, moved or dropped since.
+ *  A purpose of several lines does not count: a line added to it later would look the same. */
 export function isProposalSoul(soul: string): boolean {
   return PROPOSAL_SOUL.test(soul.trim())
 }
@@ -263,7 +267,7 @@ export function botCreateOfferText(offer: BotCreateOfferRecord, botName: string)
   const action = destination
     ? ` Proposed computer: ${destination.label}. Accepting this offer requires remote bot creation support.`
     : ' Create it from New bot in Orca.'
-  return `${botName} suggests a new bot, ${name}: ${purpose}${takes}${runs}${action}`
+  return `${botName} suggests a new bot, ${name}: ${purpose}${sentenceStop(purpose)}${takes}${runs}${action}`
 }
 
 /** A card that names its agent goes under its own key: older clients show the line instead. */

@@ -68,6 +68,7 @@ export type LayoutEditorFile = Omit<
   | 'lastKnownDiskSignature'
   | 'strandedDrafts'
   | 'fromProjectMove'
+  | 'workspaceMissing'
   | 'isPreview'
   | 'worktreeId'
 >
@@ -93,6 +94,8 @@ export type LayoutLeaf = {
   /** Rises on each pty bind, retire and rollback of this pane in this process. In memory only. */
   ptyGeneration?: number
   incarnationId?: string
+  /** The terminal this pane brought from another workspace, whose id still names that workspace. Void once `ptyId` differs. */
+  movedPtyId?: string
   title?: string
   /** Last grid used to size the terminal at startup. */
   lastGrid?: TerminalGrid

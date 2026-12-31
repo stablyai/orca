@@ -2,12 +2,12 @@ import { GitMerge, GitPullRequestClosed, GitPullRequestDraft, type LucideIcon } 
 import type {
   CheckStatus,
   ProviderCheckSummary
-} from '../../../../shared/github/pull-requests/pull-request-types'
+} from '#shared/github/pull-requests/pull-request-types'
 import {
   getProviderChecksOutcome,
   type CheckPresentationOutcome
-} from '../../../../shared/source-control/checks/provider-check-summary'
-import type { HostedReviewState } from '../../../../shared/source-control/hosted-review/hosted-review-contracts'
+} from '#shared/source-control/checks/provider-check-summary'
+import type { HostedReviewState } from '#shared/source-control/hosted-review/hosted-review-contracts'
 
 /** Every review surface renders state from here; `unknown` means we have a number but no fetched state. */
 export type ReviewStateForDisplay = HostedReviewState | 'unknown' | null | undefined

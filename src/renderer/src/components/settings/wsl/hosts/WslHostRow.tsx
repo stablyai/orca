@@ -42,7 +42,7 @@ import {
   wslMoveOrchestratorRecordFor
 } from '../../../wsl-move/wsl-move-orchestrator-status'
 import { wslFailureWithoutCommand } from '../../../wsl-move/wsl-failure-reason'
-import { openWslMoveDialogFor } from '../../../wsl-move/wsl-move-entry'
+import { openWslMoveDialogFor, useWslMoveMovableCount } from '../../../wsl-move/wsl-move-entry'
 import { WslMoveHostRowOffer } from '../../../wsl-move/WslMoveHostRowOffer'
 import { WslHostConnectOnLaunchSwitch } from './WslHostConnectOnLaunchSwitch'
 import {
@@ -59,7 +59,7 @@ import {
 } from '@/runtime/hosts/wsl/wsl-host-set-aside'
 import { WslHostOrcaAccountNotice } from './WslHostOrcaAccountNotice'
 
-export function getWslHostRowStatus(
+function getWslHostRowStatus(
   status: WslHostStatus | undefined,
   unavailable: boolean,
   t: Translate = translate
@@ -162,7 +162,10 @@ export function WslHostRow({
     unavailableLabel !== null || connectingId !== null || status?.state === 'connecting'
   const distro = environment.orcadDeployment.distro
   const leftoverServerFiles = !unavailableLabel && hasLeftoverServerFiles(status)
+  const showsSteps =
+    leftoverServerFiles || (status?.detailCode?.startsWith('unrecordedServer') ?? false)
   const moveRecord = wslMoveOrchestratorRecordFor(moveRecords, distro)
+  const hasMovableProjects = useWslMoveMovableCount(distro) > 0
   const rawDetail = shown?.detail ? wslHostStatusDetailMessage(shown) : null
   // Its set-aside steps need the whole text.
   const detail = leftoverServerFiles || !rawDetail ? rawDetail : wslFailureWithoutCommand(rawDetail)
@@ -173,11 +176,13 @@ export function WslHostRow({
         ? 'connecting'
         : 'off',
     connectOnLaunch,
-    // The set-aside steps stay in the row's own line.
-    failure: leftoverServerFiles ? null : (detail ?? undefined)
+    // Its steps stay in the row's own line.
+    failure: showsSteps ? null : (detail ?? undefined),
+    hasMovableProjects
   }
   const moveStatus = unavailableLabel ? null : wslMoveOrchestratorLine(moveRecord, t, moveHost)
-  const moveSaysWhy = !ready && moveStatus?.kind === 'waiting' && moveStatus.detail !== undefined
+  const moveSaysWhy =
+    !ready && !showsSteps && moveStatus?.kind === 'waiting' && moveStatus.detail !== undefined
   // A done record still shows the projects a replaced distro's host could not re-take.
   const moveLine =
     !unavailableLabel && (moveStatus !== null || hasOpenWslMoveNewDistroProjects(moveRecord))
@@ -218,7 +223,7 @@ export function WslHostRow({
         <span
           className={
             offersRestart ||
-            leftoverServerFiles ||
+            showsSteps ||
             shown !== status ||
             (deferred && isOrcadUpdateChatsDeferral(deferred.code))
               ? 'wrap-anywhere'

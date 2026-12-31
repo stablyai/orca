@@ -1,9 +1,10 @@
-import type { MobileSessionKeyboardStateModel } from '../../terminal/session/input-controls/use-mobile-session-keyboard-state'
-import type { OpenTargetScope } from '../../terminal/session/streaming/mobile-terminal-stream-scopes'
+import type { MobileSessionGroups } from '../mobile-session-groups'
 import type { LateChatConfirmation } from './pending-session-selection'
 
 export type SwitchSessionTabOptions = {
   activate?: boolean
+  /** Only takes a closed tab's place, so a new tab still on its way opens in front of it. */
+  landing?: boolean
   /** Verify a failed chat return against this file, even after a disconnect. */
   fallbackTabId?: string
   lateConfirmation?: LateChatConfirmation
@@ -14,34 +15,19 @@ export type SwitchSessionTabOptions = {
 }
 
 export type MobileSessionTabSwitchingScope = Pick<
-  MobileSessionKeyboardStateModel,
-  | 'worktreeId'
-  | 'selectedSessionTabIdRef'
-  | 'fetchSessionTabs'
-  | 'client'
-  | 'sessionTabs'
-  | 'setActiveHandle'
-  | 'setSplitTerminalHandles'
-  | 'setActiveSessionTabId'
-  | 'activeSessionTabId'
-  | 'markdownDocs'
-  | 'fileDocs'
-  | 'orphanedMarkdownTabIdsRef'
-  | 'terminalUnsubsRef'
-  | 'subscribingHandlesRef'
-  | 'terminalDiagnosticsRef'
-  | 'activeHandleRef'
-  | 'activeSessionTabIdRef'
-  | 'pendingBrowserFocusPageIdRef'
-  | 'tabSwitchSeqRef'
-  | 'visibleTerminalHandlesRef'
-  | 'activeSessionTabTypeRef'
-  | 'pendingSelectionRef'
-  | 'switchSessionTabRef'
-  | 'unsubscribeTerminal'
-  | 'subscribeToTerminal'
-  | 'readMarkdownTab'
-  | 'readFileTab'
-  | 'showToast'
-> &
-  OpenTargetScope
+  MobileSessionGroups,
+  | 'route'
+  | 'connection'
+  | 'tabState'
+  | 'documents'
+  | 'creation'
+  | 'panes'
+  | 'streams'
+  | 'selection'
+  | 'feedback'
+  | 'subscriptions'
+  | 'terminalSubscriber'
+  | 'tabApplication'
+  | 'documentReaders'
+  | 'tabReconciliation'
+>

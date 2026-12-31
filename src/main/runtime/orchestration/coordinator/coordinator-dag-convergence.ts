@@ -1,13 +1,13 @@
 import type { OrchestrationDb } from '../db/orchestration-db'
 import { totalTaskCount } from '../db/tasks/task-status-queries'
 
-export type DagConvergence = 'empty' | 'all-done' | 'active'
+type DagConvergence = 'empty' | 'all-done' | 'active'
 
 export function evaluateDagConvergence(
   db: OrchestrationDb,
   onLog: (msg: string) => void
 ): DagConvergence {
-  const counts = db.countTasksByStatus()
+  const counts = db.tasks.countTasksByStatus()
   if (totalTaskCount(counts) === 0) {
     return 'empty'
   }

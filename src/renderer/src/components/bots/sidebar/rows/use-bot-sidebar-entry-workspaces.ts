@@ -14,7 +14,7 @@ import {
 import {
   selectIsSleepingWorktree,
   WORKTREE_SLEEP_FIELDS
-} from '@/components/sidebar/workspace-actions/sleep/use-worktree-sleep-state'
+} from '@/lib/workspace/sleep/use-worktree-sleep-state'
 import { useBotWorkspaceOrder } from '../../workspaces/use-bot-workspace-order'
 import { useBotWorkerWorkspaces } from '../../work/use-bot-worker-statuses'
 import { lineHoldsActive } from '../../hosts/bot-window-shortcut-targets'

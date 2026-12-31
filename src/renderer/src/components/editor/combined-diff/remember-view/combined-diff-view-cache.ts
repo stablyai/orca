@@ -7,9 +7,9 @@ import {
   type CombinedDiffViewSuccessionTag
 } from './combined-diff-view-succession'
 
-export type { CombinedDiffViewSuccession, CombinedDiffViewSuccessionTag }
+export type { CombinedDiffViewSuccession }
 
-export type CachedCombinedDiffViewState = {
+type CachedCombinedDiffViewState = {
   entrySignature: string
   gitStatusSignature: string
   sections: DiffSection[]
@@ -105,7 +105,8 @@ export function readCombinedDiffViewMemory(
 export function claimCombinedDiffView(
   viewKey: string,
   worktreeId: string,
-  succession?: CombinedDiffViewSuccession
+  succession?: CombinedDiffViewSuccession,
+  mayHaveChanged: (section: DiffSection) => boolean = () => true
 ): CombinedDiffViewLease {
   if (memoryByViewKey.get(viewKey)?.worktreeId !== worktreeId) {
     memoryByViewKey.delete(viewKey)
@@ -127,7 +128,23 @@ export function claimCombinedDiffView(
       'claim'
     )
     if (source) {
-      writeViewMemory(viewKey, { ...source, succession: tag })
+      // A closed tab hears of no file changes, but a committed file must keep its review.
+      const { view } = source
+      const stale = new Set(view?.sections.filter(mayHaveChanged))
+      const inherited = view && {
+        ...view,
+        sections: view.sections.map<DiffSection>((section) =>
+          stale.has(section)
+            ? {
+                ...section,
+                ...(hasUnsavedEdit(section) ? { baselineStale: true } : {}),
+                ...(section.diffResult ? { unreadSinceReopen: true } : {})
+              }
+            : section
+        ),
+        loadedIndices: view.loadedIndices.filter((index) => !stale.has(view.sections[index]))
+      }
+      writeViewMemory(viewKey, { ...source, view: inherited, succession: tag })
     }
   }
   return lease

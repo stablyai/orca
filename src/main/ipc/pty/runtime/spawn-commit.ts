@@ -1,11 +1,11 @@
-import { provenSpawnResponse } from '../../../../shared/terminal/pty/lifecycle/terminal-spawn-response'
+import { provenSpawnResponse } from '#shared/terminal/pty/lifecycle/terminal-spawn-response'
 import {
   isNativeWindowsLocalPtySpawn,
   recordPtyEffectiveShell
 } from '../../../runtime/terminal/output/terminal-model-query-authority'
 import { normalizeValidPaneKey } from '../../../pty/pane/key-state'
 import type { RuntimePtySpawnState } from './spawn-state'
-import { startupCwdFallbackOutcome } from '../host-env/spawn-startup-target'
+import { startupCwdFallbackOutcome } from '../../../pty/host-env/spawn-startup-target'
 import { commitPtySpawn } from '../spawn/spawn-commit-assembly'
 import type { PtySpawnPaneBinding } from '../spawn/spawn-commit-binding'
 import { spawnCommitBindingOrigin } from '../../../persistence/loading-store/terminal-bindings/pty-binding-span'
@@ -53,7 +53,7 @@ export async function commitRuntimePtySpawn(ctx: RuntimePtySpawnState) {
       initiallyHidden: args.initiallyHidden === true,
       hiddenDelivery: 'runtime-owned',
       response: {
-        ...provenSpawnResponse(ctx.result, ctx.provedSnapshotSeq),
+        ...provenSpawnResponse(ctx.result, ctx.provedSnapshotSeq, ctx.earlyOutput),
         savedStartupCwd: correctStartupCwd ?? ctx.requestedCwd,
         ...(startupCwdFallback ? { startupCwdFallback } : {})
       }

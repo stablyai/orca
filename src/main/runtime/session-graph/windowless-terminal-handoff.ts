@@ -4,7 +4,7 @@ import { isDirectSshReconnectTarget } from '../../ssh/host-server/ssh-host-serve
 import type { RuntimeStore } from '../construction/runtime-store-contract'
 import type { RuntimePtyWorktreeRecord } from '../terminal/records/runtime-terminal-state-records'
 
-export type WindowlessTerminalHandoffHost = {
+type WindowlessTerminalHandoffHost = {
   getStore(): RuntimeStore | null
   readonly ptys: ReadonlyMap<string, RuntimePtyWorktreeRecord>
   tabIdOf(pty: RuntimePtyWorktreeRecord): string | null
@@ -14,7 +14,7 @@ export type WindowlessTerminalHandoffHost = {
 /** Saves terminals that ran without a window, so the desktop window attaching now restores them. */
 export function saveWindowlessTerminals(host: WindowlessTerminalHandoffHost): void {
   const store = host.getStore()
-  if (!store?.getWorkspaceSession || !store.setWorkspaceSession) {
+  if (!store) {
     return
   }
   const partitions = new Map<
@@ -71,7 +71,7 @@ export function saveWindowlessTerminals(host: WindowlessTerminalHandoffHost): vo
     }
 
     const { activeConnectionIdsAtShutdown: _prevConnections, ...baseSession } = session
-    store.setWorkspaceSession(
+    store.parts.sessionSnapshots.setWorkspaceSession(
       {
         ...baseSession,
         activeWorktreeIdsOnShutdown,

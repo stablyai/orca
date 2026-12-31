@@ -12,7 +12,6 @@ import {
 } from '@/lib/terminal/appearance/terminal-theme'
 import { buildFontFamily } from '../../../../../shared/styles/monospace-font-family'
 import { pluginFontFamilyWhenLoaded } from '@/store/plugins/appearance/plugin-fonts'
-import '@/lib/pane-manager/pane-layout/pane-tree-ops'
 import { safeFit, safeFitAndThen } from '@/lib/pane-manager/terminal-fit/pane-fit'
 
 import { canApplyPaneMetricOptions } from '@/lib/pane-manager/terminal-fit/pane-fit-measurability'
@@ -38,19 +37,9 @@ import { maybePushMode2031Flip } from '../emulation/terminal-mode-2031-replies'
 import { resolveTerminalInlineImagesEnabled } from '../../../../../shared/terminal/images/terminal-inline-images-settings'
 import { windowBackdropActive } from '@/app-shell/appearance/window-backdrop'
 import { getTerminalFontSizeOverride } from './terminal-font-size-overrides'
-import {
-  composeActiveTerminalTheme,
-  hexToRgba,
-  isHexColor,
-  publishTerminalViewAttributesAtAppStart
-} from './terminal-view-attributes-startup'
+import { composeActiveTerminalTheme } from './terminal-view-attributes-startup'
 
-export {
-  composeActiveTerminalTheme,
-  hexToRgba,
-  isHexColor,
-  publishTerminalViewAttributesAtAppStart
-}
+export { composeActiveTerminalTheme }
 
 // Value equality over composed ITheme objects (flat string slots plus the extendedAnsi array); gates the options.theme write.
 function composedTerminalThemesEqual(a: ITheme | undefined, b: ITheme): boolean {

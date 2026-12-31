@@ -7,11 +7,11 @@ import {
   type AiVaultPrepareSessionResumeArgs,
   type AiVaultPrepareSessionResumeResult,
   isPerAccountManagedCodexHome
-} from '../../../../shared/ai-vault/resume/ai-vault-resume-preparation'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
-import { normalizeRuntimePathForComparison } from '../../../../shared/file-access/cross-platform-path'
-import { isWslUncPath } from '../../../../shared/file-access/wsl-paths'
-import { errnoCodeOrUnknown } from '../../../../shared/errors/errno-code'
+} from '#shared/ai-vault/resume/ai-vault-resume-preparation'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import { normalizeRuntimePathForComparison } from '#shared/file-access/cross-platform-path'
+import { isWslUncPath } from '#shared/file-access/wsl-paths'
+import { errnoCodeOrUnknown } from '#shared/errors/errno-code'
 import { getSystemCodexHomePath } from '../../configuration/homes/codex-home-paths'
 import {
   appendCodexSessionHealAuditRecord,
@@ -22,14 +22,14 @@ import {
   copyCodexRolloutWithoutOverwrite
 } from '../rollouts/codex-rollout-copy'
 import { resolveCodexSessionBackfillPaths } from '../backfill/codex-session-backfill-paths'
-import { codexDatedRolloutRelativePath } from './codex-session-resume-home'
+import { codexDatedRolloutRelativePath, codexHomeRolloutRelativePath } from './codex-rollout-layout'
 import { sameFile } from '../bridges/codex-legacy-session-copy-name-ops'
 import { linkCodexRolloutUnlessHeld } from '../rollouts/codex-rollout-deletion-guard'
 import {
   settleLegacySessionCopyName,
   swapLegacySessionCopy
 } from '../bridges/codex-legacy-session-copy'
-import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
+import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
 import { legacyCopyLocks } from '../bridges/codex-legacy-session-copy-lock-holder'
 import { ManagedCodexHomeTemporarilyUnavailableError } from '../../../codex-accounts/managed-homes/host-codex-managed-home-ownership'
 
@@ -93,10 +93,11 @@ export async function prepareLegacySharedCodexSessionResume(
   if (!options.isHostSystemDefaultRealHomeSelected()) {
     return { useRealCodexHome: false }
   }
-  if (!relativePath) {
+  const rolloutPath = codexHomeRolloutRelativePath(legacyCodexHomePath, sourcePath)
+  if (!rolloutPath) {
     throw new Error(RETRYABLE_RESUME_ERROR)
   }
-  const targetPath = join(paths.systemSessionsRoot, relativePath)
+  const targetPath = join(dirname(paths.systemSessionsRoot), rolloutPath)
   const key = `${normalizeRuntimePathForComparison(sourcePath)}\0${normalizeRuntimePathForComparison(targetPath)}`
   let task = materializations.get(key)
   if (!task) {
@@ -148,18 +149,18 @@ export async function prepareCodexAccountRestartResume(args: {
   if (sameRuntimePath(args.sourceHome, args.targetHome)) {
     return args.targetHome
   }
-  const relativePath = codexDatedRolloutRelativePath(
-    join(args.sourceHome, 'sessions'),
-    resolve(args.transcriptPath)
-  )
-  if (!relativePath) {
+  const sourcePath = resolve(args.transcriptPath)
+  const rolloutPath = codexHomeRolloutRelativePath(args.sourceHome, sourcePath)
+  if (!rolloutPath) {
     throw new Error(RETRYABLE_RESUME_ERROR)
   }
   const paths = resolveCodexSessionBackfillPaths(args.systemCodexHomePath)
   const legacyCodexHomePath = dirname(paths.managedSessionsRoot)
-  const targetPath = join(args.targetHome, 'sessions', relativePath)
+  const targetPath = join(args.targetHome, rolloutPath)
+  const relativePath = codexDatedRolloutRelativePath(join(args.sourceHome, 'sessions'), sourcePath)
   // An account already holding this rollout is compared with the copy as it is, so the swap waits.
   if (
+    relativePath &&
     sameRuntimePath(args.sourceHome, legacyCodexHomePath) &&
     !(await lstat(targetPath).then(
       () => true,
@@ -198,11 +199,8 @@ async function resolveSelectedAccountCodexHomeForResume(
   if (isWslUncPath(sourceHome)) {
     return null
   }
-  const relativePath = codexDatedRolloutRelativePath(
-    join(sourceHome, 'sessions'),
-    resolve(args.filePath)
-  )
-  if (!relativePath) {
+  const rolloutPath = codexHomeRolloutRelativePath(sourceHome, resolve(args.filePath))
+  if (!rolloutPath) {
     return null
   }
   const selected = await options.getSelectedHostAccountCodexHomePath()
@@ -214,7 +212,7 @@ async function resolveSelectedAccountCodexHomeForResume(
     return null
   }
   try {
-    if (!(await isSameRollout(args.filePath, join(targetHome, 'sessions', relativePath)))) {
+    if (!(await isSameRollout(args.filePath, join(targetHome, rolloutPath)))) {
       return null
     }
     return selected
