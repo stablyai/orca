@@ -27,6 +27,9 @@ const Count = asNavBarButton(function Count({ children }: { children: ReactNode 
   return <View style={styles.count}>{children}</View>
 })
 
+// A chat on a computer that dropped only says so.
+const canOpen = (ask: FeedAsk): boolean => ask.kind !== 'agent' || !ask.row.offline
+
 const LED_ON = new Set([
   'files',
   'source-control',
@@ -73,11 +76,11 @@ export function FeedAskSteps({
   const hasBeside = useHasBeside()
   const beside = useShownBeside()
   const focused = useAppScreenFocused()
-  const first = asks.find((ask) => ask.kind !== 'agent' || !ask.row.offline)
+  const first = asks.find(canOpen)
   // Once each time the phone is opened, and only for what waits then: nothing opens by itself later, or after Back.
   const settled = useRef(false)
   const open = useEffectEvent((ask: FeedAsk) => {
-    if (active && focused && shownBeside() === null) {
+    if (opensBeside && active && focused && shownBeside() === null) {
       openUnasked(() => onOpen(ask))
     }
   })
@@ -106,8 +109,8 @@ export function FeedAskSteps({
   const shown = asks.filter((ask) => isAskBeside(ask, beside))
   const current = shown.find((ask) => ask.key === opened) ?? shown[0]
   const at = current ? asks.indexOf(current) : -1
-  const before = at > 0 ? asks[at - 1] : undefined
-  const after = asks[at + 1]
+  const before = asks.slice(0, Math.max(at, 0)).findLast(canOpen)
+  const after = asks.slice(at + 1).find(canOpen)
   return (
     <NavRailSlot slot="steps">
       <NavBarButtonGroup rail>
