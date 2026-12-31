@@ -66,6 +66,7 @@ export function attachStoreHost(store: object) {
   setStructuredAgentSessionHost({
     deps: { store },
     hasSession: () => false,
+    reads: { agentStarting: () => false },
     tabs: { isSessionTabVisible: () => false },
     serialize: (_id: string, work: () => unknown) => work(),
     mutations: { removeStatus: () => {} }
