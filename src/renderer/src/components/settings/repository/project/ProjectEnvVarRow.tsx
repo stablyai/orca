@@ -54,39 +54,40 @@ export function ProjectEnvVarRow({
         </span>
       }
       value={
-        isEditing ? (
-          <ProjectValueField
-            value={editingValue}
-            disabled={isSaving}
-            autoFocus
-            placeholder={t('settings.project.env.valuePlaceholder', 'Value')}
-            density="compact"
-            onValueChange={onEditingValueChange}
-            onSubmit={() => void saveEdit()}
-            onCancel={onCancelEdit}
-            onBlur={() => {
-              if (!isSaving) {
-                void saveEdit()
-              }
-            }}
-          />
-        ) : (
-          <>
+        <>
+          {isEditing ? (
+            <ProjectValueField
+              value={editingValue}
+              disabled={isSaving}
+              autoFocus
+              placeholder={t('settings.project.env.valuePlaceholder', 'Value')}
+              density="compact"
+              onValueChange={onEditingValueChange}
+              onSubmit={() => void saveEdit()}
+              onCancel={onCancelEdit}
+              onBlur={() => {
+                if (!isSaving) {
+                  void saveEdit()
+                }
+              }}
+            />
+          ) : (
+            // Above a note as tall as the field, so a click on the next row lands after this one closes.
             <button
               type="button"
               disabled={anySaving}
               onClick={startEdit}
               title={value || undefined}
               aria-describedby={noteId}
-              className={`block w-full truncate text-left text-xs text-muted-foreground hover:text-foreground disabled:pointer-events-none disabled:opacity-60 ${
+              className={`block w-full truncate text-left text-xs text-muted-foreground hover:text-foreground disabled:pointer-events-none disabled:opacity-60 has-[+p]:min-h-7 ${
                 value ? 'font-mono' : ''
               }`}
             >
               {value || t('settings.project.env.emptyPlain', 'Empty')}
             </button>
-            <IgnoredEnvVarNote id={noteId} projectId={projectId} name={envKey} value={value} />
-          </>
-        )
+          )}
+          <IgnoredEnvVarNote id={noteId} projectId={projectId} name={envKey} value={value} />
+        </>
       }
       actions={
         isEditing ? (

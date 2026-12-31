@@ -1,11 +1,13 @@
 import { useTranslate } from '@/i18n/use-translate'
 import { CLIENT_PLATFORM } from '@/lib/workspace/creation/new-workspace'
+import { isReadyProjectHostSetup } from '@/lib/workspace/creation/project-host-setup-options'
 import { runtimeHostStatusEntry } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import { useRuntimeStatusesViewSelector } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { parseExecutionHostId } from '#shared/execution-host/execution-host'
 import { AGENT_OWN_FOLDER_ENV, isProjectEnvIgnored } from '#shared/project/ignored-project-env'
 import { lastVerifiedRuntimeStatus } from '#shared/remote-runtime/host-status/runtime-host-status'
+import { getRepoHostIdentity } from '#shared/repository/repo-host-identity'
 
 export function IgnoredEnvVarNote({
   id,
@@ -19,10 +21,13 @@ export function IgnoredEnvVarNote({
   value: string
 }): React.JSX.Element | null {
   const t = useTranslate()
-  const setups = useAppStoreKey('projectHostSetups')
+  const repoIdentities = new Set(useAppStoreKey('repos').map(getRepoHostIdentity))
+  const setups = useAppStoreKey('projectHostSetups').filter(
+    (setup) => setup.projectId === projectId && isReadyProjectHostSetup(setup, repoIdentities)
+  )
   const ignored = useRuntimeStatusesViewSelector((statuses) =>
     setups.some((setup) => {
-      const host = setup.projectId === projectId ? parseExecutionHostId(setup.hostId) : null
+      const host = parseExecutionHostId(setup.hostId)
       // SSH workspaces get no project variables.
       const platform =
         host?.kind === 'runtime'
