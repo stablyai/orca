@@ -9,7 +9,7 @@ import {
 } from 'react'
 import { StyleSheet, useWindowDimensions, View } from 'react-native'
 import { usePathname, useRouter, type Href } from 'expo-router'
-import { useSafeAreaInsets } from 'react-native-safe-area-context'
+import { useSafeAreaFrame } from 'react-native-safe-area-context'
 import { HostSidebarShownContext } from '../layout/host-sidebar-reveal'
 import { ListFoldContext } from '../layout/list-fold'
 import { OutsideNavRail } from '../layout/nav-rail-scope'
@@ -36,7 +36,8 @@ const LIST_WIDTH = 320
 export function HomePanes({ children }: { children: ReactNode }) {
   const styles = useThemedStyles(stylesSheet)
   const { width, height } = useWindowDimensions()
-  const insets = useSafeAreaInsets()
+  // The window less its side strip.
+  const room = useSafeAreaFrame().width
   const router = useRouter()
   const client = usePageBridgeClient()
   const pathname = usePathname()
@@ -106,9 +107,7 @@ export function HomePanes({ children }: { children: ReactNode }) {
       <View
         style={[styles.fill, wide && !folded && styles.divided, !wide && atHome && styles.hidden]}
       >
-        <PaneWidthContext
-          value={wide ? width - insets.left - insets.right - (folded ? 0 : LIST_WIDTH) : null}
-        >
+        <PaneWidthContext value={wide ? room - (folded ? 0 : LIST_WIDTH) : null}>
           <BesideHomeContext value>
             <HostSidebarShownContext value={wide}>
               <BesideFault at={pathname} onFault={onFault}>
