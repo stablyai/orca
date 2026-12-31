@@ -188,7 +188,13 @@ export type StructuredAgentSessionContinuationDeps = {
     clientMessageId: string
   ) => Promise<ContinuationSubmission | undefined>
   /** Attribute host continuation/failure; older clients render tone as plain text. */
-  note: (sessionId: string, text: string, tone?: 'error' | 'warning') => Promise<void>
+  note: (
+    sessionId: string,
+    text: string,
+    tone?: 'error' | 'warning',
+    /** Stands the note above the reply this message started. */
+    continuationId?: string
+  ) => Promise<void>
   /** Release cards held only by the restart once the person's continuation is accepted. */
   liftRestartHold: (sessionId: string) => Promise<void>
   /** Required to report best-effort note failures. */
@@ -215,7 +221,7 @@ type PendingStructuredAgentSessionContinuation =
 
 /** Return at handover/start failure, or optional acceptance; await provider verdict separately from batch slots. */
 export async function startStructuredAgentSessionContinuation(
-  deps: StructuredAgentSessionContinuationDeps,
+  host: StructuredAgentSessionContinuationDeps,
   sessionId: string,
   marker: Pick<AgentSessionResumeMarker, 'activity'> & {
     accountMove?: true
@@ -223,6 +229,10 @@ export async function startStructuredAgentSessionContinuation(
   },
   continuationId: string
 ): Promise<StartedStructuredAgentSessionContinuation> {
+  const deps: StructuredAgentSessionContinuationDeps = {
+    ...host,
+    note: (id, text, tone) => host.note(id, text, tone, continuationId)
+  }
   let started: PendingStructuredAgentSessionContinuation
   try {
     started = await sendContinuation(deps, sessionId, marker, continuationId)

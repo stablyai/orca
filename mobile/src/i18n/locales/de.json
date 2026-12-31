@@ -1960,7 +1960,8 @@
       "waitingFor": "Warten auf {{host}}",
       "waiting": "Warten auf deinen Computer",
       "reconnect": "Erneut verbinden",
-      "nothingChanged": "Dein Computer ist nicht erreichbar. Es wurde nichts geändert."
+      "nothingChanged": "Dein Computer ist nicht erreichbar. Es wurde nichts geändert.",
+      "mayHaveGoneThrough": "Die Verbindung ist abgebrochen. Es könnte trotzdem geklappt haben. Prüfe es, bevor du es erneut versuchst."
     },
     "noMatch": {
       "title": "Keine Treffer",
@@ -5252,6 +5253,9 @@
       "stopWaiting": "{{title}} wartet auf dich. Beim Schließen des Tabs wird der Agent gestoppt.",
       "stopWorking": "{{title}} arbeitet noch. Beim Schließen des Tabs wird der Agent gestoppt.",
       "stopConfirm": "Stoppen und schließen",
+      "unsentTitle": "Diesen Chat schließen?",
+      "unsent": "In {{title}} hast du eine Nachricht, die noch nicht gesendet ist. Beim Schließen des Tabs wird sie gelöscht.",
+      "unsentToo": "Alles, was du noch nicht gesendet hast, wird gelöscht.",
       "olderCount": "Ältere: {{count}}",
       "closeFinished": "Erledigte schließen",
       "tabs": "Tabs",
