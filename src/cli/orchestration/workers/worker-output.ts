@@ -136,6 +136,9 @@ function formatWorkerReadDetails(value: OrchestrationWorkerReadResult): string {
       ? `Continuation cursor (opaque; pass unchanged to --cursor): ${value.cursor}`
       : 'Continuation cursor: unavailable'
   )
+  if (value.source === 'terminal' && value.terminal.unfinishedLine) {
+    lines.push(`Unfinished line: ${JSON.stringify(value.terminal.unfinishedLine)}`)
+  }
   lines.push(...(value.warnings ?? []).map((warning) => `Warning: ${warning}`))
   return lines.join('\n')
 }
