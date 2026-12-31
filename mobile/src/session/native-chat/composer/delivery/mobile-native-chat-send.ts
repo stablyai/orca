@@ -152,15 +152,14 @@ export async function sendMobileNativeChatMessageWithOutcome(
   args: MobileNativeChatSendArgs
 ): Promise<MobileNativeChatWriteOutcome> {
   const { clearInput, precedingWrites = [] } = args
-  const timeoutMs =
-    (args.deadline === undefined
-      ? MOBILE_NATIVE_CHAT_SEND_TIMEOUT_MS
-      : args.deadline - Date.now()) +
-    precedingWrites.reduce((total, { settleMs }) => total + settleMs, 0)
+  const budgetMs =
+    args.deadline === undefined ? MOBILE_NATIVE_CHAT_SEND_TIMEOUT_MS : args.deadline - Date.now()
   // Starting an underfunded final write risks delivery followed by a false timeout.
-  if (timeoutMs < MOBILE_NATIVE_CHAT_MIN_WRITE_TIMEOUT_MS) {
+  if (budgetMs < MOBILE_NATIVE_CHAT_MIN_WRITE_TIMEOUT_MS) {
     return 'rejected'
   }
+  // The host's own pauses are not transport time.
+  const timeoutMs = precedingWrites.reduce((total, { settleMs }) => total + settleMs, budgetMs)
   try {
     const response = await nativeChatTerminalWrite.request(
       args.client,
