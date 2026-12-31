@@ -23170,7 +23170,6 @@
       },
       "agentMessage": {
         "automationsSender": "自动化",
-        "itemsSender": "事项",
         "backgroundTasksSender": "后台任务",
         "sideChatSender": "支线聊天",
         "unnamedSender": "一个智能体",

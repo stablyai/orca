@@ -137,7 +137,7 @@ export function withConversationNotes(
 ): { type: 'text'; text: string }[][] {
   const bound = conversationPlace?.(from)
   const itemMail = message.from_handle === BOT_ITEM_MAIL_SENDER
-  const itemAnswer = isBotWishMail(message)
+  const itemAnswer = isBotWishMail(message.id)
     ? 'this is about no item, so an answer goes in this chat.'
     : `if this needs an answer, give it on the item with \`${cliCommand} bot item comment <n> --text '...'\`, attaching any files with \`--file <path>\` on that comment.`
   const place = itemMail

@@ -546,7 +546,6 @@ export const DECLARED_RPC_CALLERS: Readonly<Record<string, RpcMethodCallers>> = 
   'bots.update': CALLERS_8,
   'bots.wishes.decide': CALLERS_15,
   'bots.wishes.list': CALLERS_15,
-  'bots.wishes.say': CALLERS_15,
   'bots.wishes.show': CALLERS_15,
   'bots.work.forget': CALLERS_0,
   'bots.work.list': CALLERS_0,

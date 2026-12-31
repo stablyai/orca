@@ -2,7 +2,6 @@
 import {
   BotWishesDecide,
   BotWishesList,
-  BotWishesSay,
   BotWishesShow
 } from '#shared/rpc-contract/bots-wishes-params'
 import { SHARE_BY_BOT } from '#shared/bots/sharing/bot-share-rpc-methods'
@@ -65,16 +64,6 @@ export const BOT_WISH_METHODS = [
     handler: async (params, context) => {
       const decider = deciderOf(context, params.botId)
       await context.runtime.parts.bots.botWishes.decide({ ...params, ...decider })
-      return {}
-    }
-  }),
-  defineMethod({
-    name: 'bots.wishes.say',
-    ...FOR_DECIDERS,
-    params: BotWishesSay,
-    handler: async (params, context) => {
-      const decider = deciderOf(context, params.botId)
-      await context.runtime.parts.bots.botWishes.say({ ...params, ...decider })
       return {}
     }
   })

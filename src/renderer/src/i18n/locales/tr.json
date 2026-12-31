@@ -24631,7 +24631,6 @@
       },
       "agentMessage": {
         "automationsSender": "Otomasyonlar",
-        "itemsSender": "Öğeler",
         "backgroundTasksSender": "Arka plan görevleri",
         "sideChatSender": "Yan sohbet",
         "unnamedSender": "bir ajan",

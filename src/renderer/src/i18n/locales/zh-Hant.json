@@ -24633,7 +24633,6 @@
       },
       "agentMessage": {
         "automationsSender": "自動化",
-        "itemsSender": "項目",
         "backgroundTasksSender": "背景任務",
         "sideChatSender": "側邊聊天",
         "unnamedSender": "一個代理程式",

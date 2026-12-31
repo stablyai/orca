@@ -3,10 +3,9 @@
 // whether it was saved; Orca never writes it a second time.
 import { createHash } from 'node:crypto'
 import { join } from 'node:path'
-import { isDeepStrictEqual } from 'node:util'
 import { applyBotMemoryChange, botMemoryChange } from '#shared/bot-memory-lines'
 import type { Bot } from '#shared/bot-types'
-import type { BotWish, BotWishPage, BotWishText } from '#shared/bots/wishes/bot-wish'
+import type { BotWish, BotWishPage } from '#shared/bots/wishes/bot-wish'
 import { BotItemError } from '../items/bot-item-error'
 import type { BotMemoryRecord } from '../soul-memory/bot-memory-record'
 import { botHomeFolder, type BotHomeFilesystem } from '../workspaces/bot-home'
@@ -16,6 +15,7 @@ import { readBotWish, type BotWishReading } from './bot-wish-text'
 type BotWishAnswer = {
   botId: string
   id: string
+  yes: boolean
   /** Of the page the person saw. */
   mark: string
   /** Their name; null for the owner. */
@@ -31,7 +31,7 @@ export class BotWishes {
     private readonly deps: {
       store: BotWishStore
       bots: () => readonly Bot[]
-      fs: Pick<BotHomeFilesystem, 'readText' | 'replaceText'>
+      fs: Pick<BotHomeFilesystem, 'readText' | 'replaceText' | 'fileMissing'>
       memory: Pick<BotMemoryRecord, 'change'>
       changed: (botId: string) => void
       /** Tells the asking chat; false to try again later. */
@@ -45,7 +45,7 @@ export class BotWishes {
       Promise.all(
         this.ofBot(botId)
           .filter(({ decided }) => !decided)
-          .map(async (wish) => viewOf(wish, (await this.read(wish)).fit))
+          .map(async (wish) => viewOf(wish, wish.saving ? undefined : (await this.read(wish)).fit))
       )
     )
   }
@@ -53,45 +53,54 @@ export class BotWishes {
   show(botId: string, id: string): Promise<BotWishPage> {
     return this.step(async () => {
       const wish = this.find(botId, id)
-      const { edits, told, decided } = wish
-      if (decided) {
-        const { text, by, at } = decided
-        return { ...viewOf(wish), edits, text, decided: { by, at } }
+      const { edits, decided, saving } = wish
+      if (decided || saving) {
+        const { text, by, at } = (decided ?? saving)!
+        return { ...viewOf(wish), edits, text, ...(decided ? { decided: { by, at } } : {}) }
       }
       const { fit, ...seen } = await this.read(wish)
-      return { ...viewOf(wish, fit), edits, told, ...seen }
+      return { ...viewOf(wish, fit), edits, ...seen }
     })
   }
 
-  decide(answer: BotWishAnswer & { yes: boolean }): Promise<void> {
-    return this.answer(answer, async (wish, { fit, text }) => {
-      const { yes, by } = answer
-      if (yes && !text && fit !== 'there') {
+  decide({ botId, id, mark, yes, by, mayDecide }: BotWishAnswer): Promise<void> {
+    return this.step(async () => {
+      if (!mayDecide()) {
+        throw noWish()
+      }
+      const wish = this.find(botId, id)
+      if (wish.decided) {
+        const did = wish.decided.how === 'no' ? 'said no' : 'approved this'
+        throw new BotItemError('item_closed', `${wish.decided.by ?? 'The owner'} already ${did}.`)
+      }
+      if (wish.saving) {
+        throw notKnownYet()
+      }
+      const seen = await this.read(wish)
+      if (!mayDecide()) {
+        throw noWish()
+      }
+      const { fit, text } = seen
+      if (seen.mark !== mark || (yes && !text && fit !== 'there')) {
         throw changedSince()
       }
-      const how = !yes ? 'no' : text ? 'yes' : 'there'
-      const decided = { how, by, at: Date.now(), text, done: how !== 'yes' } as const
-      await this.put({ ...wish, decided, owed: true })
-      if (decided.done || !text) {
+      const at = Date.now()
+      if (!yes || !text) {
+        await this.put({ ...wish, decided: { how: yes ? 'there' : 'no', by, at }, owed: true })
         return
       }
-      if (await this.saveText(wish, text, by)) {
-        await this.put({ ...wish, decided: { ...decided, done: true }, owed: true })
+      const saving = { by, at, text }
+      await this.put({ ...wish, saving })
+      if (await this.saveText(wish, saving)) {
+        await this.put({ ...wish, decided: { how: 'yes', ...saving }, owed: true })
         return
       }
       await this.settle()
-      if (!this.find(wish.botId, wish.id).decided?.done) {
-        throw changedSince()
+      const now = this.find(botId, id)
+      if (!now.decided) {
+        throw now.saving ? notKnownYet() : changedSince()
       }
-    })
-  }
-
-  /** Words to the bot, which are never a yes; null asks it to combine both versions. */
-  say(answer: BotWishAnswer & { words: string | null }): Promise<void> {
-    const { words, by } = answer
-    return this.answer(answer, (wish) =>
-      this.put({ ...wish, told: { words, by, at: Date.now() }, owed: true })
-    )
+    }).finally(() => void this.tellOwed())
   }
 
   /** The bot was deleted: its wishes go too. */
@@ -105,11 +114,10 @@ export class BotWishes {
     try {
       const owed = await this.step(async () => this.deps.store.all().filter((wish) => wish.owed))
       for (const wish of owed) {
-        const bot = this.botOf(wish)
+        const bot = this.botOf(wish.botId)
         if (bot && (await this.deps.tell(wish, bot))) {
           await this.step(async () => {
-            // An answer given meanwhile is owed itself.
-            if (this.deps.store.all().some((entry) => isDeepStrictEqual(entry, wish))) {
+            if (this.deps.store.all().some(({ id }) => id === wish.id)) {
               await this.deps.store.put({ ...wish, owed: false })
             }
           })
@@ -130,48 +138,32 @@ export class BotWishes {
     return run
   }
 
-  private answer(
-    { botId, id, mark, mayDecide }: BotWishAnswer,
-    note: (wish: StoredWish, seen: BotWishReading) => Promise<void>
-  ): Promise<void> {
-    return this.step(async () => {
-      if (!mayDecide()) {
-        throw noWish()
-      }
-      const wish = this.find(botId, id)
-      if (wish.decided) {
-        const did = wish.decided.how === 'no' ? 'said no' : 'approved this'
-        throw new BotItemError('item_closed', `${wish.decided.by ?? 'The owner'} already ${did}.`)
-      }
-      const seen = await this.read(wish)
-      if (!mayDecide()) {
-        throw noWish()
-      }
-      if (seen.mark !== mark) {
-        throw changedSince()
-      }
-      await note(wish, seen)
-    }).finally(() => void this.tellOwed())
-  }
-
   /** What Orca noted right before it stopped, or before a write failed: the file alone says whether it
-   *  was saved. Anything but the exact text puts the question back to a person. */
+   *  was saved. Anything but the exact text puts the question back to a person; a file that can't be
+   *  read says nothing yet. */
   private async settle(): Promise<void> {
-    for (const wish of this.deps.store.all()) {
-      const { decided, ...open } = wish
-      const today = decided?.done === false ? await this.today(wish) : null
-      if (decided && today !== null) {
+    for (const { saving, ...wish } of this.deps.store.all()) {
+      const bot = saving && this.botOf(wish.botId)
+      if (!saving || !bot) {
+        continue
+      }
+      const path = fileOf(bot, wish)
+      const today = await this.deps.fs.readText(path)
+      if (today !== null || (await this.deps.fs.fileMissing(path))) {
         await this.put(
-          today === decided.text?.after
-            ? { ...wish, decided: { ...decided, done: true } }
-            : { ...open, owed: false }
+          today === saving.text.after
+            ? { ...wish, decided: { how: 'yes', ...saving }, owed: true }
+            : wish
         )
       }
     }
   }
 
-  private async saveText(wish: StoredWish, text: BotWishText, by: string | null): Promise<boolean> {
-    const bot = this.botOf(wish)
+  private async saveText(
+    wish: StoredWish,
+    { text, by }: NonNullable<StoredWish['saving']>
+  ): Promise<boolean> {
+    const bot = this.botOf(wish.botId)
     try {
       if (!bot || wish.file === 'soul') {
         return !!bot && (await this.deps.fs.replaceText(fileOf(bot, wish), text.before, text.after))
@@ -192,20 +184,19 @@ export class BotWishes {
   }
 
   private async read(wish: StoredWish): Promise<BotWishReading & { mark: string }> {
-    const today = await this.today(wish)
-    const approved = this.ofBot(wish.botId)
-      .filter(({ file, decided }) => file === wish.file && decided?.how === 'yes' && decided.done)
-      .toSorted((a, b) => a.decided!.at - b.decided!.at)
-      .flatMap(({ edits, askedBy }) => edits.map((edit) => ({ ...edit, askedBy })))
-    const seen: BotWishReading =
-      today === null ? { fit: 'unread' } : readBotWish(wish, today, approved)
-    const shown = JSON.stringify([wish.id, wish.version, today, seen])
+    const bot = this.botOf(wish.botId)
+    const today = bot ? await this.deps.fs.readText(fileOf(bot, wish)) : null
+    const seen: BotWishReading = today === null ? { fit: 'unread' } : readBotWish(wish, today)
+    const shown = JSON.stringify([wish.id, wish.edits, today, seen])
     return { ...seen, mark: createHash('sha256').update(shown).digest('hex') }
   }
 
+  /** None once the bot is gone, even if its wishes could not be deleted. */
   private ofBot(botId: string): StoredWish[] {
-    const wishes = this.deps.store.all().filter((wish) => wish.botId === botId)
-    return wishes.toSorted((a, b) => b.createdAt - a.createdAt)
+    const wishes = this.botOf(botId) ? this.deps.store.all() : []
+    return wishes
+      .filter((wish) => wish.botId === botId)
+      .toSorted((a, b) => b.createdAt - a.createdAt)
   }
 
   private find(botId: string, id: string): StoredWish {
@@ -216,13 +207,8 @@ export class BotWishes {
     return wish
   }
 
-  private botOf({ botId }: StoredWish): Bot | undefined {
+  private botOf(botId: string): Bot | undefined {
     return this.deps.bots().find((entry) => entry.id === botId)
-  }
-
-  private async today(wish: StoredWish): Promise<string | null> {
-    const bot = this.botOf(wish)
-    return bot ? this.deps.fs.readText(fileOf(bot, wish)) : null
   }
 
   private async put(wish: StoredWish): Promise<void> {
@@ -231,12 +217,12 @@ export class BotWishes {
   }
 }
 
-const fileOf = (bot: Bot, { file }: StoredWish): string =>
+const fileOf = (bot: Bot, { file }: Pick<StoredWish, 'file'>): string =>
   join(botHomeFolder(bot), file === 'soul' ? 'SOUL.md' : 'MEMORY.md')
 
 function viewOf(wish: StoredWish, fit?: BotWish['fit']): BotWish {
-  const { id, botId, file, title, why, askedBy, createdAt, told, decided } = wish
-  const open = told ? 'told' : 'open'
+  const { id, botId, file, title, why, askedBy, createdAt, saving, decided } = wish
+  const open = saving ? 'saving' : 'open'
   const status = !decided ? open : decided.how === 'no' ? 'declined' : 'approved'
   return { id, botId, file, title, why, askedBy, createdAt, status, fit }
 }
@@ -244,3 +230,8 @@ function viewOf(wish: StoredWish, fit?: BotWish['fit']): BotWish {
 const noWish = () => new BotItemError('not_found', 'This request is not there.')
 const changedSince = () =>
   new BotItemError('item_changed', 'This changed since you looked, so nothing was saved.')
+const notKnownYet = () =>
+  new BotItemError(
+    'item_changed',
+    'Orca can’t read the file now, so it can’t tell if this was saved.'
+  )

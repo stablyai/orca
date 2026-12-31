@@ -23,26 +23,28 @@ const StoredWish = lazyZodSchema(() =>
     why: z.string(),
     /** `YYYY-MM-DD` of a new memory line, fixed so a yes saves what was shown. */
     date: z.string(),
-    version: z.number(),
     createdAt: z.number(),
     askedBy: z.string().nullable(),
     people: z.array(
       z.custom<BotRequestAsker>((one) => typeof one === 'object' && one !== null && 'kind' in one)
     ),
-    told: z
-      .object({ words: z.string().nullable(), by: z.string().nullable(), at: z.number() })
+    /** Noted right before the text is written, until it is known whether it was. */
+    saving: z
+      .object({
+        by: z.string().nullable(),
+        at: z.number(),
+        text: z.object({ before: z.string(), after: z.string() })
+      })
       .optional(),
     decided: z
       .object({
         how: z.enum(['yes', 'no', 'there']),
         by: z.string().nullable(),
         at: z.number(),
-        text: z.object({ before: z.string(), after: z.string() }).optional(),
-        /** False from right before the text is written until it is known to be. */
-        done: z.boolean()
+        text: z.object({ before: z.string(), after: z.string() }).optional()
       })
       .optional(),
-    /** The chat has not heard of the last answer yet. */
+    /** The chat has not heard the answer yet. */
     owed: z.boolean().optional()
   })
 )
@@ -53,12 +55,18 @@ const WishesFile = lazyZodSchema(() => z.object({ v: z.literal(1), wishes: z.arr
 /** Its caller loads it first, then makes one change at a time. */
 export class BotWishStore {
   private loaded: readonly StoredWish[] | null = null
+  private path = ''
 
   constructor(private readonly file: () => string) {}
 
   /** Rejects when the file is there and can't be read: nothing then writes over it. */
   async load(): Promise<void> {
-    this.loaded ??= await readFile(this.file(), 'utf8').then(
+    const path = this.file()
+    if (path !== this.path) {
+      this.loaded = null
+      this.path = path
+    }
+    this.loaded ??= await readFile(path, 'utf8').then(
       (text) => WishesFile.parse(JSON.parse(text)).wishes,
       (error: unknown) => {
         if (isFileMissing(error)) {
@@ -75,11 +83,11 @@ export class BotWishStore {
 
   async save(wishes: readonly StoredWish[]): Promise<void> {
     const kept = wishes.filter(
-      ({ decided }) => !decided?.done || decided.at > Date.now() - KEPT_DAYS[decided.how] * DAY_MS
+      ({ decided }) => !decided || decided.at > Date.now() - KEPT_DAYS[decided.how] * DAY_MS
     )
     // Read again if this fails: the disk may have it or not.
     this.loaded = null
-    await writeOwnerOnlyFileDurable(this.file(), JSON.stringify({ v: 1, wishes: kept }))
+    await writeOwnerOnlyFileDurable(this.path, JSON.stringify({ v: 1, wishes: kept }))
     this.loaded = kept
   }
 

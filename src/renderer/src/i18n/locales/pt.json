@@ -25929,7 +25929,6 @@
       },
       "agentMessage": {
         "automationsSender": "Automações",
-        "itemsSender": "Itens",
         "backgroundTasksSender": "Tarefas em segundo plano",
         "sideChatSender": "Chat paralelo",
         "unnamedSender": "um agente",

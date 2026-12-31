@@ -11,14 +11,12 @@ import { botMemoryLineFact } from '#shared/bot-memory-line-fact'
 import type { BotWishEdit, BotWishFit, BotWishPage } from '#shared/bots/wishes/bot-wish'
 import type { StoredWish } from './bot-wish-store'
 
-/** What approved wishes changed in the same text, oldest first. */
-type ApprovedEdit = BotWishEdit & { askedBy: string | null }
-
-export type BotWishReading = Pick<BotWishPage, 'text' | 'today'> & { fit: BotWishFit }
+export type BotWishReading = Pick<BotWishPage, 'text'> & { fit: BotWishFit }
 
 /** The text with the edit made; 'there' when it has it already, null when its lines aren't there once. */
 type Edited = { text: string } | 'there' | null
 
+const LINE_BREAK = /\r?\n/
 const HAS_WORDS = /[\p{L}\p{N}]/u
 
 /** Each line with its own line break, so every other line stays byte for byte. */
@@ -29,17 +27,17 @@ function editSoul(text: string, { old, next }: BotWishEdit): Edited {
   const eol = text.includes('\r\n') ? '\r\n' : '\n'
   const raw = rawLines(text)
   const lines = raw.map(bare)
-  const added = next === '' ? [] : next.split('\n').map((line) => `${line}${eol}`)
+  const added = next === '' ? [] : next.split(LINE_BREAK).map((line) => `${line}${eol}`)
   if (old === '') {
-    const known = next.split('\n').filter((line) => HAS_WORDS.test(line))
+    const known = next.split(LINE_BREAK).filter((line) => HAS_WORDS.test(line))
     const standing = known.filter((line) => lines.includes(line)).length
-    return standing === known.length
+    return standing > 0 && standing === known.length
       ? 'there'
       : standing > 0
         ? null
         : { text: `${text}${text === '' || text.endsWith('\n') ? '' : eol}${added.join('')}` }
   }
-  const was = old.split('\n')
+  const was = old.split(LINE_BREAK)
   const [at, ...others] = lines.flatMap((_line, start) =>
     was.every((line, offset) => lines[start + offset] === line) ? [start] : []
   )
@@ -48,65 +46,51 @@ function editSoul(text: string, { old, next }: BotWishEdit): Edited {
     : { text: raw.toSpliced(at, was.length, ...added).join('') }
 }
 
+/** One line of a memory edit; its record knows a fact by its words, dates and spacing aside. */
 function editMemory(text: string, { old, next }: BotWishEdit, date: string): Edited {
   const fact = botMemoryLineFact(next).text
-  if (old === '') {
+  if (old.trim() === '') {
     const added = addBotMemoryFact(text, fact, date)
     return added === text ? 'there' : { text: added }
   }
   const was = botMemoryLineFact(old).text
   const first = parseBotMemoryFacts(text).find((entry) => entry.text === was)
+  if (!first) {
+    return null
+  }
+  if (fact && dropBotMemoryFact(`- ${fact}`, was).dropped > 0) {
+    return 'there'
+  }
+  const edited = fact ? editBotMemoryFact(text, first, fact) : text
   // As Forget does: a fact goes with every line that states it.
-  return first
-    ? { text: dropBotMemoryFact(fact ? editBotMemoryFact(text, first, fact) : text, was).text }
-    : null
+  return fact && edited === text ? null : { text: dropBotMemoryFact(edited, was).text }
 }
 
-/** The line that stands where `old` stood: only what approved wishes say they made of it. */
-function replacedBy(old: string, approved: readonly ApprovedEdit[]): ApprovedEdit | undefined {
-  let last: ApprovedEdit | undefined
-  let line = old
-  for (const edit of approved) {
-    if (edit.old !== '' && edit.old === line) {
-      last = edit
-      line = edit.next
-    }
-  }
-  return last
+/** A memory edit line by line, the last first: a new fact goes above the ones before it. */
+function memoryLines({ old, next }: BotWishEdit): BotWishEdit[] {
+  const [was, now] = [old.split(LINE_BREAK), next.split(LINE_BREAK)]
+  return Array.from({ length: Math.max(was.length, now.length) }, (_line, at) => ({
+    old: was[at] ?? '',
+    next: now[at] ?? ''
+  })).toReversed()
 }
 
 export function readBotWish(
   { file, edits, date }: Pick<StoredWish, 'file' | 'edits' | 'date'>,
-  before: string,
-  approved: readonly ApprovedEdit[]
+  before: string
 ): BotWishReading {
-  const made = (text: string, edit: BotWishEdit): Edited =>
-    file === 'soul' ? editSoul(text, edit) : editMemory(text, edit, date)
+  const soul = file === 'soul'
   let after = before
-  let today: ApprovedEdit | undefined
-  for (const edit of edits) {
-    let edited = made(after, edit)
-    const now = edited ? undefined : replacedBy(edit.old, approved)
-    if (now && now.next !== '') {
-      const replaced = made(after, { ...edit, old: now.next })
-      edited = replaced && now.next === edit.next ? 'there' : replaced
-      today = edited === 'there' ? today : now
-    }
+  for (const edit of soul ? edits : edits.flatMap(memoryLines)) {
+    const edited = soul ? editSoul(after, edit) : editMemory(after, edit, date)
     if (!edited) {
       return { fit: 'changed' }
     }
     after = edited === 'there' ? after : edited.text
   }
-  if (file === 'memory') {
+  if (!soul) {
     // As its record writes it, so the page shows the very text that is saved.
     after = applyBotMemoryChange(before, botMemoryChange(before, after))
   }
-  if (after === before) {
-    return { fit: 'there' }
-  }
-  return {
-    fit: today ? 'replaces' : 'fits',
-    text: { before, after },
-    ...(today ? { today: { text: today.next, askedBy: today.askedBy } } : {})
-  }
+  return after === before ? { fit: 'there' } : { fit: 'fits', text: { before, after } }
 }

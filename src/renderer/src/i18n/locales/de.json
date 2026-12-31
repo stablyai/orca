@@ -24634,7 +24634,6 @@
       },
       "agentMessage": {
         "automationsSender": "Automatisierungen",
-        "itemsSender": "Elemente",
         "backgroundTasksSender": "Hintergrundaufgaben",
         "sideChatSender": "Nebenchat",
         "unnamedSender": "einem Agenten",

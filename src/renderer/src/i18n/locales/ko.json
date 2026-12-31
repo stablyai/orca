@@ -23280,7 +23280,6 @@
       },
       "agentMessage": {
         "automationsSender": "자동화",
-        "itemsSender": "항목",
         "backgroundTasksSender": "백그라운드 작업",
         "sideChatSender": "사이드 채팅",
         "unnamedSender": "에이전트",

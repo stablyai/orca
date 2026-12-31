@@ -23644,7 +23644,6 @@
       },
       "agentMessage": {
         "automationsSender": "Automatizaciones",
-        "itemsSender": "Elementos",
         "backgroundTasksSender": "Tareas en segundo plano",
         "sideChatSender": "Chat lateral",
         "unnamedSender": "un agente",

@@ -8,11 +8,10 @@ export type BotWishEdit = { old: string; next: string }
 export type BotWishText = { before: string; after: string }
 
 /** How the wish stands to today's text:
- *  - `replaces`: another approved wish has changed its line since, and a yes replaces that one;
  *  - `there`: the text already has it;
  *  - `changed`: a line it changes is not there as it was;
  *  - `unread`: the text can't be read now. */
-export type BotWishFit = 'fits' | 'replaces' | 'there' | 'changed' | 'unread'
+export type BotWishFit = 'fits' | 'there' | 'changed' | 'unread'
 
 export type BotWish = {
   id: string
@@ -24,8 +23,8 @@ export type BotWish = {
   /** Who asked; null when Orca can't name them. */
   askedBy: string | null
   createdAt: number
-  /** `told`: the bot got words on it and has not sent a new version. */
-  status: 'open' | 'told' | 'approved' | 'declined'
+  /** `saving`: approved, but Orca can't tell yet whether the text was written. */
+  status: 'open' | 'saving' | 'approved' | 'declined'
   /** While nobody has decided. */
   fit?: BotWishFit
 }
@@ -34,11 +33,8 @@ export type BotWishPage = BotWish & {
   edits: readonly BotWishEdit[]
   /** Absent where a yes would save nothing. */
   text?: BotWishText
-  /** `replaces`: the line that stands there now, and whose wish it was. */
-  today?: { text: string; askedBy: string | null }
   /** What the person saw: every answer sends it back. */
   mark?: string
-  /** `words`: null for "combine both"; `by`: null for the bot's owner. */
-  told?: { words: string | null; by: string | null; at: number }
+  /** `by`: null for the bot's owner. */
   decided?: { by: string | null; at: number }
 }

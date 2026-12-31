@@ -24650,7 +24650,6 @@
       },
       "agentMessage": {
         "automationsSender": "Automations",
-        "itemsSender": "Items",
         "backgroundTasksSender": "Background tasks",
         "sideChatSender": "Side chat",
         "unnamedSender": "an agent",

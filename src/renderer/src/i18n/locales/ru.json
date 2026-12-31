@@ -25498,7 +25498,6 @@
       },
       "agentMessage": {
         "automationsSender": "Автоматизации",
-        "itemsSender": "Элементы",
         "backgroundTasksSender": "Фоновые задачи",
         "sideChatSender": "Побочный чат",
         "unnamedSender": "агента",

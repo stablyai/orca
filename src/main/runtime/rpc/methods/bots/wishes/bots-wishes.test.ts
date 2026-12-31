@@ -53,6 +53,8 @@ let sent: { to: string; subject: string }[]
 let roles: Record<string, 'admin' | 'member'>
 /** Runs while a call reads the soul or memory. */
 let onRead: () => Promise<void> = async () => {}
+let unreadable = false
+let bots = [BOT]
 let memory: ReturnType<typeof createBotMemoryRecord>
 
 const soul = () => join(botHomeFolder(BOT), 'SOUL.md')
@@ -81,15 +83,15 @@ const runtime = (): RpcContext['runtime'] => {
 
 /** Orca as it starts: nothing in memory, only its files. */
 function start(): void {
-  store = new BotWishStore(file)
+  store = new BotWishStore(() => file())
   wishes = new BotWishes({
     store,
-    bots: () => [BOT],
+    bots: () => bots,
     fs: {
-      replaceText: localBotHomeFilesystem.replaceText,
+      ...localBotHomeFilesystem,
       readText: async (path) => {
         await onRead()
-        return localBotHomeFilesystem.readText(path)
+        return unreadable ? null : localBotHomeFilesystem.readText(path)
       }
     },
     memory,
@@ -128,6 +130,8 @@ beforeEach(async () => {
   BOT.shares = shares
   sent = []
   reach.kind = 'reachable'
+  unreadable = false
+  bots = [BOT]
   onRead = async () => {}
   roles = { [BEN]: 'admin', [LEA]: 'member', [ROSA]: 'member' }
   shareRoles = new BotShareRoles({
@@ -163,7 +167,6 @@ async function ask(wish: Partial<StoredWish> = {}): Promise<string> {
     title: 'No weekend deploys',
     why: 'Lea wants quiet weekends.',
     date: '2026-12-30',
-    version: 1,
     createdAt: NOW,
     askedBy: 'Lea Novak',
     people: [
@@ -201,6 +204,20 @@ const show = async (id: string, who: string | null = null) =>
 const press = async (id: string, yes = true, who: string | null = null) =>
   call(who, 'decide', { id, yes, mark: (await show(id, who)).mark })
 
+/** Lea through her linked login, in a chat somebody else only reads. */
+const LEA_IN_SLACK: StoredWish['people'] = [
+  {
+    kind: 'person',
+    source: 'slack',
+    userId: 'U1',
+    viaAccount: LEA,
+    workspaceId: 'T1',
+    role: 'member',
+    asked: true
+  },
+  { kind: 'person', source: 'slack', userId: 'U2', workspaceId: 'T1', role: 'member' }
+]
+
 describe('a wish for the soul or memory', () => {
   it.each([
     ['a Member', LEA, () => {}],
@@ -219,8 +236,7 @@ describe('a wish for the soul or memory', () => {
       ['list', {}],
       ['show', { id }],
       ['decide', { id, mark, yes: true }],
-      ['decide', { id, mark, yes: false }],
-      ['say', { id, mark, words: 'Shorter' }]
+      ['decide', { id, mark, yes: false }]
     ] as const) {
       await expect(call(person, name, params)).rejects.toMatchObject({ code: 'not_found' })
     }
@@ -253,7 +269,7 @@ describe('a wish for the soul or memory', () => {
       code: 'item_changed'
     })
     writeFileSync(soul(), SOUL)
-    await ask({ version: 2, edits: [{ old: FRIDAY.old, next: '' }] })
+    await ask({ edits: [{ old: FRIDAY.old, next: '' }] })
     await expect(call(null, 'decide', { id, mark, yes: true })).rejects.toMatchObject({
       code: 'item_changed'
     })
@@ -293,30 +309,40 @@ describe('a wish for the soul or memory', () => {
     writeFileSync(soul(), file)
     const id = await ask({
       edits: [{ old: 'A\nB', next: '' }],
-      decided: {
-        how: 'yes',
-        by: null,
-        at: NOW,
-        text: { before: 'A\nA\nB\nB\n', after: 'A\nB\n' },
-        done: false
-      },
-      owed: true
+      saving: { by: null, at: NOW, text: { before: 'A\nA\nB\nB\n', after: 'A\nB\n' } }
     })
     start()
+    unreadable = true
+    await wishes.tellOwed()
+    expect(sent).toEqual([])
+    expect(await call(null, 'list')).toMatchObject([{ id, status: 'saving' }])
+    await expect(call(null, 'decide', { id, mark: 'any', yes: true })).rejects.toMatchObject({
+      code: 'item_changed'
+    })
+    unreadable = false
     expect(await show(id)).toMatchObject({ status })
     expect(text()).toBe(file)
+    await wishes.tellOwed()
+    expect(sent).toHaveLength(status === 'approved' ? 1 : 0)
   })
 
-  it('names the approved wish that changed its line, and guesses nothing else', async () => {
-    await press(await ask({ id: 'first', askedBy: 'Tom Reed' }))
-    const id = await ask({ edits: [{ old: FRIDAY.old, next: 'Never deploy at night.' }] })
-    expect(await show(id)).toMatchObject({
-      fit: 'replaces',
-      today: { text: FRIDAY.next, askedBy: 'Tom Reed' }
-    })
-    writeFileSync(soul(), SOUL.replace(FRIDAY.old, 'Deploy when you like.\nNever deploy at night.'))
-    expect(await show(id)).toMatchObject({ fit: 'changed' })
+  it('approves nothing over a line that is not there any more', async () => {
+    writeFileSync(soul(), SOUL.replace(FRIDAY.old, 'Never deploy at night.'))
+    const id = await ask()
+    expect(await show(id)).toMatchObject({ fit: 'changed', edits: [FRIDAY] })
     await expect(press(id)).rejects.toMatchObject({ code: 'item_changed' })
+  })
+
+  it('has no requests of a deleted bot, and follows the profile', async () => {
+    const id = await ask()
+    bots = []
+    await expect(show(id)).rejects.toMatchObject({ code: 'not_found' })
+    expect(await call(null, 'list')).toEqual([])
+    bots = [BOT]
+    file = () => join(root, 'other-profile.json')
+    expect(await call(null, 'list')).toEqual([])
+    file = () => join(root, 'bot-wishes.json')
+    expect(await call(null, 'list')).toMatchObject([{ id }])
   })
 
   it('never writes a line that is there a second time', async () => {
@@ -327,6 +353,24 @@ describe('a wish for the soul or memory', () => {
     expect(
       await show(await ask({ id: 'w2', edits: [{ old: '', next: 'Be kind.\nBe brief.' }] }))
     ).toMatchObject({ fit: 'changed' })
+    const signs = await show(await ask({ id: 'w3', edits: [{ old: '', next: '---\r\n***' }] }))
+    expect(signs.text?.after).toBe(`${SOUL}---\n***\n`)
+  })
+
+  it.each([
+    ['spacing', '- 2026-01-01 Ben  pays.', 'there', undefined],
+    ['date', '- 2026-02-02 Ben pays.', 'there', undefined],
+    [
+      'more lines',
+      'Lea pays.\r\nTom asks.\nRosa plans.',
+      'fits',
+      '# Memory\n- 2026-12-30 Tom asks.\n- 2026-12-30 Rosa plans.\n- 2026-01-01 Lea pays.\n\n- Old note.\n'
+    ]
+  ])('never loses a memory line to a change of its %s', async (_what, next, fit, after) => {
+    writeFileSync(memoryFile(), '# Memory\n\n- 2026-01-01 Ben pays.\n- Old note.\n')
+    const id = await ask({ file: 'memory', edits: [{ old: '- 2026-01-01 Ben pays.', next }] })
+    const shown = await show(id)
+    expect({ fit: shown.fit, after: shown.text?.after }).toEqual({ fit, after })
   })
 
   it('changes the memory as its record does, with who asked and who approved in its history', async () => {
@@ -357,6 +401,7 @@ describe('a wish for the soul or memory', () => {
     ])
     BOT.shares = shares.filter(({ accountId }) => accountId !== LEA)
     await press(await ask({ id: 'w2' }), false)
+    await press(await ask({ id: 'w4', people: LEA_IN_SLACK }), false)
     await wishes.tellOwed()
     BOT.shares = shares
     reach.kind = 'closed'

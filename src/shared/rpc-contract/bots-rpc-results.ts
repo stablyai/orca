@@ -136,7 +136,6 @@ export type BotRpcResults = {
   'bots.wishes.list': BotWish[]
   'bots.wishes.show': BotWishPage
   'bots.wishes.decide': Record<string, never>
-  'bots.wishes.say': Record<string, never>
   'bots.activity': { activity: BotActivityRead }
   'bots.agentChoices': BotAgentChoicesAnswer
   'bots.asks': { bot: string; asks: BotAskRow[] }
