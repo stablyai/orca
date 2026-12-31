@@ -1,3 +1,4 @@
+import { isGitHubCalloutMarker } from '../../../markdown/github-callout-marker-line'
 import { createMarkdownFenceTracker } from '../../../markdown/markdown-fence-scanner'
 import { replaceInlineCodeSpans } from '../../../markdown/markdown-inline-code-spans'
 
@@ -36,9 +37,10 @@ type AgentMessagePreviewLine = {
 export function agentMessagePreviewLine(text: string): AgentMessagePreviewLine {
   const whole = text.trim()
   const fences = createMarkdownFenceTracker()
-  for (const raw of whole.split('\n')) {
+  const lines = whole.split('\n')
+  for (const [index, raw] of lines.entries()) {
     const line = raw.trim()
-    if (fences.consume(line) || fences.insideFence) {
+    if (fences.consume(line) || fences.insideFence || isGitHubCalloutMarker(lines, index)) {
       continue
     }
     const plain = plainMarkdownLine(line)
