@@ -20,7 +20,7 @@ export type FailedDetailsReread = {
   /** The live answer, for a write that waited on a confirmation. */
   failedNow: () => boolean
   ownChange?: WorkItemDetailsCacheEntry['ownChange']
-  /** `refused` puts back the own change from before this one. */
+  /** `refused`: GitHub did not take the last change, and `state` is shown again. */
   keepState: (state: GitHubWorkItem['state'], refused?: boolean) => void
 }
 
@@ -66,11 +66,7 @@ export function useFailedDetailsReread(detailsCacheKey: string | null): FailedDe
       retrying: count > 0 && rereading,
       failedNow: () => failedRereadCount(readEntry(detailsCacheKey)) > 0,
       ownChange,
-      keepState: (state, refused) =>
-        keepOwnPRState(
-          detailsCacheKey,
-          refused ? ownChange : { state, updatedAt: new Date().toISOString() }
-        )
+      keepState: (state, refused) => keepOwnPRState(detailsCacheKey, state, refused)
     }),
     [count, rereading, ownChange, detailsCacheKey]
   )
