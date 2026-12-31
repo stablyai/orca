@@ -6,6 +6,137 @@ import {
 import { ProjectSecretResolver } from './project-secret-resolver'
 
 describe('ProjectSecretResolver', () => {
+  it('discards an old personal result when the profile and domain change while another provider waits', async () => {
+    const oldStarted = Promise.withResolvers<void>()
+    const oldValue = Promise.withResolvers<string>()
+    const awsValue = Promise.withResolvers<string>()
+    const resolver = new ProjectSecretResolver({
+      readHostVaultSecret: async () => null,
+      awsFetchSecretString: () => awsValue.promise,
+      infisicalCliSessionBatchRunner: async (_queries, host) => {
+        if (host.profile === 'old-profile') {
+          oldStarted.resolve()
+          return { resolved: new Map([['DB', await oldValue.promise]]), errors: new Map() }
+        }
+        return { resolved: new Map([['DB', 'new-value']]), errors: new Map() }
+      }
+    })
+    const common = { projectId: 'mixed', hostId: 'local', updatedAt: 1 } as const
+    const run = (profile: string, domain: string) =>
+      resolver.resolve({
+        projectId: common.projectId,
+        declarations: [{ name: 'DB' }, { name: 'AUX' }],
+        bindings: [
+          { ...common, name: 'DB', value: { kind: 'infisical', secretKey: 'DB' } },
+          { ...common, name: 'AUX', value: { kind: 'aws-secrets-manager', secretId: 'fixture' } }
+        ],
+        infisical: {
+          infisicalProjectId: 'fixture',
+          environment: 'dev',
+          path: '/',
+          auth: { mode: 'cli-session', profile, domain }
+        }
+      })
+    const old = run('old-profile', 'https://old.invalid')
+    await oldStarted.promise
+    const current = run('new-profile', 'https://new.invalid')
+    awsValue.resolve('aux-value')
+    oldValue.resolve('superseded-value')
+    expect((await old).resolvedEnv).toEqual({ AUX: 'aux-value' })
+    expect((await current).resolvedEnv).toEqual({ AUX: 'aux-value', DB: 'new-value' })
+  })
+  it('rotates cached Infisical results with host identity and rejects credential aliases', async () => {
+    let fetched = 'first-value'
+    const resolver = new ProjectSecretResolver({
+      readHostVaultSecret: async () => null,
+      readHostEnv: () => 'host-token-that-must-not-be-injected',
+      infisicalBatchRunner: async (queries) => ({
+        resolved: new Map(
+          queries.map((query) => [query.name, `${query.environment}:${query.path}:${fetched}`])
+        ),
+        errors: new Map()
+      })
+    })
+    const base = { projectId: 'local-project', hostId: 'local', updatedAt: 1 } as const
+    const args = {
+      projectId: base.projectId,
+      declarations: [{ name: 'DATABASE_URL', stage: 'runtime' }],
+      bindings: [
+        {
+          ...base,
+          name: 'DATABASE_URL',
+          value: { kind: 'infisical', secretKey: 'DB', environment: 'prod' }
+        },
+        {
+          ...base,
+          name: 'ALIAS',
+          value: { kind: 'host-env', envVarName: 'INFISICAL_TOKEN' }
+        }
+      ] satisfies HostProjectSecretBinding[],
+      envToDelete: ['INFISICAL_TOKEN', 'INFISICAL_UNIVERSAL_AUTH_ACCESS_TOKEN'],
+      infisical: {
+        infisicalProjectId: 'remote-project',
+        environment: 'dev',
+        path: '/backend',
+        auth: {
+          mode: 'machine',
+          host: {
+            domain: 'https://one.example',
+            credentials: { INFISICAL_TOKEN: 'synthetic-first' }
+          }
+        }
+      }
+    } as const
+    expect((await resolver.resolve(args)).resolvedEnv).toEqual({
+      DATABASE_URL: 'prod:/backend:first-value'
+    })
+    fetched = 'next-value'
+    expect((await resolver.resolve(args)).resolvedEnv).toEqual({
+      DATABASE_URL: 'prod:/backend:first-value'
+    })
+    const identityChanged = {
+      ...args,
+      infisical: {
+        ...args.infisical,
+        auth: {
+          ...args.infisical.auth,
+          host: {
+            ...args.infisical.auth.host,
+            credentials: { INFISICAL_TOKEN: 'synthetic-second' }
+          }
+        }
+      }
+    }
+    expect((await resolver.resolve(identityChanged)).resolvedEnv).toEqual({
+      DATABASE_URL: 'prod:/backend:next-value'
+    })
+    fetched = 'other-instance'
+    const domainChanged = {
+      ...identityChanged,
+      infisical: {
+        ...identityChanged.infisical,
+        auth: {
+          ...identityChanged.infisical.auth,
+          host: { ...identityChanged.infisical.auth.host, domain: 'https://two.example' }
+        }
+      }
+    }
+    expect((await resolver.resolve(domainChanged)).resolvedEnv).toEqual({
+      DATABASE_URL: 'prod:/backend:other-instance'
+    })
+    expect((await resolver.resolve({ ...domainChanged, stage: 'build' })).resolvedEnv).toEqual({})
+    const alias = await resolver.resolve({ ...domainChanged, declarations: [{ name: 'ALIAS' }] })
+    expect(alias.ready).toBe(false)
+    expect(alias.resolvedEnv).toEqual({})
+    expect(alias.entries[0]?.status).toBe('ref-rejected')
+    const disconnected = await resolver.resolve({ ...domainChanged, infisical: undefined })
+    expect(disconnected.resolvedEnv).toEqual({})
+    fetched = 'reconnected-value'
+    expect((await resolver.resolve(domainChanged)).resolvedEnv).toEqual({
+      DATABASE_URL: 'prod:/backend:reconnected-value'
+    })
+  })
+
   it('fails closed on missing required bindings and rejects refs outside host allowlist', async () => {
     const resolver = new ProjectSecretResolver({
       readHostVaultSecret: async () => null,
@@ -51,6 +182,48 @@ describe('ProjectSecretResolver', () => {
     expect(byName.get('BAD_OP')).toBe('ref-rejected')
     expect(byName.get('BAD_AWS')).toBe('ref-rejected')
     expect(byName.get('OPTIONAL_VAR')).toBe('missing-binding')
+  })
+
+  it('keeps AWS values cached while rechecking personal secrets and refreshing both for Check', async () => {
+    let aws = 'aws-initial'
+    let personal = 'session-initial'
+    const resolver = new ProjectSecretResolver({
+      readHostVaultSecret: async () => null,
+      awsFetchSecretString: async () => aws,
+      infisicalCliSessionBatchRunner: async () => ({
+        resolved: new Map([['DB', personal]]),
+        errors: new Map()
+      })
+    })
+    const binding = { projectId: 'mixed', hostId: 'local', updatedAt: 1 } as const
+    const input = {
+      projectId: 'mixed',
+      declarations: [{ name: 'DB' }, { name: 'AWS' }],
+      bindings: [
+        { ...binding, name: 'DB', value: { kind: 'infisical', secretKey: 'DB' } },
+        { ...binding, name: 'AWS', value: { kind: 'aws-secrets-manager', secretId: 'fixture' } }
+      ] satisfies HostProjectSecretBinding[],
+      infisical: {
+        infisicalProjectId: 'fixture',
+        environment: 'dev',
+        path: '/',
+        auth: { mode: 'cli-session', profile: 'demo-eu' }
+      }
+    } as const
+    expect((await resolver.resolve(input)).resolvedEnv).toEqual({
+      AWS: 'aws-initial',
+      DB: 'session-initial'
+    })
+    aws = 'aws-updated'
+    personal = 'session-updated'
+    expect((await resolver.resolve(input)).resolvedEnv).toEqual({
+      AWS: 'aws-initial',
+      DB: 'session-updated'
+    })
+    expect((await resolver.resolve({ ...input, fresh: true })).resolvedEnv).toEqual({
+      AWS: 'aws-updated',
+      DB: 'session-updated'
+    })
   })
 
   it('redacts sealedRef from wire-safe secret binding summaries', () => {
@@ -268,5 +441,137 @@ describe('ProjectSecretResolver', () => {
     gates[3].resolve()
     expect((await fourth).resolvedEnv).toEqual({ TOKEN: 'v4' })
     expect(opBatchCalls).toBe(4)
+  })
+
+  it('keeps an environment-backed lookup when a token-less pinned host resolves', async () => {
+    const pending = Promise.withResolvers<void>()
+    const started = Promise.withResolvers<void>()
+    let fetches = 0
+    const resolver = new ProjectSecretResolver({
+      readHostVaultSecret: async () => null,
+      infisicalBatchRunner: async (queries) => {
+        fetches += 1
+        if (fetches === 2) {
+          started.resolve()
+          await pending.promise
+        }
+        return {
+          resolved: new Map(queries.map((query) => [query.name, 'kept'])),
+          errors: new Map()
+        }
+      }
+    })
+    const binding = (projectId: string): HostProjectSecretBinding => ({
+      projectId,
+      hostId: 'local',
+      name: 'DB',
+      value: { kind: 'infisical', secretKey: 'DB' },
+      updatedAt: 1
+    })
+    const resolveProject = (
+      projectId: string,
+      host: {
+        domain?: string
+        credentials: { INFISICAL_TOKEN?: string }
+        pinned?: boolean
+        environmentBacked?: boolean
+      },
+      fresh = false
+    ) =>
+      resolver.resolve({
+        projectId,
+        declarations: [{ name: 'DB' }],
+        bindings: [binding(projectId)],
+        infisical: {
+          infisicalProjectId: 'remote',
+          environment: 'dev',
+          path: '/',
+          auth: { mode: 'machine', host }
+        },
+        fresh
+      })
+    const envHost = {
+      domain: 'https://app.infisical.com',
+      credentials: { INFISICAL_TOKEN: 'env-token' },
+      environmentBacked: true
+    }
+    expect((await resolveProject('project-a', envHost)).resolvedEnv).toEqual({ DB: 'kept' })
+    const inflight = resolveProject('project-a', envHost, true)
+    await started.promise
+    await resolveProject('project-b', {
+      credentials: {},
+      pinned: true,
+      environmentBacked: false
+    })
+    pending.resolve()
+    expect((await inflight).resolvedEnv).toEqual({ DB: 'kept' })
+  })
+
+  it('fails a required cached lookup closed after invalidation discards the value', async () => {
+    const gate = Promise.withResolvers<void>()
+    const started = Promise.withResolvers<void>()
+    let calls = 0
+    const resolver = new ProjectSecretResolver({
+      readHostVaultSecret: async () => null,
+      infisicalBatchRunner: async (queries) => {
+        calls += 1
+        if (calls === 1) {
+          started.resolve()
+          await gate.promise
+        }
+        return {
+          resolved: new Map(queries.map((query) => [query.name, 'secret'])),
+          errors: new Map()
+        }
+      }
+    })
+    const binding: HostProjectSecretBinding = {
+      projectId: 'proj',
+      hostId: 'local',
+      name: 'DB',
+      value: { kind: 'infisical', secretKey: 'DB' },
+      updatedAt: 1
+    }
+    const infisical = {
+      infisicalProjectId: 'remote',
+      environment: 'dev',
+      path: '/',
+      auth: {
+        mode: 'machine' as const,
+        host: {
+          domain: 'https://app.infisical.com',
+          credentials: { INFISICAL_TOKEN: 'env-token' },
+          environmentBacked: true
+        }
+      }
+    }
+    const cold = resolver.resolve({
+      projectId: 'proj',
+      declarations: [{ name: 'DB', required: true }],
+      bindings: [binding],
+      infisical
+    })
+    await started.promise
+    resolver.invalidate('proj')
+    gate.resolve()
+    expect((await cold).ready).toBe(false)
+
+    await resolver.resolve({
+      projectId: 'proj',
+      declarations: [{ name: 'DB', required: false }],
+      bindings: [binding],
+      infisical
+    })
+    const cachedRequired = resolver.resolve({
+      projectId: 'proj',
+      declarations: [{ name: 'DB', required: true }],
+      bindings: [binding],
+      infisical
+    })
+    resolver.invalidate('proj')
+    const cachedResult = await cachedRequired
+    expect(cachedResult.resolvedEnv).toEqual({})
+    expect(cachedResult.ready).toBe(false)
+    expect(cachedResult.entries[0]?.required).toBe(true)
   })
 })

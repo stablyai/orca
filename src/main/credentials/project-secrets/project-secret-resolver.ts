@@ -1,11 +1,25 @@
 import { dedupeInFlightRun } from '#shared/concurrency/in-flight-run-dedupe'
 import type { ProjectSecretDeclaration } from '../../../shared/project/project-config-types'
-import type {
-  HostProjectSecretBinding,
-  ProjectSecretCheckEntry,
-  ProjectSecretReadinessResult
-} from '../../../shared/project/secrets/project-secret-types'
+import {
+  applyRequired,
+  copyProjectSecretReadinessResult,
+  discardObsoleteInfisicalValues,
+  type HostProjectSecretBinding,
+  type ProjectSecretCheckEntry,
+  type ProjectSecretReadinessResult
+} from '#shared/project/secrets/project-secret-types'
 import { errorMessage } from '../../../shared/errors/error-message'
+import {
+  resolveInfisicalBatch,
+  infisicalResolutionScope,
+  infisicalHostCredentialsChanged,
+  type InfisicalResolution,
+  type InfisicalHostContext,
+  type InfisicalQuery
+} from './infisical-secret-provider'
+import { isDeletedProjectEnvKey } from './project-runtime-secret-env'
+import { resolveInfisicalCliSessionBatch } from './infisical-cli-session-provider'
+import { resolvePinnedInfisicalMachine } from './infisical-machine-http'
 import {
   resolveAwsSecretsBatch,
   type AwsSecretFetchFn,
@@ -22,6 +36,8 @@ export type ProjectSecretResolverDeps = {
   readHostEnv?: (envVarName: string) => string | undefined
   awsFetchSecretString?: AwsSecretFetchFn
   onePasswordBatchRunner?: OnePasswordBatchRunner
+  infisicalBatchRunner?: typeof resolveInfisicalBatch
+  infisicalCliSessionBatchRunner?: typeof resolveInfisicalCliSessionBatch
   /** Optional host-owner allowlist of permitted external ref prefixes (defends against confused deputy). */
   allowedRefPrefixes?: {
     onepassword?: readonly string[]
@@ -36,7 +52,6 @@ type CacheEntry = {
   result: ProjectSecretReadinessResult
   expiresAt: number
 }
-
 const DEFAULT_CACHE_TTL_MS = 5 * 60 * 1000
 
 function matchesAllowedPrefixes(
@@ -49,14 +64,6 @@ function matchesAllowedPrefixes(
   return allowedPrefixes.some((prefix) => value.startsWith(prefix))
 }
 
-function copyResult(result: ProjectSecretReadinessResult): ProjectSecretReadinessResult {
-  return {
-    ready: result.ready,
-    entries: result.entries.map((entry) => ({ ...entry })),
-    resolvedEnv: { ...result.resolvedEnv }
-  }
-}
-
 /** Fail-closed host-side secret resolver for Project secret declarations.
  * Resolves built-in host vault, AWS Secrets Manager, 1Password CLI, and host env bindings locally. */
 export class ProjectSecretResolver {
@@ -64,6 +71,12 @@ export class ProjectSecretResolver {
   // Concurrent cold resolves of one key share a run so the user sees one 1Password/SSO prompt.
   private readonly inFlight = new Map<string, Promise<ProjectSecretReadinessResult>>()
   private globalGeneration = 0
+  private infisicalGeneration = 0
+  private infisicalHost?: InfisicalHostContext
+  private readonly infisicalScopes = new Map<
+    string,
+    { mode: InfisicalResolution['auth']['mode']; key: string; projectCredential: boolean }
+  >()
   private readonly projectGenerations = new Map<string, number>()
 
   constructor(private readonly deps: ProjectSecretResolverDeps) {}
@@ -97,35 +110,132 @@ export class ProjectSecretResolver {
     /** Execution stage filter: 'build' excludes runtime-only secrets so snapshots never bake them. */
     stage?: 'build' | 'runtime' | 'all'
     cacheSalt?: string
+    infisical?: InfisicalResolution
+    envToDelete?: readonly string[]
     fresh?: boolean
   }): Promise<ProjectSecretReadinessResult> {
     const stage = args.stage ?? 'runtime'
     const activeDeclarations = args.declarations.filter((decl) => {
-      if (stage === 'all') {
-        return true
-      }
       const declStage = decl.stage ?? 'runtime'
-      if (stage === 'build') {
-        return declStage === 'build' || declStage === 'both'
-      }
-      return declStage === 'runtime' || declStage === 'both'
+      return stage === 'all' || declStage === 'both' || declStage === stage
     })
-    const now = (this.deps.now ?? Date.now)()
     const bindingByName = new Map(args.bindings.map((b) => [b.name, b]))
-    // Key by each secret's binding source (refs, never values) so a run over replaced bindings
-    // can neither serve nor overwrite the result for their replacement.
+    const infisical = args.infisical
+    const envToDelete = args.envToDelete ?? []
+    if (
+      infisical?.auth.mode === 'machine' &&
+      infisical.auth.host.environmentBacked !== false &&
+      !infisical.auth.host.credentialRevision
+    ) {
+      const { host } = infisical.auth
+      if (infisicalHostCredentialsChanged(this.infisicalHost, host)) {
+        this.infisicalHost = host
+        this.infisicalGeneration += 1
+        for (const [projectId, scope] of this.infisicalScopes) {
+          if (scope.mode === 'machine' && !scope.projectCredential) {
+            this.invalidate(projectId)
+            this.infisicalScopes.delete(projectId)
+          }
+        }
+      }
+    }
+    const infisicalGeneration = this.infisicalGeneration
+    const infisicalScope = infisicalResolutionScope(infisical, infisicalGeneration)
+    if (infisical?.auth.mode !== 'refused') {
+      const previousScope = this.infisicalScopes.get(args.projectId)
+      if (previousScope !== undefined && previousScope.key !== infisicalScope) {
+        this.invalidate(args.projectId)
+      }
+      if (infisical) {
+        this.infisicalScopes.set(args.projectId, {
+          mode: infisical.auth.mode,
+          key: infisicalScope,
+          projectCredential:
+            infisical.auth.mode === 'machine' && Boolean(infisical.auth.host.credentialRevision)
+        })
+      } else {
+        this.infisicalScopes.delete(args.projectId)
+      }
+    }
+    const cachePrefix = `${args.projectId}\u0000${stage}\u0000${args.cacheSalt ?? ''}\u0000${JSON.stringify(envToDelete)}`
+    const generation = this.generationFor(args.projectId)
+    const rejectObsolete = (result: ProjectSecretReadinessResult) =>
+      infisical && this.generationFor(args.projectId) !== generation
+        ? discardObsoleteInfisicalValues(result)
+        : result
+    if (infisical?.auth.mode === 'cli-session') {
+      const personal = activeDeclarations.filter(
+        (decl) => bindingByName.get(decl.name)?.value.kind === 'infisical'
+      )
+      const other = activeDeclarations.filter(
+        (decl) => bindingByName.get(decl.name)?.value.kind !== 'infisical'
+      )
+      // The CLI reports no stable session identifier for safely sharing personal reads.
+      const [ordinary, session] = await Promise.all([
+        this.resolveCached(
+          args.projectId,
+          cachePrefix,
+          bindingByName,
+          other,
+          undefined,
+          envToDelete,
+          args.fresh
+        ),
+        this.resolveUncached(bindingByName, personal, infisical, envToDelete)
+      ])
+      return rejectObsolete({
+        ready: ordinary.ready && session.ready,
+        entries: [...ordinary.entries, ...session.entries],
+        resolvedEnv: { ...ordinary.resolvedEnv, ...session.resolvedEnv }
+      })
+    }
+    return rejectObsolete(
+      await this.resolveCached(
+        args.projectId,
+        `${cachePrefix}\u0000${infisicalScope}`,
+        bindingByName,
+        activeDeclarations,
+        infisical,
+        envToDelete,
+        args.fresh
+      )
+    )
+  }
+
+  private async resolveCached(
+    projectId: string,
+    cachePrefix: string,
+    bindingByName: ReadonlyMap<string, HostProjectSecretBinding>,
+    activeDeclarations: readonly ProjectSecretDeclaration[],
+    infisical: InfisicalResolution | undefined,
+    envToDelete: readonly string[],
+    fresh: boolean | undefined
+  ): Promise<ProjectSecretReadinessResult> {
+    if (activeDeclarations.length === 0) {
+      return { ready: true, entries: [], resolvedEnv: {} }
+    }
+    const now = (this.deps.now ?? Date.now)()
     const sources = JSON.stringify(
       activeDeclarations.map((d) => [d.name, bindingByName.get(d.name)?.value ?? null])
     )
-    const cacheKey = `${args.projectId}\u0000${stage}\u0000${args.cacheSalt ?? ''}\u0000${sources}`
-    const startGeneration = this.generationFor(args.projectId)
+    const cacheKey = `${cachePrefix}\u0000${sources}`
+    const startGeneration = this.generationFor(projectId)
+    const infisicalGeneration = this.infisicalGeneration
     const run = async (): Promise<ProjectSecretReadinessResult> => {
-      const result = await this.resolveUncached(bindingByName, activeDeclarations)
+      const result = await this.resolveUncached(
+        bindingByName,
+        activeDeclarations,
+        infisical,
+        envToDelete
+      )
       // Never cache failures so recovering auth (e.g. `aws sso login` / `op signin`) works immediately,
       // and never re-seed the cache if `invalidate()` ran while this resolve was in flight.
       if (
         result.entries.every((entry) => entry.status === 'resolved') &&
-        this.generationFor(args.projectId) === startGeneration
+        this.generationFor(projectId) === startGeneration &&
+        (infisical?.auth.mode !== 'machine' ||
+          infisical.auth.host.credentialRevision ||
+          this.infisicalGeneration === infisicalGeneration)
       ) {
         this.cache.set(cacheKey, {
           result,
@@ -134,31 +244,49 @@ export class ProjectSecretResolver {
       }
       return result
     }
-    if (args.fresh) {
-      return copyResult(await run())
+    if (fresh) {
+      return copyProjectSecretReadinessResult(await run())
     }
     const cached = this.cache.get(cacheKey)
     if (cached && cached.expiresAt > now) {
-      return copyResult(cached.result)
+      return applyRequired(copyProjectSecretReadinessResult(cached.result), activeDeclarations)
     }
     // A failed run reports each caller's required flags (bots force them on), so only callers
     // that agree on them may share one; the cache holds fully resolved results, where they agree.
-    const runKey = `${cacheKey}\u0000${activeDeclarations.map((d) => Number(d.required !== false)).join('')}`
-    return copyResult(await dedupeInFlightRun(this.inFlight, runKey, run))
+    const deadline = infisical?.auth.mode === 'machine' ? infisical.auth.host.deadline : undefined
+    const runKey = `${cacheKey}\u0000${activeDeclarations.map((d) => Number(d.required !== false)).join('')}\u0000${deadline ?? ''}`
+    return copyProjectSecretReadinessResult(await dedupeInFlightRun(this.inFlight, runKey, run))
   }
 
   private async resolveUncached(
     bindingByName: ReadonlyMap<string, HostProjectSecretBinding>,
-    activeDeclarations: readonly ProjectSecretDeclaration[]
+    activeDeclarations: readonly ProjectSecretDeclaration[],
+    infisical: InfisicalResolution | undefined,
+    envToDelete: readonly string[]
   ): Promise<ProjectSecretReadinessResult> {
     const entries: ProjectSecretCheckEntry[] = []
     const resolvedEnv: Record<string, string> = {}
     const awsQueries: { name: string; query: AwsSecretQuery; required: boolean }[] = []
     const opQueries: { query: OnePasswordRefQuery; required: boolean }[] = []
+    const infisicalQueries: { query: InfisicalQuery; required: boolean }[] = []
 
     for (const decl of activeDeclarations) {
       const required = decl.required !== false
       const binding = bindingByName.get(decl.name)
+      if (
+        isDeletedProjectEnvKey(decl.name, envToDelete) ||
+        (binding?.value.kind === 'host-env' &&
+          isDeletedProjectEnvKey(binding.value.envVarName, envToDelete))
+      ) {
+        entries.push({
+          name: decl.name,
+          required,
+          status: 'ref-rejected',
+          providerKind: binding?.value.kind,
+          error: 'Infisical host credentials cannot be used as project variables'
+        })
+        continue
+      }
       if (!binding) {
         entries.push({
           name: decl.name,
@@ -237,6 +365,26 @@ export class ProjectSecretResolver {
             ...(value.profile ? { profile: value.profile } : {})
           }
         })
+      } else if (value.kind === 'infisical') {
+        if (!infisical) {
+          entries.push({
+            name: decl.name,
+            required,
+            status: 'missing-binding',
+            providerKind: value.kind
+          })
+          continue
+        }
+        infisicalQueries.push({
+          required,
+          query: {
+            name: decl.name,
+            infisicalProjectId: infisical.infisicalProjectId,
+            environment: value.environment ?? infisical.environment,
+            path: value.path ?? infisical.path,
+            secretKey: value.secretKey
+          }
+        })
       } else if (value.kind === 'onepassword') {
         if (!matchesAllowedPrefixes(value.reference, this.deps.allowedRefPrefixes?.onepassword)) {
           entries.push({
@@ -308,7 +456,73 @@ export class ProjectSecretResolver {
       }
     }
 
+    if (infisical && infisicalQueries.length) {
+      await this.resolveInfisicalQueries(infisical, infisicalQueries, entries, resolvedEnv)
+    }
+
     const ready = entries.every((entry) => entry.status === 'resolved' || !entry.required)
     return { ready, entries, resolvedEnv }
+  }
+
+  private async resolveInfisicalQueries(
+    { auth }: InfisicalResolution,
+    items: readonly { query: InfisicalQuery; required: boolean }[],
+    entries: ProjectSecretCheckEntry[],
+    resolvedEnv: Record<string, string>
+  ): Promise<void> {
+    const queries = items.map(({ query }) => query)
+    const request =
+      auth.mode === 'machine'
+        ? this.resolveMachine(queries, auth.host)
+        : auth.mode === 'cli-session'
+          ? (this.deps.infisicalCliSessionBatchRunner ?? resolveInfisicalCliSessionBatch)(queries, {
+              profile: auth.profile,
+              domain: auth.domain,
+              timeoutMs: auth.deadline === undefined ? undefined : auth.deadline - Date.now()
+            })
+          : undefined
+    const batch = await request?.catch(() => undefined)
+    const defaultFailure = {
+      stale:
+        'The Infisical project configuration changed. Select authentication again on this host.',
+      unconfigured: 'Select an Infisical authentication method in Project Settings for this host.',
+      refused: 'Checking the Infisical CLI session requires Orca desktop.',
+      machine: 'Infisical resolution failed',
+      'cli-session': 'Infisical resolution failed'
+    }[auth.mode]
+    for (const {
+      query: { name },
+      required
+    } of items) {
+      const secret = batch?.resolved.get(name)
+      if (secret !== undefined) {
+        resolvedEnv[name] = secret
+      }
+      const base = { name, required, providerKind: 'infisical' as const }
+      entries.push(
+        secret === undefined
+          ? {
+              ...base,
+              status: 'resolution-failed',
+              error: batch?.errors.get(name) ?? defaultFailure
+            }
+          : { ...base, status: 'resolved' }
+      )
+    }
+  }
+
+  private resolveMachine(queries: InfisicalQuery[], host: InfisicalHostContext) {
+    if (this.deps.infisicalBatchRunner) {
+      return this.deps.infisicalBatchRunner(queries, host)
+    }
+    if (host.pinned) {
+      return resolvePinnedInfisicalMachine(
+        queries,
+        host.domain,
+        host.credentials.INFISICAL_UNIVERSAL_AUTH_ACCESS_TOKEN,
+        host.deadline
+      )
+    }
+    return resolveInfisicalBatch(queries, host)
   }
 }

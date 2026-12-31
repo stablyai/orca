@@ -21,7 +21,10 @@ import {
   STRUCTURED_CHILD_ENV_TO_DELETE
 } from '../environment/structured-session-child-env'
 import { type LinkedSkills, NO_LINKED_SKILLS } from '../../../native-chat/native-chat-skill-roots'
-import type { SessionEnvResolver } from './structured-session-env-resolver'
+import {
+  unpackSessionEnvironment,
+  type SessionEnvResolver
+} from './structured-session-env-resolver'
 import type { StructuredAgentSessionLogger } from '../../../native-chat/agent-session-wire/host/structured-agent-session-logger'
 
 /** Where a launch's shared inputs come from. */
@@ -290,7 +293,7 @@ export function composeStructuredLaunch<L>(
     const resolved = await composedPart(definition, sources, part, input)
     try {
       const record = admittedRecord(definition, sources.store, identity.sessionId)
-      const sessionEnv = (await sources.resolveSessionEnv?.(record, resolved)) ?? null
+      const session = unpackSessionEnvironment(await sources.resolveSessionEnv?.(record, resolved))
       const child = await sealStructuredLaunchChildAsync({
         agent: definition.agent,
         sessionId: identity.sessionId,
@@ -298,7 +301,8 @@ export function composeStructuredLaunch<L>(
         env: resolved.env,
         inheritedEnvToDelete: resolved.inheritedEnvToDelete,
         explicitLaunchEnv: resolved.explicitLaunchEnv,
-        sessionEnv,
+        sessionEnv: session.env,
+        sessionEnvToDelete: session.envToDelete,
         cliRuntimeCommand: resolved.cliRuntimeCommand,
         prepareSelectedCodexHomeForChat: sources.prepareSelectedCodexHomeForChat,
         logger: sources.logger

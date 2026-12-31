@@ -1,10 +1,25 @@
-import { defineMethod } from '../../core'
+import { defineMethod, InvalidArgumentError, type RpcContext } from '../../core'
 import { projectRemovalRpcCaller } from '../../callers/rpc-caller-identity'
 import { refuseAgentProjectInStoppedDistro } from './agent-project-stopped-distro'
 import { ownerOnly } from '../bots/access/caller-gates'
+import { isConsentDesktop } from '../host-management/agent-cli-consent-desktop'
+import {
+  InfisicalHostAuthGet,
+  InfisicalHostAuthSet,
+  InfisicalConnectorSync,
+  InfisicalAuthVerify
+} from '#shared/project/secrets/infisical-secret-schema'
+import {
+  sameInfisicalConnector,
+  withInfisicalConnector
+} from '#shared/project/secrets/infisical-connector-config'
 import { refuseWindowsDriveGitMembers } from '../../../repositories/windows-drive-folder-exemption'
 import { projectRepoResultVisibilityForClient } from '../../workspace-client-views/repo-visibility-projection'
-import { getHostProjectSecretBindingStore } from '../../../../credentials/project-secrets/host-project-secret-binding-store'
+import {
+  captureInfisicalProject,
+  getHostProjectSecretBindingStore
+} from '../../../../credentials/project-secrets/host-project-secret-binding-store'
+import { infisicalConnectorStamp } from '../../../../credentials/project-secrets/infisical-host-auth-store'
 import {
   ProjectList,
   ProjectReadInlineIcons,
@@ -23,6 +38,12 @@ import {
   projectCatalogIcons,
   readCatalogIcons
 } from '../../workspace-client-views/deferred-catalog-icons'
+
+function requireInfisicalAuthDesktop(context: RpcContext): void {
+  if (!isConsentDesktop(context)) {
+    throw new InvalidArgumentError('Infisical authentication settings require Orca desktop.')
+  }
+}
 
 export const PROJECT_RUNTIME_METHODS = [
   defineMethod({
@@ -155,6 +176,91 @@ export const PROJECT_RUNTIME_METHODS = [
     })
   }),
   defineMethod({
+    name: 'project.getInfisicalAuth',
+    permission: 'host-admin',
+    share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
+    params: InfisicalHostAuthGet,
+    handler: async ({ projectId }, context) => {
+      requireInfisicalAuthDesktop(context)
+      const project = context.runtime.listProjects().find((entry) => entry.id === projectId)
+      if (!project) {
+        throw new InvalidArgumentError('infisical_project_missing_on_host')
+      }
+      const snapshot = { ...project }
+      return {
+        ...(await getHostProjectSecretBindingStore().getInfisicalAuthSnapshot(projectId, snapshot)),
+        connector: snapshot.config?.secretConnectors?.infisical ?? null,
+        connectorStamp: infisicalConnectorStamp(snapshot)
+      }
+    }
+  }),
+  defineMethod({
+    name: 'project.verifyInfisicalAuth',
+    permission: 'host-admin',
+    share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
+    params: InfisicalAuthVerify,
+    handler: (params, context) => {
+      requireInfisicalAuthDesktop(context)
+      return getHostProjectSecretBindingStore().verifyInfisicalAuth(
+        params,
+        (id) => context.runtime.listProjects().find((entry) => entry.id === id),
+        context.signal
+      )
+    }
+  }),
+  defineMethod({
+    name: 'project.setInfisicalAuth',
+    permission: 'host-admin',
+    share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
+    params: InfisicalHostAuthSet,
+    handler: (params, context) => {
+      requireInfisicalAuthDesktop(context)
+      if (params.expectedConnectorStamp === undefined) {
+        throw new InvalidArgumentError('infisical_connector_conflict')
+      }
+      return getHostProjectSecretBindingStore().setInfisicalAuth(
+        params,
+        (projectId) => context.runtime.listProjects().find((entry) => entry.id === projectId),
+        (project, connector) =>
+          context.runtime.updateProject(project.id, {
+            config: withInfisicalConnector(project.config, connector)
+          }),
+        context.signal
+      )
+    }
+  }),
+  defineMethod({
+    name: 'project.syncInfisicalConnector',
+    permission: 'host-admin',
+    share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
+    params: InfisicalConnectorSync,
+    handler: ({ projectId, change }, context) => {
+      requireInfisicalAuthDesktop(context)
+      let project = context.runtime.listProjects().find((entry) => entry.id === projectId)
+      if (!project) {
+        return null
+      }
+      const current = project.config?.secretConnectors?.infisical
+      if (change && !sameInfisicalConnector(current, change.connector)) {
+        if (change.expectedConnectorStamp !== infisicalConnectorStamp(project)) {
+          throw new InvalidArgumentError('infisical_connector_conflict')
+        }
+        project = context.runtime.updateProject(projectId, {
+          config: withInfisicalConnector(project.config, change.connector)
+        })
+      }
+      return {
+        connector: project.config?.secretConnectors?.infisical ?? null,
+        connectorStamp: infisicalConnectorStamp(project),
+        hasConnectorRevision: project.infisicalConnectorRevision !== undefined
+      }
+    }
+  }),
+  defineMethod({
     name: 'project.listSecretBindings',
     permission: 'workspace',
     share: 'not-shared',
@@ -208,9 +314,13 @@ export const PROJECT_RUNTIME_METHODS = [
     params: ProjectSecretsReadinessCheck,
     handler: async (params, context) => {
       ownerOnly(context, 'Only the host owner can check project secret readiness.')
-      const project = context.runtime.listProjects().find((entry) => entry.id === params.projectId)
+      const { project, ...fence } = captureInfisicalProject(() =>
+        context.runtime.listProjects().find((entry) => entry.id === params.projectId)
+      )
       return getHostProjectSecretBindingStore().checkReadiness({
         projectId: params.projectId,
+        ...fence,
+        allowInfisicalCliSession: isConsentDesktop(context),
         declarations: params.declarations,
         connectors: project?.config?.secretConnectors,
         fresh: params.fresh

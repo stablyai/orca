@@ -134,6 +134,24 @@ export function applyPortableProjectFieldMerge(
     overlayAt
   )
   const config = mergeProjectConfigFieldWise(base.config, overlay.config, baseAt, overlayAt)
+  const baseRevision = base.infisicalConnectorRevision
+  const overlayRevision = overlay.infisicalConnectorRevision
+  if (baseRevision !== undefined || overlayRevision !== undefined) {
+    const infisicalSource = (overlayRevision ?? -1) >= (baseRevision ?? -1) ? overlay : base
+    const connectors = { ...config?.secretConnectors }
+    const infisical = infisicalSource.config?.secretConnectors?.infisical
+    if (infisical) {
+      connectors.infisical = infisical
+    } else {
+      delete connectors.infisical
+    }
+    target.infisicalConnectorRevision = infisicalSource.infisicalConnectorRevision
+    target.config = { ...config, secretConnectors: connectors }
+  } else if (config === undefined) {
+    delete target.config
+  } else {
+    target.config = config
+  }
   const cloudTarget = pickNewerPortableField(
     base.cloudTarget,
     overlay.cloudTarget,
@@ -148,11 +166,6 @@ export function applyPortableProjectFieldMerge(
     delete target.members
   } else {
     target.members = members
-  }
-  if (config === undefined) {
-    delete target.config
-  } else {
-    target.config = config
   }
   if (cloudTarget === undefined) {
     delete target.cloudTarget

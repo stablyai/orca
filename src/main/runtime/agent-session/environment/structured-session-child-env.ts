@@ -5,6 +5,10 @@
  * Omit pane identity: hooks and mobile status assume a live PTY leaf. Resolve worker identity at every spawn, including recovery and clear. */
 
 import {
+  INFISICAL_AUTH_ENV_KEYS,
+  scrubProjectSecretEnv
+} from '../../../credentials/project-secrets/project-runtime-secret-env'
+import {
   getAppEnvironment,
   hasAppEnvironment
 } from '../../../../shared/app-lifecycle/app-environment'
@@ -154,29 +158,40 @@ export function withoutCallerIdentity(
   return { env: kept, envToDelete: [...new Set([...envToDelete, ...CALLER_IDENTITY_ENV])] }
 }
 
-/** A chat's seal with no caller, for a shared tool process that a non-chat spawn may start: it keeps
- *  this environment for every later chat, so it carries the marker and this app's CLI too. */
+export function withoutSharedToolProcessSessionEnv(
+  env: Readonly<Record<string, string>>,
+  envToDelete: readonly string[],
+  platform: NodeJS.Platform = process.platform
+): { env: Record<string, string>; envToDelete: string[] } {
+  const caseInsensitive = platform === 'win32'
+  const scratchKeys = new Set([NATIVE_CHAT_SCRATCH_DIR_ENV, LEGACY_NATIVE_CHAT_VISUALS_DIR_ENV])
+  const sealed = Object.fromEntries(
+    Object.entries(env).filter(
+      ([key]) => !scratchKeys.has(caseInsensitive ? key.toUpperCase() : key)
+    )
+  )
+  // The gateway can outlive its first launch and serve projects with different secret providers.
+  scrubProjectSecretEnv(sealed, INFISICAL_AUTH_ENV_KEYS, platform)
+  return withoutCallerIdentity(sealed, [
+    ...envToDelete,
+    ...INFISICAL_AUTH_ENV_KEYS,
+    NATIVE_CHAT_SCRATCH_DIR_ENV,
+    LEGACY_NATIVE_CHAT_VISUALS_DIR_ENV
+  ])
+}
+
+/** A chat's seal with no caller, for a shared tool process a non-chat spawn may start. */
 export function sealSharedToolProcessChild(
   env: Readonly<Record<string, string>>,
   envToDelete: readonly string[]
 ): { env: Record<string, string>; envToDelete: string[] } {
-  const caseInsensitive = process.platform === 'win32'
-  const scratchKeys = new Set([NATIVE_CHAT_SCRATCH_DIR_ENV, LEGACY_NATIVE_CHAT_VISUALS_DIR_ENV])
-  const sealed: Record<string, string> = {
-    ...Object.fromEntries(
-      Object.entries(env).filter(
-        ([key]) => !scratchKeys.has(caseInsensitive ? key.toUpperCase() : key)
-      )
-    ),
-    [ORCA_STRUCTURED_SESSION_ENV]: '1'
-  }
-  applyThisAppCli(sealed)
-  return withoutCallerIdentity(sealed, [
+  const sealed = withoutSharedToolProcessSessionEnv(env, [
     ...envToDelete,
-    ...STRUCTURED_CHILD_ENV_TO_DELETE,
-    NATIVE_CHAT_SCRATCH_DIR_ENV,
-    LEGACY_NATIVE_CHAT_VISUALS_DIR_ENV
+    ...STRUCTURED_CHILD_ENV_TO_DELETE
   ])
+  sealed.env[ORCA_STRUCTURED_SESSION_ENV] = '1'
+  applyThisAppCli(sealed.env)
+  return sealed
 }
 
 /** Layer session-scoped project env under agent env without resurrecting scrubbed keys. */
@@ -233,13 +248,21 @@ export async function sealStructuredLaunchChildAsync(input: {
   inheritedEnvToDelete: readonly string[]
   explicitLaunchEnv: Readonly<Record<string, string>>
   sessionEnv: Readonly<Record<string, string>> | null
+  sessionEnvToDelete?: readonly string[]
   cliRuntimeCommand?: string
   prepareSelectedCodexHomeForChat?: () => Promise<string | null>
   logger?: Pick<StructuredAgentSessionLogger, 'warn'>
 }): Promise<SealedStructuredSessionChild> {
   // Enforce scrubbed keys and Windows case precedence when project env merges after part().
-  const { sessionEnv, env, inheritedEnvToDelete: deleted, explicitLaunchEnv: explicit } = input
-  const merged = mergeSessionEnvironment(sessionEnv, env, deleted, process.platform, explicit)
+  const { sessionEnv, env: launchEnv, inheritedEnvToDelete, explicitLaunchEnv } = input
+  const deleted = [...inheritedEnvToDelete, ...(input.sessionEnvToDelete ?? [])]
+  const merged = mergeSessionEnvironment(
+    sessionEnv,
+    launchEnv,
+    deleted,
+    process.platform,
+    explicitLaunchEnv
+  )
   const withCodexHome = await withSelectedCodexHomeForOtherAgent({
     agent: input.agent,
     env: merged.env,
@@ -256,10 +279,12 @@ export async function sealStructuredLaunchChildAsync(input: {
       })
     }
   })
+  const env = { ...withCodexHome.env }
+  scrubProjectSecretEnv(env, input.sessionEnvToDelete)
   return sealStructuredSessionChildAsync({
     sessionId: input.sessionId,
     spawnToken: input.spawnToken,
-    env: withCodexHome.env,
+    env,
     inheritedEnvToDelete: withCodexHome.inheritedEnvToDelete,
     ...(input.cliRuntimeCommand ? { cliRuntimeCommand: input.cliRuntimeCommand } : {})
   })

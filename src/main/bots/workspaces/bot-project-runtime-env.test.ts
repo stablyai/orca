@@ -5,7 +5,7 @@ import type {
   ProjectRuntimeContextStore,
   ResolveProjectRuntimeContextArgs
 } from '../../runtime/project-context/project-runtime-context-resolver'
-import { resolveBotProjectRuntimeEnv } from './bot-project-runtime-env'
+import { resolveBotProjectRuntimeEnv, resolveBotSessionEnv } from './bot-project-runtime-env'
 
 const sampleProject: Project = {
   id: 'proj_bot',
@@ -69,6 +69,71 @@ function makeSecretResolver(): NonNullable<ResolveProjectRuntimeContextArgs['res
 }
 
 describe('resolveBotProjectRuntimeEnv', () => {
+  it('uses a read-only workspace to suppress credentials without granting that project environment', async () => {
+    const store = {
+      ...makeStore(),
+      getProjects: () => [
+        {
+          ...sampleProject,
+          id: 'proj_workspace',
+          config: {
+            ...sampleProject.config,
+            secretConnectors: {
+              infisical: {
+                enabled: true,
+                infisicalProjectId: 'fixture',
+                environment: 'dev',
+                path: '/'
+              }
+            }
+          }
+        },
+        {
+          ...sampleProject,
+          config: { envVars: { BOT_SETTING: 'bot-only', INFISICAL_TOKEN: 'blocked-fixture' } }
+        }
+      ],
+      getFolderWorkspace: (id: string) =>
+        id === 'workspace-b'
+          ? {
+              id,
+              projectId: 'proj_workspace',
+              projectGroupId: 'group-b',
+              executionHostId: 'local' as const
+            }
+          : undefined,
+      getProjectHostSetups: () =>
+        makeStore()
+          .getProjectHostSetups()
+          .map((setup) => ({ ...setup, projectId: 'proj_workspace' }))
+    }
+    const location = {
+      executionHostId: 'local',
+      wslDistro: null,
+      workspaceId: 'repo-api::/tmp/api',
+      workspaceKind: 'git-worktree'
+    } as const
+    const bot = { id: 'without-project' }
+    for (const recordBot of [bot, null]) {
+      expect(await resolveBotSessionEnv(recordBot, store, 'codex', undefined, location)).toEqual({
+        env: {},
+        envToDelete: ['INFISICAL_TOKEN', 'INFISICAL_UNIVERSAL_AUTH_ACCESS_TOKEN']
+      })
+    }
+    expect(
+      await resolveBotSessionEnv(
+        { id: 'bound-bot', projectId: 'proj_bot', projectSecretGrants: ['API_KEY'] },
+        store,
+        'codex',
+        undefined,
+        { ...location, workspaceKind: 'folder', workspaceId: 'folder:workspace-b' }
+      )
+    ).toEqual({
+      env: { BOT_SETTING: 'bot-only' },
+      envToDelete: ['INFISICAL_TOKEN', 'INFISICAL_UNIVERSAL_AUTH_ACCESS_TOKEN']
+    })
+  })
+
   it('injects granted secrets only on owner turns and fails closed when a granted secret is unbound', async () => {
     const store = makeStore()
     const resolveSecrets = makeSecretResolver()

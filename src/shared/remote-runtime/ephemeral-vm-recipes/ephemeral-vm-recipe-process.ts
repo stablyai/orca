@@ -9,6 +9,8 @@ import { admitProcessTreeKill } from '@orca/process-host/process-tree-kill-gate'
 import { childProcessHasExited } from '@orca/process-host/process-tree-termination'
 import { GrowingByteBuffer } from '@orca/process-host/growing-byte-buffer'
 import { windowsSystem32Binary } from '@orca/process-host/windows-system-binary'
+import { deleteEnvKeys } from '../../runtime/install-sibling-require'
+import { removeWslEnvKeys } from '../../shell/wsl/wsl-env'
 
 const DEFAULT_MAX_CAPTURE_BYTES = 1024 * 1024
 const CANCEL_FORCE_KILL_DELAY_MS = 5_000
@@ -16,6 +18,8 @@ const CANCEL_FORCE_KILL_DELAY_MS = 5_000
 export type ProcessRunResult = {
   stdout: string
   stderr: string
+  stdoutTruncated?: true
+  stderrTruncated?: true
   exitCode: number | null
   signal: NodeJS.Signals | null
   aborted?: true
@@ -38,6 +42,7 @@ export async function runRecipeCommand(args: {
   resultSchemaVersion: 1 | 2
   stdin?: string
   env?: NodeJS.ProcessEnv
+  envToDelete?: readonly string[]
   /** When set, only these (plus a safe base set) of Orca's own variables reach the script. */
   passEnv?: readonly string[]
   maxCaptureBytes?: number
@@ -75,6 +80,8 @@ export async function runRecipeCommand(args: {
 
     const stdout = new GrowingByteBuffer()
     const stderr = new GrowingByteBuffer()
+    let stdoutTruncated = false
+    let stderrTruncated = false
     let settled = false
     // First reason wins so a cancel racing the deadline is reported as whichever stopped it.
     let stopReason: 'aborted' | 'timedOut' | undefined
@@ -97,7 +104,13 @@ export async function runRecipeCommand(args: {
         return
       }
       settle()
-      resolve({ stdout: takeRetainedTail(stdout), stderr: takeRetainedTail(stderr), ...result })
+      resolve({
+        stdout: takeRetainedTail(stdout),
+        stderr: takeRetainedTail(stderr),
+        ...(stdoutTruncated ? { stdoutTruncated: true } : {}),
+        ...(stderrTruncated ? { stderrTruncated: true } : {}),
+        ...result
+      })
     }
     const fail = (error: Error): void => {
       if (settled) {
@@ -150,8 +163,14 @@ export async function runRecipeCommand(args: {
         forward(decoded)
       }
     }
-    child.stdout.on('data', (chunk: Buffer) => capture(stdout, stdoutDecoder, chunk, args.onStdout))
-    child.stderr.on('data', (chunk: Buffer) => capture(stderr, stderrDecoder, chunk, args.onStderr))
+    child.stdout.on('data', (chunk: Buffer) => {
+      stdoutTruncated ||= stdout.byteLength + chunk.byteLength > maxBytes
+      capture(stdout, stdoutDecoder, chunk, args.onStdout)
+    })
+    child.stderr.on('data', (chunk: Buffer) => {
+      stderrTruncated ||= stderr.byteLength + chunk.byteLength > maxBytes
+      capture(stderr, stderrDecoder, chunk, args.onStderr)
+    })
     // setEncoding flushes its decoder at end-of-stream; keep that final replacement character.
     child.stdout.on('end', () => flushDecoder(stdoutDecoder, args.onStdout))
     child.stderr.on('end', () => flushDecoder(stderrDecoder, args.onStderr))
@@ -255,12 +274,16 @@ export function killRecipeProcess(child: ChildProcessWithoutNullStreams, force =
 }
 
 function buildRecipeEnv(
-  { env, passEnv }: { env?: NodeJS.ProcessEnv; passEnv?: readonly string[] },
+  {
+    env,
+    passEnv,
+    envToDelete
+  }: { env?: NodeJS.ProcessEnv; passEnv?: readonly string[]; envToDelete?: readonly string[] },
   mode: 'create' | 'suspend' | 'resume' | 'destroy',
   context: EphemeralVmRecipeContext,
   resultSchemaVersion: 1 | 2
 ): NodeJS.ProcessEnv {
-  return {
+  const childEnv = {
     // Why: without passEnv recipes keep inheriting everything; provider CLIs and git auth rely on it.
     ...overlayEnvironmentKeepingNames(buildRecipeInheritedEnv(process.env, passEnv), env),
     ORCA_VM_MODE: mode,
@@ -277,4 +300,9 @@ function buildRecipeEnv(
     ORCA_RECIPE_RESULT_SCHEMA_VERSION: String(resultSchemaVersion),
     ORCA_VERSION: context.orcaVersion ?? ''
   }
+  deleteEnvKeys(childEnv, envToDelete ?? [])
+  if (process.platform === 'win32') {
+    removeWslEnvKeys(childEnv, envToDelete ?? [])
+  }
+  return childEnv
 }

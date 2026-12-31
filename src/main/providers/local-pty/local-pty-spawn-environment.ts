@@ -1,4 +1,5 @@
 import { mergeGitConfigEnvProtocol } from '../../../shared/git/commands/git-credential-prompt-env'
+import { scrubProjectSecretEnv } from '../../credentials/project-secrets/project-runtime-secret-env'
 import { createWindowsAppPathSnapshot } from '../../pty/environment/windows-app-path'
 import { restoreManagedDataAccountEnvironment } from '../../../shared/agent-launch/environment/managed-data-account-environment'
 import { ORCA_IMAGE_PROTOCOL_ENV } from '../../../shared/terminal/images/terminal-image-protocol'
@@ -98,6 +99,7 @@ export function buildInheritedLocalPtyEnvironment(
   for (const key of envToDelete) {
     delete spawnEnv[key]
   }
+  scrubProjectSecretEnv(spawnEnv, envToDelete)
   if (explicitEnv?.TERM) {
     spawnEnv.TERM = explicitEnv.TERM
   }
@@ -130,6 +132,7 @@ export function enforceLocalPtySpawnEnvironmentOverrides(
   for (const key of spawn.envToDelete ?? []) {
     delete finalEnv[key]
   }
+  scrubProjectSecretEnv(finalEnv, spawn.envToDelete)
   if (spawn.env?.TERM) {
     finalEnv.TERM = spawn.env.TERM
   }

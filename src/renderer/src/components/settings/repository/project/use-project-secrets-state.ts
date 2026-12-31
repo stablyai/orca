@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import {
   LOCAL_EXECUTION_HOST_ID,
   parseExecutionHostId,
@@ -26,6 +26,7 @@ import {
 } from '@/lib/project-secrets/project-secret-host-client'
 import { useTranslate } from '@/i18n/use-translate'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
+import { hasRuntimeRpcErrorCode } from '#shared/remote-runtime/rpc/runtime-rpc-error-code'
 import type { SecretBindingSaveInput } from './ProjectSecretBindingDialog'
 
 type SecretBindingTarget = {
@@ -36,32 +37,19 @@ type SecretBindingTarget = {
 
 const EMPTY_READINESS: Record<string, ProjectSecretCheckEntry> = {}
 
-export function useProjectSecretsState(project: Project | null, yamlHooks: OrcaHooks | null) {
+export function useProjectSecretHosts(projectId: string | undefined) {
   const t = useTranslate()
   const projectHostSetups = useAppStoreKey('projectHostSetups')
   const runtimeEnvironments = useAppStoreKey('runtimeEnvironments')
-  const [selectedHostIdOverride, setSelectedHostIdOverride] = useState<ExecutionHostId | null>(null)
-  const [bindings, setBindings] = useState<ProjectSecretBindingSummary[]>([])
-  const connectorsKey = JSON.stringify(project?.config?.secretConnectors ?? null)
-  const [readinessState, setReadinessState] = useState<{
-    key: string
-    byName: Record<string, ProjectSecretCheckEntry>
-    checking: boolean
-  }>({ key: connectorsKey, byName: EMPTY_READINESS, checking: false })
-  const [checkError, setCheckError] = useState<string | null>(null)
-  const readinessByName =
-    readinessState.key === connectorsKey ? readinessState.byName : EMPTY_READINESS
-  const checkingReadiness = readinessState.key === connectorsKey && readinessState.checking
-  const [unsupportedHostId, setUnsupportedHostId] = useState<ExecutionHostId | null>(null)
 
-  const bindingTargets = useMemo<SecretBindingTarget[]>(() => {
-    if (!project) {
+  return useMemo<SecretBindingTarget[]>(() => {
+    if (!projectId) {
       return []
     }
     const seen = new Set<ExecutionHostId>()
     const targets: SecretBindingTarget[] = []
     for (const setup of projectHostSetups) {
-      if (setup.projectId !== project.id || seen.has(setup.hostId)) {
+      if (setup.projectId !== projectId || seen.has(setup.hostId)) {
         continue
       }
       const parsed = parseExecutionHostId(setup.hostId)
@@ -89,14 +77,37 @@ export function useProjectSecretsState(project: Project | null, yamlHooks: OrcaH
       })
     }
     return targets
-  }, [project, projectHostSetups, runtimeEnvironments, t])
+  }, [projectId, projectHostSetups, runtimeEnvironments, t])
+}
 
+export function useProjectSecretsState(project: Project | null, yamlHooks: OrcaHooks | null) {
+  const t = useTranslate()
+  const bindingTargets = useProjectSecretHosts(project?.id)
+  const [selectedHostIdOverride, setSelectedHostIdOverride] = useState<ExecutionHostId | null>(null)
   const activeTarget =
     bindingTargets.find((entry) => entry.id === selectedHostIdOverride) ?? bindingTargets[0]
   const activeHostId = activeTarget?.id ?? LOCAL_EXECUTION_HOST_ID
   const activeHostLabel =
     activeTarget?.label ?? t('settings.project.secrets.localHost', 'This device')
-  const hostUnsupported = unsupportedHostId === activeHostId
+  const hostKey = JSON.stringify([project?.id, activeHostId])
+  const connectorsKey = JSON.stringify([hostKey, project?.config?.secretConnectors])
+  const [hostBindings, setHostBindings] = useState<{
+    key: string
+    list: ProjectSecretBindingSummary[]
+  }>()
+  const bindings = hostBindings?.key === hostKey ? hostBindings.list : []
+  const [readinessState, setReadinessState] = useState<{
+    key: string
+    byName: Record<string, ProjectSecretCheckEntry>
+    checking: boolean
+  }>({ key: connectorsKey, byName: EMPTY_READINESS, checking: false })
+  const [checkFailure, setCheckFailure] = useState<{ key: string; message: string } | null>(null)
+  const [unsupportedHost, setUnsupportedHost] = useState<string | null>(null)
+  const hostUnsupported = unsupportedHost === hostKey
+  const checkError = checkFailure?.key === hostKey ? checkFailure.message : null
+  const readinessByName =
+    readinessState.key === connectorsKey ? readinessState.byName : EMPTY_READINESS
+  const checkingReadiness = readinessState.key === connectorsKey && readinessState.checking
 
   const yamlSecretNames = useMemo(
     () => new Set((yamlHooks?.secrets ?? []).map((decl) => decl.name)),
@@ -116,9 +127,15 @@ export function useProjectSecretsState(project: Project | null, yamlHooks: OrcaH
 
   const bindingsSeqRef = useRef(0)
   const readinessSeqRef = useRef(0)
+  const activeHostKey = useRef(hostKey)
+  useLayoutEffect(() => {
+    activeHostKey.current = hostKey
+    bindingsSeqRef.current += 1
+    readinessSeqRef.current += 1
+  }, [hostKey])
 
   const loadBindings = useCallback(async (): Promise<void> => {
-    if (!project) {
+    if (!project || activeHostKey.current !== hostKey) {
       return
     }
     const seq = ++bindingsSeqRef.current
@@ -127,53 +144,60 @@ export function useProjectSecretsState(project: Project | null, yamlHooks: OrcaH
       if (bindingsSeqRef.current !== seq) {
         return
       }
-      setBindings(list)
-      setUnsupportedHostId((prev) => (prev === activeHostId ? null : prev))
-      setCheckError(null)
+      setHostBindings({ key: hostKey, list })
+      setUnsupportedHost((prev) => (prev === hostKey ? null : prev))
+      setCheckFailure(null)
     } catch (error) {
       if (bindingsSeqRef.current !== seq) {
         return
       }
-      setBindings([])
+      setHostBindings({ key: hostKey, list: [] })
       if (isProjectSecretsMethodUnsupportedError(error)) {
-        setUnsupportedHostId(activeHostId)
-        setCheckError(null)
+        setUnsupportedHost(hostKey)
+        setCheckFailure(null)
         return
       }
-      setUnsupportedHostId((prev) => (prev === activeHostId ? null : prev))
-      setCheckError(readIpcErrorDetail(error) ?? String(error))
+      setUnsupportedHost((prev) => (prev === hostKey ? null : prev))
+      setCheckFailure({ key: hostKey, message: readIpcErrorDetail(error) ?? String(error) })
     }
-  }, [project, activeHostId])
+  }, [project, activeHostId, hostKey])
 
   useEffect(() => {
     void loadBindings()
   }, [loadBindings])
 
   // Invalidate any in-flight readiness check whenever secret connector enablement/config changes.
-  useEffect(() => {
+  useLayoutEffect(() => {
     readinessSeqRef.current += 1
+    setReadinessState((prev) => (prev.checking ? { ...prev, checking: false } : prev))
   }, [connectorsKey])
 
   const switchHost = (nextId: string): void => {
     const matched = bindingTargets.find((entry) => entry.id === nextId)
-    if (!matched) {
+    if (!matched || matched.id === activeHostId) {
       return
     }
+    activeHostKey.current = JSON.stringify([project?.id, matched.id])
+    bindingsSeqRef.current += 1
     readinessSeqRef.current += 1
     setSelectedHostIdOverride(matched.id)
-    setBindings([])
+    setHostBindings(undefined)
     setReadinessState({ key: connectorsKey, byName: EMPTY_READINESS, checking: false })
-    setCheckError(null)
+    setCheckFailure(null)
   }
 
   const clearReadinessFor = (name: string): void => {
+    if (activeHostKey.current !== hostKey) {
+      return
+    }
+    readinessSeqRef.current += 1
     setReadinessState((prev) => {
       if (prev.key !== connectorsKey) {
         return { key: connectorsKey, byName: EMPTY_READINESS, checking: false }
       }
       const next = { ...prev.byName }
       delete next[name]
-      return { ...prev, byName: next }
+      return { ...prev, byName: next, checking: false }
     })
   }
 
@@ -186,12 +210,15 @@ export function useProjectSecretsState(project: Project | null, yamlHooks: OrcaH
       clearReadinessFor(name)
       await loadBindings()
     } catch (error) {
-      if (isProjectSecretsMethodUnsupportedError(error)) {
-        setUnsupportedHostId(activeHostId)
-        setCheckError(null)
+      if (activeHostKey.current !== hostKey) {
         return
       }
-      setCheckError(readIpcErrorDetail(error) ?? String(error))
+      if (isProjectSecretsMethodUnsupportedError(error)) {
+        setUnsupportedHost(hostKey)
+        setCheckFailure(null)
+        return
+      }
+      setCheckFailure({ key: hostKey, message: readIpcErrorDetail(error) ?? String(error) })
     }
   }
 
@@ -214,30 +241,45 @@ export function useProjectSecretsState(project: Project | null, yamlHooks: OrcaH
     return failedHosts
   }
 
+  const readCurrentConfig = (): ProjectConfig | undefined =>
+    project
+      ? (useAppStore.getState().projects.find((entry) => entry.id === project.id) ?? project).config
+      : undefined
+
+  const infisicalUpdateMessage = () =>
+    t('settings.project.infisical.hostUnsupported', 'Update Orca on {{host}} to use Infisical.', {
+      host: activeHostLabel
+    })
+
   const saveBinding = async (
     input: SecretBindingSaveInput,
     configOverride?: ProjectConfig
   ): Promise<void> => {
-    const latestConfig =
-      configOverride ??
-      (project
-        ? useAppStore.getState().projects.find((entry) => entry.id === project.id)?.config
-        : undefined) ??
-      project?.config
-    // Push the latest config only to the target host so external-provider binding sees connectors without clobbering sibling hosts.
-    if (
-      project &&
-      latestConfig &&
-      activeTarget?.isRemote &&
-      (input.kind === 'aws-secrets-manager' || input.kind === 'onepassword')
-    ) {
-      await syncProjectConfigToRemoteHost(project.id, latestConfig, activeHostId)
-    }
+    const latestConfig = readCurrentConfig() ?? configOverride
+    const infisical = input.kind === 'infisical'
+    let writingBinding = false
+    let hostChanged = false
     try {
-      await setProjectSecretBinding(input, activeHostId)
+      // Sync only the selected host before saving an external reference there.
+      if (
+        project &&
+        latestConfig &&
+        activeTarget?.isRemote &&
+        (input.kind === 'aws-secrets-manager' || input.kind === 'onepassword')
+      ) {
+        await syncProjectConfigToRemoteHost(project.id, latestConfig, activeHostId)
+      }
+      if (activeHostKey.current !== hostKey) {
+        hostChanged = true
+      } else {
+        writingBinding = true
+        await setProjectSecretBinding(input, activeHostId)
+      }
     } catch (error) {
-      if (isProjectSecretsMethodUnsupportedError(error)) {
-        setUnsupportedHostId(activeHostId)
+      if (activeTarget?.isRemote && isProjectSecretsMethodUnsupportedError(error)) {
+        if (activeHostKey.current === hostKey) {
+          setUnsupportedHost(hostKey)
+        }
         throw new Error(
           t(
             'settings.project.secrets.hostUnsupported',
@@ -246,7 +288,30 @@ export function useProjectSecretsState(project: Project | null, yamlHooks: OrcaH
           )
         )
       }
+      if (infisical) {
+        if (
+          activeTarget?.isRemote &&
+          writingBinding &&
+          hasRuntimeRpcErrorCode(error, 'invalid_params')
+        ) {
+          throw new Error(infisicalUpdateMessage())
+        }
+        throw new Error(
+          t(
+            'settings.project.infisical.bindingSaveFailed',
+            'Could not save the Infisical secret on {{host}}. Review its settings and try again.',
+            { host: activeHostLabel }
+          )
+        )
+      }
       throw error
+    }
+    if (hostChanged) {
+      throw new Error(
+        t('settings.project.secrets.saveFailed', 'Could not save secret {{name}}. Try again.', {
+          name: input.name
+        })
+      )
     }
     clearReadinessFor(input.name)
     await loadBindings()
@@ -263,7 +328,11 @@ export function useProjectSecretsState(project: Project | null, yamlHooks: OrcaH
       byName: prev.key === requestKey ? prev.byName : EMPTY_READINESS,
       checking: true
     }))
-    setCheckError(null)
+    setCheckFailure(null)
+    const config = readCurrentConfig()
+    const infisical =
+      config?.secretConnectors?.infisical?.enabled ||
+      bindings.some((binding) => binding.kind === 'infisical')
     void checkProjectSecretsReadiness(
       { projectId: project.id, declarations, fresh: true },
       activeHostId
@@ -282,11 +351,20 @@ export function useProjectSecretsState(project: Project | null, yamlHooks: OrcaH
         if (readinessSeqRef.current !== seq) {
           return
         }
-        if (isProjectSecretsMethodUnsupportedError(error)) {
-          setUnsupportedHostId(activeHostId)
-          setCheckError(null)
+        if (activeTarget?.isRemote && isProjectSecretsMethodUnsupportedError(error)) {
+          setUnsupportedHost(hostKey)
+          setCheckFailure(null)
+        } else if (infisical) {
+          setCheckFailure({
+            key: hostKey,
+            message: t(
+              'settings.project.infisical.checkFailed',
+              'Could not check Infisical on {{host}}. Check the host connection and try again.',
+              { host: activeHostLabel }
+            )
+          })
         } else {
-          setCheckError(readIpcErrorDetail(error) ?? String(error))
+          setCheckFailure({ key: hostKey, message: readIpcErrorDetail(error) ?? String(error) })
         }
         setReadinessState((prev) => (prev.key === requestKey ? { ...prev, checking: false } : prev))
       }

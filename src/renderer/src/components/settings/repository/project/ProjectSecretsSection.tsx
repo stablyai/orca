@@ -25,6 +25,7 @@ import {
   ProjectSecretBindingDialog,
   type SecretBindingSaveInput
 } from './ProjectSecretBindingDialog'
+import type { SecretProviderDialogKind } from './ProjectSecretConnectorsSection'
 import { ProjectSecretRow } from './ProjectSecretRow'
 import { useProjectSecretsState } from './use-project-secrets-state'
 
@@ -37,7 +38,7 @@ type ProjectSecretsSectionProps = {
     projectId: string,
     updates: ProjectUpdateArgs['updates']
   ) => void | Promise<unknown>
-  onRequestProviderSetup?: (provider: 'aws' | 'onepassword') => void
+  onRequestProviderSetup?: (provider: NonNullable<SecretProviderDialogKind>) => void
   forceVisible?: boolean
 }
 
@@ -130,6 +131,7 @@ export function ProjectSecretsSection({
     name: string
     binding: SecretBindingSaveInput | null
   }): Promise<void> => {
+    const sessionId = dialogState?.sessionId
     let syncedConfig: ProjectConfig | undefined
     if (dialogState?.mode === 'create') {
       const latestConfig =
@@ -141,7 +143,14 @@ export function ProjectSecretsSection({
           ...latestConfig,
           secretDeclarations: [...existing, { name, required: true }]
         }
-        const updated = await updateProject(project.id, { config: nextConfig })
+        const updated = await Promise.resolve()
+          .then(() => updateProject(project.id, { config: nextConfig }))
+          .catch((error: unknown) => {
+            if (binding?.kind === 'infisical') {
+              return false
+            }
+            throw error
+          })
         if (updated === false) {
           throw new Error(
             t('settings.project.secrets.saveFailed', 'Could not save secret {{name}}. Try again.', {
@@ -152,12 +161,16 @@ export function ProjectSecretsSection({
         syncedConfig = nextConfig
       }
       // Keep the same sessionId so if saveBinding fails, retrying doesn't trip duplicate-name validation.
-      setDialogState({ sessionId: dialogState.sessionId, mode: 'edit', name })
+      setDialogState((current) =>
+        current && current.sessionId === sessionId
+          ? { sessionId: current.sessionId, mode: 'edit', name }
+          : current
+      )
     }
     if (binding) {
       await state.saveBinding(binding, syncedConfig)
     }
-    setDialogState(null)
+    setDialogState((current) => (current?.sessionId === sessionId ? null : current))
   }
 
   const searchEntry = getProjectSecretsSearchEntry(t)
@@ -314,10 +327,14 @@ export function ProjectSecretsSection({
           secretName={editingName}
           existingNames={existingNames}
           hostLabel={state.activeHostLabel}
+          isRemoteHost={Boolean(state.activeTarget?.isRemote)}
           hasExistingBinding={Boolean(editingSummary)}
           connectors={project.config?.secretConnectors}
           initialKind={editingSummary?.kind}
           initialReference={editingSummary?.referenceDisplay}
+          initialInfisicalReference={
+            editingSummary?.kind === 'infisical' ? editingSummary.infisicalReference : undefined
+          }
           onOpenChange={(nextOpen) => {
             if (!nextOpen) {
               setDialogState(null)

@@ -1,6 +1,7 @@
 import { deleteEnvKeys } from '#shared/runtime/install-sibling-require'
 import { removeAppImageRuntimeEnv } from '../pty/shell-startup/appimage-terminal-env'
 import { boundWindowsPathEnv } from '#shared/shell/launch/windows-path-budget'
+import { scrubProjectSecretEnv } from '../credentials/project-secrets/project-runtime-secret-env'
 
 export type ProviderProcessLaunch = {
   /** Host-local validation after spawn admission. Never sent to the child or daemon. */
@@ -30,6 +31,7 @@ export function resolveProviderChildEnv(
       }
     }
   }
+  scrubProjectSecretEnv(childEnv, launch.envToDelete)
   removeAppImageRuntimeEnv(childEnv)
   boundWindowsPathEnv(childEnv)
   return childEnv

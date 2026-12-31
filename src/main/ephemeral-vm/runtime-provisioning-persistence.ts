@@ -20,7 +20,10 @@ import type {
   ProvisionEphemeralVmRuntimeArgs,
   ProvisionEphemeralVmRuntimeResult
 } from './runtime-service'
-import { cleanupFailedEphemeralVmStart } from './failed-start-cleanup'
+import {
+  cleanupFailedEphemeralVmStart,
+  type FailedStartCleanupResult
+} from './failed-start-cleanup'
 
 export type EphemeralVmWriteAhead = {
   instanceId: string
@@ -87,11 +90,11 @@ export async function persistFailedEphemeralVmStart(
   args: ProvisionEphemeralVmRuntimeArgs,
   writeAhead: EphemeralVmWriteAhead,
   start: EphemeralVmRecipeStartFailure
-): Promise<void> {
+): Promise<FailedStartCleanupResult> {
   if (!start.recipeResult && !writeAhead.launched) {
     // Why: create never ran (validation failed or it was cancelled first), so no VM can exist.
     removeIfPresent(args.userDataPath, writeAhead.instanceId)
-    return
+    return { cleaned: true, stdout: '', stderr: '' }
   }
   if (!start.recipeResult) {
     // Why: create may have allocated resources before failing; keep the row so the user can destroy it.
@@ -99,16 +102,17 @@ export async function persistFailedEphemeralVmStart(
       error: start.error,
       ...pickEphemeralVmFailureCode(start)
     })
-    return
+    return { cleaned: false, stdout: '', stderr: '' }
   }
-  const cleaned = await cleanupFailedEphemeralVmStart(args, {
+  const cleanup = await cleanupFailedEphemeralVmStart(args, {
     context: start.context,
     recipeResult: start.recipeResult,
     createdAt: writeAhead.createdAt
   })
-  if (cleaned) {
+  if (cleanup.cleaned) {
     removeIfPresent(args.userDataPath, writeAhead.instanceId)
   }
+  return cleanup
 }
 
 export async function persistProvisionedEphemeralVmRuntime(
@@ -127,12 +131,12 @@ export async function persistProvisionedEphemeralVmRuntime(
     })
   } catch (error) {
     if (args.recipe.checkoutMode) {
-      const cleaned = await cleanupFailedEphemeralVmStart(args, {
+      const cleanup = await cleanupFailedEphemeralVmStart(args, {
         context: start.context,
         recipeResult: start.result,
         createdAt: writeAhead.createdAt
       })
-      if (cleaned) {
+      if (cleanup.cleaned) {
         removeIfPresent(args.userDataPath, writeAhead.instanceId)
       }
     }

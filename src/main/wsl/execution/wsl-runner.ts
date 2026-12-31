@@ -1,4 +1,5 @@
-import { addWslEnvKeys, WSLENV_EXCLUDED_KEYS } from '../../../shared/shell/wsl/wsl-env'
+import { addWslEnvKeys, WSLENV_EXCLUDED_KEYS } from '#shared/shell/wsl/wsl-env'
+import { scrubProjectSecretEnv } from '../../credentials/project-secrets/project-runtime-secret-env'
 import {
   commandLineLength,
   MAX_COMMAND_LINE_CHARS
@@ -65,6 +66,7 @@ export type WslSpec = WslCommand & {
   cwd?: string
   /** Host variables to propagate into the guest; sets WSLENV automatically. */
   env?: Readonly<Record<string, string>>
+  envToDelete?: readonly string[]
   timeoutMs?: number
   maxOutputBytes?: number
   signal?: AbortSignal
@@ -107,7 +109,7 @@ function assertNotShellString(program: string): void {
 }
 
 /** Always request UTF-8 for wsl.exe's own error messages; default UTF-16 would corrupt stderr even when guest output is ASCII (#9010). */
-function buildHostEnv(env: WslSpec['env']): NodeJS.ProcessEnv {
+function buildHostEnv(env: WslSpec['env'], envToDelete?: readonly string[]): NodeJS.ProcessEnv {
   const merged: NodeJS.ProcessEnv = { ...process.env }
   let hasWslEnvOverride = false
   if (process.platform === 'win32') {
@@ -142,6 +144,7 @@ function buildHostEnv(env: WslSpec['env']): NodeJS.ProcessEnv {
   if (crossable.length > 0 || hasWslEnvOverride) {
     addWslEnvKeys(merged, crossable)
   }
+  scrubProjectSecretEnv(merged, envToDelete)
   return merged
 }
 
@@ -336,7 +339,7 @@ export async function runWslProcess(spec: WslSpec): Promise<WslResult> {
     program,
     args: buildWslExecArgs(spec.distro, argv, { user: spec.user }),
     cwd: hostCwd,
-    env: buildHostEnv(spec.env),
+    env: buildHostEnv(spec.env, spec.envToDelete),
     input: delivery === 'stdin' ? spec.script : spec.input,
     timeoutMs: remainingMs,
     maxOutputBytes: spec.maxOutputBytes,

@@ -13,7 +13,11 @@ const SEALED = {
   ORCA_ENVIRONMENT: ''
 }
 
-function launched(sealed: Readonly<Record<string, string>> = SEALED, visualsPrompt?: string) {
+function launched(
+  sealed: Readonly<Record<string, string>> = SEALED,
+  visualsPrompt?: string,
+  envToDelete?: readonly string[]
+) {
   const writes: Record<string, string | null>[] = []
   const withdrawn: string[] = []
   const session = SharedToolProcessSession.forLaunch(
@@ -29,12 +33,33 @@ function launched(sealed: Readonly<Record<string, string>> = SEALED, visualsProm
     },
     sealed,
     undefined,
-    visualsPrompt
+    visualsPrompt,
+    envToDelete
   )!
   return { session, writes, withdrawn }
 }
 
 describe('SharedToolProcessSession', () => {
+  it('unsets Infisical credentials for the connected session only in a shared gateway', async () => {
+    const isolated = launched(SEALED, undefined, [
+      'INFISICAL_TOKEN',
+      'INFISICAL_UNIVERSAL_AUTH_ACCESS_TOKEN'
+    ])
+    const other = launched()
+    onTestFinished(() => {
+      isolated.session.end()
+      other.session.end()
+    })
+    await isolated.session.publishFor({ link: { handle: { nativeId: 'connected' } } })
+    await other.session.publishFor({ link: { handle: { nativeId: 'unconnected' } } })
+    expect(isolated.writes[0]).toMatchObject({
+      INFISICAL_TOKEN: null,
+      INFISICAL_UNIVERSAL_AUTH_ACCESS_TOKEN: null
+    })
+    expect(other.writes[0]).not.toHaveProperty('INFISICAL_TOKEN')
+    expect(other.writes[0]).not.toHaveProperty('INFISICAL_UNIVERSAL_AUTH_ACCESS_TOKEN')
+  })
+
   it('gives tools only a token, which names its chat until the chat ends', async () => {
     const { session, writes, withdrawn } = launched()
     await session.publishFor({ link: { handle: { nativeId: 'hermes-1' } } })

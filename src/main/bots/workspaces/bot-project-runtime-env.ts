@@ -3,16 +3,23 @@ import type { Bot } from '../../../shared/bot-types'
 import { readEnvironmentVariable } from '../../../shared/shell/launch/environment-overlay'
 import { claudeAutoMemoryInUse } from '../../claude/configuration/claude-auto-memory-use'
 import type { SessionEnvLaunch } from '../../runtime/agent-session/launch/structured-session-env-resolver'
+import { scrubProjectSecretEnv } from '../../credentials/project-secrets/project-runtime-secret-env'
+import {
+  workspaceSecretEnvToDelete,
+  type WorkspaceSecretEnvStore
+} from '../../runtime/project-context/workspace-secret-env'
 import {
   resolveProjectRuntimeContext,
   type ProjectRuntimeContextStore,
   type ResolveProjectRuntimeContextArgs
 } from '../../runtime/project-context/project-runtime-context-resolver'
 
-export type BotProjectRuntimeEnvStore = Partial<ProjectRuntimeContextStore>
+export type BotProjectRuntimeEnvStore = Partial<ProjectRuntimeContextStore> &
+  WorkspaceSecretEnvStore
 
 type ResolvedBotProjectRuntimeEnv = {
   env: Record<string, string>
+  envToDelete: readonly string[]
   effectiveSkillRepoIds: string[]
 }
 
@@ -86,21 +93,29 @@ export async function resolveBotSessionEnv(
   store: BotProjectRuntimeEnvStore | undefined,
   provider: AgentSessionRecord['provider'],
   launch: SessionEnvLaunch | undefined,
+  location?: AgentSessionRecord['location'],
   platform: NodeJS.Platform = process.platform
-): Promise<Record<string, string>> {
+): Promise<{ env: Record<string, string>; envToDelete: readonly string[] }> {
+  const workspaceDeletions = workspaceSecretEnvToDelete(store, location)
   if (!bot) {
-    return {}
+    return { env: {}, envToDelete: workspaceDeletions }
   }
-  const { env } = await resolveBotProjectRuntimeEnv({ bot, store, isOwnerTurn: false })
+  const { env, envToDelete: projectDeletions } = await resolveBotProjectRuntimeEnv({
+    bot,
+    store,
+    isOwnerTurn: false
+  })
+  const envToDelete = [...new Set([...projectDeletions, ...workspaceDeletions])]
+  scrubProjectSecretEnv(env, envToDelete, platform)
   if (
     provider !== 'claude' ||
     !launch?.configDir ||
     readEnvironmentVariable(env, DISABLE_AUTO_MEMORY_ENV, platform) !== undefined ||
     (await claudeAutoMemoryInUse(launch.configDir, launch.cwd))
   ) {
-    return env
+    return { env, envToDelete }
   }
-  return { ...env, [DISABLE_AUTO_MEMORY_ENV]: '1' }
+  return { env: { ...env, [DISABLE_AUTO_MEMORY_ENV]: '1' }, envToDelete }
 }
 
 /** Resolves a Bot's Project envVars and granted secrets. Fails closed if an owner-turn granted secret is unbound or fails resolution. */
@@ -114,6 +129,7 @@ export async function resolveBotProjectRuntimeEnv(args: {
   if (!bot.projectId || !hasProjectStoreMethods(store)) {
     return {
       env: {},
+      envToDelete: [],
       effectiveSkillRepoIds: [...(bot.skillProjects ?? [])]
     }
   }
@@ -160,6 +176,7 @@ export async function resolveBotProjectRuntimeEnv(args: {
 
   return {
     env: context.env,
+    envToDelete: context.envToDelete,
     effectiveSkillRepoIds
   }
 }

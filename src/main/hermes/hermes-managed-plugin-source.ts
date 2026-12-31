@@ -10,6 +10,7 @@ import {
 } from '#shared/agent-session/lifecycle/launch/agent-session-caller-env'
 import { NATIVE_CHAT_SCRATCH_DIR_ENV } from '../native-chat/conversation-files/native-chat-scratch-env'
 import { buildHermesSessionEnvPythonSnippet } from './hermes-managed-plugin-session-env'
+import { INFISICAL_AUTH_ENV_KEYS } from '../credentials/project-secrets/project-runtime-secret-env'
 
 export const HERMES_PLUGIN_NAME = 'orca-status'
 export const HERMES_PLUGIN_MARKER = 'Managed by Orca. Do not edit; changes may be overwritten.'
@@ -29,11 +30,12 @@ const HERMES_EVENTS = [
 
 // Hermes emits ~500 bytes of bash save/restore per registered session env name, which overflows
 // Windows Git Bash's ~8 KiB -c limit when all 14 ORCA_* names are registered (#51914).
-// Pass only the token, CLI launcher and visuals scratch dir here; `orca` reads the rest from the session file.
+// Register only the fields tools need at spawn; `orca` reads the rest from the session file.
 export const HERMES_SESSION_ENV_NAMES: readonly string[] = [
   ORCA_AGENT_SESSION_TOOL_TOKEN_ENV,
   'ORCA_CLI_COMMAND',
-  NATIVE_CHAT_SCRATCH_DIR_ENV
+  NATIVE_CHAT_SCRATCH_DIR_ENV,
+  ...INFISICAL_AUTH_ENV_KEYS
 ]
 
 /** Where, under the profile's home, Orca writes each chat's tool environment, named

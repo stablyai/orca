@@ -15,7 +15,8 @@ function carryUserState(projected: Project, previous: Project): Project {
     previous.members !== undefined ||
     previous.config !== undefined ||
     previous.cloudTarget !== undefined ||
-    previous.configUpdatedAt !== undefined
+    previous.configUpdatedAt !== undefined ||
+    previous.infisicalConnectorRevision !== undefined
   if (!hasUserState) {
     return projected
   }
@@ -28,6 +29,15 @@ function carryUserState(projected: Project, previous: Project): Project {
     ...(previous.isStandalone !== undefined ? { isStandalone: previous.isStandalone } : {}),
     ...(previous.members !== undefined ? { members: previous.members } : {}),
     ...(previous.config !== undefined ? { config: previous.config } : {}),
+    ...(previous.infisicalConnectorRevision !== undefined
+      ? {
+          infisicalConnectorRevision: previous.infisicalConnectorRevision
+        }
+      : {}),
+    ...(previous.infisicalConnectorRevision !== undefined ||
+    previous.config?.secretConnectors?.infisical
+      ? { createdAt: previous.createdAt }
+      : {}),
     ...(previous.cloudTarget !== undefined ? { cloudTarget: previous.cloudTarget } : {}),
     ...(previous.configUpdatedAt !== undefined
       ? { configUpdatedAt: previous.configUpdatedAt }

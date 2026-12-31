@@ -103,6 +103,7 @@ export async function resumeEphemeralVmWorkspace(
     userDataPath,
     repoPath: recipeContext.repoPath,
     recipe: recipeContext.recipe,
+    envToDelete: recipeContext.envToDelete,
     runtimeId: runtime.id
   })
   if (!result.ok) {

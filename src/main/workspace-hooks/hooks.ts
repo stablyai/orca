@@ -24,6 +24,10 @@ import type { HookRuntimeTarget } from './hook-runtime-target'
 import type { OrcaHooks } from '#shared/workspace-setup/orca-yaml-hook-types'
 import type { WorkspaceHookOwner } from '#shared/workspace-setup/hooks/workspace-hook-owner'
 import type { ProjectExecutionRuntimeResolution } from '#shared/execution-host/project-execution-runtime'
+import {
+  getRepoExecutionHostId,
+  LOCAL_EXECUTION_HOST_ID
+} from '#shared/execution-host/execution-host'
 import { spawn } from 'node:child_process'
 import {
   forceTerminateProcessTree,
@@ -38,6 +42,10 @@ import {
   type HookProcessOutcome
 } from './hook-process-result'
 import { archiveProjectEnv, type ArchiveProjectStore } from './archive-project-env'
+import {
+  projectSecretEnvToDelete,
+  scrubProjectSecretEnv
+} from '../credentials/project-secrets/project-runtime-secret-env'
 
 const HOOK_TIMEOUT = 120_000
 const PROJECT_ENV_FAILURE = Object.freeze({
@@ -167,6 +175,7 @@ export async function runHook(
     timeoutMs?: number
     hooks?: OrcaHooks
     extraEnv?: Record<string, string>
+    envToDelete?: readonly string[]
     projectStore?: ArchiveProjectStore
     verifyCheckout?: () => Promise<void>
   } = {}
@@ -180,6 +189,18 @@ export async function runHook(
   if (!script) {
     return { success: true, output: '' }
   }
+  const projectStore = options.projectStore
+  const setup =
+    getRepoExecutionHostId(repo) === LOCAL_EXECUTION_HOST_ID
+      ? projectStore
+          ?.getProjectHostSetups()
+          .find((entry) => entry.repoId === repo.id && entry.hostId === LOCAL_EXECUTION_HOST_ID)
+      : undefined
+  const project = setup && projectStore?.getProjects().find((entry) => entry.id === setup.projectId)
+  const envToDelete = [
+    ...(options.envToDelete ?? []),
+    ...projectSecretEnvToDelete(project?.config?.secretConnectors)
+  ]
 
   const steps = hookName === 'setup' ? devcontainerSetup(repo, script) : undefined
   const distro = hookWslDistro(cwd, getHookRuntimeTarget(projectRuntime))
@@ -223,6 +244,7 @@ export async function runHook(
       shell: 'bash',
       cwd: toShellPath(cwd),
       env: guestEnv,
+      envToDelete,
       timeoutMs: Math.max(0, deadline - Date.now())
     })
       .then((result) => classifyHookProcessResult(result, { hookName, cwd, timeoutMs }))
@@ -246,6 +268,7 @@ export async function runHook(
   applyHostHookOrcaCliEnv(shellHookEnv)
   Object.assign(shellHookEnv, getSetupEnvVars(repo, cwd, options.identity))
   dropIncoherentCondaActivationEnv(shellHookEnv)
+  scrubProjectSecretEnv(shellHookEnv, envToDelete)
 
   return Promise.all([getHookShell(), resolveHookCommand(script, { failFast: true, steps })]).then(
     async ([shell, hookCommand]) => {

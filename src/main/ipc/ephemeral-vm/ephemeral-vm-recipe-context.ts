@@ -1,4 +1,6 @@
 import type { Store } from '../../persistence/loading-store/store'
+import { findProject } from '../../runtime/project-context/project-runtime-context-resolver'
+import { projectSecretEnvToDelete } from '../../credentials/project-secrets/project-runtime-secret-env'
 import { loadHooksAsync } from '../../workspace-hooks/hooks'
 import { mapWithConcurrency } from '../../../shared/concurrency/map-with-concurrency'
 import type { OrcaHooks, OrcaVmRecipe } from '../../../shared/workspace-setup/orca-yaml-hook-types'
@@ -116,11 +118,14 @@ export async function getRuntimeRecipeContext(
   runtime: EphemeralVmRuntimeRecord
   repoPath: string
   recipe: OrcaVmRecipe
+  envToDelete: readonly string[]
 }> {
   const runtime = listEphemeralVmRuntimes(userDataPath).find((entry) => entry.id === runtimeId)
   if (!runtime) {
     throw new EphemeralVmFailureError(ephemeralVmFailure('runtimeNotFound', { runtimeId }))
   }
+  const project = findProject(store, runtime)
+  const envToDelete = projectSecretEnvToDelete(project?.config?.secretConnectors)
   const repo = runtime.repoId ? getRecipeRepo(store, runtime.repoId) : null
   if (!repo?.ok) {
     // Why: a re-added or removed repo must not strand the VM; the snapshot plus recorded checkout
@@ -134,6 +139,7 @@ export async function getRuntimeRecipeContext(
       if (sameRecipe) {
         return {
           runtime,
+          envToDelete,
           repoPath: runtime.repoPath,
           recipe: { ...fallback, ...currentRecipeOptions(sameRecipe) }
         }
@@ -155,7 +161,7 @@ export async function getRuntimeRecipeContext(
       ephemeralVmFailure('recipeNotFound', { recipeId: runtime.recipeId })
     )
   }
-  return { runtime, repoPath: repo.repo.path, recipe }
+  return { runtime, repoPath: repo.repo.path, recipe, envToDelete }
 }
 
 type ResolvedRepoRecipe = {

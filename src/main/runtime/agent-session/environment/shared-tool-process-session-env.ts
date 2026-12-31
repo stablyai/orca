@@ -6,6 +6,7 @@ import {
   SHARED_TOOL_PROCESS_VISUALS_PROMPT_FIELD
 } from '#shared/agent-session/lifecycle/launch/agent-session-caller-env'
 import { NATIVE_CHAT_SCRATCH_DIR_ENV } from '../../../native-chat/conversation-files/native-chat-visuals-delivery'
+import { INFISICAL_AUTH_ENV_KEYS } from '../../../credentials/project-secrets/project-runtime-secret-env'
 
 /** Hands a session's tool environment to the shared process, by the provider's own session id;
  *  resolves to its withdrawal. */
@@ -44,7 +45,8 @@ export type SharedToolProcessConfig = {
 export function sharedToolProcessSessionEnv(
   sealed: Readonly<Record<string, string>>,
   token: string,
-  visualsPrompt?: string
+  visualsPrompt?: string,
+  envToDelete?: readonly string[]
 ): { caller: Record<string, string>; tools: Record<string, string | null> } {
   const caller = Object.fromEntries(
     CALLER_IDENTITY_ENV.flatMap((key) => (sealed[key] === undefined ? [] : [[key, sealed[key]]]))
@@ -54,6 +56,12 @@ export function sharedToolProcessSessionEnv(
     tools: {
       ...Object.fromEntries(SHARED_TOOL_PROCESS_CLI_ENV.map((key) => [key, sealed[key] ?? null])),
       ...Object.fromEntries(CALLER_IDENTITY_ENV.map((key) => [key, null])),
+      ...Object.fromEntries(
+        INFISICAL_AUTH_ENV_KEYS.filter((key) => envToDelete?.includes(key)).map((key) => [
+          key,
+          null
+        ])
+      ),
       [ORCA_AGENT_SESSION_TOOL_TOKEN_ENV]: token,
       [NATIVE_CHAT_SCRATCH_DIR_ENV]: sealed[NATIVE_CHAT_SCRATCH_DIR_ENV] ?? null,
       ...(visualsPrompt ? { [SHARED_TOOL_PROCESS_VISUALS_PROMPT_FIELD]: visualsPrompt } : {})

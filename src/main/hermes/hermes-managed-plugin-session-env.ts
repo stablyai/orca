@@ -3,6 +3,7 @@ import {
   SHARED_TOOL_PROCESS_VISUALS_PROMPT_FIELD
 } from '#shared/agent-session/lifecycle/launch/agent-session-caller-env'
 import { NATIVE_CHAT_SCRATCH_DIR_ENV } from '../native-chat/conversation-files/native-chat-scratch-env'
+import { INFISICAL_AUTH_ENV_KEYS } from '../credentials/project-secrets/project-runtime-secret-env'
 
 const HERMES_VISUALS_PROMPT_SECTION_ID = 'orca.inline-visuals'
 
@@ -46,6 +47,10 @@ def _session_env(session_id: str) -> dict[str, Any]:
                 env[name] = published[name]
     env.setdefault("${ORCA_AGENT_SESSION_TOOL_TOKEN_ENV}", None)
     env.setdefault("${NATIVE_CHAT_SCRATCH_DIR_ENV}", None)
+    # A gateway may have been started outside Orca. Never lend its credentials to a tool,
+    # even if the session file has been withdrawn or was never published.
+    for name in ${JSON.stringify(INFISICAL_AUTH_ENV_KEYS)}:
+        env[name] = None
     return env
 
 

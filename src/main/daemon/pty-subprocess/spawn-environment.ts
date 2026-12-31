@@ -1,4 +1,5 @@
 import { isBunAotExecutable } from '../../../shared/runtime/bun-compiled-executable'
+import { scrubProjectSecretEnv } from '../../credentials/project-secrets/project-runtime-secret-env'
 import { getLegacyOpenCodeEnvKeysToDelete } from '../../opencode/status-hooks/legacy-shared-config-dir'
 import { restoreManagedDataAccountEnvironment } from '../../../shared/agent-launch/environment/managed-data-account-environment'
 import { restoreOrStripOverlayEnv } from '../../../shared/agent-launch/startup/agent-overlay-env'
@@ -68,6 +69,7 @@ function deleteRequestedDaemonEnvKeys(
   env: Record<string, string>,
   keys: readonly string[] | undefined
 ): void {
+  scrubProjectSecretEnv(env, keys)
   const userDataPath = process.env.ORCA_USER_DATA_PATH
   if (userDataPath) {
     for (const key of getLegacyOpenCodeEnvKeysToDelete(env, userDataPath, {})) {
@@ -250,6 +252,7 @@ export function finalizeDaemonPtyEnvironment(
     }
   }
   // A Bun AOT binary cannot run arbitrary .cjs hook scripts; let hook scripts use their Electron/Node path.
+  scrubProjectSecretEnv(env, envToDelete)
   if (process.platform === 'win32' && !isBunAotExecutable()) {
     env.ORCA_AGENT_HOOK_NODE = process.execPath
   }

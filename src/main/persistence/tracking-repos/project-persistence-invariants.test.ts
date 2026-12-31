@@ -12,6 +12,7 @@ import { removeTempDirs } from '#shared/testing/remove-temp-dirs.test-support'
 import { fixtureGit } from '../../github/client/lookup/tracked-upstream-worktrees.test-support'
 import { RuntimeRepositoryForkBackfill } from '../../runtime/repositories/runtime-repository-fork-backfill'
 import { closeTestStores, createStore, testState, writeDataFile } from '../persistence-test-harness'
+import { HostProjectSecretBindingStore } from '../../credentials/project-secrets/host-project-secret-binding-store'
 
 const gh = vi.hoisted(() => ({ repoView: '' }))
 
@@ -35,6 +36,109 @@ function makeRepo(overrides: Partial<Repo> = {}): Repo {
 }
 
 describe('Project persistence invariants', () => {
+  it('keeps confirmed legacy Infisical auth through repo reprojection without granting it to a new project ID', async () => {
+    testState.dir = mkdtempSync(join(tmpdir(), 'orca-infisical-legacy-'))
+    try {
+      const projectId = 'github:demo/app'
+      const connector = { enabled: true, infisicalProjectId: 'ref', environment: 'dev', path: '/' }
+      const previous: Project = {
+        id: projectId,
+        displayName: 'Demo',
+        badgeColor: '',
+        sourceRepoIds: ['repo-1'],
+        createdAt: 17,
+        updatedAt: 20,
+        config: { secretConnectors: { infisical: connector } }
+      }
+      const auth = new HostProjectSecretBindingStore(join(testState.dir, 'bindings.json'))
+      await auth.setInfisicalAuth(
+        {
+          projectId,
+          infisicalProjectId: 'ref',
+          environment: 'dev',
+          path: '/',
+          selection: { mode: 'cli-session', profile: 'demo' }
+        },
+        () => previous
+      )
+      const repo = makeRepo({ path: testState.dir, upstream: { owner: 'demo', repo: 'app' } })
+      writeDataFile({
+        ...getDefaultPersistedState(testState.dir),
+        repos: [repo],
+        projects: [previous]
+      })
+      const loaded = createStore()
+        .getProjects()
+        .find((entry) => entry.id === projectId)
+      expect(await auth.getInfisicalAuth(projectId, loaded)).toEqual({
+        status: 'configured',
+        selection: { mode: 'cli-session', profile: 'demo' }
+      })
+      const promoted = mergeProjectHostSetupCompatibilityState(
+        { projects: [previous], projectHostSetups: [] },
+        [{ ...repo, upstream: { owner: 'demo', repo: 'other' } }]
+      ).projects.find((entry) => entry.id === 'github:demo/other')!
+      expect(await auth.getInfisicalAuth(promoted.id, promoted)).toEqual({
+        status: 'legacy',
+        selection: { mode: 'machine' }
+      })
+    } finally {
+      await closeTestStores()
+      await removeTempDirs([testState.dir])
+    }
+  })
+  it('keeps new Infisical setup and revocation across a catalog reload and stale merge', async () => {
+    testState.dir = mkdtempSync(join(tmpdir(), 'orca-infisical-project-'))
+    try {
+      const repo = makeRepo({ path: testState.dir, upstream: { owner: 'demo', repo: 'app' } })
+      writeDataFile({ ...getDefaultPersistedState(testState.dir), repos: [repo] })
+      const projectId = 'github:demo/app'
+      const connector = { enabled: true, infisicalProjectId: 'demo', environment: 'dev', path: '/' }
+      const config = { secretConnectors: { infisical: connector } }
+      const auth = new HostProjectSecretBindingStore(join(testState.dir, 'bindings.json'))
+      let store = createStore()
+      store.updateProject(projectId, { config })
+      await store.flushPendingOrThrowAsync()
+      await closeTestStores()
+      store = createStore()
+      const getProject = () => store.getProjects().find((entry) => entry.id === projectId)
+      const initial = getProject()!
+      expect(await auth.getInfisicalAuth(projectId, initial)).toEqual({
+        status: 'unconfigured',
+        defaultMode: 'cli-session'
+      })
+      await auth.setInfisicalAuth(
+        {
+          projectId,
+          infisicalProjectId: 'demo',
+          environment: 'dev',
+          path: '/',
+          selection: { mode: 'cli-session', profile: 'demo' }
+        },
+        getProject
+      )
+      const stale = { ...initial }
+      store.updateProject(projectId, { config: {} })
+      await store.flushPendingOrThrowAsync()
+      await closeTestStores()
+      store = createStore()
+      const disconnected = getProject()!
+      expect(
+        mergeProjectCompatibilityProject(disconnected, {
+          ...stale,
+          configUpdatedAt: (disconnected.configUpdatedAt ?? 0) + 10_000
+        }).config?.secretConnectors?.infisical
+      ).toBeUndefined()
+      store.updateProject(projectId, { config })
+      await store.flushPendingOrThrowAsync()
+      await closeTestStores()
+      store = createStore()
+      expect(await auth.getInfisicalAuth(projectId, getProject())).toEqual({ status: 'stale' })
+    } finally {
+      await closeTestStores()
+      await removeTempDirs([testState.dir])
+    }
+  })
   it('carries user-authored members, config, and shortCode through repo->github identity succession', () => {
     const prior: Project = {
       id: 'repo:repo-1',

@@ -33,6 +33,7 @@ export async function suspendEphemeralVmWorkspace(
     userDataPath,
     repoPath: recipeContext.repoPath,
     recipe: recipeContext.recipe,
+    envToDelete: recipeContext.envToDelete,
     runtimeId: runtime.id
   })
   if (!result.ok) {

@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { mergeGitConfigEnvProtocol } from '#shared/git/commands/git-credential-prompt-env'
 import type { Project, ProjectHostSetup } from '#shared/project/project-types'
 import { ProjectSecretResolver } from '../../credentials/project-secrets/project-secret-resolver'
+import { scrubProjectSecretEnv } from '../../credentials/project-secrets/project-runtime-secret-env'
 import {
   mergeProjectEnvDefaults,
   resolveProjectRuntimeContext,
@@ -87,6 +88,61 @@ function makeSecretResolver(): NonNullable<ResolveProjectRuntimeContextArgs['res
 }
 
 describe('resolveProjectRuntimeContext', () => {
+  it('strips host credentials from the merged Windows launch even without declarations or after lookup fails', async () => {
+    for (const [enabled, declarations] of [
+      [true, false],
+      [true, true],
+      [false, false],
+      [undefined, false]
+    ] as const) {
+      const store = makeStore()
+      const project: Project = {
+        ...sampleProject,
+        config: {
+          secretConnectors:
+            enabled === undefined
+              ? undefined
+              : {
+                  infisical: {
+                    enabled,
+                    infisicalProjectId: 'sample',
+                    environment: 'dev',
+                    path: '/'
+                  }
+                },
+          secretDeclarations: declarations ? [{ name: 'REQUIRED', required: true }] : [],
+          envVars: { INFISICAL_TOKEN: 'project-literal', APP_ENV: 'dev' }
+        }
+      }
+      const context = await resolveProjectRuntimeContext({
+        store: { ...store, getProjects: () => [project] },
+        projectId: project.id,
+        principal: { kind: 'user-terminal' },
+        resolveSecrets: async () => {
+          throw new Error('synthetic provider failure')
+        }
+      })
+      const merged = {
+        Infisical_Token: 'ambient',
+        Infisical_Universal_Auth_Access_Token: 'ambient-machine-token',
+        TOKEN: 'app-token',
+        INFISICAL_DOMAIN: 'https://example.test',
+        WSLENV: 'Infisical_Token/u:TOKEN/u',
+        ...context.env
+      }
+      scrubProjectSecretEnv(merged, context.envToDelete, 'win32')
+      expect(Object.keys(merged).filter((key) => /infisical_.*token/i.test(key)).length).toBe(
+        enabled ? 0 : 3
+      )
+      expect(merged.TOKEN).toBe('app-token')
+      expect(merged.INFISICAL_DOMAIN).toBe('https://example.test')
+      expect(merged.WSLENV).toBe(enabled ? 'TOKEN/u' : 'Infisical_Token/u:TOKEN/u')
+      expect(context.failedRequiredSecrets.map((entry) => entry.name)).toEqual(
+        declarations ? ['REQUIRED'] : []
+      )
+    }
+  })
+
   it('enforces bot principal grants on owner turns and injects zero secrets on non-owner turns', async () => {
     const store = makeStore()
     const resolveSecrets = makeSecretResolver()

@@ -40,6 +40,7 @@ export type ProvisionEphemeralVmRuntimeArgs = {
   expectedRefHead?: string
   orcaVersion?: string
   extraEnv?: Record<string, string>
+  envToDelete?: readonly string[]
   now?: number
   signal?: AbortSignal
   onStdout?: (chunk: string) => void
@@ -55,6 +56,10 @@ export type ProvisionEphemeralVmRuntimeResult =
   | {
       ok: false
       start: EphemeralVmRecipeStartFailure
+      rollbackStdout?: string
+      rollbackStderr?: string
+      rollbackStdoutTruncated?: true
+      rollbackStderrTruncated?: true
     }
 
 export type CleanupEphemeralVmRuntimeArgs = {
@@ -63,6 +68,7 @@ export type CleanupEphemeralVmRuntimeArgs = {
   recipe: OrcaVmRecipe
   runtimeId: string
   expectedWorkspaceId?: string
+  envToDelete?: readonly string[]
   now?: number
   signal?: AbortSignal
   onStdout?: (chunk: string) => void
@@ -113,6 +119,7 @@ export async function provisionEphemeralVmRuntime(
         instanceId: writeAhead.instanceId
       },
       ...(args.extraEnv && Object.keys(args.extraEnv).length > 0 ? { env: args.extraEnv } : {}),
+      envToDelete: args.envToDelete,
       signal: args.signal,
       onSpawn: () => {
         writeAhead.launched = true
@@ -121,9 +128,16 @@ export async function provisionEphemeralVmRuntime(
       onStderr: args.onStderr
     })
     if (!start.ok) {
-      await persistFailedEphemeralVmStart(args, writeAhead, start)
+      const rollback = await persistFailedEphemeralVmStart(args, writeAhead, start)
       endEphemeralVmProvisioning(args, writeAhead)
-      return { ok: false, start }
+      return {
+        ok: false,
+        start,
+        rollbackStdout: rollback.stdout,
+        rollbackStderr: rollback.stderr,
+        ...(rollback.stdoutTruncated ? { rollbackStdoutTruncated: true } : {}),
+        ...(rollback.stderrTruncated ? { rollbackStderrTruncated: true } : {})
+      }
     }
     const runtime = await persistProvisionedEphemeralVmRuntime(args, start, writeAhead)
     endEphemeralVmProvisioning(args, writeAhead)
@@ -179,6 +193,7 @@ async function cleanupEphemeralVmRuntimeOnce(
   const cleanup = await new ShellRecipeDriver(args.recipe, args.repoPath)
     .runDestroy({
       context: contextFromRuntime(args.repoPath, running),
+      envToDelete: args.envToDelete,
       recipeResult: running.recipeResult,
       signal: args.signal,
       onStdout: args.onStdout,
@@ -222,6 +237,7 @@ export async function suspendEphemeralVmRuntime(
   }
   const suspend = await new ShellRecipeDriver(args.recipe, args.repoPath).runSuspend({
     context: contextFromRuntime(args.repoPath, existing),
+    envToDelete: args.envToDelete,
     recipeResult: existing.recipeResult,
     signal: args.signal,
     onStdout: args.onStdout,
@@ -258,6 +274,7 @@ export async function resumeEphemeralVmRuntime(
   }
   const resume = await new ShellRecipeDriver(args.recipe, args.repoPath).runResume({
     context: contextFromRuntime(args.repoPath, existing),
+    envToDelete: args.envToDelete,
     recipeResult: existing.recipeResult,
     signal: args.signal,
     onStdout: args.onStdout,

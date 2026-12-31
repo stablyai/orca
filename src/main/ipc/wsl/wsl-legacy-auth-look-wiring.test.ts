@@ -10,7 +10,11 @@ const { run, running, registryId, oldTerminal } = vi.hoisted(() => ({
   oldTerminal: vi.fn()
 }))
 vi.mock('../../wsl/execution/wsl-runner', () => ({ runWslProcess: run }))
-vi.mock('../../wsl/discovery/wsl-background-distro-gate', () => ({ isWslDistroRunning: running }))
+vi.mock('../../wsl/discovery/wsl-background-distro-gate', () => ({
+  isWslDistroRunning: running,
+  readWslDistroRunningState: async () => ((await running()) ? 'running' : 'stopped'),
+  wasWslDistroWokenSince: () => false
+}))
 vi.mock('../../wsl/discovery/wsl-distro-registry-id', () => ({
   readWslDistroRegistryId: registryId
 }))

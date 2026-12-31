@@ -19,7 +19,8 @@ import {
 } from '#shared/remote-runtime/host-catalog/runtime-environments'
 import {
   cleanupEphemeralVmRuntime,
-  provisionEphemeralVmRuntime
+  provisionEphemeralVmRuntime,
+  type ProvisionEphemeralVmRuntimeResult
 } from '../../ephemeral-vm/runtime-service'
 import { connectRuntimeOwnedSshTarget } from '../../ephemeral-vm/runtime-ssh'
 import { getRecipeRepo, resolveRecipeWithSourceForRepo } from './ephemeral-vm-recipe-context'
@@ -90,6 +91,44 @@ export function cancelEphemeralVmProvision(provisionId: string): { cancelled: bo
   controller.abort()
   activeProvisionControllers.delete(provisionId)
   return { cancelled: true }
+}
+
+function publishBufferedRecipeOutput(
+  send: (stream: 'stdout' | 'stderr', chunk: string) => void,
+  stdout: string,
+  stderr: string
+): void {
+  if (stdout) {
+    send('stdout', stdout)
+  }
+  if (stderr) {
+    send('stderr', stderr)
+  }
+}
+
+function joinDiagnostics(primary: string, extra?: string): string {
+  return extra ? (primary ? `${primary}\n${extra}` : extra) : primary
+}
+
+function provisionDiagnostics(
+  result: ProvisionEphemeralVmRuntimeResult,
+  recipeDiagnostic: (output: string, truncated?: boolean) => string
+): { stdout: string; stderr: string } {
+  const rollback = result.ok ? undefined : result
+  return {
+    stdout: joinDiagnostics(
+      recipeDiagnostic(result.start.stdout, result.start.stdoutTruncated),
+      rollback
+        ? recipeDiagnostic(rollback.rollbackStdout ?? '', rollback.rollbackStdoutTruncated)
+        : undefined
+    ),
+    stderr: joinDiagnostics(
+      recipeDiagnostic(result.start.stderr, result.start.stderrTruncated),
+      rollback
+        ? recipeDiagnostic(rollback.rollbackStderr ?? '', rollback.rollbackStderrTruncated)
+        : undefined
+    )
+  }
 }
 
 export async function handleEphemeralVmProvision(
@@ -183,12 +222,22 @@ export async function handleEphemeralVmProvision(
       stage: 'build',
       timeoutMs: 5_000
     })
+    const secretValues = (projectCtx.secretEnvNames ?? [])
+      .map((name) => projectCtx.env[name])
+      .filter(Boolean)
+    // Chunks can split a secret across events. Publish only the bounded, redacted output once complete.
+    const bufferRecipeOutput = secretValues.length > 0
+    const recipeDiagnostic = (output: string, truncated?: boolean) =>
+      bufferRecipeOutput && truncated
+        ? '[Recipe diagnostic withheld because the captured output was truncated.]'
+        : redactEphemeralVmRecipeDiagnosticText(output, secretValues)
     const result = await provisionEphemeralVmRuntime({
       userDataPath: getAppEnvironment().getPath('userData'),
       repoPath: repo.repo.path,
       repoId: repo.repo.id,
       recipe,
       ...(Object.keys(projectCtx.env).length > 0 ? { extraEnv: projectCtx.env } : {}),
+      envToDelete: projectCtx.envToDelete,
       projectId: args.projectId,
       workspaceId: args.workspaceId,
       workspaceName: args.workspaceName,
@@ -197,19 +246,40 @@ export async function handleEphemeralVmProvision(
       ...(sourceRef ? { ref: sourceRef } : {}),
       ...(expectedRefHead ? { expectedRefHead } : {}),
       ...(controller ? { signal: controller.signal } : {}),
-      onStdout: (chunk) => sendProvisionEvent('stdout', chunk),
-      onStderr: (chunk) => sendProvisionEvent('stderr', chunk)
+      onStdout: bufferRecipeOutput ? undefined : (chunk) => sendProvisionEvent('stdout', chunk),
+      onStderr: bufferRecipeOutput ? undefined : (chunk) => sendProvisionEvent('stderr', chunk)
     })
+    // A clipped tail can start inside a value and defeat exact redaction.
+    const { stdout, stderr } = provisionDiagnostics(result, recipeDiagnostic)
+    if (bufferRecipeOutput) {
+      publishBufferedRecipeOutput(sendProvisionEvent, stdout, stderr)
+    }
     if (!result.ok) {
+      const { errorCode, errorParams } = pickEphemeralVmFailureCode(result.start)
       return {
         ok: false,
-        error: result.start.error,
-        ...pickEphemeralVmFailureCode(result.start),
-        stdout: redactEphemeralVmRecipeDiagnosticText(result.start.stdout),
-        stderr: redactEphemeralVmRecipeDiagnosticText(result.start.stderr)
+        error: recipeDiagnostic(result.start.error),
+        ...(errorCode ? { errorCode } : {}),
+        ...(errorParams
+          ? {
+              errorParams: Object.fromEntries(
+                Object.entries(errorParams).map(([name, value]) => [
+                  name,
+                  typeof value === 'string' ? recipeDiagnostic(value) : value
+                ])
+              )
+            }
+          : {}),
+        stdout,
+        stderr
       }
     }
     const connection = getEphemeralVmRecipeResultConnection(result.start.result)
+    const warnings = getEphemeralVmRecipeResultWarnings(result.start.result).map((warning) => ({
+      ...warning,
+      message: recipeDiagnostic(warning.message),
+      ...(warning.remediation ? { remediation: recipeDiagnostic(warning.remediation) } : {})
+    }))
     if (connection.type === 'ssh') {
       try {
         const ssh = await connectRuntimeOwnedSshTarget({
@@ -233,11 +303,12 @@ export async function handleEphemeralVmProvision(
           sshTargetId: ssh.targetId,
           environmentId: ssh.environmentId,
           ...(expectedRefHead ? { expectedRefHead } : {}),
-          stderr: redactEphemeralVmRecipeDiagnosticText(result.start.stderr),
-          warnings: getEphemeralVmRecipeResultWarnings(result.start.result)
+          stderr,
+          warnings
         }
       } catch (error) {
         await cleanupEphemeralVmRuntime({
+          envToDelete: projectCtx.envToDelete,
           userDataPath: getAppEnvironment().getPath('userData'),
           repoPath: repo.repo.path,
           recipe,
@@ -245,9 +316,9 @@ export async function handleEphemeralVmProvision(
         }).catch(() => undefined)
         return {
           ok: false,
-          error: errorMessage(error),
-          stdout: redactEphemeralVmRecipeDiagnosticText(result.start.stdout),
-          stderr: redactEphemeralVmRecipeDiagnosticText(result.start.stderr)
+          error: recipeDiagnostic(errorMessage(error)),
+          stdout,
+          stderr
         }
       }
     }
@@ -261,6 +332,7 @@ export async function handleEphemeralVmProvision(
       })
     } catch (error) {
       await cleanupEphemeralVmRuntime({
+        envToDelete: projectCtx.envToDelete,
         userDataPath: getAppEnvironment().getPath('userData'),
         repoPath: repo.repo.path,
         recipe,
@@ -268,9 +340,9 @@ export async function handleEphemeralVmProvision(
       }).catch(() => undefined)
       return {
         ok: false,
-        error: errorMessage(error),
-        stdout: redactEphemeralVmRecipeDiagnosticText(result.start.stdout),
-        stderr: redactEphemeralVmRecipeDiagnosticText(result.start.stderr)
+        error: recipeDiagnostic(errorMessage(error)),
+        stdout,
+        stderr
       }
     }
     const runtime = requireEphemeralVmRecipeResult(
@@ -283,8 +355,8 @@ export async function handleEphemeralVmProvision(
       connectionType: 'orca-server',
       runtime,
       environment: redactRuntimeEnvironment(environment),
-      stderr: redactEphemeralVmRecipeDiagnosticText(result.start.stderr),
-      warnings: getEphemeralVmRecipeResultWarnings(result.start.result)
+      stderr,
+      warnings
     }
   } finally {
     if (args.provisionId) {

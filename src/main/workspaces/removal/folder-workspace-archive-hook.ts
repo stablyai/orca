@@ -22,6 +22,7 @@ export async function gateFolderWorkspaceRemovalOnArchiveHook(args: {
   worktreeId: string
   displayName: string
   workspacePath?: string
+  envToDelete?: readonly string[]
   runArchive: boolean
   approvedArchiveHash?: string
   allowFailure: boolean
@@ -52,6 +53,7 @@ export async function gateFolderWorkspaceRemovalOnArchiveHook(args: {
       ...(args.workspacePath !== undefined ? { workspacePath: args.workspacePath } : {})
     },
     hooks,
+    envToDelete: args.envToDelete,
     projectStore: args.store
   })
   const override = gateWorktreeRemovalOnArchiveHook({

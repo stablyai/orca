@@ -10,4 +10,18 @@ export type SessionEnvLaunch = {
 export type SessionEnvResolver = (
   record: AgentSessionRecord,
   launch?: SessionEnvLaunch
-) => Promise<Record<string, string>>
+) => Promise<Record<string, string> | SessionEnvironment>
+
+type SessionEnvironment = { env: Record<string, string>; envToDelete: readonly string[] }
+
+function isSessionEnvironment(
+  value: Record<string, string> | SessionEnvironment
+): value is SessionEnvironment {
+  return Array.isArray(value.envToDelete)
+}
+
+export function unpackSessionEnvironment(
+  value: Record<string, string> | SessionEnvironment | undefined
+): { env: Record<string, string> | null; envToDelete: readonly string[] } {
+  return value && isSessionEnvironment(value) ? value : { env: value ?? null, envToDelete: [] }
+}

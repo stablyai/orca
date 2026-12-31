@@ -1,7 +1,12 @@
 import { cn } from '@/lib/class-names'
+import { KeyRound } from 'lucide-react'
 
 type BrandIconProps = {
   className?: string
+}
+
+export function InfisicalProviderIcon({ className }: BrandIconProps): React.JSX.Element {
+  return <KeyRound aria-hidden="true" className={cn('size-4 shrink-0', className)} />
 }
 
 // Why: both icons use official vector paths with a small viewBox bleed margin so Chromium's

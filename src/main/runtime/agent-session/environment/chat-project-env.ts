@@ -20,9 +20,13 @@ import {
   isNativeLocalLocation
 } from '#shared/execution-host/execution-host'
 import { splitWorktreeId } from '#shared/worktree/id'
+import { physicalWorkspaceOf } from '#shared/workspace/identity/person-workspace-key'
+import { parseWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import { botOwnerOf } from '../../../bots/workspaces/bot-workspace-place'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import { resolveProjectRuntimeContext } from '../../project-context/project-runtime-context-resolver'
+import { projectSecretEnvToDelete } from '../../../credentials/project-secrets/project-runtime-secret-env'
+import { workspaceSecretEnvToDelete } from '../../project-context/workspace-secret-env'
 
 async function databaseExists(path: string): Promise<boolean> {
   try {
@@ -44,15 +48,19 @@ export async function resolveChatProjectEnv(
   { location, provider, sessionId, createdAt }: AgentSessionRecord,
   store: RuntimeStore,
   readExtraHomeFolderIds: () => readonly string[],
-  authority: ChatAuthority
+  authority: ChatAuthority,
+  envToDelete: string[] = []
 ): Promise<Record<string, string>> {
   if (
-    // Hermes tools share one profile gateway across unrelated chats.
-    provider === 'hermes' ||
     !isNativeLocalLocation(location) ||
     !isOrcaSessionId(sessionId) ||
-    location.workspaceKind !== 'git-worktree'
+    (location.workspaceKind !== 'git-worktree' && location.workspaceKind !== 'folder')
   ) {
+    return {}
+  }
+  if (parseWorkspaceKey(physicalWorkspaceOf(location.workspaceId))) {
+    // Scoped keys identify the physical workspace for scrubbing, not for chat secret grants.
+    envToDelete.push(...workspaceSecretEnvToDelete(store, location))
     return {}
   }
   const parsed = splitWorktreeId(location.workspaceId)
@@ -65,11 +73,24 @@ export async function resolveChatProjectEnv(
     (row) => row.repoId === repoId && row.hostId === location.executionHostId
   )
   const setup = matches[0]
-  if (matches.length !== 1 || !setup?.projectId || setup.setupState !== 'ready') {
+  if (matches.length !== 1 || !setup?.projectId) {
     return {}
   }
   const project = store.getProjects().find((row) => row.id === setup.projectId)
+  const refreshDeleteKeys = () => {
+    const current = store.getProjects().find((row) => row.id === setup.projectId)
+    for (const key of projectSecretEnvToDelete(current?.config?.secretConnectors)) {
+      if (!envToDelete.includes(key)) {
+        envToDelete.push(key)
+      }
+    }
+  }
+  envToDelete.push(...projectSecretEnvToDelete(project?.config?.secretConnectors))
   if (
+    // Hermes tools share one profile gateway across unrelated chats.
+    provider === 'hermes' ||
+    location.workspaceKind !== 'git-worktree' ||
+    setup.setupState !== 'ready' ||
     !project ||
     (!project.config?.secretDeclarations?.length &&
       !Object.keys(project.config?.envVars ?? {}).length)
@@ -90,12 +111,13 @@ export async function resolveChatProjectEnv(
     return {}
   }
   if (!(await mayReceiveProjectEnv(sessionId, createdAt, authority))) {
+    refreshDeleteKeys()
     return {}
   }
   const context = await resolveProjectRuntimeContext({
     store: {
       getRepo: () => repo,
-      getProjects: () => [project],
+      getProjects: () => store.getProjects(),
       getProjectHostSetups: () => setups
     },
     repoId,
@@ -104,10 +126,18 @@ export async function resolveChatProjectEnv(
     stage: 'runtime',
     timeoutMs: 3500
   })
+  for (const key of context.envToDelete) {
+    if (!envToDelete.includes(key)) {
+      envToDelete.push(key)
+    }
+  }
+  refreshDeleteKeys()
   // Ownership may have changed while waiting for a provider.
   if (!(await mayReceiveProjectEnv(sessionId, createdAt, authority))) {
+    refreshDeleteKeys()
     return {}
   }
+  refreshDeleteKeys()
   if (context.timedOutRequired) {
     throw new Error('Project secret lookup timed out. Check your secret manager and try again.')
   }

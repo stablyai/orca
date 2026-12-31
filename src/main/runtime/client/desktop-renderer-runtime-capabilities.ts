@@ -65,7 +65,12 @@ export function desktopRuntimeCaller(method?: string) {
   return method === 'status.get' ||
     method === 'agentCliUpdate.autoReceipts' ||
     method === 'agentCliUpdate.consentGet' ||
-    method === 'agentCliUpdate.consentSet'
+    method === 'agentCliUpdate.consentSet' ||
+    method === 'project.checkSecretsReadiness' ||
+    method === 'project.getInfisicalAuth' ||
+    method === 'project.verifyInfisicalAuth' ||
+    method === 'project.setInfisicalAuth' ||
+    method === 'project.syncInfisicalConnector'
     ? scopedDesktop
     : desktop
 }
@@ -83,4 +88,16 @@ export function desktopRuntimeDispatchOptions(
     connectionId,
     clientCapabilities: DESKTOP_RENDERER_RUNTIME_CLIENT_CAPABILITIES
   }
+}
+
+export function desktopRuntimeSubscriptionOptions(
+  connectionId: string,
+  signal: AbortSignal,
+  method: string
+) {
+  return desktopRuntimeDispatchOptions(
+    connectionId,
+    signal,
+    method === 'project.verifyInfisicalAuth' ? method : undefined
+  )
 }

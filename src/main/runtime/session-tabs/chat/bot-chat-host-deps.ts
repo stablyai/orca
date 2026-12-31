@@ -39,10 +39,18 @@ export function botChatHostDeps(
       }
       const { resolveChatProjectEnv } =
         await import('../../agent-session/environment/chat-project-env')
-      return resolveChatProjectEnv(record, store(), bots.botGroupHomeIds, {
-        read: () => orchestration.getExistingOrchestrationDbForReceipts(),
-        path: () => orchestration.orchestrationDbPath()
-      })
+      const envToDelete: string[] = []
+      const env = await resolveChatProjectEnv(
+        record,
+        store(),
+        bots.botGroupHomeIds,
+        {
+          read: () => orchestration.getExistingOrchestrationDbForReceipts(),
+          path: () => orchestration.orchestrationDbPath()
+        },
+        envToDelete
+      )
+      return { env, envToDelete }
     },
     assertQueuedMessageAllowed: (sessionId: string, messageId: string) =>
       mail.assertStructuredQueuedMessageAllowed(sessionId, messageId),

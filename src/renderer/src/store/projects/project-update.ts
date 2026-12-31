@@ -20,6 +20,7 @@ import {
   translateProjectMembersForEndpoint
 } from '../../../../shared/project/catalog/endpoint-catalog-adoption'
 import { translate } from '@/i18n/i18n'
+import { projectConfigSiblingHostIds } from './project-config-siblings'
 
 export function createProjectUpdateActions(
   set: AppStoreSet,
@@ -30,13 +31,19 @@ export function createProjectUpdateActions(
       try {
         // Why: the caller names the host whose project row it edits; focus never picks it.
         const target = getProjectSetupRuntimeTarget(hostId)
+        const portableUpdates = updates.config
+          ? { ...updates, preserveInfisicalConnector: true as const }
+          : updates
         const outboundUpdates =
           target.kind !== 'local' && updates.members
-            ? { ...updates, members: translateProjectMembersForEndpoint(target, updates.members) }
-            : updates
+            ? {
+                ...portableUpdates,
+                members: translateProjectMembersForEndpoint(target, updates.members)
+              }
+            : portableUpdates
         const updatedProject =
           target.kind === 'local'
-            ? await window.api.projects.update({ projectId, updates })
+            ? await window.api.projects.update({ projectId, updates: outboundUpdates })
             : (
                 await callRuntimeRpc(
                   target,
@@ -79,28 +86,26 @@ export function createProjectUpdateActions(
         // Mirror portable project config (e.g. secretConnectors, secretDeclarations) to other paired non-SSH hosts.
         if (updates.config) {
           const primaryHostId = hostId ?? LOCAL_EXECUTION_HOST_ID
-          const siblingHostIds = new Set(
-            get()
-              .projectHostSetups.filter((setup) => {
-                if (setup.projectId !== projectId || setup.hostId === primaryHostId) {
-                  return false
-                }
-                const kind = parseExecutionHostId(setup.hostId)?.kind
-                return kind === 'runtime' || kind === 'local'
-              })
-              .map((setup) => setup.hostId)
+          const siblingHostIds = projectConfigSiblingHostIds(
+            get().projectHostSetups,
+            projectId,
+            primaryHostId
           )
           if (siblingHostIds.size > 0) {
             const siblingList = [...siblingHostIds]
             const mirrorResults = await Promise.allSettled(
               siblingList.map((siblingHostId) => {
                 const siblingTarget = getProjectSetupRuntimeTarget(siblingHostId)
+                const mirrorUpdates = {
+                  config: updates.config,
+                  preserveInfisicalConnector: true as const
+                }
                 return siblingTarget.kind === 'local'
-                  ? window.api.projects.update({ projectId, updates: { config: updates.config } })
+                  ? window.api.projects.update({ projectId, updates: mirrorUpdates })
                   : callRuntimeRpc(
                       siblingTarget,
                       'project.update',
-                      { projectId, updates: { config: updates.config } },
+                      { projectId, updates: mirrorUpdates },
                       { timeoutMs: 10_000, background: true }
                     )
               })

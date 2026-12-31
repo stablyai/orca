@@ -1,4 +1,43 @@
-import type { ProjectSecretDeclaration } from '../../../shared/project/project-config-types'
+import type {
+  ProjectSecretConnectorsConfig,
+  ProjectSecretDeclaration
+} from '#shared/project/project-config-types'
+import { deleteEnvKeys } from '#shared/runtime/install-sibling-require'
+import { removeWslEnvKeys } from '#shared/shell/wsl/wsl-env'
+
+export const INFISICAL_AUTH_ENV_KEYS = [
+  'INFISICAL_TOKEN',
+  'INFISICAL_UNIVERSAL_AUTH_ACCESS_TOKEN'
+] as const
+
+export function projectSecretEnvToDelete(
+  connectors: ProjectSecretConnectorsConfig | undefined
+): readonly string[] {
+  return connectors?.infisical?.enabled ? INFISICAL_AUTH_ENV_KEYS : []
+}
+
+export function isDeletedProjectEnvKey(
+  key: string,
+  keys: readonly string[],
+  platform = process.platform
+): boolean {
+  return keys.includes(platform === 'win32' ? key.toUpperCase() : key)
+}
+
+export function scrubProjectSecretEnv(
+  env: NodeJS.ProcessEnv,
+  envToDelete: readonly string[] | undefined,
+  platform = process.platform
+): void {
+  const keys = INFISICAL_AUTH_ENV_KEYS.filter((key) => envToDelete?.includes(key))
+  if (!keys.length) {
+    return
+  }
+  deleteEnvKeys(env, keys, platform)
+  if (platform === 'win32') {
+    removeWslEnvKeys(env, keys)
+  }
+}
 
 const RESERVED_SECRET_ENV_EXACT = new Set([
   'PATH',

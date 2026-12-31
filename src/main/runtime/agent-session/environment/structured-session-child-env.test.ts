@@ -1,5 +1,25 @@
 import { expect, it } from 'vitest'
-import { mergeSessionEnvironment } from './structured-session-child-env'
+import { resolveProviderChildEnv } from '../../../provider-process/provider-process-launch'
+import { mergeSessionEnvironment, sealSharedToolProcessChild } from './structured-session-child-env'
+
+it('keeps Infisical credentials out of a gateway started before any chat', () => {
+  const launch = sealSharedToolProcessChild(
+    { INFISICAL_TOKEN: 'overlay-fixture', TOKEN: 'unrelated-fixture' },
+    []
+  )
+  const childEnv = resolveProviderChildEnv(launch, {
+    INFISICAL_UNIVERSAL_AUTH_ACCESS_TOKEN: 'inherited-fixture',
+    WSLENV: 'infisical_token/u:INFISICAL_UNIVERSAL_AUTH_ACCESS_TOKEN/p:TOKEN/u'
+  })
+
+  expect(launch.env.INFISICAL_TOKEN).toBeUndefined()
+  expect(childEnv.INFISICAL_TOKEN).toBeUndefined()
+  expect(childEnv.INFISICAL_UNIVERSAL_AUTH_ACCESS_TOKEN).toBeUndefined()
+  expect(childEnv.TOKEN).toBe('unrelated-fixture')
+  if (process.platform === 'win32') {
+    expect(childEnv.WSLENV).toBe('TOKEN/u')
+  }
+})
 
 it('blocks scrubbed case-variants in mergeSessionEnvironment without deleting agent-owned keys', () => {
   const merged = mergeSessionEnvironment(

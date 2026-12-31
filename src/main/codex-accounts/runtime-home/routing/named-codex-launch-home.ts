@@ -2,6 +2,7 @@ import { bindCodexUser, savedCodexUser } from '../../credentials/saved-codex-use
 import type { Store } from '../../../persistence/loading-store/store'
 import type { StructuredAgentLaunchBasis } from '../../../runtime/agent-session/launch/structured-agent-launch-composition'
 import { mergeSessionEnvironment } from '../../../runtime/agent-session/environment/structured-session-child-env'
+import { unpackSessionEnvironment } from '../../../runtime/agent-session/launch/structured-session-env-resolver'
 import { resolveProviderChildEnv } from '../../../provider-process/provider-process-launch'
 import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
 import {
@@ -278,9 +279,13 @@ export async function checkNamedEnvironment(
   basis: StructuredAgentLaunchBasis,
   environment: Record<string, string>
 ): Promise<void> {
-  const session = await basis.sessionEnv?.(basis.record)
-  const { env } = mergeSessionEnvironment(session ?? null, environment, [])
-  if (codexEnvironmentOverridesLogin(resolveProviderChildEnv({ env }, process.env))) {
+  const session = unpackSessionEnvironment(await basis.sessionEnv?.(basis.record))
+  const { env } = mergeSessionEnvironment(session.env, environment, session.envToDelete)
+  if (
+    codexEnvironmentOverridesLogin(
+      resolveProviderChildEnv({ env, envToDelete: [...session.envToDelete] }, process.env)
+    )
+  ) {
     throw launchAccountFencedError()
   }
 }

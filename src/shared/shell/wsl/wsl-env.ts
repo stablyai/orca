@@ -45,6 +45,22 @@ export function addWslEnvKeys(
   env.WSLENV = tokens.join(':')
 }
 
+/** Strip named variables from WSL forwarding while keeping other entries and their flags. */
+export function removeWslEnvKeys(env: NodeJS.ProcessEnv, keys: readonly string[]): void {
+  if (!keys.length) {
+    return
+  }
+  const removed = new Set(keys.map((name) => name.toUpperCase()))
+  for (const key of Object.keys(env)) {
+    if (key.toUpperCase() === 'WSLENV' && env[key] !== undefined) {
+      env[key] = env[key]
+        .split(':')
+        .filter((entry) => !removed.has((entry.split('/')[0] ?? '').toUpperCase()))
+        .join(':')
+    }
+  }
+}
+
 // The runtime-source stamp travels with the handle so a guest CLI on another runtime is fenced off.
 const PANE_IDENTITY_WSLENV_KEYS = [
   'ORCA_TERMINAL_HANDLE',

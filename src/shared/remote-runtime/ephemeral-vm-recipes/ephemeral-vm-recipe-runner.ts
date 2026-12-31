@@ -36,6 +36,7 @@ export type EphemeralVmRecipeStartArgs = {
   repoPath: string
   context?: Partial<Omit<EphemeralVmRecipeContext, 'recipeId' | 'repoPath'>>
   env?: NodeJS.ProcessEnv
+  envToDelete?: readonly string[]
   maxCaptureBytes?: number
   signal?: AbortSignal
   /** Called once the create process has actually started. */
@@ -51,6 +52,8 @@ export type EphemeralVmRecipeStartSuccess = {
   result: EphemeralVmRecipeResult
   stdout: string
   stderr: string
+  stdoutTruncated?: true
+  stderrTruncated?: true
 }
 
 export type EphemeralVmRecipeStartFailure = {
@@ -58,6 +61,8 @@ export type EphemeralVmRecipeStartFailure = {
   context: EphemeralVmRecipeContext
   stdout: string
   stderr: string
+  stdoutTruncated?: true
+  stderrTruncated?: true
   exitCode: number | null
   signal: NodeJS.Signals | null
   recipeResult?: EphemeralVmRecipeResult
@@ -73,6 +78,7 @@ export type EphemeralVmRecipeCleanupArgs = {
   context: EphemeralVmRecipeContext
   recipeResult?: EphemeralVmRecipeResult
   env?: NodeJS.ProcessEnv
+  envToDelete?: readonly string[]
   maxCaptureBytes?: number
   signal?: AbortSignal
   onStdout?: (chunk: string) => void
@@ -87,6 +93,8 @@ export type EphemeralVmRecipeCleanupResult = {
   skipped: boolean
   stdout: string
   stderr: string
+  stdoutTruncated?: true
+  stderrTruncated?: true
   exitCode: number | null
   signal: NodeJS.Signals | null
 } & Partial<EphemeralVmFailure>
@@ -144,7 +152,9 @@ export async function runEphemeralVmRecipeStart(
     context,
     result: parsed.result,
     stdout: processResult.stdout,
-    stderr: processResult.stderr
+    stderr: processResult.stderr,
+    ...(processResult.stdoutTruncated ? { stdoutTruncated: true } : {}),
+    ...(processResult.stderrTruncated ? { stderrTruncated: true } : {})
   }
 }
 

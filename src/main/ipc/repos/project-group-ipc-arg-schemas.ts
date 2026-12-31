@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
+import { InfisicalConnector } from '#shared/project/secrets/infisical-secret-schema'
 import {
   hookSettingsChangeFields,
   WorkspaceHookSettingsSchema
@@ -122,7 +123,8 @@ const ProjectSecretConnectorsIpcArgs = lazyZodSchema(() =>
         connectHost: z.string().optional(),
         account: z.string().optional()
       })
-      .optional()
+      .optional(),
+    infisical: InfisicalConnector.optional()
   })
 )
 
@@ -168,6 +170,7 @@ export const ProjectUpdateIpcArgs = lazyZodSchema(() =>
       shortCode: z.string().optional(),
       members: z.array(ProjectMemberIpcArgs).max(128).optional(),
       config: ProjectConfigIpcArgs.optional(),
+      preserveInfisicalConnector: z.literal(true).optional(),
       localWindowsRuntimePreference: LocalWindowsRuntimePreferenceIpcArgs.optional()
     })
   })

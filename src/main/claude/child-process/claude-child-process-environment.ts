@@ -1,3 +1,4 @@
+import { scrubProjectSecretEnv } from '../../credentials/project-secrets/project-runtime-secret-env'
 import {
   CLAUDE_AUTH_ENV_VARS,
   applyClaudeEnvPatch
@@ -83,5 +84,6 @@ export function buildClaudeChildProcessEnv(
   for (const key of options.envToDelete ?? []) {
     delete configured[key]
   }
+  scrubProjectSecretEnv(configured, options.envToDelete, platform)
   return configured
 }

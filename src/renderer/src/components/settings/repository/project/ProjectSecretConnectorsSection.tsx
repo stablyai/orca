@@ -9,16 +9,18 @@ import type {
 } from '#shared/project/project-types'
 import { extractAwsRoleName } from '#shared/project/cloud/aws-secrets-permissions-policy'
 import { useTranslate } from '@/i18n/use-translate'
+import { useAppStore } from '@/store/index'
 import { Button } from '../../../ui/button'
 import { SettingsGroup } from '../../section-layout/SettingsGroup'
 import { SearchableSetting } from '../../section-layout/SearchableSetting'
 import { getProjectSecretProvidersSearchEntry } from './project-configuration-search-entries'
 import { ProjectAwsProviderDialog } from './ProjectAwsProviderDialog'
+import { ProjectInfisicalHostSettings } from './ProjectInfisicalHostSettings'
 import { ProjectKeyValueRow } from './ProjectKeyValueRow'
 import { ProjectOnePasswordProviderDialog } from './ProjectOnePasswordProviderDialog'
-import { AwsBrandIcon, OnePasswordBrandIcon } from './SecretProviderIcons'
+import { AwsBrandIcon, InfisicalProviderIcon, OnePasswordBrandIcon } from './SecretProviderIcons'
 
-export type SecretProviderDialogKind = 'aws' | 'onepassword' | null
+export type SecretProviderDialogKind = 'aws' | 'onepassword' | 'infisical' | null
 
 type ProjectSecretConnectorsSectionProps = {
   project: Project | null
@@ -56,6 +58,7 @@ export function ProjectSecretConnectorsSection({
   const connectors = project.config?.secretConnectors
   const aws = connectors?.awsSecretsManager
   const onepassword = connectors?.onepassword
+  const infisical = connectors?.infisical
 
   const saveFailed = t(
     'settings.project.connectors.saveFailed',
@@ -67,13 +70,16 @@ export function ProjectSecretConnectorsSection({
   )
 
   const persistConnectors = async (
-    nextConnectors: ProjectSecretConnectorsConfig,
+    change: (connectors: ProjectSecretConnectorsConfig) => ProjectSecretConnectorsConfig,
     failureMessage: string
   ): Promise<void> => {
+    const config = (
+      useAppStore.getState().projects.find((entry) => entry.id === project.id) ?? project
+    ).config
     const updated = await updateProject(project.id, {
       config: {
-        ...project.config,
-        secretConnectors: nextConnectors
+        ...config,
+        secretConnectors: change(config?.secretConnectors ?? {})
       }
     })
     if (updated === false) {
@@ -83,22 +89,17 @@ export function ProjectSecretConnectorsSection({
   }
 
   const handleSaveAws = (config: ProjectAwsSecretsManagerConnector): Promise<void> =>
-    persistConnectors({ ...connectors, awsSecretsManager: config }, saveFailed)
+    persistConnectors((current) => ({ ...current, awsSecretsManager: config }), saveFailed)
 
-  const handleDisconnectAws = (): Promise<void> => {
-    const nextConnectors = { ...connectors }
-    delete nextConnectors.awsSecretsManager
-    return persistConnectors(nextConnectors, disconnectFailed)
-  }
+  const disconnect = (provider: keyof ProjectSecretConnectorsConfig): Promise<void> =>
+    persistConnectors((current) => {
+      const next = { ...current }
+      delete next[provider]
+      return next
+    }, disconnectFailed)
 
   const handleSaveOnePassword = (config: ProjectOnePasswordConnector): Promise<void> =>
-    persistConnectors({ ...connectors, onepassword: config }, saveFailed)
-
-  const handleDisconnectOnePassword = (): Promise<void> => {
-    const nextConnectors = { ...connectors }
-    delete nextConnectors.onepassword
-    return persistConnectors(nextConnectors, disconnectFailed)
-  }
+    persistConnectors((current) => ({ ...current, onepassword: config }), saveFailed)
 
   const searchEntry = getProjectSecretProvidersSearchEntry(t)
   const { title: sectionTitle, description: sectionDescription } = searchEntry
@@ -226,6 +227,44 @@ export function ProjectSecretConnectorsSection({
             </Button>
           }
         />
+        <ProjectKeyValueRow
+          label={
+            <span className="flex min-w-0 items-center gap-2.5 text-sm font-medium text-foreground">
+              <span className="flex w-6 shrink-0 items-center justify-center">
+                <InfisicalProviderIcon className="text-foreground/85" />
+              </span>
+              {t('settings.project.infisical.title', 'Infisical')}
+            </span>
+          }
+          value={
+            infisical?.enabled ? (
+              <div className="min-w-0 space-y-0.5 font-mono text-xs text-muted-foreground">
+                <div className="truncate" title={infisical.infisicalProjectId}>
+                  {infisical.infisicalProjectId}
+                </div>
+                <div className="truncate" title={`${infisical.environment} · ${infisical.path}`}>
+                  {infisical.environment} · {infisical.path}
+                </div>
+              </div>
+            ) : (
+              <span className="text-xs text-muted-foreground">
+                {t('settings.project.connectors.notSetUp', 'Not set up')}
+              </span>
+            )
+          }
+          actions={
+            <Button
+              type="button"
+              size="xs"
+              variant={infisical?.enabled ? 'ghost' : 'outline'}
+              onClick={() => setOpenProvider('infisical')}
+            >
+              {infisical?.enabled
+                ? t('settings.project.connectors.manage', 'Manage')
+                : t('settings.project.connectors.setUp', 'Set up')}
+            </Button>
+          }
+        />
       </SettingsGroup>
 
       {openProvider === 'aws' ? (
@@ -239,7 +278,7 @@ export function ProjectSecretConnectorsSection({
             }
           }}
           onSave={handleSaveAws}
-          onDisconnect={handleDisconnectAws}
+          onDisconnect={() => disconnect('awsSecretsManager')}
         />
       ) : null}
 
@@ -254,7 +293,14 @@ export function ProjectSecretConnectorsSection({
             }
           }}
           onSave={handleSaveOnePassword}
-          onDisconnect={handleDisconnectOnePassword}
+          onDisconnect={() => disconnect('onepassword')}
+        />
+      ) : null}
+      {openProvider === 'infisical' ? (
+        <ProjectInfisicalHostSettings
+          key={`${project.id}:infisical`}
+          project={project}
+          onClose={() => setOpenProvider(null)}
         />
       ) : null}
     </SearchableSetting>

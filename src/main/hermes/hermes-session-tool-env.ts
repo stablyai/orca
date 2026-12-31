@@ -18,6 +18,7 @@ import { SHARED_TOOL_PROCESS_BOT_FIELD } from '#shared/agent-session/lifecycle/l
 import { compareAppVersions } from '#shared/app-lifecycle/identity/app-version'
 import { AgentSessionAcquisitionRefusal } from '../native-chat/agent-session-wire/providers/structured-agent-session-adapter-errors'
 import { AgentCliInstallationError } from '../native-chat/agent-launch/agent-cli-installation-error'
+import { INFISICAL_AUTH_ENV_KEYS } from '../credentials/project-secrets/project-runtime-secret-env'
 import {
   HERMES_PLUGIN_NAME,
   HERMES_SESSION_ENV_DIR,
@@ -25,6 +26,8 @@ import {
 } from './hermes-managed-plugin-source'
 
 const GATEWAY_OUTDATED = "Hermes' gateway runs an older Orca plugin and did not reload it"
+const INFISICAL_ISOLATION_UNAVAILABLE =
+  'Hermes needs an up-to-date Orca plugin to isolate the Infisical credentials for this project.'
 
 export const publishHermesSessionToolEnv: PublishSharedToolProcessSessionEnv = async ({
   env,
@@ -40,17 +43,23 @@ export const publishHermesSessionToolEnv: PublishSharedToolProcessSessionEnv = a
   const home = await chatProfileHome(env)
   // Without Orca's plugin loaded in this profile nothing reads the file; its tools keep no identity.
   const installed = home !== null && (await pluginEnabled(home))
+  const requiresIsolation = INFISICAL_AUTH_ENV_KEYS.some((key) => values[key] === null)
+  if (requiresIsolation && (!installed || !hasSessionEnv(agentVersion))) {
+    throw new Error(INFISICAL_ISOLATION_UNAVAILABLE)
+  }
   if (mustReach) {
     assertBotToolsCanBeReached(installed, agentVersion)
   }
   if (!installed || !home) {
     return async () => undefined
   }
-  // Every chat heals a gateway that predates this build's plugin; only a bot's refuses to run without
-  // it. A Hermes with no per-session env can't load it, so its chats never send a reload.
+  // Bots and connected projects need the current per-session environment hook before using tools.
   const gateway = hasSessionEnv(agentVersion)
     ? await ensureHermesGatewayPluginCurrent(home)
     : 'stale'
+  if (requiresIsolation && gateway !== 'current') {
+    throw new Error(INFISICAL_ISOLATION_UNAVAILABLE)
+  }
   if (mustReach && gateway !== 'current') {
     throw new AgentSessionAcquisitionRefusal(`${GATEWAY_OUTDATED}.`, 'botToolsGatewayOutdated')
   }

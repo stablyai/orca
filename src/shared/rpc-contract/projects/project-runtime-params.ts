@@ -1,6 +1,10 @@
 import { z } from 'zod'
 import { MAX_CATALOG_ICONS_PER_READ } from '../../repository/appearance/deferred-catalog-icons'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
+import {
+  InfisicalBindingInput,
+  InfisicalConnector
+} from '../../project/secrets/infisical-secret-schema'
 import { OptionalPlainString, OptionalString, requiredString } from '../rpc-param-primitives'
 import { OptionalExecutionHostId } from '../workspaces/worktree-params'
 import {
@@ -119,7 +123,8 @@ const ProjectConfigRpc = lazyZodSchema(() =>
             connectHost: OptionalString,
             account: OptionalString
           })
-          .optional()
+          .optional(),
+        infisical: InfisicalConnector.optional()
       })
       .optional(),
     agentDefaults: z
@@ -158,6 +163,7 @@ export const ProjectUpdate = lazyZodSchema(() =>
       shortCode: OptionalString,
       members: z.array(ProjectMemberRpc).max(128).optional(),
       config: ProjectConfigRpc.optional(),
+      preserveInfisicalConnector: z.literal(true).optional(),
       localWindowsRuntimePreference: LocalWindowsRuntimePreference.optional()
     })
   })
@@ -236,6 +242,7 @@ export const ProjectSecretBindingSet = lazyZodSchema(() =>
       reference: requiredString('Missing 1Password reference'),
       account: OptionalString
     }),
+    InfisicalBindingInput,
     z.object({
       projectId: requiredString('Missing project ID'),
       name: requiredString('Missing secret name'),

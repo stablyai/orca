@@ -32,7 +32,8 @@ import type {
 } from '../../../shared/project/project-types'
 import type {
   ProjectSecretBindingSummary,
-  ProjectSecretCheckEntry
+  ProjectSecretCheckEntry,
+  SetProjectSecretBindingInput
 } from '../../../shared/project/secrets/project-secret-types'
 import type {
   MultiRepoStatusSelection,
@@ -102,19 +103,7 @@ export type RepositoryApi = {
   onChanged: (callback: () => void) => () => void
 }
 
-type SetProjectSecretBindingArgs =
-  | { projectId: string; name: string; kind: 'host-vault'; literalValue: string }
-  | {
-      projectId: string
-      name: string
-      kind: 'aws-secrets-manager'
-      secretId: string
-      jsonKey?: string
-      region?: string
-      profile?: string
-    }
-  | { projectId: string; name: string; kind: 'onepassword'; reference: string; account?: string }
-  | { projectId: string; name: string; kind: 'host-env'; envVarName: string }
+export type SetProjectSecretBindingArgs = SetProjectSecretBindingInput
 
 export type ProjectsApi = {
   list: () => Promise<Project[]>

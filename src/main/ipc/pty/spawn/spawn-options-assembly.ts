@@ -30,6 +30,7 @@ import {
   injectTerminalProjectEnv,
   resolveTerminalProjectEnv
 } from '../../../pty/host-env/terminal-project-env'
+import { scrubProjectSecretEnv } from '../../../credentials/project-secrets/project-runtime-secret-env'
 import { keepClaudePluginUpdates } from './claude-plugin-update-env'
 import { withClaudeForkResumeFallback } from './claude-fork-resume-fallback'
 import { withClaudeNeverPromptedFreshStart } from './claude-never-prompted-resume'
@@ -154,16 +155,16 @@ export async function assemblePtySpawnLaunchOptions(input: PtySpawnLaunchOptions
     shell
   )
   const resumeCommand = neverPrompted.command
-  const projectEnv = connectionId
-    ? {}
+  const { env: projectEnv, envToDelete: projectEnvToDelete } = connectionId
+    ? { env: {}, envToDelete: [] }
     : await resolveTerminalProjectEnv(input.store, args.worktreeId)
+  input.envToDelete.push(...projectEnvToDelete.filter((key) => !input.envToDelete.includes(key)))
+  scrubProjectSecretEnv(env, projectEnvToDelete)
+  const resumeEnv = { ...process.env, ...projectEnv, ...env }
+  scrubProjectSecretEnv(resumeEnv, projectEnvToDelete)
   const mcp = await withSpawnTerminalMcpServers(input, {
     launchAgent,
-    command: await withClaudeOwnFolderResume(input, resumeCommand, launchAgent, shell, {
-      ...process.env,
-      ...projectEnv,
-      ...env
-    }),
+    command: await withClaudeOwnFolderResume(input, resumeCommand, launchAgent, shell, resumeEnv),
     env,
     shell,
     connectionId
