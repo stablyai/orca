@@ -96,7 +96,12 @@ class AudioEngine {
         let session = AVAudioSession.sharedInstance()
 
         // Recording-only: avoids call-style speaker routing and VoiceProcessingIO start/stop sounds in silent mode.
-        try session.setCategory(.record, mode: .default, options: [.allowBluetoothHFP])
+        // CarPlay keeps the head unit in call mode ("External dialog") when a recording asks for HFP, so on
+        // that route only the built-in microphone is offered; other Bluetooth inputs keep HFP.
+        let outputs = session.currentRoute.outputs.map { $0.portType.rawValue }
+        let options: AVAudioSession.CategoryOptions =
+            RecordingRoutePolicy.allowsBluetoothHFP(outputPortTypes: outputs) ? [.allowBluetoothHFP] : []
+        try session.setCategory(.record, mode: .default, options: options)
 
         // iOS mutes haptics while input runs by default; dictation taps the user on start and stop.
         do {
@@ -259,12 +264,27 @@ class AudioEngine {
     }
 
     func stopRecording(clearInterruptionResume: Bool = true) {
+        // Stop I/O first; deactivating a session with running I/O returns a busy error and leaves the
+        // microphone indicator and the call route active.
+        if avAudioEngine.isRunning {
+            avAudioEngine.stop()
+        }
+        _ = toggleRecording(false, preservingInterruptionIntent: !clearInterruptionResume)
+        deactivateSession()
+    }
+
+    private func deactivateSession(attempt: Int = 0) {
         do {
             try AVAudioSession.sharedInstance().setActive(false, options: .notifyOthersOnDeactivation)
         } catch {
             print("Could not set the audio session to inactive: \(error)")
+            guard attempt == 0, !isTornDown else { return }
+            // A route change can keep the session busy briefly; retry once after it settles.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { [weak self] in
+                guard let self, !self.isRecording else { return }
+                self.deactivateSession(attempt: attempt + 1)
+            }
         }
-        _ = toggleRecording(false, preservingInterruptionIntent: !clearInterruptionResume)
     }
 
     func tearDown() {
