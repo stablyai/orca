@@ -70,15 +70,24 @@ export async function removeActivityLease(
   await adjustActivityCount(database, identity, kind, -1, now, now)
 }
 
-// Return freed units for the caller’s final conditional cell write; do not touch that contended row here.
-export async function removeSupersededSameCellControls(
-  database: RelayDatabase,
-  identity: AssignmentIdentity,
-  leases: SqlRow[],
-  cellId: string,
-  retainedActivityId: string,
+type SupersededControls = {
+  database: RelayDatabase
+  identity: AssignmentIdentity
+  leases: SqlRow[]
+  cellId: string
+  retainedActivityId: string
   now: number
-): Promise<number> {
+}
+
+// Return freed units for the caller’s final conditional cell write; do not touch that contended row here.
+export async function removeSupersededSameCellControls({
+  database,
+  identity,
+  leases,
+  cellId,
+  retainedActivityId,
+  now
+}: SupersededControls): Promise<number> {
   const superseded = leases.filter(
     (lease) =>
       activityKind(lease) === 'control' &&

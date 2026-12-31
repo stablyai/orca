@@ -17,11 +17,14 @@ import { botShareReachesSession, botShareScopeOf } from './bot-share-chats'
 import { isWorkOf, workPersonOfSession } from './work-person'
 import type { BotToolProblem, BotTools } from '../../../shared/bot-tools'
 import type { BotActivityRead } from '../../../shared/bots/work/bot-activity-schema'
+import type { AutomationListResult } from '#shared/automations/ownership/automation-list-scope'
 import { readBotShareActivity } from './bot-share-activity'
+import { teammateAutomationList } from './teammate-automations'
 import type { ConnectorLinearState } from '../../../shared/connector-bot-linear-contract'
 import type { ConnectorGitHubState } from '../../../shared/connector-bot-github-contract'
 import type { ConnectorDiscordState } from '../../../shared/connector-bot-discord-contract'
 import type { ConnectorTelegramState } from '#shared/connector-bot-telegram-contract'
+import type { ConnectorPluginState } from '#shared/connector-bot-plugin-contract'
 import type { ConnectorLarkState } from '#shared/connector-bot-lark-contract'
 import type { GoogleStatusView } from '../../../shared/google/google-connect-types'
 import type { ConnectorBotSlackStateResponse } from '../../../shared/connector-bot-slack-contract'
@@ -37,6 +40,7 @@ import {
   botShareGoogleStatus,
   botShareLarkState,
   botShareLinearState,
+  botSharePluginState,
   botShareTeamsState,
   botShareTelegramState,
   botShareToolProblems,
@@ -46,7 +50,7 @@ import {
 
 type EveryScopedMethod<T extends Record<BotShareScopedMethod, unknown>> = T
 
-export type BotShareScopedView = EveryScopedMethod<{
+type BotShareScopedView = EveryScopedMethod<{
   'bots.list': (bots: readonly Bot[]) => Bot[]
   'bots.roster': () => BotRosterEntry[]
   /** The shared agent's chats and work, as its reader's (their own, or the owner's on a view of his). */
@@ -74,11 +78,14 @@ export type BotShareScopedView = EveryScopedMethod<{
   /** This computer's Telegram and Feishu/Lark links, kept to the shared agent's. */
   'bots.telegram.state': (state: ConnectorTelegramState) => ConnectorTelegramState
   'bots.lark.state': (state: ConnectorLarkState) => ConnectorLarkState
+  'bots.plugin.state': (state: ConnectorPluginState) => ConnectorPluginState
   /** Whether the owner's cloud takes a teammate's Teams setup. */
   'bots.teams.offered': (features: ReadonlySet<string>) => TeamsOffered
   /** Read as the shared bot reads it (its own accounts), without the app's key; `view` strips the rest. */
   'google.status': { bot: Bot | null; view: (view: GoogleStatusView) => GoogleStatusView }
-  /** By bot: the teammate's own Activity, built from their chats alone. */
+  /** The automations they made on the shared agent. */
+  'automation.list': (listed: AutomationListResult) => AutomationListResult
+  /** By bot: the teammate's own Activity, built from their chats and automations alone. */
   'bots.activity': () => Promise<BotActivityRead>
   /** By bot: the shared bot's Slack and Composio, read as their allowlisted views. */
   'bots.slack.state': (state: ConnectorBotSlackStateResponse) => ConnectorBotSlackStateResponse
@@ -158,9 +165,11 @@ export function botShareScopedView(
     'bots.discord.state': (state) => botShareDiscordState(state, sharedBot()),
     'bots.telegram.state': (state) => botShareTelegramState(state, scope.botId),
     'bots.lark.state': (state) => botShareLarkState(state, scope.botId, scope.member !== true),
+    'bots.plugin.state': (state) => botSharePluginState(state, scope.botId, scope.member !== true),
     'bots.teams.offered': (features) =>
       takesTeamsTeammateSetup(features) ? {} : { ownerSetsUp: true },
     'google.status': sharedGoogleStatus(runtime.parts.bots.records.list(), scope.botId),
+    'automation.list': (listed) => teammateAutomationList(scope, listed),
     'bots.activity': () => readBotShareActivity(runtime, scope),
     'bots.slack.state': botShareSlackState,
     'bots.teams.state': (state) =>

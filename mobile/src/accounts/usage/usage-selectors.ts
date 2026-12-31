@@ -1,11 +1,11 @@
 // Keep shapes aligned with shared types/rate-limit-types without pulling Electron-coupled desktop graph into mobile.
-import { formatResetCountdown } from '../../../../src/shared/agent-usage/rate-limits/rate-limit-reset-format'
-import { hasWindowsOrPrepaidBalance } from '../../../../src/shared/agent-usage/display/usage-provider-windows'
-import { hostSystemDefaultUsageId } from '../../../../src/shared/agent-accounts/host-system-default-usage'
+import { formatResetCountdown } from '#shared/agent-usage/rate-limits/rate-limit-reset-format'
+import { hasWindowsOrPrepaidBalance } from '#shared/agent-usage/display/usage-provider-windows'
+import { hostSystemDefaultUsageId } from '#shared/agent-accounts/host-system-default-usage'
 import {
   getObservedAccountUsage,
   indexAccountUsageObservations
-} from '../../../../src/shared/agent-usage/rate-limits/account-usage-observations'
+} from '#shared/agent-usage/rate-limits/account-usage-observations'
 import {
   ProviderRateLimitsSchema,
   type AccountsSnapshot,

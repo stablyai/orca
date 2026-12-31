@@ -1,11 +1,8 @@
 import { capturedAutomationOwner } from './hosts/automation-captured-owner'
 import { useCallback, useEffect, useMemo } from 'react'
-import {
-  getRepoExecutionHostId,
-  parseExecutionHostId
-} from '../../../../shared/execution-host/execution-host'
-import { getHostDisplayLabelOverrides } from '../../../../shared/execution-host/host-setting-overrides'
-import type { Repo } from '../../../../shared/repository/repo-types'
+import { getRepoExecutionHostId, parseExecutionHostId } from '#shared/execution-host/execution-host'
+import { getHostDisplayLabelOverrides } from '#shared/execution-host/host-setting-overrides'
+import type { Repo } from '#shared/repository/repo-types'
 import { getAutomationTargetAvailability } from './hosts/automation-target-availability'
 import type { AutomationsPageDestinationState } from './authoring/use-automations-page-destination-state'
 import type { AutomationsPageDestinationFormState } from './authoring/use-automations-page-destination-form'

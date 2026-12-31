@@ -2,6 +2,9 @@ import { AUTOMATION_OWNER_FENCING_RUNTIME_CAPABILITY } from '../../../../../shar
 import type { AutomationListResult } from '#shared/automations/ownership/automation-list-scope'
 import type { AutomationOwnerPrecondition } from '../../../../../shared/automations/ownership/automation-owner-precondition'
 import { remoteRpcContentBudget } from '../../../../../shared/remote-runtime/rpc/remote-rpc-content-budget'
+import { SHARE_BY_AUTOMATION, SHARE_SCOPED } from '#shared/bots/sharing/bot-share-rpc-methods'
+import { botShareScopedView } from '../../../../bots/team-share/bot-share-scoped-view'
+import { MEMBER_FILTERED, MEMBER_SCOPED } from '../../callers/rpc-method-callers'
 import { defineMethod, type RpcContext, InvalidArgumentError } from '../../core'
 import { previewAutomationRunsPage } from './automation-runs-preview-page'
 import {
@@ -27,9 +30,13 @@ import { automationForClient, rulesFromClient } from '../../automation-rules-for
 import {
   assertBotGroupRoomAutomationCaller,
   targetInCallerChat,
-  withCallerHome
+  editedFor,
+  whoChanges,
+  withCallerHome,
+  withWhomItIsFor
 } from './runs-in-caller-chat'
 import { editedTarget, resultPlaceAskers } from './result-place-askers'
+import { sessionCallerOf } from '../../../orchestration/addressing/orchestration-caller-identity'
 import { isAgentCommand } from '../../callers/agent-command'
 import { refuseStartInStoppedDistro } from '../workspaces/agent-start-stopped-distro'
 import { rememberClientWrite } from '../client-writes/client-write-answers'
@@ -59,12 +66,15 @@ function mutationOwner(
   return context.runtime.parts.commands.automations.ownerPrecondition(id) ?? undefined
 }
 
-/** A session id names a chat only on its own host, so a paired client's claim names none. */
+/** The chat Orca verified the call came from, else the one it names. A session id names a chat only on
+ *  its own host, so a paired client's claim names none. */
 function chatOfCaller(
   callerSessionId: string | undefined,
-  context: Pick<RpcContext, 'pairedDeviceId'>
+  context: Pick<RpcContext, 'pairedDeviceId' | 'orchestrationCaller'>
 ): string | undefined {
-  return context.pairedDeviceId === undefined ? callerSessionId : undefined
+  return context.pairedDeviceId === undefined
+    ? (sessionCallerOf(context.orchestrationCaller)?.sessionId ?? callerSessionId)
+    : undefined
 }
 
 const isPause = (updates: { enabled?: boolean }): boolean =>
@@ -82,8 +92,8 @@ export const AUTOMATION_METHODS = [
   defineMethod({
     name: 'automation.list',
     permission: 'workspace',
-    share: 'not-shared',
-    callers: { phone: 'execution-host', teammate: 'refused' },
+    share: SHARE_SCOPED,
+    callers: { phone: 'execution-host', teammate: MEMBER_FILTERED },
     params: AutomationList,
     // The projection retains `automations`, so old clients ignore the added owner metadata.
     handler: async (
@@ -91,16 +101,17 @@ export const AUTOMATION_METHODS = [
       context
     ): Promise<Extract<RpcResultByMethod['automation.list'], AutomationListResult>> => {
       // User-facing only: internal sweeps read the unfiltered list.
-      const listed = withoutWslMoveHostHeldAutomations(
+      const all = withoutWslMoveHostHeldAutomations(
         context.runtime.parts.commands.automations.listForScope(params),
         userDataPath
       )
+      const listed = botShareScopedView(context)?.['automation.list'](all) ?? all
       const fired = firedWaits(context.runtime, listed.automations)
       return {
         ...listed,
         ...(await triggerOmissions(context, listed.automations, fired)),
         automations: listed.automations.map((entry) =>
-          automationForClient(withLiveBotChatTitle(entry), context)
+          automationForClient(withLiveBotChatTitle(entry, context.runtime), context)
         ),
         ...(fired.length > 0
           ? ({ firedWaits: fired } satisfies AddedReplyField<
@@ -114,18 +125,14 @@ export const AUTOMATION_METHODS = [
   defineMethod({
     name: 'automation.show',
     permission: 'workspace',
-    share: 'not-shared',
-    callers: { phone: 'execution-host', teammate: 'refused' },
+    share: SHARE_BY_AUTOMATION,
+    callers: { phone: 'execution-host', teammate: MEMBER_SCOPED },
     params: AutomationId,
     // Return optional owner metadata for CLI mutations; older hosts omit it and older clients ignore it.
     handler: async (params, context): Promise<RpcResultByMethod['automation.show']> => {
       const { runtime } = context
-      const automation = automationForClient(
-        withLiveBotChatTitle(
-          runtime.parts.commands.automations.show(params.id, params.expectedOwner)
-        ),
-        context
-      )
+      const stored = runtime.parts.commands.automations.show(params.id, params.expectedOwner)
+      const automation = automationForClient(withLiveBotChatTitle(stored, runtime), context)
       const owner = runtime.parts.commands.automations.ownerPrecondition(params.id)
       return {
         automation,
@@ -154,8 +161,9 @@ export const AUTOMATION_METHODS = [
           (params.once && (waitInCallerChat || (params.bot.runsIn === 'chat' && !params.bot.chat))))
           ? await targetInCallerChat(context.runtime, caller, params.bot, Boolean(params.once))
           : params.bot
-      const bot = inChat && (await withCallerHome(context.runtime, caller, inChat))
-      assertBotGroupRoomAutomationCaller(bot, caller, context)
+      const theirs = inChat && (await withCallerHome(context.runtime, caller, inChat))
+      assertBotGroupRoomAutomationCaller(theirs, caller, context)
+      const bot = theirs && (await withWhomItIsFor(context, caller, theirs, params.precheck))
       const { plugin } = context
       const input = { ...params, bot, ...(await resultPlaceAskers(context, caller, bot)) }
       const automation = plugin
@@ -169,7 +177,7 @@ export const AUTOMATION_METHODS = [
         : await context.runtime.parts.commands.automations.create(input)
       recordAutomationSavedCard(caller, 'created', automation)
       return {
-        automation: automationForClient(withLiveBotChatTitle(automation), context),
+        automation: automationForClient(withLiveBotChatTitle(automation, context.runtime), context),
         ...(await triggerOmissions(context, [automation])),
         ...(await hearingNotes(context, automation))
       }
@@ -178,8 +186,8 @@ export const AUTOMATION_METHODS = [
   defineMethod({
     name: 'automation.update',
     permission: 'workspace',
-    share: 'not-shared',
-    callers: { phone: 'execution-host', teammate: 'refused' },
+    share: SHARE_BY_AUTOMATION,
+    callers: { phone: 'execution-host', teammate: MEMBER_SCOPED },
     params: AutomationUpdate,
     handler: async (params, context): Promise<RpcResultByMethod['automation.update']> => {
       refuseFromLookAround(params.callerSessionId, context)
@@ -192,6 +200,7 @@ export const AUTOMATION_METHODS = [
         params.id,
         {
           ...params.updates,
+          ...(await editedFor(context, caller, current, params.updates)),
           on: rulesFromClient(current, params.updates, context),
           ...(await resultPlaceAskers(
             context,
@@ -209,7 +218,7 @@ export const AUTOMATION_METHODS = [
       )
       recordAutomationSavedCard(caller, 'updated', automation)
       return {
-        automation: automationForClient(withLiveBotChatTitle(automation), context),
+        automation: automationForClient(withLiveBotChatTitle(automation, context.runtime), context),
         ...(await triggerOmissions(context, [automation])),
         ...(params.updates.on ? await hearingNotes(context, automation) : {})
       }
@@ -218,21 +227,25 @@ export const AUTOMATION_METHODS = [
   defineMethod({
     name: 'automation.delete',
     permission: 'workspace',
-    share: 'not-shared',
-    callers: { phone: 'execution-host', teammate: 'refused' },
+    share: SHARE_BY_AUTOMATION,
+    callers: { phone: 'execution-host', teammate: MEMBER_SCOPED },
     params: AutomationId,
-    handler: (params, context): Promise<RpcResultByMethod['automation.delete']> =>
-      deleteAutomationRecordingCancelledWait(
+    handler: async (params, context): Promise<RpcResultByMethod['automation.delete']> => {
+      const { bot } = context.runtime.parts.commands.automations.show(params.id)
+      const claimed = context.orchestrationCompatibilityEvidence?.agentSessionId
+      await whoChanges(context, chatOfCaller(claimed, context), bot, 'delete this automation.')
+      return deleteAutomationRecordingCancelledWait(
         context.runtime,
         params.id,
         mutationOwner(params.id, params.expectedOwner, context)
       )
+    }
   }),
   defineMethod({
     name: 'automation.runNow',
     permission: 'workspace',
-    share: 'not-shared',
-    callers: { phone: 'execution-host', teammate: 'refused' },
+    share: SHARE_BY_AUTOMATION,
+    callers: { phone: 'execution-host', teammate: MEMBER_SCOPED },
     params: AutomationRunNow,
     handler: (params, context): Promise<RpcResultByMethod['automation.runNow']> =>
       rememberClientWrite('automation.runNow', params.clientWriteId, context, async () => {
@@ -258,8 +271,8 @@ export const AUTOMATION_METHODS = [
   defineMethod({
     name: 'automation.rerun',
     permission: 'workspace',
-    share: 'not-shared',
-    callers: { phone: 'refused', teammate: 'refused' },
+    share: SHARE_BY_AUTOMATION,
+    callers: { phone: 'refused', teammate: MEMBER_SCOPED },
     params: AutomationRerun,
     handler: (params, context): Promise<RpcResultByMethod['automation.rerun']> =>
       rememberClientWrite('automation.rerun', params.clientWriteId, context, async () => {
@@ -279,8 +292,8 @@ export const AUTOMATION_METHODS = [
   defineMethod({
     name: 'automation.cancelRun',
     permission: 'workspace',
-    share: 'not-shared',
-    callers: { phone: 'refused', teammate: 'refused' },
+    share: SHARE_BY_AUTOMATION,
+    callers: { phone: 'refused', teammate: MEMBER_SCOPED },
     params: AutomationRunRef,
     handler: async (params, context): Promise<RpcResultByMethod['automation.cancelRun']> => ({
       run: await context.runtime.parts.commands.automations.cancelRun(
@@ -293,8 +306,8 @@ export const AUTOMATION_METHODS = [
   defineMethod({
     name: 'automation.runs',
     permission: 'workspace',
-    share: 'not-shared',
-    callers: { phone: 'execution-host', teammate: 'refused' },
+    share: SHARE_BY_AUTOMATION,
+    callers: { phone: 'execution-host', teammate: MEMBER_SCOPED },
     params: AutomationRuns,
     handler: async (
       params,

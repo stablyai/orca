@@ -1,4 +1,4 @@
-import { resolveRemoteFailureExternalUrl } from '../../../../src/shared/browser/navigation/browser-url'
+import { resolveRemoteFailureExternalUrl } from '#shared/browser/navigation/browser-url'
 import { isBlankBrowserUrl } from '../pane-view/browser-url'
 import { canOpenExternalLink } from '../../platform/external-links/external-link'
 

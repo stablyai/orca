@@ -1,10 +1,10 @@
 /// <reference types="chrome" />
+import { FIRST_DISCARDED_BROWSER_TAB_ID } from '#shared/browser/extensions/browser-extension-channels'
 import { redactKagiSessionToken } from '#shared/browser/navigation/browser-url'
 import { activateBrowserTabInRenderer } from '../../../runtime/browser/tabs/browser-tab-renderer-activate'
 import { closeBrowserTabInRenderer } from '../../../runtime/browser/tabs/browser-tab-renderer-close'
 import { BrowserExtensionApiError } from '../api-runtime/browser-extension-namespace-registry'
 import {
-  FIRST_DISCARDED_BROWSER_TAB_ID,
   listDiscardedBrowserTabs,
   type DiscardedBrowserTab
 } from './browser-extension-discarded-tabs'

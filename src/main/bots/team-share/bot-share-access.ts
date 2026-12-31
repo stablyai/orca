@@ -1,5 +1,6 @@
 // What the host's share list changes for teammates' access: who is removed loses their devices, and a
 // teammate reads the shared bot without the list of whom else it is shared with.
+import { isOfAccount } from './teammate-automations'
 import type {
   Bot,
   BotDiscordLink,
@@ -237,13 +238,15 @@ function joinedTeammates(bot: Pick<Bot, 'shares'>): BotShareViewerTeammate[] {
 }
 
 /** The running automations made for that teammate on the agent, which their removal pauses. */
-export function automationsOfTeammate(
+function automationsOfTeammate(
   automations: readonly Pick<Automation, 'id' | 'enabled' | 'bot'>[],
   botId: string,
   accountId: string
 ): string[] {
   return automations.flatMap((automation) =>
-    automation.enabled && automation.bot?.botId === botId && automation.bot.home === accountId
+    automation.enabled &&
+    automation.bot?.botId === botId &&
+    (automation.bot.home === accountId || isOfAccount(automation.bot, accountId))
       ? [automation.id]
       : []
   )

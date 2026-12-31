@@ -27,7 +27,7 @@ import {
 } from './daemon-live-handover-rebind'
 import type { DaemonEndpointIdentity } from '../protocol/daemon-hello-protocol'
 import type { DaemonProcessHandle, SameProtocolHandoverAttemptFn } from './daemon-spawner-types'
-import { errorMessage } from '../../../shared/errors/error-message'
+import { errorMessage } from '#shared/errors/error-message'
 
 export { tryCrossProtocolDaemonHandover } from './daemon-cross-protocol-handover'
 
@@ -68,7 +68,7 @@ export function createSameProtocolHandoverAttempt(
   }
 }
 
-export type StagedDaemonLaunchFn = (
+type StagedDaemonLaunchFn = (
   stagingSocketPath: string,
   stagingTokenPath: string,
   stagingPidPath: string,

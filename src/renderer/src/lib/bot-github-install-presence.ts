@@ -1,5 +1,5 @@
 import { useState, useSyncExternalStore } from 'react'
-import { createListenerSet } from '../../../shared/collections/listener-set'
+import { createListenerSet } from '#shared/collections/listener-set'
 
 /** Where a GitHub install wait still pending is kept across restarts. */
 export const GITHUB_INSTALL_STORAGE_KEY = 'orca.bots.githubInstall.v1'

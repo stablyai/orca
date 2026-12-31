@@ -17,7 +17,7 @@ import {
 import type { NotificationSettings } from '../../../../shared/notifications/notification-settings-types'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 
-export type WorkspaceNotificationMuteDeps = {
+type WorkspaceNotificationMuteDeps = {
   store: Pick<
     RuntimeStore,
     | 'getUI'

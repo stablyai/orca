@@ -1,7 +1,7 @@
 import {
   canonicalExecutionHostId,
   getRepoExecutionHostId
-} from '../../../../src/shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import type { Translate } from '../../i18n/mobile-i18n'
 import type { Worktree } from '../../worktree/workspace-list/workspace-list-types'
 import type { MobileWorkspaceRepo } from '../creation/forms/new-worktree-modal-types'

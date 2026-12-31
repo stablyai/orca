@@ -1,0 +1,46 @@
+import { useState } from 'react'
+import { defineFixture } from '@/component-fixtures/component-fixture'
+import type { NativeChatMessage } from '#shared/native-chat/native-chat-types'
+import {
+  NATIVE_CHAT_APPEARANCE_ROOT_CLASS,
+  nativeChatAppearanceStyle
+} from '../../appearance/native-chat-appearance-style'
+import { NativeChatMessageList } from '../../NativeChatMessageList'
+
+type Shown = { messages: NativeChatMessage[]; isWorking: boolean }
+
+/** Played row by row through `window.showTurn` (tests/component-fixtures/native-chat-turn-scroll.spec.ts). */
+function TurnScroll(): React.JSX.Element {
+  const [{ messages, isWorking }, setShown] = useState<Shown>({ messages: [], isWorking: false })
+  const [startedAt] = useState(() => Date.now())
+  const theme = document.documentElement.classList.contains('dark') ? 'dark' : 'light'
+  return (
+    <div
+      ref={() => {
+        Object.assign(window, { showTurn: setShown })
+      }}
+      className={`${NATIVE_CHAT_APPEARANCE_ROOT_CLASS} flex h-[480px] flex-col`}
+      style={nativeChatAppearanceStyle({ theme })}
+    >
+      <NativeChatMessageList
+        session={{
+          agent: 'claude',
+          sessionId: 'turn-scroll',
+          status: 'ready',
+          readPhase: 'ready',
+          readCurrent: true,
+          hasMore: false,
+          loadingEarlier: false,
+          olderHistoryGeneration: 0,
+          loadEarlier: async () => 'applied',
+          messages
+        }}
+        isWorking={isWorking}
+        workingStartedAt={startedAt}
+        expandSignal={false}
+      />
+    </div>
+  )
+}
+
+export const turn = defineFixture({ width: 560, render: () => <TurnScroll /> })

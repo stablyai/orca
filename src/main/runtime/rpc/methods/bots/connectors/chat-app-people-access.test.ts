@@ -14,6 +14,7 @@ const ALL_RPC_METHODS = await loadAllRpcMethods()
 const PEOPLE_CALLS: [method: string, params: unknown][] = [
   ['bots.discord.people', { guildId: '100000000000000001', query: '' }],
   ['bots.telegram.people', { telegramBotId: '7000000001', query: '' }],
+  ['bots.plugin.people', { botId: 'bot-1', accountId: 'acme.my-app/my-app//scout', query: '' }],
   ['bots.lark.people', { appId: 'cli_00000000000000aa', query: '' }],
   ['bots.imessage.setup', { action: 'state' }],
   ['bots.resultPlaces', { botId: 'bot-1' }]

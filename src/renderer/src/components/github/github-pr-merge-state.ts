@@ -5,7 +5,7 @@ import {
   type GitHubPRMergeChipKind,
   type GitHubPRMergeStateInput,
   type HostedReviewMergeTone
-} from '../../../../shared/github/pull-requests/merge/pull-request-merge-state'
+} from '#shared/github/pull-requests/merge/pull-request-merge-state'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 
@@ -211,7 +211,7 @@ function presentMergeChipKind(
         label: t('auto.components.github.pr.merge.state.f958920f3a', 'Checking'),
         tooltip: t(
           'auto.components.github.pr.merge.state.a80132573b',
-          'GitHub is still computing this pull request merge status'
+          'GitHub is checking whether this pull request can be merged. Refresh to check again.'
         )
       }
   }

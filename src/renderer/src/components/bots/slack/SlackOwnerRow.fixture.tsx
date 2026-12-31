@@ -51,7 +51,6 @@ function host(bot: Bot, trip: Trip = 'waiting', slack: ConnectorBotSlackState = 
   Reflect.set(window.api, 'botSlack', {
     members: async () => ({ ok: false, error: 'fixture' }),
     state: async () => ({ ok: true, value: slack }),
-    ownerSignInOffered: async () => ({ ok: true }),
     connect: () =>
       trip === 'waiting'
         ? new Promise(() => {})
