@@ -3589,7 +3589,9 @@
       "opensFullScreen": "Esto se abre a pantalla completa",
       "nothingOpen": "Nada abierto",
       "pickFromList": "Elige algo de la lista para abrirlo aquí.",
-      "foldList": "Plegar la lista"
+      "foldList": "Plegar la lista",
+      "allClear": "Todo listo. ¿Qué sigue?",
+      "whatsNext": "¿Qué sigue?"
     }
   },
   "hooks": {

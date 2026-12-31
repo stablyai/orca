@@ -3497,7 +3497,9 @@
       "opensFullScreen": "全画面で開きます",
       "nothingOpen": "何も開いていません",
       "pickFromList": "リストから選ぶとここに開きます。",
-      "foldList": "リストをたたむ"
+      "foldList": "リストをたたむ",
+      "allClear": "対応待ちはありません。次は何をしますか？",
+      "whatsNext": "次は何をしますか？"
     }
   },
   "hooks": {

@@ -3428,7 +3428,9 @@
       "opensFullScreen": "這會以全螢幕開啟",
       "nothingOpen": "沒有開啟的項目",
       "pickFromList": "從清單中選擇一項，在這裡開啟。",
-      "foldList": "收起清單"
+      "foldList": "收起清單",
+      "allClear": "全部處理完了。接下來呢？",
+      "whatsNext": "接下來呢？"
     }
   },
   "hooks": {

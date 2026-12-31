@@ -1194,7 +1194,9 @@
       "opensFullScreen": "This opens full screen",
       "nothingOpen": "Nothing open",
       "pickFromList": "Pick something from the list to open it here.",
-      "foldList": "Fold the list away"
+      "foldList": "Fold the list away",
+      "allClear": "All clear. What’s next?",
+      "whatsNext": "What’s next?"
     }
   },
   "hooks": {

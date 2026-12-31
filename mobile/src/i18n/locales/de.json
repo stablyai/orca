@@ -3504,7 +3504,9 @@
       "opensFullScreen": "Das öffnet sich im Vollbild",
       "nothingOpen": "Nichts geöffnet",
       "pickFromList": "Wähle etwas aus der Liste, um es hier zu öffnen.",
-      "foldList": "Liste einklappen"
+      "foldList": "Liste einklappen",
+      "allClear": "Alles erledigt. Was kommt als Nächstes?",
+      "whatsNext": "Was kommt als Nächstes?"
     }
   },
   "hooks": {

@@ -3497,7 +3497,9 @@
       "opensFullScreen": "전체 화면으로 열립니다",
       "nothingOpen": "열린 항목 없음",
       "pickFromList": "목록에서 선택하면 여기에 열립니다.",
-      "foldList": "목록 접기"
+      "foldList": "목록 접기",
+      "allClear": "모두 처리했습니다. 다음은 무엇을 할까요?",
+      "whatsNext": "다음은 무엇을 할까요?"
     }
   },
   "hooks": {

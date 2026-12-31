@@ -32,6 +32,7 @@ import { mobileConnectionPathLabel } from '../transport/connection/mobile-connec
 import { newWorkspaceOverlayHref } from '../new-workspace/new-workspace-overlay-route'
 import { openPairingWithCode } from '../pairing/open-pairing-with-code'
 import { useMobileHomeData } from './use-mobile-home-data'
+import { useOfferNewTask } from './new-task-offer'
 import {
   usePhoneComputersState,
   useRemoveQuestion
@@ -223,6 +224,11 @@ export function MobileHomeScreen() {
         { resume: data.sortedHostCatalog.length > 1 }
       )
     )
+
+  useOfferNewTask(
+    data.connectedHosts.length > 0 ? newWorkspace : null,
+    !data.activePending && !data.needsYou.loading && data.needsYou.asks.length === 0
+  )
 
   if (atStart) {
     return <AccountStartScreen />

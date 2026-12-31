@@ -3432,7 +3432,9 @@
       "opensFullScreen": "Bu tam ekranda açılır",
       "nothingOpen": "Açık bir şey yok",
       "pickFromList": "Burada açmak için listeden bir şey seç.",
-      "foldList": "Listeyi gizle"
+      "foldList": "Listeyi gizle",
+      "allClear": "Her şey tamam. Sırada ne var?",
+      "whatsNext": "Sırada ne var?"
     }
   },
   "hooks": {
