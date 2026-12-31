@@ -19,6 +19,7 @@ import { OrcaRuntimeService } from '../../../runtime/orca-runtime'
 import { setPtyHostBindings } from '../../../runtime/terminal/pty/pty-host-bindings'
 import { disposePtyIpc, installPtyIpc } from '../register-handlers'
 import { getManagedDataAccountService } from '../../../managed-data-accounts/service'
+import { findDataAccountRefusal } from '#shared/agent-launch/environment/managed-data-account-resume'
 import type { PtySpawnResult } from '../../../providers/pty/spawn-result'
 import type {
   SleepingAgentLaunchConfig,
@@ -275,9 +276,14 @@ for (const lane of ['window', 'runtime'] as const) {
       liveId = first.id
       expect((await start(saved, session, first.id)).isReattach).toBe(true)
       expect(started.every((env) => !('ORCA_DATA_ACCOUNT_ID' in env))).toBe(true)
-      await expect(start(saved, session)).rejects.toMatchObject({ reason: 'removed' })
+      const refusal = (): Promise<unknown> =>
+        start(saved, session).catch((error: Error) =>
+          // Readers get only this text, inside a sentence of their own.
+          findDataAccountRefusal(`Terminal konnte nicht starten: ${error.message}`)
+        )
+      expect(await refusal()).toEqual({ provider, reason: 'removed' })
       writeFileSync(join(root(), provider, 'accounts.json'), '{')
-      await expect(start(saved, session)).rejects.toMatchObject({ reason: 'unreadable' })
+      expect(await refusal()).toEqual({ provider, reason: 'unreadable' })
       expect((await start(saved, session, first.id)).isReattach).toBe(true)
     }
   )
