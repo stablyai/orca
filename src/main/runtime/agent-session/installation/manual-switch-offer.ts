@@ -232,7 +232,7 @@ async function inspect(receipt: Receipt, previous?: Offer, admitted?: Tracking) 
     if (unread && pick.current()) {
       listFailed(receipt, unread)
     }
-    const sleeping = sleepingPanes(pick, previous?.sleeping)
+    const sleeping = sleepingPanes(pick, previous?.sleeping, keys)
     if ((!keys.size && !sleeping.size) || !pick.current()) {
       return none
     }
