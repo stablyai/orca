@@ -6,7 +6,7 @@ import { installRendererHangStackPolicy } from '../hang-watchdog/renderer-hang-s
 import { getAppIconPath } from './desktop-integration/app-icon'
 import { getLoadedBrowserHub, whenBrowserHubLoaded } from '../browser/hub/browser-hub-loader'
 import { flushStartedBrowserSessionCookiesBeforeExit } from '../browser/loaded-browser-singletons'
-import { resolveWindowMaterial } from '../../shared/app-lifecycle/windows/window-material'
+import { resolveWindowMaterial } from '#shared/app-lifecycle/windows/window-material'
 import { fullWindowChromeOptions, fullWindowPreloadArguments } from './full-window-options'
 import { rememberWindowMaterial } from './presentation/window-material-suppression'
 import { usesNativeTitleBarOverlay } from './presentation/window-title-bar-overlay'
@@ -32,8 +32,8 @@ import { installMainWindowSwipeNavigation } from './main-window/main-window-swip
 import { installMainWindowStateLifecycle } from './main-window/main-window-state-lifecycle'
 import { installMainWindowActivityRelay } from './main-window/main-window-activity'
 import { stopHiddenWindowFramePumpOnShow } from './visibility/hidden-window-frame-pump'
-import { MAIN_WINDOW_KEY } from '../../shared/window-ownership/window-claims'
-import { shouldPumpHiddenWindowFrames } from '../../shared/app-lifecycle/windows/hidden-window-frame-pump'
+import { MAIN_WINDOW_KEY } from '#shared/window-ownership/window-claims'
+import { shouldPumpHiddenWindowFrames } from '#shared/app-lifecycle/windows/hidden-window-frame-pump'
 import {
   forceRepaint,
   installMacosVisibilityRepaint,
@@ -181,6 +181,7 @@ export function createMainWindow(
     })
     mainWindow.on('session-end', (event) => {
       markSystemSessionEnding()
+      opts?.onSystemSessionEnding?.()
       // Record positive OS shutdown evidence; task-kill and shutdown tree deaths otherwise look identical.
       recordDurableCrashBreadcrumb(
         'system_session_end',

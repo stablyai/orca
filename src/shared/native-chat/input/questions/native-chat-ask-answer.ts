@@ -100,7 +100,7 @@ function answerLabels(question: AskQuestion, sel: AskAnswerSelection | undefined
 }
 
 /** The quote a message reply opens each answered question with. */
-export function askAnswerQuote(question: AskQuestion): string {
+function askAnswerQuote(question: AskQuestion): string {
   return `> ${question.question.replaceAll(/[\r\n]+/g, ' ')}\n\n`
 }
 
@@ -286,6 +286,20 @@ function newestAnswerSubmission(
 ): AgentJournalSubmission | undefined {
   return submissions.findLast(
     (row) => row.clientMessageId === clientMessageId || row.queuedMessageId === clientMessageId
+  )
+}
+
+// Only for a visible question. A queued reply still quoting it would hide it, but edits keep the ID.
+export function nativeChatAnswerEditedAway(
+  { clientMessageId, inFlight }: NativeChatAnswerOperation,
+  queuedCards: NativeChatAnswerSource['queuedCards'],
+  submissions: NativeChatAnswerSource['submissions']
+): boolean {
+  return (
+    !inFlight &&
+    clientMessageId !== undefined &&
+    nativeChatAnswerQueued(clientMessageId, queuedCards) &&
+    !newestAnswerSubmission(clientMessageId, submissions)
   )
 }
 

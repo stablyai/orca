@@ -6,23 +6,31 @@ import {
   notificationExecutionHostForOwner,
   notificationWorkspaceExecutionHostForOwner,
   notificationSourceForOwner
-} from '../../../../../shared/notifications/notification-source'
+} from '#shared/notifications/notification-source'
 import { useAppStore } from '../../../store/index'
+import {
+  terminalNotificationRequests,
+  threadMessageIdentity
+} from '#shared/notifications/thread-snooze'
+import {
+  isSnoozedFinish,
+  isSnoozedFinishBell
+} from '@/components/sidebar/threads/snooze/is-snoozed-finish'
 import { isWorktreeNotificationDeliveryMuted } from '@/attention/worktree-notification-mute'
-import { resolveExplicitTerminalTitleAgentType as resolveCommittedTitleAgentType } from '../../../../../shared/agent-status/title/terminal-title-agent-type'
-import { buildAgentNotificationId } from '../../../../../shared/agent-status/presentation/agent-notification-id'
-import { agentTurnNotificationFields } from '../../../../../shared/notifications/agent-turn-notification-fields'
-import { shareCompatibleTitleIdentityGroup } from '../../../../../shared/agent-status/title/agent-title-owner'
-import { isFreshNonDoneAgentStatus } from '../../../../../shared/agent-status/contracts/agent-status-freshness'
+import { resolveExplicitTerminalTitleAgentType as resolveCommittedTitleAgentType } from '#shared/agent-status/title/terminal-title-agent-type'
+import { buildAgentNotificationId } from '#shared/agent-status/presentation/agent-notification-id'
+import { agentTurnNotificationFields } from '#shared/notifications/agent-turn-notification-fields'
+import { shareCompatibleTitleIdentityGroup } from '#shared/agent-status/title/agent-title-owner'
+import { isFreshNonDoneAgentStatus } from '#shared/agent-status/contracts/agent-status-freshness'
 import type {
   AgentStatusEntry,
   AgentStatusState
-} from '../../../../../shared/agent-status/contracts/agent-status-types'
+} from '#shared/agent-status/contracts/agent-status-types'
 import {
   isCoordinatorOnlyNews,
   withApprovalTitle
-} from '../../../../../shared/orchestration/workers/dispatched-worker-attention'
-import { isBotSpawnedNewsMuted } from '../../../../../shared/bots/work/bot-spawned-agent-mute'
+} from '#shared/orchestration/workers/dispatched-worker-attention'
+import { isBotSpawnedNewsMuted } from '#shared/bots/work/bot-spawned-agent-mute'
 import {
   executionHostIdForNotificationOwner,
   readBotWorkspacePlace,
@@ -37,7 +45,7 @@ import type {
   AgentCompletionDispatchMeta,
   AgentCompletionStatusSnapshot
 } from '../agent-completion/agent-completion-coordinator-types'
-import type { NotificationDispatchResult } from '../../../../../shared/notifications/notification-settings-types'
+import type { NotificationDispatchResult } from '#shared/notifications/notification-settings-types'
 import { getNotificationWorkspaceLabels } from '../../../attention/notification-workspace-labels'
 import { createTerminalAttentionSurface } from './terminal-attention-surface'
 import {
@@ -91,6 +99,34 @@ export type TerminalNotificationEvent = TerminalNotificationBinding & {
   ownerWindowClosed?: boolean
   /** Main's answer to the delivery request this event sends (null: no answer). */
   onDispatchResult?: (result: NotificationDispatchResult | null) => void
+}
+
+function completionThread(
+  event: TerminalNotificationEvent,
+  turnState: AgentStatusState | undefined,
+  status: AgentCompletionStatusSnapshot | undefined,
+  stored: AgentStatusEntry | undefined,
+  readOrchestration: () => ReturnType<typeof canonicalOrchestrationForRow>
+) {
+  // An unreported process death still needs to reach the person.
+  if (
+    event.source !== 'agent-task-complete' ||
+    (event.agentCompletionSource === 'process-exit' && !status)
+  ) {
+    return
+  }
+  return {
+    provider: status?.hostMessage?.provider ?? stored?.providerSession?.id,
+    dispatch:
+      turnState === 'waiting' || turnState === 'blocked'
+        ? readOrchestration()?.dispatchId
+        : undefined,
+    ...(status?.hostMessage ??
+      stored?.mirroredSubmission ??
+      threadMessageIdentity(stored ?? status, stored?.updatedAt, true)),
+    faultAt: status?.turnEndedAt ?? status?.mainAgent?.stateStartedAt ?? status?.stateStartedAt,
+    requests: terminalNotificationRequests(turnState, status)
+  }
 }
 
 /** Stable dispatcher reads labels at dispatch time to avoid per-pane store subscriptions and fresh allWorktrees arrays. */
@@ -243,6 +279,13 @@ export function dispatchTerminalNotification(
         })
       : null
 
+  const thread = completionThread(
+    event,
+    turnState,
+    agentStatus,
+    storedAgentStatus,
+    readOrchestration
+  )
   let requested = false
   const requestDelivery = (request: AgentAttentionDeliveryRequest): void => {
     requested = true
@@ -260,6 +303,7 @@ export function dispatchTerminalNotification(
         notificationSourceId: notificationSourceForOwner(owner, state),
         terminalTitle: terminalTitle ?? undefined,
         isActiveWorktree: request.workspaceIsActive,
+        ...(thread && { thread }),
         ...agentSnapshot
       },
       sound,
@@ -267,6 +311,23 @@ export function dispatchTerminalNotification(
     )
   }
 
+  // A snoozed thread is out of sight until it wakes, so it leaves no unread either.
+  if (event.source === 'terminal-bell' && isSnoozedFinishBell(worktreeId, event.paneKey)) {
+    return requested
+  }
+  if (
+    thread !== undefined &&
+    isSnoozedFinish(event.paneKey, turnState, agentSnapshot.agentTurnOutcome, {
+      ...thread,
+      workspace: worktreeId,
+      host: executionHostIdForNotificationOwner(
+        resolveTerminalNotificationOwner(state, worktreeId, event)
+      ),
+      agent: agentSnapshot.agentType ?? explicitTitleAgentType ?? storedAgentStatus?.agentType
+    })
+  ) {
+    return requested
+  }
   // Why: per-worktree mute stops at the interruptions (OS banner, sound, mobile
   // push, tray dot); the unread writes above the delivery still run.
   const deliveryMuted = isWorktreeNotificationDeliveryMuted(state, worktreeId)

@@ -13,7 +13,7 @@ it.each(['before restart', 'during the window save'])(
     available.offer('2.0.0')
     preparation.connect({
       createBackendCheck: () => ({
-        read: async () => ({ runningWork, wslMove: null }),
+        read: async () => ({ runningWork, chatMove: false, wslMove: null }),
         assertConnected() {}
       })
     })

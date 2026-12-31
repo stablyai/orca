@@ -62,6 +62,7 @@ it('returns a proven absent PTY to its saved tab owner while the durable swap is
     runtime: {
       parts: {
         exits: { onPtyExit: () => {} },
+        records: { intentionalPtyStops: { mark: () => () => {} } },
         queries: {
           resolveTerminalPane: () => {
             throw new Error('terminal_not_found')

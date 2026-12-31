@@ -1,4 +1,4 @@
-export const WORKTREE_SCAN_FAILURE_KINDS = [
+const WORKTREE_SCAN_FAILURE_KINDS = [
   'xcode-license',
   'developer-tools',
   'architecture-mismatch',

@@ -1,16 +1,21 @@
+import { isAutomaticSwitchingOn } from '#shared/settings/automatic-account-switching'
 import { automaticHostPick } from '../../../providers/accounts/host-account-mutation-queue'
-import { usageSignedOutAt } from '#shared/agent-usage/rate-limits/usage-sign-out'
-import type { SwitchProvider } from '../../../../shared/agent-accounts/usage-limited-switch'
-import { withTimeoutResult } from '../../../../shared/concurrency/promise-timeout-fallback'
+import { usageLoginRefusedAt } from '#shared/agent-usage/rate-limits/usage-sign-out'
+import type { SwitchProvider } from '#shared/agent-accounts/usage-limited-switch'
+import { withTimeoutResult } from '#shared/concurrency/promise-timeout-fallback'
 import type {
   ProviderRateLimits,
   AntigravityAccountUsage
-} from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
-import * as dE from '../../../../shared/agent-accounts/next-account-in-order'
-import * as codec from '../../../../shared/agent-accounts/account-cooldown-codec'
-import { getObservedAccountUsage } from '../../../../shared/agent-usage/rate-limits/account-usage-observations'
-import { overageCarriesTurns } from '../../../../shared/agent-usage/rate-limits/rate-limit-spent-windows'
-import { effectiveProviderCooldowns } from '../../../../shared/settings/account-fallback-cooldowns'
+} from '#shared/agent-usage/rate-limits/rate-limit-types'
+import * as dE from '#shared/agent-accounts/next-account-in-order'
+import * as codec from '#shared/agent-accounts/account-cooldown-codec'
+import { getObservedAccountUsage } from '#shared/agent-usage/rate-limits/account-usage-observations'
+import { overageCarriesTurns } from '#shared/agent-usage/rate-limits/rate-limit-spent-windows'
+import {
+  cooldownHolds,
+  effectiveProviderCooldowns
+} from '#shared/settings/account-fallback-cooldowns'
+import type { AutomaticSwitchAdapter } from '../../../providers/accounts/automatic-switch-adapter'
 import type { AccountSwitchSettings } from '../../../providers/accounts/automatic-account-switch'
 import type { RateLimitService } from '../../../rate-limits/service/rate-limit-service'
 import { STALE_THRESHOLD_MS } from '../../../rate-limits/service/service-types'
@@ -42,7 +47,7 @@ export function switchTargetHold(
     | undefined
   let authById: Map<string, { lastAuthenticatedAt: number; signedOutAt?: number }> | undefined
   let previousRoster: unknown
-  type Grp = string | dE.AccountQuotaDemand | undefined
+  type Hold = NonNullable<AutomaticSwitchAdapter['targetHold']>
   const observations = (service: ReturnType<typeof rateLimits>) => {
     if (service && provider !== 'antigravity') {
       const revision = service.cachedUsageRevision()
@@ -72,16 +77,15 @@ export function switchTargetHold(
     const auth = selected ? authById?.get(selected) : undefined
     return { auth, reading }
   }
-  const hold = (account: string | null | undefined, group: Grp, now: number) => {
+  const hold: Hold = (account, group, now, local) => {
     const [service, s] = [rateLimits(), settings()]
-    const raw = s.accountCooldowns?.[provider]
     const dIn = (g?: string) => (provider === 'antigravity' ? { group: g } : { model: g })
     const demand =
       typeof group === 'object' ? group : dE.deriveAccountQuotaDemand({ provider, ...dIn(group) })
     const evalHold = (
       selected: string | null,
       reading: ProviderRateLimits | null,
-      cd = raw,
+      cd: Readonly<Record<string, number>> | undefined,
       auth?: { lastAuthenticatedAt: number }
     ) => {
       const payers = [codec.hostCooldownPayer(provider, selected)]
@@ -106,7 +110,11 @@ export function switchTargetHold(
         const reading = accounts?.find((a) => a.accountId === account)?.rateLimits ?? null
         agy = { accounts, id: account, reading }
       }
-      return evalHold(account, agy.reading)
+      if (local && typeof group === 'string') {
+        const held = cooldownHolds(local, provider, `a.${group}`, agy.reading, now)
+        return held ? local.until : undefined
+      }
+      return evalHold(account, agy.reading, effectiveProviderCooldowns(s, provider, service, now))
     }
     const selected = account === undefined ? (launchAccount?.() ?? null) : account
     const { auth, reading } = managedReading(selected, service, s)
@@ -120,7 +128,7 @@ export function switchTargetHold(
   readers.set(hold, observations)
   const liveAccount = (id: string | null | undefined, model: string | undefined, now: number) => {
     const s = settings()
-    if (provider === 'antigravity' || !s.automaticAccountSwitching) {
+    if (provider === 'antigravity' || !isAutomaticSwitchingOn(s, provider)) {
       return
     }
     const selected = automaticHostPick(provider, s)
@@ -133,7 +141,7 @@ export function switchTargetHold(
     const { auth, reading } = managedReading(id, rateLimits(), s)
     const out = Math.max(
       auth?.signedOutAt ?? -Infinity,
-      (reading && usageSignedOutAt(reading)) ?? -Infinity
+      (reading && usageLoginRefusedAt(reading, now)) ?? -Infinity
     )
     if (auth && out < auth.lastAuthenticatedAt) {
       return hold(id, model, now) !== undefined ? ('spent' as const) : ('healthy' as const)

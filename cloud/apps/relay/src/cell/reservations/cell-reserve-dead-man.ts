@@ -3,7 +3,7 @@ import type { CellFlags } from '../control-flags/cell-flags.js'
 import type { AppliedControlFlags } from '../control-flags/relay-control-flag-channel.js'
 
 // Without placing-director contact, memory-only reserve ownership cannot supersede hosts; flip back to db and re-register as a switch flip would.
-export const RESERVE_DEAD_MAN_MS = 60_000
+const RESERVE_DEAD_MAN_MS = 60_000
 const RESERVE_DEAD_MAN_SPREAD_MS = 60_000
 // A fresh process waits for its load balancer before any director poll can reach it. On the
 // 2026-11-01 rolls that gap outlasted the 71-103 s windows of c10, c16 and c24 (inferred, not

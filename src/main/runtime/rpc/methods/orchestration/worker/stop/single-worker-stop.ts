@@ -29,6 +29,7 @@ import { inspectWorkerTerminal } from '../observation/worker-observation'
 import { resolvePinnedFederatedServer } from '../../../../../orchestration/legacy-remote-home/pinned-federated-server'
 import { refuseFederatedStopWhileKeptOpen } from '../worker-keep-open'
 import { archiveWorkerOutputBeforeStop } from './worker-stop-archive'
+import { archiveFinishedCodexWorker } from '../codex-worker-thread'
 import { resolveStructuredWorkerForDispatch } from '../../structured-workers/orchestration-structured-worker-lifecycle'
 import { isStructuredWorkerHandle } from '../../../../../../../shared/orchestration/workers/structured-worker-handle'
 import { errorMessage } from '../../../../../../../shared/errors/error-message'
@@ -62,7 +63,7 @@ export async function stopSingleWorker(
         requestId ? { orchestrationRequestId: requestId } : undefined,
         { expectedEnvironmentPairingRevision: server.pairingRevision }
       )
-    const begun = db.workerStops.beginWorkerStop(dispatchId, runtime.getRuntimeId())
+    const begun = db.workerStops.beginWorkerStop(dispatchId, runtime.parts.host.getRuntimeId())
     if (begun.disposition === 'already_settled') {
       // Its host may still run helpers an earlier, partial stop left; a capable host stops them.
       const settled = settledReceipt(dispatchId, begun.worker.state)
@@ -157,7 +158,7 @@ async function stopLocalWorker(
   dispatchId: string
 ): Promise<WorkerStopReceipt> {
   const awaitingAgent = isWorkerAwaitingAgent(db.workerDispatches.getWorkerDispatch(dispatchId))
-  const begun = db.workerStops.beginWorkerStop(dispatchId, runtime.getRuntimeId())
+  const begun = db.workerStops.beginWorkerStop(dispatchId, runtime.parts.host.getRuntimeId())
   cancelWorkerStartWait(dispatchId)
   if (begun.disposition === 'already_settled') {
     return settledReceipt(dispatchId, begun.worker.state)
@@ -226,9 +227,12 @@ async function stopLocalWorker(
   if (unclosable) {
     return unclosable
   }
-  return withHermesWorkerTurn(runtime, observation.terminal, (turn) =>
+  const resource = db.workerTerminals.getWorkerTerminalResourceByOwner(dispatchId)
+  const receipt = await withHermesWorkerTurn(runtime, observation.terminal, (turn) =>
     closeWorkerTerminal(runtime, dispatchId, liveHandle, begun.worker.created_at, turn)
   )
+  archiveFinishedCodexWorker(db, resource)
+  return receipt
 }
 
 async function closeWorkerTerminal(

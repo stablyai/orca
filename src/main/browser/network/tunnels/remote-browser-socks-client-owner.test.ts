@@ -1,4 +1,3 @@
-import type { AppEnvironment } from '#shared/app-lifecycle/app-environment'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   resetWindowsSecurityLoadForTests,
@@ -16,12 +15,9 @@ import {
 } from './remote-browser-socks-client-owner'
 
 // Orca's own Electron processes: the main process and its browser network process.
-const app = vi.hoisted((): Pick<AppEnvironment, 'getAppMetrics' | 'readDesktopMetrics'> => ({
-  getAppMetrics: () => [{ pid: 100 }, { pid: 101 }]
-}))
 vi.mock('#shared/app-lifecycle/app-environment', async (original) => ({
   ...(await original<object>()),
-  getAppEnvironment: () => app
+  getAppEnvironment: () => ({ getAppMetrics: () => [{ pid: 100 }, { pid: 101 }] })
 }))
 
 // Rows follow the kernel's tcp4_seq_show / get_timewait4_sock formats. Orca is uid 1000 with its
@@ -126,7 +122,6 @@ describe('verifySocksClientOwner on Windows', () => {
   })
   afterEach(() => {
     Object.defineProperty(process, 'platform', { value: realPlatform })
-    delete app.readDesktopMetrics
     resetWindowsSecurityLoadForTests()
   })
 
@@ -172,24 +167,6 @@ describe('verifySocksClientOwner on Windows', () => {
     })
 
     await expect(assertSocksClientOwnerLookup('port forward')).resolves.toBeUndefined()
-  })
-
-  it('refuses the entire burst on a lost desktop reply and retries for the next connection', async () => {
-    withOwner(async () => ({ pid: 202, error: 'unreadable' }))
-    let disconnected = true
-    app.readDesktopMetrics = async () => {
-      if (disconnected) {
-        disconnected = false
-        throw new Error('desktop disconnected')
-      }
-      return { mainPid: 100, browserPids: [], metrics: [{ pid: 202 }] }
-    }
-    const burst = await Promise.all([
-      verifySocksClientOwner(socket),
-      verifySocksClientOwner(socket)
-    ])
-    expect(burst.map((reply) => reply.allowed)).toEqual([false, false])
-    await expect(verifySocksClientOwner(socket)).resolves.toMatchObject({ allowed: true })
   })
 
   it('refuses connections and listener starts when the owner lookup is missing', async () => {

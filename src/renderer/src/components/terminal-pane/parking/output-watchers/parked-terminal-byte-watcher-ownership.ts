@@ -4,8 +4,8 @@ import {
   readLiveTerminalTabTitle
 } from '@/store/keyed-subscriptions/live-tab-title-store'
 import { getTerminalTab } from '@/store/terminals/ownership/terminal-tab-owner-index'
-import { detectAgentStatusFromTitle } from '../../../../../../shared/agent-status/title/agent-title-status'
-import { clearWorkingIndicators } from '../../../../../../shared/agent-status/title/agent-title-working-indicators'
+import { detectAgentStatusFromTitle } from '#shared/agent-status/title/agent-title-status'
+import { clearWorkingIndicators } from '#shared/agent-status/title/agent-title-working-indicators'
 
 export type ActiveParkedByteWatcherCycle = {
   detachForHandoff: () => void

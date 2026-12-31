@@ -1,4 +1,5 @@
 import { onSpeechWindowFocus } from '../speech/speech-model-warmup'
+import { resumeSyntheticTitleSpinnerTimer } from '../startup/main-window/synthetic-title-runtime'
 import { EventEmitter } from 'node:events'
 import type { BackendRuntimeCoreIpcHostParams } from '#shared/backend/backend-runtime-contract'
 import type { BackendWindowGraphLifecycleEvent } from '#shared/backend/backend-window-graph-ipc-channels'
@@ -107,7 +108,7 @@ function createWindowDirectory(
       loaded.resolve()
     }
     const existing = byKey.get(row.windowKey)
-    if (row.focused && (!existing?.row.focused || existing.row.focusRank !== row.focusRank)) {
+    if (row.focused && !existing?.row.focused) {
       onSpeechWindowFocus()
     }
     if (
@@ -159,7 +160,7 @@ function createWindowDirectory(
     const win: RuntimeNotifierWindow = {
       get webContents() {
         return state.destroyed || state.row.crashed
-          ? coreIpcHost.windowSenders.getExistingOrEphemeral(state.row.rendererId)
+          ? coreIpcHost.windowSenders.getExistingOrEphemeral(state.row.rendererId, lifecycle)
           : coreIpcHost.windowSenders.get(state.row.rendererId, lifecycle)
       },
       isDestroyed: () => state.destroyed,
@@ -334,6 +335,7 @@ export function installBackendWindowRelays(deps: {
       if (!awaitingRestore) {
         reminder.sync()
       }
+      resumeSyntheticTitleSpinnerTimer()
     }
   }
 
@@ -369,6 +371,11 @@ export function installBackendWindowRelays(deps: {
   const reminder = createStarNagWindows(dir, windowsPort)
 
   setWindowSurface({
+    isWindowVisible(key) {
+      const entry = dir.live(dir.byKey.get(key))
+      const win = entry && !entry.row.crashed && entry.window
+      return !!win && win.isVisible() && !win.isMinimized()
+    },
     hasWindow: (id) => dir.live(dir.byId.get(id)) !== null,
     hasLiveRenderer: (id) => liveRow(id) !== null,
     windowIdOfKey: (key) => {

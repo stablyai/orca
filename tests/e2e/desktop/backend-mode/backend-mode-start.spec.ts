@@ -183,9 +183,18 @@ test(
       )
       const starts = path.join(repoPath, 'starts')
       await expect.poll(() => existsSync(starts)).toBe(true)
-      const { pid } = JSON.parse(
-        readFileSync(path.join(session.userDataDir, 'orca-runtime.json'), 'utf8')
-      )
+      const runtimeFile = path.join(session.userDataDir, 'orca-runtime.json')
+      const readCorePid = (): number | null => {
+        try {
+          return JSON.parse(readFileSync(runtimeFile, 'utf8')).pid ?? null
+        } catch {
+          return null
+        }
+      }
+      const pid = readCorePid()
+      if (!pid) {
+        throw new Error('Missing backend core PID')
+      }
       const owned = await app.evaluate(({ app }) =>
         app
           .getAppMetrics()
@@ -195,21 +204,38 @@ test(
       expect(owned).toContain(pid)
       process.kill(pid, 'SIGKILL')
       expect(await pending).toBeNull()
-      const list = () => page.evaluate(() => window.api.ephemeralVm.listRuntimes())
       await expect
-        .poll(list, { timeout: 30_000 })
-        .toMatchObject([
-          { recipeId: 'fixture', status: 'failed', cleanupLastErrorCode: 'provisionInterrupted' }
-        ])
-      const [record] = await list()
-      if (!record) {
-        throw new Error('Missing interrupted VM')
-      }
-      const cleaned = await page.evaluate(
-        (runtimeId) => window.api.ephemeralVm.cleanup({ runtimeId }),
-        record.id
-      )
-      expect(cleaned.status).toBe('cleaned')
+        .poll(
+          async () => {
+            const nextPid = readCorePid()
+            if (!nextPid || nextPid === pid) {
+              return false
+            }
+            return page.evaluate(() =>
+              window.api.repos
+                .list()
+                .then((repos) => repos.length > 0)
+                .catch(() => false)
+            )
+          },
+          { timeout: 30_000 }
+        )
+        .toBe(true)
+      await page.evaluate(() => {
+        const state = window.__store!.getState()
+        state.openSettingsTarget({ pane: 'servers', repoId: null })
+        state.openSettingsPage()
+      })
+      const runtimes = page.locator('[data-settings-section="temporary-vm-runtimes"]')
+      await expect(
+        runtimes.getByText(
+          'Orca stopped while this VM was being created. Destroy it to release any provider resources.'
+        )
+      ).toHaveCount(1, { timeout: 30_000 })
+      const destroy = runtimes.getByRole('button', { name: 'Cleanup', exact: true })
+      await expect(destroy).toHaveCount(1)
+      await destroy.click()
+      await expect(runtimes).toHaveCount(0, { timeout: 30_000 })
       expect(existsSync(path.join(repoPath, 'destroyed'))).toBe(true)
       expect(readFileSync(starts, 'utf8')).toBe('started\n')
     } finally {

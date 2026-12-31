@@ -2,10 +2,10 @@ import { mkdtemp, mkdir, readFile, rm, writeFile, chmod, symlink } from 'node:fs
 import { tmpdir } from 'node:os'
 import { join, win32 } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import type { Automation } from '../../../shared/automations/automation-definition'
+import type { Automation } from '#shared/automations/automation-definition'
 import { EVENT_ONLY_SCHEDULE } from '#shared/automation-event-triggers'
 import type { BotSharePicks } from '#shared/bots/sharing/bot-share-picks'
-import { parseBotPackage, planBotFromPackage } from '../../../shared/bots/sharing/bot-package'
+import { parseBotPackage, planBotFromPackage } from '#shared/bots/sharing/bot-package'
 import { candidateFlagSpots } from '#shared/bots/sharing/bot-share-flag-spots'
 import { reviewFlagSpots, reviewPartFiles } from '#shared/bots/sharing/bot-share-review-files'
 import { describeObservedSkillFile } from '../../skills/package-archive/skill-package-identity'
@@ -141,6 +141,16 @@ describe('bot package export and archive', () => {
           id: 'teammate',
           name: 'A teammate made this in their chat',
           bot: { botId: bot.id, runsIn: 'new', resultsTo: 'chat', home: 'acct-teammate' }
+        }),
+        automation({
+          id: 'asker',
+          name: 'Made for somebody who asked',
+          bot: {
+            botId: bot.id,
+            runsIn: 'new',
+            resultsTo: 'chat',
+            isFor: { kind: 'unknown', notOwner: true }
+          }
         })
       ]
     })

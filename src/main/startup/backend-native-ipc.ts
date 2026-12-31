@@ -4,8 +4,6 @@ import { installServeSimControlOriginPolicy } from '../emulator/serve-sim-contro
 import { app, BrowserWindow, ipcMain, session } from 'electron'
 import { normalizeComputerAwakeMode } from '../../shared/app-lifecycle/computer-awake-mode'
 import { broadcastToAllWindows } from '../host/full-window-broadcast-port'
-import { createBackendDesktopCoreCalls } from '../ipc/runtime-client/backend-core-calls'
-import type { BackendSupervisor } from '../backend-desktop/backend-supervisor'
 import { FILESYSTEM_DOWNLOAD_CHANNELS } from '../../shared/backend/backend-filesystem-ipc-channels'
 import { hiddenKeybindingActionIds } from '../../shared/keybindings/hidden-actions'
 import { getUnavailableKeybindingActionIds } from '../../shared/keybindings/keybinding-feature-gates'
@@ -35,6 +33,8 @@ import {
   registerLazyKeybindingHandlers
 } from '../ipc/lazy-keybindings-handlers'
 import { registerFloatingWorkspacePickers } from '../ipc/app'
+import { setBunAotRuntimePrestageHandler } from '../bun-runtime/bun-aot-runtime-lifecycle'
+import { createBackendDesktopCoreCalls } from '../ipc/runtime-client/backend-core-calls'
 import {
   PET_IPC_CHANNELS,
   EXPORT_IPC_CHANNELS,
@@ -100,9 +100,8 @@ export type RegisterBackendNativeIpcOptions = {
   profileUserDataPath?: string
   homePath?: string
   onQuit?: () => void
-  backend?: BackendSupervisor
-  registerPluginShortcuts?: (read: () => BackendBootstrap['pluginShortcuts']) => void
   onBeforeRelaunch?: (reason?: 'windows-administrator') => void | Promise<void>
+  registerPluginShortcuts?: (read: () => BackendBootstrap['pluginShortcuts']) => void
   registerFirstSettingsSnapshot?: (listener: (settings: Readonly<GlobalSettings>) => void) => void
 }
 
@@ -122,7 +121,6 @@ const DIRECT_NATIVE_CHANNELS = [
   'diagnostics:readFrameWindowState',
   'app:pickFloatingMarkdownDocument',
   'app:pickFloatingWorkspaceDirectory',
-  'runtimeEnvironments:browserClientHostViewer',
   'agentAwake:getStatus',
   'agentAwake:needsScreenOn',
   'app:relaunch',
@@ -219,7 +217,7 @@ export function registerBackendNativeIpc(options: RegisterBackendNativeIpcOption
     })
   let keybindings = createKeybindings()
   state.core.keybindings = keybindings
-  const { backend } = options
+  const { backend } = state
   const coreCalls = createBackendDesktopCoreCalls(backend)
   let unsubscribeFloatingKeybindingSync: (() => void) | undefined
   let sent: BackendBootstrap['pluginShortcuts']
@@ -232,8 +230,10 @@ export function registerBackendNativeIpc(options: RegisterBackendNativeIpcOption
     // Before the first profile snapshot only the core knows whether floating shortcuts are active.
     return unsubscribeFloatingKeybindingSync ? sent : { overrides: sent.overrides }
   })
-  const syncPluginShortcuts = (): void => {
-    if (!backend?.getConnectionState().connected) {
+  let shortcutRetry: ReturnType<typeof setTimeout> | undefined
+  const syncPluginShortcuts = (delay = 1_000): void => {
+    clearTimeout(shortcutRetry)
+    if (disposed || !backend?.getConnectionState().connected) {
       return
     }
     const current = readShortcuts()
@@ -244,8 +244,9 @@ export function registerBackendNativeIpc(options: RegisterBackendNativeIpcOption
     void coreCalls
       .setPluginShortcuts(current.overrides, current.floating)
       .catch((error: unknown) => {
-        if (sent === current) {
+        if (!disposed && sent === current) {
           sent = undefined
+          shortcutRetry = setTimeout(() => syncPluginShortcuts(Math.min(delay * 2, 30_000)), delay)
         }
         console.warn('[plugins] shortcut sync failed:', error)
       })
@@ -351,6 +352,9 @@ export function registerBackendNativeIpc(options: RegisterBackendNativeIpcOption
   registerLazyPetHandlers()
   registerLazySettingsImportAndAppIconHandlers(nativeSettings)
   registerFloatingWorkspacePickers(coreCalls.trustFloatingDirectory)
+  setBunAotRuntimePrestageHandler((version) =>
+    coreCalls.prestageBunAotRuntime(version).catch(() => {})
+  )
   setCoreDiagnosticsReader(coreCalls.flushDiagnostics)
   registerLazyDiagnosticsHandlers()
   registerLazyComputerUsePermissionHandlers()
@@ -366,13 +370,6 @@ export function registerBackendNativeIpc(options: RegisterBackendNativeIpcOption
   ipcMain.handle('settings:listFonts', async () =>
     (await import('../window/desktop-integration/system-fonts')).listSystemFontFamilies()
   )
-  registerLazyIpcHandleGroup(['runtimeEnvironments:browserClientHostViewer'], async (ipc) => {
-    const { pairedRuntimeBrowserClientHostViewer } =
-      await import('../browser/client-hosts/lifecycle/paired-runtime-browser-client-host-viewers')
-    ipc.handle('runtimeEnvironments:browserClientHostViewer', (_event, id: unknown) =>
-      typeof id === 'string' ? pairedRuntimeBrowserClientHostViewer(id) : null
-    )
-  })
   registerLazyIpcHandleGroup(NATIVE_MEMORY_IPC_CHANNELS, async (ipc) => {
     const [{ isResourceWindowVisible }, { countHiddenBrowserPages }] = await Promise.all([
       import('../window/visibility/resource-view-admission'),
@@ -404,7 +401,7 @@ export function registerBackendNativeIpc(options: RegisterBackendNativeIpcOption
         throw new Error('Unauthorized app:restartAsAdministrator sender')
       }
       const { prepareBackendAdministratorRestart } =
-        await import('../windows/windows-administrator-restart')
+        await import('./quit/windows-administrator-restart')
       await restartApp('windows-administrator', await prepareBackendAdministratorRestart())
     })
   }
@@ -425,6 +422,7 @@ export function registerBackendNativeIpc(options: RegisterBackendNativeIpcOption
       return
     }
     disposed = true
+    clearTimeout(shortcutRetry)
     unsubscribePluginShortcuts?.()
     unsubscribeNativeSettings()
     unsubscribeFloatingKeybindingSync?.()
@@ -438,6 +436,7 @@ export function registerBackendNativeIpc(options: RegisterBackendNativeIpcOption
     if (state.core.keybindings === keybindings) {
       state.core.keybindings = null
     }
+    setBunAotRuntimePrestageHandler(null)
     setCoreDiagnosticsReader(null)
     disposeDesktopActions()
     disposeNativeApp()

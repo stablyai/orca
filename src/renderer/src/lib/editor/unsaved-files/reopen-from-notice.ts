@@ -6,8 +6,8 @@ import { revealWorkspaceSurface } from '@/lib/workspace/activation/workspace-sur
 import { useAppStore } from '@/store/index'
 import { holdsText, isSameUnsavedText } from '@/lib/workspace/persistence/stranded-editor-drafts'
 import { holdTextsBeingReopened, isReopened, reportReopenedTexts } from './reopened-text-report'
-import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
-import type { PersistedOpenFile } from '../../../../../shared/workspace-session/workspace-session-state-types'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import type { PersistedOpenFile } from '#shared/workspace-session/workspace-session-state-types'
 import type { ClosedUnsavedFile } from '@/store/slices/worktrees/teardown/removed-workspace-unsaved-files'
 
 /** Shows a text's workspace, not as the user's own switch: that would start a stopped distro. */
@@ -83,7 +83,7 @@ export async function reopenFromNotice(
     file.draft && !failed.includes(file) ? [file.draft] : []
   )
   settleKeptTexts(reopened)
-  void reportReopenedTexts(reopened)
+  reportReopenedTexts(reopened)
   release()
   if (failed.length > 0) {
     // Its workspace may be back by now: a new object makes the recovery look again.

@@ -1,7 +1,6 @@
 import { readFile } from 'node:fs/promises'
 import type { Socket } from 'node:net'
-import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
-import { getAppEnvironment, type AppProcessMetric } from '#shared/app-lifecycle/app-environment'
+import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
 import { parseProcNetTcpEndpoint, parseProcNetTcpRow } from '../../../ports/linux-proc-net-tcp-rows'
 import {
   darwinSocketOwnerHelperAvailable,
@@ -244,7 +243,7 @@ async function verifyWindowsClientOwner(
   }
   // The browser's own network process may be sandboxed so its token can't be read; it's still ours.
   if ('error' in owner) {
-    return (await isOwnAppProcess(owner.pid))
+    return (await checkOwnAppProcess(owner.pid))
       ? { allowed: true, unreadableOwnProcess: `pid ${owner.pid}: ${owner.error}` }
       : { allowed: false, reason: 'lookup-failed', detail: owner.error }
   }
@@ -253,41 +252,30 @@ async function verifyWindowsClientOwner(
     : { allowed: false, reason: 'foreign-owner', owner: owner.sid }
 }
 
-const OWN_APP_PIDS_TTL_MS = 1_000
-/** As long as the tunnel gives a handshake: a busy main process answers late, not never. */
-const OWN_APP_PIDS_ANSWER_MS = 10_000
-let ownAppPids: { pids: ReadonlySet<number>; readAt: number } | null = null
-let pendingAppPids: Promise<ReadonlySet<number> | null> | null = null
+let checkOwnAppProcess: (pid: number) => boolean | Promise<boolean> = isOwnAppProcess
 
-function rememberAppPids(metrics: AppProcessMetric[], readAt: number): ReadonlySet<number> {
-  const pids = new Set(metrics.map(({ pid }) => pid))
-  ownAppPids = { pids, readAt }
-  return pids
+export function setDesktopAppProcessCheck(check: ((pid: number) => Promise<boolean>) | null): void {
+  checkOwnAppProcess = check ?? isOwnAppProcess
 }
 
-/** Share a pending list, never a verdict. A later miss refreshes for a newly started child. */
-async function isOwnAppProcess(pid: number): Promise<boolean> {
-  if (pendingAppPids) {
-    return (await pendingAppPids)?.has(pid) ?? false
-  }
+const OWN_APP_PIDS_TTL_MS = 1_000
+let ownAppPids: { pids: ReadonlySet<number>; readAt: number } | null = null
+
+/** Brief cache for bursts of connections; a miss re-reads so a just-started child isn't refused. */
+export function isOwnAppProcess(pid: number): boolean {
   const now = Date.now()
   if (ownAppPids && now - ownAppPids.readAt < OWN_APP_PIDS_TTL_MS && ownAppPids.pids.has(pid)) {
     return true
   }
-  const env = getAppEnvironment()
-  if (!env.readDesktopMetrics) {
-    return rememberAppPids(env.getAppMetrics(), now).has(pid)
+  ownAppPids = {
+    pids: new Set(
+      getAppEnvironment()
+        .getAppMetrics()
+        .map((metric) => metric.pid)
+    ),
+    readAt: now
   }
-  ownAppPids = null
-  const signal = AbortSignal.timeout(OWN_APP_PIDS_ANSWER_MS)
-  pendingAppPids = waitForPromiseWithSignal(env.readDesktopMetrics(signal), signal)
-    // Aged from the question, so a late list serves only the connections that waited for it.
-    .then(({ metrics }) => rememberAppPids(metrics, now))
-    .catch(() => null)
-    .finally(() => {
-      pendingAppPids = null
-    })
-  return (await pendingAppPids)?.has(pid) ?? false
+  return ownAppPids.pids.has(pid)
 }
 
 function toEndpoint(address: string | undefined, port: number | undefined): Endpoint | null {

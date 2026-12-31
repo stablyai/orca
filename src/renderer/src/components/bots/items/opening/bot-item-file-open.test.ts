@@ -12,7 +12,7 @@ import {
   downloadRemoteTerminalFile
 } from '@/components/terminal-pane/links/files/terminal-remote-file-download-open'
 import type { LinkActionRequest } from '@/components/link-actions/link-action-request'
-import { PATH_OUTSIDE_ALLOWED_DIRECTORIES } from '../../../../../../shared/file-access/local-file-access'
+import { PATH_OUTSIDE_ALLOWED_DIRECTORIES } from '#shared/file-access/local-file-access'
 import {
   handleBotItemFileLinkClick,
   type BotItemFileContext,
@@ -25,7 +25,7 @@ vi.mock('@/lib/files/os-open/reveal-in-file-manager', async (importOriginal) => 
   const actual = await importOriginal<Record<string, unknown>>()
   return { ...actual, revealInFileManager: vi.fn(async () => true) }
 })
-vi.mock('@/lib/bot-catalog-snapshot', () => ({ readHostBots: vi.fn(() => []) }))
+vi.mock('@/lib/bot-catalog-snapshot', () => ({ readHostBots: () => [], readBots: () => [] }))
 vi.mock('@/lib/files/open/terminal-host-workspace-file', async (orig) => {
   const actual = await orig<Record<string, unknown>>()
   return { ...actual, resolveHostWorkspaceFile: vi.fn(async () => null) }

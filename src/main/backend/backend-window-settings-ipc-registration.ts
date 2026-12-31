@@ -21,5 +21,7 @@ export function syncBackendWindowSettings(
     })
   }
   pushSettings(true)
-  return store.onSettingsChanged?.(() => pushSettings())
+  return store.onSettingsChanged?.(() => {
+    pushSettings()
+  })
 }

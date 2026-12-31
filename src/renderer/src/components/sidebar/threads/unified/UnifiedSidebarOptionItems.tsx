@@ -8,7 +8,6 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { useTranslate } from '@/i18n/use-translate'
 import { isSecondaryAppWindow } from '@/lib/workspace/ownership/window-ownership-client'
-import { useAppStore } from '@/store'
 import { appStoreActions } from '@/store/actions'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { unifiedSidebarView, type UnifiedSidebarView } from '#shared/settings/unified-sidebar-view'
@@ -16,11 +15,7 @@ import type { WorkspaceViewSection } from '#shared/workspace-view/workspace-view
 import { OptionChoiceSubmenu } from '../../worktree-list/controls/OptionChoiceSubmenu'
 import { GROUP_BY_OPTIONS } from '../../worktree-list/controls/sidebar-workspace-option-items'
 import { RowDisplayItems } from '../ThreadDisplayMenu'
-
-function saveView(patch: Partial<UnifiedSidebarView>): void {
-  const saved = useAppStore.getState().settings?.unifiedSidebarView
-  void appStoreActions.updateSettings({ unifiedSidebarView: { ...saved, ...patch } })
-}
+import { saveUnifiedSidebarView } from './save-unified-sidebar-view'
 
 function ViewCheckbox({
   option,
@@ -35,7 +30,7 @@ function ViewCheckbox({
     <DropdownMenuCheckboxItem
       checked={view[option]}
       onSelect={(event) => event.preventDefault()}
-      onCheckedChange={(checked) => saveView({ [option]: checked === true })}
+      onCheckedChange={(checked) => saveUnifiedSidebarView({ [option]: checked === true })}
     >
       {children}
     </DropdownMenuCheckboxItem>
@@ -76,7 +71,7 @@ function ThreadDisplaySubmenu({ view }: { view: UnifiedSidebarView }): React.JSX
         {t('threads.display', 'Thread display')}
       </DropdownMenuSubTrigger>
       <DropdownMenuSubContent>
-        <RowDisplayItems display={view} onChange={saveView} />
+        <RowDisplayItems display={view} onChange={saveUnifiedSidebarView} />
         <ViewCheckbox option="reviews" view={view}>
           {t('sidebar.cardDisplay.pr', 'PR/MR')}
         </ViewCheckbox>
@@ -105,7 +100,7 @@ function ShowSubmenu({ view, preserveWorkspaceBoardOpen }: ArrangementProps): Re
         }
       ]}
       value={view.workspaces ? 'workspaces' : 'threads'}
-      onChange={(list) => saveView({ workspaces: list === 'workspaces' })}
+      onChange={(list) => saveUnifiedSidebarView({ workspaces: list === 'workspaces' })}
       preserveWorkspaceBoardOpen={preserveWorkspaceBoardOpen}
     />
   )
@@ -142,7 +137,7 @@ function GroupByControl({ view, preserveWorkspaceBoardOpen }: ArrangementProps):
       preserveWorkspaceBoardOpen={preserveWorkspaceBoardOpen}
       choices={choices}
       value={view.threadGroupBy}
-      onChange={(threadGroupBy) => saveView({ threadGroupBy })}
+      onChange={(threadGroupBy) => saveUnifiedSidebarView({ threadGroupBy })}
     />
   )
 }

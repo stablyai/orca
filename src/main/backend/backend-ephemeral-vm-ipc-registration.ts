@@ -24,3 +24,17 @@ export function registerBackendEphemeralVmHandlers({
   })
   registerEphemeralVmLifecycleHandlers(runtime, registrar)
 }
+
+export async function prepareDesktopWorkspaceVms(store: Store, userDataPath: () => string) {
+  const services = await import('../runtime/construction/desktop-workspace-services')
+  return {
+    workspaceSleepPlatform: services.desktopWorkspaceSleepPlatform(store, userDataPath),
+    async wire(runtime: OrcaRuntimeService) {
+      // Install sleep holds before terminal restore or SSH startup can dial a sleeping VM.
+      services.installDesktopWorkspaceVmWaker(runtime, userDataPath)
+      const { wireRecipeWorkspaceRemoval } =
+        await import('../ephemeral-vm/recipe-workspace-removal-wiring')
+      wireRecipeWorkspaceRemoval(runtime, store, userDataPath)
+    }
+  }
+}

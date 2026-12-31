@@ -2,17 +2,14 @@ export const SERVER_CALL = 'runtime-control.serverCall'
 export const SERVER_EVENT = 'runtime-stream.serverEvent'
 
 export type ServerRequest = { selector: string } & (
-  | { op: 'revision' }
   | {
       op: 'call'
       method: string
       params: unknown
       timeoutMs?: number
       revision?: number
-      background?: boolean
-      wake?: boolean
-      wakeBudget?: false
-      personAsked?: boolean
+      incarnation?: string
+      options: { background?: boolean; wake?: boolean; wakeBudget?: false; personAsked?: boolean }
     }
-  | { op: 'download'; id: string; params: unknown; revision: number; timeoutMs?: number }
+  | { op: 'download'; id: string; params: unknown; revision?: number; timeoutMs?: number }
 )

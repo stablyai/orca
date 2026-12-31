@@ -1,9 +1,11 @@
 /** #49559: the launch connect's schedule and the per-host "Connect on launch" switch's IPC. */
 import type { IpcMain } from 'electron'
 import { setWslHostConnectOnLaunch } from '#shared/remote-runtime/host-store/runtime-environment-wsl-host-store'
+import { hasLiveFullWindowOrFallback } from '../../host/full-window-broadcast-port'
 import { readWslHostRecordsQuietly } from '../../wsl/host-lifecycle/wsl-host-connection-record'
 import type { WslHostService } from '../../wsl/host-lifecycle/wsl-host-service'
 import { readFakeWslHostsConfig } from '../../wsl/host-lifecycle/wsl-host-e2e-fake-connector'
+import { checkEveryWslMoveDistro } from './wsl-move-orchestrator-start'
 import { pruneUnwantedReasks } from '../preflight/wsl-renderer-reask-deferrals'
 import {
   createWslFocusRecheck,
@@ -32,9 +34,12 @@ export function startWslHostServiceThenLaunchConnect(
     .catch(() => {})
     .then(() =>
       afterPaint(() => {
-        void service.connectRunningHostsAtLaunch().catch((error: unknown) => {
-          console.warn('[wsl-hosts] Could not connect WSL hosts at launch:', error)
-        })
+        void service
+          .connectRunningHostsAtLaunch()
+          .catch((error: unknown) => {
+            console.warn('[wsl-hosts] Could not connect WSL hosts at launch:', error)
+          })
+          .finally(() => hasLiveFullWindowOrFallback(null) && checkEveryWslMoveDistro())
       })
     )
 }

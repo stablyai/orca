@@ -4,6 +4,7 @@ import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { readLocalFailureLaunchedAccountId } from '@/runtime/native-chat/journal/structured-agent-session-journal-reads'
 import type { AgentSessionAccountKind } from '../../../../../shared/agent-session/failures/agent-session-availability'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import { cliLoginLabel } from '#shared/agent-accounts/cli-login-label'
 import { isStructuredAgentSessionStartFailureRow } from '../../../../../shared/agent-session/failures/structured-agent-session-start-failure-row-key'
 import { useManagedAccountSignIn } from './native-chat-managed-account-sign-in'
 import type { NativeChatHostSetup, NativeChatSignIn } from './native-chat-host-setup'
@@ -95,7 +96,7 @@ export function useNativeChatFailedTurnSetup(
     activeSignInAccountLabel({ settings, rateLimits: {} }, { agent, target: LOCAL }, selectedId)
   )
   const signIn = useManagedAccountSignIn(agent, accountId, chat?.failure, chat?.failureRows ?? 0)
-  const systemLabel = t('accounts.claude.systemDefault', 'System default')
+  const systemLabel = cliLoginLabel(agent, t)
   // Claude only: a Codex terminal keeps the selected account's home, so its login can't be the system one.
   if (setup && saved?.agent === 'claude' && row.account === 'system' && selectedId) {
     return {

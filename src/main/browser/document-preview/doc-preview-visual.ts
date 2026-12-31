@@ -7,11 +7,12 @@ import {
   readNativeChatVisualImages
 } from '#shared/native-chat/visuals/native-chat-visual-image-loading'
 import { getDocPreviewGrant, type DocPreviewGrant } from './doc-preview-grant-registry'
-import { previewPairingRevision, takeDocPreviewReadIntent } from './doc-preview-read-intent'
+import { takeDocPreviewReadIntent } from './doc-preview-read-intent'
 import { translateMain } from '../../i18n/main-i18n'
 import { getRuntimeEnvironmentRegistryRoot } from '../../runtime/environments/catalog/runtime-environment-registry-root'
 import { callRuntimeEnvironment } from '../../runtime/environments/requests/runtime-environment-transport-routing'
-import { isNativeChatVisualPreview } from '../../native-chat/conversation-files/native-chat-visual-guest-location'
+import { isNativeChatVisualPreview } from './native-chat-visual-guest-location'
+import { HOSTS_BEFORE, isMethodMissing } from '#shared/older-versions/hosts-before'
 
 export async function nativeChatVisualPreviewResponse(
   grant: DocPreviewGrant,
@@ -48,12 +49,17 @@ export async function nativeChatVisualPreviewResponse(
           'agentSession.readVisualImage',
           { ...params, scratchFolder: worktreeSelector, sharedCopy: true },
           15_000,
-          await previewPairingRevision(grant, signal),
           undefined,
-          { ...takeDocPreviewReadIntent(grant, params.src), signal }
+          undefined,
+          { ...takeDocPreviewReadIntent(grant, params.src, signal), signal }
         )
         if (!response.ok) {
-          return response.error.code === 'method_not_found' ? 'unsupported' : 'unreachable'
+          if (params.literalAmpersands && response.error.code === 'invalid_argument') {
+            return { ok: false, error: response.error.code }
+          }
+          return isMethodMissing(response.error, HOSTS_BEFORE.v1_4_292)
+            ? 'unsupported'
+            : 'unreachable'
         }
         const result = response.result
         if (isNativeChatVisualImagePage(result)) {

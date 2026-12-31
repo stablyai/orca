@@ -1,6 +1,6 @@
-import { parseWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
+import { parseWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import type { RuntimeWorktreeLifecycleEvent } from '../../runtime/workspaces/lifecycle/worktree-lifecycle-event'
-import { shortPluginBranchName } from '../../../shared/plugins/events/plugin-events'
+import { shortPluginBranchName } from '#shared/plugins/events/plugin-events'
 import { notifyWorkspaceCreatedPluginHook } from '../../plugins/hooks/workspace-create-plugin-hook'
 import { pluginListedWorkspaceId } from '../../plugins/workers/host-api/plugin-workspace-projection'
 import type { PluginService } from '../../plugins/plugin-service'

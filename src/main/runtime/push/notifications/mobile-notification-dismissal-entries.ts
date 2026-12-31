@@ -1,4 +1,4 @@
-import type { MobileNotificationEvent } from './runtime-mobile-notification-controller'
+import type { MobileNotificationEvent } from '#shared/notifications/mobile-notification-events'
 import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import type { DeliveredNotificationIdentity } from '#shared/notifications/mobile-notification-identity'
 import type { KeyedJsonRow } from '../../../sqlite/row-cache/keyed-json-row-cache'

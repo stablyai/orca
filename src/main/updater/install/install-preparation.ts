@@ -10,13 +10,14 @@ import {
   type PreQuitCleanupFailureMode,
   type UpdateInstallTrigger
 } from '../lifecycle/updater-state'
+import { chatMoveInstallHeld } from '../lifecycle/chat-move-install-hold'
 import { wslMoveInstallHold } from '../lifecycle/updater-wsl-move-install-hold'
 import { recordUpdaterLifecycle } from '../updater-lifecycle-diagnostics'
 import { prepareRendererForUpdate } from '../../window/renderer-relays/native-unload-coordinator'
 import type { InstallHandoff } from './install-handoff'
 import type { RequiredTeamRestart } from './required-team-restart'
 
-export type InstallBlockers = Pick<UpdateBlockers, 'runningWork' | 'wslMove'>
+export type InstallBlockers = Pick<UpdateBlockers, 'runningWork' | 'chatMove' | 'wslMove'>
 export type BackendInstallCheck = {
   read(): Promise<InstallBlockers>
   assertConnected(): void
@@ -87,16 +88,25 @@ export class InstallPreparation {
       return false
     }
 
+    const afterDownload = trigger === 'after-download'
     const wslHold = wslMoveInstallHold(backend?.wslMove)
-    if (!wslHold && !(automatic && (backend?.runningWork || hasAutomaticInstallBlockingWork()))) {
+    if (
+      !wslHold &&
+      !chatMoveInstallHeld() &&
+      !backend?.chatMove &&
+      !((automatic || afterDownload) && (backend?.runningWork || hasAutomaticInstallBlockingWork()))
+    ) {
       return true
     }
 
     handoff.reset()
     status.notifyWindow('updater:quitAndInstallAborted')
     if (!wslHold) {
-      // Live sessions deliberately hold the restart; the update stays ready and a later check retries.
-      status.send({ state: 'downloaded', version, automaticInstallHeld: true }, { force: true })
+      // Live sessions deliberately hold the restart; a clicked update then waits for Restart to Update.
+      status.send(
+        { state: 'downloaded', version, ...(afterDownload ? {} : { automaticInstallHeld: true }) },
+        { force: true }
+      )
       return false
     }
     recordUpdaterLifecycle(wslHold.lifecycleEvent, { version: version || null })

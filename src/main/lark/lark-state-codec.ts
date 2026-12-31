@@ -1,10 +1,6 @@
 // Snapshot schema, parser and small helpers for the Feishu/Lark local state file.
-import { randomUUID } from 'node:crypto'
-import { mkdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
-import { dirname } from 'node:path'
 import * as z from 'zod'
 import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
-import { isFileMissing } from '../../shared/errors/errno-code'
 
 export type LarkThreadRecord = {
   appId: string
@@ -15,12 +11,12 @@ export type LarkThreadRecord = {
   createdAt: number
   updatedAt: number
   lastHandledCreateTime?: string
-  /** Lark named no topic when it began (over quota); `threadId` is then the message that asked. */
-  unopened?: boolean
   /** A topic in a direct message, not in a group. */
   direct?: boolean
   /** The newest message asked there, still answerable when the topic's first one was recalled. */
   latestMessageId?: string
+  /** Answers of a chain that Lark sent without their quote: a quote of one goes on in it. */
+  unquotedIds?: string[]
   /** An automation's run opened it: until a chat takes it, only a mention asks the bot there. */
   openedByRun?: true
 }
@@ -56,9 +52,9 @@ const LarkThreadRecordSchema = lazyZodSchema(() =>
     createdAt: z.number(),
     updatedAt: z.number(),
     lastHandledCreateTime: z.string().optional(),
-    unopened: z.boolean().optional(),
     direct: z.boolean().optional(),
     latestMessageId: z.string().optional(),
+    unquotedIds: z.array(z.string()).optional(),
     openedByRun: z.literal(true).optional()
   })
 )
@@ -196,30 +192,6 @@ export function deleteForApp(map: Map<string, { appId: string }>, appId: string)
   return changed
 }
 
-export async function readSnapshotFile(
-  filePath: string
-): Promise<
-  { status: 'ok'; snapshot: LarkStateSnapshot } | { status: 'missing' | 'backup' | 'error' }
-> {
-  let raw: string
-  try {
-    raw = await readFile(filePath, 'utf8')
-  } catch (error) {
-    if (isFileMissing(error)) {
-      return { status: 'missing' }
-    }
-    console.warn('[lark] Failed to read state file; keeping it untouched:', error)
-    return { status: 'error' }
-  }
-  const snapshot = parseSnapshot(raw)
-  if (typeof snapshot === 'string') {
-    // Preserve unreadable or newer-version state files instead of overwriting them.
-    await rename(filePath, `${filePath}.${snapshot}.bak`)
-    return { status: 'backup' }
-  }
-  return { status: 'ok', snapshot }
-}
-
 export function serializeSnapshot(snapshot: {
   threads: Iterable<LarkThreadRecord>
   seenPeople: Iterable<LarkSeenPerson>
@@ -235,16 +207,4 @@ export function serializeSnapshot(snapshot: {
       ? { pendingStatusCards: snapshot.pendingStatusCards }
       : {})
   })
-}
-
-export async function writeSnapshotFile(filePath: string, payload: string): Promise<void> {
-  await mkdir(dirname(filePath), { recursive: true, mode: 0o700 })
-  const tmpPath = `${filePath}.${process.pid}.${randomUUID()}.tmp`
-  try {
-    await writeFile(tmpPath, payload, { encoding: 'utf8', mode: 0o600 })
-    await rename(tmpPath, filePath)
-  } catch (error) {
-    await rm(tmpPath, { force: true }).catch(() => undefined)
-    throw error
-  }
 }

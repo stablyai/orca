@@ -21,6 +21,8 @@ import { isEmbeddedSourceControlCard, useSourceControlScope } from './worktree-s
 import { SourceControlViewModeToggle } from './view-mode-toggle'
 import { SourceControlOperationRow } from './panel-operation-row'
 import { ProjectSecretsMissingBanner } from './ProjectSecretsMissingBanner'
+import { Collapse } from '@/components/ui/collapse'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 
 export function SourceControlPanelReady(props: SourceControlPanelReadyProps) {
   const { currentWorktreeId, model, worktreePath } = props
@@ -183,20 +185,25 @@ export function SourceControlPanelReady(props: SourceControlPanelReadyProps) {
           toolsInFileListHeader={isGitHistoryVisible}
         />
 
-        {activeWorktreeId && worktreePath && diffCommentCount > 0 && (
-          <SourceControlNotesShelf
-            activeWorktreeId={activeWorktreeId}
-            diffCommentsForActive={diffCommentsForActive}
-            diffCommentCount={diffCommentCount}
-            diffCommentsExpanded={diffCommentsExpanded}
-            setDiffCommentsExpanded={setDiffCommentsExpanded}
-            diffCommentsCopied={diffCommentsCopied}
-            handleCopyDiffComments={handleCopyDiffComments}
-            setPendingDiffCommentsClear={setPendingDiffCommentsClear}
-            deleteDiffComment={deleteDiffComment}
-            handleOpenComment={handleOpenComment}
-          />
-        )}
+        <Collapse
+          open={Boolean(activeWorktreeId && worktreePath && diffCommentCount > 0)}
+          className="shrink-0"
+        >
+          {activeWorktreeId && worktreePath && diffCommentCount > 0 ? (
+            <SourceControlNotesShelf
+              activeWorktreeId={activeWorktreeId}
+              diffCommentsForActive={diffCommentsForActive}
+              diffCommentCount={diffCommentCount}
+              diffCommentsExpanded={diffCommentsExpanded}
+              setDiffCommentsExpanded={setDiffCommentsExpanded}
+              diffCommentsCopied={diffCommentsCopied}
+              handleCopyDiffComments={handleCopyDiffComments}
+              setPendingDiffCommentsClear={setPendingDiffCommentsClear}
+              deleteDiffComment={deleteDiffComment}
+              handleOpenComment={handleOpenComment}
+            />
+          ) : null}
+        </Collapse>
 
         <div
           ref={setFileListScrollElement}
@@ -209,6 +216,7 @@ export function SourceControlPanelReady(props: SourceControlPanelReadyProps) {
           )}
         >
           <ProjectSecretsMissingBanner
+            key={`${props.activeWorktree.hostId ?? LOCAL_EXECUTION_HOST_ID}:${props.activeWorktree.projectId ?? props.activeWorktree.repoId}`}
             repoId={props.activeWorktree.repoId}
             projectId={props.activeWorktree.projectId}
             hostId={props.activeWorktree.hostId}
@@ -216,7 +224,7 @@ export function SourceControlPanelReady(props: SourceControlPanelReadyProps) {
           <SourceControlPanelContent {...props} fileListHeader={fileListHeader} />
         </div>
 
-        {selectedKeys.size > 0 && (
+        <Collapse open={selectedKeys.size > 0} className="shrink-0">
           <BulkActionBar
             selectedCount={selectedKeys.size}
             stageableCount={bulkStagePaths.length}
@@ -226,7 +234,7 @@ export function SourceControlPanelReady(props: SourceControlPanelReadyProps) {
             onClear={clearSelection}
             isExecuting={isExecutingBulk}
           />
-        )}
+        </Collapse>
       </div>
 
       <SourceControlPanelDialogs {...props} />

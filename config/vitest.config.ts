@@ -180,6 +180,8 @@ const transforms = {
         ? [{ find: /^zod$/, replacement: process.env.ORCA_UNIT_ZOD_BUNDLE }]
         : []),
       ...createWorkspaceSourceResolver().aliases,
+      // For tests that load mobile code: mobile's own package.json hides the root `#shared/*`.
+      { find: '#shared', replacement: resolve('src/shared') },
       { find: '@renderer', replacement: resolve('src/renderer/src') },
       { find: '@', replacement: resolve('src/renderer/src') },
       { find: 'fs/promises', replacement: 'node:fs/promises' },
@@ -222,10 +224,12 @@ const testOptions = {
             : Math.max(1, Math.min(6, Math.floor(availableParallelism() / 2)))
       })
 }
-// Local projects inherit the same Vite server. CI projects keep their own worker and shard settings.
-const projectDefaults = process.env.CI
-  ? { extends: false, ...transforms, test: testOptions }
-  : { test: { exclude: testOptions.exclude, setupFiles: [] } }
+// Linux unit shards and their cache warmer need the same transform graph.
+const shareViteServer =
+  !process.env.CI || (process.platform === 'linux' && Boolean(moduleCachePath))
+const projectDefaults = shareViteServer
+  ? { test: { exclude: testOptions.exclude, setupFiles: [] } }
+  : { extends: false, ...transforms, test: testOptions }
 const nodeProject = {
   ...projectDefaults,
   test: {
@@ -347,7 +351,7 @@ export default defineConfig(() => {
     test: {
       ...vitestBaseConfig.test,
       // Vitest concatenates arrays when a project inherits its parent.
-      ...(process.env.CI ? {} : { include: [], exclude: [] }),
+      ...(shareViteServer ? { include: [], exclude: [] } : {}),
       forceRerunTriggers: [
         ...configDefaults.forceRerunTriggers,
         '**/pnpm-lock.yaml',

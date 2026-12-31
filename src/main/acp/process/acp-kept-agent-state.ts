@@ -10,7 +10,7 @@ import {
 } from '../generated/acp-protocol.generated'
 import { keptAcpSessionStart, type AcpSessionStarted } from '../protocol/acp-session-setup'
 import type { AcpLaunchSpec } from '../launch/acp-launch-contract'
-import { isPlainRecord } from '../../../shared/validation/plain-record'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 const SESSION_STARTS = ['session/new', 'session/load', 'session/resume']
 /** Starts that name the session they open; their answer doesn't. */
@@ -55,7 +55,7 @@ export function acpRelayKeep(
 }
 
 /** A kept state change, replayed as the `session/update` the agent sent or implied. */
-export type AcpKeptUpdate = { sessionId: string | undefined; update: Record<string, unknown> }
+type AcpKeptUpdate = { sessionId: string | undefined; update: Record<string, unknown> }
 
 /** What a reattached agent already did for the app that started it. */
 export type AcpKeptAgent = {

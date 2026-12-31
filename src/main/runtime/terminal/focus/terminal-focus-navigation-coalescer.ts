@@ -1,12 +1,12 @@
 /** Only one host terminal can own focus; serialize navigation and collapse pending jobs to newest to avoid freezing large remote fleets.
  * In-flight jobs recheck generation before claiming navigation; activation and reconnect bounds remain separate. */
 
-export type TerminalFocusNavigationContext = {
+type TerminalFocusNavigationContext = {
   /** True while this job is still the newest focus request. */
   isCurrent: () => boolean
 }
 
-export type TerminalFocusNavigationJob<TResult> = {
+type TerminalFocusNavigationJob<TResult> = {
   /** Stable key for diagnostics (usually terminal handle). */
   key: string
   /** Recheck ctx.isCurrent around expensive host work; obsolete jobs must not claim navigation. */
