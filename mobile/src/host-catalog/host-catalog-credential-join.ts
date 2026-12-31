@@ -8,7 +8,7 @@ export async function joinHostCatalogCredentials(args: {
   tokenCache: Map<string, string>
   readToken: (hostId: string) => Promise<string | null>
   getRevision: () => number
-}): Promise<HostListSnapshot> {
+}): Promise<Pick<HostListSnapshot, 'catalog' | 'profiles'>> {
   const catalog = await Promise.all(
     args.storedHosts.map(async (stored): Promise<HostCatalogEntry> => {
       let token = args.tokenCache.get(stored.id)

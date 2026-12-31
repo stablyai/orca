@@ -24,14 +24,23 @@ export function isLeftover(
 }
 
 /** Leftovers count as not there, whether or not they are still stored. */
-export async function withoutOtherSignIns<T extends Origin>(hosts: T[]): Promise<T[]> {
+export async function withoutOtherSignInsWithAuthority<T extends Origin>(
+  hosts: T[]
+): Promise<{ hosts: T[]; authoritative: boolean }> {
   if (!hosts.some((host) => host.openedBy)) {
-    return hosts
+    return { hosts, authoritative: true }
   }
   const { phoneAccount } = await import('../account/phone-account')
-  await phoneAccount.load()
+  const loaded = await phoneAccount.load()
   const current = phoneAccount.signInKey()
-  return hosts.filter((host) => !isLeftover(host, hosts, current))
+  return {
+    hosts: hosts.filter((host) => !isLeftover(host, hosts, current)),
+    authoritative: loaded && current !== undefined
+  }
+}
+
+export async function withoutOtherSignIns<T extends Origin>(hosts: T[]): Promise<T[]> {
+  return (await withoutOtherSignInsWithAuthority(hosts)).hosts
 }
 
 export async function readStoredHostProfilesForMutation(): Promise<StoredHostProfile[]> {

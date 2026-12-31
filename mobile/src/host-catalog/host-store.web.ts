@@ -111,11 +111,26 @@ export async function retryPendingHostCredentialCleanup(): Promise<
 }
 
 export async function loadHostCatalog(): Promise<HostCatalogEntry[]> {
+  return (await loadHostCatalogWithAuthority()).catalog
+}
+
+export async function loadHostCatalogWithAuthority(): Promise<{
+  catalog: HostCatalogEntry[]
+  authoritative: boolean
+}> {
   await appCatalogRead()
-  return (
-    appCatalog() ??
-    pageHosts().map((profile) => ({ ...profile, credentialStatus: 'ready' as const, profile }))
-  )
+  const catalog = appCatalog()
+  if (catalog !== null) {
+    return { catalog, authoritative: true }
+  }
+  return {
+    catalog: pageHosts().map((profile) => ({
+      ...profile,
+      credentialStatus: 'ready' as const,
+      profile
+    })),
+    authoritative: false
+  }
 }
 
 /** For a tap on Retry: the app's list keeps a computer it could not unlock until it reads them again. */

@@ -11,7 +11,7 @@ import type { HostListSnapshot } from './host-list-load-sharing'
 import {
   parseStoredHostProfiles,
   STORED_HOST_PROFILES_STORAGE_KEY,
-  withoutOtherSignIns
+  withoutOtherSignInsWithAuthority
 } from './host-metadata-store'
 import {
   MOBILE_RELAY_HOST_OVERLAY_STORAGE_KEY,
@@ -71,7 +71,7 @@ export async function loadHostListSnapshotData(args: {
   const storedHosts = parseStoredHostProfiles(rawHosts)
   const overlays = parseMobileRelayHostOverlays(rawOverlays) ?? []
   if (!storedHosts) {
-    return { catalog: [], profiles: [] }
+    return { catalog: [], profiles: [], catalogAuthoritative: false }
   }
   seedUserDisconnectedHosts(storedHosts)
   const overlayState = partitionMobileRelayHostRoutingState(
@@ -87,9 +87,10 @@ export async function loadHostListSnapshotData(args: {
     })
   }
   // Before anything is read or kept of them. The orphan check above still needs every stored one.
-  const hosts = await withoutOtherSignIns(storedHosts)
+  const storedFilter = await withoutOtherSignInsWithAuthority(storedHosts)
+  const hosts = storedFilter.hosts
   if (hosts.length === 0) {
-    return { catalog: [], profiles: [] }
+    return { catalog: [], profiles: [], catalogAuthoritative: storedFilter.authoritative }
   }
   // Overlap device-key and relay-bundle warm-ups with token reads so supervisor start hits the cache immediately.
   const deviceKeyWarmups = new Map(
@@ -121,6 +122,10 @@ export async function loadHostListSnapshotData(args: {
     seedHostInstallations(joined.profiles)
   }
   // Again, as the sign-in can end during those reads.
-  const catalog = await withoutOtherSignIns(joined.catalog)
-  return { catalog, profiles: catalog.flatMap(({ profile }) => profile ?? []) }
+  const catalogFilter = await withoutOtherSignInsWithAuthority(joined.catalog)
+  return {
+    catalog: catalogFilter.hosts,
+    profiles: catalogFilter.hosts.flatMap(({ profile }) => profile ?? []),
+    catalogAuthoritative: storedFilter.authoritative && catalogFilter.authoritative
+  }
 }

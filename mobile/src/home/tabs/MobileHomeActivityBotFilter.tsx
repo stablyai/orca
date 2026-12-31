@@ -45,11 +45,11 @@ function botFilterLabel(
   selectedBots: readonly ActivityBotRow[],
   selectedKeys: readonly string[]
 ): string {
-  const count = selectedBots.length > 0 ? selectedBots.length : selectedKeys.length
+  const count = selectedKeys.length
   if (count === 0) {
     return t('activity.filter.allBots', 'All bots')
   }
-  if (selectedBots.length === 1) {
+  if (count === 1 && selectedBots.length === 1) {
     return selectedBots[0].title
   }
   return count === 1
@@ -81,7 +81,7 @@ export function useHomeActivityBotFilter(props: {
     return { trigger: null, picker: null }
   }
   const label = botFilterLabel(t, selectedBots, selectedKeys)
-  const showHost = new Set(scopedBots.map((bot) => bot.pairedHostId)).size > 1
+  const showHost = new Set(scopedBots.map((bot) => bot.placeKey)).size > 1
   return {
     trigger: (
       <MobileHomeActivityBotFilterLine

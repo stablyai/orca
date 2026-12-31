@@ -30,7 +30,7 @@ import {
   selectConnectableHostProfiles,
   sortHostsByLastConnected
 } from '../host-catalog/host-catalog-selection'
-import { loadHostCatalog } from '../host-catalog/host-store'
+import { loadHostCatalogWithAuthority } from '../host-catalog/host-store'
 import { phoneAccount } from '../account/phone-account'
 import { phoneComputers } from '../account/computers/phone-computers'
 import {
@@ -170,6 +170,7 @@ export function useMobileHomeData(options?: {
   const [loadedHostCatalog, setLoadedHostCatalog] = useState<HostCatalogEntry[] | null>(null)
   const hostCatalog = useHomeComputers(loadedHostCatalog ?? EMPTY_HOST_CATALOG)
   const hostCatalogAuthoritative = loadedHostCatalog !== null
+  const [hostCatalogPruneAuthoritative, setHostCatalogPruneAuthoritative] = useState(false)
   // Until the catalog read lands, an empty list says nothing; a paired user must not see first-run.
   const [hostCatalogLoaded, setHostCatalogLoaded] = useState(false)
   const onboardingCheckedRef = useRef(false)
@@ -266,17 +267,20 @@ export function useMobileHomeData(options?: {
         refetchType: 'none'
       })
       setHomeFocused(true)
-      void loadHostCatalog()
+      void loadHostCatalogWithAuthority()
         // A failed read proves nothing about the desktops; keep the ones already shown.
-        .catch((): HostCatalogEntry[] | null => null)
-        .then(async (catalog) => {
+        .catch((): { catalog: HostCatalogEntry[]; authoritative: boolean } | null => null)
+        .then(async (read) => {
           if (stale) {
             return
           }
           setHostCatalogLoaded(true)
-          if (!catalog) {
+          if (!read) {
+            setHostCatalogPruneAuthoritative(false)
             return
           }
+          const { catalog, authoritative } = read
+          setHostCatalogPruneAuthoritative(authoritative)
           // An unchanged list keeps its identity, so focusing Home again redraws nothing.
           setLoadedHostCatalog((previous) =>
             previous === null ? catalog : replaceEqualDeep(previous, catalog)
@@ -380,7 +384,7 @@ export function useMobileHomeData(options?: {
     isLive
   })
   usePruneActivityBotFilter({
-    hostCatalogAuthoritative,
+    hostCatalogAuthoritative: hostCatalogPruneAuthoritative,
     hostCatalog,
     bots,
     hostStates,
