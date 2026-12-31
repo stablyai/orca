@@ -7,7 +7,7 @@ import { fullWakeOf, readMacosWakeState, type MacosWakeReading } from '../../pow
 import { systemPowerGeneration, systemSuspendCount } from '../../power/system-power-lifecycle'
 import type { BackgroundRunPower } from './bot-background-run'
 
-export type BackgroundRunPowerSources = {
+type BackgroundRunPowerSources = {
   clock: Pick<AwakeClock, 'now' | 'settled'>
   /** True in full wake, false in a dark wake, null when unknown; a platform without dark wakes
    *  reads true. */
@@ -52,7 +52,7 @@ const UNKNOWN_MAX_RETRY_MS = 30 * 60_000
 /** One reading shared by every runner's checks: checks made while one is read share it. A full-wake
  *  reading is never kept, so each admission still reads afresh; one that isn't can only keep a run
  *  waiting. */
-export function sharedFullWakeReading(sources: {
+function sharedFullWakeReading(sources: {
   read: () => Promise<MacosWakeReading>
   generation: () => number
   now: () => number
