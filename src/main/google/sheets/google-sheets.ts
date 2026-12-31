@@ -207,7 +207,8 @@ async function appendRows(
   values: Cell[][],
   input: 'USER_ENTERED' | 'RAW' = 'USER_ENTERED'
 ) {
-  const url = valuesUrl(sheet.spreadsheetId, `${quotedTab(tab)}!A1`, ':append')
+  // Google appends to the last table the range touches; a bare tab name could pick one right of column A.
+  const url = valuesUrl(sheet.spreadsheetId, `${quotedTab(tab)}!A:A`, ':append')
   url.searchParams.set('valueInputOption', input)
   url.searchParams.set('insertDataOption', 'INSERT_ROWS')
   const answer = await api.send(

@@ -12,7 +12,7 @@ const WriteSchema = z.object({
 /**
  * A tab that stores cells as Sheets documents: RAW is kept as sent, typed numbers lose their spelling,
  * `'` keeps text, null is skipped. Plain text cells keep all they get, the undocumented worst case for `'`.
- * An append inserts its rows right after the first table, above everything below the first blank row.
+ * An append inserts its rows after the last table its range touches: A1 only touches the first one.
  */
 function sheetApi(rows: string[][], plainText: boolean): GoogleApi {
   const typed = (cell: Cell, stored = ''): string => {
@@ -58,7 +58,7 @@ function sheetApi(rows: string[][], plainText: boolean): GoogleApi {
       }
       const raw = new URL(write.url).searchParams.get('valueInputOption') === 'RAW'
       const blank = rows.findIndex((row) => row.length === 0)
-      const end = blank === -1 ? rows.length : blank
+      const end = blank === -1 || !write.url.includes('!A1:append') ? rows.length : blank
       const updatedRange = `People!A${end + 1}`
       rows.splice(
         end,
@@ -106,10 +106,10 @@ it.each([
         expect(rows).toEqual([
           ['ID', 'Hours'],
           ['old', stored],
-          ['7', stored],
-          [storedKey, stored],
           [],
-          ['below', stored]
+          ['below', stored],
+          ['7', stored],
+          [storedKey, stored]
         ])
       }
     }
