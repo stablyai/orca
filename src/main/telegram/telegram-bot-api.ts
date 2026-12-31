@@ -49,6 +49,7 @@ type TelegramPostCommon = {
 }
 
 type TelegramMediaUploadCommon = TelegramPostCommon & {
+  explicitReply?: boolean
   filename: string
   mimeType?: string
   caption?: string
@@ -209,6 +210,15 @@ export class TelegramBotApiClient {
       { chat_id: params.chatId, message_id: params.messageId },
       params.signal
     )
+  }
+
+  editForumTopic(p: {
+    chatId: number | string
+    messageThreadId: number
+    name: string
+  }): Promise<boolean> {
+    const body = { chat_id: p.chatId, message_thread_id: p.messageThreadId, name: p.name }
+    return this.transport.callJson('editForumTopic', body)
   }
 
   answerCallbackQuery(params: {

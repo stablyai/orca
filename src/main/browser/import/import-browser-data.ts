@@ -1,4 +1,5 @@
 import { BROWSER_FAMILY_LABELS } from '#shared/browser/browser-family-labels'
+import { checkImportProfile, type InstalledImportRun } from './browser-import-run'
 import { browserCookieImportFailure } from '#shared/browser/cookies/browser-cookie-import-failure-copy'
 import type {
   BrowserDataImportCategoryResults,
@@ -6,6 +7,7 @@ import type {
   BrowserDataImportResult,
   BrowserExtensionsImportCategoryResult
 } from '#shared/browser/import/browser-data-import-types'
+import { translateMain as t } from '../../i18n/main-i18n'
 import type { importBrowserExtensionsFromProfile } from './browser-extensions-import'
 import type { ExtensionsImportOptions } from './browser-extensions-staged-install'
 import type { EncryptionKeyResult } from '../cookies/sources/chromium-encryption-key-contract'
@@ -60,11 +62,83 @@ function importExtensionsCategory(
   )
 }
 
+function isInvalidFolderRequest(request: BrowserDataImportRequest): boolean {
+  const { passwords, cookies } = request.categories
+  return (
+    request.browserFamily === 'folder' &&
+    Boolean(passwords || cookies || request.sshTargetId || request.sites)
+  )
+}
+
+async function importFolderData(
+  request: BrowserDataImportRequest,
+  extensionOptions: ExtensionsImportOptions
+): Promise<BrowserDataImportResult> {
+  const { history, extensions } = request.categories
+  const { preparedImportFolder } = await import('./browser-import-folder')
+  const source = preparedImportFolder(
+    extensionOptions.renderer,
+    request.profileId,
+    request.browserProfile
+  )
+  if (
+    !source ||
+    (history && !source.history?.entries.length) ||
+    (extensions && !source.extensions.length)
+  ) {
+    return {
+      ok: false,
+      reasonCode: 'importSourceExpired',
+      reason: t('browser.import.folder.expired', 'Choose the profile folder again to continue.')
+    }
+  }
+  if (extensionOptions.signal?.aborted) {
+    return { ok: false, reason: 'Import was canceled.' }
+  }
+  const categories: BrowserDataImportCategoryResults = {}
+  if (history && source.history) {
+    categories.history = {
+      status: 'success',
+      importedCount: source.history.entries.length,
+      skippedCount: source.history.skippedCount,
+      entries: source.history.entries
+    }
+  }
+  if (extensions) {
+    categories.extensions = await importExtensionsCategory(
+      { family: 'folder', label: source.name, extensions: source.extensions },
+      request.profileId,
+      extensionOptions
+    )
+  }
+  return { ok: true, browserFamily: 'folder', browserLabel: source.name, categories }
+}
+
+async function resolveImportBrowser(
+  request: BrowserDataImportRequest,
+  run: InstalledImportRun | undefined,
+  runCookies: boolean
+) {
+  const pinned = run?.browser
+  if (!pinned) {
+    return detectInstalledBrowserByFamily(request.browserFamily, {
+      requireCookies: false,
+      profileDirectory: request.browserProfile
+    })
+  }
+  // Chromium can move Cookies into Network while the approval is open.
+  if (runCookies && pinned.rootPath) {
+    return (await selectBrowserProfile(pinned, pinned.selectedProfile)) ?? pinned
+  }
+  return pinned
+}
+
 export async function importBrowserDataFromBrowser(
   request: BrowserDataImportRequest,
   deps: {
     renderer: Electron.WebContents
     isRegisteredSshTarget: (targetId: string) => Promise<boolean>
+    run?: InstalledImportRun
     signal?: AbortSignal
   }
 ): Promise<BrowserDataImportResult> {
@@ -86,6 +160,10 @@ export async function importBrowserDataFromBrowser(
   }
   if (deps.signal?.aborted) {
     return { ok: false, reason: 'Import was canceled.' }
+  }
+
+  if (isInvalidFolderRequest(request)) {
+    return { ok: false, reason: 'Invalid browser folder import.' }
   }
 
   const categories: BrowserDataImportCategoryResults = {}
@@ -122,9 +200,15 @@ export async function importBrowserDataFromBrowser(
   inFlightImports.add(flightKey)
 
   try {
-    let browser = await detectInstalledBrowserByFamily(request.browserFamily, {
-      requireCookies: false
-    })
+    if (request.browserFamily === 'file') {
+      const { importSelectedFile } = await import('./browser-import-file')
+      return await importSelectedFile(deps.renderer, request, deps.signal)
+    }
+    if (request.browserFamily === 'folder') {
+      return await importFolderData(request, extensionOptions)
+    }
+
+    let browser = await resolveImportBrowser(request, deps.run, runCookies)
     if (!browser) {
       return { ok: false, reason: 'Browser not found on this system.' }
     }
@@ -139,6 +223,13 @@ export async function importBrowserDataFromBrowser(
         return { ok: false, reason: `Profile "${request.browserProfile}" was not found.` }
       }
       browser = reselected
+    }
+
+    if (deps.run) {
+      const failure = await checkImportProfile(deps.run, browser)
+      if (failure) {
+        return failure
+      }
     }
 
     if (deps.signal?.aborted) {
@@ -196,7 +287,7 @@ export async function importBrowserDataFromBrowser(
 
     const historyTask = history
       ? runIsolated(
-          () => importHistoryCategory(browser, deps.signal),
+          () => importHistoryCategory(browser, deps.renderer.id, deps.signal),
           (error) => ({ status: 'error' as const, importedCount: 0, skippedCount: 0, error })
         ).then((result) => {
           categories.history = result

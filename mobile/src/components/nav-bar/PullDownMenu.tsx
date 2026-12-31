@@ -18,6 +18,7 @@ import {
   type HostInstance
 } from 'react-native'
 import { Check } from 'lucide-react-native'
+import { usePressReadAhead } from '../../hooks/use-press-read-ahead'
 import { useReduceMotion } from '../../platform/accessibility/use-reduced-motion'
 import { RouteModal } from '../../navigation/route-modal'
 import { RouteBackActiveContext } from '../../navigation/route-shown'
@@ -25,6 +26,7 @@ import { useBackClaim } from '../../navigation/use-back-claim'
 import { radii, spacing, type, typography } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
+import { useSystemTextScale } from '../../theme/use-system-text-scale'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import type { ActionSheetAction } from '../sheets/ActionSheetModal'
 import { useWindowSafeAreaInsets } from '../../layout/side-safe-area'
@@ -39,6 +41,7 @@ import { EASE_OUT } from '../motion/sheet-motion-values'
 import { MOTION_ROLES } from '../motion/motion-roles'
 import { pressFeedbackStyle } from '../controls/press-feedback'
 import { useKeyboardPersistingTaps } from '../../platform/keyboard/keyboard-persisting-taps'
+import { fadeOutLikeness } from './menu-likeness'
 import { useInWindowMenuFocusTrap } from './use-in-window-menu-focus-trap'
 
 const { menuOpen, menuClose } = MOTION_ROLES
@@ -99,6 +102,7 @@ export function PullDownMenu({
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const window = useWindowDimensions()
+  const textScale = useSystemTextScale()
   const insets = useWindowSafeAreaInsets()
   const [placement, setPlacement] = useState<PullDownMenuPlacement | null>(null)
   // The Modal outlives `visible` by the exit fade, so the menu fades out instead of vanishing.
@@ -128,7 +132,8 @@ export function PullDownMenu({
             insets,
             align,
             keyboard: keyboardInset ?? 0,
-            menuWidth: stacked ? WIDE_MENU_WIDTH : undefined
+            menuWidth: stacked ? WIDE_MENU_WIDTH : undefined,
+            textScale
           })
         )
       })
@@ -138,7 +143,17 @@ export function PullDownMenu({
     }
     const timer = setTimeout(place, KEYBOARD_SETTLE_MS)
     return () => clearTimeout(timer)
-  }, [anchorRef, visible, window.width, window.height, insets, align, keyboardInset, stacked])
+  }, [
+    anchorRef,
+    visible,
+    window.width,
+    window.height,
+    insets,
+    align,
+    keyboardInset,
+    stacked,
+    textScale
+  ])
 
   // The modal goes once the close has played; reopening mid-close keeps it and grows back from there.
   useEffect(() => {
@@ -153,7 +168,7 @@ export function PullDownMenu({
     return () => clearTimeout(timer)
   }, [presented, visible])
 
-  // An action that opens its own sheet runs once the menu's modal is gone; iOS can't present over it.
+  // Such an action runs once the menu's modal is gone: iOS can't present over it, and a page's modal holds the focus.
   useEffect(() => {
     if (presented || !pendingRef.current) {
       return
@@ -174,9 +189,15 @@ export function PullDownMenu({
   const shown: readonly (readonly (ActionSheetAction | ClosedPullDownMenuItem)[])[] =
     frozen?.groups ?? liveGroups
 
+  const panelRef = useRef<unknown>(null)
   const press = (action: ActionSheetAction) => {
     if (action.closeBeforePress) {
       pendingRef.current = action.onPress
+      // Its likeness fades instead, so the menu is gone at once and the action comes in with the fade.
+      if (fadeOutLikeness(panelRef.current)) {
+        setPresented(false)
+        setPlacement(null)
+      }
       onClose()
       return
     }
@@ -219,10 +240,11 @@ export function PullDownMenu({
         style={StyleSheet.absoluteFill}
         onPress={onClose}
         disabled={!visible}
+        accessibilityRole="button"
         accessibilityLabel={t('components.pullDownMenu.close', 'Close menu')}
       />
       {placement ? (
-        <PullDownMenuPanel visible={visible} placement={placement} align={align}>
+        <PullDownMenuPanel nodeRef={panelRef} visible={visible} placement={placement} align={align}>
           <View style={styles.menuClip}>
             <ScrollView
               bounces={false}
@@ -304,6 +326,8 @@ function PullDownMenuRow({
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
   const reduceMotion = useReduceMotion()
+  const largerText = useSystemTextScale() > 1
+  const pressReadAhead = usePressReadAhead(action.readAhead)
   const Icon = action.icon
   const tint = action.destructive ? colors.statusRed : colors.textPrimary
   const check = action.checked ? <Check size={17} color={tint} strokeWidth={2.2} /> : null
@@ -317,6 +341,7 @@ function PullDownMenuRow({
   return (
     <Pressable
       disabled={disabled || action.disabled || action.loading}
+      {...pressReadAhead}
       onPress={onPress}
       accessibilityRole="menuitem"
       accessibilityLabel={action.status ? `${action.label}, ${action.status}` : action.label}
@@ -327,7 +352,7 @@ function PullDownMenuRow({
         <MotionView
           style={[
             styles.item,
-            stacked && styles.itemStacked,
+            (stacked || largerText) && styles.itemPadded,
             divided && styles.itemDivider,
             pressFeedbackStyle('row', pressed, {
               fill: colors.translucentFill,
@@ -340,7 +365,7 @@ function PullDownMenuRow({
           <View style={[styles.labelBlock, stacked && styles.labelBlockStacked]}>
             <Text
               style={[styles.label, wrapLabels && styles.labelWrapped, { color: tint }]}
-              numberOfLines={wrapLabels ? undefined : stacked ? 2 : 1}
+              numberOfLines={wrapLabels ? undefined : stacked || largerText ? 2 : 1}
             >
               {action.label}
             </Text>
@@ -370,11 +395,13 @@ function PullDownMenuRow({
 
 // Mounted only while placed, so a closed menu in every row of a list carries no motion state.
 function PullDownMenuPanel({
+  nodeRef,
   visible,
   placement,
   align,
   children
 }: {
+  nodeRef: RefObject<unknown>
   visible: boolean
   placement: PullDownMenuPlacement
   align: PullDownMenuProps['align']
@@ -396,9 +423,10 @@ function PullDownMenuPanel({
   const outerRef = useCallback(
     (node: unknown) => {
       fadeRef(node)
+      nodeRef.current = node
       setDrawn(node != null)
     },
-    [fadeRef]
+    [fadeRef, nodeRef]
   )
   return (
     <MotionView ref={outerRef} style={[styles.placed, placement, fade.style]}>
@@ -467,7 +495,7 @@ const stylesSheet = themedStyleSheet((colors, scheme) => ({
     gap: spacing.md,
     paddingHorizontal: spacing.lg
   },
-  itemStacked: { paddingVertical: spacing.sm },
+  itemPadded: { paddingVertical: spacing.sm },
   itemDivider: {
     borderTopWidth: StyleSheet.hairlineWidth,
     borderTopColor: colors.separator

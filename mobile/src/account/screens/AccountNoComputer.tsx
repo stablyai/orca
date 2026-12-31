@@ -5,7 +5,8 @@ import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { spacing } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
-import { accountTextStylesSheet, updateNeededText } from './account-text-styles'
+import { accountTextStylesSheet } from './account-text-styles'
+import { UpdateNeededText } from './UpdateNeededText'
 
 // Stands in for the email so it can be bold inside the sentence.
 const EMAIL_SLOT = '\uFFFC'
@@ -39,9 +40,9 @@ export function AccountNoComputer(props: {
           {after}
         </Text>
         {props.updateNeeded ? (
-          <Text style={[text.message, styles.message]} accessibilityLiveRegion="polite">
-            {updateNeededText(t)}
-          </Text>
+          <View style={styles.update}>
+            <UpdateNeededText style={[text.message, styles.updateText]} />
+          </View>
         ) : null}
         <ActivityIndicator
           accessibilityLabel={t('account.noComputer.waiting', 'Waiting for your computer')}
@@ -70,6 +71,8 @@ const stylesSheet = themedStyleSheet((colors) => ({
   content: { paddingHorizontal: spacing.lg, paddingTop: 72, paddingBottom: spacing.lg },
   title: { marginTop: spacing.xl },
   message: { maxWidth: 310 },
+  update: { marginTop: spacing.md },
+  updateText: { marginTop: 0 },
   email: { fontWeight: '600', color: colors.textPrimary },
   waiting: { alignSelf: 'flex-start', marginTop: spacing.xxl },
   foot: { paddingHorizontal: spacing.lg, paddingBottom: spacing.lg }

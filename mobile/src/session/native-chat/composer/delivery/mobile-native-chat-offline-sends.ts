@@ -1,20 +1,21 @@
 import { useSyncExternalStore } from 'react'
-import { createNonSecureContextUuid as createUuidV4 } from '../../../../../../src/shared/identifiers/non-secure-context-uuid'
-import type { AgentJournalSkillRef } from '../../../../../../src/shared/agent-session/journal/agent-session-journal-types'
-import type { StructuredAgentSessionTargetSelection } from '../../../../../../src/shared/agent-session/requests/structured-agent-session-send-mutation'
+import { createNonSecureContextUuid as createUuidV4 } from '#shared/identifiers/non-secure-context-uuid'
+import type { AgentJournalSkillRef } from '#shared/agent-session/journal/agent-session-journal-types'
+import type { StructuredAgentSessionTargetSelection } from '#shared/agent-session/requests/structured-agent-session-send-mutation'
 import type { PendingNativeChatImage } from '../attachments/mobile-native-chat-image-attachment'
 import type { PendingNativeChatFile } from '../attachments/mobile-native-chat-file-attachment'
 import { saveMobileNativeChatDraft } from '../drafts/mobile-native-chat-draft-persistence'
 import {
   restoredFiles,
   restoredImages,
-  savedMobileNativeChatFiles
+  savedMobileNativeChatFiles,
+  shouldRestoreMobileNativeChatSendToOfflineQueue
 } from './mobile-native-chat-in-flight-sends'
 import type {
   MobileNativeChatInFlightSend,
   MobileNativeChatSavedQueuedSend
 } from '../drafts/mobile-native-chat-saved-drafts'
-import { createListenerSet } from '../../../../../../src/shared/collections/listener-set'
+import { createListenerSet } from '#shared/collections/listener-set'
 
 /** A message sent while the desktop was out: it waits on the phone and never sat in the composer. */
 export type MobileNativeChatOfflineSend = {
@@ -107,23 +108,15 @@ export function returnMobileNativeChatOfflineSend(
 export function returnMobileNativeChatInFlightToOfflineQueue(
   scope: string,
   active: boolean,
-  {
-    id,
-    text,
-    skills,
-    images,
-    files,
-    targetSelection,
-    alternate,
-    goal
-  }: MobileNativeChatInFlightSend
+  send: MobileNativeChatInFlightSend
 ): boolean {
+  const { id, text, skills, images, files, targetSelection, alternate, goal } = send
   if (active && readMobileNativeChatOfflineSends(scope).some((send) => send.id === id)) {
     // A remount can reclaim the saved send while its original queue row is still in memory.
     settleMobileNativeChatOfflineSend(scope, id, false)
     return true
   }
-  if (!targetSelection && !alternate && !goal) {
+  if (!shouldRestoreMobileNativeChatSendToOfflineQueue(send)) {
     return false
   }
   if (active) {
@@ -283,6 +276,13 @@ export function restoreMobileNativeChatOfflineSends(
     }))
     return [...current, ...restored].sort((a, b) => a.seq - b.seq)
   })
+}
+
+/** Its tab was closed, so what still waits goes out only on a tap. */
+export function pauseMobileNativeChatOfflineSends(scope: string): void {
+  write(scope, (current) =>
+    current.map((send) => (send.sending || send.paused ? send : { ...send, paused: 'closed' }))
+  )
 }
 
 /** The messages keep their ids, so one on its way still settles once. */

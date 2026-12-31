@@ -24,7 +24,7 @@ type PaneReplacement = {
   deadline?: ReturnType<typeof setTimeout>
 }
 
-export type CoordinatorPaneRetirementHost = {
+type CoordinatorPaneRetirementHost = {
   getExistingDb(): OrchestrationDb | null
   getWorkspaceSession(worktreeId: string): WorkspaceSessionState | null | undefined
   getLeaves(): Iterable<RuntimeLeafRecord>

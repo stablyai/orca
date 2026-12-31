@@ -1,16 +1,21 @@
 // Inline keyboard builders, posting, and retirement for Telegram prompt cards.
 import { randomBytes } from 'node:crypto'
-import type { ConnectorPrompt } from '../../shared/connectors/connector-cloud-contract'
-import { sliceAtCodeUnitLimit } from '../../shared/text/surrogate-safe-text-slice'
-import type {
-  ConnectorPromptCards,
-  PromptCardRetirement
+import type { ConnectorPrompt } from '#shared/connectors/connector-cloud-contract'
+import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
+import type { BotItemChatCard } from '../bots/items/bot-item-local-cards'
+import {
+  answerLine,
+  approvalLook,
+  connectorPromptText,
+  promptCardEnd,
+  type ConnectorPromptCards,
+  type PromptCardRetirement
 } from '../external-conversations/connector-prompt-cards'
 import { CODE_UNITS, cutPromptText } from '../external-conversations/cut-prompt-text'
 import type { ConversationEvent } from '../external-conversations/external-conversation-events'
 import type { ExternalConversationSeam } from '../external-conversations/external-conversation-seam'
 import { isPrivateTelegramChatId, type TelegramConversationTarget } from './telegram-addressing'
-import type { TelegramInlineKeyboardMarkup } from './telegram-api-types'
+import { TelegramApiError, type TelegramInlineKeyboardMarkup } from './telegram-api-types'
 import type { TelegramBotApiClient } from './telegram-bot-api'
 import { escapeTelegramHtml, TELEGRAM_MAX_MESSAGE_CHARS } from './telegram-format'
 import type { TelegramStateStore } from './telegram-state-store'
@@ -39,14 +44,8 @@ export function buildPromptKeyboard(
   for (let i = 0; i < options.length; i += 2) {
     rows.push(
       options.slice(i, i + 2).map((opt, off) => {
-        const key = `${opt.id} ${opt.label}`
-        const style = !isApproval
-          ? undefined
-          : /deny|reject|decline|cancel/i.test(key)
-            ? 'danger'
-            : /approve|allow|yes|accept/i.test(key)
-              ? 'success'
-              : undefined
+        const look = isApproval ? approvalLook(opt) : undefined
+        const style = look && (look === 'bad' ? 'danger' : 'success')
         return {
           text: sliceAtCodeUnitLimit(opt.label, 64),
           callback_data: `p:${token}:${i + off}`.slice(0, 64),
@@ -83,27 +82,9 @@ export async function postTelegramPrompt(
   }
   const token = randomBytes(4).toString('hex')
   const isApproval = prompt.kind === 'approval'
-  // Outside a private chat an Orca-raised prompt shows neither its text nor its option labels.
-  const masked = prompt.raisedBy === 'orca' && !isPrivateTelegramChatId(target.chatId)
-  const text = masked
-    ? 'Needs attention in Orca.'
-    : isApproval
-      ? prompt.summary
-        ? `${prompt.tool}\n\n${prompt.summary}`
-        : `Approve ${prompt.tool}?`
-      : prompt.kind === 'unsupported'
-        ? (prompt.text ?? 'Needs attention in Orca.')
-        : prompt.header
-          ? `${prompt.header}\n\n${prompt.question}`
-          : prompt.question
+  const { masked, text, how } = connectorPromptText(prompt, isPrivateTelegramChatId(target.chatId))
   const options = prompt.kind === 'unsupported' ? [] : prompt.options
   const orcaOnly = !masked && options.length === 0
-  // In a group a message that is no reply may never reach the assistant.
-  const typed = isPrivateTelegramChatId(target.chatId)
-    ? 'Type your answer here.'
-    : 'Reply to this message to answer.'
-  const how =
-    prompt.kind === 'unsupported' && prompt.byReply ? typed : 'Answer in Orca to continue.'
   const msg = await client.sendMessage({
     chatId: target.chatId,
     text: orcaOnly ? promptWithStatus(text, how) : cutTelegramPrompt(text),
@@ -130,6 +111,98 @@ export async function postTelegramPrompt(
   }
 }
 
+/** Message ids are only unique within their chat. */
+export const telegramItemCardRef = (chatId: number, messageId: number): string =>
+  `${chatId}/${messageId}`
+
+/** The group's new id, which Telegram names when it refuses the old one. */
+const movedTo = (error: unknown): number | undefined =>
+  error instanceof TelegramApiError ? error.migrateToChatId : undefined
+
+/** Posts an item's question card, or rewrites the one at `ref`; its chat and message id. */
+export async function putTelegramItemCard(
+  client: TelegramBotApiClient,
+  stateStore: TelegramStateStore,
+  target: TelegramConversationTarget,
+  externalId: string,
+  { key, title, body, options, closed }: BotItemChatCard,
+  ref?: string
+): Promise<string> {
+  const asked = `${title}\n\n${body}`
+  const status = {
+    answeredHere: answerLine('Answered here', closed?.label),
+    answeredInOrca: answerLine('Answered in Orca', closed?.label),
+    answered: answerLine('Answered'),
+    noLongerWaiting: 'No longer waiting for an answer.',
+    answerInOrca: 'Answer in Orca to continue.',
+    answerHereOrInOrca: 'Answer here or in Orca.',
+    open: null
+  }[closed?.how ?? (options.length > 0 ? 'open' : 'answerHereOrInOrca')]
+  const message = {
+    text: status ? promptWithStatus(asked, status) : escapeTelegramHtml(cutTelegramPrompt(asked)),
+    parseMode: 'HTML' as const,
+    replyMarkup: status
+      ? undefined
+      : buildPromptKeyboard(
+          key,
+          options.map(({ label }) => ({ id: '', label })),
+          false
+        )
+  }
+  const chatNow = stateStore.chatIdNow(target.telegramBotId, target.chatId)
+  if (ref) {
+    // A moved group numbers its messages anew, so a card is only ever edited in the chat it is in.
+    const [chatId = target.chatId, messageId = 0] = ref.split('/').map(Number)
+    const isLeft = chatNow !== target.chatId && chatId !== chatNow
+    try {
+      if (!isLeft) {
+        await client.editMessageText({ ...message, chatId, messageId })
+        return ref
+      }
+    } catch (error) {
+      const why = error instanceof TelegramApiError ? error.description : ''
+      if (/not modified/i.test(why)) {
+        return ref
+      }
+      if (
+        movedTo(error) === undefined &&
+        !/message to edit not found|message can't be edited/i.test(why)
+      ) {
+        throw error
+      }
+    }
+    // Refused for good: an open question is posted anew.
+    if (closed) {
+      return ref
+    }
+  }
+  const post = async (chatId: number): Promise<string> => {
+    const isFirstChat = chatId === target.chatId
+    const { message_id: messageId } = await client.sendMessage({
+      ...message,
+      chatId,
+      messageThreadId: target.threadId,
+      replyToMessageId: target.kind === 'chain' && isFirstChat ? target.rootMessageId : undefined
+    })
+    if (isFirstChat) {
+      // Sent is sent: losing this only costs a group reply to the card its way to the assistant.
+      await stateStore
+        .addMessageToThread(target.telegramBotId, externalId, messageId)
+        .catch((error: unknown) =>
+          console.warn('[telegram] item card not kept in its thread', error)
+        )
+    }
+    return telegramItemCardRef(chatId, messageId)
+  }
+  return post(chatNow).catch((error: unknown) => {
+    const chatId = movedTo(error)
+    if (chatId === undefined) {
+      throw error
+    }
+    return post(chatId)
+  })
+}
+
 /** Prompts answered in Orca, superseded, or whose turn ended lose their buttons and say so. */
 export async function retireTelegramPrompts(
   client: TelegramBotApiClient,
@@ -137,21 +210,11 @@ export async function retireTelegramPrompts(
   why: PromptCardRetirement
 ): Promise<void> {
   for (const entry of prompts) {
-    const how =
-      why.kind === 'closed'
-        ? 'This prompt is no longer pending.'
-        : why.kind === 'answered_here'
-          ? '✓ Answered here'
-          : `✓ ${
-              why.answeredWith
-                ? `${entry.isApproval ? '' : 'Selected: '}${why.answeredWith} in Orca`
-                : 'Answered in Orca'
-            }`
     await client
       .editMessageText({
         chatId: entry.chatId,
         messageId: entry.messageId,
-        text: promptWithStatus(entry.promptText, how),
+        text: promptWithStatus(entry.promptText, promptCardEnd(why)),
         parseMode: 'HTML'
       })
       .catch(() => undefined)

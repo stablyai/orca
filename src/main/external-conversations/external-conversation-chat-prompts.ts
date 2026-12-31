@@ -1,5 +1,9 @@
 // A linked chat's pending approval or question as the connector shows it, and an answer pressed there.
-import type { ExternalConversationLink } from '../../shared/connectors/external-conversation-link'
+import { isStructuredAgentSessionCommandEntry } from '#shared/agent-session/requests/structured-agent-session-command-entry'
+import {
+  isLocalGroupChatSource,
+  type ExternalConversationLink
+} from '#shared/connectors/external-conversation-link'
 import type { PendingPrompt } from '../../shared/agent-status/contracts/agent-pending-prompt'
 import type {
   AgentJournalQuestion,
@@ -17,7 +21,10 @@ import {
 import { approvalJournalOwnOption } from '../../shared/native-chat/input/approvals/native-chat-approval-journal-copy'
 import { redactPostStrings } from '#shared/connectors/connector-post-redaction'
 import { cutPromptText } from './cut-prompt-text'
-import { formatConnectorApprovalSummary } from './external-conversation-approval-summary'
+import {
+  formatConnectorApprovalSummary,
+  type ApprovalBody
+} from './external-conversation-approval-summary'
 import {
   answerAsyncQuestion,
   isAsyncQuestionPrompt,
@@ -59,8 +66,7 @@ function buttonQuestion(item: AgentJournalRenderItem): AgentJournalQuestion | nu
 }
 
 // Their typed answers are read on this host; other apps' in the cloud.
-const typesHere = ({ source }: ExternalConversationLink): boolean =>
-  source === 'telegram' || source === 'lark'
+const typesHere = ({ source }: ExternalConversationLink): boolean => isLocalGroupChatSource(source)
 
 /** One question answered with typed words, exactly as typed: "1, 3" is the agent's to understand. */
 function replyQuestion(
@@ -100,6 +106,10 @@ function questionText(item: AgentJournalRenderItem, numbered: boolean): string {
   )
 }
 
+/** Nothing, or not all, of what is to be allowed; agents cut a long tool input with an ellipsis. */
+const isPartial = ({ detail, withoutCommand }: ApprovalBody): boolean =>
+  !detail || withoutCommand === true || detail.endsWith('…')
+
 // Orca words these agents' approval options itself; any other agent words its own, even as "Allow".
 const ORCA_WORDED_AGENTS = new Set(['claude', 'codex', 'pi'])
 
@@ -112,7 +122,8 @@ export function pendingChatPrompt(
   link: ExternalConversationLink
 ): PendingPrompt | null {
   // Before any of its text is cut; an answer is read from the item itself.
-  const item = redactPostStrings(pendingItem(chat, link))
+  const pending = pendingItem(chat, link)
+  const item = redactPostStrings(pending)
   if (!item) {
     return pendingAsyncQuestionPrompt(chat, link.sessionId)
   }
@@ -123,9 +134,9 @@ export function pendingChatPrompt(
     return {
       kind: 'question',
       promptId,
-      // Buttons show only labels. GitHub's comment lists the meanings itself.
+      // Buttons show only labels. GitHub's comment and a plugin's chat list the meanings themselves.
       question:
-        link.source === 'github'
+        link.source === 'github' || link.source === 'plugin'
           ? question.question
           : fitOptionMeanings((room) =>
               [question.question, optionMeanings(question.options, room).join('\n')]
@@ -160,13 +171,18 @@ export function pendingChatPrompt(
     link
   )
   const summary = formatConnectorApprovalSummary(body, tool, {
-    markdown: link.source !== 'telegram' && link.source !== 'imessage'
+    // A plugin's chat puts all of it in a block.
+    markdown: !['telegram', 'imessage', 'plugin'].includes(link.source)
   })
   return {
     kind: 'approval',
     promptId,
     tool,
     ...(summary ? { summary } : {}),
+    ...(link.source === 'plugin' &&
+    (isPartial(body) || JSON.stringify(item) !== JSON.stringify(pending))
+      ? { isPartial: true as const }
+      : {}),
     options: body.options.map((option) => {
       const { id, label, description } = option
       const own = ORCA_WORDED_AGENTS.has(agent) ? approvalJournalOwnOption(option) : undefined
@@ -276,6 +292,12 @@ export function chatPromptFacts(chats: ConversationChatHost | undefined) {
       currentChat(chats)?.publishedWork(sessionId)?.activeTurnOpener ?? null,
     turnNamesOpener: (sessionId: string) =>
       currentChat(chats)?.publishedWork(sessionId)?.activeTurnNamesOpener === true,
+    // The summary knows it from its send on, but not while a message waits behind it.
+    runsCommand: (sessionId: string) =>
+      currentChat(chats)?.readStatusSummary?.(sessionId)?.commandOnly === true ||
+      isStructuredAgentSessionCommandEntry(
+        currentChat(chats)?.publishedWork(sessionId)?.activeTurnOpener?.body
+      ),
     asyncQuestionOpener: (sessionId: string) =>
       currentChat(chats)?.publishedWork(sessionId)?.asyncQuestionOpener ?? null,
     turnStartedAt: (sessionId: string) => {

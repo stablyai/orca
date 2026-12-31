@@ -1,5 +1,5 @@
 import type { CommandSpec } from '../discovery/command-spec'
-import { CLI_GLOBAL_FLAGS as GLOBAL_FLAGS } from '../../shared/cli/cli-argument-boundary'
+import { CLI_GLOBAL_FLAGS as GLOBAL_FLAGS } from '#shared/cli/cli-argument-boundary'
 
 const WEBHOOK_NOTES = [
   'A bot automation\'s webhook is made with `orca automations create --bot <name> --on "webhook.call ..."`; `orca automations trigger-options --bot <name>` lists its filters.',

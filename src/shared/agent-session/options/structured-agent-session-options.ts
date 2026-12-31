@@ -221,7 +221,7 @@ export function applyStructuredAgentSessionOptions(
     interactionModeSupported: current.interactionMode !== undefined,
     sessionNeverStarted: result.sessionNeverStarted,
     reportedEffort: state.record.agent === 'pi' ? current.reportedEffort : undefined,
-    fallbackModel: current.fallbackModel,
+    fallbackModel: state.record.agent === 'omp' ? current.answeringModel : current.fallbackModel,
     savedModelSelector: current.savedModelSelector,
     cursorPicker: state.record.agent === 'cursor' ? cursorPickerModel(result) : undefined,
     catalog: keepCatalog ? state.catalog : answeredCatalog,

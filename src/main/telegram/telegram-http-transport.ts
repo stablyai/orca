@@ -8,7 +8,7 @@ import {
   type TelegramApiResponse,
   type TelegramChatType
 } from './telegram-api-types'
-import { errorMessage } from '../../shared/errors/error-message'
+import { errorMessage } from '#shared/errors/error-message'
 
 export const DEFAULT_TELEGRAM_API_BASE_URL = 'https://api.telegram.org'
 export const TELEGRAM_API_BASE_URL_ENV = 'ORCA_TELEGRAM_API_BASE_URL'
@@ -145,6 +145,7 @@ export class TelegramHttpTransport {
       messageThreadId?: number
       replyToMessageId?: number
       disableNotification?: boolean
+      explicitReply?: boolean
       signal?: AbortSignal
       timeoutMs?: number
     }

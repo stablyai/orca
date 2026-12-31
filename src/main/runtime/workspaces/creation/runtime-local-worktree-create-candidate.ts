@@ -1,6 +1,6 @@
-import type { Repo } from '../../../../shared/repository/repo-types'
+import type { Repo } from '#shared/repository/repo-types'
 import { withStoredBranchPrefixCase } from '../../../workspaces/creation/stored-branch-prefix'
-import { WorktreeCreateCollisionError } from '../../../../shared/new-workspace/worktree-create-collision'
+import { WorktreeCreateCollisionError } from '#shared/new-workspace/worktree-create-collision'
 import { getLocalGitHubPrForBranch } from '../../../github/client/lookup/local-worktree-branch-pr'
 import {
   computeWorktreePath,
@@ -19,11 +19,11 @@ import {
   getWorktreeCreateCandidate,
   WORKTREE_CREATE_MAX_SUFFIX_ATTEMPTS
 } from '../../../workspaces/creation/worktree-create-candidates'
-import { isGeneratedWorktreeCreateName } from '../../../../shared/new-workspace/worktree-create-retry-policy'
+import { isGeneratedWorktreeCreateName } from '#shared/new-workspace/worktree-create-retry-policy'
 import {
   createRetiredNameLookup,
   type RetiredNameRegistry
-} from '../../../../shared/worktree/naming/retired-name-registry'
+} from '#shared/worktree/naming/retired-name-registry'
 import { getRetiredNameRegistryForRepo } from '../../../workspaces/removal/retirement/worktree-name-retirement'
 import type {
   RuntimeManagedWorktreeCreateArgs,
@@ -35,6 +35,7 @@ import {
 } from '../../../workspaces/creation/selected-review-branch'
 import {
   findSelectedReview,
+  allowsImplicitBranchReuse,
   resolveCandidateBranchConflict,
   resolveCreateBranchName
 } from '../../../workspaces/creation/worktree-create-branch'
@@ -211,7 +212,7 @@ async function findFreeCandidate(
       baseBranch: args.baseBranch,
       exactName,
       preferExistingBranch: Boolean(request.branchNameOverride || adoptedBranch),
-      allowImplicitReuse: request.branchIntent !== 'create-new' && !exactName,
+      allowImplicitReuse: allowsImplicitBranchReuse(request),
       gitOptions
     })
     branchName = resolvedBranch.branchName

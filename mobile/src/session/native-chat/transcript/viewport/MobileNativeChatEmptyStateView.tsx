@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import type { NativeChatEmptyStateCopy } from '../../../../../../src/shared/native-chat/native-chat-empty-state'
+import type { NativeChatEmptyStateCopy } from '#shared/native-chat/native-chat-empty-state'
 import { MobileAgentIcon } from '../../../../components/icons/MobileAgentIcon'
 import { MobileStateView } from '../../../../components/feedback/MobileStateView'
 

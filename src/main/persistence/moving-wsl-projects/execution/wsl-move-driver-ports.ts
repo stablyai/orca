@@ -45,9 +45,7 @@ import type { WslMoveDriveShares } from '../manifest-scope/wsl-move-mapped-drive
 import type { WslMoveWindowsGitVerdict } from '../manifest-scope/wsl-move-windows-git-worktrees'
 
 /** Throws `WslMoveScopeChangedError` when a planned row is gone: plan again. */
-export type WslMoveManifestExporter = (
-  request: WslMoveManifestExportRequest
-) => WslMoveManifestExport
+type WslMoveManifestExporter = (request: WslMoveManifestExportRequest) => WslMoveManifestExport
 
 export type WslMoveHostServerState = 'update-pending' | 'restart-offered' | 'current'
 
@@ -168,6 +166,7 @@ export type WslMoveDriverDeps = {
   quiesce: Pick<
     WslMoveQuiesceDeps,
     | 'sleepWorkspaces'
+    | 'lateSleepEnds'
     | 'livePtyIds'
     | 'terminalName'
     | 'captureRestoreHints'

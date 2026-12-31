@@ -1,3 +1,4 @@
+import { workspaceHistoryEntryMatches } from '@/store/slices/ui/workspace-navigation-workspace-entry'
 import { useAppStore } from '@/store'
 
 /**
@@ -11,8 +12,12 @@ export function bringHomeUpWithReturn(bringHomeUp: () => void): () => void {
   const replaced = before.worktreeNavHistory[before.worktreeNavHistoryIndex]
   const canReturn =
     before.activeView === 'terminal' &&
-    before.activeWorktreeId !== null &&
-    before.activeWorktreeId === replaced &&
+    workspaceHistoryEntryMatches(
+      before,
+      replaced,
+      before.activeWorktreeId,
+      before.activeWorkspaceExecutionHostId
+    ) &&
     up.worktreeNavHistory !== before.worktreeNavHistory
   return () => {
     const now = useAppStore.getState()
