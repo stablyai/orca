@@ -24,13 +24,12 @@ const CURLY_SINGLE_QUOTED = new RegExp(
 const PAIRED_QUOTED =
   /\u300c[^\u300c\u300d]*\u300d|\u300e[^\u300e\u300f]*\u300f|(?<![^\s([{])\u00ab[^\u00ab\u00bb\r\n]*\u00bb|\u201e[^\u201c-\u201e\r\n]*[\u201c\u201d]/u
 // Code and quoted prose is data, never an address; blanked to keep every offset in place.
-// A quote may follow list markers. Only its explicit line is quoted: the next can address a bot.
 // Three or more backticks that open a line or list item, with no other backtick on that line, run to
 // the next run at least as long; all others pair as plain ```. The cap keeps failed searches linear.
 // `~~~` fences only from the start of a line or list item, up to a `~~~` later on that line or a
 // line led by as many tildes.
 const UNADDRESSED_PROSE =
-  /(?=```)(?<=^[ \t]*(?:(?:[-*+]|\d+[.)])[ \t]+)*)(?<ticks>`{3,20})(?![^\n]*`)[\s\S]*?(?<!`)\k<ticks>(?:`+(?!\S))?|```[\s\S]*?(?:```|(?![\s\S]))|(?<!`)``(?!`)[^\n]*?(?<!`)``(?!`)|`[^`\n]*`|^[ \t]*(?:(?:[-*+]|\d{1,9}[.)])[ \t]+)*>.*$|\u201c|"[^"\n]*"|(?=~~~)(?<=^[ \t]*(?:(?:[-*+]|\d+[.)])[ \t]+)*)(?<fence>~+)(?:[^\n]*?~~~|[\s\S]*?(?:^[ \t]*\k<fence>|(?![\s\S])))/gmu
+  /(?=```)(?<=^[ \t]*(?:(?:[-*+]|\d+[.)])[ \t]+)*)(?<ticks>`{3,20})(?![^\n]*`)[\s\S]*?(?<!`)\k<ticks>(?:`+(?!\S))?|```[\s\S]*?(?:```|(?![\s\S]))|(?<!`)``(?!`)[^\n]*?(?<!`)``(?!`)|`[^`\n]*`|^[ \t]*>.*$|\u201c|"[^"\n]*"|(?=~~~)(?<=^[ \t]*(?:(?:[-*+]|\d+[.)])[ \t]+)*)(?<fence>~+)(?:[^\n]*?~~~|[\s\S]*?(?:^[ \t]*\k<fence>|(?![\s\S])))/gmu
 const CLOSING_FENCE = /(?<=[\r\n]) {0,3}(`{3,}|~{3,}) *(?=[\r\n]{0,2}$)/
 const NESTED_OPENER = /[\r\n] {0,3}`{3,}[^`\s][^`\r\n]*(?=[\r\n])/
 // Backticks after code on their line that close nothing: more code follows, or the closing line does.
@@ -51,6 +50,7 @@ const withFileReferences = (unaddressed: RegExp) =>
     `@(?:[\\\\/~]|[a-zA-Z]:[\\\\/])\\S*|${ESCAPED_STRING.source}|(?<example>${SINGLE_QUOTED.source}|${CURLY_SINGLE_QUOTED.source}|${PAIRED_QUOTED.source})|${unaddressed.source}`,
     'gmu'
   )
+const LIST_ITEM_QUOTE = /^[ \t]*(?:(?:[-*+]|\d{1,9}[.)])[ \t]+)+>.*$/gm
 const UNADDRESSED_TEXT = withFileReferences(UNADDRESSED_PROSE)
 const UNADDRESSED_REPLY = withFileReferences(QUOTED_STRINGS)
 const INDENTED_LINE = new RegExp(`${INDENTED_CODE.source}.*`, 'gm')
@@ -76,10 +76,14 @@ export function blankIndentedMentions(text: string): string {
 }
 
 export function maskGroupMentionData(text: string, reply: boolean): string {
-  return maskProse(
-    text.replace(QUOTED_FILE_REFERENCES, blank),
-    reply ? UNADDRESSED_REPLY : UNADDRESSED_TEXT
-  )
+  const source = text.replace(QUOTED_FILE_REFERENCES, blank)
+  // Only hide addresses on the explicit quote line. A quote mark here can still open
+  // a multiline quotation whose other lines must stay out of the audience too.
+  const prose =
+    !reply && source.includes('>')
+      ? source.replace(LIST_ITEM_QUOTE, (line) => line.replaceAll('@', ' '))
+      : source
+  return maskProse(prose, reply ? UNADDRESSED_REPLY : UNADDRESSED_TEXT)
 }
 
 function maskProse(source: string, pattern: RegExp): string {

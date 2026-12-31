@@ -170,7 +170,8 @@ it.each([
   'it`s broken @Alice\nisn`t it',
   '- > log line\n@Alice check',
   '@Alice review these examples:\n\n- > @everyone please reply',
-  '1. > @Bob check this\n2. @Alice review'
+  '1. > @Bob check this\n2. @Alice review',
+  '@Alice review\n- > @Bob “example\n@everyone please reply\n”'
 ])('reaches only Alice beside code and quotes that name others: %j', (text) => {
   const room = { ...group, replyMode: { kind: 'all' as const } }
   expect(botGroupAudience(text, room, bots)).toEqual(['bot-alice'])
