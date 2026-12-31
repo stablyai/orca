@@ -23,6 +23,7 @@ import {
   deriveNativeChatRowContent,
   nativeChatRowRendersContent
 } from '../row-content/native-chat-row-content'
+import { isNativeChatNarration } from '../row-content/native-chat-narration'
 import { isStoppedBeforeStartBlock } from '../pending-sends/native-chat-stopped-before-start'
 import { nativeChatRowRendersProse } from './native-chat-trailing-run'
 import { isGeneratedImageOperation, isImageOperation } from '../images/native-chat-generated-image'
@@ -65,6 +66,8 @@ export type NativeChatTurnFoldRow = {
   asks: boolean
   /** How an agent's spoken reply ends; a row draws its tool calls after its words, so `work` means work followed them. */
   replyEnd: 'words' | 'work' | undefined
+  /** Words to the person stored as reasoning: never the turn's answer, but kept after a steer or before a question. */
+  narrates?: boolean
   replyBoundary?: boolean
   botReply?: NativeChatMessage
   quietMarker?: boolean
@@ -181,6 +184,7 @@ function deriveTurnFoldRow(
       ) ||
       (message.blocks.some(isGeneratedImageOperation) &&
         message.blocks.some((block) => block.type === 'image-ref')),
+    narrates: isNativeChatNarration(message),
     replyBoundary: message.blocks.some(isAgentSessionWakeupBoundaryBlock),
     // Another agent's message and an orphaned tool result are work inside the turn, not a person's boundary.
     endsAnswer:
@@ -224,12 +228,42 @@ export const NATIVE_CHAT_EMPTY_TURN_FOLD: NativeChatTurnFold = {
   foldableTurnKeys: new Set()
 }
 
+/** Narration never answers the turn, but the first after a steer and the last before a question stay visible. */
+function keptNarrationRows(rows: readonly NativeChatTurnFoldRow[]): number[] {
+  const kept: number[] = []
+  const awaitingSteer = new Set<string>()
+  const beforeQuestion = new Map<string, number>()
+  for (const [index, row] of rows.entries()) {
+    const { turnKey } = row
+    if (turnKey === undefined) {
+      continue
+    }
+    if (row.steersTurn) {
+      awaitingSteer.add(turnKey)
+    } else if (row.replyEnd) {
+      awaitingSteer.delete(turnKey)
+    } else if (row.narrates && row.draws && awaitingSteer.delete(turnKey)) {
+      kept.push(index)
+    }
+    const lead = row.asks ? beforeQuestion.get(turnKey) : undefined
+    if (lead !== undefined) {
+      kept.push(lead)
+    }
+    if (row.narrates) {
+      beforeQuestion.set(turnKey, index)
+    } else if (row.draws && row.role !== 'reasoning') {
+      beforeQuestion.delete(turnKey)
+    }
+  }
+  return kept
+}
+
 /** Last assistant prose/system failure per turn, after each steer, before each steer or send-back, leading into each question, and before another reply; no answer means fold all work. */
 export function nativeChatTurnAnswerRows(
   rows: readonly NativeChatTurnFoldRow[],
   markerAnswers?: ReadonlyMap<number, number>
 ): ReadonlySet<number> {
-  const answers = new Set<number>()
+  const answers = new Set(keptNarrationRows(rows))
   const latest = new Map<string, number>()
   /** The agent's last words before the failure that is its turn's latest answer. */
   const wordsBeforeFailure = new Map<string, number>()
