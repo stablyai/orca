@@ -1,0 +1,123 @@
+"""units.py <set> <jobs> <index>: this job's share of the seed runs, one JSON line each; `jobs` = 0 prints the totals."""
+import json
+import sys
+
+LABS = {"qp": 0.045, "x": 0.02, "q": 0.06, "v3": 0.09, "chain2": 0.014, "clip": 0.05, "clips": 0.05, "win": 0.03, "short": 0.012, "shortm": 0.012, "edge": 0.05, "name": 60}
+units = []
+
+
+def add(tree, name, lab, start, runs, **env):
+    slow = 4 if env.get("CAPS") and lab in ("x", "q") else 1
+    units.append(dict(tree=tree, name=name, lab=lab, start=start, runs=runs, env=env, cost=10 + runs * LABS[lab] * slow))
+
+
+def split(tree, name, lab, start, each, parts, first=1, **env):
+    for i in range(parts):
+        add(tree, f"{name}{first + i}", lab, start + i * each, each, **env)
+
+
+def query_sets(trees, tag, start, each=625, parts=8):
+    for tree, letter in trees:
+        split(tree, f"o{tag}o{letter}", "qp", start, each, parts, SETTLE="1", XW="once")
+        split(tree, f"o{tag}n{letter}", "qp", start, each, parts, SETTLE="1")
+
+
+def tiny(trees, tag, start):
+    for tree, letter in trees:
+        for i in range(4):
+            add(tree, f"{tag}{letter}{i}", "q", start + i * 500, 500, SETTLE="1")
+            add(tree, f"{tag}{letter}c{i}", "q", start + 500000 + i * 500, 125, SETTLE="1", CAPS="1")
+
+
+def viewers(trees, tag, start):
+    for tree, letter in trees:
+        for i, delay in enumerate(("0", "200", "2000")):
+            split(tree, f"v3{tag}{delay}{letter}", "v3", start + i * 1000, 250, 4, SETTLE="1", DELAY=delay)
+        split(tree, f"v3{tag}w{letter}", "v3", start + 3000, 150, 4, SETTLE="1", DELAY="200", WQ="1")
+
+
+def general(trees, tag, start, small, half=3250):
+    for tree, letter in trees:
+        add(tree, f"{tag}{letter}n1", "x", start, half, SETTLE="1")
+        add(tree, f"{tag}{letter}n2", "x", start + half, half, SETTLE="1")
+        add(tree, f"{tag}{letter}c", "x", small, 1500, SETTLE="1", CAPS="1")
+
+
+def strings(start, near):
+    split("ours", "sha", "short", start, 4000, 2)
+    split("ours", "shb", "short", start, 4000, 2, WQ="1")
+    split("ours", "shs", "short", start, 3000, 2, WQ="sig")
+    split("main", "shm", "shortm", start, 4000, 2)
+    for tree, letter in (("main", "m"), ("ours", "o")):
+        split(tree, f"e{letter}", "edge", near, 500, 4, first=0, SETTLE="1")
+
+
+OURS, BOTH = [("ours", "o")], [("main", "m"), ("ours", "o")]
+which = sys.argv[1]
+if which in ("name", "merged"):
+    # A fixed list of cases, the same in all four pairs of app and server; no random generator.
+    for tree in ("main", "ours", "newapp"):
+        add(tree, f"name-{tree}", "name", 1, 1, SETTLE="1")
+    add("oldapp", "name-oldapp", "name", 1, 1, SETTLE="1", OLDAPP="1")
+if which == "name":
+    pass
+elif which in ("used", "merged"):
+    query_sets(OURS, "A1", 1, 375)
+    query_sets(OURS, "A7", 720001, 250)
+    query_sets(OURS, "A8", 840001)
+    query_sets(BOTH, "A9", 940001)
+    general(OURS, "g0", 1, 1, 1500)
+    for tag, start in (("g5", 500001), ("g6", 600001), ("g8", 800001)):
+        general(OURS, tag, start, start + 10000)
+    general(BOTH, "g9", 900001, 910001)
+    tiny(OURS, "t8", 820001)
+    tiny(BOTH, "t9", 920001)
+    viewers(OURS, "R", 830001)
+    viewers(BOTH, "S", 930001)
+    for i, (start, runs) in enumerate(((1, 8000), (20001, 4000), (30001, 4000), (50001, 6000), (60001, 4000), (70001, 4000), (90001, 4000), (100001, 4000))):
+        add("ours", f"n{i + 1}", "chain2", start, runs)
+    for lab in ("clip", "clips"):
+        add("main", f"{lab}m", lab, 300001, 400, DUMP="1")
+        add("ours", f"{lab}n", lab, 300001, 400, DUMP="1")
+    small = dict(SETTLE="1", SMALLWIN="400", DUMP="1")
+    for start, runs in ((1, 2000), (2001, 2000), (40001, 3000)):
+        add("main", f"wm{start}", "win", start, runs, **small)
+        add("newapp", f"wo{start}", "win", start, runs, **small)
+    add("oldapp", "woldapp", "win", 1, 1000, OLDAPP="1", **small)
+    split("main", "oam", "qp", 1, 250, 4, SETTLE="1")
+    split("oldapp", "oao", "qp", 1, 250, 4, SETTLE="1", OLDAPP="1")
+    strings(1, 5001)
+elif which == "trial":
+    # Used seeds that ran on another machine before: every line must come out the same.
+    split("main", "oS5om", "qp", 940001, 625, 2, SETTLE="1", XW="once")
+    add("main", "s5mc", "x", 910001, 1500, SETTLE="1", CAPS="1")
+    add("main", "s5m0", "q", 920001, 500, SETTLE="1")
+    split("main", "v3Q200m", "v3", 931001, 250, 1, SETTLE="1", DELAY="200")
+    add("oldapp", "oao0", "qp", 1, 250, SETTLE="1", OLDAPP="1")
+    add("newapp", "wo2001", "win", 2001, 300, SETTLE="1", SMALLWIN="400")
+    add("ours", "sha1", "short", 1, 1500)
+    add("main", "shm1", "shortm", 1, 1500)
+    add("ours", "eo0", "edge", 5001, 200, SETTLE="1")
+    add("ours", "clipn", "clip", 300001, 100, DUMP="1")
+    add("ours", "n1", "chain2", 1, 1000)
+elif which == "set6":
+    general(BOTH, "s6", 1600001, 1610001)
+    tiny(BOTH, "s6", 1620001)
+    viewers(BOTH, "Y", 1630001)
+    query_sets(BOTH, "S6", 1640001)
+    strings(1650001, 1660001)
+else:
+    sys.exit("unknown set")
+names = [u["name"] for u in units]
+assert len(set(names)) == len(names), "two runs with one name"
+jobs, index = int(sys.argv[2]), int(sys.argv[3]) if len(sys.argv) > 3 else 0
+if jobs == 0:
+    print(len(units), "runs", sum(u["runs"] for u in units), "seeds, about", round(sum(u["cost"] for u in units) / 60), "minutes of one core")
+else:
+    shares = [[0, []] for _ in range(jobs)]
+    for unit in sorted(units, key=lambda u: -u["cost"]):
+        share = min(shares, key=lambda s: s[0])
+        share[0] += unit["cost"]
+        share[1].append(unit)
+    for unit in shares[index][1]:
+        print(json.dumps(unit))

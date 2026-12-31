@@ -1,0 +1,44 @@
+# SCRATCH, never merged: types and the tests around the touched files, on main and on both merged heads
+name: scratch checks
+on:
+  push:
+    branches: [nwparker/scratch-picture-merged]
+    paths: [lab/checks.json]
+permissions:
+  contents: read
+jobs:
+  plan:
+    runs-on: ubuntu-slim
+    outputs: { heads: '${{ steps.m.outputs.heads }}' }
+    steps:
+      - uses: actions/checkout@v6
+        with: { sparse-checkout: lab, persist-credentials: false }
+      - id: m
+        run: echo "heads=$(jq -c .heads lab/checks.json)" | tee -a "$GITHUB_OUTPUT"
+  check:
+    needs: plan
+    strategy:
+      {
+        fail-fast: false,
+        matrix: { head: '${{ fromJSON(needs.plan.outputs.heads) }}', part: [types, tests] }
+      }
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env: { ORCA_BACKGROUND_LAUNCH: '1', ORCA_TELEMETRY_DISABLED: '1', DO_NOT_TRACK: '1' }
+    steps:
+      - uses: actions/checkout@v6
+        with: { ref: '${{ matrix.head }}', persist-credentials: false }
+      - uses: ./.github/actions/install-node-dependencies
+        with: { node-version: '24', cache-pnpm-store-lookup-only: 'true' }
+      - if: matrix.part == 'types'
+        run: |
+          status=0
+          for project in node web cli; do echo "== $project"; pnpm "tc:$project" || status=1; done
+          exit $status
+      - if: matrix.part == 'tests'
+        run: |
+          set -o pipefail
+          pnpm test src/main/runtime/rpc src/main/runtime/terminal src/renderer/src/components/terminal-pane src/renderer/src/runtime/hosted-terminals src/shared/terminal --maxWorkers=4 2>&1 | tee tests.log
+      - if: always() && matrix.part == 'tests'
+        uses: actions/upload-artifact@v7
+        with: { name: 'tests-${{ matrix.head }}', path: tests.log, retention-days: 14 }
