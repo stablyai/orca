@@ -101,7 +101,7 @@ export function noteHostLacksPRAutoRefresh(environmentId: string): void {
   setHostLacksSetting(environmentId, true)
 }
 
-export function hostLacksPRAutoRefresh(environmentId: string): boolean {
+function hostLacksPRAutoRefresh(environmentId: string): boolean {
   return hostsLackingSetting.has(environmentId)
 }
 
@@ -120,7 +120,7 @@ export function useHostLacksPRAutoRefresh(environmentId: string | null): boolean
 }
 
 /** The host's setting as this client last learned it, or null while unknown (still reading). */
-export function knownHostPRAutoRefreshCadence(environmentId: string): PRAutoRefreshCadence | null {
+function knownHostPRAutoRefreshCadence(environmentId: string): PRAutoRefreshCadence | null {
   return getKnownPRAutoRefreshCadenceForHost(environmentId)
 }
 

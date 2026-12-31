@@ -41,7 +41,7 @@ export function isRenewableGrantError(error: unknown): boolean {
   )
 }
 
-export type RenewedTerminalArtifactGrant = {
+type RenewedTerminalArtifactGrant = {
   grantId: string
   readOnly: boolean
   /** The file's size when granted; older hosts omit it. */

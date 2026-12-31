@@ -63,7 +63,7 @@ export function hashParkedOpenCodeGoApiKey(
 }
 
 /** 'superseded' stays in the profile for rollback and must never become the machine-wide key later. */
-export type LegacyOpenCodeGoApiKeyOutcome = 'retained' | 'superseded' | 'dropped'
+type LegacyOpenCodeGoApiKeyOutcome = 'retained' | 'superseded' | 'dropped'
 
 /** Prefer an existing main-owned key; drop the legacy slot only once it moved or duplicates that key. */
 export async function migrateLegacyOpenCodeGoApiKey(

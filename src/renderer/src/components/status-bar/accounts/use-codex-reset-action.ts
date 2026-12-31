@@ -3,6 +3,7 @@ import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-
 import { isCodexUsageSignInRequired } from '../../../../../shared/agent-accounts/codex/codex-auth-errors'
 import {
   buildActiveCodexResetCreditExpectedScope,
+  buildShownCodexResetOffer,
   type CodexResetCreditExpectedScope
 } from '../../../../../shared/agent-accounts/codex/codex-reset-credit-scope'
 import type { ProviderAccountsSnapshot } from '@/runtime/provider-accounts/observations/runtime-provider-accounts-client'
@@ -52,6 +53,7 @@ export function useCodexResetAction(
       settings?.activeCodexManagedAccountId ??
       null
   )
+  const localAccounts = useAppStoreKey('settings', (settings) => settings?.codexManagedAccounts)
   const updateSettings = appStoreActions.updateSettings
   const consumeLocalResetCredit = appStoreActions.consumeCodexRateLimitResetCredit
   const resetBlocked =
@@ -70,6 +72,14 @@ export function useCodexResetAction(
           rateLimits: hostSnapshot.rateLimits
         })
       : null
+  const localOffer = buildShownCodexResetOffer({
+    // Why: canRedeemCurrentReset only lets this desktop's own login through, never a WSL one.
+    target: { runtime: 'host', wslDistro: null },
+    accountId: localActiveAccountId,
+    accounts: localAccounts ?? [],
+    limits: codex
+  })
+  const localOfferRef = useRef(localOffer)
   const resetScopeKey = hostEnvironmentId
     ? `${hostEnvironmentId}:${hostScope?.accountId ?? ''}:${hostScope?.accountRevision ?? ''}:${hostScope?.offerRevision ?? ''}:${offerKey}`
     : `local:${localActiveAccountId ?? ''}:${codex.usageMetadata?.readingAccount?.accountId ?? ''}:${offerKey}`
@@ -98,7 +108,8 @@ export function useCodexResetAction(
   // Why: handlers and the post-write recheck run after commit, so they read the committed offer.
   useLayoutEffect(() => {
     offerAvailableRef.current = offerAvailable
-  }, [offerAvailable])
+    localOfferRef.current = localOffer
+  })
 
   const confirmedOfferKey = useRef<string | null>(null)
   useLayoutEffect(() => {
@@ -126,7 +137,7 @@ export function useCodexResetAction(
     const succeeded = await runResetAttempt(() =>
       hostEnvironmentId
         ? consumeHostCodexResetCredit(hostEnvironmentId, scope)
-        : consumeLocalResetCredit()
+        : consumeLocalResetCredit(localOfferRef.current)
     )
     if (mountedRef.current) {
       setFailedScopeKey(succeeded ? null : attemptScopeKey)

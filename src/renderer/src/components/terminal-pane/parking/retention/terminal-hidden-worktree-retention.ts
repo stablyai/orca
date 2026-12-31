@@ -52,9 +52,14 @@ export function hasPendingRetentionSpawnWork(
 // Unrestorable live local PTYs keep their tab mounted through force-park; check every split, matching watcher coverage.
 export function isEvictionExemptTerminalPty(
   ptyId: string | null | undefined,
-  worktreeId: string
+  worktreeId: string,
+  allowsParking?: (ptyId: string) => boolean
 ): boolean {
-  return classifyEvictionExemptTerminalPty(ptyId, worktreeId) !== null
+  const route = classifyEvictionExemptTerminalPty(ptyId, worktreeId)
+  if (route === 'capability-unknown' && ptyId && allowsParking) {
+    return !allowsParking(ptyId)
+  }
+  return route !== null
 }
 
 type EvictionExemptTerminalPtyRoute = 'fail-open' | 'foreign-worktree' | 'capability-unknown'

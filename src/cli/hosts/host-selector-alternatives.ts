@@ -28,7 +28,7 @@ export function formatSavedEnvironmentSelector({ id, name }: EnvironmentSummary)
 
 export const LOCAL_HOST_LIST_NAME = 'this machine'
 
-export type HostAlternatives = {
+type HostAlternatives = {
   sshTargets: readonly SshTargetSummary[]
   environments: readonly EnvironmentSummary[]
 }

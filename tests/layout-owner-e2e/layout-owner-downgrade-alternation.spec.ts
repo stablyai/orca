@@ -26,7 +26,7 @@ import {
 } from './terminals/terminal'
 import { waitForActiveWorktree, waitForSessionReady } from '../e2e/desktop/renderer-probes/store'
 import { getElectronIsolatedKeychainArgs } from '../e2e/desktop/electron-fixtures/electron-launch-args'
-import { structuredAgentSessionCreateParams } from '../../src/shared/agent-session/lifecycle/operations/structured-agent-session-create'
+import { structuredAgentSessionCreateParams } from '#shared/agent-session/lifecycle/operations/structured-agent-session-create'
 
 test.describe.configure({ mode: 'serial' })
 

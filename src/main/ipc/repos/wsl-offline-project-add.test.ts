@@ -151,11 +151,13 @@ it('uses the drive path once a folder is saved there, also for an import below i
     alreadyExisted: true,
     repo: { path: 'C:\\src\\app' }
   })
-  const { args } = await admitNestedImport(store, {
+  const { args, savedThroughWsl } = await admitNestedImport(store, {
     parentPath: share,
     projectPaths: [`${share}\\api`]
   })
   expect(args).toEqual({ parentPath: 'C:\\src\\app', projectPaths: ['C:\\src\\app\\api'] })
+  expect(savedThroughWsl(args.parentPath, 'folder')).toMatchObject({ path: 'C:\\src\\app' })
+  expect(savedThroughWsl(args.parentPath, 'git')).toBeUndefined()
 })
 
 it('saves no workspace in an offline distro project, from the window, a client or a project group', async () => {

@@ -31,6 +31,7 @@ import { homeBotFolders, type HomeBotFolderSource } from './home-bot-folders'
 import * as store from './home-bot-pins'
 import type { HomeBotRow, HomeBots } from './home-bot-rows'
 import { botFaceState } from './MobileHomeBotFace'
+import { failToast } from '../../components/feedback/fail-toast'
 
 type Choice = [id: string, label: string, icon: LucideIcon, disabled?: boolean]
 export type HomeBotPinHandlers = {
@@ -200,7 +201,7 @@ export function useHomeBotPins(
     const failed = t('home.bots.pinsNotSaved', 'Couldn’t save pins')
     const pin = store.resolvedPin(key, computers)
     const listed = new Set(Array.from(titles.keys(), (row) => store.resolvedPin(row, computers)))
-    const warn = () => problem.showToast(failed)
+    const warn = () => failToast(problem.showToast, failed)
     const save = (edit: store.PinEdit, done: () => void, lost = warn) =>
       void store.editHomeBotPins(computers, edit).then((before) => {
         setMenu((was) => ({ ...was, failed: !before ? key : was.failed === key ? '' : was.failed }))
@@ -225,7 +226,7 @@ export function useHomeBotPins(
     save(
       pinning ? add : remove,
       () => AccessibilityInfo.announceForAccessibility(said),
-      () => notice.showActionToast(failed, retry)
+      () => failToast(notice.showActionToast, failed, retry)
     )
   }
   const latest = useRef(run)
@@ -242,7 +243,7 @@ export function useHomeBotPins(
     (folded: boolean) =>
       void store.foldHomeBotPins(folded).then((before) => {
         if (!before) {
-          showToast(t('home.bots.pinsNotSaved', 'Couldn’t save pins'))
+          failToast(showToast, t('home.bots.pinsNotSaved', 'Couldn’t save pins'))
         }
       }),
     [showToast, t]
@@ -286,8 +287,6 @@ export function useHomeBotPins(
   return { folders, titles, places, pinsFolded, onFoldPins, onPin, overlay }
 }
 
-const NOBODY: ReadonlySet<string> = new Set()
-
 /** Feed's faces: bots that ask, as Home sorts them, then pins in their order, then the rest. */
 export function useHomeBotFaces(
   { rows, folderSource: { routes } }: HomeBots,
@@ -301,16 +300,17 @@ export function useHomeBotFaces(
     const listed = keys.length > 0 ? rows.map((row) => row.key) : []
     return store.homeBotPlaces(keys, listed, computers)
   }, [keys, rows, computers])
-  const askers = places.size > 0 ? askingBotIds : NOBODY
-  const [kept, setKept] = useState(askers)
-  const same = kept.size === askers.size && [...askers].every((id) => kept.has(id))
+  const [kept, setKept] = useState(askingBotIds)
+  const same = kept.size === askingBotIds.size && [...askingBotIds].every((id) => kept.has(id))
   if (!same) {
-    setKept(askers)
+    setKept(askingBotIds)
   }
-  const asking = same ? kept : askers
+  const asking = same ? kept : askingBotIds
   return useMemo(() => {
     const rank = (row: HomeBotRow) =>
       botFaceState(row, asking) === 'ask' ? 0 : (places.get(row.key)?.position ?? rows.length + 1)
-    return places.size === 0 ? rows : [...rows].sort((a, b) => rank(a) - rank(b))
+    return places.size === 0 && asking.size === 0
+      ? rows
+      : [...rows].sort((a, b) => rank(a) - rank(b))
   }, [places, rows, asking])
 }

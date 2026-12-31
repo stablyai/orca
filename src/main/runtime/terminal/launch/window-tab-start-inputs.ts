@@ -41,7 +41,7 @@ export type WindowTabStartInputs = {
 }
 
 /** Main refused the window's tab: nothing was written or started. */
-export class WindowTabCreateRefusedError extends Error {
+class WindowTabCreateRefusedError extends Error {
   constructor(readonly code: WindowTabCreateRefusal) {
     super(code)
   }
@@ -67,7 +67,7 @@ export async function writeWindowTab(
   }
   const reply = await apply({ ...tabCreate, tabId: pane.tabId, leafId: pane.leafId })
   if (!reply.ok) {
-    // `host_not_owned` stays thrown: a paired server may hold it, so the window starts it, as today.
+    // `host_not_owned` stays thrown: a paired server may hold it, so the window starts it.
     throw reply.code === 'host_not_owned'
       ? new Error('host_not_owned')
       : new WindowTabCreateRefusedError(reply.code)

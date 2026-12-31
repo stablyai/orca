@@ -36,7 +36,7 @@ import {
   reportInterruptedOrcadUpdate
 } from './serve-orcad-pending-intent'
 
-export type SupervisedOrcadBoot =
+type SupervisedOrcadBoot =
   | {
       kind: 'base'
       reason:

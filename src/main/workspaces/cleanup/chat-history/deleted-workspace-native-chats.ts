@@ -23,14 +23,14 @@ import {
   type GoneFolderGroupKeptCounts
 } from './gone-workspace-folder-groups'
 
-export type NativeChatSweepClassification =
+type NativeChatSweepClassification =
   | { kind: 'candidate'; path: string }
   | { kind: 'outOfScope' }
   | { kind: 'activeOrOpen' }
   | { kind: 'idleGrace' }
 
 /** Classifies a native chat for workspace-deletion cleanup without touching the filesystem. */
-export function classifyNativeChatForSweep(
+function classifyNativeChatForSweep(
   record: AgentSessionRecord,
   now: number,
   botsRoots?: string | readonly string[] | null
@@ -75,7 +75,7 @@ export function classifyNativeChatForSweep(
  * The workspace folder of a chat this host ran natively in a git worktree or bot home and nothing
  * holds now. A chat's location never moves, so its workspace is where all its history belongs.
  */
-export function nativeChatWorkspaceFolder(
+function nativeChatWorkspaceFolder(
   record: AgentSessionRecord,
   now: number,
   botsRoots?: string | readonly string[] | null

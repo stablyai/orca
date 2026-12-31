@@ -1,8 +1,8 @@
 import {
   MOBILE_RELAY_HOST_ROWS_CHANGED_EVENT_RUNTIME_CAPABILITY,
   MOBILE_RELAY_HOSTS_CHANGED_EVENT_RUNTIME_CAPABILITY
-} from '../../../../src/shared/remote-runtime/relay/mobile-desktop-relay-contract'
-import { WORKTREE_ROWS_CHANGED_EVENT_RUNTIME_CAPABILITY } from '../../../../src/shared/remote-runtime/protocol/worktree-runtime-capabilities'
+} from '#shared/remote-runtime/relay/mobile-desktop-relay-contract'
+import { WORKTREE_ROWS_CHANGED_EVENT_RUNTIME_CAPABILITY } from '#shared/remote-runtime/protocol/worktree-runtime-capabilities'
 import { useHostEventStreamReady } from '../../query/host-event-router'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import type { ServerWorkspaces } from '../../worktree/execution-hosts/server-workspaces'

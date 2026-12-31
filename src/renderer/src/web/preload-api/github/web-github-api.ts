@@ -18,9 +18,9 @@ import { mapRepoPathArg } from '@/runtime/source-control/forge/runtime-repo-sele
 import { callRuntimeResult, getRemoteRuntimeStatus } from '../../runtime/client/web-runtime-calls'
 import { noopUnsubscribe } from '../web-storage'
 
-export type WebGitHubApi = NonNullable<PreloadApi['gh']>
+type WebGitHubApi = NonNullable<PreloadApi['gh']>
 
-export type WebGitHubResult<K extends keyof WebGitHubApi> = Awaited<
+type WebGitHubResult<K extends keyof WebGitHubApi> = Awaited<
   ReturnType<NonNullable<WebGitHubApi[K]>>
 >
 

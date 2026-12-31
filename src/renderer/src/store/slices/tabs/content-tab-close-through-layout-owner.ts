@@ -15,7 +15,7 @@ import { pickNextActiveTab } from './tab-selection-history'
 import { isEditorTabContentType } from '../editor/tabs/editor-tab-content-type'
 
 /** Tab kinds whose close main decides; a terminal's goes through its own close. */
-export function closesThroughLayoutOwner(contentType: Tab['contentType']): boolean {
+function closesThroughLayoutOwner(contentType: Tab['contentType']): boolean {
   return (
     isEditorTabContentType(contentType) ||
     contentType === 'browser' ||
@@ -61,7 +61,7 @@ function selectAfterClose(
 /** Tabs whose twin close main answered as today, while today's close runs. */
 const closingAsToday = new Set<string>()
 
-export type ContentTabClose = {
+type ContentTabClose = {
   /** The tab today's close would show next in the group, picked before the close. */
   nextActiveTabId: string | null
   /** Today's close, for a twin main may route to a paired server. */

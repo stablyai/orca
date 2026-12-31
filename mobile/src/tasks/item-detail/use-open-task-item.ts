@@ -28,17 +28,22 @@ const DETAIL_META = { streamBacked: true }
 export function useTaskDetail(
   hostId: string | undefined,
   item: ActionableTaskItem | null
-): DetailPayload | null {
-  const { data } = useQuery<DetailPayload>({
+): { detail: DetailPayload | null; readAt: number } {
+  const { data, dataUpdatedAt } = useQuery<DetailPayload>({
     queryKey: taskDetailKey(hostId, item),
     queryFn: skipToken,
     meta: DETAIL_META
   })
-  return data ?? null
+  return { detail: data ?? null, readAt: dataUpdatedAt }
 }
 
 /** The one task open on the page: which item, its details and its comment draft. */
-export function useOpenTaskItem(hostId: string | undefined, client: RpcClient | null) {
+export function useOpenTaskItem(
+  hostId: string | undefined,
+  client: RpcClient | null,
+  /** A list that draws its own copy of the item hears its new state. */
+  onStateChanged: (item: ActionableTaskItem, state: HostedItemState) => void
+) {
   const queryClient = useQueryClient()
   const [detailLoading, setLoading] = useState(false)
   const [detailRefreshing, setRefreshing] = useState(false)
@@ -60,10 +65,19 @@ export function useOpenTaskItem(hostId: string | undefined, client: RpcClient | 
   const setItemDetail = useCallback(
     (
       item: ActionableTaskItem,
-      update: (kept: DetailPayload | undefined) => DetailPayload | undefined
-    ) => queryClient.setQueryData<DetailPayload>(taskDetailKey(hostId, item), update),
+      update: (kept: DetailPayload | undefined) => DetailPayload | undefined,
+      /** Left out by a change made here, such as a sent comment, which reads nothing else again. */
+      readAt?: number
+    ) => {
+      const key = taskDetailKey(hostId, item)
+      queryClient.setQueryData<DetailPayload>(key, update, {
+        updatedAt: readAt ?? queryClient.getQueryState(key)?.dataUpdatedAt
+      })
+    },
     [hostId, queryClient]
   )
+  // Items whose new state is on its way to the computer: a read landing meanwhile still has the old one.
+  const savingItems = useRef(new Set<string>())
   const [{ actionItem, detailRequestItem }, setShown] = useState<ShownItem>({
     actionItem: null,
     detailRequestItem: null
@@ -130,26 +144,23 @@ export function useOpenTaskItem(hostId: string | undefined, client: RpcClient | 
   const claimItemResult = useCallback(
     (item: ActionableTaskItem) => {
       const current = owner.current
-      const { visit, hostId: selected } = current
+      const { hostId: selected } = current
       // Not the client: a reconnect replaces it on the same host.
       const isSameHost = () => current.live && current.hostId === selected
       return {
         isSameHost,
-        /** Closes the page the change was started from; the item opened again stays, in its new state. */
+        /** The page's item in its new state, or as it was for none, with its details read again. */
         publishSuccess: (state: HostedItemState | null) => {
-          if (!isSameHost() || !current.item) {
-            return
+          if (state) {
+            onStateChanged(item, state)
           }
-          if (current.visit === visit) {
-            setActionItem(null)
-          } else if (state && taskItemResultKey(current.item) === taskItemResultKey(item)) {
-            // Not hydrate: this reads the details again, as a read still under way holds the old state.
-            setActionItem(withHostedItemState(current.item, state))
+          if (current.item && taskItemResultKey(current.item) === taskItemResultKey(item)) {
+            setActionItem(state ? withHostedItemState(current.item, state) : { ...current.item })
           }
         }
       }
     },
-    [setActionItem]
+    [onStateChanged, setActionItem]
   )
   const claimPublication = useCallback((item: TaskItem) => {
     const current = owner.current
@@ -168,7 +179,7 @@ export function useOpenTaskItem(hostId: string | undefined, client: RpcClient | 
     }
   }, [])
   const [itemCommentDraft, setItemCommentDraft] = useTaskCommentDraft(actionItem)
-  const detailPayload = useTaskDetail(hostId, actionItem)
+  const { detail: detailPayload } = useTaskDetail(hostId, actionItem)
   return {
     actionItem,
     detailRequestItem,
@@ -176,6 +187,7 @@ export function useOpenTaskItem(hostId: string | undefined, client: RpcClient | 
     hydrateActionItem,
     claimPublication,
     claimItemResult,
+    savingItems,
     detailPayload,
     setItemDetail,
     detailLoading,

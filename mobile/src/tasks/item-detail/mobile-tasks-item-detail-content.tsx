@@ -3,7 +3,7 @@ import type { ConnectionPresentationModel } from '../screen-state/use-mobile-tas
 import {
   getProviderChecksOutcome,
   summarizeProviderChecks
-} from '../../../../src/shared/source-control/checks/provider-check-summary'
+} from '#shared/source-control/checks/provider-check-summary'
 import { Text, View } from 'react-native'
 import { CircleCheck, FolderKanban, Gauge, ListChecks, Tag, Users } from 'lucide-react-native'
 import { spacing, type MobilePalette } from '../../theme/mobile-theme'
@@ -17,6 +17,7 @@ import { hasUnreadComments } from './kept-task-detail'
 import { isReviewItem, rowDetail } from './mobile-tasks-item-mapping'
 import { ArrivalFade } from '../../components/motion/ArrivalFade'
 import { MessageBox } from '../../components/composer-input/MessageBox'
+import { useKeyboardPersistingTaps } from '../../platform/keyboard/keyboard-persisting-taps'
 import type { ActionableTaskItem } from '../mobile-tasks-project-workspace-types'
 import {
   LIST_LEADING_INSET,
@@ -29,6 +30,8 @@ import {
   MobileStateButton,
   MobileStateView
 } from '../../components/feedback/MobileStateView'
+import { MobileOfflineState } from '../../components/host-connection/MobileOfflineState'
+import { useCalmConnectionState } from '../../transport/connection/calm-connection-state'
 import {
   detailPayloadBody,
   type DetailPayload,
@@ -176,7 +179,9 @@ export function MobileTasksItemDetailContent({
   const styles = useThemedStyles(stylesSheet)
   const legacyStyles = useThemedStyles(legacyStylesSheet)
   const t = useMobileTranslation()
-  const { detailError, requestDetailRefresh } = model
+  const { connState, detailError, lastConnectedAt, requestDetailRefresh, taskUiReady } = model
+  // A short drop shows as loading, as everywhere.
+  const out = useCalmConnectionState(connState, lastConnectedAt) !== 'connected' && !taskUiReady
   const known = detail ?? rowDetail(item)
   // Details that were here as the page opened just show; ones it waited for fade in.
   const [waited] = useState(detail === null)
@@ -225,6 +230,8 @@ export function MobileTasksItemDetailContent({
         <ArrivalFade animate={waited}>
           <Discussion model={model} item={item} detail={detail} />
         </ArrivalFade>
+      ) : out ? (
+        <MobileOfflineState />
       ) : detailError ? (
         <MobileLoadErrorState
           error={detailError}
@@ -268,7 +275,7 @@ function Discussion({
             <MobileStateButton
               inRow
               label={t('common.retry', 'Retry')}
-              disabled={model.detailLoading}
+              disabled={model.detailLoading || !model.taskUiReady}
               onPress={model.requestDetailRefresh}
             />
           </View>
@@ -291,25 +298,28 @@ export function TaskCommentBox({
   const styles = useThemedStyles(stylesSheet)
   const legacyStyles = useThemedStyles(legacyStylesSheet)
   const t = useMobileTranslation()
+  const keepsKeyboard = useKeyboardPersistingTaps('always')
   if (item.provider === 'jira') {
     return null
   }
   return (
-    <View style={styles.commentBox}>
+    <View ref={keepsKeyboard} style={styles.commentBox}>
       {model.commentSendNotice ? (
         <Text style={legacyStyles.detailError}>{model.commentSendNotice}</Text>
       ) : null}
       <MessageBox
-        value={model.itemCommentDraft}
-        onChangeText={model.setItemCommentDraft}
+        value={model.itemCommentText}
+        onChangeText={model.setItemCommentText}
         placeholder={t('tasks.detailCommentRenderers.commentPlaceholder', 'Add a comment')}
         onSend={() =>
           void (item.provider === 'linear'
             ? model.addLinearComment(item)
             : model.addHostedItemComment(item))
         }
-        editable={!model.mutatingStatus}
-        canSend={!model.mutatingStatus && model.itemCommentDraft.trim().length > 0}
+        // Typing goes on through an outage; sending waits for the computer.
+        canSend={
+          model.taskUiReady && !model.mutatingStatus && model.itemCommentText.trim().length > 0
+        }
         sendAccessibilityLabel={t('tasks.detailCommentRenderers.sendComment', 'Send comment')}
       />
     </View>

@@ -23,7 +23,7 @@ const routes = new Map<Provider, RegExp>([
   ],
   ['antigravity', /^antigravityChatAuth$/]
 ])
-export type TerminalLimitLifecycle = {
+type TerminalLimitLifecycle = {
   notePtyExited: (ptyId: string) => void
   bindAvailability: (settings: () => Settings, dispose: () => void) => void
   refreshAvailability: Refresh

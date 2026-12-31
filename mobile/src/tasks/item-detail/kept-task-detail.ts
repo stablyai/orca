@@ -1,5 +1,5 @@
 import type { ActionableTaskItem } from '../mobile-tasks-project-workspace-types'
-import type { DetailPayload } from '../mobile-tasks-provider-detail-types'
+import type { DetailComment, DetailPayload } from '../mobile-tasks-provider-detail-types'
 import { isReviewItem } from './mobile-tasks-item-mapping'
 
 /** Whether some of its comments could not be read. An issue's can fail with its description. */
@@ -30,7 +30,7 @@ export function withKeptDetail(
   const isUnread = hasUnreadComments(item, read)
   const missing = kept.comments.filter(
     (comment) =>
-      (isUnread || (comment.savedAt ?? 0) >= readStartedAt) &&
+      (isUnread || comment.sending || (comment.savedAt ?? 0) >= readStartedAt) &&
       !read.comments.some(({ id }) => id === comment.id)
   )
   const comments = [...read.comments, ...missing]
@@ -39,7 +39,23 @@ export function withKeptDetail(
   }
   if (read.provider === 'github' && read.bodyUnavailable && kept.provider === 'github') {
     const { body, bodyUnavailable, imageUrls } = kept
-    return { ...read, comments, body, bodyUnavailable, imageUrls }
+    // Kept comments still say they could not be read again, with Retry.
+    const commentsLoaded = isUnread ? false : read.commentsLoaded
+    return { ...read, comments, commentsLoaded, body, bodyUnavailable, imageUrls }
   }
   return { ...read, comments }
+}
+
+/** The comment on its way under `localId`, as the computer saved it, or gone when it did not. */
+export function settleOwnComment(
+  kept: DetailPayload | undefined,
+  localId: string,
+  saved?: DetailComment
+): DetailPayload | undefined {
+  if (!kept) {
+    return undefined
+  }
+  const others = kept.comments.filter(({ id }) => id !== localId)
+  const isListed = others.some(({ id }) => id === saved?.id)
+  return { ...kept, comments: saved && !isListed ? [...others, saved] : others }
 }

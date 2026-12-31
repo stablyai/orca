@@ -2,8 +2,8 @@ import { useCallback, useEffect, useRef } from 'react'
 import {
   hostSnapshotAffirmsAgentSessions,
   hostSnapshotAffirmsWorktreeContents
-} from '../../../../src/shared/remote-runtime/session-graph/host-session-snapshot-authority'
-import { SESSION_TABS_PLACEHOLDER_SETTLES_RUNTIME_CAPABILITY } from '../../../../src/shared/remote-runtime/protocol/session-tabs-runtime-capabilities'
+} from '#shared/remote-runtime/session-graph/host-session-snapshot-authority'
+import { SESSION_TABS_PLACEHOLDER_SETTLES_RUNTIME_CAPABILITY } from '#shared/remote-runtime/protocol/session-tabs-runtime-capabilities'
 import type { SessionTabsResult } from './mobile-session-tabs'
 import { useRouteCapability } from '../../worktree/execution-hosts/use-route-capability'
 

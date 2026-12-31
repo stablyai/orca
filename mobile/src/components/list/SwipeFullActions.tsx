@@ -10,7 +10,6 @@ import Animated, {
   withTiming,
   type SharedValue
 } from 'react-native-reanimated'
-import { useBackFromEdgeOnly } from '../../navigation/use-back-from-edge-only'
 import { useReduceMotion } from '../../platform/accessibility/use-reduced-motion'
 import { triggerEdgeBump } from '../../platform/haptics/haptics'
 import { feedback, typography } from '../../theme/mobile-theme'
@@ -26,7 +25,8 @@ import {
   ROW_FLICK,
   ROW_SETTLE,
   rubberBand,
-  takeLastSwiped
+  takeLastSwiped,
+  uncoveredStyle
 } from './swiped-row'
 
 /** `leaves`: acting takes the row out of its section, so it slides off first. */
@@ -84,7 +84,6 @@ export function SwipeFullActions({
 
 /** The row's drag and what it moves. */
 function useFullSwipe(hasLeading: boolean, trailing: readonly FullSwipeAction[]) {
-  useBackFromEdgeOnly()
   const reducedMotion = useReduceMotion()
   const reduced = useSharedValue(reducedMotion)
   useEffect(() => {
@@ -298,7 +297,10 @@ function useSwipeStyles(offset: SharedValue<number>, collapsed: SharedValue<numb
     [collapsed]
   )
   const leadingStyle = useAnimatedStyle(
-    () => ({ opacity: offset.value > 0 ? 1 : 0, width: Math.max(ACTION_WIDTH, offset.value) }),
+    () => ({
+      ...uncoveredStyle(offset.value > 0, true),
+      width: Math.max(ACTION_WIDTH, offset.value)
+    }),
     [offset]
   )
   return { rowStyle, collapseStyle, leadingStyle }
@@ -319,7 +321,7 @@ function TrailingAction(props: {
     const share = Math.max(ACTION_WIDTH, open / count)
     const last = index === count - 1
     return {
-      opacity: open > 0 ? 1 : 0,
+      ...uncoveredStyle(open > 0, true),
       right: (count - 1 - index) * share,
       // A pixel over its neighbour, so no seam shows while they move.
       width: 1 + (last ? share + (Math.max(share, open) - share) * filled.value : share)

@@ -55,10 +55,9 @@ describe('isDesktopHookRepoTrusted', () => {
 it('reports a fresh Always trust for a VM as revocable repo-wide trust', async () => {
   const saved = { r1: { all: { approvedAt: 1 } } }
   const state = Object.assign(stateWith('git', {}), {
-    openModal: (
-      _modal: string,
-      data: { onResolve: (decision: 'trust', persistence: Promise<typeof saved>) => void }
-    ) => data.onResolve('trust', Promise.resolve(saved))
+    askHookQuestion: (data: {
+      onResolve: (decision: 'trust', persistence: Promise<typeof saved>) => void
+    }) => data.onResolve('trust', Promise.resolve(saved))
   })
   const args = ['local', undefined, undefined, undefined, 'vm'] as const
   expect(
@@ -69,7 +68,7 @@ it('reports a fresh Always trust for a VM as revocable repo-wide trust', async (
 it('lets Run once cover only the same issue command text', async () => {
   let prompts = 0
   const state = Object.assign(stateWith('git', {}), {
-    openModal: (_modal: string, data: { onResolve: (decision: 'skip') => void }) => {
+    askHookQuestion: (data: { onResolve: (decision: 'skip') => void }) => {
       prompts += 1
       data.onResolve('skip')
     }
@@ -191,7 +190,7 @@ it('does not turn revocable desktop approval into a permanent automation pin', a
 
 it('limits Run once to the displayed setup even with older project approvals', async () => {
   const state = stateWith('git', setupApproved)
-  state.openModal = (_modal, data) => {
+  state.askHookQuestion = (data) => {
     if (typeof data?.onResolve === 'function') {
       data.onResolve('run')
     }

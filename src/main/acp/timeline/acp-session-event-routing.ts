@@ -134,7 +134,7 @@ export function reportAcpModelOptionSwitch(
 }
 
 /** Updates that change the session's options, each of which reports them to the chat. */
-export function reportsAcpOptions(update: SessionUpdate): boolean {
+function reportsAcpOptions(update: SessionUpdate): boolean {
   return (
     update.sessionUpdate === 'config_option_update' ||
     update.sessionUpdate === 'current_mode_update'

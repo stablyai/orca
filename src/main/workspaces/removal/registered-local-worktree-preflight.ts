@@ -156,6 +156,16 @@ export async function runRegisteredArchiveHook(args: {
   })
 }
 
+export function removalPreflightError(error: unknown, path: string, force: boolean): Error {
+  if (error instanceof CheckoutIdentityRefusal) {
+    return error
+  }
+  if (error instanceof WorktreeStatusRefusal) {
+    return new Error([error.message, path, error.stdout?.trim()].filter(Boolean).join('\n'))
+  }
+  return new Error(formatWorktreeRemovalError(error, path, force))
+}
+
 /** Null when the checkout and its Git row are already gone, e.g. the archive hook removed them. */
 export async function prepareRegisteredLocalWorktreeRemoval(args: {
   repo: Repo
@@ -245,15 +255,12 @@ export async function prepareRegisteredLocalWorktreeRemoval(args: {
   try {
     await preflight(guard.markerOptions, reads.forcedCheck)
   } catch (error) {
-    if (error instanceof CheckoutIdentityRefusal) {
-      throw error
-    }
-    const message =
-      error instanceof WorktreeStatusRefusal
-        ? [error.message, canonicalWorktreePath, error.stdout?.trim()].filter(Boolean).join('\n')
-        : formatWorktreeRemovalError(error, canonicalWorktreePath, force)
+    const refusal = removalPreflightError(error, canonicalWorktreePath, force)
     // As with a lock, a refusal after an archive hook cannot prove the checkout was untouched.
-    throw args.canSkipLocked ? new WorktreePreflightRefusal(message) : new Error(message)
+    if (args.canSkipLocked && !(refusal instanceof CheckoutIdentityRefusal)) {
+      throw new WorktreePreflightRefusal(refusal.message)
+    }
+    throw refusal
   }
   return {
     refreshed,
@@ -348,7 +355,7 @@ export async function prepareRegisteredLocalWorktreeRemoval(args: {
 }
 
 /** Unlink shared links only while the exact accepted `.git` marker file still proves checkout ownership. */
-export async function removeVerifiedWorktreeLinkedPaths(
+async function removeVerifiedWorktreeLinkedPaths(
   canonicalWorktreePath: string,
   linkedPaths: readonly string[],
   guard: AcceptedCheckoutGuard,

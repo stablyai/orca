@@ -38,7 +38,11 @@ export async function readRuntimeFileContent(
     return readRuntimeFileContentAsStored(args)
   }
   const result = await readRuntimeFileContentAsStored({ ...args, pageOversizedBinary: false })
-  const markup = result.isBinary && result.content ? decodeSvgBase64(result.content) : null
+  // Why: a new, empty SVG comes back as zero image bytes, which is still editable (empty) markup.
+  const isEmptySvg =
+    result.isImage === true && result.mimeType === 'image/svg+xml' && !result.mediaUrl
+  const markup =
+    result.isBinary && (result.content || isEmptySvg) ? decodeSvgBase64(result.content) : null
   if (markup === null) {
     return result
   }

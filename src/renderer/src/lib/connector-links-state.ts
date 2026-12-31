@@ -10,7 +10,7 @@ import { connectorLinksCalls } from './bot-connector-host-calls'
 import { createConnectorHostState } from './connector-host-state'
 
 /** `off`: a cloud from before linked accounts, so there is nothing to show. */
-export type ConnectorLinksView =
+type ConnectorLinksView =
   | { status: 'loading' }
   | { status: 'off' }
   | { status: 'ready'; links: readonly ConnectorLink[] }

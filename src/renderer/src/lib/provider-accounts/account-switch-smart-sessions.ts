@@ -27,7 +27,7 @@ type SwitchHostAttention = {
   runtimeLivenessRequiredWorktreeIds: readonly string[]
 }
 
-export type LocalPaneIdleState = 'idle' | 'busy' | 'uncertain'
+type LocalPaneIdleState = 'idle' | 'busy' | 'uncertain'
 
 /** Classifies a pane from renderer-local status and draft input only (without host attention). */
 export function classifyPaneLocalIdleState(
@@ -75,9 +75,7 @@ export function isHostAttentionBusyForIdlePane(
 }
 
 /** Splits outgoing sessions into safe (verified idle & resumable) vs. held (busy, unmonitored, draft, or new chat). */
-export function partitionSafeSwitchSessions<
-  T extends AccountSwitchSessionCandidate & { reason?: string }
->(
+function partitionSafeSwitchSessions<T extends AccountSwitchSessionCandidate & { reason?: string }>(
   agent: AccountSwitchCopy['agent'],
   sessions: readonly T[],
   hostAttention?: SwitchHostAttention,

@@ -1,3 +1,4 @@
+import type { SlackNotice } from './external-conversation-reply-recovery'
 import type { AgentJournalCursor } from '#shared/agent-session/journal/agent-session-journal-identity'
 import type { AgentJournalRenderItem } from '#shared/agent-session/journal/agent-session-journal-types'
 import type { AgentPaneChange } from '../agent-hooks/observations/agent-transition-detector'
@@ -142,6 +143,7 @@ export type ConversationEventsDeps = {
   mirrorTurn?: (sessionId: string) => SlackMirrorTurn | null
   /** Whom a chat's conversation acts for, as Orca recorded it. */
   actsForOf?: (sessionId: string) => ConnectorActsFor | undefined
+  slackNotice?: SlackNotice
   replyFill?: () => ConversationReplyFill | null
   enqueueLocalTurnReply?: (
     event: Extract<ConversationEvent, { kind: 'turn-ended' }>,
@@ -149,6 +151,8 @@ export type ConversationEventsDeps = {
   ) => boolean | Promise<boolean>
   /** The message that opened the chat's running turn; null when none runs. */
   turnOpener: (sessionId: string) => AgentJournalRenderItem | null
+  /** Whether the chat's only work is a `/compact`, from its send on. */
+  runsCommand?: (sessionId: string) => boolean
   /** The turn-opening message behind an open async question, kept once its turn ends. */
   asyncQuestionOpener: (sessionId: string) => AgentJournalRenderItem | null
   turnCommand?: ConstructorParameters<typeof ConversationTurnActivity>[0]['turnCommand']
