@@ -152,7 +152,7 @@ export function NativeChatClientAskRequestCard({
       label={[`${heading} ${name}`, card.subject, state].filter(Boolean).join(' · ')}
       timestamp={timestamp}
       disclosureKey={cardId ? `bot-request:${cardId}` : undefined}
-      defaultOpen={answer !== null}
+      defaultOpen={answer !== null && reading.outcome === 'answered'}
       detailsPreview={answer?.detailsPreview}
       details={
         answer?.details ??
