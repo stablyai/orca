@@ -9,7 +9,7 @@ import { claudeRecord } from '../structured/journal/claude-structured-item-trans
 
 let detachedReads = 0
 const CHUNK_BYTES = 64 * 1024
-/** One read's budget; an outside stretch larger than this is not caught up. */
+/** One read's budget; an outside stretch larger than this is not caught up whole. */
 export const CLAUDE_TRANSCRIPT_TAIL_MAX_BYTES = 16 * 1024 * 1024
 /** A cut tail's chain is planned synchronously, so a budget full of tiny rows must not stall main. */
 const NEWEST_CHAIN_MAX_ROWS = 8_192
