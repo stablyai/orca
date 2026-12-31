@@ -326,14 +326,14 @@ export function confirmDraftRemovals(
       ) {
         continue
       }
-      dirtyScopes.delete(source)
       const replay = replayedPaneEdits.get(source)
       const ids = replay && [...replay.steps.keys()]
       replayedPaneEdits.delete(source)
+      dirtyScopes.delete(source)
       refusedScopes.delete(source)
       pruneNativeChatComposerDraftJournal(source, retired.sourceAt, ids)
-      forgetPaneDraftMove(source)
       channel?.postMessage({ scopeKey: source })
+      forgetPaneDraftMove(source)
     } else {
       released = true
     }
