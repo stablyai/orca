@@ -109,6 +109,8 @@ describe('redactLocalPaths', () => {
     expect(redactLocalPaths('~~/Users/ada/a.md~~ ~~-I/Users/ada/inc~~ ~~/notes/b.md~')).toBe(
       '~~a.md~~ ~~-Iinc~~ ~b.md~'
     )
+    expect(redactLocalPaths('~~/Users/ada~~ ~~/Users/ada/notes/~~.')).toBe('~~~~~ ~~notes~~.')
+    expect(redactLocalPaths('~\\$data\\report.txt')).toBe('report.txt')
     expect(redactLocalPaths('~:/home/ada/a.md ~$HOME/b.md ~$USER/c.md')).toBe('a.md b.md c.md')
   })
 
