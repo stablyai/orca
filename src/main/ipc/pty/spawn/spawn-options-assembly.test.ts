@@ -1,5 +1,8 @@
 import { pinClaudeResume } from './claude-kept-resume'
-import { SETUP_AGENT_SEQUENCE_STARTUP_COMMAND_ENV as sequence } from '#shared/agent-launch/startup/setup-agent-sequencing'
+import {
+  createSequencedSetupAgentCommands,
+  SETUP_AGENT_SEQUENCE_STARTUP_COMMAND_ENV as sequence
+} from '#shared/agent-launch/startup/setup-agent-sequencing'
 import { checkProfile, checkRows } from './claude-resume-profile.test-fixture'
 import { OrcaRuntimeService } from '../../../runtime/orca-runtime'
 import { prepareSavedPtyResume } from './spawn-resume'
@@ -18,7 +21,6 @@ import {
   buildAgentDraftLaunchPlan,
   buildAgentStartupPlan
 } from '#shared/agent-launch/startup/tui-agent-startup'
-import { createSequencedSetupAgentCommands } from '#shared/agent-launch/startup/setup-agent-sequencing'
 import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
 import { getDefaultSettings } from '#shared/orca-profiles/constants'
 import { CMD_EXE_COMMAND_LINE_MAX_CHARS } from '../../../providers/shell-launch/windows/shell-args'
