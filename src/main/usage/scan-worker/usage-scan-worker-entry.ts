@@ -4,6 +4,8 @@ import { scanCodexUsageFiles } from '../../codex-usage/scanner'
 import { scanOpenCodeUsageDatabases } from '../../opencode-usage/scanner'
 import { scanMuseUsageFiles } from '../../muse-usage/scanner'
 import { normalizeMuseUsagePersistedFiles } from '../../muse-usage/persisted-file-normalization'
+import { scanAntigravityUsageFiles } from '../../antigravity-usage/scanner'
+import { normalizeAntigravityUsagePersistedFiles } from '../../antigravity-usage/persisted-file-normalization'
 import { normalizeOpenCodeUsagePersistedDatabases } from '../../opencode-usage/persisted-database-normalization'
 import {
   readClaudeUsageSourceCache,
@@ -14,6 +16,7 @@ import {
 import type { CodexUsagePersistedFile } from '../../codex-usage/types'
 import type { OpenCodeUsagePersistedDatabase } from '../../opencode-usage/types'
 import type { MuseUsagePersistedFile } from '../../muse-usage/types'
+import type { AntigravityUsagePersistedFile } from '../../antigravity-usage/types'
 import type {
   UsageScanWorkerProgress,
   UsageScanWorkerRequest,
@@ -164,6 +167,29 @@ async function runScan(
       return {
         operation: 'scan',
         providerId: 'muse',
+        sessions: result.sessions,
+        dailyAggregates: result.dailyAggregates
+      }
+    }
+    case 'antigravity': {
+      const previous = await loadUsageSourceCache<AntigravityUsagePersistedFile>(
+        request.sourceCache,
+        'batched'
+      )
+      const result = await scanAntigravityUsageFiles(
+        request.worktrees,
+        normalizeAntigravityUsagePersistedFiles(previous.sources),
+        onFilesScanned,
+        { sessionSlotsDirs: request.sessionSlotsDirs }
+      )
+      if (
+        !(await canKeepUsageSourceCache(request.sourceCache.path, previous, result.processedFiles))
+      ) {
+        await persistSourceCache(request.sourceCache, result.processedFiles)
+      }
+      return {
+        operation: 'scan',
+        providerId: 'antigravity',
         sessions: result.sessions,
         dailyAggregates: result.dailyAggregates
       }
