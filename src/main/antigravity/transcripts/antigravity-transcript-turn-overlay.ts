@@ -167,6 +167,7 @@ export function recordTranscriptStep(
       turn.assistants[existing.assistantIndex] = prev?.afterSystemMessage
         ? { ...step, afterSystemMessage: true }
         : step
+      turn.contentlessFailedAttempt = undefined
       turn.finalized = undefined
     }
     return
@@ -187,6 +188,7 @@ export function recordTranscriptStep(
     })()
   addedRecordIds.set(step.recordId, { turnIndex, assistantIndex: current.assistants.length })
   current.assistants.push(current.sawSystemMessage ? { ...step, afterSystemMessage: true } : step)
+  current.contentlessFailedAttempt = undefined
   current.finalized = undefined
 }
 
