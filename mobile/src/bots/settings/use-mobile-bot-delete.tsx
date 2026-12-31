@@ -3,7 +3,7 @@ import { botDeleteText } from '#shared/bots/deletion/bot-delete-copy'
 import type { BotDeletePlan } from '#shared/bots/deletion/bot-delete-plan'
 import { UNSAVED_DRAFTS_REMOVAL_REFUSAL } from '#shared/worktree/removal/removal'
 import { failToast } from '../../components/feedback/fail-toast'
-import { ConfirmContent } from '../../components/sheets/ConfirmModal'
+import { ConfirmModal } from '../../components/sheets/ConfirmModal'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { triggerError } from '../../platform/haptics/haptics'
 import { isHostNotConnectedError } from '../../query/host-query-errors'
@@ -22,7 +22,7 @@ export function useMobileBotDelete(props: {
   showToast: (message: string, durationMs?: number) => void
   /** The page Settings shows; null is its list, the only place a question may open. */
   page: string | null
-}): { ask: () => void; question: ReactNode; cancel: (() => void) | null } {
+}): { ask: () => void; question: ReactNode } {
   const t = useMobileTranslation()
   const { bot, setSaving, page } = props
   const [deleting, setDeleting] = useState<{
@@ -84,15 +84,14 @@ export function useMobileBotDelete(props: {
     }
   }
 
-  const cancel = () => setDeleting(null)
   return {
     ask: () => props.client && void askToDelete(props.client),
-    cancel: deleting && cancel,
-    question: deleting && (
-      <ConfirmContent
+    question: (
+      <ConfirmModal
+        visible={deleting !== null}
         title={t('bots.settings.deleteTitle', 'Delete {{name}}?', { name: bot.name })}
         message={
-          deleting.plan
+          deleting?.plan
             ? botDeleteText(t, deleting.plan, botAgentLabel, deleting.again)
             : props.home.folderPath
               ? t(
@@ -108,8 +107,8 @@ export function useMobileBotDelete(props: {
         }
         confirmLabel={t('bots.settings.deleteConfirm', 'Delete bot')}
         destructive
-        onCancel={cancel}
-        onConfirm={() => props.client && void deleteBot(props.client, deleting.plan)}
+        onCancel={() => setDeleting(null)}
+        onConfirm={() => props.client && void deleteBot(props.client, deleting?.plan ?? null)}
       />
     )
   }
