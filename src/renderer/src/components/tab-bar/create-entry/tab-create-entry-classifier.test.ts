@@ -232,15 +232,15 @@ describe('tab create entry file locations', () => {
       expect(first).toMatchObject({ kind: 'existing-file', relativePath })
       expect(first).not.toHaveProperty('location')
     }
-    // `.java`, `.rs` and `.go` names also read as web addresses.
-    for (const [query, relativePath, url] of [
-      ['Main.java:12', 'src/Main.java', 'https://main.java:12/'],
-      ['main.rs:12', 'src/main.rs', 'https://main.rs:12/'],
-      ['cart.go:12', 'src/cart.go', 'https://cart.go:12/']
-    ]) {
+    // `.rs` names also read as web addresses.
+    for (const [query, relativePath, next] of [
+      ['Main.java:12', 'src/Main.java', { kind: 'search' }],
+      ['main.rs:12', 'src/main.rs', { kind: 'host-url', url: 'https://main.rs:12/' }],
+      ['cart.go:12', 'src/cart.go', { kind: 'search' }]
+    ] as const) {
       expect(optionsFor(query)).toMatchObject([
         { kind: 'existing-file', relativePath, location: { line: 12 } },
-        { kind: 'host-url', url }
+        next
       ])
     }
     expect(optionsFor('localhost:3000')).toMatchObject([
