@@ -27,7 +27,8 @@ const CSI_PATTERN = /\x1b\[[0-?]*[ -/]*[@-~]/g
 const CONTROL_PATTERN = /[\x00-\x08\x0b-\x1f\x7f]/g
 
 // URL validates candidates later; exclude terminal punctuation here.
-const URL_CANDIDATE_PATTERN = /\bhttps?:\/\/[^\s<>"'`]+/gi
+const URL_CANDIDATE_PATTERN =
+  /\bhttps?:\/\/[^\s<>"'`\u3002\u3001\uff0c\uff1b\uff1a\uff1f\uff01\u00b7\u2026\uff09\u3011\u300d\u300f\u3009\u300b]+/gi
 
 export type CacheKey = string
 type ObservedListener = { kind: 'present'; pid?: number; host?: string }
@@ -153,7 +154,12 @@ export function extractUrlCandidates(cleaned: string): URL[] {
     if (candidate.length > URL_CANDIDATE_LIMIT) {
       continue
     }
-    while (candidate.length > 0 && /[.,;:!?)\]}>'"`]/.test(candidate.slice(-1))) {
+    while (
+      candidate.length > 0 &&
+      /[.,;:!?)\]}>'"`\u3002\u3001\uff0c\uff1b\uff1a\uff1f\uff01\u00b7\u2026\uff09\u3011\u300d\u300f\u3009\u300b]/.test(
+        candidate.slice(-1)
+      )
+    ) {
       candidate = candidate.slice(0, -1)
     }
     // A trimmed ] that makes the URL valid again closed an IPv6 host such as http://[::1].

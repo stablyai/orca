@@ -5,7 +5,6 @@ import { matchesSettingsSearch } from '../search/settings-search'
 import {
   bunAotRuntimeSettingAvailable,
   getExperimentalSearchEntry,
-  macTerminalHostIdentitySettingAvailable,
   sharedCodexServersSettingAvailable,
   type OptInOnlyExperimentVisibility
 } from './experimental-search'
@@ -21,7 +20,6 @@ import { NewAgentLoaderExperimentalSetting } from './NewAgentLoaderExperimentalS
 import { UnifiedSidebarExperimentalSetting } from './UnifiedSidebarExperimentalSetting'
 import { SharedCodexServersExperimentalSetting } from './SharedCodexServersExperimentalSetting'
 import { HostExperimentalSetting } from './HostExperimentalSetting'
-import { MacTerminalHostIdentitySetting } from './MacTerminalHostIdentitySetting'
 import { ActivityCenterExperimentalSetting } from '../../activity/settings/ActivityCenterExperimentalSetting'
 import {
   LOCAL_SETTINGS_HOST_SCOPE,
@@ -67,9 +65,6 @@ export function ExperimentalPane({
   const showActivityCenter = matchesSettingsSearch(searchQuery, [
     getExperimentalSearchEntry().activityCenter
   ])
-  const showMacTerminalHostIdentity =
-    macTerminalHostIdentitySettingAvailable() &&
-    matchesSettingsSearch(searchQuery, [getExperimentalSearchEntry().macTerminalHostIdentity])
 
   return (
     <div className="space-y-10">
@@ -114,10 +109,6 @@ export function ExperimentalPane({
 
         {bunAotRuntimeSettingAvailable() ? (
           <BunAotRuntimeExperimentalSetting settings={settings} updateSettings={updateSettings} />
-        ) : null}
-
-        {showMacTerminalHostIdentity ? (
-          <MacTerminalHostIdentitySetting settings={settings} updateSettings={updateSettings} />
         ) : null}
 
         <HostExperimentalSetting
