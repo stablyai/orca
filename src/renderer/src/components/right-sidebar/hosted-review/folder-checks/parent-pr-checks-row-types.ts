@@ -7,7 +7,10 @@ import type {
 import type { GitHubRepositoryIdentity } from '#shared/github/repositories/repository-identity'
 import type { Repo } from '#shared/repository/repo-types'
 import type { Worktree } from '#shared/worktree/types'
-import type { HostedReviewInfo } from '#shared/source-control/hosted-review/hosted-review-contracts'
+import type {
+  HostedReviewForBranchReadOutcome,
+  HostedReviewInfo
+} from '#shared/source-control/hosted-review/hosted-review-contracts'
 import type { AppState } from '@/store/types'
 import { translate } from '@/i18n/i18n'
 
@@ -16,6 +19,9 @@ export type ParentPrChecksCacheEntry<T> = {
   fetchedAt: number
   headSha?: string
   linkedReviewHintKey?: string
+  branchLookupGitHubPRNumber?: number
+  stale?: boolean
+  readOutcome?: HostedReviewForBranchReadOutcome
 }
 
 export type ParentPrChecksRefreshOutcome =
