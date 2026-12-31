@@ -142,18 +142,13 @@ const unavailableMessages = new Set([
 ])
 
 export function isForwardedCoreDisconnect(message: string): boolean {
-  const prefix = `${BACKEND_RUNTIME_UNAVAILABLE_CODE}: `
-  const start = message.lastIndexOf(prefix)
-  return (
-    start !== -1 &&
-    (start === 0 || message.slice(0, start).endsWith(': Error: ')) &&
-    unavailableMessages.has(message.slice(start + prefix.length))
-  )
+  // Electron keeps only the text of an error, so the sentence is what identifies it.
+  return unavailableMessages.has(message.split(': Error: ').at(-1) ?? '')
 }
 
 export function coreIpcError(error: unknown): unknown {
   if (error instanceof Error && unavailableMessages.has(error.message)) {
-    return Object.assign(new Error(`${BACKEND_RUNTIME_UNAVAILABLE_CODE}: ${error.message}`), {
+    return Object.assign(new Error(error.message), {
       code: BACKEND_RUNTIME_UNAVAILABLE_CODE
     })
   }
