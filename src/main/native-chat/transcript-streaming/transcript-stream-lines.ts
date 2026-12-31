@@ -54,6 +54,8 @@ export async function decodeTranscriptStream(
   }
 }
 
+type OversizedLine = (head: string, prefix: (limit: number) => string) => string | undefined
+
 type TranscriptLine = { line: string; byteLength: number; terminated: boolean }
 
 /**
@@ -63,7 +65,7 @@ type TranscriptLine = { line: string; byteLength: number; terminated: boolean }
 export async function* splitTranscriptStreamLines(
   stream: AsyncIterable<Buffer | string>,
   maxRecordBytes = Infinity,
-  oversizedLine?: (head: string) => string | undefined,
+  oversizedLine?: OversizedLine,
   dropBulk?: (text: string) => string
 ): AsyncGenerator<TranscriptLine> {
   let records: TranscriptLine[] = []
@@ -111,7 +113,7 @@ export async function* readTranscriptLines(
 function createTranscriptLineFramer(
   emit: (line: string, byteLength: number, terminated: boolean) => void,
   maxRecordBytes = Infinity,
-  oversizedLine?: (head: string) => string | undefined,
+  oversizedLine?: OversizedLine,
   dropBulk?: (text: string) => string
 ): { write(chunk: Buffer | string): void; end(): void } {
   const decoder = new StringDecoder('utf8')
@@ -167,7 +169,12 @@ function createTranscriptLineFramer(
       pendingBytes -= 2
     }
     if (pendingBytes - droppedBytes > maxRecordBytes && standIn === undefined) {
-      standIn = droppedBytes ? undefined : oversizedLine?.(recordHead([...pending, segment]))
+      if (!droppedBytes && oversizedLine) {
+        const fragments = [...pending, segment]
+        standIn = oversizedLine(recordHead(fragments, 1024), (limit) =>
+          recordHead(fragments, limit)
+        )
+      }
       if (standIn !== undefined) {
         pending = []
       } else if (!dropPendingBulk()) {
@@ -220,13 +227,13 @@ function createTranscriptLineFramer(
   }
 }
 
-function recordHead(fragments: string[]): string {
+function recordHead(fragments: string[], limit: number): string {
   let head = ''
   for (const fragment of fragments) {
-    if (head.length >= 1024) {
+    if (head.length >= limit) {
       break
     }
-    head += fragment.slice(0, 1024)
+    head += fragment.slice(0, limit - head.length)
   }
   return head
 }

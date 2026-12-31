@@ -1,3 +1,4 @@
+import { MAX_COMPACTION_SUMMARY_LENGTH } from '#shared/agent-session/conversation-context/agent-session-compaction'
 import { createHash } from 'node:crypto'
 import { asRecord } from '../../../ai-vault/parsing/session-record-fields'
 import { extractString } from '#shared/text/trimmed-string'
@@ -152,12 +153,34 @@ export async function readCodexLocalHistory(input: {
 const COMPACTED_RECORD_HEAD =
   /^\{"timestamp":"[^"\\]*",(?:"ordinal":\d+,)?"type":"compacted","payload":\{/
 
-/** Codex does not bound compaction checkpoints and Orca shows none of their content. */
+// Codex writes message first. Never search replacement_history for text or decode encrypted data.
+function oversizedCheckpoint(head: string, prefix: (limit: number) => string) {
+  const header = COMPACTED_RECORD_HEAD.exec(head)?.[0]
+  if (!header) {
+    return undefined
+  }
+  const empty = header.concat('}}')
+  const field = /^\s*"message"\s*:\s*"/.exec(head.slice(header.length))
+  if (!field) {
+    return empty
+  }
+  const start = header.length + field[0].length
+  // One extra code unit signals truncation. JSON uses at most six characters per code unit.
+  const limit = MAX_COMPACTION_SUMMARY_LENGTH + 1
+  const raw = prefix(start + 6 * limit)
+  let end = start
+  for (let units = 0; units < limit && end < raw.length && raw[end] !== '"'; units++) {
+    end += raw[end] === '\\' ? (raw[end + 1] === 'u' ? 6 : 2) : 1
+  }
+  const candidate = header.concat('"message":"', raw.slice(start, end), '"}}')
+  return parseJsonObject(candidate) ? candidate : empty
+}
+
 function lines(path: string, end?: HistoryPosition) {
   return splitTranscriptStreamLines(
     readCodexRolloutBytes(path, end?.end_byte_offset),
     16 * 1024 * 1024,
-    (head) => COMPACTED_RECORD_HEAD.exec(head)?.[0].concat('}}'),
+    oversizedCheckpoint,
     dropInlineImageBytes
   )
 }

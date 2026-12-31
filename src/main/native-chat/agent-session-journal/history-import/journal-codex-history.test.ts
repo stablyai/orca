@@ -221,7 +221,15 @@ it('preserves the summary on duplicate paginated completions without carrying it
   })
   const rows = [
     records[0],
-    { type: 'compacted', payload: { message: 'Keep local dates.' } },
+    {
+      timestamp: '2026-12-10T00:00:00Z',
+      ordinal: 1,
+      type: 'compacted',
+      payload: {
+        message: 'Keep local dates.',
+        replacement_history: [{ message: 'x'.repeat(16 * 1024 * 1024) }]
+      }
+    },
     marker('t1'),
     marker('t1'),
     marker('t2')
