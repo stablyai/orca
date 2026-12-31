@@ -213,7 +213,8 @@ const ATOMS: Record<string, UiCheck> = {
   av: isTopLevelView,
   op: (v) => isFiniteNumber(v) && v >= 0 && v <= 1,
   tp: oneOf(0, 1, 2),
-  hs: (v) => v === 'all' || isHost(v)
+  hs: (v) => v === 'all' || isHost(v),
+  dg: (v) => isStr(v) && /^[0-9a-f]{64}$/.test(v)
 }
 const parseTok = (tok: string): UiCheck =>
   tok.endsWith('?')
@@ -403,7 +404,7 @@ export const MAIN_ONLY_READ_ONLY_UI_CHECKS = {
       isPosInt,
       spec(`${SNOOZE} cleared:t agent:s? provider:s?`),
       spec(
-        `${SNOOZE} cleared:u sentAt:nn agent:ne promptAt:nn? faultAt:nn? promptId:s? promptInteractionId:s? provider:s? requests:s[]?`,
+        `${SNOOZE} cleared:u sentAt:nn agent:ne promptAt:nn? faultAt:nn? promptId:dg? promptInteractionId:dg? provider:s? requests:s[]?`,
         { workerPrompts: opt(arr(spec('pane:s dispatch:s prompts:s[]?'))) }
       )
     )

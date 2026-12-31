@@ -61,9 +61,7 @@ vi.mock('../window/app-window-routing', () => ({
   sendToSenderWindow: vi.fn()
 }))
 vi.mock('../menu/app-menu-rebuild-scheduler', () => ({
-  scheduleRebuildAppMenu: () => {
-    mockState.rebuildAppMenuCalls += 1
-  }
+  scheduleRebuildAppMenu: () => void (mockState.rebuildAppMenuCalls += 1)
 }))
 vi.mock('../persistence/moving-wsl-projects/quiescence/wsl-move-window-write-hold', () => ({
   isWslMoveWindowWriteHeld: () => mockState.wslHeld
@@ -89,15 +87,36 @@ const createWindowUiStore = (): SecondaryWindowUIStore & {
   }
 }
 
+async function withBackendBridge(
+  getUI: () => PersistedUIState,
+  run: (
+    forwarded: unknown[],
+    windowUIStore: ReturnType<typeof createWindowUiStore>
+  ) => Promise<void>
+): Promise<void> {
+  const forwarded: unknown[] = []
+  const windowUIStore = createWindowUiStore()
+  const cleanup = registerBackendUiChromeBridge({
+    coreIpcForwarder: {
+      invoke: async (ch, _ev, args) => (
+        forwarded.push([ch, args]),
+        ch === 'ui:get' ? getUI() : undefined
+      )
+    },
+    nativeSettings: createDetachedNativeSettingsProjection(testState.dir),
+    windowUIStore
+  })
+  try {
+    await run(forwarded, windowUIStore)
+  } finally {
+    cleanup()
+  }
+}
+
 function loadAuthority() {
   const rt = new StoreRuntimeState({ dataFile: dataFile() })
-  return {
-    rt,
-    loaded: new LoadedStateParsingOperations(
-      rt,
-      new LoadedCohortMigrationOperations(rt)
-    ).loadFromAuthority(readPersistedStateJson())
-  }
+  const parser = new LoadedStateParsingOperations(rt, new LoadedCohortMigrationOperations(rt))
+  return { rt, loaded: parser.loadFromAuthority(readPersistedStateJson()) }
 }
 
 function seedProfileUi(uiPatch: Record<string, unknown>, rawUiExtraJson = ''): void {
@@ -154,7 +173,6 @@ describe('ui:set validation and UI load recovery (STA-6266 PR 2)', () => {
       new Map([['sidebarWidth', 300]]),
       ...['corrupt-width', 0, -10, Number.NaN, undefined].map((v) => ({ sidebarWidth: v })),
       ...[undefined, 'botTemplates', 'bogus-view'].map((v) => ({ activeView: v })),
-      { uiZoomLevel: 'huge' },
       { uiZoomLevel: Number.POSITIVE_INFINITY },
       ...[
         'not-bounds',
@@ -162,21 +180,19 @@ describe('ui:set validation and UI load recovery (STA-6266 PR 2)', () => {
         { x: 0, y: 0, width: 800, height: -5 },
         { x: Number.NaN, y: 0, width: 800, height: 600 }
       ].map((v) => ({ windowBounds: v })),
-      { usageMachine: 'ssh:box-1' },
-      { usageMachine: 'bogus' },
       { collapsedGroups: sparse },
       { hiddenWslMovedProjectKeys: sparse },
       { botItemActivityMarks: { 'h\0b\0u': { seen: Number.NaN } } },
       { trustedOrcaHooks: JSON.parse('{"constructor":{"all":{"approvedAt":1}}}') },
-      { customPets: [{ id: '', label: 'Bad' }] },
       { customPets: [{ ...VALID_PET, injectedExtra: true }] },
       ...Object.entries(
         Object(
           JSON.parse(
-            '{"browserDefaultSearchEngine":"bogus-engine","workspaceBoardOpacity":1.5,"sidebarBotsHeight":0,"sidebarThreadsPosition":3,"groupBy":"flat","sortBy":"bogus","statusBarItems":["bogus-item"],"worktreeCardProperties":["bogus-prop"],"workspaceHostScope":"bogus-host","acknowledgedAgentsByPaneKey":{"pane1":-1},"trustedOrcaHooks":{"r1":{"setup":{"contentHash":123,"approvedAt":1}}},"pendingRuntimeRepoRemovals":[{"environmentId":"","repoId":"r1","requestedAt":1}],"featureTipsSeenIds":["bogus-tip"],"featureInteractions":{"bogusInteraction":{"firstInteractedAt":1000}},"__unknownUiKey__":"SECRET_VALUE_MUST_NOT_LEAK","onboardingSettled":true,"starNagCompleted":true,"dashboardPopoutBounds":{"x":0,"y":0,"width":400,"height":400},"threadRecords":{},"featureInteractionTelemetryBuckets":{"bad":true}}'
+            '{"uiZoomLevel":"huge","usageMachine":"ssh:box-1","browserDefaultSearchEngine":"bogus-engine","workspaceBoardOpacity":1.5,"sidebarBotsHeight":0,"sidebarThreadsPosition":3,"groupBy":"flat","sortBy":"bogus","statusBarItems":["bogus-item"],"worktreeCardProperties":["bogus-prop"],"workspaceHostScope":"bogus-host","acknowledgedAgentsByPaneKey":{"pane1":-1},"trustedOrcaHooks":{"r1":{"setup":{"contentHash":123,"approvedAt":1}}},"pendingRuntimeRepoRemovals":[{"environmentId":"","repoId":"r1","requestedAt":1}],"customPets":[{"id":"","label":"Bad"}],"featureTipsSeenIds":["bogus-tip"],"featureInteractions":{"bogusInteraction":{"firstInteractedAt":1000}},"__unknownUiKey__":"SECRET_VALUE_MUST_NOT_LEAK","onboardingSettled":true,"starNagCompleted":true,"dashboardPopoutBounds":{"x":0,"y":0,"width":400,"height":400},"threadRecords":{},"featureInteractionTelemetryBuckets":{"bad":true}}'
           )
         )
       ).map(([k, v]) => ({ [k]: v })),
+      { usageMachine: 'bogus' },
       JSON.parse('{"__proto__":{"polluted":true},"constructor":{"bad":true}}'),
       { activeView: 'settings', sidebarWidth: 'corrupt-width' },
       { browserKagiSessionLink: null, sidebarWidth: -5 },
@@ -236,30 +252,19 @@ describe('ui:set validation and UI load recovery (STA-6266 PR 2)', () => {
       store.getUI().petVisible
     ]).toEqual([-1, false, 1, 0, false])
 
-    const forwarded: unknown[] = []
-    const bridgeWindowStore = createWindowUiStore()
-    const cleanup = registerBackendUiChromeBridge({
-      coreIpcForwarder: {
-        invoke: async (ch, _ev, args) => {
-          forwarded.push([ch, args])
-          return ch === 'ui:get' ? store.getUI() : undefined
-        }
-      },
-      nativeSettings: createDetachedNativeSettingsProjection(testState.dir),
-      windowUIStore: bridgeWindowStore
-    })
-    try {
-      const bridgeHandler = ipcHandlers.get('ui:set')!
-      await expect(
-        bridgeHandler(fakeEvent, { uiZoomLevel: 1, usageMachine: 'ssh:nope' })
-      ).rejects.toThrow('Invalid UI state update')
-      expect([bridgeWindowStore.records.size, forwarded]).toEqual([0, []])
-      await bridgeHandler(fakeEvent, { uiZoomLevel: 1.5, wslMovedSectionCollapsed: true })
-      expect(bridgeWindowStore.records.get('win-2')?.uiZoomLevel).toBe(1.5)
-      expect(forwarded).toContainEqual(['ui:set', [{ wslMovedSectionCollapsed: true }]])
-    } finally {
-      cleanup()
-    }
+    await withBackendBridge(
+      () => store.getUI(),
+      async (forwarded, bridgeWindowStore) => {
+        const bridgeHandler = ipcHandlers.get('ui:set')!
+        await expect(
+          bridgeHandler(fakeEvent, { uiZoomLevel: 1, usageMachine: 'ssh:nope' })
+        ).rejects.toThrow('Invalid UI state update')
+        expect([bridgeWindowStore.records.size, forwarded]).toEqual([0, []])
+        await bridgeHandler(fakeEvent, { uiZoomLevel: 1.5, wslMovedSectionCollapsed: true })
+        expect(bridgeWindowStore.records.get('win-2')?.uiZoomLevel).toBe(1.5)
+        expect(forwarded).toContainEqual(['ui:set', [{ wslMovedSectionCollapsed: true }]])
+      }
+    )
   })
 
   it('accepts valid clears, desktop-only fields, signed zoom, negative bounds, echoes of opaque future keys, and WSL hold', async () => {
@@ -290,24 +295,17 @@ describe('ui:set validation and UI load recovery (STA-6266 PR 2)', () => {
       }
     })
     const store = createStore()
-    // Echo of stored opaque futureProvider in raw UI passes validation (not stripped by getPersistedUI).
+    const echoedFormat = JSON.parse(
+      '{"template":"{pct}%","byProvider":{"claude":"{pct}","futureProvider":"{x}"}}'
+    )
+    // Echo of stored opaque futureProvider survives durable writes and repeat echoes.
     await applyMainWindowUIUpdate(store, {
-      statusBarUsageFormat: {
-        template: '{pct}%',
-        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: echoing stored opaque future provider key.
-        byProvider: { claude: '{pct}', futureProvider: '{x}' } as Record<string, string>
-      },
-      workspaceStatuses: [
-        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: echoing stored opaque status row key.
-        {
-          id: 'custom-1',
-          label: 'Blocked!',
-          color: 'rose',
-          icon: 'flag',
-          futureStatus: 'blue'
-        } as never
-      ]
+      statusBarUsageFormat: echoedFormat,
+      workspaceStatuses: JSON.parse(
+        '[{"id":"custom-1","label":"Blocked!","color":"rose","icon":"flag","futureStatus":"blue"}]'
+      )
     })
+    await applyMainWindowUIUpdate(store, { statusBarUsageFormat: echoedFormat })
     await applyMainWindowUIUpdate(store, {})
     await applyMainWindowUIUpdate(
       store,
@@ -365,7 +363,8 @@ describe('ui:set validation and UI load recovery (STA-6266 PR 2)', () => {
     await store.flushPendingOrThrowAsync()
     await closeTestStores()
 
-    const ui = createStore().getUI()
+    const reopenedStore = createStore()
+    const ui = reopenedStore.getUI()
     expect(ui).toMatchObject({
       sidebarWidth: 340,
       uiZoomLevel: -1.5,
@@ -380,11 +379,32 @@ describe('ui:set validation and UI load recovery (STA-6266 PR 2)', () => {
       Reflect.get(ui.botSidebarView!, 'futureViewOption'),
       Reflect.get(ui.taskResumeState!, 'futureResumeField'),
       Reflect.get(ui.customPets![0], 'futurePetField'),
-      Reflect.get(ui.workspaceStatuses![0], 'futureStatus')
-    ]).toEqual([false, { mode: 'grid' }, 'sprint-1', { hat: 'wizard' }, 'blue'])
+      Reflect.get(ui.workspaceStatuses![0], 'futureStatus'),
+      Reflect.get(reopenedStore.getRawUI().statusBarUsageFormat!.byProvider!, 'futureProvider'),
+      Reflect.get(ui.statusBarUsageFormat!.byProvider!, 'futureProvider')
+    ]).toEqual([false, { mode: 'grid' }, 'sprint-1', { hat: 'wizard' }, 'blue', '{x}', '{x}'])
+    await applyMainWindowUIUpdate(reopenedStore, { statusBarUsageFormat: echoedFormat })
+    await withBackendBridge(
+      () => reopenedStore.getUI(),
+      async (forwarded) => {
+        mockState.senderWindow = { windowKey: 'win-2', kind: 'workspace', webContentsId: 99 }
+        await ipcHandlers.get('ui:get')!(fakeEvent)
+        await ipcHandlers.get('ui:set')!(fakeEvent, { statusBarUsageFormat: echoedFormat })
+        expect(forwarded).toContainEqual(['ui:set', [{ statusBarUsageFormat: echoedFormat }]])
+      }
+    )
   })
 
   it('repairs corrupt loaded UI fields while salvaging valid siblings, legacy migrations, and future keys with needsSave=false on reopen', async () => {
+    const hex = 'a'.repeat(64)
+    const identOk = {
+      until: 1000,
+      revision: 3,
+      sentAt: 500,
+      agent: 'claude',
+      promptId: hex,
+      promptInteractionId: hex
+    }
     seedProfileUi(
       {
         sidebarWidth: 'corrupt-width',
@@ -417,19 +437,9 @@ describe('ui:set validation and UI load recovery (STA-6266 PR 2)', () => {
           { ...VALID_PET, futurePetMeta: { v: 2 } },
           { id: '', label: 'corrupt' }
         ],
-        botSidebarView: {
-          sortBy: 'recent',
-          hidePausedBots: true,
-          hideSleepingWorkers: false,
-          workerDisplay: {
-            projectBadge: true,
-            projectName: 'bad',
-            agentIcon: false,
-            timestamp: true,
-            status: false
-          },
-          futureSidebarViewKey: true
-        },
+        botSidebarView: JSON.parse(
+          '{"sortBy":"recent","hidePausedBots":true,"hideSleepingWorkers":false,"workerDisplay":{"projectBadge":true,"projectName":"bad","agentIcon":false,"timestamp":true,"status":false},"futureSidebarViewKey":true}'
+        ),
         statusBarUsageFormat: {
           template: '{pct}%',
           byProvider: { claude: '{pct}', codex: 123, futureProvider: '{x}' }
@@ -449,8 +459,16 @@ describe('ui:set validation and UI load recovery (STA-6266 PR 2)', () => {
         threadNotificationSnoozes: {
           bare: { until: 1000, revision: 1 },
           badCleared: { until: 1000, revision: 5, cleared: false, sentAt: 500, agent: 'claude' },
+          badPromptId: { until: 1000, revision: 6, sentAt: 500, agent: 'claude', promptId: 'bad' },
+          badInteractionId: {
+            until: 1000,
+            revision: 7,
+            sentAt: 500,
+            agent: 'claude',
+            promptInteractionId: hex.toUpperCase()
+          },
           clearedOk: { until: 1000, revision: 2, cleared: true },
-          identOk: { until: 1000, revision: 3, sentAt: 500, agent: 'claude' },
+          identOk,
           numOk: 4
         },
         workspaceStatuses: [
@@ -492,33 +510,35 @@ describe('ui:set validation and UI load recovery (STA-6266 PR 2)', () => {
       },
       threadRecords: {
         t1: { workspace: 'w1', agent: 'claude', pane: 'p1', last: { title: 'hi', at: 1000 } }
-      },
-      threadNotificationSnoozes: {
-        clearedOk: { until: 1000, revision: 2, cleared: true },
-        identOk: { until: 1000, revision: 3, sentAt: 500, agent: 'claude' },
-        numOk: 4
       }
     })
-    expect([ui1.browserDefaultSearchEngine, ui1.windowBounds, ui1.usageMachine]).toEqual([
-      undefined,
-      undefined,
-      undefined
-    ])
-    expect(
+    expect(ui1.threadNotificationSnoozes).toEqual({
+      clearedOk: { until: 1000, revision: 2, cleared: true },
+      identOk,
+      numOk: 4
+    })
+    const futureTop = Reflect.get(ui1, 'futureTopLevelUiPref')
+    expect([
+      ui1.browserDefaultSearchEngine,
+      ui1.windowBounds,
+      ui1.usageMachine,
       ['groupByHost', 'featureInteractionTelemetryBuckets', '__proto__', 'constructor'].some((k) =>
         Object.hasOwn(ui1, k)
-      )
-    ).toBe(false)
-    expect(Object.hasOwn(ui1.gitGraphFiltersByWorktree!, 'constructor')).toBe(false)
-    const futureTop = Reflect.get(ui1, 'futureTopLevelUiPref')
-    expect(futureTop).toEqual({ ok: 1 })
-    expect([
+      ),
+      Object.hasOwn(ui1.gitGraphFiltersByWorktree!, 'constructor'),
+      futureTop,
       Object.hasOwn(Object(futureTop), 'constructor'),
       Reflect.get(ui1.botSidebarView!, 'futureSidebarViewKey'),
       Reflect.get(ui1.workspaceStatuses![0], 'futureStatus'),
       ui1.botSidebarView?.workerDisplay,
       ui1.taskResumeState?.githubProjectHiddenFieldIdsByView
     ]).toEqual([
+      undefined,
+      undefined,
+      undefined,
+      false,
+      false,
+      { ok: 1 },
       false,
       true,
       'blue',
@@ -532,13 +552,13 @@ describe('ui:set validation and UI load recovery (STA-6266 PR 2)', () => {
     await closeTestStores()
 
     const second = loadAuthority()
-    expect(second.rt.load.needsSave).toBe(false)
     expect([
+      second.rt.load.needsSave,
       Reflect.get(second.loaded.ui, 'futureTopLevelUiPref'),
       Reflect.get(second.loaded.ui.botSidebarView!, 'futureSidebarViewKey'),
       Reflect.get(second.loaded.ui.customPets![0], 'futurePetMeta'),
       Reflect.get(second.loaded.ui.workspaceStatuses![0], 'futureStatus')
-    ]).toEqual([{ ok: 1 }, true, { v: 2 }, 'blue'])
+    ]).toEqual([false, { ok: 1 }, true, { v: 2 }, 'blue'])
 
     // Recovered profile accepts subsequent valid writes cleanly.
     const recovered = createStore()
@@ -575,9 +595,7 @@ describe('ui:set validation and UI load recovery (STA-6266 PR 2)', () => {
       defaults.onboarding,
       false,
       false,
-      () => {
-        needsSave = true
-      }
+      () => void (needsSave = true)
     )
     expect([needsSave, loadMap.visits()]).toEqual([false, 100])
 
