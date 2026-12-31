@@ -6,10 +6,14 @@ import {
 } from '../../../quick-open/quick-open-path-search'
 
 // `/` is the composer's trigger for every agent. A draft-leading slash is the one
-// that can dispatch; elsewhere the token starts after whitespace and its query
-// allows native `skill:` namespaces while ordinary file paths stay prose.
+// that can dispatch. Mid-prompt, `/` opens after whitespace or the same Han, kana,
+// hangul, and CJK punctuation that open `@`. The query allows native `skill:`
+// namespaces; a letter, digit, or `/` before the slash stays a path or URL.
 export const LEADING_SLASH_TRIGGER = /^\/(\S*)$/
-export const MID_PROMPT_SLASH_TRIGGER = /\s\/(skill:\S*|[^\s/]*)$/
+// CJK punctuation is escaped because the server bundle allows only ASCII in a regex.
+// The class matches MENTION_TRIGGER in native-chat-composer-autocomplete.ts.
+export const MID_PROMPT_SLASH_TRIGGER =
+  /[\s\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}\u30fc\uff0c\u3002\uff01\uff1f\u3001\uff1a\uff1b\uff08\uff09\u3010\u3011\u300a\u300b\u300c\u300d\u300e\u300f\u201c\u201d\u2018\u2019\u2026\u2014]\/(skill:\S*|[^\s/]*)$/u
 // An agent whose skills carry their own sigil (Codex `$`) also opens its skills alone on it.
 const SKILL_SIGIL_TRIGGER = /(?:^|\s)\$(\S*)$/
 const COMMON_ENV_VARS = new Set(
