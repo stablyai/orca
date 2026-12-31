@@ -163,10 +163,7 @@ export async function repeatEditsLanded({
   history
 }: RepeatEditCheck): Promise<boolean> {
   // --diff-merges=remerge also replays each branch-only merge.
-  const budget = MAX_REPEAT_MERGES - mergeCount
-  if (budget < 0) {
-    return false
-  }
+  const budget = Math.max(0, MAX_REPEAT_MERGES - mergeCount)
   const commits =
     history && mergeCount === 0
       ? history.commits
@@ -186,32 +183,67 @@ export async function repeatEditsLanded({
     // Compare each result with the same clean, unchanged tree, in one Git process.
     const proofs = new Set(edits.flat())
     const choices = proofs.size <= budget ? proofs : new Set(edits.map(([tip]) => tip))
+    const args = [
+      ...(await readTextMergeDriverArgs(runGit)),
+      'merge-tree',
+      '--write-tree',
+      '--stdin',
+      '--no-messages'
+    ]
+    const mergedTreeFrom = (stdout: string): string | null => {
+      const firstLine = stdout.split(/\r?\n/, 1)[0].trim()
+      return /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/.test(firstLine) ? firstLine : null
+    }
+    const targetTree = mergedTreeFrom((await runGit(['rev-parse', `${targetOid}^{tree}`])).stdout)
+    if (!targetTree) {
+      return false
+    }
+    const readChoiceTree = async (merge: string): Promise<string | null> => {
+      try {
+        return mergedTreeFrom(
+          (await runGit(args, { stdin: `${merge}\n`, discardWrittenObjects: true })).stdout
+        )
+      } catch {
+        return null
+      }
+    }
     const merges = [`${targetOid} -- ${targetOid} ${targetOid}`, ...choices]
-    const stdout = await capabilities.runWithFallback<string | null>(
-      'merge-tree-stdin-base',
-      async () => {
-        const args = [
-          ...(await readTextMergeDriverArgs(runGit)),
-          'merge-tree',
-          '--write-tree',
-          '--stdin',
-          '--no-messages'
-        ]
-        const stdin = `${merges.join('\n')}\n`
-        return (await runGit(args, { stdin, discardWrittenObjects: true })).stdout
-      },
-      () => Promise.resolve(null),
-      (error) => /malformed input line|unknown option .{0,3}stdin/i.test(getGitErrorText(error))
-    )
-    if (!stdout || stdout.length > MAX_PROOF_CHARS) {
-      return false
+    try {
+      const stdout = await capabilities.runWithFallback<string | null>(
+        'merge-tree-stdin-base',
+        async () =>
+          (await runGit(args, { stdin: `${merges.join('\n')}\n`, discardWrittenObjects: true }))
+            .stdout,
+        () => Promise.resolve(null),
+        (error) => /malformed input line|unknown option .{0,3}stdin/i.test(getGitErrorText(error))
+      )
+      if (stdout && stdout.length <= MAX_PROOF_CHARS) {
+        const results = stdout.split(/(?<=\0\0)/)
+        if (results.length === merges.length && results[0]?.startsWith('1')) {
+          const printed = new Map(merges.map((merge, at) => [merge, results[at]]))
+          return edits.every((choices) => choices.some((merge) => printed.get(merge) === results[0]))
+        }
+      }
+    } catch {
+      // A conflicted replay exits non-zero without stdout on some Git versions.
     }
-    const results = stdout.split(/(?<=\0\0)/)
-    if (results.length !== merges.length || !results[0]?.startsWith('1')) {
-      return false
+    const cache = new Map<string, string | null>()
+    for (const choices of edits) {
+      let matched = false
+      for (const merge of choices) {
+        if (!cache.has(merge)) {
+          cache.set(merge, await readChoiceTree(merge))
+        }
+        if (cache.get(merge) === targetTree) {
+          matched = true
+          break
+        }
+      }
+      if (!matched) {
+        return false
+      }
     }
-    const printed = new Map(merges.map((merge, at) => [merge, results[at]]))
-    return edits.every((choices) => choices.some((merge) => printed.get(merge) === results[0]))
+    return true
   } catch {
     return false
   }

@@ -557,4 +557,70 @@ describe('branch cleanup with real Git', () => {
     ).resolves.toBe(true)
     expect(injectedReplace).toBe(true)
   })
+
+  it('deletes a squash-merged branch with more than twelve merges of the target', async () => {
+    const sixty = Array.from({ length: 60 }, (_, index) => `line ${index}`)
+    const editLine = (index: number, value: string) =>
+      sixty.map((line, at) => (at === index ? value : line))
+    await commitLines(sixty, 'base lines')
+    await git(remote, ['checkout', '-qb', 'feature'])
+    await commitFile('feature.txt', 'work', 'feature work')
+    for (let index = 0; index < 13; index += 1) {
+      await git(remote, ['checkout', '-q', 'main'])
+      await commitLines(editLine(index, `main-${index}`), `main edit ${index}`)
+      await git(remote, ['checkout', '-q', 'feature'])
+      await git(remote, ['merge', '-q', '--no-edit', 'main'])
+    }
+    await git(remote, ['checkout', '-q', 'main'])
+    await git(remote, ['merge', '-q', '--squash', 'feature'])
+    await git(remote, ['commit', '-qm', 'feature (squash)'])
+
+    await expect(
+      branchHasNoUnmergedChangesOnAnyTarget(
+        runGit,
+        'feature',
+        ['refs/heads/main'],
+        new GitCapabilityCache()
+      )
+    ).resolves.toBe(true)
+  })
+
+
+
+  it('deletes a squash-merged branch with a hand-resolved target merge', async () => {
+    const { stdout: version } = await execFileAsync('git', ['--version'])
+    const [, major = '0', minor = '0'] = /(\d+)\.(\d+)/.exec(version) ?? []
+    if (Number(major) < 2 || (Number(major) === 2 && Number(minor) < 40)) {
+      return
+    }
+    const sixty = Array.from({ length: 60 }, (_, index) => `line ${index}`)
+    const editLines = (changes: Record<number, string>) =>
+      sixty.map((line, at) => changes[at] ?? line)
+    await commitLines(sixty, 'base lines')
+    await git(remote, ['checkout', '-qb', 'feature'])
+    await commitLines(editLines({ 5: 'branch' }), 'feature work')
+    await git(remote, ['checkout', '-q', 'main'])
+    await commitLines(editLines({ 5: 'main', 40: 'main v1' }), 'main edits lines 5 and 40')
+    await git(remote, ['checkout', '-q', 'feature'])
+    await expect(git(remote, ['merge', '-q', '--no-edit', 'main'])).rejects.toThrow()
+    await commitLines(
+      editLines({ 5: 'main and branch', 40: 'main v1' }),
+      'Merge main (line 5 resolved by hand)'
+    )
+    await git(remote, ['checkout', '-q', 'main'])
+    await git(remote, ['merge', '-q', '--squash', 'feature'])
+    await git(remote, ['commit', '-qm', 'feature (squash)'])
+    await commitLines(
+      editLines({ 5: 'main and branch', 40: 'main v2' }),
+      'main edits line 40 again'
+    )
+    await expect(
+      branchHasNoUnmergedChangesOnAnyTarget(
+        runGit,
+        'feature',
+        ['refs/heads/main'],
+        new GitCapabilityCache()
+      )
+    ).resolves.toBe(true)
+  })
 })
