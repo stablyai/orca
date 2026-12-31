@@ -19,7 +19,7 @@ function readStripMetrics(strip: HTMLElement): {
   }
 }
 
-function getSlots(strip: HTMLElement): HTMLElement[] {
+export function getSlots(strip: HTMLElement): HTMLElement[] {
   return Array.from(strip.querySelectorAll<HTMLElement>(`:scope > ${SLOT_SELECTOR}`))
 }
 
