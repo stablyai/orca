@@ -16,6 +16,20 @@ export function supportsBunAotOrder(bunExecutable, cwd) {
   return major > 1 || (major === 1 && minor >= 5)
 }
 
+/** A recording runs about 5,000; one from load checks alone had fewer than 4,000. */
+const MIN_DESKTOP_ORDER_FUNCTIONS = 4_000
+
+/** Bun ignores a list it can't read, so without this a damaged one costs memory in silence. */
+export function assertUsableDesktopOrder(filePath) {
+  const list = readFileSync(filePath, 'utf8')
+  const functions = list.match(/^F \d+ \d+ [a-z]\d+ - \d+:\d+\r?$/gm)?.length ?? 0
+  if (!/^aot-order v1\r?\n/.test(list) || functions < MIN_DESKTOP_ORDER_FUNCTIONS) {
+    throw new Error(
+      `${filePath} is damaged or incomplete (${functions} functions, expected ${MIN_DESKTOP_ORDER_FUNCTIONS} or more).`
+    )
+  }
+}
+
 function isPortableOrderPath(value) {
   return (
     value.length > 0 &&
