@@ -109,11 +109,9 @@ export class DispatchBriefStore extends OrchestrationStore {
     if (isOnePerson([...this.workersActedFor(dispatchId), ...writers])) {
       return
     }
-    this.orchestration.withoutWorkerStatusNotice(() => {
-      this.db
-        .prepare('UPDATE dispatch_contexts SET creator_answer_delivery_id = NULL WHERE id = ?')
-        .run(dispatchId)
-    })
+    this.orchestration.withoutWorkerStatusNotice(() =>
+      this.updateDispatch(dispatchId, 'creator_answer_delivery_id', null)
+    )
   }
 
   /** Whom these Dispatches act for, together; no stamp is the owner's. */
@@ -153,10 +151,14 @@ export class DispatchBriefStore extends OrchestrationStore {
     return row?.value ?? null
   }
 
-  private updateDispatch(id: string, column: 'brief_context' | 'acts_for', value: unknown): void {
+  private updateDispatch(
+    id: string,
+    column: 'brief_context' | 'acts_for' | 'creator_answer_delivery_id',
+    value: object | null
+  ): void {
     this.db
       .prepare(`UPDATE dispatch_contexts SET ${column} = ? WHERE id = ?`)
-      .run(JSON.stringify(value), id)
+      .run(value && JSON.stringify(value), id)
   }
 
   recordDispatchBriefFetched(dispatchId: string, at?: string): string {
