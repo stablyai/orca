@@ -143,13 +143,14 @@ export function useViewerPresence(
       fill: 'both'
     })
     const end = () => {
-      animation.onfinish = null
+      animation.onfinish = animation.oncancel = null
       animation.cancel()
       from.node.style.visibility = ''
       zoom.current = null
     }
     zoom.current = { animation, end }
-    animation.onfinish = onDone ?? end
+    // A step to another picture cancels it, and a close must complete all the same.
+    animation.onfinish = animation.oncancel = onDone ?? end
     return true
   }
 
