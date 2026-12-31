@@ -33137,12 +33137,12 @@
       "hideOlder": "Eski kayıtları gizle",
       "noMessages": "Henüz mesaj yok",
       "searchPerson": "{{name}} adlı kişinin sohbetlerinde ara",
-      "searchOwn": "Sohbetlerinde ara",
+      "searchOwn": "Sohbetlerinizde ara",
       "noneFromPerson": "{{name}} adlı kişiden sohbet yok.",
-      "noneFromYou": "Senden sohbet yok.",
+      "noneFromYou": "Sizden sohbet yok.",
       "filter": {
         "label": "Kişiye göre filtrele",
-        "you": "Sen",
+        "you": "Siz",
         "everyone": "Herkes"
       },
       "kindConnector": "{{source}} sohbeti",
