@@ -66,8 +66,9 @@ export function registerWorktreeForgetHandlers(
     'worktrees:forgetLocal',
     async (
       _event,
-      args: Pick<RemoveWorktreeArgs, 'worktreeId' | 'hostId' | 'snapshotPruneBatchId'>
+      request: Pick<RemoveWorktreeArgs, 'worktreeId' | 'hostId' | 'snapshotPruneBatchId'>
     ): Promise<RemoveWorktreeResult> => {
+      const args = await settleTerminalServiceForRemoval(context, request)
       const { repoId } = parseWorktreeId(args.worktreeId)
       const repoOwner = resolveWorktreeRemovalRepoOwner(store, repoId, args.hostId)
       if (!args.hostId && repoOwner.kind === 'ambiguous') {
@@ -117,7 +118,6 @@ export function registerWorktreeForgetHandlers(
           repo,
           args.hostId
         )
-        await settleTerminalServiceForRemoval(context, args.worktreeId, ownerHostId)
         const ownerHost = parseExecutionHostId(ownerHostId)
         const externalHost = ownerHost?.kind === 'ssh' || ownerHost?.kind === 'runtime'
         // Off-host teardown must never include same-ID local inventory.
