@@ -51,13 +51,25 @@ export function useLauncherPlace(args: {
   catalog: ReturnType<typeof useLauncherRows>
   lastVisit: LastVisitedWorktreeOnHost | null
   hasSource: boolean
+  /** Where the unsent text was to start, as `shown` gave it. */
+  saved: string
+  setSaved: (place: string) => void
 }) {
-  const { places, projectKey, picked, setPicked, enabled, repoServer } = args.catalog
-  const { hasSource, lastVisit: visited } = args
+  const { rows, places, projectKey, picked, setPicked, enabled, repoServer } = args.catalog
+  const { hasSource, lastVisit: visited, saved, setSaved } = args
   // Pin the exact visit once. Activity or removal must never redirect the task to a different row.
   useLayoutEffect(() => {
     if (hasSource && picked) {
       setPicked(null)
+      setSaved('')
+    } else if (
+      !picked &&
+      enabled &&
+      !hasSource &&
+      projectKey &&
+      saved.startsWith(`${projectKey}\n`)
+    ) {
+      setPicked({ projectKey, worktreeId: saved.slice(projectKey.length + 1) })
     } else if (
       !picked &&
       enabled &&
@@ -68,19 +80,37 @@ export function useLauncherPlace(args: {
     ) {
       setPicked({ projectKey, worktreeId: visited.worktreeId })
     }
-  }, [enabled, hasSource, picked, places, projectKey, repoServer, setPicked, visited])
+  }, [
+    enabled,
+    hasSource,
+    picked,
+    places,
+    projectKey,
+    repoServer,
+    saved,
+    setPicked,
+    setSaved,
+    visited
+  ])
   const target =
     enabled && !hasSource && picked && (!projectKey || picked.projectKey === projectKey)
       ? picked
       : null
   const place = target ? (places.find((row) => row.worktreeId === target.worktreeId) ?? null) : null
+  const missing = target !== null && !place
   return {
     places,
+    /** To save with the text; empty for a new workspace. */
+    shown: target ? `${target.projectKey}\n${target.worktreeId}` : '',
     /** Null starts a new workspace. */
     place,
     /** The picked workspace went away: the form says so instead of quietly making a new one. */
-    missing: target !== null && !place,
-    choose: (worktreeId: string | null) =>
+    missing,
+    /** Its computer hasn't listed any workspaces yet, so it may still be there. */
+    loading: missing && rows.length === 0,
+    choose: (worktreeId: string | null) => {
       setPicked(worktreeId === null ? null : { projectKey, worktreeId })
+      setSaved(worktreeId === null ? '' : `${projectKey}\n${worktreeId}`)
+    }
   }
 }
