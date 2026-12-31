@@ -16,6 +16,12 @@ const askUserQuestionSchema = lazyZodSchema(() =>
   })
 )
 
+const toolMetaSchema = lazyZodSchema(() =>
+  z.looseObject({
+    _meta: z.looseObject({ 'cognition.ai/inferenceToolName': z.string().min(1) })
+  })
+)
+
 // Only ask_user_question gets a card: /cloud-setup forms may ask for secrets that the transcript keeps.
 function askUserQuestionPresentation(params: unknown): AcpRequestPresentation {
   const parsed = askUserQuestionSchema.safeParse(params)
@@ -35,6 +41,9 @@ export const DEVIN_ACP_DIALECT: AcpDialect = {
   probesModelEfforts: 'on-demand',
   // Devin's ask_user_question rides standard ACP elicitation; without the form cap it asks in text.
   clientCapabilities: { elicitation: { form: {} } },
+  // Titles describe the action (`Read file`, `Ran python`); metadata names the tool.
+  toolName: (update) =>
+    toolMetaSchema.safeParse(update).data?._meta['cognition.ai/inferenceToolName'],
   request: (method, params) =>
     method === ACP_FORM_ELICITATION_METHOD && !isAcpUrlElicitation(params)
       ? askUserQuestionPresentation(params)
