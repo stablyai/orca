@@ -84,7 +84,7 @@ type Chat = {
   journal?: unknown
   queued?: unknown
   publish?: (hint: unknown) => void
-  afterSnapshot?: () => void
+  afterSnapshot?: () => void | Promise<void>
   afterQueued?: () => void
   failureDetail?: string | Error
   refusedContinue?: boolean
@@ -98,7 +98,7 @@ function observeAfterRestart(chat: Chat, sentByRun: boolean) {
       automationRun: async (_sessionId: string, messageId: string, inputIds: readonly string[]) => {
         chat.reads = (chat.reads ?? 0) + 1
         const { snapshot } = chat
-        chat.afterSnapshot?.()
+        await chat.afterSnapshot?.()
         const asked = snapshot.submissions.some(({ clientMessageId: id }) =>
           [messageId, ...inputIds].includes(id)
         )
@@ -269,4 +269,30 @@ it('keeps the real turn failure when a linked Continue never started after resta
   expect(result.status).toBe('dispatch_failed')
   expect(result.error).toMatch(/usage limit/i)
   expect(result.error).not.toMatch(/again|never received/i)
+})
+
+it('settles a finished chat with its true result when Orca restarts past the 6-hour limit', async () => {
+  vi.setSystemTime(NOW + 7 * 60 * 60 * 1000)
+  const chat: Chat = {
+    snapshot: chatWith(derivedId, 'success'),
+    working: false,
+    // A real journal read takes longer than the 1 ms overdue timer.
+    afterSnapshot: () => new Promise((resolve) => setTimeout(resolve, 25))
+  }
+  const result = await observeAfterRestart(chat, true)
+  expect(result.status).toBe('completed')
+  expect(result.error).toBeNull()
+  expect(result.outputSnapshot?.content.trim()).toBe('Report sent.')
+})
+
+it('still times out a chat that is still running when Orca restarts past the 6-hour limit', async () => {
+  vi.setSystemTime(NOW + 7 * 60 * 60 * 1000)
+  const chat: Chat = {
+    snapshot: stillRunning(chatWith(derivedId, 'success')),
+    working: true
+  }
+  const result = await observeAfterRestart(chat, true)
+  expect(chat.reads).toBeGreaterThanOrEqual(1)
+  expect(result.status).toBe('dispatch_failed')
+  expect(result.errorCode).toBe('agentNoResultWithin6h')
 })
