@@ -95,6 +95,33 @@ export function deleteQuestionText(
 /** Bots being asked about or deleted, so a second click asks nothing. */
 const underWay = new Set<string>()
 
+async function askAndDelete(
+  bot: Bot,
+  t: ReturnType<typeof useTranslate>,
+  confirm: ReturnType<typeof useConfirmationDialog>,
+  stillShown?: () => boolean
+): Promise<boolean> {
+  let asked = await readBotToDelete(bot)
+  while (asked && stillShown?.() !== false) {
+    const confirmed = await confirm({
+      title: t('bots.row.deleteTitle', 'Delete {{name}}?', { name: bot.name }),
+      description: deleteQuestionText(t, asked),
+      confirmLabel: t('bots.row.deleteConfirm', 'Delete bot'),
+      confirmVariant: 'destructive',
+      ignoresOpeningGesture: 'buttons'
+    })
+    if (!confirmed) {
+      return false
+    }
+    const { deleted, changed } = await deleteConfirmedBot(asked)
+    if (!changed) {
+      return deleted
+    }
+    asked = { bot, plan: changed, again: true }
+  }
+  return false
+}
+
 /** Asks, then deletes; resolves true once the bot is gone. `stillShown`: false drops a late question. */
 export function useDeleteBot(bot: Bot, stillShown?: () => boolean): () => Promise<boolean> {
   const t = useTranslate()
@@ -105,28 +132,6 @@ export function useDeleteBot(bot: Bot, stillShown?: () => boolean): () => Promis
       return false
     }
     underWay.add(key)
-    try {
-      let asked = await readBotToDelete(bot)
-      while (asked && stillShown?.() !== false) {
-        const confirmed = await confirm({
-          title: t('bots.row.deleteTitle', 'Delete {{name}}?', { name: bot.name }),
-          description: deleteQuestionText(t, asked),
-          confirmLabel: t('bots.row.deleteConfirm', 'Delete bot'),
-          confirmVariant: 'destructive',
-          ignoresOpeningGesture: 'buttons'
-        })
-        if (!confirmed) {
-          return false
-        }
-        const { deleted, changed } = await deleteConfirmedBot(asked)
-        if (!changed) {
-          return deleted
-        }
-        asked = { bot, plan: changed, again: true }
-      }
-      return false
-    } finally {
-      underWay.delete(key)
-    }
+    return askAndDelete(bot, t, confirm, stillShown).finally(() => underWay.delete(key))
   }
 }
