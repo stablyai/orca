@@ -99,7 +99,10 @@ export function buildPosixAgentHookPostCommand(
   const decisionLine = options.decisionHeaderVar
     ? `-H "X-Orca-Hook-Decision: \${${options.decisionHeaderVar}:-}" \\`
     : null
-  const url = `"http://127.0.0.1:\${ORCA_AGENT_HOOK_PORT}/hook/${source}"`
+  const url =
+    source === 'claude'
+      ? `"http://127.0.0.1:\${ORCA_AGENT_HOOK_PORT}\${ORCA_CUSTOM_HOOK_PATH:-/hook/${source}}"`
+      : `"http://127.0.0.1:\${ORCA_AGENT_HOOK_PORT}/hook/${source}"`
   const packMetadata = options.cachedMetadata
     ? ['  orca_hook_pack_metadata && {']
     : [`  orca_hook_metadata=$(${PACK_HOOK_METADATA}) &&`, '  [ -n "$orca_hook_metadata" ] && {']

@@ -269,7 +269,8 @@ async function loadLinuxProcessMetadata(pid: number): Promise<ProcessMetadata> {
   ])
   return {
     processName: comm?.trim() || undefined,
-    commandLine: cmdline?.split('\u0000').join(' ').trim() || undefined,
+    // NULs between arguments stay: a space inside one is part of its path.
+    commandLine: cmdline?.split('\0').filter(Boolean).join('\0').trim() || undefined,
     cwd
   }
 }

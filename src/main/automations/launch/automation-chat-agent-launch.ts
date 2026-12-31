@@ -1,13 +1,14 @@
-import { automationCanonicalLaunchSetup } from '../../../shared/automations/launch/automation-canonical-launch-setup'
+import { automationCanonicalLaunchSetup } from '#shared/automations/launch/automation-canonical-launch-setup'
 import {
   automationArgumentChoices,
   automationLaunchInputs
-} from '../../../shared/automations/launch/automation-launch-choices'
-import type { Automation } from '../../../shared/automations/automation-definition'
-import type { AutomationRun } from '../../../shared/automations/history/automation-run'
+} from '#shared/automations/launch/automation-launch-choices'
+import type { Automation } from '#shared/automations/automation-definition'
+import type { AutomationRun } from '#shared/automations/history/automation-run'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { launchAgentOnHost } from '../../runtime/rpc/methods/agent-launch/agent-launch'
 import { reuseAutomationChat } from './automation-chat-session-reuse'
+import { resolveLocalExistingWorkspace } from './automation-existing-workspace'
 import { AutomationLaunchWithdrawnError, type AutomationLaunchGate } from './automation-launch-gate'
 import { buildHeadlessAutomationWorkspaceNaming } from './automation-workspace-create'
 import type { AutomationRepoRunTarget } from '../ownership/run-target-resolution'
@@ -19,24 +20,25 @@ import {
 } from './automation-agent-run-result'
 import { automationRunOperationId, AUTOMATION_AGENT_CALLER } from './automation-run-operation'
 import { createAutomationDispatchToken } from '../ownership/dispatch-tokens'
-import { tuiAgentDisplayName } from '../../../shared/agent-launch/catalog/tui-agent-display-names'
-import type { TuiAgent } from '../../../shared/agent-launch/catalog/tui-agent'
+import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
+import { tuiAgentDisplayName } from '#shared/agent-launch/catalog/tui-agent-display-names'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 import {
   accessRank,
   isAgentChatPermissionMode
-} from '../../../shared/agent-launch/permissions/agent-chat-permission-values'
+} from '#shared/agent-launch/permissions/agent-chat-permission-values'
 import {
   agentArgsSetPermission,
   PERMISSION_LAUNCH_GRAMMARS
-} from '../../../shared/agent-launch/permissions/agent-permission-args'
-import { tokenizeStartupCommand } from '../../../shared/agent-launch/startup/tui-agent-startup-shell'
-import type { AgentLaunchProfileSettings } from '../../../shared/agent-launch/choices/tui-agent-launch-defaults'
-import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
-import { allowedAgentPermission } from '../../../shared/agent-launch/permissions/agent-full-access-policy'
+} from '#shared/agent-launch/permissions/agent-permission-args'
+import { tokenizeStartupCommand } from '#shared/agent-launch/startup/tui-agent-startup-shell'
+import type { AgentLaunchProfileSettings } from '#shared/agent-launch/choices/tui-agent-launch-defaults'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
+import { allowedAgentPermission } from '#shared/agent-launch/permissions/agent-full-access-policy'
 import {
   resolveAgentPermission,
   type AgentPermissionChoice
-} from '../../../shared/agent-launch/permissions/tui-agent-permission-choice'
+} from '#shared/agent-launch/permissions/tui-agent-permission-choice'
 
 export type AutomationChatAgentLaunch = AutomationLaunch & {
   terminalHandle: string | null
@@ -54,6 +56,9 @@ export async function launchAutomationChatAgent(
   runtime: OrcaRuntimeService,
   request: AutomationChatLaunchRequest
 ): Promise<AutomationChatAgentLaunch> {
+  if (request.automation.workspaceMode === 'existing') {
+    await resolveLocalExistingWorkspace(runtime, request.automation, request.target)
+  }
   try {
     const accepted = await launchChat(runtime, request)
     // Display lookups after this never fail a run whose prompt the agent took.
@@ -108,6 +113,10 @@ async function launchChat(
   request: AutomationChatLaunchRequest
 ): Promise<AutomationChatAgentLaunch> {
   const { automation, run, target, gate } = request
+  if (!isTuiAgent(automation.agentId)) {
+    throw new Error(`Unsupported automation agent "${automation.agentId}".`)
+  }
+  const agent = automation.agentId
   let published: AutomationChatAgentLaunch | undefined
   if (automation.reuseSession && automation.workspaceId) {
     const reused = await reuseAutomationChat(runtime, request)
@@ -116,13 +125,13 @@ async function launchChat(
     }
   }
   const setup = automationCanonicalLaunchSetup(automation)
-  const views = automationLaunchInputs(automation.agentId, setup)
+  const views = automationLaunchInputs(agent, setup)
   const operationId = automationRunOperationId(run, 'fresh-launch')
   gate.check()
   try {
     const result = await launchAgentOnHost(
       {
-        agent: automation.agentId,
+        agent,
         operationId,
         surface: 'chat',
         ...(views.chatSessionOptions !== undefined

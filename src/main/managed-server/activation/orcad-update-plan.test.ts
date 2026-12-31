@@ -3,7 +3,7 @@ import {
   orcadUpdateConsent,
   readOrcadUpdateConsent
 } from '#shared/remote-runtime/orcad-lifecycle/orcad-managed-runtime'
-import { managedOrcadUpdateForce } from '../lifecycle/orcad-managed-update-decision'
+import { managedOrcadUpdateForce } from '../lifecycle/updates/orcad-managed-update-decision'
 import type { OrcadTerminalCensus } from '#shared/remote-runtime/orcad-lifecycle/orcad-terminal-census'
 import { emptyOrcadActivationRecord } from './orcad-activation-record'
 import {

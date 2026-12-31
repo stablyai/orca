@@ -89,22 +89,37 @@ export class RuntimeHostedReviewCommands {
     return readRuntimeRepoIdentity('upstream', repo, this.deps, readOptions)
   }
 
-  async getRepoPRForBranch(
-    repoSelector: string,
-    branch: string,
-    linkedPRNumber?: number | null,
-    fallbackPRNumber?: number | null,
-    acceptMergedFallbackPR?: boolean,
-    currentHeadOid?: string | null,
-    reason?: GitHubPRRefreshReason,
-    userRefresh?: boolean,
-    clientKind?: DeviceScope,
-    signal?: AbortSignal,
+  async getRepoPRForBranch({
+    repoSelector,
+    branch,
+    linkedPRNumber,
+    fallbackPRNumber,
+    acceptMergedFallbackPR,
+    currentHeadOid,
+    reason,
+    userRefresh,
+    clientKind,
+    signal,
     acceptRevalidationOnly = false,
     selected = false,
-    linkedPRUrl?: string,
+    linkedPRUrl,
     wakeWslDistro = false
-  ): Promise<PRSnapshotReply> {
+  }: {
+    repoSelector: string
+    branch: string
+    linkedPRNumber?: number | null
+    fallbackPRNumber?: number | null
+    acceptMergedFallbackPR?: boolean
+    currentHeadOid?: string | null
+    reason?: GitHubPRRefreshReason
+    userRefresh?: boolean
+    clientKind?: DeviceScope
+    signal?: AbortSignal
+    acceptRevalidationOnly?: boolean
+    selected?: boolean
+    linkedPRUrl?: string
+    wakeWslDistro?: boolean
+  }): Promise<PRSnapshotReply> {
     const deadline = Date.now() + HOSTED_PR_COMPLETION_WAIT_MS
     const repo = await this.deps.resolveRepo(repoSelector)
     const recordOutcome = (outcome: PRSnapshotReply): PRSnapshotReply => {

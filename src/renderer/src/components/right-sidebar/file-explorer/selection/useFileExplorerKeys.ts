@@ -17,7 +17,7 @@ import {
   createFileExplorerRowFocusController,
   type SelectionMode
 } from './file-explorer-keyboard-navigation'
-import { keybindingMatchesAction } from '../../../../../../shared/keybindings/matching'
+import { keybindingMatchesAction } from '#shared/keybindings/matching'
 import { isEditableTarget } from '@/lib/text-input/focus/editable-target'
 import { addAppKeyListener, removeAppKeyListener } from '@/lib/keyboard/app-keyboard-router'
 import { tryHandleFileExplorerDotfilesShortcut } from './file-explorer-dotfiles-shortcut'
@@ -231,20 +231,18 @@ export function useFileExplorerKeys(opts: {
         return
       }
 
-      // Rows listed through an outside folder link are browse-only; main refuses their writes.
-      if (
-        node &&
-        canWriteFileExplorerNode(node) &&
-        !inToolbar &&
-        e.key === 'Enter' &&
-        !e.metaKey &&
-        !e.ctrlKey &&
-        !e.altKey &&
-        !e.shiftKey
-      ) {
-        e.preventDefault()
-        startRenameRef.current(node)
-        return
+      if (!inToolbar && e.key === 'Enter' && !e.metaKey && !e.ctrlKey && !e.altKey && !e.shiftKey) {
+        // Why: Ctrl-click can deselect the focused row; rename the active selection, not the row it left.
+        const renameNode =
+          node && !selectedPathsRef.current.has(node.path)
+            ? (selectedNodeRef.current ?? node)
+            : node
+        // Rows listed through an outside folder link are browse-only; main refuses their writes.
+        if (renameNode && canWriteFileExplorerNode(renameNode)) {
+          e.preventDefault()
+          startRenameRef.current(renameNode)
+          return
+        }
       }
 
       const wantsDelete = keybindingMatchesAction('fileExplorer.delete', e, platform, keybindings)
@@ -271,7 +269,10 @@ export function useFileExplorerKeys(opts: {
         const deletableNodes = targetNodes.filter(canWriteFileExplorerNode)
         if (deletableNodes.length > 0) {
           e.preventDefault()
-          requestDeleteAllRef.current(deletableNodes)
+          // Focus goes on to the next row, so a held key would delete file after file.
+          if (!e.repeat) {
+            requestDeleteAllRef.current(deletableNodes)
+          }
         }
         return
       }

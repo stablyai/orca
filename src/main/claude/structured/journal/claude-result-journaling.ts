@@ -22,7 +22,7 @@ import type { ClaudeMessageJournalContext } from './claude-message-journaling'
 import type { ClaudeJournalPrompts } from './claude-structured-journal-prompts'
 import { claudeResultFailure } from '../launch/claude-structured-provider-fallback'
 import { claudeTurnEndForResult, type ClaudeTurnEnd } from '../turns/claude-turn-lifecycle-item'
-import { discloseClaudeResult, type ClaudeEndingTurn } from './claude-result-disclosure'
+import { prepareClaudeResultDisclosure, type ClaudeEndingTurn } from './claude-result-disclosure'
 import { isRootClaudeFrame } from '../turns/claude-turn-opening'
 import type { ClaudeGoalBackgroundWork } from '../../background-tasks/claude-background-task-tracker'
 import type { ClaudeJournalTranslatorDeps } from './claude-journal-translator-contract'
@@ -88,14 +88,17 @@ function claudeCompactionFailure(
     : undefined
 }
 
-/** Stopped, the command's own result row stands in for the failure. */
-function writeStoppedClaudeCommandRow(
+/** A Stop can suppress the result at the writer, leaving only the compaction row. */
+function writeStoppedCompactionRow(
   sink: ClaudeResultJournalContext['sink'],
-  stopCheck: ClaudeStopCheck,
+  stopCheck: ClaudeStopCheck | null,
   identity: AgentJournalItemIdentity,
   body: AgentJournalItemBody,
   turnScope: AgentJournalTurnScope
 ): void {
+  if (!stopCheck) {
+    return
+  }
   writeClaudeStopReadings(
     sink,
     stopCheck,
@@ -170,7 +173,6 @@ export function journalClaudeResult(
     holdClaudeTurnForSteer(ctx, message, ending.id, observedAt)
     return
   }
-  let contextFull: ReturnType<typeof claudeResultFailure> = null
   if (endsReply) {
     const reclassifiedAuth = assistantFailures.reclassifyFromResult(message, ending.id)
     if (reclassifiedAuth) {
@@ -179,9 +181,8 @@ export function journalClaudeResult(
         lifecycle: true
       })
     }
-    contextFull = writeClaudeAutoCompactionFailure(sink, turn, message)
   }
-  const failure = contextFull ?? claudeResultFailure(message)
+  const failure = claudeResultFailure(message)
   const compactionFailure = claudeCompactionFailure(
     command,
     commandResult?.end.outcome,
@@ -213,10 +214,27 @@ export function journalClaudeResult(
       const compacted = end.outcome === 'success' ? command.compacted : null
       sink.appendItem(compacted ?? command.resultIdentity, row, { turnScope: ending.scope })
     } else if (stopCheck) {
-      writeStoppedClaudeCommandRow(sink, stopCheck, command.resultIdentity, row, ending.scope)
+      writeStoppedCompactionRow(sink, stopCheck, command.resultIdentity, row, ending.scope)
     }
   }
   const terminalShown = terminalFailure !== null && ending.identity !== null
+  const disclose = prepareClaudeResultDisclosure(ctx, message, {
+    ending,
+    settlesTurn,
+    failure,
+    usageLimit,
+    terminalShown,
+    stopCheck
+  })
+  const contextFull = endsReply
+    ? writeClaudeAutoCompactionFailure(
+        sink,
+        turn,
+        message,
+        disclose && !terminalShown && !usageLimit ? failure : null,
+        (identity, body) => writeStoppedCompactionRow(sink, stopCheck, identity, body, ending.scope)
+      )
+    : null
   if (terminalShown) {
     writeClaudeTerminalFailure(sink, ending.identity, terminalFailure, stopCheck)
   }
@@ -242,14 +260,7 @@ export function journalClaudeResult(
   if (goal) {
     journalClaudeGoal(sink, goal, ending.id, observedAt, ending.scope)
   }
-  discloseClaudeResult(ctx, message, {
-    ending,
-    settlesTurn,
-    failure,
-    usageLimit,
-    terminalShown,
-    stopCheck
-  })
+  disclose?.(contextFull)
 }
 
 export function settleClaudeIdle(

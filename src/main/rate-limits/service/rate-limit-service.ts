@@ -9,11 +9,17 @@ import type {
 } from '../../../shared/agent-usage/rate-limits/rate-limit-types'
 import type { UsageReadingsSnapshot } from '../../../shared/agent-usage/rate-limits/usage-readings-types'
 import type { LocalAccountRuntimeTarget } from '../../../shared/agent-accounts/local-account-runtime'
-import type { ClaudeAccountSelectionTarget } from '../../claude-accounts/selection/runtime-selection'
+import type {
+  ClaudeAccountSelectionTarget,
+  NormalizedClaudeAccountSelectionTarget
+} from '../../claude-accounts/selection/runtime-selection'
 import type { AntigravityAccountUsageRecorder } from '../providers/antigravity/antigravity-account-usage'
 import type { InactiveClaudeAccount } from '../providers/claude/claude-managed-account-usage'
 import type { UsageReadingSource } from './usage-reading-source'
-import type { CodexAccountSelectionTarget } from '../../../shared/agent-accounts/codex/codex-selection-lane'
+import type {
+  CodexAccountSelectionTarget,
+  NormalizedCodexAccountSelectionTarget
+} from '#shared/agent-accounts/codex/codex-selection-lane'
 import type { LiveUsageAccountResolver } from '../../providers/accounts/provider-live-usage-accounts'
 import type { ClaudeUsageProxySettings } from '../providers/claude/claude-settings-proxy'
 import { withCodexUsageRetry } from '../providers/codex/codex-usage-refresh-retry'
@@ -44,6 +50,10 @@ export class RateLimitService {
 
   attach(mainWindow: BrowserWindow, publishToWindows?: (state: RateLimitState) => void): void {
     this.parts.lifecycle.attach(mainWindow, publishToWindows)
+  }
+
+  setDesktopPublisher(publish: ((state: RateLimitState) => void) | null): void {
+    this.parts.window.publishState = publish
   }
 
   refreshOnOwnerReturn(): Promise<void> {
@@ -242,8 +252,10 @@ export class RateLimitService {
     return this.parts.liveClaude.bind(...args)
   }
 
-  setInactiveClaudeAccountsResolver(resolver: () => InactiveClaudeAccount[]): void {
-    this.parts.inactiveClaude.setAccountsResolver(resolver)
+  setInactiveClaudeAccountsResolver(
+    resolver: (shown: NormalizedClaudeAccountSelectionTarget) => InactiveClaudeAccount[]
+  ): void {
+    this.parts.inactiveClaude.setAccountsResolver(() => resolver(this.parts.claude.target))
   }
 
   fetchInactiveClaudeAccountsOnOpen(nativeChatPreview = false, force = false): Promise<void> {
@@ -254,8 +266,10 @@ export class RateLimitService {
     this.parts.inactiveClaude.evict(accountId)
   }
 
-  setInactiveCodexAccountsResolver(resolver: () => config.InactiveCodexAccountInfo[]): void {
-    this.parts.inactiveCodex.setAccountsResolver(resolver)
+  setInactiveCodexAccountsResolver(
+    resolver: (shown: NormalizedCodexAccountSelectionTarget) => config.InactiveCodexAccountInfo[]
+  ): void {
+    this.parts.inactiveCodex.setAccountsResolver(() => resolver(this.parts.codex.target))
   }
 
   private readonly switchReadAt = { claude: 0, codex: 0 }

@@ -10,7 +10,7 @@ import {
   GOOGLE_SERVICE_CHOICES,
   googleChoices,
   type GoogleServiceChoice
-} from '../../../../../shared/google/google-scopes'
+} from '#shared/google/google-scopes'
 import { googleChoiceDescription, googleChoiceLabel } from './google-copy'
 
 // Google's own product icons, in their brand colors.

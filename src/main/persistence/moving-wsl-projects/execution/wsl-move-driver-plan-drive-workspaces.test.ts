@@ -21,8 +21,10 @@ vi.mock('../../../wsl/host-lifecycle/wsl-host-gate', () => ({
 vi.mock('../quiescence/wsl-move-preflight', () => ({
   wslMoveHostReadiness: () => 'ready'
 }))
-vi.mock('../manifest-scope/wsl-move-manifest-budget', () => ({
-  assertWslMoveManifestFits: () => {}
+vi.mock('../manifest-scope/wsl-move-manifest-budget', async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  assertWslMoveManifestFits: () => {},
+  wslMovePauseGrowthBytes: () => 0
 }))
 
 const repo = (id: string): Repo => ({

@@ -12,23 +12,24 @@ import {
   pathsBehindLinkedFolders,
   stageDeletionsBehindLinks
 } from './linked-folder-stage-paths'
-import { encodeGitPathspecs } from '../../../../shared/git/paths/git-pathspec-stdin'
+import { encodeGitPathspecs } from '#shared/git/paths/git-pathspec-stdin'
 import {
   getConflictResolutions,
   type ConflictResolution
-} from '../../../../shared/source-control/listing/source-control-entry-actions'
-import { parseUnmergedEntry } from '../../../../shared/git/status/git-status-conflict-entries'
+} from '#shared/source-control/listing/source-control-entry-actions'
+import { parseUnmergedEntry } from '#shared/git/status/git-status-conflict-entries'
 import {
+  isPartialStageFailure,
   stageGitWorktreeScope,
   type GitStageWorktreeScope,
   type GitStageWorktreeScopeReceipt
-} from '../../../../shared/git/paths/git-stage-worktree-scope'
+} from '#shared/git/paths/git-stage-worktree-scope'
 import { findExistingWorktreeSymlinkPaths } from '../../worktrees/content-paths/worktree-symlink-detection'
 import { checkIgnoredPaths } from '../ignores/check-ignored-paths'
 import { withoutPathsInsideSubmodules } from '../submodules/submodule-paths'
 import { findLeftoverConflictMarkers } from './leftover-conflict-markers'
 import { redoWriteForDriveCheckoutSuspects } from '../drive-checkout/drive-checkout-suspect-writes'
-import { runWithGitWorktreeOperationLock } from '../../../../shared/git/worktrees/git-worktree-operation-lock'
+import { runWithGitWorktreeOperationLock } from '#shared/git/worktrees/git-worktree-operation-lock'
 import { trackGitOperationWriters } from '../../command-runner/git-writer-lifetime'
 import { listTrackedIndexEntries } from './intent-to-add-discard'
 
@@ -50,20 +51,6 @@ async function partitionTrackedStagePaths(
     trackedPaths: filePaths.filter(isTracked),
     untrackedPaths: filePaths.filter((filePath) => !isTracked(filePath))
   }
-}
-
-async function addPathspecsFromStdin(
-  worktreePath: string,
-  flags: readonly string[],
-  filePaths: readonly string[],
-  options: GitRuntimeOptions
-): Promise<void> {
-  await gitExecFileAsync(['add', ...flags, '--pathspec-from-file=-', '--pathspec-file-nul'], {
-    ...gitOptionsForWorktree(worktreePath, options),
-    stdin: encodeGitPathspecs(
-      filePaths.map((filePath) => literalPathspec(filePath, worktreePath, options))
-    )
-  })
 }
 
 export async function stageFile(
@@ -207,13 +194,29 @@ export async function bulkStageFiles(
       options
     )
     let behindLinks = new Set<string>()
-    const addAll = async (flags: readonly string[], paths: string[]): Promise<string[]> => {
+    let partialFailure: unknown
+    for (const [flags, paths] of [
+      [['--update'], trackedPaths],
+      [[], untrackedPaths]
+    ]) {
       let remaining = paths
       while (remaining.length > 0) {
         try {
-          await addPathspecsFromStdin(worktreePath, flags, remaining, options)
+          await gitExecFileAsync(
+            ['add', '--ignore-errors', ...flags, '--pathspec-from-file=-', '--pathspec-file-nul'],
+            {
+              ...gitOptionsForWorktree(worktreePath, options),
+              stdin: encodeGitPathspecs(
+                remaining.map((filePath) => literalPathspec(filePath, worktreePath, options))
+              )
+            }
+          )
           break
         } catch (error) {
+          if (isPartialStageFailure(error)) {
+            partialFailure = error
+            break
+          }
           if (isBeyondSymlinkRefusal(error)) {
             const behind = await pathsBehindLinkedFolders(worktreePath, remaining, error, options)
             behindLinks = behindLinks.union(behind)
@@ -224,16 +227,15 @@ export async function bulkStageFiles(
           remaining = await withoutVanishedPaths(worktreePath, remaining, error, options)
         }
       }
-      return remaining
+      // Per group: a refused untracked add must not skip the redo of what is already staged.
+      await redoWriteForDriveCheckoutSuspects(worktreePath, remaining, STAGE_WRITE, options)
     }
-    const added = [
-      ...(await addAll(['--update'], trackedPaths)),
-      ...(await addAll([], untrackedPaths))
-    ]
     if (behindLinks.size > 0) {
       await stageDeletionsBehindLinks(worktreePath, behindLinks, options)
     }
-    await redoWriteForDriveCheckoutSuspects(worktreePath, added, STAGE_WRITE, options)
+    if (partialFailure !== undefined) {
+      throw partialFailure
+    }
   } finally {
     invalidateGitReadCaches()
   }
@@ -262,13 +264,20 @@ export async function stageWorktreeChanges(
         : []
     const ignoredLinks = new Set(await checkIgnoredPaths(worktreePath, sharedLinks, options))
     const excludedUntrackedPaths = sharedLinks.filter((link) => !ignoredLinks.has(link))
+    const redoDriveCheckoutWrites = (): Promise<void> =>
+      redoWriteForDriveCheckoutSuspects(worktreePath, ['.'], STAGE_WRITE, options)
     const receipt = await stageGitWorktreeScope(
       scope,
       (args, stdin) =>
         gitExecFileAsync(args, stdin === undefined ? gitOptions : { ...gitOptions, stdin }),
       { excludedUntrackedPaths }
-    )
-    await redoWriteForDriveCheckoutSuspects(worktreePath, ['.'], STAGE_WRITE, options)
+    ).catch(async (error: unknown) => {
+      if (isPartialStageFailure(error)) {
+        await redoDriveCheckoutWrites()
+      }
+      throw error
+    })
+    await redoDriveCheckoutWrites()
     return receipt
   } finally {
     invalidateGitReadCaches()

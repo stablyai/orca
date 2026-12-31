@@ -1,7 +1,6 @@
 import type { Translate } from '../i18n/mobile-i18n'
-import { hasAutomationSchedule } from '../../../src/shared/automation-event-triggers'
-import { waitRunsAt } from '../../../src/shared/automation-once'
-import { shownNextRunAt } from '../../../src/shared/automations/scheduling/automation-schedule-spread'
+import { hasAutomationSchedule } from '#shared/automation-event-triggers'
+import { waitRunsAt } from '#shared/automation-once'
 import type { MobileAutomation } from './automation-reply-schema'
 import { automationDate } from './automation-run-presentation'
 
@@ -20,7 +19,7 @@ function localDay(timestamp: number): number {
   return Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()) / DAY_MS
 }
 
-/** The next run in the phone's words: today, tomorrow, a weekday this week, else its date. */
+/** The next run in the phone's words: today, tomorrow, a weekday this week, else its date; none once passed. */
 export function automationNextRunShortLabel(
   automation: NextRunFields,
   t: Translate,
@@ -28,7 +27,7 @@ export function automationNextRunShortLabel(
   /** The paused bot stopping it. */
   pausedBot?: string,
   now = Date.now()
-): string {
+): string | undefined {
   if (!automation.enabled) {
     return t('automations.mobile.noNextScheduledRun', 'No next scheduled run')
   }
@@ -40,12 +39,15 @@ export function automationNextRunShortLabel(
   if (dueAt === undefined) {
     return t('automations.botEvents.nextRun', 'Runs on events')
   }
-  const runAt = shownNextRunAt(dueAt, now)
-  const at = new Date(runAt)
+  // A passed next run waits on its scheduler; its date would read as history.
+  if (dueAt <= now) {
+    return undefined
+  }
+  const at = new Date(dueAt)
   const time = new Intl.DateTimeFormat(intlLocale, { hour: 'numeric', minute: '2-digit' }).format(
     at
   )
-  const days = localDay(runAt) - localDay(now)
+  const days = localDay(dueAt) - localDay(now)
   if (days === 0) {
     return t('automations.mobile.nextRunToday', 'Next run today at {{time}}', { time })
   }
@@ -61,6 +63,6 @@ export function automationNextRunShortLabel(
     })
   }
   return t('automations.mobile.nextRunDate', 'Next run {{date}}', {
-    date: automationDate(runAt, t, intlLocale)
+    date: automationDate(dueAt, t, intlLocale)
   })
 }

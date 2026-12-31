@@ -7,6 +7,7 @@ import {
   isFolderWorkspacePathError
 } from '../../../lib/workspace/paths/folder-workspace-path-status'
 import { agentLaunchErrorText } from '@/lib/agent-session/launch/failure/agent-launch-pane-notice-text'
+import { RUNTIME_IDLE_STOPPED_MESSAGE } from '#shared/remote-runtime/orcad-lifecycle/orcad-idle-stop-signal'
 import { stripClientEnvironmentFooter } from '../../../../../shared/feedback/client-environment-info'
 import { localizeTerminalSpawnHints } from './terminal-spawn-error-display'
 import { localizeWslDistroHoldText } from '../../../runtime/hosts/wsl/wsl-distro-hold-copy'
@@ -142,12 +143,17 @@ export function isExplainedTerminalError(error: string): boolean {
     )
 }
 
+/** The pane's start waits for a host stopped idle: a state, not a failure. */
+export function isHostIdleStoppedText(error: string): boolean {
+  return error === RUNTIME_IDLE_STOPPED_MESSAGE
+}
+
 /** The host no longer has this pane's terminal, so nothing can come back into it. */
 export function isRemoteTerminalClosedError(error: string): boolean {
   return error.includes(REMOTE_TERMINAL_CLOSED_MARKER)
 }
 
-export function isPaneOwnerUnverifiedError(error: string): boolean {
+function isPaneOwnerUnverifiedError(error: string): boolean {
   const lines = error.split('\n').filter((line) => line.length > 0)
   return lines.length > 0 && lines.every((line) => line.includes(PANE_OWNER_UNVERIFIED_MARKER))
 }
@@ -198,9 +204,18 @@ export function humanizeTerminalError(
   if (isSshSignInRequiredTerminalError(error)) {
     return describeSshSignInRequiredTerminalError(error, t)
   }
+  if (isHostIdleStoppedText(error)) {
+    return t(
+      'auto.components.terminal.pane.TerminalErrorToast.hostStoppedIdle',
+      'This host stopped while idle. Open its workspace or start a terminal to start it again.'
+    )
+  }
   // Hosts send a held start as its code (older) or English sentence (newer); either reads in the user's language.
   const unwrapped = localizeWslDistroMissingText(
-    localizeWslDistroHoldText(unwrapHostRefusalIpcLines(error, t), t),
+    localizeWslDistroHoldText(
+      unwrapHostRefusalIpcLines(error.replace(/(^|: )backend_unavailable: /gm, '$1'), t),
+      t
+    ),
     t,
     wslDistroMissing
   )

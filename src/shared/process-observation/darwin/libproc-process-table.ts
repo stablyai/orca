@@ -48,6 +48,8 @@ export type InProcessPsOptions = {
   /** Called with when (monotonic ms) the result's oldest recovered argv was read, when that predates this request:
    * evidence built on the result is as old as that input, not as the table read. */
   onArgvReadAt?: (monotonicMs: number) => void
+  /** The native rows behind the printed ones, for start times finer than lstart; never called when ps answered. */
+  onNativeRows?: (rows: readonly LibprocProcessRow[]) => void
   /** The caller runs its own ps when the in-process reader is down, rather than share the fallback budget, which may
    * time it out (signalling paths that must not lose their read). */
   callerRunsPs?: boolean
@@ -221,6 +223,7 @@ export async function runPsInProcess(
   const ttyOf = (row: LibprocProcessRow): string =>
     ttyNames.get(formatDarwinDevice(row.tdev) ?? '') ?? '??'
   const selected = rows.sort(compareLikePs)
+  options.onNativeRows?.(selected)
   const lines = selected.map((row) =>
     query.columns
       .map((column) => {

@@ -1,8 +1,8 @@
-import { toAgentLaunchPreferences } from '../../../../../../shared/agent-launch/choices/agent-launch-preferences'
-import type { FolderWorkspaceCreateInput } from '../../../../../../shared/folder-workspaces/folder-workspace-create'
+import { toAgentLaunchPreferences } from '#shared/agent-launch/choices/agent-launch-preferences'
+import type { FolderWorkspaceCreateInput } from '#shared/folder-workspaces/folder-workspace-create'
 import type { SubmitFolderWorkspaceCreateParams } from './folder-workspace-composer-submit-input'
-import type { buildAgentStartupPlan } from '../../../../../../shared/agent-launch/startup/tui-agent-startup'
-import { tuiAgentToAgentKind } from '../../../../../../shared/agent-status/identity/agent-kind'
+import type { buildAgentStartupPlan } from '#shared/agent-launch/startup/tui-agent-startup'
+import { tuiAgentToAgentKind } from '#shared/agent-status/identity/agent-kind'
 import type { WorktreeStartupPayload } from '@/lib/workspace/creation/worktree-startup-payload'
 
 type FolderStartupPayloadInput = Pick<
@@ -43,9 +43,17 @@ export function buildFolderWorkspaceStartupPayload({
             submitPastedPrompt: Boolean(startupPlan.followupPrompt)
           })
         },
+        // For OpenCode these replace the planned command, which carries the note.
+        ...(startupPlan.sessionOptions && quickAgent !== 'opencode'
+          ? { sessionOptions: startupPlan.sessionOptions }
+          : {}),
         ...(startupPlan.draftPrompt ? { draftPrompt: startupPlan.draftPrompt } : {}),
         ...(startupPlan.startupCommandDelivery
           ? { startupCommandDelivery: startupPlan.startupCommandDelivery }
+          : {}),
+        // Command Code lacks prompt-submit hooks; seed working status as worktree and tab launches do.
+        ...(quickAgent === 'command-code' && !launchDraftPrompt && note.trim().length > 0
+          ? { initialAgentStatus: { agent: quickAgent, prompt: note.trim() } }
           : {}),
         telemetry: {
           agent_kind: tuiAgentToAgentKind(quickAgent),

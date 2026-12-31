@@ -14,9 +14,11 @@ import { isCodexJournalItemId, trimBlankLines } from './codex-heartbeat-display-
 const CONTROL_OPEN = '\uE200'
 const CONTROL_CLOSE = '\uE201'
 const PENDING_CARD = '\uE200genui\uE202{"display_automation"'
+const PENDING_WIDGET = '\uE200genui\uE202{"widget":"DisplayAutomation"}'
 const PENDING_CARD_HEAD_LENGTH = 64
 // Matched, not parsed: a JSON.parse throw per malformed control stalls the main process.
 const CARD_PAYLOAD = /^\s*\{\s*"display_automation"\s*:\s*\{[^]*?"(?:automation_id|id)"\s*:\s*"[^"]/
+const WIDGET_PAYLOAD = /^\s*\{\s*"widget"\s*:\s*"DisplayAutomation"\s*\}\s*$/
 // Web-search refs such as `turn3search0`; hidden, as the journal doesn't keep which URL each names.
 const CITATION_PAYLOAD = /^turn\d+[a-z]+\d+(?:\uE202turn\d+[a-z]+\d+)*$/
 const PENDING_CITATION = /^\uE200(?:c|ci|cit|cite(?:\uE202[a-z\d]*)*)$/
@@ -55,8 +57,11 @@ function withoutCodexControls(text: string): string {
   const controls =
     /(^[ \t]+)?\uE200(genui|cite)\uE202([^\uE200\uE201]*)\uE201([ \t]*(?:\r\n?|\n|$))?/gm
   return text.replace(controls, (raw, indent, kind, payload, lineEnd, offset) => {
-    const hidden = kind === 'cite' ? CITATION_PAYLOAD : CARD_PAYLOAD
-    if ((indent && /\t| {4}/.test(indent)) || inCode(offset) || !hidden.test(payload)) {
+    const hidden =
+      kind === 'cite'
+        ? CITATION_PAYLOAD.test(payload)
+        : CARD_PAYLOAD.test(payload) || WIDGET_PAYLOAD.test(payload)
+    if ((indent && /\t| {4}/.test(indent)) || inCode(offset) || !hidden) {
       return raw
     }
     const endsLine = lineEnd !== undefined || offset + raw.length === text.length
@@ -72,10 +77,13 @@ export function withoutPendingCodexAutomationCard(text: string): string {
   }
   const start = text.lastIndexOf(CONTROL_OPEN)
   const tail = text.slice(start)
-  const head = tail.slice(0, PENDING_CARD_HEAD_LENGTH).replaceAll(' ', '')
+  const head = tail.slice(0, PENDING_CARD_HEAD_LENGTH).replace(/[ \t]/g, '')
   const pending =
     !/[\r\n\uE201]/.test(tail) &&
-    (head.startsWith(PENDING_CARD) || PENDING_CARD.startsWith(head) || PENDING_CITATION.test(tail))
+    (head.startsWith(PENDING_CARD) ||
+      PENDING_CARD.startsWith(head) ||
+      PENDING_WIDGET.startsWith(head) ||
+      PENDING_CITATION.test(tail))
   return pending && !createCodeOffsetCheck(text)(start) ? text.slice(0, start) : text
 }
 

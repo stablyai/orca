@@ -1,5 +1,6 @@
 import type { ILink, ILinkProvider, Terminal } from '@xterm/xterm'
 
+import type { PaneLinkTooltip } from '@/lib/pane-manager/terminal-links/pane-link-tooltip'
 import {
   focusRendererTerminalHandle,
   focusRuntimeTerminalHandle,
@@ -9,7 +10,7 @@ import { extractTerminalHandleLinks, TERMINAL_HANDLE_PREFIX } from './terminal-h
 import {
   buildWrappedLogicalLine,
   rangeForParsedFileLink
-} from '../../../../../../shared/terminal/links/wrapped-terminal-link-ranges'
+} from '#shared/terminal/links/wrapped-terminal-link-ranges'
 import {
   extractOrchestrationTaskLinks,
   focusRuntimeOrchestrationTask,
@@ -28,7 +29,7 @@ import { translate } from '@/i18n/i18n'
 type TerminalHandleLinkProviderDeps = {
   getTerminal: () => Terminal | null
   getRuntimeEnvironmentId: () => string | null
-  linkTooltip: HTMLElement
+  linkTooltip: PaneLinkTooltip
   getLinkActionContext?: () => TerminalLinkActionContext | null
 }
 
@@ -106,14 +107,8 @@ export function createTerminalHandleLinkProvider(
                 terminal.clearSelection()
               }
             },
-            hover: () => {
-              const showActions = deps.getLinkActionContext?.() !== null
-              deps.linkTooltip.textContent = `${parsed.text} (${getTerminalHandleFocusHint(showActions)})`
-              deps.linkTooltip.style.display = ''
-            },
-            leave: () => {
-              deps.linkTooltip.style.display = 'none'
-            }
+            hover: (event) => deps.linkTooltip.show(event, range, parsed.text),
+            leave: () => deps.linkTooltip.hide()
           }
         })
         .filter((link): link is ILink => link !== null)
@@ -156,27 +151,4 @@ async function focusRuntimeTerminalHandleOrLocal(
     }
     await focusRuntimeTerminalHandle(handle, null)
   }
-}
-
-function getTerminalHandleFocusHint(showActions: boolean): string {
-  if (navigator.userAgent.includes('Mac')) {
-    return showActions
-      ? translate(
-          'auto.components.terminal.pane.linkOpenHints.handleMacActions',
-          'Click for actions or ⌘+click to switch terminal'
-        )
-      : translate(
-          'auto.components.terminal.pane.linkOpenHints.handleMac',
-          '⌘+click to switch terminal'
-        )
-  }
-  return showActions
-    ? translate(
-        'auto.components.terminal.pane.linkOpenHints.handleOtherActions',
-        'Click for actions or Ctrl+click to switch terminal'
-      )
-    : translate(
-        'auto.components.terminal.pane.linkOpenHints.handleOther',
-        'Ctrl+click to switch terminal'
-      )
 }
