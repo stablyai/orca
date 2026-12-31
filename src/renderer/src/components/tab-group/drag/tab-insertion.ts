@@ -1,7 +1,7 @@
 import { useCallback, useState } from 'react'
 import type { DragEndEvent, DragMoveEvent, DragOverEvent } from '@dnd-kit/core'
 import type { TabDragItemData } from './tab-drag-data'
-import { collisionVisibleRect } from './tab-drag-collision'
+import { collisionVisibleBounds } from './tab-drag-collision'
 
 // Keep tabs anchored and draw the insertion bar on the hovered tab’s before/after edge.
 export type HoveredTabInsertion = {
@@ -39,9 +39,10 @@ export function resolveTabInsertion(
     return null
   }
   const overId = event.over.id
-  const rect =
-    collisionVisibleRect(event.collisions?.find((collision) => collision.id === overId)) ??
-    event.over.rect
+  const visible = collisionVisibleBounds(
+    event.collisions?.find((collision) => collision.id === overId)
+  )
+  const rect = visible?.rect ?? event.over.rect
   const midpoint = rect.left + rect.width / 2
   const side = center.x < midpoint && !overData.fixedFirst ? 'left' : 'right'
   const clamp = overData.fixedFirst
@@ -51,8 +52,7 @@ export function resolveTabInsertion(
   if (edge?.unifiedTabId === activeData.unifiedTabId) {
     return null
   }
-  const clipped =
-    side === 'left' ? event.over.rect.left < rect.left : event.over.rect.right > rect.right
+  const clipped = side === 'left' ? visible?.clippedLeft : visible?.clippedRight
   return {
     groupId: overData.groupId,
     activeVisibleTabId: activeData.visibleTabId,

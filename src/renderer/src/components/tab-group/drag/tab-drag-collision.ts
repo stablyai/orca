@@ -50,14 +50,29 @@ function distanceToRect(point: { x: number; y: number }, rect: ClientRect): numb
   return Math.hypot(dx, dy)
 }
 
-function withVisibleRect(collision: Collision, rect: ClientRect | undefined): Collision {
-  return rect ? { ...collision, data: { ...collision.data, rect } } : collision
+function withVisibleRect(
+  collision: Collision,
+  measured: ClientRect | undefined,
+  rect: ClientRect | undefined
+): Collision {
+  if (!measured || !rect) {
+    return collision
+  }
+  // Store flags, not `measured`: dnd-kit's rect getters move with later scrolling.
+  const clippedLeft = measured.left < rect.left
+  const clippedRight = measured.right > rect.right
+  return { ...collision, data: { ...collision.data, rect, clippedLeft, clippedRight } }
 }
 
-/** The scroller-clipped rect attached by resolveTabDragCollisions; dnd-kit's `over.rect` is unclipped. */
-export function collisionVisibleRect(collision: Collision | undefined): ClientRect | null {
-  const rect = collision?.data?.rect
-  return typeof rect?.left === 'number' && typeof rect.width === 'number' ? rect : null
+/** The scroller-clipped bounds attached by resolveTabDragCollisions; dnd-kit's `over.rect` is unclipped. */
+export function collisionVisibleBounds(
+  collision: Collision | undefined
+): { rect: ClientRect; clippedLeft: boolean; clippedRight: boolean } | null {
+  const data = collision?.data
+  const rect = data?.rect
+  return typeof rect?.left === 'number' && typeof rect.width === 'number'
+    ? { rect, clippedLeft: data?.clippedLeft === true, clippedRight: data?.clippedRight === true }
+    : null
 }
 
 /**
@@ -98,15 +113,23 @@ export function resolveTabDragCollisions(
   const scoped = { ...args, droppableContainers, droppableRects }
   const hits = pointerWithin(scoped)
   if (hits.length > 0) {
-    return hits.map((hit) => withVisibleRect(hit, droppableRects.get(hit.id)))
+    return hits.map((hit) =>
+      withVisibleRect(hit, args.droppableRects.get(hit.id), droppableRects.get(hit.id))
+    )
   }
   if (!pointer || tabs.length === 0) {
     return closestCenter(scoped)
   }
   return tabs
-    .map(({ droppable, rect }): Collision => ({
-      id: droppable.id,
-      data: { droppableContainer: droppable, value: distanceToRect(pointer, rect), rect }
-    }))
+    .map(({ droppable, rect }) =>
+      withVisibleRect(
+        {
+          id: droppable.id,
+          data: { droppableContainer: droppable, value: distanceToRect(pointer, rect) }
+        },
+        args.droppableRects.get(droppable.id),
+        rect
+      )
+    )
     .sort((a, b) => a.data!.value - b.data!.value)
 }
