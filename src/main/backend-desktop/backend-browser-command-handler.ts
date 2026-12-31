@@ -5,6 +5,7 @@ import {
   type BrowserCommandReply
 } from '../backend/backend-browser-commands'
 import { runDesktopBrowserScreencast } from './backend-browser-screencast'
+import { cancelGrabOnDisconnect, runDesktopBrowserGrabWatch } from './backend-browser-grab'
 import { acknowledgeBrowserScreencastFrame } from '../runtime/browser/screencast/browser-screencast-frame-credit'
 import { respondToStreamedBrowserPagePrompt } from '../browser/guest-lifecycle/prompts/browser-page-prompts'
 import { BrowserError } from '../browser/browser-error'
@@ -90,12 +91,7 @@ export async function handleBrowserCommand(
     const method = browserRuntimeMethodName(command)
     assertTeamAllowsBrowserRpc(method, caller?.caller)
     const kind = browserCommandArguments[command]
-    if (
-      kind === 'watch' ||
-      kind === 'host' ||
-      command === 'browserOpenUrlOnClient' ||
-      command.startsWith('browserGrab')
-    ) {
+    if (kind === 'host' || command === 'browserOpenUrlOnClient') {
       browserHostUnavailable()
     }
     if (kind === 'options') {
@@ -108,11 +104,11 @@ export async function handleBrowserCommand(
     const commands = await load()
     signal.throwIfAborted()
     assertTeamAllowsBrowserRpc(method, caller?.caller)
-    const run = () =>
+    const invoke = (): unknown =>
       runWithBrowserRpcCall(caller, connection, () =>
         runWithRequestedPageUrl(args[0], () =>
-          kind === 'stream'
-            ? runDesktopBrowserScreencast(
+          kind === 'stream' || kind === 'watch'
+            ? (kind === 'stream' ? runDesktopBrowserScreencast : runDesktopBrowserGrabWatch)(
                 commands,
                 request,
                 control ?? browserHostUnavailable(),
@@ -121,6 +117,10 @@ export async function handleBrowserCommand(
             : Reflect.apply(commands[command], commands, args)
         )
       )
+    const run = () =>
+      command === 'browserGrabSetMode' || command === 'browserGrabCancel'
+        ? cancelGrabOnDisconnect(commands, request, connection, invoke)
+        : invoke()
     const value: unknown = await (control && snapshot
       ? desktopBrowserCall.run({ control, snapshot }, run)
       : run())

@@ -1,4 +1,5 @@
 import { defineMethod, defineStreamingMethod } from '../../core'
+import { runWithActiveRpcCaller } from '../../callers/active-call'
 import { BrowserTarget } from '#shared/rpc-contract/rpc-param-primitives'
 import {
   GrabAwait,
@@ -105,7 +106,7 @@ export const BROWSER_GRAB_METHODS = [
     share: 'not-shared',
     callers: { phone: 'refused', teammate: { class: 'scoped', hostWindow: 'ownOrShownHostPage' } },
     params: BrowserTarget,
-    handler: async (params, { runtime, signal }, emit) =>
-      runtime.browserGrabWatch(params, emit, signal)
+    handler: async (params, { runtime, caller, signal }, emit) =>
+      runWithActiveRpcCaller(caller, () => runtime.browserGrabWatch(params, emit, signal))
   })
 ]
