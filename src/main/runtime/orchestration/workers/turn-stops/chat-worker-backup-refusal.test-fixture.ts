@@ -1,6 +1,6 @@
 import { expect } from 'vitest'
-import { agentSessionFailureFact } from '../../../../../shared/agent-session/failures/agent-session-failure'
-import { testOrcaSessionId } from '../../../../../shared/agent-session/identity/orca-session-address-test-fixture'
+import { agentSessionFailureFact } from '#shared/agent-session/failures/agent-session-failure'
+import { testOrcaSessionId } from '#shared/agent-session/identity/orca-session-address-test-fixture'
 import {
   agentJournalItemKey,
   agentJournalSubmissionKey
@@ -31,6 +31,7 @@ import {
   onwardAdapterMethods
 } from '../../../../providers/accounts/automatic-switch-onward'
 import { OrchestrationDb } from '../../db/orchestration-db'
+import { parseRelayedMessage } from '../../legacy-remote-home/federation-sync-message'
 import {
   mintStructuredWorkerHandle,
   mintStructuredWorkerPaneKey,
@@ -38,6 +39,7 @@ import {
   structuredWorkerProcessIncarnation
 } from '../../terminal-authority/structured-sessions/structured-worker-identity'
 import { escalateChatWorkerError } from './chat-worker-error-escalation'
+import { parsePayload } from './chat-worker-usage-limit-stall-report'
 
 const HOST = { kind: 'local', hostId: 'local' } as const
 export const SESSIONS = [
@@ -45,7 +47,11 @@ export const SESSIONS = [
   testOrcaSessionId('2a2b3c4d-2222-4222-8222-222222222222'),
   testOrcaSessionId('3a2b3c4d-3333-4333-8333-333333333333')
 ] as const
-export type AccountId = 'a' | 'b' | 'c'
+type AccountId = 'a' | 'b' | 'c'
+
+function isAccountId(value: string | null | undefined): value is AccountId {
+  return value === 'a' || value === 'b' || value === 'c'
+}
 
 let db: OrchestrationDb | undefined
 let rig: QueuedMessageTestRig | undefined
@@ -181,7 +187,8 @@ export async function startBackupRefusalRig(
   const handledCuts: string[] = []
   settings.automaticAccountSwitchHandledCuts = { claude: handledCuts }
   const home = (id: string) => ({ variable: 'CLAUDE_CONFIG_DIR', path: `/homes/${id}` })
-  const selected = (): AccountId => (settings.activeClaudeManagedAccountId as AccountId) ?? 'a'
+  const selected = (): AccountId =>
+    isAccountId(settings.activeClaudeManagedAccountId) ? settings.activeClaudeManagedAccountId : 'a'
   const switchCalls: { onward: boolean; ids: string[] }[] = []
 
   const adapter: AutomaticSwitchAdapter = {
@@ -382,12 +389,12 @@ export async function startBackupRefusalRig(
     })
   const relayedMessages = (workerIndex = 0) =>
     relayedFor(workerIndex).map((row) => {
-      const outer = JSON.parse(row.payload) as { subject: string; body: string; payload: string }
+      const outer = parseRelayedMessage(row.payload)
       return {
         kind: row.kind,
         subject: outer.subject,
         body: outer.body,
-        payload: JSON.parse(outer.payload) as Record<string, unknown>
+        payload: parsePayload(outer.payload) ?? {}
       }
     })
   const expectOpen = (workerIndex: number) => {

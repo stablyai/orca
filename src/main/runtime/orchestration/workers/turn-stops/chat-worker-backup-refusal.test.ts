@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { agentSessionFailureFact } from '../../../../../shared/agent-session/failures/agent-session-failure'
-import { agentSessionFailureWords } from '../../../../../shared/agent-session/failures/agent-session-failure-words'
+import { agentSessionFailureFact } from '#shared/agent-session/failures/agent-session-failure'
+import { agentSessionFailureWords } from '#shared/agent-session/failures/agent-session-failure-words'
 import {
   agentJournalItemKey,
   agentJournalSubmissionKey
@@ -22,6 +22,7 @@ import {
   usageLimitContinueMessageId,
   usageLimitContinueTag
 } from '../../../../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-chain'
+import { UsageLimitColdCuts } from '../../../../native-chat/agent-session-wire/recovery/structured-agent-session-usage-limit-cold-cuts'
 import type { StructuredAgentSessionRequestFailure } from '../../../../native-chat/agent-session-wire/observations/structured-agent-session-request-failures'
 import { openJournalDomainDatabase } from '../../../../native-chat/agent-session-journal/database/journal-domain-database'
 import { journalDomainDatabasePath } from '../../../../native-chat/agent-session-journal/database/journal-host-database'
@@ -51,18 +52,12 @@ describe('backup account refusal after usage limit', () => {
       await ctx.moveAllToBackupB()
 
       // Force readForSweep unreadable before lead refusal arrives: never waits, never hangs.
-      const cold = (
-        ctx.host.usageLimitContinue as unknown as {
-          cold: { readForSweep: (id: string, c?: boolean) => Promise<unknown> }
-        }
-      ).cold
-      vi.spyOn(cold, 'readForSweep').mockResolvedValue('unreadable')
+      vi.spyOn(UsageLimitColdCuts.prototype, 'readForSweep').mockResolvedValue('unreadable')
 
       await ctx.failBackupTurn(0, mode)
       await ctx.settleReports()
       ctx.expectSingleRefusalNotice(0)
-    },
-    15_000
+    }
   )
 
   it.each([
@@ -97,8 +92,7 @@ describe('backup account refusal after usage limit', () => {
       await ctx.host.usageLimitContinue.tick()
       await ctx.settleReports()
       ctx.expectSingleRefusalNotice(0)
-    },
-    15_000
+    }
   )
 
   it.each([
@@ -148,8 +142,7 @@ describe('backup account refusal after usage limit', () => {
         expect(ctx.relayedMessages(0)).toHaveLength(1)
       }
       ctx.expectOpen(0)
-    },
-    15_000
+    }
   )
 
   it('one account only: own timed retry signed out keeps main behaviour without backup-refusal notice', async () => {
@@ -188,7 +181,7 @@ describe('backup account refusal after usage limit', () => {
     expect(msgs[1]!.subject).toBe('Worker stopped on an error without reporting')
     expect(msgs[1]!.body).not.toContain('account it moved to refused it')
     expect(JSON.parse(msgs[1]!.payload ?? 'null')).toMatchObject({ failureKind: 'notSignedIn' })
-  }, 15_000)
+  })
 
   it('quit (stopDelivery) during a pending send sends one notice and never fails task', async () => {
     const ctx = await startBackupRefusalRig({ workerCount: 1 })
@@ -213,11 +206,20 @@ describe('backup account refusal after usage limit', () => {
     await sendReached.promise
     ctx.host.stopDelivery()
 
-    releaseSend.resolve({ ok: true } as Awaited<ReturnType<typeof ctx.host.send>>)
+    releaseSend.resolve({
+      ok: true,
+      replayed: false,
+      fence: 0,
+      cursor: { epoch: 'e1', sequence: 0 },
+      value: {
+        clientMessageId: 'released',
+        queued: { messageId: 'released', position: 0, state: 'dispatched' }
+      }
+    })
     await tick
     await ctx.settleReports()
     ctx.expectSingleRefusalNotice(0)
-  }, 15_000)
+  })
 
   it.each([
     ['local', 'noSubscription', false],
@@ -263,8 +265,7 @@ describe('backup account refusal after usage limit', () => {
       await ctx.settleReports()
       expect(ctx.store.getRecord(ctx.workers[1]!.sessionId)?.launchedAccount?.accountId).toBe('c')
       ctx.expectOpen(1)
-    },
-    15_000
+    }
   )
 
   it('[guard] ordinary quota stop keeps main behaviour (switch moves quietly; with switching off reports scheduled reset)', async () => {
@@ -293,7 +294,7 @@ describe('backup account refusal after usage limit', () => {
       failureKind: 'usageLimitReached',
       orcaContinues: true
     })
-  }, 15_000)
+  })
 
   it.each([
     ['local', false],
@@ -328,8 +329,7 @@ describe('backup account refusal after usage limit', () => {
         )
         expect(report).toMatchObject({ kind: 'worker_report', outcome: 'failed' })
       }
-    },
-    15_000
+    }
   )
 
   it('[guard] Antigravity prediction-denied cause is not treated as a usage-limit refusal', async () => {
@@ -395,7 +395,7 @@ describe('backup account refusal after usage limit', () => {
     )
     const snapshot = await ctx.rig.journal(sessionId).reads.requestFailure('turn', followTurnId)
     expect('quotaStop' in snapshot ? snapshot.quotaStop : undefined).toBeUndefined()
-  }, 15_000)
+  })
 
   it('[guard] ordinary bot quota callback matches main read counts (1 noticeAt, 0 readUsageLimitContinue, 0 disposition per call)', async () => {
     const botSession = SESSIONS[0]
@@ -548,114 +548,110 @@ describe('backup account refusal after usage limit', () => {
         route: 'system' as const
       }
     }
-  ])(
-    'launch account identity: $label',
-    async ({ from, same, moved }) => {
-      const ctx = await startBackupRefusalRig({
-        workerCount: 1,
-        accounts: ['a', 'b'],
-        switchingOn: false,
-        autoContinueOn: false
-      })
-      const worker = ctx.workers[0]!
-      const sessionId = worker.sessionId
-      const fence = ctx.store.getRecord(sessionId)!.lease.runtimeFence
-      const sql = openJournalDomainDatabase(journalDomainDatabasePath(ctx.rig.root)).db
-      try {
-        const pinLaunch = (
-          itemId: string,
-          account: Omit<AgentSessionLaunchedAccount, 'fence'> | null
-        ) => {
-          sql
-            .prepare(
-              'UPDATE journal_items SET launch_account_json = ? WHERE session_id = ? AND item_id = ?'
-            )
-            .run(account ? JSON.stringify({ fence, ...account }) : null, sessionId, itemId)
-        }
-        const resetsAt = ctx.now() + 60 * 60_000
-        const rootName = 'limit-account-id'
-        const rootId = agentJournalItemKey({ provider: 'orca', clientMessageId: rootName })
-        await appendUsageLimitedTurn(ctx.rig.journal(sessionId), {
-          fence,
-          resetsAt,
-          name: rootName,
-          at: ctx.now()
-        })
-        pinLaunch(rootId, from)
-        const appendRefusal = async (
-          account: Omit<AgentSessionLaunchedAccount, 'fence'> | null,
-          hex: string
-        ) => {
-          ctx.advance(100)
-          const contId = usageLimitContinueMessageId(
-            ctx.now(),
-            usageLimitContinueTag({ turnItemId: rootId, resetsAt }),
-            hex
+  ])('launch account identity: $label', async ({ from, same, moved }) => {
+    const ctx = await startBackupRefusalRig({
+      workerCount: 1,
+      accounts: ['a', 'b'],
+      switchingOn: false,
+      autoContinueOn: false
+    })
+    const worker = ctx.workers[0]!
+    const sessionId = worker.sessionId
+    const fence = ctx.store.getRecord(sessionId)!.lease.runtimeFence
+    const sql = openJournalDomainDatabase(journalDomainDatabasePath(ctx.rig.root)).db
+    try {
+      const pinLaunch = (
+        itemId: string,
+        account: Omit<AgentSessionLaunchedAccount, 'fence'> | null
+      ) => {
+        sql
+          .prepare(
+            'UPDATE journal_items SET launch_account_json = ? WHERE session_id = ? AND item_id = ?'
           )
-          await ctx.rig.journal(sessionId).appendSubmission({
-            clientMessageId: contId,
-            payloadFingerprint: `fp-${hex}`,
-            body: { kind: 'message', role: 'user', blocks: [{ type: 'text', text: 'continue' }] },
-            origin: 'host',
-            fence,
-            usageLimitContinuation: { turnItemId: rootId, resetsAt, resetFromSwitch: true }
-          })
-          const turnName = `refusal-id-${hex}`
-          const turnId = agentJournalItemKey({ provider: 'orca', clientMessageId: turnName })
-          await appendFailedTurn(
-            ctx.rig.journal(sessionId),
-            {
-              fence,
-              name: turnName,
-              at: ctx.now(),
-              userItemId: agentJournalSubmissionKey(contId)
-            },
-            agentSessionFailureFact('providerResponseFailed', {
-              noSubscription: true,
-              detail: { text: 'No active subscription', audience: 'person' }
-            })
-          )
-          pinLaunch(turnId, account)
-          await ctx.publish(sessionId)
-          return turnId
-        }
-
-        // Same account in legacy/slash-variant form is NOT a move: keeps main's path (fails task).
-        const sameTurnId = await appendRefusal(same, '0000000000000001')
-        await ctx.settleReports()
-        const sameSnap = await ctx.rig.journal(sessionId).reads.requestFailure('turn', sameTurnId)
-        expect('quotaStop' in sameSnap ? sameSnap.quotaStop : undefined).toBeUndefined()
-        expect(ctx.d.dispatches.getDispatchContextById(worker.dispatchId)?.status).toBe('failed')
-
-        // Missing and unknown launch records also keep main's path.
-        const unknownTurnId = await appendRefusal(
-          { accountHome: moved.accountHome, route: 'unknown' },
-          '0000000000000002'
-        )
-        const unknownSnap = await ctx.rig
-          .journal(sessionId)
-          .reads.requestFailure('turn', unknownTurnId)
-        expect('quotaStop' in unknownSnap ? unknownSnap.quotaStop : undefined).toBeUndefined()
-
-        const missingTurnId = await appendRefusal(null, '0000000000000003')
-        const missingSnap = await ctx.rig
-          .journal(sessionId)
-          .reads.requestFailure('turn', missingTurnId)
-        expect('quotaStop' in missingSnap ? missingSnap.quotaStop : undefined).toBeUndefined()
-
-        // A real move to another account still classifies as a backup-account refusal.
-        const movedTurnId = await appendRefusal(moved, '0000000000000004')
-        const movedSnap = await ctx.rig.journal(sessionId).reads.requestFailure('turn', movedTurnId)
-        expect('quotaStop' in movedSnap ? movedSnap.quotaStop : undefined).toEqual({
-          retries: [rootId],
-          refused: true
-        })
-      } finally {
-        sql.close()
+          .run(account ? JSON.stringify({ fence, ...account }) : null, sessionId, itemId)
       }
-    },
-    15_000
-  )
+      const resetsAt = ctx.now() + 60 * 60_000
+      const rootName = 'limit-account-id'
+      const rootId = agentJournalItemKey({ provider: 'orca', clientMessageId: rootName })
+      await appendUsageLimitedTurn(ctx.rig.journal(sessionId), {
+        fence,
+        resetsAt,
+        name: rootName,
+        at: ctx.now()
+      })
+      pinLaunch(rootId, from)
+      const appendRefusal = async (
+        account: Omit<AgentSessionLaunchedAccount, 'fence'> | null,
+        hex: string
+      ) => {
+        ctx.advance(100)
+        const contId = usageLimitContinueMessageId(
+          ctx.now(),
+          usageLimitContinueTag({ turnItemId: rootId, resetsAt }),
+          hex
+        )
+        await ctx.rig.journal(sessionId).appendSubmission({
+          clientMessageId: contId,
+          payloadFingerprint: `fp-${hex}`,
+          body: { kind: 'message', role: 'user', blocks: [{ type: 'text', text: 'continue' }] },
+          origin: 'host',
+          fence,
+          usageLimitContinuation: { turnItemId: rootId, resetsAt, resetFromSwitch: true }
+        })
+        const turnName = `refusal-id-${hex}`
+        const turnId = agentJournalItemKey({ provider: 'orca', clientMessageId: turnName })
+        await appendFailedTurn(
+          ctx.rig.journal(sessionId),
+          {
+            fence,
+            name: turnName,
+            at: ctx.now(),
+            userItemId: agentJournalSubmissionKey(contId)
+          },
+          agentSessionFailureFact('providerResponseFailed', {
+            noSubscription: true,
+            detail: { text: 'No active subscription', audience: 'person' }
+          })
+        )
+        pinLaunch(turnId, account)
+        await ctx.publish(sessionId)
+        return turnId
+      }
+
+      // Same account in legacy/slash-variant form is NOT a move: keeps main's path (fails task).
+      const sameTurnId = await appendRefusal(same, '0000000000000001')
+      await ctx.settleReports()
+      const sameSnap = await ctx.rig.journal(sessionId).reads.requestFailure('turn', sameTurnId)
+      expect('quotaStop' in sameSnap ? sameSnap.quotaStop : undefined).toBeUndefined()
+      expect(ctx.d.dispatches.getDispatchContextById(worker.dispatchId)?.status).toBe('failed')
+
+      // Missing and unknown launch records also keep main's path.
+      const unknownTurnId = await appendRefusal(
+        { accountHome: moved.accountHome, route: 'unknown' },
+        '0000000000000002'
+      )
+      const unknownSnap = await ctx.rig
+        .journal(sessionId)
+        .reads.requestFailure('turn', unknownTurnId)
+      expect('quotaStop' in unknownSnap ? unknownSnap.quotaStop : undefined).toBeUndefined()
+
+      const missingTurnId = await appendRefusal(null, '0000000000000003')
+      const missingSnap = await ctx.rig
+        .journal(sessionId)
+        .reads.requestFailure('turn', missingTurnId)
+      expect('quotaStop' in missingSnap ? missingSnap.quotaStop : undefined).toBeUndefined()
+
+      // A real move to another account still classifies as a backup-account refusal.
+      const movedTurnId = await appendRefusal(moved, '0000000000000004')
+      const movedSnap = await ctx.rig.journal(sessionId).reads.requestFailure('turn', movedTurnId)
+      expect('quotaStop' in movedSnap ? movedSnap.quotaStop : undefined).toEqual({
+        retries: [rootId],
+        refused: true
+      })
+    } finally {
+      sql.close()
+    }
+  })
 
   it.each([
     ['local', false],
@@ -806,7 +802,6 @@ describe('backup account refusal after usage limit', () => {
       } finally {
         sql.close()
       }
-    },
-    15_000
+    }
   )
 })

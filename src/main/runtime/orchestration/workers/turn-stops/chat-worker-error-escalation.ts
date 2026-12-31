@@ -10,7 +10,8 @@ import {
   buildChatWorkerRequestError,
   chatWorkerErrorEscalationId,
   isSenderOwnRejection,
-  REPEATABLE_START_FAILURES
+  REPEATABLE_START_FAILURES,
+  type ChatRequestError
 } from './chat-worker-error-words'
 import {
   lastReportWasSameFailure,
@@ -25,6 +26,7 @@ import { redactFailure } from './worker-turn-stop-wording'
 import {
   sendWorkerReport,
   workerTurnStopDispatchId,
+  type WorkerRequestError,
   type WorkerTurnStopDispatch,
   type WorkerTurnStopReportDeps
 } from './worker-turn-stop-report'
@@ -89,6 +91,29 @@ type ChatWorkerRestartFailure = {
   idleNow: (sessionId: string) => boolean
 }
 
+/** Request error for a backup account refusing a worker right after a usage-limit move. */
+function buildBackupRefusalRequestError(
+  request: StructuredAgentSessionRequestFailure,
+  error: ChatRequestError,
+  failure: { quotaStop?: { retries: string[]; refused?: true } } | null
+): WorkerRequestError | null {
+  const quotaStop = failure?.quotaStop
+  if (!quotaStop?.refused) {
+    return null
+  }
+  const receiptRequest = quotaStop.retries[0] ? { ...request, id: quotaStop.retries[0] } : request
+  return buildChatWorkerRequestError(
+    receiptRequest,
+    {
+      ...error,
+      kind: 'usageLimitReached',
+      text: `The worker reached its usage limit, and the account it moved to refused it: ${redactFailure(error.text)}`,
+      detail: error.detail ? redactFailure(error.detail) : undefined
+    },
+    { continues: false, mayContinue: true, unconfirmed: true }
+  )
+}
+
 /** Capture authority synchronously; notification bookkeeping never rejects a committed write. */
 export async function escalateChatWorkerError(
   request: StructuredAgentSessionRequestFailure,
@@ -129,19 +154,15 @@ export async function escalateChatWorkerError(
     if (!error || isSenderOwnRejection(error)) {
       return
     }
-    const refused = failure?.quotaStop?.refused
-    const kind = refused ? 'usageLimitReached' : error.kind
+    const refusalError = buildBackupRefusalRequestError(request, error, failure)
+    const kind = refusalError ? 'usageLimitReached' : error.kind
     const quotaTurn =
       kind === 'usageLimitReached' && request.kind === 'turn' && request.outcome === 'failure'
-    const text = refused
-      ? `The worker reached its usage limit, and the account it moved to refused it: ${redactFailure(error.text)}`
-      : quotaTurn
-        ? 'The worker reached its usage limit.'
-        : redactFailure(error.text)
-    const detail = (!quotaTurn || refused) && error.detail ? redactFailure(error.detail) : undefined
+    const text = quotaTurn ? 'The worker reached its usage limit.' : redactFailure(error.text)
+    const detail = !quotaTurn && error.detail ? redactFailure(error.detail) : undefined
     const notFoundCandidate = isAntigravityNotFoundTurn(request, error)
     let limit =
-      !refused && kind === 'usageLimitReached' && request.kind === 'turn'
+      !refusalError && kind === 'usageLimitReached' && request.kind === 'turn'
         ? await readChatWorkerUsageLimitAfterSwitch(request.sessionId, request.id)
         : null
     if (limit === 'moved') {
@@ -151,14 +172,11 @@ export async function escalateChatWorkerError(
     if (!limit?.switchHeld && resetsAt && resetsAt <= 8.64e15 && limit?.resetsAt === undefined) {
       limit = { continues: false, ...limit, resetsAt }
     }
+    const baseRequestError =
+      refusalError ?? buildChatWorkerRequestError(request, { ...error, text, detail }, limit)
     const retries = failure?.quotaStop?.retries
-    const baseRequestError = buildChatWorkerRequestError(
-      refused && retries?.[0] ? { ...request, id: retries[0] } : request,
-      { ...error, kind, text, detail },
-      refused ? { continues: false, mayContinue: true, unconfirmed: true } : limit
-    )
     const retry =
-      quotaTurn && (refused || limit?.continues) && retries?.length
+      quotaTurn && (refusalError || limit?.continues) && retries?.length
         ? { sessionId: request.sessionId, ids: retries }
         : undefined
     const turnFailure =
