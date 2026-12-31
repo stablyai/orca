@@ -103,19 +103,48 @@ async function setupFixture() {
 
   const runRm = async (selector: string, force = false) => {
     const log = vi.spyOn(console, 'log').mockImplementation(() => {})
-    await dispatch(['worktree', 'rm'], {
-      client,
-      cwd: repoPath,
-      flags: new Map<string, string | boolean>([
-        ['worktree', selector],
-        ['force', force]
-      ]),
-      json: true
-    })
-    return JSON.parse(String(log.mock.calls.at(-1)?.[0]))
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {})
+    try {
+      await dispatch(['worktree', 'rm'], {
+        client,
+        cwd: repoPath,
+        flags: new Map<string, string | boolean>([
+          ['worktree', selector],
+          ['force', force]
+        ]),
+        json: true
+      })
+      return JSON.parse(String(log.mock.calls.at(-1)?.[0]))
+    } finally {
+      log.mockRestore()
+      error.mockRestore()
+    }
   }
 
-  return { repoPath, store, db, runtime, git, addWorktree, runRm }
+  const runRmText = async (selector: string, force = false) => {
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {})
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {})
+    try {
+      await dispatch(['worktree', 'rm'], {
+        client,
+        cwd: repoPath,
+        flags: new Map<string, string | boolean>([
+          ['worktree', selector],
+          ['force', force]
+        ]),
+        json: false
+      })
+      return {
+        stdout: log.mock.calls.map(([line]) => String(line)).join('\n'),
+        stderr: error.mock.calls.map(([line]) => String(line)).join('\n')
+      }
+    } finally {
+      log.mockRestore()
+      error.mockRestore()
+    }
+  }
+
+  return { repoPath, store, db, runtime, git, addWorktree, runRm, runRmText }
 }
 
 function linkChild(
@@ -179,7 +208,7 @@ it('removes a worktree without --force when a stale context-only dispatch record
 })
 
 it('keeps a workspace holding an edit git status hides until the edit is gone', async () => {
-  const { repoPath, db, git, addWorktree, runRm } = await setupFixture()
+  const { repoPath, db, git, addWorktree, runRm, runRmText } = await setupFixture()
   try {
     const target = addWorktree('hidden-edit')
     const config = join(target.path, 'config.json')
@@ -204,26 +233,98 @@ it('keeps a workspace holding an edit git status hides until the edit is gone', 
     await writeFile(join(target.path, '.env'), 'TOKEN=only-here')
 
     const refusal = 'Worktree has uncommitted or untracked changes.'
-    await expect(runRm(`id:${target.id}`)).rejects.toThrow(refusal)
+    const refusedStderr = vi.spyOn(console, 'error').mockImplementation(() => {})
+    await expect(runRmText(`id:${target.id}`)).rejects.toThrow(refusal)
+    expect(refusedStderr.mock.calls).toEqual([])
+    refusedStderr.mockRestore()
     // Over the scan's 32 MB hash limit, so the scan is incomplete but still names config.json.
     await truncate(large, 33 * 1024 * 1024)
     await expect(runRm(`id:${target.id}`)).rejects.toThrow(refusal)
     expect(existsSync(config)).toBe(true)
 
-    // Ignored files alone never block.
+    // Ignored files alone never block, and JSON reports the deleted local-only file.
     git('-C', target.path, 'update-index', '--no-skip-worktree', 'config.json', 'large.bin')
     git('-C', target.path, 'checkout', '-q', '--', '.')
-    expect((await runRm(`id:${target.id}`)).result.removed).toBe(true)
+    const removedHidden = await runRm(`id:${target.id}`)
+    expect(removedHidden.result.removed).toBe(true)
+    expect(removedHidden.result.localOnlyFiles).toEqual({
+      count: 1,
+      paths: ['.env'],
+      complete: true
+    })
     expect(existsSync(target.path)).toBe(false)
 
     // A checkout deleted by hand, or left without its .git, fails the same scan and must stay
-    // removable. Inside the project, Git answers for the enclosing repository instead.
+    // removable without emitting a local-only warning or JSON field.
     const gone = addWorktree('gone')
     await removeTree(gone.path)
-    expect((await runRm(`id:${gone.id}`)).result.removed).toBe(true)
+    const goneResult = await runRm(`id:${gone.id}`)
+    expect(goneResult.result.removed).toBe(true)
+    expect(goneResult.result.localOnlyFiles).toBeUndefined()
+    const goneText = addWorktree('gone-text')
+    await removeTree(goneText.path)
+    const goneTextOut = await runRmText(`id:${goneText.id}`)
+    expect(goneTextOut.stdout).toBe('removed: true')
+    expect(goneTextOut.stderr).toBe('')
     const nested = addWorktree('nested', join(repoPath, '.worktrees'))
     await removeTree(join(nested.path, '.git'))
     expect((await runRm(`id:${nested.id}`)).result.removed).toBe(true)
+  } finally {
+    db.close()
+  }
+})
+
+it('reports deleted local-only ignored files on unforced removal and stays silent for clean or --force', async () => {
+  const { repoPath, db, addWorktree, runRm, runRmText } = await setupFixture()
+  try {
+    await writeFile(join(repoPath, '.git', 'info', 'exclude'), '.env\n')
+
+    const withEnvText = addWorktree('env-text')
+    await writeFile(join(withEnvText.path, '.env'), 'SECRET=1')
+    const textOut = await runRmText(`id:${withEnvText.id}`)
+    expect(textOut.stdout).toBe('removed: true')
+    expect(textOut.stderr).toBe(
+      'warning: removed 1 local-only file the main checkout has no copy of:\n  .env'
+    )
+    expect(existsSync(withEnvText.path)).toBe(false)
+
+    const withEnvJson = addWorktree('env-json')
+    await writeFile(join(withEnvJson.path, '.env'), 'SECRET=2')
+    const jsonStderr = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const jsonOut = await runRm(`id:${withEnvJson.id}`)
+    expect(jsonOut.result.removed).toBe(true)
+    expect(jsonOut.result.localOnlyFiles).toEqual({
+      count: 1,
+      paths: ['.env'],
+      complete: true
+    })
+    expect(jsonStderr.mock.calls).toEqual([])
+    jsonStderr.mockRestore()
+    expect(existsSync(withEnvJson.path)).toBe(false)
+
+    const cleanText = addWorktree('clean-text')
+    const cleanTextOut = await runRmText(`id:${cleanText.id}`)
+    expect(cleanTextOut.stdout).toBe('removed: true')
+    expect(cleanTextOut.stderr).toBe('')
+
+    const cleanJson = addWorktree('clean-json')
+    const cleanJsonOut = await runRm(`id:${cleanJson.id}`)
+    expect(cleanJsonOut.result.removed).toBe(true)
+    expect(cleanJsonOut.result.localOnlyFiles).toBeUndefined()
+
+    const forcedText = addWorktree('forced-text')
+    await writeFile(join(forcedText.path, '.env'), 'SECRET=3')
+    const forcedTextOut = await runRmText(`id:${forcedText.id}`, true)
+    expect(forcedTextOut.stdout).toBe('removed: true')
+    expect(forcedTextOut.stderr).toBe('')
+    expect(existsSync(forcedText.path)).toBe(false)
+
+    const forcedJson = addWorktree('forced-json')
+    await writeFile(join(forcedJson.path, '.env'), 'SECRET=4')
+    const forcedJsonOut = await runRm(`id:${forcedJson.id}`, true)
+    expect(forcedJsonOut.result.removed).toBe(true)
+    expect(forcedJsonOut.result.localOnlyFiles).toBeUndefined()
+    expect(existsSync(forcedJson.path)).toBe(false)
   } finally {
     db.close()
   }

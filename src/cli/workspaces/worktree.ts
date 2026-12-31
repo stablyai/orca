@@ -6,7 +6,11 @@ import {
 } from './worktree-selector-recovery'
 import { cliCaller } from '../automations/automation-caller-chat'
 import type { CommandHandler } from '../dispatch/dispatch'
-import { printHookWarning, printPreservedBranchWarning } from './worktree-removal-warnings'
+import {
+  printHookWarning,
+  printPreservedBranchWarning,
+  printRemovedLocalOnlyFilesWarning
+} from './worktree-removal-warnings'
 import { refuseRemovalWithHiddenEdits } from './worktree-removal-hidden-edits'
 import { requestWorktreeRemoval } from './worktree-removal-request'
 import { followUpServerFlag } from '../hosts/remote-server-selection'
@@ -278,9 +282,9 @@ export const WORKTREE_HANDLERS: Record<string, CommandHandler> = {
     }
     const caller = await findCallerInRemovalTarget(client, resolved.result.worktree)
     const force = flags.get('force') === true
-    if (!force) {
-      await refuseRemovalWithHiddenEdits(client, worktree, resolved.result.worktree)
-    }
+    const localOnlyFiles = force
+      ? null
+      : await refuseRemovalWithHiddenEdits(client, worktree, resolved.result.worktree)
     const result = await requestWorktreeRemoval(
       client,
       {
@@ -297,6 +301,7 @@ export const WORKTREE_HANDLERS: Record<string, CommandHandler> = {
     )
     printHookWarning(result.result, json)
     printPreservedBranchWarning(result.result, json)
-    printWorktreeRemovalOutcome(result, json)
+    printRemovedLocalOnlyFilesWarning(localOnlyFiles, result.result, json)
+    printWorktreeRemovalOutcome(result, json, localOnlyFiles)
   }
 }
