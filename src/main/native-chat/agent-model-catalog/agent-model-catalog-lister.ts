@@ -13,11 +13,6 @@ import type {
 } from './agent-model-catalog-entry'
 import type { AgentModelCatalogProgress } from './agent-model-catalog-discovery'
 import type { AgentModelCatalogStore } from './agent-model-catalog-store'
-import type { ModelCatalogRelistOutcome } from '#shared/telemetry/schemas/telemetry-native-feature-event-schemas'
-import {
-  errorRelistOutcome,
-  unavailableRelistOutcome
-} from '../../telemetry/model-catalog-relist-telemetry'
 
 /** Pin listings to the spawned child's account so later selections cannot receive its results. */
 export type AgentModelCatalogSessionAccess = {
@@ -56,7 +51,6 @@ export type InFlightListing = {
   hold: (signal: AbortSignal | undefined) => void
   flush: (model?: string) => void
   promise: Promise<AgentModelCatalogEntry | null>
-  outcome: Promise<ModelCatalogRelistOutcome>
   finish: (entry: AgentModelCatalogEntry | null) => void
   cleanup: () => void
 }
@@ -124,7 +118,6 @@ export function refreshAgentModelCatalogListing(input: {
     return existing.promise
   }
   const result = Promise.withResolvers<AgentModelCatalogEntry | null>()
-  const outcome = Promise.withResolvers<ModelCatalogRelistOutcome>()
   const stopped = new AbortController()
   let expiry: ReturnType<typeof setTimeout> | undefined
   const holders = new Map<AbortSignal, () => void>()
@@ -166,7 +159,6 @@ export function refreshAgentModelCatalogListing(input: {
     },
     flush: (model) => flush(model),
     promise: result.promise,
-    outcome: outcome.promise,
     finish: result.resolve,
     cleanup: () => {
       clearTimeout(expiry)
@@ -175,7 +167,6 @@ export function refreshAgentModelCatalogListing(input: {
         holder.removeEventListener('abort', abandon)
       }
       stopped.abort()
-      outcome.resolve('stopped')
     }
   }
   const retire = (): void =>
@@ -288,13 +279,6 @@ export function refreshAgentModelCatalogListing(input: {
         )
       } while (targets.length > 0 && current() && !stopped.signal.aborted)
       if (current()) {
-        outcome.resolve(
-          entry === null
-            ? 'empty'
-            : lastSuccess?.unavailable
-              ? unavailableRelistOutcome(lastSuccess.unavailable)
-              : 'succeeded'
-        )
         flight.finish(entry)
       }
       span.end()
@@ -304,7 +288,6 @@ export function refreshAgentModelCatalogListing(input: {
         stopped.signal.aborted ||
         error instanceof AgentModelCatalogListingStoppedError
       ) {
-        outcome.resolve('stopped')
         span.end()
         return
       }
@@ -322,13 +305,9 @@ export function refreshAgentModelCatalogListing(input: {
           lastAccountKnown,
           true
         )
-        outcome.resolve(
-          unavailable ? unavailableRelistOutcome(unavailable) : errorRelistOutcome(error)
-        )
         flight.finish(entry)
         return
       }
-      outcome.resolve(errorRelistOutcome(error))
       input.failed(error)
     } finally {
       retire()

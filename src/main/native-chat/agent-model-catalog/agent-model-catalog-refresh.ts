@@ -21,12 +21,6 @@ import {
   type AgentModelCatalogBinding
 } from './agent-model-catalog-snapshot'
 import type { AgentModelCatalogReadOperation } from './agent-model-catalog-operation'
-import type { InFlightListing } from './agent-model-catalog-lister'
-import type { AgentSessionUnavailable } from '#shared/agent-session/failures/agent-session-availability'
-import {
-  recordModelCatalogRelist,
-  unavailableRelistOutcome
-} from '../../telemetry/model-catalog-relist-telemetry'
 
 /** What a refresh resolves, captured when it starts; no reader's session, deadline or callback. */
 export type AgentModelCatalogLaunch = {
@@ -56,7 +50,7 @@ export type AgentModelCatalogRefresh = {
   /** Also lists efforts for a reader's selected model. */
   want: (model: string | undefined) => void
   /** Lists its catalog again once its scope is resolved (a user's Refresh). */
-  relist: (reader: AgentModelCatalogReadOperation) => void
+  relist: () => void
 }
 
 type Held = AgentModelCatalogRefresh & {
@@ -110,46 +104,6 @@ export function createAgentModelCatalogRefreshes(context: {
     let projecting: Promise<void> | undefined
     let relisting = false
     let resolvedFingerprint: string | undefined
-    let resolvedUnavailable: AgentSessionUnavailable | undefined
-    let runFinished = false
-    const pendingRelists: AgentModelCatalogReadOperation[] = []
-    const observeRelistReaders = (
-      readers: readonly AgentModelCatalogReadOperation[],
-      priorFlight?: InFlightListing,
-      activeFlight?: InFlightListing,
-      unavailable?: AgentSessionUnavailable
-    ): void => {
-      if (!activeFlight) {
-        for (const reader of readers) {
-          recordModelCatalogRelist(
-            agent,
-            'none',
-            unavailable
-              ? unavailableRelistOutcome(unavailable)
-              : reader.signal.aborted || !current()
-                ? 'stopped'
-                : 'not_started'
-          )
-        }
-        return
-      }
-      const joinedExisting = priorFlight !== undefined && activeFlight === priorFlight
-      readers.forEach((_reader, index) => {
-        const started = joinedExisting || index > 0 ? 'joined' : 'new'
-        void activeFlight.outcome.then((outcome) =>
-          recordModelCatalogRelist(agent, started, outcome)
-        )
-      })
-    }
-    const flushPendingRelists = (
-      priorFlight?: InFlightListing,
-      activeFlight?: InFlightListing,
-      unavailable?: AgentSessionUnavailable
-    ): void => {
-      if (pendingRelists.length > 0) {
-        observeRelistReaders(pendingRelists.splice(0), priorFlight, activeFlight, unavailable)
-      }
-    }
     const end = (bindingRetired = false): void => {
       // A context refresh starts before the host knows whether any listing inputs changed.
       // While its binding survives, the listing itself tells waiting readers if it was invalidated.
@@ -234,11 +188,8 @@ export function createAgentModelCatalogRefreshes(context: {
       Object.assign(bound, { fingerprint, exact, cwd, withPublished: resolved?.withPublished })
       bindAgentModelCatalogScope(bindings, launch.bindingKey, bound, requestKey)
       if (unavailable) {
-        resolvedUnavailable = unavailable
-        flushPendingRelists(undefined, undefined, unavailable)
         return
       }
-      const priorFlight = relisting ? deps.store.listingFlight(fingerprint) : undefined
       if (relisting) {
         deps.store.relistScope(fingerprint)
       }
@@ -329,7 +280,6 @@ export function createAgentModelCatalogRefreshes(context: {
         }
         register()
       }
-      flushPendingRelists(priorFlight, deps.store.listingFlight(fingerprint))
       listing.resolve()
       if (launch.passive) {
         await bound.projecting
@@ -373,27 +323,12 @@ export function createAgentModelCatalogRefreshes(context: {
           demand?.(model)
         }
       },
-      relist: (reader) => {
+      relist: () => {
         relisting = true
-        if (resolvedFingerprint === undefined && !runFinished) {
-          held.hold(reader)
-          pendingRelists.push(reader)
-          return
+        if (resolvedFingerprint !== undefined && current()) {
+          deps.store.relistScope(resolvedFingerprint)
+          register?.()
         }
-        if (resolvedFingerprint === undefined || !current()) {
-          observeRelistReaders([reader])
-          return
-        }
-        const priorFlight = deps.store.listingFlight(resolvedFingerprint)
-        deps.store.relistScope(resolvedFingerprint)
-        held.hold(reader)
-        register?.()
-        observeRelistReaders(
-          [reader],
-          priorFlight,
-          deps.store.listingFlight(resolvedFingerprint),
-          resolvedUnavailable
-        )
       },
       workspaceId: launch.records.record?.location.workspaceId,
       end
@@ -401,11 +336,7 @@ export function createAgentModelCatalogRefreshes(context: {
     refreshes.set(key, held)
     held.done = run()
       .catch(() => {})
-      .finally(() => {
-        runFinished = true
-        flushPendingRelists()
-        listing.resolve()
-      })
+      .finally(() => listing.resolve())
     // The folder's settings may still arrive after the listing ends.
     const settled = held.done
       .then(() => projecting)

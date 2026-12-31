@@ -2,7 +2,10 @@ import { onAgentsRefreshedOnHost } from '../../preflight/agents-refreshed-on-hos
 import { onManagedRuntimeReleasesChanged } from '../../node-runtime/managed-runtime-installation'
 import { onLiveAccount } from './agent-model-catalog-running-account'
 import { agentSessionConversationView } from '#shared/agent-session/lifecycle/leases/agent-session-conversation-view'
+import type { AgentSessionModelCatalogResult } from '#shared/agent-session/agent-session-wire'
 import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
+import { tuiAgentToAgentKind } from '#shared/agent-status/identity/agent-kind'
+import { track } from '../../telemetry/client'
 import { readAccountList } from './agent-model-catalog-account-list'
 import {
   captureAgentModelCatalogRead,
@@ -57,6 +60,47 @@ export function createAgentModelCatalogService(
   const bindings = new Map<string, AgentModelCatalogBinding>()
   const requestKey = agentModelCatalogRequestKey.bind(null, deps)
   const capture = agentModelCatalogScopeIdentity.bind(null, deps)
+  const claimedRelists = new WeakSet<AbortSignal>()
+  const observeRelist = (params: AgentModelCatalogReadParams) => {
+    const key = requestKey(params)
+    const prior = new Set([...deps.store.runningListings()].map((f) => f.invalidated.signal))
+    let started: 'new' | 'joined' | 'none' = 'none'
+    let settled = false
+    return {
+      request: (req: AgentModelCatalogReadParams, op: Parameters<typeof lookup.request>[1]) => {
+        const refresh = lookup.request(req, op)
+        void refresh?.listing.then(() => {
+          const fp = settled ? undefined : bindings.get(key)?.fingerprint
+          const flight =
+            fp && deps.store.isListing(fp) ? deps.store.listingInvalidation(fp) : undefined
+          if (flight) {
+            started = prior.has(flight) || claimedRelists.has(flight) ? 'joined' : 'new'
+            claimedRelists.add(flight)
+          }
+        })
+        return refresh
+      },
+      finish: (answer: AgentSessionModelCatalogResult, interrupted: boolean) => {
+        settled = true
+        const fp = bindings.get(key)?.fingerprint
+        const outcome = answer.waitExpired
+          ? 'wait_expired'
+          : answer.unavailable
+            ? UNAVAILABLE_OUTCOME[answer.unavailable.reason]
+            : interrupted || (answer.origin === 'unknown' && answer.listingInProgress)
+              ? 'interrupted'
+              : (fp && deps.store.hasActiveFailure(fp)) || answer.origin === 'unknown'
+                ? 'failed'
+                : 'succeeded'
+        track('model_catalog_relist', {
+          agent_kind: tuiAgentToAgentKind(params.agent),
+          started,
+          outcome
+        })
+        return answer
+      }
+    }
+  }
   const refreshes = createAgentModelCatalogRefreshes({
     deps,
     lifetime: lifetime.signal,
@@ -126,23 +170,28 @@ export function createAgentModelCatalogService(
     },
     async read(params) {
       const waits = !params.savedOnly && params.waitForListing
+      const relist = waits && params.relist ? observeRelist(params) : undefined
       const deadline =
         params.deadline ??
         params.operation?.deadline ??
         Date.now() + AGENT_MODEL_CATALOG_PICKER_WAIT_MS
       let interrupted: ReturnType<typeof interruptedAgentModelCatalogRead>
+      let aborted = false
+      const done = (answer: AgentSessionModelCatalogResult) =>
+        relist ? relist.finish(answer, !!interrupted || aborted) : answer
       if (waits) {
         const operation = params.operation ?? captureRead({ ...params, deadline })
         const refresh = await waitForAgentModelCatalogRead({
           params,
           reader: { deadline, signal: operation.signal },
           store: deps.store,
-          refresh: () => lookup.request(params, operation),
+          refresh: () => (relist ?? lookup).request(params, operation),
           binding: () => bindings.get(requestKey(params))
         })
+        aborted = operation.signal.aborted
         interrupted = interruptedAgentModelCatalogRead(operation, refresh?.invalidated, deadline)
         if (interrupted && !operation.current({ ignoreDeadline: true })) {
-          return interrupted
+          return done(interrupted)
         }
       }
       const expired = waits && Date.now() >= deadline
@@ -163,13 +212,13 @@ export function createAgentModelCatalogService(
           )
       // A saved list still answers an interrupted read; only an empty answer must be asked again.
       if (interrupted && answer.origin === 'unknown') {
-        return { ...answer, ...interrupted }
+        return done({ ...answer, ...interrupted })
       }
       if (!expired || !answer.listingInProgress) {
-        return answer
+        return done(answer)
       }
       // Expiring a reader cannot settle the listing, including for clients predating waitExpired.
-      return { ...answer, waitExpired: true }
+      return done({ ...answer, waitExpired: true })
     },
     async demandAndRead(params) {
       const operation = params.operation ?? captureRead(params)
@@ -188,7 +237,7 @@ export function createAgentModelCatalogService(
         refresh?.inputsChecked
       )
       const settled = inputsChecked || !operation.current()
-      const answer = await this.read(params.relist ? { ...params, relist: undefined } : params)
+      const answer = await this.read(params)
       const interrupted =
         !params.savedOnly && interruptedAgentModelCatalogRead(operation, refresh?.invalidated)
       if (interrupted) {
@@ -240,3 +289,9 @@ function expireAgentModelCatalogBoundFailure(
     deps.store.expireFailure(bound.fingerprint)
   }
 }
+
+const UNAVAILABLE_OUTCOME = {
+  notSignedIn: 'not_signed_in',
+  cliMissing: 'cli_missing',
+  agentCommandNotRunnable: 'command_not_runnable'
+} as const

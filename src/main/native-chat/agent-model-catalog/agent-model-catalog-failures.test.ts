@@ -253,9 +253,8 @@ describe('explicit model catalog relist bypasses failure hold and emits one host
           expect.objectContaining({ id: 'gemini-pro' })
         ]
       })
-      await vi.waitFor(() => expect(events).toHaveLength(4))
       expect(events).toEqual([
-        { agent_kind: 'antigravity', started: 'new', outcome: 'timeout' },
+        { agent_kind: 'antigravity', started: 'new', outcome: 'failed' },
         { agent_kind: 'antigravity', started: 'new', outcome: 'not_signed_in' },
         { agent_kind: 'antigravity', started: 'new', outcome: 'cli_missing' },
         { agent_kind: 'antigravity', started: 'new', outcome: 'succeeded' }
@@ -296,16 +295,11 @@ describe('explicit model catalog relist bypasses failure hold and emits one host
       // Custom/unprobed agent maps to other and reports started = none without leaking its id.
       await service.read({ agent: 'custom-private-agent', waitForListing: true, relist: true })
 
-      // demandAndRead with relist emits once, not twice.
-      await service.demandAndRead({ agent: 'codex', relist: true })
-
-      await vi.waitFor(() => expect(events).toHaveLength(4))
-      expect(runs).toBe(2)
+      expect(runs).toBe(1)
       expect(events).toEqual([
         { agent_kind: 'codex', started: 'new', outcome: 'succeeded' },
         { agent_kind: 'codex', started: 'joined', outcome: 'succeeded' },
-        { agent_kind: 'other', started: 'none', outcome: 'not_started' },
-        { agent_kind: 'codex', started: 'new', outcome: 'succeeded' }
+        { agent_kind: 'other', started: 'none', outcome: 'failed' }
       ])
     } finally {
       release.resolve()
