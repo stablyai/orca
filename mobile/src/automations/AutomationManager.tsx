@@ -154,7 +154,7 @@ export function AutomationManager(props: {
       }
     },
     catalog.isCurrentSnapshot,
-    () => dropAutomationEditorDraft(props.executionHost)
+    () => dropAutomationEditorDraft(props.hostId, props.executionHost)
   )
   const setupConsent = useAutomationSetupConsent(props.client, props.executionHost)
   const projectName = useAutomationProjectNames(
@@ -298,7 +298,7 @@ export function AutomationManager(props: {
           return
         }
         const id = saved.automation.id
-        dropAutomationEditorDraft(props.executionHost, id)
+        dropAutomationEditorDraft(props.hostId, props.executionHost, id)
         catalog.setRows((rows) => [...rows.filter((row) => row.automation.id !== id), saved])
         closeOn(saved)
       }
@@ -351,7 +351,7 @@ export function AutomationManager(props: {
   // Opened on one automation, only its All runs shows here.
   const listBar: AutomationHeaderBar = onLeave
     ? automationRootedListBar(runsTab, runFilters.automationName, onLeave, t)
-    : { trailing: <AutomationNewButton disabled={disabled || !catalog.loaded} onPress={create} /> }
+    : { create: <AutomationNewButton disabled={disabled || !catalog.loaded} onPress={create} /> }
   const [pulling, pull] = useAskedRefresh(() =>
     runsTab ? history.reload() : catalog.refresh(true)
   )

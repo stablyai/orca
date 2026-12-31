@@ -6,6 +6,7 @@ import { afterEach, expect, it, vi } from 'vitest'
 import type { GitStageWorktreeScope } from '#shared/git/paths/git-stage-worktree-scope'
 import { attachEditorAutosaveController } from '@/components/editor/autosave/editor-autosave-controller'
 import { createEditorStore } from '@/components/editor/autosave/editor-autosave-controller-test-fixture'
+import { SyncRequiresReviewError } from '@/lib/source-control/remote/source-control-remote-error'
 import { getDiskBaselineSignature } from '#shared/file-write/disk-baseline-signature'
 import type { GitStatusEntry } from '#shared/git/status/git-status-types'
 import { getWorktreeOperationStore } from '../panel/worktree-operation-store'
@@ -21,6 +22,29 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
+const fastForwardContext = {
+  operationTarget: {
+    worktreeId: 'wt',
+    worktreePath: '/repo',
+    ownerHostId: 'local' as const,
+    target: { kind: 'local' as const }
+  },
+  token: {
+    repoId: 'repo',
+    worktreeId: 'wt',
+    worktreePath: '/repo',
+    branch: 'topic',
+    provider: 'github' as const,
+    pinnedCopy: {
+      worktreeId: 'wt',
+      hostId: 'local' as const,
+      connectionId: undefined,
+      transport: { kind: 'local' as const }
+    },
+    startedAt: 0
+  }
+}
+
 function taskReviewSnapshot(didHitLimit = false) {
   let first = true
   return createCreatePrIntentRunSnapshot({
@@ -30,19 +54,10 @@ function taskReviewSnapshot(didHitLimit = false) {
       { area: 'untracked', status: 'untracked', path: 'c' }
     ],
     initialUpstreamStatus: { hasUpstream: true, ahead: 0, behind: 1 },
-    operationTarget: { worktreeId: 'wt', worktreePath: '/repo', target: { kind: 'local' } },
+    ...fastForwardContext,
     memberProof: { token: 'reviewed', refresh: async () => 'new' },
     runIsCurrent: () => true,
     bulkOperation: { begin: () => null, finish: () => {}, clearSelection: () => {} },
-    token: {
-      repoId: 'repo',
-      worktreeId: 'wt',
-      worktreePath: '/repo',
-      branch: 'topic',
-      provider: 'github',
-      pinnedCopy: null,
-      startedAt: 0
-    },
     refreshGitStatusForCreatePrIntent: async () => {
       const before = first
       first = false
@@ -72,6 +87,44 @@ it('rejects a replaced staged blob across a task fast-forward before auto-stagin
   const snapshot = taskReviewSnapshot()
   await expect(snapshot.refreshIntentSnapshot()).resolves.toBe(true)
   await expect(snapshot.refreshIntentSnapshot('fast-forward')).rejects.toThrow(/changed/)
+})
+
+it('stops before staging or committing files newly exposed by a fast-forward', async () => {
+  let behind = 1
+  const preparation = runCreatePrIntentBranchPrep({
+    ...fastForwardContext,
+    operationStore: getWorktreeOperationStore(null, null, undefined),
+    runRemoteAction: async () => {
+      behind = 0
+      return { status: 'ok' }
+    },
+    generateCommitMessageForCreatePrIntent: async () => ({ ok: false }),
+    handleCommit: async () => expect.unreachable('Unexpected commit'),
+    setCreatePrIntentNotice: () => {},
+    updateCommitDraft: () => {},
+    snapshot: createCreatePrIntentRunSnapshot({
+      ...fastForwardContext,
+      initialHead: 'old',
+      initialEntries: [],
+      initialUpstreamStatus: { hasUpstream: true, ahead: 0, behind },
+      runIsCurrent: () => true,
+      bulkOperation: {
+        begin: () => expect.unreachable('Unexpected staging'),
+        finish: () => {},
+        clearSelection: () => {}
+      },
+      refreshGitStatusForCreatePrIntent: async () => ({
+        status: {
+          head: behind ? 'old' : 'new',
+          branch: 'refs/heads/topic',
+          conflictOperation: 'unknown',
+          entries: behind ? [] : [{ path: 'z.env', area: 'untracked', status: 'untracked' }]
+        },
+        upstreamStatus: { hasUpstream: true, ahead: 0, behind }
+      })
+    })
+  })
+  await expect(preparation).rejects.toBeInstanceOf(SyncRequiresReviewError)
 })
 
 it('requires a complete list before staging and committing, including on retry', async () => {
