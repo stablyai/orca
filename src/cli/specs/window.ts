@@ -8,7 +8,8 @@ export const WINDOW_COMMAND_SPECS: CommandSpec[] = [
     usage: 'orca window list [--json]',
     allowedFlags: [...LOCAL_COMMAND_FLAGS],
     notes: [
-      'Lists the main window and any popped-out project, bot, workspace or tab windows, along with focus and claim metadata.'
+      'Lists the main window and any popped-out project, bot, workspace or tab windows, along with focus and claim metadata.',
+      'With --json, look in result.windows for a row where live and focused are both true. Its view.activeWorkspace contains hostId and workspaceKey, or null if no workspace is selected.'
     ],
     examples: ['orca window list', 'orca window list --json']
   },
