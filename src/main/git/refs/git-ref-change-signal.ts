@@ -1,4 +1,4 @@
-import { gitRepositoryPathKey } from '../../../shared/git/metadata/git-repository-path-key'
+import { gitRepositoryPathKey } from '#shared/git/metadata/git-repository-path-key'
 type Listener = () => void
 const listeners = new Map<string, Set<Listener>>()
 
@@ -16,7 +16,7 @@ export function subscribeGitRefChanges(commonDir: string, listener: Listener): (
 }
 
 /** Unknown checkout ownership fences every live reader without delaying the mutation for discovery. */
-export function publishGitRefChange(commonDir: string | null): void {
+function publishGitRefChange(commonDir: string | null): void {
   commonDir = commonDir === null ? null : gitRepositoryPathKey(commonDir)
   const targets = commonDir === null ? [...listeners.values()] : [listeners.get(commonDir)]
   for (const subscribers of targets) {

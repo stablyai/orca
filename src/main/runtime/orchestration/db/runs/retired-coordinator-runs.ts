@@ -3,17 +3,17 @@
 // them: its Runs are unbound in one write, so their open worker asks are told now and a later ask
 // finds no coordinator and is told at once. `run-use` still binds them to a new coordinator.
 import type { OrchestrationDb } from '../orchestration-db'
-import type { OrcaRuntimeService } from '../../../orca-runtime'
 import type { OrchestrationCoordinatorKey } from '../../addressing/orchestration-caller-identity'
 import { runLifecycleWriteTransaction } from '../lifecycle-write-transaction-runner'
-import { isOrcaSessionId } from '../../../../../shared/agent-session/identity/orca-session-address'
+import { isOrcaSessionId } from '#shared/agent-session/identity/orca-session-address'
+import type { RuntimeOrchestrationPart } from '../../runtime-orchestration-part'
 
 function retireCoordinatorRuns(
   db: OrchestrationDb,
   coordinator: OrchestrationCoordinatorKey
 ): void {
   const changed = runLifecycleWriteTransaction(db.db, 'retire_coordinator_runs', () =>
-    db.unbindOtherRunsForCoordinator(coordinator, '')
+    db.runs.unbindOtherRunsForCoordinator(coordinator, '')
   )
   if (changed.length > 0) {
     db.crewChanges.notify(
@@ -31,7 +31,7 @@ export function retireCoordinatorChatRuns(db: OrchestrationDb, sessionId: string
 /** The Runs coordinated from a pane whose terminal ended with no successor in that pane. */
 export function retireCoordinatorPaneRuns(db: OrchestrationDb, paneKey: string): void {
   // Read first: most terminals coordinate nothing, and their exit needn't take the write lock.
-  if (db.runsBoundToPane(paneKey).length === 0) {
+  if (db.runs.runsBoundToPane(paneKey).length === 0) {
     return
   }
   retireCoordinatorRuns(db, { orcaSessionId: null, paneKey, terminalHandle: null })
@@ -39,7 +39,7 @@ export function retireCoordinatorPaneRuns(db: OrchestrationDb, paneKey: string):
 
 /** A replaced or deleted chat; the replacement or delete stands even when its Runs can't be retired. */
 export function retireChatRuns(
-  runtime: Pick<OrcaRuntimeService, 'getExistingOrchestrationDb'>,
+  orchestration: Pick<RuntimeOrchestrationPart, 'getExistingOrchestrationDb'>,
   sessionId: string | null | undefined
 ): void {
   if (!sessionId) {
@@ -47,7 +47,7 @@ export function retireChatRuns(
   }
   try {
     // No database, no Runs to retire.
-    const db = runtime.getExistingOrchestrationDb()
+    const db = orchestration.getExistingOrchestrationDb()
     if (db) {
       retireCoordinatorChatRuns(db, sessionId)
     }

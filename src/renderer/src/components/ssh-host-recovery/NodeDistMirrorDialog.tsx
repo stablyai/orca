@@ -77,7 +77,7 @@ export default function NodeDistMirrorDialog(): React.JSX.Element | null {
         surface="security"
         showCloseButton={!busy}
         onCloseAutoFocus={(event) => {
-          if (!event.defaultPrevented && returnFocusTo?.isConnected) {
+          if (returnFocusTo?.isConnected) {
             event.preventDefault()
             returnFocusTo.focus({ preventScroll: true })
           }

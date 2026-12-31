@@ -1,46 +1,74 @@
-import { useCallback, useContext, useState, useSyncExternalStore, type ReactNode } from 'react'
-import { Pressable, StyleSheet, Text, View } from 'react-native'
-import { ArrowLeftRight, ChevronRight, Gauge, Play } from 'lucide-react-native'
-import { readWholeAgentSessionFailureFact } from '../../../../../../src/shared/agent-session/failures/agent-session-failure'
-import type { NativeChatTextBlock } from '../../../../../../src/shared/native-chat/native-chat-types'
-import { radii, spacing } from '../../../../theme/mobile-theme'
+import { useContext, useState, type ReactNode } from 'react'
+import { View } from 'react-native'
+import { Gauge } from 'lucide-react-native'
+import { readWholeAgentSessionFailureFact } from '#shared/agent-session/failures/agent-session-failure'
+import type { NativeChatTextBlock } from '#shared/native-chat/native-chat-types'
+import { spacing } from '../../../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 import { intlLocaleFor } from '../../../../i18n/ui-intl-locale'
 import { useMobileTranslation, useMobileUiLocale } from '../../../../i18n/use-mobile-translation'
-import { ListRow } from '../../../../components/list/ListRow'
 import { MobileSwitch } from '../../../../components/controls/MobileSwitch'
-import { DisclosureChevron } from '../../../../components/list/DisclosureChevron'
-import { useMobileNativeChatDisclosure } from '../viewport/mobile-native-chat-disclosure-store'
-import { MobileNativeChatNoticePill } from './MobileNativeChatNoticePill'
-import { chatMetaType, chatRowType } from '../messages/mobile-native-chat-message-styles'
+import { ListGroup, ListRow } from '../../../../components/list/ListGroup'
+import { CHAT_CARD_ICON } from '../kit/mobile-native-chat-card-layout'
+import { MobileNativeChatCard } from '../kit/MobileNativeChatCard'
+import {
+  MobileNativeChatDetailsSheet,
+  MobileNativeChatSheetGroups,
+  useMobileNativeChatDetailsSheet
+} from '../kit/MobileNativeChatDetailsSheet'
+import {
+  MobileNativeChatNotificationRow,
+  NOTIFICATION_MARK
+} from '../kit/MobileNativeChatNotificationRow'
+import { MobileNativeChatLongPressContent } from '../message-content/MobileNativeChatLongPressContent'
+import { mobileNativeChatToneInk } from '../kit/MobileNativeChatStatusCard'
 import {
   nativeChatUsageLimitClock,
   nativeChatUsageLimitMeta,
-  nativeChatUsageLimitTitle
+  nativeChatUsageLimitReached
 } from './native-chat-usage-limit-copy'
+import {
+  useUsageLimitTimePassed,
+  type MobileNativeChatUsageLimit
+} from '../../status/use-mobile-native-chat-usage-limit'
 import { MobileNativeChatNoticeContext } from './mobile-native-chat-notice-context'
+import { failToast } from '../../../../components/feedback/fail-toast'
+import { triggerError } from '../../../../platform/haptics/haptics'
 
-/** True from the reset on; re-renders once when it passes. */
-function useResetPassed(resetsAt: number | undefined): boolean {
-  const subscribe = useCallback(
-    (passed: () => void) => {
-      const wait = resetsAt === undefined ? 0 : resetsAt - Date.now()
-      if (wait <= 0) {
-        return () => {}
-      }
-      const timer = setTimeout(passed, Math.min(wait, 2_147_483_647))
-      return () => clearTimeout(timer)
-    },
-    [resetsAt]
-  )
-  const read = () => resetsAt !== undefined && Date.now() >= resetsAt
-  return useSyncExternalStore(subscribe, read, read)
+/** Which times the card names and acts on; only the current limit's card has `actions`. */
+function useLimitTimes(actions: MobileNativeChatUsageLimit | null, resetsAt: number | undefined) {
+  const live = actions !== null
+  // Continue applies at the cut's own reset, or earlier once the host says the chat moved accounts;
+  // a move onto an account itself out of quota waits for that account, even past this reset.
+  const movedOutOfQuota = actions?.limitedAccount !== undefined
+  const resetAt =
+    resetsAt !== undefined && actions?.continueAt !== undefined
+      ? movedOutOfQuota
+        ? actions.continueAt
+        : Math.min(resetsAt, actions.continueAt)
+      : resetsAt
+  const resetPassed = useUsageLimitTimePassed(resetAt, live)
+  // The card names the time the host waits for.
+  const shownAt = actions?.continueAt ?? resetsAt
+  const sameTime = shownAt === resetAt
+  const shownLaterPassed = useUsageLimitTimePassed(sameTime ? undefined : shownAt, live)
+  const shownPassed = sameTime ? resetPassed : shownLaterPassed
+  const switchPassed = useUsageLimitTimePassed(actions?.switchAt, live)
+  return {
+    resetPassed,
+    shownAt,
+    shownPassed,
+    switchAt: switchPassed ? undefined : actions?.switchAt,
+    // Free on another account before this limit's own reset: neither that reset nor "Reset" is true.
+    movedFree:
+      shownPassed && !movedOutOfQuota && shownAt !== undefined && shownAt < (resetsAt ?? Infinity)
+  }
 }
 
 /**
- * A usage stop is a pause, not an error: a card naming the limit and its reset, with the host's
- * automatic continue as a switch while it waits, and Continue once the reset passed.
+ * A usage stop is a pause, not an error: one line while it will go on by itself, and a card only when
+ * going on is up to you. The host's automatic continue is a switch behind either.
  */
 export function MobileNativeChatUsageLimitCard({
   notice,
@@ -60,7 +88,9 @@ export function MobileNativeChatUsageLimitCard({
   const { usageLimit, openAccounts, openAntigravityAccounts, toast } = useContext(
     MobileNativeChatNoticeContext
   )
-  const [open, setOpen] = useMobileNativeChatDisclosure(undefined, false)
+  const sheet = useMobileNativeChatDetailsSheet()
+  // Kept once shown: Switch account opens as it slides away, by when the limit may offer nothing.
+  const [shownSheet, setShownSheet] = useState(false)
   // Views without a toast (a shared agent's chat) say a refused change on the card instead.
   const [failed, setFailed] = useState(false)
   const failure = readWholeAgentSessionFailureFact(notice.failure)
@@ -72,29 +102,21 @@ export function MobileNativeChatUsageLimitCard({
     usageLimit?.turnItemId === notice.usageLimitTurnItemId
       ? usageLimit
       : null
-  // Continue applies at the cut's own reset, or earlier once the host says the chat moved accounts;
-  // a move onto an account itself out of quota waits for that account, even past this reset.
-  const movedOutOfQuota = actions?.limitedAccount !== undefined
-  const resetPassed = useResetPassed(
-    resetsAt !== undefined && actions?.continueAt !== undefined
-      ? movedOutOfQuota
-        ? actions.continueAt
-        : Math.min(resetsAt, actions.continueAt)
-      : resetsAt
+  const { resetPassed, shownAt, shownPassed, switchAt, movedFree } = useLimitTimes(
+    actions,
+    resetsAt
   )
-  // The card names the reset Orca waits for.
-  const shownAt =
-    actions?.autoContinue || movedOutOfQuota ? (actions?.continueAt ?? resetsAt) : resetsAt
-  const shownPassed = useResetPassed(shownAt)
   if (failure?.kind !== 'usageLimitReached') {
     return null
   }
-  const title = nativeChatUsageLimitTitle(limit, t)
-  const meta = nativeChatUsageLimitMeta(
-    { at: shownAt, passed: shownPassed, limitedAccount: actions?.limitedAccount },
-    t,
-    locale
-  )
+  const title = nativeChatUsageLimitReached(limit, t)
+  const meta = movedFree
+    ? null
+    : nativeChatUsageLimitMeta(
+        { at: shownAt, passed: shownPassed, limitedAccount: actions?.limitedAccount },
+        t,
+        locale
+      )
   // The limit shows at once; its actions wait for the host's answer for this cut, then draw together.
   const answered = actions?.canSwitchAccount !== undefined ? actions : null
   const switchAccount = answered?.antigravityAccounts
@@ -119,169 +141,118 @@ export function MobileNativeChatUsageLimitCard({
     void setAuto?.(on).then((ok) => {
       if (!ok) {
         if (toast) {
-          toast(failedText)
+          failToast(toast, failedText)
         } else {
+          triggerError()
           setFailed(true)
         }
       }
     })
   }
-  const toggles = details !== undefined && details !== null && details !== false
-  const label = [title, meta].filter(Boolean).join(', ')
-  const header = (
-    <>
-      <Gauge
-        size={16}
-        color={shownPassed ? colors.textMuted : colors.statusAmber}
-        strokeWidth={2}
-      />
-      <Text style={[styles.title, chatRowType(fontScale)]} numberOfLines={1}>
-        {title}
-      </Text>
-      {meta ? (
-        <Text style={[styles.meta, chatMetaType(fontScale)]} numberOfLines={1}>
-          {meta}
-        </Text>
-      ) : null}
-      {toggles ? (
-        <DisclosureChevron expanded={open} collapsedDeg={0} expandedDeg={90}>
-          <ChevronRight size={15} color={colors.textMuted} strokeWidth={2.2} />
-        </DisclosureChevron>
-      ) : null}
-    </>
+  const hasDetails = details !== undefined && details !== null && details !== false
+  const ink = mobileNativeChatToneInk(colors, shownPassed ? 'neutral' : 'amber')
+  const clockAt = autoOn ? (switchAt ?? shownAt) : shownAt
+  const clock = clockAt === undefined ? null : nativeChatUsageLimitClock(clockAt, locale)
+  const continuesItself = autoOn && continueNow === null
+  const mark = (size: number) => <Gauge size={size} color={ink} strokeWidth={2} />
+  const settable = auto !== null && setAuto !== null && auto.autoContinuePending === null
+  const waits =
+    !continuesItself && (auto !== null || switchAccount !== null || continueNow !== null)
+  const hasSheet = hasDetails || auto !== null || (continuesItself && switchAccount !== null)
+  const showSheet = () => {
+    setShownSheet(true)
+    sheet.show()
+  }
+  const refused = failed && !toast ? failedText : null
+  const line = (
+    <MobileNativeChatNotificationRow
+      leading={mark(NOTIFICATION_MARK)}
+      title={title}
+      preview={
+        refused ??
+        (continuesItself && waiting && clock
+          ? t('chat.usageLimit.continuesAt', 'Continues at {{time}}', { time: clock })
+          : meta)
+      }
+      onPress={hasSheet ? showSheet : undefined}
+      onLongPress={hasSheet ? onLongPress : undefined}
+      fontScale={fontScale}
+    />
   )
   return (
-    <View style={styles.card} role="group" aria-label={title}>
-      {toggles || onLongPress ? (
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={label}
-          accessibilityState={toggles ? { expanded: open } : undefined}
-          accessibilityLiveRegion="polite"
-          onPress={toggles ? () => setOpen(!open) : undefined}
-          onLongPress={onLongPress}
-          style={({ pressed }) => [styles.header, pressed && styles.pressed]}
-        >
-          {header}
-        </Pressable>
-      ) : (
-        <View
-          accessible
-          accessibilityLabel={label}
-          accessibilityLiveRegion="polite"
-          style={styles.header}
-        >
-          {header}
-        </View>
-      )}
-      {toggles && open ? <View style={styles.details}>{details}</View> : null}
-      {auto ? (
-        <View style={styles.row}>
-          <ListRow
-            title={t('chat.usageLimit.autoContinue', 'Auto-continue')}
-            compactText
-            accessory={
-              <MobileSwitch
-                value={autoOn}
-                onValueChange={flip}
-                disabled={setAuto === null || auto.autoContinuePending !== null}
-                accessibilityLabel={
-                  shownAt === undefined || !waiting
-                    ? t('chat.usageLimit.autoContinue', 'Auto-continue')
-                    : t('chat.usageLimit.autoContinueAt', 'Auto-continue at {{time}}', {
-                        time: nativeChatUsageLimitClock(shownAt, locale)
-                      })
-                }
-              />
+    <View role="group" aria-label={title} accessibilityLiveRegion="polite">
+      <MobileNativeChatLongPressContent onLongPress={onLongPress} style={undefined}>
+        <MobileNativeChatCard
+          icon={mark(CHAT_CARD_ICON)}
+          title={title}
+          text={refused ?? meta}
+          later={{ label: title, icon: mark(NOTIFICATION_MARK) }}
+          onOpen={hasSheet ? showSheet : undefined}
+          actions={[
+            continueNow
+              ? { label: t('common.continue', 'Continue'), onPress: continueNow }
+              : auto !== null &&
+                !autoOn && {
+                  label: clock
+                    ? t('chat.usageLimit.continueAt', 'Continue at {{time}}', { time: clock })
+                    : t('chat.usageLimit.continueOnReset', 'Continue when it resets'),
+                  pending: auto.autoContinuePending !== null,
+                  disabled: !settable,
+                  onPress: () => flip(true)
+                },
+            switchAccount && {
+              label: t('chat.usageLimit.switchAccount', 'Switch account'),
+              onPress: switchAccount
             }
-          />
-        </View>
-      ) : null}
-      {auto && failed && !toast ? <Text style={styles.failed}>{failedText}</Text> : null}
-      {switchAccount && waiting ? (
-        <View style={styles.row}>
-          <ListRow
-            title={t('chat.usageLimit.switchAccount', 'Switch account')}
-            compactText
-            navigates
-            onPress={switchAccount}
-          />
-        </View>
-      ) : null}
-      {continueNow || (!waiting && switchAccount) ? (
-        <View style={[styles.pills, (auto || waiting) && styles.pillsAfterRows]}>
-          {continueNow ? (
-            <MobileNativeChatNoticePill
-              label={t('common.continue', 'Continue')}
-              Icon={Play}
-              primary
-              onPress={continueNow}
-            />
+          ]}
+          // Nothing to press: it goes on by itself, or there is no way round it here.
+          settled={waits ? null : line}
+          fontScale={fontScale}
+        />
+      </MobileNativeChatLongPressContent>
+      {hasSheet || shownSheet ? (
+        <MobileNativeChatDetailsSheet
+          sheet={sheet}
+          title={title}
+          subtitle={refused ?? meta ?? undefined}
+        >
+          {auto || switchAccount ? (
+            <MobileNativeChatSheetGroups>
+              <ListGroup>
+                {auto ? (
+                  <ListRow
+                    title={
+                      clock && waiting
+                        ? t('chat.usageLimit.continueAt', 'Continue at {{time}}', { time: clock })
+                        : t('chat.usageLimit.autoContinue', 'Auto-continue')
+                    }
+                    accessory={
+                      <MobileSwitch
+                        value={autoOn}
+                        onValueChange={flip}
+                        disabled={!settable}
+                        accessibilityLabel={t('chat.usageLimit.autoContinue', 'Auto-continue')}
+                      />
+                    }
+                  />
+                ) : null}
+                {switchAccount ? (
+                  <ListRow
+                    title={t('chat.usageLimit.switchAccount', 'Switch account')}
+                    navigates
+                    onPress={() => sheet.close(switchAccount)}
+                  />
+                ) : null}
+              </ListGroup>
+            </MobileNativeChatSheetGroups>
           ) : null}
-          {switchAccount && !waiting ? (
-            <MobileNativeChatNoticePill
-              label={t('chat.usageLimit.switchAccount', 'Switch account')}
-              Icon={ArrowLeftRight}
-              onPress={switchAccount}
-            />
-          ) : null}
-        </View>
+          {hasDetails ? <View style={styles.details}>{details}</View> : null}
+        </MobileNativeChatDetailsSheet>
       ) : null}
     </View>
   )
 }
 
-const stylesSheet = themedStyleSheet((colors) => ({
-  card: {
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.borderSubtle,
-    borderRadius: radii.surface,
-    backgroundColor: colors.chatPanel,
-    overflow: 'hidden'
-  },
-  header: {
-    minHeight: 44,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: spacing.sm,
-    paddingHorizontal: spacing.lg,
-    paddingVertical: spacing.sm
-  },
-  pressed: { backgroundColor: colors.translucentFill },
-  // The title keeps its words; a long account name in the time cuts first.
-  title: {
-    flexShrink: 0,
-    color: colors.textPrimary,
-    fontWeight: '600'
-  },
-  meta: {
-    flex: 1,
-    textAlign: 'right',
-    color: colors.textMuted
-  },
-  failed: {
-    color: colors.textMuted,
-    paddingHorizontal: spacing.lg,
-    paddingBottom: spacing.md
-  },
-  details: {
-    paddingHorizontal: spacing.lg,
-    paddingBottom: spacing.md
-  },
-  row: {
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: colors.separator
-  },
-  pillsAfterRows: {
-    paddingTop: spacing.md,
-    borderTopWidth: StyleSheet.hairlineWidth,
-    borderTopColor: colors.separator
-  },
-  pills: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: spacing.sm,
-    paddingHorizontal: spacing.lg,
-    paddingBottom: spacing.md
-  }
+const stylesSheet = themedStyleSheet(() => ({
+  details: { paddingTop: spacing.sm }
 }))

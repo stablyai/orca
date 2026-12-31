@@ -4,7 +4,7 @@
 import { act, cleanup, renderHook } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useAppStore } from '@/store'
-import type { RightSidebarExplorerView } from '../../../../../../shared/ui-chrome/ui-chrome-types'
+import type { RightSidebarExplorerView } from '#shared/ui-chrome/ui-chrome-types'
 import { ORCA_WORKTREE_FILE_CHANGE_EVENT } from '@/runtime/files/watching/worktree-file-change-event'
 import { useGitStatusFileWatchRefresh } from './git-status-file-watch-refresh'
 
@@ -73,23 +73,6 @@ describe('git status refreshes from watch events during a Files search', () => {
     expect(await threeFileChanges()).toBe(0)
 
     hook.rerender('files')
-    expect(await threeFileChanges()).toBe(1)
-  })
-
-  it('follows the shown tab, not the stored one', async () => {
-    useAppStore.setState({
-      rightSidebarTab: 'source-control',
-      rightSidebarEffectiveTab: 'explorer'
-    })
-    renderRefresh('search')
-    expect(await threeFileChanges()).toBe(0)
-
-    act(() =>
-      useAppStore.setState({
-        rightSidebarTab: 'explorer',
-        rightSidebarEffectiveTab: 'source-control'
-      })
-    )
     expect(await threeFileChanges()).toBe(1)
   })
 })

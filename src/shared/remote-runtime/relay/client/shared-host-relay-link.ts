@@ -35,10 +35,12 @@ export type SharedHostLinkEntry = {
     version: number
     // Where the host's relay is now: it can move cells after the invite.
     relay: { cellUrl: string; relayHostId: string }
+    // When it was installed or last renewed here; absent from an entry kept before this was.
+    renewedAt?: number
   }
 }
 
-export type SharedHostRelayLinkDeps<Entry extends SharedHostLinkEntry> = {
+type SharedHostRelayLinkDeps<Entry extends SharedHostLinkEntry> = {
   platform: RelayClientPlatform
   /** What this device's client reads, declared to the host as a paired client of its kind does. */
   clientCapabilities: readonly string[]
@@ -66,29 +68,36 @@ export function withoutRefusedCredential<Entry extends SharedHostLinkEntry>(
   return { ...entry, refusedInvite: credential.inviteToken }
 }
 
-/** The relay refused the dialed credential itself: it is spent, expired or revoked. */
+/**
+ * The relay refused the dialed credential itself: it is spent, expired or revoked. A bare 4401 close
+ * is also how the relay ends a socket whose first frame came too late, which proves nothing.
+ */
 export function relayRefusedCredential(error: Error): boolean {
   return (
-    error instanceof RelayOuterError && error.code === MOBILE_RELAY_CLOSE_CODE.BAD_OUTER_CREDENTIAL
+    error instanceof RelayOuterError &&
+    error.rejectedByRelayHello &&
+    error.code === MOBILE_RELAY_CLOSE_CODE.BAD_OUTER_CREDENTIAL
   )
 }
 
-/** After an invite: install a resume credential for later dials. After a resume: renew it. */
+/** After an invite: install a resume credential for later dials. After a resume: renew it. False when
+ *  the share, or its credential, was gone by then: nothing is kept. */
 export async function keepRelayResumeCredential<Entry extends SharedHostLinkEntry>(
   client: RelayRequestPort,
   mode: 'install' | 'renew',
   deps: Pick<SharedHostRelayLinkDeps<Entry>, 'entry' | 'save' | 'randomBytes' | 'newId'>,
   reqIdPrefix: string
-): Promise<void> {
+): Promise<boolean> {
   const entry = deps.entry()
+  const kept = (): boolean => deps.entry()?.resume !== undefined
   if (!entry) {
-    return
+    return false
   }
   if (mode === 'renew') {
     if (entry.resume) {
       await confirmRelayResume(client, `confirm-${deps.newId()}`, entry.resume.relay.relayHostId)
     }
-    return
+    return kept()
   }
   const pending = entry.pendingResume ?? {
     ...mintRelayCredential(deps.randomBytes),
@@ -109,6 +118,7 @@ export async function keepRelayResumeCredential<Entry extends SharedHostLinkEntr
       relay: { cellUrl: relay.cellUrl, relayHostId: relay.relayHostId }
     }
   })
+  return kept()
 }
 
 type Settled = Exclude<SharedHostLink, 'connecting'>
@@ -206,21 +216,29 @@ export class SharedHostRelayLink<Entry extends SharedHostLinkEntry> {
         },
         {
           onAuthenticated: () => {
-            void keepRelayResumeCredential(
-              client,
-              credential.kind === 'invite' ? 'install' : 'renew',
-              this.deps,
-              'share'
-            ).then(
-              () => {
-                // Closed while the resume credential settled: this link is no longer the live one.
-                if (this.client !== client) {
-                  resolve('unpaired')
-                  return
+            const becomeLive = (): void => {
+              // Closed while the resume credential settled: this link is no longer the live one.
+              if (this.client !== client) {
+                resolve('unpaired')
+                return
+              }
+              this.setLink('live')
+              resolve('live')
+            }
+            if (credential.kind === 'resume') {
+              becomeLive()
+              // Like the paired runtime link: a failed renewal is logged; the next dial confirms again.
+              void keepRelayResumeCredential(client, 'renew', this.deps, 'share').catch(
+                (error: unknown) => {
+                  if (this.client === client) {
+                    console.warn('[shared-agents] could not renew a resume credential', error)
+                  }
                 }
-                this.setLink('live')
-                resolve('live')
-              },
+              )
+              return
+            }
+            void keepRelayResumeCredential(client, 'install', this.deps, 'share').then(
+              becomeLive,
               (error: unknown) => {
                 console.warn('[shared-agents] could not keep a resume credential', error)
                 client.close()

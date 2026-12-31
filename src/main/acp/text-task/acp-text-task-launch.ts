@@ -4,7 +4,7 @@
 import { randomUUID } from 'node:crypto'
 import { lstat, mkdir, readdir, realpath, rm, unlink } from 'node:fs/promises'
 import { join } from 'node:path'
-import type { AgentSessionAccountHome } from '../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
+import type { AgentSessionAccountHome } from '#shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import type { AcpLaunchSpec } from '../launch/acp-launch-contract'
 import { acpLaunchSpecForAccount } from '../launch/acp-launch-command'
 import { prepareAcpLaunch } from '../launch/acp-structured-launch-preparation'
@@ -99,7 +99,7 @@ export async function sweepAcpTextTaskHomes(
   )
 }
 
-export type AcpTextTaskLaunch = {
+type AcpTextTaskLaunch = {
   /** The prepared launch; null when the task's home declines to run it. */
   prepare(
     invocation: AcpLaunchInvocationDeps,

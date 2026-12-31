@@ -1,7 +1,7 @@
 import { lstat, readlink, realpath, stat } from 'node:fs/promises'
 import { dirname, join, resolve } from 'node:path'
-import { isPathInsideOrEqual } from '../../../../shared/file-access/cross-platform-path'
-import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
+import { isPathInsideOrEqual } from '#shared/file-access/cross-platform-path'
+import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
 import { wslDistroForPath } from '../../../wsl/filesystem/wsl-unc-access-gate'
 import type { RolloutName } from './codex-rollout-names'
 
@@ -139,7 +139,7 @@ export async function isPathSafeOutsideProtectedRoots(
   return { safe: ok, exists: true, realPath: resolved.realPath }
 }
 
-export type ReconcileEntryState = {
+type ReconcileEntryState = {
   name: RolloutName
   path: string
   isHardLink: boolean

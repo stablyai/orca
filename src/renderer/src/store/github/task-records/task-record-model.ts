@@ -1,15 +1,14 @@
-import type { GitHubWorkItem } from '../../../../../shared/github/work-items/work-item-types'
-import type { Repo } from '../../../../../shared/repository/repo-types'
-import type { GitHubProjectRow } from '../../../../../shared/github/projects/project-types'
+import type { GitHubWorkItem } from '#shared/github/work-items/work-item-types'
+import type { Repo } from '#shared/repository/repo-types'
+import type { GitHubProjectRow } from '#shared/github/projects/project-types'
 import type { GitHubTaskObservation } from '@/lib/work-items/github/github-task-observation'
-import { parseGitHubIssueOrPRLink } from '../../../../../shared/github/repositories/links'
-import { getRepoExecutionHostId } from '../../../../../shared/execution-host/execution-host'
-import { githubRepoIdentityKey } from '../../../../../shared/github/repositories/repository-identity-key'
+import { parseGitHubIssueOrPRLink } from '#shared/github/repositories/links'
+import { getRepoExecutionHostId } from '#shared/execution-host/execution-host'
+import { githubRepoIdentityKey } from '#shared/github/repositories/repository-identity-key'
 import {
   extractGitHubLabelData,
   mergeGitHubLabelColors
-} from '../../../../../shared/github/work-items/label-colors'
-import type { HostIdentityFence } from '../../../runtime/rpc/environment-revisions/host-identity-fence'
+} from '#shared/github/work-items/label-colors'
 import { applyTaskChange, type TaskChange, type TaskFacts } from './task-change'
 
 /** The shared task record's shape and the pure rules every layer of the record cache uses. */
@@ -44,13 +43,6 @@ export const login = (value: string) => value.toLowerCase()
 const sorted = (values: readonly string[]) => [...values].sort().join('\0')
 const logins = (item: TaskFacts) => item.assignees?.map((user) => login(user.login))
 export const bindingKey = (repo: Repo) => `${getRepoExecutionHostId(repo)}\0${repo.id}`
-/** The connection a fence was captured on; a reconnect or upgrade makes server support unknown again. */
-export const connection = ({
-  pairingRevision,
-  runtimeConnectionGeneration,
-  sshTargetConnectionGeneration
-}: HostIdentityFence) =>
-  `${pairingRevision}\0${runtimeConnectionGeneration}\0${sshTargetConnectionGeneration}`
 export const sources = (record: AcceptedTask) =>
   record.binding.observation.associations.map(({ source }) => source)
 
@@ -140,7 +132,10 @@ export function projectList(
 ) {
   const has = (list: string[], value: string) => list.some((entry) => norm(entry) === norm(value))
   const kept = partial.filter((name) => has(full, name))
-  return partial.length < limit ? [...kept, ...full.filter((name) => !has(partial, name))] : kept
+  const added = full.filter((name) => !has(partial, name))
+  // Why: a row at the limit may be truncated, so additions only refill the slots removals free.
+  const free = partial.length < limit ? added.length : Math.max(0, limit - kept.length)
+  return [...kept, ...added.slice(0, free)]
 }
 export function newestFirst(a: AcceptedTask, b: AcceptedTask) {
   if (

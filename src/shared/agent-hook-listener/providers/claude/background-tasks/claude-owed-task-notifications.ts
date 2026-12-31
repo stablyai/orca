@@ -1,13 +1,14 @@
-import { isRecord } from '../../../../agent-status/child-work/agent-status-child-work-value-guards'
 import { runsOrcaOrchestrationWait } from '../../../../cli/orca-cli-invocations'
+import { readClaudeSubagentNameOrDescription } from '../lifecycle/claude-subagent-label'
+import { isPlainRecord } from '../../../../validation/plain-record'
 
 /** Main-agent background tasks keyed by launch/notification task ID. Notifications can arrive a turn after task end and an empty Stop; owed work keeps the pane active (#23942). Captures: __fixtures__/claude-task-notification-hooks.jsonl. */
 export type ClaudeLaunchedBackgroundTasks = Map<string, ClaudeLaunchedBackgroundTask>
 
 type ClaudeLaunchedBackgroundTask = {
   kind: 'agent' | 'shell'
-  /** When the current agent run started, used to reject stale hand-backs from prior runs. */
-  startedAt?: number
+  /** The name the main agent gave this sub-agent, else what it launched it to do. */
+  label?: string
   /** A current child ended before its MAIN-agent launch identified the parent. */
   launchUnconfirmed?: true
   /** When the task was seen to end; set while its notification has not reached the main agent. */
@@ -34,7 +35,7 @@ export function readClaudeBackgroundTaskLaunch(
   toolResponse: unknown,
   toolInput?: unknown
 ):
-  | (Pick<ClaudeLaunchedBackgroundTask, 'kind' | 'awaitsAgents'> & {
+  | (Pick<ClaudeLaunchedBackgroundTask, 'kind' | 'label' | 'awaitsAgents'> & {
       id: string
     })
   | null {
@@ -45,7 +46,10 @@ export function readClaudeBackgroundTaskLaunch(
   const agentId =
     response.isAsync === true && typeof response.agentId === 'string' ? response.agentId.trim() : ''
   if (agentId.length > 0) {
-    return { id: agentId, kind: 'agent' }
+    const label = isPlainRecord(toolInput)
+      ? readClaudeSubagentNameOrDescription(toolInput)
+      : undefined
+    return { id: agentId, kind: 'agent', label }
   }
   // Why: a Monitor is launched as `taskId` but listed and notified exactly like a shell.
   const rawShellId =
@@ -54,7 +58,7 @@ export function readClaudeBackgroundTaskLaunch(
   if (shellId.length === 0) {
     return null
   }
-  const command = isRecord(toolInput) ? toolInput.command : undefined
+  const command = isPlainRecord(toolInput) ? toolInput.command : undefined
   return {
     id: shellId,
     kind: 'shell',
@@ -64,14 +68,14 @@ export function readClaudeBackgroundTaskLaunch(
 
 export function recordClaudeBackgroundTaskLaunch(
   tasks: ClaudeLaunchedBackgroundTasks,
-  launch: Pick<ClaudeLaunchedBackgroundTask, 'kind' | 'awaitsAgents' | 'listedOnly'> & {
+  launch: Pick<ClaudeLaunchedBackgroundTask, 'kind' | 'label' | 'awaitsAgents' | 'listedOnly'> & {
     id: string
-  },
-  now = Date.now()
+  }
 ): void {
   const previous = tasks.get(launch.id)
   if (previous) {
     if (previous.kind === launch.kind) {
+      previous.label ??= launch.label
       previous.awaitsAgents ||= launch.awaitsAgents
       if (!launch.listedOnly) {
         previous.launchUnconfirmed = undefined
@@ -83,7 +87,7 @@ export function recordClaudeBackgroundTaskLaunch(
   if (makeClaudeTaskRecordRoom(tasks)) {
     tasks.set(launch.id, {
       kind: launch.kind,
-      ...(launch.kind === 'agent' && !launch.listedOnly ? { startedAt: now } : {}),
+      label: launch.label,
       ...(launch.awaitsAgents ? { awaitsAgents: true as const } : {}),
       ...(launch.listedOnly ? { listedOnly: true as const } : {})
     })
@@ -139,12 +143,10 @@ export function recordClaudeUnconfirmedAgentNotification(
 /** A recorded sub-agent resumed under the same task id; its next end may notify again. */
 export function markClaudeBackgroundAgentRunning(
   tasks: ClaudeLaunchedBackgroundTasks | undefined,
-  agentId: string,
-  now = Date.now()
+  agentId: string
 ): void {
   const task = tasks?.get(agentId)
   if (task?.kind === 'agent') {
-    task.startedAt = now
     task.notificationOwedAt = undefined
     task.settled = undefined
     task.notificationDelivered = undefined
@@ -277,23 +279,6 @@ function claudeOwedTaskNotificationKinds(tasks: ClaudeLaunchedBackgroundTasks | 
     }
   }
   return owed
-}
-
-/** Whether any confirmed background agent still owes the main agent a completion notification. */
-export function claudeHasOwedAgentTaskNotification(
-  tasks: ClaudeLaunchedBackgroundTasks | undefined
-): boolean {
-  for (const task of tasks?.values() ?? []) {
-    if (
-      task.kind === 'agent' &&
-      task.launchUnconfirmed !== true &&
-      task.settled !== true &&
-      task.notificationOwedAt !== undefined
-    ) {
-      return true
-    }
-  }
-  return false
 }
 
 /** A recorded worker wait lives from launch until its notification is delivered, stopped or given up on. */

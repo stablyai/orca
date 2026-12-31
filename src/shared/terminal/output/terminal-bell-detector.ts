@@ -1,6 +1,6 @@
 /** Share BEL semantics across main/renderer. Carry OSC state across arbitrary chunks so terminator BELs never ring;
  * CAN/SUB cancel truncated escapes. Reset when replacing streams so old partial OSCs cannot swallow new bells. */
-export type BellDetector = {
+type BellDetector = {
   /** Reuse the caller’s OSC-introducer scan to avoid another hot-path pass. */
   chunkContainsBell(data: string, hints?: { containsOscIntroducer?: boolean }): boolean
   reset(): void
@@ -12,12 +12,15 @@ export function createBellDetector(): BellDetector {
 
   return {
     chunkContainsBell(data: string, hints: { containsOscIntroducer?: boolean } = {}): boolean {
-      if (!inOsc && !pendingEscape && !data.includes('\x07')) {
-        // Without BEL or an OSC start, ordinary output cannot change bell state.
-        if (!(hints.containsOscIntroducer ?? data.includes('\x1b]'))) {
-          pendingEscape = data.endsWith('\x1b')
-          return false
-        }
+      // Without BEL or an OSC start, ordinary output cannot change bell state.
+      if (
+        !inOsc &&
+        !pendingEscape &&
+        !data.includes('\x07') &&
+        !(hints.containsOscIntroducer ?? data.includes('\x1b]'))
+      ) {
+        pendingEscape = data.endsWith('\x1b')
+        return false
       }
 
       let foundBell = false

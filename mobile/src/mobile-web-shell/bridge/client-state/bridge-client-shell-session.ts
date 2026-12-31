@@ -1,5 +1,11 @@
 import { TERMINAL_SETTINGS_STORAGE_KEYS } from '../../page-storage/page-storage-keys'
-import { readShellSession, type BridgeShellSession } from './bridge-client-session'
+import type { BridgeClientNotifications } from './bridge-client-notifications'
+import {
+  readShellSession,
+  refreshShellSettings,
+  type PendingSetting,
+  type BridgeShellSession
+} from './bridge-client-session'
 import { bridgeRouteMoved } from '../page-lifecycle/bridge-route-update'
 import {
   sameSafeAreaInsets,
@@ -22,13 +28,20 @@ import type {
   BridgeUiLocale
 } from '../protocol/bridge-envelope'
 import type { BridgeConnectionSnapshot } from '../protocol/bridge-connection-snapshot'
+import type { BridgeAppFacts } from '../app-page/bridge-app-page'
 import type { BridgeInitRoute } from '../protocol/bridge-init-route'
+import { createListenerSet } from '#shared/collections/listener-set'
 
 type InitMessage = Extract<BridgeHostMessage, { type: 'init' }>
 
 // Same-session init preserves exchanges; replacement drops prior work before publishing the new session to listeners.
 export type BridgeClientShellSession = {
   current: () => BridgeShellSession | null
+  writeStorage: (
+    key: string,
+    value: string | null,
+    post: BridgeClientNotifications['notifyStorageWrite']
+  ) => boolean
   accept: (message: InitMessage) => void
   onReady: (listener: () => void) => () => void
   /**
@@ -51,7 +64,9 @@ export type BridgeClientShellSession = {
   /** Fires when an `init` moved the keys the shell's rail shows, including a replacement's. */
   onTerminalKeyRailUpdate: (listener: (keys: BridgeTerminalKeyRail) => void) => () => void
   onColorSchemeUpdate: (listener: (scheme: BridgeColorScheme) => void) => () => void
+  onFontScaleUpdate: (listener: (scale: number) => void) => () => void
   onUiLocaleUpdate: (listener: (locale: BridgeUiLocale | null) => void) => () => void
+  onAppFactsUpdate: (listener: (facts: BridgeAppFacts) => void) => () => void
   /** Drops the session and every listener waiting on one, which `close` is the only caller of. */
   close: () => void
 }
@@ -65,10 +80,12 @@ export type BridgeShellSessionListeners = Pick<
   | 'onSafeAreaInsetsUpdate'
   | 'onKeyboardInsetUpdate'
   | 'onColorSchemeUpdate'
+  | 'onFontScaleUpdate'
   | 'onUiLocaleUpdate'
   | 'onPageGeometryUpdate'
   | 'onFoldDivisionUpdate'
   | 'onTerminalKeyRailUpdate'
+  | 'onAppFactsUpdate'
 >
 
 /** Picked rather than spread: the session's `accept` and `close` are the client's alone. */
@@ -82,10 +99,33 @@ export function shellSessionListeners(
     onSafeAreaInsetsUpdate: session.onSafeAreaInsetsUpdate,
     onKeyboardInsetUpdate: session.onKeyboardInsetUpdate,
     onColorSchemeUpdate: session.onColorSchemeUpdate,
+    onFontScaleUpdate: session.onFontScaleUpdate,
     onUiLocaleUpdate: session.onUiLocaleUpdate,
     onPageGeometryUpdate: session.onPageGeometryUpdate,
     onFoldDivisionUpdate: session.onFoldDivisionUpdate,
-    onTerminalKeyRailUpdate: session.onTerminalKeyRailUpdate
+    onTerminalKeyRailUpdate: session.onTerminalKeyRailUpdate,
+    onAppFactsUpdate: session.onAppFactsUpdate
+  }
+}
+
+const listenTo =
+  <Listener>(listeners: Set<Listener>) =>
+  (listener: Listener): (() => void) => {
+    listeners.add(listener)
+    return () => {
+      listeners.delete(listener)
+    }
+  }
+
+function announce<Value>(
+  moved: boolean,
+  listeners: ReadonlySet<(value: Value) => void>,
+  value: Value
+): void {
+  if (moved) {
+    for (const listener of listeners) {
+      listener(value)
+    }
   }
 }
 
@@ -94,7 +134,9 @@ export function createBridgeClientShellSession(args: {
   prime: (connection: BridgeConnectionSnapshot) => void
 }): BridgeClientShellSession {
   let session: BridgeShellSession | null = null
-  const storageListeners = new Set<() => void>()
+  const storageListeners = createListenerSet()
+  let writeId = 0
+  const pending = new Map<string, PendingSetting>()
   const readyListeners = new Set<() => void>()
   const routeUpdateListeners = new Set<(route: BridgeInitRoute | null) => void>()
   const insetsListeners = new Set<(insets: BridgeSafeAreaInsets) => void>()
@@ -103,37 +145,37 @@ export function createBridgeClientShellSession(args: {
   const foldListeners = new Set<(division: BridgeFoldDivision | null) => void>()
   const railListeners = new Set<(keys: BridgeTerminalKeyRail) => void>()
   const schemeListeners = new Set<(scheme: BridgeColorScheme) => void>()
+  const fontScaleListeners = new Set<(scale: number) => void>()
   const uiLocaleListeners = new Set<(locale: BridgeUiLocale | null) => void>()
+  const appFactsListeners = new Set<(facts: BridgeAppFacts) => void>()
 
   return {
     current: () => session,
+    writeStorage: (key, value, post) => {
+      if (!TERMINAL_SETTINGS_STORAGE_KEYS.some((setting) => setting === key)) {
+        return post(key, value)
+      }
+      const id = ++writeId
+      if (!post(key, value, id)) {
+        return false
+      }
+      pending.set(key, { id, value })
+      return true
+    },
     accept: (message) => {
       const held = session
       const update = held !== null && held.sessionId === message.sessionId ? held : null
       if (held !== null && update === null) {
         args.onReplaced()
       }
-      const refreshSettings = update !== null && message.refreshTerminalShortcuts === true
-      const sentStorage = message.storage ?? {}
-      const sentOversize = message.storageOversize ?? []
-      const storage = refreshSettings ? { ...update.storage } : undefined
-      const storageOversize = refreshSettings
-        ? [
-            ...update.storageOversize.filter(
-              (key) => !TERMINAL_SETTINGS_STORAGE_KEYS.some((item) => item === key)
-            ),
-            ...TERMINAL_SETTINGS_STORAGE_KEYS.filter((key) => sentOversize.includes(key))
-          ]
-        : update?.storageOversize
-      if (refreshSettings && storage) {
-        for (const key of TERMINAL_SETTINGS_STORAGE_KEYS) {
-          if (sentStorage[key] === undefined) {
-            delete storage[key]
-          } else {
-            storage[key] = sentStorage[key]
-          }
-        }
+      if (!update) {
+        writeId = message.storageWriteId ?? 0
+        pending.clear()
       }
+      const settings =
+        update && message.refreshTerminalShortcuts
+          ? refreshShellSettings(update, message, pending)
+          : undefined
       const sent = message.safeAreaInsets ?? ZERO_SAFE_AREA_INSETS
       const movedInsets = held !== null && !sameSafeAreaInsets(held.safeAreaInsets, sent)
       // Reuse equal values’ identity so repeated ready cannot rerender keyed readers.
@@ -151,12 +193,22 @@ export function createBridgeClientShellSession(args: {
       const terminalKeyRail = held === null || movedRail ? sentRail : held.terminalKeyRail
       const colorScheme = message.colorScheme ?? 'dark'
       const movedScheme = held !== null && held.colorScheme !== colorScheme
+      const fontScale = message.fontScale ?? 1
+      const movedFontScale = held !== null && held.fontScale !== fontScale
       const uiLocale = message.uiLocale ?? null
       const movedUiLocale = held !== null && held.uiLocale !== uiLocale
+      // Compared by value: every other repeated `init` carries the same facts.
+      // Computers not read yet are not none: a page drawn from the last launch keeps the ones it has.
+      const sentApp = message.app
+        ? { ...message.app, computers: message.app.computers ?? held?.app?.computers ?? null }
+        : null
+      const movedApp = held !== null && JSON.stringify(held.app) !== JSON.stringify(sentApp)
+      const app = held === null || movedApp ? sentApp : held.app
       session =
         update === null
           ? {
               ...readShellSession(message),
+              app,
               safeAreaInsets,
               pageGeometry,
               foldDivision,
@@ -164,16 +216,19 @@ export function createBridgeClientShellSession(args: {
             }
           : {
               ...update,
-              storage: storage ?? update.storage,
-              storageOversize: storageOversize ?? update.storageOversize,
+              ...settings,
               route: message.route ?? null,
               safeAreaInsets,
               keyboardInset,
+              keyboardMotionMs: message.keyboardMotionMs,
+              keyboardMove: message.keyboardMove,
               pageGeometry,
               foldDivision,
               terminalKeyRail,
               colorScheme,
+              fontScale,
               uiLocale,
+              app,
               hostStatus: message.hostStatus ?? null,
               hostStatusComplete: message.hostStatusComplete === true
             }
@@ -186,45 +241,19 @@ export function createBridgeClientShellSession(args: {
         listener()
       }
       readyListeners.clear()
-      if (refreshSettings) {
-        for (const listener of storageListeners) {
-          listener()
-        }
+      if (settings) {
+        storageListeners.notify()
       }
-      if (movedInsets) {
-        for (const listener of insetsListeners) {
-          listener(safeAreaInsets)
-        }
-      }
-      if (movedKeyboard) {
-        for (const listener of keyboardListeners) {
-          listener(keyboardInset)
-        }
-      }
-      if (movedGeometry) {
-        for (const listener of geometryListeners) {
-          listener(pageGeometry)
-        }
-      }
-      if (movedFold) {
-        for (const listener of foldListeners) {
-          listener(foldDivision)
-        }
-      }
-      if (movedRail) {
-        for (const listener of railListeners) {
-          listener(terminalKeyRail)
-        }
-      }
-      if (movedScheme) {
-        for (const listener of schemeListeners) {
-          listener(colorScheme)
-        }
-      }
-      if (movedUiLocale) {
-        for (const listener of uiLocaleListeners) {
-          listener(uiLocale)
-        }
+      announce(movedInsets, insetsListeners, safeAreaInsets)
+      announce(movedKeyboard, keyboardListeners, keyboardInset)
+      announce(movedGeometry, geometryListeners, pageGeometry)
+      announce(movedFold, foldListeners, foldDivision)
+      announce(movedRail, railListeners, terminalKeyRail)
+      announce(movedScheme, schemeListeners, colorScheme)
+      announce(movedFontScale, fontScaleListeners, fontScale)
+      announce(movedUiLocale, uiLocaleListeners, uiLocale)
+      if (app !== null) {
+        announce(movedApp, appFactsListeners, app)
       }
       // Only a route that moved is an update. The shell answers every `ready` with the route it
       // holds, and the page re-asks after a refused `state` frame, so publishing each of those
@@ -248,62 +277,20 @@ export function createBridgeClientShellSession(args: {
     },
     // Not fired on subscribe, and no replay: a listener that arrives late reads the route it wants
     // off `current`, and what this publishes is the fact that one moved.
-    onStorageUpdate: (listener) => {
-      storageListeners.add(listener)
-      return () => {
-        storageListeners.delete(listener)
-      }
-    },
-    onRouteUpdate: (listener) => {
-      routeUpdateListeners.add(listener)
-      return () => {
-        routeUpdateListeners.delete(listener)
-      }
-    },
-    onSafeAreaInsetsUpdate: (listener) => {
-      insetsListeners.add(listener)
-      return () => {
-        insetsListeners.delete(listener)
-      }
-    },
-    onKeyboardInsetUpdate: (listener) => {
-      keyboardListeners.add(listener)
-      return () => {
-        keyboardListeners.delete(listener)
-      }
-    },
-    onPageGeometryUpdate: (listener) => {
-      geometryListeners.add(listener)
-      return () => {
-        geometryListeners.delete(listener)
-      }
-    },
-    onFoldDivisionUpdate: (listener) => {
-      foldListeners.add(listener)
-      return () => {
-        foldListeners.delete(listener)
-      }
-    },
-    onTerminalKeyRailUpdate: (listener) => {
-      railListeners.add(listener)
-      return () => {
-        railListeners.delete(listener)
-      }
-    },
-    onColorSchemeUpdate: (listener) => {
-      schemeListeners.add(listener)
-      return () => {
-        schemeListeners.delete(listener)
-      }
-    },
-    onUiLocaleUpdate: (listener) => {
-      uiLocaleListeners.add(listener)
-      return () => {
-        uiLocaleListeners.delete(listener)
-      }
-    },
+    onStorageUpdate: storageListeners.subscribe,
+    onRouteUpdate: listenTo(routeUpdateListeners),
+    onSafeAreaInsetsUpdate: listenTo(insetsListeners),
+    onKeyboardInsetUpdate: listenTo(keyboardListeners),
+    onPageGeometryUpdate: listenTo(geometryListeners),
+    onFoldDivisionUpdate: listenTo(foldListeners),
+    onTerminalKeyRailUpdate: listenTo(railListeners),
+    onColorSchemeUpdate: listenTo(schemeListeners),
+    onAppFactsUpdate: listenTo(appFactsListeners),
+    onFontScaleUpdate: listenTo(fontScaleListeners),
+    onUiLocaleUpdate: listenTo(uiLocaleListeners),
     close: () => {
       session = null
+      pending.clear()
       readyListeners.clear()
     }
   }

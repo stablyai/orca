@@ -2,16 +2,16 @@ import React from 'react'
 import { useAppStore } from '@/store'
 import type { AppState } from '@/store/types'
 import { defineFixture } from '../../../../component-fixtures/component-fixture'
-import type { Worktree } from '../../../../../../shared/worktree/types'
-import type { LinearIssue } from '../../../../../../shared/linear/issue-types'
+import type { Worktree } from '#shared/worktree/types'
+import type { LinearIssue } from '#shared/linear/issue-types'
 import { FIXTURE_REPO, makeWorktree, seedWorkspaces } from '../../worktree-card-slot-fixture-seeds'
 import WorktreeCard from './WorktreeCard'
 import {
   getWorkspaceReferenceLinearWorkspaceId,
   getWorkspaceReferenceRequest
-} from '../review/workspace-reference-details'
-import { getWorkspaceAttachmentSourceContext } from '../review/workspace-attachment-source-result'
-import { getTaskSourceCacheScope } from '../../../../../../shared/work-items/task-source-context'
+} from '@/lib/workspace/references/workspace-reference-details'
+import { getWorkspaceAttachmentSourceContext } from '@/lib/workspace/references/workspace-attachment-source-result'
+import { getTaskSourceCacheScope } from '#shared/work-items/task-source-context'
 
 // Minimal cards: hovering the PR or Linear icon opens that item's details.
 const now = Date.now()

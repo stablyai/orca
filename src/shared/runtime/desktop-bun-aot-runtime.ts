@@ -1,26 +1,35 @@
 import { dirname, isAbsolute, join } from 'node:path'
 import { getAppEnvironment, hasAppEnvironment } from '../app-lifecycle/app-environment'
+import type { BunAotStagedHelper } from './bun-aot-rollout-policy'
 
 export const ORCA_APP_RESOURCES_PATH_ENV = 'ORCA_APP_RESOURCES_PATH'
 export const ORCA_DESKTOP_BUN_AOT_RUNTIME_ENV = 'ORCA_DESKTOP_BUN_AOT_RUNTIME'
+/** Path of a `build:desktop:bun-aot-core` binary; unpackaged apps only. */
+export const ORCA_DESKTOP_BUN_AOT_CORE_RUNTIME_ENV = 'ORCA_DESKTOP_BUN_AOT_CORE_RUNTIME'
+/** Path of a `build:desktop:daemon-jit` binary; unpackaged apps only. */
+export const ORCA_DAEMON_JIT_RUNTIME_ENV = 'ORCA_DAEMON_JIT_RUNTIME'
 export const ORCA_DISABLE_BUN_AOT_RUNTIME_ENV = 'ORCA_DISABLE_BUN_AOT_RUNTIME'
 
-const INSTALLED_PATH_SLOT = Symbol.for('orca.runtime.installedBunAotPath')
+type StagedHelperResolver = (helper: BunAotStagedHelper) => string | null
 
-type InstalledSlot = { [INSTALLED_PATH_SLOT]?: string | null }
-
-function installedSlot(): InstalledSlot {
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Symbol-keyed process-global slot matching app-environment.ts.
-  return globalThis as unknown as InstalledSlot
+type GlobalWithBunAotSlots = {
+  __orcaInstalledBunAotPath?: string | null
+  __orcaStagedBunAotHelperResolver?: StagedHelperResolver | null
+  __orcaBunAotHelpersHeld?: boolean
+  __orcaBunAotRuntimeChanged?: () => void
 }
+
+// oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Literal properties on globalThis avoid computed Symbol keys that taint globalThis for Bun AOT --trim.
+export const bunAotGlobals = globalThis as GlobalWithBunAotSlots
 
 /** Records the verified on-demand AOT runtime path resolved at startup (zero sync fs on hot paths). */
 export function setInstalledBunAotRuntimePath(binaryPath: string | null): void {
-  installedSlot()[INSTALLED_PATH_SLOT] = binaryPath && isAbsolute(binaryPath) ? binaryPath : null
+  bunAotGlobals.__orcaInstalledBunAotPath = binaryPath && isAbsolute(binaryPath) ? binaryPath : null
+  bunAotGlobals.__orcaBunAotRuntimeChanged?.()
 }
 
 export function getInstalledBunAotRuntimePath(): string | null {
-  return installedSlot()[INSTALLED_PATH_SLOT] ?? null
+  return bunAotGlobals.__orcaInstalledBunAotPath ?? null
 }
 
 /**
@@ -38,14 +47,87 @@ export function resolveDesktopBunAotRuntimePath(
   if (installed) {
     return installed
   }
-  if (hasAppEnvironment() && getAppEnvironment().isPackaged()) {
-    return null
+  if (hasAppEnvironment()) {
+    const appEnv = getAppEnvironment()
+    if (typeof appEnv.isPackaged === 'function' && appEnv.isPackaged()) {
+      return null
+    }
   }
   const configured = env[ORCA_DESKTOP_BUN_AOT_RUNTIME_ENV]?.trim()
   if (!configured || !isAbsolute(configured)) {
     return null
   }
   return configured
+}
+
+export function setBunAotHelpersHeld(held: boolean): void {
+  bunAotGlobals.__orcaBunAotHelpersHeld = held
+  bunAotGlobals.__orcaBunAotRuntimeChanged?.()
+}
+
+/** For short-lived helpers someone may be waiting on: null while macOS has yet to scan the binary. */
+export function resolveReadyDesktopBunAotRuntimePath(): string | null {
+  return bunAotGlobals.__orcaBunAotHelpersHeld ? null : resolveDesktopBunAotRuntimePath()
+}
+
+export function setStagedBunAotHelperResolver(resolver: StagedHelperResolver | null): void {
+  bunAotGlobals.__orcaStagedBunAotHelperResolver = resolver
+}
+
+/**
+ * Runtime for a helper with its own switch in `config/bun-aot-policy/staged-helpers/`. Call it at
+ * each launch: live policy, opt-out and that helper's own failures all apply to the next one.
+ */
+export function resolveStagedHelperBunAotRuntimePath(helper: BunAotStagedHelper): string | null {
+  if (process.env[ORCA_DISABLE_BUN_AOT_RUNTIME_ENV] === '1') {
+    return null
+  }
+  const resolver = bunAotGlobals.__orcaStagedBunAotHelperResolver
+  if (resolver) {
+    return resolver(helper)
+  }
+  // Without its switch an installed runtime stays off; only the development override is left.
+  return getInstalledBunAotRuntimePath() ? null : resolveDesktopBunAotRuntimePath()
+}
+
+export const DAEMON_JIT_HELPERS: Partial<Record<NodeJS.Platform, BunAotStagedHelper>> = {
+  linux: 'linux-daemon-v4',
+  // Falling back to Node is slow on Intel, so it ramps apart.
+  darwin: process.arch === 'x64' ? 'macos-daemon-v5-x64' : 'macos-daemon-v5',
+  win32: 'windows-daemon-v4'
+}
+
+/** The daemon-only AOT runtime, which only Macs download. */
+export const DAEMON_JIT_RUNTIME_NAME = 'orca-daemon-runtime'
+
+export function resolveDaemonJitRuntimePath(env: NodeJS.ProcessEnv = process.env): string | null {
+  const helper = DAEMON_JIT_HELPERS[process.platform]
+  if (!helper || env[ORCA_DISABLE_BUN_AOT_RUNTIME_ENV] === '1') {
+    return null
+  }
+  const resolver = bunAotGlobals.__orcaStagedBunAotHelperResolver
+  if (resolver) {
+    return resolver(helper)
+  }
+  return resolveDevRuntimePath(ORCA_DAEMON_JIT_RUNTIME_ENV, env)
+}
+
+/** The installed runtime never contains the desktop core, so only a dev build can be selected. */
+export function resolveDevBunAotCoreRuntimePath(
+  env: NodeJS.ProcessEnv = process.env
+): string | null {
+  return resolveDevRuntimePath(ORCA_DESKTOP_BUN_AOT_CORE_RUNTIME_ENV, env)
+}
+
+function resolveDevRuntimePath(name: string, env: NodeJS.ProcessEnv): string | null {
+  const configured = env[name]?.trim()
+  return configured &&
+    isAbsolute(configured) &&
+    env[ORCA_DISABLE_BUN_AOT_RUNTIME_ENV] !== '1' &&
+    hasAppEnvironment() &&
+    !getAppEnvironment().isPackaged()
+    ? configured
+    : null
 }
 
 /**

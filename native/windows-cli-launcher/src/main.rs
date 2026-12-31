@@ -177,14 +177,13 @@ fn resolve_desktop_bun_aot_runtime(resources_directory: &Path) -> Option<PathBuf
             .join("out")
             .join("package.json"),
     )?;
-    for root in roots {
-        let aot_dir = root.join(&version);
-        let runtime = aot_dir.join("orca-runtime.exe");
-        if aot_dir.join(".cli-enabled").is_file() && runtime.is_file() {
-            return Some(runtime);
-        }
-    }
-    None
+    let bundled_runtime = resources_directory
+        .join("runtime")
+        .join("bun-aot")
+        .join("orca-runtime.exe");
+    // Never a downloaded copy from the profile: only the one inside the installer is signed.
+    let enabled = roots.any(|root| root.join(&version).join(".cli-enabled").is_file());
+    (enabled && bundled_runtime.is_file()).then_some(bundled_runtime)
 }
 
 /// The server mode: the pinned Node runs the active slot's CLI under the

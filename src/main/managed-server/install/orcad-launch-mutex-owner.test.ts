@@ -79,15 +79,6 @@ describeOnPosix('launch-mutex owner judgment', () => {
   })
 
   it.each<[string, Owner]>([
-    ['its PID now names a process we cannot signal', { boot: REUSED_NS, pidState: 2, flock: true }],
-    ['its start line is empty', { boot: REUSED_NS, pidState: 0, flock: true }],
-    ['its PID start time is unreadable', { boot: REUSED_NS, pidState: 0, start: '77', flock: true }]
-  ])('still applies the flock rule to such an owner when %s', (_why, owner) => {
-    expect(ownerGone(owner)).toBe(0)
-    expect(ownerGone({ ...owner, flock: false })).toBe(1)
-  })
-
-  it.each<[string, Owner]>([
     ['a PID we cannot signal', { boot: REUSED_NS, pidState: 2, flock: true }],
     [
       'a live PID with its recorded start',

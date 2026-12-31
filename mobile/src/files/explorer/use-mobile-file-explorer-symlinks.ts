@@ -3,18 +3,15 @@ import { hostReadClient } from '../../query/host-read-client'
 import { triggerSelection } from '../../platform/haptics/haptics'
 import type { ConnectionState } from '../../transport/connection/connection-state'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
-import { canPreviewMobileFileRow } from '../preview/mobile-file-preview-navigation'
 import {
-  getMobileFileKind,
   joinRelativePath,
   type MobileDirEntry,
   type ToggleDirectory,
   type TreeNode
 } from './file-tree'
+import { fileTreePlace, keepFileTreePlace } from './file-tree-place'
 import { isPathOrDescendant } from './mobile-file-explorer-mutations'
 import { resolveSymlinkTargetKind } from './mobile-file-explorer-operations'
-
-const NO_SYMLINK_DIRS: ReadonlySet<string> = new Set()
 
 type OpenSymlinkHandlers = {
   filtering: boolean
@@ -61,18 +58,28 @@ function withSymlinkDirMoved(
   )
 }
 
+/** The links opened in `scope`: those held, or what its last visit left while another scope's are. */
+function openedIn(held: { scope: string; paths: Set<string> }, scope: string): Set<string> {
+  return held.scope === scope ? held.paths : fileTreePlace(scope).openedLinks
+}
+
 /** Resolves tapped symlink rows via `files.stat` so folder symlinks expand instead of failing file preview. */
 export function useMobileFileExplorerSymlinks(args: {
   scope: string
+  /** The links the last visit found to be folders. */
+  openedLinks: Set<string>
   client: RpcClient | null
   connState: ConnectionState
   worktreeId: string
   setExpanded: Dispatch<SetStateAction<Set<string>>>
   refreshDirectory: (relativePath: string) => Promise<unknown>
 }) {
-  const { scope, client, connState, worktreeId, setExpanded, refreshDirectory } = args
-  const [scopedOpened, setScopedOpened] = useState({ scope, paths: new Set<string>() })
-  const openedSymlinkDirs = scopedOpened.scope === scope ? scopedOpened.paths : NO_SYMLINK_DIRS
+  const { scope, openedLinks, client, connState, worktreeId, setExpanded, refreshDirectory } = args
+  const [scopedOpened, setScopedOpened] = useState({ scope, paths: openedLinks })
+  const openedSymlinkDirs = scopedOpened.scope === scope ? scopedOpened.paths : openedLinks
+  useEffect(() => {
+    keepFileTreePlace(scope, { openedLinks: openedSymlinkDirs })
+  }, [openedSymlinkDirs, scope])
   const liveScope = useRef<string | null>(scope)
   const tapSeqRef = useRef(0)
   useEffect(() => {
@@ -97,10 +104,7 @@ export function useMobileFileExplorerSymlinks(args: {
     (from: string, to: string | null) => {
       tapSeqRef.current += 1
       setScopedOpened((previous) => {
-        if (previous.scope !== scope || previous.paths.size === 0) {
-          return previous
-        }
-        const next = withSymlinkDirMoved(previous.paths, from, to)
+        const next = withSymlinkDirMoved(openedIn(previous, scope), from, to)
         return next ? { scope, paths: next } : previous
       })
     },
@@ -109,18 +113,12 @@ export function useMobileFileExplorerSymlinks(args: {
 
   const openSymlink = useCallback(
     (
-      node: Pick<TreeNode, 'relativePath' | 'name' | 'kind'>,
+      node: Pick<TreeNode, 'relativePath' | 'name'>,
       handlersRef: { current: OpenSymlinkHandlers },
       options: { haptic?: boolean } = {}
     ) => {
-      const previewable = canPreviewMobileFileRow({
-        kind: node.kind === 'directory' ? getMobileFileKind(node.relativePath) : node.kind,
-        relativePath: node.relativePath
-      })
       if (!client || connStateRef.current !== 'connected') {
-        if (previewable) {
-          handlersRef.current.previewFile(node.relativePath, node.name)
-        }
+        handlersRef.current.previewFile(node.relativePath, node.name)
         return
       }
       const opKey = `${scope}\0${node.relativePath}`
@@ -143,7 +141,7 @@ export function useMobileFileExplorerSymlinks(args: {
               triggerSelection()
             }
             setScopedOpened((previous) => {
-              const current = previous.scope === sentScope ? previous.paths : new Set<string>()
+              const current = openedIn(previous, sentScope)
               if (current.has(node.relativePath)) {
                 return previous
               }
@@ -168,15 +166,10 @@ export function useMobileFileExplorerSymlinks(args: {
           }
           // Target is no longer a directory: drop any remembered override (and descendants) before previewing.
           setScopedOpened((previous) => {
-            if (previous.scope !== sentScope || previous.paths.size === 0) {
-              return previous
-            }
-            const next = withSymlinkDirMoved(previous.paths, node.relativePath, null)
+            const next = withSymlinkDirMoved(openedIn(previous, sentScope), node.relativePath, null)
             return next ? { scope: sentScope, paths: next } : previous
           })
-          if (previewable) {
-            handlersRef.current.previewFile(node.relativePath, node.name)
-          }
+          handlersRef.current.previewFile(node.relativePath, node.name)
         })
         .finally(() => {
           if (pendingRef.current.get(opKey) === tapSeq) {
@@ -203,7 +196,7 @@ export function useMobileFileExplorerSymlinks(args: {
         openedSymlinkDirs.has(relativePath)
       ) {
         const name = relativePath.slice(relativePath.lastIndexOf('/') + 1)
-        openSymlink({ relativePath, name, kind: getMobileFileKind(relativePath) }, handlersRef, {
+        openSymlink({ relativePath, name }, handlersRef, {
           haptic: false
         })
         return

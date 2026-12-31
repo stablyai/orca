@@ -9,14 +9,15 @@ import { Input } from '@/components/ui/input'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
-import { botToolErrorMessage } from '../bot-tools-client'
+import { botToolErrorMessage } from '../tools/bot-tools-client'
 import {
   COMPOSIO_PAGES,
   type ComposioApp,
   type ComposioConnection,
   type ComposioPendingConnect
-} from '../../../../../shared/composio/composio-apps'
-import { composioAppName } from '../../../../../shared/composio/composio-curated-apps'
+} from '#shared/composio/composio-apps'
+import { foldSearchText } from '#shared/locale-lowercase-index'
+import { composioAppName } from '#shared/composio/composio-curated-apps'
 import { ComposioAppLogo } from './ComposioAppLogo'
 import {
   addComposioTool,
@@ -274,7 +275,7 @@ export function ComposioCatalog({
     connections.find((entry) => entry.app === slug && entry.status === 'active') ??
     connections.find((entry) => entry.app === slug)
   const pendingOf = (slug: string) => pending.find((entry) => entry.app === slug)
-  const matches = (name: string) => name.toLocaleLowerCase().includes(search.toLocaleLowerCase())
+  const matches = (name: string) => foldSearchText(name).includes(foldSearchText(search))
   // One row per app the bot has signed in to, its working sign-in first.
   const signedIn = [...new Set(connections.map((entry) => entry.app))]
     .map((slug) => ({ slug, connection: connectionOf(slug) }))

@@ -272,10 +272,4 @@ export function getMixedWorktreeHostContextLabels(
   })
 }
 
-export {
-  getHostWorktreeCounts,
-  getHostWorktreeIds,
-  getLaneHostWorktreeCounts,
-  getLaneHostWorktreeIds,
-  getLaneHostWorktreeScope
-} from './host-worktree-scope'
+export { getHostWorktreeIds, getLaneHostWorktreeScope } from './host-worktree-scope'

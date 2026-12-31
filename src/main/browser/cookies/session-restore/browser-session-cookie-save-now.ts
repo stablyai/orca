@@ -1,5 +1,5 @@
 import { session } from 'electron'
-import { withTimeout } from '../../../../shared/concurrency/promise-timeout-fallback'
+import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
 import {
   flushBrowserSessionCookiesOnQuit,
   saveSessionCookies
@@ -46,7 +46,10 @@ export function readSessionCookieRestoreDetail(partition: string): SessionCookie
   if (tracker.restoreAborted) {
     return { outcome: 'aborted', unreadReason: null }
   }
-  if (tracker.savedFile === 'unread') {
+  if (
+    tracker.savedFile === 'unread' ||
+    (tracker.savedFile === 'stale' && tracker.unreadReason !== null)
+  ) {
     return { outcome: 'unread', unreadReason: tracker.unreadReason }
   }
   if (tracker.unrestored.size > 0) {

@@ -1,18 +1,15 @@
 import { z } from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
-import {
-  CLAUDE_RESET_GRANT_ID_REGEX,
-  CLAUDE_RESET_REQUEST_ID_REGEX
-} from '../../agent-usage/rate-limits/claude-reset-grants'
 
 export const ManagedDataAccountProviderParams = lazyZodSchema(() =>
   z.object({
-    provider: z.enum(['opencode', 'devin'])
+    provider: z.enum(['opencode', 'devin', 'muse'])
   })
 )
 export const AddDataAccountParams = lazyZodSchema(() =>
   ManagedDataAccountProviderParams.extend({
     sourceDataHome: z.string().min(1),
+    sourceConfigHome: z.string().min(1).optional(),
     label: z.string().trim().min(1).max(120)
   })
 )
@@ -114,8 +111,8 @@ export const UseClaudeResetGrantParams = lazyZodSchema(() =>
   z
     .object({
       accountId: z.string().min(1).max(512).nullable(),
-      grantId: z.string().regex(CLAUDE_RESET_GRANT_ID_REGEX, 'Invalid grantId'),
-      requestId: z.string().regex(CLAUDE_RESET_REQUEST_ID_REGEX, 'Invalid requestId')
+      grantId: z.string().regex(/^[a-z0-9_-]{1,40}$/, 'Invalid grantId'),
+      requestId: z.string().regex(/^[A-Za-z0-9_-]{1,64}$/, 'Invalid requestId')
     })
     .strict()
 )
@@ -222,5 +219,21 @@ export const HostAccountSignInCodeParams = lazyZodSchema(() =>
       .max(4_096)
       // Why: the code becomes one line on the login's stdin; a newline inside it would answer twice.
       .regex(/^[^\s\p{Cc}]+$/u, 'That code has spaces or line breaks in it. Copy it again.')
+  })
+)
+
+export const UsageLimitedAgentsParams = lazyZodSchema(() =>
+  z
+    .object({
+      provider: z.enum(['claude', 'codex', 'antigravity']),
+      accountId: z.string().min(1).nullable()
+    })
+    .strict()
+)
+
+export const ContinueLimitedAgentsParams = lazyZodSchema(() =>
+  UsageLimitedAgentsParams.extend({
+    switchedAt: z.number().int().positive(),
+    cutIds: z.array(z.string().min(1)).min(1)
   })
 )

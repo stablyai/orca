@@ -1,20 +1,20 @@
-import { agentSessionRefusalError } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
-import { nextAgentSessionFence } from '../../../../shared/agent-session/lifecycle/leases/agent-session-next-fence'
+import { agentSessionRefusalError } from '#shared/agent-session/failures/agent-session-wire-refusals'
+import { nextAgentSessionFence } from '#shared/agent-session/lifecycle/leases/agent-session-next-fence'
 import {
   agentSessionAccountHomesEqual,
   type AgentSessionAccountHome
-} from '../../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
-import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
+} from '#shared/agent-session/lifecycle/accounts/agent-session-account-home'
+import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
 import {
   decodePersistedAgentSessionProviderHandleChain,
   type StructuredAgentId
-} from '../../../../shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
+} from '#shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
 import {
   stagedTargetSelectionsEqual,
   type AgentSessionHarnessSwitchRow,
   type AgentSessionProviderHandoff,
   type StructuredAgentSessionStagedTargetSelection
-} from '../../../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
+} from '#shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
 import { withoutAgentSessionInstructionsKey } from './agent-session-instructions-receipt'
 
 export type AgentSessionProviderSwitchCommit = {
@@ -27,6 +27,7 @@ export type AgentSessionProviderSwitchCommit = {
   divider?: AgentSessionHarnessSwitchRow
   /** Restore the original provider's native handle chain when switching back before sending. */
   restorePrevious?: boolean
+  keepConfirmedHome?: boolean
   /** Operation ID for the fresh provider context boundary minted on a non-restore switch. */
   switchBoundaryOperationId?: string
   now: number
@@ -83,6 +84,7 @@ export function commitAgentSessionProviderSwitch(
     providerHandoff: previousHandoff,
     providerContextBoundary: _previousBoundary,
     launchedAccount: _launchedAccount,
+    pendingAccountMove: _pendingAccountMove,
     acquiredAccount: _acquiredAccount,
     launchArgs: _launchArgs,
     options: _previousOptions,
@@ -94,6 +96,9 @@ export function commitAgentSessionProviderSwitch(
     pendingModelChange: _clearedPendingModelChange,
     ...kept
   } = withoutAgentSessionInstructionsKey(record)
+  if (!previousStaged || !commit.keepConfirmedHome) {
+    delete kept.confirmedHomeKey
+  }
   const keptStaged =
     previousStaged && previousStaged.agent !== commit.provider
       ? { stagedTargetSelection: previousStaged }
@@ -167,6 +172,7 @@ export type AgentSessionProviderSwitchCommand =
   | {
       kind: 'staged-target-selection'
       targetSelection: StructuredAgentSessionStagedTargetSelection | null
+      confirmedHomeKey?: string
       onlyIfAgent?: StructuredAgentId
       dismissedAt?: number | null
       now: number
@@ -185,42 +191,40 @@ export function applyAgentSessionProviderSwitchCommand(
       ? clearAgentSessionProviderHandoff(record, command.now)
       : record
   }
-  return setAgentSessionStagedTargetSelection(
-    record,
-    command.targetSelection,
-    command.now,
-    command.onlyIfAgent,
-    command.dismissedAt
-  )
-}
-
-export function setAgentSessionStagedTargetSelection(
-  record: AgentSessionRecord,
-  targetSelection: StructuredAgentSessionStagedTargetSelection | null,
-  now: number,
-  onlyIfAgent?: StructuredAgentId,
-  dismissedAt?: number | null
-): AgentSessionRecord {
+  const { targetSelection, now, onlyIfAgent, dismissedAt, confirmedHomeKey } = command
   if (onlyIfAgent !== undefined && record.stagedTargetSelection?.agent !== onlyIfAgent) {
     return record
   }
   const nextDismissed =
     dismissedAt === undefined ? record.defaultSwitchDismissedAt : (dismissedAt ?? undefined)
-  const { defaultSwitchDismissedAt: _oldDismissed, ...withoutDismissed } = record
+  const {
+    defaultSwitchDismissedAt: _oldDismissed,
+    confirmedHomeKey: _oldHome,
+    ...withoutDismissed
+  } = record
   const base =
     nextDismissed !== undefined
       ? { ...withoutDismissed, defaultSwitchDismissedAt: nextDismissed }
       : withoutDismissed
   const moved = nextDismissed !== record.defaultSwitchDismissedAt
   if (targetSelection === null || targetSelection.agent === record.provider) {
-    if (!record.stagedTargetSelection && !moved) {
+    if (!record.stagedTargetSelection && !record.confirmedHomeKey && !moved) {
       return record
     }
     const { stagedTargetSelection: _cleared, ...rest } = base
     return { ...rest, updatedAt: now }
   }
-  if (stagedTargetSelectionsEqual(record.stagedTargetSelection, targetSelection) && !moved) {
+  if (
+    stagedTargetSelectionsEqual(record.stagedTargetSelection, targetSelection) &&
+    record.confirmedHomeKey === confirmedHomeKey &&
+    !moved
+  ) {
     return record
   }
-  return { ...base, stagedTargetSelection: targetSelection, updatedAt: now }
+  return {
+    ...base,
+    stagedTargetSelection: targetSelection,
+    ...(confirmedHomeKey && { confirmedHomeKey }),
+    updatedAt: now
+  }
 }

@@ -3,7 +3,7 @@ import {
   isFinalAutomationRunStatus,
   type AutomationDispatchResult,
   type AutomationRun
-} from '../../../shared/automations/history/automation-run'
+} from '#shared/automations/history/automation-run'
 import { markAutomationRunResultIgnored } from './automation-run-ignored-results'
 
 export class AutomationRunNotFoundError extends Error {
@@ -34,13 +34,8 @@ export function guardAutomationRunUpdate(
       throw new Error('This run is still starting. Cancel it once it has started.')
     }
   }
-  // A final run never reopens, and a cancelled one stays cancelled: a launch, watcher or bot completion
-  // that answers after the cancel must not revive or relabel it.
-  if (
-    isFinalAutomationRunStatus(previous.status) &&
-    (!isFinalAutomationRunStatus(result.status) ||
-      (previous.error === AUTOMATION_RUN_CANCELLED_ERROR && result.status !== previous.status))
-  ) {
+  // A final run never reopens or switches to another final outcome; same-status metadata updates stay allowed.
+  if (isFinalAutomationRunStatus(previous.status) && result.status !== previous.status) {
     return { ignored: markAutomationRunResultIgnored(previous) }
   }
   return { previous }

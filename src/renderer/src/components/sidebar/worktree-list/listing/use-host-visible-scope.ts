@@ -1,12 +1,22 @@
 import { useMemo } from 'react'
+import { useShallow } from '@/store/shallow'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
+import type { Worktree } from '../../../../../../shared/worktree/types'
+import {
+  selectPendingWorktreeCreationKeys,
+  toPendingCreationRefs
+} from './pending-worktree-creation-keys'
 import type { FolderWorkspace } from '../../../../../../shared/folder-workspaces/folder-workspace-types'
+import { getFolderWorkspaceHostIdentity } from '../../../../../../shared/folder-workspaces/folder-workspace-worktree'
+import {
+  withoutRelayedWslCopies,
+  type RelayedWslCopies
+} from '../../../../../../shared/remote-runtime/relay/relayed-wsl-listed-copies'
 import type { ProjectGroup } from '../../../../../../shared/project/groups/project-group-types'
 import type { Repo } from '../../../../../../shared/repository/repo-types'
-import {
-  getRepoExecutionHostId,
-  type ExecutionHostId
-} from '../../../../../../shared/execution-host/execution-host'
+import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import type { SidebarWorktreeFilters } from './use-filters'
+import { windowProjectContentsReader } from './window-project-contents'
 import { filterFolderWorkspacesFromOtherDevices } from '../../../../../../shared/workspace-view/workspace-creator-visibility'
 import {
   canHidePoppedOut,
@@ -15,12 +25,14 @@ import {
 import { useWindowOwnershipIndex } from '@/lib/workspace/ownership/window-ownership-index'
 import {
   withoutPoppedOutFolderWorkspaces,
+  withoutPoppedOutProjectGroups,
   withoutPoppedOutRepos
 } from '../../../../../../shared/sidebar-list/windows/popped-out-workspace-filter'
 import { withoutBotListedFolderWorkspaces } from '../../../../../../shared/sidebar-list/selection/visible-worktrees'
 import {
   filterFolderWorkspacesForVisibleHosts,
   filterProjectGroupsForVisibleHosts,
+  filterReposForVisibleHosts,
   getVisibleSidebarHostIdSet
 } from '../../../../../../shared/sidebar-list/hosts/host-filtering'
 
@@ -48,13 +60,27 @@ export function useSidebarHostVisibleScope(args: {
   filterState: SidebarWorktreeFilters['filterState']
   defaultHostId: ExecutionHostId
   repos: readonly Repo[]
+  repoMap: ReadonlyMap<string, Repo>
+  worktrees: readonly Worktree[]
   projectGroups: readonly ProjectGroup[]
   folderWorkspaces: readonly FolderWorkspace[]
   pairedDeviceIdsByEnvironment: Parameters<typeof filterFolderWorkspacesFromOtherDevices>[1]
   /** Listed under their bot instead (compute-visible-worktrees.ts). */
   botListedWorktreeIdentities?: ReadonlySet<string>
+  relayedWslCopies?: RelayedWslCopies
 }) {
-  const { filterState, defaultHostId, repos, projectGroups, folderWorkspaces } = args
+  const {
+    filterState,
+    defaultHostId,
+    repos,
+    repoMap,
+    worktrees,
+    projectGroups,
+    folderWorkspaces,
+    pairedDeviceIdsByEnvironment,
+    botListedWorktreeIdentities,
+    relayedWslCopies
+  } = args
   const {
     visibleWorkspaceHostIds,
     workspaceHostScope,
@@ -68,59 +94,93 @@ export function useSidebarHostVisibleScope(args: {
     () => getVisibleSidebarHostIdSet(visibleWorkspaceHostIds, workspaceHostScope),
     [visibleWorkspaceHostIds, workspaceHostScope]
   )
-  const visibleReposForRows = useMemo(() => {
-    const hostVisibleRepos = !visibleHostIdSet
-      ? repos
-      : repos.filter((repo) => {
-          const hostId =
-            repo.connectionId || repo.executionHostId ? getRepoExecutionHostId(repo) : defaultHostId
-          return visibleHostIdSet.has(hostId)
-        })
-    return withoutPoppedOutRepos(
-      hostVisibleRepos,
-      hidePoppedOutWorkspaces,
-      ownershipIndex,
-      defaultHostId,
-      thisWindowKey
-    )
-  }, [
-    defaultHostId,
-    hidePoppedOutWorkspaces,
-    ownershipIndex,
-    repos,
-    thisWindowKey,
-    visibleHostIdSet
-  ])
-  const visibleProjectGroupsForRows = useMemo(
-    () => filterProjectGroupsForVisibleHosts(projectGroups, visibleHostIdSet, defaultHostId),
-    [defaultHostId, projectGroups, visibleHostIdSet]
+  const pendingCreationKeys = useAppStoreKey(
+    'pendingWorktreeCreations',
+    useShallow((creations) => selectPendingWorktreeCreationKeys(creations))
   )
-  const visibleFolderWorkspacesForRows = useMemo(() => {
-    return withoutPoppedOutFolderWorkspaces(
+  const hostRepos = useMemo(
+    () => filterReposForVisibleHosts(repos, visibleHostIdSet, defaultHostId),
+    [defaultHostId, repos, visibleHostIdSet]
+  )
+  const visibleReposForRows = useMemo(
+    () =>
+      withoutPoppedOutRepos(
+        hostRepos,
+        windowProjectContentsReader(
+          worktrees,
+          botListedWorktreeIdentities,
+          repoMap,
+          defaultHostId,
+          toPendingCreationRefs(pendingCreationKeys)
+        ),
+        hidePoppedOutWorkspaces,
+        ownershipIndex,
+        defaultHostId,
+        thisWindowKey
+      ),
+    [
+      botListedWorktreeIdentities,
+      defaultHostId,
+      hidePoppedOutWorkspaces,
+      hostRepos,
+      ownershipIndex,
+      pendingCreationKeys,
+      repoMap,
+      thisWindowKey,
+      worktrees
+    ]
+  )
+  const hostFolders = useMemo(
+    () =>
       visibleSidebarFolders(
         folderWorkspaces,
         projectGroups,
         visibleHostIdSet,
         defaultHostId,
-        args.botListedWorktreeIdentities,
-        hideWorkspacesFromOtherDevices ? args.pairedDeviceIdsByEnvironment : undefined
+        botListedWorktreeIdentities,
+        hideWorkspacesFromOtherDevices ? pairedDeviceIdsByEnvironment : undefined
       ),
-      hidePoppedOutWorkspaces,
-      ownershipIndex,
-      thisWindowKey
-    )
-  }, [
-    args.botListedWorktreeIdentities,
-    args.pairedDeviceIdsByEnvironment,
-    defaultHostId,
-    folderWorkspaces,
-    hidePoppedOutWorkspaces,
-    hideWorkspacesFromOtherDevices,
-    ownershipIndex,
-    projectGroups,
-    thisWindowKey,
-    visibleHostIdSet
-  ])
+    [
+      botListedWorktreeIdentities,
+      defaultHostId,
+      folderWorkspaces,
+      hideWorkspacesFromOtherDevices,
+      pairedDeviceIdsByEnvironment,
+      projectGroups,
+      visibleHostIdSet
+    ]
+  )
+  const foldersHere = useMemo(
+    () =>
+      withoutPoppedOutFolderWorkspaces(
+        hostFolders,
+        hidePoppedOutWorkspaces,
+        ownershipIndex,
+        thisWindowKey
+      ),
+    [hidePoppedOutWorkspaces, hostFolders, ownershipIndex, thisWindowKey]
+  )
+  const visibleFolderWorkspacesForRows = useMemo(
+    () => withoutRelayedWslCopies(foldersHere, getFolderWorkspaceHostIdentity, relayedWslCopies),
+    [foldersHere, relayedWslCopies]
+  )
+  const visibleProjectGroupsForRows = useMemo(
+    () =>
+      withoutPoppedOutProjectGroups(
+        filterProjectGroupsForVisibleHosts(projectGroups, visibleHostIdSet, defaultHostId),
+        { repos: hostRepos, folderWorkspaces: hostFolders },
+        { repos: visibleReposForRows, folderWorkspaces: foldersHere }
+      ),
+    [
+      defaultHostId,
+      foldersHere,
+      hostFolders,
+      hostRepos,
+      projectGroups,
+      visibleHostIdSet,
+      visibleReposForRows
+    ]
+  )
 
   return { visibleReposForRows, visibleProjectGroupsForRows, visibleFolderWorkspacesForRows }
 }

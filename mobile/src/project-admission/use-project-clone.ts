@@ -1,26 +1,42 @@
-import { useRef, useState } from 'react'
+import { useId, useRef, useState, useSyncExternalStore } from 'react'
 import type { MobileWorkspaceRepo } from '../new-workspace/creation/forms/new-worktree-modal-types'
 import { randomV4Uuid } from '../platform/random-v4-uuid'
 import { isRpcDeliveryUnknown } from '../transport/rpc/rpc-delivery-ambiguity'
-import type { CloneJob } from './add-project-flow-types'
+import type { CloneJob, CloneRequest } from './add-project-flow-types'
 import {
-  admissionErrorMessage,
   cancelHostProjectClone,
   cloneHostProject,
-  type CancelHostProjectCloneOutcome,
-  type CloneTarget
+  type CancelHostProjectCloneOutcome
 } from './project-admission-operations'
 import type { ProjectAdmissionHost } from './use-project-admission-hosts'
+import { createListenerSet } from '#shared/collections/listener-set'
+import { errorMessage } from '#shared/errors/error-message'
 
 type CancellableCloneTarget = {
-  host: ProjectAdmissionHost
+  scope: string
+  hostKey: string
   operationId: string
+  displayPath: string
   cancelling: boolean
+  unconfirmed: boolean
   /** Host already confirmed this operation finished while the clone RPC was still in flight. */
   finishedObserved: boolean
 }
 
+// A lost clone can outlive its drawer. Keep its cancellation details, never its client or URL.
+const MAX_LOST_CLONES = 64
+let lostClones: readonly CancellableCloneTarget[] = []
+const listeners = createListenerSet()
+
+function publishLost(next: readonly CancellableCloneTarget[]): void {
+  lostClones = next
+  listeners.notify()
+}
+
 export function useProjectClone<Tag>(
+  cloneScope: string | undefined,
+  hosts: readonly ProjectAdmissionHost[],
+  hostKey: string | undefined,
   onLanded: (
     repo: MobileWorkspaceRepo,
     host: ProjectAdmissionHost,
@@ -32,49 +48,56 @@ export function useProjectClone<Tag>(
   const [cloneJob, setCloneJob] = useState<CloneJob>({ status: 'idle' })
 
   const activeClone = useRef<{ cancelTarget: CancellableCloneTarget | null } | null>(null)
-  // Kept across `lost` (e.g. 10-minute RPC timeout) so the user can still cancel the host clone.
-  const cancellableClone = useRef<CancellableCloneTarget | null>(null)
-  const [cancellingClone, setCancellingClone] = useState(false)
-  const [cloneCancelUnconfirmed, setCloneCancelUnconfirmed] = useState(false)
+  const localScope = useId()
+  const scope = cloneScope ?? localScope
+  const [running, setRunning] = useState<CancellableCloneTarget | null>(null)
+  const lost = useSyncExternalStore(listeners.subscribe, () => lostClones)
+  const current =
+    cloneJob.status === 'lost'
+      ? lost.find((target) => target.scope === scope && target.operationId === cloneJob.operationId)
+      : running
+  // Only a retained Cancel row can take the place of a lost-clone notice on another computer.
+  const job: CloneJob =
+    cloneJob.status === 'lost' && cloneJob.operationId && (cloneJob.hostKey !== hostKey || !current)
+      ? { status: 'idle' }
+      : cloneJob
 
-  function setJob(next: CloneJob): void {
-    if (next.status === 'idle' && !activeClone.current) {
-      cancellableClone.current = null
-      setCancellingClone(false)
-      setCloneCancelUnconfirmed(false)
-    }
-    setCloneJob(next)
+  function cancelHost(target: CancellableCloneTarget) {
+    return target.scope === scope
+      ? hosts.find((host) => host.key === target.hostKey && host.supportsCloneCancel)
+      : undefined
   }
 
-  async function runClone(
-    cloneHost: ProjectAdmissionHost,
-    name: string,
-    target: CloneTarget,
-    cloneTag: Tag | undefined,
-    startedIn: number
-  ) {
+  const cancellation = job.status !== 'idle' && current && cancelHost(current) ? current : null
+
+  async function runClone(request: CloneRequest, cloneTag: Tag | undefined, startedIn: number) {
     if (activeClone.current) {
       return
     }
+    const { host: cloneHost, name, target, displayPath } = request
     const operationId = cloneHost.supportsCloneCancel ? randomV4Uuid() : undefined
     const cancelTarget: CancellableCloneTarget | null = operationId
-      ? { host: cloneHost, operationId, cancelling: false, finishedObserved: false }
+      ? {
+          scope,
+          hostKey: cloneHost.key,
+          displayPath,
+          operationId,
+          cancelling: false,
+          unconfirmed: false,
+          finishedObserved: false
+        }
       : null
     const attempt = { cancelTarget }
     activeClone.current = attempt
-    cancellableClone.current = cancelTarget
-    setCancellingClone(false)
-    setCloneCancelUnconfirmed(false)
-    setCloneJob({ status: 'cloning', name, startedAt: Date.now(), canCancel: !!operationId })
+    setRunning(cancelTarget)
+    setCloneJob({ status: 'cloning', name, startedAt: Date.now(), hostKey: cloneHost.key })
     try {
       const repo = await cloneHostProject(cloneHost.client, target, operationId)
       if (activeClone.current !== attempt) {
         return
       }
       activeClone.current = null
-      cancellableClone.current = null
-      setCancellingClone(false)
-      setCloneCancelUnconfirmed(false)
+      setRunning(null)
       setCloneJob({ status: 'idle' })
       if (repo) {
         onLanded(repo, cloneHost, cloneTag, startedIn)
@@ -84,85 +107,97 @@ export function useProjectClone<Tag>(
         return
       }
       activeClone.current = null
+      setRunning(null)
       failedCloneTag.current = cloneTag
       if (isRpcDeliveryUnknown(error)) {
         if (attempt.cancelTarget?.finishedObserved) {
           // Host already confirmed this operation is no longer running; do not trap the user in `lost`.
-          cancellableClone.current = null
-          setCancellingClone(false)
-          setCloneCancelUnconfirmed(false)
           setCloneJob({ status: 'idle' })
         } else {
-          // Git may still be writing there, so Retry would only find the folder taken, but Cancel still applies.
-          setCloneJob({ status: 'lost', name, canCancel: !!operationId })
+          if (attempt.cancelTarget) {
+            publishLost([...lostClones, attempt.cancelTarget].slice(-MAX_LOST_CLONES))
+          }
+          setCloneJob({ status: 'lost', name, hostKey: cloneHost.key, operationId })
         }
       } else {
-        cancellableClone.current = null
-        setCancellingClone(false)
-        setCloneCancelUnconfirmed(false)
         setCloneJob({
           status: 'failed',
-          name,
-          error: admissionErrorMessage(error),
-          retry: { host: cloneHost, target }
+          error: errorMessage(error),
+          retry: request
         })
       }
     }
   }
 
-  async function cancelClone(): Promise<void> {
-    const target = cancellableClone.current
-    if (!target || target.cancelling) {
+  // A reply may be lost while Cancel is in flight. Update only the attempt that was tapped.
+  function updateCancellation(
+    from: CancellableCloneTarget,
+    next: CancellableCloneTarget | null
+  ): boolean {
+    const active = activeClone.current
+    if (active?.cancelTarget === from) {
+      if (next) {
+        active.cancelTarget = next
+      } else {
+        activeClone.current = null
+        setCloneJob({ status: 'idle' })
+      }
+      setRunning(next)
+    } else if (lostClones.includes(from)) {
+      publishLost(
+        next
+          ? lostClones.map((entry) => (entry === from ? next : entry))
+          : lostClones.filter((entry) => entry !== from)
+      )
+    } else {
+      return false
+    }
+    return true
+  }
+
+  async function cancelClone(target: CancellableCloneTarget): Promise<void> {
+    const host = cancelHost(target)
+    if (!host || target.cancelling) {
       return
     }
-    target.cancelling = true
-    setCancellingClone(true)
-    setCloneCancelUnconfirmed(false)
+    const pending = { ...target, cancelling: true, unconfirmed: false }
+    if (!updateCancellation(target, pending)) {
+      return
+    }
     let outcome: CancelHostProjectCloneOutcome
     try {
-      outcome = await cancelHostProjectClone(target.host.client, target.operationId)
+      outcome = await cancelHostProjectClone(host.client, target.operationId)
     } catch {
       outcome = 'unconfirmed'
     }
-    if (cancellableClone.current !== target) {
-      return
-    }
-    target.cancelling = false
-    setCancellingClone(false)
-    const rpcStillInFlight = activeClone.current?.cancelTarget === target
-    if (outcome === 'cancelled' || (outcome === 'finished' && !rpcStillInFlight)) {
-      if (rpcStillInFlight) {
-        activeClone.current = null
-      }
-      cancellableClone.current = null
-      setCloneJob({ status: 'idle' })
-    } else if (outcome === 'finished') {
-      // Keep cancellableClone active while the clone RPC is still in flight so Cancel remains retryable.
-      target.finishedObserved = true
-    } else if (outcome === 'unconfirmed') {
-      setCloneCancelUnconfirmed(true)
+    const finished = outcome === 'finished'
+    if (outcome === 'cancelled' || (finished && activeClone.current?.cancelTarget !== pending)) {
+      updateCancellation(pending, null)
+    } else {
+      updateCancellation(pending, {
+        ...target,
+        unconfirmed: outcome === 'unconfirmed',
+        finishedObserved: finished || target.finishedObserved
+      })
     }
   }
 
-  async function retry(startedIn: number): Promise<void> {
-    if (cloneJob.status === 'failed') {
-      await runClone(
-        cloneJob.retry.host,
-        cloneJob.name,
-        cloneJob.retry.target,
-        failedCloneTag.current,
-        startedIn
-      )
-    }
-  }
+  const retry =
+    job.status === 'failed' && job.retry.host.key === hostKey
+      ? (startedIn: number) => runClone(job.retry, failedCloneTag.current, startedIn)
+      : null
 
   return {
-    job: cloneJob,
-    setJob,
+    job,
+    setJob: setCloneJob,
     start: runClone,
     retry,
     cancel: cancelClone,
-    cancelling: cancellingClone,
-    cancelUnconfirmed: cloneCancelUnconfirmed
+    cancellation,
+    owner: job.status === 'cloning' || job.status === 'lost' ? job.hostKey : hostKey,
+    lost: lost.flatMap((target) => {
+      const host = cancelHost(target)
+      return host && target !== cancellation ? [{ target, hostLabel: host.label }] : []
+    })
   }
 }

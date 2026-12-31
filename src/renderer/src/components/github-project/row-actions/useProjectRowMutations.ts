@@ -6,7 +6,22 @@ import type {
   GitHubProjectFieldMutationValue,
   GitHubProjectRow
 } from '../../../../../shared/github/projects/project-types'
+import type { GitHubProjectMutationResult } from '#shared/github/projects/project-result-types'
+import { ellipsizeCodeUnits } from '#shared/text/surrogate-safe-text-slice'
+import { compactIpcErrorMessage } from '@/runtime/errors/ipc-error'
 import { appStoreActions } from '@/store/actions'
+
+function rejectedRowEdit(error: unknown): GitHubProjectMutationResult {
+  const message = error instanceof Error ? error.message : error
+  const detail =
+    typeof message === 'string'
+      ? ellipsizeCodeUnits(compactIpcErrorMessage(message) ?? '', 200)
+      : ''
+  return {
+    ok: false,
+    error: { type: 'unknown', reason: 'request_failed', message: detail, detail }
+  }
+}
 
 export function useProjectRowMutations(currentCacheKey: string | null) {
   const patchProjectIssueOrPr = appStoreActions.patchProjectIssueOrPr
@@ -21,7 +36,7 @@ export function useProjectRowMutations(currentCacheKey: string | null) {
       const result = await patchProjectIssueOrPr(currentCacheKey, row.id, {
         ...(add.length ? { addAssignees: add } : {}),
         ...(remove.length ? { removeAssignees: remove } : {})
-      })
+      }).catch(rejectedRowEdit)
       if (!result.ok) {
         toast.error(projectViewErrorMessage(result.error))
       }
@@ -36,7 +51,7 @@ export function useProjectRowMutations(currentCacheKey: string | null) {
       const result = await patchProjectIssueOrPr(currentCacheKey, row.id, {
         ...(add.length ? { addLabels: add } : {}),
         ...(remove.length ? { removeLabels: remove } : {})
-      })
+      }).catch(rejectedRowEdit)
       if (!result.ok) {
         toast.error(projectViewErrorMessage(result.error))
       }
@@ -48,7 +63,9 @@ export function useProjectRowMutations(currentCacheKey: string | null) {
       if (!currentCacheKey) {
         return
       }
-      const result = await patchProjectRowIssueType(currentCacheKey, row.id, issueType)
+      const result = await patchProjectRowIssueType(currentCacheKey, row.id, issueType).catch(
+        rejectedRowEdit
+      )
       if (!result.ok) {
         toast.error(projectViewErrorMessage(result.error))
       }

@@ -4,23 +4,21 @@ import {
   ConnectorDeliveryId,
   type ConnectorConversation,
   type ConnectorDeliveryResult
-} from '../../shared/connectors/connector-cloud-contract'
-import { opaqueSlackPlaceFromRef, parseSlackPlace } from '../../shared/connectors/slack-place'
+} from '#shared/connectors/connector-cloud-contract'
+import { opaqueSlackPlaceFromRef, parseSlackPlace } from '#shared/connectors/slack-place'
 import { teamSharingOn } from '../bots/team-share/team-sharing-switch'
-import { isBotItemAskChoicePostId } from '../bots/bot-item-question-origin-card'
-import {
-  connectorThreadNote,
-  type ConnectorMessageTiming
-} from '../../shared/connector-asker-prompt'
+import { isBotItemAskChoicePostId } from '../bots/items/bot-item-question-origin-card'
+import { connectorThreadNote } from '#shared/connector-asker-prompt'
 import type { ExternalConversationHost } from '../external-conversations/external-conversation-host'
 import type { ExternalConversationSeam } from '../external-conversations/external-conversation-seam'
 import { placeLaunchTarget } from './connector-places'
-import { UNKNOWN_SHARE_REFUSAL } from '../../shared/connector-share-contract'
+import { UNKNOWN_SHARE_REFUSAL } from '#shared/connector-share-contract'
 import type { ConnectorMachine } from './connector-machine'
 import { mutedDeliveryResult } from './connector-thread-mute'
 import type { Delivery } from '../external-conversations/external-conversation-types'
 import { connectorDeliveryReply } from '../external-conversations/connector-acknowledgement'
-import { deliveryNote } from './connector-delivery-notes'
+import { resultOfError } from './connector-deliver-again'
+import { deliveryNote, sentTiming } from './connector-delivery-notes'
 import { recordedInTurn } from './connector-delivery-automations'
 
 export type DispatchedDelivery = {
@@ -40,10 +38,7 @@ function settle(call: () => Promise<ConnectorDeliveryResult>): Promise<Connector
   } catch (error) {
     running = Promise.reject(error)
   }
-  return running.catch((error: unknown): ConnectorDeliveryResult => ({
-    outcome: 'refused',
-    reason: error instanceof Error && error.message ? error.message : 'failed'
-  }))
+  return running.catch(resultOfError)
 }
 
 /** The receipt of a delivery an earlier process received; one still running can fail, and is then unknown. */
@@ -83,19 +78,6 @@ export type ThreadDelivery = Extract<
 const requestText = (delivery: RequestDelivery) =>
   delivery.kind === 'start' ? delivery.prompt : delivery.text
 
-function sentTiming(
-  delivery: RequestDelivery,
-  msLeft: (expiresAt: number) => number
-): { sent?: ConnectorMessageTiming } {
-  if (delivery.askedAt === undefined) {
-    return {}
-  }
-  const cloudNow = delivery.expiresAt - msLeft(delivery.expiresAt)
-  return {
-    sent: { askedAt: delivery.askedAt, waitedMs: Math.max(0, cloudNow - delivery.askedAt) }
-  }
-}
-
 export function dispatchDelivery(
   seam: ExternalConversationSeam,
   host: ExternalConversationHost,
@@ -129,7 +111,12 @@ export function dispatchDelivery(
   // delivery (an accept after its resolve) never runs before it.
   switch (delivery.kind) {
     case 'trigger':
-      return doneOnly(deliveryId, machine.runTrigger, delivery, 'automation_not_listening')
+      return doneOnly(
+        deliveryId,
+        machine.runTrigger,
+        { ...delivery, account: host.account },
+        'automation_not_listening'
+      )
     case 'webhook_notice':
       return doneOnly(deliveryId, machine.webhookNotice, delivery, 'webhook_not_found')
     case 'share_resolved':
@@ -270,7 +257,13 @@ export function dispatchDelivery(
     case 'answer': {
       const choice =
         delivery.text !== undefined ? { text: delivery.text } : { optionId: delivery.optionId! }
-      done = settle(() => seam.answer(host, key, delivery.promptId, choice))
+      const meta = {
+        deliveryId,
+        ...(delivery.asker ? { asker: delivery.asker } : {}),
+        ...sentTiming(delivery, msLeft),
+        ...reply
+      }
+      done = settle(() => seam.answer(host, key, delivery.promptId, choice, meta))
       break
     }
     case 'cancel':

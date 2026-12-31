@@ -1,11 +1,12 @@
 import { getMainHttpClient } from '../network/http-client'
 import { resampleToRate } from './stt-audio-resample'
+import { assertTeamAllowsCloudVoice } from './voice-team-policy'
 import type { CloudTranscriptionTarget } from './cloud-transcription-target'
 import {
   CLOUD_TRANSCRIPTION_SAMPLE_RATE,
   MAX_CLOUD_TRANSCRIPTION_SECONDS,
   cloudTranscriptionTimeoutMs
-} from '../../shared/speech/dictation/dictation-finish-deadlines'
+} from '#shared/speech/dictation/dictation-finish-deadlines'
 
 const MAX_CLOUD_AUDIO_SAMPLES = MAX_CLOUD_TRANSCRIPTION_SECONDS * CLOUD_TRANSCRIPTION_SAMPLE_RATE
 
@@ -78,6 +79,8 @@ export function postOpenAiTranscription(
     // Bearer auth only: keep the provider's cookies out of the shared desktop session.
     credentials: 'omit',
     signal,
+    // The team can turn cloud voice off while a key loads or before the retry.
+    beforeSend: assertTeamAllowsCloudVoice,
     // Local servers that take no key get no Authorization header.
     headers: apiKey ? { Authorization: `Bearer ${apiKey}` } : {},
     body: form

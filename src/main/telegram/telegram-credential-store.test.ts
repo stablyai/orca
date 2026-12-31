@@ -1,16 +1,19 @@
-import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs'
-import { homedir, tmpdir } from 'node:os'
-import { join } from 'node:path'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
-import { setAppEnvironment } from '../../shared/app-lifecycle/app-environment'
-import { setSecretStore } from '../../shared/secure-storage/secret-store'
-import { CredentialDecryptionError } from '../credentials/integration-credential-file'
 import {
-  defaultTelegramCredentialStorePath,
-  TelegramCredentialStore
-} from './telegram-credential-store'
+  chmodSync,
+  existsSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  writeFileSync
+} from 'node:fs'
+import { tmpdir } from 'node:os'
+import { dirname, join } from 'node:path'
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { setSecretStore } from '#shared/secure-storage/secret-store'
+import { CredentialDecryptionError } from '../credentials/integration-credential-file'
+import { TelegramCredentialStore } from './telegram-credential-store'
 import { TelegramHostService } from './telegram-host-service'
-import { defaultTelegramStatePath } from './telegram-state-store'
 
 const APP_ENV_SLOT = Symbol.for('orca.host.appEnvironment')
 const SECRET_STORE_SLOT = Symbol.for('orca.host.secretStore')
@@ -176,42 +179,6 @@ describe('TelegramCredentialStore', () => {
     expect(readFileSync(filePath).equals(futurePayload)).toBe(true)
   })
 
-  it('keeps standard-profile Telegram credential and state paths under ~/.orca/telegram', () => {
-    const fakeAppData = join(tmpdir(), 'orca-app-data-standard-telegram')
-    setAppEnvironment({
-      getPath: (name) => (name === 'appData' ? fakeAppData : join(fakeAppData, 'Orca')),
-      getAppPath: () => fakeAppData,
-      getVersion: () => '0.0.0-test',
-      isPackaged: () => false,
-      onWillQuit: () => {},
-      exit: () => {},
-      getAppMetrics: () => []
-    })
-
-    for (const userDataPath of [
-      join(fakeAppData, 'Orca'),
-      join(fakeAppData, 'orca-dev'),
-      join(homedir(), '.orca')
-    ]) {
-      expect(defaultTelegramCredentialStorePath(userDataPath)).toBe(
-        join(homedir(), '.orca', 'telegram', 'bots.enc')
-      )
-      expect(defaultTelegramStatePath(userDataPath)).toBe(
-        join(homedir(), '.orca', 'telegram', 'state.json')
-      )
-      const service = new TelegramHostService({
-        userDataPath,
-        getBots: () => [],
-        seam: () => null,
-        host: () => ({}),
-        isEnabled: () => false
-      })
-      expect(service.credentialStore.path).toBe(join(homedir(), '.orca', 'telegram', 'bots.enc'))
-      expect(service.stateStore.path).toBe(join(homedir(), '.orca', 'telegram', 'state.json'))
-      service.stop()
-    }
-  })
-
   it('isolates non-standard profile Telegram stores under <userData>/telegram', async () => {
     const isolatedDir = mkdtempSync(join(tmpdir(), 'telegram-isolated-profile-'))
     dirs.push(isolatedDir)
@@ -242,4 +209,27 @@ describe('TelegramCredentialStore', () => {
       service.stop()
     }
   })
+
+  it.skipIf(process.platform === 'win32' || process.getuid?.() === 0)(
+    'rejects reads when the credential folder is inaccessible instead of returning empty',
+    async () => {
+      const { store, filePath } = makeStore()
+      await store.saveBot({
+        telegramBotId: '100001001',
+        botToken: FAKE_TOKEN_SCOUT,
+        botUsername: 'scout_a8f29c_bot',
+        botId: 'bot-scout'
+      })
+
+      const storeDir = dirname(filePath)
+      chmodSync(storeDir, 0o000)
+      try {
+        await expect(store.listBots()).rejects.toMatchObject({ code: 'EACCES' })
+      } finally {
+        chmodSync(storeDir, 0o700)
+      }
+
+      expect((await store.listBots()).map((entry) => entry.telegramBotId)).toEqual(['100001001'])
+    }
+  )
 })

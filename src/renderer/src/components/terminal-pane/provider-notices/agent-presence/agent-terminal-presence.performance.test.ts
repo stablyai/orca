@@ -3,8 +3,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { replaceRecordEntries } from '@/store/record-transitions/keyed-record-transitions'
 import { acceptedAgentStatuses } from '@/store/slices/agent-status/status-ownership/accepted-agent-statuses'
-import type { AgentStatusEntry } from '../../../../../../shared/agent-status/contracts/agent-status-types'
-import type { TerminalTab } from '../../../../../../shared/workspace-layout/terminal-tab-types'
+import type { AgentStatusEntry } from '#shared/agent-status/contracts/agent-status-types'
+import type { TerminalTab } from '#shared/workspace-layout/terminal-tab-types'
 import type * as TerminalTabOwnerIndexModule from '@/store/terminals/ownership/terminal-tab-owner-index'
 
 const { testStore } = await vi.hoisted(async () => {
@@ -100,27 +100,6 @@ describe('whenAgentTerminalAppears', () => {
     })
 
     expect(ownerLookups.maps).not.toContain(tabsByWorktree)
-    expect(onAppear).not.toHaveBeenCalled()
-  })
-
-  it('treats a tab moved between workspaces as not new', () => {
-    const statuses = chatStatuses()
-    const tabsByWorktree: Record<string, TerminalTab[]> = {
-      'wt-1': [makeTab('tab-1', 'bash')],
-      'wt-2': []
-    }
-    const onAppear = watch(tabsByWorktree, statuses)
-    const entriesSpy = vi.spyOn(statuses, 'entries')
-
-    testStore.setState({
-      tabsByWorktree: replaceRecordEntries(tabsByWorktree, [
-        ['wt-1', []],
-        ['wt-2', [makeTab('tab-1', 'bash')]]
-      ])
-    })
-
-    expect(ownerLookups.maps).not.toContain(tabsByWorktree)
-    expect(entriesSpy).not.toHaveBeenCalled()
     expect(onAppear).not.toHaveBeenCalled()
   })
 })

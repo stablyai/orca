@@ -1,0 +1,178 @@
+import { translate } from '../../i18n/mobile-i18n'
+import { useEffect, useMemo, useState } from 'react'
+import { useAppLeavesForeground } from '../../mobile-web-shell/session/use-app-leaves-foreground'
+import { onPageAppInactive } from '../../mobile-web-shell/bridge/page-lifecycle/bridge-app-inactive'
+import {
+  persistDurableDraftFields,
+  loadDurableDraftFields,
+  readDurableDraftFields,
+  useDurableDraftField
+} from '../../drafts/durable-draft-fields'
+import { durableDraftRowKey, flushPendingDraftRow } from '../../drafts/durable-draft-rows'
+import type { ComposerSourceState } from '../source-selection/use-composer-source-state'
+import {
+  hasDraftContent,
+  recoverCutOffSends,
+  sendLauncherDraft,
+  type LauncherSend
+} from './launcher-sent-drafts'
+import { recordTerminalInputHistory } from '../../terminal/history/terminal-input-history'
+
+/** The typed task's row, which words dictated after the launcher closed also go to. */
+export const launcherDraftField = (hostId: string | undefined, scope: string) => ({
+  key: durableDraftRowKey('workspaceCreate', scope, hostId ?? ''),
+  field: 'prompt'
+})
+
+/** Whether something typed for this computer is still unsent. */
+export async function hasLauncherText(hostId: string): Promise<boolean> {
+  const { key } = launcherDraftField(hostId, '')
+  await loadDurableDraftFields(key, hostId)
+  return hasDraftContent(readDurableDraftFields(key))
+}
+
+/** Again whenever a send still running may have been cut off since. */
+function keepRecoveringSends(row: Parameters<typeof recoverCutOffSends>[0]): () => void {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const recover = () => {
+    const retryIn = recoverCutOffSends(row)
+    timer = retryIn === undefined ? undefined : setTimeout(recover, retryIn)
+  }
+  recover()
+  return () => clearTimeout(timer)
+}
+
+/** What was typed, kept per desktop until it is sent, and read only once the form shows. */
+export function useLauncherDraft(hostId: string | undefined, visible: boolean, scope: string) {
+  // The host is in the key because the tablet sidebar's native host list has no shell to bind it.
+  const task = useMemo(() => launcherDraftField(hostId, scope), [hostId, scope])
+  const key = visible ? task.key : null
+  const [note, setNote] = useDurableDraftField(key, 'note', hostId)
+  const [prompt, setPrompt] = useDurableDraftField(key, task.field, hostId)
+  const [attachments, setAttachments] = useDurableDraftField(key, 'attachments', hostId)
+  // Kept after a send, so the next opening starts on the last pick.
+  const [agentChoice, setAgentChoice] = useDurableDraftField(key, 'agentChoice', hostId)
+  const [botChoice, setBotChoice] = useDurableDraftField(key, 'botChoice', hostId)
+  // The computer picked last, of those this one reaches.
+  const [runHost, setRunHost] = useDurableDraftField(key, 'runHost', hostId)
+  // Unsent text keeps the project it was written for.
+  const [project, setProject] = useDurableDraftField(key, 'project', hostId)
+  // Set while the last pick was to have no project.
+  const [noProject, setNoProject] = useDurableDraftField(key, 'noProject', hostId)
+  // How a create ended after the launcher closed.
+  const [notice, setNotice] = useDurableDraftField(key, 'notice', hostId)
+  const [status, setStatus] = useState<'loading' | 'loaded' | 'failed'>('loading')
+  const [attempt, setAttempt] = useState(0)
+  useAppLeavesForeground(() => {
+    if (key) {
+      flushPendingDraftRow(key)
+    }
+  })
+  useEffect(() => {
+    if (!key) {
+      return
+    }
+    let stale = false
+    let stopRecovering: (() => void) | undefined
+    void loadDurableDraftFields(key, hostId, attempt ? 'retry' : undefined).then((loaded) => {
+      if (loaded && !stale) {
+        stopRecovering = keepRecoveringSends({ key, hostId })
+      }
+      if (!stale) {
+        setStatus(loaded ? 'loaded' : 'failed')
+      }
+    })
+    const flush = () => flushPendingDraftRow(key)
+    const unsubscribe = onPageAppInactive(flush)
+    return () => {
+      stale = true
+      stopRecovering?.()
+      unsubscribe()
+      flush()
+    }
+  }, [key, hostId, attempt])
+  return {
+    task,
+    status,
+    retry: () => {
+      setStatus('loading')
+      setAttempt((n) => n + 1)
+    },
+    knownEmpty:
+      key !== null && status === 'loaded' && !note.trim() && !prompt.trim() && !attachments,
+    attachments,
+    setAttachments,
+    agentChoice,
+    setAgentChoice,
+    botChoice,
+    setBotChoice,
+    runHost,
+    setRunHost,
+    project,
+    setProject,
+    noProject,
+    setNoProject,
+    notice,
+    clearNotice: () => {
+      if (notice) {
+        setNotice('')
+      }
+    },
+    /** For a create that outlives the launcher; `settleDraft` is for one it waits for. */
+    sendDraft: (
+      withPrompt: boolean,
+      withNote: boolean,
+      checkout?: string,
+      source?: ComposerSourceState | null
+    ): LauncherSend | undefined =>
+      key
+        ? sendLauncherDraft(
+            { key, hostId },
+            {
+              note: withNote ? note : '',
+              prompt: withPrompt ? prompt : '',
+              attachments: withPrompt ? attachments : ''
+            },
+            checkout,
+            source
+          )
+        : undefined,
+    note,
+    setNote,
+    prompt,
+    setPrompt,
+    // Navigation may replace the document before a deferred save or clear reaches the device.
+    settleDraft: async (promptSent: boolean, noteSent = false) => {
+      if (!key || (!note && !prompt && !attachments)) {
+        return
+      }
+      if (noteSent && note.trim()) {
+        setNote((current) => (current === note ? '' : current))
+      }
+      if (promptSent && attachments) {
+        setAttachments((current) => (current === attachments ? '' : current))
+      }
+      if (promptSent && prompt.trim()) {
+        recordTerminalInputHistory(prompt.trim(), 'chat')
+        setPrompt((current) => (current === prompt ? '' : current))
+      }
+      const save = () =>
+        persistDurableDraftFields(key, [
+          'agentChoice',
+          'botChoice',
+          'runHost',
+          'project',
+          'noProject',
+          'notice',
+          'sending'
+        ])
+      if (!(await save()) && !(await save())) {
+        return translate(
+          'newWorkspace.launcher.draftSaveFailed',
+          'Couldn’t save draft changes. Check the workspace before sending again.'
+        )
+      }
+      return undefined
+    }
+  }
+}

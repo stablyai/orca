@@ -2,12 +2,12 @@ import type {
   SpeechModelManifest,
   SpeechModelState,
   VoiceSettings
-} from '../../../../../shared/speech/speech-types'
+} from '#shared/speech/speech-types'
 import {
   dictationShortcutMode,
   dictationShortcutModeSettings,
   type DictationShortcutMode
-} from '../../../../../shared/speech/dictation/dictation-shortcut-mode'
+} from '#shared/speech/dictation/dictation-shortcut-mode'
 import { ShortcutKeyCombo } from '@/components/ui/ShortcutKeyCombo'
 import { useShortcutKeyDetails, useShortcutLabel } from '@/lib/keyboard/useShortcutLabel'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
@@ -27,6 +27,7 @@ type VoiceDictationSettingsProps = {
   catalogLoaded: boolean
   selectedModel: SpeechModelManifest | undefined
   selectedState: SpeechModelState | undefined
+  permissionStatus?: React.ReactNode
   permissionPending: boolean
   onToggleVoiceDictation: () => void
   onUpdateVoiceSettings: (updates: Partial<VoiceSettings>) => void
@@ -103,7 +104,12 @@ export function VoiceDictationSettings(props: VoiceDictationSettingsProps): Reac
     <SettingsGroup>
       <SettingsRow
         label={dictationLabel}
-        description={props.catalogLoaded ? dictationStatus(props, shortcut, t) : undefined}
+        description={
+          <>
+            {props.catalogLoaded ? dictationStatus(props, shortcut, t) : null}
+            {props.permissionStatus}
+          </>
+        }
         control={
           <Switch
             checked={voiceSettings.enabled}

@@ -1,5 +1,5 @@
 import { useTranslate } from '@/i18n/use-translate'
-import type { PairingNetworkInterface } from '../../../../shared/remote-runtime/pairing/pairing-address-auto-selection'
+import type { PairingNetworkInterface } from '#shared/remote-runtime/pairing/pairing-address-auto-selection'
 import { HeroFlow, type Platform, type StepIndex } from './MobileHero'
 import { HeroIntro } from './MobileHeroIntro'
 import { HeroPaired } from './MobileHeroPairedDevices'
@@ -8,8 +8,8 @@ import { getInstallCopy } from './mobile-platform-copy'
 import type { MobilePageStage } from './mobile-page-stage'
 import { MobilePageToolbar } from './MobilePageToolbar'
 import { PhoneCarousel } from './PhoneCarousel'
-import type { MobilePairingConnectionMode } from '../../../../shared/remote-runtime/pairing/mobile-pairing-connection-mode'
-import type { MobileRelayMintFailure } from '../../../../shared/remote-runtime/relay/mobile-relay-mint-failure'
+import type { MobilePairingConnectionMode } from '#shared/remote-runtime/pairing/mobile-pairing-connection-mode'
+import type { MobileRelayMintFailure } from '#shared/remote-runtime/relay/mobile-relay-mint-failure'
 
 type MobilePageContentProps = {
   closeMobilePage: () => void
@@ -42,7 +42,7 @@ type MobilePageContentProps = {
   relayMintFailure: MobileRelayMintFailure | null
   onUseLan: () => void
   onRetryRelay: () => void
-  onCopyRelayDiagnostics: () => void
+  onCopyRelayDiagnostics: () => Promise<boolean>
   platform: Platform
   refreshingNetworkInterfaces: boolean
   revokeDevice: (id: string) => void

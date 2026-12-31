@@ -1,22 +1,22 @@
-import { isCompletePRCheckOwner } from '../../../../../../src/shared/github/checks/complete-pr-check-owner'
-import { getProviderChecksOutcome } from '../../../../../../src/shared/source-control/checks/provider-check-summary'
-import type { PRCheckDetail } from '../../../../../../src/shared/github/checks/check-types'
-import type { PRInfo } from '../../../../../../src/shared/github/pull-requests/pull-request-types'
-import type { GitHubWorkItemDetails } from '../../../../../../src/shared/github/work-items/work-item-types'
-import type {
-  GitLabAssignableUser,
-  GitLabMRApprovalState
-} from '../../../../../../src/shared/gitlab/gitlab-types'
-import { groupPRComments } from '../../../../../../src/shared/source-control/review-comments/pr-comment-groups'
-import { isBotPRComment } from '../../../../../../src/shared/source-control/review-comments/pr-comment-audience'
+import { isCompletePRCheckOwner } from '#shared/github/checks/complete-pr-check-owner'
+import {
+  getProviderChecksOutcome,
+  summarizeProviderChecks
+} from '#shared/source-control/checks/provider-check-summary'
+import type { PRCheckDetail } from '#shared/github/checks/check-types'
+import type { PRInfo } from '#shared/github/pull-requests/pull-request-types'
+import type { GitHubWorkItemDetails } from '#shared/github/work-items/work-item-types'
+import type { GitLabAssignableUser, GitLabMRApprovalState } from '#shared/gitlab/gitlab-types'
+import { groupPRComments } from '#shared/source-control/review-comments/pr-comment-groups'
+import { isBotPRComment } from '#shared/source-control/review-comments/pr-comment-audience'
 import type { Translate } from '../../../../i18n/mobile-i18n'
 import { isPrSidebarDetailsPlaceholder } from '../mobile-pr-sidebar-state'
-import { checkOutcome, summarizePRChecks } from '../checks/pr-checks-presentation'
+import { checkNeedsAction, checkOutcome, summarizePRChecks } from '../checks/pr-checks-presentation'
 import { buildGitLabApprovalsGate, buildPrConflictsGate } from './gitlab-pr-tab-gates'
 
 // passed: green check. blocking: red. waiting: amber. idle: muted, nothing to do. loading: spinner.
-export type PrGateTone = 'passed' | 'blocking' | 'waiting' | 'idle' | 'loading'
-export type PrGateTarget = 'checks' | 'comments' | 'reviewers' | null
+export type PrGateTone = 'passed' | 'blocking' | 'waiting' | 'action' | 'idle' | 'loading'
+type PrGateTarget = 'checks' | 'comments' | 'reviewers' | null
 
 export type PrGateRow = {
   key: 'checks' | 'threads' | 'approvals' | 'conflicts'
@@ -52,11 +52,9 @@ export function buildPrGateRows(input: GateInput, t: Translate): PrGateRow[] {
           input.pr,
           input.gitlabApprovalState ?? null,
           input.gitlabReviewers ?? null,
-          details,
-          detailsLoading,
           t
         )
-      : approvalsGate(input.pr, details, detailsLoading, t),
+      : approvalsGate(input.pr, details, t),
     buildPrConflictsGate(input.pr, details?.item.baseRefName ?? null, provider, t)
   ]
 }
@@ -72,12 +70,10 @@ function checksGate({ checks, checksError, pr }: GateInput, t: Translate): PrGat
       subtitle: checksError
     }
   }
-  const ownerSummary = complete ? pr.checksSummary : undefined
-  const broken = checks.filter((check) => checkOutcome(check) === 'failure')
-  const brokenCount = ownerSummary
-    ? ownerSummary.failed - (ownerSummary.cancelled ?? 0)
-    : broken.length
+  const summary = complete && pr.checksSummary ? pr.checksSummary : summarizeProviderChecks(checks)
+  const brokenCount = summary.failed - (summary.cancelled ?? 0)
   if (brokenCount > 0) {
+    const broken = checks.filter((check) => checkOutcome(check) === 'failure')
     return {
       ...base,
       tone: 'blocking',
@@ -92,11 +88,19 @@ function checksGate({ checks, checksError, pr }: GateInput, t: Translate): PrGat
       subtitle: broken.length > 0 ? broken.map((check) => check.name).join(', ') : null
     }
   }
-  const rowSummary = summarizePRChecks(checks, t)
-  const summary = ownerSummary
-    ? { ...ownerSummary, outcome: getProviderChecksOutcome(ownerSummary), label: rowSummary.label }
-    : rowSummary
   if (summary.pending > 0) {
+    if (summary.actionRequired) {
+      const waiting = checks.filter(checkNeedsAction)
+      return {
+        ...base,
+        tone: 'action',
+        title: t('pullRequest.checkStatus.actionRequired', 'Action required'),
+        subtitle:
+          checksError === null && waiting.length === summary.actionRequired
+            ? waiting.map((check) => check.name).join(', ')
+            : null
+      }
+    }
     return {
       ...base,
       tone: 'waiting',
@@ -116,12 +120,13 @@ function checksGate({ checks, checksError, pr }: GateInput, t: Translate): PrGat
           : null
     }
   }
-  if (summary.outcome === 'cancelled') {
+  if (getProviderChecksOutcome(summary) === 'cancelled') {
+    const rowSummary = summarizePRChecks(checks, t)
     return {
       ...base,
       tone: 'idle',
       title: t('pullRequest.checkStatus.cancelled', 'Cancelled'),
-      subtitle: checks.length > 0 ? rowSummary.label : null
+      subtitle: rowSummary.outcome === 'cancelled' ? rowSummary.label : null
     }
   }
   if (summary.total === 0) {
@@ -159,7 +164,7 @@ function threadsGate(
   botAuthorOverrides?: ReadonlySet<string>
 ): PrGateRow {
   const base = { key: 'threads', target: 'comments' } as const
-  if (!details) {
+  if (!details || (details.commentsLoaded === false && details.comments.length === 0)) {
     return {
       ...base,
       tone: detailsLoading ? 'loading' : 'idle',
@@ -172,6 +177,18 @@ function threadsGate(
   const threads = groupPRComments(details.comments).filter((group) => group.kind === 'thread')
   const unresolved = threads.filter((group) => group.root.isResolved !== true)
   if (unresolved.length === 0) {
+    // An incomplete read can lack a thread, and GitHub's REST fallback lacks the resolved state.
+    if (
+      details.commentsLoaded === false ||
+      details.comments.some((comment) => comment.path && !comment.threadId)
+    ) {
+      return {
+        ...base,
+        tone: 'idle',
+        title: t('pullRequest.gates.threads', 'Review threads'),
+        subtitle: null
+      }
+    }
     return {
       ...base,
       tone: threads.length > 0 ? 'passed' : 'idle',
@@ -216,12 +233,7 @@ function threadsGate(
 }
 
 // GitHub does not report the required approval count, so the row counts approvals and lets reviewDecision decide the tone.
-function approvalsGate(
-  pr: PRInfo,
-  details: GitHubWorkItemDetails | null,
-  detailsLoading: boolean,
-  t: Translate
-): PrGateRow {
+function approvalsGate(pr: PRInfo, details: GitHubWorkItemDetails | null, t: Translate): PrGateRow {
   const base = { key: 'approvals', target: 'reviewers' } as const
   const decision = details?.item.reviewDecision ?? pr.reviewDecision ?? null
   const reviews = details?.item.latestReviews ?? []
@@ -263,17 +275,17 @@ function approvalsGate(
   }
   const title =
     approved.length === 0
-      ? t('pullRequest.gates.noApprovals', 'No approvals yet')
+      ? decision === 'APPROVED'
+        ? t('pullRequest.reviewersSection.approved', 'Approved')
+        : t('pullRequest.gates.noApprovals', 'No approvals yet')
       : approved.length === 1
         ? t('pullRequest.gates.approvals_one', '{{count}} approval', { count: approved.length })
         : t('pullRequest.gates.approvals_other', '{{count}} approvals', { count: approved.length })
   const tone: PrGateTone =
-    !details && detailsLoading
-      ? 'loading'
-      : decision === 'REVIEW_REQUIRED' || requested.length > 0
-        ? 'waiting'
-        : approved.length > 0 || decision === 'APPROVED'
-          ? 'passed'
-          : 'idle'
+    decision === 'REVIEW_REQUIRED' || requested.length > 0
+      ? 'waiting'
+      : approved.length > 0 || decision === 'APPROVED'
+        ? 'passed'
+        : 'idle'
   return { ...base, tone, title, subtitle: parts.length > 0 ? parts.join(' · ') : null }
 }

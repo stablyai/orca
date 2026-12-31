@@ -4,10 +4,10 @@ import { createContext, useContext, useEffect, useMemo, useRef, useState } from 
 import { AppState } from 'react-native'
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
 import type { ConnectionState } from '../../../transport/connection/connection-state'
-import { startHostBotRefresh } from '../../../bots/host-bot-refresh'
+import { startHostBotRefresh } from '../../../bots/core/host-bot-refresh'
 import { readHostMethodReply } from '../../../host-screen/sidebar-feed/host-sidebar-feed-operations'
-import type { SlackMirrorStatus } from '../../../../../src/shared/connectors/connector-slack-mirror-contract'
-import { slackMirrorAvailable } from '../../../../../src/shared/connectors/slack-mirror-state'
+import type { SlackMirrorStatus } from '#shared/connectors/connector-slack-mirror-contract'
+import { slackMirrorAvailable } from '#shared/connectors/slack-mirror-state'
 import {
   slackMirrorLinksRead,
   slackMirrorPost,
@@ -49,16 +49,22 @@ export function useMobileSlackMirror(
       return
     }
     let current = true
-    let listed = false
+    let issued = 0
+    let lastApplied = 0
     const read = (): void => {
+      const readId = ++issued
       void slackMirrorLinksRead
         .request(client)
         .then((reply) => {
-          const answer = readHostMethodReply(reply, slackMirrorLinksRead.interpret)
-          if (!current || answer.kind !== 'answered') {
+          // A multipart folder list can finish after a newer thread update.
+          if (!current || readId < lastApplied) {
             return
           }
-          listed = true
+          const answer = readHostMethodReply(reply, slackMirrorLinksRead.interpret)
+          if (answer.kind !== 'answered') {
+            return
+          }
+          lastApplied = readId
           const found = (answer.value[folderId] ?? []).find(
             (entry) =>
               entry.sessionId === sessionId &&
@@ -70,12 +76,11 @@ export function useMobileSlackMirror(
         .catch(() => {})
     }
     readRef.current = read
-    read()
     const stop = startHostBotRefresh({
       client,
       appState: AppState,
       refresh: read,
-      listed: () => listed,
+      listed: () => lastApplied > 0,
       interest: () => ({ kinds: ['threads'] })
     })
     return () => {
@@ -86,7 +91,14 @@ export function useMobileSlackMirror(
   }, [client, folderId, botId, sessionId, connState])
   const botName = bot?.name ?? ''
   return useMemo(() => {
-    if (!client || !link || !sessionId) {
+    if (
+      !client ||
+      !link ||
+      !sessionId ||
+      !botId ||
+      link.sessionId !== sessionId ||
+      link.bot.botId !== botId
+    ) {
       return null
     }
     const after = (sent: Promise<unknown>) =>
@@ -110,5 +122,5 @@ export function useMobileSlackMirror(
         }
       }
     }
-  }, [client, link, sessionId, botName, openSheet])
+  }, [client, link, sessionId, botId, botName, openSheet])
 }

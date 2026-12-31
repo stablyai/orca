@@ -15,7 +15,7 @@ export { provideWindowsCodexAppRegistryReader } from './windows-codex-app-dirs'
 const MACOS_APPS = ['ChatGPT.app', 'Codex.app'] as const
 const MACOS_SUBDIRS = ['Contents/Resources/codex-cli/bin', 'Contents/Resources'] as const
 const DESKTOP_APP_BINARY_PATTERN =
-  /(?:^|\/)(?:(?:ChatGPT|Codex)\.app\/Contents\/Resources\/(?:codex-cli\/bin\/)?codex|WindowsApps\/OpenAI\.(?:Codex|ChatGPT-Desktop)_[^/]+__2p2nqsd0c76g0\/app\/resources\/(?:codex-cli\/bin\/)?codex(?:\.exe)?)$/i
+  /(?:^|\/)(?:(?:ChatGPT|Codex)\.app\/Contents\/Resources\/(?:codex-cli\/(?:bin|CodexCLI\.app\/Contents\/MacOS)\/)?codex|WindowsApps\/OpenAI\.(?:Codex|ChatGPT-Desktop)_[^/]+__2p2nqsd0c76g0\/app\/resources\/(?:codex-cli\/bin\/)?codex(?:\.exe)?)$/i
 
 const foundBinCache = createBoundedAsyncCache<string | null>()
 

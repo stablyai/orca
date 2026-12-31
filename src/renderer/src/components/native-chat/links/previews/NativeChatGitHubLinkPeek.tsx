@@ -19,11 +19,11 @@ import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import {
   parseGitHubIssueOrPRLink,
   type GitHubIssueOrPRLink
-} from '../../../../../../shared/github/repositories/links'
-import { getGitHubLabelColor } from '../../../../../../shared/github/work-items/label-colors'
-import type { GitHubWorkItem } from '../../../../../../shared/github/work-items/work-item-types'
-import type { Repo } from '../../../../../../shared/repository/repo-types'
-import type { HostAuthorityKey } from '../../../../../../shared/execution-host/host-authority'
+} from '#shared/github/repositories/links'
+import { getGitHubLabelColor } from '#shared/github/work-items/label-colors'
+import type { GitHubWorkItem } from '#shared/github/work-items/work-item-types'
+import type { Repo } from '#shared/repository/repo-types'
+import type { HostAuthorityKey } from '#shared/execution-host/host-authority'
 import { NativeChatGitHubPeekChecksStatus } from './NativeChatGitHubPeekChecksStatus'
 import {
   githubLinkPreviewKey,
@@ -42,8 +42,8 @@ import { useNativeChatHoverPreview } from './use-native-chat-hover-preview'
 import { LinkPeekRetryContext } from './link-peek-retry-context'
 import { createGitHubPreviewRouteStore } from './native-chat-github-route-store'
 import { loadBackgroundGitHubPreview } from './github-background-preview-admission'
+import { subscribeToNothing } from '#shared/collections/subscribe-to-nothing'
 
-const subscribeNothing = (): (() => void) => () => {}
 const readNoRepo = (): null => null
 
 function PeekFooter({ item }: { item: GitHubWorkItem }): React.JSX.Element {
@@ -92,9 +92,9 @@ function PeekFooter({ item }: { item: GitHubWorkItem }): React.JSX.Element {
 }
 
 /** Which lookup answers a card: the chat repo's, or one routed through another repo on the chat's host. */
-export type GitHubPeekSource =
+type GitHubPeekSource =
   | { kind: 'repo'; repo: Repo }
-  | { kind: 'routed'; authorityKey: HostAuthorityKey }
+  | { kind: 'routed'; authorityKey: HostAuthorityKey; routing?: 'known' }
 
 type PeekLookup = {
   key: string
@@ -112,12 +112,12 @@ function useGitHubPeekLookup(
   const route = useMemo(
     () =>
       source?.kind === 'routed' && link
-        ? createGitHubPreviewRouteStore(routeRepos ?? [], source.authorityKey, link)
+        ? createGitHubPreviewRouteStore(routeRepos ?? [], source.authorityKey, link, source.routing)
         : undefined,
     [source, link, routeRepos]
   )
   const routedRepo = useSyncExternalStore(
-    route?.subscribe ?? subscribeNothing,
+    route?.subscribe ?? subscribeToNothing,
     route?.read ?? readNoRepo
   )
   return useMemo(() => {
@@ -149,7 +149,7 @@ export function useGitHubLinkPeekPrState(
   const peek = useContext(NativeChatLinkPeekContext)
   const target = useMemo(() => (href ? githubPeekTarget(peek, href) : null), [peek, href])
   const lookup = useGitHubPeekLookup(target?.source ?? null, target?.link ?? null)
-  const state = useSyncExternalStore(lookup?.subscribe ?? subscribeNothing, () => {
+  const state = useSyncExternalStore(lookup?.subscribe ?? subscribeToNothing, () => {
     const item = lookup?.read()
     return item?.type === 'pr' ? item.state : null
   })

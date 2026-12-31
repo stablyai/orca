@@ -17,7 +17,7 @@ export type BotMemoryFact = {
   source: string | null
 }
 
-export const BOT_MEMORY_SOURCE_SEPARATOR = ' · from: '
+const BOT_MEMORY_SOURCE_SEPARATOR = ' · from: '
 
 const FACT_LINE = /^(\s*[-*]\s+)(.*)$/
 /** The how-to line a new bot's MEMORY.md starts with (bot-home.ts), not a fact. */
@@ -25,7 +25,9 @@ export const BOT_MEMORY_SEED_INTRO =
   'One line per fact, newest first. Longer notes go in memory/<topic>.md.'
 // Headings ("# x", never "#123"), table rows, HTML comments and rules (---, ***, ===, * * *).
 const NOT_A_FACT = /^(?:#{1,6}(?:\s|$)|\||<!--|[\s*_=:-]+$)/
-const DATED_TEXT = /^(\d{4}-\d{2}-\d{2})(?:\s*[:\u2013\u2014-]\s*|\s+)(.*)$/
+// Colons and hyphens separate the date when attached or standalone. Keep :root, -20°C and --dry-run.
+const DATED_TEXT =
+  /^(\d{4}-\d{2}-\d{2})(?:\s*[\u2013\u2014]\s*|[:\uFF1A-]\s*|\s+[:\uFF1A-](?:\s+|$)|\s+)(.*)$/
 
 function splitLines(text: string): { lines: string[]; eol: string } {
   return { lines: text.split(/\r?\n/), eol: text.includes('\r\n') ? '\r\n' : '\n' }
@@ -165,7 +167,12 @@ export function dropBotMemoryFact(text: string, fact: string): { text: string; d
 }
 
 /** A fact line, and the non-blank line it followed (null: the top of the file). */
-export type BotMemoryLine = { line: string; after: string | null }
+export type BotMemoryLine = {
+  line: string
+  after: string | null
+  /** An Undo put it back in Orca's record only: the file already had the fact. */
+  alreadyInFile?: boolean
+}
 
 /** What a write did to MEMORY.md's facts, by their words: dates, marks and spacing aside. */
 export type BotMemoryChange = { added: BotMemoryLine[]; removed: BotMemoryLine[] }
@@ -193,7 +200,7 @@ export function botMemoryLineKey({ line }: BotMemoryLine): string | null {
   return rawFactKey(line)
 }
 
-/** Both changes as one, each fact once. */
+/** Both changes as one, each fact once: for a Tidy-up, which merges a fact's lines into one. */
 export function mergeBotMemoryChanges(a: BotMemoryChange, b: BotMemoryChange): BotMemoryChange {
   const unique = (lines: BotMemoryLine[]): BotMemoryLine[] => {
     const seen = new Set<string | null>()
@@ -225,29 +232,48 @@ export function onlyBotMemoryFactsChanged(before: string, after: string): boolea
   return a.length === b.length && a.every((line, index) => line === b[index])
 }
 
+/** Whether the lines `known` (loaded once) shares with the file stand there unchanged and in the same
+ *  order, blank lines aside: a `BotMemoryChange` can't say a moved, repeated or redated line. */
+export function botMemoryLinesInPlace(known: string, loaded: string, file: string): boolean {
+  const shared = (text: string, other: string): string => {
+    const { lines } = splitLines(text)
+    const keys = lineKeys(lines)
+    const otherKeys = botMemoryFactKeys(other)
+    return lines
+      .filter((raw, index) => raw.trim() !== '' && (!keys[index] || otherKeys.has(keys[index])))
+      .map((raw) => `${raw.trimEnd()}\n`)
+      .join('')
+  }
+  // Lines past the loaded ones were not given, or were pushed there by new ones.
+  const held = shared(known, file)
+  return held.startsWith(shared(loaded, known)) && shared(file, known).startsWith(held)
+}
+
 /** The facts `after` has that `before` hasn't, and the reverse. */
 export function botMemoryChange(before: string, after: string): BotMemoryChange {
-  const only = (from: string, other: string): BotMemoryLine[] => {
-    const keys = new Set(lineKeys(splitLines(other).lines))
+  const afterKeys = new Set<string | null>()
+  const only = (from: string, other: string | typeof afterKeys, collect?: typeof afterKeys) => {
+    const keys = typeof other === 'string' ? new Set(lineKeys(splitLines(other).lines)) : other
     const lines: BotMemoryLine[] = []
     let previous: string | null = null
     const rows = splitLines(from).lines
     const rowKeys = lineKeys(rows)
-    for (const [index, raw] of rows.entries()) {
+    for (let index = 0; index < rows.length; index++) {
       const key = rowKeys[index]
+      collect?.add(key)
       if (key !== null && !keys.has(key)) {
-        lines.push({ line: raw, after: previous })
+        lines.push({ line: rows[index], after: previous })
       }
-      previous = raw.trim() === '' ? previous : raw
+      previous = rows[index].trim() === '' ? previous : rows[index]
     }
     return lines
   }
-  return { added: only(after, before), removed: only(before, after) }
+  return { added: only(after, before, afterKeys), removed: only(before, afterKeys) }
 }
 
-/** `text` with `change` made: its removed facts gone, and each added one not already there where
- *  botMemoryPutBack puts it. `text` itself when that
- *  changes no line, so its line endings stay as they are. */
+/** `text` with `change` made: its removed facts gone, and every added line whose fact `text` doesn't
+ *  still state where botMemoryPutBack puts it, so lines that differ only in date or spacing all come
+ *  back. `text` itself when that changes no line, so its line endings stay as they are. */
 export function applyBotMemoryChange(text: string, change: BotMemoryChange): string {
   if (isEmptyBotMemoryChange(change)) {
     return text
@@ -268,7 +294,6 @@ export function applyBotMemoryChange(text: string, change: BotMemoryChange): str
     if (key === null || present.has(key)) {
       continue
     }
-    present.add(key)
     putBack(added.line, added.after)
     changed = true
   }
@@ -343,10 +368,6 @@ export function editBotMemoryFact(text: string, fact: BotMemoryFact, nextText: s
     }
   }
   return lines.join(eol)
-}
-
-export function forgetBotMemoryFact(text: string, fact: BotMemoryFact): string {
-  return editBotMemoryFact(text, fact, '')
 }
 
 /** Newest first: above the first fact, else at the end, or above a code fence the end is in. The

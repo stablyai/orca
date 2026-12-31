@@ -4,7 +4,7 @@ import { none } from 'stream-chain/defs.js'
 import { isKnownHarnessInjectedUserTurnText } from '../../../../agent-session/journal/harness-injected-user-turns'
 import { isClaudeToolResultContent } from './claude-tool-content'
 
-type Scope = 'root' | 'message' | 'content' | 'block' | 'result' | 'origin' | 'discard'
+type Scope = 'root' | 'message' | 'content' | 'block' | 'result' | 'discard'
 type Frame = {
   scope: Scope
   key: string
@@ -27,15 +27,11 @@ const fields: Record<Scope, readonly string[]> = {
     'isCompactSummary',
     'message',
     'toolUseResult',
-    'origin',
-    'handback',
-    'senderTaskId',
     'content'
   ],
   message: ['content'],
   block: ['type', 'name', 'id', 'tool_use_id', 'is_error', 'text'],
   result: ['isAsync', 'agentId'],
-  origin: ['kind', 'handback', 'senderTaskId'],
   content: [],
   discard: []
 }
@@ -155,9 +151,7 @@ export class ClaudeTranscriptDecoder {
                       'name',
                       'id',
                       'tool_use_id',
-                      'agentId',
-                      'kind',
-                      'senderTaskId'
+                      'agentId'
                     ].includes(key) && fields[scope].includes(key)
                   ? 'selected'
                   : 'discard'
@@ -229,13 +223,11 @@ export class ClaudeTranscriptDecoder {
             ? 'message'
             : scope === 'root' && key === 'toolUseResult' && token.name === 'startObject'
               ? 'result'
-              : scope === 'root' && key === 'origin' && token.name === 'startObject'
-                ? 'origin'
-                : scope === 'message' && key === 'content' && token.name === 'startArray'
-                  ? 'content'
-                  : scope === 'content' && token.name === 'startObject'
-                    ? 'block'
-                    : 'discard'
+              : scope === 'message' && key === 'content' && token.name === 'startArray'
+                ? 'content'
+                : scope === 'content' && token.name === 'startObject'
+                  ? 'block'
+                  : 'discard'
       const frame: Frame = { scope: next, key: '', object: {}, facts: [], text: false }
       const index = this.stack.length
       return () => {
