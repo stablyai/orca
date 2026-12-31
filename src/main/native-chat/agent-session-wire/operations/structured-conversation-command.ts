@@ -16,7 +16,10 @@ import type { ReadyOperationSelection } from './structured-agent-session-operati
 import type { StructuredAgentSessionCaller } from '../host/structured-agent-session-host-types'
 import { readHostStructuredAgentSessionWork } from '../observations/structured-agent-session-read-work'
 import { hostStructuredAgentSessionCurrentWork } from '../observations/structured-agent-session-host-current-work'
-import { conversationCommandBlocked } from './structured-conversation-command-admission'
+import {
+  conversationCommandBlocked,
+  conversationCommandInFlight
+} from './structured-conversation-command-admission'
 import type { AgentSessionFailureFact } from '../../../../shared/agent-session/failures/agent-session-failure'
 import {
   agentSessionFailureWords,
@@ -49,6 +52,8 @@ export type ConversationCommandParams = {
   userSend?: true
   /** /compact only: Orca compacts an idle chat on its own. */
   idle?: true
+  /** Host-only. Revalidate a background decision inside command serialization. */
+  stillCurrent?: () => boolean
 }
 export function runStructuredConversationCommand(
   context: StructuredAgentSessionMutationContext,
@@ -136,6 +141,9 @@ async function clearUnderSerialize(
         )
         if (blocked) {
           return { ok: false, refusal: blocked }
+        }
+        if (params.stillCurrent && !params.stillCurrent()) {
+          return { ok: false, refusal: conversationCommandInFlight() }
         }
         await context.stopAgent(sessionId, { cause: 'context-clear' })
         const stopped = store.requireWritableRecord(sessionId)

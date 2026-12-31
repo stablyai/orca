@@ -1,6 +1,7 @@
 // Compact a long idle chat before its prompt cache expires, as Claude Code does in a terminal:
 // one-hour caches only, from 200k tokens, at 90% of the cache's life.
 
+import { createBotContextMonitor } from './bot-context-monitor'
 import type { StructuredAgentSessionMutationContext } from '../operations/structured-agent-session-mutation-context'
 import type { StructuredAgentSessionHost } from '../host/structured-agent-session-host'
 import { structuredAgentSessionConversationFence } from '../host/structured-agent-session-provider-child'
@@ -114,25 +115,33 @@ export function startStructuredAgentSessionIdleCompaction(
     return !structuredAgentSessionChildHasOpenWork(work, await work.currentWork())
   }
 
-  const compact = async (sessionId: string): Promise<void> => {
+  const commandForIdleChat = async (
+    sessionId: string,
+    command: 'compact' | 'clear',
+    stillCurrent?: () => boolean
+  ): Promise<void> => {
     const context = ctx()
-    const result = await host.conversationCommand(IDLE_COMPACTION_CALLER, {
-      envelope: {
-        sessionId,
-        clientOperationId: createStructuredAgentSessionOperationId(randomUUID, context.now()),
-        expectedRuntimeFence: structuredAgentSessionConversationFence(
-          context.deps.store,
-          sessionId
-        ),
-        payloadFingerprint: computeAgentSessionPayloadFingerprint({
-          method: 'agentSession.conversationCommand',
+    const result = await host.conversationCommand(
+      stillCurrent ? { callerKey: 'trusted-local:bot-context' } : IDLE_COMPACTION_CALLER,
+      {
+        envelope: {
           sessionId,
-          fields: agentSessionConversationCommandFields('compact')
-        })
-      },
-      command: 'compact',
-      idle: true
-    })
+          clientOperationId: createStructuredAgentSessionOperationId(randomUUID, context.now()),
+          expectedRuntimeFence: structuredAgentSessionConversationFence(
+            context.deps.store,
+            sessionId
+          ),
+          payloadFingerprint: computeAgentSessionPayloadFingerprint({
+            method: 'agentSession.conversationCommand',
+            sessionId,
+            fields: agentSessionConversationCommandFields(command)
+          })
+        },
+        command,
+        ...(command === 'compact' ? { idle: true as const } : {}),
+        ...(stillCurrent ? { stillCurrent } : {})
+      }
+    )
     // An unconfirmed handover may still run; only a refusal leaves no compaction to release after.
     const refusal = result.ok
       ? result.value.state === 'completed' && result.value.error
@@ -162,7 +171,7 @@ export function startStructuredAgentSessionIdleCompaction(
         if (!ctx().sessions.get(sessionId)?.child) {
           releaseAfter.set(sessionId, 'sent')
         }
-        await compact(sessionId)
+        await commandForIdleChat(sessionId, 'compact')
       } catch (error) {
         releaseAfter.delete(sessionId)
         warn('idle compaction was not sent', sessionId, error)
@@ -173,6 +182,7 @@ export function startStructuredAgentSessionIdleCompaction(
     timers.set(sessionId, timer)
   }
 
+  const monitor = createBotContextMonitor(ctx, commandForIdleChat)
   const unsubscribe = host.subscribeTurnCompletions({
     id: 'host-idle-compaction',
     emit: (event) => {
@@ -182,11 +192,13 @@ export function startStructuredAgentSessionIdleCompaction(
       const { sessionId, turnId, outcome, awaitingUser } = event.completion
       cancel(sessionId)
       if (outcome === 'success' && !awaitingUser) {
+        monitor?.completed(event.completion)
         arm(sessionId, turnId)
       }
     },
     onObserved: (sessionId, running) => {
       if (running) {
+        monitor?.cancel(sessionId)
         cancel(sessionId)
       }
       const state = releaseAfter.get(sessionId)
@@ -202,11 +214,15 @@ export function startStructuredAgentSessionIdleCompaction(
       }
     },
     // Idle stop closes chats too, so a close keeps the timer; there is nothing left to release.
-    onClosed: (sessionId) => releaseAfter.delete(sessionId)
+    onClosed: (sessionId) => {
+      monitor?.cancel(sessionId)
+      releaseAfter.delete(sessionId)
+    }
   })
   return {
     dispose: () => {
       disposed = true
+      monitor?.dispose()
       unsubscribe()
       timers.forEach((timer) => clearTimeout(timer))
       timers.clear()

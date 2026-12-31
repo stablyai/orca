@@ -2,6 +2,8 @@
 
 Setup details beyond [`CONTRIBUTING.md`](../.github/CONTRIBUTING.md).
 
+For optional host-side monitoring of individual Bots, see [Bot context pressure](readme/bot-context-policy.md).
+
 ## Prerequisites
 
 Install Node 24 (24.16.0 or later), the pnpm version in `packageManager` in [`package.json`](../package.json), and the Bun version in [`config/.bun-version`](../config/.bun-version).
