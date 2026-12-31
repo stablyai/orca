@@ -16,7 +16,12 @@ import { useIsolatedStatusAnnouncement } from '@/hooks/use-status-announcement'
 import { useTranslate } from '@/i18n/use-translate'
 import { isSecondaryAppWindow } from '@/lib/workspace/ownership/window-ownership-client'
 import { saveFolders } from './bot-folder-storage'
-import { isBotPin, moveBotPin, toggleBotPin } from '../sidebar/ordering/bot-pins'
+import {
+  isBotPin,
+  moveBotPin,
+  setSidebarBotHidden,
+  toggleBotPin
+} from '../sidebar/ordering/bot-pins'
 import { moveToFolder } from './bot-sidebar-folders'
 import { botSidebarVirtualScrollers } from '../sidebar/rows/bot-sidebar-virtual-scroll'
 import type { useBotSidebarList } from '../sidebar/use-bot-sidebar-list'
@@ -50,7 +55,7 @@ export function BotFolderProvider({
   startWithFolder,
   children,
   enabled,
-  list: { sharedLayout: layout, layout: shown, manual, grouped, rows, pinned, canPin },
+  list: { sharedLayout: layout, layout: shown, manual, grouped, rows, pinned, canPin, hiddenBots },
   order,
   savedEntries,
   selectionForEntry,
@@ -132,6 +137,27 @@ export function BotFolderProvider({
       return (owner ?? layout.folders.find((folder) => `folder:${folder.id}` === id))?.name ?? ''
     }
     return {
+      hidden: hiddenBots,
+      setHidden: (id: string, hide: boolean) => {
+        if (!setSidebarBotHidden(id, hide)) {
+          return
+        }
+        if (hide) {
+          toast(
+            t('bots.visibility.hidden', '{{name}} hidden from the sidebar', { name: nameOf(id) }),
+            {
+              action: {
+                label: t('common.undo', 'Undo'),
+                onClick: () => setSidebarBotHidden(id, false)
+              }
+            }
+          )
+          const at = rows.findIndex((row) => row.id === id)
+          if (at !== -1) {
+            keepRowFocus(listRef.current, [(rows[at + 1] ?? rows[at - 1])?.id])
+          }
+        }
+      },
       listed,
       own: pinned?.own,
       filedIn: (id: string) => grouped?.byKey.get(id)?.id,
@@ -152,7 +178,7 @@ export function BotFolderProvider({
         }
       }
     }
-  }, [announce, canPin, pinned, grouped, rows, savedEntries, layout, listRef, t])
+  }, [announce, canPin, pinned, grouped, rows, savedEntries, layout, listRef, t, hiddenBots])
   const menu = useMemo(
     () =>
       enabled

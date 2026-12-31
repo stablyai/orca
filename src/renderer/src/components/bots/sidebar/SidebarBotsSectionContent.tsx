@@ -3,6 +3,7 @@ import { botRefKey } from '@/lib/bot-hosts'
 import { BotSidebarFilterHint } from './BotSidebarFilterHint'
 import { useBotSidebarRename } from './use-bot-sidebar-rename'
 import { BotFolderRow, BotPinnedHeader } from '../folders/BotFolderRow'
+import { HiddenBotsNotice } from './HiddenBotsMenu'
 import { BotFolderProvider } from '../folders/BotFolderProvider'
 import { useSidebarBotCreation } from './use-sidebar-bot-creation'
 import { useBotSidebarList } from './use-bot-sidebar-list'
@@ -162,7 +163,7 @@ export function SidebarBotsSectionContent({
       ? { layout, rows, order, visibleEntries: arranged, selectedEntries, clearSelection }
       : undefined,
     { selectedEntries, clearSelection },
-    windowScoped || list.pinned ? allEntries : undefined,
+    windowScoped || list.pinned || list.hiddenBots.size ? allEntries : undefined,
     list.pinned?.listed
   )
   const draggingId = drag.state.draggingGroupId
@@ -261,7 +262,7 @@ export function SidebarBotsSectionContent({
           isDragArmed={drag.isDragArmed}
           fillHeight={fillsWindow}
           panel={{
-            entries: arranged,
+            entries: list.searchable,
             allEntries: savedEntries,
             bots: allBots,
             onRenameEntry: handleRenameEntry,
@@ -285,8 +286,11 @@ export function SidebarBotsSectionContent({
               {/* A room kept after its last bot went still lists, so it can be opened or deleted. */}
               {collapsed ? null : (
                 <>
-                  {hasEntries && !arranged.length && (
+                  {hasEntries && !arranged.length && !list.hidden.length && (
                     <BotSidebarFilterHint focusRef={search.buttonRef} />
+                  )}
+                  {list.hidden.length > 0 && (
+                    <HiddenBotsNotice list={list} onReview={(items) => review(items, 'hidden')} />
                   )}
                   {!hasEntries && !hasRequests && !windowScoped && knownNoBot && (
                     <SidebarBotsEmptyState onNewBot={creation.openNew} />
@@ -313,7 +317,10 @@ export function SidebarBotsSectionContent({
                               permissions={list.permissions}
                               onReview={review}
                               filtered={entry.folder.keys.some((key) => list.savedIds.has(key))}
-                              showFilterHint={arranged.length > 0}
+                              showFilterHint={
+                                arranged.length > 0 &&
+                                !entry.folder.keys.some((key) => list.hiddenBots.has(key))
+                              }
                               dragging={draggingId === entry.id}
                               onPointerDown={canDragFolders ? onPointerDown : undefined}
                             />

@@ -81,6 +81,7 @@ import {
 import type React from 'react'
 import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
 import { isBotPin } from '../sidebar/ordering/bot-pins'
+import type { Bot } from '#shared/bot-types'
 import {
   ContextMenuItem,
   ContextMenuSeparator,
@@ -219,6 +220,8 @@ export const FolderMenuContext = createContext<{
 
 /** Null where Pinned is not shown. */
 type PinMenu = {
+  hidden: ReadonlyMap<string, Bot>
+  setHidden: (id: string, hide: boolean) => void
   listed: readonly string[]
   own: ReadonlySet<string> | undefined
   /** The folder a separate pin is filed in, though it is drawn in Pinned. */

@@ -5,6 +5,7 @@ import { openBotGroup, selectActiveBotGroupRoomId } from '@/lib/bot-group-catalo
 import { routeWorkspaceSelectionToOwner } from '@/lib/workspace/ownership/window-ownership-client'
 import { isBotHomeOpenableHere } from '@/lib/workspace/ownership/route-bot-open'
 import { useAppStore } from '@/store'
+import { isSidebarBotHidden } from './ordering/bot-pins'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import {
   BOTS_GROUP_KEY,
@@ -140,13 +141,14 @@ export function useBotSidebarSearch({
       // Closing takes the field and results away; move focus to the row only if it would go with them.
       const focused = document.activeElement
       const moveFocus = focusIsNowhere() || !!regionRef.current?.contains(focused)
+      const hidden = isSidebarBotHidden(entryId)
       flushSync(() => {
         const { collapsedGroups, toggleCollapsedGroup } = useAppStore.getState()
         if (collapsedGroups.has(BOTS_GROUP_KEY)) {
           toggleCollapsedGroup(BOTS_GROUP_KEY)
         }
         setOpen(false)
-        if (moveFocus) {
+        if (moveFocus && !hidden) {
           // Pin the result through Suspense and reveal only once the real row is in the list.
           const onMount = (row: HTMLDivElement | null): void => {
             if (!row || session !== generation.current) {
@@ -166,6 +168,9 @@ export function useBotSidebarSearch({
           setFocusRequest({ entryId, refFor: (id) => (id === entryId ? onMount : undefined) })
         }
       })
+      if (moveFocus && hidden && focusIsNowhere()) {
+        buttonRef.current?.focus({ preventScroll: true })
+      }
     },
     [listRef]
   )

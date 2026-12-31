@@ -7,8 +7,8 @@ import { isMainWindow } from '@/lib/workspace/ownership/window-ownership-identit
 import { createListenerSet } from '../../../../../../shared/collections/listener-set'
 import type { FolderRow } from '../../folders/bot-sidebar-folders'
 
-/** This device's pinned rows, in the owner's order: bot, group chat and `folder:` keys. */
-type BotPins = { keys: readonly string[]; folded: boolean }
+/** Device-local row preferences. Hidden bots keep their slots in the pin and folder orders. */
+type BotPins = { keys: readonly string[]; folded: boolean; hidden?: readonly string[] }
 const KEY = 'orca.botSidebarPins.v1'
 const NONE: BotPins = { keys: [], folded: false }
 const changes = createListenerSet()
@@ -20,9 +20,13 @@ export const canPin = (): boolean => isMainWindow() && !isPairedWebClientWindow(
 
 function parse(raw: string): BotPins | null {
   try {
-    const { keys, folded } = JSON.parse(raw)
+    const { keys, folded, hidden } = JSON.parse(raw)
     if (keys.every((key: unknown) => typeof key === 'string')) {
-      return { keys: [...new Set<string>(keys)], folded: folded === true }
+      const saved: BotPins = { keys: [...new Set<string>(keys)], folded: folded === true }
+      if (Array.isArray(hidden) && hidden.every((key) => typeof key === 'string')) {
+        saved.hidden = hidden
+      }
+      return saved
     }
   } catch {}
   return null
@@ -48,6 +52,8 @@ export function hydrateBotPins(): void {
 /** From memory only, so a render never waits on storage. */
 export const readBotPins = (): BotPins => pins
 export const isBotPin = (id: string): boolean => askSet(pins.keys).has(id)
+export const isSidebarBotHidden = (id: string, saved = pins): boolean =>
+  !!saved.hidden?.length && askSet(saved.hidden).has(id)
 
 export function useBotPins(enabled = true): BotPins {
   // Before paint, so saved pins never flash in after the list.
@@ -55,7 +61,10 @@ export function useBotPins(enabled = true): BotPins {
   return useSyncExternalStore(changes.subscribe, () => (enabled ? pins : NONE))
 }
 
-export function saveBotPins(edit: (saved: BotPins) => Partial<BotPins>): boolean {
+export function saveBotPins(
+  edit: (saved: BotPins) => Partial<BotPins>,
+  errorMessage?: string
+): boolean {
   if (!canPin()) {
     return false
   }
@@ -71,9 +80,21 @@ export function saveBotPins(edit: (saved: BotPins) => Partial<BotPins>): boolean
     changes.notify()
     return true
   } catch {
-    toast.error(translate('bots.pins.saveFailed', 'Could not save pins on this device.'))
+    toast.error(
+      errorMessage ?? translate('bots.pins.saveFailed', 'Could not save pins on this device.')
+    )
     return false
   }
+}
+
+export function setSidebarBotHidden(id: string, hide: boolean): boolean {
+  return saveBotPins(
+    ({ hidden = [] }) => {
+      const rest = hidden.filter((key) => key !== id)
+      return { hidden: hide ? [...rest, id] : rest }
+    },
+    translate('bots.visibility.saveFailed', 'Could not save bot visibility on this device.')
+  )
 }
 
 /** Pins or unpins, false when it could not be saved. `opens`: nothing is listed in Pinned yet. */
