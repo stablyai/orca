@@ -106,7 +106,7 @@ export function scanMuseUsageFilesViaWorker(
 export function scanAntigravityUsageFilesViaWorker(
   worktrees: UsageScanWorktreeRef[],
   sourceCache: UsageSourceCacheRef,
-  sessionSlotsDirs: string[]
+  sessionSlotsDirs?: string[]
 ): Promise<{
   sessions: AntigravityUsageSession[]
   dailyAggregates: AntigravityUsageDailyAggregate[]
@@ -114,7 +114,7 @@ export function scanAntigravityUsageFilesViaWorker(
   return scanAntigravityUsageOnWorker(
     (body) =>
       getSharedClient().scan(
-        body.providerId === 'antigravity' ? { ...body, sessionSlotsDirs } : body
+        body.providerId === 'antigravity' && sessionSlotsDirs ? { ...body, sessionSlotsDirs } : body
       ),
     worktrees,
     sourceCache
