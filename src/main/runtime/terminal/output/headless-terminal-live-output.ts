@@ -1,6 +1,10 @@
 import type { RuntimePtyWorktreeRecord } from '../records/runtime-terminal-state-records'
 import type { AgentStatusIpcPayload } from '#shared/agent-status/contracts/agent-status-ipc-payload'
 import { splitFreebuffScreenUpdates } from '#shared/agent-status/output/freebuff-screen-status'
+import {
+  isHeadlessEmulatorLoaded,
+  loadHeadlessEmulator
+} from '../../../daemon/emulation/headless-emulator-loader'
 import { observeFreebuffTerminalStatus } from './freebuff-terminal-status'
 import type { PreScannedHeadlessTerminalChunk } from './pty-chunk-osc-title-prescan'
 import {
@@ -11,11 +15,50 @@ import type { TrustDialogStatusObserver } from './trust-dialog-status-observer'
 import { advancePartialEscapeTail } from '#shared/terminal/protocol/escape/terminal-partial-escape-tail'
 import type { TerminalAgentStatusPublisher } from './terminal-derived-agent-facts'
 import type { HeadlessTerminalModels } from './headless-terminal-models'
+import { isNativeWindowsConptyPty } from './terminal-model-query-authority'
+
+/* oxlint-disable no-control-regex -- terminal escape sequences contain ESC/C1 controls by definition */
+const QUERY_CSI_RE = /(?:\x1b\[|\x9b)[0-9:;?=>!$ ]*[cnpqtu]/
+const QUERY_OR_COLOR_OSC_RE =
+  /(?:\x1b\]|\x9d)(?:0*(?:4|1[012]|104|11[012])(?:;|\x07|\x1b\\|\x9c|$)|[^\x07\x1b\x9c]*\?)/
+const DCS_OR_KITTY_RE = /\x1b(?:P|_G)|\x90/
+const ALT_SCREEN_ENTER_RE = /(?:\x1b\[|\x9b)\?(?:47|1047|1049)h/
+/* oxlint-enable no-control-regex */
+const TRUST_DIALOG_KEYWORD_RE = /trust|confirm|continue|skip|reject/i
+const MAX_PENDING_LOAD_CHUNKS = 64
+
+function chunkNeedsMainEmulator(
+  data: string,
+  escapeTail: string | undefined,
+  forwardQueryReplies: boolean
+): boolean {
+  const input = escapeTail ? escapeTail + data : data
+  if (
+    ALT_SCREEN_ENTER_RE.test(input) ||
+    DCS_OR_KITTY_RE.test(input) ||
+    QUERY_OR_COLOR_OSC_RE.test(input) ||
+    TRUST_DIALOG_KEYWORD_RE.test(data)
+  ) {
+    return true
+  }
+  return forwardQueryReplies && QUERY_CSI_RE.test(input)
+}
+
+type PendingTrackChunk = {
+  data: string
+  outputSequence: number
+  forwardQueryReplies: boolean
+  preScanned?: PreScannedHeadlessTerminalChunk
+}
 
 type HeadlessTerminalLiveOutputHost = {
   getPty(ptyId: string): RuntimePtyWorktreeRecord | undefined
   getSpawnCommand(ptyId: string): string | undefined
   readStatusRow(ptyId: string, pty: RuntimePtyWorktreeRecord): AgentStatusIpcPayload | undefined
+  providerOwnsScrollback(ptyId: string): boolean
+  preferProviderSnapshot(ptyId: string): void
+  hydrateFromRenderer(ptyId: string): void
+  noteDaemonEmulatorActivity(): void
   /** Only this runtime can settle its own dispatches, even for a remote agent. */
   settleLostAgentSession(ptyId: string): void
   publishStatus(ptyId: string, chunk: Parameters<TerminalAgentStatusPublisher['publish']>[1]): void
@@ -23,11 +66,17 @@ type HeadlessTerminalLiveOutputHost = {
 
 /** Writes live PTY bytes into the headless model in order and reports the agent states only its screen shows. */
 export class HeadlessTerminalLiveOutput {
+  private readonly pendingLoads = new Map<string, PendingTrackChunk[]>()
+
   constructor(
     private readonly host: HeadlessTerminalLiveOutputHost,
     private readonly models: HeadlessTerminalModels,
     private readonly trustDialogStatus: TrustDialogStatusObserver
   ) {}
+
+  forgetPending(ptyId: string): void {
+    this.pendingLoads.delete(ptyId)
+  }
 
   track(
     ptyId: string,
@@ -36,8 +85,74 @@ export class HeadlessTerminalLiveOutput {
     forwardQueryReplies = false,
     preScanned?: PreScannedHeadlessTerminalChunk
   ): void {
+    const existing = this.models.live.get(ptyId)
+    if (!existing && this.host.providerOwnsScrollback(ptyId)) {
+      const pending = this.pendingLoads.get(ptyId)
+      if (pending) {
+        if (pending.length < MAX_PENDING_LOAD_CHUNKS) {
+          pending.push({ data, outputSequence, forwardQueryReplies, preScanned })
+        }
+        return
+      }
+      const pty = this.host.getPty(ptyId)
+      const needsModel =
+        isNativeWindowsConptyPty(ptyId) ||
+        Boolean(pty?.launchAgent || this.host.getSpawnCommand(ptyId)) ||
+        Boolean(pty && this.host.readStatusRow(ptyId, pty)) ||
+        chunkNeedsMainEmulator(data, preScanned?.escapeTail?.before, forwardQueryReplies)
+      if (!needsModel) {
+        // The owning daemon holds the authoritative screen; avoid allocating a duplicate Main emulator for plain shells.
+        this.host.preferProviderSnapshot(ptyId)
+        return
+      }
+      if (!isHeadlessEmulatorLoaded()) {
+        const queue: PendingTrackChunk[] = [
+          { data, outputSequence, forwardQueryReplies, preScanned }
+        ]
+        this.pendingLoads.set(ptyId, queue)
+        void loadHeadlessEmulator()
+          .then(() => {
+            if (this.pendingLoads.get(ptyId) !== queue) {
+              return
+            }
+            this.pendingLoads.delete(ptyId)
+            for (const item of queue) {
+              this.trackLoaded(
+                ptyId,
+                item.data,
+                item.outputSequence,
+                item.forwardQueryReplies,
+                item.preScanned
+              )
+            }
+          })
+          .catch(() => {
+            if (this.pendingLoads.get(ptyId) === queue) {
+              this.pendingLoads.delete(ptyId)
+              this.host.preferProviderSnapshot(ptyId)
+            }
+          })
+        return
+      }
+    }
+    this.trackLoaded(ptyId, data, outputSequence, forwardQueryReplies, preScanned)
+  }
+
+  private trackLoaded(
+    ptyId: string,
+    data: string,
+    outputSequence: number,
+    forwardQueryReplies: boolean,
+    preScanned?: PreScannedHeadlessTerminalChunk
+  ): void {
+    // Before the live bytes, which a late seed would overwrite.
+    this.host.hydrateFromRenderer(ptyId)
     const state = this.models.getOrCreate(ptyId)
     const outputObservedAt = Date.now()
+    state.lastOutputAt = outputObservedAt
+    if (state.providerOwnsScrollback) {
+      this.host.noteDaemonEmulatorActivity()
+    }
     const completion = state.writeChain.then(async () => {
       // Capture reply ownership at ingestion, then scan inside the chain so live bytes and seeds retain total order.
       state.ownership.scan(data)

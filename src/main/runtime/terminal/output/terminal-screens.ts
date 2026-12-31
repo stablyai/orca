@@ -105,7 +105,7 @@ export class TerminalScreens {
         return cached
       }
       const trackedMode = this.host.getTrackedMode(ptyId)
-      if (!trackedMode || trackedMode.isAlternateScreen || state?.emulator.hasWriteGap) {
+      if (!state || !trackedMode || trackedMode.isAlternateScreen || state.emulator.hasWriteGap) {
         return this.captureProviderFrame(ptyId)
       }
     }

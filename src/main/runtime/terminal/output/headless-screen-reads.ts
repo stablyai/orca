@@ -30,7 +30,9 @@ export function createHeadlessScreenReads(
     {
       getController,
       prefersProvider,
-      providerOwnsScrollback: (ptyId) => getModel(ptyId)?.providerOwnsScrollback === true,
+      providerOwnsScrollback: (ptyId) =>
+        getModel(ptyId)?.providerOwnsScrollback === true ||
+        getController()?.canProvideAuthoritativeBufferSnapshot?.(ptyId) === true,
       serializeHeadless: (ptyId, opts) => headlessSnapshots.serialize(ptyId, opts),
       getCwd: (ptyId) => records.terminalCwds.cwdOf(ptyId),
       preferTrackedLastTitle: (ptyId, snapshot) =>

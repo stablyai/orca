@@ -57,8 +57,6 @@ export class PtyOutputIngestionPart implements PtyOutputIngestion {
     advertisedUrlWatcher.ingest(ptyId, data, at)
     // Decided now: by the time the queued write runs, the subscribers or the setting may have changed.
     const forwardQueryReplies = views.shouldAnswerQueriesForLiveChunk(ptyId)
-    // Before the live bytes, which a late seed would overwrite.
-    screens.maybeHydrateHeadlessFromRenderer(ptyId)
     screens.headlessLiveOutput.track(ptyId, data, outputSequence, forwardQueryReplies, {
       escapeTail,
       ...(titleScan.headlessOscTitle ? { oscTitle: titleScan.headlessOscTitle } : {})

@@ -194,6 +194,10 @@ export class KittyPlaceholderImages {
     return newestFirst.toReversed().flat()
   }
 
+  get hasRetainedImages(): boolean {
+    return this.images.size > 0 || this.pending !== null
+  }
+
   dispose(): void {
     this.release(this.pending)
     for (const image of this.images.values()) {

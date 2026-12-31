@@ -55,10 +55,25 @@ export function createHeadlessScreenModels(deps: HeadlessScreensDeps, state: Hea
     providerBuffers
   )
 
+  let forgetPendingLiveOutput: ((ptyId: string) => void) | undefined
+  let hasOwnedTrustDialog: ((ptyId: string) => boolean) | undefined
+
   const headlessRetention = new HeadlessTerminalRetention(
     state.live,
     state.hydration,
-    (ptyId) => getPty(ptyId)?.connected === true
+    (ptyId) => getPty(ptyId)?.connected === true,
+    {
+      providerPreferred: state.providerPreferred,
+      isProtectedForAgent: (ptyId) => {
+        if (hasOwnedTrustDialog?.(ptyId)) {
+          return true
+        }
+        const pty = getPty(ptyId)
+        const status = pty ? agents().readPtyAgentStatusRow(ptyId, pty)?.state : undefined
+        return status === 'working' || status === 'waiting'
+      },
+      onDisposed: (ptyId) => forgetPendingLiveOutput?.(ptyId)
+    }
   )
 
   const headlessModels = new HeadlessTerminalModels(
@@ -124,18 +139,25 @@ export function createHeadlessScreenModels(deps: HeadlessScreensDeps, state: Hea
         false
       )
   })
+  hasOwnedTrustDialog = (ptyId) => trustDialogStatus.hasOwnedDialog(ptyId)
 
   const headlessLiveOutput = new HeadlessTerminalLiveOutput(
     {
       getPty,
       getSpawnCommand: (ptyId) => records.spawnCommandOf(ptyId),
       readStatusRow: (ptyId, pty) => agents().readPtyAgentStatusRow(ptyId, pty),
+      providerOwnsScrollback: (ptyId) =>
+        getController()?.canProvideAuthoritativeBufferSnapshot?.(ptyId) === true,
+      preferProviderSnapshot: (ptyId) => state.providerPreferred.add(ptyId),
+      hydrateFromRenderer: (ptyId) => void headlessSeeds.hydrateFromRenderer(ptyId),
+      noteDaemonEmulatorActivity: () => headlessRetention.noteDaemonEmulatorActivity(),
       settleLostAgentSession: (ptyId) => workers().settleLostAgentSession(ptyId),
       publishStatus: (ptyId, chunk) => output.agentStatusPublisher.publish(ptyId, chunk)
     },
     headlessModels,
     trustDialogStatus
   )
+  forgetPendingLiveOutput = (ptyId) => headlessLiveOutput.forgetPending(ptyId)
 
   return {
     providerBuffers,

@@ -121,6 +121,10 @@ export class TrustDialogStatusObserver {
     return true
   }
 
+  hasOwnedDialog(ptyId: string): boolean {
+    return this.panes.get(ptyId)?.owned !== undefined
+  }
+
   forget(ptyId: string): void {
     clearTimeout(this.panes.get(ptyId)?.readTimer)
     this.panes.delete(ptyId)

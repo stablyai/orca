@@ -226,7 +226,12 @@ export class DaemonPtySessionSpawn {
       await this.parts.replacement.replaceSeveredMacTccDaemonBeforeNewPty()
     }
 
-    await Promise.all([this.parts.ensureConnected(), loadHeadlessEmulator()])
+    // Plain POSIX daemon shells defer Main-side headless emulation until an agent or query needs it.
+    const needsUpfrontEmulator =
+      attachOnly || Boolean(opts.command) || (process.platform === 'win32' && !wslDistro)
+    await (needsUpfrontEmulator
+      ? Promise.all([this.parts.ensureConnected(), loadHeadlessEmulator()])
+      : this.parts.ensureConnected())
     // Clear stale background state before attach when the preserved daemon cannot safely thin or retract 2031 facts.
     if (!this.parts.producers.canDelegateBackground) {
       this.parts.producers.setBackgrounded(sessionId, false)

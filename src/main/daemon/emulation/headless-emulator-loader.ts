@@ -19,6 +19,10 @@ export function loadHeadlessEmulator(): Promise<Emulators> {
   return pending
 }
 
+export function isHeadlessEmulatorLoaded(): boolean {
+  return loaded !== undefined
+}
+
 export function getLoadedHeadlessEmulator(): Emulators['HeadlessEmulator'] {
   if (!loaded) {
     throw new Error('Load the headless emulator before attaching a PTY or delivering its output')
