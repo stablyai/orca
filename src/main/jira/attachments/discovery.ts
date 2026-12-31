@@ -46,10 +46,17 @@ export function selectPreferredAttachmentIds(args: {
   }
 
   const metas = parseImageAttachmentMetas(args.attachmentField, args.maxBytes)
-  // Media with a URL never takes a place, so a file it shows must not hold one either.
+  const shownWithoutUrl = ({ id, filename }: { id: string; filename: string }): boolean =>
+    needing.some(
+      (attrs) =>
+        attrs.id === id ||
+        normalizeJiraAttachmentFilename(attrs.alt ?? '') ===
+          normalizeJiraAttachmentFilename(filename)
+    )
+  // Media with a URL never takes a place, so a file only it shows must not hold one either.
   const urlIds = extractAttachmentIds(args.mediaAttrs.map((attrs) => attrs.url ?? '').join(' '))
   const preferredIds = args.renderedHtmlIds.filter(
-    (id) => !urlIds.includes(id) || metas.some((meta) => meta.id === id)
+    (id) => !urlIds.includes(id) || metas.some((meta) => meta.id === id && shownWithoutUrl(meta))
   )
   const taken = new Set(preferredIds)
   let fallbackRan = false

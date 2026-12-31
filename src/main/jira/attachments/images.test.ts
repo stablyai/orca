@@ -32,13 +32,22 @@ it.each([
   ['a video first', ['repro.mov', 'before.png', 'after.png'], video + img('11') + img('12')],
   ['a video Jira cannot embed', ['repro.mov', 'before.png', 'after.png'], img('11') + img('12')],
   ['an oversized image first', ['huge.png', 'image.png'], img('14') + img('13')],
-  ['a text link to a file first', ['image.png', 'after.png'], link + img('13') + img('12')]
+  ['a text link to a file first', ['image.png', 'after.png'], link + img('13') + img('12')],
+  ['an image shown by URL first', ['by-url', 'image.png'], img('11') + img('13')]
 ])('pairs every Jira screenshot with its own attachment: %s', async (_case, alts, description) => {
   const doc = {
     type: 'doc',
     content: alts.map((alt) => ({
       type: 'mediaSingle',
-      content: [{ type: 'media', attrs: { type: 'file', id: `m-${alt}`, alt } }]
+      content: [
+        {
+          type: 'media',
+          attrs:
+            alt === 'by-url'
+              ? { type: 'external', url: `https://example.atlassian.net${url('11')}`, alt }
+              : { type: 'file', id: `m-${alt}`, alt }
+        }
+      ]
     }))
   }
   const issue = { fields: { description: doc, attachment }, renderedFields: { description } }
@@ -52,7 +61,8 @@ it.each([
     'before.png': '![before.png]',
     'after.png': '![after.png]',
     'image.png': '![image (m-13).png]',
-    'huge.png': '*[huge.png]*'
+    'huge.png': '*[huge.png]*',
+    'by-url': `![by-url](https://example.atlassian.net${url('11')})`
   }
   expect(shown.split('\n\n')).toEqual(alts.map((alt) => expected[alt]))
 })
