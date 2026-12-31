@@ -2,6 +2,7 @@ import type { AgentTurnOutcome } from '#shared/agent-status/lifecycle/agent-turn
 import {
   isOrchestrationRunActive,
   isOrchestrationTaskSettled,
+  type BotGroupOrchestrationReasonCode,
   type BotGroupOrchestrationRun,
   type BotGroupOrchestrationStage,
   type BotGroupOrchestrationStep,
@@ -22,8 +23,13 @@ import {
 } from './bot-group-orchestration-plan'
 import type { BotGroupRuntime } from './bot-group-runtime'
 import { reserveGroupTurns } from './bot-group-turn-reservation'
+import { retryBotGroupWrite } from './bot-group-write-retry'
 
-export { cancelRoomOrchestrations, isOrchestratedGroupTurn } from './bot-group-orchestration-plan'
+export {
+  cancelOrchestrationRunByMessageId,
+  cancelRoomOrchestrations,
+  isOrchestratedGroupTurn
+} from './bot-group-orchestration-plan'
 
 type GroupMemberReply = { full: string; text: string }
 
@@ -46,6 +52,22 @@ function settleStageStatus(
     return 'completed'
   }
   if (tasks.some((task) => task.status === 'failed')) {
+    return 'failed'
+  }
+  return 'stopped'
+}
+
+function resolveFinishedOrchestrationStatus(
+  stages: readonly BotGroupOrchestrationStage[]
+): 'completed' | 'failed' | 'stopped' {
+  const last = stages.at(-1)
+  if (last?.kind === 'synthesize' && last.status === 'failed') {
+    return 'failed'
+  }
+  if (stages.some((stage) => stage.status === 'completed')) {
+    return 'completed'
+  }
+  if (stages.some((stage) => stage.status === 'failed')) {
     return 'failed'
   }
   return 'stopped'
@@ -92,7 +114,7 @@ async function dispatchNextRunnableStage(params: {
         return {
           ...task,
           status: 'skipped',
-          error: 'Bot is unavailable or stopped.'
+          errorCode: 'botUnavailable' as const
         }
       }
       runnableIds.push(task.botId)
@@ -132,7 +154,7 @@ async function dispatchNextRunnableStage(params: {
       }
       const reservedTurn = turnByBot.get(task.botId)
       if (!reservedTurn) {
-        return { ...task, status: 'skipped', error: 'Turn reservation unavailable.' }
+        return { ...task, status: 'skipped', errorCode: 'reservationUnavailable' as const }
       }
       const lineId = `orch:${root.id}:s${stageIndex}:${taskIndex}:${task.botId}`
       const step: BotGroupOrchestrationStep = {
@@ -222,7 +244,7 @@ async function dispatchNextRunnableStage(params: {
 
   const finishedRun: BotGroupOrchestrationRun = {
     ...run,
-    status: run.stages.some((stage) => stage.status === 'completed') ? 'completed' : 'stopped'
+    status: resolveFinishedOrchestrationStatus(run.stages)
   }
   const freshRoot = groups.store.message(root.id)
   if (freshRoot) {
@@ -241,26 +263,27 @@ async function settlePlanningTurn(params: {
   reply: GroupMemberReply | null
   isCurrent: () => boolean
   errorText?: string
+  reasonCode?: BotGroupOrchestrationReasonCode
 }): Promise<BotGroupMessage[]> {
-  const { groups, root, run, turn, outcome, reply, isCurrent, errorText } = params
+  const { groups, root, run, turn, outcome, reply, isCurrent, errorText, reasonCode } = params
   const taskStatus = outcomeToTaskStatus(outcome)
   if (taskStatus !== 'completed') {
+    const defaultCode: BotGroupOrchestrationReasonCode =
+      taskStatus === 'stopped' ? 'stoppedDuringPlanning' : 'planningFailed'
     groups.store.update({
       ...root,
       orchestration: {
         ...run,
         status: taskStatus === 'stopped' ? 'stopped' : 'failed',
-        summary: errorText
-          ? sliceAtCodeUnitLimit(errorText, 500)
-          : taskStatus === 'stopped'
-            ? 'Stopped during planning.'
-            : 'Coordinator failed during planning.'
+        ...(errorText
+          ? { summary: sliceAtCodeUnitLimit(errorText, 500) }
+          : { summaryCode: reasonCode ?? defaultCode })
       }
     })
     groups.changed(root.groupId)
     return []
   }
-  const resolved = resolvePlannedOrchestrationRun({
+  const resolved = await resolvePlannedOrchestrationRun({
     groups,
     root,
     run,
@@ -289,22 +312,25 @@ async function settleStageTaskTurn(params: {
   outcome: AgentTurnOutcome | 'error' | 'stopped'
   isCurrent: () => boolean
   errorText?: string
+  reasonCode?: BotGroupOrchestrationReasonCode
 }): Promise<BotGroupMessage[]> {
-  const { groups, root, run, turn, outcome, isCurrent, errorText } = params
+  const { groups, root, run, turn, outcome, isCurrent, errorText, reasonCode } = params
   const location = findOrchestrationTaskLocation(run, turn.operationId)
   if (!location || isOrchestrationTaskSettled(location.task.status)) {
     return []
   }
   const nextStatus = outcomeToTaskStatus(outcome)
-  const nextError =
-    nextStatus === 'failed'
-      ? sliceAtCodeUnitLimit(errorText || 'Turn failed.', 500)
-      : nextStatus === 'stopped' && errorText
-        ? sliceAtCodeUnitLimit(errorText, 500)
-        : undefined
+  const nextError = errorText ? sliceAtCodeUnitLimit(errorText, 500) : undefined
+  const nextErrorCode: BotGroupOrchestrationReasonCode | undefined =
+    reasonCode ?? (!nextError && nextStatus === 'failed' ? 'turnFailed' : undefined)
   const updatedTasks = location.stage.tasks.map((task, idx) =>
     idx === location.taskIndex
-      ? { ...task, status: nextStatus, ...(nextError ? { error: nextError } : {}) }
+      ? {
+          ...task,
+          status: nextStatus,
+          ...(nextError ? { error: nextError } : {}),
+          ...(nextErrorCode ? { errorCode: nextErrorCode } : {})
+        }
       : task
   )
   const stageSettled = updatedTasks.every((task) => isOrchestrationTaskSettled(task.status))
@@ -347,15 +373,10 @@ async function settleStageTaskTurn(params: {
   }
   const nextStageIndex = location.stageIndex + 1
   if (nextStageIndex >= updatedStages.length) {
-    const finalStatus =
-      updatedStage.kind === 'synthesize' && updatedStage.status === 'failed'
-        ? 'failed'
-        : updatedStages.some((stage) => stage.status === 'completed')
-          ? 'completed'
-          : updatedStages.some((stage) => stage.status === 'failed')
-            ? 'failed'
-            : 'stopped'
-    groups.store.update({ ...root, orchestration: { ...updatedRun, status: finalStatus } })
+    groups.store.update({
+      ...root,
+      orchestration: { ...updatedRun, status: resolveFinishedOrchestrationStatus(updatedStages) }
+    })
     groups.changed(root.groupId)
     return []
   }
@@ -376,32 +397,55 @@ export async function advanceGroupOrchestration(
   outcome: AgentTurnOutcome | 'error' | 'stopped',
   reply: GroupMemberReply | null,
   isCurrent: () => boolean,
-  errorText?: string
+  detail?: { errorText?: string; reasonCode?: BotGroupOrchestrationReasonCode }
 ): Promise<void> {
-  const source = groups.store.message(messageId)
-  if (!source) {
+  const { errorText, reasonCode } = detail ?? {}
+  const source = await retryBotGroupWrite(groups, () => groups.store.message(messageId))
+  if (!source || !isCurrent()) {
     return
   }
   const { rootRequestId } = rootOf(source)
   const { groupId } = source
 
-  const linesToDeliver = await runKeyedSerializedOperation(groups.queues, groupId, async () => {
-    if (!isCurrent()) {
-      return []
-    }
-    const root = groups.store.message(rootRequestId)
-    const run = root?.orchestration
-    if (!root || !run || !isOrchestrationRunActive(run)) {
-      return []
-    }
-    if (run.status === 'planning' && run.planOperationId === turn.operationId) {
-      return settlePlanningTurn({ groups, root, run, turn, outcome, reply, isCurrent, errorText })
-    }
-    if (run.status !== 'running') {
-      return []
-    }
-    return settleStageTaskTurn({ groups, root, run, turn, outcome, isCurrent, errorText })
-  })
+  const linesToDeliver =
+    (await runKeyedSerializedOperation(groups.queues, groupId, () =>
+      retryBotGroupWrite(groups, async () => {
+        if (!isCurrent()) {
+          return []
+        }
+        const root = groups.store.message(rootRequestId)
+        const run = root?.orchestration
+        if (!root || !run || !isOrchestrationRunActive(run)) {
+          return []
+        }
+        if (run.status === 'planning' && run.planOperationId === turn.operationId) {
+          return settlePlanningTurn({
+            groups,
+            root,
+            run,
+            turn,
+            outcome,
+            reply,
+            isCurrent,
+            errorText,
+            reasonCode
+          })
+        }
+        if (run.status !== 'running') {
+          return []
+        }
+        return settleStageTaskTurn({
+          groups,
+          root,
+          run,
+          turn,
+          outcome,
+          isCurrent,
+          errorText,
+          reasonCode
+        })
+      })
+    )) ?? []
 
   for (const line of linesToDeliver) {
     for (const nextTurn of line.turns) {
@@ -410,29 +454,34 @@ export async function advanceGroupOrchestration(
   }
 }
 
-/** Notifies orchestration when a turn fails during delivery, withdrawal, or switch refusal. */
+/** Notifies orchestration when a turn fails during delivery, withdrawal, retirement, or switch refusal. */
 export async function settleOrchestratedTurnFailure(
   groups: BotGroupRuntime,
   messageId: string,
   turn: Pick<BotGroupTurn, 'operationId' | 'botId' | 'botName'>,
   error: unknown,
-  isCurrent: () => boolean = groups.ownsDatabase
+  isCurrent: () => boolean = groups.ownsDatabase,
+  reasonCode?: BotGroupOrchestrationReasonCode,
+  outcome: 'error' | 'stopped' = 'error'
 ): Promise<void> {
-  const source = groups.store.message(messageId)
-  if (!source) {
-    return
+  try {
+    const found = await retryBotGroupWrite(groups, () => {
+      const source = groups.store.message(messageId)
+      if (!source) {
+        return null
+      }
+      const root = groups.store.message(rootOf(source).rootRequestId)
+      return isOrchestratedGroupTurn(root, source, turn) ? { source, root } : null
+    })
+    if (!found || !isCurrent()) {
+      return
+    }
+    const text = reasonCode ? undefined : errorMessage(error)
+    await advanceGroupOrchestration(groups, messageId, turn, outcome, null, isCurrent, {
+      errorText: text,
+      reasonCode
+    })
+  } catch (settlementError) {
+    console.warn('[bot-groups] failed to settle orchestrated turn', settlementError)
   }
-  const root = groups.store.message(rootOf(source).rootRequestId)
-  if (!isOrchestratedGroupTurn(root, source, turn)) {
-    return
-  }
-  await advanceGroupOrchestration(
-    groups,
-    messageId,
-    turn,
-    'error',
-    null,
-    isCurrent,
-    errorMessage(error)
-  )
 }

@@ -7,6 +7,7 @@ import {
   type BotGroup,
   type BotGroupCreate,
   type BotGroupMember,
+  type BotGroupTurn,
   type BotGroupUpdate
 } from '../../../shared/bots/groups/bot-group'
 import { frozenBotGroupTurnItems } from './bot-group-frozen-turn-items'
@@ -277,12 +278,18 @@ async function retireMembers(
       frozen.set(operationId, { ...continuation, items: frozenBotGroupTurnItems(items) })
     }
   }
+  const unsettledRetired: { messageId: string; turn: BotGroupTurn }[] = []
   groups.store.transaction(() => {
     groups.store.put(group)
     for (const message of groups.store.messages(group.id, Number.MAX_SAFE_INTEGER)) {
       const retired = message.turns.filter((turn) => leavingSessionIds.has(turn.sessionId))
       if (retired.length === 0) {
         continue
+      }
+      for (const turn of retired) {
+        if (!turn.revoked && turn.reply === undefined && turn.error === undefined) {
+          unsettledRetired.push({ messageId: message.id, turn })
+        }
       }
       // A retired turn is owed nothing more, so its pending send goes with it.
       groups.store.delivered(retired.map((turn) => turn.operationId))
@@ -301,6 +308,15 @@ async function retireMembers(
   })
   joined?.save()
   publishMembershipRevocation(leaving)
+  for (const item of unsettledRetired) {
+    void groups.settleOrchestratedTurnFailure(
+      item.messageId,
+      item.turn,
+      new BotFailureError('groupBotUnavailable'),
+      groups.ownsDatabase,
+      'memberRemoved'
+    )
+  }
   await closeSessions(groups, leaving)
   groups.changed()
   return group

@@ -221,11 +221,16 @@ export function BotGroupChat({
     [onLinkClick, surface.requestLinkActions, surface.rootRef, openQuestion]
   )
   const stop = useCallback(
-    (botId?: string) => {
+    (botId?: string, messageId?: string) => {
       if (!group) {
         return
       }
-      void callBotRpc(group, 'bots.groups.stop', { groupId: group.id, botId, threadId })
+      void callBotRpc(group, 'bots.groups.stop', {
+        groupId: group.id,
+        botId,
+        threadId,
+        ...(messageId ? { messageId } : {})
+      })
         .then(({ results }) => {
           for (const result of results) {
             if (!result.ok) {
@@ -241,6 +246,7 @@ export function BotGroupChat({
     [group, threadId]
   )
   const stopAll = useCallback(() => stop(), [stop])
+  const stopOrchestration = useCallback((messageId: string) => stop(undefined, messageId), [stop])
   const reply = useCallback(
     (botId: string) => {
       if (!group) {
@@ -374,6 +380,7 @@ export function BotGroupChat({
                       roomRows={rows}
                       sessions={sessions}
                       onStop={stop}
+                      onStopOrchestration={stopOrchestration}
                       onReply={reply}
                       revealRef={revealRow}
                       scrollMessageToTop={scrollMessageToTop}

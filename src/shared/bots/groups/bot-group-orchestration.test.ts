@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
+import { readMarkdownProse } from '../../markdown/blank-markdown'
 import {
+  BotGroupOrchestrationStageSchema,
   buildFallbackOrchestrationStages,
   buildSequentialOrchestrationStages,
   parseBotGroupOrchestrationPlan,
@@ -139,13 +141,58 @@ describe('parseBotGroupOrchestrationPlan', () => {
     ])
   })
 
-  it('builds sequential relay stages in member order', () => {
-    const stages = buildSequentialOrchestrationStages(WORKERS)
-    expect(stages.map((stage) => stage.tasks[0].botName)).toEqual([
-      'Architect',
-      'Frontend',
-      'Reviewer'
-    ])
+  it('builds sequential relay stages for every selected participant beyond 6 bots', () => {
+    const seven: OrchestrationBotCandidate[] = Array.from({ length: 7 }, (_, index) => ({
+      id: `bot-${index + 1}`,
+      name: `Specialist ${index + 1}`
+    }))
+    const stages = buildSequentialOrchestrationStages(seven)
+    expect(stages).toHaveLength(7)
+    expect(stages.map((stage) => stage.tasks[0].botId)).toEqual(seven.map((bot) => bot.id))
+  })
+
+  it('bounds fallback stage titles to schema max length and ignores markdown code mentions', async () => {
+    const longA: OrchestrationBotCandidate = { id: 'bot-a', name: 'A'.repeat(64) }
+    const longB: OrchestrationBotCandidate = { id: 'bot-b', name: 'B'.repeat(64) }
+    const group = {
+      members: [
+        { botId: 'bot-lead', sessionId: 's-lead' },
+        { botId: longA.id, sessionId: 's-a' },
+        { botId: longB.id, sessionId: 's-b' }
+      ]
+    }
+    const longReply = `Asking @${longA.name} and @${longB.name}.`
+    const longProse = await readMarkdownProse(longReply)
+    const bounded = buildFallbackOrchestrationStages({
+      replyText: longReply,
+      prose: longProse.prose,
+      linkData: longProse.linkData,
+      group,
+      coordinatorId: 'bot-lead',
+      workers: [longA, longB]
+    })
+    expect(bounded.summaryCode).toBe('fallbackMentioned')
+    expect(bounded.stages[0].title.length).toBeLessThanOrEqual(120)
+    expect(BotGroupOrchestrationStageSchema.safeParse(bounded.stages[0]).success).toBe(true)
+
+    const codeReply = 'Example only: `@Architect` in inline code.'
+    const codeProse = await readMarkdownProse(codeReply)
+    const sequential = buildFallbackOrchestrationStages({
+      replyText: codeReply,
+      prose: codeProse.prose,
+      linkData: codeProse.linkData,
+      group: {
+        members: [
+          { botId: 'bot-lead', sessionId: 's-lead' },
+          { botId: 'bot-arch', sessionId: 's-arch' },
+          { botId: 'bot-fe', sessionId: 's-fe' }
+        ]
+      },
+      coordinatorId: 'bot-lead',
+      workers: WORKERS.slice(0, 2)
+    })
+    expect(sequential.summaryCode).toBe('fallbackSequential')
+    expect(sequential.stages).toHaveLength(2)
   })
 })
 

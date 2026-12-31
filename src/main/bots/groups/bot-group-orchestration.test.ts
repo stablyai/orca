@@ -11,6 +11,7 @@ import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { noteBotGroupMemberReply, resumeBotGroupReplies } from './bot-group-latest'
 import {
   advanceGroupOrchestration,
+  cancelOrchestrationRunByMessageId,
   cancelRoomOrchestrations,
   settleOrchestratedTurnFailure
 } from './bot-group-orchestration'
@@ -277,7 +278,7 @@ it('stops remaining stages on task failure when onTaskFailure is stop and handle
   expect(failed.stages[0].tasks[0].status).toBe('failed')
   expect(failed.stages[1].status).toBe('stopped')
 
-  // Verify room-wide cancel stops an active planning run immediately.
+  // Verify run-scoped cancel stops only the selected run and leaves concurrent runs active.
   const planning = store.append({
     id: 'post-plan-stop',
     groupId,
@@ -297,8 +298,34 @@ it('stops remaining stages on task failure when onTaskFailure is stop and handle
       stages: []
     }
   })
-  cancelRoomOrchestrations(groups, groupId, undefined, undefined)
+  const sibling = store.append({
+    id: 'post-plan-keep',
+    groupId,
+    author: { kind: 'owner' },
+    text: '@everyone keep running',
+    createdAt: 3,
+    turns: [],
+    orchestration: {
+      mode: 'coordinator',
+      status: 'planning',
+      coordinatorBotId: 'bot-arch',
+      coordinatorBotName: 'Architect',
+      planOperationId: 'op-plan-keep',
+      synthesize: true,
+      onTaskFailure: 'continue',
+      activeStageIndex: -1,
+      stages: []
+    }
+  })
+  const scoped = cancelOrchestrationRunByMessageId(groups, groupId, undefined, planning.id)
+  expect(scoped.stoppedBotIds).toEqual(['bot-lead'])
+  expect(scoped.stoppedOperationIds).toEqual(['op-plan'])
   expect(store.message(planning.id)?.orchestration?.status).toBe('stopped')
+  expect(store.message(sibling.id)?.orchestration?.status).toBe('planning')
+
+  cancelRoomOrchestrations(groups, groupId, undefined, undefined)
+  expect(store.message(sibling.id)?.orchestration?.status).toBe('stopped')
+
   // Late completion after stop must remain a no-op.
   await advanceGroupOrchestration(
     groups,
@@ -309,4 +336,48 @@ it('stops remaining stages on task failure when onTaskFailure is stop and handle
     () => true
   )
   expect(store.message(planning.id)?.orchestration?.status).toBe('stopped')
+})
+
+it('preserves failed run status when onTaskFailure is continue and all remaining stage bots are unavailable', async () => {
+  const { groups, store, groupId } = createRoom({
+    mode: 'sequential',
+    synthesize: false,
+    onTaskFailure: 'continue'
+  })
+  const group = store.get(groupId)
+  const reserved = await reserveOrchestratedInitialSend({
+    groups,
+    group,
+    threadId: undefined,
+    bots: BOTS.slice(0, 2),
+    hasCommand: false,
+    audience: ['bot-lead', 'bot-arch'],
+    messageId: 'post-fail-skip'
+  })
+  const root = store.append(
+    {
+      id: 'post-fail-skip',
+      groupId,
+      author: { kind: 'owner' },
+      text: '@Lead @Architect check',
+      createdAt: 4,
+      turns: reserved!.turns,
+      orchestration: reserved!.orchestration
+    },
+    reserved!.contexts
+  )
+  // Mark bot-arch stopped for this post so stage 2 is skipped after stage 1 fails.
+  const current = store.get(groupId)
+  store.put({
+    ...current,
+    members: current.members.map((m) =>
+      m.botId === 'bot-arch' ? { ...m, stoppedThroughSequence: root.sequence } : m
+    )
+  })
+  await settleOrchestratedTurnFailure(groups, root.id, root.turns[0], new Error('Stage 1 boom'))
+  const settled = store.message(root.id)!.orchestration!
+  expect(settled.stages[0].status).toBe('failed')
+  expect(settled.stages[1].status).toBe('stopped')
+  expect(settled.stages[1].tasks[0].errorCode).toBe('botUnavailable')
+  expect(settled.status).toBe('failed')
 })

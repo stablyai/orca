@@ -168,7 +168,7 @@ export const BOT_GROUP_METHODS = [
       assertBotGroupOwner(context)
       const groups = await botGroups(context.runtime)
       return {
-        results: await groups.stop(params.groupId, params.botId, params.threadId)
+        results: await groups.stop(params.groupId, params.botId, params.threadId, params.messageId)
       }
     }
   }),

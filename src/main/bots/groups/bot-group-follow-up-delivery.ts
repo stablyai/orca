@@ -56,6 +56,8 @@ async function personTurnToJoin(
   if (
     run ||
     message.command ||
+    message.orchestration !== undefined ||
+    message.orchestrationStep !== undefined ||
     !isBotGroupPersonPost(message) ||
     (message.followUps ? message.followUps === 'queue' : queuesFollowUps(groups))
   ) {
@@ -86,6 +88,8 @@ async function personTurnToJoin(
     opening.message.groupId !== message.groupId ||
     opening.message.threadId !== message.threadId ||
     opening.message.sequence >= message.sequence ||
+    opening.message.orchestration !== undefined ||
+    opening.message.orchestrationStep !== undefined ||
     !isBotGroupPersonPost(opening.message) ||
     isGroupTurnStopped(groups, opening.message, opening.turn)
   ) {

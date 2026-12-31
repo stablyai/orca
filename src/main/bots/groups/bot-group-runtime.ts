@@ -6,6 +6,7 @@ import type {
 import type {
   BotGroup,
   BotGroupCreate,
+  BotGroupOrchestrationReasonCode,
   BotGroupRenameThread,
   BotGroupSend,
   BotGroupTurn,
@@ -285,8 +286,8 @@ export class BotGroupRuntime {
   }
   turnRows = (params: z.infer<typeof BotGroupTurnRows>, signal?: AbortSignal) =>
     readBotGroupTurnRows(this, params.groupId, params.operationId, params.threadId, signal)
-  stop = (groupId: string, botId?: string, threadId?: string) =>
-    stopBotGroup(this, groupId, botId, threadId)
+  stop = (groupId: string, botId?: string, threadId?: string, messageId?: string) =>
+    stopBotGroup(this, groupId, botId, threadId, messageId)
   /** Replay the reserved operation id so a crash after admission never duplicates the turn. */
   resumePending(isCurrent: () => boolean): void {
     if (!isCurrent() || !this.runtime.parts.bots.records.enabled()) {
@@ -313,8 +314,9 @@ export class BotGroupRuntime {
     messageId: string,
     turn: Pick<BotGroupTurn, 'operationId' | 'botId' | 'botName'>,
     error: unknown,
-    isCurrent?: () => boolean
-  ) => settleOrchestratedTurnFailure(this, messageId, turn, error, isCurrent)
+    isCurrent?: () => boolean,
+    reasonCode?: BotGroupOrchestrationReasonCode
+  ) => settleOrchestratedTurnFailure(this, messageId, turn, error, isCurrent, reasonCode)
   peerScope = (
     sessionId: string,
     targetBotId: string,

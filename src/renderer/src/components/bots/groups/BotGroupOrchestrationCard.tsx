@@ -11,11 +11,50 @@ import {
 } from 'lucide-react'
 import {
   isOrchestrationRunActive,
+  type BotGroupOrchestrationReasonCode,
   type BotGroupOrchestrationRun,
   type BotGroupOrchestrationTaskStatus
 } from '#shared/bots/groups/bot-group'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
+
+function orchestrationReasonText(
+  code: BotGroupOrchestrationReasonCode,
+  t: ReturnType<typeof useTranslate>
+): string {
+  switch (code) {
+    case 'stoppedDuringPlanning':
+      return t('bots.groups.orchestration.reason.stoppedDuringPlanning', 'Stopped during planning.')
+    case 'planningFailed':
+      return t(
+        'bots.groups.orchestration.reason.planningFailed',
+        'Coordinator failed during planning.'
+      )
+    case 'botUnavailable':
+      return t('bots.groups.orchestration.reason.botUnavailable', 'Bot is unavailable or stopped.')
+    case 'reservationUnavailable':
+      return t(
+        'bots.groups.orchestration.reason.reservationUnavailable',
+        'Turn reservation unavailable.'
+      )
+    case 'turnFailed':
+      return t('bots.groups.orchestration.reason.turnFailed', 'Turn failed.')
+    case 'stoppedByOwner':
+      return t('bots.groups.orchestration.reason.stoppedByOwner', 'Stopped by owner.')
+    case 'memberRemoved':
+      return t('bots.groups.orchestration.reason.memberRemoved', 'Bot was removed from the group.')
+    case 'fallbackMentioned':
+      return t(
+        'bots.groups.orchestration.reason.fallbackMentioned',
+        'Fallback: dispatched bots mentioned by the coordinator.'
+      )
+    case 'fallbackSequential':
+      return t(
+        'bots.groups.orchestration.reason.fallbackSequential',
+        'Fallback: sequential relay across remaining members.'
+      )
+  }
+}
 
 function TaskStatusIcon({
   status
@@ -110,8 +149,11 @@ export const BotGroupOrchestrationCard = memo(function BotGroupOrchestrationCard
 
       {expanded ? (
         <div className="mt-2 space-y-2 border-t border-border/60 pt-2">
-          {run.summary ? (
-            <p className="text-2xs text-muted-foreground [overflow-wrap:anywhere]">{run.summary}</p>
+          {run.summary || run.summaryCode ? (
+            <p className="text-2xs text-muted-foreground [overflow-wrap:anywhere]">
+              {run.summary ??
+                (run.summaryCode ? orchestrationReasonText(run.summaryCode, t) : null)}
+            </p>
           ) : null}
 
           {run.mode === 'coordinator' && run.coordinatorBotName ? (
@@ -131,7 +173,11 @@ export const BotGroupOrchestrationCard = memo(function BotGroupOrchestrationCard
               <span>
                 {run.status === 'planning'
                   ? t('bots.groups.orchestration.phasePlanning', 'Designing execution plan…')
-                  : t('bots.groups.orchestration.phasePlanned', 'Execution plan ready')}
+                  : run.stages.length === 0 && run.status === 'failed'
+                    ? t('bots.groups.orchestration.phasePlanFailed', 'Planning failed')
+                    : run.stages.length === 0 && run.status === 'stopped'
+                      ? t('bots.groups.orchestration.phasePlanStopped', 'Stopped during planning')
+                      : t('bots.groups.orchestration.phasePlanned', 'Execution plan ready')}
               </span>
             </div>
           ) : null}
@@ -175,9 +221,12 @@ export const BotGroupOrchestrationCard = memo(function BotGroupOrchestrationCard
                           {task.instruction ? (
                             <span className="ml-1.5 text-muted-foreground">{task.instruction}</span>
                           ) : null}
-                          {task.error ? (
+                          {task.error || task.errorCode ? (
                             <p className="text-chat-warning [overflow-wrap:anywhere]">
-                              {task.error}
+                              {task.error ??
+                                (task.errorCode
+                                  ? orchestrationReasonText(task.errorCode, t)
+                                  : null)}
                             </p>
                           ) : null}
                         </div>

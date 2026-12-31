@@ -1,6 +1,7 @@
 import { join } from 'node:path'
 import type { Bot } from '#shared/bot-types'
 import { soulSpecialty } from '#shared/bot-roster'
+import { readMarkdownProse } from '#shared/markdown/blank-markdown'
 import {
   buildCoordinatorPlanDirective,
   buildFallbackOrchestrationStages,
@@ -260,6 +261,78 @@ export async function orchestrationTurnDirective(
   })
 }
 
+function stopRunStages(
+  stages: readonly BotGroupOrchestrationStage[]
+): BotGroupOrchestrationStage[] {
+  return stages.map((stage) =>
+    stage.status === 'pending' || stage.status === 'running'
+      ? {
+          ...stage,
+          status: 'stopped' as const,
+          tasks: stage.tasks.map((task) =>
+            task.status === 'pending' || task.status === 'running'
+              ? { ...task, status: 'stopped' as const }
+              : task
+          )
+        }
+      : stage
+  )
+}
+
+/** Cancels a single active orchestration run by its root message id (called with room queue held). */
+export function cancelOrchestrationRunByMessageId(
+  groups: BotGroupRuntime,
+  groupId: string,
+  threadId: string | undefined,
+  messageId: string
+): { stoppedBotIds: string[]; stoppedOperationIds: string[] } {
+  const message = groups.store.message(messageId)
+  const run = message?.orchestration
+  if (
+    !message ||
+    message.groupId !== groupId ||
+    message.threadId !== threadId ||
+    !run ||
+    !isOrchestrationRunActive(run)
+  ) {
+    return { stoppedBotIds: [], stoppedOperationIds: [] }
+  }
+  const stoppedBotIds = new Set<string>()
+  const stoppedOperationIds = new Set<string>()
+  if (run.status === 'planning') {
+    if (run.coordinatorBotId) {
+      stoppedBotIds.add(run.coordinatorBotId)
+    }
+    if (run.planOperationId) {
+      stoppedOperationIds.add(run.planOperationId)
+    }
+  } else {
+    const activeStage = run.stages[run.activeStageIndex]
+    for (const task of activeStage?.tasks ?? []) {
+      if (task.status === 'running') {
+        stoppedBotIds.add(task.botId)
+        if (task.operationId) {
+          stoppedOperationIds.add(task.operationId)
+        }
+      }
+    }
+  }
+  groups.store.update({
+    ...message,
+    orchestration: {
+      ...run,
+      status: 'stopped',
+      ...(run.status === 'planning' ? { summaryCode: 'stoppedDuringPlanning' as const } : {}),
+      stages: stopRunStages(run.stages)
+    }
+  })
+  groups.changed(groupId)
+  return {
+    stoppedBotIds: [...stoppedBotIds],
+    stoppedOperationIds: [...stoppedOperationIds]
+  }
+}
+
 /** Cancels active orchestrations when the user clicks Stop in a room (called with room queue held). */
 export function cancelRoomOrchestrations(
   groups: BotGroupRuntime,
@@ -274,31 +347,22 @@ export function cancelRoomOrchestrations(
     turn: Pick<BotGroupTurn, 'operationId' | 'botId' | 'botName'>
   }[] = []
   let changed = false
-  for (const message of groups.store.roomMessages(groupId, threadId, 40)) {
+  for (const message of groups.store.messages(groupId, Number.MAX_SAFE_INTEGER)) {
+    if (message.threadId !== threadId) {
+      continue
+    }
     const run = message.orchestration
     if (!run || !isOrchestrationRunActive(run)) {
       continue
     }
     if (!botId || (run.status === 'planning' && run.coordinatorBotId === botId)) {
-      const stoppedStages = run.stages.map((stage) =>
-        stage.status === 'pending' || stage.status === 'running'
-          ? {
-              ...stage,
-              status: 'stopped' as const,
-              tasks: stage.tasks.map((task) =>
-                task.status === 'pending' || task.status === 'running'
-                  ? { ...task, status: 'stopped' as const }
-                  : task
-              )
-            }
-          : stage
-      )
       groups.store.update({
         ...message,
         orchestration: {
           ...run,
           status: 'stopped',
-          stages: stoppedStages
+          ...(run.status === 'planning' ? { summaryCode: 'stoppedDuringPlanning' as const } : {}),
+          stages: stopRunStages(run.stages)
         }
       })
       changed = true
@@ -326,15 +390,16 @@ export function cancelRoomOrchestrations(
 }
 
 /** Resolves the coordinator's planning reply into either a completed direct run or runnable stages. */
-export function resolvePlannedOrchestrationRun(params: {
+export async function resolvePlannedOrchestrationRun(params: {
   groups: BotGroupRuntime
   root: BotGroupMessage
   run: BotGroupOrchestrationRun
   coordinatorBotId: string
   replyFull: string
-}):
+}): Promise<
   | { kind: 'completed'; run: BotGroupOrchestrationRun }
-  | { kind: 'dispatch'; run: BotGroupOrchestrationRun } {
+  | { kind: 'dispatch'; run: BotGroupOrchestrationRun }
+> {
   const { groups, root, run, coordinatorBotId, replyFull } = params
   const room = groups.store.room(root.groupId, root.threadId)
   const bots = groups.runtime.parts.bots.records.list()
@@ -382,8 +447,11 @@ export function resolvePlannedOrchestrationRun(params: {
     }
   }
 
+  const { prose, linkData } = await readMarkdownProse(replyFull)
   const fallback = buildFallbackOrchestrationStages({
     replyText: replyFull,
+    prose,
+    linkData,
     group: room,
     coordinatorId: run.coordinatorBotId ?? coordinatorBotId,
     workers
@@ -393,7 +461,7 @@ export function resolvePlannedOrchestrationRun(params: {
     run: {
       ...run,
       status: 'running',
-      summary: fallback.summary,
+      summaryCode: fallback.summaryCode,
       fallbackUsed: true,
       stages: withSynthesisStage(fallback.stages, coordinatorCandidate, run.synthesize)
     }

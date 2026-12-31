@@ -1,4 +1,9 @@
-import { botGroupCompletedReply, botGroupTurnEndFields } from '#shared/bots/groups/bot-group'
+import {
+  botGroupCompletedReply,
+  botGroupTurnEndFields,
+  type BotGroupMessage,
+  type BotGroupTurn
+} from '#shared/bots/groups/bot-group'
 import { indexBotGroupTurnStretches } from '#shared/bots/groups/bot-group-journal'
 import { botGroupTurnContinued } from '#shared/bots/groups/bot-group-turn-operations'
 import {
@@ -10,6 +15,13 @@ import type { BotGroupRuntime } from './bot-group-runtime'
 
 type TurnSnapshot = Parameters<typeof botGroupTurnContinued>[0]
 
+export type SettledContinuedGroupTurn = {
+  message: BotGroupMessage
+  turn: BotGroupTurn
+  reply: { full: string; text: string } | null
+  outcome: BotGroupTurn['outcome']
+}
+
 /** Saves the end of each other operation this ended turn worked on. A post a later person post took
  *  the turn over from saves what it said before that and which post went on; mail that joined the
  *  turn saves that the opener keeps it. Call inside the store's transaction. */
@@ -18,7 +30,8 @@ export function settleContinuedGroupTurns(
   snapshot: TurnSnapshot,
   turnItemId: string,
   sessionId: string,
-  takesOver: BotGroupTakesOver
+  takesOver: BotGroupTakesOver,
+  onSettled?: (entry: SettledContinuedGroupTurn) => void
 ): boolean {
   const operations = new Set([
     ...botGroupTurnContinued(snapshot, turnItemId, takesOver),
@@ -50,11 +63,12 @@ export function settleContinuedGroupTurns(
       continue
     }
     const row = rows.find((item) => item.body.kind === 'turn')
-    const said = botGroupCompletedReply(rows)?.text ?? null
+    const rawFinished = botGroupCompletedReply(rows)
+    const finished = rawFinished && !isQuietBotResult(rawFinished.text) ? rawFinished : null
     const end = row ? botGroupTurnEndFields(row) : {}
     const settled = {
       ...turn,
-      reply: said && !isQuietBotResult(said) ? said : null,
+      reply: finished ? finished.text : null,
       ...(openerKeepsTurn ? { openerKeepsTurn, endedAt: end.endedAt } : { continuedBy, ...end })
     }
     groups.store.update({
@@ -63,6 +77,7 @@ export function settleContinuedGroupTurns(
         candidate.operationId === operationId ? settled : candidate
       )
     })
+    onSettled?.({ message, turn: settled, reply: finished, outcome: end.outcome })
     changed = true
   }
   return changed

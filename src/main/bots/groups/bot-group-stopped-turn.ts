@@ -71,6 +71,17 @@ export function assertGroupQueuedMessageAllowed(
     if (!isGroupTurnReadFailure(error)) {
       recordTurnError(groups, found.message.id, operationId, error)
       groups.changed(found.message.groupId)
+      const reasonCode =
+        error instanceof BotFailureError && error.data.botFailure.code === 'groupBotUnavailable'
+          ? 'botUnavailable'
+          : undefined
+      void groups.settleOrchestratedTurnFailure(
+        found.message.id,
+        found.turn,
+        error,
+        undefined,
+        reasonCode
+      )
     }
     throw error
   }
@@ -82,28 +93,34 @@ export async function settleWithdrawnGroupTurns(
   sessionId: string,
   operationIds: readonly string[]
 ): Promise<void> {
-  const settled: { messageId: string; turn: BotGroupTurn }[] = []
+  const settled = new Map<string, { messageId: string; turn: BotGroupTurn; error: unknown }>()
   await retryBotGroupWrite(groups, () => {
     for (const operationId of operationIds) {
       const found = groupOperationTurn(groups, sessionId, operationId)
-      if (found && found.turn.error === undefined) {
+      if (!found) {
+        continue
+      }
+      const turnError = found.turn.error ?? new BotFailureError('groupTurnInactive')
+      if (!settled.has(operationId)) {
+        settled.set(operationId, {
+          messageId: found.message.id,
+          turn: found.turn,
+          error: turnError
+        })
+      }
+      if (found.turn.error === undefined) {
         recordTurnError(
           groups,
           found.message.id,
           operationId,
           new BotFailureError('groupTurnInactive')
         )
-        settled.push({ messageId: found.message.id, turn: found.turn })
         groups.changed(found.message.groupId)
       }
     }
   })
-  for (const item of settled) {
-    void groups.settleOrchestratedTurnFailure(
-      item.messageId,
-      item.turn,
-      new BotFailureError('groupTurnInactive')
-    )
+  for (const item of settled.values()) {
+    void groups.settleOrchestratedTurnFailure(item.messageId, item.turn, item.error)
   }
 }
 

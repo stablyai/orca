@@ -34,6 +34,20 @@ export const BotGroupOrchestrationTaskStatusSchema = lazyZodSchema(() =>
   z.enum(['pending', 'running', 'completed', 'failed', 'stopped', 'skipped'])
 )
 
+export const BotGroupOrchestrationReasonCodeSchema = lazyZodSchema(() =>
+  z.enum([
+    'stoppedDuringPlanning',
+    'planningFailed',
+    'botUnavailable',
+    'reservationUnavailable',
+    'turnFailed',
+    'stoppedByOwner',
+    'memberRemoved',
+    'fallbackMentioned',
+    'fallbackSequential'
+  ])
+)
+
 export const BotGroupOrchestrationTaskSchema = lazyZodSchema(() =>
   z.object({
     botId: z.string().min(1),
@@ -42,7 +56,8 @@ export const BotGroupOrchestrationTaskSchema = lazyZodSchema(() =>
     status: BotGroupOrchestrationTaskStatusSchema,
     operationId: z.string().min(1).optional(),
     messageId: z.string().min(1).optional(),
-    error: z.string().max(BOT_GROUP_ORCHESTRATION_ERROR_MAX).optional()
+    error: z.string().max(BOT_GROUP_ORCHESTRATION_ERROR_MAX).optional(),
+    errorCode: BotGroupOrchestrationReasonCodeSchema.optional().catch(undefined)
   })
 )
 
@@ -66,6 +81,7 @@ export const BotGroupOrchestrationRunSchema = lazyZodSchema(() =>
     participantBotIds: z.array(z.string().min(1)).optional(),
     planOperationId: z.string().min(1).optional(),
     summary: z.string().max(BOT_GROUP_ORCHESTRATION_SUMMARY_MAX).optional(),
+    summaryCode: BotGroupOrchestrationReasonCodeSchema.optional().catch(undefined),
     fallbackUsed: z.literal(true).optional(),
     synthesize: z.boolean(),
     onTaskFailure: BotGroupOrchestrationFailurePolicySchema,
@@ -92,6 +108,7 @@ export type BotGroupOrchestrationFailurePolicy = z.infer<
 >
 export type BotGroupOrchestrationConfig = z.infer<typeof BotGroupOrchestrationConfigSchema>
 export type BotGroupOrchestrationTaskStatus = z.infer<typeof BotGroupOrchestrationTaskStatusSchema>
+export type BotGroupOrchestrationReasonCode = z.infer<typeof BotGroupOrchestrationReasonCodeSchema>
 export type BotGroupOrchestrationTask = z.infer<typeof BotGroupOrchestrationTaskSchema>
 export type BotGroupOrchestrationStage = z.infer<typeof BotGroupOrchestrationStageSchema>
 export type BotGroupOrchestrationRun = z.infer<typeof BotGroupOrchestrationRunSchema>
@@ -387,13 +404,13 @@ export function withSynthesisStage(
   ]
 }
 
-/** Sequential relay stages: one bot per stage in roster order. */
+/** Sequential relay stages: one bot per stage in roster order (covers every selected member). */
 export function buildSequentialOrchestrationStages(
   candidates: readonly OrchestrationBotCandidate[]
 ): BotGroupOrchestrationStage[] {
-  return candidates.slice(0, BOT_GROUP_ORCHESTRATION_MAX_STAGES).map((candidate, index) => ({
+  return candidates.map((candidate, index) => ({
     id: `stage-${index + 1}`,
-    title: candidate.name,
+    title: trimText(candidate.name, BOT_GROUP_ORCHESTRATION_TITLE_MAX),
     kind: 'workers' as const,
     status: 'pending' as const,
     tasks: [
@@ -413,22 +430,36 @@ export function buildSequentialOrchestrationStages(
 /** Fallback stages when the coordinator reply omitted a valid `orca-plan` block. */
 export function buildFallbackOrchestrationStages(params: {
   replyText: string
+  prose?: string
+  linkData?: readonly (readonly [number, number])[]
   group: Parameters<typeof botGroupReplyMentions>[1]
   coordinatorId: string
   workers: readonly OrchestrationBotCandidate[]
-}): { stages: BotGroupOrchestrationStage[]; summary: string } {
-  const { replyText, group, coordinatorId, workers } = params
-  const mentioned = botGroupReplyMentions(replyText, group, workers, coordinatorId)
+}): {
+  stages: BotGroupOrchestrationStage[]
+  summaryCode: Extract<BotGroupOrchestrationReasonCode, 'fallbackMentioned' | 'fallbackSequential'>
+} {
+  const { replyText, prose, linkData, group, coordinatorId, workers } = params
+  const mentioned = botGroupReplyMentions(
+    prose ?? replyText,
+    group,
+    workers,
+    coordinatorId,
+    linkData
+  )
   const mentionedWorkers = mentioned
     .map(({ id }) => workers.find((worker) => worker.id === id))
     .filter((worker): worker is OrchestrationBotCandidate => worker !== undefined)
   if (mentionedWorkers.length > 0) {
     return {
-      summary: 'Fallback: dispatched bots mentioned by the coordinator.',
+      summaryCode: 'fallbackMentioned',
       stages: [
         {
           id: 'stage-1',
-          title: mentionedWorkers.map((worker) => worker.name).join(', '),
+          title: trimText(
+            mentionedWorkers.map((worker) => worker.name).join(', '),
+            BOT_GROUP_ORCHESTRATION_TITLE_MAX
+          ),
           kind: 'workers',
           status: 'pending',
           tasks: mentionedWorkers.map((worker) => ({
@@ -443,7 +474,7 @@ export function buildFallbackOrchestrationStages(params: {
     }
   }
   return {
-    summary: 'Fallback: sequential relay across remaining members.',
+    summaryCode: 'fallbackSequential',
     stages: buildSequentialOrchestrationStages(workers)
   }
 }
