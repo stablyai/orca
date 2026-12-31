@@ -282,7 +282,7 @@ export function watchShellReturn(
       if (turn?.interrupted) {
         return { kind: 'failed', ...automationRunFailure('agentInterrupted') }
       }
-      if (turn || seen === 'finished') {
+      if (turn) {
         return { kind: 'completed' }
       }
       return seen === 'failed'
