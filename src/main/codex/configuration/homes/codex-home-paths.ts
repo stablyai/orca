@@ -280,52 +280,55 @@ function copySystemCodexResourceAsOwnedFallback(
   const isInstructions = isCodexGlobalInstructionsEntry(entryName)
   const isOverride = entryName === CODEX_GLOBAL_INSTRUCTIONS_OVERRIDE_ENTRY
   // Renamed into place once marked: a crash that left it unmarked would freeze it as the user's own.
-  // For AGENTS.override.md, mark first then create targetPath exclusively so neither a crash nor a concurrent file/folder loses ownership or user data.
-  const copyPath = isInstructions && !isOverride ? `${targetPath}.orca-copy.tmp` : targetPath
+  // For AGENTS.override.md, snapshot to a unique temp path, mark from it, then publish targetPath exclusively.
+  const copyPath = isOverride
+    ? `${targetPath}.orca-copy-${randomUUID()}.tmp`
+    : isInstructions
+      ? `${targetPath}.orca-copy.tmp`
+      : targetPath
+  let shouldCleanupCopyPath = isOverride
   try {
     if (!isOverride) {
       removeUnderOwnName(copyPath)
-      cpSync(sourcePath, copyPath, {
-        recursive: true,
-        force: false,
-        errorOnExist: true,
-        // Materialize symlinked instructions: WSL cannot use a copied host-side link.
-        dereference: isInstructions
-      })
     }
-    const contents = isInstructions ? readFileSync(isOverride ? sourcePath : copyPath) : undefined
+    cpSync(sourcePath, copyPath, {
+      recursive: true,
+      force: false,
+      errorOnExist: true,
+      // Materialize symlinked instructions: WSL cannot use a copied host-side link.
+      dereference: isInstructions
+    })
+    const contents = isInstructions ? readFileSync(copyPath) : undefined
     markCopiedResource(managedHomePath, entryName, sourcePath, { contents })
     if (isOverride) {
-      copyFileSync(sourcePath, targetPath, constants.COPYFILE_EXCL)
+      copyFileSync(copyPath, targetPath, constants.COPYFILE_EXCL)
     } else if (copyPath !== targetPath) {
       renameFileWithWindowsRetry(copyPath, targetPath)
     }
   } catch (copyError) {
-    if (isOverride) {
-      if (!isAlreadyPresentError(copyError)) {
-        console.warn(
-          '[codex-home] Failed to mirror system Codex resource:',
-          entryName,
-          symlinkError ?? copyError
-        )
-      }
-      return
+    if (!isOverride) {
+      // Roll back unmarked copies; later sync cannot safely refresh or remove them.
+      shouldCleanupCopyPath = true
     }
-    // Roll back unmarked copies; later sync cannot safely refresh or remove them.
-    try {
-      removeUnderOwnName(copyPath)
-    } catch (cleanupError) {
+    if (!isOverride || !isAlreadyPresentError(copyError)) {
       console.warn(
-        '[codex-home] Failed to remove incomplete resource copy:',
+        '[codex-home] Failed to mirror system Codex resource:',
         entryName,
-        cleanupError
+        symlinkError ?? copyError
       )
     }
-    console.warn(
-      '[codex-home] Failed to mirror system Codex resource:',
-      entryName,
-      symlinkError ?? copyError
-    )
+  } finally {
+    if (shouldCleanupCopyPath) {
+      try {
+        removeUnderOwnName(copyPath)
+      } catch (cleanupError) {
+        console.warn(
+          '[codex-home] Failed to remove incomplete resource copy:',
+          entryName,
+          cleanupError
+        )
+      }
+    }
   }
 }
 

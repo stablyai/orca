@@ -6,6 +6,7 @@ import {
   lstatSync,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   rmSync,
   symlinkSync,
@@ -159,6 +160,9 @@ it('copies and refreshes AGENTS.override.md in copy-only mode while preserving a
   writeFileSync(overrideSource, 'override v1\r\n')
   sync()
   expect(readFileSync(overrideCopy, 'utf-8')).toBe('override v1\r\n')
+  expect(readdirSync(join(root, 'managed')).filter((name) => name.includes('.orca-copy'))).toEqual(
+    []
+  )
 
   // Untouched Orca-owned copy refreshes cleanly on global update.
   writeFileSync(overrideSource, 'override v2\r\n')
@@ -220,6 +224,7 @@ it('never replaces or deletes an account AGENTS.override.md file or directory th
   expect(readFileSync(join(copyFileRaceHome, 'AGENTS.override.md'), 'utf-8')).toBe(
     'concurrent account file\n'
   )
+  expect(readdirSync(copyFileRaceHome).filter((name) => name.includes('.orca-copy'))).toEqual([])
   delete fsHooks.onBeforeCopyFile
   delete fsHooks.onBeforeCp
 
@@ -241,6 +246,7 @@ it('never replaces or deletes an account AGENTS.override.md file or directory th
   expect(readFileSync(join(copyDirRaceHome, 'AGENTS.override.md', 'keep.md'), 'utf-8')).toBe(
     'precious account content\n'
   )
+  expect(readdirSync(copyDirRaceHome).filter((name) => name.includes('.orca-copy'))).toEqual([])
   delete fsHooks.onBeforeCopyFile
   delete fsHooks.onBeforeCp
 
@@ -289,8 +295,9 @@ it('never replaces or deletes an account AGENTS.override.md file or directory th
   expect(readFileSync(join(markOrderHome, 'AGENTS.override.md'), 'utf-8')).toBe(
     'concurrent account file before enospc\n'
   )
+  expect(readdirSync(markOrderHome).filter((name) => name.includes('.orca-copy'))).toEqual([])
 
-  // 5. If marker write fails, AGENTS.override.md is never copied at all (no unmarked file created).
+  // 5. If marker write fails, AGENTS.override.md is never copied at all (no unmarked file or temp snapshot left behind).
   const markerFailHome = join(root, 'marker-fail-no-copy')
   let copyCalledAfterMarkerFail = false
   fsHooks.failMarkerWrite = true
@@ -307,4 +314,47 @@ it('never replaces or deletes an account AGENTS.override.md file or directory th
   delete fsHooks.onBeforeCopyFile
   expect(copyCalledAfterMarkerFail).toBe(false)
   expect(existsSync(join(markerFailHome, 'AGENTS.override.md'))).toBe(false)
+  expect(readdirSync(markerFailHome).filter((name) => name.includes('.orca-copy'))).toEqual([])
+})
+
+it('publishes the exact AGENTS.override.md snapshot bytes that were hashed into the marker', () => {
+  const systemHome = join(root, 'system')
+  const overrideSource = join(systemHome, 'AGENTS.override.md')
+  const snapshotHome = join(root, 'snapshot-consistency')
+  const overrideTarget = join(snapshotHome, 'AGENTS.override.md')
+  writeFileSync(overrideSource, 'override v1\r\n')
+
+  // Simulate editing the source between marker hashing and exclusive publication.
+  let mutatedSourceBeforePublish = false
+  fsHooks.onBeforeCopyFile = (dest) => {
+    if (dest.endsWith('AGENTS.override.md')) {
+      mutatedSourceBeforePublish = true
+      writeFileSync(overrideSource, 'override v2\r\n')
+    }
+  }
+  syncCodexGlobalInstructionsIntoManagedHome({
+    systemHomePath: systemHome,
+    managedHomePath: snapshotHome
+  })
+  delete fsHooks.onBeforeCopyFile
+
+  expect(mutatedSourceBeforePublish).toBe(true)
+  expect(readFileSync(overrideTarget, 'utf-8')).toBe('override v1\r\n')
+  expect(readdirSync(snapshotHome).filter((name) => name.includes('.orca-copy'))).toEqual([])
+
+  // Because target bytes match the marker hash, subsequent updates and removal both apply cleanly.
+  writeFileSync(overrideSource, 'override v3\r\n')
+  syncCodexGlobalInstructionsIntoManagedHome({
+    systemHomePath: systemHome,
+    managedHomePath: snapshotHome
+  })
+  expect(readFileSync(overrideTarget, 'utf-8')).toBe('override v3\r\n')
+  expect(readdirSync(snapshotHome).filter((name) => name.includes('.orca-copy'))).toEqual([])
+
+  rmSync(overrideSource)
+  syncCodexGlobalInstructionsIntoManagedHome({
+    systemHomePath: systemHome,
+    managedHomePath: snapshotHome
+  })
+  expect(existsSync(overrideTarget)).toBe(false)
 })
