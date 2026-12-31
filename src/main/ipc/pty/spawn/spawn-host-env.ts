@@ -2,7 +2,15 @@ import {
   VIBE_WORKTREE_MODEL_ENV,
   verifyVibeWorktreeSpawn
 } from '../../../runtime/terminal/launch/mistral-vibe/vibe-worktree-startup'
-import { VIBE_RESUME_FILE_ENV } from '#shared/agent-launch/environment/managed-data-account-resume'
+import {
+  managedDataProviderOf,
+  pinManagedDataAccount
+} from '../../../managed-data-accounts/launch-environment'
+import {
+  MANAGED_DATA_ACCOUNT_RESUME_ENV,
+  SYSTEM_DATA_ACCOUNT_RESUME_ID,
+  VIBE_RESUME_FILE_ENV
+} from '#shared/agent-launch/environment/managed-data-account-resume'
 import { ptyHookSettings } from '../../../agent-hooks/installation/agent-hook-host-settings'
 import { readPersistedWindowsPathSegmentsAsync } from '../../../pty/environment/windows-environment-path'
 import { getClaudeAgentViewService } from '../../../claude/agent-view/agent-view-service'
@@ -36,6 +44,7 @@ import {
 } from '../../../pty/host-env/codex-home'
 import {
   bindCodexResumeDispatchValidator,
+  reattachesLivePty,
   shouldSkipCodexResumePrep
 } from '../../../pty/host-env/codex-resume'
 import { inheritOmpLaunchEnvironment } from '../../../pty/host-env/omp-launch-environment'
@@ -60,6 +69,22 @@ export async function resolvePtySpawnHostEnv(args: PtySpawnHostEnvArgs): Promise
   )
 }
 
+async function prepareDataAccount(args: PtySpawnHostEnvArgs, baseEnv: PtySpawnHostEnv['baseEnv']) {
+  const { isRemote, preAdopted, codexSelectionTarget, resumeProviderSession } = args
+  const provider = managedDataProviderOf(args.launchAgent)
+  if (!provider || isRemote || preAdopted || codexSelectionTarget.runtime === 'wsl') {
+    return { baseEnv }
+  }
+  baseEnv ??= {}
+  if (args.attachOnlyView || (await reattachesLivePty(args))) {
+    // If the process exits after this probe, never start one on another login.
+    baseEnv[MANAGED_DATA_ACCOUNT_RESUME_ENV] = SYSTEM_DATA_ACCOUNT_RESUME_ID
+    return { baseEnv, dataAccountAttachOnly: true }
+  }
+  const dataAccountId = pinManagedDataAccount(baseEnv, provider, Boolean(resumeProviderSession))
+  return { baseEnv, dataAccountId }
+}
+
 async function resolvePtySpawnHostEnvForAct(args: PtySpawnHostEnvArgs): Promise<PtySpawnHostEnv> {
   const { deps, codexSelectionTarget: target } = args
   let launchEnv =
@@ -67,7 +92,7 @@ async function resolvePtySpawnHostEnvForAct(args: PtySpawnHostEnvArgs): Promise<
       ? await verifyVibeWorktreeSpawn(
           args.env,
           args.cwd,
-          Boolean(args.connectionId),
+          args.isRemote === true,
           target.runtime === 'wsl',
           args.signal
         )
@@ -77,7 +102,7 @@ async function resolvePtySpawnHostEnvForAct(args: PtySpawnHostEnvArgs): Promise<
       await import('../../../native-chat/transcript-history/mistral-vibe/vibe-history-stores')
     launchEnv = await vibe.resolveVibeHistoryResumeEnv(
       launchEnv,
-      !args.preAdopted && !args.connectionId && target.runtime !== 'wsl',
+      !args.preAdopted && !args.isRemote && target.runtime !== 'wsl',
       args.resumeProviderSession?.cwd ?? args.cwd
     )
   }
@@ -103,7 +128,7 @@ async function resolvePtySpawnHostEnvForAct(args: PtySpawnHostEnvArgs): Promise<
   const launchCommand = codexResumeLaunch.command
   const strippedEnv = deps.stripSequencedStartupResumeArgv(launchEnv, codexResumeLaunch)
   // A WSL agent has another home folder; ORCA_ values are prompts and commands, not paths.
-  const baseEnv =
+  const expanded =
     strippedEnv && args.launchAgent && target.runtime !== 'wsl'
       ? Object.fromEntries(
           Object.entries(strippedEnv).map(([name, value]) => [
@@ -112,6 +137,8 @@ async function resolvePtySpawnHostEnvForAct(args: PtySpawnHostEnvArgs): Promise<
           ])
         )
       : strippedEnv
+  const account = await prepareDataAccount(args, expanded)
+  const { baseEnv } = account
   const launchesCodex = args.launchAgent === 'codex'
   const selectLaunchCodexHome = async (): Promise<string | null> =>
     (await deps.getSelectedCodexHomePath?.(target, baseEnv, { launchesCodex })) ?? null
@@ -179,9 +206,9 @@ async function resolvePtySpawnHostEnvForAct(args: PtySpawnHostEnvArgs): Promise<
   const hooks = ptyHookSettings(args.isDaemonHostSpawn ? deps.getSettings : undefined, isWsl)
   const ptySettings = hooks.settings
   const hostEnv: PtySpawnHostEnv = {
+    ...account,
     codexResumeLaunch,
     launchCommand,
-    baseEnv,
     env: baseEnv,
     selectedCodexHomePath,
     codexLaunchAccount,
