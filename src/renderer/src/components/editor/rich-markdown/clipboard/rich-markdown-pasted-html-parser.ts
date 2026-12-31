@@ -55,8 +55,22 @@ function markTasks(root: Element): void {
   }
 }
 
+// The editor cannot start a list item with these.
+const NOT_ITEM_TEXT = 'ul, ol, pre, blockquote, table, h1, h2, h3, h4, h5, h6, script, style'
+
+/** Text placed directly in a list, such as a <p>, is read as a plain item, so it must not join a run of tasks. */
+function isListEntry(child: Node): child is HTMLElement {
+  return (
+    child instanceof HTMLElement &&
+    (child.localName === 'li' ||
+      (!child.matches(NOT_ITEM_TEXT) &&
+        !child.querySelector(NOT_ITEM_TEXT) &&
+        Boolean(child.textContent?.trim())))
+  )
+}
+
 function markTaskList(list: HTMLElement, tasks: ReadonlyMap<Element, HTMLInputElement>): void {
-  const items = Array.from(list.children).filter((child) => child.localName === 'li')
+  const items = Array.from(list.children).filter(isListEntry)
   if (list.localName === 'ol' && !items.every((item) => tasks.has(item))) {
     // A numbered list that also has plain items keeps its task markers as text.
     for (const item of items) {
@@ -75,7 +89,7 @@ function markTaskList(list: HTMLElement, tasks: ReadonlyMap<Element, HTMLInputEl
   let run = list
   let previous: Element | null = null
   for (const child of Array.from(list.childNodes)) {
-    if (child instanceof HTMLElement && child.localName === 'li') {
+    if (isListEntry(child)) {
       const checkbox = tasks.get(child)
       if (previous && tasks.has(previous) !== tasks.has(child)) {
         const next = list.ownerDocument.createElement('ul')

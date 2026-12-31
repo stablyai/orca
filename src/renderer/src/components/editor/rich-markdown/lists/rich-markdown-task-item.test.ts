@@ -77,7 +77,9 @@ it('keeps the ticks of a checklist pasted from a web page', () => {
   <h2>Steps</h2>
   <ol start="3"><li>${done} Three</li><li>${box()} Four</li></ol>
   <p>Then</p>
-  <ol><li>${done} One</li><li>Two</li></ol>`
+  <ol><li>${done} One</li><li>Two</li></ol>
+  <p>Last</p>
+  <ul><li>${done} Ask</li><p>Other</p><li>${box()} Reply</li></ul>`
   const editor = createEditor('')
   try {
     editor.view.pasteHTML(page)
@@ -104,7 +106,15 @@ it('keeps the ticks of a checklist pasted from a web page', () => {
         'Then',
         '',
         '1. [x] One',
-        '2. Two'
+        '2. Two',
+        '',
+        'Last',
+        '',
+        '- [x] Ask',
+        '',
+        '- Other',
+        '',
+        '- [ ] Reply'
       ].join('\n')
     )
   } finally {
