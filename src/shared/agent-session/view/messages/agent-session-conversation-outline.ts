@@ -92,6 +92,8 @@ const replies = new WeakMap<readonly NativeChatBlock[], string>()
 // Far past the preview cap, so a link's address or a wrapped mark's closer is still read.
 const REPLY_SCAN_MAX_CHARS = 4_000
 
+const BLOCK_START = /^(?:>|(?:#{1,6}|[-*+]|\d+[.)])\s)/
+
 const tableCells = (row: string): string[] =>
   splitTableCells(row.slice(0, REPLY_SCAN_MAX_CHARS)).map((cell) => cell.replace(/\\\|/g, '|'))
 
@@ -109,6 +111,7 @@ export function assistantReplyProse(blocks: readonly NativeChatBlock[]): string 
   const paragraphs: string[] = []
   let inParagraph = false
   let previous = ''
+  let previousPrefix = ''
   // What a table's lines start with (such as a quote mark), while inside one.
   let tablePrefix: string | undefined
   let length = 0
@@ -119,6 +122,7 @@ export function assistantReplyProse(blocks: readonly NativeChatBlock[]): string 
     const continues = inParagraph
     inParagraph = false
     const above = previous
+    const abovePrefix = previousPrefix
     previous = ''
     const openTable = tablePrefix
     tablePrefix = undefined
@@ -129,9 +133,18 @@ export function assistantReplyProse(blocks: readonly NativeChatBlock[]): string 
       continue
     }
     const text = line.replace(/^(?:[#>]+|(?:[-*+]|\d+[.)])(?:\s+\[[ xX]\](?=\s))?)\s+/, '')
-    previous = text
-    const prefix = line.slice(0, line.length - text.length)
+    const prefix = line.slice(0, line.length - text.length).trimEnd()
+    // A quoted list item or heading starts its own block, so it is no part of a table.
+    const startsBlock = BLOCK_START.test(text)
+    previous = startsBlock ? '' : text
+    previousPrefix = prefix
+    // Both lines sit in the same quote, or the delimiter is indented under a list item.
+    const sameBlock =
+      prefix === abovePrefix
+        ? /^>*$/.test(prefix)
+        : prefix === '' && /^\s/.test(raw) && !/^[#>]/.test(abovePrefix)
     if (
+      sameBlock &&
       above.includes('|') &&
       isTableDelimiter(text) &&
       splitTableCells(above).length === splitTableCells(text).length
@@ -143,8 +156,8 @@ export function assistantReplyProse(blocks: readonly NativeChatBlock[]): string 
       }
       continue
     }
-    // A blank line or a rule ends the table.
-    if (prefix === openTable && /[|\p{L}\p{N}]/u.test(text)) {
+    // A blank line, a rule or another block ends the table.
+    if (prefix === openTable && !startsBlock && /[|\p{L}\p{N}]/u.test(text)) {
       tablePrefix = prefix
     }
     if (!/[\p{L}\p{N}]/u.test(text)) {
