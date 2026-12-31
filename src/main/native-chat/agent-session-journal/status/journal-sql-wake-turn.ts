@@ -70,6 +70,7 @@ function hasLimitSinceRequest(
   if (!limit) {
     return false
   }
+  let unsent = false
   for (const row of db
     .prepare(`SELECT item_id FROM journal_items INDEXED BY journal_items_status_prompt
     WHERE session_id=? AND epoch=? AND hidden=0 AND prompt=1
@@ -87,11 +88,13 @@ function hasLimitSinceRequest(
       continue
     }
     const send = journalDomainInputForItem(scope, id)
+    if (send && !unsent && unsentContinueTag(send)) {
+      unsent = true
+      continue
+    }
     if (
       !send ||
-      (!refusedUsageLimitContinue(send) &&
-        !unsentContinueTag(send) &&
-        !agentJournalSubmissionReturnedToCard(send))
+      (!refusedUsageLimitContinue(send) && !agentJournalSubmissionReturnedToCard(send))
     ) {
       return false
     }
