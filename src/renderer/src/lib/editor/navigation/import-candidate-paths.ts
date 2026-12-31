@@ -39,11 +39,11 @@ const EXTENSION_CANDIDATES_BY_FAMILY: Record<LanguageFamilyId, readonly string[]
   bash: ['.sh', '.bash', '']
 }
 
-const ES_SUFFIX_SUBSTITUTIONS: Record<string, readonly string[]> = {
-  '.mjs': ['.mjs', '.mts', '.d.mts'],
-  '.cjs': ['.cjs', '.cts', '.d.cts'],
-  '.js': ['.js', '.ts', '.tsx', '.d.ts'],
-  '.jsx': ['.jsx', '.tsx', '.ts', '.d.ts']
+const ES_SUFFIX_SUBSTITUTIONS: Record<string, { sources: string[]; fallback: string[] }> = {
+  '.mjs': { sources: ['.mts'], fallback: ['.d.mts'] },
+  '.cjs': { sources: ['.cts'], fallback: ['.d.cts'] },
+  '.js': { sources: ['.ts', '.tsx'], fallback: ['.d.ts'] },
+  '.jsx': { sources: ['.tsx'], fallback: ['.ts', '.d.ts'] }
 }
 
 export const PYTHON_PACKAGE_INIT_PATH = /(?:^|\/)__init__\.pyi?$/
@@ -169,19 +169,13 @@ export function buildEcmascriptCandidatesForBase(
   if (suffixMatch) {
     const ext = suffixMatch[0].toLowerCase()
     const stem = resolvedBase.slice(0, -ext.length)
-    const substitutions = ES_SUFFIX_SUBSTITUTIONS[ext] ?? [ext]
-    // Prefer editable TypeScript to its emitted JS when the importing file is TypeScript.
-    const result =
-      preferTypeScriptSource && ext === '.js'
-        ? [`${stem}.ts`, `${stem}.tsx`, resolvedBase]
-        : [resolvedBase]
-    for (const sub of substitutions) {
-      const candidate = `${stem}${sub}`
-      if (!result.includes(candidate)) {
-        result.push(candidate)
-      }
-    }
-    return result
+    const { sources, fallback } = ES_SUFFIX_SUBSTITUTIONS[ext]
+    const sourcePaths = sources.map((suffix) => stem + suffix)
+    const literal = suffixMatch[0] === ext ? [resolvedBase] : [resolvedBase, stem + ext]
+    // For foo.d.mjs, foo.d.mts is a declaration for foo.mjs, not its source.
+    const sourceFirst = preferTypeScriptSource && !/\.d\.[mc]js$/i.test(resolvedBase)
+    const result = sourceFirst ? [...sourcePaths, ...literal] : [...literal, ...sourcePaths]
+    return result.concat(fallback.map((suffix) => stem + suffix))
   }
 
   const lastSegment = resolvedBase.slice(resolvedBase.lastIndexOf('/') + 1)
