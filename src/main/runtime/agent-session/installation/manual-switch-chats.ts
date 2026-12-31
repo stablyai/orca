@@ -222,7 +222,7 @@ export async function discoverChats(pick: Pick, batch: Batch, counted?: Map<stri
     return {
       key,
       live: !!writer && !finishes,
-      working: !!writer && !!turn && !turn.promptIds.length,
+      waitsForPerson: !!turn?.promptIds.length,
       turn: turn?.itemId,
       run: async () => {
         if (!open() || keyFor(id) !== key || host.moveSession(id) !== session) {

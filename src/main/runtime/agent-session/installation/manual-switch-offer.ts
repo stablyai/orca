@@ -236,7 +236,7 @@ async function inspect(receipt: Receipt, previous?: Offer, admitted?: Tracking) 
           turns.set(id, row.turn)
         }
         liveCount += Number(row.live)
-        workingCount += Number(!!row.working)
+        workingCount += Number(row.live && !!row.turn && !row.waitsForPerson)
       }
     }
     if (unread && pick.current()) {
