@@ -72,6 +72,7 @@ const MAIN_OWNED_TELEMETRY_EVENTS = new Set<EventName>([
   'remote_outcomes_daily',
   'orchestration_outcomes_daily',
   'automation_runs_daily',
+  'usage_daily',
   'agent_share_failed',
   'ssh_host_server_legacy_relay_bridge',
   'wsl_move',
