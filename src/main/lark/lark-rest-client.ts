@@ -218,6 +218,14 @@ export class LarkRestClient {
     return mapPageItems(asLarkRecord(res.data), decodeListedLarkMessage)
   }
 
+  async pinMessage(messageId: string): Promise<void> {
+    await this.transport.authedJson('POST', '/open-apis/im/v1/pins', { message_id: messageId })
+  }
+
+  async unpinMessage(messageId: string): Promise<void> {
+    await this.transport.authedJson('DELETE', `/open-apis/im/v1/pins/${enc(messageId)}`)
+  }
+
   async addReaction(messageId: string, emojiType: string): Promise<{ reactionId: string }> {
     const path = `/open-apis/im/v1/messages/${enc(messageId)}/reactions`
     const res = await this.transport.authedJson('POST', path, {

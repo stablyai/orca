@@ -12,10 +12,10 @@ import {
   type GitHubChecksTabState
 } from '@/components/github/github-checks-tab-state'
 import { translate } from '@/i18n/i18n'
-import type { GitHubRepositoryIdentity as GitHubOwnerRepo } from '../../../../../shared/github/repositories/repository-identity'
-import type { GitHubWorkItem } from '../../../../../shared/github/work-items/work-item-types'
-import type { PRCheckDetail } from '../../../../../shared/github/checks/check-types'
-import type { TaskSourceContext } from '../../../../../shared/work-items/task-source-context'
+import type { GitHubRepositoryIdentity as GitHubOwnerRepo } from '#shared/github/repositories/repository-identity'
+import type { GitHubWorkItem } from '#shared/github/work-items/work-item-types'
+import type { PRCheckDetail } from '#shared/github/checks/check-types'
+import type { TaskSourceContext } from '#shared/work-items/task-source-context'
 
 export async function refreshPullRequestChecks(args: {
   canUseChecksRepoContext: boolean

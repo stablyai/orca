@@ -88,7 +88,7 @@ export function operationSends(
 
 /** The ids of the rows in `[start, end)` a send can sit on, by the index that holds only those, so a
  *  turn's tool calls are never listed. Takes the session, epoch, start and end. */
-export function windowPlaceRows(column: string): string {
+function windowPlaceRows(column: string): string {
   return `(SELECT ${column} FROM journal_items INDEXED BY journal_items_send_place
       WHERE session_id=? AND epoch=? AND ${SEND_PLACE_ROW_SQL} AND sequence>=? AND sequence<?)`
 }
@@ -178,7 +178,7 @@ export const NEWEST_TURN_LIMITS = {
 export const SINGLE_ANCHOR_LIMITS = { rows: 64, sends: 8, family: 0 }
 
 /** A walk of families that settles on the whole read: past `cap` sends, or at one `older` send. */
-export type FamilyBound = { cap: number; older: (send: Send) => boolean }
+type FamilyBound = { cap: number; older: (send: Send) => boolean }
 
 /** `sends` with `more`, once each by message id, and every send sharing a provider id or queued card
  *  with one of them (attribution reads the first or last of those), each found by index. */

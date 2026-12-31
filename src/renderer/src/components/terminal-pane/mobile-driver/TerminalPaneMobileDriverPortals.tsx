@@ -3,6 +3,8 @@ import { getMeasurablePaneFitDimensions } from '@/lib/pane-manager/terminal-fit/
 import { claimRemoteDesktopViewport } from '../viewport/remote-desktop-viewport-claim'
 import { MobileDriverOverlay } from './MobileDriverOverlay'
 import { HeldPaneRemoteViewportChip } from './RemoteViewportHeldChip'
+import { OrcaAwayPaneLabel } from './OrcaAwayPaneLabel'
+import { useOrcaAwayGap } from '@/runtime/orca-away/orca-away-status'
 import { getDriverForPty } from '../../../lib/pane-manager/mobile-driver-state'
 import { getFitOverrideForPty } from '../../../lib/pane-manager/terminal-fit/mobile-fit-overrides'
 import { shouldShowMobileDriverOverlay } from './mobile-driver-overlay-visibility'
@@ -26,6 +28,7 @@ export function TerminalPaneMobileDriverPortals({
   const { chatLeafId, effectiveChatViewMode } = chat
   const { restoreAllTerminalFits, restorePaneTerminalFit } = paneActions
   const { activePane, managedPanes } = activeView
+  const orcaAwayGap = useOrcaAwayGap()
   if (!isActive && !isVisible) {
     return null
   }
@@ -34,22 +37,32 @@ export function TerminalPaneMobileDriverPortals({
       {managedPanes.map((pane) => {
         const transport = paneTransportsRef.current.get(pane.id)
         const ptyId = transport?.getPtyId()
-        if (!ptyId) {
-          return null
+        const paneSurface =
+          effectiveChatViewMode && pane.leafId === chatLeafId ? 'chat' : 'terminal'
+        const findCoversCorner = searchOpen && activePane?.id === pane.id
+        const orcaAwayLabel =
+          orcaAwayGap !== null && paneSurface === 'terminal' && !findCoversCorner
+            ? createPortal(
+                <OrcaAwayPaneLabel pane={pane} gap={orcaAwayGap} />,
+                pane.container,
+                `orca-away-${pane.id}`
+              )
+            : null
+        // Before the phone's banner too: nothing on it can work until Orca is back.
+        if (!ptyId || orcaAwayLabel) {
+          return orcaAwayLabel
         }
         const driver = getDriverForPty(ptyId)
         const fitOverride = getFitOverrideForPty(ptyId)
         const fitMode = fitOverride?.mode ?? null
         const hasFitOverride = fitMode === 'mobile-fit'
-        const paneSurface =
-          effectiveChatViewMode && pane.leafId === chatLeafId ? 'chat' : 'terminal'
         if (!shouldShowMobileDriverOverlay(driver.kind, fitMode)) {
           // Only held terminal panes mount the measuring chip; it yields the corner to an open find bar.
           if (
             fitMode !== 'remote-desktop-fit' ||
             !fitOverride ||
             paneSurface !== 'terminal' ||
-            (searchOpen && activePane?.id === pane.id) ||
+            findCoversCorner ||
             // Why: a fresh pane's auto-claim is answered within a round trip; the hold before it is not a peer's.
             transport?.isViewportClaimInFlight?.()
           ) {

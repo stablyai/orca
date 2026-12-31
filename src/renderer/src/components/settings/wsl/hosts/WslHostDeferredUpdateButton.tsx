@@ -1,6 +1,6 @@
 import { useTranslate } from '@/i18n/use-translate'
 import { Button } from '../../../ui/button'
-import type { WslHostDeferredUpdate } from '../../../../../../shared/remote-runtime/wsl-hosts/wsl-host-types'
+import type { WslHostDeferredUpdate } from '#shared/remote-runtime/wsl-hosts/wsl-host-types'
 import {
   wslHostDeferredUpdateAction,
   wslHostDeferredUpdateRequest,

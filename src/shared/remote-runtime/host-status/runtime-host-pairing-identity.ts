@@ -2,7 +2,7 @@ import type { RuntimeHostDescriptor } from './runtime-host-descriptor'
 
 /** Retain the pin: pinned matches/newly pins; moved changes binding on the same installation;
  * unverifiable keeps a missing descriptor’s prior pin; unpinned means neither has one. */
-export type RuntimeHostRePairMatch =
+type RuntimeHostRePairMatch =
   | {
       kind: 'same-host'
       pin: RuntimeHostDescriptor | undefined

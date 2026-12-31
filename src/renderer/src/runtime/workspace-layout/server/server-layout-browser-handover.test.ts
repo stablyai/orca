@@ -1,11 +1,11 @@
 // Restarted desktop browser handover skips tabs kept on the server and sends missing ones.
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import type { BrowserTabClientHost } from '../../../../../shared/browser/client-hosting/browser-tab-client-host'
+import type { BrowserTabClientHost } from '#shared/browser/client-hosting/browser-tab-client-host'
 import type {
   PublishedTab,
   PublishedWorkspaceLayout
-} from '../../../../../shared/workspace-layout/published-layout/workspace-layout-published'
-import type { LayoutCommand } from '../../../../../shared/workspace-layout/workspace-layout-command-types'
+} from '#shared/workspace-layout/published-layout/workspace-layout-published'
+import type { LayoutCommand } from '#shared/workspace-layout/workspace-layout-command-types'
 import { createTestStore } from '@/store/testing/app-store-test-fixture'
 import type { AppState } from '@/store/types'
 import { createServerEditorHandover } from './server-layout-editor-handover'
