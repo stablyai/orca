@@ -15,12 +15,14 @@ export function MobileNativeChatSystemLead({
   message,
   blocks,
   fontScale,
-  onLongPress
+  onLongPress,
+  unsentMessage
 }: {
   message: Chat.NativeChatMessage
   blocks: Chat.NativeChatBlock[]
   fontScale: number
   onLongPress: (() => void) | undefined
+  unsentMessage: 'said' | 'unsaid' | undefined
 }): React.JSX.Element {
   const [first] = blocks
   // A roster is not tool activity, so it stays out of the settled-tools collapse.
@@ -70,6 +72,7 @@ export function MobileNativeChatSystemLead({
       onLongPress={onLongPress}
       cardId={message.id}
       timestamp={message.timestamp}
+      unsentMessage={unsentMessage}
     />
   )
 }

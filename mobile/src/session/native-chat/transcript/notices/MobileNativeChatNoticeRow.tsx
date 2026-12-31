@@ -14,8 +14,6 @@ import {
 import type { NativeChatBlock } from '../../../../../../src/shared/native-chat/native-chat-types'
 import { readWholeAgentSessionFailureFact } from '../../../../../../src/shared/agent-session/failures/agent-session-failure'
 import { isAgentSessionSetupFailureKind } from '../../../../../../src/shared/agent-session/failures/agent-session-visible-failures'
-import { agentSessionFailureDetails } from '../../../../../../src/shared/agent-session/failures/agent-session-start-problem-words'
-import { mobileAgentSessionFailureSay } from '../../agent-session/agent-session-failure-copy'
 import {
   MobileNativeChatForkedFromContext,
   MobileNativeChatNoticeContext
@@ -45,7 +43,7 @@ import { nativeChatNoticeCopy } from './native-chat-notice-copy'
 import { ownCliTooOld } from '../../../../../../src/shared/agent-session/failures/agent-session-model-failure-words'
 import { MobileNativeChatModelCliTooOldCard } from './MobileNativeChatModelCliTooOldCard'
 import { MobileNativeChatHostStatusRow } from './MobileNativeChatHostStatusRow'
-import { noticeLineText, quietNoticeText } from './native-chat-notice-line-text'
+import { noticeWords, quietNoticeText } from './native-chat-notice-line-text'
 import { nativeChatHostDetailText } from './native-chat-host-detail-text'
 import { nativeChatNoticeSignIn } from './native-chat-notice-sign-in'
 import { nativeChatReviewNoticeSummary } from './native-chat-review-notice-copy'
@@ -80,7 +78,8 @@ export function MobileNativeChatNoticeRow({
   fontScale,
   onLongPress,
   cardId,
-  timestamp
+  timestamp,
+  unsentMessage
 }: {
   blocks: readonly NativeChatBlock[]
   fontScale: number
@@ -88,6 +87,8 @@ export function MobileNativeChatNoticeRow({
   /** The row's message id, for a bot card's fold and answer. */
   cardId?: string
   timestamp?: number | null
+  /** The person's message this failure answers wasn't sent; `said` when the line under it says so. */
+  unsentMessage?: 'said' | 'unsaid'
 }): React.JSX.Element | null {
   const colors = useMobileColors()
   const styles = useThemedStyles(mobileNativeChatNoticeStylesSheet)
@@ -140,13 +141,16 @@ export function MobileNativeChatNoticeRow({
     return <MobileNativeChatBotNotice notice={notice} fontScale={fontScale} />
   }
   const look = nativeChatNoticeLook(notice, cardId)
-  const lineText = noticeLineText(notice, names, t)
+  const {
+    text: lineText,
+    details: failureDetail,
+    startCard
+  } = noticeWords(notice, names, unsentMessage, t)
   const failure = readWholeAgentSessionFailureFact(notice.failure)
   const tooOld = ownCliTooOld(failure)
   if (tooOld) {
     return <MobileNativeChatModelCliTooOldCard {...{ tooOld, names, fontScale, onLongPress }} />
   }
-  const failureDetail = agentSessionFailureDetails(failure, mobileAgentSessionFailureSay(t))
   // A setup failure a later successful turn resolved reads as history: muted, with no action.
   const resolved =
     isAgentSessionSetupFailureKind(failure?.kind) &&
@@ -419,6 +423,7 @@ export function MobileNativeChatNoticeRow({
           action={action}
           actionNote={verify && action === verify.action ? verify.site : null}
           details={details}
+          detailsOnly={startCard}
           fontScale={fontScale}
           onLongPress={onLongPress}
         />

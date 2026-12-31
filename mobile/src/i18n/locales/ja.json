@@ -4450,6 +4450,22 @@
       "uncommittedFiles_other": "未コミット {{count}} 件",
       "viewedOfCount": "{{count}} 件中 {{viewedCount}} 件閲覧済み"
     },
+    "startNotice": {
+      "notSent": "メッセージは送信されませんでした。",
+      "sendItAgain": "もう一度送信してください。",
+      "tookTooLong": "時間がかかりすぎました。",
+      "tookTooLongNotSent": "時間がかかりすぎたため、メッセージは送信されませんでした。",
+      "mayStillBeClosing": "{{agent}} はまだ終了処理中の可能性があります。少し待ってから、もう一度お試しください。",
+      "closeOtherCodexChats": "他の Codex チャットを閉じて 2 分待ってから、もう一度お試しください。",
+      "programMissing": "{{host}} に必要なものがありません。",
+      "notAllowed": "{{host}} で Orca の権限を確認してください。",
+      "storageFull": "{{host}} の空き容量を増やしてください。",
+      "folderNotPrivate": "{{host}} の他のユーザーが Orca のデータフォルダーを開けます。",
+      "exitedWhileStarting": "{{agent}} は起動中に終了しました {{status}}。",
+      "keepFolderPrivate": "Orca を実行しているユーザーだけが所有し、開けるようにしてください。",
+      "heldByOrcaServer": "Orca 自身の Codex サーバーでこの会話がまだ開かれています。",
+      "couldNotContinue": "再起動後、{{agent}} は続行できませんでした。"
+    },
     "failure": {
       "forkOriginalMissing": "{{agent}} は元のチャットでこの応答を見つけられませんでした。元のチャットを開いて、そこから分岐してください。",
       "forkOriginalUnavailable": "{{agent}} は元のチャットにあるこの応答を分岐できません。元のチャットを開いて、そこから分岐してください。",

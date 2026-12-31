@@ -3,9 +3,18 @@ import {
   type NativeChatBlock,
   type NativeChatTextBlock
 } from '#shared/native-chat/native-chat-types'
-import { readWholeAgentSessionFailureFact } from '#shared/agent-session/failures/agent-session-failure'
+import {
+  readWholeAgentSessionFailureFact,
+  type AgentSessionFailureFact
+} from '#shared/agent-session/failures/agent-session-failure'
+import type { AgentSessionFailureSay } from '#shared/agent-session/failures/agent-session-failure-copy'
 import { commandUnavailableText } from '#shared/agent-session/failures/agent-session-command-refusal-words'
 import { agentSessionFailureSentence } from '#shared/agent-session/failures/agent-session-failure-words'
+import {
+  agentSessionStartNotice,
+  recordedStartFailure
+} from '#shared/agent-session/failures/agent-session-start-notice-words'
+import { agentSessionFailureDetails } from '#shared/agent-session/failures/agent-session-start-problem-words'
 import { nativeChatOrcaStopRowText } from '#shared/native-chat/transcript/continuation/native-chat-orca-stop-words'
 import { botCodedText } from '#shared/bots/core/bot-failure-copy'
 import { TIDY_UP_OFF_NOTE_COPY } from '#shared/bots/look-around/bot-look-around-off-note'
@@ -15,6 +24,7 @@ import { nativeChatRestartNoteText } from './native-chat-restart-note-copy'
 import { hostCopyStatusRowText } from '../../host-copy-text'
 import { nativeChatUsageLimitText } from './native-chat-usage-limit-copy'
 import { mobileAgentSessionFailureSay } from '../../agent-session/agent-session-failure-copy'
+import { mobileAgentSessionStartNoticeSay } from '../../agent-session/agent-session-start-failure-copy'
 import type { Translate } from '../../../../i18n/mobile-i18n'
 import type { BotContextChange } from '#shared/bots/turns/bot-context-note'
 import type { NativeChatNoticeLook } from '#shared/native-chat/transcript/notices/native-chat-notice'
@@ -42,11 +52,48 @@ export function quietNoticeText(blocks: readonly NativeChatBlock[], t: Translate
     .join('\n')
 }
 
-// The phone always reads its Orca host as remote.
-export function noticeLineText(
+/** A notice's words and its Details: the short card for a failed start, else the line and the failure's own detail. */
+export function noticeWords(
   notice: NativeChatTextBlock,
   names: MobileNativeChatNoticeView,
+  unsentMessage: 'said' | 'unsaid' | undefined,
   t: Translate
+): { text: string; details?: string; startCard?: boolean } {
+  const failure = notice.failure ? readWholeAgentSessionFailureFact(notice.failure) : undefined
+  if (!failure) {
+    return { text: noticeLineText(notice, names, t, undefined) }
+  }
+  const { agentName } = names
+  const say = mobileAgentSessionFailureSay(t)
+  const recorded = recordedStartFailure(notice.text, failure, [agentName])
+  const start =
+    recorded &&
+    agentSessionStartNotice(
+      failure,
+      {
+        agentName,
+        hostName: names.hostName ?? nativeChatOrcaStopSay(t)('unnamedServer'),
+        unsentMessage,
+        command: recorded.command
+      },
+      say,
+      mobileAgentSessionStartNoticeSay(t)
+    )
+  return start
+    ? { ...start, startCard: true }
+    : {
+        text: noticeLineText(notice, names, t, failure, say),
+        details: agentSessionFailureDetails(failure, say)
+      }
+}
+
+// The phone always reads its Orca host as remote.
+function noticeLineText(
+  notice: NativeChatTextBlock,
+  names: MobileNativeChatNoticeView,
+  t: Translate,
+  failure: AgentSessionFailureFact | undefined,
+  say?: AgentSessionFailureSay
 ): string {
   if (notice.botContext) {
     return botContextWords(notice.botContext.changed, t)
@@ -59,12 +106,12 @@ export function noticeLineText(
     return `${t('chat.tidyUp.tidiedMemory', 'Tidied memory')} · ${changes}`
   }
   if (notice.orcaStop) {
-    const say = nativeChatOrcaStopSay(t)
+    const stopSay = nativeChatOrcaStopSay(t)
     return nativeChatOrcaStopRowText(
       notice.orcaStop.cause,
-      names.hostName ?? say('unnamedServer'),
+      names.hostName ?? stopSay('unnamedServer'),
       { continueAvailable: names.continuation?.continueAvailable === true, remoteHost: true },
-      say
+      stopSay
     )
   }
   if (notice.lookAroundOff) {
@@ -79,19 +126,18 @@ export function noticeLineText(
     )
   }
   if (notice.tidyUpOff) {
-    const { count, error, failure } = notice.tidyUpOff
+    const { count, error, failure: tidyFailure } = notice.tidyUpOff
     return t('chat.tidyUpOff.turnedOff', TIDY_UP_OFF_NOTE_COPY.turnedOffOther, {
       count,
-      error: botCodedText(error, failure, t),
+      error: botCodedText(error, tidyFailure, t),
       defaultValue_one: TIDY_UP_OFF_NOTE_COPY.turnedOffOne
     })
   }
-  const failure = readWholeAgentSessionFailureFact(notice.failure)
   if (failure?.kind === 'usageLimitReached') {
     return nativeChatUsageLimitText(failure.usageLimit, names.agentName, t)
   }
   if (failure?.kind === 'commandUnavailable') {
-    return commandUnavailableText(notice.text, mobileAgentSessionFailureSay(t))
+    return commandUnavailableText(notice.text, say ?? mobileAgentSessionFailureSay(t))
   }
   // Only reword text fully described by its fact; other host text stays as written.
   const context = { agentName: names.agentName }
@@ -129,7 +175,7 @@ export function noticeLineText(
         failure,
         surface,
         { ...context, view: names.view },
-        mobileAgentSessionFailureSay(t)
+        say ?? mobileAgentSessionFailureSay(t)
       )
     : (nativeChatRestartNoteText(notice.text, t) ?? hostCopyStatusRowText(notice, t) ?? notice.text)
 }

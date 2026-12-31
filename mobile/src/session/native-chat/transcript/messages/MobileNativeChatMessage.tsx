@@ -90,6 +90,7 @@ function MobileNativeChatMessageImpl({
   onToggleReasoning,
   unsentNotice,
   unsentHostUpdate = false,
+  unsentMessage,
   receipt,
   awaiting,
   userMessageOpen,
@@ -331,6 +332,7 @@ function MobileNativeChatMessageImpl({
                     blocks={drawnProse}
                     fontScale={fontScale}
                     onLongPress={onLongPress}
+                    unsentMessage={unsentMessage}
                   />
                 ) : null}
                 {isUser ? (

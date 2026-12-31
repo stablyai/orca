@@ -62,6 +62,8 @@ export type MobileNativeChatRowProps = Omit<MobileNativeChatTurnRow, 'opensTurn'
   unsentNotice: string | undefined
   /** The unsent notice is one only a newer Orca on the chat's computer fixes. */
   unsentHostUpdate: boolean
+  /** On a failed start's row: its message wasn't sent; `said` when the line under it says so. */
+  unsentMessage: 'said' | 'unsaid' | undefined
   receipt: NativeChatResolvedPrompt | undefined
   awaiting: boolean
   runOwner: string | undefined
@@ -105,6 +107,12 @@ export function resolveMobileNativeChatRowProps(
     previousUpdatePlan: predecessors?.update_plan,
     unsentNotice,
     unsentHostUpdate: unsentNotice !== undefined && lookups.unsentHostUpdates.has(message.id),
+    unsentMessage:
+      message.answersUnsent === undefined
+        ? undefined
+        : lookups.unsentNotices.get(message.answersUnsent)
+          ? 'said'
+          : 'unsaid',
     receipt: lookups.receipts?.get(message.id),
     awaiting: isActionableStructuredAgentSessionPrompt(message.id, lookups.actionablePromptIds),
     ...turn,

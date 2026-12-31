@@ -4456,6 +4456,22 @@
       "uncommittedFiles_other": "커밋되지 않은 파일 {{count}}개",
       "viewedOfCount": "{{count}}개 중 {{viewedCount}}개 확인함"
     },
+    "startNotice": {
+      "notSent": "메시지가 전송되지 않았습니다.",
+      "sendItAgain": "다시 보내세요.",
+      "tookTooLong": "시간이 너무 오래 걸렸습니다.",
+      "tookTooLongNotSent": "시간이 너무 오래 걸려 메시지가 전송되지 않았습니다.",
+      "mayStillBeClosing": "{{agent}}이(가) 아직 종료 중일 수 있습니다. 잠시 기다린 후 다시 시도하세요.",
+      "closeOtherCodexChats": "다른 Codex 채팅을 닫고 2분 기다린 후 다시 시도하세요.",
+      "programMissing": "{{host}}에 필요한 항목이 없습니다.",
+      "notAllowed": "{{host}}에서 Orca의 권한을 확인하세요.",
+      "storageFull": "{{host}}의 저장 공간을 확보하세요.",
+      "folderNotPrivate": "{{host}}의 다른 사용자가 Orca 데이터 폴더를 열 수 있습니다.",
+      "exitedWhileStarting": "{{agent}}이(가) 시작 중 종료되었습니다 {{status}}.",
+      "keepFolderPrivate": "Orca를 실행하는 사용자만 소유하고 열 수 있게 하세요.",
+      "heldByOrcaServer": "Orca의 자체 Codex 서버가 아직 이 대화를 점유하고 있습니다.",
+      "couldNotContinue": "다시 시작한 후 {{agent}}이(가) 계속하지 못했습니다."
+    },
     "failure": {
       "accountSwitchInProgress": "이 호스트에서 {{agent}} 설정을 변경하는 중입니다. 완료된 후 다시 시도하세요.",
       "agentCommandNotRunnable": "설정 → 에이전트에서 {{agent}}의 명령은 Orca가 찾을 수 있는 프로그램으로 시작해야 합니다. 변수, 파이프 및 기타 셸 구문은 지원되지 않습니다. 변수는 환경 설정을 사용하세요. 명령을 변경하거나 초기화하세요.",

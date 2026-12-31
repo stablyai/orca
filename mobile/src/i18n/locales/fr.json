@@ -4582,6 +4582,22 @@
       "uncommittedFiles_other": "{{count}} non commités",
       "viewedOfCount": "Consultés : {{viewedCount}} sur {{count}}"
     },
+    "startNotice": {
+      "notSent": "Votre message n'a pas été envoyé.",
+      "sendItAgain": "Envoyez-le à nouveau.",
+      "tookTooLong": "Le démarrage a pris trop de temps.",
+      "tookTooLongNotSent": "Le démarrage a pris trop de temps, votre message n'a donc pas été envoyé.",
+      "mayStillBeClosing": "{{agent}} est peut-être encore en cours de fermeture. Patientez un instant, puis réessayez.",
+      "closeOtherCodexChats": "Fermez vos autres chats Codex, attendez deux minutes, puis réessayez.",
+      "programMissing": "Il manque un élément nécessaire sur {{host}}.",
+      "notAllowed": "Vérifiez les autorisations d'Orca sur {{host}}.",
+      "storageFull": "Libérez de l'espace de stockage sur {{host}}.",
+      "folderNotPrivate": "D'autres utilisateurs peuvent ouvrir le dossier de données d'Orca sur {{host}}.",
+      "exitedWhileStarting": "{{agent}} s'est arrêté pendant le démarrage {{status}}.",
+      "keepFolderPrivate": "Faites en sorte que seul l'utilisateur qui exécute Orca en soit propriétaire et puisse l'ouvrir.",
+      "heldByOrcaServer": "Le serveur Codex propre à Orca maintient encore cette conversation ouverte.",
+      "couldNotContinue": "{{agent}} n'a pas pu continuer après le redémarrage."
+    },
     "failure": {
       "forkOriginalMissing": "{{agent}} n'a pas trouvé cette réponse dans le chat d'origine. Ouvrez-le et créez une branche à partir de là.",
       "forkOriginalUnavailable": "{{agent}} ne peut pas créer de branche à partir de cette réponse dans le chat d'origine. Ouvrez-le et créez une branche à partir de là.",

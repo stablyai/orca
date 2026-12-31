@@ -7,7 +7,10 @@ import {
   agentCliInstallationFailureWords,
   type AgentSessionFailureSay
 } from './agent-session-failure-copy'
-import type { AgentSessionFailureWordsContext } from './agent-session-failure-words'
+import {
+  agentSessionFailureSentence,
+  type AgentSessionFailureWordsContext
+} from './agent-session-failure-words'
 import { requestTimeoutSeconds } from './agent-session-request-timeout'
 import type { AgentSessionStartProblem } from './agent-session-start-problem'
 import { agentSessionFailureDetails } from './agent-session-start-problem-words'
@@ -94,6 +97,40 @@ function startCardOf(fact: AgentSessionFailureFact, say: AgentSessionFailureSay)
     return undefined
   }
   return CARD_OF_PROBLEM[startProblem?.reason ?? 'other']
+}
+
+/** Every way a host ends a failed start's sentence, for a message, a new chat or a command. */
+const START_FAILURE_ENDINGS: readonly AgentSessionFailureWordsContext[] = [
+  {},
+  { messageSubmitted: false },
+  { command: 'clear' },
+  { command: 'compact' }
+]
+
+const START_FAILURE_KINDS: ReadonlySet<AgentSessionFailureFact['kind']> = new Set([
+  'hostStopped',
+  'conversationHeldByOrcaServer',
+  'providerStartFailed',
+  'launchPreparationFailed',
+  'startFailed',
+  'restartFailed'
+])
+
+/** What a host wrote `text` for, only when it is a whole sentence for this failure. */
+export function recordedStartFailure(
+  text: string,
+  fact: AgentSessionFailureFact,
+  agentNames: readonly (string | undefined)[]
+): AgentSessionFailureWordsContext | undefined {
+  if (!START_FAILURE_KINDS.has(fact.kind)) {
+    return undefined
+  }
+  return START_FAILURE_ENDINGS.find((context) =>
+    // Some hosts record these words without the agent's name.
+    [...agentNames, undefined].some(
+      (agentName) => text === agentSessionFailureSentence(fact, 'row', { ...context, agentName })
+    )
+  )
 }
 
 // How a host opens the detail of a start whose agent it saw exit.
