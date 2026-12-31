@@ -12,9 +12,9 @@ import {
   useRepoAssigneesBySlug,
   useRepoLabelsBySlug
 } from '@/lib/work-items/github/useGitHubSlugMetadata'
-import type { TaskSourceContext } from '../../../../../shared/work-items/task-source-context'
-import { resolveGitHubLabelColor } from '../../../../../shared/github/work-items/label-colors'
-import type { GitHubWorkItem } from '../../../../../shared/github/work-items/work-item-types'
+import type { TaskSourceContext } from '#shared/work-items/task-source-context'
+import { resolveGitHubLabelColor } from '#shared/github/work-items/label-colors'
+import type { GitHubWorkItem } from '#shared/github/work-items/work-item-types'
 import { getGitHubRepoRoutingTarget } from '@/lib/work-items/github/github-source-runtime-context'
 import { getStateLabel } from '@/components/github/work-item-state-presentation'
 import { useTranslate } from '@/i18n/use-translate'
@@ -63,7 +63,7 @@ export function GHEditSection({
     useShallow((s) => getGitHubRepoRoutingTarget(s, item.repoId ?? repoId ?? null, sourceContext))
   )
   const { isPending, run } = useImmediateMutation()
-  // Patch Project-view cache too; updating workItemsCache alone leaves table rows stale (docs/design/github-project-view-tasks.md).
+  // Patch Project-view cache too; updating workItemsCache alone leaves table rows stale.
   const patchProjectRowIfNeeded = useCallback(
     (patch: Parameters<typeof patchProjectRowContent>[2]) => {
       if (!projectOrigin) {

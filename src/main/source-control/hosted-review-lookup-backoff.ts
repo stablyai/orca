@@ -4,7 +4,7 @@ import {
   MAX_BRANCH_MAP_ENTRIES
 } from './hosted-review-refresh-pacing'
 
-/** Failure escalation outlives answer invalidation and includes lookup deadlines (#11532/P1-D). */
+/** Failure escalation outlives answer invalidation and includes lookup deadlines (#11532). */
 
 const MAX_BACKOFF_ENTRIES = MAX_BRANCH_MAP_ENTRIES
 

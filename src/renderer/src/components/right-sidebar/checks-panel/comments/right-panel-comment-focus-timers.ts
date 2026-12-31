@@ -1,4 +1,4 @@
-export type RightPanelCommentFocusTimerRef = {
+type RightPanelCommentFocusTimerRef = {
   current: ReturnType<typeof setTimeout> | null
 }
 

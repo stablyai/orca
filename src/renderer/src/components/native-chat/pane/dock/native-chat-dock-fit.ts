@@ -1,6 +1,6 @@
 // Fallbacks for a dock short of room, cumulative and in this order: fold/cap dock chrome and let
 // tall prompt cards scroll, then lower the transcript floor before giving it up; the last level scrolls the dock.
-export const NATIVE_CHAT_DOCK_FIT_LEVELS = [
+const NATIVE_CHAT_DOCK_FIT_LEVELS = [
   '',
   'queue',
   'queue composer',
@@ -11,7 +11,7 @@ export const NATIVE_CHAT_DOCK_FIT_LEVELS = [
 ] as const
 
 export const NATIVE_CHAT_DOCK_FIT_ATTRIBUTE = 'data-native-chat-dock-fit'
-export const NATIVE_CHAT_DOCK_SCROLLS_ATTRIBUTE = 'data-native-chat-dock-scrolls'
+const NATIVE_CHAT_DOCK_SCROLLS_ATTRIBUTE = 'data-native-chat-dock-scrolls'
 const ROOT_SELECTOR = '[data-native-chat-root]'
 const DOCK_SELECTOR = '[data-native-chat-dock]'
 const TRANSCRIPT_SELECTOR = '[data-native-chat-dock-transcript]'
@@ -66,7 +66,7 @@ function clipsPinnedContent(element: Element): boolean {
 }
 
 /** Every in-flow item ends inside the dock, and no item was flexed down far enough to clip a pinned part. */
-export function nativeChatDockFits(dock: HTMLElement, tokens: string): boolean {
+function nativeChatDockFits(dock: HTMLElement, tokens: string): boolean {
   const allowCardScroll = tokens.includes('card')
   const box = dock.getBoundingClientRect()
   // A display:contents wrapper keeps a collapsed prompt mounted; the card itself owns the flex box.
@@ -100,6 +100,16 @@ export function nativeChatDockFits(dock: HTMLElement, tokens: string): boolean {
     if (
       rect.top < Math.max(...bounds.map((bound) => bound.top)) - SLACK ||
       rect.bottom > Math.min(...bounds.map((bound) => bound.bottom)) + SLACK
+    ) {
+      return false
+    }
+  }
+  // Before level "card", or while a clip stays overflow-hidden, overflowing content must step up.
+  for (const clip of Array.from(dock.querySelectorAll<HTMLElement>(CLIP_SELECTOR))) {
+    if (
+      isRendered(clip) &&
+      clip.scrollHeight > clip.clientHeight + 1 &&
+      (!allowCardScroll || clipsPinnedContent(clip))
     ) {
       return false
     }

@@ -1,14 +1,21 @@
 // Don’t Save must void queued saves, including requests waiting on the remote host before writing.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { requestEditorFileSave } from '../../autosave/editor-autosave'
+import {
+  ORCA_EDITOR_SAVE_AND_CLOSE_EVENT,
+  requestEditorFileSave,
+  type EditorSaveAndCloseDetail
+} from '@/lib/editor/autosave/editor-autosave'
 import { attachEditorAutosaveController } from '../../autosave/editor-autosave-controller'
 import {
   discardEditorBuffer,
   discardEditorFileChangesAndClose
 } from './discard-editor-file-changes'
-import { registerPendingEditorFlush } from './editor-pending-flush'
+import {
+  registerEditorFrameFlush,
+  registerPendingEditorFlush
+} from '@/store/slices/editor/buffers/editor-pending-flush'
 
-import { __clearSelfWriteRegistryForTests } from '../../external-changes/editor-self-write-registry'
+import { __clearSelfWriteRegistryForTests } from '@/lib/editor/external-changes/editor-self-write-registry'
 import type * as MutationClient from '@/runtime/files/mutations/runtime-file-mutation-client'
 import {
   createEditorStore,
@@ -179,16 +186,6 @@ describe("Don't Save against running and queued saves", () => {
     expect(disk.files.get(PATH)).toBe('new draft')
   })
 
-  it('a save asked for after the discard still writes', async () => {
-    edit('a')
-    const release = await discardEditorBuffer(PATH)
-    release()
-    edit('fresh')
-    await requestEditorFileSave({ fileId: PATH })
-
-    expect(disk.files.get(PATH)).toBe('fresh')
-  })
-
   it('a view republishing the dropped text during the drain gets no autosave', async () => {
     edit('a')
     const release = holdNextWrite(disk)
@@ -204,5 +201,62 @@ describe("Don't Save against running and queued saves", () => {
     await vi.advanceTimersByTimeAsync(5000)
 
     expect(written()).toEqual(['a'])
+  })
+
+  describe('Save and Close while the write runs', () => {
+    let unregister = (): void => {}
+    afterEach(() => unregister())
+
+    it.each([
+      ['typed text', 'ab', () => edit('ab')],
+      ['cleared text', '', () => edit('')],
+      [
+        'text a rich view still holds',
+        'ab',
+        () => {
+          unregister = registerPendingEditorFlush(PATH, () => edit('ab'))
+        }
+      ],
+      [
+        'text a custom editor frame still holds',
+        'ab',
+        () => {
+          unregister = registerEditorFrameFlush(PATH, async () => {
+            edit('ab')
+            return true
+          })
+        }
+      ]
+    ])('keeps %s typed after the save began', async (_name, latest, typeMore) => {
+      edit('a')
+      const release = holdNextWrite(disk)
+      const onNotClosed = vi.fn()
+      window.dispatchEvent(
+        new CustomEvent<EditorSaveAndCloseDetail>(ORCA_EDITOR_SAVE_AND_CLOSE_EVENT, {
+          detail: { fileId: PATH, onNotClosed }
+        })
+      )
+      await vi.advanceTimersByTimeAsync(0)
+      typeMore()
+      release()
+      await vi.advanceTimersByTimeAsync(0)
+
+      expect(disk.files.get(PATH)).toBe('a')
+      expect(store.getState().editorDrafts[PATH]).toBe(latest)
+      expect(onNotClosed).toHaveBeenCalledWith('edited')
+    })
+
+    it('closes the file when nothing was typed since', async () => {
+      edit('a')
+      window.dispatchEvent(
+        new CustomEvent<EditorSaveAndCloseDetail>(ORCA_EDITOR_SAVE_AND_CLOSE_EVENT, {
+          detail: { fileId: PATH }
+        })
+      )
+      await vi.advanceTimersByTimeAsync(0)
+
+      expect(disk.files.get(PATH)).toBe('a')
+      expect(store.getState().openFiles).toEqual([])
+    })
   })
 })

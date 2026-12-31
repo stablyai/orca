@@ -1,6 +1,6 @@
-import { playableBrowserMediaMimeType } from '../../../../src/shared/file-preview/media-mime-types'
-import { hasPngDimensionsHeader } from '../../../../src/shared/file-preview/raster-image-dimensions'
-import { assertRasterImagePreviewWithinLimits } from '../../../../src/shared/file-preview/raster-image-preview-limits'
+import { playableBrowserMediaMimeType } from '#shared/file-preview/media-mime-types'
+import { hasPngDimensionsHeader } from '#shared/file-preview/raster-image-dimensions'
+import { assertRasterImagePreviewWithinLimits } from '#shared/file-preview/raster-image-preview-limits'
 import type { MobileFilePreviewRpcSender } from '../preview/mobile-file-preview-operations'
 import type { MobileMediaSink, MobileMediaStat } from './mobile-file-media-download'
 import { clientToken } from '../../transport/rpc/rpc-client-token'
@@ -16,7 +16,7 @@ type CachedMediaEntry = {
   evicted: boolean
 }
 
-export type AcquiredCachedMobileMedia = {
+type AcquiredCachedMobileMedia = {
   readonly uri: string
   readonly release: () => void
 }

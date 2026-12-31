@@ -30,8 +30,8 @@ export function projectFleetNextAction(
   // Legacy settled dispatches with no resource/worker have nothing to release; inspect would loop.
   if (
     worker.terminalState === 'released' ||
-    (worker.dispatchStatus === 'completed' &&
-      (!worker.agentTerminalHandle || (isUnsupervisedSettledDispatch(worker) && !worker.resource)))
+    (worker.dispatchStatus === 'completed' && !worker.agentTerminalHandle) ||
+    (isUnsupervisedSettledDispatch(worker) && !worker.resource)
   ) {
     return { kind: 'none', argv: [] }
   }

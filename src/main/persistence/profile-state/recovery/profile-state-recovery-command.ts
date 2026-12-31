@@ -31,12 +31,12 @@ import {
 import { writeVersionedProfileStateExport } from '../legacy-json/profile-state-versioned-export'
 import { readProfileStateDomain } from '../documents/profile-state-domain-reader'
 import { repairProfileStateSections } from './profile-state-section-repair'
-import { isRecord } from '../documents/profile-state-document-validation'
 import { profileHasPendingProjectMove } from '../../../orca-profiles/project-transfer/profile-project-move-record'
 import {
   invalidateHttp1CompatibilityMarker,
   writeHttp1CompatibilityMarker
 } from '../../../startup/network-compatibility/http1-compatibility-marker'
+import { isPlainRecord } from '../../../../shared/validation/plain-record'
 
 export function getProfileStateExports(
   userDataPath: string,
@@ -255,7 +255,7 @@ function syncHttp1CompatibilityMarkerFromDatabase(
   if (settings.kind !== 'unreadable') {
     const enabled =
       settings.kind === 'value' &&
-      isRecord(settings.value) &&
+      isPlainRecord(settings.value) &&
       settings.value.electronHttp1CompatibilityMode === true
     writeHttp1CompatibilityMarker(userDataPath, enabled, result.profileId)
   }
@@ -272,7 +272,7 @@ function syncHttp1CompatibilityMarkerAfterRollback(
   let enabled = false
   try {
     const parsed: unknown = JSON.parse(readFileSync(dataFile, 'utf8'))
-    if (isRecord(parsed) && isRecord(parsed.settings)) {
+    if (isPlainRecord(parsed) && isPlainRecord(parsed.settings)) {
       enabled = parsed.settings.electronHttp1CompatibilityMode === true
     }
   } catch {

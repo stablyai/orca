@@ -1,4 +1,4 @@
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import {
   hostSavesGrantedFiles,
   renewTerminalArtifactGrant
@@ -17,7 +17,8 @@ export async function grantRestoredHostFile(
   target: RuntimeClientTarget,
   worktreeId: string | null | undefined,
   filePath: string,
-  expectedEnvironmentPairingRevision?: number
+  expectedEnvironmentPairingRevision?: number,
+  forSave?: true
 ): Promise<{ grantId: string; readOnly: boolean; byteLength?: number; binary?: true }> {
   if (target.kind !== 'environment' || !worktreeId) {
     throw new Error(getRemoteExternalFileUnavailableMessage())
@@ -26,7 +27,8 @@ export async function grantRestoredHostFile(
     target,
     worktreeId,
     absolutePath: filePath,
-    expectedEnvironmentPairingRevision
+    expectedEnvironmentPairingRevision,
+    forSave
   })
   if (!renewed) {
     throw new Error(getRemoteExternalFileUnavailableMessage())

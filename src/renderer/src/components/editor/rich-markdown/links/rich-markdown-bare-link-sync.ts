@@ -2,10 +2,7 @@ import { combineTransactionSteps, getChangedRanges } from '@tiptap/core'
 import type { Mark, MarkType, Node as ProseMirrorNode } from '@tiptap/pm/model'
 import { Plugin, PluginKey, type Transaction } from '@tiptap/pm/state'
 import { find as findLinks } from 'linkifyjs'
-import {
-  findProseUrlEnd,
-  splitAtProseUrlTerminators
-} from '../../../../../../shared/text/prose-url-boundary'
+import { findProseUrlEnd, splitAtProseUrlTerminators } from '#shared/text/prose-url-boundary'
 
 type BareLinkOptions = {
   type: MarkType
@@ -127,10 +124,11 @@ export function createBareLinkSyncPlugin(options: BareLinkOptions): Plugin {
         const $to = oldDoc.resolve(oldRange.to)
         const searchFrom = $from.parent.isTextblock ? $from.start() : oldRange.from
         const searchTo = $to.parent.isTextblock ? $to.end() : oldRange.to
+        // Text typed after `https://e.com/a.` can still extend the URL.
+        const before = oldDoc.textBetween(searchFrom, oldRange.from, ' ', ' ')
+        const wordFrom = oldRange.from - (before.split(/\s/).at(-1) ?? '').length
         for (const run of linkRuns(oldDoc, searchFrom, searchTo, type)) {
-          // Text typed after `https://e.com/a.` can still extend the URL.
-          const gap = oldDoc.textBetween(run.to, Math.max(run.to, oldRange.from), ' ', ' ')
-          if (/\s/.test(gap) || run.from > oldRange.to || !isBare(run)) {
+          if (run.to < wordFrom || run.from > oldRange.to || !isBare(run)) {
             continue
           }
           staleStoredLink ||= storedLink?.eq(run.mark) === true

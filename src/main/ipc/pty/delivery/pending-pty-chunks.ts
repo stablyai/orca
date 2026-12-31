@@ -1,5 +1,5 @@
 import { PTY_BATCH_FLUSH_CHUNK_CHARS } from './constants'
-import { resolveSynchronizedOutputWindowSplit } from '../../../../shared/terminal/protocol/escape/terminal-synchronized-output-scan'
+import { resolveSynchronizedOutputWindowSplit } from '#shared/terminal/protocol/escape/terminal-synchronized-output-scan'
 import type { PendingPtyData } from './pty-pending-data-drain-contract'
 
 const CHUNK_COMPACT_THRESHOLD = 32

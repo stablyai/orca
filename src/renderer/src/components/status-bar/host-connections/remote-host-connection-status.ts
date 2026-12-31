@@ -1,17 +1,16 @@
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
-import type { SshConnectionStatus } from '../../../../../shared/remote-runtime/ssh/ssh-types'
-import type { RemoteRuntimeSharedConnectionDiagnostics } from '../../../../../shared/remote-runtime/control/remote-runtime-shared-control-types'
-import type { RuntimeHostBlockedReason } from '../../../../../shared/remote-runtime/host-status/runtime-host-status'
-import type { RuntimePairingRepairRoute } from '../../../../../shared/remote-runtime/host-catalog/runtime-environments'
-import type { RuntimeCompatVerdict } from '../../../../../shared/remote-runtime/protocol/protocol-compat'
+import type { SshConnectionStatus } from '#shared/remote-runtime/ssh/ssh-types'
+import type { RemoteRuntimeSharedConnectionDiagnostics } from '#shared/remote-runtime/control/remote-runtime-shared-control-types'
+import type { RuntimeHostBlockedReason } from '#shared/remote-runtime/host-status/runtime-host-status'
+import type { RuntimePairingRepairRoute } from '#shared/remote-runtime/host-catalog/runtime-environments'
+import type { RuntimeCompatVerdict } from '#shared/remote-runtime/protocol/protocol-compat'
 import { describeRuntimeCompatBlock } from '@/runtime/hosts/display/runtime-host-copy'
-import '@/runtime/hosts/connections/runtime-host-connection-state'
 import {
   runtimeStatusForOverall,
   type HostStatus,
   type RuntimeHostConnectionState
-} from '../../../../../shared/remote-runtime/host-status/runtime-host-connection-state'
+} from '#shared/remote-runtime/host-status/runtime-host-connection-state'
 import { isConnectingSshStatus } from '@/ssh/ssh-connection-recoverability'
 
 /** 'blocked' is a host that refused us (revoked pairing or incompatible versions). */
@@ -35,8 +34,6 @@ export type RuntimeHostBlockedCopy = {
   label: string
   summary: string
   explanation: string
-  /** Untranslated protocol detail, shown in the diagnostics box. */
-  detail?: string
 }
 
 /** `repair`: a new access link re-pairs; `open-settings`: the server must be forgotten there first. */
@@ -56,9 +53,10 @@ export function runtimeHostBlockedRecovery(
 
 export function runtimeHostBlockedCopy(
   reason: RuntimeHostBlockedReason,
-  compatibility?: RuntimeCompatVerdict,
-  repairRoute: RuntimePairingRepairRoute = 'access-link',
-  t: Translate = translate
+  compatibility: RuntimeCompatVerdict | undefined,
+  repairRoute: RuntimePairingRepairRoute,
+  t: Translate,
+  host: string
 ): RuntimeHostBlockedCopy {
   if (reason === 'access-revoked') {
     return {
@@ -108,13 +106,13 @@ export function runtimeHostBlockedCopy(
       'auto.components.status.bar.RuntimeHostStatusRow.update_required_summary',
       'Orca versions are not compatible'
     ),
-    explanation: t(
-      'auto.components.status.bar.RuntimeHostStatusRow.update_required_explanation',
-      'Update Orca on this computer or on the server, then connect again.'
-    ),
-    ...(compatibility?.kind === 'blocked'
-      ? { detail: describeRuntimeCompatBlock(compatibility, t) }
-      : {})
+    explanation:
+      compatibility?.kind === 'blocked'
+        ? describeRuntimeCompatBlock(compatibility, t, host)
+        : t(
+            'auto.components.status.bar.RuntimeHostStatusRow.update_required_explanation',
+            'Update Orca on this computer or on the server, then connect again.'
+          )
   }
 }
 

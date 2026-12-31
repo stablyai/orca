@@ -10,19 +10,17 @@ import {
 } from '../../feature-education/feature-education-telemetry'
 import { FEATURE_WALL_SETUP_STEP_IDS } from '../../feature-education/explore/feature-wall-setup-steps'
 
-export const featureEducationSourceSchema = lazyZodSchema(() => z.enum(FEATURE_EDUCATION_SOURCES))
-export const featureEducationContextualTourIdSchema = lazyZodSchema(() =>
+const featureEducationSourceSchema = lazyZodSchema(() => z.enum(FEATURE_EDUCATION_SOURCES))
+const featureEducationContextualTourIdSchema = lazyZodSchema(() =>
   z.enum(FEATURE_EDUCATION_CONTEXTUAL_TOUR_IDS)
 )
-export const setupGuideSourceSchema = lazyZodSchema(() => z.enum(SETUP_GUIDE_SOURCES))
-export const setupGuideCloseOutcomeSchema = lazyZodSchema(() => z.enum(SETUP_GUIDE_CLOSE_OUTCOMES))
-export const setupGuideStepIdSchema = lazyZodSchema(() => z.enum(FEATURE_WALL_SETUP_STEP_IDS))
-export const setupGuideStepIdOrNoneSchema = lazyZodSchema(() =>
+const setupGuideSourceSchema = lazyZodSchema(() => z.enum(SETUP_GUIDE_SOURCES))
+const setupGuideCloseOutcomeSchema = lazyZodSchema(() => z.enum(SETUP_GUIDE_CLOSE_OUTCOMES))
+const setupGuideStepIdSchema = lazyZodSchema(() => z.enum(FEATURE_WALL_SETUP_STEP_IDS))
+const setupGuideStepIdOrNoneSchema = lazyZodSchema(() =>
   z.enum([...FEATURE_WALL_SETUP_STEP_IDS, 'none'] as const)
 )
-export const terminalPaneSplitSourceSchema = lazyZodSchema(() =>
-  z.enum(TERMINAL_PANE_SPLIT_SOURCES)
-)
+const terminalPaneSplitSourceSchema = lazyZodSchema(() => z.enum(TERMINAL_PANE_SPLIT_SOURCES))
 
 export const contextualTourShownSchema = lazyZodSchema(() =>
   z
@@ -40,6 +38,8 @@ export const contextualTourOutcomeSchema = lazyZodSchema(() =>
       tour_id: featureEducationContextualTourIdSchema,
       source: featureEducationSourceSchema,
       outcome: z.enum(CONTEXTUAL_TOUR_OUTCOMES),
+      sidebar_view_interacted: z.boolean().optional(),
+      sidebar_view_start: z.enum(['threads', 'workspaces']).optional(),
       steps_seen: z.number().int().min(0).max(8),
       total_steps: z.number().int().min(1).max(8),
       furthest_step_index: z.number().int().min(1).max(8).optional(),

@@ -7,7 +7,7 @@ import type { WorkspaceLayoutCache } from '@/store/workspace-layout/workspace-la
 import { takeMatchingHeldDragEnds, type HeldDragEnd } from '../intents/layout-owner-pane-intents'
 import { hasPatchKeys } from './workspace-layout-frame-builds'
 
-export type FlushHeldDragEndResult = {
+type FlushHeldDragEndResult = {
   heldDrags: HeldDragEnd[]
   base: AppState
   restoredDrag: Partial<AppState>

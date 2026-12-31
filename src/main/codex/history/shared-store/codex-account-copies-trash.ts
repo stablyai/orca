@@ -1,7 +1,7 @@
 import { randomBytes } from 'node:crypto'
 import { linkSync, lstatSync, mkdirSync, readdirSync, renameSync, unlinkSync } from 'node:fs'
 import { dirname, join, relative } from 'node:path'
-import { errnoCodeOrUnknown } from '../../../../shared/errors/errno-code'
+import { errnoCodeOrUnknown } from '#shared/errors/errno-code'
 import { COPIES_TRASH_DIR } from './codex-account-history-cleanup-manifest'
 import { emptyTally, type CopiesTally } from './codex-account-copies-tally'
 import type { holdThreadLockFolders } from './codex-thread-writer-locks'
@@ -29,7 +29,7 @@ export const busyOnWindows = (error: unknown): boolean =>
   process.platform === 'win32' && ['EBUSY', 'EPERM', 'EACCES'].includes(errnoCodeOrUnknown(error))
 
 /** The home's trash folder, made if asked; null unless it is a real folder inside the home. */
-export function trashFolder(accountHome: string, create: boolean): string | null {
+function trashFolder(accountHome: string, create: boolean): string | null {
   const trash = join(accountHome, COPIES_TRASH_DIR)
   if (create && !lstatOrNull(trash)) {
     mkdirSync(trash, { mode: 0o700 })

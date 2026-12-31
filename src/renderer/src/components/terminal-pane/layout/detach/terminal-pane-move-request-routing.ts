@@ -1,11 +1,11 @@
 import type { AppState } from '@/store/types'
-import type { TerminalLeafMoveResult } from '../../../../../../shared/workspace-layout/terminal-topology/terminal-leaf-move'
-import { requestBackgroundTerminalWorktreeMount } from '../../../terminal/workspace-mounting/background-terminal-worktree-mount'
+import type { TerminalLeafMoveResult } from '#shared/workspace-layout/terminal-topology/terminal-leaf-move'
+import { requestBackgroundTerminalWorktreeMount } from '@/store/terminals/mounting/background-terminal-worktree-mount'
 import { BACKGROUND_WORKTREE_MEASURE_WINDOW_MS } from '../../../terminal/workspace-mounting/background-terminal-worktree-visibility'
 import { holdTerminalPaneMount } from '../split/terminal-pane-split-request-routing'
 
 /** A pane another client moved to a new tab, under the tab id that client drew. */
-export type TerminalPaneMoveToNewTabTarget = {
+type TerminalPaneMoveToNewTabTarget = {
   leafId: string
   targetTabId: string
   targetGroupId?: string

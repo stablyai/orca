@@ -1,5 +1,8 @@
 import type { MobileWebBundleReusableAssets } from '../../transport/web-bundle/mobile-web-bundle-fetch'
-import type { MobileWebBundleAssetRead } from '../../transport/web-bundle/mobile-web-bundle-reply-schemas'
+import {
+  mobileWebBundleAssets,
+  type MobileWebBundleAssetRead
+} from '../../transport/web-bundle/mobile-web-bundle-reply-schemas'
 import { requireStorablePath } from './generation-asset-path'
 import { joinUri } from './generation-cache-uri'
 import { listGenerationHostDirectories } from './generation-host-directories'
@@ -38,12 +41,13 @@ export function reusableAssetsOf(
   const byHash = new Map<string, { directory: string; asset: MobileWebBundleAssetRead }[]>()
   for (const generation of generations) {
     // Aliased paths can have overwritten verified bytes under a different manifest hash.
-    const paths = generation.manifest.assets.map((asset) => asset.path.toLowerCase())
+    const assets = mobileWebBundleAssets(generation.manifest)
+    const paths = assets.map((asset) => asset.path.toLowerCase())
     if (new Set(paths).size !== paths.length) {
       continue
     }
     const seen = new Set<string>()
-    for (const asset of generation.manifest.assets) {
+    for (const asset of assets) {
       const { sha256 } = asset
       if (seen.has(sha256)) {
         continue

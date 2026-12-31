@@ -6,7 +6,7 @@ import {
 import {
   claudeMessageWithoutSyntheticText,
   isClaudeTranscriptErrorRow
-} from '../../../shared/agent-hook-listener/providers/claude/transcripts/claude-synthetic-message'
+} from '#shared/agent-hook-listener/providers/claude/transcripts/claude-synthetic-message'
 
 export { isClaudeTranscriptErrorRow }
 

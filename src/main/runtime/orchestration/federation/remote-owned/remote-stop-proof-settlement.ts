@@ -1,9 +1,9 @@
 import { z } from 'zod'
-import { lazyZodSchema } from '../../../../../shared/schema/lazy-zod-schema'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import {
   HelperStopOutcome,
   isHelperStopDone
-} from '../../../../../shared/orchestration/workers/orchestration-worker-stop-receipt'
+} from '#shared/orchestration/workers/orchestration-worker-stop-receipt'
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import { runLifecycleWriteTransaction } from '../../db/lifecycle-write-transaction-runner'
 import { reconcileTaskAfterDispatchInterruption } from '../../db/dispatch-context/task-dispatch-reconciliation'
@@ -152,7 +152,7 @@ export function recordStopProofSettlement(
         outcome.interrupted &&
         !current.task_settled_here &&
         currentRemoteAttempt(db, current.task_id)?.dispatch_id === record.dispatch_id &&
-        db.getTask(current.task_id)?.status === 'dispatched'
+        db.tasks.getTask(current.task_id)?.status === 'dispatched'
       ) {
         reconcileTaskAfterDispatchInterruption(db, current.task_id, record.dispatch_id)
       }

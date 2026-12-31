@@ -2,19 +2,20 @@ import {
   MAIN_WINDOW_KEY,
   workspaceIdentityOf,
   type WorkspaceIdentity
-} from '../../../shared/window-ownership/window-claims'
+} from '#shared/window-ownership/window-claims'
 import {
   OWNERSHIP_LAUNCH_AGENT_CHANNEL,
   type OwnershipAgentLaunchAck,
   type OwnershipAgentLaunchFailureCode,
   type OwnershipAgentLaunchRequest,
   type OwnershipAgentLaunchResult
-} from '../../../shared/window-ownership/window-ownership-contracts'
+} from '#shared/window-ownership/window-ownership-contracts'
+import { errorMessage } from '#shared/errors/error-message'
 
-export const DEFAULT_LAUNCH_READY_TIMEOUT_MS = 10_000
-export const DEFAULT_LAUNCH_DELIVERY_TIMEOUT_MS = 15_000
-export const DEFAULT_LAUNCH_MAX_ATTEMPTS = 4
-export const MAX_SETTLED_LAUNCH_REQUESTS = 512
+const DEFAULT_LAUNCH_READY_TIMEOUT_MS = 10_000
+const DEFAULT_LAUNCH_DELIVERY_TIMEOUT_MS = 15_000
+const DEFAULT_LAUNCH_MAX_ATTEMPTS = 4
+const MAX_SETTLED_LAUNCH_REQUESTS = 512
 
 export type WorkspaceAgentLaunchTargetWindow = {
   readonly webContentsId: number
@@ -23,7 +24,7 @@ export type WorkspaceAgentLaunchTargetWindow = {
   readonly onceGone: (listener: () => void) => () => void
 }
 
-export type WorkspaceAgentLaunchRouterDeps = {
+type WorkspaceAgentLaunchRouterDeps = {
   readonly ownerOf: (ws: WorkspaceIdentity) => string
   readonly isWindowClosing: (windowKey: string) => boolean
   readonly waitForOwnershipSettled: () => Promise<void>
@@ -46,7 +47,7 @@ type PendingAck = {
   readonly settle: (outcome: DeliveryAttemptOutcome) => void
 }
 
-export type WorkspaceAgentLaunchRouter = {
+type WorkspaceAgentLaunchRouter = {
   dispatch(request: OwnershipAgentLaunchRequest): Promise<OwnershipAgentLaunchResult>
   handleRendererReply(senderWebContentsId: number, ack: OwnershipAgentLaunchAck): void
   dispose(): void
@@ -157,7 +158,7 @@ export function createWorkspaceAgentLaunchRouter(
           }
         } catch (error) {
           lastCode = 'owner_unavailable'
-          lastMessage = error instanceof Error ? error.message : String(error)
+          lastMessage = errorMessage(error)
           return { ok: false, code: lastCode, windowKey: ownerKey, message: lastMessage }
         }
       }

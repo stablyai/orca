@@ -43,7 +43,7 @@ export type ComputerRegisterRequest = {
   unavailable?: ComputerRefusal
 }
 
-export const PendingComputerOpenSchema = lazyZodSchema(() =>
+const PendingComputerOpenSchema = lazyZodSchema(() =>
   z.object({
     requestId: Id,
     accountId: z.string().min(1).max(128),
@@ -89,24 +89,39 @@ const ListedComputerSchema = lazyZodSchema(() =>
     publicKey: PublicKey,
     unavailable: Reason.optional(),
     online: z.boolean(),
-    lastActiveAt: Time
+    // Unreadable, it must not cost the row.
+    lastActiveAt: Time.optional().catch(undefined)
   })
 )
 
-/** GET `${computers}`, by a phone. Rows that are all unreadable are refused, never read as none. */
+export type ListedComputer = z.infer<typeof ListedComputerSchema>
+
+const KeyedRowSchema = lazyZodSchema(() => z.object({ publicKey: PublicKey }))
+
+/**
+ * GET `${computers}`, by a phone. `unreadableKeys` are on the account though the rest of their row can't
+ * be read; `complete` is false when not even the key can, as then one more computer is on it.
+ */
 export const ComputersSchema = lazyZodSchema(() =>
-  z.object({
-    v: z.literal(1),
-    serverNow: Time,
-    computers: z
-      .array(z.unknown())
-      .max(MAX_COMPUTERS)
-      .refine(
-        (rows) => !rows.length || rows.some((row) => ListedComputerSchema.safeParse(row).success)
-      )
-      .transform((rows) => rows.flatMap((row) => ListedComputerSchema.safeParse(row).data ?? []))
-  })
+  z
+    .object({
+      v: z.literal(1),
+      serverNow: Time,
+      computers: z.array(z.unknown()).max(MAX_COMPUTERS)
+    })
+    .transform(({ serverNow, computers: rows }) => {
+      const computers = rows.flatMap((row) => ListedComputerSchema.safeParse(row).data ?? [])
+      const keys = rows.flatMap((row) => KeyedRowSchema.safeParse(row).data?.publicKey ?? [])
+      const readable = new Set(computers.map((one) => one.publicKey))
+      return {
+        serverNow,
+        computers,
+        unreadableKeys: keys.filter((key) => !readable.has(key)),
+        complete: keys.length === rows.length
+      }
+    })
 )
+export type ComputersAnswer = z.infer<typeof ComputersSchema>
 
 /** POST `${computers}/<computer id>/open`, by a phone. */
 export type ComputerOpenAsk = { v: 1; sealKey: string; phonePass?: string; deviceName?: string }

@@ -2,10 +2,10 @@
 // profile, so publishing never rewrites the bot record.
 import { readFile } from 'node:fs/promises'
 import { z } from 'zod'
-import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
-import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
+import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import { writeFileAtomically } from '../../filesystem/atomic-file-publication'
-import { BotSharePicksSchema, type BotSharePicks } from '../../../shared/bots/bot-share-picks'
+import { BotSharePicksSchema, type BotSharePicks } from '#shared/bots/sharing/bot-share-picks'
 
 const FileSchema = lazyZodSchema(() =>
   z.object({

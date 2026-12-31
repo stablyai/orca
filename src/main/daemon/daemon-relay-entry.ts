@@ -1,8 +1,4 @@
-import {
-  claimHostMallocTunables,
-  dropInheritedOrcaIdentityEnv,
-  withHostProcessBootstrap
-} from '../ipc/pty/host-env/host-process-bootstrap'
+import { bootstrapHostProcess } from '../pty/host-env/host-process-bootstrap'
 import { leaseAppImageGenerationForCurrentProcess } from '../cli/appimage/appimage-generation-lease'
 import { readCurrentProcessMacSystemResolverHealth } from '../network/macos-system-resolver-health'
 import { probeMacosLoginSessionAlive } from '../providers/shell-launch/macos/tcc-login-shell'
@@ -26,6 +22,7 @@ import { MacosLoginSessionDeathWatch } from './process-scopes/macos-login-sessio
 import { PROTOCOL_VERSION } from './protocol/daemon-protocol-version'
 import { uncaughtExceptionLogDetails } from './pty-subprocess/daemon-native-pty-exception'
 import { DaemonRelayServer } from './server/daemon-relay-server'
+import { errorMessage } from '#shared/errors/error-message'
 
 function canHostProviderSpawn(): boolean {
   if (
@@ -39,10 +36,7 @@ function canHostProviderSpawn(): boolean {
 }
 
 export async function runRelayDaemonEntry(argv = process.argv.slice(2)): Promise<void> {
-  withHostProcessBootstrap('daemon-relay-entry', (host) => {
-    claimHostMallocTunables(host)
-    dropInheritedOrcaIdentityEnv(host)
-  })
+  bootstrapHostProcess('daemon-relay-entry')
   process.stderr.on('error', () => {})
   setDaemonProcessName()
 
@@ -70,6 +64,17 @@ export async function runRelayDaemonEntry(argv = process.argv.slice(2)): Promise
   process.once('exit', () => daemonLog.close())
 
   const daemonScope = ownFreshDaemonScope(freshDaemonScope === true, launchNonce)
+  if (daemonScope) {
+    const [
+      { initializeTerminalScopes, wrapProviderOwnerInTerminalScope },
+      { installProviderOwnerScope }
+    ] = await Promise.all([
+      import('./process-scopes/terminal-scopes-runtime'),
+      import('../provider-process/provider-process-spawn')
+    ])
+    initializeTerminalScopes(daemonScope, (event, details) => daemonLog.log(event, details))
+    installProviderOwnerScope(wrapProviderOwnerInTerminalScope)
+  }
   startDaemonScopeDeathWatch({
     daemonScope,
     log: (event, details) => daemonLog.log(event, details)
@@ -106,11 +111,10 @@ export async function runRelayDaemonEntry(argv = process.argv.slice(2)): Promise
       }
     } catch (error) {
       daemonLog.log('shutdown-error', {
-        message: error instanceof Error ? error.message : String(error)
+        message: errorMessage(error)
       })
     } finally {
-      shutdownDeadline.cancel()
-      process.exit(0)
+      shutdownDeadline.finish()
     }
   }
 
@@ -158,20 +162,19 @@ export async function runRelayDaemonEntry(argv = process.argv.slice(2)): Promise
     log: daemonLog,
     ...(deathWatch ? { onAuthenticatedClientPair: () => deathWatch.notifyClientActivity() } : {}),
     onIdleShutdown: () => {
-      shutdownDeadline.cancel()
       deathWatch?.stop()
       shuttingDown = true
       daemonLog.log('shutdown', { reason: 'idle' })
-      process.exit(0)
+      shutdownDeadline.finish()
     },
     onRpcShutdown: () => {
-      shutdownDeadline.cancel()
-      process.exit(0)
+      shutdownDeadline.finish()
     },
     onShutdownRequested: beginShutdown
   })
 
   await server.start()
+  shutdownDeadline.exitIfStarted()
   deathWatch?.start()
 
   reportDaemonReady(readyIdentity, daemonLog)

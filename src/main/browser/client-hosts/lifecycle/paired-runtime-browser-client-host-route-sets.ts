@@ -1,6 +1,8 @@
-import type { BrowserClientHostLeaseAuthority } from '../../../../shared/browser/client-hosting/browser-client-host-protocol'
+import type { BrowserClientHostLeaseAuthority } from '#shared/browser/client-hosting/browser-client-host-protocol'
 import type { BrowserClientPageNetworkRoute } from '../../network/client-routes/browser-client-page-network-route'
 import { sameBrowserClientHostLeaseAuthority } from '../commands/browser-client-host-command-authority'
+import { sharedPromiseSettlementWaiters } from '#shared/concurrency/promise-settlement-waiters'
+import { toError } from '#shared/errors/to-error'
 
 export type ComposedBrowserClientNetworkRoutes = {
   retain(key: string, signal: AbortSignal): Promise<BrowserClientPageNetworkRoute>
@@ -76,7 +78,7 @@ export class PairedRuntimeBrowserClientHostRouteSets<Start> {
           recovery.resolve()
         }
       })
-      .catch((error) => this.failRecovery(recovery, generation, asError(error)))
+      .catch((error) => this.failRecovery(recovery, generation, toError(error)))
   }
 
   waitForRecovery(signal: AbortSignal): Promise<void> {
@@ -94,7 +96,7 @@ export class PairedRuntimeBrowserClientHostRouteSets<Start> {
     const retiring = current.routes.retire(error)
     void retiring.then(
       () => this.retired.delete(current.routes),
-      (retirementError) => this.options.onCleanupError(asError(retirementError))
+      (retirementError) => this.options.onCleanupError(toError(retirementError))
     )
   }
 
@@ -102,7 +104,7 @@ export class PairedRuntimeBrowserClientHostRouteSets<Start> {
     try {
       this.current?.routes.suspend(error)
     } catch (routeError) {
-      this.options.onCleanupError(asError(routeError))
+      this.options.onCleanupError(toError(routeError))
     }
   }
 
@@ -168,25 +170,9 @@ function createRouteRecoveryGate(): {
 }
 
 function waitForRouteRecovery(recovery: Promise<void>, signal: AbortSignal): Promise<void> {
-  if (signal.aborted) {
-    return Promise.reject(new Error('browser_client_host_command_aborted'))
-  }
-  return new Promise((resolve, reject) => {
-    const abort = (): void => reject(new Error('browser_client_host_command_aborted'))
-    signal.addEventListener('abort', abort, { once: true })
-    void recovery.then(
-      () => {
-        signal.removeEventListener('abort', abort)
-        resolve()
-      },
-      (error) => {
-        signal.removeEventListener('abort', abort)
-        reject(error)
-      }
-    )
+  return sharedPromiseSettlementWaiters(recovery).wait({
+    signal,
+    deferSettled: true,
+    createAbortError: () => new Error('browser_client_host_command_aborted')
   })
-}
-
-function asError(error: unknown): Error {
-  return error instanceof Error ? error : new Error(String(error))
 }

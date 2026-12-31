@@ -1,5 +1,5 @@
-import { PrioritySemaphore } from '../../../shared/concurrency/priority-semaphore'
-import type { SshTarget } from '../../../shared/remote-runtime/ssh/ssh-types'
+import { PrioritySemaphore } from '#shared/concurrency/priority-semaphore'
+import type { SshTarget } from '#shared/remote-runtime/ssh/ssh-types'
 import type { SshResolvedConfig } from '../config/ssh-g-config-resolution'
 import {
   listDefaultIdentityFilePaths,

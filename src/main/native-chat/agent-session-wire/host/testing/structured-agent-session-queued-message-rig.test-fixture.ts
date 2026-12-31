@@ -1,20 +1,22 @@
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { setTimeout as delay } from 'node:timers/promises'
 import { expect } from 'vitest'
-import { activeProviderContext } from '../../../../../shared/agent-session/conversation-context/agent-session-provider-context'
-import { agentSessionFailureFact } from '../../../../../shared/agent-session/failures/agent-session-failure'
-import { agentSessionFailureWords } from '../../../../../shared/agent-session/failures/agent-session-failure-words'
-import { computeAgentSessionPayloadFingerprint } from '../../../../../shared/agent-session/lifecycle/operations/agent-session-mutation-envelope'
-import type { AgentJournalSubmission } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
-import type { AgentSessionQueuePause } from '../../../../../shared/agent-session/requests/agent-session-queued-message-wire'
-import type { AgentSessionExecutionLocation } from '../../../../../shared/agent-session/lifecycle/agent-session-record'
-import { agentSessionMessagePayload } from '../../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
+import { activeProviderContext } from '#shared/agent-session/conversation-context/agent-session-provider-context'
+import { agentSessionFailureFact } from '#shared/agent-session/failures/agent-session-failure'
+import { AgentSessionRefusalError } from '#shared/agent-session/failures/agent-session-wire-refusals'
+import { agentSessionFailureWords } from '#shared/agent-session/failures/agent-session-failure-words'
+import { computeAgentSessionPayloadFingerprint } from '#shared/agent-session/lifecycle/operations/agent-session-mutation-envelope'
+import type { AgentJournalSubmission } from '#shared/agent-session/journal/agent-session-journal-types'
+import type { AgentSessionQueuePause } from '#shared/agent-session/requests/agent-session-queued-message-wire'
+import type { AgentSessionExecutionLocation } from '#shared/agent-session/lifecycle/agent-session-record'
+import { agentSessionMessagePayload } from '#shared/agent-session/requests/structured-agent-session-send-mutation'
 import {
   openTestAgentSessionRecordStore,
   openTestAgentSessionDatabase
 } from '../../../../runtime/agent-session/records/agent-session-record-store-test-harness'
-import { AgentSessionRecoveryCapsule } from '../../../../runtime/agent-session/records/agent-session-recovery-capsule'
+import { AgentSessionRecoveryCapsule } from '../../../../runtime/agent-session/records/recovery/agent-session-recovery-capsule'
 import { StructuredAgentSessionHost } from '../structured-agent-session-host'
 
 import type { StructuredAgentSessionHostDeps } from '../structured-agent-session-host-types'
@@ -69,10 +71,11 @@ export async function createQueuedMessageTestRig(
     options,
     () => host
   )
-  const journalDatabase = await openTestAgentSessionDatabase(root)
+  let journalDatabase = await openTestAgentSessionDatabase(root)
   const makeHost = () =>
     new StructuredAgentSessionHost({
       agents: claudeAndCodexDeclared(),
+      checkpointFolder: (_location, folder) => folder,
       logger: createStructuredAgentSessionLogger(),
       store,
       adapter: provider.adapter,
@@ -149,7 +152,9 @@ export async function createQueuedMessageTestRig(
   }
 
   function stop(clientOperationId = hostTestOperationId(), caller = QUEUED_RIG_CALLER) {
-    return host.cancel(caller, { envelope: envelope({}, 'agentSession.cancel', clientOperationId) })
+    return host.mutations.cancel(caller, {
+      envelope: envelope({}, 'agentSession.cancel', clientOperationId)
+    })
   }
 
   function sendNow(
@@ -157,7 +162,7 @@ export async function createQueuedMessageTestRig(
     clientOperationId = hostTestOperationId(),
     sessionId = SESSION
   ) {
-    return host.queuedMessageSend(QUEUED_RIG_CALLER, {
+    return host.queued.queuedMessageSend(QUEUED_RIG_CALLER, {
       envelope: envelope(
         { messageId },
         'agentSession.queuedMessageSend',
@@ -169,22 +174,37 @@ export async function createQueuedMessageTestRig(
   }
 
   function deleteQueued(messageId: string, clientOperationId = hostTestOperationId()) {
-    return host.queuedMessageDelete(QUEUED_RIG_CALLER, {
-      envelope: envelope({ messageId }, 'agentSession.queuedMessageDelete', clientOperationId),
-      messageId
-    })
+    const sent = envelope({ messageId }, 'agentSession.queuedMessageDelete', clientOperationId)
+    return host.queued.queuedMessageDelete(QUEUED_RIG_CALLER, { envelope: sent, messageId })
   }
 
   /** The open session's journal, which a case seeds rows into as the provider would. */
   const journal = (id = SESSION) => host.collaboratorsForTests().sessions.get(id)!.journal
 
+  /** Reads again, as a client does, when live work kept moving during the read. */
+  async function readTail(sessionId: string) {
+    for (let attempt = 0; ; attempt += 1) {
+      try {
+        return await host.history({ sessionId, direction: 'tail' })
+      } catch (error) {
+        const moving =
+          error instanceof AgentSessionRefusalError &&
+          error.refusal.code === 'agent_session_journal_unreadable'
+        if (!moving || attempt === 100) {
+          throw error
+        }
+        await delay(10)
+      }
+    }
+  }
+
   async function submission(id: string, sessionId = SESSION) {
-    await host.history({ sessionId, direction: 'tail' })
+    await readTail(sessionId)
     return journal(sessionId).reads.submission(id)
   }
 
   async function handoff(draftId: string): Promise<AgentJournalSubmission | undefined> {
-    await host.history({ sessionId: SESSION, direction: 'tail' })
+    await readTail(SESSION)
     return (await journal().reads.input({ kind: 'linked-to', messageId: draftId })).submissions.at(
       -1
     )
@@ -202,7 +222,7 @@ export async function createQueuedMessageTestRig(
   async function drafts(
     sessionId = SESSION
   ): Promise<{ messageId: string; state: string; paused?: true }[]> {
-    const page = await host.history({ sessionId, direction: 'tail' })
+    const page = await readTail(sessionId)
     if (!page.ok) {
       throw new Error('history refused')
     }
@@ -228,7 +248,7 @@ export async function createQueuedMessageTestRig(
   }
 
   async function settleAccepted(id: string, itemId: string): Promise<void> {
-    await host.settleLateDispatch({
+    await host.mutations.settleLateDispatch({
       sessionId: SESSION,
       clientMessageId: id,
       providerIdentity: {
@@ -242,7 +262,7 @@ export async function createQueuedMessageTestRig(
 
   async function settleRejected(id: string, providerText: string): Promise<void> {
     const detail = { text: providerText, audience: 'person' as const }
-    await host.settleLateDispatch({
+    await host.mutations.settleLateDispatch({
       sessionId: SESSION,
       clientMessageId: id,
       state: 'rejected',
@@ -257,21 +277,20 @@ export async function createQueuedMessageTestRig(
     host = makeHost()
   }
 
-  /** A crash loses process-local lease authority as well as cached conversation state. */
+  /** A crash also closes the database, so the dead host's unfinished work can't write under the next. */
   async function crashRestartHostFromDisk(): Promise<void> {
     await host.collaboratorsForTests().runtimeState.stopLeaseRenewal()
-    await store.renewLeases([])
+    await closeTestJournalHostDatabase(root)
+    journalDatabase = await openTestAgentSessionDatabase(root)
     store = await openTestAgentSessionRecordStore(root, options)
     crashRestartHostProcess()
   }
 
-  async function quitRestartHostProcess(): Promise<void> {
-    await host.flushAllStreamedEvents()
-    crashRestartHostProcess()
-  }
+  const quitRestartHostProcess = (): Promise<void> =>
+    host.flushAllStreamedEvents().then(crashRestartHostProcess)
 
   async function queuePause(sessionId = SESSION): Promise<AgentSessionQueuePause | null> {
-    const page = await host.history({ sessionId, direction: 'tail' })
+    const page = await readTail(sessionId)
     if (!page.ok) {
       throw new Error('history refused')
     }
@@ -279,7 +298,7 @@ export async function createQueuedMessageTestRig(
   }
 
   function resume(clientOperationId = hostTestOperationId()) {
-    return host.queuedMessagesResume(QUEUED_RIG_CALLER, {
+    return host.queued.queuedMessagesResume(QUEUED_RIG_CALLER, {
       envelope: envelope({}, 'agentSession.queuedMessagesResume', clientOperationId)
     })
   }

@@ -3,8 +3,8 @@ import React, { useId } from 'react'
 import { Trans } from 'react-i18next'
 import { i18n } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
-import type { Bot } from '../../../../../shared/bot-types'
-import { BotAvatar } from '../BotAvatar'
+import type { Bot } from '#shared/bot-types'
+import { BotAvatar } from '../avatars/BotAvatar'
 import { SlackPersonPlaceholder } from './SlackPersonPlaceholder'
 
 // Slack's mention highlight: its own blue, so the @name reads as a Slack mention in either theme.

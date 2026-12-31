@@ -12,6 +12,7 @@ import {
 import { Input } from '../../ui/input'
 import { Label } from '../../ui/label'
 import { useTranslate } from '@/i18n/use-translate'
+import { preventOutsideDismissWhenDirty } from '@/lib/overlay-interaction/outside-dismiss-guard'
 
 type OpenAiTranscriptionKeyDialogProps = {
   open: boolean
@@ -37,6 +38,7 @@ export function OpenAiTranscriptionKeyDialog({
   const t = useTranslate()
   const [attempted, setAttempted] = useSubmitAttempt(open)
   const keyError = useFieldError(attempted && !apiKeyDraft.trim())
+  const guardOutsideDismiss = preventOutsideDismissWhenDirty(() => apiKeyDraft !== '')
   const save = (): void => {
     setAttempted(true)
     if (!pending && apiKeyDraft.trim()) {
@@ -45,7 +47,10 @@ export function OpenAiTranscriptionKeyDialog({
   }
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent>
+      <DialogContent
+        onPointerDownOutside={guardOutsideDismiss}
+        onInteractOutside={guardOutsideDismiss}
+      >
         <DialogHeader>
           <DialogTitle>
             {t(
@@ -88,7 +93,7 @@ export function OpenAiTranscriptionKeyDialog({
           {keyError.hint}
         </div>
         <p className="flex items-center gap-1.5 text-[11px] text-muted-foreground/70">
-          <Lock className="size-3 shrink-0" />
+          <Lock className="size-3 shrink-0 text-muted-foreground opacity-70 forced-colors:opacity-100" />
           {t(
             'auto.components.settings.OpenAiTranscriptionKeyDialog.d246b2bdb3',
             'Local runtime keys are stored in ~/.orca using Electron encrypted storage when available.'

@@ -1,11 +1,7 @@
 import { useCallback, useRef, type Dispatch, type SetStateAction } from 'react'
 import { translate } from '../../../i18n/mobile-i18n'
-import type {
-  DiffComment,
-  MobileDiffReviewState
-} from '../../../../../src/shared/file-review/diff-comment-types'
+import type { DiffComment, MobileDiffReviewState } from '#shared/file-review/diff-comment-types'
 import { triggerError } from '../../../platform/haptics/haptics'
-import type { ConnectionState } from '../../../transport/connection/connection-state'
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
 import { persistMobileDiffReview, type ViewedWrite } from './mobile-review-notes-operations'
 import { droppedAddedMobileDiffComment, normalizeMobileDiffComments } from './mobile-diff-comments'
@@ -18,10 +14,10 @@ import {
   reviewDescriptorFromItem,
   type ReviewScreenState
 } from '../diff-state/mobile-diff-review-screen-model'
+import { lostWriteText, offlineRefusal } from '../../../query/offline-refusal'
 
 type ReviewSaveInput = {
   client: RpcClient | null
-  connState: ConnectionState
   worktreeId: string
   screenState: ReviewScreenState
   queue: readonly MobileDiffReviewQueueItem[]
@@ -31,8 +27,7 @@ type ReviewSaveInput = {
 
 /** Optimistic note and Viewed saves that settle to the host's merged reply or roll back. */
 export function useMobileDiffReviewSave(input: ReviewSaveInput) {
-  const { client, connState, worktreeId, screenState, queue, setScreenState, setActionError } =
-    input
+  const { client, worktreeId, screenState, queue, setScreenState, setActionError } = input
 
   const updateReadyState = useCallback(
     (updater: (state: Extract<ReviewScreenState, { kind: 'ready' }>) => ReviewScreenState) => {
@@ -59,8 +54,8 @@ export function useMobileDiffReviewSave(input: ReviewSaveInput) {
       }))
       try {
         const base = previous.kind === 'ready' ? previous.comments : comments
-        if (!client || connState !== 'connected') {
-          throw new Error(translate('common.waitingForHost', 'Waiting for host…'))
+        if (client?.getState() !== 'connected') {
+          throw new Error(offlineRefusal())
         }
         const saved = await persistMobileDiffReview(client, worktreeId, comments, base, viewed)
         if (saved === undefined) {
@@ -85,10 +80,14 @@ export function useMobileDiffReviewSave(input: ReviewSaveInput) {
                 queue.flatMap((item) => reviewDescriptorFromItem(item) ?? []),
                 Date.now()
               )
-        // Apply the host's merged values only while what this save sent is still on screen.
+        // Apply the host's merged values only while what this save sent is still on screen; the newest
+        // save's notes also replace a list that a rebuild read before it.
         updateReadyState((state) => ({
           ...state,
-          comments: state.comments === comments ? savedComments : state.comments,
+          comments:
+            seq === saveSeqRef.current || state.comments === comments
+              ? savedComments
+              : state.comments,
           reviewState:
             hostReviewState && state.reviewState === sentReviewState
               ? hostReviewState
@@ -110,14 +109,18 @@ export function useMobileDiffReviewSave(input: ReviewSaveInput) {
         }
         triggerError()
         setActionError(
-          err instanceof Error
-            ? err.message
-            : translate('session.useDiffReviewCommentActions.saveFailed', 'Failed to save review')
+          lostWriteText(err) ??
+            (err instanceof Error
+              ? err.message
+              : translate(
+                  'session.useDiffReviewCommentActions.saveFailed',
+                  'Failed to save review'
+                ))
         )
         throw err
       }
     },
-    [client, connState, queue, screenState, setActionError, updateReadyState, worktreeId]
+    [client, queue, screenState, setActionError, updateReadyState, worktreeId]
   )
 
   const saveReviewNotes = useCallback(

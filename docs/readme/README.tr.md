@@ -12,10 +12,10 @@
 </p>
 
 <p align="center">
-  <sub><a href="../../README.md">English</a> · <a href="README.zh-CN.md">中文</a> · <a href="README.ja.md">日本語</a> · <a href="README.ko.md">한국어</a> · <a href="README.es.md">Español</a> · <a href="README.fr.md">Français</a> · <a href="README.pt.md">Português</a> · <a href="README.ru.md">Русский</a></sub>
+  <sub><a href="../../README.md">English</a> · <a href="README.zh-CN.md">中文</a> · <a href="README.ja.md">日本語</a> · <a href="README.ko.md">한국어</a> · <a href="README.es.md">Español</a> · <a href="README.fr.md">Français</a> · <a href="README.pt.md">Português</a> · <a href="README.ru.md">Русский</a> · <a href="README.uk.md">Українська</a></sub>
 </p>
 
-<h2 align="center">Ajan IDE'nizin içinde botlar.</h2>
+<h2 align="center">ADE'nizin içinde botlar</h2>
 
 <p align="center">
   Açık kaynak. Her şey sizin: kendi Claude Code veya Codex'iniz, yerel ya da uzak makineleriniz, araçlarınız. Slack'ten ya da telefonunuzdan isteyin. Size ihtiyaç duyduğunda bir sekme uzağınızda.
@@ -47,15 +47,85 @@ Slack, Linear veya GitHub'da bir bottan bir hatayı düzeltmesini isteyin; dönd
 <tr>
 <td width="50%" valign="middle">
 
-### Mobil Yardımcı
+### Sohbet ya da Terminal
 
-Ajanlarınızı telefonunuzdan izleyin ve yönlendirin - bir ajan işini bitirdiğinde bildirim alın, nerede olursanız olun takip talimatı gönderin.
+Herhangi bir ajanı sohbet arayüzünde ya da doğrudan terminalde CLI olarak çalıştırın ve bağlamı kaybetmeden konuşmayı ikisi arasında taşıyın.
+
+[Dokümanlar →](https://orca.dev/docs/agents/native-chat)
+
+</td>
+<td width="50%">
+  <a href="https://orca.dev/docs/agents/native-chat"><picture><source srcset="../assets/readme-features/chat-or-terminal.webp" type="image/webp"><img src="../assets/readme-features/chat-or-terminal.poster.jpg" alt="Aynı ajan konuşması, sohbet arayüzünde ve terminalde yan yana" width="100%" /></picture></a>
+</td>
+</tr>
+<tr>
+<td width="50%" valign="middle">
+
+### Ajanları Orkestre Edin
+
+Büyük bir görevi tek bir ajana verin. Ajan işi parçalara ayırır, her çalışan ajanı kendi çalışma alanında başlatır ve sonuçlarını size iletir.
+
+[Dokümanlar →](https://orca.dev/docs/cli/orchestration)
+
+</td>
+<td width="50%">
+  <a href="https://orca.dev/docs/cli/orchestration"><picture><source srcset="../assets/readme-features/orchestration.webp" type="image/webp"><img src="../assets/readme-features/orchestration.poster.jpg" alt="Bir koordinatör ajanın görevi iki çalışan ajan arasında bölüştürmesi ve sonuçlarını aktarması" width="100%" /></picture></a>
+</td>
+</tr>
+<tr>
+<td width="50%" valign="middle">
+
+### Her Yerde Çalıştırın
+
+Bir Uzak Orca Sunucusu ile eşleştirme yapın, dilediğiniz SSH ana makinesinde çalışın veya bir worktree için bulutta ayrı bir sanal makine kullanın. Dizüstü bilgisayarınız uykuya geçtiğinde de ajanlarınız çalışmaya devam eder.
+
+[Dokümanlar →](https://orca.dev/docs/ways-to-run)
+
+</td>
+<td width="50%">
+  <a href="https://orca.dev/docs/ways-to-run"><picture><source srcset="../assets/readme-features/remote.webp" type="image/webp"><img src="../assets/readme-features/remote.poster.jpg" alt="Yeni bir worktree'nin hangi makinede çalışacağını seçme: bu bilgisayar, bir SSH ana makinesi ya da çalışma alanına özel bir ortam" width="100%" /></picture></a>
+</td>
+</tr>
+<tr>
+<td width="50%" valign="middle">
+
+### Mobil Uygulama
+
+Orca'yı mobil uygulamayla eşleştirin; bir ajan size ihtiyaç duyduğunda bildirim alın, sohbette yanıt verin ve masanızdan uzaktayken herhangi bir makinenizdeki işi sürdürün.
 
 [iOS App Store](https://apps.apple.com/us/app/orca-ide/id6766130217) · [Google Play](https://play.google.com/store/apps/details?id=dev.orca.app) · [Android APK](https://orca.dev/download/android) · [Dokümanlar →](https://orca.dev/docs/mobile)
 
 </td>
 <td width="50%">
-  <a href="https://orca.dev/docs/mobile"><picture><source srcset="../assets/feature-wall/mobile-companion-app-showcase.gif" type="image/gif"><img src="../assets/feature-wall/mobile-companion-app-showcase.jpg" alt="Mobil yardımcı uygulamayla birlikte Orca masaüstü" width="100%" /></picture></a>
+  <a href="https://orca.dev/docs/mobile"><picture><source srcset="../assets/readme-features/mobile-companion.webp" type="image/webp"><img src="../assets/readme-features/mobile-companion.poster.jpg" alt="Orca mobil uygulamasına Claude'un yanıt beklediğine dair bir bildirim geliyor. Kullanıcı oturumu açıp yanıt verince ajan PR'ı açıyor." width="100%" /></picture></a>
+</td>
+</tr>
+<tr>
+<td width="50%" valign="middle">
+
+### Yapay Zekâ Çıktısını İnceleyin
+
+Diff'leri inceleyin, notlarınızı doğrudan değişen satırlara ekleyin ve ajana bu satırlara odaklanan geri bildirim gönderin.
+
+[Dokümanlar →](https://orca.dev/docs/review/annotate-ai-diff)
+
+</td>
+<td width="50%">
+  <a href="https://orca.dev/docs/review/annotate-ai-diff"><picture><source srcset="../assets/readme-features/annotate-ai-diffs.webp" type="image/webp"><img src="../assets/readme-features/annotate-ai-diffs.poster.jpg" alt="Diff'te değişen bir satıra bırakılan notun ajana gönderilmesi" width="100%" /></picture></a>
+</td>
+</tr>
+<tr>
+<td width="50%" valign="middle">
+
+### Git Entegrasyonu
+
+Diff'e dayanarak commit mesajları ve PR'lar için taslak hazırlayın. Ardından başarısız kontrolleri veya PR inceleme yorumlarını, ilgili sorunları gidermesi için bir ajana gönderin.
+
+[Dokümanlar →](https://orca.dev/docs/review/commit-push)
+
+</td>
+<td width="50%">
+  <a href="https://orca.dev/docs/review/commit-push"><picture><source srcset="../assets/readme-features/git-integration.webp" type="image/webp"><img src="../assets/readme-features/git-integration.poster.jpg" alt="Commit ve PR taslakları hazırlayıp bir inceleme yorumunu ajana gönderme" width="100%" /></picture></a>
 </td>
 </tr>
 <tr>
@@ -63,27 +133,13 @@ Ajanlarınızı telefonunuzdan izleyin ve yönlendirin - bir ajan işini bitirdi
 
 ### Paralel Worktree'ler
 
-Tek bir prompt'u beş ajana birden dağıtın; her biri kendi izole git worktree'sinde çalışsın - sonuçları karşılaştırıp kazananı merge edin.
+Görevleri hızla yalıtılmış ortamlara bölün; böylece birden fazla ajan birbirini engellemeden yan yana çalışabilir.
 
 [Dokümanlar →](https://orca.dev/docs/model/worktrees)
 
 </td>
 <td width="50%">
-  <a href="https://orca.dev/docs/model/worktrees"><picture><source srcset="https://orca.dev/whats-new/tab-split.gif" type="image/gif"><img src="https://orca.dev/whats-new/posters/tab-split.jpg" alt="Paralel worktree orkestrasyonu" width="100%" /></picture></a>
-</td>
-</tr>
-<tr>
-<td width="50%" valign="middle">
-
-### Terminal Bölmeleri
-
-WebGL ile çizilen Ghostty ayarında terminaller, sınırsız bölme ve yeniden başlatmadan sağ çıkan scrollback.
-
-[Dokümanlar →](https://orca.dev/docs/terminal)
-
-</td>
-<td width="50%">
-  <a href="https://orca.dev/docs/terminal"><picture><source srcset="../../resources/onboarding/feature-wall/tile-02.webp" type="image/webp"><img src="../../resources/onboarding/feature-wall/tile-02.poster.jpg" alt="Terminal bölmeleri" width="100%" /></picture></a>
+  <a href="https://orca.dev/docs/model/worktrees"><picture><source srcset="../assets/readme-features/parallel-worktrees.webp" type="image/webp"><img src="../assets/readme-features/parallel-worktrees.poster.jpg" alt="Çalışan diğer worktree'lerin yanında, kendi ajanı olan yeni bir worktree oluşturma" width="100%" /></picture></a>
 </td>
 </tr>
 <tr>
@@ -91,69 +147,27 @@ WebGL ile çizilen Ghostty ayarında terminaller, sınırsız bölme ve yeniden 
 
 ### Tasarım Modu
 
-Gerçek bir Chromium penceresindeki herhangi bir arayüz öğesine tıklayın; öğenin HTML'i, CSS'i ve kırpılmış ekran görüntüsü doğrudan ajanınızın prompt'una gitsin.
+Orca'nın tarayıcısında herhangi bir öğeye tıklayıp HTML'ini, stillerini ve seçicisini kopyalayın, sonra ajanınızın sohbetine yapıştırın.
 
 [Dokümanlar →](https://orca.dev/docs/browser/design-mode)
 
 </td>
 <td width="50%">
-  <a href="https://orca.dev/docs/browser/design-mode"><picture><source srcset="https://orca.dev/whats-new/orca-design-mode.gif" type="image/gif"><img src="../../resources/onboarding/feature-wall/tile-05.poster.jpg" alt="Gömülü tarayıcı ve Tasarım Modu" width="100%" /></picture></a>
+  <a href="https://orca.dev/docs/browser/design-mode"><picture><source srcset="../assets/readme-features/design-mode.webp" type="image/webp"><img src="../assets/readme-features/design-mode.poster.jpg" alt="Orca'nın tarayıcısında bir düğmeyi seçip ajanın sohbetine gönderme" width="100%" /></picture></a>
 </td>
 </tr>
 <tr>
 <td width="50%" valign="middle">
 
-### GitHub ve Linear, Yerleşik
+### GitHub, Linear ve Jira, Yerleşik
 
-PR'ları, issue'ları ve proje panolarını uygulamanın içinde gezin - herhangi bir görevden worktree açın, bağlam değiştirmeden inceleyin.
+GitHub, Linear ve Jira görevlerinizi tek yerde görün ve başlamaya hazır olduğunuzda her biri için bir çalışma alanı oluşturun.
 
-[Dokümanlar →](https://orca.dev/docs/review/linear)
-
-</td>
-<td width="50%">
-  <a href="https://orca.dev/docs/review/linear"><picture><source srcset="../../resources/onboarding/feature-wall/tile-03.webp" type="image/webp"><img src="../../resources/onboarding/feature-wall/tile-03.poster.jpg" alt="Orca'da GitHub ve Linear görev akışları" width="100%" /></picture></a>
-</td>
-</tr>
-<tr>
-<td width="50%" valign="middle">
-
-### SSH Worktree'leri
-
-Ajanları güçlü bir uzak makinede çalıştırın; dosya düzenleme, git ve terminaller eksiksiz - otomatik yeniden bağlanma ve port yönlendirme dahil.
-
-[Dokümanlar →](https://orca.dev/docs/ssh)
+[Linear dokümanları →](https://orca.dev/docs/review/linear) · [Jira dokümanları →](https://orca.dev/docs/review/jira)
 
 </td>
 <td width="50%">
-  <a href="https://orca.dev/docs/ssh"><picture><source srcset="../../resources/onboarding/feature-wall/tile-06.webp" type="image/webp"><img src="../../resources/onboarding/feature-wall/tile-06.poster.jpg" alt="SSH üzerinden uzak worktree'ler" width="100%" /></picture></a>
-</td>
-</tr>
-<tr>
-<td width="50%" valign="middle">
-
-### Yapay Zekâ Diff'lerine Not Düşün
-
-Herhangi bir diff satırına yorum bırakın ve ajana geri gönderin - Orca'dan çıkmadan inceleyin, düzenleyin ve commit edin.
-
-[Dokümanlar →](https://orca.dev/docs/review/annotate-ai-diff)
-
-</td>
-<td width="50%">
-  <a href="https://orca.dev/docs/review/annotate-ai-diff"><picture><source srcset="https://orca.dev/whats-new/annotate-ai-diff.gif" type="image/gif"><img src="../../resources/onboarding/feature-wall/tile-08.poster.jpg" alt="Yapay zekâ tarafından üretilen diff'lere not düşme" width="100%" /></picture></a>
-</td>
-</tr>
-<tr>
-<td width="50%" valign="middle">
-
-### Dosyaları Ajanlara Sürükleyin
-
-Her yerde otomatik kaydeden VS Code editörü - dosyaları veya görselleri doğrudan bir ajan prompt'una sürükleyin.
-
-[Dokümanlar →](https://orca.dev/docs/editing/file-explorer)
-
-</td>
-<td width="50%">
-  <a href="https://orca.dev/docs/editing/file-explorer"><picture><source srcset="../../resources/onboarding/feature-wall/tile-07.gif" type="image/gif"><img src="../../resources/onboarding/feature-wall/tile-07.poster.jpg" alt="Bir ajan prompt'una dosya ve görsel sürükleme" width="100%" /></picture></a>
+  <a href="https://orca.dev/docs/review/linear"><picture><source srcset="../assets/readme-features/github-linear-tasks.webp" type="image/webp"><img src="../assets/readme-features/github-linear-tasks.poster.jpg" alt="Orca'da GitHub ve Linear sorunlarıyla birlikte bir Linear sorunundan açılan çalışma alanı" width="100%" /></picture></a>
 </td>
 </tr>
 <tr>
@@ -161,27 +175,58 @@ Her yerde otomatik kaydeden VS Code editörü - dosyaları veya görselleri doğ
 
 ### Orca CLI
 
-Orca'yı ajanlar da kullanır - her akışı `orca worktree create`, `snapshot`, `click` ve `fill` ile script'leyin.
+Orca'da yapabildiğiniz her şeyi ajanlarınız da komut satırından yapabilir. Worktree oluşturabilir, çalışan ajanlar başlatabilir, tarayıcıyı ve masaüstü uygulamalarını kontrol edebilir, otomasyonları zamanlayabilirler.
 
 [Dokümanlar →](https://orca.dev/docs/cli/overview)
 
 </td>
 <td width="50%">
-  <a href="https://orca.dev/docs/cli/overview"><picture><source srcset="../../resources/onboarding/feature-wall/tile-09.webp" type="image/webp"><img src="../../resources/onboarding/feature-wall/tile-09.poster.jpg" alt="Orca'yı CLI'dan script'leme" width="100%" /></picture></a>
+  <a href="https://orca.dev/docs/cli/overview"><picture><source srcset="../assets/readme-features/orca-cli.webp" type="image/webp"><img src="../assets/readme-features/orca-cli.poster.jpg" alt="Bir ajanın yeni bir worktree'de çalışan bir ajan başlatmak için orca worktree create komutunu çalıştırması" width="100%" /></picture></a>
+</td>
+</tr>
+<tr>
+<td width="50%" valign="middle">
+
+### Eklentiler
+
+Topluluğun hazırladığı temaları, düzenleyicileri, programlama dili eklentilerini ve panelleri tek tıkla kurun.
+
+[Eklentilere göz atın →](https://orca.dev/plugins)
+
+</td>
+<td width="50%">
+  <a href="https://orca.dev/plugins"><picture><source srcset="../assets/readme-features/plugins.webp" type="image/webp"><img src="../assets/readme-features/plugins.poster.jpg" alt="Eklenti kataloğundan Orca Midnight temasını kurma" width="100%" /></picture></a>
+</td>
+</tr>
+<tr>
+<td width="50%" valign="middle">
+
+### Her Şeyi Bölün
+
+Görünümü görevinize uygun bölmelere ayırıp ajanları, terminalleri, tarayıcıları ve diff'leri yan yana yerleştirin.
+
+[Dokümanlar →](https://orca.dev/docs/model/tabs-panes-splits)
+
+</td>
+<td width="50%">
+  <a href="https://orca.dev/docs/model/tabs-panes-splits"><picture><source srcset="../assets/readme-features/split-anything.webp" type="image/webp"><img src="../assets/readme-features/split-anything.poster.jpg" alt="Sekmeleri sürükleyerek ajanı, tarayıcıyı, terminali ve diff'i yan yana bölmelere yerleştirme" width="100%" /></picture></a>
 </td>
 </tr>
 </table>
 
 **Kutudan çıkan diğerleri:**
 
-- **[Bot zamanlamaları ve tetikleyiciler](https://orca.dev/docs/bots#put-it-on-a-schedule)** - Bir botu her hafta içi saat 9'da ya da bir PR açıldığında, bir kontrol başarısız olduğunda veya bir webhook tetiklendiğinde çalıştırın.
-- **[Markdown'da bot belleği](https://orca.dev/docs/bots/security#what-you-can-review)** - Bir botun ruhu ve belleği, okuyup düzenleyebileceğiniz düz Markdown dosyalarıdır (`SOUL.md`, `MEMORY.md`).
-- **[Hızlı açma](https://orca.dev/docs/model/quick-open)** - Worktree'ler, dosyalar, ajanlar, komutlar ve repo bağlamı arasında akışınızdan çıkmadan arama yapın.
-- **[Hesap değiştirme ve kullanım takibi](https://orca.dev/docs/agents/usage-tracking)** - Claude ve Codex kullanımınızı ve limit sıfırlanma zamanlarını görün, yeniden giriş yapmadan hesaplar arasında geçiş yapın.
-- **[Zengin repo önizlemeleri](https://orca.dev/docs/editing/markdown)** - Çalışma alanında Markdown, görsel, PDF ve repo dokümanlarını önizleyin.
-- **[Bilgisayar Kullanımı](https://orca.dev/docs/cli/computer-use)** - Bir akış gerçek etkileşim gerektirdiğinde ajanların masaüstü uygulamalarını ve görünür arayüzü kullanmasına izin verin.
-- **[Bildirimler ve okunmadı durumu](https://orca.dev/docs/notifications)** - Bir ajan bittiğinde ya da ilginizi istediğinde haberiniz olsun; sonra dönmek için konuşmaları okunmadı olarak işaretleyin.
-- **Ve çok daha fazlası** - her gün sürüm çıkarıyoruz, bu liste sürekli geride kalıyor. Asıl özellik listesi [changelog](https://github.com/stablyai/orca/releases).
+- **[Bot zamanlamaları ve tetikleyiciler](https://orca.dev/docs/bots#put-it-on-a-schedule)**: Bir botu her hafta içi saat 9'da ya da bir PR açıldığında, bir kontrol başarısız olduğunda veya bir webhook tetiklendiğinde çalıştırın.
+- **[Markdown'da bot belleği](https://orca.dev/docs/bots/security#what-you-can-review)**: Bir botun ruhu ve belleği, okuyup düzenleyebileceğiniz düz Markdown dosyalarıdır (`SOUL.md`, `MEMORY.md`).
+- **[Dosyaları ajanlara sürükleyin](https://orca.dev/docs/editing/file-explorer)**: Dosya gezginindeki dosyaları ya da masaüstünüzdeki görselleri doğrudan ajanın istemine sürükleyin.
+- **[Her şeyde ara](https://orca.dev/docs/model/quick-open)**: Tek bir kısayolla tüm depolarınızdaki ve ana makinelerinizdeki herhangi bir çalışma alanına veya sekmeye geçin.
+- **[Zengin önizlemeler](https://orca.dev/docs/editing/viewers)**: Görselleri, PDF'leri ve Markdown dosyalarını doğrudan çalışma alanında, onları oluşturan ajanın yanında açın.
+- **[Mobil Emülatör](https://orca.dev/docs/cli/overview#mobile-emulator)**: Ajanınızın yanında bir iOS simülatörü ya da Android emülatörü çalıştırın. Ajanınız bu ortamda ekrana dokunabilir, yazı yazabilir ve kendi işini kontrol edebilir.
+- **[Dikte](https://orca.dev/docs/settings#voice)**: Bir kısayola basın ve konuşun. Orca, söylediklerinizi ajanın istemine ya da terminale yazar.
+- **[Kullanım ve hesaplar](https://orca.dev/docs/agents/usage-tracking)**: Ajan limitlerinizin ne kadarını kullandığınızı ve ne zaman sıfırlanacağını görün, oturumu kapatmadan hesap değiştirin.
+- **[Otomasyonlar](https://orca.dev/docs/cli/automations)**: İstemleri herhangi bir depoda çalışacak şekilde zamanlayın: her gece bağımlılık güncellemeleri, haftalık önceliklendirme, kararsız test taramaları.
+- **[Bilgisayar Kullanımı](https://orca.dev/docs/cli/computer-use)**: CLI ya da API olmadığında ajanlar masaüstü uygulamalarını ve harici tarayıcıları görüp kullanabilir.
+- **Ve çok daha fazlası**: her gün sürüm çıkarıyoruz, bu liste sürekli geride kalıyor. Asıl özellik listesi [changelog](https://github.com/stablyai/orca/releases).
 
 ---
 
@@ -200,6 +245,7 @@ Orca'yı ajanlar da kullanır - her akışı `orca worktree create`, `snapshot`,
   <a href="https://zcode.z.ai/en/docs"><kbd><img src="../../src/shared/agent-icons/zcode.png" alt="ZCode logosu" width="16" valign="middle" /> ZCode</kbd></a> &nbsp;
   <a href="https://opencode.ai/docs/cli/"><kbd><img src="https://www.google.com/s2/favicons?domain=opencode.ai&sz=64" alt="OpenCode logosu" width="16" valign="middle" /> OpenCode</kbd></a> &nbsp;
   <a href="https://mimo.xiaomi.com/coder"><kbd><img src="https://www.google.com/s2/favicons?domain=mimo.xiaomi.com&sz=64" alt="MiMo Code logosu" width="16" valign="middle" /> MiMo Code</kbd></a> &nbsp;
+  <a href="https://agent.minimax.io/download"><kbd><img src="../../src/shared/agent-icons/minimax-code.png" alt="MiniMax Code logosu" width="16" valign="middle" /> MiniMax Code</kbd></a> &nbsp;
   <a href="https://ampcode.com/manual#install"><kbd><img src="https://www.google.com/s2/favicons?domain=ampcode.com&sz=64" alt="Amp logosu" width="16" valign="middle" /> Amp</kbd></a> &nbsp;
   <a href="https://openclaude.gitlawb.com/"><kbd><img src="../../resources/openclaude-logo.png" alt="OpenClaude logosu" width="16" valign="middle" /> OpenClaude</kbd></a> &nbsp;
   <a href="https://antigravity.google/docs/getting-started?tab=cli"><kbd><img src="https://www.google.com/s2/favicons?domain=antigravity.google&sz=64" alt="Antigravity logosu" width="16" valign="middle" /> Antigravity</kbd></a> &nbsp;
@@ -212,7 +258,7 @@ Orca'yı ajanlar da kullanır - her akışı `orca worktree create`, `snapshot`,
   <a href="https://github.com/autohandai/code-cli"><kbd><img src="https://www.google.com/s2/favicons?domain=autohand.ai&sz=64" alt="Autohand Code logosu" width="16" valign="middle" /> Autohand Code</kbd></a> &nbsp;
   <a href="https://github.com/charmbracelet/crush"><kbd><img src="https://www.google.com/s2/favicons?domain=charm.sh&sz=64" alt="Charm logosu" width="16" valign="middle" /> Charm</kbd></a> &nbsp;
   <a href="https://docs.cline.bot/cline-cli/overview"><kbd><img src="https://www.google.com/s2/favicons?domain=cline.bot&sz=64" alt="Cline logosu" width="16" valign="middle" /> Cline</kbd></a> &nbsp;
-  <a href="https://www.codebuddy.ai/cli"><kbd><img src="https://www.google.com/s2/favicons?domain=codebuddy.ai&sz=64" alt="CodeBuddy logosu" width="16" valign="middle" /> CodeBuddy</kbd></a> &nbsp;
+  <a href="https://www.codebuddy.ai/cli"><kbd><img src="../../src/shared/agent-icons/codebuddy.png" alt="CodeBuddy logosu" width="16" valign="middle" /> CodeBuddy</kbd></a> &nbsp;
   <a href="https://www.codebuff.com/docs/help/quick-start"><kbd><img src="https://www.google.com/s2/favicons?domain=codebuff.com&sz=64" alt="Codebuff logosu" width="16" valign="middle" /> Codebuff</kbd></a> &nbsp;
   <a href="https://freebuff.com"><kbd><img src="../../src/shared/agent-icons/freebuff.png" alt="Freebuff logosu" width="16" valign="middle" /> Freebuff</kbd></a> &nbsp;
   <a href="https://commandcode.ai/docs/quickstart"><kbd><img src="https://www.google.com/s2/favicons?domain=commandcode.ai&sz=64" alt="Command Code logosu" width="16" valign="middle" /> Command Code</kbd></a> &nbsp;
@@ -222,8 +268,15 @@ Orca'yı ajanlar da kullanır - her akışı `orca worktree create`, `snapshot`,
   <a href="https://www.kimi.com/code/docs/en/kimi-code-cli/getting-started.html"><kbd><img src="https://www.google.com/s2/favicons?domain=moonshot.cn&sz=64" alt="Kimi logosu" width="16" valign="middle" /> Kimi</kbd></a> &nbsp;
   <a href="https://kiro.dev/docs/cli/"><kbd><img src="https://www.google.com/s2/favicons?domain=kiro.dev&sz=64" alt="Kiro logosu" width="16" valign="middle" /> Kiro</kbd></a> &nbsp;
   <a href="https://github.com/mistralai/mistral-vibe"><kbd><img src="https://www.google.com/s2/favicons?domain=mistral.ai&sz=64" alt="Mistral Vibe logosu" width="16" valign="middle" /> Mistral Vibe</kbd></a> &nbsp;
+  <a href="https://docs.qoder.com/cli/overview"><kbd><img src="../../src/shared/agent-icons/qoder.png" alt="Qoder logosu" width="16" valign="middle" /> Qoder</kbd></a> &nbsp;
   <a href="https://github.com/QwenLM/qwen-code"><kbd><img src="https://www.google.com/s2/favicons?domain=qwenlm.github.io&sz=64" alt="Qwen Code logosu" width="16" valign="middle" /> Qwen Code</kbd></a> &nbsp;
   <a href="https://support.atlassian.com/rovo/docs/install-and-run-rovo-dev-cli-on-your-device/"><kbd><img src="https://www.google.com/s2/favicons?domain=atlassian.com&sz=64" alt="Rovo Dev logosu" width="16" valign="middle" /> Rovo Dev</kbd></a> &nbsp;
+  <a href="https://github.com/PrimeIntellect-ai/prime-agent"><kbd><img src="../../src/shared/agent-icons/prime-agent.png" alt="Prime Agent logosu" width="16" valign="middle" /> Prime Agent</kbd></a> &nbsp;
+  <a href="https://github.com/AntigmaLabs/ante-preview"><kbd><img src="../../src/shared/agent-icons/ante.png" alt="Ante logosu" width="16" valign="middle" /> Ante</kbd></a> &nbsp;
+  <a href="https://aider.chat/docs/"><kbd><img src="https://www.google.com/s2/favicons?domain=aider.chat&sz=64" alt="Aider logosu" width="16" valign="middle" /> Aider</kbd></a> &nbsp;
+  <a href="https://github.com/esengine/DeepSeek-Reasonix"><kbd><img src="../../src/shared/agent-icons/reasonix.png" alt="Reasonix logosu" width="16" valign="middle" /> Reasonix</kbd></a> &nbsp;
+  <a href="https://github.com/openclaw/openclaw"><kbd><img src="../../src/shared/agent-icons/openclaw.png" alt="OpenClaw logosu" width="16" valign="middle" /> OpenClaw</kbd></a> &nbsp;
+  <a href="https://docs.trae.cn/cli_get-started-with-trae-cli"><kbd><img src="../../src/shared/agent-icons/trae.png" alt="Trae logosu" width="16" valign="middle" /> Trae</kbd></a> &nbsp;
   <kbd>+ her CLI ajanı</kbd>
 </p>
 
@@ -240,13 +293,18 @@ _Ya da bir paket yöneticisiyle:_
 
 ```bash
 # macOS (Homebrew)
+# Her zaman tam adı kullanın; tek başına `orca`, Plotly'nin ilgisiz bir cask'ıdır.
 brew install --cask stablyai/orca/orca
+# Mevcut kurulumu yükseltin
+brew upgrade --cask stablyai/orca/orca
+# Sürüm adayları (kararlı cask ile çakışır; önce onu kaldırın)
+brew install --cask stablyai/orca/orca@rc
 
 # Arch Linux (AUR) - kaynaktan derlemek için stably-orca-git
 yay -S stably-orca-bin
 ```
 
-### Mobil Yardımcı - iOS, Android
+### Mobil Uygulama - iOS, Android
 
 Ajanlarınızı telefonunuzdan izlemek ve yönlendirmek için masaüstü uygulamanızla eşleştirin.
 
@@ -259,12 +317,7 @@ Ajanlarınızı telefonunuzdan izlemek ve yönlendirmek için masaüstü uygulam
 
 - **Discord:** Topluluğa **[Discord](https://discord.gg/fzjDKHxv8Q)** üzerinden katılın.
 - **Twitter / X:** Güncellemeler ve duyurular için **[@orca_build](https://x.com/orca_build)** hesabını takip edin.
-- **WeChat:** Orca topluluğunun bir WeChat grubuna katılmak için karekodu okutun.
-
-  <img src="../assets/wechat-qr.png" alt="Orca topluluğunun WeChat grubu karekodu" width="160" />
-
-  Grup doluysa 24 saat sonra tekrar kontrol edin.
-
+- **WeChat:** [Orca topluluğunun WeChat grubuna katılın](https://orca.dev/wechat). Grup doluysa 24 saat sonra tekrar kontrol edin.
 - **Geri bildirim ve fikirler:** Hızlı sürüm çıkarıyoruz. Eksik bulduğunuz bir şey mi var? [Yeni bir özellik isteyin](https://github.com/stablyai/orca/issues).
 - **Gizlilik:** Orca'nın hangi anonim kullanım verisini topladığını ve bunu nasıl kapatacağınızı [gizlilik ve telemetri dokümanlarında](https://orca.dev/docs/telemetry) bulabilirsiniz.
 - **Destek olun:** Günlük sürümleri takip etmek için bu repoyu [yıldızlayın](https://github.com/stablyai/orca).
@@ -273,13 +326,10 @@ Ajanlarınızı telefonunuzdan izlemek ve yönlendirmek için masaüstü uygulam
 
 ## Geliştirme
 
-Katkıda bulunmak veya yerelde çalıştırmak ister misiniz? [CONTRIBUTING.md](../../.github/CONTRIBUTING.md) rehberimize bakın.
-
-Mobil uygulamayı bir masaüstü sunucusuyla eşleştiren relay de bu repoda,
-[`cloud/`](../../cloud/README.md) altında yer alıyor; ayrı bir pnpm workspace'i ve kurulum rehberi var.
+Katkıda bulunmak veya yerelde çalıştırmak ister misiniz? [CONTRIBUTING.md](../../.github/CONTRIBUTING.md) rehberimize, kodun haritası için [ARCHITECTURE.md](../ARCHITECTURE.md) dosyasına bakın.
 
 <a href="https://github.com/stablyai/orca/graphs/contributors">
-  <img src="https://contrib.rocks/image?repo=stablyai/orca" alt="Orca katkıda bulunanlar" />
+  <img src="https://contrib.rocks/image?repo=stablyai/orca&max=500&columns=30" alt="Orca katkıda bulunanlar" />
 </a>
 
 <p align="center">

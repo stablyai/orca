@@ -1,8 +1,8 @@
 import { open } from 'node:fs/promises'
 import { freemem, loadavg, totalmem } from 'node:os'
 import { parentPort, resourceLimits, SHARE_ENV } from 'node:worker_threads'
-import { sanitizeCrashReportString } from '../../shared/crash-reporting/crash-report-redaction'
-import { redactString } from '../../shared/observability/redactor'
+import { sanitizeCrashReportString } from '#shared/crash-reporting/crash-report-redaction'
+import { redactString } from '#shared/observability/redactor'
 import { spawnWorkerThread } from '../worker-threads/worker-thread-spawn'
 import type { CompletedHangContext, HangMachineSnapshot } from './hang-observations'
 
