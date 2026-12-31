@@ -193,6 +193,10 @@ const CURLY_SINGLE_QUOTED_TEXT_REGEX = /\u2018([^\u2018\r\n]*?)\u2019(?![\p{L}\p
 const NODE_STACK_FRAME_REGEX =
   /^\s*at [^(\r\n]+ \(((?:\/(?!\/)|[A-Za-z]:[\\/])[^:\r\n]+:\d+:\d+)\)(?=\s*$)/g
 
+// Without a function name V8 omits the parentheses, even around spaces and punctuation.
+const ANONYMOUS_NODE_FRAME_REGEX =
+  /^[ \t]*at (?:async )?((?:\/(?!\/)|[A-Za-z]:[\\/])[^:\r\n]+:[1-9]\d*:[1-9]\d*)(?=[ \t]*$)/
+
 // GCC and Clang print a literal file name, even when it contains a shell wildcard.
 const COMPILER_LOCATION_REGEX =
   /^[ \t]*((?:[A-Za-z]:[\\/])?[^\s:][^:\r\n]*:\d+:\d+)(?=: (?:fatal error|error|warning|note):(?: |$))/
@@ -204,7 +208,9 @@ export function readLineStartLocation(lineText: string): DetectedTerminalFileLin
   if (!lineText.includes(':')) {
     return null
   }
-  const diagnostic = lineText.includes(': ') ? COMPILER_LOCATION_REGEX.exec(lineText) : null
+  const diagnostic =
+    (lineText.includes(': ') ? COMPILER_LOCATION_REGEX.exec(lineText) : null) ??
+    (lineText.includes('at ') ? ANONYMOUS_NODE_FRAME_REGEX.exec(lineText) : null)
   const match = diagnostic ?? (lineText.includes(' ') ? GREP_LOCATION_REGEX.exec(lineText) : null)
   if (!match) {
     return null
