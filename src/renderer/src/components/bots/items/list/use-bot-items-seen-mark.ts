@@ -5,7 +5,7 @@ import { noteBotItemsSeen, readBotItemsSeen } from '@/lib/bot-items-seen'
 import type { Bot } from '../../../../../../shared/bot-types'
 import { botItemEventId, parseBotItemEventId } from '../../../../../../shared/bots/items/bot-items'
 import { openedMarks, openedMarkByRead, sharedBotItemsOpenedMark } from './bot-items-kept-cache'
-import type { BotItemsRead } from './use-bot-items'
+import type { BotItemsRead, useBotItems } from './use-bot-items'
 
 function laterMark(read: string | null, opened: string | undefined): string | null {
   if (read === null || opened === undefined) {
@@ -39,14 +39,13 @@ export function useBotItemsSeenMark(
  *  a kept list or opening straight into one item never marks the bot's other unseen items seen. */
 export function useMarkBotItemsOpened(
   bot: Bot,
-  read: BotItemsRead | null,
-  landed: boolean,
-  listVisible = true
+  { read, landed, pending, refreshFailed }: ReturnType<typeof useBotItems>,
+  listVisible: boolean
 ): void {
   const sent = useRef(false)
   const { hostId, id } = bot
   useEffect(() => {
-    if (!read || read.seenEventId == null || !landed || !listVisible) {
+    if (!read || read.seenEventId == null || !landed || pending || refreshFailed || !listVisible) {
       return
     }
     const key = botRefKey({ hostId, id })
@@ -57,7 +56,19 @@ export function useMarkBotItemsOpened(
       return
     }
     sent.current = true
-    void callBotRpc({ hostId }, 'bots.items.owner.opened', { botId: id })
+    // The host may already have newer events by the time it handles the open. Bound the mark
+    // to the events behind this list's dots, even if another read lands while it stays open.
+    let through = 0
+    for (const item of read.items) {
+      through = Math.max(through, parseBotItemEventId(item.othersLastEventId) ?? 0)
+    }
+    if (!through) {
+      return
+    }
+    void callBotRpc({ hostId }, 'bots.items.owner.opened', {
+      botId: id,
+      seenEventId: botItemEventId(through)
+    })
       .then((result) => {
         if (result?.seenEventId) {
           // The Activity dot reads the same mark: it clears now, not at the bot list's next read.
@@ -67,5 +78,5 @@ export function useMarkBotItemsOpened(
         }
       })
       .catch((error: unknown) => console.warn('[bots] items: marking the tab opened failed', error))
-  }, [hostId, id, read, landed, listVisible])
+  }, [hostId, id, read, landed, pending, refreshFailed, listVisible])
 }
