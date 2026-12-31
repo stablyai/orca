@@ -190,6 +190,7 @@ export function initTelemetry(
     onTelemetryEnabled: () => telemetryAdmissionListeners.notify(),
     onTelemetryDisabled: () => {
       syncFirstHookHeardListener()
+      postHogStart.dropHeldEvent('usage_daily')
       dailyUsage.clearPendingDailyUsage(storeRef)
     }
   })
@@ -240,14 +241,21 @@ function ensurePostHogClient(): PostHog | null {
     return posthog
   }
   try {
+    const settings = storeRef.getSettings()
     // Apply consent as it stands now; the live per-event check already gated each held capture.
-    posthog = transport.createPostHogClient(start.writeKey, resolveConsent(storeRef.getSettings()))
+    posthog = transport.createPostHogClient(start.writeKey, resolveConsent(settings))
     attachAppOpenedFlushPersistence(posthog)
-    if (optOutPending) {
-      start.held = start.held.filter(
-        (m) => m.event !== 'remote_outcomes_daily' && m.event !== 'usage_daily'
-      )
-    }
+    start.held = start.held.filter((m) =>
+      optOutPending && (m.event === 'remote_outcomes_daily' || m.event === 'usage_daily')
+        ? false
+        : m.event !== 'usage_daily' ||
+          dailyUsage.canReplayHeldUsageDaily(
+            settings,
+            m.distinctId,
+            commonProps?.install_id,
+            m.properties?.usage_day
+          )
+    )
     postHogStart.replayHeld(posthog, start.held)
   } catch (err) {
     // Callers include opt-out and quit, which must still complete without a client.
@@ -381,11 +389,14 @@ export function track<N extends events.EventName>(name: N, props: events.EventPr
   }
 
   // Cap floods before expensive live consent reads, including opted-out renderers.
+  // usage_daily is main-only and bounded by its persisted daily claim; keep remote_outcomes_daily's 10-row cap independent.
   const withinBudget =
     !sampledOut &&
-    (name === 'remote_outcomes_daily' || name === 'usage_daily'
-      ? dailyRows++ < 10
-      : consumeBurstToken(name))
+    (name === 'usage_daily'
+      ? true
+      : name === 'remote_outcomes_daily'
+        ? dailyRows++ < 10
+        : consumeBurstToken(name))
   if (!withinBudget && milestoneDay === null && !countsDailyUsage) {
     return false
   }
@@ -462,6 +473,7 @@ export async function setOptIn(via: OptInVia, optedIn: boolean): Promise<void> {
   void (!optedIn && openPerformanceSummary.clearOpenPerformanceSummary())
   void (!optedIn && syncFirstHookHeardListener())
   void (!optedIn && remote.clearRemoteOutcomes())
+  void (!optedIn && postHogStart.dropHeldEvent('usage_daily'))
   void (!optedIn && dailyUsage.clearPendingDailyUsage(storeRef))
   try {
     // Start before consent changes: opt-out must flush held events and enqueue its own event first.

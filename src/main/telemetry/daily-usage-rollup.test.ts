@@ -560,4 +560,173 @@ describe('usage_daily rollup and reporter', () => {
       await restarted.shutdownTelemetry()
     }
   })
+
+  it('drops deferred usage_daily on policy disable/re-enable, opt-out, ownership loss, or install replacement before SDK start', async () => {
+    let now = DAY2_EARLY
+    vi.spyOn(Date, 'now').mockImplementation(() => now)
+
+    const { initializeActiveTeamProfile, observeActiveTeamSession } =
+      await import('../orca-profiles/cloud-auth/active-team-capabilities')
+    const applyInitialSession = initializeActiveTeamProfile(TEAM_ROOT, TEAM_PROFILE)
+    applyInitialSession(makeTeamSession(false))
+    await Promise.resolve()
+
+    const lock = await import('../startup/profile-startup/desktop-profile-instance-lock')
+    const client = await import('./client')
+    const { createDailyUsageReporter } = await import('./daily-outcome-reporters')
+
+    const initDeferred = (store: Store) => {
+      let scheduledStart: (() => void) | null = null
+      lock.setDesktopProfileTelemetryOwner('/test-profile')
+      client.initTelemetry(store, (fn) => {
+        scheduledStart = fn
+      })
+      return async () => {
+        scheduledStart?.()
+        await Promise.resolve()
+        await Promise.resolve()
+      }
+    }
+
+    const pendingPatch = {
+      usageDailyPending: {
+        installId: INSTALL_ID,
+        days: [{ day: DAY1_INDEX, workspacesCreated: 2 }]
+      }
+    }
+
+    // 1. Live team policy disable then re-enable while SDK is still deferred drops held usage_daily.
+    const policyStore = makeStore(pendingPatch)
+    let startSdk = initDeferred(policyStore)
+    await createDailyUsageReporter(policyStore)()
+    expect(policyStore.getSettings().telemetry?.usageDailyDay).toBe(DAY1_INDEX)
+    expect(usageDailyEvents()).toHaveLength(0)
+    observeActiveTeamSession(TEAM_ROOT, TEAM_PROFILE.id, makeTeamSession(true))
+    await Promise.resolve()
+    observeActiveTeamSession(TEAM_ROOT, TEAM_PROFILE.id, makeTeamSession(false))
+    await Promise.resolve()
+    await startSdk()
+    expect(usageDailyEvents()).toHaveLength(0)
+    await client.shutdownTelemetry()
+
+    // 2. Explicit opt-out while SDK is deferred drops held usage_daily but preserves ordinary opt-out replay.
+    captured.length = 0
+    const optOutStore = makeStore(pendingPatch)
+    initDeferred(optOutStore)
+    expect(client.track('app_opened', {})).toBe(true)
+    await createDailyUsageReporter(optOutStore)()
+    await client.setOptIn('settings', false)
+    expect(usageDailyEvents()).toHaveLength(0)
+    expect(captured.map((m) => m.event)).toEqual(['app_opened', 'telemetry_opted_out'])
+    await client.shutdownTelemetry()
+
+    // 3. Profile lock ownership loss before deferred SDK replay drops held usage_daily.
+    captured.length = 0
+    const ownershipStore = makeStore(pendingPatch)
+    startSdk = initDeferred(ownershipStore)
+    await createDailyUsageReporter(ownershipStore)()
+    lock.setDesktopProfileTelemetryOwner(null)
+    await startSdk()
+    expect(usageDailyEvents()).toHaveLength(0)
+    await client.shutdownTelemetry()
+
+    // 4. Install identity replacement before deferred SDK replay drops held usage_daily.
+    captured.length = 0
+    const replacedStore = makeStore(pendingPatch)
+    startSdk = initDeferred(replacedStore)
+    await createDailyUsageReporter(replacedStore)()
+    replacedStore.updateSettings({
+      telemetry: {
+        ...replacedStore.getSettings().telemetry!,
+        installId: '22222222-2222-4222-8222-222222222222'
+      }
+    })
+    await startSdk()
+    expect(usageDailyEvents()).toHaveLength(0)
+    await client.shutdownTelemetry()
+  })
+
+  it('emits 12 UTC days of usage_daily without restarting while keeping the 10-row remote_outcomes_daily allowance independent', async () => {
+    let now = DAY1_NOON
+    vi.spyOn(Date, 'now').mockImplementation(() => now)
+
+    const store = makeStore()
+    const client = await startTelemetry(store)
+    const { createDailyUsageReporter } = await import('./daily-outcome-reporters')
+    const reportUsage = createDailyUsageReporter(store)
+
+    client.track('workspace_created', { source: 'sidebar', from_existing_branch: false })
+    const remoteAdmissions: boolean[] = []
+
+    for (let i = 1; i <= 12; i += 1) {
+      now = DAY1_NOON + i * 86_400_000
+      await reportUsage()
+      if (i <= 11) {
+        const usageDay = new Date((DAY1_INDEX + i - 1) * 86_400_000).toISOString().slice(0, 10)
+        remoteAdmissions.push(
+          client.track('remote_outcomes_daily', { usage_day: usageDay, host_ok: 1 })
+        )
+      }
+      if (i < 12) {
+        client.track('workspace_created', { source: 'sidebar', from_existing_branch: false })
+      }
+    }
+
+    const sentUsage = usageDailyEvents()
+    expect(sentUsage).toHaveLength(12)
+    expect(new Set(sentUsage.map((e) => e.usage_day)).size).toBe(12)
+    expect(remoteAdmissions).toEqual([...Array.from({ length: 10 }, () => true), false])
+    expect(captured.filter((m) => m.event === 'remote_outcomes_daily')).toHaveLength(10)
+    await client.shutdownTelemetry()
+  })
+
+  it('swallows getSettings failures during checkpoint and cleanup while preserving dirty state', async () => {
+    let now = DAY1_NOON
+    vi.spyOn(Date, 'now').mockImplementation(() => now)
+
+    let failGetSettings = false
+    const baseStore = makeStore()
+    const store = new Proxy(baseStore, {
+      get(target, prop, receiver) {
+        if (prop === 'getSettings') {
+          return () => {
+            if (failGetSettings) {
+              throw new Error('store unavailable')
+            }
+            return target.getSettings()
+          }
+        }
+        return Reflect.get(target, prop, receiver)
+      }
+    })
+
+    const client = await startTelemetry(store)
+    const { checkpointDailyUsage, clearPendingDailyUsage } = await import('./daily-usage-rollup')
+
+    client.track('workspace_created', { source: 'sidebar', from_existing_branch: false })
+
+    // Failed checkpoint due to getSettings throw must not escape and must preserve dirty state.
+    failGetSettings = true
+    expect(checkpointDailyUsage(store, { force: true, now })).toBe(false)
+
+    // Once getSettings recovers, the preserved dirty counts checkpoint cleanly.
+    failGetSettings = false
+    expect(checkpointDailyUsage(store, { force: true, now })).toBe(true)
+    expect(baseStore.getSettings().telemetry?.usageDailyPending?.days).toEqual([
+      { day: DAY1_INDEX, workspacesCreated: 1 }
+    ])
+
+    // Failed clearPendingDailyUsage must not escape.
+    client.track('workspace_created', { source: 'sidebar', from_existing_branch: false })
+    failGetSettings = true
+    expect(() => clearPendingDailyUsage(store)).not.toThrow()
+
+    // Failed checkpoint during shutdownTelemetry must not escape or bypass the shutdown fence.
+    failGetSettings = false
+    client.track('workspace_created', { source: 'sidebar', from_existing_branch: false })
+    failGetSettings = true
+    await expect(client.shutdownTelemetry()).resolves.toBeUndefined()
+    failGetSettings = false
+    expect(client.isTelemetryEnabled()).toBe(false)
+  })
 })
