@@ -4,6 +4,7 @@ import type {
   OrchestrationSendResult,
   OrchestrationUnsentResult
 } from '#shared/orchestration/mailbox/orchestration-send-result'
+import { peerImageRefusal } from '../../../../orchestration/federation/peer-mail/peer-mail-delivery'
 import { isBotGroupMemberSession } from '#shared/bots/groups/bot-group'
 import { loadGroupMember } from '../../../../../bots/groups/bot-group-runtime-registry'
 import { randomUUID } from 'node:crypto'
@@ -145,6 +146,17 @@ async function admitBotRequestMail(
       : botNotFound(receiving.bot.name, runtime.parts.bots.records.list())
     if (refusal || !bot || !isBotRequestPurpose(params.type)) {
       return refuse(refusal ?? BOT_REQUEST_TYPE_REFUSAL)
+    }
+    if (args.pairedSender && args.images?.length && params.item === undefined) {
+      const reach = receiving.chat && botChatMailReachNow(runtime, bot, receiving.chat)
+      if (
+        !reach ||
+        reach.kind !== 'reachable' ||
+        reach.sessionId !== receiving.chat ||
+        args.to !== sessionAddress(reach.sessionId)
+      ) {
+        throw peerImageRefusal('groupRemoteImageChatUnavailable', 'bot_chat_not_found')
+      }
     }
     return { bot, purpose: params.type }
   }

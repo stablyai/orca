@@ -1,3 +1,4 @@
+import { pairedGroupImages } from './peer-mail-group-images.test-fixture'
 import { mkdirSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -14,7 +15,16 @@ import { turnActsForOwner } from '../../../../../bots/access/bot-request-asker'
 import { setStructuredAgentSessionHost } from '../../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { OrcaRuntimeService } from '../../../../orca-runtime'
 import { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
-import { structuredMailSource } from '../../../../orchestration/mailbox/structured-mail/structured-mail-source'
+import { turnInputFor } from '../../../../../codex/structured/turns/codex-structured-message-options'
+import { PeerMailDeliverParams } from '#shared/rpc-contract/orchestration/orchestration-peer-mail-params'
+import { generateId } from '../../../../orchestration/db/generated-id'
+import { setAgentSessionAttachmentStore } from '../../../../../native-chat/agent-session-attachments/agent-session-attachment-store-registry'
+import { STRUCTURED_AGENT_SESSION_ATTACHMENT_METHODS } from '../../structured-sessions/attachments/structured-agent-session-attachments'
+import { acpPromptBlocks } from '../../../../../acp/turns/acp-prompt-content'
+import {
+  structuredMailMessage,
+  structuredMailSource
+} from '../../../../orchestration/mailbox/structured-mail/structured-mail-source'
 import { isConversationReport } from '../../../../../external-conversations/external-conversation-turn-opener'
 import type { OrchestrationEnvironmentTransport } from '../../../../orchestration/federation/environment-transport'
 import { settleRemovedPairedServer } from '../../../../orchestration/federation/peer-mail/paired-server-changes'
@@ -112,7 +122,10 @@ describe('agent mail between paired Orca servers', () => {
     return {
       db,
       runtime,
-      dispatcher: new RpcDispatcher({ runtime, methods: ORCHESTRATION_METHODS })
+      dispatcher: new RpcDispatcher({
+        runtime,
+        methods: [...ORCHESTRATION_METHODS, ...STRUCTURED_AGENT_SESSION_ATTACHMENT_METHODS]
+      })
     }
   }
 
@@ -146,6 +159,7 @@ describe('agent mail between paired Orca servers', () => {
         {
           authenticatedCallerFingerprint: aCredential,
           pairedDeviceId: 'device_a',
+          clientCapabilities: ['agent-session.structured.v1'],
           clientKind: bClientKind
         }
       )) as RuntimeRpcResponse<unknown>
@@ -163,6 +177,8 @@ describe('agent mail between paired Orca servers', () => {
   })
 
   afterEach(async () => {
+    setAgentSessionAttachmentStore(null)
+    vi.restoreAllMocks()
     setStructuredAgentSessionHost(null)
     for (const server of cliServers.values()) {
       await server.stop()
@@ -209,6 +225,215 @@ describe('agent mail between paired Orca servers', () => {
     }
     return notes
   }
+
+  const groupImages = (second = false) =>
+    pairedGroupImages(dir, a, b, transport, CHAT_ON_B.slice('orca_session_id:'.length), second)
+
+  it('delivers current group images as ordered provider blocks in the named chat only', async () => {
+    const { chat, claims, post, bytes, wire, peer, call } = await groupImages()
+    expect(await post([0], false, '')).toMatchObject([{ state: 'sent', imageDelivery: 'admitted' }])
+    expect(await post([1, 0, 1], true)).toMatchObject([
+      { state: 'failed', failure: { code: 'groupRemoteImageChatUnavailable' } },
+      { state: 'sent', imageDelivery: 'admitted' }
+    ])
+    expect(claims).toEqual([chat, chat])
+    expect(JSON.stringify(wire)).not.toMatch(/private-|weren't sent|iVBOR/)
+    const mail = mailFor(b, CHAT_ON_B)
+    expect(mail).toHaveLength(2)
+    for (const [i, message] of mail.entries()) {
+      const { body, whole } = structuredMailMessage({
+        db: b.db,
+        mailboxHandle: CHAT_ON_B,
+        dispatchId: null,
+        message,
+        sessionId: chat,
+        cliCommand: 'orca',
+        senderSnapshot: (sender) => ({ name: sender.address, agent: null }),
+        followUp: undefined
+      })
+      expect(whole).toBe(true)
+      const refs = body.blocks.flatMap((block) =>
+        block.type === 'image-ref' && block.path ? [block.path] : []
+      )
+      expect(refs.every((path) => peer.uploadedBy(path, chat, 'device_a'))).toBe(true)
+      expect(new Set(refs).size).toBe(i ? 2 : 1)
+      const blocks = await acpPromptBlocks(body, true)
+      expect(
+        blocks.flatMap((block) =>
+          block.type === 'image' ? [Buffer.from(block.data, 'base64')] : []
+        )
+      ).toEqual(i ? [bytes[1], bytes[0], bytes[1]] : [bytes[0]])
+    }
+    expect(await call('devB', 'orchestration.peerMailDeliver', wire[0])).toMatchObject({
+      ok: true,
+      result: { admittedImages: { chat, count: 1 } }
+    })
+    expect(mailFor(b, CHAT_ON_B)).toHaveLength(2)
+    expect(claims).toHaveLength(2)
+  })
+
+  it('isolates seven group images across two bot chats on one paired computer', async () => {
+    const { chat, otherChat, bytes, post, peer } = await groupImages(true)
+    expect(await post([0, 1, 2, 3, 4, 5, 6])).toMatchObject([
+      { state: 'sent', imageDelivery: 'admitted' },
+      { state: 'sent', imageDelivery: 'admitted' }
+    ])
+    const seen = new Set<string>()
+    for (const sessionId of [chat, otherChat]) {
+      const mailboxHandle = `orca_session_id:${sessionId}`
+      const [message] = mailFor(b, mailboxHandle)
+      const { body } = structuredMailMessage({
+        db: b.db,
+        mailboxHandle,
+        dispatchId: null,
+        message: message!,
+        sessionId,
+        cliCommand: 'orca',
+        senderSnapshot: (sender) => ({ name: sender.address, agent: null }),
+        followUp: undefined
+      })
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: no skills to resolve.
+      const input = turnInputFor({} as Parameters<typeof turnInputFor>[0], body).filter(
+        (x) => x.type === 'localImage'
+      )
+      expect(input).toHaveLength(7)
+      for (const { path } of input) {
+        expect(typeof path === 'string' && peer.uploadedBy(path, sessionId, 'device_a')).toBe(true)
+        seen.add(String(path))
+      }
+      const blocks = await acpPromptBlocks(body, true)
+      expect(
+        blocks.flatMap((x) => (x.type === 'image' ? [Buffer.from(x.data, 'base64')] : []))
+      ).toEqual([bytes[0], bytes[1], bytes[0], bytes[1], bytes[0], bytes[1], bytes[0]])
+      expect(
+        b.db.db
+          .prepare('SELECT upload_id FROM agent_session_attachment_claims WHERE session_id=?')
+          .all(sessionId)
+      ).toHaveLength(7)
+    }
+    expect(seen.size).toBe(14)
+  })
+
+  it('keeps omissions and lost image receipts distinct from accepted images', async () => {
+    const { post, wire, fail, claims } = await groupImages()
+    bCapabilities = (caps) => caps.filter((cap) => cap !== 'orchestration.peer-chat-images.v1')
+    expect(await post([0])).toMatchObject([{ state: 'sent', imageDelivery: 'omitted' }])
+    expect(mailFor(b, CHAT_ON_B)[0]?.body).toContain("1 image(s) in this post weren't sent")
+    expect(claims).toEqual([])
+    bCapabilities = (caps) => caps
+    fail('upload')
+    expect(await post([0, 1], true)).toMatchObject([
+      { state: 'failed', failure: { code: 'groupRemoteImageUploadFailed' } },
+      { state: 'sent', imageDelivery: 'admitted' }
+    ])
+    fail('lost')
+    expect(await post([0])).toMatchObject([{ state: 'unknown', imageDelivery: 'unconfirmed' }])
+    fail('plain')
+    expect(await post([0])).toMatchObject([
+      {
+        state: 'unknown',
+        imageDelivery: 'unconfirmed',
+        failure: { code: 'groupRemoteImageReceiptMissing' }
+      }
+    ])
+    expect(wire).toHaveLength(4)
+    expect(mailFor(b, CHAT_ON_B)).toHaveLength(4)
+  })
+
+  it('releases only failed group image claims and keeps a retried delivery after a lost reply', async () => {
+    const { post, wire, call, fail } = await groupImages()
+    const held = () =>
+      b.db.db
+        .prepare('SELECT upload_id FROM agent_session_attachment_claims ORDER BY upload_id')
+        .all()
+    fail('lost')
+    await post([0])
+    const delivered = held()
+    expect(delivered).toHaveLength(1)
+    b.db.db.exec(`CREATE TEMP TRIGGER refuse_question BEFORE INSERT ON messages
+      BEGIN SELECT RAISE(ABORT, 'question refused'); END`)
+    await post([1, 0])
+    expect(mailFor(b, CHAT_ON_B)).toHaveLength(1)
+    expect(held()).toEqual(delivered)
+    const retry = PeerMailDeliverParams.parse(wire[1])
+    const previous = PeerMailDeliverParams.parse(wire[0])
+    expect(
+      await call('devB', 'orchestration.peerMailDeliver', {
+        ...retry,
+        attachments: [...previous.attachments!, ...retry.attachments!]
+      })
+    ).toMatchObject({ ok: false })
+    expect(held()).toEqual(delivered)
+    b.db.db.exec('DROP TRIGGER refuse_question')
+    expect(await call('devB', 'orchestration.peerMailDeliver', retry)).toMatchObject({
+      ok: true,
+      result: { admittedImages: { count: 2 } }
+    })
+    expect(held()).toHaveLength(3)
+    expect(mailFor(b, CHAT_ON_B)).toHaveLength(2)
+
+    // The bot pauses between the attachment check and the admission check.
+    const enabled = vi
+      .spyOn(b.runtime.parts.bots.records, 'enabled')
+      .mockImplementation(() => held().length === 3)
+    await post([1])
+    expect(held()).toHaveLength(3)
+    expect(mailFor(b, CHAT_ON_B)).toHaveLength(2)
+    enabled.mockReturnValue(true)
+
+    // The transaction is already durable when the chat is woken.
+    vi.spyOn(b.runtime.parts.mail, 'notifyMessageArrived').mockImplementationOnce(() => {
+      throw new Error('Wake failed')
+    })
+    await post([0])
+    expect(held()).toHaveLength(4)
+    expect(mailFor(b, CHAT_ON_B)).toHaveLength(3)
+    expect(await call('devB', 'orchestration.peerMailDeliver', wire[3])).toMatchObject({ ok: true })
+    expect(mailFor(b, CHAT_ON_B)).toHaveLength(3)
+  })
+
+  it('refuses cross-device and cross-chat uploads, foreign paths, stale replay and disguised images', async () => {
+    const { post, images, bytes, peer, chat, claims, call, wire } = await groupImages()
+    await post([0])
+    const sent = PeerMailDeliverParams.parse(wire[0])
+    const send = (path: string) =>
+      call('devB', 'orchestration.peerMailDeliver', {
+        ...sent,
+        messageId: generateId('msg'),
+        attachments: [path]
+      })
+    const upload = async (callerKey: string, sessionId: string, data: Buffer) => {
+      const { uploadId } = await peer.startUpload({
+        callerKey,
+        sessionId,
+        name: 'check.png',
+        byteLength: data.length
+      })
+      await peer.appendChunk({
+        callerKey,
+        uploadId,
+        offset: 0,
+        contentBase64: data.toString('base64')
+      })
+      return (await peer.commitUpload({ callerKey, uploadId })).path
+    }
+    expect(await send(images[0]!.path)).toMatchObject({ ok: false })
+    expect(await send(await upload('device_x', chat, bytes[0]!))).toMatchObject({ ok: false })
+    expect(await send(await upload('device_a', 'other-chat', bytes[0]!))).toMatchObject({
+      ok: false
+    })
+    expect(await send(await upload('device_a', chat, Buffer.from('not an image')))).toMatchObject({
+      ok: false
+    })
+    expect(
+      await call('devB', 'orchestration.peerMailDeliver', { ...sent, chat: 'other-chat' })
+    ).toMatchObject({ ok: false })
+    expect(await post(Array(21).fill(0))).toMatchObject([{ state: 'failed' }])
+    vi.spyOn(b.runtime.parts.bots.records, 'enabled').mockReturnValue(false)
+    expect(await send(await upload('device_a', chat, bytes[0]!))).toMatchObject({ ok: false })
+    expect(claims).toEqual([chat])
+    expect(mailFor(b, CHAT_ON_B)).toHaveLength(1)
+  })
 
   /** What a call a chat makes on its own computer carries. */
   function chatContext(side: Side, address: string): RpcContext {

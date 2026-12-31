@@ -56,11 +56,24 @@ export function botGroupRemoteAskLines(
           : ask.stopped
             ? mayAnswer
             : null
+  const imageWarning =
+    ask.imageDelivery === 'omitted'
+      ? t(
+          'bots.groups.remoteImagesOmitted',
+          'Images not sent. This connection does not support group images. Update Orca or attach them in the bot’s own chat.'
+        )
+      : ask.imageDelivery === 'unconfirmed' &&
+          (ask.state === 'unknown' || ask.state === 'sent') &&
+          !(detail && ask.error && ask.failure?.code === 'groupRemoteImageReceiptMissing')
+        ? t('bots.groups.remoteImagesUnknown', 'Image delivery unconfirmed.')
+        : null
   return {
     answer,
     status,
-    problem: answer === null && (ask.state === 'failed' || ask.state === 'unknown'),
-    detail,
+    problem:
+      imageWarning !== null ||
+      (answer === null && (ask.state === 'failed' || ask.state === 'unknown')),
+    detail: imageWarning ? [detail, imageWarning].filter(Boolean).join(' ') : detail,
     shortened:
       ask.reply?.kind === 'answer' && ask.reply.truncated
         ? t('bots.groups.remoteShortened', 'Shortened. Full answer is on {{computer}}.', values)

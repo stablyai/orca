@@ -1,6 +1,8 @@
+import { BotFailureError } from '#shared/bots/core/bot-failure-copy'
 import { createHash } from 'node:crypto'
 import {
   ORCHESTRATION_PEER_BOT_MAIL_RUNTIME_CAPABILITY,
+  ORCHESTRATION_PEER_CHAT_IMAGES_RUNTIME_CAPABILITY,
   ORCHESTRATION_PEER_MAIL_FILES_RUNTIME_CAPABILITY,
   ORCHESTRATION_PEER_MAIL_RUNTIME_CAPABILITY,
   ORCHESTRATION_PEER_MAIL_TYPES_RUNTIME_CAPABILITY,
@@ -42,6 +44,19 @@ type PeerMailRuntime = {
 }
 
 const NOTHING_SENT = { effectsApplied: false } as const
+
+/** Keep the RPC refusal and its display code together across a pairing. */
+export function peerImageRefusal(
+  reason:
+    | 'groupRemoteImageChatUnavailable'
+    | 'groupRemoteImageRejected'
+    | 'groupRemoteImagePairingRequired',
+  code = 'invalid_argument'
+): OrchestrationError {
+  const failure = new BotFailureError(reason)
+  return new OrchestrationError(code, failure.message, { ...NOTHING_SENT, ...failure.data })
+}
+
 const RuntimeStatusCapabilities = lazyZodSchema(() =>
   z.object({ capabilities: z.array(z.string()).optional() })
 )
@@ -49,6 +64,12 @@ const DELIVER_TIMEOUT_MS = 15_000
 // An older server returns none; one this Orca cannot read is dropped, since the mail is already stored.
 const PeerMailDeliverResult = lazyZodSchema(() =>
   z.object({ warnings: z.array(z.unknown()).max(8).optional() })
+)
+const ChatImageReceipt = lazyZodSchema(() =>
+  z.object({
+    message: z.object({ id: z.string(), to: z.string() }),
+    admittedImages: z.object({ chat: z.string(), count: z.number().int().positive() })
+  })
 )
 const PeerMailDeliveryHeld = lazyZodSchema(() =>
   z.object({
@@ -109,7 +130,7 @@ export async function requirePeerMailServer(
   selector: string,
   toBot = false,
   type?: z.infer<typeof PeerMailMessageType>
-): Promise<OrchestrationWorkerServer & { takesFiles: boolean }> {
+): Promise<OrchestrationWorkerServer & { takesFiles: boolean; takesChatImages: boolean }> {
   const server = await runtime.parts.orchestration.resolveOrchestrationWorkerServer(selector)
   const status = RuntimeStatusCapabilities.safeParse(
     await runtime.parts.orchestration.callOrchestrationWorkerServer(
@@ -166,7 +187,34 @@ export async function requirePeerMailServer(
   }
   const takesFiles =
     status.data.capabilities?.includes(ORCHESTRATION_PEER_MAIL_FILES_RUNTIME_CAPABILITY) === true
-  return { ...server, takesFiles }
+  const takesChatImages =
+    !server.sharedHost &&
+    status.data.capabilities.includes(ORCHESTRATION_PEER_CHAT_IMAGES_RUNTIME_CAPABILITY)
+  return { ...server, takesFiles, takesChatImages }
+}
+
+/** Item mail and group questions pin every upload call to the pairing they checked. */
+export function peerMailAttachments(
+  orchestration: Pick<RuntimeOrchestrationPart, 'callOrchestrationWorkerServer'>,
+  server: OrchestrationWorkerServer
+) {
+  const call = (method: string, params: unknown) =>
+    orchestration.callOrchestrationWorkerServer(
+      server.environmentId,
+      method,
+      params,
+      30_000,
+      undefined,
+      { expectedEnvironmentPairingRevision: server.pairingRevision }
+    )
+  return {
+    call,
+    async upload(chat: string, name: string, buffer: Buffer) {
+      const { uploadBufferWith } =
+        await import('../../../../ipc/agent-attachments/agent-session-attachment-upload')
+      return uploadBufferWith(call, chat, name, buffer)
+    }
+  }
 }
 
 /** The pairing credential the server knows this Orca by; a re-pair starts new conversations under it. */
@@ -225,6 +273,18 @@ export async function deliverPeerMail(
     undefined,
     { expectedEnvironmentPairingRevision: server.pairingRevision }
   )
+  if (message.chat && message.attachments?.length && message.item === undefined) {
+    const receipt = ChatImageReceipt.safeParse(result).data
+    if (
+      !receipt ||
+      receipt.message.id !== message.id ||
+      receipt.message.to !== message.to ||
+      receipt.admittedImages.chat !== message.chat ||
+      receipt.admittedImages.count !== message.attachments.length
+    ) {
+      throw new BotFailureError('groupRemoteImageReceiptMissing')
+    }
+  }
   const warnings = PeerMailDeliverResult.safeParse(result).data?.warnings ?? []
   return warnings.flatMap((warning) => PeerMailDeliveryHeld.safeParse(warning).data ?? [])
 }

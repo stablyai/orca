@@ -1,6 +1,10 @@
 // A group post's chat attachments, admitted on the group's host as chat and item comments admit
 // theirs: images live in this host's attachment store under chat's limits, and every referenced
 // upload is claimed for each current room member so it outlives individual turns and sweeps with the room.
+import { lstat } from 'node:fs/promises'
+import { readNodeFileWithinLimit } from '#shared/file-content/node-bounded-file-reader'
+import { detectImageFileSignature } from '#shared/file-content/image-file-signature'
+import { agentInlineImageMimeType } from '#shared/native-chat/input/composer/agent-inline-image-types'
 import { botFailure, BotFailureError, type BotFailure } from '#shared/bots/core/bot-failure-copy'
 import type { AgentJournalMessageItem } from '#shared/agent-session/journal/agent-session-journal-types'
 import type { BotGroupMessage, BotGroupMessageImage } from '#shared/bots/groups/bot-group'
@@ -74,6 +78,35 @@ export async function admitBotGroupMessageAttachments(
     refused
   })
   return images
+}
+
+/** Revalidate before crossing the pairing, on both computers. Repeated chips keep their positions. */
+export async function readGroupImages(
+  store: BotAttachmentStore,
+  paths: readonly string[]
+): Promise<Map<string, { buffer: Buffer; name: string }>> {
+  const images = await admitStoredAttachmentImages(store, paths, GROUP_IMAGE_LABELS, refused)
+  const unique = new Map<string, { buffer: Buffer; name: string }>()
+  for (const { path, bytes } of images) {
+    if (unique.has(path)) {
+      continue
+    }
+    const { buffer, stats } = await readNodeFileWithinLimit(path, bytes, { regularFileOnly: true })
+    const file = await lstat(path)
+    const signature = detectImageFileSignature(buffer)
+    if (
+      !file.isFile() ||
+      file.ino !== stats.ino ||
+      file.dev !== stats.dev ||
+      buffer.length !== bytes ||
+      !signature ||
+      signature.mimeType !== agentInlineImageMimeType(path)
+    ) {
+      throw refused(botFailure('groupImageNotStored'))
+    }
+    unique.set(path, { buffer, name: `image-${unique.size + 1}.${signature.extension}` })
+  }
+  return unique
 }
 
 /** One-line summary for thread titles and sidebar previews, handling image-only posts. */

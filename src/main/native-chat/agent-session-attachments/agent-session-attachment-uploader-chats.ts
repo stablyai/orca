@@ -7,11 +7,11 @@ import type { InFlightUpload, UploadRequest } from './agent-session-attachment-i
 
 type Uploader = {
   sessionId: string
+  callerKey: string
+  committed: AgentSessionAttachmentUploadCommitResult
   paste?: {
-    callerKey: string
     pasteId: string
     expiresAt: number
-    committed: AgentSessionAttachmentUploadCommitResult
   }
 }
 
@@ -35,9 +35,9 @@ export class AttachmentUploaderChats {
     }
     this.byUpload.set(uploadId, {
       sessionId,
-      paste: pasteId
-        ? { callerKey, pasteId, expiresAt: Date.now() + this.replayMs, committed }
-        : undefined
+      callerKey,
+      committed: { ...committed },
+      paste: pasteId ? { pasteId, expiresAt: Date.now() + this.replayMs } : undefined
     })
     for (const oldest of this.byUpload.keys()) {
       if (this.byUpload.size <= UPLOADED_FOR_KEPT) {
@@ -50,15 +50,14 @@ export class AttachmentUploaderChats {
   /** A lost commit reply must not leave the phone with two copies of the same pick. */
   replay(args: UploadRequest): AgentSessionAttachmentUploadStartResult | undefined {
     const now = Date.now()
-    for (const [uploadId, { sessionId, paste }] of this.byUpload) {
+    for (const [uploadId, { sessionId, callerKey, committed, paste }] of this.byUpload) {
       if (
         paste &&
         sessionId === args.sessionId &&
-        paste.callerKey === args.callerKey &&
+        callerKey === args.callerKey &&
         paste.pasteId === args.pasteId &&
         paste.expiresAt > now
       ) {
-        const { committed } = paste
         if (
           committed.name !== sanitizeAgentSessionAttachmentName(args.name) ||
           committed.byteLength !== args.byteLength
@@ -69,6 +68,15 @@ export class AttachmentUploaderChats {
       }
     }
     return undefined
+  }
+
+  matches(uploadId: string, path: string, sessionId: string, callerKey: string): boolean {
+    const owner = this.byUpload.get(uploadId)
+    return (
+      owner?.sessionId === sessionId &&
+      owner.callerKey === callerKey &&
+      owner.committed.path === path
+    )
   }
 
   chatOf(uploadId: string): string | undefined {

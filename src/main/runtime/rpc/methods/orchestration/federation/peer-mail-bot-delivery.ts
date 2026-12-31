@@ -1,3 +1,14 @@
+import { peerImageRefusal } from '../../../../orchestration/federation/peer-mail/peer-mail-delivery'
+import { isOrcaSessionId } from '#shared/agent-session/identity/orca-session-address'
+import { MAX_PROMPT_BYTES } from '#shared/rpc-contract/structured-agent-session/structured-agent-session-message-params'
+import { botRequestRefusal } from '../../../../../bots/requests/bot-request-policy'
+import { botChatTakingMail } from '../../bots/chats/chat-reach'
+import { readGroupImages } from '../../../../../bots/groups/bot-group-attachments'
+import { hasAttachmentStoreReference } from '../../../../../bots/chats/bot-attachment-images'
+import {
+  getAgentSessionAttachmentHolder,
+  getAgentSessionAttachmentStore
+} from '../../../../../native-chat/agent-session-attachments/agent-session-attachment-store-registry'
 import type { z } from 'zod'
 import type { PeerMailDeliverParams } from '../../../../../../shared/rpc-contract/orchestration/orchestration-peer-mail-params'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
@@ -25,7 +36,8 @@ export async function deliverPeerMailToBot(
   teammate: Pick<BotShareCallerScope, 'botId' | 'accountId'> | null,
   /** Mail a server this Orca dials queued for it: its conversation names that server, and
    *  `alsoOnAdmitted` commits with the request's admission. */
-  pulled?: { environmentId: string; serverName: string; alsoOnAdmitted: () => void }
+  pulled?: { environmentId: string; serverName: string; alsoOnAdmitted: () => void },
+  uploadCaller?: string
 ): Promise<'delivered' | { to: string; body?: string }> {
   const db = runtime.parts.orchestration.getOrchestrationDb()
   // The label is no party here, so the request reads as the owner's own.
@@ -34,6 +46,21 @@ export async function deliverPeerMailToBot(
     terminalHandle: null,
     paneKey: null,
     orcaSessionId: null
+  }
+  const images =
+    params.item === undefined && params.attachments?.length ? params.attachments : undefined
+  if (
+    images &&
+    (teammate ||
+      pulled ||
+      !uploadCaller ||
+      params.type !== 'question' ||
+      !params.chat ||
+      !isOrcaSessionId(params.chat) ||
+      params.homeOnceClosed ||
+      params.replyTo !== undefined)
+  ) {
+    throw peerImageRefusal('groupRemoteImagePairingRequired')
   }
   const named = params.chat !== undefined || params.item !== undefined
   // A reply carries no type and is stored as a local reply is, never as a new request.
@@ -73,7 +100,11 @@ export async function deliverPeerMailToBot(
   // A restart while a chat was made for it can leave its request held with no mail; nothing is in flight now.
   db.botRequests.releaseBotRequest(params.messageId)
   admitting.add(params.messageId)
+  let settle: ((admitted: boolean) => Promise<void>) | undefined
   try {
+    if (images) {
+      settle = await holdPeerImages(runtime, params, images, uploadCaller!)
+    }
     const routed = await routeBotMail(
       { runtime, orchestrationCaller: undefined, recordMutationReceipt: undefined },
       {
@@ -87,7 +118,7 @@ export async function deliverPeerMailToBot(
           item: params.item
         },
         homeOnceClosed: params.homeOnceClosed,
-        attachments: params.attachments,
+        ...(images ? { images } : { attachments: params.attachments }),
         from: params.senderLabel,
         to: params.to,
         sender,
@@ -114,12 +145,70 @@ export async function deliverPeerMailToBot(
       }
     )
     if (!('receipt' in routed)) {
+      if (images) {
+        throw peerImageRefusal('groupRemoteImageChatUnavailable')
+      }
       return routed
     }
     link()
     return 'delivered'
   } finally {
-    admitting.delete(params.messageId)
+    try {
+      // A wake-up or receipt can fail after COMMIT. Keep the claim whenever mail landed.
+      if (settle) {
+        await settle(
+          !!db.inbox.getMessageById(params.messageId) ||
+            !!db.peerMail.getPeerMailMessage(params.messageId)
+        )
+      }
+    } finally {
+      admitting.delete(params.messageId)
+    }
+  }
+}
+
+async function holdPeerImages(
+  runtime: OrcaRuntimeService,
+  params: z.infer<typeof PeerMailDeliverParams>,
+  paths: readonly string[],
+  callerKey: string
+): Promise<(admitted: boolean) => Promise<void>> {
+  const chat = params.chat!
+  const bot = runtime.parts.bots.records.list().find((entry) => params.to === `bot:${entry.id}`)
+  if (!bot || (await botChatTakingMail(runtime, bot, chat))?.sessionId !== chat) {
+    throw peerImageRefusal('groupRemoteImageChatUnavailable', 'bot_chat_not_found')
+  }
+  const refusal = botRequestRefusal({
+    enabled: runtime.parts.bots.records.enabled(),
+    target: bot,
+    senderBotId: null,
+    toOtherChat: true,
+    type: params.type
+  })
+  if (refusal) {
+    throw new OrchestrationError(refusal.code, refusal.message)
+  }
+  const store = getAgentSessionAttachmentStore()
+  const hold = getAgentSessionAttachmentHolder()
+  // Leave room for the formatted request, provenance and the image blocks, never just a pointer.
+  if (
+    !store ||
+    !hold ||
+    hasAttachmentStoreReference(params.body ?? '') ||
+    Buffer.byteLength(JSON.stringify(params)) > MAX_PROMPT_BYTES / 2 ||
+    paths.some((path) => !store.uploadedBy(path, chat, callerKey))
+  ) {
+    throw peerImageRefusal('groupRemoteImageRejected')
+  }
+  try {
+    await readGroupImages(store, paths)
+    return await hold(chat, {
+      kind: 'message',
+      role: 'user',
+      blocks: paths.map((path) => ({ type: 'image-ref', path }))
+    })
+  } catch {
+    throw peerImageRefusal('groupRemoteImageRejected')
   }
 }
 
