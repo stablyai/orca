@@ -9,6 +9,8 @@ import { applyJournalDomainSubmission } from '../journal-domain-submission-admis
 import { applyJournalDomainDispatch } from '../dispatch/journal-domain-dispatch'
 import { applyJournalDomainItem } from '../items/journal-domain-item'
 import { readJournalDomainOperationWindow } from '../operation-window/journal-domain-operation-window'
+import { readJournalDomainHistoryPage } from './journal-domain-history-page'
+import { AGENT_SESSION_INITIAL_HISTORY_LIMIT } from '#shared/agent-session/agent-session-wire'
 import { JournalSqlScope } from '../chat-reads/journal-sql-scope'
 import { codexTurnLifecycleIdentity } from '../../../codex/structured/journal/codex-structured-journal-translation-turns'
 import { codexProviderHandle } from '#shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
@@ -232,5 +234,57 @@ describe('bounded initial history window, outline index, and indexed earlier-ope
     } finally {
       db.close()
     }
+  })
+
+  it('keeps initial client tail sizing and SQLite operation counts constant across 300, 3,000, and 30,000 rows', () => {
+    const stats = [300, 3_000, 30_000].map((totalRows) => {
+      const db = buildToolHeavyJournal(totalRows / 10, 7, 32)
+      try {
+        const io = { sqlCalls: 0, rowsScanned: 0 }
+        const seen = new WeakSet<object>()
+        const origPrepare = db.prepare.bind(db)
+        const wrap =
+          <A extends unknown[], R>(fn: (...a: A) => R, rows: (r: R) => number) =>
+          (...a: A) => {
+            const out = fn(...a)
+            return ((io.sqlCalls++, (io.rowsScanned += rows(out))), out)
+          }
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test spy wraps prepare with identical signature.
+        db.prepare = ((sql: string) => {
+          const stmt = origPrepare(sql)
+          if (seen.has(stmt)) {
+            return stmt
+          }
+          seen.add(stmt)
+          stmt.all = wrap(stmt.all.bind(stmt), (r) => r.length)
+          stmt.get = wrap(stmt.get.bind(stmt), (r) => Number(r !== undefined))
+          const iter = stmt.iterate.bind(stmt)
+          stmt.iterate = function* (...a) {
+            io.sqlCalls++
+            for (const row of iter(...a)) {
+              io.rowsScanned++
+              yield row
+            }
+          }
+          return stmt
+        }) as typeof db.prepare
+        const res = readJournalDomainHistoryPage(db, {
+          sessionId: 'chat',
+          direction: 'tail',
+          limit: AGENT_SESSION_INITIAL_HISTORY_LIMIT
+        })
+        expect(res.ok).toBe(true)
+        const items = res.ok ? res.page.items : []
+        const s0 = items[0]?.turnScope
+        const hasTurn = s0?.kind !== 'turn' || items.some((i) => i.itemId === s0.turnItemId)
+        const turns = items.filter((i) => i.body.kind === 'turn').length
+        return { shape: [totalRows, items.length, turns, hasTurn], io }
+      } finally {
+        db.close()
+      }
+    })
+    const expected = [300, 3_000, 30_000].map((n) => [n, 99, 10, true])
+    expect(stats.map((s) => s.shape)).toEqual(expected)
+    expect([stats[1]!.io, stats[2]!.io]).toEqual([stats[0]!.io, stats[0]!.io])
   })
 })

@@ -163,8 +163,8 @@ test('@golden a slow chat fills its pane, with one loading sign and no old failu
     await expect(chat.locator('[data-native-chat-critical-action="stop"]')).toBeHidden(SLOW)
   }
   await send('Explain it with a long-reply', 'Turn 1: what changed')
-  // Longer than the first page, so a cold open starts partway through this request.
-  await send('commands: 120\nreply: Every part is checked.', 'Every part is checked.')
+  // Longer than the first page (up to 500 own rows), so a cold open starts partway through this request.
+  await send('commands: 540\nreply: Every part is checked.', 'Every part is checked.')
   await send('reply: You are welcome.', 'You are welcome.')
 
   const sendNewestRows = await slowChatReads(electronApp)
