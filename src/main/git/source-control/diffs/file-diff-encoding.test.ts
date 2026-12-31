@@ -204,3 +204,33 @@ it.skipIf(process.platform === 'win32')(
     })
   }
 )
+
+it.each([
+  [
+    'GBK whose old side has one short comment',
+    '2f2f20b6c1c8a1c5e4d6c30a696e7420726561645f636f6e66696728766f6964293b0a2f2f20b1a3b4e6c5e4d6c3b5bdcec4bcfeb2a2b7b5bbd8bde1b9fb0a696e7420736176655f636f6e66696728766f6964293b0a',
+    '// 保存配置到文件并返回结果\nint save_config(void);\n',
+    '2f2f20b6c1c8a1c5e4d6c30a696e7420726561645f636f6e66696728766f6964293b0a',
+    '// 读取配置\nint read_config(void);\n'
+  ],
+  [
+    'Shift_JIS whose long comment is removed',
+    '2f2a208f4997b9202a2f0a766f6964207175697428766f6964293b0a',
+    '',
+    '2f2a2090dd92e882f095db91b682b582c48381836a8385815b82c996df82e9202a2f0a766f6964207361766528766f6964293b0a2f2a208f4997b9202a2f0a766f6964207175697428766f6964293b0a',
+    '/* 終了 */\nvoid quit(void);\n'
+  ]
+])(
+  'reads both sides of %s in one encoding',
+  async (_name, modifiedHex, added, originalHex, kept) => {
+    await writeFile(join(repo, 'sides.c'), Buffer.from(originalHex, 'hex'))
+    await git(['add', '--', 'sides.c'])
+    await commit('sides')
+    await writeFile(join(repo, 'sides.c'), Buffer.from(modifiedHex, 'hex'))
+
+    const diff = await getDiff(repo, 'sides.c', false)
+
+    expect(diff.originalContent).toContain(kept)
+    expect(diff.modifiedContent).toBe(kept + added)
+  }
+)

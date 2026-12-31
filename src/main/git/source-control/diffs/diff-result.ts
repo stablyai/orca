@@ -8,13 +8,32 @@ import {
 } from '#shared/file-preview/file-preview-kind'
 import type { GitBlobReadResult } from './git-blob-read'
 
-export function buildBlobDiffResult(
-  original: GitBlobReadResult | undefined,
-  modified: GitBlobReadResult | undefined,
+type Sides = [original: GitBlobReadResult | undefined, modified: GitBlobReadResult | undefined]
+
+/** Each side guessed its encoding alone, and one with only a few old characters guesses wrong or not at all.
+ *  It is read like the surer side, so lines that nobody touched stay equal. */
+async function withOneLegacyEncoding([original, modified]: Sides): Promise<Sides> {
+  const [left, right] = [original?.legacy, modified?.legacy]
+  if (!left || !right || left.encoding === right.encoding) {
+    return [original, modified]
+  }
+  const leftIsSurer = (left.confidence ?? 0) >= (right.confidence ?? 0)
+  const [weaker, encoding] = leftIsSurer ? [right, left.encoding] : [left, right.encoding]
+  const content = encoding && (await weaker.decodeAs(encoding))
+  if (!original || !modified || content === undefined) {
+    return [original, modified]
+  }
+  return leftIsSurer ? [original, { ...modified, content }] : [{ ...original, content }, modified]
+}
+
+export async function buildBlobDiffResult(
+  ownOriginal: GitBlobReadResult | undefined,
+  ownModified: GitBlobReadResult | undefined,
   filePath: string,
   maxContentBytes: number | undefined,
   modifiedDeleted = false
-): GitDiffResult {
+): Promise<GitDiffResult> {
+  const [original, modified] = await withOneLegacyEncoding([ownOriginal, ownModified])
   const render = (usePointers: boolean): GitDiffResult => {
     const left = usePointers ? original?.lfsPointer : undefined
     const right = usePointers ? modified?.lfsPointer : undefined
@@ -57,7 +76,7 @@ export async function buildReadableBlobDiffResult(
   maxContentBytes: number | undefined,
   compareAgainstHead: boolean
 ): Promise<GitDiffResult> {
-  const result = buildBlobDiffResult(
+  const result = await buildBlobDiffResult(
     original,
     modified,
     filePath,
