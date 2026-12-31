@@ -111,13 +111,11 @@ function Detail({
 function PinButton({
   pinned,
   toggle,
-  title,
-  dispatchId
+  title
 }: {
   pinned: boolean
   toggle: (byKeyboard: boolean) => void
   title: string
-  dispatchId: string
 }): React.JSX.Element {
   const t = useTranslate()
   const label = pinned
@@ -130,7 +128,7 @@ function PinButton({
         variant="ghost"
         size="icon-xs"
         aria-label={label}
-        data-worker-pin={dispatchId}
+        data-worker-pin
         // A key press clicks with no pointer count.
         onClick={(event) => toggle(event.detail === 0)}
       >
@@ -167,6 +165,7 @@ export function WorkerActivityRow(props: WorkerActivityRowProps): React.JSX.Elem
   return (
     <HoverCard openDelay={400} closeDelay={100} {...placement.root}>
       <div
+        data-worker-row={props.dispatchId}
         className={cn(
           'group/worker flex w-full min-w-0 items-start gap-1 rounded-sm hover:bg-accent has-[[data-state=open]]:bg-accent',
           props.nested && 'relative'
@@ -251,9 +250,7 @@ export function WorkerActivityRow(props: WorkerActivityRowProps): React.JSX.Elem
             </Button>
           </span>
         ) : null}
-        {props.pin ? (
-          <PinButton {...props.pin} title={props.title} dispatchId={props.dispatchId} />
-        ) : null}
+        {props.pin ? <PinButton {...props.pin} title={props.title} /> : null}
       </div>
       <HoverCardContent {...placement.content} variant="workspace-details">
         <WorkerActivityDetails
