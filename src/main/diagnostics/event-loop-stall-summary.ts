@@ -249,7 +249,10 @@ export function createEventLoopStallSummary(
         if (overlapsPowerPeriod(startMs, endMs + LATE_SUSPEND_GRACE_MS, reading.timestamps)) {
           pending.sleep = true
           pending.suspends += Math.max(0, reading.suspendCount - pending.suspendCount)
-        } else if (Math.abs(wallDriftMs) < reportableMaxGapMs) {
+        } else if (
+          now - endMs >= LATE_SUSPEND_GRACE_MS &&
+          Math.abs(wallDriftMs) < reportableMaxGapMs
+        ) {
           pending.sleep = pending.sleep === true
         }
         pending = undefined
