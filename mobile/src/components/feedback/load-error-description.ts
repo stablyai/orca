@@ -1,4 +1,5 @@
 import type { Translate } from '../../i18n/mobile-i18n'
+import { missingMethodText } from '../../transport/rpc/mobile-method-unavailable'
 
 export type LoadErrorDescription = {
   message: string
@@ -11,7 +12,7 @@ const TRANSPORT_FAILURE =
   /\bE(CONNRESET|CONNREFUSED|TIMEDOUT|PIPE|NOTFOUND|HOSTUNREACH)\b|socket|connection (closed|lost|reset)|timed out|^not connected\b/i
 // RPC codes and method names ("Unknown method: git.history").
 const PROTOCOL_TEXT =
-  /\b[a-z]+_(error|not_found|failed)\b|\b[Mm]ethod not found\b|\b[a-z]+\.[a-zA-Z]+ failed\b|\bmethod:? \S+\.\S|\([a-z]+\.[a-z]+[A-Z]\w*\)/
+  /\b[a-z]+_(error|not_found|failed)\b|\b[a-z]+\.[a-zA-Z]+ failed\b|\bmethod:? \S+\.\S|\([a-z]+\.[a-z]+[A-Z]\w*\)/
 // An absolute path, but not one in a link; the last group is its own name.
 const ABSOLUTE_PATH = /(^|[\s'"(`])(?:(?:\/[^\s/'"]+)+\/|[A-Z]:\\(?:[^\s\\'"]+\\)*)([^\s/\\'"]*)/
 // Text for a log, not a sentence a person can act on.
@@ -90,7 +91,8 @@ export function describeLoadError(
     return { message: unreachable, details: raw }
   }
   if (isRaw(raw, longest)) {
-    return { message: systemErrorOf(raw, t) ?? generic, details: raw }
+    const known = missingMethodText(error, t) ?? systemErrorOf(raw, t)
+    return { message: known ?? generic, details: raw }
   }
   return { message: raw, details: null }
 }
