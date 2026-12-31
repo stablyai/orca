@@ -222,7 +222,7 @@ export function chatWorkerTurnStopReporter(
               event.completion.turnId,
               () =>
                 !lifetime.signal.aborted &&
-                generations.get(stop.sessionId) === generation &&
+                latestEdges.get(stop.sessionId) === edge &&
                 current === deps.getDb() &&
                 readStatus(stop.sessionId)?.status !== 'working',
               deps.notify
