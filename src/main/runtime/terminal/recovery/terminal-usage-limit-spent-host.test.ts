@@ -214,6 +214,8 @@ async function setup(
     send: (kind: 'driving' | 'orchestration') =>
       runFacts.recordInput(panes[0]!.pty.ptyId, kind, kind === 'driving' ? '\x1b[A' : 'New mail'),
     switchSpy,
+    agyService: agy?.service,
+    agyVault: agy?.vault,
     noteOffHostLimit,
     hostAccount,
     settings: getSettings,
@@ -656,6 +658,31 @@ it('continues an Antigravity terminal once on A after an early quota return, inc
   expect(await h2.stop(1)).toEqual(MOVED)
   expect([h2.hostAccount(), h2.paneAccount(1)]).toEqual(['a', 'a'])
   expect(h2.switchSpy).toHaveBeenCalledTimes(1)
+})
+
+it.each([6_000, 17_000])('handles Antigravity terminal limit during %i ms stall', async (ms) => {
+  vi.spyOn(shellEnvironment, 'hostShellEnvironmentRevision').mockReturnValue(0)
+  const h = await setup({ provider: 'antigravity', host: 'a', spent: [], now: Date.now })
+  await h.agyService!.automaticSelectionBlock()
+  vi.useFakeTimers({ now: NOW, toFake: ['Date', 'setTimeout', 'clearTimeout'] })
+  const [started, release] = [Promise.withResolvers<void>(), Promise.withResolvers<void>()]
+  const read = h.agyService!.runPromptFreeUsageOp(
+    async () => (started.resolve(), await release.promise)
+  )
+  await started.promise
+  const switching = h.stop(0)
+  await tick()
+  await vi.advanceTimersByTimeAsync(ms)
+  release.resolve()
+  await read
+  const moved = ms < 15_000
+  expect(await switching).toEqual(moved ? MOVED : { outcome: 'unmoved' })
+  await h.agyService!.settled()
+  const v = h.agyVault!()
+  expect([h.hostAccount(), h.paneAccount(0), v.selectedAccountId]).toEqual(
+    moved ? ['b', 'b', 'b'] : ['a', 'a', 'a']
+  )
+  expect([v.pendingAutomaticSelection, h.switchSpy.mock.calls.length]).toEqual([undefined, 1])
 })
 
 it('keeps burst Antigravity terminal refusals under 60 s blocked until a reading after 61 s, then re-blocks at 70 s', async () => {

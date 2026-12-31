@@ -26,9 +26,9 @@ import {
 } from './backend-limits-ipc-registration'
 import { registerBackendNativeChatIpcHandlers } from './backend-native-chat-ipc-registration'
 import { registerBackendLocalToolsIpcHandlers } from './backend-local-tools-ipc-registration'
+import { registerBackendMobileIpcHandlers } from './backend-mobile-ipc-registration'
 import { registerBackendNotebookIpcHandlers } from './backend-notebook-ipc-registration'
 import { registerBackendOrcaProfilesIpcHandlers } from './backend-orca-profiles-ipc-registration'
-import { installBackendPowerSignals } from './backend-power-signals'
 import { registerBackendStarNag } from './backend-star-nag-ipc-registration'
 import { registerBackendSkillsIpcHandlers } from './backend-skills-ipc-registration'
 import { registerBackendTelemetryIpcHandlers } from './backend-telemetry-ipc-registration'
@@ -101,7 +101,6 @@ export async function registerBackendIpcRows(
 
   registerCleanup(installBackendTeamRulesFeed(notifyHost))
   registerCleanup(installBackendWindowBroadcast(hostSend))
-  registerCleanup(installBackendPowerSignals(ipcOptions))
   registerCleanup(installBackendWslReask({ ...ipcOptions, notifyHost }))
   registerCleanup(registerBackendAccountsIpcHandlers({ ...ipcOptions, notifyHost }))
   registerCleanup(registerBackendLimitsIpcHandlers(ipcOptions))
@@ -140,6 +139,7 @@ export async function registerBackendIpcRows(
   })
   registerCleanup(registerBackendOrcaProfilesIpcHandlers(ipcOptions))
   registerCleanup(registerBackendEmulatorHandlers(ipcOptions))
+  registerBackendMobileIpcHandlers(coreIpcHost.registrar, services.rpc)
   registerBackendSkillsIpcHandlers(ipcOptions)
   registerCleanup(registerBackendNativeChatIpcHandlers(ipcOptions))
   registerCleanup(registerBackendTerminalServiceIpcHandlers({ ...ipcOptions, desktopPid }))
