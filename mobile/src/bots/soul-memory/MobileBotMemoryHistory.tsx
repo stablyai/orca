@@ -105,13 +105,13 @@ function HistoryRow(props: {
       {props.open ? (
         <View style={styles.opened}>
           <View style={styles.diff}>
-            {row.change.removed.map((entry) => (
-              <Text key={`-${entry.line}`} style={[styles.diffLine, styles.removed]}>
+            {row.change.removed.map((entry, at) => (
+              <Text key={`-${at}`} style={[styles.diffLine, styles.removed]}>
                 {`− ${botMemoryHistoryLine(entry)}`}
               </Text>
             ))}
-            {row.change.added.map((entry) => (
-              <Text key={`+${entry.line}`} style={[styles.diffLine, styles.added]}>
+            {row.change.added.map((entry, at) => (
+              <Text key={`+${at}`} style={[styles.diffLine, styles.added]}>
                 {`+ ${botMemoryHistoryLine(entry)}`}
               </Text>
             ))}
@@ -211,9 +211,15 @@ export function MobileBotMemoryHistory(props: {
   }
   return (
     <>
+      {soul ? (
+        <SectionHeader
+          variant="prominent"
+          title={t('settings.bots.memoryTabs.history', 'History')}
+        />
+      ) : null}
       {groups.map((group) => (
         <View key={group.day}>
-          <SectionHeader title={group.day} />
+          <SectionHeader title={group.day} first={soul && group === groups[0]} />
           <ListGroup separatorInset={LIST_LEADING_INSET}>
             {group.rows.map((row) => (
               <HistoryRow

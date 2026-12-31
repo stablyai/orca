@@ -90,18 +90,18 @@ function Row({
       {open ? (
         <div className="mt-2.5 ml-6.5 space-y-2">
           <div className="overflow-hidden rounded-md font-mono text-2xs leading-[17px]">
-            {row.change.removed.map((entry) => (
+            {row.change.removed.map((entry, at) => (
               <div
-                key={`-${entry.line}`}
+                key={`-${at}`}
                 className="flex gap-1.5 bg-[var(--diff-removed-background)] px-2 py-1 wrap-anywhere text-chat-diff-removed"
               >
                 <span className="shrink-0 select-none">−</span>
                 <span className="min-w-0">{botMemoryHistoryLine(entry)}</span>
               </div>
             ))}
-            {row.change.added.map((entry) => (
+            {row.change.added.map((entry, at) => (
               <div
-                key={`+${entry.line}`}
+                key={`+${at}`}
                 className="flex gap-1.5 bg-[var(--diff-added-background)] px-2 py-1 wrap-anywhere text-chat-diff-added"
               >
                 <span className="shrink-0 select-none">+</span>
