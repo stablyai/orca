@@ -22,6 +22,7 @@ import {
   requestHandoverImport,
   sameProtocolIncumbentDeclineReason,
   stagingEndpointsFor,
+  trackExportDeclined,
   trackHandover,
   tryRecoverAmbiguousSameProtocolHandover
 } from './daemon-live-handover-rebind'
@@ -218,9 +219,7 @@ export async function trySameProtocolDaemonHandover(params: {
     if (!exported?.ok) {
       exportDirty = false
       logKeepingRunningDaemon(describeHandoverDeclineReason(exported?.reason))
-      if (exported?.reason === 'session_export_incomplete') {
-        trackHandover('fallback_node', 'export_incomplete')
-      }
+      trackExportDeclined(exported?.reason)
       await abortStaged()
       return null
     }
