@@ -80,9 +80,7 @@ describe('redactLocalPaths', () => {
   it('keeps a web page at /home, but no folder in /home', () => {
     const text = "`/home`, /home/, /home?tab=2. router.push('/home') 首页是 /home。 Open “/home”."
     expect(redactLocalPaths(text)).toBe(text)
-    expect(redactLocalPaths('/home/ada, /home?next=/home/ada/x, file:///home')).toBe(
-      '~, x, home, “~”'
-    )
+    expect(redactLocalPaths('/home/ada, /home?next=/home/ada/x, file:///home')).toBe('~, x, home')
   })
 
   it('is stable when applied again', () => {
