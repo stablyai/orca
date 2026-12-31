@@ -21,6 +21,7 @@ export function useEmptyProjectPlaceholderRepoIds(args: {
   visibleWorktrees: readonly Worktree[]
   filterRepoIds: readonly string[]
   sweepsSleepingMainWorktrees: boolean
+  hideDefaultBranchWorkspace: boolean
   defaultHostId: ExecutionHostId
 }): Set<string> {
   const {
@@ -30,6 +31,7 @@ export function useEmptyProjectPlaceholderRepoIds(args: {
     visibleWorktrees,
     filterRepoIds,
     sweepsSleepingMainWorktrees,
+    hideDefaultBranchWorkspace,
     defaultHostId
   } = args
   const worktreesByRepo = useAppStore((s) => selectWorktreesByRepo(s))
@@ -43,6 +45,7 @@ export function useEmptyProjectPlaceholderRepoIds(args: {
         visibleWorktrees,
         filterRepoIds,
         sweepsSleepingMainWorktrees,
+        hideDefaultBranchWorkspace,
         hiddenProjects: indexHiddenProjects(repos, defaultHostId),
         pendingVmRepoIds: hiddenVmCheckouts.repoIds
       }),
@@ -54,6 +57,7 @@ export function useEmptyProjectPlaceholderRepoIds(args: {
       visibleWorktrees,
       filterRepoIds,
       sweepsSleepingMainWorktrees,
+      hideDefaultBranchWorkspace,
       defaultHostId,
       hiddenVmCheckouts
     ]

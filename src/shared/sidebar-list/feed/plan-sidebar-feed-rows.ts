@@ -242,6 +242,7 @@ export function planSidebarFeedRows(
         visibleWorktrees,
         filterRepoIds: view.filters.filterRepoIds,
         sweepsSleepingMainWorktrees: sweepsSleepingMainWorktrees(view.filters),
+        hideDefaultBranchWorkspace: view.filters.hideDefaultBranchWorkspace,
         hiddenProjects
       })
   const hostScoped = projectWindowScope

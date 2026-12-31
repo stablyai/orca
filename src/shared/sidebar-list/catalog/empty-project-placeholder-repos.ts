@@ -5,6 +5,7 @@ import {
   type HiddenProjects
 } from '../../project/catalog/hidden-projects'
 import type { Worktree } from '../../worktree/types'
+import { isDefaultBranchWorkspace } from '../../worktree/visibility/workspace-kinds'
 import type { WorktreeGroupBy } from '../row-types'
 
 export function getEmptyProjectPlaceholderRepoIds(args: {
@@ -14,6 +15,7 @@ export function getEmptyProjectPlaceholderRepoIds(args: {
   visibleWorktrees: readonly Worktree[]
   filterRepoIds: readonly string[]
   sweepsSleepingMainWorktrees: boolean
+  hideDefaultBranchWorkspace: boolean
   /** Over every loaded repo row: a filter id with no listed copy is ignored, as the row filter does. */
   hiddenProjects: HiddenProjects
   /** Repos whose checkout a VM create in progress has not adopted; its pending row stands for them. */
@@ -42,10 +44,16 @@ export function getEmptyProjectPlaceholderRepoIds(args: {
       continue
     }
     // Workspace filters must not change persisted Project Group membership (#8865). An unused bare
-    // store has no row, so the header stands in unless the filters would hide that row (#16553).
+    // store (#16553) or a default branch hidden by its switch (#55373) has no row, so the header
+    // stands in unless the sleeping filter would hide that row.
     if (
       repo.projectGroupId != null ||
-      (!args.sweepsSleepingMainWorktrees && repoWorktrees.some((worktree) => worktree.isBare))
+      (!args.sweepsSleepingMainWorktrees &&
+        repoWorktrees.some(
+          (worktree) =>
+            worktree.isBare ||
+            (args.hideDefaultBranchWorkspace && isDefaultBranchWorkspace(worktree, repo))
+        ))
     ) {
       if (!visibleRepoIds) {
         visibleRepoIds = new Set<string>()

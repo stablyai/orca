@@ -50,6 +50,7 @@ describe('getEmptyProjectPlaceholderRepoIds', () => {
       visibleWorktrees,
       filterRepoIds: [],
       sweepsSleepingMainWorktrees: swept,
+      hideDefaultBranchWorkspace: false,
       hiddenProjects: NO_HIDDEN_PROJECTS
     })
 

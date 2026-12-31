@@ -190,6 +190,7 @@ export function useWindowSidebarListModel(args: SidebarListModelArgs): SidebarLi
       hideSleepingWorkspaces: !effectiveFilterState.showSleepingWorkspaces,
       alwaysShowDefaultBranchWorkspace: effectiveFilterState.alwaysShowDefaultBranchWorkspace
     }),
+    hideDefaultBranchWorkspace: effectiveFilterState.hideDefaultBranchWorkspace,
     visibleWorkspaceHostIds: effectiveFilterState.visibleWorkspaceHostIds,
     workspaceHostScope: effectiveFilterState.workspaceHostScope,
     ignoreHiddenProjects: isTabScope,
