@@ -20,7 +20,7 @@ import {
 } from './structured-agent-session-queued-message-rig.test-fixture'
 import { eventually } from './structured-agent-session-queued-message-rig-provider.test-fixture'
 
-const relay = vi.hoisted(() => ({ kept: false }))
+const relay = vi.hoisted(() => ({ kept: false, app: 0 }))
 
 vi.mock('../../../../provider-relay/app-provider-relays', async (importOriginal) => {
   const real = await importOriginal<typeof Relays>()
@@ -44,7 +44,7 @@ vi.mock(
     return {
       ...real,
       agentSessionRuntimeIncarnation: () =>
-        relay.kept ? 'restarted-app' : real.agentSessionRuntimeIncarnation()
+        relay.kept ? `restarted-app-${relay.app}` : real.agentSessionRuntimeIncarnation()
     }
   }
 )
@@ -53,6 +53,7 @@ let rig: QueuedMessageTestRig | undefined
 
 afterEach(async () => {
   relay.kept = false
+  relay.app = 0
   await rig?.dispose()
   rig = undefined
 })
@@ -153,7 +154,7 @@ function createScriptedClaude() {
                   confirmedMode: undefined,
                   ownSettings: false,
                   sparesTasks: true,
-                  launchOutgrown: false
+                  launchOutgrown: async () => undefined
                 }
               }
             : {})
@@ -173,8 +174,8 @@ function createScriptedClaude() {
     adapter,
     agents,
     restart: () => {
-      app = 2
-      current = open(2)
+      app += 1
+      current = open(app)
     }
   }
 }
@@ -251,4 +252,87 @@ it('keeps a silent reattached Claude alive on idle release until its answer fini
   await rig.host.releaseIdleSession(SESSION)
   expect(kept.close).toHaveBeenCalled()
   expect(claude.agents.reduce((count, agent) => count + agent.sent.length, 0)).toBe(1)
+})
+
+it('keeps Working, idle release, and queueing across a second restart before Claude answers', async () => {
+  const claude = createScriptedClaude()
+  rig = await createQueuedMessageTestRig({
+    agent: 'claude',
+    hostDeps: { adapter: claude.adapter }
+  })
+  const session = () => rig!.host.collaboratorsForTests().sessions.get(SESSION)
+  await eventually(() => expect(session()?.child?.phase).toBe('ready'))
+
+  const { id, result } = rig.send('the job')
+  expect(await result).toMatchObject({ ok: true })
+  await eventually(() => expect(claude.agents[0]!.sent).toHaveLength(1))
+  const uuid = claude.agents[0]!.sent[0]!.uuid
+  expect(typeof uuid).toBe('string')
+
+  relay.kept = true
+  relay.app = 1
+  await rig.crashRestartHostFromDisk()
+  claude.restart()
+  expect(await rig.host.mutations.rebindKeptAgent(SESSION)).toBe('attached')
+  await eventually(() => expect(session()?.child?.phase).toBe('ready'))
+
+  relay.app = 2
+  await rig.crashRestartHostFromDisk()
+  claude.restart()
+  expect(await rig.host.mutations.rebindKeptAgent(SESSION)).toBe('attached')
+  await eventually(() => expect(session()?.child?.phase).toBe('ready'))
+
+  const kept = claude.agents[2]!
+  const working = (await rig.host.currentWork(SESSION))?.working()
+  await rig.host.releaseIdleSession(SESSION)
+  const stopped = kept.close.mock.calls.length > 0
+  const followUp = rig.send('next', 'queue-if-active', {
+    fence: rig.store.getRecord(SESSION)!.lease.runtimeFence
+  })
+  const followUpResult = await followUp.result
+  expect(followUpResult).toMatchObject({ ok: true })
+  expect({
+    working,
+    stopped,
+    drafts: await rig.drafts(),
+    sentAfterSecondRestart: kept.sent.length
+  }).toEqual({
+    working: true,
+    stopped: false,
+    drafts: [{ messageId: followUp.id, state: 'waiting' }],
+    sentAfterSecondRestart: 0
+  })
+
+  const say = (frame: Record<string, unknown>) =>
+    kept.handlers.onMessage?.({ session_id: THREAD, parent_tool_use_id: null, ...frame })
+  say({
+    type: 'user',
+    uuid,
+    isReplay: true,
+    message: { role: 'user', content: [{ type: 'text', text: 'the job' }] }
+  })
+  say({
+    type: 'assistant',
+    uuid: 'a1',
+    message: { id: 'm1', role: 'assistant', content: [{ type: 'text', text: 'Report ready.' }] }
+  })
+  say({
+    type: 'result',
+    subtype: 'success',
+    is_error: false,
+    result: 'ok',
+    uuid: 'r1',
+    user_message_uuid: uuid,
+    user_message_uuids: [uuid]
+  })
+  say({ type: 'system', subtype: 'session_state_changed', state: 'idle', uuid: 'i1' })
+
+  await eventually(async () => expect((await rig!.submission(id))?.dispatchState).toBe('accepted'))
+  const run = resolveChatAutomationRun(
+    await readTestJournalSnapshot(session()!.journal),
+    id,
+    'Claude'
+  )
+  expect(run.observation?.status).toBe('completed')
+  await eventually(() => expect(kept.sent).toHaveLength(1))
 })

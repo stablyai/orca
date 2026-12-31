@@ -4,7 +4,11 @@ import {
 } from './claude-command-lifecycle'
 import { claudeSessionStateEndsTurn } from './claude-session-state-turn-over'
 import { forgetRetiredWaiter, forgetWaiter } from '../dispatch/claude-structured-dispatch-waiters'
-import { settleCancelledClaudeDispatchWaiters } from '../dispatch/claude-structured-dispatch'
+import {
+  releaseClaudeDispatchWaitersInDoubt,
+  settleCancelledClaudeDispatchWaiters
+} from '../dispatch/claude-structured-dispatch'
+import { DISPATCH_DOUBT_PROVIDER_ENDED_UNANSWERED } from '../../../native-chat/agent-session-journal/projection/journal-dispatch-doubt-reasons'
 import {
   claudeHasReplayContent,
   readClaudeMessageEnvelope
@@ -88,7 +92,16 @@ export function resolveClaudeReplayTurn(
         message.terminal_reason === 'aborted_streaming' &&
         !exact.acceptsResult
       ) {
-        settleCancelledClaudeDispatchWaiters(session, [exact.sentUuid], onSettledLate)
+        if (exact.sentBeforeReopen) {
+          releaseClaudeDispatchWaitersInDoubt(
+            session,
+            [exact],
+            DISPATCH_DOUBT_PROVIDER_ENDED_UNANSWERED,
+            onSettledLate
+          )
+        } else {
+          settleCancelledClaudeDispatchWaiters(session, [exact.sentUuid], onSettledLate)
+        }
         return null
       }
       return settleLiveDispatch(session, exact, uuid, isUserReplay, onSettledLate)

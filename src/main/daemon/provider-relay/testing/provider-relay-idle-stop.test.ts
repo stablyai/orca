@@ -3,6 +3,8 @@ import { ProviderRelayIdleStop } from '../provider-relay-idle-stop'
 import type { ProviderDetachedJobs } from '../../../provider-process/provider-detached-jobs'
 import { readProviderRelayDetachPolicy } from '../provider-relay-detach-policy'
 import { CLAUDE_RELAY_WORK_MARKERS } from '../../../claude/relay/claude-relay-markers'
+import { claudeRelayOpenWorkOf } from '../../../claude/structured/turns/claude-structured-control-actions'
+import type { ClaudeSession } from '../../../claude/structured/claude-structured-session-state'
 import { CODEX_RELAY_WORK_MARKERS } from '../../../codex/app-server/codex-app-server-relay'
 
 const IDLE_MS = 30 * 60_000
@@ -91,6 +93,35 @@ describe('provider relay idle stop', () => {
       expect(idle.finished).toBe(false)
     }
   })
+
+  it.each([
+    { label: 'confirmed send', commandLifecycle: 'queued' as const, stops: 0 },
+    { label: 'unconfirmed send', commandLifecycle: undefined, stops: 1 }
+  ])(
+    'keeps a silent detached Claude alive for a $label at quit, not an unconfirmed one',
+    async ({ commandLifecycle, stops }) => {
+      const { idle, state, stop } = rig()
+      state.attached = false
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: claudeRelayOpenWorkOf reads only these fields.
+      const session = {
+        providerSessionId: 's',
+        childWork: { live: new Map() },
+        dispatchWaiters: [
+          commandLifecycle === undefined
+            ? { commandLifecycle, sentBeforeReopen: true }
+            : { commandLifecycle }
+        ]
+      } as unknown as ClaudeSession
+      const open = claudeRelayOpenWorkOf(new Map([['chat-1', session]]))('chat-1', false)
+      idle.arm({
+        idleStopMs: IDLE_MS,
+        markers: [...CLAUDE_RELAY_WORK_MARKERS.markers],
+        ...(open ? { open } : {})
+      })
+      await vi.advanceTimersByTimeAsync(IDLE_MS + 60_000)
+      expect(stop).toHaveBeenCalledTimes(stops)
+    }
+  )
 
   it('is idle exactly when no turn, approval or agent-reported background command is open', async () => {
     const r = rig()
