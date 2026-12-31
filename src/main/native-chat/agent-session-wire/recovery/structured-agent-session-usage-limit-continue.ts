@@ -30,6 +30,7 @@ import {
 import type * as send from './structured-agent-session-usage-limit-send'
 import {
   activeUsageLimitCut,
+  cancelsCut,
   isUsageLimitCutStillBlocked,
   openUsageLimitChats,
   isUsageLimitChatOpen,
@@ -300,7 +301,8 @@ export class StructuredAgentSessionUsageLimitContinue {
 
   /** Only the outward notice waits. The next account needs to claim the cut immediately. */
   noticeAt = async (id: string, turnItemId: string) => {
-    if ((await this.awaitLimitSwitch(id, turnItemId)) === 'moved') {
+    const verdict = await this.awaitLimitSwitch(id, turnItemId)
+    if (verdict === 'moved') {
       return 'moved'
     }
     const cut = this.activeCut(id, await this.deps.readLoadedCut(id))
@@ -309,6 +311,12 @@ export class StructuredAgentSessionUsageLimitContinue {
     }
     if (cut && cut.turnItemId !== turnItemId && cut.signedOut?.turnItemId !== turnItemId) {
       return 'superseded'
+    }
+    if (cut && cancelsCut(this.deps.host.store.getRecord(id)?.usageLimitContinueCancel, cut)) {
+      return undefined
+    }
+    if (verdict === 'held') {
+      return 'held'
     }
     const shown = this.readState(id, cut)
     return shown?.state === 'scheduled'
