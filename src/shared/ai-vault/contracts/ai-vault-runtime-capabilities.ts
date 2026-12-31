@@ -8,6 +8,9 @@ export const AI_VAULT_SESSION_TITLE_REFRESH_RUNTIME_CAPABILITY =
 /** The host accepts `antigravity` in `aiVault.resolveSessionTitles` requests. */
 export const AI_VAULT_ANTIGRAVITY_SESSION_TITLES_RUNTIME_CAPABILITY =
   'aiVault.antigravity-session-titles.v1' as const
+/** The host accepts `grok` in `aiVault.resolveSessionTitles` requests. */
+export const AI_VAULT_GROK_SESSION_TITLES_RUNTIME_CAPABILITY =
+  'aiVault.grok-session-titles.v1' as const
 /** The host deletes its own history rows through aiVault.deleteSession. */
 export const AI_VAULT_DELETE_SESSION_RUNTIME_CAPABILITY = 'aiVault.delete-session.v1' as const
 /** The host builds History hand-off prompts through aiVault.prepareSessionHandoffPrompt. */
@@ -21,6 +24,7 @@ export const AI_VAULT_RUNTIME_CAPABILITIES = [
   AI_VAULT_SESSION_TITLES_RUNTIME_CAPABILITY,
   AI_VAULT_SESSION_TITLE_REFRESH_RUNTIME_CAPABILITY,
   AI_VAULT_ANTIGRAVITY_SESSION_TITLES_RUNTIME_CAPABILITY,
+  AI_VAULT_GROK_SESSION_TITLES_RUNTIME_CAPABILITY,
   AI_VAULT_DELETE_SESSION_RUNTIME_CAPABILITY,
   AI_VAULT_SESSION_HANDOFF_RUNTIME_CAPABILITY,
   AI_VAULT_CHAT_FORK_SOURCE_CAPABILITY

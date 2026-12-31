@@ -22,6 +22,14 @@ import {
   readAntigravityMetadataTitles,
   withAntigravityMetadataTitles
 } from '../scanners/antigravity/session-scanner-antigravity-title-index'
+import { readGrokAgentHostMetaTitle } from '../scanners/grok/session-scanner-grok-agent-host-metadata'
+import { grokAgentHostMetadataPath } from '../scanners/grok/session-scanner-grok-agent-host-paths'
+import {
+  grokSummaryPathForPath,
+  isGrokAgentHostMetaPath,
+  locateGrokSessionTitlePath,
+  readGrokSummaryNamedTitle
+} from '../scanners/grok/session-scanner-grok-title'
 import {
   createAntigravitySummaryTitleLookup,
   type AntigravitySummaryTitleLookup
@@ -61,21 +69,45 @@ async function readOneTitle(
   const transcriptPath = request.transcriptPath?.trim()
   if (!transcriptPath) {
     const cached = cache?.get(request)
-    if (!cached) {
-      return null
+    if (cached) {
+      const { transcriptPath: cachedPath, ...title } = cached
+      const trimmedCachedPath = cachedPath?.trim()
+      // Why: History caches titles from parse rows saved before titles carried a kind; reading that
+      // transcript here classifies it once (the result replaces the cached entry, so this cannot repeat).
+      // Grok hooks omit transcriptPath, so refreshes keep their located path to pick up generated_title later.
+      // A failed reread (a stalled WSL distro) still returns the cached title, unclassified.
+      return trimmedCachedPath && (!title.kind || request.agent === 'grok')
+        ? ((await readOneTitle(
+            { ...request, transcriptPath: trimmedCachedPath },
+            signal,
+            cache,
+            summaryTitles
+          )) ?? title)
+        : title
     }
-    const { transcriptPath: cachedPath, ...title } = cached
-    // Why: History caches titles from parse rows saved before titles carried a kind; reading that
-    // transcript here classifies it once (the result replaces the cached entry, so this cannot repeat).
-    // A failed reread (a stalled WSL distro) still returns the cached title, unclassified.
-    return !title.kind && cachedPath
-      ? ((await readOneTitle(
-          { ...request, transcriptPath: cachedPath },
-          signal,
-          cache,
-          summaryTitles
-        )) ?? title)
-      : title
+    if (request.agent === 'grok') {
+      const located = await locateGrokSessionTitlePath(request.sessionId, signal)
+      if (signal?.aborted || !located) {
+        return null
+      }
+      if (located.namedTitle) {
+        const resolved: AiVaultSessionTitle = {
+          agent: 'grok',
+          sessionId: request.sessionId,
+          title: located.namedTitle,
+          kind: 'named'
+        }
+        cache?.set({ ...resolved, transcriptPath: located.path })
+        return resolved
+      }
+      return readOneTitle(
+        { ...request, transcriptPath: located.path },
+        signal,
+        cache,
+        summaryTitles
+      )
+    }
+    return null
   }
   try {
     const home = request.agent === 'codex' ? codexHomeFromSessionFilePath(transcriptPath) : null
@@ -138,20 +170,77 @@ async function readOneTitle(
         return resolved
       }
     }
-    const stats = await wslGatedLstat(transcriptPath, 'scan', signal)
+    let effectiveTranscriptPath = transcriptPath
+    if (request.agent === 'grok') {
+      if (isGrokAgentHostMetaPath(transcriptPath)) {
+        const meta = await readGrokAgentHostMetaTitle(transcriptPath, request.sessionId, signal)
+        if (signal?.aborted) {
+          return null
+        }
+        if (meta.title) {
+          const resolved: AiVaultSessionTitle = {
+            agent: 'grok',
+            sessionId: request.sessionId,
+            title: meta.title,
+            kind: 'named'
+          }
+          cache?.set({ ...resolved, transcriptPath })
+          return resolved
+        }
+        return cachedSessionTitle(request, cache)
+      }
+      const agentHostMetaPath = grokAgentHostMetadataPath(transcriptPath)
+      if (agentHostMetaPath) {
+        const meta = await readGrokAgentHostMetaTitle(agentHostMetaPath, request.sessionId, signal)
+        if (signal?.aborted) {
+          return null
+        }
+        if (meta.title) {
+          const resolved: AiVaultSessionTitle = {
+            agent: 'grok',
+            sessionId: request.sessionId,
+            title: meta.title,
+            kind: 'named'
+          }
+          cache?.set({ ...resolved, transcriptPath })
+          return resolved
+        }
+      } else {
+        const summaryPath = grokSummaryPathForPath(transcriptPath)
+        if (!summaryPath) {
+          return cachedSessionTitle(request, cache)
+        }
+        effectiveTranscriptPath = summaryPath
+        const namedTitle = await readGrokSummaryNamedTitle(summaryPath, request.sessionId, signal)
+        if (signal?.aborted) {
+          return null
+        }
+        if (namedTitle) {
+          const resolved: AiVaultSessionTitle = {
+            agent: 'grok',
+            sessionId: request.sessionId,
+            title: namedTitle,
+            kind: 'named'
+          }
+          cache?.set({ ...resolved, transcriptPath: summaryPath })
+          return resolved
+        }
+      }
+    }
+    const stats = await wslGatedLstat(effectiveTranscriptPath, 'scan', signal)
     if (signal?.aborted) {
       return null
     }
     if (!stats.isFile()) {
       return cachedSessionTitle(request, cache)
     }
-    // Raw lstat matches scanner keys for providers without sidecar content dependencies: Claude, Codex, and Antigravity.
+    // Raw lstat matches scanner keys for providers without sidecar content dependencies: Claude, Codex, Antigravity, and legacy Grok.
     const candidate = {
       agent: request.agent,
       // A busy writer could otherwise keep extending the read and hold up History scans.
       limitToStatSize: true,
       file: {
-        path: transcriptPath,
+        path: effectiveTranscriptPath,
         mtimeMs: stats.mtimeMs,
         modifiedAt: stats.mtime.toISOString(),
         sizeBytes: stats.size
@@ -197,8 +286,12 @@ async function readOneTitle(
       title: session.title.trim(),
       ...(session.titleKind ? { kind: session.titleKind } : {})
     }
-    // An unclassified title keeps its transcript so a later session-id-only request can still classify it.
-    cache?.set(title.kind ? title : { ...title, transcriptPath })
+    // An unclassified title (or Grok's pathless hook session) keeps its path so later id-only requests can reread it.
+    cache?.set(
+      title.kind && request.agent !== 'grok'
+        ? title
+        : { ...title, transcriptPath: effectiveTranscriptPath }
+    )
     return title
   } catch {
     // Fall back to a warm History title if the transcript path disappears or fails to read after access checks.

@@ -29,6 +29,10 @@ export function grokTranscriptPathForMetadata(filePath: string): string {
   return replaceSessionFileName(filePath, 'chat_history.jsonl')
 }
 
+export function grokSummaryPathForTranscript(filePath: string): string {
+  return replaceSessionFileName(filePath, 'summary.json')
+}
+
 export function rovoTranscriptPathForMetadata(filePath: string): string {
   return replaceSessionFileName(filePath, 'session_context.json')
 }

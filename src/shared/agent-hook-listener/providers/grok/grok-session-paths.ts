@@ -10,6 +10,7 @@ import { GrokSessionPathLookupQueue } from './grok-session-path-lookup-queue'
 import { openDirectory } from '../../../open-directory'
 
 export const GROK_CHAT_HISTORY_FILE = 'chat_history.jsonl'
+export const GROK_SUMMARY_FILE = 'summary.json'
 // Grok switches encoded cwd names above 255 bytes to slug+hash groups.
 const GROK_ENCODED_CWD_DIR_MAX_BYTES = 255
 export const GROK_SESSION_ID_MAX_LENGTH = 128
@@ -156,6 +157,7 @@ const defaultSessionDirectoryOpener: GrokSessionDirectoryOpener = (sessionsDir) 
   openDirectory(sessionsDir)
 let sessionDirectoryOpener = defaultSessionDirectoryOpener
 const sessionPathLookupQueue = new GrokSessionPathLookupQueue(scanGrokChatHistoryBySessionId)
+const summaryPathLookupQueue = new GrokSessionPathLookupQueue(scanGrokSummaryBySessionId)
 
 /** Read a previously resolved path without filesystem work (hook retry path). */
 export function getCachedGrokChatHistoryBySessionId(
@@ -190,6 +192,30 @@ function scanGrokChatHistoryBySessionId(
   return findInGrokGroupDirs(sessionsDir, maxGroupEntries, async (groupDir) => {
     const history = join(groupDir, sessionId, GROK_CHAT_HISTORY_FILE)
     return (await isRealGrokSessionFile(sessionsDir, history)) ? history : null
+  })
+}
+
+/** Async bounded lookup for legacy Grok `summary.json`, with inflight dedupe and LRU cache. */
+export function findGrokSummaryBySessionId(
+  sessionsDir: string,
+  sessionId: string,
+  maxGroupEntries = GROK_SESSION_GROUP_SCAN_MAX_ENTRIES
+): Promise<string | null> {
+  const trimmedId = sessionId.trim()
+  if (!isSafeGrokSessionId(trimmedId)) {
+    return Promise.resolve(null)
+  }
+  return summaryPathLookupQueue.find(sessionsDir, trimmedId, maxGroupEntries)
+}
+
+function scanGrokSummaryBySessionId(
+  sessionsDir: string,
+  sessionId: string,
+  maxGroupEntries: number
+): Promise<string | null> {
+  return findInGrokGroupDirs(sessionsDir, maxGroupEntries, async (groupDir) => {
+    const summary = join(groupDir, sessionId, GROK_SUMMARY_FILE)
+    return (await isRealGrokSessionFile(sessionsDir, summary)) ? summary : null
   })
 }
 

@@ -242,7 +242,7 @@ export function extractAgentProviderSession(
     }
     case 'grok': {
       const id = readSessionId(payload, ['sessionId', 'session_id'])
-      return id ? { key: 'session_id', id } : null
+      return id ? withTranscriptPath({ key: 'session_id', id }, payload) : null
     }
     case 'devin': {
       const id = readSessionId(payload, ['session_id', 'sessionId'])

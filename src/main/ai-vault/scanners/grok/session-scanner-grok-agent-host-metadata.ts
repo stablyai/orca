@@ -40,6 +40,25 @@ function millisecondsIso(value: unknown): string | null {
   return date && Number.isFinite(date.getTime()) ? date.toISOString() : null
 }
 
+export async function readGrokAgentHostMetaTitle(
+  metaPath: string,
+  sessionId: string,
+  signal?: AbortSignal
+): Promise<{ found: boolean; title: string | null }> {
+  try {
+    const record = await readMetadata(metaPath, signal)
+    if (!record || record.sessionId !== sessionId) {
+      return { found: false, title: null }
+    }
+    return {
+      found: true,
+      title: normalizeTitleText(extractString(record.title) ?? '')
+    }
+  } catch {
+    return { found: false, title: null }
+  }
+}
+
 export async function readGrokAgentHostMetadata(
   transcriptPath: string,
   signal?: AbortSignal
@@ -111,6 +130,7 @@ export async function enrichGrokAgentHostSession(
       ...session,
       cwd,
       title: meta.title ?? session.title,
+      ...(meta.title ? { titleKind: 'named' as const } : {}),
       createdAt: meta.createdAt ?? session.createdAt,
       updatedAt,
       resumeCommand: buildAiVaultResumeCommand({

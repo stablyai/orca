@@ -33,6 +33,7 @@ export function reuseUnchangedSidecarSession(
   }
   if (
     previous.title === next.title &&
+    previous.titleKind === next.titleKind &&
     previous.cwd === next.cwd &&
     previous.createdAt === next.createdAt &&
     previous.updatedAt === next.updatedAt &&
@@ -42,9 +43,11 @@ export function reuseUnchangedSidecarSession(
   ) {
     return previous
   }
+  const { titleKind: _previousTitleKind, ...base } = previous
   return {
-    ...previous,
+    ...base,
     title: next.title,
+    ...(next.titleKind ? { titleKind: next.titleKind } : {}),
     cwd: next.cwd,
     createdAt: next.createdAt,
     updatedAt: next.updatedAt,
