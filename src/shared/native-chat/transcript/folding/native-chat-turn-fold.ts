@@ -23,6 +23,7 @@ import {
   deriveNativeChatRowContent,
   nativeChatRowRendersContent
 } from '../row-content/native-chat-row-content'
+import { isNativeChatNarration } from '../row-content/native-chat-narration'
 import { isStoppedBeforeStartBlock } from '../pending-sends/native-chat-stopped-before-start'
 import { nativeChatRowRendersProse } from './native-chat-trailing-run'
 import { isGeneratedImageOperation, isImageOperation } from '../images/native-chat-generated-image'
@@ -65,6 +66,8 @@ export type NativeChatTurnFoldRow = {
   asks: boolean
   /** How an agent's spoken reply ends; a row draws its tool calls after its words, so `work` means work followed them. */
   replyEnd: 'words' | 'work' | undefined
+  /** Words to the person stored as reasoning: never the turn's answer, but kept after a steer or before a question. */
+  narrates?: boolean
   replyBoundary?: boolean
   botReply?: NativeChatMessage
   quietMarker?: boolean
@@ -181,6 +184,7 @@ function deriveTurnFoldRow(
       ) ||
       (message.blocks.some(isGeneratedImageOperation) &&
         message.blocks.some((block) => block.type === 'image-ref')),
+    narrates: isNativeChatNarration(message),
     replyBoundary: message.blocks.some(isAgentSessionWakeupBoundaryBlock),
     // Another agent's message and an orphaned tool result are work inside the turn, not a person's boundary.
     endsAnswer:
@@ -255,6 +259,8 @@ export function nativeChatTurnAnswerRows(
   const splitFrom = new Map<number, number>()
   const awaitingSteerReply = new Set<string>()
   const steerReplies = new Set<number>()
+  const awaitingSteerNarration = new Set<string>()
+  const narrationBefore = new Map<string, number>()
   for (let index = 0; index < rows.length; index++) {
     const row = rows[index]!
     if (row.goalCheckAnswer) {
@@ -279,8 +285,12 @@ export function nativeChatTurnAnswerRows(
     }
     if (row.steersTurn) {
       awaitingSteerReply.add(row.turnKey)
+      awaitingSteerNarration.add(row.turnKey)
     } else if (row.replyEnd && awaitingSteerReply.delete(row.turnKey)) {
+      awaitingSteerNarration.delete(row.turnKey)
       steerReplies.add(index)
+      answers.add(index)
+    } else if (row.narrates && row.draws && awaitingSteerNarration.delete(row.turnKey)) {
       answers.add(index)
     }
     if (row.draws && row.role === 'reasoning') {
@@ -320,6 +330,15 @@ export function nativeChatTurnAnswerRows(
     const asker = row.asks ? latest.get(row.turnKey) : undefined
     if (asker !== undefined && (asker === index || asker === previous)) {
       answers.add(asker)
+    }
+    const narration = row.asks ? narrationBefore.get(row.turnKey) : undefined
+    if (narration !== undefined) {
+      answers.add(narration)
+    }
+    if (row.narrates) {
+      narrationBefore.set(row.turnKey, index)
+    } else if (row.draws && row.role !== 'reasoning') {
+      narrationBefore.delete(row.turnKey)
     }
   }
   for (const [turnKey, index] of latest) {
