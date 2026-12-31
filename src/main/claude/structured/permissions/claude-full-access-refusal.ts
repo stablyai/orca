@@ -120,6 +120,22 @@ export function claudeInPlan(session: ClaudeModeFacts): boolean {
   return session.appliedInputOptions?.get('interactionMode') === 'plan' || running === 'plan'
 }
 
+/** Claude runs the Full access the chat picked, so it opens any file without asking. Plan and a
+ *  refused Full access don't; before Claude's first mode report, only its settings can say so. */
+export function claudeRunsFullAccess(session: ClaudeBypassFacts & ClaudeModeFacts): boolean {
+  if (
+    session.launchIntent?.permissionMode !== 'bypassPermissions' ||
+    claudeInPlan(session) ||
+    claudeBypassRefused(session)
+  ) {
+    return false
+  }
+  const running = session.orderedPermissionMode
+    ? session.orderedPermissionMode()
+    : session.reportedOptions?.reportedPermissionMode
+  return running === undefined ? session.bypassDisabled === false : running === 'full-access'
+}
+
 /** Claude hasn't said which mode it runs yet (no init or mode report read). */
 export function claudeModeUnreported(session: ClaudeModeFacts): boolean {
   const running = session.orderedPermissionMode

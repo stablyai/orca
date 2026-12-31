@@ -10,7 +10,10 @@ import { setAgentSessionAttachmentStore } from '../../../native-chat/agent-sessi
 import { writeAgentSessionContextSnapshot } from '../../../native-chat/conversation-context/agent-session-context-snapshots'
 import { readJournalSqlAttachmentClaims } from '../../../native-chat/agent-session-journal/chat-reads/journal-sql-attachment-claim-reads'
 import Database from '../../../sqlite/sync-database'
-import { grantClaudeAttachmentFolders } from './claude-attachment-folder-grant'
+import {
+  grantClaudeAttachmentFolders,
+  regrantClaudeAttachmentFolders
+} from './claude-attachment-folder-grant'
 import { ClaudePromptRegistry } from './claude-prompt-registry'
 import { claudeLaunchPermissions } from './claude-structured-inbound-control'
 
@@ -145,6 +148,75 @@ describe('Claude reads of the shared attachment store (#53896)', () => {
     } finally {
       setAgentSessionAttachmentStore(null)
       db.close()
+    }
+  })
+
+  it('gives no folders in Full access, and every one once Claude leaves it', async () => {
+    const root = join(tmpdir(), 'agent-session-attachments')
+    const uploads = ['11111111-1111-4111-8111-111111111111']
+    setAgentSessionAttachmentStore(
+      new AgentSessionAttachmentStore(root, {
+        hasSession: () => true,
+        claimedUploads: async () => [...uploads]
+      })
+    )
+    try {
+      const given: (string[] | undefined)[] = []
+      const start = (permissionMode: string, running?: string) => {
+        const session: Parameters<typeof grantClaudeAttachmentFolders>[0] = {
+          flagSettingsControl: 'supported',
+          launchIntent: { permissionMode },
+          reportedOptions: { reportedPermissionMode: running },
+          connection: {
+            closed: false,
+            applyFlagSettings: async (settings) => {
+              given.push(settings.permissions?.additionalDirectories)
+            }
+          }
+        }
+        return session
+      }
+      const send = (session: ReturnType<typeof start>) =>
+        grantClaudeAttachmentFolders(session, { sessionId: 's1' })
+      const report = async (session: ReturnType<typeof start>, running: string) => {
+        session.reportedOptions = { reportedPermissionMode: running }
+        regrantClaudeAttachmentFolders(session, { sessionId: 's1' })
+        await session.attachmentGrant
+      }
+
+      const session = start('bypassPermissions', 'full-access')
+      await send(session)
+      uploads.unshift('22222222-2222-4222-8222-222222222222')
+      await send(session)
+      expect(given).toEqual([])
+
+      // Picked mid-turn: the running turn gets what it went without, not only the next message.
+      session.launchIntent = { permissionMode: 'default' }
+      await report(session, 'ask')
+      const both = uploads.map((uploadId) => join(root, uploadId))
+      expect(given).toEqual([both])
+
+      session.launchIntent = { permissionMode: 'bypassPermissions' }
+      await report(session, 'full-access')
+      uploads.unshift('33333333-3333-4333-8333-333333333333')
+      await send(session)
+      expect(given).toHaveLength(1)
+      await report(session, 'plan')
+      expect(given.at(-1)).toHaveLength(3)
+
+      // Before a first report, only settings that allow Full access count; a refusal never does.
+      const unproven = start('bypassPermissions')
+      await send(unproven)
+      expect(given).toHaveLength(3)
+      const allowed = start('bypassPermissions')
+      allowed.bypassDisabled = false
+      await send(allowed)
+      expect(given).toHaveLength(3)
+      allowed.firstRootInit = { permissionMode: 'default' }
+      await report(allowed, 'ask')
+      expect(given).toHaveLength(4)
+    } finally {
+      setAgentSessionAttachmentStore(null)
     }
   })
 

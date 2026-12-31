@@ -7,6 +7,7 @@ import {
 } from '../../../native-chat/agent-session-wire/host/structured-agent-session-logger'
 import type { ClaudeSession } from '../claude-structured-session-state'
 import { claudeTakesFlagSettings } from '../launch/claude-structured-options'
+import { claudeRunsFullAccess } from './claude-full-access-refusal'
 
 /** Claude's Bash sandbox denies several paths per working folder, so hundreds stop every command. */
 const MAX_WORKING_FOLDERS = 32
@@ -23,11 +24,13 @@ function readRule(folder: string): string {
 }
 
 /** Before an input goes to Claude, lets it read every upload folder this chat claims and work in the
- *  newest, never the store root: in dontAsk mode Claude refuses any other file without asking Orca. */
+ *  newest, never the store root: in dontAsk mode Claude refuses any other file without asking Orca.
+ *  Full access needs neither, and Claude writes each folder change into the chat. */
 export function grantClaudeAttachmentFolders(
-  session: Pick<ClaudeSession, 'attachmentGrant' | 'cliFlag' | 'flagSettingsControl'> & {
-    connection: Pick<ClaudeSession['connection'], 'applyFlagSettings' | 'closed'>
-  },
+  session: Pick<ClaudeSession, 'attachmentGrant' | 'cliFlag' | 'flagSettingsControl'> &
+    Parameters<typeof claudeRunsFullAccess>[0] & {
+      connection: Pick<ClaudeSession['connection'], 'applyFlagSettings' | 'closed'>
+    },
   input: {
     sessionId: string
     timeoutMs?: number
@@ -39,6 +42,10 @@ export function grantClaudeAttachmentFolders(
     return Promise.resolve()
   }
   const next = (session.attachmentGrant ?? Promise.resolve(null)).then(async (granted) => {
+    if (claudeRunsFullAccess(session)) {
+      // Not counted as given, so leaving Full access gives them.
+      return granted
+    }
     let claimed = granted
     try {
       claimed = new Set(await store.claimedUploads(input.sessionId))
@@ -70,4 +77,14 @@ export function grantClaudeAttachmentFolders(
   })
   session.attachmentGrant = next
   return next
+}
+
+/** Claude's mode changed after an input: a turn that left Full access gets the folders it went without. */
+export function regrantClaudeAttachmentFolders(
+  session: Parameters<typeof grantClaudeAttachmentFolders>[0] | null,
+  input: Parameters<typeof grantClaudeAttachmentFolders>[1]
+): void {
+  if (session?.attachmentGrant) {
+    void grantClaudeAttachmentFolders(session, input)
+  }
 }
