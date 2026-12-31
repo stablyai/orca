@@ -3416,7 +3416,10 @@
         "openSite": "想開啟 {{site}}",
         "useTool": "想使用 {{tool}}"
       },
-      "moreWaiting": "還有 {{count}} 個在等你"
+      "moreWaiting": "還有 {{count}} 個在等你",
+      "previousAsk": "上一個需要你的項目",
+      "nextAsk": "下一個需要你的項目",
+      "askPosition": "{{at}}/{{count}}"
     },
     "bottomBar": {
       "new": "新增"
@@ -3424,7 +3427,10 @@
     "beside": {
       "opensFullScreen": "這會以全螢幕開啟",
       "nothingOpen": "沒有開啟的項目",
-      "pickFromList": "從清單中選擇一項，在這裡開啟。"
+      "pickFromList": "從清單中選擇一項，在這裡開啟。",
+      "foldList": "收起清單",
+      "allClear": "全部處理完了。接下來呢？",
+      "whatsNext": "接下來呢？"
     }
   },
   "hooks": {
@@ -3735,6 +3741,7 @@
     },
     "worktreeDelete": {
       "trustArchiveScriptFailed": "無法將封存指令碼設為信任。",
+      "archiveUnreadable": "封存指令碼未執行：無法讀取 orca.yaml。工作區已保留。請修正檔案，或再次刪除以在不執行指令碼的情況下刪除。",
       "keptUnconfirmed": "無法透過 Git 確認，因此 Orca 保留了此工作區。",
       "keptListed": "Git 顯示此路徑仍有簽出目錄，因此 Orca 保留了此工作區。",
       "archiveScriptChanged": "封存指令碼未執行：orca.yaml 在你核准後已變更。工作區已保留。再次刪除即可檢閱新指令碼。"

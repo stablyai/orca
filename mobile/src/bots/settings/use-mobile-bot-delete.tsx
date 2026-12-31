@@ -98,7 +98,8 @@ export function useMobileBotDelete(props: {
     ask: () => props.client && void askToDelete(props.client),
     question: (
       <ConfirmModal
-        visible={deleting !== null}
+        // Asked again while another page shows: the question waits for the list.
+        visible={deleting !== null && page === null}
         title={t('bots.settings.deleteTitle', 'Delete {{name}}?', { name: bot.name })}
         message={
           deleting?.plan
