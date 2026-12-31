@@ -16,8 +16,7 @@ export function useProjectFilterEntries<R extends ProjectSectionRepo>(
   repos: readonly R[]
 ): ProjectFilterEntry<R>[] {
   const projectHostSetupProjection = useProjectHostSetupProjection()
-  const settings = useAppStoreKey('settings')
-  const groupingSettings = useMemo(() => getProjectGroupingSettings(settings), [settings])
+  const groupingSettings = useAppStoreKey('settings', getProjectGroupingSettings)
   const projectIndex = useMemo(
     () =>
       buildProjectGroupingIndex({

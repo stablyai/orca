@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react'
-import { Server, X } from 'lucide-react'
+import { Minus, Server, X } from 'lucide-react'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import {
@@ -49,7 +49,7 @@ function projectCommandFilter(_value: string, search: string, keywords?: string[
   for (const path of paths) {
     const pathIndex = indexOfRepoSearchText(path, query)
     if (pathIndex !== -1) {
-      bestPathScore = Math.max(bestPathScore, 1 + 1 / (pathIndex + 1))
+      bestPathScore = Math.max(bestPathScore, 1 + 1 / (pathIndex + 2))
     }
   }
   return bestPathScore
@@ -133,18 +133,14 @@ export function SidebarProjectFilterPanel({
   return (
     <Command
       filter={projectCommandFilter}
+      value={highlightedKey}
       onValueChange={setHighlightedKey}
       className="bg-transparent"
     >
-      <SelectedProjectPills
-        selectedEntries={selectedEntries}
-        selectedRepoIds={selectedRepoIds}
-        onRemoveEntry={onRemoveEntry}
-      />
+      <SelectedProjectPills selectedEntries={selectedEntries} onRemoveEntry={onRemoveEntry} />
       <CommandInput
         ref={inputRef}
         placeholder={searchLabel}
-        aria-label={searchLabel}
         value={query}
         onValueChange={setQuery}
         onKeyDown={handleInputKeyDown}
@@ -171,6 +167,7 @@ export function SidebarProjectFilterPanel({
               key={entry.key}
               value={entry.key}
               keywords={[entry.label, ...entry.paths]}
+              aria-checked={selection.partial ? 'mixed' : false}
               onSelect={() => {
                 onSelectEntry(entry)
                 setQuery('')
@@ -193,9 +190,7 @@ export function SidebarProjectFilterPanel({
               </span>
               {/* A per-host filter selected part of this project; picking the row completes it. */}
               {selection.partial && (
-                <span className="shrink-0 text-[9px] leading-none text-muted-foreground">
-                  {selection.selected}/{entry.repoIds.length}
-                </span>
+                <Minus className="size-3 shrink-0 text-primary" strokeWidth={3} />
               )}
             </CommandItem>
           )
@@ -207,11 +202,9 @@ export function SidebarProjectFilterPanel({
 
 function SelectedProjectPills({
   selectedEntries,
-  selectedRepoIds,
   onRemoveEntry
 }: {
   selectedEntries: readonly ProjectFilterEntry[]
-  selectedRepoIds: ReadonlySet<string>
   onRemoveEntry: (entry: ProjectFilterEntry) => void
 }) {
   const t = useTranslate()
@@ -221,44 +214,35 @@ function SelectedProjectPills({
 
   return (
     <div className="scrollbar-sleek mx-1 mb-1 flex max-h-16 flex-wrap gap-1 overflow-y-auto rounded-[7px] border border-border/70 bg-muted/25 p-1">
-      {selectedEntries.map((entry) => {
-        const selection = projectFilterEntrySelection(entry, selectedRepoIds)
-        return (
-          <Badge
-            key={entry.key}
-            variant="outline"
-            className="h-5 max-w-full gap-1 border-border/70 bg-background px-1.5 py-0 text-[11px] font-medium"
-          >
-            <RepoBadgeLabel
-              name={entry.label}
-              color={entry.repo.badgeColor}
-              repo={entry.repo}
-              className="max-w-[8rem]"
-            />
-            {/* A filter saved per host selects only part of the project's copies. */}
-            {selection.partial && (
-              <span className="shrink-0 text-[9px] leading-none text-muted-foreground">
-                {selection.selected}/{entry.repoIds.length}
-              </span>
+      {selectedEntries.map((entry) => (
+        <Badge
+          key={entry.key}
+          variant="outline"
+          className="h-5 max-w-full gap-1 border-border/70 bg-background px-1.5 py-0 text-[11px] font-medium"
+        >
+          <RepoBadgeLabel
+            name={entry.label}
+            color={entry.repo.badgeColor}
+            repo={entry.repo}
+            className="max-w-[8rem]"
+          />
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon-xs"
+            aria-label={t(
+              'auto.components.sidebar.SidebarRepositoryFilterSection.f10ca29601',
+              'Remove {{value0}} filter',
+              { value0: entry.label }
             )}
-            <Button
-              type="button"
-              variant="ghost"
-              size="icon-xs"
-              aria-label={t(
-                'auto.components.sidebar.SidebarRepositoryFilterSection.f10ca29601',
-                'Remove {{value0}} filter',
-                { value0: entry.label }
-              )}
-              className="-mr-1 size-4 rounded-full text-muted-foreground hover:bg-muted hover:text-foreground"
-              onMouseDown={(event) => event.preventDefault()}
-              onClick={() => onRemoveEntry(entry)}
-            >
-              <X className="size-2.5" strokeWidth={2.5} />
-            </Button>
-          </Badge>
-        )
-      })}
+            className="-mr-1 size-4 rounded-full text-muted-foreground hover:bg-muted hover:text-foreground"
+            onMouseDown={(event) => event.preventDefault()}
+            onClick={() => onRemoveEntry(entry)}
+          >
+            <X className="size-2.5" strokeWidth={2.5} />
+          </Button>
+        </Badge>
+      ))}
     </div>
   )
 }

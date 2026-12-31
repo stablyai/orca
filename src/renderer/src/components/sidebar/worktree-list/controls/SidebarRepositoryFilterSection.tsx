@@ -22,12 +22,10 @@ import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
 function getProjectFilterVisibilityLabel(
   {
     selectedCount,
-    selectedEntries,
-    selectedRepoIds
+    selectedEntries
   }: {
     selectedCount: number
     selectedEntries: readonly ProjectFilterEntry[]
-    selectedRepoIds: ReadonlySet<string>
   },
   t: Translate = translate
 ): string {
@@ -35,11 +33,7 @@ function getProjectFilterVisibilityLabel(
     return t('auto.components.sidebar.SidebarRepositoryFilterSection.allProjects', 'All projects')
   }
   if (selectedCount === 1 && selectedEntries[0]) {
-    const entry = selectedEntries[0]
-    const selection = projectFilterEntrySelection(entry, selectedRepoIds)
-    return selection.partial
-      ? `${entry.label} ${selection.selected}/${entry.repoIds.length}`
-      : entry.label
+    return selectedEntries[0].label
   }
   return t(
     'auto.components.sidebar.SidebarRepositoryFilterSection.selectedProjects',
@@ -113,10 +107,7 @@ const SidebarRepositoryFilterSection = React.memo(function SidebarRepositoryFilt
     [entries, selectedRepoIdSet]
   )
   const canFilterRepos = entries.length > 1
-  const visibilityLabel = getProjectFilterVisibilityLabel(
-    { selectedCount, selectedEntries, selectedRepoIds: selectedRepoIdSet },
-    t
-  )
+  const visibilityLabel = getProjectFilterVisibilityLabel({ selectedCount, selectedEntries }, t)
 
   const selectEntry = useCallback(
     (entry: ProjectFilterEntry) => {

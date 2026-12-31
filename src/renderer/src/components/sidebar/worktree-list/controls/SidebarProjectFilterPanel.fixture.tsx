@@ -102,7 +102,7 @@ export const mergedHostsSelected = defineFixture({
   render: () => <Panel entries={ENTRIES} selectedIds={['orca-local', 'orca-devbox']} />
 })
 
-// A filter saved per host: the pill says the project is only partly selected.
+// A filter saved per host: the project stays in the list with the mixed mark.
 export const partialHostSelection = defineFixture({
   width: 320,
   render: () => <Panel entries={ENTRIES} selectedIds={['orca-local']} />

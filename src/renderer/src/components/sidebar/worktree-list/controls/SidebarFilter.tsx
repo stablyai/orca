@@ -330,7 +330,7 @@ const SidebarFilter = React.memo(function SidebarFilter({
                   const atStart = selectionEnd === 0
                   const atEnd = selectionStart === value.length
                   const up = isPlainKey(event, 'ArrowUp')
-                  const hasPrevious = commandValue !== (filteredRepos[0]?.id ?? '')
+                  const hasPrevious = commandValue !== (filteredEntries[0]?.key ?? '')
                   // Let cmdk handle the results. Up above the first row still reaches the switches.
                   if (
                     isPlainKey(event, 'Enter') ||
@@ -360,6 +360,7 @@ const SidebarFilter = React.memo(function SidebarFilter({
                     <CommandItem
                       key={entry.key}
                       value={entry.key}
+                      aria-checked={selection.partial ? 'mixed' : checked}
                       onSelect={() => handleToggleEntry(entry)}
                       className="mx-1 my-0.5 items-center gap-2 rounded-[7px] px-2 py-1 text-[12px] leading-5 font-medium data-[selected=true]:bg-black/8 dark:data-[selected=true]:bg-white/14"
                     >
@@ -377,15 +378,10 @@ const SidebarFilter = React.memo(function SidebarFilter({
                           </span>
                         )}
                       </span>
-                      {/* A filter saved per host selects only part of the project's copies. */}
-                      {selection.partial && (
-                        <span className="shrink-0 text-[9px] leading-none text-muted-foreground">
-                          {selection.selected}/{entry.repoIds.length}
-                        </span>
-                      )}
                       {checked && (
                         <Check className="size-3 shrink-0 text-primary" strokeWidth={3} />
                       )}
+                      {/* A filter saved per host selects only part of the project's copies. */}
                       {selection.partial && (
                         <Minus className="size-3 shrink-0 text-primary" strokeWidth={3} />
                       )}
