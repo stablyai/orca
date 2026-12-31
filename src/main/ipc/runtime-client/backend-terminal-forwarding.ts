@@ -112,7 +112,7 @@ export function createBackendTerminalForwarder(
           ...(isMainWindow !== undefined ? { isMainWindow } : {})
         },
         controller.signal,
-        { holdUntilBack: isPersonsAct(channel, args) }
+        { holdUntilBack: isPersonsAct(channel) }
       )
     } catch (error) {
       if (

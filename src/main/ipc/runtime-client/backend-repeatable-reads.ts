@@ -61,18 +61,7 @@ const personsActs = new Set<string>([
   'agentSession.cancel'
 ])
 
-export function isPersonsAct(name: string, args?: unknown[]): boolean {
-  const request = args?.[0]
-  return (
-    personsActs.has(name) ||
-    // The check before closing a terminal; agent start-up polls the same channel without this flag.
-    (name === 'pty:inspectProcess' &&
-      typeof request === 'object' &&
-      request !== null &&
-      'scanChildProcesses' in request &&
-      request.scanChildProcesses === true)
-  )
-}
+export const isPersonsAct = (name: string): boolean => personsActs.has(name)
 
 export function isRepeatableRead(channel: BackendCoreIpcInvokeChannel, args: unknown[]): boolean {
   if (channel === 'session:get') {
