@@ -122,12 +122,23 @@ export function MobileSessionHeaderMoreMenu({ controller, tabs, anchorRef, align
   }, [menu.stale, setHeaderMoreActionsTarget])
   // Hold the last open tab across the close fade so rows stay stable while fading out.
   const [renderedTab, setRenderedTab] = useState<MobileSessionTab | null>(null)
-  if (menu.visible && renderedTab !== menu.tab) {
+  const [closingMedia, setClosingMedia] = useState<ActionSheetAction | null>(null)
+  if (menu.visible && (renderedTab !== menu.tab || closingMedia)) {
     setRenderedTab(menu.tab)
+    setClosingMedia(null)
   }
   const menuTab = menu.visible ? menu.tab : renderedTab
   const workspaceOnPairedHost = executionHost === undefined
   const media = useSessionMediaAction(controller, menu.tab, scopeKey)
+  const mediaRow = menu.visible ? media.action : closingMedia
+  const closeMenu = () => {
+    // Back and backdrop dismissal need the row during the fade, without retaining the file or action.
+    if (media.action) {
+      const { id, label, icon, disabled } = media.action
+      setClosingMedia({ id, label, icon, disabled, onPress: () => {} })
+    }
+    setHeaderMoreActionsTarget(null)
+  }
   // Hosts that can't take a phone's rename leave the row out.
   const renamesChats = useRouteCapability(AGENT_SESSION_PHONE_RENAME_RUNTIME_CAPABILITY)
   const tabActionsDisabled = createTabBusy || presentedConnState !== 'connected'
@@ -274,7 +285,7 @@ export function MobileSessionHeaderMoreMenu({ controller, tabs, anchorRef, align
           tab.type === 'markdown' ? controller.documents.markdownDocs.get(tab.id) : undefined
         const path = tab.filePath || tab.relativePath
         return [
-          ...(tab.type === 'file' && !tab.diffSource && media.action ? [media.action] : []),
+          ...(tab.type === 'file' && !tab.diffSource && mediaRow ? [mediaRow] : []),
           // Copies what the phone shows, edits included, and leaves the draft in place.
           ...(doc?.status === 'ready'
             ? [
@@ -343,7 +354,7 @@ export function MobileSessionHeaderMoreMenu({ controller, tabs, anchorRef, align
           workspace,
           menuTab ? closeActions(menuTab) : []
         ]}
-        onClose={() => setHeaderMoreActionsTarget(null)}
+        onClose={closeMenu}
       />
       {thread.sheets}
       {media.share ? <MobileFilePreviewShareStatus {...media.share} /> : null}
