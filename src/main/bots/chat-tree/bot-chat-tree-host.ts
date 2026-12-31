@@ -302,8 +302,12 @@ export function runtimeBotChatTreeHost(
   return {
     ...runtimeBotActivityHost(runtime),
     sessionRecords: async () => {
-      await runtime.parts.chatHost.ensureStructuredAgentSessionHost().catch(() => undefined)
-      return readAgentSessionRecordStore()
+      await runtime.parts.chatHost.ensureStructuredAgentSessionHost()
+      const store = readAgentSessionRecordStore()
+      if (!store) {
+        throw new Error('structured_sessions_unavailable')
+      }
+      return store
     },
     savedChatsUnread: hasUnreadSavedChats,
     db: () => runtime.parts.orchestration.getOrchestrationDb(),
