@@ -1,6 +1,6 @@
 import { useCallback, useRef, useState } from 'react'
 import { shouldApplyAutoName } from './composer-linked-work-item'
-import type { WorkspaceSourceLinkedItem as MobileLinkedWorkItem } from '../../../../src/shared/new-workspace/workspace-source'
+import type { WorkspaceSourceLinkedItem as MobileLinkedWorkItem } from '#shared/new-workspace/workspace-source'
 
 export function useMobileComposerName(
   linkedWorkItem: MobileLinkedWorkItem | null,

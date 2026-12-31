@@ -58,6 +58,7 @@ export function useMobileNativeChatComposerMenu(input: {
   /** Outside a room, `@` lists the chat's host's bots above the files. */
   mentionBots?: MentionBots
   onNeedFiles?: (query: string) => void
+  focused?: boolean
   /** How a picked file is written when the chat runs in a workspace sub-folder. */
   fileReference?: (path: string) => string | undefined
   skillDiscovery?: NativeChatSkillDiscoverySnapshot
@@ -191,6 +192,9 @@ export function useMobileNativeChatComposerMenu(input: {
     () => void (mentionQuery !== null && onNeedFiles?.(mentionQuery)),
     [onNeedFiles, mentionQuery]
   )
+  // Asked for ahead of the `@`, which then lists files on the same key.
+  const readiesFiles = input.focused === true && mentionQuery === null && !roomMentions
+  useEffect(() => void (readiesFiles && onNeedFiles?.('')), [onNeedFiles, readiesFiles])
   const slashOpen = autocomplete.mode === 'slash'
   useEffect(() => void (slashOpen && onSlashMenuOpen?.()), [onSlashMenuOpen, slashOpen])
 

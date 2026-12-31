@@ -29,7 +29,7 @@ export function SettingsTooltipLabel(): React.JSX.Element {
 }
 
 /** Milestones to show in Help, or null once core setup is done. Runs setup-guide refresh work while mounted. */
-export function useSetupMilestones(): SetupMilestones | null {
+function useSetupMilestones(): SetupMilestones | null {
   const setupProgress = useSetupGuideProgress(true, false, false)
   const show = setupProgress.ready && setupProgress.coreDoneCount < setupProgress.coreTotal
   const done = setupProgress.coreDoneCount

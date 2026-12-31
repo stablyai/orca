@@ -2,7 +2,7 @@ import type { BrowserExtensionAccessLists } from '#shared/browser/extensions/bro
 import { notifyBrowserExtensionListChanged } from '../installation/browser-extension-list-changes'
 
 /** A store update that would show new install warnings, kept until the user reviews it in Settings. */
-export type HeldBrowserExtensionUpdate = {
+type HeldBrowserExtensionUpdate = {
   version: string
   url: string
   sha256: string | undefined

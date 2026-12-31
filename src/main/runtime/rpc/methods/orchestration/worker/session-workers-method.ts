@@ -1,13 +1,13 @@
 import type {
   FleetDurableWorker,
   OrchestrationFleetWorker
-} from '../../../../../../shared/orchestration/fleet/orchestration-fleet-projection'
+} from '#shared/orchestration/fleet/orchestration-fleet-projection'
 import {
   ORCHESTRATION_SESSION_WORKERS_METHOD,
   type OrchestrationSessionWorker,
   type OrchestrationSessionWorkersResult
-} from '../../../../../../shared/orchestration-session-workers'
-import { SessionWorkersParams } from '../../../../../../shared/rpc-contract/orchestration/orchestration-worker-release-schemas-params'
+} from '#shared/orchestration-session-workers'
+import { SessionWorkersParams } from '#shared/rpc-contract/orchestration/orchestration-worker-release-schemas-params'
 import type { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
 import type { FederatedDispatchRow } from '../../../../orchestration/db/orchestration-records'
 import type { BatchedDispatchWorkerRows } from '../../../../orchestration/db/dispatch-context/batch-worker-lineage'
@@ -29,7 +29,7 @@ import {
   inspectSessionWorker
 } from './observation/session-worker-observation'
 import { createSessionWorkerLivenessReader } from '../../../../orchestration/workers/lifecycle/session-worker-liveness'
-import { isStructuredWorkerHandle } from '../../../../../../shared/orchestration/workers/structured-worker-handle'
+import { isStructuredWorkerHandle } from '#shared/orchestration/workers/structured-worker-handle'
 import { projectWorkerFleet } from './fleet/worker-list-projection'
 import { confirmRestingAgents } from './fleet/resting-agent-confirmation'
 import { readCachedFederatedFleetSnapshots } from '../../../../orchestration/legacy-remote-home/federated-fleet-observation-cache'
@@ -37,7 +37,7 @@ import {
   applyFederatedFleetObservations,
   type FederatedFleetRuntime
 } from '../../../../orchestration/legacy-remote-home/federated-fleet-snapshot'
-import { latestLiveAgentStatusRowsByPaneKey } from '../../../../../../shared/agent-status/live-agent-status-rows'
+import { latestLiveAgentStatusRowsByPaneKey } from '#shared/agent-status/live-agent-status-rows'
 import {
   projectTerminalPresence,
   type TerminalPresenceCandidate,

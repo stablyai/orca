@@ -6,8 +6,8 @@ import {
 import type {
   DashboardCard,
   DashboardSnapshot
-} from '../../../../../shared/agent-status/presentation/dashboard-snapshot'
-import type { AgentStatusEntry } from '../../../../../shared/agent-status/contracts/agent-status-types'
+} from '#shared/agent-status/presentation/dashboard-snapshot'
+import type { AgentStatusEntry } from '#shared/agent-status/contracts/agent-status-types'
 import type { AgentStatusProjection } from '@/store/slices/agent-status/projection/agent-status-projection'
 import type { DashboardAgentRow } from '@/lib/agent-status/presentation/dashboard-agent-row'
 import type { DashboardSnapshotInput } from './build-dashboard-snapshot'

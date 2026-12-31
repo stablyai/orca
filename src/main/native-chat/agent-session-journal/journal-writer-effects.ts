@@ -35,7 +35,7 @@ import { promptAnswerReceipt, promptRowAnswer } from './writing/command-receipt-
 import { insertCommandReceiptIfAbsent } from './writing/command-receipt-table'
 import { CommandReceiptExistsError } from './writing/command-receipt-transaction'
 import type { JournalRow } from './durable-rows/journal-row-schema'
-import type { AgentSessionPromptResult } from '../../../shared/agent-session/agent-session-wire'
+import type { AgentSessionPromptResult } from '#shared/agent-session/agent-session-wire'
 
 export type JournalWriterCoordinate = {
   kind: JournalRow['kind']

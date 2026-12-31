@@ -20,7 +20,7 @@ import type {
 
 const MAX_RELAY_MESSAGE_BYTES = 1024 * 1024
 // Terminate normally closes next tick; cap slow teardown at 5s so dead sockets cannot block stop or quit.
-export const RELAY_SOCKET_CLOSE_TIMEOUT_MS = 5_000
+const RELAY_SOCKET_CLOSE_TIMEOUT_MS = 5_000
 const RELAY_SOCKET_CLOSE_WAIT_CONCURRENCY = 32
 
 /** A relay data socket; without an agent it honors the proxy environment. */
@@ -37,7 +37,7 @@ export function createRelayDataSocket(
   })
 }
 
-export type RelayConnectionOpen = {
+type RelayConnectionOpen = {
   connId: string
   connTicket: string
   kind: 'invite' | 'resume'

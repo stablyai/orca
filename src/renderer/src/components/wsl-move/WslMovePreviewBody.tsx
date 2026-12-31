@@ -14,7 +14,7 @@ import type {
   WslMovePreview,
   WslMoveRefusal,
   WslMoveRowRef
-} from '../../../../shared/wsl-move/wsl-move-driver-types'
+} from '#shared/wsl-move/wsl-move-driver-types'
 import {
   wslMoveBrowserLoginsNotCarried,
   wslMoveChatsStayCopy,
@@ -27,10 +27,12 @@ import type { WslMoveCounts, WslMoveProjectRow } from './wsl-move-scope-rows'
 import { useWslBridgeWayBack } from './use-wsl-bridge-way-back'
 import { WslMoveBlockerList, type WslMoveBlockerView } from './WslMoveBlockerList'
 
-export type WslMovePreviewBodyProps = {
+type WslMovePreviewBodyProps = {
   distro: string
   rows: WslMoveProjectRow[]
   selected: readonly WslMoveRowRef[]
+  /** One move can't carry all the listed projects; the first ones that fit start checked. */
+  tooMuchForOneMove?: boolean
   /** From the selection's preview; null until it is ready. */
   counts: WslMoveCounts | null
   /** The selection's preview; null while it is being checked. */
@@ -134,6 +136,14 @@ export function WslMovePreviewBody(props: WslMovePreviewBodyProps): React.JSX.El
                 )
               })}
             </ul>
+            {props.tooMuchForOneMove ? (
+              <p className="text-xs text-muted-foreground" data-testid="wsl-move-in-parts">
+                {t(
+                  'wslMove.preview.inParts',
+                  'Together these projects hold too much for one move. Move the checked ones first, then the others.'
+                )}
+              </p>
+            ) : null}
             <Collapse open={Boolean(shownCounts)} className="-mt-1.5 flow-root">
               {shownCounts ? (
                 <div
@@ -234,7 +244,7 @@ function checkBrokeOff({ code, detail, hostFailure }: WslMoveRefusal): boolean {
 }
 
 /** A start settles an earlier unfinished move first, so that refusal does not block one. */
-export function wslMovePreviewStartable(preview: WslMovePreview | null, blockers: number): boolean {
+function wslMovePreviewStartable(preview: WslMovePreview | null, blockers: number): boolean {
   return preview?.outcome === 'ready'
     ? blockers === 0
     : preview?.code === 'wsl_move_already_in_flight'

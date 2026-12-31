@@ -1,6 +1,6 @@
 import { z } from 'zod'
-import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
-import { errorMessage } from '../../../../shared/errors/error-message'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
+import { errorMessage } from '#shared/errors/error-message'
 import {
   MESSAGE_TYPES,
   type MessagePriority,
@@ -14,7 +14,7 @@ import {
   PROVIDER_TURN_FAILURE_KINDS
 } from '../db/dispatch-context/dispatch-worker-result'
 
-export type RelayedMessage = {
+type RelayedMessage = {
   from: string
   subject: string
   body: string
