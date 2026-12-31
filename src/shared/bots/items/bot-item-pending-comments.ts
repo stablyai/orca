@@ -144,6 +144,7 @@ export function returnBotItemPendingComments(
       .map((entry) => ({
         ...entry,
         failed: true,
+        returned: true as const,
         ...(entry.requestId ? {} : { mayHaveArrived: true as const })
       }))
     return returned.length > 0 ? [...returned, ...prev] : prev
@@ -325,7 +326,12 @@ export function createBotItemPendingCommentsHook({
           const uploadChange = hasBotItemPendingUpload(id)
             ? { uploadState: 'uploading' as const, uploadFailureReason: undefined }
             : {}
-          update(key, id, { failed: false, retriedAt: Date.now(), ...uploadChange })
+          update(key, id, {
+            failed: false,
+            returned: undefined,
+            retriedAt: Date.now(),
+            ...uploadChange
+          })
           deliver(key, entry, delivery)
         }
       },
