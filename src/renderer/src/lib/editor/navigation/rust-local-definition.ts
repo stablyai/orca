@@ -79,7 +79,7 @@ export function rustAliasedUseSource(
   }
   const names = parts.toReversed()
   // The file-based resolver cannot start a relative path from inside an inline module.
-  if (names[0] === 'super' || names[0] === 'self') {
+  if (names[0] !== 'crate') {
     for (let node = clause.parent; node; node = node.parent) {
       if (node.type === 'mod_item') {
         return null
