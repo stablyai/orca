@@ -2014,7 +2014,8 @@
       "waitingFor": "En attente de {{host}}",
       "waiting": "En attente de votre ordinateur",
       "reconnect": "Reconnecter",
-      "nothingChanged": "Impossible de joindre votre ordinateur. Rien n’a été modifié."
+      "nothingChanged": "Impossible de joindre votre ordinateur. Rien n’a été modifié.",
+      "mayHaveGoneThrough": "La connexion a été coupée. L’action a peut-être quand même abouti : vérifiez avant de réessayer."
     },
     "noMatch": {
       "title": "Aucun résultat",

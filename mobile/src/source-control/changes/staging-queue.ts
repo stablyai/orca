@@ -5,7 +5,7 @@ import { sleep } from '#shared/timers/sleep'
 import { translate, type Translate } from '../../i18n/mobile-i18n'
 import { triggerError } from '../../platform/haptics/haptics'
 import { readHostQueryLive } from '../../query/host-query'
-import { offlineRefusal } from '../../query/offline-refusal'
+import { isOfflineRefusal, lostWriteText, offlineRefusal } from '../../query/offline-refusal'
 import { hostQueryKey, type HostQueryTarget } from '../../query/host-query-key'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { interpretOrThrowRefusalMessage } from '../../transport/rpc/rpc-refusal-message'
@@ -45,6 +45,8 @@ export class StagingQueue {
   private sending: Promise<void> | null = null
   private runs = 0
   private refusals = 0
+  // Said for the taps after it too: "nothing was changed" is not true while this one may have landed.
+  private lostWrite: string | null = null
   private client: RpcClient | null = null
   private readonly listeners = new Set<() => void>()
 
@@ -62,6 +64,7 @@ export class StagingQueue {
   readonly read = (): StagingState => this.state
 
   readonly clearFailure = (): void => {
+    this.lostWrite = null
     if (this.state.failure !== null) {
       this.update({ failure: null })
     }
@@ -141,6 +144,8 @@ export class StagingQueue {
     } catch (error) {
       const failed = new Set(moves)
       const before = this.state.failure
+      const lost = lostWriteText(error)
+      this.lostWrite = lost ?? this.lostWrite
       this.refusals += 1
       this.update({
         moves: this.state.moves.filter((move) => !failed.has(move)),
@@ -149,7 +154,10 @@ export class StagingQueue {
             ...(before?.files ?? []),
             ...moves.map((move) => [move.path, to] as const)
           ]),
-          reason: error instanceof Error ? error.message : ''
+          reason:
+            this.lostWrite !== null && isOfflineRefusal(error)
+              ? this.lostWrite
+              : (lost ?? (error instanceof Error ? error.message : ''))
         }
       })
       if (this.listeners.size > 0) {

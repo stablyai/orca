@@ -2014,7 +2014,8 @@
       "waitingFor": "Esperando a {{host}}",
       "waiting": "Esperando a tu equipo",
       "reconnect": "Reconectar",
-      "nothingChanged": "No se puede conectar con tu equipo. No se cambió nada."
+      "nothingChanged": "No se puede conectar con tu equipo. No se cambió nada.",
+      "mayHaveGoneThrough": "Se perdió la conexión. Puede que se haya completado, así que compruébalo antes de volver a intentarlo."
     },
     "noMatch": {
       "title": "Sin coincidencias",

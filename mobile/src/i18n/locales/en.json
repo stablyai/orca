@@ -299,7 +299,8 @@
       "waitingFor": "Waiting for {{host}}",
       "waiting": "Waiting for your computer",
       "reconnect": "Reconnect",
-      "nothingChanged": "Can’t reach your computer. Nothing was changed."
+      "nothingChanged": "Can’t reach your computer. Nothing was changed.",
+      "mayHaveGoneThrough": "The connection dropped. This may still have gone through, so check before you try again."
     },
     "noMatch": {
       "title": "No matches",
