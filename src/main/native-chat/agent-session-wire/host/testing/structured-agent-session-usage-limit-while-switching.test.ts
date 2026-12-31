@@ -520,7 +520,9 @@ it.each([
   'a report before the reopen',
   'an own message before the reopen',
   'a fast second switch',
-  'two failed writes'
+  'two failed writes',
+  'a failed write at its finish',
+  'a subagent row came first'
 ] as const)('records the account that worked after %s', async (corner) => {
   const own = corner === 'an own message before the reopen'
   const chat = await manualPickChat({ switchingOn: true, continueOn: !own })
@@ -537,7 +539,8 @@ it.each([
   }
   const append = journal.appendItem.bind(journal)
   const read = journal.reads.input.bind(journal.reads)
-  let failures = corner === 'two failed writes' ? 2 : 0
+  let failures =
+    corner === 'two failed writes' ? 2 : corner === 'a failed write at its finish' ? 1 : 0
   vi.spyOn(journal, 'appendItem').mockImplementation(async (...args) => {
     const [identity] = args
     if (
@@ -583,6 +586,24 @@ it.each([
         turnScope: { kind: 'turn', turnItemId: agentJournalSubmissionKey('second') }
       }
     )
+  if (corner === 'a failed write at its finish') {
+    await completeTurn(current, journal, fence, first, NOW + 25_000, 'finished')
+    await eventually(async () => expect(await moveTexts(journal)).toEqual(['Moved to B.']))
+    return
+  }
+  if (corner === 'a subagent row came first') {
+    const turnScope = {
+      kind: 'turn',
+      turnItemId: agentJournalSubmissionKey('second')
+    } as const
+    await journal.appendItem(
+      { provider: 'orca', clientMessageId: 'child-reply' },
+      { kind: 'message', role: 'assistant', blocks: [{ type: 'text', text: 'Looking' }] },
+      { fence: fence(), turnScope, agentId: 'child' }
+    )
+    await journal.reads.input({ kind: 'account-move' })
+    expect(await moveTexts(journal)).toEqual([])
+  }
   await reply('reply-1')
   if (corner === 'two failed writes') {
     await eventually(async () => {

@@ -1,4 +1,5 @@
 import { AGENT_SESSION_TURN_NOTICE_PRESENTATION } from '#shared/agent-session/journal/agent-session-turn-notice'
+import { isRootAgentJournalItem } from '#shared/agent-session/journal/agent-session-journal-producer'
 import { automaticSwitchMovedToSentence } from '#shared/agent-session/journal/automatic-switch-note'
 import type { AgentJournalRenderItem } from '#shared/agent-session/journal/agent-session-journal-types'
 import {
@@ -28,7 +29,11 @@ export function noteSignedOutAccount(
 }
 
 /** The turn this row shows at work: reply text, a tool or a successful finish. */
-function workingTurn({ itemId, body, turnScope }: AgentJournalRenderItem): string | undefined {
+function workingTurn(item: AgentJournalRenderItem): string | undefined {
+  const { itemId, body, turnScope } = item
+  if (!isRootAgentJournalItem(item)) {
+    return undefined
+  }
   if (readAgentJournalTurnOutcome(readAgentJournalTurn(body)) === 'success') {
     return itemId
   }
@@ -99,8 +104,12 @@ export function createMoveNoteObserver(deps: () => StructuredAgentSessionHostDep
     }
     const seen = checked.get(journal) ?? new Set()
     checked.set(journal, seen)
-    const check = (turnItemId?: string) =>
-      recordMove(deps(), id, journal, turnItemId).catch((error: unknown) => {
+    const check = async (turnItemId?: string) => {
+      const record = () => recordMove(deps(), id, journal, turnItemId)
+      try {
+        // A turn's last row has no later one to bring the check back.
+        await record().catch(record)
+      } catch (error) {
         if (turnItemId) {
           seen.delete(turnItemId)
         }
@@ -109,7 +118,8 @@ export function createMoveNoteObserver(deps: () => StructuredAgentSessionHostDep
           sessionId: id,
           error
         })
-      })
+      }
+    }
     if (!commit) {
       void check()
       return
