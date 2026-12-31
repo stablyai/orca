@@ -201,7 +201,8 @@ export function startEventLoopDelayProbe(
     traceStallWindow(processKind, readPowerContext, fallbacks?.readSpanAttributes),
     startedWallAt
   )
-  recordSyncCallsOnThisThread(true)
+  // Most of the recording cost is the per-call CPU read; orcad skips it and keeps maxGapCpuMs.
+  recordSyncCallsOnThisThread(true, processKind === 'main')
   subscribeSystemPowerLifecycle({
     onSuspend: stallSummary.pause,
     onResume: () => stallSummary.resume(performance.now(), mainThreadCpuMs(), Date.now())
