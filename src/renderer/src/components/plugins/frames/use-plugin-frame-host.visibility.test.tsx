@@ -2,8 +2,8 @@
 import React, { useRef } from 'react'
 import { act, cleanup, render } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { PLUGIN_FRAME_IPC_CHANNEL } from '../../../../../shared/plugins/frames/plugin-frame-guest'
-import { pluginRequest } from '../../../../../shared/plugins/frames/plugin-protocol'
+import { PLUGIN_FRAME_IPC_CHANNEL } from '#shared/plugins/frames/plugin-frame-guest'
+import { pluginRequest } from '#shared/plugins/frames/plugin-protocol'
 import { usePluginFrameHost } from './use-plugin-frame-host'
 
 type Sent = {

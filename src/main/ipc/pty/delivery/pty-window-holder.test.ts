@@ -18,8 +18,8 @@ import {
   ptySizes,
   rendererVisibilityKnownPtys,
   visibleRendererPtys
-} from './visibility-state'
-import { _resetHiddenRendererPtyDeliveryGateForTest } from './pty-hidden-delivery-gate'
+} from '../../../pty/delivery/visibility-state'
+import { _resetHiddenRendererPtyDeliveryGateForTest } from '../../../pty/delivery/pty-hidden-delivery-gate'
 import {
   disposeActivePtyWindowHolders,
   movePtyToWindow,

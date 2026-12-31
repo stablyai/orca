@@ -4,7 +4,7 @@ import type {
   AutomaticWorkMode,
   AutomaticWorkResumeResult,
   LegacyRestoreRecord
-} from '../../shared/terminal/pty/admission/spawn-admission-contract'
+} from '#shared/terminal/pty/admission/spawn-admission-contract'
 
 type AutomaticWorkResumeResponse = {
   automaticWork: AutomaticWorkResumeResult | null

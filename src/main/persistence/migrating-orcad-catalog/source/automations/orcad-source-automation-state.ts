@@ -22,7 +22,7 @@ import {
 } from '../catalog/orcad-source-scope'
 import { compareKeys } from '../catalog/orcad-source-key-order'
 
-export type OrcadMigrationSourceAutomationInspection = {
+type OrcadMigrationSourceAutomationInspection = {
   automations: Automation[]
   automationRuns: AutomationRun[]
   blockedAutomationCount: number
@@ -109,10 +109,7 @@ export function collectOrcadMigrationSourceAutomationState(
   }
 }
 
-export function automationTouchesScope(
-  automation: Automation,
-  scope: OrcadMigrationSourceScope
-): boolean {
+function automationTouchesScope(automation: Automation, scope: OrcadMigrationSourceScope): boolean {
   return (
     (automation.executionTargetType === 'ssh' && automation.executionTargetId === scope.targetId) ||
     // Generations are target-local; another host can share the same number.

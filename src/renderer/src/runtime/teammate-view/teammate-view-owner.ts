@@ -14,6 +14,8 @@ import { runAsAutomaticWorkspaceOpen } from '@/lib/workspace/activation/automati
 import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-record-fields'
 import { useSyncExternalStore } from 'react'
 import { useAppStore } from '@/store'
+import { subscribeAppStoreKeys } from '@/store/use-app-store-keys'
+import { selectPairedTeammateView } from '../rpc/subscriptions/paired-teammate-view-holds'
 import { SESSION_TABS_PERSON_LIST_RUNTIME_CAPABILITY } from '../../../../shared/remote-runtime/protocol/session-tabs-runtime-capabilities'
 import {
   homeOfPersonWorkspace,
@@ -51,8 +53,8 @@ import {
   subscribeSharedBotHosts
 } from '../hosts/shared-bot-hosts/shared-bot-host-catalog'
 
-export type TeammateViewEntry = 'people-row' | 'row-menu'
-export type TeammateViewExit = 'pick-self' | 'back' | 'escape' | 'agent-row' | 'list-gone'
+type TeammateViewEntry = 'people-row' | 'row-menu'
+type TeammateViewExit = 'pick-self' | 'back' | 'escape' | 'agent-row' | 'list-gone'
 
 /** Whether this window can show a teammate's workspace for an agent: the owner's window on the host
  *  that runs it, when that host serves another person's list by name (an older one would answer with
@@ -104,7 +106,7 @@ function pairedHostOfOwnersAgent(bot: Pick<Bot, 'hostId' | 'shareViewer'>): stri
 }
 
 /** Whether a teammate's window can open the owner's own workspace: its host says it serves that. */
-export function canViewOwner(bot: Pick<Bot, 'hostId' | 'shareViewer'>): boolean {
+function canViewOwner(bot: Pick<Bot, 'hostId' | 'shareViewer'>): boolean {
   return (
     bot.shareViewer !== undefined &&
     sharedHostServesTeammateViews(bot, BOTS_SHARE_OWNER_VIEW_CAPABILITY)
@@ -194,7 +196,18 @@ export function viewTeammateWorkspace(
     .then(() => ensureRuntimeEnvironmentCompatible(teammateViewOwner(view)))
     .catch(() => null)
   viewMoves += 1
+  const release = pairedHost && selectPairedTeammateView(view)
   state.setActiveWorktree(view, teammateViewHostId(view), { skipActivationSpawn: true })
+  if (release) {
+    const leave = (): void => {
+      if (useAppStore.getState().activeWorktreeId !== view) {
+        stop()
+        release()
+      }
+    }
+    const stop = subscribeAppStoreKeys(['activeWorktreeId'], leave)
+    leave()
+  }
   noteTeammateWorkspaceShown(view)
 }
 

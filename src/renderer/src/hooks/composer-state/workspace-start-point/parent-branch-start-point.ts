@@ -7,7 +7,7 @@ import { gitRefTargetsBranchName } from '#shared/git/remotes/git-remote-branch-n
 import type { ComposerGroups } from '../composer-groups'
 
 /** Set while the base is still the parent's branch as prefilled; any pick drops it. */
-export type ParentBranchPrefill = 'undecided' | 'kept'
+type ParentBranchPrefill = 'undecided' | 'kept'
 
 type ComposerBase = {
   branch: string | undefined

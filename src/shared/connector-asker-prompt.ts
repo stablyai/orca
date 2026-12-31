@@ -141,9 +141,11 @@ function contextPart(
   asker: ConnectorAsker,
   item: ConnectorContextItem
 ): string {
+  // A chain of quotes in a group's stream starts from what the whole group said last.
+  const where = source === 'lark' && asker.place.kind === 'group_message' ? 'group' : 'thread'
   switch (item.kind) {
     case 'earlier':
-      return `[Orca: earlier in the thread, from ${personText(source, item)} ${CONTEXT}]\n${fenceQuotedText(item.text)}`
+      return `[Orca: earlier in the ${where}, from ${personText(source, item)} ${CONTEXT}]\n${fenceQuotedText(item.text)}`
     case 'no_access':
       return `[Orca: from ${personText(source, item)}, who does not have access ${CONTEXT}]\n${fenceQuotedText(item.text)}`
     case 'issue':
@@ -157,7 +159,7 @@ function contextPart(
       return `[Orca: the message being replied to${author ? `, from ${author}` : ''}${item.noAccess ? ', who does not have access' : ''} ${CONTEXT}]\n${fenceQuotedText(item.text)}`
     }
     case 'bot':
-      return `[Orca: posted in the thread by ${shownName(item.name) ? `the bot ${shownName(item.name)}` : 'a bot'} ${CONTEXT}]\n${fenceQuotedText(item.text)}`
+      return `[Orca: posted in the ${where} by ${shownName(item.name) ? `the bot ${shownName(item.name)}` : 'a bot'} ${CONTEXT}]\n${fenceQuotedText(item.text)}`
     case 'more': {
       const read = threadReadCommand(source, asker)
       if (source === 'telegram' || (source === 'teams' && !read)) {
@@ -233,10 +235,10 @@ export function connectorThreadNote(source: ConnectorSource, asker: ConnectorAsk
 export type ConnectorMessageTiming = { askedAt: number; waitedMs: number }
 
 /** A later message from the same person, queued behind the first while the machine was away. */
-export type ConnectorLaterMessage = { asker?: ConnectorAsker; sent?: ConnectorMessageTiming }
+type ConnectorLaterMessage = { asker?: ConnectorAsker; sent?: ConnectorMessageTiming }
 
 // Shorter waits than this read as live, and say nothing of when.
-export const CONNECTOR_LATE_MS = 60_000
+const CONNECTOR_LATE_MS = 60_000
 
 function waitedText(ms: number): string {
   const minutes = Math.round(ms / 60_000)

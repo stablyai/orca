@@ -1,4 +1,4 @@
-import type { BrowserScreencastFrameMetadata } from '../../../../../shared/browser/screencast/browser-screencast-protocol'
+import type { BrowserScreencastFrameMetadata } from '#shared/browser/screencast/browser-screencast-protocol'
 import type { RemoteBrowserHostContextMenus } from './remote-browser-host-context-menus'
 import type { RemoteBrowserInputQueue } from './remote-browser-input-queue'
 import type { RemoteBrowserStreamLifecycle } from './stream/remote-browser-stream-lifecycle'

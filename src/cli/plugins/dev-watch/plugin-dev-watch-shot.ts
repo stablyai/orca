@@ -1,5 +1,5 @@
-import type { PluginHostListEntry } from '../../../shared/plugins/plugin-list-entry'
-import { errorMessage } from '../../../shared/errors/error-message'
+import type { PluginHostListEntry } from '#shared/plugins/plugin-list-entry'
+import { errorMessage } from '#shared/errors/error-message'
 import { RuntimeClientError, RuntimeRpcFailureError } from '../../runtime/connection/types'
 import type { PluginDevWatchEvent } from './plugin-dev-watch-events'
 

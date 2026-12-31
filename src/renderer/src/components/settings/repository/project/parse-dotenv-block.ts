@@ -1,7 +1,7 @@
 // A plain object cannot hold `__proto__`.
 export const PROJECT_ENV_NAME_RE = /^(?!__proto__$)[A-Za-z_][A-Za-z0-9_]{0,127}$/
 
-export type ParsedDotenvBlock = {
+type ParsedDotenvBlock = {
   entries: [string, string][]
   skippedCount: number
 }

@@ -1,4 +1,4 @@
-import type { RpcSendParams } from '../../../src/shared/rpc-contract/rpc-send-params'
+import type { RpcSendParams } from '#shared/rpc-contract/rpc-send-params'
 import type { AutomationDraft } from './automation-draft'
 
 export type UpdateFields = RpcSendParams<'automation.update'>['updates']

@@ -5,10 +5,7 @@ import { isDaemonRequestFrame, isHelloFrame } from './daemon-client-frame-guards
 import { canReleaseHostProcessKillOnCloseJob } from '../../windows/windows-pty-job'
 import type { DaemonFileLog } from '../observability/daemon-file-log'
 import type { DaemonStreamDataBatcher } from '../transport/stream/daemon-stream-data-batcher'
-import {
-  createNdjsonParser,
-  encodeNdjson
-} from '../../../shared/json-stream/main-process-ndjson-framer'
+import { createNdjsonParser, encodeNdjson } from '#shared/json-stream/main-process-ndjson-framer'
 import {
   BINARY_STREAM_FRAMING,
   type DaemonStreamFraming
@@ -69,7 +66,12 @@ export class DaemonClientConnections {
     this.launchPaths ??= { launchSocketPath, launchTokenPath }
   }
 
-  constructor(private readonly options: DaemonClientConnectionOptions) {}
+  /** Changes when the daemon moves aside for its successor, or back. */
+  protocolVersion: number
+
+  constructor(private readonly options: DaemonClientConnectionOptions) {
+    this.protocolVersion = options.protocolVersion
+  }
 
   accept(socket: Socket): void {
     this.options.onConnectionAccepted()
@@ -135,7 +137,7 @@ export class DaemonClientConnections {
       return
     }
     const hello = message
-    if (hello.version !== this.options.protocolVersion) {
+    if (hello.version !== this.protocolVersion) {
       this.options.log.log('client-hello-rejected', {
         reason: 'protocol-mismatch',
         clientVersion: hello.version
@@ -198,6 +200,7 @@ export class DaemonClientConnections {
                 ...(identity.toolRelayFront ? { toolRelayFront: true } : {}),
                 ...(windowsReleasableHostJob ? { windowsReleasableHostJob: true } : {}),
                 ...(this.options.isRetainedForChats?.() ? { retainedForChats: true } : {}),
+                runtime: 'bun' in process.versions ? 'bun' : 'node',
                 pid: process.pid,
                 startedAtMs: identity.startedAtMs,
                 launchNonce: identity.launchNonce,

@@ -72,6 +72,11 @@ export class StatusRowWriter {
   /** A provider session with no status of its own: it claims no live work. */
   writeResumeIdentity(row: Row, rowBefore: Row | undefined): Row | undefined {
     this.parts.observedPanes.forget(row.paneKey)
+    return this.writeSessionSettings(row, rowBefore)
+  }
+
+  /** The row keeps its turn and times; only what a resume replays changed. */
+  writeSessionSettings(row: Row, rowBefore: Row | undefined): Row | undefined {
     if (!this.parts.rows.write(row)) {
       return undefined
     }

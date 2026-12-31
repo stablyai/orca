@@ -93,7 +93,9 @@ export async function commitActivatedOrcadSlot(options: {
   )
   await writeOrcadActivationRecord(options.slotOpts, recordAfter)
   // A notice from an earlier attempt at this version would contradict the commit.
-  await clearOrcadUpdateFailureNotice(options.userDataPath).catch(() => undefined)
+  if (!options.intent.goingBack) {
+    await clearOrcadUpdateFailureNotice(options.userDataPath).catch(() => undefined)
+  }
 }
 
 /**
@@ -131,6 +133,8 @@ export async function settleUnactivatedOrcadCandidate(options: {
       `${intent.candidateVersion} is stopped, but the previous build was not restored: ${failure} ` +
       `The activation fence, journal and snapshot ${transaction.snapshot.dirName} are retained.`
     : `Update to ${intent.candidateAppVersion} failed and was rolled back to ${intent.fromVersion}: ${options.why}`
-  await writeOrcadUpdateFailureNotice(options.userDataPath, intent.candidateAppVersion, reason)
+  if (!intent.goingBack) {
+    await writeOrcadUpdateFailureNotice(options.userDataPath, intent.candidateAppVersion, reason)
+  }
   return failure ? { restored: false, reason } : { restored: true }
 }

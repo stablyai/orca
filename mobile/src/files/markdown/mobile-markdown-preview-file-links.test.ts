@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { FileLinkExists } from '../../../../src/shared/native-chat/file-access/native-chat-file-link-tree'
+import type { FileLinkExists } from '#shared/native-chat/file-access/native-chat-file-link-tree'
 import {
   detectedFilePathLinks,
   detectFilePathSegments,

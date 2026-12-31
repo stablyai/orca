@@ -3,7 +3,7 @@ import type { IpcMainInvokeEvent } from 'electron'
 import type { OrcaRuntimeService } from '../../../runtime/orca-runtime'
 import type { HeadlessScreensPart } from '../../../runtime/terminal/output/headless-screens-part'
 import type { TerminalOutputPart } from '../../../runtime/terminal/output/terminal-output-part'
-import { PtyPendingDataDrainQueue } from '../delivery/pty-pending-data-drain-queue'
+import { PtyPendingDataDrainQueue } from '../../../pty/delivery/pty-pending-data-drain-queue'
 import {
   noopPtyIpcSurface,
   setPtyHostBindings

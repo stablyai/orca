@@ -1,17 +1,17 @@
-import { MOBILE_RELAY_PEER_BINDING_RUNTIME_CAPABILITY } from '../../../../src/shared/remote-runtime/relay/mobile-desktop-relay-contract'
+import { MOBILE_RELAY_PEER_BINDING_RUNTIME_CAPABILITY } from '#shared/remote-runtime/relay/mobile-desktop-relay-contract'
 import { useWorkspacePeerRouteSupport } from '../../navigation/use-workspace-peer-route-support'
 import { peerBoundRpcClient } from '../../worktree/execution-hosts/peer-bound-rpc-client'
 import { useEffect, useMemo, useState } from 'react'
 import { useQueryClient, type QueryClient } from '@tanstack/react-query'
-import { agentSessionRowId } from '../../../../src/shared/agent-session/view/structured-agent-session-host-tab-id'
-import { chatPaneKey } from '../../../../src/shared/agent-session/view/chat-pane-address'
+import { agentSessionRowId } from '#shared/agent-session/view/structured-agent-session-host-tab-id'
+import { chatPaneKey } from '#shared/agent-session/view/chat-pane-address'
 import { botSessionStart } from '../../bots/core/bot-sheet-operations'
 import { botHomeWorktreeId, hostBotsKey, readHostBots } from '../../bots/core/host-bots-read'
 import { useListedHostBots } from '../../bots/core/host-bot-store'
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
-} from '../../../../src/shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import { callAgentSession } from '../../session/native-chat/agent-session/mobile-structured-agent-session-rpc'
 import { structuredSessionOperationId } from '../../session/native-chat/agent-session/structured-session-operation-id'
 import { sendMobileStructuredAgentSessionMessage } from '../../session/native-chat/agent-session/mobile-structured-agent-session-send'

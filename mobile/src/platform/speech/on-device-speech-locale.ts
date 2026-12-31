@@ -1,6 +1,6 @@
 import { readDeviceUiLocaleTags } from '../../i18n/system-ui-locale'
 
-// The phone's first language, read the same way in the shell's settings and the page, so both ask about one locale.
+// The phone's first language. The shell uses it for settings and dictation, even when a page's WebView reports another region.
 export function phoneSpeechLocale(): string | undefined {
   return readDeviceUiLocaleTags()[0]
 }
