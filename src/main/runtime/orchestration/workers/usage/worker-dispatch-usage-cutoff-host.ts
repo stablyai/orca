@@ -2,8 +2,10 @@ import type { OrcaRuntimeService } from '../../../orca-runtime'
 import type { AutomationUsageClient } from '#shared/backend/backend-service-contract'
 import type { AutomationRunUsage } from '#shared/automations/history/automation-run'
 import { agentSessionProviderHandleChainHead } from '#shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle'
-import { readAgentSessionRecordStore } from '../../addressing/session-lineage/structured-session-lineage'
-import { onHostShutdown } from '../../../../host/host-shutdown-state'
+import {
+  readAgentSessionRecordStore,
+  resolveLineageRunningSession
+} from '../../addressing/session-lineage/structured-session-lineage'
 import { stopWorkerAndHelpers } from '../../../rpc/methods/orchestration/worker/worker-stop'
 import { orchestrationReader } from '../../db/reader-worker/orchestration-reader-client'
 import {
@@ -13,50 +15,58 @@ import {
 } from './worker-dispatch-usage-cutoff'
 import type { RunningWorkerDispatchForCutoff } from '../../db/worker-dispatch/running-worker-dispatches-read'
 
-type UsageClients = { claude: AutomationUsageClient | null; codex: AutomationUsageClient | null }
+export type DispatchUsageClients = {
+  claude: AutomationUsageClient | null
+  codex: AutomationUsageClient | null
+}
 
-/** Starts the per-Dispatch usage kill-switch; arms nothing unless a threshold is set. */
+/** Use armWorkerDispatchUsageCutoff, which keeps one watcher per process. */
 export function hostWorkerDispatchUsageCutoff(
   runtime: OrcaRuntimeService,
-  clients: UsageClients
-): void {
-  const stop = watchWorkerDispatchUsageCutoff({
+  clients: DispatchUsageClients
+): () => void {
+  return watchWorkerDispatchUsageCutoff({
     listRunning: () => {
       // Not open means no worker was started or recovered in this process.
       const db = runtime.parts.orchestration.openedDb
       return db ? orchestrationReader().read(db, 'runningWorkerDispatchesForUsageCutoff', {}) : null
     },
     readUsage: (dispatch) => readRunningDispatchUsage(runtime, clients, dispatch),
-    halt: (dispatchId, reason) => {
-      void stopWorkerOverUsage(runtime, dispatchId, reason).catch((error: unknown) => {
-        console.warn('[orchestration] per-dispatch usage cutoff stop failed', dispatchId, error)
-      })
+    halt: (dispatch, reason, usage) => {
+      void stopWorkerOverUsage(runtime, dispatch, reason, usage.providerSessionId).catch(
+        (error: unknown) => {
+          console.warn('[orchestration] per-dispatch usage cutoff stop failed', dispatch.id, error)
+        }
+      )
     }
   })
-  onHostShutdown(stop)
 }
 
 export async function stopWorkerOverUsage(
   runtime: OrcaRuntimeService,
-  dispatchId: string,
-  reason: DispatchUsageBreach
+  dispatch: RunningWorkerDispatchForCutoff,
+  reason: DispatchUsageBreach,
+  measuredSessionId: string | null
 ): Promise<void> {
   const db = runtime.parts.orchestration.openedDb
-  // It may have settled, or begun another stop, while its usage was read.
-  if (db?.workerDispatches.getWorkerDispatch(dispatchId)?.state !== 'ready') {
+  // While its usage was read it may have settled, begun another stop, or moved on with /clear.
+  if (
+    db?.workerDispatches.getWorkerDispatch(dispatch.id)?.state !== 'ready' ||
+    workerProviderSession(runtime, dispatch)?.id !== measuredSessionId
+  ) {
     return
   }
-  const receipt = await stopWorkerAndHelpers(runtime, dispatchId, undefined)
+  const receipt = await stopWorkerAndHelpers(runtime, dispatch.id, undefined)
   // An unproven stop keeps its own diagnostic in last_error.
   if (receipt.state === 'stopped' && !receipt.alreadySettled) {
-    db.workerStops.recordWorkerStopReason(dispatchId, usageCutoffStopReason(reason))
+    db.workerStops.recordWorkerStopReason(dispatch.id, usageCutoffStopReason(reason))
   }
 }
 
 /** Null without the worker's own provider session: worktree usage may be another session's. */
 export async function readRunningDispatchUsage(
   runtime: OrcaRuntimeService,
-  clients: UsageClients,
+  clients: DispatchUsageClients,
   dispatch: RunningWorkerDispatchForCutoff
 ): Promise<AutomationRunUsage | null> {
   const session = workerProviderSession(runtime, dispatch)
@@ -67,7 +77,8 @@ export async function readRunningDispatchUsage(
   }
   // A session that predates the Dispatch (a reused chat or terminal) reads as unavailable.
   return client.getAutomationRunUsage({
-    worktreeId: dispatch.worktreeId,
+    // The session is exact; a worktree would drop what it spent in other folders.
+    worktreeId: null,
     terminalSessionId: null,
     providerSessionId: session.id,
     startedAt: dispatch.startedAt,
@@ -79,10 +90,12 @@ function workerProviderSession(
   runtime: OrcaRuntimeService,
   dispatch: RunningWorkerDispatchForCutoff
 ): { agent: string; id: string } | null {
-  const record = dispatch.orcaSessionId
-    ? readAgentSessionRecordStore()?.getRecord(dispatch.orcaSessionId)
+  // A Dispatch keeps naming the chat it started in after /clear.
+  const chat = dispatch.orcaSessionId
+    ? resolveLineageRunningSession(readAgentSessionRecordStore(), dispatch.orcaSessionId)
     : null
-  if (record) {
+  if (chat && chat.kind !== 'unverifiable') {
+    const { record } = chat
     const id = agentSessionProviderHandleChainHead(record.providerHandleChain)?.handle.nativeId
     return id ? { agent: record.provider, id } : null
   }

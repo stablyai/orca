@@ -39,7 +39,7 @@ import {
   WORKTREE_TRASH_SWEEP_FALLBACK_MS
 } from './desktop-core-deferred-maintenance'
 import { logStartupMilestone } from '../diagnostics/startup-diagnostics'
-import { readDispatchUsageCutoffConfig } from '../runtime/orchestration/workers/usage/worker-dispatch-usage-cutoff'
+import { armWorkerDispatchUsageCutoff } from '../runtime/orchestration/workers/usage/worker-dispatch-usage-cutoff-arming'
 import { repairDuplicatePtyPanesOnStart } from '../runtime/terminal/identity/moved-pane-owner-rekey'
 import { agentHookServer } from '../agent-hooks/server/agent-hook-server'
 import { installHookStatusSessionTabsRepublish } from '../agent-hooks/runtime/hook-status-session-tabs-republish'
@@ -246,12 +246,7 @@ export async function composeDesktopCore(
       ? undefined
       : createAutomationRunsDailyOutcomeReporter(store)
   })
-  if (readDispatchUsageCutoffConfig().enabled) {
-    const usage = { claude: core.claudeUsage, codex: core.codexUsage }
-    void import('../runtime/orchestration/workers/usage/worker-dispatch-usage-cutoff-host').then(
-      ({ hostWorkerDispatchUsageCutoff }) => hostWorkerDispatchUsageCutoff(runtime, usage)
-    )
-  }
+  armWorkerDispatchUsageCutoff(runtime, { claude: core.claudeUsage, codex: core.codexUsage })
   configureRuntimeServices(core, runtime, {
     store,
     userDataPath: paths.userData,

@@ -5,9 +5,18 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { AutomationRunUsage } from '#shared/automations/history/automation-run'
 import type { AutomationUsageInput } from '#shared/backend/backend-service-contract'
 import { resolveAutomationRunUsage } from '../../../../claude-usage/claude-usage-automation-attribution'
-import type { ClaudeUsagePersistedState } from '../../../../claude-usage/types'
+import type { ClaudeUsagePersistedState, ClaudeUsageSession } from '../../../../claude-usage/types'
 import { OrchestrationDb } from '../../db/orchestration-db'
-import { readRunningWorkerDispatchesForUsageCutoff } from '../../db/worker-dispatch/running-worker-dispatches-read'
+import {
+  readRunningWorkerDispatchesForUsageCutoff,
+  type RunningWorkerDispatchForCutoff
+} from '../../db/worker-dispatch/running-worker-dispatches-read'
+import { orchestrationReader } from '../../db/reader-worker/orchestration-reader-client'
+import type { OrcaRuntimeService } from '../../../orca-runtime'
+import type { Store } from '../../../../persistence/loading-store/store'
+import type { StructuredAgentSessionHost } from '../../../../native-chat/agent-session-wire/host/structured-agent-session-host'
+import { setStructuredAgentSessionHost } from '../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
+import { startOrcadSchedulers } from '../../../../orcad/host-runtime/orcad-schedulers'
 import {
   closeOrchestrationReader,
   handleOrchestrationRead
@@ -24,11 +33,26 @@ import {
   type DispatchUsageCutoffConfig
 } from './worker-dispatch-usage-cutoff'
 
+vi.mock('../../../../orcad/host-runtime/orcad-automations', () => ({
+  startOrcadAutomations: vi.fn(),
+  orcadHasEnabledAutomation: () => false,
+  isOrcadAutomationRunning: () => false
+}))
+vi.mock('../../../../workspaces/cleanup/workspace-cleanup-runner-startup', () => ({
+  startWorkspaceCleanupRunner: vi.fn()
+}))
+vi.mock('../../../construction/runtime-agent-cli-auto-update', () => ({
+  agentCliAutoUpdate: () => ({ activate: () => {} }),
+  disposeAgentCliAutoUpdate: () => {}
+}))
+
 const dbs: OrchestrationDb[] = []
 const dirs: string[] = []
 afterEach(() => {
   vi.useRealTimers()
   vi.restoreAllMocks()
+  vi.unstubAllEnvs()
+  setStructuredAgentSessionHost(null)
   closeOrchestrationReader()
   for (const db of dbs.splice(0)) {
     db.close()
@@ -85,6 +109,63 @@ function runningDispatch(db: OrchestrationDb, startOptions: object = { agent: 'c
     .run(dispatch.id)
   db.workerDispatches.markWorkerDispatchReady(dispatch.id)
   return dispatch.id
+}
+
+function watched(
+  overrides: Partial<RunningWorkerDispatchForCutoff> = {}
+): RunningWorkerDispatchForCutoff {
+  return {
+    id: 'dispatch-1',
+    agent: 'claude',
+    orcaSessionId: null,
+    terminalHandle: 'term_worker',
+    startedAt: 0,
+    ...overrides
+  }
+}
+
+function reportSession(runtime: OrcaRuntimeService, agent: 'claude' | 'codex', id: string): void {
+  vi.mocked(runtime.parts.workers.getExactWorkerProviderSession).mockReturnValue({
+    paneKey: 'pane',
+    processIncarnation: 'process',
+    agent,
+    providerSession: { key: 'session_id', id },
+    observedAt: 2_000
+  })
+}
+
+function claudeSession(
+  sessionId: string,
+  tokensByWorktree: Record<string, number>
+): ClaudeUsageSession {
+  return {
+    sessionId,
+    firstTimestamp: '2026-06-01T11:59:00Z',
+    lastTimestamp: '2026-06-01T12:05:00Z',
+    model: null,
+    lastCwd: null,
+    lastGitBranch: null,
+    primaryWorktreeId: 'wt-1',
+    primaryRepoId: null,
+    turnCount: 2,
+    totalInputTokens: Object.values(tokensByWorktree).reduce((sum, tokens) => sum + tokens, 0),
+    totalOutputTokens: 0,
+    totalCacheReadTokens: 0,
+    totalCacheWriteTokens: 0,
+    totalCacheWrite1hTokens: 0,
+    locationBreakdown: Object.entries(tokensByWorktree).map(([worktreeId, inputTokens]) => ({
+      locationKey: worktreeId,
+      projectLabel: 'project',
+      repoId: null,
+      worktreeId,
+      turnCount: 1,
+      inputTokens,
+      outputTokens: 0,
+      cacheReadTokens: 0,
+      cacheWriteTokens: 0,
+      cacheWrite1hTokens: 0
+    }))
+  }
 }
 
 const tokens50k: DispatchUsageCutoffConfig = {
@@ -151,7 +232,6 @@ describe('readRunningWorkerDispatchesForUsageCutoff', () => {
         {
           id: local,
           agent: 'codex',
-          worktreeId: 'wt-1',
           orcaSessionId: null,
           terminalHandle: null,
           startedAt: Date.parse('2026-06-01T12:00:00Z')
@@ -187,7 +267,7 @@ describe('runWorkerDispatchUsageCutoffPass', () => {
       maxTokens: null,
       maxCostUsd: 2
     })
-    expect(halt.mock.calls).toEqual([
+    expect(halt.mock.calls.map(([dispatch, reason]) => [dispatch.id, reason])).toEqual([
       [id, 'max_tokens'],
       [id, 'max_cost']
     ])
@@ -201,16 +281,7 @@ describe('watchWorkerDispatchUsageCutoff', () => {
     const readUsage = vi.fn(() => read.promise)
     const halt = vi.fn()
     const stop = watchWorkerDispatchUsageCutoff({
-      listRunning: async () => [
-        {
-          id: 'dispatch-1',
-          agent: 'claude',
-          worktreeId: 'wt-1',
-          orcaSessionId: null,
-          terminalHandle: null,
-          startedAt: 0
-        }
-      ],
+      listRunning: async () => [watched({ terminalHandle: null })],
       readUsage,
       halt,
       readConfig: () => tokens50k
@@ -234,46 +305,54 @@ describe('readRunningDispatchUsage', () => {
       readRunningDispatchUsage(
         runtime,
         { claude: { getAutomationRunUsage }, codex: { getAutomationRunUsage } },
-        {
-          id: 'dispatch-1',
-          agent: 'claude',
-          worktreeId: 'wt-1',
-          orcaSessionId: null,
-          terminalHandle: 'term_worker',
-          startedAt: 1_000
-        }
+        watched({ startedAt: 1_000 })
       )
-    const report = (agent: 'claude' | 'codex') =>
-      vi.mocked(runtime.parts.workers.getExactWorkerProviderSession).mockReturnValue({
-        paneKey: 'pane',
-        processIncarnation: 'process',
-        agent,
-        providerSession: { key: 'session_id', id: `${agent}-session` },
-        observedAt: 2_000
-      })
 
     await expect(read()).resolves.toBeNull()
-    report('codex')
+    reportSession(runtime, 'codex', 'codex-session')
     await expect(read()).resolves.toBeNull()
     expect(getAutomationRunUsage).not.toHaveBeenCalled()
 
-    report('claude')
+    reportSession(runtime, 'claude', 'claude-session')
     await expect(read()).resolves.toMatchObject({ totalTokens: 90_000 })
     expect(getAutomationRunUsage).toHaveBeenCalledWith(
       expect.objectContaining({ providerSessionId: 'claude-session', startedAt: 1_000 })
     )
   })
 
-  it('leaves a session an earlier Dispatch began unmeasured', async () => {
+  it("follows a chat's /clear to the session running now", async () => {
     const { runtime, db } = createWorkerReleaseFixture()
     dbs.push(db)
-    vi.mocked(runtime.parts.workers.getExactWorkerProviderSession).mockReturnValue({
-      paneKey: 'pane',
-      processIncarnation: 'process',
-      agent: 'claude',
-      providerSession: { key: 'session_id', id: 'reused-session' },
-      observedAt: Date.parse('2026-06-01T12:05:00Z')
+    const chat = (nativeId: string, replacementSessionId?: string) => ({
+      provider: 'claude',
+      location: { executionHostId: 'local' },
+      providerHandleChain: [{ handle: { nativeId } }],
+      ...(replacementSessionId
+        ? { conversationCommand: { command: 'clear', phase: 'committed', replacementSessionId } }
+        : {})
     })
+    const records = new Map([
+      ['chat', chat('before-clear', 'chat-2')],
+      ['chat-2', chat('after-clear')]
+    ])
+    const host = { deps: { store: { getConversation: (id: string) => records.get(id) ?? null } } }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the lineage walk reads only these record fields.
+    setStructuredAgentSessionHost(host as unknown as StructuredAgentSessionHost)
+    const getAutomationRunUsage = vi.fn(async () => usage({}))
+    await readRunningDispatchUsage(
+      runtime,
+      { claude: { getAutomationRunUsage }, codex: null },
+      watched({ orcaSessionId: 'chat' })
+    )
+    expect(getAutomationRunUsage).toHaveBeenCalledWith(
+      expect.objectContaining({ providerSessionId: 'after-clear' })
+    )
+  })
+
+  it('measures the whole session in every folder, and none that an earlier Dispatch began', async () => {
+    const { runtime, db } = createWorkerReleaseFixture()
+    dbs.push(db)
+    reportSession(runtime, 'claude', 'worker-session')
     const state: ClaudeUsagePersistedState = {
       schemaVersion: 1,
       worktreeFingerprint: null,
@@ -286,36 +365,8 @@ describe('readRunningDispatchUsage', () => {
         lastScanError: null
       },
       sessions: [
-        {
-          sessionId: 'reused-session',
-          firstTimestamp: '2026-06-01T11:59:00Z',
-          lastTimestamp: '2026-06-01T12:05:00Z',
-          model: null,
-          lastCwd: null,
-          lastGitBranch: null,
-          primaryWorktreeId: 'wt-1',
-          primaryRepoId: null,
-          turnCount: 2,
-          totalInputTokens: 90_000,
-          totalOutputTokens: 0,
-          totalCacheReadTokens: 0,
-          totalCacheWriteTokens: 0,
-          totalCacheWrite1hTokens: 0,
-          locationBreakdown: [
-            {
-              locationKey: 'wt-1',
-              projectLabel: 'project',
-              repoId: null,
-              worktreeId: 'wt-1',
-              turnCount: 2,
-              inputTokens: 90_000,
-              outputTokens: 0,
-              cacheReadTokens: 0,
-              cacheWriteTokens: 0,
-              cacheWrite1hTokens: 0
-            }
-          ]
-        }
+        claudeSession('worker-session', { 'wt-1': 10_000, 'wt-2': 80_000 }),
+        claudeSession('other-session', { 'wt-1': 500_000 })
       ]
     }
     const claude = {
@@ -330,14 +381,7 @@ describe('readRunningDispatchUsage', () => {
       readRunningDispatchUsage(
         runtime,
         { claude, codex: null },
-        {
-          id: 'dispatch-1',
-          agent: 'claude',
-          worktreeId: 'wt-1',
-          orcaSessionId: null,
-          terminalHandle: 'term_worker',
-          startedAt: Date.parse(startedAt)
-        }
+        watched({ startedAt: Date.parse(startedAt) })
       )
 
     await expect(readFrom('2026-06-01T12:00:00Z')).resolves.toMatchObject({
@@ -356,16 +400,24 @@ describe('stopWorkerOverUsage', () => {
     const fixture = createWorkerReleaseFixture()
     dbs.push(fixture.db)
     const { dispatchId } = await fixture.startWorker()
+    reportSession(fixture.runtime, 'codex', 'measured-session')
     return {
       ...fixture,
       dispatchId,
+      halt: () =>
+        stopWorkerOverUsage(
+          fixture.runtime,
+          watched({ id: dispatchId, agent: 'codex' }),
+          'max_tokens',
+          'measured-session'
+        ),
       worker: () => fixture.db.workerDispatches.getWorkerDispatch(dispatchId)
     }
   }
 
   it('names the cap on a proven stop', async () => {
-    const { runtime, dispatchId, worker } = await startWorker()
-    await stopWorkerOverUsage(runtime, dispatchId, 'max_tokens')
+    const { halt, worker } = await startWorker()
+    await halt()
     expect(worker()).toMatchObject({
       state: 'stopped',
       last_error: 'usage_kill_switch:max_tokens'
@@ -373,17 +425,69 @@ describe('stopWorkerOverUsage', () => {
   })
 
   it('keeps the diagnostic of a stop it could not prove', async () => {
-    const { runtime, dispatchId, worker } = await startWorker()
+    const { runtime, halt, worker } = await startWorker()
     vi.mocked(runtime.parts.tabClose.closeTerminal).mockRejectedValue(new Error('close refused'))
-    await stopWorkerOverUsage(runtime, dispatchId, 'max_tokens')
+    await halt()
     expect(worker()).toMatchObject({ state: 'stop_unknown', last_error: 'close refused' })
   })
 
   it('does not claim a stop someone else began while usage was read', async () => {
-    const { runtime, call, dispatchId, worker } = await startWorker()
+    const { call, dispatchId, halt, worker } = await startWorker()
     const userStop = call('orchestration.workerStop', { dispatch: dispatchId })
-    await stopWorkerOverUsage(runtime, dispatchId, 'max_tokens')
+    await halt()
     await userStop
     expect(worker()).toMatchObject({ state: 'stopped', last_error: null })
+  })
+
+  it('spares a worker that moved to a new session while the old one was measured', async () => {
+    const { runtime, halt, worker } = await startWorker()
+    reportSession(runtime, 'codex', 'session-after-clear')
+    await halt()
+    expect(worker()).toMatchObject({ state: 'ready', last_error: null })
+  })
+})
+
+describe('armWorkerDispatchUsageCutoff', () => {
+  function headlessHost() {
+    vi.useFakeTimers()
+    vi.stubEnv(DISPATCH_MAX_TOKENS_ENV, '50000')
+    vi.stubEnv(DISPATCH_USAGE_CUTOFF_POLL_MS_ENV, '5000')
+    const { runtime, db } = createWorkerReleaseFixture()
+    dbs.push(db)
+    reportSession(runtime, 'claude', 'claude-session')
+    vi.spyOn(orchestrationReader(), 'read').mockResolvedValue([watched()])
+    const getAutomationRunUsage = vi.fn(async () => usage({ totalTokens: 10_000 }))
+    const cleanups: (() => void)[] = []
+    const start = async () => {
+      startOrcadSchedulers(
+        runtime,
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: with its services mocked, startup only collects metadata from the store.
+        { parts: { metadata: { gcStaleWorktreeMeta: async () => {} } } } as unknown as Store,
+        { claudeUsage: { getAutomationRunUsage }, codexUsage: { getAutomationRunUsage } },
+        (cleanup) => cleanups.push(cleanup)
+      )
+      await vi.dynamicImportSettled()
+    }
+    return { start, cleanups, getAutomationRunUsage }
+  }
+
+  it('watches workers of a headless host until its cleanup', async () => {
+    const { start, cleanups, getAutomationRunUsage } = headlessHost()
+    await start()
+    await vi.advanceTimersByTimeAsync(5_000)
+    expect(getAutomationRunUsage).toHaveBeenCalledTimes(1)
+
+    cleanups.forEach((cleanup) => cleanup())
+    await vi.advanceTimersByTimeAsync(20_000)
+    expect(getAutomationRunUsage).toHaveBeenCalledTimes(1)
+  })
+
+  it('keeps one watcher when armed twice', async () => {
+    const { start, cleanups, getAutomationRunUsage } = headlessHost()
+    await start()
+    await start()
+    await vi.advanceTimersByTimeAsync(5_000)
+    expect(getAutomationRunUsage).toHaveBeenCalledTimes(1)
+    cleanups.forEach((cleanup) => cleanup())
   })
 })

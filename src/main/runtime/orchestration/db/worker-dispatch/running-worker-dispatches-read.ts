@@ -6,7 +6,6 @@ import { exposeUtcTimestamp } from '../utc-timestamp'
 export type RunningWorkerDispatchForCutoff = {
   id: string
   agent: string | null
-  worktreeId: string | null
   orcaSessionId: string | null
   terminalHandle: string | null
   startedAt: number
@@ -38,7 +37,7 @@ export function readRunningWorkerDispatchesForUsageCutoff(
   const rows: Record<string, unknown>[] = connection.db
     .prepare(
       `SELECT d.id, d.dispatched_at, d.assignee_orca_session_id, d.host_scope,
-              w.worktree_id, w.start_options, w.agent_terminal_handle
+              w.start_options, w.agent_terminal_handle
          FROM dispatch_contexts d
          JOIN worker_dispatches w ON w.dispatch_id = d.id
         WHERE d.status = 'dispatched' AND w.state = 'ready' AND w.worktree_id IS NOT NULL
@@ -65,7 +64,6 @@ export function readRunningWorkerDispatchesForUsageCutoff(
       {
         id,
         agent: startOptionsAgent(typeof row.start_options === 'string' ? row.start_options : null),
-        worktreeId: typeof row.worktree_id === 'string' ? row.worktree_id : null,
         orcaSessionId:
           typeof row.assignee_orca_session_id === 'string' ? row.assignee_orca_session_id : null,
         terminalHandle:

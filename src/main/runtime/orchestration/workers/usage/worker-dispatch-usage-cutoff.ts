@@ -81,7 +81,11 @@ export type RunningDispatchUsageRead = (
   dispatch: RunningWorkerDispatchForCutoff
 ) => Promise<AutomationRunUsage | null>
 
-export type DispatchUsageCutoffHalt = (dispatchId: string, reason: DispatchUsageBreach) => void
+export type DispatchUsageCutoffHalt = (
+  dispatch: RunningWorkerDispatchForCutoff,
+  reason: DispatchUsageBreach,
+  usage: AutomationRunUsage
+) => void
 
 /** One pass: halt every running local Dispatch that crossed a set threshold. */
 export async function runWorkerDispatchUsageCutoffPass(
@@ -95,9 +99,9 @@ export async function runWorkerDispatchUsageCutoffPass(
   }
   for (const dispatch of await listRunning()) {
     const usage = await readUsage(dispatch).catch(() => null)
-    const breach = usage ? dispatchUsageBreach(config, usage) : null
+    const breach = usage && dispatchUsageBreach(config, usage)
     if (breach) {
-      halt(dispatch.id, breach)
+      halt(dispatch, breach, usage)
     }
   }
 }
@@ -117,9 +121,9 @@ export function watchWorkerDispatchUsageCutoff(opts: {
   }
   let timer: ReturnType<typeof setTimeout> | null = null
   let stopped = false
-  const haltUnlessStopped: DispatchUsageCutoffHalt = (dispatchId, reason) => {
+  const haltUnlessStopped: DispatchUsageCutoffHalt = (dispatch, reason, usage) => {
     if (!stopped) {
-      opts.halt(dispatchId, reason)
+      opts.halt(dispatch, reason, usage)
     }
   }
   const arm = (delayMs: number): void => {
