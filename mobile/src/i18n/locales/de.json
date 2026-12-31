@@ -1951,6 +1951,7 @@
       "title": "Laden fehlgeschlagen",
       "generic": "Etwas ist schiefgelaufen. Versuche es erneut.",
       "unreachable": "Dein Computer konnte nicht erreicht werden. Versuche es erneut.",
+      "stillLoading": "Orca wird auf deinem Computer noch geladen. Versuche es gleich noch einmal.",
       "denied": "Dein Computer hat Orca dafür keine Berechtigung gegeben.",
       "exists": "Etwas mit diesem Namen ist bereits vorhanden.",
       "missing": "Das befindet sich nicht mehr auf deinem Computer.",
@@ -2205,7 +2206,7 @@
       "serverTooLarge": "{{name}}: zu viele Arbeitsbereiche zum Auflisten"
     },
     "hostProtocolGate": {
-      "checkingCompatibility": "Host-Kompatibilität wird geprüft"
+      "checkingCompatibility": "Computer wird geprüft"
     },
     "hostRouteNoticeBanner": {
       "dismissNotice": "Hinweis verwerfen"
@@ -5217,7 +5218,7 @@
     },
     "presentation": {
       "loadingTabs": "Tabs werden geladen",
-      "tapToRetry": "{{status}} – zum erneuten Versuchen tippen"
+      "tapToRetry": "{{status}} · Erneut versuchen"
     },
     "documentReaders": {
       "markdownFailed": "Markdown konnte nicht geladen werden",
@@ -6809,7 +6810,7 @@
       "megabytes": "{{received}} / {{total}} MB"
     },
     "shellStateScreen": {
-      "checkingHost": "Host wird geprüft",
+      "checkingHost": "Computer wird geprüft",
       "connectToDownload": "Mit diesem Host verbinden, um die neueste App-Version herunterzuladen",
       "documentLoadFailed": "Die heruntergeladene App konnte nicht geöffnet werden.",
       "downloadFailed": "Die neueste App-Version konnte von diesem Host nicht heruntergeladen werden.",
