@@ -4,6 +4,7 @@ import {
   readMobileNativeChatSkillOrigin
 } from '../../composer/drafts/mobile-native-chat-draft-store'
 import type { MobileNativeChatSendIntent } from '../../composer/delivery/mobile-native-chat-send'
+import { returnMobileNativeChatDraftAttachments } from '../../composer/drafts/mobile-native-chat-draft-inputs'
 import type { MobileNativeChatSendOrigin } from './mobile-native-chat-pending-echo'
 
 type Restore = (
@@ -21,8 +22,13 @@ export function nativeChatSendTextOwner(
     // Text that lives nowhere else is saved in flight and handed back.
     owned: restore !== null || intent?.queued !== undefined,
     skillOrigin: intent?.queued?.skillOrigin,
-    giveBack: (...args: Parameters<Restore>) => {
-      restore?.(...args)
+    giveBack: (...[origin, text, options]: Parameters<Restore>) => {
+      const { images = [], files = [] } = intent?.carried ?? {}
+      restore?.(
+        origin,
+        returnMobileNativeChatDraftAttachments(origin.draftDestination, images, files, text),
+        options
+      )
       intent?.onHandBack?.()
     }
   }

@@ -32,7 +32,7 @@ import {
 } from './catalog/workspace-selector-candidates'
 import type { WorkspaceSelectorLookup } from './workspace-selector-lookup'
 
-export type RuntimeWorkspaceSelectionHost = {
+type RuntimeWorkspaceSelectionHost = {
   getStore(): RuntimeStore | null
   resolveCandidate(
     ...args: Parameters<WorkspaceSelectorLookup['resolveWorkspace']>

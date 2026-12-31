@@ -7,7 +7,7 @@ import type { AgentSessionConversationCommand } from '../../../../../../src/shar
 import type { AgentSessionSlashCommand } from '../../../../../../src/shared/agent-session/agent-session-wire'
 import {
   getAgentAnsweredNativeChatCommands,
-  getNativeChatAgentProfile,
+  getNativeChatComposerProfile,
   type NativeChatAgentProfile
 } from '../../../../../../src/shared/native-chat/input/commands/native-chat-agent-profiles'
 import { nativeChatPickerScannedSkills } from '../../../../../../src/shared/native-chat/input/composer/native-chat-composer-autocomplete'
@@ -108,7 +108,7 @@ export function mobileComposerCatalog({
       )
     : classified
   return {
-    profile: getNativeChatAgentProfile(agent),
+    profile: getNativeChatComposerProfile(agent, Boolean(structured)),
     commands,
     discovery,
     sessionSkills: nativeChatSessionSkills(agent, reported)

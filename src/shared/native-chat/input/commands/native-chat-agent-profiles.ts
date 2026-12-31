@@ -251,6 +251,17 @@ export function getNativeChatAgentProfile(
   return agent ? (NATIVE_CHAT_AGENT_PROFILES[agent] ?? null) : null
 }
 
+/** Terminal sessions use the CLI's own skill syntax. */
+export function getNativeChatComposerProfile(
+  agent: AgentType | null | undefined,
+  structured: boolean
+): NativeChatAgentProfile | null {
+  const profile = getNativeChatAgentProfile(agent)
+  return !structured && profile?.slashSkillPicker
+    ? { ...profile, slashSkillPicker: undefined }
+    : profile
+}
+
 /** Shared catalog for send/collision/envelope classification; Grok remains skills-only until its command catalog is verified. */
 export function getVerifiedNativeChatCommands(agent: AgentType): readonly SlashCommandSuggestion[] {
   return agent === 'grok' ? [] : getAgentSlashCommands(agent)

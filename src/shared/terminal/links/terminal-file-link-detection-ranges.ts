@@ -154,11 +154,18 @@ export function terminalFileLinkRangesOverlap(
   return previous !== undefined && previous[1] > range.startIndex
 }
 
+// Why: roots and trailing dots (`/`, `~/`, `C:\`, `../`, `a/../`) resolve even when the text names no folder.
+export const NAMED_RELATIVE_FOLDER_PATTERN =
+  /^(?!~?[\\/]|[A-Za-z]:)(?:.*[\\/])?\.*[^.\\/][^\\/]*[\\/]$/s
+
 export function toParsedTerminalFileLink(
   range: DetectedTerminalFileLinkRange
 ): ParsedTerminalFileLink | null {
   const lineHash = splitPathLineHash(range.text)
-  const parsed = parseExplicitFileLinkTarget(lineHash?.pathText ?? range.text)
+  const target = lineHash?.pathText ?? range.text
+  const parsed = parseExplicitFileLinkTarget(target, {
+    allowRelativeDirectoryPath: lineHash?.line == null && NAMED_RELATIVE_FOLDER_PATTERN.test(target)
+  })
   if (!parsed) {
     return null
   }

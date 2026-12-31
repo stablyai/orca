@@ -34,6 +34,7 @@ import type { NativeChatStructuredComposerTransport } from './native-chat-struct
 import type { NativeChatComposerImageAttachment } from '@/store/native-chat/attachments/native-chat-image-attachment'
 import { nativeChatAttachImagesAgainReason } from '../../attachments/chips/native-chat-image-reattach'
 import { translate } from '@/i18n/i18n'
+import { showOrcaAwayNow } from '@/runtime/orca-away/orca-away-status'
 import {
   captureNativeChatComposerSubmission,
   subscribeToNativeChatComposerDraftAppend
@@ -88,6 +89,7 @@ export function useNativeChatStructuredComposerSend({
     shownScopeRef.current = draftScopeKey
   }, [draftScopeKey])
   return useCallback<NativeChatStructuredComposerSend>(
+    // oxlint-disable-next-line complexity -- unchanged size; one send, read top to bottom
     async (text, attachments = imageAttachments, intent): Promise<boolean> => {
       // Picked commands must also wait for pending attachments to acquire paths.
       if (!structuredTransport || attachments.some((attachment) => attachment.pending)) {
@@ -115,6 +117,7 @@ export function useNativeChatStructuredComposerSend({
         structuredTransport.sendBlockedReason !== undefined &&
         (!hostCommand || structuredAgentSessionCommandChangesConversation(text, agent))
       ) {
+        showOrcaAwayNow()
         structuredTransport.onError(structuredTransport.sendBlockedReason)
         return false
       }

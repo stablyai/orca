@@ -1,17 +1,17 @@
 import type { BrowserWindow } from 'electron'
 import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
 import { randomUUID } from 'node:crypto'
-import { throwIfSignalAborted } from '../../../shared/concurrency/abort-signal-reason'
+import { throwIfSignalAborted } from '#shared/concurrency/abort-signal-reason'
 import type { Store } from '../../persistence/loading-store/store'
-import type { Repo } from '../../../shared/repository/repo-types'
-import { isFolderRepo } from '../../../shared/repository/repo-kind'
-import { DEFAULT_REPO_BADGE_COLOR } from '../../../shared/repository/appearance/repo-badge-color'
-import { getGitCloneFailureMessage } from '../../../shared/git/remotes/git-clone-failure-message'
+import type { Repo } from '#shared/repository/repo-types'
+import { getRepoKind, isFolderRepo } from '#shared/repository/repo-kind'
+import { DEFAULT_REPO_BADGE_COLOR } from '#shared/repository/appearance/repo-badge-color'
+import { getGitCloneFailureMessage } from '#shared/git/remotes/git-clone-failure-message'
 import { gitSpawnAfterWindowsEnvironmentReady } from '../../git/command-runner/git-spawn'
 import { promptGuardGitEnv } from '../../git/command-runner/git-environment/git-process-env'
 import { reuseSavedCloneTarget } from '../../git/repositories/cloning/saved-clone-target'
 import { checkCloneTarget } from '../../git/repositories/cloning/clone-target-check'
-import type { CloneTargetArgs, RepoCloneArgs } from '../../../shared/git/clone/clone-target-check'
+import type { CloneTargetArgs, RepoCloneArgs } from '#shared/git/clone/clone-target-check'
 import { ensureDirectory } from '../../filesystem/ensure-directory'
 import { getRepoName } from '../../git/repositories/repository-name'
 import { inspectGitRepoForRegistrationAsync } from '../../git/repositories/discovery/repo-detection'
@@ -33,12 +33,17 @@ import {
 import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID
-} from '../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import { admitClonePath } from '../../wsl/host-lifecycle/wsl-offline-project-admission'
-import { errorMessage } from '../../../shared/errors/error-message'
+import { errorMessage } from '#shared/errors/error-message'
 import { detectRepoLocalMetadata } from '../../repository-icons/repo-icon-autodetect'
 import { prepareLocalWorktreeRootForRepo } from '../../workspaces/creation/worktree-root-preparation'
 import { invalidateAuthorizedRootsCache } from '../../workspaces/authorized-roots/registered-worktree-roots-cache'
+import {
+  endProjectAdd,
+  keepProjectRow,
+  startProjectAdd
+} from '../../persistence/tracking-repos/project-add-claims'
 import { emitRepoAdded } from './repo-added-telemetry'
 import { notifyReposChanged } from '../../runtime/events/repos-changed-notification'
 import { runWithResolvedClonePathLock } from '../../git/repositories/cloning/clone-path-lock'
@@ -70,16 +75,18 @@ export function registerRepoCloneHandlers(
   })
 
   // Remote projects can share this path string without belonging to this clone host.
-  const findLocalSaved = (pathKeys: string[]): Repo | undefined =>
+  const findLocalSaved = (pathKeys: string[], kind?: 'git'): Repo | undefined =>
     store
       .getRepos()
       .find(
         (r) =>
+          (!kind || getRepoKind(r) === kind) &&
           pathKeys.includes(getClonePathComparisonKey(r.path)) &&
           getRepoExecutionHostId(r) === LOCAL_EXECUTION_HOST_ID
       )
 
-  const finalizeClonedRepo = async (repo: Repo, reused: boolean): Promise<Repo> => {
+  const finalizeClonedRepo = async (found: Repo, reused: boolean): Promise<Repo> => {
+    const repo = keepProjectRow(store, found)
     await prepareLocalWorktreeRootForRepo(store, repo)
     invalidateAuthorizedRootsCache()
     notifyReposChanged(mainWindow)
@@ -106,7 +113,8 @@ export function registerRepoCloneHandlers(
     const pendingController = new AbortController()
     addPendingDesktopCloneController(pendingController)
     let savedPathKeys: string[] = []
-    const findSaved = (): Repo | undefined => findLocalSaved(savedPathKeys)
+    const add = startProjectAdd()
+    const findSaved = (kind?: 'git'): Repo | undefined => findLocalSaved(savedPathKeys, kind)
     let repo: Repo
     try {
       repo = await runWithResolvedClonePathLock(
@@ -130,7 +138,7 @@ export function registerRepoCloneHandlers(
               )
               if (reused) {
                 emitRepoAdded('clone_url', true, true)
-                return reused
+                return keepProjectRow(store, reused)
               }
               throwIfSignalAborted(pendingController.signal)
               await ensureDirectory(resolvedDestination)
@@ -271,6 +279,11 @@ export function registerRepoCloneHandlers(
               kind: 'git',
               executionHostId: LOCAL_EXECUTION_HOST_ID
             })
+            // Another add of the same project can finish during detection.
+            const lateWinner = findSaved('git')
+            if (lateWinner) {
+              return await finalizeClonedRepo(lateWinner, true)
+            }
             const repo: Repo = {
               id: randomUUID(),
               path: repoPath,
@@ -296,6 +309,7 @@ export function registerRepoCloneHandlers(
       )
     } finally {
       deletePendingDesktopCloneController(pendingController)
+      endProjectAdd(add)
     }
     enqueueMetadata([repo])
     return repo

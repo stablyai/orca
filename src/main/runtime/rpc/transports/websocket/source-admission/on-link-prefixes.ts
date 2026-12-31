@@ -8,7 +8,7 @@ const REFRESH_INTERVAL_MS = 5_000
 // Wider "on-link" prefixes are misconfiguration, not a local segment.
 const MIN_PREFIX = { ipv4: 16, ipv6: 48 } as const
 
-export function onLinkPrefixList(
+function onLinkPrefixList(
   interfaces: NodeJS.Dict<NetworkInterfaceInfo[]> = networkInterfaces()
 ): BlockList {
   const list = new BlockList()

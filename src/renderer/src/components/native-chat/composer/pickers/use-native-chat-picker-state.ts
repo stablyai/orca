@@ -18,7 +18,7 @@ import {
 } from 'react'
 import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import type { AgentType } from '../../../../../../shared/agent-status/contracts/agent-status-types'
-import { getNativeChatAgentProfile } from '../../../../../../shared/native-chat/input/commands/native-chat-agent-profiles'
+import { getNativeChatComposerProfile } from '#shared/native-chat/input/commands/native-chat-agent-profiles'
 
 import {
   deriveComposerAutocomplete,
@@ -63,6 +63,7 @@ export type NativeChatPickerState = {
 
 export function useNativeChatPickerState(args: {
   agent: AgentType
+  structured?: boolean
   terminalTabId: string
   /** A launch panel's workspace, whose skills it lists before any tab exists. */
   launchWorktreeId?: string
@@ -94,6 +95,7 @@ export function useNativeChatPickerState(args: {
 }): NativeChatPickerState {
   const {
     agent,
+    structured = false,
     terminalTabId,
     launchWorktreeId,
     launchHostId,
@@ -117,7 +119,10 @@ export function useNativeChatPickerState(args: {
     setCaret,
     setActiveSuggestion
   } = args
-  const profile = useMemo(() => getNativeChatAgentProfile(agent), [agent])
+  const profile = useMemo(
+    () => getNativeChatComposerProfile(agent, structured),
+    [agent, structured]
+  )
   const disabledRef = useRef(disabled)
   useLayoutEffect(() => {
     disabledRef.current = disabled
