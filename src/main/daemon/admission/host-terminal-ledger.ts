@@ -90,20 +90,26 @@ const NO_OTHER_DAEMONS: OtherDaemonsShare = { terminals: 0, automatic: NO_OTHER_
 /** Publish reservations before reading other daemons; unreadable shares leave only the local cap enforced. */
 export class HostTerminalLedger {
   private static readonly local = new Map<string, HostTerminalLedger>()
-  private frozen = false
+  private frozen: boolean
   private readonly pid: number
   private readonly now: () => number
   private readonly isAlive: (pid: number) => boolean
-  private dirReady = false
-  private dirFailed = false
-  private published: HostTerminalShare | null = null
-  private publishPending = false
-  private refreshTimer: ReturnType<typeof setInterval> | null = null
+  private dirReady: boolean
+  private dirFailed: boolean
+  private published: HostTerminalShare | null
+  private publishPending: boolean
+  private refreshTimer: ReturnType<typeof setInterval> | null
 
   constructor(private readonly options: HostTerminalLedgerOptions) {
+    this.frozen = false
     this.pid = options.pid ?? process.pid
     this.now = options.now ?? Date.now
     this.isAlive = options.isProcessAlive ?? isProcessAlive
+    this.dirReady = false
+    this.dirFailed = false
+    this.published = null
+    this.publishPending = false
+    this.refreshTimer = null
   }
 
   // A prepared source cannot spawn. Keep its last share visible until claim or rollback.
@@ -131,7 +137,12 @@ export class HostTerminalLedger {
     if (own.terminals + 1 > maximum) {
       return false
     }
-    this.write({ ...own, terminals: own.terminals + 1 })
+    this.write({
+      terminals: own.terminals + 1,
+      automaticInFlight: own.automaticInFlight,
+      automaticLive: own.automaticLive,
+      automaticAdmits: own.automaticAdmits
+    })
     if (own.terminals + 1 + this.readOthers().terminals <= maximum) {
       return true
     }
@@ -209,14 +220,28 @@ export class HostTerminalLedger {
       return
     }
     const path = join(dir, `${this.pid}.json`)
-    const entry: HostTerminalLedgerEntry = {
-      schemaVersion: 1,
-      pid: this.pid,
-      updatedAt: this.now(),
-      ...share,
-      ...(handoverId ? { handoverId } : {}),
-      automaticAdmits: recentAutomaticAdmits(share.automaticAdmits, this.now())
-    }
+    const updatedAt = this.now()
+    const automaticAdmits = recentAutomaticAdmits(share.automaticAdmits, this.now())
+    const entry: HostTerminalLedgerEntry & { handoverId?: string } = handoverId
+      ? {
+          schemaVersion: 1,
+          pid: this.pid,
+          updatedAt,
+          terminals: share.terminals,
+          automaticInFlight: share.automaticInFlight,
+          automaticLive: share.automaticLive,
+          handoverId,
+          automaticAdmits
+        }
+      : {
+          schemaVersion: 1,
+          pid: this.pid,
+          updatedAt,
+          terminals: share.terminals,
+          automaticInFlight: share.automaticInFlight,
+          automaticLive: share.automaticLive,
+          automaticAdmits
+        }
     try {
       writeFileSync(`${path}.tmp`, JSON.stringify(entry), { mode: 0o600 })
       renameFileWithWindowsRetry(`${path}.tmp`, path)

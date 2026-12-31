@@ -45,18 +45,20 @@ const HELD_WRITE_THROUGH_TOTAL_CHARS = 32 * 1024 * 1024
 const SMALL_SESSION_HOLD_BYPASS_CHARS = 4 * 1024
 
 export class DaemonStreamDataBatcher {
-  private pendingByClient = new Map<string, PendingStreamDataBatch>()
-  private getClient: (clientId: string) => StreamDataClient | undefined
-  private maxLineBytes: number
+  private readonly pendingByClient: Map<string, PendingStreamDataBatch>
+  private readonly getClient: (clientId: string) => StreamDataClient | undefined
+  private readonly maxLineBytes: number
   private readonly backpressure: DaemonStreamBackpressure | undefined
-  private readonly heldRefill = new DaemonStreamHeldRefill((clientId) => this.flush(clientId))
-  private isSessionDroppable: (sessionId: string) => boolean
-  private salvageDroppedData: (dropped: string) => string
+  private readonly heldRefill: DaemonStreamHeldRefill
+  private readonly isSessionDroppable: (sessionId: string) => boolean
+  private readonly salvageDroppedData: (dropped: string) => string
 
   constructor(
     getClient: (clientId: string) => StreamDataClient | undefined,
     options: DaemonStreamDataBatcherOptions = {}
   ) {
+    this.pendingByClient = new Map()
+    this.heldRefill = new DaemonStreamHeldRefill((clientId) => this.flush(clientId))
     this.getClient = getClient
     this.maxLineBytes = Math.max(1, options.maxLineBytes ?? NDJSON_MAX_LINE_BYTES)
     const isBackgroundDroppable = options.isSessionDroppable ?? (() => false)
@@ -182,14 +184,15 @@ export class DaemonStreamDataBatcher {
     }
     let queueHead = 0
     while (queueHead < batch.queue.length) {
-      const entry = batch.queue[queueHead]
+      const entry = batch.queue[queueHead]!
       const socketDeep = (socket.writableLength ?? 0) >= SHALLOW_SOCKET_WRITE_GATE_BYTES
-      if (entry.control) {
+      const controlEvent = entry.control
+      if (controlEvent !== undefined) {
         queueHead += 1
         // Holding gaps lets repeated background drops coalesce without filling the socket with markers.
         if (
           heldSessions?.has(entry.sessionId) === true ||
-          (socketDeep && entry.control.event === 'dataGap')
+          (socketDeep && controlEvent.event === 'dataGap')
         ) {
           ;(heldSessions ??= new Set<string>()).add(entry.sessionId)
           ;(retained ??= []).push(entry)
@@ -197,7 +200,7 @@ export class DaemonStreamDataBatcher {
         }
         releaseDaemonStreamEntry(batch, entry)
         // Control frames carry no output, so they earn the session no delivery credit.
-        const control = frames.control(entry.control)
+        const control = frames.control(controlEvent)
         this.write(clientId, entry.sessionId, socket, control, undefined, false)
         continue
       }
@@ -339,16 +342,19 @@ export class DaemonStreamDataBatcher {
   }
 
   clear(clientId?: string): void {
-    const batches =
-      clientId === undefined
-        ? Array.from(this.pendingByClient.entries())
-        : [[clientId, this.pendingByClient.get(clientId)] as const]
-
-    for (const [id, batch] of batches) {
+    if (clientId !== undefined) {
+      const batch = this.pendingByClient.get(clientId)
       if (batch?.timer) {
         clearTimeout(batch.timer)
       }
-      this.pendingByClient.delete(id)
+      this.pendingByClient.delete(clientId)
+    } else {
+      for (const batch of this.pendingByClient.values()) {
+        if (batch.timer) {
+          clearTimeout(batch.timer)
+        }
+      }
+      this.pendingByClient.clear()
     }
     this.heldRefill.clear(clientId)
     this.backpressure?.clear(clientId)

@@ -16,7 +16,8 @@ export function appendDaemonStreamData(
   data: string,
   options: DaemonStreamEnqueueOptions
 ): number {
-  const last = batch.queue.at(-1)
+  const queueLen = batch.queue.length
+  const last = queueLen > 0 ? batch.queue[queueLen - 1] : undefined
   // Control and transformed spans mark indivisible source-stream positions.
   if (
     last !== undefined &&
@@ -53,13 +54,59 @@ export function appendDaemonStreamData(
   return queuedAfter
 }
 
+function clearSessionBatchState(batch: PendingStreamDataBatch, sessionId: string): void {
+  batch.queuedCharsBySession.delete(sessionId)
+  batch.queuedMetadataBytesBySession.delete(sessionId)
+  batch.droppableQueuedSessionIds.delete(sessionId)
+  if (batch.queue.length === 0 && batch.timer) {
+    clearTimeout(batch.timer)
+    batch.timer = null
+  }
+}
+
+function writeDaemonStreamEntry(
+  entry: PendingStreamDataBatch['queue'][number],
+  maxLineBytes: number,
+  frames: StreamFrames,
+  write: (line: StreamWriteChunk, carriesSessionOutput?: boolean) => void
+): void {
+  const controlEvent = entry.control
+  if (controlEvent !== undefined) {
+    write(frames.control(controlEvent), false)
+    return
+  }
+  frames.data(
+    { write },
+    entry.sessionId,
+    entry.data,
+    maxLineBytes,
+    entry.sequenceChars ?? entry.data.length,
+    entry.seq,
+    entry.transformed
+  )
+}
+
 function takeDaemonStreamSession(
   batch: PendingStreamDataBatch,
   sessionId: string
 ): PendingStreamDataBatch['queue'] {
+  const queue = batch.queue
+  let allMatch = true
+  for (const entry of queue) {
+    if (entry.sessionId !== sessionId) {
+      allMatch = false
+      break
+    }
+  }
+  if (allMatch) {
+    batch.queue = []
+    batch.queuedChars = 0
+    clearSessionBatchState(batch, sessionId)
+    return queue
+  }
   const flushed: PendingStreamDataBatch['queue'] = []
   const retained: PendingStreamDataBatch['queue'] = []
-  for (const entry of batch.queue) {
+  for (const entry of queue) {
     if (entry.sessionId === sessionId) {
       flushed.push(entry)
       batch.queuedChars -= entry.data.length
@@ -68,13 +115,7 @@ function takeDaemonStreamSession(
     }
   }
   batch.queue = retained
-  batch.queuedCharsBySession.delete(sessionId)
-  batch.queuedMetadataBytesBySession.delete(sessionId)
-  batch.droppableQueuedSessionIds.delete(sessionId)
-  if (batch.queue.length === 0 && batch.timer) {
-    clearTimeout(batch.timer)
-    batch.timer = null
-  }
+  clearSessionBatchState(batch, sessionId)
   return flushed
 }
 
@@ -86,19 +127,18 @@ export function flushDaemonStreamSession(
   // False for control frames: they carry no output, so they earn no delivery credit.
   write: (line: StreamWriteChunk, carriesSessionOutput?: boolean) => void
 ): void {
-  for (const entry of takeDaemonStreamSession(batch, sessionId)) {
-    if (entry.control) {
-      write(frames.control(entry.control), false)
-    } else {
-      frames.data(
-        { write },
-        entry.sessionId,
-        entry.data,
-        maxLineBytes,
-        entry.sequenceChars ?? entry.data.length,
-        entry.seq,
-        entry.transformed
-      )
+  // Interactive keystrokes flush a single entry immediately; skip temporary queue arrays.
+  if (batch.queue.length === 1) {
+    const entry = batch.queue[0]
+    if (entry !== undefined && entry.sessionId === sessionId) {
+      batch.queue.length = 0
+      batch.queuedChars = 0
+      clearSessionBatchState(batch, sessionId)
+      writeDaemonStreamEntry(entry, maxLineBytes, frames, write)
+      return
     }
+  }
+  for (const entry of takeDaemonStreamSession(batch, sessionId)) {
+    writeDaemonStreamEntry(entry, maxLineBytes, frames, write)
   }
 }

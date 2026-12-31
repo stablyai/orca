@@ -317,10 +317,13 @@ export function createProviderSpawnSpec(
   assertGraceWithin('stdin-end', stdinEndGraceMs, PROVIDER_STDIN_END_GRACE_MS)
   assertGraceWithin('SIGTERM', sigtermGraceMs, PROVIDER_SIGTERM_GRACE_MS)
   const supervised = platform !== 'win32'
-  const env = resolveProviderChildEnv(launch, baseEnv)
-  if (supervised && launch.env?.ELECTRON_RUN_AS_NODE === undefined) {
-    delete env.ELECTRON_RUN_AS_NODE
-  }
+  const env = resolveProviderChildEnv(
+    launch,
+    baseEnv,
+    supervised && launch.env?.ELECTRON_RUN_AS_NODE === undefined
+      ? ['ELECTRON_RUN_AS_NODE']
+      : undefined
+  )
   const owner = (): string =>
     scriptOwner ? process.execPath : (ownerExecutable ?? resolveProviderExecPath(platform))
   return {

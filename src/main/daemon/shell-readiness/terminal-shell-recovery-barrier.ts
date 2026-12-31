@@ -29,15 +29,15 @@ export class TerminalShellRecoveryBarrier {
   private readonly maxQueuedBytes: number
   private readonly maxPendingMs: number
 
-  private queue: PtyIngressEmission[] = []
-  private queuedBytes = 0
-  private pending = false
-  private pendingGeneration = 0
-  private pendingEpisode = 0
-  private bailTimer: ReturnType<typeof setTimeout> | null = null
-  private idleWaiters: (() => void)[] = []
+  private queue: PtyIngressEmission[]
+  private queuedBytes: number
+  private pending: boolean
+  private pendingGeneration: number
+  private pendingEpisode: number
+  private bailTimer: ReturnType<typeof setTimeout> | null
+  private idleWaiters: (() => void)[]
   private readonly cleanExit: TerminalShellCleanExitConfirmation
-  private disposed = false
+  private disposed: boolean
 
   constructor(opts: TerminalShellRecoveryBarrierOptions) {
     this.scanner = new TerminalShellLifecycleScanner(opts.shellMarkHistoryUnknown)
@@ -46,6 +46,14 @@ export class TerminalShellRecoveryBarrier {
     this.isAlive = opts.isAlive
     this.maxQueuedBytes = opts.maxQueuedBytes ?? MAX_QUEUED_BYTES
     this.maxPendingMs = opts.maxPendingMs ?? MAX_PENDING_MS
+    this.queue = []
+    this.queuedBytes = 0
+    this.pending = false
+    this.pendingGeneration = 0
+    this.pendingEpisode = 0
+    this.bailTimer = null
+    this.idleWaiters = []
+    this.disposed = false
     this.cleanExit = new TerminalShellCleanExitConfirmation({
       scanner: this.scanner,
       confirmShellForeground: opts.confirmShellForeground,
@@ -315,9 +323,10 @@ export class TerminalShellRecoveryBarrier {
       this.releaseDownstream(
         grounded
           ? {
-              ...mark,
               // Ground the scanner before downstream consumers see the reset.
               data: mark.data + this.scanner.groundProcessBoundary(),
+              rawStartSeq: mark.rawStartSeq,
+              rawEndSeq: mark.rawEndSeq,
               transformed: true
             }
           : mark

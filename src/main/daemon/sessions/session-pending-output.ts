@@ -17,17 +17,27 @@ const emptySegment = (base: TerminalSnapshot | null = null): Segment => ({
 })
 
 export class SessionPendingOutputBuffer {
-  private older: Segment | null = null
-  private newest = emptySegment()
-  overflowed = false
-  seq = 0
+  private older: Segment | null
+  private newest: Segment
+  overflowed: boolean
+  seq: number
 
   /** `readScreen` must already include every recorded entry. */
-  constructor(private readonly readScreen: () => TerminalSnapshot | null) {}
+  constructor(private readonly readScreen: () => TerminalSnapshot | null) {
+    this.older = null
+    this.newest = emptySegment()
+    this.overflowed = false
+    this.seq = 0
+  }
 
   /** Everything since the last take; empty once some of it was dropped. */
   get records(): PendingOutputRecord[] {
-    return this.overflowed ? [] : [...(this.older?.records ?? []), ...this.newest.records]
+    if (this.overflowed) {
+      return []
+    }
+    return this.older === null
+      ? this.newest.records.slice()
+      : [...this.older.records, ...this.newest.records]
   }
 
   hydrate(state: {
@@ -46,8 +56,14 @@ export class SessionPendingOutputBuffer {
 
   record(entry: PendingOutputRecord): void {
     const { records } = this.newest
-    const last = records.at(-1)
-    if (entry.kind === 'output' && last?.kind === 'output' && last.data.length < 64 * 1024) {
+    const len = records.length
+    const last = len > 0 ? records[len - 1] : undefined
+    if (
+      entry.kind === 'output' &&
+      last !== undefined &&
+      last.kind === 'output' &&
+      last.data.length < 64 * 1024
+    ) {
       last.data += entry.data
     } else {
       records.push(entry)
@@ -82,20 +98,41 @@ export class SessionPendingOutputBuffer {
     if (includeSnapshot || records.length > 0) {
       this.seq += 1
     }
-    const taken: TakePendingOutputResult = {
-      records: includeSnapshot
-        ? releasedHeldBytes
-          ? [{ kind: 'output', data: releasedHeldBytes }]
-          : []
-        : records,
-      ...(includeSnapshot ? { drainedRecords: records } : {}),
-      seq: this.seq,
-      overflowed,
-      snapshot
+    const taken: TakePendingOutputResult = includeSnapshot
+      ? {
+          records: releasedHeldBytes ? [{ kind: 'output', data: releasedHeldBytes }] : [],
+          drainedRecords: records,
+          seq: this.seq,
+          overflowed,
+          snapshot
+        }
+      : {
+          records,
+          seq: this.seq,
+          overflowed,
+          snapshot
+        }
+    if (overflowTail === undefined) {
+      return taken
     }
-    const withTail = { ...taken, overflowTail }
+    const withTail: TakePendingOutputResult = includeSnapshot
+      ? {
+          records: taken.records,
+          drainedRecords: records,
+          seq: this.seq,
+          overflowed,
+          snapshot,
+          overflowTail
+        }
+      : {
+          records,
+          seq: this.seq,
+          overflowed,
+          snapshot,
+          overflowTail
+        }
     // An oversized reply is refused whole, and with it the snapshot.
-    return overflowTail && jsonBytes(withTail) <= REPLY_MAX_BYTES ? withTail : taken
+    return jsonBytes(withTail) <= REPLY_MAX_BYTES ? withTail : taken
   }
 
   clear(): void {

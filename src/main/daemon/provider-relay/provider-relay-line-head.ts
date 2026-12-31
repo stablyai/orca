@@ -6,14 +6,20 @@ const LINE_HEAD_BYTES = 64 * 1024
 
 /** One line's first bytes, so a line past the max size that is a JSON-RPC response can be dropped. */
 export class ProviderRelayLineHead {
-  private parts: Buffer[] = []
-  private bytes = 0
+  private readonly parts: Buffer[]
+  private bytes: number
   /** The current line is an oversized response whose bytes are thrown away up to its newline. */
-  dropping = false
+  dropping: boolean
+
+  constructor() {
+    this.parts = []
+    this.bytes = 0
+    this.dropping = false
+  }
 
   /** Copies `chunk` when it starts at line offset `at`, so re-held bytes are never doubled. */
   keep(chunk: Buffer | undefined, at: number): void {
-    if (chunk && this.bytes < LINE_HEAD_BYTES && this.bytes === at) {
+    if (chunk !== undefined && this.bytes < LINE_HEAD_BYTES && this.bytes === at) {
       // A view, not a copy: stdout chunks are never reused, and the line holds them anyway.
       const piece = chunk.subarray(0, LINE_HEAD_BYTES - this.bytes)
       this.parts.push(piece)
@@ -27,13 +33,13 @@ export class ProviderRelayLineHead {
     if (envelope.kind !== 'response') {
       return null
     }
-    this.parts = []
+    this.parts.length = 0
     this.dropping = true
     return Buffer.from(oversizedResponseLine(envelope.id, bytes, maxBytes))
   }
 
   reset(): void {
-    this.parts = []
+    this.parts.length = 0
     this.bytes = 0
     this.dropping = false
   }

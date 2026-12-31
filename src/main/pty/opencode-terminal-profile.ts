@@ -21,6 +21,10 @@ export function restoreOpenCodeTerminalProfile(owner: object, id?: string): void
   }
 }
 
+export function openCodeTerminalProfileId(owner: object): string | undefined {
+  return profiles.get(owner)
+}
+
 export function openCodeTerminalProfile(owner: object): { openCodeProfileId?: string } {
   const id = profiles.get(owner)
   return id ? { openCodeProfileId: id } : {}

@@ -24,13 +24,47 @@ export type RustPtyInspectResult = {
   jobPids?: number[] | null
 }
 
+function callListenerSafely<T>(listener: (arg: T) => void, arg: T): void {
+  try {
+    listener(arg)
+  } catch (error) {
+    console.error('[rust-pty-host] PTY listener threw:', error)
+  }
+}
+
 export function invokeListenerSafely<T>(listeners: Iterable<(arg: T) => void>, arg: T): void {
-  for (const listener of Array.from(listeners)) {
-    try {
-      listener(arg)
-    } catch (error) {
-      console.error('[rust-pty-host] PTY listener threw:', error)
+  if (listeners instanceof Set) {
+    const size = listeners.size
+    if (size === 0) {
+      return
     }
+    if (size === 1) {
+      for (const listener of listeners) {
+        callListenerSafely(listener, arg)
+        return
+      }
+    }
+    for (const listener of Array.from(listeners)) {
+      callListenerSafely(listener, arg)
+    }
+    return
+  }
+  if (Array.isArray(listeners)) {
+    const len = listeners.length
+    if (len === 0) {
+      return
+    }
+    if (len === 1) {
+      callListenerSafely(listeners[0]!, arg)
+      return
+    }
+    for (const listener of listeners.slice()) {
+      callListenerSafely(listener, arg)
+    }
+    return
+  }
+  for (const listener of Array.from(listeners)) {
+    callListenerSafely(listener, arg)
   }
 }
 
@@ -46,15 +80,37 @@ export function parseInspectResult(ptyId: number, raw: unknown): RustPtyInspectR
   if (!isRecord(raw)) {
     return null
   }
+  const alive = raw.alive === true
+  const rawPid = raw.pid
+  const rawFgPgid = raw.fgPgid
+  const rawForegroundProcess = raw.foregroundProcess
+  const rawHasChildren = raw.hasChildren
+  const rawTty = raw.tty
+  const fgPgid = typeof rawFgPgid === 'number' ? rawFgPgid : null
+  const foregroundProcess = typeof rawForegroundProcess === 'string' ? rawForegroundProcess : null
+  const hasChildren = typeof rawHasChildren === 'boolean' ? rawHasChildren : null
+  const tty = typeof rawTty === 'string' ? rawTty : null
+  const jobPids = parsePositiveIntArray(raw.jobPids)
+  if (typeof rawPid === 'number') {
+    return {
+      ptyId,
+      alive,
+      pid: rawPid,
+      fgPgid,
+      foregroundProcess,
+      hasChildren,
+      tty,
+      jobPids
+    }
+  }
   return {
     ptyId,
-    alive: raw.alive === true,
-    ...(typeof raw.pid === 'number' ? { pid: raw.pid } : {}),
-    fgPgid: typeof raw.fgPgid === 'number' ? raw.fgPgid : null,
-    foregroundProcess: typeof raw.foregroundProcess === 'string' ? raw.foregroundProcess : null,
-    hasChildren: typeof raw.hasChildren === 'boolean' ? raw.hasChildren : null,
-    tty: typeof raw.tty === 'string' ? raw.tty : null,
-    jobPids: parsePositiveIntArray(raw.jobPids)
+    alive,
+    fgPgid,
+    foregroundProcess,
+    hasChildren,
+    tty,
+    jobPids
   }
 }
 
@@ -118,15 +174,6 @@ export type RustPtySpawnOptions = {
   spawnTimeoutMs?: number
 }
 
-export function encodeEnvPairs(env: RustPtySpawnOptions['env']) {
-  if (!env) {
-    return undefined
-  }
-  return Object.entries(env).filter(
-    (entry): entry is [string, string] => typeof entry[1] === 'string'
-  )
-}
-
 export function buildRustPtySpawnEnv(
   options: Pick<RustPtySpawnOptions, 'cwd' | 'env' | 'name'>
 ): [string, string][] | undefined {
@@ -138,16 +185,39 @@ export function buildRustPtySpawnEnv(
   if (!baseEnv && !needsPwd && !needsTerm) {
     return undefined
   }
-  const merged: Record<string, string | undefined> = { ...(baseEnv ?? process.env) }
-  if (needsPwd && options.cwd) {
-    merged.PWD = options.cwd
+  const source = baseEnv ?? process.env
+  const pwdOverride = needsPwd && options.cwd ? options.cwd : undefined
+  const pairs: [string, string][] = []
+  let sawPwd = false
+  let sawTerm = false
+  for (const key of Object.keys(source)) {
+    const value = source[key]
+    if (key === 'PWD' && pwdOverride !== undefined) {
+      pairs.push(['PWD', pwdOverride])
+      sawPwd = true
+      continue
+    }
+    if (key === 'TERM') {
+      sawTerm = true
+      const resolvedTerm = explicitName
+        ? explicitName
+        : typeof value === 'string' && value.trim()
+          ? value
+          : 'xterm-256color'
+      pairs.push(['TERM', resolvedTerm])
+      continue
+    }
+    if (typeof value === 'string') {
+      pairs.push([key, value])
+    }
   }
-  if (explicitName) {
-    merged.TERM = explicitName
-  } else if (!merged.TERM?.trim()) {
-    merged.TERM = 'xterm-256color'
+  if (pwdOverride !== undefined && !sawPwd) {
+    pairs.push(['PWD', pwdOverride])
   }
-  return encodeEnvPairs(merged)
+  if (!sawTerm) {
+    pairs.push(['TERM', explicitName || 'xterm-256color'])
+  }
+  return pairs
 }
 
 export function buildRustPtySpawnPayload(params: {
@@ -196,7 +266,7 @@ export function parseHostEventMessage(
     const signal = typeof message.signal === 'number' ? message.signal : undefined
     return {
       ptyId: message.ptyId,
-      event: { type: 'exit', exitCode, ...(signal !== undefined ? { signal } : {}) }
+      event: signal !== undefined ? { type: 'exit', exitCode, signal } : { type: 'exit', exitCode }
     }
   }
   if (message.event === 'inputClosed') {
@@ -230,8 +300,13 @@ export function encodeFencedWriteCommandFrame(
 }
 
 export class RustPtyFrameDecoder {
-  private chunks: Buffer[] = []
-  private bufferedBytes = 0
+  private readonly chunks: Buffer[]
+  private bufferedBytes: number
+
+  constructor() {
+    this.chunks = []
+    this.bufferedBytes = 0
+  }
 
   push(chunk: Buffer): DecodedHostFrame[] {
     if (chunk.length === 0) {
@@ -249,7 +324,7 @@ export class RustPtyFrameDecoder {
     }
     const firstPayloadLen = this.peekPayloadLength()
     if (firstPayloadLen > MAX_FRAME_PAYLOAD_BYTES) {
-      this.chunks = []
+      this.chunks.length = 0
       this.bufferedBytes = 0
       throw new Error(`Rust PTY host frame payload ${firstPayloadLen} exceeds limit`)
     }
@@ -258,7 +333,7 @@ export class RustPtyFrameDecoder {
     }
 
     const merged = Buffer.concat(this.chunks, this.bufferedBytes)
-    this.chunks = []
+    this.chunks.length = 0
     this.bufferedBytes = 0
     return this.decodeBuffer(merged)
   }
@@ -289,7 +364,8 @@ export class RustPtyFrameDecoder {
           // Persist trailing bytes on parse error so the remainder stays intact for later pushes.
           if (offset < bufLen) {
             const tail = buf.subarray(offset)
-            this.chunks = [tail]
+            this.chunks.length = 0
+            this.chunks.push(tail)
             this.bufferedBytes = tail.length
           }
           throw error
@@ -312,7 +388,8 @@ export class RustPtyFrameDecoder {
     }
     if (offset < bufLen) {
       const tail = buf.subarray(offset)
-      this.chunks = [tail]
+      this.chunks.length = 0
+      this.chunks.push(tail)
       this.bufferedBytes = tail.length
     }
     return frames

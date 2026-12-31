@@ -29,22 +29,25 @@ type DaemonStreamBackpressureOptions = Pick<
 
 /** Counts held strings and socket writes together, including small writes that bypass the hold. */
 export class DaemonStreamBackpressure {
-  private readonly clients = new Map<string, ClientBacklog>()
-  private readonly pausedAtBySession = new Map<string, number>()
-  private readonly lastBytesBySession = new Map<string, number>()
-  private readonly accountedSessions = new Set<string>()
-  private readonly pauseCandidates: string[] = []
-  private lastTotalBytes = 0
+  private readonly clients: Map<string, ClientBacklog>
+  private readonly pausedAtBySession: Map<string, number>
+  private readonly lastBytesBySession: Map<string, number>
+  private readonly accountedSessions: Set<string>
+  private readonly pauseCandidates: string[]
+  private lastTotalBytes: number
   // Keep-tail dropping bounds stalled consumers; pausing again would freeze the shell behind them.
-  private readonly stallReleasedSessions = new Set<string>()
-  private pressured = false
+  private readonly stallReleasedSessions: Set<string>
+  private pressured: boolean
   // Cleared on resume, so a delivery credit never outlives its pause.
-  private readonly deliveries = new PausedSessionDeliveries()
+  private readonly deliveries: PausedSessionDeliveries
   // Terminating, exited or viewerless producers: skipped until 'released' or their output drains.
-  private readonly unpausableSessions = new Set<string>()
+  private readonly unpausableSessions: Set<string>
   // The producer incarnation each pause or exited record belongs to; a respawn under the same id starts clean.
-  private readonly recordIncarnation = new Map<string, string | undefined>()
-  private readonly longPauseLog = new LongPauseLogLimiter()
+  private readonly recordIncarnation: Map<string, string | undefined>
+  private readonly longPauseLog: LongPauseLogLimiter
+  private readonly ownsSession: (clientId: string, sessionId: string) => boolean
+  private readonly reportLongPause: (details: Record<string, unknown>) => void
+  private readonly incarnationOf: (sessionId: string) => string | undefined
 
   constructor(
     private readonly setPaused: (
@@ -57,14 +60,22 @@ export class DaemonStreamBackpressure {
     private readonly onDroppabilityChanged: (sessionId: string) => void = () => {},
     options: DaemonStreamBackpressureOptions = {}
   ) {
+    this.clients = new Map()
+    this.pausedAtBySession = new Map()
+    this.lastBytesBySession = new Map()
+    this.accountedSessions = new Set()
+    this.pauseCandidates = []
+    this.lastTotalBytes = 0
+    this.stallReleasedSessions = new Set()
+    this.pressured = false
+    this.deliveries = new PausedSessionDeliveries()
+    this.unpausableSessions = new Set()
+    this.recordIncarnation = new Map()
+    this.longPauseLog = new LongPauseLogLimiter()
     this.ownsSession = options.isSessionAttachedToClient ?? (() => true)
     this.reportLongPause = options.onLongProducerPause ?? (() => {})
     this.incarnationOf = options.incarnationOf ?? (() => undefined)
   }
-
-  private readonly ownsSession: (clientId: string, sessionId: string) => boolean
-  private readonly reportLongPause: (details: Record<string, unknown>) => void
-  private readonly incarnationOf: (sessionId: string) => string | undefined
 
   /** Pass appended only when that session alone changed in both queue maps. */
   setQueued(
@@ -249,8 +260,11 @@ export class DaemonStreamBackpressure {
   }
 
   private dropRecordIfUnused(sessionId: string): void {
-    const records = [this.pausedAtBySession, this.unpausableSessions, this.stallReleasedSessions]
-    if (!records.some((record) => record.has(sessionId))) {
+    if (
+      !this.pausedAtBySession.has(sessionId) &&
+      !this.unpausableSessions.has(sessionId) &&
+      !this.stallReleasedSessions.has(sessionId)
+    ) {
       this.recordIncarnation.delete(sessionId)
     }
   }
@@ -341,6 +355,7 @@ export class DaemonStreamBackpressure {
         queuedChars: new Map(),
         queuedMetadataBytes: new Map(),
         pendingWriteBytes: new Map(),
+        queuedSource: undefined,
         maxEntryBytes: 0
       }
       this.clients.set(clientId, client)

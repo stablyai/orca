@@ -21,18 +21,23 @@ export type ProviderStderrTailOptions = {
 /** Captures the last 8 KiB of a provider's stderr and detaches cleanly at retirement without
  *  closing an inherited pipe or continuing UTF-8 decoding for surviving descendants. */
 export class ProviderStderrTail {
-  private tail = ''
-  private line = ''
-  private lineCut = false
-  private detached = false
+  private tail: string
+  private line: string
+  private lineCut: boolean
+  private detached: boolean
   private readonly lineMaxChars: number
-  private readonly decoder = new StringDecoder('utf8')
+  private readonly decoder: StringDecoder
   private readonly detachStdoutOutput: (() => void) | null
 
   constructor(
     private readonly child: Pick<ProviderChild, 'stdout' | 'stderr' | 'detachInheritedStream'>,
     private readonly options: ProviderStderrTailOptions
   ) {
+    this.tail = ''
+    this.line = ''
+    this.lineCut = false
+    this.detached = false
+    this.decoder = new StringDecoder('utf8')
     this.lineMaxChars = options.stderrLineMaxChars ?? STDERR_TAIL_MAX_CHARS
     this.detachStdoutOutput = options.onOutput
       ? observeReaderOutput(child.stdout, options.onOutput)
@@ -74,16 +79,47 @@ export class ProviderStderrTail {
 
   private append(text: string): void {
     if (this.options.onStderrLine) {
-      const lines = (this.line + text).split('\n')
-      const pending = lines.pop() ?? ''
-      // Keep the prompt prefix until the complete line can be classified.
-      for (let index = 0; index < lines.length; index += 1) {
-        const line = lines[index]
-        const cut = (index === 0 && this.lineCut) || line.length > this.lineMaxChars
-        this.retainLine(cut ? line.slice(0, this.lineMaxChars) : line, cut)
+      const maxChars = this.lineMaxChars
+      const firstNl = text.indexOf('\n')
+      if (firstNl === -1) {
+        const combinedLen = this.line.length + text.length
+        if (combinedLen > maxChars) {
+          this.lineCut = true
+          if (this.line.length < maxChars) {
+            this.line += text.slice(0, maxChars - this.line.length)
+          }
+        } else {
+          this.line += text
+        }
+        return
       }
-      this.lineCut = (lines.length === 0 && this.lineCut) || pending.length > this.lineMaxChars
-      this.line = pending.slice(0, this.lineMaxChars)
+      // Keep the prompt prefix until the complete line can be classified.
+      const firstCombinedLen = this.line.length + firstNl
+      const firstCut = this.lineCut || firstCombinedLen > maxChars
+      const firstLine = firstCut
+        ? this.line.length >= maxChars
+          ? this.line.slice(0, maxChars)
+          : this.line + text.slice(0, Math.min(firstNl, maxChars - this.line.length))
+        : this.line.length > 0
+          ? this.line + text.slice(0, firstNl)
+          : text.slice(0, firstNl)
+      this.retainLine(firstLine, firstCut)
+
+      let start = firstNl + 1
+      const textLen = text.length
+      while (true) {
+        const nl = text.indexOf('\n', start)
+        if (nl === -1) {
+          const remLen = textLen - start
+          this.lineCut = remLen > maxChars
+          this.line = remLen > maxChars ? text.slice(start, start + maxChars) : text.slice(start)
+          return
+        }
+        const lineLen = nl - start
+        const cut = lineLen > maxChars
+        this.retainLine(cut ? text.slice(start, start + maxChars) : text.slice(start, nl), cut)
+        start = nl + 1
+      }
     } else {
       this.tail = (this.tail + text).slice(-STDERR_TAIL_MAX_CHARS)
     }

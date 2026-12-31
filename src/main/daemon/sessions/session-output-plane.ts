@@ -54,26 +54,39 @@ export class SessionOutputPlane {
   private readonly emulatorSlot: SessionEmulatorSlot
   private readonly canSuspendExternal: (() => boolean) | undefined
   private readonly readTerminalOwner: (() => TerminalOwner | undefined) | undefined
-  private attachedClients: AttachedClient[] = []
-  private readonly pendingOutput = new SessionPendingOutputBuffer(() =>
-    this.emulatorSlot.getSnapshot({ scrollbackRows: 0 })
-  )
-  private _outputSequence = 0
+  private attachedClients: AttachedClient[]
+  private readonly pendingOutput: SessionPendingOutputBuffer
+  private _outputSequence: number
   // Main counts a new session's stream from its first attach, so bytes emitted before it (ConPTY's startup preamble) stay out of the sequence.
-  private streamOpened = false
-  private deviceAttributesQueryFilter: StartupDeviceAttributesQueryFilter | null = null
-  private disposed = false
+  private streamOpened: boolean
+  private deviceAttributesQueryFilter: StartupDeviceAttributesQueryFilter | null
+  private disposed: boolean
 
   constructor(opts: SessionOutputPlaneOptions) {
+    this.attachedClients = []
+    this._outputSequence = 0
+    this.streamOpened = false
+    this.deviceAttributesQueryFilter = null
+    this.disposed = false
+    this.pendingOutput = new SessionPendingOutputBuffer(() =>
+      this.emulatorSlot.getSnapshot({ scrollbackRows: 0 })
+    )
     const size = normalizePtySize(opts.cols, opts.rows)
-    const recreateOptions = {
-      scrollback: opts.scrollback,
-      wslDistro: opts.wslDistro,
-      uncHost: opts.uncHost,
-      ...(opts.windowsPty ? { windowsPty: opts.windowsPty } : {})
-    }
+    const recreateOptions = opts.windowsPty
+      ? {
+          scrollback: opts.scrollback,
+          wslDistro: opts.wslDistro,
+          uncHost: opts.uncHost,
+          windowsPty: opts.windowsPty
+        }
+      : {
+          scrollback: opts.scrollback,
+          wslDistro: opts.wslDistro,
+          uncHost: opts.uncHost
+        }
     this.canSuspendExternal = opts.canSuspend
     this.readTerminalOwner = opts.getTerminalOwner
+    const canSuspend = (): boolean => this.canSuspendEmulator()
     if (opts.handoverState) {
       const h = opts.handoverState
       this.historySeeded = h.historySeeded
@@ -84,7 +97,7 @@ export class SessionOutputPlane {
       this.emulatorSlot = new SessionEmulatorSlot({
         initialCheckpoint: h.checkpoint,
         recreateOptions,
-        canSuspend: this.canSuspendEmulator,
+        canSuspend,
         idleSuspendMs: opts.idleSuspendMs
       })
       return
@@ -101,7 +114,7 @@ export class SessionOutputPlane {
     this.emulatorSlot = new SessionEmulatorSlot({
       emulator: seeded.emulator,
       recreateOptions,
-      canSuspend: this.canSuspendEmulator,
+      canSuspend,
       idleSuspendMs: opts.idleSuspendMs
     })
   }
@@ -119,19 +132,33 @@ export class SessionOutputPlane {
     })
   }
 
-  private readonly canSuspendEmulator = (): boolean =>
-    !this.disposed &&
-    this.deviceAttributesQueryFilter === null &&
-    (this.canSuspendExternal?.() ?? true)
+  private canSuspendEmulator(): boolean {
+    return (
+      !this.disposed &&
+      this.deviceAttributesQueryFilter === null &&
+      (this.canSuspendExternal?.() ?? true)
+    )
+  }
 
   get responderParser(): HeadlessEmulator['responderParser'] {
     return this.emulatorSlot.responderParser
   }
 
-  getEmulatorDiagnostics = (): EmulatorSuspendDiagnostics => this.emulatorSlot.diagnostics
-  noteActivity = (): void => this.emulatorSlot.noteActivity()
-  noteSessionExited = (): void => this.emulatorSlot.noteSessionExited()
-  suspendEmulatorIfIdle = (): boolean => this.emulatorSlot.suspendNow()
+  getEmulatorDiagnostics(): EmulatorSuspendDiagnostics {
+    return this.emulatorSlot.diagnostics
+  }
+
+  noteActivity(): void {
+    this.emulatorSlot.noteActivity()
+  }
+
+  noteSessionExited(): void {
+    this.emulatorSlot.noteSessionExited()
+  }
+
+  suspendEmulatorIfIdle(): boolean {
+    return this.emulatorSlot.suspendNow()
+  }
 
   get hasAttachedClients(): boolean {
     return this.attachedClients.length > 0
@@ -140,14 +167,17 @@ export class SessionOutputPlane {
   attachClient(client: Omit<AttachedClient, 'token'>): symbol {
     const token = Symbol('attach')
     this.streamOpened = true
-    this.attachedClients.push({ token, ...client })
+    this.attachedClients.push({ token, onData: client.onData, onExit: client.onExit })
     return token
   }
 
   detachClient(token: symbol): void {
-    const idx = this.attachedClients.findIndex((c) => c.token === token)
-    if (idx !== -1) {
-      this.attachedClients.splice(idx, 1)
+    const clients = this.attachedClients
+    for (let i = 0; i < clients.length; i += 1) {
+      if (clients[i]!.token === token) {
+        clients.splice(i, 1)
+        return
+      }
     }
   }
 
@@ -198,9 +228,17 @@ export class SessionOutputPlane {
     this.record({ kind: 'output', data: ground })
   }
 
-  isCursorOnEmptyPromptLine = (): boolean => this.emulatorSlot.isCursorOnEmptyPromptLine()
-  getCwd = (): string | null => this.emulatorSlot.getCwd()
-  getTerminalOwner = (): TerminalOwner | undefined => this.readTerminalOwner?.()
+  isCursorOnEmptyPromptLine(): boolean {
+    return this.emulatorSlot.isCursorOnEmptyPromptLine()
+  }
+
+  getCwd(): string | null {
+    return this.emulatorSlot.getCwd()
+  }
+
+  getTerminalOwner(): TerminalOwner | undefined {
+    return this.readTerminalOwner?.()
+  }
 
   /** Fence prior async writes before taking a snapshot of the model. */
   flushParsedWrites(): Promise<void> {
@@ -229,19 +267,37 @@ export class SessionOutputPlane {
       return null
     }
     const terminalOwner = this.readTerminalOwner?.()
+    if (terminalOwner) {
+      return {
+        cols: base.cols,
+        rows: base.rows,
+        cwd: base.cwd,
+        modes: base.modes,
+        lastTitle: base.lastTitle,
+        visibleProjection: base.visibleProjection,
+        terminalOwner,
+        outputSequence: this._outputSequence
+      }
+    }
     return {
-      ...base,
-      ...(terminalOwner ? { terminalOwner } : {}),
+      cols: base.cols,
+      rows: base.rows,
+      cwd: base.cwd,
+      modes: base.modes,
+      lastTitle: base.lastTitle,
+      visibleProjection: base.visibleProjection,
       outputSequence: this._outputSequence
     }
   }
 
-  getPartialEscapeTailAnsi = (): string =>
-    this.disposed ? '' : this.emulatorSlot.getPartialEscapeTailAnsi()
+  getPartialEscapeTailAnsi(): string {
+    return this.disposed ? '' : this.emulatorSlot.getPartialEscapeTailAnsi()
+  }
 
   // Report applied dimensions so the renderer can detect dropped resizes.
-  getAppliedSize = (): { cols: number; rows: number } | null =>
-    this.disposed ? null : this.emulatorSlot.getAppliedSize()
+  getAppliedSize(): { cols: number; rows: number } | null {
+    return this.disposed ? null : this.emulatorSlot.getAppliedSize()
+  }
 
   /** Filter startup DA1 queries already answered by the shell-ready barrier. */
   installDeviceAttributesFilter(): void {
@@ -277,11 +333,13 @@ export class SessionOutputPlane {
       this.record({ kind: 'output', data })
     }
 
-    for (const client of this.attachedClients) {
-      if (emission.transformed || rawLength !== data.length) {
-        client.onData(data, rawLength, true, this._outputSequence)
+    const clients = this.attachedClients
+    const transformed = emission.transformed || rawLength !== data.length
+    for (let i = 0; i < clients.length; i += 1) {
+      if (transformed) {
+        clients[i]!.onData(data, rawLength, true, this._outputSequence)
       } else {
-        client.onData(data)
+        clients[i]!.onData(data)
       }
     }
   }

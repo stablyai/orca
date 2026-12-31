@@ -42,12 +42,12 @@ export class SessionEmulatorSlot {
   private readonly recreateOptions: EmulatorRecreateOptions
   private readonly canSuspend: () => boolean
   private currentDelayMs: number | null
-  private idleTimer: ReturnType<typeof setTimeout> | null = null
-  private lastActivityAt = Date.now()
-  private activitySinceArm = false
-  private deferredRetries = 0
-  private readOnlyDisposed = false
-  private lastDisposedCwd: string | null = null
+  private idleTimer: ReturnType<typeof setTimeout> | null
+  private lastActivityAt: number
+  private activitySinceArm: boolean
+  private deferredRetries: number
+  private readOnlyDisposed: boolean
+  private lastDisposedCwd: string | null
 
   constructor(opts: SessionEmulatorSlotOptions) {
     this.state = opts.initialCheckpoint
@@ -56,6 +56,12 @@ export class SessionEmulatorSlot {
     this.recreateOptions = opts.recreateOptions
     this.canSuspend = opts.canSuspend
     this.currentDelayMs = normalizeIdleSuspendMs(opts.idleSuspendMs)
+    this.idleTimer = null
+    this.lastActivityAt = Date.now()
+    this.activitySinceArm = false
+    this.deferredRetries = 0
+    this.readOnlyDisposed = false
+    this.lastDisposedCwd = null
     this.armTimerIfNeeded()
   }
 
@@ -167,7 +173,7 @@ export class SessionEmulatorSlot {
     return emulator
   }
 
-  writeFireAndForget = (data: string): void => {
+  writeFireAndForget(data: string): void {
     this.activateEmulator()?.writeFireAndForget(data)
   }
 
@@ -204,22 +210,25 @@ export class SessionEmulatorSlot {
         : this.lastDisposedCwd
   }
 
-  getPartialEscapeTailAnsi = (): string =>
-    this.state.kind === 'suspended'
+  getPartialEscapeTailAnsi(): string {
+    return this.state.kind === 'suspended'
       ? this.state.checkpoint.partialEscapeTailAnsi
       : this.state.kind === 'resident'
         ? this.state.emulator.partialEscapeTailAnsi
         : ''
+  }
 
-  getAppliedSize = (): { cols: number; rows: number } | null =>
-    this.state.kind === 'suspended'
+  getAppliedSize(): { cols: number; rows: number } | null {
+    return this.state.kind === 'suspended'
       ? { cols: this.state.checkpoint.cols, rows: this.state.checkpoint.rows }
       : this.state.kind === 'resident'
         ? this.state.emulator.getAppliedSize()
         : null
+  }
 
-  flushParsedWrites = (): Promise<void> =>
-    this.state.kind === 'resident' ? this.state.emulator.write('') : Promise.resolve()
+  flushParsedWrites(): Promise<void> {
+    return this.state.kind === 'resident' ? this.state.emulator.write('') : Promise.resolve()
+  }
 
   getSnapshot(opts: ReplySnapshotOptions = {}): TerminalSnapshot | null {
     if (this.state.kind === 'disposed') {
@@ -298,11 +307,14 @@ export class SessionEmulatorSlot {
     return emulator
   }
 
-  private canRunIdleTimer = (): boolean =>
-    !this.readOnlyDisposed &&
-    this.idleTimer === null &&
-    this.currentDelayMs !== null &&
-    this.state.kind === 'resident'
+  private canRunIdleTimer(): boolean {
+    return (
+      !this.readOnlyDisposed &&
+      this.idleTimer === null &&
+      this.currentDelayMs !== null &&
+      this.state.kind === 'resident'
+    )
+  }
 
   private armTimerIfNeeded(delayOverrideMs?: number): void {
     if (!this.canRunIdleTimer() || this.currentDelayMs === null) {

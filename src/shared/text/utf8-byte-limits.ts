@@ -157,6 +157,9 @@ function getPreviousUtf8CodePoint(
 
 export function countTrailingIncompleteUtf8Bytes(buf: Uint8Array): number {
   const len = buf.length
+  if (len === 0 || buf[len - 1]! < 0x80) {
+    return 0
+  }
   const maxCheck = Math.min(len, 3)
   for (let back = 1; back <= maxCheck; back += 1) {
     const byte = buf[len - back]

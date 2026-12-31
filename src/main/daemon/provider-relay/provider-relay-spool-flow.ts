@@ -22,7 +22,7 @@ type FlowFileReplay = {
 }
 
 async function replaySpoolFileFlow(replay: FlowFileReplay): Promise<SpoolReplayOutcome> {
-  const after = replay.after
+  const { after, current, deliver } = replay
   const stream = createReadStream(replay.path, {
     encoding: 'utf8',
     highWaterMark: REPLAY_READ_CHUNK_BYTES
@@ -40,7 +40,7 @@ async function replaySpoolFileFlow(replay: FlowFileReplay): Promise<SpoolReplayO
   let partial = ''
   try {
     for await (const rawChunk of stream) {
-      if (!replay.current()) {
+      if (!current()) {
         return 'stale'
       }
       const chunk = typeof rawChunk === 'string' ? rawChunk : String(rawChunk)
@@ -58,7 +58,7 @@ async function replaySpoolFileFlow(replay: FlowFileReplay): Promise<SpoolReplayO
         if (joined.length > 0) {
           const record = parseSpoolRowSlice(joined, 0, joined.length, after)
           if (record !== null) {
-            const delivered = replay.deliver(record)
+            const delivered = deliver(record)
             if (typeof delivered === 'boolean' ? !delivered : !(await delivered)) {
               return 'stale'
             }
@@ -67,7 +67,7 @@ async function replaySpoolFileFlow(replay: FlowFileReplay): Promise<SpoolReplayO
       } else if (firstNewline > 0) {
         const record = parseSpoolRowSlice(chunk, 0, firstNewline, after)
         if (record !== null) {
-          const delivered = replay.deliver(record)
+          const delivered = deliver(record)
           if (typeof delivered === 'boolean' ? !delivered : !(await delivered)) {
             return 'stale'
           }
@@ -81,13 +81,13 @@ async function replaySpoolFileFlow(replay: FlowFileReplay): Promise<SpoolReplayO
           partial = chunk.slice(start)
           break
         }
-        if (!replay.current()) {
+        if (!current()) {
           return 'stale'
         }
         if (newline > start) {
           const record = parseSpoolRowSlice(chunk, start, newline, after)
           if (record !== null) {
-            const delivered = replay.deliver(record)
+            const delivered = deliver(record)
             if (typeof delivered === 'boolean' ? !delivered : !(await delivered)) {
               return 'stale'
             }
@@ -95,13 +95,13 @@ async function replaySpoolFileFlow(replay: FlowFileReplay): Promise<SpoolReplayO
         }
         start = newline + 1
       }
-      if (!replay.current()) {
+      if (!current()) {
         return 'stale'
       }
     }
-    return replay.current() ? 'done' : 'stale'
+    return current() ? 'done' : 'stale'
   } catch {
-    return replay.current() ? 'failed' : 'stale'
+    return current() ? 'failed' : 'stale'
   } finally {
     if (!isClosed && !stream.closed) {
       const closed = new Promise<void>((resolve) => stream.once('close', () => resolve()))
@@ -219,27 +219,39 @@ export type FlowMemoryStream = {
 
 /** Streams memory tail and live records through flow credit until invalidated. */
 export async function streamMemoryTail(stream: FlowMemoryStream): Promise<void> {
+  const {
+    memory: readMemory,
+    head: readHead,
+    current,
+    costFor,
+    waitForCredit,
+    consumeAndSend,
+    waitForMore,
+    onLive,
+    onCaughtUp
+  } = stream
   let { after } = stream
-  let memory = stream.memory()
-  let index = stream.head()
+  let memory = readMemory()
+  let index = readHead()
   let enteredLive = false
-  while (stream.current()) {
-    if (memory !== stream.memory()) {
-      memory = stream.memory()
-      index = findFirstSeqAfter(memory, after, stream.head())
+  while (current()) {
+    const currentMemory = readMemory()
+    if (memory !== currentMemory) {
+      memory = currentMemory
+      index = findFirstSeqAfter(memory, after, readHead())
     }
-    const head = stream.head()
+    const head = readHead()
     if (index < head) {
       index = head
     }
     if (index >= memory.length) {
-      const wait = stream.waitForMore()
+      const wait = waitForMore()
       if (!enteredLive) {
         enteredLive = true
-        stream.onLive()
+        onLive()
       }
-      stream.onCaughtUp(after)
-      if (!stream.current()) {
+      onCaughtUp(after)
+      if (!current()) {
         return
       }
       await wait
@@ -250,14 +262,14 @@ export async function streamMemoryTail(stream: FlowMemoryStream): Promise<void> 
       index++
       continue
     }
-    if (!(await stream.waitForCredit(stream.costFor(record)))) {
+    if (!(await waitForCredit(costFor(record)))) {
       return
     }
-    if (!stream.current()) {
+    if (!current()) {
       return
     }
     // Re-resolve if an ack compacted or advanced memory while awaiting credit; none was consumed.
-    if (memory !== stream.memory() || index < stream.head()) {
+    if (memory !== readMemory() || index < readHead()) {
       continue
     }
     const next = memory[index]
@@ -265,7 +277,7 @@ export async function streamMemoryTail(stream: FlowMemoryStream): Promise<void> 
       index++
       continue
     }
-    if (!(await stream.consumeAndSend(next))) {
+    if (!(await consumeAndSend(next))) {
       return
     }
     after = next.seq

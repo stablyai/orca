@@ -26,7 +26,7 @@ export type SpoolReplayOutcome = 'done' | 'stale' | 'failed'
 
 /** Streams a detached spool in chunks, yielding to the client's drain. */
 export async function replaySpoolFile(replay: SpoolReplay): Promise<SpoolReplayOutcome> {
-  const after = replay.after
+  const { after, current, deliver, drained } = replay
   // utf8 decoding keeps a character split across chunks whole.
   const stream = createReadStream(replay.path, {
     encoding: 'utf8',
@@ -38,7 +38,7 @@ export async function replaySpoolFile(replay: SpoolReplay): Promise<SpoolReplayO
   try {
     for await (const rawChunk of stream) {
       // Checked per chunk, so a reader superseded while stalled stops at once rather than at a newline.
-      if (!replay.current()) {
+      if (!current()) {
         return 'stale'
       }
       const chunk = typeof rawChunk === 'string' ? rawChunk : String(rawChunk)
@@ -57,13 +57,13 @@ export async function replaySpoolFile(replay: SpoolReplay): Promise<SpoolReplayO
         if (joined.length > 0) {
           const record = parseSpoolRowSlice(joined, 0, joined.length, after)
           if (record !== null) {
-            replay.deliver(record)
+            deliver(record)
           }
         }
       } else if (firstNewline > 0) {
         const record = parseSpoolRowSlice(chunk, 0, firstNewline, after)
         if (record !== null) {
-          replay.deliver(record)
+          deliver(record)
         }
       }
 
@@ -74,30 +74,30 @@ export async function replaySpoolFile(replay: SpoolReplay): Promise<SpoolReplayO
           partial = chunk.slice(start)
           break
         }
-        if (!replay.current()) {
+        if (!current()) {
           return 'stale'
         }
         if (newline > start) {
           const record = parseSpoolRowSlice(chunk, start, newline, after)
           if (record !== null) {
-            replay.deliver(record)
+            deliver(record)
           }
         }
         start = newline + 1
       }
       // A stale reader never waits on the replacement client's socket.
-      if (!replay.current()) {
+      if (!current()) {
         return 'stale'
       }
-      await replay.drained?.()
-      if (!replay.current()) {
+      await drained?.()
+      if (!current()) {
         return 'stale'
       }
     }
     // A last row without its newline was torn by a failed write, so it is never sent.
-    return replay.current() ? 'done' : 'stale'
+    return current() ? 'done' : 'stale'
   } catch {
-    return replay.current() ? 'failed' : 'stale'
+    return current() ? 'failed' : 'stale'
   } finally {
     // Settles only once the fd is closed, so the next reader never opens beside this one.
     if (!stream.closed) {
@@ -164,30 +164,32 @@ type MemoryTailReplay = {
 
 /** Sends memory records after `after`, waiting for the socket after each; null once superseded. */
 export async function replayMemoryTail(replay: MemoryTailReplay): Promise<number | null> {
+  const { memory: readMemory, current, deliver, drained, caughtUp } = replay
   let { after } = replay
-  let memory = replay.memory()
+  let memory = readMemory()
   let index = replay.head
   while (true) {
     // Checked before the bounds test: a compaction during the wait shortens the array.
-    if (memory !== replay.memory()) {
-      memory = replay.memory()
+    const currentMemory = readMemory()
+    if (memory !== currentMemory) {
+      memory = currentMemory
       index = findFirstSeqAfter(memory, after)
     }
     if (index >= memory.length) {
-      replay.caughtUp()
+      caughtUp()
       return after
     }
     const record = memory[index++]
     if (record.seq <= after) {
       continue
     }
-    replay.deliver(record)
+    deliver(record)
     after = record.seq
-    if (!replay.current()) {
+    if (!current()) {
       return null
     }
-    await replay.drained?.()
-    if (!replay.current()) {
+    await drained?.()
+    if (!current()) {
       return null
     }
   }
