@@ -4,7 +4,10 @@ import {
   runtimeHostStatusEntry
 } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import { subscribeLinkOpenRequests } from '../../../lib/links/link-open-request'
-import { BROWSER_TAB_CREATE_KNOWN_ID_RUNTIME_CAPABILITY } from '#shared/browser/runtime/browser-runtime-capabilities'
+import {
+  BROWSER_CLIENT_PROFILE_SWITCH_RUNTIME_CAPABILITY,
+  BROWSER_TAB_CREATE_KNOWN_ID_RUNTIME_CAPABILITY
+} from '#shared/browser/runtime/browser-runtime-capabilities'
 import { assertRuntimeManagedBrowserCreationAvailable } from '../../../lib/workspace/creation/surface-policy/client-creation-action-policy'
 import { createNonSecureContextUuid as createBrowserUuid } from '#shared/identifiers/non-secure-context-uuid'
 import { useAppStore } from '../../../store/index'
@@ -57,7 +60,7 @@ export type CreateWebRuntimeSessionBrowserTabArgs = {
   environmentId?: string | null
   url?: string
   profileId?: string | null
-  /** Replaces `url` and `profileId` once known; the staged tab doesn't wait for it. Must not reject. */
+  /** Replaces `url` and `profileId` once known; the staged tab doesn't wait for it. Must not reject; not for `waitForRegistration`. */
   shownPage?: Promise<{ url: string; profileId: string } | null>
   targetGroupId?: string
   clientTargetGroupId?: string
@@ -86,6 +89,8 @@ export type WebRuntimeBrowserCreationContext = {
   shouldSelectWorktree: boolean
   provisionalPageId: string
   hostSupportsKnownPageId: boolean
+  /** The host puts every page it opens on a desktop in the Default profile. */
+  clientPagesTakeDefaultOnly: boolean
   expectsClientHosting: boolean
   /** The server's frames draw this workspace: its main writes the tab before the page starts. */
   frameDrawn: boolean
@@ -129,6 +134,9 @@ export function createWebRuntimeBrowserCreationContext(
     shouldSelectWorktree: args.selectWorktree !== false,
     provisionalPageId,
     hostSupportsKnownPageId,
+    clientPagesTakeDefaultOnly:
+      hostStatus?.capabilities?.includes(BROWSER_CLIENT_PROFILE_SWITCH_RUNTIME_CAPABILITY) ===
+      false,
     expectsClientHosting,
     frameDrawn: isFrameDrawnServerWorkspace(environmentId, args.worktreeId),
     unsubscribeFocusGuard: (): void => {},

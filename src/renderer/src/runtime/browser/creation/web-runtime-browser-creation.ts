@@ -107,9 +107,10 @@ export async function createWebRuntimeSessionBrowserTabOnHost(
     if (placementPreference === 'client' && placement.kind !== 'client') {
       throw new Error('browser_client_host_unavailable')
     }
+    const page = (await args.shownPage) ?? args
+    // Its own check covers a tab closed during this wait too.
     await awaitFrameDrawnTargetGroup(context, targetGroup)
     restageWebRuntimeBrowserCreation(context, placement.kind === 'client')
-    const page = (await args.shownPage) ?? args
     context.createAttempted = true
     const navigateAfterCreate =
       args.waitForRegistration === true && args.url && args.url !== 'about:blank'
@@ -121,7 +122,11 @@ export async function createWebRuntimeSessionBrowserTabOnHost(
           url: navigateAfterCreate ? undefined : page.url,
           ...(context.hostSupportsKnownPageId ? { page: context.provisionalPageId } : {}),
           ...(placement.kind === 'client' ? { placement } : {}),
-          profileId: page.profileId ?? undefined,
+          // Such a host refuses a streamed page's profile for a copy on this desktop.
+          profileId:
+            args.shownPage && placement.kind === 'client' && context.clientPagesTakeDefaultOnly
+              ? undefined
+              : (page.profileId ?? undefined),
           activate: context.shouldFocusOnCreate,
           // Why: `activate` alone made every paired device — the host desktop included — jump to a
           // tab this client created. New hosts read `navigation`; old ones ignore it and keep
