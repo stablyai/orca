@@ -10,7 +10,8 @@ import { terminalFrameStyle } from '../../webview/terminal-webview-frame-styles'
 
 const BLACK: Rgba = [0, 0, 0, 1]
 
-export type TerminalRailController = Pick<MobileSessionGroups, 'terminalState'> & SessionCommandDockVisibilityState
+export type TerminalRailController = Pick<MobileSessionGroups, 'terminalState'> &
+  SessionCommandDockVisibilityState
 
 /**
  * The colour of the terminal whose keys stand in the iPhone Duo's side strip, for the bar and strip
