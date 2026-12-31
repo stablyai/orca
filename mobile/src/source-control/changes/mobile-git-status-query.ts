@@ -93,17 +93,22 @@ async function readGitStatus(
   }
 }
 
-// The desktop's own repos only: its watcher never sees a relayed server's.
-function namesThisStatus(event: HostSignalEvent, target: HostQueryTarget): boolean {
-  if (event.type !== 'gitStatusChanged' || target.exec !== LOCAL_EXECUTION_HOST_ID) {
-    return false
-  }
-  const worktreeId = target.worktree ?? ''
-  if (getRepoIdFromWorktreeId(worktreeId) !== event.repoId) {
-    return false
-  }
-  return event.worktreeIds?.some((id) => worktreeIdsEqual(id, worktreeId)) ?? true
+/** Whether a Git event is about this worktree. */
+export function gitEventNames(
+  event: Extract<HostSignalEvent, { type: 'gitStatusChanged' }>,
+  worktreeId: string
+): boolean {
+  return (
+    event.repoId === getRepoIdFromWorktreeId(worktreeId) &&
+    (event.worktreeIds?.some((id) => worktreeIdsEqual(id, worktreeId)) ?? true)
+  )
 }
+
+// The desktop's own repos only: its watcher never sees a relayed server's.
+const namesThisStatus = (event: HostSignalEvent, target: HostQueryTarget): boolean =>
+  event.type === 'gitStatusChanged' &&
+  target.exec === LOCAL_EXECUTION_HOST_ID &&
+  gitEventNames(event, target.worktree ?? '')
 
 // Commits, staging and checkouts signal; working-tree edits, SSH and serve don't, so focus and foreground still revalidate once older than 3 s.
 export const gitStatusQuery = defineHostQuery({

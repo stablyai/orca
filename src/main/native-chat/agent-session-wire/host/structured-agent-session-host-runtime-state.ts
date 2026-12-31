@@ -22,7 +22,7 @@ import { StructuredAgentSessionStartFlights } from '../startup/structured-agent-
 import { StructuredAgentSessionLeaseRenewer } from './structured-agent-session-lease-renewer'
 import { resolveStructuredSessionRecovery } from '../recovery/structured-agent-session-recovery-resolution'
 import { recordAgentSessionStartup } from '../../../observability/agent-session-instrumentation'
-import { StructuredAgentSessionStartupAttempts } from '../startup/structured-agent-session-startup-attempt'
+import { StructuredAgentSessionStartupAttempts } from '../startup/structured-agent-session-startup-deadlines'
 
 import type { StructuredAgentSessionExpiredStartup } from '../startup/structured-agent-session-startup-tracking'
 import type { StructuredAgentSessionClientDelivery } from '../publication/subscribers/structured-agent-session-client-delivery'
