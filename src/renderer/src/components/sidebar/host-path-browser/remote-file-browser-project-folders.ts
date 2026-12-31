@@ -12,7 +12,6 @@ import {
 import type { FilesystemPathFlavor } from '#shared/file-access/filesystem-path-flavor'
 import { parentHostBrowsePath } from '#shared/file-access/host-browse-paths'
 import type { Repo } from '#shared/repository/repo-types'
-import type { DirEntry } from './remote-file-browser-entry-actions'
 
 const MAX_PROJECT_FOLDERS = 3
 
@@ -22,7 +21,7 @@ export function remoteProjectFolders(
   targetId: string | undefined,
   resolvedPath: string,
   pathFlavor: FilesystemPathFlavor
-): DirEntry[] {
+): string[] {
   if (!runtimeEnvironmentId && !targetId) {
     return []
   }
@@ -60,5 +59,5 @@ export function remoteProjectFolders(
   return [...folders.values()]
     .sort((a, b) => b.count - a.count || a.path.localeCompare(b.path))
     .slice(0, MAX_PROJECT_FOLDERS)
-    .map(({ path }) => ({ name: path, isDirectory: true }))
+    .map(({ path }) => path)
 }

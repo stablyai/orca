@@ -1,4 +1,5 @@
 import { joinHostBrowsePath, parentHostBrowsePath } from '#shared/file-access/host-browse-paths'
+import { useReusedArrayIdentity } from '@/lib/list-interaction/use-reused-array-identity'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { remoteProjectFolders } from './remote-file-browser-project-folders'
 import { ImeInput } from '@/lib/text-input/ime/ime-text-field'
@@ -191,13 +192,17 @@ export function RemoteFileBrowser({
   const listing = loading ? NO_ENTRIES : (previewFilteredEntries ?? filteredEntries)
   const repos = useAppStoreKey('repos')
   const showFolders = !loading && !error && !preview && filter === ''
-  const projectFolders = useMemo(
-    () =>
-      showFolders
-        ? remoteProjectFolders(repos, runtimeEnvironmentId, targetId, resolvedPath, pathFlavor)
-        : NO_ENTRIES,
-    [showFolders, repos, runtimeEnvironmentId, targetId, resolvedPath, pathFlavor]
+  // Repo metadata can change during keyboard navigation. Retain the listing when its paths match.
+  const paths = useReusedArrayIdentity(
+    useMemo(
+      () =>
+        showFolders
+          ? remoteProjectFolders(repos, runtimeEnvironmentId, targetId, resolvedPath, pathFlavor)
+          : [],
+      [showFolders, repos, runtimeEnvironmentId, targetId, resolvedPath, pathFlavor]
+    )
   )
+  const projectFolders = useMemo(() => paths.map((name) => ({ name, isDirectory: true })), [paths])
   const displayEntries = useMemo(
     () => (projectFolders.length ? [...projectFolders, ...listing] : listing),
     [projectFolders, listing]
