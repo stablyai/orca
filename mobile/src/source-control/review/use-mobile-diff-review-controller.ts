@@ -5,6 +5,7 @@ import type { ConnectionState } from '../../transport/connection/connection-stat
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { getWorktreeLabel } from '../../worktree/row-presentation/worktree-label'
 import { getUnsentMobileDiffComments } from './review-notes/mobile-diff-comment-edit'
+import { newMobileDiffCommentId } from './review-notes/mobile-diff-comments'
 import {
   buildMobileDiffReviewQueue,
   filterMobileDiffReviewQueue,
@@ -38,7 +39,7 @@ import {
   placePickedLines,
   type LineRange,
   type PickedLines
-} from './diff-state/mobile-diff-line-moves'
+} from './diff-state/mobile-diff-line-changes'
 import { useActionError } from '../../query/offline-refusal'
 
 const NO_COMMENTS: readonly DiffComment[] = []
@@ -309,7 +310,9 @@ export function useMobileDiffReviewController(input: ControllerInput) {
     lineSelection,
     selectLines,
     clearLines,
-    commentOnLines: () => picked && interactions.openNewNoteSheet({ kind: 'range', picked }),
+    commentOnLines: () =>
+      picked &&
+      interactions.openNewNoteSheet({ kind: 'range', picked, noteId: newMobileDiffCommentId() }),
     filter,
     filteredQueue,
     queue,

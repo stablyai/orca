@@ -136,16 +136,23 @@ export async function sendUsageLimitContinue(args: {
       throw new RestartContinuationSupersededError()
     }
     // Delivery retires the spent child before dispatch. Recheck after the asynchronous admission gates.
-    const stopsBackgroundCommands = (current: HostUsageLimitCut) =>
-      (current.retryStoppedCommands === true &&
-        (!deps.hasLiveAgent?.(id) ||
-          (current.fence !== undefined &&
-            launchFence !== undefined &&
-            launchFence > current.fence))) ||
-      (supported &&
-        atQuota(current) &&
-        holds.movesAccount(id, current) &&
-        deps.hasRunningCommands?.(id) === true)
+    const stopsBackgroundCommands = (current: HostUsageLimitCut) => {
+      // Repeat the original message even when the first attempt already stopped the commands.
+      if (current.retryUnsent) {
+        return current.retryStoppedCommands === true
+      }
+      return (
+        (current.retryStoppedCommands === true &&
+          (!deps.hasLiveAgent?.(id) ||
+            (current.fence !== undefined &&
+              launchFence !== undefined &&
+              launchFence > current.fence))) ||
+        (supported &&
+          atQuota(current) &&
+          holds.movesAccount(id, current) &&
+          deps.hasRunningCommands?.(id) === true)
+      )
+    }
     const stopsCommands = stopsBackgroundCommands(cut)
     const mutation = await usageLimitContinueMutation({
       stopsCommands,
@@ -164,7 +171,7 @@ export async function sendUsageLimitContinue(args: {
         const gate: HeldReason | 'ready' =
           !current || attemptIdentity(current) !== attemptIdentity(cut)
             ? 'send_refused'
-            : !eligible(id, current)
+            : !eligible(id, current) || deps.host.chatPaused?.(id)
               ? 'not_eligible'
               : (await holds.moveBlocked(id, current))
                 ? 'queue_or_busy'
@@ -180,7 +187,7 @@ export async function sendUsageLimitContinue(args: {
       }
     })
     if (result.ok) {
-      // Only a proven stale refusal can reopen this cut after acceptance.
+      // The journal decides whether a rejected continuation reopens this cut.
       if (targetAccount) {
         attempts.set(id, { ...attempt, targeted: true })
       }

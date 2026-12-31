@@ -2193,7 +2193,7 @@
       "notePlaceholder": "Bir not yazın",
       "startFrom": "Başlangıç noktası",
       "loadingProjects": "Projeler yükleniyor…",
-      "branchChoiceNeedsNewerOrca": "Dal seçmek daha yeni bir sürüm gerektirir.",
+      "branchChoiceNeedsNewerOrca": "Branch seçmek daha yeni bir sürüm gerektirir.",
       "noProjectsYet": "Henüz proje yok",
       "connectTargetFirst": "Önce hedefe bağlanın"
     },
@@ -3655,7 +3655,7 @@
     },
     "workspaceRenameSheet": {
       "title": "Çalışma alanını yeniden adlandır",
-      "emptyUsesBranch": "Dal adını kullanmak için boş bırakın.",
+      "emptyUsesBranch": "Branch adını kullanmak için boş bırakın.",
       "emptyUsesFolder": "Klasör adını kullanmak için boş bırakın.",
       "failed": "Çalışma alanı yeniden adlandırılamadı. {{reason}}"
     },
@@ -3762,7 +3762,7 @@
       "searchFailed": "Arama başarısız oldu",
       "selectedAgentDisabled": "Seçili ajan devre dışı. Oluşturmadan önce etkin bir ajan seçin.",
       "jiraLinkFailed": "Bu Jira bağlantısı yüklenemedi. Alanı temizleyip bağlantıyı yeniden yapıştırın.",
-      "noBase": "Başlangıç dalı bulunamadı. Başka bir dal seçip yeniden deneyin.",
+      "noBase": "Başlangıç branch'i bulunamadı. Başka bir branch seçip yeniden deneyin.",
       "noGitAccess": "Bilgisayarınız bu projenin Git sunucusunda oturum açamadı."
     },
     "projectTargets": {
@@ -5033,6 +5033,7 @@
       "pendingWork": "Bu komutu kullanmadan önce bekleyen işlerin tamamlanmasını ve mesajların iletilmesini bekleyin.",
       "promptPending": "Ajan, bir soruya yanıt veya onay bekliyor.",
       "questionChanged": "Bu soru zaten yanıtlandı veya değişti.",
+      "botPaused": "Bu bot duraklatıldı.",
       "queueTooLarge": "Kuyrukta çok fazla metin bekliyor.",
       "quitTerminalAgent": "Sohbete burada devam etmek için o ajandan çıkın.",
       "reattachFile": "Kaldırıp yeniden ekleyin.",
@@ -6062,7 +6063,7 @@
       "authorWithCoAuthors": "{{author}} ve ortak yazarlar: {{coAuthors}}"
     },
     "commits": {
-      "branchedFrom": "{{baseRef}} üzerinden dallandırıldı",
+      "branchedFrom": "{{baseRef}} branch'inden oluşturuldu",
       "baseUpToDate": "Güncel",
       "baseNewer_one": "1 daha yeni commit",
       "baseNewer_other": "{{count}} daha yeni commit",
@@ -6777,11 +6778,11 @@
   "workspace": {
     "branchChoice": {
       "automaticName": "Otomatik ad",
-      "existing": "Mevcut dal",
-      "existingHint": "Yeni commitler bu dala eklenir.",
-      "newHint": "Yeni bir yerel dal oluştur",
-      "newName": "Yeni dal adı",
-      "title": "Bu çalışma ağacı için dal"
+      "existing": "Mevcut branch",
+      "existingHint": "Yeni commitler bu branch'e eklenir.",
+      "newHint": "Yeni bir yerel branch oluştur",
+      "newName": "Yeni branch adı",
+      "title": "Bu çalışma ağacı için branch"
     },
     "activity": {
       "permission": "İzin gerekiyor"
@@ -9771,7 +9772,7 @@
         "posthog": "Ürün analizlerini ve özellik bayraklarını sorgulayın",
         "cloudflare": "Workers, DNS ve hesabın geri kalanını yönetin",
         "supabase": "Veritabanlarını sorgulayın ve projeleri yönetin",
-        "neon": "SQL çalıştırın ve Postgres dallarını yönetin",
+        "neon": "SQL çalıştırın ve Postgres branch'lerini yönetin",
         "netlify": "Siteleri dağıtın ve derlemelerini kontrol edin",
         "gitlab": "Sorunları ve birleştirme isteklerini okuyun ve güncelleyin",
         "context7": "Kod kitaplıkları için güncel belgeler ve örnekler",
