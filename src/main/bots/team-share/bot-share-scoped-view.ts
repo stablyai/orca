@@ -17,7 +17,9 @@ import { botShareReachesSession, botShareScopeOf } from './bot-share-chats'
 import { isWorkOf, workPersonOfSession } from './work-person'
 import type { BotToolProblem, BotTools } from '../../../shared/bot-tools'
 import type { BotActivityRead } from '../../../shared/bots/work/bot-activity-schema'
+import type { AutomationListResult } from '#shared/automations/ownership/automation-list-scope'
 import { readBotShareActivity } from './bot-share-activity'
+import { teammateAutomationList } from './teammate-automations'
 import type { ConnectorLinearState } from '../../../shared/connector-bot-linear-contract'
 import type { ConnectorGitHubState } from '../../../shared/connector-bot-github-contract'
 import type { ConnectorDiscordState } from '../../../shared/connector-bot-discord-contract'
@@ -81,7 +83,9 @@ type BotShareScopedView = EveryScopedMethod<{
   'bots.teams.offered': (features: ReadonlySet<string>) => TeamsOffered
   /** Read as the shared bot reads it (its own accounts), without the app's key; `view` strips the rest. */
   'google.status': { bot: Bot | null; view: (view: GoogleStatusView) => GoogleStatusView }
-  /** By bot: the teammate's own Activity, built from their chats alone. */
+  /** The automations they made on the shared agent. */
+  'automation.list': (listed: AutomationListResult) => AutomationListResult
+  /** By bot: the teammate's own Activity, built from their chats and automations alone. */
   'bots.activity': () => Promise<BotActivityRead>
   /** By bot: the shared bot's Slack and Composio, read as their allowlisted views. */
   'bots.slack.state': (state: ConnectorBotSlackStateResponse) => ConnectorBotSlackStateResponse
@@ -165,6 +169,7 @@ export function botShareScopedView(
     'bots.teams.offered': (features) =>
       takesTeamsTeammateSetup(features) ? {} : { ownerSetsUp: true },
     'google.status': sharedGoogleStatus(runtime.parts.bots.records.list(), scope.botId),
+    'automation.list': (listed) => teammateAutomationList(scope, listed),
     'bots.activity': () => readBotShareActivity(runtime, scope),
     'bots.slack.state': botShareSlackState,
     'bots.teams.state': (state) =>

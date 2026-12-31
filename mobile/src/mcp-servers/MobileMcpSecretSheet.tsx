@@ -151,11 +151,13 @@ function HttpRecoveryHeadersEditor(props: {
         title={t('mcpServers.headers', 'Headers')}
         leading={{
           label: t('common.cancel', 'Cancel'),
+          symbol: 'close',
           onPress: props.onClose,
           disabled: props.saving
         }}
         trailing={{
           label: t('common.save', 'Save'),
+          symbol: 'check',
           onPress: save,
           disabled: !canSave,
           busy: props.saving

@@ -309,6 +309,7 @@
       "keyRow": "키 행",
       "leaveAppFooter": "터미널이 컴퓨터 크기로 돌아가는 시점입니다. ‘안 함’이면 휴대폰 크기를 유지합니다.",
       "leaveAppSaveFailed": "{{name}}에 대한 선택을 저장하지 못했습니다. 다시 시도하세요.",
+      "leaveAppNeedsNewerOrca": "이 설정을 변경하려면 더 최신 버전이 필요합니다.",
       "noComputers": "아직 페어링된 컴퓨터가 없습니다.",
       "pinchFooter": "터미널에서 두 손가락을 모으거나 벌려 크기를 바꿀 수 있습니다.",
       "reorderKeys": "키 순서 변경",
@@ -1946,13 +1947,15 @@
       "denied": "컴퓨터에서 Orca에 이 작업 권한을 주지 않았습니다.",
       "exists": "같은 이름의 항목이 이미 있습니다.",
       "missing": "이 항목은 더 이상 컴퓨터에 없습니다.",
-      "diskFull": "컴퓨터의 디스크가 가득 찼습니다."
+      "diskFull": "컴퓨터의 디스크가 가득 찼습니다.",
+      "needsUpdate": "이 기능을 사용하려면 컴퓨터에서 Orca를 업데이트하세요."
     },
     "offline": {
       "waitingFor": "{{host}} 연결 대기 중",
       "waiting": "컴퓨터 연결 대기 중",
       "reconnect": "다시 연결",
-      "nothingChanged": "컴퓨터에 연결할 수 없습니다. 변경된 내용은 없습니다."
+      "nothingChanged": "컴퓨터에 연결할 수 없습니다. 변경된 내용은 없습니다.",
+      "mayHaveGoneThrough": "연결이 끊어졌습니다. 이미 처리되었을 수 있으니 다시 시도하기 전에 확인하세요."
     },
     "noMatch": {
       "title": "일치하는 항목 없음",
@@ -3788,6 +3791,7 @@
     "sent": {
       "ready": "준비됨",
       "unconfirmed": "워크스페이스를 확인하지 못했습니다",
+      "unconfirmedStart": "시작되었는지 확인하지 못했습니다",
       "title": "새 워크스페이스",
       "creatingSeveral_one": "워크스페이스 {{count}}개 만드는 중…",
       "creatingSeveral_other": "워크스페이스 {{count}}개 만드는 중…",
@@ -6334,7 +6338,7 @@
     "filterPickers": {
       "allTeams": "모든 팀",
       "changeStatus": "상태 변경",
-      "statesFailed": "상태를 불러오지 못했습니다. 닫았다가 다시 열어 보세요.",
+      "statesFailed": "상태를 불러오지 못했습니다.",
       "loadingStates": "상태 로드 중…",
       "noStates": "사용 가능한 상태가 없습니다.",
       "switchWorkspaceFailed": "워크스페이스를 전환하지 못했습니다.",
@@ -10342,7 +10346,6 @@
       "backToBots": "봇 목록으로 돌아가기",
       "newChat": "새 채팅",
       "yourChats": "내 채팅",
-      "backLabel": "봇",
       "reconnecting": "{{owner}}의 컴퓨터에 다시 연결 중…"
     },
     "newAgentChatUnavailable": "사용할 수 없음",

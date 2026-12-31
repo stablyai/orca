@@ -2,6 +2,7 @@ import {
   resolveDirectImportDefinitions,
   type ResolveDirectImportParams
 } from './direct-import-definition-resolver'
+import { PYTHON_PACKAGE_INIT_PATH } from './import-candidate-paths'
 import type { ModuleQualifier } from './module-qualifier'
 import { scanSameFileDefinitions } from './navigation-worker-client'
 import { withLineContent } from './parsed-source-lines'
@@ -30,11 +31,12 @@ export async function resolveModuleMember(
   if (!module?.isModule || params.signal?.aborted) {
     return []
   }
-  const stem = module.relativePath.replace(/^.*\//, '').replace(/\.pyi?$/, '')
+  const file = module.relativePath.slice(module.relativePath.lastIndexOf('/') + 1)
+  const stem = PYTHON_PACKAGE_INIT_PATH.test(file) ? '' : file.replace(/\.pyi?$/, '')
   return resolveDirectImportDefinitions({
     ...params,
     relativePath: module.relativePath,
-    importStatementsText: `from .${stem === '__init__' ? '' : stem} import ${symbolName}`,
+    importStatementsText: `from .${stem} import ${symbolName}`,
     reexportAtCursor: null,
     // `store.open` never means a method or a local inside the module.
     findDefs: async (grammarId, content, name) => {
