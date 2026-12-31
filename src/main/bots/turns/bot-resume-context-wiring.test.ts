@@ -365,7 +365,7 @@ async function setupWiredBotChat(options?: {
       await eventually(() => expect(turnEnds).toBeGreaterThanOrEqual(expectedCount))
       await memoryRecord.after(BOT_ID, async () => undefined)
     },
-    emitCompaction: async () => {
+    emitCompaction: async (helperId?: string) => {
       rig!.providerEvents().appendItem(
         { provider: 'claude', sessionId: THREAD, uuid: `compact-${++turnSeq}` },
         claudeCompactionRow({
@@ -373,11 +373,15 @@ async function setupWiredBotChat(options?: {
           subtype: 'compact_boundary',
           compact_metadata: { pre_tokens: 180_000, post_tokens: 40_000 }
         }),
-        { turnScope: AGENT_JOURNAL_THREAD_SCOPE, lifecycle: true }
+        { turnScope: AGENT_JOURNAL_THREAD_SCOPE, lifecycle: true, agentId: helperId }
       )
       rig!.providerEvents().publish()
       await rig!.host.flushStreamedEvents(SESSION)
-      await eventually(() => expect(rig!.store.getRecord(SESSION)?.botContextKeys).toBeUndefined())
+      if (!helperId) {
+        await eventually(() =>
+          expect(rig!.store.getRecord(SESSION)?.botContextKeys).toBeUndefined()
+        )
+      }
     }
   }
 }
@@ -503,6 +507,28 @@ it('after an Orca restart, tells a compacted chat only what changed since the pr
   await chat.writeMemory(`${MEMORY_HEAD}${second}\n${first}\n${MEMORY_LONG}`)
   await chat.sendAndComplete(textMsg('Relaunched'))
   expect(await next()).toContain('Use the MEMORY.md in the system prompt')
+})
+
+// The chat still holds its old prompt plus the update, and would be told to go by that prompt alone.
+it('keeps a fact a resumed chat was told when only its helper is compacted', async () => {
+  const chat = await setupWiredBotChat({ retainedPrompt: 'launched' })
+  await chat.writeMemory(`${MEMORY_HEAD}${MEMORY_LONG}`)
+  await chat.sendAndComplete(textMsg('Start'))
+  const fact = '- 2026-11-02 Maya signs off releases'
+  await chat.writeMemory(`${MEMORY_HEAD}${fact}\n${MEMORY_LONG}`)
+  expect(await chat.sendAndComplete(textMsg('Told'))).toContain(fact)
+
+  await chat.restartOrca()
+  await chat.sendAndComplete(textMsg('After restart'))
+  await waitForContextReceipt()
+  await chat.emitCompaction('helper-1')
+  expect(await chat.sendAndComplete(textMsg('Helper compacted'))).toBe('Helper compacted')
+
+  await waitForContextReceipt()
+  await chat.emitCompaction()
+  expect(await chat.sendAndComplete(textMsg('Chat compacted'))).toContain(
+    'Use the MEMORY.md in the system prompt'
+  )
 })
 
 // A list of changes doesn't say which section, so the bot would deploy to the port of the other one.
