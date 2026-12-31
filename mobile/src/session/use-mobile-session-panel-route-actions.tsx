@@ -64,15 +64,19 @@ export function useMobileSessionPanelRouteActions(
   const createTabAgentStatusRow = agentStatusRow(
     t('session.usePanelRouteActions.checkHostHint', 'Check the host connection')
   )
-  const sendDiffNotesStatusRow = agentStatusRow(
-    t('session.usePanelRouteActions.copyNotesHint', 'Copy notes instead')
-  )
+  const diffNotesAgents = createTabAgentOptions.filter((option) => !option.custom)
+  const sendDiffNotesStatusRow = mobileAgentLoadStatusRow({
+    loadState: createTabAgentLoadState,
+    optionCount: diffNotesAgents.length,
+    errorHint: t('session.usePanelRouteActions.copyNotesHint', 'Copy notes instead'),
+    t
+  })
   const sendDiffNotesAgentActions: ActionSheetAction[] =
     pendingDiffNotesDelivery === null
       ? []
       : sendDiffNotesStatusRow
         ? [sendDiffNotesStatusRow]
-        : createTabAgentOptions.map((option) => ({
+        : diffNotesAgents.map((option) => ({
             id: `agent:${option.agent}`,
             label: option.label,
             hint: t('session.usePanelRouteActions.newSessionHint', 'New agent thread'),

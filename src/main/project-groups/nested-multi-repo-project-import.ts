@@ -17,9 +17,11 @@ import {
 } from '#shared/git/remotes/git-remote-identity'
 import { awaitWindowsHostGitEnvironmentReady } from '../git/command-runner/host-routing/windows-host-git-environment'
 import { getRepoName } from '../git/repositories/repository-name'
-import { isFolderRepo } from '#shared/repository/repo-kind'
+import { getRepoKind, isFolderRepo } from '#shared/repository/repo-kind'
 import { detectRepoLocalMetadata } from '../repository-icons/repo-icon-autodetect'
 import { runTaskFolderGit } from '../runtime/workspaces/task-folder/task-folder-git'
+import { keepProjectRow } from '../persistence/tracking-repos/project-add-claims'
+import type { ProjectFolderAdmission } from '../wsl/host-lifecycle/wsl-offline-project-admission'
 import { createNestedRepoImportTargetResolver } from './nested-repo-import-target'
 
 async function readOriginIdentity(repoPath: string): Promise<GitRemoteIdentity | undefined> {
@@ -45,7 +47,7 @@ export async function importNestedAsMultiRepoProject(args: {
   rejectedPaths: readonly string[]
   connectionId?: string
   /** See ProjectFolderAdmission. */
-  savedThroughWsl?: (windowsPath: string) => Repo | undefined
+  savedThroughWsl?: ProjectFolderAdmission['savedThroughWsl']
 }): Promise<{
   result: ProjectGroupImportResult
   addedRepos: Repo[]
@@ -81,7 +83,7 @@ export async function importNestedAsMultiRepoProject(args: {
   const validatedMembers: {
     repoPath: string
     displayName: string
-    existingRepoId?: string
+    existingRepo?: Repo
     gitRemoteIdentity?: GitRemoteIdentity
   }[] = []
   const seenNormalized = new Set<string>()
@@ -125,7 +127,7 @@ export async function importNestedAsMultiRepoProject(args: {
       validatedMembers.push({
         repoPath: resolvedPath,
         displayName: existingRepo?.displayName ?? getRepoName(resolvedPath),
-        ...(existingRepo ? { existingRepoId: existingRepo.id } : {}),
+        ...(existingRepo ? { existingRepo } : {}),
         ...(gitRemoteIdentity ? { gitRemoteIdentity } : {})
       })
     } catch {
@@ -151,22 +153,29 @@ export async function importNestedAsMultiRepoProject(args: {
   }
 
   const normalizedParent = normalizeRuntimePathForComparison(parentPath)
-  const existingAnchor =
+  const findAnchor = (kind?: 'folder'): Repo | undefined =>
     store
       .getRepos()
       .find(
         (candidate) =>
+          (!kind || getRepoKind(candidate) === kind) &&
           getRepoExecutionHostId(candidate) === LOCAL_EXECUTION_HOST_ID &&
           normalizeRuntimePathForComparison(candidate.path) === normalizedParent
-      ) ?? args.savedThroughWsl?.(parentPath)
+      ) ?? args.savedThroughWsl?.(parentPath, kind)
+  const knownAnchor = findAnchor()
+  const detected = knownAnchor
+    ? null
+    : await detectRepoLocalMetadata({
+        repoPath: parentPath,
+        kind: 'folder',
+        executionHostId: LOCAL_EXECUTION_HOST_ID
+      })
+  // Another add of the same project can finish during detection.
+  const foundAnchor = knownAnchor ?? findAnchor('folder')
+  const existingAnchor = foundAnchor && keepProjectRow(store, foundAnchor)
   const addedRepos: Repo[] = []
   let anchorRepo = existingAnchor
   if (!anchorRepo) {
-    const detected = await detectRepoLocalMetadata({
-      repoPath: parentPath,
-      kind: 'folder',
-      executionHostId: LOCAL_EXECUTION_HOST_ID
-    })
     anchorRepo = {
       id: randomUUID(),
       path: parentPath,
@@ -179,6 +188,7 @@ export async function importNestedAsMultiRepoProject(args: {
       projectHostSetupMethod: 'imported-existing-folder'
     }
     store.addRepo(anchorRepo)
+    keepProjectRow(store, anchorRepo)
     addedRepos.push(anchorRepo)
   }
 
@@ -208,18 +218,19 @@ export async function importNestedAsMultiRepoProject(args: {
       const normalizedMember = normalizeRuntimePathForComparison(entry.repoPath)
       if (
         existingPaths.has(normalizedMember) ||
-        (entry.existingRepoId &&
-          nextMembers.some((member) => member.repoId === entry.existingRepoId))
+        (entry.existingRepo &&
+          nextMembers.some((member) => member.repoId === entry.existingRepo?.id))
       ) {
         continue
       }
+      const saved = entry.existingRepo && keepProjectRow(store, entry.existingRepo)
       existingPaths.add(normalizedMember)
       nextMembers.push({
-        id: entry.existingRepoId ? `member_${entry.existingRepoId}` : `member_${randomUUID()}`,
+        id: saved ? `member_${saved.id}` : `member_${randomUUID()}`,
         displayName: entry.displayName,
         kind: 'git',
-        ...(entry.existingRepoId
-          ? { repoId: entry.existingRepoId, sourcePath: entry.repoPath }
+        ...(saved
+          ? { repoId: saved.id, sourcePath: entry.repoPath }
           : { sourcePath: entry.repoPath, sourceHostId: LOCAL_EXECUTION_HOST_ID }),
         ...(entry.gitRemoteIdentity ? { gitRemoteIdentity: entry.gitRemoteIdentity } : {})
       })
