@@ -1,10 +1,18 @@
+import { providerRelayRunGate } from '../../../provider-relay/provider-relay-run-liveness'
+import { StructuredAgentSessionEvictionError } from './structured-agent-session-eviction'
 import {
   stopStructuredAgentSessionAgentUnderSerialize,
   type StructuredAgentSessionCloseCause,
   type StructuredAgentSessionLifetimeContext
 } from './structured-agent-session-host-lifetime'
 import { recordStopEvent } from './structured-agent-session-host-stop-event'
-import { keptAgentStillRuns, stopKeptAgentTurn } from './structured-agent-session-kept-agent-stop'
+import {
+  keptAgentMayStillRun,
+  keptAgentStillRuns,
+  keptRelayedRun,
+  settleEndedKeptAgentTurn,
+  stopKeptAgentTurn
+} from './structured-agent-session-kept-agent-stop'
 import { forgetOwedAgentStop, oweKeptAgentStop } from './structured-agent-session-owed-agent-stop'
 import type { StructuredAgentSessionEvictedBy } from './structured-agent-session-stop-cause'
 
@@ -21,17 +29,52 @@ export async function stopClosedChat(
   const running = session?.child
   await stopStructuredAgentSessionAgentUnderSerialize(context, sessionId, { cause, evictedBy })
   // An agent the terminal host still keeps for a chat not reattached yet has no child to stop.
-  if (!running && keptAgentStillRuns(sessionId)) {
+  const record = context.deps.store.getRecord(sessionId)
+  if (!running && keptAgentMayStillRun(record)) {
+    const runId = keptRelayedRun(record)?.id
+    const shouldStop =
+      cause === 'user-close' &&
+      runId !== undefined &&
+      context.deps.store.isSessionExplicitlyClosed(sessionId)
+        ? () =>
+            keptRelayedRun(context.deps.store.getRecord(sessionId))?.id === runId &&
+            context.deps.store.isSessionExplicitlyClosed(sessionId)
+        : undefined
+    let stillRuns = keptAgentStillRuns(sessionId)
+    if (!stillRuns) {
+      const verdict = await providerRelayRunGate(sessionId, 'gone', { requireTreeCloseProof: true })
+      if (verdict === 'gone') {
+        await settleEndedKeptAgentTurn(context, sessionId)
+        forgetOwedAgentStop(sessionId)
+        return
+      }
+      stillRuns = verdict === 'kept'
+    }
     const fence = context.deps.store.getConversation(sessionId)?.currentFence
-    const turn = await session?.journal.reads.runningTurn({ root: true })
+    const turn = stillRuns ? await session?.journal.reads.runningTurn({ root: true }) : null
+    if (shouldStop && !shouldStop()) {
+      return
+    }
     const settle =
       session && turn
         ? await recordStopEvent(context, sessionId, session, { cause, evictedBy }, turn.turnId)
         : null
     try {
-      await stopKeptAgentTurn(context, sessionId)
+      if (!stillRuns) {
+        throw new StructuredAgentSessionEvictionError(
+          'stop-provider-child',
+          sessionId,
+          new Error('kept agent exit was not proven')
+        )
+      }
+      if (!(await stopKeptAgentTurn(context, sessionId, shouldStop))) {
+        return
+      }
       forgetOwedAgentStop(sessionId)
     } catch (error) {
+      if (shouldStop && !shouldStop()) {
+        return
+      }
       // The first close reports it; a later one goes through, and the stop follows on its own.
       if (!oweKeptAgentStop(context, serialize, sessionId, cause)) {
         throw error

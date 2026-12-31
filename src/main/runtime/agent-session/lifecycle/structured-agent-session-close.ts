@@ -127,7 +127,7 @@ export async function closeStructuredAgentSessionChild(
       whenStartEnds: settleCancelledStart(host, sessionId, surface, options, handOver)
     }
   }
-  if (!admitted || !structuredSessionCloseSettled(sessionId)) {
+  if (!admitted || closeFailure !== undefined || !structuredSessionCloseSettled(sessionId)) {
     return {
       stopped: false,
       closeAttempted: true,

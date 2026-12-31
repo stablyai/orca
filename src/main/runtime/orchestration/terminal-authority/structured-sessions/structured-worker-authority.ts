@@ -10,6 +10,7 @@ import {
 import { ORCHESTRATION_SESSION_CALLER_ERROR_CODES as CODES } from '../../../../../shared/orchestration/orchestration-session-caller-codes'
 import type { RuntimeTerminalState } from '../../../../../shared/terminal/runtime/runtime-terminal-contracts'
 import { getStructuredAgentSessionHost } from '../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
+import { keptAgentMayStillRun } from '../../../../native-chat/agent-session-wire/termination/structured-agent-session-kept-agent-stop'
 import { canonicalOrcaSessionId } from '../../addressing/session-lineage/canonical-orca-session-id'
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import type { WorkerTerminalStore } from '../../db/worker-terminal/worker-terminal-resource-store'
@@ -255,6 +256,10 @@ export type StructuredWorkerObservation = {
 
 /** Exited or released-but-unverifiable settles close; bookkeeping about a released process cannot refuse the user's tab close. */
 export function structuredSessionCloseSettled(sessionId: string): boolean {
+  const host = getStructuredAgentSessionHost()
+  if (host && keptAgentMayStillRun(host.deps.store.getRecord(sessionId))) {
+    return false
+  }
   const status = observeStructuredSession(sessionId).status
   return (
     status === 'exited' ||
