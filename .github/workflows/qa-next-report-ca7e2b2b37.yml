@@ -1,0 +1,102 @@
+name: Desktop account switch smoke
+on:
+  push:
+    branches: [qa-next-report-ca7e2b2b37]
+permissions:
+  contents: read
+jobs:
+  desktop:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, macos-15, windows-2025]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 32
+    env:
+      ORCA_BACKGROUND_LAUNCH: '1'
+      QA_HEAD: ca7e2b2b372be2453dc6289099ea05e28698e74e
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Stage desktop scenario
+        shell: bash
+        run: |
+          cp config/scripts/report-case.txt "$RUNNER_TEMP/report-case.txt"
+          cp "config/scripts/desktop-$(node -p process.platform | tr -d '\r').cjs" "$RUNNER_TEMP/desktop.cjs"
+      - uses: actions/checkout@v6
+        with:
+          ref: ${{ env.QA_HEAD }}
+          persist-credentials: false
+      - uses: ./.github/actions/install-node-dependencies
+        with:
+          native-runtime: node
+          restore-xterm-build: 'true'
+          cache-electron-package: 'true'
+          cache-pnpm-store: 'false'
+          persist-native-cache: 'false'
+      - name: Deliver after a report in each provider
+        shell: bash
+        run: |
+          file=src/main/native-chat/agent-session-wire/host/testing/structured-agent-session-quiet-limit-switch.test.ts
+          cat "$RUNNER_TEMP/report-case.txt" >> "$file"
+          OUT="$RUNNER_TEMP/results.jsonl" pnpm test "$file" --maxWorkers=1 -t 'probe '
+          cat "$RUNNER_TEMP/results.jsonl"
+          git restore -- "$file"
+      - name: Build and verify Windows desktop
+        if: runner.os == 'Windows'
+        shell: pwsh
+        env:
+          QA_HOST: ${{ runner.environment }}
+        run: |
+          $ErrorActionPreference = "Stop"
+          if ($env:QA_HOST -ne "github-hosted" -or (git rev-parse HEAD) -ne $env:QA_HEAD) { throw 'runner or revision mismatch' }
+          $env:ORCA_BUILD_IDENTITY = 'rc'
+          pnpm run build:electron-vite
+          if ($LASTEXITCODE) { throw 'desktop build failed' }
+          pnpm run ensure:electron-runtime
+          if ($LASTEXITCODE) { throw 'electron runtime failed' }
+          if (cmdkey.exe /list | Select-String 'antigravity|gemini') { throw 'unexpected login' }
+          node "$env:RUNNER_TEMP/desktop.cjs"
+      - name: Build and verify Unix desktop
+        if: runner.os != 'Windows'
+        shell: bash
+        env:
+          QA_HOST: ${{ runner.environment }}
+          ORCA_BUILD_IDENTITY: rc
+        run: |
+          set -euo pipefail
+          test "$QA_HOST" = github-hosted
+          test "$(git rev-parse HEAD)" = "$QA_HEAD"
+          pnpm run build:electron-vite
+          pnpm run ensure:electron-runtime
+          if test "$RUNNER_OS" = Linux; then
+            sudo apt-get update -qq
+            sudo apt-get install -y --no-install-recommends gnome-keyring libsecret-tools xvfb xauth
+            umask 077
+            unset DBUS_SESSION_BUS_ADDRESS GNOME_KEYRING_CONTROL SSH_AUTH_SOCK WAYLAND_DISPLAY
+            export HOME="$RUNNER_TEMP/private" XDG_RUNTIME_DIR="$RUNNER_TEMP/run" XDG_DATA_DIRS="$RUNNER_TEMP/empty"
+            export XDG_CONFIG_HOME=$HOME/.config XDG_DATA_HOME=$HOME/.local/share XDG_CACHE_HOME=$HOME/.cache
+            mkdir -p "$HOME/.local/share/keyrings" "$HOME/.config" "$HOME/.cache" "$XDG_RUNTIME_DIR" "$XDG_DATA_DIRS"
+            echo "<busconfig><type>session</type><listen>unix:path=$XDG_RUNTIME_DIR/bus</listen><auth>EXTERNAL</auth><policy context=\"default\"><allow send_destination=\"*\" eavesdrop=\"true\"/><allow eavesdrop=\"true\"/><allow own=\"*\"/></policy></busconfig>" > "$HOME/bus.conf"
+            dbus-daemon --config-file="$HOME/bus.conf" --nofork &
+            bus=$!
+            trap 'kill "$bus" 2>/dev/null || true' EXIT
+            sleep 1
+            export DBUS_SESSION_BUS_ADDRESS=unix:path=$XDG_RUNTIME_DIR/bus
+            function owner_pid(){ gdbus call --address "$DBUS_SESSION_BUS_ADDRESS" --dest org.freedesktop.DBus --object-path /org/freedesktop/DBus --method org.freedesktop.DBus.GetConnectionUnixProcessID "$1"; }
+            test "$(owner_pid org.freedesktop.DBus)" = "(uint32 $bus,)"
+            gnome-keyring-daemon --foreground --unlock --components=secrets --control-directory="$XDG_RUNTIME_DIR/keyring" <<<"" > "$HOME/key.log" 2>&1 &
+            key=$!
+            trap 'kill "$key" "$bus" 2>/dev/null || true' EXIT
+            timeout 12 gdbus wait --address "$DBUS_SESSION_BUS_ADDRESS" org.freedesktop.secrets
+            test "$(owner_pid org.freedesktop.secrets)" = "(uint32 $key,)"
+            export PRIVATE_CHECKED=yes GNOME_KEYRING_CONTROL="$XDG_RUNTIME_DIR/keyring"
+            echo 'RECOVERY sealed bus and keyring PIDs verified before launch'
+          fi
+          if test "$RUNNER_OS" = Linux; then
+            xvfb-run -a node "$RUNNER_TEMP/desktop.cjs"
+          else
+            node "$RUNNER_TEMP/desktop.cjs"
+          fi
+

@@ -1,0 +1,53 @@
+
+let seq = 0
+const reports = async (journal: any, fence: number, n = 1, calls: string[] | undefined = ['command']) => {
+  for (let from = 0; from < n; from += 50) {
+    const k = Math.min(50, n - from)
+    const base = `r${seq++}`
+    await journal.appendLifecycleBatch({ settlementId: base, fence, mutations: Array.from({ length: k }, (_, i) => [
+      { kind: 'item', itemId: `${base}-${i}`, turnScope: { kind: 'thread' }, body: { kind: 'turn', turnId: `${base}-${i}`, userItemId: `${base}-${i}`, ...(calls ? { originCallIds: calls } : {}), state: 'completed', outcome: 'success', startedAt: RESET, completedAt: RESET } },
+      { kind: 'item', itemId: `${base}-${i}-x`, turnScope: { kind: 'turn', turnItemId: `${base}-${i}` }, body: { kind: 'message', role: 'assistant', blocks: [{ type: 'text', text: 'Done' }] } }
+    ]).flat() })
+  }
+}
+import {appendFileSync} from 'node:fs'
+
+import { acpLaunchSpecFor } from '../../../../agent-acp/acp-launch-registry'
+import { acpStructuredAgentDefinition } from '../../../../acp/session/acp-structured-agent-definitions'
+import { structuredAgentsDeclaringNothing } from '../../providers/testing/structured-agent-session-adapter-router.test-fixture'
+for(const provider of ['claude','codex','antigravity'] as const) for(const mode of ['on','off','reset']) for(const report of [true]){
+it('probe '+[provider,mode,report].join(' '),async()=>{
+ let selected='A', now=NOW+1000
+ const on=mode==='on'
+ const adapter={provider,label:provider,after:()=>0,idle:()=>true,stateKey:()=>selected,hasOtherAccount:()=>true,switch:async({cuts})=>{selected='B';return {...cuts[0],movedTo:'B',handled:cuts}}}
+ const rig=await createQueuedMessageTestRig({
+ ...(provider==='claude'?{agent:'claude'}:provider==='antigravity'?{hostDeps:{agents:structuredAgentsDeclaringNothing([acpStructuredAgentDefinition(acpLaunchSpecFor('antigravity')!)])},attach:{provider,agent:provider,providerHandle:undefined,accountHome:{variable:'GEMINI_HOME',path:'/fixture/agy'}}}:{}),
+ restartable:true,accountKey:()=>selected,now:()=>now,
+ usageLimitAutoContinue:{accountWitness:()=>selected,isAccountSwitchingEnabled:()=>on,isAutomaticAccountSwitchingOn:()=>on,isEnabled:()=>false,isWorkspaceAsleep:()=>false,subscribe:()=>()=>{},automaticSwitchAdapters:new Map([[provider,adapter]])}
+ })
+ try{
+ const {host,store}=rig
+ const child=()=>host.collaboratorsForTests().sessions.get(SESSION)?.child
+ await eventually(()=>expect(child()?.phase).toBe('ready'))
+ await host.tabs.setSessionTabVisibility(SESSION,true)
+ const {journal}=await host.conversation(SESSION)
+ const fence=child()!.fence
+ await appendUsageLimitedTurn(journal,{fence,resetsAt:RESET})
+ await reports(journal,fence)
+ if(on) await host.usageLimitContinue.tick()
+ if(mode==='reset')now=RESET+1000
+ const before=await journal.reads.outgrownChild({fence})
+ const orig=journal.reads.outgrownChild.bind(journal.reads)
+ const checks=[]
+ journal.reads.outgrownChild=async(input)=>{const r=await orig(input);checks.push([input.fence,!!r.limitedTurn,!!input.nextClientMessageId]);return r}
+ if(mode==='login')selected='B'
+ const sent=rig.send('my new request')
+ expect(await sent.result).toMatchObject({ok:true})
+ await eventually(()=>expect(rig.dispatch.mock.calls.some(([a])=>a.clientMessageId===sent.id)).toBe(true))
+ appendFileSync(process.env.OUT!,JSON.stringify({provider,mode,report,selected,before:!!before.limitedTurn,checks,account:child()?.accountKey,fence:child()?.fence,dispatches:rig.dispatch.mock.calls.length})+"\n")
+ expect(child()?.fence).toBeGreaterThan(fence)
+ expect(child()?.accountKey).toBe(on?'B':'A')
+ expect(rig.dispatch.mock.calls).toHaveLength(1)
+ }finally{await rig.dispose()}
+})
+}
