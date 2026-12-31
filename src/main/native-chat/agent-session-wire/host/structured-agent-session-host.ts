@@ -26,12 +26,27 @@ import { wireStructuredAgentSessionQueuedMessages as wireQueuedMessages } from '
 import * as sessionLogger from './structured-agent-session-logger'
 import { createStructuredAgentSessionWorkspaceSleeper } from '../termination/structured-agent-session-workspace-sleep'
 import { assessUpdateChats } from '../termination/structured-agent-session-update'
+import { rewindCheckpointsAsMovedChat } from '../../checkpoints/rewind-checkpoint-moved-chat'
 import { createStructuredAgentSessionRewindCheckpoints as createCheckpoints } from '../../checkpoints/rewind-checkpoint-host'
 
+import {
+  stopForMove,
+  continueAfterMove,
+  type ChatMoveCut
+} from './structured-agent-session-chat-move'
 import { moveAccount, type AccountMove } from './structured-agent-session-manual-account-move'
+import { firstStartFellBackToAsk } from '../startup/structured-agent-session-refused-auto-fallback'
 
 /** Callers use `reads`, `tabs`, `queued` and `mutations` directly; only private collaborators are forwarded. */
 export class StructuredAgentSessionHost {
+  stopForMove(sessionId: string, moveId: string) {
+    return stopForMove(this.collaborators(), sessionId, moveId)
+  }
+
+  continueAfterMove(sessionId: string, cut: ChatMoveCut | null, destination: 'here' | 'there') {
+    return continueAfterMove(this, this.collaborators(), sessionId, cut, destination)
+  }
+
   moveAccount = (input: AccountMove) => moveAccount(this, this.collaborators(), input)
   private readonly conversationCommands = new CommandController(() => this.mutationContext(), this)
   private readonly sessions = createStructuredAgentSessionPublicationWiring({
@@ -53,9 +68,11 @@ export class StructuredAgentSessionHost {
     (sessionId) => this.restartResume.onAgentStarted(sessionId),
     (sessionId) => {
       this.background.publish(sessionId)
-      const pending = this.conversationDelivery?.hasPendingOffAccount(sessionId)
-      if (pending && !this.clientDelivery.childWorkOpen(sessionId)) {
-        this.conversationDelivery.retryOffAccount(sessionId)
+      if (!this.clientDelivery.childWorkOpen(sessionId)) {
+        if (this.conversationDelivery?.hasPendingOffAccount(sessionId)) {
+          this.conversationDelivery.retryOffAccount(sessionId)
+        }
+        this.conversationDelivery?.notifyWorkCleared(sessionId)
       }
     },
     (sessionId) => this.background.read(sessionId),
@@ -72,7 +89,10 @@ export class StructuredAgentSessionHost {
   private readonly conversationDelivery: conversation.StructuredAgentSessionConversationDelivery
   readonly eventRecovery: EventRecovery
   private readonly background: Background
-  private readonly checkpoints = createCheckpoints(() => this.collaborators())
+  private readonly checkpoints = rewindCheckpointsAsMovedChat(
+    createCheckpoints(() => this.collaborators()),
+    (sessionId) => this.deps.store.getRecord(sessionId)
+  )
   readonly restartResume: ReturnType<typeof resume.createStructuredAgentSessionRestartResume>
 
   readonly usageLimitContinue: ReturnType<typeof usageLimit.start>
@@ -153,7 +173,49 @@ export class StructuredAgentSessionHost {
 
   private now = (): number => this.deps.now?.() ?? Date.now()
 
+  async withClosedMoveJournal<T>(id: string, run: () => Promise<T>): Promise<T> {
+    const reopen = this.sessions.has(id)
+    if (!(await this.closeForMove(id))) {
+      throw new Error('chat_move_busy')
+    }
+    try {
+      return await run()
+    } finally {
+      if (reopen) {
+        const session = await this.conversationDelivery.open(id, { signal: this.lifetime.signal })
+        if (session) {
+          // Recovery commits before adoption, so existing viewers missed its frames.
+          this.clientDelivery.subscribers.deliverFrames(id, session.journal)
+        }
+      }
+    }
+  }
+
+  private closeForMove = async (id: string) => {
+    const session = this.sessions.get(id)
+    if (session?.journal.locked) {
+      this.sessions.delete(id)
+      await session.journal.close()
+      return true
+    }
+    if (
+      this.runtimeState.hasDeliveryWork(id) ||
+      this.startingSessionIds().includes(id) ||
+      this.clientDelivery.childWorkOpen(id) ||
+      session?.child ||
+      this.deps.adapter.holdsDispatch?.(id)
+    ) {
+      return false
+    }
+    const work = await this.currentWork(id)
+    if (work?.working() || work?.actionablePromptIds().length) {
+      return false
+    }
+    return !this.sessions.has(id) || this.lifetime.closeConversation(id)
+  }
   hasSession = (sessionId: string): boolean => this.sessions.has(sessionId)
+  firstStartFellBackToAsk = (sessionId: string): boolean =>
+    firstStartFellBackToAsk(this.sessions.get(sessionId) ?? null)
   loadedSessionIds = this.sessions.loadedSessionIds
   startingSessionIds = (): string[] => [
     ...new Set([

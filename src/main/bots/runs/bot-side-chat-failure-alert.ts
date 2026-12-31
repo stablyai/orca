@@ -4,19 +4,20 @@ import { createHash } from 'node:crypto'
 import {
   formatOrcaSessionAddress,
   isOrcaSessionId
-} from '../../../shared/agent-session/identity/orca-session-address'
-import { isRootAgentJournalItem } from '../../../shared/agent-session/journal/agent-session-journal-producer'
-import type { AgentJournalRenderItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
-import { readAgentJournalTurn } from '../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
-import type { Bot } from '../../../shared/bot-types'
-import { isBotGroupMemberSession } from '../../../shared/bots/groups/bot-group'
-import { botHomeOfSession, botHomeOpenable } from '../../../shared/bots/chats/bot-home-of'
-import { inlineUntrusted } from '../../../shared/quoted-text-fence'
+} from '#shared/agent-session/identity/orca-session-address'
+import { isRootAgentJournalItem } from '#shared/agent-session/journal/agent-session-journal-producer'
+import type { AgentJournalRenderItem } from '#shared/agent-session/journal/agent-session-journal-types'
+import { readAgentJournalTurn } from '#shared/agent-session/lifecycle/records/agent-session-turn-record'
+import type { Bot } from '#shared/bot-types'
+import { isBotGroupMemberSession } from '#shared/bots/groups/bot-group'
+import { botHomeOfSession, botHomeOpenable } from '#shared/bots/chats/bot-home-of'
+import { inlineUntrusted } from '#shared/quoted-text-fence'
 import { AgentSessionJournalError } from '../../native-chat/agent-session-journal/writing/journal-write-guards'
 import type { StructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-host'
 import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import type { StructuredAgentSessionObservedWork } from '../../native-chat/agent-session-wire/observations/structured-agent-session-observed-work'
 import type { StructuredAgentSessionRequestFailure } from '../../native-chat/agent-session-wire/observations/structured-agent-session-request-failures'
+import type { RuntimeAutomationCommands } from '../../runtime/integrations/automations/runtime-automation-commands'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import {
   createCanonicalOrcaSessionResolver,
@@ -36,7 +37,7 @@ import { runtimeBotChats } from '../chats/bot-chat-session'
 import { botHomeOfChat } from '../access/bot-conversation-acts-for'
 import { botChatTakingMailNow } from '../../runtime/rpc/methods/bots/chats/chat-reach'
 
-export type BotSideChatFailureContext = {
+type BotSideChatFailureContext = {
   error: ChatRequestError | null
   why: 'failed' | 'failed-continues'
   reason?: string
@@ -94,8 +95,12 @@ function isAutomationMessage(item: AgentJournalRenderItem | null): boolean {
   )
 }
 
+type ShowsAutomations = {
+  parts: { commands: { automations: Pick<RuntimeAutomationCommands, 'show'> } }
+}
+
 function isAutomationOwnChatPrompt(
-  runtime: Pick<OrcaRuntimeService, 'showAutomation'>,
+  runtime: ShowsAutomations,
   firstPrompt: AgentJournalRenderItem | null,
   lastPrompt: AgentJournalRenderItem | null
 ): boolean {
@@ -111,7 +116,7 @@ function isAutomationOwnChatPrompt(
     return true
   }
   try {
-    return runtime.showAutomation(run.automation.id).bot?.runsIn !== 'chat'
+    return runtime.parts.commands.automations.show(run.automation.id).bot?.runsIn !== 'chat'
   } catch {
     // Deleted automation: if a non-automation follow-up prompt ran later, do not silence it.
     return !(
@@ -124,7 +129,7 @@ function isAutomationOwnChatPrompt(
 }
 
 async function isEligibleLatestFailure(
-  runtime: Pick<OrcaRuntimeService, 'showAutomation'>,
+  runtime: ShowsAutomations,
   host: Pick<StructuredAgentSessionHost, 'currentWork' | 'journalReads'>,
   failure: Pick<StructuredAgentSessionRequestFailure, 'sessionId' | 'kind' | 'id' | 'outcome'>
 ): Promise<boolean> {
@@ -213,7 +218,7 @@ export async function alertBotSideChatFailure(
   ) {
     return
   }
-  const currentBot = runtime.bots.list().find((entry) => entry.id === bot.id)
+  const currentBot = runtime.parts.bots.records.list().find((entry) => entry.id === bot.id)
   const store = readAgentSessionRecordStore()
   const rootOf = createChatOrcaSessionIdResolver(store)
   const root = createCanonicalOrcaSessionResolver(store)(failure.sessionId)
@@ -222,12 +227,13 @@ export async function alertBotSideChatFailure(
     !currentBot ||
     botHomeOfSession(currentBot, failure.sessionId, rootOf) !== null ||
     (record && clearedInto(record) !== null) ||
-    isBotBackgroundRun(runtime.lookAround, record ?? { sessionId: failure.sessionId }) ||
-    (root !== failure.sessionId && isBotBackgroundRun(runtime.lookAround, { sessionId: root }))
+    isBotBackgroundRun(runtime.parts.bots.lookAround, record ?? { sessionId: failure.sessionId }) ||
+    (root !== failure.sessionId &&
+      isBotBackgroundRun(runtime.parts.bots.lookAround, { sessionId: root }))
   ) {
     return
   }
-  const db = runtime.getOrchestrationDb()
+  const db = runtime.parts.orchestration.getOrchestrationDb()
   const id = sideChatFailureAlertId(root, failure)
   const host = getStructuredAgentSessionHost()
   if (
@@ -243,7 +249,7 @@ export async function alertBotSideChatFailure(
     if (!(await isEligibleLatestFailure(runtime, host, failure))) {
       return
     }
-    const latestBot = runtime.bots.list().find((entry) => entry.id === currentBot.id)
+    const latestBot = runtime.parts.bots.records.list().find((entry) => entry.id === currentBot.id)
     if (!latestBot) {
       return
     }
@@ -257,7 +263,7 @@ export async function alertBotSideChatFailure(
       ) {
         return null
       }
-      const liveBot = runtime.bots.list().find((entry) => entry.id === currentBot.id)
+      const liveBot = runtime.parts.bots.records.list().find((entry) => entry.id === currentBot.id)
       if (!liveBot) {
         return null
       }
@@ -306,7 +312,7 @@ export async function alertBotSideChatFailure(
     }
     const notifiedTo = await runInHome(botHomeOfChat(runtime, latestBot, failure.sessionId))
     if (notifiedTo) {
-      runtime.notifyMessageArrived(notifiedTo, 'status')
+      runtime.parts.mail.notifyMessageArrived(notifiedTo, 'status')
     }
   } finally {
     inFlightAlerts.delete(id)

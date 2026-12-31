@@ -1,11 +1,11 @@
 // One file so these suites load the runtime once instead of once each.
 import { afterEach, expect, it, describe, vi } from 'vitest'
 import { resolveTabListTarget } from '../../runtime/session-tabs/person/person-workspace-target'
-import { personWorkspaceKey } from '../../../shared/workspace/identity/person-workspace-key'
+import { personWorkspaceKey } from '#shared/workspace/identity/person-workspace-key'
 import {
   TEAMMATE_HOMES_SESSION_PARTITION as TEAM,
   TEAMMATE_HOMES_SESSION_PARTITION
-} from '../../../shared/workspace-session/teammate-homes-session-partition'
+} from '#shared/workspace-session/teammate-homes-session-partition'
 import { ownerWindowProbe } from './owner-window-probe.test-support'
 import {
   OTHER,
@@ -29,11 +29,11 @@ import {
   type Rig
 } from './teammate-terminals.test-support'
 import { TEAMMATE_HOME_FIRST_WAIT_MS, teammateHomeFirstSettled } from './teammate-home-first'
-import { hostSnapshotAffirmsWorktreeContents } from '../../../shared/remote-runtime/session-graph/host-session-snapshot-authority'
+import { hostSnapshotAffirmsWorktreeContents } from '#shared/remote-runtime/session-graph/host-session-snapshot-authority'
 import {
   CLIENT_NAVIGATION_PUBLICATION_EPOCH_SUFFIX,
   UNPUBLISHED_WORKTREE_PUBLICATION_EPOCH
-} from '../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+} from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 import { withTeamSharingOn } from './team-sharing-switch.test-fixture'
 import { setRuntimeBrowserCommandsFactory } from '../../runtime/browser/installation/runtime-browser-commands-factory'
 import {
@@ -43,9 +43,10 @@ import {
   servePagesHeadless,
   servePagesWithEngine
 } from './teammate-browser-pages.test-support'
-import { createPtyIpcSession, type PtyRendererDelivery } from '../../ipc/pty/session'
+import { createPtyIpcSession } from '../../ipc/pty/session'
+import type { PtyRendererDelivery } from '../../runtime/terminal/pty/pty-host-bindings'
 import { wirePtyIpcSession } from '../../ipc/pty/delivery/wire-session'
-import { getDefaultWorkspaceSession } from '../../../shared/orca-profiles/constants'
+import { getDefaultWorkspaceSession } from '#shared/orca-profiles/constants'
 import { getRuntimeDesktopSurface } from '../../runtime/construction/runtime-desktop-surface'
 
 describe('teammate own workspace', () => {
@@ -81,7 +82,7 @@ describe('teammate own workspace', () => {
     const probe = ownerWindowProbe(r.runtime, r.profile, r.home)
     try {
       const before = await probe.ownerState()
-      const applied = await r.runtime.applyLayoutCommand({
+      const applied = await r.runtime.parts.layout.applyLayoutCommand({
         type: 'openBrowserTab',
         workspace: K,
         browserTabId: 'browser-1'
@@ -130,7 +131,7 @@ describe('teammate view tabs', () => {
 
   it('refuses the list of someone who declined the share', async () => {
     const r = await rig()
-    const bot = r.runtime.bots.list()[0]!
+    const bot = r.runtime.parts.bots.records.list()[0]!
     r.profile.saveBot({
       ...bot,
       shares: bot.shares?.map((share) =>
@@ -285,7 +286,7 @@ describe('teammate home first', () => {
     )
     let unstick = (): void => {}
     const stuck = new Promise<void>((resolve) => (unstick = resolve))
-    const assertEnabled = vi.spyOn(r.runtime.bots, 'assertEnabled')
+    const assertEnabled = vi.spyOn(r.runtime.parts.bots.records, 'assertEnabled')
     vi.spyOn(r.runtime.parts.chatHost, 'ensureStructuredAgentSessionHost').mockImplementationOnce(
       async () => {
         await stuck
@@ -415,11 +416,12 @@ describe('teammate browser tabs', () => {
 
     it('has no current page, never the owner’s, when their list cannot be found', async () => {
       const { r, answer, owners, before } = await homeWithEngine(1)
-      vi.spyOn(r.runtime.parts.host.store!, 'getBots').mockReturnValue([])
+      const getBots = vi.spyOn(r.runtime.parts.host.store!, 'getBots').mockReturnValue([])
       const current = await answer('mate-desk', 'browser.tabCurrent', {})
       expect(current).not.toContain('owner-engine')
       expect(current).toBe('browser_no_tab')
-      vi.restoreAllMocks()
+      // Only this one: the rig's own mocks keep its runtime off the agent programs on PATH.
+      getBots.mockRestore()
       expect(await owners()).toBe(before)
     })
   })
@@ -680,7 +682,7 @@ describe('teammate window boundary', () => {
       expect(() => notifier.createTerminal(K, {})).toThrow(/window_relay_refused: createTerminal/)
       expect(() => notifier.renameTerminal('tab-a', 'x', K)).toThrow(/window_relay_refused/)
       // A fact the window mirrors is dropped, not thrown.
-      notifier.workspaceSleepChanged?.({ worktreeId: K, phase: 'started' })
+      notifier.workspaceSleepChanged({ worktreeId: K, phase: 'started' })
       const desktop = getRuntimeDesktopSurface()
       expect(() =>
         desktop.sendToWindow(1, 'terminal:requestTabMount', { worktreeId: K, tabId: 'tab-a' })
@@ -689,7 +691,7 @@ describe('teammate window boundary', () => {
 
       notifier.createTerminal(r.home, {})
       notifier.renameTerminal('owner-tab', 'x', r.home)
-      notifier.workspaceSleepChanged?.({ worktreeId: r.home, phase: 'started' })
+      notifier.workspaceSleepChanged({ worktreeId: r.home, phase: 'started' })
       desktop.sendToWindow(1, 'terminal:requestTabMount', {
         worktreeId: r.home,
         tabId: 'owner-tab'
@@ -708,7 +710,7 @@ describe('teammate window boundary', () => {
   it("keeps a teammate's live tabs, files included, through the owner's window graph", async () => {
     const { r, K, probe } = await besideOwnerWindow()
     try {
-      await r.runtime.listMobileSessionTabs(`id:${K}`)
+      await r.runtime.parts.tabs.listMobileSessionTabs(`id:${K}`)
       const live = r.runtime.parts.tabs.mobileSessionTabsByWorktree.get(K)
       expect(live?.tabs.some((tab) => tab.type !== 'terminal')).toBe(true)
 

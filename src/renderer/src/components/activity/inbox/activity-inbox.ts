@@ -1,9 +1,11 @@
 // Activity as an inbox (app rail on): it lists what is addressed to you, requests only you can move and
 // outcomes, read or not, until you clear them; never work that is merely running. Live progress stays on workspace cards.
 import type { AppState } from '@/store/types'
-import type { AgentStatusEntry } from '../../../../../shared/agent-status/contracts/agent-status-types'
-import type { Bot } from '../../../../../shared/bot-types'
-import { migrationUnsupportedToAgentStatusEntry } from '../../../../../shared/agent-status/presentation/migration-unsupported-agent-entry'
+import { readWebChatMark } from '@/store/slices/agent-status/structured-sessions/chat-read-mark-aliases'
+import type { AgentStatusEntry } from '#shared/agent-status/contracts/agent-status-types'
+import { agentAttentionTurnAt } from '#shared/agent-status/presentation/agent-turn-unread'
+import type { Bot } from '#shared/bot-types'
+import { migrationUnsupportedToAgentStatusEntry } from '#shared/agent-status/presentation/migration-unsupported-agent-entry'
 import {
   readBotHostIds,
   readBotHostListed,
@@ -15,6 +17,7 @@ import {
   subscribeToBotChanges
 } from '@/lib/bot-catalog-snapshot'
 import { botRefKey } from '@/lib/bot-hosts'
+import { reportingAgentOrchestration } from '@/runtime/agent-orchestration/visible-agent-orchestration'
 import type { HostAccessRequest } from '@/lib/bot-access-requests'
 import { readBotItemsSeen, subscribeBotItemsSeen } from '@/lib/bot-items-seen'
 import {
@@ -22,13 +25,13 @@ import {
   isHistoricalActivityState
 } from '../events/activity-event-state'
 import { activityThreadStatusId } from '../threads/activity-thread-presentation'
-import { agentVerdictDisplayMark } from '../../../../../shared/agent-status/lifecycle/agent-main-agent-verdict'
+import { agentVerdictDisplayMark } from '#shared/agent-status/lifecycle/agent-main-agent-verdict'
 import type { AgentPaneThread } from '../threads/activity-thread-types'
 
 const ASK_STATUSES: ReadonlySet<string> = new Set(['waiting', 'blocked', 'permission'])
 const OUTCOME_STATUSES: ReadonlySet<string> = new Set(['done', 'failed', 'unconfirmed'])
 
-export type ActivityInboxKind = 'ask' | 'outcome'
+type ActivityInboxKind = 'ask' | 'outcome'
 
 /**
  * Where a thread sits in the inbox: an ask waits on you; an outcome is a finished turn. Running, idle and stopped work
@@ -65,7 +68,7 @@ export function isActivityInboxToDo(thread: AgentPaneThread): boolean {
 }
 
 /** A dispatched worker reports to its coordinator, not to you; its coordinator's row speaks for it. */
-export function isChildWorkerEntry(
+function isChildWorkerEntry(
   entry: Pick<AgentStatusEntry, 'orchestration'> | null | undefined
 ): boolean {
   return entry?.orchestration !== undefined
@@ -89,7 +92,7 @@ function paneAttention(
   mutedAt: number,
   now: number
 ): ActivityInboxKind | 'failed' | null {
-  const unread = entry.sessionBoundary !== true && mutedAt < entry.stateStartedAt
+  const unread = entry.sessionBoundary !== true && mutedAt < agentAttentionTurnAt(entry)
   const mark = agentVerdictDisplayMark(entry)
   const live = freshActivityLiveAgentState(entry, now)
   // A failed main agent outranks its still-live row: the list shows it as a Failed outcome.
@@ -122,14 +125,18 @@ type AgentAttentionSource = Pick<
 /**
  * Whether any agent waits on you or has an outcome you haven't read; stops at the first. `isBotRow` says
  * whether a row's workspace is a bot's: a bot's finished turns are not listed, so they don't light the dot.
+ * `isOrphanedRow` mirrors the list's deleted-checkout filter for settled chats.
  */
 export function hasActivityInboxAgentAttention(
   source: AgentAttentionSource,
   now: number,
-  isBotRow: ((worktreeId: string, entry: AgentStatusEntry) => boolean) | null = null
+  isBotRow: ((worktreeId: string, entry: AgentStatusEntry) => boolean) | null = null,
+  isOrphanedRow: ((worktreeId: string, entry: AgentStatusEntry) => boolean) | null = null
 ): boolean {
   const { projection } = source.agentStatusByPaneKey
-  const runtimeOrchestration = source.runtimeAgentOrchestrationByPaneKey
+  const runtimeOrchestration =
+    source.runtimeAgentOrchestrationByPaneKey &&
+    reportingAgentOrchestration(source.runtimeAgentOrchestrationByPaneKey)
   for (const unsupported of Object.values(source.migrationUnsupportedByPtyId)) {
     // Only a pane with a workspace row has an Activity row to show it; child workers are never listed.
     const paneKey = migrationUnsupportedToAgentStatusEntry(unsupported)?.paneKey
@@ -150,14 +157,16 @@ export function hasActivityInboxAgentAttention(
     }
     const mutedAt = Math.max(
       source.acknowledgedAgentsByPaneKey[paneKey] ?? 0,
-      source.activityClearedAtByPaneKey?.[paneKey] ?? 0
+      readWebChatMark(source, 'activityClearedAtByPaneKey', paneKey) ?? 0
     )
     const kind = paneAttention(entry, mutedAt, now)
-    // The bot check runs only for a pane that would otherwise light the dot, so it costs nothing per heartbeat.
+    // The bot and orphan checks run only for a pane that would otherwise light the dot, so they cost nothing per heartbeat.
+    if (kind === 'ask') {
+      return true
+    }
     if (
-      kind === 'ask' ||
-      kind === 'failed' ||
-      (kind === 'outcome' && !isBotRow?.(worktreeId, entry))
+      (kind === 'failed' || (kind === 'outcome' && !isBotRow?.(worktreeId, entry))) &&
+      !isOrphanedRow?.(worktreeId, entry)
     ) {
       return true
     }
@@ -238,7 +247,7 @@ export function isBotDoneNeedingYou({ hostId, id }: Pick<Bot, 'hostId' | 'id'>):
  * on the bot, as the host keeps it for you. From what the bot list holds; no item read.
  * An older host can't say what is new, so its items stay to-dos until they're answered.
  */
-export function botHasNewNeedingYou(bot: Bot): boolean {
+function botHasNewNeedingYou(bot: Bot): boolean {
   if (botNeedsYou(bot) === 0) {
     return false
   }

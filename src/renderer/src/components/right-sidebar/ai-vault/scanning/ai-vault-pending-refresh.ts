@@ -12,6 +12,7 @@ export class AiVaultPendingRefresh {
   private force = false
   private background = true
   private poll = true
+  private foreground = false
 
   queue(args: AiVaultRefreshArgs, cached: boolean): void {
     this.queued = true
@@ -20,16 +21,18 @@ export class AiVaultPendingRefresh {
     this.background &&= args.background === true || cached
     // A cached answer only hides the spinner: a person's queued refresh stays theirs.
     this.poll &&= args.poll === true
+    // Unlike `background`, a cached answer doesn't settle it: the refresh is still owed.
+    this.foreground ||= args.background !== true
   }
 
   /** The merged refresh to run next, if any was queued; clears the queue. */
-  take(): Pick<AiVaultRefreshArgs, 'force' | 'background' | 'poll'> | null {
+  take(): (AiVaultRefreshArgs & { foreground: boolean }) | null {
     if (!this.queued) {
       return null
     }
-    const next = { force: this.force, background: this.background, poll: this.poll }
+    const { force, background, poll, foreground } = this
     this.clear()
-    return next
+    return { force, background, poll, foreground }
   }
 
   clear(): void {
@@ -37,5 +40,6 @@ export class AiVaultPendingRefresh {
     this.force = false
     this.background = true
     this.poll = true
+    this.foreground = false
   }
 }

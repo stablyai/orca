@@ -33,11 +33,8 @@ export class ProviderRelayCarriedWork {
     if (!this.work) {
       return
     }
-    for (const change of this.reader.read(line)) {
-      // A start belongs to the session's own view; only what ends the carried work matters here.
-      if (change.effect !== 'start') {
-        this.work.apply(change)
-      }
+    for (const change of this.reader.read(line, 'carried')) {
+      this.work.apply(change)
     }
     if (!this.work.busy) {
       this.work = null

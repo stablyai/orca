@@ -1,11 +1,24 @@
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
-import type { JournalConnectorReplyRow } from '../../shared/agent-session/journal/journal-connector-reply'
+import type { JournalConnectorReplyRow } from '#shared/agent-session/journal/journal-connector-reply'
+import { setSecretStore } from '#shared/secure-storage/secret-store'
 import type { ConnectorReplyJournal } from '../connector-cloud/connector-reply-outbox'
+import { refused } from '../external-conversations/external-conversation-types'
+import {
+  APP_SCOUT,
+  cleanupTopicHarness,
+  createTopicHarness,
+  type TopicHarnessTracker
+} from './__tests__/lark-topic-test-harness'
 import { larkReplyAccount } from './lark-message-text'
+import { LarkQuotaPause } from './lark-quota-pause'
 import { LarkReplyDrainer } from './lark-reply-drainer'
 import { LarkRestClient } from './lark-rest-client'
 import { LarkStateStore } from './lark-state-store'
 import { acquireStatusCardUpdate } from './lark-status-card-patch'
+import { bindStatusCardDrainerCallbacks, createLarkTurnUi } from './lark-status-cards'
 
 const HOUR_MS = 60 * 60 * 1_000
 
@@ -235,6 +248,292 @@ describe('Feishu/Lark monthly API quota pause (99991403)', () => {
       drainer.stop()
       store.close()
       vi.useRealTimers()
+    }
+  })
+
+  it('reports a call that works again at once, also when sleep held the timer back', async () => {
+    vi.useFakeTimers()
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    try {
+      let clock = 0
+      const reported: boolean[] = []
+      const pause = new LarkQuotaPause(
+        'cli_sleep_app',
+        () => clock,
+        () => reported.push(pause.delayMs() !== null)
+      )
+      const refuse = () =>
+        pause.run(() => Promise.reject(Object.assign(new Error('quota'), { code: 99991403 })))
+      await expect(refuse()).rejects.toThrow('quota')
+      clock = 2 * HOUR_MS
+      await expect(refuse()).rejects.toThrow('quota')
+      expect(reported).toEqual([true, true])
+
+      clock = 5 * HOUR_MS
+      await pause.run(async () => 'sent')
+      expect(reported).toEqual([true, true, false])
+      await pause.run(async () => 'sent')
+      await vi.advanceTimersByTimeAsync(3 * HOUR_MS)
+      expect(reported).toEqual([true, true, false])
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('sends every answer a three-day pause held back exactly once, also after a restart', async () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(Date.UTC(2026, 11, 18))
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    const [app, secondApp] = ['cli_held_app_0001', 'cli_held_app_0002']
+    let overQuota = true
+    const posted: string[] = []
+    const patched: string[] = []
+    const deleted: string[] = []
+    const clientOf = (appId: string) =>
+      new LarkRestClient({
+        appId,
+        appSecret: 'sec_held',
+        region: 'feishu',
+        fetchImpl: async (input, init) => {
+          if (String(input).includes('/tenant_access_token/')) {
+            return jsonResp({ code: 0, tenant_access_token: 'tok_held', expire: 7200 })
+          }
+          const method = init?.method
+          if (overQuota && appId === app && method !== 'PATCH') {
+            return jsonResp({ code: 99991403, msg: 'monthly api quota exceeded' }, 429)
+          }
+          if (method === 'DELETE') {
+            deleted.push(String(input))
+          } else if (method === 'POST') {
+            posted.push(String(init?.body))
+          } else if (method === 'PATCH') {
+            patched.push(String(init?.body))
+          }
+          return jsonResp({ code: 0, data: { message_id: `om_held_${posted.length}` } })
+        }
+      })
+    let rows: JournalConnectorReplyRow[] = []
+    const owe = (id: string, prose: string, container: string, ageHours = 0, appId = app) =>
+      rows.push({
+        account: larkReplyAccount(appId),
+        deliveryId: id,
+        conversation: { source: 'lark', externalId: `${appId}:${container}` },
+        sessionId: `s_${id}`,
+        epoch: 'e1',
+        messageId: id,
+        queued: false,
+        fill: {
+          outcome: 'answered',
+          prose,
+          answerDeliveryId: id,
+          filledAt: Date.now() - ageHours * HOUR_MS
+        }
+      })
+    const journal: ConnectorReplyJournal = {
+      read: async () => rows,
+      readOwed: async (account, after, limit) =>
+        rows
+          .filter((r) => r.account === account && (after === null || r.deliveryId > after))
+          .slice(0, limit),
+      fillOutcomes: async () => true,
+      sent: async (keys) => {
+        const ids = new Set(keys.map((k) => k.deliveryId))
+        rows = rows.filter((r) => !ids.has(r.deliveryId))
+      }
+    }
+    const dir = mkdtempSync(join(tmpdir(), 'orca-lark-held-'))
+    const statePath = join(dir, 'lark-state.json')
+    let store = new LarkStateStore(statePath)
+    await store.load()
+    const startDrainer = () => {
+      const clients = new Map([app, secondApp].map((id) => [id, clientOf(id)]))
+      const turnUi = createLarkTurnUi({
+        stateStore: store,
+        getClient: (id) => clients.get(id) ?? null,
+        replyInThreadDisabled: new Set(),
+        now: Date.now,
+        patchThrottleMs: 0
+      })
+      return new LarkReplyDrainer({
+        stateStore: store,
+        getClient: (id) => clients.get(id) ?? null,
+        listConnectedAppIds: () => [app, secondApp],
+        getBotNameForApp: () => 'Scout',
+        replyJournal: () => journal,
+        replyInThreadDisabled: new Set(),
+        ...bindStatusCardDrainerCallbacks(turnUi, store),
+        isBusy: (externalId) => externalId === busyChat
+      })
+    }
+    let busyChat: string | undefined
+    let drainer = startDrainer()
+    try {
+      // More than one page of group answers; the first one's card says Done before the limit refuses it.
+      const group = Array.from({ length: 51 }, (_, i) => `a${String(i).padStart(2, '0')}`)
+      for (const id of group) {
+        store.upsertThread({
+          appId: app,
+          threadId: `omt_${id}`,
+          rootMessageId: `om_${id}`,
+          chatId: 'oc_group',
+          botId: 'bot_scout'
+        })
+        owe(id, `Group answer ${id}`, `omt_${id}`)
+      }
+      store.upsertPendingStatusCard({
+        appId: app,
+        externalId: `${app}:omt_a00`,
+        messageId: 'om_done_card',
+        deliveryIds: ['a00'],
+        createdAt: Date.now()
+      })
+      owe('b1', 'Nightly report', 'open_id:ou_owner')
+      owe('b2', 'Late only because Orca was closed', 'oc_other', 72, secondApp)
+      await drainer.drain()
+      expect(rows.map((r) => r.deliveryId)).toEqual([...group, 'b1'])
+      expect(posted).toEqual([expect.stringContaining('Late only because Orca was closed')])
+      expect(patched).toEqual([expect.stringContaining('Done')])
+
+      vi.setSystemTime(Date.now() + 72 * HOUR_MS)
+      await drainer.drain()
+      expect(rows.map((r) => r.deliveryId)).toEqual([...group, 'b1'])
+
+      drainer.stop()
+      await store.flush()
+      store = new LarkStateStore(statePath)
+      await store.load()
+      drainer = startDrainer()
+      overQuota = false
+      // A chat whose card is being picked up again when the pause ends is passed over at first.
+      busyChat = `${app}:omt_a01`
+      await drainer.drain()
+      expect(rows.map((r) => r.deliveryId)).toEqual(['a01'])
+      busyChat = undefined
+      await drainer.drain()
+      await drainer.drain()
+      expect(rows).toEqual([])
+      expect(posted).toHaveLength(53)
+      for (const prose of [...group.map((id) => `Group answer ${id}`), 'Nightly report']) {
+        expect(posted.filter((body) => body.includes(prose))).toHaveLength(1)
+      }
+      // The Done card now has its answer, so it stays as it is.
+      expect(patched).toHaveLength(1)
+      expect(deleted).toEqual([])
+    } finally {
+      drainer.stop()
+      await store.flush()
+      rmSync(dir, { recursive: true, force: true })
+      vi.restoreAllMocks()
+      vi.useRealTimers()
+    }
+  })
+
+  it('starts on a group message that arrives over quota and answers it in the same chat after the pause', async () => {
+    const slot = Symbol.for('orca.host.secretStore')
+    const previousStore = Object.getOwnPropertyDescriptor(globalThis, slot)
+    const unused = () => {
+      throw new Error('unused')
+    }
+    setSecretStore({
+      isEncryptionAvailable: () => false,
+      describeProtectionGap: () => null,
+      encryptString: unused,
+      decryptString: unused
+    })
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    vi.useFakeTimers({ toFake: ['Date'] })
+    const tracker: TopicHarnessTracker = { dirs: [], servers: [], services: [] }
+    try {
+      const { server, service, fake, outbox, push } = await createTopicHarness(tracker, {
+        scout: { sendErrors: [{ httpStatus: 429, code: 99991403, msg: 'monthly quota exceeded' }] },
+        messagesById: {
+          om_over: [{ message_id: 'om_over', sender: { id: 'ou_owner_ada', sender_type: 'user' } }]
+        }
+      })
+      await expect(
+        service.getRestClient(APP_SCOUT)?.sendMessage({
+          receiveIdType: 'chat_id',
+          receiveId: 'oc_other',
+          msgType: 'text',
+          content: '{"text":"hi"}'
+        })
+      ).rejects.toThrow()
+      vi.setSystemTime(Date.now() + 10 * 60_000)
+      await push(APP_SCOUT, {
+        id: 'om_over',
+        rootId: 'om_quoted',
+        text: '@_user_1 summarize the launch'
+      })
+      await vi.waitFor(() => expect(fake.turns).toHaveLength(1))
+      expect(fake.turns[0]).toMatchObject({
+        externalId: `${APP_SCOUT}:om_over`,
+        deliveryId: 'om_over',
+        prompt: expect.stringContaining('summarize the launch')
+      })
+
+      // Refused by the chat: nothing of it may show up in the group later.
+      vi.spyOn(fake.seam, 'start').mockImplementationOnce(async (_host, conversation) => ({
+        conversation,
+        initial: refused('chat_gone')
+      }))
+      await push(APP_SCOUT, { id: 'om_refused', text: '@_user_1 and the logo?' })
+      await vi.waitFor(() => expect(fake.seam.start).toHaveBeenCalledTimes(1))
+
+      // The pause ends soon enough that Lark would still accept the cards' own requests.
+      vi.setSystemTime(Date.now() + 50 * 60_000 + 1)
+      await outbox.journal.enqueueFilled?.({
+        account: larkReplyAccount(APP_SCOUT),
+        deliveryId: 'om_over',
+        conversation: { source: 'lark', externalId: `${APP_SCOUT}:om_over` },
+        sessionId: 's_over',
+        prose: 'Launch is on track.',
+        filledAt: Date.now()
+      })
+      service.repliesFilled()
+      await vi.waitFor(() => expect(outbox.rows).toEqual([]))
+      await service.bridge.drainReplies()
+      expect(server.ops).toEqual([
+        expect.objectContaining({
+          kind: 'reply',
+          targetId: 'om_over',
+          content: expect.stringContaining('Launch is on track.')
+        })
+      ])
+
+      // People quoting the question in the main chat are not talking to the assistant.
+      await server.pushEvent(APP_SCOUT, 'im.message.receive_v1', {
+        sender: { sender_id: { open_id: 'ou_member_sam' }, sender_type: 'user' },
+        message: {
+          message_id: 'om_aside',
+          root_id: 'om_over',
+          parent_id: 'om_over',
+          chat_id: 'oc_topic_grp',
+          chat_type: 'group',
+          message_type: 'text',
+          content: JSON.stringify({ text: 'nice, thanks everyone' })
+        }
+      })
+
+      await push(APP_SCOUT, {
+        id: 'om_next',
+        threadId: 'omt_minted',
+        rootId: 'om_over',
+        text: '@_user_1 and the budget?'
+      })
+      await vi.waitFor(() => expect(fake.turns).toHaveLength(2))
+      expect(fake.turns[1]).toMatchObject({
+        externalId: `${APP_SCOUT}:om_over`,
+        deliveryId: 'om_next'
+      })
+    } finally {
+      vi.useRealTimers()
+      vi.restoreAllMocks()
+      await cleanupTopicHarness(tracker)
+      Object.defineProperty(
+        globalThis,
+        slot,
+        previousStore ?? { value: undefined, writable: true, configurable: true }
+      )
     }
   })
 })

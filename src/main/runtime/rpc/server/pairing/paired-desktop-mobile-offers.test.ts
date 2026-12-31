@@ -5,18 +5,15 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, onTestFinished, vi } from 'vitest'
-import { RemoteRuntimeSharedControlConnection } from '../../../../../shared/remote-runtime/control/remote-runtime-shared-control-connection'
+import { RemoteRuntimeSharedControlConnection } from '#shared/remote-runtime/control/remote-runtime-shared-control-connection'
 import {
   PAIRED_DESKTOP_CREATE_MOBILE_OFFER_METHOD,
   PAIRED_DESKTOP_LIST_MOBILE_METHOD,
   PAIRED_DESKTOP_MOBILE_OFFER_RUNTIME_CAPABILITY,
   PAIRED_DESKTOP_REVOKE_MOBILE_METHOD
-} from '../../../../../shared/remote-runtime/pairing/paired-desktop-mobile-offer-contract'
-import {
-  decodePairingOffer,
-  parsePairingCode
-} from '../../../../../shared/remote-runtime/pairing/pairing'
-import { pairedRuntimeConnectionFromOffer } from '../../../../../shared/remote-runtime/pairing/paired-runtime-connection'
+} from '#shared/remote-runtime/pairing/paired-desktop-mobile-offer-contract'
+import { decodePairingOffer, parsePairingCode } from '#shared/remote-runtime/pairing/pairing'
+import { pairedRuntimeConnectionFromOffer } from '#shared/remote-runtime/pairing/paired-runtime-connection'
 import { OrcaRuntimeService } from '../../../orca-runtime'
 import type { RpcRequest } from '../../core'
 import type { RpcDispatchStreamingOptions } from '../../dispatch/dispatcher-stream-options'

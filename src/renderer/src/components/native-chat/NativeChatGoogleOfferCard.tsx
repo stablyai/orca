@@ -21,8 +21,8 @@ import { useGoogleNewApp } from '../bots/google/use-google-new-app'
 import { useGoogleSignIn } from '../bots/google/use-google-sign-in'
 import { useTurnOnBotGoogle } from '../bots/google/use-turn-on-bot-google'
 import { giveBotGoogleAccount, readFreshBot } from '../bots/google/give-bot-google-account'
-import type { Bot } from '../../../../shared/bot-types'
-import { errorMessage } from '../../../../shared/errors/error-message'
+import type { Bot } from '#shared/bot-types'
+import { errorMessage } from '#shared/errors/error-message'
 import {
   NativeChatCardActions,
   NativeChatCardFrame,
@@ -44,7 +44,7 @@ export function NativeChatGoogleOfferCard({
   messageId: string
 }): React.JSX.Element {
   const t = useTranslate()
-  const answering = useNativeChatOffer(bot.id, messageId)
+  const answering = useNativeChatOffer(bot.id, messageId, 'google')
   const chat = useContext(NativeChatBotKickoffContext)
   const setup = useConnectorSetup(bot)
   const turnOnGoogle = useTurnOnBotGoogle()

@@ -1,7 +1,7 @@
 import { join } from 'node:path'
-import { getAppEnvironment } from '../../../../shared/app-lifecycle/app-environment'
-import { makePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
-import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
+import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
+import { makePaneKey } from '#shared/workspace-layout/stable-pane-id'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
 import { HistoryReader } from '../../../daemon/history/restoration/history-reader'
 import { paneHistorySessionId } from '../../../persistence/migrating-orcad-catalog/terminal-history/orcad-terminal-history-installer'
 import { snapshotReadPaths } from '../../../pty/scrollback/terminal-scrollback-snapshots'
@@ -14,7 +14,7 @@ type SessionEditCommit = (
   edit: (session: WorkspaceSessionState) => WorkspaceSessionState | null
 ) => Promise<void>
 
-export type MovedPaneHistoryClaimResult = {
+type MovedPaneHistoryClaimResult = {
   sessionId: string | undefined
   /** Persists installed sibling restore ids so release builds find unstarted split panes from saved state. */
   persistSiblingRestoreBindings: () => Promise<void>
@@ -33,6 +33,8 @@ export async function claimMovedPaneHistorySession(input: {
   commitSessionEdit?: SessionEditCommit
   store?: ClaimStore
   storedSessionId?: string
+  /** Main stopped this terminal to replace it; its host refuses that id for the rest of the run. */
+  wasReplaced?: (ptyId: string) => boolean
 }): Promise<MovedPaneHistoryClaimResult> {
   const historyRoot = join(getAppEnvironment().getPath('userData'), 'terminal-history')
   let resolvedScope: LaunchScope | undefined
@@ -60,7 +62,8 @@ export async function claimMovedPaneHistorySession(input: {
     },
     readRefPaths: (ref) =>
       input.store?.parts.sessions?.getTerminalScrollbackSnapshotReadPaths?.(ref) ??
-      snapshotReadPaths(ref)
+      snapshotReadPaths(ref),
+    wasReplaced: input.wasReplaced
   })
 
   const siblingRestoreBindings = [...installed.entries()]
@@ -110,6 +113,9 @@ export async function claimMovedPaneHistorySession(input: {
       input.worktreeId,
       makePaneKey(input.tab.parentTabId, input.tab.leafId)
     )
+    if (input.wasReplaced?.(sessionId)) {
+      return { sessionId: undefined, persistSiblingRestoreBindings }
+    }
     const probe = await new HistoryReader(historyRoot).probeRestorableHistoryAsync(sessionId)
     if (probe.status !== 'restorable') {
       return { sessionId: undefined, persistSiblingRestoreBindings }

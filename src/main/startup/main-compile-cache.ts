@@ -5,7 +5,7 @@ import module, { createRequire } from 'node:module'
 import { homedir } from 'node:os'
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
 import { crc32 } from 'node:zlib'
-import { ORCA_APP_ID } from '../../shared/remote-runtime/orcad-distribution/local-build-compatibility'
+import { ORCA_APP_ID } from '#shared/remote-runtime/orcad-distribution/local-build-compatibility'
 import { enableLinearRegexpFallback } from './chromium-policy/linear-regexp-fallback'
 import { runAfterFirstWindowShown } from './main-window/first-window-deferral'
 
@@ -172,6 +172,13 @@ export async function generateMainCompileCache(options: {
   for (const name of lazyChunks) {
     loadChunk(join(chunksDir, name))
   }
+  const coreRuntime = entries.find(
+    (name) => name.startsWith('packed-backend-runtime-') && name.endsWith('.js')
+  )
+  if (!coreRuntime) {
+    throw new Error('Missing desktop core runtime chunk')
+  }
+  loadChunk(join(chunksDir, coreRuntime))
   if (typeof api.flushCompileCache !== 'function') {
     throw new Error('node:module.flushCompileCache is unavailable')
   }

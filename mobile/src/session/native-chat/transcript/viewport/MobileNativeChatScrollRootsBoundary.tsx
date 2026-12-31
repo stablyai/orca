@@ -6,7 +6,6 @@ import type { MobileNativeChatScrollRoots } from './mobile-native-chat-scroll-ro
 type Props = {
   children?: React.ReactNode
   roots?: MobileNativeChatScrollRoots
-  runPlacements?: ReadonlyMap<string, string>
   rowKeys: Pick<MobileNativeChatRowKeys, 'scope'>
   /** How rows draw (tools shown, text size); a change regroups every open box. */
   layoutKey?: string
@@ -20,12 +19,7 @@ export class MobileNativeChatScrollRootsBoundary extends Component<Props> {
       previous.rowKeys.scope === this.props.rowKeys.scope &&
       this.props.roots?.hasRoots()
     ) {
-      const moved = new Set(
-        Array.from(previous.runPlacements ?? []).flatMap(([owner, row]) =>
-          this.props.runPlacements?.get(owner) !== row ? [owner] : []
-        )
-      )
-      this.props.roots.capture(moved, previous.layoutKey !== this.props.layoutKey)
+      this.props.roots.capture(previous.layoutKey !== this.props.layoutKey)
     }
     return null
   }

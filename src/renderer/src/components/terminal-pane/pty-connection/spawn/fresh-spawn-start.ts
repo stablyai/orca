@@ -1,13 +1,15 @@
 import { applyTerminalLaunchResult } from '../startup/terminal-launch-result-policy'
 import { armPaneOwnerRetry, isPaneOwnerRefusal } from '../host-ownership/pane-owner-recovery'
-import type { SpawnDeferralReason } from '../../../../../../shared/terminal/pty/admission/spawn-admission-contract'
-import { isRemoteRuntimePtyId } from '../../../../../../shared/remote-runtime/remote-runtime-pty-id'
+import type { SpawnDeferralReason } from '#shared/terminal/pty/admission/spawn-admission-contract'
+import { isRemoteRuntimePtyId } from '#shared/remote-runtime/remote-runtime-pty-id'
 import { useAppStore } from '@/store/index'
 import { hasPtySerializer } from '../../snapshots/pty-buffer-serializer'
 import { writeTerminalOutput } from '@/lib/pane-manager/terminal-output/pane-terminal-output-scheduler'
 
 import { isStartRetryable, settleSpawnThatLeftPaneUnbound } from './unbound-pane-spawn-recovery'
-import { STARTUP_CWD_FALLBACK_NOTICE } from '../../../../../../shared/shell/launch/startup-cwd-fallback'
+import { STARTUP_CWD_FALLBACK_NOTICE } from '#shared/shell/launch/startup-cwd-fallback'
+import { isPlainStartRefusedOffline, startOnceBridgeIsOnline } from './offline-refused-start'
+import { unaskedFreshStartOptions } from './wsl-distro-stopped-hold-pane'
 import { pendingSpawnByPaneKey, pendingSpawnGenerationByPaneKey } from './pending-pane-spawn'
 import { shouldWritePtyOutputForeground } from '../output/foreground-output-visibility'
 import { toProcessExitStartup } from '../startup/process-exit-startup'
@@ -23,8 +25,8 @@ import { findTerminalTabForPane } from '../terminal-tab-id'
 import * as starts from './deferred-spawn-release'
 import { mainRunsPaneStart } from './main-starts-pane'
 import { preSignalPaneSerializer } from './pane-serializer-pre-signal'
-import { isClosedPaneRefusal } from '../../../../../../shared/workspace-layout/closed-pane-spawn-refusal'
-import { errorMessage } from '../../../../../../shared/errors/error-message'
+import { isClosedPaneRefusal } from '#shared/workspace-layout/closed-pane-spawn-refusal'
+import { errorMessage } from '#shared/errors/error-message'
 import * as codexRestart from '@/lib/agent-session/accounts/windows-codex-restart-refusal'
 import { settleKeptCodexRestartPty } from './kept-codex-restart-settle'
 import { retireSleepRecordInMain } from '@/lib/agent-session/resume/sleep-record-retirement'
@@ -68,6 +70,8 @@ export function bindStartFreshSpawn(session: FreshSpawnStartSession): void {
     let ownerRefused = false
     let paneClosed = false
     let retryable = false
+    let refusedOffline: string | null = null
+    const wasOfflineAtStart = useAppStore.getState().wslBridgeOffline
     let claimedReplacedPtyId: string | null = null
     let keptReplacedPtyId: string | null = null
     const activeStartup = coldRestoreOverride ?? effectiveStartup
@@ -79,6 +83,9 @@ export function bindStartFreshSpawn(session: FreshSpawnStartSession): void {
           return
         }
         ownerRefused ||= isPaneOwnerRefusal(message)
+        if (isPlainStartRefusedOffline(session, message, activeStartup)) {
+          refusedOffline = message
+        }
         retryable = isStartRetryable(session, message, activeStartup)
         paneClosed ||= codexRestart.handleWindowsCodexRestartError(
           message,
@@ -301,6 +308,18 @@ export function bindStartFreshSpawn(session: FreshSpawnStartSession): void {
           return
         }
         if (session.transport.getPtyId() || pendingSpawnByPaneKey.has(session.pendingSpawnKey)) {
+          return
+        }
+        if (refusedOffline !== null) {
+          session.settlePaneAttachAttempt?.('failed')
+          const start = () =>
+            session.startFreshSpawn(startupOverride, { ...options, onPassiveWslHold: undefined })
+          startOnceBridgeIsOnline(session, refusedOffline, wasOfflineAtStart, () =>
+            session.startFreshSpawn(startupOverride, {
+              ...options,
+              ...unaskedFreshStartOptions(session, start)
+            })
+          )
           return
         }
         settleSpawnThatLeftPaneUnbound(session, { ownerRefused, paneClosed, retryable }, () => {

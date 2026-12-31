@@ -2,7 +2,7 @@
 import {
   providerDiagnostic,
   withProviderDiagnostic
-} from '../../../shared/agent-session/failures/agent-session-failure'
+} from '#shared/agent-session/failures/agent-session-failure'
 import { stderrIndicatesMissingAppServer } from './codex-app-server-capability-signal'
 import { CodexAppServerUnsupportedError } from './codex-app-server-session'
 import type { ManagedProviderProcess } from '../../provider-process/managed-provider-process'
@@ -13,7 +13,7 @@ import {
 } from '../../provider-process/provider-process-exit-status'
 import { providerStderrDetail } from '../../provider-process/provider-stderr-tail'
 import type { CodexAppServerExit } from './codex-app-server-connection-types'
-import { isWindowsNoMemoryExitCode } from '../../../shared/shell/launch/windows-path-budget'
+import { isWindowsNoMemoryExitCode } from '#shared/shell/launch/windows-path-budget'
 
 const CODEX_STDIN_READ_FAILURE = 'Failed reading stdin:'
 

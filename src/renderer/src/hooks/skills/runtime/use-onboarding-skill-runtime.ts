@@ -1,13 +1,13 @@
 import { useMemo } from 'react'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
-import { nativeChatPreferenceFor } from '../../../../../shared/agent-launch/choices/structured-native-chat-launch-route'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import { nativeChatPreferenceFor } from '#shared/agent-launch/choices/structured-native-chat-launch-route'
 import {
   chatProviderAgents,
   useHostStructuredAgentsVersion
 } from '@/runtime/native-chat/agent-catalogs/chat-provider-agents'
 import { recomputeOn } from '@/lib/recompute-on'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import type { SkillDiscoveryTarget } from '../../../../../shared/skills/discovery/skills'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
+import type { SkillDiscoveryTarget } from '#shared/skills/discovery/skills'
 import { bundledSkillTargetKey } from '@/lib/skills/runtime/bundled-skill-target'
 import { resolveOnboardingSkillScope } from '@/lib/skills/runtime/onboarding-skill-scope'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
@@ -72,7 +72,7 @@ export function useOnboardingSkillRuntime() {
     discoveryTarget,
     discoveryRuntimeTarget: runtimeTarget,
     agent,
-    enabled: !chat || target !== null,
-    setupKey: `${chat ? 'chat' : 'terminal'}:${target ? bundledSkillTargetKey(target) : JSON.stringify(discoveryTarget)}:${agent ?? ''}`
+    enabled: !waitingForChatCatalog,
+    setupKey: `${waitingForChatCatalog ? 'waiting' : chat ? 'chat' : 'terminal'}:${target ? bundledSkillTargetKey(target) : JSON.stringify(discoveryTarget)}:${agent ?? ''}`
   }
 }

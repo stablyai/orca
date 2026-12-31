@@ -1,5 +1,11 @@
 // The skill folders a chat loads beside the agent's own: Orca's visuals skill, then each linked project's.
 
+import {
+  BOT_WORK_CHOICE_DEFAULTS,
+  type BotWorkChoices
+} from '#shared/bots/settings/bot-work-choices'
+import { botCodeWorkTexts } from '#shared/bots/settings/bot-work-choice-texts'
+
 /** One skills folder, in the shapes the agents take it. */
 export type NativeChatSkillRoot = {
   /** Holds <skill>/SKILL.md; Codex and OpenCode take this. */
@@ -20,7 +26,7 @@ export type LinkedProjectSkill = {
 }
 
 /** A project a bot links for skills, as a chat about to start loads it. */
-export type LinkedSkillProject = {
+type LinkedSkillProject = {
   name: string
   repoPath: string
   skills: readonly LinkedProjectSkill[]
@@ -35,9 +41,15 @@ export type LinkedSkills = {
   projects: readonly LinkedSkillProject[]
   /** The session is a worker in the bot's home, which does the work itself. */
   forWorker?: boolean
+  /** Who does the bot's code work. */
+  codeWork: BotWorkChoices['codeWork']
 }
 
-export const NO_LINKED_SKILLS: LinkedSkills = { root: null, projects: [] }
+export const NO_LINKED_SKILLS: LinkedSkills = {
+  root: null,
+  projects: [],
+  codeWork: BOT_WORK_CHOICE_DEFAULTS.codeWork
+}
 
 /** A linked project's skills as a list names them. */
 export type LinkedSkillListing = Pick<LinkedSkillProject, 'name' | 'skills'>
@@ -108,7 +120,11 @@ function skillIndex(projects: readonly LinkedSkillListing[]): string[] {
  *  load (or, `named`, the names of those it did, which a running agent's own list may not show yet);
  *  null without any. */
 export function linkedSkillsSection(
-  { projects, forWorker }: { projects: readonly LinkedSkillListing[]; forWorker?: boolean },
+  {
+    projects,
+    forWorker,
+    codeWork
+  }: Pick<LinkedSkills, 'forWorker' | 'codeWork'> & { projects: readonly LinkedSkillListing[] },
   unloaded: readonly LinkedSkillListing[],
   named = false
 ): string | null {
@@ -119,7 +135,7 @@ export function linkedSkillsSection(
   const index = skillIndex(unloaded)
   const usage = forWorker
     ? 'use them when they fit your task.'
-    : "use them to plan and drive that project's work; code work still goes to a worker in that project, which has them too; name the skill in the spec."
+    : botCodeWorkTexts(codeWork).linkedSkills
   return [
     '## Skills from linked projects',
     '',

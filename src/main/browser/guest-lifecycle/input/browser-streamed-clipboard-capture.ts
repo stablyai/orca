@@ -2,7 +2,7 @@ import type { IpcMainInvokeEvent, WebContents } from 'electron'
 import {
   isAllowedStreamedClipboardFrameUrl,
   readStreamedBrowserClipboardText
-} from '../../../../shared/browser/guest-lifecycle/browser-streamed-clipboard'
+} from '#shared/browser/guest-lifecycle/browser-streamed-clipboard'
 import { isAgentInjectingInput } from '../../cdp/input/agent-input-injection'
 import {
   armStreamedBrowserClipboardFrame,
@@ -12,8 +12,8 @@ import {
 } from './browser-streamed-clipboard-arming'
 
 // Matches Chromium's 5 s transient activation window for async copy handlers and ClipboardItem blobs.
-export const STREAMED_BROWSER_CLIPBOARD_CREDIT_WINDOW_MS = 4_500
-export type BrowserClipboardViewer = { pairedDeviceId: string; write: (text: string) => void }
+const STREAMED_BROWSER_CLIPBOARD_CREDIT_WINDOW_MS = 4_500
+type BrowserClipboardViewer = { pairedDeviceId: string; write: (text: string) => void }
 export type StreamedBrowserClipboardCaptureHandle = {
   result: () => { clipboardText?: string }
   close: (options?: { grantAsyncCredit?: boolean }) => void

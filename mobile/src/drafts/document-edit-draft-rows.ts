@@ -20,6 +20,7 @@ import {
   sameDocumentEditDraft,
   sameWorkspaceDraftScope,
   serializeByKey,
+  shrinkDocumentEditDraft,
   wrapMarkdownDraftBackend,
   type DocumentEditDraft,
   type MarkdownDraftIndexEntry,
@@ -39,8 +40,8 @@ export type {
 type Slot = MarkdownIndexedSlot & {
   // Set by the first save; what the row held before then no longer applies.
   saved: boolean
-  // The row's edits are on offer in an editor, waiting for Restore or Discard.
-  offered: boolean
+  // Edits an editor offers back, waiting for Restore or Discard; the row may hold newer typing meanwhile.
+  offered: DocumentEditDraft | null
   row: DurableDraftRow
 }
 const slots = new Map<string, Slot>()
@@ -70,16 +71,19 @@ function slotFor(key: string, markdown?: MarkdownDraftLocation): Slot {
     const created: Slot = {
       draft: null,
       saved: false,
-      offered: false,
+      offered: null,
       markdown,
       indexTarget: markdown ? { scope: markdown.scope, tabId: markdown.tabId } : undefined,
       indexedMeta: null,
       indexedAt: null,
       indexSeq: 0,
       row: durableDraftRow(key, {
-        // The backend clears a draft past the store's cap, so it is encoded once per write.
+        // The backend shrinks a draft past the store's cap, so one that fits is encoded once per write.
         backend: () =>
-          wrapMarkdownDraftBackend(created, pageDraftRowBackend(key, { clearOverCap: true })),
+          wrapMarkdownDraftBackend(
+            created,
+            pageDraftRowBackend(key, { shrinkOverCap: shrinkDocumentEditDraft })
+          ),
         snapshot: () => created.draft,
         restore: (value) => {
           const parsed = documentEditDraftSchema.safeParse(value)
@@ -123,9 +127,12 @@ export function saveDocumentEditDraft(
   slot.row.save(draft ? 'deferred' : 'immediate')
 }
 
-export function holdDocumentEditDraftOffer(key: string, offered: boolean): void {
+export function holdDocumentEditDraftOffer(key: string, offered: DocumentEditDraft | null): void {
   slotFor(key).offered = offered
 }
+
+export const getDocumentEditDraftOffer = (key: string): DocumentEditDraft | null =>
+  slots.get(key)?.offered ?? null
 
 export const hasActiveDocumentEditDraft = (key: string): boolean =>
   Boolean(slots.get(key)?.offered || slots.get(key)?.draft)
@@ -133,8 +140,8 @@ export const hasActiveDocumentEditDraft = (key: string): boolean =>
 export const getDocumentEditDraftSnapshot = (key: string): DocumentEditDraft | null =>
   slots.get(key)?.draft ?? null
 
-// The user threw the editor's edits away. Edits on offer stay until that offer's own Discard, and an unread row
-// holds nothing from this page.
+// The user threw the editor's edits away. Edits on offer go back in the row until that offer's own Discard, and an
+// unread row holds nothing from this page.
 export function dropDocumentEditDraft(key: string, markdown?: MarkdownDraftLocation): void {
   const slot = slots.get(key)
   if (!slot) {
@@ -144,8 +151,8 @@ export function dropDocumentEditDraft(key: string, markdown?: MarkdownDraftLocat
     slot.markdown = markdown
     slot.indexTarget = { scope: markdown.scope, tabId: markdown.tabId }
   }
-  if (!slot.offered && (slot.row.state() === 'loaded' || slot.saved)) {
-    saveDocumentEditDraft(key, null, markdown)
+  if (slot.row.state() === 'loaded' || slot.saved) {
+    saveDocumentEditDraft(key, slot.offered, markdown)
   }
 }
 
@@ -158,10 +165,12 @@ export function dropMarkdownTabDraft(scope: WorkspaceDraftScope, tabId: string):
   }
 }
 
+type StoredDraftRead = { ok: true; value: unknown } | { ok: false }
+
 async function readStoredDraftValue(
   key: string,
   fallback?: DurableDraftRowBackend
-): Promise<{ ok: true; value: unknown } | { ok: false }> {
+): Promise<StoredDraftRead> {
   const store = readPageDeviceStore()
   if (!store?.available()) {
     return (fallback ?? pageDraftRowBackend(key)).read()
@@ -176,11 +185,31 @@ async function readStoredDraftValue(
   }
 }
 
-/** Only clear the offered version and confirm storage cleared it before removing the orphaned tab. */
+function storedDraftIs(read: StoredDraftRead, draft: DocumentEditDraft | null): boolean {
+  const stored = read.ok ? documentEditDraftSchema.safeParse(read.value).data : undefined
+  return stored !== undefined && draft !== null && sameDocumentEditDraft(stored, draft)
+}
+
+/** The draft left once a document's newest one is discarded: the offer it was typed over, if any. */
+function draftBehind({ draft, offered }: Slot, live?: string): DocumentEditDraft | null {
+  // Discard may beat the first read. The unread row predates the live edits being discarded.
+  if (live !== undefined && draft?.content !== live) {
+    return draft
+  }
+  return offered && draft && !sameDocumentEditDraft(offered, draft)
+    ? offered
+    : (draft?.older ?? null)
+}
+
+/**
+ * Only clear the offered version and confirm storage dropped it before removing the orphaned tab. An older draft
+ * the discarded one was typed over takes its place instead, so `getDocumentEditDraftSnapshot` returns it afterwards.
+ */
 export function discardMarkdownTabDraft(
   scope: WorkspaceDraftScope,
   tabId: string,
-  expected?: Pick<DocumentEditDraft, 'content' | 'baseHash' | 'savedAt'>
+  expected?: Pick<DocumentEditDraft, 'content' | 'baseHash' | 'savedAt'>,
+  live?: string
 ): Promise<boolean> {
   const key = markdownTabDraftKey(scope, tabId)
   return serializeByKey(pendingDiscardsByKey, key, async () => {
@@ -207,7 +236,8 @@ export function discardMarkdownTabDraft(
       await pruneMarkdownDraftIndex(scope, [tabId]).catch(() => false)
       return true
     }
-    const liveSlot = slots.get(key)
+    const needsSlot = current?.data && (current.data.older || live !== undefined)
+    const liveSlot = slots.get(key) ?? (needsSlot ? slotFor(key) : undefined)
     if (!liveSlot) {
       // Clear storage directly without allocating a Slot/Row when the tab was never opened on this page.
       return clearDirectly()
@@ -224,21 +254,19 @@ export function discardMarkdownTabDraft(
       return currentSlot ? false : clearDirectly()
     }
     const prev = { draft: liveSlot.draft, offered: liveSlot.offered, saved: liveSlot.saved }
-    liveSlot.offered = false
-    saveDocumentEditDraft(key, null)
+    const older = draftBehind(liveSlot, live)
+    liveSlot.offered = older
+    saveDocumentEditDraft(key, older)
+    liveSlot.row.save('immediate')
     const tracker = { version: 0 }
     inFlightDiscards.set(key, tracker)
     try {
       await liveSlot.row.load()
       const cleared = await readStoredDraftValue(key, liveSlot.backend ?? backend)
       const superseded = tracker.version !== 0
-      if (!cleared.ok || cleared.value !== null) {
+      if (!cleared.ok || (cleared.value !== null && !storedDraftIs(cleared, older))) {
         if (!superseded) {
-          const parsed = cleared.ok ? documentEditDraftSchema.safeParse(cleared.value) : null
-          const storedMatchesPrev =
-            prev.draft !== null &&
-            parsed?.success === true &&
-            sameDocumentEditDraft(parsed.data, prev.draft)
+          const storedMatchesPrev = storedDraftIs(cleared, prev.draft)
           const activeSlot = slots.get(key)
           if (activeSlot === liveSlot) {
             Object.assign(liveSlot, prev)
@@ -259,11 +287,14 @@ export function discardMarkdownTabDraft(
       }
       if (
         superseded ||
-        liveSlot.draft !== null ||
-        liveSlot.offered ||
-        hasActiveDocumentEditDraft(key)
+        liveSlot.draft !== older ||
+        liveSlot.offered !== older ||
+        slots.get(key) !== liveSlot
       ) {
         return false
+      }
+      if (older) {
+        return true
       }
       await pruneMarkdownDraftIndex(scope, [tabId]).catch(() => false)
       if (tracker.version === 0 && slots.get(key) === liveSlot) {

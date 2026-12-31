@@ -1,6 +1,6 @@
 import { runProcess } from '@orca/process-host'
-import { readNodeFileWithinLimit } from '../../../shared/file-content/node-bounded-file-reader'
-import { InFlightPromiseDedupe } from '../../../shared/concurrency/in-flight-promise-dedupe'
+import { readNodeFileWithinLimit } from '#shared/file-content/node-bounded-file-reader'
+import { InFlightPromiseDedupe } from '#shared/concurrency/in-flight-promise-dedupe'
 import { awaitDaemonValueWithinCallerDeadline } from '../launch/daemon-request-deadline'
 
 function positiveInteger(raw: string): number | null {
@@ -9,7 +9,7 @@ function positiveInteger(raw: string): number | null {
   return /^\d+$/.test(text) && Number.isSafeInteger(value) && value > 0 ? value : null
 }
 
-export function parseLinuxPtyLimit(globalRaw: string, mounts: string): number | null {
+function parseLinuxPtyLimit(globalRaw: string, mounts: string): number | null {
   const global = positiveInteger(globalRaw)
   if (global === null) {
     return null

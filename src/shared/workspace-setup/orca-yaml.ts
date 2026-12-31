@@ -1,7 +1,12 @@
 import type { ORCA_YAML_TOP_LEVEL_KEYS } from './orca-yaml-top-level-keys'
 import { parseDocument } from 'yaml'
 import { isOrcaYamlConversionWithinLimit } from './orca-yaml-merge-expansion'
-import type { OrcaHooks, OrcaVmRecipe, OrcaVmRecipeDiagnostic } from './orca-yaml-hook-types'
+import {
+  SETUP_AGENT_STARTUP_POLICIES,
+  type OrcaHooks,
+  type OrcaVmRecipe,
+  type OrcaVmRecipeDiagnostic
+} from './orca-yaml-hook-types'
 import {
   normalizeDefaultTabs,
   normalizeProjectCommands,
@@ -222,11 +227,9 @@ export function parseOrcaYamlFile(content: string): OrcaHooks | null | undefined
   const initialize = scriptsRecord ? asTrimmedString(scriptsRecord.initialize) : undefined
   const refresh = scriptsRecord ? asTrimmedString(scriptsRecord.refresh) : undefined
   const archive = scriptsRecord ? asTrimmedString(scriptsRecord.archive) : undefined
-  const setupAgentStartupPolicy =
-    record.setupAgentStartupPolicy === 'start-immediately' ||
-    record.setupAgentStartupPolicy === 'wait-for-setup'
-      ? record.setupAgentStartupPolicy
-      : undefined
+  const setupAgentStartupPolicy = SETUP_AGENT_STARTUP_POLICIES.find(
+    (policy) => policy === record.setupAgentStartupPolicy
+  )
   const issueCommand = asTrimmedString(record.issueCommand)
   const defaultTabs = normalizeDefaultTabs(record.defaultTabs)
   const commands = normalizeProjectCommands(record.commands)

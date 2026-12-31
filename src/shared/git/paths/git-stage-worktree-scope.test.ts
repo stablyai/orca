@@ -27,6 +27,25 @@ function write(path: string, text: string): void {
 }
 
 describe('stageGitWorktreeScope with unresolved conflicts', () => {
+  it('stages valid changes when an uninitialized nested repository refuses Stage All', async () => {
+    repo = mkdtempSync(join(tmpdir(), 'orca-stage-scope-'))
+    git(['init', '--quiet', '-b', 'main'])
+    git(['config', 'user.name', 'Orca Test'])
+    git(['config', 'user.email', 'orca@example.test'])
+    write('edited.txt', 'old\n')
+    git(['add', '.'])
+    git(['commit', '--quiet', '-m', 'base'])
+    write('edited.txt', 'new\n')
+    mkdirSync(join(repo, 'nested'))
+    execFileSync('git', ['init', '--quiet'], { cwd: join(repo, 'nested') })
+
+    await expect(
+      stageGitWorktreeScope('all', async (args, stdin) => ({ stdout: git(args, stdin) }))
+    ).rejects.toThrow('does not have a commit checked out')
+
+    expect(git(['diff', '--cached', '--name-only'])).toBe('edited.txt\n')
+  })
+
   it('stages untracked files but none inside a shared link', async () => {
     repo = mkdtempSync(join(tmpdir(), 'orca-stage-scope-'))
     git(['init', '--quiet', '-b', 'main'])

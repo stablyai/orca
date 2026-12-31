@@ -14,9 +14,9 @@ import {
   type PluginSourceTranspiled
 } from '../source-transpilation/plugin-source-transpile-protocol'
 import { parsePluginTranspileFailure } from '../source-transpilation/plugin-source-transpile-failure'
-import { pluginSourceMapPrelude } from '../../../../shared/plugins/frames/plugin-frame-source-map-prelude'
+import { pluginSourceMapPrelude } from '#shared/plugins/frames/plugin-frame-source-map-prelude'
 import { nextRetryDelayMs } from '../../../sqlite/row-cache/row-cache-failure'
-import { PLUGIN_SOURCE_MODULE_MAX_BYTES } from '../../../../shared/plugins/frames/plugin-frame-entry-limits'
+import { PLUGIN_SOURCE_MODULE_MAX_BYTES } from '#shared/plugins/frames/plugin-frame-entry-limits'
 
 const CACHE_MAX_ENTRIES = 512
 const CACHE_MAX_CHARS = 64 * 1024 * 1024
@@ -24,7 +24,7 @@ const CACHE_MAX_CHARS = 64 * 1024 * 1024
 const TRANSIENT_RETRY = { minMs: 1_000, maxMs: 60_000 }
 
 /** A module whose evaluation throws, so the error names the file (and line) in the guest and logs. */
-export function pluginErrorModule(
+function pluginErrorModule(
   relativePath: string,
   message: string,
   at?: { line: number; column: number }

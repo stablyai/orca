@@ -1,11 +1,11 @@
-import type { PRCheckDetail } from '../../../../shared/github/checks/check-types'
-import type { ProviderCheckSummary } from '../../../../shared/github/pull-requests/pull-request-types'
-import type { GitHubRepositoryIdentity as GitHubOwnerRepo } from '../../../../shared/github/repositories/repository-identity'
-import { getRepoExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import type { PRCheckDetail } from '#shared/github/checks/check-types'
+import type { ProviderCheckSummary } from '#shared/github/pull-requests/pull-request-types'
+import type { GitHubRepositoryIdentity as GitHubOwnerRepo } from '#shared/github/repositories/repository-identity'
+import { getRepoExecutionHostId } from '#shared/execution-host/execution-host'
 import {
   reviewRefreshIntervalMs,
   type PRAutoRefreshCadence
-} from '../../../../shared/source-control/hosted-review/review-refresh-policy'
+} from '#shared/source-control/hosted-review/review-refresh-policy'
 import {
   hostedReviewRepoScope,
   scopeGeneration

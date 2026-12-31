@@ -28,7 +28,8 @@ import {
   runMainCompileCacheGenerationPreflight,
   scheduleMacMainCompileCachePrune
 } from './startup/main-compile-cache'
-import { scheduleMainCompileCacheRelease } from './startup/main-compile-cache-release'
+import { runAfterFirstWindowShown } from './startup/main-window/first-window-deferral'
+import { scheduleCompileCacheRelease } from './startup/compile-cache-release'
 import { enableLinearRegexpFallback } from './startup/chromium-policy/linear-regexp-fallback'
 import { ensureWindowsRendererRuntimeFiles } from './startup/windows-startup/windows-renderer-runtime-files'
 import { registerMainProcessIpcHandlers } from './startup/main-process-ipc-bootstrap'
@@ -83,7 +84,7 @@ import {
   setMobilePairingUiOpener
 } from './window/activation/background-window-open'
 import { installFatalSignalListenerGuard } from './crash-reporting/fatal-signal-listener-guard'
-import { installStdioWriteErrorSink } from './startup/process-failure/main-process-error-guards'
+import { installStdioWriteErrorSink } from './crash-reporting/stdio-write-error-sink'
 import { installWorkerThreadDiagnostics } from './worker-threads/worker-thread-diagnostics'
 import { installNativeSha256Digest } from './startup/native-sha256'
 import { installAppImageMountExit } from './startup/quit/appimage-mount-exit'
@@ -199,7 +200,9 @@ const preflightReady =
 if (preflightReady) {
   enableLinearRegexpFallback()
   scheduleMacMainCompileCachePrune()
-  scheduleMainCompileCacheRelease()
+  scheduleCompileCacheRelease({
+    afterStartup: (schedule) => runAfterFirstWindowShown(schedule, 30_000)
+  })
   void leaseAppImageGenerationForCurrentProcess()
   // Worker-row writers and exit proofs read the boot id synchronously; read it before they run.
   void import('./system/system-boot').then(({ readSystemBootId }) => readSystemBootId())

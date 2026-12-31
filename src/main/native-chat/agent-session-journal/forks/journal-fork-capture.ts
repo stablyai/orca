@@ -2,10 +2,11 @@ import type Database from '../../../sqlite/sync-database'
 import {
   agentJournalItemKey,
   parseAgentJournalItemKey
-} from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
-import { readAgentJournalTurn } from '../../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
+} from '#shared/agent-session/journal/agent-session-journal-item-key'
+import { readAgentJournalTurn } from '#shared/agent-session/lifecycle/records/agent-session-turn-record'
 import {
   forkDependencies,
+  mapBodyLinks,
   omitForkPresentation
 } from '../../agent-session-wire/acquisition/structured-agent-session-fork-snapshot'
 import {
@@ -13,6 +14,7 @@ import {
   readJournalDomainStopStates,
   type JournalDomainItemTarget
 } from '../items/journal-domain-item-display'
+import { journalCanonicalItemId } from '../history/journal-sql-item-reads'
 import type { JournalForkPreparationInput } from './journal-fork-preparation'
 import { journalForkRowBytes } from './journal-fork-workspace'
 import { AGENT_SESSION_ITEM_WIRE_VERSION } from '../../agent-session-wire/publication/history/agent-session-item-presentation-contract'
@@ -22,6 +24,7 @@ import { JOURNAL_COMPRESSED_WIRE_VERSION } from '../items/journal-domain-item-wi
 export class JournalForkCapture {
   private after = 0
   private edges?: Generator<readonly [string, string]>
+  private keptName?: (id: string) => string
 
   constructor(
     private readonly db: Database.Database,
@@ -76,10 +79,55 @@ export class JournalForkCapture {
           .map((candidate) => String(candidate.item_id))
         states = readJournalDomainStopStates(this.db, this.target, ids)
       }
-      const { item, payload } = readJournalDomainDisplayedRow(this.db, this.target, row, states)
+      const { item, payload: original } = readJournalDomainDisplayedRow(
+        this.db,
+        this.target,
+        row,
+        states
+      )
       const identity = parseAgentJournalItemKey(String(row.provider_key))
       if (!identity || item.itemId !== row.item_id) {
         throw new Error('agent_session_fork:missing-identity')
+      }
+      const move = this.input.source.capability === 'move'
+      let payload = original
+      if (move) {
+        const body = item.body
+        if (body.kind === 'status' && body.forkedFrom) {
+          this.after = Number(row.rank)
+          account(journalForkRowBytes(original))
+          if (!budget()) {
+            return false
+          }
+          continue
+        }
+        const goal = body.kind === 'status' && body.threadGoal
+        if (goal && goal.state === 'set' && goal.goal.status === 'active') {
+          goal.goal.status = 'paused'
+          payload = JSON.stringify(item)
+        } else if (omitForkPresentation(body) && !goal) {
+          throw new Error('chat_move_busy')
+        }
+        // Aliases stay behind, so a link takes the name of a row that comes along, or stays as it is.
+        let renamed = false
+        const header = this.db.prepare('SELECT 1 FROM temp.fork_headers WHERE item_id=?')
+        const link = (id: string) => {
+          this.keptName ??= journalCanonicalItemId(this.db, prefix)
+          const name = this.keptName(id)
+          const kept = name === id || header.get(name) ? name : id
+          renamed ||= kept !== id
+          return kept
+        }
+        const linked = {
+          ...item,
+          body: mapBodyLinks(body, link),
+          ...(item.turnScope?.kind === 'turn'
+            ? { turnScope: { ...item.turnScope, turnItemId: link(item.turnScope.turnItemId) } }
+            : {})
+        }
+        if (renamed) {
+          payload = JSON.stringify(linked)
+        }
       }
       const mapped = agentJournalItemKey(
         identity.provider === 'codex' &&
@@ -97,8 +145,8 @@ export class JournalForkCapture {
           `INSERT INTO temp.fork_bodies(rank,item_id,payload,mapped,body_bytes,lifecycle,turn_scope_id) VALUES(?,?,?,?,?,?,?)`
         )
         .run(row.rank, item.itemId, payload, mapped, bodyBytes, lifecycle, turnScope)
-      this.edges = forkDependencies(item)
-      if (omitForkPresentation(item.body)) {
+      this.edges = move ? undefined : forkDependencies(item)
+      if (!move && omitForkPresentation(item.body)) {
         this.db.prepare('INSERT OR IGNORE INTO temp.fork_omitted(id) VALUES(?)').run(item.itemId)
       }
       this.after = Number(row.rank)

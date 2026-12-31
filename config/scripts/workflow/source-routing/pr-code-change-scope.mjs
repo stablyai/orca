@@ -27,7 +27,6 @@ export const PR_CHECK_JOBS = [
   'typecheck',
   'xterm_build',
   'test',
-  'orcad_browser',
   'mobile_web_app',
   'cross-version-wire',
   'managed_hook_node18',
@@ -53,13 +52,6 @@ const GLOBAL_FORCE_PREFIXES = [
 ]
 
 const GLOBAL_FORCE_FILES = new Set(['package.json', 'pnpm-lock.yaml'])
-
-const ORCAD_BROWSER_PREFIXES = [
-  'src/main/orcad/browser-providers/chromium/external-chromium-',
-  'src/main/orcad/browser-providers/orcad-browser-provider',
-  'src/main/orcad/browser-providers/orcad-agent-browser-binary',
-  'src/main/orcad/browser-providers/electron/electron-serve-browser-process'
-]
 
 // Include page build/verification/manifest/packaging, entry/routes/imported mobile sources and render-check shell policy.
 // Dependency visibility also matters; package.json/lockfile already force all jobs.
@@ -110,6 +102,8 @@ const MOBILE_WEB_APP_PREFIXES = [
   'mobile/modules/orca-mobile-web-shell/',
   // Chat visuals on both mobile surfaces share these CSP, shell and image-loading modules.
   'src/shared/native-chat/visuals/',
+  // The page build reads these tables by path.
+  'src/shared/agent-usage/status-copy/rate-limit-user-facing-error-catalog',
   // The web shell's session ids.
   'src/shared/text/base64-url.ts'
 ]
@@ -162,14 +156,11 @@ const CROSS_VERSION_WIRE_PREFIXES = [
   'src/shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle.ts',
   'src/shared/agent-session/lifecycle/resume/agent-session-resume-marker.ts',
   'src/shared/agent-session/failures/agent-session-wire-refusals.ts',
-  'src/shared/agent-session-mutation-envelope',
   // Mutation fingerprints hash this text.
   'src/shared/json/canonical-json.ts',
   // Cover client sends to release hosts and fingerprints re-derived by host ledger/journal.
   'src/shared/agent-session/lifecycle/operations/structured-agent-session-mutation.ts',
   'src/shared/agent-session/requests/structured-agent-session-send-mutation.ts',
-  'src/shared/agent-session-record',
-  'src/shared/agent-session-provider-handle',
   'src/shared/agent-session/journal/',
   'src/main/ai-vault/structured-sessions/structured-session-ownership.ts',
   'src/main/native-chat/agent-session-journal/',
@@ -184,8 +175,7 @@ const CROSS_VERSION_WIRE_PREFIXES = [
   'src/main/claude/model-catalog/claude-model-catalog-probe.ts',
   'src/main/runtime/agent-session/records/agent-session-journal-chat-reads',
   'src/main/runtime/agent-session/records/agent-session-record-',
-  'src/main/runtime/agent-session/records/agent-session-recovery-capsule',
-  'src/shared/agent-session-resume-marker',
+  'src/main/runtime/agent-session/records/recovery/agent-session-recovery-capsule',
   'src/main/runtime/rpc/dispatcher',
   // Run on every request the suites dispatch, whatever its method.
   'src/main/runtime/rpc/core.ts',
@@ -206,7 +196,6 @@ const CROSS_VERSION_WIRE_PREFIXES = [
   'src/shared/rpc-contract/structured-agent-session/structured-agent-session-rename-params.ts',
   'src/shared/rpc-contract/structured-agent-session/structured-agent-session-queued-edit-params.ts',
   'src/main/runtime/rpc/methods/terminal/',
-  'src/main/runtime/runtime-worktree-agent-',
   'src/main/runtime/workspaces/process-listing/runtime-worktree-agent-',
   'src/main/runtime/workspaces/startup/runtime-worktree-agent-startup',
   'src/main/runtime/workspaces/process-listing/runtime-worktree-pty-agent-sources',
@@ -218,7 +207,6 @@ const CROSS_VERSION_WIRE_PREFIXES = [
   'src/shared/agent-status/lifecycle/agent-turn-outcome',
   'src/shared/agent-status/contracts/agent-status-types',
   'src/shared/agent-status/lifecycle/agent-lead-status-fold',
-  'src/shared/agent-session-turn-record',
   'src/shared/agent-session/view/structured-agent-session-agent-status',
   'src/shared/agent-session/view/structured-agent-session-projection',
   'src/shared/workspace-session/workspace-session-sleeping-agents',
@@ -451,11 +439,6 @@ export function classifyPrJobs(
   jobs.package_windows = jobs.package_windows || mobileWebBuilder
   return {
     should_run: shouldRun,
-    // Relay contracts exercise host/cloud code; any input outside the renderer keeps them.
-    relay_integration:
-      shouldRun &&
-      (forceAll ||
-        changedFiles.some((file) => !file.startsWith('src/renderer/') && !isDocsOnlyPath(file))),
     native_cache_changed: shouldRun && (emptyDiff || changedFiles.some(isNativeCacheInputPath)),
     main_bundle: mainBundle,
     mobile_web_builder: mobileWebBuilder,
@@ -469,8 +452,6 @@ function jobDetector(job) {
   switch (job) {
     case 'xterm_build':
       return (files) => files.some((file) => file.startsWith('src/packages/xterm/'))
-    case 'orcad_browser':
-      return (files) => files.some((file) => matchesPrefix(file, ORCAD_BROWSER_PREFIXES))
     // Handle inside map too: default detector otherwise runs this job on every desktop-relevant PR.
     case 'mobile_web_app':
       return changesMobileWebApp

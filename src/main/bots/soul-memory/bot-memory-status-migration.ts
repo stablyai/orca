@@ -1,14 +1,14 @@
 // The move of status lines (PR numbers, review rounds, worker and message ids, SHAs, "pending") out
 // of MEMORY.md into the month's journal file, word for word and without a model. It rides in a
 // Tidy-up's one History row, so Undo puts every line back.
-import { botMemoryLineKey } from '../../../shared/bot-memory-lines'
-import { redactSecretLike } from '../../../shared/crash-reporting/crash-report-redaction'
-import { botMemoryLineKind, isOwnerRuleLine } from '../../../shared/bot-memory-line-kinds'
+import { botMemoryLineKey } from '#shared/bot-memory-lines'
+import { redactSecretLike } from '#shared/crash-reporting/crash-report-redaction'
+import { botMemoryLineKind, isOwnerRuleLine } from '#shared/bot-memory-line-kinds'
 import type { TidyUpPlan } from './bot-memory-tidy-up-draft'
 import { lineGroups, memorySnapshot } from './bot-memory-ops'
 
 /** Lines one run moves, oldest first; the rest wait for the next run. */
-export const STATUS_MIGRATION_MAX_LINES = 1_000
+const STATUS_MIGRATION_MAX_LINES = 1_000
 
 const STATUS_MARKERS = [
   /(?:(?<![\w/])#|\/pull\/)\d{2,6}\b|\bPR\s*#?\d{2,6}\b/i,
@@ -21,18 +21,18 @@ const STATUS_MARKERS = [
   /\b(?:merged|CI green|CI red|head)\b/i
 ]
 
-export function statusMarkerCount(text: string): number {
+function statusMarkerCount(text: string): number {
   return STATUS_MARKERS.filter((marker) => marker.test(text)).length
 }
 
 /** Status, by two or more different markers; never a typed line or an owner rule. */
-export function isStatusLine(text: string): boolean {
+function isStatusLine(text: string): boolean {
   return (
     statusMarkerCount(text) >= 2 && botMemoryLineKind(text).kind === null && !isOwnerRuleLine(text)
   )
 }
 
-export function journalTopic(today: string): string {
+function journalTopic(today: string): string {
   return `journal/${today.slice(0, 7)}`
 }
 

@@ -1,14 +1,14 @@
 import { realpathSync } from 'node:fs'
 import { join } from 'node:path'
 import { parse, type ParseError } from 'jsonc-parser'
-import { isDefinitiveAbsence } from '../../shared/errors/definitive-filesystem-absence'
-import { editJsoncPath } from '../../shared/json/jsonc-edit'
-import { splitByteOrderMark } from '../../shared/text/byte-order-mark'
+import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
+import { editJsoncPath } from '#shared/json/jsonc-edit'
+import { splitByteOrderMark } from '#shared/text/byte-order-mark'
 import { writeHooksJson } from '../agent-hooks/installation/configuration/hooks-json-write'
 import { readObservedFileSync } from '../filesystem/file-content-observation'
 import { withTrustDirectory } from '../qoder/workspace-trust'
 import { qwenTrustConfigDir } from './qwen-config-dir'
-import { isPlainRecord } from '../../shared/validation/plain-record'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 /** text is null when the file does not exist. */
 type JsoncObjectFile = { text: string | null; config: Record<string, unknown> }

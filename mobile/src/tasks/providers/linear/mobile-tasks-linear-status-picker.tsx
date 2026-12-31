@@ -1,17 +1,23 @@
 import type { ConnectionPresentationModel } from '../../screen-state/use-mobile-tasks-connection-presentation'
-import { BottomDrawer } from '../../../components/bottom-drawer/BottomDrawer'
-import { View, Text, ActivityIndicator } from 'react-native'
+import { SheetHeader } from '../../../components/nav-bar/SheetHeader'
+import { KeyedBottomDrawer } from '../../../components/bottom-drawer/keyed-bottom-drawer'
+import { View, Text } from 'react-native'
 import { ListGroup, ListRow } from '../../../components/list/ListGroup'
 import { TASK_SECONDARY_DRAWER_Z_INDEX } from '../../task-list/mobile-tasks-options'
+import type { TaskItem } from '../../mobile-tasks-project-workspace-types'
+import { WaitSpinner } from '../../../components/feedback/WaitSpinner'
+
+const issueKey = (item: Extract<TaskItem, { provider: 'linear' }>) => item.key
 
 export function renderMobileTasksLinearStatusPicker(model: ConnectionPresentationModel) {
   const {
+    actionItem,
     colors,
+    items,
     linearStates,
     linearStatesError,
     linearStatesLoading,
     linearStatusPickerItem,
-    mutatingStatus,
     setLinearStatus,
     setLinearStatusPickerItem,
     styles,
@@ -19,66 +25,61 @@ export function renderMobileTasksLinearStatusPicker(model: ConnectionPresentatio
     taskUiReady
   } = model
   return (
-    <BottomDrawer
-      visible={taskUiReady && linearStatusPickerItem !== null}
+    <KeyedBottomDrawer
+      sheet={taskUiReady ? linearStatusPickerItem : null}
+      sheetKey={issueKey}
       onClose={() => setLinearStatusPickerItem(null)}
       zIndex={TASK_SECONDARY_DRAWER_Z_INDEX}
     >
-      <View style={styles.sheetHeader}>
-        <Text style={styles.sheetTitle}>
-          {t('tasks.filterPickers.changeStatus', 'Change Status')}
-        </Text>
-        <Text style={styles.sheetSubtitle}>
-          {linearStatusPickerItem?.source.identifier ??
-            t('tasks.filterPickers.linearIssue', 'Linear issue')}
-        </Text>
-      </View>
-      <ListGroup>
-        {linearStatesLoading ? (
-          <View style={styles.detailLoadingInline}>
-            <ActivityIndicator size="small" color={colors.textSecondary} />
-            <Text style={styles.detailMuted}>
-              {t('tasks.filterPickers.loadingStates', 'Loading states...')}
-            </Text>
-          </View>
-        ) : linearStatesError ? (
-          <Text style={[styles.emptyInlineText, styles.errorText]}>{linearStatesError}</Text>
-        ) : linearStates.length === 0 ? (
-          <Text style={styles.emptyInlineText}>
-            {t('tasks.filterPickers.noStates', 'No states available')}
-          </Text>
-        ) : (
-          linearStates.map((state) => (
-            <ListRow
-              key={state.id}
-              title={state.name}
-              subtitle={state.type}
-              accessibilityLabel={state.name}
-              leading={
-                <View
-                  style={[
-                    styles.pickerRepoDot,
-                    { backgroundColor: state.color || colors.textMuted }
-                  ]}
-                />
-              }
-              selected={
-                state.name === linearStatusPickerItem?.source.state.name &&
-                state.type === linearStatusPickerItem?.source.state.type
-              }
-              disabled={mutatingStatus}
-              onPress={() => {
-                if (!linearStatusPickerItem) {
-                  return
-                }
-                void setLinearStatus(linearStatusPickerItem, state, {
-                  closeDetail: false
-                }).then(() => setLinearStatusPickerItem(null))
-              }}
+      {(item) => {
+        // The issue as it is now, so the tick moves while the sheet leaves.
+        const live = [actionItem, ...items].find((candidate) => candidate?.key === item.key)
+        const shown = live?.provider === 'linear' ? live : item
+        return (
+          <>
+            <SheetHeader
+              title={t('tasks.filterPickers.changeStatus', 'Change Status')}
+              onClose={() => setLinearStatusPickerItem(null)}
             />
-          ))
-        )}
-      </ListGroup>
-    </BottomDrawer>
+            <Text style={styles.sheetNote}>{item.source.identifier}</Text>
+            <ListGroup>
+              {linearStatesLoading ? (
+                <WaitSpinner style={styles.detailLoadingInline}>
+                  <Text style={styles.detailMuted}>
+                    {t('tasks.filterPickers.loadingStates', 'Loading states...')}
+                  </Text>
+                </WaitSpinner>
+              ) : linearStatesError ? (
+                <Text style={[styles.emptyInlineText, styles.errorText]}>{linearStatesError}</Text>
+              ) : linearStates.length === 0 ? (
+                <Text style={styles.emptyInlineText}>
+                  {t('tasks.filterPickers.noStates', 'No states available')}
+                </Text>
+              ) : (
+                linearStates.map((state) => (
+                  <ListRow
+                    key={state.id}
+                    title={state.name}
+                    leading={
+                      <View
+                        style={[
+                          styles.pickerRepoDot,
+                          { backgroundColor: state.color || colors.textMuted }
+                        ]}
+                      />
+                    }
+                    selected={state.name === shown.status}
+                    onPress={() => {
+                      void setLinearStatus(shown, state)
+                      setLinearStatusPickerItem(null)
+                    }}
+                  />
+                ))
+              )}
+            </ListGroup>
+          </>
+        )
+      }}
+    </KeyedBottomDrawer>
   )
 }

@@ -1,12 +1,12 @@
 // A desktop paired over Relay only, through the real Relay path with a stand-in cell: what happens
 // to its credentials when a link drops mid-install, the cell refuses them, or the host revokes it.
-import '../../../../shared/remote-runtime/host-store/environment-store-worker-test-fixture'
+import '#shared/remote-runtime/host-store/environment-store-worker-test-fixture'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { encodePairingOffer } from '../../../../shared/remote-runtime/pairing/pairing'
-import { addEnvironmentFromPairingCode } from '../../../../shared/remote-runtime/host-store/runtime-environment-store'
+import { encodePairingOffer } from '#shared/remote-runtime/pairing/pairing'
+import { addEnvironmentFromPairingCode } from '#shared/remote-runtime/host-store/runtime-environment-store'
 import { handleManagedSharedControlRefusal } from '../../environments/pairing/runtime-environment-managed-pairing-refusal'
 import { getRuntimeEnvironmentStatusSnapshot } from '../../environments/connections/runtime-environment-request-connections'
 import {

@@ -1,16 +1,14 @@
 import { resolve } from 'node:path'
-import { parseWslUncPath } from '../../../../shared/file-access/wsl-paths'
-import {
-  buildConfiguredProxyEnv,
-  type NetworkProxySettings
-} from '../../../../shared/network/network-proxy'
-import type { ProviderRateLimits } from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
+import { parseWslUncPath } from '#shared/file-access/wsl-paths'
+import { buildConfiguredProxyEnv, type NetworkProxySettings } from '#shared/network/network-proxy'
+import type { ProviderRateLimits } from '#shared/agent-usage/rate-limits/rate-limit-types'
 import { resolveConfiguredOrSystemProxyEnv } from '../../../network/system-proxy-child-env'
 import { invalidateSystemProxyLookupCache } from '../../../network/system-proxy-lookup-cache'
 import {
   isProxyAuthenticationError,
   shouldRetrySystemProxyConnectionFailure
 } from '../../../network/system-proxy-pac-rules'
+import type { CodexAuthPresence } from './codex-auth-presence'
 import { getCodexHomePath } from './codex-backend-auth'
 import { abortedCodexRateLimitResult } from './codex-rate-limit-fetch-result'
 
@@ -222,7 +220,7 @@ export async function runCodexProbeWithProxyPlan(
 }
 
 export function codexAuthPresenceFailureMessage(
-  presence: 'absent' | 'timeout' | 'unavailable'
+  presence: Exclude<CodexAuthPresence, 'present'>
 ): string {
   if (presence === 'absent') {
     return 'Codex not signed in'

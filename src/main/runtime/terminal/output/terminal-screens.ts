@@ -96,29 +96,38 @@ export class TerminalScreens {
   }
 
   private async loadVisible(ptyId: string): Promise<RuntimeVisibleTerminalState | null> {
-    if (!this.host.prefersProvider(ptyId)) {
-      return this.readModelVisible(ptyId)
+    const generation = this.host.getLifecycleGeneration(ptyId)
+    const state = this.host.getModel(ptyId)
+    const provider = this.host.prefersProvider(ptyId)
+    if (provider) {
+      const cached = this.currentProviderFrame(ptyId)
+      if (cached) {
+        return cached
+      }
+      const trackedMode = this.host.getTrackedMode(ptyId)
+      if (!trackedMode || trackedMode.isAlternateScreen || state?.emulator.hasWriteGap) {
+        return this.captureProviderFrame(ptyId)
+      }
     }
 
-    const generation = this.host.getLifecycleGeneration(ptyId)
     const outputSequence = this.host.getOutputSequence(ptyId)
-    const cached = this.currentProviderFrame(ptyId)
-    if (cached) {
-      return cached
+    const headlessState = await this.readModelVisible(ptyId)
+    if (
+      this.host.getLifecycleGeneration(ptyId) !== generation ||
+      this.host.getModel(ptyId) !== state
+    ) {
+      return null
     }
-    const trackedMode = this.host.getTrackedMode(ptyId)
-    if (trackedMode && !trackedMode.isAlternateScreen) {
-      const headlessState = await this.readModelVisible(ptyId)
+    // A queued write may have failed while the reader was waiting for it.
+    if (state?.emulator.hasWriteGap) {
+      return this.captureProviderFrame(ptyId)
+    }
+    if (!provider) {
       return headlessState
-        ? { ...headlessState, isAlternateScreen: false }
-        : {
-            lines: [],
-            isAlternateScreen: false,
-            sequence: outputSequence,
-            generation
-          }
     }
-    return this.captureProviderFrame(ptyId)
+    return headlessState
+      ? { ...headlessState, isAlternateScreen: false }
+      : { lines: [], isAlternateScreen: false, sequence: outputSequence, generation }
   }
 
   /** The provider's last frame while no later output or mode switch has outdated it. */
@@ -194,12 +203,13 @@ export class TerminalScreens {
 
   async readModelVisible(ptyId: string): Promise<RuntimeVisibleTerminalState | null> {
     const state = this.host.getModel(ptyId)
-    if (!state) {
+    if (!state || state.emulator.hasWriteGap) {
       return null
     }
     const generation = this.host.getLifecycleGeneration(ptyId)
     await state.writeChain
     if (
+      state.emulator.hasWriteGap ||
       this.host.getModel(ptyId) !== state ||
       this.host.getLifecycleGeneration(ptyId) !== generation
     ) {
@@ -231,12 +241,20 @@ export class TerminalScreens {
       : null
   }
 
-  /** Synchronous visible grid of the live emulator, for tui-idle body evidence. Null when the
-   *  model is not the whole screen: a provider-restored partial suffix or a pending hydration. */
+  /** Synchronous visible grid of the live emulator, for tui-idle body evidence; of a split screen, the
+   *  pane that takes typed text. Null when the model is not the whole screen: a provider-restored
+   *  partial suffix or a pending hydration. */
   readLines(ptyId: string | null | undefined): string[] | null {
     const state = this.wholeModel(ptyId)
+    if (!state) {
+      return null
+    }
+    const pane = state.emulator.isAlternateScreen ? state.emulator.getCursorLineContext() : null
+    if (pane?.paneColumns && !pane.cursorHidden) {
+      return [...pane.rows, ...pane.rowsBelow].filter((row) => row.trim())
+    }
     // Why unawaited writeChain: callers are synchronous; a grid one chunk behind is re-read next poll.
-    return state ? projectTerminalVisibleLines(state.emulator).lines : null
+    return projectTerminalVisibleLines(state.emulator).lines
   }
 
   /** Logical (soft-wraps joined) tail lines of the live emulator, for width-invariant screen checks. */
