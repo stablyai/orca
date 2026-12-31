@@ -100,30 +100,17 @@ function antigravityDriftNotes(state: AntigravityAccountState | null): {
   return { launchesUse, changed }
 }
 
-/** agy's login when no saved account holds it, or that agy has none. */
-function AntigravityUnlistedAccount({
-  state,
-  ...usage
-}: React.ComponentProps<typeof UnlistedAccountUsage> & {
-  state: AntigravityAccountState | null
-}): React.JSX.Element {
-  const t = useTranslate()
-  const { limits } = usage
-  // Without a login there is no account to name, and refreshing can't bring its usage.
-  const signedOut =
+/** agy has no login: there is no account to name, and refreshing can't bring its usage. */
+function isAgySignedOut(
+  state: AntigravityAccountState | null,
+  limits: ProviderRateLimits
+): boolean {
+  return (
     state?.currentAccount === null &&
     !state.agyAdcAuth &&
     !limits.usageMetadata?.chatBilledMethod &&
     !limits.usageMetadata?.unverifiableOwner &&
     !hasUsageData(limits)
-  return signedOut ? (
-    <AccountSwitchRowItem
-      label={t('accounts.antigravity.notSignedIn', 'Not signed in')}
-      active={false}
-      onSelect={(event) => event.preventDefault()}
-    />
-  ) : (
-    <UnlistedAccountUsage {...usage} />
   )
 }
 
@@ -406,9 +393,8 @@ function AntigravitySwitcherForOwner({
       <AccountSwitchSection
         readings={[antigravity, ...rows.map((row) => (row === liveRow ? null : row.cachedUsage))]}
         unlisted={
-          liveRow ? null : (
-            <AntigravityUnlistedAccount
-              state={state}
+          liveRow || (rows.length > 0 && isAgySignedOut(state, antigravity)) ? null : (
+            <UnlistedAccountUsage
               limits={antigravity}
               label={unlistedLabel}
               active={!rows.some((row) => row.active)}
