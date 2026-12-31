@@ -273,8 +273,8 @@ export async function resolveGitHubPrStartPoint(
         return reviewStartPointFailure('github.headShaEmpty', { number: args.prNumber })
       }
 
-      const isSettled = state === 'merged' || state === 'closed'
-      if (isSettled && prHeadSha && prHeadSha !== headSha) {
+      // A closed PR's branch was more likely rebased than its name reused.
+      if (state === 'merged' && prHeadSha && prHeadSha !== headSha) {
         const prHead = await fetchHeadMissingFromBranch(args, remote, prHeadSha, headSha)
         if (prHead) {
           // The branch holds other work by now, so the workspace gets its own.

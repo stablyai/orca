@@ -103,30 +103,29 @@ const onBranch = (sha: string) => ({
   pushTarget: { remoteName: 'origin', branchName: 'feature' }
 })
 
-it.each(['merged', 'closed'])(
-  'starts a %s PR at its own commits, off a branch that reused its name',
-  async (state) => {
-    const { prHead, reuseBranchName, start } = await serverWithPullRequest()
-    const unrelated = reuseBranchName()
+it('starts a merged PR at its own commits, off a branch that reused its name', async () => {
+  const state = 'merged'
+  const { prHead, reuseBranchName, start } = await serverWithPullRequest()
+  const unrelated = reuseBranchName()
 
-    // A branch name or push target here would publish onto the unrelated branch.
-    expect(await start({ state, headSha: prHead })).toEqual({
-      baseBranch: prHead,
-      headSha: prHead,
-      compareBaseRef: 'refs/remotes/origin/trunk'
-    })
-    // A number-only request takes the state and head from the host's own lookup.
-    hostLookup.headSha = prHead
-    expect(await start({ headRefName: '' })).toEqual({
-      baseBranch: prHead,
-      headSha: prHead,
-      compareBaseRef: 'refs/remotes/origin/trunk'
-    })
-    expect(await start({ state })).toEqual(onBranch(unrelated))
-    expect(await start({ headSha: prHead })).toEqual(onBranch(unrelated))
-    expect(await start({ state: 'open', headSha: prHead })).toEqual(onBranch(unrelated))
-  }
-)
+  // A branch name or push target here would publish onto the unrelated branch.
+  expect(await start({ state, headSha: prHead })).toEqual({
+    baseBranch: prHead,
+    headSha: prHead,
+    compareBaseRef: 'refs/remotes/origin/trunk'
+  })
+  // A number-only request takes the state and head from the host's own lookup.
+  hostLookup.headSha = prHead
+  expect(await start({ headRefName: '' })).toEqual({
+    baseBranch: prHead,
+    headSha: prHead,
+    compareBaseRef: 'refs/remotes/origin/trunk'
+  })
+  expect(await start({ state })).toEqual(onBranch(unrelated))
+  expect(await start({ headSha: prHead })).toEqual(onBranch(unrelated))
+  expect(await start({ state: 'open', headSha: prHead })).toEqual(onBranch(unrelated))
+  expect(await start({ state: 'closed', headSha: prHead })).toEqual(onBranch(unrelated))
+})
 
 it("never starts at another repository's PR of the same number", async () => {
   const { server, prHead, commit, setPullHead, reuseBranchName, start } =
@@ -143,7 +142,7 @@ it("never starts at another repository's PR of the same number", async () => {
 it('follows the branch when the PR head cannot be fetched, even with an earlier copy', async () => {
   const { prHead, reuseBranchName, start } = await serverWithPullRequest()
   const unrelated = reuseBranchName()
-  const seen = { state: 'closed', headSha: prHead }
+  const seen = { state: 'merged', headSha: prHead }
   expect(await start(seen)).toMatchObject({ baseBranch: prHead })
 
   expect(await start(seen, true)).toEqual(onBranch(unrelated))
