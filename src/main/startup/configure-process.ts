@@ -172,7 +172,8 @@ export function patchPackagedProcessPath(): void {
         join(home, '.opencode/bin'),
         join(home, '.vite-plus/bin'),
         join(home, '.grok/bin'),
-        join(home, '.minimax-code/bin')
+        join(home, '.minimax-code/bin'),
+        join(home, '.kimi-code/bin')
       )
     }
 

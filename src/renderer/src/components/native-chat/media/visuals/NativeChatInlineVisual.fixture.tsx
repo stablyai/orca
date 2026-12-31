@@ -2,7 +2,7 @@ import { defineFixture } from '../../../../component-fixtures/component-fixture'
 import { nativeChatAppearanceStyle } from '../../appearance/native-chat-appearance-style'
 import { NativeChatInlineVisual } from './NativeChatInlineVisual'
 
-// Leave the page unpadded so the card's own inset is visible.
+// Leave the page unpadded so its edges show against the reply text.
 const SAMPLE_HTML = `<!doctype html>
 <html><body style="margin:0;background:var(--background);color:var(--foreground)">
 <h3 style="margin:0 0 12px;font-size:14px">Sample weekly signups</h3>
@@ -55,11 +55,13 @@ export const ready = defineFixture({
       className="native-chat-appearance bg-chat-canvas p-4"
       style={nativeChatAppearanceStyle({})}
     >
+      <p className="text-sm text-chat-foreground">Signups grew again this week.</p>
       <NativeChatInlineVisual
         owner={{ target: { kind: 'local' }, sessionId: 'fixture-session', worktreeId: 'wt-1' }}
         file="sample-signups.html"
         title="Sample weekly signups"
       />
+      <p className="text-sm text-chat-foreground">Team plans grew the fastest.</p>
     </div>
   )
 })

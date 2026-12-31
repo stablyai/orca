@@ -23,7 +23,7 @@ const permissionModeValue = singleLine(128)
   .transform((value) => value.trim())
   .refine((value) => value.length > 0, 'must not be empty')
 
-export const customAcpAgentPermissionModesSchema = lazyZodSchema(() =>
+const customAcpAgentPermissionModesSchema = lazyZodSchema(() =>
   z
     .object({
       ask: permissionModeValue,
@@ -41,7 +41,7 @@ const httpsUrl = () => z.string().refine(isValidCustomAcpHttpsUrl, 'must be an h
 const iconUrl = () =>
   z.string().refine(isValidCustomAcpIconUrl, 'must be an https URL or SVG data URL')
 
-export const customAcpAgentRegistrySchema = lazyZodSchema(() =>
+const customAcpAgentRegistrySchema = lazyZodSchema(() =>
   z
     .object({
       id: singleLine(128).refine((value) => value.trim().length > 0, 'Registry id is required'),
@@ -201,8 +201,9 @@ export function customAcpAgentIdFromName(name: string, existingIds?: Iterable<st
   return `acp-agent-${Date.now().toString(36)}`
 }
 
-/** Splits a shell-style argument string (supporting single/double quotes and backslash escapes). */
-export function parseCustomAcpArgsText(input: string): string[] {
+/** Splits a shell-style argument string (supporting single/double quotes and backslash escapes).
+ *  On a Windows host an unquoted backslash separates path parts and escapes only a double quote. */
+export function parseCustomAcpArgsText(input: string, platform: NodeJS.Platform): string[] {
   const args: string[] = []
   let current = ''
   let quote: "'" | '"' | null = null
@@ -241,7 +242,7 @@ export function parseCustomAcpArgsText(input: string): string[] {
       hasToken = true
       continue
     }
-    if (ch === '\\' && i + 1 < input.length) {
+    if (ch === '\\' && i + 1 < input.length && (platform !== 'win32' || input[i + 1] === '"')) {
       i += 1
       current += input[i]
       hasToken = true
@@ -272,6 +273,21 @@ export function formatCustomAcpArgsText(args: readonly string[]): string {
 
 const FORBIDDEN_ENV_KEYS = new Set(['__proto__', 'constructor', 'prototype'])
 
+/** A value pasted from a .env file comes in quotes; the Arguments field reads quotes as syntax. */
+function unquoteCustomAcpEnvValue(value: string): string {
+  const text = value.trim()
+  const quote = text[0]
+  if (text.length < 2 || (quote !== '"' && quote !== "'") || !text.endsWith(quote)) {
+    return value
+  }
+  const inner = text.slice(1, -1)
+  const literal = inner.trim()
+  const other = quote === '"' ? "'" : '"'
+  // Inner quotes of the other kind are literal, so the formatter can write any quoted value.
+  const holdsQuotedValue = literal.startsWith(other) && literal.endsWith(other)
+  return !inner.includes(quote) || holdsQuotedValue ? inner : value
+}
+
 export function parseCustomAcpEnvText(input: string): {
   env: Record<string, string>
   invalidLines: string[]
@@ -294,7 +310,7 @@ export function parseCustomAcpEnvText(input: string): {
       invalidLines.push(trimmedStart.trim())
       continue
     }
-    env[key] = value
+    env[key] = unquoteCustomAcpEnvValue(value)
   }
   return { env, invalidLines }
 }
@@ -304,6 +320,13 @@ export function formatCustomAcpEnvText(env: Readonly<Record<string, string>> | u
     return ''
   }
   return Object.entries(env)
-    .map(([key, value]) => `${key}=${value}`)
+    .map(([key, value]) => {
+      if (unquoteCustomAcpEnvValue(value) === value) {
+        return `${key}=${value}`
+      }
+      // A value with quotes of its own goes inside the other kind, so it reads back unchanged.
+      const wrap = value.trim().startsWith('"') ? "'" : '"'
+      return `${key}=${wrap}${value}${wrap}`
+    })
     .join('\n')
 }

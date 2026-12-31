@@ -13,6 +13,7 @@ import {
 } from './bot-connectors-chat'
 import type { GoogleAccountView, GoogleServiceReadiness } from '../../google/google-connect-types'
 import { GOOGLE_SERVICE_INFO } from '../../google/google-scopes'
+import type { LocalChatAppSource } from '../../connectors/chat-app-registry'
 import {
   botGoogleConnectState,
   type GoogleHostConnect
@@ -33,6 +34,8 @@ export const BOT_CONNECTOR_SOURCE_NAMES: Record<BotConnectorSource, string> = {
 
 export type BotConnectorService = {
   source: BotConnectorSource
+  /** A plugin's chat app only: its own name. */
+  name?: string
   tool: string
   /** Who what the tool does shows as: the bot's owner, or the bot itself. */
   actsAs: 'owner' | 'bot'
@@ -82,7 +85,9 @@ export const LINEAR_NO_KEY =
 // gh: absent when gh's sign-in couldn't be read (a timeout, a locked keyring), so it isn't called signed out.
 // server: this host's name when it is a headless Orca server; null on a computer with Orca's window.
 export type LocalChatConnectorState = {
-  source: 'lark' | 'telegram' | 'imessage'
+  source: LocalChatAppSource
+  /** A plugin's chat app only: its own name. */
+  name?: string
   tool: string
   actsAs: 'owner' | 'bot'
   available: boolean
@@ -267,7 +272,7 @@ export function botConnectorServices(
 }
 
 function serviceLines(service: BotConnectorService, botName: string): string[] {
-  const name = BOT_CONNECTOR_SOURCE_NAMES[service.source]
+  const name = service.name ?? BOT_CONNECTOR_SOURCE_NAMES[service.source]
   const as = service.actsAs === 'owner' ? 'as your owner' : `as ${botName}`
   const state = service.connectionUnknown
     ? `Couldn’t check connection. ${service.gap ?? ''}`.trim()

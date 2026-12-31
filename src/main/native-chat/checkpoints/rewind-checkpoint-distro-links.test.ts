@@ -23,8 +23,8 @@ import {
   createDistroLinks,
   readDistroLinks,
   removeDistroLinks
-} from './git-checkpoint-distro-links'
-import type * as PathContainment from './git-checkpoint-path-containment'
+} from './git/git-checkpoint-distro-links'
+import type * as PathContainment from './git/git-checkpoint-path-containment'
 import { RewindCheckpointService } from './rewind-checkpoint-service'
 import { sqliteCheckpointStorage } from './rewind-checkpoint-sqlite-storage.test-fixture'
 
@@ -34,7 +34,7 @@ vi.mock('../../wsl/filesystem/wsl-mapped-drive-last-known-read', async (importOr
   ...(await importOriginal<typeof MappedDrives>()),
   wslMappedDriveDistroForPath: () => (share.root === null ? null : 'Ubuntu')
 }))
-vi.mock('./git-checkpoint-path-containment', async (importOriginal) => ({
+vi.mock('./git/git-checkpoint-path-containment', async (importOriginal) => ({
   ...(await importOriginal<typeof PathContainment>()),
   distroPathOf: (file: string) => ({ distro: 'Ubuntu', linuxPath: file })
 }))

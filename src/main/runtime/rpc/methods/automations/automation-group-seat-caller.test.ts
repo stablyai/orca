@@ -1,16 +1,17 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { AutomationEventTrigger } from '../../../../../shared/automation-event-triggers'
+import type { AutomationEventTrigger } from '#shared/automation-event-triggers'
 import type {
   Automation,
   AutomationBotTarget,
   AutomationUpdateInput
-} from '../../../../../shared/automations/automation-definition'
+} from '#shared/automations/automation-definition'
 import type {
   AutomationOwnerPrecondition,
   AutomationUpdatePreconditions
-} from '../../../../../shared/automations/ownership/automation-owner-precondition'
-import type { Bot } from '../../../../../shared/bot-types'
+} from '#shared/automations/ownership/automation-owner-precondition'
+import type { Bot } from '#shared/bot-types'
 import type { BotRequestAsker } from '#shared/bots/access/bot-acts-for'
+import type * as BotReadFor from '../../../../bots/turns/bot-read-for'
 import { runtimeBotGroups } from '../../../../bots/groups/bot-group-runtime'
 import type { AutomationWebhooks } from '../../../../webhooks/webhook-host-service'
 import type { RuntimeStore } from '../../../construction/runtime-store-contract'
@@ -20,7 +21,7 @@ import type { OrcaRuntimeService } from '../../../orca-runtime'
 import type { RpcDispatchStreamingOptions } from '../../dispatch/dispatcher-stream-options'
 import { RpcDispatcher } from '../../dispatcher'
 import { AUTOMATION_METHODS } from './automations'
-import { folderWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import { setStructuredAgentSessionHost } from '../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import type { StructuredAgentSessionHost } from '../../../../native-chat/agent-session-wire/host/structured-agent-session-host'
 import { withInMemorySessions } from '../../../construction/test-context/in-memory-session-store-fixture'
@@ -28,6 +29,12 @@ import { noClientBrowserPages } from '../../testing/no-client-browser-pages.test
 import { readBotTurn } from '../orchestration/messaging/bot-turn-read'
 
 vi.mock('../orchestration/messaging/bot-turn-read', { spy: true })
+
+// These tests are of who may write to a seat; their chats keep no journal to read a turn from.
+vi.mock('../../../../bots/turns/bot-read-for', async (original) => ({
+  ...(await original<typeof BotReadFor>()),
+  whomCallerWorksFor: async () => undefined
+}))
 
 const NOW = Date.parse('2030-01-01T12:00:00.000Z')
 const BOT_A_HOME = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa'
@@ -314,6 +321,48 @@ describe('group room seat automation caller authorization', () => {
       expect(createAutomation).not.toHaveBeenCalled()
     }
   )
+
+  it("refuses results into another chat's thread when it can't tell who asks", async () => {
+    const inThread = {
+      botId: BOT_B.id,
+      runsIn: 'chat' as const,
+      chat: { sessionId: BOT_B_SIDE_THREAD, toConversation: true as const },
+      resultsTo: 'chat' as const
+    }
+    const { create, createAutomation, update, updateAutomation } = setup([
+      savedAutomation('saved-1', inThread),
+      savedAutomation('wait-1', { ...inThread, chat: { ...inThread.chat, homeIfGone: true } })
+    ])
+    const response = await create(
+      {
+        bot: {
+          botId: BOT_B.id,
+          runsIn: 'chat',
+          chat: { sessionId: BOT_B_SIDE_THREAD },
+          resultsTo: 'thread'
+        },
+        callerSessionId: BOT_B_HOME
+      },
+      { caller: { kind: 'local-cli' } }
+    )
+    expect(response).toMatchObject({
+      ok: false,
+      error: { message: expect.stringContaining("is in that chat's thread") }
+    })
+    expect(createAutomation).not.toHaveBeenCalled()
+    // Nor may they change what is posted there; an edited target names the chat alone.
+    const bot = { ...inThread, chat: { sessionId: BOT_B_SIDE_THREAD } }
+    for (const updates of [{ prompt: 'Post the plans' }, { prompt: 'Post the plans', bot }]) {
+      for (const id of ['saved-1', 'wait-1']) {
+        const edited = await update(
+          { id, updates, callerSessionId: BOT_B_HOME },
+          { caller: { kind: 'local-cli' } }
+        )
+        expect(edited).toMatchObject({ ok: false })
+      }
+    }
+    expect(updateAutomation).not.toHaveBeenCalled()
+  })
 
   it("asks for a worker's place, and for an edit's saved one, on behalf of whoever its chat acts for", async () => {
     const resultsTo = { channel: 'telegram:1:-100', ref: 'telegram:1:-100' }

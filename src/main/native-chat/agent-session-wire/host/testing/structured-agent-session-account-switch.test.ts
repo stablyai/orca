@@ -1,10 +1,14 @@
+import {
+  createRenewalRig,
+  HOUR
+} from '../../../../providers/accounts/automatic-switch-renewal.test-fixture'
 import * as telemetry from '../../../../telemetry/client'
 import { getDefaultSettings } from '#shared/orca-profiles/constants'
 import { usageLimitAutoContinueSwitchDeps } from '../../../../runtime/agent-session/installation/usage-limit-account-usage'
 import { switchTargetHold } from '../../../../runtime/agent-session/installation/switch-target-hold'
-import { afterEach, expect, it, vi } from 'vitest'
-import type { AgentChildWorkView } from '../../../../../shared/agent-status/child-work/agent-status-child-work-view'
-import { AGENT_JOURNAL_THREAD_SCOPE } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
+import { afterEach, assert, expect, it, onTestFinished, vi } from 'vitest'
+import type { AgentChildWorkView } from '#shared/agent-status/child-work/agent-status-child-work-view'
+import { AGENT_JOURNAL_THREAD_SCOPE } from '#shared/agent-session/journal/agent-session-journal-types'
 import {
   createQueuedMessageTestRig,
   type QueuedMessageTestRig
@@ -20,8 +24,8 @@ import { childRecord } from '../../recovery/testing/structured-agent-session-res
 import { releaseIdleChatsOnOtherAccount } from '../structured-agent-session-account-switch'
 import { StructuredAgentAccountHomes } from '../../../../runtime/session-tabs/chat/structured-session-account-home'
 import { partialRuntimeStore } from '../../../../runtime/construction/test-context/runtime-store-partial-fixture'
-import { agentSessionFailureFact } from '../../../../../shared/agent-session/failures/agent-session-failure'
-import { agentSessionFailureWords } from '../../../../../shared/agent-session/failures/agent-session-failure-words'
+import { agentSessionFailureFact } from '#shared/agent-session/failures/agent-session-failure'
+import { agentSessionFailureWords } from '#shared/agent-session/failures/agent-session-failure-words'
 import { StructuredAgentSessionInputNotAdmitted } from '../../delivery/structured-agent-session-input-admission'
 
 let rig: QueuedMessageTestRig | undefined
@@ -534,3 +538,72 @@ it('re-checks the selected account at final admission right before enqueue when 
   expect(events).toEqual(['spent'])
   expect(chat.rig.dispatch.mock.calls.slice(dispatchesBefore)).toHaveLength(2)
 })
+
+it.each([
+  ['helper working', ['child_work_active'], null],
+  ['pick after helper wait', ['child_work_active', 'person_or_newer_work'], null],
+  ['failed follow with helper', ['switch_failed'], null],
+  ['newer pick', ['person_or_newer_work'], null],
+  ['five continues', ['chain_limit'], { chain: 5 }],
+  ['unknown launch', ['source_unknown'], { fence: 99, launchAccount: undefined }],
+  ['missing fence', ['not_eligible'], { fence: undefined }],
+  ['closed', [], null],
+  ['answered', [], null]
+] as const)(
+  'reports the switch decision once across sweeps: %s',
+  async (state, expected, patch) => {
+    const t = await createRenewalRig('codex', ['a', 'b'], 'b', {})
+    onTestFinished(t.dispose)
+    const track = vi.spyOn(telemetry, 'track').mockReturnValue(true)
+    t.setClock(NOW + 3000)
+    await t.stop(SESSION, NOW + HOUR, NOW + 2000)
+    if (patch) {
+      const { clientDelivery } = t.host.collaboratorsForTests()
+      const cut = await clientDelivery.readUsageLimitCut(SESSION, true)
+      assert(cut)
+      vi.spyOn(clientDelivery, 'readUsageLimitCut').mockResolvedValue({ ...cut, ...patch })
+    } else if (
+      state === 'helper working' ||
+      state === 'pick after helper wait' ||
+      state === 'failed follow with helper'
+    ) {
+      t.setOpenWork(() => true)
+      if (state === 'failed follow with helper') {
+        vi.spyOn(t.adapter, 'switch').mockRejectedValue(new Error('follow failed'))
+      }
+    } else if (state === 'newer pick') {
+      t.updateSettings({ automaticAccountSwitchFloors: { codex: NOW + 2500 } })
+    } else if (state === 'closed') {
+      await t.host.tabs.setSessionTabVisibility(SESSION, false)
+    } else {
+      const { journal } = await t.host.conversation(SESSION)
+      await journal.appendItem(
+        { provider: 'orca', clientMessageId: 'reply' },
+        {
+          kind: 'turn',
+          turnId: 'reply',
+          state: 'completed',
+          outcome: 'success',
+          completedAt: NOW + 2500
+        },
+        { fence: t.record().lease.runtimeFence, turnScope: AGENT_JOURNAL_THREAD_SCOPE }
+      )
+    }
+    t.enable()
+    await t.sweep()
+    if (state === 'pick after helper wait') {
+      t.updateSettings({ automaticAccountSwitchFloors: { codex: NOW + 2500 } })
+      await t.sweep()
+    }
+    await t.sweep()
+    const attempts = track.mock.calls.filter(
+      ([event]) => event === 'automatic_account_switch_attempt'
+    )
+    if (state === 'failed follow with helper') {
+      expect(attempts[0]?.[1]).toMatchObject({ outcome: 'failed', failure_class: 'threw' })
+    }
+    expect(attempts.map(([, props]) => props && 'reason' in props && props.reason)).toEqual(
+      expected
+    )
+  }
+)

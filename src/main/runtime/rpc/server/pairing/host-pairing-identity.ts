@@ -16,6 +16,7 @@ import {
   type PairingIdentityInitialization,
   type PairingOfferUnavailable
 } from '../runtime-rpc-pairing-types'
+import { setThisComputerKey } from '../../../../phone-account-access/this-computer-key'
 import { BotShareDeviceStore } from './bot-share-device-store'
 import { isPairedRemoteClientDevice } from './device-entry'
 import { DeviceRegistry } from './device-registry'
@@ -94,6 +95,7 @@ export class HostPairingIdentity {
     this.registry = identity.ok ? identity.deviceRegistry : null
     this.shareDevices = identity.ok ? identity.botShareDevices : null
     this.keypair = identity.ok ? identity.e2eeKeypair : null
+    setThisComputerKey(this.publicKeyB64)
     this.failure = identity.ok ? null : identity.failure
     this.registry?.setOnPairedDevicesChanged((change) => {
       if (!change.labelOnly) {

@@ -3,6 +3,7 @@ import { reconcileJiraConnection } from '../providers/jira/jira-mobile-connectio
 import { restoreStoredHostQueries } from '../../query/host-query-persistence'
 import { connectionHostStatus } from '../../query/host-status-query'
 import type { ClientSettingsActionsModel } from './use-mobile-tasks-client-settings-actions'
+import type { OpenTaskItem } from '../item-detail/use-open-task-item'
 import type { OpenProjectRow } from '../project-board/use-open-project-row'
 import type { ProjectBoardState } from '../project-board/use-project-board-state'
 import type { WorkspaceCreationState } from '../workspace-creation/use-workspace-creation-state'
@@ -21,7 +22,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import {
   filterAvailableTaskProviders,
   normalizeVisibleTaskProviders
-} from '../../../../src/shared/work-items/task-providers'
+} from '#shared/work-items/task-providers'
 
 import { translate } from '../../i18n/mobile-i18n'
 import { EMPTY_GITHUB_PROJECT_SETTINGS } from '../task-list/mobile-tasks-options'
@@ -39,8 +40,10 @@ export function useMobileTasksRuntimeHydration(
     | 'setGithubProjectSettings'
     | 'setGithubProjectTable'
   >,
-  openRow: Pick<OpenProjectRow, 'clearProjectRowDetail' | 'closeProjectRow'>
+  openRow: Pick<OpenProjectRow, 'clearProjectRowDetail' | 'closeProjectRow'>,
+  openItem: Pick<OpenTaskItem, 'setActionItem'>
 ) {
+  const { setActionItem } = openItem
   const { clearProjectRowDetail, closeProjectRow } = openRow
   const {
     closeBoardPickers,
@@ -55,9 +58,8 @@ export function useMobileTasksRuntimeHydration(
     defaultLinearTeamSelectionRef,
     hostId,
     resetGitHubItemsState,
-    setActionItem,
-    setDetailPayload,
     setError,
+    setGithubMissing,
     setGitlabMissing,
     setItems,
     setLinearConnected,
@@ -126,6 +128,7 @@ export function useMobileTasksRuntimeHydration(
     setSelectedRepoIds(new Set(settings.defaultRepoSelection ?? []))
     defaultLinearTeamSelectionRef.current = settings.defaultLinearTeamSelection ?? null
     setVisibleProviders(nextVisibleProviders)
+    setGithubMissing(hydration.ghMissing === true)
     setGitlabMissing(preferredProviders.includes('gitlab') && !hydration.glabInstalled)
     setLinearFilter(normalizeLinearFilter(resume.linearPreset))
     setGithubProjectSettings(settings.githubProjects ?? EMPTY_GITHUB_PROJECT_SETTINGS)
@@ -191,7 +194,6 @@ export function useMobileTasksRuntimeHydration(
       setShowFilterSheet(false)
       closeBoardPickers()
       clearProjectRowDetail()
-      setDetailPayload(null)
       setShowCreateTargetPicker(false)
       setLinearStatusPickerItem(null)
       setPendingHostedMerge(null)
@@ -210,7 +212,6 @@ export function useMobileTasksRuntimeHydration(
     setShowFilterSheet(false)
     closeBoardPickers()
     clearProjectRowDetail()
-    setDetailPayload(null)
     setShowCreateTargetPicker(false)
     setLinearStatusPickerItem(null)
     setPendingHostedMerge(null)
@@ -258,7 +259,6 @@ export function useMobileTasksRuntimeHydration(
         setActionItem(null)
         closeProjectRow()
         clearProjectRowDetail()
-        setDetailPayload(null)
         setShowCreateTask(false)
         setShowCreateTargetPicker(false)
         setLinearStatusPickerItem(null)

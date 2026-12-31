@@ -103,6 +103,16 @@ const noticeOf = (shown: Partial<WslMoveOrchestratorRecord>) =>
     }
   })
 
+export const movedInParts = noticeOf({
+  state: { kind: 'done', migrationId: 'm1', nextCheckAt: 1 },
+  notice: { kind: 'moved', migrationId: 'm1', later: 3 }
+})
+
+export const movedInPartsByUser = noticeOf({
+  state: { kind: 'done', migrationId: 'm1', nextCheckAt: 1 },
+  notice: { kind: 'moved', migrationId: 'm1', later: 3, byUser: true }
+})
+
 /** After Orca's own move, and after the user's own, which has no other notice. */
 export const unlistedWorkspaces = noticeOf({
   unlistedWorkspaces: { names: ['checkout-fix', 'search-index', 'refunds', 'dark-mode'] }

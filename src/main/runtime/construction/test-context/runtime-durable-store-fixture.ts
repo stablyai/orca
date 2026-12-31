@@ -8,9 +8,9 @@ import {
 import type {
   CommandOf,
   LayoutRefusalCode
-} from '../../../../shared/workspace-layout/workspace-layout-command-types'
+} from '#shared/workspace-layout/workspace-layout-command-types'
 import { withInMemorySessions } from './in-memory-session-store-fixture'
-import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
 import {
   clearReplacedPaneBinding,
   replacedPaneBindingState

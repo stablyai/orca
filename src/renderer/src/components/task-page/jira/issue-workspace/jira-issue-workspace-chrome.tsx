@@ -6,8 +6,8 @@ import { Button } from '@/components/ui/button'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { JiraIssueAssigneeControl } from '@/components/task-page/jira/issue-workspace/jira-issue-assignee-control'
-import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import type { TaskSourceContext } from '../../../../../../shared/work-items/task-source-context'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
+import type { TaskSourceContext } from '#shared/work-items/task-source-context'
 import { JiraIssueTransitionControl } from './jira-issue-transition-control'
 import { useTranslate } from '@/i18n/use-translate'
 import { RelativeTimeLabel } from '@/components/relative-time-label'
@@ -17,7 +17,7 @@ import type {
   JiraMutationResult,
   JiraPriority,
   JiraTransition
-} from '../../../../../../shared/jira/jira-types'
+} from '#shared/jira/jira-types'
 
 export function JiraIssueWorkspaceHeader({
   displayed,

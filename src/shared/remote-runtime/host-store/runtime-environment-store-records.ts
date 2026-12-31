@@ -71,7 +71,7 @@ const StoreEnvelopeSchema = lazyZodSchema(() =>
 )
 
 /** A record this build cannot read; it is rewritten verbatim so a newer build still finds it. */
-export type UnreadableEnvironmentRecord = { id: string | undefined; raw: unknown }
+type UnreadableEnvironmentRecord = { id: string | undefined; raw: unknown }
 
 export type EnvironmentStoreRecords = {
   environments: PersistedRuntimeEnvironment[]

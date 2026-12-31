@@ -44,13 +44,9 @@ export function getE2ECompletedOnboardingProfile() {
       ),
       contextualToursSeenIds: [...SEEN_FIRST_RUN_CONTEXTUAL_TOUR_IDS],
       contextualToursAutoEligible: false,
-      projectOrderManualDefaultNoticeDismissed: true,
       worktreeCardsIntroNoticeSeen: true,
       // Keep the browser import hint out of split-test pointer paths.
       browserImportHintHidden: true,
-      // Suppress the usage-display toast in completed-user fixtures.
-      usagePercentageDisplayChangeNoticeDismissed: true,
-      statusBarCompactChangeNoticeDismissed: true,
       // Shown once when a Codex terminal appears; it can land mid-test and close an open menu.
       codexTerminalServerIsolationNoticeSeen: true
     }

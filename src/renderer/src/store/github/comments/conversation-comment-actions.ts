@@ -1,6 +1,6 @@
 import type { AppStoreGet, AppStoreSet } from '../../types'
 import type { GitHubSlice } from '../github-slice-contract'
-import type { GitHubCommentResult } from '../../../../../shared/github/comments/comment-types'
+import type { GitHubCommentResult } from '#shared/github/comments/comment-types'
 import { translate } from '@/i18n/i18n'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { findRepoForGitHubOwner } from '../repositories/repository-routing'

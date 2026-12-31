@@ -6,7 +6,7 @@ import {
 } from './bot-item-link-rows'
 
 /** Rows an item page's Links section shows; the rest are behind "All N". */
-export const BOT_ITEM_LINK_PREVIEW = 5
+const BOT_ITEM_LINK_PREVIEW = 5
 
 export function botItemLinkPreview(rows: readonly BotItemLinkRow[]): BotItemLinkRow[] {
   return rows.slice(0, BOT_ITEM_LINK_PREVIEW)
