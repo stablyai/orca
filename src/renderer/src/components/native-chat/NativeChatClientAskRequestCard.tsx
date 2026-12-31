@@ -26,8 +26,14 @@ import {
   type BotRequestCard,
   type BotRequestCardReading
 } from '#shared/bots/requests/bot-request-card'
+import { BoundedMap } from '#shared/collections/bounded-map'
 
 const NOT_READ: BotRequestCardReading = { outcome: null, answer: null, mailIds: [] }
+const lastReadings = new BoundedMap<string, BotRequestCardReading>({
+  maxEntries: 256,
+  maxBytes: 4_000_000,
+  sizeOf: (reading) => (reading.answer?.length ?? 0) * 2
+})
 
 /** Read from the chat's host while it is still open; each bot change there may be its answer. */
 function useClientAskReading(
@@ -35,8 +41,10 @@ function useClientAskReading(
   sentAt: number | null
 ): BotRequestCardReading {
   const target = useNativeChatVisualOwner()?.target ?? null
-  const [reading, setReading] = useState<BotRequestCardReading>(NOT_READ)
-  const settled = reading.outcome !== null
+  const readingKey = `${target ? getRuntimeTargetHostId(target) : ''}:${messageId}`
+  const [kept] = useState(() => lastReadings.peek(readingKey) ?? NOT_READ)
+  const [reading, setReading] = useState<BotRequestCardReading | null>(null)
+  const settled = reading !== null && reading.outcome !== null
   useEffect(() => {
     if (!target || !messageId || !botRequestCardRereads(settled, sentAt, Date.now())) {
       return
@@ -50,6 +58,7 @@ function useClientAskReading(
         .then((result) => {
           foldBotRequestMail(result.mailIds ?? [])
           if (live) {
+            lastReadings.set(readingKey, result)
             setReading(result)
           }
         })
@@ -62,8 +71,8 @@ function useClientAskReading(
       live = false
       stops.forEach((stop) => stop())
     }
-  }, [target, messageId, settled, sentAt])
-  return reading
+  }, [target, messageId, readingKey, settled, sentAt])
+  return reading ?? kept
 }
 
 export function NativeChatClientAskRequestCard({
@@ -141,6 +150,7 @@ export function NativeChatClientAskRequestCard({
       label={[`${heading} ${name}`, card.subject, state].filter(Boolean).join(' · ')}
       timestamp={timestamp}
       disclosureKey={cardId ? `bot-request:${cardId}` : undefined}
+      defaultOpen={reading.answer !== null}
       details={
         reading.answer ? (
           <p className="whitespace-pre-wrap">{reading.answer}</p>
