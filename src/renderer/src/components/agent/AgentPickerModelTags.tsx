@@ -12,7 +12,7 @@ export function AgentPickerModelTags({
 }) {
   const t = useTranslate()
   // The catalog has no pricing data. Show the literal suffix, never infer a tier from a label.
-  const freeSuffix = modelId?.endsWith('-free')
+  const freeSuffix = modelId?.match(/-free$/)?.[0]
   return (
     <>
       {freeSuffix ? (
@@ -20,10 +20,11 @@ export function AgentPickerModelTags({
           className={tagClassName}
           title={t(
             'agentPicker.freeSuffixHint',
-            'Model ID ends in -free. Check pricing with the provider.'
+            'Model ID ends in {{suffix}}. Check pricing with the provider.',
+            { suffix: freeSuffix }
           )}
         >
-          -free
+          {freeSuffix}
         </span>
       ) : null}
       {legacy ? (
