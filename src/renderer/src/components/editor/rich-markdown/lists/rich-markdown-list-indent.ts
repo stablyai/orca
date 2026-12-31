@@ -194,7 +194,12 @@ function insertTaskMarkers(
   })
   // Back to front, so an insert does not move the positions still to come.
   for (let index = tasks.length - 1; index >= 0; index--) {
-    const marker = tr.doc.type.schema.text(tasks[index].attrs.checked ? '[x] ' : '[ ] ')
+    const { attrs, childCount, firstChild } = tasks[index]
+    // A new empty task holds nothing to keep; its marker would end up in the text typed next.
+    if (!attrs.checked && childCount === 1 && firstChild?.content.size === 0) {
+      continue
+    }
+    const marker = tr.doc.type.schema.text(attrs.checked ? '[x] ' : '[ ] ')
     // Not insertText: it collapses a selection that ends where the marker goes, and only that item would be lifted.
     tr.insert(starts[index], marker)
   }

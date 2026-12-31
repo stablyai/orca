@@ -6,6 +6,7 @@ import { encodeRawMarkdownHtmlForRichEditor } from '../raw-source/raw-markdown-h
 import { createRichMarkdownExtensions } from '../schema/rich-markdown-extensions'
 import { deleteAdjacentEmptyParagraph } from '../schema/rich-markdown-empty-paragraph-delete'
 import { normalizeEmptyListItems } from '../schema/rich-markdown-normalize'
+import { collapseEmptyListContinuationParagraph } from './rich-markdown-list-continuation'
 import {
   indentRichMarkdownListItem,
   outdentRichMarkdownListItem
@@ -148,6 +149,31 @@ describe('numbered checklists', () => {
     expect(
       runAt('- a\n  1. [x] b\n  2. [ ] c\n  3. [x] d\n', 'b', outdentRichMarkdownListItem, 'c')
     ).toBe('- a\n- \\[x\\] b\n- \\[ \\] c\n  \n  3. [x] d')
+  })
+
+  it('writes no marker into a new item moved out from under a plain item', () => {
+    const addItem = (editor: Editor): boolean => {
+      editor.commands.splitListItem('taskItem')
+      const moved = outdentRichMarkdownListItem(editor)
+      editor.view.dispatch(editor.state.tr.insertText('n'))
+      return moved
+    }
+    expect(runAt('- a\n  1. [x] b\n  2. [ ] c\n- d\n', 'b', addItem)).toBe(
+      '- a\n  1. [x] b\n- n\n  \n  3. [ ] c\n- d'
+    )
+    expect(runAt('1. a\n   1. [x] b\n   2. [ ] c\n2. d\n', 'c', addItem)).toBe(
+      '1. a\n   1. [x] b\n   2. [ ] c\n2. n\n3. d'
+    )
+  })
+
+  it('does not delete a new empty subtask as if it were a line of the outer item', () => {
+    const editor = createEditor('1. a\n   1. [x] b\n   2. [ ] c\n2. d\n')
+    editor.commands.setTextSelection(endOf(editor, 'c'))
+    editor.commands.splitListItem('taskItem')
+    const before = editor.getJSON()
+    expect(collapseEmptyListContinuationParagraph(editor)).toBe(false)
+    expect(editor.getJSON()).toEqual(before)
+    editor.destroy()
   })
 
   it('switches numbering from the list buttons and keeps the ticks', () => {
