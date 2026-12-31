@@ -2,7 +2,11 @@ import { createReadStream } from 'node:fs'
 import type { ProviderRelayRecord } from '../protocol/daemon-provider-relay-protocol'
 import type { SpoolFile } from './provider-relay-spool-file'
 import type { SpoolFileIndex } from './provider-relay-spool-file-index'
-import type { HeldRecord } from './provider-relay-spool-memory'
+import {
+  countSortedSeqsAfter,
+  findFirstSeqAfter,
+  type HeldRecord
+} from './provider-relay-spool-memory'
 import type { SpoolReaderSlot } from './provider-relay-spool-reader-slot'
 import { parseSpoolRowSlice } from './provider-relay-spool-row'
 
@@ -142,7 +146,7 @@ export async function replaySpoolFileRecords(
   }
   // Judged once the replay ends, against what is still unacked, so an ack meanwhile is never a loss.
   const owedAfter = Math.max(replay.after, replay.index.ackedThrough)
-  const sentOwed = sent.filter((seq) => seq > owedAfter).length
+  const sentOwed = countSortedSeqsAfter(sent, owedAfter)
   return { outcome: sentOwed < replay.index.countAfter(owedAfter) ? 'lost' : 'done', highest }
 }
 
@@ -167,8 +171,7 @@ export async function replayMemoryTail(replay: MemoryTailReplay): Promise<number
     // Checked before the bounds test: a compaction during the wait shortens the array.
     if (memory !== replay.memory()) {
       memory = replay.memory()
-      const at = memory.findIndex((record) => record.seq > after)
-      index = at === -1 ? memory.length : at
+      index = findFirstSeqAfter(memory, after)
     }
     if (index >= memory.length) {
       replay.caughtUp()

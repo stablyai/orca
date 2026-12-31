@@ -92,8 +92,18 @@ export function agentSessionOwnerBindingsEqual(
   )
 }
 
+function cloneAsLiveAgentSessionOwner(owner: AgentSessionOwnerBinding): LiveAgentSessionOwner {
+  return {
+    claim: cloneAgentSessionClaim(owner.claim),
+    generation: owner.generation,
+    phase: 'live',
+    ptyId: owner.ptyId,
+    surface: cloneAgentSessionSurface(owner.surface)
+  }
+}
+
 export function cloneAgentSessionOwner(owner: LiveAgentSessionOwner): LiveAgentSessionOwner {
-  return cloneAgentSessionOwnerBinding(owner) as LiveAgentSessionOwner
+  return cloneAsLiveAgentSessionOwner(owner)
 }
 
 export function prepareRegisteredAgentSessionOwner(args: {
@@ -120,7 +130,7 @@ export function prepareRegisteredAgentSessionOwner(args: {
     }
     return null
   }
-  return cloneAgentSessionOwner({ ...args.owner, phase: 'live' })
+  return cloneAsLiveAgentSessionOwner(args.owner)
 }
 
 export function buildClaimedAgentPtyOwnerIndex(
@@ -129,16 +139,19 @@ export function buildClaimedAgentPtyOwnerIndex(
 ): Map<string, Set<string>> {
   const result = new Map<string, Set<string>>()
   const add = (key: string, owner: LiveAgentSessionOwner): void => {
-    const keys = result.get(owner.ptyId) ?? new Set<string>()
+    let keys = result.get(owner.ptyId)
+    if (!keys) {
+      keys = new Set<string>()
+      result.set(owner.ptyId, keys)
+    }
     keys.add(key)
-    result.set(owner.ptyId, keys)
   }
   for (const [key, owner] of live) {
     add(key, owner)
   }
   for (const [key, owners] of conflicts) {
-    for (const owner of owners) {
-      add(key, owner)
+    for (let i = 0; i < owners.length; i++) {
+      add(key, owners[i]!)
     }
   }
   return result
@@ -148,18 +161,25 @@ function addUniqueEvidence(
   evidenceByKey: Map<string, LiveAgentSessionOwner[]>,
   owner: AgentSessionOwnerBinding
 ): void {
-  const cloned = cloneAgentSessionOwner({ ...owner, phase: 'live' })
+  const cloned = cloneAsLiveAgentSessionOwner(owner)
   const key = agentSessionClaimKey(cloned.claim)
-  const evidence = evidenceByKey.get(key) ?? []
-  const sameGeneration = evidence.find(
-    (candidate) => candidate.ptyId === cloned.ptyId && candidate.generation === cloned.generation
-  )
-  if (sameGeneration && !agentSessionOwnerBindingsEqual(sameGeneration, cloned)) {
-    throw new Error('agent_session_ownership_unknown')
+  const evidence = evidenceByKey.get(key)
+  if (!evidence) {
+    evidenceByKey.set(key, [cloned])
+    return
   }
-  if (!evidence.some((candidate) => agentSessionOwnerBindingsEqual(candidate, cloned))) {
+  let alreadyPresent = false
+  for (let i = 0; i < evidence.length; i++) {
+    const candidate = evidence[i]!
+    if (candidate.ptyId === cloned.ptyId && candidate.generation === cloned.generation) {
+      if (!agentSessionOwnerBindingsEqual(candidate, cloned)) {
+        throw new Error('agent_session_ownership_unknown')
+      }
+      alreadyPresent = true
+    }
+  }
+  if (!alreadyPresent) {
     evidence.push(cloned)
-    evidenceByKey.set(key, evidence)
   }
 }
 
@@ -174,7 +194,8 @@ export function reconcileClaimedAgentPtyOwnerSnapshot(args: {
   conflicts: Map<string, LiveAgentSessionOwner[]>
 } {
   const incomingByKey = new Map<string, LiveAgentSessionOwner[]>()
-  for (const owner of args.incoming) {
+  for (let i = 0; i < args.incoming.length; i++) {
+    const owner = args.incoming[i]!
     if (owner.phase !== 'live') {
       throw new Error('agent_session_ownership_unknown')
     }
@@ -182,21 +203,37 @@ export function reconcileClaimedAgentPtyOwnerSnapshot(args: {
   }
 
   const evidenceByKey = new Map<string, LiveAgentSessionOwner[]>()
-  const existing = [...args.live.values(), ...args.conflicts.values()].flat()
-  for (const owner of existing) {
+  for (const owner of args.live.values()) {
     if (!args.isInAuthoritativeScope(owner)) {
       addUniqueEvidence(evidenceByKey, owner)
     }
   }
+  for (const owners of args.conflicts.values()) {
+    for (let i = 0; i < owners.length; i++) {
+      const owner = owners[i]!
+      if (!args.isInAuthoritativeScope(owner)) {
+        addUniqueEvidence(evidenceByKey, owner)
+      }
+    }
+  }
   for (const incoming of incomingByKey.values()) {
-    for (const owner of incoming) {
-      addUniqueEvidence(evidenceByKey, owner)
+    for (let i = 0; i < incoming.length; i++) {
+      addUniqueEvidence(evidenceByKey, incoming[i]!)
     }
   }
 
   const nextLive = new Map<string, LiveAgentSessionOwner>()
   const nextConflicts = new Map<string, LiveAgentSessionOwner[]>()
-  const keys = new Set([...args.live.keys(), ...args.conflicts.keys(), ...evidenceByKey.keys()])
+  const keys = new Set<string>()
+  for (const key of args.live.keys()) {
+    keys.add(key)
+  }
+  for (const key of args.conflicts.keys()) {
+    keys.add(key)
+  }
+  for (const key of evidenceByKey.keys()) {
+    keys.add(key)
+  }
   for (const key of keys) {
     if (args.reservedKeys.has(key)) {
       const current = args.live.get(key)
@@ -209,11 +246,13 @@ export function reconcileClaimedAgentPtyOwnerSnapshot(args: {
       }
       continue
     }
-    const evidence = evidenceByKey.get(key) ?? []
-    if (evidence.length === 1) {
-      nextLive.set(key, evidence[0])
-    } else if (evidence.length > 1) {
-      nextConflicts.set(key, evidence)
+    const evidence = evidenceByKey.get(key)
+    if (evidence) {
+      if (evidence.length === 1) {
+        nextLive.set(key, evidence[0]!)
+      } else if (evidence.length > 1) {
+        nextConflicts.set(key, evidence)
+      }
     }
   }
   return { live: nextLive, conflicts: nextConflicts }

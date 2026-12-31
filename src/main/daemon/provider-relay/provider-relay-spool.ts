@@ -181,7 +181,11 @@ export class ProviderRelaySpool extends ProviderRelaySpoolState {
         this.mode = 'attached'
         this.updatePressure()
       },
-      ...hooks
+      deliverFile: hooks.deliverFile,
+      costFor: hooks.costFor,
+      waitForCredit: hooks.waitForCredit,
+      consumeAndSend: hooks.consumeAndSend,
+      onCaughtUp: hooks.onCaughtUp
     })
   }
 

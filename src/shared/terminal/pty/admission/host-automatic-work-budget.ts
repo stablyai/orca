@@ -1,5 +1,5 @@
 // Combine every daemon’s published automatic work before per-host restore admission.
-import type { SpawnAdmissionLimits } from './spawn-admission-contract'
+import type { SpawnAdmissionLimits, SpawnCharge } from './spawn-admission-contract'
 import type { SpawnAdmissionState } from './host-spawn-admission'
 
 /** Automatic work another daemon on this host published. */
@@ -16,19 +16,38 @@ export const NO_OTHER_AUTOMATIC_WORK: OtherAutomaticWork = { inFlight: 0, live: 
 export const AUTOMATIC_ADMIT_HISTORY_MS = 10_000
 
 export function recentAutomaticAdmits(admits: readonly number[], now: number): number[] {
-  return admits.filter((at) => at <= now && now - at <= AUTOMATIC_ADMIT_HISTORY_MS)
+  const recent: number[] = []
+  appendRecentAdmits(recent, admits, now)
+  return recent
+}
+
+function appendRecentAdmits(target: number[], admits: readonly number[], now: number): void {
+  for (let i = 0; i < admits.length; i++) {
+    const at = admits[i]!
+    if (at <= now && now - at <= AUTOMATIC_ADMIT_HISTORY_MS) {
+      target.push(at)
+    }
+  }
 }
 
 /** Replays every daemon's recent admits through one bucket that was full at the window start. */
 function hostBucketTokens(
-  admits: readonly number[],
+  ownAdmits: readonly number[],
+  otherAdmits: readonly number[],
   limits: SpawnAdmissionLimits,
   now: number
 ): number {
   const perMs = limits.automaticTokensPerSecond / 1000
   let tokens = limits.automaticBurst
   let at = now - AUTOMATIC_ADMIT_HISTORY_MS
-  for (const admit of [...recentAutomaticAdmits(admits, now)].sort((a, b) => a - b)) {
+  const recent: number[] = []
+  appendRecentAdmits(recent, ownAdmits, now)
+  appendRecentAdmits(recent, otherAdmits, now)
+  if (recent.length > 1) {
+    recent.sort((a, b) => a - b)
+  }
+  for (let i = 0; i < recent.length; i++) {
+    const admit = recent[i]!
     tokens = Math.max(0, Math.min(limits.automaticBurst, tokens + (admit - at) * perMs) - 1)
     at = admit
   }
@@ -52,13 +71,18 @@ export function withOtherDaemonsAutomaticWork(
     limits.automaticBurst,
     state.automaticBucket.tokens + (ownElapsed * limits.automaticTokensPerSecond) / 1000
   )
+  const inFlight = {
+    interactive: state.inFlight.interactive,
+    user: state.inFlight.user,
+    automatic: state.inFlight.automatic + others.inFlight
+  } satisfies Record<SpawnCharge, number>
   return {
-    ...state,
-    inFlight: { ...state.inFlight, automatic: state.inFlight.automatic + others.inFlight },
+    inFlight,
     liveAutomatic: state.liveAutomatic + others.live,
     automaticBucket: {
-      tokens: Math.min(ownTokens, hostBucketTokens([...ownAdmits, ...others.admits], limits, now)),
+      tokens: Math.min(ownTokens, hostBucketTokens(ownAdmits, others.admits, limits, now)),
       updatedAt: now
-    }
-  }
+    },
+    userResumeBuckets: state.userResumeBuckets
+  } satisfies Record<keyof SpawnAdmissionState, unknown> & SpawnAdmissionState
 }

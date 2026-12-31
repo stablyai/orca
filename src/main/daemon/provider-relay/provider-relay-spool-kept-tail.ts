@@ -1,4 +1,4 @@
-import type { HeldRecord } from './provider-relay-spool-memory'
+import { findFirstSeqAfter, type HeldRecord } from './provider-relay-spool-memory'
 
 const KEPT_TAIL_CAP_BYTES = 1024 * 1024
 
@@ -8,12 +8,18 @@ const KEPT_TAIL_CAP_BYTES = 1024 * 1024
  * say what is open, and the agent is never idle-stopped.
  */
 export class SpoolKeptTail {
-  private records: HeldRecord[] = []
-  private bytes = 0
+  private records: HeldRecord[]
+  private bytes: number
   /** The last file record not held here; while the client hasn't acked it, this can't stand in. */
-  private untailedThrough = 0
+  private untailedThrough: number
+  private readonly capBytes: number
 
-  constructor(private readonly capBytes = KEPT_TAIL_CAP_BYTES) {}
+  constructor(capBytes = KEPT_TAIL_CAP_BYTES) {
+    this.capBytes = capBytes
+    this.records = []
+    this.bytes = 0
+    this.untailedThrough = 0
+  }
 
   wrote(record: HeldRecord, kept: boolean): void {
     if (!kept) {
@@ -23,23 +29,33 @@ export class SpoolKeptTail {
     this.records.push(record)
     this.bytes += record.bytes
     let drop = 0
-    while (this.bytes > this.capBytes && drop < this.records.length) {
-      this.bytes -= this.records[drop]!.bytes
-      this.untailedThrough = Math.max(this.untailedThrough, this.records[drop]!.seq)
+    const records = this.records
+    const len = records.length
+    while (this.bytes > this.capBytes && drop < len) {
+      const dropped = records[drop]!
+      this.bytes -= dropped.bytes
+      this.untailedThrough = Math.max(this.untailedThrough, dropped.seq)
       drop++
     }
     if (drop > 0) {
-      this.records.splice(0, drop)
+      records.splice(0, drop)
     }
   }
 
   ackThrough(seq: number): void {
-    const keep = this.records.findIndex((record) => record.seq > seq)
-    const drop = keep === -1 ? this.records.length : keep
-    for (const record of this.records.slice(0, drop)) {
-      this.bytes -= record.bytes
+    const records = this.records
+    const len = records.length
+    if (len === 0) {
+      return
     }
-    this.records.splice(0, drop)
+    let drop = 0
+    while (drop < len && records[drop]!.seq <= seq) {
+      this.bytes -= records[drop]!.bytes
+      drop++
+    }
+    if (drop > 0) {
+      records.splice(0, drop)
+    }
   }
 
   /** These and `inMemory` after `seq`, in seq order; null when the file holds some that aren't here. */
@@ -47,7 +63,19 @@ export class SpoolKeptTail {
     if (this.untailedThrough > seq) {
       return null
     }
-    const kept = this.records.filter((record) => record.seq > seq)
-    return kept.length === 0 ? [...inMemory] : [...kept, ...inMemory].sort((a, b) => a.seq - b.seq)
+    const records = this.records
+    const start = findFirstSeqAfter(records, seq)
+    if (start >= records.length) {
+      return inMemory.slice()
+    }
+    if (inMemory.length === 0) {
+      return records.slice(start)
+    }
+    const merged = records.slice(start)
+    for (const record of inMemory) {
+      merged.push(record)
+    }
+    merged.sort((a, b) => a.seq - b.seq)
+    return merged
   }
 }
