@@ -5,13 +5,13 @@ import { isAbsolute } from 'node:path'
 import {
   ORCA_AGENT_SESSION_ID_ENV,
   ORCA_AGENT_SESSION_SPAWN_TOKEN_ENV
-} from '../../../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
+} from '#shared/agent-session/lifecycle/launch/agent-session-caller-env'
 import {
   LEGACY_NATIVE_CHAT_VISUALS_DIR_ENV,
   NATIVE_CHAT_SCRATCH_DIR_ENV
 } from '../../../native-chat/conversation-files/native-chat-visuals-delivery'
-import { compareAppVersions } from '../../../../shared/app-lifecycle/identity/app-version'
-import { parseCodexCliVersion } from '../../../../shared/agent-launch/startup/codex-cli-installation'
+import { compareAppVersions } from '#shared/app-lifecycle/identity/app-version'
+import { parseCodexCliVersion } from '#shared/agent-launch/startup/codex-cli-installation'
 import {
   CODEX_DISABLE_PLUGINS_ARGS,
   CODEX_FILE_AUTH_STORE_ARGS

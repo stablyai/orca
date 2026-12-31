@@ -175,7 +175,7 @@ const EXT_TO_LANGUAGE: Record<string, string> = {
   '.tf': 'hcl',
   '.hcl': 'hcl',
   '.abap': 'abap',
-  '.prisma': 'graphql',
+  '.prisma': 'prisma',
   '.csv': 'csv',
   '.tsv': 'tsv'
 }

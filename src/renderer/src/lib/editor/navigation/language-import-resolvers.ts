@@ -224,7 +224,7 @@ export function findRustLocalSymbolImport(
 }
 
 /** Converts Rust path segments (`['crate', 'net', 'frame', 'parse']`) into candidate `.rs` paths. */
-export function buildRustModuleCandidates(
+function buildRustModuleCandidates(
   currentRelativePath: string,
   segments: readonly string[],
   options?: { childModuleOnly?: boolean; childModuleFirst?: boolean }

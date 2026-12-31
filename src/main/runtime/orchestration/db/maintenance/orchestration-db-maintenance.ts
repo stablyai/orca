@@ -42,7 +42,7 @@ export async function reclaimOrchestrationFreePagesAtQuit(
   return { pages: before - free(), ms: Math.round(performance.now() - started) }
 }
 
-export type BeforeOrchestrationRetirement = (
+type BeforeOrchestrationRetirement = (
   filename: string | undefined,
   lastPrunedAt: number | null,
   signal: AbortSignal

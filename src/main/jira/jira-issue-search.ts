@@ -1,13 +1,13 @@
-import { sortByUpdatedAtDescending } from '../../shared/collections/updated-at-order'
+import { sortByUpdatedAtDescending } from '#shared/collections/updated-at-order'
 import type {
   JiraIssue,
   JiraIssueFilter,
   JiraIssueListFilters,
   JiraProject,
   JiraSiteSelection
-} from '../../shared/jira/jira-types'
-import { buildJiraPresetJql, searchJiraPreset } from '../../shared/jira/jira-preset-jql'
-import { restrictJiraQueryToProjectIds } from '../../shared/jira/jira-project-reference'
+} from '#shared/jira/jira-types'
+import { buildJiraPresetJql, searchJiraPreset } from '#shared/jira/jira-preset-jql'
+import { restrictJiraQueryToProjectIds } from '#shared/jira/jira-project-reference'
 import { acquire, release } from './request-queue'
 import { apiBasePath, jiraRequest, type JiraClientForSite } from './authenticated-request'
 import { clearToken, getClients, isAuthError } from './client'

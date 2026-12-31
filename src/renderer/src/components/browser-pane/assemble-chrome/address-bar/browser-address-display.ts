@@ -1,6 +1,6 @@
 import { isEligibleLocalCertificateHost } from '#shared/browser/navigation/browser-url'
 
-export type UnfocusedBrowserAddressParts = {
+type UnfocusedBrowserAddressParts = {
   host: string
   rest: string
 }

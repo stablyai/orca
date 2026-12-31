@@ -1,7 +1,7 @@
 import type { SubscriptionEntry } from './window-visibility-subscription-entry'
 import type { WindowVisibilitySubscriptionSpec } from './window-visibility-subscription-parking'
 
-export type WindowVisibilityStartQueue = {
+type WindowVisibilityStartQueue = {
   /** Starts the first now and the rest one per stagger, in order. */
   startAll: (
     starts: readonly (readonly [SubscriptionEntry, WindowVisibilitySubscriptionSpec])[]

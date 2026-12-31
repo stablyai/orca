@@ -2,8 +2,8 @@ import {
   mobileNativeChatRowTail,
   noteMobileNativeChatRowTail
 } from '../projection/mobile-native-chat-row-tail'
-import type { NativeChatMessage } from '../../../../../../src/shared/native-chat/native-chat-types'
-import { nativeChatBotCardOf } from '../../../../../../src/shared/native-chat/bot-cards/native-chat-bot-card-kind'
+import type { NativeChatMessage } from '#shared/native-chat/native-chat-types'
+import { nativeChatBotCardOf } from '#shared/native-chat/bot-cards/native-chat-bot-card-kind'
 
 const NONE: ReadonlySet<number> = new Set()
 

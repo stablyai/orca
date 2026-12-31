@@ -71,6 +71,20 @@ export const getGeneralConfirmationSearchEntries = createLocalizedCatalog(() => 
       )
     ])
   },
+  thread: {
+    id: 'general-skip-delete-thread-confirm',
+    title: translate('settings.general.confirmations.thread', 'Deleting a thread'),
+    keywords: searchKeywords([
+      ['settings.general.search.keywords.confirmations', 'confirmations'],
+      ['auto.components.settings.general.search.84c67d0108', 'delete'],
+      ['settings.general.search.keywords.thread', 'thread'],
+      ['auto.components.settings.general.search.9f8558233a', 'confirm'],
+      ['auto.components.settings.general.search.ca86dd6e27', 'dialog'],
+      ['auto.components.settings.general.search.7e9b556873', 'skip'],
+      ['auto.components.settings.general.search.0efc9d96ad', 'prompt'],
+      ['settings.general.search.keywords.ask_before', 'ask before']
+    ])
+  },
   automation: {
     id: 'general-skip-delete-automation-confirm',
     title: translate('settings.general.confirmations.automation', 'Deleting an automation'),

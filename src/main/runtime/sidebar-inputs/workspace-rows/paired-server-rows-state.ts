@@ -5,7 +5,7 @@ import type {
 import { relayHostFence } from '../../mobile-desktop-relay/mobile-relay-host-descriptions'
 import type { FetchedServerWorktreeRows } from '../../mobile-desktop-relay/server-worktree-fetch'
 import type { RowsRefresh } from '../../mobile-desktop-relay/mobile-relay-host-rows-reads'
-import type { PairedServerCatalog } from '../../../../shared/sidebar-list/catalog/sidebar-project-catalog'
+import type { PairedServerCatalog } from '#shared/sidebar-list/catalog/sidebar-project-catalog'
 export type ServerEntry = {
   environmentId: string
   fence: string

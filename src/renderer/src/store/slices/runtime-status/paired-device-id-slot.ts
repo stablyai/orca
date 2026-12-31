@@ -9,7 +9,7 @@ export type PairedDeviceIds = {
   readonly isResolved: () => boolean
 }
 
-export type PairedDeviceIdState = {
+type PairedDeviceIdState = {
   runtimeEnvironments: readonly PublicKnownRuntimeEnvironment[]
   runtimeStatusByEnvironmentId: Map<string, RuntimeEnvironmentStatus>
   pairedDeviceIdByEnvironmentId: PairedDeviceIds

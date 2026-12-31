@@ -11,11 +11,11 @@ import {
 } from '../../ai-vault/contracts/ai-vault-session-title'
 
 // Bound discovery input; scopePaths are host-local match prefixes, never traversal paths.
-export const AI_VAULT_SCOPE_PATH_MAX_LENGTH = 4096
+const AI_VAULT_SCOPE_PATH_MAX_LENGTH = 4096
 
-export const AI_VAULT_LIMIT_MAX = 2000
+const AI_VAULT_LIMIT_MAX = 2000
 
-export const executionHostIdSchema = lazyZodSchema(() =>
+const executionHostIdSchema = lazyZodSchema(() =>
   z.string().transform((value, ctx): `runtime:${string}` => {
     const parsed = parseExecutionHostId(value)
     if (parsed?.kind === 'runtime') {

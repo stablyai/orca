@@ -1,7 +1,7 @@
 import {
   providerDiagnostic,
   withProviderDiagnostic
-} from '../../../shared/agent-session/failures/agent-session-failure'
+} from '#shared/agent-session/failures/agent-session-failure'
 import type { ProviderProcessExit } from '../../provider-process/managed-provider-process'
 import { providerExitStatusText } from '../../provider-process/provider-process-exit-status'
 import { STDERR_TAIL_MAX_CHARS } from '../../provider-process/managed-provider-process'

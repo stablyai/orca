@@ -1,12 +1,12 @@
 import { isAutomaticSwitchingOn } from '#shared/settings/automatic-account-switching'
 import { defineStreamingMethod, type RpcContext } from '../../core'
-import { AUTOMATIC_ACCOUNT_SWITCH_PROVIDERS } from '../../../../../shared/agent-accounts/automatic-switch-providers'
+import { AUTOMATIC_ACCOUNT_SWITCH_PROVIDERS } from '#shared/agent-accounts/automatic-switch-providers'
 import {
   normalizePausedAccounts,
   samePausedAccountIds,
   type PausedAccounts
-} from '../../../../../shared/settings/paused-accounts'
-import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
+} from '#shared/settings/paused-accounts'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import type { AccountsSnapshot } from '../../../agent-session/environment/runtime-account-services'
 import type { RuntimeAccountsStreamSnapshot } from '../../../agent-session/environment/runtime-account-snapshot'
 import {
@@ -14,7 +14,7 @@ import {
   applyAccountUsageUpdates,
   setAccountUsageUpdate,
   type AccountUsageUpdate
-} from '../../../../../shared/agent-usage/rate-limits/rate-limit-usage-updates'
+} from '#shared/agent-usage/rate-limits/rate-limit-usage-updates'
 
 type SwitchingSnapshot = { automaticAccountSwitching: true; pausedAccounts: PausedAccounts }
 

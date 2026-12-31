@@ -11,7 +11,7 @@ export type RichMarkdownVisibleTextSegment = {
   visibleTo: number
 }
 
-export type RichMarkdownVisibleTextMap = {
+type RichMarkdownVisibleTextMap = {
   text: string
   segments: RichMarkdownVisibleTextSegment[]
 }

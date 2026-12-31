@@ -7,7 +7,7 @@ import {
   OctagonAlert,
   TriangleAlert
 } from 'lucide-react-native'
-import type { GitHubCalloutKind } from '../../../../../src/shared/github/markdown/github-callouts'
+import type { GitHubCalloutKind } from '#shared/github/markdown/github-callouts'
 import type { Translate } from '../../../i18n/mobile-i18n'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
 import type { MarkdownStyles } from '../mobile-markdown-styles'
