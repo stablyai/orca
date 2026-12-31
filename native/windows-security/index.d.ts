@@ -47,6 +47,10 @@ export declare function readFileWithDacl(
 ): { data: Uint8Array; dacl: WindowsDacl | null } | null
 /** Missing returns null; native read failures carry syscall='CredReadW' and numeric win32Code. */
 export declare function readGenericCredential(target: string): Uint8Array | null
+/** `readGenericCredential` off the calling thread. */
+export declare function readGenericCredentialAsync(target: string): Promise<Uint8Array | null>
+/** Whether it was there; failures carry syscall='CredDeleteW' and numeric win32Code. */
+export declare function deleteGenericCredentialAsync(target: string): Promise<boolean>
 export declare function writeGenericCredential(target: string, user: string, data: Uint8Array): void
 /**
  * Reads and compares the stored blob against `expected` (null requires absence) immediately before

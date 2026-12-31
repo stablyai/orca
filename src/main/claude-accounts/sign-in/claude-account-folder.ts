@@ -12,6 +12,7 @@ import { resolveClaudeGlobalConfigFile } from '../../claude/configuration/claude
 import { resolveClaudeGlobalConfigFileAsync } from '../../claude/configuration/claude-folder-trust-file-async'
 import { describeClaudeProfile, readClaudeProfileObject } from '../profiles/claude-profile-paths'
 import { deleteClaudeKeychainCredentials } from '../runtime-auth/keychain-mutations'
+import { deleteClaudeWindowsEntry } from '../runtime-auth/claude-windows-entry-removal'
 import { readClaudeStateObjectAsync } from './claude-state-login'
 
 export { isSameClaudeLogin } from './claude-state-login'
@@ -276,10 +277,12 @@ export async function removeClaudeAccountFolder(
     failure ??= error
   }
   await deleteClaudeKeychainCredentials(home, homedir()).catch(failed)
+  await deleteClaudeWindowsEntry(home).catch(failed)
 
   async function removeSecrets(dir: string): Promise<void> {
     if (dir !== home) {
       await deleteClaudeKeychainCredentials(dir, homedir()).catch(failed)
+      await deleteClaudeWindowsEntry(dir).catch(failed)
     }
     const entry = await lstat(dir).catch((error: unknown) => {
       if (!isDefinitiveAbsence(error)) {

@@ -22,7 +22,7 @@ import { claudeKeychainService } from './keychain'
 const SWITCH = 'tengu_windows_credman'
 const FORCE_SWITCH = 'CLAUDE_CODE_FORCE_WINDOWS_CREDMAN'
 const ENTRY_USER = 'claude-code-user'
-const MAX_PIECES = 256
+export const MAX_PIECES = 256
 const PIECE_CHARS = 2400
 const REWRITE_RETRY_DELAYS_MS = [25, 50]
 const ERROR_NOT_FOUND = 1168
@@ -49,8 +49,8 @@ export type ClaudeWindowsEntry =
   | { kind: 'unknown' }
   /** Only Orca can't open the store. */
   | { kind: 'unavailable' }
-  /** An entry exists but does not read as a login, as while Claude rewrites its pieces. */
-  | { kind: 'unreadable' }
+  /** `broken`: it was read, but is no login, as while Claude rewrites its pieces. */
+  | { kind: 'unreadable'; broken: boolean }
 
 /** Reads one fact from a JSON file, once per revision; undefined when it was never readable. */
 function factFromFile<T>(
@@ -108,7 +108,7 @@ const switchedOnByClaude = factFromFile(false, (state) => {
 })
 
 /** Whether Claude keeps this folder's login in Windows Credential Manager; undefined when unknown. */
-async function claudeUsesCredentialManager(
+export async function claudeUsesCredentialManager(
   location: ClaudeWindowsLoginLocation,
   configDir: string
 ): Promise<boolean | undefined> {
@@ -128,14 +128,26 @@ async function claudeUsesCredentialManager(
   return switchedOnByClaude(stateFile)
 }
 
-type Credential = Pick<WindowsSecurityAddon, 'readGenericCredential'>
+type Credential = Pick<WindowsSecurityAddon, 'readGenericCredentialAsync'>
 
-function readText(addon: Credential, target: string): string | null {
+/** Claude names the entry after CLAUDE_CONFIG_DIR exactly as it is written. */
+export const claudeWindowsEntryName = (configDir: string | undefined) =>
+  `${claudeKeychainService(configDir)}/${ENTRY_USER}`
+
+function win32Code(error: unknown): number | undefined {
+  return error instanceof Error && 'win32Code' in error && typeof error.win32Code === 'number'
+    ? error.win32Code
+    : undefined
+}
+
+export const isRefusedByWindows = (error: unknown) => REFUSED_BY_WINDOWS.has(win32Code(error) ?? 0)
+
+export async function readText(addon: Credential, target: string): Promise<string | null> {
   try {
-    const bytes = addon.readGenericCredential(target)
+    const bytes = await addon.readGenericCredentialAsync(target)
     return bytes && Buffer.from(bytes).toString('utf8')
   } catch (error) {
-    if (error instanceof Error && 'win32Code' in error && error.win32Code === ERROR_NOT_FOUND) {
+    if (win32Code(error) === ERROR_NOT_FOUND) {
       return null
     }
     throw error
@@ -143,28 +155,28 @@ function readText(addon: Credential, target: string): string | null {
 }
 
 /** A large login is base64 text cut into `#0`, `#1`…, listed in `#m`, which wins over a whole entry. */
-function readEntry(addon: Credential, target: string): string | null {
-  const list = () => pieceList(readText(addon, `${target}#m`))
-  let pieces = list()
+async function readEntry(addon: Credential, target: string): Promise<string | null> {
+  const list = async () => pieceList(await readText(addon, `${target}#m`))
+  let pieces = await list()
   if (!pieces) {
-    const whole = readText(addon, target)
+    const whole = await readText(addon, target)
     // Claude writes the pieces before it removes the whole entry.
-    pieces = whole ? null : list()
+    pieces = whole ? null : await list()
     if (!pieces) {
       return whole || null
     }
   }
-  const text = Array.from(
-    { length: pieces.count },
-    (_, index) => readText(addon, `${target}#${index}`) ?? ''
-  ).join('')
+  const parts = await Promise.all(
+    Array.from({ length: pieces.count }, (_, index) => readText(addon, `${target}#${index}`))
+  )
+  const text = parts.join('')
   if (text.length !== pieces.length) {
-    throw new Error('The saved Claude login is being rewritten.')
+    throw new SyntaxError('The saved Claude login is incomplete.')
   }
   return Buffer.from(text, 'base64').toString('utf8')
 }
 
-function pieceList(text: string | null): { count: number; length: number } | null {
+export function pieceList(text: string | null): { count: number; length: number } | null {
   let list: Record<string, unknown> | null
   try {
     list = asPlainRecord(text && JSON.parse(text))
@@ -196,22 +208,25 @@ export async function readClaudeWindowsEntry(
   if (!on) {
     return { kind: on === undefined ? 'unknown' : 'off' }
   }
+  const dir = location.keychainConfigDir
+  const asSet = dir && readUserClaudeConfigDirAsSet(process.env)
+  return readClaudeWindowsEntryNamed(
+    [dir, asSet && path.resolve(asSet.trim()) === dir ? asSet : dir].map(claudeWindowsEntryName)
+  )
+}
+
+/** The first of these entries that holds a login, whatever Claude's switch says. */
+export async function readClaudeWindowsEntryNamed(
+  names: readonly string[]
+): Promise<ClaudeWindowsEntry> {
   const security = await loadWindowsSecurityAsync()
   if ('error' in security) {
     return { kind: 'unavailable' }
   }
-  const dir = location.keychainConfigDir
-  // Claude names the entry after the variable exactly as the person wrote it.
-  const asSet = dir && readUserClaudeConfigDirAsSet(process.env)
-  const targets = new Set(
-    [dir, asSet && path.resolve(asSet.trim()) === dir ? asSet : dir].map(
-      (spelling) => `${claudeKeychainService(spelling)}/${ENTRY_USER}`
-    )
-  )
   for (let attempt = 0; ; attempt += 1) {
     try {
-      for (const target of targets) {
-        const contents = readEntry(security.addon, target)
+      for (const name of new Set(names)) {
+        const contents = await readEntry(security.addon, name)
         if (contents !== null) {
           JSON.parse(contents)
           return { kind: 'found', contents }
@@ -219,17 +234,12 @@ export async function readClaudeWindowsEntry(
       }
       return { kind: 'none' }
     } catch (error) {
-      if (
-        error instanceof Error &&
-        'win32Code' in error &&
-        typeof error.win32Code === 'number' &&
-        REFUSED_BY_WINDOWS.has(error.win32Code)
-      ) {
+      if (isRefusedByWindows(error)) {
         return { kind: 'refused' }
       }
       const waitMs = REWRITE_RETRY_DELAYS_MS[attempt]
       if (waitMs === undefined) {
-        return { kind: 'unreadable' }
+        return { kind: 'unreadable', broken: error instanceof SyntaxError }
       }
       await delay(waitMs)
     }

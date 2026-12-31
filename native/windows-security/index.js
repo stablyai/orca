@@ -18,6 +18,8 @@ module.exports = {
     getAddon().createFileWithDacl(path, sddl, data, strict),
   readFileWithDacl: (path, maxBytes) => getAddon().readFileWithDacl(path, maxBytes),
   readGenericCredential: (target) => getAddon().readGenericCredential(target),
+  readGenericCredentialAsync: (target) => getAddon().readGenericCredentialAsync(target),
+  deleteGenericCredentialAsync: (target) => getAddon().deleteGenericCredentialAsync(target),
   writeGenericCredential: (target, user, data) =>
     getAddon().writeGenericCredential(target, user, data),
   compareAndWriteGenericCredential: (target, user, data, expected) =>

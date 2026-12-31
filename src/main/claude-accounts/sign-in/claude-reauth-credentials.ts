@@ -21,6 +21,12 @@ import {
   deleteActiveClaudeKeychainCredentials,
   writeActiveClaudeKeychainCredentials
 } from '../runtime-auth/keychain-mutations'
+import {
+  claudeUsesCredentialManager,
+  claudeWindowsEntryName,
+  readClaudeWindowsEntryNamed
+} from '../runtime-auth/claude-windows-credentials'
+import { deleteClaudeWindowsEntry } from '../runtime-auth/claude-windows-entry-removal'
 import { isPlainRecord } from '#shared/validation/plain-record'
 
 const CREDENTIALS_FILE = '.credentials.json'
@@ -203,6 +209,55 @@ async function transferDarwinCredentials(
   return restoreBoth
 }
 
+/** Claude uses an entry before the file, so the new login goes to the file and the old entry goes away. */
+async function transferWindowsCredentials(
+  stagingDir: string,
+  realDir: string,
+  realCredsPath: string,
+  stagingFileRaw: string | null,
+  prevCreds: Buffer | null,
+  preserveExisting: boolean
+): Promise<(() => Promise<void>) | null> {
+  const staged = await readClaudeWindowsEntryNamed([claudeWindowsEntryName(stagingDir)])
+  const fresh = staged.kind === 'found' ? staged.contents : stagingFileRaw
+  if (!fresh) {
+    return null
+  }
+  const launchEnv = () => resolveLoginShellEnvironment({ cachedOnly: true }).catch(() => null)
+  const [old, usesEntry] = await Promise.all([
+    readClaudeWindowsEntryNamed([claudeWindowsEntryName(realDir)]),
+    claudeUsesCredentialManager({ keychainConfigDir: realDir, launchEnv }, realDir)
+  ])
+  const unsure = old.kind === 'unavailable' || (old.kind === 'unreadable' && !old.broken)
+  if (unsure && usesEntry !== false) {
+    // Claude could keep using an old login that Orca can't see.
+    throw withSignInReason(new Error(MISSING_CREDENTIALS_ERROR), 'storage')
+  }
+  const oldEntry = old.kind === 'found' ? old.contents : null
+  const oldFile = prevCreds?.toString('utf8') ?? null
+  const inUseLast = usesEntry === false ? [oldEntry, oldFile] : [oldFile, oldEntry]
+  let entryGone = false
+  const restore = () =>
+    restoreSecretFile(
+      realCredsPath,
+      entryGone && oldEntry && usesEntry !== false ? Buffer.from(oldEntry, 'utf8') : prevCreds
+    )
+  const merged = mergeCredentials(inUseLast, fresh, preserveExisting)
+  await writeSecretFileAtomically(realCredsPath, Buffer.from(merged, 'utf8'))
+  if (old.kind === 'found' || old.kind === 'unreadable') {
+    try {
+      await deleteClaudeWindowsEntry(realDir, () => (entryGone = true))
+    } catch {
+      if (!entryGone) {
+        await restore()
+        throw withSignInReason(new Error(MISSING_CREDENTIALS_ERROR), 'storage')
+      }
+      console.warn('[claude-accounts] Could not remove every piece of the previous Claude login.')
+    }
+  }
+  return restore
+}
+
 /** Copy staged OAuth credentials to `realFolder` and return a rollback closure. */
 export async function transferStagedClaudeCredentials(
   stagingFolder: ClaudeAccountFolder,
@@ -235,6 +290,18 @@ export async function transferStagedClaudeCredentials(
   }
   if (process.platform === 'darwin') {
     const rollback = await transferDarwinCredentials(
+      stagingFolder.configDir,
+      realFolder.configDir,
+      realCredsPath,
+      stagingFileRaw,
+      prevCreds,
+      preserveExisting
+    )
+    if (rollback) {
+      return rollback
+    }
+  } else if (process.platform === 'win32') {
+    const rollback = await transferWindowsCredentials(
       stagingFolder.configDir,
       realFolder.configDir,
       realCredsPath,

@@ -216,6 +216,7 @@ export const WINDOWS_BOUNDARY_TESTS = [
   'src/main/windows/windows-process-tree-command-line-patch.test.ts',
   'src/main/windows/windows-native-registry.test.ts',
   'src/main/windows-dpapi/current-user-unprotect.win32.test.ts',
+  'src/main/claude-accounts/runtime-auth/claude-windows-entry-removal.win32.test.ts',
   'src/main/git/worktrees/removal/worktree-removal-real-git.test.ts',
   'src/main/git/worktrees/removal/detached-worktree-removal-real-git.test.ts',
   'src/main/git/worktrees/removal/windows-worktree-removal-real-git.test.ts',

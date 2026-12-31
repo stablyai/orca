@@ -13,6 +13,7 @@ import { runWslClaudeStagingScript } from '../profiles/wsl/claude-profile-wsl-ro
 import type { ClaudeAccountFolder } from '../runtime-auth-service'
 import type { ClaudeAccountSelectionTarget } from '../selection/runtime-selection'
 import { deleteClaudeKeychainCredentials } from '../runtime-auth/keychain-mutations'
+import { deleteClaudeWindowsEntry } from '../runtime-auth/claude-windows-entry-removal'
 import { claudeStateFileAsync, invalidateClaudeFolderLoginCache } from './claude-account-folder'
 import {
   transferStagedClaudeCredentials,
@@ -51,6 +52,9 @@ async function removeHostStagingDir(dirPath: string): Promise<void> {
   await invalidateStagingCache(dirPath)
   await deleteClaudeKeychainCredentials(dirPath).catch((error: unknown) => {
     console.warn('[claude-accounts] Could not remove staged Keychain credentials:', error)
+  })
+  await deleteClaudeWindowsEntry(dirPath).catch(() => {
+    console.warn('[claude-accounts] Could not remove the staged login from Credential Manager.')
   })
   await rm(dirPath, {
     recursive: true,

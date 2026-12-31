@@ -368,11 +368,15 @@ bool IsUint8Array(const Napi::Value& value) {
          value.As<Napi::TypedArray>().TypedArrayType() == napi_uint8_array;
 }
 
+Napi::Error CredentialError(Napi::Env env, const Win32Result& result) {
+  auto failure = ToError(env, result);
+  failure.Set("syscall", Napi::String::New(env, result.syscall));
+  failure.Set("win32Code", Napi::Number::New(env, result.code));
+  return failure;
+}
+
 void ThrowCredReadError(Napi::Env env, DWORD error) {
-  auto failure = ToError(env, Fail("CredReadW", error));
-  failure.Set("syscall", Napi::String::New(env, "CredReadW"));
-  failure.Set("win32Code", Napi::Number::New(env, error));
-  failure.ThrowAsJavaScriptException();
+  CredentialError(env, Fail("CredReadW", error)).ThrowAsJavaScriptException();
 }
 
 Win32Result WriteCredentialBlob(std::u16string* target, std::u16string* user,
@@ -406,6 +410,74 @@ Napi::Value ReadGenericCredential(const Napi::CallbackInfo& info) {
   }
   CredentialPtr owned(raw);
   return Napi::Buffer<BYTE>::Copy(env, raw->CredentialBlob, raw->CredentialBlobSize);
+}
+
+// Credential Manager calls can wait on LSASS, so these never run on the caller's thread.
+class CredentialWorker : public Napi::AsyncWorker {
+ public:
+  CredentialWorker(Napi::Env env, std::u16string target, bool remove)
+      : Napi::AsyncWorker(env), deferred_(Napi::Promise::Deferred::New(env)),
+        target_(std::move(target)), remove_(remove) {}
+  ~CredentialWorker() override {
+    if (!blob_.empty()) SecureZeroMemory(blob_.data(), blob_.size());
+  }
+
+  Napi::Promise Promise() { return deferred_.Promise(); }
+
+  void Execute() override {
+    auto name = reinterpret_cast<LPCWSTR>(target_.c_str());
+    PCREDENTIALW raw = nullptr;
+    const BOOL done = remove_ ? CredDeleteW(name, CRED_TYPE_GENERIC, 0)
+                              : CredReadW(name, CRED_TYPE_GENERIC, 0, &raw);
+    if (!done) {
+      const DWORD error = GetLastError();
+      if (error != ERROR_NOT_FOUND) result_ = Fail(remove_ ? "CredDeleteW" : "CredReadW", error);
+      return;
+    }
+    found_ = true;
+    if (raw != nullptr) {
+      CredentialPtr owned(raw);
+      blob_.assign(raw->CredentialBlob, raw->CredentialBlob + raw->CredentialBlobSize);
+    }
+  }
+  void OnOK() override {
+    auto env = Env();
+    if (!result_.ok()) {
+      deferred_.Reject(CredentialError(env, result_).Value());
+    } else if (remove_) {
+      deferred_.Resolve(Napi::Boolean::New(env, found_));
+    } else if (found_) {
+      deferred_.Resolve(Napi::Buffer<BYTE>::Copy(env, blob_.data(), blob_.size()));
+    } else {
+      deferred_.Resolve(env.Null());
+    }
+  }
+
+ private:
+  Napi::Promise::Deferred deferred_;
+  std::u16string target_;
+  bool remove_;
+  bool found_ = false;
+  std::vector<BYTE> blob_;
+  Win32Result result_;
+};
+
+Napi::Value QueueCredentialWorker(const Napi::CallbackInfo& info, bool remove,
+                                  const char* signature) {
+  auto env = info.Env();
+  if (info.Length() < 1 || !info[0].IsString()) return ThrowTypeError(env, signature);
+  auto* worker = new CredentialWorker(env, info[0].As<Napi::String>().Utf16Value(), remove);
+  auto promise = worker->Promise();
+  worker->Queue();
+  return promise;
+}
+
+Napi::Value ReadGenericCredentialAsync(const Napi::CallbackInfo& info) {
+  return QueueCredentialWorker(info, false, "readGenericCredentialAsync(target: string)");
+}
+
+Napi::Value DeleteGenericCredentialAsync(const Napi::CallbackInfo& info) {
+  return QueueCredentialWorker(info, true, "deleteGenericCredentialAsync(target: string)");
 }
 
 Napi::Value WriteGenericCredential(const Napi::CallbackInfo& info) {
@@ -666,6 +738,9 @@ Napi::Object Init(Napi::Env env, Napi::Object exports) {
   exports.Set("getDaclAces", Napi::Function::New(env, GetDaclAces));
   exports.Set("readFileWithDacl", Napi::Function::New(env, ReadFileWithDacl));
   exports.Set("readGenericCredential", Napi::Function::New(env, ReadGenericCredential));
+  exports.Set("readGenericCredentialAsync", Napi::Function::New(env, ReadGenericCredentialAsync));
+  exports.Set("deleteGenericCredentialAsync",
+              Napi::Function::New(env, DeleteGenericCredentialAsync));
   exports.Set("writeGenericCredential", Napi::Function::New(env, WriteGenericCredential));
   exports.Set("compareAndWriteGenericCredential",
               Napi::Function::New(env, CompareAndWriteGenericCredential));

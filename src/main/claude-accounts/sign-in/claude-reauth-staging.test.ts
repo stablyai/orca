@@ -1,15 +1,32 @@
-import { mkdtempSync, mkdirSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import {
+  existsSync,
+  mkdtempSync,
+  mkdirSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  writeFileSync
+} from 'node:fs'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
-import { afterEach, expect, it, vi } from 'vitest'
+import { join, sep } from 'node:path'
+import { afterEach, expect, it, onTestFinished, vi } from 'vitest'
+import {
+  resetWindowsSecurityLoadForTests,
+  setWindowsSecurityForTests
+} from '#shared/secure-storage/windows-security-addon'
+import { createFakeWindowsSecurity } from '#shared/secure-storage/windows-security-addon.test-fixture'
 import { getDefaultSettings } from '#shared/orca-profiles/constants'
 import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import { createEmptyRateLimitState } from '#shared/agent-usage/rate-limits/rate-limit-state-factory'
 import { CLAUDE_ACCOUNT_NEEDS_SIGN_IN_MESSAGE } from '#shared/agent-accounts/claude/claude-sign-in-link'
+import type * as TrustFile from '../../claude/configuration/claude-folder-trust-file-async'
 import { ClaudeProfileRouter } from '../profiles/routing/claude-profile-router'
 import { ClaudeAccountService } from '../service'
+import { claudeWindowsEntryName } from '../runtime-auth/claude-windows-credentials'
+import { removeClaudeAccountFolder } from './claude-account-folder'
 import { CLAUDE_SIGN_IN_NOT_FINISHED_MESSAGE } from './claude-account-registration'
 import type { ClaudeCommandConfig } from './claude-command-process'
+import { commitClaudeReauthStagingFolder } from './claude-reauth-staging'
 
 vi.mock('../../macos-keychain/generic-password', async (importOriginal) => ({
   ...(await importOriginal<object>()),
@@ -18,6 +35,18 @@ vi.mock('../../macos-keychain/generic-password', async (importOriginal) => ({
     throw Object.assign(new Error('not found'), { code: 44 })
   }
 }))
+
+// The Windows cases run on every system, so paths keep this system's own style.
+vi.mock('../../claude/configuration/claude-folder-trust-file-async', async (importOriginal) => {
+  const original = await importOriginal<typeof TrustFile>()
+  const style = sep === '\\' ? 'win32' : 'posix'
+  return {
+    ...original,
+    resolveClaudeGlobalConfigFileAsync: (
+      args: Parameters<typeof original.resolveClaudeGlobalConfigFileAsync>[0]
+    ) => original.resolveClaudeGlobalConfigFileAsync({ ...args, style })
+  }
+})
 
 const roots: string[] = []
 afterEach(() => roots.splice(0).forEach((r) => rmSync(r, { recursive: true, force: true })))
@@ -160,4 +189,88 @@ it('flags mismatches, isolates refused/failed re-auth, and merges mcpOAuth only 
   expect(readJson(join(home('a'), '.credentials.json'))).toEqual({
     claudeAiOauth: { accessToken: 'tok-healed' }
   })
+})
+
+/** Two saved accounts and the computer's own login in entries, with `a` signed in again in staging. */
+function windowsAccounts({ switchOn = true, stagedInEntry = false } = {}) {
+  const root = mkdtempSync(join(tmpdir(), 'claude-reauth-win-'))
+  const folder = (dir: string) => ({ configDir: dir, readPath: dir })
+  const a = folder(join(root, 'claude-profiles', 'a', 'home'))
+  const b = folder(join(root, 'claude-profiles', 'b', 'home'))
+  const staging = folder(join(root, 'claude-profiles', 'a', '.reauth-1'))
+  const cachedGrowthBookFeatures = { tengu_windows_credman: switchOn }
+  const fresh = { claudeAiOauth: { accessToken: 'new' } }
+  writeLogin(a.readPath, oauth('a'), undefined, { cachedGrowthBookFeatures })
+  writeLogin(staging.readPath, oauth('a'), stagedInEntry ? undefined : fresh)
+  const old = JSON.stringify({ claudeAiOauth: { accessToken: 'old' }, mcpOAuth: { s: 'kept' } })
+  const text = Buffer.from(old).toString('base64')
+  const name = claudeWindowsEntryName(a.configDir)
+  const others = {
+    [claudeWindowsEntryName(b.configDir)]: 'b',
+    [claudeWindowsEntryName(undefined)]: 'own'
+  }
+  const store = new Map<string, string>([
+    [`${name}#m`, JSON.stringify({ n: 1, l: text.length })],
+    [`${name}#0`, text],
+    ...Object.entries(others),
+    ...(stagedInEntry
+      ? [[claudeWindowsEntryName(staging.configDir), JSON.stringify(fresh)] as const]
+      : [])
+  ])
+  const refused = { deletes: false }
+  vi.spyOn(process, 'platform', 'get').mockReturnValue('win32')
+  setWindowsSecurityForTests({
+    ...createFakeWindowsSecurity(),
+    readGenericCredentialAsync: async (target) =>
+      store.has(target) ? Buffer.from(store.get(target)!) : null,
+    deleteGenericCredentialAsync: async (target) => {
+      if (refused.deletes) {
+        throw Object.assign(new Error('CredDeleteW failed'), { win32Code: 5 })
+      }
+      return store.delete(target)
+    }
+  })
+  onTestFinished(() => {
+    vi.restoreAllMocks()
+    resetWindowsSecurityLoadForTests()
+    rmSync(root, { recursive: true, force: true })
+  })
+  const file = join(a.readPath, '.credentials.json')
+  const commit = () => commitClaudeReauthStagingFolder(staging, a, { runtime: 'host' }, true)
+  return { root, a, store, others, refused, file, commit, old, name }
+}
+
+it.each([{}, { stagedInEntry: true }, { switchOn: false }])(
+  'replaces only this account’s Windows entry with the new login (%o)',
+  async (setup) => {
+    const { store, others, file, commit } = windowsAccounts(setup)
+    await commit()
+    expect(readJson(file)).toEqual({
+      claudeAiOauth: { accessToken: 'new' },
+      mcpOAuth: { s: 'kept' }
+    })
+    expect(Object.fromEntries(store)).toMatchObject(others)
+    expect([...store.keys()].filter((key) => key.includes('#'))).toEqual([])
+  }
+)
+
+it('keeps the old login when its Windows entry can’t be deleted or the account can’t be saved', async () => {
+  const { a, store, refused, file, commit, old, name } = windowsAccounts()
+  refused.deletes = true
+  await expect(commit()).rejects.toThrow('could not find the new credentials')
+  expect(existsSync(file)).toBe(false)
+  expect(store.has(`${name}#m`)).toBe(true)
+
+  refused.deletes = false
+  rmSync(join(a.readPath, '.claude.json'))
+  mkdirSync(join(a.readPath, '.claude.json'))
+  await expect(commit()).rejects.toThrow('Could not update the Claude account state')
+  expect(readFileSync(file, 'utf8')).toBe(old)
+  expect(store.has(`${name}#m`)).toBe(false)
+})
+
+it('removes an account’s own Windows entries and no other login', async () => {
+  const { root, store, others } = windowsAccounts({ stagedInEntry: true })
+  await removeClaudeAccountFolder(root, 'a', false)
+  expect(Object.fromEntries(store)).toEqual(others)
 })

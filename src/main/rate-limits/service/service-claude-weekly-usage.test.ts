@@ -129,7 +129,7 @@ it.each([
     vi.spyOn(process, 'platform', 'get').mockReturnValue('win32')
     setWindowsSecurityForTests({
       ...createFakeWindowsSecurity(),
-      readGenericCredential: (name) => (name === target ? Buffer.from(entry) : null)
+      readGenericCredentialAsync: async (name) => (name === target ? Buffer.from(entry) : null)
     })
     const service = new RateLimitService()
     onTestFinished(async () => {

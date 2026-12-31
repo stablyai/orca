@@ -53,7 +53,7 @@ beforeEach(async () => {
   vi.spyOn(process, 'platform', 'get').mockReturnValue('win32')
   setWindowsSecurityForTests({
     ...createFakeWindowsSecurity(),
-    readGenericCredential: (target) => {
+    readGenericCredentialAsync: async (target) => {
       reads += 1
       if (refuse) {
         throw Object.assign(new Error('CredReadW failed'), { win32Code: refuse })
