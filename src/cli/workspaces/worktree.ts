@@ -7,6 +7,7 @@ import {
 import { cliCaller } from '../automations/automation-caller-chat'
 import type { CommandHandler } from '../dispatch/dispatch'
 import { printHookWarning, printPreservedBranchWarning } from './worktree-removal-warnings'
+import { checkLocalFilesBeforeRemoval, withLocalFilesWarning } from './worktree-removal-local-files'
 import { requestWorktreeRemoval } from './worktree-removal-request'
 import { followUpServerFlag } from '../hosts/remote-server-selection'
 import { printWorktreeRemovalOutcome } from './worktree-removal-outcome'
@@ -276,13 +277,20 @@ export const WORKTREE_HANDLERS: Record<string, CommandHandler> = {
       )
     }
     const caller = await findCallerInRemovalTarget(client, resolved.result.worktree)
+    const force = flags.get('force') === true
+    const localFilesWarning = force
+      ? undefined
+      : await checkLocalFilesBeforeRemoval(client, worktree, resolved.result.worktree)
+    if (localFilesWarning && !json) {
+      console.error(`warning: ${localFilesWarning}`)
+    }
     const result = await requestWorktreeRemoval(
       client,
       {
         worktree,
         hostId,
         ...(caller ? { caller } : {}),
-        force: flags.get('force') === true,
+        force,
         deleteBranch: flags.get('delete-branch') === true,
         runHooks: flags.get('run-hooks') === true,
         // Archive failure waivers protect user data separately from --force's PTY-stop waiver.
@@ -292,6 +300,9 @@ export const WORKTREE_HANDLERS: Record<string, CommandHandler> = {
     )
     printHookWarning(result.result, json)
     printPreservedBranchWarning(result.result, json)
-    printWorktreeRemovalOutcome(result, json)
+    printWorktreeRemovalOutcome(
+      json ? withLocalFilesWarning(result, localFilesWarning) : result,
+      json
+    )
   }
 }
