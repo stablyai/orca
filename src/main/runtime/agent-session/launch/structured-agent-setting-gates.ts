@@ -15,9 +15,9 @@ import { sharedCodexServersEnabled } from '../../../codex/app-server/shared-serv
 export function structuredAgentSettingGates(
   getSettings: () => ReturnType<RuntimeStore['getSettings']>,
   options?: {
-    onSettingsChanged?: NonNullable<
-      StructuredAgentSessionRuntimeDeps['sidecarPromptSuggestions']
-    >['onSettingsChanged']
+    onSettingsChanged?: (
+      ...args: Parameters<NonNullable<RuntimeStore['onSettingsChanged']>>
+    ) => (() => void) | undefined
     getAgentEnvResolvers?: NonNullable<
       StructuredAgentSessionRuntimeDeps['sidecarPromptSuggestions']
     >['getAgentEnvResolvers']
@@ -30,6 +30,7 @@ export function structuredAgentSettingGates(
   | 'piExtensionPolicy'
   | 'nativeChatPromptSuggestions'
   | 'sidecarPromptSuggestions'
+  | 'transientRecovery'
   | 'sharedCodexServers'
 > {
   return {
@@ -56,6 +57,15 @@ export function structuredAgentSettingGates(
       ...(options?.getAgentEnvResolvers
         ? { getAgentEnvResolvers: options.getAgentEnvResolvers }
         : {})
+    },
+    transientRecovery: {
+      enabled: () => getSettings().nativeChatAutoContinueOnTransientError === true,
+      onDisabled: (listener) =>
+        options?.onSettingsChanged?.((updates) => {
+          if (updates.nativeChatAutoContinueOnTransientError === false) {
+            listener()
+          }
+        }) ?? (() => {})
     },
     // Offered for this computer's chats only: a remote or WSL server runs plain Node, not Electron.
     sharedCodexServers: () =>

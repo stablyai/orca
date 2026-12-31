@@ -195,6 +195,7 @@ export async function installOnJournal(
   }
   host = new StructuredAgentSessionHost({
     store,
+    transientRecovery: deps.transientRecovery,
     adapter,
     sidecarPromptSuggestions: createHostSidecarPromptSuggestions(deps, store, adapter, () => host),
     nameProviderConversation: (record) => nameProvider(record, true),

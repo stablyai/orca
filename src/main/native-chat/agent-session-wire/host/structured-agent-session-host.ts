@@ -25,6 +25,8 @@ import * as conversation from '../delivery/structured-agent-session-host-deliver
 import { wireStructuredAgentSessionQueuedMessages as wireQueuedMessages } from '../delivery/structured-agent-session-queued-wiring'
 import * as sessionLogger from './structured-agent-session-logger'
 import { createStructuredAgentSessionWorkspaceSleeper } from '../termination/structured-agent-session-workspace-sleep'
+import type { StructuredAgentSessionTransientRecovery } from '../recovery/structured-agent-session-transient-recovery'
+import * as transientRecovery from '../recovery/structured-agent-session-transient-recovery-wiring'
 import { assessUpdateChats } from '../termination/structured-agent-session-update'
 import { rewindCheckpointsAsMovedChat } from '../../checkpoints/rewind-checkpoint-moved-chat'
 import { createStructuredAgentSessionRewindCheckpoints as createCheckpoints } from '../../checkpoints/rewind-checkpoint-host'
@@ -40,14 +42,19 @@ import { firstStartFellBackToAsk } from '../startup/structured-agent-session-ref
 /** Callers use `reads`, `tabs`, `queued` and `mutations` directly; only private collaborators are forwarded. */
 export class StructuredAgentSessionHost {
   stopForMove(sessionId: string, moveId: string) {
-    return stopForMove(this.collaborators(), sessionId, moveId)
+    return this.recovery.beforeUserAction(sessionId, () =>
+      stopForMove(this.collaborators(), sessionId, moveId)
+    )
   }
 
   continueAfterMove(sessionId: string, cut: ChatMoveCut | null, destination: 'here' | 'there') {
     return continueAfterMove(this, this.collaborators(), sessionId, cut, destination)
   }
 
-  moveAccount = (input: AccountMove) => moveAccount(this, this.collaborators(), input)
+  moveAccount = (input: AccountMove) =>
+    this.recovery.beforeUserAction(input.record.sessionId, () =>
+      moveAccount(this, this.collaborators(), input)
+    )
   private readonly conversationCommands = new CommandController(() => this.mutationContext(), this)
   private readonly sessions = createStructuredAgentSessionPublicationWiring({
     client: () => this.clientDelivery,
@@ -89,6 +96,7 @@ export class StructuredAgentSessionHost {
   private readonly conversationDelivery: conversation.StructuredAgentSessionConversationDelivery
   readonly eventRecovery: EventRecovery
   private readonly background: Background
+  private readonly recovery: StructuredAgentSessionTransientRecovery
   private readonly checkpoints = rewindCheckpointsAsMovedChat(
     createCheckpoints(() => this.collaborators()),
     (sessionId) => this.deps.store.getRecord(sessionId)
@@ -169,6 +177,7 @@ export class StructuredAgentSessionHost {
     this.usageLimitContinue = usageLimit.start(this.mutationContext(), this, this.collaborators())
     this.runtimeState.startLeaseRenewal()
     this.lifetime.idleSweep.start()
+    this.recovery = transientRecovery.wireTransientRecovery(this, this.sessions)
   }
 
   private now = (): number => this.deps.now?.() ?? Date.now()
@@ -246,7 +255,8 @@ export class StructuredAgentSessionHost {
   private lifetimeContext = this.contexts.lifetimeContext
   private attachContext = this.contexts.attachContext
   /** Release resources; user-close cancels cut turns, while eviction leaves their failure reportable. */
-  close: typeof this.lifetime.close = (...args) => this.lifetime.close(...args)
+  close: typeof this.lifetime.close = (...args) =>
+    this.recovery.beforeUserAction(args[0], () => this.lifetime.close(...args))
 
   /** Stop a finished background run's agent now, as the idle sweep would; owed work keeps it, and
    *  so does a viewer unless `anyway`. */
@@ -273,11 +283,12 @@ export class StructuredAgentSessionHost {
   /** Barrier for streamed event writes; `landed` waits for admitted writes only (relay acks). */
   flushStreamedEvents = (id: string, landed?: true) => this.runtimeState.flushEventSink(id, landed)
 
-  /** Quit stops delivery and queued-card handover. */
+  /** Quit stops delivery, queued-card handover, and automatic continuation. */
   stopDelivery = () => {
     this.clientDelivery.stopDelivery()
     ;[this.conversationDelivery, this.queued.drain, this.background].forEach((d) => d.dispose())
     ;[this.usageLimitContinue, this.idleCompaction, this.checkpoints].forEach((d) => d.dispose())
+    this.recovery.dispose()
   }
 
   async flushAllStreamedEvents(options?: { trigger?: 'quit' | 'update' }): Promise<void> {
@@ -299,20 +310,21 @@ export class StructuredAgentSessionHost {
       trackProviderOperation: (operation) => this.tasks.trackAttach(operation)
     })
 
-  send = this.conversationCommands.send
+  readonly mutations = transientRecovery.createTransientRecoveryMutationDelegates(
+    () => this.recovery,
+    this.mutationContext,
+    this.attachContext,
+    this.conversationCommands
+  )
+  send = this.mutations.send
   closeLostSend = this.conversationCommands.closeLostSend
 
   waitForSendSettlement = this.clientDelivery.waitForSendSettlement
 
-  readonly mutations = mutationWiring.structuredAgentSessionMutationDelegates(
-    this.mutationContext,
-    this.attachContext
-  )
-
   checkRewindCheckpoint = this.checkpoints.checkRewindCheckpoint
   deleteSessionCheckpoints = this.checkpoints.deleteSessionCheckpoints
 
-  conversationCommand = this.conversationCommands.run
+  conversationCommand = this.mutations.conversationCommand
 
   handoffStatus = (sessionId: string) => this.background.handoffStatus(sessionId)
 

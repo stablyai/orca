@@ -229,7 +229,12 @@ export type RuntimeStore = {
     commitMessageAi?: GlobalSettings['commitMessageAi']
   } & Partial<HostOwnedSettings> &
     Partial<ClientReadableSettings> &
-    Pick<GlobalSettings, 'nativeChatCiResultLines' | 'nativeChatPromptSuggestions'>
+    Pick<
+      GlobalSettings,
+      | 'nativeChatAutoContinueOnTransientError'
+      | 'nativeChatCiResultLines'
+      | 'nativeChatPromptSuggestions'
+    >
   updateSettings?: (
     updates: Partial<GlobalSettings>,
     options?: { notifyListeners?: boolean; originWebContentsId?: number }
