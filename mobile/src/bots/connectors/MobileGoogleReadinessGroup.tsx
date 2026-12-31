@@ -12,7 +12,7 @@ import {
   GOOGLE_SERVICES,
   googleApiEnableUrl,
   type GoogleService
-} from '../../../../src/shared/google/google-scopes'
+} from '#shared/google/google-scopes'
 import { LIST_LEADING_INSET, ListRow } from '../../components/list/ListGroup'
 import type { Translate } from '../../i18n/mobile-i18n'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'

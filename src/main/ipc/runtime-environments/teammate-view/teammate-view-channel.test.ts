@@ -15,9 +15,11 @@ import {
   registerRuntimeEnvironmentConnectivityHandlers,
   registerRuntimeEnvironmentPassiveHandlers
 } from '../connectivity/runtime-environment-connectivity-handlers'
-import { registerRuntimeEnvironmentSubscriptionHandlers } from '../subscriptions/runtime-environment-subscription-handlers'
 import { setTeammateViewHost } from '../../../runtime/environments/teammate-view/teammate-view-channel'
-import { registerRuntimeEnvironmentHandlers } from '../runtime-environments'
+import {
+  registerRuntimeEnvironmentHandlers,
+  registerRuntimeEnvironmentSubscriptionHandlers
+} from '../runtime-environments'
 import { noteRuntimeEnvironmentTransportPublished } from '../../../runtime/environments/connections/runtime-environment-transport-publication'
 import { closePairedRuntimeBrowserClientHostEnvironment } from '../../../browser/client-hosts/lifecycle/paired-runtime-browser-client-host-runtime'
 import { clientHostRouteIdentities } from '../../../browser/client-hosts/lifecycle/paired-runtime-browser-client-host-state'

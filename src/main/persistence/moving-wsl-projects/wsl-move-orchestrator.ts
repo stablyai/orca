@@ -356,7 +356,7 @@ export class WslMoveOrchestrator {
     if (trigger === 'user' || this.recordFor(key, distro).userAsked) {
       this.turns.takeAtOnce(key)
     }
-    // A step that waited for the user to step away checks again on its own timer (see away.ts).
+    // A step that waited for the user to step away checks again on its own timer (see wsl-move-orchestrator-away.ts).
     return runWslMoveOrchestratorStep(
       {
         ports: this.queued.withoutOwnConnects(this.ports),

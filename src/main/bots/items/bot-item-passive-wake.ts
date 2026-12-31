@@ -21,7 +21,7 @@ export type BotItemOwnerStatusInput = {
 }
 
 /** Fail-closed: any linked dispatch or automation not verified inactive still wakes on close. */
-export function hasActiveWorkLink(
+function hasActiveWorkLink(
   links: readonly BotItemLinkRecord[],
   inactiveWorkLinks?: readonly string[]
 ): boolean {
@@ -59,7 +59,7 @@ export function ownerStatusShouldWake(
 }
 
 /** Whether an owner status move is a commentless close that must check linked work before staying quiet. */
-export function needsOwnerCloseWorkLinkCheck(params: {
+function needsOwnerCloseWorkLinkCheck(params: {
   status: BotItemStatus
   comment?: string
 }): boolean {

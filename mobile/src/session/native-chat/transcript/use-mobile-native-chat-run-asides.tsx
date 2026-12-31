@@ -1,8 +1,8 @@
 import React, { useMemo } from 'react'
 import { INLINE_TEXT_SELECTION } from '../../../platform/text-selection/inline-text-selection'
-import type * as Chat from '../../../../../src/shared/native-chat/native-chat-types'
-import type { nativeChatWorkRunEntries } from '../../../../../src/shared/native-chat/transcript/folding/native-chat-work-run'
-import { nativeChatReasoningDisclosureKey } from '../../../../../src/shared/native-chat/transcript/row-content/native-chat-reasoning-row'
+import type * as Chat from '#shared/native-chat/native-chat-types'
+import type { nativeChatWorkRunEntries } from '#shared/native-chat/transcript/folding/native-chat-work-run'
+import { nativeChatReasoningDisclosureKey } from '#shared/native-chat/transcript/row-content/native-chat-reasoning-row'
 import { MobileNativeChatGroupedThought } from './message-content/MobileNativeChatReasoningRow'
 import type { Translate } from '../../../i18n/mobile-i18n'
 

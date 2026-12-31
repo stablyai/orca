@@ -26,6 +26,7 @@ import { reportClaudeOptions } from '../startup/claude-structured-session-public
 import * as publication from '../startup/claude-structured-session-publication'
 import type * as sessionState from '../claude-structured-session-state'
 import { resolveClaudeAcquisitionError } from './claude-structured-session-close'
+import { providerExitObserved } from '../../../native-chat/agent-session-wire/startup/structured-agent-session-failure-text'
 import * as startupExit from '../startup/claude-structured-session-startup-exit'
 import { readClaudeTranscriptEntryUuid } from '../../transcripts/claude-transcript-entry-uuid'
 import { claudeTurnResumePointWriter } from '../turns/claude-structured-resume-point'
@@ -124,9 +125,6 @@ export async function acquireClaudeSession(
     if (liveSession) {
       liveSession.leafUuid = observedLeafUuid
       observations.observeClaudeSessionFrameFacts(liveSession, message)
-      if (message.type === 'result' && sessions.get(sessionId) === liveSession) {
-        reportClaudeOptions(liveSession, sessions, input, deps.requestTimeoutMs, attempt, callbacks)
-      }
       if (idle && sessions.get(sessionId) === liveSession) {
         settleClaudeTurnEndWaiters(liveSession)
       }
@@ -142,6 +140,10 @@ export async function acquireClaudeSession(
           settlements.push(settlement)
         )
       : null
+    // After the replay above, so a command this result settles counts as ended.
+    if (liveSession && message.type === 'result' && sessions.get(sessionId) === liveSession) {
+      reportClaudeOptions(liveSession, sessions, input, deps.requestTimeoutMs, attempt, callbacks)
+    }
     const startsTurn = turnOrigin !== null
     // Use host time for turn endpoints; provider timestamps may use a different clock.
     const observedAt =
@@ -216,7 +218,15 @@ export async function acquireClaudeSession(
         {
           onMessage,
           ...withoutKeptClaudeUsage(permissions.handlers, launched),
-          onFault: childFailed,
+          onFault: (error) => {
+            // Its last output still drains; a send must already wait for the next agent.
+            if (providerExitObserved(error)) {
+              // The receipt's reader takes the ending at once.
+              callbacks.recordExitEnding(sessionId, attempt, error)
+              input.events?.observeRootExit?.()
+            }
+            childFailed(error)
+          },
           onExit: permissions.closeThen((error, exit) => {
             if (exit?.expected) {
               naming?.failed()

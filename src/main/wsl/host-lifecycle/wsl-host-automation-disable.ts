@@ -10,7 +10,7 @@ import {
 import { errorMessage } from '#shared/errors/error-message'
 
 /** A disable that refused partway and could not turn back on `leftOff`, which stay off. */
-export class WslHostAutomationsLeftOffError extends Error {
+class WslHostAutomationsLeftOffError extends Error {
   constructor(
     message: string,
     readonly leftOff: string[]

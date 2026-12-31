@@ -2,6 +2,8 @@ import { useCallback, useContext, useMemo } from 'react'
 import { useNavigation, useRouter } from 'expo-router'
 
 import { leaveHostRoute } from '../host-route-exit'
+import { repeatsLastPush } from './repeated-push'
+import { stringifyRouteHref } from './route-href'
 import { WorkspacePeerContext, workspacePeerHref } from './workspace-peer-route'
 
 export type RouteHandoff = ReturnType<typeof useRouter>
@@ -11,17 +13,18 @@ export function useRouteHandoff(): RouteHandoff {
   const router = useRouter()
   const peer = useContext(WorkspacePeerContext)
   return useMemo<RouteHandoff>(
-    () =>
-      peer?.expectedPeerFingerprint
-        ? {
-            ...router,
-            push: (href, options) => router.push(workspacePeerHref(href, peer), options),
-            navigate: (href, options) => router.navigate(workspacePeerHref(href, peer), options),
-            replace: (href, options) => router.replace(workspacePeerHref(href, peer), options),
-            dismissTo: (href, options) => router.dismissTo(workspacePeerHref(href, peer), options),
-            prefetch: (href) => router.prefetch(workspacePeerHref(href, peer))
-          }
-        : router,
+    () => ({
+      ...router,
+      push: (href, options) => {
+        if (!repeatsLastPush(stringifyRouteHref(href))) {
+          router.push(workspacePeerHref(href, peer), options)
+        }
+      },
+      navigate: (href, options) => router.navigate(workspacePeerHref(href, peer), options),
+      replace: (href, options) => router.replace(workspacePeerHref(href, peer), options),
+      dismissTo: (href, options) => router.dismissTo(workspacePeerHref(href, peer), options),
+      prefetch: (href) => router.prefetch(workspacePeerHref(href, peer))
+    }),
     [router, peer]
   )
 }
