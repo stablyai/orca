@@ -15089,7 +15089,7 @@
         },
         "MobilePairingSetupSection": {
           "title": "Jumeler un téléphone",
-          "overview": "Générez un QR code, puis scannez-le dans Orca Mobile sous Appairer un ordinateur.",
+          "generateAndScan": "Générez un QR code, puis scannez-le dans Orca Mobile.",
           "step1Title": "Connexion",
           "step2Title": "Adresse de cet ordinateur",
           "step2LocalDescription": "Le téléphone doit pouvoir joindre cette adresse via Tailscale ou le Wi‑Fi.",
@@ -19135,7 +19135,7 @@
           "androidHelp": {
             "guide": "Guide d'installation"
           },
-          "openAppAndScan": "Ouvrez Orca Mobile, appuyez sur <strong>Appairer un ordinateur</strong> et scannez le code."
+          "scanWithApp": "Ouvrez Orca Mobile et scannez ce code."
         },
         "MobilePage": {
           "e17393c6a3": "Aperçu du téléphone",
@@ -26738,7 +26738,8 @@
       },
       "repositoryHooks": {
         "availableEnvVars": "Variables d'environnement disponibles",
-        "saveFailed": "Les paramètres de hook pour {{name}} n’ont peut-être pas été enregistrés. Vérifiez-les et réessayez."
+        "saveFailed": "Les paramètres de hook pour {{name}} n’ont peut-être pas été enregistrés. Vérifiez-les et réessayez.",
+        "savedLater": "Un enregistrement ultérieur dans {{name}} a réussi. Vous pouvez encore copier le texte qui avait échoué."
       },
       "RepositoryHooksSection": {
         "approveOrcaYaml": "Approuver",
@@ -28123,6 +28124,9 @@
         "distroListUnavailable": "Windows n’a pas fourni à Orca la liste des distributions WSL installées. Réessayez dans un instant.",
         "wsl1": "{{distro}} utilise WSL 1, qu'Orca ne prend plus en charge. Convertissez-la en WSL 2 dans un terminal Windows avec : {{command}}",
         "notRegistered": "{{distro}} n'est pas une distro WSL installée. Exécutez {{command}} dans un terminal Windows pour voir celles qui sont installées, ou réinstallez-la et réessayez.",
+        "serverManagedOverSsh": "Orca ne peut pas configurer d’hôte WSL dans {{distro}} tant que le serveur Orca de cette distro est enregistré sous le nom « {{server}} », que cet ordinateur gère via SSH. Vous trouverez ce serveur dans Paramètres → Serveurs Orca distants. Pour utiliser plutôt un hôte WSL, enregistrez vos fichiers ouverts sur ce serveur et fermez ses terminaux et ses onglets de chat. Choisissez ensuite « Arrêter… » pour ce serveur et ajoutez de nouveau {{distro}}. Ses projets et ses chats restent dans la distro. Les onglets et le texte non enregistré de l’éditeur que cet ordinateur conserve pour ce serveur sont perdus.",
+        "serverPairedByLink": "Orca ne peut pas configurer d’hôte WSL dans {{distro}} tant que son serveur Orca, que vous avez appairé avec cet ordinateur, est enregistré sous le nom « {{server}} ». Vous trouverez ce serveur dans Paramètres → Serveurs Orca distants.",
+        "serverSavedHere": "Orca ne peut pas configurer d’hôte WSL dans {{distro}} tant que son serveur Orca est enregistré sur cet ordinateur sous le nom « {{server}} ».",
         "nodeDownload": "Orca n’a pas pu télécharger Node.js pour l’hôte {{distro}}. Vérifiez votre réseau ou votre proxy, ou configurez un miroir de téléchargement Node.js.",
         "nodeDownloadMirrorTried": "Orca n’a pas pu télécharger Node.js pour l’hôte {{distro}}, y compris depuis votre miroir de téléchargement Node.js. Vérifiez votre réseau ou votre proxy, ainsi que le paramètre du miroir.",
         "diskFull": "{{distro}} n’a pas assez d’espace disque libre pour le serveur d’Orca. Libérez de l’espace dans {{distro}}, puis réessayez.",
@@ -30196,6 +30200,7 @@
       "deletedApproveBody": "L’espace de travail a été supprimé sans exécuter le script. Approuvez-le pour qu’il puisse s’exécuter lors des prochaines suppressions d’espaces de travail. Approuvez-le uniquement si vous faites confiance à <repo/>.",
       "inspectionFailed": "Impossible de charger orca.yaml pour l’approbation.",
       "inspectionFailedDescription": "Vérifiez que l’hôte du dépôt est joignable et que le fichier orca.yaml est valide, puis réessayez.",
+      "unreadableKept": "Le script d'archivage n'a pas été exécuté : impossible de lire orca.yaml. L'espace de travail a été conservé. Corrigez le fichier, ou supprimez à nouveau l'espace de travail pour le supprimer sans le script.",
       "saveFailed": "Impossible d’enregistrer l’approbation d’orca.yaml.",
       "saveFailedDescription": "Vérifiez que l’hôte du dépôt est joignable, puis réessayez."
     },
@@ -34957,7 +34962,8 @@
       "picked": "Sélection : {{count}}",
       "filter": "Filtrer les bots",
       "pickTwo": "Sélectionnez au moins 2 bots",
-      "sameComputer": "Les bots d’un groupe doivent être sur le même ordinateur.",
+      "changeOnGroupComputer": "Pour ajouter ou retirer des bots qui ne sont pas sur {{host}}, ouvrez ce groupe dans Orca sur cet ordinateur.",
+      "notChangeableHere": "Les bots qui ne sont pas sur l’ordinateur du groupe ne peuvent pas être modifiés depuis ici.",
       "pairedComputersOnly": "Les groupes ne peuvent ajouter que des bots provenant d’ordinateurs associés.",
       "relayedWslUnsupported": "Les bots de l’hôte WSL d’un autre ordinateur ne peuvent être dans un groupe qu’avec des bots de ce même hôte.",
       "needsLocalBot": "Ce groupe a besoin d’au moins un bot sur cet ordinateur.",
@@ -35446,7 +35452,13 @@
       "composioKeyMissingPermission": "Il manque à cette clé Composio une autorisation dont Orca a besoin.",
       "itemsReadOnly": "Cette version d’Orca est plus ancienne que celle qui a modifié vos éléments en dernier. Mettez Orca à jour pour les modifier.",
       "agentDisabledWithAlternatives": "L’agent du bot « {{agent}} » est désactivé dans Paramètres → Agents sur cet hôte. Agents disponibles sur cet hôte : {{agents}}.",
-      "agentDisabledNoAlternatives": "L’agent du bot « {{agent}} » est désactivé dans Paramètres → Agents sur cet hôte. Aucun agent de bot exécutable n’est disponible sur cet hôte pour le moment."
+      "agentDisabledNoAlternatives": "L’agent du bot « {{agent}} » est désactivé dans Paramètres → Agents sur cet hôte. Aucun agent de bot exécutable n’est disponible sur cet hôte pour le moment.",
+      "deleteChatsUnavailable": "Orca ne peut pas ouvrir les discussions de ce bot pour le moment. Rien n'a été supprimé.",
+      "deleteWorkerRunning": "Un worker qu'il n'a pas lancé tourne encore dans son dossier. Arrêtez-le, puis supprimez le bot.",
+      "deleteSharedWorkspace": "Un autre bot utilise l'espace de travail de ce bot, il ne peut donc pas être supprimé.",
+      "deleteTrashFailed": "Impossible de déplacer ses fichiers vers la Corbeille. Rien n'a été supprimé.",
+      "deleteRecycleBinFailed": "Impossible de déplacer ses fichiers vers la Corbeille. Rien n'a été supprimé.",
+      "deleteUnfinished": "Une des discussions de ce bot n'a pas pu être supprimée. Supprimez à nouveau le bot pour terminer."
     },
     "google": {
       "turnOn": {

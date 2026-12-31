@@ -3420,7 +3420,10 @@
         "openSite": "{{site}} adresini açmak istiyor",
         "useTool": "{{tool}} kullanmak istiyor"
       },
-      "moreWaiting": "{{count}} tane daha bekliyor"
+      "moreWaiting": "{{count}} tane daha bekliyor",
+      "previousAsk": "Seni bekleyen önceki",
+      "nextAsk": "Seni bekleyen sonraki",
+      "askPosition": "{{at}} / {{count}}"
     },
     "bottomBar": {
       "new": "Yeni"
@@ -3428,7 +3431,10 @@
     "beside": {
       "opensFullScreen": "Bu tam ekranda açılır",
       "nothingOpen": "Açık bir şey yok",
-      "pickFromList": "Burada açmak için listeden bir şey seç."
+      "pickFromList": "Burada açmak için listeden bir şey seç.",
+      "foldList": "Listeyi gizle",
+      "allClear": "Her şey tamam. Sırada ne var?",
+      "whatsNext": "Sırada ne var?"
     }
   },
   "hooks": {
@@ -3739,6 +3745,7 @@
     },
     "worktreeDelete": {
       "trustArchiveScriptFailed": "Arşiv betiğine güvenilemedi.",
+      "archiveUnreadable": "Arşiv betiği çalışmadı: orca.yaml okunamıyor. Çalışma alanı korundu. Dosyayı düzeltin veya betik olmadan silmek için yeniden silin.",
       "keptUnconfirmed": "Git ile kontrol edilemedi, bu yüzden Orca çalışma alanını korudu.",
       "keptListed": "Git bu yolda bir checkout listelediği için Orca çalışma alanını korudu.",
       "archiveScriptChanged": "Arşiv betiği çalışmadı: orca.yaml siz onayladıktan sonra değişti. Çalışma alanı korundu. Yeni betiği incelemek için yeniden silin."
@@ -3834,7 +3841,7 @@
       "details": "Çalışma alanı ayarları",
       "removeTag": "{{name}} öğesini kaldır",
       "add": "Dosya, sorun ve daha fazlasını ekle",
-      "gitlab": "GitLab issue'ları ve MR'ları",
+      "gitlab": "GitLab sorunları ve MR'ları",
       "branches": "Branch'ler",
       "attachmentHostChanged": "Bu dosyalar başka bir bilgisayarda. Önceki bilgisayara dönün veya ekleri kaldırıp yeniden ekleyin.",
       "filesStayed": "Dosyalar hâlâ {{name}} üzerinde.",
@@ -6437,10 +6444,10 @@
     },
     "taskViewOptions": {
       "noLinearTasks": "Linear görevi yok",
-      "noClosedIssues": "Kapalı issue yok",
+      "noClosedIssues": "Kapalı sorun yok",
       "noClosedPullRequests": "Kapalı pull request yok",
       "noMergedPullRequests": "Birleştirilen pull request yok",
-      "noOpenIssues": "Açık issue yok",
+      "noOpenIssues": "Açık sorun yok",
       "noOpenPullRequests": "Açık pull request yok",
       "nothingForYou": "Size atanmış bir şey yok"
     },
@@ -6616,7 +6623,7 @@
       "yourPullRequests": "Pull request'leriniz",
       "needsYourReview": "İncelemenizi bekliyor",
       "openIssues": "Açık sorunlar",
-      "closedIssues": "Kapalı issue’lar",
+      "closedIssues": "Kapalı sorunlar",
       "closedPullRequests": "Kapalı pull request’ler",
       "mergedPullRequests": "Birleştirilen pull request’ler",
       "showMore": "Daha fazla göster"
@@ -6833,7 +6840,7 @@
     "branchChoice": {
       "automaticName": "Otomatik ad",
       "existing": "Mevcut branch",
-      "existingHint": "Yeni commitler bu branch'e eklenir.",
+      "existingHint": "Yeni commit'ler bu branch'e eklenir.",
       "newHint": "Yeni bir yerel branch oluştur",
       "newName": "Yeni branch adı",
       "title": "Bu worktree için branch"
@@ -9797,7 +9804,13 @@
       "composioKeyNeedsPermission": "Bu Composio anahtarında bir izin eksik. {{permission}} izni gerekir.",
       "composioKeyMissingPermission": "Bu Composio anahtarında Orca'nın ihtiyaç duyduğu bir izin eksik.",
       "agentDisabledWithAlternatives": "{{agent}} bot ajanı bu ana makinedeki Ayarlar → Ajanlar bölümünde kapalı. Bu ana makinede kullanılabilir ajanlar: {{agents}}.",
-      "agentDisabledNoAlternatives": "{{agent}} bot ajanı bu ana makinedeki Ayarlar → Ajanlar bölümünde kapalı. Bu ana makinede şu anda çalıştırılabilir bot ajanı yok."
+      "agentDisabledNoAlternatives": "{{agent}} bot ajanı bu ana makinedeki Ayarlar → Ajanlar bölümünde kapalı. Bu ana makinede şu anda çalıştırılabilir bot ajanı yok.",
+      "deleteChatsUnavailable": "Orca şu anda bu botun sohbetlerini açamıyor, bu yüzden hiçbir şey silinmedi.",
+      "deleteWorkerRunning": "Klasöründe onun başlatmadığı bir worker hâlâ çalışıyor. Önce onu durdurun, sonra botu silin.",
+      "deleteSharedWorkspace": "Başka bir bot bu botun çalışma alanını kullanıyor, bu yüzden silinemez.",
+      "deleteTrashFailed": "Dosyaları Çöp Sepeti’ne taşınamadı, bu yüzden hiçbir şey silinmedi.",
+      "deleteRecycleBinFailed": "Dosyaları Geri Dönüşüm Kutusu’na taşınamadı, bu yüzden hiçbir şey silinmedi.",
+      "deleteUnfinished": "Bu botun sohbetlerinden biri silinemedi. Tamamlamak için botu yeniden silin."
     },
     "automations": {
       "paused": "Duraklatıldı",

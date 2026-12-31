@@ -183,6 +183,9 @@
         "distroListUnavailable": "Windows hat Orca die Liste der installierten WSL-Distributionen nicht geliefert. Versuche es gleich noch einmal.",
         "wsl1": "{{distro}} läuft unter WSL 1, das Orca nicht mehr unterstützt. In einem Terminal unter Windows mit folgendem Befehl auf WSL 2 umstellen: {{command}}",
         "notRegistered": "{{distro}} ist keine installierte WSL-Distribution. In einem Terminal unter Windows {{command}} ausführen, um die installierten Distributionen anzuzeigen, oder die Distribution neu installieren und erneut versuchen.",
+        "serverManagedOverSsh": "Orca kann in {{distro}} keinen WSL-Host einrichten, solange der Orca-Server dieser Distribution als „{{server}}“ gespeichert ist und von diesem Computer über SSH verwaltet wird. Du findest diesen Server unter Einstellungen → Entfernte Orca-Server. Um stattdessen einen WSL-Host zu verwenden, speichere deine geöffneten Dateien auf diesem Server und schließe seine Terminals und Chat-Tabs. Wähle dann „Stoppen…“ für den Server und füge {{distro}} erneut hinzu. Seine Projekte und Chats bleiben in der Distribution. Tabs und nicht gespeicherter Editortext, die auf diesem Computer für diesen Server gesichert sind, gehen verloren.",
+        "serverPairedByLink": "Orca kann in {{distro}} keinen WSL-Host einrichten, solange der dortige Orca-Server als „{{server}}“ gespeichert ist, den du mit diesem Computer gekoppelt hast. Du findest diesen Server unter Einstellungen → Entfernte Orca-Server.",
+        "serverSavedHere": "Orca kann in {{distro}} keinen WSL-Host einrichten, solange der dortige Orca-Server auf diesem Computer als „{{server}}“ gespeichert ist.",
         "nodeDownload": "Orca konnte Node.js für den Host {{distro}} nicht herunterladen. Prüfe dein Netzwerk oder deinen Proxy oder richte einen Node.js-Spiegelserver ein.",
         "nodeDownloadMirrorTried": "Orca konnte Node.js für den Host {{distro}} nicht herunterladen, auch nicht über deinen Node.js-Spiegelserver. Prüfe dein Netzwerk oder deinen Proxy und die Spiegelserver-Einstellung.",
         "diskFull": "{{distro}} hat nicht genug freien Speicherplatz für Orcas Server. Gib Speicherplatz in {{distro}} frei und versuche es erneut.",
@@ -15421,7 +15424,7 @@
         },
         "MobilePairingSetupSection": {
           "title": "Smartphone koppeln",
-          "overview": "Einen QR-Code generieren und anschließend in Orca Mobile unter „Computer koppeln“ scannen.",
+          "generateAndScan": "Einen QR-Code generieren und anschließend in Orca Mobile scannen.",
           "step1Title": "Verbindung",
           "step2Title": "Adresse dieses Computers",
           "step2LocalDescription": "Das Smartphone muss diese Adresse über Tailscale oder WLAN erreichen können.",
@@ -19397,7 +19400,7 @@
           "androidHelp": {
             "guide": "Installationsanleitung"
           },
-          "openAppAndScan": "Orca Mobile öffnen, auf <strong>Computer koppeln</strong> tippen und den Code scannen."
+          "scanWithApp": "Orca Mobile öffnen und diesen Code scannen."
         },
         "MobilePage": {
           "e17393c6a3": "Smartphone-Vorschau",
@@ -26855,7 +26858,8 @@
       },
       "repositoryHooks": {
         "availableEnvVars": "Verfügbare Umgebungsvariablen",
-        "saveFailed": "Die Hook-Einstellungen für {{name}} wurden möglicherweise nicht gespeichert. Prüfe sie und versuche es erneut."
+        "saveFailed": "Die Hook-Einstellungen für {{name}} wurden möglicherweise nicht gespeichert. Prüfe sie und versuche es erneut.",
+        "savedLater": "Ein späteres Speichern in {{name}} hat geklappt. Der Text, der vorher nicht gespeichert werden konnte, lässt sich weiterhin kopieren."
       },
       "RepositoryHooksSection": {
         "approveOrcaYaml": "Genehmigen",
@@ -29575,6 +29579,7 @@
       "deletedApproveBody": "Der Arbeitsbereich wurde gelöscht, ohne das Skript auszuführen. Genehmige es, damit es ausgeführt wird, wenn künftig Arbeitsbereiche entfernt werden. Genehmige es nur, wenn du <repo/> vertraust.",
       "inspectionFailed": "orca.yaml konnte zur Genehmigung nicht geladen werden.",
       "inspectionFailedDescription": "Prüfe, ob der Host des Repositorys erreichbar und orca.yaml gültig ist. Versuche es dann erneut.",
+      "unreadableKept": "Archivierungsskript nicht ausgeführt: orca.yaml kann nicht gelesen werden. Der Arbeitsbereich wurde behalten. Korrigiere die Datei oder lösche erneut, um ohne das Skript zu löschen.",
       "saveFailed": "Die Genehmigung für orca.yaml konnte nicht gespeichert werden.",
       "saveFailedDescription": "Prüfe, ob der Host des Repositorys erreichbar ist, und versuche es dann erneut."
     },
@@ -34543,7 +34548,8 @@
       "picked": "{{count}} ausgewählt",
       "filter": "Bots filtern",
       "pickTwo": "Wähle mindestens 2 Bots aus",
-      "sameComputer": "Bots in einer Gruppe müssen auf demselben Computer sein.",
+      "changeOnGroupComputer": "Um Bots hinzuzufügen oder zu entfernen, die nicht auf {{host}} sind, öffne diese Gruppe dort in Orca.",
+      "notChangeableHere": "Bots, die nicht auf dem Computer der Gruppe sind, können von hier aus nicht geändert werden.",
       "pairedComputersOnly": "Du kannst einer Gruppe nur Bots von gekoppelten Computern hinzufügen.",
       "relayedWslUnsupported": "Bots auf dem WSL-Host eines anderen Computers können nur mit Bots auf demselben Host in einer Gruppe sein.",
       "needsLocalBot": "Diese Gruppe braucht mindestens einen Bot auf diesem Computer.",
@@ -35271,7 +35277,13 @@
       "composioKeyMissingPermission": "Diesem Composio-Schlüssel fehlt eine Berechtigung, die Orca benötigt.",
       "itemsReadOnly": "Diese Orca-Version ist älter als die, mit der deine Elemente zuletzt geändert wurden. Aktualisiere Orca, um sie zu bearbeiten.",
       "agentDisabledWithAlternatives": "Der Bot-Agent „{{agent}}“ ist in den Agenten-Einstellungen auf diesem Host deaktiviert. Verfügbare Agenten auf diesem Host: {{agents}}.",
-      "agentDisabledNoAlternatives": "Der Bot-Agent „{{agent}}“ ist in den Agenten-Einstellungen auf diesem Host deaktiviert. Auf diesem Host sind derzeit keine ausführbaren Bot-Agenten verfügbar."
+      "agentDisabledNoAlternatives": "Der Bot-Agent „{{agent}}“ ist in den Agenten-Einstellungen auf diesem Host deaktiviert. Auf diesem Host sind derzeit keine ausführbaren Bot-Agenten verfügbar.",
+      "deleteChatsUnavailable": "Orca kann die Chats dieses Bots gerade nicht öffnen. Es wurde nichts gelöscht.",
+      "deleteWorkerRunning": "In seinem Ordner läuft noch ein Worker, den er nicht gestartet hat. Stoppe ihn und lösche dann den Bot.",
+      "deleteSharedWorkspace": "Ein anderer Bot nutzt den Arbeitsbereich dieses Bots, deshalb kann er nicht gelöscht werden.",
+      "deleteTrashFailed": "Seine Dateien konnten nicht in den Papierkorb verschoben werden. Es wurde nichts gelöscht.",
+      "deleteRecycleBinFailed": "Seine Dateien konnten nicht in den Papierkorb verschoben werden. Es wurde nichts gelöscht.",
+      "deleteUnfinished": "Einer der Chats dieses Bots konnte nicht gelöscht werden. Lösche den Bot noch einmal, um es abzuschließen."
     },
     "templateSkills": {
       "nameWithFolder": "{{name}} ({{folder}})",
