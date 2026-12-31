@@ -20,7 +20,7 @@ export const MAX_WARM_SNAPSHOT_ENTRY_BYTES = 512 * 1024
 const WARM_SNAPSHOT_OWN_ITEM_STEPS = [40, 20, 10, 4, 1] as const
 
 /** Charge the entire retained graph, including nested tool data and roster keys. */
-function measureWarmReadSnapshot(
+export function measureWarmReadSnapshot(
   snapshot: StructuredAgentSessionReadSnapshot,
   maxBytes: number
 ): number {

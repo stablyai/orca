@@ -7,7 +7,8 @@ import type {
 } from './structured-agent-session-read-owner-contract'
 import {
   buildCompactWarmReadSnapshot,
-  MAX_WARM_SNAPSHOT_ENTRY_BYTES
+  MAX_WARM_SNAPSHOT_ENTRY_BYTES,
+  measureWarmReadSnapshot
 } from './structured-agent-session-warm-snapshot'
 
 const owners = new Map<string, StructuredAgentSessionReadOwner>()
@@ -41,13 +42,15 @@ export function subscribeStructuredReadOwner(
 }
 
 // Why: reopening a chat soon after its view was released paints this kept transcript at once and resumes from its
-// cursor, instead of re-reading history behind a spinner. Only the newest few are kept, so memory stays bounded.
-const KEPT_RELEASED_READ_OWNERS = 6
-// Only the most-recent released scrolled-up chats keep deep parked history; older kept ones trim to the first page.
-const KEPT_PARKED_RELEASED_READ_OWNERS = 2
-// Retain compact byte-bounded warm tails across the former 16-chat working set so recent chats still reopen warm.
+// cursor, instead of re-reading history behind a spinner. Keep only the 2 newest uncompacted owners within 12 MiB;
+// the rest of the 16-chat working set stays warm in the compact 4 MiB warmSnapshots tier.
+const KEPT_RELEASED_READ_OWNERS = 2
+// Only the most-recent released scrolled-up chat keeps deep parked history; older kept ones trim to the first page.
+const KEPT_PARKED_RELEASED_READ_OWNERS = 1
+// Retain compact byte-bounded warm tails across the 16-chat working set so recent chats still reopen warm.
 const KEPT_WARM_WORKING_SET_READ_OWNERS = 16
 const KEPT_WARM_TAIL_SNAPSHOTS = KEPT_WARM_WORKING_SET_READ_OWNERS - KEPT_RELEASED_READ_OWNERS
+const MAX_RELEASED_READ_OWNERS_BYTES = 12 * 1024 * 1024
 const MAX_WARM_SNAPSHOT_TOTAL_BYTES = 4 * 1024 * 1024
 const TARGET_WARM_SNAPSHOT_SHARE_BYTES = Math.floor(
   MAX_WARM_SNAPSHOT_TOTAL_BYTES / KEPT_WARM_TAIL_SNAPSHOTS
@@ -240,6 +243,27 @@ export function enforceParkedReleasedReadOwnerLimit(): void {
     }
   }
 }
+function evictReleasedOwner(oldKey: string, oldOwner: StructuredAgentSessionReadOwner): void {
+  released.delete(oldKey)
+  if (owners.get(oldKey) !== oldOwner) {
+    return
+  }
+  setOwner(oldKey, undefined)
+  try {
+    const compact = oldOwner.createWarmSnapshot?.()
+    if (compact) {
+      admitWarmSnapshot(oldKey, compact)
+    }
+    if (oldOwner.evict) {
+      oldOwner.evict()
+    } else {
+      oldOwner.dispose()
+    }
+  } catch (error) {
+    console.warn('[native-chat] evicting a released conversation reader failed', error)
+  }
+}
+
 /** An owner nothing holds any more: kept among the newest released ones when it has a transcript to show. */
 export function forgetStructuredReadOwner(
   key: string,
@@ -259,25 +283,27 @@ export function forgetStructuredReadOwner(
     if (released.size <= KEPT_RELEASED_READ_OWNERS) {
       break
     }
-    released.delete(oldKey)
-    if (owners.get(oldKey) === oldOwner) {
-      setOwner(oldKey, undefined)
-      try {
-        const compact = oldOwner.createWarmSnapshot?.()
-        if (compact) {
-          admitWarmSnapshot(oldKey, compact)
-        }
-        if (oldOwner.evict) {
-          oldOwner.evict()
-        } else {
-          oldOwner.dispose()
-        }
-      } catch (error) {
-        console.warn('[native-chat] evicting a released conversation reader failed', error)
-      }
-    }
+    evictReleasedOwner(oldKey, oldOwner)
   }
   enforceParkedReleasedReadOwnerLimit()
+  // Also enforce an aggregate byte ceiling so one or two huge transcripts compact into warmSnapshots immediately.
+  const sizes = new Map<string, number>()
+  let totalBytes = 0
+  for (const [releasedKey, releasedOwner] of released) {
+    const bytes = measureWarmReadSnapshot(
+      releasedOwner.getSnapshot(),
+      MAX_RELEASED_READ_OWNERS_BYTES + 1
+    )
+    sizes.set(releasedKey, bytes)
+    totalBytes += bytes
+  }
+  for (const [oldKey, oldOwner] of released) {
+    if (totalBytes <= MAX_RELEASED_READ_OWNERS_BYTES) {
+      break
+    }
+    evictReleasedOwner(oldKey, oldOwner)
+    totalBytes -= sizes.get(oldKey) ?? 0
+  }
 }
 /** Forgets a conversation's owner no view, send or admission holds, such as one a never-shown chat created. */
 export function releaseUnusedStructuredReadOwner(
