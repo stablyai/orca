@@ -269,3 +269,33 @@ it('keeps UTF-8 with one Latin-1 line readable when the shorter side is guessed 
 
   expect(diff.modifiedContent).toContain(shorter + added)
 })
+
+it.each([
+  [
+    'KOI8-R to windows-1251',
+    '2f2f20d3d2c5c4c120d7d9d0cfcccec5cec9d120c1c7c5ced4c10a2f2f20fcd4c120d3d4d2c1cec9c3c120d3cfcfc2ddc1c5d40a2f2f20ebcfcdcdc5ced4c9d2cfd7c1d4d82c20cfc2cecfd7ccd1d4d820c920d3cfdac4c1d7c1d4d820dac1c4c1dec9204c696e65617220cfd420d7c1dbc5c7cf20c9cdc5cec90a',
+    '// среда выполнения агента\n// Эта страница сообщает\n// Комментировать, обновлять и создавать задачи Linear от вашего имени\n',
+    '2f2f20f1f0e5e4e020e2fbefeeebede5ede8ff20e0e3e5edf2e00a2f2f20ddf2e020f1f2f0e0ede8f6e020f1eeeee1f9e0e5f20a2f2f20caeeecece5edf2e8f0eee2e0f2fc2c20eee1edeee2ebfff2fc20e820f1eee7e4e0e2e0f2fc20e7e0e4e0f7e8204c696e65617220eef220e2e0f8e5e3ee20e8ece5ede80a2f2f20e2e5e12deff0eef1eceef2f00a',
+    '// веб-просмотр\n'
+  ],
+  [
+    'windows-1250 to ISO-8859-2, which share most letters',
+    '2f2f20486173b36f206a657374207a61206b72f3746b69650a2f2f204f649c776965bf206c697374ea207a616461f10a2f2f208c636965bf6b61206a657374206e6965707261776964b36f77610a',
+    '// Hasło jest za krótkie\n// Odśwież listę zadań\n// Ścieżka jest nieprawidłowa\n',
+    '2f2f20486173b36f206a657374207a61206b72f3746b69650a2f2f204f64b6776965bf206c697374ea207a616461f10a2f2f20a6636965bf6b61206a657374206e6965707261776964b36f77610a2f2f20557375f1207a617a6e61637a6f6e652077696572737a650a',
+    '// Usuń zaznaczone wiersze\n'
+  ]
+])(
+  'keeps both sides of a file converted from %s readable',
+  async (_name, originalHex, text, modifiedHex, added) => {
+    await writeFile(join(repo, 'converted.c'), Buffer.from(originalHex, 'hex'))
+    await git(['add', '--', 'converted.c'])
+    await commit('converted')
+    await writeFile(join(repo, 'converted.c'), Buffer.from(modifiedHex, 'hex'))
+
+    expect(await getDiff(repo, 'converted.c', false)).toMatchObject({
+      originalContent: text,
+      modifiedContent: text + added
+    })
+  }
+)

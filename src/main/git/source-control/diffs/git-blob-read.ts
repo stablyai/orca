@@ -21,7 +21,6 @@ import { hasTextconvDriver, isImageOrPdfPreviewPath } from './textconv-driver'
 import type { GitDiffEncodingOptions } from '#shared/git/diff/git-diff-encoding'
 import { readModifiedDiskBaseline, type ModifiedDiskBaseline } from './modified-disk-baseline'
 import {
-  decodeGitDiffTextAs,
   decodeGitDiffUtf16Text,
   decodeLegacyGitDiffText,
   type LegacyGitDiffText
@@ -51,7 +50,7 @@ export type GitBlobReadResult = {
   /** Past MAX_GIT_SHOW_BYTES: left unread and reported binary, so older diff readers stay safe. */
   tooLarge?: boolean
   /** Set for text in an encoding older than Unicode, so the two sides of a diff can agree on one. */
-  legacy?: LegacyGitDiffText & { decodeAs: (encoding: string) => Promise<string | undefined> }
+  legacy?: LegacyGitDiffText & { bytes: Buffer }
   /** Working-tree symlink whose content is the link target path rather than an editable file. */
   isSymlink?: boolean
 }
@@ -376,9 +375,7 @@ async function bufferToBlob(
     utf16 === undefined && !isBinary && inspectLegacy
       ? await decodeLegacyGitDiffText(buffer, options)
       : undefined
-  const agreeable = legacy && {
-    legacy: { ...legacy, decodeAs: (encoding: string) => decodeGitDiffTextAs(buffer, encoding) }
-  }
+  const agreeable = legacy && { legacy: { ...legacy, bytes: buffer } }
   // Saves compare original disk bytes, and oversized diffs won't need a signature.
   const baseline = retainUtf8DiskSignature && {
     diskBaseline: () => readModifiedDiskBaseline(buffer)
