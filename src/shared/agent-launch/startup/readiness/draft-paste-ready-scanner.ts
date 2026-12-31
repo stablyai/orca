@@ -149,12 +149,9 @@ const DRAFT_PASTE_READY_SIGNALS: Record<SingleSignal, DraftPasteReadySignalSpec>
     // Keep the quiet fallback for a build or platform whose composer row differs.
     quietAnchor: DECSET_BRACKETED_PASTE
   },
-  // Its trust picker enables bracketed paste and goes quiet for seconds, so only the composer row proves readiness.
+  // Trust pickers and shells can turn on bracketed paste alone; only alt-screen plus the composer row proves ready.
   'freehand-composer-prompt': {
-    markerAnchors: [
-      { enter: DECSET_ALT_SCREEN, exit: DECRST_ALT_SCREEN },
-      { enter: DECSET_BRACKETED_PASTE, exit: DECRST_BRACKETED_PASTE }
-    ],
+    markerAnchors: [{ enter: DECSET_ALT_SCREEN, exit: DECRST_ALT_SCREEN }],
     marker: FREEHAND_COMPOSER_ROW,
     quietAnchor: null
   },

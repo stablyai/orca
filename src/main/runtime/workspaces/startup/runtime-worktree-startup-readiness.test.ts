@@ -42,6 +42,15 @@ it('holds a Freehand launch through the trust window and pastes only once the co
     ready: false,
     armQuietTimer: false
   })
+  // Shells also turn on bracketed paste: without alt-screen, even a matching composer row stays unready.
+  expect(
+    createDraftPasteReadyScanner('freehand-composer-prompt').observe(
+      '\x1b[?2004h\r\n\x1b[1m› \x1b[0mAsk anything\r\n'
+    )
+  ).toEqual({
+    ready: false,
+    armQuietTimer: false
+  })
 
   let emit: (data: string) => void = () => {}
   const host: WorktreeStartupReadinessHost = {
