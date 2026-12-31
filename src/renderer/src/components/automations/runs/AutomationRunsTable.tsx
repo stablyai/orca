@@ -134,7 +134,8 @@ export function AutomationRunsTable({
           const { clientHeight, scrollHeight, scrollLeft, scrollTop } = event.currentTarget
           scrollLeftRef.current = scrollLeft
           const nearEnd = scrollHeight - scrollTop - clientHeight < RUN_ROW_HEIGHT_PX * 10
-          if (nearEnd) {
+          // Why: restoring the sideways position also fires a scroll, which must not load history.
+          if (scrollTop > 0 && nearEnd) {
             requestMore()
           }
         }}
