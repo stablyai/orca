@@ -50,7 +50,6 @@ import { mobileForkAccessibleName } from './fork/mobile-fork-marked-name'
 import { stylesSheet } from './mobile-session-styles'
 import { useThemedStyles } from '../theme/themed-styles'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
-import { useNavRail } from '../layout/nav-rail'
 import { prStateIcon } from '../source-control/review/status/pr-state-token'
 import { sessionTabPaneKey } from '#shared/remote-runtime/session-graph/session-tab-pane-key'
 import { useCachedHostWorktrees } from './tabs/use-cached-host-worktrees'
@@ -225,8 +224,6 @@ export function MobileSessionHeader({
     setHeaderMoreActionsTarget({ scopeKey, tabId: activeSessionTab?.id ?? null })
   }
   const revealSidebar = useHostSidebarReveal()
-  // The side strip starts with Back on every screen.
-  const inRail = useNavRail()
   const besideHostList = useContext(RouteBesideHostListContext)
   const showsBack = !besideHostList || canReturnToChat || chatReturn.canReturn
   const topChrome = useTopChromeSpace()
@@ -284,6 +281,7 @@ export function MobileSessionHeader({
       onPress={press(handleBack)}
     />
   ) : null
+  // The side strip starts with Back on every screen.
   const leading = (
     <>
       {inRail ? back : reveal}
