@@ -9,9 +9,11 @@ const range = (from: number, to: number): number[] =>
 async function tidy(
   memory: string,
   index: string,
-  reply = `BEGIN MEMORY.md\n${index}END MEMORY.md`
+  reply = `BEGIN MEMORY.md\n${index}END MEMORY.md`,
+  /** The file as it is once the run replied. */
+  live = memory
 ) {
-  let file = memory
+  let file = live
   const files = new Map<string, string>()
   const deps: Parameters<typeof applyTidyUpDraft>[0] = {
     memory: {
@@ -118,4 +120,43 @@ it('files the lines of a topic block whose name is decorated', async () => {
   )
   expect(outcome).toMatchObject({ filed: [{ topic: 'release', count: 1 }], moved: 0 })
   expect([...files]).toEqual([[join('/home', 'memory', 'release.md'), `# release\n${step}`]])
+})
+
+describe('a line the owner undated', () => {
+  const dated = '- 2026-01-01 Deploy on Friday\n'
+  const undated = '- Deploy on Friday\n'
+  const other = '- 2026-01-02 Other fact\n'
+
+  it('stays beside its dated copy', async () => {
+    const { file } = await tidy(dated, dated, undefined, undated + dated)
+    expect(file).toBe(undated + dated)
+  })
+
+  it('stays when the run was about to move it', async () => {
+    const { outcome, file, files } = await tidy(dated + other, other, undefined, undated + other)
+    expect(outcome).toEqual({ error: TIDY_UP_FAILURES.changed, alerted: false })
+    expect([file, files.size]).toEqual([undated + other, 0])
+  })
+})
+
+it('writes nothing from a reply cut off inside a block', async () => {
+  const memory = '- 2026-01-01 Tag before publishing\n- 2026-01-02 Other fact\n'
+  const { outcome, file, files } = await tidy(
+    memory,
+    '',
+    'BEGIN MEMORY.md\n- 2026-01-02 Other fact\nEND MEMORY.md\nBEGIN memory/release.md\n- 2026-01-01 Tag'
+  )
+  expect(outcome).toEqual({ error: TIDY_UP_FAILURES.noDraft, alerted: false })
+  expect([file, files.size]).toEqual([memory, 0])
+})
+
+it('keeps where a replaced line came from', async () => {
+  const { files } = await tidy(
+    '- 2026-01-01 Deploy day is Friday · from: Slack, Dana\n',
+    '',
+    'BEGIN MEMORY.md\n- 2026-11-22 Deploy day is Tuesday\nEND MEMORY.md\nBEGIN REPLACED\n[L1]\nEND REPLACED'
+  )
+  expect([...files.values()]).toEqual([
+    '# Archive\n- 2026-01-01 ~~Deploy day is Friday~~ · from: Slack, Dana · replaced 2026-11-22\n'
+  ])
 })

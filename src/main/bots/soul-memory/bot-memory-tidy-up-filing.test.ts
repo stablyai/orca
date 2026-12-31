@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { applyBotMemoryChange } from '#shared/bot-memory-lines'
-import { TIDY_UP_MAX_FILED } from './bot-memory-tidy-up'
+import { TIDY_UP_FAILURES, TIDY_UP_MAX_FILED } from './bot-memory-tidy-up'
 import { checkTidyUpDraft } from './bot-memory-tidy-up-draft'
 
 const fact = (n: number): string => `- 2026-01-${String((n % 28) + 1).padStart(2, '0')} fact ${n}`
@@ -59,21 +59,35 @@ describe('nightly memory tidy-up that files more than a night allows', () => {
   })
 })
 
-it('files a line given by its start whole, and keeps every line that starts the same', () => {
+describe('nightly memory tidy-up that names lines by their number', () => {
   const start = '- 2026-01-01 Weekly report for the harbor team, number'
-  const long = `- 2026-01-02 Release steps, all of them: ${'check the label, then the box. '.repeat(200)}end`
-  const before = `${long}\n${start} 1: 40 boxes\n${start} 2: 70 boxes\n`
-  const pointer = '- 2026-11-22 Release steps: memory/release.md'
-  const checked = checkTidyUpDraft(before, {
-    index: `${pointer}\n${start}…\n`,
-    topics: new Map([['release', [`${long.slice(0, 60)}…`]]]),
-    replaced: []
+  const facts = [`${start} 1: ${'check the label. '.repeat(200)}end`, `${start} 2: 70 boxes…`]
+  const before = `# Memory\n${facts.join('\n')}\n- Never ship on a Friday\n\`\`\`\n- an example\n\`\`\`\n`
+  const pointer = '- 2026-11-22 Harbor reports: memory/harbor.md'
+  const check = (index: string[], harbor: string[]) =>
+    checkTidyUpDraft(before, {
+      index: `${index.join('\n')}\n`,
+      topics: new Map([['harbor', harbor]]),
+      replaced: []
+    })
+
+  it('files exactly the named line, whole, and leaves the others as they are', () => {
+    const checked = check(['# Memory', pointer, 'L3', '- [L4]'], ['# Harbor', '[L2]'])
+    if ('refused' in checked) {
+      throw new Error(checked.refused)
+    }
+    expect(checked.plan.topics.get('harbor')).toEqual(['# Harbor', facts[0]])
+    expect(applyBotMemoryChange(before, checked.plan.change)).toBe(
+      before.replace(facts[0], pointer)
+    )
   })
-  if ('refused' in checked) {
-    throw new Error(checked.refused)
-  }
-  expect(checked.plan.topics.get('release')).toEqual([long])
-  expect(applyBotMemoryChange(before, checked.plan.change)).toBe(
-    `${pointer}\n${start} 1: 40 boxes\n${start} 2: 70 boxes\n`
-  )
+
+  it.each([
+    ['used twice', '[L3]'],
+    ['past the end', '[L99]'],
+    ['of a line in a code block', '[L6]'],
+    ['with text beside it', '[L2] Weekly report']
+  ])('refuses a number %s', (_why, line) => {
+    expect(check([pointer, '[L3]', '[L4]'], [line])).toEqual({ refused: TIDY_UP_FAILURES.noDraft })
+  })
 })

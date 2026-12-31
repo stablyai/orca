@@ -16,6 +16,7 @@ import {
 import type { BotTidyUpSummary } from '../../../shared/bots/soul-memory/bot-tidy-up'
 import { redactSecretLike } from '../../../shared/crash-reporting/crash-report-redaction'
 import { liveGroupsMatch } from './bot-memory-tidy-up-groups'
+import { namedLines } from './bot-memory-tidy-up-line-numbers'
 import {
   TIDY_UP_ARCHIVE,
   TIDY_UP_FAILURES,
@@ -64,7 +65,8 @@ export type TidyUpPlan = {
   groups?: Map<string, string[]>
 }
 
-/** The blocks the run replied with; null without a MEMORY.md block. A later block of a name wins. */
+/** The blocks the run replied with; null without a MEMORY.md block or when cut off inside a block.
+ *  A later block of a name wins. */
 export function tidyUpDraft(reply: string): TidyUpDraft | null {
   const blocks = new Map<string, string[]>()
   let open: { name: string; lines: string[] } | null = null
@@ -80,7 +82,7 @@ export function tidyUpDraft(reply: string): TidyUpDraft | null {
     }
   }
   const index = blocks.get(TIDY_UP_INDEX_BLOCK)
-  if (!index) {
+  if (!index || open) {
     return null
   }
   const nonBlank = (lines: readonly string[]): string[] =>
@@ -99,21 +101,17 @@ export function tidyUpDraft(reply: string): TidyUpDraft | null {
   }
 }
 
-/** The lines meant: one given as its start and "…" is every line of `before` starting so, whole. */
-function wholeLines(before: string, lines: readonly string[]): string[] {
-  const whole = before.split(/\r?\n/).map((line) => line.trimEnd())
-  return lines.flatMap((line) => {
-    const start = /^(.{20,}?)\s*(?:\u2026|\.{3})$/.exec(line.trimEnd())?.[1]
-    const meant =
-      start && !whole.includes(line.trimEnd()) ? whole.filter((l) => l.startsWith(start)) : []
-    return meant.length > 0 ? meant : [line]
-  })
-}
-
 const looksSecret = (line: string): boolean => redactSecretLike(line) !== line
 const keyOf = (line: string): string | null => botMemoryLineKey({ line, after: null })
 const keysOf = (lines: readonly string[]): Set<string> =>
   new Set(lines.flatMap((line) => keyOf(line) ?? []))
+/** The facts `text` states without a date: the owner's, which no tidy-up takes out. */
+const undatedKeys = (text: string): Set<string> =>
+  keysOf(
+    parseBotMemoryFacts(text)
+      .filter((fact) => fact.date === null)
+      .map((fact) => `- ${fact.text}`)
+  )
 
 /**
  * Orca's checks on a draft against the MEMORY.md the run read: what it will do, or why nothing
@@ -123,10 +121,14 @@ export function checkTidyUpDraft(
   before: string,
   asked: TidyUpDraft
 ): { plan: TidyUpPlan } | { refused: string } {
+  const { whole, refused } = namedLines(before)
   const draft: TidyUpDraft = {
-    index: wholeLines(before, asked.index.split('\n')).join('\n'),
-    topics: new Map([...asked.topics].map(([name, lines]) => [name, wholeLines(before, lines)])),
-    replaced: wholeLines(before, asked.replaced)
+    index: asked.index.split('\n').map(whole).join('\n'),
+    topics: new Map([...asked.topics].map(([name, lines]) => [name, lines.map(whole)])),
+    replaced: asked.replaced.map(whole)
+  }
+  if (refused()) {
+    return { refused: TIDY_UP_FAILURES.noDraft }
   }
   if (
     [...draft.topics.keys()].some(
@@ -161,10 +163,7 @@ export function checkTidyUpDraft(
     if (copied.some((line) => line === undefined)) {
       return { refused: TIDY_UP_FAILURES.notCopied }
     }
-    topics.set(
-      name,
-      copied.filter((line) => line !== undefined)
-    )
+    topics.set(name, [...new Set(copied.filter((line) => line !== undefined))])
   }
   // Past a night's limit, every topic files its first line, so every pointer to one has its file;
   // the rest of the room goes to the first lines, and the others stay in MEMORY.md for the next.
@@ -190,11 +189,7 @@ export function checkTidyUpDraft(
   }
   const filedLines = [...topics.values()].flat()
   const diff = botMemoryChange(before, index)
-  const undated = keysOf(
-    parseBotMemoryFacts(before)
-      .filter((fact) => fact.date === null)
-      .map((fact) => `- ${fact.text}`)
-  )
+  const undated = undatedKeys(before)
   const change = {
     added: diff.added,
     removed: diff.removed.filter(({ line }) => {
@@ -250,7 +245,9 @@ export function checkTidyUpDraft(
  */
 export function tidyUpChangeFor(plan: TidyUpPlan, file: string): BotMemoryChange {
   const live = botMemoryFactKeys(file)
-  if (plan.change.removed.some(({ line }) => !live.has(keyOf(line) ?? ''))) {
+  const undated = undatedKeys(file)
+  const gone = keysOf(plan.change.removed.map(({ line }) => line))
+  if ([...gone].some((key) => !live.has(key) || undated.has(key))) {
     throw new TidyUpRefused(TIDY_UP_FAILURES.changed)
   }
   if (plan.groups && !liveGroupsMatch(plan.groups, file)) {
@@ -265,9 +262,11 @@ export function tidyUpChangeFor(plan: TidyUpPlan, file: string): BotMemoryChange
   return change
 }
 
-/** The plan's change on `file`: a fact the file states more than once is merged into the draft's line. */
+/** The plan's change on `file`: a fact the file states more than once, each time dated, is merged
+ *  into the draft's line. */
 function writerChange(plan: TidyUpPlan, file: string): BotMemoryChange {
   const removing = keysOf(plan.change.removed.map(({ line }) => line))
+  const undated = undatedKeys(file)
   const seen = new Map<string, number>()
   const anchors = new Map<string, string | null>()
   let previous: string | null = null
@@ -284,7 +283,7 @@ function writerChange(plan: TidyUpPlan, file: string): BotMemoryChange {
   // Taken out and put back once: the writer's change works by fact, so it can't drop one copy.
   const repeated = [...seen].flatMap(([key, count]) => {
     const line = plan.kept.get(key)
-    return count > 1 && line !== undefined && !removing.has(key)
+    return count > 1 && line !== undefined && !removing.has(key) && !undated.has(key)
       ? [{ line, after: anchors.get(key) ?? null }]
       : []
   })
@@ -316,8 +315,8 @@ export function tidyUpFileLines(
     if (!plan.replaced.has(key)) {
       return [`${line.trimEnd()} · moved ${today}`]
     }
-    const { date, text } = botMemoryLineFact(line)
-    return [`- ${date ? `${date} ` : ''}~~${text}~~ · replaced ${today}`]
+    const { text } = botMemoryLineFact(line)
+    return [`${line.trimEnd().replace(text, () => `~~${text}~~`)} · replaced ${today}`]
   })
   if (archived.length > 0) {
     files.set(TIDY_UP_ARCHIVE, archived)
