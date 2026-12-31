@@ -219,8 +219,13 @@ export async function discoverPanes(pick: Pick, batch: Batch, counted?: string[]
     }
     const run = async () => paneMoveFailure(await move.move())
     const key = identity(move.source, move.dispatchId)
-    const interrupts = move.busy ? offered : undefined
-    return { key, live: true, working: !!interrupts && atWork(), turn: interrupts, run }
+    return {
+      key,
+      live: true,
+      waitsForPerson: !atWork(),
+      turn: move.busy ? offered : undefined,
+      run
+    }
   }
   for (const key of keys) {
     batch.rows.set(prefix + key, (starting) => inspect(key, starting))
