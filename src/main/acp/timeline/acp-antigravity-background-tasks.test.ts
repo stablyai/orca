@@ -344,7 +344,7 @@ describe('Antigravity in-turn background command handoff', () => {
   })
 })
 
-it.each(['same', 'earlier'])(
+it.each(['same', 'earlier', 'expired', 'late tick'])(
   'keeps the %s-turn daemon schedule and command through a quota notice',
   (when) => {
     const h = createHarness()
@@ -369,7 +369,10 @@ it.each(['same', 'earlier'])(
         title: 'schedule',
         kind: 'other',
         status: 'in_progress',
-        rawInput: { DurationSeconds: 600, IsDaemon: true }
+        rawInput:
+          when === 'late tick'
+            ? { CronExpression: '@every 4000s', IsDaemon: true }
+            : { DurationSeconds: 600, IsDaemon: true }
       },
       200
     )
@@ -402,8 +405,39 @@ it.each(['same', 'earlier'])(
       )
     }
     expect(h.translator.usageLimitWork(500)).toBe('schedule-or-workflow')
-    h.update({ sessionUpdate: 'tool_call_update', toolCallId: 'timer', status: 'completed' }, 600)
+    const elapsed = when === 'expired' || when === 'late tick' ? 4_000_000 : 0
+    if (elapsed) {
+      h.translator.ownership.tools.backgrounded.hasUnverified(elapsed)
+    }
+    h.update(
+      {
+        sessionUpdate: 'tool_call_update',
+        toolCallId: 'timer',
+        status: when === 'late tick' ? 'in_progress' : 'completed'
+      },
+      elapsed + 600
+    )
+    const report = h.update(
+      { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'Timer fired.' } },
+      elapsed + 610
+    )
+    expect(report.find((event) => event.type === 'turn.open')).toMatchObject({
+      originCallIds: ['timer']
+    })
+    if (elapsed) {
+      return
+    }
+    h.apply(h.translator.endAgentTurn(620), 620)
     expect(h.translator.usageLimitWork(700)).toBe('command')
+    h.update({ sessionUpdate: 'tool_call_update', toolCallId: 'cmd', status: 'completed' }, 710)
+    const command = h.update(
+      { sessionUpdate: 'agent_message_chunk', content: { type: 'text', text: 'Done.' } },
+      720
+    )
+    expect(command.find((event) => event.type === 'turn.open')).toMatchObject({
+      originCallIds: ['cmd']
+    })
+    h.apply(h.translator.endAgentTurn(730), 730)
     expect(h.translator.usageLimitWork(4_000_000)).toBeUndefined()
   }
 )

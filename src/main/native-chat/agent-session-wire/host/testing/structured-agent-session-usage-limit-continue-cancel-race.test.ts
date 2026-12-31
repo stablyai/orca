@@ -183,6 +183,8 @@ it.each([
   ['hostRestarted', 'signed out'],
   ['hostRestarted', 'long'],
   ['hostRestarted', 'short'],
+  ['hostRestarted', 'report first'],
+  ['hostRestarted', 'report last'],
   ['providerStartFailed', 'refused'],
   ['providerStartFailed', 'replacement exit'],
   ['restartFailed', 'refused'],
@@ -193,6 +195,37 @@ it.each([
   ['restartFailed', 'newer message']
 ] as const)('allows one reset retry only before handover: %s, %s', async (first, scenario) => {
   const { host, journal, cut, fence } = await dueChat()
+  const report = () =>
+    journal.appendLifecycleBatch({
+      settlementId: 'report',
+      fence,
+      mutations: [
+        {
+          kind: 'item',
+          itemId: 'report',
+          turnScope: { kind: 'thread' },
+          body: {
+            kind: 'turn',
+            turnId: 'report',
+            userItemId: 'report',
+            originCallIds: ['command'],
+            state: 'completed',
+            outcome: 'success',
+            startedAt: RESET,
+            completedAt: RESET
+          }
+        },
+        {
+          kind: 'item',
+          itemId: 'result',
+          turnScope: { kind: 'turn', turnItemId: 'report' },
+          body: { kind: 'message', role: 'assistant', blocks: [{ type: 'text', text: 'Done' }] }
+        }
+      ]
+    })
+  if (scenario === 'report first') {
+    await report()
+  }
   const replaced = scenario === 'replacement exit'
   for (const retry of [false, true]) {
     const second = scenario === 'signed out' ? 'notSignedIn' : 'startFailed'
@@ -246,6 +279,20 @@ it.each([
         )
       }
     })
+    if (scenario === 'report first' || scenario === 'report last') {
+      if (scenario === 'report last') {
+        await report()
+      }
+      expect(await journal.reads.usageLimitSweepCut()).toEqual({ ...cut, retryUnsent: true })
+      await host.usageLimitContinue.tick()
+      await eventually(() => expect(rig!.dispatch.mock.calls).toHaveLength(1))
+      const [{ clientMessageId: delivered }] = rig!.dispatch.mock.calls[0]!
+      expect((await rig!.submission(delivered))?.handedOverAt).toBeDefined()
+      await host.usageLimitContinue.tick()
+      expect(rig!.dispatch.mock.calls).toHaveLength(1)
+      expect(await journal.reads.usageLimitSweepCut()).toBeNull()
+      return
+    }
     if (scenario === 'long' || scenario === 'short') {
       const reopened = await journal.reads.usageLimitSweepCut()
       expect(reopened?.retryStoppedCommands).toBe(scenario === 'long' ? true : undefined)
@@ -262,6 +309,7 @@ it.each([
         hostTestMessage('Do something else'),
         { fence, turnScope: { kind: 'thread' } }
       )
+      await report()
     }
     if (retry || (scenario !== 'refused' && scenario !== 'limited' && scenario !== 'signed out')) {
       expect(await journal.reads.usageLimitCut()).toBeNull()

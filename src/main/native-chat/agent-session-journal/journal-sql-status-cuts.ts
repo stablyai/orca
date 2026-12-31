@@ -1,5 +1,4 @@
 import type { AgentJournalSubmission } from '#shared/agent-session/journal/agent-session-journal-types'
-import { readWholeAgentSessionFailureFact } from '#shared/agent-session/failures/agent-session-failure'
 import { isNativeChatUsageLimitContinue } from '#shared/native-chat/transcript/continuation/native-chat-usage-limit-cut'
 import { agentTurnVerdict } from '../../../shared/agent-status/lifecycle/agent-turn-outcome'
 import {
@@ -11,18 +10,17 @@ import {
   orcaStopCauseOfRow,
   type NativeChatOrcaStopCut
 } from '../../../shared/native-chat/transcript/continuation/native-chat-orca-stop-cut'
+import { journalSqlReportCheck } from './status/journal-sql-wake-turn'
 import { isJournalSqlSkippedRequestRow } from './request-failures/journal-request-boundary-row'
 import { journalDomainSendingInputs } from './input-order/journal-domain-input-populations'
 import type { JournalSqlStatusContext } from './status/journal-sql-status-context'
 import type { AgentSessionUsageLimit } from '../../../shared/agent-session/failures/agent-session-usage-limit'
 import type { JournalStatusItem } from './status/journal-status-items'
-import {
-  agentJournalSubmissionReturnedToCard,
-  isQueuedAgentJournalSubmission
-} from '#shared/agent-session/requests/agent-session-queued-submission'
+import { isQueuedAgentJournalSubmission } from '#shared/agent-session/requests/agent-session-queued-submission'
 import { agentJournalSubmissionKey } from '../../../shared/agent-session/journal/agent-session-journal-item-key'
 import {
   hostUsageLimitContinueTag,
+  unsentContinueTag,
   usageLimitContinueTag,
   USAGE_LIMIT_CONTINUE_CHAIN_LIMIT,
   type HostUsageLimitCut
@@ -39,53 +37,14 @@ import {
 
 export { readJournalSqlTurnUsageLimit } from './status/journal-sql-usage-limit-lookup'
 
-export function unsentContinueTag(send: AgentJournalSubmission) {
-  if (
-    send.origin !== 'host' ||
-    send.source ||
-    agentJournalSubmissionReturnedToCard(send) ||
-    send.dispatchState !== 'rejected' ||
-    send.answeredInTurn ||
-    send.handoverRecorded !== true ||
-    send.handedOverAt !== undefined
-  ) {
-    return undefined
-  }
-  const failure = readWholeAgentSessionFailureFact(send.rejection)
-  const refusal = failure?.refusal
-  if (
-    !failure ||
-    failure.argumentProblem ||
-    (refusal &&
-      (refusal.code !== 'agent_session_operation_invalid' ||
-        refusal.details?.reason !== 'attachFailed' ||
-        refusal.details.agentInstallation ||
-        refusal.details.codexInstallation ||
-        refusal.details.argumentProblem))
-  ) {
-    return undefined
-  }
-  if (
-    failure.kind === 'hostRestarted' ||
-    failure.kind === 'hostStopped' ||
-    failure.kind === 'hostFault' ||
-    failure.kind === 'restartFailed' ||
-    failure.kind === 'startFailed' ||
-    failure.kind === 'providerStartFailed' ||
-    (failure.kind === 'notDelivered' && (refusal || failure.neverReachedAgent))
-  ) {
-    return hostUsageLimitContinueTag(send)
-  }
-  return undefined
-}
-
 /** Merge only the two request-boundary families; command exclusions use current point lookups.
  *  `switchingFrom`, the chat's agent, looks past sends that wait for the chat to switch to another. */
 export function latestRequestBoundary(
   state: JournalSqlStatusContext,
   floor: number,
   budget?: JournalCutRowBudget,
-  switchingFrom?: string
+  switchingFrom?: string,
+  includeReports = false
 ):
   | { kind: 'user'; candidate: JournalStatusItem }
   | {
@@ -135,6 +94,9 @@ export function latestRequestBoundary(
     return true
   }
   let refusedContinue: AgentJournalSubmission | null | undefined
+  const skipReports = includeReports
+    ? () => false
+    : journalSqlReportCheck(state.scope, floor, switching, budget)
   const hit = scanJournalRequestBoundary(
     state
       .select({ kind: 'turns', root: true, floor, ...(maxRows !== undefined ? { maxRows } : {}) })
@@ -145,7 +107,7 @@ export function latestRequestBoundary(
     budget,
     ({ item }) =>
       switching?.has(item.itemId) ||
-      isJournalSqlSkippedRequestRow(state, item, commands, skipUnsent, (send) => {
+      isJournalSqlSkippedRequestRow(state, item, commands, skipUnsent, skipReports, (send) => {
         if (send === retry || refusedContinue === undefined) {
           refusedContinue = isNativeChatUsageLimitContinue(item.body, true) ? send : null
         }
@@ -394,8 +356,8 @@ export function readJournalSqlOrcaStopCut(
   state: JournalSqlStatusContext,
   floor = 0
 ): NativeChatOrcaStopCut | null {
-  const latest = latestCutTurn(state, floor)
-  if (latest.kind !== 'found' || latest.verdict !== 'interruption') {
+  const latest = latestRequestBoundary(state, floor, undefined, undefined, true)
+  if (latest.kind !== 'turn' || latest.verdict !== 'interruption') {
     return null
   }
   for (const { item } of state.select({

@@ -9,6 +9,7 @@ import { commandTurnsByBody } from '../../../../shared/agent-session/requests/st
 import { agentJournalSubmissionKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
 import {
   hostContinueRejectionCause,
+  unsentContinueTag,
   usageLimitContinueTag,
   USAGE_LIMIT_CONTINUE_CHAIN_LIMIT,
   type HostUsageLimitCut,
@@ -30,7 +31,6 @@ import { isJournalSqlSkippedRequestRow } from '../request-failures/journal-reque
 import {
   latestRequestBoundary,
   readUsageLimitChain,
-  unsentContinueTag,
   usageLimitCutForBoundary
 } from '../journal-sql-status-cuts'
 
