@@ -1,4 +1,6 @@
 import { BrowserError } from '../../browser-error'
+import { getActiveRpcCaller } from '../../../runtime/rpc/callers/active-call'
+import { isConfirmedAgentRpcCaller } from '../../../runtime/rpc/callers/rpc-caller-identity'
 import type { ResolvedBrowserCommandTarget } from '../session-routing/agent-browser-command-target'
 import { redactBrowserMetadata } from '#shared/browser/browser-metadata-redaction'
 import type {
@@ -51,17 +53,10 @@ export class AgentBrowserNavigationCommands {
     url: string,
     worktreeId?: string,
     browserPageId?: string,
-    {
-      awaitFirstLoad,
-      mayBePageLink = false,
-      ...options
-    }: {
-      reportEffects?: boolean
-      awaitFirstLoad?: boolean
-      /** A page may have chosen the address, so the tab's credentials must not follow it. */
-      mayBePageLink?: boolean
-    } = {}
+    { awaitFirstLoad, ...options }: { reportEffects?: boolean; awaitFirstLoad?: boolean } = {}
   ): Promise<BrowserGotoResult> {
+    // A person's window also opens links this way, whose address a page chose. Read before queueing.
+    const isAgentCommand = isConfirmedAgentRpcCaller(getActiveRpcCaller())
     return this.executor.enqueueInertAction(
       worktreeId,
       browserPageId,
@@ -71,7 +66,7 @@ export class AgentBrowserNavigationCommands {
         if (!navigationUrl) {
           throw new BrowserError('invalid_argument', `Unsupported browser URL: ${url}`)
         }
-        if (!mayBePageLink) {
+        if (isAgentCommand) {
           this.executor.browserManager.noteCommandedNavigation(wc, navigationUrl)
         }
         // A tab opened at this URL is already loading it; loading again would resend the request.

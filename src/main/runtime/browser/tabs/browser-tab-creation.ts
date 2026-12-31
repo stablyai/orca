@@ -225,10 +225,7 @@ export class RuntimeBrowserTabCreation {
         // Nobody reads a new tab's effects, so its first load skips the settle.
         const result = await bridge.goto(url, pageWorktreeId, browserPageId, {
           reportEffects: false,
-          awaitFirstLoad: true,
-          // A paired window also opens its pages' links this way.
-          mayBePageLink:
-            caller?.opensPageLink === true || (isPairedOrRemoteCaller && caller?.agent !== true)
+          awaitFirstLoad: true
         })
         this.targets.notifyRendererNavigation(browserPageId, result.url, result.title)
         if (this.host.getAvailableAuthoritativeWindowId() === null && pageWorktreeId) {
