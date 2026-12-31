@@ -216,6 +216,7 @@ export default function HostedReviewActions(props: {
   githubPR?: PRInfo | null
   repo: Repo
   worktree: Worktree
+  unpushedCount: number
   actionState: HostedReviewActionState
   onRefreshReview: () => Promise<boolean | void>
 }): React.JSX.Element | null {
