@@ -159,6 +159,9 @@ export async function activateBackendRuntime(
     createOrcadProfileStateStartup(runtimeUserDataPath, host)
   )
   profileShutdown.store = profileStore
+  if (host.desktopProfile) {
+    profileStore.parts.scheduling.saveUserChangesAtOnce()
+  }
   const updateWslHookSettings =
     host.desktopProfile && process.platform === 'win32'
       ? await (

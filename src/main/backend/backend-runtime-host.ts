@@ -70,7 +70,8 @@ export type DesktopBackendRuntimeHost = {
     method: string,
     params: unknown,
     signal: AbortSignal,
-    binding?: BackendDocumentBinding
+    binding?: BackendDocumentBinding,
+    ports?: Electron.MessagePortMain[]
   ): Promise<unknown>
   invokeDocument: BackendDocumentOperation
 }

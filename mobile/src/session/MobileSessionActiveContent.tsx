@@ -225,6 +225,7 @@ export function MobileSessionActiveContent(props: {
                   comments: diffComments,
                   sendingCommentIds: sendingDiffCommentIds,
                   busy: diffCommentBusy,
+                  onStart: () => void controller.documentReaders.readFileTab(activeFileTab),
                   onAdd: addDiffCommentForFile,
                   onDelete: deleteDiffCommentForFile,
                   onCopyAll: copyDiffCommentsToClipboard,
