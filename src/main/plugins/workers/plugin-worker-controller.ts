@@ -30,7 +30,7 @@ export type PluginWorkerControllerOptions = {
   /** Gates crash restarts: a refresh's temporary pause is not revocation. */
   isApprovalKept?: (spec: PluginWorkerSpawnSpec) => boolean
   executeHostCall: (
-    pluginKey: string,
+    spec: PluginWorkerSpawnSpec,
     method: string,
     params: unknown,
     signal?: AbortSignal

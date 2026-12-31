@@ -25,6 +25,8 @@ import type {
 } from '../../../shared/plugins/frames/plugin-protocol'
 import { getPluginHostRendererActions } from '../view/plugin-host-renderer-actions'
 import { getPluginWslHosts } from '../workers/host-api/plugin-wsl-hosts'
+import type { PluginWorkerSpawnSpec } from '../workers/worker-supervision/plugin-worker-startup'
+import { isApprovedWorkerSpec } from '../workers/worker-admission/plugin-worker-reconciliation'
 import type { PluginServiceOptions } from '../plugin-service-options'
 
 type PluginHostCallRuntime = {
@@ -69,6 +71,8 @@ export type PluginHostCaller = {
   webContentsId?: number
   panel?: PluginPanelCaller
   click?: PluginLinkClick
+  /** Captured by the parent at spawn, never supplied by plugin code. */
+  worker?: PluginWorkerSpawnSpec
   /** Aborts when a worker cancels the call or exits. */
   signal?: AbortSignal
 }
@@ -147,6 +151,17 @@ export function resolvePluginServiceHostCallPolicy(input: {
             setPanelBadge:
               plugin && panelBadges
                 ? (id, badge) => {
+                    // An old worker can still send calls during shutdown after refresh published a new install.
+                    const worker = input.caller?.worker
+                    if (
+                      !worker ||
+                      !isApprovedWorkerSpec(
+                        worker,
+                        input.findApprovedPlugin(plugin.pluginKey, true)
+                      )
+                    ) {
+                      throw pluginHostCallRevoked()
+                    }
                     if (!plugin.manifest.contributes.panels.some((panel) => panel.id === id)) {
                       return false
                     }

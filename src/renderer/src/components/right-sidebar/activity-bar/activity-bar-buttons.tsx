@@ -327,13 +327,25 @@ export function ActivityBarButton({
     </button>
   )
 
-  // A labeled tab still needs a tooltip to explain its badge.
-  if (showLabel && !item.pluginBadge) {
+  // Preserve the focused button when a plugin adds or clears a badge.
+  if (showLabel && !item.pluginKey) {
     return button
   }
+  // Radix skips its close callback if clearing a badge already forced the tooltip shut.
+  // Reset the pending request on blur/leave so the next badge cannot open it at a distance.
+  const showTooltip = !showLabel || Boolean(item.pluginBadge)
   return (
-    <Tooltip open={tooltipOpen} onOpenChange={setTooltipOpen}>
-      <TooltipTrigger asChild>{button}</TooltipTrigger>
+    <Tooltip
+      open={showTooltip && tooltipOpen}
+      onOpenChange={(open) => setTooltipOpen(showTooltip && open)}
+    >
+      <TooltipTrigger
+        asChild
+        onBlur={() => setTooltipOpen(false)}
+        onPointerLeave={() => setTooltipOpen(false)}
+      >
+        {button}
+      </TooltipTrigger>
       <TooltipContent side={isTop ? 'bottom' : 'left'} sideOffset={6}>
         {activityItemTooltip(item)}
       </TooltipContent>

@@ -41,7 +41,7 @@ export type PluginWorkerManagerOptions = {
   idleReapMs?: number
   workerFactory?: PluginWorkerFactory
   executeHostCall: (
-    pluginKey: string,
+    spec: PluginWorkerSpawnSpec,
     method: string,
     params: unknown,
     signal?: AbortSignal
@@ -193,7 +193,7 @@ export class PluginWorkerManager {
           entryPath: this.options.entryPath,
           factory: this.options.workerFactory,
           executeHostCall: (method, params, callSignal) =>
-            this.options.executeHostCall(spec.pluginKey, method, params, callSignal),
+            this.options.executeHostCall(spec, method, params, callSignal),
           onPanelPost: (post) => this.options.onPanelPost?.(spec.pluginKey, post),
           log,
           assertActive: () => this.throwIfCancelled(spec.pluginKey, generation, signal),
