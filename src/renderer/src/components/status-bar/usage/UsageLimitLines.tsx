@@ -47,7 +47,7 @@ export function UsageLimitLines({
     return null
   }
   return (
-    <div className="grid grid-cols-[minmax(0,1fr)_minmax(48px,2fr)_max-content_max-content] gap-x-2 text-xs text-muted-foreground @max-[240px]:grid-cols-[minmax(0,1fr)_max-content_max-content]">
+    <div className="grid grid-cols-[minmax(0,1fr)_minmax(48px,2fr)_max-content_max-content] gap-x-2 text-xs text-muted-foreground @max-[240px]:grid-cols-[minmax(0,1fr)_max-content_max-content] @max-[240px]:gap-x-1.5 @max-[180px]:grid-cols-[minmax(0,1fr)_max-content]">
       {sections.map(({ label, window }) => {
         if (!window) {
           return null
@@ -73,19 +73,19 @@ export function UsageLimitLines({
             }}
           >
             <div className="col-span-full grid min-h-5 grid-cols-subgrid items-center py-0.5">
-              <span className="min-w-0 wrap-anywhere">{shortLabel}</span>
+              <span className="min-w-0 wrap-anywhere @max-[180px]:col-span-full">{shortLabel}</span>
               <UsageBar
                 usedPercent={usedPercent}
                 display={display}
                 tone={dimmed ? 'plain' : 'health'}
                 trackClassName={STRONG_USAGE_TRACK_CLASS}
                 className={cn(
-                  'h-1 w-full @max-[240px]:col-span-full @max-[240px]:row-start-2',
+                  'h-1 w-full @max-[240px]:col-span-full @max-[240px]:row-start-2 @max-[180px]:row-start-3',
                   dimmed && 'opacity-50',
                   getDisplayedUsagePercentage(usedPercent, display) > 0 && '[&>span]:min-w-1'
                 )}
               />
-              <span className="text-right whitespace-nowrap tabular-nums">
+              <span className="text-right whitespace-nowrap tabular-nums @max-[180px]:text-left">
                 <span aria-hidden={Boolean(reason)}>{duration}</span>
                 {reason ? <span className="sr-only">{reason}</span> : null}
               </span>
