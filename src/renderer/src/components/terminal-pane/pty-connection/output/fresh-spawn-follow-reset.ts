@@ -10,8 +10,8 @@ import {
   POST_REPLAY_REATTACH_RESET,
   POST_REPLAY_LIVE_TUI_RESET,
   buildKittyKeyboardRestore
-} from '../../../../../../shared/terminal/protocol/input-modes/terminal-mode-reset-profiles'
-import { buildFreshShellViewportSequence } from '../../../../../../shared/terminal/viewport/terminal-fresh-shell-viewport'
+} from '#shared/terminal/protocol/input-modes/terminal-mode-reset-profiles'
+import { buildFreshShellViewportSequence } from '#shared/terminal/viewport/terminal-fresh-shell-viewport'
 import { flushTerminalOutput } from '@/lib/pane-manager/terminal-output/pane-terminal-output-scheduler'
 import {
   getTerminalScrollIntentKind,
@@ -227,7 +227,7 @@ export function bindFreshSpawnFollowReset(session: FreshSpawnFollowResetSession)
 }
 
 /** Nothing on screen or in scrollback, and the cursor home: no content or stale position to fix. */
-function isTerminalBlank(terminal: ManagedPane['terminal']): boolean {
+export function isTerminalBlank(terminal: ManagedPane['terminal']): boolean {
   const buffer = terminal.buffer.active
   if (buffer.baseY > 0 || buffer.cursorX > 0 || buffer.cursorY > 0) {
     return false

@@ -17,4 +17,11 @@ describe('diff editor file ids', () => {
       expect(parseDiffEditorFileId(desktop, WT)).toEqual({ diffSource: 'staged', relativePath })
     }
   })
+
+  it("re-owns a submodule's own staged diff without merging it into the parent's staged pointer", () => {
+    const server = 'repo-1::/r::diff::submodule-index::vendor/a.txt'
+    const desktop = reownedDiffEditorFileId(server, 'repo-1::/r', 'env-7')
+    expect(desktop).toBe('editor-diff:repo-1%3A%3A%2Fr:env-7:submodule-index:vendor%2Fa.txt')
+    expect(reownedDiffEditorFileId(desktop, 'repo-1::/r', undefined)).toBe(server)
+  })
 })

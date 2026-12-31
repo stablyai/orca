@@ -1,5 +1,5 @@
 import type { OrchestrationDb } from '../orchestration-db'
-import type { AgentType } from '../../../../../shared/agent-status/contracts/agent-status-types'
+import type { AgentType } from '#shared/agent-status/contracts/agent-status-types'
 import { releaseCommitFieldsForCapturedArchive } from '../../workers/archives/worker-output-archive'
 
 // Rows examined per page, eligible or not, so one page never scans the whole table.

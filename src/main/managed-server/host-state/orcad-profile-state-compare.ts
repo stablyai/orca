@@ -1,5 +1,5 @@
-import { PROFILE_STATE_DATABASE_FILE_NAME } from '../../../shared/orca-profiles/profile-state-storage-paths'
-import { quotePosixShell } from '../../../shared/shell/launch/shell-argument-quoting'
+import { PROFILE_STATE_DATABASE_FILE_NAME } from '#shared/orca-profiles/profile-state-storage-paths'
+import { quotePosixShell } from '#shared/shell/launch/shell-argument-quoting'
 import { PROFILE_STATE_BACKUP_ID_PATTERN } from '../../persistence/profile-state/backup/profile-state-backup-path'
 
 export const ORCAD_PROFILE_BACKUP_PREFIX = `${PROFILE_STATE_DATABASE_FILE_NAME}.backup.`

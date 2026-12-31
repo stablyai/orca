@@ -8,7 +8,7 @@ export type TerminalToolbarActionId = (typeof TERMINAL_TOOLBAR_ACTION_IDS)[numbe
 export const TERMINAL_TOOLBAR_MODIFIER_IDS = ['ctrl', 'alt'] as const
 export type TerminalToolbarModifierId = (typeof TERMINAL_TOOLBAR_MODIFIER_IDS)[number]
 
-export const CUSTOM_TOOLBAR_ITEM_PREFIX = 'custom:'
+const CUSTOM_TOOLBAR_ITEM_PREFIX = 'custom:'
 
 export const DEFAULT_TERMINAL_TOOLBAR_ITEM_IDS: readonly string[] = [
   'ctrl',

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { encodeBrowserExtensionWireJson } from '../../../../shared/browser/extensions/browser-extension-worker-api'
+import { encodeBrowserExtensionWireJson } from '#shared/browser/extensions/browser-extension-worker-api'
 import { createWorkerActiveTabsController } from './browser-extension-worker-active-tabs'
 
 function jsonResponse(body: unknown, status = 200): Response {

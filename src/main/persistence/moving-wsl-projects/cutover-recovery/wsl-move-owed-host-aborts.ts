@@ -4,14 +4,14 @@
  * keeps its claims on those projects for the stage's 7-day lifetime and refuses every retry. The
  * reset leaves this record; the next move into the distro aborts that stage by identity first.
  */
-import type { OrcadMigrationCatalogReferenceAbortResult } from '../../../../shared/orcad-migration/orcad-migration-manifest'
-import type { WslMoveCutover } from '../../../../shared/wsl-move/wsl-move-cutover'
+import type { OrcadMigrationCatalogReferenceAbortResult } from '#shared/orcad-migration/orcad-migration-manifest'
+import type { WslMoveCutover } from '#shared/wsl-move/wsl-move-cutover'
 import { createMigrationJournalDirectory } from '../../migrating-orcad-catalog/cutover-journals/migration-journal-directory'
-import type { OrcadMigrationDestinationCatalog } from '../../../managed-server/migration/cutover/orcad-migration-cutover-coordinator'
-import { isPlainRecord } from '../../../../shared/validation/plain-record'
-import { errorMessage } from '../../../../shared/errors/error-message'
+import type { OrcadMigrationDestinationCatalog } from '../../../managed-server/migration/catalog/orcad-migration-destination-catalog'
+import { isPlainRecord } from '#shared/validation/plain-record'
+import { errorMessage } from '#shared/errors/error-message'
 
-export type WslMoveOwedHostAbort = {
+type WslMoveOwedHostAbort = {
   migrationId: string
   manifestSha256: string
   journalKey: string

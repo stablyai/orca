@@ -4,7 +4,7 @@ import type { DaemonLaunchNotes } from './daemon-launch-note'
 import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 import type { TerminalIdentitySource } from '../identity/terminal-identity-source'
 import type { SleepingAgentLaunchConfig } from '#shared/agent-session/lifecycle/agent-session-resume'
-import { recordFreshLaunch, retireLaunch } from '../launch/launch-evidence'
+import { isLaunchGone, recordFreshLaunch, retireLaunch } from '../launch/launch-evidence'
 import type { DaemonLaunchNote } from '../../../daemon/protocol/daemon-launch-note-protocol'
 import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
 
@@ -22,6 +22,7 @@ export type PtyRegistrationBinding = {
   }
   /** The agent a fresh spawn's launch command starts, whose submits wait for its composer. */
   launchedAgent?: TuiAgent
+  launchHasMoreSteps?: true
   providerReattachLaunchIdentity?: {
     incarnationId: PtyIncarnationId
     launchAgent: TuiAgent
@@ -32,7 +33,7 @@ export type PtyRegistrationBinding = {
   reattach?: { launchNote?: DaemonLaunchNote | null }
 }
 
-export type RegisteredLaunchesHost = {
+type RegisteredLaunchesHost = {
   paneOf(pty: RuntimePtyWorktreeRecord): { paneKey: string | null }
   watchLaunchComposer(ptyId: string, agent: TuiAgent | null): void
 }
@@ -74,11 +75,16 @@ export class RegisteredLaunches {
       pty.launchCommandAgent = binding.launchedAgent ?? null
       pty.foregroundAgent = null
     }
+    if (binding?.freshSpawn) {
+      pty.launchHasMoreSteps = binding.launchHasMoreSteps
+    }
     this.host.watchLaunchComposer(pty.ptyId, binding?.launchedAgent ?? null)
     const providerReattachLaunchIdentity = binding?.providerReattachLaunchIdentity
     let reattachedAgent: TuiAgent | undefined
     if (
       providerReattachLaunchIdentity &&
+      // The daemon names its session's first agent for life, even after that agent quit.
+      !isLaunchGone(pty) &&
       paneKey &&
       binding.incarnationId === providerReattachLaunchIdentity.incarnationId &&
       pty.incarnationId === providerReattachLaunchIdentity.incarnationId &&

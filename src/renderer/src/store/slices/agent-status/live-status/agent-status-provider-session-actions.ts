@@ -10,9 +10,10 @@ import type {
   ResumableTuiAgent,
   AgentProviderSessionMetadata,
   SleepingAgentSessionRecord
-} from '../../../../../../shared/agent-session/lifecycle/agent-session-resume'
-import { agentProviderSessionsEqual } from '../../../../../../shared/agent-session/lifecycle/resume/agent-provider-session-equality'
-import { getAgentResumeArgv } from '../../../../../../shared/agent-launch/startup/agent-resume-argv'
+} from '#shared/agent-session/lifecycle/agent-session-resume'
+import { agentProviderSessionsEqual } from '#shared/agent-session/lifecycle/resume/agent-provider-session-equality'
+import { savedLaunchConfigOf } from '#shared/agent-session/lifecycle/resume/custom-agent-resume'
+import { getAgentResumeArgv } from '#shared/agent-launch/startup/agent-resume-argv'
 import { resolveAgentPaneAuthorityKey } from '../pane-authority/agent-pane-authority'
 import {
   findAgentPaneWorktreeId,
@@ -25,8 +26,8 @@ import {
   ownerLaunchAttested,
   registryEntryMatchesStatus
 } from '../launch-config/agent-status-launch-config'
-import { copyLaunchConfig } from '../../../../../../shared/agent-session/lifecycle/resume/agent-resume-record-from-status'
-import { agentVerdictFields } from '../../../../../../shared/agent-status/lifecycle/agent-main-agent-verdict'
+import { copyLaunchConfig } from '#shared/agent-session/lifecycle/resume/agent-resume-record-from-status'
+import { agentVerdictFields } from '#shared/agent-status/lifecycle/agent-main-agent-verdict'
 import { settleAttentionRemovedBy } from '../../workspace-attention/attention-removal-follow-up'
 
 export function createAgentStatusProviderSessionActions(
@@ -95,7 +96,7 @@ export function createAgentStatusProviderSessionActions(
           // Why: an explicit quit capture must remain the resume handle until a new provider session replaces it.
           const preservesQuitOrigin =
             existingRecordMatchesProviderSession && existingRecord?.origin === 'quit'
-          const launchConfig = invocationLaunchConfig({
+          const invocation = invocationLaunchConfig({
             statement: metadata?.launchConfig,
             launchAttested: ownerLaunchAttested(metadata?.launchConfig, existingStatus, agent),
             registry: registryMatches ? registryEntry?.launchConfig : undefined,
@@ -103,6 +104,7 @@ export function createAgentStatusProviderSessionActions(
             agentType: agent,
             providerSession
           })
+          const launchConfig = savedLaunchConfigOf(agent, invocation)
           const record: SleepingAgentSessionRecord = {
             paneKey,
             ...(tabId ? { tabId } : {}),

@@ -1,13 +1,13 @@
 import { lstat, realpath, stat } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
-import { doesLinkedWorktreeAdminMatchPath } from '../../../shared/git/worktrees/git-worktree-admin'
+import { doesLinkedWorktreeAdminMatchPath } from '#shared/git/worktrees/git-worktree-admin'
 import {
   queryWslWorktreeAdmin,
   type LocalWorktreeFilesystemOptions
 } from './local-worktree-filesystem'
 import { wslAdminIdentityScript } from './wsl-worktree-marker-script'
-import { wslDistroForCommand } from '../../../shared/file-access/wsl-paths'
-import { CheckoutIdentityRefusal } from '../../../shared/worktree/removal/removal'
+import { wslDistroForCommand } from '#shared/file-access/wsl-paths'
+import { CheckoutIdentityRefusal } from '#shared/worktree/removal/removal'
 
 // File identities end in `#<inode>`; symlink identities end in this tag plus the admin dir's dev:ino.
 const SYMLINK_MARKER_TAG = '#symlink:'

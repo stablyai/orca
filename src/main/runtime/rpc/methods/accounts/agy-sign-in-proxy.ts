@@ -1,5 +1,5 @@
 import { createConnection } from 'node:net'
-import type { NetworkProxySettings } from '../../../../../shared/network/network-proxy'
+import type { NetworkProxySettings } from '#shared/network/network-proxy'
 import { resolveConfiguredOrSystemProxyEnv } from '../../../../network/system-proxy-child-env'
 
 const ANTIGRAVITY_SIGN_IN_PROXY_PROBE_URLS = [
@@ -15,10 +15,10 @@ const DEFAULT_PROXY_PORTS: Readonly<Record<string, number>> = {
   'socks5:': 1080
 }
 
-export const ANTIGRAVITY_SIGN_IN_UNSUPPORTED_SYSTEM_PROXY_ERROR =
+const ANTIGRAVITY_SIGN_IN_UNSUPPORTED_SYSTEM_PROXY_ERROR =
   'Google sign-in for Antigravity failed: the OS system proxy uses a protocol (SOCKS4/QUIC) that `agy` does not support. Configure an HTTP, HTTPS, or SOCKS5 proxy under Settings → Advanced → Network.'
 
-export const ANTIGRAVITY_SIGN_IN_CONFLICTING_SYSTEM_PROXY_ERROR =
+const ANTIGRAVITY_SIGN_IN_CONFLICTING_SYSTEM_PROXY_ERROR =
   'Google sign-in for Antigravity failed: the OS PAC proxy routes Google’s sign-in endpoints through different proxies, which `agy` cannot represent at once. Configure a single proxy under Settings → Advanced → Network.'
 
 const definedEnv = (env: NodeJS.ProcessEnv): Record<string, string> =>

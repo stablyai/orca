@@ -1,5 +1,5 @@
 import type { JSONContent } from '@tiptap/react'
-import { isNativeChatPickedSkillDraft } from '../../../../../shared/native-chat/input/commands/native-chat-side-chat-command'
+import { isNativeChatPickedSkillDraft } from '#shared/native-chat/input/commands/native-chat-side-chat-command'
 import { promptLeafString, SKILL_NODE } from './native-chat-prompt-document-text'
 
 function safePromptLeafLength(node: JSONContent): number | null {

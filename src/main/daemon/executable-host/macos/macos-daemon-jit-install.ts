@@ -1,16 +1,21 @@
 import { mkdir, mkdtemp, open } from 'node:fs/promises'
 import { join } from 'node:path'
 import { runProcess } from '@orca/process-host'
-import { normalizeTagToVersion } from '../../../../shared/updater/release-channel'
+import { errorMessage } from '#shared/errors/error-message'
+import { normalizeTagToVersion } from '#shared/updater/release-channel'
 import { rm } from '../../../filesystem/asar-transparent-fs'
 import { inspectAndExtractTar } from '../../../orcad/updates/orcad-release-tar'
-import { BunAotDownloadError } from '../../../runtime/bun-aot-runtime-stream'
+import { BunAotDownloadError } from '../../../bun-runtime/bun-aot-runtime-stream'
+import {
+  keptDownloadIn,
+  removeStaleKeptDownloads
+} from '../../../bun-runtime/daemon-jit-unfinished-check'
 import {
   selfCheckDaemonJitRuntime,
   throwIfUnwanted,
   withDownloadedDaemonJit,
   type DaemonJitInstallOptions
-} from '../../../runtime/daemon-jit-download'
+} from '../../../bun-runtime/daemon-jit-download'
 import { ensurePrivateDirAsync } from '../../endpoint/publication/daemon-private-file-modes'
 import {
   describeMacDaemonCopy,
@@ -22,6 +27,7 @@ import {
   resolveRunningMacAppBundle,
   verifyMacDaemonCopy
 } from './macos-daemon-bundle'
+import { MacCheckTimeoutError } from './daemon-mac-code-identity'
 import { retireUnusedMacDaemonCopy } from './macos-daemon-bundle-retirement'
 import {
   listReadyMacDaemonJitCopies,
@@ -30,15 +36,27 @@ import {
 } from './macos-daemon-jit-copy'
 
 const PREPARE_TIMEOUT_MS = 180_000
+/** Nobody waits for it, and one check of Node's smaller copy took up to 43 s on Intel. */
+const CHECK_TIMEOUT_MS = 120_000
+
+/** Outside the copies' own names, so their collection never sees it. */
+export const keptMacDaemonJitFolder = (root: string): string => join(root, 'unfinished-checks')
 
 async function readSignedInfo(bundle: string, signal: AbortSignal): Promise<unknown> {
   const result = await runProcess({
     program: '/usr/bin/plutil',
     args: ['-convert', 'json', '-o', '-', join(bundle, 'Contents', 'Info.plist')],
-    timeoutMs: 5_000,
+    timeoutMs: CHECK_TIMEOUT_MS,
     maxOutputBytes: 64 * 1024,
     signal
   })
+  signal.throwIfAborted()
+  if (result.timedOut) {
+    throw new MacCheckTimeoutError('plutil timed out')
+  }
+  if (result.code === null) {
+    throw new Error('plutil was stopped')
+  }
   return result.code === 0 ? JSON.parse(result.stdout) : null
 }
 
@@ -64,6 +82,43 @@ async function assertIsJitHelperFor(
   }
 }
 
+/** Returns the CDHash. Running out of time is no verdict, so it never counts as a bad signature. */
+async function unpackAndCheckSignature(
+  tarPath: string,
+  copy: string,
+  version: string,
+  downloadSignal: AbortSignal
+): Promise<string> {
+  const expired = AbortSignal.timeout(PREPARE_TIMEOUT_MS)
+  const signal = AbortSignal.any([downloadSignal, expired])
+  const bundle = macDaemonCopyBundlePath(copy)
+  const parent = join(bundle, '..')
+  try {
+    await mkdir(parent, { recursive: true, mode: 0o700 })
+    await inspectAndExtractTar(tarPath, parent, signal).catch((error: unknown) => {
+      throw signal.aborted ? error : new BunAotDownloadError('unpack_failed', String(error))
+    })
+    await rm(tarPath, { force: true })
+    const appBundle = await resolveRunningMacAppBundle({ timeoutMs: CHECK_TIMEOUT_MS, signal })
+    await verifyMacDaemonCopy(bundle, appBundle, signal, {
+      notarized: true,
+      timeoutMs: CHECK_TIMEOUT_MS
+    })
+    await assertIsJitHelperFor(bundle, version, signal)
+    return await readMacBundleCdHash(bundle, signal, CHECK_TIMEOUT_MS)
+  } catch (error) {
+    if (error instanceof MacDaemonSignatureError) {
+      throw new BunAotDownloadError('signature_invalid', error.message)
+    }
+    const isOutOfTime =
+      error instanceof MacCheckTimeoutError || (expired.aborted && !downloadSignal.aborted)
+    if (isOutOfTime && !(error instanceof BunAotDownloadError)) {
+      throw new BunAotDownloadError('signature_timeout', errorMessage(error))
+    }
+    throw error
+  }
+}
+
 /** Nothing from the download runs until its signature, notarization, version and kind have passed. */
 export async function installMacDaemonJitCopy(
   root: string,
@@ -77,30 +132,14 @@ export async function installMacDaemonJitCopy(
   )
   try {
     return await withDownloadedDaemonJit(
-      options,
+      { ...options, kept: keptDownloadIn(keptMacDaemonJitFolder(root), version) },
       join(staging, 'asset'),
       async (tarPath, downloadSignal) => {
-        const signal = AbortSignal.any([downloadSignal, AbortSignal.timeout(PREPARE_TIMEOUT_MS)])
         const copy = join(staging, 'copy')
-        const bundle = macDaemonCopyBundlePath(copy)
-        const parent = join(bundle, '..')
-        await mkdir(parent, { recursive: true, mode: 0o700 })
-        await inspectAndExtractTar(tarPath, parent, signal).catch((error: unknown) => {
-          throw signal.aborted ? error : new BunAotDownloadError('unpack_failed', String(error))
-        })
-        await rm(tarPath, { force: true })
-        await verifyMacDaemonCopy(bundle, await resolveRunningMacAppBundle(), signal, {
-          notarized: true
-        }).catch((error: unknown) => {
-          throw error instanceof MacDaemonSignatureError
-            ? new BunAotDownloadError('signature_invalid', error.message)
-            : error
-        })
-        await assertIsJitHelperFor(bundle, version, signal)
-        const cdHash = await readMacBundleCdHash(bundle, signal)
+        const cdHash = await unpackAndCheckSignature(tarPath, copy, version, downloadSignal)
         const { execPath } = describeMacDaemonCopy(copy, 'bun-jit')
-        await selfCheckDaemonJitRuntime(execPath, version, signal)
-        throwIfUnwanted(options, signal)
+        await selfCheckDaemonJitRuntime(execPath, version, downloadSignal)
+        throwIfUnwanted(options, downloadSignal)
         // A power cut after the rename must not leave an empty file that counts as checked.
         const file = await open(execPath, 'r')
         await file.sync().finally(() => file.close())
@@ -109,7 +148,7 @@ export async function installMacDaemonJitCopy(
           join(root, `${MAC_DAEMON_COPY_PREFIX}${cdHash}`),
           'bun-jit'
         )
-        await publishMacDaemonCopy(root, copy, target, signal)
+        await publishMacDaemonCopy(root, copy, target, downloadSignal)
       }
     )
   } finally {
@@ -125,10 +164,12 @@ export async function removeUnusedMacDaemonJitCopies(
 ): Promise<void> {
   const keep = await macDaemonJitCopiesToKeep(root, appVersion)
   const current = normalizeTagToVersion(appVersion)
+  const mayStart = (version: string): boolean =>
+    selection === 'on' || (selection === 'failed' && version !== current)
   for (const { directory, version } of await listReadyMacDaemonJitCopies(root)) {
-    const mayStart = selection === 'on' || (selection === 'failed' && version !== current)
-    if (!mayStart || !keep.has(directory)) {
+    if (!mayStart(version) || !keep.has(directory)) {
       await retireUnusedMacDaemonCopy(directory)
     }
   }
+  await removeStaleKeptDownloads(keptMacDaemonJitFolder(root), current, mayStart)
 }

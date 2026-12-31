@@ -1,6 +1,18 @@
 import { mayWorktreeWorkStartDistro } from '../../../git/worktrees/catalog/worktree-list-from-records'
 import { blockedWslDistroForPath } from '../../../wsl/filesystem/wsl-unc-access-gate'
+import { offlineWslFolderRefusal } from '../../../wsl/host-lifecycle/wsl-offline-project-admission'
 import type { StartPreparationArgs } from './worktree-preparation-admission-intents'
+
+/** Background work leaves a location for new worktrees alone in a stopped distro, and in any offline one. */
+export async function isWorktreeLocationInBlockedDistro(
+  location: string,
+  wslDistro?: string
+): Promise<boolean> {
+  return (
+    offlineWslFolderRefusal(location) !== null ||
+    (await blockedWslDistroForPath(location, wslDistro)) !== null
+  )
+}
 
 /** Preparing and discarding checkouts is background work whose Git looks into every linked folder. */
 export async function wouldPreparationWorkStartDistro(
@@ -11,8 +23,8 @@ export async function wouldPreparationWorkStartDistro(
   return (
     (await blockedWslDistroForPath(repoPath, wslDistro)) !== null ||
     (workspaceRoot !== undefined &&
-      (await blockedWslDistroForPath(workspaceRoot, wslDistro)) !== null) ||
-    (await mayWorktreeWorkStartDistro(repoPath, wslDistro))
+      (await isWorktreeLocationInBlockedDistro(workspaceRoot, wslDistro))) ||
+    (await mayWorktreeWorkStartDistro(repoPath, wslDistro)) !== false
   )
 }
 

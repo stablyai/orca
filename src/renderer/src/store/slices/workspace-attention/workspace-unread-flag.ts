@@ -1,14 +1,14 @@
 import { getResolvedExecutionHostIdForWorktree } from '@/lib/workspace/ownership/resolved-worktree-execution-host'
-import { getExecutionHostIdFromWorktreeHostIdentity } from '../../../../../shared/worktree/host-qualified-identity'
-import { parseWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
+import { getExecutionHostIdFromWorktreeHostIdentity } from '#shared/worktree/host-qualified-identity'
+import { parseWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import { applyWorktreeUpdates } from '../worktrees/metadata/worktree-meta-update-application'
 import {
   applyDetectedWorktreeUpdates,
   findKnownWorktreeById
 } from '../worktrees/listing/detected-worktree-meta'
-import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
-import type { FolderWorkspace } from '../../../../../shared/folder-workspaces/folder-workspace-types'
-import { getFolderWorkspaceHostId } from '../../../../../shared/folder-workspaces/folder-workspace-host-id'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import type { FolderWorkspace } from '#shared/folder-workspaces/folder-workspace-types'
+import { getFolderWorkspaceHostId } from '#shared/folder-workspaces/folder-workspace-host-id'
 import { persistPassiveWorktreeMetaForOwner } from '../worktrees/listing/worktree-owner-settings'
 import { workspaceFlagHeldByMarkerForHost } from './workspace-marker-host'
 import {
@@ -17,7 +17,7 @@ import {
   noteMarkerRaise,
   noteMarkerRaiseSaved
 } from './workspace-marker-raises'
-import { ORCA_SIDEBAR_INPUTS_IS_MAIN } from '../../../../../shared/sidebar-list/feed/sidebar-inputs-switch'
+import { ORCA_SIDEBAR_INPUTS_IS_MAIN } from '#shared/sidebar-list/feed/sidebar-inputs-switch'
 import { ownerHostOwnsSidebarInputs } from '../worktrees/listing/owner-host-sidebar-inputs'
 import { folderRowOnHost, folderRowToMark } from './workspace-unread-flag-reads'
 import type { AppStoreGet, AppStoreSet } from '../../types'
@@ -162,7 +162,7 @@ function raiseWorkspaceUnreadFlag(
   )
 }
 
-export function clearWorkspaceUnreadFlag(
+function clearWorkspaceUnreadFlag(
   set: AppStoreSet,
   get: AppStoreGet,
   worktreeId: string,
@@ -253,7 +253,7 @@ function lowerWorkspaceUnreadFlag(
  * no live marker left (Mark as unread, a peer's, a restart's). `markers`: markers went away
  * elsewhere (acknowledged, closed, read on screen), which lowers only a flag those markers raised.
  */
-export type WorkspaceUnreadSettleCause = 'arrival' | 'markers'
+type WorkspaceUnreadSettleCause = 'arrival' | 'markers'
 
 /** Lower each host flag only after its last live marker disappears. */
 export function settleWorkspaceUnreadFlag(

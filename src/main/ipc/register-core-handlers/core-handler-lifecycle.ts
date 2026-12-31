@@ -2,7 +2,7 @@ import type { OrcaAccountService } from '../../orca-profiles/orca-account-servic
 import type {
   AiVaultPrepareSessionResumeArgs,
   AiVaultPrepareSessionResumeResult
-} from '../../../shared/ai-vault/resume/ai-vault-resume-preparation'
+} from '#shared/ai-vault/resume/ai-vault-resume-preparation'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import type { RendererShutdownCheckpointService } from '../../core-desktop/renderer-shutdown-checkpoint-service'
 import type { DeviceRegistry } from '../../runtime/rpc/server/pairing/device-registry'
@@ -15,7 +15,7 @@ export async function closeNotificationDismissalsBeforeRelaunch(
   runtime: OrcaRuntimeService
 ): Promise<void> {
   const result = await settleWithinMs(
-    runtime.closeNotificationDismissals(),
+    runtime.parts.events.mobileNotifications.closeDismissals(),
     RELAUNCH_DISMISSAL_CLOSE_TIMEOUT_MS
   )
   if (result.outcome === 'timed-out') {
@@ -37,6 +37,8 @@ export type CoreHandlerLifecycleOptions = {
   ) => Promise<AiVaultPrepareSessionResumeResult>
   /** Null until the pairing server has loaded its devices. */
   getPairedDevices?: () => DeviceRegistry | null
+  /** Whether that null is final: the list could not be loaded. */
+  pairedDevicesSettled?: () => boolean
   getPluginService?: () => PluginService | null | undefined
   isPluginInitializationInFlight?: () => boolean
   ensurePluginsInitialized?: () => Promise<PluginService | null>

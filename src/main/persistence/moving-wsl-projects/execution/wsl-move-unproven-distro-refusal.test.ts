@@ -1,5 +1,5 @@
 import { expect, it, vi } from 'vitest'
-import { ORCAD_MIGRATION_LOCAL_WSL_SOURCE_RUNTIME_CAPABILITY } from '../../../../shared/remote-runtime/protocol/orcad-runtime-capabilities'
+import { ORCAD_MIGRATION_LOCAL_WSL_SOURCE_RUNTIME_CAPABILITY } from '#shared/remote-runtime/protocol/orcad-runtime-capabilities'
 import type { WslMoveDriverDeps } from './wsl-move-driver-ports'
 import { prepareWslMove } from './wsl-move-driver-plan'
 

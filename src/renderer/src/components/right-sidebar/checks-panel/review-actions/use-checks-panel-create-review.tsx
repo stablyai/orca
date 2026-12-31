@@ -1,8 +1,12 @@
-import { useCallback } from 'react'
+import { useCallback, useLayoutEffect, useRef } from 'react'
 import { appStoreActions } from '@/store/actions'
 import { toast } from 'sonner'
 import { formatCreateError } from '../../hosted-review/creation/create-pull-request-review-copy'
-import { localizedCreateException } from '../../hosted-review/provider-actions/hosted-review-create-failure-copy'
+import {
+  localizedCreateException,
+  localizedCreateFailure
+} from '../../hosted-review/provider-actions/hosted-review-create-failure-copy'
+import { getRepoExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import {
   hostedReviewBaseMatchesHead,
   normalizeHostedReviewBaseRef as stripBaseRef,
@@ -14,6 +18,7 @@ import { translate } from '@/i18n/i18n'
 import type { PullRequestGenerationFields } from '@/store/slices/hosted-review/generation/pull-request-generation-state'
 import { useGenerateBeforeCreatePullRequest } from '../../hosted-review/creation/use-generate-before-create-pull-request'
 import { createdReviewIsForeground } from '../../hosted-review/creation/created-review-foreground'
+import { matchesCreatedGitLabReview } from '../refresh/checks-panel-git-status-snapshot'
 import { useChecksPanelCreatedReview } from './use-checks-panel-created-review'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 import type { ChecksPanelGroups } from '../panel/panel-groups'
@@ -64,6 +69,13 @@ export function useChecksPanelCreateReview(
   } = composer
   const { pushBeforeCreatePullRequest } = branchActions
   const handlePullRequestCreated = useChecksPanelCreatedReview(groups)
+  const visibleTargetIdRef = useRef<string | undefined>(undefined)
+  useLayoutEffect(() => {
+    visibleTargetIdRef.current = panel.isPanelVisible ? (activeWorktreeId ?? undefined) : undefined
+    return () => {
+      visibleTargetIdRef.current = undefined
+    }
+  }, [activeWorktreeId, panel.isPanelVisible])
 
   const createPullRequest = useCallback(
     async (stacked = false, generated?: PullRequestGenerationFields): Promise<void> => {
@@ -141,6 +153,7 @@ export function useChecksPanelCreateReview(
         }
         const createInput = {
           repoId: repo.id,
+          repoOwnerExecutionHostId: getRepoExecutionHostId(repo),
           provider: hostedReviewCreateProvider,
           base,
           head: normalizeHostedReviewHeadRef(branch),
@@ -153,6 +166,10 @@ export function useChecksPanelCreateReview(
         if (prImageUploadPendingRef.current) {
           return
         }
+        const startedInForeground = createdReviewIsForeground(
+          activeWorktreeId,
+          visibleTargetIdRef.current === activeWorktreeId
+        )
         const result = stacked
           ? await createStackedHostedReview(repo.path, createInput)
           : await createHostedReview(repo.path, createInput)
@@ -164,7 +181,22 @@ export function useChecksPanelCreateReview(
             { provider: hostedReviewCreateProvider, number: result.number, url: result.url },
             panelShowsReview
           )
-          if (prCreationDefaults.openAfterCreate && foreground) {
+          if (
+            prCreationDefaults.openAfterCreate &&
+            startedInForeground &&
+            foreground &&
+            createdReviewIsForeground(
+              activeWorktreeId,
+              panelShowsReview &&
+                visibleTargetIdRef.current === activeWorktreeId &&
+                (hostedReviewCreateProvider !== 'gitlab' ||
+                  matchesCreatedGitLabReview(
+                    panelContextKey,
+                    panelContextKeyRef.current,
+                    result.number
+                  ))
+            )
+          ) {
             openAppHttpLink(result.url, { worktreeId: activeWorktreeId })
           }
           if (activePullRequestGenerationKey) {
@@ -215,8 +247,8 @@ export function useChecksPanelCreateReview(
             return
           }
         }
-        // Stack registration can fail after PR creation; link the existing PR before reporting the stack error.
         if ('createdReview' in result && result.createdReview?.url) {
+          toast.error(localizedCreateFailure(result, hostedReviewCreateProvider))
           const { number, url } = result.createdReview
           if (number) {
             await handlePullRequestCreated(
@@ -224,6 +256,7 @@ export function useChecksPanelCreateReview(
               panelShowsReview
             )
           }
+          return
         }
         showCreateError(formatCreateError(result, pushed, hostedReviewCreateProvider))
       } catch (error) {

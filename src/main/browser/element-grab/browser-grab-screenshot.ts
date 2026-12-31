@@ -2,8 +2,8 @@ import { randomUUID } from 'node:crypto'
 import type {
   BrowserGrabRect,
   BrowserGrabScreenshot
-} from '../../../shared/browser/element-grab/browser-grab-types'
-import { GRAB_BUDGET } from '../../../shared/browser/element-grab/browser-grab-types'
+} from '#shared/browser/element-grab/browser-grab-types'
+import { GRAB_BUDGET } from '#shared/browser/element-grab/browser-grab-types'
 import { grabDocumentScope, requestGrabExecution, restoreGrabCapture } from './grab-guest-execution'
 import { readbackThroughCaptureLane } from './grab-clean-page-capture'
 
@@ -48,7 +48,7 @@ function readSnapshot(value: unknown): Snapshot | null {
 }
 
 /** Covers both the wait for a native capture already in flight on the guest and this readback. */
-export const SELECTION_CAPTURE_DEADLINE_MS = 2_000
+const SELECTION_CAPTURE_DEADLINE_MS = 2_000
 
 export async function captureSelectionScreenshot(
   _rect: BrowserGrabRect,
@@ -151,7 +151,7 @@ export async function captureSelectionScreenshot(
  * The element's box in bitmap pixels, cut to the bitmap on each side: a box partly off the top or
  * left keeps its far edge where it is instead of growing past the element.
  */
-export function selectionCropRect(
+function selectionCropRect(
   rect: { x: number; y: number; width: number; height: number },
   scale: number,
   bitmap: { width: number; height: number }

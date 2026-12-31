@@ -1,7 +1,7 @@
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import { useAppStore } from '@/store/index'
-import { agentLabel } from '../../../../../shared/ai-vault/session-display/ai-vault-session-filters'
+import { agentLabel } from '#shared/ai-vault/session-display/ai-vault-session-filters'
 import { getExecutionHostIdForWorktree } from '@/lib/workspace/ownership/worktree-runtime-owner'
 import { askHostCreateSupport } from '@/lib/agent-session/launch/structured-agent-session-host-admission'
 import { structuredChatUnavailableToast } from '@/lib/agent-session/launch/structured-agent-session-launch-failure'
@@ -10,14 +10,14 @@ import { toRuntimeWorktreeSelector } from '@/runtime/rpc/targets/runtime-worktre
 import { readStructuredChatHostPermissionVerdict } from '@/runtime/native-chat/host-capabilities/structured-chat-host-permission'
 import { structuredAgentSessionHostSupports } from '@/runtime/native-chat/host-capabilities/structured-agent-session-host-support'
 import { probePtyRunningWork } from '../../terminal/tab-lifecycle/pty-running-work-probe'
-import { waitForPromiseWithSignal } from '../../../../../shared/concurrency/abort-signal-reason'
-import { STRUCTURED_AGENT_SESSION_CLOSE_TERMINAL_FOR_CHAT_RUNTIME_CAPABILITY } from '../../../../../shared/agent-session/capabilities/structured-agent-session-surface-capabilities'
-import { namesCliConversation } from '../../../../../shared/agent-session/view/structured-agent-cli-conversation-adoption'
+import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
+import { STRUCTURED_AGENT_SESSION_CLOSE_TERMINAL_FOR_CHAT_RUNTIME_CAPABILITY } from '#shared/agent-session/capabilities/structured-agent-session-surface-capabilities'
+import { namesCliConversation } from '#shared/agent-session/view/structured-agent-cli-conversation-adoption'
 import {
   cliChatResumeCloseFromProbe,
   type CliChatResumeAdmittedClose,
   type CliChatResumeClose
-} from '../../../../../shared/agent-session/view/cli-chat-resume-close-verdict'
+} from '#shared/agent-session/view/cli-chat-resume-close-verdict'
 import { reportCliChatResumeOwner } from './cli-chat-resume-feedback'
 import {
   isWorkerTaskOpenRefusal,
@@ -25,14 +25,15 @@ import {
   workerTaskOpenToastMessage
 } from '@/lib/agent-session/resume/history/cli-chat-resume-worker-guard'
 import { agentSessionWriteFailureText } from '@/lib/agent-session/failure-text/agent-session-write-notice-text'
-import { agentSessionRefusalFailure } from '../../../../../shared/agent-session/failures/agent-session-write-failure'
+import { agentSessionRefusalFailure } from '#shared/agent-session/failures/agent-session-write-failure'
 import { cliChatResumeClosingPaneKeys } from './cli-chat-resume-close-terminal'
+import { offlineWslResumeRefusalText } from '@/lib/agent-session/resume/history/offline-wsl-resume-refusal'
 import { cliConversationExitGuidance } from '@/lib/agent-session/resume/history/cli-conversation-exit-guidance'
 import { structuredLaunchesHoldingIdentity } from '@/lib/agent-session/launch/structured-agent-session-launch-holders'
 import { structuredLaunchIdentity } from '@/lib/agent-session/launch/structured-agent-session-launch-registry'
 import { openStructuredAgentSessionProvisionalTab } from '@/lib/agent-session/launch/structured-agent-session-launch-surface'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 import type { CliChatResumeSource } from './cli-chat-resume-source'
 import type { AgentSessionLaunchPlan } from '@/lib/agent-session/launch/routing/agent-session-launch-plan'
 import type { StructuredLaunchState } from '@/lib/agent-session/launch/structured-agent-session-launch-state-store'
@@ -173,7 +174,8 @@ export async function admitCliChatResumeClose(
                 agentSessionRefusalFailure(support.refusal),
                 'read-history'
               )
-            : cliConversationExitGuidance(source.agent)
+            : (offlineWslResumeRefusalText(agentSessionRefusalFailure(support.refusal)) ??
+              cliConversationExitGuidance(source.agent))
     )
     return null
   }

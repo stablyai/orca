@@ -1,7 +1,7 @@
 import { createElement, isValidElement, useState } from 'react'
 import type { LucideIcon } from 'lucide-react'
 import { cn } from '@/lib/class-names'
-import { parsePluginImageUrl } from '../../../../shared/plugins/images/plugin-image-url'
+import { parsePluginImageUrl } from '#shared/plugins/images/plugin-image-url'
 
 /** A plugin contribution's image icon (an orca-plugin-image URL main verified), or `fallback`
  *  (an icon component or a rendered element) when it has none or the image fails to load. */

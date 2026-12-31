@@ -1,6 +1,6 @@
 import { basename, dirname, join } from 'node:path'
-import { resolveWorktreeHostPath } from '../../../shared/git/metadata/git-metadata-path'
-import { wslDistroForCommand } from '../../../shared/file-access/wsl-paths'
+import { resolveWorktreeHostPath } from '#shared/git/metadata/git-metadata-path'
+import { wslDistroForCommand } from '#shared/file-access/wsl-paths'
 import { gitExecFileAsync } from '../command-runner/git-exec-file'
 import {
   gitReadOptionsForWorktree,

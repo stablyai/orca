@@ -6,16 +6,16 @@ import {
 import type {
   BrowserClientHostCommandEvent,
   BrowserClientHostLeaseAuthority
-} from '../../../../shared/browser/client-hosting/browser-client-host-protocol'
-import type { BrowserClientAutomationResult as BrowserClientHostCommandResult } from '../../../../shared/browser/client-hosting/browser-client-automation-protocol'
+} from '#shared/browser/client-hosting/browser-client-host-protocol'
+import type { BrowserClientAutomationResult as BrowserClientHostCommandResult } from '#shared/browser/client-hosting/browser-client-automation-protocol'
 
-export const DEFAULT_MAX_OUTSTANDING_COMMANDS = 256
-export const DEFAULT_MAX_OUTSTANDING_COMMANDS_PER_PAGE = 32
-export const DEFAULT_MAX_CACHED_RESULTS = 1_024
-export const DEFAULT_MAX_CACHED_RESULTS_PER_PAGE = 64
+const DEFAULT_MAX_OUTSTANDING_COMMANDS = 256
+const DEFAULT_MAX_OUTSTANDING_COMMANDS_PER_PAGE = 32
+const DEFAULT_MAX_CACHED_RESULTS = 1_024
+const DEFAULT_MAX_CACHED_RESULTS_PER_PAGE = 64
 export const DEFAULT_MAX_PAGES = 256
 
-export type BrowserHostCommandResultAdmission = 'placed-page' | 'reserved-page' | 'reconciliation'
+type BrowserHostCommandResultAdmission = 'placed-page' | 'reserved-page' | 'reconciliation'
 
 export type BrowserHostCommandInput = {
   browserPageId: string

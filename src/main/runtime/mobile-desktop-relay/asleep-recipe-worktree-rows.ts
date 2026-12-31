@@ -1,15 +1,10 @@
-import { toRuntimeExecutionHostId } from '../../../shared/execution-host/execution-host'
-import {
-  isEphemeralVmSuspended,
-  isRecipeVmRuntimeEnvironment
-} from '../../../shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-environment-sleep'
-import { listEphemeralVmRuntimesCachedAsync } from '../../../shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-runtime-store-async'
-import type { EphemeralVmRuntimeRecord } from '../../../shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-runtimes'
-import type { MobileRelayServerWorktreeRow } from '../../../shared/remote-runtime/relay/mobile-relay-hosts-contract'
-import {
-  getWorktreePathBasenameFromId,
-  splitWorktreeIdForFilesystem
-} from '../../../shared/worktree/id'
+import { toRuntimeExecutionHostId } from '#shared/execution-host/execution-host'
+import { isEphemeralVmSuspended } from '#shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-environment-sleep'
+import { listRecipeHostRuntimes } from '#shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-runtime-store-async'
+import type { EphemeralVmRuntimeRecord } from '#shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-runtimes'
+import { isEphemeralVmRuntimeEnvironment } from '#shared/remote-runtime/host-catalog/runtime-environments'
+import type { MobileRelayServerWorktreeRow } from '#shared/remote-runtime/relay/mobile-relay-hosts-contract'
+import { getWorktreePathBasenameFromId, splitWorktreeIdForFilesystem } from '#shared/worktree/id'
 import type { MobileDesktopRelayHostListing } from './mobile-desktop-relay-hosts'
 
 const ASLEEP_ACTIVITY = {
@@ -91,6 +86,7 @@ function markRelayedWorktreesAsleep(
   const mapped = rows.map(({ sidebarStatus: _s, workingMode: _w, ...rest }) => ({
     ...rest,
     ...ASLEEP_ACTIVITY,
+    emptyChatAgentTypes: undefined,
     hostId: rest.hostId,
     linkedPR: 'linkedPR' in rest ? rest.linkedPR : null,
     agents: []
@@ -154,7 +150,7 @@ export function resolveRelayedWorktreesForPhone(
 
 export type MobileRelayAsleepRuntimesLookup = (
   environment: Pick<MobileDesktopRelayHostListing, 'id' | 'source' | 'orcadDeployment'>
-) => readonly EphemeralVmRuntimeRecord[] | Promise<readonly EphemeralVmRuntimeRecord[]>
+) => readonly EphemeralVmRuntimeRecord[] | Promise<readonly EphemeralVmRuntimeRecord[] | undefined>
 
 /** Async cached recipe-VM lookup + source-repo display name resolver for MobileRelayHostCatalog. */
 export function createRecipeVmRelayLookups(
@@ -163,8 +159,8 @@ export function createRecipeVmRelayLookups(
 ) {
   return {
     asleepRuntimesFor: ((environment) =>
-      isRecipeVmRuntimeEnvironment(environment)
-        ? listEphemeralVmRuntimesCachedAsync(userDataPath)
+      isEphemeralVmRuntimeEnvironment(environment)
+        ? listRecipeHostRuntimes(userDataPath, environment.id)
         : []) satisfies MobileRelayAsleepRuntimesLookup,
     repoNameFor: (repoId: string) => getRepos()?.find((repo) => repo.id === repoId)?.displayName
   }

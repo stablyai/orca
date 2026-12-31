@@ -1,8 +1,8 @@
 import { randomUUID } from 'node:crypto'
 import { app } from 'electron'
 import { z } from 'zod'
-import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
-import { BROWSER_EXTENSION_EVENT_CHANNEL } from '../../../../shared/browser/extensions/browser-extension-channels'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
+import { BROWSER_EXTENSION_EVENT_CHANNEL } from '#shared/browser/extensions/browser-extension-channels'
 import { emitBrowserExtensionWorkerStartEvent } from '../api-runtime/browser-extension-api-host'
 import {
   BrowserExtensionApiError,

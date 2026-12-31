@@ -1,11 +1,11 @@
-export type LeftTitlebarChromeLayoutInput = {
+type LeftTitlebarChromeLayoutInput = {
   workspaceChromeActive: boolean
   stackedSidebarOpen: boolean
   creationLayoutActive: boolean
   sidebarOpen: boolean
 }
 
-export type LeftTitlebarChromeLayout = {
+type LeftTitlebarChromeLayout = {
   shouldMount: boolean
   isFloating: boolean
 }

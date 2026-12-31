@@ -18,7 +18,7 @@ import {
   parseExplicitPort,
   unbracketHost,
   type ConnectRequestOptions
-} from '../../shared/network/websocket/http-connect-tunnel'
+} from '#shared/network/websocket/http-connect-tunnel'
 
 const DEFAULT_USER_AGENT = 'node'
 const MAX_POOLED_AGENTS = 16

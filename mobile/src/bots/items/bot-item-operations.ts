@@ -4,23 +4,22 @@
 import { botFailureMessage } from '../core/bot-failure-message'
 import * as z from 'zod'
 import {
+  BotItemShowEventsReadSchema,
   BotItemShowReadSchema,
   BotItemsListReadSchema,
+  type BotItemShowEventsRead,
   type BotItemShowRead,
   type BotItemsListRead
-} from '../../../../src/shared/bots/items/bot-item-schema'
-import type {
-  BotItem,
-  BotItemCommentSkill,
-  BotItemStatus
-} from '../../../../src/shared/bots/items/bot-items'
-import { botItemStatusFields } from '../../../../src/shared/bots/items/bot-item-status-fields'
+} from '#shared/bots/items/bot-item-schema'
+import type { BotItem, BotItemCommentSkill, BotItemStatus } from '#shared/bots/items/bot-items'
+import { botItemStatusFields } from '#shared/bots/items/bot-item-status-fields'
 import { readHostMethodReply } from '../../host-screen/sidebar-feed/host-sidebar-feed-operations'
 import { isRpcDeliveryUnknown } from '../../transport/rpc/rpc-delivery-ambiguity'
 import { RpcRefusedError } from '../../transport/rpc/rpc-refused-error'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { bindDeferredRpcOperation, defineRpcOperation } from '../../transport/rpc/rpc-operation'
 import { rpcResultVariant } from '../../transport/rpc/rpc-operation-result-reader'
+import { noteItemsRead } from './needs-you-held-answers'
 
 const itemsList = bindDeferredRpcOperation(
   defineRpcOperation({
@@ -39,6 +38,16 @@ const itemShow = bindDeferredRpcOperation(
     acceptance: 'success-result-or-skip',
     barrier: 'after-caller-barrier',
     read: rpcResultVariant('bot-item', z.unknown().pipe(BotItemShowReadSchema))
+  })
+)
+
+const itemShowEvents = bindDeferredRpcOperation(
+  defineRpcOperation({
+    name: 'bots.items.owner.show-events-or-skip',
+    method: 'bots.items.owner.show',
+    acceptance: 'success-result-or-skip',
+    barrier: 'after-caller-barrier',
+    read: rpcResultVariant('bot-item-events', z.unknown().pipe(BotItemShowEventsReadSchema))
   })
 )
 
@@ -106,7 +115,7 @@ function botItemsChatScope(
 }
 
 /** `message` says why a read failed: the host's refusal or the transport's error, when either gave one. */
-export type BotItemRead<T> =
+type BotItemRead<T> =
   | { kind: 'read'; value: T }
   | { kind: 'failed'; notFound: boolean; message?: string }
 
@@ -125,6 +134,7 @@ export async function readBotItems(
     needsYouOnly?: boolean
   } = {}
 ): Promise<BotItemRead<BotItemsListRead>> {
+  const noteRead = noteItemsRead()
   try {
     const answer = readHostMethodReply(
       await itemsList.request(client, {
@@ -137,6 +147,9 @@ export async function readBotItems(
       }),
       itemsList.interpret
     )
+    if (answer.kind === 'answered') {
+      noteRead(answer.value.items)
+    }
     return answer.kind === 'answered'
       ? { kind: 'read', value: answer.value }
       : {
@@ -149,25 +162,47 @@ export async function readBotItems(
   }
 }
 
+async function readShowReply<T>(
+  op: typeof itemShow | typeof itemShowEvents,
+  client: RpcClient,
+  params: Parameters<typeof itemShow.request>[1]
+): Promise<BotItemRead<T>> {
+  try {
+    const reply = await op.request(client, params)
+    if (!reply.ok) {
+      return { kind: 'failed', notFound: reply.error.code === 'not_found' }
+    }
+    const answer = readHostMethodReply(reply, op.interpret)
+    return answer.kind === 'answered'
+      ? // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: op's schema matches T.
+        { kind: 'read', value: answer.value as T }
+      : { kind: 'failed', notFound: false }
+  } catch {
+    return { kind: 'failed', notFound: false }
+  }
+}
+
 /** One item by uid: its newest Activity page, events after `after`, or the page before `before`. */
 export async function readBotItem(
   client: RpcClient,
   uid: string,
   page: { after: string } | { newest: true; before?: string }
 ): Promise<BotItemRead<BotItemShowRead>> {
-  try {
-    const reply = await itemShow.request(client, { item: uid, ...page })
-    if (!reply.ok) {
-      return { kind: 'failed', notFound: reply.error.code === 'not_found' }
-    }
-    const answer = readHostMethodReply(reply, itemShow.interpret)
-    return answer.kind === 'answered'
-      ? { kind: 'read', value: answer.value }
-      : { kind: 'failed', notFound: false }
-  } catch {
-    return { kind: 'failed', notFound: false }
+  const noteRead = noteItemsRead()
+  const answer = await readShowReply<BotItemShowRead>(itemShow, client, { item: uid, ...page })
+  if (answer.kind === 'read') {
+    noteRead([answer.value.item])
   }
+  return answer
 }
+
+/** Events-only page for an item (`loadEarlier` or continuation pages 2+); older hosts ignore `eventsOnly`. */
+export const readBotItemEvents = (
+  client: RpcClient,
+  uid: string,
+  page: { after: string } | { newest: true; before: string }
+): Promise<BotItemRead<BotItemShowEventsRead>> =>
+  readShowReply(itemShowEvents, client, { item: uid, ...page, eventsOnly: true })
 
 const ItemsOpenedReply = z.object({ seenEventId: z.string().optional() })
 

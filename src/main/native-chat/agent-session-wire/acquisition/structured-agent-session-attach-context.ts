@@ -7,8 +7,8 @@ import type { StructuredAgentSessionAttachLock } from './structured-agent-sessio
 // Passing the host itself would let this quietly grow new dependencies; an explicit context makes
 // each one a deliberate addition and keeps the orchestration testable without constructing a host.
 
-import type { AgentSessionTurnActivity } from '../../../../shared/agent-session/agent-session-wire'
-import type { AgentSessionWireRefusal } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
+import type { AgentSessionTurnActivity } from '#shared/agent-session/agent-session-wire'
+import type { AgentSessionWireRefusal } from '#shared/agent-session/failures/agent-session-wire-refusals'
 import type { SqlAgentSessionJournal as AgentSessionJournal } from '../../agent-session-journal/store/journal-sql-store'
 import type {
   StructuredAgentSessionHostDeps,
@@ -60,6 +60,8 @@ export type StructuredAgentSessionAttachContext = {
     sessionId: string,
     options?: StructuredAgentSessionConversationOpenOptions
   ) => Promise<StructuredAgentSessionHostSession | null>
+  /** Its kept agent couldn't be reattached: the chat waits, and its reattach is tried again. */
+  awaitKeptRun?: (sessionId: string, session: StructuredAgentSessionHostSession) => void
   trackPendingGoneRunRepair?: (sessionId: string, evidence?: PendingGoneRunRepairEvidence) => void
 }
 
@@ -96,10 +98,19 @@ export function attachStartupAttemptFields(
   AttachFlowInput,
   'startupAttemptId' | 'startupOptions' | 'accountFence' | 'restartAccountCurrent' | 'targetAccount'
 > {
+  const match = selection && selection.messageId === options.startedFor ? selection : undefined
+  if (
+    match &&
+    options.targetAccount &&
+    (!('targetAccount' in match) || match.targetAccount !== options.targetAccount)
+  ) {
+    throw new Error('agent_session_ownership_unknown')
+  }
   return {
-    ...(selection && selection.messageId === options.startedFor
-      ? { restartAccountCurrent: selection.current }
-      : {}),
+    ...(match &&
+      ('targetAccount' in match
+        ? { targetAccount: match.targetAccount }
+        : { restartAccountCurrent: match.current })),
     ...(options.startupAttemptId ? { startupAttemptId: options.startupAttemptId } : {}),
     ...(options.startupOptions ? { startupOptions: options.startupOptions } : {}),
     ...(options.targetAccount ? { targetAccount: options.targetAccount } : {}),

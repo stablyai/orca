@@ -6,10 +6,10 @@ import type {
   LocalLogTailReadArgs,
   LocalLogTailReadResult,
   LocalLogTailWatchArgs
-} from '../../../../shared/file-content/local-log-tail-types'
-import { readLocalLogTailRange } from '../../../ai-vault/transcripts/local-log-tail-reader'
+} from '#shared/file-content/local-log-tail-types'
+import { readLocalLogTailRange } from '../../../filesystem/local-file-io/local-log-tail-reader'
 import type { Store } from '../../../persistence/loading-store/store'
-import { resolveUserNamedRegularFile } from '../access/local-file-access-resolution'
+import { resolveUserNamedRegularFile } from '../../../filesystem/access/local-file-access-resolution'
 import { abortWhenRendererGone } from '../../renderer-requests/renderer-lifetime-abort'
 
 type TailSenderOwner = {
@@ -149,7 +149,12 @@ export function registerLocalLogTailHandlers(store: Store, ipc: IpcHandleRegistr
     'fs:readLocalLogTail',
     async (_event, args: LocalLogTailReadArgs): Promise<LocalLogTailReadResult> => {
       const filePath = await resolveUserNamedRegularFile(args.filePath, store)
-      return readLocalLogTailRange(filePath, args.fromByteOffset, args.expectedIdentity)
+      return readLocalLogTailRange(
+        filePath,
+        args.fromByteOffset,
+        args.expectedIdentity,
+        args.expectedTail
+      )
     }
   )
 

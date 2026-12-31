@@ -1,7 +1,7 @@
 import type {
   NativeChatBlock,
   NativeChatToolCallBlock
-} from '../../../../../../src/shared/native-chat/native-chat-types'
+} from '#shared/native-chat/native-chat-types'
 
 export type MobileNativeChatToolRunAsides = {
   before: ReadonlyMap<NativeChatBlock, readonly React.JSX.Element[]>
@@ -25,6 +25,6 @@ export type MobileNativeChatToolRunProps = {
   fontScale?: number
   /** Thumbnails of the images the run's reads returned, drawn under its header. */
   viewedImages?: React.ReactNode
-  /** In an opened turn the turn's line already says what the run did, so its steps list without a header. */
+  /** Opened turns list steps directly unless a command shares a run with other calls. */
   flat?: boolean
 }

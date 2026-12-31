@@ -234,7 +234,7 @@ describe('antigravity per-chat session store', () => {
         const slotId = join(antigravitySessionSlotDir(dataDir, sessionId), 'installation_id')
         expect((await stat(slotId)).ino).toBe(home.ino)
       }
-      expect((await readdir(canonical)).sort()).toEqual(['installation_id', 'plugin_bin'])
+      expect((await readdir(canonical)).sort()).toEqual(['bin', 'installation_id', 'plugin_bin'])
     }
   )
 
@@ -509,5 +509,53 @@ describe('antigravity per-chat session store', () => {
       code: 'ENOENT'
     })
     expect(await stripAntigravitySessionSlotDir(idleLegacy, userHome)).toBe(false)
+  })
+
+  it('gives every chat the one shared bin and never changes what is in it or in a foreign link', async () => {
+    const { root, dataDir, userHome, geminiDir, canonical } = await makeRoot('orca-agy-bin-')
+    const sharedBin = join(canonical, 'bin')
+    await mkdir(sharedBin, { recursive: true })
+    await writeFile(join(sharedBin, 'gh.cmd'), 'shared gh')
+    const slotBin = (sessionId: string) =>
+      join(antigravitySessionSlotDir(dataDir, sessionId), 'bin')
+    const prepare = (sessionId: string) =>
+      prepareAntigravitySessionStore({
+        dataDirectory: dataDir,
+        sessionId,
+        geminiDir,
+        canonicalAppDataDir: canonical,
+        isOrcaOwnedHome: false,
+        userHome,
+        isGoogleLogin: true,
+        clearOverrideAuthState: false
+      })
+
+    await mkdir(slotBin('chat-old'), { recursive: true })
+    await writeFile(join(slotBin('chat-old'), 'gh.cmd'), 'stale gh')
+    const { slotDir } = await prepare('chat-old')
+    await prepare('chat-new')
+    expect((await readdir(slotDir)).filter((name) => name.endsWith('.old'))).toEqual([])
+    for (const sessionId of ['chat-old', 'chat-new']) {
+      expect(await readFile(join(slotBin(sessionId), 'gh.cmd'), 'utf8')).toBe('shared gh')
+    }
+
+    const foreign = join(root, 'own-tools')
+    await mkdir(foreign)
+    await writeFile(join(foreign, 'tool.cmd'), 'own tool')
+    await mkdir(antigravitySessionSlotDir(dataDir, 'chat-foreign'), { recursive: true })
+    await symlink(foreign, slotBin('chat-foreign'), 'junction')
+    await prepare('chat-foreign')
+    expect(await readdir(slotBin('chat-foreign'))).toEqual(['tool.cmd'])
+
+    for (const sessionId of ['chat-old', 'chat-foreign']) {
+      const dir = antigravitySessionSlotDir(dataDir, sessionId)
+      await stripAntigravitySessionSlotDir(dir, userHome, dataDir)
+      expect((await lstat(slotBin(sessionId))).isSymbolicLink()).toBe(true)
+      await deleteAntigravitySessionSlot(dataDir, sessionId, { userHome })
+      await expect(lstat(dir)).rejects.toMatchObject({ code: 'ENOENT' })
+    }
+    expect(await readdir(sharedBin)).toEqual(['gh.cmd'])
+    expect(await readFile(join(sharedBin, 'gh.cmd'), 'utf8')).toBe('shared gh')
+    expect(await readdir(foreign)).toEqual(['tool.cmd'])
   })
 })

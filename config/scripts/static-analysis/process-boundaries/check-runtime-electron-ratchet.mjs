@@ -6,7 +6,7 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 import process from 'node:process'
-import { collectImportGraph } from './main-blocking-import-graph.mjs'
+import { collectImportGraph } from './repo-import-graph.mjs'
 import { isTestOnlyDirectoryName, isTestOnlySourcePath } from './test-only-source-path.mjs'
 import { createWorkspaceSourceResolver } from '../../workspace/source-exports/workspace-source-exports.mjs'
 
@@ -36,6 +36,7 @@ export const STRUCTURED_CHAT_LANES = [
   },
   { directory: ['src', 'main', 'provider-process'] },
   { directory: ['src', 'main', 'acp'] },
+  { directory: ['src', 'main', 'agent-acp'] },
   { directory: ['src', 'main', 'jsonl-rpc'] },
   { directory: ['src', 'main', 'pi'], basename: /^rpc-/ }
 ]
@@ -141,7 +142,9 @@ async function collectBundledElectronImporters(files, imports) {
         setup(pluginBuild) {
           pluginBuild.onResolve({ filter: /^import:\d+$/ }, ({ path: id }) => ({
             path: id.slice('import:'.length),
-            namespace: 'package-import'
+            namespace: 'package-import',
+            // esbuild still records all inputs. No generated package code is used.
+            sideEffects: false
           }))
           // Resolve from the importer's folder and by its kind: both can select another copy of a package.
           pluginBuild.onLoad({ filter: /.*/, namespace: 'package-import' }, ({ path: index }) => {
@@ -172,27 +175,35 @@ async function collectBundledElectronImporters(files, imports) {
 export async function collectElectronImporters(entryPoints) {
   const importers = new Set()
   const packageImports = new Map()
+  const namesElectron = new Map()
   const graph = await collectImportGraph(
     ROOT,
     entryPoints.map((entry) =>
       path.relative(ROOT, path.resolve(ROOT, entry)).split(path.sep).join('/')
     ),
-    undefined,
-    (importer, specifier, kind) => {
-      // Subpaths (electron/main) are as unavailable under plain Node as the bare module.
-      if (isElectron(specifier)) {
-        importers.add(importer)
-      } else if (!/^\.|\.node$|\?[\w&]+$/.test(specifier) && kind !== 'require-resolve') {
-        // Only src/packages/* can hold its own copy of a package.
-        const owner = /^src\/packages\/[^/]+/.exec(importer)?.[0] ?? ''
-        packageImports.set(`${owner} ${kind} ${specifier}`, { importer, specifier, kind })
+    {
+      onSource(file, text) {
+        namesElectron.set(file, NAMES_ELECTRON.test(text))
+      },
+      onExternalImport(importer, specifier, kind) {
+        // Subpaths (electron/main) are as unavailable under plain Node as the bare module.
+        if (isElectron(specifier)) {
+          importers.add(importer)
+        } else if (!/^\.|\.node$|\?[\w&]+$/.test(specifier) && kind !== 'require-resolve') {
+          // Only src/packages/* can hold its own copy of a package.
+          const owner = /^src\/packages\/[^/]+/.exec(importer)?.[0] ?? ''
+          packageImports.set(`${owner} ${kind} ${specifier}`, { importer, specifier, kind })
+        }
       }
     }
   )
   // Bun's scan skips imports only types use, and the graph omits require.resolve().
   const filesNamingElectron = [...graph.keys()]
+    .filter(
+      (file) =>
+        namesElectron.get(file) ?? NAMES_ELECTRON.test(readFileSync(path.join(ROOT, file), 'utf8'))
+    )
     .map((file) => path.join(ROOT, file))
-    .filter((file) => NAMES_ELECTRON.test(readFileSync(file, 'utf8')))
   for (const file of await collectBundledElectronImporters(filesNamingElectron, [
     ...packageImports.values()
   ])) {

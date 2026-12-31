@@ -1,10 +1,10 @@
 import {
   redactKagiSessionToken,
   toSecureCertificateEndpoint
-} from '../../../../../shared/browser/navigation/browser-url'
+} from '#shared/browser/navigation/browser-url'
 import { isChromiumInternalErrorUrl, isStartedByOwnPage } from './browser-main-frame-navigation'
 import { readGuestNavigationState } from '../../navigation/browser-guest-navigation-state'
-import { BROWSER_GUEST_SUBFRAME_UNLOADED_CHANNEL } from '../../../../../shared/browser/identity/browser-subframe-unload'
+import { BROWSER_GUEST_SUBFRAME_UNLOADED_CHANNEL } from '#shared/browser/identity/browser-subframe-unload'
 import {
   noteBrowserGuestSubframeNavigation,
   noteBrowserGuestSubframeUnloaded,
@@ -24,6 +24,7 @@ import type { BrowserGuestLookup } from '../registration/browser-guest-directory
 import type { BrowserGuestStateNotices } from '../rows/browser-guest-state-notices'
 import type { BrowserPageRowState } from '../rows/browser-page-row-state'
 import type { BrowserGuestLoadErrors } from './browser-guest-load-errors'
+import { keepBrowserDocument } from '../../browser-guest-document'
 import { createBrowserNavigationGuard } from './browser-navigation-guard'
 import type { BrowserPendingNavigations } from './browser-pending-navigations'
 import type { BrowserTabUserAgents } from './browser-tab-user-agents'
@@ -104,6 +105,7 @@ export class BrowserGuestNavigationPolicy {
       // A failed navigation must not leave its target as the current host.
       const failedNavigationWasCurrent = this.deps.navigations.fail(guest.id, validatedURL)
       if (failedNavigationWasCurrent) {
+        keepBrowserDocument(guest)
         void this.deps.userAgents.retarget(guest, guest.getURL())
       }
       const browserPageId = this.deps.guests.pageIdByGuestId.get(guest.id)

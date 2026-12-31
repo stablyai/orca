@@ -1,5 +1,5 @@
-import { MAIN_WINDOW_KEY } from '../../../shared/window-ownership/window-claims'
-import { getRepoIdFromWorktreeId } from '../../../shared/worktree/id'
+import { MAIN_WINDOW_KEY } from '#shared/window-ownership/window-claims'
+import { getRepoIdFromWorktreeId } from '#shared/worktree/id'
 import type { RemoteServerLayoutManager } from './remote-server-layout-client'
 import { applyRemoteDesktopOverlayPatch } from './remote-server-overlay-drafts'
 

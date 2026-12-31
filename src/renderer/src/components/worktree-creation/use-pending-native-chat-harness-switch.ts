@@ -1,7 +1,8 @@
 import { useCallback, useMemo } from 'react'
 import { useAppStore } from '@/store'
-import { isTuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent-config'
-import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import { rememberChosenModel } from '@/lib/agent-session/options/native-chat-session-option-settings-write'
+import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import {
   pendingCreationChatAgent,
   pendingCreationOpensNativeChat,
@@ -48,9 +49,12 @@ export function usePendingNativeChatHarnessSwitch(
           options: nextOptions ? { ...nextOptions } : {}
         }
       })
+      if (target) {
+        rememberChosenModel(target, nextAgent, nextOptions, current.creationId)
+      }
       return true
     },
-    [creationId, released, supported, unavailable]
+    [creationId, released, supported, target, unavailable]
   )
   const canSwitch =
     entry !== undefined &&

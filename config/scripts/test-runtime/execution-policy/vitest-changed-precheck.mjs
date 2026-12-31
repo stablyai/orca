@@ -1,8 +1,11 @@
-const WATCH_ARGS = new Set(['-w', '--watch'])
+// Even `run` accepts --watch, --w and grouped short flags such as -uw.
+export function isOneShotRun(args) {
+  return args[0] === 'run' && !args.some((arg) => /^--w|^-[^-]*w/.test(arg))
+}
 
 /** The `--changed` ref of a one-shot run: true for the bare flag, undefined when absent or ambiguous. */
 export function parseChangedArg(args) {
-  if (args[0] !== 'run' || args.some((arg) => WATCH_ARGS.has(arg.split('=')[0]))) {
+  if (!isOneShotRun(args)) {
     return undefined
   }
   const index = args.findIndex((arg) => arg === '--changed' || arg.startsWith('--changed='))

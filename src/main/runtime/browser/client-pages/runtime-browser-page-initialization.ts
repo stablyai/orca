@@ -3,15 +3,15 @@ import type { ClientPageList } from './runtime-browser-client-page'
 import {
   normalizeBrowserNavigationUrl,
   redactKagiSessionToken
-} from '../../../../shared/browser/navigation/browser-url'
+} from '#shared/browser/navigation/browser-url'
 import type {
   InitializationOutcome,
   InitializationDisposition
 } from '../../browser-host/client-pages/browser-host-page-initialization-records'
-import { sameRuntimeBrowserPlacement } from '../../../../shared/browser/client-hosting/runtime-browser-placement'
+import { sameRuntimeBrowserPlacement } from '#shared/browser/client-hosting/runtime-browser-placement'
 import type { BrowserHostLeaseRegistry } from '../../browser-host/leases/browser-host-lease-registry'
 import type { BrowserHostLeaseIdentity } from '../../browser-host/leases/browser-host-lease-records'
-import type { BrowserClientHostedPageInventory } from '../../../../shared/browser/client-hosting/browser-client-host-protocol'
+import type { BrowserClientHostedPageInventory } from '#shared/browser/client-hosting/browser-client-host-protocol'
 import type {
   RuntimeBrowserClientPage,
   RuntimeBrowserPageRegistry
@@ -20,7 +20,7 @@ import type { BrowserExecutionHostKeyResolution } from './runtime-browser-client
 
 /** The page an initialization is for, by identity alone: which list hears is read from the
  *  registry's record (`ClientPageList`), which an adoption has not published yet. */
-export type InitializingPage = Pick<
+type InitializingPage = Pick<
   RuntimeBrowserClientPage,
   'browserPageId' | 'workspaceId' | 'browserProfileId' | 'placement'
 >

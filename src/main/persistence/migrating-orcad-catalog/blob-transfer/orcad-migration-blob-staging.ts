@@ -13,8 +13,8 @@ import {
   type OrcadMigrationBlobDescriptor,
   type OrcadMigrationBlobKind,
   type OrcadMigrationBlobUploadState
-} from '../../../../shared/orcad-migration/orcad-migration-blob-transfer'
-import type { OrcadMigrationManifest } from '../../../../shared/orcad-migration/orcad-migration-manifest'
+} from '#shared/orcad-migration/orcad-migration-blob-transfer'
+import type { OrcadMigrationManifest } from '#shared/orcad-migration/orcad-migration-manifest'
 import { syncDirectoryDurablySync } from '../../../filesystem/durable-file-write'
 import {
   appendOrcadMigrationStagedChunk,
@@ -70,7 +70,7 @@ export function listOrcadMigrationReceivedBlobNames(
   return readDirectory(join(receivedBlobsDirectory(root, manifest), blobKind))
 }
 
-export type OrcadMigrationBlobChunkStaging = {
+type OrcadMigrationBlobChunkStaging = {
   stagedManifest: OrcadMigrationManifest | null
   root: string
   request: OrcadMigrationBlobChunkRequest
