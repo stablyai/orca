@@ -19,6 +19,7 @@ import {
 } from './journal-sql-reader-requests'
 
 import type {
+  JournalSqlReaderClose,
   JournalSqlReaderOperation,
   JournalSqlReaderReply,
   JournalSqlReaderRequest,
@@ -36,6 +37,9 @@ import type {
 } from './journal-sql-reader-reply-credit'
 import { reportSlowReaderReply } from './journal-read-snapshot-span'
 import type { ReaderSlotRequestOptions } from './journal-sql-reader-coalescing'
+
+/** An idle reader closes in milliseconds; one that doesn't answer is terminated after this. */
+const IDLE_CLOSE_TIMEOUT_MS = 2_000
 
 export class ReaderSlot {
   private readonly worker: JournalSqlReaderWorker
@@ -294,12 +298,31 @@ export class ReaderSlot {
     releaseJournalReaderRecord(this)
     this.running.release()
     return (this.closing ??= Promise.resolve().then(async () => {
+      const idle = !this.opening && !this.failed && this.pendingCount === 0
       const error = new AgentSessionJournalError('journal_closed', 'journal SQL reader is closed')
       this.ready.reject(error)
       this.rejectPending(error)
+      if (idle) {
+        await this.closeIdleWorker()
+      }
       await this.worker.terminate()
       await this.exited.promise
     }))
+  }
+
+  /** Bun checkpoints a database still open at exit, even a readonly one, holding the write lock. */
+  private async closeIdleWorker(): Promise<void> {
+    const timedOut = Promise.withResolvers<void>()
+    const timeout = setTimeout(timedOut.resolve, IDLE_CLOSE_TIMEOUT_MS)
+    this.worker.ref()
+    try {
+      this.worker.postMessage({ type: 'close' } satisfies JournalSqlReaderClose)
+      await Promise.race([this.exited.promise, timedOut.promise])
+    } catch {
+      // The caller terminates it either way.
+    } finally {
+      clearTimeout(timeout)
+    }
   }
 
   private fail(error: Error): void {

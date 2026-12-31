@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import { JournalSqlReaderPool } from '../journal-sql-reader-pool'
 import { AgentSessionJournalError } from '../writing/journal-write-guards'
 import type {
+  JournalSqlReaderClose,
   JournalSqlReaderReply,
   JournalSqlReaderRequest,
   JournalSqlReaderResult
@@ -12,7 +13,11 @@ import { setJournalSqlReaderSpawner, type JournalSqlReaderWorker } from './journ
 class FakeReaderWorker extends EventEmitter {
   readonly posted: JournalSqlReaderRequest[] = []
 
-  postMessage(message: JournalSqlReaderRequest): void {
+  postMessage(message: JournalSqlReaderRequest | JournalSqlReaderClose): void {
+    if ('type' in message) {
+      this.emit('exit', 0)
+      return
+    }
     this.posted.push(message)
   }
 
