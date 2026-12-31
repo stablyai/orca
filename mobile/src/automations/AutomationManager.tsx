@@ -1,7 +1,7 @@
 import { useAutomationSetupConsent } from './use-automation-setup-consent'
 import { OrcaHookTrustDrawer } from '../components/hook-trust/OrcaHookTrustDrawer'
 import { automationOwnedBy, automationRunScope, useAutomationRuns } from './use-automation-runs'
-import { useCallback, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useAutomationCreateAttempt } from './use-automation-create-attempt'
 import { ScrollView, View, type ScrollViewInstance } from 'react-native'
 import { RefreshControl } from '../components/list/RefreshControl'
@@ -133,9 +133,10 @@ export function AutomationManager(props: {
     (run, scope) => openRun(run, scope, true),
     (row) => openDetail(row, false)
   )
-  const missing = useStartOnAutomation(catalog, props.startOnAutomation, (row) =>
+  const unlisted = useStartOnAutomation(catalog, props.startOnAutomation, (row) =>
     props.startOnRuns ? showRuns(row.automation.id) : startRun.open(row)
   )
+  const missing = unlisted || stack.dropped
   const createAttempt = useAutomationCreateAttempt(
     catalog.rows,
     editorOpen && editor !== null && !editor.row,
@@ -167,9 +168,15 @@ export function AutomationManager(props: {
     catalog
   )
   const disabled = !catalog.connected || catalog.busy
-  const row = opened
-    ? (catalog.rows.find((entry) => entry.automation.id === opened.automation.id) ?? opened)
-    : null
+  const listedRow = catalog.rows.find((entry) => entry.automation.id === opened?.automation.id)
+  const row = opened && (listedRow ?? opened)
+  // An automation deleted here or elsewhere takes its page with it.
+  const gone = opened !== null && stack.listCovered && catalog.loaded && !listedRow
+  useEffect(() => {
+    if (gone) {
+      stack.dropDetail()
+    }
+  })
   // A server may be asleep until something of it is opened; an open editor reads for itself.
   const held = useAutomationTargets(
     props.client,
@@ -354,6 +361,7 @@ export function AutomationManager(props: {
   const [pulling, pull] = useAskedRefresh(() =>
     runsTab ? history.reload() : catalog.refresh(true)
   )
+  const [detailPulling, pullDetail] = useAskedRefresh(() => catalog.refresh(true))
   const listPage = (
     <View style={styles.screen}>
       {header(listBar)}
@@ -445,6 +453,9 @@ export function AutomationManager(props: {
         style={styles.screen}
         contentContainerStyle={styles.grouped}
         keyboardShouldPersistTaps="handled"
+        refreshControl={
+          <RefreshControl refreshing={detailPulling} onRefresh={pullDetail} enabled={!disabled} />
+        }
       >
         {notes(false, catalog.errorFor(row.automation.id))}
         <AutomationDetail
@@ -483,7 +494,7 @@ export function AutomationManager(props: {
         client={props.client}
         hostId={props.hostId}
         executionHost={props.executionHost}
-        catalog={catalog}
+        catalog={{ ...catalog, error: catalog.saveError }}
         held={held}
         leaveGuard={props.leaveGuard}
         onDraftChange={createAttempt.observeDraft}

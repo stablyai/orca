@@ -21,6 +21,8 @@ export function useAutomationPageStack(onDetailOpen: () => void, onLeave?: () =>
   const [detailCovered, setDetailCovered] = useState(false)
   // Opened straight on a run, the run is the screen's own page and Back from it leaves.
   const [runRooted, setRunRooted] = useState(false)
+  // The automation last open was deleted.
+  const [dropped, setDropped] = useState(false)
   // Live view and version, updated on navigation start so late replies cannot mutate a left page.
   const view = useRef<StackView>('list')
   const version = useRef(0)
@@ -29,6 +31,7 @@ export function useAutomationPageStack(onDetailOpen: () => void, onLeave?: () =>
     const outerIsDetail = view.current === 'detail' || view.current === 'run-over-detail'
     version.current++
     view.current = 'detail'
+    setDropped(false)
     setOpened(selected)
     setOpenedRun(null)
     runPager.forget()
@@ -60,6 +63,21 @@ export function useAutomationPageStack(onDetailOpen: () => void, onLeave?: () =>
       setOpenedRun(null)
       runPager.forget()
     })
+  }
+  function leaveDetail() {
+    if (!onLeave) {
+      closeDetail()
+      return
+    }
+    setListCovered(false)
+    onLeave()
+  }
+  /** The open automation was deleted: its page goes, or with the run over it once that is left. */
+  function dropDetail() {
+    setDropped(true)
+    if (view.current !== 'run-over-detail') {
+      closeDetail()
+    }
   }
   // The open actions stay stable across renders, so the compiler can reuse run selection handlers.
   const openFromList = pager.open
@@ -100,6 +118,10 @@ export function useAutomationPageStack(onDetailOpen: () => void, onLeave?: () =>
   }
   function closeRun() {
     if (view.current !== 'run-over-list' && view.current !== 'run-over-detail') {
+      return
+    }
+    if (view.current === 'run-over-detail' && dropped) {
+      closeDetail()
       return
     }
     const overList = view.current === 'run-over-list'
@@ -144,7 +166,9 @@ export function useAutomationPageStack(onDetailOpen: () => void, onLeave?: () =>
     detailCovered,
     detailVisit,
     openDetail,
-    leaveDetail: onLeave ?? closeDetail,
+    leaveDetail,
+    dropDetail,
+    dropped,
     openRun,
     openDetailRun,
     leaveRun: runRooted && onLeave ? onLeave : closeRun
