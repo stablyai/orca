@@ -1,6 +1,7 @@
 import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
 import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
 import { isNotGitRepositoryError } from '../../git/worktrees/worktree-operation-options'
+import { runWithGitCause } from '../../observability/git-operation-cause'
 import { withWslStopTripwire } from '../../wsl/filesystem/wsl-stop-tripwire-scope'
 import { wslStopTripwireForPath } from '../../wsl/filesystem/wsl-unc-access-gate'
 import { wslBridgeOfflineDistroOfPath } from '../../wsl/host-lifecycle/wsl-bridge-offline'
@@ -279,20 +280,25 @@ export class RewindCheckpointCleaner {
                 return
               }
               const removeRefs = () =>
-                deleteGitCheckpointRefs(
-                  {
-                    cwd: group.cwd,
-                    wslDistro: group.wslDistro,
-                    signal: budget.signal,
-                    timeoutMs: CLEANUP_TIMEOUT_MS,
-                    admissionTier: 'background'
-                  },
-                  refsToDelete,
-                  {
-                    removeScopeIndexes: options.removeScopeIndexes,
-                    sweepScopePrefix: options.sweepScopePrefix,
-                    gitCommonDir: group.gitCommonDir
-                  }
+                runWithGitCause(
+                  { family: 'checkpoint', reason: 'checkpoint-cleanup', cache: 'uncached' },
+                  undefined,
+                  () =>
+                    deleteGitCheckpointRefs(
+                      {
+                        cwd: group.cwd,
+                        wslDistro: group.wslDistro,
+                        signal: budget.signal,
+                        timeoutMs: CLEANUP_TIMEOUT_MS,
+                        admissionTier: 'background'
+                      },
+                      refsToDelete,
+                      {
+                        removeScopeIndexes: options.removeScopeIndexes,
+                        sweepScopePrefix: options.sweepScopePrefix,
+                        gitCommonDir: group.gitCommonDir
+                      }
+                    )
                 )
               await withWslStopTripwire(unlessStopped, removeRefs)
               // A stop during the submodule pass is swallowed there, and leaves their refs behind.

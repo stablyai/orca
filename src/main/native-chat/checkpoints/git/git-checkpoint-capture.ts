@@ -89,13 +89,13 @@ async function capturePopulatedSubmodules(
 }
 
 async function captureOnce(
-  target: CheckpointGitTarget,
+  rawTarget: CheckpointGitTarget,
   checkpointRef: string,
   rebuildIndex: boolean,
   options: CaptureOptions
 ): Promise<CaptureGitCheckpointResult | null> {
   const { gitCommonDir, indexPath, topLevel, prefix, headExists, head } =
-    await resolveCaptureRepository(target)
+    await resolveCaptureRepository(rawTarget)
   const token = randomUUID()
   const tempIndexPath = path.join(gitCommonDir, `orca-checkpoint-index-${token}`)
   const keptIndexPath = `${tempIndexPath}.keep`
@@ -103,6 +103,20 @@ async function captureOnce(
   const privateObjects = await mkdtemp(path.join(sharedObjects, 'tmp_objdir-orca-checkpoint-'))
   const privateLfs = path.join(privateObjects, 'lfs')
   void sweepStaleCheckpointScratch(gitCommonDir)
+  const pendingChildExits = new Set<Promise<void>>()
+  const target: CheckpointGitTarget = rawTarget.terminationBarrier
+    ? rawTarget
+    : {
+        ...rawTarget,
+        onChildTermination: (ended) => {
+          rawTarget.onChildTermination?.(ended)
+          pendingChildExits.add(ended)
+          const forget = (): void => {
+            pendingChildExits.delete(ended)
+          }
+          void ended.then(forget, forget)
+        }
+      }
   const lfsStorageConfig = ['-c', `lfs.storage=${privateLfs}`] as const
   const commitEnv = buildCheckpointEnv({
     ...CHECKPOINT_IDENTITY_ENV,
@@ -249,7 +263,7 @@ async function captureOnce(
     if (options.indexOnly && !saved) {
       throw new Error('checkpoint index could not be kept')
     }
-    await capturePopulatedSubmodules(target, checkpointRef, topLevel, options)
+    await capturePopulatedSubmodules(rawTarget, checkpointRef, topLevel, options)
     return commitOid === null ? null : { commitOid, gitCommonDir }
   } catch (error) {
     // Running out of time or space says nothing about the kept index; any other failure may come from it.
@@ -258,12 +272,25 @@ async function captureOnce(
     }
     throw error
   } finally {
-    await Promise.all([
-      rm(tempIndexPath, { force: true }).catch(() => {}),
-      rm(`${tempIndexPath}.lock`, { force: true }).catch(() => {}),
-      rm(keptIndexPath, { force: true }).catch(() => {}),
-      rm(privateObjects, { recursive: true, force: true }).catch(() => {})
-    ])
+    const removeScratch = async (): Promise<boolean> => {
+      const results = await Promise.allSettled([
+        rm(tempIndexPath, { force: true }),
+        rm(`${tempIndexPath}.lock`, { force: true }),
+        rm(keptIndexPath, { force: true }),
+        rm(privateObjects, { recursive: true, force: true })
+      ])
+      return results.every((result) => result.status === 'fulfilled')
+    }
+    // Snapshot pending exits before removeScratch so a child exiting mid-rm still triggers a retry.
+    const exits = [...pendingChildExits]
+    const removed = await removeScratch()
+    // On Windows a timed-out git child can still hold privateObjects or tempIndexPath handles
+    // during finally; retry once its termination settles without delaying the caller.
+    if (!removed && exits.length > 0) {
+      void Promise.allSettled(exits).then(async () => {
+        await removeScratch()
+      })
+    }
   }
 }
 
