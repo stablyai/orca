@@ -1050,8 +1050,8 @@
         "skip": "Erweiterungen überspringen",
         "installOnly": "Installieren",
         "installAndImport": "Installieren und importieren",
-        "changeTab": "Aktuelle Seite beim Anklicken lesen und ändern",
-        "readTab": "Aktuelle Seite beim Anklicken lesen",
+        "changeTab": "Beim Klick auf die Erweiterung die aktuelle Seite lesen und ändern",
+        "readTab": "Beim Klick auf die Erweiterung die aktuelle Seite lesen",
         "available_other": "{{count}} verfügbar",
         "available_one": "{{count}} verfügbar"
       },
@@ -29262,9 +29262,9 @@
     "pause": {
       "badge": "Pausiert",
       "badgeTooltip": "Für den automatischen Wechsel pausiert",
-      "pauseSwitching": "Vom automatischen Wechsel pausieren",
+      "pauseSwitching": "Für den automatischen Wechsel pausieren",
       "resumeSwitching": "Automatischen Wechsel fortsetzen",
-      "inUse": "In Verwendung, vom automatischen Wechsel pausiert"
+      "inUse": "In Verwendung, für den automatischen Wechsel pausiert"
     },
     "rowMenu": {
       "moreActions": "Weitere Aktionen",
