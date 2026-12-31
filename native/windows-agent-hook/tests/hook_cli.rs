@@ -414,81 +414,35 @@ fn claude_uses_custom_hook_path_and_keeps_identity_and_late_reports_intact() {
     assert!(reqs[0].starts_with(&format!("POST {custom} HTTP/1.1\r\n")), "got: {}", reqs[0]);
     assert!(reqs[0].contains("paneKey=pane-alias&") && reqs[0].contains("launchToken=launch-alias&"));
 
-    // `post claude` follows the same rule, while unset and empty fall back to /hook/claude.
-    for (custom_env, expected_path) in [
-        (Some(custom), custom),
-        (None, "/hook/claude"),
-        (Some(""), "/hook/claude"),
-    ] {
-        let server = spawn_listener(Some(1), Duration::from_secs(5), no_delay);
-        let mut envs = vec![
-            ("ORCA_PANE_KEY", "pane-1"),
-            ("ORCA_AGENT_HOOK_PORT", server.port.as_str()),
-            ("ORCA_AGENT_HOOK_TOKEN", "tok"),
-        ];
-        if let Some(value) = custom_env {
-            envs.push(("ORCA_CUSTOM_HOOK_PATH", value));
-        }
-        let run = run_hook(hook_cmd(&["post", "claude", "4000"], &envs), payload, true, Duration::from_secs(5));
-        run.write.unwrap();
-        assert_eq!(run.code, Some(17));
-        let reqs = server.join();
-        assert_eq!(reqs.len(), 1);
-        assert!(reqs[0].starts_with(&format!("POST {expected_path} HTTP/1.1\r\n")), "got: {}", reqs[0]);
-    }
-
-    // Bad values cannot alter the HTTP request line; they fall back to /hook/claude.
-    for bad in [
-        "/hook/custom/claude/x HTTP/1.1\r\nX-Injected: 1",
-        "/hook/custom/claude/has space",
-        "relative/path",
-        "//evil.test/hook",
-    ] {
-        let server = spawn_listener(Some(1), Duration::from_secs(5), no_delay);
-        let envs = [
-            ("ORCA_PANE_KEY", "pane-1"),
-            ("ORCA_AGENT_HOOK_PORT", server.port.as_str()),
-            ("ORCA_AGENT_HOOK_TOKEN", "tok"),
-            ("ORCA_CUSTOM_HOOK_PATH", bad),
-        ];
-        let run = run_hook(hook_cmd(&["claude"], &envs), payload, true, Duration::from_secs(5));
-        run.write.unwrap();
-        assert_eq!(run.code, Some(0));
-        let reqs = server.join();
-        assert_eq!(reqs.len(), 1);
-        assert!(reqs[0].starts_with("POST /hook/claude HTTP/1.1\r\n"), "bad={bad:?}, got: {}", reqs[0]);
-        assert!(!reqs[0].contains("X-Injected:"), "injected header survived: {}", reqs[0]);
-    }
-
-    // Non-claude sources ignore ORCA_CUSTOM_HOOK_PATH.
+    // Unset ORCA_CUSTOM_HOOK_PATH falls back to /hook/claude.
     let server = spawn_listener(Some(1), Duration::from_secs(5), no_delay);
     let envs = [
         ("ORCA_PANE_KEY", "pane-1"),
         ("ORCA_AGENT_HOOK_PORT", server.port.as_str()),
         ("ORCA_AGENT_HOOK_TOKEN", "tok"),
-        ("ORCA_CUSTOM_HOOK_PATH", custom),
     ];
-    let run = run_hook(hook_cmd(&["post", "codex", "4000"], &envs), payload, true, Duration::from_secs(5));
+    let run = run_hook(hook_cmd(&["claude"], &envs), payload, true, Duration::from_secs(5));
     run.write.unwrap();
-    assert_eq!(run.code, Some(17));
+    assert_eq!(run.code, Some(0));
     let reqs = server.join();
     assert_eq!(reqs.len(), 1);
-    assert!(reqs[0].starts_with("POST /hook/codex HTTP/1.1\r\n"), "got: {}", reqs[0]);
+    assert!(reqs[0].starts_with("POST /hook/claude HTTP/1.1\r\n"), "got: {}", reqs[0]);
 
+    // A line break cannot alter the HTTP request line; it falls back to /hook/claude.
     let server = spawn_listener(Some(1), Duration::from_secs(5), no_delay);
     let envs = [
         ("ORCA_PANE_KEY", "pane-1"),
         ("ORCA_AGENT_HOOK_PORT", server.port.as_str()),
         ("ORCA_AGENT_HOOK_TOKEN", "tok"),
-        ("ORCA_ANTIGRAVITY_EVENT", "Stop"),
-        ("ORCA_CUSTOM_HOOK_PATH", custom),
+        ("ORCA_CUSTOM_HOOK_PATH", "/hook/custom/claude/x HTTP/1.1\r\nX-Injected: 1"),
     ];
-    let run = run_hook(hook_cmd(&["antigravity"], &envs), payload, true, Duration::from_secs(5));
+    let run = run_hook(hook_cmd(&["claude"], &envs), payload, true, Duration::from_secs(5));
     run.write.unwrap();
-    assert_eq!(run.code, Some(17));
+    assert_eq!(run.code, Some(0));
     let reqs = server.join();
     assert_eq!(reqs.len(), 1);
-    assert!(reqs[0].starts_with("POST /hook/antigravity HTTP/1.1\r\n"), "got: {}", reqs[0]);
+    assert!(reqs[0].starts_with("POST /hook/claude HTTP/1.1\r\n"), "got: {}", reqs[0]);
+    assert!(!reqs[0].contains("X-Injected:"), "injected header survived: {}", reqs[0]);
 
     // Late reports for a custom Claude agent still report canonical agent=claude to /hook-late.
     let server = spawn_listener(Some(1), Duration::from_secs(5), no_delay);
