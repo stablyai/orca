@@ -231,14 +231,14 @@ export function useMobileSessionCloseActions(scope: MobileSessionCloseActionsSco
         ? mobileSessionCloseLanding(sessionTabsRef.current, tab.id, closingTogether)
         : undefined
     if (landing) {
-      switchSessionTab(landing)
+      switchSessionTab(landing, { landing: true })
     }
     // A tab that stays open takes you back to it, unless you've moved on since.
     const keepTab = (error?: RpcFailure['error']) => {
       showCloseFailed(error)
       // The latest switch: the one this close captured still thinks the closed tab is open.
       if (landing && activeSessionTabIdRef.current === landing.id) {
-        switchSessionTabRef.current?.(tab)
+        switchSessionTabRef.current?.(tab, { landing: true })
       }
     }
     try {
