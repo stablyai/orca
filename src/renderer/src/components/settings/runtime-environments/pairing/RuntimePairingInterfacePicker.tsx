@@ -6,7 +6,7 @@ import { AddressPicker, type AddressOption } from '../../../network/AddressPicke
 import { parseServerShareAddress } from '#shared/remote-runtime/pairing/server-share-address'
 import type { RuntimePairingInterface } from './runtime-pairing-link-state'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
-import { classifyRemotePairingHostname } from '../../../../../../shared/remote-runtime/pairing/remote-pairing-address'
+import { classifyRemotePairingHostname } from '#shared/remote-runtime/pairing/remote-pairing-address'
 
 /** Picks one of this computer's reachable addresses for a link another device opens. */
 export function RuntimePairingInterfacePicker({

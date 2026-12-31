@@ -157,12 +157,13 @@ export function retireReplacedLaunch(pty: PtyLaunchFacts, next: PtyIncarnationId
 }
 
 /** A reattach to process `incarnationId` can't revive or replace what main proved about it. Else a
- *  retired note proves the launch gone; anything else is unknown, returned when a foreground check
- *  of the note may settle it. */
+ *  retired note proves the launch gone; anything else is unknown. Returned when a foreground check
+ *  may settle who runs there now. */
 export function recordReattachedLaunch(
   pty: PtyLaunchFacts,
   incarnationId: PtyIncarnationId | undefined,
-  note: DaemonLaunchNote | null | undefined
+  note: DaemonLaunchNote | null | undefined,
+  source: 'main' | 'pane'
 ): LaunchEvidence | null {
   const current = pty.launchEvidence
   if (current && current.kind !== 'unknown' && current.incarnationId === (incarnationId ?? null)) {
@@ -170,13 +171,14 @@ export function recordReattachedLaunch(
   }
   if (note === null && incarnationId) {
     retireLaunch(pty, incarnationId)
-    return null
+    return pty.launchEvidence ?? null
   }
-  // A finish can beat the foreground read. Keep the token for retirement only.
+  // A finish can beat the foreground read. Keep the token for retirement only. No pane may follow a
+  // main attach to settle a handed-over launch, so there it stays as unsure as any other.
   const pending: LaunchEvidence = {
     kind: 'unknown',
     token: note?.launchToken,
-    handedOver: note?.handoverPgid !== undefined
+    handedOver: source === 'pane' && note?.handoverPgid !== undefined
   }
   pty.launchEvidence = pending
   return note && incarnationId ? pending : null

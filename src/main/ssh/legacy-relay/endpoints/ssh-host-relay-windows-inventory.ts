@@ -24,7 +24,7 @@ const MARKER_PREFIX = '.windows-active-pipe-'
 const CREDENTIAL_SUFFIX = '.credential'
 
 // Use ES5/stdout JSON for whichever Node the host provides.
-export const WINDOWS_RELAY_INVENTORY_JS = [
+const WINDOWS_RELAY_INVENTORY_JS = [
   'var fs=require("fs"),path=require("path");var base=process.argv[1];',
   'var out={pipes:null,dirs:null};',
   'try{out.pipes=fs.readdirSync("\\\\\\\\.\\\\pipe\\\\").filter(function(n){',
@@ -123,7 +123,7 @@ export function parseWindowsRelayInventory(
 }
 
 // Only EACCES/EPERM proves foreign ownership and ENOENT proves disappearance; all other pipe failures stay unknown.
-export const WINDOWS_PIPE_ACCESS_JS = [
+const WINDOWS_PIPE_ACCESS_JS = [
   'var net=require("net");var pipes=process.argv.slice(1);var out={};var i=0;',
   'function next(){if(i>=pipes.length){process.stdout.write(JSON.stringify(out));return}',
   'var p=pipes[i++];var s=net.connect(p);var done=false;',

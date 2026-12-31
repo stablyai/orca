@@ -1,9 +1,6 @@
 import type { AppState } from '@/store/types'
-import {
-  getRepoExecutionHostId,
-  type ExecutionHostId
-} from '../../../../shared/execution-host/execution-host'
-import type { PersistedTrustedOrcaHooks } from '../../../../shared/workspace-setup/orca-yaml-hook-types'
+import { getRepoExecutionHostId, type ExecutionHostId } from '#shared/execution-host/execution-host'
+import type { PersistedTrustedOrcaHooks } from '#shared/workspace-setup/orca-yaml-hook-types'
 import {
   approvedOrcaHookContentHashes,
   canUseRepoWideTrust,
@@ -11,8 +8,8 @@ import {
   isOrcaHookRepoIdOnSeveralHosts,
   repoRequiresVersionedSetupTrust,
   type OrcaHookTrustKind
-} from '../../../../shared/workspace-setup/hooks/orca-hook-trust-entries'
-import { projectGroupHookTrustKey } from '../../../../shared/workspace-setup/hooks/workspace-hook-owner'
+} from '#shared/workspace-setup/hooks/orca-hook-trust-entries'
+import { projectGroupHookTrustKey } from '#shared/workspace-setup/hooks/workspace-hook-owner'
 import { MODAL_DISMISSED_KEY } from '@/store/slices/ui/modal-slot-dismissal'
 import { hashOrcaHookScript } from './orca-hook-trust'
 import { findHookRepo, hookExecutionHostLabel, hookRepoOwnerHostId } from './hook-owner-resolution'
@@ -48,7 +45,7 @@ export type SkippedSetupReview = 'created-branch' | 'automation' | 'deleted-arch
 
 const NEVER_CANCEL_TRUST_CHECK = (): boolean => false
 
-export type HookTrustSkipReason = 'declined' | 'inspection-failed' | 'cancelled' | 'save-failed'
+type HookTrustSkipReason = 'declined' | 'inspection-failed' | 'cancelled' | 'save-failed'
 
 /** A run carries the approved content's hash (empty content included) unless the whole repo is trusted. */
 export type HookTrustApproval = {
@@ -63,6 +60,8 @@ export type HookTrustApproval = {
   skipReason?: HookTrustSkipReason
   /** True when inspection confirmed a non-empty shared script before skipping. */
   hasSharedScript?: boolean
+  /** `orca.yaml` is there but broken, so an approved run finds no shared script. */
+  unreadable?: true
 }
 
 export const SKIP: HookTrustApproval = { decision: 'skip' }
@@ -222,10 +221,10 @@ export async function confirmScriptContent(
       }
       cancelledByAbort = true
       settle('skip')
-      state.closeModal()
+      state.closeHookQuestion()
     }
     signal?.addEventListener('abort', cancel, { once: true })
-    state.openModal('confirm-orca-yaml-hooks', {
+    state.askHookQuestion({
       repoId,
       repoName,
       scriptKind,

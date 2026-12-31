@@ -1,12 +1,12 @@
 // Keep E2EE framing outside transport-independent plaintext RPC handlers.
 import type { WebSocket } from 'ws'
-import { PAIRED_E2EE_HANDSHAKE_DEADLINE_MS } from '../../../../../shared/remote-runtime/e2ee/paired-e2ee-handshake-deadline'
+import { PAIRED_E2EE_HANDSHAKE_DEADLINE_MS } from '#shared/remote-runtime/e2ee/paired-e2ee-handshake-deadline'
 import {
   deriveSharedKey,
   encrypt,
   decrypt,
   decryptBytes
-} from '../../../../../shared/remote-runtime/e2ee/node/e2ee-crypto'
+} from '#shared/remote-runtime/e2ee/node/e2ee-crypto'
 import {
   DesktopMobileE2EEV2Session,
   type DesktopMobileE2EEV2Context
@@ -25,7 +25,7 @@ import {
   trackMobileE2EEOutboundBudgetClose,
   type MobileE2EEOutboundBudgetClose
 } from './mobile-e2ee-outbound-admission'
-import { parseRemoteRuntimeJsonText } from '../../../../../shared/remote-runtime/requests/remote-runtime-request-frames'
+import { parseRemoteRuntimeJsonText } from '#shared/remote-runtime/requests/remote-runtime-request-frames'
 import type { MobileE2EEOutboundMemoryBudget } from './mobile-e2ee-outbound-memory-budget'
 import { MobileE2EEDesktopOutboundOwner } from './mobile-e2ee-desktop-outbound-owner'
 import { createLegacyReplySenders } from './mobile-e2ee-legacy-reply-senders'

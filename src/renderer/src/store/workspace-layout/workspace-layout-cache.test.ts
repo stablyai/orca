@@ -1,10 +1,10 @@
 // Full-recompute parity between MutableWorkspaceLayoutCache and pure applyLayoutFrame, plus frame-sync flush parity.
 
 import { describe, expect, it } from 'vitest'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
-import { stableJson } from '../../../../shared/workspace-layout/persistence/workspace-layout-load-report'
-import type { PublishedWorkspaceLayout } from '../../../../shared/workspace-layout/published-layout/workspace-layout-published'
-import type { WorkspaceLayoutChangeFrame } from '../../../../shared/workspace-layout/published-layout/workspace-layout-stream-frames'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import { stableJson } from '#shared/workspace-layout/persistence/workspace-layout-load-report'
+import type { PublishedWorkspaceLayout } from '#shared/workspace-layout/published-layout/workspace-layout-published'
+import type { WorkspaceLayoutChangeFrame } from '#shared/workspace-layout/published-layout/workspace-layout-stream-frames'
 import {
   applyLayoutFrame,
   EMPTY_WORKSPACE_LAYOUT_CACHE,

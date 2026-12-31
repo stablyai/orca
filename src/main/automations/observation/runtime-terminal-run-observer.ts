@@ -4,11 +4,11 @@ import type {
   AutomationRunCompletionObservation,
   AutomationRunTerminalObserver
 } from './run-completion-watcher'
-import type { AutomationRunOutputSnapshot } from '../../../shared/automations/history/automation-run'
+import type { AutomationRunOutputSnapshot } from '#shared/automations/history/automation-run'
 import {
   AUTOMATION_RUN_FAILURE_COPY,
   automationRunFailure
-} from '../../../shared/automations/history/automation-run-failure-copy'
+} from '#shared/automations/history/automation-run-failure-copy'
 import {
   judgeHeldRunTurn,
   judgeIdleRun,
@@ -96,7 +96,7 @@ function observationOf(
   judged: JudgedRun | null
 ): AutomationRunCompletionObservation {
   const turn = judged?.turn()
-  if (verdict.kind === 'completed' || turn?.failure) {
+  if (verdict.kind === 'completed' || turn?.failure || turn?.needsSignIn) {
     const outputSnapshot = completedSnapshot(tail, turn?.reply ?? null)
     if (turn?.needsSignIn) {
       return blockedObservation('agent-sign-in-prompt', outputSnapshot)

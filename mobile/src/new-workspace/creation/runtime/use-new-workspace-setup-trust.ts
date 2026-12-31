@@ -25,7 +25,7 @@ export type CreateOptions = {
   selection?: MobileComposerCreateSelection
 }
 
-export type CreatedWorkspace = { worktreeId: string; name: string; warning?: string }
+type CreatedWorkspace = { worktreeId: string; name: string; warning?: string }
 
 export type SheetSetupTrustPrompt = OrcaHookTrustPrompt & {
   selection?: MobileComposerCreateSelection
@@ -50,6 +50,8 @@ export function useNewWorkspaceSetupTrust(args: {
   const [pending, setPending] = useState<{
     prompt: SheetSetupTrustPrompt
     repo: MobileWorkspaceRepo | null
+    stillConnected: (client: RpcClient | null) => boolean
+    create: typeof args.create
     finishCreated: typeof args.finishCreated
   } | null>(null)
   const client =
@@ -59,7 +61,21 @@ export function useNewWorkspaceSetupTrust(args: {
 
   function ask(next: SheetSetupTrustPrompt): void {
     // The form can switch back to the desktop client while the server's review is open.
-    setPending({ prompt: next, repo: args.selectedRepo, finishCreated: args.finishCreated })
+    // Trust is for this submission, even if discovery changes the default agent behind the sheet.
+    const original = args.client
+    const generation = original?.getGeneration?.()
+    const connectedAt = original?.getLastConnectedAt()
+    setPending({
+      prompt: next,
+      repo: args.selectedRepo,
+      stillConnected: (current) =>
+        current === original &&
+        current?.getState() === 'connected' &&
+        current.getGeneration?.() === generation &&
+        current.getLastConnectedAt() === connectedAt,
+      create: args.create,
+      finishCreated: args.finishCreated
+    })
     args.transitionDrawer('trust')
   }
 
@@ -68,7 +84,7 @@ export function useNewWorkspaceSetupTrust(args: {
       return
     }
     const { prompt, finishCreated } = pending
-    if (!client) {
+    if (!client || !pending.stillConnected(client)) {
       if (prompt.created) {
         close(createdSetupRunFailed())
       } else {
@@ -89,8 +105,22 @@ export function useNewWorkspaceSetupTrust(args: {
         alwaysTrust: alwaysTrust && !prompt.versionOnly,
         saveVersion: alwaysTrust && prompt.versionOnly
       })
-      args.setTrustedOrcaHooks(nextTrust)
       setPending(null)
+      if (!pending.stillConnected(client)) {
+        if (prompt.created) {
+          finishCreated(prompt.created, createdSetupRunFailed())
+        } else {
+          args.transitionDrawer('form')
+          args.setError(
+            translate(
+              'sourceControl.reviewErrors.connectionChanged',
+              'The Orca server connection changed. Try again.'
+            )
+          )
+        }
+        return
+      }
+      args.setTrustedOrcaHooks(nextTrust)
       if (prompt.created) {
         const notice = await runReviewedCreatedSetup(
           client,
@@ -101,7 +131,7 @@ export function useNewWorkspaceSetupTrust(args: {
         return
       }
       args.transitionDrawer('form')
-      await args.create({
+      await pending.create({
         setupOverride: 'run',
         setupApproval: approvedCreateSetup(args.repos, prompt, alwaysTrust && !prompt.versionOnly),
         selection: prompt.selection
@@ -146,8 +176,8 @@ export function useNewWorkspaceSetupTrust(args: {
     if (!closed || closed.created) {
       return
     }
-    if (client) {
-      void args.create({ setupOverride: 'skip', selection: closed.selection })
+    if (client && pending?.stillConnected(client)) {
+      void pending.create({ setupOverride: 'skip', selection: closed.selection })
     } else {
       args.setError(projectUnavailableOnHostMessage())
     }

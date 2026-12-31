@@ -2,15 +2,15 @@ import type { TypedReplyMethod } from '#shared/rpc-contract/rpc-typed-call'
 import type { RpcSendParams } from '#shared/rpc-contract/rpc-send-params'
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
-import type { RpcMethodName } from '../../../../../shared/rpc-contract/rpc-params-catalog.generated'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import type { RpcMethodName } from '#shared/rpc-contract/rpc-params-catalog.generated'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import type {
   BrowserGrabResult,
   BrowserCaptureSelectionScreenshotResult,
   BrowserExtractHoverResult,
   BrowserNavigateGrabResult,
   BrowserSetGrabModeResult
-} from '../../../../../shared/browser/element-grab/browser-grab-types'
+} from '#shared/browser/element-grab/browser-grab-types'
 import type { BrowserGuestToolsTransport } from '../annotate/browser-guest-tools-transport'
 import type { RemoteBrowserInputQueue } from './remote-browser-input-queue'
 

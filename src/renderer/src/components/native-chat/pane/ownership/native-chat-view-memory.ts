@@ -99,7 +99,7 @@ export function onNativeChatViewTabRelease(
 }
 
 /** Why the tab store, not a list layers keep: a view's first write can run before its layer's effects. */
-export function isNativeChatViewTabLive(tab: NativeChatViewTab): boolean {
+function isNativeChatViewTabLive(tab: NativeChatViewTab): boolean {
   return (
     useAppStore
       .getState()

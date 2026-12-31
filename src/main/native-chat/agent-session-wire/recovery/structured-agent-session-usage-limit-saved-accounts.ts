@@ -2,6 +2,8 @@
 // account is another than the one its cut hit. Each account's (and group's) last known reset is
 // kept, so moving to an account still out of quota on the same group waits instead of releasing.
 
+import type { LocalCooldown } from '#shared/settings/account-fallback-cooldowns'
+import type { AutomaticSwitchAdapter } from '../../../providers/accounts/automatic-switch-adapter'
 import { agyRecordQuotaGroup } from '../../../antigravity/accounts/agy-quota-group'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
 
@@ -10,7 +12,7 @@ import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecy
 export type UsageLimitSavedAccountMove = { account: string; limitedUntil?: number; renewed?: true }
 
 export class UsageLimitSavedAccountResets {
-  private readonly resets = new Map<string, number>()
+  private readonly resets = new Map<string, LocalCooldown>()
   private readonly agyGroups = new Map<string, { cursor: string | undefined; group: string }>()
 
   groupFor(
@@ -34,7 +36,8 @@ export class UsageLimitSavedAccountResets {
     hit: string | undefined,
     resetsAt: number | undefined,
     group = '',
-    now?: number
+    now?: number,
+    refusedAt = -Infinity
   ): void {
     if (
       hit === undefined ||
@@ -45,11 +48,15 @@ export class UsageLimitSavedAccountResets {
       return
     }
     const key = JSON.stringify([provider, hit, group])
-    this.resets.set(key, Math.max(this.resets.get(key) ?? resetsAt, resetsAt))
+    const prior = this.resets.get(key)
+    this.resets.set(key, {
+      until: Math.max(prior?.until ?? resetsAt, resetsAt),
+      refusedAt: Math.max(prior?.refusedAt ?? -Infinity, Math.min(refusedAt, now ?? Date.now()))
+    })
   }
 
   pruneExpired(now: number): void {
-    for (const [key, until] of this.resets) {
+    for (const [key, { until }] of this.resets) {
       if (until <= now) {
         this.resets.delete(key)
       }
@@ -66,7 +73,8 @@ export class UsageLimitSavedAccountResets {
     hit: string | undefined,
     selected: string | undefined,
     now: number,
-    group = ''
+    group = '',
+    hold?: AutomaticSwitchAdapter['targetHold']
   ): UsageLimitSavedAccountMove | null {
     if (hit === undefined || selected === undefined || hit === selected) {
       return null
@@ -74,9 +82,12 @@ export class UsageLimitSavedAccountResets {
     const keys = group === 'all' ? ['gemini', '3p', 'all'] : group ? [group, 'all'] : ['']
     let until: number | undefined
     for (const candidate of keys) {
-      const value = this.resets.get(JSON.stringify([provider, selected, candidate]))
-      if (value !== undefined) {
-        until = until === undefined ? value : Math.max(until, value)
+      const entry = this.resets.get(JSON.stringify([provider, selected, candidate]))
+      if (!entry || entry.until <= now) {
+        continue
+      }
+      if (!hold || hold(selected, candidate, now, entry) !== undefined) {
+        until = Math.max(until ?? entry.until, entry.until)
       }
     }
     return until !== undefined && until > now

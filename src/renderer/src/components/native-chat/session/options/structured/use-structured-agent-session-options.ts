@@ -10,6 +10,7 @@ import type { StructuredAgentSessionOptionsArgs } from './structured-agent-sessi
 import { toast } from 'sonner'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef } from 'react'
 import { useAppStore } from '@/store/index'
+import { reportOrcaOpenedChatUsed } from '@/store/native-chat/orca-opened-chats'
 import { isAgentCliUpdateAgent } from '../../../../../../../shared/agent-launch/installation/agent-cli-update'
 import { structuredAgentSessionSeedCatalog } from '../../../../../../../shared/agent-session/options/model-catalog/structured-agent-session-seed-catalog'
 import type { SessionOptionsSurface } from '../../../../../../../shared/native-chat/input/native-chat-session-options'
@@ -28,6 +29,7 @@ import {
   sessionOptionsCliUpdateFromView,
   useNativeChatCliUpdate
 } from '../../../host-access/native-chat-cli-update'
+import { getStructuredAgentSessionStatusFeed } from '@/runtime/native-chat/status/structured-agent-session-status-feed'
 import { useStructuredAgentSessionOptionState } from './use-structured-agent-session-option-state'
 import { agentSessionWriteFailureText } from '@/lib/agent-session/failure-text/agent-session-write-notice-text'
 import {
@@ -146,6 +148,8 @@ export function useStructuredAgentSessionOptions(args: StructuredAgentSessionOpt
       record: optionStateRef.current.record,
       view,
       snapshot: lockSnapshotRef.current(structuredAgentSessionOptionSnapshot(view)),
+      savedEffort: () =>
+        getStructuredAgentSessionStatusFeed(target).getSnapshot().get(sessionId)?.effort,
       ready: acceptsPicks && interactionReadyRef.current,
       providerStarting,
       existingChat: !newLaunch || args.hasTurn === true,
@@ -188,6 +192,7 @@ export function useStructuredAgentSessionOptions(args: StructuredAgentSessionOpt
   const setStructuredOption = writer.setOption
   const setOption = useCallback(
     async (id: string, value: string | boolean) => {
+      reportOrcaOpenedChatUsed(sessionId)
       await setStructuredOption(id, value)
       return {
         snapshot: lockSnapshotRef.current(
@@ -197,7 +202,7 @@ export function useStructuredAgentSessionOptions(args: StructuredAgentSessionOpt
         )
       }
     },
-    [pickerOptions, launchSeedOptions, optionStateRef, optionView, setStructuredOption]
+    [pickerOptions, launchSeedOptions, optionStateRef, optionView, sessionId, setStructuredOption]
   )
   const { demandModelCatalog } = hostCatalog
   // The updated CLI lists the models it was too old for.

@@ -1,14 +1,14 @@
 import {
   normalizeTaskSourceContext,
   type TaskSourceContext
-} from '../../../../../shared/work-items/task-source-context'
-import { getLinearIssueWorkspaceName } from '../../../../../shared/workspace/naming/workspace-name'
-import type { LinearIssue } from '../../../../../shared/linear/issue-types'
+} from '#shared/work-items/task-source-context'
+import { getLinearIssueWorkspaceName } from '#shared/workspace/naming/workspace-name'
+import type { LinearIssue } from '#shared/linear/issue-types'
 import type { LinkedWorkItemSummary } from '@/lib/workspace/creation/new-workspace'
 import {
   buildLinearWorkspaceSource,
   getUsableLinearBranchName
-} from '../../../../../shared/new-workspace/workspace-source'
+} from '#shared/new-workspace/workspace-source'
 
 export function isLinearLinkedWorkItem(
   item: Pick<LinkedWorkItemSummary, 'provider' | 'linearIdentifier'> | null | undefined

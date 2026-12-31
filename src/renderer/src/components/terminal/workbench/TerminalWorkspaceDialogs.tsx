@@ -54,10 +54,13 @@ export function TerminalWorkspaceDialogs({
           }
         }}
       >
+        {/* Why: close/quit prompts can open while a menu or status-bar popover (z-[60]..z-[70]) stays open. */}
         <DialogContent
           size="confirm"
           showCloseButton
           scrollable
+          className="z-[80]"
+          overlayClassName="z-[80]"
           onOpenAutoFocus={captureReturnFocus}
         >
           <DialogHeader>
@@ -111,7 +114,8 @@ export function TerminalWorkspaceDialogs({
           }
         }}
       >
-        <DialogContent size="confirm" scrollable>
+        {/* Why: native window close or quit can fire while a menu or status-bar popover (z-[60]..z-[70]) stays open. */}
+        <DialogContent size="confirm" scrollable className="z-[80]" overlayClassName="z-[80]">
           <DialogHeader>
             <DialogTitle>{t('auto.components.Terminal.2fa9c69ff3', 'Close Window?')}</DialogTitle>
             <DialogDescription>

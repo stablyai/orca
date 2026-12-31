@@ -1,17 +1,17 @@
 import type {
   ProviderRateLimits,
   RateLimitWindow
-} from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
+} from '#shared/agent-usage/rate-limits/rate-limit-types'
 import {
   createPoolGroupLabelIndex,
   isGroupedUsagePool,
   type PoolGroupLabelIndex
-} from '../../../../../shared/agent-usage/display/grouped-usage-pool'
-import { validResetAt } from '../../../../../shared/agent-usage/rate-limits/rate-limit-reset-format'
+} from '#shared/agent-usage/display/grouped-usage-pool'
+import { validResetAt } from '#shared/agent-usage/rate-limits/rate-limit-reset-format'
 import {
   getUsageWindowSections,
   type UsageWindowSection
-} from '../../../../../shared/agent-usage/display/usage-provider-windows'
+} from '#shared/agent-usage/display/usage-provider-windows'
 import { AgentIcon } from '@/components/agent/icons/AgentIcon'
 import { ClaudeIcon, MiniMaxIcon, OpenAIIcon, OpenCodeGoIcon } from '../accounts/provider-icons'
 import { translate } from '@/i18n/i18n'
@@ -32,7 +32,12 @@ export function formatTimeAgo(ts: number, t: Translate = translate): string {
     })
   }
   const hours = Math.floor(mins / 60)
-  return t('auto.components.status.bar.tooltip.hoursAgo', '{{hours}}h ago', { hours })
+  if (hours < 24) {
+    return t('auto.components.status.bar.tooltip.hoursAgo', '{{hours}}h ago', { hours })
+  }
+  return t('auto.components.editor.ReviewNotesSendMenu.daysAgo', '{{days}}d ago', {
+    days: Math.floor(hours / 24)
+  })
 }
 
 export function formatResetCreditExpiry(

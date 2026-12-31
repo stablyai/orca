@@ -4,7 +4,7 @@ import { cn } from '@/lib/class-names'
 import { useLatestHandler } from '@/lib/use-latest-handler'
 import { getScreenSubmitModifierLabel } from '@/lib/keyboard/screen-submit-shortcut'
 import { resolveProjectCloneUrlPrefill } from '@/lib/workspace/creation/project-clone-url-prefill'
-import { useContextualTour } from '@/components/contextual-tours/use-contextual-tour'
+import { useWorkspaceCreationTour } from '@/components/contextual-tours/workspace-creation-tour-handoff'
 import {
   AddRemoteHostDialog,
   type AddRemoteHostMode
@@ -51,11 +51,12 @@ const SetProjectLocationDialog = lazyWithRetry(
 
 function allowsRunTargetPicker({
   projectLocked,
+  noProjectRunOn,
   startPage
 }: NewWorkspaceComposerCardProps): boolean {
   return (
     projectLocked !== true &&
-    startPage?.noProject?.selected !== true &&
+    (startPage?.noProject?.selected !== true || Boolean(noProjectRunOn)) &&
     startPage?.showsHost !== false
   )
 }
@@ -99,7 +100,6 @@ export default function NewWorkspaceComposerCard(
     onFiles: () => {}
   })
   const openModal = appStoreActions.openModal
-  const activeModal = useAppStoreKey('activeModal')
   const projects = useAppStoreKey('projects')
   const repos = useAppStoreKey('repos')
   const nameInputFocusFrameRef = React.useRef<number | null>(null)
@@ -192,7 +192,9 @@ export default function NewWorkspaceComposerCard(
       void loadSetProjectLocationDialog().catch(() => {})
     }
   }, [hasSetLocationOption])
+  const { noProjectRunOn } = props
   const shouldShowRunTargetPicker =
+    Boolean(noProjectRunOn) ||
     ephemeralVmRecipes.length > 0 ||
     projectHostSetupOptions.some(
       (option) => option.kind === 'ready' || option.kind === 'needs-setup'
@@ -283,23 +285,26 @@ export default function NewWorkspaceComposerCard(
     agentTrigger?.focus()
   }, [composerRef, onStartPage])
 
-  useContextualTour(
-    'workspace-creation',
-    projectOptions.length > 0 && Boolean(selectedProjectId),
-    contextualTourSource ??
-      (activeModal === 'new-workspace-composer'
-        ? 'workspace_creation_modal'
-        : 'workspace_creation_visible')
-  )
+  useWorkspaceCreationTour({
+    enabled: projectOptions.length > 0 && Boolean(selectedProjectId),
+    projectLocked: props.projectLocked === true,
+    explicitSource: contextualTourSource
+  })
 
   const isFolderWorkspaceTarget = selectedProject?.kind === 'project-group'
   const workspaceComposerKind = !isFolderWorkspaceTarget && selectedRepoIsGit ? 'git' : 'folder'
 
   const runTarget = {
-    projectHostSetupOptions,
-    ephemeralVmRecipes,
+    projectHostSetupOptions: noProjectRunOn?.options ?? projectHostSetupOptions,
+    ephemeralVmRecipes: noProjectRunOn ? EMPTY_EPHEMERAL_VM_RECIPES : ephemeralVmRecipes,
+    ...(noProjectRunOn && {
+      selectedProjectHostSetupId: noProjectRunOn.hostId,
+      selectedRepoExecutionHostId: noProjectRunOn.hostId,
+      selectedEphemeralVmRecipeId: null,
+      onEphemeralVmRecipeChange: undefined
+    }),
     handleProjectHostSetupChange: (setupId: string) => {
-      onProjectHostSetupChange?.(setupId)
+      ;(noProjectRunOn ? noProjectRunOn.onChange : onProjectHostSetupChange)?.(setupId)
       if (startPage) {
         focusNameInput()
       }
@@ -396,6 +401,7 @@ export default function NewWorkspaceComposerCard(
           box={promptBoxRef}
           host={{ name: selectedProjectName, status: sshStatusLabel, connect: connectButtonLabel }}
           projectErrorId={projectDescriptionId}
+          onAddProject={handleAddProject}
           disabledReason={
             sparseHasUnsavedChanges
               ? t(

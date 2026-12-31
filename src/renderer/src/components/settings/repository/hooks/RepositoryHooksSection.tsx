@@ -2,7 +2,6 @@ import { useMemo, useState } from 'react'
 import { toast } from 'sonner'
 import type {
   OrcaHooks,
-  RepoHookSettings,
   SetupAgentStartupPolicy,
   SetupRunPolicy,
   SetupTrustPolicy
@@ -35,7 +34,11 @@ import {
 import { RepositorySetupScriptExample } from './RepositorySetupScriptExample'
 import { OrcaYamlApprovalRow } from './OrcaYamlApprovalRow'
 import { RepositoryIssueCommandSetting } from './RepositoryIssueCommandSetting'
-import { useRepositoryHookSettingsDraft } from './use-repository-hook-settings-draft'
+import {
+  useRepositoryHookSettingsDraft,
+  type UpdateHookSettings
+} from './use-repository-hook-settings-draft'
+import { copyUnsavedHookScript } from './copy-unsaved-hook-script'
 import { useRepositoryIssueCommand } from './use-repository-issue-command'
 import {
   getRepositoryGitHooksSearchParts,
@@ -56,7 +59,7 @@ type RepositoryHooksSectionProps = {
   copiedTemplate: boolean
   forceVisible?: boolean
   onCopyTemplate: () => void
-  onUpdateHookSettings: (settings: RepoHookSettings) => void | Promise<unknown>
+  onUpdateHookSettings: UpdateHookSettings
 }
 
 export function RepositoryHooksSection({
@@ -105,13 +108,14 @@ export function RepositoryHooksSection({
     onUpdateHookSettings,
     // A project group reports its own failures.
     onSaveFailed: gitRepo
-      ? () =>
+      ? (unsaved) =>
           toast.error(
             t(
               'components.settings.repositoryHooks.saveFailed',
               'The hook settings for {{name}} may not have been saved. Check them and try again.',
               { name: gitRepo.displayName }
-            )
+            ),
+            copyUnsavedHookScript(repoHostIdentity, unsaved)
           )
       : undefined
   })

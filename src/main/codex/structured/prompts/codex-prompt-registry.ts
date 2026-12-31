@@ -63,7 +63,7 @@ function readString(params: unknown, key: string): string | null {
   return readRecordString(readRecord(params), key)
 }
 
-export function isCodexPromptMethod(method: string): boolean {
+function isCodexPromptMethod(method: string): boolean {
   return (
     method === CODEX_COMMAND_APPROVAL_METHOD ||
     method === CODEX_FILE_CHANGE_APPROVAL_METHOD ||

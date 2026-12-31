@@ -1,7 +1,7 @@
 import type { WebContents } from 'electron'
 
 /** The host page's script that gives the guest's `<webview>` DOM focus. */
-export function hostWebviewFocusScript(guestContentsId: number): string {
+function hostWebviewFocusScript(guestContentsId: number): string {
   return `(() => {
     const webview = [...document.querySelectorAll('webview')].find((each) => {
       try { return each.getWebContentsId() === ${guestContentsId} } catch { return false }
@@ -13,7 +13,7 @@ export function hostWebviewFocusScript(guestContentsId: number): string {
 
 /** The guest's script that focuses what keys should reach: its focused element, else the one
  *  under the last click or drag, else the document. */
-export function guestKeyTargetFocusScript(lastPoint: { x: number; y: number } | null): string {
+function guestKeyTargetFocusScript(lastPoint: { x: number; y: number } | null): string {
   const point = lastPoint ? `document.elementFromPoint(${lastPoint.x}, ${lastPoint.y})` : 'null'
   return `(() => {
     const active = document.activeElement

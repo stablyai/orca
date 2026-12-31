@@ -1,6 +1,6 @@
 // @protected-copy scope=file
 import type { Translate } from '@/i18n/use-translate'
-import type { PluginBlockNotice } from '../../../../../shared/plugins/catalog/plugin-kill-list'
+import type { PluginBlockNotice } from '#shared/plugins/catalog/plugin-kill-list'
 
 export function pluginBlockCopy(block: PluginBlockNotice, t: Translate, installed = false): string {
   if (block.team) {

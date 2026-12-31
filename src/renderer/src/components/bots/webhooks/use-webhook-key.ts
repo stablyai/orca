@@ -1,19 +1,19 @@
 // Reveal and Copy for a hook's key. The key is fetched on the owner's click and held only in this
-// hook's state. Callers mount the hook per key scope (see webhookKeyScope), so a change of host,
+// hook's state. Callers mount the hook per key scope (see useWebhookKeyScope), so a change of host,
 // hook, state, key generation or account discards it.
 import { useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import type { WebhookKey, WebhookSummary } from '../../../../../shared/rpc-contract/webhooks-params'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
+import type { WebhookKey, WebhookSummary } from '#shared/rpc-contract/webhooks-params'
 import { callWebhookHost, webhookErrorCode } from './webhook-host-client'
 import { webhookErrorMessage } from './webhook-copy'
 import { copyWebhookSecret } from './webhook-secret-copy'
 
-export type WebhookKeyCopy = 'url' | 'key'
+type WebhookKeyCopy = 'url' | 'key'
 
-export type WebhookKeyControls = {
+type WebhookKeyControls = {
   revealed: WebhookKey | null
   busy: boolean
   reveal: () => void
@@ -34,7 +34,7 @@ export function useWebhookKeyScope(target: RuntimeClientTarget, summary: Webhook
 }
 
 /** The hook a copy reads its key from: its execution host, and the bot named in errors. */
-export type WebhookKeySource = { target: RuntimeClientTarget; hookId: string; botName: string }
+type WebhookKeySource = { target: RuntimeClientTarget; hookId: string; botName: string }
 
 /** The hook's key and key-bearing URL from its host; a failure toasts unless `wanted` says it's stale. */
 async function revealWebhookKey(

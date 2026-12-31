@@ -12,7 +12,7 @@ import { isVendoredSource } from '../repository-layout/vendored-source.mjs'
 import { listWorkingTreeFiles } from '../ratchet-baseline/ratchet-baseline.mjs'
 import { cutSpans } from '../ratchet-baseline/strip-comments.mjs'
 import { openTreeSnapshot } from '../tree-snapshot/tree-snapshot.mjs'
-import { ANY_NAME } from './module-export-facts.mjs'
+import { ANY_NAME, packedModuleExportFacts } from './module-export-facts.mjs'
 import { createSourceModuleResolver } from './source-module-resolver.mjs'
 
 const SOURCE = /\.[cm]?[jt]sx?$/
@@ -69,9 +69,8 @@ function listSourceFiles(root, sources) {
   )
 }
 
-// Keep the parser's grouped imports and comment pairs until the check needs them.
-function moduleFacts([exports, imports, stars, comments]) {
-  return { exports, imports, stars, comments }
+function moduleFacts([exports, locals, imports, stars, comments]) {
+  return { exports, locals, imports, stars, comments, reads: null, targets: new Set() }
 }
 
 function* missingBatches(entries, modules, cache, pendingKeys) {
@@ -102,6 +101,13 @@ async function parseBatches(batches, accept) {
   let replies
   try {
     for (const batch of batches) {
+      // A few edits can use the parser already loaded here without starting a worker.
+      if (!worker && batch.length < BATCH) {
+        for (const [file, text] of batch) {
+          accept(file, packedModuleExportFacts(file, text))
+        }
+        continue
+      }
       if (!worker) {
         worker = new Worker(new URL('./module-export-facts-worker.mjs', import.meta.url))
         replies = on(worker, 'message', { close: ['exit'] })
@@ -113,7 +119,7 @@ async function parseBatches(batches, accept) {
       }
       const [entries] = reply.value
       for (const [file, facts] of entries) {
-        if (!Array.isArray(facts) || facts.length !== 4) {
+        if (!Array.isArray(facts) || facts.length !== 5) {
           throw new Error('The parser worker returned incompatible export facts')
         }
         accept(file, facts)
@@ -161,8 +167,9 @@ async function readFacts(root, files, sources) {
   return modules
 }
 
-/** Every JavaScript and TypeScript file: its exports, its comments, and the files its reads resolve to. */
-async function readModuleGraph(root, sources) {
+/** Every JavaScript and TypeScript file: its exports, its comments, and the files (`targets`) it reads. */
+export async function readModuleGraph(root) {
+  const sources = sourceReader(root)
   const listed = listSourceFiles(root, sources)
   const files = listed.filter((file) => SOURCE.test(file))
   const manifests = listed
@@ -170,7 +177,9 @@ async function readModuleGraph(root, sources) {
     .map((file) => [file, readFileSync(path.join(root, file), 'utf8')])
   const resolve = createSourceModuleResolver(new Set(files), manifests)
   const modules = await readFacts(root, files, sources)
-  return { modules, names: readNames(modules, resolve) }
+  const variants = platformVariants(modules)
+  markReadExports(modules, resolve, variants)
+  return { sources, modules, variants }
 }
 
 function platformVariants(modules) {
@@ -181,45 +190,46 @@ function platformVariants(modules) {
       continue
     }
     const base = [plain, plain.replace(/x$/, ''), `${plain}x`].find((name) => modules.has(name))
-    variants.set(base, [...(variants.get(base) ?? []), file])
+    if (base) {
+      variants.set(base, [...(variants.get(base) ?? []), file])
+    }
   }
   return variants
 }
 
-/** file -> names other files read from it. `export *` and platform variants pass a read on. */
-function readNames(modules, resolve) {
-  const names = new Map()
-  for (const file of modules.keys()) {
-    names.set(file, new Set())
-  }
-  const variants = platformVariants(modules)
+/** `export *` and platform variants pass a read on. */
+function markReadExports(modules, resolve, variants) {
   const read = (file, name) => {
-    const known = names.get(file)
-    if (!known || known.has(name)) {
+    const target = modules.get(file)
+    if (!target || target.reads?.has(name)) {
       return
     }
-    known.add(name)
+    target.reads ??= new Set()
+    target.reads.add(name)
     for (const variant of variants.get(file) ?? []) {
       read(variant, name)
     }
-    const { exports, stars } = modules.get(file)
-    if (stars.length && (name === ANY_NAME || !exports.some(([exported]) => exported === name))) {
+    const { exports, stars } = target
+    if (stars.length && (name === ANY_NAME || !exports.includes(name))) {
       for (const specifier of stars) {
         read(resolve(file, specifier), name)
       }
     }
   }
-  for (const [file, { imports }] of modules) {
-    for (const [specifier, ...used] of imports) {
-      const target = resolve(file, specifier)
-      if (target !== file) {
-        for (const name of used) {
-          read(target, name)
+  for (const [file, { imports, stars, targets }] of modules) {
+    for (const specifier of stars) {
+      targets.add(resolve(file, specifier))
+    }
+    for (const group of imports) {
+      const target = resolve(file, group[0])
+      if (target && target !== file) {
+        targets.add(target)
+        for (let i = 1; i < group.length; i++) {
+          read(target, group[i])
         }
       }
     }
   }
-  return names
 }
 
 /** Build scripts name exports inside the source text they bundle, so any word there counts as a read. */
@@ -233,46 +243,73 @@ function wordsInTooling(sources, files) {
   return words
 }
 
-function isReadInOwnFile(text, [name, , local = name]) {
-  const word = (local ?? name).replace(/\$/g, '\\$&')
-  const mentions = text.match(new RegExp(String.raw`(?<![\w$])${word}(?![\w$])`, 'g')) ?? []
-  // `import { x }` with `export { x }` mentions a re-export twice.
-  return mentions.length > (local === null ? 2 : 1)
+function* commentSpans(offsets) {
+  for (let i = 0; i < offsets.length; i += 2) {
+    yield { start: offsets[i], end: offsets[i + 1] }
+  }
 }
 
-/** Exports in src/ and mobile/ that no file reads, their own included: [{ file, name }]. */
-export async function findUnusedExports(root) {
-  const sources = sourceReader(root)
-  const { modules, names } = await readModuleGraph(root, sources)
+const NAME_CHARACTER = /[\w$]/
+
+function isReadInOwnFile(text, { name, local }) {
+  const word = local ?? name
+  // `import { x }` with `export { x }` mentions a re-export twice.
+  const allowed = local === null ? 2 : 1
+  if (!/^[\w$]+$/.test(word)) {
+    const pattern = word.replace(/\$/g, '\\$&')
+    const mentions = text.match(new RegExp(String.raw`(?<![\w$])${pattern}(?![\w$])`, 'g'))
+    return (mentions?.length ?? 0) > allowed
+  }
+  let count = 0
+  for (let i = text.indexOf(word); i >= 0; i = text.indexOf(word, i + word.length)) {
+    if (
+      NAME_CHARACTER.test(text.charAt(i - 1)) ||
+      NAME_CHARACTER.test(text.charAt(i + word.length))
+    ) {
+      continue
+    }
+    if (++count > allowed) {
+      return true
+    }
+  }
+  return false
+}
+
+/**
+ * Exports in src/ and mobile/ that no other file reads, as [{ file, name }]: `unused` ones that their own file
+ * does not read either, and `ownFile` ones that it does.
+ */
+export function findUnreadExports({ sources, modules }) {
   const tooling = wordsInTooling(sources, [...modules.keys()])
   const pending = new Map()
-  for (const [file, { exports, comments }] of modules) {
-    const known = names.get(file)
+  for (const [file, { exports, locals, comments, reads }] of modules) {
     if (
       !GUARDED.test(file) ||
       isVendoredSource(file) ||
-      known.has(ANY_NAME) ||
+      reads?.has(ANY_NAME) ||
       NOT_GUARDED.some((pattern) => pattern.test(file))
     ) {
       continue
     }
-    const candidates = exports.filter(([name]) => !known.has(name) && !tooling.has(name))
+    const candidates = []
+    for (const [index, name] of exports.entries()) {
+      if (!reads?.has(name) && !tooling.has(name)) {
+        candidates.push({ name, local: locals ? locals[index] : name })
+      }
+    }
     if (candidates.length > 0) {
       pending.set(file, { candidates, comments })
     }
   }
   const unused = []
+  const ownFile = []
   for (const [file, source] of sources.entries(pending.keys())) {
     const { candidates, comments } = pending.get(file)
-    const text = cutSpans(
-      source,
-      comments.map(([start, end]) => ({ start, end }))
-    )
-    unused.push(
-      ...candidates
-        .filter((entry) => !isReadInOwnFile(text, entry))
-        .map(([name]) => ({ file, name }))
-    )
+    const text = cutSpans(source, commentSpans(comments))
+    for (const entry of candidates) {
+      const list = isReadInOwnFile(text, entry) ? ownFile : unused
+      list.push({ file, name: entry.name })
+    }
   }
-  return unused
+  return { unused, ownFile }
 }

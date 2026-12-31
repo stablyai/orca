@@ -14,13 +14,10 @@ import type {
   StructuredAgentSessionReadOwner,
   StructuredAgentSessionReadSnapshot
 } from '@/runtime/native-chat/session-read/structured-agent-session-read-owner-contract'
-import { EMPTY_STRUCTURED_AGENT_SESSION } from '../../../../../../../shared/agent-session/view/live-read/structured-agent-session-reducer'
-import { folderWorkspaceKey } from '../../../../../../../shared/workspace/identity/workspace-scope'
-import type { AgentJournalRenderItem } from '../../../../../../../shared/agent-session/journal/agent-session-journal-types'
-import type {
-  WorkerDockEntry,
-  WorkerDockSnapshot
-} from '../../../../../../../shared/orchestration/dock/worker-dock'
+import { EMPTY_STRUCTURED_AGENT_SESSION } from '#shared/agent-session/view/live-read/structured-agent-session-reducer'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
+import type { AgentJournalRenderItem } from '#shared/agent-session/journal/agent-session-journal-types'
+import type { WorkerDockEntry, WorkerDockSnapshot } from '#shared/orchestration/dock/worker-dock'
 
 const local = { kind: 'local' } as const
 const source = 'f34c616a-a277-4d31-9311-a083e140be11'
@@ -87,6 +84,7 @@ function completionFixture(isBot: boolean) {
         retainHistory: noSubscription,
         subscribeCommandsChanged: noSubscription,
         trimHistory: () => {},
+        keepPageFrom: () => {},
         dispose: () => {},
         loadOlder: async () => 'exhausted',
         admit: async () => {},

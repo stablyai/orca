@@ -3,6 +3,7 @@ import type { StructuredAgentContextUsage } from '../agent-session/conversation-
 
 /** Reduce provider context breakdowns to the rows shown by the composer ring. */
 export type NativeChatContextUsageSummary = {
+  reportedModel?: string
   /** Null, with the window, when the provider states only a percentage. */
   usedTokens: number | null
   windowTokens: number | null
@@ -81,6 +82,7 @@ export function summarizeContextUsage(
   usage: StructuredAgentContextUsage
 ): NativeChatContextUsageSummary {
   return {
+    reportedModel: usage.reportedModel,
     usedTokens: usage.usedTokens,
     windowTokens: usage.windowTokens,
     percentage: usage.percentage,
@@ -116,12 +118,14 @@ export function keyContextUsageRows(
 /** `18.6k`, `981.4k`, `1M`: capital M, since a lowercase one reads as minutes. */
 export function formatContextTokenCount(tokens: number): string {
   const safe = Math.max(0, tokens)
+  const thousandTenths = Math.round(safe / 100)
   // Compared after rounding, so 999,960 reads `1M` rather than `1000k`.
-  if (Math.round(safe / 100) >= 10_000) {
-    return `${trimZero((safe / 1_000_000).toFixed(1))}M`
+  if (thousandTenths >= 10_000) {
+    const millionTenths = Math.round(safe / 100_000)
+    return `${trimZero((millionTenths / 10).toFixed(1))}M`
   }
   if (safe >= 1_000) {
-    return `${trimZero((safe / 1_000).toFixed(1))}k`
+    return `${trimZero((thousandTenths / 10).toFixed(1))}k`
   }
   return String(Math.round(safe))
 }

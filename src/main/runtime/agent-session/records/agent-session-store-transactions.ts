@@ -1,5 +1,5 @@
 import { AgentSessionConversationKeyIndexes } from './agent-session-conversation-key-index'
-import { drainSerializedPromiseQueue } from '../../../../shared/concurrency/keyed-serialized-operations'
+import { drainSerializedPromiseQueue } from '#shared/concurrency/keyed-serialized-operations'
 import { AgentSessionRecordsChanged } from './agent-session-records-changed'
 import { AgentSessionLeaseHolderIndex } from './agent-session-lease-holder-index'
 import type { AgentSessionClearIndex } from './agent-session-record-lineage'

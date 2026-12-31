@@ -2,8 +2,8 @@ import type {
   CreateWorktreeResult,
   SetupDecision,
   SetupTrustMismatch
-} from '../../../../shared/worktree/create-types'
-import type { OrcaHooks } from '../../../../shared/workspace-setup/orca-yaml-hook-types'
+} from '#shared/worktree/create-types'
+import type { OrcaHooks } from '#shared/workspace-setup/orca-yaml-hook-types'
 import { getCommittedStoreTrustedOrcaHooks } from '../../../runtime/client/mutate-trusted-orca-hooks'
 import {
   buildChainedTaskFolderSetupScript,

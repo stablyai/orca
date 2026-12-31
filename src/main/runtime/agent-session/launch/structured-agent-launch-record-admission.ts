@@ -1,6 +1,6 @@
 // A launch's record: it exists, belongs to the agent, runs on this host, and pins what the agent drives.
-import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
-import { isNativeLocalLocation } from '../../../../shared/execution-host/execution-host'
+import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
+import { isNativeLocalLocation } from '#shared/execution-host/execution-host'
 import type { StructuredAgentDefinition } from '../../../native-chat/agent-session-wire/providers/structured-agent-definition'
 import { agentDrivesSession } from '../../../native-chat/agent-session-wire/providers/structured-agent-session-provider-support'
 import type { AgentSessionRecordStore } from '../records/agent-session-record-store'

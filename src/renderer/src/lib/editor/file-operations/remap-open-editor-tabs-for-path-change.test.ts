@@ -15,7 +15,12 @@ import {
 import { attachEditorAutosaveController } from '@/components/editor/autosave/editor-autosave-controller'
 import { createFakeEditorDisk } from '@/components/editor/autosave/editor-autosave-controller-test-fixture'
 import { attemptEditorFileSave } from '@/components/editor/save/commands/editor-file-save-attempt'
+import { buildWorkspaceSessionPayload } from '@/lib/workspace/persistence/workspace-session'
+import { loadMainLayoutModel } from '@/runtime/workspace-layout/testing/main-loaded-layout-frames.test-fixture'
 import { layoutApplyTestTransport } from '@/runtime/workspace-layout/testing/layout-apply-test-transport.test-fixture'
+import { provideServerLayoutApplyRoutes } from '@/runtime/workspace-layout/server/server-layout-apply-routes'
+import { createCompatibleRuntimeStatusResponse } from '@/runtime/rpc/testing/runtime-compatibility-test-fixture'
+import { clearRuntimeCompatibilityCache } from '@/runtime/rpc/compatibility/runtime-compatibility-cache'
 import { makeWorktree } from '@/store/slices/worktrees/worktree.test-fixture'
 import { getDiskBaselineSignature } from '#shared/file-write/disk-baseline-signature'
 import { renameFileOnDisk } from './rename-file'
@@ -205,6 +210,109 @@ describe('remapOpenEditorTabsForPathChange', () => {
     })
 
     expect(useAppStore.getState().openFiles[0]!.filePath).toBe('/repo/dst/a\\b.txt')
+  })
+
+  it('closes a renamed file’s old host tab past its pin without force, but never one the server renamed in place', async () => {
+    // Data loss: `force` would drop text typed on the host; closing a tab renamed in place loses the user's pinned tab.
+    const status = createCompatibleRuntimeStatusResponse()
+    const closes: unknown[] = []
+    vi.stubGlobal('api', {
+      ...window.api,
+      runtimeEnvironments: {
+        call: async ({ method, params }: { method: string; params?: unknown }) => {
+          if (method === 'session.tabs.close') {
+            closes.push(params)
+          }
+          if (method === 'layout.apply') {
+            const reply = await layoutApplyTestTransport.call(params)
+            // No server stream is open, so a frame position would be waited for in vain.
+            return { ok: true, result: { ...reply, frameSeq: undefined }, _meta: status._meta }
+          }
+          return method === 'status.get'
+            ? status
+            : { ok: true, result: { ok: true, closed: true }, _meta: status._meta }
+        }
+      }
+    })
+    useAppStore.setState({
+      worktreesByRepo: {
+        repo: [
+          makeWorktree({ id: 'wt-1', repoId: 'repo', path: '/repo', hostId: 'runtime:env-remote' })
+        ]
+      }
+    })
+    for (const name of ['in-place.md', 'a.md']) {
+      useAppStore.getState().openFile({
+        filePath: `/repo/${name}`,
+        relativePath: name,
+        worktreeId: 'wt-1',
+        runtimeEnvironmentId: 'env-remote',
+        language: 'markdown',
+        mode: 'edit'
+      })
+    }
+    await main.settle()
+    const [inPlace, legacy] = useAppStore.getState().unifiedTabsByWorktree['wt-1']!
+    useAppStore.getState().pinTab(inPlace!.id)
+    useAppStore.getState().pinTab(legacy!.id)
+    await main.settle()
+    useAppStore.setState((state) => ({
+      openFiles: state.openFiles.map((file) => ({ ...file, mirroredFromRuntimeSession: true }))
+    }))
+    // The server names the same tabs' files by its own ids, which carry no environment.
+    const model = loadMainLayoutModel('local', buildWorkspaceSessionPayload(useAppStore.getState()))
+    const workspace = model.workspaces['wt-1']!
+    const tabs = workspace.tabs.map((tab) => ({
+      ...tab,
+      entityId: tab.entityId.replace(':env-remote:', ':local:')
+    }))
+    // From here the transport stands in for the server, whose frames the local stream never draws.
+    main.close()
+    layoutApplyTestTransport.answerWith('apply')
+    layoutApplyTestTransport.useMainModel({
+      ...model,
+      workspaces: { 'wt-1': { ...workspace, tabs } }
+    })
+    const renameTo = async (oldPath: string, newName: string): Promise<void> => {
+      const rename = renameFileOnDisk({
+        oldPath,
+        newName,
+        worktreeId: 'wt-1',
+        worktreePath: '/repo'
+      })
+      await main.settle()
+      await rename
+    }
+    const stopRoutes = provideServerLayoutApplyRoutes('env-remote', () => ({
+      environmentId: 'env-remote',
+      serverTabId: (id) => id,
+      desktopTabId: (id) => id,
+      redraw: () => {}
+    }))
+    try {
+      await renameTo('/repo/in-place.md', 'renamed.md')
+      expect(layoutApplyTestTransport.mainModel?.workspaces['wt-1']?.tabs).toContainEqual(
+        expect.objectContaining({
+          id: inPlace!.id,
+          entityId: 'editor:wt-1:local:%2Frepo%2Frenamed.md',
+          isPinned: true
+        })
+      )
+      stopRoutes()
+      // Closes leave in order, so one for the first rename would arrive before this one.
+      await renameTo('/repo/a.md', 'b.md')
+      expect(useAppStore.getState().openFiles.map((file) => file.filePath)).toEqual([
+        '/repo/renamed.md',
+        '/repo/b.md'
+      ])
+      await vi.waitFor(() => expect(closes).toHaveLength(1), 10_000)
+      expect(closes[0]).toMatchObject({ tabId: legacy!.id, reason: 'user', pinConfirmed: true })
+      expect(closes[0]).not.toHaveProperty('force')
+    } finally {
+      stopRoutes()
+      vi.unstubAllGlobals()
+      clearRuntimeCompatibilityCache()
+    }
   })
 
   it('a Save between a rename’s disk move and its tab rekey writes no file under the old name and keeps a frame view’s input', async () => {

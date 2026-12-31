@@ -1,4 +1,7 @@
-import type { ComposerSnapshotSource } from '@/hooks/composer-state/composer-choices'
+import type {
+  ComposerFilled,
+  ComposerSnapshotSource
+} from '@/hooks/composer-state/composer-choices'
 import type { ComposerCardProps } from '@/hooks/useComposerState'
 import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import { shouldPreserveWorkspaceSourceOnRepoChange } from '#shared/new-workspace/workspace-source'
@@ -38,11 +41,27 @@ export function withoutRemovedProject(
   }
 }
 
+/** Adds what only an event may read. */
+export function withFilled(
+  resume: ComposerModalData,
+  { autoFills, pullRequest }: ComposerFilled
+): ComposerModalData {
+  return {
+    ...resume,
+    initialGitHubWorkItem: pullRequest ?? undefined,
+    resumed: resume.resumed && {
+      ...resume.resumed,
+      choices: { ...resume.resumed.choices, ...autoFills }
+    }
+  }
+}
+
 type StartPageResumeInput = {
   modalData: ComposerModalData
   cardProps: ComposerCardProps
   form: ComposerSnapshotSource
   projectGroupId: string | null
+  awaitingProjectChoice: boolean
   resumed: Omit<NonNullable<ComposerModalData['resumed']>, 'choices' | 'openedName'>
 }
 
@@ -52,22 +71,24 @@ export function startPageResume({
   cardProps,
   form,
   projectGroupId,
+  awaitingProjectChoice,
   resumed
 }: StartPageResumeInput): ComposerModalData {
   const { selectedProjectId, selectedRepoExecutionHostId, repoId } = cardProps
   return {
-    // Shown before its project's computer answers, the form has not found the saved project yet.
-    initialRepoId: repoId || modalData.initialRepoId,
+    // Keep a late project unless an explicit host pick superseded it.
+    initialRepoId: awaitingProjectChoice ? undefined : repoId || modalData.initialRepoId,
     initialProjectGroupId: projectGroupId ?? undefined,
-    initialWorkspaceTarget: projectGroupId
-      ? undefined
-      : selectedProjectId && selectedRepoExecutionHostId
-        ? {
-            projectId: selectedProjectId,
-            hostId: selectedRepoExecutionHostId,
-            projectHostSetupId: cardProps.selectedProjectHostSetupId ?? null
-          }
-        : modalData.initialWorkspaceTarget,
+    initialWorkspaceTarget:
+      projectGroupId || awaitingProjectChoice
+        ? undefined
+        : selectedProjectId && selectedRepoExecutionHostId
+          ? {
+              projectId: selectedProjectId,
+              hostId: selectedRepoExecutionHostId,
+              projectHostSetupId: cardProps.selectedProjectHostSetupId ?? null
+            }
+          : modalData.initialWorkspaceTarget,
     initialEphemeralVmRecipeId: form.ephemeralVmRecipeId ?? undefined,
     initialBaseBranch: cardProps.baseBranch,
     initialBaseBranchStartPoint: form.baseBranchStartPoint,
