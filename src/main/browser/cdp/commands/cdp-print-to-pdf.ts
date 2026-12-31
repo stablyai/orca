@@ -2,6 +2,8 @@ import { randomUUID } from 'node:crypto'
 import type { PrintToPDFOptions } from 'electron'
 
 const PDF_DEFAULT_MARGIN_INCHES = 1 / 2.54
+const PDF_DEFAULT_PAPER_WIDTH_INCHES = 8.5
+const PDF_DEFAULT_PAPER_HEIGHT_INCHES = 11
 const PDF_STREAM_CHUNK_BYTES = 1024 * 1024
 const PDF_STREAM_HANDLE_PREFIX = 'orca-pdf-'
 const PDF_STREAM_TTL_MS = 5 * 60 * 1000
@@ -37,10 +39,20 @@ export function buildPrintToPdfOptions(params: Record<string, unknown>): PrintTo
     options.scale = scale
   }
 
+  const hasPaperWidth = params.paperWidth !== undefined
+  const hasPaperHeight = params.paperHeight !== undefined
   const paperWidth = finiteNumber(params.paperWidth)
   const paperHeight = finiteNumber(params.paperHeight)
-  if (paperWidth !== null && paperHeight !== null && paperWidth > 0 && paperHeight > 0) {
-    options.pageSize = { width: paperWidth, height: paperHeight }
+  if (
+    (hasPaperWidth || hasPaperHeight) &&
+    (!hasPaperWidth || (paperWidth !== null && paperWidth > 0)) &&
+    (!hasPaperHeight || (paperHeight !== null && paperHeight > 0))
+  ) {
+    // Both APIs use inches; CDP defaults omitted paper dimensions to US Letter (8.5 x 11 in).
+    options.pageSize = {
+      width: paperWidth ?? PDF_DEFAULT_PAPER_WIDTH_INCHES,
+      height: paperHeight ?? PDF_DEFAULT_PAPER_HEIGHT_INCHES
+    }
   }
 
   const marginTop = finiteNumber(params.marginTop)
