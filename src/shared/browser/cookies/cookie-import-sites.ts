@@ -1,13 +1,11 @@
 import { parse as parseDomain } from 'tldts'
 import { normalizeCookieDomain } from './cookie-domain-normalization'
+import { MAX_AGENT_COOKIE_IMPORT_SITES, MAX_COOKIE_IMPORT_SITES } from './cookie-import-site-limits'
 
 // Private suffixes keep tenants such as foo.github.io and bar.github.io apart.
 export const PUBLIC_SUFFIX_OPTIONS = { allowPrivateDomains: true } as const
 
-/** A person can pick this many sites for one import. */
-export const MAX_COOKIE_IMPORT_SITES = 200
-/** Agents can request at most this many sites per import. */
-export const MAX_AGENT_COOKIE_IMPORT_SITES = 10
+export { MAX_AGENT_COOKIE_IMPORT_SITES, MAX_COOKIE_IMPORT_SITES }
 const MAX_COOKIE_IMPORT_RAW_ENTRIES = 1000
 const MAX_COOKIE_IMPORT_HOST_LENGTH = 253
 

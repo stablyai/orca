@@ -28,11 +28,11 @@ import type { stageAndPreflightOrcadRelease } from './orcad-remote-updater-stagi
 import type { gcStandaloneOrcadSlots } from './orcad-standalone-slot-gc'
 import { ORCAD_STANDALONE_POSIX_EXECUTABLE } from '../../../shared/remote-runtime/orcad-distribution/orcad-standalone-executable'
 import { setRemoteServerUpdaterUnavailable } from '../../runtime/hosts/management/remote-server-updater'
-import { ORCAD_ACTIVATION_FILENAME } from '../../managed-server/activation/orcad-activation-record'
 import {
+  ORCAD_ACTIVATION_FILENAME,
   ORCAD_ACTIVATION_TRANSACTION_DIRNAME,
   ORCAD_ACTIVATION_TRANSACTION_FILENAME
-} from '../../managed-server/activation/orcad-activation-transaction'
+} from '../../managed-server/activation/orcad-activation-filenames'
 
 export function asLinuxServerArch(platform: NodeJS.Platform, arch: string): LinuxServerArch | null {
   if (platform !== 'linux') {

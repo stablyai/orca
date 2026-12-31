@@ -1,3 +1,4 @@
+import { dirname } from 'node:path'
 import process from 'node:process'
 import {
   isOrcaInternalChildName,
@@ -13,6 +14,10 @@ excludeReservedMemoryFromCoreDumps()
 declare const __ORCA_BUN_AOT__: boolean | undefined
 if (typeof __ORCA_BUN_AOT__ === 'boolean' && __ORCA_BUN_AOT__) {
   enableZodJitlessForBunAot()
+}
+
+function isSingleFlag(args: readonly string[], longFlag: string, shortFlag: string): boolean {
+  return args.length === 1 && (args[0] === longFlag || args[0] === shortFlag)
 }
 
 async function bootOrcadBunBinary(): Promise<void> {
@@ -35,20 +40,25 @@ async function bootOrcadBunBinary(): Promise<void> {
       process.exit(1)
     }
     if (childName === 'cli') {
-      try {
-        loadBundledSqlite()
-      } catch {
-        // Most commands never open a database; Bun reports the failed library to any that does.
-      }
       process.argv = [process.argv[0] ?? process.execPath, process.execPath, ...remainingArgs]
       const cliCwd =
         typeof process.env.ORCA_CLI_CWD === 'string' && process.env.ORCA_CLI_CWD.length > 0
           ? process.env.ORCA_CLI_CWD
           : process.cwd()
-      if (remainingArgs[0] === 'mcp' && remainingArgs[1] === 'stdio-bridge') {
+      if (
+        isSingleFlag(remainingArgs, '--version', '-v') ||
+        (remainingArgs[0] === 'mcp' && remainingArgs[1] === 'stdio-bridge')
+      ) {
         const { main } = await import('../../../../src/cli/index')
         await main(remainingArgs, cliCwd)
       } else {
+        if (remainingArgs.length > 0 && !isSingleFlag(remainingArgs, '--help', '-h')) {
+          try {
+            loadBundledSqlite()
+          } catch {
+            // Most commands never open a database; Bun reports the failed library to any that does.
+          }
+        }
         await import('../../../../src/cli/runtime/app-launch/packaged-cli-interpreter')
         const { runCliExecutable } = await import('../../../../src/cli/cli-main')
         await runCliExecutable(remainingArgs, cliCwd)
@@ -65,6 +75,20 @@ async function bootOrcadBunBinary(): Promise<void> {
     return
   }
 
+  const firstArg = process.argv[2]
+  if (process.argv.length === 3) {
+    if (firstArg === '--version' || firstArg === '-v') {
+      const { readOrcadCliVersion } =
+        await import('../../../../src/main/orcad/serve-startup/orcad-version')
+      process.stdout.write(`${await readOrcadCliVersion(dirname(process.execPath))}\n`)
+      return
+    }
+    if (firstArg === '--help' || firstArg === '-h') {
+      const { ORCAD_USAGE } = await import('../../../../src/main/orcad/serve-startup/orcad-usage')
+      console.log(ORCAD_USAGE)
+      return
+    }
+  }
   loadBundledSqlite()
   await import('../../../../src/main/orcad/main')
 }

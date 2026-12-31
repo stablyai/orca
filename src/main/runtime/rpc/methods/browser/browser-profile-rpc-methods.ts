@@ -2,10 +2,8 @@ import { defineMethod, InvalidArgumentError, type RpcContext } from '../../core'
 import { defineLayoutWriteMethod } from '../../layout-write-method'
 import { isAgentRpcCaller } from '../../callers/rpc-caller-identity'
 import { isBrowserEngineSidecarLaunch } from '../../callers/browser-engine-sidecar-launch'
-import {
-  MAX_AGENT_COOKIE_IMPORT_SITES,
-  parseCookieImportSites
-} from '../../../../../shared/browser/cookies/cookie-import-sites'
+import { MAX_AGENT_COOKIE_IMPORT_SITES } from '#shared/browser/cookies/cookie-import-site-limits'
+import type { parseCookieImportSites as parseCookieImportSitesFn } from '#shared/browser/cookies/cookie-import-sites'
 import { ProfileCreate } from '../../../../../shared/rpc-contract/browser/browser-identity-params'
 import {
   ProfileDelete,
@@ -21,6 +19,18 @@ import {
   TabSetProfile,
   TabShow
 } from '../../../../../shared/rpc-contract/browser/browser-params'
+
+type ParseCookieImportSites = typeof parseCookieImportSitesFn
+
+let cachedParseCookieImportSites: ParseCookieImportSites | null = null
+
+async function loadParseCookieImportSites(): Promise<ParseCookieImportSites> {
+  if (!cachedParseCookieImportSites) {
+    cachedParseCookieImportSites = (await import('#shared/browser/cookies/cookie-import-sites'))
+      .parseCookieImportSites
+  }
+  return cachedParseCookieImportSites
+}
 
 /** Clearing a profile's cookies signs the person out everywhere; only their own click in Settings may. */
 export function refuseAgentCookieClear(context: Pick<RpcContext, 'caller'>): void {
@@ -138,6 +148,8 @@ export const BROWSER_PROFILE_METHODS = [
     handler: async (params, context) => {
       const agentApproval = requiresAgentCookieApproval(context, params.agentApproval)
       if (agentApproval) {
+        const parseCookieImportSites =
+          cachedParseCookieImportSites ?? (await loadParseCookieImportSites())
         const parsed = parseCookieImportSites(params.sites)
         if (!parsed.ok) {
           throw new InvalidArgumentError(parsed.reason)

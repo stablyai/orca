@@ -1,7 +1,6 @@
 import { access, readFile, realpath } from 'node:fs/promises'
 import { userInfo } from 'node:os'
 import { basename, join } from 'node:path'
-import { parse as parseYaml } from 'yaml'
 import type { ExternalChromiumLaunch } from './external-chromium-browser-session'
 
 export type ExternalChromiumProfileEnvironment = {
@@ -28,9 +27,12 @@ async function strictSnapNameUnderRoot(
       return null
     }
     const snapName = appName.split('.')[0]
-    const manifest: unknown = parseYaml(
-      await readFile(join(snapRoot, snapName, 'current', 'meta', 'snap.yaml'), 'utf8')
+    const rawManifest = await readFile(
+      join(snapRoot, snapName, 'current', 'meta', 'snap.yaml'),
+      'utf8'
     )
+    const { parse: parseYaml } = await import('yaml')
+    const manifest: unknown = parseYaml(rawManifest)
     const confinement =
       typeof manifest === 'object' && manifest !== null && 'confinement' in manifest
         ? manifest.confinement

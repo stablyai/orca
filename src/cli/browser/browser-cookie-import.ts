@@ -4,6 +4,7 @@ import {
   resolveBrowserFamilyInput
 } from '#shared/browser/browser-family-labels'
 import type { BrowserCookieRefreshSource } from '#shared/browser/cookies/browser-cookie-refresh'
+import { MAX_AGENT_COOKIE_IMPORT_SITES } from '#shared/browser/cookies/cookie-import-site-limits'
 import type {
   BrowserDetectedInfo,
   BrowserDetectProfilesResult,
@@ -22,8 +23,6 @@ import { normalizeBrowserPageReference } from '../tab-reference/copied-tab-refer
 import { getBrowserCommandTarget, getScopedBrowserWorktreeSelector } from './browser-command-target'
 
 const COOKIE_APPROVAL_TIMEOUT_MS = 155_000
-// Mirrors MAX_AGENT_COOKIE_IMPORT_SITES without pulling tldts into the packaged CLI runtime closure.
-const MAX_AGENT_COOKIE_IMPORT_SITES = 10
 
 async function resolveCookieProfileTarget(
   flags: Map<string, string | boolean>,

@@ -23,8 +23,12 @@ import { RELAY_REMOTE_DIR } from '../install/remote-install-root'
 import { joinRemotePath, type RemoteHostPlatform } from '../../ssh/remote-host/ssh-remote-platform'
 import type { OrcadManagedStopRequest } from '../../../shared/remote-runtime/orcad-lifecycle/orcad-stop-request'
 
-export const ORCAD_ACTIVATION_TRANSACTION_FILENAME = 'transaction.json'
-export const ORCAD_ACTIVATION_TRANSACTION_DIRNAME = '.orcad-activation-transaction'
+import {
+  ORCAD_ACTIVATION_TRANSACTION_DIRNAME,
+  ORCAD_ACTIVATION_TRANSACTION_FILENAME
+} from './orcad-activation-filenames'
+
+export { ORCAD_ACTIVATION_TRANSACTION_DIRNAME, ORCAD_ACTIVATION_TRANSACTION_FILENAME }
 
 export function orcadActivationTransactionRoot(
   host: RemoteHostPlatform,

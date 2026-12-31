@@ -87,7 +87,13 @@ export function recordOrcadAotOrderProfile({
         extraEnv: {},
         expectedStdout: rootPackageVersion
       },
-      { name: 'version', args: ['--version'], extraEnv: {} }
+      {
+        name: 'cli-help',
+        args: ['--orca-internal-child', 'cli', '--help'],
+        extraEnv: {}
+      },
+      { name: 'version', args: ['--version'], extraEnv: {} },
+      { name: 'help', args: ['--help'], extraEnv: {} }
     ]
     const orderInputs = []
     for (const probe of probes) {

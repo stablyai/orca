@@ -289,6 +289,10 @@ try {
           `orca-runtime --version mismatch: expected ${cliVersion}, got ${directVer.res.stdout.trim()}`
         )
       }
+      if (recordOrder) {
+        // `--version` short-circuits before `cli-main.ts`; also capture general CLI startup for the order profile.
+        runProbe('orca-runtime --help', ['--help'], orderEnv('cli-help'))
+      }
       const cliVer = runProbe('orca-runtime --orca-internal-child cli --version', [
         '--orca-internal-child',
         'cli',
@@ -563,9 +567,15 @@ try {
         `[build-desktop-bun-aot] Smoke PASSED: sqlite=${sqlite.version}, cli=${directVer.ms}ms, internal-cli=${cliVer.ms}ms, daemon-load=${daemonCheck.ms}ms, relay-load=${relayCheck.ms}ms, backend-usage-scan=${backendMs}ms, utility-worker-load=${utilityMs}ms, scanner-search=${scannerMs}ms`
       )
       if (orderOutDir) {
-        const orderInputs = ['daemon', 'scanner', 'backend', 'utility', 'relay', 'cli'].map(
-          (name) => join(orderOutDir, `${name}.order`)
-        )
+        const orderInputs = [
+          'daemon',
+          'scanner',
+          'backend',
+          'utility',
+          'relay',
+          'cli',
+          'cli-help'
+        ].map((name) => join(orderOutDir, `${name}.order`))
         const missingOrders = orderInputs.filter(
           (file) => !existsSync(file) || !/^F\s/m.test(readFileSync(file, 'utf8'))
         )

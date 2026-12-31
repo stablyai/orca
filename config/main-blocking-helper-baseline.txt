@@ -758,7 +758,8 @@
 3 src/main/orcad/artifact-slots/orcad-artifact-cache-retention.ts
 3 src/main/orcad/artifact-slots/orcad-daemon-slot-pins.ts
 1 src/main/orcad/boot.ts
-3 src/main/orcad/browser-providers/orcad-browser-provider.ts
+1 src/main/orcad/browser-providers/electron/electron-serve-browser-provider.ts # one-shot: moved openServeBundlePark from orcad-browser-provider.ts (3 -> 2)
+2 src/main/orcad/browser-providers/orcad-browser-provider.ts
 1 src/main/orcad/browser-providers/orcad-browser-startup.ts
 7 src/main/orcad/credentials/orcad-plaintext-credential-migration.ts
 7 src/main/orcad/credentials/orcad-secret-key-record.ts

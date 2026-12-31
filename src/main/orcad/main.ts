@@ -1,12 +1,6 @@
 import { bootstrapHostProcess } from '../pty/host-env/host-process-bootstrap'
-import { readFile } from 'node:fs/promises'
-import { dirname, join } from 'node:path'
+import { dirname } from 'node:path'
 import process from 'node:process'
-import {
-  ORCAD_VERSION,
-  ORCAD_VERSION_FILENAME
-} from '../../shared/remote-runtime/orcad-distribution/orcad-artifacts'
-import { installSiblingDir } from '../../shared/runtime/install-sibling-require'
 import { resolveOrcadExitCode } from './serve-startup/orcad-exit-code'
 import {
   ORCAD_PROFILE_PREFLIGHT_FLAG,
@@ -24,7 +18,8 @@ import {
   ORCAD_WINDOWS_BREAKAWAY_CONTRACT,
   WINDOWS_BREAKAWAY_LAUNCH_FLAG
 } from '../../shared/remote-runtime/orcad-lifecycle/windows-breakaway-launch'
-import { parseArgs } from './serve-startup/orcad-command-arguments'
+import { ORCAD_USAGE, parseArgs } from './serve-startup/orcad-command-arguments'
+import { readOrcadCliVersion } from './serve-startup/orcad-version'
 import { ORCAD_RECLAIM_STALE_LOCK_FLAG } from '../../shared/remote-runtime/orcad-lifecycle/orcad-stale-lock-reclaim'
 import { installFatalSignalListenerGuard } from '../crash-reporting/fatal-signal-listener-guard'
 import { ORCAD_STARTUP_FAILURE_PREFIX } from '../../shared/remote-runtime/orcad-lifecycle/orcad-startup-failure'
@@ -79,20 +74,6 @@ if (process.argv.includes('--orcad-smoke-load-check')) {
   startOrcadProcess()
 }
 
-async function readOrcadCliVersion(): Promise<string> {
-  try {
-    const raw = (
-      await readFile(join(installSiblingDir(dirname(__filename)), ORCAD_VERSION_FILENAME), 'utf8')
-    ).trim()
-    if (raw) {
-      return raw
-    }
-  } catch {
-    // Fall back to the compiled version constant when `.version` is absent (dev runs).
-  }
-  return ORCAD_VERSION
-}
-
 function loadServeModules() {
   return Promise.all([
     import('./runtime-launch/orcad-bundled-runtime'),
@@ -111,16 +92,14 @@ function startOrcadProcess(): void {
   try {
     const argv = process.argv.slice(2)
     if ((argv.includes('--version') || argv.includes('-v')) && parseArgs(argv).version) {
-      void readOrcadCliVersion().then((version) => {
+      void readOrcadCliVersion(dirname(__filename)).then((version) => {
         process.stdout.write(`${version}\n`)
         process.exit(0)
       }, failStartup)
       return
     }
     if ((argv.includes('--help') || argv.includes('-h')) && parseArgs(argv).help) {
-      void import('./serve-startup/orcad-command-startup')
-        .then(({ main }) => main(argv))
-        .catch(failStartup)
+      console.log(ORCAD_USAGE)
       return
     }
     const flag = process.argv[2]

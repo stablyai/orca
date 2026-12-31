@@ -6,7 +6,9 @@ import {
 } from '../install/remote-install-model'
 import { errorMessage } from '#shared/errors/error-message'
 
-export const ORCAD_ACTIVATION_FILENAME = 'orcad-active.json'
+import { ORCAD_ACTIVATION_FILENAME } from './orcad-activation-filenames'
+
+export { ORCAD_ACTIVATION_FILENAME }
 export const ORCAD_ACTIVATION_SCHEMA_VERSION = 1
 
 export const ORCAD_STATE_SNAPSHOT_DIR = 'orcad-state-snapshots'

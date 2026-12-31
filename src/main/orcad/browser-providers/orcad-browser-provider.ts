@@ -9,21 +9,10 @@ import {
   type RuntimeBrowserIdentity,
   type RuntimeBrowserUnavailableCause
 } from '../../runtime/browser/installation/runtime-browser-commands-factory'
-import { ExternalChromiumBrowserProcess } from './chromium/external-chromium-browser-process'
 import type { ExternalChromiumLaunch } from './chromium/external-chromium-browser-session'
 import { windowsRegisteredInstallDirectories } from '../../windows/windows-registered-install-directories'
 import { resolveOrcadAgentBrowserBinary } from './orcad-agent-browser-binary'
-import { ElectronServeBrowserProcess } from './electron/electron-serve-browser-process'
-import { electronSidecarIdentity } from './electron/electron-sidecar-identity'
-import {
-  openWindowsBrowserInstallPark,
-  watchOrcadBrowserInstallPark
-} from './orcad-browser-install-park'
-import { openServeBundlePark } from '../../../shared/remote-runtime/serve-supervisor/serve-bundle-park'
-import {
-  isProcessAlive,
-  ORCAD_BROWSER_PARK_LABEL
-} from '../../../shared/remote-runtime/serve-supervisor/serve-bundle-coordination'
+import { isProcessAlive } from '../../../shared/remote-runtime/serve-supervisor/serve-bundle-coordination'
 import { errorMessage } from '../../../shared/errors/error-message'
 import { ORCA_SERVE_APPIMAGE_ENV } from '../../../shared/remote-runtime/serve-supervisor/orcad-server-launch-env'
 
@@ -165,6 +154,9 @@ async function startProvider(
   userDataPath: string,
   signal?: AbortSignal
 ): Promise<OrcadBrowserProvider> {
+  const { ExternalChromiumBrowserProcess } =
+    await import('./chromium/external-chromium-browser-process')
+  signal?.throwIfAborted()
   const processHandle = new ExternalChromiumBrowserProcess(agentBrowserPath, launch, userDataPath)
   try {
     await processHandle.start(signal)
@@ -186,54 +178,16 @@ async function startElectronServeProvider(
   signal?: AbortSignal,
   environment?: NodeJS.ProcessEnv
 ): Promise<OrcadBrowserProvider> {
-  const processHandle = new ElectronServeBrowserProcess(executablePath, userDataPath)
-  // Register for macOS bundle replacement and Windows installer locks.
-  const park =
-    openWindowsBrowserInstallPark({ env: environment }) ??
-    openServeBundlePark({
-      executable: executablePath,
-      label: ORCAD_BROWSER_PARK_LABEL,
-      env: environment
-    })
-  // Launching the app while an installer replaces it fails or aborts the install; the watcher starts it once the hold ends.
-  const parked = park ? await park.holds() : false
+  const { startElectronServeBrowserProvider } =
+    await import('./electron/electron-serve-browser-provider')
   signal?.throwIfAborted()
-  if (!parked) {
-    try {
-      await processHandle.start(signal)
-    } catch (error) {
-      return cleanupFailedProvider(processHandle, error)
-    }
-  }
-  const helper = {
-    pid: () => processHandle.pid(),
-    stop: () => processHandle.stop(),
-    start: async (restartSignal: AbortSignal) => {
-      try {
-        await processHandle.start(restartSignal)
-        setRuntimeBrowserUnavailableCause(null)
-      } catch (error) {
-        await processHandle.stop()
-        throw error
-      }
-    }
-  }
-  const installPark = park ? watchOrcadBrowserInstallPark(helper, { park, parked }) : null
-  return {
-    kind: 'electron',
-    supportsEngineCapability: (capability) => processHandle.sidecarWith(capability) !== null,
-    getEngineDefaultProfileId: () => processHandle.getEngineDefaultProfileId(),
-    listEngineSessionTabs: (worktreeId) => processHandle.sessionTabsForWorktree(worktreeId),
-    createEngineSessionTabsReader: () => processHandle.createSessionTabsReader(),
-    getWorktreeIdForTab: (browserPageId) => processHandle.getWorktreeIdForTab(browserPageId),
-    identity: () => electronSidecarIdentity(processHandle),
-    factory: (host) => processHandle.createCommands(host),
-    isAvailable: () => processHandle.isAvailable(),
-    stop: async () => {
-      await installPark?.close()
-      await processHandle.stop()
-    }
-  }
+  return startElectronServeBrowserProvider(
+    executablePath,
+    userDataPath,
+    cleanupFailedProvider,
+    signal,
+    environment
+  )
 }
 
 export async function resolveOrcadBrowserProvider(

@@ -12,8 +12,7 @@ import { setSecretStore } from '../../../shared/secure-storage/secret-store'
 import { resolveOrcadInstallRoot, resolveOrcadPath } from './orcad-app-paths'
 import { getOrcadCliLauncherPath } from '../serve-startup/orcad-cli-launcher'
 import { createOrcadSecretStore, type OrcadSecretStore } from '../credentials/orcad-secret-store'
-import { setSpeechServiceFactories } from '../../speech/speech-runtime-service'
-import { orcadSpeechServiceFactories } from './orcad-speech-services'
+import { setSpeechServiceFactoriesLoader } from '../../speech/speech-runtime-service'
 import { enableOsTrustForOrcaRequests } from '../../network/node-system-ca'
 
 let quitRegisteredHandlers = (): void => {}
@@ -68,5 +67,7 @@ export function installOrcadHostAdapters(): void {
   setAppEnvironment(createNodeAppEnvironment())
   orcadSecretStore = createOrcadSecretStore()
   setSecretStore(orcadSecretStore)
-  setSpeechServiceFactories(orcadSpeechServiceFactories)
+  setSpeechServiceFactoriesLoader(() =>
+    import('./orcad-speech-services').then((module) => module.orcadSpeechServiceFactories)
+  )
 }

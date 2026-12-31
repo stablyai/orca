@@ -11,21 +11,27 @@ import { probeSqlite, loadBundledSqlite } from './orca-runtime-sqlite'
 excludeReservedMemoryFromCoreDumps()
 enableZodJitlessForBunAot()
 
+function isSingleFlag(args: readonly string[], longFlag: string, shortFlag: string): boolean {
+  return args.length === 1 && (args[0] === longFlag || args[0] === shortFlag)
+}
+
 async function runCli(args: readonly string[]): Promise<void> {
-  try {
-    loadBundledSqlite()
-  } catch {
-    // Most commands never open a database; Bun reports the failed library to any that does.
-  }
   process.argv = [process.argv[0] ?? process.execPath, process.execPath, ...args]
   const cliCwd =
     typeof process.env.ORCA_CLI_CWD === 'string' && process.env.ORCA_CLI_CWD.length > 0
       ? process.env.ORCA_CLI_CWD
       : process.cwd()
-  if (args[0] === 'mcp' && args[1] === 'stdio-bridge') {
+  if (isSingleFlag(args, '--version', '-v') || (args[0] === 'mcp' && args[1] === 'stdio-bridge')) {
     const { main } = await import('../../../src/cli/index')
     await main([...args], cliCwd)
     return
+  }
+  if (args.length > 0 && !isSingleFlag(args, '--help', '-h')) {
+    try {
+      loadBundledSqlite()
+    } catch {
+      // Most commands never open a database; Bun reports the failed library to any that does.
+    }
   }
   await import('../../../src/cli/runtime/app-launch/packaged-cli-interpreter')
   const { runCliExecutable } = await import('../../../src/cli/cli-main')
