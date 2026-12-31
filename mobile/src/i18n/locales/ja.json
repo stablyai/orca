@@ -4162,6 +4162,10 @@
       "reopenMr": "MR を再オープン"
     },
     "mergeSheet": {
+      "squashDetailNoBase": "1 つのコミットとしてマージ",
+      "rebaseDetailNoBase": "各コミットを再適用",
+      "subtitleNoBase": "マージ先: PR のターゲットブランチ",
+      "subtitleMrNoBase": "マージ先: MR のターゲットブランチ",
       "squashDetail": "{{base}} に 1 つのコミットとしてマージ",
       "mergeDetail": "すべてのコミットを保持",
       "rebaseDetail": "各コミットを {{base}} 上に再適用",
