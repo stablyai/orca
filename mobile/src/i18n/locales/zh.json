@@ -237,6 +237,7 @@
       "keyRow": "按键行",
       "leaveAppFooter": "终端何时恢复为电脑尺寸。选择“从不”则保持手机尺寸。",
       "leaveAppSaveFailed": "{{name}} 的选择未保存。请重试。",
+      "leaveAppNeedsNewerOrca": "更改此设置需要更高版本。",
       "noComputers": "尚未配对电脑",
       "pinchFooter": "在终端中双指缩放即可调整大小",
       "reorderKeys": "调整按键顺序",
@@ -3713,6 +3714,7 @@
     "sent": {
       "ready": "已就绪",
       "unconfirmed": "无法确认工作区是否已创建",
+      "unconfirmedStart": "无法确认是否已开始",
       "title": "新建的工作区",
       "creatingSeveral_one": "正在创建 {{count}} 个工作区…",
       "creatingSeveral_other": "正在创建 {{count}} 个工作区…",
@@ -10137,7 +10139,6 @@
       "backToBots": "返回 bots",
       "newChat": "新建聊天",
       "yourChats": "你的聊天",
-      "backLabel": "Bots",
       "reconnecting": "正在重新连接到 {{owner}} 的电脑…"
     },
     "newAgentChatUnavailable": "不可用",
