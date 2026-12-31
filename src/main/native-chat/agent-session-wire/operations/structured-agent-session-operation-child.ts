@@ -11,7 +11,7 @@ import { operationDidNotRun } from './structured-agent-session-operation-did-not
 
 export { operationDidNotRun }
 
-export type ReadyOperationChild = StructuredAgentSessionProviderChildIdentity | null
+type ReadyOperationChild = StructuredAgentSessionProviderChildIdentity | null
 export type ReadyOperationSelection = {
   ok: true
   child: ReadyOperationChild

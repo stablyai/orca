@@ -1,6 +1,6 @@
 import { useCallback } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
-import { DEFAULT_SOURCE_CONTROL_GROUP_ORDER } from '../../../../src/shared/source-control/listing/source-control-group-order'
+import { DEFAULT_SOURCE_CONTROL_GROUP_ORDER } from '#shared/source-control/listing/source-control-group-order'
 import { useWorkspaceExecutionHost } from '../../navigation/workspace-execution-host'
 import { defineHostQuery, useHostQuery } from '../../query/host-query'
 import { hostQueryKey } from '../../query/host-query-key'

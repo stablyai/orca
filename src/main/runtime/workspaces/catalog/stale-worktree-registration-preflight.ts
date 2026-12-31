@@ -157,7 +157,7 @@ export async function tryRemoveRuntimeStaleWorktreeRegistration(args: {
     : (removalResult ?? {})
 }
 
-export async function isStaleLocalWorktreeRegistration(
+async function isStaleLocalWorktreeRegistration(
   registeredWorktree: GitWorktreeInfo,
   force: boolean,
   removedMeta: WorktreeMeta | undefined,

@@ -16,7 +16,7 @@ import type { NotificationAttentionAcknowledgement } from '#shared/notifications
 
 type FileTarget = Awaited<ReturnType<RuntimeWorkspaceFileTargets['resolveFileTarget']>>
 
-export type WorkspaceChatRecordsHost = {
+type WorkspaceChatRecordsHost = {
   getStore(): RuntimeStore | null
   hasSavedRecords(): boolean
   openRecords(): Promise<AgentSessionRecordStore>
