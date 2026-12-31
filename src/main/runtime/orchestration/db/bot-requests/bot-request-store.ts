@@ -207,6 +207,25 @@ export class BotRequestStore {
       )
   }
 
+  /** An answer or a removed message retires the open row. Check it in the same write as the note. */
+  setHandoffProgress(messageId: string, progress: string, onRecorded: () => void): boolean {
+    return this.withinAdmission(() => {
+      const updated =
+        this.db
+          .prepare(
+            `UPDATE bot_requests SET record = json_set(record, '$.progress', ?)
+            WHERE message_id = ? AND purpose = 'handoff'
+              AND EXISTS (SELECT 1 FROM open_bot_requests WHERE message_id = bot_requests.message_id)`
+          )
+          .run(progress, messageId).changes > 0
+      // A retried update must replay the receipt even when a newer note has replaced it.
+      if (updated) {
+        onRecorded()
+      }
+      return updated
+    })
+  }
+
   getBotRequest(messageId: string): BotRequestRow | undefined {
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: BOT_REQUEST_COLUMNS names every column of BotRequestRow.
     return this.db
@@ -222,7 +241,8 @@ export class BotRequestStore {
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the bot_requests schema pins message_id as TEXT.
       const rows = this.db
         .prepare(
-          `SELECT r.message_id
+          `DELETE FROM bot_requests WHERE message_id IN (
+         SELECT r.message_id
            FROM bot_requests r
            JOIN bot_request_outcomes o ON o.message_id = r.message_id
           WHERE r.to_bot_id = ?
@@ -234,24 +254,20 @@ export class BotRequestStore {
            JOIN bot_request_outcomes o ON o.message_id = r.message_id
           WHERE r.from_bot_id = ?
             AND NOT EXISTS (SELECT 1 FROM messages m WHERE m.id = r.message_id AND m.read = 0)
-            AND NOT EXISTS (SELECT 1 FROM messages m WHERE m.thread_id = r.message_id AND m.read = 0)`
+            AND NOT EXISTS (SELECT 1 FROM messages m WHERE m.thread_id = r.message_id AND m.read = 0)
+         ) RETURNING message_id`
         )
         .all(botId, botId) as { message_id: string }[]
       if (rows.length === 0) {
         return 0
       }
       const idsJson = JSON.stringify(rows.map((row) => row.message_id))
-      const deleted = Number(
-        this.db
-          .prepare('DELETE FROM bot_requests WHERE message_id IN (SELECT value FROM json_each(?))')
-          .run(idsJson).changes
-      )
       this.db
         .prepare(
           'DELETE FROM bot_request_outcomes WHERE message_id IN (SELECT value FROM json_each(?))'
         )
         .run(idsJson)
-      return deleted
+      return rows.length
     })
   }
 }

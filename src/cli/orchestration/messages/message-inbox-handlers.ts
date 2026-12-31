@@ -1,4 +1,5 @@
 import type { CommandHandler } from '../../dispatch/dispatch'
+import { ORCHESTRATION_HANDOFF_PROGRESS_RUNTIME_CAPABILITY } from '#shared/orchestration/orchestration-runtime-capabilities'
 import { printResult } from '../../output/command-result-output'
 import {
   getOptionalStringFlag,
@@ -23,18 +24,45 @@ export const ORCHESTRATION_INBOX_HANDLERS: Record<string, CommandHandler> = {
     const { flags, client, cwd, json } = ctx
     await requirePeerMailCarrier(ctx)
     const from = await resolveOrchestrationTerminalHandle(flags, client, 'from')
-    const result = await callOrchestrationMutation<RpcResultByMethod['orchestration.reply']>(
+    const id = getRequiredStringFlag(flags, 'id')
+    const progress = flags.has('progress')
+    if (progress && (flags.has('run') || flags.has('on'))) {
+      throw new RuntimeClientError(
+        'invalid_argument',
+        '--progress cannot be used with --run or --on.'
+      )
+    }
+    const body = await readTextOrFileFlag(flags, cwd, 'body', true)
+    if (progress) {
+      const { capabilities } = await client.ensureOrchestrationContractCompatible()
+      if (!capabilities.includes(ORCHESTRATION_HANDOFF_PROGRESS_RUNTIME_CAPABILITY)) {
+        throw new RuntimeClientError(
+          'handoff_progress_unsupported',
+          'Update or restart Orca to show progress on handoff cards. Nothing was sent.'
+        )
+      }
+    }
+    const reply = await callOrchestrationMutation<RpcResultByMethod['orchestration.reply']>(
       client,
       flags,
       'orchestration.reply',
-      {
-        id: getRequiredStringFlag(flags, 'id'),
-        body: await readTextOrFileFlag(flags, cwd, 'body', true),
-        run: getOptionalStringFlag(flags, 'run'),
-        on: getOptionalStringFlag(flags, 'on'),
-        from
-      }
+      progress
+        ? { id, from, progress: body }
+        : {
+            id,
+            body,
+            run: getOptionalStringFlag(flags, 'run'),
+            on: getOptionalStringFlag(flags, 'on'),
+            from
+          }
     )
+    if ('handoffId' in reply.result) {
+      printResult({ ...reply, result: reply.result }, json, (value) =>
+        withReceiptNext(`Updated handoff ${value.handoffId}`, value)
+      )
+      return
+    }
+    const result = { ...reply, result: reply.result }
     if (!flags.has('full')) {
       printOrchestrationResult(result, json, {
         fields: (value) => ({

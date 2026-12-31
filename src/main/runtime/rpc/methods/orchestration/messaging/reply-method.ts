@@ -25,6 +25,7 @@ import {
 } from './mutation-replay-nudge'
 import { botAnswerPayload, groupAnswerTurn } from './bot-request-outcome'
 import { botRequestRecord } from './bot-request-record'
+import { recordHandoffProgress } from './handoff-progress'
 import { joinsWorkersItMails } from '../../../../../bots/turns/bot-read-for'
 import { prepareGroupMailBinding } from '../../../../../bots/groups/bot-group-peer-mail-binding'
 import { runtimeBotGroups } from '../../../../../bots/groups/bot-group-runtime'
@@ -78,13 +79,14 @@ export const ORCHESTRATION_REPLY_METHOD = defineOrchestrationMethod({
     replayMutationNudge(runtime, nudge)
     return { receipt: stripMutationReplayNudge(replayedMutationReceipt) }
   },
-  handler: async (
-    params,
-    { orchestrationCaller, runtime, recordMutationReceipt, orchestrationMutation, signal },
-    access
-  ) => {
-    const db = runtime.parts.orchestration.getOrchestrationDb()
+  handler: async (params, ctx, access) => {
     const { original } = access
+    if (params.progress !== undefined) {
+      return recordHandoffProgress(original, params.progress, ctx)
+    }
+    const { orchestrationCaller, runtime, recordMutationReceipt, orchestrationMutation, signal } =
+      ctx
+    const db = runtime.parts.orchestration.getOrchestrationDb()
     const joining = joinsWorkersItMails(runtime, sessionCallerOf(orchestrationCaller)?.sessionId)
     const joinWorker = joining && (await joining)
     const joinReader = (question: QuestionRow, to: string) => {
@@ -311,6 +313,13 @@ export const ORCHESTRATION_REPLY_METHOD = defineOrchestrationMethod({
     const recorded = recordReceiptBeforeNudge(recordMutationReceipt, receipt, () =>
       runtime.parts.mail.notifyMessageArrived(reply.to_handle, reply.type)
     )
+    // A result can replace progress on the same turn. The card belongs to this handoff, even in a longer thread.
+    if (original.type === 'handoff') {
+      const handoff = botRequestRecord(db, original.id)
+      if (handoff?.progress) {
+        runtime.parts.bots.notifyBotsChanged({ botIds: [handoff.toBotId], kinds: ['requests'] })
+      }
+    }
     return withDeliveryHoldWarning(recorded, runtime, db, reply.to_handle, takenByWaiter)
   }
 })

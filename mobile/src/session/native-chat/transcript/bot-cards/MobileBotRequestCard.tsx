@@ -8,6 +8,7 @@ import { Send } from 'lucide-react-native'
 import { botRequestCardView, sentRequestHeading } from '#shared/bots/requests/bot-request-card-view'
 import type { SentSessionRequest } from '#shared/native-chat/transcript/events/sent-session-request'
 import type { BotRequestCard, BotRequestCardReading } from '#shared/bots/requests/bot-request-card'
+import { botChangeConcerns, readBotChangeScope } from '#shared/bots/core/bot-change-scope'
 import type { PhoneBot } from '../../../../bots/core/host-bots-operations'
 import { mobileBotAvatarSource } from '../../../../bots/host-bot-row-facts'
 import { useHostBotStatus } from '../../../../bots/core/host-bot-store'
@@ -37,7 +38,8 @@ import { botRequestOutcomeRead } from './mobile-bot-card-operations'
 import { foldMobileBotRequestMail } from './mobile-bot-request-folded-mail'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 
-const UNREAD: Pick<BotRequestCardReading, 'outcome' | 'answer' | 'chatId'> = {
+type RequestReading = Pick<BotRequestCardReading, 'outcome' | 'answer' | 'progress' | 'chatId'>
+const UNREAD: RequestReading = {
   outcome: null,
   answer: null,
   chatId: null
@@ -48,11 +50,14 @@ const UNREAD: Pick<BotRequestCardReading, 'outcome' | 'answer' | 'chatId'> = {
  *  bot change and returned peer mail there, until it ends, as the desktop does. */
 function useRequestReading(
   client: RpcClient | null,
-  messageId: string | undefined,
-  rereadKey: string,
-  onClient = false
-): Pick<BotRequestCardReading, 'outcome' | 'answer' | 'chatId'> {
+  card: BotRequestCard,
+  rereadKey: string
+): RequestReading {
+  const { messageId } = card
+  const onClient = Boolean(card.client)
   const [reading, setReading] = useState(UNREAD)
+  const handoffBot =
+    !onClient && card.purpose === 'handoff' && reading.outcome === null ? card.toBotId : null
   const settled = onClient
     ? reading.outcome !== null
     : reading.outcome === 'answered' && reading.answer !== null
@@ -60,44 +65,54 @@ function useRequestReading(
     if (settled || !messageId || !client) {
       return
     }
-    let live = true
-    const read = (): void =>
+    let latest: symbol | undefined
+    const read = (): void => {
+      const version = Symbol()
+      latest = version
       void botRequestOutcomeRead
         .request(client, onClient ? { messageId, onClient } : { messageId })
         .then((response) => {
           const result = botRequestOutcomeRead.interpret(response)
           foldMobileBotRequestMail(result.mailIds ?? [])
-          if (live) {
+          if (version === latest) {
             setReading({
               outcome: result.outcome,
               answer: result.answer,
+              progress: result.progress,
               chatId: result.chatId ?? null
             })
           }
         })
         // Unread, the card shows what it was sent with; the next change reads again.
         .catch(() => {})
-    if (!onClient) {
+    }
+    if (!onClient && !handoffBot) {
       read()
       return () => {
-        live = false
+        latest = undefined
       }
     }
-    // Its answer comes back as peer mail, also on a host with no bots to announce a change.
+    // A paired answer comes back as peer mail. Local progress changes only the handoff card.
     const stop = subscribeSharedClientEvents(client, (event) => {
       if (
         event.type === 'ready' ||
-        event.type === 'botsChanged' ||
-        event.type === 'peerMailReturned'
+        (onClient && event.type === 'peerMailReturned') ||
+        (event.type === 'botsChanged' &&
+          (onClient ||
+            (handoffBot &&
+              botChangeConcerns(readBotChangeScope(event), {
+                botId: handoffBot,
+                kinds: ['requests']
+              }))))
       ) {
         read()
       }
     })
     return () => {
-      live = false
+      latest = undefined
       stop()
     }
-  }, [client, messageId, rereadKey, settled, onClient])
+  }, [client, messageId, rereadKey, settled, onClient, handoffBot])
   return reading
 }
 
@@ -242,12 +257,7 @@ function ClientAskRequestRow({
 }: RequestRowProps & { client: NonNullable<BotRequestCard['client']> }): React.JSX.Element {
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
-  const reading = useRequestReading(
-    useMobileBotCardHost()?.client ?? null,
-    card.messageId,
-    '',
-    true
-  )
+  const reading = useRequestReading(useMobileBotCardHost()?.client ?? null, card, '')
   const computer = client.computer || t('chat.botCards.request.pairedComputer', 'Paired computer')
   const view = botRequestCardView(card, reading, '', mobileBotRequestSay(t))
   // A notice that it went unanswered shows as its details instead of Declined.
@@ -342,10 +352,11 @@ function HostBotRequestRow({
   const status = useHostBotStatus(hostKey, card.toBotId)
   const reading = useRequestReading(
     host?.client ?? null,
-    card.messageId,
+    card,
     `${status}:${bot?.paused}:${bot?.chatSessionId}`
   )
   const view = botRequestCardView(card, reading, status ?? '', mobileBotRequestSay(t))
+  const detail = view.answer ?? view.progress
   const name = bot?.name ?? card.toBotName
   const text = scaledType(typography.bodySize, fontScale)
   // The request's own chat when the host names one other than Home; else Home.
@@ -370,8 +381,8 @@ function HostBotRequestRow({
       }
       title={view.answer ? name : `${view.heading} ${name}`}
       preview={
-        view.answer
-          ? mobileNativeChatFirstLine(view.answer)
+        detail
+          ? mobileNativeChatFirstLine(detail)
           : subject ||
             (waiting ? t('chat.botCards.request.waiting', 'Waiting for an answer') : null)
       }
@@ -383,17 +394,17 @@ function HostBotRequestRow({
       fontScale={fontScale}
       details={
         view.sent ? (
-          view.answer || openChat || subject ? (
+          detail || openChat || subject ? (
             (close: MobileNativeChatSheetClose) => (
               <>
                 {subject ? (
-                  <Text selectable style={[view.answer ? styles.subject : styles.answer, text]}>
+                  <Text selectable style={[detail ? styles.subject : styles.answer, text]}>
                     {subject}
                   </Text>
                 ) : null}
-                {view.answer ? (
+                {detail ? (
                   <Text selectable style={[styles.answer, text]}>
-                    {view.answer}
+                    {detail}
                   </Text>
                 ) : null}
                 {openChat ? (

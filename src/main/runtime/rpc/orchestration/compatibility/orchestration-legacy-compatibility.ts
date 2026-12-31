@@ -68,6 +68,10 @@ export class OrchestrationLegacyCompatibility {
       return { handled: false }
     }
     const values = params as Record<string, unknown>
+    // A card update has no reply body and can never answer a legacy question.
+    if (request.method === 'orchestration.reply' && values?.progress !== undefined) {
+      return { handled: false }
+    }
     if (CURRENT_AUTHORITY_PREFLIGHT_METHODS.has(request.method)) {
       const callerAuthority = this.resolveCurrentAuthority(request, values)
       if (callerAuthority) {

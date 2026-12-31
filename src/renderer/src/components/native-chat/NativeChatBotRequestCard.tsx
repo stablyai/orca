@@ -2,6 +2,7 @@
 // to, which kind, and its answer or why it wasn't sent, read from Orca's record as that bot's chat changes.
 import { cn } from '@/lib/class-names'
 import { callBotRpc } from '@/lib/bot-hosts'
+import { onBotsChanged } from '@/lib/bots-changed-window-event'
 import { useEffect, useState } from 'react'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
 import { translate } from '@/i18n/i18n'
@@ -35,6 +36,8 @@ const COPY = BOT_REQUEST_CARD_COPY
 const PIECES: Record<keyof typeof COPY, (values?: BotCardCopyValues) => string> = {
   notSentTo: () => translate('components.native-chat.botRequest.notSentTo', COPY.notSentTo),
   ...sentRequestCopy,
+  progress: (values) =>
+    translate('components.native-chat.botRequest.progress', COPY.progress, values),
   paused: (values) => translate('components.native-chat.botRequest.paused', COPY.paused, values),
   botsOff: () => translate('components.native-chat.botRequest.botsOff', COPY.botsOff),
   couldNotTake: (values) =>
@@ -45,7 +48,7 @@ const say: BotRequestCardSay = (id, values) => PIECES[id](values)
 /** Nothing to read for a request Orca refused to send. */
 function useOutcome(
   bot: Bot,
-  messageId: string | undefined,
+  card: BotRequestCard,
   status: string,
   sentAt: number | null
 ): BotRequestCardReading {
@@ -54,28 +57,38 @@ function useOutcome(
     answer: null,
     mailIds: []
   })
-  const { hostId } = bot
+  const { hostId, id: botId } = bot
+  const { messageId, purpose } = card
   // An answer or a dropped request lands as that bot's chat changes, so each change rereads it.
   const settled = reading.outcome !== null
   useEffect(() => {
     if (!messageId || !botRequestCardRereads(settled, sentAt, Date.now())) {
       return
     }
-    let live = true
-    void callBotRpc({ hostId }, 'bots.request.outcome', {
-      messageId
-    })
-      .then((result) => {
-        foldBotRequestMail(result.mailIds ?? [])
-        if (live) {
-          setReading(result)
-        }
-      })
-      .catch(() => {})
-    return () => {
-      live = false
+    let latest: symbol | undefined
+    const read = (): void => {
+      const version = Symbol()
+      latest = version
+      void callBotRpc({ hostId }, 'bots.request.outcome', { messageId })
+        .then((result) => {
+          foldBotRequestMail(result.mailIds ?? [])
+          if (version === latest) {
+            setReading(result)
+          }
+        })
+        .catch(() => {})
     }
-  }, [hostId, messageId, settled, sentAt, status, bot.paused, bot.chatSessionId])
+    // Progress changes the card even while the receiving bot stays busy on one turn.
+    const stop =
+      purpose === 'handoff' && !settled
+        ? onBotsChanged(read, hostId, { botId, kinds: ['requests'] })
+        : undefined
+    read()
+    return () => {
+      latest = undefined
+      stop?.()
+    }
+  }, [hostId, botId, messageId, purpose, settled, sentAt, status, bot.paused, bot.chatSessionId])
   return reading
 }
 
@@ -131,24 +144,26 @@ function KnownBotRequestCard({
   timestamp: number | null
 }): React.JSX.Element {
   const status = useWorktreeActivityStatus(folderWorkspaceKey(bot.folderWorkspaceId))
-  const reading = useOutcome(bot, card.messageId, status, timestamp)
+  const reading = useOutcome(bot, card, status, timestamp)
   // The chat the request went to, unless that is Home now; Home until it's known.
   const { chatId } = reading
   const openChat = () =>
     chatId && chatId !== bot.chatSessionId ? openBotSession(bot, chatId) : void openBotHomeTab(bot)
   const view = botRequestCardView(card, reading, status, say)
   const subject = view.sent ? card.subject : ''
+  const detail = view.answer ?? view.progress
   return (
     <NativeChatEventRow
       icon={REQUEST_ICON}
       badge={view.badge}
-      label={[`${view.heading} ${bot.name}`, subject].filter(Boolean).join(' · ')}
+      label={[`${view.heading} ${bot.name}`, subject, view.progress].filter(Boolean).join(' · ')}
       timestamp={timestamp}
       disclosureKey={cardId ? `bot-request:${cardId}` : undefined}
+      defaultOpen={Boolean(view.progress)}
       details={
         view.sent ? (
-          view.answer ? (
-            <p className="whitespace-pre-wrap">{view.answer}</p>
+          detail ? (
+            <p className="whitespace-pre-wrap">{detail}</p>
           ) : null
         ) : (
           <>

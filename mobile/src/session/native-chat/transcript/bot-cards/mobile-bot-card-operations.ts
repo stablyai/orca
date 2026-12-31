@@ -11,6 +11,7 @@ import { rpcResultVariant } from '../../../../transport/rpc/rpc-operation-result
 const BotRequestReadingSchema = z.looseObject({
   outcome: z.enum(['answered', 'posted', 'unanswered', 'dropped']).nullable(),
   answer: z.string().nullable(),
+  progress: z.string().optional(),
   mailIds: z.array(z.string()).optional(),
   chatId: z.string().nullable().optional()
 })

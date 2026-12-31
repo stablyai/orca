@@ -2641,7 +2641,8 @@
         "couldNotTake": "{{bot}} couldn't take it.",
         "handedTo": "Handed to",
         "notSentTo": "Not sent to",
-        "paused": "{{bot}} is paused."
+        "paused": "{{bot}} is paused.",
+        "progress": "Progress · {{note}}"
       },
       "composer": {
         "botCount_one": "{{count}} bot",
