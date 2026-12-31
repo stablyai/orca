@@ -1261,6 +1261,7 @@
       "markRead": "Mark as read",
       "markUnread": "Mark as unread",
       "muteNotifications": "Mute notifications",
+      "muteUnconfirmed": "Orca couldn’t confirm that your notification change was saved.",
       "unmuteNotifications": "Unmute notifications",
       "status": "Status",
       "handOff": "Hand off",

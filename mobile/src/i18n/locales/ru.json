@@ -3779,6 +3779,7 @@
       "markUnread": "Отметить непрочитанным",
       "deleteFailed": "Не удалось удалить «{{name}}»",
       "muteNotifications": "Отключить уведомления",
+      "muteUnconfirmed": "Orca не удалось подтвердить, что изменение уведомлений сохранено.",
       "unmuteNotifications": "Включить уведомления",
       "status": "Статус",
       "handOff": "Передать",

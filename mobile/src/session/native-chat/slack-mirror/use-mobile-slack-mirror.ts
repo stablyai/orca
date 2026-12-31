@@ -9,14 +9,8 @@ import { readHostMethodReply } from '../../../host-screen/sidebar-feed/host-side
 import type { SlackMirrorStatus } from '#shared/connectors/connector-slack-mirror-contract'
 import { slackMirrorAvailable } from '#shared/connectors/slack-mirror-state'
 import { setSlackMirrorSwitch } from '#shared/connectors/slack-mirror-switch'
-import {
-  RUNTIME_ENVIRONMENT_ASLEEP_ERROR_CODE,
-  RUNTIME_ENVIRONMENT_WAKING_ERROR_CODE
-} from '#shared/remote-runtime/recipe-vm-wake'
 import { isHostNotConnectedError } from '../../../query/host-query-errors'
-import { isWriteUnconfirmed } from '../../../transport/rpc/remembered-write'
-import { RpcIncompatibleReplyError } from '../../../transport/rpc/rpc-incompatible-reply-error'
-import { RpcRefusedError } from '../../../transport/rpc/rpc-refused-error'
+import { isAnswerLost } from '../../../transport/rpc/host-answer-lost'
 import {
   slackMirrorLinksRead,
   slackMirrorPost,
@@ -34,23 +28,6 @@ export type MobileSlackMirror = {
   status: () => Promise<SlackMirrorStatus | null>
   /** Opens the chat's Slack sheet, which the session screen draws. */
   openSheet: () => void
-}
-
-/** What a paired desktop answers for a forwarded call once its connection to the server ends. */
-const RELAY_ENDED_CODES = new Set([
-  'remote_runtime_unavailable',
-  'invalid_runtime_response',
-  RUNTIME_ENVIRONMENT_ASLEEP_ERROR_CODE,
-  RUNTIME_ENVIRONMENT_WAKING_ERROR_CODE
-])
-
-/** The host may have made the change. */
-function isAnswerLost(error: unknown): boolean {
-  return (
-    isWriteUnconfirmed(error) ||
-    error instanceof RpcIncompatibleReplyError ||
-    (error instanceof RpcRefusedError && RELAY_ENDED_CODES.has(error.code))
-  )
 }
 
 /** Stands in while no chat is connected. */

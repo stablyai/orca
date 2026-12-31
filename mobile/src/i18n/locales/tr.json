@@ -3607,6 +3607,7 @@
       "markUnread": "Okunmadı Olarak İşaretle",
       "deleteFailed": "“{{name}}” silinemedi",
       "muteNotifications": "Bildirimleri sessize al",
+      "muteUnconfirmed": "Orca, bildirim değişikliğinizin kaydedildiğini doğrulayamadı.",
       "unmuteNotifications": "Bildirimlerin sesini aç",
       "status": "Durum",
       "handOff": "Devret",

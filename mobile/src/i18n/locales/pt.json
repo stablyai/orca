@@ -3781,6 +3781,7 @@
       "markRead": "Marcar como Lido",
       "markUnread": "Marcar como Não Lido",
       "muteNotifications": "Silenciar Notificações",
+      "muteUnconfirmed": "O Orca não conseguiu confirmar se sua alteração nas notificações foi salva.",
       "unmuteNotifications": "Reativar Notificações",
       "status": "Status",
       "handOff": "Transferir",

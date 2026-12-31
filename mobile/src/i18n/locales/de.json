@@ -3694,6 +3694,7 @@
       "markRead": "Als gelesen markieren",
       "markUnread": "Als ungelesen markieren",
       "muteNotifications": "Benachrichtigungen stummschalten",
+      "muteUnconfirmed": "Orca konnte nicht bestätigen, dass deine Änderung an den Benachrichtigungen gespeichert wurde.",
       "unmuteNotifications": "Benachrichtigungen aktivieren",
       "status": "Status",
       "handOff": "Übergeben",
