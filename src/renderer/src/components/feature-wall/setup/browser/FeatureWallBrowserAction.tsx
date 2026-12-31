@@ -43,11 +43,19 @@ import { errorMessage } from '#shared/errors/error-message'
 /** As "Open browser" on the start page, which needs no project. */
 async function openBrowserWithoutProject(): Promise<void> {
   const intent = watchChatOpenIntent()
+  let opening = false
   try {
     const { startThread } = await import('@/components/sidebar/threads/start-thread')
-    await startThread(null, intent.moved, { agent: null, quickTab: 'browser' })
+    await startThread(null, intent.moved, {
+      agent: null,
+      quickTab: 'browser',
+      onOpening: () => {
+        opening = true
+      }
+    })
   } catch (error) {
-    if (!intent.moved()) {
+    // Opening the workspace ends the watch too, so from then on every failure is shown.
+    if (opening || !intent.moved()) {
       toast.error(errorMessage(error))
     }
   } finally {
