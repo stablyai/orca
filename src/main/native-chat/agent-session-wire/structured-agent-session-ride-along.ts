@@ -193,14 +193,16 @@ export function structuredAgentSessionRideAlong(
           ahead
         )
       }
+      // A plan may only vouch for what the launch gave, with nothing to say.
+      const message = compose(plan?.text)
       const standing = plan?.standing
-      return {
-        // A plan may only vouch for what the launch gave, with nothing to say.
-        ...compose(plan?.text),
-        ...(standing
-          ? { standing: { text: standing.text, blocks: compose(standing.rest).blocks } }
-          : {})
-      }
+      // Unchanged, it must stay the same object: `dispatchedBody` keeps its quoted spans by that.
+      return standing
+        ? {
+            ...message,
+            standing: { text: standing.text, blocks: compose(standing.rest).blocks }
+          }
+        : message
     },
     uncertain: async () => {
       const keys = plan?.uncertain?.()

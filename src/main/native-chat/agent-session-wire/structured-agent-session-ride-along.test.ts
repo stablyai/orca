@@ -20,6 +20,10 @@ import { HELD_BOT_RULES } from '../../bots/turns/bot-turn-rules.test-fixture'
 import { createCodexDispatchEchoes } from '../../codex/structured/turns/codex-structured-dispatch-echo'
 import { codexTurnParams } from '../../codex/structured/turns/codex-structured-message-options'
 import { createCodexTurnOpenWaits } from '../../codex/structured/turns/codex-structured-turn-open-wait'
+import { acpDispatchPrompt } from '../../acp/turns/acp-prompt-content'
+import { ANTIGRAVITY_LAUNCH_SPEC } from '../../antigravity/acp/antigravity-acp-launch-spec'
+import { claudeDispatchMessageContent } from '../../claude/structured/dispatch/claude-structured-dispatch-content'
+import { dispatchedBody } from './delivery/structured-agent-session-handover-dispatch'
 import { createClaudeJournalTranslator } from '../../claude/structured/journal/claude-structured-journal-translation'
 import {
   closeTestAgentSessionDatabase,
@@ -97,7 +101,7 @@ function chat() {
   return {
     rows,
     edit: () => files.set(MEMORY, `${OLD}${ADDED}\n`),
-    editSoul: () => files.set(join(FOLDER, 'SOUL.md'), 'Be loud.'),
+    editSoul: (soul = 'Be loud.') => files.set(join(FOLDER, 'SOUL.md'), soul),
     compacted: () => turnContext.compacted?.('s1'),
     /** What the agent is sent; `taken: false`, the send was refused before the agent took it. */
     send: async (
@@ -149,7 +153,7 @@ it('a refused send leaves the change for the next send', async () => {
 
 const codexParams = (
   runningVersion: string | null,
-  { outgoing }: Awaited<ReturnType<ReturnType<typeof chat>['send']>>
+  { outgoing }: { outgoing: AgentJournalMessageItem }
 ) =>
   codexTurnParams(
     {
@@ -194,6 +198,56 @@ it.each(['0.174.0', null])('Codex %s is told a changed SOUL.md in the message', 
   const { additionalContext, input } = codexParams(version, await bot.send(words('Hello')))
   expect(additionalContext).toBeUndefined()
   expect(JSON.stringify(input)).toContain('Be loud.')
+})
+
+// Otherwise the replaced instructions, still above the message, win over it.
+it('points Codex to the message for a SOUL.md too long to go above it', async () => {
+  const bot = chat()
+  bot.editSoul(`Be loud.\n${'x'.repeat(40_000)}`)
+  const { additionalContext, input } = codexParams('0.175.0', await bot.send(words('Hello')))
+  expect(JSON.stringify(input)).toContain('Be loud.')
+  expect(additionalContext?.orca_soul.kind).toBe('application')
+  expect(additionalContext?.orca_soul.value).toContain('the newest one is in the message')
+})
+
+// A copy loses its quoted spans, and Antigravity then runs a command that someone only quoted.
+it.each([
+  ['claude', claudeDispatchMessageContent, [{ type: 'text', text: 'See:\nthem: /plan now' }]],
+  [
+    'codex',
+    async (outgoing: AgentJournalMessageItem) => codexParams('0.175.0', { outgoing }),
+    {
+      input: [
+        { type: 'text', text: 'See:' },
+        { type: 'text', text: 'them: /plan now' }
+      ]
+    }
+  ],
+  [
+    'antigravity',
+    (outgoing: AgentJournalMessageItem) =>
+      acpDispatchPrompt(outgoing, {
+        spec: ANTIGRAVITY_LAUNCH_SPEC,
+        connection: { initialize: async () => ({ protocolVersion: 1, agentCapabilities: {} }) },
+        cwd: '/'
+      }),
+    [
+      { type: 'text', text: 'See:\n' },
+      { type: 'text', text: 'them: /\u200bplan now' }
+    ]
+  ]
+])('hands %s the message itself when nothing rides along', async (_agent, build, prompt) => {
+  const body: AgentJournalMessageItem = {
+    ...words('See:'),
+    blocks: [
+      { type: 'text', text: 'See:' },
+      { type: 'text', text: 'them: /plan now' }
+    ],
+    quoted: [[5, 20]]
+  }
+  const dispatched = dispatchedBody(body, (await chat().send(body)).outgoing)
+  expect(dispatched.body).toBe(body)
+  expect(await build(dispatched.body)).toEqual(prompt)
 })
 
 afterEach(() => vi.useRealTimers())

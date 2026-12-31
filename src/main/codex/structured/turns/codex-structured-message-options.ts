@@ -168,6 +168,8 @@ export async function prepareCodexMessageDispatch(
 
 // Codex 0.175.0 keeps such a value whole up to 10,000 tokens of 4 bytes, and cuts a longer one.
 const STANDING = { minVersion: '0.175.0', maxBytes: 39_900 } as const
+const STANDING_IN_MESSAGE =
+  '[Your SOUL.md was updated. It is too long for this note, so the newest one is in the message sent with it. It replaces all your earlier standing instructions.]'
 
 /** Codex ranks a message below its opening instructions, so changed ones sent there are ignored. As
  *  application context they count, replace the last ones, and outlive a compaction. */
@@ -177,18 +179,14 @@ export function codexTurnParams(
   mcpAppContext?: string
 ) {
   const version = host.launchedCli?.runningVersion
-  if (
-    !standing ||
-    !version ||
-    !hasReachedAppVersion(version, STANDING.minVersion) ||
-    Buffer.byteLength(standing.text) > STANDING.maxBytes
-  ) {
+  if (!standing || !version || !hasReachedAppVersion(version, STANDING.minVersion)) {
     return { input: turnInputFor(host, body, mcpAppContext) }
   }
+  const fits = Buffer.byteLength(standing.text) <= STANDING.maxBytes
   // Codex skips a repeat, but a compaction may have put older opening instructions after the last one.
-  const value = `${standing.text}\n\n[Sent ${new Date().toISOString()}]`
+  const value = `${fits ? standing.text : STANDING_IN_MESSAGE}\n\n[Sent ${new Date().toISOString()}]`
   return {
-    input: turnInputFor(host, { ...body, blocks: standing.blocks }, mcpAppContext),
+    input: turnInputFor(host, fits ? { ...body, blocks: standing.blocks } : body, mcpAppContext),
     additionalContext: { orca_soul: { value, kind: 'application' } }
   }
 }
