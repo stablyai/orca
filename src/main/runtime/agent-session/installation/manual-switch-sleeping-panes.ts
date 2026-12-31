@@ -1,4 +1,4 @@
-import { transcriptOwner } from '../../../ipc/pty/spawn/claude-kept-resume'
+import { transcriptOwner } from '../../terminal/launch/claude-kept-pane'
 import { getClaudeProfileRouter } from '../../../claude-accounts/profiles/routing/claude-profile-installed-router'
 import type { Pick } from './manual-switch-selection'
 import { recordTerminalPaneAccount } from '../../../pty/pane/terminal-pane-account-registry'
