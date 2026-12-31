@@ -199,3 +199,31 @@ it('says so when the terminal rewound to a new first turn and the read stops bef
     'assistant:answer 2'
   ])
 })
+
+it('keeps the newest turns when thousands of progress rows sit between and after them', async () => {
+  const session = await chat()
+  const first = turn(0, 'root')
+  await session.append(first.lines)
+  await session.reopen('root')
+  await session.append(turn(1, first.leaf, 17 * MiB).lines)
+  await session.append(turn(2, 'd-1').lines)
+  const progress = (prefix: string, parentOf: (index: number) => string) =>
+    Array.from({ length: 9_000 }, (_, index) =>
+      line({ type: 'progress', uuid: `${prefix}-${index}`, parentUuid: parentOf(index) })
+    ).join('')
+  // Older Claude versions link progress rows into the chain; newer ones leave them beside it.
+  await session.append(progress('linked', (index) => (index ? `linked-${index - 1}` : 'd-2')))
+  await session.append(turn(3, 'linked-8999').lines)
+  await session.append(progress('loose', () => 'd-3'))
+
+  expect(await session.reopen(first.leaf)).toEqual({ covered: true, leaf: 'd-3' })
+  expect(await session.texts()).toEqual([
+    'user:ask 0',
+    'assistant:answer 0',
+    '(continued-outside)',
+    'user:ask 2',
+    'assistant:answer 2',
+    'user:ask 3',
+    'assistant:answer 3'
+  ])
+})

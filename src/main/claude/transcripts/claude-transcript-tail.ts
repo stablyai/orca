@@ -11,7 +11,7 @@ let detachedReads = 0
 const CHUNK_BYTES = 64 * 1024
 /** One read's budget; an outside stretch larger than this is not caught up. */
 export const CLAUDE_TRANSCRIPT_TAIL_MAX_BYTES = 16 * 1024 * 1024
-/** Linking a cut tail's rows is synchronous, so a budget full of tiny rows must not stall main. */
+/** A cut tail's chain is planned synchronously, so a budget full of tiny rows must not stall main. */
 const NEWEST_CHAIN_MAX_ROWS = 8_192
 
 export type ClaudeTranscriptTail = {
@@ -123,14 +123,10 @@ export async function readClaudeTranscriptTail(input: {
     }
     const newestChain = (): ClaudeTranscriptTail => {
       const through = seen.through ? parentOf(seen.through) : ''
-      const leaf = input.throughMessage === undefined ? input.leafUuid : through
-      const tail = mainChain(newestFirst.slice(0, NEWEST_CHAIN_MAX_ROWS).toReversed(), leaf)
-      const oldest = tail.rows[0]
-      if (oldest && !tail.rewound) {
-        return tail
-      }
-      // Past the budget a chain that names an unread parent was cut; one that ends at a root was rewound.
-      return { rows: tail.rows, rewound: !!oldest && parentOf(oldest) === '', partial: true }
+      return newestMainChain(
+        newestFirst,
+        input.throughMessage === undefined ? input.leafUuid : through
+      )
     }
     // Retain split-line chunks newest first while reading backward.
     let pieces: Buffer[] = []
@@ -288,4 +284,38 @@ export function mainChain(rows: Record<string, unknown>[], leafUuid: string): Cl
     row = next
   }
   return { rows: chain.toReversed(), rewound }
+}
+
+/** `mainChain` for a cut read: one pass, as Claude writes a parent before its children. */
+function newestMainChain(
+  newestFirst: readonly Record<string, unknown>[],
+  leafUuid: string
+): ClaudeTranscriptTail {
+  const chain: Record<string, unknown>[] = []
+  const tail = (end: { rewound: boolean; partial?: true }) => ({ rows: chain.toReversed(), ...end })
+  let parent: string | null = null
+  for (const row of newestFirst) {
+    const linked =
+      parent === null
+        ? isClaudeConversationEntry(row)
+        : row.uuid === parent && row.isSidechain !== true && row.parent_tool_use_id == null
+    if (!linked) {
+      continue
+    }
+    // Older Claude versions link progress rows into the chain; they carry no conversation.
+    if (row.type !== 'progress') {
+      chain.push(row)
+    }
+    parent = parentOf(row)
+    if (parent === '') {
+      return tail({ rewound: true, partial: true })
+    }
+    if (parent === leafUuid) {
+      return tail({ rewound: false })
+    }
+    if (chain.length === NEWEST_CHAIN_MAX_ROWS) {
+      break
+    }
+  }
+  return tail({ rewound: false, partial: true })
 }

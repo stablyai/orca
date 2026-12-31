@@ -18,15 +18,16 @@ export function newestClaudeTranscriptWindow(
   const keys = new Set<string>()
   let start = rows.length
   while (start > 0) {
+    const held = keys.size
     for (const key of claudeTranscriptItemKeys(rows[start - 1], providerSessionId)) {
       keys.add(key)
     }
-    if (keys.size > CLAUDE_TRANSCRIPT_WINDOW_MAX_KEYS) {
+    // The newest row with items stays even alone past the cap, so none is skipped unseen.
+    if (held > 0 && keys.size > CLAUDE_TRANSCRIPT_WINDOW_MAX_KEYS) {
       break
     }
     start -= 1
   }
-  start = Math.min(start, rows.length - 1)
   // A turn too large for the window alone is shown from where the window starts.
   const prompt = rows.findIndex((row, index) => index >= start && isClaudeTranscriptRootPrompt(row))
   return rows.slice(prompt === -1 ? start : prompt)
