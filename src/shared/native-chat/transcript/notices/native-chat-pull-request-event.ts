@@ -87,24 +87,33 @@ export function isPullRequestEventMessage(message: NativeChatMessage): boolean {
   )
 }
 
-/** Rows and their turn keys without CI lines, index-aligned as the transcript slots expect. */
-export function withoutPullRequestEventRows(rows: {
-  messages: readonly NativeChatMessage[]
-  turnKeys: readonly (string | undefined)[]
-}): { messages: readonly NativeChatMessage[]; turnKeys: readonly (string | undefined)[] } {
-  const patched = withoutPullRequestEventRevision(rows)
+/** What a client leaves out of its transcript; a new `ids` set filters the whole list again. */
+export type NativeChatLeftOutRows = { ciResultLines: boolean; ids?: ReadonlySet<string> }
+
+const leavesOut = (message: NativeChatMessage, { ciResultLines, ids }: NativeChatLeftOutRows) =>
+  ids?.has(message.id) === true || (ciResultLines && isPullRequestEventMessage(message))
+
+/** Rows and their turn keys without the left-out ones, index-aligned as the transcript slots expect. */
+export function withoutLeftOutRows(
+  rows: {
+    messages: readonly NativeChatMessage[]
+    turnKeys: readonly (string | undefined)[]
+  },
+  out: NativeChatLeftOutRows
+): { messages: readonly NativeChatMessage[]; turnKeys: readonly (string | undefined)[] } {
+  const patched = withoutLeftOutRevision(rows, out)
   if (patched) {
     return patched
   }
-  if (!rows.messages.some(isPullRequestEventMessage)) {
-    filteredRows.set(rows.messages, { turnKeys: rows.turnKeys, filtered: rows, kept: null })
+  if (!rows.messages.some((message) => leavesOut(message, out))) {
+    filteredRows.set(rows.messages, { out, turnKeys: rows.turnKeys, filtered: rows, kept: null })
     return rows
   }
   const messages: NativeChatMessage[] = []
   const turnKeys: (string | undefined)[] = []
   const kept: number[] = []
   rows.messages.forEach((message, index) => {
-    if (isPullRequestEventMessage(message)) {
+    if (leavesOut(message, out)) {
       kept.push(-1)
     } else {
       kept.push(messages.length)
@@ -113,34 +122,44 @@ export function withoutPullRequestEventRows(rows: {
     }
   })
   const filtered = { messages, turnKeys }
-  filteredRows.set(rows.messages, { turnKeys: rows.turnKeys, filtered, kept })
+  filteredRows.set(rows.messages, { out, turnKeys: rows.turnKeys, filtered, kept })
   return filtered
 }
 
-// Per filtered list: the turn keys it was filtered with, what it gave, and each row's place in it.
+// Per filtered list: what it left out, the turn keys it was filtered with, what it gave, and each row's place in it.
 const filteredRows = new WeakMap<
   readonly NativeChatMessage[],
   {
+    out: NativeChatLeftOutRows
     turnKeys: readonly (string | undefined)[]
     filtered: { messages: readonly NativeChatMessage[]; turnKeys: readonly (string | undefined)[] }
-    /** Each row's index in the filtered rows, or -1 for a dropped CI line; null when none dropped. */
+    /** Each row's index in the filtered rows, or -1 for a dropped one; null when none dropped. */
     kept: readonly number[] | null
   }
 >()
 
 /** A list revised in place from one already filtered, with the same turns, is filtered by
  *  replacing only its revised rows, so a streaming reply costs no pass over history. */
-function withoutPullRequestEventRevision(rows: {
-  messages: readonly NativeChatMessage[]
-  turnKeys: readonly (string | undefined)[]
-}): { messages: readonly NativeChatMessage[]; turnKeys: readonly (string | undefined)[] } | null {
+function withoutLeftOutRevision(
+  rows: {
+    messages: readonly NativeChatMessage[]
+    turnKeys: readonly (string | undefined)[]
+  },
+  out: NativeChatLeftOutRows
+): { messages: readonly NativeChatMessage[]; turnKeys: readonly (string | undefined)[] } | null {
   const revision = revisedInPlace(rows.messages)
   const prior = revision && filteredRows.get(revision.from)
-  if (!revision || !prior || prior.turnKeys !== rows.turnKeys) {
+  if (
+    !revision ||
+    !prior ||
+    prior.turnKeys !== rows.turnKeys ||
+    prior.out.ciResultLines !== out.ciResultLines ||
+    prior.out.ids !== out.ids
+  ) {
     return null
   }
   if (prior.kept === null) {
-    if (revision.at.some((index) => isPullRequestEventMessage(rows.messages[index]!))) {
+    if (revision.at.some((index) => leavesOut(rows.messages[index]!, out))) {
       return null
     }
     filteredRows.set(rows.messages, prior)
@@ -151,7 +170,7 @@ function withoutPullRequestEventRevision(rows: {
   for (const index of revision.at) {
     const at = prior.kept[index]!
     const message = rows.messages[index]!
-    if (isPullRequestEventMessage(message) !== (at === -1)) {
+    if (leavesOut(message, out) !== (at === -1)) {
       return null
     }
     if (at !== -1) {
@@ -161,7 +180,7 @@ function withoutPullRequestEventRevision(rows: {
   }
   noteRevisedInPlace(messages, prior.filtered.messages, positions)
   const filtered = { messages, turnKeys: prior.filtered.turnKeys }
-  filteredRows.set(rows.messages, { turnKeys: rows.turnKeys, filtered, kept: prior.kept })
+  filteredRows.set(rows.messages, { out, turnKeys: rows.turnKeys, filtered, kept: prior.kept })
   return filtered
 }
 

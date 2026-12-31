@@ -31,13 +31,7 @@ import type { MobileNativeChatNoticeView } from './mobile-native-chat-notice-con
 
 function modelCliTooOldText(words: ReturnType<typeof modelCliTooOldWords>, t: Translate): string {
   switch (words.copy) {
-    case 'requiresVersion':
-      return t(
-        'chat.notice.modelRequiresCliVersion',
-        '{{model}} requires {{cli}} {{minVersion}} or later.',
-        words.values
-      )
-    case 'requiresNewer':
+    case 'needsUpdate':
       return t(
         'chat.notice.modelRequiresNewerCli',
         '{{model}} requires a newer {{cli}}.',
@@ -49,6 +43,14 @@ function modelCliTooOldText(words: ReturnType<typeof modelCliTooOldWords>, t: Tr
       return t(
         'chat.notice.cliUpdatedNewChat',
         '{{cli}} updated. Start a new chat to use the new version.',
+        words.values
+      )
+    case 'updatedOnly':
+      return t('chat.notice.cliUpdated', '{{cli}} updated.', words.values)
+    case 'updatedSendMessage':
+      return t(
+        'chat.notice.cliUpdatedSendMessage',
+        '{{cli}} updated. Send a message to continue.',
         words.values
       )
   }

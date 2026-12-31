@@ -442,7 +442,7 @@ it('tells only people with their own Codex to update, and only when the version 
     {
       kind: 'status',
       tone: 'error',
-      text: 'GPT-6.3 Astra requires a newer Codex CLI.',
+      text: 'GPT-6.3 Astra needs a Codex update.',
       failure: {
         kind: 'modelUnavailable',
         cliTooOld: { model: 'GPT-6.3 Astra', agent: 'codex', cliVersion: '0.170.0' }

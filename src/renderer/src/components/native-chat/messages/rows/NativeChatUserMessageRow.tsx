@@ -1,4 +1,6 @@
 import { useContext } from 'react'
+import { NativeChatModelCliTooOldCard } from '../notices/NativeChatHostStatusLine'
+import { useNativeChatHostSetupView } from '../../host-access/native-chat-host-setup'
 import { NativeChatSetupButton } from '../../host-access/NativeChatSetupButton'
 import { NativeChatTranscriptSignInNotice } from '../../host-access/NativeChatSignInRow'
 import { NativeChatUserBubble } from './NativeChatUserBubble'
@@ -152,6 +154,8 @@ export function NativeChatUserMessageRow({
   // Only the transcript's own message keeps its id: a pending send or launch prompt loses it on
   // settling, with or without a delivery notice, and so does a sending or not-sent row.
   const replyable = deliveryNotice === undefined && !temporary
+  const refusal = useNativeChatHostSetupView()?.refusedModels?.waiting
+  const tooOld = refusal?.rowId === message.id ? refusal.tooOld : null
   const slackPost = useNativeChatSlackMirrorPost(message.id)
   const typist = useOtherPersonTypist(message.typist)
   // A bot request's answer shows on its card, not as a mailbox pointer.
@@ -287,7 +291,11 @@ export function NativeChatUserMessageRow({
         />
       ) : null}
       {from ? null : <NativeChatSlackMirrorPostLine itemId={message.id} post={slackPost} />}
-      {deliveryNotice?.text !== undefined && deliveryNotice.signIn ? (
+      {tooOld ? (
+        <div className="mt-4 w-full">
+          <NativeChatModelCliTooOldCard tooOld={tooOld} rowId={message.id} />
+        </div>
+      ) : deliveryNotice?.text !== undefined && deliveryNotice.signIn ? (
         <NativeChatTranscriptSignInNotice
           agentName={deliveryNotice.signIn.agentName}
           account={deliveryNotice.signIn.account}

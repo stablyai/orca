@@ -234,7 +234,7 @@ it("never tells people to update Orca's own Claude, or for a refusal that is not
     {
       kind: 'status',
       tone: 'error',
-      text: 'Opus 5.5 requires Claude Code 2.1.280 or later.',
+      text: 'Opus 5.5 needs a Claude update.',
       failure
     }
   ])

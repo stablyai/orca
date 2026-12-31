@@ -23562,6 +23562,8 @@
         "stopDetailContinued": "Se pidió al agente que continuara.",
         "orcaStopCanContinue": "Puedes continuar en esta conversación.",
         "orcaStopUnnamedServer": "el servidor remoto",
+        "cliUpdated": "{{cli}} se actualizó.",
+        "cliUpdatedSendMessage": "{{cli}} se actualizó. Envía un mensaje para continuar.",
         "updateContinued": "Se pidió al agente que continuara.",
         "updateContinueRefused": "Este chat no pudo continuar. Envía un mensaje para continuarlo.",
         "updateContinueUnconfirmed": "Se pidió a este agente que continuara tras la actualización, pero no hay confirmación de que lo hiciera. Revisa su última respuesta antes de enviar otro mensaje.",
@@ -23608,10 +23610,10 @@
         "permissionNextMessage": "{{mode}} se aplica a partir de tu próximo mensaje. Detén esta respuesta para aplicarlo ahora.",
         "permissionOwnNextMessage": "La configuración de {{agent}} se aplica a partir de tu próximo mensaje. Detén esta respuesta para aplicarla ahora.",
         "codexModelRerouted": "Codex cambió de modelo: {{from}} → {{to}}.",
-        "modelRequiresCliVersion": "{{model}} requiere {{cli}} {{minVersion}} o posterior.",
-        "modelRequiresNewerCli": "{{model}} requiere una versión más reciente de {{cli}}.",
-        "cliUpdatedSendAgain": "{{cli}} actualizada. Vuelve a enviar.",
-        "cliUpdatedNewChat": "{{cli}} actualizada. Inicia un chat nuevo para usar la nueva versión."
+        "modelNeedsUpdate": "{{model}} necesita una actualización de {{cli}}.",
+        "modelUpdateBlocked": "Orca no puede actualizarlo en {{host}}. Elige otro modelo para continuar.",
+        "cliUpdatedSendAgain": "{{cli}} se actualizó. Vuelve a enviar.",
+        "cliUpdatedNewChat": "{{cli}} se actualizó. Inicia un chat nuevo para usar la nueva versión."
       },
       "providerFrame": {
         "byteCount_one": "{{count}} byte",

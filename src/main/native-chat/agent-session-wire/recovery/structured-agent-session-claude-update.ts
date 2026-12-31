@@ -1,5 +1,6 @@
 import { track } from '../../../telemetry/client'
 import { AGENT_SESSION_UPDATE_NOTES } from '#shared/agent-session/lifecycle/stopping/agent-session-restart-continuation'
+import { agentSessionMessageSendsAgain } from '#shared/agent-session/failures/agent-session-refused-models'
 import { restartNoteWriter } from './structured-agent-session-continuation-verdict'
 import type { AgentJournalMessageItem } from '#shared/agent-session/journal/agent-session-journal-types'
 import type { AgentSessionJournal } from '../../agent-session-journal/store/journal-store'
@@ -96,7 +97,7 @@ export async function continueAfterClaudeUpdate(
     admitting()
     if (!turnItemId) {
       const body = card?.body ?? (await journal.reads.submissionBody(submission.clientMessageId))
-      if (!body || body.from || body.origin || body.command) {
+      if (!body || !agentSessionMessageSendsAgain(body)) {
         return null
       }
       // Admission takes the card in the same write, so a Send pressed on it cannot send it twice.

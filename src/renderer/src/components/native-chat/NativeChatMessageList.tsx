@@ -7,6 +7,7 @@ import { NativeChatNewRowsAnnouncement } from './viewport/new-rows/NativeChatNew
 import { useNativeChatNewRowsMarker } from './viewport/new-rows/native-chat-new-rows-marker'
 import { useNativeChatRowTypography } from './viewport/virtualization/use-native-chat-row-typography'
 import { useNativeChatShownRows } from './conversation/slots/use-native-chat-shown-rows'
+import { useNativeChatBeforeUpdateRequest } from './host-access/use-native-chat-refused-models'
 import { useCallback, useMemo, useRef } from 'react'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { nativeChatShowsTurnDiffSummary } from '#shared/native-chat/settings/native-chat-appearance-settings'
@@ -142,7 +143,9 @@ export function NativeChatMessageList({
     latestTurn,
     isWorking
   })
-  const { agentId: subagentId, messages, turnRows, working, rowsInOrder } = scope
+  const { agentId: subagentId, messages, turnRows, rowsInOrder } = scope
+  const beforeRequest = useNativeChatBeforeUpdateRequest(subagentId, stopRequested)
+  const working = scope.working && !beforeRequest
   useRereadWorkersOnNewRows(journalItems?.length ?? 0)
   // Pending reads cannot page, and failed ones only by hand; recovery remounts the sentinel to recheck its range.
   const showOlderHistory =

@@ -1,3 +1,4 @@
+import { agentJournalSubmissionKey } from '../../../agent-session/journal/agent-session-journal-item-key'
 import type {
   AgentJournalRenderItem,
   AgentJournalSubmission
@@ -83,5 +84,24 @@ export function nativeChatOpeningTurnKey(
 ): string | undefined {
   const opening = structuredAgentSessionOpeningSendIn(journal.items, journal.submissions)
   const index = opening === null ? -1 : messages.findIndex((message) => message.id === opening)
-  return index === -1 ? undefined : turnKeys[index]
+  if (index !== -1) {
+    return turnKeys[index]
+  }
+  // Orca's own request to go on draws no row, yet the older message above it is not the one opening.
+  const sent = journal.submissions.at(-1)
+  const own =
+    opening ??
+    (sent && sent.dispatchState !== 'rejected'
+      ? agentJournalSubmissionKey(sent.clientMessageId)
+      : null)
+  const at = own === null ? -1 : journal.items.findLastIndex((item) => item.itemId === own)
+  const body = journal.items[at]?.body
+  return own !== null &&
+    body?.kind === 'message' &&
+    body.origin === 'restart-continuation' &&
+    // Taken, but its turn not recorded yet.
+    (sent?.dispatchState === 'pending' ||
+      !journal.items.slice(at).some((item) => readAgentJournalTurn(item.body)))
+    ? own
+    : undefined
 }

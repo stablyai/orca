@@ -24153,6 +24153,8 @@
         "stopDetailContinued": "Il a été demandé à l’agent de poursuivre.",
         "orcaStopCanContinue": "Vous pouvez continuer dans cette conversation.",
         "orcaStopUnnamedServer": "le serveur distant",
+        "cliUpdated": "{{cli}} a été mis à jour.",
+        "cliUpdatedSendMessage": "{{cli}} a été mis à jour. Envoyez un message pour poursuivre.",
         "updateContinued": "Il a été demandé à l’agent de poursuivre.",
         "updateContinueRefused": "Ce chat n’a pas pu se poursuivre. Envoyez un message pour le poursuivre.",
         "updateContinueUnconfirmed": "Il a été demandé à cet agent de poursuivre après la mise à jour, mais rien ne confirme qu’il l’a fait. Vérifiez sa dernière réponse avant d’envoyer un autre message.",
@@ -24199,10 +24201,10 @@
         "permissionNextMessage": "{{mode}} s’appliquera à partir de votre prochain message. Arrêtez cette réponse pour l’appliquer maintenant.",
         "permissionOwnNextMessage": "Les paramètres de {{agent}} s’appliqueront à partir de votre prochain message. Arrêtez cette réponse pour les appliquer maintenant.",
         "codexModelRerouted": "Codex a changé de modèle : {{from}} → {{to}}.",
-        "modelRequiresCliVersion": "{{model}} nécessite {{cli}} {{minVersion}} ou une version ultérieure.",
-        "modelRequiresNewerCli": "{{model}} nécessite une version plus récente de {{cli}}.",
-        "cliUpdatedSendAgain": "{{cli}} mise à jour. Renvoyez.",
-        "cliUpdatedNewChat": "{{cli}} mise à jour. Démarrez une nouvelle discussion pour utiliser la nouvelle version."
+        "modelNeedsUpdate": "{{model}} nécessite une mise à jour de {{cli}}.",
+        "modelUpdateBlocked": "Orca ne peut pas le mettre à jour sur {{host}}. Choisissez un autre modèle pour continuer.",
+        "cliUpdatedSendAgain": "{{cli}} a été mis à jour. Renvoyez.",
+        "cliUpdatedNewChat": "{{cli}} a été mis à jour. Démarrez une nouvelle discussion pour utiliser la nouvelle version."
       },
       "providerFrame": {
         "byteCount_one": "{{count}} octet",
