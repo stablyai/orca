@@ -23,7 +23,10 @@ import {
 
 let rig: QueuedMessageTestRig
 
+const { platform } = process
+
 afterEach(async () => {
+  Object.defineProperty(process, 'platform', { value: platform })
   attached.clear()
   await rig.dispose()
 })
@@ -161,11 +164,17 @@ it('keeps an outgrown kept agent that starts work of its own as a send is about 
   expect(checks).toBeGreaterThanOrEqual(4)
 })
 
+/** A chat in a bot's home; a worker there is launched without the bot's opening text. */
+const openedAs = (role: 'bot' | 'worker') => ({
+  plan: async () => null,
+  launchedInstructions: () => (role === 'bot' ? { key: 'rules', rebuilt: false } : null)
+})
+
 /** A bot's chat at rest whose own Codex was kept from the last run of Orca, its output read. */
 async function keptBotRig(hostDeps: Partial<StructuredAgentSessionHostDeps> = {}) {
   rig = await createQueuedMessageTestRig({
     restartable: true,
-    hostDeps: { isBotHome: () => true, ...hostDeps }
+    hostDeps: { turnContext: openedAs('bot'), ...hostDeps }
   })
   const current = rig
   await current.settleAccepted(await current.workingSend(), 'one')
@@ -198,15 +207,18 @@ async function keptBotRig(hostDeps: Partial<StructuredAgentSessionHostDeps> = {}
 const row = (uuid: string) => ({ provider: 'orca' as const, clientMessageId: uuid })
 const scope = { turnScope: AGENT_JOURNAL_THREAD_SCOPE }
 
-it("replaces a bot's kept agent once, at the first message after a restart", async () => {
-  const { current, send } = await keptBotRig()
-  await current.settleAccepted(await send('first'), 'two')
-  expect(current.starts).toHaveBeenCalledTimes(2)
-  await send('second')
-  expect(current.dispatch).toHaveBeenCalledTimes(3)
-  expect(current.starts).toHaveBeenCalledTimes(2)
-  expect(current.closeSession).toHaveBeenCalledTimes(1)
-})
+it.skipIf(process.platform === 'win32')(
+  "replaces a bot's kept agent once, at the first message after a restart",
+  async () => {
+    const { current, send } = await keptBotRig()
+    await current.settleAccepted(await send('first'), 'two')
+    expect(current.starts).toHaveBeenCalledTimes(2)
+    await send('second')
+    expect(current.dispatch).toHaveBeenCalledTimes(3)
+    expect(current.starts).toHaveBeenCalledTimes(2)
+    expect(current.closeSession).toHaveBeenCalledTimes(1)
+  }
+)
 
 type Kept = Awaited<ReturnType<typeof keptBotRig>>
 const working =
@@ -300,7 +312,12 @@ it.each<[string, Partial<StructuredAgentSessionHostDeps>, ((kept: Kept) => void)
   ],
   ['a job its tools left running', { readDetachedJobs: async () => 'running' }],
   ['an unsaved chat', { ephemeralSession: () => true }],
-  ['a chat that is no bot', { isBotHome: () => false }]
+  ["a worker in the bot's home", { turnContext: openedAs('worker') }],
+  [
+    'Windows, where a left job goes unseen',
+    {},
+    () => void Object.defineProperty(process, 'platform', { value: 'win32' })
+  ]
 ])("keeps a bot's agent over a restart with %s", async (_name, hostDeps, arrange) => {
   const kept = await keptBotRig(hostDeps)
   arrange?.(kept)

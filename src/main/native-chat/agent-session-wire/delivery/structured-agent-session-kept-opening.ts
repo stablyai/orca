@@ -16,8 +16,11 @@ export function launchToolsOrKeptOpening(
   const mayBeOld = (id: string): boolean => {
     const record = store.getRecord(id)
     return (
+      // Jobs left running can't be told on Windows.
+      process.platform !== 'win32' &&
       (record?.provider === 'claude' || record?.provider === 'codex') &&
-      deps.isBotHome?.(record.location.workspaceId) === true &&
+      // A worker in a bot's home was never given the bot's opening text.
+      !!deps.turnContext?.launchedInstructions?.(id) &&
       deps.ephemeralSession?.(id) !== true &&
       pooledProviderRelayChat(id) === undefined &&
       providerRelayReattached(id)
