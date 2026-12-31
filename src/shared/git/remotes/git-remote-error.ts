@@ -143,6 +143,10 @@ function boundDiagnosticLine(diagnostic: string): string {
     : line
 }
 
+// Git's rebase stop lines (merge and apply backends); rebase=merges can print one without `error:`.
+export const REBASE_STOP_LINE_PATTERN =
+  /^(?:error: )?(?:could not apply|Failed to merge in the changes).*/im
+
 // Why: Git prints merge conflicts on stdout, which error.message (stderr) never carries.
 function extractPullConflict(error: Error, stderr: string): string | null {
   const stdout = 'stdout' in error && typeof error.stdout === 'string' ? error.stdout : ''
@@ -151,8 +155,9 @@ function extractPullConflict(error: Error, stderr: string): string | null {
     return null
   }
   const line = boundDiagnosticLine(stripCredentialsFromMessage(stripAnsiEscapeSequences(conflict)))
-  // Why: a rebase's stop line ("could not apply") keeps the renderer from advising a merge commit.
-  const stopLine = findDiagnosticLine(stderrTail(stderr))
+  // Why: a merge driver's own error can precede the stop line that marks a rebase.
+  const tail = stderrTail(stderr)
+  const stopLine = REBASE_STOP_LINE_PATTERN.exec(tail)?.[0] ?? findDiagnosticLine(tail)
   return stopLine ? `${line}\n${boundDiagnosticLine(stopLine)}` : line
 }
 
