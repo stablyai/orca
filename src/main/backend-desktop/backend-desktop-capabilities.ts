@@ -162,19 +162,23 @@ export function createBackendDesktopCapabilities(
       return getBrowserExtensionInstallStore().list().length > 0
     }
     if (method === DESKTOP_SECRETS_STATUS_METHOD) {
-      const status = await secretsHost.status()
-      return onRuntimeControl && sessionSecrets.size
-        ? { ...status, sessionKeys: sessionSecrets.keys() }
-        : status
+      return secretsHost.status()
     }
     if (method === DESKTOP_SECRETS_MEMORY_METHOD && onRuntimeControl) {
       const request = DesktopSecretsMemoryParamsSchema.parse(params)
       switch (request.op) {
         case 'read':
           return sessionSecrets.get(request.key) ?? null
-        case 'write':
+        case 'publish': {
+          const evicted =
+            sessionSecrets.size === MAX_MEMORY_CLOUD_SESSIONS && !sessionSecrets.has(request.key)
+              ? sessionSecrets.keys()[0]
+              : null
           sessionSecrets.set(request.key, request.value)
-          return null
+          return evicted
+        }
+        // The old value must not survive an interrupted replacement, even for the same account.
+        case 'prepare':
         case 'delete':
           sessionSecrets.delete(request.key)
           return null

@@ -156,7 +156,11 @@ async function installExchangedSession(
     }
     const previous = attributed(replaced, previousCloud)
     const undo = key ? captureSessionBeforeSignIn(profileId, userDataPath) : undefined
+    let publish: (() => Promise<void>) | undefined
     signInCloudSession(profileId, userDataPath, exchange, {
+      defer: (commit) => {
+        publish = commit
+      },
       requireSealed: guards.requireSealedStorage
     })
     const save = key && pendingSessionSave(key)
@@ -208,6 +212,10 @@ async function installExchangedSession(
     }
     committed = true
     markCloudConnectAttemptLinked(attempt)
+    // Only a linked account may outlive this core. Losing the final reply cannot undo the link.
+    if (publish) {
+      await publish()
+    }
     if (replaced.status === 'found' && replaced.session.refreshToken !== exchange.refreshToken) {
       revokeInBackground(
         config,

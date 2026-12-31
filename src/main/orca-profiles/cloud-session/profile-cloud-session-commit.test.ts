@@ -217,7 +217,9 @@ describe('commitExchangedCloudSession', () => {
     expect(await revokedTokens()).toEqual(['a-token'])
   })
 
-  it('keeps the previous account if a memory-only replacement loses the desktop', async () => {
+  it('does not restore a temporary session when sign-out never reached the desktop', async () => {
+    clearOrcaCloudSession(profileId, userDataPath)
+    let retained: string | null = null
     setSecretStore({
       ...getSecretStore(),
       isEncryptionAvailable: () => false,
@@ -225,16 +227,17 @@ describe('commitExchangedCloudSession', () => {
         throw new Error('no keyring')
       },
       sessionMemory: {
-        read: () => undefined,
-        write: async () => {
-          throw new Error('disconnected')
+        read: async () => retained,
+        write: async (_, value) => {
+          retained = value
+          return async () => null
         },
         delete: () => {}
       }
     })
-    expect((await commit(exchangeFor('user-b', 'b-token'))).status).toBe('refused')
-    expect(linkedUserId()).toBe('user-a')
-    expect(storedRefreshToken()).toBe('a-token')
+    expect((await commit(exchangeFor('user-b', 'b-token'))).status).toBe('committed')
+    await signOutCurrentOrcaProfile(userDataPath)
+    expect((await loadDesktopSession(profileId, userDataPath))?.status).toBe('missing')
   })
 
   it('retains the rotation across a lost sealing reply without writing plaintext', async () => {

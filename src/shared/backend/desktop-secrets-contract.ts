@@ -22,8 +22,7 @@ export const DesktopSecretsStatusSchema = lazyZodSchema(() =>
       electronSyncAvailable: z.boolean(),
       protectionGap: z.string().nullable(),
       sealing: SecretSealingSchema,
-      mockKeychain: z.boolean(),
-      sessionKeys: z.array(z.string()).optional()
+      mockKeychain: z.boolean()
     })
     .strip()
 )
@@ -32,7 +31,8 @@ export type DesktopSecretsStatus = z.infer<typeof DesktopSecretsStatusSchema>
 export const DesktopSecretsMemoryParamsSchema = lazyZodSchema(() =>
   z.discriminatedUnion('op', [
     z.object({ op: z.literal('read'), key: z.string().min(1) }),
-    z.object({ op: z.literal('write'), key: z.string().min(1), value: z.string().min(1) }),
+    z.object({ op: z.literal('publish'), key: z.string().min(1), value: z.string().min(1) }),
+    z.object({ op: z.literal('prepare'), key: z.string().min(1) }),
     z.object({ op: z.literal('delete'), key: z.string().min(1) })
   ])
 )

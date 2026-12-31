@@ -1,6 +1,6 @@
 import { writeSecureFileAsync } from '#shared/secure-storage/secure-file-async-write'
 import { existsSync, readFileSync, rmSync } from 'node:fs'
-import { readFile } from 'node:fs/promises'
+import { readFile, stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import { englishTranslate } from '#shared/i18n/english-translate'
 import { getRuntimeDesktopSurface } from '../../runtime/construction/runtime-desktop-surface'
@@ -16,7 +16,8 @@ import {
   type OrcaCloudOrgSummary,
   type OrcaCloudSessionPersistence
 } from '#shared/orca-profiles/orca-profiles'
-import { getOrcaProfileDirectory } from '../profile-storage-paths'
+import { normalizeProfileIndex } from '../profile-index-schema'
+import { getOrcaProfileDirectory, getOrcaProfileIndexPath } from '../profile-storage-paths'
 import { allowsPlaintextOrcaCloudSession } from '../cloud-auth/profile-cloud-auth-config'
 import {
   decodeStoredOrcaCloudSession,
@@ -74,10 +75,11 @@ export function getOrcaCloudSessionPath(profileId: string, userDataPath: string)
   return join(getOrcaProfileDirectory(profileId, userDataPath), 'account-session.json.enc')
 }
 
+type DeferPublication = (publish: () => Promise<void>) => void
 // Disk may hold spent tokens: retry unsaved rotations on reads/quit until saved or superseded.
 const unsavedRotations = new Map<
   string,
-  { session: OrcaCloudSession; retry: () => void; memoryOnly?: boolean }
+  { session: OrcaCloudSession; retry: () => void; memoryOnly?: boolean; defer?: DeferPublication }
 >()
 const saves = new Map<string, Promise<void>>()
 const loads = new Map<string, Promise<OrcaCloudSessionReadResult | undefined>>()
@@ -111,7 +113,34 @@ async function savePendingSessions(key: string, path: string): Promise<void> {
           if (!secrets.sessionMemory) {
             return
           }
-          await secrets.sessionMemory.write(key, JSON.stringify(session))
+          const file = await sessionFileVersion(path)
+          if (!current()) {
+            continue
+          }
+          const publish = await secrets.sessionMemory.write(key, JSON.stringify({ session, file }))
+          const commit = async () => {
+            const evicted = await publish()
+            if (evicted && memorySessions.get(evicted)?.persistence === 'memory-only') {
+              memorySessions.delete(evicted)
+            }
+          }
+          if (!current()) {
+            continue
+          }
+          if (pending.defer) {
+            pending.defer(async () => {
+              try {
+                await commit()
+              } catch {
+                // The profile is linked. Retry on the next read or flush unless already superseded.
+                if (currentDesktopSession(key) === session) {
+                  unsavedRotations.set(key, { session, retry: pending.retry, memoryOnly: true })
+                }
+              }
+            })
+          } else {
+            await commit()
+          }
           if (current()) {
             unsavedRotations.delete(key)
             rememberMemorySession(key, { status: 'found', session, persistence: 'memory-only' })
@@ -193,7 +222,8 @@ function writeOrcaCloudSession(
   profileId: string,
   userDataPath: string,
   session: OrcaCloudSession,
-  requireSealed = false
+  requireSealed = false,
+  defer?: DeferPublication
 ): OrcaCloudSessionPersistence {
   const cacheKey = orcaCloudSessionKey(profileId, userDataPath)
   const secrets = getSecretStore()
@@ -216,7 +246,7 @@ function writeOrcaCloudSession(
           )
         }
       }
-      unsavedRotations.set(cacheKey, { session, retry, memoryOnly })
+      unsavedRotations.set(cacheKey, { session, retry, memoryOnly, defer })
       retry()
       return memoryOnly ? 'memory-only' : 'encrypted'
     }
@@ -251,7 +281,7 @@ export function saveOrcaCloudSession(
   profileId: string,
   userDataPath: string,
   session: OrcaCloudSession,
-  options: { spentOnFailure?: boolean; requireSealed?: boolean } = {}
+  options: { spentOnFailure?: boolean; requireSealed?: boolean; defer?: DeferPublication } = {}
 ): OrcaCloudSessionPersistence {
   const key = orcaCloudSessionKey(profileId, userDataPath)
   try {
@@ -259,7 +289,8 @@ export function saveOrcaCloudSession(
       profileId,
       userDataPath,
       session,
-      options.requireSealed
+      options.requireSealed,
+      options.defer
     )
     if (!saves.has(key)) {
       unsavedRotations.delete(key)
@@ -374,9 +405,13 @@ export function loadDesktopSession(
   if (loading) {
     return loading
   }
-  const memory = getSecretStore().sessionMemory?.read(key)
+  const memory = getSecretStore().sessionMemory
   const source = memory
-    ? readMemorySession(memory)
+    ? readMemorySession(memory.read(key), profileId, userDataPath, () => {
+        if (loads.get(key) === load) {
+          memory.delete(key)
+        }
+      })
     : readStoredTeamPolicySession(profileId, userDataPath)
   const load = source.then((result) => {
     if (loads.get(key) !== load) {
@@ -393,18 +428,55 @@ export function loadDesktopSession(
   return load
 }
 
+// A successful encrypted rename supersedes memory even if its cleanup never reached the desktop.
+async function sessionFileVersion(path: string): Promise<string | null> {
+  try {
+    const file = await stat(path, { bigint: true })
+    return `${file.ino}:${file.mtimeNs}:${file.ctimeNs}`
+  } catch (error) {
+    if (error instanceof Error && 'code' in error && error.code === 'ENOENT') {
+      return null
+    }
+    throw error
+  }
+}
+
 async function readMemorySession(
-  read: Promise<string | null>
+  read: Promise<string | null>,
+  profileId: string,
+  userDataPath: string,
+  discard: () => void
 ): Promise<OrcaCloudSessionReadResult> {
   try {
     const value = await read
     if (value === null) {
+      return await readStoredTeamPolicySession(profileId, userDataPath)
+    }
+    const { session, file }: { session: unknown; file: unknown } = JSON.parse(value)
+    if (!isOrcaCloudSession(session)) {
+      return unreadableSession()
+    }
+    if (file !== (await sessionFileVersion(getOrcaCloudSessionPath(profileId, userDataPath)))) {
+      discard()
+      return await readStoredTeamPolicySession(profileId, userDataPath)
+    }
+    const index = normalizeProfileIndex(
+      JSON.parse(await readFile(getOrcaProfileIndexPath(userDataPath), 'utf8'))
+    )
+    if (!index) {
+      return unreadableSession()
+    }
+    const cloud = index.profiles.find((p) => p.id === profileId)?.cloud
+    if (
+      !cloud ||
+      cloud.unexpectedSignoutEventId ||
+      session.identity?.userId !== cloud.userId ||
+      session.identity.cloudProfileId !== cloud.cloudProfileId
+    ) {
+      discard()
       return { status: 'missing', persistence: 'none' }
     }
-    const session: unknown = JSON.parse(value)
-    return isOrcaCloudSession(session)
-      ? { status: 'found', session, persistence: 'memory-only' }
-      : unreadableSession()
+    return { status: 'found', session, persistence: 'memory-only' }
   } catch {
     return unreadableSession()
   }
