@@ -1,4 +1,4 @@
-import React, { useCallback, useContext, useEffect, useState } from 'react'
+import React, { useCallback, useContext, useState } from 'react'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { AccountSwitchSection } from '../accounts/AccountSwitchList'
 import { AccountSwitchRowItem } from '../accounts/AccountSwitchRowItem'
@@ -45,26 +45,22 @@ export function ZcodePlansDetailsMenu({
   const owner = ownerUsage.owner
   const target = owner?.target
   const ownerKey = target?.kind === 'environment' ? target.environmentId : 'local'
-  const [lastPlans, setLastPlans] = useState<{ ownerKey: string; plans: ZcodePlanUsage[] } | null>(
-    null
-  )
+  const [pendingRoster, setPendingRoster] = useState<{
+    ownerKey: string
+    plans: ZcodePlanUsage[]
+  } | null>(null)
   const currentPlans = ownerUsage.rateLimits.zcodePlans
-  useEffect(() => {
-    if (!open || !target || (!currentPlans && zcode.status !== 'fetching')) {
-      setLastPlans(null)
-    } else if (currentPlans?.length) {
-      setLastPlans((previous) =>
-        previous?.ownerKey === ownerKey && previous.plans === currentPlans
-          ? previous
-          : { ownerKey, plans: currentPlans }
-      )
-    }
-  }, [open, target, ownerKey, currentPlans, zcode.status])
+  const captureRoster = useCallback(
+    (rosterPlans: ZcodePlanUsage[]) => {
+      setPendingRoster({ ownerKey, plans: rosterPlans })
+    },
+    [ownerKey]
+  )
 
   // Selecting a plan clears the roster until the host publishes the refreshed accounts.
   const pendingPlans =
-    owner && lastPlans?.ownerKey === ownerKey && zcode.status === 'fetching'
-      ? lastPlans.plans
+    owner && pendingRoster?.ownerKey === ownerKey && zcode.status === 'fetching'
+      ? pendingRoster.plans
       : undefined
   const plans =
     zcode.usageMetadata?.unverifiableOwner || zcode.usageMetadata?.ownerNotSetUp
@@ -126,6 +122,7 @@ export function ZcodePlansDetailsMenu({
           isRefreshing={isRefreshing || !currentPlans}
           pending={!currentPlans}
           onOpenSettings={openAccountSettings}
+          onSelectPlan={captureRoster}
         />
       )}
     </ProviderDetailsMenu>
@@ -137,13 +134,15 @@ function PlanAccounts({
   ownerUsage,
   isRefreshing,
   pending,
-  onOpenSettings
+  onOpenSettings,
+  onSelectPlan
 }: {
   plans: ZcodePlanUsage[]
   ownerUsage: OwnerUsageRateLimits
   isRefreshing: boolean
   pending: boolean
   onOpenSettings: () => void
+  onSelectPlan: (rosterPlans: ZcodePlanUsage[]) => void
 }): React.JSX.Element {
   const t = useTranslate()
   const { owner, remoteUnreachable } = ownerUsage
@@ -156,14 +155,14 @@ function PlanAccounts({
     credentials.access !== 'ready' ||
     !credentials.supportsMultiPlan ||
     credentials.credentialBusy
-  const targets = plans.map((plan, index) => ({ ...plan, active: index === 0 }))
+  const planRows = plans.map((plan, index) => ({ ...plan, active: index === 0 }))
   return (
     <AccountSwitchSection
       rosterKnown={plans.length > 0}
       onlyActiveAccount={plans.length === 1}
       onOpenSettings={onOpenSettings}
     >
-      {targets.map(({ planId, label, site, active, rateLimits }) => (
+      {planRows.map(({ planId, label, site, active, rateLimits }) => (
         <AccountSwitchRowItem
           key={planId}
           label={
@@ -174,6 +173,7 @@ function PlanAccounts({
           disabled={disabled || active}
           onSelect={(event) => {
             event.preventDefault()
+            onSelectPlan(plans)
             void credentials.selectPlan(planId)
           }}
         >
