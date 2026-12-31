@@ -201,7 +201,7 @@ export class ImageAddon implements ITerminalAddon, IImageApi {
 
     // Kitty graphics handler
     if (this._opts.kittySupport) {
-      const kittyStorage = new KittyImageStorage(this._storage!, this._renderer!);
+      const kittyStorage = new KittyImageStorage(this._storage!, this._renderer!, terminal);
       const kittyHandler = new KittyGraphicsHandler(this._opts, this._renderer!, kittyStorage, terminal);
       this._handlers.set('kitty', kittyHandler);
       const scrollMask = new MicrotaskTimer();

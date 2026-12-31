@@ -16,7 +16,7 @@ type NamedPlaceholderImages = {
   normalAnsi: string
   normalIds: number[]
   laterAnsi: string
-  /** Images only the later text names. */
+  /** Repeats ids of the normal text: each screen has its own placements. */
   laterIds: number[]
 }
 
@@ -38,13 +38,11 @@ function namePlaceholderImages(
   // Why apart: the addon wipes images added on the alternate screen when a program leaves it.
   const normalAnsi = splitAtAlternateScreenEntry(ansi)?.normalAnsi ?? ''
   const laterAnsi = ansi.slice(normalAnsi.length)
-  const normalIds = readPlaceholderImageIds(normalAnsi)
-  const laterIds = readPlaceholderImageIds(laterAnsi)
   return {
     normalAnsi,
-    normalIds: [...normalIds],
+    normalIds: [...readPlaceholderImageIds(normalAnsi)],
     laterAnsi,
-    laterIds: [...laterIds].filter((id) => !normalIds.has(id))
+    laterIds: [...readPlaceholderImageIds(laterAnsi)]
   }
 }
 
