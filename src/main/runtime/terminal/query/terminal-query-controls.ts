@@ -10,7 +10,6 @@ import { RuntimeClientScrollback } from '../output/runtime-client-scrollback'
 import { TerminalReads } from '../output/terminal-reads'
 import { SavedPaneOutput } from '../recovery/saved-pane-output'
 import { TerminalPaneRecovery } from '../recovery/terminal-pane-recovery'
-import { mainListsEveryPane, startedMainTerminalSurfaces } from '../surface/main-terminal-surfaces'
 import { RestoredHandlePanes } from '../surface/restored-handle-panes'
 import { TerminalNames } from '../title/terminal-names'
 import { readPtyTerminal } from './pty-terminal-read'
@@ -26,7 +25,7 @@ export function createTerminalQueryControls(
   deps: TerminalQueriesDeps,
   summaries: TerminalSummaries
 ) {
-  const { window, host, orchestration, records, catalog, ptyHost, sessions } = deps
+  const { mainSurfaces, window, host, orchestration, records, catalog, ptyHost, sessions } = deps
   const { screens, layout, tabs, restoredPanes, launches, resume, registry } = deps
 
   const terminalList = new LazyRuntimeTerminalList({
@@ -48,13 +47,13 @@ export function createTerminalQueryControls(
     alternateScreenGridPreview: (ptyId, preview) =>
       screens.terminalScreens.alternateScreenGridPreview(ptyId, preview),
     getSnapshots: () => tabs.mobileSessionTabsByWorktree,
-    getTabTitle: (tabId) => records.tabs.get(tabId)?.title ?? null,
+    getTabTitle: (tabId) => records.windowTabs.get(tabId)?.title ?? null,
     getTopologyRevision: (worktreeId) => records.getTerminalTopologyRevision(worktreeId),
     buildHostScope: (...args) => records.terminalHostScope.build(...args),
     isSleptAgentLeaf: (leaf) => resume().sleptAgents.isSlept(leaf),
     unmountedSleptAgents: (worktreeId, handles) =>
       resume().sleptAgents.listUnmounted(worktreeId, handles),
-    listsEveryPane: (id) => mainListsEveryPane(host.service, id)
+    listsEveryPane: (id) => mainSurfaces.ownsWorkspace(id)
   })
 
   const restoredTerminals = new RestoredTerminalPlacement({
@@ -65,6 +64,7 @@ export function createTerminalQueryControls(
     awaitLocalProviderStartup: () => ptyHost.ptyController?.awaitLocalPtyProviderStartup?.(),
     refreshInventory: () => ptyHost.refreshEveryWorkspaceInventory(),
     isStillBinding: (pty) =>
+      ptyHost.closingPtys.isClosing(pty.ptyId, pty.incarnationId) ||
       ptyHost.ptyRegistrationClaims.isPending(pty.ptyId) ||
       ptyHost.terminalLeases.hasActiveSpawns(pty.worktreeId),
     applyLayoutCommand: (command) => layout.applyLayoutCommand(command),
@@ -99,7 +99,7 @@ export function createTerminalQueryControls(
     {
       snapshots: tabs.mobileSessionTabsByWorktree,
       getProjectionHost: () => tabs.getMobileSessionProjectionHost(),
-      readHostSession: () => host.store?.getWorkspaceSession?.(),
+      readHostSession: () => host.store?.getWorkspaceSession(),
       resolveWorkspace: (selector) => catalog.resolveWorkspaceSelector(selector),
       isGraphReady: () => window.graphStatus === 'ready',
       assertGraphReady: () => window.graphAuthority.assertReady(),
@@ -118,7 +118,7 @@ export function createTerminalQueryControls(
 
   const terminalReads = new TerminalReads(
     {
-      getOrchestrationDb: () => orchestration.getOrchestrationDbIfAvailable() ?? null,
+      getOrchestrationDb: () => orchestration.openedDb,
       sleptAgentHandle: (handle) => resume().sleptAgents.find(handle),
       getLivePtyForHandle: (handle) => records.getLivePtyForHandle(handle),
       getLiveLeafForHandle: (handle) => records.getLiveLeafForHandle(handle),
@@ -142,8 +142,7 @@ export function createTerminalQueryControls(
     issuePtyHandle: (pty) => records.issuePtyHandle(pty),
     hasLivePty: (handle) => Boolean(records.getLivePtyForHandle(handle)),
     getLiveLeaf: (handle) => records.getLiveLeafForHandle(handle).leaf,
-    mainShowsWorkspace: (worktreeId) =>
-      startedMainTerminalSurfaces(host.service)?.ownsWorkspace(worktreeId) ?? false,
+    mainShowsWorkspace: (worktreeId) => mainSurfaces.ownsWorkspace(worktreeId),
     isHeldByRemoval: ({ worktreeId, tabId, leafId }) =>
       sessions.isRemovingTabWorkspace(worktreeId, tabId) &&
       !restoredPanes().paneStarter().hasLiveOrPendingStart(worktreeId, makePaneKey(tabId, leafId))

@@ -1,6 +1,7 @@
+import { Terminal } from '@xterm/headless'
 import { expect, it } from 'vitest'
 import { findTerminalFileLinksAtBufferPosition } from './terminal-link-buffer-hit-testing'
-import { extractTerminalFileLinks } from './terminal-links'
+import { extractTerminalFileLinkReadings, extractTerminalFileLinks } from './terminal-links'
 
 it.each([
   [
@@ -10,15 +11,27 @@ it.each([
   ['src/routes/{-$locale}/x.tsx:4', ['src/routes/{-$locale}/x.tsx']],
   ['C:\\src\\C#\\a.cs:3', ['C:\\src\\C#\\a.cs']],
   ['KEY=/usr/a.sh OUT=dist/b.js', ['/usr/a.sh', 'dist/b.js']],
+  ['C#/Program.cs:12 F#/App.fs:4 C#\\Main.cs', ['C#/Program.cs', 'F#/App.fs', 'C#\\Main.cs']],
   ['/a#/b.ts', ['/a', '/b.ts']]
 ])('keeps `=`, `{` and `#` only inside route and language folders in %s', (lineText, paths) => {
   expect(extractTerminalFileLinks(lineText).map((link) => link.pathText)).toEqual(paths)
+})
+
+it('keeps @C#/ out of npm scopes and rejects non-language # folder prefixes', () => {
+  const readings = extractTerminalFileLinkReadings('@C#/Program.cs')
+  expect(readings.links.map((link) => link.pathText)).toEqual(['C#/Program.cs'])
+  expect(readings.guesses.map((link) => link.pathText)).toEqual([])
+  expect(
+    extractTerminalFileLinks('a#/b.ts ABC#/Program.cs issue#1/foo.ts').map((link) => link.pathText)
+  ).toEqual(['/b.ts', '/Program.cs', '1/foo.ts'])
 })
 
 it.each([
   ['/very/long/directory/sample/C', '#/Program.cs', '/very/long/directory/sample/C#/Program.cs'],
   ['C:\\src\\sample\\', 'F#\\app.fs (entry)', 'C:\\src\\sample\\F#\\app.fs'],
   ['/very/long/directory/sample/C#/Progr', 'am.cs', '/very/long/directory/sample/C#/Program.cs'],
+  ['C#/very/long/directory/sample/Progr', 'am.cs', 'C#/very/long/directory/sample/Program.cs'],
+  ['> C#/very/long/directory/sample/Progr', 'am.cs', 'C#/very/long/directory/sample/Program.cs'],
   ['/very/long/directory/sample/apps/C#', '/a.cs', '/very/long/directory/sample/apps/C#/a.cs'],
   ['/very/long/directory/sample/apps/C#/', 'a.cs', '/very/long/directory/sample/apps/C#/a.cs'],
   [
@@ -48,3 +61,37 @@ it.each([
   const paths = links.map((link) => link.pathText).sort((a, b) => b.length - a.length)
   expect(paths[0]).toBe(path)
 })
+
+it.each([
+  [
+    '"/Users/alex/Library/Application \r\nSupport/Code/User/settings.json"',
+    '/Users/alex/Library/Application Support/Code/User/settings.json'
+  ],
+  [
+    '"/Applications/Visual Studio \r\nCode.app/Contents/Info.plist"',
+    '/Applications/Visual Studio Code.app/Contents/Info.plist'
+  ]
+])(
+  'limits a quoted path split at a printed space to the path cells in %j',
+  async (output, path) => {
+    const terminal = new Terminal({ cols: 80, rows: 3, allowProposedApi: true })
+    try {
+      await new Promise<void>((resolve) => terminal.write(output, resolve))
+      const pathsAt = (x: number, y: number) => {
+        const { links, guesses, repoRootGuesses } = findTerminalFileLinksAtBufferPosition(
+          terminal.buffer.active,
+          { x, y },
+          terminal.cols
+        )
+        return [...links, ...guesses, ...repoRootGuesses].map((link) => link.pathText)
+      }
+
+      for (const y of [1, 2]) {
+        expect(pathsAt(12, y)).toContain(path)
+        expect(pathsAt(75, y)).not.toContain(path)
+      }
+    } finally {
+      terminal.dispose()
+    }
+  }
+)

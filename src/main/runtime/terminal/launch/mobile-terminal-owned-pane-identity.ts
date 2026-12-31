@@ -1,14 +1,14 @@
 import { randomUUID } from 'node:crypto'
-import type { RuntimeMobileSessionSnapshotTab } from '../../../../shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
-import type { RuntimeMobileSessionTabGroup } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
-import { insertTabIdIntoOrder } from '../../../../shared/workspace-layout/tab-groups/tab-order'
+import type { RuntimeMobileSessionSnapshotTab } from '#shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
+import type { RuntimeMobileSessionTabGroup } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
+import { insertTabIdIntoOrder } from '#shared/workspace-layout/tab-groups/tab-order'
 import { placeTabBeforeSavedSibling } from './awaited-agent-tab-placement'
-import { parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
-import { isValidTerminalTabId } from '../../../../shared/workspace-layout/terminal-surfaces/terminal-tab-id'
+import { parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
+import { isValidTerminalTabId } from '#shared/workspace-layout/terminal-surfaces/terminal-tab-id'
 import type { PtyPane } from '../surface/pty-pane-query'
 import { stopUnownedPtyOnce, type OrphanPtyStopHost } from '../recovery/layout-command-pane-starts'
 
-export type OwnedMobileTerminalPaneIdentity = {
+type OwnedMobileTerminalPaneIdentity = {
   parentTabId: string
   leafId: string
 }

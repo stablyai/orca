@@ -3,7 +3,7 @@ import { performance } from 'node:perf_hooks'
 import { initializeSharedCodexServerRollout } from '../codex/app-server/shared-servers/codex-shared-server-rollout'
 import { prepareBunAotRuntimeForBoot, startBunAotRuntimeLifecycle } from '../ipc/bun-aot-runtime'
 import { prepareNodeTerminalFastPath } from '../runtime/node-terminal-fast-path'
-import { shouldLoadRealtimeSchedulingGuard } from './linux-runtime/linux-rttime-limit'
+import { shouldLoadRealtimeSchedulingGuard } from '../system/linux-rttime-limit'
 import {
   attachRuntimeBrowserHost,
   configureBrowserAutomationWhenHubLoads,
@@ -42,7 +42,7 @@ import { readInstalledBundleChange } from './quit/installed-bundle-replacement'
 import { installedBundleRestart, isQuittingOrUpdating } from './quit/installed-bundle-restart'
 import { createElectronRuntimeDesktopHostPorts } from '../host/electron-runtime-host-ports'
 import type { Store } from '../persistence/loading-store/store'
-import type { RuntimeDesktopWindowStatus } from '../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import type { RuntimeDesktopWindowStatus } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 import { windowHearsPty } from '../runtime/client/events/window-relay-guard'
 import { getWslHostService } from '../wsl/host-lifecycle/wsl-host-service-instance'
 

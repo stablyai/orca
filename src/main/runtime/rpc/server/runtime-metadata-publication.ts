@@ -1,5 +1,5 @@
-import type { RuntimeMetadata } from '../../../../shared/remote-runtime/bootstrap/runtime-bootstrap'
-import type { OrcaRuntimeService } from '../../orca-runtime'
+import type { RuntimeMetadata } from '#shared/remote-runtime/bootstrap/runtime-bootstrap'
+import type { RuntimeHostPart } from '../../construction/runtime-host-part'
 import type { ClientAdmission } from './client-admission'
 import type { LiveTransports } from './live-transports'
 import { writeRuntimeMetadata } from './runtime-metadata'
@@ -20,7 +20,7 @@ export class RuntimeMetadataPublication {
       pollIntervalMs: number
     },
     private readonly host: {
-      runtime: Pick<OrcaRuntimeService, 'getRuntimeId' | 'getStartedAt'>
+      runtime: { parts: { host: Pick<RuntimeHostPart, 'getRuntimeId' | 'getStartedAt'> } }
       admission: Pick<ClientAdmission, 'isCandidate'>
       transports: Pick<LiveTransports, 'isServing' | 'metadata'>
     }
@@ -31,11 +31,11 @@ export class RuntimeMetadataPublication {
       return
     }
     const metadata: RuntimeMetadata = {
-      runtimeId: this.host.runtime.getRuntimeId(),
+      runtimeId: this.host.runtime.parts.host.getRuntimeId(),
       pid: this.options.pid,
       transports: this.host.transports.metadata,
       authToken: this.options.authToken,
-      startedAt: this.host.runtime.getStartedAt()
+      startedAt: this.host.runtime.parts.host.getStartedAt()
     }
     writeRuntimeMetadata(this.options.userDataPath, metadata)
   }
@@ -49,7 +49,7 @@ export class RuntimeMetadataPublication {
     this.ownershipWatch = watchRuntimeMetadataOwnership({
       userDataPath,
       ownedPid: pid,
-      ownedRuntimeId: this.host.runtime.getRuntimeId(),
+      ownedRuntimeId: this.host.runtime.parts.host.getRuntimeId(),
       pollIntervalMs,
       republish: () => {
         // Never publish torn-down endpoints.

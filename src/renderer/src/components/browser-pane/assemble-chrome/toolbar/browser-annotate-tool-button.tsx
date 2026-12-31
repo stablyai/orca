@@ -13,7 +13,7 @@ import {
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
-import type { GrabIntent } from '../../../../../../shared/browser/element-grab/browser-grab-types'
+import type { GrabIntent } from '#shared/browser/element-grab/browser-grab-types'
 import { BROWSER_ANNOTATE_BUTTON_ATTRIBUTE } from '../../annotate/palette/palette-focus-and-fit'
 import {
   MarkupDrawHintPopover,

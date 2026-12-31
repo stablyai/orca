@@ -1,3 +1,5 @@
+import type { TerminalProcessInspection } from '#shared/terminal/pty/lifecycle/terminal-process-inspection'
+import type { TerminalInspectionOptions } from './inspect-terminal-process'
 import type {
   RuntimeTerminalRead,
   RuntimeTerminalRename,
@@ -23,10 +25,15 @@ import type { PtyRegistry } from '../lifecycle/pty-registry-contract'
 import type { HeadlessScreens } from '../output/headless-screens-contract'
 import type { RuntimeProviderSnapshotReadOptions } from '../output/provider-snapshot-read-options'
 import type { TerminalRecords } from '../records/terminal-records-contract'
+import type { MainSurfaces } from '../surface/main-surfaces-contract'
 import type { RestoredHandlePanes } from '../surface/restored-handle-panes'
 
 /** List, show, read, resolve, rename and focus terminals. */
 export type TerminalQueries = {
+  inspectTerminalProcess(
+    handle: string,
+    options?: TerminalInspectionOptions
+  ): Promise<TerminalProcessInspection>
   readonly restoredTerminals: RestoredTerminalPlacement
   readonly restoredHandlePanes: RestoredHandlePanes
   readonly terminalFocus: TerminalFocus
@@ -48,6 +55,7 @@ export type TerminalQueries = {
 }
 
 export type TerminalQueriesDeps = {
+  mainSurfaces: MainSurfaces
   window: RuntimeWindow
   host: RuntimeHost
   orchestration: RuntimeOrchestration
@@ -68,24 +76,3 @@ export type TerminalQueriesDeps = {
   resume: Late<AgentResume, 'sleptAgents' | 'wakeSleptAgentHandle'>
   registry: Late<PtyRegistry, 'refreshRecordsWithInventory'>
 }
-
-/** What the runtime service offers its callers from here. */
-export const TERMINAL_QUERIES_API = [
-  'clientScrollback',
-  'inspectTerminalProcess',
-  'kittyFiles',
-  'listTerminals',
-  'placeUnshownLiveTerminals',
-  'placeUnshownLiveTerminalsOf',
-  'readTerminal',
-  'refreshAuthoritativeTerminalInventory',
-  'renameTerminal',
-  'resolveActiveTerminal',
-  'resolveTerminalCwd',
-  'resolveTerminalFileUriHostname',
-  'resolveTerminalPane',
-  'setPaneTitle',
-  'showTerminal',
-  'terminalFocus',
-  'terminalPaneRecovery'
-] as const

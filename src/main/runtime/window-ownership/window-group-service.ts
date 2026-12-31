@@ -1,16 +1,20 @@
 // The stage 2 entry points of the ownership service: tab windows and the commands that touch split workspaces.
 
+import { normalizeWorkspaceSessionKeyToWorkspaceId } from '#shared/workspace/identity/workspace-scope'
+import { getWorktreeIdFromHostIdentity } from '#shared/worktree/host-qualified-identity'
+import { remoteLayoutView } from './window-group-remote-projection'
 import {
   isTabWindowClaims,
   MAIN_WINDOW_KEY,
   workspaceIdentityOf
-} from '../../../shared/window-ownership/window-claims'
+} from '#shared/window-ownership/window-claims'
 import type {
   GroupWindowClaim,
   WindowClaim,
+  WindowWorkspaceRef,
   WorkspaceIdentity
-} from '../../../shared/window-ownership/window-claims'
-import { movesAcrossGroupOwners } from '../../../shared/workspace-layout/client-views/workspace-layout-cross-owner-moves'
+} from '#shared/window-ownership/window-claims'
+import { movesAcrossGroupOwners } from '#shared/workspace-layout/client-views/workspace-layout-cross-owner-moves'
 import type {
   ClaimOptions,
   ClaimResult,
@@ -19,17 +23,14 @@ import type {
   TabClaimItem,
   TabsMoveRequest,
   TransferReason
-} from '../../../shared/window-ownership/window-ownership-contracts'
-import {
-  ownerOfGroup,
-  type WorkspaceShare
-} from '../../../shared/window-ownership/window-group-claims'
+} from '#shared/window-ownership/window-ownership-contracts'
+import { ownerOfGroup, type WorkspaceShare } from '#shared/window-ownership/window-group-claims'
 import {
   layoutGroupsVisibility,
   type LayoutClientVisibility
-} from '../../../shared/workspace-layout/client-views/workspace-layout-client-visibility'
-import type { LayoutApplyReply } from '../../../shared/workspace-layout/workspace-layout-command-types'
-import type { WorkspaceLayout } from '../../../shared/workspace-layout/workspace-layout-model'
+} from '#shared/workspace-layout/client-views/workspace-layout-client-visibility'
+import type { LayoutApplyReply } from '#shared/workspace-layout/workspace-layout-command-types'
+import type { WorkspaceLayout } from '#shared/workspace-layout/workspace-layout-model'
 import {
   noClaimChange,
   runCommit,
@@ -48,8 +49,8 @@ import {
 } from './window-group-ownership'
 import {
   editorTabOfFile,
-  fileTabElsewhere
-} from '../../../shared/window-ownership/window-group-layout-moves'
+  openedTabElsewhere
+} from '#shared/window-ownership/window-group-layout-moves'
 import type { MoveRequest } from './window-arrival-front'
 import { executeGroupRelease } from './window-group-release'
 import { executeSplitWorkspaceCommand, splitAnchorOf } from './window-group-routing'
@@ -58,7 +59,7 @@ import { listOtherWindowTabsOf } from './window-hidden-tabs-overview'
 import { tabWindowTabsOf, type TabWindowTabs } from './window-tab-window-tabs'
 import { layoutReaderOf } from './window-ownership-commit'
 import type { WindowOwnershipPorts } from './window-ownership-ports'
-import type { MainHeldPtyInputSegment } from '../../ipc/pty/delivery/pty-window-holder-bridge'
+import type { MainHeldPtyInputSegment } from '../terminal/pty/pty-window-holder-bridge'
 import { deliverLateHeldPtyInput } from './window-ownership-pty-binding'
 import type { WindowOwnershipState } from './window-ownership-state'
 import { executeClaimMutationReconcile } from './window-ownership-transfer'
@@ -85,6 +86,24 @@ export class WindowGroupOwnership {
   /** What `windowKey` draws of a workspace: all, none, or some of its groups. */
   shareOf(windowKey: string, ws: WorkspaceIdentity): WorkspaceShare {
     return shareOf(this.state, (key) => this.read(key), windowKey, ws)
+  }
+
+  /** Skip host lookups for unrelated workspaces. Matching keys still need the exact host. */
+  remoteView(
+    workspaceKey: string,
+    resolve: (key: string) => WorkspaceIdentity,
+    layout?: WorkspaceLayout
+  ) {
+    if (!this.hasTabWindows()) {
+      return undefined
+    }
+    const key = normalizeWorkspaceSessionKeyToWorkspaceId(workspaceKey)
+    for (const ws of this.state.appliedGroups.keys()) {
+      if (getWorktreeIdFromHostIdentity(ws) === key) {
+        return remoteLayoutView(this.state, resolve(workspaceKey), layout)
+      }
+    }
+    return undefined
   }
 
   /** A claimed group's window, else the workspace's owner. */
@@ -166,8 +185,11 @@ export class WindowGroupOwnership {
   }
 
   /** Cross-window overview for Cmd+J: tabs in split workspaces drawn by other windows. */
-  listOtherWindowTabs(askingWindowKey: string): OtherWindowTabOverview[] {
-    return listOtherWindowTabsOf(this.state, this.ports(), askingWindowKey)
+  listOtherWindowTabs(
+    askingWindowKey: string,
+    alsoIn?: readonly WindowWorkspaceRef[]
+  ): OtherWindowTabOverview[] {
+    return listOtherWindowTabsOf(this.state, this.ports(), askingWindowKey, alsoIn)
   }
 
   private ownerVisibility(ws: WorkspaceIdentity, layout: WorkspaceLayout): LayoutClientVisibility {
@@ -246,31 +268,49 @@ export class WindowGroupOwnership {
       return null
     }
     const ws = this.resolveLayoutWorkspace(command.workspace)
-    const layout = ws && this.state.appliedGroups.has(ws) ? this.read(ws) : undefined
+    const anchorWs =
+      command.type === 'moveTabToWorkspace' ? this.resolveLayoutWorkspace(command.toWorkspace) : ws
+    const anchor = splitAnchorOf(command)
+    const splitsClaimed =
+      anchor !== undefined &&
+      anchorWs !== null &&
+      this.state.appliedGroups.get(anchorWs)?.has(anchor) === true
+    const isSplit = ws !== null && this.state.appliedGroups.has(ws)
+    const layout = ws && (isSplit || splitsClaimed) ? this.read(ws) : undefined
     if (!ws || !layout) {
       return null
     }
-    // A file another window shows is focused there, not opened twice. A sender with no window
+    // A file or room another window shows is not opened twice. A sender with no window
     // (the CLI, agents, phones) opens into the owner's groups, so the owner's share is its view.
     const elsewhere =
-      command.type === 'openEditorTab'
-        ? fileTabElsewhere(layout, command, (visibility ?? this.ownerVisibility(ws, layout)).tab)
+      command.type === 'openEditorTab' || command.type === 'openRoomTab'
+        ? openedTabElsewhere(layout, command, (visibility ?? this.ownerVisibility(ws, layout)).tab)
         : undefined
     if (elsewhere) {
-      const owner = this.ownerOfTab(ws, elsewhere)
-      this.ports().windows.focusWindow(owner, 'focus')
+      // Bots open rooms too, so main raises nothing for one: a person's window selects the tab itself.
+      if (command.type === 'openEditorTab') {
+        this.ports().windows.focusWindow(this.ownerOfTab(ws, elsewhere), 'focus')
+      }
       return Promise.resolve({ ok: true, result: { tabId: elsewhere } })
     }
     const levels = ownershipLevelsOf(this.state)
-    const crosses = movesAcrossGroupOwners(
-      { workspaces: { [command.workspace]: layout } },
-      command,
-      (workspaceKey, groupId) =>
-        ownerOfGroup(levels, this.resolveLayoutWorkspace(workspaceKey) ?? ws, groupId)
-    )
-    const anchor = splitAnchorOf(command)
-    return crosses || (anchor !== undefined && this.state.appliedGroups.get(ws)?.has(anchor))
-      ? executeSplitWorkspaceCommand(this.ctx(), ws, command, visibility, crosses)
+    const crosses =
+      isSplit &&
+      movesAcrossGroupOwners(
+        { workspaces: { [command.workspace]: layout } },
+        command,
+        (workspaceKey, groupId) =>
+          ownerOfGroup(levels, this.resolveLayoutWorkspace(workspaceKey) ?? ws, groupId)
+      )
+    return crosses || splitsClaimed
+      ? executeSplitWorkspaceCommand(
+          this.ctx(),
+          ws,
+          command,
+          visibility,
+          crosses,
+          anchorWs ?? undefined
+        )
       : null
   }
 

@@ -3,8 +3,14 @@ import type { WebContents } from 'electron'
 import { acquireElectronDebugger, type ElectronDebuggerLease } from './electron-debugger-lease'
 import type { CdpClientResponseWriter } from '../transport/cdp-client-response-writer'
 import type { CdpSyntheticSessionRegistry } from '../transport/cdp-synthetic-session-registry'
+import { capPageTextInEvent } from './cdp-page-text-cap'
 import { readSettingsEpoch } from './guest-cdp-metrics'
 import { sendGuestCdpCommand, viewerOwnsViewport } from './guest-cdp-command'
+import {
+  isOrcaInterceptedDrag,
+  noteClientDragInterception,
+  takeClientDragEnd
+} from '../input/cross-site-frame-html-drag'
 import { isOrcaFrameSessionTraffic } from '../input/guest-frame-input-sessions'
 import type { CapturePaintHold } from './guest-paint-hold'
 import { noteGuestNetworkCommand } from './guest-network-record-release'
@@ -15,7 +21,7 @@ import {
   runBoundedNativeDescribeNode,
   syncDescribeProbeBudgetAfterLeaseRelease
 } from './cdp-describe-probe-budget'
-import { errorMessage } from '../../../../shared/errors/error-message'
+import { errorMessage } from '#shared/errors/error-message'
 
 type DeviceMetrics = Record<string, unknown> & { touch?: boolean }
 export type DevicePresetResult<T> = { result: T; metrics?: DeviceMetrics; identity: number }
@@ -63,8 +69,11 @@ export class CdpDebuggerChannel {
         Record<string, unknown>,
         string | undefined
       ]
-      // Hide Orca-owned frame sessions that the client did not request.
-      if (isOrcaFrameSessionTraffic(this.webContents, method, params, sessionId || undefined)) {
+      // Hide Orca-owned frame sessions and drags that the client did not request.
+      if (
+        isOrcaFrameSessionTraffic(this.webContents, method, params, sessionId || undefined) ||
+        isOrcaInterceptedDrag(this.webContents, method)
+      ) {
         return
       }
       const client = this.getClient()
@@ -72,7 +81,7 @@ export class CdpDebuggerChannel {
         return
       }
       // Electron uses an empty root session ID; agent-browser expects its attachToTarget ID.
-      const msg: Record<string, unknown> = { method, params }
+      const msg: Record<string, unknown> = { method, params: capPageTextInEvent(method, params) }
       msg.sessionId = sessionId || this.sessions.rootEventSessionId(method)
       try {
         this.responder.send(msg, client)
@@ -158,13 +167,16 @@ export class CdpDebuggerChannel {
       captured.touch = true
       return Promise.resolve({})
     }
+    noteClientDragInterception(this.webContents, method, params, sessionId)
     noteGuestNetworkCommand(this.webContents, method, () => this.getClient() !== null)
     const options = { fromDebugger: true }
     const sent = sendGuestCdpCommand(this.webContents, method, params, sessionId, options)
     if (active && method === 'Emulation.setUserAgentOverride' && (!active.metrics || own)) {
       active.identity ??= readSettingsEpoch()
     }
-    return sent
+    const endDragInSource = takeClientDragEnd(this.webContents, method, params, sessionId)
+    // Not awaited: a slow source frame must not hold the client's reply.
+    return endDragInSource ? sent.finally(() => void endDragInSource()) : sent
   }
 
   forwardCommand(

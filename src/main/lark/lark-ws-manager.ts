@@ -3,7 +3,7 @@ import {
   larkEndpoints,
   type LarkRegion,
   type LarkWsFailureReason
-} from '../../shared/connector-bot-lark-contract'
+} from '#shared/connector-bot-lark-contract'
 import { resolveLarkEndpoints } from './lark-endpoint-overrides'
 import { larkConnectorOn } from './lark-switch'
 import type { LarkStateStore } from './lark-state-store'

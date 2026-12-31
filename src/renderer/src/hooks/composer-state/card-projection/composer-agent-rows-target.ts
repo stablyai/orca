@@ -1,4 +1,4 @@
-import { getRepoExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import { getRepoExecutionHostId } from '#shared/execution-host/execution-host'
 import type { AgentDetectionTarget } from '@/lib/agent-session/launch/inventory/useDetectedAgents'
 import type { AgentMenuRowsTarget } from '@/lib/agent-session/launch/new-tab/new-tab-agent-menu-model'
 import type { ComposerGroups } from '../composer-groups'

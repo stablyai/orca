@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 // Package the server separately from its compatibility launcher.
+import '../../test-runtime/environment/remove-live-orca-env.mjs'
 import { fork, spawnSync } from 'node:child_process'
 import { build } from 'esbuild'
 import {
@@ -8,6 +9,7 @@ import {
   ORCAD_COMMONJS_MODULE_OPTIONS,
   orcadChildOutputFilename
 } from './orcad-entry-build.mjs'
+import { createHash } from 'node:crypto'
 import { createRequire } from 'node:module'
 import {
   chmodSync,
@@ -16,6 +18,7 @@ import {
   existsSync,
   mkdirSync,
   mkdtempSync,
+  readFileSync,
   rmSync,
   writeFileSync
 } from 'node:fs'
@@ -31,12 +34,14 @@ import { stageOrcadWindowsCliLauncher } from './orcad-windows-cli-launcher.mjs'
 import { stageOrcadWindowsSecurity } from './orcad-windows-security.mjs'
 import { stageOrcadWindowsRegistry } from './orcad-windows-registry.mjs'
 import { stageOrcadMobileWebBundle } from './orcad-mobile-web-bundle.mjs'
+import { stageOrcadPdfCharacterMaps } from './orcad-pdf-character-maps.mjs'
 import {
   ORCAD_EMOJI_SHORTCODE_DATASET,
   ORCAD_CLI_ENTRY_FILENAME,
   ORCAD_CLI_PACKAGE_FILENAME,
   ORCAD_COMPUTER_USE_RUNTIME_ARTIFACTS,
   ORCAD_PLUGIN_AUTHORING_ARTIFACTS,
+  ORCAD_BOOT_FILENAME,
   ORCAD_LAUNCHER_FILENAME,
   ORCAD_SERVER_ENTRY_FILENAME,
   ORCAD_NODE_PTY_DIR,
@@ -44,6 +49,9 @@ import {
   ORCAD_NODE_RUNTIME_MARKER_FILENAME,
   ORCAD_PARCEL_WATCHER_ENTRY,
   ORCAD_PARCEL_WATCHER_NATIVE,
+  ORCAD_PROCESS_QUERY_FILENAME,
+  ORCAD_PROCESS_QUERY_SHA256_FILENAME,
+  ORCAD_PROCESS_QUERY_SLOT_FILE,
   ORCAD_PROVIDER_EXEC_FILENAME,
   ORCAD_PROVIDER_EXEC_SLOT_FILE,
   ORCAD_TERMINAL_HOST_FILENAME,
@@ -53,7 +61,8 @@ import {
   ORCAD_SERVER_TARGET_FILENAME,
   ORCAD_VERSION_FILENAME,
   orcadNodePtySlotFiles,
-  orcadRipgrepArtifact
+  orcadRipgrepArtifact,
+  orcadTargetShipsProcessQuery
 } from '../../../../src/shared/remote-runtime/orcad-distribution/orcad-artifacts.ts'
 import { computeOrcadFullVersion } from './orcad-artifact-version.mjs'
 import {
@@ -156,7 +165,14 @@ function stagePrebuildSlot(target) {
   const providerExec = targetIsWindows ? [] : [ORCAD_PROVIDER_EXEC_SLOT_FILE]
   const terminalHost = slotNeedsTerminalHost(target) ? [ORCAD_TERMINAL_HOST_SLOT_FILE] : []
   const cowClone = slotNeedsWorktreeCowClone(target) ? [ORCAD_WORKTREE_COW_CLONE_SLOT_FILE] : []
-  const expectedAll = [...expected, ...providerExec, ...terminalHost, ...cowClone].sort()
+  const processQuery = orcadTargetShipsProcessQuery(target) ? [ORCAD_PROCESS_QUERY_SLOT_FILE] : []
+  const expectedAll = [
+    ...expected,
+    ...providerExec,
+    ...terminalHost,
+    ...cowClone,
+    ...processQuery
+  ].sort()
   if (slotFiles.join('\0') !== expectedAll.join('\0')) {
     throw new Error(
       `[build-orcad] ${target} prebuild ships ${slotFiles.join(', ')}; orcad-artifacts.ts expects ${expectedAll.join(', ')}`
@@ -194,6 +210,16 @@ function stagePrebuildSlot(target) {
     mkdirSync(dirname(destination), { recursive: true })
     copyFileSync(join(PREBUILDS_DIR, target, ...file.split('/')), destination)
     chmodSync(destination, 0o755)
+  }
+  for (const file of processQuery) {
+    const destination = join(OUT_DIR, ...ORCAD_PROCESS_QUERY_FILENAME.split('/'))
+    mkdirSync(dirname(destination), { recursive: true })
+    copyFileSync(join(PREBUILDS_DIR, target, ...file.split('/')), destination)
+    chmodSync(destination, 0o755)
+    writeFileSync(
+      join(OUT_DIR, ...ORCAD_PROCESS_QUERY_SHA256_FILENAME.split('/')),
+      `${createHash('sha256').update(readFileSync(destination)).digest('hex')}\n`
+    )
   }
 }
 
@@ -250,6 +276,7 @@ for (const artifact of ORCAD_PLUGIN_AUTHORING_ARTIFACTS) {
   mkdirSync(dirname(join(OUT_DIR, artifact)), { recursive: true })
   copyFileSync(join(ROOT, artifact), join(OUT_DIR, artifact))
 }
+stageOrcadPdfCharacterMaps(ROOT, OUT_DIR)
 for (const artifact of ORCAD_COMPUTER_USE_RUNTIME_ARTIFACTS) {
   mkdirSync(dirname(join(OUT_DIR, artifact)), { recursive: true })
   copyFileSync(join(ROOT, 'native', ...artifact.split('/')), join(OUT_DIR, ...artifact.split('/')))
@@ -260,6 +287,7 @@ const sharedJavaScript = process.env.ORCAD_TEMPLATE_JAVASCRIPT
 if (sharedJavaScript) {
   for (const file of [
     ORCAD_SERVER_ENTRY_FILENAME,
+    ORCAD_BOOT_FILENAME,
     ORCAD_LAUNCHER_FILENAME,
     ORCAD_CLI_ENTRY_FILENAME,
     ORCAD_CLI_PACKAGE_FILENAME,

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { RETRY_NOT_REPLAYABLE_CODE } from '../../../../shared/orchestration/orchestration-retry-request-id'
+import { RETRY_NOT_REPLAYABLE_CODE } from '#shared/orchestration/orchestration-retry-request-id'
 import {
   WORKTREE_CREATE_MIN_RETENTION_MS,
   WorktreeCreateIdempotencyLedger,
@@ -152,6 +152,25 @@ describe('WorktreeCreateIdempotencyLedger', () => {
       data: { effectsApplied: false }
     })
     expect(run).toHaveBeenCalledTimes(1)
+    ledger.dispose()
+  })
+
+  it('answers a retry with another manual order from the first create until its workspace is removed', async () => {
+    const ledger = new WorktreeCreateIdempotencyLedger(60_000, 16)
+    let count = 0
+    const create = (manualOrder: number) =>
+      ledger.run(
+        worktreeCreateDedupeOptions({ ...baseParams, manualOrder }),
+        async () => ({ id: `wt-${++count}` }),
+        ({ id }) => id
+      )
+
+    expect(await create(1_000)).toEqual({ id: 'wt-1' })
+    ledger.forgetWorktree('wt-other')
+    expect(await create(9_000)).toEqual({ id: 'wt-1' })
+
+    ledger.forgetWorktree('wt-1')
+    expect(await create(10_000)).toEqual({ id: 'wt-2' })
     ledger.dispose()
   })
 

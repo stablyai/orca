@@ -11,6 +11,7 @@ import { StructuredSessionStartup } from './structured-session-startup'
 import { VisibleChatTabs, type VisibleChatTabsHost } from './visible-chat-tabs'
 import { WindowlessChatTabs } from './windowless-chat-tabs'
 import { WorkspaceChatRecords } from './workspace-chat-records'
+import { workspaceTakesTabs } from '../../workspace-layout/tab-workspace-moves'
 
 /** Where the host's own list shows a workspace's chats, which may be under another name for its folder. */
 export type ChatTabDestinations = {
@@ -18,7 +19,7 @@ export type ChatTabDestinations = {
   resolveLocalStructuredSessionSnapshotDestination(worktreeId: string): string | null
 }
 
-export type ChatTabControls = {
+type ChatTabControls = {
   localChatTabs: LocalChatTabs
   personChatTabs: PersonChatTabs
   structuredSessionStartup: StructuredSessionStartup
@@ -32,7 +33,7 @@ export function createChatTabControls(
   deps: ChatTabsDeps,
   destinations: ChatTabDestinations
 ): ChatTabControls {
-  const { host, sessions, tabs, chatHost, recovery } = deps
+  const { mainSurfaces, host, sessions, tabs, chatHost, recovery } = deps
   const windowlessTabs = new WindowlessChatTabs(deps)
   const localChatTabs = new LocalChatTabs({
     snapshots: tabs.mobileSessionTabsByWorktree,
@@ -50,7 +51,7 @@ export function createChatTabControls(
   const workspaceChatRecords = createWorkspaceChatRecords(deps, structuredSessionStartup)
   const surfaces = chatTabSurfaces(deps, destinations)
   const savedOrderOf = (worktreeId: string): MainSessionTabRows | undefined =>
-    tabs.mainSurfaces().savedSessionTabsOf(worktreeId) ?? undefined
+    mainSurfaces.publisher().savedSessionTabsOf(worktreeId) ?? undefined
   const visibleChatTabs = createVisibleChatTabs(deps, surfaces, savedOrderOf)
   const chatTabPublisher = new ChatTabPublisher({
     surfaces,
@@ -75,9 +76,12 @@ export function createChatTabControls(
     workspaceChatRecords,
     visibleTabs: visibleChatTabs,
     localChatTabs,
+    locations: chatHost.structuredSessionLocations,
     getPublication: () => tabs.sessionTabsPublication,
     getStore: () => host.store,
     hydrateSavedTabs: () => hydrateSavedTabs(deps),
+    takesTabs: (workspaceId) => workspaceTakesTabs(deps, workspaceId),
+    applyLayoutCommand: (command) => deps.layout().applyLayoutCommand(command),
     changeSavedTabs: (...changes) => windowlessTabs.changeMany(...changes),
     restorePersonTabs: () => personChatTabs.restore()
   })
@@ -114,7 +118,7 @@ function createVisibleChatTabs(
     surfaces,
     listeners: tabs.mobileSessionTabListeners,
     getPublication: () => tabs.sessionTabsPublication,
-    getLocalSession: () => host.store?.getWorkspaceSession?.(LOCAL_EXECUTION_HOST_ID),
+    getLocalSession: () => host.store?.getWorkspaceSession(LOCAL_EXECUTION_HOST_ID),
     savedOrderOf,
     reopenForAllClients: (ids) => tabs.clientSessionTabSelections.reopenManyForAllClients(ids),
     hasAuthoritativeWindow: () => window.hasAuthoritativeWindow(),
@@ -139,7 +143,7 @@ function createPersonChatTabs(
     snapshots: () => tabs.mobileSessionTabsByWorktree,
     storeSnapshot: (list, snapshot) => tabs.storeMobileSessionSnapshot(list, snapshot),
     emit: (snapshot) => tabs.emitMobileSessionTabsSnapshot(snapshot),
-    savedLists: () => host.store?.getWorkspaceSession?.(TEAMMATE_HOMES_SESSION_PARTITION),
+    savedLists: () => host.store?.getWorkspaceSession(TEAMMATE_HOMES_SESSION_PARTITION),
     saveChanges: (list, changes) => windowlessTabs.change(list, changes),
     hydrateList: (list) => tabs.hydrateHeadlessMobileSessionTabsFromWorkspaceSession(list),
     project: (input) => chatTabPublisher.project(input),
@@ -150,7 +154,7 @@ function createPersonChatTabs(
         .catch((error: unknown) =>
           console.warn('[session-tabs] restoring chat tabs failed:', error)
         ),
-    agents: () => host.store?.getBots?.() ?? []
+    agents: () => host.store?.getBots() ?? []
   })
 }
 

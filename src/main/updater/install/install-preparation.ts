@@ -1,4 +1,4 @@
-import { updaterCodedMessage } from '../../../shared/updater/updater-failure-copy'
+import { updaterCodedMessage } from '#shared/updater/updater-failure-copy'
 import { hasAutomaticInstallBlockingWork } from '../lifecycle/automatic-install-blocking-work'
 import type { TeamUpdateRules } from '../lifecycle/team-update-rules'
 import type { UpdateStatusPublisher } from '../lifecycle/update-status-publisher'
@@ -9,6 +9,7 @@ import {
   type PreQuitCleanupFailureMode,
   type UpdateInstallTrigger
 } from '../lifecycle/updater-state'
+import { chatMoveInstallHeld } from '../lifecycle/chat-move-install-hold'
 import { wslMoveInstallHold } from '../lifecycle/updater-wsl-move-install-hold'
 import { recordUpdaterLifecycle } from '../updater-lifecycle-diagnostics'
 import { prepareRendererForUpdate } from '../../window/renderer-relays/native-unload-coordinator'
@@ -78,7 +79,7 @@ export class InstallPreparation {
     }
 
     const wslHold = wslMoveInstallHold()
-    if (!wslHold && !(automatic && hasAutomaticInstallBlockingWork())) {
+    if (!wslHold && !chatMoveInstallHeld() && !(automatic && hasAutomaticInstallBlockingWork())) {
       return true
     }
 

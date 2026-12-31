@@ -1,8 +1,5 @@
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
-import {
-  progressNoteClock,
-  progressNoteTime
-} from '../../../shared/orchestration/progress-note-age'
+import { progressNoteClock, progressNoteTime } from '#shared/orchestration/progress-note-age'
 
 /** A progress note's suffix in the UI language, e.g. "(note from Nov 29 15:01)": an absolute date
  *  and time, so it stays true without a clock, overnight included. */

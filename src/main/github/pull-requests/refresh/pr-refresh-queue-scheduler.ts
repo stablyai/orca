@@ -3,7 +3,7 @@ import type {
   GitHubPRRefreshAlias,
   GitHubPRRefreshCandidate,
   PRRefreshOutcome
-} from '../../../../shared/github/pull-requests/refresh/pull-request-refresh-types'
+} from '#shared/github/pull-requests/refresh/pull-request-refresh-types'
 import type { PreparedPRBranchRead } from '../../client/lookup/pr-for-branch-outcome'
 import type {
   PRBranchReadProducer,
@@ -256,17 +256,15 @@ export class PRRefreshQueueScheduler {
     return this.queue.ordered((a, b) => this.pacing.activeOrder(a, b))
   }
 
-  nextQueuedWakeDelay(excludedKey: string): number | null {
+  /** `startable` leaves out rows a running group holds back; that group wakes the queue itself. */
+  nextWakeDelay(startable: readonly PRRefreshQueueEntry[]): number {
     const now = Date.now()
     let nextDelay = Number.POSITIVE_INFINITY
-    for (const entry of this.queue.values()) {
-      if (entry.key === excludedKey) {
-        continue
-      }
+    for (const entry of startable) {
       const delay = entry.dueAt > now ? entry.dueAt - now : this.pacing.entryDelay(entry)
       nextDelay = Math.min(nextDelay, delay)
     }
-    return Number.isFinite(nextDelay) ? Math.max(0, nextDelay) : null
+    return Math.max(0, nextDelay)
   }
 
   notePacingDelay(entry: PRRefreshQueueEntry): void {

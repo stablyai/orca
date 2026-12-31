@@ -8,7 +8,7 @@ import {
 } from './browser-host-lease-records'
 import { snapshotBrowserHostPageInventory } from '../reconciliation/browser-host-page-inventory-snapshot'
 
-import type { BrowserClientHostedPageInventory } from '../../../../shared/browser/client-hosting/browser-client-host-protocol'
+import type { BrowserClientHostedPageInventory } from '#shared/browser/client-hosting/browser-client-host-protocol'
 import { BrowserHostCommandLedger } from '../commands/browser-host-command-ledger'
 import { BrowserExecutionHostGrantRegistry } from './browser-execution-host-grant-registry'
 import { createBrowserHostFence } from './browser-host-lease-fence'
@@ -28,7 +28,7 @@ export type BrowserHostLeaseAttachInput = {
   teammate?: boolean
 }
 
-export function assertBrowserHostReconnectNegotiation(input: BrowserHostLeaseAttachInput): void {
+function assertBrowserHostReconnectNegotiation(input: BrowserHostLeaseAttachInput): void {
   if (
     input.leaseReconnectProtocolVersion !== undefined &&
     input.leaseReconnectProtocolVersion !== 1
@@ -58,7 +58,7 @@ export function assertBrowserHostReconnectNegotiation(input: BrowserHostLeaseAtt
   }
 }
 
-export function createBrowserHostLeaseState(options: {
+function createBrowserHostLeaseState(options: {
   authorityRuntimeId: string
   authorityEpoch: string
   generation: number

@@ -1,7 +1,9 @@
 import { isWebClientLocation } from '../platform/web-client-location'
 
 const CHECK_INTERVAL_MS = 3_000
-const CHECK_TIMEOUT_MS = 5_000
+// A slow answer is still an answer. A stopped server refuses at once, so this only bounds a silent one.
+const CHECK_TIMEOUT_MS = 30_000
+const SLOW_ANSWER_MS = 5_000
 
 let pendingReturn: Promise<void> | null = null
 
@@ -28,12 +30,19 @@ async function untilServerAnswers(): Promise<void> {
   pendingReturn = null
 }
 
-/** Orca Web gets its page and chunks from the server. If that is down, waits for it and returns true. */
-export async function waitForWebServer(): Promise<boolean> {
-  if (!isWebClientLocation() || (!pendingReturn && (await serverAnswers()))) {
-    return false
+/** Orca Web gets its page and chunks from the server. If that is down, waits for it and returns
+ *  'returned'; 'slow' means it was up but took long to answer, so an import may have failed for that. */
+export async function waitForWebServer(): Promise<'up' | 'slow' | 'returned'> {
+  if (!isWebClientLocation()) {
+    return 'up'
+  }
+  if (!pendingReturn) {
+    const checkStartedAt = performance.now()
+    if (await serverAnswers()) {
+      return performance.now() - checkStartedAt > SLOW_ANSWER_MS ? 'slow' : 'up'
+    }
   }
   pendingReturn ??= untilServerAnswers()
   await pendingReturn
-  return true
+  return 'returned'
 }

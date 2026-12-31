@@ -4,10 +4,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import RemoveFolderDialog from '@/components/sidebar/workspace-actions/deletion/RemoveFolderDialog'
 import { useAppStore } from '@/store'
 import type { AppState } from '@/store/types'
-import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folder-workspace-types'
-import type { ProjectGroup } from '../../../../shared/project/groups/project-group-types'
-import { getDefaultSettings } from '../../../../shared/orca-profiles/constants'
-import type { Repo } from '../../../../shared/repository/repo-types'
+import type { FolderWorkspace } from '#shared/folder-workspaces/folder-workspace-types'
+import type { ProjectGroup } from '#shared/project/groups/project-group-types'
+import { getDefaultSettings } from '#shared/orca-profiles/constants'
+import type { Repo } from '#shared/repository/repo-types'
 import { WslMoveLeftOutProjectActions } from './WslMoveLeftOutProjectActions'
 
 const initial = useAppStore.getInitialState()
@@ -122,6 +122,19 @@ describe('a project a move leaves on this computer', () => {
       hostId: 'local',
       alsoOnWslHost: 'ubuntu'
     })
+  })
+
+  it('asks again when the host gets the project while its Add waits for the confirm', async () => {
+    show('repo', 'app')
+    await click('Add on host')
+    const listed: Repo = { ...onHost, executionHostId: 'runtime:wsl%3Aubuntu' }
+    act(() => useAppStore.setState({ repos: [repo, listed] }))
+    await click('Remove from this computer')
+    expect(deleteFolder).not.toHaveBeenCalled()
+    expect(openModal).toHaveBeenCalledWith(
+      'confirm-remove-folder',
+      expect.objectContaining({ repoId: 'app' })
+    )
   })
 
   it('starts a distro stopped outside Orca before the add, only once confirmed', async () => {

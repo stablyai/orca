@@ -1,6 +1,7 @@
 // Activity's marks on bot items live on each bot's host (`itemActivityMarks` on the bot), so the desktop, a
 // paired desktop and the phone agree. This window sends its per-item changes there and adopts the host's
 // marks as each bot list read lands; hosts without the field keep the marks on this device only.
+import { HOSTS_BEFORE, isMethodMissing } from '#shared/older-versions/hosts-before'
 import { useAppStore } from '@/store'
 import { callBotRpc } from '@/lib/bot-hosts'
 import { readBots, subscribeToBotChanges } from '@/lib/bot-catalog-snapshot'
@@ -8,7 +9,8 @@ import { isBotHostAway } from '@/lib/bot-host-views'
 import { beginBotHostUpdate } from '@/lib/bot-host-refresh'
 import { createDeadlineTimer, createHostRetryBackoff } from '@/lib/send-retry-scheduling'
 import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
-import type { Bot } from '../../../shared/bot-types'
+import { isIdleStopRefusal } from '@/runtime/rpc/compatibility/runtime-compatibility-probe'
+import type { Bot } from '#shared/bot-types'
 import {
   addBotItemMarkPrunes,
   botItemMarkCalls,
@@ -27,8 +29,8 @@ import {
   botItemMarkKeysByBot,
   sameBotItemActivityMark as sameMark,
   type BotItemActivityMark
-} from '../../../shared/bots/items/bot-item-activity-marks'
-import { activityMarkSeedKey } from '../../../shared/agent-status/activity-marks/activity-mark-seeds'
+} from '#shared/bots/items/bot-item-activity-marks'
+import { activityMarkSeedKey } from '#shared/agent-status/activity-marks/activity-mark-seeds'
 
 type Marks = Readonly<Record<string, BotItemActivityMark>>
 type BotOnHost = Pick<Bot, 'id' | 'hostId'>
@@ -49,7 +51,7 @@ let generation = 0
 const pending: BotItemMarkQueues = new Map()
 const pruneTries = createBotItemMarkPruneTries()
 const pruneRetries = createBotItemMarkPruneRetries(pruneTries)
-/** Bot hosts that answered method_not_found; they keep marks on each device as before. */
+/** Bot hosts that lack the method; they keep marks on each device as before. */
 const unsupportedHosts = new Set<string>()
 const sendTimer = createDeadlineTimer(() => flush())
 const scheduleFlush = sendTimer.scheduleBy
@@ -121,7 +123,7 @@ function flush(): void {
     const queueOf = () => pendingEntry(bot.hostId, bot.id)
     for (const call of botItemMarkCalls(bot.id, { marks, prune })) {
       sends.push(
-        callBotRpc<unknown>(bot, MARK_METHOD, call, { background: true })
+        callBotRpc(bot, MARK_METHOD, call, { background: true })
           .then((result) => {
             if (sentIn !== generation) {
               return true
@@ -134,10 +136,10 @@ function flush(): void {
             if (sentIn !== generation) {
               return false
             }
-            if (error instanceof RuntimeRpcCallError) {
+            if (error instanceof RuntimeRpcCallError && !isIdleStopRefusal(error)) {
               // The host answered (no such method, a deleted bot, a rejected mark): resending can't change that.
               pruneRetries.answered(bot, call, null, queueOf)
-              if (error.code === 'method_not_found') {
+              if (isMethodMissing(error, HOSTS_BEFORE.v1_4_288)) {
                 unsupportedHosts.add(bot.hostId)
               } else {
                 console.warn('[bots] items: the host refused Activity marks; dropped', error)

@@ -1,5 +1,5 @@
 // Strict-allowlist redacted diagnostics exporter for Feishu/Lark connections.
-import type { LarkGroupMsgStatus, LarkRegion } from '../../shared/connector-bot-lark-contract'
+import type { LarkGroupMsgStatus, LarkRegion } from '#shared/connector-bot-lark-contract'
 import type { LarkApiErrorRecord } from './lark-rest-client'
 import type { LarkWsConnectionState, LarkWsHistoryEntry } from './lark-ws-manager'
 

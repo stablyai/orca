@@ -9,7 +9,7 @@ export type TrustedTerminalScreen = {
   tailRows?: readonly RuntimeTerminalRowMetadata[]
 }
 
-export type TrustedTerminalScreensHost = {
+type TrustedTerminalScreensHost = {
   getModel(ptyId: string): RuntimeHeadlessTerminal | undefined
   /** Main's model holds only part of this terminal, so only the provider's frame counts. */
   prefersProvider(ptyId: string): boolean
@@ -45,13 +45,20 @@ export class TrustedTerminalScreens {
         state &&
         (state.outputSequence < this.host.getOutputSequence(ptyId) || this.host.isHydrating(ptyId))
       ) {
+        const generation = this.host.getLifecycleGeneration(ptyId)
         await withTimeout(
           state.writeChain.then(
-            () => true,
-            () => false
+            () =>
+              state.emulator.hasWriteGap &&
+              this.host.getLifecycleGeneration(ptyId) === generation &&
+              this.host.getModel(ptyId) === state &&
+              !this.screens.currentProviderFrame(ptyId)
+                ? this.screens.captureProviderFrame(ptyId)
+                : null,
+            () => null
           ),
           TERMINAL_INTERACTIVE_WAIT_PROBE_TIMEOUT_MS,
-          false
+          null
         )
       }
       return

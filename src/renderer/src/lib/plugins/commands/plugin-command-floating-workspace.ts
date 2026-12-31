@@ -1,4 +1,4 @@
-import { isFloatingWorkspaceKeybindingActionId } from '../../../../../shared/settings/floating-workspace-cohort'
+import { isFloatingWorkspaceKeybindingActionId } from '#shared/settings/floating-workspace-cohort'
 
 type PluginCommandHandlerShape = {
   handler?: { type: 'built-in'; action: string } | { type: 'worker' }

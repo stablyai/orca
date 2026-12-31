@@ -1,13 +1,10 @@
-import {
-  isRepoOnCatalogHost,
-  LOCAL_EXECUTION_HOST_ID
-} from '../../../shared/execution-host/execution-host'
-import { mapWithConcurrency } from '../../../shared/concurrency/map-with-concurrency'
-import type { PersistedState } from '../../../shared/orca-profiles/persisted-state-types'
-import type { Repo } from '../../../shared/repository/repo-types'
-import { worktreeWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
-import { FOLDER_WORKSPACE_INSTANCE_SEPARATOR, splitWorktreeId } from '../../../shared/worktree/id'
-import type { WorktreeMeta } from '../../../shared/worktree/meta-types'
+import { isRepoOnCatalogHost, LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import { mapWithConcurrency } from '#shared/concurrency/map-with-concurrency'
+import type { PersistedState } from '#shared/orca-profiles/persisted-state-types'
+import type { Repo } from '#shared/repository/repo-types'
+import { worktreeWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
+import { FOLDER_WORKSPACE_INSTANCE_SEPARATOR, splitWorktreeId } from '#shared/worktree/id'
+import type { WorktreeMeta } from '#shared/worktree/meta-types'
 import {
   createLocalWorktreeGoneProbe,
   isPathMissing,

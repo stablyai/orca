@@ -13,7 +13,7 @@ export function feedStartActions(
     props.onNewWorkspace
       ? {
           key: 'workspace',
-          title: t('home.search.newWorkspace', 'New workspace'),
+          title: t('home.search.newThreadOrWorkspace', 'New thread or workspace'),
           icon: Plus,
           onPress: props.onNewWorkspace
         }

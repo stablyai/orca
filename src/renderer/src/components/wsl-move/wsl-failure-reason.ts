@@ -1,6 +1,6 @@
 /** The reason in main's raw failure text, without the internal command that failed. */
 import { unwrapIpcErrorMessage } from '@/runtime/errors/ipc-error'
-import { sliceAtCodeUnitLimit } from '../../../../shared/text/surrogate-safe-text-slice'
+import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
 
 const FAILED_COMMAND = /Command "[\s\S]*" failed \(exit [^)]*\):\s*/
 const WSL_ERROR_CODE = /^([\s\S]*?)\s*Error code:\s*(\S+)\s*$/
@@ -21,5 +21,15 @@ export function shortWslFailureReason(message: string): string | null {
     return null
   }
   const coded = WSL_ERROR_CODE.exec(output)
-  return sliceAtCodeUnitLimit(coded ? `${coded[1].trim()} (${coded[2]})` : output, 200)
+  return shortenAtWord(coded ? `${coded[1].trim()} (${coded[2]})` : output, 200)
+}
+
+/** Cuts between words, so a URL or path is shown whole or not at all. */
+function shortenAtWord(text: string, limit: number): string {
+  if (text.length <= limit) {
+    return text
+  }
+  const cut = sliceAtCodeUnitLimit(text, limit)
+  const end = text[cut.length] === ' ' ? cut.length : cut.lastIndexOf(' ')
+  return `${(end > 0 ? cut.slice(0, end) : cut).replace(/[\s.,:;]+$/, '')}…`
 }

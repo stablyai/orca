@@ -1,5 +1,8 @@
 import { isTuiAgent, TUI_AGENT_CONFIG } from '../../agent-launch/catalog/tui-agent-config'
+import type { AgentStartupShell } from '../../agent-launch/startup/tui-agent-startup-shell'
 import { sliceAtCodeUnitLimit } from '../../text/surrogate-safe-text-slice'
+import { isPlainRecord } from '../../validation/plain-record'
+import { wrapTerminalBracketedPasteText } from '../input/terminal-bracketed-paste-text'
 import type {
   TerminalAgentQuickCommand,
   TerminalCommandQuickCommand,
@@ -7,6 +10,7 @@ import type {
   TerminalQuickCommandAction,
   TerminalQuickCommandScope
 } from './terminal-quick-command-types'
+import { joinShellLines, readHereDocumentScript } from './terminal-quick-command-line-join'
 
 export const MAX_QUICK_COMMAND_ID_LENGTH = 80
 export const MAX_QUICK_COMMAND_LABEL_LENGTH = 80
@@ -143,6 +147,35 @@ export function normalizeTerminalQuickCommands(input: unknown): TerminalQuickCom
   return normalized
 }
 
+/** Sets aside commands for agents this version can't run, so removing an agent or a rollback can't delete them. */
+export function loadTerminalQuickCommands(settings: {
+  terminalQuickCommands?: unknown
+  terminalQuickCommandsUnavailable?: unknown
+}): {
+  terminalQuickCommands: TerminalQuickCommand[]
+  terminalQuickCommandsUnavailable?: unknown[]
+} {
+  const saved = [settings.terminalQuickCommands, settings.terminalQuickCommandsUnavailable].flatMap(
+    (list): unknown[] => (Array.isArray(list) ? list : [])
+  )
+  const unavailable = saved.filter(isUnavailableAgentQuickCommand)
+  return {
+    terminalQuickCommands: normalizeTerminalQuickCommands(
+      saved.filter((item) => !isUnavailableAgentQuickCommand(item))
+    ),
+    terminalQuickCommandsUnavailable: unavailable.length > 0 ? unavailable : undefined
+  }
+}
+
+function isUnavailableAgentQuickCommand(item: unknown): boolean {
+  return (
+    isPlainRecord(item) &&
+    item.action === 'agent-prompt' &&
+    typeof item.agent === 'string' &&
+    !supportsTerminalAgentQuickCommand(item.agent)
+  )
+}
+
 function hasExactKeys(record: Record<string, unknown>, keys: readonly string[]): boolean {
   const actual = Object.keys(record)
   return actual.length === keys.length && keys.every((key) => Object.hasOwn(record, key))
@@ -227,58 +260,76 @@ export function applyTerminalQuickCommandMutation(
   return commands.map((command, index) => (index === existingIndex ? mutation.command : command))
 }
 
-export function buildTerminalQuickCommandInput(command: TerminalCommandQuickCommand): string {
-  return command.appendEnter ? `${command.command}\r` : command.command
+export function buildTerminalQuickCommandInput({
+  command,
+  appendEnter
+}: TerminalCommandQuickCommand): string {
+  // `flattenTerminalQuickCommand` leaves a line break only when the terminal takes a bracketed paste.
+  const input = LINE_BREAK_RE.test(command) ? wrapTerminalBracketedPasteText(command) : command
+  return appendEnter ? `${input}\r` : input
 }
 
 const LINE_BREAK_RE = /\r\n|\r|\n/
-// Matches quoted text first, so that a `#` line inside a string is kept; `#>` closes a PowerShell comment.
-const QUOTED_TEXT_OR_COMMENT_LINE_RE =
-  /\\[\s\S]|'[^']*'|"(?:\\[\s\S]|[^"\\])*"|^[^\S\n]*(#)(?!>).*$/gm
-const LINE_CONTINUATION_RE = /(?<!\\)((?:\\\\)*)\\\n/g
-const THEN_KEYWORD_RE = /(?:^|[;&|(])[^\S\n]*then\b/m
-// Shell grammar rejects `;` after an unescaped operator, or after a word that opens a block.
-const ENDS_WITH_OPERATOR_RE = /(?<!\\)(?:\\\\)*[|&;]$/
-const ENDS_WITH_BLOCK_OPENER_RE = /(?:^|[;&|(])\s*(?:then|do|[{(])$|\)\s*\{$/
-const ENDS_WITH_ELSE_RE = /(?:^|[;&|(])\s*else$/
-
-function joinShellLines(rawLines: string[], hostPlatform: NodeJS.Platform | undefined): string {
-  const script = rawLines
-    .join('\n')
-    .replace(QUOTED_TEXT_OR_COMMENT_LINE_RE, (match, comment?: string) => (comment ? '' : match))
-  // On Windows a trailing backslash ends a path such as `cd C:\`.
-  const isPosixHost = hostPlatform !== undefined && hostPlatform !== 'win32'
-  const lines = (isPosixHost ? script.replace(LINE_CONTINUATION_RE, '$1') : script)
-    .split('\n')
-    .map((line) => line.trim())
-    .filter((line) => line.length > 0)
-  // Fish has no `then`, and reads `else if` as one branch where `else; if` nests.
-  const hasThen = THEN_KEYWORD_RE.test(script.replace(QUOTED_TEXT_OR_COMMENT_LINE_RE, ''))
-  return lines
-    .map((line, index) => {
-      if (index === lines.length - 1) {
-        return line
-      }
-      const rejectsSemicolon =
-        ENDS_WITH_OPERATOR_RE.test(line) ||
-        ENDS_WITH_BLOCK_OPENER_RE.test(line) ||
-        (hasThen && ENDS_WITH_ELSE_RE.test(line))
-      return `${line}${rejectsSemicolon ? ' ' : '; '}`
-    })
-    .join('')
-}
 
 // Why: quick-command lines are independent shell commands; one shell command
 // list prevents foreground programs from reading later lines as stdin.
 export function flattenTerminalQuickCommand(
   command: TerminalCommandQuickCommand,
-  hostPlatform?: NodeJS.Platform
+  hostPlatform?: NodeJS.Platform,
+  shellFamily?: AgentStartupShell,
+  keepQuotedLineBreaks = false,
+  keepsBacktickBreaks = false
 ): TerminalCommandQuickCommand {
   if (!LINE_BREAK_RE.test(command.command)) {
     return command
   }
+  const lines = command.command.split(LINE_BREAK_RE)
+  if (keepQuotedLineBreaks) {
+    const script = readHereDocumentScript(lines, hostPlatform, shellFamily)
+    if (script !== null) {
+      return { ...command, command: script }
+    }
+  }
+  const joined = joinShellLines(
+    lines,
+    hostPlatform,
+    shellFamily,
+    keepQuotedLineBreaks,
+    keepsBacktickBreaks
+  )
+  // A template of only `#` lines runs nothing, but Insert still has to type it.
+  const isUnjoinedTemplate = !joined && !command.appendEnter
   return {
     ...command,
-    command: joinShellLines(command.command.split(LINE_BREAK_RE), hostPlatform)
+    command: isUnjoinedTemplate
+      ? lines
+          .map((line) => line.trim())
+          .filter(Boolean)
+          .join('; ')
+      : joined
   }
+}
+
+/** For a new terminal whose host reports only its default shell: a project's own runtime can swap
+ * PowerShell and WSL, so the default counts only when both read the lines alike. */
+export function flattenTerminalQuickCommandForReportedShell(
+  command: TerminalCommandQuickCommand,
+  hostPlatform?: NodeJS.Platform,
+  reportedShellFamily?: AgentStartupShell
+): TerminalCommandQuickCommand {
+  if (reportedShellFamily !== 'powershell' && reportedShellFamily !== 'posix') {
+    return flattenTerminalQuickCommand(command, hostPlatform, reportedShellFamily)
+  }
+  // A guessed shell must not change which join is picked, or trailing comments swallow later commands.
+  const forPowerShell = flattenTerminalQuickCommand(
+    command,
+    hostPlatform,
+    'powershell',
+    false,
+    true
+  )
+  const forPosix = flattenTerminalQuickCommand(command, hostPlatform, 'posix')
+  return forPowerShell.command === forPosix.command
+    ? forPowerShell
+    : flattenTerminalQuickCommand(command, hostPlatform)
 }

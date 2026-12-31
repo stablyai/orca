@@ -1,6 +1,6 @@
 // Bounded per-session file-stamp cache and deterministic-failure cooldown for Antigravity reconcile.
 
-import { BoundedMap } from '../../../shared/collections/bounded-map'
+import { BoundedMap } from '#shared/collections/bounded-map'
 import type { StructuredAgentSessionGoneRun } from '../../native-chat/agent-session-wire/host/structured-agent-session-conversation-open'
 import type { AntigravityTranscriptSource } from './antigravity-transcript-source-discovery'
 

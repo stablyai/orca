@@ -14,6 +14,10 @@ import {
   readAgentSessionArgumentProblem,
   type AgentSessionArgumentProblem
 } from './agent-session-argument-problem'
+import {
+  readAgentSessionWslOffline,
+  type AgentSessionWslOffline
+} from './agent-session-wsl-offline'
 import type { AgentSessionRewindReason } from '../lifecycle/rewind/agent-session-rewind-reasons'
 import { readAgentSessionLegacyRefusalFacts } from './agent-session-legacy-refusal-fields'
 import {
@@ -28,7 +32,7 @@ import type {
 } from './agent-session-wire-refusals'
 import { isPlainRecord } from '../../validation/plain-record'
 
-export const AGENT_SESSION_REFUSAL_REASONS = {
+const AGENT_SESSION_REFUSAL_REASONS = {
   agent_session_operation_invalid: [
     // The request
     'requestMalformed',
@@ -58,6 +62,8 @@ export const AGENT_SESSION_REFUSAL_REASONS = {
     'messagesUnsettled',
     /** The chat's queued messages hold too much text to show on every client. */
     'queueTooLarge',
+    /** A queued message's Send, Send all or Resume before the chat's usage limit resets. */
+    'usageLimitReached',
     'rewindRefused',
     'rewindUnconfirmed',
     // A prompt card or an option
@@ -213,6 +219,8 @@ type AgentSessionRefusalFactsByCode = {
   agent_session_operation_invalid: RewindFacts & {
     account?: AgentSessionAccountKind
     argumentProblem?: AgentSessionArgumentProblem
+    /** On `launchPreparationFailed`: the offline WSL project that refused the start. */
+    wslOffline?: AgentSessionWslOffline
     /** The chat's agent a `stopFailed` Stop could not stop, stayed on when `pickUnavailable` refused a switch, or refused `autoPermissionUnavailable`. */
     agent?: TuiAgent
     /** The picked agent `pickUnavailable` could not switch to. */
@@ -275,7 +283,7 @@ function isNamedAgent(value: unknown): value is TuiAgent {
   return typeof value === 'string' && Object.hasOwn(TUI_AGENT_DISPLAY_NAMES, value)
 }
 
-export function isAgentSessionRefusalReason<C extends AgentSessionWireRefusalCode>(
+function isAgentSessionRefusalReason<C extends AgentSessionWireRefusalCode>(
   code: C,
   value: unknown
 ): value is AgentSessionRefusalReason<C> {
@@ -295,6 +303,10 @@ export function readAgentSessionRefusalDetails<C extends AgentSessionWireRefusal
   const argumentProblem =
     code === 'agent_session_operation_invalid'
       ? readAgentSessionArgumentProblem(value.argumentProblem)
+      : undefined
+  const wslOffline =
+    code === 'agent_session_operation_invalid' && value.reason === 'launchPreparationFailed'
+      ? readAgentSessionWslOffline(value.wslOffline)
       : undefined
   const agentInstallation =
     code === 'agent_session_operation_invalid' || code === 'structured_agent_session_unsupported'
@@ -328,6 +340,7 @@ export function readAgentSessionRefusalDetails<C extends AgentSessionWireRefusal
       ? { account: value.account }
       : {}),
     ...(argumentProblem ? { argumentProblem } : {}),
+    ...(wslOffline ? { wslOffline } : {}),
     ...(code === 'agent_session_operation_invalid' &&
     (value.reason === 'stopFailed' ||
       value.reason === 'pickUnavailable' ||

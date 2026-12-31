@@ -5,8 +5,8 @@
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { useAppStore } from '@/store/index'
 import type { AppState } from '@/store/types'
-import { lastVerifiedRuntimeStatus } from '../../../../../shared/remote-runtime/host-status/runtime-host-status'
-import { LAYOUT_REOPEN_HELD_PANES_CAPABILITY } from '../../../../../shared/workspace-layout/published-layout/layout-intents-capability'
+import { lastVerifiedRuntimeStatus } from '#shared/remote-runtime/host-status/runtime-host-status'
+import { LAYOUT_REOPEN_HELD_PANES_CAPABILITY } from '#shared/workspace-layout/published-layout/layout-intents-capability'
 import { followServerHandles } from './server-handle-wait'
 import { createServerLayoutFrameTranslator } from './server-layout-frame-ids'
 import { createFrameFilter, routingInputs, sameValues } from './server-layout-frame-routing-inputs'
@@ -37,6 +37,7 @@ import { provideServerLayoutApplyRoutes } from './server-layout-apply-routes'
 import { trackAwaitedServerFrames } from './awaited-server-frames'
 import { createPureClientFreezeController } from './pure-client-freeze-controller'
 import { createServerEditorHandover } from './server-layout-editor-handover'
+import { forgetTextsHadOf } from './stored-texts-known-here'
 import { createServerFramesStore, type FramesStore } from './server-frames-store'
 import { mirroredRuntimeEnvironmentIdForWorkspace } from '../../web-session-tabs-sync/workspace-selection/mirrored-workspace-owner'
 import { createMovedChatRebinder, keptChatIds } from './server-layout-moved-chats'
@@ -94,7 +95,9 @@ function openServerFrames(
     })
   const awaited = trackAwaitedServerFrames(
     environmentId,
-    (key) => translator.serverLayout(key) !== undefined && owns(key) && !handover.keepsOnMirror(key)
+    (key) =>
+      translator.serverLayout(key) !== undefined && owns(key) && !handover.keepsOnMirror(key),
+    (key) => (translator.serverLayout(key)?.tabs.length ?? 0) > 0
   )
   /** Per connection: a workspace a refusal kept on the mirror tries again on the next one. */
   let handover = startHandover()
@@ -293,6 +296,7 @@ export function installServerLayoutFrames(store: FramesStore): () => void {
       openServerFrames(store, environmentId, inherited, onRefused)
   )
   let inputs: unknown[] = []
+  let removedIds: AppState['removedRuntimeEnvironmentIds'] | undefined
   const reconcile = (state: AppState, statuses: RuntimeStatuses): void => {
     const next = [state.runtimeEnvironments, statuses]
     if (sameValues(next, inputs)) {
@@ -300,6 +304,11 @@ export function installServerLayoutFrames(store: FramesStore): () => void {
     }
     inputs = next
     streams.reconcile(state.runtimeEnvironments, statuses)
+    // After the reconcile: closing a removed server's stream notes its texts.
+    if (state.removedRuntimeEnvironmentIds !== removedIds) {
+      removedIds = state.removedRuntimeEnvironmentIds
+      removedIds.forEach(forgetTextsHadOf)
+    }
   }
   reconcile(store.getState(), runtimeStatusSubscriptionsFor(store).readStatuses())
   const stop = subscribeStoreWithStatuses(store, (state, _previous, statuses) =>

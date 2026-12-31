@@ -1,5 +1,5 @@
 import { OrcaRuntimeService } from '../../orca-runtime'
-import { AGENT_PROMPT_BRACKETED_PASTE_END } from '../../../../shared/agent-launch/startup/agent-prompt-injection'
+import { AGENT_PROMPT_BRACKETED_PASTE_END } from '#shared/agent-launch/startup/agent-prompt-injection'
 import type { RuntimeAgentPromptWriteOptions } from './agent-prompt-write-options'
 
 type HeldPromptPaneOptions = {
@@ -20,10 +20,10 @@ export async function startHeldPromptPane(options: HeldPromptPaneOptions) {
   let now = 10_000
   const { records, screens } = runtime.parts
   const feed = (chunk: string): void => {
-    runtime.onPtyData(ptyId, chunk, ++now)
+    runtime.parts.ingestion.onPtyData(ptyId, chunk, ++now)
   }
   const bareEnters = (): number => writes.filter((chunk) => chunk === '\r').length
-  runtime.setPtyController({
+  runtime.parts.ptyHost.setPtyController({
     write: (_ptyId: string, data: string) => {
       writes.push(data)
       const screen = data.includes(AGENT_PROMPT_BRACKETED_PASTE_END)
@@ -41,7 +41,7 @@ export async function startHeldPromptPane(options: HeldPromptPaneOptions) {
     getForegroundProcess: async () => options.agent,
     getSize: () => ({ cols: 100, rows: 30 })
   })
-  runtime.registerPty(ptyId, `wt-${options.agent}`)
+  runtime.parts.registry.registerPty(ptyId, `wt-${options.agent}`)
   const pty = records.ptysById.get(ptyId)!
   pty.launchAgent = options.agent
   records.terminalIdentity.setPtyIncarnationId(pty, 'inc-1')
@@ -60,12 +60,12 @@ export async function startHeldPromptPane(options: HeldPromptPaneOptions) {
     /** Paints a screen and waits until the runtime has read it. */
     paint,
     send: (prompt: string, sendOptions: RuntimeAgentPromptWriteOptions) =>
-      runtime.sendTerminalAgentPrompt(handle, prompt, {
+      runtime.parts.input.sendTerminalAgentPrompt(handle, prompt, {
         acceptQueued: true,
         observationTimeoutMs: 0,
         requestId: `req-${options.agent}-retry`,
         ...sendOptions
       }),
-    exit: () => runtime.onPtyExit(ptyId, 0)
+    exit: () => runtime.parts.exits.onPtyExit(ptyId, 0)
   }
 }

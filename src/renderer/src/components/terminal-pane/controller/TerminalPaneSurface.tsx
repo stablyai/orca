@@ -1,4 +1,4 @@
-import { Suspense, useState, type CSSProperties } from 'react'
+import { Fragment, Suspense, useState, type CSSProperties } from 'react'
 import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
 import { TerminalRestoringPlaceholder } from '../mounting/TerminalRestoringPlaceholder'
 import { terminalPaneMenuAgentIdProps } from '../context-menu/terminal-pane-menu-agent-session-actions'
@@ -19,6 +19,7 @@ import { TerminalPaneProcessExitPortals } from '../process-exit/TerminalPaneProc
 import { TerminalPaneSshReconnectPortals } from '../pty-transport/recovery/ssh/TerminalPaneSshReconnectPortals'
 import { TerminalPaneRecoveryPortals } from '../pty-transport/remote-runtime/recovery/TerminalPaneRecoveryPortals'
 import { TerminalUrlHover } from '../links/http/TerminalUrlHover'
+import { TerminalLinkTooltip } from '../links/TerminalLinkTooltip'
 import { TerminalPaneLazyOverlays } from './TerminalPaneLazyOverlays'
 import type { TerminalPaneGroups } from './terminal-pane-groups'
 // oxfmt-ignore
@@ -26,8 +27,9 @@ import { canCloseTerminalPane, terminalPaneCloseLabel } from '../layout/close/te
 import { useAppStoreFieldsWhen, useAppStoreKey } from '@/store/use-app-store-keys'
 import { getKnownExecutionHostIdForWorktree } from '@/lib/workspace/ownership/worktree-runtime-owner'
 import { workspaceOwnerKeys } from '@/lib/workspace/ownership/worktree-runtime-owner-state'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
-import { makePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import { makePaneKey } from '#shared/workspace-layout/stable-pane-id'
+import { terminalPaneRecoveryController } from './terminal-pane-recovery-controller'
 import { useWslHostStartCardReplacesPaneError } from '../pty-transport/recovery/wsl/use-wsl-host-stopped-pane'
 import { terminalPaneMenuAddToChat } from '../clipboard/terminal-pane-menu-copy-actions'
 import { useDocumentDarkTheme } from '@/hooks/theme/use-document-dark-theme'
@@ -227,13 +229,16 @@ export function TerminalPaneSurface({ groups }: { groups: TerminalPaneGroups }):
         !contextMenu.open &&
         !groups.linkAction.terminalLinkActionRequest &&
         managedPanes.map((pane) => (
-          <TerminalUrlHover
-            key={pane.leafId}
-            paneId={pane.id}
-            terminal={pane.terminal}
-            worktreeId={worktreeId}
-            paneTransportsRef={paneTransportsRef}
-          />
+          <Fragment key={pane.leafId}>
+            <TerminalLinkTooltip tooltip={pane.linkTooltip} />
+            <TerminalUrlHover
+              paneId={pane.id}
+              terminal={pane.terminal}
+              linkTooltip={pane.linkTooltip}
+              worktreeId={worktreeId}
+              paneTransportsRef={paneTransportsRef}
+            />
+          </Fragment>
         ))}
       <TerminalPaneLazyOverlays
         tabSurface={groups.tabSurface}
@@ -371,21 +376,7 @@ export function TerminalPaneSurface({ groups }: { groups: TerminalPaneGroups }):
           onRenameBlur={handleRenameBlur}
         />
       )}
-      <TerminalPaneRecoveryPortals
-        controller={{
-          worktreeId,
-          isVisible,
-          isolatedPaneKey: groups.tabSurface.isolatedPaneKey,
-          paneTransportsRef,
-          setTerminalError: groups.errors.setTerminalError,
-          setTerminalErrorsByPaneId: groups.errors.setTerminalErrorsByPaneId,
-          ptyRecoveryStatesByPaneId: groups.paneProcess.ptyRecoveryStatesByPaneId,
-          wslStartWaitingPaneIds: groups.paneProcess.wslStartWaitingPaneIds,
-          setWslStartWaitingPaneIds: groups.paneProcess.setWslStartWaitingPaneIds,
-          managedPanes,
-          showSshReconnectOverlay: groups.activeView.showSshReconnectOverlay
-        }}
-      />
+      <TerminalPaneRecoveryPortals controller={terminalPaneRecoveryController(groups)} />
       <TerminalPaneSleepingPortals tabSurface={groups.tabSurface} activeView={groups.activeView} />
       <TerminalPaneMobileDriverPortals
         tabSurface={groups.tabSurface}

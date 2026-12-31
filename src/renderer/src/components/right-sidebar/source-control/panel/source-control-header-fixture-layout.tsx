@@ -3,15 +3,16 @@ import {
   FOLDER_WORKTREE_CARD_CLASS,
   FolderWorktreeSectionHeader
 } from '../../folder-workspaces/folder-worktree-section-header'
-import type { GitStatusEntry } from '../../../../../../shared/git/status/git-status-types'
-import type { HostedReviewInfo } from '../../../../../../shared/source-control/hosted-review/hosted-review-contracts'
+import type { GitStatusEntry } from '#shared/git/status/git-status-types'
+import type { HostedReviewInfo } from '#shared/source-control/hosted-review/hosted-review-contracts'
 import {
   buildGitStatusSourceControlTree,
   compactSourceControlTree,
   flattenSourceControlTree
-} from '../../../../../../shared/source-control/listing/source-control-tree'
-import type { SourceControlViewMode } from '../../../../../../shared/ui-chrome/ui-chrome-types'
+} from '#shared/source-control/listing/source-control-tree'
+import type { SourceControlViewMode } from '#shared/ui-chrome/ui-chrome-types'
 import { CommitArea } from '../commit/commit-area'
+import { IDLE_COMMIT_AREA } from '../commit/commit-area-fixture-props'
 import { getSourceControlDirectoryActionPaths } from '../listing/directory-action-paths'
 import { SourceControlTreeDirectoryRow } from '../listing/tree-directory-rows'
 import { UncommittedEntryRow } from '../listing/uncommitted-entry-row'
@@ -91,34 +92,10 @@ export function FixtureCommitComposer({ hasChanges }: { hasChanges: boolean }) {
   } satisfies PrimaryActionInputs
   return (
     <CommitArea
-      worktreeId="fixture-workspace"
-      groupId={null}
-      commitMessage=""
-      commitError={null}
-      commitFailureRecoveryPrompt={null}
-      pushRecovery={null}
-      remoteActionError={null}
-      isCommitting={false}
-      isFixingCommitFailureWithAI={false}
-      isFixingPushFailureWithAI={false}
-      sourceControlAiActionsVisible
-      aiAgentConfigured
-      isGenerating={false}
-      generateError={null}
-      stagedCount={0}
-      hasPartiallyStagedChanges={false}
-      hasUnresolvedConflicts={false}
-      isRemoteOperationActive={false}
-      inFlightRemoteOpKind={null}
+      {...IDLE_COMMIT_AREA}
+      generator={{ ...IDLE_COMMIT_AREA.generator, enabled: true, agentConfigured: true }}
       primaryAction={resolveCommitAreaPrimaryAction(inputs)}
       dropdownItems={resolveDropdownItems(inputs)}
-      onCommitMessageChange={() => {}}
-      onGenerate={() => {}}
-      onCancelGenerate={() => {}}
-      onFixCommitFailureWithAI={() => false}
-      onFixPushFailureWithAI={() => false}
-      onPrimaryAction={() => {}}
-      onDropdownAction={() => {}}
     />
   )
 }

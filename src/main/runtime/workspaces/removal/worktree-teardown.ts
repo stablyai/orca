@@ -1,14 +1,17 @@
 import type { IPtyProvider } from '../../../providers/pty/provider-contract'
+import type { TerminalStops } from '../../terminal/stop/terminal-stops-contract'
 import type { WorktreeTerminalStopOptions } from '../../terminal/stop/worktree-terminal-stop-options'
-import type { OrcaRuntimeService } from '../../orca-runtime'
+import type { PtyHostPart } from '../../terminal/lifecycle/pty-host-part'
 import {
   RUNNING_AGENT_SESSION_REMOVAL_PREFIX,
   UNSTOPPED_PTY_DETAIL_SEPARATOR,
   WORKTREE_TEARDOWN_FORCE_HINT,
   WORKTREE_TEARDOWN_TIMEOUT_PREFIX
-} from '../../../../shared/worktree/removal/removal'
-import { StructuredSessionTeardownRefusedError } from '../../../../shared/worktree/removal/structured-session-teardown-refusal'
+} from '#shared/worktree/removal/removal'
+import { StructuredSessionTeardownRefusedError } from '#shared/worktree/removal/structured-session-teardown-refusal'
 import { settleBeforeDeadline } from './settle-before-deadline'
+import { cancelLocalNaming } from '../../../text-generation/execution/source-control-generation-lanes'
+import { splitWorktreeIdForFilesystem } from '#shared/worktree/id'
 import { sweepNotebookKernelsForWorktree } from './notebook-kernel-worktree-teardown'
 import {
   clearStoppedPtyState,
@@ -22,6 +25,7 @@ import {
   describeUnclosedStructuredSessions,
   listStructuredSessionsForWorktree,
   retireStructuredSessionTabsForWorktree,
+  stopCheckpointIndexPasses,
   unclosedStructuredSessions,
   type StructuredSessionInWorkspace,
   type StructuredWorktreeSweepRuntime
@@ -36,9 +40,14 @@ import {
   resolveUnstoppedPtyVerdict,
   toPtySweepRefusal
 } from './unstopped-pty-verification'
+import { isWorkspaceSelectorNotFound } from '../catalog/workspace-selector-candidates'
 
-export type WorktreeTeardownRuntime = StructuredWorktreeSweepRuntime &
-  Pick<OrcaRuntimeService, 'stopTerminalsForWorktree' | 'getPtyLivenessVerdict'>
+export type WorktreeTeardownRuntime = StructuredWorktreeSweepRuntime & {
+  parts: {
+    ptyHost: Pick<PtyHostPart, 'getPtyLivenessVerdict'>
+    stops: Pick<TerminalStops, 'stopTerminalsForWorktree'>
+  }
+}
 
 export type WorktreeTeardownDeps = {
   runtime?: WorktreeTeardownRuntime
@@ -131,7 +140,7 @@ export async function killAllProcessesForWorktree(
   const runtimeSweep = deps.runtime
     ? settleBeforeDeadline(
         sweeps.track(() =>
-          deps.runtime!.stopTerminalsForWorktree(worktreeId, {
+          deps.runtime!.parts.stops.stopTerminalsForWorktree(worktreeId, {
             list: 'every',
             deadline,
             stopPty,
@@ -150,8 +159,8 @@ export async function killAllProcessesForWorktree(
         deps.requirePhysicalStop ? deadlineError : undefined,
         (error) =>
           !(
-            error instanceof Error &&
-            (error.message === 'runtime_unavailable' || error.message === 'selector_not_found')
+            isWorkspaceSelectorNotFound(error) ||
+            (error instanceof Error && error.message === 'runtime_unavailable')
           )
       )
     : Promise.resolve({ stopped: 0 })
@@ -209,6 +218,7 @@ export async function killAllProcessesForWorktree(
       deadlineError
     )
     if (forced.incomplete) {
+      cancelNamingForRemoval(worktreeId, deps)
       // Force still removes chat tabs and reports structured closes even when skipping the PTY verdict.
       await retireStructuredSessionTabsForWorktree(structured.retirable, deps.runtime)
       return { ...forced.stopped, ...(structuredStopped > 0 ? { structuredStopped } : {}) }
@@ -244,7 +254,7 @@ export async function killAllProcessesForWorktree(
       deps.includeProviderInventory !== false ||
         (deps.resolvedConnectionId === undefined &&
           deps.resolvedRuntimeEnvironmentId === undefined),
-      deps.runtime
+      deps.runtime?.parts.ptyHost
     )
     if (verdict.status === 'exited') {
       for (const ptyId of failedPtyIds) {
@@ -261,13 +271,22 @@ export async function killAllProcessesForWorktree(
     }
   }
 
-  // Retire tabs only after all refusal points; a refused deletion must leave the workspace's chats in place.
+  // Cancel naming and retire tabs only after all refusal points; a refused deletion must leave the workspace's naming and chats in place.
+  cancelNamingForRemoval(worktreeId, deps)
   await retireStructuredSessionTabsForWorktree(structured.retirable, deps.runtime)
   return {
     runtimeStopped: runtimeResult.stopped,
     providerStopped,
     registryStopped,
     ...(structuredStopped > 0 ? { structuredStopped } : {})
+  }
+}
+
+function cancelNamingForRemoval(worktreeId: string, deps: WorktreeTeardownDeps): void {
+  const checkoutPath = splitWorktreeIdForFilesystem(worktreeId)?.worktreePath
+  if (deps.requirePhysicalStop && checkoutPath) {
+    // Windows can't delete a folder that a naming agent still runs in.
+    cancelLocalNaming(checkoutPath)
   }
 }
 
@@ -294,7 +313,13 @@ async function sweepStructuredSessions(
   const liveIds = new Set(live.map((session) => session.sessionId))
   // Detached chats are absent from PTY lists but still need durable tab retirement.
   const retirable = members.filter((session) => !liveIds.has(session.sessionId))
+  // Runs after the closes, as a closing chat's last capture can still start a pass.
+  const stopIndexPasses = (): Promise<void> => {
+    const stopped = sweeps.track(() => stopCheckpointIndexPasses(members))()
+    return settleBeforeDeadline(() => stopped, undefined, deadline)
+  }
   if (live.length === 0) {
+    await stopIndexPasses()
     return { closed: 0, retirable }
   }
   // Bound serial closes by the sweep deadline without a PTY timeout sentinel, which would misclassify session failures and defeat Force Delete.
@@ -314,6 +339,7 @@ async function sweepStructuredSessions(
   const closed = progress.closed
   const unstopped = unclosedStructuredSessions(progress)
   if (unstopped.length === 0) {
+    await stopIndexPasses()
     return { closed, retirable }
   }
   // Folder removals share the root and ignore refusals; only proof-requiring removal can block deletion.
@@ -328,6 +354,7 @@ async function sweepStructuredSessions(
   console.warn(
     `[worktree-teardown] forcing removal of ${worktreeId}${UNSTOPPED_PTY_DETAIL_SEPARATOR}${describeUnclosedStructuredSessions(unstopped)}`
   )
+  await stopIndexPasses()
   // Force/best-effort removal forgets the workspace even if close is unproven; retire those tabs with detached members.
   return { closed, retirable: [...retirable, ...unstopped] }
 }

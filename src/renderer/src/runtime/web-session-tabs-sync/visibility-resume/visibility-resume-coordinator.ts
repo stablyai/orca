@@ -1,4 +1,4 @@
-import type { RuntimeMobileSessionTabsResult } from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import type { RuntimeMobileSessionTabsResult } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 import {
   advancesSessionTabsFreshness,
   shouldApplyRecoveredWebSessionTabsSnapshot
@@ -30,7 +30,7 @@ import type {
 } from './visibility-resume-types'
 import { beginOrJoinVisibilityResumeBatch } from './visibility-resume-batch'
 
-export type VisibilityResumeCoordinatorOptions = {
+type VisibilityResumeCoordinatorOptions = {
   environments: readonly MirroredRuntimeEnvironment[]
   environmentIdBySubscriptionSpec: readonly string[]
   omissions: Map<string, VisibilityResumeOmission>

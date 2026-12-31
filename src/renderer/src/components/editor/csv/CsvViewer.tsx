@@ -7,6 +7,7 @@ import {
 import { detectCsvDelimiter } from '@/lib/editor/csv/csv-delimiter-detection'
 import { CsvDelimiterPicker, type CsvDelimiterChoice } from './csv-delimiter-picker'
 import { CsvGrid } from './grid/CsvGrid'
+import type { ViewerFocusPane } from '../commands/use-viewer-pending-focus'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { openCsvHttpLink } from './csv-link-routing'
 import { parseCsvTextDocument } from '@/lib/editor/csv/csv-text-document'
@@ -39,7 +40,8 @@ export default function CsvViewer({
   onSave,
   viewStateOwner,
   isDirty,
-  onDirtyStateHint
+  onDirtyStateHint,
+  focusPane
 }: {
   content: string
   filePath: string
@@ -53,6 +55,7 @@ export default function CsvViewer({
   onDirtyStateHint?: (dirty: boolean) => void
   onContentChange?: (content: string) => void
   onSave?: (content: string) => Promise<boolean>
+  focusPane?: ViewerFocusPane | null
 }): React.JSX.Element {
   const t = useTranslate()
   const intlLocale = useIntlLocale()
@@ -78,13 +81,13 @@ export default function CsvViewer({
   const result = useMemo(() => {
     try {
       return {
-        parsed: parseCsvTextDocument(content, delimiter),
+        parsed: parseCsvTextDocument(content, delimiter, filePath),
         error: null
       }
     } catch (error) {
       return { parsed: null, error }
     }
-  }, [content, delimiter])
+  }, [content, delimiter, filePath])
   const [filter, setFilter] = useState(() => csvViewStateCache.get(viewStateKey)?.filter ?? '')
   const [sort, setSort] = useState<CsvInspectionSort | null>(
     () => csvViewStateCache.get(viewStateKey)?.sort ?? null
@@ -115,13 +118,16 @@ export default function CsvViewer({
   const document = result.parsed
   const effectiveSort = sort && sort.column < (document?.columnCount ?? 0) ? sort : null
   const inspectionRows = useMemo(
-    () => (document ? csvInspectionRows(document.rows, filter, effectiveSort, intlLocale) : null),
+    () =>
+      document
+        ? csvInspectionRows(document.rows, filter, effectiveSort, intlLocale, document.delimiter)
+        : null,
     // oxlint-disable-next-line react-hooks/exhaustive-deps -- sorting collates in the UI language.
     [document, filter, effectiveSort, languageRevision, intlLocale]
   )
   const editor = useCsvTableEditor({
     document,
-    fileId,
+    viewStateOwner,
     isDirty,
     onDirtyStateHint,
     inspectionRows,
@@ -142,6 +148,11 @@ export default function CsvViewer({
       ) {
         setSort(null)
       }
+      return widths === columnWidths ? undefined : { undo: columnWidths, redo: widths }
+    },
+    onColumnWidthsRestore: (widths) => {
+      changeWidths(widths)
+      setSort(null)
     }
   })
   const header = document?.rows[0] ?? []
@@ -152,7 +163,12 @@ export default function CsvViewer({
     [document, inspectionRows]
   )
   return (
-    <div ref={editor.setRootRef} className="flex h-full min-h-0 flex-col">
+    <div
+      ref={editor.setRootRef}
+      data-csv-editor={editor.interaction?.ownerId}
+      onKeyDown={editor.interaction && editor.historyKeyDown}
+      className="flex h-full min-h-0 flex-col"
+    >
       {onContentChange && (
         <CsvTableToolbar
           header={header}
@@ -204,6 +220,7 @@ export default function CsvViewer({
           rowCount={rowCount}
           columnCount={result.parsed.columnCount}
           interaction={editor.interaction}
+          focusPane={focusPane}
           columnWidths={columnWidths}
           onColumnWidthsChange={changeWidths}
           sampleRows={sample}
