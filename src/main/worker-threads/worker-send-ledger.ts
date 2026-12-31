@@ -1,3 +1,4 @@
+import { Console } from 'node:console'
 import { getHeapStatistics } from 'node:v8'
 import {
   getEnvironmentData,
@@ -23,6 +24,21 @@ import { workerThreadName, type WorkerThreadRole } from './worker-thread-roles'
 const LEDGER_KEY = 'orca.worker-send-ledger.v1'
 const LARGE_SEND_LOG_KEY = 'orca.worker-large-send-log.v1'
 const UTILITY_HOST_LOADED_TOKEN_KEY = 'orca.utility-worker-host-loaded.v1'
+// Bun's getHeapStatistics walks the heap (~7 ms a call); only the Bun unit-test shards run there.
+const UNDER_BUN = process.versions.bun !== undefined
+const STDERR_CONSOLE_KEY = 'orca.utility-worker-stderr-console'
+
+export function redirectUtilityWorkerConsole(): void {
+  if (isMainThread) {
+    setEnvironmentData(STDERR_CONSOLE_KEY, true)
+  }
+  globalThis.console = new Console(process.stderr)
+}
+
+if (UNDER_BUN && !isMainThread && getEnvironmentData(STDERR_CONSOLE_KEY)) {
+  redirectUtilityWorkerConsole()
+}
+
 const SLOTS = 48
 const SLOT_BYTES = 192
 const TEXT_BYTES = 40
@@ -39,8 +55,6 @@ const ROLE = 64
 const LAST_KIND = ROLE + TEXT_BYTES
 const MAX_KIND = LAST_KIND + TEXT_BYTES
 const PRODUCED_BYTES = MAX_KIND + TEXT_BYTES
-// Bun's getHeapStatistics walks the heap (~7 ms a call); only the Bun unit-test shards run there.
-const UNDER_BUN = process.versions.bun !== undefined
 
 export type WorkerSendLedgerEntry = {
   role: string

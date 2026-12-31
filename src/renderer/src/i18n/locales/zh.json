@@ -9766,9 +9766,6 @@
           "62ab430f94": "请从浏览器开发者工具 → 网络 → 任意 opencode.ai 请求中粘贴完整的 Cookie 请求头，其中应包含 __Host-console_session（例如",
           "37b4b4a3f7": "__Host-console_session=…",
           "0335bd31d5": "请粘贴完整的 opencode.ai Cookie 请求头（包括 __Host-console_session），以获取速率限制信息",
-          "codexLoginLinkPending": "请在要用于登录 Codex 的浏览器或配置文件中打开此链接。",
-          "codexLoginLinkCopy": "复制链接",
-          "codexLoginLinkOpen": "打开",
           "opencodeGo": {
             "apiKey": {
               "description": "可选的覆盖设置。Orca 优先检查 /connect 保存的密钥，其次检查 OPENCODE_API_KEY。",
@@ -25679,7 +25676,7 @@
           "gitUnknown": "无法读取 Git 状态",
           "wslStopped": "WSL 发行版未运行",
           "archiveUnavailable": "无法归档",
-          "archiveScript": "有归档脚本",
+          "archiveScript": "可能有归档脚本",
           "removing": "正在移除中",
           "waiting": "等待中",
           "notRemovable": "主工作区或文件夹项目",
@@ -28585,7 +28582,13 @@
     "sessionType": "会话类型",
     "showAllSessions": "显示所有会话",
     "subagentSessions": "子智能体会话",
-    "taskAssigned": "已指派任务"
+    "taskAssigned": "已指派任务",
+    "oldFolder": {
+      "title": "在原始文件夹中恢复？",
+      "description": "此聊天曾在 {{folder}} 中运行。其工作区之后可能已移到 Windows 驱动器。如果已移动，在那里启动的智能体会更改你在工作区中看不到的文件。",
+      "handOff": "要在你的工作区中继续，请使用“{{action}}”。",
+      "confirm": "在原始文件夹中恢复"
+    }
   },
   "common": {
     "new": "新建",

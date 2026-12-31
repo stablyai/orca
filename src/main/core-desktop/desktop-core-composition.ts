@@ -9,7 +9,8 @@ import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import type { RpcDispatcher } from '../runtime/rpc/dispatcher'
 import {
   DESKTOP_RPC_CALLER,
-  LOCAL_CLI_RPC_CALLER
+  LOCAL_CLI_RPC_CALLER,
+  UNCONFIRMED_AGENT_RPC_CALLER
 } from '../runtime/rpc/callers/rpc-caller-identity'
 import { BrowserExpectedUrlMismatch } from '#shared/browser/client-hosting/browser-expected-url'
 import { BrowserClientPageCommandError } from '../browser/client-pages/execution/browser-client-page-command-failure'
@@ -146,7 +147,16 @@ function startBrowserAutomation(
     const response = await dispatcher.dispatch(
       { id: randomUUID(), authToken: 'local-browser-client-automation', method, params },
       // Why: the cursor, glow and tab badge key off an agent caller; relayed people are not one.
-      { signal, caller: agent ? LOCAL_CLI_RPC_CALLER : DESKTOP_RPC_CALLER, beforeInvoke: runGuard }
+      {
+        signal,
+        caller:
+          agent === undefined
+            ? UNCONFIRMED_AGENT_RPC_CALLER
+            : agent
+              ? LOCAL_CLI_RPC_CALLER
+              : DESKTOP_RPC_CALLER,
+        beforeInvoke: runGuard
+      }
     )
     if (guardError !== null) {
       throw guardError

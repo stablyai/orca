@@ -51,7 +51,6 @@ import {
   type AntigravityAccountAction,
   type AntigravityAccountError
 } from './AntigravityAgyAccountRows'
-import { useLastKnownConfigured } from './use-last-known-configured'
 import { agyTooOldForSavedAccounts, antigravityLoginRows } from './antigravity-cli-login-view'
 import { AntigravityAgyCliRow } from './AntigravityAgyCliRow'
 
@@ -268,11 +267,6 @@ export function AntigravityAccountsSection({
   const expired = !view.launchesUse && view.currentExpiredAt !== undefined
   const current = agyCurrentLabel(state, view, Boolean(listError), t)
   const count = state?.accounts.length
-  const configured = useLastKnownConfigured(
-    `antigravity:${environmentId ?? 'local'}:${runtime}:${target.wslDistro ?? ''}`,
-    Boolean(count || login || listError || state?.agyAdcAuth || signIn.signingIn),
-    state !== null
-  )
   const oldAgy = agyTooOldForSavedAccounts(state, installedVersion, ownerPlatform)
   const addBlocked = antigravityAddDisabledReason(t, {
     chats,
@@ -363,7 +357,7 @@ export function AntigravityAccountsSection({
       finishingSignIn={finishingSignIn}
       current={closed.current}
       currentHint={closed.hint}
-      configured={configured}
+      configured={Boolean(count || login || listError || state?.agyAdcAuth || signIn.signingIn)}
       limits={closed.limits}
       matches={showCurrent || cli !== null}
       matchedCount={
