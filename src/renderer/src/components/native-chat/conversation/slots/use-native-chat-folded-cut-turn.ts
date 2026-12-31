@@ -3,10 +3,10 @@ import {
   KEPT_TRANSCRIPTS_PER_TAB,
   useNativeChatViewState
 } from '../../pane/ownership/native-chat-view-memory'
-import type { NativeChatTurnRows } from './use-native-chat-turn-membership'
+import type { NativeChatTranscriptSlotsInput } from './native-chat-transcript-input'
 
 /** Keeps the turn's rows shown from here on, before the browser paints. */
-export function useNativeChatShownCutTurn(
+function useNativeChatShownCutTurn(
   key: string | undefined,
   showCutTurn: (key: string) => void
 ): void {
@@ -17,13 +17,27 @@ export function useNativeChatShownCutTurn(
   }, [key, showCutTurn])
 }
 
+/** Shows a folded cut turn once nothing loads its start. */
+export function useNativeChatStoppedCutTurn(
+  stopped: boolean,
+  { foldedCutTurnKey, showCutTurn }: ReturnType<typeof useNativeChatFoldedCutTurn>
+): void {
+  useNativeChatShownCutTurn(stopped ? foldedCutTurnKey : undefined, showCutTurn)
+}
+
 /** `cutTurnKey` while one older page may still reach its start. Its rows show instead once that page lands short
  *  of it or loading stopped, and when a turn the reader opened is not loaded: it may be this one. */
 export function useNativeChatFoldedCutTurn(
-  transcriptKey: string,
-  { cutTurnKey, turnKeys }: Pick<NativeChatTurnRows, 'cutTurnKey' | 'turnKeys'>,
-  expandedTurnKeys: ReadonlySet<string>,
-  hasOlder: boolean,
+  {
+    transcriptKey,
+    cutTurnKey,
+    turnKeys,
+    expandedTurnKeys,
+    hasOlder
+  }: Pick<NativeChatTranscriptSlotsInput, 'cutTurnKey' | 'turnKeys' | 'expandedTurnKeys'> & {
+    transcriptKey: string
+    hasOlder: boolean
+  },
   oldestSequence = Number.POSITIVE_INFINITY
 ): { foldedCutTurnKey: string | undefined; showCutTurn: (key: string) => void } {
   // Kept with the tab: folding rows the reader has seen would lose their place on return.
