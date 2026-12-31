@@ -15222,7 +15222,6 @@
           "restartAsWslHost": {
             "button": "WSL 호스트로 다시 시작",
             "title": "WSL 호스트로 다시 시작할까요?",
-            "description": "{{host}}에서 실행 중인 모든 터미널과 에이전트(SSH 호스트가 연 것 포함)를 종료한 뒤 Orca 서버를 WSL 호스트로 다시 시작합니다.",
             "cancel": "취소",
             "action": "터미널 종료 후 다시 시작"
           },
@@ -31710,6 +31709,21 @@
       "replaceDetails": "자동화 이름, 프롬프트, 일정 및 유예 시간이 바뀝니다.",
       "discardNamed": "“{{name}}”의 변경 사항이 사라집니다.",
       "discardDetails": "편집기를 닫으면 이 초안이 삭제됩니다."
+    },
+    "batch": {
+      "failed": "다음 자동화를 변경하지 못했습니다: {{names}}. {{reason}}",
+      "deleteTitle_one": "자동화 {{count}}개를 삭제하시겠습니까?",
+      "deleteTitle_other": "자동화 {{count}}개를 삭제하시겠습니까?",
+      "deleteDescription": "실행 기록도 삭제됩니다. 워크스페이스는 유지됩니다.",
+      "more": "외 {{count}}개",
+      "deleteConfirm_one": "자동화 {{count}}개 삭제",
+      "deleteConfirm_other": "자동화 {{count}}개 삭제",
+      "pause_one": "자동화 {{count}}개 일시 중지",
+      "pause_other": "자동화 {{count}}개 일시 중지",
+      "resume_one": "자동화 {{count}}개 재개",
+      "resume_other": "자동화 {{count}}개 재개",
+      "delete_one": "자동화 {{count}}개 삭제…",
+      "delete_other": "자동화 {{count}}개 삭제…"
     }
   },
   "codeHost": {
@@ -33570,7 +33584,8 @@
       "waitingForUntil": "{{label}} 대기 중 · {{time}}까지",
       "connecting": "연결 중…",
       "share": "공유…",
-      "permissionNeeded": "권한 필요"
+      "permissionNeeded": "권한 필요",
+      "deleteDescriptionNoPath": "소울과 메모리가 있는 폴더는 {{host}}에 남습니다."
     },
     "items": {
       "view": {
@@ -36218,12 +36233,31 @@
       "deleteCount_other": "봇 {{count}}개 삭제…",
       "deleteTitle_one": "봇 {{count}}개를 삭제하시겠습니까?",
       "deleteTitle_other": "봇 {{count}}개를 삭제하시겠습니까?",
-      "deleteDescription": "폴더는 소울과 메모리와 함께 디스크에 남습니다: {{names}}.",
       "deleteConfirm_one": "봇 {{count}}개 삭제",
       "deleteConfirm_other": "봇 {{count}}개 삭제",
       "andMore": "{{names}} 외 {{count}}개",
       "muteCount": "봇 {{count}}개 알림 음소거",
-      "unmuteCount": "봇 {{count}}개 알림 음소거 해제"
+      "unmuteCount": "봇 {{count}}개 알림 음소거 해제",
+      "trash": "파일은 휴지통으로 이동합니다.",
+      "recycleBin": "파일은 휴지통으로 이동합니다.",
+      "noTrash": "파일은 그 컴퓨터에 남습니다.",
+      "deleted": "삭제됨: {{names}}.",
+      "notDeleted": "삭제되지 않음: {{names}}.",
+      "unclear_other": "{{names}} 삭제 여부를 확인할 수 없습니다.",
+      "unclear_one": "{{names}} 삭제 여부를 확인할 수 없습니다.",
+      "chats_one": "이 봇과 모든 채팅이 영구적으로 삭제됩니다.",
+      "chats_other": "이 봇 {{count}}개와 모든 채팅이 영구적으로 삭제됩니다.",
+      "chatsShared_one": "이 봇과 모든 사람이 이 봇과 나눈 채팅이 영구적으로 삭제됩니다.",
+      "chatsShared_other": "이 봇 {{count}}개와 모든 사람이 이 봇들과 나눈 채팅이 영구적으로 삭제됩니다.",
+      "botsOnly_one": "이 봇이 영구적으로 삭제됩니다.",
+      "botsOnly_other": "이 봇 {{count}}개가 영구적으로 삭제됩니다.",
+      "bothBins": "파일은 휴지통으로 이동합니다.",
+      "filesStay": "파일은 지금 위치에 남습니다.",
+      "someFilesStay": "일부 파일은 지금 위치에 남습니다.",
+      "olderStay": "채팅과 파일은 남습니다.",
+      "olderExcept": "Orca가 이전 버전인 컴퓨터를 제외하고 채팅도 삭제됩니다.",
+      "changed": "변경된 내용이 있어 이 봇들은 아직 삭제되지 않았습니다.",
+      "olderExceptShared": "Orca가 이전 버전인 컴퓨터를 제외하고 모든 사람이 이 봇들과 나눈 채팅도 삭제됩니다."
     },
     "sideChats": "사이드 채팅",
     "imessage": {
@@ -36533,6 +36567,18 @@
       "askAdmin": "관리자만 할 수 있습니다. {{names}}에게 요청하세요.",
       "adminOnly": "관리자만 할 수 있습니다.",
       "teamPaused": "이 에이전트의 컴퓨터가 지금 팀을 확인할 수 없습니다. 확인할 수 있게 되면 다시 사용할 수 있습니다."
+    },
+    "delete": {
+      "chats": "{{name}} 봇과 모든 채팅이 영구적으로 삭제됩니다.",
+      "chatsShared": "{{name}} 봇과 모든 사람이 이 봇과 나눈 채팅이 영구적으로 삭제됩니다.",
+      "trash": "파일은 휴지통으로 이동합니다.",
+      "recycleBin": "파일은 휴지통으로 이동합니다.",
+      "noTrash": "파일은 그 컴퓨터에 남습니다.",
+      "inUse": "안에 프로젝트나 워크스페이스가 있어 폴더는 남습니다.",
+      "notItsOwn": "다른 곳에서 사용 중일 수 있어 폴더는 남습니다.",
+      "changed": "변경된 내용이 있어 {{name}} 봇은 아직 삭제되지 않았습니다.",
+      "agentCopies_one": "{{agents}}에는 자체 채팅 사본이 남습니다.",
+      "agentCopies_other": "{{agents}}에는 자체 채팅 사본이 남습니다."
     }
   },
   "plugins": {

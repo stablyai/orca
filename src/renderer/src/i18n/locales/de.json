@@ -16503,7 +16503,6 @@
           "restartAsWslHost": {
             "button": "Als WSL-Host neu starten",
             "title": "Als WSL-Host neu starten?",
-            "description": "Beendet alle Terminals und Agenten auf {{host}}, auch die von einem SSH-Host geöffneten, und startet Orcas Server dann als WSL-Host neu.",
             "cancel": "Abbrechen",
             "action": "Terminals beenden und neu starten"
           },
@@ -31657,6 +31656,21 @@
       "replaceDetails": "Name, Prompt, Zeitplan und Nachholfrist der Automatisierung werden ersetzt.",
       "discardNamed": "Änderungen an „{{name}}“ gehen verloren.",
       "discardDetails": "Beim Schließen des Editors wird dieser Entwurf gelöscht."
+    },
+    "batch": {
+      "failed": "Konnte nicht geändert werden: {{names}}. {{reason}}",
+      "deleteTitle_one": "{{count}} Automatisierung löschen?",
+      "deleteTitle_other": "{{count}} Automatisierungen löschen?",
+      "deleteDescription": "Löscht auch den Ausführungsverlauf. Arbeitsbereiche bleiben erhalten.",
+      "more": "und {{count}} weitere",
+      "deleteConfirm_one": "{{count}} Automatisierung löschen",
+      "deleteConfirm_other": "{{count}} Automatisierungen löschen",
+      "pause_one": "{{count}} Automatisierung pausieren",
+      "pause_other": "{{count}} Automatisierungen pausieren",
+      "resume_one": "{{count}} Automatisierung fortsetzen",
+      "resume_other": "{{count}} Automatisierungen fortsetzen",
+      "delete_one": "{{count}} Automatisierung löschen…",
+      "delete_other": "{{count}} Automatisierungen löschen…"
     }
   },
   "codeHost": {
@@ -33310,7 +33324,8 @@
       "waitingForUntil": "Wartet auf {{label}} · bis {{time}}",
       "connecting": "Verbindung wird hergestellt…",
       "share": "Teilen…",
-      "permissionNeeded": "Berechtigung erforderlich"
+      "permissionNeeded": "Berechtigung erforderlich",
+      "deleteDescriptionNoPath": "Sein Ordner bleibt auf {{host}}, mit Seele und Gedächtnis."
     },
     "items": {
       "view": {
@@ -36074,12 +36089,31 @@
       "deleteCount_other": "{{count}} Bots löschen…",
       "deleteTitle_one": "{{count}} Bot löschen?",
       "deleteTitle_other": "{{count}} Bots löschen?",
-      "deleteDescription": "Ihre Ordner bleiben auf der Festplatte erhalten, samt Seele und Gedächtnis: {{names}}.",
       "deleteConfirm_one": "{{count}} Bot löschen",
       "deleteConfirm_other": "{{count}} Bots löschen",
       "andMore": "{{names}} und {{count}} weitere",
       "muteCount": "Benachrichtigungen stummschalten ({{count}})",
-      "unmuteCount": "Stummschaltung aufheben ({{count}})"
+      "unmuteCount": "Stummschaltung aufheben ({{count}})",
+      "trash": "Ihre Dateien kommen in den Papierkorb.",
+      "recycleBin": "Ihre Dateien kommen in den Papierkorb.",
+      "noTrash": "Ihre Dateien bleiben auf dem anderen Computer.",
+      "deleted": "Gelöscht: {{names}}.",
+      "notDeleted": "Nicht gelöscht: {{names}}.",
+      "unclear_other": "Es ließ sich nicht bestätigen, dass {{names}} gelöscht wurden.",
+      "unclear_one": "Es ließ sich nicht bestätigen, dass {{names}} gelöscht wurde.",
+      "chats_one": "Dieser Bot und alle seine Chats werden endgültig gelöscht.",
+      "chats_other": "Diese {{count}} Bots und alle ihre Chats werden endgültig gelöscht.",
+      "chatsShared_one": "Dieser Bot und die Chats aller Personen mit ihm werden endgültig gelöscht.",
+      "chatsShared_other": "Diese {{count}} Bots und die Chats aller Personen mit ihnen werden endgültig gelöscht.",
+      "botsOnly_one": "Dieser Bot wird endgültig gelöscht.",
+      "botsOnly_other": "Diese {{count}} Bots werden endgültig gelöscht.",
+      "bothBins": "Ihre Dateien kommen in den Papierkorb.",
+      "filesStay": "Ihre Dateien bleiben, wo sie sind.",
+      "someFilesStay": "Einige ihrer Dateien bleiben, wo sie sind.",
+      "olderStay": "Ihre Chats und Dateien bleiben.",
+      "olderExcept": "Auch ihre Chats werden gelöscht, außer auf Computern mit einem älteren Orca.",
+      "changed": "Etwas hat sich geändert. Diese Bots wurden noch nicht gelöscht.",
+      "olderExceptShared": "Auch die Chats aller Personen mit ihnen werden gelöscht, außer auf Computern mit einem älteren Orca."
     },
     "sideChats": "Neben-Chats",
     "imessage": {
@@ -36389,6 +36423,18 @@
       "askAdmin": "Das kann nur ein Admin. Frag {{names}}.",
       "adminOnly": "Das kann nur ein Admin.",
       "teamPaused": "Der Computer dieses Agenten kann dein Team gerade nicht prüfen. Sobald er es wieder kann, kannst du den Agenten wieder nutzen."
+    },
+    "delete": {
+      "chats": "{{name}} und alle seine Chats werden endgültig gelöscht.",
+      "chatsShared": "{{name}} und die Chats aller Personen mit ihm werden endgültig gelöscht.",
+      "trash": "Seine Dateien kommen in den Papierkorb.",
+      "recycleBin": "Seine Dateien kommen in den Papierkorb.",
+      "noTrash": "Seine Dateien bleiben auf dem anderen Computer.",
+      "inUse": "Sein Ordner bleibt, weil ein Projekt oder Arbeitsbereich darin liegt.",
+      "notItsOwn": "Sein Ordner bleibt, weil ihn vielleicht noch etwas anderes benutzt.",
+      "changed": "Etwas hat sich geändert. {{name}} wurde noch nicht gelöscht.",
+      "agentCopies_one": "{{agents}} behält eine eigene Kopie der Chats.",
+      "agentCopies_other": "{{agents}} behalten eigene Kopien der Chats."
     }
   },
   "plugins": {

@@ -16506,7 +16506,6 @@
           "restartAsWslHost": {
             "button": "WSL cihazı olarak yeniden başlat",
             "title": "WSL cihazı olarak yeniden başlatılsın mı?",
-            "description": "{{host}} üzerindeki tüm terminalleri ve ajanları (SSH cihazının açtıkları dahil) sonlandırır, ardından Orca sunucusunu WSL cihazı olarak yeniden başlatır.",
             "cancel": "İptal",
             "action": "Terminalleri kapat ve yeniden başlat"
           },
@@ -31548,6 +31547,21 @@
       "replaceDetails": "Otomasyonun adı, istemi, zamanlaması ve tolerans süresi değiştirilecek.",
       "discardNamed": "“{{name}}” üzerinde yaptığınız değişiklikler kaybolacak.",
       "discardDetails": "Düzenleyiciyi kapatırsanız bu taslak silinecek."
+    },
+    "batch": {
+      "failed": "{{names}} değiştirilemedi: {{reason}}",
+      "deleteTitle_one": "{{count}} otomasyon silinsin mi?",
+      "deleteTitle_other": "{{count}} otomasyon silinsin mi?",
+      "deleteDescription": "Çalıştırma geçmişi de silinir. Çalışma alanları kalır.",
+      "more": "ve {{count}} tane daha",
+      "deleteConfirm_one": "{{count}} otomasyonu sil",
+      "deleteConfirm_other": "{{count}} otomasyonu sil",
+      "pause_one": "{{count}} otomasyonu duraklat",
+      "pause_other": "{{count}} otomasyonu duraklat",
+      "resume_one": "{{count}} otomasyonu sürdür",
+      "resume_other": "{{count}} otomasyonu sürdür",
+      "delete_one": "{{count}} otomasyonu sil…",
+      "delete_other": "{{count}} otomasyonu sil…"
     }
   },
   "codeHost": {
@@ -32815,7 +32829,8 @@
       "delete": "Botu sil",
       "settings": "Bot ayarları…",
       "share": "Paylaş…",
-      "permissionNeeded": "İzin gerekiyor"
+      "permissionNeeded": "İzin gerekiyor",
+      "deleteDescriptionNoPath": "Klasörü, ruhu ve belleğiyle birlikte {{host}} üzerinde kalır."
     },
     "items": {
       "view": {
@@ -35965,12 +35980,31 @@
       "deleteCount_other": "{{count}} Botu Sil…",
       "deleteTitle_one": "{{count}} bot silinsin mi?",
       "deleteTitle_other": "{{count}} bot silinsin mi?",
-      "deleteDescription": "Klasörleri ruhu ve belleğiyle birlikte diskte kalır: {{names}}.",
       "deleteConfirm_one": "{{count}} botu sil",
       "deleteConfirm_other": "{{count}} botu sil",
       "andMore": "{{names}} ve {{count}} tane daha",
       "muteCount": "Bildirimleri sessize al ({{count}})",
-      "unmuteCount": "Bildirimlerin sesini aç ({{count}})"
+      "unmuteCount": "Bildirimlerin sesini aç ({{count}})",
+      "trash": "Dosyaları Çöp Sepeti’ne taşınır.",
+      "recycleBin": "Dosyaları Geri Dönüşüm Kutusu’na taşınır.",
+      "noTrash": "Dosyaları o bilgisayarda kalır.",
+      "deleted": "Silindi: {{names}}.",
+      "notDeleted": "Silinmedi: {{names}}.",
+      "unclear_other": "Silindikleri doğrulanamadı: {{names}}.",
+      "unclear_one": "Silindiği doğrulanamadı: {{names}}.",
+      "chats_one": "Bu bot ve tüm sohbetleri kalıcı olarak silinir.",
+      "chats_other": "Bu {{count}} bot ve tüm sohbetleri kalıcı olarak silinir.",
+      "chatsShared_one": "Bu bot ve herkesin onunla sohbetleri kalıcı olarak silinir.",
+      "chatsShared_other": "Bu {{count}} bot ve herkesin onlarla sohbetleri kalıcı olarak silinir.",
+      "botsOnly_one": "Bu bot kalıcı olarak silinir.",
+      "botsOnly_other": "Bu {{count}} bot kalıcı olarak silinir.",
+      "bothBins": "Dosyaları Çöp Sepeti’ne veya Geri Dönüşüm Kutusu’na taşınır.",
+      "filesStay": "Dosyaları olduğu yerde kalır.",
+      "someFilesStay": "Bazı dosyaları olduğu yerde kalır.",
+      "olderStay": "Sohbetleri ve dosyaları kalır.",
+      "olderExcept": "Orca’nın daha eski olduğu bilgisayarlar dışında sohbetleri de silinir.",
+      "changed": "Bir şey değişti, bu yüzden bu botlar henüz silinmedi.",
+      "olderExceptShared": "Orca’nın daha eski olduğu bilgisayarlar dışında herkesin onlarla sohbetleri de silinir."
     },
     "sideChats": "Yan sohbetler",
     "imessage": {
@@ -36280,6 +36314,18 @@
       "askAdmin": "Bunu yalnızca bir yönetici yapabilir. Şu kişilere sorun: {{names}}.",
       "adminOnly": "Bunu yalnızca bir yönetici yapabilir.",
       "teamPaused": "Bu ajanın bilgisayarı şu anda ekibinizi kontrol edemiyor. Kontrol edebildiğinde ajanı yeniden kullanabilirsiniz."
+    },
+    "delete": {
+      "chats": "{{name}} ve tüm sohbetleri kalıcı olarak silinir.",
+      "chatsShared": "{{name}} ve herkesin onunla sohbetleri kalıcı olarak silinir.",
+      "trash": "Dosyaları Çöp Sepeti’ne taşınır.",
+      "recycleBin": "Dosyaları Geri Dönüşüm Kutusu’na taşınır.",
+      "noTrash": "Dosyaları o bilgisayarda kalır.",
+      "inUse": "İçinde bir proje veya çalışma alanı olduğu için klasörü kalır.",
+      "notItsOwn": "Başka bir şey kullanıyor olabileceği için klasörü kalır.",
+      "changed": "Bir şey değişti, bu yüzden {{name}} henüz silinmedi.",
+      "agentCopies_one": "{{agents}}, sohbetlerin kendi kopyasını tutar.",
+      "agentCopies_other": "{{agents}}, sohbetlerin kendi kopyasını tutar."
     }
   },
   "plugins": {
