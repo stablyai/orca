@@ -8,7 +8,8 @@ import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absenc
 import { isPathInsideOrEqual } from '#shared/file-access/cross-platform-path'
 import { getOrcaProfileStateDatabaseFile } from '#shared/orca-profiles/profile-state-storage-paths'
 import { hostTrash } from '../../ai-vault/deletion/ai-vault-remote-delete-registry'
-import { readProfileStateDomains } from '../../persistence/profile-state/documents/profile-state-domain-reader'
+import { openProfileStateDatabaseReadOnly } from '../../persistence/profile-state/database/profile-state-database'
+import { readProfileStateDomainsWithRevisionFromDatabase } from '../../persistence/profile-state/documents/profile-state-domain-reader'
 import { InvalidArgumentError } from '../../runtime/rpc/rpc-argument-errors'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { getCanonicalUserDataPath } from '../../persistence/loading-store/user-data-path'
@@ -84,6 +85,32 @@ async function isOwnHome(bot: Bot, path: string): Promise<boolean> {
   }
 }
 
+function profileListsBot(databasePath: string, profileId: string, botId: string): boolean {
+  try {
+    // Its own Orca checks the file's integrity; this only looks for one id in it.
+    const { db } = openProfileStateDatabaseReadOnly(databasePath, profileId, {
+      verifyIntegrity: false
+    })
+    try {
+      const read = readProfileStateDomainsWithRevisionFromDatabase(db, [
+        'bots',
+        'botsNewerAgents',
+        'botsOverLimits'
+      ])
+      return (
+        read.kind === 'values' &&
+        [...read.values.values()].some(
+          (bots) => Array.isArray(bots) && bots.some((entry) => entry?.id === botId)
+        )
+      )
+    } finally {
+      db.close()
+    }
+  } catch {
+    return false
+  }
+}
+
 /** Another profile or Orca install on the same bots folder; one that can't be read counts as none. */
 async function otherOrcaHasBot(runtime: OrcaRuntimeService, botId: string): Promise<boolean> {
   const served = runtime.parts.bots.servedOrcaProfileId
@@ -93,17 +120,7 @@ async function otherOrcaHasBot(runtime: OrcaRuntimeService, botId: string): Prom
       if (folder === getCanonicalUserDataPath() && profile === (served ?? profile)) {
         continue
       }
-      const read = readProfileStateDomains(
-        getOrcaProfileStateDatabaseFile(profile, folder),
-        profile,
-        ['bots', 'botsNewerAgents', 'botsOverLimits']
-      )
-      if (
-        read.kind === 'values' &&
-        [...read.values.values()].some(
-          (bots) => Array.isArray(bots) && bots.some((entry) => entry?.id === botId)
-        )
-      ) {
+      if (profileListsBot(getOrcaProfileStateDatabaseFile(profile, folder), profile, botId)) {
         return true
       }
     }
@@ -112,7 +129,7 @@ async function otherOrcaHasBot(runtime: OrcaRuntimeService, botId: string): Prom
 }
 
 /** Where a folder that goes for good waits meanwhile, so a cut never leaves half a home. */
-export const erasingFolder = (botId: string): string => join(botsRootFolder(), `.deleted-${botId}`)
+const erasingFolder = (botId: string): string => join(botsRootFolder(), `.deleted-${botId}`)
 
 /** Takes the folder away in one step; a refused Trash leaves it where it is. */
 export async function takeBotFolderAway(
