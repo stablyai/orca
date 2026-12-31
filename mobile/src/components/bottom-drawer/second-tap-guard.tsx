@@ -1,14 +1,6 @@
-import {
-  useCallback,
-  useContext,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-  type ReactNode
-} from 'react'
+import { useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { View, type StyleProp, type ViewStyle } from 'react-native'
-import { CONTENT_RESIZE_MS, SECOND_TAP_MS } from '../motion/sheet-motion-values'
+import { SECOND_TAP_MS } from '../motion/sheet-motion-values'
 import { HoldTapsContext } from './tap-hold'
 
 /** True while covered and just after, so a double tap's second half can't close what was underneath. */
@@ -33,8 +25,8 @@ export function useHoldTaps(): () => void {
   return useContext(HoldTapsContext)
 }
 
-/** A sheet that shrinks as a finger comes down on its top row leaves the tap outside it. For a moment
- *  `covered` still counts everything up to where it stood. */
+/** A tap can beat a rising sheet to its place, or come down on its top row just as it shrinks: `covered`
+ *  counts all it will take up, and for a moment all it did. */
 export function useShrinkingSheet() {
   const last = useRef({ width: 0, height: 0, stood: 0, shrankAt: -Infinity })
   return useMemo(() => {
@@ -51,10 +43,9 @@ export function useShrinkingSheet() {
         current.height = height
       },
       covered: ({ fromCenter, overFoot }: { fromCenter: number; overFoot: number }) =>
-        isRecent() &&
         Math.abs(fromCenter) <= last.current.width / 2 &&
         overFoot >= 0 &&
-        overFoot <= last.current.stood
+        overFoot <= (isRecent() ? last.current.stood : last.current.height)
     }
   }, [])
 }
@@ -86,20 +77,6 @@ export function SecondTapCover({
       }}
     />
   ) : null
-}
-
-/** For a list whose tapped row folds away: `hold` rests its touches until the rows below have landed
- *  under the finger and a double tap is over, so its second half can't hit the next row. */
-export function useHoldFoldingRows(): [held: boolean, hold: () => void] {
-  const [held, setHeld] = useState(false)
-  const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
-  useEffect(() => () => clearTimeout(timer.current), [])
-  const hold = useCallback(() => {
-    clearTimeout(timer.current)
-    setHeld(true)
-    timer.current = setTimeout(() => setHeld(false), CONTENT_RESIZE_MS + SECOND_TAP_MS)
-  }, [])
-  return [held, hold]
 }
 
 /** Ignores touches until its sheet has risen, so a double tap can't pick a row passing under the finger. */

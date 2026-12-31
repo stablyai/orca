@@ -19,7 +19,7 @@ import {
 } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-usage-limited-turn.test-fixture'
 import { watchBotTurnEnds } from '../../bots/runs/bot-run-turn-watch'
 
-async function setup(hops: number) {
+async function setup(hops: number, onSwitch?: () => void) {
   let n = 0
   let clock = NOW + 1000
   const homes = ['/A', '/B', '/C']
@@ -53,6 +53,7 @@ async function setup(hops: number) {
                 return undefined
               }
               n++
+              onSwitch?.()
               return { ...cuts[0], movedTo: homes[n], handled: cuts }
             }
           }
@@ -134,6 +135,7 @@ async function setup(hops: number) {
     send,
     bot: () =>
       watchBotTurnEnds(host, { waitForBackgroundWork: true, followsLimit: host }).next({ ...send }),
+    cut: () => journal.reads.usageLimitCut(),
     clock: (t: number) => {
       clock = t
     }
@@ -152,6 +154,53 @@ it('keeps a scheduled bot post open for the answer after switching', async () =>
     await t.rig.dispose()
   }
 })
+it.each(['before the switch', 'after the switch', 'after a refusal'])(
+  'starts nothing and keeps the run and handoff open for a pause %s, then goes on',
+  async (when) => {
+    let paused = false
+    const t = await setup(when === 'after a refusal' ? 2 : 1, () => {
+      paused ||= when === 'after the switch'
+    })
+    t.host.deps.chatPaused = () => paused
+    const failed = agentJournalItemKey({ provider: 'orca', clientMessageId: 'a' })
+    try {
+      let ended = false
+      const end = t.bot().finally(() => (ended = true))
+      paused = when === 'before the switch'
+      await t.turn(t.id, 'a', 'limit', NOW + 500)
+      if (when === 'after a refusal') {
+        const clientMessageId = await t.continued(2)
+        t.clock(NOW + 5000)
+        paused = true
+        await t.host.mutations.settleLateDispatch({
+          sessionId: SESSION,
+          clientMessageId,
+          state: 'rejected',
+          ...agentSessionFailureWords(agentSessionFailureFact('notSignedIn', {}), {
+            surface: 'rejection'
+          })
+        })
+      }
+      const sent = t.rig.dispatch.mock.calls.length
+      // Undefined is the notice that ends a handoff as failed.
+      const notice = t.host.usageLimitContinue.noticeAt(SESSION, failed)
+      // The first pass switches the account, the next ones would continue the chat.
+      await t.host.usageLimitContinue.tick()
+      await t.host.usageLimitContinue.tick()
+      await t.host.usageLimitContinue.tick()
+      expect(t.rig.dispatch).toHaveBeenCalledTimes(sent)
+      expect(ended).toBe(false)
+      expect(t.host.usageLimitContinue.switchHoldsEnd(SESSION, await t.cut())).toBe(false)
+      paused = false
+      const next = await t.continued(sent + 1)
+      expect(await notice).toBe('moved')
+      await t.turn(next, 'b', 'ok', NOW + 6000)
+      expect(await end).toMatchObject({ outcome: 'success', message: 'answer b' })
+    } finally {
+      await t.rig.dispose()
+    }
+  }
+)
 for (const kind of ['notSignedIn', 'hostStopped'] as const) {
   it(`follows a refusal before account B starts: ${kind}`, async () => {
     const t = await setup(kind === 'notSignedIn' ? 2 : 1)
