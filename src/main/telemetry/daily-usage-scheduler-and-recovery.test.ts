@@ -65,6 +65,7 @@ function makeStore(
   options?: {
     onTentativeFlush?: () => void
     shouldRejectFlush?: () => boolean
+    shouldThrowOnUpdate?: () => boolean
   }
 ): Store {
   let settings: GlobalSettings = {
@@ -91,7 +92,12 @@ function makeStore(
     getActivityBarPosition: () => 'side' as const,
     getProfileStorageDirectory: () => '/tmp/orca-daily-usage-test',
     getSettings: () => settings,
-    updateSettings: (patch: Partial<GlobalSettings>) => apply(patch),
+    updateSettings: (patch: Partial<GlobalSettings>) => {
+      if (options?.shouldThrowOnUpdate?.()) {
+        throw new Error('simulated checkpoint write failure')
+      }
+      return apply(patch)
+    },
     updateSettingsAndFlush: async (
       patch: Partial<GlobalSettings>,
       opts?: {
@@ -262,6 +268,104 @@ describe('usage_daily scheduler and recovery regressions', () => {
       expect(loadedBotSubsystems()).toBeNull()
 
       deferredAutomations.stop()
+      await client.shutdownTelemetry()
+    } finally {
+      stopScheduler?.()
+    }
+  })
+
+  it('reconciles a checkpoint timer spanning UTC midnight and retries failed checkpoint writes after 5 minutes', async () => {
+    vi.useFakeTimers()
+    vi.setSystemTime(Date.UTC(2026, 11, 20, 23, 58, 0))
+    let stopScheduler: (() => void) | null = null
+    try {
+      let failNextCheckpointWrite = false
+      let updateAttempts = 0
+      const store = makeStore(undefined, {
+        shouldThrowOnUpdate: () => {
+          updateAttempts += 1
+          if (failNextCheckpointWrite) {
+            failNextCheckpointWrite = false
+            return true
+          }
+          return false
+        }
+      })
+      const client = await startTelemetry(store)
+      const { startDailyUsageTelemetryScheduler } = await import('./daily-outcome-reporters')
+      vi.spyOn(console, 'warn').mockImplementation(() => {})
+
+      let unrefCalls = 0
+      const realSetTimeout = globalThis.setTimeout
+      vi.spyOn(globalThis, 'setTimeout').mockImplementation(
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: test spy wraps setTimeout to observe unref() calls on scheduled timers.
+        ((cb: (...args: unknown[]) => void, ms?: number) => {
+          const handle = realSetTimeout(cb, ms)
+          const realUnref = handle.unref?.bind(handle)
+          handle.unref = () => {
+            unrefCalls += 1
+            return realUnref ? realUnref() : handle
+          }
+          return handle
+        }) as typeof globalThis.setTimeout
+      )
+
+      stopScheduler = startDailyUsageTelemetryScheduler(store)
+      await vi.advanceTimersByTimeAsync(0)
+
+      // Day 1 activity 2 minutes before UTC midnight arms a 5-minute checkpoint timer spanning midnight.
+      client.track('workspace_created', { source: 'sidebar', from_existing_branch: false })
+      await vi.advanceTimersByTimeAsync(2 * 60_000 + 1_000)
+      expect(usageDailyEvents()).toHaveLength(1)
+      expect(usageDailyEvents()[0]).toMatchObject({
+        usage_day: '2026-12-20',
+        workspaces_created: 1
+      })
+
+      // Day 2 activity shortly after midnight reconciles cleanly and persists within 5 minutes (not next midnight).
+      await vi.advanceTimersByTimeAsync(59_000)
+      client.track('workspace_created', { source: 'sidebar', from_existing_branch: false })
+      await vi.advanceTimersByTimeAsync(4 * 60_000 + 1_000)
+      expect(store.getSettings().telemetry?.usageDailyPending?.days).toEqual([
+        { day: DAY1_INDEX + 1, workspacesCreated: 1 }
+      ])
+
+      // A single failed checkpoint write re-schedules an unref'd 5-minute retry (no tight loop) and persists on retry.
+      await vi.advanceTimersByTimeAsync(59_000)
+      failNextCheckpointWrite = true
+      const attemptsBeforeFailure = updateAttempts
+      client.track('workspace_created', { source: 'sidebar', from_existing_branch: false })
+      const unrefBeforeFailure = unrefCalls
+      await vi.advanceTimersByTimeAsync(4 * 60_000 + 1_000)
+      expect(updateAttempts).toBe(attemptsBeforeFailure + 1)
+      expect(unrefCalls).toBe(unrefBeforeFailure + 1)
+      expect(store.getSettings().telemetry?.usageDailyPending?.days).toEqual([
+        { day: DAY1_INDEX + 1, workspacesCreated: 1 }
+      ])
+
+      await vi.advanceTimersByTimeAsync(4 * 60_000)
+      expect(updateAttempts).toBe(attemptsBeforeFailure + 1)
+
+      await vi.advanceTimersByTimeAsync(60_000)
+      expect(updateAttempts).toBe(attemptsBeforeFailure + 2)
+      expect(store.getSettings().telemetry?.usageDailyPending?.days).toEqual([
+        { day: DAY1_INDEX + 1, workspacesCreated: 2 }
+      ])
+
+      // Stopping clears a pending retry timer so no late write fires after shutdown.
+      await vi.advanceTimersByTimeAsync(59_000)
+      failNextCheckpointWrite = true
+      client.track('workspace_created', { source: 'sidebar', from_existing_branch: false })
+      await vi.advanceTimersByTimeAsync(4 * 60_000 + 1_000)
+      const attemptsAtStop = updateAttempts
+      stopScheduler()
+      stopScheduler = null
+      await vi.advanceTimersByTimeAsync(10 * 60_000)
+      expect(updateAttempts).toBe(attemptsAtStop)
+      expect(store.getSettings().telemetry?.usageDailyPending?.days).toEqual([
+        { day: DAY1_INDEX + 1, workspacesCreated: 2 }
+      ])
+
       await client.shutdownTelemetry()
     } finally {
       stopScheduler?.()

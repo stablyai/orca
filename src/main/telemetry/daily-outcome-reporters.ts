@@ -10,6 +10,7 @@ import { isBeforeSharingResumed } from './consent'
 import {
   checkpointDailyUsage,
   consumeClaimedUsageDay,
+  hasDirtyDailyUsage,
   nextDailyUsageCheckpointDelayMs,
   prunePersistedUsageDailyThroughDay,
   readYesterdayUsageDaily,
@@ -203,6 +204,27 @@ export function startDailyUsageTelemetryScheduler(
     timer.unref?.()
     return timer
   }
+  const clearCheckpointTimer = (): void => {
+    clearTimeout(checkpointTimer ?? undefined)
+    checkpointTimer = null
+  }
+  const scheduleCheckpoint = (delayMs: number): void => {
+    if (!stopped && !checkpointTimer && !inFlight) {
+      checkpointTimer = arm(delayMs, () => {
+        checkpointTimer = null
+        void runPass()
+      })
+    }
+  }
+  const reconcileCheckpointTimer = (): void => {
+    if (!stopped) {
+      if (hasDirtyDailyUsage()) {
+        scheduleCheckpoint(nextDailyUsageCheckpointDelayMs(Date.now(), true))
+      } else {
+        clearCheckpointTimer()
+      }
+    }
+  }
   const runPass = async (): Promise<void> => {
     if (stopped || inFlight) {
       rerun = !stopped
@@ -221,6 +243,7 @@ export function startDailyUsageTelemetryScheduler(
       // Daily telemetry scheduling must never disrupt the desktop main lifecycle.
     } finally {
       inFlight = false
+      reconcileCheckpointTimer()
     }
   }
   const scheduleNextMidnight = (): void => {
@@ -236,22 +259,15 @@ export function startDailyUsageTelemetryScheduler(
       })
     }
   }
-  setDailyUsageDirtyListener(() => {
-    if (!stopped && !checkpointTimer) {
-      checkpointTimer = arm(nextDailyUsageCheckpointDelayMs(), () => {
-        checkpointTimer = null
-        void runPass()
-      })
-    }
-  })
+  setDailyUsageDirtyListener(() => scheduleCheckpoint(nextDailyUsageCheckpointDelayMs()))
   scheduleNextMidnight()
   void Promise.resolve().then(runPass)
   return () => {
     stopped = true
     setDailyUsageDirtyListener(null)
     clearTimeout(midnightTimer ?? undefined)
-    clearTimeout(checkpointTimer ?? undefined)
-    midnightTimer = checkpointTimer = null
+    midnightTimer = null
+    clearCheckpointTimer()
     controller.abort()
   }
 }

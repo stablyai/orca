@@ -69,10 +69,13 @@ export const setDailyUsageDirtyListener = (listener: (() => void) | null): void 
   onDirtyListener = listener
 }
 
-export const nextDailyUsageCheckpointDelayMs = (now = Date.now()): number =>
+export const hasDirtyDailyUsage = (): boolean => dirty && isDailyUsageActive()
+
+export const nextDailyUsageCheckpointDelayMs = (now = Date.now(), retry = false): number =>
   lastCheckpointAt === 0 || now < lastCheckpointAt
     ? CHECKPOINT_INTERVAL_MS
-    : Math.max(0, CHECKPOINT_INTERVAL_MS - (now - lastCheckpointAt))
+    : Math.max(0, CHECKPOINT_INTERVAL_MS - (now - lastCheckpointAt)) ||
+      (retry ? CHECKPOINT_INTERVAL_MS : 0)
 
 export const setDailyUsageClaimInFlight = (day: number | null): void => {
   pendingClaimDay = day
