@@ -93,7 +93,24 @@ export function MobileHomeScreen() {
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const { tab, visitedTabs, selectTab: switchTab } = useHomeTabs()
-  const data = useMobileHomeData({ readAllBotAsks: tab === 'bots' })
+  // An older tap cannot open a chat after leaving Home or making another choice.
+  const botTap = useRef(0)
+  const [openingBot, setOpeningBot] = useState(false)
+  const cancelBot = useCallback(() => {
+    botTap.current += 1
+    setOpeningBot(false)
+  }, [])
+  const cancelOpening = openingBot ? cancelBot : null
+  const selectTab = useCallback(
+    (next: HomeTabId) => {
+      cancelBot()
+      switchTab(next)
+    },
+    [cancelBot, switchTab]
+  )
+  const activityTab = useHomeActivityHost(useCallback(() => selectTab('activity'), [selectTab]))
+  const activityFilters = { hostFilter: activityTab.hostId, botFilter: activityTab.botKeys }
+  const data = useMobileHomeData({ readAllBotAsks: tab === 'bots', activityFilters })
   const signInFirst = startsWithSignIn(usePhoneAccountState())
   // A list that could not be read is empty too, but not proof that nothing is paired.
   const atStart = signInFirst && data.hostCatalogAuthoritative && data.hostCatalog.length === 0
@@ -119,21 +136,6 @@ export function MobileHomeScreen() {
   const [botsBarHeight, setBotsBarHeight] = useState(0)
   const [botsSubViewOpen, setBotsSubViewOpen] = useState(false)
   const [feedBarHeight, setFeedBarHeight] = useState(0)
-  // An older tap cannot open a chat after leaving Home or making another choice.
-  const botTap = useRef(0)
-  const [openingBot, setOpeningBot] = useState(false)
-  const cancelBot = useCallback(() => {
-    botTap.current += 1
-    setOpeningBot(false)
-  }, [])
-  const cancelOpening = openingBot ? cancelBot : null
-  const selectTab = useCallback(
-    (next: HomeTabId) => {
-      cancelBot()
-      switchTab(next)
-    },
-    [cancelBot, switchTab]
-  )
   const focused = useHomeFocus(cancelBot)
   const automationsHasFab =
     automationTarget != null && data.hostStates[automationTarget.hostId] === 'connected'
@@ -170,7 +172,6 @@ export function MobileHomeScreen() {
   const { router, setHostCatalog, bots, allClients } = data
   const seeAllAgents = useCallback(() => selectTab('agents'), [selectTab])
   const seeAllBots = useCallback(() => selectTab('bots'), [selectTab])
-  const activityTab = useHomeActivityHost(useCallback(() => selectTab('activity'), [selectTab]))
   const openHost = useCallback(
     (host: HomeComputer) => {
       const missing = host.credentialStatus === 'missing'
@@ -375,8 +376,7 @@ export function MobileHomeScreen() {
                     data={data}
                     agentHandlers={agentActions.handlers}
                     active={focused && id === tab}
-                    pickedHost={activityTab.hostId}
-                    onPickHost={activityTab.setHostId}
+                    filters={activityTab}
                   />
                 ) : (
                   <MobileHomeAutomationsTab

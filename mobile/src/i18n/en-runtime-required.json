@@ -8,6 +8,12 @@
       }
     }
   },
+  "activity": {
+    "filter": {
+      "botsSelected_one": "{{count}} bot",
+      "botsSelected_other": "{{count}} bots"
+    }
+  },
   "agentHistory": {
     "interrupted": {
       "count_one": "{{count}} chat was interrupted",

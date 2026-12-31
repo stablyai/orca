@@ -13,8 +13,12 @@ import {
   type AgentListInput
 } from '../agents/agent-list-rows'
 import { useAgentActivityWrites } from '../agents/use-agent-activity-writes'
+import {
+  pruneActivityBotFilter,
+  type ActivityBotFilterAuthority
+} from '../activity/activity-bot-filter'
 import { activityBotItemsQuery } from '../activity/activity-bot-items-query'
-import { useActivityBotCount } from '../activity/use-activity-bot-items'
+import { useActivityNeedsYou } from '../activity/use-activity-needs-you'
 import { accountsSnapshotOptions } from '../accounts/accounts-snapshot-stream'
 import type { AccountsSnapshot } from '../accounts/accounts-snapshot'
 import { HOST_LIST_TARGET, NO_HOST_LIST_INPUT } from '../host-screen/catalog/host-list-queries'
@@ -35,9 +39,12 @@ import {
 } from '../account/computers/use-account-computers'
 import type { HostCatalogEntry } from '../host-catalog/host-profile'
 import { hostObserverOptions, type HostQuery } from '../query/host-query'
+import type { ConnectionState } from '../transport/connection/connection-state'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import { homeStatsQuery } from '../stats/home-stats-summary-read'
 import { totalHomeStats, type HomeStatsRow } from '../stats/home-stats-total'
+import type { HomeBots } from './bots/home-bot-rows'
+import { placeKey } from './bots/home-bot-row-views'
 import { useHomeBots } from './bots/use-home-bots'
 import { useSettledBotsList } from './bots/use-settled-bots-list'
 import { useAppInForeground } from './use-app-in-foreground'
@@ -68,7 +75,84 @@ const homeQueryOptions = <TData>(
 
 const EMPTY_HOST_CATALOG: HostCatalogEntry[] = []
 
-export function useMobileHomeData(options?: { readAllBotAsks?: boolean }) {
+function normalizedActivityHostFilter(
+  hostFilter: string | null | undefined,
+  hosts: readonly { id: string }[]
+): string | null {
+  return hostFilter != null && hosts.some((host) => host.id === hostFilter) ? hostFilter : null
+}
+
+const EMPTY_ACTIVITY_BOT_SELECTION: readonly string[] = []
+
+function usePruneActivityBotFilter(input: {
+  hostCatalogAuthoritative: boolean
+  hostCatalog: readonly { id: string; lastKnownInstallationId?: string }[]
+  bots: HomeBots
+  hostStates: Readonly<Record<string, ConnectionState>>
+  unreachableHosts: ReadonlySet<string>
+  selectedKeys?: readonly string[]
+}): void {
+  const { hostCatalogAuthoritative, hostCatalog, bots, hostStates, unreachableHosts } = input
+  const selectedKeys = input.selectedKeys ?? EMPTY_ACTIVITY_BOT_SELECTION
+  const pairedHostIds = useMemo(() => new Set(hostCatalog.map((host) => host.id)), [hostCatalog])
+  const pairedHostByInstallation = useMemo(() => {
+    const byInstallation = new Map<string, string>()
+    for (const entry of bots.computers) {
+      if (entry.installationId) {
+        byInstallation.set(entry.installationId, entry.pairedHostId)
+      }
+    }
+    for (const host of hostCatalog) {
+      if (host.lastKnownInstallationId) {
+        byInstallation.set(host.lastKnownInstallationId, host.id)
+      }
+    }
+    return byInstallation
+  }, [bots.computers, hostCatalog])
+  const authority = useMemo((): ActivityBotFilterAuthority => {
+    const authoritativePlaces = new Set<string>()
+    const authoritativeBotKeys = new Set<string>()
+    for (const entry of bots.computers) {
+      if (
+        entry.mode !== 'live' ||
+        entry.readFailed === true ||
+        entry.answer.kind !== 'bots' ||
+        !entry.answer.enabled ||
+        hostStates[entry.pairedHostId] !== 'connected' ||
+        unreachableHosts.has(entry.pairedHostId)
+      ) {
+        continue
+      }
+      const place = placeKey(entry)
+      authoritativePlaces.add(place)
+      for (const bot of entry.answer.bots) {
+        authoritativeBotKeys.add(`${place}\nbot:${bot.id}`)
+      }
+    }
+    return {
+      hostCatalogAuthoritative,
+      pairedHostIds,
+      authoritativePlaces,
+      authoritativeBotKeys,
+      pairedHostByInstallation
+    }
+  }, [
+    hostCatalogAuthoritative,
+    pairedHostIds,
+    pairedHostByInstallation,
+    bots.computers,
+    hostStates,
+    unreachableHosts
+  ])
+  useEffect(() => {
+    pruneActivityBotFilter(authority)
+  }, [authority, selectedKeys])
+}
+
+export function useMobileHomeData(options?: {
+  readAllBotAsks?: boolean
+  activityFilters?: { hostFilter: string | null; botFilter: readonly string[] }
+}) {
   const router = useRouteHandoff()
   const queryClient = useQueryClient()
   // Null until a catalog read succeeds so callers can tell an unauthoritative empty list from zero paired desktops.
@@ -278,6 +362,14 @@ export function useMobileHomeData(options?: { readAllBotAsks?: boolean }) {
     now,
     subscribed: homeFocused
   })
+  usePruneActivityBotFilter({
+    hostCatalogAuthoritative,
+    hostCatalog,
+    bots,
+    hostStates,
+    unreachableHosts,
+    selectedKeys: options?.activityFilters?.botFilter
+  })
 
   const needsYou = useFeedAsks({
     agents: agentsNeedingYou,
@@ -292,8 +384,20 @@ export function useMobileHomeData(options?: { readAllBotAsks?: boolean }) {
     () => botAskCount(feedAskRows(needsYou.asks, bots.rows)) + needsYou.unfetchedAsks,
     [needsYou.asks, needsYou.unfetchedAsks, bots.rows]
   )
-  const activityNeedsYou =
-    agentsNeedingYou.length + useActivityBotCount(bots.rows, allClients, homeFocused, now)
+  const activityFilters = options?.activityFilters
+  const activityNeedsYou = useActivityNeedsYou({
+    agents: agentsNeedingYou,
+    botRows: bots.rows,
+    clients: allClients,
+    subscribed: homeFocused,
+    now,
+    filters: activityFilters
+      ? {
+          hostFilter: normalizedActivityHostFilter(activityFilters.hostFilter, sortedHosts),
+          botFilter: activityFilters.botFilter
+        }
+      : undefined
+  })
   const watching = useAppInForeground(homeFocused)
   const { asks, askingBotIds, unfetchedItemsByBot } = needsYou
   const liveBotsList = useMemo(
