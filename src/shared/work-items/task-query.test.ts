@@ -56,6 +56,12 @@ it('routes linked:pr to issues from the pull requests tab', () => {
   )
 })
 
+it('routes an issue closure reason to issues from the pull requests tab', () => {
+  // Why: reason:completed and reason:"not planned" only match closed issues; scoped to PRs they found nothing.
+  expect(scopeGitHubTaskSearch('reason:completed', 'prs')).toBe('is:issue reason:completed')
+  expect(scopeGitHubTaskSearch('reason:"not planned"', 'prs')).toBe('is:issue reason:"not planned"')
+})
+
 it('round-trips a Boolean group while stripping a top-level repo filter', () => {
   // Why: extracting an operand from the group changes the meaning of the GitHub search.
   const query = parseTaskQuery(
