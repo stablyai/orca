@@ -65,13 +65,13 @@ it('keeps explicit line breaks inside a Docs paragraph and styles the inserted t
 it('keeps quoted list items and paragraphs apart, but still joins wrapped quotes and code', async () => {
   expect(
     await markdownToDocText(
-      '> Before we\n> leave:\n> - Buy milk\n> - Call Ann\n>\n> Founded in\n> 2024. Then\n>\n> ```\n> # a\n> - b\n> ```\n\n**After**'
+      '> Before we\n> leave:\n> - Buy milk\n> - Call Ann\n>\n> Founded in\n> 2024. Then\n>\n> ```\n> ~~~\n> # a\n> - b\n> ```\n>\n> Done\n\n**After**'
     )
   ).toMatchObject({
-    text: 'Before we leave:\n- Buy milk\n- Call Ann\nFounded in 2024. Then\n# a - b\nAfter',
+    text: 'Before we leave:\n- Buy milk\n- Call Ann\nFounded in 2024. Then\n~~~ # a - b\nDone\nAfter',
     spans: [
-      { start: 61, end: 68, code: true },
-      { start: 69, end: 74, bold: true }
+      { start: 61, end: 72, code: true },
+      { start: 78, end: 83, bold: true }
     ]
   })
 })

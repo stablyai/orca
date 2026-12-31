@@ -165,19 +165,20 @@ function createQuotedLines() {
   // How the paragraph being collected began, without its quote marks.
   let above = ''
   // Code in a quote stays one code span, so its lines are never read as blocks.
-  let inCode = false
+  let fence = createMarkdownFenceTracker()
   return {
     startParagraph(line: string): void {
       above = line.replace(QUOTE_MARKS, '')
     },
     next(line: string): 'blank' | 'separate' | undefined {
       if (!line.startsWith('>')) {
-        inCode = false
+        fence = createMarkdownFenceTracker()
         return undefined
       }
       const quoted = line.replace(QUOTE_MARKS, '')
-      const wasInCode = inCode
-      inCode = wasInCode !== /^(?:`{3}|~{3})/.test(quoted)
+      const wasInCode = fence.insideFence
+      // Code under a quoted list item is indented.
+      fence.consume(quoted.trim())
       if (wasInCode) {
         return undefined
       }
