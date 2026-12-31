@@ -41,11 +41,10 @@ export type WslMoveMainRewriteProfile = Pick<
 export function registerWslMoveMainRewriteStores(profile: WslMoveMainRewriteProfile): void {
   // Resolves once this pass's writes are on disk, not merely scheduled.
   const flush = (): Promise<void> => profile.flushPendingOrThrowAsync()
-  const windowState = (): WorkspaceSessionState => profile.getWorkspaceSession()
   registerWslMoveDesktopRewriteStore({
     id: 'ui-routing',
     side: 'main',
-    windowState,
+    windowState: true,
     run: (context) => {
       holdWslMoveWindowWrites()
       const ui = profile.getUI()
@@ -66,7 +65,7 @@ export function registerWslMoveMainRewriteStores(profile: WslMoveMainRewriteProf
   registerWslMoveDesktopRewriteStore({
     id: 'session-globals',
     side: 'main',
-    windowState,
+    windowState: true,
     run: (context) => {
       holdWslMoveWindowWrites()
       applyWslMoveSessionFocus(
@@ -81,7 +80,7 @@ export function registerWslMoveMainRewriteStores(profile: WslMoveMainRewriteProf
   registerWslMoveDesktopRewriteStore({
     id: WSL_MOVE_HOST_SESSION_SEED_STORE_ID,
     side: 'main',
-    windowState,
+    windowState: true,
     run: (context) => {
       holdWslMoveWindowWrites()
       const seeded = applyWslMoveHostSessionSeed(

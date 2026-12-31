@@ -205,7 +205,7 @@ export function releaseWslMovesForNewHostNow(
       if (
         !saved ||
         isWslMoveWindowWriteHeld() ||
-        unsavedFilesReloadLoses(unsavedFiles, store.getWorkspaceSession()).length > 0
+        unsavedFilesReloadLoses(unsavedFiles).length > 0
       ) {
         throw new Error('window_not_saved')
       }
