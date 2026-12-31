@@ -1,1 +1,9 @@
-{"adhoc": "1.4.327", "helper_run": "", "commits": "6a697146216b3c521ffffdc09ebe96991dabef14 3274ee22e7613b3ac4f401152771709968b078cf", "check": [{"os": "macos-15-intel", "part": "silent"}, {"os": "macos-15", "part": "silent"}, {"os": "macos-15", "part": "notice", "new": "1.4.214-adhoc.20261231041553", "fix": 1, "smoke": true}, {"os": "macos-15-intel", "part": "notice", "new": "1.4.214-adhoc.20261231041553", "fix": 1, "smoke": true}, {"os": "macos-15", "part": "notice"}, {"os": "macos-15-intel", "part": "notice"}]}
+{
+  "adhoc": "1.4.327",
+  "helper_run": "",
+  "commits": "6a697146216b3c521ffffdc09ebe96991dabef14 3274ee22e7613b3ac4f401152771709968b078cf",
+  "check": [
+    { "os": "macos-15", "part": "silent", "extra": 1 },
+    { "os": "macos-15-intel", "part": "silent", "extra": 1 }
+  ]
+}

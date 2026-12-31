@@ -1,12 +1,10 @@
 // One app start per process: the real start, Restart, switch and marker code around the signed terminal services.
 import { spawnSync } from 'node:child_process'
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readFileSync, realpathSync, statSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { homedir } from 'node:os'
 import { setTimeout as delay } from 'node:timers/promises'
-import {
-  hasBunAotDisabledAfterFailureMarker
-} from '../../../../src/main/bun-runtime/bun-aot-runtime-boot'
+import { hasBunAotDisabledAfterFailureMarker } from '../../../../src/main/bun-runtime/bun-aot-runtime-boot'
 import {
   prepareStagedBunAotHelpers,
   reportStagedBunAotHelperTrips
@@ -14,7 +12,10 @@ import {
 import { getDaemonRuntimeDir } from '../../../../src/main/daemon/launch/daemon-launch-paths'
 import { initDaemonPtyProvider } from '../../../../src/main/daemon/providers/lifecycle/daemon-provider-init'
 import { getDaemonProvider } from '../../../../src/main/daemon/providers/lifecycle/daemon-provider-state'
-import { getDaemonPidPath, getDaemonSocketPath } from '../../../../src/main/daemon/launch/daemon-spawner'
+import {
+  getDaemonPidPath,
+  getDaemonSocketPath
+} from '../../../../src/main/daemon/launch/daemon-spawner'
 import { readDaemonPidRecord as readPidFile } from '../../../../src/main/daemon/endpoint/identity/daemon-endpoint-incarnation'
 import { DaemonClient } from '../../../../src/main/daemon/transport/client/daemon-client'
 import { createDaemonRestartHandler } from '../../../../src/main/ipc/pty/ipc/daemon-restart-confirmation'
@@ -27,7 +28,13 @@ import {
   setInstalledBunAotRuntimePath
 } from '../../../../src/shared/runtime/desktop-bun-aot-runtime'
 import { Session } from './launchd-daemon-session'
-import { JIT_VERSION, prepareCopy, profile, proveIdentity, resourcesPath } from './launchd-proof-app'
+import {
+  JIT_VERSION,
+  prepareCopy,
+  profile,
+  proveIdentity,
+  resourcesPath
+} from './launchd-proof-app'
 import { commandLine, isAlive, run, runtimeOf, type Runtime } from './macos-process-inspection'
 
 const SWITCH = DAEMON_JIT_HELPERS.darwin!
@@ -43,35 +50,50 @@ const servicePid = (): number => readPidFile(getDaemonPidPath(getDaemonRuntimeDi
 const services = (): number[] =>
   run('/bin/ps', ['axww', '-o', 'pid=,args='])
     .split('\n')
-    .filter((l) => l.includes(profile.userData) && l.includes('--launch-nonce') && !l.includes('sandbox-exec'))
+    .filter(
+      (l) =>
+        l.includes(profile.userData) && l.includes('--launch-nonce') && !l.includes('sandbox-exec')
+    )
     .map((l) => Number(l.trim().split(/\s+/)[0]))
 
 type Attempt = { main: boolean; atMs: number; tookMs: number; error: string | null }
 let pressedAt = 0
 const attempts: Attempt[] = []
 const connect = Reflect.get(DaemonClient.prototype, 'ensureConnectedWithTimeout')
-Reflect.set(DaemonClient.prototype, 'ensureConnectedWithTimeout', async function (this: DaemonClient, ...a: unknown[]) {
-  const from = performance.now()
-  const main = Reflect.get(this, 'socketPath') === getDaemonSocketPath(getDaemonRuntimeDir())
-  const was = this.isConnected()
-  const note = (error: string | null) =>
-    pressedAt &&
-    !was &&
-    attempts.push({ main, atMs: Math.round(from - pressedAt), tookMs: Math.round(performance.now() - from), error })
-  try {
-    const r = await Reflect.apply(connect, this, a)
-    note(null)
-    return r
-  } catch (error) {
-    note(String(error instanceof Error ? error.constructor.name : error))
-    throw error
+Reflect.set(
+  DaemonClient.prototype,
+  'ensureConnectedWithTimeout',
+  async function (this: DaemonClient, ...a: unknown[]) {
+    const from = performance.now()
+    const main = Reflect.get(this, 'socketPath') === getDaemonSocketPath(getDaemonRuntimeDir())
+    const was = this.isConnected()
+    const note = (error: string | null) =>
+      pressedAt &&
+      !was &&
+      attempts.push({
+        main,
+        atMs: Math.round(from - pressedAt),
+        tookMs: Math.round(performance.now() - from),
+        error
+      })
+    try {
+      const r = await Reflect.apply(connect, this, a)
+      note(null)
+      return r
+    } catch (error) {
+      note(String(error instanceof Error ? error.constructor.name : error))
+      throw error
+    }
   }
-})
+)
 
 async function start(): Promise<void> {
   writeFileSync(
     join(profile.userData, 'bun-aot-staged-helpers-policy-stable.json'),
-    JSON.stringify({ revision: 1_000, helpers: wanted === 'bun-jit' ? { [SWITCH]: { rolloutPercent: 0 } } : {} })
+    JSON.stringify({
+      revision: 1_000,
+      helpers: wanted === 'bun-jit' ? { [SWITCH]: { rolloutPercent: 0 } } : {}
+    })
   )
   setInstalledBunAotRuntimePath(join(resourcesPath, 'runtime', 'bun-aot', 'orca-runtime'))
   await prepareStagedBunAotHelpers({
@@ -94,11 +116,11 @@ async function start(): Promise<void> {
     })
   const from = performance.now()
   let failed: string | null = null
-  await withManualRetry(init as never, (signal) => init({ signal, lazy: false }))(new AbortController().signal).catch(
-    (error: unknown) => {
-      failed = String(error instanceof Error ? error.message : error).slice(0, 300)
-    }
-  )
+  await withManualRetry(init as never, (signal) => init({ signal, lazy: false }))(
+    new AbortController().signal
+  ).catch((error: unknown) => {
+    failed = String(error instanceof Error ? error.message : error).slice(0, 300)
+  })
   say('start', { tookMs: Math.round(performance.now() - from), failed, ...now() })
 }
 const now = () => {
@@ -111,24 +133,88 @@ const now = () => {
     running: services()
   }
 }
-/** Where the service listens: main moves the socket to /tmp when the runtime dir carries the refusal marker. */
-function socket(): void {
+/** Where the service listens, and who answers there. The service binds under a temporary name and links it to the real one. */
+async function socket(): Promise<void> {
   const dir = getDaemonRuntimeDir()
   const resolved = getDaemonSocketPath(dir)
   const usual = join(dir, resolved.split('/').at(-1)!)
-  const owners = spawnSync('/usr/sbin/lsof', ['-t', resolved], { encoding: 'utf8' }).stdout.trim().split('\n').filter(Boolean).map(Number)
+  const service = servicePid()
+  const out = (cmd: string, ...a: string[]) => {
+    const r = spawnSync(cmd, a, { encoding: 'utf8', timeout: 20_000 })
+    return {
+      lines: r.stdout.trim().split('\n').filter(Boolean),
+      error: r.stderr.trim().slice(0, 200)
+    }
+  }
+  // The kernel's answer: the process that listens behind this path (LOCAL_PEERPID).
+  const peer = out(
+    '/usr/bin/python3',
+    '-I',
+    '-c',
+    'import socket,sys\ns=socket.socket(socket.AF_UNIX)\ns.settimeout(5)\ns.connect(sys.argv[1])\nprint(s.getsockopt(0,2))',
+    resolved
+  )
+  const session = new Session({} as never)
+  let helloPid = 0
+  let helloError: string | null = null
+  try {
+    await session.client.ensureConnected()
+    helloPid = session.pid
+  } catch (error) {
+    helloError = String(error).slice(0, 200)
+  }
+  session.client.disconnect()
+  const inode = (path: string) => {
+    try {
+      const x = statSync(path)
+      return { dev: x.dev, ino: x.ino, links: x.nlink, socket: x.isSocket() }
+    } catch (error) {
+      return String((error as NodeJS.ErrnoException).code)
+    }
+  }
+  const real = existsSync(resolved) ? realpathSync(resolved) : resolved
+  const listed = service
+    ? out('/usr/sbin/lsof', '-nP', '-a', '-U', '-p', String(service), '-FftdDin')
+    : { lines: [], error: 'no service' }
+  const names = [...new Set(listed.lines.filter((l) => l.startsWith('n/')).map((l) => l.slice(1)))]
+  const peerPid = Number(peer.lines[0] ?? 0)
   say('socket', {
     refused: existsSync(join(dir, '.socket-bind-refused')),
     short: resolved.startsWith('/tmp/.orca-daemon-'),
     exists: existsSync(resolved),
     usualExists: resolved !== usual && existsSync(usual),
-    ownedByService: owners.includes(servicePid()),
-    owners
+    ownedByService:
+      service > 0 &&
+      peerPid === service &&
+      helloPid === service &&
+      services().join() === String(service),
+    service,
+    peerPid,
+    helloPid,
+    helloError,
+    running: services(),
+    peerError: peer.error,
+    resolved,
+    real,
+    inode: inode(resolved),
+    listed: names.map((name) => ({
+      name,
+      now: inode(name),
+      foundByThisName: out('/usr/sbin/lsof', '-t', name).lines
+    })),
+    lsofRaw: listed,
+    foundByPath: out('/usr/sbin/lsof', '-t', resolved),
+    foundByRealPath: out('/usr/sbin/lsof', '-t', real)
   })
 }
 async function open(count: number): Promise<void> {
   for (let i = 0; i < count; i++) {
-    const { id } = await getDaemonProvider()!.spawn({ cols: 80, rows: 24, cwd: homedir(), env: { PS1: '$ ' } })
+    const { id } = await getDaemonProvider()!.spawn({
+      cols: 80,
+      rows: 24,
+      cwd: homedir(),
+      env: { PS1: '$ ' }
+    })
     state.ids.push(id)
   }
   state.pid = servicePid()
@@ -162,7 +248,10 @@ async function works(): Promise<void> {
 }
 /** The PR's handler is an object, its parent's a function. */
 const pressRestart = (made: unknown) =>
-  (typeof made === 'function' ? made : (made as { restart: unknown }).restart) as (e: null, token?: string) => Promise<Answer>
+  (typeof made === 'function' ? made : (made as { restart: unknown }).restart) as (
+    e: null,
+    token?: string
+  ) => Promise<Answer>
 async function restart(thawAfterMs?: number): Promise<void> {
   const frozen = state.pid || servicePid()
   state.pid = frozen
@@ -193,11 +282,21 @@ async function restart(thawAfterMs?: number): Promise<void> {
   const tookMs = Math.round(performance.now() - pressedAt)
   clearInterval(watch)
   pressedAt = 0
-  say('restart', { result, askedAfterMs, tookMs, thawedAtMs, endedAtMs, attempts: [...attempts], ...now() })
+  say('restart', {
+    result,
+    askedAfterMs,
+    tookMs,
+    thawedAtMs,
+    endedAtMs,
+    attempts: [...attempts],
+    ...now()
+  })
 }
 /** Every process below a service, so an ended terminal shows. */
 function below(pid: number): number[] {
-  const all = run('/bin/ps', ['axww', '-o', 'pid=,ppid=']).split('\n').map((l) => l.trim().split(/\s+/).map(Number))
+  const all = run('/bin/ps', ['axww', '-o', 'pid=,ppid='])
+    .split('\n')
+    .map((l) => l.trim().split(/\s+/).map(Number))
   const found = [pid]
   for (const p of found) {
     found.push(...all.filter(([, parent]) => parent === p).map(([child]) => child!))
@@ -273,7 +372,18 @@ async function ask(when?: string): Promise<void> {
   clearInterval(watch)
   pressedAt = 0
   state.shells = undefined
-  say('ask', { result, questions, confirmedAtMs, tookMs, thawedAtMs, endedAtMs, attempts: [...attempts], other, otherAlive: other ? isAlive(other) : null, ...now() })
+  say('ask', {
+    result,
+    questions,
+    confirmedAtMs,
+    tookMs,
+    thawedAtMs,
+    endedAtMs,
+    attempts: [...attempts],
+    other,
+    otherAlive: other ? isAlive(other) : null,
+    ...now()
+  })
 }
 async function main(): Promise<void> {
   for (const step of (process.env.HANG_STEPS ?? '').split(' ')) {
@@ -312,7 +422,7 @@ async function main(): Promise<void> {
       mkdirSync(getDaemonRuntimeDir(), { recursive: true, mode: 0o700 })
       writeFileSync(join(getDaemonRuntimeDir(), '.socket-bind-refused'), '', { mode: 0o600 })
     } else if (name === 'socket') {
-      socket()
+      await socket()
     } else if (name === 'works') {
       await works()
     }
@@ -322,7 +432,9 @@ async function main(): Promise<void> {
 }
 main()
   .catch((error: unknown) => {
-    console.log(`HANG ${JSON.stringify(['broke', String(error instanceof Error ? error.stack : error).slice(0, 900)])}`)
+    console.log(
+      `HANG ${JSON.stringify(['broke', String(error instanceof Error ? error.stack : error).slice(0, 900)])}`
+    )
     process.exitCode = 1
   })
   .finally(() => process.exit())

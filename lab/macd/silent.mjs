@@ -2,19 +2,63 @@
 const LAST = 'start restart works'
 const ROWS = {
   'S silent': { steps: ['prepare start open:2 freeze', 'start ask works', LAST], rounds: 3 },
-  'S moved socket': { steps: ['prepare refused start open:2 socket freeze', 'start ask works socket', `${LAST} socket`], rounds: 3, moved: true },
-  'Q recovers before the answer': { steps: ['prepare start open:2 freeze', 'start ask:thaw works', LAST], rounds: 3, late: true },
-  'T2 recovers in a try': { steps: ['prepare start open:2 freeze', 'start ask:2000 works', LAST], rounds: 1, late: true },
-  'T4 recovers in a try': { steps: ['prepare start open:2 freeze', 'start ask:4000 works', LAST], rounds: 1, late: true },
-  'T6 recovers in the second try': { steps: ['prepare start open:2 freeze', 'start ask:6000 works', LAST], rounds: 3, late: true, bunOnly: true },
-  'T8 recovers in the second try': { steps: ['prepare start open:2 freeze', 'start ask:8000 works', LAST], rounds: 3, late: true, bunOnly: true },
-  'P another process': { steps: ['prepare start open:2 freeze', 'start ask:other works'], rounds: 3 },
-  'U unknown nonce': { steps: ['prepare start open:2 anonymous freeze', 'start ask works'], rounds: 1, asBase: true },
-  'O frozen while open': { steps: ['prepare start open:2 freeze ask works', LAST], rounds: 1, asBase: true },
+  'S moved socket': {
+    steps: [
+      'prepare refused start open:2 socket freeze',
+      'start ask works socket',
+      `${LAST} socket`
+    ],
+    rounds: 3,
+    moved: true
+  },
+  'Q recovers before the answer': {
+    steps: ['prepare start open:2 freeze', 'start ask:thaw works', LAST],
+    rounds: 3,
+    late: true
+  },
+  'T2 recovers in a try': {
+    steps: ['prepare start open:2 freeze', 'start ask:2000 works', LAST],
+    rounds: 1,
+    late: true
+  },
+  'T4 recovers in a try': {
+    steps: ['prepare start open:2 freeze', 'start ask:4000 works', LAST],
+    rounds: 1,
+    late: true
+  },
+  'T6 recovers in the second try': {
+    steps: ['prepare start open:2 freeze', 'start ask:6000 works', LAST],
+    rounds: 3,
+    late: true,
+    bunOnly: true
+  },
+  'T8 recovers in the second try': {
+    steps: ['prepare start open:2 freeze', 'start ask:8000 works', LAST],
+    rounds: 3,
+    late: true,
+    bunOnly: true
+  },
+  'P another process': {
+    steps: ['prepare start open:2 freeze', 'start ask:other works'],
+    rounds: 3
+  },
+  'U unknown nonce': {
+    steps: ['prepare start open:2 anonymous freeze', 'start ask works'],
+    rounds: 1,
+    asBase: true
+  },
+  'O frozen while open': {
+    steps: ['prepare start open:2 freeze ask works', LAST],
+    rounds: 1,
+    asBase: true
+  },
   'E healthy': { steps: ['prepare start open:2 ask works', LAST], rounds: 3, asBase: true }
 }
 export function silent({ one, say, verdict }) {
   for (const [name, row] of Object.entries(ROWS)) {
+    if (process.env.HANG_EXTRA === '1' && !row.moved) {
+      continue
+    }
     for (const runtime of row.bunOnly ? ['bun-jit'] : ['node', 'bun-jit']) {
       const seen = { base: [], fix: [] }
       for (const arm of ['base', 'fix']) {
@@ -26,59 +70,126 @@ export function silent({ one, say, verdict }) {
           const ask = r.pick(r.all, 'ask')[0]
           const works = r.pick(r.all, 'works')
           const kinds = ask.questions.map((q) => q.kind).join(' ')
-          const strikes = r.pick(r.all, 'event').filter((e) => e.props?.action === 'auto_disabled').map((e) => `${e.props.error_code}/${e.props.ended_by_restart ?? false}`)
-          seen[arm].push({ kinds, ms: ask.tookMs, success: ask.result.success, runtime: works.map((w) => w.runtime).join(), strikes: strikes.join() })
-          say(`ASK ${r.label}: ${JSON.stringify({ ...ask, attempts: ask.attempts.slice(0, 4), strikes })}`)
-          const wrong = []
-          if (!ask.result.success) wrong.push(`Restart: ${JSON.stringify(ask.result)}`)
-          works.forEach((w, i) => {
-            if (!w.terminal) wrong.push(`no terminal ${i}`)
-            if (w.running.length !== 1) wrong.push(`${w.running.length} services (${i})`)
+          const strikes = r
+            .pick(r.all, 'event')
+            .filter((e) => e.props?.action === 'auto_disabled')
+            .map((e) => `${e.props.error_code}/${e.props.ended_by_restart ?? false}`)
+          seen[arm].push({
+            kinds,
+            ms: ask.tookMs,
+            success: ask.result.success,
+            runtime: works.map((w) => w.runtime).join(),
+            strikes: strikes.join()
           })
-          if (!works.length) wrong.push('no terminal check')
+          say(
+            `ASK ${r.label}: ${JSON.stringify({ ...ask, attempts: ask.attempts.slice(0, 4), strikes })}`
+          )
+          const wrong = []
+          if (!ask.result.success) {
+            wrong.push(`Restart: ${JSON.stringify(ask.result)}`)
+          }
+          works.forEach((w, i) => {
+            if (!w.terminal) {
+              wrong.push(`no terminal ${i}`)
+            }
+            if (w.running.length !== 1) {
+              wrong.push(`${w.running.length} services (${i})`)
+            }
+          })
+          if (!works.length) {
+            wrong.push('no terminal check')
+          }
           if (row.moved) {
             const at = r.pick(r.all, 'socket')
-            if (at.length !== 3) wrong.push(`${at.length} of 3 socket checks`)
+            if (at.length !== 3) {
+              wrong.push(`${at.length} of 3 socket checks`)
+            }
             at.forEach((x, i) => {
-              if (!x.refused || !x.short || !x.exists || x.usualExists || !x.ownedByService) wrong.push(`socket ${i}: ${JSON.stringify(x)}`)
+              if (!x.refused || !x.short || !x.exists || x.usualExists || !x.ownedByService) {
+                wrong.push(`socket ${i}: ${JSON.stringify(x)}`)
+              }
             })
-            if (!works[0]?.beforeGone) wrong.push('the old service is still there')
+            if (!works[0]?.beforeGone) {
+              wrong.push('the old service is still there')
+            }
           }
           if (arm === 'fix' && !row.asBase) {
             const [first, second] = ask.questions
-            if (first.kind !== 'silent') wrong.push(`first question ${first.kind}`)
+            if (first.kind !== 'silent') {
+              wrong.push(`first question ${first.kind}`)
+            }
             if (name[0] === 'S') {
               const counted = runtime === 'bun-jit'
-              if (second) wrong.push(`a second question: ${kinds}`)
-              if (ask.tookMs > 20_000) wrong.push(`${ask.tookMs} ms`)
-              if (strikes.join() !== (counted ? 'jit_daemon_hung/true' : '')) wrong.push(`counted ${strikes}`)
-              if (works.some((w) => w.runtime !== 'node')) wrong.push('not on Node')
-              if (ask.attempts.filter((a) => a.main && a.atMs < ask.endedAtMs).length !== (counted ? 2 : 1)) wrong.push('number of tries')
+              if (second) {
+                wrong.push(`a second question: ${kinds}`)
+              }
+              if (ask.tookMs > 20_000) {
+                wrong.push(`${ask.tookMs} ms`)
+              }
+              if (strikes.join() !== (counted ? 'jit_daemon_hung/true' : '')) {
+                wrong.push(`counted ${strikes}`)
+              }
+              if (works.some((w) => w.runtime !== 'node')) {
+                wrong.push('not on Node')
+              }
+              if (
+                ask.attempts.filter((a) => a.main && a.atMs < ask.endedAtMs).length !==
+                (counted ? 2 : 1)
+              ) {
+                wrong.push('number of tries')
+              }
             } else if (!second) {
               wrong.push('no second question')
             } else if (row.late) {
-              if (!second.oldAlive || second.shellsAlive !== first.shellsAlive || !first.shellsAlive) wrong.push('something had ended before the second question')
-              if (strikes.length) wrong.push(`counted ${strikes}`)
-              if (works.some((w) => w.runtime !== runtime)) wrong.push(`runs on ${works.map((w) => w.runtime)}`)
-              if (name[0] === 'T' && !(ask.thawedAtMs < second.atMs)) wrong.push('thawed too late, the row proves nothing')
+              if (
+                !second.oldAlive ||
+                second.shellsAlive !== first.shellsAlive ||
+                !first.shellsAlive
+              ) {
+                wrong.push('something had ended before the second question')
+              }
+              if (strikes.length) {
+                wrong.push(`counted ${strikes}`)
+              }
+              if (works.some((w) => w.runtime !== runtime)) {
+                wrong.push(`runs on ${works.map((w) => w.runtime)}`)
+              }
+              if (name[0] === 'T' && !(ask.thawedAtMs < second.atMs)) {
+                wrong.push('thawed too late, the row proves nothing')
+              }
             } else if (!second.other || !second.otherAlive || second.kind === 'silent') {
               wrong.push('the other process was not left alone')
             }
           }
           if (row.moved && arm === 'base') {
-            say(`MAIN ${r.label}, recorded only: ${kinds}, ${ask.tookMs} ms, ${wrong.join('; ') || 'nothing wrong'}`)
+            say(
+              `MAIN ${r.label}, recorded only: ${kinds}, ${ask.tookMs} ms, ${wrong.join('; ') || 'nothing wrong'}`
+            )
             continue
           }
           verdict(!wrong.length, r.label, wrong.join('; ') || `${kinds}, ${ask.tookMs} ms`)
         }
       }
       if (row.asBase) {
-        const what = (l) => [...new Set(l.map(({ ms: _ms, ...x }) => JSON.stringify(x)))].sort().join(' | ')
+        const what = (l) =>
+          [...new Set(l.map(({ ms: _ms, ...x }) => JSON.stringify(x)))].sort().join(' | ')
         const best = (l) => Math.min(...l.map((x) => x.ms))
-        verdict(what(seen.base) === what(seen.fix) && seen.fix.length > 0, `${runtime} ${name}: same questions and outcome as before`, `${what(seen.base)} -> ${what(seen.fix)}`)
-        verdict(best(seen.fix) - best(seen.base) <= 1500, `${runtime} ${name}: not slower than before`, `${best(seen.base)} -> ${best(seen.fix)} ms`)
+        verdict(
+          what(seen.base) === what(seen.fix) && seen.fix.length > 0,
+          `${runtime} ${name}: same questions and outcome as before`,
+          `${what(seen.base)} -> ${what(seen.fix)}`
+        )
+        verdict(
+          best(seen.fix) - best(seen.base) <= 1500,
+          `${runtime} ${name}: not slower than before`,
+          `${best(seen.base)} -> ${best(seen.fix)} ms`
+        )
       } else if (name[0] === 'S' && !row.moved) {
-        verdict(seen.base[0]?.kinds === 'plain adopted' && seen.base[0].ms > 30_000, `${runtime} ${name}: the old way still shows the fault`, JSON.stringify(seen.base[0]))
+        verdict(
+          seen.base[0]?.kinds === 'plain adopted' && seen.base[0].ms > 30_000,
+          `${runtime} ${name}: the old way still shows the fault`,
+          JSON.stringify(seen.base[0])
+        )
       }
     }
   }

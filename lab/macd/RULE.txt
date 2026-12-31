@@ -220,6 +220,9 @@ SHARED BUILD  Written before it was started. One signed adhoc build of nwparker/
           card "Try Threads view anytime", shown for 10 s after "Not now"; its file is the same in all three and in neither PR. Window, main and CLI answer (1 to 47 ms, CLI up to 322 ms), no
           stall over 33 ms, and the click works once the card is gone. NOTICE waited 5 s for "Got it" and 5 s for Settings, so it gave up just before. Script fault, shown: NOTICE now closes
           the card and gives Settings 20 s. Rules unchanged; NOTICE is repeated once, whole, both chips, on the shared build and v1.4.327.
+          Run 52916377038, the NOTICE repeat. Shared build: passed whole on both chips, 90 lines each. The Intel job's result file is lost (its upload failed on a DNS error); its lines were
+          read from the job log, the same 90 as arm64. v1.4.327, both chips: never mentions the older service, as expected; in "ends before the answer" it asks a third time, which the
+          script counts as FAILED although that row is only recorded there. Unjudged: the older service still runs 420 s after its work ended. Bun rows: cleanup of old Bun files not tested.
 
 BACK    Added before any run, asked for by the coordinator: does turning the experimental setting off and on after a hang bring Bun back? Runs together with the shared build's rows, but
           on published v1.4.328, arm64, because an adhoc build has no Bun file. The setting is changed with the same call as its switch, not by a click.
@@ -340,6 +343,14 @@ SILENT 2 Added before its run, asked for by the coordinator: main got #95190 (mo
                            one question, at most 20 s, the frozen service ended, exactly one service afterwards, on Node, Bun counted once with ended_by_restart. Three times (before the
                            freeze, after Restart, after one more Restart): the socket is at the short path, belongs to the running service, and none is at the usual path. Else the row
                            tests nothing or fails. BASE one round, recorded, not judged. The marker is written by the lab; a disk that really refuses sockets isn't tested.
+          Run 52916377038, both chips: every old row passed but U, 4 of 4 on BASE and FIX alike. S, one question: arm64 8.7 to 8.8 s Node, 13.9 to 14.0 s Bun; Intel 8.9 to 9.4 s Node,
+          14.2 to 14.4 s Bun. "S moved socket" FAILED 6 of 6 on each chip, on one point only: "belongs to the running service", where "lsof <path>" named no process at all, in all 48 looks,
+          BASE too. All else in it held: one question, at most 17.8 s, old service ended, one service, a working terminal, socket at the short path, none at the usual one. Counted as
+          failed. Repeated once, this row only, rule unchanged: ownership is now proven by PID.
+          Changed before the repeat ran, after the coordinator's question about names: the service binds under a temporary name and then links it to the real one, so the first correction
+          ("lsof -p" must list the real path) would have failed too. "Belongs to the running service" = three PIDs are the same: the service's PID record, the process the kernel names
+          behind the path (LOCAL_PEERPID on a fresh connection), and the PID in the service's own answer there; and it is the only service running. Logged, not judged, to show why the
+          first lookup was empty: every name lsof lists for the service, whether that name still exists, the inodes, the real path, and lookups by each of these names.
 
 PANES   Added before any run. The same PR in a signed full build of it (FIX=1), on Node only, next to published v1.4.327 (no pass or fail: what it does today, and Retry after
           a Restart). One Mac each, macOS 15 arm64, test project only. Two terminals, app closed, service frozen, app opened, the button in the window pressed.
