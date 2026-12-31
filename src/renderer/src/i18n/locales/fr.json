@@ -30178,6 +30178,7 @@
       "deletedApproveBody": "L’espace de travail a été supprimé sans exécuter le script. Approuvez-le pour qu’il puisse s’exécuter lors des prochaines suppressions d’espaces de travail. Approuvez-le uniquement si vous faites confiance à <repo/>.",
       "inspectionFailed": "Impossible de charger orca.yaml pour l’approbation.",
       "inspectionFailedDescription": "Vérifiez que l’hôte du dépôt est joignable et que le fichier orca.yaml est valide, puis réessayez.",
+      "unreadableKept": "Le script d'archivage n'a pas été exécuté : impossible de lire orca.yaml. L'espace de travail a été conservé. Corrigez le fichier, ou supprimez à nouveau l'espace de travail pour le supprimer sans le script.",
       "saveFailed": "Impossible d’enregistrer l’approbation d’orca.yaml.",
       "saveFailedDescription": "Vérifiez que l’hôte du dépôt est joignable, puis réessayez."
     },

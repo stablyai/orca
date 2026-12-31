@@ -29507,6 +29507,7 @@
       "deletedApproveBody": "工作区已删除，归档脚本未运行。批准后，日后移除工作区时即可运行该脚本。仅在信任 <repo/> 仓库时批准。",
       "inspectionFailed": "无法加载 orca.yaml 以供审批。",
       "inspectionFailedDescription": "请确认仓库所在的主机可访问且 orca.yaml 有效，然后重试。",
+      "unreadableKept": "归档脚本未运行：无法读取 orca.yaml。工作区已保留。请修复该文件，或再次删除以在不运行脚本的情况下删除。",
       "saveFailed": "无法保存 orca.yaml 的批准状态。",
       "saveFailedDescription": "请确认仓库所在的主机可访问，然后重试。"
     },

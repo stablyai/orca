@@ -30123,6 +30123,7 @@
       "deletedApproveBody": "O espaço de trabalho foi excluído sem executar o script. Aprove o script para que ele possa ser executado ao remover espaços de trabalho no futuro. Aprove somente se você confiar em <repo/>.",
       "inspectionFailed": "Não foi possível carregar orca.yaml para aprovação.",
       "inspectionFailedDescription": "Verifique se o host do repositório está acessível e se o arquivo orca.yaml é válido. Depois, tente novamente.",
+      "unreadableKept": "O script de arquivamento não foi executado: não é possível ler orca.yaml. O espaço de trabalho foi mantido. Corrija o arquivo ou exclua novamente para excluir sem o script.",
       "saveFailed": "Não foi possível salvar a aprovação de orca.yaml.",
       "saveFailedDescription": "Verifique se o host do repositório está acessível e tente novamente."
     },

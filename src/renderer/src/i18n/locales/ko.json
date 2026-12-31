@@ -29501,6 +29501,7 @@
       "deletedApproveBody": "아카이브 스크립트를 실행하지 않고 워크스페이스를 삭제했습니다. 승인하면 앞으로 워크스페이스를 삭제할 때 이 스크립트가 실행됩니다. <repo/>을(를) 신뢰하는 경우에만 승인해 주시기 바랍니다.",
       "inspectionFailed": "승인에 필요한 orca.yaml을 불러오지 못했습니다.",
       "inspectionFailedDescription": "저장소 호스트에 연결할 수 있는지, orca.yaml 파일이 올바른지 확인한 뒤 다시 시도하세요.",
+      "unreadableKept": "아카이브 스크립트가 실행되지 않았습니다. orca.yaml을 읽을 수 없습니다. 워크스페이스는 유지되었습니다. 파일을 수정하거나, 다시 삭제하면 스크립트 없이 삭제됩니다.",
       "saveFailed": "orca.yaml 승인을 저장하지 못했습니다.",
       "saveFailedDescription": "저장소 호스트에 연결할 수 있는지 확인한 뒤 다시 시도하세요."
     },

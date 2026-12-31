@@ -29557,6 +29557,7 @@
       "deletedApproveBody": "Der Arbeitsbereich wurde gelöscht, ohne das Skript auszuführen. Genehmige es, damit es ausgeführt wird, wenn künftig Arbeitsbereiche entfernt werden. Genehmige es nur, wenn du <repo/> vertraust.",
       "inspectionFailed": "orca.yaml konnte zur Genehmigung nicht geladen werden.",
       "inspectionFailedDescription": "Prüfe, ob der Host des Repositorys erreichbar und orca.yaml gültig ist. Versuche es dann erneut.",
+      "unreadableKept": "Archivierungsskript nicht ausgeführt: orca.yaml kann nicht gelesen werden. Der Arbeitsbereich wurde behalten. Korrigiere die Datei oder lösche erneut, um ohne das Skript zu löschen.",
       "saveFailed": "Die Genehmigung für orca.yaml konnte nicht gespeichert werden.",
       "saveFailedDescription": "Prüfe, ob der Host des Repositorys erreichbar ist, und versuche es dann erneut."
     },

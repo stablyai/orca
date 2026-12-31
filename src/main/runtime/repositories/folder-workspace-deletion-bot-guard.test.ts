@@ -124,6 +124,11 @@ it('runs only the archive script whose hash was approved', async () => {
     await expect(
       remove('d790d7338f65490a02a77c69cc29d6f36b6ee86c96695dc1a61a080bc03b0bc9')
     ).rejects.toThrow('orca.yaml changed after you approved it')
+    await writeFile(join(projectPath, 'orca.yaml'), 'scripts:\n  archive: "echo new\n')
+    await expect(
+      remove('a75b9b8d9b8dc91e2c7f216318add050f2e94050db397eb448a45a7905c89760')
+    ).rejects.toThrow("orca.yaml can't be read")
+    await writeFile(join(projectPath, 'orca.yaml'), 'scripts:\n  archive: echo new > ran.txt\n')
     expect(existsSync(join(projectPath, 'ran.txt'))).toBe(false)
     expect(deps.teardownFolderWorkspacePtys).not.toHaveBeenCalled()
     expect(removeFolderWorkspace).not.toHaveBeenCalled()

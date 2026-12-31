@@ -84,6 +84,8 @@ export function isArchiveHookRemovalError(error: string): boolean {
 // Clients recognize this text at the start of the error to translate it.
 export const ARCHIVE_HOOK_CHANGED_REMOVAL_ERROR =
   "Archive script didn't run: orca.yaml changed after you approved it. The workspace was kept. Delete it again to review the new script."
+export const ARCHIVE_HOOK_UNREADABLE_REMOVAL_ERROR =
+  "Archive script didn't run: orca.yaml can't be read. The workspace was kept. Fix the file, or delete again to delete without the script."
 
 /** Shape both the local and the SSH archive runners answer with. */
 export type ArchiveHookRunResult = {

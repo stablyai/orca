@@ -151,7 +151,8 @@ export async function readWorktreeRemovalConfig(repo: Repo, worktreePath: string
     hooks: getEffectiveHooksFromConfig(repo, root.hooks),
     // Checks the same read that `hooks` runs from, so the file cannot change in between.
     assertArchiveApproved: (approvedArchiveHash: string | undefined) =>
-      assertApprovedArchiveScript(repo, root.hooks, approvedArchiveHash),
+      assertApprovedArchiveScript(repo, root, approvedArchiveHash),
+    archiveUnreadable: root.unreadable === true,
     archiveOnlyInCheckout: await hasCheckoutOnlyArchiveHook(repo, worktreePath, root),
     linkedPaths: combineLinkPaths(repo, root.hooks?.worktree?.sharedDirectories ?? [])
   }
