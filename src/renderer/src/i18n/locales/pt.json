@@ -34813,6 +34813,7 @@
       "picked": "Escolhidos: {{count}}",
       "filter": "Filtrar bots",
       "pickTwo": "Escolha 2 ou mais bots",
+      "addOnGroupComputer": "Para adicionar bots de outros computadores, abra este grupo no Orca em {{host}}.",
       "sameComputer": "Bots em um grupo precisam estar no mesmo computador.",
       "homeUnavailable": "O espaço de trabalho principal de “{{name}}” em {{host}} não está disponível.",
       "createdNotOpened": "“{{name}}” foi criado, mas não foi possível abri-lo.",

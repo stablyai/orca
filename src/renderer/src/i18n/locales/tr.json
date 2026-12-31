@@ -33614,6 +33614,7 @@
       "picked": "{{count}} seçildi",
       "filter": "Botları filtrele",
       "pickTwo": "En az 2 bot seçin",
+      "addOnGroupComputer": "Diğer bilgisayarlardan bot eklemek için bu grubu {{host}} üzerindeki Orca’da açın.",
       "sameComputer": "Bir gruptaki botların aynı bilgisayarda olması gerekir.",
       "homeUnavailable": "{{host}} üzerinde “{{name}}” için tanımlanan ana çalışma alanına erişilemiyor.",
       "createdNotOpened": "“{{name}}” oluşturuldu ancak açılamadı.",

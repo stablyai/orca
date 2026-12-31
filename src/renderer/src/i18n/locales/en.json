@@ -33445,6 +33445,7 @@
       "picked": "{{count}} picked",
       "filter": "Filter bots",
       "pickTwo": "Pick 2 or more bots",
+      "addOnGroupComputer": "To add bots from other computers, open this group in Orca on {{host}}.",
       "sameComputer": "Bots in a group must be on the same computer.",
       "pairedComputersOnly": "Groups can add bots only from paired computers.",
       "relayedWslUnsupported": "Bots on another computer's WSL host can only be in a group with bots on that same host.",

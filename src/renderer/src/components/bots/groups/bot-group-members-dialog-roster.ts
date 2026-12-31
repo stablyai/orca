@@ -2,8 +2,12 @@ import { translate } from '@/i18n/i18n'
 import { botRefKey } from '@/lib/bot-hosts'
 import type { Bot } from '../../../../../shared/bot-types'
 import type { BotGroup, BotGroupRemoteMember } from '../../../../../shared/bots/groups/bot-group'
-import { savedRemoteMemberBot } from '../../../../../shared/bots/groups/bot-group-roster'
 import {
+  resolveRemoteMemberInCatalog,
+  savedRemoteMemberBot
+} from '../../../../../shared/bots/groups/bot-group-roster'
+import {
+  LOCAL_EXECUTION_HOST_ID,
   parseRoutableExecutionHostId,
   toRuntimeExecutionHostId,
   type ExecutionHostId
@@ -67,12 +71,30 @@ export function withUnlistedMembers(bots: readonly Bot[], group: BotGroup | unde
   return unlisted.length === 0 ? [...bots] : [...bots, ...unlisted]
 }
 
-/** The group's members by host-qualified key, local ones first as saved, then remote ones. */
+/** The members this dialog can change, by host-qualified key, local ones first as saved. */
 export function groupMemberKeys(group: BotGroup): string[] {
+  const here = group.hostId === LOCAL_EXECUTION_HOST_ID
   return [
     ...group.members.map((member) => botRefKey({ hostId: group.hostId, id: member.botId })),
-    ...(group.remoteMembers ?? []).map(remoteMemberRefKey)
+    ...(here ? (group.remoteMembers ?? []).map(remoteMemberRefKey) : [])
   ]
+}
+
+/** The members another computer's room holds from other computers, this one included: shown ticked
+ *  here, changed only there. `computer` names the one of a bot no computer listed here has. */
+export function membersChangedElsewhere(
+  group: BotGroup | undefined,
+  bots: readonly Bot[]
+): { bot: Bot; computer?: string }[] {
+  if (!group || group.hostId === LOCAL_EXECUTION_HOST_ID) {
+    return []
+  }
+  return (group.remoteMembers ?? []).map((member) => {
+    const listed = resolveRemoteMemberInCatalog(group, member, bots)
+    return listed
+      ? { bot: listed }
+      : { bot: savedRemoteMemberBot(member, false), computer: member.computer }
+  })
 }
 
 /** Keyed under the host id the catalog stamps on that computer's bots, so its row is the same. */

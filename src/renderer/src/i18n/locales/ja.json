@@ -34825,6 +34825,7 @@
       "picked": "{{count}} 件選択",
       "filter": "ボットを絞り込む",
       "pickTwo": "ボットを 2 つ以上選択してください",
+      "addOnGroupComputer": "他のコンピュータのボットを追加するには、{{host}} の Orca でこのグループを開いてください。",
       "sameComputer": "グループ内のボットは同じコンピュータ上にある必要があります。",
       "pairedComputersOnly": "グループに追加できるのは、ペアリングされたコンピュータのボットのみです。",
       "relayedWslUnsupported": "別のコンピュータの WSL ホスト上のボットは、同じホスト上のボットとだけグループにできます。",

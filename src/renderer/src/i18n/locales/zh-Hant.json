@@ -34541,6 +34541,7 @@
       "picked": "已選 {{count}} 個",
       "filter": "篩選 bots",
       "pickTwo": "請選擇 2 個以上的 bot",
+      "addOnGroupComputer": "若要加入其他電腦上的 bots，請在 {{host}} 上的 Orca 中開啟此群組。",
       "sameComputer": "群組中的 bots 必須在同一台電腦上。",
       "pairedComputersOnly": "群組只能加入來自已配對電腦的 bots。",
       "relayedWslUnsupported": "另一台電腦的 WSL 主機上的 bots 只能與同一主機上的 bots 組成群組。",
