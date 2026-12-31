@@ -17,7 +17,7 @@ import type { RuntimeOrchestrationPart } from '../../runtime/orchestration/runti
 
 type BotMailRuntime = RuntimeKey & {
   parts: {
-    bots: { records: Pick<BotController, 'list'> }
+    bots: { records: Pick<BotController, 'enabled' | 'list'> }
     orchestration: Pick<RuntimeOrchestrationPart, 'getOrchestrationDb'>
   }
 }
@@ -33,6 +33,10 @@ export function pausedBotOfChat(
   const { records } = runtime.parts.bots
   // Nobody paused: a busy room store must not hold up anyone's chat.
   if (!records.list().some((bot) => bot.paused)) {
+    return null
+  }
+  // With bots off its home is a plain folder, where nothing offers a Resume.
+  if (!records.enabled()) {
     return null
   }
   const seatBotId = loadedBotGroupMemberBotId(runtime, sessionId)
