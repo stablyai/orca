@@ -21,6 +21,7 @@ import {
   runUnderRemoteCliPageAdmission
 } from '../../routing/input-ownership/remote-cli-page-admission'
 import { errorMessage } from '#shared/errors/error-message'
+import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
 import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
 
 const FRAME_ANSWER_TIMEOUT_MS = 2_000
@@ -43,6 +44,8 @@ export class CdpWsProxy {
   private readonly pageCapture: CdpPageCaptureCommands
   private readonly input: CdpPageInputCommands
   private pointAtNextResolvedNode = false
+  /** A cancelled command may leave the helper connected without the frames. */
+  framesOwed = false
   readonly elementCapture = new CdpElementCapture()
 
   constructor(
@@ -93,14 +96,15 @@ export class CdpWsProxy {
 
   /** Whether the helper is about to connect to a page that already shows frames of other sites. */
   missesFrames(): boolean {
-    return !this.hasActiveClient() && this.otherSiteFrames().length > 0
+    return (this.framesOwed || !this.hasActiveClient()) && this.otherSiteFrames().length > 0
   }
 
   /** Attaches the page's frames again: the helper starts to listen only after its own attach has reported them. */
-  async announceFrames(): Promise<void> {
+  async announceFrames(signal?: AbortSignal): Promise<void> {
     // The helper waits for every frame it knows, so one that hangs would hold up each snapshot.
     const probes = this.otherSiteFrames().map((frame) => frame.executeJavaScript('0'))
-    if (!(await withTimeout(Promise.allSettled(probes), FRAME_ANSWER_TIMEOUT_MS, null))) {
+    const answers = withTimeout(Promise.allSettled(probes), FRAME_ANSWER_TIMEOUT_MS, null)
+    if (!(await waitForPromiseWithSignal(answers, signal))) {
       return
     }
     for (const autoAttach of [false, true]) {
@@ -214,8 +218,18 @@ export class CdpWsProxy {
     if (this.webContents.isDestroyed()) {
       return []
     }
-    const { mainFrame } = this.webContents
-    return mainFrame.framesInSubtree.filter(({ processId }) => processId !== mainFrame.processId)
+    try {
+      const { mainFrame } = this.webContents
+      if (mainFrame.isDestroyed()) {
+        return []
+      }
+      // A crashed frame stays listed, and reading its process throws.
+      return mainFrame.framesInSubtree.filter(
+        (frame) => !frame.isDestroyed() && frame.processId !== mainFrame.processId
+      )
+    } catch {
+      return []
+    }
   }
 
   private closeClient(): void {

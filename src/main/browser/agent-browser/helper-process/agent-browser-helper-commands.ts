@@ -1,3 +1,4 @@
+import { throwIfSignalAborted } from '#shared/concurrency/abort-signal-reason'
 import { assertRemoteCliBrowserAccess } from '../../../runtime/desktop-browser-bridge/remote-cli-browser-scope'
 import { BrowserError } from '../../browser-error'
 import { viewerOwnsViewport } from '../../cdp/debugger/guest-cdp-command'
@@ -53,6 +54,7 @@ export class AgentBrowserHelperCommands {
     if (!guest || !viewerOwnsViewport(guest) || session.proxy.hasActiveClient()) {
       return
     }
+    const missedFrames = session.proxy.missesFrames()
     const strikes = session.consecutiveTimeouts
     const timeoutError = new BrowserError('browser_timeout', 'Device connection timed out')
     try {
@@ -64,6 +66,9 @@ export class AgentBrowserHelperCommands {
         session.restoreTimeoutCount(strikes)
       }
       throw error
+    }
+    if (missedFrames) {
+      await session.proxy.announceFrames().catch(() => {})
     }
     this.host.sessions.requireLive(sessionName, session)
     const currentGuest = this.host.pages.getWebContents(session.webContentsId)
@@ -83,7 +88,7 @@ export class AgentBrowserHelperCommands {
     const session = this.host.sessions.requireLive(sessionName)
 
     if (!execOptions?.connectOnly && session.proxy.missesFrames()) {
-      await this.introduceFrames(sessionName, session)
+      await this.introduceFrames(sessionName, session, execOptions?.signal)
     }
     const entry = this.host.queues.runningCommand(sessionName)
     if (!execOptions?.interceptStep && !execOptions?.connectOnly) {
@@ -179,15 +184,24 @@ export class AgentBrowserHelperCommands {
   }
 
   /** Without this the helper sees an empty frame, such as a payment form, until the page is loaded again. */
-  private async introduceFrames(sessionName: string, session: AgentBrowserSession): Promise<void> {
+  private async introduceFrames(
+    sessionName: string,
+    session: AgentBrowserSession,
+    signal?: AbortSignal
+  ): Promise<void> {
     const strikes = session.consecutiveTimeouts
+    const timeoutError = new BrowserError('browser_timeout', 'Frame introduction timed out')
+    session.proxy.framesOwed = false
     try {
-      await this.exec(sessionName, ['get', 'url'], { timeoutMs: 5000, connectOnly: true })
-      await session.proxy.announceFrames()
+      const probe = { timeoutMs: 5000, timeoutError, connectOnly: true, signal }
+      await this.exec(sessionName, ['get', 'url'], { ...probe, interceptStep: 'probe' })
+      await session.proxy.announceFrames(signal)
     } catch {
       // The command itself reports what is wrong with the page.
       session.restoreTimeoutCount(strikes)
+      session.proxy.framesOwed = signal?.aborted === true
     }
+    throwIfSignalAborted(signal)
     this.host.sessions.requireLive(sessionName, session)
   }
 
