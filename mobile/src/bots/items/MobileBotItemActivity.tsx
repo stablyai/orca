@@ -15,7 +15,6 @@ import type { Bot } from '../../../../src/shared/bot-types'
 import type { BotItem, BotItemEvent } from '../../../../src/shared/bots/items/bot-items'
 import type { BotItemPendingComments } from '../../../../src/shared/bots/items/bot-item-pending-comments'
 import { botItemRepliedAsks } from '../../../../src/shared/bots/items/bot-item-replying'
-import { botItemPendingCommentRow } from '../../../../src/shared/bots/items/bot-item-pending-comment-row'
 import type { BotItemSentAnswers } from '../../../../src/shared/bots/items/use-bot-item-question-steps'
 import type { MobileBotItemAttachmentSource } from './MobileBotItemCommentAttachments'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
@@ -28,6 +27,7 @@ import type { MobileBotAvatarSource } from '../host-bot-row-facts'
 import { MobileBotTextButton } from '../core/MobileBotTextButton'
 import {
   botItemFoldedAskSummary,
+  botItemPendingReplyQuote,
   splitBotItemActivityBeforeLiveAsk
 } from './bot-item-activity-fold'
 import { MobileBotItemFoldedAskCard } from './MobileBotItemFoldedAskCard'
@@ -35,6 +35,7 @@ import { MobileBotItemEventLine, MobileBotItemWorkerLine } from './MobileBotItem
 import { botItemUnansweredComment } from '../../../../src/shared/bots/items/bot-item-comment-wait'
 import { MobileBotItemCommentWaitCard } from './MobileBotItemCommentWaitCard'
 import { MobileBotItemCommentCard } from './MobileBotItemCommentCard'
+import { MobileBotItemPendingComments } from './MobileBotItemPendingComments'
 import { MobileBotItemActivityIcon } from './MobileBotItemActivityIcon'
 import { useBotItemEarlierPlace, type BotItemMovedRow } from './use-bot-item-earlier-place'
 import { useMobileMessageTime } from '../../session/native-chat/transcript/messages/use-mobile-message-time'
@@ -94,7 +95,7 @@ export function MobileBotItemActivity({
   const still = useReduceMotion()
   const cards = useRef(new Map<string, HostInstance>())
   const [flash, setFlash] = useState<{ id: string; at: number } | null>(null)
-  // Latch fold once initial activity (and any paged-back waiting ask) loads; open once that ask stops waiting.
+  // Set once initial activity (and any paged-back waiting ask) loads; from then on only the reader opens it.
   const [foldVisit, setFoldVisit] = useState<'pending' | 'open' | { askId: string }>('pending')
   const [expandedAsks, setExpandedAsks] = useState<ReadonlySet<string>>(() => new Set())
   const [pendingReveal, setPendingReveal] = useState<{ id: string; at: number } | null>(null)
@@ -106,20 +107,21 @@ export function MobileBotItemActivity({
   const waitKey = botItemWaitEntryKey(item, entries)
   const visibleEntries = waitKey ? entries.filter((entry) => entry.key !== waitKey) : entries
   const liveAsk = botItemLiveAskKey(visibleEntries)
-  const { earlier, recent } = splitBotItemActivityBeforeLiveAsk(visibleEntries, liveAsk)
+  const { earlier, recent } = splitBotItemActivityBeforeLiveAsk(
+    visibleEntries,
+    typeof foldVisit === 'object' ? foldVisit.askId : liveAsk
+  )
   const waitingOn = item.waitingAsk ?? item.question?.eventId
   const waitingLoading =
     hasEarlier === true &&
     waitingOn !== undefined &&
     !events.some((event) => event.id === waitingOn)
   const nextFold: 'pending' | 'open' | { askId: string } =
-    foldVisit === 'open' || (typeof foldVisit === 'object' && liveAsk !== foldVisit.askId)
-      ? 'open'
-      : foldVisit === 'pending' && events.length > 0 && !waitingLoading
-        ? liveAsk !== null && earlier.length > 0
-          ? { askId: liveAsk }
-          : 'open'
-        : foldVisit
+    foldVisit === 'pending' && events.length > 0 && !waitingLoading
+      ? liveAsk !== null && earlier.length > 0
+        ? { askId: liveAsk }
+        : 'open'
+      : foldVisit
   if (nextFold !== foldVisit) {
     setFoldVisit(nextFold)
   }
@@ -303,22 +305,13 @@ export function MobileBotItemActivity({
         />
       ) : null}
       {shownEntries.map(renderEntry)}
-      {pending.shown.map((comment) => {
-        const row = botItemPendingCommentRow(comment, { sent })
-        return (
-          <MobileBotItemCommentCard
-            key={comment.event.id}
-            viewer={viewer}
-            item={item}
-            entry={row.entry}
-            attachments={attachments}
-            botAvatar={botAvatar}
-            notice={row.notice}
-            onRetry={() => pending.retry(comment.event.id)}
-            onDiscard={() => pending.discard(comment.event.id)}
-          />
-        )
-      })}
+      <MobileBotItemPendingComments
+        {...{ viewer, item, attachments, botAvatar, pending, sent }}
+        quoteOf={(comment) => {
+          const replyTo = botItemPendingReplyQuote(entries, comment.origin)
+          return replyTo ? { replyTo, onShow: showQuestion(replyTo.eventId) } : null
+        }}
+      />
       {unanswered ? (
         <MobileBotItemCommentWaitCard
           key={unanswered.id}

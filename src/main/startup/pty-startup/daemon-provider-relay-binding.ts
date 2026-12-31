@@ -6,9 +6,11 @@ import { getDaemonRuntimeDirPath } from '../../daemon/launch/daemon-launch-paths
 import { reportDaemonPtyCwdVerdict } from '../../daemon/observability/daemon-adoption-telemetry-event'
 import {
   canProbeProviderRuntimeDir,
+  getCachedAppProviderOwnerScope,
   prepareAppProviderOwnerScope,
   resolveStandaloneAppProviderOwnerScope
 } from '../../daemon/process-scopes/app-provider-owner-scope'
+import { userManagerOutlivesCaller } from '../../daemon/process-scopes/daemon-user-manager-lifetime'
 import {
   initializeAppProviderOwnerScope,
   wrapProviderOwnerInTerminalScope
@@ -72,6 +74,36 @@ function prepareDesktopOwnerScope(
       ? (file, args, childEnv) => wrapProviderOwnerInTerminalScope(file, args, childEnv, scope)
       : undefined
   })
+}
+
+async function prepareServeProviderScopes(): Promise<boolean> {
+  // A system service can outlive the user manager after SSH logout (#24201).
+  if (!(await userManagerOutlivesCaller({ log: () => {} }))) {
+    return false
+  }
+  await initializeAppProviderOwnerScope(getDaemonEndpointFacts()?.pidPath ?? null)
+  return true
+}
+
+export function installServeProviderScope(): void {
+  if (process.platform === 'linux') {
+    // Only direct runs need this probe. Relayed chats already use the daemon's scope.
+    let preparing: Promise<boolean> | undefined
+    installProviderOwnerScope(null, async (env) => {
+      if (!getCachedAppProviderOwnerScope()) {
+        // Share one check between concurrent launches, but never keep a failed one.
+        preparing ??= prepareServeProviderScopes()
+          .catch(() => false)
+          .finally(() => {
+            preparing = undefined
+          })
+        if (!(await preparing)) {
+          return undefined
+        }
+      }
+      return (await prepareDesktopOwnerScope(env)) ?? wrapProviderOwnerInTerminalScope
+    })
+  }
 }
 
 export function initializeDesktopProviderScope(): void {

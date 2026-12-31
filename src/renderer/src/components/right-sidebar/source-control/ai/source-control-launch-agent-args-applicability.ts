@@ -5,7 +5,7 @@ import type { ProspectiveWorkspace } from '@/lib/agent-session/launch/routing/ag
 import { resolveAgentSessionLaunchRoute } from '@/lib/agent-session/launch/routing/agent-session-launch-plan'
 import { useAppStore } from '@/store/index'
 
-export type SourceControlLaunchAgentArgsApplicabilityInput = {
+type SourceControlLaunchAgentArgsApplicabilityInput = {
   agent: TuiAgent | null
   preferredSurface?: 'chat'
   worktreeId?: string | null
@@ -14,7 +14,7 @@ export type SourceControlLaunchAgentArgsApplicabilityInput = {
 }
 
 /** The workspace a source-control launch targets, which may not exist yet. */
-export function sourceControlLaunchWorkspace(
+function sourceControlLaunchWorkspace(
   input: Omit<SourceControlLaunchAgentArgsApplicabilityInput, 'agent'>
 ): ProspectiveWorkspace {
   if (input.worktreeId) {

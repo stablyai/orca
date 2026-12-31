@@ -29,7 +29,7 @@ import {
   collectBrowserGroupAssignment
 } from '../../session-lifecycle/projection/mobile-session-browser-group-projection'
 
-export type HeadlessMobileTabPreservationHost = {
+type HeadlessMobileTabPreservationHost = {
   getClientPage(browserPageId: string): RuntimeBrowserClientPage | undefined
   hasOffscreenBrowserBackend(): boolean
   getBrowserBridge(): Parameters<typeof shouldPreserveServerBrowserSessionTab>[0]['bridge']

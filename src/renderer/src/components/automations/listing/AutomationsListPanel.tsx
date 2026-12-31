@@ -70,7 +70,7 @@ import { useScrolledUnder } from '@/lib/list-interaction/use-scrolled-under'
 import { AUTOMATIONS_FLUSH_TABS_CLASS } from '../use-automations-list-chrome'
 
 const EMPTY_AUTOMATION_RUNS: ReadonlyMap<string, AutomationRun> = new Map()
-export type AutomationsListPanelProps = {
+type AutomationsListPanelProps = {
   tabs: React.ReactNode
   notice: React.ReactNode
   hasListItems: boolean
@@ -182,13 +182,17 @@ export function AutomationsListPanel(props: AutomationsListPanelProps): React.JS
     () => orderedItems.map((item) => ({ kind: item.kind, id: item.id })),
     [orderedItems]
   )
+  const requestSelectionScroll = React.useCallback(() => {
+    pendingKeyboardScrollRef.current = true
+  }, [])
   useAutomationSearchSelection({
     searchActive: searchCounts.searchActive,
     visibleItems,
     selectedRowKey,
     selectedExternalKey,
     selectAutomationRow,
-    selectExternalKey
+    selectExternalKey,
+    onAutoSelect: requestSelectionScroll
   })
   useAutomationListFocusRecovery({
     rowKeys,
@@ -248,8 +252,13 @@ export function AutomationsListPanel(props: AutomationsListPanelProps): React.JS
     if (!pendingKeyboardScrollRef.current) {
       return
     }
+    // Why: a selection cleared before search picks the next one has no row yet; keep the request for it.
+    const current = listRef.current?.querySelector('[data-current="true"]')
+    if (!current) {
+      return
+    }
     pendingKeyboardScrollRef.current = false
-    listRef.current?.querySelector('[data-current="true"]')?.scrollIntoView({ block: 'nearest' })
+    current.scrollIntoView({ block: 'nearest' })
   }, [selectedExternalKey, selectedRowKey])
   const listFilterActive = isAutomationListFilterActive(listFilter)
   // A leftover single-host query scope from before hosts moved into the Filters menu.

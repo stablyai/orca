@@ -1,12 +1,6 @@
-import type {
-  GitStatusEntry,
-  GitStatusResult
-} from '../../../../shared/git/status/git-status-types'
-import {
-  capGitStatusEntries,
-  resolveGitStatusLimit
-} from '../../../../shared/git/status/git-status-limit'
-import { gitChangeListArgs, parseGitChangeList } from '../../../../shared/git/diff/git-change-list'
+import type { GitStatusEntry, GitStatusResult } from '#shared/git/status/git-status-types'
+import { capGitStatusEntries, resolveGitStatusLimit } from '#shared/git/status/git-status-limit'
+import { gitChangeListArgs, parseGitChangeList } from '#shared/git/diff/git-change-list'
 import { parseNumstat } from '#shared/git/status/git-uncommitted-line-stats'
 
 import {

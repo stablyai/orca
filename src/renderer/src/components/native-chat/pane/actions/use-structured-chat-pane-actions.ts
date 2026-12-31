@@ -11,11 +11,7 @@ const EMPTY_TABS: Tab[] = []
 const EMPTY_GROUPS: TabGroup[] = []
 
 /** A bot's Home stays open, as its tab's close is locked; a pinned tab closes only as one of several groups. */
-export function canCloseChatPane(
-  groupCount: number,
-  tab: Tab | undefined,
-  lockedHome: boolean
-): boolean {
+function canCloseChatPane(groupCount: number, tab: Tab | undefined, lockedHome: boolean): boolean {
   if (lockedHome) {
     return false
   }

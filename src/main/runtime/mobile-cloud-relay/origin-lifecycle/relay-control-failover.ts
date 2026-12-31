@@ -17,7 +17,7 @@ export type ControlResume = {
 
 export type OpenedControl = { control: RelayControlClient; ack: RelayHostHelloAckMessage }
 
-export type RelayControlFailoverHost = {
+type RelayControlFailoverHost = {
   primaryUrl: () => string
   alternates: () => readonly string[]
   isClosed: () => boolean

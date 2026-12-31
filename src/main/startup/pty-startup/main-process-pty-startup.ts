@@ -12,7 +12,8 @@ import { getDaemonProvider } from '../../daemon/providers/lifecycle/daemon-provi
 import { followMacTerminalHostIdentitySetting } from './mac-terminal-host-identity-setting'
 import {
   initializeDesktopProviderScope,
-  installDesktopDaemonProviderRoutes
+  installDesktopDaemonProviderRoutes,
+  installServeProviderScope
 } from './daemon-provider-relay-binding'
 import { shouldDeferDesktopDaemonStartup } from './daemon-startup-probes'
 import { inspectRecordedRetainedCodexPanes } from '../../codex/configuration/homes/codex-retained-pane-inspection'
@@ -179,7 +180,9 @@ export function startTerminalRuntimeStartupServices(): WindowsDesktopStartupServ
 export function bindTerminalRuntimeStartupServices(
   services: Promise<WindowsDesktopStartupServices>
 ): void {
-  if (!state.isServeMode) {
+  if (state.isServeMode) {
+    installServeProviderScope()
+  } else {
     installDesktopDaemonProviderRoutes({
       appVersion: app.getVersion(),
       store: () => state.store,

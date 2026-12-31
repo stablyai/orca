@@ -1,3 +1,4 @@
+import { isHostShuttingDown } from '../../host/host-shutdown-state'
 import { isWslAgentHookRelayEnabled } from '#shared/agent-hook-listener/transport/agent-hook-relay'
 import { recoverRestoredTerminals } from './reboot-recovery'
 import { getLocalPtyProvider } from '../../providers/pty/registry'
@@ -12,6 +13,23 @@ import {
   getDaemonProvider,
   listLiveDaemonPtyIds
 } from '../../daemon/providers/lifecycle/daemon-provider-state'
+
+export function desktopStatusSweep(
+  isDesktop: boolean,
+  runtime: OrcaRuntimeService,
+  store: Store,
+  localPtyReady: Promise<void>
+) {
+  return isDesktop
+    ? () => {
+        void localPtyReady.then(() => {
+          if (!isHostShuttingDown()) {
+            startRestoredStatusSweep(runtime, store)
+          }
+        })
+      }
+    : undefined
+}
 
 export function startRestoredStatusSweep(
   runtime: OrcaRuntimeService | null,

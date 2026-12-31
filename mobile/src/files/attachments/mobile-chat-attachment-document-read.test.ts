@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import type { AttachmentTextRequest } from '../../../../src/shared/attachment-text/attachment-text-source'
+import type { AttachmentTextRequest } from '#shared/attachment-text/attachment-text-source'
 import {
   readMobileChatAttachmentDocument,
   type AttachmentDocumentLoad

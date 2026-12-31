@@ -10,6 +10,7 @@ import {
 } from '../codex/history/backfill/desktop-codex-session-migration'
 import { stopCodexAccountHistoryWork } from '../codex/history/shared-store/codex-account-history-index'
 import type { CodexRuntimeHomeService } from '../codex-accounts/runtime-home-service'
+import type { createOrcadAccountServices } from '../orcad/account-launch/orcad-account-services'
 import type { Store } from '../persistence/loading-store/store'
 import {
   desktopAccountOptions,
@@ -17,9 +18,30 @@ import {
   watchCodexHistorySettings
 } from '../providers/accounts/desktop-account-inputs'
 import type { CodexHomePtySpawnedLifecycleArgs } from '../pty/host-env/types'
+import type { BackendCoreHost } from './core-runtime'
 import type { BackendServiceCleanup } from './service-composition'
 
-export function createDesktopAccountStartup(
+export async function startDesktopAccounts(
+  store: Store,
+  registerCleanup: (cleanup: BackendServiceCleanup) => void,
+  createAccounts: (
+    options: ReturnType<typeof desktopAccountOptions>
+  ) => ReturnType<typeof createOrcadAccountServices>,
+  desktopTerminal: BackendCoreHost['desktopTerminal'],
+  providerReady: Promise<void>,
+  onStarted: (home: CodexRuntimeHomeService) => void
+) {
+  const desktop = createDesktopAccountStartup(store, registerCleanup)
+  const accountLaunch = createAccounts(desktop.options)
+  if (!accountLaunch) {
+    return { accountLaunch, desktopTerminal }
+  }
+  await desktop.start(accountLaunch.codexRuntimeHome, providerReady)
+  onStarted(accountLaunch.codexRuntimeHome)
+  return { accountLaunch, desktopTerminal: { ...desktopTerminal, ...desktop.pty } }
+}
+
+function createDesktopAccountStartup(
   store: Store,
   registerCleanup: (cleanup: BackendServiceCleanup) => void
 ): {

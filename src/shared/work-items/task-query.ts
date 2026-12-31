@@ -31,7 +31,7 @@ const isTaskScopeToken = ({ value, raw }: SearchQueryToken): boolean =>
 
 // GitHub reads these filters verbatim, but only pull requests can match them.
 const PR_ONLY_FILTER =
-  /^(?:draft:(?:true|false)|is:unmerged|review:(?:none|required|approved|changes_requested)|(?:base|head|review-involves|user-review-requested|team-review-requested(?:-user)?):\S+)$/
+  /^(?:draft:(?:true|false)|is:unmerged|status:(?:pending|success|failure)|review:(?:none|required|approved|changes_requested)|(?:base|head|review-involves|user-review-requested|team-review-requested(?:-user)?):\S+)$/
 
 const QUOTED_LABEL_LIST = /^-?label:(?:(?:"(?:\\.|[^"\\])*"|(?!')[^\s",]+)(?:,|$)){2,}$/i
 
@@ -211,7 +211,7 @@ export function serializeTaskQuery(q: ParsedTaskQuery): string {
   return parts.join(' ')
 }
 
-export type TaskQueryFilterKey =
+type TaskQueryFilterKey =
   | 'authors'
   | 'assignee'
   | 'reviewRequested'

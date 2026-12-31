@@ -1,8 +1,9 @@
+import type * as desktopPairing from './backend-desktop-pairing'
 import type { RelayNetwork } from '../orcad/orcad-relay'
 import type { OpenAccountBrowser } from '../orca-profiles/cloud-console/cloud-console-link'
 import type { OrcaAccountService } from '../orca-profiles/orca-account-service'
 import type { BackendTerminalIpcHost } from './backend-terminal-ipc-host'
-import { getAppEnvironment } from '../../shared/app-lifecycle/app-environment'
+import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
 import { startOrcadWithHost } from '../orcad/host-lifecycle/orcad-lifecycle'
 import type { OrcadHandle, OrcadOptions } from '../orcad/serve-startup/orcad-start-contract'
 import type { AutomationService } from '../automations/automation-service'
@@ -38,6 +39,8 @@ export type BackendCoreHost = {
   /** The desktop's own profile, which keeps the desktop's defaults; a server's does not get them. */
   desktopProfile?: boolean
   windowRestoresTerminals?: boolean
+  onRuntimeRpcStartFailure?(failure: { message: string; code: string | null }): void
+  elevatedTerminalRestart?: { signal: AbortSignal; confirm: () => Promise<boolean> }
   relayNetwork?: () => RelayNetwork | undefined
   openBrowser?: OpenAccountBrowser
   hasSavedTabWindows?: boolean
@@ -49,7 +52,12 @@ export type BackendCoreHost = {
     agentHookServer: AgentHookServer,
     registerCleanup: (cleanup: BackendServiceCleanup) => void
   ): (runtime: OrcaRuntimeService) => void
-  startDesktopSsh?(runtime: OrcaRuntimeService, store: Store): Promise<void>
+  desktopPairing?: typeof desktopPairing
+  startDesktopConnections?(
+    runtime: OrcaRuntimeService,
+    store: Store,
+    connectorLifetime: AbortSignal
+  ): Promise<void>
   prepareCliLauncher(): Promise<void>
   prepareSecrets(userDataPath: string): Promise<void>
   prepareFirstRunEducation?(
@@ -58,6 +66,11 @@ export type BackendCoreHost = {
   ): Promise<void> | void
   getUsageTelemetry?(): UsageTelemetryHost | undefined
   getAutomationTelemetryTick?(): (() => unknown) | undefined
+  helperRuntime?: {
+    beforeDaemonSpawn(): Promise<void>
+    prepare(store: Store): Promise<void>
+    cancel(): void
+  }
   startSkillTransactionRecovery?(): Promise<unknown>
   onPersistenceSaveDelayChanged?(delayed: boolean): void
   runQuitHandlers(): void

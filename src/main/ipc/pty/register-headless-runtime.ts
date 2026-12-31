@@ -2,7 +2,7 @@ import { isHostShuttingDown } from '../../host/host-shutdown-state'
 import type { FirstWindowStartupServicesResult } from '../../startup/pty-startup/first-window-startup-services'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import type { Store } from '../../persistence/loading-store/store'
-import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import type { IPtyProvider } from '../../providers/pty/provider-contract'
 import type {
   CodexHomePtySpawnedLifecycleArgs,

@@ -1,9 +1,9 @@
-import { chatPaneKey } from '../../../../../src/shared/agent-session/view/chat-pane-address'
+import { chatPaneKey } from '#shared/agent-session/view/chat-pane-address'
 import {
   structuredSessionOpenFailure,
   type StructuredSessionOpenFailure,
   type StructuredSessionOpenSource
-} from '../../../../../src/shared/agent-session/view/open-structured-agent-session'
+} from '#shared/agent-session/view/open-structured-agent-session'
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
 import type { MobileSessionRouteParams } from '../../mobile-session-route'
 import { openMobileAgentMessageTerminal } from '../../tabs/mobile-agent-message-terminal'
