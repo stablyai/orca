@@ -34147,7 +34147,7 @@
         "slackRefusedReason": "Slack がアプリのセットアップを拒否しました: {{reason}}",
         "unknownBot": "Orca Cloud はまだこのボットを認識していません。1 分ほどしてから、もう一度お試しください。",
         "wrongWorkspace": "このボットの Slack アプリは別のワークスペースにあります。先に Slack から削除してください。",
-        "workspaceLimit": "この bot はすでに上限の {{count}} 件の Slack ワークスペースに追加されています。いずれかのワークスペースから削除してから、もう一度お試しください。",
+        "workspaceLimit": "このボットはすでに上限の {{count}} 件の Slack ワークスペースに追加されています。いずれかのワークスペースから削除してから、もう一度お試しください。",
         "notInstalled": "先にこのボットを Slack に追加してください。",
         "signedOut": "Slack に接続するには Orca Cloud にサインインしてください。",
         "unreachable": "Orca Cloud に接続できませんでした。接続を確認して、もう一度お試しください。",
