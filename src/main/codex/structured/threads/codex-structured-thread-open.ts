@@ -3,6 +3,7 @@ import {
   providerDiagnostic,
   withProviderDiagnostic
 } from '../../../../shared/agent-session/failures/agent-session-failure'
+import type { AgentSessionStartProblem } from '../../../../shared/agent-session/failures/agent-session-start-problem'
 import { throwIfSignalAborted } from '../../../../shared/concurrency/abort-signal-reason'
 import {
   isCodexAppServerRequestError,
@@ -143,6 +144,15 @@ function isCodexStuckWriterError(
     error.method === 'thread/resume' &&
     error.code === -32603 &&
     /\bthread\s+(\S+)\s+already has a live local writer\b/i.exec(error.message)?.[1] === threadId
+  )
+}
+
+/** Codex saves a thread's provider and refuses to resume it once config.toml no longer has it. */
+function isCodexModelProviderMissingError(error: unknown): error is CodexAppServerRequestError {
+  return (
+    isCodexAppServerRequestError(error) &&
+    error.method === 'thread/resume' &&
+    asRecord(error.data)?.type === 'modelProviderNotConfigured'
   )
 }
 
@@ -301,6 +311,10 @@ export async function openCodexThread(
           ),
           providerDiagnostic(error.providerDiagnostic?.text ?? error.message, 'log')
         )
+      }
+      if (isCodexModelProviderMissingError(error)) {
+        const startProblem: AgentSessionStartProblem = { reason: 'modelProviderMissing' }
+        throw Object.assign(error, { startProblem })
       }
       if (!isCodexNoRolloutError(error, resumeThreadId)) {
         throw error

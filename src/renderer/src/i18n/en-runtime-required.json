@@ -2846,6 +2846,8 @@
         "signInThenSend": "Sign in, then send your message again.",
         "startFolderNotPrivate": "The {{folder}} folder in Orca's data folder isn't private.",
         "startFolderNotPrivateStep": "Let only the user who runs Orca own and open it, then send your message again.",
+        "startModelProviderMissing": "This chat's model provider is no longer in config.toml.",
+        "startModelProviderMissingStep": "Add it back, then send your message again, or start a new chat.",
         "startNoAnswer": "The computer running this chat took too long.",
         "startNoAnswerHint": "On Linux, its user service (systemd) may not be answering.",
         "startNoAnswerStep": "Check whether it is overloaded, then send your message again.",

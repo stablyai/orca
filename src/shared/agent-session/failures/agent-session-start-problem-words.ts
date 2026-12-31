@@ -20,6 +20,10 @@ const COPY_OF_REASON = {
   folderNotPrivate: { problem: 'startFolderNotPrivate', step: 'startFolderNotPrivateStep' },
   noAnswer: { problem: 'startNoAnswer', step: 'startNoAnswerStep' },
   serviceRestarted: { problem: 'startServiceRestarted' },
+  modelProviderMissing: {
+    problem: 'startModelProviderMissing',
+    step: 'startModelProviderMissingStep'
+  },
   other: {}
 } as const satisfies Record<AgentSessionStartProblem['reason'], StartProblemCopy>
 

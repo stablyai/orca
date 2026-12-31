@@ -96,6 +96,16 @@ export const START_FAILURE_PIECES = {
       'components.native-chat.failureWords.startServiceRestarted',
       COPY.startServiceRestarted
     ),
+  startModelProviderMissing: () =>
+    translate(
+      'components.native-chat.failureWords.startModelProviderMissing',
+      COPY.startModelProviderMissing
+    ),
+  startModelProviderMissingStep: () =>
+    translate(
+      'components.native-chat.failureWords.startModelProviderMissingStep',
+      COPY.startModelProviderMissingStep
+    ),
   startServerLog: () =>
     translate('components.native-chat.failureWords.startServerLog', COPY.startServerLog),
   mcpServerFailed: (values) =>

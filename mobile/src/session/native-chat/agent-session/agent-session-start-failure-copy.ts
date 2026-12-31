@@ -58,6 +58,10 @@ export function startFailureCopy(t: Translate) {
     startNoAnswerHint: () => t('session.failure.startNoAnswerHint', COPY.startNoAnswerHint),
     startServiceRestarted: () =>
       t('session.failure.startServiceRestarted', COPY.startServiceRestarted),
+    startModelProviderMissing: () =>
+      t('session.failure.startModelProviderMissing', COPY.startModelProviderMissing),
+    startModelProviderMissingStep: () =>
+      t('session.failure.startModelProviderMissingStep', COPY.startModelProviderMissingStep),
     startServerLog: () => t('session.failure.startServerLog', COPY.startServerLog),
     cliTooOld: (values) =>
       t(
