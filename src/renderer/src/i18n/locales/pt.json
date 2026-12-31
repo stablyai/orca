@@ -266,7 +266,7 @@
     "remoteError": {
       "forcePushDestinationUnverified": "Defina uma branch upstream ou escolha explicitamente o destino do push. Depois, atualize a visualização e revise a branch remota.",
       "forcePushDestinationChanged": "O destino do push mudou. Atualize a visualização e revise a branch remota.",
-      "trackingIncomplete": "O push foi concluído. Confira as configurações de rastreamento deste branch antes de fazer outro push.",
+      "trackingIncomplete": "O push foi concluído. Confira as configurações de rastreamento desta branch antes de fazer outro push.",
       "submodule": {
         "namedRemoteChanged": "O submódulo '{{name}}' tem alterações no remoto. Faça pull dentro do submódulo e tente novamente.",
         "remoteChanged": "Um submódulo tem alterações no remoto. Faça pull dentro do submódulo e tente novamente.",
@@ -355,7 +355,7 @@
       "switch": "Trocar de branch: {{branch}}",
       "search": "Pesquisar branches",
       "recover": "Trocar para {{branch}}",
-      "copy": "Copiar nome do branch",
+      "copy": "Copiar nome da branch",
       "create": "Criar branch {{name}} a partir de {{branch}}",
       "remote": "remoto",
       "statusFailed": "O Orca não conseguiu ler as alterações desta cópia de trabalho. Atualize o Controle de código-fonte antes de trocar.",
@@ -707,7 +707,7 @@
       "archived": "Espaços de trabalho arquivados não aparecem na barra lateral",
       "botsOff": "Este bot não aparece na lista porque a barra lateral não exibe os bots",
       "botHidden": "Este bot está pausado e oculto pelas opções de bots",
-      "renameBotPage": "A página de um bot ou grupo não é um worktree. Para renomeá-lo, use Renomear no menu da linha.",
+      "renameBotPage": "A página de um bot ou grupo não é uma worktree. Para renomeá-lo, use Renomear no menu da linha.",
       "renameUnlisted": "Este espaço de trabalho não aparece na barra lateral agora, então não pode ser renomeado lá."
     },
     "workspaceDelete": {
@@ -1164,8 +1164,8 @@
       "cta": "Instalar CLI e Skills"
     },
     "cmdJPalette": {
-      "title": "Vá para um worktree com <shortcut>",
-      "description": "Busque worktrees, troque de aba, ajuste configurações ou crie um worktree, tudo sem sair do teclado."
+      "title": "Vá para uma worktree com <shortcut>",
+      "description": "Busque worktrees, troque de aba, ajuste configurações ou crie uma worktree, tudo sem sair do teclado."
     },
     "gotIt": "Entendi",
     "chatUiHere": {
@@ -6302,8 +6302,8 @@
       },
       "composerCreateHandoff": {
         "reopen": "Reabrir",
-        "preparationTimedOut": "A preparação do worktree expirou.",
-        "needsInput": "O worktree não foi criado porque precisa de mais informações.",
+        "preparationTimedOut": "A preparação da worktree expirou.",
+        "needsInput": "A worktree não foi criada porque precisa de mais informações.",
         "needsSetupChoice": "Nenhum espaço de trabalho foi criado para {{project}}. Selecione-o novamente e escolha se a configuração deve ser executada."
       },
       "pendingWorktreeCreation": {
@@ -12751,8 +12751,8 @@
             "terminalLease": "terminais",
             "terminalRecovery": "registros de recuperação de terminal",
             "workspaceSession": "abas abertas e layout",
-            "worktreeMetadata": "detalhes do worktree",
-            "worktreeLineage": "histórico do worktree",
+            "worktreeMetadata": "detalhes da worktree",
+            "worktreeLineage": "histórico da worktree",
             "workspaceLineage": "histórico do espaço de trabalho",
             "sparsePreset": "predefinições de sparse checkout",
             "retiredWorktreeName": "nomes de worktrees desativados",
@@ -15816,7 +15816,7 @@
           "copyNameOption": "Nome da worktree",
           "lineageSubmenu": "Pai e Filhos",
           "projectGroupSubmenu": "Grupo de Projeto",
-          "newChildWorktree": "Novo worktree filho…",
+          "newChildWorktree": "Nova worktree filha…",
           "muteNotifications": "Silenciar Notificações",
           "unmuteNotifications": "Reativar Notificações",
           "copyAutoNameError": "Erro da Nomeação Automática"
@@ -22922,8 +22922,8 @@
           "tooManyRequests": "Muitas requisições."
         },
         "FolderWorkspaceSourceControl": {
-          "openWorktree": "Abrir este worktree",
-          "reconnect": "Reconecte para ver as alterações deste worktree.",
+          "openWorktree": "Abrir esta worktree",
+          "reconnect": "Reconecte para ver as alterações desta worktree.",
           "changeCount_one": "{{count}} alteração",
           "changeCount_other": "{{count}} alterações",
           "changeCount_many": "{{count}} alterações"
@@ -23704,7 +23704,7 @@
                     "creation": {
                       "project": {
                         "title": "Escolha um projeto",
-                        "body": "Cada tarefa recebe seu próprio worktree e branch."
+                        "body": "Cada tarefa recebe sua própria worktree e branch."
                       },
                       "name": {
                         "title": "Nomeie seu espaço de trabalho",
@@ -23712,7 +23712,7 @@
                       },
                       "agent": {
                         "title": "Escolha um agente",
-                        "body": "Abre quando este worktree é criado."
+                        "body": "Abre quando esta worktree é criada."
                       }
                     }
                   },
@@ -24053,7 +24053,7 @@
             "vmProvisioningLogEmpty": "Esperando a saída da receita…"
           },
           "PendingNativeChatCreation": {
-            "sendBlockedFailed": "Tente criar o worktree novamente para poder enviar",
+            "sendBlockedFailed": "Tente criar a worktree novamente para poder enviar",
             "openingChat": "Abrindo bate-papo…"
           },
           "WorktreeSetupSteps": {
@@ -26956,7 +26956,7 @@
         "scheduled": "O Orca programou a continuação deste chat para {{time}}.",
         "resumeFailed": "Não foi possível reativar a continuação automática. Tente novamente."
       },
-      "creationChatNotOpened": "O worktree está pronto, mas o chat não pôde ser aberto. Tente abri-lo novamente com sua mensagem.",
+      "creationChatNotOpened": "A worktree está pronta, mas o chat não pôde ser aberto. Tente abri-lo novamente com sua mensagem.",
       "usage": {
         "description": "Mostrar a conta e o uso deste chat",
         "loading": "Carregando o uso de {{provider}}…",
@@ -27669,9 +27669,9 @@
         }
       },
       "creation": {
-        "worktreeReadyToast": "O worktree {{name}} está pronto",
+        "worktreeReadyToast": "A worktree {{name}} está pronta",
         "workspaceReadyToast": "O espaço de trabalho {{name}} está pronto",
-        "goToWorktree": "Ir para o worktree",
+        "goToWorktree": "Ir para a worktree",
         "goToWorkspace": "Ir para o espaço de trabalho"
       },
       "delete": {
@@ -29999,7 +29999,7 @@
       "moreCount_other": "+{{count}} a mais",
       "moreCount_many": "+{{count}} a mais",
       "notPending": "Não está mais pendente de exclusão.",
-      "checkedOut": "É a branch ativa em outro worktree.",
+      "checkedOut": "É a branch ativa em outra worktree.",
       "moved": "Mudou desde a exclusão do espaço de trabalho.",
       "unverified": "Não foi possível verificar a branch padrão. Revise-a no Git.",
       "hostAmbiguous": "Corresponde a mais de um host.",
@@ -30130,7 +30130,7 @@
       "notCheckedCount": "{{count}} sem verificação",
       "notDeletedChildrenChanged": "Espaço de trabalho não excluído: seus espaços de trabalho filhos mudaram enquanto isso estava aberto. Tente novamente.",
       "notDeletedChildrenUpdateFailed": "Espaço de trabalho não excluído: não foi possível atualizar seus espaços de trabalho filhos. Tente novamente.",
-      "taskBatchDescription": "Remove estes espaços de trabalho do Orca e exclui seus worktrees Git, incluindo arquivos ignorados. Os repositórios originais e as pastas vinculadas são mantidos.",
+      "taskBatchDescription": "Remove estes espaços de trabalho do Orca e exclui suas worktrees Git, incluindo arquivos ignorados. Os repositórios originais e as pastas vinculadas são mantidos.",
       "taskDescription": "Exclui do disco todas as worktrees deste espaço de trabalho, incluindo arquivos ignorados. Os repositórios originais e as pastas vinculadas são mantidos.",
       "taskChanges": "Faça commit ou stash das alterações em cada repositório antes de excluir.",
       "taskUnavailable": "O Orca não conseguiu verificar todos os repositórios. Restaure os checkouts ausentes em seus caminhos originais e tente novamente."
