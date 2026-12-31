@@ -28,7 +28,7 @@ import {
 import { isAbsentForUserError, isMissingTranscriptPathError } from './session-path-absence'
 import type { SessionDiscoveryStatCache } from './session-discovery-stat-cache'
 import {
-  directoryMtime,
+  directoryStamp,
   observeSessionFile,
   type SessionFileObservation
 } from './session-file-observation'
@@ -189,17 +189,27 @@ export async function discoverFiles(args: {
     return excluded ? [] : [seen]
   }
 
-  async function readDirectory(path: string): Promise<Dirent[]> {
-    const entries = native
-      ? await withNativeDiscoverySlot(() => wslGatedReaddir(path, 'scan', args.signal))
-      : await wslGatedReaddir(path, 'scan', args.signal)
-    if (statCache?.wantsDirectoryMtime(path, entries)) {
-      const mtimeMs = native
-        ? await withNativeDiscoverySlot(() => directoryMtime(path, args.signal))
-        : await directoryMtime(path, args.signal)
-      statCache.observeDirectory(path, mtimeMs)
-    } else {
-      statCache?.observeDirectory(path, null)
+  async function readDirectory(path: string): Promise<readonly Dirent[]> {
+    let entries: readonly Dirent[] | undefined
+    if (statCache?.canProbeCachedDirectory(path)) {
+      const stamp = native
+        ? await withNativeDiscoverySlot(() => directoryStamp(path, args.signal))
+        : await directoryStamp(path, args.signal)
+      entries = statCache.reuseDirectoryEntries(path, stamp)
+    }
+    if (entries === undefined) {
+      const fresh = native
+        ? await withNativeDiscoverySlot(() => wslGatedReaddir(path, 'scan', args.signal))
+        : await wslGatedReaddir(path, 'scan', args.signal)
+      entries = fresh
+      if (statCache?.wantsDirectoryMtime(path, fresh)) {
+        const stamp = native
+          ? await withNativeDiscoverySlot(() => directoryStamp(path, args.signal))
+          : await directoryStamp(path, args.signal)
+        statCache.observeDirectory(path, stamp, fresh)
+      } else {
+        statCache?.observeDirectory(path, null)
+      }
     }
     // Report a source only after its root directory can be listed.
     if (path === args.rootDir) {

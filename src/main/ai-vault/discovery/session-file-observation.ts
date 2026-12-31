@@ -3,16 +3,25 @@ import { wslGatedStat } from '../../native-chat/transcript-filesystem/wsl-transc
 import type { SessionSidecarObservation } from '../parse-cache/session-sidecar-stat'
 import { scanIssueTextFromError } from '../parsing/session-scan-issues'
 import { throwIfAiVaultScanCancelled } from '../scan-lifecycle/ai-vault-scan-cancellation'
-import type { SessionDiscoveredFile } from './session-discovery-stat-cache'
+import type { DirectoryStamp, SessionDiscoveredFile } from './session-discovery-stat-cache'
 import { isMissingTranscriptPathError } from './session-path-absence'
 
 export type SessionFileObservation =
   | SessionDiscoveredFile
   | { issue: Omit<AiVaultScanIssue, 'agent' | 'kind' | 'executionHostId'> }
 
-export async function directoryMtime(path: string, signal?: AbortSignal): Promise<number | null> {
+export async function directoryStamp(
+  path: string,
+  signal?: AbortSignal
+): Promise<DirectoryStamp | null> {
   try {
-    return (await wslGatedStat(path, 'scan', signal)).mtimeMs
+    const stat = await wslGatedStat(path, 'scan', signal)
+    return {
+      mtimeMs: stat.mtimeMs,
+      ctimeMs: stat.ctimeMs,
+      dev: stat.dev,
+      ino: stat.ino
+    }
   } catch {
     throwIfAiVaultScanCancelled(signal)
     return null

@@ -64,12 +64,16 @@ function fastPathWithinTtl(observedAt: number, statCache?: SessionDiscoveryStatC
 const EMPTY_SERIES: ObservedSeries = { file: null, dirMissing: false, wslFailed: false }
 const WSL_FAILED_SERIES: ObservedSeries = { file: null, dirMissing: false, wslFailed: true }
 
+function hasUsableDirIdentity(dev: number, ino: number): boolean {
+  return dev !== 0 || ino !== 0
+}
+
 function matchesDirIdentity(
   cached: { dirMtimeMs: number; dirDev: number; dirIno: number },
   stat: { mtimeMs: number; dev: number; ino: number }
 ): boolean {
   return (
-    stat.dev !== 0 &&
+    hasUsableDirIdentity(stat.dev, stat.ino) &&
     cached.dirDev === stat.dev &&
     cached.dirIno === stat.ino &&
     cached.dirMtimeMs === stat.mtimeMs
@@ -108,7 +112,11 @@ export async function observeChunkedLogsDir(
     throwIfAiVaultScanCancelled(signal)
     const series = await observeChunkSeries(join(chunksDir, kind), issues, statCache, signal)
     if (kind === 'transcript_full') {
-      if (series.dirMissing && !series.wslFailed && chunksStat.dev !== 0) {
+      if (
+        series.dirMissing &&
+        !series.wslFailed &&
+        hasUsableDirIdentity(chunksStat.dev, chunksStat.ino)
+      ) {
         setBounded(missingFullChunkDirCache, chunksDir, {
           dirMtimeMs: chunksStat.mtimeMs,
           dirDev: chunksStat.dev,
@@ -143,7 +151,12 @@ async function observeChunkSeries(
   }
 
   const forceFullRestat = statCache !== undefined && !statCache.isReusing
-  statCache?.observeDirectory(seriesDir, dirStat.mtimeMs)
+  statCache?.observeDirectory(
+    seriesDir,
+    hasUsableDirIdentity(dirStat.dev, dirStat.ino)
+      ? { mtimeMs: dirStat.mtimeMs, ctimeMs: dirStat.ctimeMs, dev: dirStat.dev, ino: dirStat.ino }
+      : null
+  )
   const cached = chunkSeriesCache.get(seriesDir)
   if (
     !forceFullRestat &&
@@ -221,7 +234,7 @@ function storeSeriesCache(
   dirStat: { mtimeMs: number; dev: number; ino: number },
   entry: Omit<CachedChunkSeries, 'dirMtimeMs' | 'dirDev' | 'dirIno'>
 ): void {
-  if (dirStat.dev !== 0) {
+  if (hasUsableDirIdentity(dirStat.dev, dirStat.ino)) {
     setBounded(chunkSeriesCache, seriesDir, {
       ...entry,
       dirMtimeMs: dirStat.mtimeMs,

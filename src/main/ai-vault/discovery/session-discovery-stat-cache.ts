@@ -14,8 +14,26 @@ export type SessionCommittedStat = {
   identity: { dev: number; ino: number } | null
 }
 
+/** Directory stat identity used to verify cached pure-file leaf listings and quiet directories. */
+export type DirectoryStamp = {
+  mtimeMs: number
+  dev: number
+  ino: number
+  ctimeMs?: number
+}
+
 /** `skip` counts the passes left before a directory that keeps changing is probed again. */
-type DirectoryObservation = { mtimeMs: number; observedAt: number; changes: number; skip: number }
+type DirectoryObservation = {
+  mtimeMs: number
+  observedAt: number
+  changes: number
+  skip: number
+  ctimeMs?: number
+  dev?: number
+  ino?: number
+  /** Cached listing for a pure-file (symlink-free, child-dir-free) leaf directory. */
+  entries?: readonly Dirent[]
+}
 
 type QuietStat = SessionCommittedStat & { sizeBytes: number }
 
@@ -23,6 +41,8 @@ type QuietStat = SessionCommittedStat & { sizeBytes: number }
 export const DIRECTORY_MTIME_GRANULARITY_MS = 2_000
 // A directory that changes between probes saves nothing, so its probes back off to about one per sweep.
 const DIRECTORY_PROBE_BACKOFF_MAX_PASSES = 15
+// Cap retained per-directory listings so giant flat folders do not pin large Dirent arrays in memory.
+const MAX_CACHED_LEAF_ENTRIES = 256
 
 /**
  * Lets a walk reuse the committed stat of a quiet file. Directory mtimes expose creates, deletes
@@ -77,47 +97,126 @@ export class SessionDiscoveryStatCache {
     this.unchanged.clear()
   }
 
-  /** Probe a directory only when it can save more file stats than the probe costs. */
+  /** True when a prior pure-file leaf listing can be verified by stamp before calling readdir. */
+  canProbeCachedDirectory(path: string): boolean {
+    if (!this.reuse) {
+      return false
+    }
+    const previous = this.directories.get(directoryKey(path))
+    if (
+      !previous?.entries ||
+      previous.skip > 0 ||
+      previous.ctimeMs === undefined ||
+      previous.dev === undefined ||
+      previous.ino === undefined ||
+      previous.observedAt - previous.mtimeMs < DIRECTORY_MTIME_GRANULARITY_MS
+    ) {
+      return false
+    }
+    return this.hasQuietEntry(path, previous.entries)
+  }
+
+  /** Reuse cached leaf entries when identity, mtime and ctime all match; returns undefined on a miss. */
+  reuseDirectoryEntries(path: string, stamp: DirectoryStamp | null): readonly Dirent[] | undefined {
+    if (!this.reuse || stamp === null) {
+      return undefined
+    }
+    const key = directoryKey(path)
+    const previous = this.directories.get(key)
+    if (
+      !previous?.entries ||
+      previous.skip > 0 ||
+      previous.observedAt - previous.mtimeMs < DIRECTORY_MTIME_GRANULARITY_MS ||
+      !matchesDirectoryStamp(previous, stamp)
+    ) {
+      return undefined
+    }
+    this.unchanged.add(key)
+    this.pending.set(key, {
+      mtimeMs: stamp.mtimeMs,
+      ctimeMs: stamp.ctimeMs,
+      dev: stamp.dev,
+      ino: stamp.ino,
+      observedAt: previous.observedAt,
+      changes: 0,
+      skip: 0,
+      entries: previous.entries
+    })
+    return previous.entries
+  }
+
+  /** Probe a directory only when it can save more syscalls than the probe costs. */
   wantsDirectoryMtime(path: string, entries: readonly Dirent[]): boolean {
     if (!this.reuse || (this.directories.get(directoryKey(path))?.skip ?? 0) > 0) {
       return false
     }
+    // Pure-file leaf directories skip both readdir and file stats next pass, so 1 quiet file pays off.
+    const requiredQuiet = isCacheableLeafEntries(entries) ? 1 : 2
     let quiet = 0
     for (const entry of entries) {
-      if (entry.isFile() && this.quietRow(join(path, entry.name)) && ++quiet >= 2) {
+      if (entry.isFile() && this.quietRow(join(path, entry.name)) && ++quiet >= requiredQuiet) {
         return true
       }
     }
     return false
   }
 
-  /** Call after listing; a null mtime (unprobed or unreadable) leaves the entries to be restat. */
-  observeDirectory(path: string, mtimeMs: number | null): void {
+  /** Call after listing; a null stamp (unprobed or unreadable) leaves the entries to be restat. */
+  observeDirectory(
+    path: string,
+    stamp: number | DirectoryStamp | null,
+    entries?: readonly Dirent[]
+  ): void {
     const key = directoryKey(path)
     const previous = this.directories.get(key)
-    if (mtimeMs === null) {
+    if (stamp === null) {
       if (!previous) {
         return
       }
-      // A complete restat or a backed-off probe keeps the baseline; any other unprobed listing drops it.
+      // Keep the stamp baseline across unprobed fresh reads, but always discard cached Dirents.
+      const { entries: _discarded, ...baseline } = previous
       if (!this.reuse) {
-        this.pending.set(key, previous)
+        this.pending.set(key, baseline)
       } else {
-        this.pending.set(key, previous.skip > 0 ? { ...previous, skip: previous.skip - 1 } : null)
+        this.pending.set(key, previous.skip > 0 ? { ...baseline, skip: previous.skip - 1 } : null)
       }
       return
     }
+    const now = Date.now()
+    const mtimeMs = typeof stamp === 'number' ? stamp : stamp.mtimeMs
+    const fullStamp = typeof stamp === 'number' ? null : stamp
     // The granularity guard also covers a change between the listing and this later stat.
     const unchanged =
-      previous?.mtimeMs === mtimeMs &&
-      previous.observedAt - previous.mtimeMs >= DIRECTORY_MTIME_GRANULARITY_MS
+      previous !== undefined &&
+      previous.observedAt - previous.mtimeMs >= DIRECTORY_MTIME_GRANULARITY_MS &&
+      (fullStamp !== null
+        ? matchesDirectoryStamp(previous, fullStamp)
+        : previous.mtimeMs === mtimeMs)
     // Any probe that grants no reuse counts, including mtimes too close to or after their observation.
     const changes = previous && !unchanged ? previous.changes + 1 : 0
+    const usableStamp = fullStamp !== null && hasUsableDirIdentity(fullStamp.dev, fullStamp.ino)
+    // Require both mtime and ctime to predate the granularity window so a change (or mtime reset)
+    // between readdir and stat can never bind stale entries to a fresh stamp.
+    const cacheable =
+      usableStamp &&
+      fullStamp.ctimeMs !== undefined &&
+      entries !== undefined &&
+      isCacheableLeafEntries(entries) &&
+      now - fullStamp.mtimeMs >= DIRECTORY_MTIME_GRANULARITY_MS &&
+      now - fullStamp.ctimeMs >= DIRECTORY_MTIME_GRANULARITY_MS
     this.pending.set(key, {
       mtimeMs,
-      observedAt: Date.now(),
+      observedAt: now,
       changes,
-      skip: Math.min(2 ** changes - 1, DIRECTORY_PROBE_BACKOFF_MAX_PASSES)
+      skip: Math.min(2 ** changes - 1, DIRECTORY_PROBE_BACKOFF_MAX_PASSES),
+      ...(usableStamp
+        ? {
+            dev: fullStamp.dev,
+            ino: fullStamp.ino,
+            ...(fullStamp.ctimeMs !== undefined ? { ctimeMs: fullStamp.ctimeMs } : {})
+          }
+        : {}),
+      ...(cacheable ? { entries } : {})
     })
     if (unchanged) {
       this.unchanged.add(key)
@@ -138,9 +237,14 @@ export class SessionDiscoveryStatCache {
         mtimeMs: row.mtimeMs,
         sizeBytes: row.sizeBytes,
         sidecar: 'none',
-        // Rows lack link counts; reporting a possible link lets Codex alias collapsing compare
-        // the inodes of same-name files, as a fresh stat of a linked file would.
-        ...(row.identity ? { dev: row.identity.dev, ino: row.identity.ino, nlink: 2 } : {})
+        // Rows lack link counts; only synthesize a possible hardlink when dev is non-zero so
+        // dev=0 filesystems (e.g. Windows WSL 9P) never risk cross-volume hardlink collisions
+        // while still preserving (dev, ino) cursor continuity.
+        ...(row.identity
+          ? row.identity.dev !== 0
+            ? { dev: row.identity.dev, ino: row.identity.ino, nlink: 2 }
+            : { dev: row.identity.dev, ino: row.identity.ino }
+          : {})
       }
     }
   }
@@ -159,14 +263,53 @@ export class SessionDiscoveryStatCache {
     }
   }
 
+  private hasQuietEntry(path: string, entries: readonly Dirent[]): boolean {
+    for (const entry of entries) {
+      if (entry.isFile() && this.quietRow(join(path, entry.name))) {
+        return true
+      }
+    }
+    return false
+  }
+
   private quietRow(path: string): QuietStat | undefined {
     if (this.unsettled.has(path)) {
       return undefined
     }
     const row = this.committed(path)
-    // Device 0 comes from filesystems whose inodes may repeat, so only a fresh link count is proof.
-    return row && isQuiet(row, this.quietBeforeMs) && row.identity?.dev !== 0 ? row : undefined
+    // Reject synthetic (0, 0) identities, while allowing dev=0 with a real non-zero inode (e.g. Windows WSL 9P).
+    const usableIdentity =
+      !row?.identity || hasUsableDirIdentity(row.identity.dev, row.identity.ino)
+    return row && isQuiet(row, this.quietBeforeMs) && usableIdentity ? row : undefined
   }
+}
+
+function hasUsableDirIdentity(dev: number, ino: number): boolean {
+  return dev !== 0 || ino !== 0
+}
+
+function matchesDirectoryStamp(previous: DirectoryObservation, stamp: DirectoryStamp): boolean {
+  return (
+    hasUsableDirIdentity(stamp.dev, stamp.ino) &&
+    previous.dev === stamp.dev &&
+    previous.ino === stamp.ino &&
+    previous.mtimeMs === stamp.mtimeMs &&
+    (previous.ctimeMs === undefined && stamp.ctimeMs === undefined
+      ? true
+      : previous.ctimeMs === stamp.ctimeMs)
+  )
+}
+
+function isCacheableLeafEntries(entries: readonly Dirent[]): boolean {
+  if (entries.length === 0 || entries.length > MAX_CACHED_LEAF_ENTRIES) {
+    return false
+  }
+  for (const entry of entries) {
+    if (!entry.isFile()) {
+      return false
+    }
+  }
+  return true
 }
 
 // Directory keys match dirname() of the paths the walk joins under them.

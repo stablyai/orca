@@ -71,6 +71,10 @@ function canReuseDirCache(
   return statCache !== undefined || Date.now() - observedAt < SLOT_LAYOUT_NO_STAT_CACHE_TTL_MS
 }
 
+function hasUsableDirIdentity(dev: number, ino: number): boolean {
+  return dev !== 0 || ino !== 0
+}
+
 function matchesDirIdentity(
   dev: number,
   ino: number,
@@ -78,7 +82,10 @@ function matchesDirIdentity(
   current: DirIdentity
 ): boolean {
   return (
-    current.dev !== 0 && dev === current.dev && ino === current.ino && mtimeMs === current.mtimeMs
+    hasUsableDirIdentity(current.dev, current.ino) &&
+    dev === current.dev &&
+    ino === current.ino &&
+    mtimeMs === current.mtimeMs
   )
 }
 
@@ -223,10 +230,17 @@ export async function resolveCachedConversationLogs(
     brain.logsByConversationId.delete(convId)
     return null
   }
+  statCache?.observeDirectory(
+    logsDir,
+    hasUsableDirIdentity(systemStat.dev, systemStat.ino) &&
+      hasUsableDirIdentity(logsStat.dev, logsStat.ino)
+      ? logsStat
+      : null
+  )
   const cached = brain.logsByConversationId.get(convId)
   if (
     cached &&
-    systemStat.dev !== 0 &&
+    hasUsableDirIdentity(systemStat.dev, systemStat.ino) &&
     cached.systemDev === systemStat.dev &&
     cached.systemIno === systemStat.ino &&
     matchesDirIdentity(cached.logsDev, cached.logsIno, cached.logsMtimeMs, logsStat) &&

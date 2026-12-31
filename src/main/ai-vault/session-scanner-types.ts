@@ -250,6 +250,6 @@ export type SessionFileWalkOptions = {
   // Return false to prune a subtree; depth 0 denotes a child of rootDir.
   directoryPredicate?: (name: string, depth: number) => boolean
   strictErrors?: boolean
-  readDirectory?: (dirPath: string) => Promise<Dirent[]>
+  readDirectory?: (dirPath: string) => Promise<readonly Dirent[]>
   signal?: AbortSignal
 }
