@@ -8,7 +8,10 @@ import {
   structuredAgentSessionTabId
 } from '#shared/agent-session/view/structured-agent-session-projection'
 import type { AgentStatusEntry } from '#shared/agent-status/contracts/agent-status-types'
-import { agentMainAgentVerdict } from '#shared/agent-status/lifecycle/agent-main-agent-verdict'
+import {
+  agentMainAgentVerdict,
+  agentVerdictDisplayMark
+} from '#shared/agent-status/lifecycle/agent-main-agent-verdict'
 import {
   botGroupRoomMembers,
   isBotGroupMemberSession,
@@ -112,6 +115,44 @@ export function sameHomeFeedActivity(
     left.hasLiveDone === right.hasLiveDone &&
     left.waiting.length === right.waiting.length &&
     left.waiting.every((key, index) => key === right.waiting[index])
+  )
+}
+
+/** A home's flags, and its newest rows by pane for reading their turns. */
+export type HomeFeedTurns = {
+  activity: HomeFeedActivity
+  turns: ReadonlyMap<string, AgentStatusEntry>
+}
+
+export function homeFeedTurns(entries: readonly AgentStatusEntry[]): HomeFeedTurns {
+  return {
+    activity: homeFeedActivity(entries),
+    // A feed row's own clock is its last update; its main agent's says when the turn ended.
+    turns: new Map(
+      entries.map((entry) => [
+        entry.paneKey,
+        { ...entry, stateStartedAt: entry.mainAgent?.stateStartedAt ?? entry.stateStartedAt }
+      ])
+    )
+  }
+}
+
+/** Ignores what a running turn keeps updating: only how a turn stands, and when it ended. */
+export function sameHomeFeedTurns(left: HomeFeedTurns | undefined, right: HomeFeedTurns): boolean {
+  return (
+    left !== undefined &&
+    sameHomeFeedActivity(left.activity, right.activity) &&
+    left.turns.size === right.turns.size &&
+    [...right.turns].every(([key, b]) => {
+      const a = left.turns.get(key)
+      return (
+        a !== undefined &&
+        a.state === b.state &&
+        a.sessionBoundary === b.sessionBoundary &&
+        agentVerdictDisplayMark(a) === agentVerdictDisplayMark(b) &&
+        (b.state !== 'done' || a.stateStartedAt === b.stateStartedAt)
+      )
+    })
   )
 }
 

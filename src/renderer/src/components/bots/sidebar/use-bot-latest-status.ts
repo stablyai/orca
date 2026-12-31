@@ -16,10 +16,9 @@ import { botLatestTurn } from '#shared/bots/sidebar/bot-search-status'
 import { getFolderWorkspaceHostIdentity } from '#shared/folder-workspaces/folder-workspace-worktree'
 import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import type { WorktreeStatus } from '#shared/worktree/row-display/worktree-status-rollup'
-import {
-  botHomeFeedKey,
-  useUnownedBotHomeFeedActivityFlags
-} from '../home-chat/bot-feed-home-status'
+import type { AgentStatusEntry } from '#shared/agent-status/contracts/agent-status-types'
+import { botHomeFeedKey, useUnownedBotHomeFeed } from '../home-chat/bot-feed-home-status'
+import { homeFeedTurns, sameHomeFeedTurns } from '../home-chat/bot-feed-home-status-projection'
 import { selectBotWorkspaceActivityStatus } from '../home-chat/use-bot-home-status'
 import type { BotHomeWorkersEntry } from './ordering/use-bot-sidebar-arrangement'
 import type { BotSearchEntry } from './rows/BotSearchResultRow'
@@ -55,7 +54,17 @@ export function useBotLatestStatuses(
   )
   const statuses = useWorktreeActivityStatuses(homeIds, readHome)
   // A home another window holds has its rows in that window's store.
-  const feedFlags = useUnownedBotHomeFeedActivityFlags(bots, useWindowOwnershipSnapshot())
+  const readFeed = useCallback(
+    (entries: readonly AgentStatusEntry[]) =>
+      homeFeedTurns(entries.filter(({ paneKey }) => !others.has(paneKey))),
+    [others]
+  )
+  const feeds = useUnownedBotHomeFeed(
+    bots,
+    useWindowOwnershipSnapshot(),
+    readFeed,
+    sameHomeFeedTurns
+  )
   const workerIds = useMemo(
     () =>
       bots.flatMap(({ home }) =>
@@ -70,16 +79,15 @@ export function useBotLatestStatuses(
     bots.length > 0,
     ['agentStatusByPaneKey'],
     useShallow((state) =>
-      bots.map(({ bot, home }): TurnMark => {
-        const chat = bot.chatSessionId
-          ? state.agentStatusByPaneKey.get(chatPaneKey(bot.chatSessionId))
-          : undefined
+      bots.map(({ bot, home }, index): TurnMark => {
+        const feed = feeds.get(botHomeFeedKey(bot.hostId, homeIds[index]!))
+        const rowOf = (paneKey: string) =>
+          state.agentStatusByPaneKey.get(paneKey) ?? feed?.turns.get(paneKey)
+        const chat = bot.chatSessionId ? rowOf(chatPaneKey(bot.chatSessionId)) : undefined
         const turns = [
           ...(home.externalConversations ?? []),
           ...(ownWork.get(bot.hostId)?.[bot.id]?.chats ?? [])
-        ].flatMap(({ paneKey }) =>
-          others.has(paneKey) ? [] : (state.agentStatusByPaneKey.get(paneKey) ?? [])
-        )
+        ].flatMap(({ paneKey }) => (others.has(paneKey) ? [] : (rowOf(paneKey) ?? [])))
         const { failed, running } = botLatestTurn(chat, turns, bot.chatStartedAt)
         return failed ? (running ? 'failedRunning' : 'failed') : null
       })
@@ -92,8 +100,8 @@ export function useBotLatestStatuses(
         bots.map(({ id, bot, home }, index) => {
           const homeId = homeIds[index]!
           const local = statuses.get(homeId) ?? 'inactive'
-          const flags = feedFlags.get(botHomeFeedKey(bot.hostId, homeId))
-          const status = flags ? rankBotHomeStatus(local, flags) : local
+          const feed = feeds.get(botHomeFeedKey(bot.hostId, homeId))
+          const status = feed ? rankBotHomeStatus(local, feed.activity) : local
           const entry = homeWorkers.get(getFolderWorkspaceHostIdentity(home))
           const mark = marks[index]
           return [
@@ -115,6 +123,6 @@ export function useBotLatestStatuses(
           ]
         })
       ),
-    [bots, homeIds, statuses, feedFlags, homeWorkers, liveWorkers, marks]
+    [bots, homeIds, statuses, feeds, homeWorkers, liveWorkers, marks]
   )
 }

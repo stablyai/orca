@@ -35,7 +35,7 @@ import { subscribeToNothing } from '#shared/collections/subscribe-to-nothing'
 
 export { agentStatusEntryFromSessionSummary, rankBotFeedHomeStatus }
 
-const EMPTY_HOME_FLAGS_MAP: ReadonlyMap<string, HomeFeedActivity> = new Map()
+const EMPTY_HOME_FEED_MAP: ReadonlyMap<string, never> = new Map<string, never>()
 /** Subscribes to the bot host's status feed for `homeWorkspaceId` only while `enabled` is true. */
 export function useBotHomeFeedAgentStatusEntries(
   bot: BotRef,
@@ -245,11 +245,23 @@ export function useBotSessionFeedState(
 export const botHomeFeedKey = (hostId: BotRef['hostId'], homeKey: string): string =>
   JSON.stringify([hostId, homeKey])
 
+type FeedHomes = readonly { home: FolderWorkspace; bot: BotRef | null }[]
+
 /** Live home activity flags for every bot in `homes` whose home is owned by another window. */
-export function useUnownedBotHomeFeedActivityFlags(
-  homes: readonly { home: FolderWorkspace; bot: BotRef | null }[],
+export const useUnownedBotHomeFeedActivityFlags = (
+  homes: FeedHomes,
   ownershipSnapshot: WindowOwnershipSnapshot
-): ReadonlyMap<string, HomeFeedActivity> {
+): ReadonlyMap<string, HomeFeedActivity> =>
+  useUnownedBotHomeFeed(homes, ownershipSnapshot, homeFeedActivity, sameHomeFeedActivity)
+
+/** What `project` reads from the feed rows of every home in `homes` that another window owns; a
+ *  home's value changes only when `same` says so. */
+export function useUnownedBotHomeFeed<T>(
+  homes: FeedHomes,
+  ownershipSnapshot: WindowOwnershipSnapshot,
+  project: (entries: readonly AgentStatusEntry[]) => T,
+  same: (left: T | undefined, right: T) => boolean
+): ReadonlyMap<string, T> {
   const feedsByHost = useMemo(() => {
     const map = new Map<
       BotRef['hostId'],
@@ -288,9 +300,9 @@ export function useUnownedBotHomeFeedActivityFlags(
 
   const cacheRef = useRef<{
     feedsByHost: typeof feedsByHost
-    flags: ReadonlyMap<string, HomeFeedActivity>
+    values: ReadonlyMap<string, T>
     sessionIds: Set<string>
-  }>({ feedsByHost: new Map(), flags: EMPTY_HOME_FLAGS_MAP, sessionIds: new Set() })
+  }>({ feedsByHost: new Map(), values: EMPTY_HOME_FEED_MAP, sessionIds: new Set() })
 
   const subscribe = useCallback(
     (listener: () => void) => {
@@ -324,11 +336,11 @@ export function useUnownedBotHomeFeedActivityFlags(
     [feedsByHost]
   )
 
-  const getSnapshot = useCallback((): ReadonlyMap<string, HomeFeedActivity> => {
+  const getSnapshot = useCallback((): ReadonlyMap<string, T> => {
     if (feedsByHost.size === 0) {
-      return EMPTY_HOME_FLAGS_MAP
+      return EMPTY_HOME_FEED_MAP
     }
-    const next = new Map<string, HomeFeedActivity>()
+    const next = new Map<string, T>()
     const sessionIds = new Set<string>()
     for (const [hostId, bucket] of feedsByHost) {
       const { feed, homeKeys } = bucket
@@ -345,22 +357,22 @@ export function useUnownedBotHomeFeedActivityFlags(
       for (const [homeKey, summaries] of byHome) {
         next.set(
           botHomeFeedKey(hostId, homeKey),
-          homeFeedActivity(botHomeFeedAgentStatusEntries(summaries, homeKey))
+          project(botHomeFeedAgentStatusEntries(summaries, homeKey))
         )
       }
     }
     const prev = cacheRef.current
     if (
       prev.feedsByHost === feedsByHost &&
-      prev.flags.size === next.size &&
-      [...next].every(([key, value]) => sameHomeFeedActivity(prev.flags.get(key), value))
+      prev.values.size === next.size &&
+      [...next].every(([key, value]) => same(prev.values.get(key), value))
     ) {
       prev.sessionIds = sessionIds
-      return prev.flags
+      return prev.values
     }
-    cacheRef.current = { feedsByHost, flags: next, sessionIds }
+    cacheRef.current = { feedsByHost, values: next, sessionIds }
     return next
-  }, [feedsByHost])
+  }, [feedsByHost, project, same])
 
-  return useSyncExternalStore(subscribe, getSnapshot, () => EMPTY_HOME_FLAGS_MAP)
+  return useSyncExternalStore(subscribe, getSnapshot, () => EMPTY_HOME_FEED_MAP)
 }
