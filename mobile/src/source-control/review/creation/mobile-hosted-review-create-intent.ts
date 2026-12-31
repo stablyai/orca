@@ -265,7 +265,9 @@ export async function prepareMobileHostedReviewCreateIntent(
   }
 
   // Like desktop, catch up a behind-only branch first so the new commit does not diverge it.
-  if (isBehindOnlyUpstream(currentStatus?.upstreamStatus)) {
+  if (currentStatus && isBehindOnlyUpstream(currentStatus.upstreamStatus)) {
+    const wasCapped = currentStatus.didHitLimit === true
+    const listed = new Set(currentStatus.entries.flatMap(({ path, oldPath }) => [path, oldPath]))
     input.onProgress?.('fast_forwarding')
     const updated = await fastForwardMobileHostedReviewBranch(client, worktreeId)
     if (!updated.ok) {
@@ -275,17 +277,36 @@ export async function prepareMobileHostedReviewCreateIntent(
     if (!updatedStatus.ok) {
       return { ok: false, error: updatedStatus.error, status: currentStatus }
     }
-    currentStatus = updatedStatus.status
-    if (!mobileHostedReviewBranchStillMatches(input.branch, currentStatus)) {
+    const after = updatedStatus.status
+    if (after && !mobileHostedReviewBranchStillMatches(input.branch, after)) {
       return {
         ok: false,
         error: translate(
           'sourceControl.hostedReviewCreateIntent.branchChanged',
           'Branch changed while preparing the pull request.'
         ),
-        status: currentStatus
+        status: after
       }
     }
+    if (
+      wasCapped ||
+      !after ||
+      after.didHitLimit === true ||
+      after.entries.some(
+        ({ path, oldPath }) => !listed.has(path) || (oldPath !== undefined && !listed.has(oldPath))
+      )
+    ) {
+      return {
+        ok: false,
+        error: translate(
+          'sourceControl.hostedReviewCreateIntent.reviewChanges',
+          'Review the changes after the branch update, then retry Create PR.'
+        ),
+        committed: false,
+        status: after
+      }
+    }
+    currentStatus = after
   }
 
   const committed = await ensureLocalChangesCommitted(client, worktreeId, input, currentStatus)
