@@ -140,6 +140,18 @@ describe('terminal path helpers', () => {
     })
   })
 
+  it('keeps a spaced file name before the line and optional column in grep output', () => {
+    const text = 'docs/Release Notes.txt:3:Quickstart now works offline.'
+    expect(readingsAt(text, text.indexOf('Notes'))).toContainEqual({
+      pathText: 'docs/Release Notes.txt',
+      line: 3,
+      column: null
+    })
+    expect(readingsAt('Release Notes.txt:3:7:First start', 0)).toEqual([
+      { pathText: 'Release Notes.txt', line: 3, column: 7 }
+    ])
+  })
+
   it('offers a grep context line of a file in the current directory next to the whole word', () => {
     expect(readingsAt('app.ts-1-const port = 3000', 0)).toEqual([
       { pathText: 'app.ts-1-const', line: null, column: null },
@@ -513,6 +525,10 @@ describe('terminal path helpers', () => {
     [
       'Node frame',
       '    at read (\x1b]8;;file:///C:/work/a.mjs#L4C1\x07file:///C:/work/a.mjs#test:2:9\x1b]8;;\x07)'
+    ],
+    [
+      'grep match',
+      '\x1b]8;;file:///C:/work/alt.txt#L2C7\x07C:/work/docs/Release Notes.txt:3:8\x1b]8;;\x07:status'
     ],
     [
       'plain compiler location',
