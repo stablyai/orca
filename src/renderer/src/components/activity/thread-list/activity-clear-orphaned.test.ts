@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { useAppStore } from '@/store'
 import { acceptedAgentStatuses } from '@/store/slices/agent-status/status-ownership/accepted-agent-statuses'
 import { makeUnifiedTab } from '@/store/slices/tabs/tab-group.test-fixture'
+import { makeWorktree } from '@/store/slices/worktrees/worktree.test-fixture'
 import type { AgentStatusEntry } from '#shared/agent-status/contracts/agent-status-types'
 import { makePaneKey } from '#shared/workspace-layout/stable-pane-id'
 import type { TerminalTab } from '#shared/workspace-layout/terminal-tab-types'
@@ -11,7 +12,7 @@ import { buildActivityEvents } from '../events/activity-event-builder'
 import { buildAgentPaneThreads } from '../threads/activity-thread-builder'
 import { getActivityThreadInputs } from '../threads/activity-thread-projection'
 import { activityEventsArgsFromStoreData } from '../threads/use-agent-pane-thread-store-data'
-import { hasActivityInboxAgentAttention } from '../inbox/activity-inbox'
+import { readActivityInboxAttention } from '../inbox/use-activity-inbox-dot'
 import {
   clearActivityThread,
   isClearableActivityThread,
@@ -141,6 +142,28 @@ describe('clearing a chat whose workspace no longer exists', () => {
     expect(readThreads()).toEqual([])
   })
 
+  it('turns the rail dot off for a cleared orphan that is also migration-blocked', () => {
+    const paneKey = seedBlockedAgent('repo-gone::/wt/deleted')
+    useAppStore.setState({
+      migrationUnsupportedByPtyId: {
+        'pty-orphan': {
+          ptyId: 'pty-orphan',
+          paneKey,
+          reason: 'legacy-numeric-pane-key',
+          source: 'local',
+          updatedAt: BASE_NOW - 1_000
+        }
+      }
+    })
+
+    for (const thread of readThreads()) {
+      clearActivityThread(thread)
+    }
+
+    expect(readThreads()).toEqual([])
+    expect(readActivityInboxAttention(useAppStore.getState())).toBe(false)
+  })
+
   it('keeps a waiting floating-terminal agent out of the clearable set', () => {
     seedBlockedAgent(FLOATING_TERMINAL_WORKTREE_ID)
     const [thread] = readThreads()
@@ -150,13 +173,24 @@ describe('clearing a chat whose workspace no longer exists', () => {
 
   it('stops lighting the Activity rail indicator once the only waiting orphan is cleared', () => {
     seedBlockedAgent('repo-gone::/wt/deleted')
-    const now = () => Date.now()
-    expect(hasActivityInboxAgentAttention(useAppStore.getState(), now())).toBe(true)
+    expect(readActivityInboxAttention(useAppStore.getState())).toBe(true)
 
     clearActivityThread(readThreads()[0])
     vi.setSystemTime(BASE_NOW + 1_000)
 
-    expect(hasActivityInboxAgentAttention(useAppStore.getState(), now())).toBe(false)
+    expect(readActivityInboxAttention(useAppStore.getState())).toBe(false)
+  })
+
+  it('keeps the rail dot on for a listed ask that predates a cutoff in a live workspace', () => {
+    const worktreeId = 'repo-live::/wt/live'
+    const paneKey = seedBlockedAgent(worktreeId)
+    useAppStore.setState({
+      worktreesByRepo: { 'repo-live': [makeWorktree({ id: worktreeId, repoId: 'repo-live' })] },
+      activityClearedAtByPaneKey: { [paneKey]: BASE_NOW }
+    })
+
+    expect(readThreads()[0].currentAgentState).toBe('blocked')
+    expect(readActivityInboxAttention(useAppStore.getState())).toBe(true)
   })
 
   it('stamps a cutoff past history dated ahead of the renderer clock', () => {
