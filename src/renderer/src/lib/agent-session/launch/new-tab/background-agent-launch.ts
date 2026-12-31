@@ -6,8 +6,8 @@ import type { WorkspaceActivationOutcome } from '@/lib/workspace/activation/work
 import { mountCreatedWorktreeStartupTabsInBackground } from '@/lib/workspace/creation/worktree-creation-background-mount'
 import { useAppStore } from '@/store/index'
 import { hasWorktreeTeardownStarted } from '@/store/slices/worktrees/teardown/worktree-delete-state-types'
-import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
-import { isWorktreeRetiredByRemoval } from '../../../../../../shared/worktree/removal/removal-visibility'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import { isWorktreeRetiredByRemoval } from '#shared/worktree/removal/removal-visibility'
 
 /** What opening the workspace would answer, for a launch that leaves the view alone. */
 export function findWorkspaceWithoutOpening(

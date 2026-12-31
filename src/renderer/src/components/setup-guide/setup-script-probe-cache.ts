@@ -1,17 +1,17 @@
-import type { HookCheckResult } from '../../../../shared/rpc-contract/repo-rpc-results'
+import type { HookCheckResult } from '#shared/rpc-contract/repo-rpc-results'
 import {
   getRepoDialableSshTargetId,
   getRepoExecutionHostId,
   parseExecutionHostId
-} from '../../../../shared/execution-host/execution-host'
-import type { Repo } from '../../../../shared/repository/repo-types'
+} from '#shared/execution-host/execution-host'
+import type { Repo } from '#shared/repository/repo-types'
 import { checkRuntimeHooks } from '@/runtime/repo-hooks/runtime-hooks-client'
 import { hasEffectiveSetupCommand } from '@/runtime/repo-hooks/setup-script-status'
 import {
   INITIAL_SETUP_SCRIPT_PROBE_STATE,
   type SetupScriptProbeState
 } from './setup-guide-progress-readiness'
-import { createListenerSet } from '../../../../shared/collections/listener-set'
+import { createListenerSet } from '#shared/collections/listener-set'
 
 const EMPTY_HOOK_CHECK_RESULT: HookCheckResult = {
   hasHooks: false,

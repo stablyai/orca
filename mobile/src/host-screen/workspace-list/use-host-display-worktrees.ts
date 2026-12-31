@@ -28,7 +28,7 @@ export function useResolvedHostPlatform(
 
 // Cached and partial catalog rows can omit text the list and Rename sheet read as strings.
 function hostListRows(desktop: readonly Worktree[], servers: readonly Worktree[]): Worktree[] {
-  const rows = desktop.concat(servers)
+  const rows = desktop.concat(servers).filter((row) => !row.idleCompanion)
   for (let i = 0; i < rows.length; i++) {
     const row = rows[i]
     if (

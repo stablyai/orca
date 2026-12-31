@@ -5,7 +5,7 @@ import { selectBotsEnabled } from '@/lib/bots-enabled'
 import { appStoreActions } from '@/store/actions'
 import { useAppStoreFields } from '@/store/use-app-store-keys'
 import { showsThreadListOnly } from '#shared/settings/unified-sidebar-view'
-import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import { SIDEBAR_SECTIONS_ID, sidebarSectionVisibility } from './sidebar-section-visibility'
 import { useSidebarListTitle } from './use-sidebar-list-title'
 

@@ -98,7 +98,8 @@ function LinkChips({
             key={row.key}
             inert={index >= shown}
             aria-hidden={index >= shown || undefined}
-            className="flex min-w-0 max-w-full"
+            // A GitHub chip sits in its hover card's span, which has to shrink with the list too.
+            className="flex min-w-0 max-w-full *:flex *:min-w-0"
           >
             <Chip
               bot={bot}

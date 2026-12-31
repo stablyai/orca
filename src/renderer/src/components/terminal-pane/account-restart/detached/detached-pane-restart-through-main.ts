@@ -10,22 +10,18 @@ import { watchLayoutFrames } from '@/runtime/workspace-layout/frames/layout-fram
 import { layoutFrameTerminalTab } from '@/runtime/workspace-layout/frames/layout-frame-terminal-panes'
 import { paneStartOwner } from '@/store/terminals/tabs/creation/pane-start-owner'
 import { tabStartRunsInMain } from '@/store/terminals/tabs/creation/window-tab-start-in-main'
-import { makePaneKey } from '../../../../../../shared/workspace-layout/stable-pane-id'
+import { makePaneKey } from '#shared/workspace-layout/stable-pane-id'
 import { releaseReplacedCodexPanePty } from './detached-pane-restart-pty-release'
 import type { AccountRestartAgent } from '@/store/terminals/terminal-contracts'
 import type { AppState } from '@/store/types'
 import type { LayoutCommandResult } from '#shared/workspace-layout/workspace-layout-command-types'
-import type { TerminalTab } from '../../../../../../shared/workspace-layout/terminal-tab-types'
+import type { TerminalTab } from '#shared/workspace-layout/terminal-tab-types'
 
 /** Main's start can land well after its reply; stop waiting to adopt it after this long. */
 const ADOPT_REPLACEMENT_TIMEOUT_MS = 60_000
 
 /** The mounted pane's rule (`mainStartsLocalPane`), read from the tab's facts without a session. */
-export function mainRestartsDetachedPane(
-  state: AppState,
-  tab: TerminalTab,
-  leafId: string
-): boolean {
+function mainRestartsDetachedPane(state: AppState, tab: TerminalTab, leafId: string): boolean {
   const owner = paneStartOwner(makePaneKey(tab.id, leafId))
   if (owner === 'window') {
     return false

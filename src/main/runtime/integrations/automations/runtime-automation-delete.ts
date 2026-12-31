@@ -1,10 +1,10 @@
 // Deleting an automation withdraws its prompts still waiting in their chats, so none runs once its
 // chat goes idle. A prompt that already went keeps its turn and its result, and a card a person has
 // edited since is theirs and stays.
-import { groupedBy } from '../../../../shared/collections/grouped-by'
-import type { Automation } from '../../../../shared/automations/automation-definition'
-import type { ReadonlyAutomationRun } from '../../../../shared/automations/history/automation-run'
-import type { AutomationOwnerPrecondition } from '../../../../shared/automations/ownership/automation-owner-precondition'
+import { groupedBy } from '#shared/collections/grouped-by'
+import type { Automation } from '#shared/automations/automation-definition'
+import type { ReadonlyAutomationRun } from '#shared/automations/history/automation-run'
+import type { AutomationOwnerPrecondition } from '#shared/automations/ownership/automation-owner-precondition'
 import { automationRunOperationId } from '../../../automations/launch/automation-run-operation'
 import type {
   AutomationQueuedCard,

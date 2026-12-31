@@ -1,14 +1,14 @@
 import {
   isRemoteExecutionHostId,
   LOCAL_EXECUTION_HOST_ID
-} from '../../../../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import {
   GitTaskFolderCommitMember,
   GitTaskFolderMember,
   GitTaskFolderMemberDiff,
   GitTaskFolderPushMember,
   GitTaskFolderStatus
-} from '../../../../../../shared/rpc-contract/source-control/git-task-folder-params'
+} from '#shared/rpc-contract/source-control/git-task-folder-params'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
 import { collectAuthorizedMultiRepoStatus } from '../../../../workspaces/source-control/task-folder-workspace-status'
 import {

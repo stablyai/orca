@@ -244,6 +244,7 @@ async function runRestartDaemon(
       assertActive
     )
     const knownOwner = lifecycle.getKnownGuardOwner(currentSpawner, expectedOwner)
+    options.onBeforeDaemonStart?.()
     currentSpawner.resetHandle()
     const info = await currentSpawner.ensureRunning(undefined, expectedOwner, isRestartCanceled, {
       restartOwnerStopped: primaryCleanup.cleaned,

@@ -23,7 +23,7 @@ import { showKillAllTerminalSurfacesResult } from './kill-all-terminal-result'
 
 export type DaemonActionKind = 'restart' | 'killAll'
 
-export type DaemonActionCallbacks = {
+type DaemonActionCallbacks = {
   // Keep optimistic list/badge ownership with callers by exposing mutation lifecycle callbacks.
   onKillAllStart?: () => void
   onKillAllError?: () => void

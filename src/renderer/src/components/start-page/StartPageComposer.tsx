@@ -198,6 +198,7 @@ export function StartPageComposer({
     contact,
     draftScopeKey,
     noProject: props.noProject,
+    projectCount: props.projectChips?.ranked.length || (props.projectOptions?.length ?? 0),
     disabled: busy || Boolean(disabledReason || props.projectLocked)
   })
   const pickAgent = useLatestHandler((...pick: Parameters<typeof props.onQuickAgentChange>) => {

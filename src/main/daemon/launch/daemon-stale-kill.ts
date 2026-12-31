@@ -17,7 +17,7 @@ import * as incarnation from '../endpoint/identity/daemon-endpoint-incarnation'
 import { parseDaemonPidOwner } from '../endpoint/identity/daemon-pid-file-parse'
 import * as pidIdentity from '../endpoint/identity/daemon-pid-identity'
 import { PROTOCOL_VERSION } from '../protocol/daemon-protocol-version'
-import { isFileMissing } from '../../../shared/errors/errno-code'
+import { isFileMissing } from '#shared/errors/errno-code'
 
 const KILL_POLL_MS = 100
 

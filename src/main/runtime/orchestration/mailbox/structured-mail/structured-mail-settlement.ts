@@ -223,7 +223,7 @@ function isCurrentAttempt(db: OrchestrationDb, row: StructuredMailSendRow): bool
   return current?.operation_id === row.operation_id && current.session_id === row.session_id
 }
 
-export type StructuredMailSettlement = {
+type StructuredMailSettlement = {
   outstanding: Set<string>
   resend: StructuredMailResend[]
   released: boolean

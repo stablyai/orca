@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, expect, it } from 'vitest'
-import { parseGrabLabelAvoidArea } from '../../../../../../shared/browser/element-grab/browser-grab-types'
+import { parseGrabLabelAvoidArea } from '#shared/browser/element-grab/browser-grab-types'
 import { cleanup } from '@testing-library/react'
 
 describe('validating a footprint from the renderer', () => {
