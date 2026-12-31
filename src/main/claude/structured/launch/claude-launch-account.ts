@@ -172,8 +172,8 @@ export async function checkClaudeTarget(
 
 export async function prepareClaudeTarget(
   router: ClaudeProfileRouter | undefined,
-  basis: StructuredAgentLaunchBasis,
-  sources: ClaudeChildEnvSources,
+  basis: Pick<StructuredAgentLaunchBasis, 'record' | 'targetAccount' | 'accountFence'>,
+  sources: Pick<ClaudeChildEnvSources, 'overlay' | 'inheritedEnv'>,
   kept: boolean,
   followDesktopSelection: boolean
 ): Promise<ClaudeAccountRecipe | undefined> {

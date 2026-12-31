@@ -20,7 +20,7 @@ import {
 } from '../../../native-chat/agent-session-wire/host/structured-agent-session-manual-account-move.test-fixture'
 import { HOST_TEST_SESSION as id } from '../../../native-chat/agent-session-wire/host/testing/structured-agent-session-host-test-data.test-fixture'
 import * as registry from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
-import * as route from '../launch/structured-agent-account-route'
+import * as moves from '../../../providers/accounts/manual-account-moves'
 import { manualSwitch } from './manual-switch-offer'
 
 export async function fixture(active = false, accountId: string | null = null) {
@@ -47,7 +47,7 @@ export async function fixture(active = false, accountId: string | null = null) {
   rt.adapters.get('codex')!.idle = queue.idle
   vi.spyOn(rt, 'canNameCodex').mockReturnValue(true)
   vi.spyOn(registry, 'getStructuredAgentSessionHost').mockReturnValue(rig.host)
-  vi.spyOn(route, 'manualAccountMovesEnabled').mockReturnValue(true)
+  vi.spyOn(moves, 'manualAccountMovesEnabled').mockReturnValue(true)
   await rig.store.setSessionTabVisibility(id, true)
   const select = (accountId: string | null) =>
     desktopSelection(
