@@ -8,7 +8,7 @@ import { printResult } from '../output/command-result-output'
 import { RuntimeClientError } from '../runtime/connection/types'
 import type { RuntimeRpcSuccess } from '../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 import { OPENAI_SPEECH_KEY_MAX_LENGTH } from '../../shared/rpc-contract/speech/speech-params'
-import { readApiKeyFromStdin } from '../arguments/stdin-api-key'
+import { readSecretFromStdin } from '../arguments/stdin-secret'
 
 function formatKeyStatus(status: OpenAiSpeechKeyStatus): string {
   if (!status.configured) {
@@ -22,8 +22,9 @@ function formatKeyStatus(status: OpenAiSpeechKeyStatus): string {
 export function readOpenAiKeyFromStdin(
   stdin?: AsyncIterable<unknown> & { isTTY?: boolean }
 ): Promise<string> {
-  return readApiKeyFromStdin(
+  return readSecretFromStdin(
     {
+      label: 'key',
       name: 'an OpenAI key',
       pipeExample: 'printf %s "$OPENAI_API_KEY" | orca speech openai-key set',
       maxLength: OPENAI_SPEECH_KEY_MAX_LENGTH

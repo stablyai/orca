@@ -112,7 +112,13 @@ export function parseArgs(
 
     const flag = assignment
     const spec = specForPathPrefix(specs, commandPath)
-    if (isBooleanFlag(flag, spec)) {
+    const next = argv[i + 1]
+    // `-h` after a flag that takes a value is a help request, not the value.
+    const hasValue = next !== undefined && next !== '-h' && !next.startsWith('--')
+    // Let switch validation reject a misplaced pairing code. An unknown-command error
+    // would otherwise print it as part of the command path.
+    const misplacedCode = flag === 'pairing-code-stdin' && hasValue
+    if (isBooleanFlag(flag, spec) && !misplacedCode) {
       flagEntries.push([flag, true])
       continue
     }
@@ -121,10 +127,7 @@ export function parseArgs(
       flagEntries.push([flag, true])
       continue
     }
-    const hasNext = i + 1 < argv.length
-    const next = argv[i + 1]
-    // Why: `-h` after a flag that takes a value is a help request, not the value.
-    if (!hasNext || next === '-h' || next.startsWith('--')) {
+    if (!hasValue) {
       flagEntries.push([flag, true])
       continue
     }

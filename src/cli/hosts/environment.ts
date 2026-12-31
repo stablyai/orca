@@ -1,5 +1,7 @@
 import { HOSTS_BEFORE, isMethodMissing } from '#shared/older-versions/hosts-before'
 import type { CommandHandler } from '../dispatch/dispatch'
+import { readSecretFromStdin } from '../arguments/stdin-secret'
+import { PAIRING_INPUT_MAX_CHARACTERS } from '#shared/remote-runtime/pairing/mobile-pairing-protocol-limits'
 import { formatEnvironment, formatEnvironmentList } from './environment-format'
 import { formatHostList, formatHostName, type HostNameResult } from './host-format'
 import { printResult } from '../output/command-result-output'
@@ -54,10 +56,10 @@ export const ENVIRONMENT_HANDLERS: Record<string, CommandHandler> = {
   'environment add': async ({ flags, json }) => {
     const usage = json
       ? undefined
-      : 'Choose a local name with --name <name> and supply the server pairing code with --pairing-code <code>.'
+      : 'Choose a local name with --name <name> and supply the server pairing code with --pairing-code <code> or --pairing-code-stdin.'
     const name = getRequiredStringFlag(flags, 'name', usage)
     refuseReservedEnvironmentName(name)
-    const pairingCode = getRequiredStringFlag(flags, 'pairing-code', usage)
+    const pairingCode = await readEnvironmentPairingCode(flags)
     const [{ probeCliPairingCode }, { exchangeSavedEnvironmentPairing }] = await Promise.all([
       import('../runtime/pairing/environment-pairing-exchange.js'),
       import('../../shared/remote-runtime/host-store/runtime-environment-pairing-exchange.js')
@@ -299,6 +301,31 @@ function requireSshHostFlag(flags: Map<string, string | boolean>): string {
     `\`orca host rm\` removes saved SSH targets only, and --host ${named} is not one.`,
     { nextSteps: [nextStep, 'Run `orca host list` to see each SSH target and its --host flag.'] }
   )
+}
+
+async function readEnvironmentPairingCode(flags: Map<string, string | boolean>): Promise<string> {
+  const code = flags.get('pairing-code')
+  if (!flags.has('pairing-code-stdin')) {
+    if (typeof code === 'string' && code.length > 0) {
+      return code
+    }
+    throw new RuntimeClientError(
+      'invalid_argument',
+      'Missing required --pairing-code <code> or --pairing-code-stdin.'
+    )
+  }
+  if (code !== undefined) {
+    throw new RuntimeClientError(
+      'invalid_argument',
+      'Use either --pairing-code or --pairing-code-stdin.'
+    )
+  }
+  return readSecretFromStdin({
+    label: 'pairing code',
+    name: 'a pairing code',
+    pipeExample: 'orca environment add --name work-laptop --pairing-code-stdin < pairing.txt',
+    maxLength: PAIRING_INPUT_MAX_CHARACTERS
+  })
 }
 
 function getRequiredStringFlag(
