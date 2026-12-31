@@ -8,6 +8,7 @@ import {
   useMemo,
   useRef
 } from 'react'
+import type { VirtualItem, Virtualizer } from '@tanstack/react-virtual'
 import { useWindowedVirtualizer } from '@/lib/list-interaction/use-windowed-command-virtualizer'
 import {
   createLiveScrollToFn,
@@ -55,6 +56,25 @@ type BotGroupFileContext = BotGroupFileContexts extends ReadonlyMap<string, infe
 
 /** A line posted again further down is another row, so the reading position does not follow it. */
 const rowKey = ({ id, sequence }: TimelineMessage) => `${id}@${sequence}`
+
+function groupRestoreTarget(
+  pending: Extract<BotGroupReadingAnchor, { atEnd: false }>,
+  row: VirtualItem,
+  virtualizer: Virtualizer<HTMLDivElement, Element>
+) {
+  const measured = virtualizer.itemSizeCache.has(pending.row)
+  // Keep a loading visual on screen, but let a genuinely shorter revision settle.
+  const loading =
+    pending.offsetInRow >= row.size &&
+    (!measured ||
+      virtualizer.elementsCache
+        .get(pending.row)
+        ?.querySelector('[data-native-chat-visual-loading]'))
+  const offset = loading
+    ? Math.max(0, pending.offsetInRow + row.size - pending.rowSize)
+    : pending.offsetInRow
+  return { target: Math.max(0, row.start + offset), ready: measured && !loading }
+}
 
 export function BotGroupMessageList({
   messages,
@@ -269,21 +289,10 @@ export function BotGroupMessageList({
       return
     }
     leaveEnd()
-    const measured = virtualizer.itemSizeCache.has(pending.row)
-    // Keep a loading visual on screen, but let a genuinely shorter revision settle.
-    const loading =
-      pending.offsetInRow >= row.size &&
-      (!measured ||
-        virtualizer.elementsCache
-          .get(pending.row)
-          ?.querySelector('[data-native-chat-visual-loading]'))
-    restoredAnchorKeyRef.current = measured && !loading ? null : pending.row
-    const offset = loading
-      ? Math.max(0, pending.offsetInRow + row.size - pending.rowSize)
-      : pending.offsetInRow
-    const target = Math.max(0, row.start + offset)
+    const { target, ready } = groupRestoreTarget(pending, row, virtualizer)
+    restoredAnchorKeyRef.current = ready ? null : pending.row
     scrollToFn(target, {}, virtualizer)
-    if (measured && !loading && Math.abs(viewport.scrollTop - target) <= UNSEEN_SCROLL_PX) {
+    if (ready && Math.abs(viewport.scrollTop - target) <= UNSEEN_SCROLL_PX) {
       latestAnchorRef.current = pending
       cancelPendingRestore()
     }
