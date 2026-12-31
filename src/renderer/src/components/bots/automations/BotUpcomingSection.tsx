@@ -21,7 +21,6 @@ import {
   AUTOMATION_CARD_CAP,
   botAutomationCardView,
   botAutomationCardRows,
-  useAutomationCardOrder,
   type BotAutomationCardRow
 } from './bot-automation-card'
 import { UpcomingItem, type BotAutomationRowDeletion } from './BotUpcomingRows'
@@ -60,7 +59,6 @@ function overrideOwner(route: {
 export function BotUpcomingSection({
   bot,
   rows,
-  hiddenKeys,
   upNext,
   hasAutomations,
   hasConnectorNeed,
@@ -69,10 +67,8 @@ export function BotUpcomingSection({
   panelFallback
 }: {
   bot: Bot
-  /** In the fixed order `botAutomationCardRows` gives, without hidden ones; the card ranks them. */
+  /** Ranked for this panel visit by `useAutomationCardOrder`, without deleted or already-off built-in rows. */
   rows: readonly BotAutomationCardRow[]
-  /** The card keys of automations deleted here and hidden, so the rest keep their places. */
-  hiddenKeys: ReadonlySet<string>
   upNext: UpNextState | undefined
   /** It has automations or waits of its own, beyond Tidy memory and Look around. */
   hasAutomations: boolean
@@ -83,10 +79,9 @@ export function BotUpcomingSection({
   panelFallback: RefObject<HTMLDivElement | null>
 }): React.JSX.Element {
   const t = useTranslate()
-  const ordered = useAutomationCardOrder(rows, hiddenKeys)
-  const { shown, listed, listedPaused } = botAutomationCardView(ordered)
+  const { shown, listed, listedPaused } = botAutomationCardView(rows)
   const shownKeys = new Set(shown.map((row) => row.key))
-  const foldedRows = ordered.filter(
+  const foldedRows = rows.filter(
     (row) =>
       shownKeys.has(row.key) ||
       (row.kind === 'automation' && deletion.pending.get(row.row.automation.id)?.admittedAsTrouble)
