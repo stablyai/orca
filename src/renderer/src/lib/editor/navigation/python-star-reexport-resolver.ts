@@ -104,27 +104,42 @@ export async function resolvePythonStarReexport(
   return visit(root)
 }
 
-/** Whether `from module import *` can bind `name`: `__all__` decides when it is only plain lists, otherwise any public name. */
+/** Python joins adjacent string literals. Leave expressions and escape sequences unevaluated. */
+function literalExportName(entry: string): string | null {
+  const literal = /[ru]?(?:"([^"\\\r\n]*)"|'([^'\\\r\n]*)')\s*/iy
+  let name = ''
+  while (literal.lastIndex < entry.length) {
+    const part = literal.exec(entry)
+    if (!part) {
+      return null
+    }
+    name += part[1] ?? part[2]
+  }
+  return name
+}
+
+/** A star import takes explicitly listed names. An unknown entry may supply other public names. */
 function pythonStarImportBinds(moduleSource: string, name: string): boolean {
   const code = stripPythonTripleQuotedStrings(moduleSource).replace(/#[^\n]*/g, '')
   const publicName = !name.startsWith('_')
   let assignments = 0
   let exported = false
+  let dynamic = false
   for (const [, operator, names] of code.matchAll(PYTHON_ALL_LITERAL)) {
     assignments++
     // A plain assignment replaces earlier exports. Only += carries them forward.
     if (operator === '=') {
       exported = false
+      dynamic = false
     }
     for (const entry of names.slice(1, -1).split(',')) {
-      const value = entry.trim()
-      if (value && !/^(['"])[^'"\\\r\n]*\1$/.test(value)) {
-        // Even a bracketed list can contain variables or unpacked names.
-        return publicName
-      }
-      exported ||= value.slice(1, -1) === name
+      const value = literalExportName(entry.trim())
+      dynamic ||= value === null
+      exported ||= value === name
     }
   }
   const mentions = code.match(/\b__all__\b/g) ?? []
-  return assignments > 0 && assignments === mentions.length ? exported : publicName
+  return assignments > 0 && assignments === mentions.length
+    ? exported || (dynamic && publicName)
+    : publicName
 }
