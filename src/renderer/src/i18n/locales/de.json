@@ -35222,12 +35222,6 @@
       "agentDisabledWithAlternatives": "Der Bot-Agent „{{agent}}“ ist in den Agenten-Einstellungen auf diesem Host deaktiviert. Verfügbare Agenten auf diesem Host: {{agents}}.",
       "agentDisabledNoAlternatives": "Der Bot-Agent „{{agent}}“ ist in den Agenten-Einstellungen auf diesem Host deaktiviert. Auf diesem Host sind derzeit keine ausführbaren Bot-Agenten verfügbar."
     },
-    "lookAroundEvery": {
-      "every4h": "Alle 4 Stunden, 8 bis 20 Uhr",
-      "every2h": "Alle 2 Stunden, 8 bis 20 Uhr",
-      "twiceDaily": "Zweimal täglich, um 8 und 13 Uhr",
-      "mornings": "Jeden Morgen um 8 Uhr"
-    },
     "templateSkills": {
       "nameWithFolder": "{{name}} ({{folder}})",
       "prReviewChecklist": "PR-Checkliste",
