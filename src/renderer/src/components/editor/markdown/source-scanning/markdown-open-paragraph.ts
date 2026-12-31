@@ -23,7 +23,7 @@ const MATH_OR_HTML_EDGE = new RegExp(
   'i'
 )
 
-export type MarkdownOpenParagraphReader = {
+type MarkdownOpenParagraphReader = {
   /** Reads the next line outside top-level fences; `lineStart` must ascend. */
   read: (line: string, lineStart: number) => void
   /** Whether a definition-shaped line here is text; when unsure this says no. */

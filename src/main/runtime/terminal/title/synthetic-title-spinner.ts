@@ -12,7 +12,7 @@ export type SyntheticTitleSpinnerEntry<TProfile> = {
   profile: TProfile
 }
 
-export type SyntheticTitleSpinnerTick<TProfile> = {
+type SyntheticTitleSpinnerTick<TProfile> = {
   paneKey: string
   ptyId: string
   frame: number

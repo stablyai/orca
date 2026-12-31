@@ -2,15 +2,15 @@
 // may use them. The host runs the sign-in; this command shows its link and relays a pasted address.
 import { readFileSync, writeFileSync } from 'node:fs'
 import { createInterface } from 'node:readline'
-import { googleEmailKey } from '../../shared/google/google-bot-accounts'
+import { googleEmailKey } from '#shared/google/google-bot-accounts'
 import { clientLine, formatGoogleAccount, formatGoogleStatus } from './google-status-format'
-import { GOOGLE_BOT_ACCOUNTS_RUNTIME_CAPABILITY } from '../../shared/google/google-connect-types'
-import { GOOGLE_SERVICE_CHOICES, type GoogleServiceChoice } from '../../shared/google/google-scopes'
+import { GOOGLE_BOT_ACCOUNTS_RUNTIME_CAPABILITY } from '#shared/google/google-connect-types'
+import { GOOGLE_SERVICE_CHOICES, type GoogleServiceChoice } from '#shared/google/google-scopes'
 import {
   readInjectedAgentSessionId,
   readInjectedBotToken
-} from '../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
-import { errorMessage } from '../../shared/errors/error-message'
+} from '#shared/agent-session/lifecycle/launch/agent-session-caller-env'
+import { errorMessage } from '#shared/errors/error-message'
 import type { CommandHandler, HandlerContext } from '../dispatch/dispatch'
 import {
   getOptionalStringFlagAllowingEmpty,
@@ -22,7 +22,7 @@ import { printResult } from '../output/command-result-output'
 import { rejectRemoteSelectionFlags } from '../dispatch/remote-selection-flag-rejection'
 import { RuntimeClientError } from '../runtime/connection/types'
 import { type AuthInterruptSource, processInterrupts } from '../accounts/auth-interrupts'
-import { findBot } from '../bots/bot'
+import { findBot } from '../bots/bot-client'
 import { driveHostSignIn } from '../accounts/host-sign-in-driver'
 import { resolveCallerFilePath } from '../arguments/caller-file-path'
 import { quoteCliCommandArgument } from '../arguments/shell-command-quote'
@@ -38,9 +38,7 @@ export function prepare(ctx: HandlerContext, command: string): void {
 
 /** An older host drops --accounts and grants every account, so the list never goes to one. */
 async function assertGoogleBotAccounts(ctx: HandlerContext): Promise<void> {
-  const status = await ctx.client.call<{ machineName?: string; capabilities?: string[] }>(
-    'status.get'
-  )
+  const status = await ctx.client.call('status.get')
   if (!status.result.capabilities?.includes(GOOGLE_BOT_ACCOUNTS_RUNTIME_CAPABILITY)) {
     throw new RuntimeClientError(
       'incompatible_runtime',

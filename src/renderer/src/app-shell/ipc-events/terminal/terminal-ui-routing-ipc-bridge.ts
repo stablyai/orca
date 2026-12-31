@@ -1,7 +1,7 @@
 import type { SplitTerminalPaneDetail } from '@/constants/terminal'
-import type { RendererTerminalSplitRequest } from '../../../../../shared/workspace-layout/terminal-topology/renderer-terminal-split-request'
+import type { RendererTerminalSplitRequest } from '#shared/workspace-layout/terminal-topology/renderer-terminal-split-request'
 import { requestBackgroundTerminalWorktreeMount } from '@/store/terminals/mounting/background-terminal-worktree-mount'
-import { notifyEqualizedTerminalSplit } from '@/lib/terminal/layout/terminal-split-preference'
+import { notifyEqualizedTerminalSplit } from '@/components/terminal-pane/layout/split/TerminalSplitNotice'
 import {
   dispatchTerminalPaneSplitRequest,
   queueTerminalPaneSplitRequest
@@ -10,27 +10,28 @@ import { hasRegisteredRuntimeTerminalTab } from '@/runtime/hosted-terminals/moun
 import { activateTabAndFocusPane } from '@/lib/workspace/tabs/activate-tab-and-focus-pane'
 import { useAppStore } from '../../../store/index'
 import type { AppState } from '../../../store/types'
-import type { Tab } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
+import type { Tab } from '#shared/workspace-layout/tab-groups/tab-types'
 import { resolveBrowserSessionTabTarget } from '../browser/browser-session-tab-target'
 import { resolveWindowTabIdForHostTab } from '../session-tabs/host-session-tab-target'
 import { revealWorkspaceSurface } from '@/lib/workspace/activation/workspace-surface-reveal'
 import { CLOSE_WORKSPACE_BOARD_EVENT } from '@/components/sidebar/workspace-board/surface/useWorkspaceBoardPanel'
 import { isBotPage } from '@/lib/bots/workspaces/bot-workspace'
-import { isBotGroupMemberSession } from '../../../../../shared/bots/groups/bot-group'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
+import { isBotGroupMemberSession } from '#shared/bots/groups/bot-group'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import { writeNativeChatViewMemory } from '@/components/native-chat/pane/ownership/native-chat-view-memory'
 import { roomTab, roomTabIsElsewhere } from '@/lib/bot-group-catalog'
 import { readBotGroupsOnHost } from '@/lib/bot-group-catalog-snapshot'
 import { botGroupRoomOfRow } from '@/lib/bot-group-room-history'
 import { selectFrontTab } from '@/store/slices/tabs/active-tab-selection'
+import { selectStartPageShown } from '@/store/slices/ui/start-page-state'
 import {
   findTabByChatPaneKey,
   findTabByIdOrChatAlias,
   structuredAgentSessionIdOfTab
-} from '../../../../../shared/agent-session/view/structured-agent-session-tab'
+} from '#shared/agent-session/view/structured-agent-session-tab'
 import { focusTerminalInitiatedTab } from '@/hooks/ipc-events/terminal/terminal-command-state'
 import { applyRuntimePaneTitle } from './terminal-pane-title-ipc-bridge'
-import { isStructuredAgentSessionHostTabId } from '../../../../../shared/agent-session/view/structured-agent-session-host-tab-id'
+import { isStructuredAgentSessionHostTabId } from '#shared/agent-session/view/structured-agent-session-host-tab-id'
 import { LOCAL_STRUCTURED_SESSION_OWNER } from '@/runtime/native-chat/local-sessions/local-structured-session-owner'
 import { endSidebarListKeyboardNavigation } from '@/lib/text-input/focus/editable-focus-preservation'
 import {
@@ -155,7 +156,7 @@ function resolveSplitTargetWorktreeId(request: RendererTerminalSplitRequest): st
   return evidence.owners.size === 1 ? [...evidence.owners][0]! : null
 }
 
-export function routeRuntimeTerminalSplitRequest(request: RendererTerminalSplitRequest): void {
+function routeRuntimeTerminalSplitRequest(request: RendererTerminalSplitRequest): void {
   const worktreeId = resolveSplitTargetWorktreeId(request)
   if (!worktreeId) {
     return
@@ -257,7 +258,7 @@ export function registerTerminalUiRoutingIpcBridge(unsubs: (() => void)[]): void
       if (
         !userInitiated &&
         tab?.contentType === 'agent-session' &&
-        store.activeWorktreeId !== worktreeId
+        (store.activeWorktreeId !== worktreeId || selectStartPageShown(store))
       ) {
         return
       }

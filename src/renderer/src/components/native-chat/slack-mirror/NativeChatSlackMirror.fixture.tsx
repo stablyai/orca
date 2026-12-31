@@ -1,6 +1,6 @@
 import { defineFixture } from '../../../component-fixtures/component-fixture'
 import type { ReactNode } from 'react'
-import type { ExternalConversationLink } from '../../../../../shared/connectors/external-conversation-link'
+import type { ExternalConversationLink } from '#shared/connectors/external-conversation-link'
 import {
   NativeChatSlackMirrorContext,
   type NativeChatSlackMirror

@@ -1,19 +1,21 @@
 import type { StructuredAgentResolutionOperation } from '../agent-launch/structured-agent-command-resolution'
 import { resolveHiddenProbeCwdAsync } from '../../lib/hidden-probe-cwd'
-import type { AgentSessionAccountHome } from '../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
-import { isNativeLocalLocation } from '../../../shared/execution-host/execution-host'
+import type { AgentSessionAccountHome } from '#shared/agent-session/lifecycle/accounts/agent-session-account-home'
+import { isNativeLocalLocation } from '#shared/execution-host/execution-host'
 import type {
   AgentModelCatalogService,
   AgentModelCatalogServiceDeps
 } from './agent-model-catalog-service-contract'
 import { agentModelCatalogScopeFingerprint } from './agent-model-catalog-fingerprint'
-import { independentAgentModelCatalog } from '../../../shared/agent-session/options/model-catalog/agent-model-catalog-ownership'
-import type {
-  AgentModelCatalogLookup,
-  AgentModelCatalogResolvedProbe
+import { independentAgentModelCatalog } from '#shared/agent-session/options/model-catalog/agent-model-catalog-ownership'
+import {
+  PendingCatalogEnvironment,
+  type AgentModelCatalogLookup,
+  type AgentModelCatalogResolvedProbe,
+  type AgentModelCatalogStampScope
 } from './agent-model-catalog-discovery'
 import { sessionWorkspacePath, type AgentModelCatalogRecord } from './agent-model-catalog-workspace'
-import type { AgentSessionUnavailable } from '../../../shared/agent-session/failures/agent-session-availability'
+import type { AgentSessionUnavailable } from '#shared/agent-session/failures/agent-session-availability'
 import { agentModelCatalogCommandRefusal } from './agent-model-catalog-failures'
 
 type ScopeParams = Omit<Parameters<AgentModelCatalogService['read']>[0], 'relist'> & {
@@ -21,6 +23,16 @@ type ScopeParams = Omit<Parameters<AgentModelCatalogService['read']>[0], 'relist
   relistRequested: () => boolean
   /** The inputs it observed are checked; the shell lookup reruns next. */
   onRecover: () => void
+  onSuperseded?: (fingerprint: string) => void
+}
+
+type OrderedScopeParams = ScopeParams & {
+  advanceLookup: () => void
+  observe: (
+    fingerprint: string,
+    stamp: string | undefined,
+    scope?: AgentModelCatalogStampScope
+  ) => boolean
 }
 
 type ProbeLookup = (
@@ -31,29 +43,35 @@ type ProbeLookup = (
  *  Null once the reader is gone. */
 async function probeListingInputs(
   deps: AgentModelCatalogServiceDeps,
-  params: ScopeParams,
+  params: OrderedScopeParams,
   fingerprint: string,
   current: () => boolean,
   lookUp: ProbeLookup
 ): Promise<{ resolved: AgentModelCatalogResolvedProbe | null | undefined } | null> {
-  const observe = (resolved: AgentModelCatalogResolvedProbe | null | undefined): void => {
-    if (!params.savedOnly || resolved?.inputStamp !== undefined) {
-      deps.store.observeInputs(fingerprint, resolved?.inputStamp)
+  const observe = (resolved: AgentModelCatalogResolvedProbe | null | undefined): boolean =>
+    (params.savedOnly && resolved?.inputStamp === undefined) ||
+    params.observe(fingerprint, resolved?.inputStamp, resolved ?? undefined)
+  let pending = false
+  let resolved = await lookUp(params.savedOnly ? 'saved' : 'snapshot')?.catch((error: unknown) => {
+    pending = error instanceof PendingCatalogEnvironment
+    return null
+  })
+  if (!current() || (!pending && !observe(resolved))) {
+    return null
+  }
+  if (
+    !params.savedOnly &&
+    (pending || params.relistRequested() || deps.store.probeDue(fingerprint))
+  ) {
+    if (!pending) {
+      params.onRecover()
+    }
+    params.advanceLookup()
+    resolved = await lookUp('recover')?.catch(() => null)
+    if (!current() || !observe(resolved)) {
+      return null
     }
   }
-  let resolved = await lookUp(params.savedOnly ? 'saved' : 'snapshot')?.catch(() => null)
-  if (!current()) {
-    return null
-  }
-  observe(resolved)
-  if (!params.savedOnly && (params.relistRequested() || deps.store.probeDue(fingerprint))) {
-    params.onRecover()
-    resolved = await lookUp('recover')?.catch(() => null)
-  }
-  if (!current()) {
-    return null
-  }
-  observe(resolved)
   return { resolved }
 }
 
@@ -67,6 +85,54 @@ const listedAs = (
 export async function resolveAgentModelCatalogScope(
   deps: AgentModelCatalogServiceDeps,
   params: ScopeParams,
+  record: AgentModelCatalogRecord | undefined,
+  base: string,
+  home: AgentSessionAccountHome | null,
+  current: () => boolean = () => true,
+  operation?: StructuredAgentResolutionOperation
+): ReturnType<typeof resolveScope> {
+  const inputs = deps.store.captureCatalogInputs()
+  let observed: string | undefined
+  const signal = operation?.signal
+  signal?.addEventListener('abort', inputs.release, { once: true })
+  try {
+    const ordered: OrderedScopeParams = {
+      ...params,
+      observe: (key, stamp, scope) => {
+        observed = key
+        return inputs.observe(key, stamp, scope)
+      },
+      advanceLookup: inputs.recover
+    }
+    let retry = !params.savedOnly && !independentAgentModelCatalog(params.agent)
+    for (;;) {
+      const scope = await resolveScope(deps, ordered, record, base, home, current, operation)
+      if (scope) {
+        const { fingerprint, resolved } = scope
+        if (inputs.matches(fingerprint, resolved?.inputStamp, resolved?.alternateInputStamp)) {
+          return scope
+        }
+      }
+      if (!observed || !current()) {
+        return null
+      }
+      // A launch can supersede an active picker without starting the listing it now needs.
+      if (!retry || !deps.store.probeDue(observed)) {
+        params.onSuperseded?.(observed)
+        return null
+      }
+      retry = false
+      inputs.recover()
+    }
+  } finally {
+    signal?.removeEventListener('abort', inputs.release)
+    inputs.release()
+  }
+}
+
+async function resolveScope(
+  deps: AgentModelCatalogServiceDeps,
+  params: OrderedScopeParams,
   record: AgentModelCatalogRecord | undefined,
   base: string,
   home: AgentSessionAccountHome | null,
@@ -145,8 +211,12 @@ export async function resolveAgentModelCatalogScope(
   if (!current()) {
     return null
   }
-  if (resolved && (!savedOnly() || resolved.inputStamp !== undefined)) {
-    deps.store.observeInputs(scopeKey(resolved), resolved.inputStamp)
+  const observe = () =>
+    !resolved ||
+    (savedOnly() && resolved.inputStamp === undefined) ||
+    params.observe(scopeKey(resolved), resolved.inputStamp)
+  if (!observe()) {
+    return null
   }
   // Rerun shells only for reads due to list or refresh; saved-only reads must remain passive.
   const recovering =
@@ -157,6 +227,7 @@ export async function resolveAgentModelCatalogScope(
         : !deps.store.hasActiveFailure(refusedKey)))
   if (recovering) {
     params.onRecover()
+    params.advanceLookup()
     const snapshot = resolved
     failure = undefined
     const recovered = await resolve('recover')
@@ -177,8 +248,8 @@ export async function resolveAgentModelCatalogScope(
       ? { base, fingerprint: refusedKey, exact: false, cwd: listIn, unavailable }
       : null
   }
-  if (resolved && (!savedOnly() || resolved.inputStamp !== undefined)) {
-    deps.store.observeInputs(scopeKey(resolved), resolved.inputStamp)
+  if (recovering && !observe()) {
+    return null
   }
   return {
     base,

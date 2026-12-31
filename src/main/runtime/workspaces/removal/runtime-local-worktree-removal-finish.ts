@@ -6,15 +6,15 @@ import {
   checkoutRegistrationAfterTrash,
   type CheckoutRegistrationAfterTrash
 } from '../../../workspaces/removal/worktree-registration-after-trash'
-import type { GitWorktreeInfo } from '../../../../shared/worktree/types'
-import { SUBMODULE_REMOVAL_REFUSAL } from '../../../../shared/worktree/removal/removal'
+import type { GitWorktreeInfo } from '#shared/worktree/types'
+import { SUBMODULE_REMOVAL_REFUSAL } from '#shared/worktree/removal/removal'
 import { hasLinkedWorktreeSubmoduleStore } from '../../../git/worktrees/removal/prunable-worktree-registration-removal'
 import { assertWorktreeCleanForRemoval } from '../../../git/worktrees/removal/worktree-removal-preflight'
 import type { GitWorktreeExecOptions } from '../../../git/worktrees/worktree-operation-options'
 import { captureAcceptedCheckoutGuard } from '../../../workspaces/removal/worktree-removal-gitdir-identity'
 import type { WorktreeRemovalRecord } from '../../../workspaces/removal/worktree-removal-records'
 import { usesNativeWindowsRemoval } from '../../../git/worktrees/removal/windows-worktree-removal'
-import type { RemoveWorktreeResult } from '../../../../shared/worktree/create-types'
+import type { RemoveWorktreeResult } from '#shared/worktree/create-types'
 import {
   removeMissingWorktreeRegistration,
   removeWorktree
@@ -37,7 +37,8 @@ import {
 } from '../../../workspaces/removal/worktree-removal-table'
 import type { RuntimeLocalWorktreeRemovalFinishArgs } from './runtime-registered-local-worktree-removal'
 import { cleanupRemovedWorktreePushTarget } from './runtime-worktree-push-target-cleanup'
-import { getRepoExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import { CompanionChangesRefusal } from '../task-folder/companion-removal-preflight'
+import { getRepoExecutionHostId } from '#shared/execution-host/execution-host'
 import {
   assertStoredWorktreeCompanionsClean,
   cleanupStoredWorktreeCompanions
@@ -90,7 +91,8 @@ export function finishRuntimeLocalWorktreeRemoval(
             refreshed.path,
             args.force,
             getRepoExecutionHostId(args.repo),
-            args.allowUnverifiedPtyStop
+            args.allowUnverifiedPtyStop,
+            args.keepCompanionChanges
           )
           await beforeCheckoutDelete?.()
         },
@@ -138,8 +140,12 @@ async function runFinishRuntimeLocalWorktreeRemoval(
         refreshed.head
       )
     } catch (error) {
-      // A refused identity check deleted nothing; recovery must not delete someone else's folder.
-      if (error instanceof CheckoutIdentityRefusal || native) {
+      // A refused check deleted nothing; recovery must not delete the folder anyway.
+      if (
+        error instanceof CheckoutIdentityRefusal ||
+        (args.keepCompanionChanges && error instanceof CompanionChangesRefusal) ||
+        native
+      ) {
         throw error
       }
       const leftoverRefusal = args.force
@@ -207,6 +213,7 @@ async function runFinishRuntimeLocalWorktreeRemoval(
         if (registration === 'absent' && !removalResult) {
           await cleanupStoredWorktreeCompanions(args.store, args.target.id, canonicalPath, {
             discardSubmoduleWork: args.allowUnverifiedPtyStop,
+            keepCompanionChanges: args.keepCompanionChanges,
             force: args.force,
             deleteBranch: args.deleteBranch,
             hostId: getRepoExecutionHostId(repo)
@@ -224,6 +231,7 @@ async function runFinishRuntimeLocalWorktreeRemoval(
     if (registration === 'absent') {
       await cleanupStoredWorktreeCompanions(args.store, args.target.id, canonicalPath, {
         discardSubmoduleWork: args.allowUnverifiedPtyStop,
+        keepCompanionChanges: args.keepCompanionChanges,
         force: args.force,
         deleteBranch: args.deleteBranch,
         hostId: getRepoExecutionHostId(repo)

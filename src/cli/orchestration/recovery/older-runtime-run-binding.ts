@@ -1,16 +1,15 @@
 import { RuntimeClientError } from '../../runtime/connection/types'
 import type { RuntimeClient } from '../../runtime/client'
-import type { RuntimeStatus } from '../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import {
   ORCHESTRATION_RETAINED_RUN_BINDINGS_RUNTIME_CAPABILITY,
   ORCHESTRATION_WORKER_START_IMPLICIT_RUN_RUNTIME_CAPABILITY
-} from '../../../shared/orchestration/orchestration-runtime-capabilities'
+} from '#shared/orchestration/orchestration-runtime-capabilities'
 import { renderCommand } from './orchestration-mutation-recovery'
 import { resolveOrchestrationCliExecutable } from './orchestration-recovery-command'
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 
 async function runtimeLacks(client: RuntimeClient, capability: string): Promise<boolean> {
-  const status = await client.call<RuntimeStatus>('status.get')
+  const status = await client.call('status.get')
   return !status.result.capabilities?.includes(capability)
 }
 

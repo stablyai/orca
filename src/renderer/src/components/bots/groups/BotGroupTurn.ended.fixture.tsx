@@ -1,6 +1,6 @@
 import { createRef } from 'react'
-import type { BotGroupTurn as Turn } from '../../../../../shared/bots/groups/bot-group'
-import { mascotAvatar } from '../../../../../shared/bot-avatar'
+import type { BotGroupTurn as Turn } from '#shared/bots/groups/bot-group'
+import { mascotAvatar } from '#shared/bot-avatar'
 import { defineFixture } from '../../../component-fixtures/component-fixture'
 import { NativeChatTranscriptColumn } from '../../native-chat/NativeChatTranscriptColumn'
 import { MessageRow } from '../../native-chat/messages/rows/NativeChatMessageRow'

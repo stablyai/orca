@@ -45,8 +45,7 @@ export async function openMobileStructuredSession(args: {
 }): Promise<StructuredSessionOpenResult | MobileGroupRoomTarget> {
   const deadline = Date.now() + (args.timeoutMs ?? 15_000)
   const generation = args.client.getGeneration?.()
-  // A bot link's open stops when the desktop reports its server connection reset, rather than
-  // letting advisory inventory failures carry it on to activate or reveal through the next one.
+  // A reset during inventory must not lead to activation or reveal on a replacement connection.
   let relayReset = false
   const current = () =>
     !relayReset &&
@@ -84,7 +83,7 @@ export async function openMobileStructuredSession(args: {
         }),
       { signal: args.signal, timeoutMs }
     )
-    if (args.botLinkTarget && isRelayResetReply(reply)) {
+    if ((args.botLinkTarget || args.source.kind === 'sender') && isRelayResetReply(reply)) {
       relayReset = true
     }
     if (!current()) {
@@ -233,14 +232,19 @@ function isRelayResetReply(reply: unknown): boolean {
     typeof reply.error === 'object' &&
     reply.error !== null &&
     'code' in reply.error &&
-    reply.error.code === 'remote_runtime_unavailable'
+    (reply.error.code === 'remote_runtime_unavailable' ||
+      reply.error.code === 'runtime_source_mismatch')
   )
 }
 
 export function mobileStructuredSessionHref(
   hostId: string,
-  target: StructuredSessionOpenTarget
+  target: StructuredSessionOpenTarget,
+  workspaceName?: string | null
 ): string {
-  const paneKey = chatPaneKey(target.sessionId)
-  return `/h/${encodeURIComponent(hostId)}/session/${encodeURIComponent(target.worktreeId)}?paneKey=${encodeURIComponent(paneKey)}`
+  const params = new URLSearchParams({
+    paneKey: chatPaneKey(target.sessionId),
+    ...(workspaceName ? { name: workspaceName } : {})
+  })
+  return `/h/${encodeURIComponent(hostId)}/session/${encodeURIComponent(target.worktreeId)}?${params.toString()}`
 }

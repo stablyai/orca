@@ -1,14 +1,14 @@
 import { randomUUID } from 'node:crypto'
 import { mkdir, readdir, stat } from 'node:fs/promises'
 import { isAbsolute, join } from 'node:path'
-import { DEFAULT_REPO_BADGE_COLOR } from '../../../shared/repository/appearance/repo-badge-color'
+import { DEFAULT_REPO_BADGE_COLOR } from '#shared/repository/appearance/repo-badge-color'
 import {
   LOCAL_EXECUTION_HOST_ID,
   parseExecutionHostId,
   type ExecutionHostId
-} from '../../../shared/execution-host/execution-host'
-import type { Repo } from '../../../shared/repository/repo-types'
-import { isFolderRepo } from '../../../shared/repository/repo-kind'
+} from '#shared/execution-host/execution-host'
+import type { Repo } from '#shared/repository/repo-types'
+import { getRepoKind, isFolderRepo } from '#shared/repository/repo-kind'
 import { awaitWindowsHostGitEnvironmentReady } from '../../git/command-runner/host-routing/windows-host-git-environment'
 import { getRepoName } from '../../git/repositories/repository-name'
 import { invalidateAuthorizedRootsCache } from '../../workspaces/authorized-roots/registered-worktree-roots-cache'
@@ -21,9 +21,9 @@ import { refuseWindowsDriveProject } from './windows-drive-folder-exemption'
 import {
   WslHostWindowsDriveRefusalError,
   type WslHostWindowsDriveRefusal
-} from '../../../shared/remote-runtime/wsl-hosts/wsl-host-windows-drive-refusal'
-import type { RepoCreateFailure } from '../../../shared/repository/creation/repo-create-failure-copy'
-import { errorMessage } from '../../../shared/errors/error-message'
+} from '#shared/remote-runtime/wsl-hosts/wsl-host-windows-drive-refusal'
+import type { RepoCreateFailure } from '#shared/repository/creation/repo-create-failure-copy'
+import { errorMessage } from '#shared/errors/error-message'
 import { getDefaultCreateProjectParent } from './default-create-project-parent'
 import { admitProjectFolder } from '../../wsl/host-lifecycle/wsl-offline-project-admission'
 import { withoutWin32Namespace } from '../../filesystem/win32-namespaced-project-path'
@@ -74,11 +74,13 @@ export class RuntimeRepositoryRegistrationController {
     if (gitInfo && !gitInfo.isRepo) {
       const { describeWslUncAccessDenied } =
         await import('../../wsl/filesystem/wsl-unc-access-denied')
-      throw new Error(
-        gitInfo.ownershipError ??
-          (await describeWslUncAccessDenied(path, store.getSettings())) ??
-          `Not a valid git repository: ${path}`
-      )
+      const { gitRepoAccessDenied } =
+        await import('../../git/repositories/discovery/git-repo-access-denied')
+      const refusal =
+        gitInfo.ownershipError ?? (await describeWslUncAccessDenied(path, store.getSettings()))
+      throw refusal
+        ? new Error(refusal)
+        : ((await gitRepoAccessDenied(path)) ?? new Error(`Not a valid git repository: ${path}`))
     }
     // Store Git's resolved toplevel; symlink aliases/subfolders hide the main checkout as external.
     const repoPath = gitInfo?.rootPath ?? path
@@ -175,7 +177,7 @@ export class RuntimeRepositoryRegistrationController {
   > {
     const store = this.requireStore()
     const { repoCreateFailure } =
-      await import('../../../shared/repository/creation/repo-create-failure-copy')
+      await import('#shared/repository/creation/repo-create-failure-copy')
     const trimmedName = name.trim()
     let trimmedParentPath = await withoutStrayTrailingSpace(
       withoutWin32Namespace(parentPath.trimStart())
@@ -207,11 +209,12 @@ export class RuntimeRepositoryRegistrationController {
     const targetPath = join(trimmedParentPath, trimmedName)
     let targetPathKeys = await getSavedProjectPathKeys(targetPath)
     // Qualify by host: identical SSH paths name another machine's directory.
-    const findLocalAtTarget = (): Repo | undefined =>
+    const findLocalAtTarget = (kind?: 'git' | 'folder'): Repo | undefined =>
       store
         .getRepos()
         .find(
           (repo) =>
+            (!kind || getRepoKind(repo) === kind) &&
             runtimeRepoIsRegistrationCandidate(repo) &&
             targetPathKeys.includes(getClonePathComparisonKey(repo.path))
         )
@@ -276,6 +279,11 @@ export class RuntimeRepositoryRegistrationController {
       kind: repoKind,
       executionHostId: LOCAL_EXECUTION_HOST_ID
     })
+    // Another add of the same project can finish during detection.
+    const lateWinner = findLocalAtTarget(repoKind)
+    if (lateWinner) {
+      return { repo: lateWinner }
+    }
     const repo: Repo = {
       id: randomUUID(),
       path: repoPath,

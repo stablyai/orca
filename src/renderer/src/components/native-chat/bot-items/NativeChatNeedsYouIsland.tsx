@@ -111,10 +111,10 @@ export function NativeChatNeedsYouIsland({
       className={cn(NATIVE_CHAT_FLOATING_BUTTON_CLASS, 'min-w-0 max-w-96 gap-2 px-3 text-xs')}
     >
       <span aria-hidden className="size-2 shrink-0 rounded-full bg-agent-question" />
-      <span className="shrink-0 font-medium text-agent-question-text dark:text-agent-question">
+      <span className="truncate font-medium text-agent-question-text dark:text-agent-question">
         {tag}
       </span>
-      <span className="min-w-0 truncate">{question}</span>
+      <span className="min-w-0 flex-1 truncate">{question}</span>
       <ArrowUpRight aria-hidden className="size-3.5 shrink-0" />
     </button>
   )

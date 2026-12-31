@@ -1,16 +1,16 @@
 import type { ServerLayoutFrameTranslator } from './server-layout-frame-ids'
-import type { WorkspaceLayoutRecordsFrame } from '../../../../../shared/workspace-layout/published-layout/workspace-layout-stream-frames'
+import type { WorkspaceLayoutRecordsFrame } from '#shared/workspace-layout/published-layout/workspace-layout-stream-frames'
 
 // A server pane bound to a terminal the desktop has no handle for waits as starting, but only for a while:
 // session.tabs lists a slept or exited terminal without a handle too, and such a pane must not wait forever.
 
 /** How long a bound pane waits for its handle before it is drawn unbound, as it was before the wait. */
-export const SERVER_HANDLE_WAIT_MS = 5_000
+const SERVER_HANDLE_WAIT_MS = 5_000
 
 /** Whether a bound pane without a handle still waits for one; false once that wait ran out. */
-export type AwaitsServerHandle = (hostTabId: string, leafId: string) => boolean
+type AwaitsServerHandle = (hostTabId: string, leafId: string) => boolean
 
-export type ServerHandleWaits = {
+type ServerHandleWaits = {
   /** Tracks one draw of a workspace: ask `awaitsHandle` per waiting pane, then call `end`. */
   begin: (key: string) => { awaitsHandle: AwaitsServerHandle; end: () => void }
   forget: (key: string) => void

@@ -3,9 +3,9 @@
 import { useEffect, useState } from 'react'
 import { ActivityIndicator, View } from 'react-native'
 import { ArrowUpRight } from 'lucide-react-native'
-import { botSlackApps } from '../../../../src/shared/bot-types'
-import { slackSetupProblemCode } from '../../../../src/shared/bots/connectors/slack-setup-problem-details'
-import { slackTeamState } from '../../../../src/shared/connector-bot-slack-contract'
+import { botSlackApps } from '#shared/bot-types'
+import { slackSetupProblemCode } from '#shared/bots/connectors/slack-setup-problem-details'
+import { slackTeamState } from '#shared/connector-bot-slack-contract'
 import { LIST_ROW_PADDING, ListRow } from '../../components/list/ListGroup'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { SettingsNote, SettingsSection } from '../../settings/settings-screen-frame'
@@ -20,7 +20,7 @@ import {
   type SlackAdminPress,
   type SlackAdminStep as AdminStep,
   type SlackOrcaStep as OrcaStep
-} from '../../../../src/shared/bots/slack-orca-setup'
+} from '#shared/bots/slack-orca-setup'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 
 /** Each workspace's name as one of the host's bots there reads it (one read per bot, again once the
@@ -142,38 +142,49 @@ export function SlackOrcaStep(props: {
   const t = useMobileTranslation()
   const { step, botName: name } = props
   const disabled = !props.online || step.busy === true
-  const opened = !step.already && step.link === null
+  const { screen } = step
+  const waiting = screen === 'waiting'
+  const words = {
+    first: t(
+      'bots.slack.orca.first',
+      'Approve Orca in Slack to add {{name}}. You only do this once.',
+      { name }
+    ),
+    already: t(
+      'bots.slack.orca.already',
+      '{{workspace}} already has Orca in Slack. Press Allow there to add {{name}}.',
+      { workspace: step.teamName ?? step.teamId, name }
+    ),
+    declined: t('bots.slack.orca.declined', 'Orca wasn’t approved in Slack.'),
+    unopened: t('bots.slack.orca.unopened', 'Approve Orca in Slack to add {{name}}.', { name }),
+    waiting: t(
+      'bots.slack.orca.waitingDetail',
+      'Finish in Slack. If an admin has to approve Orca, come back here once they do.'
+    )
+  }[screen]
   return (
     <>
-      <SettingsSection
-        first
-        footer={
-          step.already
-            ? t(
-                'bots.slack.orca.already',
-                '{{workspace}} already has Orca in Slack. Press Allow there to add {{name}}.',
-                { workspace: step.teamName ?? step.teamId, name }
-              )
-            : t(
-                'bots.slack.orca.waitingDetail',
-                'Finish in Slack. If an admin has to approve Orca, come back here once they do.'
-              )
-        }
-      >
+      <SettingsSection first footer={words}>
         <ListRow
-          leading={<ArrowUpRight size={18} color={colors.accentBlue} />}
-          accent
-          title={t('bots.slack.orca.continue', 'Continue in Slack')}
-          subtitle={opened ? t('bots.slack.setup.waiting', 'Waiting for Slack…') : undefined}
+          leading={
+            <ArrowUpRight size={18} color={waiting ? colors.textSecondary : colors.accentBlue} />
+          }
+          accent={!waiting}
+          title={
+            screen === 'declined'
+              ? t('bots.slack.setup.retry', 'Try again')
+              : t('bots.slack.orca.continue', 'Continue in Slack')
+          }
+          subtitle={waiting ? t('bots.slack.setup.waiting', 'Waiting for Slack…') : undefined}
           accessory={
-            opened ? <ActivityIndicator size="small" color={colors.textSecondary} /> : undefined
+            waiting ? <ActivityIndicator size="small" color={colors.textSecondary} /> : undefined
           }
           accessibilityRole="link"
           disabled={disabled}
           onPress={props.onContinue}
         />
       </SettingsSection>
-      {step.already && step.teamName ? null : (
+      {screen === 'already' && step.teamName ? null : (
         <SlackConnectOnly botName={name} disabled={disabled} onPress={props.onOnly} />
       )}
     </>

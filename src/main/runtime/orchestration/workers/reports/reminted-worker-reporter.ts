@@ -1,6 +1,6 @@
 import type { OrchestrationCompatibilityEvidence } from '#shared/orchestration/orchestration-compatibility-evidence'
 import { isStructuredWorkerHandle } from '#shared/orchestration/workers/structured-worker-handle'
-import type { OrcaRuntimeService } from '../../../orca-runtime'
+import type { TerminalRecordsPart } from '../../../terminal/records/terminal-records-part'
 import {
   sessionCallerOf,
   type OrchestrationEntryCaller
@@ -10,12 +10,16 @@ import { structuredWorkerProcessIncarnation } from '../../terminal-authority/str
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import { isEquivalentPaneKey } from '../../db/pane-key-match'
 
-type RemintRuntime = Pick<
-  OrcaRuntimeService,
-  | 'getTerminalPaneKey'
-  | 'getTerminalProcessIncarnation'
-  | 'resolveTerminalHandleByProcessIncarnation'
->
+type RemintRuntime = {
+  parts: {
+    records: Pick<
+      TerminalRecordsPart,
+      | 'getTerminalPaneKey'
+      | 'getTerminalProcessIncarnation'
+      | 'resolveTerminalHandleByProcessIncarnation'
+    >
+  }
+}
 
 export type RemintedWorkerReporter = {
   dispatchId: string
@@ -172,7 +176,7 @@ export function resolveRemintedWorkerReporter(
   }
 ): RemintedWorkerReporter | null {
   const { from, evidence } = args
-  if (!from.startsWith('term_') || runtime.getTerminalPaneKey(from)) {
+  if (!from.startsWith('term_') || runtime.parts.records.getTerminalPaneKey(from)) {
     return null
   }
   // Missing or mismatched env is not a consistent caller context, so nothing is recovered.
@@ -187,15 +191,15 @@ export function resolveRemintedWorkerReporter(
   ) {
     return null
   }
-  const handle = runtime.resolveTerminalHandleByProcessIncarnation(
+  const handle = runtime.parts.records.resolveTerminalHandleByProcessIncarnation(
     recorded.processIncarnation,
     recorded.hostScope
   )
   if (!handle || handle === from) {
     return null
   }
-  const paneKey = runtime.getTerminalPaneKey(handle)
-  const processIncarnation = runtime.getTerminalProcessIncarnation(handle)
+  const paneKey = runtime.parts.records.getTerminalPaneKey(handle)
+  const processIncarnation = runtime.parts.records.getTerminalProcessIncarnation(handle)
   if (!paneKey || !processIncarnation) {
     return null
   }
@@ -228,8 +232,8 @@ function isRecordedStaleWorkerHandle(
 ): boolean {
   if (
     !from.startsWith('term_') ||
-    runtime.getTerminalPaneKey(from) ||
-    runtime.getTerminalProcessIncarnation(from)
+    runtime.parts.records.getTerminalPaneKey(from) ||
+    runtime.parts.records.getTerminalProcessIncarnation(from)
   ) {
     return false
   }
@@ -279,7 +283,9 @@ export function resolveWorkerReporterIdentity(
   // Why: attested hook identity survives graph remount; caller params never supply lifecycle authority.
   const attested = args.authority?.terminalHandle === from ? args.authority : undefined
   const declaredPaneKey =
-    attested?.paneKey ?? structuredSession?.paneKey ?? runtime.getTerminalPaneKey(from)
+    attested?.paneKey ??
+    structuredSession?.paneKey ??
+    runtime.parts.records.getTerminalPaneKey(from)
   const remint = () =>
     args.sessionCaller || attested || declaredPaneKey
       ? null
@@ -309,7 +315,7 @@ export function resolveWorkerReporterIdentity(
         ? structuredWorkerProcessIncarnation(structuredSession.orcaSessionId)
         : reminted
           ? remintedAgain(reminted)
-          : runtime.getTerminalProcessIncarnation(from)),
+          : runtime.parts.records.getTerminalProcessIncarnation(from)),
     recovered: reminted,
     unrecoveredStaleWorker: () =>
       !reminted &&

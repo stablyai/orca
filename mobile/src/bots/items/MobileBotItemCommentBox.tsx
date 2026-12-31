@@ -5,31 +5,23 @@
 // The chat's field and mic: the session's dictation lands here while the box is its target. Photos
 // attach with the chat's + and thumbnails, each named [Image #N] in the words. Idle and unfocused it is
 // chat's pill; in use, chat's card.
-import {
-  useCallback,
-  useContext,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-  type RefObject
-} from 'react'
+import { useCallback, useContext, useMemo, useRef, useState, type RefObject } from 'react'
 import { Pressable, Text, View, type HostInstance, type TextInputInstance } from 'react-native'
 import Animated from 'react-native-reanimated'
 import { WifiOff, X } from 'lucide-react-native'
-import type { ExecutionHostId } from '../../../../src/shared/execution-host/execution-host'
-import type { BotItem, BotItemCommentSkill } from '../../../../src/shared/bots/items/bot-items'
-import type { BotItemWaitingLine } from '../../../../src/shared/bots/items/bot-item-question-answers'
-import type { BotItemReplyMarkState } from '../../../../src/shared/bots/items/bot-item-reply-target'
-import { folderWorkspaceKey } from '../../../../src/shared/workspace/identity/workspace-scope'
-import { SkillRefLimitError } from '../../../../src/shared/agent-session/requests/structured-agent-session-send-mutation'
-import { sentBotItemCommentSkills } from '../../../../src/shared/bots/items/bot-item-comment-skills'
-import type { BotItemHeldAnswersLimit } from '../../../../src/shared/bots/items/bot-item-held-answers'
-import { MAX_SKILL_REFS } from '../../../../src/shared/rpc-contract/structured-agent-session/structured-agent-session-message-params'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import type { BotItem, BotItemCommentSkill } from '#shared/bots/items/bot-items'
+import type { BotItemWaitingLine } from '#shared/bots/items/bot-item-question-answers'
+import type { BotItemReplyMarkState } from '#shared/bots/items/bot-item-reply-target'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
+import { SkillRefLimitError } from '#shared/agent-session/requests/structured-agent-session-send-mutation'
+import { sentBotItemCommentSkills } from '#shared/bots/items/bot-item-comment-skills'
+import type { BotItemHeldAnswersLimit } from '#shared/bots/items/bot-item-held-answers'
+import { MAX_SKILL_REFS } from '#shared/rpc-contract/structured-agent-session/structured-agent-session-message-params'
 import {
   SKILL_DISCOVER_COMPACT_CAPABILITY,
   SKILL_DISCOVER_WORKSPACE_CAPABILITY
-} from '../../../../src/shared/skills/capabilities/skill-install-capability'
+} from '#shared/skills/capabilities/skill-install-capability'
 import { MobileNativeChatComposerSuggestions } from '../../session/native-chat/composer/menus/MobileNativeChatComposerMenu'
 import { useMobileNativeChatComposerMenu } from '../../session/native-chat/composer/menus/use-mobile-native-chat-composer-menu'
 import { useMobileNativeChatMentionBots } from '../../session/native-chat/composer/menus/use-mobile-native-chat-mention-bots'
@@ -65,15 +57,15 @@ import { BotItemCommentMicContext } from './bot-item-comment-mic'
 import { mobileBotItemCommentBoxStylesSheet as stylesSheet } from './MobileBotItemCommentBox.styles'
 import { MobileBotItemReplyQuote } from './MobileBotItemReplyQuote'
 import { useBotDraftImages } from '../core/use-bot-draft-images'
+import { botItemAskCardKey } from './bot-item-ask-card-drafts'
 import {
-  botItemCommentDraftKey,
+  botItemCommentEditor,
   botItemCommentDrafts as drafts,
-  writeBotItemCommentDraft,
-  shownBotItemCommentDrafts as shownDrafts
+  useBotItemCommentDraft
 } from './bot-item-comment-drafts'
 import { botItemHeldAnswersLimitNotice } from './bot-item-held-answers-notice'
 import { useMobileNativeChatHiddenCharacters } from '../../session/native-chat/composer/hidden-characters/use-mobile-native-chat-hidden-characters'
-import { hiddenCharacterRemovalNotice } from '../../../../src/shared/text/prompt-hidden-characters'
+import { hiddenCharacterRemovalNotice } from '#shared/text/prompt-hidden-characters'
 
 // Skills picked into each item's draft, by the file the comment's mail names.
 const pickedSkills = new Map<string, readonly BotItemCommentSkill[]>()
@@ -81,7 +73,7 @@ const NO_SKILLS: readonly BotItemCommentSkill[] = []
 const NO_FILES: readonly never[] = []
 
 /** The agent's question the item waits on, and who asked it. */
-export type BotItemWaitingQuestion = BotItemWaitingLine & { asker: string }
+type BotItemWaitingQuestion = BotItemWaitingLine & { asker: string }
 
 export function MobileBotItemCommentBox({
   hidden: boxHidden,
@@ -134,25 +126,20 @@ export function MobileBotItemCommentBox({
   const inputStyles = useThemedStyles(inputStylesSheet)
   const t = useMobileTranslation()
   const mic = useContext(BotItemCommentMicContext)
-  const key = botItemCommentDraftKey(hostId, item.uid)
-  const [text, setTextState] = useState(() => drafts.get(key) ?? '')
+  const key = botItemAskCardKey(hostKey, bot.id, item.uid)
+  const text = useBotItemCommentDraft(key)
+  const editor = useMemo(() => botItemCommentEditor(key), [key])
   const quote = question && !replyMark.hidden ? question : null
-  const [error, setError] = useState<string | null>(null)
+  const [refusal, setRefusal] = useState<{ text: string; message: string } | null>(null)
+  const error = refusal?.text === text ? refusal.message : null
   const cancelRef = useRef<HostInstance>(null)
   const setText = useCallback(
     (next: string) => {
-      setTextState(next)
-      setError(null)
-      writeBotItemCommentDraft(key, next)
+      setRefusal(null)
+      editor.write(next)
     },
-    [key]
+    [editor]
   )
-  useEffect(() => {
-    shownDrafts.set(key, setText)
-    // Text returned to the draft between the first render and this registration shows too.
-    setTextState(drafts.get(key) ?? '')
-    return () => void shownDrafts.delete(key)
-  }, [key, setText])
   // A late transcript lands in this item's draft even after the box closed.
   const insertDictation = useCallback(
     (insert: (draft: string) => string) => setText(insert(drafts.get(key) ?? '')),
@@ -184,6 +171,8 @@ export function MobileBotItemCommentBox({
     selfBotId: bot.id
   })
   const hidden = useMobileNativeChatHiddenCharacters(key, text)
+  const scope = `bot-item-comment:${key}`
+  const { focused, fieldFocusProps } = useMobileComposerFocus(scope)
   const menu = useMobileNativeChatComposerMenu({
     value: text,
     onChangeText: setText,
@@ -194,6 +183,7 @@ export function MobileBotItemCommentBox({
     mentionBots,
     filePaths: catalog.nativeChatFilePaths,
     onNeedFiles: catalog.loadNativeChatFiles,
+    focused,
     skillDiscovery: catalog.nativeChatSkills,
     onNeedSkills: catalog.loadNativeChatSkills,
     // A scanned skill names no file chat would send; the comment's mail names the one it was found at.
@@ -210,19 +200,18 @@ export function MobileBotItemCommentBox({
     },
     focusField: () => input.current?.focus()
   })
-  const scope = `bot-item-comment:${item.uid}`
-  const { focused, fieldFocusProps } = useMobileComposerFocus(scope)
   const dictation = useMobileNativeChatComposerDictation({
     draftScopeKey: scope,
     value: text,
     insertDictation,
+    captureAway: editor.capture,
     placeCaret: menu.placeCaret
   })
   const photos = useBotDraftImages({
     client,
     draftKey: item.uid,
     sessionId: attachTo,
-    editText: (change) => (shownDrafts.get(key) ?? setText)(change(drafts.get(key) ?? '')),
+    editText: (change) => setText(change(drafts.get(key) ?? '')),
     showToast
   })
   const micActive = mic?.micActive ?? false
@@ -235,6 +224,7 @@ export function MobileBotItemCommentBox({
     online && (text.trim().length > 0 || photos.images.length > 0) && !photos.uploading && !micLive
   const send = () => {
     if (canSend) {
+      const refuse = (message: string) => setRefusal({ text, message })
       let skills: BotItemCommentSkill[]
       try {
         skills = sentBotItemCommentSkills(text, pickedSkills.get(key) ?? NO_SKILLS, bot.agent)
@@ -243,7 +233,7 @@ export function MobileBotItemCommentBox({
           throw error
         }
         // The phone chat's words for the same refusal.
-        setError(
+        refuse(
           t(
             'bots.items.skillLimit',
             'Message not sent. Keep at most {{limit}} selected skill files and try again.',
@@ -260,7 +250,7 @@ export function MobileBotItemCommentBox({
       )
       // Refused, the comment stays in the box, saying why.
       if (limit) {
-        return setError(botItemHeldAnswersLimitNotice(t, limit))
+        return refuse(botItemHeldAnswersLimitNotice(t, limit))
       }
       triggerSelection()
       pickedSkills.delete(key)

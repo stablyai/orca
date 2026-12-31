@@ -2,12 +2,12 @@ import { app, BrowserWindow, systemPreferences } from 'electron'
 import {
   KEYBOARD_LAYOUT_CHANGED_CHANNEL,
   type KeyboardLayoutChangeEvent
-} from '../../../shared/keybindings/keyboard-layout-events'
+} from '#shared/keybindings/keyboard-layout-events'
 import {
   invalidateMacKeyboardLayoutSnapshot,
   setMacKeyboardLayoutSnapshotCaching,
   waitForMacKeyboardLayoutSnapshotIdle
-} from './macos-keyboard-layout-snapshot'
+} from '../../keyboard/macos-keyboard-layout-snapshot'
 import { readMacKeyboardType } from './macos-keyboard-type'
 
 const INPUT_SOURCE_CHANGED_NOTIFICATION =

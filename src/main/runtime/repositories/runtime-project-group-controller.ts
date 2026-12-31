@@ -1,11 +1,16 @@
 import type { RuntimeStore } from '../construction/runtime-store-contract'
-import { THREAD_HOME_REQUEST } from '../../../shared/folder-workspaces/thread-home'
+import {
+  THREAD_HOME_REQUEST,
+  UNNAMED_THREAD_HOME
+} from '../../../shared/folder-workspaces/thread-home'
 import { createThreadWorkspace, isThreadHomeAllocation } from './thread-home'
 import type {
   RuntimeProjectGroupDependencies,
   FolderWorkspaceUpdates
 } from './runtime-project-group-contract'
 export type { RuntimeProjectGroupDependencies } from './runtime-project-group-contract'
+import { getProjectGroupSubtreeIds } from '../../../shared/project/groups/project-groups'
+import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
 import { projectGroupHookOwner } from '../../../shared/workspace-setup/hooks/workspace-hook-owner'
 import { getEffectiveSetupRunPolicy } from '../../workspace-hooks/effective-hook-config'
 import { getSetupConfig } from '../../../shared/workspace-setup/hooks/orca-hook-setup-config'
@@ -29,6 +34,7 @@ import {
   getFolderWorkspacePathStatus,
   getFolderWorkspacePathStatusForPath
 } from '../../project-groups/folder-workspace-path-status'
+import { offlineWslFolderRefusal } from '../../wsl/host-lifecycle/wsl-offline-project-admission'
 import { FolderWorkspaceCreateRefusedError } from '../../project-groups/folder-workspace-create-refusal'
 import {
   runtimeVisibleFolderWorkspace,
@@ -126,7 +132,19 @@ export class RuntimeProjectGroupController {
     return updated
   }
 
+  /** Refuses while a live worker still belongs to one of the folders that go with the group. */
+  assertGroupHasNoLiveChildWorker(groupId: string): void {
+    const deleted = getProjectGroupSubtreeIds(this.listGroups(), groupId)
+    const ids = this.listFolderWorkspaces()
+      .filter((folder) => deleted.has(folder.projectGroupId))
+      .map((folder) => folderWorkspaceKey(folder.id))
+    if (ids.length > 0) {
+      this.deps.assertNoLiveChildWorker(ids)
+    }
+  }
+
   async deleteGroup(groupId: string): Promise<{ deleted: boolean }> {
+    this.assertGroupHasNoLiveChildWorker(groupId)
     const store = this.deps.getStore()
     if (!store) {
       throw new Error('runtime_unavailable')
@@ -186,7 +204,7 @@ export class RuntimeProjectGroupController {
       return createThreadWorkspace(store, (thread) =>
         this.createInGroup(store, {
           ...thread,
-          name: 'New thread',
+          name: UNNAMED_THREAD_HOME,
           pendingFirstAgentMessageRename: true,
           agentLaunchMode: 'structured',
           setupDecision: 'skip',
@@ -214,10 +232,15 @@ export class RuntimeProjectGroupController {
       // An explicit folder on a WSL host must not be a Windows drive; refused before any store write.
       await refuseWslHostWindowsDrivePath(folderPath)
     }
+    const connectionId = input.connectionId ?? group.connectionId ?? null
+    const offlineRefusal = connectionId ? null : offlineWslFolderRefusal(folderPath)
+    if (offlineRefusal) {
+      throw new FolderWorkspaceCreateRefusedError(offlineRefusal)
+    }
     const status = await getFolderWorkspacePathStatusForPath({
       folderPath,
       projectGroupId: group.id,
-      connectionId: input.connectionId ?? group.connectionId ?? null,
+      connectionId,
       projectGroups,
       repos: store.getRepos()
     })

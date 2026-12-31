@@ -12,8 +12,13 @@ import type {
 } from '../parcel-watcher-process-subscription'
 import type { WatcherProcessSubscribeOptions } from '../parcel-watcher-process-protocol'
 
+declare const __ORCA_BUN_AOT__: boolean | undefined
+
 // Kept local so the unpacked watcher child does not share `@parcel/watcher` via node-worker-zodfree.
 async function loadInProcessParcelWatcher(): Promise<typeof ParcelWatcher> {
+  if (typeof __ORCA_BUN_AOT__ === 'boolean' && __ORCA_BUN_AOT__) {
+    throw new Error('@parcel/watcher in-process fallback is unavailable in Bun AOT builds')
+  }
   const loaded = await import('@parcel/watcher')
   const watcher = typeof loaded.subscribe === 'function' ? loaded : loaded.default
   if (!watcher || typeof watcher.subscribe !== 'function') {

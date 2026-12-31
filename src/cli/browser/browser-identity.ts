@@ -1,13 +1,12 @@
 import type {
   BrowserIdentityModeStatus,
   BrowserUserAgentMode
-} from '../../shared/browser/identity/browser-user-agent-mode'
-import { BROWSER_IDENTITY_RUNTIME_CAPABILITY } from '../../shared/browser/runtime/browser-runtime-capabilities'
+} from '#shared/browser/identity/browser-user-agent-mode'
+import { BROWSER_IDENTITY_RUNTIME_CAPABILITY } from '#shared/browser/runtime/browser-runtime-capabilities'
 import {
   DESKTOP_BROWSER_BRIDGE_NOT_FORWARDED_CODE,
   DESKTOP_BROWSER_BRIDGE_RUNTIME_CAPABILITY
-} from '../../shared/browser/client-hosting/desktop-browser-bridge-protocol'
-import type { RuntimeStatus } from '../../shared/remote-runtime/session-graph/runtime-session-contracts'
+} from '#shared/browser/client-hosting/desktop-browser-bridge-protocol'
 import type { CommandHandler, HandlerContext } from '../dispatch/dispatch'
 import { getRequiredStringFlag } from '../arguments/flags'
 import { printBrowserResult } from './browser-result-output'
@@ -15,7 +14,7 @@ import { withClientHostedPagesNote } from './browser-format'
 import { RuntimeClientError } from '../runtime/connection/types'
 
 async function assertBrowserIdentitySupported({ client }: HandlerContext): Promise<void> {
-  const status = await client.call<RuntimeStatus>('status.get')
+  const status = await client.call('status.get')
   const capabilities = status.result.capabilities ?? []
   if (capabilities.includes(BROWSER_IDENTITY_RUNTIME_CAPABILITY)) {
     return

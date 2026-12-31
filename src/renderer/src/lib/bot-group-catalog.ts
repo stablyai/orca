@@ -73,28 +73,40 @@ export async function openBotGroup(group: BotGroup, threadId?: string): Promise<
   return opened ? roomId : null
 }
 
-/** A new thread in the group, opened in its own room tab beside the others. */
-export async function startBotGroupThread(group: BotGroup): Promise<void> {
+/** A new thread in the group, opened in its own room tab beside the others. `beforeOpen` runs once
+ *  the thread is there; its own navigation goes through `navigate`, so it does not cancel the open.
+ *  `opens` is asked before the host and after that: false leaves the user where they are. */
+export async function startBotGroupThread(
+  group: BotGroup,
+  beforeOpen?: (
+    group: BotGroup,
+    threadId: string,
+    navigate: (action: () => void) => void
+  ) => Promise<void>,
+  opens: () => boolean = () => true
+): Promise<void> {
   // Watched from before the host is asked: a person who moves on meanwhile keeps their place.
-  const intent = watchChatOpenIntent()
+  // One who already has may be opening another chat, whose watch a new one would end.
+  const intent = opens() ? watchChatOpenIntent() : null
   const picks = watchTabPicks()
   try {
     const workspace = folderWorkspaceKey(group.folderWorkspaceId)
     const environmentId = runtimeTargetEnvironmentId(botTarget(group))
     const openTab =
       environmentId !== null && serverLayoutApplyRoute(environmentId, workspace) === null
-    const { group: saved, threadId } = await callBotGroupRpc<{ group: BotGroup; threadId: string }>(
+    const { group: saved, threadId } = await callBotGroupRpc(
       group,
       'bots.groups.newThread',
       openTab ? { groupId: group.id } : { groupId: group.id, openTab: false }
     )
+    await beforeOpen?.(saved, threadId, intent?.navigate ?? ((action) => action()))
     await refreshBotHostGroups(group.hostId)
     const label = botGroupRoomLabel(saved, threadId)
-    const current = () => !intent.moved()
+    const current = () => intent !== null && opens() && !intent.moved()
     await openRoom(saved, threadId, label, { current, picked: true, picks })
   } finally {
     picks.stop()
-    intent.stop()
+    intent?.stop()
   }
 }
 
@@ -145,8 +157,8 @@ async function openRoom(
   const picks = request.picks ?? watchTabPicks()
   // Read before the first await: the routed open's mark lasts only for its synchronous part.
   const fromOwnerRouting = isFromOwnerRouting()
-  // A caller with its own `current` already watches for a newer navigation.
-  const intent = current ? null : watchChatOpenIntent()
+  // On return, `current` checks only the remembered tab, so we still need to watch navigation.
+  const intent = picked && current ? null : watchChatOpenIntent()
   const superseded = () =>
     current?.() === false || intent?.moved() === true || signal?.aborted === true
   try {

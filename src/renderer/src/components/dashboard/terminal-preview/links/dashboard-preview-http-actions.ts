@@ -1,11 +1,11 @@
 import { toast } from 'sonner'
 import { intentPresentation } from '@/lib/browser/workspace/workspace-browser-tab-presentation'
-import { parseAppSshPtyId } from '../../../../../../shared/remote-runtime/ssh/ssh-pty-id'
-import { parseRoutableExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import { parseAppSshPtyId } from '#shared/remote-runtime/ssh/ssh-pty-id'
+import { parseRoutableExecutionHostId } from '#shared/execution-host/execution-host'
 import {
   parseRemoteRuntimePtyId,
   isRemoteRuntimePtyId
-} from '../../../../../../shared/remote-runtime/remote-runtime-pty-id'
+} from '#shared/remote-runtime/remote-runtime-pty-id'
 import { useAppStore } from '@/store/index'
 import { resolveOwner } from '@/lib/workspace/ownership/resolve-owner'
 import { resolveWorktreeOperationRoute } from '@/lib/workspace/ownership/worktree-operation-route'
@@ -21,7 +21,7 @@ import type {
   HttpLinkDestination,
   HttpLinkActionDestinations
 } from '@/lib/browser/navigation/http-link-destinations'
-import type { DashboardCard } from '../../../../../../shared/agent-status/presentation/dashboard-snapshot'
+import type { DashboardCard } from '#shared/agent-status/presentation/dashboard-snapshot'
 import type { HttpLinkSourceOwner } from '@/lib/browser/navigation/http-link-routing'
 
 export type DashboardPreviewLinkSource = Pick<

@@ -6,8 +6,8 @@ import {
   getFolderWorkspacePathStatusDescription,
   getFolderWorkspacePathStatusTitle
 } from '@/lib/workspace/paths/folder-workspace-path-status'
-import { isConfirmedStaleFolderPathStatus } from '../../../../../../shared/folder-workspaces/folder-workspace-path-status'
-import type { ProjectGroup } from '../../../../../../shared/project/groups/project-group-types'
+import { isConfirmedStaleFolderPathStatus } from '#shared/folder-workspaces/folder-workspace-path-status'
+import type { ProjectGroup } from '#shared/project/groups/project-group-types'
 import { recomputeOn } from '@/lib/recompute-on'
 import { useTranslate } from '@/i18n/use-translate'
 

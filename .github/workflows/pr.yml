@@ -23,6 +23,7 @@ env:
     !/*/
     /.github/actions/
     /config/
+    !/config/reliability-gates.jsonc
     /mobile/pnpm-lock.yaml
     /native/
     /resources/build/icon.ico
@@ -286,6 +287,7 @@ jobs:
         with:
           native-runtime: node
           node-version: '24'
+          restore-xterm-build: 'true'
 
       - &root_mobile_install
         uses: ./.github/actions/install-node-dependencies
@@ -293,6 +295,7 @@ jobs:
         with:
           native-runtime: node
           node-version: '24'
+          restore-xterm-build: 'true'
           cache-dependency-path: |
             pnpm-lock.yaml
             mobile/pnpm-lock.yaml
@@ -397,6 +400,10 @@ jobs:
       - name: Enforce dead design-system classes
         if: needs.code_paths.outputs.static_analysis == 'true'
         run: node node_modules/oxlint/bin/oxlint --config config/oxlint-dead-classes.json src/renderer
+
+      - name: Enforce that imports are used or allowed
+        if: needs.code_paths.outputs.static_analysis == 'true'
+        run: node node_modules/oxlint/bin/oxlint --config config/oxlint-side-effect-imports.json src
 
       - name: Check Node runtime pin
         if: needs.code_paths.outputs.static_analysis == 'true'
@@ -659,6 +666,7 @@ jobs:
         with:
           native-runtime: node
           node-version: '24'
+          restore-xterm-build: 'true'
 
       - *find_preflight_bun
       - *setup_preflight_bun
@@ -794,6 +802,7 @@ jobs:
         with:
           native-runtime: node
           node-version: '24'
+          restore-xterm-build: 'true'
 
       - wait: [full-source, install-fish]
 
@@ -853,6 +862,7 @@ jobs:
       # Why no native-runtime: the page builder is plain Node; nothing in this job loads node-pty.
       - uses: ./.github/actions/install-node-dependencies
         with:
+          restore-xterm-build: 'true'
           native-runtime: none
           defer-workspace-build: 'true'
           cache-dependency-path: |
@@ -860,6 +870,7 @@ jobs:
             mobile/pnpm-lock.yaml
 
       # Playwright is ready before the workspace packages build.
+      # The retry action cannot stop a slow root apt and dies with EPERM, so `timeout` ends it first.
       - name: Install WebKit
         id: webkit-install
         background: true
@@ -867,7 +878,11 @@ jobs:
         with:
           timeout_minutes: 5
           max_attempts: 3
-          command: bash .github/scripts/prepare-ubuntu-apt.sh && pnpm exec playwright install --with-deps webkit
+          command: >-
+            timeout 4m bash -c "bash .github/scripts/prepare-ubuntu-apt.sh ${{ runner.environment == 'github-hosted' && '--prefer-hosted-mirror' || '' }} &&
+            pnpm exec playwright install --with-deps webkit" ||
+            { sudo killall -9 apt-get apt dpkg || true; sudo dpkg --configure -a || true; exit 1; }
+          on_retry_command: bash .github/scripts/prepare-ubuntu-apt.sh
 
       - name: Build internal packages
         id: workspace-packages
@@ -1021,6 +1036,7 @@ jobs:
 
       - uses: ./.github/actions/install-node-dependencies
         with:
+          restore-xterm-build: 'true'
           native-runtime: electron
           cache-dependency-path: |
             pnpm-lock.yaml
@@ -1259,6 +1275,7 @@ jobs:
       - uses: ./.github/actions/install-node-dependencies
         id: deps
         with:
+          restore-xterm-build: 'true'
           defer-workspace-build: 'true'
 
       - &windows_packages
@@ -1347,6 +1364,7 @@ jobs:
       - uses: ./.github/actions/install-node-dependencies
         id: deps
         with:
+          restore-xterm-build: 'true'
           defer-workspace-build: 'true'
           cache-dependency-path: |
             pnpm-lock.yaml

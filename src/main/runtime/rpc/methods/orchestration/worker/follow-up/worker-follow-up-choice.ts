@@ -74,7 +74,7 @@ export async function chooseWorkerFollowUpPlacement(
   const structured = !!found && isStructuredWorkerHandle(found.terminal_handle)
   const chat = chatAssigneeSessionId(found?.terminal_handle)
   if ((structured || chat) && !getStructuredAgentSessionHost()) {
-    await runtime.ensureStructuredAgentSessionHost()
+    await runtime.parts.chatHost.ensureStructuredAgentSessionHost()
   }
   assertWorkerFollowUpUnclaimed(db, latest.id)
   // A tab that appears during lookup may belong to the user; only a previously open tab can be reused.
@@ -279,7 +279,7 @@ export async function userTabHoldingSession(
       row.agentType === session.agent &&
       !row.structuredHost &&
       agentProviderSessionsEqual(session.agent, row.providerSession, session.providerSession)
-        ? runtime.getTerminalHandleForPaneKey(row.paneKey)
+        ? runtime.parts.records.getTerminalHandleForPaneKey(row.paneKey)
         : null
     if (handle && (await runtime.parts.agents.isTerminalRunningAgent(handle))) {
       return handle

@@ -141,8 +141,10 @@ export function currentLinuxBootStartedAtMs(): number | null {
 }
 
 /** A record changed after this boot began cannot be this machine's from an earlier boot. */
-export function profileStateAccessWrittenThisBoot(path: string): boolean {
-  const bootStartedAtMs = currentLinuxBootStartedAtMs()
+export function profileStateAccessWrittenThisBoot(
+  path: string,
+  bootStartedAtMs = currentLinuxBootStartedAtMs()
+): boolean {
   try {
     return bootStartedAtMs !== null && statSync(path).mtimeMs > bootStartedAtMs
   } catch {

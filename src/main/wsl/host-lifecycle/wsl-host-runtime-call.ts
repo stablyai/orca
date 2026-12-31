@@ -12,7 +12,7 @@ import {
 import {
   WslDistroConfirmedStoppedError,
   WslDistroNotRunningError
-} from '../orcad/wsl-orcad-connection-errors'
+} from '../orcad/connection/wsl-orcad-connection-errors'
 import type { WslHostConnector, WslHostServiceDependencies } from './wsl-host-connector-contract'
 import { wslHostSwitchedOffRefusal } from './wsl-host-add-admission'
 import {
@@ -24,8 +24,9 @@ import {
   takeWslHostSwitchOffStateRead,
   wslHostFirstConnectRefused
 } from './wsl-host-switch-off-gate'
-import type { WslOrcadConnection } from '../orcad/wsl-orcad-connection-types'
+import type { WslOrcadConnection } from '../orcad/connection/wsl-orcad-connection-types'
 import {
+  idleStopEndedTerminals,
   isWslHostIdleStopped,
   pendingWslHostWake,
   wakeWslHostAfterIdleStop
@@ -187,6 +188,12 @@ async function refuseFirstConnect(
     : wslHostRuntimeCallGuard(wslHostConnectByHandMessage(distro), 'unavailable')
 }
 
+function idleStopRefusal(environmentId: string): Error {
+  return wslHostRuntimeCallGuard(RUNTIME_IDLE_STOPPED_MESSAGE, 'idle', {
+    terminalsGone: idleStopEndedTerminals(environmentId)
+  })
+}
+
 /** Orca stopped this host idle (#46567): only a user's call wakes it, booting the distro if needed. */
 async function wakeIdleStoppedHost(
   record: WslHostDeploymentRecord,
@@ -196,9 +203,12 @@ async function wakeIdleStoppedHost(
   if (!port.wake) {
     const pending = port.background ? null : pendingWslHostWake(environmentId)
     if (!pending) {
-      throw wslHostRuntimeCallGuard(RUNTIME_IDLE_STOPPED_MESSAGE, 'idle')
+      throw idleStopRefusal(environmentId)
     }
-    return pending
+    // The wake's own caller hears why it failed; one that only joined waits for the next wake.
+    return pending.catch((error: unknown) => {
+      throw isWslHostIdleStopped(environmentId) ? idleStopRefusal(environmentId) : error
+    })
   }
   assertWslHostRunAllowed(port.deps, port.removing, environmentId)
   await admitConnectToPendingHost(port.deps.userDataPath(), record, false)

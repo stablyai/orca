@@ -1,6 +1,6 @@
 import { useEffect, useState, type JSX } from 'react'
-import type { MacosUpgradeSupport } from '../../../../shared/updater/requirements/macos-upgrade-support'
-import type { UnsupportedSystemUpdate } from '../../../../shared/updater/update-status-types'
+import type { MacosUpgradeSupport } from '#shared/updater/requirements/macos-upgrade-support'
+import type { UnsupportedSystemUpdate } from '#shared/updater/update-status-types'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 import { MacosUpdateRequirementDialog } from './MacosUpdateRequirementDialog'
 import { appStoreActions } from '@/store/actions'

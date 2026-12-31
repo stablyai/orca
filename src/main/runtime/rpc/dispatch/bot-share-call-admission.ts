@@ -15,6 +15,8 @@ export type BotShareRefusal =
   | 'session_not_found'
   | 'method_not_found'
   | 'path_not_found'
+  /** Theirs to see, and an Admin's to do: answered with the Admins' names. */
+  | 'member_refused'
 
 export async function refuseBotShareCall(
   runtime: OrcaRuntimeService,
@@ -35,13 +37,13 @@ export async function refuseBotShareCall(
         return 'session_not_found'
       }
       // The chat records live in the chat host, which opens lazily.
-      await runtime.ensureStructuredAgentSessionHost().catch(() => undefined)
+      await runtime.parts.chatHost.ensureStructuredAgentSessionHost().catch(() => undefined)
       return botShareReachesSession(runtime, scope, sessionId) ? null : 'session_not_found'
     }
     case 'attachment': {
       const path = access.path(params)
       // The attachment store is set up with the chat host, which opens lazily: open it first.
-      await runtime.ensureStructuredAgentSessionHost().catch(() => undefined)
+      await runtime.parts.chatHost.ensureStructuredAgentSessionHost().catch(() => undefined)
       const claimed = path
         ? ((await getAgentSessionAttachmentStore()?.claimingSessions(path)) ?? [])
         : []

@@ -1,8 +1,10 @@
+import { resumeSyntheticTitleSpinnerTimer } from '../startup/main-window/synthetic-title-runtime'
 import { EventEmitter } from 'node:events'
 import type { BackendRuntimeCoreIpcHostParams } from '#shared/backend/backend-runtime-contract'
 import type { BackendWindowGraphLifecycleEvent } from '#shared/backend/backend-window-graph-ipc-channels'
 import {
   BackendWindowVisibilityStateSchema,
+  type BackendStatusBarVisibilitySnapshot,
   type BackendWindowTableRow
 } from '#shared/backend/backend-window-host-contract'
 import {
@@ -16,6 +18,7 @@ import type {
   RendererReply,
   RendererRequest
 } from '../runtime/construction/runtime-desktop-surface'
+import type { StarNagWindows } from '../star-nag/service'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import type { PtyRendererDelivery } from '../runtime/terminal/pty/pty-host-bindings'
 import { requestRendererReply } from '../window/renderer-relays/renderer-reply-request'
@@ -71,13 +74,13 @@ function createWindowDirectory(
   const markCrashed = (e: WindowEntry): void => {
     e.row = e.row.crashed ? e.row : { ...e.row, crashed: true }
     e.notifications.onRendererProcessGone()
-    coreIpcHost.cleanupSender(e.row.rendererId)
+    coreIpcHost.windowSenders.cleanup(e.row.rendererId)
   }
   const closeEntry = (e: WindowEntry): void => {
     if (!e.destroyed) {
       e.destroyed = true
       e.notifications.close()
-      coreIpcHost.cleanupSender(e.row.rendererId)
+      coreIpcHost.windowSenders.cleanup(e.row.rendererId)
       e.emitter.emit('closed')
       e.emitter.removeAllListeners()
       byKey.delete(e.row.windowKey)
@@ -91,9 +94,26 @@ function createWindowDirectory(
       existing.row.windowId === row.windowId &&
       existing.row.rendererId === row.rendererId
     ) {
-      const wasCrashed = existing.row.crashed
+      const previous = existing.row
       existing.row = row
-      if (!wasCrashed && row.crashed) {
+      if (row.windowKey === MAIN_WINDOW_KEY) {
+        const wasVisible = previous.visible && !previous.minimized
+        const visible = row.visible && !row.minimized
+        if (visible && !wasVisible) {
+          existing.emitter.emit(previous.minimized ? 'restore' : 'show')
+        } else if (wasVisible && !visible) {
+          existing.emitter.emit(row.minimized ? 'minimize' : 'hide')
+        } else if (
+          visible &&
+          row.focused &&
+          (!previous.focused || previous.focusRank !== row.focusRank)
+        ) {
+          existing.emitter.emit('focus')
+        } else if (visible && previous.focused && !row.focused) {
+          existing.emitter.emit('blur')
+        }
+      }
+      if (!previous.crashed && row.crashed) {
         markCrashed(existing)
       } else if (row.loading && !row.crashed) {
         markReload(row.windowId)
@@ -114,13 +134,13 @@ function createWindowDirectory(
     const win: RuntimeNotifierWindow = {
       get webContents() {
         return state.destroyed || state.row.crashed
-          ? coreIpcHost.getExistingOrEphemeralSender(state.row.rendererId)
-          : coreIpcHost.getSender(state.row.rendererId)
+          ? coreIpcHost.windowSenders.getExistingOrEphemeral(state.row.rendererId)
+          : coreIpcHost.windowSenders.get(state.row.rendererId)
       },
       isDestroyed: () => state.destroyed,
       isFocused: () => !state.destroyed && state.row.focused,
-      isVisible: () => !state.destroyed && anyVisible,
-      isMinimized: () => false,
+      isVisible: () => !state.destroyed && (state.row.visible ?? anyVisible),
+      isMinimized: () => !state.destroyed && (state.row.minimized ?? false),
       on: (ev, fn) => emitter.on(ev, fn),
       removeListener: (ev, fn) => emitter.removeListener(ev, fn)
     }
@@ -226,6 +246,8 @@ export function installBackendWindowRelays(deps: {
   readonly coreIpcHost: BackendCoreIpcHost
   readonly callHost: (params: BackendRuntimeCoreIpcHostParams) => Promise<unknown>
   readonly notifyHost: (params: BackendRuntimeCoreIpcHostParams) => Promise<void>
+  readonly applyStatusBarVisibility?: (next: BackendStatusBarVisibilitySnapshot) => void
+  readonly syncLimitsWindows?: (main: RuntimeNotifierWindow | null, hasWindows: boolean) => void
   readonly setWindowSurface: (surface: BackendDesktopWindowSurface | null) => void
 }) {
   const { runtime, coreIpcHost, callHost, notifyHost, setWindowSurface } = deps
@@ -281,7 +303,12 @@ export function installBackendWindowRelays(deps: {
       } else {
         clearProcessRuntimeNotifier(runtime)
       }
+      deps.syncLimitsWindows?.(dir.byKey.get(MAIN_WINDOW_KEY)?.window ?? null, dir.byKey.size > 0)
       syncSleepingMail()
+      if (!awaitingRestore) {
+        reminder.sync()
+      }
+      resumeSyntheticTitleSpinnerTimer()
     }
   }
 
@@ -314,7 +341,14 @@ export function installBackendWindowRelays(deps: {
     }
   }
 
+  const reminder = createStarNagWindows(dir, windowsPort)
+
   setWindowSurface({
+    isWindowVisible(key) {
+      const entry = dir.live(dir.byKey.get(key))
+      const win = entry && !entry.row.crashed && entry.window
+      return !!win && win.isVisible() && !win.isMinimized()
+    },
     hasWindow: (id) => dir.live(dir.byId.get(id)) !== null,
     hasLiveRenderer: (id) => liveRow(id) !== null,
     windowIdOfKey: (key) => {
@@ -353,8 +387,10 @@ export function installBackendWindowRelays(deps: {
 
   setWorkspaceOwnerWindowResolver((worktreeId, ptyId) => {
     const windowKey =
-      (ptyId ? runtime.windowOwnership.groups.ownerOfPty(ptyId) : undefined) ??
-      runtime.windowOwnership.ownerOf(runtime.parts.catalog.resolveWorkspaceIdentity(worktreeId))
+      (ptyId ? runtime.parts.window.windowOwnership.groups.ownerOfPty(ptyId) : undefined) ??
+      runtime.parts.window.windowOwnership.ownerOf(
+        runtime.parts.catalog.resolveWorkspaceIdentity(worktreeId)
+      )
     const window = dir.live(dir.byKey.get(windowKey))?.window
     return window ? { windowKey, window } : null
   })
@@ -367,12 +403,17 @@ export function installBackendWindowRelays(deps: {
     if (parsed.data.reconnected && !restoreFinished) {
       awaitingRestore = true
     }
+    if (parsed.data.statusBarVisible) {
+      deps.applyStatusBarVisibility?.(parsed.data.statusBarVisible)
+    }
     dir.applyVisibility(parsed.data.windows, parsed.data.visible)
     syncNotifier()
   }
   registrar.on('window:visibility', onVisibility)
 
   return {
+    starNagWindows: reminder.windows,
+    afterFirstWindow: reminder.afterFirstWindow,
     ensureRow: dir.ensureRow,
     onWindowLifecycle: dir.onLifecycle,
     onRestoreFinished(): void {
@@ -393,7 +434,63 @@ export function installBackendWindowRelays(deps: {
         clearProcessRuntimeNotifier(runtime)
         loggedFailures.clear()
         dir.dispose()
+        deps.syncLimitsWindows?.(null, false)
       }
+    }
+  }
+}
+
+function createStarNagWindows(
+  dir: ReturnType<typeof createWindowDirectory>,
+  windowsPort: RuntimeNotifierWindowsPort
+) {
+  let startReminder: (() => void) | undefined
+  let refreshRecorder: (() => void) | undefined
+  const primary = () => {
+    const entry = dir.byKey.get(MAIN_WINDOW_KEY)
+    return entry && !entry.row.crashed ? entry : undefined
+  }
+  const recorder = () =>
+    primary() ? undefined : dir.liveEntries().find((e) => e.row.kind !== 'main')
+  const starNagWindows: StarNagWindows = {
+    primaryId: () => primary()?.row.rendererId,
+    show: (mode) => {
+      const target = primary()
+      return !!target && dir.sendToWindow(target.window, 'star-nag:show', { mode })
+    },
+    hide: () => windowsPort.sendToAllFull('star-nag:hide'),
+    recorderId: () => recorder()?.row.rendererId,
+    watchRecorder: (stop) => {
+      let current = recorder()
+      refreshRecorder = () => {
+        const next = recorder()
+        if (current !== next) {
+          current?.notifications.send('star-nag:recorderChanged', false)
+          current = next
+          next?.notifications.send('star-nag:recorderChanged', true)
+        }
+        if (!next && ![...dir.byKey.values()].some((entry) => entry.row.kind !== 'main')) {
+          stop()
+        }
+      }
+      return () => {
+        refreshRecorder = undefined
+        current?.notifications.send('star-nag:recorderChanged', false)
+      }
+    }
+  }
+
+  return {
+    windows: starNagWindows,
+    afterFirstWindow(start: () => void) {
+      startReminder = start
+    },
+    sync() {
+      if (dir.byKey.size > 0 && startReminder) {
+        startReminder()
+        startReminder = undefined
+      }
+      refreshRecorder?.()
     }
   }
 }

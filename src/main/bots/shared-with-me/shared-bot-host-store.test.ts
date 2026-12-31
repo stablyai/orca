@@ -23,7 +23,7 @@ describe('the shared agents file a newer Orca wrote', () => {
 
   it('persists the latest renewals together without restoring removed shares', async () => {
     const dir = fileIn({ v: 1, shares: [] })
-    const store = new SharedBotHostStore(dir)
+    const store = new SharedBotHostStore(dir, undefined, 'preserve')
     await store.load()
     let serialized = 0
     const shares = ['share-1', 'share-2', 'share-3'].map((shareId) => ({
@@ -167,7 +167,8 @@ describe('the shared agents file a newer Orca wrote', () => {
     applySharedBotMine(
       { store, held: { applyMine: () => {}, settle: (held) => [...held] }, closeLink: () => {} },
       [listed],
-      0
+      0,
+      'bea'
     )
     store.put(newSharedBotHostEntry(listed))
     await store.flushed()
