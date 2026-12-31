@@ -351,7 +351,7 @@ export function AutomationManager(props: {
   // Opened on one automation, only its All runs shows here.
   const listBar: AutomationHeaderBar = onLeave
     ? automationRootedListBar(runsTab, runFilters.automationName, onLeave, t)
-    : { trailing: <AutomationNewButton disabled={disabled || !catalog.loaded} onPress={create} /> }
+    : { create: <AutomationNewButton disabled={disabled || !catalog.loaded} onPress={create} /> }
   const [pulling, pull] = useAskedRefresh(() =>
     runsTab ? history.reload() : catalog.refresh(true)
   )
