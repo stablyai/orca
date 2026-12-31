@@ -16,6 +16,7 @@ import { ThreadRowControls } from './ThreadRowControls'
 import { ThreadRowFrame } from './ThreadRowFrame'
 import { ThreadRowLines } from './ThreadRowLines'
 import { ThreadHoverCard } from './ThreadHoverCard'
+import type { ThreadWslMark } from './ThreadWslMarks'
 import { ThreadRowMarks } from './ThreadRowMarks'
 import { ThreadMarkState } from './ThreadRowState'
 import { ThreadMarkSwap } from './ThreadMarkSwap'
@@ -61,7 +62,7 @@ export function UnifiedThreadRow({
   actions,
   selected,
   revealed,
-  offline = false,
+  wslMark = null,
   view
 }: {
   thread: SidebarThread
@@ -71,8 +72,7 @@ export function UnifiedThreadRow({
   actions: UnifiedThreadActions
   selected: boolean
   revealed: boolean
-  /** The ended WSL bridge left it offline, and no heading above says so. */
-  offline?: boolean
+  wslMark?: ThreadWslMark | null
   view: UnifiedSidebarView
 }): React.JSX.Element {
   const [contextOpen, setContextOpen] = useState(false)
@@ -158,7 +158,7 @@ export function UnifiedThreadRow({
               'text-foreground/85 can-hover:group-hover/compact-agent-row:text-foreground group-has-[:focus-visible]/compact-agent-row:text-foreground group-data-[state=open]/thread-hover:text-foreground'
           )}
           {...threadRowPlaces({ ...facts, thread: shown, namesProject, view })}
-          marks={<ThreadRowMarks thread={shown} offline={offline} view={view} />}
+          marks={<ThreadRowMarks thread={shown} wslMark={wslMark} view={view} />}
           corner={
             <span className="flex h-5 min-w-0 items-center">
               {hasMenu && !closing ? (
@@ -197,11 +197,7 @@ export function UnifiedThreadRow({
             doneDisabled={closing ? 'closing' : busy ? 'running' : undefined}
             snooze={snoozeMenuState(thread, snoozed, snoozable)}
             onOpenChange={setContextOpen}
-            openThreadItems={
-              thread.saved
-                ? undefined
-                : (close) => <OpenThreadMenuItems thread={thread} onClose={close} />
-            }
+            openThreadItems={thread.saved ? undefined : <OpenThreadMenuItems thread={thread} />}
           >
             {row}
           </UnifiedThreadMenu>

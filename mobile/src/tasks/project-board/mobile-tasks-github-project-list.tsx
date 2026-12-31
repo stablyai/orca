@@ -4,6 +4,7 @@ import type { ConnectionPresentationModel } from '../screen-state/use-mobile-tas
 import type { ProjectBoard } from './use-project-board'
 import type { ProjectBoardSheetModel } from './project-board-sheet-model'
 import { View, Text, Pressable, FlatList } from 'react-native'
+import { RefreshControl } from '../../components/list/RefreshControl'
 import { spacing, type MobileColorScheme, pressedStyle } from '../../theme/mobile-theme'
 import { ChevronDown, Inbox } from 'lucide-react-native'
 import { TaskProviderLogo } from '../../components/icons/TaskProviderLogo'
@@ -19,6 +20,7 @@ import { projectRowStatusLabel } from '../item-detail/mobile-tasks-item-mapping'
 import { useTaskAge } from '../item-detail/use-task-age'
 import { getRepoBadgeColor } from '../repositories/mobile-tasks-repository-presentation'
 import type { GitHubProjectField, GitHubProjectRow } from '../mobile-tasks-view-state-types'
+import { dragDismissesKeyboard } from '../../platform/keyboard/drag-dismisses-keyboard'
 
 function isProjectFieldEmpty(row: GitHubProjectRow, field: GitHubProjectField): boolean {
   const contentValue = projectContentField(row.content, field.dataType)
@@ -68,10 +70,13 @@ export function renderMobileTasksGitHubProjectList(
     githubProjectError,
     githubProjectListEntries,
     githubProjectLoading,
+    githubProjectRefreshing,
     githubProjectRepoSlugReady,
     githubProjectTable,
     hasSearch,
     insets,
+    pullBoard,
+    pullingBoard,
     refreshGitHubProject,
     setCollapsedGitHubProjectGroups,
     setShowGitHubProjectPicker,
@@ -80,7 +85,9 @@ export function renderMobileTasksGitHubProjectList(
   } = model
   // Shared grouping words the empty bucket in English; name it here, as the desktop header does.
   const groupFieldName = githubProjectTable?.selectedView.groupByFields?.[0]?.name ?? ''
-  return githubProjectLoading ? (
+  // A refresh runs over the table it refreshes.
+  const keepsTable = githubProjectRefreshing && githubProjectTable !== null
+  return githubProjectLoading && !keepsTable ? (
     <MobileStateView
       loading
       title={t('tasks.githubProjectList.loading', 'Loading project…')}
@@ -88,8 +95,9 @@ export function renderMobileTasksGitHubProjectList(
     />
   ) : !activeGitHubProject ? (
     <View style={[styles.centered, { paddingBottom: bottomBarHeight }]}>
-      <Text style={styles.emptyText}>
-        {t('tasks.githubProjectList.chooseProject', 'Choose a GitHub project')}
+      <Text style={githubProjectError ? styles.detailError : styles.emptyText}>
+        {githubProjectError ||
+          t('tasks.githubProjectList.chooseProject', 'Choose a GitHub project')}
       </Text>
       <Pressable
         style={({ pressed }) => [
@@ -98,6 +106,7 @@ export function renderMobileTasksGitHubProjectList(
           pressed && pressedStyle
         ]}
         disabled={!taskUiReady}
+        accessibilityRole="button"
         onPress={() => {
           if (!taskUiReady) {
             return
@@ -116,7 +125,7 @@ export function renderMobileTasksGitHubProjectList(
       onRetry={() => void refreshGitHubProject()}
       bottomInset={bottomBarHeight}
     />
-  ) : githubProjectTable && !githubProjectRepoSlugReady ? (
+  ) : githubProjectTable && !githubProjectRepoSlugReady && !keepsTable ? (
     <MobileStateView
       loading
       title={t('tasks.githubProjectList.loading', 'Loading project…')}
@@ -144,12 +153,14 @@ export function renderMobileTasksGitHubProjectList(
         styles.list,
         { paddingBottom: spacing.lg + Math.max(insets.bottom, bottomBarHeight) }
       ]}
-      refreshing={githubProjectLoading}
-      onRefresh={refreshGitHubProject}
+      refreshControl={<RefreshControl refreshing={pullingBoard} onRefresh={pullBoard} />}
+      {...dragDismissesKeyboard()}
       renderItem={({ item: entry }) => {
         if (entry.type === 'group') {
           return (
             <Pressable
+              accessibilityRole="button"
+              aria-expanded={!entry.collapsed}
               style={({ pressed }) => [styles.projectGroupHeader, pressed && pressedStyle]}
               onPress={() =>
                 setCollapsedGitHubProjectGroups((current) => {
@@ -207,6 +218,7 @@ function ProjectRow({
   const repo = findProjectRowRepo(row)
   return (
     <Pressable
+      accessibilityRole="button"
       style={({ pressed }) => [styles.taskRow, pressed && styles.taskRowPressed]}
       onPress={() => {
         onOpen(row)

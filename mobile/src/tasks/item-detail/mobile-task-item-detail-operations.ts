@@ -1,8 +1,6 @@
 import { bindDeferredRpcOperation, defineRpcOperation } from '../../transport/rpc/rpc-operation'
 import { rpcResultVariant } from '../../transport/rpc/rpc-operation-result-reader'
 import {
-  githubAssignableUsersSchema,
-  githubRepoLabelsSchema,
   githubWorkItemDetailSchema,
   gitlabWorkItemDetailSchema,
   linearIssueCommentsSchema,
@@ -50,26 +48,6 @@ export const linearIssueCommentsRead = bindDeferredRpcOperation(
     acceptance: 'success-result-or-skip',
     barrier: 'after-caller-barrier',
     read: rpcResultVariant('linear-issue-comments', linearIssueCommentsSchema)
-  })
-)
-
-export const githubRepoLabelListRead = bindDeferredRpcOperation(
-  defineRpcOperation({
-    name: 'github.repo-labels',
-    method: 'github.listLabels',
-    acceptance: 'require-result-or-throw-message',
-    barrier: 'after-caller-barrier',
-    read: rpcResultVariant('github-labels', githubRepoLabelsSchema)
-  })
-)
-
-export const githubAssignableUserListRead = bindDeferredRpcOperation(
-  defineRpcOperation({
-    name: 'github.assignable-users',
-    method: 'github.listAssignableUsers',
-    acceptance: 'require-result-or-throw-message',
-    barrier: 'after-caller-barrier',
-    read: rpcResultVariant('github-assignable-users', githubAssignableUsersSchema)
   })
 )
 

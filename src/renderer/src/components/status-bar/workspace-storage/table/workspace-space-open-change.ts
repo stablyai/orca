@@ -2,10 +2,10 @@ import { toast } from 'sonner'
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
-} from '../../../../../../shared/execution-host/execution-host'
-import type { GitStatusEntry } from '../../../../../../shared/git/status/git-status-types'
-import type { WorkspaceSpaceWorktree } from '../../../../../../shared/workspace-disk-space/workspace-space-types'
-import type { WorkspaceSpaceChange } from '../../../../../../shared/workspace-disk-space/workspace-space-change'
+} from '#shared/execution-host/execution-host'
+import type { GitStatusEntry } from '#shared/git/status/git-status-types'
+import type { WorkspaceSpaceWorktree } from '#shared/workspace-disk-space/workspace-space-types'
+import type { WorkspaceSpaceChange } from '#shared/workspace-disk-space/workspace-space-change'
 import { useAppStore } from '@/store/index'
 import { getWorktreeOnHostFromState } from '@/store/workspaces/selection/worktree-on-host-selector'
 import { repoMatchesHostIdentity } from '@/store/repos/repo-host-identity'

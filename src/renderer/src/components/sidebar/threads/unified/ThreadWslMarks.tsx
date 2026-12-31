@@ -2,21 +2,35 @@ import { selectRepoWslHostEnvironmentId } from '@/components/sidebar/worktree-li
 import { RepoScanUnavailableIndicator } from '@/components/sidebar/worktree-list/rows/RepoScanUnavailableIndicator'
 import { WorktreeCardWslBridgeOfflineBadge } from '@/components/sidebar/workspace-card/identity/WorktreeCardWslBridgeOfflineBadge'
 import { useAppStoreEntry, useAppStoreKey } from '@/store/use-app-store-keys'
+import { getRepoExecutionHostId } from '#shared/execution-host/execution-host'
 import type { Repo } from '#shared/repository/repo-types'
 import type { Worktree } from '#shared/worktree/types'
 import { rowControlGuards } from './RowHoverControls'
 
-/** An offline workspace's mark and menu, on a row that lets clicks through everywhere else. */
-export function ThreadOfflineMark({
+/** What a row says of its WSL project where no heading above does. */
+export type ThreadWslMark = 'offline' | 'stopped'
+
+/** The offline or stopped mark, on a row that lets clicks through everywhere else. */
+export function ThreadRowWslMark({
+  mark,
   worktree,
   repo
 }: {
+  mark: ThreadWslMark
   worktree: Worktree
   repo: Repo | null | undefined
 }): React.JSX.Element {
   return (
     <span className="pointer-events-auto relative flex shrink-0 items-center" {...rowControlGuards}>
-      <WorktreeCardWslBridgeOfflineBadge repo={repo} worktree={worktree} markInHeader={false} />
+      {mark === 'offline' ? (
+        <WorktreeCardWslBridgeOfflineBadge repo={repo} worktree={worktree} markInHeader={false} />
+      ) : repo ? (
+        <RepoScanUnavailableIndicator
+          repo={repo}
+          headerHostId={getRepoExecutionHostId(repo)}
+          wslOnly
+        />
+      ) : null}
     </span>
   )
 }

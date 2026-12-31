@@ -1,4 +1,5 @@
 import { AGENT_SESSION_ATTACHMENTS_DIR_NAME } from '../../agent-session/agent-session-attachments'
+import { isModuleAliasReference } from '../input/composer/module-alias-reference'
 
 /** POSIX, drive-letter or UNC: a path that names a file on whichever host it is read on. */
 export function isAbsoluteChatPath(path: string): boolean {
@@ -71,11 +72,10 @@ export function chatPromptTextWithoutAttachments(
       continue
     }
     const path = part.path.replace(/^@+/, '')
-    // A quoted import like '@/lib' is a module alias.
+    // Any quoted import like '@/app' is a module alias.
     const alias =
-      previous &&
-      /['"`]/.test(previous) &&
-      part.text.startsWith('@/') &&
+      ((previous && /['"`]/.test(previous) && part.text.startsWith('@/')) ||
+        isModuleAliasReference(part.text)) &&
       !isChatAttachmentStorePath(path)
     if (alias || (!isAbsoluteChatPath(path) && !/^(?:file:|~\/)/i.test(path))) {
       // Naming CLIs can expand even a bare @README with tools disabled.

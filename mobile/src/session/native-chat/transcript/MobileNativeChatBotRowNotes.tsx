@@ -1,7 +1,7 @@
 import React from 'react'
 import { View } from 'react-native'
 import { ArrowRightLeft } from 'lucide-react-native'
-import { tookOverLabel } from '../../../../../src/shared/native-chat/took-over-notice'
+import { tookOverLabel } from '#shared/native-chat/took-over-notice'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
 import { mobileNativeChatRowId } from './viewport/mobile-native-chat-reading-place'
 import { stylesSheet } from './messages/mobile-native-chat-message-styles'

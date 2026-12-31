@@ -5,6 +5,7 @@ import { isLiveLinkOpenGroup as isLiveEditorOpenGroup } from '../../../../lib/li
 import { createEditorFocusRequest } from '../focus/editor-focus-reveal'
 import { editorBufferIdForFile } from '../buffers/editor-buffer-identity-cache'
 import { dropKeptLateEdits } from '../buffers/editor-buffer-kept'
+import { isSvgFilePath } from '#shared/file-preview/svg-document'
 import { noteUserFilePick } from '@/lib/workspace/activation/workspace-switch-user-act'
 import { notifyEditorFileChosen } from './editor-file-chosen'
 import { isTabShownElsewhere } from './open-in-window-showing-file'
@@ -69,6 +70,15 @@ export function createOpenFileAction(
                 (_workspace, recordId) => recordId === createdId
               )
             }),
+        // Why: a new SVG has nothing to preview; set once here so typing never flips the view.
+        ...(options?.newlyCreated && isSvgFilePath(file.filePath)
+          ? {
+              markdownViewMode: {
+                ...(patch.markdownViewMode ?? s.markdownViewMode),
+                [scratch.editorItemFileId]: 'source'
+              }
+            }
+          : {}),
         pendingMarkdownAnchor: null
       }
     })

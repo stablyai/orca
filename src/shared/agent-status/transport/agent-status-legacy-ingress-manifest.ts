@@ -1,4 +1,4 @@
-export type AgentStatusLegacyIngressDestination = '2B' | '6'
+type AgentStatusLegacyIngressDestination = '2B' | '6'
 
 export type AgentStatusLegacyIngressCaller =
   | 'main-status-update'
@@ -8,7 +8,7 @@ export type AgentStatusLegacyIngressCaller =
   | 'relay-status-cache'
   | 'shared-bounded-status-cache'
 
-export type AgentStatusLegacyIngressManifestEntry = {
+type AgentStatusLegacyIngressManifestEntry = {
   caller: AgentStatusLegacyIngressCaller
   sourcePath: string
   reason: string
@@ -18,10 +18,7 @@ export type AgentStatusLegacyIngressManifestEntry = {
   allowedModes: readonly AgentStatusLegacyIngressModeKind[]
 }
 
-export type AgentStatusLegacyIngressModeKind =
-  | 'current-producer'
-  | 'older-peer'
-  | 'persisted-hydration'
+type AgentStatusLegacyIngressModeKind = 'current-producer' | 'older-peer' | 'persisted-hydration'
 
 function entry(
   value: AgentStatusLegacyIngressManifestEntry
@@ -30,7 +27,7 @@ function entry(
 }
 
 /** Every writable legacy ingress. Entries may only disappear as their destination gate lands. */
-export const AGENT_STATUS_LEGACY_INGRESS_MANIFEST = Object.freeze([
+const AGENT_STATUS_LEGACY_INGRESS_MANIFEST = Object.freeze([
   entry({
     caller: 'main-status-update',
     sourcePath: 'src/main/agent-hooks/server/rows/hook-status-rows.ts',

@@ -26,7 +26,7 @@ function rekeyAvdRow(
     .map((device) => (device === row ? rekeyed : device))
 }
 
-export function markSimulatorDeviceState(
+function markSimulatorDeviceState(
   devices: SimulatorDeviceRow[],
   target: string | null | undefined,
   state: string

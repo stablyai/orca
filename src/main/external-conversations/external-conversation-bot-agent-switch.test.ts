@@ -27,6 +27,7 @@ import { DeliveryReceipts } from './external-conversation-delivery-receipts'
 import type { ExternalConversationHost } from './external-conversation-host'
 import type { ExternalConversationLinkStore } from './external-conversation-link-index'
 import { ExternalConversationSeam } from './external-conversation-seam'
+import { quietSeamDeps } from './external-conversation-seam-deps.test-fixture'
 import type { ConversationKey } from './external-conversation-types'
 
 const FOLDER_ID = 'bot-home-alpha'
@@ -161,15 +162,14 @@ async function createHarness(
   let chat: ConversationChat | null = null
   const makeSeam = () => {
     const onLinked = vi.fn()
-    const instance = new ExternalConversationSeam({
-      store,
-      receipts: new DeliveryReceipts(() => db),
-      onWorkspaceRemoved: () => () => {},
-      readHookRow: () => null,
-      onAgentPaneChange: () => () => {},
-      onLinked,
-      chatHost: () => chat
-    })
+    const instance = new ExternalConversationSeam(
+      quietSeamDeps({
+        store,
+        receipts: new DeliveryReceipts(() => db),
+        onLinked,
+        chatHost: () => chat
+      })
+    )
     return { seam: instance, onLinked }
   }
   let active = makeSeam()

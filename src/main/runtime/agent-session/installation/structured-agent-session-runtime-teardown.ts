@@ -1,4 +1,4 @@
-import type { AgentSessionResumeTrigger } from '../../../../shared/agent-session/lifecycle/resume/agent-session-resume-marker'
+import type { AgentSessionResumeTrigger } from '#shared/agent-session/lifecycle/resume/agent-session-resume-marker'
 import type { StructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-host'
 import type { StructuredAgentSessionLogger } from '../../../native-chat/agent-session-wire/host/structured-agent-session-logger'
 import type { JournalSqlDatabase } from '../../../native-chat/agent-session-journal/database/journal-sql-database'
@@ -90,13 +90,16 @@ export async function tearDownRuntime(
 }
 
 export function createPendingWritesDrainer(
-  adapters: readonly { drainPendingWrites?: () => Promise<void> }[],
+  adapters:
+    | readonly { drainPendingWrites?: () => Promise<void> }[]
+    | (() => readonly { drainPendingWrites?: () => Promise<void> }[]),
   store: { queueTail: () => Promise<unknown>; drain: () => Promise<void> },
   logger?: StructuredAgentSessionLogger
 ): () => Promise<void> {
   const drainAdapters = async (): Promise<void> => {
+    const currentAdapters = typeof adapters === 'function' ? adapters() : adapters
     const results = await Promise.allSettled(
-      adapters.map((adapter) => Promise.resolve().then(() => adapter.drainPendingWrites?.()))
+      currentAdapters.map((adapter) => Promise.resolve().then(() => adapter.drainPendingWrites?.()))
     )
     for (const result of results) {
       if (result.status === 'rejected') {

@@ -21,7 +21,7 @@ import {
   runBoundedNativeDescribeNode,
   syncDescribeProbeBudgetAfterLeaseRelease
 } from './cdp-describe-probe-budget'
-import { errorMessage } from '../../../../shared/errors/error-message'
+import { errorMessage } from '#shared/errors/error-message'
 
 type DeviceMetrics = Record<string, unknown> & { touch?: boolean }
 export type DevicePresetResult<T> = { result: T; metrics?: DeviceMetrics; identity: number }
