@@ -169,7 +169,6 @@ export class DaemonPtySessionSpawn {
       historyRecovery.freeze = await this.parts.historyManager.freezeForRecovery(recoverySessionId)
       historyRecovery.unreadableSessionId = null
     }
-    let hasWaitedInVain = false
     const detectColdRestore = async (options?: {
       ignoreCleanEnd?: boolean
       isRunning?: boolean
@@ -187,12 +186,11 @@ export class DaemonPtySessionSpawn {
           wslDistro: recoveryWslDistro
         })
       let detection = await detect()
-      if ('couldNotRead' in detection && !hasWaitedInVain) {
+      if ('couldNotRead' in detection) {
         await reader.waitForLockedFiles(recoverySessionId)
         // A freeze from before the wait would refuse every later save if the folder changed meanwhile.
         await freezeHistory(true)
         detection = await detect()
-        hasWaitedInVain = 'couldNotRead' in detection
       }
       if (detection.status === 'unreadable') {
         historyRecovery.unreadableSessionId = detection.sessionId
