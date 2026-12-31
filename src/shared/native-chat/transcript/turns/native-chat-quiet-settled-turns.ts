@@ -6,15 +6,15 @@ import {
   structuredAgentTurnAnchors,
   type NativeChatTurnJournal
 } from './native-chat-turn-membership'
-import type { NativeChatSettledTurns } from './native-chat-turn-status'
+import type { NativeChatSettledTurn, NativeChatSettledTurns } from './native-chat-turn-status'
 
 /** Settled turns without the outcome of the `quiet` ones. Unrelated row revisions keep the last
- *  turn anchors, and the last answer while the outcomes it reads are the same. */
+ *  turn anchors, and fresh timing maps get a zero-copy view instead of cloning every settled turn. */
 export function createNativeChatQuietSettledTurnsReader() {
   let read: { journal: NativeChatTurnJournal; anchors: ReadonlyMap<string, string> } | null = null
   let shown: {
     from: NativeChatSettledTurns
-    keys: string[]
+    quiet: ReadonlySet<string>
     turns: NativeChatSettledTurns
   } | null = null
   return (
@@ -23,6 +23,7 @@ export function createNativeChatQuietSettledTurnsReader() {
     quiet: readonly string[]
   ): NativeChatSettledTurns => {
     if (quiet.length === 0) {
+      shown = null
       return settledTurns
     }
     const { items, submissions, latestTurn } = journal
@@ -33,24 +34,67 @@ export function createNativeChatQuietSettledTurnsReader() {
         ? read.anchors
         : structuredAgentTurnAnchors(items, submissions, latestTurn)
     read = { journal, anchors }
-    const keys = quiet.flatMap((turn) => {
+    const keys: string[] = []
+    for (const turn of quiet) {
       const anchor = anchors.get(turn)
-      return anchor !== undefined && settledTurns.get(anchor) ? [anchor] : []
-    })
+      if (anchor !== undefined && settledTurns.get(anchor) && !keys.includes(anchor)) {
+        keys.push(anchor)
+      }
+    }
     if (keys.length === 0) {
+      shown = null
       return settledTurns
     }
-    if (
-      shown?.from !== settledTurns ||
-      shown.keys.length !== keys.length ||
-      shown.keys.some((key, index) => key !== keys[index])
-    ) {
-      const turns = new Map(settledTurns)
-      keys.forEach((key) => turns.set(key, null))
-      shown = { from: settledTurns, keys, turns }
+    const prior = shown
+    const quietKeys =
+      prior !== null &&
+      prior.quiet.size === keys.length &&
+      keys.every((key) => prior.quiet.has(key))
+        ? prior.quiet
+        : new Set(keys)
+    if (prior !== null && prior.from === settledTurns && prior.quiet === quietKeys) {
+      return prior.turns
     }
-    return shown.turns
+    const turns = quietSettledTurnsView(settledTurns, quietKeys)
+    shown = { from: settledTurns, quiet: quietKeys, turns }
+    return turns
   }
+}
+
+/** O(1) read-only overlay hiding `quiet` keys as `null` without cloning `base`.
+ *  Every key in `quiet` is already present in `base`. */
+function quietSettledTurnsView(
+  base: NativeChatSettledTurns,
+  quiet: ReadonlySet<string>
+): NativeChatSettledTurns {
+  const entries = function* (): Generator<[string, NativeChatSettledTurn | null], undefined> {
+    for (const [key, value] of base) {
+      yield [key, quiet.has(key) ? null : value]
+    }
+    return undefined
+  }
+  const view: NativeChatSettledTurns = {
+    get size() {
+      return base.size
+    },
+    has: (key) => base.has(key),
+    get: (key) => (quiet.has(key) ? null : base.get(key)),
+    keys: () => base.keys(),
+    *values() {
+      for (const [key, value] of base) {
+        yield quiet.has(key) ? null : value
+      }
+      return undefined
+    },
+    entries,
+    [Symbol.iterator]: entries,
+    forEach(callbackfn, thisArg) {
+      base.forEach((value, key) => {
+        callbackfn.call(thisArg, quiet.has(key) ? null : value, key, view)
+      })
+    }
+  }
+  return view
 }
 
 /** `next` is `last` with only rows replaced that open or name no turn, or name it as before. */

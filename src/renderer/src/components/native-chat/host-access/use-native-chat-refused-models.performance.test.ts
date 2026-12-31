@@ -7,6 +7,7 @@ import { agentSessionFailureWords } from '#shared/agent-session/failures/agent-s
 import type { AgentJournalRenderItem } from '#shared/agent-session/journal/agent-session-journal-types'
 import { noteRevisedInPlace } from '#shared/agent-session/view/revised-in-place-lists'
 import { AGENT_SESSION_UPDATE_CONTINUATION_NOTE } from '#shared/agent-session/lifecycle/stopping/agent-session-restart-continuation'
+import { selectStructuredAgentTurnBars } from '#shared/agent-session/view/structured-agent-session-turn-timing'
 import { createNativeChatQuietSettledTurnsReader } from '#shared/native-chat/transcript/turns/native-chat-quiet-settled-turns'
 import { useNativeChatRefusedModels } from './use-native-chat-refused-models'
 
@@ -163,3 +164,118 @@ it('holds the wait for Claude until the chat says it was asked to continue', () 
   rerender({ journalItems: [...refused, person('mine')] })
   expect(result.current).toBeNull()
 })
+
+it.each([300, 3_000])(
+  'avoids cloning fresh timing maps across %i status revisions while keeping real outcome changes',
+  (updates) => {
+    const completed = (
+      itemId: string,
+      userItemId: string,
+      outcome: 'failure' | 'success',
+      completedAt = 501
+    ) =>
+      row(itemId, {
+        kind: 'turn',
+        turnId: itemId,
+        state: 'completed',
+        userItemId,
+        startedAt: 1,
+        completedAt,
+        outcome
+      })
+    const settledCount = updates / 3
+    const history: AgentJournalRenderItem[] = [
+      person('first'),
+      completed(TURN, 'first', 'failure'),
+      inTurn(refusal('refused')),
+      person('next')
+    ]
+    for (let j = 1; j < settledCount; j++) {
+      history.push(person(`u${j}`), completed(`t${j}`, `u${j}`, 'success'))
+    }
+    const working = (text: string) => row('working', { kind: 'status', text })
+    const readTurns = createNativeChatQuietSettledTurnsReader()
+    const submissions: never[] = []
+    let mapCopies = 0
+    let copiedEntries = 0
+    const countCopies = (
+      turns: ReturnType<typeof selectStructuredAgentTurnBars>['settledTurns']
+    ) => {
+      const iter = turns[Symbol.iterator].bind(turns)
+      const entries = turns.entries.bind(turns)
+      const forEach = turns.forEach.bind(turns)
+      return Object.assign(turns, {
+        [Symbol.iterator]() {
+          mapCopies++
+          copiedEntries += turns.size
+          return iter()
+        },
+        entries() {
+          mapCopies++
+          copiedEntries += turns.size
+          return entries()
+        },
+        forEach(
+          callbackfn: Parameters<typeof turns.forEach>[0],
+          thisArg?: Parameters<typeof turns.forEach>[1]
+        ) {
+          mapCopies++
+          copiedEntries += turns.size
+          return forEach(callbackfn, thisArg)
+        }
+      })
+    }
+
+    let rows = [...history, working('0')]
+    let latest = readTurns(
+      selectStructuredAgentTurnBars(rows, submissions, null).settledTurns,
+      { items: rows, submissions },
+      [TURN]
+    )
+    expect(latest.size).toBe(settledCount)
+    expect(latest.get('first')).toBeNull()
+    expect(latest.has('first')).toBe(true)
+    expect(latest.get('u1')?.verdict).toBe('success')
+
+    for (let i = 1; i <= updates; i++) {
+      const next = [...history, working(String(i))]
+      noteRevisedInPlace(next, rows, [history.length])
+      const { settledTurns } = selectStructuredAgentTurnBars(next, submissions, null)
+      latest = readTurns(countCopies(settledTurns), { items: next, submissions }, [TURN])
+      rows = next
+    }
+    expect({ mapCopies, copiedEntries }).toEqual({ mapCopies: 0, copiedEntries: 0 })
+    expect(latest.get('first')).toBeNull()
+    expect(latest.get('u1')?.verdict).toBe('success')
+    expect(new Map(latest).get('first')).toBeNull()
+    expect(new Map(latest).get('u1')?.verdict).toBe('success')
+
+    // Real outcome changes on other turns stay visible while the quiet turn stays hidden.
+    const changed = [
+      ...history.slice(0, -1),
+      completed(`t${settledCount - 1}`, `u${settledCount - 1}`, 'failure', 5001),
+      person('added'),
+      completed('t-added', 'added', 'success', 3001),
+      working('done')
+    ]
+    const afterChange = readTurns(
+      selectStructuredAgentTurnBars(changed, submissions, null).settledTurns,
+      { items: changed, submissions },
+      [TURN]
+    )
+    expect(afterChange.get('first')).toBeNull()
+    expect(afterChange.get(`u${settledCount - 1}`)).toMatchObject({
+      verdict: 'failure',
+      workedSeconds: 5
+    })
+    expect(afterChange.get('added')).toMatchObject({ verdict: 'success', workedSeconds: 3 })
+
+    // Leaving quiet restores the turn's real settled outcome.
+    const unquiet = readTurns(
+      selectStructuredAgentTurnBars(changed, submissions, null).settledTurns,
+      { items: changed, submissions },
+      []
+    )
+    expect(unquiet.get('first')?.verdict).toBe('failure')
+  }
+)
