@@ -125,6 +125,10 @@ export function classifyMainBuildModule(
   ) {
     return `${UNPACKED_CHUNK_PREFIX}worker-job`
   }
+  // electron-updater (main-lazy-deferred) and page-metadata both use sax; keep parse5 (~165 KB) off boot.
+  if (normalizedId.includes('/node_modules/sax/')) {
+    return 'packed-worker-sax'
+  }
   // The journal reader also imports parse5. Keep it off unrelated workers' startup paths.
   if (sets.pageMetadataParserIds.has(id)) {
     return `${UNPACKED_CHUNK_PREFIX}worker-page-parser`
