@@ -3,6 +3,7 @@ import { takeCurrentTerminalDeliveryCredit } from '@/lib/pane-manager/terminal-o
 import { useAppStore } from '@/store/index'
 import { ptyDataHandlers } from '../shutdown/pty-shutdown-data-suspension'
 import { registerTerminalPaneRecoveryInstance } from '../../render-health/recovery/terminal-pane-recovery'
+import { reattachAfterBackendRestart } from '../../pty-connection/reattach/reattach-after-backend-restart'
 import { ensurePtyDispatcher } from './pty-dispatcher'
 import {
   ackPtyData,
@@ -17,7 +18,7 @@ import {
 
 it('resets credit on every new port and recovers mounted panes only on restart', async () => {
   vi.useFakeTimers()
-  let reset!: () => void
+  let reset!: (restarted?: boolean) => void
   let droppedInput!: (ids: string[]) => void
   const acks: number[] = []
   const report = Promise.withResolvers<{ inFlightTotalChars: number; msSinceLastAck: null }>()
@@ -79,7 +80,9 @@ it('resets credit on every new port and recovers mounted panes only on restart',
         tab('tab-ssh', 'ssh:box@@pty-1'),
         tab('tab-ended', null),
         tab('tab-starting', null),
-        tab('tab-split', 'dead')
+        tab('tab-split', 'dead'),
+        tab('tab-same-shell', 'kept'),
+        tab('tab-other-shell', 'replaced')
       ]
     },
     ptyIdsByTabId: {
@@ -89,7 +92,9 @@ it('resets credit on every new port and recovers mounted panes only on restart',
       'tab-ssh': ['ssh:box@@pty-1'],
       'tab-ended': [],
       'tab-starting': [],
-      'tab-split': ['dead', 'alive']
+      'tab-split': ['dead', 'alive'],
+      'tab-same-shell': ['kept'],
+      'tab-other-shell': ['replaced']
     },
     remountTerminalTabForRecovery: (tabId, request) => {
       remounts.push({
@@ -116,11 +121,38 @@ it('resets credit on every new port and recovers mounted panes only on restart',
   instances[5].setHostReconnectGuard(() => true)
   // First split pane is still connecting; the settled sibling still recovers the split tab.
   instances[6].setHostReconnectGuard(() => true)
+  for (const [tabId, ptyId] of [
+    ['tab-same-shell', 'kept'],
+    ['tab-other-shell', 'replaced']
+  ]) {
+    const instance = registerTerminalPaneRecoveryInstance(
+      tabId,
+      '99999999-9999-4999-8999-999999999999'
+    )
+    const transport = { getPtyId: () => ptyId, isConnected: () => true }
+    const session = {
+      pane: { id: 1, terminal: { cols: 80, rows: 24 } },
+      deps: { tabId, paneTransportsRef: { current: new Map([[1, transport]]) }, isVisibleRef: {} },
+      transport,
+      remotePtyIncarnationId: 'shell-1',
+      reattachDeferral: { begin() {}, finish() {} },
+      hiddenRestore: {},
+      rendererSequence: { seqFor: () => 5 },
+      shouldDeclareHiddenAtSpawn: () => false,
+      registerSideEffectFactConsumerForPty() {},
+      forwardPtyResize() {}
+    }
+    instance.setReattachInPlace(() =>
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the fields the attach reads.
+      reattachAfterBackendRestart(session as never)
+    )
+    instances.push(instance)
+  }
   const probed: string[] = []
   vi.stubGlobal('window', {
     api: {
       pty: {
-        onDeliveryReset(listener: () => void) {
+        onDeliveryReset(listener: (restarted?: boolean) => void) {
           reset = listener
           return () => {}
         },
@@ -143,6 +175,12 @@ it('resets credit on every new port and recovers mounted panes only on restart',
           probed.push(id)
           return id === 'first' || id === 'alive'
         },
+        spawn: async ({ sessionId }: { sessionId: string }) => ({
+          id: sessionId,
+          incarnationId: sessionId === 'kept' ? 'shell-1' : 'shell-2',
+          snapshotSeq: 5
+        }),
+        declarePendingPaneSerializer: async () => null,
         onData: subscribe,
         onReplay: subscribe,
         onExit: subscribe
@@ -175,7 +213,7 @@ it('resets credit on every new port and recovers mounted panes only on restart',
     await Promise.resolve()
     expect(acks).toEqual([100_000, 8_000])
     ackPtyData('first', 8_000)
-    reset()
+    reset(true)
     reconnect()
     await vi.advanceTimersByTimeAsync(0)
     expect(acks).toEqual([100_000, 8_000])
@@ -187,6 +225,11 @@ it('resets credit on every new port and recovers mounted panes only on restart',
         reason: 'spawn-left-pane-unbound'
       },
       { tabId: 'tab-failed', trigger: 'backend-restarted', reason: 'input-undeliverable' },
+      {
+        tabId: 'tab-other-shell',
+        trigger: 'backend-restarted',
+        reason: 'spawn-left-pane-unbound'
+      },
       { tabId: 'tab-split', trigger: 'backend-restarted', reason: 'input-undeliverable' }
     ])
     expect(getProcessedPtyCharTotals()).toEqual({})
