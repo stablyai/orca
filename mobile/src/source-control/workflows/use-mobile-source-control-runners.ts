@@ -25,6 +25,7 @@ import type {
   RecordMobileCommitFailure
 } from '../commits/mobile-commit-failure-recovery'
 import type { SendMobileGitRequest } from '../git/mobile-git-request'
+import { runMobileGitSteps } from '../git/use-mobile-git-requests'
 
 type GitStep = { method: string; params?: Record<string, unknown> }
 
@@ -172,15 +173,10 @@ export function useMobileSourceControlRunners(params: Params) {
 
   const runGitSequence = useCallback(
     async (actionId: string, steps: GitStep[], options?: { clearCommitMessage?: string }) => {
-      return await runGitWorkflow(
-        actionId,
-        async () => {
-          for (const step of steps) {
-            await sendGitRequest(step.method, step.params)
-          }
-        },
-        options
-      )
+      return await runGitWorkflow(actionId, () => runMobileGitSteps(sendGitRequest, steps), {
+        ...options,
+        refreshOnError: true
+      })
     },
     [runGitWorkflow, sendGitRequest]
   )
