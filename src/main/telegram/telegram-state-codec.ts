@@ -28,6 +28,7 @@ const ChoiceSchema = lazyZodSchema(() =>
     chatId: z.number(),
     messageId: z.number(),
     labels: z.array(z.string().min(1).max(75)).min(1).max(10),
+    pending: z.object({ index: z.number().int().nonnegative(), queryId: z.string() }).optional(),
     selected: z.number().int().nonnegative().optional()
   })
 )

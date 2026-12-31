@@ -68,7 +68,15 @@ describe('Local connectors: own DM chats, bot-chat migration, and worker reports
     )
   })
 
-  it('admits only the first authorized Telegram choice in the original chat after restart', async () => {
+  it.each([
+    'normal',
+    'pending save failed',
+    'receipt retained',
+    'same label',
+    'receipt pruned',
+    'poller retry',
+    'send threw'
+  ])('admits only the first authorized Telegram choice after restart: %s', async (caseName) => {
     const bot = scoutBot([{ id: '600', name: 'Sam', source: 'telegram', workspaceId: '10' }])
     const h = createRealSeamHarness(bot, () => {})
     cleanups.push(() => h.close())
@@ -105,7 +113,7 @@ describe('Local connectors: own DM chats, bot-chat migration, and worker reports
     const first = connect()
     await queueLocalReply(h.replyJournal, {
       paneKey: chatPaneKey(sessionId),
-      replyId: 'choice',
+      replyId: `choice-${caseName}`,
       key,
       text: 'Ship it?',
       turnId: 1,
@@ -117,12 +125,13 @@ describe('Local connectors: own DM chats, bot-chat migration, and worker reports
     first.bridge.stopWatching()
     const post = server.recordedCalls.find((call) => call.method === 'editMessageReplyMarkup')!
     const [yes, no] = JSON.stringify(post.body.reply_markup).match(/p:c~[\w-]+:\d/g)!
-    const { bridge, stateStore } = connect()
-    const router = new TelegramRouter({
-      stateStore,
-      recentContext: new TelegramRecentContext(),
-      getBot: () => bot
-    })
+    let { bridge, stateStore } = connect()
+    const router = () =>
+      new TelegramRouter({
+        stateStore,
+        recentContext: new TelegramRecentContext(),
+        getBot: () => bot
+      })
     const cred = {
       telegramBotId: '10',
       botId: bot.id,
@@ -134,8 +143,11 @@ describe('Local connectors: own DM chats, bot-chat migration, and worker reports
     }
     let update = 0
     const tap = async (id: number, data: string, messageId = Number(post.body.message_id)) => {
-      const routed = await router.routeUpdate(cred, {
-        update_id: ++update,
+      if (caseName !== 'poller retry' || update !== 3) {
+        update++
+      }
+      const routed = await router().routeUpdate(cred, {
+        update_id: update,
         callback_query: {
           id: String(update),
           data,
@@ -154,8 +166,58 @@ describe('Local connectors: own DM chats, bot-chat migration, and worker reports
     }
     await tap(700, yes!)
     await tap(500, yes!, 999)
-    await Promise.all([tap(600, no!), tap(500, yes!)])
-    await tap(500, yes!)
+    const choiceToken = no!.split(':')[1]!
+    const deliveryId = `tg-choice:${choiceToken}`
+    if (caseName === 'pending save failed') {
+      vi.spyOn(stateStore, 'flush').mockRejectedValueOnce(new Error('Could not save pending'))
+      await expect(tap(600, no!)).rejects.toThrow('Could not save pending')
+      expect(h.textsIn(sessionId).slice(1)).toEqual([])
+      await tap(600, no!)
+    } else if (caseName === 'normal') {
+      await Promise.all([tap(600, no!), tap(500, yes!)])
+      await tap(500, yes!)
+    } else {
+      const stopped = new Error('Stopped after delivery')
+      if (caseName === 'send threw') {
+        // Settlement runs after journal admission, inside the receipted send.
+        vi.spyOn(h.seam.goneChats, 'settle').mockImplementationOnce(() => {
+          throw stopped
+        })
+      } else {
+        const save = stateStore.saveAnswerProgress.bind(stateStore)
+        vi.spyOn(stateStore, 'saveAnswerProgress')
+          .mockImplementationOnce(save)
+          .mockRejectedValueOnce(stopped)
+      }
+      await expect(tap(600, no!)).rejects.toThrow(stopped)
+      bridge.stopWatching()
+      h.reopenJournal()
+      ;({ bridge, stateStore } = connect())
+      if (caseName === 'receipt pruned') {
+        h.orchDb.db
+          .prepare('DELETE FROM mutation_receipts WHERE request_id = ?')
+          .run(JSON.stringify([key.externalId, deliveryId]))
+      }
+      const missing = caseName === 'receipt pruned' || caseName === 'send threw'
+      expect(h.seam.receipts.known(key, deliveryId)).toBe(!missing)
+      await tap(
+        caseName === 'poller retry' ? 600 : 500,
+        caseName === 'receipt retained' ? yes! : no!
+      )
+      if (caseName === 'receipt retained') {
+        const recovered = new TelegramStateStore(path)
+        await recovered.load()
+        expect(recovered.findReplyChoice('10', choiceToken)?.[1].choice?.selected).toBe(1)
+      }
+      const answer = server.recordedCalls.findLast((c) => c.method === 'answerCallbackQuery')
+      if (caseName === 'poller retry') {
+        expect(answer?.body.text).toBeUndefined()
+      } else {
+        expect(answer?.body.text).toBe(
+          missing ? 'Delivery uncertain. Check the chat before trying again.' : 'Already answered.'
+        )
+      }
+    }
     expect(h.textsIn(sessionId).slice(1)).toEqual([expect.stringContaining('!compact')])
     expect((await h.replyJournal.read(sessionId)).filter((row) => !row.fill)).toHaveLength(1)
   })

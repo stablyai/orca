@@ -94,35 +94,54 @@ export async function answerReplyChoice(
       return
     }
     const key = { source: 'telegram' as const, externalId: choice.externalId }
+    const deliveryId = `tg-choice:${cb.token}`
+    const save = async (next: TelegramReplyChoice) => {
+      await stateStore.saveAnswerProgress(telegramBotId, saved[0], { ...saved[1], choice: next })
+      await stateStore.flush()
+    }
+    // A missing receipt can mean a crash after admission or eviction, not permission to resend.
+    const pending = choice.pending ?? { index, queryId: cb.query.id }
+    if (!choice.pending) {
+      try {
+        await save({ ...choice, pending })
+      } catch (error) {
+        await stateStore.saveAnswerProgress(telegramBotId, saved[0], saved[1])
+        throw error
+      }
+    }
     const asker = callbackAsker(cb, msg.chat.id, text)
-    const result = await seam.send(
-      host(),
-      key,
-      `tg-choice:${cb.token}`,
-      {
-        text,
-        asker,
-        choice: { postId: cb.token, index },
-        reply: { account: telegramReplyAccount(telegramBotId), bindingId: installationId }
-      },
-      async () =>
-        seam.linkedChat(key, cb.bot.id)?.sessionId === choice.sessionId && !localThreadMuted(key)
-          ? asker
-          : refused('chat_gone')
-    )
-    if (result.outcome !== 'accepted') {
+    const send = () =>
+      seam.send(
+        host(),
+        key,
+        deliveryId,
+        {
+          text,
+          asker,
+          choice: { postId: cb.token, index },
+          reply: { account: telegramReplyAccount(telegramBotId), bindingId: installationId }
+        },
+        async () =>
+          seam.linkedChat(key, cb.bot.id)?.sessionId === choice.sessionId && !localThreadMuted(key)
+            ? asker
+            : refused('chat_gone')
+      )
+    const result = choice.pending ? await seam.receipts.recorded(key, deliveryId) : await send()
+    if (result?.outcome !== 'accepted') {
+      if (!choice.pending && result?.outcome === 'refused') {
+        await save(choice)
+      }
       await answer(
-        result.outcome === 'unknown'
+        result?.outcome !== 'refused'
           ? 'Delivery uncertain. Check the chat before trying again.'
           : 'Could not send your answer. Reply in the chat instead.',
         true
       )
       return
     }
-    const selected = { ...choice, selected: index }
-    await stateStore.saveAnswerProgress(telegramBotId, saved[0], { ...saved[1], choice: selected })
-    await stateStore.flush()
-    await answer()
+    const selected = { ...choice, pending: undefined, selected: pending.index }
+    await save(selected)
+    await answer(pending.queryId === cb.query.id ? undefined : 'Already answered.')
     await showReplyChoices(client, selected)
   } catch (error) {
     await answer('Could not confirm your answer. Check the chat before trying again.', true)

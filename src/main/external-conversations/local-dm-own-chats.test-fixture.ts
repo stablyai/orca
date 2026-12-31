@@ -465,6 +465,7 @@ export function createRealSeamHarness(bot: Bot, onFilled: () => void) {
   }
   return {
     dir,
+    orchDb,
     store,
     seam,
     openSeam,
