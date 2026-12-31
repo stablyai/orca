@@ -395,6 +395,8 @@ SILENT 4 Added before any run, asked for by the coordinator. #93937 now also ask
           Control, arm64, the A rows once, FIX = the same tree without 05a0291dbf05 (the moved service is taken for an unreachable older one): it must FAIL on "calls the reachable
           service an unreachable older one". Since that false finding makes Restart ask about it, a second question in the frozen part and its time are consequences and may
           fail too. Any other fault is real. If the false notice doesn't show, the control proves nothing.
+          Frozen before the run: BASE = main c4e1f6da7a80, FIX = b01269c3016a = that main + #98456 (3d1e2e0f8025) + #93937 (33f8b4c48a19) + #94528 (05a0291dbf05). Control = 6f1dd3d4ba98, the same
+          with #94528 at 2bc82b812e85. Signed files: v1.4.329 (protocol 77); the older service v1.4.327 (protocol 75), code 34283ef696c5.
           "It answers after all" beside an older service isn't a row here; the PR's own test holds it, with real services: asked again, nothing ended.
 
 PANES   Added before any run. The same PR in a signed full build of it (FIX=1), on Node only, next to published v1.4.327 (no pass or fail: what it does today, and Retry after
