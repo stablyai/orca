@@ -1,7 +1,8 @@
 import { appendFile, mkdir, mkdtemp, rm, unlink, writeFile } from 'node:fs/promises'
+import type * as FsPromises from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, beforeEach, expect, it } from 'vitest'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { loadUsageSourceCache, writeUsageSourceCache } from '../usage/cache/usage-source-cache-file'
 import { getUsageTimeZoneKey } from '../usage/reporting/range-query/usage-calendar-range'
 import {
@@ -10,6 +11,7 @@ import {
 } from '../usage/reporting/range-query/usage-scope-filters'
 import { normalizeGrokUsagePersistedFiles } from './persisted-file-normalization'
 import { scanGrokUsage } from '../usage/grok/grok-usage-rollup'
+import { grokUsageProvider } from '../usage/grok/grok-usage-provider'
 import {
   buildGrokUsageBreakdownRows,
   buildGrokUsageDailyPoints,
@@ -17,6 +19,28 @@ import {
 } from '../usage/grok/snapshot-rollups'
 import { GrokUsageStore } from '../usage/grok/store'
 import type { GrokUsagePersistedFile } from './types'
+
+// Permission bits do not reliably deny access on Windows or when running as root.
+const denied = new Set<string>()
+vi.mock('node:fs/promises', async (importOriginal) => {
+  const fs = await importOriginal<typeof FsPromises>()
+  function check(path: unknown) {
+    if (denied.has(String(path))) {
+      throw Object.assign(new Error('Access denied'), { code: 'EACCES' })
+    }
+  }
+  return {
+    ...fs,
+    async lstat(...args: Parameters<typeof fs.lstat>) {
+      check(args[0])
+      return fs.lstat(...args)
+    },
+    async readdir(...args: Parameters<typeof fs.readdir>) {
+      check(args[0])
+      return fs.readdir(...args)
+    }
+  }
+})
 
 let root: string
 let dir: string
@@ -42,6 +66,9 @@ beforeEach(async () => {
 })
 
 afterEach(async () => {
+  denied.clear()
+  vi.restoreAllMocks()
+  vi.unstubAllEnvs()
   await rm(root, { recursive: true, force: true })
 })
 
@@ -90,6 +117,19 @@ it('counts the final turn once across streamed snapshots, completion, replay and
   ])
   expect(JSON.stringify(result)).not.toContain('private prompt')
   expect((await scan(result.processedFiles)).sessions).toEqual(result.sessions)
+})
+
+it('closes an anonymous snapshot when turn_completed has no usage', async () => {
+  await writeFile(
+    updates,
+    row({ sessionUpdate: 'usage_update', usage: { totalTokens: 10 } }) +
+      row({ sessionUpdate: 'turn_completed', prompt_id: 'a' }) +
+      row({ sessionUpdate: 'usage_update', usage: { totalTokens: 20 } }) +
+      row({ sessionUpdate: 'turn_completed', prompt_id: 'b', usage: { totalTokens: 20 } })
+  )
+  const { processedFiles, sessions } = await scan()
+  expect(processedFiles[0].turns.map((turn) => turn.totalTokens)).toEqual([10, 20])
+  expect(sessions).toMatchObject([{ eventCount: 2, totalTokens: 30 }])
 })
 
 it('retains distinct turns sharing eventId and replaces late usage without losing the new model', async () => {
@@ -210,7 +250,11 @@ it('reattributes a warm session on cwd changes and keeps unscoped sessions out o
 it('rebuilds corrupt, unzoned and stale-zone sidecars even when all log file stats match', async () => {
   await writeFile(updates, row({ usage }))
   const { processedFiles } = await scan()
-  const ref = { path: join(root, 'sources.json'), schemaVersion: 1, worktreeFingerprint: '[]' }
+  const ref = {
+    path: join(root, 'sources.json'),
+    schemaVersion: grokUsageProvider.schemaVersion,
+    worktreeFingerprint: '[]'
+  }
   const reload = async () => {
     const previous = await loadUsageSourceCache<GrokUsagePersistedFile>(
       { ...ref, timeZone: getUsageTimeZoneKey() },
@@ -219,6 +263,8 @@ it('rebuilds corrupt, unzoned and stale-zone sidecars even when all log file sta
     return (await scan(normalizeGrokUsagePersistedFiles(previous.sources))).sessions
   }
   const stale = [{ ...processedFiles[0], turns: [] }]
+  await writeUsageSourceCache({ ...ref, schemaVersion: 1, timeZone: getUsageTimeZoneKey() }, stale)
+  expect(await reload()).toMatchObject([{ totalTokens: 120 }])
   await writeUsageSourceCache(ref, stale)
   expect(await reload()).toMatchObject([{ totalTokens: 120 }])
   await writeUsageSourceCache({ ...ref, timeZone: 'old' }, stale)
@@ -231,6 +277,24 @@ it('rebuilds corrupt, unzoned and stale-zone sidecars even when all log file sta
   expect(await reload()).toMatchObject([{ totalTokens: 120 }])
 })
 
+it.each(['session', 'bucket'])('isolates a denied %s on cold and warm scans', async (kind) => {
+  const bucket = join(root, 'sessions', 'blocked')
+  const other = join(bucket, 'two')
+  await mkdir(other, { recursive: true })
+  const otherLog = join(other, 'updates.jsonl')
+  await writeFile(otherLog, row({ usage: { totalTokens: 99 } }))
+  await writeFile(updates, row({ usage }))
+  denied.add(kind === 'bucket' ? bucket : otherLog)
+  const cold = await scan()
+  expect(cold.sessions).toMatchObject([{ totalTokens: 120 }])
+  const warm = await scan(cold.processedFiles)
+  expect(warm.sessions).toEqual(cold.sessions)
+  await unlink(updates)
+  await expect(scan(warm.processedFiles)).rejects.toThrow(
+    /^Could not read Grok usage \(EACCES\)\.$/
+  )
+})
+
 it('distinguishes an absent root from an unreadable one without exposing the path', async () => {
   const missing = join(root, 'private-root')
   expect((await scanGrokUsage([], [], undefined, missing)).sessions).toEqual([])
@@ -240,16 +304,51 @@ it('distinguishes an absent root from an unreadable one without exposing the pat
   )
 })
 
-it('keeps a disabled store disabled after restart even on force refresh', async () => {
-  const host = {
+function storeHost() {
+  return {
     userDataPath: root,
     signal: new AbortController().signal,
-    async readCatalog(): Promise<never> {
-      throw new Error('disabled tracking must not open the catalog')
-    },
+    readCatalog: async () => ({ repoIds: [], worktreesByRepo: [] }),
     claudeProfileDirs: async () => [],
     openCodeAccountDataDirs: async () => [],
     telemetry: { isEnabled: async () => false, capture: async () => false }
+  }
+}
+
+it('keeps the scan time zone when saving settings and rebuilds local days on restart', async () => {
+  vi.stubEnv('TZ', 'UTC')
+  await writeFile(updates, row({ usage }, {}, '2026-09-03T00:30:00Z'))
+  vi.spyOn(grokUsageProvider, 'scan').mockImplementation(async () => ({
+    ...(await scan()),
+    timeZone: getUsageTimeZoneKey()
+  }))
+  const store = new GrokUsageStore(storeHost())
+  await store.setEnabled(true)
+  await store.refresh()
+  await store.flush()
+  const cached = new GrokUsageStore(storeHost())
+  await cached.whenLoaded()
+  expect(cached.getSnapshot('all', 'all').daily).toMatchObject([{ day: '2026-09-03' }])
+  vi.stubEnv('TZ', 'America/Los_Angeles')
+  await cached.setEnabled(false)
+  await cached.flush()
+
+  const restored = new GrokUsageStore(storeHost())
+  await restored.whenLoaded()
+  expect(restored.getSnapshot('all', 'all').daily).toEqual([])
+  await restored.setEnabled(true)
+  expect(await restored.getDaily('all', 'all')).toMatchObject([
+    { day: '2026-09-02', totalTokens: 120 }
+  ])
+  await restored.flush()
+})
+
+it('keeps a disabled store disabled after restart even on force refresh', async () => {
+  const host = {
+    ...storeHost(),
+    async readCatalog(): Promise<never> {
+      throw new Error('disabled tracking must not open the catalog')
+    }
   }
   const store = new GrokUsageStore(host)
   await store.setEnabled(true)

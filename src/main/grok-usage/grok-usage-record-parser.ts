@@ -132,6 +132,16 @@ export async function readGrokUpdates(path: string, sessionId: string): Promise<
       active = id
     }
     const key = id ?? active
+    const previous = snapshots.get(key)
+    // A completion can close the last streamed snapshot without repeating its usage.
+    if (completed) {
+      if (previous) {
+        previous.completed = true
+      }
+      if (!late) {
+        active = ++ordinal
+      }
+    }
     if (!usage || kind === 'response_completed') {
       continue
     }
@@ -139,7 +149,6 @@ export async function readGrokUpdates(path: string, sessionId: string): Promise<
     if (!timestamp) {
       continue
     }
-    const previous = snapshots.get(key)
     const turn = turnFromUsage(usage, timestamp, frame.model ?? previous?.turn.model ?? model)
     if (
       !turn ||
@@ -154,9 +163,6 @@ export async function readGrokUpdates(path: string, sessionId: string): Promise<
       continue
     }
     snapshots.set(key, { turn, completed: completed || previous?.completed === true })
-    if (completed && !late) {
-      active = ++ordinal
-    }
   }
   return Array.from(snapshots.values(), ({ turn }) => turn)
 }

@@ -57,14 +57,18 @@ async function inspectSession(path: string, sessionId: string) {
 
 export type GrokSessionLog = NonNullable<Awaited<ReturnType<typeof inspectSession>>>
 
-export async function* discoverGrokSessions(root: string) {
+export async function* discoverGrokSessions(root: string, onError: (error: unknown) => void) {
   for (const bucket of await directories(root)) {
     const dir = join(root, bucket)
-    for (const id of await directories(dir)) {
+    const sessions = await directories(dir).catch(onError)
+    if (!sessions) {
+      continue
+    }
+    for (const id of sessions) {
       if (!isSafeGrokSessionId(id)) {
         continue
       }
-      const log = await inspectSession(join(dir, id), id)
+      const log = await inspectSession(join(dir, id), id).catch(onError)
       if (log) {
         yield log
       }

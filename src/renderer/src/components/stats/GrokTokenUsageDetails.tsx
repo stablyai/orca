@@ -81,16 +81,12 @@ export function GrokTokenUsageDetails({
             value: (entry) => entry.reasoningOutputTokens,
             className: 'bg-fuchsia-500/70'
           },
-          ...(unclassified(summary) > 0
-            ? [
-                {
-                  key: 'unclassified',
-                  label: t('auto.components.stats.GrokTokenUsagePane.unclassified', 'Unclassified'),
-                  value: unclassified,
-                  className: 'bg-muted-foreground/40'
-                }
-              ]
-            : [])
+          {
+            key: 'unclassified',
+            label: t('auto.components.stats.GrokTokenUsagePane.unclassified', 'Unclassified'),
+            value: unclassified,
+            className: 'bg-muted-foreground/40'
+          }
         ]}
       />
 

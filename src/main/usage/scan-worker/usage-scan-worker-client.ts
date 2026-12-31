@@ -4,7 +4,7 @@ import type { ClaudeUsageDailyAggregate, ClaudeUsageSession } from '../../claude
 import type { CodexUsageDailyAggregate, CodexUsageSession } from '../../codex-usage/types'
 import type { OpenCodeUsageDailyAggregate, OpenCodeUsageSession } from '../../opencode-usage/types'
 import type { MuseUsageDailyAggregate, MuseUsageSession } from '../../muse-usage/types'
-import type { GrokUsageDailyAggregate, GrokUsageSession } from '../grok/types'
+import type { GrokUsageScanResult } from '../grok/types'
 import { resolveGrokSessionsDir } from '#shared/agent-hook-listener/providers/grok/grok-session-paths'
 import type { UsageScanWorktreeRef } from '../provider-lifecycle/usage-provider-contract'
 import type {
@@ -158,7 +158,7 @@ export async function scanGrokUsageOnWorker(
   scan: (body: UsageScanWorkerScanBody) => Promise<UsageScanWorkerValue>,
   worktrees: UsageScanWorktreeRef[],
   sourceCache: UsageSourceCacheRef
-): Promise<ProviderScanResult<GrokUsageSession, GrokUsageDailyAggregate>> {
+): Promise<GrokUsageScanResult> {
   const value = await scan({
     operation: 'scan',
     providerId: 'grok',
@@ -169,5 +169,9 @@ export async function scanGrokUsageOnWorker(
   if (value.operation !== 'scan' || value.providerId !== 'grok') {
     throw wrongProvider('grok', value)
   }
-  return { sessions: value.sessions, dailyAggregates: value.dailyAggregates }
+  return {
+    sessions: value.sessions,
+    dailyAggregates: value.dailyAggregates,
+    timeZone: value.timeZone
+  }
 }

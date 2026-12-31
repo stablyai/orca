@@ -83,7 +83,6 @@ async function runRequest(
       session: await readClaudeReusedChatWindowUsage(request.turn, request.profileDirs)
     }
   }
-  request.sourceCache.timeZone = getUsageTimeZoneKey()
   return runScan(request, onFilesScanned)
 }
 
@@ -91,6 +90,8 @@ async function runScan(
   request: UsageScanWorkerScanBody,
   onFilesScanned: (count: number) => void
 ): Promise<UsageScanWorkerValue> {
+  const timeZone = getUsageTimeZoneKey()
+  request.sourceCache.timeZone = timeZone
   // The switch narrows each provider's cache type without assertions.
   switch (request.providerId) {
     case 'claude': {
@@ -197,6 +198,7 @@ async function runScan(
       return {
         operation: 'scan',
         providerId: 'grok',
+        timeZone,
         sessions: result.sessions,
         dailyAggregates: result.dailyAggregates
       }

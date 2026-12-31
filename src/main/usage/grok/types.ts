@@ -6,12 +6,16 @@ import type { UsageDailyAggregate, UsageSession } from '../rollups/usage-rollup-
 export type GrokUsageMetric = Pick<GrokUsageTokenTotals, 'cacheCreationTokens'>
 export type GrokUsageSession = UsageSession<GrokUsageMetric>
 export type GrokUsageDailyAggregate = UsageDailyAggregate<GrokUsageMetric>
+export type GrokUsageScanResult = {
+  sessions: GrokUsageSession[]
+  dailyAggregates: GrokUsageDailyAggregate[]
+  timeZone: string
+}
 export type GrokUsagePersistedState = Pick<
   UsageProviderStoreState<'processedFiles'>,
-  'schemaVersion' | 'worktreeFingerprint' | 'scanState'
+  'schemaVersion' | 'worktreeFingerprint' | 'scanState' | 'timeZone'
 > & {
   processedFiles: GrokUsagePersistedFile[]
   sessions: GrokUsageSession[]
   dailyAggregates: GrokUsageDailyAggregate[]
-  timeZone?: string
 }

@@ -3,7 +3,7 @@ import type { ClaudeUsageDailyAggregate, ClaudeUsageSession } from '../../claude
 import type { CodexUsageDailyAggregate, CodexUsageSession } from '../../codex-usage/types'
 import type { OpenCodeUsageDailyAggregate, OpenCodeUsageSession } from '../../opencode-usage/types'
 import type { MuseUsageDailyAggregate, MuseUsageSession } from '../../muse-usage/types'
-import type { GrokUsageDailyAggregate, GrokUsageSession } from '../grok/types'
+import type { GrokUsageScanResult } from '../grok/types'
 import type { UsageScanWorktreeRef } from '../provider-lifecycle/usage-provider-contract'
 import type {
   UsageCacheSplitRequest,
@@ -90,12 +90,7 @@ export type UsageScanWorkerScanValue =
       sessions: MuseUsageSession[]
       dailyAggregates: MuseUsageDailyAggregate[]
     }
-  | {
-      operation: 'scan'
-      providerId: 'grok'
-      sessions: GrokUsageSession[]
-      dailyAggregates: GrokUsageDailyAggregate[]
-    }
+  | ({ operation: 'scan'; providerId: 'grok' } & GrokUsageScanResult)
 
 export type UsageScanWorkerValue =
   | UsageScanWorkerScanValue

@@ -10,7 +10,6 @@ import type {
   GrokUsageSummary
 } from '#shared/agent-usage/analytics/grok-usage-types'
 import type { UsageStoreHost } from '../usage-store-host'
-import { getUsageTimeZoneKey } from '../reporting/range-query/usage-calendar-range'
 import { UsageProviderStoreLifecycle } from '../provider-lifecycle/usage-provider-store-lifecycle'
 import { splitUsageCacheFileViaWorker } from '../scan-worker/usage-scan-worker-spawn'
 import { filterUsageDaily, filterUsageSessions } from '../reporting/range-query/usage-scope-filters'
@@ -35,8 +34,6 @@ export class GrokUsageStore extends UsageProviderStoreLifecycle<
       resolveCacheFile: () => join(host.userDataPath, 'orca-grok-usage.json'),
       createDefaultState: getDefaultGrokUsageState,
       normalizeState: normalizeGrokUsageState,
-      serializeReport: ({ processedFiles: _files, ...report }) =>
-        JSON.stringify({ ...report, timeZone: getUsageTimeZoneKey() }),
       sourceKey: 'processedFiles',
       dataPresenceKey: 'hasAnyGrokData',
       scan: grokUsageProvider.scan,

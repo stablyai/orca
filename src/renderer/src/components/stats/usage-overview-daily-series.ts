@@ -1,14 +1,10 @@
-import type { ClaudeUsageDailyPoint } from '#shared/agent-usage/analytics/claude-usage-types'
+import { getTotalTokens } from '@/components/stats/usage-token-total'
 import type {
   UsageHeatmapDay,
   UsageOverviewDailyPoint,
   UsageOverviewInput,
   UsageOverviewModel
 } from './usage-overview-types'
-
-export function getClaudeDailyTotal(entry: ClaudeUsageDailyPoint): number {
-  return entry.inputTokens + entry.outputTokens + entry.cacheReadTokens + entry.cacheWriteTokens
-}
 
 function getIntensity(totalTokens: number, maxTokens: number): 0 | 1 | 2 | 3 | 4 {
   if (totalTokens <= 0 || maxTokens <= 0) {
@@ -46,29 +42,29 @@ function emptyDailyTotals(day: string): Omit<UsageOverviewDailyPoint, 'intensity
 export function buildDailyOverview(input: UsageOverviewInput): UsageOverviewDailyPoint[] {
   const byDay = new Map<string, Omit<UsageOverviewDailyPoint, 'intensity'>>()
 
-  for (const entry of input.claude.daily) {
+  for (const entry of input.claude.scanState?.enabled ? input.claude.daily : []) {
     const current = byDay.get(entry.day) ?? emptyDailyTotals(entry.day)
-    const total = getClaudeDailyTotal(entry)
+    const total = getTotalTokens(entry)
     current.totalTokens += total
     current.claudeTokens += total
     byDay.set(entry.day, current)
   }
 
-  for (const entry of input.codex.daily) {
+  for (const entry of input.codex.scanState?.enabled ? input.codex.daily : []) {
     const current = byDay.get(entry.day) ?? emptyDailyTotals(entry.day)
     current.totalTokens += entry.totalTokens
     current.codexTokens += entry.totalTokens
     byDay.set(entry.day, current)
   }
 
-  for (const entry of input.opencode.daily) {
+  for (const entry of input.opencode.scanState?.enabled ? input.opencode.daily : []) {
     const current = byDay.get(entry.day) ?? emptyDailyTotals(entry.day)
     current.totalTokens += entry.totalTokens
     current.openCodeTokens += entry.totalTokens
     byDay.set(entry.day, current)
   }
 
-  for (const entry of input.muse.daily) {
+  for (const entry of input.muse.scanState?.enabled ? input.muse.daily : []) {
     const current = byDay.get(entry.day) ?? emptyDailyTotals(entry.day)
     current.totalTokens += entry.totalTokens
     current.museTokens += entry.totalTokens

@@ -2,7 +2,8 @@ import type { UsageProvider } from '../provider-lifecycle/usage-provider-contrac
 import { scanGrokUsageFilesViaWorker } from '../scan-worker/usage-scan-worker-spawn'
 import type { GrokUsageDailyAggregate, GrokUsageSession } from './types'
 
-export const GROK_USAGE_SCHEMA_VERSION = 1
+// Reparse snapshots that could span a completion without usage.
+export const GROK_USAGE_SCHEMA_VERSION = 2
 
 export const grokUsageProvider = {
   id: 'grok',

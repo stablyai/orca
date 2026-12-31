@@ -53,14 +53,17 @@ export async function scanGrokUsageFiles(
   const processedFiles: GrokUsagePersistedFile[] = []
   const owners = new Map<string, GrokUsagePersistedFile>()
   let failure: string | undefined
+  function recordFailure(error: unknown): void {
+    failure = errnoCodeOrUnknown(error)
+  }
   try {
-    for await (const log of discoverGrokSessions(sessionsDir)) {
+    for await (const log of discoverGrokSessions(sessionsDir, recordFailure)) {
       let file = previous.get(log.path)
       if (!file || file.mtimeMs !== log.mtimeMs || file.fingerprint !== log.fingerprint) {
         try {
           file = await parseSession(log)
         } catch (error) {
-          failure = errnoCodeOrUnknown(error)
+          recordFailure(error)
           continue
         } finally {
           onFilesScanned?.(1)

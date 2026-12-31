@@ -270,6 +270,9 @@ export abstract class UsageProviderStoreLifecycle<
         )
         this.state.sessions = result.sessions
         this.state.dailyAggregates = result.dailyAggregates
+        if (result.timeZone !== undefined) {
+          this.state.timeZone = result.timeZone
+        }
         this.state.worktreeFingerprint = worktreeFingerprint
         this.state.schemaVersion = this.schemaVersion
         this.inlineCache.active = false
