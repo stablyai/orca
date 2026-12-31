@@ -47,8 +47,11 @@ type BotTurnNoteSources = {
     sessionId: string,
     items: NonNullable<BotActiveWorkSection['idle']>
   ) => Parameters<typeof botIdleItemsNote>[3] | undefined
-  /** The items this turn's mail is about (`mailItemUids`). */
-  mailItemUids?: (from: AgentMessageSource) => readonly string[]
+  /** Of these items, the ones mail is about (`itemUidsInMail`). */
+  itemUidsInMail?: (
+    from: AgentMessageSource | undefined,
+    items: NonNullable<BotActiveWorkSection['idle']>
+  ) => Promise<readonly string[]>
   /** Whether this turn is a registered Look-around opening message. */
   isLookOpening?: (botId: string, sessionId: string, clientMessageId: string) => boolean
 }
@@ -58,8 +61,8 @@ export type BotTurnNotes = {
    *  turn's person. */
   recentChats: (botId: string, sessionId: string) => Promise<BotTurnLists | null>
   /** Who is asking, when it isn't the owner; the every-fifth-turn note on questions the owner left
-   *  unanswered; and the notes on an owner chat's own Needs you items and on In progress items
-   *  nothing runs for (each once per chat until it changes). */
+   *  unanswered; and the notes on an owner chat's own Needs you items and on items with
+   *  nothing behind them (each once per chat until it changes). */
   turnNote: BotTurnNoteRead
 }
 
@@ -84,7 +87,7 @@ export function createBotTurnNotes(sources: BotTurnNoteSources): BotTurnNotes {
       undefined
     )
   const personTurns = new Map<string, number>()
-  const idleSaid = new Map<string, Map<number, string>>()
+  const idleSaid = new Map<string, Set<string>>()
   const needsYouSaid = new Map<string, string>()
   return {
     // A stalled read never holds a message back: past the bound, this turn goes without it.
@@ -148,20 +151,27 @@ export function createBotTurnNotes(sources: BotTurnNoteSources): BotTurnNotes {
       try {
         if (work) {
           // No idle items still routes, so the chat lineages drop what they watched.
-          // Mail on an item is what gets the chat to act on it, so this turn isn't one that forgot it.
-          const told = message?.from && items?.length ? sources.mailItemUids?.(message.from) : null
-          const candidates = (items ?? []).filter(({ uid }) => !told?.includes(uid))
-          const route = sources.routeIdleItems(botId, sessionId, candidates)
-          idle = route
-            ? botIdleItemsNote(
-                idleSaid,
-                sessionId,
-                candidates,
-                route,
-                recorded?.idleItems,
-                questions.askOwner
-              )
-            : null
+          const inMail =
+            items?.length && sources.itemUidsInMail
+              ? await withTimeout(
+                  sources.itemUidsInMail(message?.from, items),
+                  BOT_WORK_NOTE_TIMEOUT_MS,
+                  undefined
+                )
+              : []
+          const route = sources.routeIdleItems(botId, sessionId, items ?? [])
+          idle =
+            route && inMail
+              ? botIdleItemsNote(
+                  idleSaid,
+                  sessionId,
+                  items ?? [],
+                  route,
+                  recorded?.idleItems,
+                  cliCommand,
+                  inMail
+                )
+              : null
         }
       } catch {
         idle = null

@@ -180,7 +180,7 @@ async function turnText(
   return plan?.text ?? ''
 }
 
-it('keeps a saved idle reminder through later comments, until the item goes In progress again', async () => {
+it('says a stop once, through comments, status moves and a restart, and again only after work was linked', async () => {
   const actor = { kind: 'bot' as const, botId: BOT, chatId: OWNER_CHAT }
   const scope = { items: { kind: 'people' as const, accounts: null }, workers: false }
   const [item] = items.list({
@@ -189,31 +189,45 @@ it('keeps a saved idle reminder through later comments, until the item goes In p
     chatIds: [OWNER_CHAT],
     limit: 1
   }).items
-  const reminded = async (saved: string) => {
+  // As after a restart: only what the chat's record saved is known.
+  const noteAfter = async (saved: string | undefined, inMail: string[] = []) => {
     const { idle } = await readBotActiveWork(runtime(), BOT, scope)
-    return (
-      botIdleItemsNote(
-        new Map(),
-        OWNER_CHAT,
-        idle ?? [],
-        (chat) => chat,
-        saved,
-        'set Needs you'
-      ) !== null
+    return botIdleItemsNote(new Map(), OWNER_CHAT, idle ?? [], (c) => c, saved, 'orca', inMail)
+  }
+  const first = await noteAfter(undefined)
+  expect(first?.text).toBe(
+    '[Orca: Item 1 "Owner invite delay" is In progress with no live worker or wake-up linked.]'
+  )
+  items.comment(item.uid, 'Still on it', actor)
+  items.set(item.uid, { status: 'waiting', note: 'the deploy' }, actor)
+  expect(await noteAfter(first?.idleKey)).toBeNull()
+  items.set(item.uid, { status: 'working' }, actor)
+  items.link(item.uid, [{ kind: 'url', ref: 'https://example.com' }], actor)
+  expect(await noteAfter(first?.idleKey)).toBeNull()
+
+  items.link(item.uid, [{ kind: 'dispatch', ref: 'ctx_ended' }], actor)
+  expect(await noteAfter(first?.idleKey, [item.uid])).toBeNull()
+  const second = await noteAfter(first?.idleKey)
+  expect(second?.text).toContain('Item 1')
+  expect(await noteAfter(second?.idleKey)).toBeNull()
+
+  for (let n = 0; n < 30; n++) {
+    items.add(
+      {
+        ownerBotId: BOT,
+        chatId: OWNER_CHAT,
+        source: { kind: 'home', title: null },
+        actsForAccounts: null,
+        title: `Part ${n}`,
+        status: 'working',
+        links: []
+      },
+      actor
     )
   }
-  // As saved by hosts that remembered only the item's newest event.
-  const savedNow = () => JSON.stringify([[item.number, `e${items.get(item.uid)?.lastEventId}`]])
-  const added = savedNow()
-  items.comment(item.uid, 'Still on it', actor)
-  expect(await reminded(added)).toBe(false)
-
-  items.set(item.uid, { status: 'waiting', note: 'the deploy' }, actor)
-  items.set(item.uid, { status: 'working' }, actor)
-  expect(await reminded(added)).toBe(true)
-  const again = savedNow()
-  items.comment(item.uid, 'Deployed', actor)
-  expect(await reminded(again)).toBe(false)
+  const many = await noteAfter(second?.idleKey)
+  expect(many?.text).toContain('30 items have no live worker or wake-up linked')
+  expect(await noteAfter(many?.idleKey)).toBeNull()
 })
 
 it('never says nothing is live when an item changes status between the reads', async () => {

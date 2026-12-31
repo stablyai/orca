@@ -1,13 +1,13 @@
 // The live work a bot's owner turn hears of: items waiting on the owner, workers still running,
 // items in progress or waiting on something else, and finished work whose PR is still open. Built
 // from Items and the work record each time and never stored, so a closed item or a merged PR drops
-// out on its own. An In progress item nothing runs for gets a note to start it or say why it waits.
+// out on its own. An item in progress or waiting with nothing behind it is said once, in its own note.
 import {
   BOT_ITEM_DEFAULT_STALE_DAYS,
   type BotItem,
   botItemActivityAt,
-  botItemHasLiveWake,
   botItemStaleAgeDays,
+  isBotItemLive,
   isBotItemSnoozed
 } from '#shared/bots/items/bot-items'
 import type { BotAgent } from '#shared/bot-types'
@@ -25,7 +25,7 @@ export const NOTHING_LIVE = '[Orca: you have no live work now: no open items or 
 const LIVE_WORKER = new Set(['working', 'unverifiable'])
 const OPEN_PR = new Set(['open', 'draft'])
 
-/** `idle`: In progress items nothing runs for, each with its owning chat and when that began; their note is said apart
+/** `idle`: items in progress or waiting with nothing behind them, newest stop first; their note is said apart
  *  from the section (`botIdleItemsNote`), so another item's change never repeats it. */
 export type BotActiveWorkSection = {
   text: string
@@ -35,6 +35,11 @@ export type BotActiveWorkSection = {
   /** Needs you items, each said apart to the chat that owns it (`botNeedsYouInChatNote`). */
   needsYou?: readonly BotNeedsYouItem[]
 }
+
+/** `since`: the event that last put work behind the item (a worker or wait linked) or made it In
+ *  progress or Waiting from another status. `orcaWakes`: Orca itself wakes its bot for it, by an
+ *  active pull request watch or its own usage-limit wait. */
+export type BotItemStopFact = { since: number; orcaWakes: boolean }
 
 export type BotIdleItem = Pick<BotItem, 'number' | 'title' | 'chat'> & {
   status?: BotItem['status']
@@ -55,19 +60,31 @@ type ItemRead = Pick<
   | 'links'
   | 'wait'
 > &
-  Partial<Pick<BotItem, 'chat' | 'question'>>
+  Partial<Pick<BotItem, 'assignee' | 'chat' | 'question'>>
 
 type BotItemInChat = { number: number; key: string; chatId: string }
 
-/** `since`: the event that put it In progress, 0 when it was added so. */
-export type BotIdleItemInChat = BotItemInChat & { uid: string; since: number }
+/** `key` names this stop: another one once a worker or wait was linked since. `title` is quoted. */
+export type BotIdleItemInChat = BotItemInChat & {
+  uid: string
+  title: string
+  status: 'working' | 'waiting'
+  /** Its linked workers, by their newest Dispatch. */
+  workers: readonly string[]
+}
 
 /** A Needs you item, with its row as that chat's note lists it. */
 export type BotNeedsYouItem = BotItemInChat & { line: string }
 
-/** In progress with no live worker and no wait linked: nothing will move it on. */
-const nothingRuns = (item: ItemRead): boolean =>
-  item.status === 'working' && !botItemHasLiveWake(item)
+/** No linked worker in its turn, no wait that is on, nothing of Orca's own: nothing will move it on. */
+const nothingBehind = (item: ItemRead, stop: BotItemStopFact | undefined): boolean =>
+  item.assignee?.kind !== 'owner' &&
+  !stop?.orcaWakes &&
+  !isBotItemLive(item) &&
+  !item.links.some((link) => link.kind === 'automation' && link.active)
+
+const workersOf = (item: Pick<ItemRead, 'links'>): string[] =>
+  item.links.flatMap((link) => (link.kind === 'dispatch' ? [link.latest ?? link.ref] : []))
 
 const title = (text: string | null, agent: BotAgent | undefined): string =>
   quotedFor(agent, sliceAtCodeUnitLimit(cleanBotWorkText(text ?? ''), BOT_ACTIVE_WORK.titleChars))
@@ -101,7 +118,7 @@ export function botActiveWorkSection(
     snoozed = 0,
     awakeLive = 0,
     now = Date.now(),
-    statusEvents,
+    stops,
     staleDays = BOT_ITEM_DEFAULT_STALE_DAYS,
     agent,
     cliCommand = BOT_ORCA_CLI
@@ -113,8 +130,8 @@ export function botActiveWorkSection(
     /** Items counted as in progress, waiting or needing the owner, not snoozed. */
     awakeLive?: number
     now?: number
-    /** Each In progress item's newest status event, by uid. */
-    statusEvents?: Readonly<Record<string, number>>
+    /** What the store knows of each In progress or Waiting item's stop, by uid. */
+    stops?: Readonly<Record<string, BotItemStopFact>>
     staleDays?: number | null
     /** The agent of the turn the section is for. */
     agent?: BotAgent
@@ -220,21 +237,26 @@ export function botActiveWorkSection(
     status: item.status,
     ...(staleAge(item) !== null ? { staleDays: staleAge(item)! } : {})
   })
-  const idle: BotIdleItemInChat[] = items.flatMap((item) =>
-    item.chat && nothingRuns(item)
+  const stopped = items
+    .filter((item) => nothingBehind(item, stops?.[item.uid]))
+    .toSorted((a, b) => (stops?.[b.uid]?.since ?? 0) - (stops?.[a.uid]?.since ?? 0))
+  const idle = stopped.flatMap(({ status, ...item }): BotIdleItemInChat[] =>
+    item.chat && (status === 'working' || status === 'waiting')
       ? [
           {
             uid: item.uid,
             number: item.number,
-            key: item.lastEventId,
+            title: title(item.title, agent),
+            status,
+            key: JSON.stringify([item.number, stops?.[item.uid]?.since ?? 0, ...workersOf(item)]),
             chatId: item.chat.id,
-            since: statusEvents?.[item.uid] ?? 0
+            workers: workersOf(item)
           }
         ]
       : []
   )
   const idleLookItems: BotIdleItem[] = [
-    ...items.filter((item) => item.chat && nothingRuns(item)),
+    ...stopped.filter((item) => item.chat && item.status === 'working'),
     ...items
       .filter((item) => item.chat && item.status === 'waiting' && staleAge(item) !== null)
       .toSorted((a, b) => botItemActivityAt(a, now) - botItemActivityAt(b, now)),

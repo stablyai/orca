@@ -38,11 +38,12 @@ import {
 } from './bot-items-cleanup-holds-read'
 import { readNextWaitingCheckBackAt } from './bot-item-waiting-check-back-sql'
 import { readChatsHoldingItems, readOpenChatBotItems } from './bot-items-open-chat-read'
+import type { BotItemStopFact } from '../chats/bot-active-work'
 import { readItemSlackOrigin } from './bot-item-slack-intents'
 
 import {
   peopleScope,
-  readStatusEvents,
+  readStopFacts,
   readUrlsNaming,
   type BotItemListQuery
 } from './bot-items-list-read'
@@ -160,7 +161,7 @@ export class BotItemsReads {
   list(query: BotItemListQuery): {
     items: BotItemRecord[]
     counts: Partial<Record<BotItemStatus, number>>
-    statusEvents?: Record<string, number>
+    stops?: Record<string, BotItemStopFact>
   } {
     const chat = !query.chatIds
       ? ''
@@ -220,6 +221,15 @@ export class BotItemsReads {
       ...(literalStatus ? [] : [single ?? JSON.stringify(query.statuses)])
     ]
     const activeAtMostArgs = query.activeAtMost !== undefined ? [query.activeAtMost] : []
+    const stopsOf = (items: readonly BotItemRecord[]) =>
+      query.withStops
+        ? {
+            stops: readStopFacts(
+              this.db,
+              items.map(({ uid }) => uid)
+            )
+          }
+        : {}
     if (!query.cursor) {
       const items = this.db
         .prepare(
@@ -228,13 +238,7 @@ export class BotItemsReads {
         )
         .all(...baseArgs, ...activeAtMostArgs, query.limit)
         .map(itemRecordOf)
-      const statusEvents = query.withStatusEvents
-        ? readStatusEvents(
-            this.db,
-            items.map(({ uid }) => uid)
-          )
-        : undefined
-      return { items, counts, ...(statusEvents ? { statusEvents } : {}) }
+      return { items, counts, ...stopsOf(items) }
     }
     // Split tied-timestamp and strictly-later rows so SQLite seeks all three index columns (owner, activity, number).
     const sameAt =
@@ -257,7 +261,8 @@ export class BotItemsReads {
             )
             .all(...baseArgs, query.cursor.at, ...activeAtMostArgs, remaining)
         : []
-    return { items: [...sameAt, ...afterAt].map(itemRecordOf), counts }
+    const items = [...sameAt, ...afterAt].map(itemRecordOf)
+    return { items, counts, ...stopsOf(items) }
   }
 
   /** Which of `chatIds` hold an open item of `botId`'s, and when each one's newest closed item closed. */

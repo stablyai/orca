@@ -130,6 +130,14 @@ function runRead(
       return readWorkerLineageRows(connection, request.args.dispatchIds)
     case 'serverOwnedWorkerRows':
       return readServerOwnedWorkerRows(connection, request.args.dispatchIds)
+    case 'unreadReportDispatches':
+      return connection.db
+        .prepare(
+          `SELECT DISTINCT dispatch_id FROM unread_worker_report_dispatches
+             WHERE dispatch_id IN (SELECT value FROM json_each(?))`
+        )
+        .all(JSON.stringify(request.args.dispatchIds))
+        .map((row) => String(row.dispatch_id))
     case 'workerAttentionInputs':
       return readWorkerAttentionInputs(connection, request.args.dispatchIds)
     case 'linkedWorkerPrints':
