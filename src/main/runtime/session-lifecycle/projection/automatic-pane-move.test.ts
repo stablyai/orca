@@ -8,6 +8,7 @@ import type {
   ClaudeRateLimitAccountsState
 } from '#shared/agent-accounts/managed-account-types'
 import { getDefaultSettings } from '#shared/orca-profiles/constants'
+import { CUSTOM_CLI_AGENT_ID_ENV } from '#shared/agent-launch/custom-cli-agents'
 import type { AgentPhase } from '#shared/agent-status/lifecycle/agent-transitions'
 import type { AgentStatusIpcPayload } from '#shared/agent-status/contracts/agent-status-ipc-payload'
 import type {
@@ -328,7 +329,13 @@ function claudeMoveFixture() {
       forgetAgyInvocation: () => {}
     }
     const adapter = createClaudeAutomaticTerminalAdapter(runtime)
-    return { moves, adapter, restarted, wait: () => new Promise<void>((r) => (onRestart = r)) }
+    return {
+      moves,
+      adapter,
+      ptys,
+      restarted,
+      wait: () => new Promise<void>((r) => (onRestart = r))
+    }
   }
   const change = (runningSessions: 'restart' | 'ask') => ({
     target: { runtime: 'host' as const },
@@ -347,6 +354,27 @@ it('leaves an editor in the terminal when Claude exits between listing and the f
   await pane.moves.move(change('restart'))
   await done
   expect(pane.restarted).toEqual([])
+})
+
+it('moves a custom agent on the selected account, never one with its own Claude folder', async () => {
+  const { run, change } = claudeMoveFixture()
+  const panes = run([
+    ['pty-own-folder', '01', 'own-folder-job'],
+    ['pty-selected', '02', 'selected-job']
+  ])
+  const launch = (id: string, env: Record<string, string>) => ({
+    agentCommand: 'claude --model opus',
+    agentArgs: '--model opus',
+    agentEnv: { ...env, [CUSTOM_CLI_AGENT_ID_ENV]: id }
+  })
+  panes.ptys.get('pty-own-folder')!.launchConfig = launch('claude-work', {
+    CLAUDE_CONFIG_DIR: '~/.claude-work'
+  })
+  panes.ptys.get('pty-selected')!.launchConfig = launch('claude-opus', {})
+  const done = panes.wait()
+  expect(await panes.moves.move(change('restart'))).toEqual({ restarting: 1, notMoved: 0 })
+  await done
+  expect(panes.restarted).toEqual(['pty-selected'])
 })
 
 it('skips shared Claude viewers in host moves while keeping holder counts, ordinary neighbor moves, and adapter cannotFollow', async () => {

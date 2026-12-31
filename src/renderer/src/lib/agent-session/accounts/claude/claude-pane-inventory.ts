@@ -1,5 +1,5 @@
 /** Local terminal panes that run Claude, found from status rows, saved records, process reads or launches. */
-import { customAgentIdOfLaunch } from '#shared/agent-session/lifecycle/resume/custom-agent-resume'
+import { customAgentKeepsOwnClaudeFolder } from '#shared/agent-session/lifecycle/resume/custom-agent-resume'
 import {
   confirmRuntimeTerminalForegroundProcess,
   inspectRuntimeTerminalProcess
@@ -124,7 +124,7 @@ export function* localClaudePanes(
         const record = state.sleepingAgentSessionsByPaneKey[paneKey]
         // A resume clears the record before its agent first reports, so only its launch names the agent.
         const launch = entry ? undefined : state.agentLaunchConfigByPaneKey[paneKey]?.launchConfig
-        if (customAgentIdOfLaunch(record?.launchConfig ?? launch)) {
+        if (customAgentKeepsOwnClaudeFolder(record?.launchConfig ?? launch)) {
           continue
         }
         const saved = record?.agent === 'claude' ? record.providerSession : undefined

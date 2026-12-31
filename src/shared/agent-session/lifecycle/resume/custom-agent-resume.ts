@@ -24,11 +24,24 @@ export function resumableAgentOf(agentType: string | undefined): ResumableTuiAge
   return isResumableTuiAgent(agent) ? agent : null
 }
 
-/** The custom agent a launch belongs to; it follows its own settings, never the selected Claude account. */
+/** The custom agent a launch belongs to. */
 export function customAgentIdOfLaunch(
   launchConfig: Pick<SleepingAgentLaunchConfig, 'agentEnv'> | null | undefined
 ): string | undefined {
   return launchConfig?.agentEnv[CUSTOM_CLI_AGENT_ID_ENV]
+}
+
+/** Only a custom agent with its own Claude folder ignores the selected Claude account. */
+export function customAgentKeepsOwnClaudeFolder(
+  launchConfig: Pick<SleepingAgentLaunchConfig, 'agentCommand' | 'agentEnv'> | null | undefined
+): boolean {
+  const id = customAgentIdOfLaunch(launchConfig)
+  if (!id) {
+    return false
+  }
+  // A saved record keeps only the id, so Settings has the rest.
+  const env = launchConfig?.agentCommand ? launchConfig.agentEnv : getCustomCliAgentConfig(id)?.env
+  return Boolean(env?.CLAUDE_CONFIG_DIR?.trim())
 }
 
 /** What a saved record keeps of a launch. A custom agent's is only its id: its resume reads the rest
