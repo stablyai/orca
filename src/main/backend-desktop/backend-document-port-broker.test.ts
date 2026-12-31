@@ -527,8 +527,19 @@ it('delivers typing once and in order through two lost connections, or none of w
     await flush()
     expect(lost).toEqual([])
     settle(last, { ...moved, applied: 0, reason: 'refused' })
-    await flush()
+    await vi.advanceTimersByTimeAsync(700)
     expect(lost).toEqual(['t'])
+    // Closed while a refused key is on its way again: a late refusal must not send it once more.
+    await attach()
+    ptyApi.write('t', 'n', 'driving')
+    await flush()
+    const refusal = { ...third[0].p, applied: 0, reason: 'not-ready' }
+    settle(last, refusal)
+    await vi.advanceTimersByTimeAsync(100)
+    ptyApi.kill('t').catch(() => {})
+    settle(last, refusal)
+    await vi.advanceTimersByTimeAsync(10_000)
+    expect(third.filter(({ p }) => p)).toHaveLength(2)
   } finally {
     ;[pair, replacement, last].forEach((port) => port.backendSide.close())
     vi.useRealTimers()

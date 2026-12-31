@@ -208,7 +208,7 @@ export class PtyInputJournals {
     void this.forgetGone().catch(() => {})
   }
 
-  /** A terminal that ended while nobody listened sends no exit. One question at a time; a lost connection ends the round. */
+  /** A terminal that ended while nobody listened sends no exit. One question at a time; a backend restart ends the round. */
   private async forgetGone(): Promise<void> {
     for (const [id, shell] of this.shells) {
       const alive: unknown = await ipcRenderer.invoke('pty:hasPty', { id })
@@ -246,12 +246,19 @@ export class PtyInputJournals {
   }
 
   /** The terminal changed hands: only text already with the service still belongs to it. */
-  forgetWaiting(id: string, announce?: boolean): Pick<Line, 'endsLine'> | undefined {
+  forgetWaiting(id: string, announce?: boolean): void {
     const line = this.lines.get(id)
-    if (!line || !this.isWaiting(id)) {
-      return undefined
+    if (line && this.isWaiting(id)) {
+      this.drop(id, line, announce ?? line.interrupted)
     }
-    this.drop(id, line, announce ?? line.interrupted)
+  }
+
+  /** A late refusal must not send text again after the close. */
+  forgetAtClose(id: string): Pick<Line, 'endsLine'> | undefined {
+    const line = this.mustGoFirst(id) ? this.lines.get(id) : undefined
+    if (line) {
+      this.forget(id)
+    }
     return line
   }
 
@@ -328,6 +335,7 @@ export class PtyInputJournals {
     line.journal.discard()
     const next = this.start(id, line.shell)
     next.interrupted = line.interrupted
+    next.refused = true
     this.write(id, last.text)
     return true
   }

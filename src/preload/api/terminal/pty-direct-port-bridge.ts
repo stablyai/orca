@@ -332,8 +332,8 @@ export function invokePty<T>(channel: string, payload: unknown): Promise<T> {
   }
   const closes = channel === 'pty:kill' || channel === 'pty:killFenced'
   const id = closes && hasPtyId(payload) ? payload.id : undefined
-  // Closed while the backend is away: the stop reaches the shell late, and waiting text must not run first.
-  const dropped = id && journals.forgetWaiting(id, false)
+  // The stop can reach the shell late: text from a lost connection or a refusal must not run first.
+  const dropped = id && journals.forgetAtClose(id)
   // The rest of the line is refused from here on. Only a refused or failed close announces the loss.
   const unannounced = id && dropped && interruptLine(id, dropped.endsLine)
   const reply = invokeDirect(channel, payload)
