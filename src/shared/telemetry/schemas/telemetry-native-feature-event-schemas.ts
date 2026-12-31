@@ -98,6 +98,37 @@ const managedAgentUpdateSchema = lazyZodSchema(() =>
     })
     .strict()
 )
+export const MODEL_CATALOG_RELIST_STARTED = ['new', 'joined', 'none'] as const
+export type ModelCatalogRelistStarted = (typeof MODEL_CATALOG_RELIST_STARTED)[number]
+
+export const MODEL_CATALOG_RELIST_OUTCOMES = [
+  'succeeded',
+  'not_signed_in',
+  'cli_missing',
+  'command_not_runnable',
+  'timeout',
+  'output_overflow',
+  'exit',
+  'spawn',
+  'stopped',
+  'deferred',
+  'empty',
+  'not_started',
+  'other'
+] as const
+export type ModelCatalogRelistOutcome = (typeof MODEL_CATALOG_RELIST_OUTCOMES)[number]
+
+/** One host-side outcome per explicit model-catalog relist (Retry / Refresh). */
+const modelCatalogRelistSchema = lazyZodSchema(() =>
+  z
+    .object({
+      agent_kind: agentKindSchema,
+      started: z.enum(MODEL_CATALOG_RELIST_STARTED),
+      outcome: z.enum(MODEL_CATALOG_RELIST_OUTCOMES)
+    })
+    .strict()
+)
+
 export const nativeChatEventSchemas = {
   native_chat_toggled: nativeChatToggledSchema,
   native_chat_message_sent: nativeChatMessageSentSchema,
@@ -107,7 +138,8 @@ export const nativeChatEventSchemas = {
   native_chat_picker_accepts_daily: nativeChatPickerAcceptsDailySchema,
   native_chat_switch_outcome: nativeChatSwitchOutcomeSchema,
   claude_added_model_refused: claudeAddedModelRefusedSchema,
-  managed_agent_update: managedAgentUpdateSchema
+  managed_agent_update: managedAgentUpdateSchema,
+  model_catalog_relist: modelCatalogRelistSchema
 } as const
 
 export const botItemRestoreOutcomeSchema = lazyZodSchema(() =>

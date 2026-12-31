@@ -10,6 +10,7 @@ import type {
   AgentModelCatalogRefresh,
   createAgentModelCatalogRefreshes
 } from './agent-model-catalog-refresh'
+import { recordModelCatalogRelist } from '../../telemetry/model-catalog-relist-telemetry'
 
 /** Picks the refresh a read's request needs; readers of one request share it, whatever chat. */
 export function createAgentModelCatalogLookup(
@@ -51,13 +52,21 @@ export function createAgentModelCatalogLookup(
     ): AgentModelCatalogRefresh | undefined {
       const found = operation.current() ? launchFor(params) : undefined
       if (!found) {
+        if (params.relist && !params.savedOnly) {
+          recordModelCatalogRelist(
+            params.agent,
+            'none',
+            operation.current() ? 'not_started' : 'stopped'
+          )
+        }
         return undefined
       }
       const refresh = refreshes.join(found.key, found.launch)
       if (params.relist && !params.savedOnly) {
-        refresh.relist()
+        refresh.relist(operation)
+      } else {
+        refresh.hold(operation)
       }
-      refresh.hold(operation)
       refresh.want(
         usesModelSpecificAcpEfforts(params.agent)
           ? (params.selectedModel ??

@@ -188,7 +188,7 @@ export function createAgentModelCatalogService(
         refresh?.inputsChecked
       )
       const settled = inputsChecked || !operation.current()
-      const answer = await this.read(params)
+      const answer = await this.read(params.relist ? { ...params, relist: undefined } : params)
       const interrupted =
         !params.savedOnly && interruptedAgentModelCatalogRead(operation, refresh?.invalidated)
       if (interrupted) {

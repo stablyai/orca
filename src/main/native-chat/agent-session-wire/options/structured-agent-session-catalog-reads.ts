@@ -9,6 +9,7 @@ import type {
   StructuredAgentSessionHostDeps,
   StructuredAgentSessionHostSession
 } from '../host/structured-agent-session-host-types'
+import { recordModelCatalogRelist } from '../../../telemetry/model-catalog-relist-telemetry'
 
 /** The caller already owns the conversation; every projection of this invocation shares this scope. */
 export function structuredAgentSessionCatalogScopeOwned(
@@ -42,6 +43,9 @@ export function createStructuredAgentSessionCatalogReads(
     const { deps, serialize, scopeOwned } = context()
     const catalog = deps.modelCatalog
     if (!catalog) {
+      if (params.relist && !params.savedOnly) {
+        recordModelCatalogRelist(params.agent, 'none', 'not_started')
+      }
       return { origin: 'unknown' }
     }
     const operation = catalog.captureRead(params)
@@ -59,6 +63,13 @@ export function createStructuredAgentSessionCatalogReads(
       records === null ||
       (params.sessionId !== undefined && records === undefined)
     ) {
+      if (params.relist && !params.savedOnly) {
+        recordModelCatalogRelist(
+          params.agent,
+          'none',
+          operation.current() ? 'not_started' : 'stopped'
+        )
+      }
       const interrupted = !params.savedOnly && interruptedAgentModelCatalogRead(operation)
       return interrupted || { origin: 'unknown' }
     }

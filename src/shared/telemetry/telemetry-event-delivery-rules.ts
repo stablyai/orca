@@ -44,7 +44,9 @@ export function isValidEventDeliveryRule(value: unknown): value is EventDelivery
 }
 
 // Existing keys on main are grandfathered; every newly added eventSchemas key must declare a rule here.
-export const eventDeliveryRules: Readonly<Partial<Record<EventName, EventDeliveryRule>>> = {}
+export const eventDeliveryRules: Readonly<Partial<Record<EventName, EventDeliveryRule>>> = {
+  model_catalog_relist: { mode: 'single', maxPerDay: 20 }
+}
 
 export function getEventDeliveryRule(
   name: EventName,

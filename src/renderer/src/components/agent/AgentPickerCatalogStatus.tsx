@@ -26,7 +26,13 @@ export function AgentPickerCatalogStatus({
           type="button"
           variant="ghost"
           size="xs"
-          onClick={() => retryAgentPickerCatalog(ownerKey, entry.agent)}
+          onClick={() => retryAgentPickerCatalog(ownerKey, entry.agent, true)}
+          // The model list picks its highlighted row on Enter; keep Enter on Retry.
+          onKeyDown={(event) => {
+            if (event.key === 'Enter') {
+              event.stopPropagation()
+            }
+          }}
         >
           {t('agentPicker.retryModels', 'Retry')}
         </Button>
