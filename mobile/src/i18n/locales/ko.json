@@ -1945,6 +1945,7 @@
       "title": "불러올 수 없음",
       "generic": "문제가 발생했습니다. 다시 시도하세요.",
       "unreachable": "컴퓨터에 연결하지 못했습니다. 다시 시도하세요.",
+      "stillLoading": "컴퓨터에서 Orca를 아직 불러오는 중입니다. 잠시 후 다시 시도하세요.",
       "denied": "컴퓨터에서 Orca에 이 작업 권한을 주지 않았습니다.",
       "exists": "같은 이름의 항목이 이미 있습니다.",
       "missing": "이 항목은 더 이상 컴퓨터에 없습니다.",
@@ -2194,7 +2195,7 @@
       "serverTooLarge": "{{name}}: 워크스페이스가 너무 많아 표시할 수 없음"
     },
     "hostProtocolGate": {
-      "checkingCompatibility": "호스트 호환성 확인 중"
+      "checkingCompatibility": "컴퓨터 확인 중"
     },
     "hostRouteNoticeBanner": {
       "dismissNotice": "알림 닫기"
@@ -3259,6 +3260,7 @@
     },
     "unsavedEditsOffer": {
       "changedSince": "{{time}} 편집 이후 데스크톱에서 변경됨",
+      "closedSince": "컴퓨터에 더 이상 열려 있지 않습니다. {{time}} 편집 내용은 여기에만 있습니다",
       "copyMyEdits": "내 편집 복사",
       "discard": "버리기",
       "restore": "복원",
@@ -4833,9 +4835,9 @@
       "cli": "CLI",
       "cliOnly": "CLI 전용",
       "chatOnly": "채팅 전용",
-      "saveChangesTo": "{{name}}의 변경 사항을 저장할까요?",
-      "saveChangesToNotes": "노트 {{count}}개의 변경 사항을 저장할까요?",
-      "editsOnPhone": "편집한 내용은 이 휴대폰에만 있습니다.",
+      "saveChanges": "변경 사항을 저장할까요?",
+      "editsToNoteOnPhone": "{{name}}에서 편집한 내용은 이 휴대폰에만 있습니다.",
+      "editsToNotesOnPhone": "노트 {{count}}개에서 편집한 내용은 이 휴대폰에만 있습니다.",
       "saveAll": "모두 저장",
       "dontSave": "저장하지 않음",
       "copyNotes": "메모 복사",
@@ -5215,7 +5217,7 @@
     },
     "presentation": {
       "loadingTabs": "탭 로드 중",
-      "tapToRetry": "{{status}} — 탭하여 다시 시도"
+      "tapToRetry": "{{status}} · 다시 시도"
     },
     "documentReaders": {
       "markdownFailed": "Markdown을 불러오지 못했습니다",
@@ -5308,6 +5310,7 @@
       "failed": "채팅에서 계속할 수 없습니다. {{detail}}",
       "failedAfterClose": "채팅에서 계속할 수 없습니다. {{detail}} 대화는 에이전트 기록에 있습니다.",
       "otherJob": "이 터미널에서 {{process}}이(가) 실행 중입니다. 종료한 뒤 채팅에서 계속하세요.",
+      "unsent": "여기에 아직 보내지 않은 메시지가 있습니다. 보내거나 지운 뒤 채팅에서 계속하세요.",
       "terminalChanged": "Orca가 확인하는 동안 이 터미널이 바뀌었습니다. 다시 시도하세요.",
       "tryAgain": "다시 시도하세요.",
       "unavailable": "이 컴퓨터에서는 {{agent}} 채팅을 사용할 수 없습니다.",
@@ -6323,8 +6326,8 @@
       "needsYourReview": "내 리뷰 필요",
       "openIssues": "열린 이슈",
       "closedIssues": "닫힌 이슈",
-      "closedPullRequests": "닫힌 풀 리퀘스트",
-      "mergedPullRequests": "병합된 풀 리퀘스트",
+      "closedPullRequests": "닫힌 PR",
+      "mergedPullRequests": "병합된 PR",
       "showMore": "더 보기"
     },
     "itemDetailPage": {
@@ -6481,7 +6484,7 @@
       "team": "팀",
       "updated": "업데이트됨",
       "newest": "최신순",
-      "pullRequests": "풀 리퀘스트"
+      "pullRequests": "PR"
     },
     "pickerProjection": {
       "allRepos": "모든 저장소",
@@ -6552,10 +6555,10 @@
     "taskViewOptions": {
       "noLinearTasks": "Linear 작업 없음",
       "noClosedIssues": "닫힌 이슈 없음",
-      "noClosedPullRequests": "닫힌 풀 리퀘스트 없음",
-      "noMergedPullRequests": "병합된 풀 리퀘스트 없음",
+      "noClosedPullRequests": "닫힌 PR 없음",
+      "noMergedPullRequests": "병합된 PR 없음",
       "noOpenIssues": "열린 이슈 없음",
-      "noOpenPullRequests": "열린 풀 리퀘스트 없음",
+      "noOpenPullRequests": "열린 PR 없음",
       "nothingForYou": "나에게 할당된 항목 없음"
     },
     "tasksCreateDrawers": {
@@ -6803,7 +6806,7 @@
   },
   "webShell": {
     "shellStateScreen": {
-      "checkingHost": "호스트 확인 중",
+      "checkingHost": "컴퓨터 확인 중",
       "connectToDownload": "최신 앱을 다운로드하려면 이 호스트에 연결하세요.",
       "documentLoadFailed": "다운로드한 앱을 열지 못했습니다.",
       "downloadFailed": "이 호스트에서 최신 앱을 다운로드하지 못했습니다.",
@@ -10805,7 +10808,7 @@
       "children_one": "하위 워크스페이스 {{count}}개",
       "children_other": "하위 워크스페이스 {{count}}개",
       "more": "{{count}}개 더",
-      "pullRequest": "풀 리퀘스트 {{state}}",
+      "pullRequest": "PR {{state}}",
       "showFewer": "간단히 보기"
     }
   },
