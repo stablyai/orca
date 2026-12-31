@@ -18,6 +18,7 @@ import {
   resyncReturnedServerWorkspaces,
   syncPureClientMirrorGate,
   watchPairedServerOwnershipChanges,
+  type HeldServerTabs,
   type ServerLayoutStreamHandle
 } from './server-layout-stream-policy'
 import {
@@ -81,7 +82,7 @@ function openServerFrames(
   store: FramesStore,
   environmentId: string,
   /** A replaced stream's workspaces: this one hands them back if it never takes them over. */
-  inherited: ReadonlySet<string>,
+  inherited: HeldServerTabs,
   onRefused: () => void
 ): ServerLayoutStreamHandle {
   const translator = createServerLayoutFrameTranslator(environmentId, Date.now, () =>
@@ -89,11 +90,11 @@ function openServerFrames(
   )
   const draws = serverDraws(environmentId)
   const owns = (key: string): boolean => draws(store.getState())(key)
-  let gated = inherited
+  let gated: ReadonlySet<string> = new Set(inherited.keys())
   /** From the stream's snapshot until it stops: only then do its frames draw. */
   let live = false
-  /** False until the first snapshot gates: tabs opened while no stream ran are handed over first. */
-  let admitted = false
+  /** Empty until the first snapshot gates: tabs opened while no stream ran are handed over first. */
+  let admitted: ReadonlySet<string> = new Set()
   const orphanPruner = createOrphanedDesktopOnlyTabPruner({
     environmentId,
     getState: () => store.getState(),
@@ -107,6 +108,7 @@ function openServerFrames(
     const listed = serverRemoved ? new Set(translator.keys()) : null
     const returned = [...gated].filter((k) => !keys.has(k) && owns(k) && (!listed || listed.has(k)))
     gated = keys
+    admitted = keys
     setFrameDrawnServerWorkspaces(environmentId, keys)
     syncPureClientMirrorGate(environmentId, !releasePure && (live || serverRemoved))
     resyncReturnedServerWorkspaces(environmentId, returned)
@@ -117,6 +119,7 @@ function openServerFrames(
       getState: () => store.getState(),
       pairedDeviceId: () => pairedDeviceIdOf(store, environmentId),
       serverLayout: (key) => translator.serverLayout(key),
+      heldTabs: (key) => inherited.get(key),
       onAnswered: () => admitNew()
     })
   const awaited = trackAwaitedServerFrames(
@@ -132,12 +135,11 @@ function openServerFrames(
   const regate = (serverRemoved = false, listed = translator.keys()): string[] => {
     selectForFrame ??= createFrameFilter(
       () => store.getState(),
-      () => (admitted ? gated : new Set()),
+      () => admitted,
       owns,
       (key) => handover.admits(key)
     )
     const { keys, added } = selectForFrame(listed, serverRemoved)
-    admitted ||= live
     if (added.length > 0 || keys.size !== gated.size) {
       gate(keys, serverRemoved)
     } else if (live || serverRemoved) {
@@ -335,8 +337,6 @@ function openServerFrames(
   releaseShown = sync.release
   sync.start()
   return {
-    gated: () => gated,
-    handBack,
     close: (returnWorkspaces) => {
       orphanPruner.close()
       handleWaitTimer.stop()
@@ -355,6 +355,9 @@ function openServerFrames(
         pureFreeze.unfreeze(false)
       }
       showServerLayoutHeldPanes(environmentId, [])
+      const listed = (key: string) =>
+        translator.serverLayout(key)?.tabs.map((tab) => tab.id) ?? inherited.get(key)
+      return new Map([...gated].map((key) => [key, new Set(listed(key))]))
     }
   }
 }
@@ -371,7 +374,13 @@ export function installServerLayoutFrames(store: FramesStore): () => void {
   const streams = createServerStreamReconciler(
     () => runtimeStatusSubscriptionsFor(store).readStatuses(),
     (environmentId, inherited, onRefused) =>
-      openServerFrames(store, environmentId, inherited, onRefused)
+      openServerFrames(store, environmentId, inherited, onRefused),
+    (environmentId, held) => {
+      setFrameDrawnServerWorkspaces(environmentId, new Set())
+      syncPureClientMirrorGate(environmentId, false)
+      const returned = [...held.keys()].filter(serverDraws(environmentId)(store.getState()))
+      resyncReturnedServerWorkspaces(environmentId, returned)
+    }
   )
   let inputs: unknown[] = []
   let removedIds: AppState['removedRuntimeEnvironmentIds'] | undefined

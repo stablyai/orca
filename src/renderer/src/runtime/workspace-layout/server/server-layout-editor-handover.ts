@@ -18,6 +18,7 @@ import { serverEditorOpen } from './server-layout-apply'
 import { closeWebRuntimeSessionTab } from '../../web-session-tabs-sync/actions/web-runtime-session-tab-lifecycle'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import type { RuntimeWorkspaceFileRoute } from '@/lib/files/access/runtime-workspace-file-route'
+import { unsavedTextOfTab } from './held-draft-entries'
 import { restoredEditorReowns } from './server-layout-restored-editors'
 import { migrateRestoredEditorFileOwner } from '@/lib/editor/file-operations/migrate-restored-editor-file-owner'
 
@@ -147,6 +148,8 @@ export function createServerEditorHandover(options: {
   getState: () => AppState
   pairedDeviceId?: () => string | null
   serverLayout: (key: string) => PublishedWorkspaceLayout | undefined
+  /** Tabs the server listed when contact was lost: one gone since was closed there. */
+  heldTabs?: (key: string) => ReadonlySet<string> | undefined
   /** A workspace's hand-overs all answered: it may gate now. */
   onAnswered: () => void
 }): ServerEditorHandover {
@@ -273,12 +276,20 @@ export function createServerEditorHandover(options: {
         return false
       }
       const tabs = handedOver.get(key)
+      const layout = options.serverLayout(key)
+      const held = options.heldTabs?.(key)
+      const closedOnServer = ({ tabId, entityId }: DesktopTabHandover): boolean =>
+        held?.has(tabId) === true &&
+        !layout?.tabs.some((tab) => tab.id === tabId) &&
+        !state.openFiles.some(
+          (file) => file.id === entityId && unsavedTextOfTab(state, file) !== undefined
+        )
       const handovers = desktopOnlyHandovers(
         state,
         key,
-        options.serverLayout(key),
+        layout,
         options.pairedDeviceId?.() ?? null
-      ).filter((open) => !tabs?.has(open.tabId))
+      ).filter((open) => !tabs?.has(open.tabId) && !closedOnServer(open))
       const opens: DesktopTabHandover[] = []
       for (const open of handovers) {
         if (open.commands.length === 0) {

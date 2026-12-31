@@ -97,7 +97,7 @@ vi.mock('../../web-session-tabs-sync/frame-drawn/frame-drawn-server-workspaces',
 vi.mock('../../rpc/calls/runtime-rpc-call', () => ({
   callRuntimeRpc: async (_target: unknown, method: string, params: unknown) => {
     mocks.rpcCalls.push({ method, params })
-    return { ok: true }
+    return { ok: true, result: {} }
   }
 }))
 
@@ -206,7 +206,7 @@ describe('paired server layout frames lifecycle', () => {
     ])
   })
 
-  it('keeps the mirror out after contact is lost until the server answers without layout frames', async () => {
+  it('keeps the mirror out after contact is lost, and offers the server only tabs opened since', async () => {
     const store = harness.mirroredStore()
     const connect = (capable: boolean): void =>
       harness.setServers(store, [{ ...CAPABLE, capable, remoteClient: capable }])
@@ -225,27 +225,72 @@ describe('paired server layout frames lifecycle', () => {
           version
         )
       )
+    const file = (name: string) => ({
+      filePath: `/srv/${name}`,
+      relativePath: name,
+      worktreeId: WT,
+      language: 'plaintext'
+    })
+    const fileTab = (name: string): PublishedTab => ({
+      id: `host-${name}`,
+      kind: 'editor',
+      entityId: file(name).filePath,
+      executionHostId: 'local',
+      createdAt: NOW,
+      customTitle: null,
+      color: null
+    })
+    const sender = mainLayoutFrameSender()
+    const serverShows = async (names: string[], seq: number): Promise<void> => {
+      const layout = {
+        ...serverLayout([
+          serverTerminalTab('host-tab-1', LEAF_ID, 'server-pty-1'),
+          ...names.map(fileTab)
+        ]),
+        editorFiles: names.map(file)
+      }
+      mocks.streams!.send(mocks.streams!.openTo(ENV), senderSnapshot(sender, { [WT]: layout }, seq))
+      await settle()
+    }
     connect(true)
     harness.install(store)
-    const layout = serverLayout([serverTerminalTab('host-tab-1', LEAF_ID, 'server-pty-1')])
-    mocks.streams!.send(
-      mocks.streams!.openTo(ENV),
-      senderSnapshot(mainLayoutFrameSender(), { [WT]: layout }, 1)
-    )
-    await settle()
+    const listed = ['closed.txt', 'unsaved.txt']
+    await serverShows(listed, 1)
+    const drawn = ['web-terminal-host-tab-1', 'host-closed.txt', 'host-unsaved.txt']
+    expect(tabs()).toEqual(drawn)
 
     loseContact()
     mirrorAnswers(2)
-    expect(tabs()).toEqual(['web-terminal-host-tab-1'])
+    expect(tabs()).toEqual(drawn)
+    const unsaved = store.getState().openFiles.find((open) => open.relativePath === 'unsaved.txt')!
+    store.getState().setEditorDraft(unsaved.id, 'typed offline')
+    store.getState().markFileDirty(unsaved.id, true)
+    store.getState().openFile({ ...file('opened.txt'), runtimeEnvironmentId: ENV, mode: 'edit' })
+    store.getState().createUnifiedTab(WT, 'editor', {
+      entityId: store.getState().openFiles.find((open) => open.relativePath === 'opened.txt')!.id,
+      label: 'opened.txt'
+    })
+    mocks.rpcCalls.length = 0
     connect(true)
     mirrorAnswers(3)
-    expect(tabs()).toEqual(['web-terminal-host-tab-1'])
+    expect(tabs()).toHaveLength(4)
+    // Another client closed both files the server listed.
+    await serverShows([], 2)
+    const offered = mocks.rpcCalls.filter(({ method }) => method === 'layout.apply')
+    expect(JSON.stringify(offered)).not.toContain('closed.txt')
+    expect(offered).toMatchObject(
+      ['unsaved.txt', 'opened.txt'].map((name) => ({
+        params: { command: { type: 'openEditorTab', file: { relativePath: name } } }
+      }))
+    )
 
+    await serverShows(['unsaved.txt', 'opened.txt'], 3)
+    mocks.resyncCalls.length = 0
     loseContact()
     connect(false)
-    expect(mocks.resyncCalls).toEqual([{ environmentId: ENV, worktreeId: WT }])
+    expect(mocks.resyncCalls).toContainEqual({ environmentId: ENV, worktreeId: WT })
     mirrorAnswers(4)
-    expect(tabs()).toEqual(['web-terminal-host-tab-1', 'web-terminal-host-tab-2'])
+    expect(tabs()).toContain('web-terminal-host-tab-2')
   })
 
   it('keeps a tab closed on a stopped host away from redraws until the host takes or refuses it', async () => {
