@@ -28,6 +28,7 @@ export type SessionHostMcpServers = {
   servers: readonly BotToolServer[]
   /** The command servers among them Orca runs once on the host, by name to their id. */
   sharedProcesses?: ReadonlyMap<string, string>
+  pluginServers?: ReadonlyMap<string, { key: string; server: string }>
 }
 
 const relayed = (server: BotToolServer): server is BotToolServer & { credential: string } =>
@@ -35,7 +36,7 @@ const relayed = (server: BotToolServer): server is BotToolServer & { credential:
 
 /** A session's servers ready for its CLI; only `SessionMcpTools.for` (or the empty singletons) makes one, so no saved value slips through. */
 export class SessionMcpTools {
-  static readonly none = new SessionMcpTools([], {}, {}, false, new Set(), null, null, false)
+  static readonly none = new SessionMcpTools([], {}, {}, false, new Set(), null, null)
   /** Non-bot launch whose host MCP config file and `.orca` directory are absent (`ENOENT`). */
   static readonly noneWithAbsentHostConfig = new SessionMcpTools(
     [],
@@ -45,10 +46,13 @@ export class SessionMcpTools {
     new Set(),
     null,
     null,
-    true
+    { configAbsent: true }
   )
   // A private member makes the type nominal: a plain object with the same fields isn't one.
   declare private readonly nominal: true
+
+  readonly hostMcpConfigAbsent: boolean
+  readonly pluginServers?: SessionHostMcpServers['pluginServers']
 
   private constructor(
     readonly servers: readonly BotToolServer[],
@@ -69,8 +73,11 @@ export class SessionMcpTools {
     /** Owning bot id when these tools belong to a bot session; null for non-bot sessions. */
     readonly botId: string | null,
     /** True only when the non-bot host MCP config file and `.orca` directory are absent (`ENOENT`). */
-    readonly hostMcpConfigAbsent: boolean = false
-  ) {}
+    host: { configAbsent?: boolean; pluginServers?: SessionHostMcpServers['pluginServers'] } = {}
+  ) {
+    this.hostMcpConfigAbsent = host.configAbsent ?? false
+    this.pluginServers = host.pluginServers
+  }
 
   /**
    * A bot's launch always gets its token, whichever agent runs it: its tools present it to the
@@ -112,7 +119,8 @@ export class SessionMcpTools {
             false,
             new Set(host.map((server) => server.name)),
             null,
-            null
+            null,
+            { pluginServers: sources.host?.pluginServers }
           )
     }
     // A bot that takes the host list keeps its reach to it even while none of its servers is relayed.
@@ -166,7 +174,8 @@ export class SessionMcpTools {
       own.some(relayed) || hostRelayed,
       new Set(host.map((server) => server.name)),
       front ?? null,
-      launch.bot?.botId ?? null
+      launch.bot?.botId ?? null,
+      { pluginServers: sources.host?.pluginServers }
     )
   }
 
@@ -218,7 +227,8 @@ export class SessionMcpTools {
         nextRelayed,
         new Set([...this.hostNames].filter((name) => !skipped.has(name))),
         this.front,
-        this.botId
+        this.botId,
+        { configAbsent: this.hostMcpConfigAbsent, pluginServers: this.pluginServers }
       ),
       skipped: [...skipped]
     }

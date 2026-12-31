@@ -5,7 +5,11 @@ import { sliceAtCodeUnitLimit } from '../../text/surrogate-safe-text-slice'
 
 export type NativeChatWebSearchResult = { title: string; url: string }
 
-export type NativeChatMcpIdentity = { server: string; tool: string }
+export type NativeChatMcpIdentity = {
+  server: string
+  tool: string
+  plugin?: { key: string; server: string }
+}
 
 export type NativeChatToolMetadata = {
   /** Clipped task labels cannot reliably identify the same task in another snapshot. */
@@ -50,7 +54,7 @@ export function formatToolDuration(durationMs: unknown, t: CopyTranslate): strin
 }
 
 /** Only explicit provider identity or the reserved MCP prefix proves a tool is MCP. */
-export function mcpToolIdentity(
+export function rawMcpToolIdentity(
   name: string,
   identity?: NativeChatMcpIdentity
 ): NativeChatMcpIdentity | null {
@@ -60,6 +64,18 @@ export function mcpToolIdentity(
   if (!server || !tool) {
     return null
   }
+  return { server, tool }
+}
+
+export function mcpToolIdentity(
+  name: string,
+  identity?: NativeChatMcpIdentity
+): NativeChatMcpIdentity | null {
+  const raw = rawMcpToolIdentity(name, identity)
+  if (!raw) {
+    return null
+  }
+  const { server, tool } = raw
   const label = server.replace(/[_-]+/g, ' ')
   return {
     server: label.charAt(0).toUpperCase() + label.slice(1),

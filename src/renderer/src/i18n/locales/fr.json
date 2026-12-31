@@ -24122,6 +24122,7 @@
         "contextCleared": "Contexte effacé",
         "hook": "Hook : {{reason}}",
         "compaction": "Contexte compacté",
+        "pluginContext": "Contexte ajouté · {{source}}",
         "configurationWarning": "{{agent}} : avertissement de configuration. Voir les détails.",
         "deprecationNotice": "{{agent}} : avis de dépréciation. Voir les détails.",
         "details": "Détails",

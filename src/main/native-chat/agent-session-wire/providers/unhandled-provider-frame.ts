@@ -1,3 +1,4 @@
+import { pluginContextRow } from '#shared/plugins/contributions/plugin-context-notice'
 import type { AgentJournalPlainStatusItem } from '#shared/agent-session/journal/agent-session-journal-types'
 import type { AgentJournalTurnScope } from '#shared/agent-session/journal/agent-session-journal-turn-scope'
 import { AGENT_JOURNAL_THREAD_SCOPE } from '#shared/agent-session/journal/agent-session-journal-types'
@@ -141,6 +142,21 @@ export function unhandledProviderFrameJournalItem(
     provider === 'codex' && kind === 'item:hookPrompt' ? codexHookPromptRow(payload) : null
   if (hookPrompt) {
     return { body: hookPrompt, classification: 'timeline-substantive' }
+  }
+  const marker = !options.reportsFailure && pluginContextRow(provider, kind, payload)
+  if (marker) {
+    // Older relays may replay unsanitized output. Never promote it to a notice.
+    if (!marker.only) {
+      return null
+    }
+    return {
+      body: {
+        kind: 'status',
+        text: `Context added · ${marker.source}`,
+        presentation: marker.presentation
+      },
+      classification: 'timeline-substantive'
+    }
   }
   const classification =
     options.reportsFailure === true

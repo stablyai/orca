@@ -15,7 +15,7 @@ import {
   TerminalSquare
 } from 'lucide-react'
 import { AgentIcon } from '@/components/agent/icons/AgentIcon'
-import { PluginContributionIcon } from '../../plugins/PluginContributionIcon'
+import { PluginContributionIcon } from '../../shared/PluginContributionIcon'
 import { cn } from '@/lib/class-names'
 import {
   FilePathCursorTooltip,

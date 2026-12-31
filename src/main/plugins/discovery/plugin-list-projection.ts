@@ -325,6 +325,11 @@ export async function buildPluginList(
         hooks: plugin.manifest.contributes.hooks.map((hook) => hook.event),
         hasWorker: Boolean(plugin.manifest.main),
         mcpServers: plugin.manifest.contributes.mcpServers.map(pluginMcpServerListing),
+        ...(plugin.chatActivity && service.isApprovedPlugin(plugin)
+          ? ({
+              chatActivity: { ...plugin.chatActivity, source: plugin.manifest.id }
+            } satisfies Adds<'chatActivity'>)
+          : {}),
         ...(plugin.manifest.contributes.chatApps?.length
           ? { chatApps: plugin.manifest.contributes.chatApps.map(({ id, name }) => ({ id, name })) }
           : {}),

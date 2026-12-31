@@ -1,3 +1,4 @@
+import { PluginChatActivityProvider } from '../../PluginChatActivity'
 import type { NativeChatMessage } from '../../../../../../shared/native-chat/native-chat-types'
 import { useMemo } from 'react'
 import { useAppStoreWithHostStatuses } from '@/store/slices/runtime-status/views/use-runtime-status-view'
@@ -60,7 +61,7 @@ export function NativeChatRowActionsProvider({
         : undefined,
     [agent, target, worktreeId, sourceOpenable]
   )
-  return (
+  const rows = (
     <NativeChatRewindContext.Provider value={chat.rewind.surface}>
       <NativeChatForkContext.Provider value={forks.fork}>
         <NativeChatSideChatForkPointContext.Provider value={forks.sideChat?.reportForkPoint}>
@@ -74,5 +75,10 @@ export function NativeChatRowActionsProvider({
         </NativeChatSideChatForkPointContext.Provider>
       </NativeChatForkContext.Provider>
     </NativeChatRewindContext.Provider>
+  )
+  return target.kind === 'local' ? (
+    <PluginChatActivityProvider>{rows}</PluginChatActivityProvider>
+  ) : (
+    rows
   )
 }
