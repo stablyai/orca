@@ -8,6 +8,7 @@ import { StructuredConversationCommandController as CommandController } from '..
 
 import { createStartupRecovery } from '../recovery/structured-agent-session-restart-reconcile'
 import { StructuredAgentSessionTaskQueue } from './structured-agent-session-task-queue'
+import { StructuredAgentSessionSendHistoryRefresh as SendHistory } from './structured-agent-session-send-history-refresh'
 import { StructuredAgentSessionHostRuntimeState } from './structured-agent-session-host-runtime-state'
 import { structuredAgentSessionEntryDelegates } from '../acquisition/structured-agent-session-entry-delegates'
 import { claimStructuredAgentSessionAgent as claimAgent } from '../startup/structured-agent-session-agent-start'
@@ -45,7 +46,12 @@ export class StructuredAgentSessionHost {
   }
 
   moveAccount = (input: AccountMove) => moveAccount(this, this.collaborators(), input)
-  private readonly conversationCommands = new CommandController(() => this.mutationContext(), this)
+  private readonly sendHistory = new SendHistory(() => this.contexts.readsContext())
+  private readonly conversationCommands = new CommandController(
+    () => this.mutationContext(),
+    this,
+    this.sendHistory.begin
+  )
   private readonly sessions = createStructuredAgentSessionPublicationWiring({
     client: () => this.clientDelivery,
     delivery: () => this.conversationDelivery,
@@ -291,6 +297,7 @@ export class StructuredAgentSessionHost {
   private mutationContext = () =>
     mutationWiring.createStructuredAgentSessionHostMutationContext({
       ...this.collaborators(),
+      serialize: this.sendHistory.serialize,
       queued: this.queued,
       attachContext: () => this.attachContext(),
       trackProviderOperation: (operation) => this.tasks.trackAttach(operation)

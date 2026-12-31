@@ -63,9 +63,10 @@ afterEach(async () => {
 
 async function warmChat(hasOpenDispatch?: DispatchWorkCheck) {
   const history = createClaudeAtRestHistoryReconciler()
+  const prove = vi.fn(history.proveAdvance)
   const agents = claudeAndCodexAgents({
     ...claudeAndCodexAgents().registration('claude')!.adapter,
-    proveExternalHistoryAdvance: history.proveAdvance,
+    proveExternalHistoryAdvance: prove,
     reconcileAtRestHistory: history.reconcile
   })
   const rig = await createRestTestRig({
@@ -146,7 +147,7 @@ async function warmChat(hasOpenDispatch?: DispatchWorkCheck) {
       },
       SESSION
     )
-  return { rig, session, refresh, write, send, settle }
+  return { rig, session, refresh, write, send, settle, prove }
 }
 
 const outside = claudeTurn('1', 'd0', 10, 'Outside', 'Terminal reply')
@@ -214,6 +215,8 @@ it('lets a send win during idle confirmation and abandons a changed source', asy
     confirming.resolve()
     return confirmation.promise
   })
+  // The send's own check cannot prove the agent idle, so it goes to the running agent.
+  rig.adapter.confirmIdle.mockResolvedValueOnce('unknown')
   const flight = refresh()
   await confirming.promise
   await send('concurrent', 2)
@@ -225,7 +228,7 @@ it('lets a send win during idle confirmation and abandons a changed source', asy
     return 'idle' as const
   })
   await refresh()
-  expect(rig.adapter.confirmIdle).toHaveBeenCalledTimes(2)
+  expect(rig.adapter.confirmIdle).toHaveBeenCalledTimes(3)
   expect(session.child).not.toBeNull()
   expect(rig.adapter.closeSession).not.toHaveBeenCalled()
 })
@@ -246,4 +249,60 @@ it('keeps the same attachment when a terminal rewind removes the exchange during
   await write(outside)
   await refresh()
   expect(session.child).toBeNull()
+})
+
+const hostSend = (rig: RestTestRig, text: string) =>
+  rig.host.send(REST_TEST_CALLER, restTestSend(text))
+const sentTexts = (rig: RestTestRig) =>
+  rig.adapter.dispatch.mock.calls.map(([{ body }]) => body.blocks[0])
+
+// #100002: a message sent to an idle warm agent forked the conversation before the outside turn.
+it('imports an outside turn before admitting quick sends, in arrival order', async () => {
+  const { rig, session, write } = await warmChat()
+  const child = session.child
+  await write(outside)
+  const first = hostSend(rig, 'first')
+  const second = hostSend(rig, 'second')
+  expect((await Promise.all([first, second])).map(({ ok }) => ok)).toEqual([true, true])
+  await rig.host.collaboratorsForTests().conversationDelivery.loop.wake(SESSION)
+  expect(rig.adapter.closeSession).toHaveBeenCalledTimes(1)
+  expect(rig.adapter.acquire).toHaveBeenCalledTimes(2)
+  expect(session.child).not.toBe(child)
+  const { entries } = await rig.host.reads.agentReadPage(SESSION, 20)
+  expect(entries).toMatchObject(
+    ['Initial', 'Outside', 'Terminal reply', 'first', 'second'].map((text) => ({ text }))
+  )
+  expect(sentTexts(rig)).toEqual(
+    ['Initial', 'first', 'second'].map((text) => expect.objectContaining({ text }))
+  )
+})
+
+it('sends once on the same agent when the refresh fails, and never checks a busy chat', async () => {
+  const { rig, session, write, send, prove } = await warmChat()
+  const child = session.child
+  await write(outside)
+  prove.mockRejectedValueOnce(new Error('unreadable'))
+  await send('after failure', 2)
+  expect(prove).toHaveBeenCalledTimes(1)
+  await session.journal.appendItem(
+    { provider: 'orca', clientMessageId: 'running' },
+    { kind: 'turn', turnId: 'running', state: 'running' },
+    { fence: 1, turnScope: AGENT_JOURNAL_THREAD_SCOPE }
+  )
+  const lane = vi.spyOn(rig.host.collaboratorsForTests().tasks, 'serialize')
+  const busy = hostSend(rig, 'busy')
+  expect(lane).toHaveBeenCalledTimes(1)
+  expect((await busy).ok).toBe(true)
+  expect(prove).toHaveBeenCalledTimes(1)
+  expect(session.child).toBe(child)
+})
+
+it('takes the lane at once for an agent that cannot prove outside history', async () => {
+  const { rig, session } = await warmChat()
+  expect(session.lastProviderTurnCommit).toBeDefined()
+  rig.host.deps.agents = claudeAndCodexAgents()
+  const lane = vi.spyOn(rig.host.collaboratorsForTests().tasks, 'serialize')
+  const sent = hostSend(rig, 'plain')
+  expect(lane).toHaveBeenCalledTimes(1)
+  expect((await sent).ok).toBe(true)
 })
