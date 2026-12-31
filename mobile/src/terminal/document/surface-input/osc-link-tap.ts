@@ -11,6 +11,7 @@ import type {
 } from '../document-terminal-shape'
 import type { TerminalOscLinkRange } from '#shared/terminal/links/terminal-osc-link-ranges'
 import type { ParsedFileLinkLocation } from '#shared/file-links/file-link-location'
+import { NAMED_RELATIVE_FOLDER_PATTERN } from '#shared/terminal/links/terminal-file-link-detection-ranges'
 import { classifyTerminalOscLinkTarget } from '#shared/terminal/links/terminal-osc-link-target'
 
 type TerminalOscLinkTarget =
@@ -134,7 +135,7 @@ function terminalOscLinkTarget(uri: unknown): TerminalOscLinkTarget | null {
   const fileTap =
     target?.kind === 'file-url'
       ? { pathText: target.target.filePath, line: target.target.line, column: target.target.column }
-      : target?.kind === 'path'
+      : target?.kind === 'path' && !NAMED_RELATIVE_FOLDER_PATTERN.test(target.link.pathText)
         ? { pathText: target.link.pathText, line: target.link.line, column: target.link.column }
         : null
   return fileTap ? { kind: 'file', fileTap } : null
