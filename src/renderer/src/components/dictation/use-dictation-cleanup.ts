@@ -3,9 +3,9 @@ import { useAppStore } from '@/store'
 import {
   isDictationCleanupOn,
   type DictationCleanupResult
-} from '../../../../shared/speech/dictation/dictation-cleanup'
-import { createNonSecureContextUuid } from '../../../../shared/identifiers/non-secure-context-uuid'
-import { appendDictationText } from '../../../../shared/speech/dictation/dictation-transcript-spacing'
+} from '#shared/speech/dictation/dictation-cleanup'
+import { createNonSecureContextUuid } from '#shared/identifiers/non-secure-context-uuid'
+import { appendDictationText } from '#shared/speech/dictation/dictation-transcript-spacing'
 import { dictationPillAnchorFor, type DictationPillAnchor } from './dictation-pill-anchor'
 import type { DictationKeptRecording } from './dictation-kept-recording'
 
@@ -69,7 +69,8 @@ export function useDictationCleanup(keptRef: RefObject<DictationKeptRecording | 
       kept.target
     )
     if (result.status === 'failed') {
-      console.warn('[dictation] AI cleanup failed:', result.reason)
+      // The reason can quote the agent's output, which can hold the dictated words.
+      console.warn('[dictation] AI cleanup failed:', result.errorCode)
     }
     if (result.status === 'failed' || result.status === 'timed-out') {
       setNotice({ kind: result.status, anchor: dictationPillAnchorFor(kept.target) })

@@ -7,12 +7,12 @@ import {
 export { readRuntimeDesktopSidebarFacts } from './sidebar-inputs-desktop-facts'
 
 import { onWslHostStatusesChanged } from '../../wsl/host-lifecycle/wsl-host-service-instance'
-import type { RuntimeClientEvent } from '../../../shared/remote-runtime/session-graph/runtime-client-events'
+import type { RuntimeClientEvent } from '#shared/remote-runtime/session-graph/runtime-client-events'
 import type { RuntimeStore } from '../construction/runtime-store-contract'
 import { savedWorkspaceCatalog } from '../../persistence/profile-save-domains'
 
 import type { SidebarFacts } from './sidebar-facts'
-import type { PairedServerRowsSnapshot } from '../../../shared/sidebar-list/feed-facts/paired-server-rows'
+import type { PairedServerRowsSnapshot } from '#shared/sidebar-list/feed-facts/paired-server-rows'
 import type { PairedServerRowsProducer } from './workspace-rows/paired-server-rows-producer'
 import type { WorkspaceLifecycleQueue } from '../workspaces/lifecycle/workspace-lifecycle-queue'
 import type { WorkspaceRowsProducer } from './workspace-rows/workspace-rows-producer'
@@ -25,12 +25,12 @@ import { readSidebarProjectCatalog } from './catalog/sidebar-project-catalog'
 import {
   buildPairedServerReviewFacts,
   buildWorkspaceReviewFacts
-} from '../../../shared/sidebar-list/feed-facts/workspace-review-facts'
-import { buildPairedServerActivityFacts } from '../../../shared/sidebar-list/feed-facts/paired-server-activity-facts'
-import { parseExecutionHostId } from '../../../shared/execution-host/execution-host'
-import { keyWorkspaceActivityByRow } from '../../../shared/sidebar-list/feed-facts/workspace-activity-facts'
+} from '#shared/sidebar-list/feed-facts/workspace-review-facts'
+import { buildPairedServerActivityFacts } from '#shared/sidebar-list/feed-facts/paired-server-activity-facts'
+import { parseExecutionHostId } from '#shared/execution-host/execution-host'
+import { keyWorkspaceActivityByRow } from '#shared/sidebar-list/feed-facts/workspace-activity-facts'
 
-export type SidebarInputsFeedSources = {
+type SidebarInputsFeedSources = {
   facts: SidebarFacts
   pairedServerRows: PairedServerRowsProducer
   workspaceLifecycle: WorkspaceLifecycleQueue

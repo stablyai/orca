@@ -6,10 +6,10 @@ import {
   PET_SIZE_MAX,
   PET_SIZE_MIN,
   type CustomPet
-} from '../../../../../shared/pets/pet-types'
+} from '#shared/pets/pet-types'
 import { clampPetSize } from './ui-slice-hydration-sanitizers'
 import { readPersistedFloatingTerminalPanelViewState } from '@/store/workspaces/floating/floating-terminal-panel-view-state'
-import { MAIN_WINDOW_KEY } from '../../../../../shared/window-ownership/window-claims'
+import { MAIN_WINDOW_KEY } from '#shared/window-ownership/window-claims'
 import { currentWindowKey } from '@/lib/workspace/ownership/window-ownership-client'
 import { selectSidebarShowingAgents } from '@/lib/activity-center-enabled'
 import type { AppStoreGet, AppStoreSet } from '../../types'
@@ -177,7 +177,8 @@ export function createUiSurfaceActions(set: AppStoreSet, _get: AppStoreGet): Par
                 behavior: options?.behavior ?? 'smooth',
                 ...(options?.highlight ? { highlight: true } : {}),
                 ...(options?.beginRename ? { beginRename: true } : {}),
-                ...(options?.keepFolds ? { keepFolds: true } : {})
+                ...(options?.keepFolds ? { keepFolds: true } : {}),
+                ...(options?.unfoldSection ? { unfoldSection: true } : {})
               }
             }
       ),

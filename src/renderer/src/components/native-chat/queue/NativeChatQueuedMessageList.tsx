@@ -1,5 +1,6 @@
 import { NativeChatQueuedMessageRows } from './NativeChatQueuedMessageRows'
-import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { QueuedMessagesBlockedReason } from './NativeChatQueuedMessageRowTools'
+import { useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
 import { Collapse } from '@/components/ui/collapse'
 import { cn } from '@/lib/class-names'
@@ -55,6 +56,7 @@ export function NativeChatQueuedMessageList({
   editAttachTo?: QueuedEditAttachTarget
 }): React.JSX.Element {
   const t = useTranslate()
+  const blocked = useContext(QueuedMessagesBlockedReason) !== null
   const regionRef = useRef<HTMLDivElement>(null)
   const queueRef = useRef<HTMLDivElement>(null)
   const foldRef = useRef<HTMLButtonElement>(null)
@@ -236,7 +238,7 @@ export function NativeChatQueuedMessageList({
             limit={limit}
             limitHeld={limitHeld}
             queuePending={controller.queuePending}
-            clearable={clearable}
+            clearable={clearable && !blocked}
             clearCapable={controller.clearCapable}
             expanded={listShown}
             listId={listId}
@@ -277,7 +279,7 @@ export function NativeChatQueuedMessageList({
                   cards={shownCards}
                   allCards={cards}
                   reorder={
-                    controller.editor || controller.queuePending === 'sendAll'
+                    blocked || controller.editor || controller.queuePending === 'sendAll'
                       ? undefined
                       : controller.reorder
                   }

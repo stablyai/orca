@@ -113,6 +113,7 @@ export function addOrcaWslInteropEnv(env: Record<string, string>): void {
     `${RUNTIME_SOURCE_PROFILE_PATH_ENV}/u`,
     'ORCA_AGENT_HOOK_PORT/u',
     'ORCA_AGENT_HOOK_TOKEN/u',
+    'ORCA_CUSTOM_HOOK_PATH/u',
     'ORCA_AGENT_HOOK_ENV/u',
     'ORCA_AGENT_HOOK_VERSION/u',
     'ORCA_AGENT_HOOK_TRANSPORT/u',

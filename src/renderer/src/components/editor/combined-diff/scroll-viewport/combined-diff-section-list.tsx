@@ -112,7 +112,7 @@ export function CombinedDiffSectionList({
           comments={diffCommentsForWorktree}
           filePath={section.path}
           showFileScope
-          triggerClassName="p-0.5 can-hover:opacity-0 group-hover:opacity-100"
+          triggerClassName="p-0.5 can-hover:opacity-0 group-hover:opacity-100 focus-visible:opacity-100 aria-expanded:opacity-100"
         />
       ) : null
     },

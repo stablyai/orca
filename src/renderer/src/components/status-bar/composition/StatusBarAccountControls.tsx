@@ -1,12 +1,12 @@
 import { TriangleAlert } from 'lucide-react'
-import React, { useState } from 'react'
+import React from 'react'
 import { Button } from '@/components/ui/button'
-import { Collapse } from '@/components/ui/collapse'
+import { CollapsePresence } from '@/components/ui/collapse'
 import { DropdownMenuItem } from '@/components/ui/dropdown-menu'
 import { useAppStore } from '../../../store/index'
 import { selectCodexRestartStatusSummary } from '../accounts/codex-restart-status-summary'
 import { useTranslate } from '@/i18n/use-translate'
-import { appStoreActions } from '@/store/actions'
+import { restartCodexPanes } from '@/components/terminal-pane/account-restart/codex-restart-foreground-check'
 
 export function CodexRestartStatusPrompt({
   open = true
@@ -15,58 +15,52 @@ export function CodexRestartStatusPrompt({
 } = {}): React.JSX.Element {
   const t = useTranslate()
   const staleCodexStatus = useAppStore(selectCodexRestartStatusSummary)
-  const queuePaneAccountRestarts = appStoreActions.queuePaneAccountRestarts
-  const [lastVisibleStatus, setLastVisibleStatus] = useState(staleCodexStatus)
-  if (staleCodexStatus.staleTabCount > 0 && staleCodexStatus !== lastVisibleStatus) {
-    setLastVisibleStatus(staleCodexStatus)
-  }
-  const visible = open && staleCodexStatus.staleTabCount > 0
-  const displayedStatus = visible ? staleCodexStatus : lastVisibleStatus
-
   return (
-    <Collapse open={visible}>
-      <div className="mx-1 mb-1 flex items-center gap-2 rounded-md border border-status-warning-border bg-status-warning-background px-2 py-1.5">
-        <TriangleAlert aria-hidden className="size-3.5 shrink-0 text-status-warning-text" />
-        <div className="min-w-0 flex-1 text-xs font-medium text-status-warning-text">
-          {/* Why: notices are per-PTY-session but restart is per-pane; show both counts so split panes don't look wrong. */}
-          {t(
-            'auto.components.status.bar.StatusBar.staleCodexSessions',
-            '{{count}} Codex sessions are still on the old account.',
-            {
-              count: displayedStatus.staleSessionCount,
-              defaultValue_one: '{{count}} Codex session is still on the old account.'
-            }
-          )}
-          {displayedStatus.staleWorktreeCount > 1 ? (
-            <span className="mt-0.5 block text-2xs font-normal text-muted-foreground">
-              {t(
-                'auto.components.status.bar.StatusBar.59c6e7b4e0',
-                'Visible sessions restart now. Others restart when their worktree becomes active.'
-              )}
-            </span>
-          ) : null}
-        </div>
-        <DropdownMenuItem
-          asChild
-          onSelect={(event) => {
-            event.preventDefault()
-            queuePaneAccountRestarts(displayedStatus.stalePtyIds, 'codex')
-          }}
-        >
-          <Button type="button" variant="outline" size="xs" className="shrink-0">
-            {displayedStatus.staleSessionCount === 1
-              ? t('auto.components.status.bar.StatusBar.6cd6650b4c', 'Restart Session')
-              : t(
-                  'auto.components.status.bar.StatusBar.cd9d7b40ff',
-                  'Restart {{value0}} Sessions',
-                  {
-                    value0: displayedStatus.staleSessionCount
-                  }
+    <CollapsePresence value={open && staleCodexStatus.staleTabCount > 0 ? staleCodexStatus : null}>
+      {(status) => (
+        <div className="mx-1 mb-1 flex items-center gap-2 rounded-md border border-status-warning-border bg-status-warning-background px-2 py-1.5">
+          <TriangleAlert aria-hidden className="size-3.5 shrink-0 text-status-warning-text" />
+          <div className="min-w-0 flex-1 text-xs font-medium text-status-warning-text">
+            {/* Why: notices are per-PTY-session but restart is per-pane; show both counts so split panes don't look wrong. */}
+            {t(
+              'auto.components.status.bar.StatusBar.staleCodexSessions',
+              '{{count}} Codex sessions are still on the old account.',
+              {
+                count: status.staleSessionCount,
+                defaultValue_one: '{{count}} Codex session is still on the old account.'
+              }
+            )}
+            {status.staleWorktreeCount > 1 ? (
+              <span className="mt-0.5 block text-2xs font-normal text-muted-foreground">
+                {t(
+                  'auto.components.status.bar.StatusBar.59c6e7b4e0',
+                  'Visible sessions restart now. Others restart when their worktree becomes active.'
                 )}
-          </Button>
-        </DropdownMenuItem>
-      </div>
-    </Collapse>
+              </span>
+            ) : null}
+          </div>
+          <DropdownMenuItem
+            asChild
+            onSelect={(event) => {
+              event.preventDefault()
+              void restartCodexPanes(status.stalePtyIds)
+            }}
+          >
+            <Button type="button" variant="outline" size="xs" className="shrink-0">
+              {status.staleSessionCount === 1
+                ? t('auto.components.status.bar.StatusBar.6cd6650b4c', 'Restart Session')
+                : t(
+                    'auto.components.status.bar.StatusBar.cd9d7b40ff',
+                    'Restart {{value0}} Sessions',
+                    {
+                      value0: status.staleSessionCount
+                    }
+                  )}
+            </Button>
+          </DropdownMenuItem>
+        </div>
+      )}
+    </CollapsePresence>
   )
 }
 

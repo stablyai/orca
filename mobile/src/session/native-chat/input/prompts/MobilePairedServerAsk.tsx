@@ -1,4 +1,4 @@
-import type { PairedServerAskCard } from '../../../../../../src/shared/rpc-contract/paired-server-asks-params'
+import type { PairedServerAskCard } from '#shared/rpc-contract/paired-server-asks-params'
 import type { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { MobileNativeChatPermission } from './MobileNativeChatPermission'
 import type { MobileNativeChatCollapsedPrompt } from './MobileNativeChatPromptStrip'

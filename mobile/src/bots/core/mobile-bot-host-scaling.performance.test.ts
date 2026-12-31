@@ -3,10 +3,7 @@ import { hashKey, QueryClient, QueryClientProvider } from '@tanstack/react-query
 import { createElement } from 'react'
 import { act, create } from 'react-test-renderer'
 import { afterEach, expect, it, vi } from 'vitest'
-import {
-  countIo,
-  expectIoAtScale
-} from '../../../../src/shared/testing/operation-count.test-support'
+import { countIo, expectIoAtScale } from '#shared/testing/operation-count.test-support'
 import {
   createFakeRpcClient,
   rpcSuccess
@@ -88,6 +85,37 @@ it('bounds webhook reads across a silent stream, a notice and a late reply', asy
       },
       // Initial read, catch-up on ready, notice and one unlisted retry.
       { n: 6, ceiling: { fs: 0, rpc: 4, sql: 0 }, io }
+    )
+  } finally {
+    io.restore()
+  }
+})
+
+// #90427: every bot refresher (route bot, Slack mirror, card and store watches) took its own
+// runtime.clientEvents slot of the page's 32 instead of joining the connection's shared stream.
+it('opens one client events stream for every bot refresher on a connection', async () => {
+  const io = countIo()
+  try {
+    await expectIoAtScale(
+      () => {
+        const client = createFakeRpcClient()
+        io.spy('rpc', client, 'subscribe')
+        return client
+      },
+      async (client, size) => {
+        const stops = Array.from({ length: size }, () =>
+          startHostBotRefresh({
+            client,
+            appState: { currentState: 'active', addEventListener: () => ({ remove() {} }) },
+            listed: () => true,
+            refresh: () => undefined
+          })
+        )
+        stops.forEach((stop) => stop())
+        await Promise.resolve()
+        expect(client.streams.map((stream) => stream.unsubscribes)).toEqual([1])
+      },
+      { n: 5, ceiling: { fs: 0, rpc: 1, sql: 0 }, io }
     )
   } finally {
     io.restore()

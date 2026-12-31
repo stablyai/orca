@@ -1,4 +1,4 @@
-import type { BrowserHttpAuthCredentials } from '../../../../../shared/browser/prompts/browser-http-auth'
+import type { BrowserHttpAuthCredentials } from '#shared/browser/prompts/browser-http-auth'
 import type { BrowserPagePromptHandler } from './browser-page-prompts'
 import { translate } from '@/i18n/i18n'
 
@@ -29,6 +29,7 @@ export const httpAuthPrompt: BrowserPagePromptHandler<'http-auth'> = {
       )
     }
     const confirmed = await confirm({
+      aboveMenus: true,
       signal,
       title: translate('auto.components.browserPane.httpAuth.title', 'Sign in'),
       description: lines.join('\n'),

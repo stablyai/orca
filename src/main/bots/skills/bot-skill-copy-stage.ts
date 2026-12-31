@@ -18,7 +18,7 @@ import {
   type WalkCounters
 } from './bot-skill-copy-tree'
 
-export type CopiedSkillTreeResult =
+type CopiedSkillTreeResult =
   | {
       status: 'ok'
       digest: string

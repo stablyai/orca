@@ -1,5 +1,7 @@
 import type { KeyboardShortcutCommand } from '@tiptap/core'
 import { ListKeymap } from '@tiptap/extension-list'
+import { joinTextblockForward } from '@tiptap/pm/commands'
+import { joinPoint } from '@tiptap/pm/transform'
 
 function consumeJoinedText(shortcut: KeyboardShortcutCommand): KeyboardShortcutCommand {
   return ({ editor }) => {
@@ -20,6 +22,24 @@ function consumeJoinedText(shortcut: KeyboardShortcutCommand): KeyboardShortcutC
 }
 
 export const RichMarkdownListKeymap = ListKeymap.extend({
+  addCommands() {
+    return {
+      // Transform.join, which Tiptap uses here, turns the soft breaks of wrapped lines into hard breaks.
+      joinItemForward:
+        () =>
+        ({ state, dispatch }) => {
+          try {
+            return (
+              joinPoint(state.doc, state.selection.$from.pos, 1) !== undefined &&
+              joinTextblockForward(state, dispatch)
+            )
+          } catch {
+            // An item that loaded with bare text in it cannot be joined.
+            return false
+          }
+        }
+    }
+  },
   addKeyboardShortcuts() {
     const shortcuts = this.parent?.() ?? {}
     return {

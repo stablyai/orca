@@ -6,16 +6,16 @@ import {
 import { createPosixGroupTermination } from '@orca/process-host/posix-group-termination'
 import { createOutputSink } from '@orca/process-host/bounded-output-sink'
 import type { ClientChannel } from 'ssh2'
-import type { AutomationPrecheck } from '../../../shared/automations/automation-definition'
-import type { AutomationPrecheckResult } from '../../../shared/automations/history/automation-run'
-import { MAX_AUTOMATION_PRECHECK_OUTPUT_CHARS } from '../../../shared/automations/launch/automation-precheck'
+import type { AutomationPrecheck } from '#shared/automations/automation-definition'
+import type { AutomationPrecheckResult } from '#shared/automations/history/automation-run'
+import { MAX_AUTOMATION_PRECHECK_OUTPUT_CHARS } from '#shared/automations/launch/automation-precheck'
 import { getSshConnectionManager } from '../../ssh/targets/ssh-target-registry'
 import { isHostShuttingDown, onHostShutdown } from '../../host/host-shutdown-state'
 import { AutomationDispatchCancelledError } from './automation-dispatch-cancelled-error'
-import { quotePosixShell } from '../../../shared/shell/launch/shell-argument-quoting'
+import { quotePosixShell } from '#shared/shell/launch/shell-argument-quoting'
 import { terminateWindowsProcessTree } from '../../pty/process-retirement/windows-process-tree-kill'
-import { errorMessage } from '../../../shared/errors/error-message'
-import { sliceTailAtCodeUnitLimit } from '../../../shared/text/surrogate-safe-text-slice'
+import { errorMessage } from '#shared/errors/error-message'
+import { sliceTailAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
 import { applyHostHookOrcaCliEnv } from '../../workspace-hooks/hook-orca-cli-env'
 import { resolveHookCommand } from '../../workspace-hooks/windows-hook-command'
 import {
@@ -338,7 +338,8 @@ async function runSshPrecheck(
   }
   try {
     // Why: `cd && cmd` would still run `||`, `;` and later lines in $HOME when cd fails.
-    const remoteCommand = `cd ${quotePosixShell(target.cwd)} || exit\n${precheck.command}`
+    // Why: a short ssh2 exec gets no EOF on stdin, so readers like `cat` would hang until the timeout.
+    const remoteCommand = `cd ${quotePosixShell(target.cwd)} || exit\nexec </dev/null\n${precheck.command}`
     const channel = await connection.execWithClosedStdin(remoteCommand, { signal })
     return await runSshChannelPrecheck({ precheck, channel, startedAt, signal })
   } catch (error) {

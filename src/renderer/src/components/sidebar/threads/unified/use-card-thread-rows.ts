@@ -1,6 +1,7 @@
 import { useMemo, useSyncExternalStore } from 'react'
 import { getWorktreeHostIdentity } from '#shared/worktree/host-qualified-identity'
 import { unifiedSidebarView } from '#shared/settings/unified-sidebar-view'
+import type { Tab } from '#shared/workspace-layout/tab-groups/tab-types'
 import { useShallow } from '@/store/shallow'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useIsWorktreePickingSendTarget } from '../../workspace-card/activity/use-worktree-agent-send-targets'
@@ -14,13 +15,18 @@ import {
   useUnifiedThreads,
   type CardThreads
 } from './unified-threads-store'
+import { useIsUnnamedThread, useThreadHomeTabs } from './use-thread-home-tabs'
 
 const paused = () => () => {}
 const NONE: readonly SidebarThread[] = []
 const noRows = () => NONE
+const NO_TABS: readonly Tab[] = []
 
 /** The rows a card draws under its agents, or null when it has none; always null while the Unified sidebar is off. */
-export function useCardThreadRows(card: WorktreeCardController): CardThreads | null {
+export function useCardThreadRows(
+  card: WorktreeCardController,
+  { standalone = false } = {}
+): CardThreads | null {
   const { worktree } = card
   const identity = getWorktreeHostIdentity(worktree)
   const { showTerminals, showClosedThreads } = useAppStoreKey(
@@ -55,19 +61,26 @@ export function useCardThreadRows(card: WorktreeCardController): CardThreads | n
     () =>
       useUnifiedThreads.getState().earlier.get(earlierCardKey(identity, worktree.repoId)) ?? NONE
   )
+  const homeTabs = useThreadHomeTabs(worktree, listed)
+  const tabs = card.inlineAgentRows.length > 0 ? NO_TABS : homeTabs
+  const unnamed = useIsUnnamedThread(worktree)
+  const replacesTitle = tabs.length > 0 && unnamed && !card.titleRenaming && !card.shouldBeginRename
+  // The tabs already include these.
+  const readsTerminals = listed && showTerminals && tabs.length === 0
   const terminals = useSyncExternalStore(
-    listed && showTerminals ? subscribeCardTerminals : paused,
-    listed && showTerminals ? readTerminals : noRows
+    readsTerminals ? subscribeCardTerminals : paused,
+    readsTerminals ? readTerminals : noRows
   )
   const earlier = useSyncExternalStore(
     current ? subscribeEarlierThreads : paused,
     current ? readEarlier : noRows
   )
-  const hasRows = terminals.length > 0 || earlier.length > 0
+  const hasRows = tabs.length > 0 || terminals.length > 0 || earlier.length > 0
 
   const drawsAgents =
     card.showInlineAgentList && !card.compactCards && card.inlineAgentRows.length > 0
   const canFold =
+    !standalone &&
     hasRows &&
     drawsAgents &&
     card.agentActivityDisplayMode === 'compact' &&
@@ -87,7 +100,7 @@ export function useCardThreadRows(card: WorktreeCardController): CardThreads | n
       ? 'panel'
       : 'list'
   return useMemo(
-    () => (hasRows && !folded ? { terminals, earlier, agents } : null),
-    [hasRows, folded, terminals, earlier, agents]
+    () => (hasRows && !folded ? { terminals, tabs, replacesTitle, earlier, agents } : null),
+    [hasRows, folded, terminals, tabs, replacesTitle, earlier, agents]
   )
 }

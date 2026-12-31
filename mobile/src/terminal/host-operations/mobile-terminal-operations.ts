@@ -31,7 +31,6 @@ export const terminalInputSessionOpen = bindDeferredRpcOperation(
   })
 )
 
-// Inspect raw refusal code to detect unsupported in-place viewport updates.
 export const terminalViewportUpdate = bindDeferredRpcOperation(
   defineRpcOperation({
     name: 'terminal.viewport-update',

@@ -1,6 +1,6 @@
-import type { ProviderCheckSummary } from '../../../../../shared/github/pull-requests/pull-request-types'
-import { getProviderChecksOutcome } from '../../../../../shared/source-control/checks/provider-check-summary'
-import type { HostedReviewProvider } from '../../../../../shared/source-control/hosted-review/hosted-review-contracts'
+import type { ProviderCheckSummary } from '#shared/github/pull-requests/pull-request-types'
+import { getProviderChecksOutcome } from '#shared/source-control/checks/provider-check-summary'
+import type { HostedReviewProvider } from '#shared/source-control/hosted-review/hosted-review-contracts'
 import {
   localizedHostedReviewCopy,
   resolveSupportedHostedReviewCopyProvider

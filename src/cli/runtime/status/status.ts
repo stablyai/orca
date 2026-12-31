@@ -1,23 +1,23 @@
 import type {
   CliStatusResult,
   RuntimeStatus
-} from '../../../shared/remote-runtime/session-graph/runtime-session-contracts'
-import { runtimeHostConnectionState } from '../../../shared/remote-runtime/host-status/runtime-host-connection-state'
+} from '#shared/remote-runtime/session-graph/runtime-session-contracts'
+import { runtimeHostConnectionState } from '#shared/remote-runtime/host-status/runtime-host-connection-state'
 import {
   findTransport,
   type RuntimeMetadata
-} from '../../../shared/remote-runtime/bootstrap/runtime-bootstrap'
+} from '#shared/remote-runtime/bootstrap/runtime-bootstrap'
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import { tryReadMetadata } from '../profile/metadata'
 import { readActiveRuntimeRestart } from '../connection/runtime-restart-wait'
 import { runtimeRestartingData } from '../connection/runtime-restarting-error'
 import { sendRequest } from '../connection/transport'
-import { resolveDesktopWindowStatus } from '../../../shared/remote-runtime/session-graph/cli-app-status-projection'
+import { resolveDesktopWindowStatus } from '#shared/remote-runtime/session-graph/cli-app-status-projection'
 import { RuntimeClientError, RuntimeRpcFailureError } from '../connection/types'
 import type {
   RuntimeRpcResponse,
   RuntimeRpcSuccess
-} from '../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
+} from '#shared/remote-runtime/rpc/runtime-rpc-envelope'
 import { isProcessRunning } from '../connection/runtime-pid-liveness'
 import { runtimeAccessDeniedError } from '../connection/runtime-access-denied'
 

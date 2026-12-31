@@ -126,7 +126,7 @@ export function RailPageHeader({
   )
 }
 
-export function RailPageCount({ value }: { value: number }): React.JSX.Element {
+function RailPageCount({ value }: { value: number }): React.JSX.Element {
   return (
     <span
       data-rail-page-count=""

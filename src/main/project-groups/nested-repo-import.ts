@@ -3,8 +3,8 @@ import type {
   ProjectGroup,
   ProjectGroupImportMode,
   ProjectGroupParentMove
-} from '../../shared/project/groups/project-group-types'
-import type { Repo } from '../../shared/repository/repo-types'
+} from '#shared/project/groups/project-group-types'
+import type { Repo } from '#shared/repository/repo-types'
 import {
   getRuntimePathBasename,
   isWindowsAbsolutePathLike,
@@ -13,7 +13,7 @@ import {
   relativePathInsideRoot,
   resolveRuntimePath,
   trimRuntimePathTrailingSlash
-} from '../../shared/file-access/cross-platform-path'
+} from '#shared/file-access/cross-platform-path'
 import { createFolderScanGroupReuse } from './folder-scan-group-reuse'
 
 type CreateGroupInput = {

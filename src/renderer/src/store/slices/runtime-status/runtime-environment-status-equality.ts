@@ -1,5 +1,5 @@
-import type { RuntimeEnvironmentStatus } from '../../../../../shared/remote-runtime/host-status/runtime-host-status'
-import { persistedUIValuesEqual } from '../../../../../shared/collections/persisted-ui-equality'
+import type { RuntimeEnvironmentStatus } from '#shared/remote-runtime/host-status/runtime-host-status'
+import { persistedUIValuesEqual } from '#shared/collections/persisted-ui-equality'
 
 // Ignore checkedAt and hostCapacity, unread here and new on every probe, to preserve identity across probes; compare all other fields, including future ones.
 export function runtimeEnvironmentStatusesEqual(

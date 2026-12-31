@@ -159,7 +159,7 @@ export const AutomationListLocalRow = React.memo(function AutomationListLocalRow
     : (automationProjectName(automation, automationRepo, repoMap, !!needsMigration?.(row)) ??
       t('auto.components.automations.AutomationsPage.13118faadf', 'Unknown project'))
   const scheduleLabel = automationCadenceLabel(automation, t, intlLocale)
-  const nextRun = automationNextRunDisplay(automation, relativeNow, t, intlLocale)
+  const nextRun = automationNextRunDisplay(automation, relativeNow, t, intlLocale, row.pausedBot)
   const nextRunTitle = nextRun.scheduledAt
     ? formatAutomationDateTime(nextRun.scheduledAt, t, intlLocale)
     : undefined
@@ -320,7 +320,7 @@ export const AutomationListLocalRow = React.memo(function AutomationListLocalRow
             </span>
           ) : null}
           <AutomationListNextRunCell
-            enabled={automation.enabled}
+            enabled={automation.enabled && !row.pausedBot}
             nextRunLabel={nextRun.label}
             nextRunTitle={nextRunTitle}
             movedToDistro={movedToDistro}

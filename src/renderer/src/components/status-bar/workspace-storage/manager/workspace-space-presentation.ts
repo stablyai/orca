@@ -1,39 +1,39 @@
 import type { AcceptedAgentStatuses } from '@/store/slices/agent-status/status-ownership/accepted-agent-statuses'
-import { compareDisplayName } from '../../../../../../shared/worktree/display-name-order'
-import { detectAgentStatusFromTitle } from '../../../../../../shared/agent-status/title/agent-title-status'
+import { compareDisplayName } from '#shared/worktree/display-name-order'
+import { detectAgentStatusFromTitle } from '#shared/agent-status/title/agent-title-status'
 import {
   isAgentStatusFresh,
   AGENT_STATUS_STALE_AFTER_MS
-} from '../../../../../../shared/agent-status/contracts/agent-status-freshness'
-import { tabHasLivePty } from '../../../../../../shared/workspace-layout/terminal-surfaces/tab-has-live-pty'
+} from '#shared/agent-status/contracts/agent-status-freshness'
+import { tabHasLivePty } from '#shared/workspace-layout/terminal-surfaces/tab-has-live-pty'
 
-import type { AgentStatusEntry } from '../../../../../../shared/agent-status/contracts/agent-status-types'
-import type { MigrationUnsupportedPtyEntry } from '../../../../../../shared/agent-status/contracts/agent-status-ipc-payload'
-import { parsePaneKey } from '../../../../../../shared/workspace-layout/stable-pane-id'
-import type { TerminalTab } from '../../../../../../shared/workspace-layout/terminal-tab-types'
-import { isClipboardTextByteLengthOverLimit } from '../../../../../../shared/clipboard/clipboard-text'
+import type { AgentStatusEntry } from '#shared/agent-status/contracts/agent-status-types'
+import type { MigrationUnsupportedPtyEntry } from '#shared/agent-status/contracts/agent-status-ipc-payload'
+import { parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
+import type { TerminalTab } from '#shared/workspace-layout/terminal-tab-types'
+import { isClipboardTextByteLengthOverLimit } from '#shared/clipboard/clipboard-text'
 import {
   includesComposedSearchText,
   toComposedSearchQuery
-} from '../../../../../../shared/quick-open/quick-open-path-search'
+} from '#shared/quick-open/quick-open-path-search'
 import type {
   WorkspaceSpaceItem,
   WorkspaceSpaceWorktree
-} from '../../../../../../shared/workspace-disk-space/workspace-space-types'
+} from '#shared/workspace-disk-space/workspace-space-types'
 import { getWorkspaceSpaceWorktreeIdentity } from './workspace-space-delete-selection'
 
 export type WorkspaceSpaceSortKey = 'size' | 'name' | 'repo' | 'activity'
 export type WorkspaceSpaceSortDirection = 'asc' | 'desc'
-export const WORKSPACE_SPACE_FILTER_QUERY_MAX_BYTES = 2 * 1024
+const WORKSPACE_SPACE_FILTER_QUERY_MAX_BYTES = 2 * 1024
 
-export function isWorkspaceSpaceFilterQueryTooLarge(
+function isWorkspaceSpaceFilterQueryTooLarge(
   query: string,
   maxBytes = WORKSPACE_SPACE_FILTER_QUERY_MAX_BYTES
 ): boolean {
   return isClipboardTextByteLengthOverLimit(query, maxBytes)
 }
 
-export type WorkspaceSpaceDeleteReadiness = {
+type WorkspaceSpaceDeleteReadiness = {
   isActive: boolean
   canOpenWorkspace?: boolean
   changedFileCount: number | null
@@ -46,7 +46,7 @@ export type WorkspaceSpaceDeleteReadiness = {
   linearIssueLabel: string | null
 }
 
-export type WorkspaceSpaceAgentActivityInputs = {
+type WorkspaceSpaceAgentActivityInputs = {
   worktreeId: string
   tabs: readonly Pick<TerminalTab, 'id' | 'title'>[]
   agentStatusByPaneKey: AcceptedAgentStatuses
@@ -148,7 +148,7 @@ export function countWorkspaceSpaceActiveAgents({
   return count
 }
 
-export function getWorkspaceSpaceSearchText(
+function getWorkspaceSpaceSearchText(
   worktree: WorkspaceSpaceWorktree,
   branch = worktree.branch
 ): string {
@@ -209,7 +209,7 @@ export function filterWorkspaceSpaceRows(
   rows: readonly WorkspaceSpaceWorktree[],
   query: string,
   onlyDeletable: boolean,
-  inspectedBranch?: (row: WorkspaceSpaceWorktree) => string | undefined
+  resolveBranch?: (row: WorkspaceSpaceWorktree) => string | undefined
 ): WorkspaceSpaceWorktree[] {
   if (isWorkspaceSpaceFilterQueryTooLarge(query)) {
     return []
@@ -223,7 +223,7 @@ export function filterWorkspaceSpaceRows(
     if (!composedQuery.lower) {
       return true
     }
-    const branch = row.isMainWorktree ? inspectedBranch?.(row) : undefined
+    const branch = resolveBranch?.(row)
     return includesComposedSearchText(getWorkspaceSpaceSearchText(row, branch), composedQuery)
   })
 }

@@ -21,6 +21,8 @@ export function installBrowserGuestEditProtection(port: {
   send: (channel: string, payload: unknown) => void
   on: (channel: string, listener: (payload: unknown) => void) => void
   onPageHide?: () => void
+  /** document.open() removed every window listener, along with the fields the user was in. */
+  onListenersLost?: () => void
 }): void {
   let dirty = false
   let generation: string | null = null
@@ -83,6 +85,7 @@ export function installBrowserGuestEditProtection(port: {
     }
     dirty = true
     attachWindowListeners()
+    port.onListenersLost?.()
     return true
   }
 

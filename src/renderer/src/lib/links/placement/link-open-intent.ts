@@ -1,11 +1,11 @@
-import { collectTabGroupLayoutGroupIds } from '../../../../../shared/workspace-layout/tab-groups/tab-group-moves'
+import { collectTabGroupLayoutGroupIds } from '#shared/workspace-layout/tab-groups/tab-group-moves'
 import { resolveLinkOpenSidePlacement } from './adjacent-link-open-group'
 import type { AppState } from '@/store/types'
-import type { Tab } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
+import type { Tab } from '#shared/workspace-layout/tab-groups/tab-types'
 import type { EditorOpenLinkIntent } from '@/store/slices/editor/types/editor-open-link-intent'
 
 export type LinkOpenIntent = EditorOpenLinkIntent & { initialGroupId?: string }
-export type LinkSourceTab = Pick<Tab, 'id' | 'entityId' | 'groupId'> &
+type LinkSourceTab = Pick<Tab, 'id' | 'entityId' | 'groupId'> &
   Partial<Pick<Tab, 'contentType' | 'executionHostId'>>
 export type LinkSourceState = { unifiedTabsByWorktree?: Record<string, LinkSourceTab[]> }
 

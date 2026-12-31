@@ -3,9 +3,9 @@ import {
   toRuntimeExecutionHostId,
   toSshExecutionHostId,
   type ExecutionHostId
-} from '../../../../shared/execution-host/execution-host'
-import { getRuntimeSshAccess } from '../../../../shared/remote-runtime/host-catalog/runtime-environments'
-import { isRelayedThroughAny } from '../../../../shared/remote-runtime/relay/relayed-wsl-host-id'
+} from '#shared/execution-host/execution-host'
+import { getRuntimeSshAccess } from '#shared/remote-runtime/host-catalog/runtime-environments'
+import { isRelayedThroughAny } from '#shared/remote-runtime/relay/relayed-wsl-host-id'
 import { isPairedWebClientWindow } from '../chrome/desktop-window-chrome'
 
 async function listPairedRuntimeEnvironmentsForStartup() {

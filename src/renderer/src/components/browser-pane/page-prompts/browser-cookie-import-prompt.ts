@@ -50,6 +50,7 @@ export const cookieImportPrompt: BrowserPagePromptHandler<'cookie-import'> = {
             { sites: siteList, source }
           )
     const allowed = await confirm({
+      aboveMenus: true,
       signal,
       title,
       description,
