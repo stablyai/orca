@@ -16,9 +16,11 @@ export function countCommitsMissingFromReview(
   if (
     !upstream?.hasUpstream ||
     !review.headRefName ||
+    !review.headSha ||
     !localHead ||
     localHead === review.headSha ||
-    !gitRefTargetsBranchName(upstream.upstreamName, review.headRefName)
+    // Git prints remotes/origin/x when a local branch is itself named origin/x.
+    !gitRefTargetsBranchName(upstream.upstreamName?.replace(/^remotes\//, ''), review.headRefName)
   ) {
     return 0
   }
