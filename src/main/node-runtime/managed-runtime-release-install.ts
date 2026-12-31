@@ -12,6 +12,9 @@ import type {
   ManagedRuntimeInstallFailure,
   ManagedRuntimeOperation
 } from '#shared/agent-launch/installation/managed-runtime-install'
+import { connectionFailure } from '../network/connection-failure'
+import { isRetryableDownloadError, type HttpStatusError } from '../network/transient-download-error'
+import { findInErrorChain } from '../provider-process/provider-error-chain'
 import { getMainHttpClient, type MainHttpClient } from '../network/http-client'
 import { formatFileSize } from '#shared/text/format-bytes'
 import { errorMessage } from '#shared/errors/error-message'
@@ -207,7 +210,8 @@ async function extractWholeArchive(
   signal.throwIfAborted()
   if (result.code !== 0 || result.timedOut) {
     const detail = (result.stderr || result.stdout).trim()
-    throw new Error(`Couldn't unpack the ${label} download.${detail ? ` ${detail}` : ''}`)
+    const text = `Couldn't unpack the ${label} download.${detail ? ` ${detail}` : ''}`
+    throw /no space left on device/i.test(detail) ? new DiskSpaceError(text) : new Error(text)
   }
   // The archive is no longer needed once unpacked; free its space before checking.
   await rm(archive, { force: true })
@@ -248,7 +252,7 @@ class ArchiveDownloadError extends Error {}
 class DiskSpaceError extends Error {
   constructor(
     message: string,
-    readonly neededBytes: number
+    readonly neededBytes?: number
   ) {
     super(message)
   }
@@ -288,20 +292,35 @@ export function installFailureKind(
       : 'other'
 }
 
-/** The cause a client can put in its own words. A failed release lookup is the network's fault too. */
-export function installFailureForClients(
-  error: unknown,
-  lookingUpRelease: boolean
-): ManagedRuntimeInstallFailure | null {
-  const kind = installFailureKind(error)
-  if (kind === 'disk') {
-    return {
-      code: 'disk',
-      ...(error instanceof DiskSpaceError && { neededBytes: error.neededBytes })
-    }
+/** The cause a client can put in its own words, and only what the error proves. */
+export function installFailureForClients(error: unknown): ManagedRuntimeInstallFailure | null {
+  if (installFailureKind(error) === 'disk') {
+    const needed = error instanceof DiskSpaceError ? error.neededBytes : undefined
+    return { code: 'disk', ...(needed !== undefined && { neededBytes: needed }) }
   }
-  const mismatch = error instanceof Error && error.cause instanceof ReleaseMismatchError
-  return lookingUpRelease || (kind === 'download_failed' && !mismatch) ? { code: 'network' } : null
+  return isNetworkFailure(error) ? { code: 'network' } : null
+}
+
+function isNetworkFailure(error: unknown): boolean {
+  const cause = error instanceof ArchiveDownloadError ? error.cause : error
+  if (cause instanceof ReleaseMismatchError) {
+    return false
+  }
+  // A body of another size with a wrong hash is a cut-off download or a proxy's own page.
+  if (error instanceof ArchiveDownloadError && isChecksumMismatch(cause)) {
+    return true
+  }
+  return (
+    isRetryableDownloadError(cause) ||
+    connectionFailure(cause) !== null ||
+    findInErrorChain(cause, (link: HttpStatusError) =>
+      link.httpStatusCode !== undefined ||
+      link.name === 'TimeoutError' ||
+      /net::ERR_|fetch failed/.test(link.message)
+        ? true
+        : undefined
+    ) === true
+  )
 }
 
 export function installFailureText(label: string, error: unknown, deadline: AbortSignal): string {

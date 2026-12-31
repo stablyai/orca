@@ -112,7 +112,8 @@ async function runCodexLoginProcess(
       (hostCodexCommand === 'codex' || isWindowsOnlyAgentCommand(hostCodexCommand)) &&
       dependencies.resolveBaseEnvironment
     ) {
-      const { recoverAccountCommand } = await import('../../providers/accounts/account-cli-command')
+      const { recoverAccountCommand, startFindsAccountCommand } =
+        await import('../../providers/accounts/account-cli-command')
       const recovered = await waitForPromiseWithSignal(
         recoverAccountCommand(
           'codex',
@@ -123,12 +124,13 @@ async function runCodexLoginProcess(
         ),
         controller.signal
       )
-      if (!recovered) {
+      if (recovered) {
+        hostCodexCommand = recovered.command
+        chatBase = recovered.env
+        networkKeys = [...CODEX_NETWORK_KEYS, 'PATH']
+      } else if (!(await startFindsAccountCommand('codex', hostCodexCommand, controller.signal))) {
         throw codexLoginSpawnError(hostCodexCommand)
       }
-      hostCodexCommand = recovered.command
-      chatBase = recovered.env
-      networkKeys = [...CODEX_NETWORK_KEYS, 'PATH']
     }
   }
   // Reauthentication requires changed credential bytes; avoid pre-spawn UNC reads for WSL.

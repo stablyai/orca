@@ -77,7 +77,8 @@ export async function runClaudeCommandProcess(
     (hostClaudeCommand === 'claude' || isWindowsOnlyAgentCommand(hostClaudeCommand)) &&
     options?.resolveBaseEnvironment
   ) {
-    const { recoverAccountCommand } = await import('../../providers/accounts/account-cli-command')
+    const { recoverAccountCommand, startFindsAccountCommand } =
+      await import('../../providers/accounts/account-cli-command')
     const recovered = await waitForPromiseWithSignal(
       recoverAccountCommand(
         'claude',
@@ -93,14 +94,18 @@ export async function runClaudeCommandProcess(
       }
       throw error
     })
-    // Starting a name nothing resolves would only flash a console on Windows before failing.
-    if (!recovered) {
+    if (recovered) {
+      hostClaudeCommand = recovered.command
+      chatBase = recovered.env
+      if (chatBase?.PATH || chatBase?.Path) {
+        networkKeys = [...SHELL_NETWORK_ENVIRONMENT_KEYS, 'PATH']
+      }
+    } else if (!(await startFindsAccountCommand('claude', hostClaudeCommand))) {
+      // Starting it anyway would only flash a console on Windows before failing.
       throw claudeMissingError(hostClaudeCommand)
     }
-    hostClaudeCommand = recovered.command
-    chatBase = recovered.env
-    if (chatBase?.PATH || chatBase?.Path) {
-      networkKeys = [...SHELL_NETWORK_ENVIRONMENT_KEYS, 'PATH']
+    if (options.signal?.aborted) {
+      throw new Error('Claude sign-in was cancelled.')
     }
   }
   return new Promise((resolvePromise, rejectPromise) => {

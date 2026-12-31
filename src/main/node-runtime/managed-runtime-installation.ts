@@ -276,10 +276,8 @@ export class ManagedRuntimeInstallation {
       void this.autoUpdater.ended(run, 'install', patch.phase)
       this.publish(run, patch)
     }
-    let lookingUpRelease = true
     try {
       await this.runtime.refreshPin?.(signal)
-      lookingUpRelease = false
       const pin = this.runtime.pin()
       if (!pin) {
         throw new Error(unavailableText(this.runtime.label))
@@ -311,7 +309,7 @@ export class ManagedRuntimeInstallation {
       } else {
         this.autoUpdater.failed(run, error)
         const text = installFailureText(this.runtime.label, error, deadline)
-        const failure = deadline.aborted ? null : installFailureForClients(error, lookingUpRelease)
+        const failure = deadline.aborted ? null : installFailureForClients(error)
         finish({
           phase: 'failed',
           error: this.autoUpdater.failureText(text, before),

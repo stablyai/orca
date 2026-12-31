@@ -349,6 +349,8 @@ it('names a network failure or the space a full disk needs, so clients can trans
     code: 'disk',
     neededBytes: expect.any(Number)
   })
+  const noBuild = runtime({ refreshPin: () => Promise.reject(new Error('no matching build')) })
+  expect(await failure(installation(serve(), { runtime: noBuild }))).toBeUndefined()
   const wrong = serve(Buffer.alloc(PINNED.bytes.length))
   expect(await failure(installation(wrong))).toBeUndefined()
 })
