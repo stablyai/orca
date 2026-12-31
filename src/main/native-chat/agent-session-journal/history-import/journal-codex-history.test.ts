@@ -207,3 +207,39 @@ it('imports a prompt whose image has only a Codex file id', async () => {
   ])
   expect(JSON.stringify(result)).not.toContain('file-synthetic-example')
 })
+
+it('preserves the summary on duplicate paginated completions without carrying it to another turn', async () => {
+  const { filePath, records } = await writeCodexHistoryFixture(root, CHILD, [])
+  const marker = (turn: string) => ({
+    type: 'event_msg',
+    payload: {
+      type: 'item_completed',
+      thread_id: CHILD,
+      turn_id: turn,
+      item: { type: 'ContextCompaction', id: `c-${turn}` }
+    }
+  })
+  const rows = [
+    records[0],
+    {
+      timestamp: '2026-12-10T00:00:00Z',
+      ordinal: 1,
+      type: 'compacted',
+      payload: {
+        message: 'Keep local dates.',
+        replacement_history: [{ message: 'x'.repeat(16 * 1024 * 1024) }]
+      }
+    },
+    marker('t1'),
+    marker('t1'),
+    marker('t2')
+  ]
+  await writeFile(
+    filePath,
+    `${rows.map((row, ordinal) => JSON.stringify({ ...row, ordinal })).join('\n')}\n`
+  )
+  const result = await prepareLegacyTranscriptImport(request(filePath))
+  expect(
+    result.ok && result.items.map(({ body }) => body.kind === 'status' && body.compaction?.summary)
+  ).toEqual(['Keep local dates.', undefined])
+})

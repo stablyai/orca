@@ -9,6 +9,7 @@ import { providerDiagnostic } from '../../../shared/agent-session/failures/agent
 import { agentSessionFailureWords } from '../../../shared/agent-session/failures/agent-session-failure-words'
 import {
   AGENT_SESSION_COMPACTION_SKIPPED_PRESENTATION,
+  MAX_COMPACTION_SUMMARY_LENGTH,
   agentSessionCompactionRow
 } from '../../../shared/agent-session/conversation-context/agent-session-compaction'
 import type {
@@ -47,6 +48,8 @@ export function isSettledCompactionTurn(turn: string | undefined, running?: stri
 export type AcpCompaction = AcpCompactionFailures & {
   reply: string
   replayedText?: true
+  summary?: { id: string; text: string }
+  cancelledId?: string
   /** The agent restated context usage during the compaction. */
   usageReported?: true
 }
@@ -122,10 +125,41 @@ function readAcpCompactionUpdate(
   update: SessionUpdate,
   dialect: Pick<AcpDialect, 'compactionUpdate'>
 ): boolean {
+  if (update.sessionUpdate === 'compaction_summary_chunk') {
+    if (
+      update.content.type === 'text' &&
+      (compaction.startedId === undefined || compaction.startedId === update.compactionId)
+    ) {
+      const previous = compaction.summary?.id === update.compactionId ? compaction.summary.text : ''
+      compaction.summary = {
+        id: update.compactionId,
+        text: (previous + update.content.text).slice(0, MAX_COMPACTION_SUMMARY_LENGTH + 1)
+      }
+    }
+    return true
+  }
   const report =
     update.sessionUpdate === 'compaction_update' ? update : dialect.compactionUpdate?.(update)
   if (report) {
     observeCompactionResult(compaction, report)
+    if (report.status === 'in_progress' && compaction.summary?.id !== report.compactionId) {
+      compaction.summary = undefined
+    }
+    if (
+      report.status === 'completed' &&
+      report.summary?.length &&
+      (compaction.startedId === undefined || report.compactionId === compaction.startedId)
+    ) {
+      const text = report.summary
+        .flatMap((block) => (block.type === 'text' ? [block.text] : []))
+        .join('\n')
+      if (text.trim()) {
+        compaction.summary = { id: report.compactionId, text }
+      }
+    }
+    if (report.status === 'cancelled') {
+      compaction.cancelledId = report.compactionId
+    }
     // Agents report a failed compaction here and still end the prompt normally.
     if (report.status === 'failed') {
       recordCompactionFailure(compaction, {
@@ -284,7 +318,12 @@ export function acpCompactionEnd(
   const failure = verdict.failure
   const body =
     verdict.outcome === 'success' || !failure
-      ? agentSessionCompactionRow(tokens?.tokensBefore, tokens?.tokensAfter)
+      ? agentSessionCompactionRow(
+          tokens?.tokensBefore,
+          tokens?.tokensAfter,
+          compaction.summary?.text,
+          { provider: input.agentName?.slice(0, 128) || 'ACP', measurement: 'boundary' }
+        )
       : {
           kind: 'status' as const,
           ...agentSessionFailureWords(failure, {

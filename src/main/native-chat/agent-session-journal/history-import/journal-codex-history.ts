@@ -1,5 +1,6 @@
 import { createCodexViewedImageRecovery } from './journal-codex-viewed-images'
 import type { CodexHistoryRecord } from '../../transcript-history/codex/codex-local-history'
+import { CodexCompactionHistory } from './codex-compaction-history'
 import { readRecord, readString } from '../../../codex/app-server/codex-item-field-readers'
 import { codexRolloutItem } from '../../../codex/history/rollouts/codex-rollout-item-projection'
 import {
@@ -80,6 +81,7 @@ export function createCodexHistoryCollector(
   const window = createNewestItemWindow(maxBytes)
   const facts = new Map<string, Fact>()
   const placement = createCodexHistoryPlacement()
+  const compactions = new CodexCompactionHistory(maxBytes)
   let factBytes = 0,
     position = 0,
     segment = '',
@@ -117,7 +119,9 @@ export function createCodexHistoryCollector(
     completedSnapshot = false,
     kind: 'root' | 'opener' | 'item' = 'item'
   ) => {
-    placement.set(row, window.get(key), group, at, kind, completedSnapshot)
+    const previous = window.get(key)
+    placement.set(row, previous, group, at, kind, completedSnapshot)
+    compactions.remember(row, previous)
     const turnGroup = placement.get(row)?.turnGroup
     window.upsert(key, row, 128 + (turnGroup ? Buffer.byteLength(JSON.stringify(turnGroup)) : 0))
   }
@@ -269,13 +273,14 @@ export function createCodexHistoryCollector(
       store(`legacy:${position++}`, row, undefined, 0)
     },
     record(descriptor: CodexHistoryRecord) {
+      compactions.observe(descriptor)
+      const record = descriptor.record
       if (segment !== descriptor.segmentId) {
         beginSegment(descriptor.segmentId)
       }
       if (!descriptor.paginated) {
         return
       }
-      const record = descriptor.record
       recover(record, findImage)
       if (record?.type !== 'event_msg') {
         return
@@ -297,6 +302,6 @@ export function createCodexHistoryCollector(
         recordItemEvent(payload, descriptor.recordId, { ...event, turnId })
       }
     },
-    items: () => placement.items(window.items())
+    items: () => compactions.attach(placement.items(window.items()), window.remainingBytes())
   }
 }

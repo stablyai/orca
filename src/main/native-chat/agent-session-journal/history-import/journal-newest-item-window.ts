@@ -30,6 +30,7 @@ export function createNewestItemWindow(maxBytes: number) {
       reserved = value
       trim()
     },
+    remainingBytes: () => Math.max(0, maxBytes - bytes - reserved),
     items: () => [...entries.values()].map(({ item }) => item)
   }
 }

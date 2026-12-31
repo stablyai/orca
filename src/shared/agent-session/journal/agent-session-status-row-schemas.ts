@@ -1,5 +1,6 @@
 import * as z from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
+import { MAX_COMPACTION_SUMMARY_LENGTH } from '../conversation-context/agent-session-compaction'
 
 export const AgentSessionChangeOriginSchema = lazyZodSchema(() => {
   const id = z.string().min(1).max(256)
@@ -32,8 +33,19 @@ export const AgentJournalHarnessSwitchSchema = lazyZodSchema(() => {
 /** The context sizes a compaction row reports, when its provider reported them. */
 export const AgentJournalCompactionTokensSchema = lazyZodSchema(() =>
   z.object({
+    evidence: z
+      .object({
+        provider: z.string().max(128).optional(),
+        model: z.string().max(128).optional(),
+        trigger: z.enum(['auto', 'manual']).optional(),
+        firstKeptId: z.string().max(128).optional(),
+        measurement: z.enum(['boundary', 'usage', 'estimated']).optional()
+      })
+      .optional(),
     tokensBefore: z.number().int().positive().optional(),
     tokensAfter: z.number().int().positive().optional(),
+    summary: z.string().max(MAX_COMPACTION_SUMMARY_LENGTH).optional(),
+    summaryTruncated: z.literal(true).optional(),
     idle: z.literal(true).optional()
   })
 )
