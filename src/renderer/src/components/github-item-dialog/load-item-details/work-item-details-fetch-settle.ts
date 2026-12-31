@@ -167,7 +167,8 @@ export async function settleWorkItemDetailsFetch(
     pending: undefined,
     error: undefined,
     errorCode: undefined,
-    rereadOwed: undefined,
+    // A write during the first read still owes the read after it.
+    rereadOwed: prev.details ? undefined : prev.rereadOwed,
     fetchedAt: Date.now()
   })
   args.onAccepted?.(details)

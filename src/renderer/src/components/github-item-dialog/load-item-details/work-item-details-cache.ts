@@ -97,12 +97,14 @@ export function invalidateWorkItemDetailsCacheForKey(key: string): void {
 
 // Dropping `pending` is the fence: a settle applies only while the entry still holds its own request.
 // Retire the pending read and owe one replacement read, keeping loaded details; an entry without details goes cold.
-function markWorkItemDetailsRereadOwed(key: string): boolean {
+function markWorkItemDetailsRereadOwed(key: string, keepFirstRead = false): boolean {
   const prev = workItemDetailsCache.get(key)
   if (!prev) {
     return false
   }
-  if (prev.details) {
+  if (keepFirstRead && prev.pending && !prev.details) {
+    workItemDetailsCache.set(key, { ...prev, rereadOwed: true })
+  } else if (prev.details) {
     workItemDetailsCache.set(key, {
       details: prev.details,
       fetchedAt: prev.fetchedAt,
@@ -121,6 +123,8 @@ export function invalidateWorkItemDetailsCacheByMatch(args: {
   repoId?: string
   type: 'issue' | 'pr'
   number: number
+  /** Shows a first read still running before the owed one, so repeated writes cannot keep the page loading. */
+  keepFirstRead?: boolean
 }): void {
   if (!args.repoId && !args.repoPath) {
     // Why: an empty path would otherwise match every runtime-only entry of that type/number across repos.
@@ -136,7 +140,7 @@ export function invalidateWorkItemDetailsCacheByMatch(args: {
     const [keyRepoId, keyRepoPath] = key.split('\0')
     const matches = args.repoId ? keyRepoId === args.repoId : keyRepoPath === args.repoPath
     if (matches) {
-      markWorkItemDetailsRereadOwed(key)
+      markWorkItemDetailsRereadOwed(key, args.keepFirstRead)
       removed = true
     }
   }
@@ -286,7 +290,8 @@ if (typeof window !== 'undefined' && window.api?.gh?.onWorkItemMutated) {
       repoPath: payload.repoPath,
       repoId: payload.repoId,
       type: payload.type,
-      number: payload.number
+      number: payload.number,
+      keepFirstRead: true
     })
   })
   workItemDetailsCacheEventUnsub = onGitHubWorkItemDetailsCacheMutation((payload) => {
