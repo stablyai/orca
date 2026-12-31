@@ -16,6 +16,17 @@ import type { AgentStatusLiveEntryArgs } from './agent-status-live-entry-contrac
 
 type AgentType = AgentStatusEntry['agentType']
 
+/** Which mirrored host row this client write replaces, kept until the host's next row is adopted. */
+export function replacedHostRow(
+  existing: AgentStatusEntry | undefined
+): Pick<AgentStatusEntry, 'replacedHostUpdatedAt'> {
+  const replacedHostUpdatedAt =
+    existing?.mirroredEvidenceReceivedAt !== undefined
+      ? existing.updatedAt
+      : existing?.replacedHostUpdatedAt
+  return replacedHostUpdatedAt !== undefined ? { replacedHostUpdatedAt } : {}
+}
+
 export function inheritedWorkingPrompt(
   existing: AgentStatusEntry | undefined,
   entry: AgentStatusEntry
