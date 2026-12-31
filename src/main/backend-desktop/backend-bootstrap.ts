@@ -106,7 +106,8 @@ export function sendBackendBootstrap(
                 terminalViewAttributes: options?.readTerminalViewAttributes?.(),
                 windowRestore: options?.readWindowRestore?.(),
                 windowRestoresTerminals,
-                sshHolds: backendSshHolds
+                sshHolds: backendSshHolds,
+                pluginShortcuts: options?.readPluginShortcuts?.()
               }
             : {}),
           ...(role === 'runtime' && hasBootstrappedRuntime ? { backendRestarted: true } : {}),
