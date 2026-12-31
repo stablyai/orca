@@ -8,6 +8,7 @@ import { dictationTextSettingsFor } from '#shared/speech/dictation/dictation-cle
 import { findSpeechEngineModulesDir } from '../speech/stt-worker-paths'
 import { SPEECH_MODEL_CATALOG, suggestHostSpeechModel } from '../speech/model-catalog'
 import { deleteLocalSpeechModel } from '../speech/speech-model-deletion'
+import type { SttAudioReplay } from '../speech/stt-worker-process'
 import { getSpeechModelManager, getSpeechSttService } from '../speech/speech-runtime-service'
 import { getSupportedSpeechModels } from '../speech/speech-platform-support'
 import { reconcileUnsupportedSpeechSettings } from '../speech/speech-platform-settings'
@@ -170,7 +171,35 @@ function registerDictationHandlers(
     `desktop:${senderId}:${retiredDocumentCounts.get(senderId) ?? 0}:${sessionId}`
 
   let nextRun = 0
-  const runs = new Map<string, { owner: string; close: () => void; streaming: boolean }>()
+  type Run = { owner: string; close: () => void; streaming: boolean; replay?: SttAudioReplay }
+  const runs = new Map<string, Run>()
+  if (isDesktopCoreOwnerBackend()) {
+    ipc.handle(
+      'speech:audioBehind',
+      (event, sessionId: string, generation: string, decoded: number) => {
+        const run = runs.get(getDesktopOwner(event.sender.id, sessionId))
+        if (run && run.owner === generation) {
+          run.replay?.behind(decoded)
+        }
+      }
+    )
+    ipc.handle(
+      'speech:replaceAudio',
+      (
+        event: IpcMainInvokeEvent & { ports?: MessagePortMain[] },
+        sessionId: string,
+        generation: string
+      ) => {
+        const run = runs.get(getDesktopOwner(event.sender.id, sessionId))
+        const port = event.ports?.[0]
+        if (!port || !run || run.owner !== generation || !run.replay?.replace(port)) {
+          throw new Error('dictation_canceled')
+        }
+        event.ports?.pop()
+        run.replay = undefined
+      }
+    )
+  }
   const dictationListeners = new Map<number, { owner: string; cleanup: () => void }>()
 
   // The preload posts a session's audio port just before its start, on the same ordered pipe.
@@ -235,7 +264,7 @@ function registerDictationHandlers(
         }
       }
       rendererLifetime.signal.addEventListener('abort', cleanupOnRendererGone, { once: true })
-      const run = { owner, close: cleanupSessionListener, streaming: false }
+      const run: Run = { owner, close: cleanupSessionListener, streaming: false }
       if (backend) {
         runs.set(key, run)
       }
@@ -272,7 +301,13 @@ function registerDictationHandlers(
             switch (msg.type) {
               case 'ready':
                 if (backend && audioPort) {
-                  directAudio = getSpeechSttService(store).attachAudioPort(owner, audioPort)
+                  directAudio = getSpeechSttService(store).attachAudioPort(
+                    owner,
+                    audioPort,
+                    (control) => {
+                      run.replay = control
+                    }
+                  )
                   run.streaming = !directAudio
                 }
                 sender.send('speech:ready', { sessionId })
@@ -281,7 +316,23 @@ function registerDictationHandlers(
                 sender.send('speech:partial', { text: msg.text ?? '', sessionId })
                 break
               case 'final':
-                sender.send('speech:final', { text: msg.text ?? '', sessionId })
+                if (msg.samples !== undefined) {
+                  sender.send(
+                    'speech:final',
+                    { text: msg.text ?? '', sessionId },
+                    { generation: owner, samples: msg.samples }
+                  )
+                } else {
+                  sender.send('speech:final', { text: msg.text ?? '', sessionId })
+                }
+                break
+              case 'coverage':
+              case 'replay':
+                sender.send(
+                  msg.type === 'coverage' ? 'speech:coverage' : 'speech:replay',
+                  { sessionId },
+                  { generation: owner, samples: msg.samples }
+                )
                 break
               case 'speech-pending':
                 sender.send('speech:pending', { pending: msg.pending, sessionId })
@@ -320,6 +371,9 @@ function registerDictationHandlers(
           }
         } else {
           cleanupSessionListener()
+        }
+        if (run.replay) {
+          return { directAudio, generation: owner, stallSeconds: run.replay.stallSeconds }
         }
         return { directAudio }
       } catch (err) {

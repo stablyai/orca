@@ -23,12 +23,15 @@ import type {
   SpeechPendingEvent,
   SpeechTranscriptEvent
 } from '#shared/speech/speech-types'
+import { SpeechReplay } from './speech-replay'
 import type { PreloadApi } from '../../api-types'
 
 // On-device sessions get a port to the speech process, so their audio skips main.
 const audioPorts = new Map<string, MessagePort>()
 
 type Recording = {
+  replay?: SpeechReplay
+  earlyReplay?: { generation: string; samples: number }
   port: MessagePort
   ready: boolean
   sealed: boolean
@@ -40,6 +43,7 @@ function retire(sessionId: string, run = recordings.get(sessionId)): void {
   if (run && recordings.get(sessionId) === run) {
     recordings.delete(sessionId)
     run.off()
+    run.replay = undefined
     run.port.close()
     audioPorts.delete(sessionId)
   }
@@ -55,6 +59,84 @@ if (documentIpcEnabled) {
       }
     }
   })
+}
+
+function failReplay(sessionId: string, run: Recording): void {
+  if (recordings.get(sessionId) === run) {
+    retire(sessionId, run)
+    void coreIpc.invoke('speech:cancelDictation', sessionId).catch(() => {})
+    dispatchStream('speech:error', [{ sessionId, error: STT_WORKER_EXITED_ERROR }])
+  }
+}
+
+function replaceAudio(
+  sessionId: string,
+  run: Recording,
+  position: { generation: string; samples: number }
+): void {
+  const replay = run.replay
+  if (!replay || replay.generation !== position.generation) {
+    return
+  }
+  run.replay = undefined
+  run.port.close()
+  const { port1, port2 } = new MessageChannel()
+  run.port = port1
+  if (!replay.trim(position.samples)) {
+    port2.close()
+    failReplay(sessionId, run)
+    return
+  }
+  void invokeDocument('speech:replaceAudio', [sessionId, replay.generation], port2).catch(() => {
+    port2.close()
+    failReplay(sessionId, run)
+  })
+  for (const feed of replay.feeds) {
+    port1.postMessage(feed)
+  }
+  if (run.sealed) {
+    port1.postMessage({ type: 'end' } satisfies SpeechAudioPortMessage)
+    port1.close()
+  } else {
+    audioPorts.set(sessionId, port1)
+  }
+}
+
+function watchRecording(sessionId: string, run: Recording): () => void {
+  const progress = (args: unknown): void => {
+    if (
+      !Array.isArray(args) ||
+      args[0]?.sessionId !== sessionId ||
+      !run.replay ||
+      args[1]?.generation !== run.replay.generation
+    ) {
+      return
+    }
+    if (!run.replay.trim(args[1].samples)) {
+      failReplay(sessionId, run)
+    } else {
+      run.replay.checkStall()
+    }
+  }
+  const off = [
+    onStream('speech:audioLimit', (args) => {
+      if (Array.isArray(args) && args[0]?.sessionId === sessionId) {
+        run.limit = true
+      }
+    }),
+    onStream('speech:final', progress),
+    onStream('speech:coverage', progress),
+    onStream('speech:replay', (args) => {
+      if (Array.isArray(args) && args[0]?.sessionId === sessionId) {
+        if (run.ready) {
+          replaceAudio(sessionId, run, args[1])
+        } else {
+          run.earlyReplay = args[1]
+        }
+      }
+    })
+  ]
+  return () => off.forEach((unsubscribe) => unsubscribe())
 }
 
 export const speechApi = {
@@ -96,12 +178,9 @@ export const speechApi = {
         ready: false,
         sealed: false,
         limit: false,
-        off: onStream('speech:audioLimit', (args) => {
-          if (Array.isArray(args) && args[0]?.sessionId === sessionId) {
-            run.limit = true
-          }
-        })
+        off: () => {}
       }
+      run.off = watchRecording(sessionId, run)
       recordings.set(sessionId, run)
       try {
         const result = await invokeDocument(
@@ -119,7 +198,32 @@ export const speechApi = {
           'directAudio' in result &&
           result.directAudio === true
         ) {
+          if (
+            'generation' in result &&
+            typeof result.generation === 'string' &&
+            'stallSeconds' in result &&
+            typeof result.stallSeconds === 'number'
+          ) {
+            run.replay = new SpeechReplay(
+              result.generation,
+              result.stallSeconds,
+              (generation, decoded) => {
+                if (
+                  !sendStream({
+                    t: 'speech',
+                    c: 'speech:audioBehind',
+                    p: [sessionId, generation, decoded]
+                  })
+                ) {
+                  failReplay(sessionId, run)
+                }
+              }
+            )
+          }
           audioPorts.set(sessionId, port1)
+          if (run.earlyReplay) {
+            replaceAudio(sessionId, run, run.earlyReplay)
+          }
         } else {
           port1.close()
         }
@@ -161,7 +265,11 @@ export const speechApi = {
   ): Promise<boolean> => {
     const port = audioPorts.get(sessionId)
     if (port) {
-      port.postMessage({ type: 'feed', samples, sampleRate } satisfies SpeechAudioPortMessage)
+      const feed = { type: 'feed', samples, sampleRate } satisfies SpeechAudioPortMessage
+      port.postMessage(feed)
+      if (documentIpcEnabled) {
+        recordings.get(sessionId)?.replay?.append(feed)
+      }
       // Only cloud sessions have an upload cap, and they never get a port.
       return Promise.resolve(false)
     }

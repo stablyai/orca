@@ -121,9 +121,14 @@ function validFrame(value: object, direction: Direction): value is BackendStream
     case 'speech':
       return (
         direction === 'toBackend' &&
-        value.c === 'speech:feedAudio' &&
         'p' in value &&
-        validSpeechFeed(value.p)
+        ((value.c === 'speech:feedAudio' && validSpeechFeed(value.p)) ||
+          (value.c === 'speech:audioBehind' &&
+            Array.isArray(value.p) &&
+            value.p.length === 3 &&
+            typeof value.p[0] === 'string' &&
+            typeof value.p[1] === 'string' &&
+            Number.isSafeInteger(value.p[2])))
       )
     case 'server':
       return (

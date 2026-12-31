@@ -383,9 +383,9 @@ export async function startDesktopBackendRuntimeHost(args: {
       runtime,
       store,
       callHost,
-      (sender, args) => {
+      (sender, channel, args) => {
         void coreIpcHost
-          .invoke({ channel: 'speech:feedAudio', senderId: sender.id, args }, abortSignal, sender)
+          .invoke({ channel, senderId: sender.id, args }, abortSignal, sender)
           .catch(() => {})
       }
     ),
@@ -426,6 +426,7 @@ export async function startDesktopBackendRuntimeHost(args: {
           process.parentPort &&
           (BACKEND_EMULATOR_INVOKES.some((channel) => channel === invoke.channel) ||
             invoke.channel === 'speech:startDictation' ||
+            invoke.channel === 'speech:replaceAudio' ||
             invoke.channel === 'speech:stopDictation' ||
             invoke.channel === 'speech:cancelDictation' ||
             invoke.channel === 'speech:feedAudio')
@@ -433,7 +434,9 @@ export async function startDesktopBackendRuntimeHost(args: {
           const owner = binding && documentLifecycle.deviceSender(binding)
           if (
             !owner ||
-            (invoke.channel === 'speech:startDictation' && ports?.length !== 1) ||
+            ((invoke.channel === 'speech:startDictation' ||
+              invoke.channel === 'speech:replaceAudio') &&
+              ports?.length !== 1) ||
             invoke.channel === 'speech:feedAudio'
           ) {
             throw new Error('The document has ended.')

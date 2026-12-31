@@ -20,11 +20,14 @@ export function backendSpeechSpawner(control: Pick<BackendPortRpc, 'call'>): Spa
     let port: Electron.MessagePortMain | undefined
     let stopping: Promise<number> | undefined
     // The GPU fallback posts its existing replay synchronously when replacing the worker.
-    const pending: SttWorkerRequest[] = []
+    const pending: { message: SttWorkerRequest; audio?: Electron.MessagePortMain }[] = []
     let timer: NodeJS.Timeout | undefined
     const detach = (): void => {
       clearTimeout(timer)
       waiting.delete(id)
+      for (const entry of pending) {
+        entry.audio?.close()
+      }
       pending.length = 0
     }
     function stop(): Promise<number> {
@@ -43,13 +46,13 @@ export function backendSpeechSpawner(control: Pick<BackendPortRpc, 'call'>): Spa
         if (port) {
           port.postMessage(message)
         } else {
-          pending.push(message)
+          pending.push({ message })
         }
       },
       sendPort(message, audio) {
         if (!port) {
-          audio.close()
-          throw new Error('Speech worker is not connected')
+          pending.push({ message, audio })
+          return
         }
         port.postMessage(message, [audio])
       },
@@ -65,8 +68,9 @@ export function backendSpeechSpawner(control: Pick<BackendPortRpc, 'call'>): Spa
       })
       link.start()
       try {
-        for (const message of pending) {
-          link.postMessage(message)
+        for (const entry of pending) {
+          link.postMessage(entry.message, entry.audio ? [entry.audio] : [])
+          entry.audio = undefined
         }
       } catch {
         void stop()

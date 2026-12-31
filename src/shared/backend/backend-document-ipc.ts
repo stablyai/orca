@@ -47,7 +47,11 @@ export const SPEECH_IPC_CHANNELS = [
   'speech:cancelDictation'
 ] as const
 
+export const SPEECH_REPLAY_CHANNELS = ['speech:replaceAudio', 'speech:audioBehind'] as const
+
 export const SPEECH_PUSH_CHANNELS = [
+  'speech:replay',
+  'speech:coverage',
   'speech:audioLimit',
   'speech:ready',
   'speech:partial',
@@ -59,6 +63,7 @@ export const SPEECH_PUSH_CHANNELS = [
 ] as const
 
 const invokes = new Set<string>([
+  'speech:replaceAudio',
   'speech:startDictation',
   'speech:stopDictation',
   'speech:cancelDictation',
@@ -98,6 +103,7 @@ const invokes = new Set<string>([
   'nativeChat:conversationNameFailureOutput'
 ] satisfies (
   | (typeof SPEECH_IPC_CHANNELS)[number]
+  | (typeof SPEECH_REPLAY_CHANNELS)[number]
   | (typeof BACKEND_EMULATOR_INVOKES)[number]
   | (typeof BACKEND_FILESYSTEM_IPC_INVOKE_CHANNELS)[number]
   | (typeof BACKEND_NATIVE_CHAT_IPC_INVOKE_CHANNELS)[number]
