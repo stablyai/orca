@@ -74,6 +74,23 @@ it.each([
   expect(recognizeAgentProcessFromCommandLine(commandLine)?.agent ?? null).toBe(agent)
 })
 
+// Unquoted ps command= rows: Freehand 0.2.2 really dispatches `hello acp` to the acp subcommand after first_message
+// strips `hello`, so subcommand words stay non-interactive; multi-word non-subcommand tails favor a quoted prompt.
+it.each([
+  [`${freehandPython} fix the failing test`, 'freehand'],
+  [`${freehandPython} --model group/daily fix the failing test`, 'freehand'],
+  [`${freehandPython} -p fix the failing test`, null],
+  [`${freehandPython} -pfix the failing test`, null],
+  [`${freehandPython} hello acp`, null],
+  [`${freehandPython} hello world models`, null],
+  [`${freehandPython} models`, null],
+  [`${freehandPython} fix the failing test --effort bogus`, null],
+  [`${freehandPython} fix the failing test --unknown-flag`, null],
+  [`${freehandPython} --effort bogus fix the failing test`, null]
+])('handles flattened ps snapshot tokens for Freehand in %s', (commandLine, agent) => {
+  expect(recognizeAgentProcessFromCommandLine(commandLine)?.agent ?? null).toBe(agent)
+})
+
 const native = '/Users/me/.local/share/claude/versions/2.1.358'
 const front = { pid: 72, ppid: 68, pgid: 72, tpgid: 72, depth: 1, stat: 'S+', tty: 'ttys005' }
 it.each([

@@ -190,8 +190,15 @@ function isFreehandInteractiveRepl(argv: readonly string[]): boolean {
   let i = 0
   while (i < rest.length) {
     if (pattern[i] !== 'O') {
-      // Bare -- or any positional chunk feeds the subparsers action, which needs a valid subcommand, so this is not the REPL.
-      return false
+      // ps command= flattens quoted argv without quotes: `freehand "fix the failing test"` arrives as
+      // `fix the failing test`, and first_message() strips only `fix`. Keep leftover non-subcommand words as that
+      // multi-word prompt's tail so a live REPL keeps its identity (unquoted invalid choices exit at once and never
+      // persist in snapshots). Explicit subcommands (`hello acp`), `--`, and `-p`/flag errors still return false.
+      if (pattern[i] !== 'A' || !hasFirst || hasTask || SUBCOMMANDS.has(rest[i]!)) {
+        return false
+      }
+      i += 1
+      continue
     }
     const option = options.get(i)
     if (!option || option.error || option.unknown) {
