@@ -68,7 +68,7 @@ export function createSameProtocolHandoverAttempt(
   }
 }
 
-export type StagedDaemonLaunchFn = (
+type StagedDaemonLaunchFn = (
   stagingSocketPath: string,
   stagingTokenPath: string,
   stagingPidPath: string,

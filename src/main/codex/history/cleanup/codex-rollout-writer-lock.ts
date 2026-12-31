@@ -14,7 +14,7 @@ const UUID_PATTERN = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{1
 type HomeLockState = ThreadLockSweepResult | 'absent' | 'unreadable'
 type ResolvedHomeLocks = { state: HomeLockState; locksDir: string; dirKey?: string }
 
-export type CodexWriterLockStatus = 'free' | 'openInCodex' | 'noWriterLocks'
+type CodexWriterLockStatus = 'free' | 'openInCodex' | 'noWriterLocks'
 
 export type CodexWriterLockSession = {
   /** Sweeps stale locks for the given candidate IDs per canonical lock folder. */
@@ -36,7 +36,7 @@ export type CodexWriterLockSession = {
   ): Promise<CodexWriterLockStatus>
 }
 
-export type CodexWriterLockSessionDeps = {
+type CodexWriterLockSessionDeps = {
   sweepLockFolder?: (
     locksDir: string,
     sweepIds: readonly string[],
