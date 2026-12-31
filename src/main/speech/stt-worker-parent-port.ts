@@ -18,10 +18,21 @@ export function connectSttWorkerParentPort(): SttWorkerParentPort {
   // Electron types it as always set, but only a utility process has one.
   const utilityPort: UtilityParentPort | undefined = process.parentPort
   if (utilityPort) {
+    let owner: UtilityParentPort = utilityPort
     return {
-      post: (message) => utilityPort.postMessage(message),
+      post: (message) => owner.postMessage(message),
       onMessage: (listener) =>
-        utilityPort.on('message', (event) => listener(event.data, event.ports))
+        utilityPort.on('message', ({ data, ports }) => {
+          if (data !== 'speech-control') {
+            listener(data, ports)
+            return
+          }
+          const [control] = ports
+          owner = control
+          control.on('message', (event) => listener(event.data, event.ports))
+          control.once('close', () => process.exit(1))
+          control.start()
+        })
     }
   }
   if (!process.send) {
