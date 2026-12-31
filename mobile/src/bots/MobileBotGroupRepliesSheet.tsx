@@ -35,32 +35,35 @@ export function MobileBotGroupRepliesSheet({
 }) {
   const t = useMobileTranslation()
   const defaultId = group.replyMode.kind === 'bot' ? group.replyMode.botId : null
-  // Picks save in turn, each on what the computer made of the last.
-  const saving = useRef<Promise<BotGroup>>(undefined)
+  // Picks save in turn, each on what the computer made of the last; the newest stays drawn meanwhile.
+  const picks = useRef<{ saved: BotGroup; left: number; done: Promise<void> }>(undefined)
   const choose = (replyMode: BotGroup['replyMode']) => {
     if (structuralValuesEqual(replyMode, group.replyMode)) {
       return
     }
-    apply({ kind: 'group', group: { ...group, replyMode } })
-    const save = (saving.current ?? Promise.resolve(group))
-      .catch(() => group)
-      .then(async ({ revision }) => {
+    const show = (shown: BotGroup) => apply({ kind: 'group', group: shown })
+    const run = (picks.current ??= { saved: group, left: 0, done: Promise.resolve() })
+    show({ ...group, replyMode })
+    run.left += 1
+    run.done = run.done.then(async () => {
+      try {
         const result = groupUpdate.interpret(
           await groupUpdate.request(client, {
             groupId: group.id,
-            revision: Math.max(revision, group.revision),
+            revision: run.saved.revision,
             replyMode
           })
         )
-        return result.group
-      })
-    saving.current = save
-    save
-      .then((saved) => apply({ kind: 'group', group: botGroupRoom(saved, threadId) }))
-      .catch((error: unknown) => {
-        apply({ kind: 'group', group })
+        run.saved = botGroupRoom(result.group, threadId)
+      } catch (error) {
         onError(botErrorText(error))
-      })
+      }
+      run.left -= 1
+      if (run.left === 0) {
+        picks.current = undefined
+        show(run.saved)
+      }
+    })
   }
   return (
     <ActionSheetModal
