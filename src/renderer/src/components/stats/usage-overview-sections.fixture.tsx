@@ -34,7 +34,7 @@ export const scanErrorPath = defineFixture({
       <ProviderUsageRow
         provider={provider}
         totalTokens={provider.totalTokens}
-        onEnable={() => {}}
+        onEnabledChange={() => {}}
       />
     </div>
   )
