@@ -18,6 +18,7 @@ import {
 } from '../../claude/transcripts/claude-at-rest-history.test-fixture'
 import { catchUpClaudeTranscript } from '../../claude/transcripts/claude-transcript-catch-up'
 import { agentSessionMessagePayload } from '#shared/agent-session/requests/structured-agent-session-send-mutation'
+import { BOT_MEMORY_SEED_INTRO } from '#shared/bot-memory-lines'
 import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import { claudeToolBody } from '../../claude/structured/journal/claude-structured-item-translation'
 import { claudeCompactionRow } from '../../claude/structured/journal/claude-journal-compactions'
@@ -48,6 +49,7 @@ const BOT_ID = 'bot-pip'
 const SOUL_V1 = '# Pip\n\nKeep status updates to three lines.\n'
 const SOUL_V2 = '# Pip\n\nInclude the deploy SHA in every update.\n'
 const MEMORY_V1 = '- 2026-11-01 canary runs on Tuesdays\n'
+const MEMORY_HEAD = `# Memory\n\n${BOT_MEMORY_SEED_INTRO}\n\n`
 const MEMORY_LONG = `${MEMORY_V1}- 2026-10-02 the team meets at ten\n- 2026-10-01 docs live in the wiki\n`
 const RECENT_DIGEST = {
   text: '[Orca: your other chats active in the last 48 h]\nchat-tango  "Release check"',
@@ -481,7 +483,7 @@ it('after an Orca restart, tells a compacted chat only what changed since the pr
     await chat.emitCompaction()
     return chat.sendAndComplete(textMsg('After compaction'))
   }
-  await chat.writeMemory(MEMORY_LONG)
+  await chat.writeMemory(`${MEMORY_HEAD}${MEMORY_LONG}`)
   await chat.sendAndComplete(textMsg('Start'))
 
   await chat.restartOrca()
@@ -490,21 +492,21 @@ it('after an Orca restart, tells a compacted chat only what changed since the pr
   expect(unchanged).toContain('Use the MEMORY.md in the system prompt')
   expect(unchanged).not.toContain(MEMORY_V1.trim())
 
-  await chat.writeMemory(`${first}\n${MEMORY_LONG}`)
+  await chat.writeMemory(`${MEMORY_HEAD}${first}\n${MEMORY_LONG}`)
   const changed = await next()
   expect(changed).toContain(`Added: ${first}`)
   expect(changed).not.toContain(MEMORY_V1.trim())
 
   await waitForContextReceipt()
   await chat.idleEvict()
-  await chat.writeMemory(`${second}\n${first}\n${MEMORY_LONG}`)
+  await chat.writeMemory(`${MEMORY_HEAD}${second}\n${first}\n${MEMORY_LONG}`)
   await chat.sendAndComplete(textMsg('Relaunched'))
   expect(await next()).toContain('Use the MEMORY.md in the system prompt')
 })
 
-// The list of changes is empty then, and the bot would deploy to the port of the other section.
+// A list of changes doesn't say which section, so the bot would deploy to the port of the other one.
 it.each(['live', 'restarted'] as const)(
-  'gives a compacted %s chat its whole memory when only the place of its lines changed',
+  'gives a compacted %s chat its whole memory when a section of it changed',
   async (which) => {
     const [first, second] = ['- the port is 4100', '- the port is 4200']
     const memory = (production: string, staging: string) =>
@@ -523,6 +525,12 @@ it.each(['live', 'restarted'] as const)(
     await chat.writeMemory(swapped)
     await chat.emitCompaction()
     expect(await chat.sendAndComplete(textMsg('After compaction'))).toContain(swapped.trim())
+
+    await waitForContextReceipt()
+    const added = memory(first, `${second}\n- the port is 4300`)
+    await chat.writeMemory(added)
+    await chat.emitCompaction()
+    expect(await chat.sendAndComplete(textMsg('After the next'))).toContain(added.trim())
   }
 )
 
