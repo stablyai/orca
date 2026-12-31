@@ -224,7 +224,12 @@ export function MobileHomeScreen() {
     actionTarget != null && data.hostStates[actionTarget.id] === 'connected'
 
   const newWorkspace = () =>
-    data.router.push(newWorkspaceOverlayHref(data.connectedHosts.map((host) => host.id)))
+    data.router.push(
+      newWorkspaceOverlayHref(
+        data.connectedHosts.map((host) => host.id),
+        { resume: data.sortedHostCatalog.length > 1 }
+      )
+    )
   const automationsBottomInset = spacing.xl + (automationsHasFab ? FAB_CLEARANCE : 0)
 
   if (atStart) {

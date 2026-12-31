@@ -238,6 +238,7 @@
       "keyRow": "Tuş satırı",
       "leaveAppFooter": "Terminallerin bilgisayarınızın boyutuna ne zaman döneceği. “Hiçbir zaman” telefon boyutunu korur.",
       "leaveAppSaveFailed": "{{name}} için seçiminiz kaydedilmedi. Yeniden deneyin.",
+      "leaveAppNeedsNewerOrca": "Bunu değiştirmek daha yeni bir sürüm gerektirir.",
       "noComputers": "Henüz eşleştirilmiş bilgisayar yok.",
       "pinchFooter": "Boyutu değiştirmek için terminalde iki parmağınızla kıstırın.",
       "reorderKeys": "Tuşları yeniden sırala",
@@ -3717,6 +3718,7 @@
     "sent": {
       "ready": "Hazır",
       "unconfirmed": "Çalışma alanı doğrulanamadı",
+      "unconfirmedStart": "Başladığı doğrulanamadı",
       "title": "Yeni çalışma alanları",
       "creatingSeveral_one": "{{count}} çalışma alanı oluşturuluyor…",
       "creatingSeveral_other": "{{count}} çalışma alanı oluşturuluyor…",

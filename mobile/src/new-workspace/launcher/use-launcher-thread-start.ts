@@ -12,6 +12,7 @@ import type { LauncherPlace } from './launcher-places'
 import { startLauncherThread, type StartedThread } from './start-launcher-thread'
 import type { LauncherPhotos } from './launcher-bot-photos'
 import { startLauncherBotChat, type LauncherBot } from './use-launcher-bots'
+import type { SentPlace, WorkspaceSend } from '../sent/sent-workspaces'
 
 const serverOf = (host: ExecutionHostId) => (host === LOCAL_EXECUTION_HOST_ID ? undefined : host)
 
@@ -24,6 +25,8 @@ export function useLauncherThreadStart(args: {
   repoServer: ExecutionHostId | undefined
   place: LauncherPlace | null
   placeName: string
+  /** The project that workspace belongs to. */
+  project: string
   bot: LauncherBot | null
   agent: string
   prompt: string
@@ -39,6 +42,9 @@ export function useLauncherThreadStart(args: {
   const [starting, setStarting] = useState(false)
   const inFlight = useRef(false)
   const retry = useRef<{ target: string; text: string; id: string } | null>(null)
+  const unanswered = useRef(false)
+  // Set once the launcher closed on a start with no answer yet: how it ends is told there.
+  const left = useRef<WorkspaceSend | null>(null)
   const closed = useRef(false)
   useEffect(() => {
     closed.current = false
@@ -53,6 +59,7 @@ export function useLauncherThreadStart(args: {
       return
     }
     inFlight.current = true
+    unanswered.current = true
     setStarting(true)
     try {
       const target =
@@ -86,7 +93,19 @@ export function useLauncherThreadStart(args: {
               hostSettings: args.hostSettings
             })
           : null
+      unanswered.current = false
       if (!result) {
+        return
+      }
+      if (left.current) {
+        await left.current.finish(
+          result.kind === 'failed'
+            ? { failed: result.message, uncertain: result.uncertain }
+            : {
+                created: result.thread,
+                restore: prompt.trim() && !result.promptSent ? 'prompt' : undefined
+              }
+        )
         return
       }
       if (result.kind === 'failed') {
@@ -114,5 +133,28 @@ export function useLauncherThreadStart(args: {
     }
   }
 
-  return { starting, start }
+  return {
+    starting,
+    start,
+    /** Closes on a start that has no answer yet; false when there is nothing left to wait for. */
+    leave: (
+      send: (
+        withPrompt: boolean,
+        source: null,
+        place: SentPlace,
+        withNote: boolean
+      ) => WorkspaceSend,
+      projectComputer: string | undefined
+    ): boolean => {
+      if (!unanswered.current) {
+        return false
+      }
+      const place: SentPlace = args.bot
+        ? { project: '', executionHost: serverOf(args.bot.executionHost) }
+        : { project: args.project, executionHost: args.repoServer, computer: projectComputer }
+      // The text goes along, so it can't be sent a second time.
+      left.current = send(true, null, { ...place, thread: true }, false)
+      return true
+    }
+  }
 }
