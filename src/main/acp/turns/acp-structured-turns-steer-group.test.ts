@@ -120,7 +120,19 @@ describe('several messages sent while agy is replying', () => {
     await tick()
     h.replyAs('step-5', 'I will')
     await tick()
-    h.replyAs('step-7', '\n\u26a0 You have exhausted your quota on this model.\n')
+    const limit = '\n\u26a0 You have exhausted your quota on this model.\n'
+    // In one read, the reply goes on after the line, so it was text and the turn stays open.
+    h.agent.stdout.cork()
+    h.replyAs('step-6', limit)
+    h.replyAs('step-7', 'More')
+    h.agent.stdout.uncork()
+    await tick()
+    h.replyAs('step-7', ' text')
+    await tick()
+    expect(h.turns.running).toBe(true)
+    expect(h.replies().at(-1)?.text).toBe('More text')
+
+    h.replyAs('step-9', limit)
     await tick()
     expect(h.turns.running).toBe(false)
     expect(h.endedTurns()).toEqual(['m1', 'm2'])
