@@ -535,4 +535,26 @@ describe('corrupt settings startup recovery (STA-6266)', () => {
       model: 'gpt-5'
     })
   })
+
+  it('drops launch-action launchPreferences missing agentId instead of throwing during loadFromAuthority', async () => {
+    seedDamagedSqliteProfile({})
+    const seedStore = createStore()
+    await seedStore.flushPendingOrThrowAsync()
+    await closeTestStores()
+
+    const settled = JSON.parse(readPersistedStateJson())
+    settled.settings.sourceControlAi.actions.fixChecks = {
+      agentId: 'codex',
+      launchPreferences: { modelSelection: { base: 'default' } }
+    }
+    const runtime = new StoreRuntimeState({ dataFile: dataFile() })
+    const loaded = new LoadedStateParsingOperations(
+      runtime,
+      new LoadedCohortMigrationOperations(runtime)
+    ).loadFromAuthority(JSON.stringify(settled))
+
+    expect(runtime.load.needsSave).toBe(true)
+    expect(loaded.settings.sourceControlAi?.actions?.fixChecks?.agentId).toBe('codex')
+    expect(loaded.settings.sourceControlAi?.actions?.fixChecks?.launchPreferences).toBeUndefined()
+  })
 })
