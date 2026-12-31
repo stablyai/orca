@@ -65,8 +65,17 @@ export function WorkspaceCleanupSettingsPane({
   )
   const rules = hostRules.state === 'ready' ? hostRules.rules : null
   const supportsBotWorkspaces = hostRules.state === 'ready' ? hostRules.supportsBotWorkspaces : true
-  const { hostReport, preview, matchesCheck, cleaningUp, cleanUpNow, previewRules, adoptPreview } =
-    useWorkspaceCleanupHostActivity(owner, botRuleOnly ? null : rules, supportsBotWorkspaces)
+  const {
+    hostReport,
+    preview,
+    matchesCheck,
+    cleaningUp,
+    cleanUpNow,
+    previewRules,
+    adoptPreview,
+    refreshMatches
+  } = useWorkspaceCleanupHostActivity(owner, botRuleOnly ? null : rules, supportsBotWorkspaces)
+  const [optionRevision, setOptionRevision] = useState(0)
   const matches = useMemo(() => summarizeMatches(preview), [preview])
   const flow = useWorkspaceCleanupChangeFlow<WorkspaceCleanupRules, WorkspaceCleanupRules>({
     owner,
@@ -83,7 +92,7 @@ export function WorkspaceCleanupSettingsPane({
     }
   })
   const rulePreviews = useWorkspaceCleanupRulePreviews({
-    scopeKey: owner.kind === 'environment' ? owner.environmentId : 'local',
+    scopeKey: `${owner.kind === 'environment' ? owner.environmentId : 'local'}:${optionRevision}`,
     rules,
     busy: flow.busy,
     runPreview: previewRules
@@ -204,6 +213,10 @@ export function WorkspaceCleanupSettingsPane({
           settings={settings}
           updateSettings={updateSettings}
           disabled={flow.busy}
+          onSaved={() => {
+            refreshMatches()
+            setOptionRevision((value) => value + 1)
+          }}
         />
       </WorkspaceCleanupAutomaticSection>
       {showProtection ? (
@@ -236,12 +249,14 @@ function OpenBotItemsSetting({
   hostScope,
   settings,
   updateSettings,
-  disabled
+  disabled,
+  onSaved
 }: {
   hostScope: SettingsHostScope
   settings: GlobalSettings | null
   updateSettings: (updates: Partial<GlobalSettings>) => Promise<void> | void
   disabled: boolean
+  onSaved: () => void
 }): React.JSX.Element {
   const t = useTranslate()
   const host = useSettingsHostLabel(hostScope.target)
@@ -255,6 +270,11 @@ function OpenBotItemsSetting({
     updateFailedMessage: getHostSettingUpdateFailedMessage(host, t)
   })
   const enabled = setting.state === 'ready' && setting.value
+  const save = async (value: boolean) => {
+    if (await update(value)) {
+      onSaved()
+    }
+  }
   return (
     <>
       <SearchableSetting {...search}>
@@ -268,7 +288,7 @@ function OpenBotItemsSetting({
           checked={enabled}
           disabled={disabled || readOnly || setting.state !== 'ready'}
           ariaLabel={search.title}
-          onChange={() => (enabled ? void update(false) : setConfirming(true))}
+          onChange={() => (enabled ? void save(false) : setConfirming(true))}
         />
       </SearchableSetting>
       <Dialog open={confirming} onOpenChange={setConfirming}>
@@ -290,7 +310,7 @@ function OpenBotItemsSetting({
               variant="destructive"
               onClick={() => {
                 setConfirming(false)
-                void update(true)
+                void save(true)
               }}
             >
               {t('components.settings.workspaceCleanup.openBotItems.turnOn', 'Turn on')}
