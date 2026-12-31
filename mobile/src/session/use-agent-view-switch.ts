@@ -4,7 +4,7 @@ import { useIsStepping, useOpensBeside } from '../navigation/open-beside'
 import type { MobileSessionGroups } from './mobile-session-groups'
 import { mobileAgentViewSwitch } from './native-chat/conversation/mobile-native-chat-toggle-action'
 
-export type AgentViewSwitchController = Pick<
+type AgentViewSwitchController = Pick<
   MobileSessionGroups,
   'selection' | 'tabState' | 'nativeChat' | 'terminalWebview'
 > & { terminalSend: Pick<MobileSessionGroups['terminalSend'], 'dismissSoftwareKeyboard'> }

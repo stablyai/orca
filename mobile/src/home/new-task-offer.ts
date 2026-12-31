@@ -2,7 +2,7 @@ import { useLayoutEffect, useRef, useSyncExternalStore } from 'react'
 import { createListenerSet } from '#shared/collections/listener-set'
 
 /** What Home offers on the empty side of an opened iPhone Duo. */
-export type NewTaskOffer = { onNew: () => void; /** Nothing needs you anywhere. */ calm: boolean }
+type NewTaskOffer = { onNew: () => void; /** Nothing needs you anywhere. */ calm: boolean }
 
 let offer: NewTaskOffer | null = null
 const listeners = createListenerSet()
