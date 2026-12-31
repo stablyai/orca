@@ -3172,6 +3172,10 @@
     },
     "projects": {
       "showCheckouts": "Afficher les checkouts pour {{name}}",
+      "thisComputer": "Cet ordinateur",
+      "machineCheckoutCount": "{{name}} ({{count}})",
+      "moreMachines": "+{{count}} de plus",
+      "checkoutsOnMachines": "{{count}} checkouts : {{machines}}",
       "scripts": "Scripts",
       "overviewDescription": "Choisissez un projet pour modifier ses dépôts, secrets, hooks et réglages par défaut des espaces de travail."
     },
