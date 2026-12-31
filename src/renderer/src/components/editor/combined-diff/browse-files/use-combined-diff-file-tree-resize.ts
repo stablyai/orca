@@ -58,9 +58,13 @@ export function useCombinedDiffFileTreeResize(collapsed: boolean): {
       event.stopPropagation()
       const direction = event.key === 'ArrowLeft' ? -1 : 1
       const step = COMBINED_DIFF_FILE_TREE_RESIZE_STEP * (event.shiftKey ? 2 : 1)
-      setStoredWidth(
-        clampCombinedDiffFileTreeWidth(width + direction * step, containerWidth ?? undefined)
+      const nextWidth = clampCombinedDiffFileTreeWidth(
+        width + direction * step,
+        containerWidth ?? undefined
       )
+      if (nextWidth !== width) {
+        setStoredWidth(nextWidth)
+      }
     },
     [containerWidth, setStoredWidth, width]
   )

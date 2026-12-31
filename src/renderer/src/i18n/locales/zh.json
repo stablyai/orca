@@ -28614,7 +28614,13 @@
     "sessionType": "会话类型",
     "showAllSessions": "显示所有会话",
     "subagentSessions": "子智能体会话",
-    "taskAssigned": "已指派任务"
+    "taskAssigned": "已指派任务",
+    "oldFolder": {
+      "title": "在原始文件夹中恢复？",
+      "description": "此聊天曾在 {{folder}} 中运行。其工作区之后可能已移到 Windows 驱动器。如果已移动，在那里启动的智能体会更改你在工作区中看不到的文件。",
+      "handOff": "要在你的工作区中继续，请使用“{{action}}”。",
+      "confirm": "在原始文件夹中恢复"
+    }
   },
   "common": {
     "new": "新建",

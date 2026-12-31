@@ -52,6 +52,7 @@ import {
   AiVaultPrepareSessionResumeParams,
   AiVaultSessionTitlesParams
 } from '#shared/rpc-contract/ai-vault/ai-vault-params'
+import { chatFolderNow } from '../../../../ai-vault/scope/moved-chat-folders'
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 
 export const AI_VAULT_METHODS = [
@@ -191,6 +192,9 @@ export const AI_VAULT_METHODS = [
         return prepareStructuredChatCliFork(params, (args) =>
           runtime.prepareAiVaultSessionResume(args)
         )
+      }
+      if ('chatFolder' in params) {
+        return chatFolderNow({ ...params, executionHostId: LOCAL_EXECUTION_HOST_ID })
       }
       if ('copyCommandOnly' in params) {
         return withInstalledOpenCode2Command(params, { useRealCodexHome: false })
