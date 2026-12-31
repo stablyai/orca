@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-import { expect, it } from 'vitest'
+import { expect, it, vi } from 'vitest'
 import { startOpeningWhatWasPressed } from './pressed-target.web'
 
 const answered: string[] = []
@@ -25,6 +25,8 @@ function finger(type: 'touchstart' | 'touchend' | 'click', target: Element): voi
 
 // The browser clicks what is under the lifting finger, which can be the next command's Allow.
 it('allows nothing when the pressed approval was replaced before the finger lifted', () => {
+  // Long after the last touch, as a single tap is.
+  vi.spyOn(performance, 'now').mockReturnValue(60_000)
   startOpeningWhatWasPressed()
   const first = showApproval('pnpm test')
   finger('touchstart', first)

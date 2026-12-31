@@ -15,9 +15,12 @@ export function startOpeningWhatWasPressed(): void {
   let from = { x: 0, y: 0 }
   let liftedAt = 0
   const listen = { capture: true, passive: true }
+  const lift = (): void => void (liftedAt = performance.now())
   document.addEventListener(
     'touchstart',
     ({ target, touches }) => {
+      // On the target itself: once that is taken away, its events no longer reach the document.
+      target?.addEventListener('touchend', lift, { once: true, passive: true })
       pressed =
         touches.length === 1 && target instanceof Element
           ? { origin: target, control: target.closest(CONTROL) }
@@ -35,7 +38,6 @@ export function startOpeningWhatWasPressed(): void {
     },
     listen
   )
-  document.addEventListener('touchend', () => void (liftedAt = performance.now()), listen)
   document.addEventListener('touchcancel', () => void (pressed = null), listen)
   document.addEventListener(
     'click',
