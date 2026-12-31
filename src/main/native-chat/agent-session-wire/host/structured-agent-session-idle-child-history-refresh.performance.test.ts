@@ -382,9 +382,7 @@ it('abandons a slow check at the deadline but never a started stop', async () =>
   const child = session.child
   await write(outside)
   const deadlines = [new AbortController(), new AbortController()]
-  for (const { signal } of deadlines) {
-    vi.spyOn(AbortSignal, 'timeout').mockReturnValueOnce(signal)
-  }
+  const timeout = vi.spyOn(AbortSignal, 'timeout').mockReturnValueOnce(deadlines[0].signal)
   rig.adapter.confirmIdle.mockImplementationOnce(() => {
     deadlines[0].abort()
     return new Promise(() => {})
@@ -404,6 +402,7 @@ it('abandons a slow check at the deadline but never a started stop', async () =>
     return writeNow(command, facts)
   })
   vi.spyOn(rig.host.deps.logger, 'warn').mockImplementationOnce(stop.release)
+  timeout.mockReturnValueOnce(deadlines[1].signal)
   const sent = hostSend(rig, 'slow stop')
   await stop.started
   deadlines[1].abort()
