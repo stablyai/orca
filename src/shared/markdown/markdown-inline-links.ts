@@ -114,7 +114,8 @@ function hasUnescapedBangBefore(text: string, index: number, minStart: number): 
 type InlineLinkOptions = {
   includeImages?: boolean
   allowEmptyLabel?: boolean
-  allowEmptyDestination?: boolean
+  /** For label-only previews, accept padded and empty destinations. */
+  previewLabels?: boolean
   allowTitles?: boolean
   allowSpacedFileDestinations?: boolean
 }
@@ -125,12 +126,12 @@ function linkDestinationReader(
   text: string,
   { closes, routeSeparators, unmatchedOpen }: ReturnType<typeof matchParens>,
   options?: InlineLinkOptions
-): (linkStart: number, destStart: number) => LinkDestination | undefined {
+): (linkStart: number, destStart: number, open: number) => LinkDestination | undefined {
   const routeFolders =
     options?.allowSpacedFileDestinations && routeSeparators.size > 0 && text.includes('\\)')
   let stop = -1
   let titledClose: number | undefined
-  return (linkStart, destStart) => {
+  return (linkStart, destStart, open) => {
     // Why: a malformed `<...>` falls back to bare parsing, as before, so local paths still unwrap.
     const angleEnd =
       text.charCodeAt(destStart) === 60 ? findAngleDestinationEnd(text, destStart) : undefined
@@ -149,9 +150,15 @@ function linkDestinationReader(
       stop = DESTINATION_STOP_RE.exec(text)?.index ?? text.length
       titledClose = options?.allowTitles ? titleClose(text, stop) : undefined
     }
-    const close = closes.get(destStart - 1)
-    if (titledClose !== undefined && titledClose === close && stop > destStart) {
-      return { urlEnd: stop, close, isAngle: false, isSpaced: false }
+    const close = closes.get(open)
+    // A quoted title can contain a lone parenthesis. Its own closing quote and
+    // final ')' delimit the preview unless the destination already ended.
+    if (
+      titledClose !== undefined &&
+      stop > destStart &&
+      (titledClose === close || (options?.previewLabels && (close === undefined || close > stop)))
+    ) {
+      return { urlEnd: stop, close: titledClose, isAngle: false, isSpaced: false }
     }
     if (close === undefined || stop < close) {
       if (
@@ -183,7 +190,7 @@ function linkDestinationReader(
         }
       }
     }
-    return end === destStart && !options?.allowEmptyDestination
+    return end === destStart && !options?.previewLabels
       ? undefined
       : { urlEnd: end, close: end, isAngle: false, isSpaced: false }
   }
@@ -204,11 +211,17 @@ export function replaceInlineLinks(
   let last = 0
   const openRe = options?.allowEmptyLabel ? ANY_LINK_OPEN_RE : LINK_OPEN_RE
   for (const match of text.matchAll(openRe)) {
-    const destStart = match.index + match[0].length
+    const open = match.index + match[0].length - 1
     if (match.index < last) {
       continue
     }
-    const destination = readDestination(match.index, destStart)
+    let destStart = open + 1
+    if (options?.previewLabels) {
+      while (text[destStart] === ' ' || text[destStart] === '\t') {
+        destStart++
+      }
+    }
+    const destination = readDestination(match.index, destStart, open)
     if (!destination) {
       continue
     }

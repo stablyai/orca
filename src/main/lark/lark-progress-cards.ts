@@ -116,7 +116,7 @@ function stripLineLinks(line: string): string {
   return replaceInlineLinks(line, (label) => label, {
     includeImages: true,
     allowEmptyLabel: true,
-    allowEmptyDestination: true,
+    previewLabels: true,
     allowTitles: true
   })
 }
