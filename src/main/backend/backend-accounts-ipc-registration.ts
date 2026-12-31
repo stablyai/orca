@@ -39,7 +39,7 @@ export type RegisterBackendAccountsIpcOptions = {
 export function registerBackendAccountsIpcHandlers(
   options: RegisterBackendAccountsIpcOptions
 ): () => void {
-  const { registrar, runtime, store, services, hostSend, notifyHost } = options
+  const { registrar, store, services, hostSend, notifyHost } = options
   const accountServices = services.accountServices
   if (!accountServices) {
     return () => {}
@@ -67,11 +67,7 @@ export function registerBackendAccountsIpcHandlers(
 
   registerLazyBackendIpcGroup(registrar, CLAUDE_ACCOUNT_IPC_CHANNELS, async (ipc) => {
     const { registerClaudeAccountIpcHandlers } = await import('../ipc/accounts/claude-accounts')
-    registerClaudeAccountIpcHandlers(
-      claudeAccounts,
-      (change, held) => runtime.parts.usageLimits.moveRunningClaudePanes(change, held),
-      ipc
-    )
+    registerClaudeAccountIpcHandlers(claudeAccounts, ipc)
   })
   registerLazyBackendIpcGroup(registrar, CODEX_ACCOUNT_IPC_CHANNELS, async (ipc) => {
     const { registerCodexAccountHandlers } = await import('../ipc/accounts/codex-accounts')
