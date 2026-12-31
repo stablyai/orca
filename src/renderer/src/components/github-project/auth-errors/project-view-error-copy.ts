@@ -85,6 +85,11 @@ function reasonCopy(error: GitHubProjectViewError, t: Translate = translate): st
         'Unexpected REST response: {{detail}}',
         { detail }
       )
+    case 'assignees_not_changed':
+      return t(
+        'projectViews.error.assigneesNotChanged',
+        "GitHub didn't apply this assignee change. You may not have permission, or this person can't be assigned here."
+      )
     case undefined:
       return undefined
   }
