@@ -35,8 +35,18 @@ export function getAgentPaneExecutionHost(
   if (entry?.mirroredFromHostId) {
     return entry.mirroredFromHostId
   }
-  if (!ptyId && entry?.connectionId === undefined && fallbackHostId) {
-    return fallbackHostId
+  // A chat row outlives its tab (a tabless bot session, a closed chat): its tab stamp or workspace
+  // still names the host when no live binding does.
+  if (!ptyId && entry?.connectionId === undefined) {
+    if (fallbackHostId) {
+      return fallbackHostId
+    }
+    if (entry?.worktreeId) {
+      const owner = structuredAgentSessionOwnerForTab(state, { worktreeId: entry.worktreeId })
+      if (owner) {
+        return owner
+      }
+    }
   }
   return getConnectionExecutionHostId(entry?.connectionId)
 }
