@@ -82,16 +82,17 @@ function LocalWorkspaceDirectorySetting({
       return
     }
     pendingSavesRef.current += 1
-    try {
-      await appStoreActions.updateSettingsOrThrow({ workspaceDir: next })
-    } catch {
-      if (draftValueRef.current === next) {
-        setDraft(savedValueRef.current)
-      }
-      toast.error(getHostSettingUpdateFailedMessage(getLocalExecutionHostLabel(), t))
-    } finally {
-      pendingSavesRef.current -= 1
-    }
+    await appStoreActions
+      .updateSettingsOrThrow({ workspaceDir: next })
+      .catch(() => {
+        if (draftValueRef.current === next) {
+          setDraft(savedValueRef.current)
+        }
+        toast.error(getHostSettingUpdateFailedMessage(getLocalExecutionHostLabel(), t))
+      })
+      .finally(() => {
+        pendingSavesRef.current -= 1
+      })
   }
 
   const handleBlur = (): void => {
