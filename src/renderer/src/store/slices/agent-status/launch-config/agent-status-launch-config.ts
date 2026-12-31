@@ -5,6 +5,10 @@ import type {
   SleepingAgentLaunchConfig
 } from '#shared/agent-session/lifecycle/agent-session-resume'
 import { agentProviderSessionsEqual } from '#shared/agent-session/lifecycle/resume/agent-provider-session-equality'
+import {
+  conversationAgentOf,
+  customAgentIdOfLaunch
+} from '#shared/agent-session/lifecycle/resume/custom-agent-resume'
 import type {
   AgentLaunchConfigRegistryEntry,
   AgentLaunchConfigRegistrationMetadata
@@ -20,6 +24,7 @@ export function normalizeLaunchConfigRegistrationMetadata(
   metadata: AgentLaunchConfigRegistrationMetadata | undefined
 ): AgentLaunchConfigRegistrationMetadata {
   return {
+    ...(metadata?.customCliAgent ? { customCliAgent: metadata.customCliAgent } : {}),
     ...(metadata?.agentType ? { agentType: metadata.agentType } : {}),
     ...(metadata?.launchToken ? { launchToken: metadata.launchToken } : {}),
     tabId: metadata?.tabId ?? getTabIdFromPaneKey(paneKey) ?? undefined,
@@ -36,6 +41,7 @@ export function launchConfigRegistryEntriesEqual(
   return (
     a !== undefined &&
     launchConfigsEqual(a.launchConfig, b.launchConfig) &&
+    a.identity.customCliAgent === b.identity.customCliAgent &&
     a.identity.agentType === b.identity.agentType &&
     a.identity.launchToken === b.identity.launchToken &&
     a.identity.tabId === b.identity.tabId &&
@@ -149,7 +155,7 @@ export function invocationLaunchConfig(args: {
   if (args.statement !== undefined || args.launchAttested === false) {
     return args.statement ?? undefined
   }
-  if (args.registry || !record?.launchConfig || record.agent !== agentType) {
+  if (args.registry || !record?.launchConfig || record.agent !== conversationAgentOf(agentType)) {
     return args.registry
   }
   return args.launchAttested ||
@@ -191,7 +197,8 @@ export function retirePaneLaunchNote(state: PaneNoteCopies, paneKey: string): Pa
     patch.agentLaunchConfigByPaneKey = rest
   }
   const record = state.sleepingAgentSessionsByPaneKey?.[paneKey]
-  if (record?.launchConfig) {
+  // Without its custom agent's id, the record would resume as plain Claude.
+  if (record?.launchConfig && !customAgentIdOfLaunch(record.launchConfig)) {
     const { launchConfig: _note, ...withoutNote } = record
     patch.sleepingAgentSessionsByPaneKey = {
       ...state.sleepingAgentSessionsByPaneKey,

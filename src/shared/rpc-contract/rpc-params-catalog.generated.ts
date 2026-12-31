@@ -728,7 +728,8 @@ import { DiagnosticsMemoryParams } from './host-management/diagnostics-memory-pa
 import { EnvironmentDoctorParams } from './host-management/environment-doctor-params'
 import {
   ManagedRuntimeAgentParams,
-  ManagedRuntimeCancelParams
+  ManagedRuntimeCancelParams,
+  ManagedRuntimeUnsubscribeParams
 } from './host-management/managed-runtime-install-params'
 import {
   ManagedServerRecover,
@@ -2332,6 +2333,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'managedRuntime.install': ManagedRuntimeAgentParams,
   'managedRuntime.remove': ManagedRuntimeAgentParams,
   'managedRuntime.subscribe': ManagedRuntimeAgentParams,
+  'managedRuntime.unsubscribe': ManagedRuntimeUnsubscribeParams,
   'managedServer.cancelStop': ManagedServerSelector,
   'managedServer.forget': ManagedServerSelector,
   'managedServer.recover': ManagedServerRecover,

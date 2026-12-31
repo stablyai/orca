@@ -2,10 +2,12 @@ import { useEffect, useRef, type Dispatch, type SetStateAction } from 'react'
 import { translate } from '../../../i18n/mobile-i18n'
 import type { ConnectionState } from '../../../transport/connection/connection-state'
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
-import type { LineRange } from '../diff-state/mobile-diff-line-changes'
 import type { MobileDiffReviewQueueItem } from '../diff-state/mobile-diff-review-queue'
 import type { StagingQueueHandle } from '../../changes/use-staging-queue'
-import type { ReviewScreenState } from '../diff-state/mobile-diff-review-screen-model'
+import type {
+  ReviewDiffState,
+  ReviewScreenState
+} from '../diff-state/mobile-diff-review-screen-model'
 import type { ReviewSheet, ReviewSheetIntents } from './mobile-diff-review-sheets'
 import type { MobileReviewTerminalTab } from '../terminal-delivery/review-terminal-reply-schema'
 import type { MobileDiffReviewNoteDraft } from '../review-notes/use-mobile-diff-review-note-draft'
@@ -28,6 +30,7 @@ type InteractionInput = {
   branch: string | undefined
   currentItem: MobileDiffReviewQueueItem | null
   readUnstagedDiffContentId: (() => string) | undefined
+  readLatestDiff: () => Promise<ReviewDiffState>
   queue: MobileDiffReviewQueueItem[]
   filteredQueue: MobileDiffReviewQueueItem[]
   currentIndex: number
@@ -60,6 +63,7 @@ export function useMobileDiffReviewInteractions(input: InteractionInput) {
     branch,
     currentItem,
     readUnstagedDiffContentId,
+    readLatestDiff,
     queue,
     filteredQueue,
     currentIndex,
@@ -126,7 +130,7 @@ export function useMobileDiffReviewInteractions(input: InteractionInput) {
     worktreeId,
     screenState,
     currentItem,
-    readUnstagedDiffContentId,
+    readLatestDiff,
     composerBody,
     saveReviewNotes
   })
@@ -244,13 +248,12 @@ export function useMobileDiffReviewInteractions(input: InteractionInput) {
     saveComposer,
     sendPromptToTerminal,
     loadTerminals,
-    // The sheet's lines where they are now, and the terminals it already listed; the draft clears once the note is saved.
+    // `terminals` are the ones the sheet already listed; the draft clears once the note is saved.
     sendRange: async (
       sheet: Extract<ReviewSheet, { kind: 'range' }>,
-      range: LineRange,
       terminals?: readonly MobileReviewTerminalTab[]
     ): Promise<{ ok: true } | { ok: false; error: string | null; unansweredId?: string }> => {
-      const saved = await saveRangeNote(range, sheet)
+      const saved = await saveRangeNote(sheet)
       if (!('comment' in saved)) {
         return { ok: false, ...saved }
       }
