@@ -17,3 +17,4 @@ VOID: what the driver calls VOID, a server other than the wanted one, or fewer t
 added until there are 40, without looking at the faults first. No round is run again because of what it shows.
 TRIAL first: one job with one round for each server, only to see that the steps work. Its rounds don't count, but a fault in them is reported.
 Judged once.
+TRIAL run 53029811879: the Node round is right, 0 faults (not counted). The Bun round was VOID at its first reading, 428 rows: the driver now waits for the counter first. Only the Bun trial runs again.

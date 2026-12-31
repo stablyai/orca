@@ -1,15 +1,7 @@
 {
  "atOnce": 2,
- "rule": "rule-lines-2.txt, trial",
+ "rule": "rule-lines-2.txt, trial of the Bun round again",
  "jobs": [
-  {
-   "arch": "x64",
-   "mode": "node-faults",
-   "from": "fresh",
-   "part": "N0",
-   "build": 53028354122,
-   "version": "1.4.329-hourly.202612311200"
-  },
   {
    "arch": "x64",
    "mode": "bun-faults",

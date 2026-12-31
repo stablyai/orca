@@ -445,6 +445,8 @@ async function bunLineRounds(rounds, reset) {
     await step(`bun line round ${i}`, async (n) => {
       const { daemonPid } = r.facts()
       await reset('bun', n)
+      // The counter is young in the first round; the reading needs 500 rows.
+      while (+hx('h1', 'cat /tmp/tick', { ok: false }) < 600) await sleep(2000)
       await judge(n, 'afterReset')
       await r.showChat()
       await fresh(n)
