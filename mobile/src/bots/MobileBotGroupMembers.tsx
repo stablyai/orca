@@ -25,8 +25,9 @@ import {
   botGroupMissing,
   botGroupNameSuggestion,
   botGroupPickOrder,
-  botGroupUnchanged
-} from '../../../src/shared/bots/groups/bot-group-pick'
+  botGroupUnchanged,
+  mergeBotGroupPicks
+} from '#shared/bots/groups/bot-group-pick'
 import { sliceAtCodeUnitLimit } from '../../../src/shared/text/surrogate-safe-text-slice'
 import { pressedStyle } from '../theme/mobile-theme'
 import { useMobileColors } from '../theme/use-mobile-color-scheme'
@@ -66,19 +67,15 @@ export function MobileBotGroupMembers({
     const now = group.members.map((member) => member.botId)
     setBase(group)
     setName((current) => (current === base.name ? group.name : current))
-    setSelected((current) => [
-      ...now.filter((id) => current.includes(id) || !before.includes(id)),
-      ...current.filter((id) => !before.includes(id) && !now.includes(id))
-    ])
+    setSelected((current) => mergeBotGroupPicks(before, now, current))
   }
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [outdatedPeer, setOutdatedPeer] = useState<string | null>(null)
   const purposes = useBotPurposes(client, place.pairedHostId, place.executionHost)
   const savedIds = group?.members.map((member) => member.botId) ?? []
-  const picked = botGroupPickOrder(savedIds, selected).flatMap(
-    (id) => bots.find((bot) => bot.id === id) ?? []
-  )
+  const pickedIds = botGroupPickOrder(savedIds, selected)
+  const picked = pickedIds.flatMap((id) => bots.find((bot) => bot.id === id) ?? [])
   // Bots on paired computers: the phone keeps them as they are, since a save without them keeps them.
   // They carry no `id`, so an uploaded picture, which is on that computer, shows as letters.
   const remote = group?.remoteMembers ?? []
@@ -99,21 +96,11 @@ export function MobileBotGroupMembers({
           : missingKey === 'nameIt'
             ? t('bots.groups.nameIt', 'Name the group')
             : null
+  // By id, since the group may refresh before the bot list does.
   const unchanged =
     group !== undefined &&
-    botGroupUnchanged(
-      { name: group.name, botIds: savedIds },
-      name,
-      picked.map((bot) => bot.id)
-    )
-  // By id, since `picked` is empty until the bot list has loaded.
-  const hasUnsavedDraft = group
-    ? !botGroupUnchanged(
-        { name: group.name, botIds: savedIds },
-        name,
-        botGroupPickOrder(savedIds, selected)
-      )
-    : name.trim() !== '' || selected.length > 0
+    botGroupUnchanged({ name: group.name, botIds: savedIds }, name, pickedIds)
+  const hasUnsavedDraft = group ? !unchanged : name.trim() !== '' || selected.length > 0
   const defaultId = group?.replyMode.kind === 'bot' ? group.replyMode.botId : null
   const toggle = (id: string) => {
     setSelected((current) =>
@@ -125,7 +112,7 @@ export function MobileBotGroupMembers({
       return
     }
     setBusy(true)
-    const botIds = picked.map((bot) => bot.id)
+    const botIds = group ? pickedIds : picked.map((bot) => bot.id)
     try {
       const result = group
         ? groupUpdate.interpret(

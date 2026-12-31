@@ -53,7 +53,8 @@ import {
   botGroupMissing,
   botGroupNameSuggestion,
   botGroupPickOrder,
-  botGroupUnchanged
+  botGroupUnchanged,
+  mergeBotGroupPicks
 } from '#shared/bots/groups/bot-group-pick'
 import { useBotGroupDelete } from './use-bot-group-delete'
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
@@ -91,6 +92,15 @@ export function BotGroupMembersDialog({
   const [name, setName] = useState(group?.name ?? '')
   // In pick order, by host-qualified key: the picture and the suggested name follow it.
   const [selected, setSelected] = useState<string[]>(savedKeys)
+  // The Activity panel refreshes the group while this dialog is open. Save against the
+  // new revision only after carrying our edits over to its name and members.
+  const [base, setBase] = useState(group)
+  if (group && base && group.revision !== base.revision) {
+    const before = groupMemberKeys(base)
+    setBase(group)
+    setName((current) => (current === base.name ? group.name : current))
+    setSelected((current) => mergeBotGroupPicks(before, savedKeys, current))
+  }
   const filterRef = useRef<HTMLInputElement>(null)
   const [query, setQuery] = useState('')
   const [filterUsed, setFilterUsed] = useState(false)
@@ -184,14 +194,20 @@ export function BotGroupMembersDialog({
       // A group whose bots share a computer lives there; one spanning computers lives here.
       const spans = pickHosts.size > 1 || (group?.remoteMembers?.length ?? 0) > 0
       const host = group ?? (spans ? { hostId: LOCAL_EXECUTION_HOST_ID } : picked[0])
-      const local = picked.filter((bot) => bot.hostId === host.hostId)
+      // A group update may arrive before the new member's catalog row.
+      const local = new Map(
+        picked.filter((bot) => bot.hostId === host.hostId).map((bot) => [botRefKey(bot), bot.id])
+      )
+      for (const { botId } of group?.members ?? []) {
+        local.set(botRefKey({ hostId: host.hostId, id: botId }), botId)
+      }
       const remoteBots =
         canMix && host.hostId === LOCAL_EXECUTION_HOST_ID
           ? remoteRoster(order, allBots, group)
           : undefined
       const roster = {
         name: name.trim(),
-        botIds: local.map((bot) => bot.id),
+        botIds: order.flatMap((key) => local.get(key) ?? []),
         // Sent only where a room spans computers, so a same-computer room's call is as before.
         ...(spans && remoteBots ? { remoteBots } : {})
       }

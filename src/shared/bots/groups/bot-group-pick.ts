@@ -8,6 +8,18 @@ export function botGroupPickOrder(saved: readonly string[], picked: readonly str
   ]
 }
 
+/** Apply only the picks and removals made here to the group's latest saved membership. */
+export function mergeBotGroupPicks(
+  before: readonly string[],
+  now: readonly string[],
+  picked: readonly string[]
+): string[] {
+  return [
+    ...now.filter((id) => picked.includes(id) || !before.includes(id)),
+    ...picked.filter((id) => !before.includes(id) && !now.includes(id))
+  ]
+}
+
 /** A new group needs two bots to talk; an existing room keeps working with one. */
 export function botGroupMissing(
   count: number,
