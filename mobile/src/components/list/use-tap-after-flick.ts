@@ -6,6 +6,7 @@ export function useTapAfterFlick(
   _disabled: boolean
 ): {
   onPress: () => void
+  onPointerDown?: ViewProps['onPointerDown']
   onPointerUp?: ViewProps['onPointerUp']
 } {
   return { onPress }
