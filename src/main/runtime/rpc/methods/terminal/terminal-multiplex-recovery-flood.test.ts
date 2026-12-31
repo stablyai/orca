@@ -76,3 +76,25 @@ it('makes no viewer that is up to date wait for flooded ones', async () => {
   await vi.waitFor(() => expect(images()).toHaveLength(4))
   expect(images()[0]).toBe('term-4')
 })
+
+it('shows the end of output that stopped before the next image with history, once for each image', async () => {
+  const { state, stream, receive, events, images } = await openFlooded(
+    `${'x'.repeat(300 * 1024)}\r\nthe end`
+  )
+  const ends = (): number =>
+    events.filter((event) => Array.isArray(event) && /the end/.test(String(event[1]))).length
+  const receiveImage = async (): Promise<void> => {
+    for (let turn = 0; turn < 30; turn += 1) {
+      await nextTurn()
+    }
+  }
+  const now = vi.spyOn(performance, 'now').mockReturnValue(1_000)
+  void state.sendAckRecoverySnapshot(stream)
+  now.mockReturnValue(2_000)
+  await receiveImage()
+  expect([images(), ends()]).toEqual([1, 0])
+  receive(stream, TerminalStreamOpcode.Ack, { bytes: stream.ackInFlightBytes })
+  await receiveImage()
+  expect([images(), ends()]).toEqual([2, 1])
+  now.mockRestore()
+})

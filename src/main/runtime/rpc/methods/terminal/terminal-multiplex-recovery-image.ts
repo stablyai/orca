@@ -129,6 +129,19 @@ export function continueBehindAnswer(
   }
 }
 
+const QUIET_OUTPUT_MS = 30
+
+/** In a flood the next image lacks the end again, so only output that stopped is worth an image without history. */
+export function canShowEndAtOnce(
+  { runtime }: TerminalMultiplexConnection,
+  { ptyId, lastOutputAt }: TerminalMultiplexStream
+): boolean {
+  return (
+    performance.now() - lastOutputAt >= QUIET_OUTPUT_MS &&
+    !runtime.parts.screens.prefersProviderSnapshot(ptyId)
+  )
+}
+
 /** The viewer got the output up to `seq`, or never will. */
 export function settleOutput(stream: TerminalMultiplexStream, seq: number | undefined): void {
   if (seq !== undefined && stream.unreadOutput) {

@@ -16,6 +16,7 @@ import {
   releaseAckPendingHoldbackIfDrained
 } from './terminal-multiplex-ack-window'
 import {
+  canShowEndAtOnce,
   continueBehindImage,
   holdOutputLostAfterSnapshot,
   isBehindSentOutput,
@@ -51,16 +52,30 @@ export function installMultiplexFlowControl(state: TerminalMultiplexConnection):
     const imageBefore = stream.recoveryImage
     try {
       // Replace client history after dropped output; its retained history no longer reaches this screen.
-      const carriesHistory = linkHasRoomForHistory(stream)
+      const { screens } = runtime.parts
+      const end = stream.owesEnd
+        ? await serializeBudgetedRequestedSnapshot(
+            {
+              serializeAuthoritativeTerminalBuffer: (ptyId, opts) =>
+                screens.serializeMainTerminalBuffer(ptyId, opts)
+            },
+            stream.ptyId,
+            0
+          )
+        : null
+      stream.owesEnd = false
+      const carriesHistory = end === null && linkHasRoomForHistory(stream)
       const takeImage = () =>
         takeImageAndReadAhead(stream, () =>
           serializeBudgetedRequestedSnapshot(
-            runtime.parts.screens,
+            screens,
             stream.ptyId,
             carriesHistory ? TERMINAL_MULTIPLEX_RECOVERY_SCROLLBACK_ROWS : 0
           )
         )
-      let serialized = await takeImage()
+      let serialized = end
+        ? await takeImageAndReadAhead(stream, async () => end)
+        : await takeImage()
       const isReplaced = (): boolean =>
         stream.recoveryImage !== null &&
         (stream.recoveryImage !== imageBefore || !stream.ackRecoveryHistoryOwed) &&
@@ -142,6 +157,7 @@ export function installMultiplexFlowControl(state: TerminalMultiplexConnection):
         const { seq, pendingEscapeTailAnsi } = serialized
         continueBehindImage(state, stream, { seq, pendingEscapeTailAnsi, numbering })
         losesOutput = holdOutputLostAfterSnapshot(state, stream, seq)
+        stream.owesEnd = losesOutput && end === null && canShowEndAtOnce(state, stream)
       } else if (typeof serialized.seq === 'number') {
         const snapshotSeq = serialized.seq
         const isCovered = (chunk: TerminalOutputFrameChunk): boolean =>

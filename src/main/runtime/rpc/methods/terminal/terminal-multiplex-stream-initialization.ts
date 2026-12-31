@@ -75,6 +75,7 @@ export async function initializeMultiplexStream(
     recoveryImage: null,
     unreadOutput: null,
     droppedThroughSeq: 0,
+    lastOutputAt: 0,
     pendingOutput: [],
     pendingOutputBytes: 0,
     pendingOutputOverflowed: false,
@@ -119,6 +120,7 @@ export async function initializeMultiplexStream(
     if (!isMultiplexStreamAttached(state, stream)) {
       return
     }
+    stream.lastOutputAt = performance.now()
     if (stream.outputPaused) {
       dropPausedOutput(state, stream, meta?.seq)
       return
