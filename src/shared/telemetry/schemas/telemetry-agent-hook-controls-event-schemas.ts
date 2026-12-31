@@ -7,13 +7,13 @@ import {
   agentHookUnattributedSchema
 } from './telemetry-daemon-runtime-event-schemas'
 
-export const AGENT_HOOK_SETTING_CHANGE_SOURCES = ['desktop', 'command_line', 'paired'] as const
+const AGENT_HOOK_SETTING_CHANGE_SOURCES = ['desktop', 'command_line', 'paired'] as const
 export type AgentHookSettingChangeSource = (typeof AGENT_HOOK_SETTING_CHANGE_SOURCES)[number]
 
 // Closed agent list shared by hook notices and settings changes; includes both managed installers and plugins.
-export const agentHookControlAgentSchema = lazyZodSchema(() => z.enum(AGENT_HOOK_WRITE_TARGETS))
+const agentHookControlAgentSchema = lazyZodSchema(() => z.enum(AGENT_HOOK_WRITE_TARGETS))
 
-export const agentHookNoticeSchema = lazyZodSchema(() =>
+const agentHookNoticeSchema = lazyZodSchema(() =>
   z
     .object({
       action: z.enum(['shown', 'settings', 'turn_off', 'got_it']),
@@ -23,7 +23,7 @@ export const agentHookNoticeSchema = lazyZodSchema(() =>
     .strict()
 )
 
-export const agentHookSettingChangedSchema = lazyZodSchema(() =>
+const agentHookSettingChangedSchema = lazyZodSchema(() =>
   z.discriminatedUnion('target', [
     z
       .object({

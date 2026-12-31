@@ -22,22 +22,22 @@ export type LayoutGroupsByWorkspace = ReadonlyMap<
 >
 
 /** Sparse: a workspace's claimed groups and their windows; empty with no tab window. */
-export type GroupOwners = ReadonlyMap<WorkspaceIdentity, ReadonlyMap<string, string>>
+type GroupOwners = ReadonlyMap<WorkspaceIdentity, ReadonlyMap<string, string>>
 
-export type GroupOwnerChange = {
+type GroupOwnerChange = {
   readonly workspace: WorkspaceIdentity
   readonly groupId: string
   readonly fromWindowKey: string
   readonly toWindowKey: string
 }
 
-export type GroupOwnerTransferBatch = {
+type GroupOwnerTransferBatch = {
   readonly fromWindowKey: string
   readonly toWindowKey: string
   readonly groups: readonly { readonly workspace: WorkspaceIdentity; readonly groupId: string }[]
 }
 
-export type GroupOwnerDiff = {
+type GroupOwnerDiff = {
   readonly changes: readonly GroupOwnerChange[]
   readonly batches: readonly GroupOwnerTransferBatch[]
 }

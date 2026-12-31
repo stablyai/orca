@@ -1,12 +1,13 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useUserManagedRepos } from '@/store/repos/user-managed-repos'
-import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
-import type { TerminalQuickCommand } from '../../../../../shared/terminal/quick-commands/terminal-quick-command-types'
-import { getTerminalQuickCommandScope } from '../../../../../shared/terminal/quick-commands/terminal-quick-commands'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
+import type { TerminalQuickCommand } from '#shared/terminal/quick-commands/terminal-quick-command-types'
+import { getTerminalQuickCommandScope } from '#shared/terminal/quick-commands/terminal-quick-commands'
 import { createTerminalQuickCommandDraft } from '@/components/terminal-quick-commands/terminal-quick-command-dialog-draft'
 import { TerminalQuickCommandDialog } from '@/components/terminal-quick-commands/TerminalQuickCommandDialog'
-import { searchTerminalQuickCommands } from '../../../../../shared/terminal/quick-commands/terminal-quick-command-search'
+import { searchTerminalQuickCommands } from '#shared/terminal/quick-commands/terminal-quick-command-search'
 import { useRuntimeStatusByEnvironmentId } from '@/store/slices/runtime-status/views/use-runtime-status-view'
+import { listedRuntimeEnvironmentRevision } from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
 import { useAppStore } from '../../../store/index'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { getTerminalQuickCommandHostPromptMaxLength } from '@/lib/terminal/quick-commands/terminal-quick-command-host-prompt-limit'
@@ -23,7 +24,7 @@ import {
   LOCAL_EXECUTION_HOST_ID,
   parseExecutionHostId,
   type ExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import {
   getTerminalQuickCommandHostOptions,
   shouldShowTerminalQuickCommandHostOwnership
@@ -39,13 +40,13 @@ type EditorState =
   | {
       mode: 'add'
       command: TerminalQuickCommand
-      connectionGeneration: number
+      pairingRevision: number | undefined
       hostId: ExecutionHostId
     }
   | {
       mode: 'edit'
       command: TerminalQuickCommand
-      connectionGeneration: number
+      pairingRevision: number | undefined
       hostId: ExecutionHostId
     }
   | null
@@ -57,7 +58,7 @@ export function shouldOpenQuickCommandAddIntent(
   return Boolean(addCommandIntentSignal && consumedAddIntentSignal !== addCommandIntentSignal)
 }
 
-export function getAvailableQuickCommandHostId(
+function getAvailableQuickCommandHostId(
   selectedHostId: ExecutionHostId,
   hostOptions: readonly { id: ExecutionHostId }[]
 ): ExecutionHostId {
@@ -66,21 +67,20 @@ export function getAvailableQuickCommandHostId(
     : LOCAL_EXECUTION_HOST_ID
 }
 
-export function isQuickCommandEditorHostCurrent(
+function getQuickCommandHostPairingRevision(
   hostId: ExecutionHostId,
-  connectionGeneration: number,
-  hostOptions: readonly { id: ExecutionHostId }[],
-  runtimeStatuses: ReadonlyMap<string, { connectionGeneration?: number }>
-): boolean {
+  runtimeEnvironments: readonly { id: string; createdAt: number; pairingRevision?: number }[]
+): number | undefined {
   const host = parseExecutionHostId(hostId)
-  return (
-    hostOptions.some((option) => option.id === hostId) &&
-    (host?.kind !== 'runtime' ||
-      (runtimeStatuses.get(host.environmentId)?.connectionGeneration ?? 0) === connectionGeneration)
-  )
+  return host?.kind === 'runtime'
+    ? listedRuntimeEnvironmentRevision(
+        runtimeEnvironments.find((environment) => environment.id === host.environmentId),
+        host.environmentId
+      )
+    : undefined
 }
 
-export function shouldShowQuickCommandsRefreshError(
+function shouldShowQuickCommandsRefreshError(
   commandsAreCurrent: boolean,
   runtimeCommands: { error: string | null; ready: boolean } | undefined
 ): boolean {
@@ -136,14 +136,12 @@ export function QuickCommandsPane({
   const [query, setQuery] = useState('')
 
   const availableHostId = getAvailableQuickCommandHostId(selectedHostId, hostOptions)
+  // Why not the connection: a server restart keeps its pairing, and closing the editor drops the draft.
   const editorHostIsCurrent =
     editor === null ||
-    isQuickCommandEditorHostCurrent(
-      editor.hostId,
-      editor.connectionGeneration,
-      hostOptions,
-      runtimeStatuses
-    )
+    (hostOptions.some((option) => option.id === editor.hostId) &&
+      getQuickCommandHostPairingRevision(editor.hostId, runtimeEnvironments) ===
+        editor.pairingRevision)
   if (availableHostId !== selectedHostId) {
     setSelectedHostId(availableHostId)
     setScopeSelection(null)
@@ -207,7 +205,7 @@ export function QuickCommandsPane({
     setEditor({
       mode: 'add',
       command: createDraftForCurrentFilter(),
-      connectionGeneration: selectedRuntimeConnectionGeneration,
+      pairingRevision: getQuickCommandHostPairingRevision(selectedHostId, runtimeEnvironments),
       hostId: selectedHostId
     })
   }
@@ -236,16 +234,7 @@ export function QuickCommandsPane({
   }
 
   const saveCommand = async (next: TerminalQuickCommand): Promise<boolean> => {
-    if (
-      !editor ||
-      !isQuickCommandEditorHostCurrent(
-        editor.hostId,
-        editor.connectionGeneration,
-        hostOptions,
-        runtimeStatuses
-      )
-    ) {
-      setEditor(null)
+    if (!editor) {
       return false
     }
     useAppStore.getState().recordFeatureInteraction('quick-commands')
@@ -275,7 +264,7 @@ export function QuickCommandsPane({
     setEditor({
       mode: 'add',
       command: createDraftForCurrentFilter(),
-      connectionGeneration: selectedRuntimeConnectionGeneration,
+      pairingRevision: getQuickCommandHostPairingRevision(selectedHostId, runtimeEnvironments),
       hostId: selectedHostId
     })
 
@@ -376,7 +365,10 @@ export function QuickCommandsPane({
               setEditor({
                 mode: 'edit',
                 command,
-                connectionGeneration: selectedRuntimeConnectionGeneration,
+                pairingRevision: getQuickCommandHostPairingRevision(
+                  selectedHostId,
+                  runtimeEnvironments
+                ),
                 hostId: selectedHostId
               })
             }

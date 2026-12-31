@@ -13,7 +13,8 @@ import { withoutRspecExampleId } from './terminal-rspec-example-id'
 // Why the lookahead: in compact JSON (`{"src/a.ts":95,"b"`, `:87.5`, `:12e3}`) the number is a value, not a line.
 const QUOTED_LINE_SUFFIX_REGEX =
   /["'](?:(?:, line(?:s|no)? | line: |: line )(\d+)(?:-\d+)?(?:\.(\d+))?(?:,? (?:col(?:umn)? (\d+)|characters (\d+))(?!\w))?|:(\d+)(?::(\d+))?(?=[:,]?(?:[\s;)\]}]|$))|:(\d+)(?:\.(\d+)(?:-\d+\.\d+)?|-\d+):(?=\s)|, (\d+):(?=\s|$)|\},\{line,(\d+)\})/y
-const JSON_KEY_OPEN_PREFIX_REGEX = /[{,]\s*$/
+// Why sticky lookbehind: it reads only the text just before the quote, not the whole prefix.
+const JSON_KEY_OPEN_PREFIX_REGEX = /(?<=[{,]\s*)/y
 const JSON_VALUE_AFTER_NUMBER_REGEX = /^\s*[,}]/
 
 function oneBasedColumnDigits(zeroBasedDigits: string | undefined): string | undefined {
@@ -41,15 +42,23 @@ function withLineBeforePath(
   return location.line === null ? link : { ...link, ...location }
 }
 
-// Read Git's prefix last so a path position such as src/foo.ts(9): still takes precedence.
-const GIT_CONFIG_LINE_PREFIX_REGEX = /(?<=fatal: bad config line (\d+) in file )/y
+// Read Git and pip prefixes last so a path position such as src/foo.ts(9): still takes precedence.
+const FALLBACK_LINE_PREFIX_REGEX =
+  /(?<=fatal: bad config line (\d+) in file |\(from line (\d+) of )/y
 
-function withGitConfigLine(link: ParsedTerminalFileLink, lineText: string): ParsedTerminalFileLink {
+function withFallbackPrefixLine(
+  link: ParsedTerminalFileLink,
+  lineText: string
+): ParsedTerminalFileLink {
   if (link.line !== null) {
     return link
   }
-  GIT_CONFIG_LINE_PREFIX_REGEX.lastIndex = link.startIndex
-  const location = parseLineColumn(GIT_CONFIG_LINE_PREFIX_REGEX.exec(lineText)?.[1], undefined)
+  FALLBACK_LINE_PREFIX_REGEX.lastIndex = link.startIndex
+  const match = FALLBACK_LINE_PREFIX_REGEX.exec(lineText)
+  if (!match || (match[2] && lineText[link.endIndex] !== ')')) {
+    return link
+  }
+  const location = parseLineColumn(match[1] ?? match[2], undefined)
   return location.line === null ? link : { ...link, ...location }
 }
 
@@ -73,10 +82,11 @@ function withQuotedLineSuffix(
     return link
   }
   // Why: spaced JSON (`{"src/a.ts":95, "dist/b.js":4}`) has a single `:number` after `{` or `,`, not a file line.
+  JSON_KEY_OPEN_PREFIX_REGEX.lastIndex = Math.max(0, link.startIndex - 1)
   if (
     match[5] !== undefined &&
     location.column === null &&
-    JSON_KEY_OPEN_PREFIX_REGEX.test(lineText.slice(0, Math.max(0, link.startIndex - 1))) &&
+    JSON_KEY_OPEN_PREFIX_REGEX.test(lineText) &&
     JSON_VALUE_AFTER_NUMBER_REGEX.test(lineText.slice(QUOTED_LINE_SUFFIX_REGEX.lastIndex))
   ) {
     return link
@@ -373,12 +383,25 @@ function withTrailingColumnSuffix(
   return column === null ? link : { ...link, column }
 }
 
+// Why: `\` before a quote is an escaped quote (`\"src/a.py\", line 12`), not a folder's separator.
+const FOLDER_PATH_END_PATTERN = /^(?:\/|\\(?!["']))/
+
+function isWrittenAsFolder(
+  { pathText, endIndex }: ParsedTerminalFileLink,
+  lineText: string
+): boolean {
+  return FOLDER_PATH_END_PATTERN.test(pathText.slice(-1) + lineText.charAt(endIndex))
+}
+
 /** Reads the line and column a tool prints before or after a link path in `lineText`, when the path itself carried none. */
 export function createTerminalLineSuffixReader(
   lineText: string
 ): (link: ParsedTerminalFileLink) => ParsedTerminalFileLink {
   const lineEnd = readLineEndLocation(lineText)
   return (link) => {
+    if (isWrittenAsFolder(link, lineText)) {
+      return link
+    }
     let resolved = withoutRspecExampleId(link, lineText)
     resolved = withOdinLocationSuffix(resolved, lineText)
     resolved = withLineBeforePath(resolved, lineText)
@@ -414,6 +437,6 @@ export function createTerminalLineSuffixReader(
     resolved = withFortranLine(resolved, lineText)
     resolved = withRSourceReferenceLine(resolved, lineText)
     resolved = withTrailingColumnSuffix(resolved, lineText)
-    return withGitConfigLine(resolved, lineText)
+    return withFallbackPrefixLine(resolved, lineText)
   }
 }

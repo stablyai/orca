@@ -5,10 +5,10 @@ import { workItemDetailsCache } from '../../github-item-dialog/load-item-details
 import type {
   GitHubWorkItem,
   GitHubWorkItemDetails
-} from '../../../../../shared/github/work-items/work-item-types'
-import type { GitHubPRFile } from '../../../../../shared/github/pull-requests/pull-request-types'
-import type { GitHubPRViewerReview } from '../../../../../shared/github/pull-requests/pr-review-submission'
-import type { PRCheckDetail } from '../../../../../shared/github/checks/check-types'
+} from '#shared/github/work-items/work-item-types'
+import type { GitHubPRFile } from '#shared/github/pull-requests/pull-request-types'
+import type { GitHubPRViewerReview } from '#shared/github/pull-requests/pr-review-submission'
+import type { PRCheckDetail } from '#shared/github/checks/check-types'
 import type { ItemDialogTab } from '@/components/github/github-work-item-identity'
 
 // Synthetic data only: invented repo, authors, branches and link.

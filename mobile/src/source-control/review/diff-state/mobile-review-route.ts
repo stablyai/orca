@@ -1,9 +1,9 @@
 import { BRIDGE_OPEN_INTENT_ROUTE_PARAM } from '../../../mobile-web-shell/bridge/page-lifecycle/bridge-route-update'
-import type { GitStagingArea as MobileGitStagingArea } from '../../../../../src/shared/git/status/git-status-types'
+import type { GitStagingArea as MobileGitStagingArea } from '#shared/git/status/git-status-types'
 
 export type MobileReviewRouteArea = MobileGitStagingArea | 'branch'
 
-export type MobileReviewRouteTarget = {
+type MobileReviewRouteTarget = {
   hostId: string
   worktreeId: string
   worktreeName: string

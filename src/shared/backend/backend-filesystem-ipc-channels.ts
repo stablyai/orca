@@ -76,7 +76,7 @@ export const BACKEND_FILESYSTEM_UNINTERRUPTED_WRITE_CHANNELS = [
 ] as const
 
 /** All 15 local/WSL write, mutation, attachment upload, and dropped-path invoke channels. */
-export const BACKEND_FILESYSTEM_WRITE_IPC_INVOKE_CHANNELS = [
+const BACKEND_FILESYSTEM_WRITE_IPC_INVOKE_CHANNELS = [
   ...FILESYSTEM_WRITE_CHANNELS,
   ...FILESYSTEM_DROP_CHANNELS
 ] as const
@@ -162,7 +162,7 @@ export const FILESYSTEM_GIT_PR_GENERATION_CHANNELS = [
 export const FILESYSTEM_GIT_URL_CHANNELS = ['git:remoteFileUrl', 'git:remoteCommitUrl'] as const
 
 /** All 51 local/WSL Git invoke channels owned by the desktop backend. */
-export const BACKEND_GIT_IPC_INVOKE_CHANNELS = [
+const BACKEND_GIT_IPC_INVOKE_CHANNELS = [
   ...FILESYSTEM_GIT_STATUS_CHANNELS,
   ...FILESYSTEM_GIT_HISTORY_CHANNELS,
   ...FILESYSTEM_GIT_AT_RISK_CHANNELS,

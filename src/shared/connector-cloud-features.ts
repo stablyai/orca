@@ -57,7 +57,7 @@ export const CONNECTOR_CLOUD_PROMPTS_AUDIENCE_FEATURE = 'prompts.audience'
 export const CONNECTOR_CLOUD_MENTIONED_FEATURE = 'sends.mentioned'
 
 /** The cloud supports `orca bot reply --leave-thread` on Discord guild threads (silence + reopen). */
-export const CONNECTOR_CLOUD_DISCORD_LEAVE_THREAD_FEATURE = 'discord.leaveThread'
+const CONNECTOR_CLOUD_DISCORD_LEAVE_THREAD_FEATURE = 'discord.leaveThread'
 
 /** The cloud posts in a Discord channel, outside any conversation. */
 export const CONNECTOR_CLOUD_DISCORD_POST_FEATURE = 'discord.post'
@@ -164,10 +164,22 @@ export const listsTeams = (cloudFeatures: ReadonlySet<string> | null | undefined
 export const CONNECTOR_CLOUD_TEAMS_TRIGGERS_FEATURE = 'triggers.teams'
 
 /** Beside `teams`: the cloud takes a setup that a teammate of a shared bot began. */
-export const CONNECTOR_CLOUD_TEAMS_TEAMMATE_SETUP_FEATURE = 'teams.teammateSetup'
+const CONNECTOR_CLOUD_TEAMS_TEAMMATE_SETUP_FEATURE = 'teams.teammateSetup'
 
 export const takesTeamsTeammateSetup = (cloudFeatures: ReadonlySet<string>): boolean =>
   cloudFeatures.has(CONNECTOR_CLOUD_TEAMS_TEAMMATE_SETUP_FEATURE)
+
+/** Beside `teams`: a bot's post in a channel there asks the bots it names. */
+const CONNECTOR_CLOUD_TEAMS_BOTS_HEAR_BOTS_FEATURE = 'teams.botsHearBots'
+
+/** False while nobody can say. */
+export const botsHearBotsInTeams = (
+  cloudFeatures: ReadonlySet<string> | null | undefined
+): boolean => cloudFeatures?.has(CONNECTOR_CLOUD_TEAMS_BOTS_HEAR_BOTS_FEATURE) === true
+
+/** The cloud's Slack sign-in can be held to one person or workspace, and a bot's Slack state says
+ *  `needsOwner`. */
+export const CONNECTOR_CLOUD_SLACK_OWNER_SIGN_IN_FEATURE = 'slack.ownerSignIn'
 
 /** Listed by a host that supports `orca discord read` and `--download` placeholder lines. */
 export const CONNECTOR_DISCORD_READ_FEATURE = 'discord.read'
