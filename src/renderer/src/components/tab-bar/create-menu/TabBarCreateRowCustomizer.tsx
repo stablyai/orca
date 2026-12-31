@@ -290,7 +290,7 @@ function CustomizerRow({
             event.preventDefault()
           }
         }}
-        // Why: Radix's select event drops the input source, and a pointer release that started on another row also selects via click(); record the source before Radix handles it.
+        // Why: Radix also selects through click() when a press on another row is released here.
         onPointerUp={() => {
           selectedByKeyboard.current = false
         }}
