@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import { cn } from '@/lib/class-names'
 import { describeLatestToolCall } from '#shared/native-chat/tools/native-chat-tool-activity'
 import type {
@@ -29,15 +29,21 @@ export function useNativeChatLiveRunLine(
 ): LiveRunLine | undefined {
   const shown = useNativeChatShownCall(work, live)
   useNativeChatPauseInRun(shown === undefined ? null : open ? 'opened' : 'collapsed')
+  // The live step follows the newest call, so the named one keeps the start it had when it was newest.
+  const [started, setStarted] = useState<{ key: string; at: number }>()
+  const stepStartedAt = shown?.running && step?.call === shown.call ? step.startedAt : null
+  if (shown && stepStartedAt !== null && started?.key !== shown.key) {
+    setStarted({ key: shown.key, at: stepStartedAt })
+  }
   if (!shown) {
     return undefined
   }
-  const { call, running } = shown
+  const { call, key, running } = shown
   const pause = !running && step?.pause && work.includes(step.pause.call) ? step.pause : undefined
   return {
     call,
     named: describeLatestToolCall(call),
-    callStartedAt: running && step?.call === call ? step.startedAt : null,
+    callStartedAt: running ? (started?.key === key ? started.at : stepStartedAt) : null,
     // Opened, the pause's thoughts can be read, on the line below.
     pause: open && pause?.thoughtId !== undefined ? undefined : pause
   }

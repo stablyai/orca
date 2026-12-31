@@ -95,9 +95,16 @@ function scoreFrames(frames, end) {
   const states = []
   let before
   for (const { t, rows } of frames) {
-    const parts = new Map(
-      rows.flatMap((row) => row.parts.map((part) => [part.slot, { ...part, y: row.y }]))
-    )
+    const parts = new Map()
+    for (const row of rows) {
+      for (const part of row.parts) {
+        let slot = part.slot
+        for (let copy = 2; parts.has(slot); copy += 1) {
+          slot = `${part.slot} ${copy}`
+        }
+        parts.set(slot, { ...part, y: row.y })
+      }
+    }
     const state = [...parts.keys()].filter((slot) => slot !== 'clock').join('+')
     if (state !== states.at(-1)?.state) {
       if (states.at(-2)?.state === state && t - states.at(-1).t < FLIP_MS) {
@@ -120,7 +127,7 @@ function scoreFrames(frames, end) {
       }
     }
     for (const slot of new Set([...parts.keys(), ...born.keys()])) {
-      const text = slot === 'thinking' ? slot : parts.get(slot)?.text
+      const text = slot === 'thinking' && parts.has(slot) ? slot : parts.get(slot)?.text
       const known = born.get(slot)
       if (slot === 'clock' || known?.text === text) {
         continue

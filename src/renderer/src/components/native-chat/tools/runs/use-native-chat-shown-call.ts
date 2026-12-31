@@ -17,7 +17,7 @@ type ShownCall = { key: string; stands: boolean }
 export function useNativeChatShownCall(
   work: readonly NativeChatBlock[],
   live: boolean
-): { call: NativeChatToolCallBlock; running: boolean } | undefined {
+): { call: NativeChatToolCallBlock; key: string; running: boolean } | undefined {
   const [shown, setShown] = useState<ShownCall | null>(null)
   const calls = live ? work.filter(isNamedCall) : []
   const open = calls.some((call) => call.state === undefined)
@@ -47,7 +47,7 @@ export function useNativeChatShownCall(
     return () => window.clearTimeout(timer)
   }, [shownKey])
   const call = waits ? current : wanted
-  return call && { call, running: isRunning(call) }
+  return call && { call, key: keyOf(call), running: isRunning(call) }
 }
 
 /** A subagent has a row of its own. */
