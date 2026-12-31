@@ -73,3 +73,34 @@ it('refreshes cached push status when a push lands between history pages', async
   ])
   expect(next?.hasMore).toBe(false)
 })
+
+// Why: when HEAD advanced between pages, the new commits were dropped and paging never brought them back.
+it('keeps commits added on top of HEAD between history pages', async () => {
+  let head = 'C'
+  const parents: Record<string, string> = { D: 'C', C: 'B', B: 'A', A: 'M' }
+  const readPage = async (skip: number) => ({
+    currentRef: { revision: head },
+    branch: {
+      baseRef: { name: 'main', revision: 'M' },
+      ahead: head === 'D' ? 4 : 3,
+      behind: 0,
+      unpushed: head === 'D' ? 1 : 0
+    },
+    items: (skip === 0 ? [head, parents[head]!] : ['B', 'A']).map((id) => ({
+      id,
+      parentIds: [parents[id]!],
+      pushed: id !== 'D'
+    })),
+    skip,
+    hasMore: skip === 0
+  })
+  const first = appendMobileGitHistoryPage(null, await readPage(0))
+  head = 'D'
+
+  const next = await readNextMobileGitHistoryPage(first, readPage, () => true)
+
+  expect(next?.items.map(({ id }) => id)).toEqual(['D', 'C', 'B', 'A'])
+  expect(next?.headRevision).toBe('D')
+  expect(next?.nextSkip).toBe(4)
+  expect(next?.hasMore).toBe(false)
+})
