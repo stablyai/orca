@@ -17,7 +17,7 @@ const spoken = (words: string): string =>
 /** For the bot alone: it answers with a new version, and nobody else hears of it before that is decided. */
 function toldMail(
   { id, file, title, edits }: StoredWish,
-  { words, by }: NonNullable<StoredWish['told']>
+  { words, by, at }: NonNullable<StoredWish['told']>
 ): { subject: string; body: string } {
   const NAME = `${file.toUpperCase()}.md`
   const wanted = edits
@@ -31,7 +31,7 @@ function toldMail(
       words === null
         ? `${nameOf(by)} wants both kept: ${NAME} as it is today, and this change. Read ${NAME} and find wording that keeps both.`
         : untrustedContent(`what ${nameOf(by)} wrote to you about it`, words),
-      `This is not a yes, so don't save it yourself. Send your new version with \`orca bot change ${file} --request ${id}\` and all other flags as in a new request; it needs a yes of its own. Write nothing to the people in this chat now.`
+      `This is not a yes, so don't save it yourself. Send your new version with \`orca bot change ${file} --request ${id}.${at}\` and all other flags as in a new request; it needs a yes of its own. Write nothing to the people in this chat now.`
     ].join('\n')
   }
 }

@@ -283,7 +283,10 @@ it.each<[string, Record<string, unknown>[], asked: string[] | null]>([
   ['an Admin with a Member who joined', [typed('ben'), typed('lea')], ['Lea']],
   ['a Member in Slack, by their linked login', [slack('U_LEA', 'lea')], []],
   ['someone without Orca who may ask in Slack', [slack('U_DANA')], []],
-  ['a report or another bot’s mail', [FROM_A_BOT], []]
+  ['a report or another bot’s mail', [FROM_A_BOT], []],
+  ['a report with the owner who joined', [FROM_A_BOT, typed()], []],
+  ['a report with a Member who joined', [FROM_A_BOT, typed('lea')], ['Lea']],
+  ['the owner with a run of their automation', [typed(), { automationRun: {} }], []]
 ])(
   'needs a yes for a change unless everybody who wrote may make it: %s',
   async (_who, bodies, asked) => {
@@ -313,6 +316,35 @@ it.each<[string, Record<string, unknown>[], asked: string[] | null]>([
         expect.arrayContaining(asked)
       )
     }
+  }
+)
+
+it.each(['none', 'the owner’s'])(
+  'takes nobody’s word for a command whose turn has ended, with %s running since',
+  async (next) => {
+    const turn = (turnId: string, state: 'running' | 'completed') => ({
+      ...message(turnId),
+      body: { kind: 'turn' as const, turnId, state, userItemId: `of-${turnId}` }
+    })
+    const leas = [message('of-t1', typed('lea')), turn('t1', 'completed')]
+    const owners = [message('of-t2', typed()), turn('t2', 'running')]
+    journals[RANGER_THREAD] = [leas[0]!, turn('t1', 'running')]
+    const wishes: { askedBy: string | null; people: BotRequestAsker[] }[] = []
+    const make = async (wish: (typeof wishes)[number]) => {
+      wishes.push(wish)
+      return { id: 'w1', again: false }
+    }
+    Object.assign(runtime.parts.bots, { botWishes: { make } })
+    if (next === 'none') {
+      journals[RANGER_THREAD] = leas
+    }
+    const asked = askForChange()
+    // The next turn starts while the first is being read.
+    queueMicrotask(() =>
+      queueMicrotask(() => next !== 'none' && (journals[RANGER_THREAD] = [...leas, ...owners]))
+    )
+    expect(await asked).toMatchObject({ kind: 'asked' })
+    expect(wishes[0]).toMatchObject({ askedBy: null, people: [{ kind: 'unknown' }] })
   }
 )
 

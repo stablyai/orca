@@ -25,7 +25,8 @@ const COMMAND_SCOPED_FLAG_HELP: Record<string, Record<string, string>> = {
     new: '--new <lines>          What stands there instead, or what to add',
     title: '--title <text>         The change in 2 to 4 words (at most 25 characters)',
     why: '--why <text>           Who wants it and what for, in one sentence (at most 120 characters)',
-    request: '--request <id>         Send a new version of this request, after somebody answered it'
+    request:
+      '--request <id>         Send a new version of the request, by the id in the answer you got'
   },
   'bot item add': {
     title: BOT_ITEM_TITLE_HELP,

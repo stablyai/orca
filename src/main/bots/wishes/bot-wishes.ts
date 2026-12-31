@@ -120,15 +120,23 @@ export class BotWishes {
   }
 
   /** The bot's new version of a request of the same chat: it needs a yes of its own. */
-  reword(id: string, { botId, chatId, file, ...words }: BotWishWords): Promise<void> {
+  reword(requestId: string, { botId, chatId, file, ...words }: BotWishWords): Promise<string> {
     return this.asked(async () => {
-      const { told: _told, owed: _owed, ...wish } = this.waiting(botId, id)
+      const [id = '', answer] = requestId.split('.')
+      const { told, owed: _owed, ...wish } = this.waiting(botId, id)
       if (wish.chatId !== chatId || wish.file !== file) {
         throw noWish()
+      }
+      if (told && String(told.at) !== answer) {
+        throw new BotItemError(
+          'item_changed',
+          'Somebody answered this request again, so nothing was sent. That answer comes to this chat; send a version that follows it.'
+        )
       }
       const next = { ...wish, ...words, reworded: true as const }
       await this.assertFits(next)
       await this.put(next)
+      return id
     })
   }
 
@@ -306,7 +314,8 @@ export class BotWishes {
 
   private async assertFits(wish: StoredWish): Promise<void> {
     const { edits, file } = wish
-    if (JSON.stringify(edits).length > BOT_WISH_LIMITS.text) {
+    const length = edits.reduce((sum, { old, next }) => sum + old.length + next.length, 0)
+    if (length > BOT_WISH_LIMITS.text) {
       throw new BotItemError('invalid_argument', 'This change is too long. Ask for it in parts.')
     }
     const { fit } = await this.read(wish)

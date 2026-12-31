@@ -9,6 +9,7 @@ import {
 } from '#shared/bots/access/bot-acts-for'
 import type { BotWishAsked } from '#shared/bots/wishes/bot-wish'
 import type { BotWishesAsk } from '#shared/rpc-contract/bots-wishes-params'
+import { requireStructuredHost } from '../../../../../bots/chats/bot-chat-session'
 import { hostOwnerName } from '../../../../../bots/team-share/bot-share-scoped-view'
 import { teammateOf } from '../../../../../bots/turns/bot-turn-audience'
 import { turnsWorkIsFor } from '../../../../../bots/turns/bot-turn-for'
@@ -29,6 +30,10 @@ export async function askForBotChange(
   const sessionId = sessionCallerOf(orchestrationCaller)?.sessionId
   const chatId =
     sessionId && isOrcaSessionId(sessionId) ? canonicalOrcaSessionId(sessionId) : sessionId
+  const running = sessionId
+    ? (await (await requireStructuredHost(runtime)).currentWork(sessionId))?.activeTurn()?.item
+        .itemId
+    : undefined
   const read = await readBotWriteTurn(runtime, sessionId, pairedDeviceId)
   const { dispatchBriefs } = runtime.parts.orchestration.getOrchestrationDb()
   if (!read || !chatId || dispatchBriefs.workerChatStamp(chatId) !== null) {
@@ -37,13 +42,11 @@ export async function askForBotChange(
     )
   }
   const { bot, turn, inConversation } = read
+  // Once the turn it was called in has ended, the newest one may be somebody else's.
+  const itsTurn = running !== undefined && turn.turnItemId === running
   const { botWishes, records } = runtime.parts.bots
   const { shareRoles } = records
-  const wrote = turn.wrote ?? []
-  // A worker's report or another bot's request says whom the work is for, but is no word of theirs.
-  const byMail = [turn, turn.goesOn].some(
-    (one) => one && (one.actingOnRequestId !== null || one.reportFor || one.nobodysMail)
-  )
+  const wrote = (itsTurn && turn.wrote) || []
   const mayChange = (one: BotRequestAsker): boolean => {
     if (one.kind === 'person' && one.relayed) {
       return false
@@ -55,7 +58,7 @@ export async function askForBotChange(
     )
   }
   const noTeam = shareRoles.readable() && !shareRoles.teamOf(bot.id)
-  const allMay = !byMail && wrote.length > 0 && wrote.every(mayChange)
+  const allMay = turn.onlyPeopleWrote === true && wrote.length > 0 && wrote.every(mayChange)
   if (!requestId && (noTeam || allMay)) {
     return { kind: 'allowed' }
   }
@@ -69,12 +72,15 @@ export async function askForBotChange(
   // Outside Orca the bot may repeat it to anyone, so it names nobody else.
   const approvers = inConversation ? [] : shareRoles.adminNames(bot.id, hostOwnerName())
   if (requestId) {
-    await botWishes.reword(requestId, words)
-    return { kind: 'asked', id: requestId, again: false, approvers }
+    const id = await botWishes.reword(requestId, words)
+    return { kind: 'asked', id, again: false, approvers }
   }
   // Whoever joined the turn wants it as well.
-  const people = distinctAskers([...turnsWorkIsFor(turn), ...(byMail ? [] : wrote.map(askedBy))])
-  const names = (byMail ? people : wrote.filter((one) => !mayChange(one))).flatMap((one) => {
+  const people: BotRequestAsker[] = itsTurn
+    ? distinctAskers([...turnsWorkIsFor(turn), ...wrote.map(askedBy)])
+    : [{ kind: 'unknown' }]
+  const wantIt = turn.onlyPeopleWrote ? wrote.filter((one) => !mayChange(one)) : people
+  const names = wantIt.flatMap((one) => {
     const name = one.kind === 'person' ? one.name?.trim() : undefined
     return name && !name.includes('@') ? [name] : []
   })

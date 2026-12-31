@@ -217,6 +217,10 @@ function teammatesCard(
   return reportFor && !actsForOwner(reportFor) ? [{ kind: 'unknown' }] : []
 }
 
+/** Neither mail nor an automation's prompt; who the person is, `turnWriters` says. */
+export const isPersonsMessage = ({ body }: AgentJournalRenderItem): boolean =>
+  body.kind === 'message' && !(body.from ?? body.automationRun ?? body.memorySource)
+
 /** Everyone who wrote these messages of a turn (`BotActingTurn.wrote`), each on its own word: the chat
  *  they are in names nobody. */
 export function turnWriters(

@@ -31,8 +31,14 @@ const writers = vi.hoisted((): { wrote: unknown[] } => ({ wrote: [] }))
 vi.mock('../access/write-turn', () => ({
   readBotWriteTurn: async () => ({
     bot: BOT,
-    turn: { wrote: writers.wrote, askers: writers.wrote },
+    turn: { wrote: writers.wrote, askers: writers.wrote, onlyPeopleWrote: true, turnItemId: 't1' },
     inConversation: false
+  })
+}))
+vi.mock('../../../../../bots/chats/bot-chat-session', async (original) => ({
+  ...(await original<object>()),
+  requireStructuredHost: async () => ({
+    currentWork: async () => ({ activeTurn: () => ({ item: { itemId: 't1' } }) })
   })
 }))
 
@@ -500,7 +506,14 @@ describe('a wish for the soul or memory', () => {
       // The thread it was asked in hears nothing before it is decided.
       expect(sent[0]).toMatchObject({ payload: expect.not.stringContaining('askedInConversation') })
       const told = await show(id)
-      await change([person(LEA)], { requestId: id, title: 'Same words, new title' })
+      const answered = `${id}.${told.told!.at}`
+      await call(BEN, 'say', { id, mark: told.mark, words: 'Or only in August.' })
+      // Written before the bot heard the newer answer.
+      await expect(change([person(LEA)], { requestId: answered })).rejects.toMatchObject({
+        code: 'item_changed'
+      })
+      const newer = `${id}.${(await show(id)).told!.at}`
+      await change([person(LEA)], { requestId: newer, title: 'Same words, new title' })
       const renamed = await show(id)
       await change([person(LEA)], { requestId: id, next: 'Never deploy in summer.' })
       for (const seen of [mark, told.mark, renamed.mark]) {
