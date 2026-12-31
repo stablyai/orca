@@ -799,6 +799,7 @@ it('preserves a page across port loss and releases its sender in either close or
   const next = senders.get(1)
   expect(() => pages.authorize(call)).toThrow('ended')
   expect(pages.authorize({ ...call, channel: 'fs:writeFile' })).toMatchObject({ senderId: 0 })
+  expect(pages.authorize({ ...call, channel: 'plugins:setEnabled' })).toMatchObject({ senderId: 0 })
   expect(pages.admit(port)).toBe(false)
   expect(next.isDestroyed()).toBe(false)
   const last = { ...port, id: 'third', documentId: 'B' }
