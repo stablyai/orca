@@ -231,7 +231,7 @@ export async function settledVerdict(
 export function restartNoteWriter(
   host: Pick<StructuredAgentSessionContinuationHost, 'sessions' | 'conversationFence' | 'now'>
 ): StructuredAgentSessionContinuationDeps['note'] {
-  return async (sessionId, text, tone) => {
+  return async (sessionId, text, tone, continuationId) => {
     const session = host.sessions.get(sessionId)
     const fence = host.conversationFence(sessionId)
     if (!session || fence === null) {
@@ -243,7 +243,11 @@ export function restartNoteWriter(
         clientMessageId: `${RESTART_CONTINUATION_ROW_PREFIX}${sessionId}:${host.now()}`
       },
       { kind: 'status', text, ...(tone ? { tone } : {}) },
-      { fence, turnScope: AGENT_JOURNAL_THREAD_SCOPE }
+      {
+        fence,
+        turnScope: AGENT_JOURNAL_THREAD_SCOPE,
+        ...(continuationId ? { atHandoverOf: continuationId } : {})
+      }
     )
   }
 }
