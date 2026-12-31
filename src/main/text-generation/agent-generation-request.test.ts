@@ -102,6 +102,7 @@ describe('runGenerationRequest for Codex with custom model providers', () => {
         model: 'gpt-5.6-terra',
         usesOrcaDefaultModel: true,
         thinkingLevel: 'low',
+        usesOrcaDefaultEffort: true,
         agentCommandOverride: process.execPath
       },
       prompt: 'Name this chat.',
@@ -114,6 +115,24 @@ describe('runGenerationRequest for Codex with custom model providers', () => {
     expect(customRun.execCalls[0]).not.toContain('--model')
     expect(customRun.execCalls[0]).not.toContain('model_reasoning_effort=low')
 
+    // An effort the user picked stays while the model comes from config.toml
+    const effortRun = fakeLocalCodexSpawner()
+    await runGenerationRequest({
+      params: {
+        agentId: 'codex',
+        model: 'gpt-5.6-terra',
+        usesOrcaDefaultModel: true,
+        thinkingLevel: 'medium',
+        agentCommandOverride: process.execPath
+      },
+      prompt: 'Name this chat.',
+      target: { kind: 'local', cwd: customHome, env: { CODEX_HOME: customHome } },
+      operation: 'conversation-name',
+      spawnAgent: effortRun.spawnAgent
+    })
+    expect(effortRun.execCalls[0]).not.toContain('--model')
+    expect(effortRun.execCalls[0]).toContain('model_reasoning_effort=medium')
+
     // 2. Profile-scoped custom provider also omits Orca's hardcoded default
     const profileRun = fakeLocalCodexSpawner()
     await runGenerationRequest({
@@ -122,6 +141,7 @@ describe('runGenerationRequest for Codex with custom model providers', () => {
         model: 'gpt-5.6-terra',
         usesOrcaDefaultModel: true,
         thinkingLevel: 'low',
+        usesOrcaDefaultEffort: true,
         agentCommandOverride: process.execPath
       },
       prompt: 'Name this chat.',
@@ -139,6 +159,7 @@ describe('runGenerationRequest for Codex with custom model providers', () => {
         model: 'gpt-5.6-terra',
         usesOrcaDefaultModel: true,
         thinkingLevel: 'low',
+        usesOrcaDefaultEffort: true,
         agentArgs: '-c profiles.gateway.model_provider=openai',
         agentCommandOverride: process.execPath
       },
@@ -174,6 +195,7 @@ describe('runGenerationRequest for Codex with custom model providers', () => {
         model: 'gpt-5.6-terra',
         usesOrcaDefaultModel: true,
         thinkingLevel: 'low',
+        usesOrcaDefaultEffort: true,
         agentArgs: '--model gpt-6-luna -c model_reasoning_effort=minimal',
         agentCommandOverride: process.execPath
       },
@@ -194,6 +216,7 @@ describe('runGenerationRequest for Codex with custom model providers', () => {
         model: 'gpt-5.6-terra',
         usesOrcaDefaultModel: true,
         thinkingLevel: 'low',
+        usesOrcaDefaultEffort: true,
         agentCommandOverride: process.execPath
       },
       prompt: 'Name this chat.',
@@ -229,7 +252,8 @@ describe('runGenerationRequest for Codex with custom model providers', () => {
         agentId: 'codex',
         model: 'gpt-5.6-terra',
         usesOrcaDefaultModel: true,
-        thinkingLevel: 'low'
+        thinkingLevel: 'low',
+        usesOrcaDefaultEffort: true
       },
       prompt: 'Name this chat.',
       target: retryTarget,
@@ -279,7 +303,8 @@ describe('runGenerationRequest for Codex with custom model providers', () => {
         agentId: 'codex',
         model: 'gpt-5.6-terra',
         usesOrcaDefaultModel: true,
-        thinkingLevel: 'low'
+        thinkingLevel: 'low',
+        usesOrcaDefaultEffort: true
       },
       prompt: 'Name this chat.',
       target: {
@@ -312,6 +337,7 @@ describe('runGenerationRequest for Codex with custom model providers', () => {
         model: 'gpt-5.6-terra',
         usesOrcaDefaultModel: true,
         thinkingLevel: 'low',
+        usesOrcaDefaultEffort: true,
         agentArgs: '-c model_provider=custom'
       },
       prompt: 'Name this chat.',
@@ -340,7 +366,8 @@ describe('runGenerationRequest for Codex with custom model providers', () => {
         agentId: 'codex',
         model: 'gpt-5.6-terra',
         usesOrcaDefaultModel: true,
-        thinkingLevel: 'low'
+        thinkingLevel: 'low',
+        usesOrcaDefaultEffort: true
       },
       prompt: 'Name this chat.',
       target: {

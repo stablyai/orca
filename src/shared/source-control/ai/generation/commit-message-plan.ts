@@ -48,6 +48,8 @@ export type CommitMessagePlanInput = {
   /** Let the CLI use its own configured default model instead of passing Orca's fallback `--model`. */
   omitDefaultModel?: boolean
   thinkingLevel?: string
+  /** `thinkingLevel` is Orca's own default, so `omitDefaultModel` drops it too; a picked effort stays. */
+  usesOrcaDefaultEffort?: boolean
   customAgentCommand?: string
   agentCommandOverride?: string
   agentArgs?: string
@@ -179,7 +181,8 @@ export function planCommitMessageGeneration(
     ...options,
     prompt: argvPrompt,
     model: input.omitDefaultModel ? '' : input.model,
-    thinkingLevel: input.omitDefaultModel ? undefined : input.thinkingLevel,
+    thinkingLevel:
+      input.omitDefaultModel && input.usesOrcaDefaultEffort ? undefined : input.thinkingLevel,
     toolFree: input.toolFree,
     systemPrompt: input.systemPrompt,
     userArgs: [...prefixArgs, ...recipeArgs]
