@@ -28,7 +28,6 @@ import type { CombinedDiffViewSeed } from './combined-diff-view-seed'
 
 export type CombinedDiffViewRestore = {
   invalidateViewStateCache: () => void
-  latestDomScrollAnchorRef: React.RefObject<VirtualizedScrollAnchor>
   memoryLeaseRef: React.RefObject<CombinedDiffViewLease | null>
   scrollAnchorRef: React.RefObject<VirtualizedScrollAnchor>
   scrollOffsetRef: React.RefObject<number>
@@ -110,7 +109,6 @@ export function useCombinedDiffViewRestore({
 
   const scrollOffsetRef = useRef(viewSeed.scrollTop)
   const scrollAnchorRef = useRef<VirtualizedScrollAnchor>(viewSeed.scrollAnchor)
-  const latestDomScrollAnchorRef = useRef<VirtualizedScrollAnchor>(viewSeed.scrollAnchor)
 
   // Create the lease before viewer persist/scroll effects can write.
   const memoryLeaseRef = useRef<CombinedDiffViewLease | null>(null)
@@ -243,19 +241,27 @@ export function useCombinedDiffViewRestore({
       pendingIndexOidReloadsRef.current.clear()
       scrollOffsetRef.current = memory?.scrollTop ?? 0
       scrollAnchorRef.current = memory?.scrollAnchor ?? null
-      latestDomScrollAnchorRef.current = scrollAnchorRef.current
       return
     }
 
     scrollOffsetRef.current = memory?.scrollTop ?? 0
     scrollAnchorRef.current = memory?.scrollAnchor ?? null
-    latestDomScrollAnchorRef.current = scrollAnchorRef.current
     // A mount takes drafts from the remembered view; a refresh of the same file keeps its own.
     let draftSourceSections: readonly DiffSection[] = []
     if (initializedEntryState?.viewStateKey !== viewStateKey) {
       draftSourceSections = memory?.view?.sections ?? []
     } else if (initializedEntryState.ownerKey === ownerKey) {
       draftSourceSections = sectionsRef.current
+    }
+    // If the file being read is gone, its place falls to the next one, or to the last.
+    const anchor = scrollAnchorRef.current
+    const previousKeys = draftSourceSections.map((section) => section.key)
+    const anchorIndex = anchor ? previousKeys.indexOf(anchor.key) : -1
+    if (anchor && anchorIndex !== -1) {
+      anchor.fallbackKeys = [
+        ...previousKeys.slice(anchorIndex + 1),
+        ...previousKeys.slice(0, anchorIndex).toReversed()
+      ]
     }
     setSections(
       buildCombinedDiffSections({
@@ -310,7 +316,6 @@ export function useCombinedDiffViewRestore({
 
   return {
     invalidateViewStateCache,
-    latestDomScrollAnchorRef,
     memoryLeaseRef,
     scrollAnchorRef,
     scrollOffsetRef

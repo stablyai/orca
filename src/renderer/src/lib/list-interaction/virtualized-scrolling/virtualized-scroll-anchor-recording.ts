@@ -60,6 +60,18 @@ export function findVirtualizedDomScrollAnchor<TItemElement extends Element>({
   }
 }
 
+/** The same view held by another row that is in it. */
+export function anchorToVisibleRow(
+  anchor: NonNullable<VirtualizedScrollAnchor>,
+  key: string | null
+): NonNullable<VirtualizedScrollAnchor> {
+  const position = key === null ? -1 : (anchor.fallbackKeys?.indexOf(key) ?? -1)
+  const offset = anchor.fallbackOffsets?.[position]
+  return key === null || offset === undefined
+    ? anchor
+    : { key, offset, scrollTop: anchor.scrollTop }
+}
+
 export function getVirtualizedScrollAnchorForOffset<TRow>({
   getRowKey,
   rows,

@@ -12,6 +12,8 @@ type RunVirtualizedScrollAnchorRestoreArgs<
   el: TScrollElement
   getItemElementKey?: (element: TItemElement) => string | null
   getItemElementRect?: (element: TItemElement) => ScrollAnchorItemRect
+  // Stay armed after landing, so rows that load later cannot push the anchor away.
+  holdAnchor: boolean
   itemElementSelector?: string
   // Retry across measurement ticks until row geometry confirms the landing or the user takes over.
   pendingRestoreRef: MutableRefObject<boolean>
@@ -33,6 +35,7 @@ export function runVirtualizedScrollAnchorRestore<
   el,
   getItemElementKey,
   getItemElementRect,
+  holdAnchor,
   itemElementSelector,
   pendingRestoreRef,
   programmaticScrollMarks,
@@ -62,10 +65,20 @@ export function runVirtualizedScrollAnchorRestore<
   // Preserve within-row offset only for the same/rekeyed row; a fallback names a different row.
   const followedRow = resolvedKey === followedKey
   const offset = hasExactKey || followedRow ? anchor.offset : 0
-  // A rekey can shrink the row, such as a dissolved lineage group; clamp its preserved offset.
+  // A rekey can shrink the row, such as a dissolved lineage group, and a held row can still be loading; clamp the offset.
   const offsetWithinRow = (rowHeight: number): number =>
-    followedRow ? Math.min(rowHeight, offset) : offset
+    followedRow || holdAnchor ? Math.min(rowHeight, offset) : offset
   const canConfirmFromDom = Boolean(itemElementSelector && getItemElementKey)
+  const writeScrollTop = (scrollTop: number): void => {
+    if (holdAnchor) {
+      // Go through the virtualizer so it forgets any older target it still wants to reach.
+      virtualizer.scrollToOffset(scrollTop)
+      virtualizer.cancelScroll()
+      return
+    }
+    programmaticScrollMarks?.mark(scrollTop)
+    el.scrollTop = scrollTop
+  }
 
   const restoreFromDomElement = (): boolean => {
     if (!itemElementSelector || !getItemElementKey) {
@@ -82,10 +95,10 @@ export function runVirtualizedScrollAnchorRestore<
     const rect = getItemElementRect?.(element) ?? element.getBoundingClientRect()
     const desiredTop = scrollRect.top - offsetWithinRow(rect.height)
     const delta = rect.top - desiredTop
-    if (Math.abs(delta) > 1) {
+    const isOff = Math.abs(delta) > 1
+    if (isOff || holdAnchor) {
       // Keep the target anchor until later layout confirms the landing.
-      programmaticScrollMarks?.mark(el.scrollTop + delta)
-      el.scrollTop += delta
+      writeScrollTop(isOff ? el.scrollTop + delta : el.scrollTop)
       scrollOffsetRef.current = el.scrollTop
       anchor.scrollTop = el.scrollTop
       pendingRestoreRef.current = true
@@ -108,8 +121,7 @@ export function runVirtualizedScrollAnchorRestore<
       Math.max(0, item.start + offsetWithinRow(item.size))
     )
     if (Math.abs(el.scrollTop - nextScrollTop) > 1) {
-      programmaticScrollMarks?.mark(nextScrollTop)
-      el.scrollTop = nextScrollTop
+      writeScrollTop(nextScrollTop)
     }
     // A transitional virtual window can report the wrong row; do not replace the target anchor here.
     scrollOffsetRef.current = el.scrollTop
@@ -131,6 +143,9 @@ export function runVirtualizedScrollAnchorRestore<
   // Bring an unmounted/unmeasured row into view, then apply its offset; the caller’s scrollToFn marks the write.
   pendingRestoreRef.current = true
   virtualizer.scrollToIndex(index, { align: 'start' })
+  if (holdAnchor) {
+    virtualizer.cancelScroll()
+  }
   anchor.scrollTop = el.scrollTop
   const frameId = window.requestAnimationFrame(() => {
     if (!pendingRestoreRef.current) {
