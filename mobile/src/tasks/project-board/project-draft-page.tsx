@@ -1,10 +1,10 @@
 import { ScrollView, View } from 'react-native'
-import { ChevronLeft, CircleDashed } from 'lucide-react-native'
+import { CircleDashed } from 'lucide-react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'
 import { SectionHeader } from '../../components/list/ListGroup'
 import { MobileMarkdown } from '../../components/markdown/MobileMarkdown'
 import { NavBar } from '../../components/nav-bar/NavBar'
-import { NavBarButton } from '../../components/nav-bar/NavBarButton'
+import { backButton } from '../../components/nav-bar/NavBarButton'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { useBackClaim } from '../../navigation/use-back-claim'
 import { spacing } from '../../theme/mobile-theme'
@@ -31,25 +31,16 @@ export function ProjectDraftPage({
   const styles = useThemedStyles(stylesSheet)
   const updated = useTaskAge(draft.updatedAt)
   useBackClaim(
-    onBack
-      ? () => {
-          onBack()
-          return true
-        }
-      : null
+    onBack &&
+      (() => {
+        onBack()
+        return true
+      })
   )
   return (
     <SafeAreaView edges={['top']} style={styles.fill}>
       <NavBar
-        leading={
-          onBack ? (
-            <NavBarButton
-              icon={ChevronLeft}
-              onPress={onBack}
-              accessibilityLabel={t('common.back', 'Back')}
-            />
-          ) : undefined
-        }
+        leading={backButton(onBack, t('common.back', 'Back'))}
         title={t('tasks.projectDetailDrawer.draftIssue', 'Draft issue')}
         subtitle={projectTitle}
       />

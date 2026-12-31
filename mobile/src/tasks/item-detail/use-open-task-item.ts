@@ -16,6 +16,8 @@ type ShownItem = {
   actionItem: ActionableTaskItem | null
   /** The item whose details are read; details that fill in the open item do not read them again. */
   detailRequestItem: ActionableTaskItem | null
+  /** Counts what was opened, the same item again too. */
+  opens: number
 }
 
 const taskDetailKey = (hostId: string | undefined, item: ActionableTaskItem | null) =>
@@ -79,11 +81,13 @@ export function useOpenTaskItem(
   )
   // Items whose new state is on its way to the computer: a read landing meanwhile still has the old one.
   const savingItems = useRef(new Set<string>())
-  const [{ actionItem, detailRequestItem }, setShown] = useState<ShownItem>({
+  const [{ actionItem, detailRequestItem, opens }, setShown] = useState<ShownItem>({
     actionItem: null,
-    detailRequestItem: null
+    detailRequestItem: null,
+    opens: 0
   })
   const owner = useRef({ item: actionItem, visit: {}, hostId, client, revision: 0, live: true })
+  const lastOpen = useRef(0)
   useLayoutEffect(() => {
     const current = owner.current
     current.hostId = hostId
@@ -130,23 +134,42 @@ export function useOpenTaskItem(
       current.visit = {}
     }
     current.item = next
+    // A function changes the open one.
+    if (kind === 'open' && typeof update !== 'function') {
+      lastOpen.current += 1
+    }
+    const opens = lastOpen.current
     setShown((shown) =>
       next === shown.actionItem
-        ? shown
-        : { actionItem: next, detailRequestItem: kind === 'open' ? next : shown.detailRequestItem }
+        ? { ...shown, opens }
+        : {
+            actionItem: next,
+            detailRequestItem: kind === 'open' ? next : shown.detailRequestItem,
+            opens
+          }
     )
+    return opens
   }, [])
-  // Shown beside the list without a tap, which starts nothing on the computer.
   const unasked = useRef<Unasked>(null)
+  // As it was shown beside the list without a tap: reading it starts nothing on the computer.
+  const unaskedItem = useRef<ActionableTaskItem | null>(null)
   const setActionItem = useCallback(
     (update: ItemUpdate) => {
       const { item } = owner.current
       // Picked now, so its details are read again as someone's own.
-      const again = unasked.current !== null && item !== null && update === item
+      const again = item !== null && update === item && unaskedItem.current === item
       unasked.current = null
-      publish(again ? { ...item } : update, 'open')
+      unaskedItem.current = null
+      return publish(again ? { ...item } : update, 'open')
     },
     [publish]
+  )
+  const showUnasked = useCallback(
+    (item: ActionableTaskItem | null) => {
+      setActionItem(item)
+      unaskedItem.current = item
+    },
+    [setActionItem]
   )
   const hydrateActionItem = useCallback(
     (update: ItemUpdate) => publish(update, 'hydrate'),
@@ -167,7 +190,9 @@ export function useOpenTaskItem(
             onStateChanged(item, state)
           }
           if (current.item && taskItemResultKey(current.item) === taskItemResultKey(item)) {
-            setActionItem(state ? withHostedItemState(current.item, state) : { ...current.item })
+            setActionItem(
+              (open) => open && (state ? withHostedItemState(open, state) : { ...open })
+            )
           }
         }
       }
@@ -195,8 +220,11 @@ export function useOpenTaskItem(
   return {
     actionItem,
     detailRequestItem,
+    opens,
     setActionItem,
+    showUnasked,
     unasked,
+    unaskedItem,
     hydrateActionItem,
     claimPublication,
     claimItemResult,

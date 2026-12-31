@@ -41,9 +41,9 @@ export function useMcpServerPages(
   const open = (server: PhoneMcpServer) => {
     unasked.current = null
     onOpen()
+    forgetWorkspaces()
     setOpenedId(server.id)
     if (own.beside) {
-      forgetWorkspaces()
       show('server')
     } else {
       slideIn('server')

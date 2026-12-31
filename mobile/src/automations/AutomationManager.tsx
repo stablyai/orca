@@ -325,17 +325,14 @@ export function AutomationManager(props: {
   const header = (bar: AutomationHeaderBar) => (
     <>
       {props.renderHeader ? props.renderHeader(tabs, bar) : bar.page ? null : tabs}
-      {/* The list's own is there beside its page. */}
-      {bar.page && stack.own.beside ? null : (
-        <RouteOfflineBanner
-          host={{ name: props.hostName, client: props.client, down: props.serverDown }}
-          hasData={catalog.loaded}
-          // Runs have reads of their own.
-          asOf={tab === 'runs' ? null : catalog.revision}
-          // Change notices keep the paired computer's list current; a server's is polled.
-          live={props.executionHost === undefined}
-        />
-      )}
+      <RouteOfflineBanner
+        host={{ name: props.hostName, client: props.client, down: props.serverDown }}
+        hasData={catalog.loaded}
+        // Runs have reads of their own.
+        asOf={tab === 'runs' ? null : catalog.revision}
+        // Change notices keep the paired computer's list current; a server's is polled.
+        live={props.executionHost === undefined}
+      />
     </>
   )
   const runsTab = tab === 'runs'

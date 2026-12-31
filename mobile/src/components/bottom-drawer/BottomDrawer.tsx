@@ -36,7 +36,7 @@ import {
 } from '../nav-bar/sheet-page-scroll'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { KeyedBottomDrawer } from './keyed-bottom-drawer'
-import { OWN_LIST_WIDTH } from '../../layout/list-beside'
+import { useBesideStart } from '../../layout/list-beside'
 import { NavRailTab } from '../../layout/nav-rail-scope'
 import { InsideBottomDrawerContext } from './bottom-drawer-modal-host-scope'
 import type { MountedBottomDrawerProps } from './mounted-bottom-drawer'
@@ -214,7 +214,14 @@ export function OptionPager(props: {
   const box = useRef<HostInstance>(null)
   const [held, setHeld] = useState(false)
   const { beside = false } = props
+  const { start } = useBesideStart()
   useInnerPageSwipe({ box, slide, swipe, onHold: setHeld }, pageOpen && !reducedMotion && !beside)
+  useLayoutEffect(() => {
+    // A Back swipe that brought the list back leaves the page where the finger let go.
+    if (beside && pageOpen) {
+      slide.value = 0
+    }
+  }, [beside, pageOpen, slide])
   const screenLeft = useContext(RouteLeftContext)
   const pageLeft = useCallback(() => screenLeft() || swipe.current.closing, [screenLeft, swipe])
   const page = <RouteLeftContext value={pageLeft}>{props.page}</RouteLeftContext>
@@ -265,7 +272,7 @@ export function OptionPager(props: {
           <Animated.View
             style={[
               styles.fillPage,
-              beside && { left: OWN_LIST_WIDTH },
+              beside && { left: start },
               props.inset && [styles.gutter, inSheet ? styles.moving : styles.movingPage],
               lifted,
               pageStyle

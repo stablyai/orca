@@ -30,7 +30,7 @@ import { spacing, type MobilePalette } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { NavBar } from '../../components/nav-bar/NavBar'
-import { NavBarButton } from '../../components/nav-bar/NavBarButton'
+import { backButton, NavBarButton } from '../../components/nav-bar/NavBarButton'
 import { PullDownMenu } from '../../components/nav-bar/PullDownMenu'
 import { TransientToast } from '../../components/feedback/TransientToast'
 import { RouteOfflineBanner } from '../../components/host-connection/RouteOfflineBanner'
@@ -109,7 +109,6 @@ export function MobileTasksItemDetailPage({
   model,
   workspaceCreation,
   sendToBot,
-  besideList,
   item,
   onBack,
   onOpenSubIssue,
@@ -119,8 +118,6 @@ export function MobileTasksItemDetailPage({
   model: ConnectionPresentationModel
   workspaceCreation: StartWorkspaceActions
   sendToBot: SendTaskToBot
-  /** The list stands beside this page. */
-  besideList: boolean
   item: ActionableTaskItem
   /** Null while the list it was picked in stands beside it. */
   onBack: (() => void) | null
@@ -156,10 +153,8 @@ export function MobileTasksItemDetailPage({
     return true
   }
   useBackClaim(onBack || pager.page ? back : null)
-  // The list's own line is under this page, or beside it.
-  const offlineLine = besideList ? null : (
-    <RouteOfflineBanner hasData={detail !== null} asOf={readAt} />
-  )
+  // The list's own line is under this page.
+  const offlineLine = <RouteOfflineBanner hasData={detail !== null} asOf={readAt} />
   const main = (
     <SafeAreaView edges={['top']} style={styles.fill}>
       <DetailNavBar
@@ -280,15 +275,7 @@ function DetailNavBar({
   return (
     <>
       <NavBar
-        leading={
-          onBack ? (
-            <NavBarButton
-              icon={ChevronLeft}
-              onPress={onBack}
-              accessibilityLabel={t('common.back', 'Back')}
-            />
-          ) : undefined
-        }
+        leading={backButton(onBack, t('common.back', 'Back'))}
         title={navTitle(item)}
         subtitle={navSubtitle(item)}
         trailing={

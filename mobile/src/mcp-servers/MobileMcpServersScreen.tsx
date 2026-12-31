@@ -208,7 +208,7 @@ export function MobileMcpServersScreen() {
             onRetryAgents={data.agentsReading ? null : data.retryAgents}
             workspaceNames={workspaceNames}
             online={online}
-            banner={own.beside ? null : banner}
+            banner={banner}
             actions={actions}
             onBack={back}
             onWorkspaces={() => {
@@ -227,7 +227,7 @@ export function MobileMcpServersScreen() {
               workspacesLoaded={data.workspacesLoaded}
               showBotsHint={showBotsHint}
               online={online}
-              banner={own.beside ? null : banner}
+              banner={banner}
               onBack={workspacesPager.close}
               onChange={(workspaces, base) => actions.setWorkspaces(opened, workspaces, base)}
             />

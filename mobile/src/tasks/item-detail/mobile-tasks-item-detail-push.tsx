@@ -38,16 +38,11 @@ export function MobileTasksItemDetailPush({
   onDraftLeft: () => void
   children: ReactNode
 }) {
-  const { actionItem, items, setActionItem, streamRows, unasked } = model
+  const { actionItem, items, opens, setActionItem, showUnasked, streamRows, unasked } = model
   const list = useListBeside()
   // Items a sub-issue was opened from, under the open one. Another one picked beside them has none.
-  const [trail, setTrail] = useState<Trail>(NO_TRAIL)
-  if (trail.top !== null && trail.top !== linearId(actionItem)) {
-    setTrail(NO_TRAIL)
-  }
-  const levels = actionItem
-    ? [...(trail.top === linearId(actionItem) ? trail.under : []), actionItem]
-    : []
+  const [trail, setTrail] = useState<Trail>({ under: [], at: 0 })
+  const levels = actionItem ? [...(trail.at === opens ? trail.under : []), actionItem] : []
   const levelsRef = useRef(levels)
   useLayoutEffect(() => {
     levelsRef.current = levels
@@ -59,10 +54,10 @@ export function MobileTasksItemDetailPush({
     const listed = [...items, ...streamRows.flatMap((stream) => stream.items)].find(
       (item) => item.provider === 'linear' && item.source.id === child.id
     )
-    setTrail({ under: levels, top: child.id })
-    setActionItem(
+    const at = setActionItem(
       listed?.provider === 'linear' ? listed : createLinearSubIssueTask(child, actionItem)
     )
+    setTrail({ under: levels, at })
   }
   const picked = levels[0] ? taskItemIdentity(levels[0]) : null
   const open = picked ?? draft?.id ?? null
@@ -77,7 +72,7 @@ export function MobileTasksItemDetailPush({
     first: firstItem && taskItemIdentity(firstItem),
     of: model.tasksView,
     show: () => {
-      setActionItem(firstItem)
+      showUnasked(firstItem)
     },
     drop: () => {
       setDropped(true)
@@ -106,8 +101,7 @@ export function MobileTasksItemDetailPush({
         // The level under it can have gone first.
         if (levelsRef.current.length > depth) {
           levelsRef.current = left
-          setTrail({ under: left.slice(0, -1), top: linearId(left.at(-1)) })
-          setActionItem(left.at(-1) ?? null)
+          setTrail({ under: left.slice(0, -1), at: setActionItem(left.at(-1) ?? null) })
         }
       }}
       under={under}
@@ -118,7 +112,6 @@ export function MobileTasksItemDetailPush({
           model={model}
           workspaceCreation={workspaceCreation}
           sendToBot={sendToBot}
-          besideList={list.beside}
           item={item}
           onBack={onBack}
           onOpenSubIssue={openSubIssue}
@@ -156,12 +149,8 @@ export function MobileTasksItemDetailPush({
   )
 }
 
-type Trail = { under: readonly ActionableTaskItem[]; top: string | null }
-const NO_TRAIL: Trail = { under: [], top: null }
-
-// Only Linear's issues have sub-issues.
-const linearId = (item: ActionableTaskItem | null | undefined): string | null =>
-  item?.provider === 'linear' ? item.source.id : null
+/** `at` is the open it belongs to. */
+type Trail = { under: readonly ActionableTaskItem[]; at: number }
 
 const isReading = (model: ConnectionPresentationModel) => model.loading || model.revalidating
 
@@ -207,11 +196,9 @@ function PushedItem<Item>(props: {
       return
     }
     if (opened && page === null) {
-      const enter = atOnce ? show : open
-      enter('item')
+      ;(atOnce ? show : open)('item')
     } else if (!opened && page !== null) {
-      const leave = atOnce ? forget : close
-      leave()
+      ;(atOnce ? forget : close)()
     }
   }, [atOnce, close, forget, leaving, open, opened, page, show])
   // The page under it can finish leaving first and take this one along mid-slide.

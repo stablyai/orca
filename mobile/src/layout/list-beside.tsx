@@ -16,11 +16,11 @@ import { FoldListButton } from '../components/nav-bar/FoldListButton'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { useRouteShown } from '../navigation/route-shown'
 import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
-import { ListFoldContext, TakeRoomContext } from './list-fold'
+import { BesideOwnListContext, ListFoldContext, TakeRoomContext } from './list-fold'
 import { OutsideNavRail, OutsideNavRailContext } from './nav-rail-scope'
-import { PaneWidthContext } from './pane-size'
+import { PaneHingeContext, PaneWidthContext } from './pane-size'
 
-export const OWN_LIST_WIDTH = 320
+const LIST_WIDTH = 320
 
 /** The picked row's own key, for the row to light itself; null while the list has the screen to itself. */
 export const PickedRowContext = createContext<string | null>(null)
@@ -39,7 +39,7 @@ export function useListBeside(allowed = true) {
     return () => takes?.(false)
   }, [takes])
   const [folded, setFolded] = useState(false)
-  const roomy = allowed && takeRoom !== null && width !== null && width >= 2 * OWN_LIST_WIDTH
+  const roomy = allowed && takeRoom !== null && width !== null && width >= 2 * LIST_WIDTH
   const beside = roomy && !folded
   return useMemo(
     () => ({
@@ -53,13 +53,17 @@ export function useListBeside(allowed = true) {
 }
 export type OwnListBeside = ReturnType<typeof useListBeside>
 
+/** Where the page beside such a list starts. Half folded like a book, both keep clear of the hinge. */
+export function useBesideStart() {
+  const width = useContext(PaneWidthContext)
+  const hinge = useContext(PaneHingeContext)
+  return hinge && width !== null
+    ? { start: width - hinge.past, gap: hinge.gap }
+    : { start: LIST_WIDTH, gap: 0 }
+}
+
 /** Such a screen's list, with `empty` where the picked one stands. Alone, it is just its children. */
-export function OwnList({
-  list,
-  picked,
-  empty,
-  children
-}: {
+export function OwnList(props: {
   list: OwnListBeside
   picked: string | null
   empty: ReactNode
@@ -68,23 +72,25 @@ export function OwnList({
   const styles = useThemedStyles(stylesSheet)
   const width = useContext(PaneWidthContext)
   const outside = useContext(OutsideNavRailContext)
-  const { beside, foldList } = list
+  const { start, gap } = useBesideStart()
+  const { picked } = props
+  const { beside, foldList } = props.list
   const fold = useMemo(
     () => (beside && picked !== null ? { folded: false, toggle: foldList } : null),
     [beside, foldList, picked]
   )
   return (
     <View style={styles.row}>
-      <View style={beside ? styles.list : staticStyles.fill}>
-        <PaneWidthContext value={beside ? OWN_LIST_WIDTH : width}>
+      <View style={beside ? [{ width: start - gap }, !gap && styles.divided] : staticStyles.fill}>
+        <PaneWidthContext value={beside ? start - gap : width}>
           <OutsideNavRail when={beside || outside}>
             <PickedRowContext value={beside ? picked : null}>
-              <ListFoldContext value={fold}>{children}</ListFoldContext>
+              <ListFoldContext value={fold}>{props.children}</ListFoldContext>
             </PickedRowContext>
           </OutsideNavRail>
         </PaneWidthContext>
       </View>
-      {beside ? <View style={staticStyles.fill}>{empty}</View> : null}
+      {beside ? <View style={[staticStyles.fill, { marginLeft: gap }]}>{props.empty}</View> : null}
     </View>
   )
 }
@@ -110,21 +116,28 @@ export function NothingPicked({ hasRows }: { hasRows: boolean }) {
 }
 
 /** The picked one, in the rest of the screen's width while the list stands beside it. */
-export function PickedInList({
-  list,
-  onTouch,
-  children
-}: {
+export function PickedInList(props: {
   list?: OwnListBeside
   onTouch?: () => void
   children: ReactNode
 }) {
   const width = useContext(PaneWidthContext)
+  const hinge = useContext(PaneHingeContext)
+  const { start } = useBesideStart()
+  const beside = props.list?.beside === true && width !== null
   return (
-    <PaneWidthContext value={list?.beside && width !== null ? width - OWN_LIST_WIDTH : width}>
-      <View style={staticStyles.fill} onTouchStart={onTouch} onKeyDownCapture={onTouch}>
-        {children}
-      </View>
+    <PaneWidthContext value={beside ? width - start : width}>
+      <PaneHingeContext value={beside ? null : hinge}>
+        <BesideOwnListContext value={beside}>
+          <View
+            style={staticStyles.fill}
+            onTouchStart={props.onTouch}
+            onKeyDownCapture={props.onTouch}
+          >
+            {props.children}
+          </View>
+        </BesideOwnListContext>
+      </PaneHingeContext>
     </PaneWidthContext>
   )
 }
@@ -138,14 +151,7 @@ export type Unasked = { key: string; of: string } | null
  */
 export function useFirstBeside(
   { beside, showList }: OwnListBeside,
-  {
-    unasked,
-    picked,
-    first,
-    of = '',
-    show,
-    drop
-  }: {
+  options: {
     unasked: RefObject<Unasked>
     picked: string | null
     first: string | null
@@ -155,6 +161,7 @@ export function useFirstBeside(
     drop: () => void
   }
 ): () => void {
+  const { unasked, picked, first, of = '', show, drop } = options
   const touch = useCallback(() => {
     unasked.current = null
   }, [unasked])
@@ -183,9 +190,5 @@ const staticStyles = StyleSheet.create({ fill: { flex: 1, minWidth: 0 } })
 
 const stylesSheet = themedStyleSheet((colors) => ({
   row: { flex: 1, flexDirection: 'row' },
-  list: {
-    width: OWN_LIST_WIDTH,
-    borderRightWidth: StyleSheet.hairlineWidth,
-    borderRightColor: colors.separator
-  }
+  divided: { borderRightWidth: StyleSheet.hairlineWidth, borderRightColor: colors.separator }
 }))
