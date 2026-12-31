@@ -1,8 +1,8 @@
+import { shellSegments } from '#shared/shell/command-resolution/shell-segments'
 import {
   COMMAND_START,
   gitPushIndex,
   shellCode,
-  shellSegments,
   withoutShellRedirections
 } from '#shared/native-chat/tools/native-chat-opened-pull-requests'
 import { withoutHeredocBodyLines } from '#shared/native-chat/tools/native-chat-shell-heredocs'

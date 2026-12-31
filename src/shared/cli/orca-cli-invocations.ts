@@ -1,9 +1,10 @@
+import { shellSegments } from '../shell/command-resolution/shell-segments'
 import {
   COMMAND_TOKEN_SCAN_MAX_CHARS,
   getCommandTokenPathBasename
 } from '../shell/command-resolution/command-token-scanner'
 import { CLI_GLOBAL_VALUE_FLAGS, findCliCommandIndex } from './cli-argument-boundary'
-import { orcaCliDisplayToolInput } from './orca-cli-display-command'
+import { orcaCliDisplayCommand } from './orca-cli-display-command'
 
 // The published launcher names per platform, plus the dev build's.
 export const ORCA_CLI_BASENAME = /^orca(?:-dev|-ide)?(?:\.cmd|\.exe)?$/i
@@ -57,7 +58,7 @@ export const ORCA_ORCHESTRATION_WORKER_START_COMMAND = 'orca orchestration worke
 
 function orchestrationInvocations(command: unknown, subcommand: string): string[][] {
   return typeof command === 'string' && command.includes('orchestration')
-    ? orcaCliInvocations(orcaCliDisplayToolInput('Bash', command)).filter(
+    ? orcaCliInvocations(orcaCliDisplayCommand(command)).filter(
         (args) =>
           !args.includes('--help') &&
           findCliCommandIndex(args, [['orchestration', subcommand]], CLI_GLOBAL_VALUE_FLAGS) !== -1
@@ -71,6 +72,22 @@ export const runsOrcaOrchestrationWait = (command: unknown): boolean =>
 
 export const runsOrcaOrchestrationWorkerStart = (command: unknown): boolean =>
   orchestrationInvocations(command, 'worker-start').length > 0
+
+export function runsOnlyOrcaOrchestrationWorkerCommands(command: string): boolean {
+  if (!command.includes('orchestration') || /[<>]\(/.test(command)) {
+    return false
+  }
+  const parts = shellSegments(command).filter((part) => part.trim())
+  return (
+    parts.length > 0 &&
+    parts.every((part) => {
+      if (ENV_ASSIGNMENT.test(part.trimStart()) && /\$\(|`/.test(part)) {
+        return false
+      }
+      return runsOrcaOrchestrationWorkerStart(part) || runsOrcaOrchestrationWait(part)
+    })
+  )
+}
 
 export const isOrcaWorkerStartTool = (name: unknown, input: unknown): boolean =>
   typeof name === 'string' &&

@@ -104,3 +104,40 @@ it('keeps a tool call on its own turn when the agent starts two turns in a row b
     ['turn-2', ['Second answer']]
   ])
 })
+
+it('folds successful worker reports only while their turn is closed', () => {
+  const start = 'orca orchestration worker-start --spec "read `a && b`"'
+  const wait = 'orca orchestration check --wait'
+  const messages = [
+    ['start', start, 'done'],
+    ['brief', 'orca orchestration worker-start --spec "$(cat brief.md)"', 'done'],
+    ['wait', wait, 'done'],
+    ['failed', start, 'blocked'],
+    ['mixed', `npm test && ${start}`, 'done'],
+    ['subshell', `( ${start} )`, 'done'],
+    ['pipe', `cat brief.md | ${start}`, 'done'],
+    ['assignment', `X="$(pwd)" ${wait}`, 'done'],
+    ['redirect', `${wait} > >(tee receipt)`, 'done']
+  ] as const
+  const rows = messages.map(([id, label, state]) => {
+    const task = row(id, 'system', 'Worker reply')
+    task.blocks.push({
+      type: 'background-task',
+      taskId: id,
+      label,
+      state,
+      kind: 'command',
+      summary: 'Worker reply'
+    })
+    return nativeChatTurnFoldRow(task, 'turn', undefined)
+  })
+  const folded = (settled: boolean, expanded: boolean) =>
+    nativeChatTurnFold({
+      rows,
+      settledTurnKeys: new Set(settled ? ['turn'] : []),
+      expandedTurnKeys: new Set(expanded ? ['turn'] : [])
+    }).foldedRows
+  expect(folded(false, false)).toEqual(new Set())
+  expect(folded(true, false)).toEqual(new Set([0, 1, 2]))
+  expect(folded(true, true)).toEqual(new Set())
+})

@@ -2,6 +2,7 @@
 // Earlier work/recovered errors fold behind that answer, while failed turns end visibly on their error, under the words it cut short.
 // Failed hooks never fail the turn: those that end it stay visible below the answer, earlier ones fold as work.
 
+import { runsOnlyOrcaOrchestrationWorkerCommands } from '../../../cli/orca-cli-invocations'
 import { AGENT_SESSION_COMPACTION_SKIPPED_PRESENTATION } from '../../../agent-session/conversation-context/agent-session-compaction'
 import { AGENT_SESSION_HOOK_SENT_BACK_PRESENTATION } from '../../../agent-session/journal/agent-session-hook-outcome'
 import { AGENT_SESSION_GOAL_CHECK_PRESENTATION } from '../../../agent-session/thread-goals/agent-session-goal-check-display'
@@ -50,7 +51,7 @@ export type NativeChatTurnFoldRow = {
   rendersProse: boolean
   /** Invisible rows cannot justify a disclosure: they hide nothing. */
   draws: boolean
-  /** Spawn/task rows outlive their turn and may be the only outcome report; never fold them. */
+  /** Durable rows that stay visible outside a finished turn. */
   outlivesTurn: boolean
   /** System failures compete as final answers so failed turns end on visible errors. */
   reportsFailure: boolean
@@ -155,7 +156,11 @@ function deriveTurnFoldRow(
       message.blocks.some(
         (block) =>
           isSubagentGroupBlock(block) ||
-          isBackgroundTaskBlock(block) ||
+          (isBackgroundTaskBlock(block) &&
+            (block.kind !== 'command' ||
+              block.state !== 'done' ||
+              content.prose.length > 0 ||
+              !runsOnlyOrcaOrchestrationWorkerCommands(block.label))) ||
           isStoppedBeforeStartBlock(block)
       ),
     // A row about Orca's own stop is stored red for clients that predate it; it reports no failure.

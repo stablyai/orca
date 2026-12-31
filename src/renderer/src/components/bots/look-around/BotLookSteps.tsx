@@ -10,7 +10,7 @@ import { nativeChatToolRowVerb } from '../../native-chat/tools/lines/native-chat
 import { NativeChatToolIcon } from '../../native-chat/tools/lines/NativeChatToolIcon'
 import { nativeChatToolLineLabel } from '#shared/native-chat/tools/native-chat-tool-line-label'
 import { LOOK_STEPS_SHOWN, lookSteps, type LookStep } from '#shared/bots/look-around/bot-look-steps'
-import { orcaCliDisplayToolInput } from '#shared/cli/orca-cli-display-command'
+import { orcaCliDisplayCommand } from '#shared/cli/orca-cli-display-command'
 import { GitHubIcon } from '../../icons/GitHubIcon'
 import { LinearIcon } from '../../icons/LinearIcon'
 import { SlackIcon } from '../../icons/SlackIcon'
@@ -53,9 +53,7 @@ function stepText(step: LookStep): string {
       // The words the chat's own row shows for this call.
       const label = nativeChatToolLineLabel(step.call, step.result)
       const target =
-        label.command && !label.described
-          ? orcaCliDisplayToolInput('Bash', label.target, true)
-          : label.target
+        label.command && !label.described ? orcaCliDisplayCommand(label.target, true) : label.target
       if (!label.verb || label.described) {
         return target || step.call.name
       }
