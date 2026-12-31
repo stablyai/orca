@@ -137,7 +137,7 @@ export function buildWslInteractiveLoginShellCommand(): string {
     '    esac',
     '    ;;',
     '  zsh)',
-    '    if [ -n "${_orca_shell_ready_root:-}" ] && [ -d "${_orca_shell_ready_root}/zsh" ]; then',
+    '    if [ -n "${_orca_shell_ready_root:-}" ] && [ -r "${_orca_shell_ready_root}/zsh/.zshenv" ] && [ -s "${_orca_shell_ready_root}/zsh/.zshenv" ]; then',
     '      export ZDOTDIR="${_orca_shell_ready_root}/zsh"',
     '      _orca_keep_histfile=1',
     // zsh's wrapper does only what is listed, and the host can't know the guest's shell to list it.

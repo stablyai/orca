@@ -150,7 +150,7 @@ describe('WSL terminal history environment forwarding', () => {
 
   it.skipIf(process.platform !== 'win32')(
     'translates Windows HISTFILE and ORCA_HISTFILE through real wsl.exe using the distro automount root',
-    () => {
+    ({ skip }) => {
       let distro: string
       try {
         distro = execFileSync('wsl.exe', ['--exec', 'sh', '-c', 'printf "%s" "$WSL_DISTRO_NAME"'], {
@@ -158,9 +158,11 @@ describe('WSL terminal history environment forwarding', () => {
           timeout: 10_000
         }).trim()
       } catch {
+        skip()
         return
       }
       if (!distro) {
+        skip()
         return
       }
 
