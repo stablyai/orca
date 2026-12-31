@@ -37,6 +37,7 @@ import { MovingRows, TouchedList, useMovingRows } from '../../components/list/mo
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { stylesSheet } from './MobileBotItemsTab.styles'
 import { useThemedStyles } from '../../theme/themed-styles'
+import { useCalmOnline } from '../../transport/connection/calm-connection-state'
 import { MobileBotTextButton } from '../core/MobileBotTextButton'
 import type { PhoneBot } from '../core/host-bots-operations'
 import { MobileBotItemsAllClear } from './MobileBotItemsAllClear'
@@ -106,7 +107,7 @@ export function MobileBotItemsTab({
   client: RpcClient | null
   showToast: (toast: string | ToastContent) => void
   /** False while another route covers the panel or another tab shows: what is held goes, as its toast
-   *  can't be seen, and nothing opens late. */
+   *  can’t be seen. */
   panelShown: boolean
   /** False while covered by a detail page or hidden route: releases row thumbnails. */
   listVisible?: boolean
@@ -115,6 +116,7 @@ export function MobileBotItemsTab({
   const t = useMobileTranslation()
   const { read } = items
   useNeedsYouAnswersOwner(panelShown, showToast)
+  const steady = useCalmOnline(online, client)
   const botName = bot.name
   const failed = items.error !== null
   const all = useMemo(() => mergeBotItemsByUid(read?.items ?? [], items.items), [read, items.items])
@@ -203,7 +205,7 @@ export function MobileBotItemsTab({
         clearLabel={t('bots.items.filter.clear', 'Clear filter')}
       />
     ) : null
-  const disabled = !online || (failed && shown.length > 0)
+  const disabled = !steady || (failed && shown.length > 0)
   const row = (item: BotItem, id: BotItemGroupId, answers?: (open: () => void) => ReactNode) => (
     <MobileBotItemRow
       key={item.uid}

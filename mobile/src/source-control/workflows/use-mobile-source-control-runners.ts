@@ -1,6 +1,7 @@
 import { useCallback, type Dispatch, type MutableRefObject, type SetStateAction } from 'react'
 import { BRIDGE_OPEN_INTENT_ROUTE_PARAM } from '../../mobile-web-shell/bridge/page-lifecycle/bridge-route-update'
 import { translate } from '../../i18n/mobile-i18n'
+import { lostWriteText } from '../../query/offline-refusal'
 import type { RouteHandoff } from '../../navigation/route-handoff'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { triggerError, triggerSelection, triggerSuccess } from '../../platform/haptics/haptics'
@@ -131,7 +132,7 @@ export function useMobileSourceControlRunners(params: Params) {
         }
         triggerError()
         const text = translate('sourceControl.runners.actionFailed', 'Source control action failed')
-        setActionError(err instanceof Error ? err.message : text)
+        setActionError(lostWriteText(err) ?? (err instanceof Error ? err.message : text))
         if (options?.refreshOnError || err instanceof UnconfirmedCommitError) {
           // Keep the reason visible: a successful reload clears the action error by default.
           await loadStatus({
