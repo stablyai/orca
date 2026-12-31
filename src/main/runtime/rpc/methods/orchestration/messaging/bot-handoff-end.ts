@@ -81,21 +81,26 @@ export async function finishBotHandoffs(
   },
   settle: (ids: readonly string[], recovery?: WorkerRecovery) => Promise<'stale' | void>
 ): Promise<void> {
+  const handles = chatHandles(sessionId)
   // Only handoffs answered and not yet closed: a later turn on the same acting turn stops here.
-  const closing = requestIds.filter((id) => {
-    if (db.botRequests.getBotRequest(id)?.purpose !== 'handoff') {
-      return false
-    }
-    const end = db.botRequestOutcomes.getBotRequestOutcomeEnd(id)
-    return end?.endedAt === null && (end.outcome === 'answered' || end.outcome === 'posted')
-  })
+  const closing = [
+    ...new Set([
+      ...requestIds.filter((id) => {
+        if (db.botRequests.getBotRequest(id)?.purpose !== 'handoff') {
+          return false
+        }
+        const end = db.botRequestOutcomes.getBotRequestOutcomeEnd(id)
+        return end?.endedAt === null && (end.outcome === 'answered' || end.outcome === 'posted')
+      }),
+      ...db.botRequestOutcomes.listAnsweredHandoffsPendingEnd(botId, handles)
+    ])
+  ]
   if (closing.length === 0 && workerReports.length === 0) {
     await settle(requestIds)
     return
   }
-  const own = [...turnMailIds, ...requestIds]
+  const own = [...new Set([...turnMailIds, ...requestIds, ...closing])]
   const ignore = JSON.stringify(own)
-  const handles = chatHandles(sessionId)
   // A reserved card may wake this chat again. Reject a worker snapshot across local or external writes.
   const version = (exclude: string | null = ignore) =>
     db.db

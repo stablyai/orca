@@ -90,6 +90,9 @@ export function createTables(db: Database.Database): void {
       ON remote_dispatches(creator_orca_session_id);
     CREATE INDEX IF NOT EXISTS idx_remote_dispatches_creator_pane
       ON remote_dispatches(creator_pane_key);
+    CREATE INDEX IF NOT EXISTS idx_bot_request_outcomes_unended
+      ON bot_request_outcomes(message_id)
+      WHERE ended_at IS NULL AND outcome IN ('answered', 'posted');
   `)
   createMailboxDeliveryIndexesIfPossible(db)
   db.exec(DERIVED_DELIVERY_SCHEMA_SQL)

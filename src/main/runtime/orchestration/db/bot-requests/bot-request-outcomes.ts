@@ -124,9 +124,9 @@ export class BotRequestOutcomeStore {
       .run(messageId)
   }
 
-  private requestsWithMail(sql: string, toBotId: string) {
+  private requestsWithMail(sql: string, toBotId: string, params: readonly string[] = []) {
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: both joins select the qualified bot request columns.
-    const rows = this.db.prepare(sql).all(toBotId) as BotRequestRow[]
+    const rows = this.db.prepare(sql).all(toBotId, ...params) as BotRequestRow[]
     return rows.flatMap((request) => {
       const message = this.orchestration.inbox.getMessageById(request.message_id)
       return message ? [{ request, message }] : []
@@ -154,6 +154,34 @@ export class BotRequestOutcomeStore {
        WHERE r.to_bot_id = ? AND r.purpose = 'handoff' AND o.message_id IS NULL`,
       toBotId
     )
+  }
+
+  /** Handoffs to a bot addressed to these chats that a turn has read and no outcome closed yet. */
+  listReadOpenBotHandoffs(toBotId: string, toHandles: readonly string[]): string[] {
+    if (toHandles.length === 0) {
+      return []
+    }
+    const addresses = new Set(toHandles)
+    return this.listOpenBotHandoffs(toBotId)
+      .filter(({ message }) => message.read === 1 && addresses.has(message.to_handle))
+      .map(({ message }) => message.id)
+  }
+
+  /** Answered handoffs to a bot addressed to these chats whose work has not yet ended. */
+  listAnsweredHandoffsPendingEnd(toBotId: string, toHandles: readonly string[]): string[] {
+    if (toHandles.length === 0) {
+      return []
+    }
+    return this.requestsWithMail(
+      `SELECT ${BOT_REQUEST_QUALIFIED_COLUMNS} FROM bot_request_outcomes o
+       CROSS JOIN bot_requests r ON r.message_id = o.message_id
+       JOIN messages m ON m.id = o.message_id
+       WHERE o.ended_at IS NULL AND o.outcome IN ('answered', 'posted')
+         AND r.to_bot_id = ? AND r.purpose = 'handoff'
+         AND m.to_handle IN (SELECT value FROM json_each(?))`,
+      toBotId,
+      [JSON.stringify(toHandles)]
+    ).map(({ request }) => request.message_id)
   }
 
   /** True when an open outgoing question or non-group handoff from these chat handles answers `parentId`. */

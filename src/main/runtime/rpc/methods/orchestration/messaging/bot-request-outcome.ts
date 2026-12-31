@@ -273,6 +273,14 @@ async function settleBotRequests(
       reportFallback: !refusedSend
     })
   const inheritsRuns = noticeIds.length > 0
+  const chatAddresses = chatHandles(sessionId)
+  const supersededHandoffIds =
+    why === 'ended' && ended?.outcome === 'success' && ended.awaitingUser !== true
+      ? db.botRequestOutcomes
+          .listReadOpenBotHandoffs(bot.id, chatAddresses)
+          .filter((id) => !requestIds.includes(id) && !noticeIds.includes(id))
+      : []
+  const settledRequestIds = [...new Set([...requestIds, ...supersededHandoffIds])]
   const settle = async (
     ids: readonly string[],
     recovery?: WorkerRecovery
@@ -298,7 +306,7 @@ async function settleBotRequests(
     if (!recovery && botChatWorking(db, sessionId, inheritsRuns)) {
       return
     }
-    const handles = why === 'ended' ? chatHandles(sessionId) : []
+    const handles = why === 'ended' ? chatAddresses : []
     const toSettle =
       why === 'ended'
         ? open.filter((id) => {
@@ -377,7 +385,7 @@ async function settleBotRequests(
       turnId,
       reads,
       workerReports,
-      requestIds,
+      requestIds: settledRequestIds,
       turnMailIds,
       inheritsRuns
     },
