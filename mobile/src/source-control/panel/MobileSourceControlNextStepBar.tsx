@@ -22,14 +22,19 @@ import type { MobileSourceControlPrimaryAction } from '../workflows/mobile-sourc
 import { AgentLaunchNotice } from '../../agents/presentation/AgentLaunchNotice'
 import { ReadFirst } from '../../components/bottom-drawer/ReadFirst'
 import { usePressOnce } from '../../components/bottom-drawer/second-tap-guard'
+import { RailMainAction } from '../../components/nav-bar/RailMainAction'
 import { ConfirmModal } from '../../components/sheets/ConfirmModal'
 import {
   SheetPrimaryButton,
   sheetPrimaryButtonStylesSheet
 } from '../../components/sheets/SheetPrimaryButton'
 import { MobilePendingButton } from '../../components/controls/MobilePendingButton'
+import { useNavRail } from '../../layout/nav-rail'
 import type { MobileMergeConfirm } from './use-mobile-source-control-next-step'
-import type { MobileAgentLaunchAvailability } from '../../session/agent-launch/mobile-agent-launch-availability'
+import {
+  saysAgentLaunch,
+  type MobileAgentLaunchAvailability
+} from '../../session/agent-launch/mobile-agent-launch-availability'
 import type { PrAiTriageLaunchNotice } from '../review/agent-launch/use-mobile-pr-ai-triage'
 import type {
   MobileNextStepBarView,
@@ -110,7 +115,12 @@ export function MobileSourceControlNextStepBar({
   const ownKeyboard = useWindowBottomKeyboardHeight(bottomInset, bodyRef)
   const lift = ownKeyboard > 0 ? ownKeyboard + KEYBOARD_COMMIT_BAR_CLEARANCE - bottomInset : 0
   const follow = useKeyboardFollow(lift)
-  const hidden = (view.kind === 'hidden' && !notice) || (keyboardLift > 0 && lift === 0)
+  const reason = view.kind === 'button' ? view.reason : null
+  const railStep = stepInRail(view, useNavRail())
+  const empty = railStep
+    ? !reason && !(agentNotice && saysAgentLaunch(agentNotice))
+    : view.kind === 'hidden'
+  const hidden = (empty && !notice) || (keyboardLift > 0 && lift === 0)
   const [barHeight, setBarHeight] = useState(0)
   // A dictation pill floats above this bar instead of over its buttons.
   useMobileDictationClearance(hidden ? 0 : barHeight + lift)
@@ -125,11 +135,7 @@ export function MobileSourceControlNextStepBar({
       onHeightChange(0)
     }
   }, [hidden, onHeightChange])
-  if (hidden) {
-    return null
-  }
-  const reason = view.kind === 'button' ? view.reason : null
-  return (
+  const bar = hidden ? null : (
     <MotionView
       ref={keepsKeyboard}
       onLayout={(event) => {
@@ -167,7 +173,7 @@ export function MobileSourceControlNextStepBar({
                 composer={composer}
                 primaryAction={{ ...primaryAction, onPress: once(primaryAction.onPress) }}
               />
-            ) : view.kind === 'button' ? (
+            ) : railStep ? null : view.kind === 'button' ? (
               <BarButton
                 key={view.id}
                 label={view.label}
@@ -222,6 +228,34 @@ export function MobileSourceControlNextStepBar({
         onCancel={() => mergeConfirm?.onCancel()}
       />
     </MotionView>
+  )
+  return (
+    <>
+      {bar}
+      {railStep ? (
+        <RailStep key={railStep.id} step={railStep} onPress={once(railStep.onPress)} />
+      ) : null}
+    </>
+  )
+}
+
+type ButtonView = Extract<MobileNextStepBarView, { kind: 'button' }>
+
+/** Merge when ready asks nothing before it lets a pull request merge itself, so it stays on the page. */
+function stepInRail(view: MobileNextStepBarView, inRail: boolean): ButtonView | null {
+  return inRail && view.kind === 'button' && view.tone !== 'secondary' ? view : null
+}
+
+function RailStep({ step, onPress }: { step: ButtonView; onPress: () => void }) {
+  return (
+    <RailMainAction
+      label={step.label}
+      icon={ICONS[step.icon]}
+      busy={step.loading}
+      disabled={step.disabled}
+      accessibilityHint={step.accessibilityHint ?? step.reason?.text}
+      onPress={onPress}
+    />
   )
 }
 
