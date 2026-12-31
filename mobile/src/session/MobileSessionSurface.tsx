@@ -34,6 +34,8 @@ import {
   MobileSessionTabSummariesContext,
   useMobileSessionTabSummaryChannel
 } from './tabs/use-mobile-session-tab-summaries'
+import { useTerminalRailGround } from '../terminal/session/accessory-keys/terminal-rail-ground'
+import { TerminalRailScheme } from '../terminal/session/accessory-keys/TerminalRailScheme'
 import { SessionStepStage } from './motion/SessionStepStage'
 import { useSessionPageMotion } from './motion/use-session-page-motion'
 import { SessionThreads, type SessionThreadsController } from './threads/SessionThreads'
@@ -68,6 +70,8 @@ export function MobileSessionSurface({
   const { setMobileSessionRootRef } = controller.accessorySelection
   const layout = useResponsiveLayout()
   const inRail = useNavRail()
+  // Enter is last in the strip there.
+  const keysInRail = useTerminalRailGround(controller) !== null
   const { itemsOnPhone, openBotPanel, routeBot, openItemNumber } = controller.bot
   const { rememberChat } = controller.fileActions.chatReturn
   const latestChatTabScope: BotChatTabScope = {
@@ -159,13 +163,15 @@ export function MobileSessionSurface({
           step={controller.fileActions.chatReturn.stepRef}
         >
           <KeyboardYieldingHeader column={columnRef} keeps={controller.screenLayout.insets.top}>
-            <MobileSessionHeader
-              controller={controller}
-              summaries={summaries}
-              sidebar={sidebar}
-              motion={motion}
-              connectionIssue={connectionIssue}
-            />
+            <TerminalRailScheme controller={controller}>
+              <MobileSessionHeader
+                controller={controller}
+                summaries={summaries}
+                sidebar={sidebar}
+                motion={motion}
+                connectionIssue={connectionIssue}
+              />
+            </TerminalRailScheme>
           </KeyboardYieldingHeader>
           <MobileWorkerAutoCloseStrip controller={controller} />
           {/* A chat's item chips and `item:<n>` links open the item's page in the bot panel. */}
@@ -190,7 +196,7 @@ export function MobileSessionSurface({
           </BotItemOpenContext.Provider>
         </SessionStepStage>
       </MobileSessionSidebarStage>
-      {inRail ? <SessionThreads controller={controller} /> : null}
+      {inRail && !keysInRail ? <SessionThreads controller={controller} /> : null}
       <MobileSessionSheets
         controller={controller}
         onShowNote={() => {
