@@ -28120,7 +28120,9 @@
     },
     "looseFilesAcrossDrives": "Orca couldn’t link some files outside Git across drives. Open them in the project folder or create a workspace on the same drive as the project.",
     "looseFilesUnavailable": "Orca couldn’t link some files outside Git to this workspace. Open them in the project folder.",
-    "memberOnOtherFilesystem": "“{{member}}” is on {{memberPlace}}, but this workspace’s folder is on {{rootPlace}}, where its checkout would not work. Choose a workspace folder on {{memberPlace}} in this project’s settings, or leave “{{member}}” out, then try again."
+    "memberOnOtherFilesystem": "“{{member}}” is on {{memberPlace}}, but this workspace’s folder is on {{rootPlace}}, where its checkout would not work. Choose a workspace folder on {{memberPlace}} in this project’s settings, or leave “{{member}}” out, then try again.",
+    "wslHomeUnreadable": "Could not read the home folder of WSL distro {{distro}}, where new worktrees of this project go. Try again, or set “Worktree location” in the project’s settings to a relative path such as ../worktrees.",
+    "wslHomeUnreadableRetry": "Could not read the home folder of WSL distro {{distro}}, where new worktrees of this project go. Try again."
   },
   "sourceControl": {
     "sectionAgentStarted": "Started in {{value0}}",

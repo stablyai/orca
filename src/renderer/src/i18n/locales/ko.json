@@ -37178,7 +37178,9 @@
     },
     "looseFilesAcrossDrives": "드라이브가 달라 Orca가 Git에서 관리하지 않는 일부 파일을 연결하지 못했습니다. 프로젝트 폴더에서 해당 파일을 열거나 프로젝트와 같은 드라이브에 워크스페이스를 만드세요.",
     "looseFilesUnavailable": "Orca가 Git에서 관리하지 않는 일부 파일을 이 워크스페이스에 연결하지 못했습니다. 프로젝트 폴더에서 해당 파일을 여세요.",
-    "memberOnOtherFilesystem": "“{{member}}”은(는) {{memberPlace}}에 있지만 이 워크스페이스의 폴더는 {{rootPlace}}에 있어 체크아웃이 작동하지 않습니다. 이 프로젝트 설정에서 {{memberPlace}}의 워크스페이스 폴더를 선택하거나 “{{member}}”을(를) 제외한 뒤 다시 시도하세요."
+    "memberOnOtherFilesystem": "“{{member}}”은(는) {{memberPlace}}에 있지만 이 워크스페이스의 폴더는 {{rootPlace}}에 있어 체크아웃이 작동하지 않습니다. 이 프로젝트 설정에서 {{memberPlace}}의 워크스페이스 폴더를 선택하거나 “{{member}}”을(를) 제외한 뒤 다시 시도하세요.",
+    "wslHomeUnreadable": "이 프로젝트의 새 워크트리가 만들어지는 WSL 배포판 {{distro}}의 홈 폴더를 읽을 수 없습니다. 다시 시도하거나 프로젝트 설정의 “워크트리 위치”에 ../worktrees 같은 상대 경로를 지정하세요.",
+    "wslHomeUnreadableRetry": "이 프로젝트의 새 워크트리가 만들어지는 WSL 배포판 {{distro}}의 홈 폴더를 읽을 수 없습니다. 다시 시도하세요."
   },
   "orchestration": {
     "progressNote": {

@@ -37149,7 +37149,9 @@
     },
     "looseFilesAcrossDrives": "ドライブが異なるため、Orca は Git 管理外の一部のファイルをリンクできませんでした。プロジェクトフォルダーで開くか、プロジェクトと同じドライブにワークスペースを作成してください。",
     "looseFilesUnavailable": "Orca は Git 管理外の一部のファイルをこのワークスペースにリンクできませんでした。プロジェクトフォルダーで開いてください。",
-    "memberOnOtherFilesystem": "「{{member}}」は {{memberPlace}} にありますが、このワークスペースのフォルダーは {{rootPlace}} にあり、そこではチェックアウトが動作しません。このプロジェクトの設定で {{memberPlace}} 上のワークスペースフォルダーを選択するか、「{{member}}」を除外してから、もう一度お試しください。"
+    "memberOnOtherFilesystem": "「{{member}}」は {{memberPlace}} にありますが、このワークスペースのフォルダーは {{rootPlace}} にあり、そこではチェックアウトが動作しません。このプロジェクトの設定で {{memberPlace}} 上のワークスペースフォルダーを選択するか、「{{member}}」を除外してから、もう一度お試しください。",
+    "wslHomeUnreadable": "このプロジェクトの新しいワークツリーの作成先である WSL ディストリビューション {{distro}} のホームフォルダーを読み取れませんでした。もう一度試すか、プロジェクトの設定の「ワークツリーの場所」に ../worktrees のような相対パスを指定してください。",
+    "wslHomeUnreadableRetry": "このプロジェクトの新しいワークツリーの作成先である WSL ディストリビューション {{distro}} のホームフォルダーを読み取れませんでした。もう一度お試しください。"
   },
   "orchestration": {
     "progressNote": {
