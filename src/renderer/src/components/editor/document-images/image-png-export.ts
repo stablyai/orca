@@ -17,7 +17,7 @@ const MAX_CANVAS_SIDE = 16384
 
 type ImagePngLayout = { width: number; height: number; pixelRatio: number }
 /** vector: 2x, fit to the budget; copy: a raster at full size or an error; save: a raster fit to the budget. */
-export type ImagePngRender = 'vector' | 'copy' | 'save'
+type ImagePngRender = 'vector' | 'copy' | 'save'
 
 /** Vectors render at 2x for crisp text, scaled down to fit the clipboard pixel budget and Chromium's canvas limit. */
 function imagePngLayout(

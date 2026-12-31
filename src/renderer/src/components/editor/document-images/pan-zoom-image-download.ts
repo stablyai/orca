@@ -1,16 +1,16 @@
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
-import type { PanZoomSize } from '../../../../../shared/document-preview/pan-zoom-view'
+import type { PanZoomSize } from '#shared/document-preview/pan-zoom-view'
 import { renderImagePngDataUrl } from './image-png-export'
 import {
   PREVIEW_IMAGE_MAX_BYTES,
   PREVIEW_RANGE_READ_MAX_BYTES
-} from '../../../../../shared/file-preview/preview-range-read-limit'
+} from '#shared/file-preview/preview-range-read-limit'
 import {
   IMAGE_FILE_NAME_EXTENSION,
   detectBrowserImageMimeType,
   startsWithSvgRoot
-} from '../../../../../shared/file-content/image-file-signature'
+} from '#shared/file-content/image-file-signature'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 

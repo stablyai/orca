@@ -1,6 +1,6 @@
 import { app, type DownloadItem, type Event, type WebContents } from 'electron'
 import { basename, extname, join } from 'node:path'
-import { IMAGE_FILE_NAME_EXTENSION } from '../../../shared/file-content/image-file-signature'
+import { IMAGE_FILE_NAME_EXTENSION } from '#shared/file-content/image-file-signature'
 
 // Why long: will-download waits for the response headers of a slow server.
 const WILL_DOWNLOAD_TIMEOUT_MS = 60_000
