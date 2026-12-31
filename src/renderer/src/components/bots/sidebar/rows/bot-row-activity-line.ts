@@ -1,5 +1,10 @@
 // A bot row's second line on the desktop: the shared pick (`selectBotRowLine`) read from the window's
 // agent rows, as a workspace's agent row says them.
+import { getAgentRowPrimaryText } from '#shared/agent-status/presentation/agent-row-primary-text'
+import type { AgentStatusEntry } from '#shared/agent-status/contracts/agent-status-types'
+import { resolveAgentRowState } from '#shared/agent-status/presentation/agent-row-decay-state'
+import type { WorktreeStatus } from '#shared/worktree/row-display/worktree-status-rollup'
+import { newestBotActivity } from '#shared/bots/sidebar/bot-row-activity'
 import type { DashboardAgentRow } from '@/lib/agent-status/presentation/dashboard-agent-row'
 import type { Translate } from '@/i18n/use-translate'
 import { agentRowTimeAt } from '@/components/dashboard/rows/agent-finished-timestamp'
@@ -38,6 +43,59 @@ function desktopRows(t: Translate): BotRowLineReader<DashboardAgentRow> {
       ),
     message: (row) => row.entry.lastAssistantMessage,
     at: agentRowTimeAt
+  }
+}
+
+/** A waiting or failed pane can outrank a running one in the workspace summary. */
+export function workerWorkTitles(
+  entries: readonly AgentStatusEntry[],
+  status: WorktreeStatus,
+  name: string,
+  now: number,
+  workingTitleCount: number
+): string[] {
+  const running = entries.filter((entry) => resolveAgentRowState(entry, now, false) === 'working')
+  if (running.length || workingTitleCount) {
+    return [
+      ...running.map((entry) => getAgentRowPrimaryText(entry) || name),
+      ...Array.from({ length: workingTitleCount }, () => name)
+    ]
+  }
+  return status === 'working' || status === 'monitoring' ? [name] : []
+}
+
+export function currentBotWorkLine(
+  input: BotRowLineInput,
+  workerTitles: readonly string[],
+  workingTitleCount: number,
+  preview: BotRowLine | null,
+  t: Translate
+): BotRowLine {
+  const running = input.rows.filter(
+    (row) => row.rowSource !== 'subagent' && row.state === 'working'
+  )
+  const active = newestBotActivity(running, (row) => row.entry.updatedAt)
+  // The workspace title filter already excludes panes with a fresh agent row.
+  const count = running.length + workingTitleCount + workerTitles.length
+  if (!count) {
+    if (preview?.kind === 'reading') {
+      return preview
+    }
+    return { kind: 'activity', text: t('bots.options.workIdle', 'Idle'), at: null, place: null }
+  }
+  const task = active
+    ? getAgentRowPrimaryText(active.entry) || desktopRows(t).status(active, input.now)
+    : workerTitles[0]
+  const title = task || t('bots.options.workRunning', 'Working')
+  return {
+    kind: 'activity',
+    text:
+      count === 1
+        ? title
+        : t('bots.options.workMore', '{{title}} · +{{more}} more', { title, more: count - 1 }),
+    paneKey: active?.paneKey,
+    at: null,
+    place: null
   }
 }
 

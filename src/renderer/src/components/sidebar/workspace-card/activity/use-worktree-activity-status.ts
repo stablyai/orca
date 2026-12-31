@@ -3,14 +3,17 @@ import { SEAM_TAB_MAP_FIELDS } from '@/store/workspace-layout/seam-record-fields
 import { subscribeAppStoreKeys, useAppStoreFields } from '@/store/use-app-store-keys'
 import type { AppState } from '@/store/types'
 import { hasAwakeStructuredChat } from '@/store/slices/agent-status/structured-sessions/structured-chat-slept-at'
-import { resolveWorktreeStatusParts } from '@/lib/workspace/activity/worktree-status'
+import {
+  countWorkingTerminalTitles,
+  resolveWorktreeStatusParts
+} from '@/lib/workspace/activity/worktree-status'
 import { EMPTY_BROWSER_TABS, EMPTY_TABS } from './worktree-card-empty-inputs'
 import {
   selectLivePtyIdsForWorktree,
   selectPaneForegroundAgentsForWorktree,
-  selectTerminalLayoutRootsForWorktree,
   selectRuntimePaneTitlesForWorktree
 } from './worktree-card-status-inputs'
+import { selectTerminalLayoutsForWorktree } from '@/lib/workspace/activity/worktree-agent-row-selectors'
 import { selectWorktreeAgentActivitySummary } from '@/store/slices/agent-status/projection/worktree-agent-activity-summary'
 import { selectStoppedWslDistro } from '@/runtime/hosts/wsl/wsl-host-stopped-status'
 import { selectWorkspaceRuntimeEnvironmentId } from '../../../../lib/workspace/ownership/workspace-runtime-environment'
@@ -114,6 +117,7 @@ type StatusMemo = {
   status: WorktreeStatus
   /** The terminal-title status before explicit agent rows rank over it. */
   titleStatus: WorktreeStatus
+  readonly workingTitleCount: number
 }
 
 // Carry only the workspaces read in the previous snapshot, regardless of how many were visible.
@@ -129,6 +133,14 @@ export function selectWorktreeActivityStatus(
   worktreeId: string,
   hostId?: ExecutionHostId
 ): WorktreeStatus {
+  return selectStatusMemo(statusInputs, worktreeId, hostId).status
+}
+
+function selectStatusMemo(
+  statusInputs: WorktreeActivityInputs,
+  worktreeId: string,
+  hostId?: ExecutionHostId
+): StatusMemo {
   const archivedPanes = getArchivedPanes()
   if (generation?.state.deref() !== statusInputs || generation.archivedPanes !== archivedPanes) {
     generation = {
@@ -145,7 +157,14 @@ export function selectWorktreeActivityStatus(
     memo = resolveMemoizedStatus(statusInputs, worktreeId, carried?.get(key), hostId)
     byWorktreeId.set(key, memo)
   }
-  return memo.status
+  return memo
+}
+
+export function selectWorktreeWorkingTitleCount(
+  statusInputs: WorktreeActivityInputs,
+  worktreeId: string
+): number {
+  return selectStatusMemo(statusInputs, worktreeId).workingTitleCount
 }
 
 /** What a workspace's terminal titles say before explicit agent rows rank over them: a failed hook on one
@@ -154,8 +173,7 @@ export function selectWorktreeTitleActivityStatus(
   statusInputs: WorktreeActivityInputs,
   worktreeId: string
 ): WorktreeStatus {
-  selectWorktreeActivityStatus(statusInputs, worktreeId)
-  return generation!.byWorktreeId.get(worktreeId)!.titleStatus
+  return selectStatusMemo(statusInputs, worktreeId).titleStatus
 }
 
 function resolveMemoizedStatus(
@@ -194,7 +212,7 @@ function resolveMemoizedStatus(
     selectLivePtyIdsForWorktree(statusInputs, worktreeId),
     stoppedEnvironment,
     selectRuntimePaneTitlesForWorktree(statusInputs, worktreeId),
-    selectTerminalLayoutRootsForWorktree(statusInputs, worktreeId),
+    selectTerminalLayoutsForWorktree(statusInputs, worktreeId),
     selectPaneForegroundAgentsForWorktree(statusInputs, worktreeId),
     summary,
     agents,
@@ -214,7 +232,7 @@ function resolveMemoizedStatus(
     ptyIdsByTabId,
     stoppedEnvironmentId,
     runtimePaneTitlesByTabId,
-    terminalLayoutRootsByTabId,
+    terminalLayoutsByTabId,
     paneForegroundAgentByPaneKey
   ] = inputs
   let tabs = allTabs
@@ -266,7 +284,7 @@ function resolveMemoizedStatus(
     }
     flags = ownedFlags
   }
-  const { status, heuristic } = resolveWorktreeStatusParts({
+  const args = {
     tabs,
     browserTabs,
     hasStructuredChat,
@@ -276,7 +294,7 @@ function resolveMemoizedStatus(
     runtimePaneTitlesByTabId,
     agentStatusPaneIdsByTabId: summary.agentStatusPaneIdsByTabId,
     stalePaneIdsByTabId: summary.stalePaneIdsByTabId,
-    terminalLayoutRootsByTabId,
+    terminalLayoutsByTabId,
     paneForegroundAgentByPaneKey,
     hasPermission: flags.hasPermission,
     hasLiveWorking: flags.hasLiveWorking,
@@ -285,8 +303,18 @@ function resolveMemoizedStatus(
     hasInterrupted: flags.hasInterrupted,
     hasUnconfirmed: flags.hasUnconfirmed,
     hasLiveDone: flags.hasLiveDone
-  })
-  return { inputs, status, titleStatus: heuristic }
+  }
+  const { status, heuristic } = resolveWorktreeStatusParts(args)
+  // Only Current work needs a full count. Ordinary status dots can still stop at the first match.
+  let count: number | undefined
+  return {
+    inputs,
+    status,
+    titleStatus: heuristic,
+    get workingTitleCount() {
+      return (count ??= countWorkingTerminalTitles(args))
+    }
+  }
 }
 
 function createWorktreeActivitySelector(worktreeId: string, archived: ReadonlySet<string>) {

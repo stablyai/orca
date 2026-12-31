@@ -3,6 +3,7 @@
 // usage-limit marks and badges on the desktop and the phone. Lists and opening never read this, so
 // both people still see and open all of it.
 import type { BotActivity, BotSessionActivityRow } from '../work/bot-activity-model'
+import { resolveAgentRowState } from '../../agent-status/presentation/agent-row-decay-state'
 import type { AgentStatusEntry } from '../../agent-status/contracts/agent-status-types'
 import {
   applyAgentPaneActivityFlags,
@@ -147,21 +148,23 @@ export function scopeBotActivityForStatus<A extends Pick<BotActivity, 'workers' 
  *  (`rankBotHomeStatus`) over its terminal titles' status; null while none of its rows is someone
  *  else's, when the workspace's own status already is the reader's. */
 export function readersWorktreeStatus(
-  entries: readonly Pick<
-    AgentStatusEntry,
-    'paneKey' | 'state' | 'workingMode' | 'interrupted' | 'mainAgent'
-  >[],
+  entries: readonly AgentStatusEntry[],
   scope: BotOthersWorkScope,
-  titleStatus: WorktreeStatus
+  titleStatus: WorktreeStatus,
+  now: number
 ): WorktreeStatus | null {
   if (!entries.some((entry) => scope.hasPane(entry.paneKey))) {
     return null
   }
   const flags = createAgentPaneActivityFlags()
   for (const entry of entries) {
-    if (!scope.hasPane(entry.paneKey)) {
-      applyAgentPaneActivityFlags(flags, entry)
+    if (scope.hasPane(entry.paneKey)) {
+      continue
     }
+    if (entry.state === 'working' && resolveAgentRowState(entry, now, false) !== 'working') {
+      continue
+    }
+    applyAgentPaneActivityFlags(flags, entry)
   }
   return rankBotHomeStatus(titleStatus, flags)
 }

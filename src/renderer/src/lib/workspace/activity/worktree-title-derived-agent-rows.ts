@@ -276,7 +276,7 @@ function titleStatusToRowState(
 }
 
 /** Map negative parked slots by leaf traversal and live IDs by creation/PTY bindings; sorting both together misattributes sibling titles. */
-function resolveLeafIdForTitleFallback(args: {
+export function resolveLeafIdForTitleFallback(args: {
   layout: TerminalLayoutSnapshot | undefined
   leafIds: string[]
   ptyIds: string[]

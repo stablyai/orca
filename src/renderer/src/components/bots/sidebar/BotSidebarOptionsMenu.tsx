@@ -1,5 +1,13 @@
 import React from 'react'
-import { FunnelX, GitBranch, Moon, Pause, SquareArrowOutUpRight, Users } from 'lucide-react'
+import {
+  Activity,
+  FunnelX,
+  GitBranch,
+  Moon,
+  Pause,
+  SquareArrowOutUpRight,
+  Users
+} from 'lucide-react'
 import { canHidePoppedOut } from '@/lib/workspace/ownership/window-ownership-client'
 import {
   DropdownMenuItem,
@@ -135,6 +143,12 @@ export function BotSidebarOptionsMenu({
         choices={choices}
         value={view.sortBy}
         onChange={(sortBy) => setView({ sortBy })}
+      />
+      <FilterToggleRow
+        icon={<Activity className="size-3.5" />}
+        label={t('bots.options.currentWork', 'Current work')}
+        checked={view.showCurrentWork === true}
+        onChange={(showCurrentWork) => setView({ showCurrentWork })}
       />
       <DropdownMenuSub>
         <DropdownMenuSubTrigger>

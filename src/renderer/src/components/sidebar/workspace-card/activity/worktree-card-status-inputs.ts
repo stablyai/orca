@@ -1,7 +1,6 @@
 import type { AppState } from '@/store/types'
 import type { PaneForegroundAgentEntry } from '@/store/slices/agent-status/pane-authority/pane-foreground-agent'
 import { parsePaneKey } from '../../../../../../shared/workspace-layout/stable-pane-id'
-import type { TerminalPaneLayoutNode } from '../../../../../../shared/workspace-layout/terminal-tab-types'
 import { createWorktreeRecordSelector } from '@/lib/workspace/activity/worktree-terminal-record-selector'
 
 // Cache projected maps per source snapshot while preserving per-tab value references.
@@ -12,20 +11,12 @@ export const EMPTY_LIVE_PTY_IDS: Record<string, string[]> = Object.freeze({})
 export const EMPTY_PANE_FOREGROUND_AGENTS: Record<string, PaneForegroundAgentEntry> = Object.freeze(
   {}
 )
-export const EMPTY_TERMINAL_LAYOUT_ROOTS: Record<
-  string,
-  TerminalPaneLayoutNode | null | undefined
-> = Object.freeze({})
 
 type WorktreeCardStatusInputState = Pick<AppState, 'runtimePaneTitlesByTabId' | 'ptyIdsByTabId'> & {
   tabsByWorktree: Record<string, readonly { id: string }[]>
 }
 
 type WorktreeCardForegroundInputState = Partial<Pick<AppState, 'paneForegroundAgentByPaneKey'>> & {
-  tabsByWorktree: Record<string, readonly { id: string }[]>
-}
-
-type WorktreeCardLayoutRootInputState = Pick<AppState, 'terminalLayoutsByTabId'> & {
   tabsByWorktree: Record<string, readonly { id: string }[]>
 }
 
@@ -120,22 +111,6 @@ export const selectPaneForegroundAgentsForWorktree = createWorktreeRecordSelecto
       for (const [paneKey, entry] of byTabId.get(tab.id) ?? []) {
         out[paneKey] = entry
       }
-    }
-    return out
-  }
-})
-
-export const selectTerminalLayoutRootsForWorktree = createWorktreeRecordSelector<
-  WorktreeCardLayoutRootInputState,
-  Record<string, TerminalPaneLayoutNode | null | undefined>
->({
-  readTabs: (state) => state.tabsByWorktree,
-  readRecords: (state) => state.terminalLayoutsByTabId,
-  empty: EMPTY_TERMINAL_LAYOUT_ROOTS,
-  build: (state, worktreeId) => {
-    const out: Record<string, TerminalPaneLayoutNode | null | undefined> = {}
-    for (const tab of state.tabsByWorktree[worktreeId] ?? []) {
-      out[tab.id] = state.terminalLayoutsByTabId[tab.id]?.root
     }
     return out
   }
