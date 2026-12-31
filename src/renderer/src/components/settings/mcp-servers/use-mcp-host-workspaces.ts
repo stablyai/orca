@@ -5,14 +5,12 @@ import { useAppStore } from '@/store'
 import { pendingRuntimeRepoCatalogFetch } from '@/store/repos/repo-catalog-fencing'
 import { useUserManagedRepos } from '@/store/repos/user-managed-repos'
 import type { AppState } from '@/store/types'
+import { useFoldersOnOffer } from '@/store/workspaces/catalog/folders-on-offer'
 import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-record-fields'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import {
-  getRepoExecutionHostId,
-  type ExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
-import { isFolderRepo } from '../../../../../shared/repository/repo-kind'
-import { folderWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
+import { getRepoExecutionHostId, type ExecutionHostId } from '#shared/execution-host/execution-host'
+import { isFolderRepo } from '#shared/repository/repo-kind'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import { getRuntimeTargetHostId } from '@/runtime/rpc/targets/runtime-client-target'
 import { isHostIdentityContinued } from '@/runtime/rpc/environment-revisions/host-identity-fence'
 import { isRemovedRuntimeHostId } from '@/store/host-catalog/removed-runtime-host-rows'
@@ -45,13 +43,25 @@ function selectMcpHostCatalogFlags(
 export function useMcpHostWorkspaces(
   target: RuntimeClientTarget,
   excludedKeys?: readonly string[]
-): McpHostWorkspace[] {
+): {
+  workspaces: McpHostWorkspace[]
+  /** Not offered, but a choice saved for one still counts: the thread can be reopened. */
+  closedThreadKeys: string[]
+} {
   const hostId = getRuntimeTargetHostId(target)
   const repos = useUserManagedRepos()
   const folders = useAppStore(selectFolderWorkspaces)
+  const offered = useFoldersOnOffer()
   return useMemo(() => {
     const excluded = excludedKeys && excludedKeys.length > 0 ? new Set(excludedKeys) : null
-    return [
+    const hostFolders = folders.filter(
+      (folder) =>
+        !folder.isArchived &&
+        getRepoExecutionHostId(folder) === hostId &&
+        !excluded?.has(folderWorkspaceKey(folder.id))
+    )
+    const open = new Set(offered)
+    const workspaces = [
       ...repos
         // Nested SSH repos drop host MCP servers at launch, so omit them from host switches.
         .filter((repo) => !repo.connectionId && getRepoExecutionHostId(repo) === hostId)
@@ -60,20 +70,21 @@ export function useMcpHostWorkspaces(
           name: repo.displayName,
           kind: isFolderRepo(repo) ? 'folder' : 'repo'
         })),
-      ...folders
-        .filter(
-          (folder) =>
-            !folder.isArchived &&
-            getRepoExecutionHostId(folder) === hostId &&
-            !excluded?.has(folderWorkspaceKey(folder.id))
-        )
+      ...hostFolders
+        .filter((folder) => open.has(folder))
         .map((folder): McpHostWorkspace => ({
           key: folderWorkspaceKey(folder.id),
           name: folder.name,
           kind: 'folder'
         }))
     ]
-  }, [repos, folders, hostId, excludedKeys])
+    return {
+      workspaces,
+      closedThreadKeys: hostFolders
+        .filter((folder) => !open.has(folder))
+        .map((folder) => folderWorkspaceKey(folder.id))
+    }
+  }, [repos, folders, offered, hostId, excludedKeys])
 }
 
 /** True until this machine's repo and folder lists have both answered; empty lists count as answered. */
@@ -83,7 +94,7 @@ export function useMcpHostWorkspacesLoading(target: RuntimeClientTarget): boolea
   return useAppStore((state) => selectMcpHostCatalogFlags(state, hostId) !== CATALOGS_READY)
 }
 
-export type HostCatalogRefreshState = {
+type HostCatalogRefreshState = {
   loading: boolean
   retrying: boolean
   canRetry: boolean

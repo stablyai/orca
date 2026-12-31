@@ -2,7 +2,7 @@ import {
   createCommandDetailAuthority,
   type CommandDetailAuthority,
   type StructuredAgentSessionLiveReadCredit
-} from '../../../../../shared/agent-session/view/live-read/command-detail-authority'
+} from '#shared/agent-session/view/live-read/command-detail-authority'
 
 /** A read owner's exact-command credit. Contact loss and stop clear it outside the owner's
  *  `current` guard: contact can be lost while the owner is already stale. */

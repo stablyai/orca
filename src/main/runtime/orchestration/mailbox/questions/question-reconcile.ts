@@ -8,7 +8,7 @@ import {
   selectOrchestrationPointerSequence
 } from '../terminal-pointer/mailbox-pointer-eligibility'
 import { runLifecycleWriteTransaction } from '../../db/lifecycle-write-transaction-runner'
-import { ORCA_SESSION_ADDRESS_PREFIX } from '../../../../../shared/agent-session/identity/orca-session-address-prefix'
+import { ORCA_SESSION_ADDRESS_PREFIX } from '#shared/agent-session/identity/orca-session-address-prefix'
 import { mailTakerKey, sessionMailTaker } from '../../db/messages/mail-taker'
 import { currentRunCoordinatorOrcaSessionId } from '../../db/runs/run-coordinator-orca-session'
 
@@ -21,6 +21,9 @@ export type QuestionPartyFacts = {
   awaitsPerson(party: string, mailbox: string): boolean
   /** The mailboxes a delivery pass would hand this party mail from now; none when it can't attach. */
   mailboxes(party: string): readonly string[]
+  /** Its last turn is recorded as a success and it still takes this mailbox's mail, so it may
+   *  answer later (say, once its user has). Unknown → false. */
+  stillReads(party: string, mailbox: string): boolean
   /** A delivery pass is handing this mailbox's mail to the party right now (in memory, ended in a
    *  `finally`), so no durable row can hold a question after its handover settled or failed. */
   handingOver(party: string, mailbox: string): boolean
@@ -31,7 +34,13 @@ export type QuestionPartyFacts = {
 }
 
 export type QuestionKind = 'worker-ask' | 'remote-ask' | 'bot'
-export type QuestionNotice = { messageId: string; taker: string; kind: QuestionKind }
+export type QuestionNotice = {
+  messageId: string
+  taker: string
+  kind: QuestionKind
+  /** Its taker's turn succeeded and it may still answer. */
+  takerStillReads: boolean
+}
 
 /** The question tables, worker asks first: telling one can wake a worker started for another. */
 const QUESTION_TABLE: Record<QuestionKind, string> = {
@@ -316,14 +325,14 @@ export function reconcileQuestions(
   for (const { messageId, kind } of candidates) {
     const table = QUESTION_TABLE[kind]
     const notice = runLifecycleWriteTransaction(db.db, 'agent_question_notice', () => {
+      // Only a worker stays waiting on a person; a bot's asker is told its question is held.
+      const mailbox = kind === 'bot' ? '' : (db.inbox.getMessageById(messageId)?.to_handle ?? '')
       // Decided again inside the write, so a commit that raced the reads above is seen; a worker
       // ask told just before can have woken the worker started for this one.
       if (
         busy(db, facts, taker) ||
         linkedWorking(db, facts, messageId) ||
-        // A bot's asker is told its question is held; a worker just stays waiting.
-        (kind !== 'bot' &&
-          facts.awaitsPerson(taker, db.inbox.getMessageById(messageId)?.to_handle ?? '')) ||
+        facts.awaitsPerson(taker, mailbox) ||
         (kind === 'bot' && passedOnWorking(db, facts, messageId))
       ) {
         return null
@@ -334,7 +343,8 @@ export function reconcileQuestions(
       if (!still) {
         return null
       }
-      const decided: QuestionNotice = { messageId, taker, kind }
+      const takerStillReads = facts.stillReads(taker, mailbox)
+      const decided: QuestionNotice = { messageId, taker, kind, takerStillReads }
       if (write(decided) !== 'told') {
         return null
       }

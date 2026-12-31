@@ -1,10 +1,10 @@
-import { assertJsonTextStructureWithinLimits } from '../../../shared/json-stream/json-text-structure-limit'
-import { REMOTE_RUNTIME_REPLY_JSON_STRUCTURE_LIMITS } from '../../../shared/remote-runtime/requests/remote-runtime-request-frames'
-import { readRuntimeRpcStagedReply } from '../../../shared/remote-runtime/requests/runtime-rpc-staged-reply-read'
+import { assertJsonTextStructureWithinLimits } from '#shared/json-stream/json-text-structure-limit'
+import { REMOTE_RUNTIME_REPLY_JSON_STRUCTURE_LIMITS } from '#shared/remote-runtime/requests/remote-runtime-request-frames'
+import { readRuntimeRpcStagedReply } from '#shared/remote-runtime/requests/runtime-rpc-staged-reply-read'
 import type {
   RuntimeRpcFailure,
   RuntimeRpcResponse
-} from '../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
+} from '#shared/remote-runtime/rpc/runtime-rpc-envelope'
 import {
   RUNTIME_RPC_CALL_IN_PARTS_METHOD,
   RUNTIME_RPC_READ_STAGED_REPLY_METHOD,
@@ -13,8 +13,9 @@ import {
   RUNTIME_RPC_STAGED_REPLY_PART_CHARS,
   RuntimeRpcStagedReplyHandleSchema,
   type RuntimeRpcStagedReplyPart
-} from '../../../shared/remote-runtime/rpc/runtime-rpc-staged-reply'
+} from '#shared/remote-runtime/rpc/runtime-rpc-staged-reply'
 import type { MobileDesktopRelayCallOptions } from './mobile-desktop-relay-hosts'
+import { HOSTS_BEFORE, isMethodMissing } from '#shared/older-versions/hosts-before'
 
 // After a reply read in parts, the server's next read waits 2 s per part (about 56 s at 7,500 rows).
 const FLOOR_MS_PER_PART = 2_000
@@ -223,7 +224,7 @@ export class ServerReadsInParts {
       return this.settle(server, first)
     }
     if (
-      (first.error.code === 'method_not_found' || first.error.code === 'forbidden') &&
+      (isMethodMissing(first.error, HOSTS_BEFORE.v1_4_291) || first.error.code === 'forbidden') &&
       first.error.message.includes(RUNTIME_RPC_CALL_IN_PARTS_METHOD)
     ) {
       server.plainOnly = true

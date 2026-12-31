@@ -1,35 +1,33 @@
+import { HOSTS_BEFORE, isMethodMissing } from '#shared/older-versions/hosts-before'
 import type { PreloadApi } from '../../../../preload/api-types'
 import {
   GITLAB_ISSUE_SEARCH_RUNTIME_CAPABILITY,
   GITLAB_ISSUE_SEARCH_UPDATE_REQUIRED_MESSAGE,
+  GITLAB_MARK_MR_DRAFT_RUNTIME_CAPABILITY,
+  GITLAB_MARK_MR_DRAFT_UPDATE_REQUIRED_MESSAGE,
   GITLAB_MR_INVOLVEMENT_RUNTIME_CAPABILITY,
-  GITLAB_MR_INVOLVEMENT_UPDATE_REQUIRED_MESSAGE,
-  GITLAB_READY_FOR_REVIEW_RUNTIME_CAPABILITY,
-  GITLAB_READY_FOR_REVIEW_UPDATE_REQUIRED_MESSAGE
-} from '../../../../shared/source-control/runtime/source-control-runtime-capabilities'
+  GITLAB_MR_INVOLVEMENT_UPDATE_REQUIRED_MESSAGE
+} from '#shared/source-control/runtime/source-control-runtime-capabilities'
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
-import type { RuntimeCapability } from '../../../../shared/remote-runtime/protocol/protocol-version'
+import type { RuntimeCapability } from '#shared/remote-runtime/protocol/protocol-version'
 import {
   GITLAB_WEB_RPC_METHODS,
   type WebGitLabRuntimeMethod
 } from '@/web/preload-api/gitlab/web-gitlab-routes'
 import { mapRepoPathArg } from '../source-control/forge/runtime-repo-selector-params'
-import { hasRuntimeRpcErrorCode } from '../../../../shared/remote-runtime/rpc/runtime-rpc-error-code'
-import { translate } from '@/i18n/i18n'
 
 export type GitLabApi = NonNullable<PreloadApi['gl']>
 
 /** Thrown by a transport whose runtime answered that it lacks a call's required capability. */
 export class RuntimeCapabilityMissingError extends Error {}
 
-export type RuntimeGitLabTransport = {
+type RuntimeGitLabTransport = {
   // A required capability is checked on the same runtime that then serves the call.
   call: <Method extends WebGitLabRuntimeMethod>(
     method: Method,
     params?: unknown,
     options?: { requiredCapability?: RuntimeCapability }
   ) => Promise<RpcResultByMethod[Method]>
-  supportsCapability: (capability: RuntimeCapability) => Promise<boolean>
 }
 
 /** The `gl` API spoken over runtime RPC to the server that owns the repo. */
@@ -93,10 +91,10 @@ export function createRuntimeGitLabApi(transport: RuntimeGitLabTransport): GitLa
     updateIssue: (args) => route(GITLAB_WEB_RPC_METHODS.updateIssue, args),
     addIssueComment: (args) => route(GITLAB_WEB_RPC_METHODS.addIssueComment, args),
     listLabels: (args) => route(GITLAB_WEB_RPC_METHODS.listLabels, args),
-    // Why empty on method_not_found: a host older than this RPC simply offers no reviewers.
+    // Why empty: a host older than this RPC simply offers no reviewers.
     listAssignableUsers: (args) =>
       route(GITLAB_WEB_RPC_METHODS.listAssignableUsers, args).catch((error: unknown) => {
-        if (hasRuntimeRpcErrorCode(error, 'method_not_found')) {
+        if (isMethodMissing(error, HOSTS_BEFORE.v1_4_228)) {
           return []
         }
         throw error
@@ -121,16 +119,16 @@ export function createRuntimeGitLabApi(transport: RuntimeGitLabTransport): GitLa
       }),
     mergeMR: (args) => route(GITLAB_WEB_RPC_METHODS.mergeMR, args),
     updateMR: async (args) => {
-      if (
-        args.updates.readyForReview &&
-        !(await transport.supportsCapability(GITLAB_READY_FOR_REVIEW_RUNTIME_CAPABILITY))
-      ) {
-        return {
-          ok: false,
-          error: translate(
-            'codeHost.errors.gitlab.readyForReviewUpdateRequired',
-            GITLAB_READY_FOR_REVIEW_UPDATE_REQUIRED_MESSAGE
-          )
+      if (args.updates.draft) {
+        try {
+          return await transport.call(GITLAB_WEB_RPC_METHODS.updateMR, mapRepoPathArg(args), {
+            requiredCapability: GITLAB_MARK_MR_DRAFT_RUNTIME_CAPABILITY
+          })
+        } catch (error) {
+          if (!(error instanceof RuntimeCapabilityMissingError)) {
+            throw error
+          }
+          return { ok: false, error: GITLAB_MARK_MR_DRAFT_UPDATE_REQUIRED_MESSAGE }
         }
       }
       return route(GITLAB_WEB_RPC_METHODS.updateMR, args)

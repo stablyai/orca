@@ -3,32 +3,32 @@ import type { JournalReceiptRowBinding } from '../../agent-session-journal/journ
 // Command receipts prove acceptance; other plans use ledger rows and journal replay.
 
 import { readNoChoiceOptionResult } from '../options/structured-agent-session-option-observation'
-import type { AgentJournalMessageItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
+import type { AgentJournalMessageItem } from '#shared/agent-session/journal/agent-session-journal-types'
 import {
   AGENT_MESSAGE_SOURCE,
   USER_MESSAGE_SOURCE,
   type AgentSessionMessageSource
-} from '../../../../shared/agent-session/journal/agent-session-message-source'
-import type { AgentSessionOperationOutcome } from '../../../../shared/agent-session/lifecycle/operations/agent-session-operation-ledger'
+} from '#shared/agent-session/journal/agent-session-message-source'
+import type { AgentSessionOperationOutcome } from '#shared/agent-session/lifecycle/operations/agent-session-operation-ledger'
 import type {
   AgentSessionCancelResult,
   AgentSessionMutationEnvelope,
   AgentSessionOptionResult,
   AgentSessionQueuedSendReceipt,
   AgentSessionSendResult
-} from '../../../../shared/agent-session/agent-session-wire'
+} from '#shared/agent-session/agent-session-wire'
 import {
   agentSessionConversationCommandFields,
   type AgentSessionConversationCommandResult
-} from '../../../../shared/agent-session/conversation-context/agent-session-conversation-command'
-import { STRUCTURED_AGENT_SESSION_SUBMISSION_MISSING as DISPATCH_DOUBT_SUBMISSION_MISSING } from '../../../../shared/agent-session/requests/structured-agent-session-send-evidence'
+} from '#shared/agent-session/conversation-context/agent-session-conversation-command'
+import { STRUCTURED_AGENT_SESSION_SUBMISSION_MISSING as DISPATCH_DOUBT_SUBMISSION_MISSING } from '#shared/agent-session/requests/structured-agent-session-send-evidence'
 import type { StructuredAgentSessionMutationContext } from './structured-agent-session-mutation-context'
 import type { StructuredAgentSessionBackgroundStopInput } from '../termination/structured-agent-session-background-stop'
 import {
   agentSessionSendBodyFingerprint,
   agentSessionSendFields,
   type StructuredAgentSessionSendMutation
-} from '../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
+} from '#shared/agent-session/requests/structured-agent-session-send-mutation'
 import {
   STRUCTURED_AGENT_SESSION_COMPACT_COMMAND,
   structuredAgentSessionCompactBody

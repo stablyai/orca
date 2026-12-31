@@ -1,4 +1,4 @@
-import type { TerminalLayoutSnapshot } from '../../../../../shared/workspace-layout/terminal-tab-types'
+import type { TerminalLayoutSnapshot } from '#shared/workspace-layout/terminal-tab-types'
 
 export const EMPTY_LAYOUT: TerminalLayoutSnapshot = {
   root: null,

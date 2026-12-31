@@ -3,10 +3,10 @@ import { mkdtemp, readFile, rm, utimes } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { expect, it } from 'vitest'
-import { agentSessionConversationView } from '../../../../../../shared/agent-session/lifecycle/leases/agent-session-conversation-view'
-import { agentSessionAttachmentUploadIdOfPath } from '../../../../../../shared/agent-session/agent-session-attachments'
-import { botItemEventId } from '../../../../../../shared/bots/items/bot-items'
-import { folderWorkspaceKey } from '../../../../../../shared/workspace/identity/workspace-scope'
+import { agentSessionConversationView } from '#shared/agent-session/lifecycle/leases/agent-session-conversation-view'
+import { agentSessionAttachmentUploadIdOfPath } from '#shared/agent-session/agent-session-attachments'
+import { botItemEventId } from '#shared/bots/items/bot-items'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import { BotItemsStore } from '../../../../../bots/items/bot-items-store'
 import { runtimeBotChats } from '../../../../../bots/chats/bot-chat-session'
 import { AgentSessionAttachmentStore } from '../../../../../native-chat/agent-session-attachments/agent-session-attachment-store'
@@ -15,7 +15,6 @@ import { agentSessionAttachmentStoreRoot } from '../../../../../native-chat/agen
 import {
   claimAgentSessionAttachmentsInTransaction,
   finishUploadSweep,
-  listUploadsBeingSwept,
   markUnclaimedUploadForSweep,
   pruneAgentSessionAttachmentClaims
 } from '../../../../../native-chat/agent-session-attachments/agent-session-attachment-claims'
@@ -143,6 +142,13 @@ it('claims an item answer for the chat it actually mails and replays the same an
     runtime: {
       parts: {
         bots: {
+          lookAround: { botOfLook: () => null, botOfTidyUp: () => null },
+          botItems: {
+            store: () => items,
+            openedStore: () => items,
+            changed: () => {},
+            sendOwedMail: async () => {}
+          },
           records: {
             list: () => [bot],
             assertEnabled: () => {},
@@ -158,13 +164,6 @@ it('claims an item answer for the chat it actually mails and replays the same an
         chatHost: { ensureStructuredAgentSessionHost: async () => {} },
         chats: { publishStructuredAgentSessionTab: async () => {}, chatTabPersonOf: () => 'owner' },
         mail: { notifyMessageArrived: () => {} }
-      },
-      lookAround: { botOfLook: () => null, botOfTidyUp: () => null },
-      botItems: {
-        store: () => items,
-        openedStore: () => items,
-        changed: () => {},
-        sendOwedMail: async () => {}
       }
     }
   } as unknown as RpcContext
@@ -233,7 +232,11 @@ it('claims an item answer for the chat it actually mails and replays the same an
               .get(id)
               ? 'protected'
               : 'unclaimed',
-          listBeingSwept: () => listUploadsBeingSwept(journal.db),
+          listBeingSwept: () =>
+            journal.db
+              .prepare('SELECT upload_id FROM agent_session_attachment_sweeps')
+              .all()
+              .map((row) => String(row.upload_id)),
           finishSweep: (id) => journal.writeAutocommit((db) => finishUploadSweep(db, id)),
           pruneClaims: () => {
             journal.writeAutocommit((db) =>

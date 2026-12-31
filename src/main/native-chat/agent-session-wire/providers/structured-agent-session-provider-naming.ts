@@ -6,10 +6,25 @@ import {
   neverThrowingStructuredAgentSessionLogger,
   type StructuredAgentSessionLogger
 } from '../host/structured-agent-session-logger'
-import type { StructuredAgentSessionConversationNaming } from '../host/structured-agent-session-host-types'
+import type {
+  StructuredAgentSessionConversationNaming,
+  StructuredAgentSessionHostDeps
+} from '../host/structured-agent-session-host-types'
 
 type Occurrence = { record: AgentSessionRecord; name: string; sequence: number }
 type Pending = { latest: Occurrence; done: Promise<void> }
+
+/** Codex lists an unnamed thread by its first message. After an agent switch that is the carried-over
+ *  context, so the new thread takes the chat's automatic name too. A fork keeps its source's name. */
+function carriesNameToProvider(record: AgentSessionRecord, inheritance: boolean): boolean {
+  return (
+    record.conversationNameSource === 'user' ||
+    (inheritance &&
+      record.provider === 'codex' &&
+      record.providerSwitchedAtFence !== undefined &&
+      agentSessionProviderHandleChainHead(record.providerHandleChain)?.origin === 'created')
+  )
+}
 
 /** Intent retains its committed context; a later clear or account choice cannot redirect it. */
 export function createStructuredAgentSessionProviderNaming(deps: {
@@ -17,6 +32,7 @@ export function createStructuredAgentSessionProviderNaming(deps: {
     StructuredAgentSessionAdapter,
     'renameProviderSession' | 'nameProviderConversation' | 'stopProviderNaming'
   >
+  store: Pick<StructuredAgentSessionHostDeps['store'], 'updateRecord'>
   logger: StructuredAgentSessionLogger
 }) {
   const logger = neverThrowingStructuredAgentSessionLogger(deps.logger)
@@ -49,6 +65,15 @@ export function createStructuredAgentSessionProviderNaming(deps: {
         const head = agentSessionProviderHandleChainHead(occurrence.record.providerHandleChain)
         if (head) {
           try {
+            if (occurrence.record.conversationNameSource !== 'user') {
+              // Marks the title as Orca's own, so reading it back never undoes a later chat name.
+              await deps.store.updateRecord(occurrence.record.sessionId, {
+                kind: 'provider-title',
+                title: { providerSessionId: head.handle.nativeId, title: occurrence.name },
+                provider: occurrence.record.provider,
+                now: Date.now()
+              })
+            }
             await deps.adapter.renameProviderSession?.({
               record: occurrence.record,
               providerSessionId: head.handle.nativeId,
@@ -71,7 +96,7 @@ export function createStructuredAgentSessionProviderNaming(deps: {
       if (stopped) {
         return Promise.resolve()
       }
-      if (record.conversationNameSource !== 'user' || !record.conversationName) {
+      if (!record.conversationName || !carriesNameToProvider(record, inheritance)) {
         return Promise.resolve()
       }
       const occurrence = {

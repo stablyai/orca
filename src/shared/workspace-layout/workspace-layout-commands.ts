@@ -83,11 +83,22 @@ export function applyLayoutCommand(
   command: LayoutCommand,
   context: LayoutContext
 ): Applied {
+  if (context.visibility?.resolve) {
+    context = { ...context, visibility: context.visibility.resolve(model) }
+  }
+  const refusal = context.visibility?.validate?.(command)
+  if (refusal) {
+    return refuse(refusal)
+  }
   const translated = clientLayoutCommand(model, command, context.visibility, context.mintId)
   if (translated.type === 'refused') {
     return refuse(translated.code)
   }
   const result = applyCommand(model, translated, context)
+  const hiddenResult = result.ok && context.visibility?.validate?.(command, result.result)
+  if (hiddenResult) {
+    return refuse(hiddenResult)
+  }
   // An unchanged model stays the same object, so callers can tell a no-op from a write.
   if (!result.ok || result.model === model) {
     return result

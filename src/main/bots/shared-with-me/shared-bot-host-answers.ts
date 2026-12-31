@@ -6,12 +6,12 @@ import type { RpcResponse } from '#shared/remote-runtime/rpc/rpc-response-shape'
 import type { translateMain as TranslateMain } from '../../i18n/main-i18n'
 import type { SharedBotHostEntry } from './shared-bot-host-store'
 
-// The window's, set by it: only a window reads these answers, and a server loads no catalogs.
+// The window's, set by it: a server loads no catalogs, so it answers in English.
 let translator: typeof TranslateMain | null = null
 export function setSharedBotAnswerTranslator(translate: typeof TranslateMain): void {
   translator = translate
 }
-const translateMain: typeof TranslateMain = (key, english, values) =>
+export const translateMain: typeof TranslateMain = (key, english, values) =>
   translator?.(key, english, values) ?? english
 
 export const sharedBotFailure = (

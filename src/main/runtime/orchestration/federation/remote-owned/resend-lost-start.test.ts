@@ -14,6 +14,9 @@ import {
 } from '../../../rpc/methods/orchestration/worker/release/worker-release.test-fixture'
 import { OrchestrationError } from '../../orchestration-error'
 import { UnsentRequestError } from '../unsent-request-error'
+import { ensureMutationReceiptCapacity } from '../../db/mutation-receipts/mutation-receipt-capacity'
+import { getRemotePlacement } from '../../db/remote-owned/remote-placement-hold'
+import { settleRemoteAttemptHere } from '../../db/remote-owned/remote-placements'
 import { sendResult } from '../federation-send-interrupt-capability'
 import { startRemoteOwnedWorker } from './remote-owned-start'
 
@@ -89,7 +92,7 @@ afterEach(() => {
   server.db.close()
 })
 
-const start = () =>
+const start = (params: Record<string, unknown> = {}, requestId = 'request_1') =>
   startRemoteOwnedWorker(
     home.runtime,
     WorkerStartParams.parse({
@@ -97,10 +100,11 @@ const start = () =>
       on: 'server',
       worktree: 'id:repo::worktree',
       spec: 'Fix the login page',
-      agent: 'codex'
+      agent: 'codex',
+      ...params
     }),
     { runtime: home.runtime },
-    'request_1'
+    requestId
   )
 
 // Each check also moves the fake clock on, so the delay between resends passes.
@@ -165,3 +169,134 @@ it.each([
     expect(heldPlacements()).toEqual([{ state: 'reserved', never_sent_at: null }])
   }
 )
+
+type Started = { taskId: string; dispatchId: string }
+
+/** A worker that ended on the server, and the retry of it that a test then loses. */
+async function endedAttempt(): Promise<
+  Started & { retry: (requestId: string) => Promise<unknown> }
+> {
+  replies = ['answered']
+  const { taskId, dispatchId } = Object(await start())
+  server.db.workerStops.beginWorkerStop(dispatchId, 'epoch')
+  server.db.workerStops.settleWorkerStop(dispatchId)
+  settleRemoteAttemptHere(home.db, dispatchId, 'stopped')
+  const retry = (requestId: string) =>
+    start({ spec: undefined, task: taskId, retryOf: dispatchId }, requestId)
+  return { taskId, dispatchId, retry }
+}
+
+const taskStatus = (taskId: string) => home.db.tasks.getTask(taskId)?.status
+
+const abandon = (dispatch: string, requestId: string) =>
+  new RpcDispatcher({ runtime: home.runtime, methods: ORCHESTRATION_METHODS }).dispatch({
+    id: 'abandon',
+    authToken: 'fixture',
+    method: 'orchestration.workerAbandon',
+    params: { dispatch },
+    orchestrationRequestId: requestId,
+    orchestrationContractVersion: ORCHESTRATION_CONTRACT_VERSION
+  })
+
+async function loseRetry(retry: Promise<unknown>, sent: typeof replies): Promise<void> {
+  replies = sent
+  const failed = expect(retry).rejects.toBeInstanceOf(OrchestrationError)
+  await repliesUsed()
+  await vi.advanceTimersByTimeAsync(100_000)
+  await failed
+}
+
+it('leaves a retry still being resent to run when the attempt it retries is abandoned', async () => {
+  const { taskId, dispatchId, retry } = await endedAttempt()
+  vi.mocked(server.runtime.parts.launches.createTerminal).mockClear()
+  replies = [
+    new RemoteRuntimeClientError('remote_runtime_unavailable', 'Connection closed.', {
+      pairingStage: 'runtime'
+    })
+  ]
+  const live = retry('request_live')
+  await vi.waitFor(() => expect(replies).toEqual([]), { timeout: 20_000, interval: 1 })
+
+  replies = ['answered']
+  expect(await abandon(dispatchId, 'request_abandon')).toMatchObject({ ok: true })
+  expect(replies).toEqual([])
+  expect(taskStatus(taskId)).toBe('dispatched')
+
+  replies = ['answered']
+  await vi.advanceTimersByTimeAsync(1_000)
+  expect(await live).toMatchObject({ state: 'ready', taskId })
+  expect(server.runtime.parts.launches.createTerminal).toHaveBeenCalledTimes(1)
+})
+
+it('frees a Task whose lost retry the server never took, and refuses that retry if it arrives late', async () => {
+  const { taskId, dispatchId, retry } = await endedAttempt()
+  const dropped = new RemoteRuntimeClientError('remote_runtime_unavailable', 'Connection closed.', {
+    pairingStage: 'runtime'
+  })
+  const lost = retry('request_lost')
+  await loseRetry(lost, [dropped])
+  const call = vi.mocked(home.runtime.parts.orchestration.callOrchestrationWorkerServer)
+  const lateStart = call.mock.calls.findLast(
+    ([, method]) => method === 'orchestration.workerStart'
+  )!
+
+  // No answer proves nothing: the retry may be running there.
+  expect(await abandon(dispatchId, 'request_unanswered')).toMatchObject({ ok: false })
+  expect(taskStatus(taskId)).toBe('dispatched')
+
+  // Nor does a taken key alone: the server may have forgotten that it started the retry.
+  replies = ['answered']
+  expect(await abandon(dispatchId, 'request_half_answered')).toMatchObject({ ok: false })
+  expect(taskStatus(taskId)).toBe('dispatched')
+
+  replies = ['answered', 'answered', 'answered']
+  expect(await abandon(dispatchId, 'request_abandon')).toMatchObject({ ok: true })
+  expect(replies).toEqual([])
+  expect(taskStatus(taskId)).toBe('blocked')
+
+  replies = ['answered']
+  await expect(call(...lateStart)).rejects.toMatchObject({ code: 'request_mismatch' })
+  expect(server.runtime.parts.launches.createTerminal).toHaveBeenCalledTimes(1)
+
+  replies = ['answered']
+  expect(await retry('request_again')).toMatchObject({ state: 'ready', taskId })
+})
+
+it.each([
+  ['still holds', false],
+  ['has pruned', true]
+])('adopts a lost retry whose receipt the server %s', async (_receipt, pruned) => {
+  const { taskId, dispatchId, retry } = await endedAttempt()
+  vi.mocked(server.runtime.parts.launches.createTerminal).mockClear()
+  await loseRetry(retry('request_lost'), ['lost'])
+  if (pruned) {
+    server.db.db.exec(`UPDATE mutation_receipts SET updated_at = datetime('now', '-31 days')`)
+    ensureMutationReceiptCapacity(server.db.db)
+    expect(server.db.db.prepare('SELECT 1 FROM mutation_receipts').all()).toEqual([])
+  }
+
+  replies = ['answered', 'answered', 'answered']
+  expect(await abandon(dispatchId, 'request_abandon')).toMatchObject({ ok: true })
+  expect(replies).toEqual([])
+  expect(taskStatus(taskId)).toBe('dispatched')
+  const running = server.db.dispatches.getDispatchContext(taskId)!.id
+  expect(running).not.toBe(dispatchId)
+  expect(getRemotePlacement(home.db, taskId)).toMatchObject({
+    state: 'accepted',
+    dispatch_id: running
+  })
+  await expect(retry('request_again')).rejects.toThrow('latest attempt')
+})
+
+it('settles a Task whose retry was never sent, and lets that retry be resent', async () => {
+  const { taskId, dispatchId, retry } = await endedAttempt()
+  await loseRetry(retry('request_offline'), [unreachable()])
+  expect(await abandon(dispatchId, 'request_abandon')).toMatchObject({ ok: true })
+  expect(taskStatus(taskId)).toBe('blocked')
+
+  await loseRetry(retry('request_unsent'), [unreachable()])
+  expect(home.db.taskStatus.updateTaskStatus(taskId, 'failed')?.status).toBe('failed')
+
+  replies = ['answered']
+  expect(await retry('request_unsent')).toMatchObject({ state: 'ready', taskId })
+})

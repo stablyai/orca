@@ -18,7 +18,7 @@ type FolderSources = {
 }
 
 /** The read as it may run: the folder's real path, and the path in it with every symlink resolved. */
-export type ConfinedFolderRead = { realRoot: string; relativePath: string }
+type ConfinedFolderRead = { realRoot: string; relativePath: string }
 
 export async function confineBotShareFolderRead(
   runtime: FolderSources,
@@ -59,7 +59,7 @@ export async function folderIdentity(realRoot: string): Promise<string | null> {
 
 /** Only the home's own key, bare or as clients send it (`id:`), so no other spelling (a path, a
  *  name) can name another workspace. */
-function namesHome(selector: string, folderWorkspaceId: string): boolean {
+export function namesHome(selector: string, folderWorkspaceId: string): boolean {
   const home = folderWorkspaceKey(folderWorkspaceId)
   return selector === home || selector === `id:${home}`
 }

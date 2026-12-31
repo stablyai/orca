@@ -1,8 +1,11 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { AgentStatusIpcPayload } from '#shared/agent-status/contracts/agent-status-ipc-payload'
 import type { ExternalConversationLink } from '#shared/connectors/external-conversation-link'
-import { chatPaneKey } from './external-conversation-chat'
+import { chatPaneKey, type ConversationChat } from './external-conversation-chat'
+import { ChatDeliveries } from './external-conversation-chat-delivery'
+import { chatPromptFacts } from './external-conversation-chat-prompts'
 import { ChatTurns } from './external-conversation-chat-turns'
+import { HOST_CLOCK } from './external-conversation-host'
 import { settleReadTurnEnd } from './external-conversation-origin-turn-end'
 import { TurnEndSettler } from './external-conversation-turn-state'
 import type { EndedChatTurn } from './external-conversation-ended-turn'
@@ -355,4 +358,146 @@ it('keeps turnBusy across async settling, clear(), close, reset(), throws, idle 
   finishWorkers()
   await settledAdopted
   expect(order).toEqual(['leave', 'emit'])
+})
+
+describe('a `/compact` typed in Orca', () => {
+  // The chat as its host publishes it, with the real delivery marks and the real reading of a command.
+  const setup = () => {
+    const events: ConversationEvent[] = []
+    const settled: string[] = []
+    const deliveries = new ChatDeliveries(() => {})
+    let row: Row = { state: 'done', stateStartedAt: 0 }
+    let opener: AgentJournalRenderItem | null = null
+    let commandOnly = false
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only what the facts below read.
+    const chat = {
+      readStatusSummary: () => ({ commandOnly }),
+      publishedWork: () => ({ activeTurnOpener: opener })
+    } as unknown as ConversationChat
+    const facts = chatPromptFacts({
+      current: () => chat,
+      ensure: async () => chat,
+      onChanged: () => () => {}
+    })
+    const chats = new ChatTurns({
+      setTimer: () => ({ cancel: () => {} }),
+      now: () => ENDED,
+      workerActivities: async () => null,
+      linkedFor: () => ({ link, workspace: { worktreeId: 'wt', sshHostId: null } }),
+      emit: (event) => events.push(event),
+      readHookRow: () => statusRow(row),
+      pendingPrompt: () => null,
+      chatTurnOrigin: (id, at) => deliveries.origin(id, at),
+      chatTurnDelivered: (id) => deliveries.pending(id),
+      chatTurnDelivery: (id, at) => deliveries.started(id, at),
+      chatTurnWaiting: (id) => deliveries.waiting(id),
+      runningTurnReported: () => false,
+      workLinks: async () => [],
+      promptsAudience: () => true,
+      turnOpener: facts.turnOpener,
+      runsCommand: facts.runsCommand,
+      asyncQuestionOpener: () => null,
+      keepAdoptedTurn: () => {},
+      turnStartedAt: () => null,
+      turnEndSettled: (id) => settled.push(id)
+    })
+    const command = openerItem('compact-1')
+    if (command.body.kind === 'message') {
+      command.body.command = { name: 'compact' }
+    }
+    return {
+      chats,
+      events,
+      settled,
+      command,
+      show: (state: Row['state'], at: number, by: typeof opener = null, only = false) => {
+        opener = by
+        commandOnly = only
+        row = { state, stateStartedAt: at }
+        chats.observe(paneKey)
+      },
+      deliver: (id: string) => {
+        vi.spyOn(HOST_CLOCK, 'now').mockReturnValueOnce(1_500)
+        deliveries.admit(sessionId, id)
+        deliveries.adopt(link, { worktreeId: 'wt', sessionId, agent: 'claude' }, 'Hi')
+        chats.delivered(paneKey, sessionId)
+      },
+      end: async (at: number) => {
+        chats.news({
+          kind: 'turn-ended',
+          sessionId,
+          outcome: 'success',
+          readTurn: async () => ({}),
+          at
+        })
+        await new Promise((r) => setTimeout(r, 0))
+      }
+    }
+  }
+
+  it('leaves the chat free after it, also when it was refused before it ran', () => {
+    const { chats, settled, show, command } = setup()
+    show('working', 1_000, null, true)
+    expect(chats.turnBusy(paneKey)).toBe(true)
+    // Refused at its handover, in a chat with no turn before it: the end carries a newer date.
+    show('done', 1_050)
+    expect([chats.turnBusy(paneKey), settled]).toEqual([false, [link.externalId]])
+    show('working', 2_000, null, true)
+    show('working', 2_010, command, true)
+    show('done', 2_500)
+    expect([chats.turnBusy(paneKey), settled.length]).toEqual([false, 2])
+  })
+
+  it('keeps the turn before it open until that turn’s end is told', async () => {
+    const { chats, events, settled, show, deliver, command, end } = setup()
+    deliver('m1')
+    show('working', 2_000, openerItem('m1'))
+    show('working', 3_000, command, true)
+    expect(chats.toldTurn(paneKey)).toBe(2_000)
+    show('done', 3_500)
+    expect([chats.turnBusy(paneKey), settled]).toEqual([true, []])
+    await end(3_500)
+    expect(events.find((event) => event.kind === 'turn-ended')).toMatchObject({ turnId: 2_000 })
+    expect([chats.turnBusy(paneKey), settled]).toEqual([false, [link.externalId]])
+  })
+
+  it('names the turn before it by its own start when it already runs as that turn’s end comes', async () => {
+    const { chats, events, settled, show, deliver, command, end } = setup()
+    deliver('m1')
+    show('working', 2_000, openerItem('m1'))
+    show('working', 3_000, null, true)
+    show('working', 3_010, command, true)
+    await end(2_900)
+    const told = events.flatMap((event) =>
+      event.kind === 'turn-started' ? [event.at] : event.kind === 'turn-ended' ? [event.turnId] : []
+    )
+    expect(told).toEqual([2_000, 2_000])
+    show('working', 3_010, command, true)
+    expect([chats.toldTurn(paneKey), chats.turnBusy(paneKey)]).toEqual([null, true])
+    show('done', 3_500)
+    expect([chats.turnBusy(paneKey), settled.at(-1)]).toEqual([false, link.externalId])
+    expect(events).toHaveLength(2)
+  })
+
+  it('gives a message that waits behind it a turn of its own', () => {
+    const { chats, events, show, deliver, command } = setup()
+    show('working', 1_000, null, true)
+    deliver('m1')
+    // With a message waiting, the host no longer calls it a command alone.
+    show('working', 1_010, command, false)
+    expect(events).toEqual([])
+    show('working', 2_000, openerItem('m1'))
+    const starts = events.filter((event) => event.kind === 'turn-started')
+    expect(starts).toEqual([expect.objectContaining({ at: 2_000, deliveryId: 'm1' })])
+    expect(chats.toldTurn(paneKey)).toBe(2_000)
+  })
+
+  it('leaves the chat free when the message that waited behind it is taken back', () => {
+    const { chats, show, deliver, command } = setup()
+    show('working', 1_000, null, true)
+    deliver('m1')
+    show('working', 1_010, command, false)
+    show('done', 1_500)
+    expect(chats.turnBusy(paneKey)).toBe(false)
+  })
 })

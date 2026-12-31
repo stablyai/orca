@@ -19,12 +19,14 @@ import {
 import {
   cancelBotToolSignInAttempt,
   finishBotToolSignInAttempt,
+  isBotToolSignInOpen,
   startBotToolSignInAttempt,
   waitBotToolSignInAttempt
 } from '../../../../../bots/tool-oauth/bot-tool-sign-in-attempts'
 import { defineMethod, InvalidArgumentError, type RpcContext } from '../../../core'
 import { rpcCallerOperationKey } from '../../../callers/rpc-caller-identity'
 import { targetBot } from './tools-target'
+import { endSignInWithAccess } from '../../../../../bots/team-share/bot-share-chats'
 
 /** The device asking, by the identity its connection proved; the bot's own chat and runs are refused. */
 function signInOwner(callerSessionId: string | undefined, context: RpcContext): string {
@@ -62,7 +64,7 @@ export const BOT_TOOLS_OWNED_SIGN_IN_METHODS = [
         if (!key) {
           throw new InvalidArgumentError('Orca doesn’t sign in to this tool.')
         }
-        return startBotToolSignInAttempt(
+        const attempt = await startBotToolSignInAttempt(
           owner,
           key,
           params.mode,
@@ -70,6 +72,11 @@ export const BOT_TOOLS_OWNED_SIGN_IN_METHODS = [
             ? { callerLoopbackPort: params.callerLoopbackPort }
             : undefined
         )
+        endSignInWithAccess(context, {
+          isOpen: () => isBotToolSignInOpen(attempt.flowId),
+          end: () => cancelBotToolSignInAttempt(owner, attempt.flowId, { evenExchanging: true })
+        })
+        return attempt
       })
     }
   }),

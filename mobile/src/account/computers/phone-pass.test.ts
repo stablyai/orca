@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import type { RelayE2eeLink } from '../../../../src/shared/remote-runtime/relay/client/relay-e2ee-link'
-import { pairingRelay } from '../../test-support/rpc-recording/fixtures/relay-pairing-fixtures'
+import type { RelayE2eeLink } from '#shared/remote-runtime/relay/client/relay-e2ee-link'
+import { pairingRelay } from '../../test-support/pairing-relay-fixture'
 import { connectMobileRelayRpcSession } from '../../transport/relay/mobile-relay-rpc-session'
 import { connect } from '../../transport/rpc/direct-rpc-connect'
 import { publishConnectionRevival } from '../../diagnostics/connection/connection-revival-signal'
@@ -47,7 +47,7 @@ vi.mock('../../transport/encryption/mobile-relay-client-platform', () => ({
   createMobileRelayClientPlatform: () => ({}),
   MOBILE_RELAY_CLIENT_PLATFORM: {}
 }))
-vi.mock('../../../../src/shared/remote-runtime/relay/client/relay-e2ee-link', () => ({
+vi.mock('#shared/remote-runtime/relay/client/relay-e2ee-link', () => ({
   RelayE2eeLink: class {
     constructor(options: ConstructorParameters<typeof RelayE2eeLink>[0]) {
       const send = (text: string) => (computer.hear(text, options.onText), true)

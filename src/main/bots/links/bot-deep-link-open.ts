@@ -1,3 +1,4 @@
+import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import type { BotDeepLink, BotDeepLinkOutcome } from '../../../shared/bot-deep-link'
 import {
   findLink,
@@ -12,9 +13,7 @@ import {
 export async function openBotDeepLink(
   store: ExternalConversationLinkStore,
   link: BotDeepLink,
-  workers?: (
-    sessionId: string
-  ) => Promise<readonly { host: string; chatSessionId: string | null; worktreeId: string | null }[]>
+  runtime: OrcaRuntimeService | null
 ): Promise<BotDeepLinkOutcome> {
   // The item is the target; its thread only told older apps where to go instead.
   if (link.botItem !== undefined) {
@@ -33,8 +32,13 @@ export async function openBotDeepLink(
   }
   let workspaceId = linked.workspace.worktreeId
   let sessionId = linked.link.sessionId
-  if (link.sessionId && link.sessionId !== sessionId && linked.link.bot && workers) {
-    const rows = await workers(sessionId).catch(() => [])
+  if (link.sessionId && link.sessionId !== sessionId && linked.link.bot && runtime) {
+    const rows =
+      await import('../../runtime/rpc/methods/orchestration/worker/session-workers-method')
+        .then(({ readSessionWorkers }) =>
+          readSessionWorkers(runtime, sessionId, { connectorOnly: true })
+        )
+        .catch(() => [])
     const worker = rows.find(
       (row) => row.host === 'local' && row.chatSessionId === link.sessionId && row.worktreeId
     )

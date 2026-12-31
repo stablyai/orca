@@ -2,7 +2,7 @@ import type { RefObject } from 'react'
 import type {
   BrowserAnnotateToolKey,
   GrabIntent
-} from '../../../../../../shared/browser/element-grab/browser-grab-types'
+} from '#shared/browser/element-grab/browser-grab-types'
 import type { GrabModeHook } from '../grab/useGrabMode'
 import type { MarkupShape } from '../drawing/markup-drawing-model'
 

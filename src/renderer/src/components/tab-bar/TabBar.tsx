@@ -27,7 +27,7 @@ import { useIsSharedBotHost } from '@/runtime/hosts/shared-bot-hosts/shared-bot-
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useTabStripScrollMemory } from './strip/tab-strip-scroll-memory'
-import type { ClientHostedBrowserRow } from '../../../../shared/browser/client-hosting/client-hosted-browser-rows'
+import type { ClientHostedBrowserRow } from '#shared/browser/client-hosting/client-hosted-browser-rows'
 import { buildTabDropIndicators } from './model/tab-bar-item-model'
 import { findPinnedHomeTabId, stripSortableIdsWithoutPinnedHome } from './model/pinned-home-tab'
 import { withPinnedHomeFirst } from '@/lib/workspace/tabs/order/pinned-home-order'

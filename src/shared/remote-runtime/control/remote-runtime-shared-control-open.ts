@@ -11,6 +11,7 @@ import { RemoteRuntimeClientError } from '../remote-runtime-client-error'
 import { remoteRuntimeUnavailableError } from '../requests/remote-runtime-request-frames'
 import {
   isOrcadIdleStopClose,
+  isTerminalsEndedClose,
   ORCAD_IDLE_STOP_CLOSE_CODE,
   RUNTIME_IDLE_STOPPED_ERROR_CODE,
   RUNTIME_IDLE_STOPPED_MESSAGE
@@ -212,7 +213,7 @@ export async function openPreparedSharedControlChannel(
         // "orcad stopping" is the same idle stop with a request still running: its requests fail
         // as possibly run (above), but the host is held down all the same.
         if (isOrcadIdleStopClose(close?.code, close?.reason)) {
-          options.onIdleStop?.()
+          options.onIdleStop?.(isTerminalsEndedClose(close?.code, close?.reason))
         }
         onClosed(error, cause, close)
       }

@@ -142,6 +142,28 @@ describeOnPosix('WSL command loop pool after a failed self-test', { timeout: 20_
     }
   })
 
+  it('takes a hung loop that ignores its kill for no proof that the distro runs', async () => {
+    let child: ChildProcessWithoutNullStreams | undefined
+    const pool = createWslCommandLoopPool({
+      spawnLoop: (marker) => {
+        child = loopChild('answers', marker)
+        child.kill = () => true
+        return child
+      },
+      readyTimeoutMs: 10_000
+    })
+    pools.push(pool)
+    try {
+      const channel = await pool.run('sleep 2')
+      expect(pool.hasWitnessLoop()).toBe(true)
+      channel?.close()
+      expect(child?.exitCode).toBeNull()
+      expect(pool.hasWitnessLoop()).toBe(false)
+    } finally {
+      child?.stdin.end()
+    }
+  })
+
   it('writes nothing to a loop whose self-test passes after the pool is disposed', async () => {
     const held = fifos('ready')
     let exited: Promise<unknown[]> | undefined

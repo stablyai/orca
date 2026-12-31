@@ -68,6 +68,8 @@ function fakeConnection(handler: (method: string, params: unknown) => unknown) {
     notify: () => {},
     respond: () => {},
     respondWithError: () => {},
+    pauseReading: () => {},
+    resumeReading: () => {},
     close: async () => true,
     forceClose: async () => true
   }
@@ -356,14 +358,15 @@ describe('ZCode structured session follow-ups (STA-37720)', () => {
 
   it('syncs Plan with local and inline images and only uses legacy Plan when confirmed', async () => {
     const dir = makeTempDir('orca-zcode-img-')
-    const imgPath = join(dir, 'shot.png')
-    writeFileSync(imgPath, PNG_1X1)
+    const webp = Buffer.from('UklGRhwAAABXRUJQVlA4TBAAAAAvAAAAAAdQwChg/wMR0f8A', 'base64')
+    const imgPath = join(dir, 'shot')
+    writeFileSync(imgPath, webp)
 
     const file = { type: 'image-ref' as const, alt: 'shot.png', path: imgPath }
     const inline = {
       type: 'image-ref' as const,
       alt: 'inline.png',
-      url: `data:image/png;base64,${PNG_1X1.toString('base64')}`
+      url: `data:image/png;base64,${webp.toString('base64')}`
     }
     const sendImage = (
       providerSessionId: string,
@@ -404,7 +407,7 @@ describe('ZCode structured session follow-ups (STA-37720)', () => {
         mode: 'yolo',
         planEnabled: true,
         attachments: [
-          { ref: imgPath, fileName: 'shot.png', mime: 'image/png', bytes: PNG_1X1.byteLength }
+          { ref: imgPath, fileName: 'shot.png', mime: 'image/webp', bytes: webp.byteLength }
         ]
       }
     })
@@ -439,7 +442,10 @@ describe('ZCode structured session follow-ups (STA-37720)', () => {
 
     const out2 = await sendImage('sess_in', inlineRpc, opts2, 'Build this now', inline, 'default')
     expect(out2.state).toBe('admitted')
-    expect(Buffer.concat(uploaded)).toEqual(PNG_1X1)
+    expect(inlineRpc.calls.find((c) => c.method === 'v4/attachment/begin')?.params).toMatchObject({
+      mime: 'image/webp'
+    })
+    expect(Buffer.concat(uploaded)).toEqual(webp)
     onUpload = () =>
       opts2.writeOption(inlineRpc.connection, 'sess_in', 'interactionMode', 'default', 5_000)
     const planOnly = sendImage('sess_in', inlineRpc, opts2, 'Plan only', inline)
@@ -455,8 +461,8 @@ describe('ZCode structured session follow-ups (STA-37720)', () => {
             {
               ref: 'zcode-artifact://sess_in/att-1',
               fileName: 'inline.png',
-              mime: 'image/png',
-              bytes: PNG_1X1.byteLength
+              mime: 'image/webp',
+              bytes: webp.byteLength
             }
           ]
         }
@@ -480,7 +486,7 @@ describe('ZCode structured session follow-ups (STA-37720)', () => {
     expect(oldRpc.calls.find((c) => c.method === 'session/send')?.params).toMatchObject({
       sessionId: 'sess_old',
       attachments: [
-        { kind: 'image', filename: 'shot.png', mimeType: 'image/png', localPath: imgPath }
+        { kind: 'image', filename: 'shot.png', mimeType: 'image/webp', localPath: imgPath }
       ]
     })
     expect(opts3.modes.needsPlanSync).toBe(false)
@@ -562,10 +568,7 @@ describe('ZCode startup permission mode reconciliation (STA-37820)', () => {
     let serverMode = 'build'
     let modeAtSend: string | null = null
     let releaseSetMode!: () => void
-    let markSetModeStarted!: () => void
-    const setModeStarted = new Promise<void>((resolve) => {
-      markSetModeStarted = resolve
-    })
+    const setModeStarted = Promise.withResolvers<void>()
     const { connection, calls } = fakeConnection(async (method, params) => {
       if (method === 'session/create') {
         serverMode = readModeParam(params) || 'build'
@@ -576,7 +579,7 @@ describe('ZCode startup permission mode reconciliation (STA-37820)', () => {
       }
       if (method === 'session/setMode') {
         const nextMode = readModeParam(params)
-        markSetModeStarted()
+        setModeStarted.resolve()
         await new Promise<void>((resolve) => {
           releaseSetMode = resolve
         })
@@ -595,7 +598,7 @@ describe('ZCode startup permission mode reconciliation (STA-37820)', () => {
     expect(openResult.startupPermissionMode).toBe('accept-edits')
 
     const applying = session.applyPermissionMode('ask')
-    await setModeStarted
+    await setModeStarted.promise
     const dispatched = session.dispatch(userDispatch('c1', [{ type: 'text', text: 'First turn' }]))
     await new Promise<void>((resolve) => setImmediate(resolve))
     expect(calls.some((c) => c.method === 'session/send')).toBe(false)

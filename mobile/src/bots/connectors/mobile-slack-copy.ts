@@ -3,14 +3,16 @@ import type { Translate } from '../../i18n/mobile-i18n'
 import { HOST_OFFLINE } from './bot-slack-operations'
 import {
   BOT_SLACK_DESKTOP_ERRORS,
+  BOT_SLACK_WORKSPACE_LIMIT,
   slackErrorParts,
   slackTeamState,
   type SlackErrorSource
 } from '../../../../src/shared/connector-bot-slack-contract'
+import { BOT_MAX_CONNECTOR_WORKSPACES } from '#shared/bot-types'
 import { slackOrcaLimit, slackOrcaWorkspace } from '../../../../src/shared/bots/slack-orca-setup'
 import type { PhoneSlackView } from './use-phone-bot-slack'
 
-export type SlackRowFace = {
+type SlackRowFace = {
   /** The workspace's name once Slack says it. */
   workspace: string | null
   description: string
@@ -79,6 +81,12 @@ export function slackErrorMessage(
       return t(
         'bots.slack.errors.wrongWorkspace',
         'This bot’s Slack app is in another workspace. Remove it from Slack first.'
+      )
+    case BOT_SLACK_WORKSPACE_LIMIT:
+      return t(
+        'bots.slack.errors.workspaceLimit',
+        'This bot is already in {{count}} Slack workspaces, the most it can be in. Remove it from one, then try again.',
+        { count: BOT_MAX_CONNECTOR_WORKSPACES }
       )
     case 'not_installed':
       return t('bots.slack.errors.notInstalled', 'Add this bot to Slack first.')

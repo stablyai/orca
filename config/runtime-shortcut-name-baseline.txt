@@ -4,8 +4,7 @@
 169 src/main/runtime/construction/runtime-edge-command-controller.ts
 40 src/main/runtime/construction/runtime-file-command-surface.ts
 63 src/main/runtime/construction/runtime-review-command-surface.ts
-83 src/main/runtime/construction/runtime-service-command-surface.ts
-23 src/main/runtime/integrations/automations/runtime-automation-command-surface.ts
+22 src/main/runtime/construction/runtime-service-command-surface.ts
 54 src/main/runtime/integrations/git/runtime-git-command-surface.ts
 44 src/main/runtime/integrations/linear/runtime-linear-command-surface.ts
 32 src/main/runtime/integrations/skill/runtime-skill-command-contract.ts

@@ -3,7 +3,7 @@ import type { WslMoveOrchestratorRecord } from '#shared/wsl-move/wsl-move-orches
 import { recordsUserChoice } from './wsl-move-orchestrator-external-transitions'
 import type { WslMoveInUseCheck } from './wsl-move-orchestrator-ports'
 
-export type WslMovePruneContext = {
+type WslMovePruneContext = {
   records: ReadonlyMap<string, WslMoveOrchestratorRecord>
   isBusy: (key: string) => boolean
   isDisposed: () => boolean

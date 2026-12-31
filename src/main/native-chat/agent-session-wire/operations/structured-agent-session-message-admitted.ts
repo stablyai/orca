@@ -1,9 +1,9 @@
-import type { AgentSessionSendResult } from '../../../../shared/agent-session/agent-session-wire'
+import type { AgentSessionSendResult } from '#shared/agent-session/agent-session-wire'
 import type {
   AgentJournalMessageItem,
   AgentJournalSubmission
-} from '../../../../shared/agent-session/journal/agent-session-journal-types'
-import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
+} from '#shared/agent-session/journal/agent-session-journal-types'
+import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
 import type {
   AgentSessionHandoverContext,
   StructuredAgentSessionHostDeps

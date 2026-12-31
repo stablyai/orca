@@ -26,7 +26,7 @@ const BOT_ASKS_LIMIT = 20
 
 /** Every conversation in the bot's home, /clear predecessors included, read from the saved journal
  *  without opening it; a chat not yet converted to SQL has no readable asks. */
-export async function readBotAsks(
+async function readBotAsks(
   store: AgentSessionRecordReader,
   journal: Pick<JournalSqlDatabase, 'sessionEpoch'> & {
     readers: Pick<JournalSqlReaderPool, 'point'>
@@ -78,7 +78,7 @@ export const BOT_ASKS_METHOD = defineMethod({
       asks: await readBotAsks(
         conversationRecordReader(host.deps.store),
         host.deps.journalDatabase,
-        runtime.lookAround,
+        runtime.parts.bots.lookAround,
         bot
       )
     }

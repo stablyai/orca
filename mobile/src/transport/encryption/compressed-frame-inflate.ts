@@ -3,7 +3,7 @@ import {
   inflateCompressedFrame,
   type CompressedFrameCodec,
   type InflatedFrame
-} from '../../../../src/shared/remote-runtime/e2ee/paired-e2ee-compressed-frame'
+} from '#shared/remote-runtime/e2ee/paired-e2ee-compressed-frame'
 import { pairedE2EENativeCodec } from './paired-e2ee-native-codec'
 
 const FFLATE_CODEC: CompressedFrameCodec = {

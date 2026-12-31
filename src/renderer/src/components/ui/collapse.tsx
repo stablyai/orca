@@ -31,12 +31,33 @@ type CollapseProps = {
   overflowVisibleWhenOpen?: boolean
   /** Preserve focus-ring room around inner controls when open (6px clip margin). */
   allowFocusRingOverflow?: boolean
+  /** Keep passing new children while closing, for content that must react to the close itself. */
+  liveExit?: boolean
   children: React.ReactNode
+}
+
+type ExitContentProps = { active: boolean; content: React.ReactNode }
+
+// Holds the last active content while Radix plays the exit. Schedules no updates, so fresh values cannot loop.
+class ExitContent extends React.Component<ExitContentProps, { content: React.ReactNode }> {
+  state = { content: this.props.content }
+
+  static getDerivedStateFromProps({
+    active,
+    content
+  }: ExitContentProps): { content: React.ReactNode } | null {
+    return active ? { content } : null
+  }
+
+  render(): React.ReactNode {
+    return this.state.content
+  }
 }
 
 /**
  * Animated vertical collapse for state-driven disclosures.
- * Default mode unmounts children after the close animation via Radix Collapsible Presence;
+ * Default mode holds the last open children while closing, so content may go null with `open`,
+ * then unmounts them after the animation via Radix Collapsible Presence;
  * `keepMounted` keeps children in the DOM with `hidden` + `inert` once settled closed and
  * animates smoothly via CSS grid-rows transitions.
  */
@@ -49,6 +70,7 @@ function Collapse({
   flexColumn = false,
   overflowVisibleWhenOpen = false,
   allowFocusRingOverflow = true,
+  liveExit = false,
   children
 }: CollapseProps): React.JSX.Element {
   const rootRef = useRef<HTMLDivElement>(null)
@@ -128,8 +150,8 @@ function Collapse({
 
   return (
     <Collapsible open={open} className={className}>
-      <CollapsibleContent id={id} role={role} animation="height" inert={!open}>
-        {children}
+      <CollapsibleContent id={id} role={role} animation="collapse" inert={!open}>
+        <ExitContent active={open || liveExit} content={children} />
       </CollapsibleContent>
     </Collapsible>
   )
@@ -236,24 +258,6 @@ function HorizontalCollapse({
   )
 }
 
-type ExitContentProps = { active: boolean; content: React.ReactNode }
-
-// Holds the last active content while Radix plays the exit. Schedules no updates, so fresh values cannot loop.
-class ExitContent extends React.Component<ExitContentProps, { content: React.ReactNode }> {
-  state = { content: this.props.content }
-
-  static getDerivedStateFromProps({
-    active,
-    content
-  }: ExitContentProps): { content: React.ReactNode } | null {
-    return active ? { content } : null
-  }
-
-  render(): React.ReactNode {
-    return this.state.content
-  }
-}
-
 /** `Collapse` for a nullable value: null closes it while the last content stays inert until the exit ends. */
 function CollapsePresence<T>({
   value,
@@ -266,7 +270,7 @@ function CollapsePresence<T>({
   const active = value !== null
   return (
     <Collapse {...props} open={active}>
-      <ExitContent active={active} content={active ? children(value) : null} />
+      {active ? children(value) : null}
     </Collapse>
   )
 }

@@ -1,7 +1,7 @@
 // Who is calling `bots.items.*`: only a bot's own chat on this host writes, and the author is always
 // that bot. Look around and Tidy-up runs resolve to their bot too, so they may read but never write.
-import type { Bot } from '../../../../../../shared/bot-types'
-import { isOrcaSessionId } from '../../../../../../shared/agent-session/identity/orca-session-address'
+import type { Bot } from '#shared/bot-types'
+import { isOrcaSessionId } from '#shared/agent-session/identity/orca-session-address'
 import { isBotBackgroundRun } from '../../../../../bots/automations/bot-background-run-records'
 import { botOfCaller } from '../../../../../bots/access/bot-of-caller'
 import { botOfSession } from '../../../../../bots/chats/bot-session-tabs'
@@ -10,7 +10,6 @@ import type { BotItemBotActor } from '../../../../../bots/items/bot-items-input'
 import type { BotItemSource } from '../../../../../bots/items/bot-items-schema'
 import { createCanonicalOrcaSessionResolver } from '../../../../orchestration/addressing/session-lineage/canonical-orca-session-id'
 import { readAgentSessionRecordStore } from '../../../../orchestration/addressing/session-lineage/structured-session-lineage'
-import type { OrcaRuntimeService } from '../../../../orca-runtime'
 import type { RuntimeBotsPart } from '../../../../agent-session/runtime-bots-part'
 import type { RuntimeOrchestrationPart } from '../../../../orchestration/runtime-orchestration-part'
 import { InvalidArgumentError, type RpcContext } from '../../../core'
@@ -20,6 +19,7 @@ import {
   botItemPeopleOfChat,
   type BotItemAccess
 } from '../../../../../bots/items/bot-item-access'
+import type { BotConversationActsForSources } from '../../../../../bots/access/bot-conversation-acts-for'
 import { botShareScopeOf } from '../../../../../bots/team-share/bot-share-chats'
 import { sessionCallerOf } from '../../../../orchestration/addressing/orchestration-caller-identity'
 
@@ -33,12 +33,10 @@ export type BotItemWriter = {
   actsForAccounts: readonly string[] | null
 }
 
-type CallerRuntime = Pick<
-  OrcaRuntimeService,
-  'lookAround' | 'botItems' | 'listAutomationRuns' | 'showAutomation'
-> & {
+type CallerRuntime = {
   parts: {
-    bots: Pick<RuntimeBotsPart, 'records'>
+    commands: BotConversationActsForSources['parts']['commands']
+    bots: Pick<RuntimeBotsPart, 'records' | 'lookAround' | 'botItems'>
     orchestration: Pick<
       RuntimeOrchestrationPart,
       'getOrchestrationDb' | 'getExistingOrchestrationDb'
@@ -74,7 +72,7 @@ export function attendedChatOf(
     return null
   }
   const record = readAgentSessionRecordStore()?.getRecord(sessionId) ?? { sessionId }
-  return isBotBackgroundRun(context.runtime.lookAround, record) ? null : sessionId
+  return isBotBackgroundRun(context.runtime.parts.bots.lookAround, record) ? null : sessionId
 }
 
 const ONLY_BOT_CHATS =
@@ -123,9 +121,9 @@ export function itemsWriter(
   const store = readAgentSessionRecordStore()
   const record = store?.getRecord(sessionId) ?? null
   const background =
-    runtime.lookAround.botOfLook(sessionId) !== null ||
-    runtime.lookAround.botOfTidyUp(sessionId) !== null ||
-    (record !== null && isBotBackgroundRun(runtime.lookAround, record))
+    runtime.parts.bots.lookAround.botOfLook(sessionId) !== null ||
+    runtime.parts.bots.lookAround.botOfTidyUp(sessionId) !== null ||
+    (record !== null && isBotBackgroundRun(runtime.parts.bots.lookAround, record))
   if (background) {
     throw new BotItemError('invalid_argument', BACKGROUND_READ_ONLY)
   }
@@ -146,7 +144,12 @@ export function itemsWriter(
     actsForAccounts: botItemPeopleOfChat(runtime, chatId),
     // Read only by writes that make an item or ask on one: it lists the bot's thread chats and runs.
     get source() {
-      return runtime.botItems.chatSource(bot, chatId, root, record?.conversationName ?? null)
+      return runtime.parts.bots.botItems.chatSource(
+        bot,
+        chatId,
+        root,
+        record?.conversationName ?? null
+      )
     }
   }
 }

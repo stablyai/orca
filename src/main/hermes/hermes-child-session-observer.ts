@@ -14,6 +14,7 @@ import type {
   HermesSubagentsQuery,
   HermesSubagentsReadResult
 } from '../foreign-sqlite-readers/hermes-subagents-result'
+import { HermesChildQuietClock } from './hermes-child-quiet-clock'
 import {
   extractLiveDelegateChildIds,
   HermesChildRoster,
@@ -24,24 +25,22 @@ import {
   resolveDefaultHermesHomeAsync,
   resolveHermesActiveProfileHome
 } from './hermes-default-home'
+import { isRecord } from '#shared/validation/record'
 
 const DEFAULT_TIMING = {
   activePollMs: 1_000,
   initialPollDelayMs: 250,
   pendingSpawnWindowMs: 20_000,
   postCompleteGraceMs: 5_000,
-  idleStaleCutoffMs: 60_000
+  // Hermes saves a child's heartbeat at most once a minute; this tolerates missed saves.
+  idleStaleCutoffMs: 180_000
 } as const
 const MAX_BACKOFF_MS = 10_000
 const MAX_CONSECUTIVE_FAILURES = 5
 
-export type HermesChildObserverOptions = Partial<typeof DEFAULT_TIMING> & {
+type HermesChildObserverOptions = Partial<typeof DEFAULT_TIMING> & {
   dbPath?: string
   readSubagents?: (query: HermesSubagentsQuery) => Promise<HermesSubagentsReadResult>
-}
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null
 }
 
 async function resolveHermesDbPathAsync(env: Readonly<Record<string, string>>): Promise<string> {
@@ -93,7 +92,7 @@ class HermesChildSessionObserver implements AcpChildSessionObserver {
   private pollAgain = false
   private pendingUntil = 0
   private consecutiveFailures = 0
-  private unchangedSince: number | null = null
+  private readonly quiet = new HermesChildQuietClock()
   private activePoll: Promise<void> | null = null
   private timer: ReturnType<typeof setTimeout> | null = null
   private timerDueAt = 0
@@ -134,7 +133,7 @@ class HermesChildSessionObserver implements AcpChildSessionObserver {
       return
     }
     this.consecutiveFailures = 0
-    this.unchangedSince = null
+    this.quiet.reset()
     if (this.needsSeed && 'rawOutput' in update) {
       extractLiveDelegateChildIds(update.rawOutput, this.liveChildIds)
     }
@@ -180,6 +179,8 @@ class HermesChildSessionObserver implements AcpChildSessionObserver {
       return
     }
     this.paused = false
+    // Paused time is not silence: the host may have slept with no timer to discount it.
+    this.quiet.reset()
     if (!this.started) {
       return
     }
@@ -284,10 +285,15 @@ class HermesChildSessionObserver implements AcpChildSessionObserver {
       return null
     }
     const { activePollMs, idleStaleCutoffMs } = this.timing
-    if (this.input.isParentTurnOpen?.() === false && this.unchangedSince !== null) {
-      const quietFor = this.input.now() - this.unchangedSince
-      if (quietFor >= idleStaleCutoffMs) {
+    const { unchangedSince, silentSince } = this.quiet
+    if (this.input.isParentTurnOpen?.() === false && unchangedSince !== null) {
+      const now = this.input.now()
+      if (silentSince !== null && now - silentSince >= idleStaleCutoffMs) {
         return null
+      }
+      const quietFor = now - unchangedSince
+      if (quietFor >= activePollMs * 60) {
+        return MAX_BACKOFF_MS
       }
       if (quietFor >= activePollMs * 10) {
         return Math.min(MAX_BACKOFF_MS, activePollMs * 5)
@@ -309,6 +315,7 @@ class HermesChildSessionObserver implements AcpChildSessionObserver {
     this.clearTimer()
     this.timerDueAt = nextDueAt
     this.timer = setTimeout(() => {
+      this.quiet.discount(this.input.now() - this.timerDueAt)
       this.timer = null
       this.timerDueAt = 0
       void this.runPoll()
@@ -452,6 +459,7 @@ class HermesChildSessionObserver implements AcpChildSessionObserver {
         }
         const seedPass = this.needsSeed
         const activeChildIds = this.roster.activeChildIds()
+        const readStartedAt = this.input.now()
         const result = await this.readSubagents({
           dbPath,
           parentSessionId: this.input.providerSessionId,
@@ -459,7 +467,7 @@ class HermesChildSessionObserver implements AcpChildSessionObserver {
           skipTerminalIds: this.roster.drainedTerminalIds(),
           ...(activeChildIds.length > 0 ? { activeChildIds } : {}),
           ...(seedPass ? { seed: true, seedBeforeSec: this.attachedAtSec } : {})
-        })
+        }).finally(() => this.quiet.discount(this.input.now() - readStartedAt))
         if (this.disposed || this.nativeSubagentsActive) {
           return
         }
@@ -477,7 +485,7 @@ class HermesChildSessionObserver implements AcpChildSessionObserver {
           }
           const settled =
             result.status === 'missing' ? this.roster.reconcileMissing(new Set()) : false
-          this.unchangedSince = settled ? null : (this.unchangedSince ?? this.input.now())
+          this.quiet.observe(settled, result.children, this.input.now())
           return
         }
         const {
@@ -489,7 +497,7 @@ class HermesChildSessionObserver implements AcpChildSessionObserver {
           this.pollAgain = true
         }
         const changed = this.roster.reconcileMissing(presentIds, result.activeTruncated) || applied
-        this.unchangedSince = changed ? null : (this.unchangedSince ?? this.input.now())
+        this.quiet.observe(changed, result.children, this.input.now())
         if (
           !this.pollAgain &&
           !this.hasActiveWork() &&

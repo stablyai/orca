@@ -1,21 +1,20 @@
 import type { ContextBridge, IpcRenderer } from 'electron'
 import {
-  BROWSER_EXTENSION_API_SURFACE,
-  PRELOAD_BROWSER_EXTENSION_ACTIVE_TABS_CHANNEL,
-  PRELOAD_BROWSER_EXTENSION_ACTIVE_TABS_EVENT,
-  PRELOAD_BROWSER_EXTENSION_ACTIVE_TABS_NAMESPACE,
-  PRELOAD_BROWSER_EXTENSION_EVENT_CHANNEL,
-  PRELOAD_BROWSER_EXTENSION_INVOKE_CHANNEL
-} from './browser/extensions/api/browser-extension-api-surface'
+  BROWSER_EXTENSION_ACTIVE_TABS_CHANNEL,
+  BROWSER_EXTENSION_ACTIVE_TABS_EVENT,
+  BROWSER_EXTENSION_ACTIVE_TABS_NAMESPACE,
+  BROWSER_EXTENSION_EVENT_CHANNEL,
+  BROWSER_EXTENSION_INVOKE_CHANNEL,
+  CHROME_WEB_STORE_ORIGIN,
+  FIRST_DISCARDED_BROWSER_TAB_ID
+} from '#shared/browser/extensions/browser-extension-channels'
+import { BROWSER_EXTENSION_API_SURFACE } from './browser/extensions/api/browser-extension-api-surface'
 import {
   installBrowserExtensionApis,
   type BrowserExtensionInvokeReply,
   type BrowserExtensionMainWorldBridge
 } from './browser/extensions/api/browser-extension-main-world'
-import {
-  installBrowserExtensionDocumentTargets,
-  PRELOAD_FIRST_DISCARDED_TAB_ID
-} from './browser/extensions/documents/browser-extension-document-targets'
+import { installBrowserExtensionDocumentTargets } from './browser/extensions/documents/browser-extension-document-targets'
 import { installBrowserExtensionActiveTabScripting } from './browser/extensions/documents/browser-extension-active-tab-scripting'
 import { passesBrowserExtensionEventFilter } from './browser/extensions/api/browser-extension-event-filters'
 import { installBrowserExtensionInertApis } from './browser/extensions/api/browser-extension-inert-apis'
@@ -31,10 +30,7 @@ import {
   installBrowserExtensionStorageSync,
   PRELOAD_STORAGE_SYNC_CONSTANTS
 } from './browser/extensions/storage/browser-extension-storage-sync'
-import {
-  CHROME_WEB_STORE_ORIGIN,
-  installChromeWebStoreBridge
-} from './browser/extensions/web-store/browser-extension-web-store-bridge'
+import { installChromeWebStoreBridge } from './browser/extensions/web-store/browser-extension-web-store-bridge'
 
 const electron: { contextBridge: ContextBridge; ipcRenderer: IpcRenderer } = require('electron')
 const { contextBridge, ipcRenderer } = electron
@@ -65,7 +61,7 @@ function readContextHref(): string {
 async function invoke(request: unknown): Promise<BrowserExtensionInvokeReply> {
   try {
     const reply: BrowserExtensionInvokeReply = await ipcRenderer.invoke(
-      PRELOAD_BROWSER_EXTENSION_INVOKE_CHANNEL,
+      BROWSER_EXTENSION_INVOKE_CHANNEL,
       request,
       navigator.userActivation.isActive
     )
@@ -88,7 +84,7 @@ function installExtensionContextApis(): void {
     }
     resolveActiveTabsReady()
   }
-  ipcRenderer.on(PRELOAD_BROWSER_EXTENSION_EVENT_CHANNEL, (_event, payload: unknown) => {
+  ipcRenderer.on(BROWSER_EXTENSION_EVENT_CHANNEL, (_event, payload: unknown) => {
     if (
       payload &&
       typeof payload === 'object' &&
@@ -99,8 +95,8 @@ function installExtensionContextApis(): void {
       const { namespace, event, args } = payload
       if (typeof namespace === 'string' && typeof event === 'string' && Array.isArray(args)) {
         if (
-          namespace === PRELOAD_BROWSER_EXTENSION_ACTIVE_TABS_NAMESPACE &&
-          event === PRELOAD_BROWSER_EXTENSION_ACTIVE_TABS_EVENT
+          namespace === BROWSER_EXTENSION_ACTIVE_TABS_NAMESPACE &&
+          event === BROWSER_EXTENSION_ACTIVE_TABS_EVENT
         ) {
           const raw = args[0]
           if (Array.isArray(raw)) {
@@ -122,7 +118,7 @@ function installExtensionContextApis(): void {
           resolveActiveTabsReady = resolve
         })
         void ipcRenderer
-          .invoke(PRELOAD_BROWSER_EXTENSION_ACTIVE_TABS_CHANNEL)
+          .invoke(BROWSER_EXTENSION_ACTIVE_TABS_CHANNEL)
           .then((result: unknown) => {
             if (!receivedActiveTabsPush && Array.isArray(result)) {
               notifyActiveTabs(result.filter((id): id is number => typeof id === 'number'))
@@ -180,11 +176,11 @@ function installExtensionContextApis(): void {
   })
   contextBridge.executeInMainWorld({
     func: installBrowserExtensionDocumentTargets,
-    args: [bridge, PRELOAD_FIRST_DISCARDED_TAB_ID]
+    args: [bridge, FIRST_DISCARDED_BROWSER_TAB_ID]
   })
   contextBridge.executeInMainWorld({
     func: installBrowserExtensionActiveTabScripting,
-    args: [bridge, PRELOAD_FIRST_DISCARDED_TAB_ID]
+    args: [bridge, FIRST_DISCARDED_BROWSER_TAB_ID]
   })
   // Pages only hide content scripts' relayed sync calls; the worker answers them.
   contextBridge.executeInMainWorld({ func: installContentScriptRelayFilter, args: [] })

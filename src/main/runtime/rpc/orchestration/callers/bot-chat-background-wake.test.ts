@@ -62,7 +62,7 @@ describe("a background job's exit wake to the bot chat that started it", () => {
     vi.spyOn(h.runtime.parts.mail, 'notifyMessageArrived').mockImplementation(
       (to) => void wakes.push(to)
     )
-    vi.spyOn(h.runtime, 'listAutomationRuns').mockReturnValue([])
+    vi.spyOn(h.runtime.parts.commands.automations, 'listRuns').mockReturnValue([])
     await h.dispatch(
       orchestrationRequest(
         'orchestration.runCreate',

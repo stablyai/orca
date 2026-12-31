@@ -1,12 +1,13 @@
 // Closing and replacing a bot's Home Chat (`/new` or agent change): active Runs hand over once
 // durable; finished Runs unbind cleanly.
-import type { Bot, BotAgent } from '../../../shared/bot-types'
-import { botOnSetup } from '../../../shared/bots/settings/bot-agent-setup'
-import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
+import type { RuntimeBotsPart } from '../../runtime/agent-session/runtime-bots-part'
+import type { Bot, BotAgent } from '#shared/bot-types'
+import { botOnSetup } from '#shared/bots/settings/bot-agent-setup'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import { restoreGoogleSetupCard } from '../../google/google-setup-chat-cards'
 import { googleSetupRuns } from '../../google/google-setup-runs'
 import { isOrcaSessionId } from '#shared/agent-session/identity/orca-session-address'
-import { sameBotHome, type BotHomeOf } from '../../../shared/bots/chats/bot-home-of'
+import { sameBotHome, type BotHomeOf } from '#shared/bots/chats/bot-home-of'
 import type { RuntimeHostPart } from '../../runtime/construction/runtime-host-part'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { closeStructuredAgentSessionChild } from '../../runtime/agent-session/lifecycle/structured-agent-session-close'
@@ -44,7 +45,12 @@ export async function handOverReplacedBotChatRuns(
     return
   }
   // Before the handover's notice can start the next chat's first turn.
-  await claimReplacedChatItemUploads(runtime.botItems, bot.id, replacedSessionId, nextSessionId)
+  await claimReplacedChatItemUploads(
+    runtime.parts.bots.botItems,
+    bot.id,
+    replacedSessionId,
+    nextSessionId
+  )
   const chatTitle =
     readAgentSessionRecordStore()?.getRecord(replacedSessionId)?.conversationName ?? null
   const carried = isBotHandoverSuppressed(bot.id)
@@ -164,12 +170,15 @@ export async function dropReplacedChatMail(
 }
 
 export function isBotSessionThreadLinked(
-  runtime: Partial<Pick<OrcaRuntimeService, 'getExternalConversationSeam'>> & {
-    parts: { host: Pick<RuntimeHostPart, 'requireStore'> }
+  runtime: {
+    parts: {
+      bots: Partial<Pick<RuntimeBotsPart, 'getExternalConversationSeam'>>
+      host: Pick<RuntimeHostPart, 'requireStore'>
+    }
   },
   sessionId: string
 ): boolean {
-  if (runtime.getExternalConversationSeam?.()?.linkForSession(sessionId)) {
+  if (runtime.parts.bots.getExternalConversationSeam?.()?.linkForSession(sessionId)) {
     return true
   }
   try {

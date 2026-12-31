@@ -13,13 +13,15 @@ import { translate } from '@/i18n/i18n'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { unwrapRuntimeRpcResult } from '@/runtime/rpc/calls/runtime-rpc-result'
 import { extractRuntimeTransportDiagnostics } from '@/runtime/hosts/connections/runtime-status-probe-diagnostics'
+import { listRuntimeEnvironmentsForDisplay } from '@/store/slices/runtime-status/runtime-status-hydration'
 import { useAppStore } from '@/store/index'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import {
   isListedRemoteServer,
   type PublicKnownRuntimeEnvironment
-} from '../../../../../../shared/remote-runtime/host-catalog/runtime-environments'
-import type { RuntimeStatus } from '../../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+} from '#shared/remote-runtime/host-catalog/runtime-environments'
+import type { RuntimeStatus } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
+import { hasRuntimeRpcErrorCode } from '#shared/remote-runtime/rpc/runtime-rpc-error-code'
 import { evaluateHostDetails, type RuntimeHostDetails } from './runtime-environment-host-details'
 
 type RuntimeEnvironmentCatalog = {
@@ -81,7 +83,10 @@ export function useRuntimeEnvironmentCatalog(): RuntimeEnvironmentCatalog {
         setIsLoading(true)
       }
       try {
-        const nextEnvironments = await window.api.runtimeEnvironments.list()
+        const nextEnvironments = await listRuntimeEnvironmentsForDisplay(useAppStore.getState)
+        if (nextEnvironments === null) {
+          return
+        }
         const visibleEnvironments = nextEnvironments.filter(isListedRemoteServer)
         // Prune removed servers from store status so they cannot linger in sidebar pickers.
         useAppStore.getState().setRuntimeEnvironments(nextEnvironments)
@@ -152,7 +157,10 @@ export function useRuntimeEnvironmentCatalog(): RuntimeEnvironmentCatalog {
                     runtimeStatus: null,
                     remoteControl: remoteControl ?? null,
                     compatibility: null,
-                    error: readIpcErrorDetail(error) ?? String(error)
+                    // A user's disconnect is no failed probe.
+                    error: hasRuntimeRpcErrorCode(error, 'runtime_manually_disconnected')
+                      ? null
+                      : (readIpcErrorDetail(error) ?? String(error))
                   }
                 }))
               }

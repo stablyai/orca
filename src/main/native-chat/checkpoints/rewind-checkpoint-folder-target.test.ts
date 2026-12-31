@@ -10,7 +10,7 @@ import {
 } from '#shared/secure-storage/windows-security-addon'
 import { createFakeWindowsSecurity } from '#shared/secure-storage/windows-security-addon.test-fixture'
 import { installRealWorkerThreadChildProcesses } from '../../worker-thread-child-process/worker-thread-child-process-real.test-fixtures'
-import { RawWorkspaceBackup } from './git-checkpoint-raw-backup'
+import { RawWorkspaceBackup } from './git/git-checkpoint-raw-backup'
 import type * as FolderTarget from './rewind-checkpoint-folder-target'
 import type { RewindCheckpointRow, RewindCheckpointStorage } from './rewind-checkpoint-schema'
 import { RewindCheckpointService } from './rewind-checkpoint-service'
@@ -167,6 +167,9 @@ it('keeps the backup and says where it is when the letter changes between two ro
   expect(restored).toMatchObject({ partlyRestored: { folder: chat.letter } })
   await expect(readFile(path.join(chat.own, 'file.txt'), 'utf8')).resolves.toBe('before\n')
   await expect(readFile(path.join(backupDir!, 'blob-1'), 'utf8')).resolves.toBe('edited\n')
+  await expect(readFile(path.join(backupDir!, 'files.txt'), 'utf8')).resolves.toBe(
+    `blob-1: ${path.join(chat.own, 'file.txt')}\n`
+  )
 })
 
 it("keeps a sibling worktree's new file when the letter moves there during the clean-up", async () => {

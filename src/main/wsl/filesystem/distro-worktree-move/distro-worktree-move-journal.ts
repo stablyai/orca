@@ -14,6 +14,7 @@ import type { MovedFolder } from '#shared/wsl-move/moved-folder-path'
 import type { WslDriveUncWorktreeLink } from '#shared/wsl-move/wsl-drive-unc-conversion-types'
 import { isWorktreeLinkList } from '../wsl-drive-unc-conversion-journal'
 import { createMigrationJournalDirectory } from '../../../persistence/migrating-orcad-catalog/cutover-journals/migration-journal-directory'
+import { isNonEmptyString } from '#shared/validation/non-empty-string'
 
 const PHASES = ['prepared', 'checked-out', 'profile-rewritten', 'finished', 'left'] as const
 
@@ -113,17 +114,17 @@ function parseMove(value: unknown): DistroWorktreeMove {
     !isPlainRecord(value) ||
     !phase ||
     value.version !== 1 ||
-    !isText(value.migrationId) ||
-    !isText(value.profileId) ||
-    !isText(value.projectId) ||
-    !isText(value.distro) ||
+    !isNonEmptyString(value.migrationId) ||
+    !isNonEmptyString(value.profileId) ||
+    !isNonEmptyString(value.projectId) ||
+    !isNonEmptyString(value.distro) ||
     !Array.isArray(value.worktrees) ||
     !isTextList(value.stayed) ||
     !(value.driveLinks === undefined || isWorktreeLinkList(value.driveLinks)) ||
     !(value.followed === undefined || Array.isArray(value.followed)) ||
     !isPairList(value.worktreeIds) ||
     !isTextList(value.rewrittenStores) ||
-    !isText(value.createdAt)
+    !isNonEmptyString(value.createdAt)
   ) {
     throw new Error('distro_worktree_move_malformed')
   }
@@ -155,16 +156,19 @@ function parseWorktree(value: unknown): MovingDistroWorktree {
   if (
     !isPlainRecord(value) ||
     !isTextList(value.repoIds) ||
-    !isText(value.repoPath) ||
-    !isText(value.entry) ||
-    !isText(value.oldPath) ||
-    !isText(value.targetPath) ||
-    !isText(value.targetInDistro) ||
+    !isNonEmptyString(value.repoPath) ||
+    !isNonEmptyString(value.entry) ||
+    !isNonEmptyString(value.oldPath) ||
+    !isNonEmptyString(value.targetPath) ||
+    !isNonEmptyString(value.targetInDistro) ||
     !isPlainRecord(value.onlyInOldFolder) ||
     !isTextList(value.onlyInOldFolder.names) ||
     typeof value.onlyInOldFolder.total !== 'number' ||
-    !(value.branch === null || (isText(value.branch) && value.branch.startsWith('refs/heads/'))) ||
-    !isText(value.commit) ||
+    !(
+      value.branch === null ||
+      (isNonEmptyString(value.branch) && value.branch.startsWith('refs/heads/'))
+    ) ||
+    !isNonEmptyString(value.commit) ||
     !/^[0-9a-f]{40,64}$/.test(value.commit)
   ) {
     throw new Error('distro_worktree_move_malformed')
@@ -188,10 +192,10 @@ function parseWorktree(value: unknown): MovingDistroWorktree {
 function parseFollowed(value: unknown): MovedFolder {
   if (
     !isPlainRecord(value) ||
-    !isText(value.from) ||
-    !isText(value.to) ||
-    !isText(value.toInDistro) ||
-    !(value.folderWorkspaceId === undefined || isText(value.folderWorkspaceId))
+    !isNonEmptyString(value.from) ||
+    !isNonEmptyString(value.to) ||
+    !isNonEmptyString(value.toInDistro) ||
+    !(value.folderWorkspaceId === undefined || isNonEmptyString(value.folderWorkspaceId))
   ) {
     throw new Error('distro_worktree_move_malformed')
   }
@@ -199,10 +203,8 @@ function parseFollowed(value: unknown): MovedFolder {
   return { from, to, toInDistro, ...(folderWorkspaceId ? { folderWorkspaceId } : {}) }
 }
 
-const isText = (value: unknown): value is string => typeof value === 'string' && value.length > 0
-
 const isTextList = (value: unknown): value is string[] =>
-  Array.isArray(value) && value.every(isText)
+  Array.isArray(value) && value.every(isNonEmptyString)
 
 const isPairList = (value: unknown): value is [string, string][] =>
   Array.isArray(value) && value.every((pair) => isTextList(pair) && pair.length === 2)

@@ -3,36 +3,41 @@ import {
   getConnectionExecutionHostId,
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
-} from '../../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import {
   agentPaneWorkspace,
   type AgentPaneChange
 } from '../../../agent-hooks/observations/agent-transition-detector'
-import type { TerminalSideEffectBatch } from '../../../../shared/terminal/output/terminal-side-effect-facts'
-import { buildAgentNotificationId } from '../../../../shared/agent-status/presentation/agent-notification-id'
-import type { AgentStatusIpcPayload } from '../../../../shared/agent-status/contracts/agent-status-ipc-payload'
+import type { TerminalSideEffectBatch } from '#shared/terminal/output/terminal-side-effect-facts'
+import { buildAgentNotificationId } from '#shared/agent-status/presentation/agent-notification-id'
+import type { AgentStatusIpcPayload } from '#shared/agent-status/contracts/agent-status-ipc-payload'
 import type {
   AgentStatusOrchestrationContext,
   AgentStatusState
-} from '../../../../shared/agent-status/contracts/agent-status-types'
-import { resolveExplicitTerminalTitleAgentType } from '../../../../shared/agent-status/title/terminal-title-agent-type'
+} from '#shared/agent-status/contracts/agent-status-types'
+import { resolveExplicitTerminalTitleAgentType } from '#shared/agent-status/title/terminal-title-agent-type'
 import {
   isCoordinatorOnlyNews,
   withApprovalTitle
-} from '../../../../shared/orchestration/workers/dispatched-worker-attention'
+} from '#shared/orchestration/workers/dispatched-worker-attention'
 import {
   isBotSpawnedNewsMuted,
   type BotWorkspacePlace
-} from '../../../../shared/bots/work/bot-spawned-agent-mute'
-import { agentTurnNotificationFields } from '../../../../shared/notifications/agent-turn-notification-fields'
+} from '#shared/bots/work/bot-spawned-agent-mute'
+import { agentTurnNotificationFields } from '#shared/notifications/agent-turn-notification-fields'
 import { PhoneAlertFanout } from '../mobile-push-delivery-policy'
-import { isNotificationSourceEnabled } from '../../../../shared/notifications/notification-source-gate'
+import {
+  terminalNotificationRequests,
+  threadMessageIdentity,
+  type ThreadNotification
+} from '#shared/notifications/thread-snooze'
+import { isNotificationSourceEnabled } from '#shared/notifications/notification-source-gate'
 import type {
   NotificationDispatchRequest,
   NotificationSettings
-} from '../../../../shared/notifications/notification-settings-types'
+} from '#shared/notifications/notification-settings-types'
 import { buildNotificationOptions } from '../../../notifications/notification-options'
-import type { MobileNotificationDispatchEvent } from './runtime-mobile-notification-controller'
+import type { MobileNotificationDispatchEvent } from '#shared/notifications/mobile-notification-events'
 import { TerminalAgentTurnNews } from './terminal-agent-turn-news'
 import type { RuntimeClientEventBus } from '../../client/events/runtime-client-event-bus'
 import { TerminalHooklessNews, type TerminalHooklessNewsItem } from './terminal-hookless-news'
@@ -57,7 +62,8 @@ type TurnNews = PaneNews & {
   windowOwned: boolean
 }
 
-export type TerminalAgentPhonePushDeps = {
+type TerminalAgentPhonePushDeps = {
+  isFinishSnoozed?: (paneKey: string, news: ThreadNotification) => boolean
   /** A desktop window owns this host and pushes its phones itself. */
   hasWindow: () => boolean
   readNotificationSettings: () => NotificationSettings | undefined
@@ -238,6 +244,24 @@ export class TerminalAgentPhonePush {
     }
     // The gate, alert kind and wording follow the state the mutes used, as the window's request does.
     const request = this.buildRequest(news, turnState, liveTitle)
+    if (
+      source === 'agent-task-complete' &&
+      this.deps.isFinishSnoozed?.(paneKey, {
+        state: turnState,
+        dispatch:
+          turnState === 'waiting' || turnState === 'blocked'
+            ? readOrchestration()?.dispatchId
+            : undefined,
+        outcome: request.agentTurnOutcome,
+        agent: request.agentType,
+        provider: row?.providerSession?.id,
+        ...threadMessageIdentity(row, row?.receivedAt, true),
+        faultAt: row?.turnEndedAt ?? row?.mainAgent?.stateStartedAt ?? row?.stateStartedAt,
+        requests: terminalNotificationRequests(turnState, row)
+      })
+    ) {
+      return
+    }
     const { agentState } = request
     const settings = this.deps.readNotificationSettings()
     // The window's own fan-out gates the phone on these same preferences.

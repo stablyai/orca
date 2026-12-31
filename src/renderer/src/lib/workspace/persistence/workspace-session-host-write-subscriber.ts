@@ -1,4 +1,4 @@
-import { toRuntimeExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import { toRuntimeExecutionHostId } from '#shared/execution-host/execution-host'
 import {
   createSessionWriteSubscriber,
   type SessionWriteSubscriberDeps

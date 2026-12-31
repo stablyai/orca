@@ -116,6 +116,16 @@ export async function routeDesktopBrowserBridgeRpc(options: {
       'tab create --profile is not available from an SSH host; the desktop picks the profile for new tabs. Drop --profile, or open the tab on the desktop.'
     )
   }
+  if (
+    forwardedMethod === 'browser.tabCreate' &&
+    isPlainRecord(params.placement) &&
+    params.placement.kind === 'thisDevice'
+  ) {
+    throw new BrowserError(
+      'invalid_argument',
+      '--on-this-device works only from the computer whose Orca desktop shows the tab. Drop it, or open the tab on the desktop.'
+    )
+  }
   // Every later command goes to the desktop, so a tab in this host's own browser would be unreachable.
   if (forwardedMethod === 'browser.tabCreate' && params.placement !== undefined) {
     throw new BrowserError(
