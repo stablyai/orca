@@ -333,4 +333,182 @@ describe('corrupt settings startup recovery (STA-6266)', () => {
     expect(legacyLoaded.settings.voice?.dictationMode).toBe('toggle')
     expect(legacyLoaded.settings.voice?.dictationHoldToRecord).toBe(true)
   })
+
+  it('isolates blank model choices and >32 options in launchPreferences.modelSelection without throwing', async () => {
+    seedDamagedSqliteProfile({})
+    const seedStore = createStore()
+    await seedStore.flushPendingOrThrowAsync()
+    await closeTestStores()
+    const baseSettled = JSON.parse(readPersistedStateJson())
+
+    // Blank/whitespace codex model choice is dropped while preserving valid sibling options.
+    const blankCase = structuredClone(baseSettled)
+    blankCase.settings.sourceControlAi.actions.fixChecks = {
+      commandInputTemplate: '{basePrompt}',
+      agentId: 'codex',
+      launchPreferences: {
+        agentId: 'codex',
+        modelSelection: {
+          base: 'default',
+          model: { agentId: 'codex', value: '   ' },
+          options: { effort: { agentId: 'codex', value: 'high' } }
+        }
+      }
+    }
+    const blankRuntime = new StoreRuntimeState({ dataFile: dataFile() })
+    const blankLoaded = new LoadedStateParsingOperations(
+      blankRuntime,
+      new LoadedCohortMigrationOperations(blankRuntime)
+    ).loadFromAuthority(JSON.stringify(blankCase))
+    expect(blankRuntime.load.needsSave).toBe(true)
+    expect(
+      blankLoaded.settings.sourceControlAi?.actions?.fixChecks?.launchPreferences?.modelSelection
+    ).toEqual({
+      base: 'default',
+      options: { effort: { agentId: 'codex', value: 'high' } }
+    })
+
+    // 33 options (>32 bound) are dropped while preserving the valid model choice.
+    const tooManyOptions = Object.fromEntries(
+      Array.from({ length: 33 }, (_, i) => [`opt${i}`, { agentId: 'codex', value: `v${i}` }])
+    )
+    const oversizedCase = structuredClone(baseSettled)
+    oversizedCase.settings.sourceControlAi.actions.fixChecks = {
+      commandInputTemplate: '{basePrompt}',
+      agentId: 'codex',
+      launchPreferences: {
+        agentId: 'codex',
+        modelSelection: {
+          base: 'default',
+          model: { agentId: 'codex', value: 'gpt-5' },
+          options: tooManyOptions
+        }
+      }
+    }
+    writePersistedStateJson(dataFile(), JSON.stringify(oversizedCase))
+    const oversizedRuntime = new StoreRuntimeState({ dataFile: dataFile() })
+    const oversizedLoaded = new LoadedStateParsingOperations(
+      oversizedRuntime,
+      new LoadedCohortMigrationOperations(oversizedRuntime)
+    ).loadFromAuthority(readPersistedStateJson())
+    expect(oversizedRuntime.load.needsSave).toBe(true)
+    expect(
+      oversizedLoaded.settings.sourceControlAi?.actions?.fixChecks?.launchPreferences
+        ?.modelSelection
+    ).toEqual({
+      base: 'default',
+      model: { agentId: 'codex', value: 'gpt-5' }
+    })
+
+    const repairedStore = createStore()
+    await repairedStore.flushPendingOrThrowAsync()
+    await closeTestStores()
+    const verifyRuntime = new StoreRuntimeState({ dataFile: dataFile() })
+    new LoadedStateParsingOperations(
+      verifyRuntime,
+      new LoadedCohortMigrationOperations(verifyRuntime)
+    ).loadFromAuthority(readPersistedStateJson())
+    expect(verifyRuntime.load.needsSave).toBe(false)
+  })
+
+  it('preserves nested future keys on settled launchPreferences and modelSelection without requesting a save', async () => {
+    const defaults = getDefaultPersistedState(testState.dir)
+    seedDamagedSqliteProfile({
+      sourceControlAi: {
+        ...defaults.settings.sourceControlAi,
+        actions: {
+          ...defaults.settings.sourceControlAi?.actions,
+          fixChecks: {
+            commandInputTemplate: '{basePrompt}',
+            agentId: 'codex',
+            launchPreferences: {
+              agentId: 'codex',
+              modelSelection: {
+                base: 'default',
+                model: { agentId: 'codex', value: 'gpt-5' }
+              }
+            }
+          }
+        }
+      }
+    })
+    const seedStore = createStore()
+    await seedStore.flushPendingOrThrowAsync()
+    await closeTestStores()
+
+    const settled = JSON.parse(readPersistedStateJson())
+    settled.settings.sourceControlAi.actions.fixChecks.launchPreferences.futurePref = 'keep-pref'
+    settled.settings.sourceControlAi.actions.fixChecks.launchPreferences.modelSelection.futureSelection =
+      'keep-selection'
+    writePersistedStateJson(dataFile(), JSON.stringify(settled))
+
+    const runtime = new StoreRuntimeState({ dataFile: dataFile() })
+    const loaded = new LoadedStateParsingOperations(
+      runtime,
+      new LoadedCohortMigrationOperations(runtime)
+    ).loadFromAuthority(readPersistedStateJson())
+    expect(runtime.load.needsSave).toBe(false)
+    const prefs = loaded.settings.sourceControlAi?.actions?.fixChecks?.launchPreferences
+    expect(Reflect.get(prefs ?? {}, 'futurePref')).toBe('keep-pref')
+    expect(Reflect.get(prefs?.modelSelection ?? {}, 'futureSelection')).toBe('keep-selection')
+
+    const reopened = createStore()
+    reopened.updateSettings({ theme: 'dark' })
+    await reopened.flushPendingOrThrowAsync()
+    await closeTestStores()
+
+    const afterRestart = createStore().getSettings()
+    const persistedPrefs = afterRestart.sourceControlAi?.actions?.fixChecks?.launchPreferences
+    expect(Reflect.get(persistedPrefs ?? {}, 'futurePref')).toBe('keep-pref')
+    expect(Reflect.get(persistedPrefs?.modelSelection ?? {}, 'futureSelection')).toBe(
+      'keep-selection'
+    )
+  })
+
+  it('preserves valid legacy customPrompt when discoveredModelsByAgent is malformed', async () => {
+    seedDamagedSqliteProfile({})
+    const seedStore = createStore()
+    await seedStore.flushPendingOrThrowAsync()
+    await closeTestStores()
+
+    const baseSettled = JSON.parse(readPersistedStateJson())
+    baseSettled.settings.sourceControlAi.discoveredModelsByAgent = {
+      claude: [{ id: 'claude-4', label: 'Claude 4' }]
+    }
+
+    const cleanControl = structuredClone(baseSettled)
+    cleanControl.settings.commitMessageAi = {
+      ...cleanControl.settings.commitMessageAi,
+      customPrompt: 'Use conventional commits'
+    }
+    const cleanRuntime = new StoreRuntimeState({ dataFile: dataFile() })
+    const cleanLoaded = new LoadedStateParsingOperations(
+      cleanRuntime,
+      new LoadedCohortMigrationOperations(cleanRuntime)
+    ).loadFromAuthority(JSON.stringify(cleanControl))
+
+    const damaged = structuredClone(baseSettled)
+    damaged.settings.commitMessageAi = {
+      ...damaged.settings.commitMessageAi,
+      customPrompt: 'Use conventional commits',
+      discoveredModelsByAgent: 123
+    }
+    const damagedRuntime = new StoreRuntimeState({ dataFile: dataFile() })
+    const damagedLoaded = new LoadedStateParsingOperations(
+      damagedRuntime,
+      new LoadedCohortMigrationOperations(damagedRuntime)
+    ).loadFromAuthority(JSON.stringify(damaged))
+
+    expect(damagedRuntime.load.needsSave).toBe(true)
+    expect(damagedLoaded.settings.sourceControlAi?.instructionsByOperation.commitMessage).toBe(
+      'Use conventional commits'
+    )
+    expect(
+      damagedLoaded.settings.sourceControlAi?.actions?.commitMessage?.commandInputTemplate
+    ).toBe(cleanLoaded.settings.sourceControlAi?.actions?.commitMessage?.commandInputTemplate)
+    expect(damagedLoaded.settings.commitMessageAi?.customPrompt).toBe('Use conventional commits')
+    expect(damagedLoaded.settings.sourceControlAi?.discoveredModelsByAgent).toEqual({
+      claude: [{ id: 'claude-4', label: 'Claude 4' }]
+    })
+  })
 })

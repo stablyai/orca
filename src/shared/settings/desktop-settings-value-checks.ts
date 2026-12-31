@@ -1,4 +1,5 @@
 import { isTuiAgent } from '../agent-launch/catalog/tui-agent-config'
+import { normalizeAgentModelOptionChoices } from '../agent-launch/choices/agent-launch-choices'
 import { isAgentPermissionChoice } from '../agent-launch/permissions/tui-agent-permission-choice'
 import {
   AI_ACTION_IDS,
@@ -6,6 +7,7 @@ import {
   SOURCE_CONTROL_LAUNCH_ACTION_IDS
 } from '../source-control/ai/recipes/source-control-ai-actions'
 import { normalizeActionArgumentDocument } from '../source-control/ai/recipes/source-control-action-argument-document'
+import { normalizeActionModelSelection } from '../source-control/ai/recipes/source-control-action-model-selection'
 import { isCustomAgentId } from '../source-control/ai/generation/commit-message-agent-spec'
 import type { CommitMessageAiSettings } from '../source-control/ai/generation/commit-message-ai-types'
 import type { SourceControlAiSettings } from '../source-control/ai/settings/source-control-ai-settings-types'
@@ -34,18 +36,10 @@ export function isActualPlainObject(value: unknown): value is Record<string, unk
 }
 
 /** Filters an untrusted record down to safe own string entries (salvaging valid siblings). */
-export function sanitizeStringRecord(value: unknown): Record<string, string> {
-  if (!isActualPlainObject(value)) {
-    return {}
-  }
-  const result: Record<string, string> = {}
-  for (const [key, entry] of Object.entries(value)) {
-    if (!RESERVED_PROTOTYPE_KEYS.has(key) && typeof entry === 'string') {
-      result[key] = entry
-    }
-  }
-  return result
-}
+export const sanitizeStringRecord = (value: unknown): Record<string, string> =>
+  salvageObjectEntries<Record<string, string>>(value, (_k, v) =>
+    typeof v === 'string' ? undefined : null
+  )?.value ?? {}
 
 const anyKey = (): boolean => true
 const isBool: ValueCheck = (v) => typeof v === 'boolean'
@@ -152,6 +146,21 @@ function salvagePersistedRecord<T>(
   }
 }
 
+function verifyWith<T>(
+  res: SalvageResult<T> | null,
+  verify: (value: T) => void
+): SalvageResult<T> | null {
+  if (!res) {
+    return null
+  }
+  try {
+    verify(res.value)
+    return res
+  } catch {
+    return null
+  }
+}
+
 function salvagePersistedFields<T>(
   rules: Readonly<Record<string, Salvager<unknown>>>
 ): Salvager<T> {
@@ -218,12 +227,10 @@ const checkClaudeManagedAccount = isStrictObject({
   ...CLAUDE_ACCOUNT_SCALAR_SPEC,
   claudeUser: isOpt(isStrictObject(CLAUDE_USER_SPEC))
 })
-export function isCodexManagedAccount(value: unknown): value is CodexManagedAccount {
-  return checkCodexManagedAccount(value)
-}
-export function isClaudeManagedAccount(value: unknown): value is ClaudeManagedAccount {
-  return checkClaudeManagedAccount(value)
-}
+export const isCodexManagedAccount = (value: unknown): value is CodexManagedAccount =>
+  checkCodexManagedAccount(value)
+export const isClaudeManagedAccount = (value: unknown): value is ClaudeManagedAccount =>
+  checkClaudeManagedAccount(value)
 export const salvageLoadedCodexManagedAccount = salvagePersistedRecord<CodexManagedAccount>(
   CODEX_ACCOUNT_SCALAR_SPEC,
   { chatgptUser: salvagePersistedRecord(CHATGPT_USER_SPEC) }
@@ -278,18 +285,33 @@ const salvageModelCap = salvagePersistedRecord(
   { thinkingLevels: salvageArrayOf(salvagePersistedRecord({ id: isStr, label: isStr })) }
 )
 const salvageAgentModelsMap = salvagePersistedMap(isTuiAgent, salvageArrayOf(salvageModelCap))
-const salvageActionChoiceValue = salvagePersistedRecord({ agentId: isTuiAgent, value: isNullOrStr })
+const isActionChoiceVal: ValueCheck = (v) =>
+  v === null || (typeof v === 'string' && Boolean(normalizeAgentModelOptionChoices({ model: v })))
+const salvageActionChoiceValue = salvagePersistedRecord({
+  agentId: isTuiAgent,
+  value: isActionChoiceVal
+})
 const salvageModelSelectionFields = salvagePersistedFields({
   base: checkField(isModelSelectionBase),
   model: salvageActionChoiceValue,
-  options: salvagePersistedMap(anyKey, salvageActionChoiceValue)
+  options: (v) => {
+    const res = salvageObjectEntries<Record<string, unknown>>(v, (k, e) =>
+      normalizeAgentModelOptionChoices({ options: { [k]: 'value' } })
+        ? salvageActionChoiceValue(e)
+        : null
+    )
+    return res && Object.keys(res.value).length <= 32 ? res : null
+  }
 })
 const salvageActionModelSelection: Salvager<unknown> = (v) =>
-  isActualPlainObject(v) && isModelSelectionBase(v.base) ? salvageModelSelectionFields(v) : null
+  isActualPlainObject(v) && isModelSelectionBase(v.base)
+    ? verifyWith(salvageModelSelectionFields(v), normalizeActionModelSelection)
+    : null
 const LAUNCH_PREF_BASE_RULES = {
   agentId: checkField(isTuiAgent),
   model: checkField(isStr),
   options: salvagePlainStrMap,
+  effort: checkField(isStr),
   permissionMode: checkField(isAgentPermissionChoice)
 } as const
 const salvageLaunchPrefsForLaunch = salvagePersistedFields({
@@ -304,18 +326,12 @@ const salvageArgumentChoicesShape = salvagePersistedRecord(
   { syntaxAgent: isTuiAgent },
   { nodes: salvageArrayOf(salvagePersistedRecord({ at: isNonNegNum, text: isStr })) }
 )
-function salvageArgumentChoices(value: unknown, agentId: unknown, agentArgs: unknown) {
-  const shaped = salvageArgumentChoicesShape(value)
-  if (shaped === null || typeof agentArgs !== 'string') {
-    return null
-  }
-  try {
-    normalizeActionArgumentDocument({ agentArgs }, shaped.value, agentId)
-    return shaped
-  } catch {
-    return null
-  }
-}
+const salvageArgumentChoices = (value: unknown, agentId: unknown, agentArgs: unknown) =>
+  typeof agentArgs === 'string'
+    ? verifyWith(salvageArgumentChoicesShape(value), (shaped) =>
+        normalizeActionArgumentDocument({ agentArgs }, shaped, agentId)
+      )
+    : null
 const ACTION_RECIPE_BASE_RULES = {
   agentId: checkField(isAiAgentId),
   commandInputTemplate: checkField(isStr),
@@ -324,10 +340,6 @@ const ACTION_RECIPE_BASE_RULES = {
   resolvedChoiceSources: salvagePersistedFields({}),
   launchPreferencesYieldToAgentArgs: checkField((v) => v === true)
 } as const
-const isKnownActionRecipeKey = (key: string): boolean =>
-  Object.hasOwn(ACTION_RECIPE_BASE_RULES, key) ||
-  key === 'argumentChoices' ||
-  key === 'launchPreferences'
 function salvageActionRecipe(value: unknown, actionId: string): SalvageResult<unknown> | null {
   if (!isActualPlainObject(value)) {
     return null
@@ -392,39 +404,58 @@ export const salvageLoadedCommitMessageAi = (raw: unknown) =>
   salvageOptionalContainer(raw, salvageCommitMessageAiFields)
 export const salvageLoadedSourceControlAi = (raw: unknown) =>
   salvageOptionalContainer(raw, salvageSourceControlAiFields)
-function restoreOpaqueActionMapAdditions(
-  normalized: SourceControlAiSettings['actions'],
-  salvaged: unknown
-): SourceControlAiSettings['actions'] {
-  if (!isActualPlainObject(salvaged)) {
+type OpaqueShape = { readonly [key: string]: OpaqueShape | true }
+const CHOICE_SHAPE: OpaqueShape = { agentId: true, value: true }
+const RECIPE_SHAPE: OpaqueShape = {
+  ...Object.fromEntries(Object.keys(ACTION_RECIPE_BASE_RULES).map((k) => [k, true as const])),
+  argumentChoices: { syntaxAgent: true, nodes: true },
+  launchPreferences: {
+    ...Object.fromEntries(Object.keys(LAUNCH_PREF_BASE_RULES).map((k) => [k, true as const])),
+    modelSelection: { base: true, model: CHOICE_SHAPE, options: { '*': CHOICE_SHAPE } }
+  }
+}
+const ACTION_MAP_SHAPE: OpaqueShape = Object.fromEntries(
+  AI_ACTION_IDS.map((id) => [id, RECIPE_SHAPE])
+)
+
+function stripOpaqueKeys<T>(value: T, shape: OpaqueShape): T {
+  return isActualPlainObject(value)
+    ? salvageObjectEntries<T>(value, (key, entry) => {
+        const slot = Object.hasOwn(shape, key) ? shape[key] : shape['*']
+        return !slot
+          ? null
+          : slot === true
+            ? undefined
+            : { value: stripOpaqueKeys(entry, slot), repaired: false }
+      })!.value
+    : value
+}
+
+function restoreOpaqueKeys<T>(normalized: T, salvaged: unknown, shape: OpaqueShape): T {
+  if (!isActualPlainObject(normalized) || !isActualPlainObject(salvaged)) {
     return normalized
   }
   let next: Record<string, unknown> | null = null
-  for (const [actionId, rawRecipe] of Object.entries(salvaged)) {
-    if (RESERVED_PROTOTYPE_KEYS.has(actionId)) {
+  for (const [key, rawVal] of Object.entries(salvaged)) {
+    if (RESERVED_PROTOTYPE_KEYS.has(key)) {
       continue
     }
-    if (!isAiActionId(actionId)) {
-      ;(next ??= { ...normalized })[actionId] = rawRecipe
-      continue
-    }
-    const normalizedRecipe: unknown = normalized ? Reflect.get(normalized, actionId) : undefined
-    if (!isActualPlainObject(rawRecipe) || !isActualPlainObject(normalizedRecipe)) {
-      continue
-    }
-    const extra = Object.entries(rawRecipe).filter(
-      ([prop]) => !RESERVED_PROTOTYPE_KEYS.has(prop) && !isKnownActionRecipeKey(prop)
-    )
-    if (extra.length > 0) {
-      ;(next ??= { ...normalized })[actionId] = {
-        ...normalizedRecipe,
-        ...Object.fromEntries(extra)
+    const slot = Object.hasOwn(shape, key) ? shape[key] : shape['*']
+    if (!slot) {
+      ;(next ??= { ...normalized })[key] = rawVal
+    } else if (slot !== true && Object.hasOwn(normalized, key)) {
+      const restored = restoreOpaqueKeys(normalized[key], rawVal, slot)
+      if (restored !== normalized[key]) {
+        ;(next ??= { ...normalized })[key] = restored
       }
     }
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: re-attaches non-reserved opaque additions from validated persisted state.
-  return (next as SourceControlAiSettings['actions']) ?? normalized
+  return (next as T) ?? normalized
 }
+
+export const stripOpaqueActionMapAdditions = <T>(actions: T): T =>
+  stripOpaqueKeys(actions, ACTION_MAP_SHAPE)
 
 /** Preserves opaque future actions/recipe fields that strict sourceControlAi normalization drops. */
 export function restoreOpaqueSourceControlAiAdditions(
@@ -434,10 +465,11 @@ export function restoreOpaqueSourceControlAiAdditions(
   if (!salvaged) {
     return normalized
   }
-  const actions = restoreOpaqueActionMapAdditions(normalized.actions, salvaged.actions)
-  const launchActionDefaults = restoreOpaqueActionMapAdditions(
+  const actions = restoreOpaqueKeys(normalized.actions, salvaged.actions, ACTION_MAP_SHAPE)
+  const launchActionDefaults = restoreOpaqueKeys(
     normalized.launchActionDefaults,
-    salvaged.launchActionDefaults
+    salvaged.launchActionDefaults,
+    ACTION_MAP_SHAPE
   )
   return actions === normalized.actions && launchActionDefaults === normalized.launchActionDefaults
     ? normalized
@@ -450,37 +482,23 @@ export function salvageLoadedVoiceSettings(
   defaults: VoiceSettings,
   migratedDictation: Pick<VoiceSettings, 'dictationMode' | 'dictationHoldToRecord'>
 ): { voice: VoiceSettings; repaired: boolean } {
-  if (raw === undefined || !isActualPlainObject(raw)) {
-    return { voice: { ...defaults, ...migratedDictation }, repaired: raw !== undefined }
-  }
-  let repaired = false
-  const next: Record<string, unknown> = { ...defaults }
-  for (const [key, value] of Object.entries(raw)) {
-    if (RESERVED_PROTOTYPE_KEYS.has(key)) {
-      repaired = true
-    } else if (key === 'dictationMode') {
-      repaired ||= value !== 'toggle' && value !== 'hold' && value !== 'auto'
-    } else if (key === 'dictationHoldToRecord') {
-      repaired ||= typeof value !== 'boolean'
-    } else if (key === 'dictationTerms') {
-      const terms = value === undefined ? null : salvageDictationTerms(value)
-      if (terms) {
-        next[key] = terms.value
-        repaired ||= terms.repaired
-      } else {
-        repaired ||= value !== undefined || Object.hasOwn(defaults, key)
-      }
-    } else if (!isVoiceFieldKey(key)) {
-      next[key] = value
-    } else if (value !== undefined && VOICE_FIELD_CHECKS[key](value)) {
-      next[key] = value
-    } else {
-      repaired ||= value !== undefined || Object.hasOwn(defaults, key)
+  const res = salvageObjectEntries<Record<string, unknown>>(raw, (key, value) => {
+    if (key === 'dictationMode') {
+      return value === 'toggle' || value === 'hold' || value === 'auto' ? undefined : null
     }
-  }
-  Object.assign(next, migratedDictation)
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: every known VoiceSettings key was checked or filled from defaults.
-  return { voice: next as VoiceSettings, repaired }
+    if (key === 'dictationHoldToRecord') {
+      return typeof value === 'boolean' ? undefined : null
+    }
+    if (key === 'dictationTerms') {
+      return value === undefined ? null : salvageDictationTerms(value)
+    }
+    return !isVoiceFieldKey(key) || (value !== undefined && VOICE_FIELD_CHECKS[key](value))
+      ? undefined
+      : null
+  })
+  return res
+    ? { voice: { ...defaults, ...res.value, ...migratedDictation }, repaired: res.repaired }
+    : { voice: { ...defaults, ...migratedDictation }, repaired: raw !== undefined }
 }
 
 /** Salvages valid account entries from a persisted list without cloning healthy lists. */
@@ -488,11 +506,8 @@ export function salvageLoadedAccountList<T>(
   raw: unknown,
   salvageItem: Salvager<T>
 ): { accounts: T[]; repaired: boolean } {
-  if (raw === undefined) {
-    return { accounts: [], repaired: false }
-  }
-  const salvaged = salvageArrayOf(salvageItem)(raw)
-  return salvaged === null
-    ? { accounts: [], repaired: true }
-    : { accounts: salvaged.value, repaired: salvaged.repaired }
+  const salvaged = raw === undefined ? null : salvageArrayOf(salvageItem)(raw)
+  return salvaged
+    ? { accounts: salvaged.value, repaired: salvaged.repaired }
+    : { accounts: [], repaired: raw !== undefined }
 }

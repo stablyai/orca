@@ -6,8 +6,10 @@ import type { WorktreeVisibilityDefaults, Repo } from '#shared/repository/repo-t
 import { getDefaultPersistedState } from '#shared/orca-profiles/constants'
 import { migrateExternalWorktreeVisibilityDefaults } from '#shared/worktree/visibility/external-worktree-visibility'
 import { mergeLegacyCommitMessageAiIntoSourceControlAi } from '#shared/source-control/ai/settings/source-control-ai-legacy-reconciliation'
+import { projectSourceControlAiToLegacyCommitMessageAi } from '#shared/source-control/ai/settings/source-control-ai-legacy-projection'
 import {
   getDefaultCommitMessageAiSettings,
+  normalizeSourceControlAiSettings,
   sourceControlAiSettingsFromLegacy
 } from '#shared/source-control/ai/settings/source-control-ai-settings'
 import {
@@ -30,7 +32,8 @@ import {
   isActualPlainObject,
   restoreOpaqueSourceControlAiAdditions,
   salvageLoadedCommitMessageAi,
-  salvageLoadedSourceControlAi
+  salvageLoadedSourceControlAi,
+  stripOpaqueActionMapAdditions
 } from '#shared/settings/desktop-settings-value-checks'
 import type { CommitMessageAiSettings } from '#shared/source-control/ai/generation/commit-message-ai-types'
 import type { SourceControlAiSettings } from '#shared/source-control/ai/settings/source-control-ai-settings-types'
@@ -223,44 +226,47 @@ function resolveLoadedSourceControlAi(
 } {
   const salvagedSource = salvageLoadedSourceControlAi(settings?.sourceControlAi)
   const salvagedLegacy = salvageLoadedCommitMessageAi(settings?.commitMessageAi)
-  const rawSourceControlAiMissing = salvagedSource.value === undefined
-  const rawSourceControlAiActionsMissing =
-    salvagedSource.value !== undefined && salvagedSource.value.actions === undefined
+  const missingSource = salvagedSource.value === undefined
   if (
-    rawSourceControlAiMissing ||
-    rawSourceControlAiActionsMissing ||
+    missingSource ||
+    salvagedSource.value.actions === undefined ||
     salvagedSource.repaired ||
     salvagedLegacy.repaired
   ) {
     markNeedsSave()
   }
-  const defaultLegacy = defaults.settings.commitMessageAi ?? getDefaultCommitMessageAiSettings()
-  const fallbackLegacy: CommitMessageAiSettings = salvagedLegacy.value
-    ? { ...defaultLegacy, ...salvagedLegacy.value }
-    : defaultLegacy
-  const sourceBeforeNormalization = rawSourceControlAiMissing
-    ? sourceControlAiSettingsFromLegacy(fallbackLegacy)
+  const sourceBeforeNormalization = missingSource
+    ? sourceControlAiSettingsFromLegacy({
+        ...(defaults.settings.commitMessageAi ?? getDefaultCommitMessageAiSettings()),
+        ...salvagedLegacy.value
+      })
     : // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: known members were salvaged per field and defaults fill missing fields in normalizeSourceControlAiSettings.
       (salvagedSource.value as SourceControlAiSettings)
-  const sourceActions = {
+  const sourceActions = stripOpaqueActionMapAdditions({
     ...(isActualPlainObject(sourceBeforeNormalization.launchActionDefaults)
       ? sourceBeforeNormalization.launchActionDefaults
       : {}),
     ...(isActualPlainObject(sourceBeforeNormalization.actions)
       ? sourceBeforeNormalization.actions
       : {})
-  }
+  })
   const actions = migrateActionPermissionArgs(sourceActions)
   if (actions !== sourceActions) {
     markNeedsSave()
   }
   const sourceWithActions = { ...sourceBeforeNormalization, actions }
-  const legacyForMerge: CommitMessageAiSettings | undefined =
-    !salvagedLegacy.repaired && salvagedLegacy.value
-      ? // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: intact legacy commitMessageAi passed member salvage.
+  const legacyForMerge: CommitMessageAiSettings | undefined = !salvagedLegacy.value
+    ? undefined
+    : salvagedLegacy.repaired
+      ? {
+          ...projectSourceControlAiToLegacyCommitMessageAi(
+            normalizeSourceControlAiSettings(sourceWithActions)
+          ),
+          ...salvagedLegacy.value
+        }
+      : // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: intact legacy commitMessageAi passed member salvage.
         (salvagedLegacy.value as CommitMessageAiSettings)
-      : undefined
-  const merged = rawSourceControlAiMissing
+  const merged = missingSource
     ? sourceWithActions
     : mergeLegacyCommitMessageAiIntoSourceControlAi(sourceWithActions, legacyForMerge)
   return {
