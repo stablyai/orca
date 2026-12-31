@@ -9,7 +9,7 @@ import {
 import { steerCodexTurn } from './codex-structured-turn-steer'
 import { checkDispatchAuthority } from './codex-structured-dispatch-authority'
 import { StructuredAgentSessionInputNotAdmitted } from '../../../native-chat/agent-session-wire/delivery/structured-agent-session-input-admission'
-import { prepareCodexKickoffTurn, turnInputFor } from './codex-structured-message-options'
+import { codexTurnParams, prepareCodexKickoffTurn } from './codex-structured-message-options'
 import { reportedCodexPermissionMode } from '../threads/codex-structured-thread-open'
 import { admitCodexTurnPermission } from './codex-structured-turn-permission'
 import {
@@ -182,7 +182,7 @@ export async function startCodexTurn(
           {
             threadId: host.threadId,
             clientUserMessageId: input.clientMessageId,
-            input: turnInputFor(host, body, input.mcpAppContext),
+            ...codexTurnParams(host, body, input.mcpAppContext),
             ...permission,
             ...nativeOptions,
             collaborationMode

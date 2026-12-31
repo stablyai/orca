@@ -5,7 +5,8 @@ import { isBotGroupMemberSession } from '../../../shared/bots/groups/bot-group'
 import {
   AGENT_JOURNAL_THREAD_SCOPE,
   type AgentJournalMessageItem,
-  type AgentJournalSubmission
+  type AgentJournalSubmission,
+  type OutgoingAgentMessage
 } from '../../../shared/agent-session/journal/agent-session-journal-types'
 import {
   agentSessionSendCarriesStoppedHistory,
@@ -38,7 +39,7 @@ type StructuredAgentSessionRideAlong = {
   /** Reads and writes any owed replacement history outside the chat's serialized queue. */
   prepareCatchUp: (signal?: AbortSignal) => Promise<void>
   /** `sent` with what rides along, behind any provider `handoff` context. */
-  outgoing: (sent: AgentJournalMessageItem, handoff?: string | null) => AgentJournalMessageItem
+  outgoing: (sent: AgentJournalMessageItem, handoff?: string | null) => OutgoingAgentMessage
   /** The agent took the turn: the host's context is given, and its row is written. */
   taken: (fence: number) => Promise<void>
   uncertain: () => Promise<void>
@@ -165,8 +166,6 @@ export function structuredAgentSessionRideAlong(
       catchUp = prepared
     },
     outgoing: (sent, handoff) => {
-      // A plan may only vouch for what the launch gave, with nothing to say.
-      const text = plan?.text || null
       const source =
         body.origin === 'automation-run'
           ? '[Orca sent this automation run. No person sent a new message.]'
@@ -181,17 +180,27 @@ export function structuredAgentSessionRideAlong(
         ...limitedWorkflows,
         source && !isPromptCommand(body) ? source : null
       ].filter((part): part is string => !!part)
-      if (!carried && text) {
-        // One context block ahead of the words: merging them would glue it on with a single `\n`.
-        return {
-          ...sent,
-          blocks: [{ type: 'text', text: [...ahead, text].join('\n\n') }, ...sent.blocks]
+      const compose = (text?: string): AgentJournalMessageItem => {
+        if (!carried && text) {
+          // One context block ahead of the words: merging them would glue it on with a single `\n`.
+          return {
+            ...sent,
+            blocks: [{ type: 'text', text: [...ahead, text].join('\n\n') }, ...sent.blocks]
+          }
         }
+        return prepend(
+          withRideAlong(sent, [...(text ? [text] : []), ...automationResultsRideAlong(results)]),
+          ahead
+        )
       }
-      return prepend(
-        withRideAlong(sent, [...(text ? [text] : []), ...automationResultsRideAlong(results)]),
-        ahead
-      )
+      const standing = plan?.standing
+      return {
+        // A plan may only vouch for what the launch gave, with nothing to say.
+        ...compose(plan?.text),
+        ...(standing
+          ? { standing: { text: standing.text, blocks: compose(standing.rest).blocks } }
+          : {})
+      }
     },
     uncertain: async () => {
       const keys = plan?.uncertain?.()

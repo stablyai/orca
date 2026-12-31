@@ -99,6 +99,12 @@ export type AgentJournalMessageItem = {
   completedAt?: number
 } & AgentJournalBotMessageFields
 
+/** A message on its way to the agent, never stored. `standing`: changed standing instructions, and
+ *  `blocks` without them, for an agent that takes them apart from the person's words. */
+export type OutgoingAgentMessage = AgentJournalMessageItem & {
+  standing?: { text: string; blocks: NativeChatBlock[] }
+}
+
 export type AgentJournalToolCallState = 'running' | 'completed' | 'failed'
 
 /** How a call that did not finish on its own ended, finer than its `failed` state. Persisted and

@@ -3,7 +3,11 @@ import { listCodexModelPages } from '../catalog/codex-structured-model-catalog'
 import { checkDispatchAuthority } from './codex-structured-dispatch-authority'
 import { codexRunningOrOpeningTurn } from './codex-structured-turn-open-wait'
 import { pickedSkillsInText } from '../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
-import type { AgentJournalMessageItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
+import type {
+  AgentJournalMessageItem,
+  OutgoingAgentMessage
+} from '../../../../shared/agent-session/journal/agent-session-journal-types'
+import { hasReachedAppVersion } from '../../../../shared/app-lifecycle/identity/app-version'
 import type { NativeChatBlock } from '../../../../shared/native-chat/native-chat-types'
 import type { CodexTurnHost, CodexTurnInput } from './codex-structured-turn-contract'
 import { waitForPromiseWithSignal } from '../../../../shared/concurrency/abort-signal-reason'
@@ -162,7 +166,34 @@ export async function prepareCodexMessageDispatch(
   }
 }
 
-export function turnInputFor(
+// Codex 0.175.0 keeps such a value whole up to 10,000 tokens of 4 bytes, and cuts a longer one.
+const STANDING = { minVersion: '0.175.0', maxBytes: 39_900 } as const
+
+/** Codex ranks a message below its opening instructions, so changed ones sent there are ignored. As
+ *  application context they count, replace the last ones, and outlive a compaction. */
+export function codexTurnParams(
+  host: CodexTurnHost,
+  { standing, ...body }: OutgoingAgentMessage,
+  mcpAppContext?: string
+) {
+  const version = host.launchedCli?.runningVersion
+  if (
+    !standing ||
+    !version ||
+    !hasReachedAppVersion(version, STANDING.minVersion) ||
+    Buffer.byteLength(standing.text) > STANDING.maxBytes
+  ) {
+    return { input: turnInputFor(host, body, mcpAppContext) }
+  }
+  // Codex skips a repeat, but a compaction may have put older opening instructions after the last one.
+  const value = `${standing.text}\n\n[Sent ${new Date().toISOString()}]`
+  return {
+    input: turnInputFor(host, { ...body, blocks: standing.blocks }, mcpAppContext),
+    additionalContext: { orca_soul: { value, kind: 'application' } }
+  }
+}
+
+function turnInputFor(
   host: CodexTurnHost,
   body: AgentJournalMessageItem,
   /** Leads the person's words, as the first text Codex reads. */

@@ -17,6 +17,9 @@ import { automationResultNoteOf } from '#shared/bots/automations/bot-automation-
 import { botContextNoteOf } from '#shared/bots/turns/bot-context-note'
 import { createBotTurnContext } from '../../bots/turns/bot-turn-context'
 import { HELD_BOT_RULES } from '../../bots/turns/bot-turn-rules.test-fixture'
+import { createCodexDispatchEchoes } from '../../codex/structured/turns/codex-structured-dispatch-echo'
+import { codexTurnParams } from '../../codex/structured/turns/codex-structured-message-options'
+import { createCodexTurnOpenWaits } from '../../codex/structured/turns/codex-structured-turn-open-wait'
 import { createClaudeJournalTranslator } from '../../claude/structured/journal/claude-structured-journal-translation'
 import {
   closeTestAgentSessionDatabase,
@@ -94,6 +97,8 @@ function chat() {
   return {
     rows,
     edit: () => files.set(MEMORY, `${OLD}${ADDED}\n`),
+    editSoul: () => files.set(join(FOLDER, 'SOUL.md'), 'Be loud.'),
+    compacted: () => turnContext.compacted?.('s1'),
     /** What the agent is sent; `taken: false`, the send was refused before the agent took it. */
     send: async (
       body: AgentJournalMessageItem,
@@ -114,7 +119,7 @@ function chat() {
       if (taken) {
         await ride.taken(1)
       }
-      return { blocks: outgoing.blocks, id: sent.clientMessageId }
+      return { blocks: outgoing.blocks, id: sent.clientMessageId, outgoing }
     }
   }
 }
@@ -140,6 +145,55 @@ it('a refused send leaves the change for the next send', async () => {
 
   expect(bot.rows).toEqual([])
   expect(text((await bot.send(MAIL, 'agent')).blocks)).toContain(ADDED)
+})
+
+const codexParams = (
+  runningVersion: string | null,
+  { outgoing }: Awaited<ReturnType<ReturnType<typeof chat>['send']>>
+) =>
+  codexTurnParams(
+    {
+      threadId: 'thread',
+      options: new Map(),
+      dispatchEchoes: createCodexDispatchEchoes(),
+      connection: { request: async () => ({}) },
+      turnOpenWaits: createCodexTurnOpenWaits(),
+      launchedCli: { runningVersion }
+    },
+    outgoing
+  )
+
+// Otherwise a bot goes on under standing instructions its owner has replaced.
+it('gives Codex a changed SOUL.md above the message, anew after each compaction', async () => {
+  vi.useFakeTimers({ now: Date.UTC(2026, 10, 9), toFake: ['Date'] })
+  const bot = chat()
+  bot.edit()
+  bot.editSoul()
+  const changed = codexParams('0.175.0', await bot.send(words('Hello')))
+  expect(changed.additionalContext?.orca_soul).toEqual({
+    kind: 'application',
+    value: expect.stringMatching(/Be loud\.\n\n\[Sent 2026-11-09T00:00:00\.000Z\]$/)
+  })
+  expect(JSON.stringify(changed.input)).not.toContain('Be loud.')
+  expect(JSON.stringify(changed.input)).toContain(ADDED)
+  expect(JSON.stringify(changed.input)).toContain('Hello')
+  expect(codexParams('0.175.0', await bot.send(words('Again')))).toEqual({
+    input: [{ type: 'text', text: 'Again' }]
+  })
+
+  bot.compacted()
+  vi.setSystemTime(Date.UTC(2026, 10, 10))
+  const after = codexParams('0.175.0', await bot.send(words('More')))
+  expect(after.additionalContext?.orca_soul.value).toContain('Be loud.')
+  expect(after.additionalContext).not.toEqual(changed.additionalContext)
+})
+
+it.each(['0.174.0', null])('Codex %s is told a changed SOUL.md in the message', async (version) => {
+  const bot = chat()
+  bot.editSoul()
+  const { additionalContext, input } = codexParams(version, await bot.send(words('Hello')))
+  expect(additionalContext).toBeUndefined()
+  expect(JSON.stringify(input)).toContain('Be loud.')
 })
 
 afterEach(() => vi.useRealTimers())
