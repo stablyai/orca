@@ -16,7 +16,6 @@ import {
 import type { NativeChatLiveLine } from '#shared/native-chat/transcript/row-content/native-chat-live-line'
 import {
   nativeChatCutZone,
-  nativeChatPaintedPartialTurnKey,
   type NativeChatTranscriptSlotsInput
 } from './native-chat-transcript-input'
 import type { NativeChatTranscriptSlot } from './native-chat-transcript-slots'
@@ -55,14 +54,13 @@ function nativeChatQuietTurns(
   rows: readonly NativeChatMessage[]
 ): { quiet: QuietTurns; leaving: LeavingTurns } {
   const { turnKeys, partialTurnKey, turnDiffs, openedPullRequests, turnStatuses, botChat } = input
-  const paintedPartialTurnKey = nativeChatPaintedPartialTurnKey(rows, turnKeys, input.paintedCut)
   const all = quietTurns(
     rows,
     turnKeys,
     turnStatuses.completedByTurn,
     (key) =>
       key === partialTurnKey ||
-      key === paintedPartialTurnKey ||
+      key === input.paintedCut?.resolvedPartialTurnKey ||
       turnDiffs.has(key) ||
       openedPullRequests?.has(key) === true,
     { botChat, botAnswers: input.botAnswers }

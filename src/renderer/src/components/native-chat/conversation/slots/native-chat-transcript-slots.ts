@@ -47,6 +47,7 @@ import {
 
 import {
   nativeChatReanchoredExpanded,
+  nativeChatResolvePaintedCut,
   type NativeChatTranscriptSlotsInput
 } from './native-chat-transcript-input'
 import {
@@ -184,13 +185,14 @@ export function buildNativeChatTranscript(
       .filter(([, status]) => status.workedSeconds != null)
       .map(([turnKey]) => turnKey)
   )
-  const { quiet, leaving, messages } = nativeChatShownRows(input, settledTurnKeys, imageSources)
-  const reanchored = nativeChatReanchoredExpanded(
-    messages,
-    turnKeys,
-    input.expandedTurnKeys,
-    input.paintedCut
+  const paintedCut = nativeChatResolvePaintedCut(input.messages, turnKeys, input.paintedCut)
+  const shownInput = paintedCut === input.paintedCut ? input : { ...input, paintedCut }
+  const { quiet, leaving, messages } = nativeChatShownRows(
+    shownInput,
+    settledTurnKeys,
+    imageSources
   )
+  const reanchored = nativeChatReanchoredExpanded(input.expandedTurnKeys, paintedCut)
   const expandedTurnKeys = reanchored
     ? new Set([...input.expandedTurnKeys, reanchored.to])
     : input.expandedTurnKeys

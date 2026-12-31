@@ -3,7 +3,6 @@ import {
   nativeChatMarkdownImageSources,
   nativeChatVisualMarkdownImageSources
 } from '../../markdown/native-chat-markdown-image-sources'
-import { recomputeOn } from '@/lib/recompute-on'
 import {
   useCallback,
   useContext,
@@ -31,6 +30,7 @@ import { useNativeChatLiveStep } from './native-chat-transcript-tail-row'
 import {
   createPaintedSuffixCut,
   nativeChatReanchoredExpanded,
+  nativeChatResolvePaintedCut,
   type NativeChatTranscriptSlotsInput
 } from './native-chat-transcript-input'
 import { createNativeChatStreamedTranscript } from './native-chat-transcript-streamed-slots'
@@ -210,10 +210,10 @@ export function useNativeChatTranscriptSlots(
   // Which rows are in the live turn is structure: found once per save, not per streamed frame.
   const structureRows = structureMessages?.length === messages.length ? structureMessages : messages
   const [paintedSuffix] = useState(createPaintedSuffixCut)
-  const paintedCut = useMemo(
-    () => recomputeOn([structureRows], () => paintedSuffix.read(visitKey, loadedMessageIds)),
-    [paintedSuffix, visitKey, structureRows, loadedMessageIds]
-  )
+  const paintedCut = useMemo(() => {
+    const cut = paintedSuffix.read(visitKey, loadedMessageIds)
+    return nativeChatResolvePaintedCut(structureRows, turnKeys, cut)
+  }, [paintedSuffix, visitKey, structureRows, turnKeys, loadedMessageIds])
   const foldedRequestMail = useBotRequestFoldedMail(botChat ? structureRows : undefined)
   const resolvedAskMessageIds = useResolvedAskMessageIds(botChat, chatBot, structureRows)
   const liveTail = useMemo(() => {
@@ -292,8 +292,8 @@ export function useNativeChatTranscriptSlots(
   )(liveLine)
   const [leavingTurns, setLeavingTurns] = useState(NO_LEAVING_TURNS)
   const reanchoredExpanded = useMemo(
-    () => nativeChatReanchoredExpanded(structureRows, turnKeys, expandedTurnKeys, paintedCut),
-    [structureRows, turnKeys, expandedTurnKeys, paintedCut]
+    () => nativeChatReanchoredExpanded(expandedTurnKeys, paintedCut),
+    [expandedTurnKeys, paintedCut]
   )
   const effectiveExpandedTurnKeys = useMemo(
     () =>

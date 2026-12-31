@@ -84,32 +84,34 @@ type NativeChatPaintedCut = {
   readonly frozenFoldBoundarySeq?: number
   readonly openingTailSeq?: number
   readonly openingTailIndex?: number
-  /** Stable painted member id and opening turn key of an initially partial turn. */
+  /** Stable painted member id, opening turn key, and resolved key (`null` = absent) of a partial turn. */
   readonly paintedPartialMemberId?: string
   readonly paintedPartialTurnKey?: string
+  readonly resolvedPartialTurnKey?: string | null
 }
 
-export function nativeChatPaintedPartialTurnKey(
+export function nativeChatResolvePaintedCut(
   rows: readonly NativeChatMessage[],
   turnKeys: readonly (string | undefined)[],
   cut?: NativeChatPaintedCut
-): string | undefined {
+): NativeChatPaintedCut | undefined {
   const id = cut?.paintedPartialMemberId
-  return id === undefined ? undefined : turnKeys[rows.findIndex((row) => row.id === id)]
+  if (id === undefined || cut?.resolvedPartialTurnKey !== undefined) {
+    return cut
+  }
+  const key = turnKeys[rows.findIndex((row) => row.id === id)]
+  return { ...cut, resolvedPartialTurnKey: key ?? null }
 }
 
 export function nativeChatReanchoredExpanded(
-  rows: readonly NativeChatMessage[],
-  turnKeys: readonly (string | undefined)[],
   expanded: ReadonlySet<string>,
   cut?: NativeChatPaintedCut
 ): { from: string; to: string } | undefined {
   const from = cut?.paintedPartialTurnKey
-  if (from === undefined || !expanded.has(from)) {
-    return undefined
-  }
-  const to = nativeChatPaintedPartialTurnKey(rows, turnKeys, cut)
-  return to !== undefined && to !== from && !expanded.has(to) ? { from, to } : undefined
+  const to = cut?.resolvedPartialTurnKey
+  return from && to && to !== from && expanded.has(from) && !expanded.has(to)
+    ? { from, to }
+    : undefined
 }
 
 export function nativeChatCutZone(
