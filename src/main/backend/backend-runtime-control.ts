@@ -139,7 +139,9 @@ export function createBackendRuntimeControl(args: {
           const owner = binding && documentLifecycle.deviceSender(binding)
           if (
             !owner ||
-            (invoke.channel === 'speech:startDictation' && ports?.length !== 1) ||
+            ((invoke.channel === 'speech:startDictation' ||
+              invoke.channel === 'speech:replaceAudio') &&
+              ports?.length !== 1) ||
             invoke.channel === 'speech:feedAudio'
           ) {
             throw new Error('The document has ended.')
@@ -224,6 +226,7 @@ export function createBackendRuntimeControl(args: {
 function isDictationChannel(channel: string): boolean {
   return (
     channel === 'speech:startDictation' ||
+    channel === 'speech:replaceAudio' ||
     channel === 'speech:stopDictation' ||
     channel === 'speech:cancelDictation' ||
     channel === 'speech:feedAudio'
