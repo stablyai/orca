@@ -1,6 +1,6 @@
 // Local actor display-name resolution (no extra Lark scopes) and owner-pairing completion.
-import { larkMembersOf, type Bot } from '../../shared/bot-types'
-import type { ConnectorAsker } from '../../shared/connectors/connector-cloud-contract'
+import { larkMembersOf, type Bot } from '#shared/bot-types'
+import type { ConnectorAsker } from '#shared/connectors/connector-cloud-contract'
 import { PlaceNameCache } from '../external-conversations/external-conversation-place'
 import type { LarkAppCredential } from './lark-credential-store'
 import type { LarkOwnerPairedMetadata } from './lark-host-service-types'

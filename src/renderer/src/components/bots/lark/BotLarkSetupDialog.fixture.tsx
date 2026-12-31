@@ -1,12 +1,12 @@
 import { useState } from 'react'
 import { publishBots, setBotHostListing, stampBotHost } from '@/lib/bot-catalog-snapshot'
 import { useAppStore } from '@/store'
-import type { Bot } from '../../../../../shared/bot-types'
+import type { Bot } from '#shared/bot-types'
 import {
   LOCAL_EXECUTION_HOST_ID,
   toRuntimeExecutionHostId,
   type ExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import { defineFixture } from '../../../component-fixtures/component-fixture'
 import { ConfirmationDialogProvider } from '../../dismiss/confirmation/confirmation-dialog'
 import { PortalContainerContext } from '../../ui/portal-container-context'

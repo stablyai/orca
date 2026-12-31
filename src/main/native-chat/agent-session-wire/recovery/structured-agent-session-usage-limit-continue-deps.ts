@@ -1,5 +1,5 @@
 import type { ChildWorkFilter } from '../observations/structured-agent-session-open-child-work'
-import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
+import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
 import type { UsageLimitContinueSendCut } from './structured-agent-session-usage-limit-send'
 import type {
   MigratedUsageLimitCutRead,

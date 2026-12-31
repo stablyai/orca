@@ -66,12 +66,12 @@ export function MobileNativeChatComposerModeRow({
               )
             }
             onDrawerOpen={(page) => setPicker({ page, refocus: focused })}
-            onDrawerAfterClose={() => {
+            onDrawerLeave={() => {
               if (picker?.refocus) {
                 fieldRef.current?.focus()
               }
-              setPicker(null)
             }}
+            onDrawerAfterClose={() => setPicker(null)}
           />
         ) : null}
         <MobileNativeChatComposerPlanChip options={sessionOptions} inputRef={fieldRef} />

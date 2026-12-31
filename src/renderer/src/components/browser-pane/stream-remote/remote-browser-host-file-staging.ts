@@ -4,7 +4,7 @@ import {
   resolveAgentStagingWorktreePath,
   stageClientFilesForAgent
 } from '@/runtime/files/imports/agent-file-staging'
-import { toRuntimeExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import { toRuntimeExecutionHostId } from '#shared/execution-host/execution-host'
 import { reportTerminalDropUploadSkipsAndFailures } from '@/components/terminal-pane/input/file-drop/terminal-drop-upload-report'
 import { terminalFileDropErrorMessage } from '@/components/terminal-pane/input/file-drop/terminal-native-file-drop-error'
 import { worktreeIdFromRuntimeSelector } from '@/runtime/rpc/targets/runtime-worktree-selector'

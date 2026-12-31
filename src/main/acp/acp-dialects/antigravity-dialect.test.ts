@@ -6,8 +6,8 @@ import {
 } from './antigravity-dialect'
 import { acpConcreteModelId, acpModelMenuModels } from '../options/acp-model-menu'
 import type { SessionConfigOption } from '../generated/acp-protocol.generated'
-import { composeAntigravityLaunchModel } from '../../../shared/agent-session/options/catalog-providers/agent-session-option-catalog-antigravity'
-import { structuredLaunchModelSeedOptions } from '../../../shared/native-chat/input/session-options/native-chat-session-option-defaults'
+import { composeAntigravityLaunchModel } from '#shared/agent-session/options/catalog-providers/agent-session-option-catalog-antigravity'
+import { structuredLaunchModelSeedOptions } from '#shared/native-chat/input/session-options/native-chat-session-option-defaults'
 
 // `agy models` 1.5.14: gemini-3.5-flash is a model itself, so its levels stay their own rows.
 const AVAILABLE_MODELS = [

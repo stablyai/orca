@@ -54,12 +54,13 @@ export class ChatAppSignIns {
   private readonly open = new Map<string, Attempt>()
 
   /** Null when the plugin takes the fields as the login. `finish` connects the account, and saves
-   *  nothing once its signal fired. `undo` removes a new one that nobody waits for any more. */
+   *  nothing once its signal fired. `undo` removes a new one that nobody waits for any more, as long
+   *  as its login is the one that was saved with that signal. */
   begin(
     input: ChatAppSignInInput,
     { by, name, before }: { by: string; name: string; before?: ChatLogin },
     finish: (signedIn: ChatSignedIn, signal: AbortSignal) => Promise<Outcome>,
-    undo: (accountId: string) => void
+    undo: (signal: AbortSignal) => void
   ): ConnectorPluginSignIn | null {
     const { botId, pluginKey, app, accountId, login: fields } = input
     const plugin = runningChatApp(pluginKey, app)
@@ -78,7 +79,7 @@ export class ChatAppSignIns {
       heard: () => undefined,
       undo: (end) => {
         if (accountId === undefined && end.status !== 'refused') {
-          undo(end.accountId)
+          undo(attempt.over.signal)
         }
       }
     }
@@ -157,6 +158,11 @@ export class ChatAppSignIns {
         : {}),
       ...(ask ? { ask: { id: ask.id, fields: ask.fields } } : {})
     } as const
+  }
+
+  /** Also once it ended, until it is dropped: that takes back an account no window heard of. */
+  isOpen(ref: ChatAppSignInRef): boolean {
+    return this.of(ref) !== undefined
   }
 
   stop(ref: ChatAppSignInRef): void {

@@ -1638,6 +1638,7 @@
       "botsOff": "Bots are turned off in Settings, so Orca skipped this run.",
       "botsOffByTeam": "Bots are turned off by your team, so Orca skipped this run.",
       "chatDidNotTakeRun": "The agent's chat did not take this run within {{seconds}} s.",
+      "chatMoveInProgress": "This chat is being moved. No message was sent.",
       "destinationChanged": "The automation destination changed before this run could launch.",
       "earlierRunQueued": "An earlier scheduled run was still waiting to start, so Orca skipped this one.",
       "hooksReviewBlocked": "The agent is waiting for someone to review new or changed hooks (\"Hooks need review\"). Open this run and trust them, or remove them. Scheduled runs keep going and succeed once nothing needs review.",
@@ -1884,7 +1885,7 @@
       "groupRemoteCompact": "{{name}} runs on {{host}}, so it can't be compacted from here.",
       "groupRemoteUnreachable": "Couldn't reach {{host}}. {{detail}}",
       "groupRemoteUnreachableRetry": "Couldn't reach {{host}}. {{detail}} Post again to retry.",
-      "groupReplierGone": "Choose a current member in Room replies.",
+      "groupReplierGone": "Choose a current member under “Replies:”.",
       "groupReplierNotMember": "Choose a room member under Replies: first.",
       "groupRequestUnverifiable": "The original queued group request cannot be verified.",
       "groupTurnInactive": "This group request or member is no longer active.",
@@ -2040,6 +2041,8 @@
       "answerTooOld": "{{app}} did not take it within a day. The answer is in Orca.",
       "answerUnsure": "{{app}} did not confirm this part:",
       "askedYou": "{{bot}} asked you",
+      "chatClosed": "Somebody joined it, so the bot no longer reads or writes there. To go on together, make a new group with the bot.",
+      "chatStopped": "{{bot}} stopped in a direct chat in {{app}}",
       "couldNotFinish": "{{bot}} couldn't finish",
       "folderMissing": "\"{{automation}}\" couldn't start because the bot's folder is missing.",
       "notDelivered": "\"{{automation}}\" couldn't deliver its result.",
@@ -2720,7 +2723,7 @@
         "cliMissingInWslDistro": "{{agent}} isn't installed in the WSL distro {{distro}}. Install it inside {{distro}}, or check its Command in Settings → Agents.",
         "cliTooOld": "Your {{agent}} CLI on {{host}} is {{installedVersion}}. Chats need {{minimumVersion}} or newer.",
         "codexManagedNotSignedIn": "This Codex account isn't signed in. Sign in again in Codex Accounts settings.",
-        "codexSystemHomeMissing": "Codex’s System Default folder was missing when this chat tried to start. On the computer running this chat, use a terminal with the same HOME as this chat and run `cd \"$HOME\" && env -u CODEX_HOME -u CODEX_SQLITE_HOME codex app-server` with the same supported Codex installation. Once Codex has created ~/.codex, stop that command and retry the chat.",
+        "codexSystemHomeMissing": "The Codex CLI login’s folder was missing when this chat tried to start. On the computer running this chat, use a terminal with the same HOME as this chat and run `cd \"$HOME\" && env -u CODEX_HOME -u CODEX_SQLITE_HOME codex app-server` with the same supported Codex installation. Once Codex has created ~/.codex, stop that command and retry the chat.",
         "codexSystemNotSignedIn": "Codex isn't signed in. Run `{{loginCommand}}`.",
         "commandAfterAnswer": "Answer the agent's question or approval, then run /{{command}}.",
         "commandRefused": "This command didn't run.",
@@ -2942,6 +2945,9 @@
         "resolved": "Resolved",
         "resolver": "Answered on {{device}}",
         "unavailable": "Selected answer unavailable"
+      },
+      "rewind": {
+        "gitIndexLocked": "Git is busy in this workspace (.git/index.lock is held). Wait for the other Git operation to finish and try again."
       },
       "sessionOptionErrors": {
         "afterStartOnly": "This option is only available after the session starts.",
@@ -3534,7 +3540,7 @@
     "codexAppServerTimedOut": "codex app-server session exceeded {{limit}}",
     "codexCliCannotRun": "Codex CLI found but could not run — Node.js may not be in your PATH.",
     "codexCliNotFound": "Codex CLI not found.",
-    "codexCustomProviderPinned": "Orca cannot add a Codex OAuth account while ~/.codex/config.toml pins the custom provider {{provider}}. Keep using the system-default account for this provider, or remove model_provider (or set it to \"openai\") before adding an OAuth account. Orca left your config unchanged.",
+    "codexCustomProviderPinned": "Orca cannot add a Codex OAuth account while ~/.codex/config.toml pins the custom provider {{provider}}. Keep using the Codex CLI login for this provider, or remove model_provider (or set it to \"openai\") before adding an OAuth account. Orca left your config unchanged.",
     "codexLoginExited": "Codex login exited with code {{code}}.",
     "codexLoginExitedWithoutCode": "Codex login exited with code unknown.",
     "codexLoginWithoutEmail": "Codex login completed, but Orca could not resolve the account email.",
@@ -3727,8 +3733,8 @@
       "alreadyPairedCloudIdentity": "This server is already paired as \"{{name}}\". The cloud workspace's server reuses that server's identity, so it was not saved.",
       "alreadyPairedCloudWorkspace": "This server is already paired as \"{{name}}\". It belongs to a cloud workspace, which pairs it again when it resumes.",
       "alreadyPairedManagedDeployment": "This server is already paired as \"{{name}}\". Orca runs this server on an SSH host for you; its pairing cannot be replaced or removed here. To decommission it, run `orca environment stop --environment <name> --yes` or use Settings > Orca on your SSH hosts; for a host that is gone, run `orca environment forget --environment <name> --yes`.",
-      "alreadyPairedSshAccessChangePending": "This server is already paired as \"{{name}}\". This server's SSH access change didn't finish. Retry or cancel it under Settings > Remote Orca Servers > SSH access for paired servers before replacing its pairing or removing it.",
-      "alreadyPairedSshAccessLinked": "This server is already paired as \"{{name}}\". Unlink this server's SSH access under Settings > Remote Orca Servers > SSH access for paired servers before replacing its pairing or removing it.",
+      "alreadyPairedSshAccessChangePending": "This server is already paired as \"{{name}}\". This server's SSH access change didn't finish. Retry or cancel it under Settings > Remote Orca Servers before replacing its pairing or removing it.",
+      "alreadyPairedSshAccessLinked": "This server is already paired as \"{{name}}\". Open this server's menu in Settings > Remote Orca Servers, choose \"SSH route…\", then \"Stop using SSH\" before replacing its pairing or removing it.",
       "alreadyPairedUnreadable": "This server is already paired as \"{{name}}\", whose saved settings this version of Orca cannot read.",
       "alreadyPairedWslHost": "This server is already paired as \"{{name}}\". Orca manages it as a WSL host, so its pairing cannot be replaced here.",
       "hostSaveFailed": "Orca verified the host but could not save it. Check local settings storage and try again.",
@@ -3739,8 +3745,8 @@
       "repairCloudWorkspace": "This server belongs to a cloud workspace, which pairs it again when it resumes.",
       "repairSaveFailed": "Orca verified the server but could not save the new pairing. Check local settings storage and try again.",
       "selfPairingCode": "This pairing code is for this Orca itself. Generate the code on the other computer instead.",
-      "sshAccessChangePending": "This server's SSH access change didn't finish. Retry or cancel it under Settings > Remote Orca Servers > SSH access for paired servers before replacing its pairing or removing it.",
-      "sshAccessLinked": "Unlink this server's SSH access under Settings > Remote Orca Servers > SSH access for paired servers before replacing its pairing or removing it.",
+      "sshAccessChangePending": "This server's SSH access change didn't finish. Retry or cancel it under Settings > Remote Orca Servers before replacing its pairing or removing it.",
+      "sshAccessLinked": "Open this server's menu in Settings > Remote Orca Servers, choose \"SSH route…\", then \"Stop using SSH\" before replacing its pairing or removing it.",
       "wslHostDeployment": "Orca runs this server in a WSL distro for you; its pairing cannot be replaced or removed here. Remove the WSL host in Orca, or run `orca environment forget --environment <name> --yes` to remove it without contacting its distro."
     }
   },
@@ -4164,6 +4170,8 @@
         "diskFull": "{{distro}} doesn’t have enough free disk space for Orca’s server. Free up space in {{distro}}, then try again.",
         "distroListUnavailable": "Windows didn’t give Orca its list of installed WSL distros. Try again in a moment.",
         "distroStopped": "{{distro}} stopped since the list was read. Choose Start and add to start it.",
+        "setUpCommandFailed": "Orca couldn’t finish setting up {{distro}}. Try again.",
+        "setUpCommandUnanswered": "{{distro}} didn’t answer in time while Orca was setting it up. Try again.",
         "distroStoppedInSetUp": "{{distro}} stopped while Orca was setting it up. Add it again to start it.",
         "distroUnverifiable": "WSL didn’t answer whether {{distro}} is running. Refresh the list, or add it from the dialog, which starts it if needed.",
         "nodeDownload": "Orca couldn’t download Node.js for the {{distro}} host. Check your network or proxy, or set a Node.js download mirror.",
@@ -4190,6 +4198,9 @@
         "runningListUnavailable": "Windows didn’t report whether the distro is running.",
         "runsAsOtherUser": "Runs as {{user}}. To use {{defaultUser}}, remove the host and add it again.",
         "serverIdentityReset": "It runs a reset or reinstalled server, not the one this desktop paired with. Add the host again to pair with it.",
+        "distroStoppedMeanwhile": "{{distro}} stopped before Orca was done. Orca starts it again only when you ask it to.",
+        "removeCommandFailed": "Orca couldn’t confirm that its server in {{distro}} stopped.",
+        "removeCommandUnanswered": "{{distro}} didn’t answer in time while Orca was stopping its server.",
         "serviceUnconfirmed": "The WSL service did not confirm whether the distro runs.",
         "setAsideContainer": "Orca couldn’t check {{distro}}: Orca is also running in a container there. Nothing was changed. Close it in the container, then try again.",
         "setAsideHolderUnproven": "Orca can’t confirm that the last server using this data has stopped. Close Orca anywhere else it’s connected to {{distro}}, then try again.",
@@ -4202,7 +4213,9 @@
         "setAsidePortOtherDistro": "A program in another WSL distro is using port {{port}}. Close it, then try again.",
         "setAsideServerRunning": "An Orca server is still running in {{distro}} (process {{pid}}). Close Orca anywhere else it’s connected to {{distro}}. If the server keeps running, stop it with `kill {{pid}}` in {{distro}}. That also ends its open terminals and agents. Then try again.",
         "setAsideUnanswered": "Orca couldn’t check {{distro}}: the earlier server didn’t give a clear answer. Nothing was changed. Close Orca anywhere else it’s connected to {{distro}}, then try again. If this keeps happening, run `wsl --shutdown` in Windows and connect again. That also stops every other distro and Docker Desktop.",
-        "setAsideUnfinished": "Orca couldn’t check {{distro}}: something changed during the check. Nothing was changed. Try again."
+        "setAsideUnfinished": "Orca couldn’t check {{distro}}: something changed during the check. Nothing was changed. Try again.",
+        "unrecordedServer": "Another Orca server is running in {{distro}}, and Orca can’t confirm it’s safe to use. If Orca is connected to {{distro}} from somewhere else, close it there and try again. If that doesn’t help, save your work in {{distro}}, run `{{command}}` in PowerShell, then try again. This ends everything running in {{distro}}.",
+        "unrecordedServerBusy": "The Orca server in {{distro}} was changing while Orca tried to connect. Wait a moment, then try again."
       }
     }
   },
@@ -4236,6 +4249,14 @@
       "deleteUntrackedFilesDescription_other": "This will permanently delete these {{count}} untracked files. This cannot be undone.",
       "unstagedFilesIncludingUntrackedDescription_one": "This will revert unstaged changes and permanently delete any untracked files among {{count}} file. This cannot be undone.",
       "unstagedFilesIncludingUntrackedDescription_other": "This will revert unstaged changes and permanently delete any untracked files among these {{count}} files. This cannot be undone."
+    },
+    "projectSecrets": {
+      "attentionTitle_one": "{{count}} required secret needs attention",
+      "attentionTitle_other": "{{count}} required secrets need attention",
+      "failedTitle_one": "{{count}} required secret failed to resolve",
+      "failedTitle_other": "{{count}} required secrets failed to resolve",
+      "missingTitle_one": "{{count}} required secret unbound",
+      "missingTitle_other": "{{count}} required secrets unbound"
     },
     "textGeneration": {
       "errors": {
@@ -4308,7 +4329,7 @@
         "openCodeInvalidEvents": "OpenCode returned invalid JSON events.",
         "outputTooLarge": "{{label}} CLI command produced too much output. Check the agent CLI configuration and try again.",
         "planAgentUnsupported": "Agent \"{{agent}}\" does not support AI commit messages.",
-        "planCustomCommandEmpty": "Custom command is empty. Add one in Settings → Git → AI Commit Messages.",
+        "planCustomCommandEmpty": "Custom command is empty. Add one in Settings → Git & review → Source Control AI defaults.",
         "planModelUnavailable": "Model \"{{model}}\" is not available for {{label}}.",
         "planModelWithoutThinking": "Model \"{{model}}\" does not support a thinking effort level.",
         "planThinkingLevelInvalid": "Thinking level \"{{level}}\" is not valid for {{model}}.",
@@ -4596,6 +4617,8 @@
       "autoMovedNoticeSkipped_other": "{{count}} projects stayed on this computer because their folder is already a project on the WSL host. Remove the copy you don’t need. To keep this computer’s copy instead, first remove the project on the {{distro}} host, then use Move projects on that host in Settings.",
       "autoMovedNoticeUnlisted_one": "{{count}} more project also stayed on this computer. Move projects on the {{distro}} host in Settings says why.",
       "autoMovedNoticeUnlisted_other": "{{count}} more projects also stayed on this computer. Move projects on the {{distro}} host in Settings says why.",
+      "autoMovedPartNoticeNext_one": "Orca tries the other one the next time you’re away.",
+      "autoMovedPartNoticeNext_other": "Orca tries the other {{count}} the next time you’re away.",
       "showChats_one": "Show chat",
       "showChats_other": "Show chats",
       "unlistedWorkspaces_one": "Git no longer lists this workspace, so the {{distro}} host doesn’t show it: {{names}}. Its folder is still in the distro.",

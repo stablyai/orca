@@ -1,11 +1,15 @@
 import { OrchestrationStore } from '../orchestration-store'
 import type Database from '../../../../sqlite/sync-database'
-import type { TaskStatus, TaskRow } from '../orchestration-records'
+import type { DispatchStatus, TaskStatus, TaskRow } from '../orchestration-records'
 import { buildOrchestrationTaskDisplayMetadata } from '../../../../../shared/orchestration/orchestration-task-display'
 import { generateId } from '../generated-id'
 import type { TaskRuntimeLineageRow } from '../run-list-page'
 import { transitionLifecycleWithDb } from '../lifecycle-transition'
 import { selectColumns, TASK_COLUMNS } from '../row-column-lists'
+import {
+  REMOTE_DISPATCH_LAST_FAILURE,
+  REMOTE_DISPATCH_STATUS
+} from '../dispatch-context/dispatch-links-by-id'
 import { TASK_CREATOR_COLUMN_LIST, taskCreatorJoinSql } from '../task-creator-lineage'
 import {
   countTasksByStatus,
@@ -23,6 +27,14 @@ const TASK_RUNTIME_LINEAGE_SQL = `SELECT ${selectColumns(TASK_COLUMNS, 't')},
        FROM tasks t
        ${taskCreatorJoinSql('?')}
        WHERE t.id = ?`
+
+type TaskWithDispatchRow = TaskRow & {
+  assignee_handle: string | null
+  dispatch_id: string | null
+  /** The latest attempt's outcome, here or on a paired server; both are null unless that attempt failed. */
+  failed_attempt_status: Extract<DispatchStatus, 'failed' | 'circuit_broken'> | null
+  last_failure: string | null
+}
 
 export class TaskStore extends OrchestrationStore {
   createTask(task: {
@@ -148,10 +160,7 @@ export class TaskStore extends OrchestrationStore {
     status?: TaskStatus
     ready?: boolean
     runId?: string
-  }): (TaskRow & {
-    assignee_handle: string | null
-    dispatch_id: string | null
-  })[] {
+  }): TaskWithDispatchRow[] {
     const whereClauses: string[] = []
     const params: Database.BindValue[] = []
     if (filter?.runId) {
@@ -169,7 +178,9 @@ export class TaskStore extends OrchestrationStore {
     SELECT
       t.*,
       d.assignee_handle AS assignee_handle,
-      d.id              AS dispatch_id
+      d.id              AS dispatch_id,
+      CASE WHEN rd.dispatch_id IS NULL THEN latest.status ELSE ${REMOTE_DISPATCH_STATUS} END AS failed_attempt_status,
+      CASE WHEN rd.dispatch_id IS NULL THEN latest.last_failure ELSE ${REMOTE_DISPATCH_LAST_FAILURE} END AS last_failure
     FROM tasks t
     LEFT JOIN dispatch_contexts d ON d.rowid = (
       SELECT candidate.rowid
@@ -179,13 +190,24 @@ export class TaskStore extends OrchestrationStore {
       ORDER BY candidate.rowid DESC
       LIMIT 1
     )
+    -- A placement means the latest attempt is the server's; a reserved one still names the attempt before it.
+    LEFT JOIN remote_placements placed ON placed.task_id = t.id
+    LEFT JOIN remote_run_links rl ON rl.conversation_id = placed.conversation_id
+    LEFT JOIN remote_dispatches rd ON rd.dispatch_id = placed.dispatch_id
+      AND placed.state = 'accepted'
+      AND ${REMOTE_DISPATCH_STATUS} IN ('failed', 'circuit_broken')
+    LEFT JOIN dispatch_contexts latest ON placed.task_id IS NULL AND latest.rowid = (
+      SELECT candidate.rowid
+      FROM dispatch_contexts candidate
+      WHERE candidate.task_id = t.id
+      ORDER BY candidate.rowid DESC
+      LIMIT 1
+    ) AND latest.status IN ('failed', 'circuit_broken')
     ${where}
     ORDER BY t.created_at
   `
-    return this.db.prepare(sql).all(...params) as (TaskRow & {
-      assignee_handle: string | null
-      dispatch_id: string | null
-    })[]
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the query selects every tasks column plus the four aliased attempt columns.
+    return this.db.prepare(sql).all(...params) as TaskWithDispatchRow[]
   }
 
   // Promote children inside the completion transaction so ready work cannot be stranded.

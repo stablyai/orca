@@ -5,7 +5,7 @@ import {
   GITHUB_PR_MUTATION_CHANNELS,
   GITHUB_PR_REVIEW_CHANNELS,
   GITHUB_PROJECT_VIEW_CHANNELS
-} from '../../../shared/github/github-ipc-channels'
+} from '#shared/github/github-ipc-channels'
 import type { Store } from '../../persistence/loading-store/store'
 import { registerLazyIpcHandleGroup } from '../lazy-ipc-handle-group'
 

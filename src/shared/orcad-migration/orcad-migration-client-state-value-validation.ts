@@ -12,7 +12,7 @@ export function parseStringArray(value: unknown, max: number): string[] {
   )
 }
 
-export function positivePort(value: unknown, label: string): number {
+function positivePort(value: unknown, label: string): number {
   if (!Number.isSafeInteger(value) || Number(value) < 1 || Number(value) > 65_535) {
     throw new Error(`orcad_migration_dormant_saved_port_forward_${label}_invalid`)
   }

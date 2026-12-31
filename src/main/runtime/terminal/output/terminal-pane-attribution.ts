@@ -10,7 +10,7 @@ export type TerminalAgentStatusTarget = Pick<
   'source' | 'paneKey' | 'tabId' | 'worktreeId' | 'connectionId' | 'terminalHandle'
 >
 
-export type TerminalPaneAttributionHost = {
+type TerminalPaneAttributionHost = {
   getPty(ptyId: string): RuntimePtyWorktreeRecord | undefined
   getLeaves(ptyId: string): readonly RuntimeLeafRecord[]
   paneKeyOf(leaf: RuntimeLeafRecord): string

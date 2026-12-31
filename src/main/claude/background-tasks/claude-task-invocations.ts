@@ -68,6 +68,9 @@ export class ClaudeTaskInvocations {
   private readonly tasks = new Map<string, Task>()
   private readonly notifications = new BoundedMap<string, string>({ maxEntries: 64 })
   private readonly observations = new WeakMap<object, Map<string, Selection>>()
+  /** Tasks on Claude's last background list. */
+  private listed = new Set<string>()
+  private readonly unlisted = new WeakMap<object, string[]>()
 
   constructor(
     private readonly saved?: {
@@ -103,11 +106,17 @@ export class ClaudeTaskInvocations {
     this.observations.set(message, selections)
     const roster = message.subtype === 'background_tasks_changed'
     const entries = roster && Array.isArray(message.tasks) ? message.tasks : [message]
+    if (roster) {
+      this.observeListed(message)
+    }
     for (const entry of entries) {
       const frame = record(entry)
       const id = frame && taskId(frame)
       if (!frame || !id) {
         continue
+      }
+      if (frame.start_listed === true) {
+        this.listed.add(id)
       }
       const run = taskAliasId(frame.tool_use_id) ?? taskAliasId(record(frame.patch)?.tool_use_id)
       const start = message.subtype === 'task_started'
@@ -197,6 +206,29 @@ export class ClaudeTaskInvocations {
     }
   }
 
+  /** Each list is the full set, so a task that left it has ended even when that ending was lost.
+   *  Claude before 2.1.292 sends the list first, so a terminal frame may still follow. One never
+   *  listed proves nothing: its start may be newer. */
+  private observeListed(message: Record<string, unknown>): void {
+    const ids = Array.isArray(message.tasks)
+      ? message.tasks.map((entry) => taskId(record(entry) ?? {}))
+      : [null]
+    const next = new Set(ids.filter((id) => id !== null))
+    if (next.size < ids.length) {
+      return
+    }
+    this.unlisted.set(
+      message,
+      [...this.listed].filter((id) => !next.has(id))
+    )
+    this.listed = next
+  }
+
+  /** The tasks this frame, a full background list, no longer has. */
+  unlistedBy(message: Record<string, unknown>): readonly string[] {
+    return this.unlisted.get(message) ?? []
+  }
+
   selection(
     message: Record<string, unknown>,
     id: string,
@@ -271,6 +303,10 @@ export class ClaudeTaskInvocations {
     if (invocation) {
       invocation.started = false
       invocation.ended = { status: String(status), toolUseId: invocation.toolUseId }
+      if (invocation === this.tasks.get(id)?.current) {
+        // A new run can reuse the id, and no list has named that run yet.
+        this.listed.delete(id)
+      }
     }
   }
 
@@ -284,6 +320,7 @@ export class ClaudeTaskInvocations {
 
   clear(): void {
     this.notifications.clear()
+    this.listed.clear()
     this.sends.clear()
     this.tasks.clear()
   }

@@ -35,6 +35,7 @@ import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtim
 import { getRichMarkdownSpellcheckAttribute } from './rich-markdown-spellcheck'
 import type { MutableRefObject, Dispatch, SetStateAction } from 'react'
 import type { DiffComment } from '../../../../../../shared/file-review/diff-comment-types'
+import { setRichMarkdownCommittedSource } from '../document/rich-markdown-source-blocks'
 import type { RichMarkdownEditorCodec } from '../document/rich-markdown-source-transport'
 import { keepLoadedCodeEmphasis } from '../document/rich-markdown-code-emphasis'
 import type { RichMarkdownHtmlSuperscriptLinkContext } from '../citations/rich-markdown-html-superscript-link-context'
@@ -100,7 +101,7 @@ export type EditorConfigParams = {
   setDocLinkMenu: Dispatch<SetStateAction<DocLinkMenuState | null>>
 }
 
-export type StableEditorConfigParams = Pick<
+type StableEditorConfigParams = Pick<
   EditorConfigParams,
   | 'codec'
   | 'htmlSuperscriptLinkContext'
@@ -259,6 +260,7 @@ export function createRichMarkdownEditorConfig(
       current.originalSourceRef.current = current.content
       keepLoadedCodeEmphasis(nextEditor.state.doc)
       current.baseCanonicalRef.current = nextEditor.getMarkdown()
+      setRichMarkdownCommittedSource(nextEditor, current.content)
       restoreRichMarkdownSelection(nextEditor, current.scrollCacheKey)
       current.isInitializingRef.current = false
       current.cancelAutoFocusRef.current?.()

@@ -11,7 +11,7 @@ import {
   type DeletedIpynbCell
 } from './ipynb-cell-mutations'
 import { parseIpynb } from '@/lib/editor/notebook/ipynb-parse'
-import { BYTE_ORDER_MARK } from '../../../../../../shared/text/byte-order-mark'
+import { BYTE_ORDER_MARK } from '#shared/text/byte-order-mark'
 
 function notebook(minor: number): string {
   return JSON.stringify({
