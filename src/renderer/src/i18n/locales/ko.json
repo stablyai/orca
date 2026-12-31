@@ -3544,8 +3544,8 @@
         "cookie": {
           "import": {
             "toast": {
-              "undecryptableAppBound": "이 브라우저의 쿠키 {{value0}}개는 앱 바인딩 암호화를 사용하기 때문에 Orca가 해독할 수 없습니다. \"파일에서...\"를 사용하여 파일에서 쿠키를 가져올 수 있습니다.",
-              "undecryptableAppBoundMixed": "이 브라우저의 쿠키 {{value0}}개는 앱 바인딩 암호화를 사용하기 때문에 Orca가 해독할 수 없습니다. 다른 이유로 인해 쿠키 {{value1}}개를 추가로 해독할 수 없습니다. \"파일에서...\"를 사용하여 파일에서 쿠키를 가져올 수 있습니다.",
+              "undecryptableAppBound": "이 브라우저의 쿠키 {{value0}}개는 앱 바인딩 암호화를 사용하기 때문에 Orca가 해독할 수 없습니다. \"내보낸 파일\"을 사용하여 파일에서 쿠키를 가져올 수 있습니다.",
+              "undecryptableAppBoundMixed": "이 브라우저의 쿠키 {{value0}}개는 앱 바인딩 암호화를 사용하기 때문에 Orca가 해독할 수 없습니다. 다른 이유로 인해 쿠키 {{value1}}개를 추가로 해독할 수 없습니다. \"내보낸 파일\"을 사용하여 파일에서 쿠키를 가져올 수 있습니다.",
               "undecryptableKeyring_one": "시스템 키링을 사용할 수 없기 때문에 쿠키 {{value0}}개를 해독할 수 없습니다. 로그인 키링을 잠금 해제하고(또는 gnome-keyring과 같은 비밀 서비스 공급자를 설치) 다시 가져옵니다.",
               "undecryptableKeyring_other": "시스템 키링을 사용할 수 없어 쿠키 {{value0}}개를 해독할 수 없습니다. 로그인 키링의 잠금을 해제하거나 gnome-keyring 같은 비밀 서비스 공급자를 설치한 뒤 다시 가져오세요.",
               "undecryptableKeyringMixed_one": "시스템 키링을 사용할 수 없기 때문에 쿠키 {{value0}}개를 해독할 수 없습니다. 다른 이유로 인해 쿠키 {{value1}}개를 추가로 해독할 수 없습니다. 로그인 키링을 잠금 해제하고(또는 gnome-keyring과 같은 비밀 서비스 공급자를 설치) 다시 가져옵니다.",
@@ -3567,7 +3567,7 @@
               "googleCookiesSkippedRemoteWorkspace": "Google 쿠키는 가져오지 않았습니다. 이 프로필로 {{value0}}의 워크스페이스에서 브라우저 탭을 열고 Google에 로그인하세요.",
               "secretToolMissing": "secret-tool이 설치되어 있지 않아 Orca가 {{browser}}의 암호화된 쿠키 {{count}}개를 읽을 수 없습니다. libsecret-tools(또는 사용 중인 배포판의 동등한 패키지)를 설치한 후 다시 가져오세요.",
               "cookieKeyLocked": "시스템 키링에 대한 액세스가 잠겨 있거나 거부되어 Orca가 {{browser}}의 암호화된 쿠키 {{count}}개를 읽을 수 없습니다. 로그인 키링의 잠금을 해제하고, 요청이 표시되면 액세스를 허용한 후 다시 가져오세요.",
-              "cookieKeyUnavailable": "쿠키 암호화 키를 읽을 수 없어 Orca가 {{browser}}의 암호화된 쿠키 {{count}}개를 읽을 수 없습니다. 다시 가져오기를 시도하거나, “파일에서…”로 쿠키를 가져오거나, Orca에서 직접 로그인하세요.",
+              "cookieKeyUnavailable": "쿠키 암호화 키를 읽을 수 없어 Orca가 {{browser}}의 암호화된 쿠키 {{count}}개를 읽을 수 없습니다. 다시 가져오기를 시도하거나, “내보낸 파일”로 쿠키를 가져오거나, Orca에서 직접 로그인하세요.",
               "otherUndecryptableCookies_one": "다른 이유로 쿠키 {{count}}개를 추가로 해독할 수 없습니다.",
               "otherUndecryptableCookies_other": "다른 이유로 쿠키 {{count}}개를 추가로 해독할 수 없습니다."
             }
@@ -10284,7 +10284,7 @@
           "5195f0b9ef": "리치 편집기에 맞춤법 오류와 제안을 표시합니다.",
           "9b18de6eea": "가로 스크롤 대신 파일 편집기에서 긴 줄을 자동으로 줄 바꿈합니다.",
           "94a479cef3": "diff에서 선행 및 후행 공백 차이를 표시합니다.",
-          "collapseUnchangedDescription": "변경 사항을 주변 줄과 함께 표시합니다. 필요하면 숨겨진 줄을 펼치세요. 모든 변경 사항 보기에서는 변경되지 않은 줄이 항상 접힙니다.",
+          "collapseUnchangedDescription": "변경 사항을 주변 줄과 함께 표시합니다. 필요하면 숨겨진 줄을 펼치세요. ‘모두 보기’에서는 변경되지 않은 줄이 항상 접힙니다.",
           "markdownDefaultViewDesc": "Markdown 탭의 보기 전환기를 오른쪽 클릭하면 기본 열기 보기를 바꿀 수 있습니다.",
           "a37865966c": "파일 자동 저장",
           "8b3f8e6b83": "Markdown 리뷰 노트",
@@ -12527,7 +12527,7 @@
             "explorer": "탐색기",
             "italic": "기울임",
             "browsing": "브라우징",
-            "collapseUnchangedDesc": "변경 사항을 주변 줄과 함께 표시합니다. 필요하면 숨겨진 줄을 펼치세요. 모든 변경 사항 보기에서는 변경되지 않은 줄이 항상 접힙니다.",
+            "collapseUnchangedDesc": "변경 사항을 주변 줄과 함께 표시합니다. 필요하면 숨겨진 줄을 펼치세요. ‘모두 보기’에서는 변경되지 않은 줄이 항상 접힙니다.",
             "collapseUnchangedKw": "축소",
             "hideUnchangedKw": "변경되지 않은 내용 숨기기",
             "foldKw": "접기",
@@ -19853,7 +19853,7 @@
             "notice": {
               "unknownError": "크래시 보고서 요청이 이유를 반환하기 전에 실패했습니다.",
               "ticketUploaded": "진단 티켓 {{value0}}이(가) 업로드되었지만 연결되지 않았습니다.",
-              "uncheckDiagnostics": "\"최근 진단 로그 첨부\"를 해제하고 다시 시도하거나, 세부 정보를 복사하세요.",
+              "uncheckDiagnostics": "\"최근 로그 포함(민감 정보 제거)\"을 해제하고 다시 시도하거나, 세부 정보를 복사하세요.",
               "checkConnection": "연결을 확인하고 다시 시도하거나, 세부 정보를 복사하세요.",
               "notSent": "크래시 보고서가 전송되지 않았습니다",
               "copyDetails": "세부 정보 복사",
@@ -35324,7 +35324,7 @@
       "groupBotGone": "선택한 봇을 더 이상 사용할 수 없습니다.",
       "groupLocalOnly": "그룹은 현재 이 로컬 호스트의 봇만 지원합니다.",
       "groupChanged": "그룹이 바뀌었습니다. 이 대화상자를 다시 열고 다시 시도하세요.",
-      "groupReplierGone": "답장 설정에서 현재 멤버를 선택하세요.",
+      "groupReplierGone": "‘답장:’에서 현재 멤버를 선택하세요.",
       "groupEmptyBeforeThread": "모든 봇이 이 그룹을 나갔습니다. 스레드를 시작하기 전에 봇을 추가하세요.",
       "groupNeedsLocalBot": "이 그룹에는 이 컴퓨터의 봇이 하나 이상 필요합니다.",
       "groupNameTaken": "{{name}}은(는) 이미 이 그룹에 있습니다. 멘션이 헷갈리지 않도록 멤버 이름은 서로 달라야 합니다.",

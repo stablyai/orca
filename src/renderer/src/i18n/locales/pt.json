@@ -6163,8 +6163,8 @@
         "cookie": {
           "import": {
             "toast": {
-              "undecryptableAppBound": "O Orca não consegue descriptografar {{value0}} dos cookies deste navegador porque eles usam criptografia vinculada ao app. Você pode importar cookies de um arquivo usando “Arquivo de cookies…”.",
-              "undecryptableAppBoundMixed": "O Orca não consegue descriptografar {{value0}} dos cookies deste navegador porque eles usam criptografia vinculada ao app; não foi possível descriptografar mais {{value1}} por outro motivo. Você pode importar cookies de um arquivo usando “Arquivo de cookies…”.",
+              "undecryptableAppBound": "O Orca não consegue descriptografar {{value0}} dos cookies deste navegador porque eles usam criptografia vinculada ao app. Você pode importar cookies de um arquivo usando “Arquivo exportado”.",
+              "undecryptableAppBoundMixed": "O Orca não consegue descriptografar {{value0}} dos cookies deste navegador porque eles usam criptografia vinculada ao app; não foi possível descriptografar mais {{value1}} por outro motivo. Você pode importar cookies de um arquivo usando “Arquivo exportado”.",
               "undecryptableKeyring_one": "{{value0}} cookie não pôde ser descriptografado porque o chaveiro do sistema não estava disponível. Desbloqueie seu chaveiro de login (ou instale um provedor Secret Service como o gnome-keyring) e importe novamente.",
               "undecryptableKeyring_other": "{{value0}} cookies não puderam ser descriptografados porque o chaveiro do sistema não estava disponível. Desbloqueie seu chaveiro de login (ou instale um provedor Secret Service como o gnome-keyring) e importe novamente.",
               "undecryptableKeyring_many": "{{value0}} cookies não puderam ser descriptografados porque o chaveiro do sistema não estava disponível. Desbloqueie seu chaveiro de login (ou instale um provedor Secret Service como o gnome-keyring) e importe novamente.",
@@ -6192,7 +6192,7 @@
               "partitionSkippedCounts": "Cookies com partições de site ilegíveis: {{value0}}. Cookies relacionados também ignorados: {{value1}}. Verifique esses sites neste perfil antes de entrar novamente.",
               "secretToolMissing": "O Orca não conseguiu ler {{count}} dos cookies criptografados do {{browser}} porque o secret-tool não está instalado. Instale o libsecret-tools (ou o equivalente da sua distribuição) e importe novamente.",
               "cookieKeyLocked": "O Orca não conseguiu ler {{count}} dos cookies criptografados do {{browser}} porque o acesso ao chaveiro do sistema estava bloqueado ou foi negado. Desbloqueie seu chaveiro de login, permita o acesso se solicitado e importe novamente.",
-              "cookieKeyUnavailable": "O Orca não conseguiu ler {{count}} dos cookies criptografados do {{browser}} porque a chave de criptografia dos cookies não pôde ser lida. Tente importar novamente, importe os cookies usando “Arquivo de cookies…” ou faça login diretamente no Orca.",
+              "cookieKeyUnavailable": "O Orca não conseguiu ler {{count}} dos cookies criptografados do {{browser}} porque a chave de criptografia dos cookies não pôde ser lida. Tente importar novamente, importe os cookies usando “Arquivo exportado” ou faça login diretamente no Orca.",
               "otherUndecryptableCookies_one": "Mais {{count}} cookie não pôde ser descriptografado por outro motivo.",
               "otherUndecryptableCookies_other": "Outros {{count}} cookies não puderam ser descriptografados por outro motivo.",
               "otherUndecryptableCookies_many": "Outros {{count}} cookies não puderam ser descriptografados por outro motivo."
@@ -7857,7 +7857,7 @@
             "4497e2e2bb": "Mostre erros de ortografia e sugestões no editor de texto rico.",
             "005be5c699": "Quebra linhas longas nos editores de arquivo em vez de exigir rolagem horizontal.",
             "editorFontFamilyDesc": "Aplica-se a editores, diffs e código Markdown. Deixe em branco para usar a fonte do terminal.",
-            "collapseUnchangedDesc": "Mostre alterações com as linhas ao redor. Expanda linhas ocultas conforme necessário. Ver Todas as Alterações sempre recolhe as linhas sem alterações.",
+            "collapseUnchangedDesc": "Mostre alterações com as linhas ao redor. Expanda linhas ocultas conforme necessário. “Ver tudo” sempre recolhe as linhas sem alterações.",
             "collapseUnchangedKw": "recolher",
             "hideUnchangedKw": "ocultar inalterado",
             "foldKw": "recolher",
@@ -10182,7 +10182,7 @@
           "3f6892f307": "Ativado",
           "5195f0b9ef": "Mostre erros de ortografia e sugestões no editor de texto rico.",
           "9b18de6eea": "Quebra linhas longas nos editores de arquivo em vez de exigir rolagem horizontal.",
-          "collapseUnchangedDescription": "Mostre alterações com as linhas ao redor. Expanda linhas ocultas conforme necessário. Ver Todas as Alterações sempre recolhe as linhas sem alterações.",
+          "collapseUnchangedDescription": "Mostre alterações com as linhas ao redor. Expanda linhas ocultas conforme necessário. “Ver tudo” sempre recolhe as linhas sem alterações.",
           "markdownDefaultViewDesc": "Clique com o botão direito no seletor de visualização de uma aba Markdown para mudar a visualização inicial.",
           "a37865966c": "Salvar arquivos automaticamente",
           "8b3f8e6b83": "Notas de Revisão em Markdown",
@@ -35515,7 +35515,7 @@
       "groupBotGone": "Um bot selecionado não está mais disponível.",
       "groupLocalOnly": "Por enquanto, os grupos só aceitam bots neste host local.",
       "groupChanged": "O grupo mudou. Abra esta caixa de diálogo de novo e tente novamente.",
-      "groupReplierGone": "Escolha um membro atual em Respostas da sala.",
+      "groupReplierGone": "Escolha um membro atual em “Respostas:”.",
       "groupEmptyBeforeThread": "Todos os bots saíram deste grupo. Adicione um bot antes de iniciar uma thread.",
       "groupNeedsLocalBot": "Este grupo precisa de pelo menos um bot neste computador.",
       "groupNameTaken": "{{name}} já está neste grupo. Os membros precisam de nomes diferentes para que as menções não fiquem ambíguas.",

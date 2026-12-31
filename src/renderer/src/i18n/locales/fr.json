@@ -4385,8 +4385,8 @@
         "cookie": {
           "import": {
             "toast": {
-              "undecryptableAppBound": "Orca ne peut pas déchiffrer {{value0}} des cookies de ce navigateur à cause d’un chiffrement lié à l'application. Vous pouvez importer des cookies depuis un fichier avec « Fichier de cookies… ».",
-              "undecryptableAppBoundMixed": "Orca ne peut pas déchiffrer {{value0}} des cookies de ce navigateur à cause d’un chiffrement lié à l’application, et {{value1}} pour une autre raison. Vous pouvez importer des cookies depuis un fichier avec « Fichier de cookies… ».",
+              "undecryptableAppBound": "Orca ne peut pas déchiffrer {{value0}} des cookies de ce navigateur à cause d’un chiffrement lié à l'application. Vous pouvez importer des cookies depuis un fichier avec « Fichier exporté ».",
+              "undecryptableAppBoundMixed": "Orca ne peut pas déchiffrer {{value0}} des cookies de ce navigateur à cause d’un chiffrement lié à l’application, et {{value1}} pour une autre raison. Vous pouvez importer des cookies depuis un fichier avec « Fichier exporté ».",
               "undecryptableKeyring_one": "{{value0}} cookie n'a pas pu être déchiffré car le trousseau système était indisponible. Déverrouillez votre trousseau de connexion (ou installez un fournisseur Secret Service tel que gnome-keyring), puis importez à nouveau.",
               "undecryptableKeyring_other": "{{value0}} cookies n'ont pas pu être déchiffrés car le trousseau système était indisponible. Déverrouillez votre trousseau de connexion (ou installez un fournisseur Secret Service tel que gnome-keyring), puis importez à nouveau.",
               "undecryptableKeyring_many": "{{value0}} cookies n'ont pas pu être déchiffrés car le trousseau système était indisponible. Déverrouillez votre trousseau de connexion (ou installez un fournisseur Secret Service tel que gnome-keyring), puis importez à nouveau.",
@@ -4414,7 +4414,7 @@
               "googleCookiesSkippedRemoteWorkspace": "Les cookies de Google n'ont pas été importés. Ouvrez un onglet de navigateur dans l'espace de travail {{value0}} avec ce profil, puis connectez-vous à Google.",
               "secretToolMissing": "Orca n'a pas pu lire {{count}} des cookies chiffrés de {{browser}}, car secret-tool n'est pas installé. Installez libsecret-tools (ou l'équivalent de votre distribution), puis importez à nouveau.",
               "cookieKeyLocked": "Orca n'a pas pu lire {{count}} des cookies chiffrés de {{browser}}, car l'accès au trousseau système était verrouillé ou refusé. Déverrouillez votre trousseau de connexion, autorisez l'accès si on vous le demande, puis importez à nouveau.",
-              "cookieKeyUnavailable": "Orca n'a pas pu lire {{count}} des cookies chiffrés de {{browser}}, car la clé de chiffrement des cookies n'a pas pu être lue. Réessayez l'importation, importez les cookies via « Fichier de cookies… » ou connectez-vous directement dans Orca.",
+              "cookieKeyUnavailable": "Orca n'a pas pu lire {{count}} des cookies chiffrés de {{browser}}, car la clé de chiffrement des cookies n'a pas pu être lue. Réessayez l'importation, importez les cookies via « Fichier exporté » ou connectez-vous directement dans Orca.",
               "otherUndecryptableCookies_one": "{{count}} autre cookie n'a pas pu être déchiffré pour une autre raison.",
               "otherUndecryptableCookies_other": "{{count}} autres cookies n'ont pas pu être déchiffrés pour une autre raison.",
               "otherUndecryptableCookies_many": "{{count}} autres cookies n'ont pas pu être déchiffrés pour une autre raison."
@@ -11296,7 +11296,7 @@
           "5195f0b9ef": "Affichez les fautes d’orthographe et les suggestions dans l’éditeur enrichi.",
           "9b18de6eea": "Renvoie à la ligne les lignes longues dans les éditeurs de fichiers au lieu d'imposer un défilement horizontal.",
           "94a479cef3": "Afficher les différences d'espaces de début et de fin dans les différences.",
-          "collapseUnchangedDescription": "Affichez les modifications avec les lignes environnantes. Développez les lignes masquées au besoin. Afficher toutes les modifications réduit toujours les lignes inchangées.",
+          "collapseUnchangedDescription": "Affichez les modifications avec les lignes environnantes. Développez les lignes masquées au besoin. « Tout afficher » réduit toujours les lignes inchangées.",
           "markdownDefaultViewDesc": "Faites un clic droit sur le sélecteur de vue d’un onglet Markdown pour changer sa vue d’ouverture.",
           "a37865966c": "Enregistrer automatiquement les fichiers",
           "8b3f8e6b83": "Notes de revue Markdown",
@@ -13589,7 +13589,7 @@
             "explorer": "explorateur",
             "italic": "italique",
             "browsing": "navigation",
-            "collapseUnchangedDesc": "Affichez les modifications avec les lignes environnantes. Développez les lignes masquées au besoin. Afficher toutes les modifications réduit toujours les lignes inchangées.",
+            "collapseUnchangedDesc": "Affichez les modifications avec les lignes environnantes. Développez les lignes masquées au besoin. « Tout afficher » réduit toujours les lignes inchangées.",
             "collapseUnchangedKw": "réduire",
             "hideUnchangedKw": "masquer inchangé",
             "foldKw": "replier",
@@ -20939,7 +20939,7 @@
             "notice": {
               "unknownError": "La demande de rapport de plantage a échoué avant de renvoyer une raison.",
               "ticketUploaded": "Le ticket de diagnostic {{value0}} a été téléversé, mais pas associé.",
-              "uncheckDiagnostics": "Décochez « Joindre les journaux de diagnostic récents » et réessayez, ou copiez les détails.",
+              "uncheckDiagnostics": "Décochez « Inclure les journaux récents (expurgés) » et réessayez, ou copiez les détails.",
               "checkConnection": "Vérifiez votre connexion et réessayez, ou copiez les détails.",
               "notSent": "Le rapport de plantage n'a pas été envoyé",
               "copyDetails": "Copier les détails",
