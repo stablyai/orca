@@ -312,7 +312,7 @@ function codexCallInput(payload: Record<string, unknown>): unknown {
 const FAILED_COMMAND =
   /^Chunk ID: [\da-f]+\nWall time: \d+(?:\.\d+)? seconds\nProcess exited with code -?[1-9]\d*\n(?:Original token count: \d+\n)?Output:\n/
 
-// Codex's shell and shell_command results use this other header.
+// Codex's shell_command results use this other header.
 const FAILED_SHELL_COMMAND =
   /^Exit code: -?[1-9]\d*\nWall time: \d+(?:\.\d+)? seconds\n(?:Total output lines: \d+\n)?Output:\n/
 
