@@ -3,7 +3,7 @@ import {
   KEPT_PROMPT_VIEWS,
   useNativeChatViewGuard
 } from '../pane/ownership/native-chat-view-memory'
-import { ExternalLink } from 'lucide-react'
+import { Check, ExternalLink } from 'lucide-react'
 import { toast } from 'sonner'
 import { cn } from '@/lib/class-names'
 import { callBotRpc } from '@/lib/bot-hosts'
@@ -12,6 +12,7 @@ import { useBotForChat } from '@/lib/bots/workspaces/bot-workspace'
 import { useBotActivity } from '@/components/bots/work/use-bot-activity'
 import { botErrorMessage, botRefusalText } from '@/components/bots/core/bot-presentation'
 import { structuredAgentSessionTargetPlace } from '@/components/native-chat/pane/ownership/use-structured-agent-session-host-label'
+import { useClipboardTextCopyFeedback } from '@/hooks/clipboard/use-clipboard-text-copy-feedback'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStore } from '@/store'
 import type { AgentSessionRefusalReference } from '#shared/agent-session/failures/agent-session-wire-refusals'
@@ -38,16 +39,19 @@ const NOTE = ROW_NOTE
 
 /** Copies its text and says so briefly, like the row's copy button. */
 function CopyTextButton({ text, label }: { text: string; label: string }): React.JSX.Element {
+  const t = useTranslate()
+  const { copyText, status } = useClipboardTextCopyFeedback(text)
+  const copied = status === 'copied'
   return (
-    <button
-      type="button"
-      className={RUN_LINK_BUTTON}
-      onClick={() => {
-        void window.api.ui.writeClipboardText(text).catch(() => undefined)
-      }}
-    >
-      {label}
-    </button>
+    <>
+      <button type="button" className={RUN_LINK_BUTTON} onClick={() => void copyText()}>
+        {label}
+        {copied && <Check className="size-3 text-status-success" aria-hidden />}
+      </button>
+      <span role="status" className="sr-only">
+        {copied && t('components.native-chat.copyMessage.copied', 'Copied')}
+      </span>
+    </>
   )
 }
 
