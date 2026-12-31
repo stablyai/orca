@@ -1,3 +1,5 @@
+import { WSL_HOST_PUSH_CHANNELS } from '#shared/backend/backend-wsl-ipc-channels'
+import { routeWslHostSend } from './backend-host-signals'
 import {
   setInstalledBunAotRuntimePath,
   setBunAotHelpersHeld
@@ -460,7 +462,11 @@ export function routeBackendHostSend(
     sendToMainWindow(parsed.channel, ...parsed.args)
     return
   }
+  if (routeWslHostSend(parsed)) {
+    return
+  }
   if (
+    WSL_HOST_PUSH_CHANNELS.some((channel) => channel === parsed.channel) ||
     parsed.channel === 'bun-aot-runtime:progress' ||
     parsed.channel === 'app:structuredAgentSessionsHeldChanged' ||
     parsed.channel === 'app:agentSessionUploadRemoved' ||
