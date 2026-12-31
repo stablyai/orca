@@ -229,7 +229,7 @@ export class RuntimeOrchestrationSenderNames {
       }
       if (assignment?.taskTitle) {
         return (
-          liveSenderName(observeOrchestrationSender(party, sources), sources) ??
+          liveSenderName(observeOrchestrationSender(party, sources), sources, true) ??
           assignment.taskTitle
         )
       }

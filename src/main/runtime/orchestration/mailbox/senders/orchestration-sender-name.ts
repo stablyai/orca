@@ -262,11 +262,14 @@ export function orchestrationSenderName(
   )
 }
 
-/** The name the sender's live chat or terminal tab gives it; null once neither names it. */
+/** The name the sender's live chat or terminal tab gives it; null once neither names it. A worker in a
+ *  bot's home goes by its chat's own name: the bot's would make all its workers look alike. */
 export function liveSenderName(
-  { chat, terminal }: Pick<SenderObservation, 'chat' | 'terminal'>,
-  sources: Pick<SenderNamingSources, 'generatedTitlesEnabled'>
+  observation: SenderObservation,
+  sources: Pick<SenderNamingSources, 'generatedTitlesEnabled'>,
+  worker = Boolean(observation.chat?.bot && observation.dispatch)
 ): string | null {
+  const { chat, terminal } = observation
   const terminalName = terminal?.tab
     ? getAgentRowConversationName(
         terminal.tab,
@@ -276,7 +279,7 @@ export function liveSenderName(
         terminal.providerSessionId
       )
     : null
-  return crewDisplayName(chat?.ownName, terminalName)
+  return crewDisplayName(worker ? chat?.chatName : null, chat?.ownName, terminalName)
 }
 
 function observedTaskName(

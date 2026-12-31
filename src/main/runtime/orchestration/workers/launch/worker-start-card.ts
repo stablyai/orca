@@ -58,7 +58,11 @@ export function startedAgentSender(
   dispatchId?: string
 ): AgentMessageSender {
   const sender = runtime.parts.mail.orchestrationSenderNames.sender(address, dispatchId)
-  return sender.agent || !agent ? sender : { ...sender, agent }
+  return {
+    ...sender,
+    ...(sender.agent || !agent ? {} : { agent }),
+    ...(dispatchId ? { relation: 'worker' as const } : {})
+  }
 }
 
 type WorkerStarted = {

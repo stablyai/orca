@@ -41,7 +41,8 @@ export function observeSenderSnapshot(
   recorded?: WorkerIdentity | null
 ): SenderSnapshot {
   const observation = observeOrchestrationSender(party, sources, reportedDispatchId)
-  const liveName = liveSenderName(observation, sources)
+  const isWorker = Boolean(recorded ?? observation.dispatch)
+  const liveName = liveSenderName(observation, sources, isWorker)
   const worker = liveName ? null : (recorded ?? observedWorker(observation, sources.db))
   return {
     name:
@@ -52,7 +53,7 @@ export function observeSenderSnapshot(
       liveSenderAgent(observation) ??
       worker?.agent ??
       orchestrationSenderAgent(sources, observation),
-    ...(observation.chat?.bot ? { bot: true } : {}),
+    ...(observation.chat?.bot && !(isWorker && observation.chat.chatName) ? { bot: true } : {}),
     ...(worker?.hostLabel ? { host: worker.hostLabel } : {})
   }
 }
