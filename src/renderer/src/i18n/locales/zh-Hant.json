@@ -26107,6 +26107,14 @@
       },
       "groupMember": {
         "sendInRoom": "請在群組聊天中傳送訊息。"
+      },
+      "terminalInstall": {
+        "installing": "正在安裝 {{agent}}",
+        "terminal": "在終端機中安裝。",
+        "pairedTerminal": "在執行此聊天的電腦的終端機中安裝。",
+        "website": "開啟 {{agent}} 的網站。",
+        "orCheckCommand": "或檢查「設定 › 代理程式」中的命令",
+        "checkCommand": "檢查「設定 › 代理程式」中的命令"
       }
     },
     "tab": {
