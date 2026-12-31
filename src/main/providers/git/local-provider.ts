@@ -173,6 +173,7 @@ export function createLocalGitProvider(options: LocalGitProviderOptions = {}): L
     pushBranch: (worktreePath, publish, pushTarget, pushOptions) =>
       gitPush(worktreePath, publish === true, pushTarget, {
         forceWithLease: pushOptions?.forceWithLease === true,
+        pushLease: pushOptions?.pushLease,
         ...interactive
       }),
     pullBranch: (worktreePath, pushTarget, afterFetch) =>
