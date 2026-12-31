@@ -49,7 +49,7 @@ export function ManageSessionsRow({
           // Its click reaches the row, which opens the terminal.
           <button
             type="button"
-            className="block max-w-full truncate rounded-sm text-left font-mono font-medium outline-offset-2"
+            className="block max-w-full truncate rounded-sm text-left font-mono font-medium outline-offset-1"
             title={workspace}
             aria-label={t(
               'auto.components.settings.ManageSessionsSection.2896a50f50',
