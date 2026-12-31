@@ -52,6 +52,8 @@ export type ActivityInboxEntry =
       key: string
       at: number
       thread: AgentPaneThread
+      /** While a follow-up runs, show the unread result but keep actions and live state on the chat. */
+      result?: AgentPaneThread
       ask: boolean
       /** Read rows stay listed, drawn read, until cleared. */
       read: boolean
@@ -261,7 +263,10 @@ function AgentEntryRow({
 }: RowProps<'agent'> & { onOpenThread: (thread: AgentPaneThread) => void }): React.JSX.Element {
   const { thread, bot } = entry
   const t = useTranslate()
-  const { taskTitle, statusLine, statusKind, workspaceLabel } = activityThreadRowCopy(thread, t)
+  const { taskTitle, statusLine, statusKind, workspaceLabel } = activityThreadRowCopy(
+    entry.result ?? thread,
+    t
+  )
   const where = bot ? taskTitle : workspaceLabel
   const controls = useActivityInboxRowControls(entry)
   return (
@@ -271,7 +276,7 @@ function AgentEntryRow({
       {...controls}
       avatar={bot ? botAvatar(bot) : <ThreadProjectMark thread={thread} />}
       title={bot ? bot.name : taskTitle}
-      timestamp={thread.latestTimestamp}
+      timestamp={entry.at}
       line={statusKind === 'message' ? markdownPlainText(statusLine) : statusLine}
       contextIcon={
         <AgentStateDot state={activityThreadStatusId(thread)} size="sm" unread={thread.unread} />

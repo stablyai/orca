@@ -3,7 +3,7 @@ import { useCallback, useLayoutEffect, useRef } from 'react'
 import { reconcileTeamSelection } from '../item-detail/mobile-tasks-reviewer-linear'
 import {
   resolveLinearStatusWorkspaceId,
-  syncTaskHydrationLinearWorkspace
+  syncTaskHydrationLinear
 } from '../screen-state/task-queries'
 import { linearAccountStatusRead, linearWorkspaceTeamListRead } from './mobile-task-list-operations'
 import type { ProviderLoadActionsInput } from './use-mobile-tasks-provider-load-actions'
@@ -92,14 +92,14 @@ export function useLinearWorkspaceContext({
         setLinearTeams([])
         setSelectedLinearTeamIds(new Set())
         setSelectedLinearWorkspaceId(null)
-        syncTaskHydrationLinearWorkspace(queryClient, hostId, null)
+        syncTaskHydrationLinear(queryClient, hostId, { linearWorkspaceId: null })
         return
       }
       const workspaces = status.workspaces ?? []
       const workspaceId = resolveLinearStatusWorkspaceId(status)
       setLinearWorkspaces(workspaces)
       setSelectedLinearWorkspaceId(workspaceId)
-      syncTaskHydrationLinearWorkspace(queryClient, hostId, workspaceId)
+      syncTaskHydrationLinear(queryClient, hostId, { linearWorkspaceId: workspaceId })
 
       const teamsReply = await linearWorkspaceTeamListRead.request(client, {
         workspaceId: workspaceId ?? undefined
