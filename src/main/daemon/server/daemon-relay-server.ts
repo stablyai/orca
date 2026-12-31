@@ -20,7 +20,7 @@ import { answerProviderRequest } from './daemon-provider-requests'
 import { DaemonServerLifecycle } from './daemon-server-lifecycle'
 import { errorMessage } from '#shared/errors/error-message'
 
-export type DaemonRelayServerOptions = {
+type DaemonRelayServerOptions = {
   socketPath: string
   tokenPath: string
   pidPath?: string

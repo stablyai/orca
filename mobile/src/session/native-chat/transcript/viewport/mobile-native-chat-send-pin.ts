@@ -43,6 +43,8 @@ export type MobileNativeChatSendPin<
   answered: (messageId?: string) => boolean
   /** Each layout before paint; true while an ease owns the scroll, so the place keeper stands aside. */
   layout: (s: S) => boolean
+  /** Only gives the room the size it needs in this view. */
+  fitRoom: (s: S) => void
   /** The reader asked for the latest. */
   easeToEnd: (s: S) => void
   /** Reader input stops any ease where it is; returns which glide was stopped, if any. */
@@ -62,6 +64,10 @@ const topPadding = (content: Box): number =>
   Number.parseFloat(getComputedStyle(content).paddingTop) || 0
 const bottomPadding = (content: Box): number =>
   Number.parseFloat(getComputedStyle(content).paddingBottom) || 0
+
+/** What the composer covers of the view: the scroller runs on under it by its own padding. */
+export const underComposer = (s: MobileNativeChatPinScroller): number =>
+  s instanceof HTMLElement ? Number.parseFloat(s.style.paddingBottom) || 0 : 0
 
 function sentRoom(
   key: string,
@@ -162,7 +168,7 @@ export function createMobileNativeChatSendPin<S extends MobileNativeChatPinScrol
     room.key = found.key
     const { content } = room
     const top = found.el.getBoundingClientRect().top - content.getBoundingClientRect().top
-    const next = `${Math.round(top + s.clientHeight - topPadding(content))}px`
+    const next = `${Math.round(top + s.clientHeight - underComposer(s) - topPadding(content))}px`
     if (content.style.minHeight !== next) {
       content.style.minHeight = next
     }
@@ -257,7 +263,7 @@ export function createMobileNativeChatSendPin<S extends MobileNativeChatPinScrol
     deps.anchorWindow()
     step(s)
     if (ease) {
-      lift = liftMobileNativeChatSentRow(el, s, bottomPadding(content))
+      lift = liftMobileNativeChatSentRow(el, s, () => underComposer(s) + bottomPadding(content))
       lift?.follow(el)
       run()
     }
@@ -325,7 +331,10 @@ export function createMobileNativeChatSendPin<S extends MobileNativeChatPinScrol
     if (!content || !end || ease || deps.turnLive() || !deps.resting()) {
       return false
     }
-    if (end.getBoundingClientRect().bottom < s.getBoundingClientRect().bottom - 0.5) {
+    if (
+      end.getBoundingClientRect().bottom <
+      s.getBoundingClientRect().bottom - underComposer(s) - 0.5
+    ) {
       return false
     }
     clearRoom()
@@ -398,6 +407,7 @@ export function createMobileNativeChatSendPin<S extends MobileNativeChatPinScrol
       extent = reach(s)
       return owned
     },
+    fitRoom,
     // Keeps a pending expectation: a send follows the end until its echo draws, then pins it.
     easeToEnd: (s) => {
       endEase()

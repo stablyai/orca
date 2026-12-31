@@ -64,7 +64,7 @@ export function nativeChatRunCallWords(
   }
 }
 
-/** Extraction requires literal keys/fallbacks; parity tests keep these clauses aligned with mobile’s shared record. */
+/** Extraction requires literal keys/fallbacks; keep these clauses the same as mobile’s native-chat-tool-run-words.ts. */
 function clause(category: NativeChatToolCategory, count: number, live: boolean): string {
   const one = count === 1
   if (live) {

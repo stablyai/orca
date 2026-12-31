@@ -36,7 +36,7 @@ export type WorkPersonSources = BotConversationActsForSources & {
 
 /** A Run's person, by its Dispatch's `starter_person`: `account:<id>` a teammate, anything else (the
  *  owner, an unnamed starter, null from before stamping) the owner. */
-export function runWorkPerson(starterPerson: string | null): WorkPerson {
+function runWorkPerson(starterPerson: string | null): WorkPerson {
   const accountId = starterPerson?.startsWith('account:')
     ? starterPerson.slice('account:'.length)
     : ''
@@ -77,7 +77,7 @@ export function workPersonOfSession(sources: WorkPersonSources, sessionId: strin
 }
 
 /** Whose work an agent pane is: structured chat session, teammate `person:` workspace, or live terminal worker Dispatch; else the owner. */
-export function workPersonOfPane(
+function workPersonOfPane(
   sources: WorkPersonSources,
   paneKey: string,
   worktreeId?: string | null

@@ -15,7 +15,7 @@ const MAX_LIFE_S = 3 * 60 * 60
 
 /** `until`: when it stops counting, on this computer's clock. */
 export type PhonePass = { accountId: string; sessionId: string; phoneKey: string; until: number }
-export type PhonePassProblem = 'bad_pass' | 'pass_expired' | 'try_again'
+type PhonePassProblem = 'bad_pass' | 'pass_expired' | 'try_again'
 
 const Header = lazyZodSchema(() => z.object({ alg: z.literal('ES256'), kid: z.string() }))
 const Key = lazyZodSchema(() =>

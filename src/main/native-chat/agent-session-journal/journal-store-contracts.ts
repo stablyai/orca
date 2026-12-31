@@ -140,6 +140,8 @@ export type JournalItemAppendOptions = AgentJournalRowAttribution & {
   onlyBetweenTurns?: true
   stoppedTurnId?: string
   echoOf?: JournalItemEcho['echoOf']
+  /** A new row goes where this message was handed over, ahead of everything the agent did with it. */
+  atHandoverOf?: string
   fence: number
   /** Provider execution provenance; host bookkeeping omits it to retain the item's owner. */
   ownerFence?: number

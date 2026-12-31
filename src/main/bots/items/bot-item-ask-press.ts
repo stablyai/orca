@@ -34,7 +34,7 @@ export { parseBotItemAskChoice }
 // `post-${postId}` must fit connector ref messageId's 128-char cap.
 const MAX_POST_ID_CHARS = 123
 
-export type BotItemAskPressInput = {
+type BotItemAskPressInput = {
   botId: string
   link: Pick<
     ExternalConversationLink,
@@ -61,7 +61,7 @@ export type BotItemAskPressDeps = Pick<
 }
 
 /** Deterministic post id for a stale-ask notice so connector redelivery of `deliveryId` dedupes it. */
-export function botItemAskStalePostId(deliveryId: string): string {
+function botItemAskStalePostId(deliveryId: string): string {
   const id = `item-ask-stale:${deliveryId}`
   if (id.length <= MAX_POST_ID_CHARS) {
     return id
@@ -69,7 +69,7 @@ export function botItemAskStalePostId(deliveryId: string): string {
   return `item-ask-stale-${createHash('sha256').update(id).digest('base64url')}`
 }
 
-export function botItemAskStaleText(): string {
+function botItemAskStaleText(): string {
   return "This question already moved on; that choice wasn't recorded. Check the item in Orca."
 }
 

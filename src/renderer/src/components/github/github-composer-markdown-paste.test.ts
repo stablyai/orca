@@ -4,12 +4,12 @@ import { Editor } from '@tiptap/core'
 import { expect, it } from 'vitest'
 import { encodeRawMarkdownHtmlForRichEditor } from '@/components/editor/rich-markdown/raw-source/raw-markdown-html'
 import { createRichMarkdownEditorCodec } from '@/components/editor/rich-markdown/document/rich-markdown-source-transport'
+import { useRichMarkdownSourcePaste } from '@/components/editor/rich-markdown/clipboard/rich-markdown-source-paste'
 import { createGitHubComposerExtensions } from './github-composer-extensions'
-import { useGitHubMarkdownPaste } from './github-composer-markdown-paste'
 
 function pasteText(text: string, plain: boolean, value = '', selectFrom = 0): string {
   const codec = createRichMarkdownEditorCodec()
-  const { result, unmount } = renderHook(() => useGitHubMarkdownPaste(codec, { current: null }))
+  const { result, unmount } = renderHook(() => useRichMarkdownSourcePaste(codec, { current: null }))
   const editor: Editor = new Editor({
     extensions: createGitHubComposerExtensions(codec),
     content: encodeRawMarkdownHtmlForRichEditor(value, codec),

@@ -82,7 +82,7 @@ export function moveBoundedSessionCuts(
   return overflow
 }
 
-export function addBoundedCutChild(set: Set<string>, child: string, cap: number): boolean {
+function addBoundedCutChild(set: Set<string>, child: string, cap: number): boolean {
   if (set.has(child) || set.size < cap) {
     set.add(child)
     return false
