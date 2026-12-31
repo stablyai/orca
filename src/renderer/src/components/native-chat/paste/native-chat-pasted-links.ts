@@ -125,7 +125,10 @@ function alignedAnchorOffsets(
     if (anchorSet.has(node)) {
       at = skipWhitespace(text, at)
       // Markers the plain text adds (roman numerals, image alt text, checkboxes) shift the label.
-      if (!text.startsWith(anchorLabel(node), at)) {
+      const label = anchorLabel(node)
+      const candidate = text.slice(at, at + label.length)
+      // A clipboard can preserve the no-break spaces that anchorLabel folded into spaces.
+      if (candidate !== label && candidate.replace(/[\u00a0\u202f]/g, ' ') !== label) {
         return null
       }
       offsets.set(node, at)
@@ -175,15 +178,26 @@ export function withPastedLinks(text: string, html: string | null | undefined): 
     if (budget.left <= 0) {
       break
     }
-    const label = anchorLabel(anchor)
-    let at = -1
-    if (label) {
-      at = offsets ? (offsets.get(anchor) ?? -1) : findLabel(text, label, cursor, budget)
+    const needle = anchorLabel(anchor)
+    if (!needle) {
+      continue
+    }
+    let at = offsets?.get(anchor) ?? -1
+    if (!offsets) {
+      // Without surrounding prose, prefer the exact label over a different occurrence.
+      const literal = anchor.textContent?.trim() ?? ''
+      if (literal.length === needle.length && /[\u00a0\u202f]/.test(literal)) {
+        at = findLabel(text, literal, cursor, budget)
+      }
+      if (at < 0) {
+        at = findLabel(text, needle, cursor, budget)
+      }
     }
     if (at < cursor) {
       continue
     }
-    const end = at + label.length
+    const end = at + needle.length
+    const label = text.slice(at, end)
     const href = trimUrlPadding(anchor.getAttribute('href') ?? '')
     const url = linkUrl(href)
     // Unlinked anchors still advance the cursor, so a later label cannot match inside them.

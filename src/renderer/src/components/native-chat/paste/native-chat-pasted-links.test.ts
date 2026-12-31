@@ -17,6 +17,21 @@ it('keeps each link on its own occurrence of a repeated label', () => {
   ).toBe('Read docs then [docs](https://example.org/new)')
 })
 
+it('keeps nonbreaking spaces in the linked occurrence of a repeated label', () => {
+  expect(
+    withPastedLinks(
+      'Yesterday, 1 000 orders. Today, 1\u202f000 orders.',
+      'Yesterday, 1 000 orders. Today, <a href="https://example.org/today">1&#8239;000 orders</a>.'
+    )
+  ).toBe('Yesterday, 1 000 orders. Today, [1\u202f000 orders](https://example.org/today).')
+  expect(
+    withPastedLinks(
+      '☑ API\u00a0docs',
+      '<input type="checkbox"> <a href="https://example.org/api">API&nbsp;docs</a>'
+    )
+  ).toBe('☑ [API\u00a0docs](https://example.org/api)')
+})
+
 it('accounts for list markers and hidden text when locating repeated labels', () => {
   expect(
     withPastedLinks(
