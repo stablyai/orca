@@ -1,7 +1,7 @@
 import type { DnrEngine } from '../engine'
 import type { DnrExtensionRules } from './browser-extension-dnr-extension-rules'
 
-export type DnrRuntimeModules = {
+type DnrRuntimeModules = {
   DnrEngine: typeof DnrEngine
   DnrExtensionRules: typeof DnrExtensionRules
 }

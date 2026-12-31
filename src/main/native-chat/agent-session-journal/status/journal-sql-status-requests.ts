@@ -36,7 +36,7 @@ import {
 } from './journal-status-items'
 import { resolveQuietSqlAssistant, type JournalQuietFallback } from './journal-sql-quiet-answer'
 
-export type JournalRequestStatus = {
+type JournalRequestStatus = {
   hasRequest: boolean
   latestPrompt: string
   latestRequest: StructuredAgentSessionLatestRequest | null

@@ -48,7 +48,7 @@ import { useRouteRelaysCapability } from '../worktree/execution-hosts/workspace-
 import {
   BROWSER_MOBILE_STOP_RUNTIME_CAPABILITY,
   BROWSER_PAGE_PROMPTS_RUNTIME_CAPABILITY
-} from '../../../src/shared/browser/runtime/browser-runtime-capabilities'
+} from '#shared/browser/runtime/browser-runtime-capabilities'
 
 type MobileBrowserPaneProps = {
   client: RpcClient | null

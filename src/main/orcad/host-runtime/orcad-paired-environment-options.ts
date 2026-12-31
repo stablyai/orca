@@ -17,7 +17,8 @@ type PairedEnvironmentRuntimeOptions = Required<
 /** Runtime options for this host's pairings: the servers it dials and the devices paired to it. */
 export function createOrcadPairedEnvironmentOptions(
   /** Whose shares this host keeps; null in the desktop's backend, which installs its own. */
-  sharedHostsOwner: { userDataPath: string; store: Store } | null
+  sharedHostsOwner: { userDataPath: string; store: Store } | null,
+  onEnvironmentVerified?: PairedEnvironmentRuntimeOptions['orchestrationEnvironmentTransport']['onEnvironmentVerified']
 ): {
   sharedHosts: ServerSharedBotHosts | null
   runtimeOptions: PairedEnvironmentRuntimeOptions
@@ -32,7 +33,10 @@ export function createOrcadPairedEnvironmentOptions(
     sharedHosts,
     runtimeOptions: {
       // A headless host is a Run home too; it places workers on its own paired servers (#36853).
-      orchestrationEnvironmentTransport: createOrchestrationEnvironmentTransport(),
+      orchestrationEnvironmentTransport: {
+        ...createOrchestrationEnvironmentTransport(),
+        ...(onEnvironmentVerified ? { onEnvironmentVerified } : {})
+      },
       getPairedDeviceName: (pairedDeviceId) => rpc?.pairedDeviceName(pairedDeviceId) ?? null,
       getPairedDeviceAccount: (pairedDeviceId, connectionClaim) =>
         rpc?.pairedDeviceTypist(pairedDeviceId, connectionClaim) ?? null

@@ -2,7 +2,7 @@
 import { useContext, useState } from 'react'
 import { Pressable, Text, View } from 'react-native'
 import { CircleAlert, Clock } from 'lucide-react-native'
-import type { NativeChatMessage } from '../../../../../../src/shared/native-chat/native-chat-types'
+import type { NativeChatMessage } from '#shared/native-chat/native-chat-types'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { pressedStyle, spacing } from '../../../../theme/mobile-theme'
 import { chatMetaType } from '../messages/mobile-native-chat-message-styles'

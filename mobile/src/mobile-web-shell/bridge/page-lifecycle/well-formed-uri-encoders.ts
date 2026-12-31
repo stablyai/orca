@@ -1,4 +1,4 @@
-import { replaceLoneSurrogates } from '../../../../../src/shared/text/well-formed-uri-component'
+import { replaceLoneSurrogates } from '#shared/text/well-formed-uri-component'
 
 type UriEncoderName = 'encodeURIComponent' | 'encodeURI'
 type UriEncoderTarget = {

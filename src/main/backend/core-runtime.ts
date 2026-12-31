@@ -1,3 +1,4 @@
+import type * as desktopPairing from './backend-desktop-pairing'
 import type { RelayNetwork } from '../orcad/orcad-relay'
 import type { OpenAccountBrowser } from '../orca-profiles/cloud-console/cloud-console-link'
 import type { OrcaAccountService } from '../orca-profiles/orca-account-service'
@@ -50,6 +51,7 @@ export type BackendCoreHost = {
     agentHookServer: AgentHookServer,
     registerCleanup: (cleanup: BackendServiceCleanup) => void
   ): (runtime: OrcaRuntimeService) => void
+  desktopPairing?: typeof desktopPairing
   startDesktopConnections?(
     runtime: OrcaRuntimeService,
     store: Store,

@@ -1,7 +1,7 @@
 import type {
   GitFileStatus as MobileGitFileStatus,
   GitStagingArea as MobileGitStagingArea
-} from '../../../../src/shared/git/status/git-status-types'
+} from '#shared/git/status/git-status-types'
 
 import type { Translate } from '../../i18n/mobile-i18n'
 import type { MobilePalette } from '../../theme/mobile-theme'
@@ -11,16 +11,16 @@ import {
   resolveSourceControlGroupOrder,
   type SourceControlDisplaySectionArea,
   type SourceControlDisplaySectionId
-} from '../../../../src/shared/source-control/listing/source-control-section-order'
-import { getUnstageAllPaths } from '../../../../src/shared/source-control/listing/source-control-discard-all-sequence'
+} from '#shared/source-control/listing/source-control-section-order'
+import { getUnstageAllPaths } from '#shared/source-control/listing/source-control-discard-all-sequence'
 import {
   canDiscardStatusEntry,
   canStageStatusEntry,
   canUnstageStatusEntry,
   getConflictResolutions,
   type ConflictResolution
-} from '../../../../src/shared/source-control/listing/source-control-entry-actions'
-import type { SourceControlGroupOrder } from '../../../../src/shared/ui-chrome/ui-chrome-types'
+} from '#shared/source-control/listing/source-control-entry-actions'
+import type { SourceControlGroupOrder } from '#shared/ui-chrome/ui-chrome-types'
 import type { RpcResponse } from '../../transport/rpc/rpc-wire-types'
 import type { MobileGitStatusEntry } from '../git/git-status-reply-schema'
 

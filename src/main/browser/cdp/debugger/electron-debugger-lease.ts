@@ -12,7 +12,7 @@ export type ElectronDebuggerLease = {
   release: () => void
 }
 
-export type ElectronDebuggerLeaseOptions = {
+type ElectronDebuggerLeaseOptions = {
   /** True when held by an active screencast keeping frames compositing at stream rate. */
   screencast?: boolean
 }
