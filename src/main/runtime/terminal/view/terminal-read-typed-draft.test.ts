@@ -3,6 +3,7 @@ import { HeadlessEmulator } from '../../../daemon/emulation/headless-emulator'
 import { projectTerminalVisibleLines } from '../../../daemon/emulation/terminal-screen-projection'
 import { readTerminalComposerTypedText } from '#shared/terminal/input/terminal-composer-draft'
 import { providerVisibleScreenHasComposerDraft } from '../input/agent-composer-draft-reader'
+import { setupTerminals, WORKTREE_ID } from '../layout/orca-runtime-layout-owner-start-fixture'
 import { buildVisibleSnapshotReadFallback } from '../output/tail/terminal-tail-read'
 
 const FRAME = '─'.repeat(80)
@@ -92,4 +93,39 @@ it('hands a phone the visible part of a scrolled draft only when the whole is to
   } finally {
     emulator.dispose()
   }
+})
+
+it('lets a phone clear a launch prompt that wraps past its box until that prompt is sent', async () => {
+  const { runtime, terminals } = await setupTerminals(1)
+  const { handle, paneKey } = terminals[0]!
+  runtime.parts.graph.attachWindow(1)
+  runtime.parts.ingestion.onPtyData(
+    'pty-1',
+    `\x1b[?1049h\x1b[H\x1b[2J─── ↑ 18 more ${'─'.repeat(66)}\r\n  wrapped\x1b7\r\n${FRAME}\x1b8`,
+    1
+  )
+  const park = (text: string) =>
+    runtime.parts.graph.syncWindowGraph(1, {
+      tabs: [],
+      leaves: [],
+      viewByWorkspace: {
+        [WORKTREE_ID]: { activeGroupId: null, launchDrafts: { [paneKey!]: { text, createdAt: 1 } } }
+      }
+    })
+  const drafts = async () => [
+    (await runtime.parts.queries.readTerminal(handle, { screen: true })).draft,
+    (await runtime.parts.queries.readTerminal(handle)).draft
+  ]
+  const tooTall = `wrapped${'\n'.repeat(18)}`
+
+  expect(await drafts()).toEqual([tooTall, tooTall])
+  await park('one long line')
+  expect(await drafts()).toEqual([undefined, undefined])
+  runtime.parts.startupPrompts.nativeChatDraftResolutions.notify(handle, {
+    text: 'one long line',
+    createdAt: 1
+  })
+  expect(await drafts()).toEqual([tooTall, tooTall])
+  await park('line\n'.repeat(15))
+  expect(await drafts()).toEqual([tooTall, tooTall])
 })

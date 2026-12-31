@@ -54,12 +54,11 @@ export function resolveNativeChatLaunchDraftSend(args: {
   const seededText =
     launchDraft && launchDraft.agent === agent && !launchDraftResolved ? launchDraft.text : null
   const plan = planNativeChatLaunchDraftSend({ seededText })
-  const sendOptions = resolveNativeChatInputLineSend(readInputLine)
-  if (plan.kind !== 'replace-draft' || sendOptions.clearInput === null) {
-    return { plan, sendOptions }
+  if (plan.kind !== 'replace-draft') {
+    return { plan, sendOptions: resolveNativeChatInputLineSend(readInputLine) }
   }
-  if (isTooTallForAgentTuiClear(seededText)) {
-    return { plan, sendOptions: { clearInput: null, readInputLine } }
-  }
-  return { plan, sendOptions: { clearInput: plan.clearInput, readInputLine } }
+  // A scrolled box counts wrapped rows, so only the seed tells how many lines there are to clear.
+  const tooTall =
+    isTooTallForAgentTuiClear(plan.seededText) || isTooTallForAgentTuiClear(readInputLine())
+  return { plan, sendOptions: { clearInput: tooTall ? null : plan.clearInput, readInputLine } }
 }

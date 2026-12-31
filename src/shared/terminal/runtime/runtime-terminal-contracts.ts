@@ -238,7 +238,8 @@ export type RuntimeTerminalRead = {
   returnedLineCount?: number
   source?: 'stream' | 'screen' | 'screen-unavailable'
   /** Text the user typed in the composer, excluded from `tail`. A dim prompt suggestion is omitted.
-   *  Of a draft too tall to show whole, the visible part, and only when that alone is too tall to clear. */
+   *  Of a draft too tall to show whole, the visible part with empty lines for the hidden rows, and only
+   *  when the whole is too tall to clear and is not a launch prompt known to be short enough. */
   draft?: string
 }
 
