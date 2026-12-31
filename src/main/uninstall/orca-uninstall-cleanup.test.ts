@@ -1,9 +1,9 @@
 // @orca-isolated-worker -- Committing uninstall permanently blocks provider startup in this worker.
-import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempDisposableSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { runOrcaUninstallStep } from './orca-uninstall-cleanup'
-import { expect, it, vi } from 'vitest'
+import { expect, it, onTestFinished, vi } from 'vitest'
 import { createBackendCoreIpcHost } from '../backend/backend-core-ipc-host'
 import { registerBackendUninstall } from '../backend/backend-uninstall-ipc-registration'
 import type { Store } from '../persistence/loading-store/store'
@@ -62,9 +62,15 @@ function daemonHost(): UninstallHost {
 }
 
 it('removes a shared Pi extension when uninstall disables hooks', async () => {
+  using home = mkdtempDisposableSync(join(tmpdir(), 'uninstall-pi-'))
   const host = daemonHost()
-  host.homeDir = mkdtempSync(join(tmpdir(), 'uninstall-pi-'))
+  host.homeDir = home.path
   const dir = join(host.homeDir, '.pi', 'agent')
+  onTestFinished(() => void vi.unstubAllEnvs())
+  vi.stubEnv('PI_CODING_AGENT_DIR', dir)
+  vi.stubEnv('PI_CONFIG_DIR', '.omp')
+  vi.stubEnv('PRIME_AGENT_CODING_AGENT_DIR', join(home.path, '.prime', 'agent'))
+  vi.stubEnv('XDG_CONFIG_HOME', join(home.path, '.config'))
   mkdirSync(join(dir, 'extensions'), { recursive: true })
   const file = join(dir, 'extensions', 'orca-agent-status.ts')
   writeFileSync(file, '// @orca-managed-pi-extension\n')

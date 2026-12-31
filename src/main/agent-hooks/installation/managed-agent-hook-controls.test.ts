@@ -129,6 +129,10 @@ describe('managed hook selection', () => {
     hashes._internals.resetForTesting()
     testHome = mkdtempSync(join(tmpdir(), 'orca-hook-controls-v3-'))
     mockedHome.current = testHome
+    vi.stubEnv('PI_CODING_AGENT_DIR', undefined)
+    vi.stubEnv('PI_CONFIG_DIR', undefined)
+    vi.stubEnv('PRIME_AGENT_CODING_AGENT_DIR', undefined)
+    vi.stubEnv('OPENCODE_CONFIG_DIR', undefined)
     vi.stubEnv('CLAUDE_CONFIG_DIR', join(testHome, '.claude'))
     vi.stubEnv('KIMI_CODE_HOME', '')
     vi.stubEnv('CODEX_HOME', join(testHome, '.codex'))

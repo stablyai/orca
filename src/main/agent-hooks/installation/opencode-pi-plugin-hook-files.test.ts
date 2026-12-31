@@ -71,7 +71,7 @@ function seedPiExtension(agentDir: string, file: string, managed = true): string
 }
 
 const removeOpenCodePlugin = (dir: string) =>
-  removePluginHookFiles({ homeDir: dir, openCodeConfigDir: dir, agents: ['opencode'] })
+  removePluginHookFiles({ homeDir: dir, openCodeConfigDir: dir, env: {}, agents: ['opencode'] })
 
 describe('removePluginHookFiles', () => {
   it.each(['plugin', 'config'])(

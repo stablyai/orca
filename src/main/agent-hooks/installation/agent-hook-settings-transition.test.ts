@@ -29,6 +29,10 @@ beforeEach(() => {
   const dir = mkdtempDisposableSync(join(tmpdir(), 'orca-hook-edits-'))
   testState.dir = dir.path
   home.path = testState.dir
+  vi.stubEnv('PI_CODING_AGENT_DIR', join(home.path, '.pi', 'agent'))
+  vi.stubEnv('PI_CONFIG_DIR', '.omp')
+  vi.stubEnv('PRIME_AGENT_CODING_AGENT_DIR', join(home.path, '.prime', 'agent'))
+  vi.stubEnv('XDG_CONFIG_HOME', join(home.path, '.config'))
   vi.stubEnv('CLAUDE_CONFIG_DIR', join(home.path, '.claude'))
   vi.stubEnv('KIMI_CODE_HOME', join(home.path, '.kimi-code'))
   vi.stubEnv('ORCA_USER_DATA_PATH', join(home.path, 'orca'))
