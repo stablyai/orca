@@ -1,7 +1,7 @@
-import { callRuntimeEnvironment } from '../runtime-environments/requests/runtime-environment-transport-routing'
-import { isRemoteRuntimeConnectionReady } from '../runtime-environments/connections/runtime-environment-request-connections'
-import { resolveEnvironment } from '../../../shared/remote-runtime/host-store/runtime-environment-store'
-import { getPreferredPairedRuntimeConnection } from '../../../shared/remote-runtime/host-catalog/runtime-environments'
+import { callRuntimeEnvironment } from '../../runtime/environments/requests/runtime-environment-transport-routing'
+import { isRemoteRuntimeConnectionReady } from '../../runtime/environments/connections/runtime-environment-request-connections'
+import { resolveEnvironment } from '#shared/remote-runtime/host-store/runtime-environment-store'
+import { getPreferredPairedRuntimeConnection } from '#shared/remote-runtime/host-catalog/runtime-environments'
 import { requestOrcadTerminalCensus } from '../../managed-server/lifecycle/orcad-terminal-census-client'
 import type { WslHostRuntimeAccess } from '../../wsl/host-lifecycle/wsl-host-server-stop'
 

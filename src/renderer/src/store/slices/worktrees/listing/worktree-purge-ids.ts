@@ -1,17 +1,14 @@
 import type { AppState } from '../../../types'
-import type { DetectedWorktreeListResult } from '../../../../../../shared/worktree/types'
+import type { DetectedWorktreeListResult } from '#shared/worktree/types'
 import { findIndexedRepoOwnerForHost } from '@/lib/workspace/ownership/repo-owner-index'
-import {
-  getRepoIdFromWorktreeId,
-  repoCatalogCoversWorktree
-} from '../../../../../../shared/worktree/id'
-import { isFolderRepo } from '../../../../../../shared/repository/repo-kind'
-import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import { getRepoIdFromWorktreeId, repoCatalogCoversWorktree } from '#shared/worktree/id'
+import { isFolderRepo } from '#shared/repository/repo-kind'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import {
   selectDetectedWorktreesByRepo,
   selectWorktreesByRepo
 } from '../../../workspaces/catalog/workspace-record-fields'
-import { wslMovedRepoOfLocalWorktree } from '../../../../../../shared/wsl-move/wsl-moved-project'
+import { wslMovedRepoOfLocalWorktree } from '#shared/wsl-move/wsl-moved-project'
 import { worktreeHostMatchOptions, worktreeMatchesHost } from './worktree-host-ownership'
 
 export function getHydratedSessionWorktreeIdsForRepo(state: AppState, repoId: string): string[] {
@@ -44,6 +41,8 @@ export function getKnownWorktreeIdsForPurge(
       }
     }
   }
+  // Kept ones have no row, so only this lets a later removal drop them.
+  detected?.keptWorktreeIdsByHost?.[hostId]?.forEach((id) => knownIds.add(id))
   if (!state.hasHydratedWorktreePurge && matchOptions.unhostedWorktreesMatchHost === true) {
     // Why (#1158): hydration can preserve tab keys before worktree metadata exists; the first authoritative scan must still reap deleted session-only keys.
     for (const id of getHydratedSessionWorktreeIdsForRepo(state, repoId)) {
@@ -65,7 +64,7 @@ export function getRemovedWorktreeIdsAfterAuthoritativeScan(
   if (!detected.authoritative) {
     return []
   }
-  const detectedIds = new Set<string>()
+  const detectedIds = new Set<string>(detected.keptWorktreeIds)
   for (const worktree of detected.worktrees) {
     detectedIds.add(worktree.id)
   }

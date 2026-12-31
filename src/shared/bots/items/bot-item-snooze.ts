@@ -4,15 +4,16 @@
 /** The latest a snooze may reach, so a typo can't hide an item for years. */
 export const BOT_ITEM_SNOOZE_MAX_MS = 366 * 24 * 60 * 60_000
 
-export type BotItemSnoozePresetId = 'later' | 'tomorrow' | 'monday' | 'week'
+type BotItemSnoozePresetId = 'hour' | 'later' | 'tomorrow' | 'monday' | 'week'
 
-export type BotItemSnoozePreset = {
+type BotItemSnoozePreset = {
   id: BotItemSnoozePresetId
   at: number
-  /** Later today in the evening reads "In 3 hours"; otherwise the preset's own name. */
+  /** The hour, and Later today in the evening, read "In 3 hours"; the rest go by their own name. */
   inHours?: number
 }
 
+const HOUR_MS = 60 * 60_000
 const MORNING_HOUR = 9
 const EVENING_HOUR = 18
 // Past this hour, 6 PM is too close to be "later", so Later today is three hours out.
@@ -25,7 +26,8 @@ function at(day: Date, hour: number): number {
   return time.getTime()
 }
 
-/** Later today, Tomorrow 9 AM and Monday 9 AM (next week on a Monday, none on a Sunday), local time. */
+/** In 1 hour, Later today, Tomorrow 9 AM and Monday 9 AM (next week on a Monday, none on a Sunday),
+ *  local time. */
 export function botItemSnoozePresets(now: number): BotItemSnoozePreset[] {
   const today = new Date(now)
   const later: BotItemSnoozePreset =
@@ -43,13 +45,19 @@ export function botItemSnoozePresets(now: number): BotItemSnoozePreset[] {
   const tomorrowAt = at(tomorrow, MORNING_HOUR)
   const mondayAt = at(monday, MORNING_HOUR)
   return [
+    { id: 'hour', at: now + HOUR_MS, inHours: 1 },
     later,
     { id: 'tomorrow', at: tomorrowAt },
     ...(mondayAt === tomorrowAt ? [] : [{ id: 'monday' as const, at: mondayAt }])
   ]
 }
 
-/** The desktop picker's presets: the menu's three, then the same time of morning a week out. On a
+/** When a chosen preset wakes the item: the hour counts from the choice, not from the menu opening. */
+export function botItemSnoozePresetUntil(preset: BotItemSnoozePreset): number {
+  return preset.id === 'hour' ? Date.now() + HOUR_MS : preset.at
+}
+
+/** The desktop picker's presets: the menu's own, then the same time of morning a week out. On a
  *  Monday both land on next Monday, so only In a week stays. */
 export function botItemSnoozePickerPresets(now: number): BotItemSnoozePreset[] {
   const week = new Date(now)
@@ -61,7 +69,7 @@ export function botItemSnoozePickerPresets(now: number): BotItemSnoozePreset[] {
   ]
 }
 
-export const BOT_ITEM_SNOOZE_SLOT_MINUTES = 15
+const BOT_ITEM_SNOOZE_SLOT_MINUTES = 15
 export const BOT_ITEM_SNOOZE_DEFAULT_MINUTES = MORNING_HOUR * 60
 
 /** `minutes` past local midnight of `day`'s date. */
@@ -132,9 +140,13 @@ type Translate = (key: string, fallback: string, values?: Record<string, unknown
 /** A preset's name in menus and sheets. */
 export function botItemSnoozePresetName(preset: BotItemSnoozePreset, t: Translate): string {
   switch (preset.id) {
+    case 'hour':
     case 'later':
       return preset.inHours
-        ? t('bots.items.snooze.inHours', 'In {{count}} hours', { count: preset.inHours })
+        ? t('bots.items.snooze.inHours', 'In {{count}} hours', {
+            count: preset.inHours,
+            defaultValue_one: 'In {{count}} hour'
+          })
         : t('bots.items.snooze.later', 'Later today')
     case 'tomorrow':
       return t('bots.items.snooze.tomorrow', 'Tomorrow')

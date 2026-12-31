@@ -1,6 +1,6 @@
-import { redactBrowserMetadata } from '../../../../shared/browser/browser-metadata-redaction'
-import type { RuntimeMobileSessionBrowserTab } from '../../../../shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
-import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
+import { redactBrowserMetadata } from '#shared/browser/browser-metadata-redaction'
+import type { RuntimeMobileSessionBrowserTab } from '#shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
 import type { AgentBrowserBridge } from '../../../browser/agent-browser/agent-browser-bridge'
 import type { BrowserBackend } from '../../../browser/browser-backend'
 import { runtimeBrowserEngineSessionTabs } from '../../browser/installation/runtime-browser-commands-factory'
@@ -11,7 +11,7 @@ import {
 } from './headless-browser-tab-persisted-props'
 import { selectServerBrowserTabs } from './server-popup-browser-tabs'
 
-export type HeadlessBrowserTabRowsHost = {
+type HeadlessBrowserTabRowsHost = {
   getOffscreenBackend(): BrowserBackend | null
   getAgentBridge(): AgentBrowserBridge | null
   hasAuthoritativeWindow(): boolean
@@ -26,7 +26,10 @@ export class HeadlessBrowserTabRows {
   constructor(private readonly host: HeadlessBrowserTabRowsHost) {}
 
   // Offscreen browser pages live outside renderer graphs; expose session rows or snapshots prune them and close fails with tab_not_found.
-  build(worktreeId: string): RuntimeMobileSessionBrowserTab[] {
+  build(worktreeId: string, clientPagesOnly = false): RuntimeMobileSessionBrowserTab[] {
+    if (clientPagesOnly) {
+      return this.host.listClientHostedTabs(worktreeId).map(redactBrowserMetadata)
+    }
     const backend = this.host.getOffscreenBackend()
     const rendererPageIds = this.host.getRendererOwnedPageIds(worktreeId)
     // Saved tabs whose page starts on first use are listed as running ones are.

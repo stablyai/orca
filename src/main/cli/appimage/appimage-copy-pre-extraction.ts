@@ -2,14 +2,11 @@
 import { existsSync } from 'node:fs'
 import { stat } from 'node:fs/promises'
 import { basename, dirname, isAbsolute, join } from 'node:path'
-import {
-  openAppImageDescriptor,
-  type AppImageDescriptor
-} from '../../updater/linux-package/appimage-descriptor'
+import { openAppImageDescriptor, type AppImageDescriptor } from './appimage-descriptor'
 import {
   openAppImageRuntimeIdentity,
   resolveAppImageRuntimeIdentity
-} from '../../updater/linux-package/appimage-runtime-identity'
+} from './appimage-runtime-identity'
 import {
   isAppImageExtractionComplete,
   resolveAppImageCacheRootPath,
@@ -23,7 +20,7 @@ import { leaseAppImageGenerationForCurrentProcess } from './appimage-generation-
 import { APPIMAGE_COPY_DAEMON_WAIT_MS, rememberRunningAppImageCopy } from './appimage-running-copy'
 import { withAppImageRegistrationLock } from './appimage-registration-lock'
 import { probeAppImageCache } from './appimage-serve-preparation'
-import { errorMessage } from '../../../shared/errors/error-message'
+import { errorMessage } from '#shared/errors/error-message'
 
 // Why `nice` alone: without an explicit I/O class, Linux derives a best-effort I/O priority from it.
 const NICE_PROGRAM_PATHS = ['/usr/bin/nice', '/bin/nice'] as const

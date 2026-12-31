@@ -4,14 +4,18 @@ import { useAppStore } from '../../../store/index'
 import { resolveNativeChatLeafTitleAgent } from './native-chat-leaf-title-agent'
 import { useTerminalPaneStoreActions } from '../controller/use-terminal-pane-store-actions'
 import { selectUnifiedTerminalTabFields } from '../controller/tab-state/terminal-unified-tab-lookup'
-import { canToggleNativeChat } from '../../../../../shared/native-chat/native-chat-availability'
+import { canToggleNativeChat } from '#shared/native-chat/native-chat-availability'
 import {
   nativeChatLaunchAgentForLeaf,
   resolveNativeChatLeafRoute,
   type NativeChatLeafRoute
 } from '@/lib/agent-session/tab-identity/native-chat-leaf-routing'
 import type { TerminalPaneGroups } from '../controller/terminal-pane-groups'
-import { readTerminalComposerDraft } from './terminal-composer-draft-read'
+import {
+  isTerminalComposerFrameEmpty,
+  readTerminalComposerDraft,
+  type ReadTerminalDraft
+} from './terminal-composer-draft-read'
 
 export function useTerminalPaneChatState({
   tabSurface,
@@ -224,10 +228,21 @@ export function useTerminalPaneChatState({
         : undefined,
     [chatLeafId, managerRef]
   )
-  const readNativeChatTerminalDraft = useCallback((): string | null => {
-    const pane = findNativeChatPane()
-    return pane ? readTerminalComposerDraft(pane.terminal) : null
-  }, [findNativeChatPane])
+  const readNativeChatTerminalDraft = useCallback<ReadTerminalDraft>(
+    (options) => {
+      const pane = findNativeChatPane()
+      if (!pane) {
+        return null
+      }
+      const draft = readTerminalComposerDraft(pane.terminal)
+      return draft === null &&
+        options?.detectEmptyFrame &&
+        isTerminalComposerFrameEmpty(pane.terminal)
+        ? ''
+        : draft
+    },
+    [findNativeChatPane]
+  )
 
   return {
     savedTab: {

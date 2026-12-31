@@ -6,7 +6,7 @@ import React, { useEffect, useMemo, useState, useSyncExternalStore } from 'react
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { readBots, subscribeToBotChanges } from '@/lib/bot-catalog-snapshot'
 import { botRefKey } from '@/lib/bot-hosts'
-import type { Bot } from '../../../../../shared/bot-types'
+import type { Bot } from '#shared/bot-types'
 import { ActivityInboxBotItemsReader } from './ActivityInboxBotRows'
 import { pruneBotItemMarks } from './activity-inbox-bot-item-reads'
 import { readActivityInboxOpen, subscribeActivityInboxOpen } from './activity-inbox-open'

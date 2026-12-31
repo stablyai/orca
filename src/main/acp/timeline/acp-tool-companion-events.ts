@@ -1,5 +1,5 @@
-import type { AgentJournalToolCallItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
-import { acpCompanionDiffKey } from '../../../shared/native-chat/tools/native-chat-companion-diff'
+import type { AgentJournalToolCallItem } from '#shared/agent-session/journal/agent-session-journal-types'
+import { acpCompanionDiffKey } from '#shared/native-chat/tools/native-chat-companion-diff'
 import { journalPayload } from '../../native-chat/agent-session-journal/item-lifecycle/journal-payload-bounds'
 import { boundedPatch } from '../../native-chat/agent-session-timeline/provider-timeline-bounded-patch'
 import type {

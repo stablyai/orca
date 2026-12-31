@@ -1,18 +1,18 @@
 // A bot chat's turn end: tags MEMORY.md's new lines, receipts the turn's own committed writes, and
 // records what of SOUL.md, MEMORY.md and memory/ the chat's next turn already knows.
 import { join } from 'node:path'
-import type { AgentSessionBotContextKeys } from '../../../shared/agent-session/lifecycle/agent-session-record'
-import { toolCallHasSideEffects } from '../../../shared/agent-session/requests/tool-call-side-effects'
+import type { AgentSessionBotContextKeys } from '#shared/agent-session/lifecycle/agent-session-record'
+import { toolCallMayWriteFiles } from '#shared/agent-session/requests/tool-call-side-effects'
 import type {
   AgentJournalPlainStatusItem,
   AgentJournalRenderItem
-} from '../../../shared/agent-session/journal/agent-session-journal-types'
+} from '#shared/agent-session/journal/agent-session-journal-types'
 import {
   type BotMemoryChange,
   botMemoryChange,
   isEmptyBotMemoryChange,
   onlyBotMemoryFactsChanged
-} from '../../../shared/bot-memory-lines'
+} from '#shared/bot-memory-lines'
 import type { TurnEndedRows } from '../../native-chat/agent-session-wire/structured-agent-session-turn-context'
 import {
   type BotMemoryTopics,
@@ -59,7 +59,7 @@ const hasEditRow = (rows: readonly AgentJournalRenderItem[]): boolean =>
   rows.some(
     ({ body }) =>
       body.kind === 'diff' ||
-      (body.kind === 'tool-call' && toolCallHasSideEffects(body.name, body.input))
+      (body.kind === 'tool-call' && toolCallMayWriteFiles(body.name, body.input))
   )
 
 async function memoryWriter(

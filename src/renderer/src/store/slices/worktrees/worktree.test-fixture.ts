@@ -1,4 +1,4 @@
-import type { Worktree } from '../../../../../shared/worktree/types'
+import type { Worktree } from '#shared/worktree/types'
 
 export function makeWorktree(
   overrides: Partial<Worktree> & { id: string; repoId: string }

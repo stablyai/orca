@@ -2,10 +2,9 @@ import type { IpcMainInvokeEvent } from 'electron'
 import type {
   AgentStatusIpcPayload,
   MigrationUnsupportedPtyEntry
-} from '../../../shared/agent-status/contracts/agent-status-ipc-payload'
-import type { AgentInterruptInferenceRequest } from '../../../shared/agent-status/lifecycle/agent-interrupt-intent'
-import type { AgentQuestionAnsweredInferenceRequest } from '../../../shared/agent-status/lifecycle/agent-question-answered-intent'
-import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
+} from '#shared/agent-status/contracts/agent-status-ipc-payload'
+import type { AgentInterruptInferenceRequest } from '#shared/agent-status/lifecycle/agent-interrupt-intent'
+import type { AgentQuestionAnsweredInferenceRequest } from '#shared/agent-status/lifecycle/agent-question-answered-intent'
 import { agentHookServer } from '../../agent-hooks/server/agent-hook-server'
 import { getMigrationUnsupportedPtySnapshot } from '../../agent-hooks/observations/migration-unsupported-pty-state'
 import {
@@ -22,8 +21,9 @@ import { registerAgentStatusRowTeardownIpcHandlers } from './agent-status-row-te
 import { createAgentPaneAuthorityOwnership } from './agent-pane-authority-ownership'
 import {
   enrichAgentStatusIpcPayload,
-  type AgentStatusRuntimeEnrichment
+  type AgentStatusIpcRuntime
 } from '../../agent-hooks/observations/agent-status-ipc-boundary'
+import type { TerminalWorkerRestartOffers } from '../../runtime/orchestration/workers/restart-resume/terminal-worker-restart-offers'
 
 export type AgentHookIpcRegistrar = IpcHandleRegistrar &
   AgentStatusNotifyRegistrar & {
@@ -32,6 +32,7 @@ export type AgentHookIpcRegistrar = IpcHandleRegistrar &
 
 type AgentHookHandlerDependencies = {
   getPtyIdForPaneKey?: (paneKey: string) => string | undefined
+  restartOffers?: Pick<TerminalWorkerRestartOffers, 'list'>
   tagSnapshot?: (
     entries: AgentStatusIpcPayload[],
     event: IpcMainInvokeEvent
@@ -50,9 +51,7 @@ function statusRowsForPanes(paneKeys: readonly unknown[]): AgentStatusIpcPayload
 // Startup auto-installs hooks; renderer removal would misleadingly revert on the next launch.
 export function registerAgentHookHandlers(
   ipc: AgentHookIpcRegistrar,
-  runtime?: AgentStatusRuntimeEnrichment &
-    Partial<Pick<OrcaRuntimeService, 'terminalWorkerRestartOffers' | 'resolveWorkspaceIdentity'>> &
-    Partial<OwnerWindowAgentStatusRuntime>,
+  runtime?: AgentStatusIpcRuntime & OwnerWindowAgentStatusRuntime,
   dependencies: AgentHookHandlerDependencies = {}
 ): void {
   // Allow safe re-registration independently of the outer module guard.
@@ -68,7 +67,7 @@ export function registerAgentHookHandlers(
       ownsPty: createAgentPaneAuthorityOwnership({
         getPtyIdForPaneKey: dependencies.getPtyIdForPaneKey,
         getRuntimeTerminalHandleForPaneKey: (paneKey) =>
-          runtime?.getAgentStatusTerminalHandleForPaneKey(paneKey)
+          runtime?.parts.agents.getAgentStatusTerminalHandleForPaneKey(paneKey)
       })
     },
     ipc
@@ -105,7 +104,7 @@ export function registerAgentHookHandlers(
   // Each window asks once it mounts: a push sent before then, or to another window, never reached it.
   ipc.handle(
     'agentStatus:hasRestartOffers',
-    (): boolean => (runtime?.terminalWorkerRestartOffers?.list().length ?? 0) > 0
+    (): boolean => (dependencies.restartOffers?.list().length ?? 0) > 0
   )
   ipc.handle('agentStatus:getMigrationUnsupportedSnapshot', (): MigrationUnsupportedPtyEntry[] =>
     getMigrationUnsupportedPtySnapshot().filter((entry) =>

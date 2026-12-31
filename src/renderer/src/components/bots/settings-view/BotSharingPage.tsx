@@ -29,7 +29,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { uiDateTimeFormat } from '@/i18n/ui-intl-formatters'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { useTeamSharingOffered } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
-import type { Bot } from '../../../../../shared/bot-types'
+import type { Bot } from '#shared/bot-types'
 import { useOrcaCloudSignedOut } from '../connectors/orca-cloud-signed-out'
 import { BotShareOfflineRow } from '../sharing/BotShareDialog'
 import { BotSharePreview } from '../sharing/BotShareFlow'
@@ -56,7 +56,7 @@ export function BotSharingGroup({
   open: (page: BotSettingsPage) => void
 }): React.JSX.Element {
   const t = useTranslate()
-  const { read } = useBotShareLink(bot, undefined, useOrcaCloudSignedOut())
+  const { read } = useBotShareLink(bot, undefined, useOrcaCloudSignedOut(bot.hostId))
   // Sharing off: the row tells only of the link, whatever share list is stored.
   const shares = useTeamSharingOffered() ? bot.shares : undefined
   const state = botSharingState(shares, read.kind === 'read' ? read.link : undefined)
@@ -77,7 +77,7 @@ export function BotSharingGroup({
 }
 
 export function BotSharingPage({ bot }: { bot: Bot }): React.JSX.Element {
-  const linkState = useBotShareLink(bot, undefined, useOrcaCloudSignedOut())
+  const linkState = useBotShareLink(bot, undefined, useOrcaCloudSignedOut(bot.hostId))
   const [open, setOpen] = useState<'dialog' | 'stop' | null>(null)
   // The link was just updated in place, so its caption says just now.
   const mounted = useMountedRef()

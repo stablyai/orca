@@ -4,7 +4,7 @@ import {
   type OrchestrationPeerCaller
 } from '../../../../orchestration/addressing/orchestration-caller-identity'
 import { OrchestrationError } from '../../../../orchestration/orchestration-error'
-import { parseOrcaSessionAddress } from '../../../../../../shared/agent-session/identity/orca-session-address'
+import { parseOrcaSessionAddress } from '#shared/agent-session/identity/orca-session-address'
 import type { RpcContext } from '../../../core'
 import { resolveDispatchCreator } from '../runs/dispatch-creator'
 import type {
@@ -174,7 +174,7 @@ export function refuseServerCallFromPeerRun(
   ctx: RpcContext,
   callerHandle: string | undefined
 ): void {
-  const db = ctx.runtime.getOrchestrationDb()
+  const db = ctx.runtime.parts.orchestration.getOrchestrationDb()
   const caller = ctx.orchestrationCaller
   // Most servers coordinate no paired Orca's Run, and then the creator lookup (which can refuse) is skipped.
   const peerRun =

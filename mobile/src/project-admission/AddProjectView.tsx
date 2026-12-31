@@ -2,12 +2,14 @@
 // Orca): choose a way, then a folder on the computer, a clone, or a new repo. Never a sheet over that drawer.
 import { View } from 'react-native'
 import { WifiOff } from 'lucide-react-native'
+import { PushLevels } from '../components/bottom-drawer/BottomDrawer'
 import { MobileStateView } from '../components/feedback/MobileStateView'
 import { spacing } from '../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
 import { ListGroup, ListRow, SectionHeader } from '../components/list/ListGroup'
 import { middleClipName } from '../components/list/MiddleClippedText'
 import { SheetHeader } from '../components/nav-bar/SheetHeader'
+import { SheetFillPage } from '../components/nav-bar/sheet-page-scroll'
 import { HostFolderBrowserPage, type HostFolder } from '../host-folders/HostFolderBrowserPage'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { AddProjectChoices } from './AddProjectChoices'
@@ -15,9 +17,13 @@ import { CloneRepositoryView, NewRepositoryView } from './AddProjectFormViews'
 import type { AddProjectPage } from './add-project-flow-types'
 import type { AddProjectFlow } from './use-add-project-flow'
 
-/** The folder browser fills the drawer, as bot import's does; the other views size it to their content. */
-export function addProjectViewFills(page: AddProjectPage | null): boolean {
-  return page === 'folder' || page === 'cloneInto' || page === 'createIn'
+const PAGE_DEPTH: Record<AddProjectPage, number> = {
+  choose: 0,
+  folder: 1,
+  clone: 1,
+  create: 1,
+  cloneInto: 2,
+  createIn: 2
 }
 
 /** True while the drawer must not be swiped away: an add or create is being sent. */
@@ -26,13 +32,25 @@ export function addProjectViewBusy<Tag>(flow: AddProjectFlow<Tag>): boolean {
 }
 
 export function AddProjectView<Tag>({ flow }: { flow: AddProjectFlow<Tag> }) {
+  const { page } = flow
+  return page === null ? null : (
+    <PushLevels level={page} depth={PAGE_DEPTH[page]}>
+      <AddProjectPageView flow={flow} page={page} />
+    </PushLevels>
+  )
+}
+
+function AddProjectPageView<Tag>({
+  flow,
+  page
+}: {
+  flow: AddProjectFlow<Tag>
+  page: AddProjectPage
+}) {
   const t = useMobileTranslation()
   const styles = useThemedStyles(stylesSheet)
-  const { page, host } = flow
+  const { host } = flow
 
-  if (page === null) {
-    return null
-  }
   if (!host) {
     // The chosen computer dropped out: say so and offer the way out, never another computer's views.
     return (
@@ -56,7 +74,7 @@ export function AddProjectView<Tag>({ flow }: { flow: AddProjectFlow<Tag> }) {
   if (page === 'create') {
     return <NewRepositoryView flow={flow} subtitle={onHost} />
   }
-  if (addProjectViewFills(page)) {
+  if (page !== 'choose') {
     const addLabel = (folder: HostFolder) => {
       const name = middleClipName(folder.baseName)
       return folder.isGitRepo
@@ -64,29 +82,31 @@ export function AddProjectView<Tag>({ flow }: { flow: AddProjectFlow<Tag> }) {
         : t('projectAdmission.addAsFolder', 'Add “{{name}}” as a folder', { name })
     }
     return (
-      <HostFolderBrowserPage
-        // A new host or purpose starts a fresh browse.
-        key={`${host.key}:${page}`}
-        client={host.client}
-        hostLabel={host.label}
-        markGitRepos={page === 'folder'}
-        startPath={
-          page === 'cloneInto'
-            ? (flow.cloneForm.into ?? undefined)
-            : page === 'createIn'
-              ? (flow.createForm.parent ?? undefined)
-              : undefined
-        }
-        onBack={() => flow.back(page)}
-        {...(page === 'folder'
-          ? {
-              pickLabel: addLabel,
-              onPick: (folder: HostFolder) => void flow.folder.addFolder(folder),
-              picking: flow.folder.adding,
-              pickError: flow.folder.addError
-            }
-          : { onPick: flow.pickParent })}
-      />
+      <SheetFillPage>
+        <HostFolderBrowserPage
+          // A new host starts a fresh browse.
+          key={host.key}
+          client={host.client}
+          hostLabel={host.label}
+          markGitRepos={page === 'folder'}
+          startPath={
+            page === 'cloneInto'
+              ? (flow.cloneForm.into ?? undefined)
+              : page === 'createIn'
+                ? (flow.createForm.parent ?? undefined)
+                : undefined
+          }
+          onBack={() => flow.back(page)}
+          {...(page === 'folder'
+            ? {
+                pickLabel: addLabel,
+                onPick: (folder: HostFolder) => void flow.folder.addFolder(folder),
+                picking: flow.folder.adding,
+                pickError: flow.folder.addError
+              }
+            : { onPick: flow.pickParent })}
+        />
+      </SheetFillPage>
     )
   }
   return (

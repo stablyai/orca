@@ -8,10 +8,10 @@ import { join } from 'node:path'
 import nacl from 'tweetnacl'
 import { afterEach, expect, it, vi } from 'vitest'
 import { z } from 'zod'
-import { BOTS_SHARE_WORKSPACES_CAPABILITY } from '../../../shared/bot-runtime-capabilities'
-import { ShareAcceptDelivery } from '../../../shared/connector-share-contract'
-import { ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES } from '../../../shared/remote-runtime/protocol/electron-remote-runtime-client-capabilities'
-import { remoteRuntimeClientCapabilities } from '../../../shared/remote-runtime/remote-runtime-client-capabilities'
+import { BOTS_SHARE_WORKSPACES_CAPABILITY } from '#shared/bot-runtime-capabilities'
+import { ShareAcceptDelivery } from '#shared/connector-share-contract'
+import { ELECTRON_REMOTE_RUNTIME_CLIENT_CAPABILITIES } from '#shared/remote-runtime/protocol/electron-remote-runtime-client-capabilities'
+import { remoteRuntimeClientCapabilities } from '#shared/remote-runtime/remote-runtime-client-capabilities'
 import { loadAllRpcMethods } from '../../runtime/rpc/methods/rpc-method-registry'
 import type { AuthenticatedMobileSocket } from '../../runtime/rpc/mobile/mobile-socket-wiring'
 import { BotShareDeviceStore } from '../../runtime/rpc/server/pairing/bot-share-device-store'
@@ -152,10 +152,10 @@ const Reply = z.looseObject({
 
 /** The host after a start: its devices as saved in `userDataPath`, and calls over a signed-in socket. */
 function startHost(runtime: Awaited<ReturnType<typeof rig>>['runtime'], userDataPath: string) {
-  const devices = runtime.botShareDevices
+  const devices = runtime.parts.host.botShareDevices
   const server = new OrcaRuntimeRpcServer({ runtime, userDataPath })
   server['parts'].identity.load()
-  runtime.botShareDevices = devices
+  runtime.parts.host.botShareDevices = devices
   const store = server.getBotShareDevices()!
   const connect = (deviceId: string, teammateView?: { accountId: string }) => {
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the handler reads only these fields of a signed-in socket.

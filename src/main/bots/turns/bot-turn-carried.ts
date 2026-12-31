@@ -1,5 +1,5 @@
 // What each send gave a bot chat's agent, so one withdrawn before it ran can be taken back.
-import type { AgentSessionBotContextKeys } from '../../../shared/agent-session/lifecycle/agent-session-record'
+import type { AgentSessionBotContextKeys } from '#shared/agent-session/lifecycle/agent-session-record'
 import type { StructuredAgentSessionUnrunContext } from '../../native-chat/agent-session-wire/structured-agent-session-turn-context'
 import type { BotTurnNote } from '../items/bot-idle-items-note'
 import type { BotTurnGiven } from './bot-turn-given'

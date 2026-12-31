@@ -1,5 +1,5 @@
-import type { AgentChatPermissionChoice } from '../../../../shared/agent-launch/permissions/agent-chat-permission-mode'
-import type { SubmissionRejectionFact } from '../../../../shared/agent-session/failures/agent-session-failure'
+import type { AgentChatPermissionChoice } from '#shared/agent-launch/permissions/agent-chat-permission-mode'
+import type { SubmissionRejectionFact } from '#shared/agent-session/failures/agent-session-failure'
 import type {
   StructuredAgentSessionProviderOpenInput,
   StructuredAgentSessionProviderOpenResult
@@ -30,6 +30,7 @@ export type AcpStructuredChild = Pick<
   | 'connection'
   | 'closeRequested'
   | 'failureClose'
+  | 'resetReads'
   | 'journalClosed'
   | 'historyCatchUp'
   | 'resumeCursor'

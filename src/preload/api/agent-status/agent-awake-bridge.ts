@@ -1,6 +1,6 @@
 import { ipcRenderer } from 'electron'
 import { subscribeToIpc } from '../subscribe-to-ipc'
-import type { ComputerAwakeStatus } from '../../../shared/app-lifecycle/computer-awake-mode'
+import type { ComputerAwakeStatus } from '#shared/app-lifecycle/computer-awake-mode'
 import type { PreloadApi } from '../../api-types'
 
 export const agentAwakeApi = {

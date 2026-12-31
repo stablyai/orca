@@ -10,8 +10,7 @@ import {
 import { cancelPendingSimulatorPaneShutdown } from '@/lib/simulator/tabs/simulator-pane-shutdown-timers'
 import { flushPureClientDesktopOverlays } from '@/runtime/workspace-layout/server/pure-client-overlay-flush'
 import { useAppStore } from '@/store/index'
-import type { WorkspaceIdentity } from '../../../../shared/window-ownership/window-claims'
-import { getWorktreeIdFromHostIdentity } from '../../../../shared/worktree/host-qualified-identity'
+import { getWorktreeIdFromHostIdentity } from '#shared/worktree/host-qualified-identity'
 import {
   abortOwnershipReleaseHold,
   beginOwnershipReleaseHold,
@@ -22,20 +21,12 @@ import {
   settleOwnershipHeldInputAck,
   takeOwnershipHeldInput
 } from '@/runtime/window-ownership/pty-ownership-release-hold'
+import { noteFilesGivenAway, takeBackGivenFiles } from '@/runtime/window-ownership/files-given-away'
+import { releasingWorkspacesByTransferId } from '@/runtime/window-ownership/releasing-workspaces'
+import type { WorkspaceIdentity } from '#shared/window-ownership/window-claims'
 
 // Bound renderer flush inside main's 1 s quiesce timeout so ownership:released still delivers heldInput.
-export const RENDERER_DRAFT_FLUSH_BUDGET_MS = 850
-
-const releasingWorkspacesByTransferId = new Map<string, Set<WorkspaceIdentity>>()
-
-export function isWorkspaceReleasingInThisWindow(workspace: WorkspaceIdentity): boolean {
-  for (const workspaces of releasingWorkspacesByTransferId.values()) {
-    if (workspaces.has(workspace)) {
-      return true
-    }
-  }
-  return false
-}
+const RENDERER_DRAFT_FLUSH_BUDGET_MS = 850
 
 type ReleaseScope = {
   readonly groupIds?: readonly string[]
@@ -60,6 +51,24 @@ function terminalTabIdsInScope(wsKey: string, scope: ReleaseScope): ReadonlySet<
     }
   }
   return terminalTabIds
+}
+
+function filesOfMovingTabs(workspaces: readonly WorkspaceIdentity[], scope: ReleaseScope) {
+  const { openFiles, unifiedTabsByWorktree } = useAppStore.getState()
+  return workspaces.flatMap((workspace) => {
+    const key = getWorktreeIdFromHostIdentity(workspace)
+    const entityIds = new Set(
+      (unifiedTabsByWorktree[key] ?? []).flatMap((tab) =>
+        scope.tabIds?.includes(tab.id) || scope.groupIds?.includes(tab.groupId)
+          ? [tab.entityId]
+          : []
+      )
+    )
+    // A preview or diff moves without the text.
+    return openFiles.flatMap(({ id, worktreeId, filePath, mode }) =>
+      mode === 'edit' && worktreeId === key && entityIds.has(id) ? [{ workspace, filePath }] : []
+    )
+  })
 }
 
 function collectPtyWorkspaceMap(
@@ -213,6 +222,7 @@ export function installWindowOwnershipReleaseListener(deps: {
     if (!isGroupScopedRelease(request)) {
       releasingWorkspacesByTransferId.set(request.transferId, new Set(request.workspaces))
     }
+    noteFilesGivenAway(request.transferId, filesOfMovingTabs(request.workspaces, request))
     const workspaceKeys = new Set(
       request.workspaces.map((ws) => (ws.includes('|') ? getWorktreeIdFromHostIdentity(ws) : ws))
     )
@@ -253,6 +263,7 @@ export function installWindowOwnershipReleaseListener(deps: {
 
   const unsubAborted = ownership.onReleaseAborted(({ transferId }) => {
     releasingWorkspacesByTransferId.delete(transferId)
+    takeBackGivenFiles(transferId)
     abortOwnershipReleaseHold(transferId, (ptyId, segment) =>
       segment.ackId !== undefined
         ? window.api.pty.writeAccepted(ptyId, segment.data, segment.inputKind)

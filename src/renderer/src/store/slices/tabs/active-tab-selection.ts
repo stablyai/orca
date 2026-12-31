@@ -1,5 +1,5 @@
-import type { Tab, TabGroup } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
-import { normalizeWorkspaceSessionKeyToWorkspaceId } from '../../../../../shared/workspace/identity/workspace-scope'
+import type { Tab, TabGroup } from '#shared/workspace-layout/tab-groups/tab-types'
+import { normalizeWorkspaceSessionKeyToWorkspaceId } from '#shared/workspace/identity/workspace-scope'
 
 /** The active tab of a specific group in a worktree. */
 export function selectActiveTabInGroup(

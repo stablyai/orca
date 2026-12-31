@@ -1,14 +1,21 @@
 // Bot items as this host serves them: per-profile store, wire views and linked workers; startup sends any owed mail.
-import type { Bot } from '../../../shared/bot-types'
-import type { BotItem, BotItemEvent } from '../../../shared/bots/items/bot-items'
+import { BoundedMap } from '#shared/collections/bounded-map'
+import type { Bot } from '#shared/bot-types'
+import type { BotItem, BotItemEvent } from '#shared/bots/items/bot-items'
 import {
   botItemsChangeScope,
   type BotChangeScope,
   type BotNeedsYouCounts
-} from '../../../shared/bots/core/bot-change-scope'
+} from '#shared/bots/core/bot-change-scope'
+import type { BotItemShown } from '#shared/bots/items/bot-item-question-view'
 import { getProfileUserDataPath } from '../../orca-profiles/profile-storage-paths'
 import { retainedItemAttachmentUploads } from './bot-item-attachment-retention'
-import { botItemViewsFromRows, type BotItemViewDeps } from './bot-item-views'
+import {
+  botItemViewsFromRows,
+  ownerShowBotItem,
+  type BotItemViewDeps,
+  type OwnerShowBotItemOptions
+} from './bot-item-views'
 import { BotItemWorkerLinks } from './bot-item-worker-links'
 import { trackDispatchLinks, type TrackedBotItems } from './bot-item-dispatch-link-refs'
 import { dispatchStarter, dispatchStarterBotId } from './bot-item-dispatch-facts'
@@ -23,7 +30,7 @@ import {
   type BotItemsRemote,
   type BotNeedsYouCountOptions
 } from './bot-items-ops'
-import type { ItemWaitEnded } from '../../../shared/automations/item-wait-events'
+import type { ItemWaitEnded } from '#shared/automations/item-wait-events'
 import { eventViewOf } from './bot-items-rows'
 import type { BotItemMail, BotItemRecord, BotItemSource } from './bot-items-schema'
 import type { BotWorkRuntime } from '../work/bot-work-runtime'
@@ -31,6 +38,7 @@ import type { BotsDbWorkerClient } from '../db-worker/bots-db-worker-client'
 import { BotItemUsageLimitWaits } from './bot-item-usage-limit-wait'
 import { BotItemWaitingCheckBacks } from './bot-item-waiting-check-back'
 import { sendOwedBotItemMailOnce } from './bot-item-owed-mail'
+import { localItemCards } from './bot-item-local-cards'
 import type { BotItemSlackDrain } from './bot-item-slack-drain'
 import { BotItemWriteRevisions } from './bot-item-write-revisions'
 
@@ -67,6 +75,7 @@ function isHomeChat(
 
 export class BotItemsHost {
   private readonly stores = new Map<string, TrackedBotItems>()
+  private readonly listRevisions = new BoundedMap<string, symbol>({ maxEntries: 128 })
   readonly itemWrites = new BotItemWriteRevisions()
   readonly join: BotItemLinkJoin
   private readonly workerLinks: BotItemWorkerLinks
@@ -78,7 +87,7 @@ export class BotItemsHost {
 
   constructor(private readonly deps: BotItemsHostDeps) {
     this.join = new BotItemLinkJoin(deps.workRuntime, deps.githubCache, deps.automations)
-    const db = () => deps.workRuntime.getOrchestrationDb()
+    const db = () => deps.workRuntime.parts.orchestration.getOrchestrationDb()
     this.workerLinks = new BotItemWorkerLinks({
       store: () => this.openedTracked(),
       db,
@@ -86,7 +95,7 @@ export class BotItemsHost {
       starterBotId: (dispatchId) => dispatchStarterBotId(db(), dispatchId, deps.bots()),
       linksOf: async (item) => (await this.views([item]))[0]?.links,
       sendOwedMail: () => this.sendOwedMail(),
-      changed: (store, uids) => this.changedItems(store, uids),
+      changed: (store, uids, itemWritten) => this.changedItems(store, uids, itemWritten),
       warn
     })
     this.usageLimitWaits = new BotItemUsageLimitWaits({
@@ -162,7 +171,16 @@ export class BotItemsHost {
     await this.existingStore(false)
       .then((store) => store?.forgetBot(botId))
       .catch(warn)
-    this.slackDrain?.nudge()
+    this.listRevisions.delete(botId)
+    this.eachCardDrain((drain) => drain.nudge())
+  }
+
+  /** Slack's queue, and one per connected Telegram or Feishu / Lark account. */
+  eachCardDrain(run: (drain: BotItemSlackDrain) => void): void {
+    if (this.slackDrain) {
+      run(this.slackDrain)
+    }
+    localItemCards()?.each(run)
   }
 
   /** This profile's store, opened only when its items file exists. */
@@ -179,6 +197,7 @@ export class BotItemsHost {
     this.slackDrain?.dispose()
     this.slackDrain = null
     this.itemWrites.closed()
+    this.listRevisions.clear()
     this.usageLimitWaits.stop()
     this.waitingCheckBacks.reset()
     this.stores.clear()
@@ -231,18 +250,36 @@ export class BotItemsHost {
 
   /** These items changed: their bots' lists re-read just them, and one that is now In progress with
    *  a worker already stopped on its usage limit waits. */
-  changed(items: readonly Pick<BotItemRecord, 'uid' | 'ownerBotId'>[]): void {
-    this.notifyChanged(items)
+  changed(items: readonly Pick<BotItemRecord, 'uid' | 'ownerBotId'>[], itemWritten = true): void {
+    this.notifyChanged(items, itemWritten)
     if (items.length > 0) {
       this.usageLimitWaits.recheck()
       this.waitingCheckBacks.noteChanged()
-      this.slackDrain?.nudge()
+      this.eachCardDrain((drain) => drain.nudge())
     }
   }
 
-  private notifyChanged(items: readonly Pick<BotItemRecord, 'uid' | 'ownerBotId'>[]): void {
+  listRevision(botId: string): symbol {
+    const revision = this.listRevisions.get(botId)
+    if (revision) {
+      return revision
+    }
+    const next = Symbol()
+    this.listRevisions.set(botId, next)
+    return next
+  }
+
+  private notifyChanged(
+    items: readonly Pick<BotItemRecord, 'uid' | 'ownerBotId'>[],
+    itemWritten = true
+  ): void {
     const scope = botItemsChangeScope(items)
     if (scope) {
+      if (itemWritten) {
+        for (const botId of scope.botIds ?? []) {
+          this.listRevisions.delete(botId)
+        }
+      }
       this.deps.notify(scope)
     }
   }
@@ -313,15 +350,20 @@ export class BotItemsHost {
     return botItemViewsFromRows(this.viewDeps(), items, rows, summary, includeDescriptionSnippet)
   }
 
-  async showView(
-    item: BotItemRecord,
-    afterId: number,
-    limit: number
-  ): Promise<{ item: BotItem; events: BotItemEvent[] }> {
-    const { rows, events } = await this.store().showRows(item.uid, afterId, limit)
+  async showView(item: BotItemRecord, afterId: number, limit: number): Promise<BotItemShown> {
+    const { rows, events, openAsk } = await this.store().showRows(item.uid, afterId, limit)
     const [view] = await botItemViewsFromRows(this.viewDeps(), [item], rows, false)
-    return { item: view!, events: events.map(eventViewOf) }
+    return {
+      item: view!,
+      events: events.map(eventViewOf),
+      ...(openAsk && { openAsk })
+    }
   }
+
+  ownerShow = (
+    query: Parameters<BotItemsRemote['ownerShowRows']>[0],
+    options?: OwnerShowBotItemOptions
+  ) => ownerShowBotItem(this.viewDeps(), this.store(), query, options)
 
   private viewDeps(): BotItemViewDeps {
     return {
@@ -333,10 +375,6 @@ export class BotItemsHost {
 
   async events(uid: string, afterId: number, limit: number): Promise<BotItemEvent[]> {
     return (await this.store().events(uid, afterId, limit)).map(eventViewOf)
-  }
-  /** The newest `limit` events before `beforeId` (0: the newest of all), oldest first. */
-  async eventsBefore(uid: string, beforeId: number, limit: number): Promise<BotItemEvent[]> {
-    return (await this.store().eventsBefore(uid, beforeId, limit)).map(eventViewOf)
   }
   /** A write to any Dispatch's rows (the database's notice), or a paired server's verdict on one. */
   workersWritten(dispatchIds: readonly string[] = [], deleted = false): void {
@@ -352,9 +390,13 @@ export class BotItemsHost {
     }
   }
 
-  private async changedItems(store: BotItemsRemote, uids: readonly string[]): Promise<void> {
+  private async changedItems(
+    store: BotItemsRemote,
+    uids: readonly string[],
+    itemWritten: boolean
+  ): Promise<void> {
     if (uids.length > 0) {
-      this.changed((await store.viewRows([...new Set(uids)])).items)
+      this.changed((await store.viewRows([...new Set(uids)])).items, itemWritten)
     }
   }
 }

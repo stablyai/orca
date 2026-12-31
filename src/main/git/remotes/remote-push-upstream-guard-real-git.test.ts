@@ -4,15 +4,15 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { hasConfiguredBranchPushTarget } from '../../../shared/git/remotes/git-configured-branch-target'
+import { resolveConfiguredBranchPushTarget } from '#shared/git/remotes/git-configured-branch-target'
 import {
   resolveConfiguredGitPushTarget,
   type GitPushTargetResolution
-} from '../../../shared/git/remotes/git-push-target-resolution'
+} from '#shared/git/remotes/git-push-target-resolution'
 import * as gitExecFileModule from '../command-runner/git-exec-file'
 import { collectMultiRepoWorkspaceStatus } from '../../runtime/workspaces/source-control/multi-repo-status-aggregator'
 import { pushCompanionMember } from '../../runtime/workspaces/task-folder/project-worktree-companion-actions'
-import { gitPull, gitPush } from './remote'
+import { gitFetch, gitPull, gitPush } from './remote'
 
 const execFileAsync = promisify(execFile)
 const PUSH_MODES = [
@@ -243,6 +243,26 @@ describe('Push target guard for branches tracking upstream/base remotes (real Gi
     expect(remoteBranchTip('origin', 'missing')).toBeNull()
   })
 
+  it('Fetch in a narrow clone prunes only the deleted branches Orca recorded', async () => {
+    const { git, repoPath } = createMultiRemoteRepo()
+    git('config', 'remote.origin.fetch', '+refs/heads/main:refs/remotes/origin/main')
+    git('push', '-q', 'origin', 'main:refs/pull/7/head')
+    git('fetch', '-q', 'origin', 'refs/pull/7/head:refs/remotes/origin/pr/7')
+    git('checkout', '-q', '--no-track', '-b', 'topic', 'main')
+    await gitPush(repoPath)
+    expect(git('for-each-ref', '--format=%(refname)', 'refs/remotes/origin/topic')).not.toBe('')
+    git('checkout', '-q', '--no-track', '-b', 'pr/7', 'origin/pr/7')
+    git('branch', '-q', '-D', 'topic')
+    git('push', '-q', 'origin', ':refs/heads/topic')
+    git('update-ref', 'refs/remotes/origin/topic', 'main')
+
+    await gitFetch(repoPath)
+
+    const refs = git('for-each-ref', '--format=%(refname)', 'refs/remotes/origin').split('\n')
+    expect(refs).toContain('refs/remotes/origin/pr/7')
+    expect(refs).not.toContain('refs/remotes/origin/topic')
+  })
+
   it('refuses a branch tracking upstream/main when origin already has a fetched branch of the same name', async () => {
     const { repoPath, git, commit, pushDetachedCommit, remoteBranchTip } = createMultiRemoteRepo()
     const existingOriginFeature = pushDetachedCommit('origin', 'feature', 'origin/feature')
@@ -353,6 +373,6 @@ describe('Push target guard for branches tracking upstream/base remotes (real Gi
     if (target) {
       expect(resolution).toEqual({ kind: 'target', ...target })
     }
-    await expect(hasConfiguredBranchPushTarget(runGit, branch)).resolves.toBe(configured)
+    expect((await resolveConfiguredBranchPushTarget(runGit, branch)) !== null).toBe(configured)
   })
 })

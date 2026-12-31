@@ -1,3 +1,5 @@
+import { noteUserFilePick } from '@/lib/workspace/activation/workspace-switch-user-act'
+import { notifyEditorFileChosen } from './editor-file-chosen'
 import { clearPendingFrameDrawnFollow } from '@/runtime/web-session-tabs-sync/frame-drawn/frame-drawn-follow-intent'
 import {
   isEditDroppedOnClose,
@@ -5,7 +7,7 @@ import {
 } from '@/store/slices/editor/closing/edits-dropped-on-close'
 import type { EditorSlice } from '../types/editor-slice'
 import { isEditorTabContentType } from '../tabs/editor-tab-content-type'
-import { openFileIndex } from '../tabs/workspace-editor-files'
+import { editorPlacementIndex, openFileIndex } from '../tabs/workspace-editor-files'
 import type { Tab } from '../../../../../../shared/workspace-layout/tab-groups/tab-types'
 import { selectActiveTabInGroup } from '../../tabs/active-tab-selection'
 import { withPreviewEnded } from '../../tabs/tab-preview-flag'
@@ -29,6 +31,11 @@ function withoutKeys<T>(record: Record<string, T>, keys: readonly string[]): Rec
     delete next[key]
   }
   return next
+}
+
+function previewTabIdsOf(s: AppState, fileId: string): string[] {
+  const { tabIdsByEntityId, tabById } = editorPlacementIndex(s.unifiedTabsByWorktree)
+  return [...(tabIdsByEntityId.get(fileId) ?? [])].filter((id) => tabById.get(id)?.isPreview)
 }
 
 function endPreviewTabsOfFile(s: AppState, fileId: string): AppState['unifiedTabsByWorktree'] {
@@ -70,6 +77,8 @@ export function createOpenFileMutations(
   | 'clearSelfMoveEcho'
   | 'clearUntitled'
 > {
+  // A failed ask is not repeated per keystroke: preview tabs already asked for during a file's current unsaved edit.
+  const askedPreviewTabs = new Map<string, Set<string>>()
   return {
     acquireEditorFileOperationProvenance: (file, selected) => {
       let captured: ReturnType<EditorSlice['acquireEditorFileOperationProvenance']> | undefined
@@ -121,6 +130,10 @@ export function createOpenFileMutations(
             : s.activeFileIdByWorktree
         }
       })
+      if (opts?.recordFocus !== false) {
+        noteUserFilePick(fileId)
+      }
+      notifyEditorFileChosen(fileId)
       const state = get()
       const worktreeId = targetWorktreeId ?? file.worktreeId ?? state.activeWorktreeId
       if (!worktreeId) {
@@ -173,6 +186,17 @@ export function createOpenFileMutations(
         }
         const buffer = editorBufferOf(s, file)
         const needsPreviewClear = dirty && file.isPreview
+        if (dirty) {
+          // A split can preview a file whose shared record is permanent.
+          const asked = askedPreviewTabs.get(fileId)
+          const previewTabIds = previewTabIdsOf(s, fileId)
+          previewKept = file.isPreview === true || previewTabIds.some((id) => !asked?.has(id))
+          if (previewKept) {
+            askedPreviewTabs.set(fileId, new Set(previewTabIds))
+          }
+        } else {
+          askedPreviewTabs.delete(fileId)
+        }
         // Clear disk-equal drafts from clean tabs or shared models can restore stale text; keep differing Markdown whitespace as real unsaved edits.
         const draft = s.editorDrafts[fileId]
         const dropDraft =
@@ -188,7 +212,6 @@ export function createOpenFileMutations(
         ) {
           return s
         }
-        previewKept = needsPreviewClear === true
         return {
           ...writeEditorBuffer(
             s,

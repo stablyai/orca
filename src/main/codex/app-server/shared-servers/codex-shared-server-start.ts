@@ -60,6 +60,7 @@ export async function startCodexSharedServer(
   let initializeExit: { error: Error; exit: CodexAppServerExit } | undefined
   const open = retiringHungCodexServers(connect, server)
   const connection = await open(server.spec.launch, {
+    sharedServer: true,
     onNotification: (method, params) => {
       if (server.unanswered.hasThreadWatches) {
         const threadId = codexFrameThreadId(params)
@@ -159,6 +160,6 @@ export async function startCodexSharedServer(
   }
   if (connection.relay?.reattached) {
     // Its replay flows once the kept answer to initialize is in.
-    connection.relay.releaseOutput()
+    void connection.relay.releaseOutput()
   }
 }

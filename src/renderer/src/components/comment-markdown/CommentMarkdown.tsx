@@ -17,6 +17,8 @@ import {
   doubleTildeStrikethrough
 } from '../../../../shared/markdown/comment-markdown-remark-plugins'
 import { remarkChatMath } from '../../../../shared/markdown/chat-markdown-math'
+import { remarkLiteralPathUnderscores } from '#shared/markdown/remark-literal-path-underscores'
+import { remarkSpacedFileDestinations } from '../../../../shared/markdown/remark-spaced-file-destinations'
 import { remarkWindowsPaths } from '../../../../shared/markdown/remark-windows-paths'
 import { copyChatMathSelection } from './chat-markdown-math-selection'
 import rehypeRaw from 'rehype-raw'
@@ -37,10 +39,12 @@ import { MARKDOWN_CLOSING_FENCE, remarkMarkdownClosingFence } from './comment-ma
 import { htmlRendersAsText } from '../../../../shared/markdown/comment-markdown-unknown-html-as-text'
 import {
   commentMarkdownRehypePlugins,
-  unknownHtmlAsTextRemarkPlugins
+  remarkChatTagNames,
+  remarkUnsupportedHtml
 } from '../../../../shared/markdown/chat-markdown-pipeline'
 import { CommentMarkdownWords } from './CommentMarkdownWords'
 import { rehypeTaskCheckboxGap } from './markdown-text-direction'
+import { runawayMarkdownListText } from './markdown-runaway-list'
 import {
   MemoizedMarkdown,
   useMarkdownBlocks,
@@ -67,7 +71,13 @@ function remarkNativeChatFileLinks(
   windowsHost: boolean,
   rootName: string | undefined
 ): () => (tree: Parameters<typeof linkNativeChatFilePaths>[0]) => void {
-  return () => (tree) => linkNativeChatFilePaths(tree, exists, windowsHost, rootName)
+  // Host Find sees the whole text run before desktop file checks split it into anchors.
+  return () => (tree) =>
+    linkNativeChatFilePaths(tree, exists, windowsHost, rootName, (children) => ({
+      type: 'nativeChatFileText',
+      data: { hName: 'span', hProperties: { dataNativeChatFileText: '' } },
+      children
+    }))
 }
 
 export function remarkGitHubReferences(
@@ -108,8 +118,9 @@ function extensionRehypePlugins(
   return [
     rehypeRaw,
     [rehypeSanitize, { ...commentMarkdownSanitizeSchema, attributes }],
-    ...(extension?.rehypePlugins ?? []),
-    rehypeTaskCheckboxGap
+    // Split checkbox whitespace before extensions run so emoji word-fade offsets stay tied to the tail text node.
+    rehypeTaskCheckboxGap,
+    ...(extension?.rehypePlugins ?? [])
   ]
 }
 
@@ -143,9 +154,9 @@ type CommentMarkdownProps = React.ComponentPropsWithoutRef<'div'> & {
   /** Selected fading words, whose groups keep their word elements while the window moves past. */
   fadeHold?: MarkdownFadeHold
   extension?: CommentMarkdownExtension
-  /** Show raw HTML that sanitize would strip as literal text instead of dropping its tags. */
-  unknownHtmlAsText?: boolean
-  /** GitHub strikes ~single~ tildes and drops the `\` in `C:\app\.env`; agent text turns both off. */
+  /** Show unsupported HTML literally. Chat also keeps names of unpaired tags in prose. */
+  htmlAsText?: 'unknown' | 'unpaired'
+  /** GitHub's ~strike~, dropped `\` in `C:\app\.env`, `src/__tests__/` bold: off for agent text. */
   singleTildeStrikethrough?: boolean
 }
 
@@ -176,7 +187,7 @@ const CommentMarkdown = React.memo(
       fadeHold,
       extension,
       onCopy,
-      unknownHtmlAsText = false,
+      htmlAsText,
       singleTildeStrikethrough = true,
       ...rest
     },
@@ -208,11 +219,16 @@ const CommentMarkdown = React.memo(
           : rehypePlugins,
       [extension, trackCodeFences]
     )
-    const activeRemarkPlugins = React.useMemo<RemarkPlugins>(() => {
-      const htmlPlugins = unknownHtmlAsText ? unknownHtmlAsTextRemarkPlugins : remarkPlugins
+    const baseRemarkPlugins = React.useMemo<RemarkPlugins>(() => {
       const basePlugins = singleTildeStrikethrough
-        ? htmlPlugins
-        : [...htmlPlugins, doubleTildeStrikethrough, remarkWindowsPaths]
+        ? remarkPlugins
+        : [
+            ...remarkPlugins,
+            doubleTildeStrikethrough,
+            remarkSpacedFileDestinations,
+            remarkWindowsPaths,
+            remarkLiteralPathUnderscores
+          ]
       const plugins = fileLinkExists
         ? [
             ...basePlugins,
@@ -242,16 +258,25 @@ const CommentMarkdown = React.memo(
       linkQualifiedGitHubReferences,
       math,
       trackCodeFences,
-      singleTildeStrikethrough,
-      unknownHtmlAsText
+      singleTildeStrikethrough
     ])
+    const activeRemarkPlugins = React.useMemo(
+      () => (htmlAsText ? [remarkUnsupportedHtml, ...baseRemarkPlugins] : baseRemarkPlugins),
+      [baseRemarkPlugins, htmlAsText]
+    )
+    // A streaming opener may still receive a closer. Keep the parser and unrelated blocks stable.
+    const settledTagPlugins = React.useMemo(
+      () => (htmlAsText === 'unpaired' ? [remarkChatTagNames, ...baseRemarkPlugins] : undefined),
+      [baseRemarkPlugins, htmlAsText]
+    )
+    const plainText = React.useMemo(() => runawayMarkdownListText(content), [content])
     const { blocks, repaired } = useMarkdownBlocks(
-      content,
+      plainText ? '' : content,
       growing,
       math,
       activeRemarkPlugins,
       extension,
-      unknownHtmlAsText ? unknownHtmlRendersAsText : undefined
+      htmlAsText ? unknownHtmlRendersAsText : undefined
     )
     return (
       <GitHubBodyImageUrlsContext.Provider value={bodyImageUrls}>
@@ -263,6 +288,7 @@ const CommentMarkdown = React.memo(
                 // Descendant pre/code selectors outrank inline-code pill utilities to reset block-code styling.
                 '[&_pre_code]:bg-transparent [&_pre_code]:p-0 [&_pre_code]:rounded-none',
                 'min-w-0 max-w-full [overflow-wrap:anywhere]',
+                plainText && 'whitespace-pre-wrap',
                 className
               )}
               onCopy={(event) => {
@@ -273,6 +299,9 @@ const CommentMarkdown = React.memo(
               }}
               {...rest}
             >
+              {plainText?.map(({ start, text }) => (
+                <div key={start}>{text}</div>
+              ))}
               {blocks.map((block, index) => {
                 // Only blocks reaching into the fade window or a held selection fade; earlier ones
                 // stay memoized and plain.
@@ -289,7 +318,11 @@ const CommentMarkdown = React.memo(
                   <CommentMarkdownBlockLineContext.Provider key={block.start} value={block.line}>
                     <MemoizedMarkdown
                       block={displayed.tree ? displayed : undefined}
-                      remarkPlugins={activeRemarkPlugins}
+                      remarkPlugins={
+                        settledTagPlugins && !growing && displayed.text.includes('<')
+                          ? settledTagPlugins
+                          : activeRemarkPlugins
+                      }
                       rehypePlugins={activeRehypePlugins}
                       math={math}
                       fadeFrom={blockFadeFrom}

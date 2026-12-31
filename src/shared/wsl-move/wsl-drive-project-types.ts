@@ -17,10 +17,12 @@ export type WslDriveProjectBlocker =
    * prunable, and the `git worktree prune` after any removal would delete their metadata.
    */
   | { kind: 'wsl-authored-worktrees'; repoId: string; paths: string[] }
+  /** Worktree records could not be read, so Orca could not verify Windows Git can take the repo. */
+  | { kind: 'worktree-links-unreadable'; repoId: string; path: string }
   /** New worktrees would be created inside the distro, where Windows Git is slow. */
   | { kind: 'worktree-folder-in-distro'; repoId: string }
 
-export type WslDriveProjectRepoPreview = {
+type WslDriveProjectRepoPreview = {
   repoId: string
   path: string
   /** Windows Git's effective `core.autocrlf`; WSL Git needs the same value to see a clean tree. */

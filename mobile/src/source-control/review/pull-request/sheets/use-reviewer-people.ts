@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
-import type { GitHubAssignableUser } from '../../../../../../src/shared/github/pull-requests/pull-request-types'
-import type { GitHubRepositoryIdentity as GitHubOwnerRepo } from '../../../../../../src/shared/github/repositories/repository-identity'
+import type { GitHubAssignableUser } from '#shared/github/pull-requests/pull-request-types'
+import type { GitHubRepositoryIdentity as GitHubOwnerRepo } from '#shared/github/repositories/repository-identity'
 import { useWorkspaceExecutionHost } from '../../../../navigation/workspace-execution-host'
 import { useHostQuery } from '../../../../query/host-query'
 import { isHostNotConnectedError } from '../../../../query/host-query-errors'
@@ -14,7 +14,7 @@ import {
 import { gitlabReviewerSearchOpenKey } from '../mobile-gitlab-mr-queries'
 import type { PrSidebarProvider } from '../mobile-pr-sidebar-state'
 
-export type ReviewerPeople = {
+type ReviewerPeople = {
   // Undefined until a read for this repository lands; [] is an accepted empty list.
   users: GitHubAssignableUser[] | undefined
   error: { message: string | null } | null

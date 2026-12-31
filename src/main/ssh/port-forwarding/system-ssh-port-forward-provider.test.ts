@@ -1,0 +1,168 @@
+import { execFileSync } from 'node:child_process'
+import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { readFile, writeFile } from 'node:fs/promises'
+import { createServer } from 'node:net'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import type { SshConnection } from '../connection/ssh-connection'
+import { SharedLoginPortForwardProvider } from './system-ssh-port-forward-provider'
+
+// A jump host that refuses every new login, with a master that already logged in. A pipe, when made, holds that step.
+const FAKE_SSH = `#!/bin/sh
+echo "$*" >> "$0.log"
+case " $* " in
+  *" -G "*) echo 'controlpath /tmp/user%master' ;;
+  *" -O check "*)
+    if [ -f "$0.replaced" ]; then echo 'Master running (pid=1)' >&2
+    else echo "Master running (pid=${process.pid})" >&2; fi ;;
+  *" -O forward "*)
+    if [ -f "$0.reconnects" ]; then : > "$0.replaced"; fi
+    if [ -p "$0.join" ]; then echo asked > "$0.join"; read -r _ < "$0.join"; fi ;;
+  *" -O "*) ;;
+  *)
+    if [ -f "$0.failure" ]; then cat "$0.failure" >&2
+    else echo 'dev@jump: Permission denied (keyboard-interactive).' >&2; fi
+    if [ -p "$0.login" ]; then read -r _ < "$0.login"; fi
+    echo 'Connection closed by UNKNOWN port 65535' >&2
+    exit 255 ;;
+esac
+`
+
+describe.skipIf(process.platform === 'win32')('a host that refuses a second SSH login', () => {
+  let folder: string
+  let sshPath: string
+
+  beforeEach(() => {
+    folder = mkdtempSync(join(tmpdir(), 'orca-muxed-forward-'))
+    sshPath = join(folder, 'ssh')
+    writeFileSync(sshPath, FAKE_SSH, { mode: 0o755 })
+  })
+
+  afterEach(() => rmSync(folder, { recursive: true, force: true }))
+
+  const connection = () => {
+    const stub: Pick<
+      SshConnection,
+      'getTarget' | 'getSystemSshBuildArgsOptions' | 'sharedLoginSocketPath'
+    > = {
+      getTarget: () => ({ id: 'host', label: 'host', host: 'host', port: 22, username: 'dev' }),
+      sharedLoginSocketPath: () => null,
+      getSystemSshBuildArgsOptions: () => ({
+        sshPath,
+        resolvedConfig: {
+          hostname: 'host',
+          port: 22,
+          identityFile: [],
+          identitiesOnly: false,
+          forwardAgent: false,
+          proxyUseFdpass: false,
+          controlMaster: 'auto',
+          controlPath: '/tmp/user%master',
+          controlPersist: 'no'
+        }
+      })
+    }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the stub has every SshConnection method start() calls
+    return stub as SshConnection
+  }
+  const request = {
+    id: 'pf-1',
+    connectionId: 'host',
+    localHost: '127.0.0.1' as const,
+    localPort: 0,
+    remoteHost: 'localhost',
+    remotePort: 8000
+  }
+  const masterRequests = () =>
+    readFileSync(`${sshPath}.log`, 'utf8')
+      .split('\n')
+      .filter((line) => line.includes(' -O '))
+
+  it('leaves no forward behind on the master it joined, and touches no other', async () => {
+    const forward = await new SharedLoginPortForwardProvider().start(connection(), request)
+    await forward.close()
+
+    const spec = `-L 127.0.0.1:${forward.entry.localPort}:localhost:8000`
+    expect(masterRequests()).toEqual([
+      '-F /dev/null -S /tmp/user%%master -O check -- orca-control-master-check',
+      `-F /dev/null -S /tmp/user%%master -O forward ${spec} -- orca-control-master-forward`,
+      '-F /dev/null -S /tmp/user%%master -O check -- orca-control-master-check',
+      `-F /dev/null -S /tmp/user%%master -O cancel ${spec} -- orca-control-master-cancel`
+    ])
+  })
+
+  it('leaves no forward on a master that a reconnect put on the socket during the join', async () => {
+    writeFileSync(`${sshPath}.reconnects`, '')
+    await expect(new SharedLoginPortForwardProvider().start(connection(), request)).rejects.toThrow(
+      'System SSH port forward failed'
+    )
+
+    const [added, , cancelled] = masterRequests().slice(-3)
+    expect(added).toContain('-O forward -L ')
+    expect(cancelled).toBe(added?.replaceAll('forward', 'cancel'))
+  })
+
+  it('does not take a changed host key around its check through the live login', async () => {
+    writeFileSync(`${sshPath}.failure`, 'Host key verification failed.\n')
+    await expect(new SharedLoginPortForwardProvider().start(connection(), request)).rejects.toThrow(
+      'System SSH port forward failed'
+    )
+    expect(masterRequests()).toEqual([])
+  })
+
+  it('joins on the same port when the refusal comes late, and a close meanwhile leaves nothing', async () => {
+    const [login, join] = [`${sshPath}.login`, `${sshPath}.join`]
+    execFileSync('mkfifo', [login, join])
+    const onUnexpectedClose = vi.fn()
+    const conn = connection()
+    const forward = await new SharedLoginPortForwardProvider().start(conn, {
+      ...request,
+      onUnexpectedClose
+    })
+    await writeFile(login, 'refuse\n')
+    await readFile(join)
+    expect(forward.isLive?.(conn)).toBe(false)
+    const closed = forward.close()
+    await writeFile(join, 'added\n')
+    await closed
+
+    const spec = `-L 127.0.0.1:${forward.entry.localPort}:localhost:8000`
+    expect(masterRequests().slice(-3)).toEqual([
+      `-F /dev/null -S /tmp/user%%master -O forward ${spec} -- orca-control-master-forward`,
+      '-F /dev/null -S /tmp/user%%master -O check -- orca-control-master-check',
+      `-F /dev/null -S /tmp/user%%master -O cancel ${spec} -- orca-control-master-cancel`
+    ])
+    expect(onUnexpectedClose).not.toHaveBeenCalled()
+  })
+
+  it('reports an accepted login that ends, since a master on the same dead link would drop the forward unreported', async () => {
+    const login = `${sshPath}.login`
+    execFileSync('mkfifo', [login])
+    writeFileSync(`${sshPath}.failure`, 'Timeout, server dev not responding.\n')
+    const closed = Promise.withResolvers<string>()
+    await new SharedLoginPortForwardProvider().start(connection(), {
+      ...request,
+      onUnexpectedClose: (_, reason) => closed.resolve(reason.kind)
+    })
+    await writeFile(login, 'drop\n')
+
+    expect(await closed.promise).toBe('unexpected-exit')
+    expect(masterRequests().filter((line) => line.includes('-O forward'))).toEqual([])
+  })
+
+  it('never cancels a forward the master may hold for the user on a busy port', async () => {
+    const holder = createServer()
+    await new Promise<void>((resolve) => holder.listen(0, '127.0.0.1', resolve))
+    try {
+      const address = holder.address()
+      const localPort = typeof address === 'object' && address ? address.port : 0
+      await expect(
+        new SharedLoginPortForwardProvider().start(connection(), { ...request, localPort })
+      ).rejects.toMatchObject({ cause: 'EADDRINUSE' })
+      expect(existsSync(`${sshPath}.log`)).toBe(false)
+    } finally {
+      holder.close()
+    }
+  })
+})

@@ -4,7 +4,7 @@ import { applyUIZoom } from '@/app-shell/chrome/ui-zoom'
 import { shortcutPlatform } from '@/app-shell/chrome/app-window-chrome'
 import { dispatchTerminalZoom, subscribeTerminalZoom } from '@/app-shell/chrome/zoom-dispatch'
 import { addAppKeyListener, removeAppKeyListener } from '@/lib/keyboard/app-keyboard-router'
-import { getKeybindingContext } from '@/lib/app-commands/app-command-handlers'
+import { getKeybindingContext } from '@/lib/app-commands/app-command-input'
 import { showTerminalShortcutCaptureNotification } from '@/lib/notifications/terminal-shortcut-capture-notification'
 import { isMainWindow } from '@/lib/workspace/ownership/window-ownership-client'
 import {
@@ -26,6 +26,7 @@ import { dispatchZoomLevelChanged } from '@/app-shell/chrome/zoom-events'
 
 import { useAppStore } from '@/store/index'
 import { focusedBrowserPageId, resolveZoomTarget } from '@/app-shell/chrome/resolve-zoom-target'
+import { selectStartPageShown } from '@/store/slices/ui/start-page-state'
 import { dispatchBrowserPageZoom } from '@/components/browser-pane/host-guest/viewport/browser-page-zoom'
 import {
   requestFrontDialogViewerZoom,
@@ -41,7 +42,8 @@ export function registerZoomIpcBridge(unsubs: (() => void)[]): void {
       const target = resolveZoomTarget({
         activeView,
         activeTabType,
-        activeElement: document.activeElement
+        activeElement: document.activeElement,
+        startPageShown: selectStartPageShown(store)
       })
       if (target === 'chat' && nativeChatOwnsFontZoom(settings?.nativeChatAppearance)) {
         void writeNativeChatFontSize(

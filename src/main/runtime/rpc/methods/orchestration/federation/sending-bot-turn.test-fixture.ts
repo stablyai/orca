@@ -1,12 +1,12 @@
 // A bot chat whose running turn a person opened, as the structured host serves it to Orca's readers.
 import { vi } from 'vitest'
-import type { AgentJournalRenderItem } from '../../../../../../shared/agent-session/journal/agent-session-journal-types'
-import { agentSessionConversationView } from '../../../../../../shared/agent-session/lifecycle/leases/agent-session-conversation-view'
+import type { AgentJournalRenderItem } from '#shared/agent-session/journal/agent-session-journal-types'
+import { agentSessionConversationView } from '#shared/agent-session/lifecycle/leases/agent-session-conversation-view'
 import {
   agentSessionLeaseFixture,
   agentSessionRecordFixture
-} from '../../../../../../shared/agent-session/lifecycle/records/agent-session-record.test-fixture'
-import { folderWorkspaceKey } from '../../../../../../shared/workspace/identity/workspace-scope'
+} from '#shared/agent-session/lifecycle/records/agent-session-record.test-fixture'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import { makeTestBot } from '../../../../../bots/core/bot.test-fixture'
 import type { StructuredAgentSessionHost } from '../../../../../native-chat/agent-session-wire/host/structured-agent-session-host'
 import { setStructuredAgentSessionHost } from '../../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
@@ -108,10 +108,10 @@ export function receiveBotHomeMail(
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the fixture implements the native host calls Home admission and journal notes use.
   setStructuredAgentSessionHost(host as unknown as StructuredAgentSessionHost)
-  vi.spyOn(runtime.bots, 'list').mockReturnValue([home.bot])
-  vi.spyOn(runtime.bots, 'enabled').mockReturnValue(true)
-  vi.spyOn(runtime, 'ensureStructuredAgentSessionHost').mockResolvedValue(undefined)
-  vi.spyOn(runtime, 'publishStructuredAgentSessionTab').mockResolvedValue()
-  vi.spyOn(runtime, 'notifyMessageArrived').mockImplementation(() => {})
+  vi.spyOn(runtime.parts.bots.records, 'list').mockReturnValue([home.bot])
+  vi.spyOn(runtime.parts.bots.records, 'enabled').mockReturnValue(true)
+  vi.spyOn(runtime.parts.chatHost, 'ensureStructuredAgentSessionHost').mockResolvedValue(undefined)
+  vi.spyOn(runtime.parts.chats, 'publishStructuredAgentSessionTab').mockResolvedValue()
+  vi.spyOn(runtime.parts.mail, 'notifyMessageArrived').mockImplementation(() => {})
   return notes
 }

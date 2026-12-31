@@ -3,23 +3,24 @@ import {
   windowsPowerShellPath,
   windowsSystem32Binary
 } from '@orca/process-host/windows-system-binary'
-import os from 'node:os'
 import { performance } from 'node:perf_hooks'
 import { launchProcessSpecOnWindowsWorker } from '../git/command-runner/process-capture/process-spec-worker-launch'
-import { POWERSHELL_UTF8_OUTPUT_PREAMBLE } from '../../shared/shell/launch/powershell-command-encoding'
+import { POWERSHELL_UTF8_OUTPUT_PREAMBLE } from '#shared/shell/launch/powershell-command-encoding'
+import { loadWindowsSecurityAsync } from '#shared/secure-storage/windows-security-addon'
+import { executableBasename } from './process-index'
+import { applyProcessCpuRates, CPU_MIN_SAMPLE_MS, CPU_STALE_AFTER_MS } from './process-cpu-rate'
 import {
   parseTypeperfProcessOutput,
   parseWindowsProcessSample,
   TYPEPERF_COUNTERS,
   TYPEPERF_START_COUNTER,
   type ParsedWindowsProcessSample,
+  type WindowsCpuTimes,
   type WindowsProcessResourceRow
 } from './windows-process-sample-parsing'
 
 const PROCESS_QUERY_TIMEOUT_MS = 5_000
 const PROCESS_QUERY_MAX_BUFFER = 10 * 1024 * 1024
-const CPU_MIN_SAMPLE_MS = 250
-const CPU_STALE_AFTER_MS = 10_000
 const HUNDRED_NS_TICKS_PER_MS = 10_000
 const CIM_RETRY_AFTER_MS = 30_000
 
@@ -41,6 +42,10 @@ export async function enumerateWindowsProcessResources({
   withNames?: boolean
   withStartTimes?: boolean
 } = {}): Promise<WindowsProcessResourceRow[]> {
+  const native = await readNativeSample(withNames)
+  if (native) {
+    return trackCpu ? applyWindowsCpuSample(native) : native.rows
+  }
   // Reuse one CIM sweep for resources and identity instead of spawning PowerShell twice per poll.
   if (processBackend === 'typeperf') {
     if (performance.now() < retryCimAtMs) {
@@ -70,8 +75,8 @@ function applyWindowsCpuSample(sample: WindowsProcessSample): WindowsProcessReso
   }
   const elapsedMs = sample.sampledAtMs - previous.sampledAtMs
   if (elapsedMs < CPU_MIN_SAMPLE_MS) {
-    // Preserve the baseline when samples are too close for stable CPU rates.
-    return sample.rows
+    // Too close for stable CPU rates, so a second viewer gets the sample the first one just took.
+    return previous.rows
   }
   previousCpuSample = sample
   if (elapsedMs > CPU_STALE_AFTER_MS) {
@@ -79,23 +84,47 @@ function applyWindowsCpuSample(sample: WindowsProcessSample): WindowsProcessReso
     return sample.rows
   }
 
-  const maxProcessCpu = Math.max(1, os.cpus().length) * 100
-  for (const row of sample.rows) {
-    const currentTimes = sample.cpuByPid.get(row.pid)
-    const previousTimes = previous.cpuByPid.get(row.pid)
-    // PID reuse and reset counters must not inherit another process's CPU baseline.
-    if (
-      !currentTimes ||
-      !previousTimes ||
-      currentTimes.startTimeId !== previousTimes.startTimeId ||
-      currentTimes.cpuTicks < previousTimes.cpuTicks
-    ) {
-      continue
-    }
-    const cpuMs = Number(currentTimes.cpuTicks - previousTimes.cpuTicks) / HUNDRED_NS_TICKS_PER_MS
-    row.cpu = Math.min(maxProcessCpu, nonNegativeNumber((cpuMs / elapsedMs) * 100))
-  }
+  applyProcessCpuRates(
+    sample.rows,
+    sample.cpuByPid,
+    previous.cpuByPid,
+    elapsedMs,
+    HUNDRED_NS_TICKS_PER_MS
+  )
   return sample.rows
+}
+
+/** Null when the addon is missing, stale or fails, so the PowerShell sweep takes over. */
+async function readNativeSample(withNames: boolean): Promise<WindowsProcessSample | null> {
+  const security = await loadWindowsSecurityAsync()
+  if ('error' in security || !security.addon.hasNativeExport('processResourcesAsync')) {
+    return null
+  }
+  try {
+    const processes = await security.addon.processResourcesAsync()
+    const sampledAtMs = performance.now()
+    const cpuByPid = new Map<number, WindowsCpuTimes>()
+    const rows = processes.map((entry): WindowsProcessResourceRow => {
+      const { pid, ppid, startTicks, cpuTicks } = entry
+      const name = withNames ? executableBasename(entry.name) : undefined
+      if (startTicks > 0n) {
+        cpuByPid.set(pid, { cpuTicks, startTimeId: String(startTicks) })
+      }
+      return {
+        pid,
+        ppid,
+        cpu: 0,
+        memory: entry.workingSetBytes,
+        privateMemory: entry.pagefileBytes,
+        ...(name ? { name } : {}),
+        ...(startTicks > 0n ? { startTicks } : {})
+      }
+    })
+    return rows.length > 0 ? { rows, cpuByPid, sampledAtMs } : null
+  } catch (err) {
+    console.warn('[memory] native process enumeration failed; falling back to PowerShell', err)
+    return null
+  }
 }
 
 async function enumerateWindowsWithCim(withNames: boolean): Promise<WindowsProcessSample | null> {
@@ -158,8 +187,4 @@ async function execFileText(file: string, args: string[]): Promise<string> {
     throw new Error(`${file} exited ${result.code ?? 'on timeout'}`)
   }
   return result.stdout
-}
-
-function nonNegativeNumber(value: unknown): number {
-  return typeof value === 'number' && Number.isFinite(value) ? Math.max(0, value) : 0
 }

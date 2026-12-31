@@ -1,5 +1,5 @@
 import type { Session } from 'electron'
-import type { BrowserSessionProfile } from '../../../../shared/browser/workspaces/browser-workspace-types'
+import type { BrowserSessionProfile } from '#shared/browser/workspaces/browser-workspace-types'
 import { isProxySessionApplicationReady } from '../../../network/proxy-settings'
 import { installBrowserSessionPartitionPoliciesSync } from '../partition-policies/browser-session-partition-policies'
 import { applyInitialProxyToSession } from '../proxy/browser-session-proxy'

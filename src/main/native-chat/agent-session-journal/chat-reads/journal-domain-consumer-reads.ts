@@ -39,9 +39,13 @@ import {
 } from './journal-domain-first-submitted-prompt'
 
 import {
-  readJournalDomainTurnAttribution,
+  readJournalDomainTurnAttributions,
   type JournalTurnAttribution
 } from './journal-domain-turn-attribution'
+import {
+  readJournalDomainUsageLimitedWorkflows,
+  type JournalUsageLimitedWorkflow
+} from './journal-domain-usage-limited-workflows'
 export type JournalConsumerRead =
   | { kind: 'naming-prompt'; hostStartedAt?: number }
   | { kind: 'automation-run'; messageId: string; inputIds: readonly string[] }
@@ -50,7 +54,7 @@ export type JournalConsumerRead =
   /** Automation-result notes since the last clear, with the sends that read them. */
   | { kind: 'automation-result-notes' }
   | { kind: 'operation-window'; anchors: JournalOperationWindowAnchors }
-  | { kind: 'turn-attribution'; turnId: string; through: number }
+  | { kind: 'turn-attribution'; turnIds: readonly string[]; through: number }
   | { kind: 'prompt-item'; end: 'first' | 'last' }
   | { kind: 'latest-task-list' }
   | { kind: 'run-mentions'; runId: string }
@@ -62,6 +66,7 @@ export type JournalConsumerRead =
   | { kind: 'operation-sent'; operationId: string }
   | { kind: 'accepted-send-of-row'; itemId: string | null }
   | { kind: 'first-submitted-prompt'; sinceMs: number }
+  | { kind: 'usage-limited-workflows' }
 
 export type JournalConsumerReadResult =
   | { kind: 'naming-prompt'; prompt: string }
@@ -69,7 +74,7 @@ export type JournalConsumerReadResult =
   | { kind: 'bot-memory-sources'; sources: BotMemorySources }
   | { kind: 'automation-result-notes'; snapshot: AgentJournalSnapshot }
   | { kind: 'operation-window'; window: JournalOperationWindow }
-  | { kind: 'turn-attribution'; attribution: JournalTurnAttribution }
+  | { kind: 'turn-attribution'; attributions: JournalTurnAttribution[] }
   | { kind: 'prompt-item'; item: AgentJournalRenderItem | null }
   | { kind: 'latest-task-list'; list: NativeChatTaskList | null }
   | {
@@ -84,6 +89,7 @@ export type JournalConsumerReadResult =
   | { kind: 'operation-sent'; sent: boolean }
   | { kind: 'accepted-send-of-row'; submission: AgentJournalSubmission | null }
   | { kind: 'first-submitted-prompt'; first: JournalFirstSubmittedPrompt }
+  | { kind: 'usage-limited-workflows'; runs: JournalUsageLimitedWorkflow[] }
 
 /** Consumer-specific populations never hydrate an unrelated conversation. */
 export function readJournalDomainConsumer(
@@ -93,7 +99,7 @@ export function readJournalDomainConsumer(
   if (operation.kind === 'turn-attribution') {
     return {
       kind: operation.kind,
-      attribution: readJournalDomainTurnAttribution(scope, operation.turnId, operation.through)
+      attributions: readJournalDomainTurnAttributions(scope, operation)
     }
   }
   if (operation.kind === 'first-submitted-prompt') {
@@ -119,6 +125,9 @@ export function readJournalDomainConsumer(
   }
   if (operation.kind === 'automation-result-notes') {
     return { kind: operation.kind, snapshot: readAutomationResultNotes(scope, floor) }
+  }
+  if (operation.kind === 'usage-limited-workflows') {
+    return { kind: operation.kind, runs: readJournalDomainUsageLimitedWorkflows(scope, floor) }
   }
   switch (operation.kind) {
     case 'operation-window':
@@ -287,8 +296,10 @@ function namingPrompt(scope: JournalSqlScope, floor: number, hostStartedAt?: num
 
 /** Status rows since the clear that are automation-result notes, and each reading send. */
 function readAutomationResultNotes(scope: JournalSqlScope, floor: number): AgentJournalSnapshot {
+  // Unnamed, SQLite walks every row since the clear to find the few status rows.
   const items = scope.db
-    .prepare(`SELECT payload_json FROM journal_items WHERE session_id=? AND epoch=? AND hidden=0
+    .prepare(`SELECT payload_json FROM journal_items INDEXED BY journal_items_kind
+    WHERE session_id=? AND epoch=? AND hidden=0
     AND kind='status' AND sequence>? ORDER BY sequence,sequence_index,ordinal`)
     .all(...scope.prefix, floor)
     .map((row) => scope.decode<AgentJournalRenderItem>(scope.examined(row).payload_json))

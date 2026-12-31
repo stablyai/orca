@@ -36,6 +36,8 @@ type Inputs = {
   selection: ActivityInboxSelection
   unreadsOnly: boolean
   openedKey: string | null
+  /** The opened item left Needs you: only its open reply keeps its row. */
+  openedItemLeft: boolean
   setOpened: (entry: ActivityInboxEntry | null) => void
   setPopoverItem: (item: null) => void
 }
@@ -95,9 +97,10 @@ export function useActivityInboxActions(inputs: Inputs) {
     ref.current.shownEntries.find((entry) => entry.key === key)
 
   // Opening a row marks only that row read: an agent through its acknowledgement, a bot item through its own mark.
+  // Returns whether a row can leave the list with it.
   const openEntry = useCallback(
     (entry: ActivityInboxEntry) => {
-      const { setOpened, setPopoverItem, threadActions, unreadsOnly } = ref.current
+      const { setOpened, setPopoverItem, threadActions, unreadsOnly, openedItemLeft } = ref.current
       setOpened(entry)
       if (entry.kind !== 'item') {
         setPopoverItem(null)
@@ -107,7 +110,7 @@ export function useActivityInboxActions(inputs: Inputs) {
       } else if (entry.kind === 'item') {
         markRead([entry])
       }
-      return unreadsOnly
+      return unreadsOnly || openedItemLeft
     },
     [markRead]
   )

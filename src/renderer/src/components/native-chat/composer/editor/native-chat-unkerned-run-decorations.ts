@@ -4,11 +4,10 @@ import { Plugin, PluginKey, type Transaction } from '@tiptap/pm/state'
 import { Decoration, DecorationSet, type EditorView } from '@tiptap/pm/view'
 import {
   NATIVE_CHAT_UNKERNED_STYLE,
-  isHighSurrogate,
-  isLowSurrogate,
   nativeChatBreaksUnkernedRun,
   nativeChatUnkernedRuns
 } from './native-chat-unkerned-runs'
+import { isHighSurrogate, isLowSurrogate } from '#shared/text/surrogate-safe-text-slice'
 
 type Range = [number, number]
 type UnkernedState = { set: DecorationSet; pending: Range | null }

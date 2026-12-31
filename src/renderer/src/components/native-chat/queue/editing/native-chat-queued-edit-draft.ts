@@ -4,8 +4,8 @@ import {
   releaseNativeChatReplyScope,
   restoreNativeChatReplyTarget,
   setNativeChatReplyTarget
-} from '../../composer/reply/native-chat-reply-target'
-import { withNativeChatReplyContext } from '../../composer/reply/native-chat-reply-quote'
+} from '@/store/native-chat/replies/native-chat-reply-target'
+import { withNativeChatReplyContext } from '@/store/native-chat/replies/native-chat-reply-quote'
 import { nativeChatQuotedPromptDocument } from './native-chat-queued-edit-quote'
 import type { AgentJournalMessageItem } from '../../../../../../shared/agent-session/journal/agent-session-journal-types'
 import { withoutImageReference } from '../../../../../../shared/native-chat/attachments/native-chat-image-reference'
@@ -39,7 +39,7 @@ import {
   clearNativeChatPendingAttachments,
   moveNativeChatPendingAttachments,
   nativeChatPendingAttachmentSnapshot
-} from '../../attachments/chips/native-chat-pending-attachment-cache'
+} from '@/store/native-chat/attachments/native-chat-pending-attachment-cache'
 import {
   nativeChatPastedTextOperations,
   NATIVE_CHAT_PASTED_TEXT_TOKEN,

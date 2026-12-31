@@ -110,6 +110,7 @@ function moveLeafInPartition(
       ? { ...tab, ptyId: remainingPtyIds[0] ?? null }
       : tab
   )
+  const movedPtyId = sourceLayout.movedPtyIdsByLeafId?.[leafId]
   const movedTitle = sourceLayout.titlesByLeafId?.[leafId]
   const terminalLayoutsByTabId = {
     ...session.terminalLayoutsByTabId,
@@ -118,6 +119,7 @@ function moveLeafInPartition(
       activeLeafId: leafId,
       expandedLeafId: null,
       ...(ptyId ? { ptyIdsByLeafId: { [leafId]: ptyId } } : {}),
+      ...(movedPtyId ? { movedPtyIdsByLeafId: { [leafId]: movedPtyId } } : {}),
       ...(movedTitle ? { titlesByLeafId: { [leafId]: movedTitle } } : {}),
       ...(sourceLayout.chatLeafId === leafId ? { chatLeafId: leafId } : {})
     }
@@ -249,6 +251,22 @@ export function rekeyPaneProfileRecords(
         }
       : {})
   }
+}
+
+/** A lease names its pane's workspace, which its reconnect and that workspace's removal go by. */
+export function refileSshLeases(
+  state: Pick<PersistedState, 'sshRemotePtyLeases'>,
+  paneKeys: ReadonlySet<string>,
+  worktreeId: string
+): { sshRemotePtyLeases?: SshRemotePtyLease[] } {
+  const leases = state.sshRemotePtyLeases ?? []
+  const moves = ({ tabId, leafId, worktreeId: held }: SshRemotePtyLease): boolean =>
+    held !== worktreeId && Boolean(tabId && leafId) && paneKeys.has(`${tabId}:${leafId}`)
+  return leases.some(moves)
+    ? {
+        sshRemotePtyLeases: leases.map((lease) => (moves(lease) ? { ...lease, worktreeId } : lease))
+      }
+    : {}
 }
 
 export function rekeyMovedLeafProfileRecords(

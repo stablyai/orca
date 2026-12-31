@@ -73,6 +73,35 @@ describe('an invite after a failed try', () => {
     expect(invite()).toMatchObject({ state: 'invalidated', attempt_count: 5 })
   })
 
+  // Held for its full lease instead, the invite refuses the same phone for 15 s and its pairing fails.
+  it('goes to the next dial, and only to it, when the phone dropped before it was paired', async () => {
+    const { h, credentials, dial } = await ownerOnEdge()
+    const attach = async () => {
+      const { connId, answer } = await dial()
+      const generation = answer.ok ? answer.generation : 0
+      expect((await h.relay.confirmSplice(connId, generation)).ok).toBe(true)
+      const install = () =>
+        credentials.installCredential({
+          userId: USER,
+          relayHostId: h.key.relayHostId,
+          relayDeviceId: DEVICE,
+          reqId: `install-${connId}`,
+          newResumeTokenHash: hashCredential(connId),
+          owningControlGeneration: generation,
+          authorization: { mode: 'relay-basis', basisConnId: connId }
+        })
+      return { connId, install }
+    }
+    const dropped = await attach()
+    await h.relay.spliceClosed(dropped.connId)
+    expect((await dial()).code).toBe(4429)
+    elapse(2 * SECOND)
+    const next = await attach()
+    // The dropped connection could otherwise spend the invite the next one holds.
+    await expect(dropped.install()).rejects.toThrow('invalid_relay_basis')
+    expect((await next.install()).currentVersion).toBe(1)
+  })
+
   it.each<[string, (edge: Edge) => Promise<unknown>]>([
     ['expired', async () => elapse(10 * 60 * SECOND)],
     [

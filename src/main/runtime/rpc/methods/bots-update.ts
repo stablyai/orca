@@ -1,10 +1,13 @@
 // `bots.update`: the owner-only fields refused to anyone else, then the update and what follows it.
-import type { BotHostUpdates, BotUpdateParams } from '../../../../shared/rpc-contract/bots-params'
-import { ownerOnly } from './bots-caller-gates'
+import { BOT_WORK_CHOICES_REFUSAL } from '#shared/bots/settings/bot-work-choices'
+import { ownersRequestOnly } from './bots/access/owner-turn'
+import type { BotUpdateParams } from '../../../../shared/rpc-contract/bots-params'
+import { ownerOnly } from './bots/access/caller-gates'
+import { withoutOlderAppPeople } from './bots/connectors/older-app-disconnect'
 import { prepareBotAgentSetupUpdate } from '../../../bots/settings/bot-agent-setup-validation'
 import { createBotUpdateSwitchTracker } from '../../../telemetry/bot-outcomes'
 import { isAgentRpcCaller } from '../callers/rpc-caller-identity'
-import { botShareScopedView } from '../../../bots/team-share/bot-share-scoped-view'
+import { changedBotAnswer } from '../../../bots/team-share/bot-share-scoped-view'
 import { dropUnreadBotRequests } from './orchestration/messaging/bot-request-outcome'
 import { releaseHeldBotMail } from '../../../bots/chats/bot-paused-mail'
 import { InvalidArgumentError, type RpcContext } from '../core'
@@ -37,6 +40,13 @@ export async function updateBot(params: BotUpdateParams, context: RpcContext) {
       throw new InvalidArgumentError(refusal)
     }
   }
+  if (u.codeWork !== undefined || u.questions !== undefined) {
+    await ownersRequestOnly(context, BOT_WORK_CHOICES_REFUSAL, {
+      botToken: params.botToken,
+      shared:
+        context.runtime.parts.bots.records.list().find(({ id }) => id === params.botId) ?? null
+    })
+  }
   if (u.telegramBots !== undefined && !telegramConnectorOn()) {
     throw new Error(BOT_TELEGRAM_OFF)
   }
@@ -47,7 +57,8 @@ export async function updateBot(params: BotUpdateParams, context: RpcContext) {
     u.removeMembers !== undefined ||
     u.permissionMode !== undefined ||
     u.projectId !== undefined ||
-    u.projectSecretGrants !== undefined
+    u.projectSecretGrants !== undefined ||
+    u.skillProjects !== undefined
   ) {
     const refusal = 'Only your owner changes your Who can ask or permissions, in Orca.'
     ownerOnly(context, refusal)
@@ -96,7 +107,7 @@ export async function updateBot(params: BotUpdateParams, context: RpcContext) {
   )
   let projectChanged = false
   const prior: { setup: Pick<Bot, 'agent' | 'launch'> | null } = { setup: null }
-  const updatePromise = context.runtime.bots.update(params.botId, (current) => {
+  const updatePromise = context.runtime.parts.bots.records.update(params.botId, (current) => {
     prior.setup = { agent: current.agent, ...(current.launch ? { launch: current.launch } : {}) }
     const setupFields = preparedSetup ? preparedSetup.resolve(current) : undefined
     if (
@@ -105,10 +116,7 @@ export async function updateBot(params: BotUpdateParams, context: RpcContext) {
     ) {
       return null
     }
-    const nextUpdates: BotHostUpdates = {
-      ...persistedUpdates,
-      ...setupFields
-    }
+    const nextUpdates = withoutOlderAppPeople({ ...persistedUpdates, ...setupFields })
     const normalized = normalizeBotProjectUpdate(current.projectId, nextUpdates)
     projectChanged =
       nextUpdates.projectId !== undefined && current.projectId !== normalized.projectId
@@ -135,7 +143,7 @@ export async function updateBot(params: BotUpdateParams, context: RpcContext) {
   }
   if (params.updates.skillProjects !== undefined || params.updates.projectId !== undefined) {
     // Replies after the links and caches change, so a `/` menu opened next lists them.
-    const repos = context.runtime.listRepos()
+    const repos = context.runtime.parts.catalog.listRepos()
     const projectStore = {
       getRepo: (repoId: string) => repos.find((entry) => entry.id === repoId),
       getProjects: () => context.runtime.listProjects(),
@@ -150,7 +158,7 @@ export async function updateBot(params: BotUpdateParams, context: RpcContext) {
     const home = botHomeFolder(bot)
     advanceBotToolsEpoch(home)
     await botToolRelay.revokeHostMcp(bot.id, home)
-    context.runtime.notifyMcpServersChanged()
+    context.runtime.parts.events.notifyMcpServersChanged()
   }
   if (
     params.updates.agent !== undefined ||
@@ -179,6 +187,5 @@ export async function updateBot(params: BotUpdateParams, context: RpcContext) {
       deviceId: context.pairedDeviceId ?? null
     })
   }
-  // A teammate's copy, as their list has it: never the share list, and their own Home.
-  return { bot: botShareScopedView(context)?.['bots.list']([bot])[0] ?? bot }
+  return changedBotAnswer(context, bot)
 }

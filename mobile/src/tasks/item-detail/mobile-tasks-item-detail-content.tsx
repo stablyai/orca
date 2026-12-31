@@ -1,9 +1,9 @@
-import type { ReactNode } from 'react'
+import { useMemo, useState, type ReactNode } from 'react'
 import type { ConnectionPresentationModel } from '../screen-state/use-mobile-tasks-connection-presentation'
 import {
   getProviderChecksOutcome,
   summarizeProviderChecks
-} from '../../../../src/shared/source-control/checks/provider-check-summary'
+} from '#shared/source-control/checks/provider-check-summary'
 import { Text, View } from 'react-native'
 import { CircleCheck, FolderKanban, Gauge, ListChecks, Tag, Users } from 'lucide-react-native'
 import { spacing, type MobilePalette } from '../../theme/mobile-theme'
@@ -12,21 +12,32 @@ import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import type { Translate } from '../../i18n/mobile-i18n'
 import { stylesSheet as legacyStylesSheet } from '../mobile-tasks-legacy-styles'
-import { discussionSummary } from './mobile-tasks-item-comments'
-import {
-  renderMobileTasksItemBodyEditor,
-  renderMobileTasksItemReviewPanel,
-  renderMobileTasksItemFiles
-} from './mobile-tasks-item-review-sections'
-import { renderMobileTasksItemFieldEditors } from './mobile-tasks-item-field-editors'
+import { discussionSummary, groupDetailComments } from './mobile-tasks-item-comments'
+import { hasUnreadComments } from './kept-task-detail'
+import { isReviewItem, rowDetail } from './mobile-tasks-item-mapping'
+import { ArrivalFade } from '../../components/motion/ArrivalFade'
+import { MessageBox } from '../../components/composer-input/MessageBox'
+import { useKeyboardPersistingTaps } from '../../platform/keyboard/keyboard-persisting-taps'
+import type { ActionableTaskItem } from '../mobile-tasks-project-workspace-types'
 import {
   LIST_LEADING_INSET,
   ListGroup,
   ListRow,
   SectionHeader
 } from '../../components/list/ListGroup'
-import { MobileLoadErrorState, MobileStateView } from '../../components/feedback/MobileStateView'
-import type { DetailPayload, GitHubDetailCheck } from '../mobile-tasks-provider-detail-types'
+import {
+  MobileLoadErrorState,
+  MobileStateButton,
+  MobileStateView
+} from '../../components/feedback/MobileStateView'
+import { MobileOfflineState } from '../../components/host-connection/MobileOfflineState'
+import { useCalmConnectionState } from '../../transport/connection/calm-connection-state'
+import {
+  detailPayloadBody,
+  type DetailPayload,
+  type GitHubDetailCheck
+} from '../mobile-tasks-provider-detail-types'
+import { MobileMarkdown } from '../../components/markdown/MobileMarkdown'
 
 export type MobileTasksDetailSubpage = 'checks' | 'subIssues'
 
@@ -151,63 +162,31 @@ function factRows(
   return rows
 }
 
-/** The facts as one grouped list, then the description and the discussion. */
+/** The facts as one grouped list, then the description and the discussion. What the row knows shows at once. */
 export function MobileTasksItemDetailContent({
   model,
+  item,
+  detail,
   openSubpage
 }: {
   model: ConnectionPresentationModel
+  item: ActionableTaskItem
+  /** Null until it is read for the first time. */
+  detail: DetailPayload | null
   openSubpage: (page: MobileTasksDetailSubpage) => void
 }) {
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
   const legacyStyles = useThemedStyles(legacyStylesSheet)
   const t = useMobileTranslation()
-  const {
-    actionItem,
-    addHostedItemComment,
-    addLinearComment,
-    commentSendNotice,
-    detailCommentGroups,
-    detailError,
-    detailLoading,
-    detailPayload,
-    itemCommentDraft,
-    linearCommentDraft,
-    mutatingStatus,
-    renderCommentComposer,
-    renderDetailCommentGroup,
-    requestDetailRefresh,
-    setItemCommentDraft,
-    setLinearCommentDraft
-  } = model
-  if (!actionItem) {
-    return null
-  }
-  if (detailLoading) {
-    return (
-      <MobileStateView loading title={t('tasks.itemDetailContent.loading', 'Loading details…')} />
-    )
-  }
-  if (detailError) {
-    return (
-      <MobileLoadErrorState
-        error={detailError}
-        // Retry is the user's act, read like Refresh (it may start a stopped WSL distro).
-        onRetry={requestDetailRefresh}
-      />
-    )
-  }
-  if (!detailPayload) {
-    return null
-  }
-  const isPullRequest =
-    (actionItem.provider === 'github' && actionItem.source.type === 'pr') ||
-    (actionItem.provider === 'gitlab' && actionItem.source.type === 'mr')
-  // An issue's comments share the description's read, so an empty list beside an unread one is unconfirmed.
-  const discussionUnread =
-    !isPullRequest && detailPayload.provider === 'github' && detailPayload.bodyUnavailable === true
-  const facts = factRows(detailPayload, isPullRequest, openSubpage, t, colors)
+  const { connState, detailError, lastConnectedAt, requestDetailRefresh, taskUiReady } = model
+  // A short drop shows as loading, as everywhere.
+  const out = useCalmConnectionState(connState, lastConnectedAt) !== 'connected' && !taskUiReady
+  const known = detail ?? rowDetail(item)
+  // Details that were here as the page opened just show; ones it waited for fade in.
+  const [waited] = useState(detail === null)
+  const [bodyWaited] = useState(waited && !detailPayloadBody(known))
+  const facts = factRows(known, isReviewItem(item), openSubpage, t, colors)
   return (
     <>
       {facts.length > 0 ? (
@@ -225,56 +204,131 @@ export function MobileTasksItemDetailContent({
           ))}
         </ListGroup>
       ) : null}
+      {detail || !bodyWaited ? (
+        <ArrivalFade animate={bodyWaited}>
+          <SectionHeader title={t('tasks.itemDetailContent.description', 'Description')} />
+          <View style={styles.body}>
+            {known.provider === 'github' && known.bodyUnavailable ? (
+              <Text style={legacyStyles.detailMuted}>
+                {t(
+                  'pullRequest.commentsSection.descriptionLoadFailed',
+                  'Could not load description. Tap refresh to try again.'
+                )}
+              </Text>
+            ) : (
+              <MobileMarkdown
+                content={detailPayloadBody(known)}
+                autoLoadRemoteImages
+                imageUrls={'imageUrls' in known ? known.imageUrls : undefined}
+                fallback={t('tasks.itemReviewSections.noDescription', 'No description.')}
+              />
+            )}
+          </View>
+        </ArrivalFade>
+      ) : null}
+      {detail ? (
+        <ArrivalFade animate={waited}>
+          <Discussion model={model} item={item} detail={detail} />
+        </ArrivalFade>
+      ) : out ? (
+        <MobileOfflineState />
+      ) : detailError ? (
+        <MobileLoadErrorState
+          error={detailError}
+          // Retry is the user's act, read like Refresh (it may start a stopped WSL distro).
+          onRetry={requestDetailRefresh}
+        />
+      ) : (
+        <MobileStateView loading title={t('tasks.itemDetailContent.loading', 'Loading details…')} />
+      )}
+    </>
+  )
+}
 
-      <SectionHeader title={t('tasks.itemDetailContent.description', 'Description')} />
-      <View style={styles.body}>{renderMobileTasksItemBodyEditor(model)}</View>
-
-      {renderMobileTasksItemFieldEditors(model)}
-      {renderMobileTasksItemReviewPanel(model)}
-      {renderMobileTasksItemFiles(model)}
-
+function Discussion({
+  model,
+  item,
+  detail
+}: {
+  model: ConnectionPresentationModel
+  item: ActionableTaskItem
+  detail: DetailPayload
+}) {
+  const styles = useThemedStyles(stylesSheet)
+  const legacyStyles = useThemedStyles(legacyStylesSheet)
+  const t = useMobileTranslation()
+  const { comments } = detail
+  const groups = useMemo(() => groupDetailComments(comments), [comments])
+  return (
+    <>
       <SectionHeader
         title={t('tasks.itemDetailContent.discussion', 'Discussion')}
-        trailing={
-          detailPayload.comments.length > 0 ? String(detailPayload.comments.length) : undefined
-        }
+        trailing={comments.length > 0 ? String(comments.length) : undefined}
       />
       <View style={styles.body}>
-        {detailPayload.comments.length === 0 ? (
-          discussionUnread ? null : (
+        {groups.map(model.renderDetailCommentGroup)}
+        {hasUnreadComments(item, detail) ? (
+          <View style={styles.unread}>
             <Text style={legacyStyles.detailMuted}>
-              {discussionSummary(t, detailPayload.comments.length)}
+              {t('pullRequest.commentsSection.commentsLoadFailedRetry', 'Could not load comments.')}
             </Text>
-          )
-        ) : (
-          detailCommentGroups.map(renderDetailCommentGroup)
-        )}
-        {commentSendNotice ? (
-          <Text style={legacyStyles.detailError}>{commentSendNotice.text}</Text>
+            <MobileStateButton
+              inRow
+              label={t('common.retry', 'Retry')}
+              disabled={model.detailLoading || !model.taskUiReady}
+              onPress={model.requestDetailRefresh}
+            />
+          </View>
+        ) : comments.length === 0 ? (
+          <Text style={legacyStyles.detailMuted}>{discussionSummary(t, 0)}</Text>
         ) : null}
-        {(detailPayload.provider === 'github' && actionItem.provider === 'github') ||
-        (detailPayload.provider === 'gitlab' && actionItem.provider === 'gitlab')
-          ? renderCommentComposer({
-              value: itemCommentDraft,
-              onChangeText: setItemCommentDraft,
-              disabled: mutatingStatus,
-              onSubmit: () => void addHostedItemComment(actionItem)
-            })
-          : null}
-        {detailPayload.provider === 'linear' && actionItem.provider === 'linear'
-          ? renderCommentComposer({
-              value: linearCommentDraft,
-              onChangeText: setLinearCommentDraft,
-              disabled: mutatingStatus,
-              onSubmit: () => void addLinearComment(actionItem)
-            })
-          : null}
       </View>
     </>
   )
 }
 
+/** The open item's comment, written at the end of its page; Jira's are read only. */
+export function TaskCommentBox({
+  model,
+  item
+}: {
+  model: ConnectionPresentationModel
+  item: ActionableTaskItem
+}) {
+  const styles = useThemedStyles(stylesSheet)
+  const legacyStyles = useThemedStyles(legacyStylesSheet)
+  const t = useMobileTranslation()
+  const keepsKeyboard = useKeyboardPersistingTaps('always')
+  if (item.provider === 'jira') {
+    return null
+  }
+  return (
+    <View ref={keepsKeyboard} style={styles.commentBox}>
+      {model.commentSendNotice ? (
+        <Text style={legacyStyles.detailError}>{model.commentSendNotice}</Text>
+      ) : null}
+      <MessageBox
+        value={model.itemCommentText}
+        onChangeText={model.setItemCommentText}
+        placeholder={t('tasks.detailCommentRenderers.commentPlaceholder', 'Add a comment')}
+        onSend={() =>
+          void (item.provider === 'linear'
+            ? model.addLinearComment(item)
+            : model.addHostedItemComment(item))
+        }
+        // Typing goes on through an outage; sending waits for the computer.
+        canSend={
+          model.taskUiReady && !model.mutatingStatus && model.itemCommentText.trim().length > 0
+        }
+        sendAccessibilityLabel={t('tasks.detailCommentRenderers.sendComment', 'Send comment')}
+      />
+    </View>
+  )
+}
+
 const stylesSheet = themedStyleSheet((colors) => ({
   group: { backgroundColor: colors.bgPanel, marginTop: spacing.lg },
-  body: { paddingHorizontal: spacing.lg, gap: spacing.sm }
+  body: { paddingHorizontal: spacing.lg, gap: spacing.sm },
+  unread: { alignItems: 'flex-start', gap: spacing.sm },
+  commentBox: { paddingHorizontal: spacing.lg, paddingTop: spacing.sm, gap: spacing.sm }
 }))

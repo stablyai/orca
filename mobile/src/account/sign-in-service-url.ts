@@ -1,4 +1,4 @@
-import { cleanCloudServiceOrigin } from '../../../src/shared/network/cloud-service-url'
+import { cleanCloudServiceOrigin } from '#shared/network/cloud-service-url'
 
 const developing = typeof __DEV__ !== 'undefined' && __DEV__
 

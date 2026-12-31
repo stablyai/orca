@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { Bot } from '../../shared/bot-types'
+import type { Bot } from '#shared/bot-types'
 import { setAgentSessionAttachmentStore } from '../native-chat/agent-session-attachments/agent-session-attachment-store-registry'
 import { handleLarkReadDownload } from './lark-action-read-download'
 
@@ -49,7 +49,13 @@ describe('lark read --download attachment-store and fail-closed invariants', () 
       { kind: 'message', appId: 'cli_1', chatId: 'oc_group_1', messageId: 'om_no_chat' },
       'oc_group_1',
       'img_1',
-      { bot: BOT, runtime: {}, wakingTarget: null }
+      {
+        bot: BOT,
+        runtime: { parts: { bots: {} } },
+        wakingTarget: null,
+        readIsFor: async () => ({ kind: 'owner' })
+      },
+      async () => null
     )
     expect(noChat).toMatchObject({ ok: false, refusal: 'not_found' })
     expect(downloadMessageResource).not.toHaveBeenCalled()
@@ -75,7 +81,13 @@ describe('lark read --download attachment-store and fail-closed invariants', () 
       { kind: 'message', appId: 'cli_1', chatId: 'oc_group_1', messageId: 'om_ok' },
       'oc_group_1',
       'file_1',
-      { bot: BOT, runtime: {}, wakingTarget: null }
+      {
+        bot: BOT,
+        runtime: { parts: { bots: {} } },
+        wakingTarget: null,
+        readIsFor: async () => ({ kind: 'owner' })
+      },
+      async () => null
     )
     expect(noStore).toMatchObject({ ok: false, refusal: 'unavailable' })
     expect(downloadMessageResource).not.toHaveBeenCalled()

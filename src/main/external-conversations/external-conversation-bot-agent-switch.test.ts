@@ -1,11 +1,11 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { AGENT_JOURNAL_THREAD_SCOPE } from '../../shared/agent-session/journal/agent-session-journal-types'
-import { AGENT_SESSION_HARNESS_SWITCHED_PRESENTATION } from '../../shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
-import type { Bot } from '../../shared/bot-types'
-import { makeTestBot } from '../../shared/bots/core/bot.test-fixture'
-import type { ExternalConversationLink } from '../../shared/connectors/external-conversation-link'
-import { LOCAL_EXECUTION_HOST_ID } from '../../shared/execution-host/execution-host'
-import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
+import { AGENT_JOURNAL_THREAD_SCOPE } from '#shared/agent-session/journal/agent-session-journal-types'
+import { AGENT_SESSION_HARNESS_SWITCHED_PRESENTATION } from '#shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
+import type { Bot } from '#shared/bot-types'
+import { makeTestBot } from '#shared/bots/core/bot.test-fixture'
+import type { ExternalConversationLink } from '#shared/connectors/external-conversation-link'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import { runtimeBotConversations } from '../bots/chats/bot-conversations'
 import {
   HOST_TEST_SESSION as SESSION,
@@ -27,6 +27,7 @@ import { DeliveryReceipts } from './external-conversation-delivery-receipts'
 import type { ExternalConversationHost } from './external-conversation-host'
 import type { ExternalConversationLinkStore } from './external-conversation-link-index'
 import { ExternalConversationSeam } from './external-conversation-seam'
+import { quietSeamDeps } from './external-conversation-seam-deps.test-fixture'
 import type { ConversationKey } from './external-conversation-types'
 
 const FOLDER_ID = 'bot-home-alpha'
@@ -161,15 +162,14 @@ async function createHarness(
   let chat: ConversationChat | null = null
   const makeSeam = () => {
     const onLinked = vi.fn()
-    const instance = new ExternalConversationSeam({
-      store,
-      receipts: new DeliveryReceipts(() => db),
-      onWorkspaceRemoved: () => () => {},
-      readHookRow: () => null,
-      onAgentPaneChange: () => () => {},
-      onLinked,
-      chatHost: () => chat
-    })
+    const instance = new ExternalConversationSeam(
+      quietSeamDeps({
+        store,
+        receipts: new DeliveryReceipts(() => db),
+        onLinked,
+        chatHost: () => chat
+      })
+    )
     return { seam: instance, onLinked }
   }
   let active = makeSeam()
@@ -203,15 +203,21 @@ async function createHarness(
   // Drive the real runtimeBotConversations wiring (including botEffectiveLaunchOptions).
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: runtimeBotConversations reads only bots, botWork, requireStore, and home session lookup for bot-chat.
   const runtimeStub = {
-    bots: {
-      enabled: () => true,
-      list: () => [bot],
-      setHome: async () => bot
-    },
-    botWork: { pullRequests: async () => [] },
-    requireStore: () => ({ getSettings: () => ({}) }),
-    ensureStructuredAgentSessionHost: async () => {},
-    getOrchestrationDb: () => db
+    parts: {
+      bots: {
+        botWork: { pullRequests: async () => [] },
+        records: {
+          enabled: () => true,
+          list: () => [bot],
+          setHome: async () => bot
+        }
+      },
+      host: {
+        requireStore: () => ({ getSettings: () => ({}) })
+      },
+      orchestration: { getOrchestrationDb: () => db },
+      chatHost: { ensureStructuredAgentSessionHost: async () => {} }
+    }
   } as unknown as OrcaRuntimeService
   const bots = runtimeBotConversations(runtimeStub)
   const host: ExternalConversationHost = {

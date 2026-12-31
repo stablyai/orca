@@ -1,3 +1,5 @@
+import { TERMINAL_HISTORY_NOT_WRITTEN } from '#shared/workspace/lifecycle/workspace-sleep'
+
 const sleeping = new Map<string, Promise<void>>()
 
 export function trackAgentPaneSleep(paneKey: string, run: () => Promise<void>): Promise<void> {
@@ -14,7 +16,10 @@ export function trackAgentPaneSleep(paneKey: string, run: () => Promise<void>): 
   }
   pending.then(
     () => settle(false),
-    (err: unknown) => settle(String(err).includes('orchestration_busy'))
+    (err: unknown) => {
+      const reason = String(err)
+      settle(reason.includes('orchestration_busy') || reason.includes(TERMINAL_HISTORY_NOT_WRITTEN))
+    }
   )
   return pending
 }

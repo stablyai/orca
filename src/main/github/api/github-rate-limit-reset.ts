@@ -1,4 +1,4 @@
-import { parseRetryAfterHeaderMs } from '../../../shared/network/retry-after-header'
+import { parseRetryAfterHeaderMs } from '#shared/network/retry-after-header'
 
 const RETRY_AFTER_MAX_MS = 60 * 60_000
 

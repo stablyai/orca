@@ -3,6 +3,7 @@ import { getDiffSectionLineStats } from './diff-line-stats'
 import {
   getDiffSectionBodyHeight,
   getLargeDiffFallbackBodyHeight,
+  hasPdfDiffPreview,
   isIntrinsicHeightImageDiff,
   usesLargeDiffFallbackHeight
 } from './diff-section-layout'
@@ -23,7 +24,7 @@ export function useDiffSectionLayoutMetrics({
   const renderLimit = section.largeDiffRenderLimit
   const isLargeDiffLimited = usesLargeDiffFallbackHeight(section)
   const { added, area, error, loading, modifiedContent, originalContent, removed, status } = section
-  // The estimate is O(lines), so depend on its inputs, not the often-replaced section object.
+  // Counting reads every line, so depend on its inputs, not the often-replaced section object.
   const lineStats = useMemo(
     () =>
       getDiffSectionLineStats(
@@ -52,6 +53,7 @@ export function useDiffSectionLayoutMetrics({
         modifiedContent,
         changedLineCount: lineStats ? lineStats.added + lineStats.removed : undefined,
         useIntrinsicImageHeight,
+        hasPdfPreview: hasPdfDiffPreview(section.diffResult),
         lineCounts: renderLimit?.lineCounts ?? undefined
       })
 

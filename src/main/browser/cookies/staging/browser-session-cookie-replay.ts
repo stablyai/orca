@@ -1,7 +1,7 @@
 import { copyFileSync, existsSync, mkdirSync, statSync, unlinkSync } from 'node:fs'
 import { join } from 'node:path'
 import type { PendingBrowserCookieImport } from '../../sessions/profiles/browser-session-meta-store'
-import { renameFileWithWindowsRetry } from '../../../../shared/file-write/windows-retry-file-operations'
+import { renameFileWithWindowsRetry } from '#shared/file-write/windows-retry-file-operations'
 import {
   applyScopedStagedCookieImport,
   isScopedStagedCookieImport,

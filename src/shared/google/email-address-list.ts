@@ -154,10 +154,22 @@ export function mailboxAddress(entry: string): string | null {
   }
   // A group name splitAddresses kept (`"a@b": x@y;`) prefixes it; an obsolete route (`<@relay:a@x.com>`) its hops.
   const raw = lastAngle ?? outside.replace(/;\s*$/, '')
-  const address = raw
-    .slice(raw.lastIndexOf(':') + 1)
-    .trim()
-    .toLowerCase()
+  let addressStart = 0
+  let firstAt = raw.length
+  if (raw.includes(':')) {
+    scan(raw, (index) => {
+      if (raw[index] === ':') {
+        addressStart = index + 1
+      } else if (raw[index] === '@') {
+        firstAt = Math.min(firstAt, index)
+      }
+    })
+  }
+  // `a@x.com Team: b@x.com;` is malformed; reading past its colon would drop a@x.com.
+  if (lastAngle === null && firstAt < addressStart) {
+    return null
+  }
+  const address = raw.slice(addressStart).trim().toLowerCase()
   return /^[^\s@]+@[^\s@"]+$/.test(address) ? address : null
 }
 

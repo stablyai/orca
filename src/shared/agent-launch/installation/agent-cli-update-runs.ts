@@ -5,6 +5,7 @@ import {
   type AgentCliChannelLag,
   type AgentCliUpdate,
   type AgentCliUpdateAgent,
+  type AgentCliUpdateCheckResult,
   type AgentCliUpdateRunResult
 } from './agent-cli-update'
 import { errorMessage } from '../../errors/error-message'
@@ -40,6 +41,23 @@ export type AgentCliUpdateHost = {
   runs: Partial<Record<AgentCliUpdateAgent, AgentCliUpdateRun>>
   /** Agents updated during this app session; cleared if a later check sees them behind again. */
   updated?: Partial<Record<AgentCliUpdateAgent, true>>
+  /** Versions last read of agents with no update on offer. */
+  installed?: AgentCliUpdateCheckResult['installed']
+}
+
+/** `installed` after an answer about the `asked` agents; the same object when nothing changed. */
+export function agentCliInstalledAfter(
+  installed: AgentCliUpdateHost['installed'],
+  answer: AgentCliUpdateHost['installed'],
+  asked: Iterable<AgentCliUpdateAgent>
+): AgentCliUpdateHost['installed'] {
+  const next = { ...installed }
+  let changed = false
+  for (const agent of asked) {
+    changed ||= next[agent] !== answer?.[agent]
+    next[agent] = answer?.[agent]
+  }
+  return changed ? next : installed
 }
 
 export type AgentCliUpdateHostRow = {
@@ -65,6 +83,7 @@ export function sameAgentCliUpdates(
         other.command === update.command &&
         other.message === update.message &&
         other.runnable === update.runnable &&
+        other.automaticOnceChosen === update.automaticOnceChosen &&
         JSON.stringify(other.models ?? []) === JSON.stringify(update.models ?? [])
       )
     }) &&
@@ -75,16 +94,19 @@ export function sameAgentCliUpdates(
 /** The failed row a run's answer leaves, or null when the update landed. */
 export function agentCliUpdateRunAfter(
   result: AgentCliUpdateRunResult,
-  finishedAt: number
+  finishedAt: number,
+  /** The release on offer when it started, for a host or a dropped call that names none. */
+  offered?: string
 ): AgentCliUpdateRun | null {
   if (result.ok) {
     return null
   }
+  const latestVersion = result.latestVersion ?? offered
   return {
     phase: 'failed',
     output: result.output,
     ...(result.command ? { command: result.command } : {}),
-    ...(result.latestVersion ? { latestVersion: result.latestVersion } : {}),
+    ...(latestVersion ? { latestVersion } : {}),
     finishedAt
   }
 }

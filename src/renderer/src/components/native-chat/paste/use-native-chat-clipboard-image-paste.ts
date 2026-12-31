@@ -4,7 +4,7 @@ import { releaseBrowserAttachmentFiles } from '@/lib/files/drop/browser-attachme
 import {
   chipScopes,
   pendingClipboardImages
-} from '../attachments/chips/native-chat-pending-attachment-scopes'
+} from '@/store/native-chat/attachments/native-chat-pending-attachment-scopes'
 import {
   capturePaneAttachmentDestination,
   resolveNativeChatRuntimeSessionAttachmentOwner,
@@ -187,12 +187,10 @@ export function useNativeChatClipboardImagePaste({
               ? composer.resolvePendingImageAttachment
               : resolvePendingImageAttachment
             if (
-              settle(
-                pendingId,
-                saved.tempPath,
-                null,
-                editInPlace ? undefined : { insertReferences: null }
-              )
+              settle(pendingId, saved.tempPath, null, {
+                staged: staged || stageLocally,
+                ...(editInPlace ? {} : { insertReferences: null })
+              })
             ) {
               pendingClipboardImages.delete(pendingId)
               if (staged || stageLocally) {
