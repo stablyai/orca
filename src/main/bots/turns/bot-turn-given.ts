@@ -222,9 +222,14 @@ export function openedBotPrompt(
     prior?.context === context &&
     (opened.source === 'opening' ||
       (prior.files.soul === files.soul && prior.files.memory === files.memory))
+  // Claude brings back this launch's files; what turns told the chat before them is unknown.
+  const returned =
+    opened.source === 'opening-or-launch'
+      ? { context, files: { ...files, memoryUpdated: true as const, soulUpdated: true as const } }
+      : null
   return {
     pendingPrompt: null,
-    prompt: matches ? prior : null,
+    prompt: matches ? prior : returned,
     recovery: matches ? entry.recovery : null
   }
 }
