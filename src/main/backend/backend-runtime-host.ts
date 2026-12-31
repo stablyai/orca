@@ -46,8 +46,7 @@ import { registerBackendIpcRows } from './backend-ipc-rows'
 import { sendBackendHostPush } from './backend-window-broadcast'
 import { installBackendJiraBridge } from './backend-jira-bridge'
 import { createBackendTerminalIpcHost } from './backend-terminal-ipc-host'
-import type { BrowserTabLiveRowFields } from '../browser/guest-lifecycle/manager/browser-tab-live-row-fields'
-import { attachBackendBrowserRows } from './backend-browser-rows'
+import { attachBackendBrowserRows, type BrowserPageRow } from './backend-browser-rows'
 import type { RuntimeBrowserCommandHost } from '../runtime/browser/commands/browser-command-contracts'
 import { createBackendRuntimeControl } from './backend-runtime-control'
 import { setBrowserHostClientProfileResolver } from '../runtime/browser-host/profiles/browser-host-client-profile-metadata'
@@ -103,8 +102,6 @@ export async function startDesktopBackendRuntimeHost(args: {
   if (config.orcaRootTrace) {
     adoptOrcaRootTraceAtEntry(config.orcaRootTrace)
   }
-  // Main skips its foundation when the backend owns the core: its WSL steps run at the store load.
-  setDesktopCoreWslStartup(createBackendWslStartup(config.paths.userData, progress))
   // Retain profile-state runtime admission until after Store writers stop (cleanups run in reverse).
   const profileAdmission = acquireProfileStateRuntimeAdmission(config.paths.userData)
   registerCleanup(() => profileAdmission.release())
@@ -131,6 +128,15 @@ export async function startDesktopBackendRuntimeHost(args: {
   ): Promise<void> => {
     await callHost(params, undefined, dispatch).catch(() => {})
   }
+  // Main skips its foundation when the backend owns the core: its WSL steps run at the store load.
+  setDesktopCoreWslStartup(
+    createBackendWslStartup(
+      config,
+      progress,
+      callHost,
+      (reason) => void notifyHost({ op: 'restartToFinishMove', reason })
+    )
+  )
   const hostSend = (
     senderId: number | null,
     channel: BackendCoreIpcHostSendChannel,
@@ -167,7 +173,7 @@ export async function startDesktopBackendRuntimeHost(args: {
     setTerminalViewAttributes(config.terminalViewAttributes)
   }
   const terminalIpcHost = createBackendTerminalIpcHost(
-    createBackendNoticeSurface(notifyHost, (signal) =>
+    createBackendNoticeSurface(callHost, (signal) =>
       control.call(
         BACKEND_RUNTIME_CORE_IPC_HOST_METHOD,
         { op: 'desktopAway' },
@@ -198,7 +204,7 @@ export async function startDesktopBackendRuntimeHost(args: {
   })
   const mobile = installBackendMobileHost({ callHost, notifyHost, hostSend, registerCleanup })
   const backendBrowser = prepareDesktopBackendBrowserHost(registerCleanup)
-  const liveBrowserPages = new Map<string, BrowserTabLiveRowFields>()
+  const liveBrowserPages = new Map<string, BrowserPageRow>()
   let browserHost: RuntimeBrowserCommandHost | undefined
   setRuntimeBrowserCommandsFactory(
     (host) => {
