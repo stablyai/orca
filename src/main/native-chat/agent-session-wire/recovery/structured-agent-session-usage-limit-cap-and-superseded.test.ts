@@ -1,3 +1,4 @@
+import * as telemetry from '../../../telemetry/client'
 import { switchTargetHold } from '../../../runtime/agent-session/installation/switch-target-hold'
 import { agentSessionRecordFixture } from '../../testing/agent-session-record-test-fixture'
 import { StructuredAgentSessionUsageLimitContinue } from './structured-agent-session-usage-limit-continue'
@@ -278,6 +279,7 @@ it('does not auto-send for a limit copied from another computer', () => {
 })
 
 it('continues only current Antigravity stops once on newer room for the same saved account and group', async () => {
+  const track = vi.spyOn(telemetry, 'track').mockReturnValue(true)
   const ended = RESET_AT - 120_000
   const resetsAt = ended + 4 * 86_400_000
   const home = { variable: 'GEMINI_HOME', path: '/homes/a' }
@@ -413,18 +415,30 @@ it('continues only current Antigravity stops once on newer room for the same sav
     await pass()
     expect(sent).toEqual([])
     controller.dispose()
-    deps.sessions = new Map()
+    const loaded = new Map<string, AgentSessionRecord>()
+    deps.sessions = loaded
     controller = new StructuredAgentSessionUsageLimitContinue(deps)
     read('a', now)
     await pass()
     await pass()
     expect(sent.sort()).toEqual(['chat', 'second'])
+    cuts.set('chat', { turnItemId: 'again', turnEndedAt: now, resetsAt, chain: 1, fence: 1 })
     stop('third-party', 'claude-sonnet-4')
     stop('unknown', 'other')
-    deps.sessions = records
+    records.forEach((record, id) => loaded.set(id, record))
     await pass()
     expect(sent).toHaveLength(2)
+    expect(
+      track.mock.calls
+        .filter(([event]) => event === 'native_chat_early_continue')
+        .map(([, props]) => props)
+    ).toEqual([
+      { provider: 'antigravity', named: false, result: 'sent' },
+      { provider: 'antigravity', named: false, result: 'sent' },
+      { provider: 'antigravity', named: false, result: 'refused' }
+    ])
   } finally {
+    track.mockRestore()
     controller.dispose()
   }
 })

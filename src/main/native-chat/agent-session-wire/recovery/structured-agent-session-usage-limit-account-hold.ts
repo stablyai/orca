@@ -262,18 +262,24 @@ export class UsageLimitAccountHolds {
   askForRelaunchRoom = (id: string, cut: NativeChatUsageLimitCut & SwitchReset, now = Date.now()) =>
     accountSwitchRoom(id, cut, this.providers, this.scopes, this.relaunched, now, this.demands)
   verdict(id: string, limited: UsageLimitHoldCut, now: number): UsageLimitAccountVerdict {
-    const { cut, movedCut, blocked, outOfQuota } = accountMoveSchedule(
-      this.movedSince.get(id),
-      limited,
-      now
-    )
+    const move = this.movedSince.get(id)
+    const { cut, movedCut, blocked, outOfQuota } = accountMoveSchedule(move, limited, now)
     let [scope, hold] = [this.scopes.get(id), this.holds.get(id)]
     const provider = this.providers.get(id)
     const after = provider && this.auto?.automaticSwitchAdapters?.get(provider)?.after()
     const relaunchedCut = this.relaunched.at(id, switchFreeIdentity(limited)) !== undefined
     const awaitingRoom = limited.resetFromSwitch === true && relaunchedCut
     if (!hold && !scope) {
-      return untrackedAccountVerdict(cut.resetsAt, blocked === null, awaitingRoom, outOfQuota)
+      const verdict = untrackedAccountVerdict(
+        cut.resetsAt,
+        blocked === null,
+        awaitingRoom,
+        outOfQuota
+      )
+      if (provider === 'antigravity' && movedCut && move?.renewed && now < limited.resetsAt) {
+        verdict.early = 'unnamed'
+      }
+      return verdict
     }
     if (
       hold?.cut !== identity(cut) ||
