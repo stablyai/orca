@@ -199,3 +199,34 @@ it('targets the selected account only for a moved cut with a current witness', a
     ['timer', undefined]
   ])
 })
+
+it('knows a picked saved account is full from another chat it refused', async () => {
+  const holds = new UsageLimitAccountHolds()
+  const home = { variable: 'GEMINI_HOME' as const, path: '/homes/shared' }
+  const attribute = async (id: string, account: string, resetsAt: number) => {
+    const record = agentSessionRecordFixture({
+      sessionId: id,
+      provider: 'antigravity',
+      accountHome: home,
+      launchedAccount: { fence: 3, accountId: account, route: 'managed', accountHome: home }
+    })
+    const cut = { ...CUT, chain: 0, resetsAt }
+    const host = {
+      store: { getRecord: () => record },
+      launchAccountHome: async () => home,
+      usageLimitAutoContinue: {
+        isEnabled: () => true,
+        isWorkspaceAsleep: () => false,
+        subscribe: () => () => {},
+        launchAccountId: () => 'b',
+        pickedAccount: () => ({ room: false })
+      }
+    }
+    await holds.attribute(id, host, cut, SWITCHED)
+    return holds.movedWithoutRoom(id, cut, SWITCHED)
+  }
+  await attribute('refused-on-b', 'b', SWITCHED + 5 * 3_600_000)
+  expect(await attribute('waiting-on-a', 'a', SWITCHED + 2 * 3_600_000)).toMatchObject({
+    spent: true
+  })
+})

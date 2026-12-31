@@ -247,7 +247,7 @@ export function NativeChatUsageLimitCard({
     if (pending !== null) {
       restoreUsageLimitFocus(pending === 'slot' ? slotRef.current : null, moreRef.current)
     }
-  }, [slotKey, detailsShown])
+  }, [slotKey, detailsShown, pick?.spent])
 
   const shownClockAuto =
     phase === 'waiting' ? clockAuto : phase === 'unknown' && scheduled ? scheduled : null
@@ -406,7 +406,11 @@ export function NativeChatUsageLimitCard({
             ) : (
               <>
                 {/* A full account may still be swapped for a third one from here. */}
-                {pick?.spent ? actions?.account : null}
+                {pick?.spent && actions?.account ? (
+                  <UsageLimitFocusSlot pendingFocus={pendingFocus}>
+                    {actions.account}
+                  </UsageLimitFocusSlot>
+                ) : null}
                 <NativeChatInterruptedContinueButton
                   onContinue={view.continueUsageLimit}
                   disabled={!actionable || view.usageLimitContinueDisabled}
