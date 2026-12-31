@@ -1266,8 +1266,6 @@ jobs:
 
   package_windows_tests:
     name: package tests (windows)
-    needs: [code_paths]
-    if: needs.code_paths.outputs.package_windows_tests == 'true'
     runs-on: windows-2022
     timeout-minutes: 30
 
