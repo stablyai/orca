@@ -13,8 +13,8 @@ import type { RecoveryEntry } from './agent-session-recovery-capsule-entries'
 
 const LEDGER_FILE = 'agent-session-recovery-automatic.json'
 const MAX_LEDGER_BYTES = 1024 * 1024
-export const AUTOMATIC_CONTINUATION_LIMIT = 3
-export const AUTOMATIC_CONTINUATION_WINDOW_MS = 5 * 60_000
+const AUTOMATIC_CONTINUATION_LIMIT = 3
+const AUTOMATIC_CONTINUATION_WINDOW_MS = 5 * 60_000
 /** Long enough to remember a cut across a crash loop; a day-old cut is no longer automatic anyway. */
 const TAKEN_RETENTION_MS = 24 * 60 * 60_000
 const DISMISSED_LIMIT = 500
@@ -29,7 +29,7 @@ const ledgerSchema = lazyZodSchema(() =>
   })
 )
 
-export type AutomaticRestartLedger = z.infer<typeof ledgerSchema>
+type AutomaticRestartLedger = z.infer<typeof ledgerSchema>
 
 const EMPTY: AutomaticRestartLedger = { taken: {}, passed: [], dismissed: [] }
 

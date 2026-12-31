@@ -26,7 +26,7 @@ import {
 import type { ResolvedWorktree } from '../catalog/runtime-worktree-path-identity'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 
-export type RuntimeWorkspacePortHost = {
+type RuntimeWorkspacePortHost = {
   requireStore(): RuntimeStore
   listResolvedWorktrees(): Promise<ResolvedWorktree[]>
   resolveRuntimeFileTarget(selector: string): Promise<{ executionHostId: ExecutionHostId }>

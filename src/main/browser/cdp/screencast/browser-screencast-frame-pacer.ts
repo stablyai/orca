@@ -25,7 +25,7 @@ type BrowserScreencastFramePacerDeps = {
   readZoomFactor: () => number
 }
 
-export type BrowserScreencastFramePacer = {
+type BrowserScreencastFramePacer = {
   queueFrame: (frame: PendingScreencastFrame, intervalMs?: number) => void
   /** Fast pre-decode duplicate check on raw CDP base64 + un-enriched metadata. */
   isDuplicateRawLiveFrame: (

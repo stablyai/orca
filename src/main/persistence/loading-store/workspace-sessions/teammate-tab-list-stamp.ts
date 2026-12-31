@@ -36,7 +36,7 @@ function listedWorkspaces(session: WorkspaceSessionState): Set<string> {
 
 /** Stamps when each teammate's tab list last gained or lost a tab, so the owner's People panel can
  *  show it. Only their partition carries it; a write that leaves a list alone keeps its time. */
-export function withTeammateTabListStamps(
+function withTeammateTabListStamps(
   prior: WorkspaceSessionState | undefined,
   next: WorkspaceSessionState,
   now = Date.now()

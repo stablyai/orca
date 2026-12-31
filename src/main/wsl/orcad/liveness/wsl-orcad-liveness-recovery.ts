@@ -140,7 +140,7 @@ export async function recoverWslOrcad(
 }
 
 /** null lets a background recovery go ahead: the distro is confirmed running. */
-export function backgroundRecoveryGate(
+function backgroundRecoveryGate(
   running: WslRunningDistrosRead,
   distro: string
 ): WslLivenessVerdict | null {

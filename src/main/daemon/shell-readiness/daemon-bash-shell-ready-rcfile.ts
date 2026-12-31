@@ -1,9 +1,9 @@
 import { BASH_CWD_REPORT_BLOCK } from '../../pty/shell-startup/shell-cwd-report'
 import { getPosixOmpShellWrapper } from '../../pty/shell-startup/omp-shell-wrapper'
-import { ORCA_CLI_POSIX_PATH_RESTORE } from '../../../shared/shell/launch/orca-cli-shell-path'
-import { MANAGED_DATA_ACCOUNT_POSIX_RESTORE } from '../../../shared/shell/launch/agents/managed-data-account-shell'
-import { getPosixCodexShellLaunchPreflight } from '../../../shared/shell/launch/agents/codex-shell-function'
-import { getPosixClaudeShellFunction } from '../../../shared/shell/launch/agents/claude-shell-function'
+import { ORCA_CLI_POSIX_PATH_RESTORE } from '#shared/shell/launch/orca-cli-shell-path'
+import { MANAGED_DATA_ACCOUNT_POSIX_RESTORE } from '#shared/shell/launch/agents/managed-data-account-shell'
+import { getPosixCodexShellLaunchPreflight } from '#shared/shell/launch/agents/codex-shell-function'
+import { getPosixClaudeShellFunction } from '#shared/shell/launch/agents/claude-shell-function'
 import { BASH_PROMPT_COMMAND_COMPOSITION_BLOCK } from '../../pty/shell-startup/bash-prompt-command-composition'
 import {
   BASH_STARTUP_EXEC_GUARD_DISARM_BLOCK,

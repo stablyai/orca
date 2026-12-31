@@ -3,9 +3,9 @@
 import type {
   AgentMessageSender,
   OrchestrationMailMessage
-} from '../../../../../shared/agent-session/journal/agent-session-message-source'
-import { BOT_ITEM_MAIL_SENDER } from '../../../../../shared/bots/items/bot-item-mail-sender'
-import { parseBotItemMailOwnerSourced } from '../../../../../shared/bots/items/bot-item-owner'
+} from '#shared/agent-session/journal/agent-session-message-source'
+import { BOT_ITEM_MAIL_SENDER } from '#shared/bots/items/bot-item-mail-sender'
+import { parseBotItemMailOwnerSourced } from '#shared/bots/items/bot-item-owner'
 import type { MessageRow, QuestionRow, RunRow } from '../../db/orchestration-records'
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import { agentMessageSender, type SenderSnapshotResolver } from '../senders/agent-message-sender'

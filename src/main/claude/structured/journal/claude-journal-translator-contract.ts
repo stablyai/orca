@@ -38,6 +38,8 @@ export type ClaudeJournalTranslatorDeps = {
   fallbackIdPrefix?: string
   onBackgroundTaskJournalFailure?: (error: Error) => void
   account?: () => AgentSessionAccountKind | undefined
+  /** Where the launched Claude keeps its commands' output, when this host can read it. */
+  commandOutputPlace?: () => { root: string; cwd: string } | null
   model?: () => string | undefined
   /** True when Claude routes via a custom endpoint, 3P provider, or external credential. */
   externalAuth?: () => boolean
@@ -119,6 +121,8 @@ export type ClaudeJournalTranslator = {
     turn: ClaudeCurrentTurn | null
     tools: readonly ClaudeToolUse[]
     backgroundTasks: readonly ClaudeBackgroundTaskRow[]
+    /** Every task still open or just ended, when the last app said so: another saved command is over. */
+    openTaskIds?: ReadonlySet<string>
     /** Each saved subagent's launching call, by its task id. */
     subagentLaunches: ReadonlyMap<string, string>
   }) => void

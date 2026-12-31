@@ -1,16 +1,16 @@
 import { readSavedMove, movedRecord, type ChatMoveCommand } from './agent-session-move'
 import { recordHomeTitles, type TeammateHomeBots } from './agent-session-record-home-names'
-import type * as usageLimitContinue from '../../../../shared/agent-session/lifecycle/stopping/agent-session-usage-limit-continue'
+import type * as usageLimitContinue from '#shared/agent-session/lifecycle/stopping/agent-session-usage-limit-continue'
 import { AgentSessionClearIndex } from './agent-session-record-lineage'
 import { backfillAgentSessionPermissionModes } from '../ownership/agent-session-permission-backfill'
 import { createAgentSessionConversationReceipts } from './agent-session-conversation-receipts'
 import type {
   AgentSessionExecutionLocation,
   AgentSessionRecord
-} from '../../../../shared/agent-session/lifecycle/agent-session-record'
+} from '#shared/agent-session/lifecycle/agent-session-record'
 import { readAgentSessionWorkspaceAttention } from './agent-session-workspace-attention'
 import type { AgentSessionConversationKeys } from './agent-session-conversation-key-index'
-import type { AgentSessionOptionsReplacement } from '../../../../shared/agent-session/options/protocol/agent-session-options-replacement'
+import type { AgentSessionOptionsReplacement } from '#shared/agent-session/options/protocol/agent-session-options-replacement'
 import type { AtRestAgentSessionOptionsReplacement } from './agent-session-record-options'
 import type { AgentSessionRecordCommand } from './agent-session-record-command'
 import type { DeletedChat, DeletedChats } from '../../../native-chat/chat-deletion/deleted-chats'
@@ -79,6 +79,8 @@ export class AgentSessionRecordStore {
       transactions,
       loadedLocalFolderWorkspaceIds
     )
+    journalDatabase.conversions.lockedForMove = (id) =>
+      !!this.state.unreadableRecords.get(id)?.conversation?.chatMove
     this.chatReads = new AgentSessionJournalChatReads(journalDatabase)
     this.forgets = new AgentSessionRecordForgets(
       transactions,
@@ -151,6 +153,14 @@ export class AgentSessionRecordStore {
   )
   moveChat = (move: ChatMoveCommand) => this.transactions.command({ kind: 'chat-move', move })
   chatMove = (id: string) => readSavedMove(id, this.state.unreadableRecords.get(id)?.raw)?.move
+  /** The copies here that still point at a chat which has moved on. */
+  copiesOfMovedChat = (installationId: string, sessionId: string) =>
+    [...this.state.unreadableRecords.keys()]
+      .flatMap((id) => this.chatMove(id) ?? [])
+      .filter(
+        ({ targetInstallationId: to, targetSessionId, state }) =>
+          state === 'moved' && to === installationId && targetSessionId === sessionId
+      )
   workspaceChatStatus = (id: string, operation: 'sleep' | 'retain') =>
     workspaceChatStatus(this.state, id, operation)
   private movedChats = () =>

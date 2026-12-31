@@ -1,6 +1,6 @@
 import { defineFixture } from '../../../../component-fixtures/component-fixture'
-import type { Project, ProjectHostSetup } from '../../../../../../shared/project/project-types'
-import type { Repo } from '../../../../../../shared/repository/repo-types'
+import type { Project, ProjectHostSetup } from '#shared/project/project-types'
+import type { Repo } from '#shared/repository/repo-types'
 import { SettingsHeader } from '../../navigation/SettingsHeader'
 import { SettingsSection } from '../../section-layout/SettingsSection'
 import type { SettingsProjectTreeNode } from '../../navigation/settings-project-tree'

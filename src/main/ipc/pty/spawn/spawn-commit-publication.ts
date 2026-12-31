@@ -1,12 +1,12 @@
 import {
   isResumableTuiAgent,
   normalizeAgentProviderSession
-} from '../../../../shared/agent-session/lifecycle/agent-session-resume'
+} from '#shared/agent-session/lifecycle/agent-session-resume'
 import { agentHookServer } from '../../../agent-hooks/server/agent-hook-server'
 import { clearMigrationUnsupportedPtysForPaneKey } from '../../../agent-hooks/observations/migration-unsupported-pty-state'
 import { registerPty } from '../../../memory/pty-registry'
-import { spawnWorktreeTarget } from '../../../../shared/worktree/host-qualified-identity'
-import { workspaceIdentityOf } from '../../../../shared/window-ownership/window-claims'
+import { spawnWorktreeTarget } from '#shared/worktree/host-qualified-identity'
+import { workspaceIdentityOf } from '#shared/window-ownership/window-claims'
 import type { PtySpawnResult } from '../../../providers/pty/spawn-result'
 import { publishSpawnAccount } from './spawn-account'
 import {
@@ -18,8 +18,8 @@ import {
 } from '../../../pty/host-env/codex-home'
 import { closeStartupQueryAuthorityForPty } from '../../../providers/pty/registry'
 import { recordTerminalMcpPaneForSpawn } from '../../../mcp-servers/terminal/terminal-mcp-panes'
-import { commitAttachedPtySize } from '../delivery/attached-pty-size'
-import { ptySizes } from '../delivery/visibility-state'
+import { commitAttachedPtySize } from '../../../pty/delivery/attached-pty-size'
+import { ptySizes } from '../../../pty/delivery/visibility-state'
 import { startGridToRecord } from '../../../runtime/terminal/layout/pane-grid-recording'
 import { rememberPaneKeyForPty } from '../../../pty/pane/key-state'
 import {
@@ -28,7 +28,7 @@ import {
   rendererSerializerReadiness
 } from '../pane/serializer-state'
 import { seedTerminalRestoreRecordsFromSpawnResult } from '../pane/agent-session-owners'
-import { seedResumeLaunchIdentityFromSpawn } from '../pane/resume-launch-identity'
+import { seedResumeLaunchIdentityFromSpawn } from '../../../pty/pane/resume-launch-identity'
 import { track } from '../../../telemetry/client'
 import { recordAgentStartTelemetry } from '../pane/spawn-telemetry'
 import type { PtySpawnOutcome } from './spawn-outcome'
@@ -64,7 +64,7 @@ export function publishCommittedPtySpawn(input: PtySpawnCommitInput): PtySpawnOu
     input.registration.rendererLaunchAuthority?.launchToken ??
       result.launchNote?.launchToken ??
       input.codexLaunchEnv?.ORCA_AGENT_LAUNCH_TOKEN,
-    settings?.automaticAccountSwitching
+    settings
   )
   recordTerminalMcpPaneForSpawn({
     ptyId: result.id,

@@ -13,7 +13,7 @@ import { readEnvironmentVariable } from '#shared/shell/launch/environment-overla
 const GLOBAL_INSTRUCTIONS_FILE = 'AGENTS.md'
 
 /** The first release line that drops config `instructions` and reads its config folder's AGENTS.md. */
-export const OPENCODE_CONFIG_DIR_INSTRUCTIONS_FIRST_VERSION = '2.0.0'
+const OPENCODE_CONFIG_DIR_INSTRUCTIONS_FIRST_VERSION = '2.0.0'
 
 export function openCodeTakesConfigDirInstructions(version: string | null): boolean {
   return (

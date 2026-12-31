@@ -1,5 +1,5 @@
 import { BRIDGE_PROTOCOL_VERSION } from '../bridge/protocol/bridge-frame-fields'
-import type { ConnectorLinkSource } from '../../../../src/shared/connectors/connector-return-link-url'
+import type { ConnectorLinkSource } from '#shared/connectors/connector-return-link-url'
 import type { BridgeHostMessage } from '../bridge/protocol/bridge-envelope'
 import { BRIDGE_BACK_FRAME } from '../bridge/page-lifecycle/bridge-page-back'
 

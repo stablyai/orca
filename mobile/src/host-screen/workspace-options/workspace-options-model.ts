@@ -3,11 +3,11 @@ import {
   LOCAL_EXECUTION_HOST_ID,
   parseExecutionHostId,
   type ExecutionHostId
-} from '../../../../src/shared/execution-host/execution-host'
-import { BOTS_GROUP_KEY } from '../../../../src/shared/sidebar-list/sections/group-keys'
-import * as hostVisibility from '../../../../src/shared/workspace-view/workspace-host-visibility'
-import type { WorkspaceViewChoice } from '../../../../src/shared/workspace-view/workspace-view-options'
-import type { ProjectOrderBy } from '../../../../src/shared/ui-chrome/ui-chrome-types'
+} from '#shared/execution-host/execution-host'
+import { BOTS_GROUP_KEY } from '#shared/sidebar-list/sections/group-keys'
+import * as hostVisibility from '#shared/workspace-view/workspace-host-visibility'
+import type { WorkspaceViewChoice } from '#shared/workspace-view/workspace-view-options'
+import type { ProjectOrderBy } from '#shared/ui-chrome/ui-chrome-types'
 import type { Translate } from '../../i18n/mobile-i18n'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import type { WorkspaceSectionRepo } from '../../worktree/repositories/workspace-filter-repos'
@@ -21,10 +21,10 @@ import type { HostScreenController } from '../use-host-screen-controller'
 import type { HostViewSettings } from '../view-settings/use-host-view-settings'
 import { groupByChoices } from './workspace-option-controls-copy'
 
-export type WorkspaceOptionHost = { id: string; label: string }
+type WorkspaceOptionHost = { id: string; label: string }
 
 /** What the Computers page lists and writes; a desktop's hosts, or Home's paired computers. */
-export type WorkspaceOptionHostFilter = {
+type WorkspaceOptionHostFilter = {
   hosts: readonly WorkspaceOptionHost[]
   /** Null shows every host. */
   visible: readonly string[] | null
@@ -47,7 +47,7 @@ export type WorkspaceOptionsModel = {
     | 'toggleCardProperty'
     | 'handleSortChange'
     | 'setFilter'
-    | 'toggleRepoFilter'
+    | 'toggleProjectFilter'
   >
   groupBy: {
     selected: string

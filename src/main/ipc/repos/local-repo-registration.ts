@@ -1,14 +1,11 @@
 import type { Store } from '../../persistence/loading-store/store'
-import type { Repo } from '../../../shared/repository/repo-types'
-import { normalizeRuntimePathForComparison } from '../../../shared/file-access/cross-platform-path'
+import type { Repo } from '#shared/repository/repo-types'
+import { normalizeRuntimePathForComparison } from '#shared/file-access/cross-platform-path'
 import { awaitWindowsHostGitEnvironmentReady } from '../../git/command-runner/host-routing/windows-host-git-environment'
 import { inspectGitRepoForRegistrationAsync } from '../../git/repositories/discovery/repo-detection'
 import { gitRepoAccessDenied } from '../../git/repositories/discovery/git-repo-access-denied'
 import { getRepoName } from '../../git/repositories/repository-name'
-import {
-  isRepoOnCatalogHost,
-  LOCAL_EXECUTION_HOST_ID
-} from '../../../shared/execution-host/execution-host'
+import { isRepoOnCatalogHost, LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import { findProjectAtSameRealPath } from '../../workspaces/catalog/project-realpath-identity'
 import { matchLinkedWorktreeMainCheckout } from '../../workspaces/catalog/linked-worktree-main-checkout'
 import { detectRepoLocalMetadata } from '../../repository-icons/repo-icon-autodetect'

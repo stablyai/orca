@@ -3,13 +3,13 @@ import type { Translate } from '@/i18n/use-translate'
 import {
   evaluateRuntimeStatusCompat,
   type RuntimeCompatVerdict
-} from '../../../../../../shared/remote-runtime/protocol/protocol-compat'
+} from '#shared/remote-runtime/protocol/protocol-compat'
 import { describeRuntimeCompatBlock } from '@/runtime/hosts/display/runtime-host-copy'
-import type { RuntimeStatus } from '../../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import type { RuntimeStatus } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 import {
   runtimeHostConnectionState,
   type RuntimeHostConnectionState as RuntimeServerConnectionState
-} from '../../../../../../shared/remote-runtime/host-status/runtime-host-connection-state'
+} from '#shared/remote-runtime/host-status/runtime-host-connection-state'
 
 export type RuntimeHostDetails = {
   status: 'loading' | 'ready' | 'error'

@@ -1,6 +1,6 @@
-import { mapWithConcurrency } from '../../../../../shared/concurrency/map-with-concurrency'
-import { PeerRunCancelResult } from '../../../../../shared/orchestration/remote-owned-wire'
-import { errorMessage } from '../../../../../shared/errors/error-message'
+import { mapWithConcurrency } from '#shared/concurrency/map-with-concurrency'
+import { PeerRunCancelResult } from '#shared/orchestration/remote-owned-wire'
+import { errorMessage } from '#shared/errors/error-message'
 import { OrchestrationError } from '../../orchestration-error'
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import {
@@ -115,7 +115,7 @@ export async function sendOwedRemoteStop(
  * Sends the cancel an A reset owes the server for one link. B closes the peer Run and runs its
  * ordinary stop on each live worker; the debt ends when it answers that none remain.
  */
-export async function sendOwedRemoteRunCancel(
+async function sendOwedRemoteRunCancel(
   runtime: RemoteOwnedRuntime,
   link: RemoteRunLinkRow,
   now: () => number = Date.now

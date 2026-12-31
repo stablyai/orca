@@ -1,8 +1,8 @@
 import { OrchestrationStore } from '../orchestration-store'
-import { ORCHESTRATION_LEGACY_RUN_ID as LEGACY_RUN_ID } from '../../../../../shared/orchestration/orchestration-rpc-contract'
+import { ORCHESTRATION_LEGACY_RUN_ID as LEGACY_RUN_ID } from '#shared/orchestration/orchestration-rpc-contract'
 import { clearWorkerMailCutoffs } from '../messages/worker-mail-cutoff'
 import { notifyPeerMailQueued } from '../../federation/peer-mail/peer-mail-waiters'
-import type { ResetRemovedWork } from '../../../../../shared/orchestration/orchestration-removed-work'
+import type { ResetRemovedWork } from '#shared/orchestration/orchestration-removed-work'
 import {
   readRemovedWorkWatermark,
   summarizeRemovedWorkSince

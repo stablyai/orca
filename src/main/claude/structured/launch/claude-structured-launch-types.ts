@@ -1,5 +1,5 @@
 import type { Options as ClaudeAgentSdkOptions } from '@anthropic-ai/claude-agent-sdk'
-import type { ClaudeAccountRecipe } from '../../../../shared/agent-session/lifecycle/accounts/agent-session-acquired-account'
+import type { ClaudeAccountRecipe } from '#shared/agent-session/lifecycle/accounts/agent-session-acquired-account'
 import type { ReadOnlySessionMode } from '../../../bots/bot-look-around-policy'
 import type { ClaudeCliFlagCheck } from '../../cli-capabilities/claude-cli-flag-support'
 import type { claudeBotSessionOptions } from './claude-bot-session-options'

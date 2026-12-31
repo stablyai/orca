@@ -206,7 +206,7 @@ export function codexHookEventState(
   }
 }
 
-export function codexLeadStateForHookEvent(
+function codexLeadStateForHookEvent(
   eventName: string | undefined,
   normalizedState?: ParsedAgentStatusPayload['state'],
   toolName?: string,

@@ -3,10 +3,10 @@ import {
   parseExecutionHostId,
   toRuntimeExecutionHostId,
   type ExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
-import { relativePathInsideRoot } from '../../../../../shared/file-access/cross-platform-path'
-import { findRuntimeWorkspaceFileOwner } from '../../../../../shared/file-access/runtime-workspace-file-owner'
-import { folderWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
+} from '#shared/execution-host/execution-host'
+import { relativePathInsideRoot } from '#shared/file-access/cross-platform-path'
+import { findRuntimeWorkspaceFileOwner } from '#shared/file-access/runtime-workspace-file-owner'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import type { AppState } from '@/store/types'
 import type { workspaceOwnerKeys } from '../../workspace/ownership/worktree-runtime-owner-state'
 import { getIndexedAllWorktrees } from '@/store/slices/worktrees/listing/worktree-catalog-index'

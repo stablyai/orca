@@ -18,7 +18,7 @@ export type WindowControlsOverlayState = {
 const INACTIVE: WindowControlsOverlayState = { active: false, leading: 0, trailing: 0 }
 const ACTIVE_HIDDEN: WindowControlsOverlayState = { active: true, leading: 0, trailing: 0 }
 
-export function resolveWindowControlsOverlayState(
+function resolveWindowControlsOverlayState(
   overlay: WindowControlsOverlayLike | undefined,
   viewportWidth: number,
   previous: WindowControlsOverlayState
@@ -35,7 +35,7 @@ export function resolveWindowControlsOverlayState(
   }
 }
 
-export function resolveInitialWindowControlsOverlayState(
+function resolveInitialWindowControlsOverlayState(
   overlay: WindowControlsOverlayLike | undefined,
   viewportWidth: number,
   hasNativeTitleBarOverlay: boolean

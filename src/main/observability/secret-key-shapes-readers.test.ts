@@ -1,10 +1,8 @@
 import { expect, it } from 'vitest'
 import { scanBotText } from '#shared/bots/sharing/bot-text-scan'
 import { redactPostText } from '#shared/connectors/connector-post-redaction'
-import {
-  containsSecretLike,
-  redactSecretLike
-} from '#shared/crash-reporting/crash-report-redaction'
+import { containsSecretLike } from '#shared/crash-reporting/contains-secret-like'
+import { redactSecretLike } from '#shared/crash-reporting/crash-report-redaction'
 import { summarizeMcpServer } from '#shared/mcp/configuration/mcp-server-inspection'
 import { redactProviderTokens, redactString } from '#shared/observability/redactor'
 import { redactCodexCommand } from '../codex/history/rollouts/codex-command-presentation'

@@ -55,7 +55,7 @@ export function agentLaunchNeedsPreparedCommand(
   )
 }
 
-export function toAgentSessionOptionValues(values: Readonly<Record<string, unknown>> | undefined) {
+function toAgentSessionOptionValues(values: Readonly<Record<string, unknown>> | undefined) {
   return values === undefined
     ? undefined
     : Object.fromEntries(

@@ -8,7 +8,7 @@ import {
 } from './lazy-runtime-repository-review-commands'
 import { RuntimeReviewCommands } from './runtime-review-commands'
 
-export type RepositoryControls = {
+type RepositoryControls = {
   reviews: RuntimeReviewCommands
   repositoryHooks: LazyRuntimeRepositoryHooksCommands
   repositoryIssueCommand: LazyRuntimeRepositoryIssueCommand

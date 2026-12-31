@@ -1,4 +1,4 @@
-import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import { releasePageClaims } from './client-download-claims'
 import { BrowserClientDownloadTransferStore } from './browser-client-download-transfers'
 import type { RuntimeKey } from '../../construction/runtime-key'

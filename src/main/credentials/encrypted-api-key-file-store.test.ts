@@ -3,7 +3,11 @@ import type * as Os from 'node:os'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { _resetSecretStoreForTests, setSecretStore } from '../../shared/secure-storage/secret-store'
+import {
+  _resetSecretStoreForTests,
+  getSecretStore,
+  setSecretStore
+} from '../../shared/secure-storage/secret-store'
 
 const homeState = vi.hoisted(() => ({ dir: '' }))
 
@@ -52,6 +56,24 @@ describe('createEncryptedApiKeyFileStore cross-process invalidation', () => {
     _resetSecretStoreForTests()
     vi.restoreAllMocks()
     rmSync(homeState.dir, { recursive: true, force: true })
+  })
+
+  it('keeps a provider key on a blank edit when the keychain unlocks after startup', async () => {
+    const { saveOpenAiCompatibleSpeechProvider, resolveOpenAiCompatibleSpeechProviderInput } =
+      await import('../speech/openai-compatible-speech-provider-store')
+    const provider = { baseUrl: 'https://example.org/v1', model: 'one', apiKey: 'fixture' }
+    await saveOpenAiCompatibleSpeechProvider(provider)
+    let available = false
+    setSecretStore({
+      ...getSecretStore(),
+      isEncryptionAvailable: () => available,
+      refreshStatus: async () => {
+        available = true
+        return { encryptionAvailable: true, electronSyncAvailable: true }
+      }
+    })
+    const edit = { ...provider, model: 'two', apiKey: '' }
+    expect((await resolveOpenAiCompatibleSpeechProviderInput(edit)).apiKey).toBe('fixture')
   })
 
   it('invalidates cached plaintext on cross-process forget, rotation, and foreign reseal while caching unchanged reads', async () => {

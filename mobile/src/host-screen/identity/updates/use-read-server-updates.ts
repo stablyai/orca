@@ -1,9 +1,9 @@
 import { useCallback, useRef } from 'react'
 import { useFocusEffect } from 'expo-router'
 import { useAppActive } from '../../../hooks/use-now'
-import type { MobileRelayHost } from '../../../../../src/shared/remote-runtime/relay/mobile-relay-hosts-contract'
-import { MANAGED_SERVER_MOBILE_RUNTIME_CAPABILITY } from '../../../../../src/shared/remote-runtime/protocol/host-runtime-capabilities'
-import { REMOTE_SERVER_UPDATE_MOBILE_CAPABILITY } from '../../../../../src/shared/remote-runtime/host-catalog/remote-server-update'
+import type { MobileRelayHost } from '#shared/remote-runtime/relay/mobile-relay-hosts-contract'
+import { MANAGED_SERVER_MOBILE_RUNTIME_CAPABILITY } from '#shared/remote-runtime/protocol/host-runtime-capabilities'
+import { REMOTE_SERVER_UPDATE_MOBILE_CAPABILITY } from '#shared/remote-runtime/host-catalog/remote-server-update'
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
 import {
   relaysToServers,

@@ -29,7 +29,7 @@ function isAgentLaunch(args: {
 }
 
 // jcode and agy paint early OSC 10/11 replies as composer text (#12112, #51192).
-export function agentSkipsStartupOscColorQueryReplies(args: {
+function agentSkipsStartupOscColorQueryReplies(args: {
   launchAgent?: unknown
   telemetry?: { agent_kind?: unknown } | undefined
   command?: string

@@ -9,7 +9,7 @@ import {
   WSL_INTEROP_REPAIR_SCRIPT
 } from './wsl-interop-registration'
 
-export type WslInteropCheckOutcome =
+type WslInteropCheckOutcome =
   | 'intact'
   | 'repaired'
   | 'interop-disabled'
@@ -18,7 +18,7 @@ export type WslInteropCheckOutcome =
   | 'not-running'
   | 'unknown'
 
-export type WslInteropHealthDeps = {
+type WslInteropHealthDeps = {
   platform(): NodeJS.Platform
   /** A settled running read: a list taken while a distro stops can still name it. */
   isRunning(distro: string): Promise<boolean>
@@ -35,11 +35,11 @@ export type WslInteropHealthDeps = {
 }
 
 // Activity spawns boot distros; delay checks so the health probe never boots one itself.
-export const ACTIVITY_CHECK_DELAY_MS = 5_000
-export const ACTIVITY_CHECK_INTERVAL_MS = 60_000
+const ACTIVITY_CHECK_DELAY_MS = 5_000
+const ACTIVITY_CHECK_INTERVAL_MS = 60_000
 // A stop-triggered check bypasses the activity interval but not this floor.
-export const STOP_CHECK_FLOOR_MS = 5_000
-export const REPAIR_FAILURE_BACKOFF_MS = 10 * 60_000
+const STOP_CHECK_FLOOR_MS = 5_000
+const REPAIR_FAILURE_BACKOFF_MS = 10 * 60_000
 const PROBE_TIMEOUT_MS = 10_000
 
 type DistroHealth = {
@@ -51,7 +51,7 @@ type DistroHealth = {
 }
 
 /** Restore WSL's own idempotent interop registration after the VM-wide wipe bug; respect explicit wsl.conf interop disablement. */
-export class WslInteropHealthMonitor {
+class WslInteropHealthMonitor {
   private readonly distros = new Map<string, DistroHealth>()
   private unsubscribe: (() => void) | null = null
 

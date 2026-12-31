@@ -6,7 +6,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { agentCliProductName } from '@/components/agent-cli-update/agent-cli-product-name'
 import { copyAgentCliUpdateCommand } from '@/components/status-bar/updates/AgentCliUpdateList'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
-import type { SessionOptionsCliUpdate } from '../../../../../../../shared/native-chat/input/native-chat-session-options'
+import type { SessionOptionsCliUpdate } from '#shared/native-chat/input/native-chat-session-options'
 import {
   modelCliSwitchTarget,
   modelCliUpdateAction,

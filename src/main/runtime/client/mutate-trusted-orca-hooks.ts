@@ -1,14 +1,14 @@
-import type { PersistedUIState } from '../../../shared/orca-profiles/persisted-ui-state-types'
-import type { UiMutateOrcaHookTrustParams } from '../../../shared/rpc-contract/client-ui/client-ui-hook-trust-params'
+import type { PersistedUIState } from '#shared/orca-profiles/persisted-ui-state-types'
+import type { UiMutateOrcaHookTrustParams } from '#shared/rpc-contract/client-ui/client-ui-hook-trust-params'
 import {
   applyOrcaHookTrustMutation,
   approvedOrcaHookContentHashes,
   type OrcaHookTrustKind
-} from '../../../shared/workspace-setup/hooks/orca-hook-trust-entries'
+} from '#shared/workspace-setup/hooks/orca-hook-trust-entries'
 import type {
   PersistedTrustedOrcaHookRepo,
   PersistedTrustedOrcaHooks
-} from '../../../shared/workspace-setup/orca-yaml-hook-types'
+} from '#shared/workspace-setup/orca-yaml-hook-types'
 import type { RuntimeStore } from '../construction/runtime-store-contract'
 
 type HookTrustStore = Pick<

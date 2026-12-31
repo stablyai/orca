@@ -1,17 +1,19 @@
+import { retryWindowsFileOperationAsync } from '#shared/file-write/windows-retry-file-operations'
 import { randomUUID } from 'node:crypto'
 import { readdir, rm, stat } from 'node:fs/promises'
 import { join } from 'node:path'
-import { runKeyedSerializedOperation } from '../../../../shared/concurrency/keyed-serialized-operations'
+import { runKeyedSerializedOperation } from '#shared/concurrency/keyed-serialized-operations'
 import { projectSavedChatContextItems } from '../../conversation-context/agent-session-saved-prompt-text'
-import type { AgentJournalCursor } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
-import type { AgentSessionContinuationContext } from '../../../../shared/agent-session/agent-session-wire'
-import { buildAgentSessionHandoffContext } from '../../../../shared/native-chat/transcript/agent-session-handoff-context'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execution-host'
-import { projectStructuredAgentSessionMessages } from '../../../../shared/agent-session/view/structured-agent-session-message-projection'
-import { formatWorkerTranscriptMessage } from '../../../../shared/native-chat/transcript/worker-transcript-text'
-import { toLinuxPath } from '../../../../shared/file-access/wsl-paths'
+import type { AgentJournalCursor } from '#shared/agent-session/journal/agent-session-journal-identity'
+import type { AgentSessionContinuationContext } from '#shared/agent-session/agent-session-wire'
+import { buildAgentSessionHandoffContext } from '#shared/native-chat/transcript/agent-session-handoff-context'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import { projectStructuredAgentSessionMessages } from '#shared/agent-session/view/structured-agent-session-message-projection'
+import { formatWorkerTranscriptMessage } from '#shared/native-chat/transcript/worker-transcript-text'
+import { toLinuxPath } from '#shared/file-access/wsl-paths'
 import {
   agentSessionContextSnapshotRoot,
+  stageAgentSessionContextSnapshot,
   writeAgentSessionContextSnapshot
 } from '../../conversation-context/agent-session-context-snapshots'
 import type {
@@ -32,6 +34,9 @@ import type {
   StructuredAgentSessionHostSession
 } from '../host/structured-agent-session-host-types'
 
+// One export per database leaves a reader free even with a fork and conversion pinned.
+const exportsByDatabase = new Map<string, Promise<void>>()
+
 export function continuationContextReader(
   deps: StructuredAgentSessionHostDeps,
   conversation: (id: string) => Promise<StructuredAgentSessionHostSession>
@@ -51,22 +56,46 @@ export function continuationContextReader(
     if (!sourceConversation()) {
       return { status: 'superseded' }
     }
-    const session = await conversation(input.sessionId)
-    const context = await session.journal.reads.continuationContext()
+    // Both hand-off callers fall back to the visible transcript after 30 seconds.
+    const deadline = Date.now() + 30_000
+    const { journal } = await conversation(input.sessionId)
+    const { stateDirectory } = journal
+    const result = await runKeyedSerializedOperation(
+      exportsByDatabase,
+      stateDirectory,
+      async () => {
+        if (Date.now() >= deadline) {
+          throw new Error('Chat context export timed out')
+        }
+        if (!sourceConversation()) {
+          return { status: 'superseded' } as const
+        }
+        return stageAgentSessionContextSnapshot(
+          stateDirectory,
+          input.sessionId,
+          async (path, spillPath) => {
+            const snapshot = await journal.reads.continuationTranscript({
+              path,
+              spillPath,
+              stateDirectory,
+              deadline,
+              expectedCursor: input.expectedCursor
+            })
+            if (Date.now() >= deadline) {
+              throw new Error('Chat context export timed out')
+            }
+            return sourceConversation() ? snapshot : { status: 'superseded' }
+          }
+        )
+      }
+    )
     const record = sourceConversation()
-    if (
-      !record ||
-      context.cursor.epoch !== input.expectedCursor.epoch ||
-      context.cursor.sequence < input.expectedCursor.sequence
-    ) {
+    if (!record || result.status === 'superseded') {
       return { status: 'superseded' }
     }
-    return writeContinuationContext({
-      context,
-      journal: session.journal,
-      sessionId: input.sessionId,
-      wslDistro: record.location.wslDistro
-    })
+    return record.location.wslDistro && result.transcriptPath
+      ? { ...result, transcriptPath: toLinuxPath(result.transcriptPath) }
+      : result
   }
 }
 
@@ -75,6 +104,8 @@ export async function writeContinuationContext({
   journal,
   sessionId,
   wslDistro,
+  spillPath,
+  writeSnapshot = writeAgentSessionContextSnapshot,
   allowExcerpt,
   maxSnapshotBytes,
   signal
@@ -89,6 +120,8 @@ export async function writeContinuationContext({
   }
   sessionId: string
   wslDistro: string | null
+  spillPath?: string
+  writeSnapshot?: typeof writeAgentSessionContextSnapshot
   allowExcerpt?: true
   maxSnapshotBytes?: number
   signal?: AbortSignal
@@ -115,19 +148,18 @@ export async function writeContinuationContext({
   )
   const continued = context.continued.length > 0
   const formatted = messages.flatMap((message) => formatWorkerTranscriptMessage(message) ?? [])
-  const text = continued ? '' : formatted.join('\n\n')
-  if (!continued && !text.trim()) {
+  if (!continued && !formatted.some((message) => message.trim())) {
     return { status: 'current', capturedText: '' }
   }
   const buildCapturedText = (spilledExcerpts?: ReadonlyMap<number, string>) =>
     buildAgentSessionHandoffContext(
       continued ? markers.excerpts(messages, spilledExcerpts) : messages
     )
-  if (allowExcerpt && maxSnapshotBytes !== undefined) {
-    const estimatedBytes = continued
-      ? Buffer.byteLength(formatted.join('\n\n'), 'utf8') +
-        context.continued.reduce((sum, part) => sum + part.bytes, 0)
-      : Buffer.byteLength(text, 'utf8')
+  // Only bounded catch-up may join the transcript in memory. Full handoffs stream it.
+  const text = allowExcerpt ? formatted.join('\n\n') : undefined
+  if (text !== undefined && maxSnapshotBytes !== undefined) {
+    const estimatedBytes =
+      Buffer.byteLength(text, 'utf8') + context.continued.reduce((sum, part) => sum + part.bytes, 0)
     if (estimatedBytes > maxSnapshotBytes) {
       return {
         status: 'current',
@@ -145,29 +177,34 @@ export async function writeContinuationContext({
   const snapshotRoot = agentSessionContextSnapshotRoot(stateDirectory)
   // Apart from published snapshots, so the crash sweep visits only spills.
   const spillRoot = join(snapshotRoot, 'spills')
-  // One extraction per text, written by the reader to a private file main then streams.
+  // One extraction per text, streamed from a private file.
   const spill = async (part: JournalContinuedPayload, trimEnd: boolean, index: number) => {
     signal?.throwIfAborted()
-    // Checked and swept once per export, before its first spill.
-    prepared ??= (async () => {
-      if (
-        !(await ensureOwnedTempStagingRoot(snapshotRoot)) ||
-        !(await ensureOwnedTempStagingRoot(spillRoot))
-      ) {
-        throw new Error('Chat context snapshot folder is not private')
-      }
-      await removeStaleSpills(spillRoot)
-    })()
-    await prepared
+    if (!spillPath) {
+      // Checked and swept once per export, before its first spill.
+      prepared ??= (async () => {
+        if (
+          !(await ensureOwnedTempStagingRoot(snapshotRoot)) ||
+          !(await ensureOwnedTempStagingRoot(spillRoot))
+        ) {
+          throw new Error('Chat context snapshot folder is not private')
+        }
+        await removeStaleSpills(spillRoot)
+      })()
+      await prepared
+    }
     signal?.throwIfAborted()
-    const path = join(spillRoot, `${randomUUID()}.spill`)
+    const path = spillPath ?? join(spillRoot, `${randomUUID()}.spill`)
     spills.add(path)
     activeSpills.add(path)
     const { itemId, revision, field } = part
-    // One extraction at a time across exports: each can hold a whole stored text in the reader.
+    // One extraction at a time per process or worker: each can hold a whole stored text in the reader.
     const bytes = await runKeyedSerializedOperation(spillQueue, 'spill', () => {
-      signal?.throwIfAborted()
-      return journal.reads.continuationSpill({ itemId, revision, field, path })
+      const extract = () => {
+        signal?.throwIfAborted()
+        return journal.reads.continuationSpill({ itemId, revision, field, path })
+      }
+      return spillPath ? retryWindowsFileOperationAsync(extract) : extract()
     })
     if (bytes === null) {
       throw new ContinuedPayloadSuperseded()
@@ -178,7 +215,7 @@ export async function writeContinuationContext({
     }
     return continuedFileText(path, trimEnd, async () => {
       // A failed removal leaves the file to the export's cleanup, then to a later sweep.
-      await rm(path, { force: true })
+      await retryWindowsFileOperationAsync(() => rm(path, { force: true }))
       spills.delete(path)
       activeSpills.delete(path)
     })
@@ -187,10 +224,10 @@ export async function writeContinuationContext({
   try {
     signal?.throwIfAborted()
     // Both outputs describe this stopping point, even if the conversation changes during the write.
-    path = await writeAgentSessionContextSnapshot(
+    path = await writeSnapshot(
       stateDirectory,
       sessionId,
-      continued
+      continued || text === undefined
         ? markers.transcript(formatted, (index, trimEnd) =>
             spill(context.continued[index], trimEnd, index)
           )

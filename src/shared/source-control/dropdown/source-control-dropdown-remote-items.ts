@@ -17,7 +17,7 @@ import {
   type RemoteDropdownCopy
 } from './source-control-dropdown-remote-copy'
 
-export type RemoteDropdownItems = {
+type RemoteDropdownItems = {
   push: DropdownItem
   forcePush: DropdownItem
   pull: DropdownItem

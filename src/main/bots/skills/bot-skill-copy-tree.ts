@@ -6,6 +6,7 @@ import { join, sep } from 'node:path'
 import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
 import { openDirectory } from '#shared/open-directory'
 import { SKILL_PACKAGE_OBSERVATION_LIMITS } from '../../skills/package-archive/skill-package-identity'
+import { compareCodeUnits } from '#shared/text/compare-code-units'
 
 export type SkillCopyLimits = {
   readonly maximumDepth: number
@@ -33,10 +34,6 @@ export type DigestTreeResult =
   | TreeWalkFailure
 
 export type WalkCounters = { entryCount: number; fileCount: number; totalBytes: number }
-
-export function compareCodeUnits(left: string, right: string): number {
-  return left === right ? 0 : left < right ? -1 : 1
-}
 
 export function normalizeSkillEntryKey(entry: string, platform: NodeJS.Platform): string {
   return platform === 'win32' ? entry.toLowerCase() : entry

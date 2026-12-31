@@ -1,4 +1,4 @@
-import { Fragment, useCallback, useState, type RefObject } from 'react'
+import { Fragment, useCallback, useLayoutEffect, useState, type RefObject } from 'react'
 import { CommandList, CommandSeparator } from '@/components/ui/command'
 import { VirtualizedList } from '@/components/ui/virtualized-list'
 import type { HostedTerminalQuickCommand } from '@/lib/terminal/quick-commands/use-terminal-quick-command-hosts'
@@ -28,6 +28,14 @@ export function TabBarQuickCommandsList({
     },
     [commandListRef]
   )
+
+  const commandCount = commands.length
+  // Why: reveal the Enter target on open, search and late host loads, but not on hover, which must not steal the user's scroll.
+  useLayoutEffect(() => {
+    scrollElement
+      ?.querySelector('[role="option"][aria-selected="true"]')
+      ?.scrollIntoView({ block: 'nearest' })
+  }, [scrollElement, query, commandCount])
 
   return (
     <CommandList ref={attachList} className="max-h-72">

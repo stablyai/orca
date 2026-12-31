@@ -16,7 +16,7 @@ const LEADING_AGENTS: readonly TuiAgent[] = [
 /** What a group lists before its "More models" row. */
 const GROUP_MODELS = 4
 
-export type AgentPickerGroupModels = {
+type AgentPickerGroupModels = {
   /** Always listed: the default, the next few, and `kept`. */
   top: AgentPickerModel[]
   /** Behind "More models", with older ones last. */
@@ -31,11 +31,15 @@ export function agentPickerGroupModels(
   entry: AgentPickerEntry,
   kept?: string
 ): AgentPickerGroupModels {
-  const { rows, legacy } = modelPickerSections({
-    models: agentPickerModels(entry),
-    current: kept,
-    expanded: true
-  })
+  return splitAgentPickerGroupModels(agentPickerModels(entry), kept)
+}
+
+/** The same split for an agent that has models but no launch-profile entry. */
+export function splitAgentPickerGroupModels(
+  models: readonly AgentPickerModel[],
+  kept?: string
+): AgentPickerGroupModels {
+  const { rows, legacy } = modelPickerSections({ models, current: kept, expanded: true })
   const ordered = [...rows.filter((row) => row.isDefault), ...rows.filter((row) => !row.isDefault)]
   const all = [...ordered, ...(legacy?.rows ?? [])]
   // One model over the limit takes the row its "More models" would.

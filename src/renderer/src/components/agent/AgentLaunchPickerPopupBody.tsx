@@ -4,7 +4,7 @@ import { AgentLaunchPickerDropdown } from './AgentLaunchPickerDropdown'
 import { AgentLaunchPickerMenu } from './AgentLaunchPickerMenu'
 import { AgentModelPicker } from './AgentModelPicker'
 import type { AgentPickerChoice } from './agent-picker-search-rows'
-import type { AgentPickerEntry } from '../../../../shared/agent-launch/picker/agent-launch-picker'
+import type { AgentPickerEntry } from '#shared/agent-launch/picker/agent-launch-picker'
 
 type DropdownProps = ComponentProps<typeof AgentLaunchPickerDropdown>
 type MenuProps = ComponentProps<typeof AgentLaunchPickerMenu>

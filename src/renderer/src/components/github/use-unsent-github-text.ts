@@ -4,10 +4,11 @@ import { useGitHubWorkItemTarget } from '@/lib/work-items/github/github-work-ite
 import {
   discardUnsentReviewText,
   hasUnsentReviewText,
+  savedReviewTextKey,
   useHasUnsentReviewText,
   useUnsentReviewText
 } from '@/lib/source-control/review/comments/use-unsent-review-text'
-import { githubWorkItemTargetKey } from '../../../../shared/github/work-items/work-item-target'
+import { githubWorkItemTargetKey } from '#shared/github/work-items/work-item-target'
 
 function useGitHubItemKey(): string | null {
   const item = useGitHubWorkItemTarget()
@@ -21,7 +22,7 @@ function useGitHubItemKey(): string | null {
     : null
 }
 
-/** A comment's reply box: open while the user replies, or while its unsent text waits in memory. */
+/** A comment's reply box: open while the user replies, or while its unsent text waits. */
 export function useGitHubReplyBox(
   commentId: number,
   replying: boolean,
@@ -29,7 +30,8 @@ export function useGitHubReplyBox(
 ) {
   const itemKey = useGitHubItemKey()
   const instanceId = useId()
-  const key = `${itemKey ?? instanceId}\0reply:${commentId}`
+  const box = `reply:${commentId}`
+  const key = itemKey ? savedReviewTextKey(itemKey, box) : `${instanceId}\0${box}`
   const hasEntry = useHasUnsentReviewText(key)
   const open = replying || hasEntry
   const focusRef = useRef<(() => void) | null>(null)
@@ -55,7 +57,9 @@ export function useUnsentGitHubText(
 ) {
   const instanceId = useId()
   const itemKey = useGitHubItemKey()
-  const text = useUnsentReviewText(`${itemKey ?? instanceId}\0${box}`)
+  const text = useUnsentReviewText(
+    itemKey ? savedReviewTextKey(itemKey, box) : `${instanceId}\0${box}`
+  )
   const { discard } = text
 
   useEffect(

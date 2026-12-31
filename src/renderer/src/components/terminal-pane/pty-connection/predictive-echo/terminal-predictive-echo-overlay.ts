@@ -1,5 +1,5 @@
 import type { IBufferCell, Terminal } from '@xterm/xterm'
-import type { PredictiveEchoOverlayState } from '../../../../../../shared/terminal/predictive-echo/contracts'
+import type { PredictiveEchoOverlayState } from '#shared/terminal/predictive-echo/contracts'
 import {
   applyOverlayCursorStyle,
   createBlankOverlayCursorCell,

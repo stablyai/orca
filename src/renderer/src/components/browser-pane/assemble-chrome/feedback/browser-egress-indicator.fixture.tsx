@@ -1,4 +1,4 @@
-import { setRelayedWslHosts } from '../../../../../../shared/remote-runtime/relay/relayed-wsl-hosts'
+import { setRelayedWslHosts } from '#shared/remote-runtime/relay/relayed-wsl-hosts'
 import { defineFixture } from '../../../../component-fixtures/component-fixture'
 import { RemoteRuntimeEgressIndicator } from './browser-egress-indicator'
 

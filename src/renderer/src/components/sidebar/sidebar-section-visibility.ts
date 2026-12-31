@@ -2,7 +2,7 @@ import { sidebarSectionVisibility } from '@/lib/sidebar-section-visibility'
 import { selectBotsEnabled } from '@/lib/bots-enabled'
 import { isSecondaryAppWindow } from '@/lib/workspace/ownership/window-ownership-client'
 import type { AppState } from '@/store/types'
-import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
 
 export const SIDEBAR_SECTIONS_ID = 'sidebar-sections'
 

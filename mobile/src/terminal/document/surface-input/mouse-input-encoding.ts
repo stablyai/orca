@@ -37,7 +37,7 @@ export function getMouseTrackingMode(scope: TerminalDocumentScope) {
   return 'none'
 }
 
-export function repeatSequence(sequence: string, count: number) {
+function repeatSequence(sequence: string, count: number) {
   let out = ''
   for (let i = 0; i < count; i++) {
     out += sequence
@@ -45,7 +45,7 @@ export function repeatSequence(sequence: string, count: number) {
   return out
 }
 
-export function buildArrowScrollSequence(scope: TerminalDocumentScope, lines: number) {
+function buildArrowScrollSequence(scope: TerminalDocumentScope, lines: number) {
   let prefix = '['
   try {
     if (scope.term && scope.term.modes && scope.term.modes.applicationCursorKeysMode) {
@@ -55,7 +55,7 @@ export function buildArrowScrollSequence(scope: TerminalDocumentScope, lines: nu
   return ESC + prefix + (lines < 0 ? 'A' : 'B')
 }
 
-export function buildMouseWheelSequence(
+function buildMouseWheelSequence(
   scope: TerminalDocumentScope,
   lines: number,
   clientX: number,
@@ -165,12 +165,12 @@ export function isClickMouseTrackingMode(mode: string) {
   return mode !== 'none'
 }
 
-export function isWheelMouseTrackingMode(mode: string) {
+function isWheelMouseTrackingMode(mode: string) {
   return mode !== 'none' && mode !== 'x10'
 }
 
 // Replay may omit encoding; guessed legacy reports could type escape bytes into the TUI, so scroll locally.
-export function isWheelEncodingUnproven(scope: TerminalDocumentScope, mode: string) {
+function isWheelEncodingUnproven(scope: TerminalDocumentScope, mode: string) {
   return isWheelMouseTrackingMode(mode) && !scope.mouseEncodingKnown
 }
 
@@ -182,7 +182,7 @@ export function shouldRouteScrollToTerminalInput(scope: TerminalDocumentScope) {
   return isWheelMouseTrackingMode(mode) || isAlternateBufferActive(scope)
 }
 
-export function buildMouseWheelScrollInput(
+function buildMouseWheelScrollInput(
   scope: TerminalDocumentScope,
   lines: number,
   clientX: number,
@@ -199,7 +199,7 @@ export function buildMouseWheelScrollInput(
   return repeatSequence(sequence, count)
 }
 
-export function buildTuiScrollInput(
+function buildTuiScrollInput(
   scope: TerminalDocumentScope,
   lines: number,
   clientX: number,

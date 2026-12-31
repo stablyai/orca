@@ -10,9 +10,10 @@ import {
 import type { LaunchSource } from '../../../../../shared/telemetry/schemas/telemetry-property-schemas'
 import type { NewTabAgentMenuRow } from '../../../../../shared/agent-launch/picker/agent-launch-picker-rows'
 import { createNonSecureContextUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
-import { rememberChosenModel } from '@/lib/agent-session/options/native-chat-session-option-settings-write'
-import { structuredAgentSessionTargetForHost } from '@/runtime/native-chat/session-ownership/structured-agent-session-owner'
+import { agentPickerChatModel } from '#shared/agent-launch/picker/agent-launch-picker-effective-choices'
+import { rememberNewChatPick } from '@/lib/agent-session/options/native-chat-session-option-settings-write'
 import { launchAgentInNewTabWithOutcome } from '@/lib/agent-session/launch/new-tab/launch-agent-in-new-tab'
+import { withShownTerminalEffort } from '@/components/agent/agent-picker-shown-effort'
 import { captureNativeChatComposerFocusIntent } from '@/lib/text-input/focus/native-chat-composer-focus-intent'
 import {
   agentLaunchPromptOwnership,
@@ -118,7 +119,7 @@ export function useTabAgentMenuLaunch({
       const chosen =
         draft &&
         agentPickerFreshLaunchInputs(
-          draft,
+          pickerEntry ? withShownTerminalEffort(pickerEntry, draft) : draft,
           {
             surface: row.kind === 'chat' ? 'chat' : 'terminal',
             executionHostId: row.executionHostId
@@ -126,12 +127,12 @@ export function useTabAgentMenuLaunch({
           pickerEntry
         )
       const requestId = createNonSecureContextUuid()
-      const chatTarget =
-        row.kind === 'chat' ? structuredAgentSessionTargetForHost(row.executionHostId) : null
-      if (chosen && chatTarget && !botOfHome(worktreeId)) {
-        // Saved before the chat opens, so a model picked inside it is always the later write.
-        const options = chosen.chatSessionOptions ?? chosen.sessionOptions
-        rememberChosenModel(chatTarget, agent, options, requestId)
+      if (chosen && row.kind === 'chat' && !botOfHome(worktreeId)) {
+        rememberNewChatPick(
+          { agent, route: 'structured-native-chat', executionHostId: row.executionHostId },
+          chosen,
+          agentPickerChatModel(draft, pickerEntry)
+        )
       }
       const result = launchAgentInNewTabWithOutcome({
         requestId,

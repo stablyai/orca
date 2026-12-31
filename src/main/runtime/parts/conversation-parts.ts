@@ -36,6 +36,7 @@ export function createConversationParts(
     input,
     mail: later.mail,
     chatHost: later.chatHost,
+    chats: later.chats,
     commands: later.commands,
     workspaceRemoval: later.workspaceRemoval,
     projects: later.projects

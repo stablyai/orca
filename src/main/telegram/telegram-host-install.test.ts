@@ -2,10 +2,10 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { BotSchema, type Bot } from '../../shared/bot-types'
-import { BOT_TELEGRAM_OFF } from '../../shared/connector-bot-telegram-contract'
-import { ORCA_CLOUD_TELEGRAM_CONNECTOR_FLAG } from '../../shared/orca-profiles/orca-cloud-capabilities'
-import { createDefaultLocalOrcaProfile } from '../../shared/orca-profiles/orca-profiles'
+import { BotSchema, type Bot } from '#shared/bot-types'
+import { BOT_TELEGRAM_OFF } from '#shared/connector-bot-telegram-contract'
+import { ORCA_CLOUD_TELEGRAM_CONNECTOR_FLAG } from '#shared/orca-profiles/orca-cloud-capabilities'
+import { createDefaultLocalOrcaProfile } from '#shared/orca-profiles/orca-profiles'
 import {
   initializeActiveTeamProfile,
   observeActiveTeamSession

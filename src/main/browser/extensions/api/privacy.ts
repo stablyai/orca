@@ -56,7 +56,7 @@ type LevelOfControl =
 type SettingValue = { value: unknown; levelOfControl: LevelOfControl }
 
 /** Chrome: the most recent setter wins; every other extension sees it as controlled by another. */
-export function resolvePrivacySetting(
+function resolvePrivacySetting(
   setting: string,
   extensionId: string,
   stateByExtension: Record<string, Pick<BrowserExtensionProfileState, 'privacy'>>
@@ -245,10 +245,7 @@ function settingMethods(setting: string): Record<string, BrowserExtensionMethod>
   }
 }
 
-export const PRIVACY_SETTINGS = [
-  ...Object.keys(CONTROLLABLE_DEFAULTS),
-  ...Object.keys(FIXED_DEFAULTS)
-]
+const PRIVACY_SETTINGS = [...Object.keys(CONTROLLABLE_DEFAULTS), ...Object.keys(FIXED_DEFAULTS)]
 
 export function registerPrivacyNamespace(): void {
   registerBrowserExtensionNamespace('privacy', {

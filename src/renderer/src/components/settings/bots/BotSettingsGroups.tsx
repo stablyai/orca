@@ -36,14 +36,15 @@ import { botSettingsKey } from '@/lib/bots/settings/bot-settings-place'
 import { useAppStore } from '@/store'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { BOTS_WORK_CHOICES_RUNTIME_CAPABILITY } from '#shared/bot-runtime-capabilities'
+import { getHostDisplayLabelOverrides } from '#shared/execution-host/host-setting-overrides'
 import {
   toRuntimeExecutionHostId,
   type ExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import {
   relayedWslHostOf,
   subscribeRelayedWslHosts
-} from '../../../../../shared/remote-runtime/relay/relayed-wsl-hosts'
+} from '#shared/remote-runtime/relay/relayed-wsl-hosts'
 import { useSharedBotHosts } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
 import { wakeRelayedWslHost } from '@/runtime/hosts/relayed-wsl-hosts/relayed-wsl-host-wake'
 import { SettingsSubsectionHeader, SettingsSwitchRow } from '../form-controls/SettingsFormControls'
@@ -395,14 +396,21 @@ function LocalPairedServers(catalog: LocalServers): React.JSX.Element | null {
       .join('\n')
   ).split('\n')
   const labelOf = new Map(sharedIds.map((id, index) => [id, sharedLabels[index]]))
+  const hostSettingOverrides = useAppStoreKey(
+    'settings',
+    (settings) => settings?.hostSettingOverrides
+  )
+  const renames = getHostDisplayLabelOverrides({ hostSettingOverrides })
   return (
     <PairedServerAgentAccessSection
       updateHosts={catalog.updateHosts}
-      servers={[...servers.values()].map((server) =>
-        server.sharedAgentName && labelOf.get(server.environmentId)
-          ? { ...server, serverName: labelOf.get(server.environmentId)! }
-          : server
-      )}
+      servers={[...servers.values()].map((server) => {
+        if (server.sharedAgentName && labelOf.get(server.environmentId)) {
+          return { ...server, serverName: labelOf.get(server.environmentId)! }
+        }
+        const rename = renames.get(toRuntimeExecutionHostId(server.environmentId))
+        return rename ? { ...server, serverName: rename } : server
+      })}
       onChange={(server, allowed) => setAccess(server.environmentId, allowed)}
     />
   )

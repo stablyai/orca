@@ -23,7 +23,7 @@ import type {
 } from '../repositories/repository-identity'
 
 export const GITHUB_ISSUE_STATE_REASONS = [...GITHUB_ISSUE_CLOSE_REASONS, 'reopened'] as const
-export type GitHubIssueStateReason = (typeof GITHUB_ISSUE_STATE_REASONS)[number]
+type GitHubIssueStateReason = (typeof GITHUB_ISSUE_STATE_REASONS)[number]
 
 export function getClosedIssueReason(
   item: Pick<GitHubWorkItem, 'type' | 'state' | 'stateReason'>

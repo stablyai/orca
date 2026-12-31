@@ -3,6 +3,7 @@ import type { AutomationRunNotFound, AutomationsPageLocation } from './automatio
 import { automationRowHostId } from './automations-page-navigation'
 import { automationRunFocusKey } from './runs/automations-reveal-run'
 import { isAutomationRunHiddenByFilter } from './runs/automation-runs-dashboard-model'
+import { isAutomationRunOutsideRecentRail } from './runs/automation-run-identity-label'
 import {
   isAutomationRunNowListed,
   automationRunNowPendingDeadline,
@@ -26,7 +27,7 @@ function attributeSelector(name: string, value: string): string {
  * hosts, so its rows match only by the host-qualified key; rail and history rows (one
  * automation on one host) match by id.
  */
-export function automationsRunReturnSelector(runId: string, rowKey: string | undefined): string {
+function automationsRunReturnSelector(runId: string, rowKey: string | undefined): string {
   const byId = attributeSelector('data-automation-run-id', runId)
   return rowKey
     ? `${attributeSelector('data-automation-run-key', automationRunFocusKey(rowKey, runId))}, ${byId}:not([data-automation-run-key])`
@@ -34,14 +35,12 @@ export function automationsRunReturnSelector(runId: string, rowKey: string | und
 }
 
 /** The run page's focus identity; the same run id can exist under two hosts. */
-export function automationsRunPageFocusKey(runId: string, rowKey: string | undefined): string {
+function automationsRunPageFocusKey(runId: string, rowKey: string | undefined): string {
   return `run:${rowKey ? automationRunFocusKey(rowKey, runId) : runId}`
 }
 
 /** A missing destination is still where the user went; replaying it shows not-found again. */
-export function automationsPageNotFoundLocation(
-  notFound: AutomationRunNotFound
-): AutomationsPageLocation {
+function automationsPageNotFoundLocation(notFound: AutomationRunNotFound): AutomationsPageLocation {
   return notFound.runId
     ? {
         page: 'run',
@@ -104,7 +103,7 @@ function currentAutomationsPageLocation({
 
 /** The page's identity for focus, and the row or link that regains focus on the way back. */
 function automationsPageFocusTarget(
-  { local, list, runsDashboard }: AutomationsPageController,
+  { local, list, runsDashboard, setup }: AutomationsPageController,
   location: AutomationsPageLocation | null
 ): AutomationsPageFocusTarget | null {
   if (local.runNotFound) {
@@ -140,14 +139,21 @@ function automationsPageFocusTarget(
         key: `detail:${rowKey ?? location.automationId}`,
         page,
         parents: ['list'],
-        returnSelector: rowKey ? attributeSelector('data-automation-row-id', rowKey) : null
+        returnSelector: rowKey ? attributeSelector('data-automation-row-id', rowKey) : null,
+        isReturnRunHidden:
+          setup.selectedRunsReady && !setup.selectedRunsNotice
+            ? (runId) => isAutomationRunOutsideRecentRail(setup.selectedRuns, runId)
+            : undefined
       }
     case 'automationRuns':
       return {
         key: `automationRuns:${rowKey ?? location.automationId}`,
         page,
         parents: ['detail', 'list'],
-        returnSelector: '[data-automation-all-runs]'
+        // The root crumb skips the detail page, where the list row is the way back.
+        returnSelector: rowKey
+          ? `[data-automation-all-runs], ${attributeSelector('data-automation-row-id', rowKey)}`
+          : '[data-automation-all-runs]'
       }
     case 'run':
       return {

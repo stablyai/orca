@@ -3,7 +3,7 @@ import { defineFixture } from '../../../../../component-fixtures/component-fixtu
 import type {
   SessionOptionsCliUpdate,
   SessionOptionSelectChoice
-} from '../../../../../../../shared/native-chat/input/native-chat-session-options'
+} from '#shared/native-chat/input/native-chat-session-options'
 import { NativeChatModelCombobox } from './NativeChatModelCombobox'
 
 const claudeChoices: SessionOptionSelectChoice[] = [

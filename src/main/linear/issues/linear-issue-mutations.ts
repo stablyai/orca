@@ -1,11 +1,10 @@
-import { taskProviderFailure } from '../../../shared/work-items/task-provider-failure'
+import { taskProviderFailure } from '#shared/work-items/task-provider-failure'
 import type { LinearClient } from '../requests/linear-sdk'
 import { runKeyedSerializedOperation } from '#shared/concurrency/keyed-serialized-operations'
-import type { LinearIssueUpdate } from '../../../shared/work-items/issue-mutation-types'
-import { errorMessage } from '../../../shared/errors/error-message'
+import type { LinearIssueUpdate } from '#shared/work-items/issue-mutation-types'
+import { errorMessage } from '#shared/errors/error-message'
 import { mergeDescriptionEdit } from '../../github/work-items/description-merge'
 import { acquire, release } from '../requests/linear-request-concurrency'
-import { clearToken } from '../accounts/linear-token-store'
 import {
   getClients,
   isAuthError,
@@ -84,7 +83,6 @@ export async function createIssue(
     }
   } catch (error) {
     if (isAuthError(error)) {
-      await clearToken(entry.workspace.id)
       throw error
     }
     const message = errorMessage(error)
@@ -278,7 +276,6 @@ async function saveIssueUpdate(
     return { ok: true }
   } catch (error) {
     if (isAuthError(error)) {
-      await clearToken(entry.workspace.id)
       throw error
     }
     const message = errorMessage(error)

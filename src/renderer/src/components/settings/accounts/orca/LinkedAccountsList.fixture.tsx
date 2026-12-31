@@ -1,5 +1,5 @@
 import { defineFixture } from '../../../../component-fixtures/component-fixture'
-import type { ConnectorLink } from '../../../../../../shared/connectors/connector-links-contract'
+import type { ConnectorLink } from '#shared/connectors/connector-links-contract'
 import { withTeamsPlaces } from './teams-link-places'
 import { LinkedAccountsList, type LinkedAccountsTrip } from './LinkedAccountsList'
 

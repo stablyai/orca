@@ -20,25 +20,24 @@ const DOWN_GRACE_MS = 10_000
 const MAX_FAILED_CONNECTS = 3
 const BACKOFF_BASE_MS = 1_000
 const BACKOFF_MAX_MS = 60_000
-const MAX_RETRY_AFTER_MS = 5 * 60_000
 // A wake's poll holds briefly; every other poll here (safety, follow-up, catch-up) returns at once.
 const WAKE_POLL_HOLD_MS = Math.min(2_000, CONNECTOR_WAKE_MAX_HOLD_MS)
 
-export type ConnectorWakePoll = { holdMs: number }
+type ConnectorWakePoll = { holdMs: number }
 
 /** Where to dial; a channel that is never polled (the invite wake) has no safety poll. */
-export type ConnectorWakeChannelOffer = Pick<ConnectorWakeOffer, 'wakeUrl'> &
+type ConnectorWakeChannelOffer = Pick<ConnectorWakeOffer, 'wakeUrl'> &
   Partial<Pick<ConnectorWakeOffer, 'safetyPollMs'>>
 
 /** What a socket did, for an owner that reacts to it rather than polling through `nextPoll`. */
-export type ConnectorWakeEvents = {
+type ConnectorWakeEvents = {
   opened?(): void
   wake?(): void
   ended?(end: ConnectorWakeSocketEnd): void
   sharesChanged?(): void
 }
 
-export type ConnectorWakeChannelDeps = {
+type ConnectorWakeChannelDeps = {
   /** The wake token, renewed first when `renew` (a 401) or when it has under a minute left. */
   token: (renew: boolean) => Promise<ConnectorWakeTokenResult>
   random: () => number
@@ -303,7 +302,7 @@ export class ConnectorWakeChannel {
       return
     }
     if (end.retryAfterMs !== null) {
-      this.retryFloor.extend(Math.min(end.retryAfterMs, MAX_RETRY_AFTER_MS))
+      this.retryFloor.extend(end.retryAfterMs)
     }
     if (isBackgroundRefreshSuspended()) {
       this.notify()
@@ -322,10 +321,7 @@ export class ConnectorWakeChannel {
       this.attempt = 0
     }
     const cap = Math.min(BACKOFF_MAX_MS, BACKOFF_BASE_MS * 2 ** this.attempt++)
-    const delayMs =
-      end.retryAfterMs === null
-        ? this.deps.random() * cap
-        : Math.min(end.retryAfterMs, MAX_RETRY_AFTER_MS)
+    const delayMs = end.retryAfterMs ?? this.deps.random() * cap
     this.scheduleRedial(Math.max(delayMs, this.retryFloor.remainingMs()))
     this.notify()
   }

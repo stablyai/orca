@@ -3,8 +3,8 @@ import { botShareScopedView } from '../../../../../bots/team-share/bot-share-sco
 // owner's key on the bot's host; the key itself is set only from a person's Orca (the owner's or a
 // teammate's on a shared bot), never by a bot.
 import { randomUUID } from 'node:crypto'
-import { composioSetupCardBody } from '../../../../../../shared/composio/composio-setup-card'
-import { composioAppName } from '../../../../../../shared/composio/composio-curated-apps'
+import { composioSetupCardBody } from '#shared/composio/composio-setup-card'
+import { composioAppName } from '#shared/composio/composio-curated-apps'
 import {
   ComposioApp,
   ComposioApps,
@@ -16,7 +16,7 @@ import {
   ComposioSetKey,
   ComposioSetupCard,
   ComposioStartSetup
-} from '../../../../../../shared/rpc-contract/bots-composio-params'
+} from '#shared/rpc-contract/bots-composio-params'
 import { botOfCaller } from '../../../../../bots/access/bot-of-caller'
 import { noteInChat, writeInChat } from '../../../../../bots/chats/bot-chat-status-line'
 import { LOOK_AROUND_REFUSAL } from '../../../../../bots/bot-look-around-policy'
@@ -250,7 +250,10 @@ export const BOT_COMPOSIO_METHODS = [
         instanceOf(context.runtime).setup.in(by).forgetCard(botId, app)
       }
       const connect = await bots.connect(botId, app, by, card)
-      endSignInWithAccess(context, () => bots.cancelConnect(botId, app, by))
+      endSignInWithAccess(context, {
+        isOpen: () => bots.isConnecting(botId, app, connect.url),
+        end: () => bots.cancelConnect(botId, app, by)
+      })
       return connect
     }
   }),

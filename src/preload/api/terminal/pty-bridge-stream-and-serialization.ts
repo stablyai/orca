@@ -1,15 +1,15 @@
-import type { PtySessionLifecycle } from '../../../shared/terminal/pty/lifecycle/pty-listed-session'
+import type { PtySessionLifecycle } from '#shared/terminal/pty/lifecycle/pty-listed-session'
 import { ipcRenderer } from 'electron'
 import { subscribeToPty, sendPty } from './pty-direct-port-bridge'
-import type { PtyModelRestoreNeededEvent } from '../../../shared/terminal/replay/pty-model-restore-marker'
-import type { TerminalSideEffectBatch } from '../../../shared/terminal/output/terminal-side-effect-facts'
+import type { PtyModelRestoreNeededEvent } from '#shared/terminal/replay/pty-model-restore-marker'
+import type { TerminalSideEffectBatch } from '#shared/terminal/output/terminal-side-effect-facts'
 import type { PreloadApi } from '../../api-types'
-import type { TerminalProcessInspection } from '../../../shared/terminal/pty/lifecycle/terminal-process-inspection'
-import type { CodexSharedServerStatus } from '../../../shared/agent-launch/startup/codex-shared-server-command'
+import type { TerminalProcessInspection } from '#shared/terminal/pty/lifecycle/terminal-process-inspection'
+import type { CodexSharedServerStatus } from '#shared/agent-launch/startup/codex-shared-server-command'
 import type {
   NewerDaemonHeldScreen,
   NewerDaemonReopenResult
-} from '../../../shared/terminal/daemon/newer-daemon-hold'
+} from '#shared/terminal/daemon/newer-daemon-hold'
 
 export const ptyStreamAndSerializationApi = {
   inspectProcess: (
@@ -23,6 +23,8 @@ export const ptyStreamAndSerializationApi = {
       steadyState?: boolean
       jobMembershipOnly?: boolean
       foregroundOnly?: boolean
+      /** A person is closing this terminal, so the check waits for a restarting backend. */
+      closing?: boolean
     }
   ): Promise<TerminalProcessInspection> =>
     ipcRenderer.invoke('pty:inspectProcess', { id, ...options }),
@@ -32,6 +34,8 @@ export const ptyStreamAndSerializationApi = {
     ipcRenderer.invoke('pty:confirmForegroundProcess', { id }),
   confirmMouseTrackingStale: (id: string): Promise<boolean> =>
     ipcRenderer.invoke('pty:confirmMouseTrackingStale', { id }),
+  isPromptEditorOpen: (id: string): Promise<boolean> =>
+    ipcRenderer.invoke('pty:isPromptEditorOpen', { id }),
   isCodexOnSharedServer: (id: string): Promise<CodexSharedServerStatus> =>
     ipcRenderer.invoke('pty:isCodexOnSharedServer', { id }),
   disableCodexSharedServerAutoStart: (id: string): Promise<boolean> =>
@@ -148,6 +152,7 @@ export const ptyStreamAndSerializationApi = {
     asyncIoHealth: () => ipcRenderer.invoke('pty:management:asyncIoHealth'),
     listSessions: () => ipcRenderer.invoke('pty:management:listSessions'),
     unkeptTerminals: () => ipcRenderer.invoke('pty:management:unkeptTerminals'),
+    confirmSilentRestart: () => ipcRenderer.invoke('pty:management:confirmSilentRestart'),
     killAll: () => ipcRenderer.invoke('pty:management:killAll'),
     killOne: (session) => ipcRenderer.invoke('pty:management:killOne', session),
     killOlderHostSessions: (args) =>

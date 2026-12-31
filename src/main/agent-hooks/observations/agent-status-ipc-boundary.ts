@@ -1,10 +1,10 @@
-import type { AgentStatusIpcPayload } from '../../../shared/agent-status/contracts/agent-status-ipc-payload'
+import type { AgentStatusIpcPayload } from '#shared/agent-status/contracts/agent-status-ipc-payload'
 import {
   mintFleetAgentStatusEvidence,
   type FleetAgentStatusEvidence,
   type FleetEvidenceBinding
-} from '../../../shared/orchestration/fleet/orchestration-fleet-agent-status-evidence'
-import { isValidTerminalTabId } from '../../../shared/workspace-layout/terminal-surfaces/terminal-tab-id'
+} from '#shared/orchestration/fleet/orchestration-fleet-agent-status-evidence'
+import { isValidTerminalTabId } from '#shared/workspace-layout/terminal-surfaces/terminal-tab-id'
 import type { TerminalRecordsPart } from '../../runtime/terminal/records/terminal-records-part'
 import type { PaneAgentsPart } from '../../runtime/agent-session/status/pane-agents-part'
 import type { TerminalLaunches } from '../../runtime/terminal/launch/terminal-launches-contract'

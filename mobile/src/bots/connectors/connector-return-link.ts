@@ -4,7 +4,7 @@ import {
   parseConnectorLinkUrl,
   type ConnectorLinkDeepLink,
   type ConnectorLinkSource
-} from '../../../../src/shared/connectors/connector-return-link-url'
+} from '#shared/connectors/connector-return-link-url'
 
 // Held outside React: the link arrives through the app's link router, not the trip's screen.
 const waiting = new Map<ConnectorLinkSource, (token: string) => void>()

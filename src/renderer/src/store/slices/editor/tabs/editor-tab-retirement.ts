@@ -1,7 +1,7 @@
 import { closedEditorTabOrder } from '../closing/recently-closed-editor-tabs'
 import { keepEditsTypedWhileClosing } from '../closing/keep-edits-typed-while-closing'
 import type { EditorBufferKeepRequest } from '../buffers/editor-buffer-kept'
-import type { Tab } from '../../../../../../shared/workspace-layout/tab-groups/tab-types'
+import type { Tab } from '#shared/workspace-layout/tab-groups/tab-types'
 import type { AppState, AppStoreGet, AppStoreSet } from '../../../types'
 import {
   createRecentlyClosedTabPositionIndex,

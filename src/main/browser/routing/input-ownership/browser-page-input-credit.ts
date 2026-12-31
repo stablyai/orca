@@ -5,7 +5,7 @@ import {
 } from '../../../runtime/rpc/callers/rpc-caller-identity'
 
 // Async OAuth state/PKCE handshakes stay inside Chromium's 5s transient activation window.
-export const BROWSER_PAGE_POPUP_CREDIT_WINDOW_MS = 4_500
+const BROWSER_PAGE_POPUP_CREDIT_WINDOW_MS = 4_500
 
 function isRecentPopupCredit(observedAt: number, now: number): boolean {
   const elapsed = now - observedAt

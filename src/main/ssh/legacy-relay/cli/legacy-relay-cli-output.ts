@@ -7,11 +7,11 @@ import {
   formatOrchestrationCheckText,
   prepareOrchestrationCheckOutput,
   type OrchestrationCheckResult
-} from '../../../../shared/orchestration/mailbox/orchestration-check-output'
+} from '#shared/orchestration/mailbox/orchestration-check-output'
 import type { RpcResponse } from '../../../runtime/rpc/core'
 import { stringFlag } from './legacy-relay-cli-args'
 import type { LegacyRelayCliCall, LegacyRelayCliCaller } from './legacy-relay-cli-caller'
-import { isPlainRecord } from '../../../../shared/validation/plain-record'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 export type CliResult = {
   stdout: string

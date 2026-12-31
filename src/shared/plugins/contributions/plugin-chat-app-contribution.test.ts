@@ -65,10 +65,12 @@ describe('chat apps switched off', () => {
     expect(() => assertNotDarkBuild([], asked)).toThrow('unset it to package a release')
   })
 
-  it('refuses the entry as the unknown key it was before, even when empty', async () => {
+  it('refuses the entry as an unknown key and says why, even when empty', async () => {
     const { error, pluginContributionSummarySchema, pluginSchemaGeneratedFiles } = await load(false)
-    expect(error({ chatApps: [chatApp] })).toBe('contributes: unknown key "chatApps"')
-    expect(error({ chatApps: [] })).toBe('contributes: unknown key "chatApps"')
+    const said =
+      'contributes: unknown key "chatApps" (chat apps are a trial, and this Orca was built without it)'
+    expect(error({ chatApps: [chatApp] })).toBe(said)
+    expect(error({ chatApps: [] })).toBe(said)
     expect(
       pluginContributionSummarySchema.parse([
         { kind: 'chatApps', name: 'My App' },

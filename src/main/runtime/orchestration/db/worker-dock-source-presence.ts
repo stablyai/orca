@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto'
 import type Database from '../../../sqlite/sync-database'
-import type { WorkerDockPresence } from '../../../../shared/agent-session/background-tasks/agent-session-background-task-wire'
-import type { WorkerDockSnapshot } from '../../../../shared/orchestration/dock/worker-dock'
+import type { WorkerDockPresence } from '#shared/agent-session/background-tasks/agent-session-background-task-wire'
+import type { WorkerDockSnapshot } from '#shared/orchestration/dock/worker-dock'
 import type { DispatchContextRow, RunRow } from './orchestration-records'
 
 const sources = new WeakMap<Database.Database, WorkerDockSourcePresence>()

@@ -1,7 +1,7 @@
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
-import type { ProjectWindowScope } from '../../../../../shared/sidebar-list/project-window-scope'
-import { MAIN_WINDOW_KEY } from '../../../../../shared/window-ownership/window-claims'
-import type { PreloadWindowKind } from '../../../../../shared/window-ownership/window-identity-arguments'
+import type { ProjectWindowScope } from '#shared/sidebar-list/project-window-scope'
+import { MAIN_WINDOW_KEY } from '#shared/window-ownership/window-claims'
+import type { PreloadWindowKind } from '#shared/window-ownership/window-identity-arguments'
 
 export function currentWindowKey(): string {
   const raw = typeof window !== 'undefined' ? window.api?.ownership?.windowKey : undefined

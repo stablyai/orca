@@ -1,17 +1,17 @@
 import { isStructuredAgentId } from '#shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
-import { isAgentSessionOptions } from '../../../../../shared/agent-session/lifecycle/agent-session-record'
-import { SendBodyStructure } from '../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-message-params'
-import { parseExecutionHostId } from '../../../../../shared/execution-host/execution-host'
-import { isAgentSessionSurfaceTabId } from '../../../../../shared/agent-session/view/agent-session-surface-tab-id'
-import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import { isAgentSessionOptions } from '#shared/agent-session/lifecycle/agent-session-record'
+import { SendBodyStructure } from '#shared/rpc-contract/structured-agent-session/structured-agent-session-message-params'
+import { parseExecutionHostId } from '#shared/execution-host/execution-host'
+import { isAgentSessionSurfaceTabId } from '#shared/agent-session/view/agent-session-surface-tab-id'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import type {
   StructuredAgentSessionFirstMessage,
   StructuredAgentSessionForkSource,
   StructuredAgentSessionResumeSource
-} from '../../../../../shared/agent-session/lifecycle/operations/structured-agent-session-create'
+} from '#shared/agent-session/lifecycle/operations/structured-agent-session-create'
 import type { StructuredAgentSessionLaunchIntent } from './structured-agent-session-launch-intent'
 
-export type StructuredAgentLaunchPersistedLifecycle = 'pending' | 'visibility-unknown' | 'failed'
+type StructuredAgentLaunchPersistedLifecycle = 'pending' | 'visibility-unknown' | 'failed'
 
 export type StructuredLaunchSurfaceAddress = {
   worktreeId: string

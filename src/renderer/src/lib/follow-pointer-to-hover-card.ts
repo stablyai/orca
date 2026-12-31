@@ -1,4 +1,5 @@
 import { inHoverCardGraceArea, type Point } from './hover-card-grace-area'
+import { clamp } from '#shared/numbers/clamp'
 
 // A pointer that stalls outside the gap isn't on its way to the card.
 const STALL_MS = 40
@@ -7,9 +8,6 @@ const GAP_STALL_MS = 120
 const SLOW_PX_PER_MS = 0.1
 
 type Box = Pick<DOMRect, 'left' | 'top' | 'right' | 'bottom'>
-
-const clamp = (value: number, min: number, max: number): number =>
-  Math.max(min, Math.min(max, value))
 
 /** The strip between facing edges, as long as the shorter of the two. */
 function inGap({ x, y }: Point, row: Box, card: Box): boolean {

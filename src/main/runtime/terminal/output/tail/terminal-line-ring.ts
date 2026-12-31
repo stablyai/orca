@@ -176,16 +176,14 @@ export class TerminalLineRing {
 
     if (appendedStart < appended.length) {
       this.ensureCapacity(finalLength)
-      const sentinel = this.sentinels?.beginAppend(this._length === 0) ?? null
+      if (this._length === 0) {
+        this.sentinels?.beginEmptyRing()
+      }
       for (let i = appendedStart; i < appended.length; i += 1) {
         const line = appended[i]!
-        const seq = this._baseSeq + this._length
         this.slots[(this.head + this._length) & this.mask] = line
         this._length += 1
         this._totalChars += line.length
-        if (sentinel !== null && sentinel.test(line)) {
-          this.sentinels!.recordMatch(seq)
-        }
       }
       if (!appendedRightTrimmed) {
         this._rightTrimmed = false

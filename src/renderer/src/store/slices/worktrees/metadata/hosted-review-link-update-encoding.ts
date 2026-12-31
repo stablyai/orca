@@ -1,7 +1,7 @@
-import type { WorktreeMeta } from '../../../../../../shared/worktree/meta-types'
-import type { Worktree } from '../../../../../../shared/worktree/types'
+import type { WorktreeMeta } from '#shared/worktree/meta-types'
+import type { Worktree } from '#shared/worktree/types'
 import type { RuntimeWorktreeMetaUpdates } from '../listing/worktree-slice-types'
-import type { HostedReviewLinkKey } from '../../../../../../shared/worktree/hosted-review/hosted-review-links'
+import type { HostedReviewLinkKey } from '#shared/worktree/hosted-review/hosted-review-links'
 
 export function getHostedReviewLinkForMetaRefresh(
   updates: Partial<WorktreeMeta>,
@@ -11,7 +11,7 @@ export function getHostedReviewLinkForMetaRefresh(
   return Object.hasOwn(updates, key) ? (updates[key] ?? null) : (existingWorktree?.[key] ?? null)
 }
 
-export function hasExplicitPushTargetClear(updates: Partial<WorktreeMeta>): boolean {
+function hasExplicitPushTargetClear(updates: Partial<WorktreeMeta>): boolean {
   return Object.hasOwn(updates, 'pushTarget') && updates.pushTarget === undefined
 }
 

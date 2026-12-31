@@ -7,15 +7,15 @@ import {
   getFeatureWallMediaTile,
   type FeatureWallWorkflow,
   type FeatureWallWorkflowId
-} from '../../../../shared/feature-education/explore/feature-wall-workflows'
-import { getAgentsSteps } from '../../../../shared/feature-education/explore/agents-orchestration-steps'
-import type { AgentsStepId } from '../../../../shared/feature-education/explore/agents-orchestration-steps'
-import { getWorkbenchSteps } from '../../../../shared/feature-education/explore/workbench-steps'
-import type { WorkbenchStepId } from '../../../../shared/feature-education/explore/workbench-steps'
-import { getReviewSteps } from '../../../../shared/feature-education/explore/review-steps'
-import type { ReviewStepId } from '../../../../shared/feature-education/explore/review-steps'
-import type { FeatureWallOpenSourceTelemetry } from '../../../../shared/telemetry/schemas/telemetry-property-schemas'
-import type { FeatureWallTourDepthSummary } from '../../../../shared/feature-education/explore/feature-wall-tour-depth'
+} from '#shared/feature-education/explore/feature-wall-workflows'
+import { getAgentsSteps } from '#shared/feature-education/explore/agents-orchestration-steps'
+import type { AgentsStepId } from '#shared/feature-education/explore/agents-orchestration-steps'
+import { getWorkbenchSteps } from '#shared/feature-education/explore/workbench-steps'
+import type { WorkbenchStepId } from '#shared/feature-education/explore/workbench-steps'
+import { getReviewSteps } from '#shared/feature-education/explore/review-steps'
+import type { ReviewStepId } from '#shared/feature-education/explore/review-steps'
+import type { FeatureWallOpenSourceTelemetry } from '#shared/telemetry/schemas/telemetry-property-schemas'
+import type { FeatureWallTourDepthSummary } from '#shared/feature-education/explore/feature-wall-tour-depth'
 import { track } from '@/diagnostics/telemetry/telemetry'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useFeatureWallTourSkills } from './tour/use-feature-wall-tour-skills'
@@ -177,7 +177,7 @@ export function FeatureWallTourSurface({
           tile_id: defaultTile.id,
           source
         })
-        // Preserve legacy analytics until dashboards migrate to feature_selected.
+        // Preserve legacy analytics until dashboards read feature_wall_feature_selected.
         track('feature_wall_tile_focused', { tile_id: defaultTile.id })
       }
     }

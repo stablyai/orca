@@ -1,6 +1,6 @@
 // Prompt card posting (with text fallback on send error) and resolved-card patching for LarkBridge.
 import { randomUUID } from 'node:crypto'
-import type { ConnectorPrompt } from '../../shared/connectors/connector-cloud-contract'
+import type { ConnectorPrompt } from '#shared/connectors/connector-cloud-contract'
 import type { BotItemChatCard } from '../bots/items/bot-item-local-cards'
 import type { ConversationEvent } from '../external-conversations/external-conversation-events'
 import { isAsyncQuestionPrompt } from '../external-conversations/external-conversation-async-questions'
@@ -16,6 +16,7 @@ import {
 } from './lark-cards'
 import {
   deliverLarkMessage,
+  larkPlaceKind,
   resolveLarkDeliveryTarget,
   type LarkDeliveryTarget
 } from './lark-bridge-delivery'
@@ -26,11 +27,11 @@ import {
   mapLarkCardText,
   type LarkCardText
 } from './lark-card-words'
+import { isLarkStreamConversation } from './lark-group-stream'
 import { LarkApiError } from './lark-http-transport'
 import { larkMentionText } from './lark-mentions'
 import { escapeCardMarkdown, truncateUtf8 } from './lark-progress-cards'
 import { larkReplyAccount, parseLarkConversationExternalId } from './lark-message-text'
-import { noteLarkRequest } from './lark-own-answers'
 import type { LarkRestClient } from './lark-rest-client'
 import type { LarkPendingPrompt, LarkRouter } from './lark-router'
 import type { LarkStateStore } from './lark-state-store'
@@ -296,11 +297,13 @@ export function handleLarkPromptSeamEvent(input: {
         input.stateStore,
         input.getBotNameForApp,
         appId,
-        externalId
+        externalId,
+        event.answers
       )
       // The running card's target names the message it opened on; the topic may hold a newer one by now.
       const latestMessageId = saved?.latestMessageId ?? input.activeTarget?.latestMessageId
-      const target = input.activeTarget ? { ...input.activeTarget, latestMessageId } : saved
+      const target =
+        input.activeTarget && !saved?.inStream ? { ...input.activeTarget, latestMessageId } : saved
       if (!target) {
         throw new Error('no Lark conversation to post the prompt to')
       }
@@ -332,6 +335,8 @@ export async function answerLarkPrompt(input: {
   actorOpenId: string
   role?: 'owner' | 'member'
   bindingId?: string
+  stateStore: LarkStateStore
+  onAnswered: (card: LarkPendingPrompt) => void
 }): Promise<boolean> {
   const { seam, prompt, optionId, actorOpenId, role, bindingId, router } = input
   const cardKey = `${prompt.appId}:${prompt.openMessageId}`
@@ -359,7 +364,10 @@ export async function answerLarkPrompt(input: {
               role: role ?? 'member',
               text: optionId,
               place: {
-                kind: prompt.isGroup ? 'channel' : 'direct_message',
+                kind: larkPlaceKind(
+                  prompt.isGroup,
+                  isLarkStreamConversation(input.stateStore, prompt.externalId)
+                ),
                 id: prompt.chatId ?? prompt.externalId
               },
               context: []
@@ -377,9 +385,7 @@ export async function answerLarkPrompt(input: {
       }
       return false
     }
-    if (prompt.answeredByMessage) {
-      noteLarkRequest(prompt.externalId, deliveryId)
-    }
+    input.onAnswered(prompt)
     void patchResolvedLarkPromptCard(input.client, prompt, optionId, name)
     return true
   } finally {

@@ -4,15 +4,15 @@ import { useEffect, useSyncExternalStore } from 'react'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { useAppStore } from '@/store'
 import { scheduleAfterInputQuiet } from '@/lib/window-activity/input-quiet-scheduler'
-import { withTimeout } from '../../../../../shared/concurrency/promise-timeout-fallback'
-import { ANTIGRAVITY_SIGN_IN_LIMIT_MS } from '../../../../../shared/avatar-generation/avatar-generation-contract'
+import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
+import { ANTIGRAVITY_SIGN_IN_LIMIT_MS } from '#shared/avatar-generation/avatar-generation-contract'
 import type {
   AvatarGenerationApi,
   AvatarGenerationCapability,
   AvatarImageAgent,
   AvatarImageAgentStatus
-} from '../../../../../shared/avatar-generation/avatar-generation-contract'
-import { createListenerSet } from '../../../../../shared/collections/listener-set'
+} from '#shared/avatar-generation/avatar-generation-contract'
+import { createListenerSet } from '#shared/collections/listener-set'
 
 /** null until the first check answers. */
 let agents: readonly AvatarImageAgentStatus[] | null = null

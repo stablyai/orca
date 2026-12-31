@@ -9,7 +9,7 @@ import {
   ELECTRON_FIXTURE_RESULT_ENV
 } from './electron-fixture-result'
 
-export type ElectronFixtureRun = Awaited<ReturnType<typeof runProcess>> & {
+type ElectronFixtureRun = Awaited<ReturnType<typeof runProcess>> & {
   /** What the fixture passed to `writeElectronFixtureResult`; null when it wrote none. */
   output: unknown
 }

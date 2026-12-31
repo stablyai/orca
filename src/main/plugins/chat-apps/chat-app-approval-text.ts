@@ -11,6 +11,9 @@ const MOST_ON_BUTTON = 40
 /** How Orca marks where words are missing. */
 const CUT = /\n(?:… \(truncated\)|\[Orca: output truncated)/
 
+/** More than `toSafeDisplayBlock` takes away: some of these join letters, but none belongs in a command. */
+const UNSEEN = /[\p{Default_Ignorable_Code_Point}\u2800]/u
+
 export const isAllOnButtons = (options: readonly Option[]): boolean =>
   options.every((it) => !it.description && it.label.length <= MOST_ON_BUTTON)
 
@@ -28,6 +31,7 @@ export async function approvalInOnePost(
   if (
     (prompt.kind === 'approval' && prompt.isPartial) ||
     CUT.test(all) ||
+    UNSEEN.test(all) ||
     toSafeDisplayBlock(all) !== all.trim()
   ) {
     return null

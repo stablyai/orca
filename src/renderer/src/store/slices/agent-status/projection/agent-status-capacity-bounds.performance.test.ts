@@ -1,10 +1,10 @@
 import { beforeEach, expect, it, vi } from 'vitest'
 import { useAppStore } from '@/store'
 import * as keyedRecordTransitions from '@/store/record-transitions/keyed-record-transitions'
-import type { SleepingAgentSessionRecord } from '../../../../../../shared/agent-session/lifecycle/agent-session-resume'
-import { chatPaneKey } from '../../../../../../shared/agent-session/view/structured-agent-session-projection'
-import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../../shared/workspace/identity/floating-workspace-id'
-import type { TerminalTab } from '../../../../../../shared/workspace-layout/terminal-tab-types'
+import type { SleepingAgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-resume'
+import { chatPaneKey } from '#shared/agent-session/view/structured-agent-session-projection'
+import { FLOATING_TERMINAL_WORKTREE_ID } from '#shared/workspace/identity/floating-workspace-id'
+import type { TerminalTab } from '#shared/workspace-layout/terminal-tab-types'
 import { makeUnifiedTab } from '../../tabs/tab-group.test-fixture'
 
 const FIXED_TIME = 1_700_000_000_000

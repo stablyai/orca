@@ -54,10 +54,12 @@ function validRow(
 const MAX_EXPIRED_ROWS = 200
 
 /** What stays of a snooze whose time ran out. */
-function endedSnooze(row: ThreadNotificationSnooze): ThreadNotificationSnooze {
-  const { until, revision, setAt, agent, provider, seen } = row
+export function endedSnooze(
+  row: ThreadNotificationSnooze
+): Extract<ThreadNotificationSnooze, { cleared: true }> {
+  const { until, revision, setAt, agent, provider, seen, undone } = row
   const returnedAt = 'cleared' in row ? row.returnedAt : until
-  return { cleared: true, until, revision, setAt, agent, provider, returnedAt, seen }
+  return { cleared: true, until, revision, setAt, agent, provider, returnedAt, seen, undone }
 }
 
 /** Expired rows keep their revision, so a late write cannot restart a mute; the newest are enough. */
@@ -141,8 +143,11 @@ export function setThreadNotificationSnooze(
       setAt: now,
       agent: prior?.agent,
       provider: prior?.provider,
-      // A desktop's own timer can fire just before this host's.
-      returnedAt: returnedAt ?? (endsOnTime(prior, now) ? prior?.until : undefined)
+      // A desktop's own timer can fire just before this host's, or just after.
+      ...(prior && 'cleared' in prior ? { returnedAt: prior.returnedAt, seen: prior.seen } : {}),
+      ...(returnedAt !== undefined || endsOnTime(prior, now)
+        ? { returnedAt: returnedAt ?? prior?.until }
+        : {})
     })
   }
   store.updateUI({ threadNotificationSnoozes: Object.fromEntries(next) })
@@ -337,12 +342,18 @@ export type NewSnooze =
   | Omit<Extract<ThreadNotificationSnooze, { cleared: true }>, 'revision' | 'setAt'>
 
 /** Writes a snooze, or its end, over whatever was saved there. Answers its revision. */
-export function writeThreadSnooze(store: Store, key: string, snooze: NewSnooze, above = 0): number {
+export function writeThreadSnooze(
+  store: Store,
+  key: string,
+  snooze: NewSnooze,
+  above = 0,
+  setAt?: number
+): number {
   const now = Date.now()
   const rows = retainedRows(threadSnoozes(store), now)
   const last = rows.get(key)
   const revision = Math.max(now, above + 1, last === undefined ? 0 : revisionOf(last) + 1)
-  rows.set(key, { ...snooze, revision, setAt: now })
+  rows.set(key, { ...snooze, revision, setAt: setAt ?? now })
   store.updateUI?.({ threadNotificationSnoozes: Object.fromEntries(rows) })
   return revision
 }

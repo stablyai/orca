@@ -8,7 +8,7 @@ import {
 import { splitWorktreeId } from '#shared/worktree/id'
 import { worktreePtyBelongsToHost, type WorktreePtyHostFence } from './worktree-pty-host-fence'
 
-export type ProjectRemovalImpact = {
+type ProjectRemovalImpact = {
   liveTerminals: number
   workspacesWithMetadata: number
 }

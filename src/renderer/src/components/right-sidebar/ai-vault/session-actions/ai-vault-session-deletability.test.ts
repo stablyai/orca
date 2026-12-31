@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { toRuntimeExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
+import { toRuntimeExecutionHostId } from '#shared/execution-host/execution-host'
 import { replaceRuntimeEnvironmentRevisions } from '@/runtime/rpc/environment-revisions/runtime-environment-revision'
 import { aiVaultSessionDeleteTarget } from './ai-vault-session-deletability'
 

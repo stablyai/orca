@@ -1,8 +1,9 @@
 import { useCallback } from 'react'
 import { useAppStore } from '@/store'
 import { translate } from '@/i18n/i18n'
+import { toastFailedWorkspaceChange } from '@/store/slices/worktrees/metadata/workspace-change-not-saved-toast'
 import { toast } from 'sonner'
-import { getWorkspaceStatus } from '../../../../../../shared/workspace/status/workspace-statuses'
+import { getWorkspaceStatus } from '#shared/workspace/status/workspace-statuses'
 import { switchSortToManualAfterDrop } from '../../worktree-list/listing/manual-sort-switch-toast'
 import { resolveFullLaneDropIndex } from '../drag/workspace-kanban-filtered-drop-index'
 import { shownBoardLane } from '../drag/workspace-kanban-sidebar-drop'
@@ -11,19 +12,15 @@ import {
   shouldWriteManualOrderForGroupDrop,
   type WorktreeDragGroup
 } from '../../worktree-list/drag/worktree-manual-order'
-import type { WorktreeMeta } from '../../../../../../shared/worktree/meta-types'
-import type {
-  WorkspaceStatus,
-  WorkspaceStatusDefinition,
-  Worktree
-} from '../../../../../../shared/worktree/types'
+import type { WorktreeMeta } from '#shared/worktree/meta-types'
+import type { WorkspaceStatus, WorkspaceStatusDefinition, Worktree } from '#shared/worktree/types'
 import type { WorktreeMetaBatchUpdate } from '../../../../store/slices/worktrees/metadata/worktree-meta-update-options'
 import type { WorktreeManualOrderCatalog } from '../../worktree-list/drag/worktree-manual-order-catalog'
 import { isWorkspaceStatusAllowedOnHost } from '@/store/workspaces/status/host-workspace-status-columns'
 import {
   composeWorktreeHostIdentity,
   getWorktreeHostIdentity
-} from '../../../../../../shared/worktree/host-qualified-identity'
+} from '#shared/worktree/host-qualified-identity'
 
 type LaneView = { items: readonly Worktree[] }
 
@@ -131,6 +128,7 @@ export function useWorkspaceKanbanWorktreeActions(args: {
           { executionHostId: current.hostId ?? 'local' }
         )
         .then((result) => {
+          toastFailedWorkspaceChange(result)
           if (result.ok) {
             maybeSyncTaskStatuses([worktreeKey], status)
           }
@@ -299,11 +297,13 @@ export function useWorkspaceKanbanWorktreeActions(args: {
       if (!current || current.isPinned) {
         return
       }
-      void args.updateWorktreeMeta(
-        worktreeId,
-        { isPinned: true },
-        { executionHostId: current.hostId ?? 'local' }
-      )
+      void args
+        .updateWorktreeMeta(
+          worktreeId,
+          { isPinned: true },
+          { executionHostId: current.hostId ?? 'local' }
+        )
+        .then(toastFailedWorkspaceChange)
     },
     [args]
   )

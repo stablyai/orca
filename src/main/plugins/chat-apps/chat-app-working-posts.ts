@@ -4,6 +4,7 @@ import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
 import { parsePluginConversation, pluginIdPart } from '#shared/connectors/plugin-chat-accounts'
 import type {
   ChatButton,
+  ChatIncoming,
   ChatMessageAt,
   ChatPress,
   ChatPressed
@@ -34,6 +35,8 @@ const stopButton = (): ChatButton => ({
   label: 'Stop',
   style: 'bad'
 })
+/** Under the post in an app without buttons. */
+const HOW_TO_STOP = 'Reply to this message with "stop" to stop.'
 const NOTHING: ChatPressed = { note: 'No active turn to stop.' }
 const NOT_YET: ChatPressed = {
   note: 'The work has not begun, so it cannot be stopped yet. Try again in a moment.'
@@ -47,8 +50,14 @@ type Post = {
   at?: ChatMessageAt
   text?: string
   stop?: ChatButton
+  /** The app has no buttons, so a reply stops it. */
+  isTyped: boolean
   nextEditAt: number
 }
+
+const buttonsOf = ({ stop, isTyped }: Post) => (stop && !isTyped ? [stop] : undefined)
+const shownText = ({ isTyped }: Post, text: string) =>
+  isTyped ? `${text}\n\n${HOW_TO_STOP}` : text
 
 /** What a chat shows while the assistant works: a sign on each question, and one "Working on it…"
  *  post in the conversation. The answer is a post of its own, as a changed one rings nobody. Which
@@ -75,6 +84,7 @@ export class ChatAppWorkingPosts {
       state: ChatAppStateStore
       outbox: ChatAppOutbox
       journal: () => Promise<DiscardableReplyJournal | null>
+      seam?: () => Pick<ExternalConversationSeam, 'compacting'> | null
     }
   ) {}
 
@@ -112,16 +122,23 @@ export class ChatAppWorkingPosts {
         account,
         conversation: externalId,
         deliveryIds: [deliveryId],
-        ...(live.limits.buttons ? { stop: stopButton() } : {}),
+        stop: stopButton(),
+        isTyped: !live.limits.buttons,
         nextEditAt
       }
       this.posts.set(externalId, post)
       void this.deps.outbox
-        .working(account, externalId, turnStatusText({}), question, post.stop && [post.stop])
+        .working(
+          account,
+          externalId,
+          shownText(post, turnStatusText({})),
+          question,
+          buttonsOf(post)
+        )
         .then((shown) => {
           const { at } = shown ?? {}
           post.at = at
-          post.stop = shown?.buttons[0]
+          post.stop = post.isTyped ? post.stop : shown?.buttons[0]
           this.savePost(post)
           if (!at && this.posts.get(externalId) === post) {
             this.posts.delete(externalId)
@@ -133,6 +150,21 @@ export class ChatAppWorkingPosts {
       this.onTheWay.delete(way)
       this.clean(account)
     }
+  }
+
+  /** The press that a "stop" in reply to the post stands for, in an app without buttons. */
+  typed(
+    externalId: string,
+    { id, chat, thread, replyTo, sender, text, files, forwarded }: ChatIncoming
+  ): ChatPress | null {
+    const { at, stop, isTyped } = this.posts.get(externalId) ?? {}
+    // Signs around it, but no word in any script.
+    const isStop = /^[\s\p{P}]*stop[\s\p{P}]*$/iu.test(text)
+    if (!isTyped || !at || !stop || !isStop || files?.length || forwarded.length > 0) {
+      return null
+    }
+    const isReply = at.message === replyTo?.id && isPressedAt(at, { ...at, chat: chat.id, thread })
+    return isReply ? { id, at, button: stop.id, sender } : null
   }
 
   /** Somebody who may stop it pressed the button. */
@@ -189,14 +221,16 @@ export class ChatAppWorkingPosts {
     }
     const live = post && this.deps.outbox.connectionOf(account)
     if (live && event.kind === 'activity') {
-      const [text] = cutPosts(escapePostText(turnStatusText(event)), live.limits.text)
+      const status = shownText(post, escapePostText(turnStatusText(event)))
+      const [text] = cutPosts(status, live.limits.text)
       const { at } = post
       const mayEdit = live.can.includes('edit') && Date.now() >= post.nextEditAt
       if (at && mayEdit && !this.calls.has(at) && text && text !== post.text) {
         post.text = text
         post.nextEditAt = Date.now() + EDIT_GAP_MS
-        const edit = live.edit(at, { text, buttons: post.stop ? [post.stop] : [] }).then((said) => {
+        const edit = live.edit(at, { text, buttons: buttonsOf(post) ?? [] }).then((said) => {
           this.calls.delete(at)
+          post.text = said.kind === 'done' ? text : undefined
           if (said.kind === 'later') {
             post.nextEditAt = Date.now() + (said.afterMs ?? EDIT_GAP_MS)
           } else if (said.kind === 'never') {
@@ -231,9 +265,10 @@ export class ChatAppWorkingPosts {
     const { state, outbox } = this.deps
     const entries = this.waits.get(account)?.isLimit ? [] : state.shown(account)
     const journal = entries.length > 0 ? await this.deps.journal() : null
+    const compacting = this.deps.seam?.()?.compacting(`plugin:${account}`) ?? []
     const asked = entries
       .flatMap(({ deliveryIds }) => deliveryIds)
-      .filter((id) => !this.onTheWay.has(`${account}\0${id}`))
+      .filter((id) => !this.onTheWay.has(`${account}\0${id}`) && !compacting.includes(id))
     const keys = asked.map((deliveryId) => ({ account: `plugin:${account}`, deliveryId }))
     const rows = await journal?.read(undefined, { keys })
     // What was not asked about, such as a question that came meanwhile, counts as open.

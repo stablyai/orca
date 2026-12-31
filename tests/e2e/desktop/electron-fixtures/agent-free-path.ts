@@ -11,7 +11,7 @@ import path from 'node:path'
 import {
   getTuiAgentDetectCommands,
   TUI_AGENT_CONFIG
-} from '../../../../src/shared/agent-launch/catalog/tui-agent-config'
+} from '#shared/agent-launch/catalog/tui-agent-config'
 
 // Login shells add these back from /etc, whatever PATH the app was given.
 const SYSTEM_PATH_DIRS = [

@@ -13,9 +13,9 @@ import {
   workspaceOrScratchFileAddress
 } from '../runtime-file-routing'
 import { readRemoteFileContent } from './runtime-remote-file-content'
-import { isAgentSessionAttachmentStorePath } from '../../../../../shared/agent-session/agent-session-attachments'
-import { decodeSvgBase64, isSvgFilePath } from '../../../../../shared/file-preview/svg-document'
-import type { LocalFileAccess } from '../../../../../shared/file-access/local-file-access'
+import { isAgentSessionAttachmentStorePath } from '#shared/agent-session/agent-session-attachments'
+import { decodeSvgBase64, isSvgFilePath } from '#shared/file-preview/svg-document'
+import type { LocalFileAccess } from '#shared/file-access/local-file-access'
 import { withUncHostConfirmation } from '@/lib/files/access/unc-host-confirmation'
 import {
   isHostFileOutsideWorkspaces,
@@ -38,7 +38,11 @@ export async function readRuntimeFileContent(
     return readRuntimeFileContentAsStored(args)
   }
   const result = await readRuntimeFileContentAsStored({ ...args, pageOversizedBinary: false })
-  const markup = result.isBinary && result.content ? decodeSvgBase64(result.content) : null
+  // Why: a new, empty SVG comes back as zero image bytes, which is still editable (empty) markup.
+  const isEmptySvg =
+    result.isImage === true && result.mimeType === 'image/svg+xml' && !result.mediaUrl
+  const markup =
+    result.isBinary && (result.content || isEmptySvg) ? decodeSvgBase64(result.content) : null
   if (markup === null) {
     return result
   }
@@ -68,7 +72,9 @@ export function readWorktreeFileContent(
     relativePath: getRelativePathInsideWorktree(context.worktreePath, filePath) ?? undefined,
     worktreeId: context.worktreeId ?? undefined,
     connectionId: context.connectionId,
-    expectedExternalSshTargetId: context.expectedExternalSshTargetId
+    expectedExternalSshTargetId: context.expectedExternalSshTargetId,
+    expectedEnvironmentPairingRevision: context.expectedEnvironmentPairingRevision,
+    expectedEnvironmentRuntimeId: context.expectedEnvironmentRuntimeId
   })
 }
 
@@ -83,6 +89,7 @@ async function readRuntimeFileContentAsStored({
   access,
   terminalArtifactGrantId,
   expectedEnvironmentPairingRevision,
+  expectedEnvironmentRuntimeId,
   pageOversizedBinary,
   wakeWslDistro,
   decodeUtf16Bom,
@@ -90,6 +97,9 @@ async function readRuntimeFileContentAsStored({
 }: RuntimeFileReadArgs): Promise<RuntimeReadableFileContent> {
   assertExternalSshReadOwnership(target, connectionId, expectedExternalSshTargetId)
   if (target.kind !== 'environment' || !worktreeId) {
+    if (expectedEnvironmentRuntimeId !== undefined) {
+      throw new Error('Pinned runtime read requires a remote worktree')
+    }
     const readLocal = () =>
       window.api.fs.readFile({
         filePath,
@@ -108,6 +118,9 @@ async function readRuntimeFileContentAsStored({
   }
   // Why: decided synchronously so ordinary reads pin their pairing without an extra await.
   if (isHostFileOutsideWorkspaces({ filePath, relativePath, grantId: terminalArtifactGrantId })) {
+    if (expectedEnvironmentRuntimeId !== undefined) {
+      throw new Error('Pinned runtime read is not supported for files outside workspaces')
+    }
     return readHostFileOutsideWorkspaces({
       target,
       worktreeId,
@@ -123,9 +136,10 @@ async function readRuntimeFileContentAsStored({
     throw new Error('Remote file is outside the owning runtime worktree')
   }
 
+  const { worktreeSelector: worktree, relativePath: rel } = address
   return readRemoteFileContent(
-    { target, worktree: address.worktreeSelector, relativePath: address.relativePath },
-    { pageOversizedBinary: pageOversizedBinary === true }
+    { target, worktree, relativePath: rel, expectedEnvironmentPairingRevision },
+    { pageOversizedBinary: pageOversizedBinary === true, expectedEnvironmentRuntimeId }
   )
 }
 
