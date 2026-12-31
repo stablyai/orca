@@ -11,7 +11,7 @@ import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 const InviteAnswer = lazyZodSchema(() => z.object({ sent: z.boolean() }))
 
 /** `requestId`: one per press of Share or Resend, so no retry inside it mails twice. */
-export type BotInviteEmail = {
+type BotInviteEmail = {
   to: string
   agentName: string
   mascot?: BotMascotId
@@ -24,7 +24,7 @@ export type BotInviteCloudCall = <T>(
 ) => Promise<{ status: 'ok'; value: T } | { status: 'reconnect-required' }>
 
 /** One invite request; a rejected access token throws so the session refreshes and retries once. */
-export async function postBotInvite(
+async function postBotInvite(
   apiBaseUrl: string,
   accessToken: string,
   invite: BotInviteEmail,

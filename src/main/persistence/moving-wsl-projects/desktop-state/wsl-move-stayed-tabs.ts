@@ -17,7 +17,7 @@ import { oneEntryPerOpenFile } from '../manifest-scope/wsl-move-open-file-entrie
 import { withoutDesktopFocus, withoutPtyBindings } from '../terminal-state/wsl-move-session-rewrite'
 import { withoutWindowsShellChoices } from './wsl-move-windows-shell-choices'
 
-export type WslMoveStayedTabs = {
+type WslMoveStayedTabs = {
   /** Null when there is no file, browser or terminal tab to send. */
   session: WorkspaceSessionState | null
   hasTerminals: boolean
