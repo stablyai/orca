@@ -91,6 +91,7 @@ const BRANDS: Readonly<Record<string, BotAppBrand>> = {
   granola: { logo: granolaLogo, darkLogo: granolaDarkLogo },
   'fish-voice-agents': fishAudioBrand,
   fishvoiceagents: fishAudioBrand,
+  fishaudio: fishAudioBrand,
   intercom: { logo: intercomLogo, whiteMark: true },
   playwright: { logo: playwrightLogo }
 }
