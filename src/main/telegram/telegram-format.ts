@@ -10,6 +10,7 @@ import {
   releaseMarkdownEscapes
 } from './telegram-markdown-escapes'
 import { replaceInlineLinks } from '../../shared/markdown/markdown-inline-links'
+import { markdownPlainText } from '#shared/markdown/markdown-plain-text'
 import { GLOB_DOUBLE_STAR_PATTERN } from '../../shared/markdown/markdown-glob-stars'
 
 export const TELEGRAM_MAX_MESSAGE_CHARS = 4096
@@ -412,7 +413,7 @@ export function buildReplyDocumentSummary(markdown: string, maxChars = 600): str
     summaryLines.push(codeBlock ? '[code block]' : (lines[i] ?? ''))
     i = codeBlock?.nextLine ?? i + 1
   }
-  const plain = summaryLines.join(' ').replace(/\s+/g, ' ').trim()
+  const plain = markdownPlainText(summaryLines.join('\n'))
   if (plain.length <= maxChars) {
     return plain
   }
