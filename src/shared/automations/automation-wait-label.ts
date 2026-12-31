@@ -34,7 +34,8 @@ function watchedPr(name: string, on: readonly AutomationLabelTrigger[] | undefin
 type AutomationLabelForm = 'chip' | 'activity'
 
 /** A PR watch kept at its default name reads "Watching PR #48061" as a chip and "on PR #48061" in
- *  Activity ("Wait on PR #48061 woke …"); any other keeps its stored name, unchanged. */
+ *  Activity ("Wait on PR #48061 woke …"); any other keeps its stored name as a chip and strips a
+ *  redundant leading "Wait for/on" prefix in Activity. */
 export function automationWaitLabel(
   automation: { name: string; on?: readonly AutomationLabelTrigger[] },
   t: CopyTranslate,
@@ -42,7 +43,7 @@ export function automationWaitLabel(
 ): string {
   const number = watchedPr(automation.name, automation.on)
   if (!number) {
-    return automation.name
+    return form === 'activity' ? stripLeadingWaitPrefix(automation.name) : automation.name
   }
   return form === 'chip'
     ? t('bots.items.link.watchingPr', 'Watching PR #{{number}}', { number })
