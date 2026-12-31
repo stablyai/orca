@@ -101,8 +101,11 @@ export async function stopWorkerOverUsage(
   }
   const stopping = stopWorkerAndHelpers(runtime, dispatch.id, undefined)
   // Named before any await: a stop pending on a worker that was ready a moment ago is this one.
-  db.workerStops.namePendingWorkerStop(dispatch.id, usageCutoffStopReason(reason))
-  await stopping
+  try {
+    db.workerStops.namePendingWorkerStop(dispatch.id, usageCutoffStopReason(reason))
+  } finally {
+    await stopping
+  }
 }
 
 /** Null without the worker's own provider session: worktree usage may be another session's. */

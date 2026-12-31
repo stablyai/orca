@@ -8,6 +8,11 @@ import {
 } from '../../workers/lifecycle/context-only-dispatch-release'
 import { isEquivalentPaneKey } from '../pane-key-match'
 import { refuseStopWhileKeptOpen } from '../worker-terminal/worker-terminal-user-keep'
+import {
+  forgetPendingStopReason,
+  readPendingStopReason,
+  withPendingStopReason
+} from './pending-stop-reason'
 import type { StoppedAgentEnd } from './worker-stop-turn-proof'
 import { TURN_UNPROVEN_STAGE, isFencedByStop, isStopTurnUnproven } from './worker-stop-turn-proof'
 import { reconcileTaskAfterDispatchInterruption } from '../dispatch-context/task-dispatch-reconciliation'
@@ -21,14 +26,13 @@ import {
 } from '../lifecycle-transition'
 
 export class WorkerStopStore extends OrchestrationStore {
-  /** Why Orca itself began a stop that isn't proven yet; a restart forgets it. */
-  private readonly pendingStopReasons = new Map<string, string>()
-
   /** Names the stop its caller just began, e.g. the usage kill-switch; the row shows it once that stop is proven. */
   namePendingWorkerStop(dispatchId: string, reason: string): void {
     const state = this.orchestration.workerDispatches.getWorkerDispatch(dispatchId)?.state
     if (state === 'stopping' || state === 'stop_unknown') {
-      this.pendingStopReasons.set(dispatchId, reason)
+      this.orchestration.workerDispatches.mergeWorkerStartOptions(dispatchId, (startOptions) =>
+        withPendingStopReason(startOptions, reason)
+      )
     }
   }
 
@@ -113,6 +117,8 @@ export class WorkerStopStore extends OrchestrationStore {
           projection: {
             stage: isStopTurnUnproven(worker) ? worker.stage : 'stop_requested',
             runtime_epoch: runtimeEpoch,
+            // An earlier stop's reason never names this one.
+            ...forgetPendingStopReason(worker.start_options),
             updated_at: new Date().toISOString()
           }
         })
@@ -128,8 +134,6 @@ export class WorkerStopStore extends OrchestrationStore {
         reconcileTaskAfterDispatchInterruption(this.orchestration, dispatch.task_id, dispatchId)
         this.orchestration.questions.closeQuestionsForDispatch(dispatchId)
         this.db.exec('COMMIT')
-        // An earlier stop's reason never names this one.
-        this.pendingStopReasons.delete(dispatchId)
         return {
           disposition: 'stopping',
           worker: this.orchestration.workerDispatches.getWorkerDispatch(dispatchId)!,
@@ -163,7 +167,9 @@ export class WorkerStopStore extends OrchestrationStore {
           to: unproven ? 'abandoned' : 'stopped',
           projection: {
             ...(unproven ? {} : { stage: 'process_stopped' }),
-            last_error: (unproven ? end?.error : this.pendingStopReasons.get(dispatchId)) ?? null,
+            last_error:
+              (unproven ? end?.error : readPendingStopReason(worker.start_options)) ?? null,
+            ...forgetPendingStopReason(worker.start_options),
             updated_at: new Date().toISOString()
           }
         })
@@ -186,7 +192,6 @@ export class WorkerStopStore extends OrchestrationStore {
           releaseExitedWorkerTerminalInTransaction(this.orchestration, dispatchId)
         }
         this.db.exec('COMMIT')
-        this.pendingStopReasons.delete(dispatchId)
         return this.orchestration.workerDispatches.getWorkerDispatch(dispatchId)!
       } catch (error) {
         this.db.exec('ROLLBACK')

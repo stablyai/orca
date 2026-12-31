@@ -468,10 +468,10 @@ describe('stopWorkerOverUsage', () => {
     dbs.push(fixture.db)
     const { dispatchId } = await fixture.startWorker()
     reportSession(fixture.runtime, 'codex', 'measured-session')
-    const exits = () =>
+    const exits = (db = fixture.db, runtimeId = fixture.runtime.parts.host.getRuntimeId()) =>
       observeTerminalWorkerExit(
-        fixture.db,
-        fixture.runtime.parts.host.getRuntimeId(),
+        db,
+        runtimeId,
         {
           handle: 'term_worker',
           paneKey: workerPaneKey,
@@ -482,12 +482,21 @@ describe('stopWorkerOverUsage', () => {
           processDeathCertified: true,
           gone: { reason: 'exited', lastOutput: undefined }
         },
-        { getDb: () => fixture.db, isWaitingForMail: () => false, notify: () => {} }
+        { getDb: () => db, isWaitingForMail: () => false, notify: () => {} }
       )
+    /** The stores as the next Orca process finds them. */
+    const reopen = () => {
+      const dir = mkdtempSync(path.join(tmpdir(), 'orca-usage-cutoff-'))
+      dirs.push(dir)
+      const filename = path.join(dir, 'orchestration.db')
+      fixture.db.db.prepare('VACUUM INTO ?').run(filename)
+      return openDb(filename)
+    }
     return {
       ...fixture,
       dispatchId,
       exits,
+      reopen,
       halt: () =>
         stopWorkerOverUsage(
           fixture.runtime,
@@ -518,6 +527,36 @@ describe('stopWorkerOverUsage', () => {
       state: 'stopped',
       last_error: 'usage_kill_switch:max_tokens'
     })
+  })
+
+  it('still names the cap when the exit that proves its stop comes after a restart', async () => {
+    const { runtime, dispatchId, exits, halt, reopen } = await startWorker()
+    vi.mocked(runtime.parts.tabClose.closeTerminal).mockRejectedValue(new Error('close refused'))
+    await halt()
+    const db = reopen()
+    const worker = () => db.workerDispatches.getWorkerDispatch(dispatchId)
+    expect(worker()).toMatchObject({ state: 'stop_unknown', last_error: 'close refused' })
+    exits(db, 'next-runtime')
+    expect(worker()).toMatchObject({
+      state: 'stopped',
+      last_error: 'usage_kill_switch:max_tokens'
+    })
+  })
+
+  it('names a stop a restart cut short, unless someone else then stopped the worker', async () => {
+    const { runtime, dispatchId, exits, halt, reopen } = await startWorker()
+    vi.mocked(runtime.parts.tabClose.closeTerminal).mockReturnValue(new Promise(() => {}))
+    void halt()
+    const [untouched, stoppedAgain] = [reopen(), reopen()]
+    stoppedAgain.workerStops.beginWorkerStop(dispatchId, 'next-runtime')
+    const lastErrors = [untouched, stoppedAgain].map((db) => {
+      exits(db, 'next-runtime')
+      return db.workerDispatches.getWorkerDispatch(dispatchId)
+    })
+    expect(lastErrors).toMatchObject([
+      { state: 'stopped', last_error: 'usage_kill_switch:max_tokens' },
+      { state: 'stopped', last_error: null }
+    ])
   })
 
   it('never names a stop someone else began, even one proven later', async () => {
