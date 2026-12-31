@@ -1,5 +1,6 @@
 // @vitest-environment happy-dom
 import { act, cleanup, renderHook } from '@testing-library/react'
+import * as monaco from 'monaco-editor/esm/vs/editor/editor.api.js'
 import { useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { afterEach, expect, it, vi } from 'vitest'
@@ -19,6 +20,7 @@ import { clearRuntimeCompatibilityCache } from '@/runtime/rpc/compatibility/runt
 import { createCompatibleRuntimeStatusResponse } from '@/runtime/rpc/testing/runtime-compatibility-test-fixture'
 import * as lf from '@/runtime/workspace-layout/server/testing/server-layout-frames.test-fixture'
 import { useAppStore } from '@/store'
+import { stubCanvasMeasureText } from '@/test-support/monaco/canvas-measure-text-stub'
 import { makeOpenFile } from '@/store/slices/editor/types/open-file.test-fixture'
 import { makeWorktree } from '@/store/slices/worktrees/worktree.test-fixture'
 import {
@@ -132,6 +134,13 @@ function showEditedFileAsUnstaged(): void {
       [file.worktreeId]: [{ path: 'edited.ts', status: 'modified', area: 'unstaged' }]
     }
   })
+}
+
+const formattedResponse = {
+  id: '1',
+  ok: true,
+  result: { kind: 'formatted', text: 'formatted\n' },
+  _meta: { runtimeId: 'local' }
 }
 
 const stageEditedFile = (repoTarget: RuntimeClientTarget, connectionId?: string): Promise<void> =>
@@ -388,6 +397,97 @@ it.each([
   }
 })
 
+// Race: formatted text put into the editor after a Discard counted as typed after it, so a later auto save could write it back.
+it('leaves the editor and the file alone when Discard runs while the formatter does', async () => {
+  stubCanvasMeasureText()
+  const model = monaco.editor.createModel('typed, not saved\n', 'plaintext')
+  const editor = monaco.editor.create(document.createElement('div'), { model })
+  const turnOffAutoSave = turnOnAutoSave()
+  useAppStore.setState({
+    settings: { ...useAppStore.getState().settings!, editorFormatOnSave: true },
+    worktreesByRepo: {
+      repo: [makeWorktree({ id: file.worktreeId, repoId: 'repo', hostId: 'local' })]
+    }
+  })
+  const disk = stubGuardedDisk({ '/repo/edited.ts': 'on disk\n' })
+  let finishFormat = (_response: unknown): void => {}
+  const formatText = vi.fn(() => new Promise((resolve) => (finishFormat = resolve)))
+  // The editor needs the real window, which the disk stub replaces.
+  vi.unstubAllGlobals()
+  vi.stubGlobal('api', { fs: { writeFile: disk.writeFile }, runtime: { call: formatText } })
+  const detachController = attachEditorAutosaveController(useAppStore)
+  try {
+    const { result } = renderSectionSave(() => {})
+    const typedAtGitDiscardCount = currentGitDiscardCount()
+    result.current.modifiedEditorsRef.current.set(0, editor)
+    model.onDidChangeContent(() =>
+      result.current.setSections((prev) =>
+        prev.map((s) => ({
+          ...s,
+          modifiedContent: model.getValue(),
+          typedAtGitDiscardCount: currentGitDiscardCount()
+        }))
+      )
+    )
+    await act(() => vi.advanceTimersByTimeAsync(500))
+    expect(formatText).toHaveBeenCalledOnce()
+
+    const discard = runGitPathMutationWithEditorsHeld(
+      { worktreeId: file.worktreeId, worktreePath: '/repo', repoTarget: { kind: 'local' } },
+      ['edited.ts'],
+      async () => disk.files.set('/repo/edited.ts', 'on disk\n')
+    )
+    await act(async () => {
+      finishFormat(formattedResponse)
+      await discard
+    })
+    await act(() => vi.advanceTimersByTimeAsync(5000))
+
+    expect(disk.files.get('/repo/edited.ts')).toBe('on disk\n')
+    expect(model.getValue()).toBe('typed, not saved\n')
+    expect(result.current.sections).toMatchObject([
+      { modifiedContent: 'typed, not saved\n', typedAtGitDiscardCount }
+    ])
+  } finally {
+    detachController()
+    turnOffAutoSave()
+    editor.dispose()
+    model.dispose()
+  }
+})
+
+// Data loss: closing "View all" while the formatter ran dropped the save, and with it the typed text.
+it('writes the formatted text when the tab closes while the formatter runs', async () => {
+  const disk = stubGuardedDisk({ '/repo/edited.ts': 'on disk\n' })
+  let finishFormat = (_response: unknown): void => {}
+  const formatText = vi.fn(() => new Promise((resolve) => (finishFormat = resolve)))
+  Object.assign(window.api, { runtime: { call: formatText } })
+  const { settings } = useAppStore.getState()
+  useAppStore.setState({
+    settings: { ...getDefaultSettings('/home/dev'), editorFormatOnSave: true }
+  })
+  try {
+    let isTabOpen = true
+    const section = editedSection(() => {})
+    section.operation!.assertCurrent = () => {
+      if (!isTabOpen) {
+        throw new Error(getOwnerChangedMessage())
+      }
+    }
+    const { result, unmount } = renderSectionSave(() => {}, null, section)
+    const save = result.current.handleSectionSaveRef.current(0)
+    await vi.waitFor(() => expect(formatText).toHaveBeenCalledOnce())
+    isTabOpen = false
+    unmount()
+    finishFormat(formattedResponse)
+    await save
+
+    expect(disk.files.get('/repo/edited.ts')).toBe('formatted\n')
+  } finally {
+    useAppStore.setState({ settings })
+  }
+})
+
 // Race: the next auto save compared the disk with the text before the last write, so it was refused.
 it('auto saves what was typed while the auto save before it was writing', async () => {
   let finishWrite = (): void => {}
@@ -469,6 +569,7 @@ it('saves remote combined-diff section across WSL wake and counts post-write own
   useAppStore.getState().markEnvironmentSshStateStale(env)
   const [writes, track]: [string[], ReturnType<typeof vi.fn>] = [[], vi.fn()]
   let [woke, move] = [false, false]
+  let runtimeId = 'rt-1'
   const onW = () => (
     (woke = true),
     cg.advanceRuntimeEnvironmentConnectionGeneration(env),
@@ -476,11 +577,17 @@ it('saves remote combined-diff section across WSL wake and counts post-write own
   )
   const call = vi.fn(async (req: { method: string; params?: { content?: string } }) => {
     if (req.method === 'status.get') {
-      return (!woke && onW(), createCompatibleRuntimeStatusResponse('rt-1'))
+      return (!woke && onW(), createCompatibleRuntimeStatusResponse(runtimeId))
+    }
+    if (req.method === 'files.formatText') {
+      runtimeId = 'rt-2'
+      clearRuntimeCompatibilityCache()
+      const result = { kind: 'formatted', text: 'formatted\n' }
+      return { id: 'f', ok: true, result, _meta: { runtimeId: 'rt-1' } }
     }
     writes.push(String(req.params?.content ?? ''))
     void (move && useAppStore.setState({ worktreesByRepo: { 'r-d': [mkWt('/home/dev/moved')] } }))
-    return { id: 'w', ok: true, result: { ok: true }, _meta: { runtimeId: 'rt-1' } }
+    return { id: 'w', ok: true, result: { ok: true }, _meta: { runtimeId } }
   })
   vi.stubGlobal('api', { telemetryTrack: track, runtimeEnvironments: { call } })
   try {
@@ -498,6 +605,12 @@ it('saves remote combined-diff section across WSL wake and counts post-write own
     expect(track).toHaveBeenCalledWith(...obs('editor_save_wake_ok'))
     await save('second\n')
     expect([writes, track.mock.calls.length]).toEqual([['typed, not saved\n', 'second\n'], 1])
+    // Another server took over after formatting, so the formatted text must not be written there.
+    const settings = { ...getDefaultSettings('/home/dev'), editorFormatOnSave: true }
+    useAppStore.setState({ settings })
+    await save('not here\n')
+    expect([writes.length, result.current.sections[0]?.dirty]).toEqual([2, true])
+    useAppStore.setState({ settings: getDefaultSettings('/home/dev') })
     await ((move = true), save('third\n'))
     expect([result.current.sections[0]?.dirty, track.mock.calls.length]).toEqual([true, 2])
     expect(track).toHaveBeenLastCalledWith(...obs('editor_save_owner_changed'))
