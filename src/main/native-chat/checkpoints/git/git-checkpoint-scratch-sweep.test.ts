@@ -1,15 +1,16 @@
 import { existsSync } from 'node:fs'
-import { mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { mkdir, mkdtemp, rm, symlink, utimes, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { sweepStaleCheckpointScratch } from './git-checkpoint-scratch-sweep'
+import { privateObjdirsInUse, sweepStaleCheckpointScratch } from './git-checkpoint-scratch-sweep'
 
 const ELEVEN_MINUTES_MS = 11 * 60_000
 const tempDirs: string[] = []
 
 afterEach(async () => {
   vi.useRealTimers()
+  privateObjdirsInUse.clear()
   for (const dir of tempDirs.splice(0)) {
     await rm(dir, { recursive: true, force: true })
   }
@@ -48,5 +49,47 @@ describe('sweepStaleCheckpointScratch', () => {
       true,
       true
     ])
+  })
+
+  it('removes stale objects/tmp_objdir-orca-checkpoint-* dirs past ten minutes while keeping in-use, fresh, incoming, and symlink entries', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    const gitCommonDir = await createGitCommonDir()
+    const objectsDir = path.join(gitCommonDir, 'objects')
+    const stalePrivate = path.join(objectsDir, 'tmp_objdir-orca-checkpoint-abc123')
+    const inUsePrivate = path.join(objectsDir, 'tmp_objdir-orca-checkpoint-inuse1')
+    const nestedPack = path.join(stalePrivate, 'ab', 'cdef0123')
+    const gitIncoming = path.join(objectsDir, 'tmp_objdir-incoming-xyz789')
+    const externalTarget = await createGitCommonDir()
+    const externalFile = path.join(externalTarget, 'keep.txt')
+    const symlinkPrivate = path.join(objectsDir, 'tmp_objdir-orca-checkpoint-symlink')
+
+    await mkdir(path.dirname(nestedPack), { recursive: true })
+    await writeFile(nestedPack, 'blob')
+    await mkdir(inUsePrivate)
+    privateObjdirsInUse.add('tmp_objdir-orca-checkpoint-inuse1')
+    await mkdir(gitIncoming, { recursive: true })
+    await writeFile(externalFile, 'important')
+    await symlink(externalTarget, symlinkPrivate, process.platform === 'win32' ? 'junction' : 'dir')
+
+    // Too young: nothing in objects/ is removed.
+    await sweepStaleCheckpointScratch(gitCommonDir)
+    expect(existsSync(stalePrivate)).toBe(true)
+
+    // Advance past 10 minutes and add a brand-new private objdir that must survive.
+    vi.setSystemTime(Date.now() + ELEVEN_MINUTES_MS)
+    const freshPrivate = path.join(objectsDir, 'tmp_objdir-orca-checkpoint-fresh')
+    await mkdir(freshPrivate, { recursive: true })
+    // Set mtime to the mocked current time so the OS clock matches Date.now().
+    const nowDate = new Date(Date.now())
+    await utimes(freshPrivate, nowDate, nowDate)
+
+    await sweepStaleCheckpointScratch(gitCommonDir)
+
+    expect(existsSync(stalePrivate)).toBe(false)
+    expect(existsSync(inUsePrivate)).toBe(true)
+    expect(existsSync(freshPrivate)).toBe(true)
+    expect(existsSync(gitIncoming)).toBe(true)
+    expect(existsSync(symlinkPrivate)).toBe(true)
+    expect(existsSync(externalFile)).toBe(true)
   })
 })
