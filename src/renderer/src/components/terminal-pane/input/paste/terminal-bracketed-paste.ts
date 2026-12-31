@@ -76,9 +76,20 @@ export function encodeWindowsInputRecordPasteText(
   return encoded
 }
 
+const forcingBracketedPaste = new WeakSet<PasteTerminal>()
+
+export function isBracketedPaste(terminal: PasteTerminal): boolean {
+  return terminal.modes.bracketedPasteMode || forcingBracketedPaste.has(terminal)
+}
+
 function forceBracketedPaste(terminal: PasteTerminal, text: string): void {
   // Send prebuilt protocol bytes directly; xterm’s DOM/native paste path can defer them.
-  terminal.input(wrapTerminalBracketedPasteText(text))
+  forcingBracketedPaste.add(terminal)
+  try {
+    terminal.input(wrapTerminalBracketedPasteText(text))
+  } finally {
+    forcingBracketedPaste.delete(terminal)
+  }
 }
 
 export function markTerminalBracketedPasteInterrupted(terminal: BracketedPasteTerminal): void {

@@ -1,3 +1,4 @@
+import { isBracketedPaste } from './paste/terminal-bracketed-paste'
 import type { Terminal } from '@xterm/xterm'
 
 // Public onData mixes typing/paste/mouse with synthetic query replies; only the private core user-input signal preserves provenance.
@@ -50,5 +51,41 @@ export function subscribeToTerminalInputData(
       dataInput.dispose()
       userInput?.dispose()
     }
+  }
+}
+
+// xterm fires onKey immediately before onData. Only a real keydown can confirm a held line.
+export function trackTerminalKeyPress(terminal: Terminal) {
+  let pending: { key: string; domEvent: KeyboardEvent } | undefined
+  const record = (event: NonNullable<typeof pending>) => {
+    if (
+      event.domEvent.type === 'keydown' &&
+      event.domEvent.isTrusted &&
+      (event.domEvent.key === 'Enter' || event.domEvent.ctrlKey)
+    ) {
+      pending = event
+      queueMicrotask(() => {
+        if (pending === event) {
+          pending = undefined
+        }
+      })
+    }
+  }
+  const keys = terminal.onKey?.(record)
+  return {
+    record,
+    take(data: string): 'press' | 'repeat' | 'bracketed' | undefined {
+      const event = pending
+      pending = undefined
+      if (
+        data.startsWith('\x1b[200~') &&
+        data.endsWith('\x1b[201~') &&
+        isBracketedPaste(terminal)
+      ) {
+        return 'bracketed'
+      }
+      return event?.key === data ? (event.domEvent.repeat ? 'repeat' : 'press') : undefined
+    },
+    dispose: () => keys?.dispose()
   }
 }

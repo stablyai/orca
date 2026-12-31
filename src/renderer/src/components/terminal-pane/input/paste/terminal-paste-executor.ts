@@ -69,6 +69,19 @@ async function executeTerminalPastePlanNow(
   if (isTargetCurrent && !isTargetCurrent()) {
     return finish('cancelled', 0, 'stale-target')
   }
+  const id = plan.target.ptyId
+  if (
+    plan.mode !== 'direct' &&
+    id &&
+    globalThis.window?.api?.pty?.refuseLineSuffix?.(
+      id,
+      plan.payload.plainText,
+      plan.bracketed ? 'bracketed' : 'paste'
+    )
+  ) {
+    window.api.pty.reportLostPreviewInput?.(id)
+    return finish('rejected', 0, 'paste-rejected')
+  }
   if (plan.mode !== 'chunked') {
     const pasteResult = await runTerminalPasteOperationWithTimeout(() => {
       return pasteText(plan.payload.plainText, {

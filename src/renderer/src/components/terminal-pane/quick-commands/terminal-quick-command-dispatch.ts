@@ -1,3 +1,5 @@
+import { makePaneKey } from '#shared/workspace-layout/stable-pane-id'
+import { useAppStore } from '@/store/index'
 import type { AgentStartupShell } from '#shared/agent-launch/startup/tui-agent-startup-shell'
 import type { TerminalQuickCommand } from '#shared/terminal/quick-commands/terminal-quick-command-types'
 import {
@@ -16,7 +18,7 @@ type QuickCommandPane = {
   }
 }
 
-type QuickCommandTransport = Pick<PtyTransport, 'sendInput'>
+type QuickCommandTransport = Pick<PtyTransport, 'sendInput' | 'getPtyId'>
 
 export function sendTerminalQuickCommandToPane({
   command,
@@ -40,17 +42,25 @@ export function sendTerminalQuickCommandToPane({
     return false
   }
 
-  const sent = transport.sendInput(
-    buildTerminalQuickCommandInput(
-      flattenTerminalQuickCommand(
-        command,
-        hostPlatform,
-        shellFamily,
-        pane.terminal.modes.bracketedPasteMode
-      )
-    ),
-    'driving'
+  const input = buildTerminalQuickCommandInput(
+    flattenTerminalQuickCommand(
+      command,
+      hostPlatform,
+      shellFamily,
+      pane.terminal.modes.bracketedPasteMode
+    )
   )
+  const guard = globalThis.window?.api?.pty?.refuseLineSuffix
+  const id =
+    guard &&
+    (transport.getPtyId() ??
+      useAppStore.getState().terminalLayoutsByTabId[tabId]?.ptyIdsByLeafId?.[pane.leafId] ??
+      makePaneKey(tabId, pane.leafId))
+  const source = command.appendEnter ? 'submit' : /[\r\n]/.test(input) ? 'bracketed' : 'paste'
+  if (id && guard?.(id, input, source)) {
+    return false
+  }
+  const sent = transport.sendInput(input, 'driving')
   if (sent) {
     recordTerminalUserInputForLeaf(tabId, pane.leafId)
     pane.terminal.focus()

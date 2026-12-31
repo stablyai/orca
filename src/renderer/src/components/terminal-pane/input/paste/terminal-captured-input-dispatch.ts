@@ -8,6 +8,7 @@ type CapturedTerminalInputDispatch = {
   capturedTransport: PtyTransport | undefined
   capturedPtyId: string | null
   data: string
+  source?: 'press' | 'repeat'
   onAccepted?: () => void
 }
 
@@ -22,6 +23,7 @@ export function sendCapturedTerminalInput({
   capturedTransport,
   capturedPtyId,
   data,
+  source,
   onAccepted
 }: CapturedTerminalInputDispatch): boolean {
   if (
@@ -31,6 +33,9 @@ export function sendCapturedTerminalInput({
     currentTransport !== capturedTransport ||
     capturedTransport.getPtyId() !== capturedPtyId
   ) {
+    return false
+  }
+  if (globalThis.window?.api?.pty?.refuseLineSuffix?.(capturedPtyId, data, source)) {
     return false
   }
   const sent = capturedTransport.sendInput(data, 'driving')

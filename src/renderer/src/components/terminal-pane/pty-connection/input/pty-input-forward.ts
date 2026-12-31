@@ -1,6 +1,9 @@
 import { isPersonTypedTerminalInput } from '#shared/terminal/input/terminal-untyped-input'
 import { notifyTerminalInputNotSent } from '../../input/terminal-input-not-sent-notice'
-import { subscribeToTerminalInputData } from '../../input/terminal-user-input-signal'
+import {
+  subscribeToTerminalInputData,
+  trackTerminalKeyPress
+} from '../../input/terminal-user-input-signal'
 import { rescalePixelMouseReport } from '../../emulation/terminal-capability-replies'
 import { isPassiveTerminalInputReport } from '../../input/terminal-passive-input-report'
 import { installTerminalImeCompositionRoute } from '../../input/ime/terminal-ime-composition-route'
@@ -55,6 +58,7 @@ type PtyInputForwardSession = PaneSessionBase &
     | 'runtimeEnvironmentId'
     | 'worktreeConnectionId'
     | 'legacyRelayBridgePtyId'
+    | 'pendingStartupCommand'
     | 'syncPanePtyLayoutBinding'
     | 'restoredPtyIdForTransport'
     | 'tab'
@@ -98,7 +102,10 @@ function previousPtyId(session: PtyInputForwardSession): string | undefined {
   )
 }
 
-function paneInputGuard(session: PtyInputForwardSession) {
+function paneInputGuard(
+  session: PtyInputForwardSession,
+  keys?: ReturnType<typeof trackTerminalKeyPress>
+) {
   const api = globalThis.window?.api?.pty
   const refuse = api?.refuseUnboundInput
   if (
@@ -119,7 +126,7 @@ function paneInputGuard(session: PtyInputForwardSession) {
   session.syncPanePtyLayoutBinding = (id) => {
     if (id && !session.disposed && session.transport.getPtyId() === id) {
       startingPanes.delete(session)
-      api.bindInterruptedLine?.(unboundId ?? session.cacheKey, id)
+      api.bindInterruptedLine?.(unboundId ?? session.cacheKey, id, !!session.pendingStartupCommand)
       unboundId = undefined
     }
     syncBinding(id)
@@ -146,11 +153,16 @@ function paneInputGuard(session: PtyInputForwardSession) {
       return true
     }
     if (id && unboundId) {
-      api.bindInterruptedLine?.(unboundId, id)
+      api.bindInterruptedLine?.(unboundId, id, !!session.pendingStartupCommand)
       unboundId = undefined
     }
     if (id && inputAvailable !== false) {
-      return false
+      // The pane sends Ctrl+C via terminal.input, bypassing xterm's onKey.
+      const source =
+        data === '\x03' && session.pendingTerminalInputIntentFor(data) === 'ctrl-c'
+          ? 'press'
+          : keys?.take(data)
+      return api.refuseLineSuffix?.(id, data, source) ?? false
     }
     if (!isPersonTypedTerminalInput(data, { excludeQueryReplies: false })) {
       return !inputAvailable
@@ -178,7 +190,10 @@ function paneInputGuard(session: PtyInputForwardSession) {
 
 export function installPtyInputForward(session: PtyInputForwardSession): void {
   session.interruptedLine = createInterruptedLineGuard()
-  const shouldDrop = paneInputGuard(session)
+  const keys = globalThis.window?.api?.pty?.refuseLineSuffix
+    ? trackTerminalKeyPress(session.pane.terminal)
+    : undefined
+  const shouldDrop = paneInputGuard(session, keys)
   const staleMouseTrackingGuard = createSessionStaleMouseTrackingGuard(session)
   session.forwardPtyInput = (data: string, wasUserInput = false): void => {
     if (wasUserInput) {
@@ -344,6 +359,7 @@ export function installPtyInputForward(session: PtyInputForwardSession): void {
     hasUserInputSignal: subscription.hasUserInputSignal,
     dispose() {
       startingPanes.delete(session)
+      keys?.dispose()
       subscription.dispose()
     }
   }

@@ -1,3 +1,4 @@
+import { trackTerminalKeyPress } from '@/components/terminal-pane/input/terminal-user-input-signal'
 import { notifyTerminalInputNotSent } from '@/components/terminal-pane/input/terminal-input-not-sent-notice'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useShallow } from '@/store/shallow'
@@ -26,6 +27,7 @@ import { createPreviewGridClaim } from './geometry/preview-grid-claim'
 import { createPreviewBoxFit } from './geometry/preview-terminal-box-fit'
 import { openStandaloneTerminal } from '../../standalone-terminal/open-standalone-terminal'
 import type { StandaloneTerminal } from '../../standalone-terminal/open-standalone-terminal'
+import { parseAppSshPtyId } from '#shared/remote-runtime/ssh/ssh-pty-id'
 import { isRemoteRuntimePtyId } from '#shared/remote-runtime/remote-runtime-pty-id'
 import { terminalPreviewApiFor } from './transport/terminal-preview-api'
 import { LinkActionPopover } from '@/components/link-actions/LinkActionPopover'
@@ -144,8 +146,14 @@ export function AgentTerminalPreview({
     const localBackend = !isRemoteRuntimePtyId(ptyId) && !!previewApi.onDeliveryChanged
     let linkDefaults: PreviewTerminalLinkHandler | undefined
     let linkInteraction: ReturnType<typeof installDashboardPreviewLinkInteraction> | null = null
-    const sendInput = (data: string): boolean | Promise<boolean> => {
-      if (localBackend && window.api.pty?.refuseLineSuffix?.(ptyId, data)) {
+    let keys: ReturnType<typeof trackTerminalKeyPress> | undefined
+    const sendInput = (data: string, chunk = false): boolean | Promise<boolean> => {
+      if (
+        localBackend &&
+        !chunk &&
+        window.api.pty?.refuseLineSuffix?.(ptyId, data, keys?.take(data))
+      ) {
+        window.api.pty.reportLostPreviewInput?.(ptyId)
         return false
       }
       const result = previewApi.input(ptyId, data)
@@ -259,6 +267,9 @@ export function AgentTerminalPreview({
           }),
           kittyKeyboardModes,
           sessionKey: ptyId,
+          onShortcut: (key, domEvent) => keys?.record({ key, domEvent }),
+          writePasteChunk:
+            localBackend && !parseAppSshPtyId(ptyId) ? (data) => sendInput(data, true) : undefined,
           sendInput: (data) =>
             linkInteraction ? linkInteraction.sendInput(data) : sendInput(data),
           ...(linkSourceRef.current ? { linkHandlers } : {}),
@@ -273,6 +284,9 @@ export function AgentTerminalPreview({
           return
         }
         terminal = standalone.terminal
+        if (localBackend) {
+          keys = trackTerminalKeyPress(terminal)
+        }
         terminalRef.current = terminal
         installLinks()
       } else if (replaceExisting) {

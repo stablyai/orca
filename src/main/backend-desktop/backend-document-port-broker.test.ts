@@ -5,7 +5,7 @@ import { isDocumentRuntimeMethod } from '#shared/rpc-contract/document-runtime-m
 import { BACKEND_DOCUMENT_RPC_LIMITS } from '#shared/backend/backend-runtime-contract'
 import { EventEmitter } from 'node:events'
 import { MessageChannel, type MessagePort as NodeMessagePort } from 'node:worker_threads'
-import { describe, expect, it, vi } from 'vitest'
+import { assert, describe, expect, it, vi } from 'vitest'
 import { BackendDocumentPeers } from '../backend/backend-document-peers'
 import { BackendDocumentSenderLifecycle } from '../backend/backend-document-sender-lifecycle'
 import { requestTerminalTabCloseFromRenderer } from '../window/renderer-relays/terminal-tab-close-request-relay'
@@ -23,11 +23,8 @@ import {
   type BackendPortIpcRenderer
 } from '../../preload/backend/acquire-backend-port'
 import { BackendDocumentPortBroker } from './backend-document-port-broker'
+import { createMockPortPair } from './backend-document-port-test-harness'
 import type { MessagePortMain, UtilityProcess, WebContents, WebFrameMain } from 'electron'
-
-type MockBackendPort = MessagePortMain & { closed: boolean; toBackendPort(): BackendPort }
-type MockRendererPort = MessagePort & { closed: boolean; toBackendPort(): BackendPort }
-type MockPortPair = { backendSide: MockBackendPort; rendererSide: MockRendererPort }
 
 function toMessagePortMain(port: unknown): MessagePortMain {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Test double implements the MessagePortMain methods exercised by BackendDocumentPortBroker.
@@ -39,134 +36,6 @@ function toUtilityChild(child: {
 }): UtilityProcess {
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Broker only invokes postMessage on the child handle.
   return child as unknown as UtilityProcess
-}
-
-function createMockPortPair(): MockPortPair {
-  const backendListeners = new Set<(event: { data: unknown }) => void>()
-  const rendererListeners = new Set<(event: MessageEvent) => void>()
-  const backendClose = new Set<() => void>()
-  const rendererClose = new Set<() => void>()
-  let closed = false
-
-  const closeAll = (): void => {
-    if (closed) {
-      return
-    }
-    closed = true
-    backendSide.closed = true
-    rendererSide.closed = true
-    for (const fn of Array.from(backendClose)) {
-      fn()
-    }
-    for (const fn of Array.from(rendererClose)) {
-      fn()
-    }
-  }
-
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Minimal in-memory MessagePortMain double for broker tests.
-  const backendSide = {
-    closed: false,
-    postMessage(message: unknown) {
-      if (closed) {
-        throw new Error('Port closed')
-      }
-      queueMicrotask(() => {
-        if (closed) {
-          return
-        }
-        const event = new MessageEvent('message', { data: message })
-        for (const fn of Array.from(rendererListeners)) {
-          fn(event)
-        }
-      })
-    },
-    start() {},
-    close: closeAll,
-    toBackendPort(): BackendPort {
-      return {
-        postMessage: (message) => backendSide.postMessage(message),
-        onMessage(listener) {
-          const wrapped = (event: { data: unknown }): void => listener(event.data)
-          backendListeners.add(wrapped)
-          return () => backendListeners.delete(wrapped)
-        },
-        onClose(listener) {
-          backendClose.add(listener)
-          return () => backendClose.delete(listener)
-        },
-        close: closeAll
-      }
-    }
-  } as unknown as MockBackendPort
-
-  const listenerMap = new WeakMap<EventListenerOrEventListenerObject, () => void>()
-  const messageListenerMap = new WeakMap<
-    EventListenerOrEventListenerObject,
-    (event: MessageEvent) => void
-  >()
-
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: Minimal in-memory MessagePort double for preload acquisition tests.
-  const rendererSide = {
-    closed: false,
-    postMessage(message: unknown) {
-      if (closed) {
-        throw new Error('Port closed')
-      }
-      queueMicrotask(() => {
-        if (closed) {
-          return
-        }
-        for (const fn of Array.from(backendListeners)) {
-          fn({ data: message })
-        }
-      })
-    },
-    start() {},
-    close: closeAll,
-    addEventListener(type: string, listener: EventListenerOrEventListenerObject) {
-      if (type === 'message' && typeof listener === 'function') {
-        const wrapped = (event: MessageEvent): void => listener(event)
-        messageListenerMap.set(listener, wrapped)
-        rendererListeners.add(wrapped)
-      }
-      if (type === 'close' && typeof listener === 'function') {
-        const wrapped = (): void => listener(new Event('close'))
-        listenerMap.set(listener, wrapped)
-        rendererClose.add(wrapped)
-      }
-    },
-    removeEventListener(type: string, listener: EventListenerOrEventListenerObject) {
-      if (type === 'message') {
-        const wrapped = messageListenerMap.get(listener)
-        if (wrapped) {
-          rendererListeners.delete(wrapped)
-        }
-      }
-      if (type === 'close') {
-        const wrapped = listenerMap.get(listener)
-        if (wrapped) {
-          rendererClose.delete(wrapped)
-        }
-      }
-    },
-    toBackendPort(): BackendPort {
-      return {
-        postMessage: (message) => rendererSide.postMessage(message),
-        onMessage(listener) {
-          const wrapped = (event: MessageEvent): void => listener(event.data)
-          rendererListeners.add(wrapped)
-          return () => rendererListeners.delete(wrapped)
-        },
-        onClose(listener) {
-          rendererClose.add(listener)
-          return () => rendererClose.delete(listener)
-        },
-        close: closeAll
-      }
-    }
-  } as unknown as MockRendererPort
-
-  return { backendSide, rendererSide }
 }
 
 function createFakeContents(id: number, frameToken: string) {
@@ -465,8 +334,8 @@ function mockPtyPorts() {
     pair,
     replacement,
     ipc,
-    replace: () => {
-      current = replacement
+    replace: (next = replacement) => {
+      current = next
     }
   }
 }
@@ -490,6 +359,74 @@ it('blocks a broken preview command and reports the next loss without a full ter
     expect(ptyApi.refuseUnboundInput?.('t', 'second')).toBe(true)
     off()
   } finally {
+    pair.backendSide.close()
+    replacement.backendSide.close()
+    vi.useRealTimers()
+  }
+})
+
+it('requires a fresh Enter to submit a damaged line after another reconnect', async () => {
+  const { pair, replacement, ipc, replace } = mockPtyPorts()
+  const again = createMockPortPair()
+  try {
+    const { ptyApi } = await import('../../preload/api/terminal/pty-bridge')
+    const off = ptyApi.onData(() => {})
+    await vi.advanceTimersByTimeAsync(0)
+    ipc.emit('backend:connectionChanged', {}, { connected: false })
+    ptyApi.refuseUnboundInput?.('t', 'd')
+    ptyApi.refuseUnboundInput?.('cancel', 'd')
+    await vi.advanceTimersByTimeAsync(6000)
+    replace()
+    ipc.emit('backend:connectionChanged', {}, { connected: true })
+    await vi.advanceTimersByTimeAsync(0)
+    const hold = ptyApi.refuseLineSuffix
+    assert.isDefined(hold)
+    ipc.emit('backend:connectionChanged', {}, { connected: false })
+    replace(again)
+    ipc.emit('backend:connectionChanged', {}, { connected: true })
+    await vi.advanceTimersByTimeAsync(0)
+    ptyApi.refuseUnboundInput?.('pane', 'd')
+    ptyApi.bindInterruptedLine?.('pane', 'fresh', true)
+    expect(hold('fresh', 'start')).toBe(false)
+    expect(hold('fresh', '\r', 'press')).toBe(true)
+    const ssh = 'ssh:box@@relay-1'
+    ptyApi.refuseUnboundInput?.(ssh, 'd')
+    expect(hold(ssh, '\x1b[200~ef\x1b[201~', 'bracketed')).toBe(true)
+    expect(hold(ssh, 'first chunk')).toBe(true)
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(hold(ssh, 'run\r', 'submit')).toBe(false)
+    expect(hold(ssh, '\x1b\r', 'press')).toBe(false)
+    expect(hold('cancel', '\r', 'press')).toBe(true)
+    expect(hold('cancel', '\x03', 'press')).toBe(false)
+    expect(hold('cancel', '\r', 'press')).toBe(false)
+    expect(hold('t', '\x1b[13;2u', 'press')).toBe(false)
+    expect(hold('t', '\x1b[27;3;13~', 'press')).toBe(true)
+    expect(hold('t', 'ef')).toBe(false)
+    expect(hold('t', '\r', 'press')).toBe(true)
+    await vi.advanceTimersByTimeAsync(1000)
+    new BackendPortRpc(again.backendSide.toBackendPort(), 'two', async () => true)
+    const draft = ptyApi.writeAccepted('t', '\x1b[200~draft\x1b[201~', 'launch')
+    await vi.advanceTimersByTimeAsync(0)
+    await draft
+    expect(hold('t', '\r', 'press')).toBe(true)
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(hold('t', '', 'submit')).toBe(true)
+    expect(hold('t', '\x1b[57414u', 'press')).toBe(true)
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(hold('t', '\r', 'paste')).toBe(true)
+    expect(hold('t', '\r', 'press')).toBe(true)
+    expect(hold('other', '\r', 'press')).toBe(false)
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(hold('t', '\r', 'repeat')).toBe(true)
+    expect(hold('t', 'next')).toBe(false)
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(hold('t', '\r', 'press')).toBe(true)
+    await vi.advanceTimersByTimeAsync(1000)
+    expect(hold('t', '\r', 'press')).toBe(false)
+    expect(hold('t', '\r', 'press')).toBe(false)
+    off()
+  } finally {
+    again.backendSide.close()
     pair.backendSide.close()
     replacement.backendSide.close()
     vi.useRealTimers()

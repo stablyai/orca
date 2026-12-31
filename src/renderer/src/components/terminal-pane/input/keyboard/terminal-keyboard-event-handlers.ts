@@ -250,7 +250,7 @@ export function createTerminalKeyboardEventHandlers(context: EventContext) {
       if (!pane || isMacChromiumImeOwnedEnter(e, shortcutPlatform)) {
         return
       }
-      const sendResolvedInput = createCapturedInputSender(pane, action.data)
+      const sendResolvedInput = createCapturedInputSender(pane, action.data, e)
       if (action.consumeOptionKeyUp) {
         optionKittyReleases.armNativeDeadKey(e)
       } else if (action.optionKittyRelease) {
