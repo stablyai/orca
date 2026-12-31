@@ -3904,19 +3904,6 @@
           "disk": "disk"
         }
       },
-      "macTerminalHostIdentity": {
-        "title": "Terminallerde yerel ağ erişimini koru",
-        "description": "Orca güncellemesi veya çökmesi sonrasında bu Mac’teki terminallerin yerel ağ erişimini kaybetmesini önler.",
-        "copy": "Bu ayar kapalıyken Orca güncellendiğinde veya terminal hizmeti çöktüğünde bu Mac’teki terminaller yerel ağınıza erişimi kaybedebilir (“No route to host”). Açma veya kapatma, terminal hizmetini yeniden başlattığınızda geçerli olur. Bu işlem çalışan oturumları sonlandırır; Orca’dan çıkmak yeterli değildir.",
-        "restartBanner": "Değişikliği uygulamak için terminal hizmetini yeniden başlatın. Bu işlem çalışan oturumları sonlandırır.",
-        "restart": "Terminalleri yeniden başlat",
-        "kw": {
-          "localNetwork": "yerel ağ",
-          "lan": "lan",
-          "noRoute": "no route to host",
-          "terminal": "terminal"
-        }
-      },
       "unifiedSidebar": {
         "title": "Birleşik kenar çubuğu",
         "description": "İleti dizileri ve çalışma alanları kenar çubuğunda tek bir liste paylaşır ve Yeni düğmesi oluşturma iletişim kutusu yerine bir başlangıç sayfası açar. İleti dizileri bölümünün yerini alır. İleti dizisi geçmişi bu bilgisayarda kalır.",
@@ -37757,6 +37744,7 @@
     }
   },
   "startPage": {
+    "botMentionBlocked": "Göndermek için özgün bilgisayardaki sohbete geri dönün veya bot bahsetmelerini kaldırın.",
     "searchingFor": "“{{query}}” aranıyor…",
     "chatWith": "{{name}} ile sohbet et",
     "messageContact": "{{name}} adlı kişiye mesaj gönder",
