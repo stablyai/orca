@@ -3423,6 +3423,12 @@
       "activity": "Activité",
       "sessions": "Discussions"
     },
+    "tabBar": {
+      "workspaces": "Espaces",
+      "activity": "Activité",
+      "automations": "Routines",
+      "artifacts": "Artefacts"
+    },
     "usage": {
       "active": "Actif",
       "connectDesktop": "Connectez {{desktop}} pour voir l'utilisation des comptes d'agent.",
@@ -4902,7 +4908,6 @@
     "quickCommandRow": {
       "copyCommand": "Copier {{label}}",
       "copyFailed": "Impossible de copier",
-      "deleteCommand": "Supprimer {{label}}",
       "editCommand": "Modifier {{label}}",
       "nothingToCopy": "Rien à copier",
       "runCommand": "Exécuter {{label}}"
@@ -4995,8 +5000,8 @@
     "terminalActionSheetActions": {
       "clearTerminal": "Effacer le terminal",
       "rename": "Renommer",
-      "switchToDesktop": "Passer en mode ordinateur",
-      "switchToPhone": "Passer en mode téléphone"
+      "useDesktopWidth": "Utiliser la largeur bureau",
+      "fitToPhone": "Adapter au téléphone"
     },
     "terminalLiveInputStatus": {
       "listening": "Écoute en cours",
@@ -5372,9 +5377,8 @@
       "stopWorking": "{{title}} travaille encore. Fermer l’onglet l’arrêtera.",
       "stopConfirm": "Arrêter et fermer",
       "olderCount": "Plus anciens : {{count}}",
-      "closeFinished_many": "Fermer {{count}} onglets terminés",
-      "closeFinished_one": "Fermer {{count}} onglet terminé",
-      "closeFinished_other": "Fermer {{count}} onglets terminés",
+      "closeFinished": "Fermer les terminés",
+      "tabs": "Onglets",
       "closeFinishedTitle_many": "Fermer {{count}} onglets terminés ?",
       "closeFinishedTitle_one": "Fermer {{count}} onglet terminé ?",
       "closeFinishedTitle_other": "Fermer {{count}} onglets terminés ?"
@@ -6213,7 +6217,7 @@
       "agentCannotGenerateBranchName": "L’agent « {{agent}} » ne prend pas en charge les noms de branches de l’IA du contrôle de code source. Agents pris en charge : {{agents}}, ou « Commande personnalisée ».",
       "agentCannotGenerateChatName": "L’agent « {{agent}} » ne prend pas en charge les noms des chats. Agents pris en charge : {{agents}}, ou « Commande personnalisée ».",
       "noModelForAgent": "Aucun modèle n’est disponible pour {{label}}.",
-      "planCustomCommandEmpty": "La commande personnalisée est vide. Ajoutez-en une dans Paramètres → Git → Messages de commit par IA.",
+      "planCustomCommandEmpty": "La commande personnalisée est vide. Ajoutez-en une dans Paramètres → Git et revue → Valeurs par défaut de l'IA du contrôle de code source.",
       "planAgentUnsupported": "L’agent « {{agent}} » ne prend pas en charge les messages de commit générés par IA.",
       "planModelUnavailable": "Le modèle « {{model}} » n’est pas disponible pour {{label}}.",
       "planModelWithoutThinking": "Le modèle « {{model}} » ne prend pas en charge les niveaux d’effort de réflexion.",

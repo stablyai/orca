@@ -46,13 +46,13 @@ export function MobileHomeFab(props: {
     <View
       style={[styles.anchor, { bottom: props.bottom }]}
       pointerEvents={props.visible ? 'box-none' : 'none'}
+      aria-hidden={!props.visible}
     >
       <Animated.View style={style}>
         <Pressable
           accessibilityRole="button"
-          accessibilityElementsHidden={!props.visible}
-          importantForAccessibility={props.visible ? 'auto' : 'no-hide-descendants'}
           accessibilityLabel={props.accessibilityLabel}
+          tabIndex={props.visible ? 0 : -1}
           onPress={props.onPress}
           hitSlop={6}
         >

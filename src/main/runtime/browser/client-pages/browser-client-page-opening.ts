@@ -54,7 +54,7 @@ export type BrowserClientPageCreateParams = {
   placement: { kind: 'client'; browserHostClientId: string }
 }
 
-export type BrowserClientPageCaller = {
+type BrowserClientPageCaller = {
   pairedDeviceId?: string
   clientKind?: 'mobile' | 'runtime'
   selectsHostList?: boolean

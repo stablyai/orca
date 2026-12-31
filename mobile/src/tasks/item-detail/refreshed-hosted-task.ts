@@ -1,4 +1,4 @@
-import type { ProviderCheckSummary } from '../../../../src/shared/github/pull-requests/pull-request-types'
+import type { ProviderCheckSummary } from '#shared/github/pull-requests/pull-request-types'
 import type { GitHubWorkItem, GitLabWorkItem } from '../mobile-tasks-provider-detail-types'
 import type { TaskItem } from '../mobile-tasks-project-workspace-types'
 import { createGitHubTask, createGitLabTask } from './mobile-tasks-item-mapping'

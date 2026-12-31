@@ -8,7 +8,7 @@ import {
   githubProjectIdentityKey as githubProjectKey,
   toGitHubProjectIdentity,
   type GitHubProjectIdentity as GitHubProjectRef
-} from '../../../../src/shared/github/projects/project-identity'
+} from '#shared/github/projects/project-identity'
 import type { ConnectionPresentationModel } from '../screen-state/use-mobile-tasks-connection-presentation'
 import type { ProjectBoardSheetModel } from './project-board-sheet-model'
 import { PickerModal } from '../../components/sheets/PickerModal'

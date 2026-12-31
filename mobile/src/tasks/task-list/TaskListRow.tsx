@@ -2,6 +2,7 @@ import { memo, type ReactNode } from 'react'
 import { Pressable, Text, View } from 'react-native'
 import { MobileAgentIcon } from '../../components/icons/MobileAgentIcon'
 import { LIST_LEADING_SLOT } from '../../components/list/ListRow'
+import { usePressReadAhead } from '../../hooks/use-press-read-ahead'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { spacing, type } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
@@ -26,6 +27,8 @@ export const TaskListRow = memo(function TaskListRow(props: {
   workspace: TaskWorkspace | null
   /** More the list knows of it, after where it lives. */
   details?: string
+  /** The finger has stayed on the row, a moment before its tap ends. */
+  readAhead?: (item: TaskItem) => void
   onPress: (item: TaskItem) => void
 }) {
   const { item, workspace } = props
@@ -56,6 +59,7 @@ export const TaskListRow = memo(function TaskListRow(props: {
       line={line}
       at={new Date(taskOpenedAt(item)).toISOString()}
       accessibilityRole={item.provider === 'gitlabTodo' ? 'link' : 'button'}
+      readAhead={() => props.readAhead?.(item)}
       onPress={() => props.onPress(item)}
     />
   )
@@ -72,10 +76,12 @@ export function TaskRow(props: {
   line: ReturnType<typeof taskRowLine>
   at: string
   accessibilityRole?: 'button' | 'link'
+  readAhead?: () => void
   onPress?: () => void
 }) {
   const { glyph, line } = props
   const styles = useThemedStyles(stylesSheet)
+  const pressReadAhead = usePressReadAhead(props.readAhead)
   const age = useTaskAge(props.at)
   return (
     <Pressable
@@ -83,6 +89,7 @@ export function TaskRow(props: {
       accessibilityLabel={[props.title, ...props.spoken, line.lead?.text, line.text, age]
         .filter(Boolean)
         .join(', ')}
+      {...pressReadAhead}
       disabled={!props.onPress}
       onPress={props.onPress}
       style={({ pressed }) => [styles.row, pressed && styles.pressed]}
