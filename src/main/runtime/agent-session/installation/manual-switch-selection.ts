@@ -110,8 +110,8 @@ export function capturePick(runtime: Runtime, provider: Provider, accountId: str
 type Row = {
   key: string
   live: boolean
-  /** At work now, so moving interrupts it. */
-  working?: boolean
+  /** Its turn is held by a question, so moving interrupts no work. */
+  waitsForPerson?: boolean
   limitTurn?: string
   /** The turn this move would interrupt. */
   turn?: string
