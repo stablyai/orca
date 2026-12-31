@@ -7021,7 +7021,7 @@
       "existingHint": "Novos commits são adicionados a esta branch.",
       "newHint": "Criar uma nova branch local",
       "newName": "Nome da nova branch",
-      "title": "Branch para esta árvore de trabalho"
+      "title": "Branch para esta worktree"
     },
     "activity": {
       "permission": "Precisa de permissão"

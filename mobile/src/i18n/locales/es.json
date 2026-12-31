@@ -7021,7 +7021,7 @@
       "existingHint": "Los nuevos commits se añaden a esta rama.",
       "newHint": "Crear una nueva rama local",
       "newName": "Nombre de la nueva rama",
-      "title": "Rama para este árbol de trabajo"
+      "title": "Rama para este worktree"
     },
     "activity": {
       "permission": "Necesita permiso"
