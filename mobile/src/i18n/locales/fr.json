@@ -3797,6 +3797,7 @@
       "workspaceKept": "« {{name}} » conservé"
     },
     "workspaceDetailsSheet": {
+      "checksCancelled": "Vérifications : annulées",
       "checksFailing": "Vérifications : en échec",
       "checksPassing": "Vérifications : réussies",
       "checksPending": "Vérifications : en attente",

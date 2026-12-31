@@ -3710,6 +3710,7 @@
       "workspaceKept": "„{{name}}“ behalten"
     },
     "workspaceDetailsSheet": {
+      "checksCancelled": "Checks: abgebrochen",
       "checksFailing": "Checks: fehlgeschlagen",
       "checksPassing": "Checks: erfolgreich",
       "checksPending": "Checks: ausstehend",
