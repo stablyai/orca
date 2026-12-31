@@ -266,9 +266,15 @@ export function clearedBotTurnFiles(
   }
 }
 
-/** A rewind in place (Codex) drops the record's rules receipt (`held` null) without a relaunch. */
-export function rewoundBotTurnFiles(entry: BotTurnGiven, held: Held): Partial<BotTurnGiven> {
-  return held === null && entry.orcaRules.recorded !== null
+/** A rewind in place (Codex) drops the record's rules receipt (`held` null) without a relaunch. So can
+ *  a compaction, which leaves the chat in the `context` its prompt was confirmed for. */
+export function rewoundBotTurnFiles(
+  entry: BotTurnGiven,
+  held: Held,
+  context?: string
+): Partial<BotTurnGiven> {
+  const sameContext = context !== undefined && entry.prompt?.context === context
+  return held === null && entry.orcaRules.recorded !== null && !sameContext
     ? { ...clearedBotTurnFiles(entry), prompt: null, pendingPrompt: null }
     : {}
 }

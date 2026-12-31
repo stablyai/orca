@@ -20,6 +20,7 @@ import { catchUpClaudeTranscript } from '../../claude/transcripts/claude-transcr
 import { agentSessionMessagePayload } from '#shared/agent-session/requests/structured-agent-session-send-mutation'
 import { BOT_MEMORY_SEED_INTRO } from '#shared/bot-memory-lines'
 import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
+import type { AgentSessionRewindRecord } from '#shared/agent-session/lifecycle/rewind/agent-session-rewind'
 import { claudeToolBody } from '../../claude/structured/journal/claude-structured-item-translation'
 import { claudeCompactionRow } from '../../claude/structured/journal/claude-journal-compactions'
 import {
@@ -386,6 +387,28 @@ async function setupWiredBotChat(options?: {
   }
 }
 
+const REWIND: AgentSessionRewindRecord = {
+  operationId: 'rewind-1',
+  callerKey: 'caller',
+  itemId: 'item-1',
+  expectedEpoch: 'epoch-1',
+  phase: 'completed'
+}
+const recordRewind = async (rewind: AgentSessionRewindRecord) => {
+  const { store } = rig!
+  const fence = store.getRecord(SESSION)!.lease.runtimeFence
+  await store.updateRecord(SESSION, { kind: 'rewind', fence, rewind })
+  return fence
+}
+/** The last step of a rewind whose agent already went back, without a relaunch. */
+const rewindInPlace = async () => {
+  const succeeded = { ...REWIND, phase: 'provider-succeeded' as const }
+  const fence = await recordRewind(succeeded)
+  const { journal } = rig!.host.collaboratorsForTests().sessions.get(SESSION)!
+  const receipt = rig!.store.conversationReceipts.rewind(SESSION, fence, succeeded)
+  await journal.completeRewind(succeeded, fence, null, receipt)
+}
+
 const textMsg = (
   text: string,
   extra: Partial<AgentJournalMessageItem> = {}
@@ -531,6 +554,43 @@ it('keeps a fact a resumed chat was told when only its helper is compacted', asy
   )
 })
 
+// Taken for a rewind, every compaction from then on would put another MEMORY.md into the chat.
+it.each(['an update of Orca', 'a change of its rules in a running chat'] as const)(
+  'after %s, a compacted chat still gets only what changed',
+  async (happened) => {
+    const chat = await setupWiredBotChat({ retainedPrompt: 'launched' })
+    await chat.sendAndComplete(textMsg('Start'))
+    if (happened === 'an update of Orca') {
+      await chat.restartOrca()
+    }
+    chat.bot().choices = { ...BOT_WORK_CHOICE_DEFAULTS, codeWork: 'self' }
+    await chat.sendAndComplete(textMsg('New rules'))
+    for (const round of ['First', 'Second']) {
+      await waitForContextReceipt()
+      await chat.emitCompaction()
+      expect(await chat.sendAndComplete(textMsg(round))).not.toContain(MEMORY_V1.trim())
+    }
+  }
+)
+
+it.each([false, true])(
+  'gives a chat rewound in place its whole files, just compacted: %s',
+  async (compacted) => {
+    const chat = await setupWiredBotChat({ retainedPrompt: 'launched' })
+    await chat.sendAndComplete(textMsg('Start'))
+    chat.bot().choices = { ...BOT_WORK_CHOICE_DEFAULTS, codeWork: 'self' }
+    await chat.sendAndComplete(textMsg('New rules'))
+    await waitForContextReceipt()
+    if (compacted) {
+      await chat.emitCompaction()
+    }
+    await rewindInPlace()
+    const next = await chat.sendAndComplete(textMsg('Rewound'))
+    expect(next).toContain(MEMORY_V1.trim())
+    expect(next).toContain(SOUL_V1.trim())
+  }
+)
+
 // A list of changes doesn't say which section, so the bot would deploy to the port of the other one.
 it.each(['live', 'restarted'] as const)(
   'gives a compacted %s chat its whole memory when a section of it changed',
@@ -596,17 +656,7 @@ it.each(['crash', 'clear', 'switch', 'rewind', 'older Orca'] as const)(
         })
       }
     } else if (happened === 'rewind') {
-      await store.updateRecord(SESSION, {
-        kind: 'rewind',
-        fence: lease.runtimeFence,
-        rewind: {
-          operationId: 'rewind-1',
-          callerKey: 'caller',
-          itemId: 'item-1',
-          expectedEpoch: 'epoch-1',
-          phase: 'completed'
-        }
-      })
+      await recordRewind(REWIND)
     }
     await chat.writeMemory('- 2026-11-02 canary runs on Fridays\n')
     if (happened === 'older Orca') {
