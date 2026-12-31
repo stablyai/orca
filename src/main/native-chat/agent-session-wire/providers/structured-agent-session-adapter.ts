@@ -214,6 +214,8 @@ export type StructuredAgentSessionAdapter = AdapterControls & {
   hasOwnedAcquisition?(sessionId: string): boolean
   stoppedAcquisition?(sessionId: string): AcquisitionReceipt | undefined
   dispatch(input: StructuredAgentSessionDispatchInput): Promise<AgentSessionDispatchOutcome>
+  /** Every message write passes `admitFreshInput`, so the host marks the send handed over there. */
+  admitsEverySend?(sessionId: string): boolean
   /** Narrow declared rewind per session; agent supplies the resting-session answer. */
   rewindSupport?(sessionId: string, agent?: string): AgentSessionRewindSupport
   prepareRewind?: PrepareStructuredRewind

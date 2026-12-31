@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import type * as HandoverModule from '../../delivery/structured-agent-session-handover'
 import type * as ReadinessModule from '../../delivery/structured-agent-session-input-readiness'
+import { STOP_WITHDRAWAL } from '../../../agent-session-journal/queued-messages/journal-unsent-send-hold'
 import { StructuredAgentSessionInputNotAdmitted } from '../../delivery/structured-agent-session-input-admission'
 import {
   createQueuedMessageTestRig,
@@ -223,6 +224,45 @@ describe('a message on its way to the agent when Orca quits', () => {
         expect(await rig.queuePause()).toBeNull()
         expect(rig.dispatch).toHaveBeenCalledTimes(stop ? 0 : 1)
       })
+    }
+  )
+})
+
+// Data loss and double-send guard: a send is handed over right before its write, not before its preparation.
+describe('a message still being prepared for the agent', () => {
+  it.each(['a crash', 'its withdrawal'])(
+    'is never written or taken as sent after %s',
+    async (end) => {
+      rig = await createQueuedMessageTestRig({ restartable: true })
+      rig.adapter.admitsEverySend = () => true
+      await rig.settleAccepted(await rig.workingSend(), 'warmup')
+      const preparing = Promise.withResolvers<void>()
+      const prepared = Promise.withResolvers<void>()
+      const tried = Promise.withResolvers<void>()
+      const written = vi.fn(() => ({ kind: 'sent' as const, response: Promise.resolve() }))
+      rig.dispatch.mockImplementationOnce(async ({ admitFreshInput }) => {
+        preparing.resolve()
+        await prepared.promise
+        await admitFreshInput?.(written).finally(tried.resolve)
+        return { state: 'admitted' }
+      })
+      const { id, result } = rig.send('almost sent')
+      expect(await result).toMatchObject({ ok: true })
+      await preparing.promise
+      const crashed = end === 'a crash'
+      await (crashed
+        ? rig.crashRestartHostFromDisk()
+        : rig.journal().resolveDispatch({
+            clientMessageId: id,
+            state: 'rejected',
+            ...STOP_WITHDRAWAL,
+            fence: 1
+          }))
+      prepared.resolve()
+      await tried.promise
+      expect(await rig.drafts()).toHaveLength(crashed ? 1 : 0)
+      expect(written).not.toHaveBeenCalled()
+      expect((await rig.submission(id))?.dispatchState).toBe('rejected')
     }
   )
 })

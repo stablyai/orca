@@ -2,7 +2,10 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { AGENT_JOURNAL_THREAD_SCOPE } from '#shared/agent-session/journal/agent-session-journal-types'
+import {
+  AGENT_JOURNAL_THREAD_SCOPE,
+  type AgentJournalMessageItem
+} from '#shared/agent-session/journal/agent-session-journal-types'
 import { claudeProviderHandle } from '#shared/agent-session/lifecycle/provider-handles/agent-session-provider-handle-encoding'
 import { agentSessionFailureFact } from '#shared/agent-session/failures/agent-session-failure'
 import { agentSessionFailureWords } from '#shared/agent-session/failures/agent-session-failure-words'
@@ -29,6 +32,25 @@ afterEach(async () => {
     await rm(root, { recursive: true, force: true })
   }
 })
+
+async function handOver(
+  journal: SqlAgentSessionJournal,
+  clientMessageId: string,
+  fence: number,
+  body: AgentJournalMessageItem
+) {
+  const send = { clientMessageId, fence, turnScope: AGENT_JOURNAL_THREAD_SCOPE }
+  const { carried, at } = await journal.prepareHandover({ ...send, body })
+  const claimed = await journal.claimHandover({
+    ...send,
+    acceptedSequence: (await journal.reads.submission(clientMessageId))?.acceptedSequence,
+    carries: carried?.covers ?? [],
+    handedOverAt: at,
+    renew: false
+  })
+  expect(claimed).toBe(true)
+  return carried
+}
 
 async function createLiveRecord(
   store: AgentSessionRecordStore,
@@ -417,12 +439,7 @@ describe('journal stop cache and waiting-card gate edge transitions', () => {
         body: handedPrompt,
         payloadFingerprint: agentSessionSendBodyFingerprint(sessionId, handedPrompt)
       })
-      await journal.prepareHandover({
-        clientMessageId: 'msg-pending',
-        fence,
-        turnScope: AGENT_JOURNAL_THREAD_SCOPE,
-        body: handedPrompt
-      })
+      await handOver(journal, 'msg-pending', fence, handedPrompt)
 
       const unsentPrompt = {
         kind: 'message' as const,
@@ -476,12 +493,7 @@ describe('journal stop cache and waiting-card gate edge transitions', () => {
         body: handedAtReopen,
         payloadFingerprint: agentSessionSendBodyFingerprint(sessionId, handedAtReopen)
       })
-      await journal.prepareHandover({
-        clientMessageId: 'msg-pending-reopen',
-        fence,
-        turnScope: AGENT_JOURNAL_THREAD_SCOPE,
-        body: handedAtReopen
-      })
+      await handOver(journal, 'msg-pending-reopen', fence, handedAtReopen)
       const unsentAtReopen = {
         kind: 'message' as const,
         role: 'user' as const,
@@ -560,12 +572,7 @@ it('gives the next message a stopped one the agent dropped, once, and never one 
       body,
       payloadFingerprint: agentSessionSendBodyFingerprint('chat-stopped-carry', body)
     })
-    const { carried } = await journal.prepareHandover({
-      clientMessageId,
-      fence,
-      turnScope: AGENT_JOURNAL_THREAD_SCOPE,
-      body
-    })
+    const carried = await handOver(journal, clientMessageId, fence, body)
     return carried?.messages.map(({ words }) => words) ?? []
   }
 

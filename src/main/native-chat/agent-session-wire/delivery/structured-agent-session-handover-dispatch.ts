@@ -42,6 +42,7 @@ export async function dispatchSafely(
   executionOptions: AgentSessionExecutionOptions | undefined,
   isCurrent: () => boolean,
   prepare: (fence: number) => Promise<AgentJournalMessageItem>,
+  claim: (fence: number) => Promise<void>,
   signal?: AbortSignal
 ): Promise<AgentSessionDispatchOutcome> {
   const { admitFreshInput } = ctx
@@ -56,7 +57,7 @@ export async function dispatchSafely(
       ...(admitFreshInput
         ? {
             admitFreshInput: (enqueue, _signal, kind) => {
-              const pending = admitFreshInput(enqueue, signal, prepare, kind)
+              const pending = admitFreshInput(enqueue, signal, prepare, claim, kind)
               if (liveTurnId === undefined) {
                 return pending
               }

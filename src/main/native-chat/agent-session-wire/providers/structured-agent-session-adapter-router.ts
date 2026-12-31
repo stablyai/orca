@@ -53,6 +53,7 @@ export class StructuredAgentSessionAdapterRouter implements Adapter {
   open: Adapter['open'] = (input) => this.owner(input.sessionId).open(input)
 
   dispatch: Adapter['dispatch'] = (input) => this.owner(input.sessionId).dispatch(input)
+  admitsEverySend = (id: string) => this.liveOwnerOrNull(id)?.admitsEverySend?.(id) === true
 
   permissionModeRequiresAcquisition = (
     sessionId: string,

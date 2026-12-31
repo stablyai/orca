@@ -260,9 +260,11 @@ it.each([
       })
       expect(await journal.reads.usageLimitSweepCut()).toBeNull()
       if (replaced) {
-        await journal.write({
-          kind: 'handover',
-          input: { clientMessageId, body, fence, turnScope: { kind: 'thread' } }
+        await journal.resolveDispatch({
+          clientMessageId,
+          state: 'pending',
+          fence,
+          turnScope: { kind: 'thread' }
         })
       }
       if (retry && scenario === 'limited') {

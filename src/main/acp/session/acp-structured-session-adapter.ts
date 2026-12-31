@@ -108,6 +108,8 @@ export class AcpStructuredSessionAdapter implements SessionAdapter {
   retireStartup: NonNullable<SessionAdapter['retireStartup']> = (sessionId, generation) =>
     this.children.endings.retire(sessionId, generation)
 
+  admitsEverySend = () => true
+
   async dispatch(input: Parameters<SessionAdapter['dispatch']>[0]): Promise<DispatchOutcome> {
     const lost = this.children.sessions.get(input.sessionId)
     if (lost && lost.journalClosed !== null) {

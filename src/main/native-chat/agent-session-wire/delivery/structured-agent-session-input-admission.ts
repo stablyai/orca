@@ -30,6 +30,8 @@ export type StructuredAgentSessionAdmitHostInput = (
   enqueue: Parameters<StructuredAgentSessionAdmitFreshInput>[0],
   signal: AbortSignal | undefined,
   prepare: (fence: number) => Promise<AgentJournalMessageItem>,
+  /** Marks the send handed over; throws when it was settled or withdrawn meanwhile. */
+  claim: (fence: number) => Promise<void>,
   kind?: 'fresh' | 'steer'
 ) => ReturnType<StructuredAgentSessionAdmitFreshInput>
 

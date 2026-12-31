@@ -229,15 +229,6 @@ async function openCommandTurn(
   })
 }
 
-/** Start work timing at handover, excluding waits behind commands/startup. */
-export async function structuredAgentSessionHandoverOrigin(
-  journal: AgentSessionJournal,
-  submission: AgentJournalSubmission
-): Promise<number> {
-  const handedOver = await journal.reads.submission(submission.clientMessageId)
-  return handedOver?.handedOverAt ?? submission.submittedAt
-}
-
 /** Settle the send before its turn so crashes leave recoverable running work, never ended-but-in-flight sends. */
 async function settleUnsentCommand(
   ctx: StructuredAgentSessionCommandHandoverContext,

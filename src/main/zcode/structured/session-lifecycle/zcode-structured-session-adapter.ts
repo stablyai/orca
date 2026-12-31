@@ -168,6 +168,8 @@ export class ZcodeStructuredSessionAdapter implements StructuredAgentSessionAdap
     return session.open(input)
   }
 
+  admitsEverySend = () => true
+
   dispatch: StructuredAgentSessionAdapter['dispatch'] = async (input) => {
     const session = this.sessions.get(input.sessionId)
     if (!session || session.fence !== input.fence) {

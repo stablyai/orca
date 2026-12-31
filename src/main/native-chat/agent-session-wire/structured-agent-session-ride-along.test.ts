@@ -346,7 +346,7 @@ async function chatOnDisk() {
             }
           }
         } as unknown as AgentSessionHandoverContext,
-        sent,
+        (await journal.reads.submission(clientMessageId))!,
         () => true,
         () => false
       )

@@ -237,6 +237,8 @@ export class CodexStructuredSessionAdapter implements SessionAdapter {
         turnId
       )
 
+  admitsEverySend = () => true
+
   async dispatch(
     input: Parameters<SessionAdapter['dispatch']>[0]
   ): ReturnType<SessionAdapter['dispatch']> {

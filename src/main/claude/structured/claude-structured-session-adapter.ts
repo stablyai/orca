@@ -165,6 +165,7 @@ export class ClaudeStructuredSessionAdapter implements StructuredAgentSessionAda
 
   dispatch: StructuredAgentSessionAdapter['dispatch'] = (input) =>
     dispatchClaudeMessage(this.session(input.sessionId), input, this.deps)
+  admitsEverySend = () => true
 
   forkForRewind = claudeForkForRewind
   copyConversation: NonNullable<StructuredAgentSessionAdapter['copyConversation']> = async (

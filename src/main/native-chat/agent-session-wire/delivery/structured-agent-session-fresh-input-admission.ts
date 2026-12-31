@@ -45,12 +45,11 @@ export function createFreshInputAdmission(
   validate: (signal?: AbortSignal) => Promise<void>,
   toolsRefresh: () => Promise<LaunchToolsRefresh>
 ): StructuredAgentSessionAdmitHostInput {
-  return async (enqueue, signal, prepare, kind = 'fresh') => {
+  return async (enqueue, signal, prepare, claim, kind = 'fresh') => {
     let admission: StructuredAgentSessionInputAdmission | undefined
     const invoked = deps.serialize(sessionId, async () => {
       await validate(signal)
       const body = kind === 'fresh' ? await prepare(getBinding().fence) : undefined
-      await validate(signal)
       const mode = deps.immediatePermission?.(sessionId)
       if (
         mode &&
@@ -73,6 +72,8 @@ export function createFreshInputAdmission(
       if (retained !== true && (await deps.childOnOtherAccount?.(sessionId, next))) {
         return { kind: 'acquire' as const, reason: 'account' as const }
       }
+      await validate(signal)
+      await claim(getBinding().fence)
       await validate(signal)
       admission = enqueue(mode ?? 'own', retained === true, body)
       return admission

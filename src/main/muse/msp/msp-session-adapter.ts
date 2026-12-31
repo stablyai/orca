@@ -150,6 +150,8 @@ export class MuseMspSessionAdapter implements StructuredAgentSessionAdapter {
     })
   }
 
+  admitsEverySend = () => true
+
   dispatch: StructuredAgentSessionAdapter['dispatch'] = async (input) => {
     const session = this.requireSession(input.sessionId, input.fence)
     return session.dispatch(input)

@@ -12,7 +12,10 @@ import {
   type AgentJournalMessageItem,
   type AgentJournalSubmission
 } from '#shared/agent-session/journal/agent-session-journal-types'
-import { liveInputNotDelivered } from '../providers/structured-agent-session-dispatch-input'
+import {
+  liveInputNotDelivered,
+  refuseLiveInput
+} from '../providers/structured-agent-session-dispatch-input'
 import { StructuredAgentSessionInputNotAdmitted } from './structured-agent-session-input-admission'
 import type { AgentSessionHandoverContext } from '../host/structured-agent-session-host-types'
 import { agentSessionFailureFact } from '#shared/agent-session/failures/agent-session-failure'
@@ -22,10 +25,7 @@ import { tellPickedMessageAdmitted } from '../operations/structured-agent-sessio
 import { readContextStructuredAgentSessionTurnScope } from '../observations/structured-agent-session-read-work'
 import type { AgentSessionDispatchOutcome } from '../providers/structured-agent-session-adapter'
 import { agentJournalSubmissionKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
-import {
-  handOverStructuredAgentSessionCommand,
-  structuredAgentSessionHandoverOrigin
-} from '../operations/structured-agent-session-command-turn'
+import { handOverStructuredAgentSessionCommand } from '../operations/structured-agent-session-command-turn'
 import {
   type StoppedHistoryDelivery,
   isPromptCommand,
@@ -50,8 +50,9 @@ export type StructuredAgentSessionPendingHandover = {
   run: (commit: (resolve: () => Promise<void>) => Promise<void>) => Promise<void>
 }
 
-/** Register abort before pending-row commit so Stop cannot fall between them.
- * Pending before dispatch makes crash delivery uncertain, never provably unwritten. */
+/** Register abort before preparation so Stop cannot fall between them.
+ * The send stays queued until its claim right before the provider write: a crash while it is
+ * prepared leaves it provably unwritten, one after the claim leaves it uncertain. */
 export async function beginSubmissionHandover(
   ctx: AgentSessionHandoverContext,
   submission: AgentJournalSubmission & { liveTurnId?: string },
@@ -133,9 +134,14 @@ export async function beginSubmissionHandover(
   let ownsChild = stillCurrent
   let closing: UnsentSendHold['cause'] | undefined
   let unwritten = false
-  let preparedFence = ctx.fence
+  let preparedFence = submission.fence
+  // Preserve the first preparation's time so neither the claim nor turn-open re-anchors elapsed work.
+  let requestedAt: number | undefined
+  let claimed = false
+  let lost = false
+  let fresh = false
   const release = ctx.deliveryOrder?.activateSend(ctx.sessionId, clientMessageId)
-  // Pending rows precede the adapter’s held-send evidence.
+  // Precedes the adapter’s held-send evidence.
   const released = beginStructuredAgentSessionHandover(
     ctx.journal,
     clientMessageId,
@@ -154,13 +160,34 @@ export async function beginSubmissionHandover(
       turnScope: scope,
       body
     })
-    preparedFence = fence
+    requestedAt ??= prepared.at
     carried = prepared.carried
     await loadProviderHandoff()
     await rideAlong.claim(fence, scope, prepared.personal)
   }
+  const claim = async (fence: number): Promise<void> => {
+    const won = await ctx.journal.claimHandover({
+      clientMessageId,
+      fence,
+      turnScope: fresh
+        ? AGENT_JOURNAL_THREAD_SCOPE
+        : await readContextStructuredAgentSessionTurnScope(ctx),
+      acceptedSequence: submission.acceptedSequence,
+      carries: carried?.covers ?? [],
+      handedOverAt: requestedAt!,
+      renew: claimed
+    })
+    if (!won) {
+      lost = true
+      refuseLiveInput()
+    }
+    claimed = true
+    preparedFence = fence
+  }
   try {
     await prepare(ctx.fence, turnScope)
+    // Older clients wait for this moment, not for the claim.
+    ctx.workChanged?.()
   } catch (error) {
     attempt?.end()
     release?.()
@@ -180,21 +207,12 @@ export async function beginSubmissionHandover(
   }
   const prepareFresh = async (fence: number): Promise<AgentJournalMessageItem> => {
     ctx.fence = fence
+    fresh = true
     await prepare(fence, AGENT_JOURNAL_THREAD_SCOPE)
     if (!baselineCaptured) {
       await ensurePreDispatchBaseline(true)
     }
     return outgoing()
-  }
-  // Preserve handover time so turn-open cannot re-anchor elapsed work.
-  let requestedAt: number
-  try {
-    requestedAt = await structuredAgentSessionHandoverOrigin(ctx.journal, submission)
-  } catch (error) {
-    attempt?.end()
-    release?.()
-    released()
-    throw error
   }
   return {
     run: async (commit) => {
@@ -220,6 +238,13 @@ export async function beginSubmissionHandover(
                 ) {
                   throw new StructuredAgentSessionInputNotAdmitted(undefined, 'account')
                 }
+                if (!ctx.adapter.admitsEverySend?.(ctx.sessionId)) {
+                  await commit(async () => {
+                    if (!isSignalAborted(attempt?.signal) && ownsChild()) {
+                      await claim(ctx.fence)
+                    }
+                  })
+                }
               }
               unwritten = attempt?.signal.aborted === true
               outcome = unwritten
@@ -230,10 +255,11 @@ export async function beginSubmissionHandover(
                       submission,
                       outgoing(),
                       body,
-                      requestedAt,
+                      requestedAt!,
                       executionOptions,
                       ownsChild,
                       prepareFresh,
+                      claim,
                       attempt?.signal
                     )
                   : null
@@ -282,6 +308,14 @@ export async function beginSubmissionHandover(
         } finally {
           markStructuredAgentSessionInputUnadmitted(ctx.journal, clientMessageId, released, false)
           attempt?.end()
+        }
+        // Settled or withdrawn by another owner while it was prepared.
+        if (lost) {
+          return
+        }
+        if (outcome?.state === 'unknown' && !claimed) {
+          unwritten = true
+          outcome = liveInputNotDelivered()
         }
         // Provider proof must precede the host tail that may be closing its child.
         if (outcome?.state !== 'unknown' && (!unwritten || !closing)) {
