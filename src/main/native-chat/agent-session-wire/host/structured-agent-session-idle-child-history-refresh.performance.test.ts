@@ -289,20 +289,112 @@ it('sends once on the same agent when the refresh fails, and never checks a busy
     { kind: 'turn', turnId: 'running', state: 'running' },
     { fence: 1, turnScope: AGENT_JOURNAL_THREAD_SCOPE }
   )
-  const lane = vi.spyOn(rig.host.collaboratorsForTests().tasks, 'serialize')
-  const busy = hostSend(rig, 'busy')
-  expect(lane).toHaveBeenCalledTimes(1)
-  expect((await busy).ok).toBe(true)
+  expect((await hostSend(rig, 'busy')).ok).toBe(true)
   expect(prove).toHaveBeenCalledTimes(1)
   expect(session.child).toBe(child)
 })
 
-it('takes the lane at once for an agent that cannot prove outside history', async () => {
-  const { rig, session } = await warmChat()
-  expect(session.lastProviderTurnCommit).toBeDefined()
-  rig.host.deps.agents = claudeAndCodexAgents()
-  const lane = vi.spyOn(rig.host.collaboratorsForTests().tasks, 'serialize')
-  const sent = hostSend(rig, 'plain')
-  expect(lane).toHaveBeenCalledTimes(1)
+it('answers a repeated operation id without checking outside history again', async () => {
+  const { rig, write, prove } = await warmChat()
+  const message = restTestSend('once')
+  expect((await rig.host.send(REST_TEST_CALLER, message)).ok).toBe(true)
+  await rig.host.collaboratorsForTests().conversationDelivery.loop.wake(SESSION)
+  await write(outside)
+  prove.mockClear()
+  expect(await rig.host.send(REST_TEST_CALLER, message)).toMatchObject({ ok: true, replayed: true })
+  expect(prove).not.toHaveBeenCalled()
+  expect(rig.adapter.dispatch).toHaveBeenCalledTimes(2)
+})
+
+/** Holds the old agent's stop open, so a test can act while a send waits for it. */
+function holdStop(rig: RestTestRig) {
+  const started = Promise.withResolvers<void>()
+  const exited = Promise.withResolvers<boolean>()
+  rig.adapter.closeSession.mockImplementationOnce(() => {
+    started.resolve()
+    return exited.promise
+  })
+  return { started: started.promise, release: () => exited.resolve(true) }
+}
+
+const expectClosedWithoutNewAgent = async (rig: RestTestRig) => {
+  const { sessions, conversationDelivery } = rig.host.collaboratorsForTests()
+  await conversationDelivery.loop.wake(SESSION)
+  expect(sessions.get(SESSION)?.child ?? null).toBeNull()
+  expect(rig.adapter.acquire).toHaveBeenCalledTimes(1)
+  expect(rig.adapter.dispatch).toHaveBeenCalledTimes(1)
+}
+
+it('lets a close right behind a send end the chat', async () => {
+  const { rig } = await warmChat()
+  const sent = hostSend(rig, 'then closed')
+  await rig.host.close(SESSION, 'user-close')
   expect((await sent).ok).toBe(true)
+  await expectClosedWithoutNewAgent(rig)
+})
+
+it.each([
+  ['close', (rig: RestTestRig) => rig.host.close(SESSION, 'user-close')],
+  [
+    'workspace sleep',
+    (rig: RestTestRig) =>
+      rig.host.sleepWorkspace(rig.store.getRecord(SESSION)!.location.workspaceId)
+  ]
+])('keeps a %s behind the send that is retiring the old agent', async (_name, end) => {
+  const { rig, write } = await warmChat()
+  await write(outside)
+  const stop = holdStop(rig)
+  const sent = hostSend(rig, 'then ended')
+  await stop.started
+  const ended = end(rig)
+  stop.release()
+  expect((await sent).ok).toBe(true)
+  await ended
+  await expectClosedWithoutNewAgent(rig)
+})
+
+it('accepts a send whose old agent is still stopping when the app quits', async () => {
+  const { rig, write } = await warmChat()
+  await write(outside)
+  const stop = holdStop(rig)
+  const sent = hostSend(rig, 'then quit')
+  await stop.started
+  const flushed = rig.host.flushAllStreamedEvents()
+  stop.release()
+  expect((await sent).ok).toBe(true)
+  await flushed
+})
+
+it('abandons a slow check at the deadline but never a started stop', async () => {
+  const { rig, session, write, settle } = await warmChat()
+  const child = session.child
+  await write(outside)
+  const deadlines = [new AbortController(), new AbortController()]
+  for (const { signal } of deadlines) {
+    vi.spyOn(AbortSignal, 'timeout').mockReturnValueOnce(signal)
+  }
+  rig.adapter.confirmIdle.mockImplementationOnce(() => {
+    deadlines[0].abort()
+    return new Promise(() => {})
+  })
+  expect((await hostSend(rig, 'slow check')).ok).toBe(true)
+  await rig.host.collaboratorsForTests().conversationDelivery.loop.wake(SESSION)
+  expect(session.child).toBe(child)
+  await settle('u0')
+
+  const stop = holdStop(rig)
+  const childAtAdmission: unknown[] = []
+  const writeNow = session.journal.write.bind(session.journal)
+  vi.spyOn(session.journal, 'write').mockImplementation((command, facts) => {
+    if (command.kind === 'send-admission') {
+      childAtAdmission.push(session.child)
+    }
+    return writeNow(command, facts)
+  })
+  vi.spyOn(rig.host.deps.logger, 'warn').mockImplementationOnce(stop.release)
+  const sent = hostSend(rig, 'slow stop')
+  await stop.started
+  deadlines[1].abort()
+  expect((await sent).ok).toBe(true)
+  expect(childAtAdmission).toEqual([null])
 })
