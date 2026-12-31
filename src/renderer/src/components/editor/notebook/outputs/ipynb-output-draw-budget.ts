@@ -1,6 +1,6 @@
 import { NOTEBOOK_RAW_TEXT_MAX_CHARS } from '#shared/editor/notebooks/notebook-size-limits'
 import type { IpynbCell, IpynbOutput } from '@/lib/editor/notebook/ipynb-parse'
-import { ipynbOutputItemText, isRenderableMime } from './ipynb-mime-value'
+import { ipynbOutputItemText, isRenderableItem } from './ipynb-mime-value'
 
 function drawnChars(output: IpynbOutput): number {
   if (output.kind === 'stream') {
@@ -9,7 +9,7 @@ function drawnChars(output: IpynbOutput): number {
   if (output.kind === 'error') {
     return (output.traceback || `${output.name}: ${output.message}`).length
   }
-  const item = output.items.find((candidate) => isRenderableMime(candidate.mime))
+  const item = output.items.find(isRenderableItem)
   return item ? ipynbOutputItemText(item.mime, item.value).length : 0
 }
 

@@ -10,7 +10,7 @@ import {
   ipynbImageDataUri,
   ipynbMimeValueText,
   ipynbOutputItemText,
-  isRenderableMime
+  isRenderableItem
 } from './ipynb-mime-value'
 import { parseAnsiSegments } from './ipynb-ansi'
 import type { AnsiColor, AnsiSegment } from './ipynb-ansi'
@@ -149,7 +149,7 @@ function Output({ output }: { output: IpynbOutput }): React.JSX.Element | null {
     return <TextOutput error text={output.traceback || `${output.name}: ${output.message}`} />
   }
   // Items arrive richest-first; like Jupyter, show only the best representation.
-  const item = output.items.find((candidate) => isRenderableMime(candidate.mime))
+  const item = output.items.find(isRenderableItem)
   return item ? <DisplayItem item={item} /> : null
 }
 

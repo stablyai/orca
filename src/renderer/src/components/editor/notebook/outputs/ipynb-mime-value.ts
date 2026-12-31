@@ -83,11 +83,16 @@ export function ipynbImageDataUri(item: IpynbOutputItem): string | undefined {
   return svg.trim() ? `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}` : undefined
 }
 
-export function isRenderableMime(mime: string): boolean {
-  return (
-    mime.startsWith('image/') ||
-    mime.startsWith('text/') ||
-    mime === 'application/json' ||
-    mime.endsWith('+json')
-  )
+/** Empty rich representations must not hide a later text result. JSON arrays are data, not lines. */
+export function isRenderableItem({ mime, value }: IpynbOutputItem): boolean {
+  if (mime === 'application/json' || mime.endsWith('+json')) {
+    return true
+  }
+  if (!mime.startsWith('image/') && !mime.startsWith('text/')) {
+    return false
+  }
+  if (Array.isArray(value)) {
+    return value.some((part) => typeof part === 'string' && /\S/.test(part))
+  }
+  return typeof value === 'string' ? /\S/.test(value) : value != null
 }
