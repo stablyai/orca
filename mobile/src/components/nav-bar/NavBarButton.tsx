@@ -280,11 +280,23 @@ export function RailTool({ children }: { children: ReactNode }) {
   )
 }
 
-/** The capsule those buttons share. */
-export function RailCapsule({ ref }: { ref: Ref<HostInstance> }) {
+/** The capsule those buttons share, and a terminal's keys. */
+export function RailCapsule({
+  ref,
+  style,
+  children
+}: {
+  ref?: Ref<HostInstance>
+  style?: StyleProp<ViewStyle>
+  children?: ReactNode
+}) {
   const styles = useThemedStyles(stylesSheet)
   const { gap } = useSideRailButton()
-  return <View ref={ref} style={[styles.group, styles.glass, styles.railGroup, { gap }]} />
+  return (
+    <View ref={ref} style={[styles.group, styles.glass, styles.railGroup, { gap }, style]}>
+      {children}
+    </View>
+  )
 }
 
 const stylesSheet = themedStyleSheet((colors, scheme) => ({
