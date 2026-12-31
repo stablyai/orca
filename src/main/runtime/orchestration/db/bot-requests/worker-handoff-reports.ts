@@ -2,21 +2,38 @@ import { ORCA_SESSION_ADDRESS_PREFIX } from '#shared/agent-session/identity/orca
 import type { OrchestrationDbConnection } from '../orchestration-db'
 import { ORCHESTRATION_DELIVERY_BATCH_LIMIT } from '../messages/mailbox-routing-page'
 
+// Both recovery and follow-up checks must see the same current mailboxes.
+// ?1 holds chat handles and ?3 their session IDs, including the /clear root.
+const CHAT_MAILBOXES = `WITH boxes AS (
+  SELECT value FROM json_each(?1)
+  UNION ALL
+  SELECT 'run:' || r.id FROM json_each(?3) a
+  CROSS JOIN runs r ON r.legacy = 0 AND unlikely(r.coordinator_orca_session_id = +a.value)
+  WHERE r.coordinator_orca_session_id_generation = r.consumer_generation
+)`
+
 // A newer turn may have displaced an end without a worker report. Seek this chat's
 // read handoffs only. The account-switch reconciler owns requests held on a limit.
-function readChatHandoffs(db: OrchestrationDbConnection, chat: string, botId: string) {
+function readChatHandoffs(
+  db: OrchestrationDbConnection,
+  chat: string,
+  botId: string,
+  sessions: string
+) {
   return db.db
     .prepare(
-      `SELECT m.id, m.sequence, o.outcome IS NOT NULL AS answered
-         FROM messages m INDEXED BY idx_read_handoffs_by_chat
+      `${CHAT_MAILBOXES}
+         SELECT m.id, m.sequence, o.outcome IS NOT NULL AS answered
+         FROM boxes box
+         CROSS JOIN messages m INDEXED BY idx_read_handoffs_by_chat ON m.to_handle = box.value
          CROSS JOIN bot_requests r ON r.message_id = m.id
          LEFT JOIN bot_request_outcomes o ON o.message_id = m.id
-         WHERE m.type = 'handoff' AND m.read = 1 AND m.to_handle IN (SELECT value FROM json_each(?))
-           AND r.to_bot_id = ? AND r.purpose = 'handoff' AND o.ended_at IS NULL
+         WHERE m.type = 'handoff' AND m.read = 1
+           AND r.to_bot_id = ?2 AND r.purpose = 'handoff' AND o.ended_at IS NULL
            AND (o.outcome IN ('answered', 'posted') OR
              (o.outcome IS NULL AND json_valid(r.record) AND json_extract(r.record, '$.limitTurn') IS NULL))`
     )
-    .all(chat, botId)
+    .all(chat, botId, sessions)
 }
 
 /** Another request or a person's turn can displace the handoff a worker was started on.
@@ -32,7 +49,7 @@ export function readWorkerHandoffs(
   const sessions = JSON.stringify(
     handles.map((handle) => handle.slice(ORCA_SESSION_ADDRESS_PREFIX.length))
   )
-  const superseded = reports.length === 0 ? readChatHandoffs(db, chat, botId) : undefined
+  const superseded = reports.length === 0 ? readChatHandoffs(db, chat, botId, sessions) : undefined
   const reported =
     superseded ??
     db.db
@@ -73,13 +90,7 @@ export function readWorkerHandoffs(
   // Leave deliverable status requests visible: a new request stops follow-up mail deferring this one.
   const pending = db.db
     .prepare(
-      `WITH boxes AS (
-         SELECT value FROM json_each(?1)
-         UNION ALL
-         SELECT 'run:' || r.id FROM json_each(?3) a
-         CROSS JOIN runs r ON r.legacy = 0 AND unlikely(r.coordinator_orca_session_id = +a.value)
-         WHERE r.coordinator_orca_session_id_generation = r.consumer_generation
-       )
+      `${CHAT_MAILBOXES}
        SELECT CASE WHEN m.type <> 'status' OR (m.reply_to IS NULL AND m.thread_id IS NULL AND (
                      NOT EXISTS (SELECT 1 FROM bot_requests b WHERE b.message_id = m.id)
                      OR EXISTS (SELECT 1 FROM structured_mail_sends s WHERE s.message_id = m.id)))
