@@ -273,6 +273,8 @@ describe('a wish for the soul or memory', () => {
         }
       ]
     })
+    vi.setSystemTime(NOW + 91 * 86_400_000)
+    expect(await call(null, 'soulHistory')).toEqual({ rows: [] })
   })
 
   it('saves nothing once the text or the wish is not what the person saw', async () => {
@@ -323,7 +325,7 @@ describe('a wish for the soul or memory', () => {
     writeFileSync(soul(), file)
     const id = await ask({
       edits: [{ old: 'A\nB', next: '' }],
-      saving: { by: null, at: NOW, text: { before: 'A\nA\nB\nB\n', after: 'A\nB\n' } }
+      saving: { by: null, name: null, at: NOW, text: { before: 'A\nA\nB\nB\n', after: 'A\nB\n' } }
     })
     start()
     unreadable = true

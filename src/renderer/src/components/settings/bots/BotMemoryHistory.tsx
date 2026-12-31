@@ -51,8 +51,6 @@ function Row({
 }): React.JSX.Element {
   const intlLocale = useIntlLocale()
   const t = useTranslate()
-  // Who asked and who approved is never cut short.
-  const named = row.by.kind === 'owner' && row.by.approved !== undefined
   const time = new Date(row.at).toLocaleTimeString(intlLocale, {
     hour: 'numeric',
     minute: '2-digit'
@@ -73,12 +71,12 @@ function Row({
         <span className="mt-0.5 flex size-4 shrink-0 items-center justify-center rounded bg-foreground/[0.07] text-muted-foreground">
           {ROW_ICONS[botMemoryHistoryKind(row)]}
         </span>
-        <span className="min-w-0 flex-1">
+        <span className="min-w-0 flex-1 wrap-anywhere">
           <span className="block text-[13px] leading-[18px] text-foreground">
             {botMemoryHistorySummary(translate, row)}
           </span>
-          <span className="mt-0.5 flex items-center gap-1.5 text-2xs text-muted-foreground">
-            <span className={cn('min-w-0 flex-1', !named && 'truncate')}>{subtitle}</span>
+          <span className="mt-0.5 flex items-start gap-1.5 text-2xs text-muted-foreground">
+            <span className="min-w-0 flex-1">{subtitle}</span>
             <span className="shrink-0 tabular-nums">{time}</span>
           </span>
         </span>
@@ -95,7 +93,7 @@ function Row({
             {row.change.removed.map((entry) => (
               <div
                 key={`-${entry.line}`}
-                className="flex gap-1.5 bg-[var(--diff-removed-background)] px-2 py-1 break-words text-chat-diff-removed"
+                className="flex gap-1.5 bg-[var(--diff-removed-background)] px-2 py-1 wrap-anywhere text-chat-diff-removed"
               >
                 <span className="shrink-0 select-none">−</span>
                 <span className="min-w-0">{botMemoryHistoryLine(entry)}</span>
@@ -104,7 +102,7 @@ function Row({
             {row.change.added.map((entry) => (
               <div
                 key={`+${entry.line}`}
-                className="flex gap-1.5 bg-[var(--diff-added-background)] px-2 py-1 break-words text-chat-diff-added"
+                className="flex gap-1.5 bg-[var(--diff-added-background)] px-2 py-1 wrap-anywhere text-chat-diff-added"
               >
                 <span className="shrink-0 select-none">+</span>
                 <span className="min-w-0">{botMemoryHistoryLine(entry)}</span>
@@ -201,7 +199,7 @@ export function BotMemoryHistory({
   }
 
   return (
-    <div className="flex flex-col gap-3.5">
+    <div className={cn('flex flex-col gap-3.5', soul && 'pb-6')}>
       {soul ? (
         <h2 className="px-1 text-sm font-medium">
           {t('settings.bots.memoryTabs.history', 'History')}

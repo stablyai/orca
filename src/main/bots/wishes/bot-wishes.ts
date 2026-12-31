@@ -71,13 +71,13 @@ export class BotWishes {
     return this.asked(async () =>
       this.ofBot(botId)
         .filter(({ file, decided }) => file === 'soul' && decided?.how === 'yes')
-        .map(({ id, edits, title, askedBy, decided }) => ({
+        .map(({ id, title, askedBy, decided }) => ({
           id,
           at: decided!.at,
-          by: { kind: 'owner' as const, approved: { by: this.nameOf(decided!.by), askedBy } },
+          by: { kind: 'owner' as const, approved: { by: decided!.name ?? decided!.by, askedBy } },
           change: {
-            added: edits.flatMap(({ next }) => historyLines(next)),
-            removed: edits.flatMap(({ old }) => historyLines(old))
+            added: linesOnlyIn(decided!.text?.after, decided!.text?.before),
+            removed: linesOnlyIn(decided!.text?.before, decided!.text?.after)
           },
           undoable: false,
           chat: null,
@@ -113,7 +113,7 @@ export class BotWishes {
         await this.put({ ...wish, decided: { how: yes ? 'there' : 'no', by, at }, owed: true })
         return
       }
-      const saving = { by, at, text }
+      const saving = { by, name: by ?? this.deps.ownerName(), at, text }
       await this.put({ ...wish, saving })
       if (await this.saveText(wish, saving)) {
         await this.put({ ...wish, decided: { how: 'yes', ...saving }, owed: true })
@@ -194,7 +194,7 @@ export class BotWishes {
 
   private async saveText(
     wish: StoredWish,
-    { text, by }: NonNullable<StoredWish['saving']>
+    { text, name }: NonNullable<StoredWish['saving']>
   ): Promise<boolean> {
     const bot = this.botOf(wish.botId)
     try {
@@ -203,7 +203,7 @@ export class BotWishes {
       }
       const author = {
         kind: 'owner',
-        approved: { by: this.nameOf(by), askedBy: wish.askedBy }
+        approved: { by: name, askedBy: wish.askedBy }
       } as const
       await this.deps.memory.change(bot.id, botHomeFolder(bot), author, (today) => {
         const change = botMemoryChange(text.before, text.after)
@@ -235,11 +235,6 @@ export class BotWishes {
       .toSorted((a, b) => b.createdAt - a.createdAt)
   }
 
-  /** For a history, which others read too: the owner by name. */
-  private nameOf(by: string | null): string | null {
-    return by ?? this.deps.ownerName()
-  }
-
   private find(botId: string, id: string): StoredWish {
     const wish = this.ofBot(botId).find((entry) => entry.id === id)
     if (!wish) {
@@ -258,11 +253,17 @@ export class BotWishes {
   }
 }
 
-const historyLines = (text: string) =>
-  text
-    .split(/\r?\n/)
-    .filter((line) => line.trim())
-    .map((line) => ({ line, after: null }))
+/** The lines `text` has more often than `other`: what an edit names may have been there already. */
+function linesOnlyIn(text = '', other = '') {
+  const rest = other.split(/\r?\n/)
+  return text.split(/\r?\n/).flatMap((line) => {
+    const at = rest.indexOf(line)
+    if (at !== -1) {
+      rest.splice(at, 1)
+    }
+    return at === -1 && line.trim() ? [{ line, after: null }] : []
+  })
+}
 
 const fileOf = (bot: Bot, { file }: Pick<StoredWish, 'file'>): string =>
   join(botHomeFolder(bot), file === 'soul' ? 'SOUL.md' : 'MEMORY.md')

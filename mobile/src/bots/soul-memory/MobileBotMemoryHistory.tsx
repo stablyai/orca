@@ -98,7 +98,7 @@ function HistoryRow(props: {
         title={botMemoryHistorySummary(t, row)}
         wrapTitle
         subtitle={`${author} · ${time}`}
-        subtitleLines={2}
+        subtitleLines={0}
         accessory={<Chevron size={16} color={colors.textMuted} strokeWidth={2.2} />}
         onPress={props.onToggle}
       />

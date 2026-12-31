@@ -32,6 +32,8 @@ const StoredWish = lazyZodSchema(() =>
     saving: z
       .object({
         by: z.string().nullable(),
+        /** `by`, or the owner's name then, for a history. */
+        name: z.string().nullable(),
         at: z.number(),
         text: z.object({ before: z.string(), after: z.string() })
       })
@@ -40,6 +42,7 @@ const StoredWish = lazyZodSchema(() =>
       .object({
         how: z.enum(['yes', 'no', 'there']),
         by: z.string().nullable(),
+        name: z.string().nullable().optional(),
         at: z.number(),
         text: z.object({ before: z.string(), after: z.string() }).optional()
       })
@@ -49,6 +52,9 @@ const StoredWish = lazyZodSchema(() =>
   })
 )
 export type StoredWish = z.infer<typeof StoredWish>
+
+const isKept = ({ decided }: StoredWish): boolean =>
+  !decided || decided.at > Date.now() - KEPT_DAYS[decided.how] * DAY_MS
 
 const WishesFile = lazyZodSchema(() => z.object({ v: z.literal(1), wishes: z.array(StoredWish) }))
 
@@ -78,13 +84,11 @@ export class BotWishStore {
   }
 
   all(): readonly StoredWish[] {
-    return this.loaded ?? []
+    return (this.loaded ?? []).filter(isKept)
   }
 
   async save(wishes: readonly StoredWish[]): Promise<void> {
-    const kept = wishes.filter(
-      ({ decided }) => !decided || decided.at > Date.now() - KEPT_DAYS[decided.how] * DAY_MS
-    )
+    const kept = wishes.filter(isKept)
     // Read again if this fails: the disk may have it or not.
     this.loaded = null
     await writeOwnerOnlyFileDurable(this.path, JSON.stringify({ v: 1, wishes: kept }))
