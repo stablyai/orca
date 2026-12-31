@@ -13,6 +13,14 @@ export function askHomeTab(tab: string): void {
   listeners.notify()
 }
 
+/** Home shows it, so it is not asked again. */
+export function endHomeTabRequest(at: number): void {
+  if (latest?.at === at) {
+    latest = null
+    listeners.notify()
+  }
+}
+
 export function useHomeTabRequest(): HomeTabRequest | null {
   return useSyncExternalStore(listeners.subscribe, () => latest)
 }

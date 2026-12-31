@@ -1,12 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { answerSecondTabTap, type SecondTabTaps } from '../../components/nav-bar/second-tab-tap'
-import { useHomeTabRequest } from '../../navigation/home-tab-request'
+import { endHomeTabRequest, useHomeTabRequest } from '../../navigation/home-tab-request'
 import { recordHomeTab, takeLaunchHomeTab } from '../../navigation/restore/launch-place-session'
 import { HOME_TABS, type HomeTabId } from './home-tabs'
-
-// As long as Home takes to load anew; a page that restarts later must not go back to an old request.
-const REQUEST_LIFE_MS = 5_000
-let answeredAt: number | null = null
 
 /** Home's tabs: Feed, or the tab the app was closed on. */
 export function useHomeTabs() {
@@ -28,13 +24,14 @@ export function useHomeTabs() {
     [secondTaps, showTab]
   )
 
-  // The app may go on naming a request long answered.
   const asked = useHomeTabRequest()
   const answered = useRef(false)
   useEffect(() => {
     const known = HOME_TABS.find((id) => id === asked?.tab)
-    if (known && asked && asked.at !== answeredAt && Date.now() - asked.at < REQUEST_LIFE_MS) {
-      answeredAt = asked.at
+    if (asked) {
+      endHomeTabRequest(asked.at)
+    }
+    if (known) {
       answered.current = true
       showTab(known)
     }
