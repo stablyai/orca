@@ -49,6 +49,7 @@ export function useComposerRuntimeTargetSelection(
     pendingInitialWorkspaceTarget,
     skipDefaultRepo,
     requestedRepoId,
+    requestedRepoHostId,
     selectedProjectGroup,
     selectedProjectHostSetupOverrideId,
     selectedProjectHostSetupOverrideHostId
@@ -123,7 +124,7 @@ export function useComposerRuntimeTargetSelection(
           (selectedProjectHostSetupOverrideId ? selectedProjectHostSetupOverrideHostId : null),
         focusedHostScope: workspaceHostScope,
         // Retarget to default host only while unseeded; an already-chosen repo/override stays stable.
-        preferredHostId: requestedRepoId ? null : defaultWorktreeHostId,
+        preferredHostId: requestedRepoId ? requestedRepoHostId : defaultWorktreeHostId,
         actionableHostIds
       }),
     [
@@ -135,6 +136,7 @@ export function useComposerRuntimeTargetSelection(
       projectHostSetups,
       projects,
       requestedRepoId,
+      requestedRepoHostId,
       selectedProjectHostSetupOverrideId,
       selectedProjectHostSetupOverrideHostId,
       workspaceHostScope
@@ -150,7 +152,7 @@ export function useComposerRuntimeTargetSelection(
       : requestedRepoId
 
   const selectedRepo = isProjectGroupTarget
-    ? folderSourceRepos.find((repo) => repo.id === resolvedRepoId)
+    ? eligibleRepos.find((repo) => repo.id === resolvedRepoId && folderSourceRepos.includes(repo))
     : selectedWorkspaceTarget.status === 'ready' &&
         selectedWorkspaceTarget.target.repoId === resolvedRepoId
       ? selectedWorkspaceTarget.target.repo

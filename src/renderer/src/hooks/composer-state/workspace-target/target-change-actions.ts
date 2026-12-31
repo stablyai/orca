@@ -2,7 +2,7 @@ import type { ComposerGroups } from '../composer-groups'
 import { getProjectGroupingSettings } from '../../../../../shared/project/grouping/project-grouping-settings'
 
 import { sameExecutionHostId } from '@/lib/workspace/creation/project-host-workspace-target-legacy'
-import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import { getRepoExecutionHostId, type ExecutionHostId } from '#shared/execution-host/execution-host'
 import { useCallback } from 'react'
 import {
   isLinearLinkedWorkItem,
@@ -20,15 +20,11 @@ import { useAppStore } from '@/store/index'
 import { getNewWorkspaceDialogEligibleRepos } from '../../../../../shared/new-workspace/new-workspace-dialog-repo'
 import { retargetGitHubPrStartPointSelection } from '../composer-decisions'
 
-function findReadySetup(repoId: string, hostId: ExecutionHostId) {
-  return useAppStore
-    .getState()
-    .projectHostSetups.find(
-      (entry) =>
-        entry.repoId === repoId &&
-        entry.setupState === 'ready' &&
-        sameExecutionHostId(entry.hostId, hostId)
-    )
+function isRepoIdOnSeveralHosts(repoId: string): boolean {
+  const copies = getNewWorkspaceDialogEligibleRepos(useAppStore.getState().repos).filter(
+    (repo) => repo.id === repoId
+  )
+  return new Set(copies.map((repo) => getRepoExecutionHostId(repo))).size > 1
 }
 
 export function useTargetChangeActions(
@@ -203,26 +199,19 @@ export function useTargetChangeActions(
     ]
   )
 
-  /** Without a host, the project is matched by repo id alone. */
+  /** The host decides only where several hosts share the repo id. */
   const handleHostRepoChange = useCallback(
     (value: string, hostId?: ExecutionHostId, forceReset = false): void => {
-      // Hosts can share a repo id.
-      const forceResetStartFrom =
-        forceReset ||
-        (hostId !== undefined && !sameExecutionHostId(hostId, selectedRepoExecutionHostId))
-      handleRepoChange(value, { forceResetStartFrom })
-      const setup = hostId && findReadySetup(value, hostId)
-      if (setup) {
-        setSelectedProjectHostSetupOverrideId(setup.id)
-        setSelectedProjectHostSetupOverrideHostId(setup.hostId)
-      }
+      const sharedIdHostId = hostId && isRepoIdOnSeveralHosts(value) ? hostId : null
+      handleRepoChange(value, {
+        forceResetStartFrom:
+          forceReset ||
+          (sharedIdHostId !== null &&
+            !sameExecutionHostId(sharedIdHostId, selectedRepoExecutionHostId))
+      })
+      setRepoId(value, sharedIdHostId)
     },
-    [
-      handleRepoChange,
-      selectedRepoExecutionHostId,
-      setSelectedProjectHostSetupOverrideHostId,
-      setSelectedProjectHostSetupOverrideId
-    ]
+    [handleRepoChange, selectedRepoExecutionHostId, setRepoId]
   )
 
   const handleFolderSourceRepoChange = useCallback(
