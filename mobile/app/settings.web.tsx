@@ -1,6 +1,6 @@
-import { NothingChosen, SettingsPanes } from './SettingsPanes.web'
-import SettingsHomeScreen from './screens/settings-home'
-import { provideHomePanes, useHasHomePanes } from '../layout/use-home-panes.web'
+import { NothingChosen, SettingsPanes } from '../src/settings/SettingsPanes.web'
+import SettingsHomeScreen from '../src/settings/screens/settings-home'
+import { provideHomePanes, useHasHomePanes } from '../src/layout/use-home-panes.web'
 
 provideHomePanes((screen) => <SettingsPanes>{screen}</SettingsPanes>)
 
