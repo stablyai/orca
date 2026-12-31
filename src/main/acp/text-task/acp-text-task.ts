@@ -228,7 +228,8 @@ export class AcpTextTasks {
           prompt: namingPrompt,
           sessionId,
           signal: taskSignal,
-          timeoutMs: deadline.remainingMs()
+          timeoutMs: deadline.remainingMs(),
+          onChild: (child) => deadline.hold(child)
         })
       }
       starting = true

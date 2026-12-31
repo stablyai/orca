@@ -6,6 +6,8 @@ import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-s
 import { runCodexAppServerSession } from '../codex/app-server/codex-app-server-session'
 import { runAgentModelCatalogListing } from '../native-chat/agent-model-catalog/agent-model-catalog-probe-runner'
 import { AtRestCommandCatalog } from '../native-chat/agent-session-wire/options/at-rest-command-catalog'
+import { PiAtRestCommandCatalog } from '../pi/rpc/options/rpc-at-rest-commands'
+import { connectPiSessionlessProbe } from '../pi/rpc/options/rpc-model-catalog-probe'
 import { readCodexRateLimitsViaRpc } from '../rate-limits/providers/codex/codex-rpc-rate-limit-probe'
 import {
   PROVIDER_SPAWN_TIMEOUT_MS,
@@ -79,7 +81,7 @@ function createDeferredChild(
 
   if (onStdin) {
     let buf = ''
-    stdin.on('data', (chunk: Buffer | string) => {
+    const read = (chunk: Buffer | string): void => {
       buf += chunk.toString()
       let idx: number
       while ((idx = buf.indexOf('\n')) !== -1) {
@@ -89,7 +91,9 @@ function createDeferredChild(
           onStdin(line, child)
         }
       }
-    })
+    }
+    // A process that does not exist yet cannot answer.
+    void ready.promise.then(() => stdin.on('data', read).once('end', () => child.finish()))
   }
   return child
 }
@@ -176,6 +180,43 @@ describe('agent start deadlines wait for ready', () => {
     await vi.advanceTimersByTimeAsync(30_000)
     await expect(usage).resolves.toMatchObject({ status: 'error', error: 'RPC timeout' })
     expect(terminate).toHaveBeenCalledTimes(1)
+  })
+
+  it('gives Pi its full answer time after a 25 s start', async () => {
+    vi.useFakeTimers()
+    const opened = Promise.withResolvers<DeferredChild>()
+    const catalog = new PiAtRestCommandCatalog({
+      resolveWorkspacePath: async () => process.cwd(),
+      resolveEnvironment: async () => ({}),
+      resolveCommand: () => 'pi',
+      probeVersion: async () => ({ version: '99.0.0' }),
+      connect: (launch) => {
+        vi.spyOn(process, 'platform', 'get').mockReturnValue('win32')
+        return connectPiSessionlessProbe(launch, () => {
+          const child = createDeferredChild((line) => {
+            const { id }: { id: string } = JSON.parse(line)
+            const data = { commands: [{ name: 'review', source: 'extension' }] }
+            const reply = { type: 'response', id, command: 'get_commands', success: true, data }
+            setTimeout(() => child.stdout.write(`${JSON.stringify(reply)}\n`), 13_000)
+          })
+          opened.resolve(child)
+          return child
+        })
+      }
+    })
+    const chat = {
+      provider: 'pi',
+      location: { workspaceId: 'w1', executionHostId: 'local', wslDistro: null },
+      accountHome: { path: process.cwd() }
+    }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the catalog reads only the provider, location and account of a record.
+    const read = catalog.settled(chat as unknown as AgentSessionRecord, 60_000, true)
+    const child = await opened.promise
+    await vi.advanceTimersByTimeAsync(25_000)
+    child.spawnNow()
+    await vi.advanceTimersByTimeAsync(13_000)
+    await expect(read).resolves.toContainEqual({ name: 'review', kind: 'command' })
+    catalog.dispose()
   })
 
   it('ends the wait after 120 s when ready never settles', async () => {
