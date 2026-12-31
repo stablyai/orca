@@ -1,6 +1,7 @@
 import {
   browserCommandArguments,
-  isBrowserCommandName
+  isBrowserCommandName,
+  type BrowserCommandName
 } from '../browser/commands/browser-command-arguments'
 import type { RuntimeTerminalDriverState } from '../../../shared/remote-runtime/session-graph/runtime-session-contracts'
 import type { BrowserScreencastResult } from '../../../shared/browser/runtime/runtime-browser-contracts'
@@ -20,7 +21,11 @@ import {
 } from './lazy-edge-command-bindings'
 
 type PublicMethods<T> = Pick<T, keyof T>
-type BrowserSurface = Omit<PublicMethods<RuntimeBrowserCommands>, 'browserScreencast'> & {
+type PasswordLoginCommand = 'browserPasswordLogins' | 'browserPasswordLogin'
+type BrowserSurface = Omit<
+  PublicMethods<RuntimeBrowserCommands>,
+  'browserScreencast' | PasswordLoginCommand
+> & {
   browserScreencast(
     params: Parameters<RuntimeBrowserCommands['browserScreencast']>[0],
     options: {
@@ -32,6 +37,8 @@ type BrowserSurface = Omit<PublicMethods<RuntimeBrowserCommands>, 'browserScreen
       registerBinaryMessageHandler?: (handler: (bytes: Uint8Array) => void) => () => void
       signal?: AbortSignal
       emit: (result: BrowserScreencastResult) => void
+      // An agent's CLI: its frames are withheld while a filled saved password blocks the page.
+      agent?: boolean
     }
   ): Promise<void>
 }
@@ -50,7 +57,12 @@ export type RuntimeEdgeCommandSurface = BrowserSurface &
 type ScreencastDependencies = ConstructorParameters<typeof RuntimeBrowserScreencastController>[0]
 type EmulatorHost = ConstructorParameters<typeof RuntimeEmulatorCommands>[0]
 
-const BROWSER_COMMAND_NAMES = Object.keys(browserCommandArguments).filter(isBrowserCommandName)
+const BROWSER_COMMAND_NAMES = Object.keys(browserCommandArguments).filter(
+  (name): name is Exclude<BrowserCommandName, PasswordLoginCommand> =>
+    isBrowserCommandName(name) &&
+    name !== 'browserPasswordLogins' &&
+    name !== 'browserPasswordLogin'
+)
 
 function bindBrowserMethods<T extends object, Name extends keyof T>(
   instance: T,
@@ -79,6 +91,8 @@ export class RuntimeEdgeCommandController {
   private screencastsPromise: Promise<RuntimeBrowserScreencastController> | null = null
   private readonly screencastDeps: ScreencastDependencies
   readonly surface: RuntimeEdgeCommandSurface
+  /** Saved-login sign-in, called on the browser part instead of the runtime. */
+  readonly passwordLogins: Pick<RuntimeBrowserCommands, PasswordLoginCommand>
 
   constructor(args: {
     browserHost: RuntimeBrowserCommandHost
@@ -94,6 +108,12 @@ export class RuntimeEdgeCommandController {
     this.screencastDeps = {
       ...args.screencast,
       getCommands: () => args.getBrowserCommands?.() ?? this.browser
+    }
+    this.passwordLogins = {
+      browserPasswordLogins: (params) =>
+        runWithRequestedPageUrl(params, () => this.browser.browserPasswordLogins(params)),
+      browserPasswordLogin: (params, bot) =>
+        runWithRequestedPageUrl(params, () => this.browser.browserPasswordLogin(params, bot))
     }
     this.surface = {
       ...bindLazyAsyncMethods(() => this.loadJira(), JIRA_ASYNC_COMMAND_NAMES),

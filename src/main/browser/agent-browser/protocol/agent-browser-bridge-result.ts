@@ -6,6 +6,10 @@ import {
   type OnBrowserLaunch,
   type AgentBrowserEnvelope
 } from './agent-browser-batch-command'
+import {
+  scrubBrowserPasswordReply,
+  scrubBrowserPasswordText
+} from '../../../browser-passwords/browser-password-agent-reply-scrub'
 
 export function translateResult(
   stdout: string,
@@ -17,13 +21,15 @@ export function translateResult(
     parsed = parseAgentBrowserJsonOutput(stdout, options, onLaunch)
   } catch {
     throw new UnreadableAgentBrowserReply(
-      `Unexpected output from agent-browser: ${sliceAtCodeUnitLimit(stdout, 1000)}`
+      `Unexpected output from agent-browser: ${sliceAtCodeUnitLimit(scrubBrowserPasswordText(stdout), 1000)}`
     )
   }
   if (parsed.success) {
-    return { ok: true, result: parsed.data }
+    // Why here: every agent-browser reply Orca hands an agent passes this one point. A password
+    // `orca browser login` filled is replaced wherever the page or agent made it visible.
+    return { ok: true, result: scrubBrowserPasswordReply(parsed.data) }
   }
-  const message = parsed.error ?? 'Unknown browser error'
+  const message = scrubBrowserPasswordText(parsed.error ?? 'Unknown browser error')
   return {
     ok: false,
     error: {

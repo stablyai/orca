@@ -17,6 +17,10 @@ import type {
   BrowserExtensionSummaryListResult
 } from '../../browser/extensions/browser-extension-types'
 import type {
+  BrowserPasswordAgentLoginResult,
+  BrowserPasswordAgentLoginsResult
+} from '../../browser/passwords/browser-password-agent-login'
+import type {
   BrowserIdentityModeSetResult,
   BrowserIdentityModeStatus
 } from '../../browser/identity/browser-user-agent-mode'
@@ -124,6 +128,8 @@ export type BrowserRpcResults = {
   'browser.network': BrowserNetworkLogResult | AgentBrowserNetworkOutput
   'browser.openUrl': { browserPageId: string }
   'browser.pagePromptAnswer': { result: BrowserPagePromptResult }
+  'browser.passwordLogin': BrowserPasswordAgentLoginResult
+  'browser.passwordLogins': BrowserPasswordAgentLoginsResult
   'browser.pdf': BrowserPdfResult
   'browser.profileClearCookies': BrowserProfileClearDefaultCookiesResult
   'browser.profileClearDefaultCookies': BrowserProfileClearDefaultCookiesResult

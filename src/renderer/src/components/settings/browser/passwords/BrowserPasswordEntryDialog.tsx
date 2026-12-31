@@ -1,5 +1,5 @@
 import { useFieldError } from '@/components/ui/field-error'
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { Eye, EyeOff, Plus } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import {
@@ -20,6 +20,15 @@ import type {
   BrowserPasswordEntryEditResult,
   BrowserPasswordEntryInput
 } from '../../../../../../shared/browser/passwords/browser-passwords-types'
+import type {
+  BrowserPasswordAgentAccess,
+  BrowserPasswordAgentAccessResult
+} from '#shared/browser/passwords/browser-password-agent-access'
+import {
+  BrowserPasswordAgentAccessField,
+  savedBrowserPasswordAgentAccess
+} from './BrowserPasswordAgentAccessField'
+import { BrowserPasswordAgentAuditList } from './BrowserPasswordAgentAuditList'
 
 /** Editing starts from what the user unlocked with Touch ID; adding starts empty. */
 export type BrowserPasswordEntryFormStart =
@@ -31,6 +40,7 @@ export type BrowserPasswordEntryFormStart =
       username: string
       password: string
       note: string
+      agentAccess: BrowserPasswordAgentAccess
     }
 
 function failureText(
@@ -57,6 +67,33 @@ function failureText(
   }
 }
 
+type AccessFailure = Exclude<BrowserPasswordAgentAccessResult, { ok: true }>['reason']
+
+function accessFailureText(reason: AccessFailure): string {
+  return reason === 'auth-failed'
+    ? translate(
+        'settings.browser.passwords.agent.authFailed',
+        'Agent access was not changed: Orca could not confirm it is you.'
+      )
+    : translate('settings.browser.passwords.agent.saveFailed', 'Could not change agent access.')
+}
+
+/**
+ * Runs `work` with `busy` on until it ends, and says whether it ended without throwing. Kept outside
+ * the component because the React Compiler cannot compile a try/finally.
+ */
+async function whileBusy(busy: (on: boolean) => void, work: () => Promise<void>): Promise<boolean> {
+  busy(true)
+  try {
+    await work()
+    return true
+  } catch {
+    return false
+  } finally {
+    busy(false)
+  }
+}
+
 export function BrowserPasswordEntryDialog({
   browserProfileId,
   start,
@@ -68,15 +105,23 @@ export function BrowserPasswordEntryDialog({
 }): React.JSX.Element {
   const [isDirty, setIsDirty] = useState(false)
   const guardOutsideDismiss = preventOutsideDismissWhenDirty(() => isDirty)
-  const finish = (saved: boolean): void => {
+  // Set once the login itself was written, even when its agent access then failed: however the form
+  // closes, the list must refresh to show it.
+  const stored = useRef(false)
+  // While a save is in flight the form stays open: a result that landed after it closed would
+  // miss the list refresh, or close the next form opened in its place.
+  const saving = useRef(false)
+  const close = (saved: boolean): void => {
+    const changed = saved || stored.current
+    stored.current = false
     setIsDirty(false)
-    onDone(saved)
+    onDone(changed)
   }
-
   return (
-    <Dialog open={start !== null} onOpenChange={(open) => !open && finish(false)}>
+    <Dialog open={start !== null} onOpenChange={(open) => !open && !saving.current && close(false)}>
       <DialogContent
         surface="security"
+        scrollable
         className="sm:max-w-md"
         onPointerDownOutside={guardOutsideDismiss}
         onInteractOutside={guardOutsideDismiss}
@@ -86,7 +131,9 @@ export function BrowserPasswordEntryDialog({
             key={start.mode === 'edit' ? start.entryId : 'add'}
             browserProfileId={browserProfileId}
             start={start}
-            onDone={finish}
+            onStored={() => (stored.current = true)}
+            onSaving={(busy) => (saving.current = busy)}
+            onDone={close}
             onDirtyChange={setIsDirty}
           />
         ) : null}
@@ -98,11 +145,15 @@ export function BrowserPasswordEntryDialog({
 function BrowserPasswordEntryForm({
   browserProfileId,
   start,
+  onStored,
+  onSaving,
   onDone,
   onDirtyChange
 }: {
   browserProfileId: string
   start: BrowserPasswordEntryFormStart
+  onStored: () => void
+  onSaving: (busy: boolean) => void
   onDone: (saved: boolean) => void
   onDirtyChange: (dirty: boolean) => void
 }): React.JSX.Element {
@@ -115,7 +166,12 @@ function BrowserPasswordEntryForm({
   const [showPassword, setShowPassword] = useState(false)
   const startsWithNote = start.mode === 'edit' && start.note !== ''
   const [showNote, setShowNote] = useState(startsWithNote)
-  const [error, setError] = useState<Parameters<typeof failureText>[0] | null>(null)
+  const startAccess: BrowserPasswordAgentAccess =
+    start.mode === 'edit' ? start.agentAccess : { mode: 'ask' }
+  const [access, setAccess] = useState(startAccess)
+  const [error, setError] = useState<
+    Parameters<typeof failureText>[0] | { agentAccess: AccessFailure } | null
+  >(null)
   const [attempted, setAttempted] = useState(false)
   const siteError = useFieldError(
     ((attempted && start.mode === 'add' && !draft.site.trim()) || error === 'invalid-site') &&
@@ -143,7 +199,16 @@ function BrowserPasswordEntryForm({
   const canSave = !saving && draft.password !== '' && (start.mode === 'edit' || !!draft.site.trim())
 
   const save = async (): Promise<void> => {
-    setSaving(true)
+    const busy = (on: boolean): void => {
+      setSaving(on)
+      onSaving(on)
+    }
+    if (!(await whileBusy(busy, saveDraft))) {
+      setError('unavailable')
+    }
+  }
+
+  const saveDraft = async (): Promise<void> => {
     const api = window.api.browserPasswords
     const result =
       start.mode === 'edit'
@@ -155,12 +220,22 @@ function BrowserPasswordEntryForm({
             note: draft.note
           })
         : await api.addEntry({ browserProfileId, ...draft })
-    setSaving(false)
-    if (result.ok) {
-      onDone(true)
-    } else {
+    if (!result.ok) {
       setError(result.reason)
+      return
     }
+    onStored()
+    const nextAccess = savedBrowserPasswordAgentAccess(access)
+    // Asks for Touch ID again unless it was given moments ago, as showing a password does.
+    const changed =
+      start.mode === 'edit' && JSON.stringify(nextAccess) !== JSON.stringify(startAccess)
+        ? await api.setAgentAccess({ browserProfileId, entryId: start.entryId, access: nextAccess })
+        : null
+    if (changed && !changed.ok) {
+      setError({ agentAccess: changed.reason })
+      return
+    }
+    onDone(true)
   }
 
   return (
@@ -273,12 +348,30 @@ function BrowserPasswordEntryForm({
             {t('settings.browser.passwords.form.addNote', 'Add a note')}
           </Button>
         )}
+        {start.mode === 'edit' ? (
+          <>
+            <BrowserPasswordAgentAccessField value={access} onChange={setAccess} />
+            <BrowserPasswordAgentAuditList
+              browserProfileId={browserProfileId}
+              entryId={start.entryId}
+            />
+          </>
+        ) : null}
         {error === 'unavailable' ? (
           <p className="text-xs text-destructive">{failureText(error)}</p>
         ) : null}
+        {error !== null && typeof error === 'object' ? (
+          <p className="text-xs text-destructive">{accessFailureText(error.agentAccess)}</p>
+        ) : null}
       </div>
       <DialogFooter>
-        <Button type="button" variant="ghost" size="sm" onClick={() => onDone(false)}>
+        <Button
+          type="button"
+          variant="ghost"
+          size="sm"
+          disabled={saving}
+          onClick={() => onDone(false)}
+        >
           {t('settings.browser.passwords.form.cancel', 'Cancel')}
         </Button>
         <Button type="submit" size="sm" disabled={saving}>
