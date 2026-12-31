@@ -9,6 +9,7 @@ import { normalizeRuntimePathForComparison } from '#shared/file-access/cross-pla
 import { overlayEnvironmentVariables } from '#shared/shell/launch/environment-overlay'
 import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import { readPausedAccountIds } from '#shared/settings/paused-accounts'
+import { readAccountSoftUsageCap } from '#shared/settings/soft-usage-caps'
 import { effectiveProviderCooldowns } from '#shared/settings/account-fallback-cooldowns'
 import { isCodexHistorySharedAcrossAccounts } from '../../../codex-accounts/runtime-home/routing/codex-history-sharing'
 import {
@@ -61,7 +62,15 @@ export function isCodexHostAccountBlocked(args: {
     : null
   const cd = effectiveProviderCooldowns(settings, 'codex', observations, now)
   const payers = [hostCooldownPayer('codex', accountId)]
-  const opts = { payers, cd, auth: account, staleMs: STALE_THRESHOLD_MS, retainStale: !!account }
+  const softCap = readAccountSoftUsageCap(settings, 'codex', accountId)
+  const opts = {
+    payers,
+    cd,
+    auth: account,
+    staleMs: STALE_THRESHOLD_MS,
+    retainStale: !!account,
+    softCap
+  }
   const spent =
     evaluatePayerDemand({ provider: 'codex', scope: 'all' }, latest, now, opts).status === 'spent'
   const signedOutAt = latest ? usageSignedOutAt(latest) : undefined

@@ -39,7 +39,11 @@ import {
 } from '@/lib/provider-accounts/antigravity-account-switch-toasts'
 import { useAgyAccountList } from '@/runtime/provider-accounts/sign-in/agy-account-list-store'
 import { ACCOUNTS_SECTION_IDS } from '../accounts-search'
-import type { AccountsPanePaused } from '../accounts-pane-types'
+import type {
+  AccountsPanePaused,
+  AccountsPaneSoftUsageCaps,
+  SoftUsageCapTarget
+} from '../accounts-pane-types'
 import { SignInAgainButton } from '../account-problem'
 import { AccountRowActionButton } from '../provider-account-list'
 import { joinAccountDetails } from '../scope/accounts-pane-runtime'
@@ -62,6 +66,8 @@ export function AntigravityAccountsSection({
   accountSwitchingEnabled,
   reorderEnabled,
   pausedAccounts,
+  softUsageCaps,
+  onEditSoftUsageCap,
   target,
   label,
   limits,
@@ -74,6 +80,8 @@ export function AntigravityAccountsSection({
   accountSwitchingEnabled: boolean
   reorderEnabled: boolean
   pausedAccounts?: AccountsPanePaused
+  softUsageCaps?: AccountsPaneSoftUsageCaps
+  onEditSoftUsageCap?: (target: SoftUsageCapTarget) => void
   target: AntigravityAccountTarget
   label: string
   limits?: Parameters<typeof agyAccountView>[1]
@@ -373,6 +381,8 @@ export function AntigravityAccountsSection({
             setRenameTarget((current) => (current?.id === account.id ? null : current))
         }}
         pause={chats ? pausedAccounts : undefined}
+        softUsageCaps={chats ? softUsageCaps : undefined}
+        onEditSoftUsageCap={chats ? onEditSoftUsageCap : undefined}
         terminalOnly={chatAuth.skipsGoogleLogin}
         {...(signInControls ? { signIn: signInControls } : {})}
       />

@@ -5,6 +5,7 @@ import type { SidebarSectionsIntro } from './sidebar-sections-intro'
 import type { ComputerAwakeMode } from '../app-lifecycle/computer-awake-mode'
 import type { ProviderAccountOrder } from '../agent-accounts/provider-account-order'
 import type { PausedAccounts } from './paused-accounts'
+import type { SoftUsageCaps } from './soft-usage-caps'
 import type { WorkspaceChatHistorySettings } from './workspace-chat-history-settings'
 import type { ProjectGroupingClientSettings } from '../project/grouping/project-grouping-settings'
 import type { AntigravityChatAuthSettings } from '../agent-accounts/antigravity/antigravity-chat-auth-config'
@@ -191,6 +192,7 @@ export type GlobalSettingsBase = AntigravityChatAuthSettings &
     sidebarSectionsIntro?: SidebarSectionsIntro
     providerAccountOrder?: ProviderAccountOrder
     pausedAccounts?: PausedAccounts
+    softUsageCaps?: SoftUsageCaps
     /** When true, Orca requests local awake assertions while hook-reported agents are working. */
     keepComputerAwakeWhileAgentsRun: boolean
     /** Optional for mixed-version compatibility; the legacy boolean maps true to Auto. */

@@ -375,3 +375,83 @@ it('renews the shared System default mark for a covered login', async () => {
     }
   )
 })
+
+it.skipIf(process.platform === 'win32')(
+  'skips accounts that reached their configured soft usage cap and reports all-soft-capped when none has room',
+  async () => {
+    await withClaudeAccounts(['a', 'b', 'c'], ['a', 'b', 'c'], async ({ homeOf, settings }) => {
+      const cappedSettings = {
+        ...settings,
+        softUsageCaps: {
+          claude: {
+            b: { sessionPercent: 30 },
+            c: { weeklyPercent: 50 }
+          }
+        }
+      }
+      const bCappedCUnder = indexAccountUsageObservations(null, [
+        { accountId: 'b', rateLimits: sessionReading('b', 30, 2, NOW) },
+        {
+          accountId: 'c',
+          rateLimits: {
+            ...sessionReading('c', 10, 2, NOW),
+            weekly: {
+              usedPercent: 49,
+              resetsAt: NOW + 24 * HOUR,
+              windowMinutes: 10_080,
+              resetDescription: null
+            }
+          }
+        }
+      ])
+      await expect(
+        resolveNextHostAccount({
+          provider: 'claude',
+          settings: cappedSettings,
+          observations: bCappedCUnder,
+          cooldowns: undefined,
+          launchEnv: {},
+          activeAccount: { id: 'a', home: homeOf('a') },
+          affectedChats: [],
+          skipHistoryCheck: true,
+          now: NOW
+        })
+      ).resolves.toMatchObject({ candidate: { id: 'c' } })
+
+      const allCapped = indexAccountUsageObservations(null, [
+        { accountId: 'b', rateLimits: sessionReading('b', 30, 2, NOW) },
+        {
+          accountId: 'c',
+          rateLimits: {
+            ...sessionReading('c', 10, 2, NOW),
+            weekly: {
+              usedPercent: 50,
+              resetsAt: NOW + 24 * HOUR,
+              windowMinutes: 10_080,
+              resetDescription: null
+            }
+          }
+        }
+      ])
+      await expect(
+        resolveNextHostAccount({
+          provider: 'claude',
+          settings: cappedSettings,
+          observations: allCapped,
+          cooldowns: undefined,
+          launchEnv: {},
+          activeAccount: { id: 'a', home: homeOf('a') },
+          affectedChats: [],
+          skipHistoryCheck: true,
+          now: NOW
+        })
+      ).resolves.toMatchObject({
+        reason: 'all-soft-capped',
+        skipped: [
+          expect.objectContaining({ id: 'b', reason: 'softCapped' }),
+          expect.objectContaining({ id: 'c', reason: 'softCapped' })
+        ]
+      })
+    })
+  }
+)

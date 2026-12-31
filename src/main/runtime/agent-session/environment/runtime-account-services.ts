@@ -1,3 +1,4 @@
+import type { OrderedAccountProvider } from '#shared/agent-accounts/provider-account-order'
 import type { ClaudeAccountService } from '../../../claude-accounts/service'
 import type { CodexAccountService } from '../../../codex-accounts/service'
 import type { RateLimitService } from '../../../rate-limits/service/rate-limit-service'
@@ -12,6 +13,7 @@ export type RuntimeAccountServices = {
   claudeAccounts: ClaudeAccountService
   codexAccounts: CodexAccountService
   rateLimits: RateLimitService
+  checkProactiveSoftCapSwitch?: (provider: OrderedAccountProvider) => Promise<void>
 }
 
 export type AccountsSnapshot = {

@@ -1,4 +1,5 @@
 import { backfillInstalledBotBackgroundChats } from '../../../bots/runs/bot-background-chat-backfill'
+import { getStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import type { RuntimeStructuredAgentSessionHostBootstrapContext as ChatHostBootstrap } from '../../agent-session/installation/runtime-structured-agent-session-bootstrap'
 import type { StructuredAgentSessionHostRequest } from '../../agent-session/installation/structured-agent-session-runtime'
 import type { ChatWorkerRuntimeEvents } from '../../orchestration/workers/turn-stops/chat-worker-runtime-events'
@@ -107,6 +108,12 @@ function sessionEventDeps(
     },
     structuredChatMessageOwed: (sessionId, from) => structuredSessionMail.owed(sessionId, from),
     redriveRestoredStructuredMail: () => mail.redriveRestoredStructuredMail(),
+    onSessionAtRest: (sessionId) => {
+      const agent = getStructuredAgentSessionHost()?.reads.sessionAgent(sessionId)
+      if (agent === 'claude' || agent === 'codex') {
+        void host.accounts.checkProactiveSoftCapSwitch(agent)
+      }
+    },
     workerAutoReleaseActivity: workers().workerAutoReleaseActivity,
     workerTurnStopReportDeps: {
       ...workers().workerTurnStopReportDeps,

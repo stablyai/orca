@@ -33,6 +33,7 @@ export const automaticAccountSwitchOutcomeSchema = lazyZodSchema(() =>
 export const AUTOMATIC_ACCOUNT_SWITCH_SKIP_REASONS = [
   'no-other-account',
   'all-cooling-down',
+  'all-soft-capped',
   'all-paused',
   'not-signed-in',
   'could-not-check',

@@ -29024,6 +29024,7 @@
       "allCoolingDown": "所有已保存的 {{agent}} 账户用量均已用尽。任一账户重置后，此对话将继续",
       "allCoolingDownModel": "所有已保存的 {{agent}} 账户的 {{model}} 用量均已用尽。任一账户重置后，此对话将继续。",
       "allCoolingDownUnnamedModel": "所有已保存的 {{agent}} 账户的此模型用量均已用尽。任一账户重置后，此对话将继续。",
+      "allSoftCapped": "其他已保存的 {{agent}} 账号均已达到软用量上限。请在设置中调整上限以更早切换。",
       "allPaused": "{{agent}} 用量已用尽，且你的其他账户已暂停。请在设置中恢复其中一个账户以进行切换",
       "notSignedIn": "{{agent}} 用量已用尽。请先重新登录你的其他账户，Orca 才能切换",
       "couldNotCheck": "无法检查其他 {{agent}} 账户，因此此对话继续使用当前账户",
@@ -29139,6 +29140,26 @@
       "signIn": "登录",
       "hereOnly": "这台电脑的登录",
       "onHostOnly": "{{host}} 上的登录"
+    },
+    "softCap": {
+      "atCapBadge": "已达软上限",
+      "atCapTooltip": "已达到软用量上限（{{summary}}）",
+      "cancel": "取消",
+      "capTag": "上限 {{summary}}",
+      "capTooltip": "软用量上限：{{summary}}",
+      "clear": "清除上限",
+      "detailsLine": "软用量上限：{{summary}}",
+      "dialogDescription": "当用量达到阈值（1–99%）时从 {{account}} 切换至其他账号。留空则使用默认 100% 上限。",
+      "dialogTitle": "软用量上限",
+      "invalidPercent": "请输入 1 到 99 之间的整数百分比，或留空以使用 100%。",
+      "menuAction": "软用量上限…",
+      "menuEdit": "编辑软用量上限…",
+      "save": "保存",
+      "sessionLabel": "5 小时会话上限 (%)",
+      "summaryBoth": "5小时 {{session}}% · 每周 {{weekly}}%",
+      "summarySession": "5小时 {{session}}%",
+      "summaryWeekly": "每周 {{weekly}}%",
+      "weeklyLabel": "每周上限 (%)"
     }
   },
   "osDocumentOpen": {

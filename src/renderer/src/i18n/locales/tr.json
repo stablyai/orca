@@ -29298,7 +29298,8 @@
       "onwardStopped": "{{from}} oturumu kapalı ve kullanıma hazır başka bir {{agent}} hesabı yok. Devam etmek için {{from}} hesabında oturum açın.",
       "staysOnProfile": "Bu sohbet {{from}} profilinde kalır. Yeni sohbetler {{to}} kullanır.",
       "allCoolingDownModel": "Kayıtlı tüm {{agent}} hesaplarının {{model}} kullanım hakkı doldu. Bu sohbet, hesaplardan biri sıfırlandığında devam edecek.",
-      "allCoolingDownUnnamedModel": "Kayıtlı tüm {{agent}} hesaplarının bu modeldeki kullanım hakkı doldu. Bu sohbet, hesaplardan biri sıfırlandığında devam edecek."
+      "allCoolingDownUnnamedModel": "Kayıtlı tüm {{agent}} hesaplarının bu modeldeki kullanım hakkı doldu. Bu sohbet, hesaplardan biri sıfırlandığında devam edecek.",
+      "allSoftCapped": "Kayıtlı diğer tüm {{agent}} hesapları esnek kullanım sınırına ulaştı. Daha erken geçiş yapmak için Ayarlar’dan sınırları düzenleyin."
     },
     "automaticSwitch": {
       "saveFailed": "Otomatik hesap değiştirme kaydedilemedi",
@@ -29406,6 +29407,26 @@
       "signIn": "Oturum aç",
       "hereOnly": "Bu bilgisayarın oturumu",
       "onHostOnly": "{{host}} üzerindeki oturum"
+    },
+    "softCap": {
+      "atCapBadge": "Esnek sınıra ulaşıldı",
+      "atCapTooltip": "Esnek kullanım sınırına ulaşıldı ({{summary}})",
+      "cancel": "İptal",
+      "capTag": "Sınır {{summary}}",
+      "capTooltip": "Esnek kullanım sınırı: {{summary}}",
+      "clear": "Sınırı temizle",
+      "detailsLine": "Esnek kullanım sınırı: {{summary}}",
+      "dialogDescription": "Kullanım belirli bir eşiğe (1–99%) ulaştığında {{account}} hesabından çıkış yapın. Varsayılan %100 sınırı için boş bırakın.",
+      "dialogTitle": "Esnek kullanım sınırı",
+      "invalidPercent": "1 ile 99 arasında bir tam yüzde girin veya %100 için boş bırakın.",
+      "menuAction": "Esnek kullanım sınırı…",
+      "menuEdit": "Esnek kullanım sınırını düzenle…",
+      "save": "Kaydet",
+      "sessionLabel": "5 saatlik oturum sınırı (%)",
+      "summaryBoth": "5 sa {{session}}% · Haftalık {{weekly}}%",
+      "summarySession": "5 sa {{session}}%",
+      "summaryWeekly": "Haftalık {{weekly}}%",
+      "weeklyLabel": "Haftalık sınır (%)"
     }
   },
   "fileSearch": {

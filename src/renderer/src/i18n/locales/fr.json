@@ -29565,6 +29565,7 @@
       "allCoolingDown": "Tous les comptes {{agent}} enregistrés n’ont plus de quota. Ce chat reprendra dès que l’un d’eux sera réinitialisé.",
       "allCoolingDownModel": "Tous les comptes {{agent}} enregistrés n’ont plus de quota pour {{model}}. Ce chat reprendra dès que l’un d’eux sera réinitialisé.",
       "allCoolingDownUnnamedModel": "Tous les comptes {{agent}} enregistrés n’ont plus de quota pour ce modèle. Ce chat reprendra dès que l’un d’eux sera réinitialisé.",
+      "allSoftCapped": "Tous les autres comptes {{agent}} enregistrés ont atteint leur plafond souple d’utilisation. Ajustez les plafonds dans les réglages pour basculer plus tôt.",
       "allPaused": "{{agent}} n’a plus de quota et vos autres comptes sont en pause. Réactivez-en un dans les Paramètres pour basculer.",
       "notSignedIn": "{{agent}} n’a plus de quota. Vos autres comptes doivent être reconnectés avant qu’Orca puisse basculer.",
       "couldNotCheck": "Impossible de vérifier les autres comptes {{agent}} ; ce chat reste donc sur celui-ci.",
@@ -29673,6 +29674,26 @@
       "signIn": "Se connecter",
       "hereOnly": "Connexion de cet ordinateur",
       "onHostOnly": "Connexion sur {{host}}"
+    },
+    "softCap": {
+      "atCapBadge": "Plafond souple atteint",
+      "atCapTooltip": "Plafond souple d’utilisation atteint ({{summary}})",
+      "cancel": "Annuler",
+      "capTag": "Plafond {{summary}}",
+      "capTooltip": "Plafond souple d’utilisation : {{summary}}",
+      "clear": "Effacer le plafond",
+      "detailsLine": "Plafond souple d’utilisation : {{summary}}",
+      "dialogDescription": "Basculer hors de {{account}} lorsque l’utilisation atteint un seuil (1–99 %). Laissez vide pour utiliser la limite par défaut de 100 %.",
+      "dialogTitle": "Plafond souple d’utilisation",
+      "invalidPercent": "Saisissez un pourcentage entier entre 1 et 99, ou laissez vide pour 100 %.",
+      "menuAction": "Plafond souple d’utilisation…",
+      "menuEdit": "Modifier le plafond souple…",
+      "save": "Enregistrer",
+      "sessionLabel": "Plafond de session de 5 h (%)",
+      "summaryBoth": "5 h {{session}} % · Hebdo {{weekly}} %",
+      "summarySession": "5 h {{session}} %",
+      "summaryWeekly": "Hebdo {{weekly}} %",
+      "weeklyLabel": "Plafond hebdomadaire (%)"
     }
   },
   "osDocumentOpen": {

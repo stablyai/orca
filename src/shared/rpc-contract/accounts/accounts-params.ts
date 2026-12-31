@@ -1,5 +1,7 @@
 import { z } from 'zod'
 import { lazyZodSchema } from '../../schema/lazy-zod-schema'
+import { AUTOMATIC_ACCOUNT_SWITCH_PROVIDERS } from '../../agent-accounts/automatic-switch-providers'
+import { SoftUsageCapPercentSchema } from '../../settings/soft-usage-caps'
 
 export const ManagedDataAccountProviderParams = lazyZodSchema(() =>
   z.object({
@@ -236,4 +238,39 @@ export const ContinueLimitedAgentsParams = lazyZodSchema(() =>
     switchedAt: z.number().int().positive(),
     cutIds: z.array(z.string().min(1)).min(1)
   })
+)
+
+const AutomaticAccountSwitchProviderParam = lazyZodSchema(() =>
+  z.enum(AUTOMATIC_ACCOUNT_SWITCH_PROVIDERS)
+)
+
+export const GetAccountSoftUsageCapsParams = lazyZodSchema(() =>
+  z
+    .object({
+      provider: AutomaticAccountSwitchProviderParam.optional()
+    })
+    .strict()
+    .default({})
+)
+
+export const SetAccountSoftUsageCapParams = lazyZodSchema(() =>
+  z
+    .object({
+      provider: AutomaticAccountSwitchProviderParam,
+      accountId: z.string().trim().min(1, 'Missing accountId').max(512),
+      sessionPercent: z.union([SoftUsageCapPercentSchema, z.null()]).optional(),
+      weeklyPercent: z.union([SoftUsageCapPercentSchema, z.null()]).optional(),
+      clear: z.literal(true).optional()
+    })
+    .strict()
+)
+
+export const SetAccountPausedParams = lazyZodSchema(() =>
+  z
+    .object({
+      provider: AutomaticAccountSwitchProviderParam,
+      accountId: z.string().trim().min(1, 'Missing accountId').max(512),
+      paused: z.boolean()
+    })
+    .strict()
 )

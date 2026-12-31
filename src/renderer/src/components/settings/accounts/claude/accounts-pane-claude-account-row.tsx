@@ -16,7 +16,11 @@ import {
 import { claudeAccountRowCopy } from './claude-account-row-copy'
 import { AccountNameInlineEdit } from '../account-name-inline-edit'
 import { AccountRowMoreMenu } from '../account-row-more-menu'
-import { AccountCard, AccountCardTag } from '../account-card'
+import { AccountCard } from '../account-card'
+import {
+  AccountSoftUsageCapInfoLine,
+  buildAccountRowSoftCapControls
+} from '../AccountSoftUsageCapTag'
 import { AccountCardUsage, AccountUsageDetails } from '../account-card-usage'
 import { getObservedAccountUsage } from '#shared/agent-usage/rate-limits/account-usage-observations'
 import { getObservedAccountPlan } from '@/lib/provider-accounts/observed-account-plans'
@@ -77,6 +81,17 @@ export function renderClaudeAccountRow(
     t,
     intlLocale
   })
+  const softCapRow = buildAccountRowSoftCapControls({
+    provider: 'claude',
+    accountId: account.id,
+    menuLabel: copy.menuLabel,
+    runtime: accountRuntimeView.runtime,
+    runtimeLabel: copy.runtimeLabel,
+    reading,
+    disabled: isRemoving,
+    model,
+    t
+  })
   // The host refuses a login it can't sign in, so Switch is unavailable.
   const selectAccount = needsSignIn
     ? undefined
@@ -118,11 +133,7 @@ export function renderClaudeAccountRow(
       orderHandle={orderHandle}
       label={copy.identity}
       selecting={claudeAction === `select:${account.id}`}
-      tags={
-        accountRuntimeView.runtime === 'wsl' ? (
-          <AccountCardTag>{copy.runtimeLabel}</AccountCardTag>
-        ) : undefined
-      }
+      tags={softCapRow.tags}
       active={isActive}
       paused={isPaused}
       editing={isEditing}
@@ -134,6 +145,7 @@ export function renderClaudeAccountRow(
       info={
         <>
           {copy.lastSignedIn && <div className="text-muted-foreground">{copy.lastSignedIn}</div>}
+          <AccountSoftUsageCapInfoLine cap={softCapRow.cap} t={t} />
           <AccountUsageDetails limits={reading} unreadAccountId={unreadAccountId} />
         </>
       }
@@ -179,6 +191,7 @@ export function renderClaudeAccountRow(
                 }
               : undefined
           }
+          softCap={softCapRow.menu}
           pause={
             pauseControl
               ? {

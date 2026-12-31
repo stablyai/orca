@@ -181,6 +181,7 @@ it('lets only a person at a paired desktop app change the settings that limit ag
 
 it.each([
   { pausedAccounts: { claude: ['c1'] } },
+  { softUsageCaps: { claude: { c1: { sessionPercent: 30 } } } },
   { automaticAccountSwitchingByProvider: { claude: false } }
 ])('blocks mobile, plugin, and agent writes to %o while allowing desktop', async (patch) => {
   const store = createSqliteTestStore(Store, { dataFile: join(directory, 'state.json') })

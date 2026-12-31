@@ -11,6 +11,7 @@ import { getObservedAccountUsage } from '../../../../shared/agent-usage/rate-lim
 import { usageLoginRefusedAt } from '#shared/agent-usage/rate-limits/usage-sign-out'
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
 import { readPausedAccountIds } from '../../../../shared/settings/paused-accounts'
+import { readAccountSoftUsageCap } from '#shared/settings/soft-usage-caps'
 import { automaticAccountSwitchAfter } from '../../../../shared/settings/host-owned-settings'
 import { effectiveProviderCooldowns } from '../../../../shared/settings/account-fallback-cooldowns'
 import {
@@ -236,7 +237,15 @@ export function earliestOtherCoolingDownAccountResetAt(
   type RLArg = Parameters<typeof demandEval.evaluatePayerDemand>[1]
   const check = (id: string, r: RLArg, auth?: { lastAuthenticatedAt: number }) => {
     const payers = [cdCodec.hostCooldownPayer(p, id)]
-    const o = { payers, cd, staleMs: STALE_THRESHOLD_MS, retainStale: p !== 'antigravity', auth }
+    const softCap = readAccountSoftUsageCap(s, p, id)
+    const o = {
+      payers,
+      cd,
+      staleMs: STALE_THRESHOLD_MS,
+      retainStale: p !== 'antigravity',
+      auth,
+      softCap
+    }
     const v = demandEval.evaluatePayerDemand(demand, r, now, o)
     if (freshness && v.freshUntil !== undefined) {
       freshness.staleAt = Math.min(freshness.staleAt, v.freshUntil - 1)

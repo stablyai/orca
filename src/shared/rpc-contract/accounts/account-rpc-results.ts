@@ -26,6 +26,9 @@ import type {
   AntigravityChatApiKeyStatus,
   AntigravityChatAuthDetection
 } from './antigravity-accounts-params'
+import type { AutomaticAccountSwitchProvider } from '../../agent-accounts/automatic-switch-providers'
+import type { PausedAccounts } from '../../settings/paused-accounts'
+import type { AccountSoftUsageCap, SoftUsageCaps } from '../../settings/soft-usage-caps'
 
 /** What a host's account list holds; a paired reader still allows for an older host's. */
 type AccountsSnapshot = {
@@ -68,6 +71,10 @@ export type AccountRpcResults = {
   'accounts.deepseekCredentialsStatus': DeepSeekCredentialsStatus
   'accounts.deepseekSaveApiKey': DeepSeekCredentialsStatus
   'accounts.finishClaudeSignIn': ClaudeRateLimitAccountsState
+  'accounts.getSoftUsageCaps': {
+    softUsageCaps: SoftUsageCaps
+    pausedAccounts: PausedAccounts
+  }
   'accounts.hostSignInCancel': HostAccountSignInStatus
   'accounts.hostSignInStart': HostAccountSignInStatus
   'accounts.hostSignInSubmitCode': HostAccountSignInStatus
@@ -88,6 +95,18 @@ export type AccountRpcResults = {
   'accounts.selectCodex': CodexRateLimitAccountsState
   'accounts.selectCodexForTarget': CodexRateLimitAccountsState
   'accounts.selectData': ManagedDataAccountsState
+  'accounts.setPaused': {
+    provider: AutomaticAccountSwitchProvider
+    accountId: string
+    paused: boolean
+    pausedAccounts: PausedAccounts
+  }
+  'accounts.setSoftUsageCap': {
+    provider: AutomaticAccountSwitchProvider
+    accountId: string
+    cap: AccountSoftUsageCap | null
+    softUsageCaps: SoftUsageCaps
+  }
   'accounts.zcodePlanClearApiKey': ZcodePlanCredentialsStatus
   'accounts.zcodePlanCredentialsStatus': ZcodePlanCredentialsStatus
   'accounts.zcodePlanSaveApiKey': ZcodePlanCredentialsStatus

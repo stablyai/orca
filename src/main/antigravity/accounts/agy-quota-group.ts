@@ -6,6 +6,7 @@ import * as codec from '../../../shared/agent-accounts/account-cooldown-codec'
 import { normalizeProviderAccountOrder } from '../../../shared/agent-accounts/provider-account-order'
 import { switchDestinationBlock } from '../../../shared/agent-accounts/switch-destination'
 import { cutCooldownResetAt } from '../../../shared/settings/host-owned-settings'
+import type { AccountSoftUsageCap } from '#shared/settings/soft-usage-caps'
 import {
   isOnwardSwitchCutEligible,
   readHandledSwitchRoot
@@ -70,18 +71,19 @@ export function agyGroupSpentUntil(
   reading: ProviderRateLimits | null | undefined,
   group: AgyQuotaGroup,
   now: number,
-  staleMs: number
+  staleMs: number,
+  softCap?: AccountSoftUsageCap
 ): number | null | undefined {
   if (
     !reading ||
     reading.status !== 'ok' ||
     reading.error !== null ||
-    reading.extraUsage?.enabled ||
     now - reading.updatedAt > staleMs ||
     !reading.buckets?.length
   ) {
     return undefined
   }
+  const overage = reading.extraUsage?.enabled === true
   let until: number | undefined
   for (const bucket of reading.buckets) {
     const matches =
@@ -91,7 +93,13 @@ export function agyGroupSpentUntil(
         : group === 'gemini'
           ? /^gemini\b/i.test(bucket.group ?? '')
           : Boolean(bucket.group && !/^gemini\b/i.test(bucket.group)))
-    if (matches && bucket.usedPercent >= 100) {
+    if (!matches) {
+      continue
+    }
+    const threshold = order.windowSoftCapThreshold(reading, bucket, softCap)
+    const hardHit = !overage && bucket.usedPercent >= 100
+    const softHit = threshold < 100 && bucket.usedPercent >= threshold
+    if (hardHit || softHit) {
       if (bucket.resetsAt === null) {
         return null
       }
@@ -259,12 +267,13 @@ export function parseEligibleAgySwitchCut<T extends AgySwitchCutLike>(
     : undefined
 }
 
-/** Optional veto from a fresh cached reading: only a matching group bucket at 0 remaining vetoes. */
+/** Optional veto from a fresh cached reading: only a matching group bucket at 0 remaining or soft cap vetoes. */
 export function agyReadingVetoesGroup(
   reading: ProviderRateLimits | null | undefined,
   group: AgyQuotaGroup,
   now: number,
-  staleMs: number
+  staleMs: number,
+  softCap?: AccountSoftUsageCap
 ): boolean {
-  return agyGroupSpentUntil(reading, group, now, staleMs) !== undefined
+  return agyGroupSpentUntil(reading, group, now, staleMs, softCap) !== undefined
 }

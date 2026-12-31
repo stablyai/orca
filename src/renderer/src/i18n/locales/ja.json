@@ -29013,6 +29013,7 @@
       "allCoolingDown": "保存されているすべての {{agent}} アカウントが使用量の上限に達しています。いずれかがリセットされると、このチャットは自動的に続行します。",
       "allCoolingDownModel": "保存されているすべての {{agent}} アカウントが {{model}} の使用量の上限に達しています。いずれかがリセットされると、このチャットは自動的に続行します。",
       "allCoolingDownUnnamedModel": "保存されているすべての {{agent}} アカウントがこのモデルの使用量の上限に達しています。いずれかがリセットされると、このチャットは自動的に続行します。",
+      "allSoftCapped": "他の保存済み {{agent}} アカウントはすべてソフト使用上限に達しています。より早く切り替えるには設定で上限を調整してください。",
       "allPaused": "{{agent}} の使用量が上限に達しており、他のアカウントは一時停止中です。切り替えるには設定でいずれかを再開してください。",
       "notSignedIn": "{{agent}} の使用量が上限に達しました。切り替えるには他のアカウントで再度サインインしてください。",
       "couldNotCheck": "他の {{agent}} アカウントを確認できなかったため、このチャットは現在のアカウントのままです。",
@@ -29121,6 +29122,26 @@
       "signIn": "サインイン",
       "hereOnly": "このコンピューターのログイン",
       "onHostOnly": "{{host}} のログイン"
+    },
+    "softCap": {
+      "atCapBadge": "ソフト上限に到達",
+      "atCapTooltip": "ソフト使用上限に到達 ({{summary}})",
+      "cancel": "キャンセル",
+      "capTag": "上限 {{summary}}",
+      "capTooltip": "ソフト使用上限: {{summary}}",
+      "clear": "上限を解除",
+      "detailsLine": "ソフト使用上限: {{summary}}",
+      "dialogDescription": "使用率がしきい値（1〜99%）に達したときに {{account}} から切り替えます。空欄のままにすると既定の 100% 上限が使用されます。",
+      "dialogTitle": "ソフト使用上限",
+      "invalidPercent": "1〜99 の整数パーセントを入力するか、100% にするには空欄にしてください。",
+      "menuAction": "ソフト使用上限…",
+      "menuEdit": "ソフト使用上限を編集…",
+      "save": "保存",
+      "sessionLabel": "5 時間セッション上限 (%)",
+      "summaryBoth": "5時間 {{session}}% · 週間 {{weekly}}%",
+      "summarySession": "5時間 {{session}}%",
+      "summaryWeekly": "週間 {{weekly}}%",
+      "weeklyLabel": "週間上限 (%)"
     }
   },
   "osDocumentOpen": {

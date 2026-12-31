@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react'
-import { Link, LogIn, MoreHorizontal, Pencil, RedoDot, Trash2 } from 'lucide-react'
+import { Gauge, Link, LogIn, MoreHorizontal, Pencil, RedoDot, Trash2 } from 'lucide-react'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 import { useTrackAccountAction } from './account-action-telemetry'
@@ -19,6 +19,7 @@ export function AccountRowMoreMenu({
   rename,
   signInAgain,
   copySignInLink,
+  softCap,
   pause,
   remove,
   t = translate
@@ -39,6 +40,11 @@ export function AccountRowMoreMenu({
     disabled: boolean
     onCopyLink: () => void
   }
+  softCap?: {
+    hasCap: boolean
+    disabled: boolean
+    onEdit: () => void
+  }
   pause?: {
     paused: boolean
     disabled: boolean
@@ -56,7 +62,7 @@ export function AccountRowMoreMenu({
   // Prevent Radix from restoring focus to the trigger after Rename focuses the inline field.
   const openingRenameRef = useRef(false)
 
-  if (!rename && !signInAgain && !copySignInLink && !pause && !remove) {
+  if (!rename && !signInAgain && !copySignInLink && !softCap && !pause && !remove) {
     return null
   }
 
@@ -64,6 +70,7 @@ export function AccountRowMoreMenu({
     (!rename || rename.disabled || rename.pending) &&
     (!signInAgain || signInAgain.disabled || signInAgain.pending) &&
     (!copySignInLink || copySignInLink.disabled) &&
+    (!softCap || softCap.disabled) &&
     (!pause || pause.disabled) &&
     (!remove || remove.disabled)
 
@@ -152,6 +159,14 @@ export function AccountRowMoreMenu({
             {t('accounts.claude.copySignInLink', 'Copy sign-in link instead')}
           </DropdownMenuItem>
         ) : null}
+        {softCap ? (
+          <DropdownMenuItem disabled={softCap.disabled} onSelect={softCap.onEdit}>
+            <Gauge className="size-3.5" />
+            {softCap.hasCap
+              ? t('accounts.softCap.menuEdit', 'Edit soft usage cap…')
+              : t('accounts.softCap.menuAction', 'Soft usage cap…')}
+          </DropdownMenuItem>
+        ) : null}
         {pause ? (
           <DropdownMenuItem
             disabled={pause.disabled}
@@ -166,7 +181,7 @@ export function AccountRowMoreMenu({
               : t('accounts.pause.pauseSwitching', 'Pause from automatic switching')}
           </DropdownMenuItem>
         ) : null}
-        {(rename || signInAgain || copySignInLink || pause) && remove ? (
+        {(rename || signInAgain || copySignInLink || softCap || pause) && remove ? (
           <DropdownMenuSeparator />
         ) : null}
         {remove ? (

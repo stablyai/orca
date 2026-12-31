@@ -12,9 +12,9 @@ import { antigravityAccounts } from './antigravity-account-commands'
 import { assertDataAccountsSupported, listDataAccounts } from './data-account-commands'
 
 const ACCOUNT_AGENTS = ['claude', 'codex', 'opencode', 'devin', 'muse', 'antigravity'] as const
-type AccountAgent = (typeof ACCOUNT_AGENTS)[number]
+export type AccountAgent = (typeof ACCOUNT_AGENTS)[number]
 
-const AGENT_FLAG_HINT = 'Use --agent claude|codex|opencode|devin|muse|antigravity.'
+export const AGENT_FLAG_HINT = 'Use --agent claude|codex|opencode|devin|muse|antigravity.'
 const ACCOUNT_FLAG_HINT = 'Use --account <id|email|label|system> from `orca account list`.'
 
 /** One saved account and the names `--account` may call it by (email, label, subject). */
@@ -136,13 +136,13 @@ function providerAccounts(ctx: HandlerContext, agent: AccountAgent): ProviderAcc
   }
 }
 
-function isAccountAgent(value: string): value is AccountAgent {
+export function isAccountAgent(value: string): value is AccountAgent {
   return ACCOUNT_AGENTS.some((agent) => agent === value)
 }
 
 // Why required: switching or removing an account decides which subscription is billed,
 // so the provider is never guessed.
-function readAgentFlag(ctx: HandlerContext): AccountAgent {
+export function readAgentFlag(ctx: HandlerContext): AccountAgent {
   const agent = ctx.flags.get('agent')
   if (typeof agent !== 'string') {
     throw new RuntimeClientError('invalid_argument', AGENT_FLAG_HINT)
@@ -156,12 +156,26 @@ function readAgentFlag(ctx: HandlerContext): AccountAgent {
   return agent
 }
 
-function readAccountFlag(ctx: HandlerContext): string {
+export function readAccountFlag(ctx: HandlerContext): string {
   const account = ctx.flags.get('account')
   if (typeof account !== 'string' || !account.trim()) {
     throw new RuntimeClientError('invalid_argument', ACCOUNT_FLAG_HINT)
   }
   return account.trim()
+}
+
+export async function resolveSavedAgentAccountId(
+  ctx: HandlerContext,
+  agent: AccountAgent,
+  query: string,
+  systemErrorMessage: string
+): Promise<{ id: string; label: string }> {
+  if (query === 'system') {
+    throw new RuntimeClientError('invalid_argument', systemErrorMessage)
+  }
+  const provider = providerAccounts(ctx, agent)
+  const id = resolveSavedAccountId(provider.label, await provider.choices(), query)
+  return { id, label: provider.label }
 }
 
 /**

@@ -18,6 +18,7 @@ import {
   ProviderAccountOrderUpdateSchema
 } from './provider-account-order-schema'
 import { PausedAccountsSchema } from './paused-accounts'
+import { SoftUsageCapsSchema } from './soft-usage-caps'
 import { HOST_SETTINGS_WRITABLE_WHEN_REPORTED } from './host-setting-write-compatibility'
 import { DEFAULT_NATIVE_CHAT_IDLE_STOP_MINUTES } from '../native-chat/settings/native-chat-idle-stop'
 import { PromptSuggestionPredictorSchema } from '../native-chat/prompt-suggestions/prompt-suggestion-predictor-schema'
@@ -188,6 +189,7 @@ const HOST_OWNED_SETTINGS = {
     } satisfies Record<AutomaticAccountSwitchProvider, z.ZodType>)
   }, {}),
   pausedAccounts: hostSetting(() => PausedAccountsSchema, {}),
+  softUsageCaps: hostSetting(() => SoftUsageCapsSchema, {}),
   deleteChatHistoryWithWorkspace: hostSwitch(false),
   deleteOrcaChatsWithWorkspace: hostSwitch(false),
   deleteAgentTranscriptsWithWorkspace: hostSwitch(false),
@@ -328,6 +330,7 @@ export const HOST_OWNED_SETTING_UPDATE_SHAPE = {
   experimentalAccountSwitching: lazyZodSchema(() => z.literal(false).optional()),
   providerAccountOrder: lazyZodSchema(() => ProviderAccountOrderUpdateSchema.optional()),
   pausedAccounts: lazyZodSchema(() => PausedAccountsSchema.strict().optional()),
+  softUsageCaps: lazyZodSchema(() => SoftUsageCapsSchema.strict().optional()),
   customAcpAgents: lazyZodSchema(() => customAcpAgentsSchema.optional()),
   customCliAgents: lazyZodSchema(() => customCliAgentsSchema.optional())
 }

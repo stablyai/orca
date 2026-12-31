@@ -8,7 +8,11 @@ import { Button } from '../../../ui/button'
 import type { AntigravityChatSignInControls } from '../../../provider-accounts/use-antigravity-chat-sign-in'
 import { AccountCard, AccountCardPlaceholder, AccountCardTag } from '../account-card'
 import { SignInAgainButton } from '../account-problem'
-import type { AccountsPanePaused } from '../accounts-pane-types'
+import type {
+  AccountsPanePaused,
+  AccountsPaneSoftUsageCaps,
+  SoftUsageCapTarget
+} from '../accounts-pane-types'
 import { SavedAccountList } from '../provider-account-list'
 import { AgyFailedListFocus } from './agy-failed-list-focus'
 import { AntigravityAgySignedInCard } from './AntigravityAgySignedInCard'
@@ -37,6 +41,8 @@ export function AntigravityAgyAccountRows({
   reorder,
   rename,
   pause,
+  softUsageCaps,
+  onEditSoftUsageCap,
   signIn,
   terminalOnly = false
 }: {
@@ -52,6 +58,8 @@ export function AntigravityAgyAccountRows({
   reorder?: (accountIds: string[]) => void
   rename?: AntigravityAccountRename
   pause?: AccountsPanePaused
+  softUsageCaps?: AccountsPaneSoftUsageCaps
+  onEditSoftUsageCap?: (target: SoftUsageCapTarget) => void
   /** This host's in-app agy sign-in; absent where Orca can't run it (a WSL distro). */
   signIn?: AntigravityChatSignInControls
   /** Chats sign in another way, so agy's active account serves only the terminal. */
@@ -310,6 +318,18 @@ export function AntigravityAgyAccountRows({
               unreadStatus={view.unreadStatus(account.id)}
               paused={pause?.isPaused('antigravity', account.id) === true}
               onTogglePause={pause && (() => pause.toggle('antigravity', account.id))}
+              softCap={softUsageCaps?.get('antigravity', account.id)}
+              onEditSoftCap={
+                softUsageCaps && onEditSoftUsageCap
+                  ? () =>
+                      onEditSoftUsageCap({
+                        provider: 'antigravity',
+                        id: account.id,
+                        label: getOptionalEmailAccountPrimaryLabel(account, savedAccountFallback),
+                        cap: softUsageCaps.get('antigravity', account.id)
+                      })
+                  : undefined
+              }
               adc={adc}
               expiredOn={
                 active && currentExpiredAt !== undefined

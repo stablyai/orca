@@ -29298,6 +29298,7 @@
       "allCoolingDown": "Alle gespeicherten {{agent}}-Konten sind erschöpft. Dieser Chat fährt fort, sobald eines zurückgesetzt wird.",
       "allCoolingDownModel": "Alle gespeicherten {{agent}}-Konten haben kein Kontingent mehr für {{model}}. Dieser Chat fährt fort, sobald eines zurückgesetzt wird.",
       "allCoolingDownUnnamedModel": "Alle gespeicherten {{agent}}-Konten haben kein Kontingent mehr für dieses Modell. Dieser Chat fährt fort, sobald eines zurückgesetzt wird.",
+      "allSoftCapped": "Alle anderen gespeicherten {{agent}}-Konten haben ihr weiches Nutzungslimit erreicht. Passe die Limits in den Einstellungen an, um früher zu wechseln.",
       "allPaused": "Das Kontingent von {{agent}} ist erschöpft und deine anderen Konten sind pausiert. Beziehe eines davon in den Einstellungen wieder ein, um zu wechseln.",
       "notSignedIn": "Das Kontingent von {{agent}} ist erschöpft. Deine anderen Konten müssen erneut angemeldet werden, bevor Orca wechseln kann.",
       "couldNotCheck": "Die anderen {{agent}}-Konten konnten nicht geprüft werden. Dieser Chat bleibt daher beim aktuellen Konto.",
@@ -29406,6 +29407,26 @@
       "signIn": "Anmelden",
       "hereOnly": "Anmeldung dieses Rechners",
       "onHostOnly": "Anmeldung auf {{host}}"
+    },
+    "softCap": {
+      "atCapBadge": "Soft-Limit erreicht",
+      "atCapTooltip": "Weiches Nutzungslimit erreicht ({{summary}})",
+      "cancel": "Abbrechen",
+      "capTag": "Limit {{summary}}",
+      "capTooltip": "Weiches Nutzungslimit: {{summary}}",
+      "clear": "Limit entfernen",
+      "detailsLine": "Weiches Nutzungslimit: {{summary}}",
+      "dialogDescription": "Von {{account}} wegwechseln, sobald die Nutzung einen Schwellenwert erreicht (1–99 %). Leer lassen für das Standardlimit von 100 %.",
+      "dialogTitle": "Weiches Nutzungslimit",
+      "invalidPercent": "Gib eine ganze Prozentzahl zwischen 1 und 99 ein oder lasse das Feld für 100 % leer.",
+      "menuAction": "Weiches Nutzungslimit…",
+      "menuEdit": "Weiches Nutzungslimit bearbeiten…",
+      "save": "Speichern",
+      "sessionLabel": "5-Stunden-Sitzungslimit (%)",
+      "summaryBoth": "5h {{session}} % · Woche {{weekly}} %",
+      "summarySession": "5h {{session}} %",
+      "summaryWeekly": "Woche {{weekly}} %",
+      "weeklyLabel": "Wochenlimit (%)"
     }
   },
   "fileSearch": {

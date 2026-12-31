@@ -276,6 +276,10 @@ export class RuntimeAccountController {
     return provider === 'claude' ? this.services?.claudeAccounts : this.services?.codexAccounts
   }
 
+  checkProactiveSoftCapSwitch(provider: 'claude' | 'codex'): Promise<void> {
+    return this.services?.checkProactiveSoftCapSwitch?.(provider) ?? Promise.resolve()
+  }
+
   selectCodexForTarget(
     accountId: string | null,
     target: CodexAccountSelectionTarget

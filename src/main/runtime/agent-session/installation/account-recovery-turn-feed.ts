@@ -29,6 +29,7 @@ export type AccountRecoveryOptions = {
   rateLimitsSource?: {
     usageRateLimits(): RateLimitService | null
     onRateLimits: Set<(service: RateLimitService) => void>
+    checkProactiveSoftCapSwitch?: (provider: MP) => Promise<void>
   }
 }
 type Seen = [run: number | null, idle: number, start: number | null, paused: boolean, turn?: string]
@@ -136,6 +137,9 @@ export function createAccountRecoveryDeps(
             updateSettings?.(patch)
           }
         }
+        queueMicrotask(() => {
+          void options?.rateLimitsSource?.checkProactiveSoftCapSwitch?.(p)
+        })
       } catch (error) {
         console.warn('[accounts] Fallback cooldown recovery failed:', error)
       }

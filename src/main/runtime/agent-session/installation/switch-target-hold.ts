@@ -15,6 +15,7 @@ import {
   cooldownHolds,
   effectiveProviderCooldowns
 } from '#shared/settings/account-fallback-cooldowns'
+import { readAccountSoftUsageCap } from '#shared/settings/soft-usage-caps'
 import type { AutomaticSwitchAdapter } from '../../../providers/accounts/automatic-switch-adapter'
 import type { AccountSwitchSettings } from '../../../providers/accounts/automatic-account-switch'
 import type { RateLimitService } from '../../../rate-limits/service/rate-limit-service'
@@ -89,13 +90,15 @@ export function switchTargetHold(
       auth?: { lastAuthenticatedAt: number }
     ) => {
       const payers = [codec.hostCooldownPayer(provider, selected)]
+      const softCap = readAccountSoftUsageCap(s, provider, selected)
       const o = {
         payers,
         cd,
         staleMs: STALE_THRESHOLD_MS,
         allowOverage: true,
         retainStale: !!auth,
-        auth
+        auth,
+        softCap
       }
       const v = dE.evaluatePayerDemand(demand, reading, now, o)
       return v.status === 'spent' ? v.freesAt : undefined

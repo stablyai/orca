@@ -252,6 +252,23 @@ export function createStructuredAgentSessionConversationReads(context: () => Rea
       const { runtimeState, sessions } = context()
       return runtimeState.startFlights.has(id) || sessions.get(id)?.child != null
     },
+    /** True while any conversation for `agent` has a turn/delivery or start in flight. */
+    hasActiveTurnForAgent: (agent: string): boolean => {
+      const { runtimeState, sessions, deps } = context()
+      for (const [id, session] of sessions) {
+        if (
+          deps.store.getConversation(id)?.provider === agent &&
+          (runtimeState.hasDeliveryWork(id) ||
+            runtimeState.startFlights.has(id) ||
+            session.child?.phase === 'starting')
+        ) {
+          return true
+        }
+      }
+      return runtimeState.startFlights
+        .startingSessionIds()
+        .some((id) => deps.store.getConversation(id)?.provider === agent)
+    },
     /** Its Codex is writing an answer, which a steer would cut off. */
     writingAnswer: (id: string): boolean => liveCodex(id)?.writingAnswer === true,
     /** When its Codex's latest sleep ends, or ended. */
