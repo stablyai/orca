@@ -89,6 +89,7 @@ function listOpenTerminalTabs(store: RuntimeStore): OpenWork[] {
 }
 
 async function listLiveTerminals(runtime: WorkspaceCleanupTerminalRuntime): Promise<OpenWork[]> {
+  await runtime.parts.ptyHost?.ptyController?.awaitLocalPtyProviderStartup?.()
   const provider = runtime.parts.host.getLocalProvider()
   if (!provider) {
     throw new Error('terminal_provider_unavailable')

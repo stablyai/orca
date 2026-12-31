@@ -28,6 +28,7 @@ export async function stopPtysForDestructiveWorktreeRemoval(
   if (connectionId) {
     throw new Error(`PTY provider unavailable for worktree deletion: ${worktreeId}`)
   }
+  await runtime.parts.ptyHost?.ptyController?.awaitLocalPtyProviderStartup?.()
   const teardownResult = await killAllProcessesForWorktree(worktreeId, {
     runtime,
     // Path-derived IDs repeat across hosts; exact ownership prevents ambiguous selectors or cross-host sweeps.

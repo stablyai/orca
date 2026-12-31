@@ -25,6 +25,7 @@ import { wirePtyIpcSession } from '../ipc/pty/delivery/wire-session'
 import { disposeActivePtyWindowHolders } from '../ipc/pty/delivery/pty-window-holder'
 import { disposePtyIpc } from '../ipc/pty/register-handlers'
 import { listProcessesWithHostScopeFromRuntimeController } from '../ipc/pty/runtime/inventory-operations'
+import { startFirstWindowStartupServices } from '../startup/pty-startup/first-window-startup-services'
 import { registerHeadlessPtyRuntime } from '../ipc/pty/register-headless-runtime'
 import { ptyIncarnationById, ptyOwnership } from '../providers/pty/ownership-state'
 import { LocalPtyProvider } from '../providers/local-pty/local-pty-provider'
@@ -237,6 +238,54 @@ it('lists the restored shell when the backend receives an inventory request befo
     setLocalPtyProvider(previous)
   }
 })
+
+it.each(['restored', 'failed'])(
+  'uses the settled provider for workspace removal when startup has %s',
+  async (outcome) => {
+    const previous = getLocalPtyProvider()
+    const runtime = new OrcaRuntimeService(null, undefined, {
+      getLocalProvider: getLocalPtyProvider
+    })
+    const worktreeId = 'repo::/checkout'
+    const restored = new LocalPtyProvider()
+    let live = true
+    restored.listProcesses = async () =>
+      live ? [{ id: `${worktreeId}@@survivor`, cwd: '/checkout', title: 'agent' }] : []
+    restored.shutdown = async () => {
+      live = false
+    }
+    const startup = startFirstWindowStartupServices({
+      startDaemonPtyProvider: async () => {
+        if (outcome === 'failed') {
+          throw new Error('unavailable')
+        }
+        setLocalPtyProvider(restored)
+      },
+      startAgentHookServer: async () => {},
+      onDaemonError: () => {},
+      onAgentHookServerError: () => {}
+    })
+    try {
+      setLocalPtyProvider(new LocalPtyProvider())
+      void registerHeadlessPtyRuntime(
+        runtime,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        undefined,
+        startup
+      )
+      await runtime.parts.stops.removalPtys.stop(worktreeId)
+      expect(live).toBe(outcome === 'failed')
+    } finally {
+      await startup.localPtyReady
+      disposePtyIpc()
+      setLocalPtyProvider(previous)
+    }
+  }
+)
 
 it('after a failed scan, only the restored project window can write to its surviving shell', async () => {
   const prevProvider = getLocalPtyProvider()

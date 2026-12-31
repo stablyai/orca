@@ -42,6 +42,9 @@ export class WorktreeRemovalPtyStop {
   ): Promise<void> {
     const { connectionId, allowUnverifiedStop, beforePtyStop, afterPtyStop, beforeCallerStop } =
       options
+    if (!connectionId) {
+      await this.host.runtime.parts.ptyHost?.ptyController?.awaitLocalPtyProviderStartup?.()
+    }
     // This process has no SSH PTY provider and cannot stop that host's terminals.
     const provider = connectionId ? null : this.host.getLocalProvider()
     if (!provider) {

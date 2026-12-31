@@ -14,6 +14,9 @@ export async function teardownFolderWorkspacePtys(
   worktreeId: string,
   connectionId: string | null
 ): Promise<void> {
+  if (!connectionId) {
+    await deps.runtime.parts.ptyHost?.ptyController?.awaitLocalPtyProviderStartup?.()
+  }
   const ptyProvider = deps.getLocalProvider()
   if (!ptyProvider) {
     return

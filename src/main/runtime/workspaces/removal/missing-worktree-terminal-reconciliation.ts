@@ -66,6 +66,9 @@ export async function stopMissingWorktreeTerminals(
 
   // The serving host runs runtime-stamped repos natively or through its nested SSH target.
   const connectionId = getRepoRoutingConnectionId(repo)
+  if (!connectionId) {
+    await deps.runtime.parts.ptyHost?.ptyController?.awaitLocalPtyProviderStartup?.()
+  }
   const ownedProvider = connectionId ? null : deps.getLocalProvider()
   const provider = ownedProvider ? withSharedProcessSnapshot(ownedProvider) : ownedProvider
   if (!provider) {

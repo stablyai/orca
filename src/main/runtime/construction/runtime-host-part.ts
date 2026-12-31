@@ -50,6 +50,7 @@ export class RuntimeHostPart implements RuntimeHost {
   readonly accounts = new RuntimeAccountController(
     (change) => this.deps.usageLimits().onClaudeAccountSelected(change),
     async (accountId) => {
+      await this.deps.ptyHost().ptyController?.awaitLocalPtyProviderStartup?.()
       await checkOpenCodeTerminals(this.getLocalProvider(), accountId, (id) => {
         const { leaves, windowTabs } = this.deps.records()
         const leaf = Array.from(leaves.values()).find((entry) => entry.ptyId === id)

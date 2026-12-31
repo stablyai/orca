@@ -90,6 +90,9 @@ export async function removeFolderWorkspace(
     await withWorktreeRemoveStageSpan('pty_sweep', 'folder', async () => {
       // Fence by resolved repo ownership; same-ID metadata can describe another host's workspace.
       const externalHost = ownerHost?.kind === 'ssh' || ownerHost?.kind === 'runtime'
+      if (!externalHost) {
+        await runtime.parts.ptyHost?.ptyController?.awaitLocalPtyProviderStartup?.()
+      }
       await killAllProcessesForWorktree(args.worktreeId, {
         runtime,
         resolvedWorktreeId: args.worktreeId,

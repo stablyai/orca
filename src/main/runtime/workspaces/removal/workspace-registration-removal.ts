@@ -101,8 +101,11 @@ export async function removeOrphanOrFolderWorktree({
     }
     const forgotten = `Project ${removalTarget.repoId} is no longer tracked, so ${removalTarget.path} was forgotten without deleting the directory or its Git worktree registration.`
     await beforeCallerStop?.({ warning: forgotten })
-    const ptyProvider = runtime.parts.host.getLocalProvider()
     const externalOrphanHost = orphanHost?.kind === 'ssh' || orphanHost?.kind === 'runtime'
+    if (!externalOrphanHost) {
+      await runtime.parts.ptyHost?.ptyController?.awaitLocalPtyProviderStartup?.()
+    }
+    const ptyProvider = runtime.parts.host.getLocalProvider()
     if (ptyProvider) {
       await killAllProcessesForWorktree(removalTarget.id, {
         runtime,
