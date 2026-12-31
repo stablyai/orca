@@ -28,7 +28,7 @@ import { withoutOrcadMigrationDrafts } from '../source/worktrees/orcad-source-dr
 import { withFreeGroupIds } from './orcad-stayed-tab-group-ids'
 import { hasTabs } from './orcad-stayed-tabs-merge'
 
-export type StayedTabsIntake = {
+type StayedTabsIntake = {
   session: WorkspaceSessionState
   notTaken: OrcadStayedTabNotTaken[]
 }

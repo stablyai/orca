@@ -11,7 +11,7 @@ import {
   useCommandInputActiveDescendant
 } from '@/lib/list-interaction/windowed-command-navigation'
 import { useWindowedCommandVirtualizer } from '@/lib/list-interaction/use-windowed-command-virtualizer'
-import type { Worktree } from '../../../../../shared/worktree/types'
+import type { Worktree } from '#shared/worktree/types'
 import { useTranslate } from '@/i18n/use-translate'
 import {
   filterWorkspaceComboboxOptions,

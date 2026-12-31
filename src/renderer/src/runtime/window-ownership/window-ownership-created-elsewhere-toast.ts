@@ -12,23 +12,23 @@ import {
   workspaceRefForRenderer
 } from '@/lib/workspace/ownership/window-ownership-client'
 import { useAppStore } from '@/store/index'
-import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import {
   MAIN_WINDOW_KEY,
   workspaceIdentityOf,
   type WindowWorkspaceRef,
   type WorkspaceIdentity
-} from '../../../../shared/window-ownership/window-claims'
+} from '#shared/window-ownership/window-claims'
 import type {
   OwnershipAgentLaunchFailureCode,
   OwnershipAgentLaunchPayload,
   OwnershipAgentLaunchResult
-} from '../../../../shared/window-ownership/window-ownership-contracts'
+} from '#shared/window-ownership/window-ownership-contracts'
 import {
   getExecutionHostIdFromWorktreeHostIdentity,
   getWorktreeIdFromHostIdentity
-} from '../../../../shared/worktree/host-qualified-identity'
-import { getWorktreePathBasenameFromId } from '../../../../shared/worktree/id'
+} from '#shared/worktree/host-qualified-identity'
+import { getWorktreePathBasenameFromId } from '#shared/worktree/id'
 
 const LAUNCH_FAILURE_OVERRIDE_TTL_MS = 5_000
 const launchFailureToastTimestamps = new Map<WorkspaceIdentity, number>()
@@ -108,7 +108,7 @@ function showCreatedElsewhereToast(params: {
   })
 }
 
-export function showCreatedElsewhereAgentLaunchFailedToast(params: {
+function showCreatedElsewhereAgentLaunchFailedToast(params: {
   readonly workspace: WorkspaceIdentity
   readonly windowKey: string
   readonly code?: OwnershipAgentLaunchFailureCode

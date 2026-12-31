@@ -1,12 +1,12 @@
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react'
 import { AppState } from 'react-native'
 import { useQueryClient } from '@tanstack/react-query'
-import type { BotItemsListRead } from '../../../src/shared/bots/items/bot-item-schema'
+import type { BotItemsListRead } from '#shared/bots/items/bot-item-schema'
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
-} from '../../../src/shared/execution-host/execution-host'
-import { botWorkerChatMap } from '../../../src/shared/bots/groups/bot-group-items-scope'
+} from '#shared/execution-host/execution-host'
+import { botWorkerChatMap } from '#shared/bots/groups/bot-group-items-scope'
 import {
   botItemInChats,
   botItemsByDispatch,
@@ -15,10 +15,10 @@ import {
   filterBotItems,
   groupBotsItems,
   isBotItemUnseen
-} from '../../../src/shared/bots/bot-item-groups'
-import { mergeBotItemsByUid } from '../../../src/shared/bots/items/bot-item-merge'
-import type { BotItem } from '../../../src/shared/bots/items/bot-items'
-import { botGroupHostMemberBots } from '../../../src/shared/bots/groups/bot-group-roster'
+} from '#shared/bots/bot-item-groups'
+import { mergeBotItemsByUid } from '#shared/bots/items/bot-item-merge'
+import type { BotItem } from '#shared/bots/items/bot-items'
+import { botGroupHostMemberBots } from '#shared/bots/groups/bot-group-roster'
 import { readHostMethodReply } from '../host-screen/sidebar-feed/host-sidebar-feed-operations'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import { botActivityRead, type SheetActivity } from './core/bot-sheet-operations'
@@ -304,7 +304,8 @@ export function useMobileBotGroupItems({
     [version, members, shownKey, scope, groupChatIds, needsYouOnly, now]
   )
   // Answered here under the member-prefixed keys the group's rows answer with.
-  const asks = useNeedsYouUnanswered(listed, groupAskKey, groupAskWorker)
+  const asks = useNeedsYouUnanswered(listed, groupAskKey, groupAskWorker, true)
+  const waitingAsks = useNeedsYouUnanswered(listed, groupAskKey, groupAskWorker)
   const isUnseen = (item: BotItem) => {
     const owner = ownerOf.get(item.uid)
     const seen = owner ? readOf(owner)?.read?.seenEventId : undefined
@@ -393,6 +394,7 @@ export function useMobileBotGroupItems({
     byDispatch,
     workerChatByBot,
     asks,
+    waitingAsks,
     askBots,
     isUnseen,
     allRead,
@@ -411,7 +413,7 @@ export function useMobileBotGroupItems({
 }
 
 /** Adds a bounded foreground poll to group item reads only while a relayed server's drawer is open and settled. */
-export function useRelayedGroupItemReads(
+function useRelayedGroupItemReads(
   reads: BotGroupItemReads,
   visible: boolean,
   online: boolean,

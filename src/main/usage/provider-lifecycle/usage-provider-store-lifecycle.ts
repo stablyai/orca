@@ -15,8 +15,8 @@ import type {
   UsageProviderStoreLifecycleConfig,
   PublicUsageProviderScanState
 } from './usage-provider-store-contract'
-import { isFileMissing } from '../../../shared/errors/errno-code'
-import { errorMessage } from '../../../shared/errors/error-message'
+import { isFileMissing } from '#shared/errors/errno-code'
+import { errorMessage } from '#shared/errors/error-message'
 
 const STALE_MS = 5 * 60_000
 // Keep large cache parsing on the worker; small reports use async reads on the caller thread.

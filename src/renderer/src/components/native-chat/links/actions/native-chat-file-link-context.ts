@@ -1,5 +1,5 @@
 import type { TerminalFileOpenDeps } from '@/components/terminal-pane/links/files/terminal-file-open-deps'
-import { nativeChatPathBase } from '../../../../../../shared/native-chat/file-access/native-chat-path-base'
+import { nativeChatPathBase } from '#shared/native-chat/file-access/native-chat-path-base'
 import {
   getKnownExecutionHostIdForWorktree,
   runtimeEnvironmentIdOrLocalUnlessTwin

@@ -53,7 +53,7 @@ export function createCloseFileAction(
         const tabIds = (placementId ? (state.unifiedTabsByWorktree[placementId] ?? []) : [])
           .filter((tab) => tab.entityId === fileId && isEditorTabContentType(tab.contentType))
           .map((tab) => tab.id)
-        state.closeUnifiedTabs(tabIds)
+        state.closeUnifiedTabs(tabIds, { pinConfirmed: opts?.pinConfirmed })
         return
       }
       if (!owners?.size && editorContentIsReferenced(state, fileId)) {
@@ -110,7 +110,8 @@ export function createCloseFileAction(
             file.id === fileId &&
             !state.unifiedTabsByWorktree[file.worktreeId]?.some(
               (tab) => tab.entityId === file.id && tab.isPinned
-            )
+            ),
+          pinConfirmed: opts?.pinConfirmed
         })
       }
 

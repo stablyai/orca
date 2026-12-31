@@ -3,14 +3,14 @@ import { open, stat } from 'node:fs/promises'
 import {
   CONNECTOR_SOURCE_NAMES,
   type ConnectorSource
-} from '../../shared/connectors/external-conversation-link'
+} from '#shared/connectors/external-conversation-link'
 import { redactPostText } from '#shared/connectors/connector-post-redaction'
 import {
   detectImageFileSignature,
   IMAGE_SIGNATURE_BYTES,
   type ImageFileSignature
-} from '../../shared/file-content/image-file-signature'
-import { clipAtWord } from '../../shared/text/surrogate-safe-text-slice'
+} from '#shared/file-content/image-file-signature'
+import { clipAtWord } from '#shared/text/surrogate-safe-text-slice'
 import type { ConnectorReplyJournal } from '../connector-cloud/connector-reply-outbox'
 import { connectorPostAttempts } from '../external-conversations/connector-post-attempts'
 import {
@@ -50,6 +50,8 @@ export type OutboundFileSendResult = {
   readonly failed?: OutboundFileRefusalReason
   /** The connector's own words, uncut; shown only for a refusal. */
   readonly failedDetail?: string
+  /** The text is there already, whatever becomes of the files. */
+  readonly textArrived?: true
 }
 
 type SenderHost = {
@@ -103,7 +105,7 @@ function refusalEnding(detail = ''): string {
   return line.endsWith('\u2026') ? `: ${line}` : `: ${line}.`
 }
 
-function refusalFor(
+export function outboundFileRefusal(
   s: string,
   name: string,
   reason: OutboundFileRefusalReason,
@@ -295,13 +297,13 @@ export async function sendLocalFiles(input: {
     ? (files: readonly OutboundFileItem[]) => plugin.send(files, reply)
     : await senderOf(source, input)
   if (!send) {
-    throw refusalFor(app, prepared[0]!.name, 'unreachable', 'none', [])
+    throw outboundFileRefusal(app, prepared[0]!.name, 'unreachable', 'none', [])
   }
   if (text) {
     await queueLocalReply(journal, { paneKey, replyId, key, text: input.text!, turnId })
     wakeReplyDrainers(runtime)
   }
-  const { sent, failed, failedDetail } = await send(prepared)
+  const { sent, failed, failedDetail, textArrived } = await send(prepared)
   if (sent > 0 || failed === 'unknown_outcome') {
     connectorPostAttempts.attempted(paneKey, replyId, externalId)
   }
@@ -313,9 +315,18 @@ export async function sendLocalFiles(input: {
       throw wordsRefusal(app, rest, failed, failedDetail)
     }
     const isWaiting = failed === 'unreachable' || failed === 'too_slow'
-    const textState = !text ? 'none' : sent === 0 && isWaiting ? 'queued' : 'posted'
+    const isQueued = sent === 0 && isWaiting && !textArrived
+    const textState = !text ? 'none' : isQueued ? 'queued' : 'posted'
     const posted = names.slice(0, sent)
-    throw refusalFor(app, rest[0]!, failed, textState, posted, failedDetail, plugin ? rest : [])
+    throw outboundFileRefusal(
+      app,
+      rest[0]!,
+      failed,
+      textState,
+      posted,
+      failedDetail,
+      plugin ? rest : []
+    )
   }
   return {
     status: 'posted',

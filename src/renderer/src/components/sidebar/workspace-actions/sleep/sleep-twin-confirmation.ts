@@ -3,9 +3,9 @@ import {
   LOCAL_EXECUTION_HOST_ID,
   toRuntimeExecutionHostId,
   type ExecutionHostId
-} from '../../../../../../shared/execution-host/execution-host'
-import { hostWorktreeTarget } from '../../../../../../shared/worktree/host-qualified-identity'
-import type { Worktree } from '../../../../../../shared/worktree/types'
+} from '#shared/execution-host/execution-host'
+import { hostWorktreeTarget } from '#shared/worktree/host-qualified-identity'
+import type { Worktree } from '#shared/worktree/types'
 import { collectHostTwinPurgeScopes } from '@/store/slices/worktrees/teardown/purge/host-twin-purge-scopes'
 
 /** Sleeping a workspace ID also sleeps its host twins; collect the additional hosts for confirmation. */

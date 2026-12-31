@@ -231,9 +231,13 @@ export function editFilesFromToolPair(pair: {
   state?: 'running' | 'completed' | 'failed'
   result?: { output?: string; isError?: boolean; editPatch?: NativeChatEditPatch }
 }): NativeChatEditFile[] | null {
-  // Cards assert a landed edit: require completed lifecycle or a non-error result.
-  // Failed/running/unanswered calls retain generic tool/error views.
-  if (pair.state === 'failed' || pair.state === 'running' || pair.result?.isError === true) {
+  // Require a completed lifecycle or a non-error result, unless the output proves the patch landed
+  // before a later command failed.
+  if (
+    pair.state === 'failed' ||
+    pair.state === 'running' ||
+    (pair.result?.isError === true && !isLandedPatchToolOutput(pair.name, pair.result.output ?? ''))
+  ) {
     return null
   }
   if (pair.state !== 'completed' && pair.result === undefined) {

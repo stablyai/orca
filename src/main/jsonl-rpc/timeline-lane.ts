@@ -12,7 +12,7 @@ import type { StructuredAgentSessionCommandRun } from '../native-chat/agent-sess
 const MAX_HELD_EVENTS = 256
 const MAX_HELD_BYTES = 4 * 1024 * 1024
 
-export type JsonlRpcTimelineLaneDeps = {
+type JsonlRpcTimelineLaneDeps = {
   sink: ProviderTimelineSink
   sessionId: string
   agent: string

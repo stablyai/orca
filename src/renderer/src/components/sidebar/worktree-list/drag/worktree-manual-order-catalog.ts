@@ -1,11 +1,11 @@
-import type { FolderWorkspace } from '../../../../../../shared/folder-workspaces/folder-workspace-types'
-import { folderWorkspaceToWorktree } from '../../../../../../shared/folder-workspaces/folder-workspace-worktree'
-import type { Worktree } from '../../../../../../shared/worktree/types'
-import { getWorktreeHostIdentity } from '../../../../../../shared/worktree/host-qualified-identity'
+import type { FolderWorkspace } from '#shared/folder-workspaces/folder-workspace-types'
+import { folderWorkspaceToWorktree } from '#shared/folder-workspaces/folder-workspace-worktree'
+import type { Worktree } from '#shared/worktree/types'
+import { getWorktreeHostIdentity } from '#shared/worktree/host-qualified-identity'
 import {
   buildWorktreeSortLabels,
   compareWorktreeSortLabel
-} from '../../../../../../shared/sidebar-list/sorting/smart-sort'
+} from '#shared/sidebar-list/sorting/smart-sort'
 
 /** Manual ranks by host identity: same-id copies on two hosts are separate cards. */
 export type WorktreeManualOrderCatalog = {

@@ -111,6 +111,7 @@ async function previewPrepared(
     changed: plan.changed,
     heldByHost: plan.heldByHost,
     refused: plan.refused,
+    ...(plan.later?.length ? { later: plan.later } : {}),
     blockers: prepared.blockers,
     mappedDrives: plan.mappedDrives ?? [],
     counts: wslMoveScopeCounts(prepared.exported),

@@ -1,16 +1,16 @@
 import { realpath } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { basename, delimiter, dirname, posix, resolve, win32 } from 'node:path'
-import type { AgentCliUpdateAgent } from '../../shared/agent-launch/installation/agent-cli-update'
-import { normalizePathEntry } from '../../shared/shell/command-resolution/node-cli-command-resolution'
+import type { AgentCliUpdateAgent } from '#shared/agent-launch/installation/agent-cli-update'
+import { normalizePathEntry } from '#shared/shell/command-resolution/node-cli-command-resolution'
 import {
   overlayEnvironmentVariables,
   readEnvironmentVariable
-} from '../../shared/shell/launch/environment-overlay'
+} from '#shared/shell/launch/environment-overlay'
 import {
   quoteCmdDoubleQuoted,
   quotePosixShellUnlessPlain
-} from '../../shared/shell/launch/shell-argument-quoting'
+} from '#shared/shell/launch/shell-argument-quoting'
 import { resolvePathEnvKey } from '../pty/environment/windows-path-segment-merge'
 import { windowsPathSegmentKey } from '../shell-environment/windows-shell-path-ownership'
 import { getSystem32Dir } from '../windows/windows-command-paths'

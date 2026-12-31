@@ -8,7 +8,7 @@ import {
   WINDOWS_BREAKAWAY_STDERR_FLAG,
   WINDOWS_BREAKAWAY_STDERR_KEEP_PREVIOUS_FLAG,
   WINDOWS_BREAKAWAY_STDOUT_FLAG
-} from '../../../shared/remote-runtime/orcad-lifecycle/windows-breakaway-launch'
+} from '#shared/remote-runtime/orcad-lifecycle/windows-breakaway-launch'
 import { joinRemotePath, type RemoteHostPlatform } from '../../ssh/remote-host/ssh-remote-platform'
 import {
   orcadWindowsNodeCommandLine,
@@ -27,7 +27,7 @@ import {
 import { orcadManagedLaunchEnv, type OrcadLaunchSpec } from './orcad-remote-launch'
 import { ORCAD_WINDOWS_LAUNCH_REFUSED_CODE } from '../../orcad/diagnostics/orcad-host-unavailable'
 
-export class OrcadWindowsLaunchRefusedError extends Error {
+class OrcadWindowsLaunchRefusedError extends Error {
   readonly code = ORCAD_WINDOWS_LAUNCH_REFUSED_CODE
   constructor(reason: string) {
     super(

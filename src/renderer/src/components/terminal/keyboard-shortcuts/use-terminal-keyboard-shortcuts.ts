@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { KEYBINDING_DEFINITIONS } from '../../../../../shared/keybindings/definitions'
+import { KEYBINDING_DEFINITIONS } from '#shared/keybindings/definitions'
 import { createBareOrShiftOnlyKeybindingMatcher } from '@/hooks/app-commands/global-keybinding-fast-path'
 import { createKeyboardDoubleTapReader } from '@/hooks/app-commands/keyboard-double-tap-reader'
 import { handleTerminalWorkspaceKeyDown } from './terminal-workspace-keydown'

@@ -2,7 +2,7 @@ import {
   NATIVE_CHAT_USAGE_LIMIT_MAX_OVERDUE_MS,
   isNativeChatUsageLimitCutSchedulable,
   type NativeChatUsageLimitCut
-} from '../../../../shared/native-chat/transcript/continuation/native-chat-usage-limit-cut'
+} from '#shared/native-chat/transcript/continuation/native-chat-usage-limit-cut'
 import { switchFreeIdentity, type SwitchReset } from './structured-agent-session-usage-limit-chain'
 
 type Move = { cut: string; at: number }

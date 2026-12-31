@@ -7,11 +7,11 @@ import { readFileSync, renameSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { z } from 'zod'
-import { errnoCodeOrUnknown } from '../../../../shared/errors/errno-code'
-import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
-import { writeDurableSecureJsonFile } from '../../../../shared/secure-storage/secure-file'
-import { wslMoveJournalKey } from '../../../../shared/wsl-move/wsl-move-cutover'
-import type { WslMoveOrchestratorRecord } from '../../../../shared/wsl-move/wsl-move-orchestrator-types'
+import { errnoCodeOrUnknown } from '#shared/errors/errno-code'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
+import { writeDurableSecureJsonFile } from '#shared/secure-storage/secure-file'
+import { wslMoveJournalKey } from '#shared/wsl-move/wsl-move-cutover'
+import type { WslMoveOrchestratorRecord } from '#shared/wsl-move/wsl-move-orchestrator-types'
 import {
   parkReason,
   wslMoveOrchestratorNoticeSchema,
@@ -123,11 +123,14 @@ const recordSchema = lazyZodSchema(() =>
       .union([z.literal(true), z.literal('cut-off')])
       .optional()
       .catch(undefined),
+    lostMove: z.string().optional().catch(undefined),
     failing: z
       .object({
         tries: z.number().int().nonnegative(),
         since: z.number(),
         last: z.number(),
+        checks: z.literal(true).optional().catch(undefined),
+        passed: z.enum(['check', 'move']).optional().catch(undefined),
         hostSetup: z.literal(true).optional().catch(undefined)
       })
       .optional()
@@ -312,21 +315,40 @@ export async function readWslMoveOrchestratorRecords(
   userDataPath: string,
   { everyRecord = false }: { everyRecord?: boolean } = {}
 ): Promise<WslMoveOrchestratorRecord[] | null> {
+  const saved = await readSavedWslMoveOrchestrator(userDataPath)
+  return saved && !(everyRecord && saved.unknownKeys.length > 0) ? saved.records : null
+}
+
+/** As `readWslMoveOrchestratorRecords`, with the keys of the records that don't parse. */
+export async function readSavedWslMoveOrchestrator(userDataPath: string): Promise<{
+  records: WslMoveOrchestratorRecord[]
+  unknownKeys: string[]
+  holdDistrosOnceListed?: boolean
+  missing?: true
+} | null> {
   let text: string
   try {
     text = await readFile(wslMoveOrchestratorStorePath(userDataPath), 'utf8')
   } catch (error) {
-    return errnoCodeOrUnknown(error) === 'ENOENT' ? [] : null
+    return errnoCodeOrUnknown(error) === 'ENOENT'
+      ? { records: [], unknownKeys: [], missing: true }
+      : null
   }
   const read = parseSidecar(text)
   if (read.kind !== 'readable') {
     return null
   }
-  const parsed = Object.values(read.distros).map((value) => recordSchema.safeParse(value))
-  if (everyRecord && parsed.some((record) => !record.success)) {
-    return null
+  const records: WslMoveOrchestratorRecord[] = []
+  const unknownKeys: string[] = []
+  for (const [key, value] of Object.entries(read.distros)) {
+    const record = recordSchema.safeParse(value)
+    if (record.success) {
+      records.push(record.data)
+    } else {
+      unknownKeys.push(key)
+    }
   }
-  return parsed.flatMap((record) => (record.success ? [record.data] : []))
+  return { records, unknownKeys, holdDistrosOnceListed: read.holdDistrosOnceListed === true }
 }
 
 function parseSidecar(text: string): SidecarRead {
