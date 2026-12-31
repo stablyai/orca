@@ -56,6 +56,16 @@ import { resolveAgentSessionReplayOutcome } from '../operations/structured-agent
 import { openingMessageOptions } from '../options/structured-agent-session-execution-options'
 import { copyForkedChatScratch } from '../../conversation-files/native-chat-scratch-folder-copy'
 
+function assertMoveFoundsNewChat(
+  params: AgentSessionAttachParams,
+  exists: boolean,
+  options: StructuredAgentSessionCreateOptions
+): void {
+  if (params.move && (exists || params.adopt || params.fork || options.firstMessage)) {
+    throw new Error('chat_move_invalid_create')
+  }
+}
+
 export async function foundConversation(
   context: StructuredAgentSessionAttachContext,
   caller: StructuredAgentSessionCaller,
@@ -67,6 +77,7 @@ export async function foundConversation(
   const { store } = deps
   const sessionId = params.envelope.sessionId
   const prior = store.getRecord(sessionId)
+  assertMoveFoundsNewChat(params, prior !== null, options)
   if (params.envelope.expectedRuntimeFence !== null || params.agent !== params.provider) {
     return {
       ok: false,
@@ -193,13 +204,19 @@ export async function foundConversation(
   let installation: Awaited<ReturnType<typeof importAdoptedTranscript>>
   try {
     if (!replayed) {
-      installation = await importAdoptedTranscript(
-        params,
-        { journal: session.journal, unconfirmedClientMessageIds: [] },
-        candidate.record,
-        prepared.items,
-        { uncommittedCreate: true }
-      )
+      installation = params.move
+        ? await session.journal.stageMove(params.move, {
+            fence,
+            operationId: params.envelope.clientOperationId,
+            fingerprint: params.envelope.payloadFingerprint
+          })
+        : await importAdoptedTranscript(
+            params,
+            { journal: session.journal, unconfirmedClientMessageIds: [] },
+            candidate.record,
+            prepared.items,
+            { uncommittedCreate: true }
+          )
       await params.fork?.revalidate()
       const first = options.firstMessage
       if (first) {
@@ -252,14 +269,14 @@ export async function foundConversation(
         if (!sent.ok) {
           return sent
         }
-      } else if (params.fork && installation) {
+      } else if (installation) {
         const preparedFork = installation
-        await params.fork.withAdmission(() =>
+        const install = () =>
           session.journal.write({ kind: 'fork-install' }, () => ({
             receipt: store.founding.receipt(request),
             forkInstall: preparedFork
           }))
-        )
+        await (params.fork ? params.fork.withAdmission(install) : install())
       } else {
         await store.founding.commit(request)
       }

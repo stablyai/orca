@@ -49,7 +49,7 @@ export const DNR_ERRORS = {
 } as const
 
 /** IsRuleSafe: only these actions count toward the larger dynamic and session limits. */
-export function isSafeDnrRule(rule: Pick<DnrRule, 'action'>): boolean {
+function isSafeDnrRule(rule: Pick<DnrRule, 'action'>): boolean {
   const { type } = rule.action
   return (
     type === 'block' || type === 'allow' || type === 'allowAllRequests' || type === 'upgradeScheme'

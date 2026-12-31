@@ -9,7 +9,7 @@ import { recordTerminalInputHistory } from '../../terminal/history/terminal-inpu
 import { uncertainCreateMessage } from '../creation/runtime/new-workspace-create-copy'
 import { WORKTREE_CREATE_TIMEOUT_MS } from '../creation/workspace-create-timeout'
 import type { ComposerSourceState } from '../source-selection/use-composer-source-state'
-import { restoreLauncherSource } from './launcher-restored-source'
+import { isLauncherSourceInUse, restoreLauncherSource } from './launcher-restored-source'
 
 type DraftRow = { key: string; hostId: string | undefined }
 export type LauncherDraftText = { prompt: string; note: string; attachments: string }
@@ -82,11 +82,12 @@ function putBack(
   const current = readDurableDraftFields(key)
   const hasText = sent.prompt.trim() || sent.attachments || (what === 'all' && sent.note.trim())
   const unused = !current.project && !hasDraftContent(current)
-  if (source && unused) {
-    restoreLauncherSource(key, source)
+  const restorable = isLauncherSourceInUse(key) ? null : source
+  if (restorable && unused) {
+    restoreLauncherSource(key, restorable)
   }
   // A branch or issue means nothing in another project.
-  if ((hasText || source) && sent.project && unused) {
+  if ((hasText || restorable) && sent.project && unused) {
     updateDurableDraftField(key, 'project', sent.project, hostId)
     restoredProjects.forEach((listener) => listener(key))
   }

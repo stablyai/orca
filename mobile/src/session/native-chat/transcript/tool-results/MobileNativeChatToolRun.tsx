@@ -1,6 +1,7 @@
-import { memo, useMemo } from 'react'
+import { memo, useContext, useMemo } from 'react'
 import { Pressable, Text, View } from 'react-native'
 import { ChevronRight } from 'lucide-react-native'
+import { DisclosureChevron } from '../../../../components/list/DisclosureChevron'
 import { MobileNativeChatBreathing } from '../messages/MobileNativeChatBreathing'
 import {
   nativeChatToolActivityCopy,
@@ -31,6 +32,7 @@ import { MobileNativeChatDiffCard } from './MobileNativeChatDiffCard'
 import { MobileNativeChatTaskList } from '../../input/tasks/MobileNativeChatTaskList'
 import { useMobileNativeChatDisclosure } from '../viewport/mobile-native-chat-disclosure-store'
 import { TOOL_GLYPH_SIZE, toolStylesSheet, toolType } from './mobile-native-chat-tool-styles'
+import { MobileNativeChatLeaveTailContext } from '../viewport/mobile-native-chat-leave-tail-context'
 import { mobileNativeChatMemberId } from '../viewport/mobile-native-chat-reading-place'
 import type {
   MobileNativeChatToolRunAsides,
@@ -67,7 +69,8 @@ export const ToolRun = memo(function ToolRun({
   )
   const { live, latestCallLabel, iconName: headerIcon } = header
   // A run with a failure opens, so the failed step and its last output line show without a tap.
-  const [open, setOpen] = useMobileNativeChatDisclosure(runKey, header.failedCallCount > 0, !live)
+  const [open, setOpen] = useMobileNativeChatDisclosure(runKey, header.failedCallCount > 0)
+  const leaveTail = useContext(MobileNativeChatLeaveTailContext)
   const words = nativeChatToolRunWords(t, locale)
   const calls = header.work.filter(isToolCallBlock)
   const sentence = nativeChatToolRunSentence(header.work, { live }, words)
@@ -128,7 +131,10 @@ export const ToolRun = memo(function ToolRun({
       {/* Keep one button through live/settled states so accessibility focus survives. */}
       <Pressable
         style={({ pressed }) => [styles.header, pressed && pressedStyle]}
-        onPress={() => setOpen(!open)}
+        onPress={() => {
+          leaveTail?.(!open, live)
+          setOpen(!open)
+        }}
         accessibilityRole="button"
         accessibilityState={{ expanded: open }}
         accessibilityLiveRegion="polite"
@@ -165,8 +171,10 @@ export const ToolRun = memo(function ToolRun({
           </Text>
         ) : null}
 
-        <View style={[styles.rowEnd, open && styles.caretOpen]}>
-          <ChevronRight size={14 * fontScale} color={colors.textMuted} strokeWidth={2} />
+        <View style={styles.rowEnd}>
+          <DisclosureChevron expanded={open} collapsedDeg={0} expandedDeg={90}>
+            <ChevronRight size={14 * fontScale} color={colors.textMuted} strokeWidth={2} />
+          </DisclosureChevron>
         </View>
       </Pressable>
       {/* A read's result is the image the agent saw, so it shows without opening the run. */}

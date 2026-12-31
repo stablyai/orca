@@ -20,8 +20,8 @@ import type {
   ExternalAutomationAction,
   ExternalAutomationJob,
   ExternalAutomationManager
-} from '../../../../../shared/automations/external/external-automation'
-import type { SshConnectionState } from '../../../../../shared/remote-runtime/ssh/ssh-types'
+} from '#shared/automations/external/external-automation'
+import type { SshConnectionState } from '#shared/remote-runtime/ssh/ssh-types'
 import type { ExternalAutomationListEntry } from '../external/external-automation-list-entries'
 import type { ExternalAutomationScope } from '../external/external-automation-scope-client'
 import {
@@ -47,7 +47,7 @@ import { AutomationListNextRunCell } from './AutomationListNextRunCell'
 import { formatAutomationNextRun } from '../automation-page-parts'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 
-export type AutomationListExternalRowProps = {
+type AutomationListExternalRowProps = {
   entry: ExternalAutomationListEntry
   isSelected: boolean
   relativeNow: number

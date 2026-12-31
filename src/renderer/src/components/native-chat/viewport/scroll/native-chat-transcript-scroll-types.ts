@@ -7,6 +7,8 @@ export type NativeChatTranscriptScrollOptions = {
   contentRef: RefObject<HTMLDivElement | null>
   /** Pass a count to follow row changes synchronously in addition to observed resizes. */
   itemCount: number | undefined
+  /** Changes when a batch of rows lands, which pins the end at once instead of gliding to it. */
+  landing?: string
   isWorking: boolean
   /** Whether the list draws a row after the transcript (live activity or a wait). */
   showsTailRow: boolean
@@ -40,6 +42,8 @@ export type NativeChatTranscriptScroll = {
   scrollMessageToTop: (element: HTMLElement, edge?: NativeChatAlignEdge, inset?: number) => void
   /** A reader gesture left the end: the only thing besides a row jump that stops following. */
   readerLeavesEnd: () => void
+  /** Stops following without browsing older history; the result follows again if the end is still there. */
+  holdPlace: () => () => void
   isFollowingEnd: () => boolean
   forwardedGesture: (gesture: ReaderGesture) => void
 }

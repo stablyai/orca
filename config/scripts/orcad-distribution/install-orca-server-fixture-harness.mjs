@@ -1,7 +1,15 @@
 import { execFileSync, spawn, spawnSync } from 'node:child_process'
 import { createHash } from 'node:crypto'
 import { createServer } from 'node:http'
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import {
+  chmodSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  writeFileSync
+} from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 
@@ -116,8 +124,11 @@ export async function startX64FixtureServer(sandbox, versions, opts = {}) {
 
 export function writeShim(dir, name, body) {
   const file = join(dir, name)
-  writeFileSync(file, `#!/bin/sh\n${body}\n`, { mode: 0o755 })
-  chmodSync(file, 0o755)
+  // Another install may be running this shim, and Linux refuses to write to a running script (ETXTBSY).
+  const staged = `${file}.new`
+  writeFileSync(staged, `#!/bin/sh\n${body}\n`, { mode: 0o755 })
+  chmodSync(staged, 0o755)
+  renameSync(staged, file)
 }
 
 export function spawnSh(sandbox, baseUrl, args = [], opts = {}) {

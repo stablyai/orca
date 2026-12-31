@@ -7,14 +7,14 @@ import {
   useSyncExternalStore,
   type ReactNode
 } from 'react'
-import { Text, View } from 'react-native'
+import { ScrollView, Text, View } from 'react-native'
 import {
   isBackgroundTaskBlock,
   type NativeChatBackgroundTaskBlock,
   type NativeChatBlock,
   type NativeChatMessage
-} from '../../../../../../src/shared/native-chat/native-chat-types'
-import { nativeChatBackgroundTaskRun } from '../../../../../../src/shared/native-chat/transcript/turns/native-chat-background-task-run'
+} from '#shared/native-chat/native-chat-types'
+import { nativeChatBackgroundTaskRun } from '#shared/native-chat/transcript/turns/native-chat-background-task-run'
 import type { Translate } from '../../../../i18n/mobile-i18n'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { useThemedStyles } from '../../../../theme/themed-styles'
@@ -74,7 +74,7 @@ function sameFields(a: Fields, b: Fields): boolean {
 const MobileNativeChatLaunchedTasksContext = createContext<LaunchedTasksStore | null>(null)
 
 /** Each step's newest task, by its call id: a resumed task replaces its older record. */
-export function mobileNativeChatLaunchedTasks(rows: readonly NativeChatMessage[]): LaunchedTasks {
+function mobileNativeChatLaunchedTasks(rows: readonly NativeChatMessage[]): LaunchedTasks {
   let tasks: Map<string, NativeChatBackgroundTaskBlock> | null = null
   for (const row of rows) {
     for (const entry of rowLaunchedTaskEntries(row.blocks)) {
@@ -264,11 +264,11 @@ export function MobileNativeChatLaunchedTaskResult({
         </Text>
       ) : null}
       {result.output ? (
-        <View style={styles.codeBox}>
+        <ScrollView style={[styles.codeBox, styles.codeScroll]} nestedScrollEnabled>
           <Text selectable style={[styles.codeText, type.code]}>
             {result.output}
           </Text>
-        </View>
+        </ScrollView>
       ) : null}
       {result.path ? (
         <Text selectable style={[styles.codeText, type.code, { color: colors.textMuted }]}>

@@ -6,7 +6,7 @@ import {
   nativeChatTurnDiffEditFile,
   type NativeChatTurnDiff,
   type NativeChatTurnDiffFile
-} from '../../../../../../src/shared/native-chat/tools/native-chat-turn-diffs'
+} from '#shared/native-chat/tools/native-chat-turn-diffs'
 import { MobileNativeChatDiffBody } from './MobileNativeChatDiffCard'
 import { useMobileNativeChatDisclosure } from '../viewport/mobile-native-chat-disclosure-store'
 import { useMobileNativeChatOpenFile } from '../../links/mobile-native-chat-open-file-context'
@@ -18,8 +18,8 @@ import { pressedStyle, radii, spacing } from '../../../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
 import { toolStylesSheet, toolType } from './mobile-native-chat-tool-styles'
 import { chatMetaType } from '../messages/mobile-native-chat-message-styles'
-import { nativeChatEditFileBaseName } from '../../../../../../src/shared/native-chat/tools/native-chat-edit-model'
-import { visibleWithOverflow } from '../../../../../../src/shared/list-overflow'
+import { nativeChatEditFileBaseName } from '#shared/native-chat/tools/native-chat-edit-model'
+import { visibleWithOverflow } from '#shared/list-overflow'
 import { AutoHeight } from '../../../../components/motion/AutoHeight'
 import { DisclosureChevron } from '../../../../components/list/DisclosureChevron'
 
@@ -59,8 +59,7 @@ function FileRow({
   const colors = useMobileColors()
   const [open, setOpen] = useMobileNativeChatDisclosure(
     `turn-diff:${file.edits[0]?.target.messageId}:${file.path}`,
-    false,
-    true
+    false
   )
   // Restored files land open. A first tap still animates from zero, and closing keeps its frame.
   const [startCollapsed] = useState(!open)
@@ -173,12 +172,8 @@ export function MobileNativeChatTurnDiffRollup({
   const t = useMobileTranslation()
   const turnKey = diff.files[0]?.edits[0]?.target.messageId
   // Open until folded: the card is how a turn shows what it changed.
-  const [open, setOpen] = useMobileNativeChatDisclosure(`turn-diff-open:${turnKey}`, true, true)
-  const [showAll, setShowAll] = useMobileNativeChatDisclosure(
-    `turn-diff-files:${turnKey}`,
-    false,
-    true
-  )
+  const [open, setOpen] = useMobileNativeChatDisclosure(`turn-diff-open:${turnKey}`, true)
+  const [showAll, setShowAll] = useMobileNativeChatDisclosure(`turn-diff-files:${turnKey}`, false)
   const { visible: files, hiddenCount: remaining } = visibleWithOverflow(
     diff.files,
     showAll ? diff.files.length : NATIVE_CHAT_TURN_DIFF_FILE_LIMIT

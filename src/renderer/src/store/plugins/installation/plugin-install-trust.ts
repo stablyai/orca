@@ -3,13 +3,13 @@ import type {
   PluginMarketplaceHostInstallPreview,
   PluginMarketplaceHostListing
 } from '../../../../../preload/api/plugins/plugin-host-api'
-import { pluginExecutionProfile } from '../../../../../shared/plugins/contributions/plugin-execution-profile'
-import { splitQualifiedPluginKey } from '../../../../../shared/plugins/catalog/plugin-marketplace'
+import { pluginExecutionProfile } from '#shared/plugins/contributions/plugin-execution-profile'
+import { splitQualifiedPluginKey } from '#shared/plugins/catalog/plugin-marketplace'
 import {
   pluginInstallTrustee,
   pluginRepositoryOrigin
-} from '../../../../../shared/plugins/catalog/plugin-repository-link'
-import { gitUrlPluginPublisher } from '../../../../../shared/plugins/installation/plugin-publisher-derivation'
+} from '#shared/plugins/catalog/plugin-repository-link'
+import { gitUrlPluginPublisher } from '#shared/plugins/installation/plugin-publisher-derivation'
 import { pluginPointsFromManifest, pluginTrust } from './plugin-access-profile'
 import { pluginTrustWarnings } from './plugin-consent-copy'
 import { pluginPublisherNotice } from './plugin-publisher-trust'

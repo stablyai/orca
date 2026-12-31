@@ -4,12 +4,12 @@ import {
   diffForToolCallRow,
   diffFromText,
   type NativeChatDiffLine
-} from '../../../../../../src/shared/native-chat/tools/native-chat-diff'
-import type { NativeChatWebSearchResult } from '../../../../../../src/shared/native-chat/tools/native-chat-tool-identity'
+} from '#shared/native-chat/tools/native-chat-diff'
+import type { NativeChatWebSearchResult } from '#shared/native-chat/tools/native-chat-tool-identity'
 import type {
   NativeChatToolCallBlock,
   NativeChatToolResultBlock
-} from '../../../../../../src/shared/native-chat/native-chat-types'
+} from '#shared/native-chat/native-chat-types'
 import { MobileSyntaxSegments } from '../../../../components/code-presentation/MobileSyntaxSegments'
 import { MarkdownLinkHandlerContext } from '../../../../components/markdown/links/markdown-link-handler'
 import { INLINE_TEXT_SELECTION } from '../../../../platform/text-selection/inline-text-selection'
@@ -17,6 +17,7 @@ import { highlightMobileCode } from '../../../../files/session-documents/mobile-
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { useThemedStyles } from '../../../../theme/themed-styles'
 import { MobileNativeChatToolOutput } from '../message-content/MobileNativeChatFullContent'
+import { MobileNativeChatOwnedScrollView } from '../viewport/MobileNativeChatOwnedScrollView'
 import { toolStylesSheet, toolType } from './mobile-native-chat-tool-styles'
 import type { MobileNativeChatFullToolOutput } from './use-mobile-native-chat-full-tool-output'
 
@@ -120,11 +121,17 @@ export function ToolLineDetail({
         </Text>
       ) : null}
       {!diff && fullCommand ? (
-        <View style={styles.codeBox}>
+        <MobileNativeChatOwnedScrollView
+          rootIdentity={`${memberId ?? call?.callId ?? 'detail'}:command`}
+          positionKey={`${disclosureKey ?? call?.callId ?? 'detail'}:command`}
+          style={[styles.codeBox, styles.codeScroll]}
+          nestedScrollEnabled
+          keyboardShouldPersistTaps="handled"
+        >
           <Text selectable={INLINE_TEXT_SELECTION} style={[styles.codeText, type]}>
             {command ? <MobileSyntaxSegments segments={command} /> : fullCommand}
           </Text>
-        </View>
+        </MobileNativeChatOwnedScrollView>
       ) : null}
       {inSheet && body && !diff ? (
         <Text style={[styles.sheetSection, toolType(fontScale).meta]}>

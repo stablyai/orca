@@ -2,10 +2,10 @@
 
 import { createHash, randomUUID } from 'node:crypto'
 import type { PostHog } from 'posthog-node'
-import type * as events from '../../shared/telemetry/telemetry-event-classification'
-import type { OptInVia } from '../../shared/telemetry/schemas/telemetry-property-schemas'
+import type * as events from '#shared/telemetry/telemetry-event-classification'
+import type { OptInVia } from '#shared/telemetry/schemas/telemetry-property-schemas'
 import type { Store } from '../persistence/loading-store/store'
-import type { GlobalSettings } from '../../shared/settings/global-settings-types'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import { consumeBurstToken, resetBurstCapsForSession } from './burst-cap'
 import { isDesktopProfileTelemetryOwner } from '../startup/profile-startup/desktop-profile-instance-lock'
 import { createSidebarChoiceReporter } from './sidebar-choice'
@@ -13,6 +13,7 @@ import * as sampling from './event-sampling'
 import * as openPerformanceSummary from './open-performance-summary'
 import * as protectedMilestones from './protected-milestones'
 import { bindAgentHookTelemetrySession, syncFirstHookHeardListener } from './agent-hook-telemetry'
+import { bindUpdaterTelemetrySession } from './updater-telemetry'
 import { experimentCohortProps } from './experiment-cohort-props'
 import { getCohortAtEmit } from './cohort-classifier'
 import {
@@ -35,7 +36,7 @@ import {
 import { commonPropsSchema, validate } from './validator'
 import { createAppOpenedTracker, mergeAppOpenedProps } from './signing-provider'
 import { setRolloutInstallId } from '../updater/rollout/rollout-flags'
-import { createListenerSet } from '../../shared/collections/listener-set'
+import { createListenerSet } from '#shared/collections/listener-set'
 
 export { shouldOptOutSdkAtInit } from './posthog-transport'
 
@@ -139,6 +140,7 @@ export function initTelemetry(
   protectedMilestones.bindSession(store, enqueueCapture, isTelemetryEnabled)
   remote.bindRemoteOutcomeSession(store, activeInstallId, track)
   bindAgentHookTelemetrySession(store, track, onTelemetryAvailable, isTelemetryEnabled)
+  bindUpdaterTelemetrySession(track)
   postHogStart.resetStart()
   stopObservingTeamCapabilities?.()
   stopObservingTeamCapabilities = null
@@ -266,14 +268,17 @@ function attachAppOpenedFlushPersistence(client: PostHog): void {
     }
     stopObservingAppOpenedFlush?.()
     stopObservingAppOpenedFlush = null
-    const store = shuttingDown ? null : storeRef
+    const store = storeRef
     const telemetry = store?.getSettings().telemetry
     if (!store || !telemetry || telemetry.appOpenedLastLaunchId === launchId) {
       return
     }
     try {
       store.updateSettings({ telemetry: { ...telemetry, appOpenedLastLaunchId: launchId } })
-      void store.flushPendingOrThrowAsync?.({ drainToStableGeneration: false }).catch(() => {})
+      // Shutdown already joins a final profile save after the SDK drains.
+      if (!shuttingDown) {
+        store.parts.flushBarriers.flushTracked()
+      }
     } catch (err) {
       console.warn('[telemetry] failed to persist app_opened launch id', err)
     }
@@ -494,13 +499,9 @@ export async function shutdownTelemetry(): Promise<void> {
   sidebarChoices = undefined
   dailyRows = observationExpiries.item.length = observationExpiries.other.length = 0
   bindAgentHookTelemetrySession(null)
+  bindUpdaterTelemetrySession(null)
   stopObservingTeamCapabilities?.()
   stopObservingTeamCapabilities = null
-  stopObservingAppOpenedFlush?.()
-  stopObservingAppOpenedFlush = null
-  activeLaunchId = null
-  appOpenedUuid = null
-  appOpenedSkippedForLaunch = false
   const instance = postHogStart.hasSendableHeldCaptures() ? await startPostHogClient() : posthog
   postHogStart.resetStart()
   try {
@@ -509,6 +510,12 @@ export async function shutdownTelemetry(): Promise<void> {
   } catch (err) {
     // Telemetry failure must never prevent quit.
     console.warn('[telemetry] shutdown error (ignored):', err)
+  } finally {
+    stopObservingAppOpenedFlush?.()
+    stopObservingAppOpenedFlush = null
+    activeLaunchId = null
+    appOpenedUuid = null
+    appOpenedSkippedForLaunch = false
   }
 }
 

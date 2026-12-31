@@ -1,6 +1,6 @@
 import type { JSONContent } from '@tiptap/react'
 import { nativeChatPastedTextToken } from './native-chat-pasted-text-reference'
-import { textLeftAfterSubmission } from '../../../../../shared/native-chat/input/drafts/submitted-draft-text'
+import { textLeftAfterSubmission } from '#shared/native-chat/input/drafts/submitted-draft-text'
 import { promptTextContent, slicePromptDocument } from './native-chat-prompt-document-text'
 import { withNativeChatComposerDraftAddition } from './native-chat-composer-draft-addition'
 import {

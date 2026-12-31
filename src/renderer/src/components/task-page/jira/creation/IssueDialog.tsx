@@ -99,6 +99,7 @@ export function TaskPageJiraIssueDialog({
       }}
     >
       <DialogContent
+        scrollable
         className="sm:max-w-lg"
         onKeyDown={(event) => {
           if (isScreenSubmitShortcut(event)) {

@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import { useContext, type ReactNode } from 'react'
 import { Pressable, Text, View } from 'react-native'
 import {
   ChevronRight,
@@ -9,6 +9,7 @@ import {
   CircleX,
   ListChecks
 } from 'lucide-react-native'
+import { DisclosureChevron } from '../../../../components/list/DisclosureChevron'
 import {
   diffNativeChatTaskLists,
   nativeChatCompletedTaskCount,
@@ -17,7 +18,7 @@ import {
   occurrenceKeyed,
   type NativeChatTask,
   type NativeChatTaskList as TaskList
-} from '../../../../../../src/shared/native-chat/input/task-lists/native-chat-task-list'
+} from '#shared/native-chat/input/task-lists/native-chat-task-list'
 import { nativeChatTaskListCopy } from './native-chat-task-list-copy'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { pressedStyle } from '../../../../theme/mobile-theme'
@@ -25,6 +26,7 @@ import {
   toolStylesSheet,
   toolType
 } from '../../transcript/tool-results/mobile-native-chat-tool-styles'
+import { MobileNativeChatLeaveTailContext } from '../../transcript/viewport/mobile-native-chat-leave-tail-context'
 import { useMobileNativeChatDisclosure } from '../../transcript/viewport/mobile-native-chat-disclosure-store'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 import { useThemedStyles } from '../../../../theme/themed-styles'
@@ -132,31 +134,27 @@ function FullList({
   const styles = useThemedStyles(toolStylesSheet)
   const colors = useMobileColors()
   const t = useMobileTranslation()
-  const [open, setOpen] = useMobileNativeChatDisclosure(disclosureKey, false, true)
+  const [open, setOpen] = useMobileNativeChatDisclosure(disclosureKey, false)
+  const leaveTail = useContext(MobileNativeChatLeaveTailContext)
   return (
     <View>
       <Pressable
         style={({ pressed }) => [styles.taskDisclosure, pressed && pressedStyle]}
-        onPress={() => setOpen(!open)}
+        onPress={() => {
+          leaveTail?.(!open)
+          setOpen(!open)
+        }}
         accessibilityRole="button"
         accessibilityState={{ expanded: open }}
       >
         <Text style={[styles.lineMeta, toolType(fontScale).meta]}>
           {nativeChatTaskListCopy(t).showAll}
         </Text>
-        <View style={open ? styles.caretOpen : undefined}>
+        <DisclosureChevron expanded={open} collapsedDeg={0} expandedDeg={90}>
           <ChevronRight size={14 * fontScale} color={colors.textMuted} strokeWidth={2} />
-        </View>
+        </DisclosureChevron>
       </Pressable>
-      {open ? <OpenedChecklist list={list} fontScale={fontScale} /> : null}
-    </View>
-  )
-}
-
-function OpenedChecklist({ list, fontScale }: { list: TaskList; fontScale: number }) {
-  return (
-    <View>
-      <MobileNativeChatChecklist list={list} fontScale={fontScale} />
+      {open ? <MobileNativeChatChecklist list={list} fontScale={fontScale} /> : null}
     </View>
   )
 }

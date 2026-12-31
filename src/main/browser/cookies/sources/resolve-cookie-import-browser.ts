@@ -19,7 +19,9 @@ export async function resolveCookieImportBrowser(request: {
   ) {
     return browserCookieImportFailure('invalidBrowserProfile')
   }
-  const detected = await detectInstalledBrowserByFamily(request.browserFamily)
+  const detected = await detectInstalledBrowserByFamily(request.browserFamily, {
+    profileDirectory: request.browserProfile
+  })
   if (!detected) {
     return browserCookieImportFailure('browserNotFound')
   }

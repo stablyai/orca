@@ -9,21 +9,22 @@ import {
 import { Platform, ScrollView, type ScrollViewInstance } from 'react-native'
 import { MobileNativeChatDisclosureContext } from './mobile-native-chat-disclosure-store'
 
-const RootAddress = createContext<{ id: string; address: string; owner: string } | null>(null)
+const RootAddress = createContext<{ id: string; address: string } | null>(null)
 
 export function MobileNativeChatOwnedScrollView({
   positionKey,
+  rootIdentity = positionKey,
   children,
   ...props
 }: Omit<ComponentProps<typeof ScrollView>, 'ref'> & {
   positionKey: string
+  rootIdentity?: string
 }) {
   const store = useContext(MobileNativeChatDisclosureContext)
   const parent = useContext(RootAddress)
-  const id = parent ? `${parent.id}/${positionKey}` : positionKey
+  const id = parent ? `${parent.id}/${rootIdentity}` : rootIdentity
   const address = parent ? `${parent.address}/${positionKey}` : positionKey
-  const rootOwner = parent?.owner ?? id
-  const value = useMemo(() => ({ id, address, owner: rootOwner }), [id, address, rootOwner])
+  const value = useMemo(() => ({ id, address }), [id, address])
   const roots = store?.roots
   const scroll = useRef<ScrollViewInstance>(null)
   const release = useRef<(() => void) | undefined>(undefined)
@@ -44,7 +45,7 @@ export function MobileNativeChatOwnedScrollView({
       node instanceof HTMLElement &&
       node.firstElementChild !== null
     ) {
-      release.current = roots.register(id, node, node.firstElementChild, rootOwner, address)
+      release.current = roots.register(id, node, node.firstElementChild, address)
       roots.layout(id, address)
     }
   })

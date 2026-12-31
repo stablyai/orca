@@ -23,15 +23,9 @@ export class MobileNativeChatScrollRoots {
     private readonly limit: number
   ) {}
 
-  register(
-    id: string,
-    node: HTMLElement,
-    content: Element,
-    owner: string,
-    address: string
-  ): () => void {
+  register(id: string, node: HTMLElement, content: Element, address: string): () => void {
     const was = this.roots.get(id)
-    if (was?.node === node && was.content === content && was.owner === owner) {
+    if (was?.node === node && was.content === content) {
       return () => this.unregister(was, true)
     }
     if (was) {
@@ -45,7 +39,6 @@ export class MobileNativeChatScrollRoots {
     const root: Root = {
       id,
       address,
-      owner,
       node,
       content,
       position: {
@@ -187,12 +180,12 @@ export class MobileNativeChatScrollRoots {
     return this.roots.size > 0
   }
 
-  capture(movedOwners: ReadonlySet<string>, regrouped: boolean): void {
+  capture(regrouped: boolean): void {
     for (const root of this.roots.values()) {
       if (!root.fresh) {
         this.remember(root)
       }
-      if (regrouped || movedOwners.has(root.owner)) {
+      if (regrouped) {
         this.hold(root)
       }
     }
@@ -272,9 +265,6 @@ export class MobileNativeChatScrollRoots {
 
   frame(key: string): Element | undefined {
     return this.roots.get(key)?.node
-  }
-  owner(key: string): string | undefined {
-    return this.roots.get(key)?.owner
   }
 
   forget(key: string): void {

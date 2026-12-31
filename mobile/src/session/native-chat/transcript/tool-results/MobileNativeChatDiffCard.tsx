@@ -1,17 +1,18 @@
 import { useContext, useMemo, useState } from 'react'
 import { chatMetaType } from '../messages/mobile-native-chat-message-styles'
 import { Pressable, StyleSheet, Text, View } from 'react-native'
+import { MobileNativeChatOwnedScrollView } from '../viewport/MobileNativeChatOwnedScrollView'
 import { MobileNativeChatChangedFilesCardContext } from './mobile-native-chat-changed-files-card-context'
 import { MobileNativeChatToolLineSheet } from './MobileNativeChatToolLineSheet'
 import { FileMinus2, FilePen, FilePlus2 } from 'lucide-react-native'
-import { nativeChatEditFilePatchText } from '../../../../../../src/shared/native-chat/tools/native-chat-edit-cards'
+import { nativeChatEditFilePatchText } from '#shared/native-chat/tools/native-chat-edit-cards'
 import {
   nativeChatEditFileBaseName,
   nativeChatEditGutterChars,
   unifiedLineNumber,
   type NativeChatEditFile,
   type NativeChatEditLine
-} from '../../../../../../src/shared/native-chat/tools/native-chat-edit-model'
+} from '#shared/native-chat/tools/native-chat-edit-model'
 import { nativeChatToolRowVerbCopy } from './native-chat-tool-row-verb-copy'
 import { nativeChatDiffCardCopy } from '../../../../source-control/review/review-notes/native-chat-diff-card-copy'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
@@ -141,6 +142,8 @@ function diffRowSegments(file: NativeChatEditFile): MobileDiffSegment[][] {
 function DiffCardRows({
   file,
   fontScale,
+  disclosureKey,
+  rootIdentity,
   variant
 }: {
   file: NativeChatEditFile
@@ -156,12 +159,16 @@ function DiffCardRows({
   const rowSegments = useMemo(() => diffRowSegments(file), [file])
   const seen = new Map<string, number>()
   return (
-    <View
+    <MobileNativeChatOwnedScrollView
+      rootIdentity={rootIdentity ?? `diff:${file.path}`}
+      positionKey={disclosureKey ?? `diff:${file.path}`}
       style={[
         styles.codeBox,
         styles.diffBody,
         variant === 'flush' ? frame.diffBodyFlush : frame.diffBodySheet
       ]}
+      nestedScrollEnabled
+      keyboardShouldPersistTaps="handled"
     >
       {file.lines.map((line, index) => {
         const signature = `${line.kind}:${line.oldLineNumber}:${line.newLineNumber}:${line.text}`
@@ -178,7 +185,7 @@ function DiffCardRows({
           />
         )
       })}
-    </View>
+    </MobileNativeChatOwnedScrollView>
   )
 }
 
@@ -344,11 +351,12 @@ const frameStylesSheet = themedStyleSheet((colors) => ({
     borderWidth: 0,
     borderTopWidth: StyleSheet.hairlineWidth
   },
-  // In a step's sheet: boxed on the drawer's edge, scrolling with the sheet.
+  // In a step's sheet: boxed on the drawer's edge, taller than the transcript would allow.
   diffBodySheet: {
     marginLeft: 0,
     marginTop: 0,
-    marginBottom: 0
+    marginBottom: 0,
+    maxHeight: 420
   },
   // Over the card's top-right corner, on the card's own fill so it never sits on a line's colour.
   diffCopy: {

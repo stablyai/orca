@@ -17,6 +17,7 @@ import {
 } from '../../runtime/orchestration/addressing/session-lineage/structured-session-lineage'
 import {
   botChatLastActivityAt,
+  botKeepsFinishedChats,
   closeableBotChat,
   closeFinishedBotChat,
   closeIdleFinishedChat,
@@ -25,10 +26,11 @@ import {
   newestItemCloseAt,
   QUIET_BOT_CHAT_CLOSE_MS,
   sideChatOwesNothingSync,
-  taskChatInUse,
+  botChatInUseSince,
   type FinishedBotChatCloseReason
 } from './bot-finished-chat-close'
 import { isHeldInChatTab } from '../../runtime/agent-session/lifecycle/structured-agent-session-close'
+import { isBotBackgroundRun } from '../automations/bot-background-run-records'
 import { createDeletedBotOrphanSweeper } from './bot-finished-chat-eligibility'
 
 export const QUIET_BOT_CHAT_SWEEP_INTERVAL_MS = 24 * 60 * 60 * 1000
@@ -81,8 +83,8 @@ type FinishedBotChat = {
   sessionId: OrcaSessionId
   lastActivityAt: number
   why: FinishedBotChatCloseReason
-  /** When a task chat's newest item closed. */
-  closedAt?: number
+  /** Check for reopens and personal sends after this cutoff before spending the startup budget. */
+  inUseAfter?: number
 }
 
 /** Finds finished and quiet bot chats for the startup eligibility check, plus quiet tabless
@@ -98,6 +100,7 @@ async function finishedBotChatsByLastUse(
   const lineageRootOf = createCanonicalOrcaSessionResolver(conversationRecordReader(store))
   const chatOf = botHomeChatOf(store, bots)
   const quietBefore = hostNow(host) - QUIET_BOT_CHAT_CLOSE_MS
+  const keepingChats = new Set(bots.filter((bot) => botKeepsFinishedChats(runtime, bot)))
   const chatsByBot = new Map<
     Bot,
     { sessionId: OrcaSessionId; ids: OrcaSessionId[]; lastActivityAt: number }[]
@@ -121,6 +124,9 @@ async function finishedBotChatsByLastUse(
       ) {
         finished.push({ bot: null, sessionId, lastActivityAt, why: 'quiet' })
       }
+      continue
+    }
+    if (keepingChats.has(bot) && !isBotBackgroundRun(runtime.parts.bots.lookAround, record)) {
       continue
     }
     const chats = chatsByBot.get(bot) ?? []
@@ -161,9 +167,24 @@ async function finishedBotChatsByLastUse(
       }
       const closedAt = newestItemCloseAt(ids, held.lastClosedAt)
       if (closedAt !== null) {
-        finished.push({ bot, sessionId, lastActivityAt, why: 'task', closedAt })
+        const quiet = lastActivityAt <= quietBefore && closedAt <= quietBefore
+        finished.push({
+          bot,
+          sessionId,
+          lastActivityAt,
+          why: quiet ? 'quiet' : 'task',
+          inUseAfter: quiet ? quietBefore : closedAt
+        })
       } else if (lastActivityAt <= quietBefore) {
-        finished.push({ bot, sessionId, lastActivityAt, why: 'quiet' })
+        // A send can update the record before there is a completed turn.
+        const updatedAt = store.getConversation(sessionId)?.updatedAt ?? 0
+        finished.push({
+          bot,
+          sessionId,
+          lastActivityAt,
+          why: 'quiet',
+          inUseAfter: updatedAt > quietBefore ? quietBefore : undefined
+        })
       }
     }
   }
@@ -187,7 +208,7 @@ export async function closeFinishedBotChatsOnStart(
   const reader = conversationRecordReader(host.deps.store)
   let closed = 0
   let taken = 0
-  for (const [index, { bot, sessionId, why, closedAt }] of finished.entries()) {
+  for (const [index, { bot, sessionId, why, inUseAfter }] of finished.entries()) {
     if (taken >= START_PASS_LIMIT) {
       break
     }
@@ -201,8 +222,9 @@ export async function closeFinishedBotChatsOnStart(
       bot
         ? !chat ||
           !sideChatOwesNothingSync(runtime, bot.id, chat.fromIds, chat.matchIds) ||
-          // A task chat still in use stays open, so it takes no slot.
-          (closedAt !== undefined && (await taskChatInUse(host, reader, chat.sessionId, closedAt)))
+          // A chat still in use stays open, so it takes no slot.
+          (inUseAfter !== undefined &&
+            (await botChatInUseSince(host, reader, chat.sessionId, inUseAfter)))
         : isHeldInChatTab(host.deps.store, sessionId, runtime.parts.chats, teammateTabs) ||
           host.reads.subscriberCount(sessionId) > 0
     ) {

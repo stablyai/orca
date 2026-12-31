@@ -1,28 +1,28 @@
 import { useContext, useEffect, useMemo, useState } from 'react'
 import { Pressable, Text, View, type TextStyle } from 'react-native'
-import { truncateToolDetail } from '../../../../../../src/shared/native-chat/tools/native-chat-tool-summary'
+import { truncateToolDetail } from '#shared/native-chat/tools/native-chat-tool-summary'
 import {
   isNativeChatToolOutputClipped,
   nativeChatToolFullPayload,
   nativeChatToolOutputText,
   nativeChatToolOutputPartialSizes
-} from '../../../../../../src/shared/native-chat/tools/native-chat-tool-output'
+} from '#shared/native-chat/tools/native-chat-tool-output'
 import type {
   NativeChatMessage,
   NativeChatToolResultBlock
-} from '../../../../../../src/shared/native-chat/native-chat-types'
-import type { AgentJournalBoundedPayload } from '../../../../../../src/shared/agent-session/journal/agent-session-journal-types'
+} from '#shared/native-chat/native-chat-types'
+import type { AgentJournalBoundedPayload } from '#shared/agent-session/journal/agent-session-journal-types'
 import { INLINE_TEXT_SELECTION } from '../../../../platform/text-selection/inline-text-selection'
 import { chatMetaType, stylesSheet } from '../messages/mobile-native-chat-message-styles'
 import { toolStylesSheet } from '../tool-results/mobile-native-chat-tool-styles'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
+import { MobileNativeChatOwnedScrollView } from '../viewport/MobileNativeChatOwnedScrollView'
 import {
   MobileNativeChatItemSourceContext,
   readMobileNativeChatItem
 } from '../projection/mobile-native-chat-item-read'
 import { pressedStyle } from '../../../../theme/mobile-theme'
 import { useThemedStyles } from '../../../../theme/themed-styles'
-import { MobileNativeChatDisclosureContext } from '../viewport/mobile-native-chat-disclosure-store'
 import type { MobileNativeChatFullToolOutput } from '../tool-results/use-mobile-native-chat-full-tool-output'
 
 // Keep full-content state per row so live transcript revisions cannot overwrite the reader’s requested expansion.
@@ -43,14 +43,10 @@ function ShowFull({
   onPress: () => void
 }): React.JSX.Element {
   const styles = useThemedStyles(stylesSheet)
-  const disclosures = useContext(MobileNativeChatDisclosureContext)
   return (
     <Pressable
       style={({ pressed }) => [styles.showFull, pressed && pressedStyle]}
-      onPress={() => {
-        disclosures?.releaseFollow?.()
-        onPress()
-      }}
+      onPress={onPress}
       disabled={load === 'loading'}
       hitSlop={8}
       accessibilityRole="button"
@@ -63,6 +59,8 @@ function ShowFull({
 export function MobileNativeChatToolOutput({
   body,
   type,
+  rootIdentity,
+  positionKey,
   fullOutput
 }: {
   body: NativeChatToolResultBlock
@@ -153,14 +151,20 @@ export function MobileNativeChatToolOutput({
   }
   return (
     <View>
-      <View style={toolStyles.codeBox}>
+      <MobileNativeChatOwnedScrollView
+        rootIdentity={rootIdentity}
+        positionKey={positionKey}
+        style={[toolStyles.codeBox, toolStyles.codeScroll]}
+        nestedScrollEnabled
+        keyboardShouldPersistTaps="handled"
+      >
         <Text
           selectable={INLINE_TEXT_SELECTION}
           style={[toolStyles.codeText, type, isError && toolStyles.errorText]}
         >
           {full || expanded ? shownOutput : truncateToolDetail(shownOutput)}
         </Text>
-      </View>
+      </MobileNativeChatOwnedScrollView>
       {partial ? (
         <Text style={[styles.showFullText, type]}>
           {t('session.nativeChatFullContent.partialOutput', 'Showing {{shown}} of {{total}}.', {

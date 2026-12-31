@@ -41,15 +41,23 @@ function withLineBeforePath(
   return location.line === null ? link : { ...link, ...location }
 }
 
-// Read Git's prefix last so a path position such as src/foo.ts(9): still takes precedence.
-const GIT_CONFIG_LINE_PREFIX_REGEX = /(?<=fatal: bad config line (\d+) in file )/y
+// Read Git and pip prefixes last so a path position such as src/foo.ts(9): still takes precedence.
+const FALLBACK_LINE_PREFIX_REGEX =
+  /(?<=fatal: bad config line (\d+) in file |\(from line (\d+) of )/y
 
-function withGitConfigLine(link: ParsedTerminalFileLink, lineText: string): ParsedTerminalFileLink {
+function withFallbackPrefixLine(
+  link: ParsedTerminalFileLink,
+  lineText: string
+): ParsedTerminalFileLink {
   if (link.line !== null) {
     return link
   }
-  GIT_CONFIG_LINE_PREFIX_REGEX.lastIndex = link.startIndex
-  const location = parseLineColumn(GIT_CONFIG_LINE_PREFIX_REGEX.exec(lineText)?.[1], undefined)
+  FALLBACK_LINE_PREFIX_REGEX.lastIndex = link.startIndex
+  const match = FALLBACK_LINE_PREFIX_REGEX.exec(lineText)
+  if (!match || (match[2] && lineText[link.endIndex] !== ')')) {
+    return link
+  }
+  const location = parseLineColumn(match[1] ?? match[2], undefined)
   return location.line === null ? link : { ...link, ...location }
 }
 
@@ -373,12 +381,25 @@ function withTrailingColumnSuffix(
   return column === null ? link : { ...link, column }
 }
 
+// Why: `\` before a quote is an escaped quote (`\"src/a.py\", line 12`), not a folder's separator.
+const FOLDER_PATH_END_PATTERN = /^(?:\/|\\(?!["']))/
+
+function isWrittenAsFolder(
+  { pathText, endIndex }: ParsedTerminalFileLink,
+  lineText: string
+): boolean {
+  return FOLDER_PATH_END_PATTERN.test(pathText.slice(-1) + lineText.charAt(endIndex))
+}
+
 /** Reads the line and column a tool prints before or after a link path in `lineText`, when the path itself carried none. */
 export function createTerminalLineSuffixReader(
   lineText: string
 ): (link: ParsedTerminalFileLink) => ParsedTerminalFileLink {
   const lineEnd = readLineEndLocation(lineText)
   return (link) => {
+    if (isWrittenAsFolder(link, lineText)) {
+      return link
+    }
     let resolved = withoutRspecExampleId(link, lineText)
     resolved = withOdinLocationSuffix(resolved, lineText)
     resolved = withLineBeforePath(resolved, lineText)
@@ -414,6 +435,6 @@ export function createTerminalLineSuffixReader(
     resolved = withFortranLine(resolved, lineText)
     resolved = withRSourceReferenceLine(resolved, lineText)
     resolved = withTrailingColumnSuffix(resolved, lineText)
-    return withGitConfigLine(resolved, lineText)
+    return withFallbackPrefixLine(resolved, lineText)
   }
 }
