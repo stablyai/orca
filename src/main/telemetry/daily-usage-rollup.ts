@@ -55,6 +55,8 @@ let activeInstallId: string | null = null
 let restored = false
 let dirty = false
 let lastCheckpointAt = 0
+let lastPrunedToday: number | null = null
+let lastPrunedClaimedDay: number | null = null
 const buckets = new Map<number, DailyUsageBucket>()
 
 export function resetDailyUsageSession(): void {
@@ -62,6 +64,8 @@ export function resetDailyUsageSession(): void {
   restored = false
   dirty = false
   lastCheckpointAt = 0
+  lastPrunedToday = null
+  lastPrunedClaimedDay = null
   buckets.clear()
 }
 
@@ -126,12 +130,17 @@ const createEmptyBucket = (): DailyUsageBucket => ({
 })
 
 function pruneAndRotate(today: number, claimedDay: number): void {
+  if (lastPrunedToday === today && lastPrunedClaimedDay === claimedDay) {
+    return
+  }
   for (const [day] of buckets) {
     if (!isRetainedDay(day, today, claimedDay)) {
       buckets.delete(day)
       dirty = true
     }
   }
+  lastPrunedToday = today
+  lastPrunedClaimedDay = claimedDay
 }
 
 function ensureRestored(settings: GlobalSettings, installId: string, today: number): boolean {
@@ -142,6 +151,8 @@ function ensureRestored(settings: GlobalSettings, installId: string, today: numb
   const claimedDay = telemetry.usageDailyDay ?? -1
   if (!restored) {
     restored = true
+    lastPrunedToday = null
+    lastPrunedClaimedDay = null
     const saved = telemetry.usageDailyPending
     if (saved && typeof saved === 'object') {
       if (saved.installId !== installId || !Array.isArray(saved.days)) {
@@ -269,6 +280,8 @@ export function clearPendingDailyUsage(store?: UsageCheckpointStore | null): voi
   buckets.clear()
   dirty = false
   restored = true
+  lastPrunedToday = null
+  lastPrunedClaimedDay = null
   try {
     const telemetry = store && !store.isWritesFrozen?.() ? store.getSettings().telemetry : undefined
     if (store && telemetry?.usageDailyPending !== undefined) {
