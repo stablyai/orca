@@ -163,6 +163,7 @@ function collect(
       terminalSessionId: null,
       providerSessionId: chatProviderSessionId(dispatch.orcaSessionId, provider),
       startedAt: perResponse ? dispatch.turnStartedAt : dispatch.startedAt,
+      turnStartedAt: dispatch.turnStartedAt,
       completedAt: dispatch.completedAt,
       scanStartedAfter: settledScanFloor(dispatch.completedAt),
       chatSessionId: dispatch.orcaSessionId,

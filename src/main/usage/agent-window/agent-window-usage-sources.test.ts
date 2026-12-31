@@ -438,23 +438,37 @@ describe('Claude chat window usage with usage tracking off', () => {
         }
       }
     }
-    const result = await collectAgentWindowUsage(
-      'claude',
-      {
-        worktreeId: null,
-        terminalSessionId: null,
-        startedAt: start,
-        completedAt: start + 10_000,
-        chatSessionId: 'chat-2'
-      },
-      { claudeUsage: disabled, codexUsage: null }
-    )
-    expect(result).toMatchObject({
+    const collect = (turn: { turnStartedAt?: number | null; nextStartedAt?: number }) =>
+      collectAgentWindowUsage(
+        'claude',
+        {
+          worktreeId: null,
+          terminalSessionId: null,
+          startedAt: start,
+          completedAt: start + 10_000,
+          chatSessionId: 'chat-2',
+          ...turn
+        },
+        { claudeUsage: disabled, codexUsage: null }
+      )
+    const own = {
       status: 'known',
       inputTokens: 500,
       cacheReadTokens: 60_000,
       cacheWriteTokens: 2_000
+    }
+    expect(await collect({})).toMatchObject(own)
+    // A worker's task sent at the start waited behind a turn that answered at 500 ms.
+    recordChatResponseUsage('claude-session', start + 500, {
+      inputTokens: 7,
+      cacheReadInputTokens: 0,
+      cacheCreationInputTokens: 0,
+      outputTokens: 1
     })
+    expect(
+      await collect({ turnStartedAt: start + 800, nextStartedAt: start + 15_000 })
+    ).toMatchObject(own)
+    expect(await collect({ turnStartedAt: null })).toMatchObject({ status: 'unavailable' })
   })
 })
 

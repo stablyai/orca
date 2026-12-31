@@ -61,6 +61,9 @@ export type AgentWindowUsageInput = AutomationUsageInput & {
   nextStartedAt?: number | null
   /** When its turn ended, if seen: a chat's next turn may start before usage is collected. */
   turnEndedAt?: number
+  /** When the run's own turn began in its chat, for the per-response meters; null when unknown, and
+   *  absent for a run that never waits behind another turn. */
+  turnStartedAt?: number | null
 }
 
 /** The window's end: its turn's end when seen, else the tail after completion, cut where the

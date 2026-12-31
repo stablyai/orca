@@ -271,13 +271,15 @@ export async function collectAgentWindowUsage(
 }
 
 /** With usage tracking off, a chat run's tokens from the per-response meters Orca kept while it ran,
- *  as bot chat turns read them; null when the run was no chat or began before Orca started. */
+ *  as bot chat turns read them; null when the run was no chat, began before Orca
+ *  started, or has no known start. */
 function liveChatWindowUsage(
   provider: 'claude' | 'codex',
   input: AgentWindowUsageInput
 ): AutomationRunUsage | null {
   const ids = chatProviderSessionIds(input.chatSessionId, provider)
-  const { startedAt, completedAt } = input
+  const { completedAt } = input
+  const startedAt = input.turnStartedAt === undefined ? input.startedAt : input.turnStartedAt
   if (
     ids.length === 0 ||
     startedAt === null ||
