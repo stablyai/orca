@@ -262,7 +262,15 @@ const Button = React.forwardRef<
       asChild?: boolean
     }
 >(function Button(
-  { className, variant = 'default', size = 'default', asChild = false, onKeyDown, ...props },
+  {
+    className,
+    variant = 'default',
+    size = 'default',
+    asChild = false,
+    autoFocus,
+    onKeyDown,
+    ...props
+  },
   ref
 ) {
   const Comp = asChild ? Slot.Root : 'button'
@@ -274,7 +282,9 @@ const Button = React.forwardRef<
       data-variant={variant}
       data-size={size}
       className={cn(buttonVariants({ variant, size, className }))}
-      onKeyDown={variant === 'destructive' ? ignoreHeldKey(onKeyDown) : onKeyDown}
+      autoFocus={autoFocus}
+      // A button that takes focus by itself can appear under a key that is still held.
+      onKeyDown={variant === 'destructive' || autoFocus ? ignoreHeldKey(onKeyDown) : onKeyDown}
       {...props}
     />
   )
