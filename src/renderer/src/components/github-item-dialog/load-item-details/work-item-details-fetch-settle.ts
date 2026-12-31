@@ -143,16 +143,12 @@ export async function settleWorkItemDetailsFetch(
     emptyAnswer = err instanceof GitHubWorkItemTargetError && err.emptyAnswer
     result = null
   }
+  // Offline and gone answer alike, so a loaded item stays shown.
+  if (emptyAnswer && args.target && matchesGitHubWorkItemTarget(prev.details?.item, args.target)) {
+    targetError = false
+    error = undefined
+  }
   if (error || result === null) {
-    // Offline and gone answer alike, so a loaded item stays shown.
-    if (
-      emptyAnswer &&
-      args.target &&
-      matchesGitHubWorkItemTarget(prev.details?.item, args.target)
-    ) {
-      targetError = false
-      error = undefined
-    }
     // An ordinary unavailable response keeps existing detail without introducing an error.
     touchWorkItemDetailsCache(detailsCacheKey, {
       ...prev,
