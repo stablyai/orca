@@ -6,11 +6,12 @@ import type { AgentJournalCursor } from '../../agent-session/journal/agent-sessi
 import type { AgentChildWorkRecord } from './agent-status-child-work'
 import { isLiveChildWork } from './agent-status-child-work-liveness'
 
-/** `launch` is the tool call that started the work, when known. `start` is the journal position it was first seen at; absent when unknown, as for a restarted run or a start not saved yet. `command` is set for what may never end: all but subagents and workflows. */
+/** `launch` is the tool call that started the work, when known. `start` is the journal position it was first seen at; absent when unknown, as for a restarted run or a start not saved yet. */
 type BlockingWork = {
   launch: string
   start?: AgentJournalCursor
-  command?: { seenAt: number; awaitsMail: boolean }
+  seenAt: number
+  awaitsMail: boolean
 }
 export type LiveBackgroundWorkSummary = BackgroundTaskAnswers & {
   count: number
@@ -32,10 +33,15 @@ export function summarizeLiveBackgroundWork(
 ): LiveBackgroundWorkSummary {
   let count = 0
   const blockers: BlockingWork[] = []
-  const block = (r: AgentChildWorkRecord, command?: BlockingWork['command']): void => {
+  const block = (r: AgentChildWorkRecord, awaitsMail = false): void => {
     const start =
       r.startUnsaved || r.previousInvocations?.length ? undefined : firstSeen?.get(r.childWorkId)
-    blockers.push({ launch: r.invocation.invocationId, start, ...(command ? { command } : {}) })
+    blockers.push({
+      launch: r.invocation.invocationId,
+      start,
+      seenAt: r.firstObservedAt,
+      awaitsMail
+    })
   }
   for (const r of records ?? []) {
     if (
@@ -62,7 +68,7 @@ export function summarizeLiveBackgroundWork(
     const awaitsMail =
       r.kind !== 'agent' &&
       (runsOrcaOrchestrationWait(r.operation?.input) || runsOrcaOrchestrationWait(r.description))
-    block(r, r.kind === 'agent' ? undefined : { seenAt: r.firstObservedAt, awaitsMail })
+    block(r, awaitsMail)
     if (!awaitsMail) {
       count += 1
     }
@@ -85,19 +91,16 @@ export function hasBackgroundWorkSince(
   )
 }
 
-/** A command that runs longer than this is taken for a server, which brings no answer. */
-const COMMAND_ANSWER_MS = 30 * 60_000
+/** Work that runs longer than this is taken for a server or a hang, which brings no answer. */
+const BACKGROUND_ANSWER_MS = 30 * 60_000
 
 /** How much longer this work may wake its agent with something to answer: 0 for none, `Infinity`
- *  for subagents, workflows and ended work the agent has not reacted to yet. */
+ *  for ended work the agent has not reacted to yet, whose own expiry ends that. */
 export function backgroundAnswerWaitMs(work: LiveBackgroundWorkSummary, now: number): number {
-  const waits = work.blockers.map(({ command }) => {
-    if (!command) {
-      return Infinity
-    }
-    // A clock set back must not make a command look younger than new.
-    return command.awaitsMail ? 0 : COMMAND_ANSWER_MS - Math.max(0, now - command.seenAt)
-  })
+  // A clock set back must not make work look younger than new.
+  const waits = work.blockers.map(({ seenAt, awaitsMail }) =>
+    awaitsMail ? 0 : BACKGROUND_ANSWER_MS - Math.max(0, now - seenAt)
+  )
   return work.owedTo ? Infinity : Math.max(0, ...waits)
 }
 

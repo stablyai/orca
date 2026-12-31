@@ -576,8 +576,11 @@ it.each([
   }
 )
 
-/** A chat coordinator that took an ask and ended its turn with this command still running. */
-async function setupChatLeavingRunning(command: string) {
+/** A chat coordinator that took an ask and ended its turn with this work still running. */
+async function setupChatLeavingRunning(
+  description: string,
+  kind: 'command' | 'agent' | 'workflow' = 'command'
+) {
   const server = new AgentHookServer()
   const chat = await setupAskedChat({
     agent: 'claude',
@@ -594,10 +597,10 @@ async function setupChatLeavingRunning(command: string) {
   const handle = { idKind: 'task_id', id: 'task-1' } as const
   const child = {
     handle,
-    kind: 'command',
+    kind,
     residency: 'background',
     state: 'working',
-    description: command,
+    description,
     stoppable: true
   } as const
   const publish = (
@@ -621,14 +624,19 @@ it("holds an ask for a check its chat coordinator left running, until the coordi
   await vi.waitFor(() => expect(told()).toBe('unanswered'))
 })
 
-it.each(['is stopped', 'has run as long as a server'])(
-  'holds an ask for a check its chat coordinator left running, until the check %s',
-  async (until) => {
+it.each([
+  { kind: 'command', until: 'is stopped' },
+  { kind: 'command', until: 'has run for 30 minutes' },
+  { kind: 'agent', until: 'has run for 30 minutes' },
+  { kind: 'workflow', until: 'has run for 30 minutes' }
+] as const)(
+  'holds an ask for a background $kind its chat coordinator left running, until it $until',
+  async ({ kind, until }) => {
     vi.useFakeTimers({
       toFake: ['Date', 'setTimeout', 'clearTimeout'],
       shouldAdvanceTime: true
     })
-    const { told, publish, end } = await setupChatLeavingRunning('npm test')
+    const { told, publish, end } = await setupChatLeavingRunning('npm test', kind)
     expect(told()).toBeNull()
     if (until === 'is stopped') {
       publish(end)

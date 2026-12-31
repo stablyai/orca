@@ -39,20 +39,20 @@ export function installQuestionReconciler(
 ): { reconciler: QuestionReconciler; stop: () => void } {
   const terminalParty = (handle: string | null) => (handle ? `terminal:${handle}` : null)
   let readChat: ObservedChatStateReader | null = null
-  /** Decides again for each chat held only by a command, once that command counts as a server. */
-  const commandLimits = new Map<string, ReturnType<typeof setTimeout>>()
+  /** Decides again for each chat held only by background work, once that ran too long to answer. */
+  const workLimits = new Map<string, ReturnType<typeof setTimeout>>()
   /** Background work the chat's finished turn left running wakes it again, so it may still answer. */
   const awaitsOwnWork = (sessionId: string): boolean => {
     const work = getStructuredAgentSessionHost()?.reads.readBackgroundWork(sessionId)
     const waitMs = work ? backgroundAnswerWaitMs(work, Date.now()) : 0
-    clearTimeout(commandLimits.get(sessionId))
-    commandLimits.delete(sessionId)
+    clearTimeout(workLimits.get(sessionId))
+    workLimits.delete(sessionId)
     if (waitMs > 0 && waitMs !== Infinity) {
       const limit = setTimeout(() => {
-        commandLimits.delete(sessionId)
+        workLimits.delete(sessionId)
         reconciler.chatObserved(sessionId, false)
       }, waitMs)
-      commandLimits.set(sessionId, limit.unref())
+      workLimits.set(sessionId, limit.unref())
     }
     return waitMs > 0
   }
@@ -137,7 +137,7 @@ export function installQuestionReconciler(
       stopPtys()
       stopHost()
       stopChats()
-      commandLimits.forEach((timer) => clearTimeout(timer))
+      workLimits.forEach((timer) => clearTimeout(timer))
     }
   }
 }
