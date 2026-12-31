@@ -8,7 +8,7 @@ import { runHasEvent, type AutomationRunEvent } from '../../shared/automation-ev
 import type { Store } from '../persistence/loading-store/store'
 import type { AutomationRunWriter } from './run-history/run-writer'
 import type { AutomationRunTargetResult } from './ownership/run-target-resolution'
-import { earlierRunWaitsInChat, runWaitsAtLimit } from './dispatch/earlier-run-waits'
+import { earlierRunWaitsInChat, eventNeedsOwnRun } from './dispatch/earlier-run-waits'
 import { missedBeyondGrace, recordMissedRun } from './dispatch/dispatch-refusal'
 import {
   automationRunFailure,
@@ -278,7 +278,7 @@ async function admitEvent(
       )
     if (
       active &&
-      !(active.status === 'dispatched' && (await runWaitsAtLimit(active).catch(() => false)))
+      !(active.status === 'dispatched' && (await eventNeedsOwnRun(active).catch(() => false)))
     ) {
       folded = await ctx.runs.foldEvent(automationId, active.id, event)
     }

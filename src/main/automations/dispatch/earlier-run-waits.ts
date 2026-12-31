@@ -17,7 +17,7 @@ import { resolveChatAutomationRun } from '../observation/automation-chat-run-obs
 import type { AutomationRunTargetResult } from '../ownership/run-target-resolution'
 
 /** Whether this open run stopped at a usage limit that Orca will continue. */
-export async function runWaitsAtLimit(run: Pick<AutomationRun, 'chatSessionId'>): Promise<boolean> {
+async function runWaitsAtLimit(run: Pick<AutomationRun, 'chatSessionId'>): Promise<boolean> {
   const host = getStructuredAgentSessionHost()
   if (!host || !run.chatSessionId) {
     return false
@@ -27,6 +27,24 @@ export async function runWaitsAtLimit(run: Pick<AutomationRun, 'chatSessionId'>)
     cut !== null &&
     (await host.usageLimitContinue.disposition(run.chatSessionId, cut.turnItemId)) === 'pending'
   )
+}
+
+/** Whether a later event needs its own run: this one waits at a limit, or unsent in a closed chat. */
+export async function eventNeedsOwnRun(open: AutomationRun): Promise<boolean> {
+  if (await runWaitsAtLimit(open)) {
+    return true
+  }
+  const host = getStructuredAgentSessionHost()
+  const chat = open.chatSessionId
+  if (!host || !chat || isUsageLimitChatOpen(host.deps.store, chat)) {
+    return false
+  }
+  const { queuedMessages } = (await host.conversation(chat)).journal
+  const ids = (['run-message', 'reuse-send'] as const).map((sentAs) =>
+    automationRunOperationId(open, sentAs)
+  )
+  const cards = await Promise.all(ids.map((id) => queuedMessages.get(id)))
+  return cards.some((card) => card?.state === 'waiting')
 }
 
 /** Whether the last scheduled run still waits at a usage limit, or in its chat for a card or a

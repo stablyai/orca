@@ -1,0 +1,339 @@
+// An event still waiting in a bot's chat when that chat closes must run and answer once, and must never
+// swallow later events of its subject. Real reset, automation service, store and chat host.
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { afterEach, beforeEach, expect, it, onTestFinished, vi } from 'vitest'
+import { activeProviderContext } from '#shared/agent-session/conversation-context/agent-session-provider-context'
+import {
+  agentJournalItemKey,
+  agentJournalSubmissionKey
+} from '#shared/agent-session/journal/agent-session-journal-item-key'
+import { AGENT_JOURNAL_THREAD_SCOPE } from '#shared/agent-session/journal/agent-session-journal-types'
+import { runHasEvent } from '#shared/automation-event-triggers'
+import type { AutomationRun } from '#shared/automations/history/automation-run'
+import type { Bot } from '#shared/bot-types'
+import { withBotHome } from '#shared/bots/chats/bot-home-of'
+import { closeReplacedBotChat } from '../../bots/chats/bot-chat-replacement'
+import { botChatSessions } from '../../bots/chats/bot-chat-session'
+import type { BotTurnWatch } from '../../bots/runs/bot-run-turn-watch'
+import { watchBotTurnEnds } from '../../bots/runs/bot-run-turn-watch'
+import { setStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
+import {
+  HOST_TEST_NOW as NOW,
+  HOST_TEST_SESSION as OLD_HOME,
+  hostTestAttachParams,
+  hostTestOperationId
+} from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-host-test-data.test-fixture'
+import { eventually } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig-provider.test-fixture'
+import {
+  createQueuedMessageTestRig,
+  QUEUED_RIG_CALLER
+} from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig.test-fixture'
+import { manualPickChat } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-usage-limit-manual-pick-chat.test-fixture'
+import { appendRunningTurn } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-usage-limited-turn.test-fixture'
+import { closeTestStores, testState } from '../../persistence/persistence-test-harness'
+import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
+import {
+  agentIdentityDispatcher,
+  bot as savedBot,
+  storeWith
+} from '../automation-launch.test-fixture'
+import { AutomationService } from '../automation-service'
+import { watchAndDeliverBotRun } from '../bot-run-watch-delivery'
+import { automationRunOperationId } from '../launch/automation-run-operation'
+import { rebuildBotRunSend } from './runtime-bot-run-observer'
+
+vi.mock('electron', () => ({
+  app: { getPath: () => testState.dir },
+  safeStorage: {
+    isEncryptionAvailable: () => true,
+    encryptString: (plaintext: string) => Buffer.from(`encrypted:${plaintext}`, 'utf-8'),
+    decryptString: (ciphertext: Buffer) => ciphertext.toString('utf-8').slice('encrypted:'.length)
+  }
+}))
+
+beforeEach(() => {
+  testState.dir = mkdtempSync(join(tmpdir(), 'orca-home-reset-events-'))
+  vi.useFakeTimers({ now: NOW, toFake: ['Date'] })
+})
+
+afterEach(async () => {
+  setStructuredAgentSessionHost(null)
+  await closeTestStores()
+  vi.useRealTimers()
+  vi.restoreAllMocks()
+  rmSync(testState.dir, { recursive: true, force: true })
+})
+
+/** A bot's Home whose first message waits at a usage limit, or behind a running turn. */
+async function busyHome(waitsAt: 'limit' | 'turn') {
+  if (waitsAt === 'limit') {
+    return (await manualPickChat({ continueOn: false })).current
+  }
+  const rig = await createQueuedMessageTestRig({ restartable: true })
+  onTestFinished(() => rig.dispose())
+  await rig.store.setSessionTabVisibility(OLD_HOME, true)
+  const work = await rig.workingSend()
+  const userItemId = agentJournalSubmissionKey(work)
+  await appendRunningTurn(rig.journal(), { fence: 1, name: 'work', userItemId })
+  await rig.settleAccepted(work, 'work')
+  return rig
+}
+
+async function eventBot(waitsAt: 'limit' | 'turn') {
+  const rig = await busyHome(waitsAt)
+  setStructuredAgentSessionHost(rig.host)
+  let bot: Bot = { ...savedBot, agent: 'codex', chatSessionId: OLD_HOME }
+  const { store, automation } = await storeWith({
+    prompt: 'Review it',
+    on: [{ id: 'on-comment', source: 'github', event: 'comment' }],
+    bot: { botId: bot.id, runsIn: 'chat', resultsTo: 'none' }
+  })
+  let homeCanOpen = true
+  const show = (id: string) => rig.host.tabs.setSessionTabVisibility(id, true)
+  const closeChat = (id: string) =>
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: without a runtime the close only skips saved tab lists.
+    closeReplacedBotChat(undefined as unknown as OrcaRuntimeService, id)
+  const chats = botChatSessions({
+    bots: {
+      list: () => [bot],
+      setHome: async (_id, of, home) => (bot = { ...bot, ...withBotHome(bot, of, home) })
+    },
+    host: async () => rig.host,
+    createChat: async (_bot, sessionId) => {
+      if (!homeCanOpen) {
+        throw new Error('start failed')
+      }
+      const attached = await rig.host.attach(
+        QUEUED_RIG_CALLER,
+        hostTestAttachParams(null, {
+          envelope: {
+            sessionId,
+            clientOperationId: hostTestOperationId(),
+            expectedRuntimeFence: null,
+            payloadFingerprint: ''
+          },
+          ...(bot.agent === 'claude'
+            ? ({
+                provider: 'claude',
+                agent: 'claude',
+                providerHandle: { kind: 'claude', sessionId, leafUuid: null },
+                accountHome: { variable: 'CLAUDE_CONFIG_DIR', path: '/private-fixture/claude' }
+              } as const)
+            : { providerHandle: { kind: 'codex', threadId: `thread-${sessionId}` } })
+        })
+      )
+      expect(attached).toMatchObject({ ok: true })
+      await show(sessionId)
+    },
+    showTab: async (_bot, sessionId) => {
+      if (!homeCanOpen) {
+        throw new Error('start failed')
+      }
+      await show(sessionId)
+    },
+    closeChat,
+    moveRunChat: (...args) => service.moveRunChat(...args),
+    dropUnreadMail: async () => {}
+  })
+  const { dispatcher, results } = agentIdentityDispatcher(chats)
+  // A watch of a quit Orca reports nothing more.
+  let life = 0
+  results.watch = async (): Promise<BotTurnWatch> => {
+    const { host } = rig
+    const born = life
+    const watch = watchBotTurnEnds(host, { waitForBackgroundWork: true, followsLimit: host })
+    return {
+      dispose: () => watch.dispose(),
+      next: (send) =>
+        new Promise((resolve, reject) => {
+          void watch.next(send).then(
+            (end) => born === life && resolve(end),
+            (error: unknown) => born === life && reject(error)
+          )
+        })
+    }
+  }
+  const newService = () => {
+    const made = new AutomationService(store, {
+      botDispatcher: dispatcher,
+      terminalObserver: {
+        resolveRunTerminal: (run) => run.chatSessionId,
+        observeCompletion: async (sessionId, { signal, run }) => {
+          if (!run) {
+            throw new Error('no run to reattach')
+          }
+          const messageId = automationRunOperationId(run, 'run-message')
+          const send = await rebuildBotRunSend(rig.host, sessionId, messageId, signal)
+          return watchAndDeliverBotRun({
+            turns: await results.watch(),
+            send: send!,
+            results,
+            sessions: { release: async () => {} },
+            automation,
+            run,
+            bot,
+            runsIn: 'chat',
+            resultsTo: 'none',
+            ownsConversation: false,
+            signal
+          })
+        }
+      }
+    })
+    onTestFinished(() => made.stop())
+    return made
+  }
+  let service = newService()
+  let events = 0
+  const answered = new Set<string>()
+
+  /** Answers each event prompt the agent has been given, naming the chat it ran in. */
+  const answerPrompts = async () => {
+    for (const [{ body, clientMessageId, sessionId }] of rig.dispatch.mock.calls) {
+      if (body.origin !== 'automation-run' || answered.has(clientMessageId)) {
+        continue
+      }
+      answered.add(clientMessageId)
+      const { journal } = await rig.host.conversation(sessionId)
+      const record = rig.store.getRecord(sessionId)!
+      const fence = record.lease.runtimeFence
+      const name = `answer-${answered.size}`
+      const userItemId = agentJournalSubmissionKey(clientMessageId)
+      const thread = activeProviderContext(record).head!.handle.nativeId
+      await appendRunningTurn(journal, { fence, name, userItemId })
+      await rig.host.mutations.settleLateDispatch({
+        sessionId,
+        clientMessageId,
+        providerIdentity:
+          record.provider === 'claude'
+            ? { provider: 'claude', sessionId: thread, uuid: name }
+            : { provider: 'codex', threadId: thread, turnId: name, ordinal: 0 }
+      })
+      const text = `${body.automationRun?.runId} in ${sessionId === OLD_HOME ? 'old' : 'new'} Home`
+      const identity = { provider: 'orca', clientMessageId: name } as const
+      await journal.appendItem(
+        { provider: 'orca', clientMessageId: `${name}-text` },
+        { kind: 'message', role: 'assistant', blocks: [{ type: 'text', text }] },
+        { fence, turnScope: { kind: 'turn', turnItemId: agentJournalItemKey(identity) } }
+      )
+      await journal.appendItem(
+        identity,
+        {
+          kind: 'turn',
+          turnId: name,
+          providerTurnId: name,
+          state: 'completed',
+          outcome: 'success',
+          startedAt: NOW,
+          completedAt: NOW,
+          userItemId
+        },
+        { fence, turnScope: AGENT_JOURNAL_THREAD_SCOPE }
+      )
+      const { clientDelivery } = rig.host.collaboratorsForTests()
+      clientDelivery.publishJournal(sessionId, journal)
+      await clientDelivery.drainStatusWrites()
+    }
+  }
+  const statusOf = (id: string) =>
+    store.listAutomationRuns(automation.id).find((run) => run.id === id)?.status
+
+  return {
+    chats,
+    /** The next comment on the same pull request; returns the run that took it. */
+    comment: async (): Promise<AutomationRun> => {
+      events += 1
+      const key = `comment-${events}`
+      const taken = () =>
+        store.listAutomationRuns(automation.id).find((run) => runHasEvent(run, key))
+      const launched = service.runForEvent(automation.id, {
+        triggerId: 'on-comment',
+        source: 'github',
+        event: 'comment',
+        key,
+        subject: 'PR#42',
+        occurredAt: Date.now()
+      })
+      // A prompt sent at once launches only when its agent answers, which `finish` does.
+      launched.catch(() => {})
+      await eventually(() => expect(taken()).toBeDefined())
+      if (events === 1) {
+        await launched
+      }
+      return taken()!
+    },
+    changeAgent: () => (bot = { ...bot, agent: 'claude' }),
+    closeHome: () => closeChat(OLD_HOME),
+    failNextHome: () => (homeCanOpen = false),
+    restart: async () => {
+      life += 1
+      service.stop()
+      await rig.crashRestartHostFromDisk()
+      setStructuredAgentSessionHost(rig.host)
+      service = newService()
+      service.start()
+    },
+    finish: (run: AutomationRun) =>
+      eventually(async () => {
+        await answerPrompts()
+        expect(statusOf(run.id)).toBe('completed')
+      }),
+    /** Every result delivered so far, as its run and words. */
+    delivered: () =>
+      results.deliver.mock.calls.map(([{ run, ended }]) => [
+        run.id,
+        'outcome' in ended ? ended.message : ended.unavailable
+      ])
+  }
+}
+
+it.each([
+  { waitsAt: 'limit', by: 'a new chat' },
+  { waitsAt: 'turn', by: 'an agent change' }
+] as const)(
+  'an event waiting at a $waitsAt answers once from the new Home after $by',
+  async ({ waitsAt, by }) => {
+    const home = await eventBot(waitsAt)
+    const first = await home.comment()
+    if (by === 'an agent change') {
+      home.changeAgent()
+    }
+    await home.chats.reset(savedBot.id, 'owner')
+    await home.finish(first)
+    const second = await home.comment()
+    expect(second.id).not.toBe(first.id)
+    await home.finish(second)
+    expect(home.delivered()).toEqual([
+      [first.id, `${first.id} in new Home`],
+      [second.id, `${second.id} in new Home`]
+    ])
+  }
+)
+
+it.each([
+  { waitsAt: 'limit', closed: 'on its own' },
+  { waitsAt: 'turn', closed: 'by a reset that failed, then a restart' }
+] as const)(
+  'an event left at a $waitsAt in a chat closed $closed swallows no later event, and both answer once',
+  async ({ waitsAt, closed }) => {
+    const home = await eventBot(waitsAt)
+    const first = await home.comment()
+    if (closed === 'on its own') {
+      expect(await home.closeHome()).toMatchObject({ stopped: true })
+    } else {
+      home.failNextHome()
+      await expect(home.chats.reset(savedBot.id, 'owner')).rejects.toThrow('start failed')
+      await home.restart()
+    }
+    const second = await home.comment()
+    expect(second.id).not.toBe(first.id)
+    await home.finish(second)
+    await home.finish(first)
+    expect(home.delivered()).toEqual([
+      [second.id, `${second.id} in old Home`],
+      [first.id, `${first.id} in old Home`]
+    ])
+  }
+)
