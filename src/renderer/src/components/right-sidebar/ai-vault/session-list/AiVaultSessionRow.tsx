@@ -22,10 +22,7 @@ import {
 import type { AiVaultResumeStartup } from '../../../../../../shared/ai-vault/resume/ai-vault-resume-startup'
 import { useTranslate } from '@/i18n/use-translate'
 import { SessionInlineDetails } from './AiVaultSessionDetails'
-import {
-  aiVaultResumeUsesOldFolder,
-  aiVaultSessionInNewFolder
-} from '#shared/ai-vault/resume/ai-vault-moved-folder'
+import { aiVaultChatFolderRequest } from '#shared/ai-vault/resume/ai-vault-resume-preparation'
 import { sessionListPreview } from '#shared/ai-vault/session-display/ai-vault-session-list-preview'
 import { SessionActionMenuItems } from './AiVaultSessionActionMenuItems'
 import { SessionRowTrailingActions } from './SessionRowTrailingActions'
@@ -173,8 +170,8 @@ export function VaultSessionRow({
         sessionExecutionHostId: session.executionHostId,
         codexHome: session.codexHome,
         // Send null for missing cwd so consumers can distinguish absence from older payloads without repinning support.
-        sessionCwd: aiVaultSessionInNewFolder(session).cwd,
-        ...(aiVaultResumeUsesOldFolder(session) ? { sessionInOldFolder: true } : {}),
+        sessionCwd: session.cwd ?? null,
+        chatFolder: aiVaultChatFolderRequest(session)?.chatFolder,
         ...(resumeStartup.env ? { env: resumeStartup.env } : {}),
         ...(resumeStartup.envToDelete ? { envToDelete: resumeStartup.envToDelete } : {}),
         ...(resumeStartup.launchConfig ? { launchConfig: resumeStartup.launchConfig } : {}),

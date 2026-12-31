@@ -15,7 +15,7 @@ import {
   isAiVaultSessionResumableContent
 } from '#shared/ai-vault/contracts/ai-vault-types'
 import { buildAiVaultResumeStartupForWorktree } from '@/lib/agent-session/resume/history/ai-vault-resume-command'
-import { confirmOldFolderResume } from '@/lib/agent-session/resume/history/confirm-old-folder-resume'
+import { historySessionToStart } from '@/lib/agent-session/resume/history/confirm-old-folder-resume'
 import { launchAiVaultSessionAndReveal } from '@/lib/agent-session/resume/history/launch-ai-vault-session-and-reveal'
 import {
   prepareAiVaultSessionForTerminalResume,
@@ -146,10 +146,11 @@ export async function reopenThread(
     if (!resolveTarget()) {
       return
     }
-    if (!(await confirmOldFolderResume(session, confirm, { signal })) || superseded()) {
+    const allowed = await historySessionToStart(session, confirm, { signal })
+    if (!allowed || superseded()) {
       return
     }
-    const resume = await prepareAiVaultSessionForTerminalResume(session)
+    const resume = await prepareAiVaultSessionForTerminalResume(allowed)
     if (superseded()) {
       return
     }

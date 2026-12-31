@@ -1,5 +1,9 @@
 /** Marks chats whose folder "Move to your Windows drive…" moved out of its distro. */
 import type { AiVaultSessionMovedTo } from '#shared/ai-vault/contracts/ai-vault-session-moved-to'
+import type {
+  AiVaultChatFolderRequest,
+  AiVaultPrepareSessionResumeResult
+} from '#shared/ai-vault/resume/ai-vault-resume-preparation'
 import type { AiVaultSession } from '#shared/ai-vault/contracts/ai-vault-types'
 import { quoteStartupArg } from '#shared/agent-launch/startup/tui-agent-startup-shell'
 import { errorMessage } from '#shared/errors/error-message'
@@ -21,18 +25,16 @@ import { movedFoldersOf } from '../../wsl/filesystem/distro-worktree-move/distro
 
 export type ChatFolderMove = { movedAt: number; folders: MovedFolders }
 
-type ChatRow = Pick<AiVaultSession, 'cwd' | 'updatedAt'> &
+type ChatRow = Pick<AiVaultSession, 'cwd'> &
   Partial<
     Pick<
       AiVaultSession,
-      'agent' | 'sessionId' | 'createdAt' | 'latestCwd' | 'modifiedAt' | 'resumeCommand'
+      'agent' | 'createdAt' | 'updatedAt' | 'latestCwd' | 'movedTo' | 'resumeCommand'
     >
-  > & {
-    movedTo?: AiVaultSessionMovedTo | null
-  }
+  >
 
-/** The active profile's finished moves, oldest first. Reads only Orca's own journal, never a distro. */
-export async function readChatFolderMoves(): Promise<ChatFolderMove[]> {
+/** The active profile's finished moves, oldest first; null when unreadable. Reads only Orca's own journal, never a distro. */
+export async function readChatFolderMoves(): Promise<ChatFolderMove[] | null> {
   if (process.platform !== 'win32') {
     return []
   }
@@ -45,13 +47,16 @@ export async function readChatFolderMoves(): Promise<ChatFolderMove[]> {
       return []
     }
     const profile = await readActiveProfile(userDataPath)
+    if (!profile) {
+      throw new Error('active_profile_unreadable')
+    }
     return moves
-      .filter(({ profileId }) => profileId === profile?.id)
+      .filter(({ profileId }) => profileId === profile.id)
       .map((move) => ({ movedAt: Date.parse(move.createdAt), folders: chatFoldersOf(move) }))
       .toSorted((a, b) => a.movedAt - b.movedAt)
   } catch (error) {
     console.warn('[ai-vault] Could not read the moved workspaces:', errorMessage(error))
-    return []
+    return null
   }
 }
 
@@ -65,7 +70,7 @@ export function chatFoldersOf(move: DistroWorktreeMove): MovedFolders {
 /** `movedTo` for each chat of a moved folder; null where the user has to choose. */
 export async function withMovedChatFolders<T extends ChatRow>(
   rows: readonly T[],
-  moves: readonly ChatFolderMove[],
+  moves: readonly ChatFolderMove[] | null,
   filePathOf: (row: T) => string | undefined,
   isFolder?: (path: string) => Promise<boolean>
 ): Promise<T[]> {
@@ -75,10 +80,9 @@ export async function withMovedChatFolders<T extends ChatRow>(
     checks.set(path, check)
     return check
   }
-  const began = moves.length === 0 ? null : codexThreadStarts(rows, filePathOf)
   return Promise.all(
     rows.map(async (row) => {
-      const movedTo = newFolderOf(row, filePathOf(row), moves, began)
+      const movedTo = newFolderOf(row, filePathOf(row), moves)
       return movedTo === undefined
         ? row
         : { ...row, movedTo: movedTo && (await inReach(movedTo.cwd)) ? movedTo : null }
@@ -86,61 +90,40 @@ export async function withMovedChatFolders<T extends ChatRow>(
   )
 }
 
-/** The same for rows shown while a scan runs, before the new folders are looked at. */
-export function withUncheckedChatFolders(
-  sessions: AiVaultSession[],
-  moves: readonly ChatFolderMove[]
-): AiVaultSession[] {
-  if (moves.length === 0) {
-    return sessions
-  }
-  const began = codexThreadStarts(sessions, ({ filePath }) => filePath)
-  return sessions.map((session) =>
-    newFolderOf(session, session.filePath, moves, began) === undefined
-      ? session
-      : { ...session, movedTo: null }
+/** Answers a start from a history row, whose list may be from before the move. */
+export async function chatFolderNow(
+  request: AiVaultChatFolderRequest
+): Promise<AiVaultPrepareSessionResumeResult> {
+  const { agent, filePath, chatFolder } = request
+  const [{ movedTo }] = await withMovedChatFolders<ChatRow>(
+    [{ agent, ...chatFolder }],
+    await readChatFolderMoves(),
+    () => filePath
   )
-}
-
-/**
- * Codex pages one thread into several rows, and each says only when its page began. NaN where the
- * thread's first page isn't among the rows.
- */
-function codexThreadStarts<T extends ChatRow>(
-  rows: readonly T[],
-  filePathOf: (row: T) => string | undefined
-): Map<string, number> {
-  const starts = new Map<string, number>()
-  for (const row of rows) {
-    if (row.agent !== 'codex' || !row.sessionId) {
-      continue
-    }
-    const filePath = filePathOf(row)
-    const isLaterPage = filePath && parseCanonicalCodexRollout(filePath)?.isRoot === false
-    const began = isLaterPage ? Number.NaN : Date.parse(row.createdAt ?? '')
-    const known = starts.get(row.sessionId) ?? Number.NaN
-    starts.set(row.sessionId, Number.isNaN(known) || began < known ? began : known)
-  }
-  return starts
+  return { useRealCodexHome: false, chatFolder: movedTo === undefined ? {} : { movedTo } }
 }
 
 function newFolderOf(
   row: ChatRow,
   filePath: string | undefined,
-  moves: readonly ChatFolderMove[],
-  threadStarts: ReadonlyMap<string, number> | null
+  moves: readonly ChatFolderMove[] | null
 ): AiVaultSessionMovedTo | null | undefined {
-  if (moves.length === 0 || !row.cwd) {
+  if (moves?.length === 0 || !row.cwd) {
     return undefined
   }
   const share = parseWslUncPath(row.cwd)
   // A Linux path names no distro, but the chat's file does.
   const distro = share?.distro ?? (filePath ? parseWslUncPath(filePath)?.distro : undefined)
+  if (!moves) {
+    // It may have moved: ask rather than start in the old folder silently.
+    return distro ? null : undefined
+  }
   const cwd = share?.linuxPath ?? row.cwd
-  const began =
-    (row.agent === 'codex' && row.sessionId ? threadStarts?.get(row.sessionId) : undefined) ??
-    Date.parse(row.createdAt ?? '')
-  const lastActive = Date.parse(row.updatedAt ?? row.modifiedAt ?? '')
+  // Codex pages one thread into several files, and a later one says only when its page began.
+  const isLaterPage =
+    row.agent === 'codex' && filePath && parseCanonicalCodexRollout(filePath)?.isRoot === false
+  const began = isLaterPage ? Number.NaN : Date.parse(row.createdAt ?? '')
+  const lastActive = Date.parse(row.updatedAt ?? '')
   for (const { movedAt, folders } of moves) {
     // One begun after the move is no chat of the moved workspace; the path may be another's by now.
     if (!distro || distro.toLowerCase() !== folders.distro.toLowerCase() || began >= movedAt) {

@@ -1,6 +1,7 @@
 import type { AiVaultSession } from '#shared/ai-vault/contracts/ai-vault-types'
 import type { AiVaultSessionHandoffPrompts } from '#shared/ai-vault/contracts/ai-vault-session-handoff'
 import { AI_VAULT_SESSION_HANDOFF_TIMEOUT_MS } from '#shared/ai-vault/contracts/ai-vault-session-handoff'
+import { mobileSessionInCurrentFolder } from './ai-vault-resume-preparation'
 import { aiVaultHandOffFolder } from '#shared/ai-vault/resume/ai-vault-moved-folder'
 import type { AgentSessionContinuationContextMode } from '#shared/agent-session/conversation-context/agent-session-continuation'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
@@ -40,7 +41,7 @@ export async function prepareMobileHistoryHandoff(args: {
   session: AiVaultSession
   worktreeId: string
 }): Promise<MobileHistoryHandoff | null> {
-  const { session } = args
+  const session = await mobileSessionInCurrentFolder(args.client, args.session)
   const folder = aiVaultHandOffFolder(session)
   const reply = await aiVaultSessionHandoffPromptRead.request(
     args.client,

@@ -32,12 +32,6 @@ import {
   resolveAiVaultScopeRealPaths
 } from '../scope/session-scope-real-paths'
 import {
-  readChatFolderMoves,
-  withMovedChatFolders,
-  withUncheckedChatFolders,
-  type ChatFolderMove
-} from '../scope/moved-chat-folders'
-import {
   startLocalAiVaultScanProgress,
   type LocalAiVaultScanProgressHandle
 } from '../scan-lifecycle/ai-vault-local-scan-progress'
@@ -84,22 +78,6 @@ let forcedRefreshEpoch = 0
 export async function listAiVaultSessions(
   args?: AiVaultListArgs,
   options: { signal?: AbortSignal } = {}
-): Promise<AiVaultListResult> {
-  const moves = await readChatFolderMoves()
-  const result = await listScannedSessions(args, options, moves)
-  // Outside the cache: whether the new folder is there can change.
-  return moves.length === 0
-    ? result
-    : {
-        ...result,
-        sessions: await withMovedChatFolders(result.sessions, moves, ({ filePath }) => filePath)
-      }
-}
-
-async function listScannedSessions(
-  args: AiVaultListArgs | undefined,
-  options: { signal?: AbortSignal },
-  moves: readonly ChatFolderMove[]
 ): Promise<AiVaultListResult> {
   const key = aiVaultLocalScanScopeKey(args)
   const depth = requestedAiVaultSessionDepth(args)
@@ -156,7 +134,7 @@ async function listScannedSessions(
             { sessions, issues: [], scannedAt: '' },
             scope
           ).sessions
-          scanProgress.partialSessions?.(withUncheckedChatFolders(aliased, moves))
+          scanProgress.partialSessions?.(aliased)
         }
       }
       const scanned = await scanAiVaultSessionsInBackground(

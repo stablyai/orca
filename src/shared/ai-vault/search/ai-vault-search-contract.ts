@@ -96,7 +96,6 @@ export const AiVaultSearchHitSchema = lazyZodSchema(() =>
       cwd: z.string().nullable(),
       movedTo: AiVaultSessionMovedToSchema,
       branch: z.string().nullable(),
-      /** Only inside the host, which strips it before answering. */
       createdAt: z.string().nullable().optional(),
       updatedAt: z.string().nullable(),
       subagentSource: z.enum(['orca', 'codex']).optional(),

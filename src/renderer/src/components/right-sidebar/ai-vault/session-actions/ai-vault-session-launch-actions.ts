@@ -11,7 +11,10 @@ import {
   buildAiVaultResumeCopyCommandForWorktree,
   buildAiVaultResumeStartupForWorktree
 } from '@/lib/agent-session/resume/history/ai-vault-resume-command'
-import { confirmOldFolderResume } from '@/lib/agent-session/resume/history/confirm-old-folder-resume'
+import {
+  historySessionInCurrentFolder,
+  historySessionToStart
+} from '@/lib/agent-session/resume/history/confirm-old-folder-resume'
 import { launchAiVaultSessionAndReveal } from '@/lib/agent-session/resume/history/launch-ai-vault-session-and-reveal'
 import { useAppStore } from '@/store/index'
 import {
@@ -99,14 +102,21 @@ export function useAiVaultSessionLaunchActions({
         session,
         worktreeId ?? activeWorktreeId ?? activeWorktree?.id
       )
-      if (!(await confirmOldFolderResume(session, confirm, { canHandOff }))) {
+      let allowed: AiVaultSession | null
+      try {
+        allowed = await historySessionToStart(session, confirm, { canHandOff })
+      } catch (error) {
+        notifyAiVaultSessionPreparationFailure(error, session.agent)
+        return
+      }
+      if (!allowed) {
         return
       }
       const isCurrent = beginAsyncClipboardCopy()
       let command: string
       try {
         const preparedSession = await prepareAiVaultSessionForCopy(
-          session,
+          allowed,
           agentCmdOverrides?.[session.agent]
         )
         if (!isCurrent()) {
@@ -189,12 +199,12 @@ export function useAiVaultSessionLaunchActions({
         session,
         targetWorktreeId ?? activeWorktreeId ?? activeWorktree?.id
       )
-      const resume = (): void =>
+      const resume = (allowed: AiVaultSession): void =>
         launchInTerminal(
           session,
           targetWorktreeId,
           (worktreeId) =>
-            prepareAiVaultSessionForTerminalResume(session)
+            prepareAiVaultSessionForTerminalResume(allowed)
               .then(dropDeletedRemoteResumeCwd)
               .then((preparedSession): AiVaultTerminalLaunchStartup => ({
                 ...buildResumeStartup(preparedSession, worktreeId),
@@ -205,11 +215,13 @@ export function useAiVaultSessionLaunchActions({
               })),
           (message) => describeAiVaultResumeFailure(new Error(message), session.agent)
         )
-      void confirmOldFolderResume(session, confirm, { canHandOff }).then((confirmed) => {
-        if (confirmed) {
-          resume()
-        }
-      })
+      void historySessionToStart(session, confirm, { canHandOff })
+        .then((allowed) => allowed && resume(allowed))
+        .catch((error: unknown) =>
+          notifyAiVaultSessionPreparationFailure(error, session.agent, (message) =>
+            describeAiVaultResumeFailure(new Error(message), session.agent)
+          )
+        )
     },
     [activeWorktree?.id, activeWorktreeId, buildResumeStartup, confirm, launchInTerminal]
   )
@@ -227,10 +239,10 @@ export function useAiVaultSessionLaunchActions({
       if (!targetId) {
         return
       }
-      void confirmOldFolderResume(session, confirm)
-        .then((confirmed) =>
-          confirmed
-            ? launchAiVaultCliFork({ session, worktreeId: targetId.worktreeId, confirm })
+      void historySessionToStart(session, confirm)
+        .then((allowed) =>
+          allowed
+            ? launchAiVaultCliFork({ session: allowed, worktreeId: targetId.worktreeId, confirm })
             : undefined
         )
         .catch((error: unknown) =>
@@ -298,22 +310,30 @@ export function useAiVaultSessionLaunchActions({
       const target = { session, targetWorktreeId: targetId.worktreeId, targetWorkspacePath }
       const attempt = {}
       continuationAttempt.current = attempt
-      if (!isHostPreparedAiVaultHandoff(session)) {
-        setContinuation({ request: prepareAiVaultSessionContinuation(target) })
-        return
-      }
       setContinuation({ request: null })
-      void loadHostPreparedAiVaultContinuation(target).then((request) => {
-        if (continuationAttempt.current !== attempt) {
-          return
-        }
-        if (request) {
-          setContinuation({ request })
-          return
-        }
-        setContinuation(null)
-        notifyAiVaultSessionNoContinuationContext()
-      })
+      void historySessionInCurrentFolder(session)
+        .then((current) =>
+          isHostPreparedAiVaultHandoff(current)
+            ? loadHostPreparedAiVaultContinuation({ ...target, session: current })
+            : prepareAiVaultSessionContinuation({ ...target, session: current })
+        )
+        .then((request) => {
+          if (continuationAttempt.current !== attempt) {
+            return
+          }
+          if (request) {
+            setContinuation({ request })
+            return
+          }
+          setContinuation(null)
+          notifyAiVaultSessionNoContinuationContext()
+        })
+        .catch((error: unknown) => {
+          if (continuationAttempt.current === attempt) {
+            setContinuation(null)
+            notifyAiVaultSessionPreparationFailure(error, session.agent)
+          }
+        })
     },
     [activeWorktree?.id, activeWorktreeId, targetState]
   )

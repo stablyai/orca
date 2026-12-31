@@ -14,7 +14,10 @@ import {
   resumeAiVaultSessionInTerminal,
   type MobileAiVaultResumeMutationRegistry
 } from './ai-vault-resume-launch'
-import { prepareMobileAiVaultSessionResume } from './ai-vault-resume-preparation'
+import {
+  mobileSessionInCurrentFolder,
+  prepareMobileAiVaultSessionResume
+} from './ai-vault-resume-preparation'
 import { agentHistoryHostStatusRead } from './mobile-agent-history-operations'
 import { prepareMobileHistoryResumeTarget } from './mobile-history-resume-target-preparation'
 
@@ -32,7 +35,9 @@ export async function resumeHistorySessionInTerminal(args: {
   mutations: MobileAiVaultResumeMutationRegistry
   assertCurrentOwner: () => void
 }): Promise<ResumedHistorySession> {
-  const { client, session, worktreeId, mutations, assertCurrentOwner } = args
+  const { client, worktreeId, mutations, assertCurrentOwner } = args
+  const session = await mobileSessionInCurrentFolder(client, args.session)
+  assertCurrentOwner()
   if (aiVaultResumeUsesOldFolder(session)) {
     return {
       status: 'blocked',

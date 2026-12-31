@@ -16,15 +16,7 @@ export function redactForTransport(
   hit: AiVaultSearchHit,
   transport: SessionSearchTransport
 ): AiVaultSearchHit {
-  const {
-    resumeCommand,
-    source,
-    accountHome,
-    accountWslDistro,
-    movedTo,
-    createdAt: _,
-    ...fields
-  } = hit
+  const { resumeCommand, source, accountHome, accountWslDistro, movedTo, ...fields } = hit
   return {
     ...fields,
     ...(movedTo === undefined

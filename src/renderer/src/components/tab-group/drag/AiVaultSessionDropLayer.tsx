@@ -21,7 +21,11 @@ import {
 import { buildAiVaultPreparedDropStartup } from '@/lib/agent-session/resume/history/ai-vault-resume-command'
 import { getAiVaultAgentProviderSession } from '../../../../../shared/ai-vault/resume/ai-vault-resume-startup'
 import { ConfirmationDialogContext } from '@/lib/confirmation/confirmation-dialog-context'
-import { confirmOldFolderResume } from '@/lib/agent-session/resume/history/confirm-old-folder-resume'
+import {
+  historySessionToStart,
+  type HistorySession
+} from '@/lib/agent-session/resume/history/confirm-old-folder-resume'
+import { aiVaultResumeUsesOldFolder } from '#shared/ai-vault/resume/ai-vault-moved-folder'
 import { launchAiVaultSessionInNewTab } from '@/lib/agent-session/resume/history/launch-ai-vault-session'
 import { prepareAiVaultTerminalResumeRequest } from '@/lib/agent-session/resume/history/ai-vault-session-resume-preparation'
 import { describeAiVaultResumeFailure } from '@/lib/agent-session/resume/history/ai-vault-resume-refusal'
@@ -246,28 +250,35 @@ export default function AiVaultSessionDropLayer({
         executionHostId: payload.sessionExecutionHostId,
         codexHome: payload.codexHome ?? null
       }
-      const allowed = payload.sessionInOldFolder
-        ? confirmOldFolderResume(
-            { agent: payload.agent, cwd: payload.sessionCwd ?? null, movedTo: null },
-            confirm
-          )
-        : Promise.resolve(true)
-      void allowed
-        .then((confirmed) => (confirmed ? prepareAiVaultTerminalResumeRequest(request) : null))
-        .then((result) => {
-          if (!result) {
+      const row: HistorySession = {
+        ...request,
+        cwd: payload.sessionCwd ?? null,
+        ...payload.chatFolder
+      }
+      void historySessionToStart(row, confirm)
+        .then(
+          async (session) =>
+            session && { session, result: await prepareAiVaultTerminalResumeRequest(request) }
+        )
+        .then((allowed) => {
+          if (!allowed) {
             return
           }
-          const startup = result.useRealCodexHome
-            ? payload.realHomeStartup
-            : result.substituteCodexHome || result.installedAgentCommand
-              ? buildAiVaultPreparedDropStartup({
-                  state: useAppStore.getState(),
-                  payload,
-                  prepared: result,
-                  worktreeId
-                })
-              : payload
+          const { session, result } = allowed
+          const movedTo = aiVaultResumeUsesOldFolder(session) ? undefined : session.movedTo
+          const cwd = movedTo?.cwd ?? payload.sessionCwd
+          const startup =
+            result.useRealCodexHome && !movedTo
+              ? payload.realHomeStartup
+              : movedTo || result.substituteCodexHome || result.installedAgentCommand
+                ? buildAiVaultPreparedDropStartup({
+                    state: useAppStore.getState(),
+                    payload,
+                    prepared: result,
+                    movedTo,
+                    worktreeId
+                  })
+                : payload
           if (!startup) {
             // Refuse old payloads that cannot repin the startup command; silently using another account’s home is unsafe.
             throw new Error(
@@ -291,7 +302,7 @@ export default function AiVaultSessionDropLayer({
             agent: payload.agent,
             worktreeId,
             command: startup.command,
-            ...(payload.sessionCwd ? { cwd: payload.sessionCwd } : {}),
+            ...(cwd ? { cwd } : {}),
             ...(startup.env ? { env: startup.env } : {}),
             ...(startup.envToDelete ? { envToDelete: startup.envToDelete } : {}),
             ...(startup.launchConfig ? { launchConfig: startup.launchConfig } : {}),

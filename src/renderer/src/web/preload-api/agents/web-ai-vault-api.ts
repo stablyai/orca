@@ -6,7 +6,8 @@ import type { PreloadApi } from '../../../../../preload/api-types'
 import {
   AI_VAULT_COPY_COMMAND_TIMEOUT_MS,
   runtimeAiVaultResumeParams,
-  type AiVaultPrepareSessionResumeRequest
+  type AiVaultPrepareSessionResumeRequest,
+  type AiVaultPrepareSessionResumeResult
 } from '../../../../../shared/ai-vault/resume/ai-vault-resume-preparation'
 import type { AiVaultDeleteSessionArgs } from '../../../../../shared/ai-vault/contracts/ai-vault-session-deletion'
 import {
@@ -36,6 +37,7 @@ import {
   readRuntimeAiVaultDeleteSessionResponse,
   runtimeAiVaultDeleteSessionParams
 } from '../../../../../shared/ai-vault/contracts/ai-vault-runtime-session-delete'
+import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
 import { requireActiveEnvironment } from '../../runtime/client/web-runtime-session'
 import { noopUnsubscribe } from '../web-storage'
 import { translate } from '@/i18n/i18n'
@@ -117,13 +119,23 @@ export function createWebAiVaultApi(): NonNullable<Partial<PreloadApi>['aiVault'
         const id = requireActiveEnvironment().id
         beforeSend = () => assertEnvironmentPairing(id, args.hostPairingRevision)
       }
-      return callRuntimeResult(
+      return callRuntimeResult<AiVaultPrepareSessionResumeResult>(
         'aiVault.prepareSessionResume',
         runtimeAiVaultResumeParams(args),
         copying ? AI_VAULT_COPY_COMMAND_TIMEOUT_MS : undefined,
         undefined,
         beforeSend
-      )
+      ).catch((error: unknown) => {
+        // An older server doesn't know the question; the row stands as it is.
+        if (
+          'chatFolder' in args &&
+          error instanceof RuntimeRpcCallError &&
+          error.code === 'invalid_argument'
+        ) {
+          return { useRealCodexHome: false }
+        }
+        throw error
+      })
     },
     // A browser reaches only its own paired runtime; an older one leaves the preview hand-off.
     prepareSessionHandoff: async (args: AiVaultSessionHandoffArgs) => {
