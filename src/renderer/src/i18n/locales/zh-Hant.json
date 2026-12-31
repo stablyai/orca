@@ -16502,7 +16502,6 @@
           "restartAsWslHost": {
             "button": "以 WSL 主機身分重新啟動",
             "title": "要以 WSL 主機身分重新啟動嗎？",
-            "description": "結束 {{host}} 上的所有終端機和代理程式（包括 SSH 主機開啟的），然後以 WSL 主機身分重新啟動 Orca 的伺服器。",
             "cancel": "取消",
             "action": "結束終端機並重新啟動"
           },
@@ -33369,7 +33368,8 @@
       "waitingForUntil": "正在等待 {{label}} · 直到 {{time}}",
       "connecting": "正在連線…",
       "share": "分享…",
-      "permissionNeeded": "需要權限"
+      "permissionNeeded": "需要權限",
+      "deleteDescriptionNoPath": "它的資料夾會保留在 {{host}} 上，包含靈魂和記憶。"
     },
     "items": {
       "view": {
@@ -35655,12 +35655,31 @@
       "deleteCount_other": "刪除 {{count}} 個 bot…",
       "deleteTitle_one": "確定要刪除 {{count}} 個 bot 嗎？",
       "deleteTitle_other": "確定要刪除 {{count}} 個 bot 嗎？",
-      "deleteDescription": "它們的資料夾連同靈魂和記憶會保留在磁碟上：{{names}}。",
       "deleteConfirm_one": "刪除 {{count}} 個 bot",
       "deleteConfirm_other": "刪除 {{count}} 個 bot",
       "andMore": "{{names}} 和另外 {{count}} 個",
       "muteCount": "將 {{count}} 個 bot 的通知設為靜音",
-      "unmuteCount": "恢復 {{count}} 個 bot 的通知"
+      "unmuteCount": "恢復 {{count}} 個 bot 的通知",
+      "trash": "它們的檔案會移至垃圾桶。",
+      "recycleBin": "它們的檔案會移至資源回收筒。",
+      "noTrash": "它們的檔案會留在那台電腦上。",
+      "deleted": "已刪除：{{names}}。",
+      "notDeleted": "未刪除：{{names}}。",
+      "unclear_other": "無法確認 {{names}} 已被刪除。",
+      "unclear_one": "無法確認 {{names}} 已被刪除。",
+      "chats_one": "這會永久刪除這個機器人及其所有聊天。",
+      "chats_other": "這會永久刪除這 {{count}} 個機器人及其所有聊天。",
+      "chatsShared_one": "這會永久刪除這個機器人以及所有人與它的聊天。",
+      "chatsShared_other": "這會永久刪除這 {{count}} 個機器人以及所有人與它們的聊天。",
+      "botsOnly_one": "這會永久刪除這個機器人。",
+      "botsOnly_other": "這會永久刪除這 {{count}} 個機器人。",
+      "bothBins": "它們的檔案會移至垃圾桶或資源回收筒。",
+      "filesStay": "它們的檔案會留在原處。",
+      "someFilesStay": "它們的部分檔案會留在原處。",
+      "olderStay": "它們的聊天和檔案會保留。",
+      "olderExcept": "它們的聊天也會刪除，但 Orca 版本較舊的電腦除外。",
+      "changed": "情況有變，因此這些機器人尚未刪除。",
+      "olderExceptShared": "所有人與它們的聊天也會刪除，但 Orca 版本較舊的電腦除外。"
     },
     "discord": {
       "errors": {
@@ -36400,6 +36419,19 @@
       "askAdmin": "只有管理員可以執行此操作。請聯絡 {{names}}。",
       "adminOnly": "只有管理員可以執行此操作。",
       "teamPaused": "此代理程式所在的電腦目前無法核對你的團隊。恢復後，你就可以繼續使用它。"
+    },
+    "delete": {
+      "chats": "這會永久刪除 {{name}} 及其所有聊天。",
+      "chatsShared": "這會永久刪除 {{name}} 以及所有人與它的聊天。",
+      "trash": "它的檔案會移至垃圾桶。",
+      "recycleBin": "它的檔案會移至資源回收筒。",
+      "noTrash": "它的檔案會留在那台電腦上。",
+      "inUse": "它的資料夾會保留，因為裡面有專案或工作區。",
+      "notItsOwn": "它的資料夾會保留，因為它可能還有其他用途。",
+      "changed": "情況有變，因此 {{name}} 尚未刪除。",
+      "agentCopies_one": "{{agents}} 會保留自己的聊天副本。",
+      "agentCopies_other": "{{agents}} 會保留自己的聊天副本。",
+      "copiesLeft": "部分聊天可能仍在 {{agents}} 中。"
     }
   },
   "plugins": {
