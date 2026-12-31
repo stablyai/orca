@@ -296,6 +296,46 @@ function shouldPromoteBackgroundRun(input: {
     : isBotBackgroundRunNeedingTab(context.runtime, host, record, person)
 }
 
+async function recordUnconfirmedTabPromotion(input: {
+  context: RpcContext
+  host: StructuredAgentSessionHost
+  sessionId: string
+  opKey: string
+  person: ReturnType<typeof callerTabPerson>
+  message: string
+  scope: string
+  error: unknown
+}): Promise<TabPromotionOutcome> {
+  const { context, host, sessionId, opKey, person, message, scope, error } = input
+  writePromotionOpState(context.runtime, opKey, 'pending')
+  if (person === 'owner') {
+    await persistTabPromotionPending(host, sessionId, true)
+  }
+  host.deps.logger.warn(message, { scope, sessionId, error })
+  return {
+    ok: false,
+    refusal: refuse(
+      'agent_session_operation_unknown',
+      { reason: 'tabUnconfirmed' },
+      'The chat may have been created, but its tab could not be confirmed.'
+    )
+  }
+}
+
+async function settlePromotedTabPresent(
+  context: RpcContext,
+  host: StructuredAgentSessionHost,
+  record: AgentSessionConversationView,
+  opKey: string,
+  person: ReturnType<typeof callerTabPerson>
+): Promise<TabPromotionOutcome> {
+  markSessionPromoted(context.runtime, record.sessionId, opKey)
+  if (person === 'owner' && record.tabPromotionPending === true) {
+    await persistTabPromotionPending(host, record.sessionId, false)
+  }
+  return { ok: true }
+}
+
 /** Promote a tabless background run (Look around / Tidy-up) into a normal tab once a person engages in it. */
 export async function promoteTablessBackgroundRunTab(input: {
   context: RpcContext
@@ -325,38 +365,47 @@ export async function promoteTablessBackgroundRunTab(input: {
   ) {
     return { ok: true }
   }
-  await context.runtime.parts.chats.prepareStructuredAgentSessionStartupRestoration?.()
+  const person = callerTabPerson(context.callerScope)
+  try {
+    await context.runtime.parts.chats.prepareStructuredAgentSessionStartupRestoration?.()
+  } catch (error) {
+    const current = host.deps.store.getConversation(sessionId)
+    if (!current) {
+      return { ok: true }
+    }
+    if (!needsTabForCaller(context.runtime, host, current, person)) {
+      return settlePromotedTabPresent(context, host, current, opKey, person)
+    }
+    return recordUnconfirmedTabPromotion({
+      context,
+      host,
+      sessionId,
+      opKey,
+      person,
+      message: 'restoring startup tabs before background run promotion failed',
+      scope: 'background-run-tab-restore',
+      error
+    })
+  }
   const record = host.deps.store.getConversation(sessionId)
   if (!record) {
     return { ok: true }
   }
-  const person = callerTabPerson(context.callerScope)
   if (!needsTabForCaller(context.runtime, host, record, person)) {
-    markSessionPromoted(context.runtime, sessionId, opKey)
-    if (person === 'owner' && record.tabPromotionPending === true) {
-      await persistTabPromotionPending(host, sessionId, false)
-    }
-    return { ok: true }
+    return settlePromotedTabPresent(context, host, record, opKey, person)
   }
   const result = await publishPromotedTabWithRetry(context, host, sessionId)
   if (!result.published) {
-    writePromotionOpState(context.runtime, opKey, 'pending')
-    if (person === 'owner') {
-      await persistTabPromotionPending(host, sessionId, true)
-    }
-    host.deps.logger.warn('promoting background run chat tab failed', {
-      scope: 'background-run-tab-promote',
+    return recordUnconfirmedTabPromotion({
+      context,
+      host,
       sessionId,
+      opKey,
+      person,
+      message: 'promoting background run chat tab failed',
+      scope: 'background-run-tab-promote',
       error: result.error
     })
-    return {
-      ok: false,
-      refusal: refuse(
-        'agent_session_operation_unknown',
-        { reason: 'tabUnconfirmed' },
-        'The chat may have been created, but its tab could not be confirmed.'
-      )
-    }
   }
   markSessionPromoted(context.runtime, sessionId, opKey)
   if (

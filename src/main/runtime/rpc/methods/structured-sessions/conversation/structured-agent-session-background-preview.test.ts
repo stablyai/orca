@@ -1358,4 +1358,192 @@ describe('agentSession.reveal and send for tabless Look around runs (#96700)', (
     expect(persisted.host.tabs.isSessionTabVisible(LOOK)).toBe(true)
     expect(savedIds(persisted)).toEqual([HOME, LOOK])
   })
+
+  it('records pending promotion state and recovers across restart when startup restoration rejects after legacy /clear', async () => {
+    const profile = await authorityProfile([HOME], {
+      visible: [HOME],
+      records: [HOME, LOOK],
+      recordFields: {
+        [LOOK]: {
+          conversationName: 'Look around',
+          lastTurn: {
+            state: 'settled',
+            prompt: `${LOOK_AROUND_PROMPT_OPENING} check inbox`,
+            at: 1_000
+          }
+        }
+      }
+    })
+    const rig = await openAuthorityRuntime(profile)
+    await rig.runtime.parts.chats.restoreStructuredAgentSessionTabs()
+    await rig.host.tabs.setSessionTabVisibility(LOOK, false, undefined, { background: true })
+
+    const clearOp = '1800000000000-00000000000000000000000000000070'
+    vi.spyOn(rig.host, 'conversationCommand').mockImplementationOnce(async () => {
+      await rig.store.setConversationName(LOOK, null)
+      return {
+        ok: true,
+        replayed: false,
+        fence: 1,
+        cursor: { epoch: 'epoch-1', sequence: 2 },
+        value: { command: 'clear', state: 'completed' }
+      }
+    })
+    vi.spyOn(
+      rig.runtime.parts.chats,
+      'prepareStructuredAgentSessionStartupRestoration'
+    ).mockRejectedValueOnce(new Error('startup restoration failed'))
+
+    const failedClear = await dispatch(
+      rig,
+      'agentSession.conversationCommand',
+      {
+        envelope: {
+          sessionId: LOOK,
+          clientOperationId: clearOp,
+          expectedRuntimeFence: 1,
+          payloadFingerprint: 'c'.repeat(64)
+        },
+        command: 'clear'
+      },
+      MOBILE_CLIENT
+    )
+    expect(failedClear).toMatchObject({
+      ok: true,
+      result: {
+        ok: false,
+        refusal: {
+          code: 'agent_session_operation_unknown',
+          details: { reason: 'tabUnconfirmed' }
+        }
+      }
+    })
+    expect(rig.store.getConversation(LOOK)?.tabPromotionPending).toBe(true)
+    expect(rig.host.tabs.isSessionTabVisible(LOOK)).toBe(false)
+
+    // Physical host restart -> replaying /clear recovers eligibility and publishes the desktop tab.
+    const restarted = await physicalReload(rig)
+    expect(restarted.store.getConversation(LOOK)?.tabPromotionPending).toBe(true)
+    vi.spyOn(restarted.host, 'conversationCommand').mockResolvedValueOnce({
+      ok: true,
+      replayed: true,
+      fence: 1,
+      cursor: { epoch: 'epoch-1', sequence: 2 },
+      value: { command: 'clear', state: 'completed' }
+    })
+
+    const replayedClear = await dispatch(
+      restarted,
+      'agentSession.conversationCommand',
+      {
+        envelope: {
+          sessionId: LOOK,
+          clientOperationId: clearOp,
+          expectedRuntimeFence: 1,
+          payloadFingerprint: 'c'.repeat(64)
+        },
+        command: 'clear'
+      },
+      MOBILE_CLIENT
+    )
+    expect(replayedClear).toMatchObject({ ok: true, result: { ok: true, replayed: true } })
+    expect(restarted.host.tabs.isSessionTabVisible(LOOK)).toBe(true)
+    expect(restarted.store.getConversation(LOOK)?.tabPromotionPending).toBeUndefined()
+    expect(await desktopTabSessionIds(restarted)).toEqual([HOME, LOOK])
+
+    const persisted = await physicalReload(restarted)
+    expect(persisted.host.tabs.isSessionTabVisible(LOOK)).toBe(true)
+    expect(savedIds(persisted)).toEqual([HOME, LOOK])
+  })
+
+  it('returns ok without writing pending state when startup restoration rejects after the tab is already present', async () => {
+    const rig = await setupBotWithRunningLookAround()
+    const opId = '1800000000000-00000000000000000000000000000071'
+    const makeAccepted = (replayed: boolean): Awaited<ReturnType<typeof rig.host.send>> => ({
+      ok: true,
+      replayed,
+      fence: 1,
+      cursor: { epoch: 'epoch-1', sequence: 1 },
+      value: {
+        clientMessageId: opId,
+        submission: {
+          clientMessageId: opId,
+          fence: 1,
+          payloadFingerprint: 'd'.repeat(64),
+          dispatchState: 'accepted',
+          providerItemId: 'provider-restoration-already-open',
+          reason: null,
+          submittedAt: 1,
+          resolvedAt: 2
+        }
+      }
+    })
+    const sendSpy = vi.spyOn(rig.host, 'send').mockResolvedValueOnce(makeAccepted(false))
+    vi.spyOn(
+      rig.runtime.parts.chats,
+      'prepareStructuredAgentSessionStartupRestoration'
+    ).mockImplementationOnce(async () => {
+      // Desktop already materialized the tab before startup restoration rejected.
+      await rig.runtime.parts.chats.publishStructuredAgentSessionTab({
+        person: 'owner',
+        workspaceId: rig.workspace,
+        sessionId: LOOK,
+        agent: 'claude',
+        activate: false
+      })
+      throw new Error('late startup restoration error')
+    })
+
+    const reply = await dispatch(
+      rig,
+      'agentSession.send',
+      {
+        envelope: {
+          sessionId: LOOK,
+          clientOperationId: opId,
+          expectedRuntimeFence: 1,
+          payloadFingerprint: 'd'.repeat(64)
+        },
+        body: { kind: 'message', role: 'user', blocks: [{ type: 'text', text: 'continue' }] }
+      },
+      MOBILE_CLIENT
+    )
+    expect(reply).toMatchObject({ ok: true, result: { ok: true } })
+    expect(rig.host.tabs.isSessionTabVisible(LOOK)).toBe(true)
+    expect(rig.store.getConversation(LOOK)?.tabPromotionPending).toBeUndefined()
+
+    // Explicit close followed by replay must not reopen the tab because no pending state was stored.
+    const listedBeforeClose = await rig.runtime.parts.tabs.listMobileSessionTabs(
+      `id:${rig.workspace}`
+    )
+    const promotedRow = listedBeforeClose.tabs.find(
+      (tab) => tab.type === 'agent-session' && tab.sessionId === LOOK
+    )
+    await rig.runtime.parts.tabClose.closeMobileSessionTab(`id:${rig.workspace}`, promotedRow!.id, {
+      person: 'owner',
+      reason: 'user'
+    })
+    await chatTabCommandsSettled()
+
+    const publishSpy = vi.spyOn(rig.runtime.parts.chats, 'publishStructuredAgentSessionTab')
+    sendSpy.mockResolvedValueOnce(makeAccepted(true))
+    const replayed = await dispatch(
+      rig,
+      'agentSession.send',
+      {
+        envelope: {
+          sessionId: LOOK,
+          clientOperationId: opId,
+          expectedRuntimeFence: 1,
+          payloadFingerprint: 'd'.repeat(64)
+        },
+        body: { kind: 'message', role: 'user', blocks: [{ type: 'text', text: 'continue' }] }
+      },
+      MOBILE_CLIENT
+    )
+    expect(replayed).toMatchObject({ ok: true, result: { ok: true, replayed: true } })
+    expect(publishSpy).not.toHaveBeenCalled()
+    expect(rig.host.tabs.isSessionTabVisible(LOOK)).toBe(false)
+    expect(await desktopTabSessionIds(rig)).toEqual([HOME])
+  })
 })
