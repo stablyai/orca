@@ -2,8 +2,8 @@ import React from 'react'
 import { FolderInput } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
 import { DropdownMenuItem } from '@/components/ui/dropdown-menu'
-import type { Repo } from '../../../../shared/repository/repo-types'
-import type { WslMoveRowRef } from '../../../../shared/wsl-move/wsl-move-driver-types'
+import type { Repo } from '#shared/repository/repo-types'
+import type { WslMoveRowRef } from '#shared/wsl-move/wsl-move-driver-types'
 import {
   OfflineWslFolderWorkspace,
   OfflineWslRepo,
@@ -54,8 +54,9 @@ function OfflineStepItem({
   useWslBridgeDistroRegistryWatch()
   const { step } = useWslBridgeOfflineStep(project)
   const action = useWslBridgeOfflineActions(step, project).at(0)
-  return action ? (
-    <DropdownMenuItem onSelect={() => void action.run()}>
+  // The menus around this item already move the project out of its window.
+  return action && action.id !== 'mainWindow' ? (
+    <DropdownMenuItem disabled={action.disabled} onSelect={() => void action.run()}>
       <FolderInput className="size-3.5" />
       {action.label}
     </DropdownMenuItem>

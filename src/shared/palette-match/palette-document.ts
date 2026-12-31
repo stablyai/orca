@@ -11,7 +11,7 @@ import type { PaletteMatchQuality, PaletteResultQualityClass } from './match-qua
  * A renderable proof unit. Every accepted token must land on a visible identity
  * field or on one of these, so a row can always explain itself.
  */
-export type PaletteEvidenceUnit = {
+type PaletteEvidenceUnit = {
   id: string
   kind: string
   /** Text the row renders for this unit; field ranges are offset into it. */
@@ -25,7 +25,7 @@ export type PaletteEvidenceFieldSource = IndexedPaletteEvidenceFieldSource & {
 }
 
 /** Composite left/right tokens must prove both visible fields; otherwise match literally within one field. */
-export type PaletteCompositePair = { leftFieldId: string; rightFieldId: string }
+type PaletteCompositePair = { leftFieldId: string; rightFieldId: string }
 
 export type PaletteDocument = {
   id: string

@@ -29,7 +29,7 @@ export async function discoverPanes(pick: Pick, batch: Batch, counted?: string[]
   const { paneMover: mover } = runtime.parts.usageLimits.getAutomaticSwitchRuntime()
   const scan = async () => {
     const changed = new Set<string | null>()
-    const off = runtime.watchPtyChanges((id) => changed.add(id))
+    const off = runtime.parts.records.watchPtyChanges((id) => changed.add(id))
     batch.release = () => {
       off()
       changed.add(null)
@@ -51,7 +51,7 @@ export async function discoverPanes(pick: Pick, batch: Batch, counted?: string[]
     throw new Error('Cannot verify terminal session holders')
   }
   const limited = (key: string) => {
-    const row = runtime.agentTransitions.latestRow(key)
+    const row = runtime.parts.agents.agentTransitions.latestRow(key)
     return !!row && !!terminal.limit?.(row, Date.now())
   }
   batch.running = (ids) => keys.some((key) => ids.has(prefix + key) && !limited(key))
@@ -70,7 +70,7 @@ export async function discoverPanes(pick: Pick, batch: Batch, counted?: string[]
       return
     }
     const pane = terminal.paneForKey?.(paneKey)
-    const row = runtime.agentTransitions.latestRow(paneKey)
+    const row = runtime.parts.agents.agentTransitions.latestRow(paneKey)
     const excluded = row?.structuredHost || row?.providerSessionOnly
     if (!pane?.session || pane.agent !== provider || excluded) {
       return
@@ -124,7 +124,8 @@ export async function discoverPanes(pick: Pick, batch: Batch, counted?: string[]
       const allowed = () => !!usable && usable(cut.source, cut.model, cut.group)
       return allowed() ? { key, live: false, run: () => cut.run(allowed, 'confirmed') } : undefined
     }
-    const turn = () => runtime.agentTransitions.latestRow(paneKey)?.turnStartedAt?.toString()
+    const turn = () =>
+      runtime.parts.agents.agentTransitions.latestRow(paneKey)?.turnStartedAt?.toString()
     const offered = starting ? batch.asked?.get(prefix + paneKey) : turn()
     const move = await inspectManualPaneMove({
       runtime,

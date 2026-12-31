@@ -1,19 +1,16 @@
-import { gitExecutableBitChange } from '../../../../shared/git/status/git-executable-bit-change'
-import { isGitUsageExitError } from '../../../../shared/git/commands/git-command-failure-text'
-import { GIT_RAW_CHANGE_HEADER } from '../../../../shared/git/diff/git-change-list'
+import { gitExecutableBitChange } from '#shared/git/status/git-executable-bit-change'
+import { isGitUsageExitError } from '#shared/git/commands/git-command-failure-text'
+import { GIT_RAW_CHANGE_HEADER } from '#shared/git/diff/git-change-list'
 import {
   parseUnmergedStageRecord,
   unmergedEntryFromStages,
   unmergedXyFromStages
-} from '../../../../shared/git/status/git-status-conflict-entries'
+} from '#shared/git/status/git-status-conflict-entries'
 import {
   parseStatusChar,
   parseSubmoduleStatus
-} from '../../../../shared/git/status/git-status-porcelain-parser'
-import type {
-  GitExecutableBitChange,
-  GitStatusEntry
-} from '../../../../shared/git/status/git-status-types'
+} from '#shared/git/status/git-status-porcelain-parser'
+import type { GitExecutableBitChange, GitStatusEntry } from '#shared/git/status/git-status-types'
 import { gitReadOptionsForWorktree } from '../../command-runner/git-runtime-options'
 import { withLocalGitCapabilityCacheForExecution } from '../../command-runner/host-routing/git-capability-state'
 import { gitStreamStdout, type GitStreamOptions } from '../../command-runner/git-stream-stdout'

@@ -1,7 +1,7 @@
 import { useTranslate } from '@/i18n/use-translate'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
 import { createContext, useContext, useState, useMemo, type ReactNode } from 'react'
-import { NativeChatFileCard, nativeChatFileType } from '../../files/NativeChatFileCard'
+import { NativeChatFileCard } from '../../files/NativeChatFileCard'
 import {
   isNativeChatStagedFileInScope,
   useIsNativeChatStagedFileInScope,
@@ -17,10 +17,11 @@ import {
   chatTextAttachmentName,
   isAbsoluteChatPath,
   isAttachmentCardPath,
-  isChatAttachmentStorePath
-} from '../../../../../../shared/native-chat/attachments/native-chat-text-attachment-references'
-import { isDropStagingPath } from '../../../../../../shared/file-import/drop-staging-ignore'
-import { createNativeChatFileHref } from '../../../../../../shared/native-chat/file-access/native-chat-href-routing'
+  isChatAttachmentStorePath,
+  nativeChatFileType
+} from '#shared/native-chat/attachments/native-chat-text-attachment-references'
+import { isDropStagingPath } from '#shared/file-import/drop-staging-ignore'
+import { createNativeChatFileHref } from '#shared/native-chat/file-access/native-chat-href-routing'
 import {
   useNativeChatFileOpen,
   useNativeChatLinkClick
@@ -33,7 +34,7 @@ import { handleChatAttachmentClick, isChatAttachmentHtmlPage } from './native-ch
 import { isPairedStagedAttachmentTarget } from './native-chat-text-attachment-read'
 
 /** Opens a chat attachment: a stored file or live paste in its preview, any other file as a chat file link. */
-export type NativeChatAttachmentOpen = {
+type NativeChatAttachmentOpen = {
   canOpen: (path: string) => boolean
   open: (path: string, text?: string) => void
 }
@@ -142,12 +143,15 @@ function StructuredAttachmentScope({
   )
 }
 
-function AttachmentButton({
+export function AttachmentButton({
   path,
+  sentName,
   runtimeContext,
   stagedScope
 }: {
   path: string
+  /** The file's own name, where the stored copy's was changed to suit the disk. */
+  sentName?: string
   runtimeContext?: RuntimeFileOperationArgs | null
   stagedScope?: string | null
 }) {
@@ -167,10 +171,12 @@ function AttachmentButton({
   const uploadState = useNativeChatStagedUploadState(path)
   const uploadProgress = uploadProgressPercent(uploadState)
   const uploadFailed = uploadState?.status === 'failed'
-  const name = chatTextAttachmentName(
-    path,
-    t('components.native-chat.composer.pastedTextLabel', 'Pasted text')
-  )
+  const name =
+    sentName ??
+    chatTextAttachmentName(
+      path,
+      t('components.native-chat.composer.pastedTextLabel', 'Pasted text')
+    )
   const activeOpen = visible && !(open === 'staged' && !staged) ? open : null
   if (open && !activeOpen) {
     setOpen(null)
@@ -213,7 +219,7 @@ function AttachmentButton({
         meta={
           uploadProgress !== undefined
             ? `${t('components.native-chat.composer.uploadingLabel', 'Uploading')} ${uploadProgress}%`
-            : nativeChatFileType(path)
+            : nativeChatFileType(sentName ?? path)
         }
         uploadState={uploadState}
         action={
@@ -258,6 +264,7 @@ export function NativeChatTextAttachments({
   content,
   structured,
   hideTokens = true,
+  hiddenCardPaths,
   runtimeContext,
   stagedScope,
   renderText
@@ -265,6 +272,8 @@ export function NativeChatTextAttachments({
   content: string
   structured: boolean
   hideTokens?: boolean
+  /** Paths the caller draws itself: their tokens still leave the text. */
+  hiddenCardPaths?: ReadonlySet<string>
   runtimeContext?: RuntimeFileOperationArgs | null
   stagedScope?: string | null
   renderText: (text: string) => ReactNode
@@ -289,14 +298,16 @@ export function NativeChatTextAttachments({
   return (
     <>
       {!hideTokens || text || paths.length === 0 ? renderText(hideTokens ? text : content) : null}
-      {paths.map((path) => (
-        <AttachmentButton
-          key={JSON.stringify([path, runtimeContext])}
-          path={path}
-          runtimeContext={runtimeContext}
-          stagedScope={stagedScope}
-        />
-      ))}
+      {(hiddenCardPaths?.size ? paths.filter((path) => !hiddenCardPaths.has(path)) : paths).map(
+        (path) => (
+          <AttachmentButton
+            key={JSON.stringify([path, runtimeContext])}
+            path={path}
+            runtimeContext={runtimeContext}
+            stagedScope={stagedScope}
+          />
+        )
+      )}
     </>
   )
 }

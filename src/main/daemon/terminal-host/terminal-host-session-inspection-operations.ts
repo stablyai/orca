@@ -1,6 +1,6 @@
 import type { Session } from '../sessions/session'
 import { recognizeAgentProcess } from '#shared/agent-status/process/agent-process-recognition'
-import type { HostProcessInspection } from '../../../shared/terminal/pty/lifecycle/terminal-process-inspection'
+import type { HostProcessInspection } from '#shared/terminal/pty/lifecycle/terminal-process-inspection'
 import type { TakePendingOutputResult } from '../protocol/daemon-rpc-contract'
 import type { TerminalSnapshot, TerminalSnapshotReadOptions } from '../protocol/terminal-snapshot'
 
@@ -90,7 +90,9 @@ export async function confirmTerminalHostShell(
   if (session?.isAlive !== true) {
     return false
   }
-  const confirmed = await session[proof]()
+  const confirmed = await (proof === 'confirmShellForeground'
+    ? session.confirmShellForeground()
+    : session.confirmMouseTrackingStale())
   return confirmed && sessions.get(sessionId) === session && session.isAlive
 }
 
@@ -136,7 +138,7 @@ export function getTerminalHostAppliedSize(
 export function takeTerminalHostPendingOutput(
   session: Session | undefined,
   includeSnapshot: boolean,
-  opts: { teardownSnapshot?: boolean }
+  opts: { teardownSnapshot?: boolean; overflowTail?: boolean }
 ): TakePendingOutputResult | null {
   if (!session || !session.isAlive) {
     return null

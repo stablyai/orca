@@ -20,7 +20,7 @@ export class TerminalEvidenceRefresh {
       observedPanes: Pick<RuntimeObservedPanes, 'observe'>
       commits: Pick<StatusRowCommits, 'commit'>
       persistence: Pick<StatusPersistence, 'schedule'>
-      publisher: Pick<StatusPublisher, 'publish'>
+      publisher: Pick<StatusPublisher, 'publish' | 'republishAsReplay'>
       subscribers: Pick<StatusSubscribers, 'freshness'>
     }
   ) {}
@@ -29,7 +29,8 @@ export class TerminalEvidenceRefresh {
     previous: EnrichedAgentHookEventPayload,
     mutationBefore?: EnrichedAgentHookEventPayload,
     /** restatesHookRow: a program lease renews and republishes only a hook row's evidence clock; receivedAt stays the last hook's time for precedence. */
-    options: { emitEnrichedStatus?: boolean; newRun?: boolean; restatesHookRow?: boolean } = {}
+    options: { emitEnrichedStatus?: boolean; newRun?: boolean; restatesHookRow?: boolean } = {},
+    via: 'publish' | 'republishAsReplay' = 'publish'
   ): void {
     const { emitEnrichedStatus = false, newRun = false, restatesHookRow = false } = options
     if (!this.parts.rows.canWrite(previous)) {
@@ -82,7 +83,7 @@ export class TerminalEvidenceRefresh {
       ...(refreshed.terminalHandle ? { terminalHandle: refreshed.terminalHandle } : {})
     })
     if (emitEnrichedStatus || restatesHookRow) {
-      this.parts.publisher.publish(refreshed)
+      this.parts.publisher[via](refreshed)
     }
   }
 }

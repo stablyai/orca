@@ -1,4 +1,4 @@
-import type { WslMoveResult } from '../../../../shared/wsl-move/wsl-move-driver-types'
+import type { WslMoveResult } from '#shared/wsl-move/wsl-move-driver-types'
 import { listWslMoveCutovers } from '../cutover-recovery/wsl-move-cutover-journal'
 import type { WslMoveDriverDeps } from './wsl-move-driver-ports'
 import { wslMoveAutomationsPending } from '../desktop-state/wsl-move-host-automations-rewrite'

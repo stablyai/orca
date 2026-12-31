@@ -2,9 +2,9 @@ import { stat } from 'node:fs/promises'
 import {
   throwIfSignalAborted,
   waitForPromiseWithSignal
-} from '../../../../shared/concurrency/abort-signal-reason'
-import { mapWithConcurrencyUntilFailure } from '../../../../shared/concurrency/map-with-concurrency'
-import type { GitWorktreeInfo } from '../../../../shared/worktree/types'
+} from '#shared/concurrency/abort-signal-reason'
+import { mapWithConcurrencyUntilFailure } from '#shared/concurrency/map-with-concurrency'
+import type { GitWorktreeInfo } from '#shared/worktree/types'
 import { throwIfWslStopTripped } from '../../../wsl/filesystem/wsl-stop-tripwire-scope'
 import { getErrorCode, type GitWorktreeExecOptions } from '../worktree-operation-options'
 import { translateWorktreePath } from './worktree-path-comparison'

@@ -6,6 +6,7 @@ export type DeferredSessionReattachConnectSession = PaneSessionBase &
   PaneAttachAttempt &
   Pick<
     ConnectPanePtySession,
+    | 'terminalRecoveryGeneration'
     | 'pendingSpawnDeferral'
     | 'enterSpawnDeferredSleep'
     | 'mergeStartupEnvWithPaneIdentity'
@@ -20,6 +21,7 @@ export type DeferredSessionReattachConnectSession = PaneSessionBase &
 export type ReattachOptions = {
   resumeWithCommand?: ColdRestoreAgentResumeStartup
   afterMainStart?: true
+  keepsOutput?: boolean
   startIfGone?: true
   userAct?: true
   wslUserAct?: true

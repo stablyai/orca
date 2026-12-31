@@ -2,11 +2,11 @@
 import type {
   OrcadManagedConversionResult,
   OrcadManagedDeployResult
-} from '../../../shared/remote-runtime/orcad-lifecycle/orcad-managed-runtime'
-import type { SshTarget } from '../../../shared/remote-runtime/ssh/ssh-types'
+} from '#shared/remote-runtime/orcad-lifecycle/orcad-managed-runtime'
+import type { SshTarget } from '#shared/remote-runtime/ssh/ssh-types'
 import type { HostServerOnConnectResult } from './ssh-host-server-on-connect'
 import { classifyOrcadHostUnavailable } from '../../orcad/diagnostics/orcad-host-unavailable'
-import { SSH_HOST_SERVER_FAILURE_VALUES } from '../../../shared/telemetry/schemas/telemetry-ssh-host-server-event-schemas'
+import { SSH_HOST_SERVER_FAILURE_VALUES } from '#shared/telemetry/schemas/telemetry-ssh-host-server-event-schemas'
 import { isSshSessionStartFailure } from '../connection/ssh-session-start-failure'
 import { isSshSessionLimitError } from '../connection/ssh-session-limit-error'
 import { isSftpSessionClosedError } from '../file-transfer/ssh-file-transfer-abort'

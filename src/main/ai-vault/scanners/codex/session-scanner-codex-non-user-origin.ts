@@ -1,8 +1,8 @@
 import { asRecord } from '../../parsing/session-record-fields'
-import { extractString } from '../../../../shared/text/trimmed-string'
+import { extractString } from '#shared/text/trimmed-string'
 
 /** Join by parentThreadId; agentPath is a label, and fork lineage does not establish spawn parentage. */
-export type CodexSubagentParentage = {
+type CodexSubagentParentage = {
   parentThreadId: string | null
   /** Direct children have depth 1. */
   depth: number | null

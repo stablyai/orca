@@ -12,10 +12,7 @@ import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
 import { runProcessSync } from '@orca/process-host'
-import {
-  NODE_RUNTIME_ASSETS,
-  type ServerTarget
-} from '../../../shared/node-runtime/node-runtime-pin'
+import { NODE_RUNTIME_ASSETS, type ServerTarget } from '#shared/node-runtime/node-runtime-pin'
 import {
   installNodeRuntimeFromHostArchiveCommand,
   nodeRuntimeStoreDir,

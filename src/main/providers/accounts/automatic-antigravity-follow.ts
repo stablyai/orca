@@ -7,7 +7,7 @@ import {
   readHandledSwitchRoot,
   formatHandledSwitchWalkEntry,
   mergeAutomaticAccountSwitchHandledCuts
-} from '../../../shared/settings/host-owned-settings'
+} from '#shared/settings/host-owned-settings'
 import type { HostAutomaticSwitchAdapterDeps } from '../../runtime/agent-session/installation/automatic-switch-host-adapters'
 import type { AutomaticSwitchAdapter } from './automatic-switch-adapter'
 
@@ -29,7 +29,6 @@ export function followAgyHostMove(
       !deps.isAgyHost() ||
       !savedChatAuthIsPersonal(settings.antigravityChatAuth) ||
       antigravitySignInHoldsNativeLogin() ||
-      !settings.automaticAccountSwitching ||
       !(at > automaticAccountSwitchAfter(settings, 'antigravity') && at <= Date.now())
     ) {
       return false

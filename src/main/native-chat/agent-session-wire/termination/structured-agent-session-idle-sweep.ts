@@ -1,9 +1,9 @@
 // Derive owed work each tick, independent of viewers; retire quiet children and cached folds,
 // preserving durable conversations for the next send.
 
-import { DEFAULT_NATIVE_CHAT_IDLE_STOP_MINUTES } from '../../../../shared/native-chat/settings/native-chat-idle-stop'
+import { DEFAULT_NATIVE_CHAT_IDLE_STOP_MINUTES } from '#shared/native-chat/settings/native-chat-idle-stop'
 import { runKeyedSerializedOperation } from '#shared/concurrency/keyed-serialized-operations'
-import { isQueuedAgentJournalSubmission } from '../../../../shared/agent-session/requests/agent-session-queued-submission'
+import { isQueuedAgentJournalSubmission } from '#shared/agent-session/requests/agent-session-queued-submission'
 import type { StructuredAgentSessionTaskQueue } from '../host/structured-agent-session-task-queue'
 import type { StructuredAgentSessionHostSession } from '../host/structured-agent-session-host-types'
 import { holdsOnlyAgentMail } from '../host/structured-agent-session-lease-release'
@@ -69,7 +69,7 @@ export type StructuredAgentSessionChildWorkReads = {
   /** Provider evidence; bounded stores may have refused a record. */
   childWorkOpen: () => boolean
   /** Open non-agent child work (background commands, monitors, workflows) that runs without model calls. */
-  nonAgentChildWorkOpen?: () => boolean
+  nonAgentChildWorkOpen?: (atLimit?: boolean) => boolean
   /** Orchestration dispatch custody; omitted when only live child-process work blocks eviction. */
   hasOpenDispatch?: () => boolean
   providerHoldsDispatch: () => boolean
@@ -237,7 +237,11 @@ export class StructuredAgentSessionIdleSweep {
     // Each answer can start a process, so chats that fall due together are asked one at a time.
     const answer = await (release
       ? confirm()
-      : runKeyedSerializedOperation(this.confirming, 'sweep', confirm))
+      : runKeyedSerializedOperation(this.confirming, 'sweep', async () =>
+          !this.deps.isDisposed() && this.deps.sessions.get(sessionId)?.child === unconfirmed
+            ? confirm()
+            : 'unknown'
+        ))
     if (answer === 'unknown' || this.deps.isDisposed()) {
       return
     }

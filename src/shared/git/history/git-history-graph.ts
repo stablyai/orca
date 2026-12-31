@@ -68,7 +68,7 @@ export function getGitHistoryLabelColor(
   return undefined
 }
 
-export function compareGitHistoryRefs(
+function compareGitHistoryRefs(
   ref1: GitHistoryItemRef,
   ref2: GitHistoryItemRef,
   currentRef?: GitHistoryItemRef,

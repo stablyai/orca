@@ -30,6 +30,12 @@ import {
   type NativeChatSignInButton,
   type NativeChatSignInNoticeView
 } from './native-chat-sign-in-notice'
+import { NativeChatNoticeCard } from '../messages/notices/NativeChatNoticeCard'
+import {
+  NativeChatDetailsDisclosure,
+  type NativeChatDetailsParts
+} from '../messages/diagnostics/NativeChatProviderDetails'
+import { nativeChatNoticeTitle } from '../messages/notices/native-chat-notice-words'
 import { useNativeChatFailedTurnSetup } from './use-native-chat-failed-turn-setup'
 
 const TEXT = 'min-w-0 flex-1 select-text py-px leading-5 [overflow-wrap:anywhere]'
@@ -74,14 +80,20 @@ export function NativeChatSignInRow({
   )
 }
 
-function SignInButton({ button }: { button: NativeChatSignInButton }): React.JSX.Element {
+function SignInButton({
+  button,
+  size = 'xs'
+}: {
+  button: NativeChatSignInButton
+  size?: 'xs' | 'toolbar'
+}): React.JSX.Element {
   return (
     <Tooltip>
       <TooltipTrigger asChild>
         <Button
           type="button"
-          size="xs"
-          variant="outline-strong"
+          size={size}
+          variant={size === 'toolbar' ? 'default' : 'outline-strong'}
           disabled={button.busy}
           aria-description={button.description}
           onClick={button.onClick}
@@ -115,8 +127,8 @@ export function NativeChatTranscriptSignInNotice({
   kept?: boolean
   /** Today's row, kept where this chat has no Sign in, since its sentence says how. */
   fallback: (resolved: boolean) => React.ReactNode
-  /** The provider's own words, under the line. */
-  details?: React.ReactNode
+  /** The provider's own words. */
+  details?: NativeChatDetailsParts | null
   className?: string
 }): React.ReactNode {
   const t = useTranslate()
@@ -130,6 +142,15 @@ export function NativeChatTranscriptSignInNotice({
     settled,
     sent
   })
+  const disclosure = details ? (
+    <NativeChatDetailsDisclosure
+      summary={t('components.native-chat.notices.details', 'Details')}
+      trail={details.trail}
+      revealChevronOnHover
+    >
+      {details.body}
+    </NativeChatDetailsDisclosure>
+  ) : null
   if (kept && !settled) {
     if (!chatSetup?.keptRow || chatSetup.keptRow.itemId !== rowId) {
       return fallback(false)
@@ -141,7 +162,7 @@ export function NativeChatTranscriptSignInNotice({
           owner={chatSetup.host}
           row={chatSetup.keptRow}
           fallback={fallback}
-          details={details}
+          details={disclosure}
         />
       )
     }
@@ -156,6 +177,28 @@ export function NativeChatTranscriptSignInNotice({
       <NativeChatHostSetupContext value={setup ?? null}>
         {fallback(false)}
       </NativeChatHostSetupContext>
+    )
+  }
+  if (view && !sent) {
+    const sentence = nativeChatNotSignedInSentence(agent, t, setup)
+    return (
+      <NativeChatNoticeCard
+        tone={view.signedIn ? 'success' : 'warning'}
+        words={
+          view.signedIn
+            ? (view.steps ??
+              t('components.native-chat.signInNotice.signedIn', 'Signed in. Send again.'))
+            : view.steps
+              ? { title: nativeChatNoticeTitle(sentence), detail: view.steps }
+              : sentence
+        }
+        action={
+          view.button && !view.signedIn ? (
+            <SignInButton button={view.button} size="toolbar" />
+          ) : null
+        }
+        details={details}
+      />
     )
   }
   return (
@@ -180,7 +223,7 @@ export function NativeChatTranscriptSignInNotice({
           </p>
         </div>
       )}
-      {details}
+      {disclosure}
     </div>
   )
 }

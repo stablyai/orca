@@ -59,7 +59,7 @@ export async function ownerOf(
   runtime: OrcaRuntimeService | undefined,
   session: sessions.AgentProviderSessionMetadata
 ) {
-  const rows = runtime?.getAgentRowsForProviderSession('claude', session) ?? []
+  const rows = runtime?.parts.agents.getAgentRowsForProviderSession('claude', session) ?? []
   const owners = new Set<string | null | undefined>()
   if (rows.length && runtime) {
     const { adapters } = runtime.parts.usageLimits.getAutomaticSwitchRuntime()
@@ -99,7 +99,7 @@ export async function keptPaneChat(runtime: OrcaRuntimeService, paneKey: string)
   if (!router || !router.hostSelection().hostPick?.keep) {
     return
   }
-  const rows = runtime
+  const rows = runtime.parts.agents
     .getAgentStatusRowsForPane(paneKey)
     .filter((found) => found.agentType === 'claude' && found.providerSession)
   // Two conversations on one pane, or one on another computer, are nobody's to judge here.
@@ -107,7 +107,7 @@ export async function keptPaneChat(runtime: OrcaRuntimeService, paneKey: string)
   if (rows.length > 1 || row?.connectionId) {
     return
   }
-  const saved = savedResumeRecord(runtime.requireStore(), paneKey)
+  const saved = savedResumeRecord(runtime.parts.host.requireStore(), paneKey)
   const session = sessions.normalizeAgentProviderSession(
     row?.providerSession ??
       (saved?.agent === 'claude' && !saved.connectionId ? saved.providerSession : undefined)

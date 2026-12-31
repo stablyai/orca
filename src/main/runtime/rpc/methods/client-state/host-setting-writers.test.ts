@@ -45,7 +45,9 @@ const before = {
   agentSkillSharingEnabled: false,
   nestedWorkerMaxDepth: 4,
   orchestrationWorkerAutoReleaseEnabled: true,
-  orchestrationCoordinatorApprovalsEnabled: false
+  orchestrationCoordinatorApprovalsEnabled: false,
+  customAcpAgents: undefined,
+  customCliAgents: undefined
 }
 const after = {
   codexTerminalServerIsolation: false,
@@ -54,7 +56,25 @@ const after = {
   agentSkillSharingEnabled: true,
   nestedWorkerMaxDepth: 9,
   orchestrationWorkerAutoReleaseEnabled: false,
-  orchestrationCoordinatorApprovalsEnabled: true
+  orchestrationCoordinatorApprovalsEnabled: true,
+  customAcpAgents: [
+    {
+      id: 'my-acp',
+      name: 'My ACP',
+      command: 'my-acp',
+      args: ['--acp'],
+      env: { API_TOKEN: 'secret-acp' }
+    }
+  ],
+  customCliAgents: [
+    {
+      id: 'my-cli',
+      name: 'My CLI',
+      command: 'my-cli',
+      args: [],
+      env: { CLI_TOKEN: 'secret-cli' }
+    }
+  ]
 }
 const paired = { kind: 'runtime-paired', grants: [] } as const
 const person = [ORCHESTRATION_PERSON_APPROVALS_CLIENT_CAPABILITY]
@@ -88,7 +108,7 @@ it('lets only a person at a paired desktop app change the settings that limit ag
   const store = createSqliteTestStore(Store, { dataFile })
   store.updateSettings({ artifactSharingEnabled: false })
   const runtime = new OrcaRuntimeService(store)
-  runtime.artifacts.setService(
+  runtime.parts.commands.artifacts.setService(
     new ArtifactCloudService(directory, () => store.getSettings().artifactSharingEnabled === true)
   )
   runtime.setSkillCloudService(new SkillCloudService(directory))
@@ -129,9 +149,40 @@ it('lets only a person at a paired desktop app change the settings that limit ag
     })
   }
   expect(persisted()).toEqual(after)
+
+  const read = (options: RpcDispatchStreamingOptions) =>
+    new RpcDispatcher({ runtime, methods: CLIENT_UI_METHODS }).dispatch(
+      { id: 'settings-read', authToken: 'test', method: 'settings.get', params: null },
+      options
+    )
+  const phoneReply = await read(refused['a phone'])
+  expect(phoneReply).toMatchObject({
+    ok: true,
+    result: {
+      settings: {
+        customAcpAgents: [{ id: 'my-acp', name: 'My ACP' }],
+        customCliAgents: [{ id: 'my-cli', name: 'My CLI' }]
+      }
+    }
+  })
+  expect(JSON.stringify(phoneReply)).not.toContain('secret-acp')
+  expect(JSON.stringify(phoneReply)).not.toContain('secret-cli')
+  const desktopReply = await read(desktopPerson)
+  expect(desktopReply).toMatchObject({
+    ok: true,
+    result: {
+      settings: {
+        customAcpAgents: [{ id: 'my-acp', env: { API_TOKEN: 'secret-acp' } }],
+        customCliAgents: [{ id: 'my-cli', env: { CLI_TOKEN: 'secret-cli' } }]
+      }
+    }
+  })
 })
 
-it('blocks mobile, plugin, and agent RPC callers from writing pausedAccounts while allowing desktop', async () => {
+it.each([
+  { pausedAccounts: { claude: ['c1'] } },
+  { automaticAccountSwitchingByProvider: { claude: false } }
+])('blocks mobile, plugin, and agent writes to %o while allowing desktop', async (patch) => {
   const store = createSqliteTestStore(Store, { dataFile: join(directory, 'state.json') })
   const runtime = new OrcaRuntimeService(store)
   const update = (options: RpcDispatchStreamingOptions) =>
@@ -140,7 +191,7 @@ it('blocks mobile, plugin, and agent RPC callers from writing pausedAccounts whi
         id: 'settings',
         authToken: 'test',
         method: 'settings.update',
-        params: { pausedAccounts: { claude: ['c1'] } }
+        params: patch
       },
       options
     )
@@ -160,15 +211,15 @@ it('blocks mobile, plugin, and agent RPC callers from writing pausedAccounts whi
   for (const [who, options] of Object.entries(blocked)) {
     await expect(update(options), who).resolves.toMatchObject({ ok: false })
   }
-  expect(runtime.getClientSettings().pausedAccounts).toEqual({})
+  expect(runtime.parts.host.getClientSettings().pausedAccounts).toEqual({})
 
   await expect(
     update({ callerScope: paired, pairedDeviceId: 'desktop-1', clientCapabilities: person })
   ).resolves.toMatchObject({
     ok: true,
-    result: { settings: { pausedAccounts: { claude: ['c1'] } } }
+    result: { settings: patch }
   })
-  expect(store.getSettings().pausedAccounts).toEqual({ claude: ['c1'] })
+  expect(store.getSettings()).toMatchObject(patch)
 })
 
 it('lets a person, but no agent or plugin, change which server receives the Gitea token', async () => {
@@ -184,7 +235,7 @@ it('lets a person, but no agent or plugin, change which server receives the Gite
     pairedDeviceId: 'desktop-1',
     clientCapabilities: person
   }
-  expect(runtime.getClientSettings()).toMatchObject({
+  expect(runtime.parts.host.getClientSettings()).toMatchObject({
     giteaApiBaseUrl: null,
     hostSettingWrites: expect.arrayContaining(['giteaApiBaseUrl'])
   })

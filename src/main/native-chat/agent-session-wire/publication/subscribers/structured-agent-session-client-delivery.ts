@@ -1,3 +1,4 @@
+import type { ChildWorkFilter } from '../../observations/structured-agent-session-open-child-work'
 import type { LiveTextReaders } from '../../journal-ingress/structured-agent-session-event-sink'
 import type { UsageLimitDeliveryHooks } from '../../recovery/structured-agent-session-host-background'
 import { readForkMarker } from '../history/agent-session-fork-marker'
@@ -6,10 +7,11 @@ import type { StructuredAgentSessionConversations } from '../../host/structured-
 import { StructuredAgentSessionSavedStatus } from '../../observations/structured-agent-session-saved-status'
 import { createStructuredAgentSessionHostRequestFailures } from '../../observations/structured-agent-session-host-request-failures'
 import { createStructuredAgentSessionCommandReads } from '../../options/structured-agent-session-command-reads'
-import type { AgentJournalRenderItem } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
-import { AgentSessionRefusalError } from '../../../../../shared/agent-session/failures/agent-session-wire-refusals'
-import type { AgentChildWorkView } from '../../../../../shared/agent-status/child-work/agent-status-child-work-view'
+import type { AgentJournalRenderItem } from '#shared/agent-session/journal/agent-session-journal-types'
+import { AgentSessionRefusalError } from '#shared/agent-session/failures/agent-session-wire-refusals'
+import type { AgentChildWorkView } from '#shared/agent-status/child-work/agent-status-child-work-view'
 import type { SqlAgentSessionJournal as AgentSessionJournal } from '../../../agent-session-journal/store/journal-sql-store'
+import { structuredSessionBackgroundTasksView } from '#shared/agent-session/view/structured-session-background-tasks-view'
 import type { SubscriberFieldHooks } from './agent-session-subscriber-frame-fields'
 import { AgentSessionSubscribers } from './structured-agent-session-subscribers'
 import { notifyPromptSuggestionInterest as onSuggestionInterest } from '../../../prompt-suggestions/structured-prompt-suggestion-wiring'
@@ -96,6 +98,7 @@ export class StructuredAgentSessionClientDelivery {
     this.turnCompletionFeed = new StructuredAgentSessionTurnCompletionFeed({
       sessions,
       now,
+      reobserve: (id) => void this.reobserveTurnEnd(id),
       readStatusState: async (id, j) => (await this.journalProjection(id, j))?.state ?? null,
       readChildWork: (id) => this.statusFeed.readChildWork(id),
       readAsyncQuestionsSkippedThrough: (id) =>
@@ -113,12 +116,17 @@ export class StructuredAgentSessionClientDelivery {
       readForkMarker: (sessionId) => readForkMarker(this.deps().store, sessionId),
       commandsPending: (id) => this.deps().adapter.commandsPending?.(id) ?? false,
       readCommands: this.commandReads.read,
-      readQueuePublication: (sessionId, work, inLane) =>
-        tryReadQueuePublication(
+      readQueuePublication: (sessionId, work, inLane) => {
+        const { store, hasOpenDispatch, isProviderSwitchReleased } = this.deps()
+        const isMonitoring = (id: string) =>
+          structuredSessionBackgroundTasksView(readBackgroundTasks(id), null).isMonitoring
+        const host = { store, sessions, hasOpenDispatch, isProviderSwitchReleased, isMonitoring }
+        return tryReadQueuePublication(
           sessions.get(sessionId)?.journal,
-          structuredQueueSendGate({ store: this.deps().store, sessions }, sessionId, now, work),
+          structuredQueueSendGate(host, sessionId, now, work),
           inLane
-        ),
+        )
+      },
       readBackgroundTasks,
       onJournalPublished: (sessionId, journal, activity = true) =>
         this.publishJournal(sessionId, journal, activity),
@@ -184,9 +192,12 @@ export class StructuredAgentSessionClientDelivery {
 
   readCommandDetail = (id: string, child: string) => this.statusFeed.readCommandDetail(id, child)
 
-  childWorkOpen = (id: string, filter?: 'non-agent') =>
+  childWorkOpen = (id: string, filter?: ChildWorkFilter) =>
     this.statusFeed.childWorkOpen(id, filter) ||
-    (!filter && !!this.backgroundWork.taskAnswers?.(id)?.owedTo)
+    (filter !== 'non-agent' &&
+      filter !== 'commands' &&
+      !!this.backgroundWork.taskAnswers?.(id)?.owedTo &&
+      (filter !== 'blocks-limit-switch' || this.statusFeed.childWorkOpen(id, 'commands')))
 
   captureChildWorkStops = (id: string, handleIds: readonly string[]): CapturedChildWorkStops =>
     this.statusFeed.captureChildWorkStops(id, handleIds)

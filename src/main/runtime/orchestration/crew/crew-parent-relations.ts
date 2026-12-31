@@ -7,7 +7,7 @@ import type { createCrewPartyRegistry, Party } from './crew-parties'
 import type { CrewReadDependencies } from './crew-read-dependencies'
 
 type Registry = ReturnType<typeof createCrewPartyRegistry>
-export type CrewParentRelation = {
+type CrewParentRelation = {
   parent: Party
   address: string
   key: string

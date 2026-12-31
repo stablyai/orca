@@ -1,18 +1,19 @@
 import type { ConfirmationDialogContextValue } from '@/lib/confirmation/confirmation-dialog-context'
 import { activateAndRevealWorkspace } from '@/lib/workspace/activation/worktree-activation'
 import { resolveOwner } from '@/lib/workspace/ownership/resolve-owner'
-import { toRuntimeExecutionHostId } from '../../../../../shared/execution-host/execution-host'
-import { parseWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
-import { selectFolderWorkspaceOnHost } from '@/store/folder-workspaces/folder-workspace-record-index'
+import { toRuntimeExecutionHostId } from '#shared/execution-host/execution-host'
+import { parseWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
+import { selectFolderWorkspaceOnHost } from '@/store/workspaces/catalog/folder-workspace-record-index'
 import { useAppStore } from '@/store'
 import { selectFrontTab } from '@/store/slices/tabs/active-tab-selection'
 import { translate } from '@/i18n/i18n'
 import { openAiVaultSessionLazily } from '@/lib/agent-session/open/open-ai-vault-session-lazily'
 import { watchChatOpenIntent } from '@/lib/agent-session/open/chat-open-intent'
+import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
 import {
   isAiVaultAgent,
   isAiVaultSessionResumableContent
-} from '../../../../../shared/ai-vault/contracts/ai-vault-types'
+} from '#shared/ai-vault/contracts/ai-vault-types'
 import { buildAiVaultResumeStartupForWorktree } from '@/lib/agent-session/resume/history/ai-vault-resume-command'
 import { launchAiVaultSessionAndReveal } from '@/lib/agent-session/resume/history/launch-ai-vault-session-and-reveal'
 import {
@@ -157,7 +158,9 @@ export async function reopenThread(
       state: current,
       worktreeId,
       session: prepared,
-      commandOverride: current.settings?.agentCmdOverrides?.[session.agent]
+      commandOverride: isTuiAgent(session.agent)
+        ? current.settings?.agentCmdOverrides?.[session.agent]
+        : undefined
     })
     // Terminal creation dispatches by ID. Select the saved copy only when the default route differs.
     if (resumeHost(worktreeId) !== host) {

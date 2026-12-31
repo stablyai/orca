@@ -2,10 +2,10 @@ import process from 'node:process'
 import { pathToFileURL } from 'node:url'
 import {
   countPerFile,
-  readTrackedSources,
-  runCountRatchet,
-  stripComments
+  readTrackedSourcesMatching,
+  runCountRatchet
 } from '../../ratchet-baseline/ratchet-baseline.mjs'
+import { stripComments } from '../../ratchet-baseline/strip-comments.mjs'
 
 // Ratchet direct host-row JSX downward: >10k imported SSH hosts once crashed renderer; use bounded searchable host-picker.
 
@@ -18,9 +18,13 @@ const HEADER = [
   '# useBoundedHostRows. Prune after a fix: pnpm check:host-list-render-ratchet --prune'
 ]
 
-// `<name>.map(` where the name says host/target/ssh/machine, whose callback returns JSX directly.
-const HOST_COLLECTION_JSX_MAP =
-  /\b[\w.]*(?:[hH]ost|[tT]arget|[sS]sh|SSH|[mM]achine)\w*\.map\(\s*(?:\([^()]*\)|\w+)\s*=>\s*(?:\(\s*)?</g
+// `<name>.map(` where the name says host/target/ssh/machine.
+const HOST_COLLECTION_MAP = /(?:[hH]ost|[tT]arget|[sS]sh|SSH|[mM]achine)\w*\.map\(/
+// The same, where the callback returns JSX directly.
+const HOST_COLLECTION_JSX_MAP = new RegExp(
+  String.raw`\b[\w.]*${HOST_COLLECTION_MAP.source}\s*(?:\([^()]*\)|\w+)\s*=>\s*(?:\(\s*)?<`,
+  'g'
+)
 
 export function isScannedPath(rel) {
   return (
@@ -31,13 +35,17 @@ export function isScannedPath(rel) {
   )
 }
 
-export function countHostCollectionJsxMaps(sourceText) {
-  return stripComments(sourceText).match(HOST_COLLECTION_JSX_MAP)?.length ?? 0
+export function countHostCollectionJsxMaps(sourceText, file) {
+  // Parsing every file that maps anything would more than double this check's time.
+  if (!HOST_COLLECTION_MAP.test(sourceText)) {
+    return 0
+  }
+  return stripComments(sourceText, file).match(HOST_COLLECTION_JSX_MAP)?.length ?? 0
 }
 
 export function collectHostListRenderCounts(root = process.cwd()) {
   return countPerFile(
-    readTrackedSources(root, [SCAN_ROOT], isScannedPath),
+    readTrackedSourcesMatching(root, [SCAN_ROOT], ['.map('], isScannedPath),
     countHostCollectionJsxMaps
   )
 }

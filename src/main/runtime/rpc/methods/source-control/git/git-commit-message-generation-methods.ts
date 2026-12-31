@@ -1,12 +1,12 @@
 import { defineMethod } from '../../../core'
-import type { GlobalSettings } from '../../../../../../shared/settings/global-settings-types'
-import type { ResolvedSourceControlAiGenerationParams } from '../../../../../../shared/source-control/ai/source-control-ai-operation-resolution'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
+import type { ResolvedSourceControlAiGenerationParams } from '#shared/source-control/ai/source-control-ai-operation-resolution'
 import {
   GitDiscoverCommitMessageModels,
   GitGenerateCommitMessage,
   GitGeneratePullRequestFields,
   WorktreeSelector
-} from '../../../../../../shared/rpc-contract/source-control/git-params'
+} from '#shared/rpc-contract/source-control/git-params'
 
 type CommitMessageGenerationOverride = {
   commitMessageAi?: GlobalSettings['commitMessageAi']
@@ -91,7 +91,8 @@ export const GIT_COMMIT_MESSAGE_GENERATION_METHODS = [
           ? {
               agentCmdOverrides: params.agentCmdOverrides as GlobalSettings['agentCmdOverrides']
             }
-          : {}
+          : {},
+        params.forTextGeneration
       )
   }),
   defineMethod({

@@ -1,17 +1,17 @@
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
-} from '../../../../shared/execution-host/execution-host'
-import { orderTerminalRowsByTabGroups } from '../../../../shared/workspace-layout/terminal-topology/terminal-row-order'
+} from '#shared/execution-host/execution-host'
+import { orderTerminalRowsByTabGroups } from '#shared/workspace-layout/terminal-topology/terminal-row-order'
 import {
   executionHostOfPartition,
   type WorkspaceSessionPartitionId
-} from '../../../../shared/workspace-session/teammate-homes-session-partition'
-import { pruneWorkspaceSessionBrowserHistory } from '../../../../shared/workspace-session/workspace-session-browser-history'
-import { withoutRedundantGlobalFields } from '../../../../shared/workspace-session/workspace-session-host-field-ownership'
-import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
-import { pruneLocalTerminalScrollbackBuffers } from '../../../../shared/workspace-session/workspace-session-terminal-buffers'
-import type { HostWorktreeTarget } from '../../../../shared/worktree/host-qualified-identity'
+} from '#shared/workspace-session/teammate-homes-session-partition'
+import { pruneWorkspaceSessionBrowserHistory } from '#shared/workspace-session/workspace-session-browser-history'
+import { withoutRedundantGlobalFields } from '#shared/workspace-session/workspace-session-host-field-ownership'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
+import { pruneLocalTerminalScrollbackBuffers } from '#shared/workspace-session/workspace-session-terminal-buffers'
+import type { HostWorktreeTarget } from '#shared/worktree/host-qualified-identity'
 import { sanitizeWorkspaceSessionTerminalRetirements } from '../../../runtime/terminal/surface/mobile-session-terminal-persistence-retirement'
 import { dropClosedTerminalTabs } from '../../closed-terminal-tab-write-fence'
 import { isWslMoveWorkspaceSessionFrozen } from '../../moving-wsl-projects/quiescence/wsl-move-scope-guard'

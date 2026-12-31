@@ -3,7 +3,11 @@ import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { expect, it } from 'vitest'
-import { getPosixOmpShellWrapper } from './omp-shell-wrapper'
+import {
+  getPowerShellEscapeNativeArgsFunction,
+  quotePowerShellLiteral
+} from '#shared/shell/launch/powershell-native-argument'
+import { getPosixOmpShellWrapper, getPowerShellOmpShellWrapper } from './omp-shell-wrapper'
 
 it.skipIf(process.platform === 'win32')(
   'hides the macOS app identity from omp but keeps it in the pane shell',
@@ -28,3 +32,23 @@ it.skipIf(process.platform === 'win32')(
     }
   }
 )
+
+it.skipIf(process.platform !== 'win32')('forwards piped input to omp in Windows PowerShell', () => {
+  const binDir = mkdtempSync(join(tmpdir(), 'orca-omp-wrapper-'))
+  try {
+    writeFileSync(join(binDir, 'omp.cmd'), '@findstr "^"\r\n')
+    const script = [
+      `$env:PATH = ${quotePowerShellLiteral(`${binDir};`)} + $env:PATH`,
+      getPowerShellEscapeNativeArgsFunction(),
+      getPowerShellOmpShellWrapper(),
+      `'review this diff' | omp -p`
+    ].join('\n')
+    expect(
+      execFileSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', script], {
+        encoding: 'utf8'
+      })
+    ).toContain('review this diff')
+  } finally {
+    rmSync(binDir, { recursive: true, force: true })
+  }
+})

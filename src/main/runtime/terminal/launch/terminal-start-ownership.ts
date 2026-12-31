@@ -1,14 +1,14 @@
 import { parseResumeInvocations } from '../../../ai-vault/structured-sessions/resume-invocations'
-import { normalizeAgentProviderSession } from '../../../../shared/agent-session/lifecycle/agent-session-resume'
+import { normalizeAgentProviderSession } from '#shared/agent-session/lifecycle/agent-session-resume'
 import { conversationFamily } from '../../../native-chat/conversation-adoption/structured-conversation-key'
 import {
   assertLegacyAiVaultResumeCommandAllowed,
   type ResumeCommandScopeInput
 } from '../../../ai-vault/structured-sessions/structured-session-ownership'
-import type { OrcaRuntimeService } from '../../orca-runtime'
+import type { StructuredChatHost } from '../../session-tabs/chat/structured-chat-host-contract'
 
 export function assertTerminalStartAllowed(
-  runtime: Pick<OrcaRuntimeService, 'ensureStructuredAgentSessionHost'>,
+  chatHost: Pick<StructuredChatHost, 'ensureStructuredAgentSessionHost'>,
   command: string | readonly string[],
   saved?: { launchAgent?: string; resumeProviderSession?: unknown },
   scope?: ResumeCommandScopeInput
@@ -30,7 +30,7 @@ export function assertTerminalStartAllowed(
   }
   return assertLegacyAiVaultResumeCommandAllowed(
     command,
-    () => runtime.ensureStructuredAgentSessionHost(),
+    () => chatHost.ensureStructuredAgentSessionHost(),
     scope
   )
 }

@@ -10,18 +10,15 @@ import { AcpAgentError, AcpConnectionClosedError } from '../../acp/transport/acp
 import {
   isLegacyAgentSessionAccountHome,
   type AgentSessionAccountHome
-} from '../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
-import {
-  compareAppVersions,
-  isValidAppVersion
-} from '../../../shared/app-lifecycle/identity/app-version'
+} from '#shared/agent-session/lifecycle/accounts/agent-session-account-home'
+import { compareAppVersions, isValidAppVersion } from '#shared/app-lifecycle/identity/app-version'
 import type { AcpHostBackendInput } from '../../acp/launch/acp-launch-contract'
 import { resolveProviderChildEnv } from '../../provider-process/provider-process-launch'
 import {
   openLocalRegularFile,
   readLocalFileBounded
 } from '../../filesystem/local-file-io/local-regular-file-read'
-import { parseJsonWithoutByteOrderMark } from '../../../shared/text/byte-order-mark'
+import { parseJsonWithoutByteOrderMark } from '#shared/text/byte-order-mark'
 import { ANTIGRAVITY_SETTINGS_MAX_BYTES } from '../orca-home/antigravity-cli-settings'
 import {
   AntigravityOAuthNetworkError,

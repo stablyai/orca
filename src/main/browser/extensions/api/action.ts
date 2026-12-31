@@ -1,6 +1,6 @@
 import { z } from 'zod'
-import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
-import { getChromeExtensionOrigin } from '../../../../shared/browser/extensions/browser-extension-url'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
+import { getChromeExtensionOrigin } from '#shared/browser/extensions/browser-extension-url'
 import { iconFromImageData } from '../actions/browser-extension-action-icon'
 import {
   getBrowserExtensionActionState,

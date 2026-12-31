@@ -3,7 +3,7 @@ import { readObservedFileSync } from '../../../filesystem/file-content-observati
 import {
   isBlankFileContent,
   isCrashBlankedFileContent
-} from '../../../../shared/file-content/blank-file-content'
+} from '#shared/file-content/blank-file-content'
 import { resolveHooksJsonWritePath } from './hook-config-write-path'
 
 export function toHookConfigSource<T>(

@@ -1,4 +1,4 @@
-import type { AgentJournalNotAnswered } from '../../../shared/agent-session/journal/agent-session-journal-types'
+import type { AgentJournalNotAnswered } from '#shared/agent-session/journal/agent-session-journal-types'
 import type { PromptResponse } from '../generated/acp-protocol.generated'
 import { AcpAgentError } from '../transport/acp-errors'
 import {

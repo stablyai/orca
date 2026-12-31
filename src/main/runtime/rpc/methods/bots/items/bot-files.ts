@@ -6,10 +6,10 @@ import {
 } from '../../../../../bots/items/bot-item-comment-attachments'
 import { randomUUID } from 'node:crypto'
 import { basename, join } from 'node:path'
-import { sanitizeAgentSessionAttachmentName } from '../../../../../../shared/agent-session/agent-session-attachments'
-import { BOT_ITEM_LIMITS } from '../../../../../../shared/bots/items/bot-items'
-import { isAgentInlineImagePath } from '../../../../../../shared/native-chat/input/composer/agent-inline-image-types'
-import { formatNativeChatFileReference } from '../../../../../../shared/native-chat/input/composer/agent-image-paste'
+import { sanitizeAgentSessionAttachmentName } from '#shared/agent-session/agent-session-attachments'
+import { BOT_ITEM_LIMITS } from '#shared/bots/items/bot-items'
+import { isAgentInlineImagePath } from '#shared/native-chat/input/composer/agent-inline-image-types'
+import { formatNativeChatFileReference } from '#shared/native-chat/input/composer/agent-image-paste'
 import { BotItemError } from '../../../../../bots/items/bot-item-error'
 import type { BotItemRecord } from '../../../../../bots/items/bot-items-schema'
 import { botMailSession } from '../../../../../bots/chats/bot-mail-chat'
@@ -32,9 +32,9 @@ export async function admitBotItemFiles(
   }
   const { runtime } = context
   // The attachment store and its claims come up with the structured chat host.
-  await runtime.ensureStructuredAgentSessionHost().catch(() => undefined)
+  await runtime.parts.chatHost.ensureStructuredAgentSessionHost().catch(() => undefined)
   assertFitsWithFiles(getAgentSessionAttachmentStore()?.rootDir, text, files)
-  const bot = runtime.bots.list().find((entry) => entry.id === item.ownerBotId)
+  const bot = runtime.parts.bots.records.list().find((entry) => entry.id === item.ownerBotId)
   try {
     return await admitBotItemCommentAttachments(
       {

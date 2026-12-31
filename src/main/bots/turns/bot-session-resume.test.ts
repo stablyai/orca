@@ -1,9 +1,10 @@
+import { BOT_WORK_CHOICE_DEFAULTS } from '#shared/bots/settings/bot-work-choices'
 import { basename, dirname, join } from 'node:path'
 import { expect, it } from 'vitest'
-import type { AgentJournalMessageItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
-import type { AgentSessionBotContextKeys } from '../../../shared/agent-session/lifecycle/agent-session-record'
-import { botContextNoteOf } from '../../../shared/bots/turns/bot-context-note'
-import { folderWorkspaceKey } from '../../../shared/workspace/identity/workspace-scope'
+import type { AgentJournalMessageItem } from '#shared/agent-session/journal/agent-session-journal-types'
+import type { AgentSessionBotContextKeys } from '#shared/agent-session/lifecycle/agent-session-record'
+import { botContextNoteOf } from '#shared/bots/turns/bot-context-note'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import { botSessionInstructions } from '../chats/bot-session-instructions'
 import { createBotTurnContext } from './bot-turn-context'
 import { createBotTurnNotes } from './bot-turn-notes'
@@ -60,7 +61,15 @@ function bot(
   const launch = async (chain: unknown[]) => {
     await botSessionInstructions(
       context,
-      [{ id: 'b1', name: 'Scout', agent: 'claude', folderWorkspaceId: 'home' }],
+      [
+        {
+          id: 'b1',
+          name: 'Scout',
+          agent: 'claude',
+          folderWorkspaceId: 'home',
+          choices: BOT_WORK_CHOICE_DEFAULTS
+        }
+      ],
       {
         sessionId: 's1',
         provider: 'claude',
@@ -183,6 +192,7 @@ it('keeps owner chats private and scopes even identical work to the current audi
     agent: () => 'claude',
     recentChats: async () => ({ key: 'a', text: 'Owner chat' }),
     activeWork: async () => ({ key: '1', text: 'Build' }),
+    choices: () => BOT_WORK_CHOICE_DEFAULTS,
     bot: () => null,
     routeIdleItems: () => undefined
   })

@@ -1,25 +1,22 @@
 import {
   currentUnsavedText,
   lastViewUnsavedFiles
-} from '@/components/editor/save/flush/removal-unsaved-editor-files'
+} from '@/lib/editor/unsaved-files/removal-unsaved-editor-files'
 import { windowAcknowledgedSessionEntries } from '@/lib/workspace/persistence/workspace-session-acknowledged-entries'
 import { isSameUnsavedText } from '@/lib/workspace/persistence/stranded-editor-drafts'
-import {
-  getRepoExecutionHostId,
-  parseExecutionHostId
-} from '../../../../../../shared/execution-host/execution-host'
-import { isPlainRecord } from '../../../../../../shared/validation/plain-record'
-import { isFolderRepo } from '../../../../../../shared/repository/repo-kind'
-import type { PersistedOpenFile } from '../../../../../../shared/workspace-session/workspace-session-state-types'
-import { getRepoIdFromWorktreeId } from '../../../../../../shared/worktree/id'
+import { getRepoExecutionHostId, parseExecutionHostId } from '#shared/execution-host/execution-host'
+import { isPlainRecord } from '#shared/validation/plain-record'
+import { isFolderRepo } from '#shared/repository/repo-kind'
+import type { PersistedOpenFile } from '#shared/workspace-session/workspace-session-state-types'
+import { getRepoIdFromWorktreeId } from '#shared/worktree/id'
 import type { AppState } from '../../../types'
 import type { OpenFile } from '../../editor/types/open-file'
 import { movedDraft } from '../../editor/hydration/moved-project-edits'
-import { collectHostTwinPurgeScopes } from './host-twin-purge-scopes'
+import { collectHostTwinPurgeScopes } from './purge/host-twin-purge-scopes'
 import { noteTextTooLargeToKeep } from './removed-workspace-unsaved-files'
 
 /** Characters of missing workspaces' texts a window keeps in its saved session. */
-export const MISSING_WORKSPACE_TEXT_LIMIT = 16 * 1024 * 1024
+const MISSING_WORKSPACE_TEXT_LIMIT = 16 * 1024 * 1024
 
 const offeredInNotice = new WeakSet<object>()
 
@@ -100,6 +97,20 @@ export function strandMissingWorkspaceTexts(
     stranded[file.worktreeId] = [...held, draft]
   }
   return { strandedEditorDrafts: stranded }
+}
+
+/** A paired server's texts are that server's to keep. */
+export function unsavedTextsOfWorkspaces(
+  s: AppState,
+  workspaceIds: ReadonlySet<string>
+): PersistedOpenFile[] {
+  const fileIds = s.openFiles.flatMap((file) =>
+    workspaceIds.has(file.worktreeId) && !file.runtimeEnvironmentId ? [file.id] : []
+  )
+  return lastViewUnsavedFiles(s, new Set(fileIds)).flatMap((file) => {
+    const content = currentUnsavedText(s, file)
+    return content === undefined ? [] : [movedDraft(file, content)]
+  })
 }
 
 /** Whether the saved session is known to hold no text of the file; refusing a saved one would delete it. */
