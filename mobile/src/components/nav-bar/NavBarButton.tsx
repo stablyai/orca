@@ -29,7 +29,6 @@ import { pressFeedbackStyle } from '../controls/press-feedback'
 import { glassSurface } from '../glass/glass-surface'
 import { MotionView } from '../motion/css-transition'
 import { useSideRailButton } from '../../layout/side-rail-button-size'
-import { CountBadge } from '../feedback/CountBadge'
 import { registerCoverable } from './menu-button-cover'
 
 export const NAV_BAR_BUTTON_SIZE = 44
@@ -73,8 +72,8 @@ type NavBarButtonProps = {
   /** A hold offers more; its hint tells a screen reader what. */
   onLongPress?: () => void
   accessibilityHint?: string
-  /** Filters applied, or things that wait behind the button. */
-  badge?: number
+  /** A count on its corner, e.g. the filters applied. */
+  badge?: ReactNode
 }
 
 /**
@@ -89,7 +88,7 @@ export function NavBarButton({
   onPress,
   onLongPress,
   accessibilityHint,
-  badge = 0,
+  badge,
   size: ownSize,
   active = false,
   disabled = false,
@@ -168,7 +167,7 @@ export function NavBarButton({
           ) : (
             draw(Icon)
           )}
-          {badge > 0 ? <CountBadge count={badge} style={styles.badge} /> : null}
+          {badge ? <View style={styles.badge}>{badge}</View> : null}
         </MotionView>
       )}
     </Pressable>

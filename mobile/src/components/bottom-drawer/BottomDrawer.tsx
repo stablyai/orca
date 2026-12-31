@@ -37,7 +37,7 @@ import {
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { GroundColorSchemeContext } from '../../theme/use-mobile-color-scheme'
 import { KeyedBottomDrawer } from './keyed-bottom-drawer'
-import { NavRailTab } from '../../layout/nav-rail'
+import { NavRailTab } from '../../layout/nav-rail-scope'
 import { InsideBottomDrawerContext } from './bottom-drawer-modal-host-scope'
 import type { MountedBottomDrawerProps } from './mounted-bottom-drawer'
 
@@ -264,7 +264,7 @@ export function OptionPager(props: {
           <Animated.View
             style={[
               styles.fillPage,
-              props.inset && [styles.gutter, styles.moving],
+              props.inset && [styles.gutter, styles.movingPage],
               lifted,
               pageStyle
             ]}
@@ -560,5 +560,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
   },
   // Opaque while two levels overlap, as the pager's page is.
   moving: { backgroundColor: GLASS_ON ? undefined : colors.sheetSurface },
+  // It fills a whole screen there, not a sheet.
+  movingPage: { backgroundColor: GLASS_ON ? undefined : colors.panelPage },
   fillPage: { ...StyleSheet.absoluteFill, backgroundColor: colors.bgBase }
 }))
