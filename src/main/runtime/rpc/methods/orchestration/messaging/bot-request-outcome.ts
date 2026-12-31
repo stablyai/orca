@@ -83,13 +83,19 @@ export async function settleBotRequestFailure(
     return
   }
   const continues = limited
-    ? typeof notice === 'number'
+    ? notice === 'held' || typeof notice === 'number'
     : await continuesAfterUsageLimit(failure.sessionId)
   const why = continues ? 'failed-continues' : 'failed'
   const text =
-    typeof notice === 'number'
-      ? `Usage limit reached. Orca continues at ${formatUsageLimitResetClock(notice)}.`
-      : await failureNamingHostCap(runtime.parts.orchestration.getOrchestrationDb(), failure, error)
+    notice === 'held'
+      ? 'Orca could not move this chat to another account yet. It is still trying.'
+      : typeof notice === 'number'
+        ? `Usage limit reached. Orca continues at ${formatUsageLimitResetClock(notice)}.`
+        : await failureNamingHostCap(
+            runtime.parts.orchestration.getOrchestrationDb(),
+            failure,
+            error
+          )
   // The reason is mailed to other agents and paired computers, so redact it as worker escalations do.
   const reason = text ? redactFailure(text) : undefined
   noteBotQuestionFailure(failure.sessionId, { requestId: failure.id, why, reason })

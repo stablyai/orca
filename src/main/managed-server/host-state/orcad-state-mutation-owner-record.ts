@@ -1,5 +1,5 @@
 /** Prefer /proc over BusyBox ps without -p; parse after the final ) because process names can contain spaces/parens. */
-export function posixProcessGroupCommand(pid: string, procRoot = '/proc'): string {
+function posixProcessGroupCommand(pid: string, procRoot = '/proc'): string {
   const stat = `${procRoot}/${pid}/stat`
   return [
     `if [ -r ${stat} ]; then stat=$(cat ${stat} 2>/dev/null); set -- \${stat##*")"}; echo "$3";`,
