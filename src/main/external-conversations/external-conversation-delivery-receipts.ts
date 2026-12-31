@@ -18,6 +18,7 @@ const RecordedDelivery = lazyZodSchema(() =>
       inTurn: z.literal(true).optional(),
       muted: z.literal(true).optional(),
       answered: z.literal(true).optional(),
+      cleared: z.literal(true).optional(),
       command: z.literal(true).optional()
     }),
     z.object({

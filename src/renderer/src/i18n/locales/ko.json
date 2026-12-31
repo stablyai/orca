@@ -32250,13 +32250,7 @@
       "mentionChatUnverifiable": "Orca가 이 채팅이 메시지를 받을 수 있는지 확인할 수 없습니다.",
       "mentionLabelChatUnavailable": "멘션된 봇: {{name}}, 채팅을 사용할 수 없음",
       "mentionOwnChats": "내 다른 채팅",
-      "mentionLabelChat": "멘션된 봇: {{name}}, 채팅",
-      "notStartedOver": "이전 요청을 처리 중이거나 답변을 기다리는 중입니다. 끝난 뒤 !new를 다시 보내 주세요.",
-      "cannotCompact": "이 에이전트는 채팅을 요약할 수 없습니다. 다이렉트 메시지에서 !new를 보내면 새 채팅이 시작됩니다.",
-      "compacted": "채팅을 요약했습니다.",
-      "compactCut": "채팅 요약이 끝나기 전에 중단되었습니다. !compact를 다시 보내 주세요.",
-      "nothingToCompact": "아직 요약할 내용이 없습니다.",
-      "startedOver": "새 채팅을 시작했습니다."
+      "mentionLabelChat": "멘션된 봇: {{name}}, 채팅"
     },
     "newChatWithAgent": "{{name}}과(와) 새 채팅 · {{agent}}",
     "avatar": {

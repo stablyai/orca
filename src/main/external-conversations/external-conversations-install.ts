@@ -25,6 +25,7 @@ import { DeliveryReceipts } from './external-conversation-delivery-receipts'
 import { orchestrationDbClassLoading } from '../runtime/orchestration/db/orchestration-db-class'
 import {
   findLinkForSession,
+  findLinksForSession,
   type ExternalConversationLinkStore
 } from './external-conversation-links'
 import { markThreadSeen } from './external-conversation-link-writes'
@@ -258,7 +259,7 @@ function connectorReplyOutbox(
     journal,
     chat: getStructuredAgentSessionHost,
     hasSession: (id) => getStructuredAgentSessionHost()?.deps.store.getConversation(id) != null,
-    isBot: (id) => Boolean(findLinkForSession(store, id)?.link.bot),
+    isBot: (id) => findLinksForSession(store, id).some(({ link }) => Boolean(link.bot)),
     agentOf: (sessionId) =>
       getStructuredAgentSessionHost()?.deps.store.getConversation(sessionId)?.provider ??
       findLinkForSession(store, sessionId)?.link.agent ??

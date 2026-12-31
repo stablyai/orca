@@ -104,21 +104,25 @@ export function pendingAsyncQuestionPrompt(
     : null
 }
 
-/** Any question the chat still waits on: in-memory summary first, else one read-only point query at rest. */
-export async function readAwaitedQuestion(
+/** Single-chat open async question: in-memory summary first, else one read-only point query at rest. */
+export async function readOpenAsyncQuestion(
   chat: ConversationChat | null,
   sessionId: string,
   signal?: AbortSignal,
   onError?: () => void
-): Promise<AgentSessionAwaitedQuestion | undefined> {
-  const live = chat?.readStatusSummary?.(sessionId)?.awaitsQuestion
+) {
+  const live = unclaimedSinglePick(
+    chat,
+    sessionId,
+    chat?.readStatusSummary?.(sessionId)?.awaitsQuestion
+  )
   if (live || !chat || signal?.aborted || chat.publishedWork?.(sessionId)) {
     return live
   }
   const conv = chat.deps?.store?.getConversation(sessionId)
   const db = chat.deps?.journalDatabase
   if (!conv || !db || db.isClosed) {
-    return undefined
+    return null
   }
   const point = await db.readers
     .point(
@@ -130,17 +134,10 @@ export async function readAwaitedQuestion(
       return null
     })
   const q = point?.kind === 'status-state' ? point.status.summary.openAsyncQuestion : undefined
-  return structuredAgentSessionAwaitsAnswer(q, conv.asyncQuestionsSkippedThrough) ? q : undefined
+  return structuredAgentSessionAwaitsAnswer(q, conv.asyncQuestionsSkippedThrough)
+    ? unclaimedSinglePick(chat, sessionId, q)
+    : null
 }
-
-/** The open question a chat app can answer. */
-export const readOpenAsyncQuestion = async (
-  chat: ConversationChat | null,
-  sessionId: string,
-  signal?: AbortSignal,
-  onError?: () => void
-) =>
-  unclaimedSinglePick(chat, sessionId, await readAwaitedQuestion(chat, sessionId, signal, onError))
 
 /** Once per start, warms at-rest Slack, Discord and Teams open questions in the journal worker before hello snapshot. */
 export async function warmCloudAsyncQuestions(

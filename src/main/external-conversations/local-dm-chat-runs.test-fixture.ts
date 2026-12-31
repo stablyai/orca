@@ -92,7 +92,7 @@ export function chatRuns(deps: {
       },
       end: (
         outcome: 'success' | 'failure' | 'interruption',
-        why?: { failure?: object; tone?: 'warning' }
+        why?: { failure?: object; tone?: 'warning'; text?: string }
       ) => {
         stop()
         const ended = row({

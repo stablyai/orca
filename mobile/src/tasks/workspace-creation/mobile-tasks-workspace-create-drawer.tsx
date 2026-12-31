@@ -1,4 +1,4 @@
-import { branchRefLabel } from '../../../../src/shared/git/refs/branch-ref-label'
+import { branchRefLabel } from '#shared/git/refs/branch-ref-label'
 import type { WorkspaceCreationSheetsModel } from './workspace-creation-sheets'
 import { BottomDrawer } from '../../components/bottom-drawer/BottomDrawer'
 import { View, Text } from 'react-native'

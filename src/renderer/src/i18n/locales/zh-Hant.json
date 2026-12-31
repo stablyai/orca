@@ -32139,13 +32139,7 @@
       "mentionChatUnverifiable": "Orca 無法確認此聊天能否接收訊息。",
       "mentionLabelChatUnavailable": "已提及 bot：{{name}}，聊天無法使用",
       "mentionOwnChats": "你的其他聊天",
-      "mentionLabelChat": "已提及 bot：{{name}}，聊天",
-      "notStartedOver": "上一個請求仍在處理，或正在等待回覆。之後請再次傳送 !new。",
-      "cannotCompact": "此代理程式無法總結聊天。在私訊中傳送 !new 可以開始新的聊天。",
-      "compacted": "聊天已總結。",
-      "compactCut": "聊天總結完成前已停止。請再次傳送 !compact。",
-      "nothingToCompact": "目前還沒有可總結的內容。",
-      "startedOver": "已開始新聊天。"
+      "mentionLabelChat": "已提及 bot：{{name}}，聊天"
     },
     "newChatWithAgent": "與 {{name}} 的新聊天 · {{agent}}",
     "avatar": {

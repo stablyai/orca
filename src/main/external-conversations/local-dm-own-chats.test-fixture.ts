@@ -1,3 +1,4 @@
+import { refuse } from '#shared/agent-session/failures/agent-session-wire-refusals'
 // A real seam, journal and link store behind a stand-in chat host, for the local chat apps' direct messages.
 import type { AgentSessionWireRefusal } from '#shared/agent-session/failures/agent-session-wire-refusals'
 import { mkdtempSync, rmSync } from 'node:fs'
@@ -70,8 +71,9 @@ export function createRealSeamHarness(bot: Bot, onFilled: () => void) {
   let nowMs = BASE_NOW
   let nextChatSeq = 1
   let nextTurnSeq = 1
-  // What holds a chat, and what each link save and message admission did, in order.
-  const holds = new Map<string, 'turn' | 'question'>()
+  // Why the host refuses a chat's `/clear`, the chats it cleared, and what each save and admission did, in order.
+  const holds = new Map<string, 'turnActive' | 'promptPending' | 'backgroundTasksRunning'>()
+  const clears: string[] = []
   const steps: string[] = []
   const sent: { sessionId: string; command: unknown; delivery?: string }[] = []
   const refusals: AgentSessionWireRefusal[] = []
@@ -245,12 +247,24 @@ export function createRealSeamHarness(bot: Bot, onFilled: () => void) {
     },
     ...runs.chat,
     currentWork: async (id: string) => ({
-      working: () => holds.get(id) === 'turn' || runs.running.has(id) || runs.starting.has(id),
+      working: () =>
+        holds.get(id) === 'turnActive' || runs.running.has(id) || runs.starting.has(id),
       hasActionablePrompt: () => false,
       actionablePrompts: () => []
     }),
+    conversationCommand: async (_c: unknown, { envelope }: { envelope: { sessionId: string } }) => {
+      const reason = holds.get(envelope.sessionId)
+      if (reason) {
+        return {
+          ok: false as const,
+          refusal: refuse('agent_session_operation_invalid', { reason }, 'Wait.')
+        }
+      }
+      clears.push(envelope.sessionId)
+      return { ok: true as const, value: {} }
+    },
     readStatusSummary: (id: string) =>
-      holds.get(id) === 'question'
+      holds.get(id) === 'promptPending'
         ? { awaitsQuestion: { itemId: 'q1', text: 'Which one?' } }
         : runs.runsCommand(id)
           ? { commandOnly: true }
@@ -452,6 +466,7 @@ export function createRealSeamHarness(bot: Bot, onFilled: () => void) {
       completionListeners.forEach((l) => l.onClosed?.(id))
     },
     holds,
+    clears,
     steps,
     sent,
     can,

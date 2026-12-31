@@ -48,6 +48,7 @@ export type ConversationChat = StructuredAgentTurnHost &
     | 'publishedWork'
     | 'conversation'
     | 'observeJournalPublications'
+    | 'conversationCommand'
   > & {
     mutations: Pick<StructuredAgentSessionHost['mutations'], 'respondToPrompt' | 'cancel'>
     readStatusSummary?: StructuredAgentSessionHost['readStatusSummary']
@@ -267,19 +268,14 @@ export function chatIsIdle(chat: ConversationChat | null, sessionId: string): bo
   return !work || (!work.working && !work.actionablePrompts.length)
 }
 
-/** What a Stop would stop: a running turn, or a prompt it waits on. */
-export async function chatHasWork(chat: ConversationChat, sessionId: string): Promise<boolean> {
-  const work = await chat.currentWork(sessionId)
-  return Boolean(work?.working() || work?.hasActionablePrompt())
-}
-
 /** The chat's own Stop, which also settles a pending prompt; an idle or uninstalled chat has nothing to stop. */
 export async function stopChat(
   chat: ConversationChat | null,
   link: Pick<ExternalConversationLink, 'sessionId'>,
   signal?: AbortSignal
 ): Promise<Delivery> {
-  if (!chat || !(await chatHasWork(chat, link.sessionId))) {
+  const work = await chat?.currentWork(link.sessionId)
+  if (!chat || !work || (!work.working() && !work.hasActionablePrompt())) {
     return { outcome: 'accepted' }
   }
   const mutation = envelope(chat, link, 'agentSession.cancel', {})

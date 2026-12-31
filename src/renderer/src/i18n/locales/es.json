@@ -32866,13 +32866,7 @@
       "mentionChatUnverifiable": "Orca no puede confirmar que este chat pueda recibir mensajes.",
       "mentionLabelChatUnavailable": "Bot mencionado: {{name}}, chat no disponible",
       "mentionOwnChats": "Tus otros chats",
-      "mentionLabelChat": "Bot mencionado: {{name}}, chat",
-      "notStartedOver": "La última solicitud sigue en curso o espera una respuesta. Después, envía !new otra vez.",
-      "cannotCompact": "Este agente no puede resumir un chat. En un mensaje directo, !new empieza uno nuevo.",
-      "compacted": "Chat resumido.",
-      "compactCut": "Se detuvo antes de terminar de resumir el chat. Envía !compact otra vez.",
-      "nothingToCompact": "Todavía no hay nada que resumir.",
-      "startedOver": "Nuevo chat iniciado."
+      "mentionLabelChat": "Bot mencionado: {{name}}, chat"
     },
     "newChatWithAgent": "Nuevo chat con {{name}} · {{agent}}",
     "avatar": {

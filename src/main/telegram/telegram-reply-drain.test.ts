@@ -267,13 +267,13 @@ describe('Telegram reply drain', () => {
 
   it('writes a line of Orca’s own in italics, and the bot’s words as they are', async () => {
     const h = await harness()
-    const note = row('d-1', 'a-1', 'New chat started.')
-    const said = row('d-2', 'a-2', 'New chat started.')
+    const note = row('d-1', 'a-1', 'Context cleared')
+    const said = row('d-2', 'a-2', 'Context cleared')
     await drain(
       h,
       memoryJournal([{ ...note, fill: { ...note.fill!, turnStartedAt: 0 } }, said]).journal
     )
-    expect(h.posts().map((p) => p.text)).toEqual(['<i>New chat started.</i>', 'New chat started.'])
+    expect(h.posts().map((p) => p.text)).toEqual(['<i>Context cleared</i>', 'Context cleared'])
   })
 
   it('posts an answer whose rows span pages once, and every page’s answers', async () => {

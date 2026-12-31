@@ -7,11 +7,7 @@ import { chatPaneKey, type ChatNews } from './external-conversation-chat'
 import type { EndedChatTurn } from './external-conversation-ended-turn'
 import type { ConversationEvent } from './external-conversation-events'
 import { HOST_CLOCK } from './external-conversation-host'
-import {
-  findEarlierLink,
-  findLinkForPane,
-  type ExternalConversationLinkStore
-} from './external-conversation-links'
+import { findLinkForPane, type ExternalConversationLinkStore } from './external-conversation-links'
 import { resolveOriginTurnEnd } from './external-conversation-origin-turn-end'
 import {
   turnFailure,
@@ -259,8 +255,7 @@ export function handleUnwatchedLocalTurnEnd(input: {
     return
   }
   const paneKey = chatPaneKey(news.sessionId)
-  const linkOf = () => findLinkForPane(store, paneKey) ?? findEarlierLink(store, paneKey)
-  const linked = linkOf()
+  const linked = findLinkForPane(store, paneKey)
   if (!linked || !localReplyAccount(linked.link)) {
     return
   }
@@ -295,7 +290,7 @@ export function handleUnwatchedLocalTurnEnd(input: {
         return
       }
       // Check live link synchronously right before enqueuing (no await between check and write).
-      if (signal.aborted || !originEnd.matches(linkOf() ?? undefined)) {
+      if (signal.aborted || !originEnd.matches(findLinkForPane(store, paneKey) ?? undefined)) {
         return
       }
       void enqueueLocalTurnReply(

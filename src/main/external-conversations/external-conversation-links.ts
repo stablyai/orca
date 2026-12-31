@@ -1,5 +1,4 @@
 import type { AgentMessageSource } from '../../shared/agent-session/journal/agent-session-message-source'
-import { chatPaneKey } from '#shared/agent-session/view/chat-pane-address'
 import { isConversationReport } from './external-conversation-turn-opener'
 import {
   conversationPlaceText,
@@ -95,20 +94,7 @@ export const allLinks = index.allLinks
 export const findLink = index.findLink
 export const findLinkForPane = index.findLinkForPane
 export const findLinksForSession = index.findLinksForSession
-/** A chat's conversation. One `!new` replaced still has it: what it finishes is answered there. */
-export const findLinkForSession: typeof index.findLinkForSession = (store, sessionId) =>
-  index.findLinkForSession(store, sessionId) ?? findEarlierLink(store, chatPaneKey(sessionId))
-
-/** The conversation a chat stood behind until `!new`, as that chat's own link. */
-export const findEarlierLink: typeof index.findLinkForPane = (store, paneKey) => {
-  for (const { workspace, link } of index.allLinks(store)) {
-    const sessionId = link.earlierChats?.find((id) => chatPaneKey(id) === paneKey)
-    if (sessionId) {
-      return { workspace, link: { ...link, sessionId, paneKey, adoptedTurn: undefined } }
-    }
-  }
-  return null
-}
+export const findLinkForSession = index.findLinkForSession
 
 /** Whether the chat answers a Slack thread, so its replies are written in Slack's markup. */
 export function sessionRepliesInSlack(

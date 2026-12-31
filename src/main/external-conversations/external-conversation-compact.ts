@@ -4,6 +4,7 @@ import { randomUUID } from 'node:crypto'
 import { agentSessionCompactCommandText } from '#shared/agent-session/conversation-context/agent-session-conversation-command'
 import { isAgentSessionCompactionRow } from '#shared/agent-session/conversation-context/agent-session-compaction'
 import { readAgentSessionFailureFact } from '#shared/agent-session/failures/agent-session-failure'
+import { agentSessionWriteNoticeParts } from '#shared/agent-session/failures/agent-session-refusal-notice'
 import { agentSessionRefusalFailure } from '#shared/agent-session/failures/agent-session-write-failure'
 import { agentJournalSubmissionKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
 import { createStructuredAgentSessionOperationId } from '#shared/agent-session/lifecycle/operations/structured-agent-session-mutation'
@@ -21,11 +22,9 @@ import {
   type ConversationChatHost
 } from './external-conversation-chat'
 import {
-  compactCut,
   compacted,
   compactFailed,
-  compactRefused,
-  nothingToCompact,
+  commandRefused,
   sayInOrcasWords
 } from './external-conversation-direct-command'
 import type { ExternalConversationSeamDeps } from './external-conversation-host'
@@ -125,7 +124,9 @@ export class Compactions {
         this.drop(key, messageId)
         return outcome.refusal.details?.reason === 'journalStorageFull'
           ? refused('disk_full')
-          : compactRefused(agentSessionRefusalFailure(outcome.refusal))
+          : commandRefused(
+              agentSessionWriteNoticeParts(agentSessionRefusalFailure(outcome.refusal), 'compact')
+            )
       }
     } catch {
       if (!taken) {
@@ -251,7 +252,7 @@ export class Compactions {
       // Held after its send failed, it waits for a press nobody in the chat app has: taken back.
       const held = card.holdReason === QUEUED_MESSAGE_PAUSED_SEND_FAILED
       return held && (await journal.queuedMessages.withdraw([messageId])).length > 0
-        ? { line: compactCut(), outcome: 'failed' }
+        ? { line: commandRefused(['notDoneCommand']), outcome: 'failed' }
         : null
     }
     // Before the read as well: a chat at rest starts nothing that an earlier run left behind.
@@ -284,15 +285,15 @@ export class Compactions {
         turnScope?.kind === 'turn' && turnScope.turnItemId === turn!.itemId ? [body] : []
       )
       // An agent that had nothing to do ends well too, with a warning in place of the summary.
-      const skipped = rows.some((body) => body.kind === 'status' && body.tone === 'warning')
-      const idle = skipped && !rows.some(isAgentSessionCompactionRow)
-      return { line: idle ? nothingToCompact() : compacted() }
+      const skipped = rows.find((body) => body.kind === 'status' && body.tone === 'warning')
+      const idle = !rows.some(isAgentSessionCompactionRow) && skipped?.kind === 'status'
+      return { line: idle ? skipped.text : compacted() }
     }
     const failure = turn
       ? end === 'failure' && structuredAgentSessionTurnFailure(snapshot.items, turn.itemId)
       : readAgentSessionFailureFact(sent?.rejection)
     return failure
       ? { line: compactFailed(failure), outcome: 'failed' }
-      : { line: compactCut(), outcome: 'cancelled' }
+      : { line: compactFailed({ kind: 'compactionUnconfirmed' }), outcome: 'cancelled' }
   }
 }

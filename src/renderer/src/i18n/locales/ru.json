@@ -35342,13 +35342,7 @@
       "mentionChatUnverifiable": "Orca не может подтвердить, что этот чат принимает сообщения.",
       "mentionLabelChatUnavailable": "Упомянут бот: {{name}}, чат недоступен",
       "mentionOwnChats": "Ваши другие чаты",
-      "mentionLabelChat": "Упомянут бот: {{name}}, чат",
-      "notStartedOver": "Последний запрос ещё выполняется или ждёт ответа. После этого отправьте !new ещё раз.",
-      "cannotCompact": "Этот агент не умеет сжимать чат. В личных сообщениях !new начинает новый.",
-      "compacted": "Чат сжат.",
-      "compactCut": "Работа прервалась до того, как чат был сжат. Отправьте !compact ещё раз.",
-      "nothingToCompact": "Пока нечего сжимать.",
-      "startedOver": "Новый чат начат."
+      "mentionLabelChat": "Упомянут бот: {{name}}, чат"
     },
     "newChatWithAgent": "Новый чат с {{name}} · {{agent}}",
     "avatar": {

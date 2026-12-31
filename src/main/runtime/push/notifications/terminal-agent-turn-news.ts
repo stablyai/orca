@@ -16,7 +16,7 @@ export type TerminalAgentTurnNewsItem = {
   row: AgentStatusIpcPayload
 }
 
-export type TerminalAgentTurnNewsDeps<Prepared> = {
+type TerminalAgentTurnNewsDeps<Prepared> = {
   readHookRow: (paneKey: string) => AgentStatusIpcPayload | null
   /** Runs when the news is decided, so what it reads is that moment's even if delivery waits. */
   prepare: (news: TerminalAgentTurnNewsItem) => Prepared

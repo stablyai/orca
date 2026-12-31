@@ -221,7 +221,7 @@ export function structuredAgentSessionStartReplay(
  *  is reread whenever the timer fires, so a timer that fired early, or a process suspended
  *  meanwhile, waits out what is truly left instead of ending the budget. Either way the timer and
  *  the abort listener are gone once it settles, and a late value is dropped. */
-export function withinBudget<T>(
+function withinBudget<T>(
   work: Promise<T>,
   remainingMs: () => number,
   signal: AbortSignal

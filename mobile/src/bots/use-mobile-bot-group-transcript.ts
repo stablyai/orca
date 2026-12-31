@@ -1,17 +1,14 @@
 import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react'
-import { isBotAgent } from '../../../src/shared/bot-types'
+import { isBotAgent } from '#shared/bot-types'
 import { AppState } from 'react-native'
-import type { BotGroup } from '../../../src/shared/bots/groups/bot-group'
-import { groupedBy } from '../../../src/shared/collections/grouped-by'
-import { botGroupRoomTimeline } from '../../../src/shared/bots/groups/bot-group-room-order'
-import { withCurrentBotGroupLooks } from '../../../src/shared/bots/groups/bot-group-roster'
-import type { BotGroupTurn } from '../../../src/shared/bots/groups/bot-group-schema'
-import { isBotGroupPersonPost } from '../../../src/shared/bots/groups/bot-group-turn-takeovers'
-import {
-  readBotGroupTranscript,
-  type ReadRoom
-} from '../../../src/shared/bots/groups/bot-group-transcript'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../src/shared/execution-host/execution-host'
+import type { BotGroup } from '#shared/bots/groups/bot-group'
+import { groupedBy } from '#shared/collections/grouped-by'
+import { botGroupRoomTimeline } from '#shared/bots/groups/bot-group-room-order'
+import { withCurrentBotGroupLooks } from '#shared/bots/groups/bot-group-roster'
+import type { BotGroupTurn } from '#shared/bots/groups/bot-group-schema'
+import { isBotGroupPersonPost } from '#shared/bots/groups/bot-group-turn-takeovers'
+import { readBotGroupTranscript, type ReadRoom } from '#shared/bots/groups/bot-group-transcript'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import { hasWaitingBotAvatar } from './avatars/bot-avatar-uploads'
 import { groupRead } from './bot-group-operations'
@@ -29,7 +26,7 @@ import {
   botGroupRoomConcerned,
   type BotChangeKind,
   type BotChangeScope
-} from '../../../src/shared/bots/core/bot-change-scope'
+} from '#shared/bots/core/bot-change-scope'
 const ROOM_KINDS: readonly BotChangeKind[] = ['groups', 'bot']
 const ITEM_KINDS: readonly BotChangeKind[] = ['items', 'workers']
 // A chat starting or ending a wait on the owner: what a member's asks are read from.

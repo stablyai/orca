@@ -37,8 +37,6 @@ export type LinkableChat = {
   agent: BotAgent
   bot?: ExternalConversationBot
   botSwitch?: BotThreadSwitch
-  /** Opened by `!new` in place of the conversation's chat, which keeps what it still owes there. */
-  startsOver?: true
   slackPlace?: SlackPlace
   account?: string
 }

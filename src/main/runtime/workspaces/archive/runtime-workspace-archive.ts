@@ -32,26 +32,26 @@ import type { LocalProjectGhExecOptions } from '../../../workspaces/execution-ho
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
 import { WORKSPACE_SELECTOR_NOT_FOUND } from '../catalog/workspace-selector-candidates'
 
-export type ArchiveManagedWorktreeResult = {
+type ArchiveManagedWorktreeResult = {
   worktreeId: string
   path: string
   branch: string
   warning?: string
 }
 
-export type RestoreArchivedWorktreeResult = {
+type RestoreArchivedWorktreeResult = {
   worktree: Worktree
   warning?: string
 }
 
-export type ArchiveManagedWorktreeOptions = Pick<
+type ArchiveManagedWorktreeOptions = Pick<
   RemoveManagedWorktreeOptions,
   'hostId' | 'resolvedTarget' | 'beforePtyStop' | 'afterPtyStop'
 >
 
-export type RestoreArchivedWorktreeOptions = { hostId?: string; setupDecision?: SetupDecision }
+type RestoreArchivedWorktreeOptions = { hostId?: string; setupDecision?: SetupDecision }
 
-export type RuntimeWorkspaceArchiveHost = {
+type RuntimeWorkspaceArchiveHost = {
   requireStore(): RuntimeStore
   resolveRemovalTarget(
     selector: string,

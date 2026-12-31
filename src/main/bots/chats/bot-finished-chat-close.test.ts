@@ -20,8 +20,6 @@ import { HOST_TEST_NOW } from '../../native-chat/agent-session-wire/host/testing
 import { eventually } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig-provider.test-fixture'
 import { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
 import { readAgentSessionRecordStore } from '../../runtime/orchestration/addressing/session-lineage/structured-session-lineage'
-import { chatPaneKey } from '#shared/agent-session/view/chat-pane-address'
-import type { ExternalConversationLink } from '#shared/connectors/external-conversation-link'
 import { sessionTabPlaceCheck } from '../../runtime/orchestration/mailbox/routing/structured-session-mail-address'
 import { closeFinishedBotChat, QUIET_BOT_CHAT_CLOSE_MS } from './bot-finished-chat-close'
 import { closeFinishedBotChatsOnStart, closeQuietBotChats } from './bot-finished-chat-sweeps'
@@ -92,7 +90,6 @@ describe('closeFinishedBotChat', () => {
     const itemWrites = new BotItemWriteRevisions()
     let onItemsRead: (() => void) | undefined
     let linkedSessions = new Set<string>()
-    let earlierChats: string[] | undefined
     const tabPeople = new Map<string, TabPerson[]>()
     let lookSessions = new Set<string>()
     const emptyRuns = (): { sessionId: string; startedAt: number; endedAt?: number }[] => []
@@ -102,14 +99,7 @@ describe('closeFinishedBotChat', () => {
       lookRuns: emptyRuns(),
       tidyRuns: emptyRuns(),
       bots: [bot],
-      folders: [
-        {
-          id: HOME_FOLDER_ID,
-          folderPath: '/tmp/bots/finish-bot',
-          externalConversations: new Array<ExternalConversationLink>()
-        }
-      ],
-      onTabClose: async (): Promise<void> => {}
+      folders: [{ id: HOME_FOLDER_ID, folderPath: '/tmp/bots/finish-bot' }]
     }
     const records = { list: () => bg.bots, assertEnabled: () => {}, workChoices: () => choices }
     const existingStore = async () => asyncItemsRemote(store, () => onItemsRead?.())
@@ -127,8 +117,7 @@ describe('closeFinishedBotChat', () => {
             })
           },
           getExternalConversationSeam: () => ({
-            linkForSession: (id: string) =>
-              linkedSessions.has(id) ? { sessionId: id, earlierChats } : undefined
+            linkForSession: (id: string) => (linkedSessions.has(id) ? { sessionId: id } : undefined)
           }),
           botItems: { itemWrites, existingStore },
           records
@@ -137,13 +126,6 @@ describe('closeFinishedBotChat', () => {
           requireStore: () =>
             withCatalogReads({
               getFolderWorkspaces: () => bg.folders,
-              getFolderWorkspace: (id: string) => bg.folders.find((folder) => folder.id === id),
-              updateFolderWorkspace: (id: string, patch: object) => {
-                bg.folders = bg.folders.map((f) => (f.id === id ? { ...f, ...patch } : f))
-              },
-              getWorktreeMeta: () => undefined,
-              getAllWorktreeMeta: () => ({}),
-              getRepos: () => [],
               getBots: () => bg.bots,
               getBotsIncludingPending: () => bg.bots
             })
@@ -169,7 +151,7 @@ describe('closeFinishedBotChat', () => {
           },
           focusLaunchedChatInHostWindow: vi.fn()
         },
-        tabClose: { closeChatTabs: async () => (await bg.onTabClose(), { hostList: true }) },
+        tabClose: { closeChatTabs: async () => ({ hostList: true }) },
         commands: { automations: { list: () => automations } }
       }
     })
@@ -189,9 +171,8 @@ describe('closeFinishedBotChat', () => {
       setOnItemsRead: (fn: (() => void) | undefined) => {
         onItemsRead = fn
       },
-      setLinked: (ids: string[], earlier?: string[]) => {
+      setLinked: (ids: string[]) => {
         linkedSessions = new Set(ids)
-        earlierChats = earlier
       },
       setLook: (ids: string[]) => {
         lookSessions = new Set(ids)
@@ -409,15 +390,7 @@ describe('closeFinishedBotChat', () => {
 
   it('closes quiet background chats after 7 quiet days, never quiet-closes tabbed chats, guards owed work, and restarts the clock on reopen', async () => {
     let clock = HOST_TEST_NOW
-    const {
-      rig: r,
-      db: d,
-      store,
-      bot,
-      runtime,
-      tabPeople,
-      setLinked
-    } = await setup(NO_TASK_CHAT, () => clock)
+    const { rig: r, db: d, store, bot, runtime, tabPeople } = await setup(NO_TASK_CHAT, () => clock)
     expect(await attachChat(r.host, BG_TASK_CHAT, 'thread-bg-quiet')).toMatchObject({ ok: true })
     await r.host.tabs.setSessionTabVisibility(BG_TASK_CHAT, false, undefined, { background: true })
     expect(await attachChat(r.host, TASK_CHAT, 'thread-open-task')).toMatchObject({ ok: true })
@@ -466,11 +439,6 @@ describe('closeFinishedBotChat', () => {
     d.db.prepare("UPDATE dispatch_contexts SET status = 'completed' WHERE run_id = ?").run(run.id)
     d.db.prepare("UPDATE tasks SET status = 'completed' WHERE run_id = ?").run(run.id)
 
-    // The chat a direct message talks to stays open; one its `!new` replaced closes.
-    setLinked([BG_TASK_CHAT])
-    expect(await closeFinishedBotChat(runtime, bot.id, BG_TASK_CHAT, 'quiet')).toBe(false)
-    setLinked([BG_TASK_CHAT], [BG_TASK_CHAT])
-
     // Host-start pass closes the quiet background chat that owes nothing. Tabbed chats stay open:
     // retiring the tab would drop an unsent phone draft scoped to it.
     const closedCount = await closeFinishedBotChatsOnStart(runtime)
@@ -496,37 +464,6 @@ describe('closeFinishedBotChat', () => {
     expect(await closeQuietBotChats(runtime, clock, undefined, 200, null)).toBe(1)
     expectTabPlace(BG_TASK_CHAT, 'closed')
   })
-
-  it.each([true, false])(
-    'keeps the way back of a chat `!new` replaced when it is opened again as it closes: %s',
-    async (reopened) => {
-      let clock = HOST_TEST_NOW
-      const { rig: r, bot, runtime, bg } = await setup(NO_TASK_CHAT, () => clock)
-      expect(await attachChat(r.host, BG_TASK_CHAT, 'thread-replaced')).toMatchObject({ ok: true })
-      await background(r, BG_TASK_CHAT)
-      bg.folders[0]!.externalConversations.push({
-        source: 'telegram',
-        externalId: 'telegram:77:501:dm',
-        sessionId: HOME,
-        paneKey: chatPaneKey(HOME),
-        agent: bot.agent,
-        bot: { kind: 'bot', botId: bot.id },
-        createdAt: clock,
-        earlierChats: [BG_TASK_CHAT]
-      })
-      bg.onTabClose = async () => {
-        if (reopened) {
-          await r.host.tabs.setSessionTabVisibility(BG_TASK_CHAT, true)
-        }
-      }
-      clock += QUIET_BOT_CHAT_CLOSE_MS + 60_000
-      expect(await closeFinishedBotChat(runtime, bot.id, BG_TASK_CHAT, 'quiet')).toBe(true)
-      expectTabPlace(BG_TASK_CHAT, reopened ? 'tab' : 'closed')
-      expect(bg.folders[0]!.externalConversations[0]!.earlierChats).toEqual(
-        reopened ? [BG_TASK_CHAT] : []
-      )
-    }
-  )
 
   it.each(['startup', 'daily'] as const)(
     'only closes tabless deleted-bot orphans in the %s sweep',

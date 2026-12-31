@@ -32095,13 +32095,7 @@
       "mentionChatUnverifiable": "Orca kann nicht bestätigen, dass dieser Chat Nachrichten annehmen kann.",
       "mentionLabelChatUnavailable": "Erwähnter Bot: {{name}}, Chat nicht verfügbar",
       "mentionOwnChats": "Deine anderen Chats",
-      "mentionLabelChat": "Erwähnter Bot: {{name}}, Chat",
-      "notStartedOver": "Die letzte Anfrage läuft noch oder wartet auf eine Antwort. Sende danach noch einmal !new.",
-      "cannotCompact": "Dieser Agent kann Chats nicht zusammenfassen. In einer Direktnachricht startet !new einen neuen.",
-      "compacted": "Chat zusammengefasst.",
-      "compactCut": "Abgebrochen, bevor der Chat zusammengefasst war. Sende noch einmal !compact.",
-      "nothingToCompact": "Noch nichts zusammenzufassen.",
-      "startedOver": "Neuer Chat gestartet."
+      "mentionLabelChat": "Erwähnter Bot: {{name}}, Chat"
     },
     "newChatWithAgent": "Neuer Chat mit {{name}} · {{agent}}",
     "avatar": {

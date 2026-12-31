@@ -1,11 +1,7 @@
-import {
-  composeWorktreeId,
-  getRepoIdFromWorktreeId,
-  worktreeIdsEqual
-} from '../../../src/shared/worktree/id'
+import { composeWorktreeId, getRepoIdFromWorktreeId, worktreeIdsEqual } from '#shared/worktree/id'
 import { defineHostQuery, useHostQuery } from '../query/host-query'
 import { noteUserOpen, takeUserOpen, useUserOpenRead, userOpenKey } from '../query/user-open-intent'
-import { normalizeRuntimePathForComparison } from '../../../src/shared/file-access/cross-platform-path'
+import { normalizeRuntimePathForComparison } from '#shared/file-access/cross-platform-path'
 import { useState } from 'react'
 import { ScrollView, Text, View } from 'react-native'
 import { SafeAreaView } from 'react-native-safe-area-context'

@@ -1,72 +1,39 @@
 // Words Orca acts on itself when a person sends them alone in their direct message with a bot.
+import { agentSessionConversationCommandFields } from '#shared/agent-session/conversation-context/agent-session-conversation-command'
+import {
+  agentSessionWriteNoticeParts,
+  agentSessionWriteNoticeSentences
+} from '#shared/agent-session/failures/agent-session-refusal-notice'
+import { agentSessionRefusalFailure } from '#shared/agent-session/failures/agent-session-write-failure'
+import {
+  AGENT_SESSION_WRITE_NOTICE_COPY,
+  type AgentSessionWriteNoticePart
+} from '#shared/agent-session/failures/agent-session-write-notice-copy'
+import { structuredAgentSessionCommandWriteRefusalCause } from '#shared/agent-session/failures/structured-agent-session-command-refusal-cause'
+import { heldConversationCommandParts } from '#shared/native-chat/input/commands/structured-conversation-command-hold'
+import { NATIVE_CHAT_NOTICE_COPY } from '#shared/native-chat/transcript/notices/native-chat-notice'
+import { formatAgentTypeLabel } from '#shared/agent-status/presentation/agent-type-label'
+import { joinSentences } from '#shared/text/sentence-joining'
 import {
   SYSTEM_NOTE_TURN,
   type JournalConnectorFilledReply
 } from '#shared/agent-session/journal/journal-connector-reply'
 import type { AgentSessionFailureFact } from '#shared/agent-session/failures/agent-session-failure'
 import { agentSessionFailureSentence } from '#shared/agent-session/failures/agent-session-failure-words'
-import {
-  agentSessionWriteNoticeParts,
-  agentSessionWriteNoticeSentences
-} from '#shared/agent-session/failures/agent-session-refusal-notice'
-import type { AgentSessionWriteFailure } from '#shared/agent-session/failures/agent-session-write-failure'
-import { AGENT_SESSION_WRITE_NOTICE_COPY } from '#shared/agent-session/failures/agent-session-write-notice-copy'
-import { joinSentences } from '#shared/text/sentence-joining'
-import { agentFailureSay } from '../notifications/agent-failure-notification-body'
-import { fillNotificationPlaceholders } from '../notifications/notification-options'
 import { directCommandWord, isCompactCommand } from '#shared/connectors/direct-command-word'
 import { isSlackDirectMessage } from '#shared/connectors/slack-direct-message'
 import { slackPlaceOfRef } from '#shared/connectors/slack-place'
 import { translateMain } from '../bots/shared-with-me/shared-bot-host-answers'
 import { enqueueLocalFilledReply, localReplyJournal } from '../local-connectors/disconnect-replies'
-import { readAgentSessionRecordStore } from '../runtime/orchestration/addressing/session-lineage/structured-session-lineage'
-import { botChatRecordEmpty } from '../runtime/rpc/methods/bots/chats/chat-list'
-import { readAwaitedQuestion } from './external-conversation-async-questions'
-import { chatHasWork, type ConversationChatHost } from './external-conversation-chat'
-import type { ConnectorMessage, ConversationKey } from './external-conversation-types'
-
-export const notStartedOver = () =>
-  translateMain(
-    'bots.chat.notStartedOver',
-    'Still working on the last request or waiting for an answer. Send !new again after that.'
-  )
-export const startedOver = () => translateMain('bots.chat.startedOver', 'New chat started.')
-export const cannotCompact = () =>
-  translateMain(
-    'bots.chat.cannotCompact',
-    'This agent can’t sum up a chat. In a direct message, !new starts a new one.'
-  )
-export const compacted = () => translateMain('bots.chat.compacted', 'Chat summed up.')
-export const nothingToCompact = () =>
-  translateMain('bots.chat.nothingToCompact', 'Nothing to sum up yet.')
-// The shared words name the app's own `/compact`.
-const asTyped = (words: string) => words.replace(/\/(?=compact\b|\{\{command\}\})/g, '!')
-const sayFailure = agentFailureSay(
-  (key, english) => asTyped(translateMain(key, english)),
-  fillNotificationPlaceholders
-)
-/** Why the chat could not take or finish `!compact`. */
-export const compactFailed = (failure: AgentSessionFailureFact) =>
-  agentSessionFailureSentence(failure, 'row', { command: 'compact' }, sayFailure)
-export const compactRefused = (failure: AgentSessionWriteFailure) =>
-  joinSentences(
-    agentSessionWriteNoticeSentences(
-      agentSessionWriteNoticeParts(failure, 'compact'),
-      (part) =>
-        asTyped(
-          translateMain(
-            `components.native-chat.writeNotice.${part}`,
-            AGENT_SESSION_WRITE_NOTICE_COPY[part]
-          )
-        ),
-      sayFailure
-    )
-  )
-export const compactCut = () =>
-  translateMain(
-    'bots.chat.compactCut',
-    'Stopped before the chat was summed up. Send !compact again.'
-  )
+import { agentFailureSay } from '../i18n/agent-failure-say'
+import { refusalOf } from './external-conversation-chain'
+import { callerFor, envelope, type ConversationChatHost } from './external-conversation-chat'
+import {
+  refused,
+  type ConnectorMessage,
+  type ConversationKey,
+  type Delivery
+} from './external-conversation-types'
 
 /** The command a message is, from a person. `!new` is one only outside a thread or topic of a direct message. */
 export function directCommandOf(
@@ -99,19 +66,69 @@ export function directCommandOf(
   return isNew ? 'new' : null
 }
 
-/** Whether the chat runs a turn, or waits for an answer to a question of its own, or may (no read). */
-export async function chatIsHeld(
+// The app's words name its own commands.
+const asTyped = (words: string) =>
+  words.replace(/\/clear\b/g, '!new').replace(/\/(?=compact\b|\{\{command\}\})/g, '!')
+const sayFailure = agentFailureSay((key, english) => asTyped(translateMain(key, english)))
+
+/** Why the chat did not take a command, in the app's words. */
+export const commandRefused = (parts: readonly AgentSessionWriteNoticePart[]): string =>
+  joinSentences(
+    agentSessionWriteNoticeSentences(
+      parts,
+      (part) =>
+        asTyped(
+          translateMain(
+            `components.native-chat.writeNotice.${part}`,
+            AGENT_SESSION_WRITE_NOTICE_COPY[part]
+          )
+        ),
+      sayFailure
+    )
+  )
+
+/** Why the chat did not finish `!compact`. */
+export const compactFailed = (failure: AgentSessionFailureFact) =>
+  agentSessionFailureSentence(failure, 'row', { command: 'compact' }, sayFailure)
+export const compactUnavailable = (agent: string | undefined) => {
+  const context = agent ? { agentName: formatAgentTypeLabel(agent) } : {}
+  return agentSessionFailureSentence({ kind: 'commandUnavailable' }, 'row', context, sayFailure)
+}
+
+/** `!new` is the app's `/clear`, with its admission: null once cleared, else why not. */
+export async function clearChat(
   chats: ConversationChatHost | undefined,
   sessionId: string,
   signal: AbortSignal
-): Promise<boolean> {
+): Promise<string | Delivery | null> {
   const chat = await chats?.ensure()
-  if (!chat?.deps.store.getConversation(sessionId)) {
-    return false
+  const fields = agentSessionConversationCommandFields('clear')
+  const mutation = chat && envelope(chat, { sessionId }, 'agentSession.conversationCommand', fields)
+  if (!mutation) {
+    return refused('agent_not_reachable')
   }
-  let unread = false
-  const asked = await readAwaitedQuestion(chat, sessionId, signal, () => (unread = true))
-  return unread || Boolean(asked) || (await chatHasWork(chat, sessionId))
+  if (signal.aborted) {
+    return refused(refusalOf(signal))
+  }
+  const caller = callerFor({ sessionId })
+  const params = { envelope: mutation, command: 'clear', userSend: true } as const
+  try {
+    const result = await chat.conversationCommand(caller, params)
+    if (result.ok) {
+      return null
+    }
+    const failure = agentSessionRefusalFailure(result.refusal)
+    // As the composer says it: a question before its turn, and background tasks as pending work.
+    const asks = (await chat.currentWork(sessionId))?.hasActionablePrompt()
+    const hold = asks ? 'prompt' : structuredAgentSessionCommandWriteRefusalCause(failure)
+    return commandRefused(
+      hold && hold !== 'retry'
+        ? heldConversationCommandParts('clear', hold)
+        : agentSessionWriteNoticeParts(failure, 'clear')
+    )
+  } catch {
+    return { outcome: 'unknown', reason: 'writer_failed' }
+  }
 }
 
 /** What `!compact` runs as; `refused` where the chat's agent can't, null for any other message. */
@@ -148,11 +165,13 @@ export const answersNothing = async (
   directCommandOf(key, message) === 'new' ||
   (sessionId !== undefined && (await compactOf(chats, key, sessionId, message)) !== null)
 
-/** Whether nobody has written in the chat yet. */
-export function chatIsEmpty(sessionId: string): boolean {
-  const record = readAgentSessionRecordStore()?.getRecord(sessionId)
-  return Boolean(record && botChatRecordEmpty(record))
-}
+export const compacted = () =>
+  translateMain('components.native-chat.notices.compaction', NATIVE_CHAT_NOTICE_COPY.compaction)
+export const cleared = () =>
+  translateMain(
+    'components.native-chat.notices.contextCleared',
+    NATIVE_CHAT_NOTICE_COPY.contextCleared
+  )
 
 /** Answers in Orca's own words, through the outbox every chat app posts from. */
 export const sayInOrcasWords = (

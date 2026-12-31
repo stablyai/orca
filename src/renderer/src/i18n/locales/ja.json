@@ -32291,13 +32291,7 @@
       "mentionChatUnverifiable": "このチャットがメッセージを受け取れるかどうか、Orca は確認できません。",
       "mentionLabelChatUnavailable": "メンションされたボット: {{name}}、チャットを利用できません",
       "mentionOwnChats": "自分のほかのチャット",
-      "mentionLabelChat": "メンションされたボット: {{name}}、チャット",
-      "notStartedOver": "前の依頼を処理中か、回答待ちです。それが済んでから、もう一度 !new を送信してください。",
-      "cannotCompact": "この Agent はチャットを要約できません。ダイレクトメッセージで !new を送信すると、新規チャットを始められます。",
-      "compacted": "チャットを要約しました。",
-      "compactCut": "チャットの要約が終わる前に停止しました。もう一度 !compact を送信してください。",
-      "nothingToCompact": "まだ要約する内容がありません。",
-      "startedOver": "新しいチャットを開始しました。"
+      "mentionLabelChat": "メンションされたボット: {{name}}、チャット"
     },
     "newChatWithAgent": "{{name}} との新規チャット · {{agent}}",
     "avatar": {

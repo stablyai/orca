@@ -8,14 +8,12 @@ import {
   parseSlackPlace,
   slackPlaceOfConversation
 } from '../../shared/connectors/slack-mirror-state'
-import { chatPaneKey } from '#shared/agent-session/view/chat-pane-address'
 import { isLocalChatAppSource } from '#shared/connectors/chat-app-registry'
 import { folderWorkspaceKey } from '../../shared/workspace/identity/workspace-scope'
 import type { AgentPaneWorkspace } from '../agent-hooks/observations/agent-transition-detector'
 import { chatLink, type LinkableChat } from './external-conversation-chat-delivery'
 import {
   allLinks,
-  findEarlierLink,
   findLink,
   findLinkForPane,
   linksOf,
@@ -217,23 +215,6 @@ export function labelLink(
   }
 }
 
-/** A chat `!new` replaced that closed after quiet days, owing nothing, has nothing left to say in the conversation. */
-export function forgetEarlierChat(store: ExternalConversationLinkStore, sessionId: string): void {
-  const { workspace, link } = findEarlierLink(store, chatPaneKey(sessionId)) ?? {}
-  const current = link && findLink(store, link)?.link
-  if (workspace && current) {
-    const earlierChats = current.earlierChats?.filter((id) => id !== link.sessionId)
-    writeLink(store, workspace, { ...current, earlierChats })
-  }
-}
-
-/** The chats `!new` took the conversation from, the one it takes it from now included. */
-function earlierChatsOf(kept: ExternalConversationLink | undefined, chat: LinkableChat) {
-  const before = kept?.earlierChats ?? []
-  const now = kept?.bot?.kind === 'bot' && chat.startsOver ? [...before, kept.sessionId] : before
-  return now.length > 0 ? { earlierChats: now } : {}
-}
-
 /** A chat link, unless this exact one exists; a conversation names one place and a chat has one conversation. */
 export function writeChatLink(
   store: ExternalConversationLinkStore,
@@ -251,8 +232,7 @@ export function writeChatLink(
   const movedBot = Boolean(found?.link.bot && chat.bot && found.link.bot.botId !== chat.bot.botId)
   const existing = movedBot ? null : found
   const title =
-    (chat.startsOver ? undefined : existing?.link.title) ??
-    (text === undefined ? '' : externalConversationTitle(key.source, text))
+    existing?.link.title ?? (text === undefined ? '' : externalConversationTitle(key.source, text))
   // Sends follow the first link found, and events and replies name a chat's conversation by its pane.
   // A bot's chat is the exception: its Home chat answers whichever conversation wrote to it last.
   // A bot's own thread is new to the owner until its chat is first opened; a relink keeps that.
@@ -270,7 +250,6 @@ export function writeChatLink(
   const named = appName ?? found?.link.appName
   const link: ExternalConversationLink = {
     ...base,
-    ...earlierChatsOf(kept, chat),
     ...(kept?.compacting ? { compacting: kept.compacting } : {}),
     ...(named ? { appName: named } : {}),
     ...(slackPlace ? { slackPlace } : kept?.slackPlaceChecked ? { slackPlaceChecked: true } : {}),

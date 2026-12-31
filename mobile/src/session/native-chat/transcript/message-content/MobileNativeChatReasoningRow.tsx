@@ -8,9 +8,9 @@ import { Brain } from 'lucide-react-native'
 import {
   nativeChatReasoningDisclosureKey,
   nativeChatReasoningHeadline
-} from '../../../../../../src/shared/native-chat/transcript/row-content/native-chat-reasoning-row'
-import type { NativeChatMessage } from '../../../../../../src/shared/native-chat/native-chat-types'
-import { deriveNativeChatRowContent } from '../../../../../../src/shared/native-chat/transcript/row-content/native-chat-row-content'
+} from '#shared/native-chat/transcript/row-content/native-chat-reasoning-row'
+import type { NativeChatMessage } from '#shared/native-chat/native-chat-types'
+import { deriveNativeChatRowContent } from '#shared/native-chat/transcript/row-content/native-chat-row-content'
 import { useMobileNativeChatFullMessage } from './MobileNativeChatFullContent'
 import { MobileNativeChatMarkdown } from './MobileNativeChatMarkdown'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'

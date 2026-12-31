@@ -12,7 +12,6 @@ import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { readBotChats } from '../../runtime/rpc/methods/bots/chats/chat-list'
 import { readSharedBotChatTreeParts } from '../chat-tree/bot-chat-tree-host'
 import type { BotTurnList } from '../turns/bot-turn-lists'
-import { findLinkForSession } from '../../external-conversations/external-conversation-links'
 import { readAgentSessionRecordStore } from '../../runtime/orchestration/addressing/session-lineage/structured-session-lineage'
 import { botSessionCliCommand } from './bot-session-cli-command'
 import { BOT_ORCA_CLI } from '../turns/bot-orca-cli-command'
@@ -119,11 +118,7 @@ export async function readBotRecentChats(
   if (rows.length === 0 && !readAgentSessionRecordStore()) {
     throw new Error('Chat records unavailable')
   }
-  // A chat `!new` opened knows nothing of the ones before it in its conversation.
-  const store = runtime.parts.host.requireStore()
-  const before = new Set(findLinkForSession(store, sessionId)?.link.earlierChats)
-  const others = rows.filter((row) => !before.has(row.id))
-  const candidates = others.map((row): BotRecentChat => ({
+  const candidates = rows.map((row): BotRecentChat => ({
     id: row.id,
     title: row.title,
     lastActivityAt: row.lastActivityAt,

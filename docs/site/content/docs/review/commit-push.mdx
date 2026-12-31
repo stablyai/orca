@@ -47,7 +47,7 @@ Amending is explicit — **Commit → Amend**. Orca won't amend commits that hav
 
 ## Source control panel
 
-The sidebar **Source Control** panel exposes the same actions without leaving your current view: stage and discard files, write a commit message, and run **Commit**, **Push**, **Pull**, or **Sync** as one-click actions. Paths render as UTF-8 even when they contain non-ASCII characters. **Stage all** stages every change even when the changed-file list is capped, because the host resolves the full set of paths.
+The sidebar **Source Control** panel exposes the same actions without leaving your current view: stage and discard files, write a commit message, and run **Commit**, **Push**, **Pull**, or **Sync** as one-click actions. Paths render as UTF-8 even when they contain non-ASCII characters. **Stage All** stages every change even when the changed-file list is capped, because the host resolves the full set of paths.
 
 The branch context row at the top shows the current branch (or detached HEAD) stacked above the compare base (`branch → base`) alongside **Create PR** or the existing PR link so Create PR and remote actions never hide which branch you're on. When the branch has a usable merge base, a compact chip shows total lines added and removed against that fork point (one ranged diff, not a sum of staged/unstaged areas). Hover the chip for a **Code breakdown** when the host publishes splits: **Source**, **Tests**, and **Generated** (generated only when non-zero) — path heuristics only, not content analysis. Long branch names truncate so they do not cover the chip.
 
