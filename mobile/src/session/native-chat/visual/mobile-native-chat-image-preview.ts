@@ -127,7 +127,8 @@ function writeCachedChatImage(cache: ClientImageCache, key: string, uri: string)
 export async function readHostChatImage(
   source: MobileNativeChatImageSource,
   path: string,
-  signal: AbortSignal
+  signal: AbortSignal,
+  { pageOversized = true }: { pageOversized?: boolean } = {}
 ): Promise<string | null> {
   if (signal.aborted) {
     return null
@@ -141,7 +142,10 @@ export async function readHostChatImage(
       return cached
     }
   }
-  let entry = cache.inFlight.get(cacheKey)
+  const refuseOversized = !immutable && !pageOversized
+  // A paging caller must not join a read that gives up on size.
+  const inFlightKey = refuseOversized ? `${cacheKey}\0refuse-oversized` : cacheKey
+  let entry = cache.inFlight.get(inFlightKey)
   if (!entry || entry.controller.signal.aborted) {
     const controller = new AbortController()
     const sharedSignal = controller.signal
@@ -156,6 +160,9 @@ export async function readHostChatImage(
         )
         let uri: string | null
         if (!reply.ok && reply.error.message === 'file_too_large') {
+          if (refuseOversized) {
+            return null
+          }
           uri = immutable
             ? await readStoredImageInRanges(client, path, sharedSignal)
             : await readHostImageInRanges(source, path, sharedSignal, reply._meta?.runtimeId)
@@ -173,13 +180,13 @@ export async function readHostChatImage(
       } catch {
         return null
       } finally {
-        if (cache.inFlight.get(cacheKey)?.controller === controller) {
-          cache.inFlight.delete(cacheKey)
+        if (cache.inFlight.get(inFlightKey)?.controller === controller) {
+          cache.inFlight.delete(inFlightKey)
         }
       }
     })()
     entry = { promise, controller, waiters: 0 }
-    cache.inFlight.set(cacheKey, entry)
+    cache.inFlight.set(inFlightKey, entry)
   }
   const activeEntry = entry
   activeEntry.waiters += 1
