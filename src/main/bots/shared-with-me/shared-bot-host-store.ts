@@ -11,7 +11,7 @@ import { ResumeCredential } from './shared-bot-resume-credential'
 import { SharedBotRenewals } from './shared-bot-renewals'
 import { writeSecureFileAsync } from '#shared/secure-storage/secure-file-async-write'
 import { NODE_PAIRED_E2EE_PRIMITIVES } from '#shared/remote-runtime/e2ee/node/paired-e2ee-node-primitives'
-import nacl from 'tweetnacl'
+import { generateEd25519KeyPair } from '#shared/remote-runtime/e2ee/node/ed25519-crypto'
 import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import { isFileMissing } from '#shared/errors/errno-code'
 
@@ -106,7 +106,7 @@ export function newSharedBotHostEntry(share: {
   botName: string
   ownerName: string
 }): SharedBotHostEntry {
-  const device = nacl.sign.keyPair()
+  const device = generateEd25519KeyPair()
   const seal = NODE_PAIRED_E2EE_PRIMITIVES.generateKeyPair()
   const b64 = (bytes: Uint8Array): string => Buffer.from(bytes).toString('base64')
   return {

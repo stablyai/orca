@@ -68,10 +68,13 @@ type SealPrimitives = Pick<
   | 'encodeBase64'
   | 'decodeBase64'
   | 'publicKeyFromBase64'
->
+> &
+  Partial<Pick<PairedE2EEPrimitives, 'verifyEd25519' | 'sha256'>>
 
 const KEY_BYTES = 32
 const SIGNATURE_BYTES = 64
+let textEncoder: TextEncoder | null = null
+let textDecoder: TextDecoder | null = null
 
 const concat = (...parts: Uint8Array[]): Uint8Array => {
   const out = new Uint8Array(parts.reduce((total, part) => total + part.length, 0))
@@ -106,8 +109,10 @@ function openWith(
   return primitives.openLegacyBinary(bytes.subarray(KEY_BYTES), sharedKey)
 }
 
-const json = (value: unknown): Uint8Array => new TextEncoder().encode(JSON.stringify(value))
-const parsed = (bytes: Uint8Array): unknown => JSON.parse(new TextDecoder().decode(bytes))
+const json = (value: unknown): Uint8Array =>
+  (textEncoder ??= new TextEncoder()).encode(JSON.stringify(value))
+const parsed = (bytes: Uint8Array): unknown =>
+  JSON.parse((textDecoder ??= new TextDecoder()).decode(bytes))
 
 /** The offer sealed to the device's sealKey (share_accept), as the host PUTs it. */
 export function sealBotTeamShareOffer(
@@ -161,8 +166,10 @@ export function openComputerCode(
 }
 
 // The signature names the host it was sealed to, so one host can't re-seal a message to another.
-const heldTranscript = (primitives: SealPrimitives, hostKey: string, body: Uint8Array) =>
-  sha256(concat(primitives.publicKeyFromBase64(hostKey), body))
+const heldTranscript = (primitives: SealPrimitives, hostKey: string, body: Uint8Array) => {
+  const input = concat(primitives.publicKeyFromBase64(hostKey), body)
+  return primitives.sha256 ? primitives.sha256(input) : sha256(input)
+}
 
 /** `ephemeral public key ‖ box(signature ‖ message JSON)`, base64: what the cloud holds. */
 export async function sealBotTeamShareHeldMessage(
@@ -217,7 +224,8 @@ export function openBotTeamShareHeldMessage(
       devicePublicKeyB64: message.data.devicePublicKey,
       deviceProofB64: primitives.encodeBase64(plaintext.subarray(0, SIGNATURE_BYTES)),
       purpose: 'share-send',
-      transcriptHashB64: primitives.encodeBase64(heldTranscript(primitives, args.hostKey, body))
+      transcriptHashB64: primitives.encodeBase64(heldTranscript(primitives, args.hostKey, body)),
+      verifySignature: primitives.verifyEd25519
     })
     return signed ? message.data : null
   } catch {

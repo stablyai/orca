@@ -1,4 +1,3 @@
-import nacl from 'tweetnacl'
 import {
   encodeMobileE2EEV2Transcript,
   validateMobileE2EEV2Handshake,
@@ -11,7 +10,11 @@ import {
   openMobileE2EEV2Frame,
   sealMobileE2EEV2Frame
 } from '../../../../../shared/remote-runtime/e2ee/mobile-e2ee-v2-framing'
-import { deriveSharedKey } from '../../../../../shared/remote-runtime/e2ee/node/e2ee-crypto'
+import {
+  derivePublicKeyFromSecret,
+  deriveSharedKey,
+  nodeRandomBytes
+} from '../../../../../shared/remote-runtime/e2ee/node/e2ee-crypto'
 import { deriveMobileE2EEV2KeySchedule } from '../../../../../shared/remote-runtime/e2ee/node/mobile-e2ee-v2-node-key-schedule'
 import {
   decodeNodeCanonicalBase64,
@@ -58,8 +61,8 @@ export class DesktopMobileE2EEV2Session {
       return null
     }
     const hello = args.hello as MobileE2EEV2Hello
-    const serverKeys = nacl.box.keyPair.fromSecretKey(args.serverSecretKey)
-    const randomBytes = args.randomBytes ?? ((length: number) => nacl.randomBytes(length))
+    const serverPublicKey = derivePublicKeyFromSecret(args.serverSecretKey)
+    const desktopNonce = (args.randomBytes ?? nodeRandomBytes)(32)
     const offeredCiphers = Array.isArray(hello.capabilities?.ciphers)
       ? hello.capabilities.ciphers
       : undefined
@@ -71,9 +74,17 @@ export class DesktopMobileE2EEV2Session {
     const ready: MobileE2EEV2Ready = {
       type: 'e2ee_ready',
       v: 2,
-      desktopPublicKeyB64: Buffer.from(serverKeys.publicKey).toString('base64'),
+      desktopPublicKeyB64: Buffer.from(
+        serverPublicKey.buffer,
+        serverPublicKey.byteOffset,
+        serverPublicKey.byteLength
+      ).toString('base64'),
       clientNonceB64: hello.clientNonceB64,
-      desktopNonceB64: Buffer.from(randomBytes(32)).toString('base64'),
+      desktopNonceB64: Buffer.from(
+        desktopNonce.buffer,
+        desktopNonce.byteOffset,
+        desktopNonce.byteLength
+      ).toString('base64'),
       selection: {
         framing: 2,
         payloadKinds: ['text', 'binary'],

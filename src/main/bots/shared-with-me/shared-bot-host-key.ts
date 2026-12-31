@@ -1,6 +1,6 @@
 // A kept share as the paired path reaches its host (shared-host-keys.ts): its device key signs in,
 // and its entry keeps the Relay invite and resume credential.
-import nacl from 'tweetnacl'
+import { signEd25519Detached } from '#shared/remote-runtime/e2ee/node/ed25519-crypto'
 import type {
   SharedHost,
   SharedHostRegistry
@@ -29,7 +29,7 @@ export function sharedHostOfEntry(
     credential: {
       kind: 'device-key',
       deviceId: offer.deviceId,
-      sign: async (message) => nacl.sign.detached(message, secretKey)
+      sign: async (message) => signEd25519Detached(message, secretKey)
     },
     relay: {
       entry: () => store.get(shareId),

@@ -29,6 +29,9 @@ export type PairedE2EEPrimitives = {
   // Optional hardware-accelerated Node AES-256-GCM AEAD overrides for E2EE v2 cipher negotiation.
   sealAes256Gcm?: AeadSeal
   openAes256Gcm?: AeadOpen
+  // Optional native Ed25519 / SHA-256 overrides; absent overrides fall back to tweetnacl / @noble/hashes.
+  verifyEd25519?: (message: Uint8Array, signature: Uint8Array, publicKey: Uint8Array) => boolean
+  sha256?: (data: Uint8Array) => Uint8Array
   // Null for anything but canonical padded base64.
   decodeCanonicalBase64?: (value: string) => Uint8Array | null
   decodeUtf8?: (bytes: Uint8Array) => string

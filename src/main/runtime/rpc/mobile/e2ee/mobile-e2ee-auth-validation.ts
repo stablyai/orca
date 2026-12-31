@@ -1,6 +1,7 @@
 import { hostReadsTokenCapabilities } from '../../../../../shared/remote-runtime/pairing/runtime-relay-endpoint'
 import type { DesktopMobileE2EEV2Session } from './mobile-e2ee-v2-desktop-session'
 import { publicKeyFromBase64 } from '../../../../../shared/remote-runtime/e2ee/node/e2ee-crypto'
+import { verifyEd25519Detached } from '#shared/remote-runtime/e2ee/node/ed25519-crypto'
 import { parseRemoteRuntimeJsonText } from '../../../../../shared/remote-runtime/requests/remote-runtime-request-frames'
 import {
   isDeviceProofB64,
@@ -205,7 +206,8 @@ export function authenticateMobileE2EE<
     devicePublicKeyB64: resolution.devicePublicKeyB64,
     deviceProofB64: auth.deviceProofB64,
     purpose: 'auth',
-    transcriptHashB64: args.v2Session.transcriptHashB64
+    transcriptHashB64: args.v2Session.transcriptHashB64,
+    verifySignature: verifyEd25519Detached
   })
   if (!verified) {
     return { ok: false, code: 'bad_proof' }

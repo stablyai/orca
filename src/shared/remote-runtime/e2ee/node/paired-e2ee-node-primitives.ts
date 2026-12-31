@@ -1,4 +1,4 @@
-import { createCipheriv, createDecipheriv } from 'node:crypto'
+import { createCipheriv, createDecipheriv, createHash } from 'node:crypto'
 import {
   decrypt,
   decryptBytes,
@@ -10,11 +10,15 @@ import {
   publicKeyFromBase64,
   publicKeyToBase64
 } from './e2ee-crypto'
+import { verifyEd25519Detached } from './ed25519-crypto'
 import { deriveMobileE2EEV2KeySchedule } from './mobile-e2ee-v2-node-key-schedule'
 import type { PairedE2EEPrimitives } from '../paired-e2ee-primitives'
 
 const TEXT_DECODER = new TextDecoder()
-const BASE64_DECODE_TABLE = new Int8Array(128).fill(-1)
+const BASE64_DECODE_TABLE = new Int8Array(128)
+for (let index = 0; index < 128; index++) {
+  BASE64_DECODE_TABLE[index] = -1
+}
 {
   const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/'
   for (let index = 0; index < alphabet.length; index++) {
@@ -90,6 +94,18 @@ export function openNodeAes256Gcm(
   }
 }
 
+const SHA256_DIGEST_LENGTH = 32
+
+function nodeSha256(data: Uint8Array): Uint8Array<ArrayBuffer> {
+  const digest = createHash('sha256').update(data).digest()
+  if (digest.byteLength !== SHA256_DIGEST_LENGTH) {
+    throw new Error(`Unexpected SHA-256 digest length: ${digest.byteLength}`)
+  }
+  const out = new Uint8Array(SHA256_DIGEST_LENGTH)
+  out.set(digest, 0)
+  return out
+}
+
 export const NODE_PAIRED_E2EE_PRIMITIVES: PairedE2EEPrimitives = {
   generateKeyPair,
   deriveSharedKey,
@@ -110,5 +126,7 @@ export const NODE_PAIRED_E2EE_PRIMITIVES: PairedE2EEPrimitives = {
   openLegacyBinary: decryptBytes,
   sealAes256Gcm: sealNodeAes256Gcm,
   openAes256Gcm: openNodeAes256Gcm,
+  verifyEd25519: verifyEd25519Detached,
+  sha256: nodeSha256,
   deriveV2KeySchedule: deriveMobileE2EEV2KeySchedule
 }

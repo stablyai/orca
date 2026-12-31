@@ -2,6 +2,7 @@ import type {
   RegisterDeviceKeyParams,
   RegisterDeviceKeyResult
 } from '../../../../shared/remote-runtime/pairing/device-key-registration-contract'
+import { verifyEd25519Detached } from '#shared/remote-runtime/e2ee/node/ed25519-crypto'
 import {
   sanitizeDeviceLabel,
   verifyDeviceProof
@@ -24,7 +25,8 @@ export function registerSocketDeviceKey(
       devicePublicKeyB64: params.devicePublicKeyB64,
       deviceProofB64: params.deviceProofB64,
       purpose: 'register',
-      transcriptHashB64: socket.transcriptHashB64
+      transcriptHashB64: socket.transcriptHashB64,
+      verifySignature: verifyEd25519Detached
     })
   ) {
     throw new Error('bad_proof')
