@@ -218,8 +218,17 @@ class BotRequestChat {
       if (disposition !== 'ended' || !this.current) {
         return
       }
-      const sent = await reads.turnContinuation([turn])
-      if (!sent || sent.dispatchState === 'rejected') {
+      // Every Antigravity Continue names the first limited turn, so also look from the one this turn continued.
+      const { opener } = await reads.turnAttribution(turn, Number.MAX_SAFE_INTEGER)
+      const openedBy = opener ? await reads.acceptedSendOfRow(opener.itemId) : null
+      const sent = await reads.turnContinuation(
+        openedBy?.continuesTurnItemId ? [turn, openedBy.continuesTurnItemId] : [turn]
+      )
+      if (
+        !sent ||
+        sent.clientMessageId === openedBy?.clientMessageId ||
+        sent.dispatchState === 'rejected'
+      ) {
         break
       }
       const { clientMessageId, payloadFingerprint: fingerprint } = sent
