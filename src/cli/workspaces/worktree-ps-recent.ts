@@ -32,7 +32,7 @@ export function getOptionalDurationFlag(
 
 /** An agent busy or waiting right now is active, whatever the clocks say. */
 function hasBusyAgent(row: RuntimeWorktreePsSummary): boolean {
-  return reportsAgents(row)
+  return reportsAgents(row) && row.agents.length > 0
     ? row.agents.some((agent) => agent.state !== 'done')
     : isBusyStatus(row.status)
 }
