@@ -149,6 +149,7 @@ export const BackendDesktopCoreCallSchema = lazyZodSchema(() =>
       })
     }),
     z.object({ call: z.literal('listLocalSshTargetIds') }),
+    z.object({ call: z.literal('watchSavedBrowserTabs'), watching: z.boolean() }),
     z.object({
       call: z.literal('openBotDeepLink'),
       args: z.object({

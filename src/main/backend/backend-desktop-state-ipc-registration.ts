@@ -125,7 +125,7 @@ export async function registerBackendDesktopStateIpcHandlers(
     )
   const appliedLanguage = store.getSettings().uiLanguage
   await applyInitialUiLanguage(appliedLanguage)
-  registerSessionHandlers(store, runtime, registrar, resolveBackendSessionSender)
+  registerSessionHandlers(store, runtime, registrar, resolveBackendSessionSender, true)
   ensureChatUiLaunchTipCohort(store)
   registerOnboardingHandlers(store, registrar)
 
