@@ -138,7 +138,7 @@ export function readWorkerHandoffs(
 
   // Look for sibling workers, including inherited Runs, and any replies still on the way.
   // Leave deliverable status requests visible: a new request stops follow-up mail deferring this one.
-  // Exclude the ended turn's own mail: its send rows may not have been retired to read = 1 yet.
+  // Exclude the ended turn's own mail while its send row is unretired. Without one, an unread message was only pointed at.
   const pending = db.db
     .prepare(
       `${CHAT_MAILBOXES}
@@ -157,7 +157,8 @@ export function readWorkerHandoffs(
        LEFT JOIN messages child ON child.id = c.message_id
        WHERE m.read = 0 AND m.delivery_contract = 'current_delivery'
          AND m.type IN ('worker_done', 'escalation', 'status', 'merge_ready', 'handoff', 'decision_gate', 'question')
-         AND m.id NOT IN (SELECT value FROM json_each(?4))
+         AND NOT (m.id IN (SELECT value FROM json_each(?4))
+           AND EXISTS (SELECT 1 FROM structured_mail_sends s WHERE s.message_id = m.id))
        UNION ALL
        SELECT NULL, 'active', d.id, d.handoff_message_id, NULL, NULL, 0
        FROM json_each(?3) a

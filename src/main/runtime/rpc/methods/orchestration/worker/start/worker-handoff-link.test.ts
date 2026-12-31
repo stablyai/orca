@@ -388,9 +388,27 @@ it('recovers deferred handoffs once an unlinked worker reports and the chat goes
     })
   ).toBeNull()
 
-  // Unlinked worker reports and chat becomes idle (even while own report is still read = 0):
-  // deferred handoff recovers while limitTurn, old paired handoff, and other chat stay untouched.
+  // A report the turn was only pointed at and never read still holds the handoff.
   const secondReport = reportOf(unlinked)
+  const idleOnSecond = () =>
+    readWorkerHandoffs(db, {
+      botId: CEDAR,
+      handles: chatHandles(CEDAR),
+      reports: [secondReport],
+      idle: true,
+      own: [secondReport]
+    })
+  expect(idleOnSecond()).toBeNull()
+
+  // Once the turn took it whole, even before its send row is retired to read = 1, the deferred
+  // handoff recovers while limitTurn, old paired handoff, and other chat stay untouched.
+  db.structuredMailSends.reserveStructuredMailSend({
+    mailbox_handle: db.inbox.getMessageById(secondReport)!.to_handle,
+    message_id: secondReport,
+    session_id: CEDAR,
+    operation_id: 'second-report',
+    minted_at_ms: 1
+  })
   expect(
     readWorkerHandoffs(db, {
       botId: CEDAR,
@@ -400,15 +418,7 @@ it('recovers deferred handoffs once an unlinked worker reports and the chat goes
       own: [secondReport]
     })
   ).toBeNull()
-  expect(
-    readWorkerHandoffs(db, {
-      botId: CEDAR,
-      handles: chatHandles(CEDAR),
-      reports: [secondReport],
-      idle: true,
-      own: [secondReport]
-    })
-  ).toEqual({ ids: [handoff], answered: [], old: [], otherReports: [] })
+  expect(idleOnSecond()).toEqual({ ids: [handoff], answered: [], old: [], otherReports: [] })
   take(secondReport)
 
   // With an in-flight sibling report alongside a linked report, settle only the linked handoff

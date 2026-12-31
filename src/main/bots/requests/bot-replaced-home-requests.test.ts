@@ -659,6 +659,13 @@ it('settles deferred handoffs on an idle worker-report turn once remote work, wa
   db.db
     .prepare("UPDATE messages SET delivered_at = datetime('now') WHERE id IN (?, ?)")
     .run(report.id, shown.id)
+  db.structuredMailSends.reserveStructuredMailSend({
+    mailbox_handle: report.to_handle,
+    message_id: report.id,
+    session_id: OLD_HOME,
+    operation_id: 'report-card',
+    minted_at_ms: 1
+  })
   withMailTurn('report', [report.id])
   const stillOpen = async () => {
     await finish('report')
