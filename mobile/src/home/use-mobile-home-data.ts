@@ -38,7 +38,7 @@ import {
   useHomeComputers,
   useReadOnFocus
 } from '../account/computers/use-account-computers'
-import type { HostCatalogEntry } from '../host-catalog/host-profile'
+import type { HostCatalogEntry, HostCatalogRead } from '../host-catalog/host-profile'
 import { hostObserverOptions, type HostQuery } from '../query/host-query'
 import type { ConnectionState } from '../transport/connection/connection-state'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
@@ -91,6 +91,22 @@ function normalizedActivityHostFilter(
 
 function activityFilterScopeKey(hostFilter: string | null, botFilter: readonly string[]): string {
   return JSON.stringify([hostFilter, [...botFilter].sort()])
+}
+
+function adoptHostCatalogState(
+  previous: HostCatalogRead | null,
+  read: HostCatalogRead
+): HostCatalogRead {
+  const catalog =
+    previous === null ? read.catalog : replaceEqualDeep(previous.catalog, read.catalog)
+  if (
+    previous !== null &&
+    previous.authoritative === read.authoritative &&
+    catalog === previous.catalog
+  ) {
+    return previous
+  }
+  return { catalog, authoritative: read.authoritative }
 }
 
 const EMPTY_ACTIVITY_BOT_SELECTION: readonly string[] = []
@@ -167,10 +183,10 @@ export function useMobileHomeData(options?: {
   const router = useRouteHandoff()
   const queryClient = useQueryClient()
   // Null until a catalog read succeeds so callers can tell an unauthoritative empty list from zero paired desktops.
-  const [loadedHostCatalog, setLoadedHostCatalog] = useState<HostCatalogEntry[] | null>(null)
-  const hostCatalog = useHomeComputers(loadedHostCatalog ?? EMPTY_HOST_CATALOG)
+  const [loadedHostCatalog, setLoadedHostCatalog] = useState<HostCatalogRead | null>(null)
+  const hostCatalog = useHomeComputers(loadedHostCatalog?.catalog ?? EMPTY_HOST_CATALOG)
   const hostCatalogAuthoritative = loadedHostCatalog !== null
-  const [hostCatalogPruneAuthoritative, setHostCatalogPruneAuthoritative] = useState(false)
+  const hostCatalogPruneAuthoritative = loadedHostCatalog?.authoritative === true
   // Until the catalog read lands, an empty list says nothing; a paired user must not see first-run.
   const [hostCatalogLoaded, setHostCatalogLoaded] = useState(false)
   const onboardingCheckedRef = useRef(false)
@@ -191,7 +207,7 @@ export function useMobileHomeData(options?: {
   }, [hosts, allClients])
   const isLive = useHomeReadsVouch(hostStates, hostLastConnected, homeFocused)
 
-  useHomeStoredCountsRestore(queryClient, loadedHostCatalog ?? EMPTY_HOST_CATALOG)
+  useHomeStoredCountsRestore(queryClient, loadedHostCatalog?.catalog ?? EMPTY_HOST_CATALOG)
 
   // A hidden Home reads nothing; coming back reads what went stale meanwhile.
   const worktreeInfo = useHomeWorktreeInfo(homeHosts, isLive, homeFocused, hostStates)
@@ -255,6 +271,10 @@ export function useMobileHomeData(options?: {
     void hydrateHomeTabHosts()
   }, [])
 
+  const adoptHostCatalog = useCallback((read: HostCatalogRead) => {
+    setLoadedHostCatalog((previous) => adoptHostCatalogState(previous, read))
+  }, [])
+
   useReadOnFocus(
     useCallback(() => {
       let stale = false
@@ -269,22 +289,22 @@ export function useMobileHomeData(options?: {
       setHomeFocused(true)
       void loadHostCatalogWithAuthority()
         // A failed read proves nothing about the desktops; keep the ones already shown.
-        .catch((): { catalog: HostCatalogEntry[]; authoritative: boolean } | null => null)
+        .catch((): HostCatalogRead | null => null)
         .then(async (read) => {
           if (stale) {
             return
           }
           setHostCatalogLoaded(true)
           if (!read) {
-            setHostCatalogPruneAuthoritative(false)
+            setLoadedHostCatalog((previous) =>
+              previous === null || !previous.authoritative
+                ? previous
+                : { ...previous, authoritative: false }
+            )
             return
           }
-          const { catalog, authoritative } = read
-          setHostCatalogPruneAuthoritative(authoritative)
-          // An unchanged list keeps its identity, so focusing Home again redraws nothing.
-          setLoadedHostCatalog((previous) =>
-            previous === null ? catalog : replaceEqualDeep(previous, catalog)
-          )
+          adoptHostCatalog(read)
+          const { catalog } = read
           if (catalog.length === 0) {
             clearFeedPreviewLayout()
           } else {
@@ -309,7 +329,7 @@ export function useMobileHomeData(options?: {
         }
         setHomeFocused(false)
       }
-    }, [queryClient, router])
+    }, [adoptHostCatalog, queryClient, router])
   )
 
   const sortedHosts = useMemo(() => sortHostsByLastConnected(hosts), [hosts])
@@ -492,7 +512,7 @@ export function useMobileHomeData(options?: {
     refreshAgents,
     refreshFeed,
     router,
-    setHostCatalog: setLoadedHostCatalog,
+    setHostCatalog: adoptHostCatalog,
     sortedHostCatalog,
     sortedHosts,
     stats,

@@ -8,7 +8,7 @@ import {
   type BridgeAppComputer
 } from '../mobile-web-shell/bridge/app-page/bridge-app-page'
 import { salvagingArray } from '#shared/validation/zod-salvage'
-import type { HostCatalogEntry, HostProfile } from './host-profile'
+import type { HostCatalogEntry, HostCatalogRead, HostProfile } from './host-profile'
 
 // Screens read an empty credential as "not paired". A page never gets one: its shell holds it and answers RPC.
 const HELD_BY_THE_APP = 'held-by-the-app'
@@ -114,14 +114,15 @@ export async function loadHostCatalog(): Promise<HostCatalogEntry[]> {
   return (await loadHostCatalogWithAuthority()).catalog
 }
 
-export async function loadHostCatalogWithAuthority(): Promise<{
-  catalog: HostCatalogEntry[]
-  authoritative: boolean
-}> {
+export async function loadHostCatalogWithAuthority(): Promise<HostCatalogRead> {
   await appCatalogRead()
   const catalog = appCatalog()
   if (catalog !== null) {
-    return { catalog, authoritative: true }
+    const computers = readPageComputers()
+    return {
+      catalog,
+      authoritative: computers !== null && computers.facts().computersAuthoritative === true
+    }
   }
   return {
     catalog: pageHosts().map((profile) => ({
@@ -134,16 +135,21 @@ export async function loadHostCatalogWithAuthority(): Promise<{
 }
 
 /** For a tap on Retry: the app's list keeps a computer it could not unlock until it reads them again. */
-export async function rereadHostCatalog(): Promise<HostCatalogEntry[]> {
+export async function rereadHostCatalogWithAuthority(): Promise<HostCatalogRead> {
   if (readPageComputers() === null) {
-    return loadHostCatalog()
+    return loadHostCatalogWithAuthority()
   }
   const read = await askAppFor({ action: 'reread-computers' }, AbortSignal.timeout(FIRST_READ_MS))
   const listed = salvagingArray(BridgeAppComputerSchema).safeParse(read).data
   if (listed === undefined) {
     throw new Error('the paired computers could not be read')
   }
-  return listed.map(appComputerEntry)
+  // The reread response precedes the app's authority-bearing facts update.
+  return { catalog: listed.map(appComputerEntry), authoritative: false }
+}
+
+export async function rereadHostCatalog(): Promise<HostCatalogEntry[]> {
+  return (await rereadHostCatalogWithAuthority()).catalog
 }
 
 // Pairing belongs to the native shell.

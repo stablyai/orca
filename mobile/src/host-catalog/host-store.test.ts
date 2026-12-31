@@ -61,6 +61,7 @@ import { dropSharedHostListLoad } from './host-list-load-sharing'
 import {
   loadHostCatalog,
   loadHostCatalogWithAuthority,
+  rereadHostCatalogWithAuthority,
   updateHostNameAndEndpoint
 } from './host-store'
 import { STORED_HOST_PROFILES_STORAGE_KEY, writeStoredHostProfiles } from './host-metadata-store'
@@ -178,6 +179,18 @@ describe('host-store cold-start catalog loading', () => {
     const resolved = await loadHostCatalogWithAuthority()
     expect(resolved.authoritative).toBe(true)
     expect(resolved.catalog.map(({ id }) => id)).toEqual(['host-signin'])
+
+    accountRead.loaded = false
+    accountRead.signInKey = undefined
+    await expect(rereadHostCatalogWithAuthority()).resolves.toEqual({
+      catalog: [],
+      authoritative: false
+    })
+    accountRead.loaded = true
+    accountRead.signInKey = 'signin-a'
+    const reread = await rereadHostCatalogWithAuthority()
+    expect(reread.authoritative).toBe(true)
+    expect(reread.catalog.map(({ id }) => id)).toEqual(['host-signin'])
 
     storage.set(STORED_HOST_PROFILES_STORAGE_KEY, '{not-json')
     dropSharedHostListLoad()

@@ -24,7 +24,10 @@ import {
 import { hostEndpointLabel } from '../transport/hosts/host-endpoint-label'
 import { resolveHomeHostConnectionState } from '../transport/hosts/home-host-auto-connect'
 import { removeHostAndCloseClient } from '../host-catalog/host-removal-lifecycle'
-import { loadHostCatalog, rereadHostCatalog } from '../host-catalog/host-store'
+import {
+  loadHostCatalogWithAuthority,
+  rereadHostCatalogWithAuthority
+} from '../host-catalog/host-store'
 import { canRemove, type HomeComputer } from '../account/computers/account-computers'
 import { useOpenMobileHostEdit } from '../host-screen/identity/use-open-mobile-host-edit'
 import { mobileConnectionPathLabel } from '../transport/connection/mobile-connection-path-label'
@@ -148,7 +151,7 @@ export function MobileHomeScreen() {
       } else if (missing) {
         router.push('/pair-scan')
       } else if (host.credentialStatus === 'temporarily-unavailable') {
-        void rereadHostCatalog()
+        void rereadHostCatalogWithAuthority()
           .then(setHostCatalog)
           .catch(() =>
             Alert.alert(
@@ -183,7 +186,7 @@ export function MobileHomeScreen() {
     try {
       await removeHostAndCloseClient(host.id, forgetHostClient, queryClient)
       setConfirmRemove(null)
-      data.setHostCatalog(await loadHostCatalog())
+      data.setHostCatalog(await loadHostCatalogWithAuthority())
     } catch {
       setConfirmRemove(host)
       triggerError()
