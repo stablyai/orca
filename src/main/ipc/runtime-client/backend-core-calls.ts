@@ -39,6 +39,10 @@ export type BackendDesktopCoreClient = {
   prestageBunAotRuntime(version: string): Promise<void>
   trustFloatingDirectory(path: string): Promise<void>
   toggleAppearance(key: AppearanceSetting): Promise<void>
+  verifyLocalEditorSave(
+    args: Extract<BackendDesktopCoreCall, { call: 'verifyLocalEditorSave' }>['args'],
+    signal: AbortSignal
+  ): Promise<boolean>
   setPluginShortcuts(overrides: KeybindingOverrides, floating: boolean): Promise<void>
   authorizeLocalPath(path: string): Promise<AuthorizeLocalPathResult>
   storeLocalChatAttachment(name: string, bytes: Uint8Array): Promise<StoreLocalChatAttachmentResult>
@@ -71,12 +75,18 @@ export function createBackendDesktopCoreCalls(
       senderId: 0,
       args: [call]
     }
-    return (call.call === 'restoreTerminals' || call.call === 'openBotDeepLink') && signal
+    return (call.call === 'restoreTerminals' ||
+      call.call === 'openBotDeepLink' ||
+      call.call === 'verifyLocalEditorSave') &&
+      signal
       ? backend.readRuntimeControl(BACKEND_RUNTIME_CONTROL_INVOKE_METHOD, params, signal)
       : backend.callRuntimeControl(BACKEND_RUNTIME_CONTROL_INVOKE_METHOD, params, signal)
   }
 
   return {
+    async verifyLocalEditorSave(args, signal) {
+      return (await invoke({ call: 'verifyLocalEditorSave', args }, signal)) === true
+    },
     async openBotDeepLink(link, signal) {
       return BotLinkResultSchema.parse(
         await invoke({ call: 'openBotDeepLink', args: link }, signal)
