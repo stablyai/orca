@@ -15,6 +15,7 @@ import { EVENT_ONLY_SCHEDULE } from '#shared/automation-event-triggers'
 import type { BotUpNext } from '#shared/bots/look-around/bot-look-around'
 import { stubUsageLimitFeed } from '../../../component-fixtures/fixture-usage-limit-feed'
 import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
+import { makeTestBotItem } from '#shared/bots/items/bot-item.test-fixture'
 
 const now = Date.now()
 
@@ -290,4 +291,43 @@ export const askRowCard = defineFixture({
   setup: stubBotPanel(NEEDS_YOU),
   render: () => <BotPanelFrame />,
   interact: focusRow('Open: Fix flaky')
+})
+
+const CLOSED_ONLY_ITEMS = [
+  makeTestBotItem(12, {
+    owner: { botId: cos.id, name: cos.name },
+    title: 'Ship Windows relay fix',
+    status: 'done',
+    lastActivityAt: now - 35 * 60_000
+  }),
+  makeTestBotItem(11, {
+    owner: { botId: cos.id, name: cos.name },
+    title: 'Check nightly build logs',
+    status: 'done',
+    lastActivityAt: now - 2 * 3_600_000
+  })
+]
+
+const QUIET_ACTIVITY: BotActivity = {
+  workers: [],
+  inProgress: [],
+  completed: [],
+  automations: [digest],
+  waits: []
+}
+
+// Live chat running with zero `working` bot items: shows 1 read-only live row under In progress.
+export const liveWorkingUnitemized = defineFixture({
+  width: 360,
+  store: botPanelPage(true, 'working'),
+  setup: stubBotPanel(QUIET_ACTIVITY, cos, [], CLOSED_ONLY_ITEMS),
+  render: () => <BotPanelFrame />
+})
+
+// Same bot after the live chat finishes: In progress disappears (0) and All clear returns.
+export const liveWorkingEnded = defineFixture({
+  width: 360,
+  store: botPanelPage(true, 'done'),
+  setup: stubBotPanel(QUIET_ACTIVITY, cos, [], CLOSED_ONLY_ITEMS),
+  render: () => <BotPanelFrame />
 })

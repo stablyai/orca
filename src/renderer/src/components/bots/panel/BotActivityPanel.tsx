@@ -89,6 +89,7 @@ import {
   useBotItemsShownGroups,
   useBotItemsShownRead
 } from '../items/list/use-bot-items-shown-list'
+import { openBotLiveWorkingRow, useBotLiveWorking } from '../items/list/use-bot-live-working'
 import { useRightSidebarGutterResize } from '@/components/right-sidebar/layout/right-sidebar-gutter-resize'
 
 /** Focus after the panel shows Activity again: the gear that opened settings. */
@@ -221,8 +222,19 @@ function BotActivityTab({
   const shownRead = botItemsShownReadState(shown, items)
   const seenAtOpen = useBotItemsSeenMark(bot, shown.read, shownRead.landed)
   const list = useBotItemsShownGroups(bot, shown, filter, clock, seenAtOpen ?? '')
+  const teammate = botPickedOther(shownPick, entries)?.label ?? null
+  const byDispatch = useMemo(() => botItemsByDispatch(read?.items ?? []), [read])
+  const liveWorking = useBotLiveWorking({
+    bot,
+    workingItems: list.groups.working,
+    activity,
+    chatIds: filter.chatIds,
+    enabled: Boolean(list.read && seenAtOpen !== null && !filter.needsYou && !teammate),
+    itemOfDispatch: (dispatchId) => byDispatch.get(dispatchId) ?? null,
+    now: clock
+  })
   const scroll = React.useRef<HTMLDivElement | null>(null)
-  const canSearch = Boolean(list.read && list.items.length > 0)
+  const canSearch = Boolean(list.read && (list.items.length > 0 || liveWorking.length > 0))
   const search = useBotItemsSearch({
     groups: list.groups,
     panelRef: scroll,
@@ -308,14 +320,14 @@ function BotActivityTab({
     [now.stoppedForSignIn, bot.hostId, deletion.hidden]
   )
   // Every ask leads Needs you, whatever the filter: Needs you only keeps them all.
-  const asks = useMemo<BotNeedsYouAsks>(() => {
-    const byDispatch = botItemsByDispatch(read?.items ?? [])
-    return {
+  const asks = useMemo<BotNeedsYouAsks>(
+    () => ({
       needs: now.needs,
       stoppedForSignIn,
       itemOf: (dispatchId: string) => byDispatch.get(dispatchId) ?? null
-    }
-  }, [read, now.needs, stoppedForSignIn])
+    }),
+    [byDispatch, now.needs, stoppedForSignIn]
+  )
   // The badge's count, unfiltered: the header's dot and line say what the Items tab says.
   const needsYou = useBotNeedsYouCount(bot, now)
   const hasConnectorNeed = now.needs.some((need) => need.kind === 'connector')
@@ -331,7 +343,6 @@ function BotActivityTab({
     running: runningRow ? rowName(runningRow) : null,
     next: nextRow ? { name: rowName(nextRow), at: nextRow.nextAt ?? 0 } : null
   }
-  const teammate = botPickedOther(shownPick, entries)?.label ?? null
   const hasFilterChips = Boolean(list.read && (filter.needsYou || teammate))
   if (openUid && !coldOffline) {
     return (
@@ -367,7 +378,7 @@ function BotActivityTab({
         <div className="flex flex-col">
           <BotPanelHeader
             bot={bot}
-            now={{ needsYou, working: now.working }}
+            now={{ needsYou, working: Math.max(now.working, liveWorking.length) }}
             quiet={quiet}
             picture={picture}
             offline={offline}
@@ -439,6 +450,8 @@ function BotActivityTab({
             enterTargetUid: search.firstMatch?.uid ?? null,
             onClear: () => search.dismiss(true)
           }}
+          liveWorking={liveWorking}
+          onOpenLiveWorking={(row) => openBotLiveWorkingRow(row, bot)}
         />
         {!search.searching ? (
           <>

@@ -4,6 +4,8 @@ import { memo, startTransition, useCallback, useEffect, useMemo, useRef, useStat
 import { useBotHostOffline } from '@/lib/bot-host-views'
 import { botRefKey } from '@/lib/bot-hosts'
 import type { Bot } from '../../../../../shared/bot-types'
+import type { BotGroup } from '../../../../../shared/bots/groups/bot-group'
+import type { BotLiveWorkingRow } from '../../../../../shared/bots/items/bot-item-live-working'
 import { isOpenBotItemStatus, type BotItem } from '../../../../../shared/bots/items/bot-items'
 import {
   botItemInChats,
@@ -27,7 +29,9 @@ import type { BotHostReadState } from '../hosts/use-bot-host-read'
 import type { StoppedForSignIn } from '../needs-you/BotNeedRow'
 import { scopedBotItemsReadKey } from '../items/list/bot-items-kept-cache'
 import { useBotItems } from '../items/list/use-bot-items'
+import { botGroupMemberSeats, useBotLiveWorking } from '../items/list/use-bot-live-working'
 import { useBotItemsSeenMark } from '../items/list/use-bot-items-seen-mark'
+import { useBotActivity } from '../work/use-bot-activity'
 import {
   botItemsShownReadState,
   useBotItemsShownGroups,
@@ -57,17 +61,21 @@ type MemberRead = GroupClosedMemberRead & {
   countedWorking: string
   /** When it next runs something, for the header's Idle line. */
   nextAt: number | null
+  /** Live working rows for this member in the active chat scope (before Needs you filter). */
+  liveWorking: readonly BotLiveWorkingRow[]
   /** False while a group-scoped member's chat tree has not loaded yet. */
   chatReady: boolean
   offline: boolean
 }
 
 const MemberReader = memo(function MemberReader({
+  group,
   bot,
   filter,
   now,
   report
 }: {
+  group: BotGroup
   bot: Bot
   /** The chat scope and Needs you only; which bots show is the merge's choice. */
   filter: BotItemFilter
@@ -91,12 +99,41 @@ const MemberReader = memo(function MemberReader({
   const { chatIds } = filter
   const readItems = shownReadSource.read?.items
   const scopedNow = useScopedMemberNow(bot, memberKey, chatIds, readItems, list, shownRead, now)
+  const activity = useBotActivity(bot)
   // The list's parts, not the object the hook builds each render, so a report goes up only on change.
   const { read: listRead, scoped, items: listItems, shown, staleDays } = list
   const { closedTotal, loadMoreClosed, closedEnded, closedEndAt } = list
+  const groupRooms = useMemo(() => botGroupMemberSeats(group, bot.id), [group, bot.id])
+  const workingItems = useMemo(
+    () =>
+      listItems.filter(
+        (item) => item.status === 'working' && (chatIds === null || botItemInChats(item, chatIds))
+      ),
+    [listItems, chatIds]
+  )
+  const byDispatch = useMemo(() => botItemsByDispatch(readItems ?? []), [readItems])
+  const liveWorking = useBotLiveWorking({
+    bot,
+    workingItems,
+    activity,
+    chatIds,
+    enabled: !emptyScope && listRead !== null && seenEventId !== null,
+    group,
+    groupRooms,
+    itemOfDispatch: (dispatchId) => byDispatch.get(dispatchId) ?? null,
+    now
+  })
   const scopeKey = scopedBotItemsReadKey(bot, chatIds, 'default')
-  const memberRead = useMemo<MemberRead>(
-    () => ({
+  const memberRead = useMemo<MemberRead>(() => {
+    // Side chats and group room seats are not counted in botNow/botScopedOwnWork; add them here
+    // and mark their sessionIds counted so BotGroupPanelHeader does not double-count.
+    const extraSessions = liveWorking.flatMap((row) =>
+      row.kind === 'chat' && row.sessionId && !(chatIds === null && row.isHomeChat)
+        ? [row.sessionId]
+        : []
+    )
+    const countedWorking = [scopedNow.countedWorking, ...extraSessions].filter(Boolean).join('\n')
+    return {
       bot,
       itemsFresh,
       retryItems,
@@ -115,28 +152,32 @@ const MemberReader = memo(function MemberReader({
         closedEndAt
       },
       ...scopedNow,
+      working: scopedNow.working + extraSessions.length,
+      countedWorking,
+      liveWorking,
       offline
-    }),
-    [
-      bot,
-      itemsFresh,
-      retryItems,
-      seenEventId,
-      scopeKey,
-      filter.needsYou,
-      listRead,
-      scoped,
-      listItems,
-      shown,
-      staleDays,
-      closedTotal,
-      loadMoreClosed,
-      closedEnded,
-      closedEndAt,
-      scopedNow,
-      offline
-    ]
-  )
+    }
+  }, [
+    bot,
+    chatIds,
+    itemsFresh,
+    retryItems,
+    seenEventId,
+    scopeKey,
+    filter.needsYou,
+    listRead,
+    scoped,
+    listItems,
+    shown,
+    staleDays,
+    closedTotal,
+    loadMoreClosed,
+    closedEnded,
+    closedEndAt,
+    scopedNow,
+    liveWorking,
+    offline
+  ])
   useEffect(() => {
     report(memberKey, memberRead)
   }, [report, memberKey, memberRead])
@@ -173,6 +214,9 @@ export type BotGroupItems = {
   /** Resolves an ask's originating chat id and chat tree entry, for outside source labels. */
   needChatOf: (need: BotNeedView) => ResolvedNeedChat
   botOf: (item: BotItem) => Bot
+  liveBotOf: (row: BotLiveWorkingRow) => Bot | null
+  /** Live working rows across shown members (empty when Needs you only is on). */
+  liveWorking: readonly BotLiveWorkingRow[]
   /** The open item's bot; null for an item no read holds yet. */
   botOfUid: (uid: string) => Bot | null
   seenOf: (item: BotItem) => string
@@ -249,6 +293,7 @@ function useMemberReads(): {
 }
 
 export function useBotGroupItems(
+  group: BotGroup,
   members: readonly Bot[],
   filter: Pick<BotItemFilter, 'botIds' | 'needsYou'>,
   now: number,
@@ -272,13 +317,14 @@ export function useBotGroupItems(
       members.map((bot) => (
         <MemberReader
           key={botRefKey(bot)}
+          group={group}
           bot={bot}
           filter={memberFilters.get(botRefKey(bot))!}
           now={now}
           report={report}
         />
       )),
-    [members, memberFilters, now, report]
+    [group, members, memberFilters, now, report]
   )
   const memberScopes = useMemo(
     () =>
@@ -375,6 +421,21 @@ export function useBotGroupItems(
     (item: BotItem) => botByUid.get(item.uid) ?? botById.get(item.owner.botId)!,
     [botByUid, botById]
   )
+  const liveBotOf = useCallback(
+    (row: BotLiveWorkingRow) => botById.get(row.botId) ?? null,
+    [botById]
+  )
+  const liveWorking = useMemo(
+    () =>
+      filter.needsYou
+        ? []
+        : shownReads
+            .flatMap((read) => read.liveWorking)
+            .toSorted(
+              (a, b) => (b.startedAt ?? 0) - (a.startedAt ?? 0) || a.key.localeCompare(b.key)
+            ),
+    [filter.needsYou, shownReads]
+  )
   const failed = shownReads.filter((read) => read.state === 'failed')
   const next = reads.reduce<{ bot: Bot; at: number } | null>(
     (soonest, read) =>
@@ -388,9 +449,10 @@ export function useBotGroupItems(
       new Map(
         reads.map((r) => {
           const c = memberFilters.get(botRefKey(r.bot))?.chatIds ?? null
-          const n = r.list.items.filter(
-            (i) => isOpenBotItemStatus(i.status) && (c === null || botItemInChats(i, c))
-          ).length
+          const n =
+            r.list.items.filter(
+              (i) => isOpenBotItemStatus(i.status) && (c === null || botItemInChats(i, c))
+            ).length + r.liveWorking.length
           return [botRefKey(r.bot), n]
         })
       ),
@@ -423,6 +485,8 @@ export function useBotGroupItems(
     needBot,
     needChatOf,
     botOf,
+    liveBotOf,
+    liveWorking,
     botOfUid,
     seenOf,
     needsYou: reads.reduce((sum, read) => sum + read.needsYou, 0),

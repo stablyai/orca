@@ -9,6 +9,7 @@ import type { ExecutionHostId } from '../../../../../shared/execution-host/execu
 import type { Bot } from '../../../../../shared/bot-types'
 import { botGroupSessionIds, type BotGroup } from '../../../../../shared/bots/groups/bot-group'
 import {
+  botGroupChatSource,
   botGroupItemInGroup,
   botGroupItemSource,
   botGroupNeedSource,
@@ -44,6 +45,7 @@ import { useGroupOpenItemOwner } from '../items/bot-item-cold-restore'
 import { useBotItemBackFocus } from '../items/use-bot-item-back-focus'
 import { useBotGroupItems } from './use-bot-group-items'
 import { useBotGroupItemsScope } from './use-bot-group-items-scope'
+import { openBotLiveWorkingRow } from '../items/list/use-bot-live-working'
 import type { BotNeedView } from '../needs-you/use-bot-now'
 import { useRightSidebarGutterResize } from '@/components/right-sidebar/layout/right-sidebar-gutter-resize'
 
@@ -104,7 +106,7 @@ export function BotGroupItemsPanel({ group }: { group: BotGroup }): React.JSX.El
         : undefined,
     [group.hostId, groupChatIds, scope]
   )
-  const latest = useBotGroupItems(members, filter, clock, memberChatIds, botIds)
+  const latest = useBotGroupItems(group, members, filter, clock, memberChatIds, botIds)
   // Another scope or Needs you only reads each member again: the last list stays up until they land.
   const {
     view: { merged, shownScope, shownFilter },
@@ -231,11 +233,12 @@ export function BotGroupItemsPanel({ group }: { group: BotGroup }): React.JSX.El
     merged.reads.some((read) => isSameBot(read.bot, openBot) && read.itemsFresh && !read.offline)
   const checkOwner = useGroupItemOwnerCheck(openUid, openBot, missing, setOpenOwner)
   const asking = merged.needs.length + merged.stoppedForSignIn.length > 0
-  const rows = merged.shown.length > 0 || asking
-  const { botOf, needBot, needChatOf, itemOf } = merged
-  const { placeOf, placed, needPlaceOf } = useMemo(() => {
+  const hasLiveWorking = merged.liveWorking.length > 0
+  const rows = merged.shown.length > 0 || asking || hasLiveWorking
+  const { botOf, liveBotOf, needBot, needChatOf, itemOf } = merged
+  const { placeOf, placed, needPlaceOf, livePlaceOf } = useMemo(() => {
     if (shownScope === 'group') {
-      return { placeOf: () => null, placed: null, needPlaceOf: null }
+      return { placeOf: () => null, placed: null, needPlaceOf: null, livePlaceOf: null }
     }
     const groupIds = new Set(groupChatIds)
     const labels = {
@@ -255,9 +258,45 @@ export function BotGroupItemsPanel({ group }: { group: BotGroup }): React.JSX.El
         const b = needBot(need)
         const ctx = { groupHostId: group.hostId, groupIds, hostGroups: onHost(b.hostId), labels }
         return botGroupNeedSource(need, b, ctx, needChatOf(need), itemOf)
+      },
+      livePlaceOf: (row: (typeof merged.liveWorking)[number]) => {
+        const b = liveBotOf(row)
+        if (b?.hostId === group.hostId && row.sessionId && groupIds.has(row.sessionId)) {
+          return null
+        }
+        return row.isHomeChat
+          ? labels.home
+          : botGroupChatSource(
+              row.sessionId,
+              null,
+              onHost(b?.hostId),
+              b?.chatSessionId ?? null,
+              labels
+            )
       }
     }
-  }, [shownScope, groupChatIds, group.hostId, allGroups, botOf, needBot, needChatOf, itemOf, t])
+  }, [
+    shownScope,
+    groupChatIds,
+    group.hostId,
+    allGroups,
+    botOf,
+    liveBotOf,
+    needBot,
+    needChatOf,
+    itemOf,
+    t
+  ])
+  const liveWorking = useMemo(
+    () =>
+      livePlaceOf
+        ? merged.liveWorking.map((row) => {
+            const place = livePlaceOf(row)
+            return place && place !== row.place ? { ...row, place } : row
+          })
+        : merged.liveWorking,
+    [livePlaceOf, merged.liveWorking]
+  )
   // Offline says so elsewhere; the line leads the folded sections rather than trailing them.
   const allClear =
     merged.ready &&
@@ -267,7 +306,10 @@ export function BotGroupItemsPanel({ group }: { group: BotGroup }): React.JSX.El
     !asking &&
     !offline &&
     !hasUnresolvedRemotes &&
-    merged.list.groups.needs_you.length + merged.list.groups.working.length === 0
+    merged.list.groups.needs_you.length +
+      merged.list.groups.working.length +
+      merged.liveWorking.length ===
+      0
   const note = (): React.ReactNode => {
     if (members.length === 0) {
       return null
@@ -379,6 +421,7 @@ export function BotGroupItemsPanel({ group }: { group: BotGroup }): React.JSX.El
               bot={{
                 foldKey: walkKey,
                 botOf: merged.botOf,
+                liveBotOf: merged.liveBotOf,
                 seenOf: merged.seenOf,
                 needBot: merged.needBot,
                 placeOf,
@@ -395,6 +438,13 @@ export function BotGroupItemsPanel({ group }: { group: BotGroup }): React.JSX.El
               onOpen={(item) => {
                 const owner = merged.botOf(item)
                 openItem(item.uid, owner.id, owner.hostId)
+              }}
+              liveWorking={liveWorking}
+              onOpenLiveWorking={(row) => {
+                const owner = merged.liveBotOf(row)
+                if (owner) {
+                  openBotLiveWorkingRow(row, owner, group)
+                }
               }}
               asks={{
                 needs: merged.needs,

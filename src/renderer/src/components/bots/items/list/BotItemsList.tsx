@@ -8,8 +8,10 @@ import { Collapse } from '@/components/ui/collapse'
 import { useTranslate } from '@/i18n/use-translate'
 import { useLatestHandler } from '@/lib/use-latest-handler'
 import type { Bot } from '#shared/bot-types'
+import type { BotLiveWorkingRow } from '#shared/bots/items/bot-item-live-working'
 import { formatBotItemNumber, type BotItem, type BotItemStatus } from '#shared/bots/items/bot-items'
 import type { BotItemSearchMatch } from '#shared/bots/items/bot-items-search'
+import type { BotSearchRange } from '#shared/bots/sidebar/bot-sidebar-search'
 import {
   BOT_ITEM_GROUP_IDS,
   BOT_ITEM_GROUP_ROWS,
@@ -25,6 +27,7 @@ import { BotNeedsYouSection, type BotNeedsYouAsks } from '../../needs-you/BotNee
 import { botNeedWaits, botNeedsYouCount } from '#shared/bots/needs-you/bot-now'
 import { shownRowCount } from '#shared/list-overflow'
 import { BotItemRow, type BotItemRowAction } from './BotItemRow'
+import { BotLiveWorkingRowView } from './BotLiveWorkingRow'
 import { useBotItemStatusNotes } from '../status/BotItemStatusNoteDialog'
 import { BotItemSelectionPill } from './BotItemSelectionPill'
 import { botItemGroupName } from '#shared/bots/items/bot-item-status-name'
@@ -78,9 +81,15 @@ type BotItemsListProps = {
   enterTargetUid?: string | null
   /** Full pre-search items, so `--bot-item-number-chars` stays stable while filtering. */
   numberItems?: readonly BotItem[]
+  /** Read-only live running chats/workers/runs without a matching `working` item. */
+  liveWorking?: readonly BotLiveWorkingRow[]
+  /** Active search title highlight ranges for `liveWorking`, keyed by row key. */
+  liveWorkingMatches?: ReadonlyMap<string, readonly BotSearchRange[]> | null
+  onOpenLiveWorking?: (row: BotLiveWorkingRow) => void
 }
 
 const NO_ASKS: BotNeedsYouAsks = { needs: [], stoppedForSignIn: [], itemOf: () => null }
+const NO_LIVE_WORKING: readonly BotLiveWorkingRow[] = []
 
 export function BotItemsList(props: BotItemsListProps): React.JSX.Element {
   const { groups, onOpen, scroller: panelScroller } = props
@@ -243,7 +252,10 @@ function BotItemGroup({
   listRef,
   shownByGroup,
   searchMatches = null,
-  enterTargetUid = null
+  enterTargetUid = null,
+  liveWorking = NO_LIVE_WORKING,
+  liveWorkingMatches = null,
+  onOpenLiveWorking
 }: BotItemsListProps & {
   id: BotItemGroupId
   viewport: BotItemsViewport
@@ -259,6 +271,7 @@ function BotItemGroup({
 }): React.JSX.Element | null {
   const t = useTranslate()
   const items = groups[id]
+  const liveRows = id === 'working' ? liveWorking : NO_LIVE_WORKING
   const searching = searchMatches !== null
   const needsYou = id === 'needs_you'
   const useNeedsYouSection = needsYou && !searching
@@ -272,10 +285,12 @@ function BotItemGroup({
   const [focusIndex] = useState(() =>
     focusUid ? items.findIndex((item) => item.uid === focusUid) : -1
   )
-  const total = !searching && closed ? Math.max(closedTotal, items.length) : items.length
+  const itemsTotal = !searching && closed ? Math.max(closedTotal, items.length) : items.length
   // Needs you counts the rows it lists, asks first; runs a sign-in stopped are context, not counted.
   const activeAsks = searching ? NO_ASKS : asks
-  const count = needsYou ? botNeedsYouCount(activeAsks.needs.length, items.length) : total
+  const count = needsYou
+    ? botNeedsYouCount(activeAsks.needs.length, items.length)
+    : itemsTotal + liveRows.length
   const resting = needsYou ? activeAsks.needs.filter((need) => !botNeedWaits(need)).length : 0
   const askRows = needsYou ? activeAsks.needs.length + activeAsks.stoppedForSignIn.length : 0
   const revealTo = focusIndex < 0 ? 0 : askRows + focusIndex + 1
@@ -288,7 +303,7 @@ function BotItemGroup({
   } = useBotItemGroupPaging({
     initialShown: Math.max(BOT_ITEM_GROUP_ROWS, revealTo),
     loaded: items.length,
-    total,
+    total: itemsTotal,
     onReadMore: !searching && closed ? onMoreClosed : null,
     folded: (closed && !savedOpen) || (useNeedsYouSection && (!open || count === 0)),
     memoryKey: `${listKey ?? owner.foldKey}:${id}`
@@ -298,8 +313,8 @@ function BotItemGroup({
   // into another): they measure again before it's painted. A folded group's count changes nothing;
   // other height changes reach them through the list's resize, a frame later.
   const listed = searching ? items.length : pagedCount
-  const drawnRows = open ? (useNeedsYouSection ? items.length : listed) : -1
-  const present = items.length > 0
+  const drawnRows = open ? (useNeedsYouSection ? items.length : listed + liveRows.length) : -1
+  const present = items.length > 0 || liveRows.length > 0
   const hasAllClear = allClear != null
   useLayoutEffect(() => viewport.flush(), [drawnRows, present, hasAllClear, searching, viewport])
   // Keep slice ready while closing so Collapse animates out the visible rows before unmounting.
@@ -416,25 +431,46 @@ function BotItemGroup({
             </div>
           ) : (
             <>
-              <BotItemRowsWindow
-                items={shownItems}
-                placed={owner.placed ?? null}
-                viewport={viewport}
-                label={botItemGroupName(id, t)}
-                renderRow={row}
-                backUid={backItem?.uid ?? null}
-                onBackFocused={backFocused}
-                disabled={offline}
-                searchArrows={searching}
-              />
+              {liveRows.length > 0 ? (
+                <div
+                  role="list"
+                  aria-label={shownItems.length === 0 ? botItemGroupName(id, t) : undefined}
+                  className="flex flex-col gap-0.5"
+                >
+                  {liveRows.map((liveRow) => (
+                    <BotLiveWorkingRowView
+                      key={liveRow.key}
+                      row={liveRow}
+                      face={owner.faces ? owner.liveBotOf(liveRow) : null}
+                      place={liveRow.place ?? null}
+                      disabled={offline || !onOpenLiveWorking}
+                      searchRanges={liveWorkingMatches?.get(liveRow.key)}
+                      onOpen={(entry) => onOpenLiveWorking?.(entry)}
+                    />
+                  ))}
+                </div>
+              ) : null}
+              {shownItems.length > 0 ? (
+                <BotItemRowsWindow
+                  items={shownItems}
+                  placed={owner.placed ?? null}
+                  viewport={viewport}
+                  label={botItemGroupName(id, t)}
+                  renderRow={row}
+                  backUid={backItem?.uid ?? null}
+                  onBackFocused={backFocused}
+                  disabled={offline}
+                  searchArrows={searching}
+                />
+              ) : null}
               {!searching ? (
                 <BotItemGroupPaging
                   closed={closed}
-                  more={total - listed}
+                  more={itemsTotal - listed}
                   moreReady={moreReady}
                   onMore={showMore}
                   onFewer={
-                    listed > shownRowCount(total, BOT_ITEM_GROUP_ROWS)
+                    listed > shownRowCount(itemsTotal, BOT_ITEM_GROUP_ROWS)
                       ? () => setExpanded(false)
                       : null
                   }

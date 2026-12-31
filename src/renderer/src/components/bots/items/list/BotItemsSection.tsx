@@ -1,10 +1,15 @@
 // The Items tab's list part: the bot's items grouped, Orca's own asks leading Needs you whatever the item
 // read says, then what it says of items: all clear above them; loading, failed, a new bot or nothing matching below.
+import { useMemo } from 'react'
 import { ListChecks } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
 import { useLatestHandler } from '@/lib/use-latest-handler'
 import type { Bot } from '../../../../../../shared/bot-types'
+import {
+  filterBotLiveWorkingRowsByQuery,
+  type BotLiveWorkingRow
+} from '../../../../../../shared/bots/items/bot-item-live-working'
 import type { BotItem } from '../../../../../../shared/bots/items/bot-items'
 import {
   BOT_ITEM_NO_FILTER,
@@ -16,6 +21,7 @@ import { BotItemsAllClear } from './BotItemsAllClear'
 import { BotItemsList } from './BotItemsList'
 import { BotItemsLoading } from './BotItemsLoading'
 import { BotItemsReadFailed } from './BotItemsReadFailed'
+import { botLiveWorkingTitle } from './BotLiveWorkingRow'
 import type { BotItemsSearchResult } from '../../../../../../shared/bots/items/bot-items-search'
 import type { BotItemsShownList } from './use-bot-items-shown-list'
 import type { BotNeedsYouAsks } from '../../needs-you/BotNeedsYouSection'
@@ -30,6 +36,7 @@ const NO_GROUPS: BotItemGroups = {
   stale: [],
   closed: []
 }
+const NO_LIVE_WORKING: readonly BotLiveWorkingRow[] = []
 
 export function BotItemsSection({
   bot,
@@ -48,7 +55,9 @@ export function BotItemsSection({
   scroller,
   personMark = null,
   teammate = null,
-  search = null
+  search = null,
+  liveWorking = NO_LIVE_WORKING,
+  onOpenLiveWorking
 }: {
   bot: Bot
   list: BotItemsShownList
@@ -80,14 +89,27 @@ export function BotItemsSection({
     enterTargetUid?: string | null
     onClear: () => void
   } | null
+  liveWorking?: readonly BotLiveWorkingRow[]
+  onOpenLiveWorking?: (row: BotLiveWorkingRow) => void
 }): React.JSX.Element {
   const t = useTranslate()
   const { items, shown, staleDays } = list
   // Rows wait for the seen mark as the tab opened, so none flashes as changed.
   const read = seenEventId === null ? null : list.read
   const searchResult = search?.result ?? null
+  const searchQuery = search?.query ?? ''
   const searching = searchResult !== null
   const groups = read ? (searchResult?.groups ?? list.groups) : NO_GROUPS
+  const liveSearch = useMemo(
+    () =>
+      searching && searchQuery && read
+        ? filterBotLiveWorkingRowsByQuery(liveWorking, searchQuery, (row) =>
+            botLiveWorkingTitle(row, t)
+          )
+        : null,
+    [searching, searchQuery, read, liveWorking, t]
+  )
+  const shownLiveWorking = read ? (liveSearch ? liveSearch.rows : liveWorking) : NO_LIVE_WORKING
   const filtered = isBotItemFilterOn(filter)
   const asking = asks.needs.length + asks.stoppedForSignIn.length > 0
   const activeAsks = asking ? asks : undefined
@@ -103,7 +125,7 @@ export function BotItemsSection({
       )
     }
     if (searching) {
-      return searchResult.matches.size === 0 ? (
+      return searchResult.matches.size === 0 && shownLiveWorking.length === 0 ? (
         <div
           role="status"
           className="flex flex-col items-center gap-2 px-6 py-10 text-center text-xs text-muted-foreground"
@@ -127,6 +149,9 @@ export function BotItemsSection({
       )
     }
     if (items.length === 0 && !filtered) {
+      if (shownLiveWorking.length > 0 && !asking) {
+        return null
+      }
       return asking ? (
         <p className="px-2 py-1.5 text-left text-xs text-muted-foreground">
           {t(
@@ -153,7 +178,7 @@ export function BotItemsSection({
         </div>
       )
     }
-    if (asking) {
+    if (asking || shownLiveWorking.length > 0) {
       return null
     }
     return filtered && shown.length === 0 ? (
@@ -170,7 +195,8 @@ export function BotItemsSection({
     !bot.paused &&
     !offline &&
     groups.needs_you.length === 0 &&
-    groups.working.length === 0
+    groups.working.length === 0 &&
+    shownLiveWorking.length === 0
   return (
     <>
       {/* Mounted in every read state, so an ask keeps its place and focus as items arrive. */}
@@ -194,6 +220,9 @@ export function BotItemsSection({
         searchMatches={searchResult?.matches ?? null}
         enterTargetUid={search?.enterTargetUid ?? null}
         numberItems={shown}
+        liveWorking={shownLiveWorking}
+        liveWorkingMatches={liveSearch?.matches ?? null}
+        onOpenLiveWorking={onOpenLiveWorking}
       />
       {itemsNote()}
     </>
