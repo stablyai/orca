@@ -4,6 +4,8 @@ import { getRichMarkdownSerializationDocument } from '../schema/rich-markdown-tr
 import { splitSoftBreakParagraphs } from '../schema/rich-markdown-normalize'
 import { Fragment, type Node as ProseMirrorNode } from '@tiptap/pm/model'
 import { diffArrays, type ChangeObject } from 'diff'
+import { keepLoadedCodeEmphasis } from './rich-markdown-code-emphasis'
+import type { DiffBudget } from './rich-markdown-diff-budget'
 import { joinsParagraphs, misplacesText } from './rich-markdown-paragraph-joins'
 import {
   parse,
@@ -23,10 +25,10 @@ function widestSeparator(blocks: SourceBlock[]): string {
   return (blocks.find((block) => block.separator.includes('\n\n')) ?? blocks[0]).separator
 }
 
-// The merge blocks Save: the size caps bound its parses, and the time limit bounds all its diffs together, whose cost grows with the edited lines.
+// The merge blocks Save: the size caps bound its parses, and the step limit bounds all its diffs together, whose cost grows with the edited lines.
 const MERGE_SIZE_CAP_CODE_UNITS = 5_000
 const MERGE_SIZE_CAP_LINES = 600
-const MERGE_DIFF_TIME_LIMIT_MS = 8
+const MERGE_DIFF_STEP_LIMIT = 200_000
 
 function fitsMerge(source: string): boolean {
   return (
@@ -42,12 +44,10 @@ export function mergeRichMarkdownSource(editor: Editor, originalSource: string):
     return restoreMarkdownSourceEol(edited, originalSource)
   }
   try {
-    let deadline: number | undefined
-    // Counts from the first diff: a slow first parse must not cost the merge.
-    const timeLeft = (): number =>
-      (deadline ??= performance.now() + MERGE_DIFF_TIME_LIMIT_MS) - performance.now()
+    const budget: DiffBudget = { steps: MERGE_DIFF_STEP_LIMIT, isShared: true }
     const unsplit = parse(editor, context, toLf(originalSource))
     const original = splitSoftBreakParagraphs(unsplit)
+    keepLoadedCodeEmphasis(original)
     const baseCanonical = context.serialize(original)
     if (edited === baseCanonical) {
       return originalSource
@@ -71,14 +71,14 @@ export function mergeRichMarkdownSource(editor: Editor, originalSource: string):
         original,
         baseCanonical,
         proves,
-        timeLeft
+        budget
       }) ??
       reconcileSerializedMarkdown({
         originalSource,
         baseCanonical,
         edited,
         roundTrip: (candidate) => (proves(candidate) ? edited : null),
-        timeLeft
+        budget
       })
     )
   } catch {
@@ -94,14 +94,14 @@ type BlockProof =
       original: ProseMirrorNode
       baseCanonical: string
       proves: (candidate: string) => boolean
-      timeLeft: () => number
+      budget: DiffBudget
     }
 
 type CanonicalProof = {
   canonical: string | null
   /** Null when only the assembled document is proved. */
   roundTrip: ((source: string) => string | null) | null
-  timeLeft?: () => number
+  budget?: DiffBudget
 }
 
 /** The edited blocks, each with as much of the source of the block it replaces as its edit leaves. */
@@ -158,7 +158,7 @@ function mergeChangedBlocks(
 function reconcileBlock(
   previous: SourceBlock,
   block: SourceBlock,
-  { canonical, roundTrip, timeLeft }: CanonicalProof
+  { canonical, roundTrip, budget }: CanonicalProof
 ): string {
   return canonical === null
     ? block.source
@@ -167,8 +167,21 @@ function reconcileBlock(
         baseCanonical: canonical,
         edited: block.source,
         roundTrip,
-        timeLeft
+        budget
       })
+}
+
+/** A loop, because `\n+$` takes quadratic time on a long run of blank lines. */
+function trimOuterNewlines(text: string | null): string | null {
+  let start = 0
+  let end = text?.length ?? 0
+  while (start < end && text?.[start] === '\n') {
+    start += 1
+  }
+  while (end > start && text?.[end - 1] === '\n') {
+    end -= 1
+  }
+  return text?.slice(start, end) ?? null
 }
 
 /** Reuse exact source for equal blocks, even when character-level reconciliation cannot match. */
@@ -235,9 +248,11 @@ export function reconcileRichMarkdownBlockSource(
     const { blocks, canonicalSources } = mergeChangedBlocks(changes, originals, (block, index) => {
       const roundTrip = 'proves' in proof ? null : proof.roundTrip
       return {
-        canonical: canonicalBlocks?.[index].source ?? roundTrip?.(block.source) ?? null,
+        // The edited block has no outer newlines; as an edit, they take a hidden table cell along.
+        canonical:
+          canonicalBlocks?.[index].source ?? trimOuterNewlines(roundTrip?.(block.source) ?? null),
         roundTrip,
-        timeLeft: 'proves' in proof ? proof.timeLeft : undefined
+        budget: 'proves' in proof ? proof.budget : undefined
       }
     })
     // A moved EOF block needs a separator before the next block.

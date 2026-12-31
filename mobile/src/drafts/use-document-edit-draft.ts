@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { hashMarkdownContent } from '../../../src/shared/editor/markdown/mobile-markdown-document'
+import { hashMarkdownContent } from '#shared/editor/markdown/mobile-markdown-document'
 import {
   getDocumentEditDraftOffer,
   getDocumentEditDraftSnapshot,
@@ -94,11 +94,13 @@ export function useDocumentEditDraft({
   // A document left clean lets its row go once nothing is pending.
   useEffect(() => (draftKey ? () => releaseDocumentEditDraft(draftKey) : undefined), [draftKey])
 
+  // The host can close a dirty Markdown tab before its draft finishes loading.
+  const shouldPersist = editable || (markdown !== undefined && hasNewEdits)
   useEffect(() => {
     if (
       state.key !== draftKey ||
       state.phase !== 'ready' ||
-      !editable ||
+      !shouldPersist ||
       !draftKey ||
       baseHash === null
     ) {
@@ -112,7 +114,7 @@ export function useDocumentEditDraft({
         : withOlderEditDraft({ content: live, baseHash, savedAt: Date.now() }, state.offer),
       latest.current.markdown
     )
-  }, [base, baseHash, draftKey, editable, live, state])
+  }, [base, baseHash, draftKey, live, shouldPersist, state])
 
   const offer: DocumentEditDraftOffer | null =
     state.key === draftKey && state.offer && base !== null && !hasNewEdits

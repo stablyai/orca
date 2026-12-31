@@ -17,7 +17,7 @@ import {
   CODEX_MCP_ELICITATION_METHOD,
   CODEX_USER_INPUT_METHOD
 } from './codex-prompt-registry'
-import { isPlainRecord } from '../../../../shared/validation/plain-record'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 export { codexReadOnlyThreadConfig } from './codex-read-only-thread-config'
 

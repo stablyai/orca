@@ -1,22 +1,22 @@
 // The ids a layout command names, so main loads only the workspaces it can read. Null keeps a whole-partition load:
 // a command that reads ids the slice does not tie (browser pages, renamed editor files, live terminals) or several workspaces.
 
-import type { WorkspaceSessionPartitionId } from '../../../../shared/workspace-session/teammate-homes-session-partition'
+import type { WorkspaceSessionPartitionId } from '#shared/workspace-session/teammate-homes-session-partition'
 import {
   recordLayoutFallback,
   type LayoutFallbackCounterName
-} from '../../../../shared/workspace-layout/layout-fallback-counters'
-import { parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
-import { loadWorkspaceLayoutWithoutReport } from '../../../../shared/workspace-layout/persistence/workspace-layout-load'
+} from '#shared/workspace-layout/layout-fallback-counters'
+import { parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
+import { loadWorkspaceLayoutWithoutReport } from '#shared/workspace-layout/persistence/workspace-layout-load'
 import type {
   LoadedWorkspaceLayout,
   WorkspaceLayoutLoadContext
-} from '../../../../shared/workspace-layout/persistence/workspace-layout-load-types'
-import type { LayoutCommand } from '../../../../shared/workspace-layout/workspace-layout-command-types'
-import type { WorkspaceLayoutModel } from '../../../../shared/workspace-layout/workspace-layout-model'
-import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
-import { saveWorkspaceLayout } from '../../../../shared/workspace-layout/persistence/workspace-layout-save'
-import { pruneClosedTerminalTabTombstones } from '../../../../shared/workspace-layout/terminal-surfaces/closed-terminal-tab-tombstones'
+} from '#shared/workspace-layout/persistence/workspace-layout-load-types'
+import type { LayoutCommand } from '#shared/workspace-layout/workspace-layout-command-types'
+import type { WorkspaceLayoutModel } from '#shared/workspace-layout/workspace-layout-model'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
+import { saveWorkspaceLayout } from '#shared/workspace-layout/persistence/workspace-layout-save'
+import { pruneClosedTerminalTabTombstones } from '#shared/workspace-layout/terminal-surfaces/closed-terminal-tab-tombstones'
 import type { PartitionHeldLayout } from '../../loading-store/workspace-sessions/held-layouts'
 import { patchSlicedSession } from './pane-admission-change'
 import {

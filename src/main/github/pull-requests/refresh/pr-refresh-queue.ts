@@ -1,12 +1,12 @@
 import { automaticDueAt } from './pr-refresh-automatic-due'
-import { REVIEW_REFRESH_COOLDOWN_MS } from '../../../../shared/source-control/hosted-review/review-refresh-policy'
+import { REVIEW_REFRESH_COOLDOWN_MS } from '#shared/source-control/hosted-review/review-refresh-policy'
 import type { HostedPRReadJob } from './hosted-pr-read-jobs'
 import type { PRWatchPlan } from './pr-refresh-watch-jobs'
 import type {
   GitHubPRRefreshAlias,
   GitHubPRRefreshCandidate,
   GitHubPRRefreshReason
-} from '../../../../shared/github/pull-requests/refresh/pull-request-refresh-types'
+} from '#shared/github/pull-requests/refresh/pull-request-refresh-types'
 import {
   aliasFromCandidate,
   bypassesFreshnessDelay,
@@ -192,9 +192,9 @@ export class PRRefreshQueue {
     setLiveAlias(existing.aliases, alias)
     if (
       !routine &&
-      reason === 'visible' &&
+      (reason === 'visible' || reason === 'swr') &&
       (exposureDueAt !== null || !shouldSkipFresh(candidate, reason)) &&
-      existing.reason === 'visible'
+      existing.reason === reason
     ) {
       existing.dueAt = Math.min(existing.dueAt, dueAt)
       existing.followUp = false

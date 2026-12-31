@@ -1,4 +1,4 @@
-import type { BotTask } from '../../../../src/shared/bots/bot-task-handoff'
+import type { BotTask } from '#shared/bots/bot-task-handoff'
 import type { ActionableTaskItem } from '../../tasks/mobile-tasks-project-workspace-types'
 import type { GitHubProjectRow } from '../../tasks/mobile-tasks-view-state-types'
 export type SendTaskTarget = { task: BotTask; title: string }

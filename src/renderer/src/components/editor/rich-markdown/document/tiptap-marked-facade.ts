@@ -23,7 +23,7 @@ import {
   ORDERED_LIST_MARKER_PATTERN
 } from '../lists/rich-markdown-ordered-list-lines'
 import { decodeProseEntities } from '../schema/rich-markdown-prose-entities'
-import { findProseUrlEnd } from '../../../../../../shared/text/prose-url-boundary'
+import { findProseUrlEnd } from '#shared/text/prose-url-boundary'
 
 // Same item start Tiptap's ordered list accepts, so every list it built can be re-read here.
 const TIPTAP_LIST_ITEM = new RegExp(`^(\\s*(?:${ORDERED_LIST_MARKER_PATTERN})[.)])(\\s+)`)
@@ -61,6 +61,9 @@ function isListToken(token: Tokens.Generic | undefined): token is Tokens.List {
 // Tiptap splits mixed lists by reading `raw`, and takes a checkbox with no text on its line for a task.
 const BARE_CHECKBOX_BULLET = /^\s*[-+*]\s+(?=\[[ xX]\][\r\n])/
 
+// Tiptap forgets whether a blank line followed a task's first line, so RichMarkdownTaskItem reads the key added here.
+const WRAPPED_TASK_LINE = /^[^\S\n]*[-+*][^\S\n]+\[[ xX]\][^\S\n]+\S.*(?=\n.*\S)/
+
 // A paragraph ends at a blank line, or becomes a heading at an underline.
 const PARAGRAPH_END = /\n(?:[ \t]*\n| {0,3}(=+|-+) *(?:\n+|$))/
 
@@ -85,7 +88,7 @@ class RichMarkdownTokenizer extends Tokenizer {
   private readonly targetEnvelope: RegExp
   private readonly urlBeforeEnvelope: RegExp
 
-  constructor(transportKey: string) {
+  constructor(private readonly transportKey: string) {
     super()
     this.envelopePrefix = `[[ORCA_RICH_MD:${transportKey}:`
     this.targetEnvelope = new RegExp(
@@ -128,7 +131,9 @@ class RichMarkdownTokenizer extends Tokenizer {
   list(source: string): Tokens.List | undefined {
     const token = super.list(source)
     for (const item of token?.items ?? []) {
-      item.raw = item.raw.replace(BARE_CHECKBOX_BULLET, '')
+      item.raw = item.raw
+        .replace(BARE_CHECKBOX_BULLET, '')
+        .replace(WRAPPED_TASK_LINE, `$&${this.transportKey}`)
     }
     if (token || !TIPTAP_LIST_ITEM.test(source)) {
       return token

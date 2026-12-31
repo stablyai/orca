@@ -1,6 +1,5 @@
 import type { AiVaultAgent, AiVaultSession } from '../contracts/ai-vault-types'
 import { LOCAL_EXECUTION_HOST_ID } from '../../execution-host/execution-host'
-import { HOSTS_BEFORE, isMethodMissing } from '../../older-versions/hosts-before'
 
 // Keep the clipboard write within the browser's user activation window.
 export const AI_VAULT_COPY_COMMAND_TIMEOUT_MS = 2_000
@@ -74,19 +73,6 @@ export type AiVaultPrepareSessionResumeResult = {
 export type AiVaultSessionResumePreparation = (
   args: AiVaultPrepareSessionResumeArgs
 ) => Promise<AiVaultPrepareSessionResumeResult>
-
-const LEGACY_MOBILE_PREPARATION_FORBIDDEN_MESSAGE =
-  "Method 'aiVault.prepareSessionResume' is not available to mobile clients"
-
-export function isAiVaultPrepareSessionResumeUnavailableError(error: {
-  code: string
-  message: string
-}): boolean {
-  return (
-    isMethodMissing(error, HOSTS_BEFORE.v1_4_149) ||
-    (error.code === 'forbidden' && error.message === LEGACY_MOBILE_PREPARATION_FORBIDDEN_MESSAGE)
-  )
-}
 
 export function isLegacySharedCodexHome(codexHome: string | null): boolean {
   if (!codexHome) {

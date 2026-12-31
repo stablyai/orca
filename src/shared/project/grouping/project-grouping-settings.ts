@@ -3,7 +3,7 @@ import { normalizeRuntimePathForComparison } from '../../file-access/cross-platf
 import type { ProjectHostSetup } from '../project-types'
 
 /** Whether a checkout joins its repository's project or stands as its own. */
-export type ProjectGroupingMode = 'repository' | 'separate'
+type ProjectGroupingMode = 'repository' | 'separate'
 
 /** One viewer's grouping choices; absent mode keeps the same-host clone split. */
 export type ProjectGroupingSettings = {

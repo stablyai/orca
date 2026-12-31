@@ -1,4 +1,4 @@
-// Message mutation handlers (react, edit, delete) for Feishu / Lark local chat actions.
+// Message mutation handlers (react, pin, edit, delete) for Feishu / Lark local chat actions.
 import type {
   ConnectorActionArgs,
   ConnectorActionResponse
@@ -144,6 +144,37 @@ export async function handleLarkReact(
   } catch (error) {
     return mapLarkActionError(error, { verb: 'react', isWrite: writeAttempted })
   }
+}
+
+export async function handleLarkPin(
+  host: LarkActionHost,
+  dest: ParsedLarkRef,
+  args: ConnectorActionArgs,
+  context: LocalActionContext
+): Promise<ConnectorActionResponse> {
+  if (dest.kind !== 'message') {
+    return {
+      ok: false,
+      refusal: 'invalid_args',
+      message: 'pin needs a message ref (one `orca lark read` lists).'
+    }
+  }
+  const resolved = await resolveBotLarkClient(host, context.bot, dest.appId)
+  if ('error' in resolved) {
+    return { ok: false, refusal: 'not_connected', message: resolved.error }
+  }
+  const aborted = abortedLarkAction(context.signal, 'Nothing changed.')
+  if (aborted) {
+    return aborted
+  }
+  const { client } = resolved
+  try {
+    await (args.remove ? client.unpinMessage(dest.messageId) : client.pinMessage(dest.messageId))
+  } catch (error) {
+    return mapLarkActionError(error, { verb: 'pin', isWrite: true })
+  }
+  const ref = formatLarkMessageRef(dest.appId, dest.chatId, dest.messageId, dest.threadId)
+  return { ok: true, result: { target: { ref, label: args.remove ? 'unpinned' : 'pinned' } } }
 }
 
 export async function handleLarkEdit(

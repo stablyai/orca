@@ -1,10 +1,10 @@
 import { HOSTS_BEFORE, isMethodMissing } from '#shared/older-versions/hosts-before'
-import type { RuntimeHostStatusSnapshot } from '../../../../../shared/remote-runtime/host-status/runtime-host-status'
+import type { RuntimeHostStatusSnapshot } from '#shared/remote-runtime/host-status/runtime-host-status'
 import {
   terminalViewAttributesEqual,
   terminalViewColorQueryReplyColors,
   type TerminalViewAttributes
-} from '../../../../../shared/terminal/protocol/queries/terminal-view-attributes'
+} from '#shared/terminal/protocol/queries/terminal-view-attributes'
 import { callRuntimeRpc } from '../../rpc/calls/runtime-rpc-call'
 import { RuntimeRpcCallError } from '../../rpc/calls/runtime-rpc-result'
 
@@ -12,7 +12,7 @@ type PushCall = (environmentId: string, attributes: TerminalViewAttributes) => P
 
 type ConnectedHost = { runtimeId: string; unsupported: boolean }
 
-export type RemoteRuntimeTerminalColorPush = {
+type RemoteRuntimeTerminalColorPush = {
   observeStatusSnapshot: (snapshot: RuntimeHostStatusSnapshot) => void
   setAttributes: (attributes: TerminalViewAttributes) => void
   /** This window gained focus: a headless host with several clients answers with its theme again. */
@@ -38,9 +38,7 @@ function isPermanentRefusal(error: unknown): boolean {
  * last, so this client pushes its appearance to every connected host on connect, change and focus.
  * A host with its own window keeps its own theme and ignores the push for its answers.
  */
-export function createRemoteRuntimeTerminalColorPush(
-  call: PushCall
-): RemoteRuntimeTerminalColorPush {
+function createRemoteRuntimeTerminalColorPush(call: PushCall): RemoteRuntimeTerminalColorPush {
   const hosts = new Map<string, ConnectedHost>()
   let attributes: TerminalViewAttributes | null = null
 

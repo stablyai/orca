@@ -1,12 +1,13 @@
 import { isHistoricalActivityState } from './activity-event-state'
-import type { AgentStateHistoryEntry } from '../../../../../shared/agent-status/lifecycle/agent-state-history'
+import type { AgentStateHistoryEntry } from '#shared/agent-status/lifecycle/agent-state-history'
 import type {
   AgentStatusEntry,
   AgentStatusState as ActivityEventState
-} from '../../../../../shared/agent-status/contracts/agent-status-types'
-import type { Repo } from '../../../../../shared/repository/repo-types'
-import type { TerminalTab } from '../../../../../shared/workspace-layout/terminal-tab-types'
-import type { Worktree } from '../../../../../shared/worktree/types'
+} from '#shared/agent-status/contracts/agent-status-types'
+import { agentAttentionTurnAt } from '#shared/agent-status/presentation/agent-turn-unread'
+import type { Repo } from '#shared/repository/repo-types'
+import type { TerminalTab } from '#shared/workspace-layout/terminal-tab-types'
+import type { Worktree } from '#shared/worktree/types'
 import type { ActivityEvent, ActivityLiveAgentState } from '../threads/activity-thread-types'
 
 import { EVENTS_PER_PANE_CAP } from './activity-event-cap'
@@ -21,6 +22,7 @@ function historyEntrySnapshot(
     prompt: history.prompt,
     updatedAt: history.startedAt,
     stateStartedAt: history.startedAt,
+    attentionTurnAt: history.attentionTurnAt,
     stateHistory: [],
     toolName: undefined,
     toolInput: undefined,
@@ -32,7 +34,7 @@ function historyEntrySnapshot(
 }
 
 /** Newest activity-eligible history entries, at most `cap`, oldest-first. */
-export function newestActivityHistoryEntries(
+function newestActivityHistoryEntries(
   history: readonly AgentStateHistoryEntry[],
   cap: number
 ): AgentStateHistoryEntry[] {
@@ -66,6 +68,7 @@ export function buildPaneActivityEvents(args: PaneEventInputs): ActivityEvent[] 
     state: ActivityEventState,
     timestamp: number,
     observedAt: number,
+    turnAt: number,
     entry: AgentStatusEntry
   ): void => {
     // Why observedAt: an answered ask returns done to its turn's end, repeating that done's time.
@@ -86,7 +89,8 @@ export function buildPaneActivityEvents(args: PaneEventInputs): ActivityEvent[] 
       agentType: args.agentType ?? 'unknown',
       agentAlive: args.agentAlive,
       migrationUnsupportedPtyId: args.migrationUnsupportedPtyId,
-      unread: args.acknowledgedAt < timestamp
+      // The cutoff counts too: a quiet answer after it can still show a cleared reply.
+      unread: Math.max(args.acknowledgedAt, args.clearedAt) < turnAt
     })
   }
 
@@ -101,6 +105,7 @@ export function buildPaneActivityEvents(args: PaneEventInputs): ActivityEvent[] 
       history.state as ActivityEventState,
       history.startedAt,
       history.observedAt ?? history.startedAt,
+      history.attentionTurnAt ?? history.startedAt,
       historyEntrySnapshot(args.entry, history)
     )
   }
@@ -120,6 +125,7 @@ export function buildPaneActivityEvents(args: PaneEventInputs): ActivityEvent[] 
     currentState,
     args.entry.stateStartedAt,
     args.entry.stateObservedAt ?? args.entry.stateStartedAt,
+    agentAttentionTurnAt(args.entry),
     args.entry
   )
   return events

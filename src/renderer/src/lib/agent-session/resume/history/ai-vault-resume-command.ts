@@ -5,6 +5,7 @@ import {
   getAiVaultResumePlatform,
   type AiVaultResumePlatformState
 } from '@/lib/agent-session/resume/history/ai-vault-resume-platform'
+import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
 import {
   buildAiVaultLocalResumeStartup,
   type AiVaultResumeCommandSession,
@@ -76,7 +77,9 @@ export function buildAiVaultPreparedDropStartup(args: {
       },
       args.prepared
     ),
-    commandOverride: args.state.settings?.agentCmdOverrides?.[args.payload.agent]
+    commandOverride: isTuiAgent(args.payload.agent)
+      ? args.state.settings?.agentCmdOverrides?.[args.payload.agent]
+      : undefined
   })
 }
 

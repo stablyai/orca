@@ -18,6 +18,8 @@ describe('HttpBridge sessions left on the server', () => {
   let fixedSessionId: string | null = null
   let holdInitializeAnswer = false
   let beforeInitializeAnswer: Promise<void> | null = null
+  let streamToolCall = false
+  let interruptedResponse: (() => void) | undefined
   let bridge: Promise<void>
   let shutdown: () => void
   let agent: InMemoryTransport
@@ -48,6 +50,14 @@ describe('HttpBridge sessions left on the server', () => {
     }
     if (!('id' in message)) {
       res.writeHead(202).end()
+      return
+    }
+    if (streamToolCall && method === 'tools/call') {
+      res.writeHead(200, { 'content-type': 'text/event-stream' })
+      res.write(
+        'data: {"jsonrpc":"2.0","method":"notifications/progress","params":{"progressToken":"tool","progress":1}}\n\n'
+      )
+      interruptedResponse = () => res.destroy()
       return
     }
     const type = { 'content-type': 'application/json' }
@@ -87,6 +97,8 @@ describe('HttpBridge sessions left on the server', () => {
     fixedSessionId = null
     holdInitializeAnswer = false
     beforeInitializeAnswer = null
+    streamToolCall = false
+    interruptedResponse = undefined
     server.listen(0, '127.0.0.1')
     await once(server, 'listening')
     const url = `http://127.0.0.1:${Address.parse(server.address()).port}/mcp`
@@ -118,6 +130,35 @@ describe('HttpBridge sessions left on the server', () => {
     }
     expect(opened).toBe(6)
     await vi.waitFor(() => expect(open.size).toBe(1))
+  })
+
+  it('answers only the tool call whose response stream drops without a resume ID', async () => {
+    streamToolCall = true
+    const affected = nextId
+    const [answer] = await Promise.all([
+      ask('tools/call'),
+      (async () => {
+        await vi.waitFor(() =>
+          expect(answers).toContainEqual({
+            jsonrpc: '2.0',
+            method: 'notifications/progress',
+            params: { progressToken: 'tool', progress: 1 }
+          })
+        )
+        expect(await ask('ping')).toHaveProperty('result')
+        interruptedResponse?.()
+      })()
+    ])
+    expect(answer).toEqual({
+      jsonrpc: '2.0',
+      id: affected,
+      error: {
+        code: -32000,
+        message: 'The MCP connection closed.'
+      }
+    })
+    expect(await ask('ping')).toHaveProperty('result')
+    expect(opened).toBe(1)
   })
 
   it('ends a new session whose handshake fails', async () => {

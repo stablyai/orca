@@ -10,6 +10,7 @@ import type { PhoneBot } from '../../bots/core/host-bots-operations'
 import { MobileBotAvatar } from '../../bots/avatars/MobileBotAvatar'
 import { MobileBotFaceStack } from '../../bots/avatars/MobileBotFaceStack'
 import { MiddleEllipsisText } from '../../components/text/MiddleEllipsisText'
+import { LAUNCH_TARGET_PREFIX } from '../tabs/home-skeleton-test-id'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { radii, spacing } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
@@ -339,6 +340,7 @@ const BotTile = memo(function BotTile(props: {
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={[item.title, item.hostLabel, stateWord].filter(Boolean).join(', ')}
+      testID={`${LAUNCH_TARGET_PREFIX}${item.key}`}
       onPress={handlePress}
       style={({ pressed }) => [styles.tile, pressed && styles.pressed]}
     >

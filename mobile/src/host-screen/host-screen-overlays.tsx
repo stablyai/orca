@@ -168,6 +168,7 @@ export function HostScreenOverlays({
             handToBot.sheet(actionTarget, closeActionSheet)
           ) : handOffChoices ? (
             <ActionSheetContent
+              key="handOff"
               title={t('hostScreen.hostScreenOverlays.handOff', 'Hand off')}
               actions={handOffChoices.map((choice) => ({
                 ...choice,
@@ -275,6 +276,7 @@ export function HostScreenOverlays({
 
       <NewWorktreeModalController
         visible={state.showNewWorktree}
+        closesOnSend
         client={client}
         hostCapabilities={hostCapabilities}
         hostId={hostId}

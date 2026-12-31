@@ -5,7 +5,12 @@ import {
 } from '@/lib/list-interaction/virtualized-scrolling/requestVirtualizedScrollAnchorRecord'
 import type { WindowWorkspaceRef } from '#shared/window-ownership/window-claims'
 import { rowWorkspaceAt, tabSpotAt, type HoveredTabSpot } from './tab-workspace-spot'
-import { holdOverWorkspace, leaveHeldWorkspace, stopHolding } from './workspace-hold-preview'
+import {
+  holdOverWorkspace,
+  keepHeldWorkspace,
+  leaveHeldWorkspace,
+  stopHolding
+} from './workspace-hold-preview'
 
 let shown: HoveredTabSpot | null = null
 const listeners = new Set<() => void>()
@@ -101,4 +106,25 @@ export function clearTabSpot(): void {
 export function endTabSpot(): void {
   clearTabSpot()
   leaveHeldWorkspace()
+}
+
+/** The clear sent on release arrives before the drop's own question, so going back waits for that. */
+const DROP_QUESTION_GRACE_MS = 1_000
+let leaving: ReturnType<typeof setTimeout> | undefined
+
+export function cancelTabSpotEnd(): void {
+  clearTimeout(leaving)
+}
+
+/** Another window's drag left this one or ended. */
+export function endTabSpotSoon(): void {
+  cancelTabSpotEnd()
+  clearTabSpot()
+  leaving = setTimeout(endTabSpot, DROP_QUESTION_GRACE_MS)
+}
+
+/** A drag starting here makes the workspace another window's drag opened its own place, so it stays. */
+export function beginTabSpot(): void {
+  cancelTabSpotEnd()
+  keepHeldWorkspace()
 }

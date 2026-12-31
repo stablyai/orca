@@ -18,7 +18,7 @@ export function createHiddenFieldOrderState(text = ''): HiddenFieldOrderState {
 
 export const EMPTY_HIDDEN_FIELD_ORDER_STATE: HiddenFieldOrderState = createHiddenFieldOrderState()
 
-export type HiddenFieldOrderStep = {
+type HiddenFieldOrderStep = {
   readonly state: HiddenFieldOrderState
   readonly logicalText: string
   readonly repairedFieldText: string | null
