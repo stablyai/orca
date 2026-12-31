@@ -35,7 +35,7 @@ export function useSessionThreads(hostId: string): readonly AgentListRow[] {
     const timer = setTimeout(() => setReads(true), FIRST_READ_DELAY_MS)
     return () => clearTimeout(timer)
   }, [])
-  const { data } = useHostQuery(
+  const { data, dataUpdatedAt } = useHostQuery(
     hostWorktreeCatalogQuery,
     { hostId, client },
     HOST_LIST_TARGET,
@@ -43,6 +43,8 @@ export function useSessionThreads(hostId: string): readonly AgentListRow[] {
     { enabled: reads, subscribed: shown, refetchInterval: HOST_LIST_BACKSTOP_POLL_MS }
   )
   const now = useNow(60_000, shown)
+  // Rows from before the connection was last made are only what the agents were.
+  const live = state === 'connected' && dataUpdatedAt >= (client?.getLastConnectedAt() ?? 0)
   return useMemo(() => {
     const worktrees = data?.worktrees.filter((row) => !row.isArchived && !row.idleCompanion)
     if (!worktrees) {
@@ -52,7 +54,7 @@ export function useSessionThreads(hostId: string): readonly AgentListRow[] {
     const { sections } = buildAgentList(
       {
         hosts: [{ id: hostId }],
-        hostStates: { [hostId]: state },
+        hostStates: { [hostId]: live ? state : 'reconnecting' },
         worktreeInfo: {
           [hostId]: { hostId, totalWorktrees: worktrees.length, activeCount: 0, agents }
         },
@@ -61,5 +63,5 @@ export function useSessionThreads(hostId: string): readonly AgentListRow[] {
       { view: BY_STATUS, hostFilter: null, query: '' }
     )
     return sections.flatMap((section) => (isThreadPlaceSection(section) ? [] : section.rows))
-  }, [data, hostId, now, state])
+  }, [data, hostId, live, now, state])
 }
