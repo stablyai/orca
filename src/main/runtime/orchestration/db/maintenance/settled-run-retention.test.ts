@@ -10,6 +10,7 @@ import {
   listRetiredRunCandidates
 } from './settled-run-retention'
 import { deleteRetiredRun, retireSettledRun, type RunPartyLiveness } from './settled-run-retirement'
+import { hasSavedSleepingPane } from './settled-run-pane-liveness'
 import '../contract-constants'
 import '../messages/mailbox-routing-page'
 import '../dispatch-row-writer'
@@ -353,6 +354,31 @@ describe('settled Run retention', () => {
 
     expect(deleteRetiredRun(db!, run.id, nobodyIsLive)).toBe(false)
     expect(db!.runs.getRun(run.id)).toBeDefined()
+  })
+
+  it('keeps a settled Run when its coordinator pane has a saved sleeping-agent record', () => {
+    const saved = createRunWithWorker('saved')
+    const unrecorded = createRunWithWorker('unrecorded')
+    settle(saved.run.id)
+    settle(unrecorded.run.id)
+    ageEveryTimestamp()
+    const store = {
+      getAllWorkspaceSessionPartitionIds: () => ['local', 'ssh:host'],
+      getWorkspaceSession: (hostId: string) => ({
+        sleepingAgentSessionsByPaneKey:
+          hostId === 'ssh:host' ? { [`tab_saved:${PANE_LEAF}`]: {} } : {}
+      })
+    } as unknown as Parameters<typeof hasSavedSleepingPane>[0]
+    const liveness = {
+      ...nobodyIsLive,
+      isLivePane: (paneKey: string) => hasSavedSleepingPane(store, paneKey)
+    }
+
+    expect(hasSavedSleepingPane(store, `tab_saved:${PANE_LEAF}`)).toBe(true)
+    expect(hasSavedSleepingPane(store, `tab_unrecorded:${PANE_LEAF}`)).toBe(false)
+    expect(deleteRetiredRun(db!, saved.run.id, liveness)).toBe(false)
+    expect(db!.runs.getRun(saved.run.id)).toBeDefined()
+    expect(deleteRetiredRun(db!, unrecorded.run.id, liveness)).toBe(true)
   })
 
   it('deletes acknowledged relay items past the window except the newest of each stream', () => {
