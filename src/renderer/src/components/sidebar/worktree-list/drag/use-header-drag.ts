@@ -214,7 +214,9 @@ export function useWorktreeSidebarHeaderDrag(args: {
     },
     [onScrollIntent, preview]
   )
-  const groupMove = useProjectHeaderGroupMove(canReorderProjectGroupHeaders, {
+  // Why: the threads list has headings but no card rows to hit-test, so it keeps the in-bucket reorder.
+  const canMoveProjectsBetweenGroups = canReorderProjectGroupHeaders && renderRows.length > 0
+  const groupMove = useProjectHeaderGroupMove(canMoveProjectsBetweenGroups, {
     renderRows,
     sidebarRepoHeaderIdsByBucket,
     moveProject: commitProjectGroupOrder,
@@ -262,6 +264,7 @@ export function useWorktreeSidebarHeaderDrag(args: {
     rootProjectHeaderSectionEndByKey,
     canReorderRepoHeaders,
     canReorderProjectGroupHeaders,
+    canMoveProjectsBetweenGroups,
     rootProjectHeaderKeys,
     orderedHostIds,
     hostDrag,

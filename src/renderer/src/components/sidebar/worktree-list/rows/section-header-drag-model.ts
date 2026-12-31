@@ -55,9 +55,9 @@ export function sectionHeaderDragModel({
   const isRepoDraggable = Boolean(
     repo?.id &&
     repoBucket &&
-    // Why: whenever groups exist, a project can be dragged into, out of or between them.
+    // Why: where projects can change groups, even a lone one drags into, out of or between them.
     (windowsAcceptDrops ||
-      headerDrag.canReorderProjectGroupHeaders ||
+      headerDrag.canMoveProjectsBetweenGroups ||
       (headerDrag.canReorderRepoHeaders &&
         (rootSiblingCount ?? headerDrag.sidebarRepoHeaderIdsByBucket.get(repoBucket)?.length ?? 0) >
           1))
