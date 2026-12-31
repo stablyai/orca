@@ -5,16 +5,16 @@ import {
   copyImageToClipboard,
   imageCopyFailedMessage
 } from '@/lib/clipboard/images/clipboard-image-copy'
-import { assertClipboardImageByteLengthWithinLimit } from '../../../../../shared/clipboard/clipboard-image'
-import { errorMessage } from '../../../../../shared/errors/error-message'
+import { assertClipboardImageByteLengthWithinLimit } from '#shared/clipboard/clipboard-image'
+import { errorMessage } from '#shared/errors/error-message'
 import type { BrowserPageContextMenuActions } from '../assemble-chrome/context-menu/browser-page-context-menu-items'
-import { isRemoteBrowserPageMissingError } from './remote-browser-stream-errors'
+import { isRemoteBrowserPageMissingError } from './stream/remote-browser-stream-errors'
 import type {
   RemoteBrowserPaneNotice,
   RemoteBrowserRuntimeTarget
 } from './remote-browser-page-input-model'
-import type { RemoteBrowserStreamLifecycle } from './remote-browser-stream-lifecycle'
-import type { RemoteBrowserOperationToken } from './remote-browser-stream-tokens'
+import type { RemoteBrowserStreamLifecycle } from './stream/remote-browser-stream-lifecycle'
+import type { RemoteBrowserOperationToken } from './stream/remote-browser-stream-tokens'
 import type { RemoteBrowserPageContextMenuState } from './remote-browser-page-context-menu'
 
 const RPC_OPTIONS = { timeoutMs: 15_000, suppressFeatureInteraction: true }

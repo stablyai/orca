@@ -19,7 +19,8 @@ export function codexUsageProvenance(
   target: NormalizedCodexAccountSelectionTarget,
   codexHomePath: string | null
 ): string {
-  const targetKey = target.runtime === 'wsl' ? `wsl:${target.wslDistro ?? '__default__'}` : 'host'
+  const targetKey =
+    target.runtime === 'wsl' ? `wsl:${target.wslDistro?.toLowerCase() ?? '__default__'}` : 'host'
   return codexHomePath ? `${targetKey}:managed:${codexHomePath}` : `${targetKey}:system`
 }
 

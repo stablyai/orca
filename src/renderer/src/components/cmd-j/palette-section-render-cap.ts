@@ -8,9 +8,9 @@ export const PALETTE_SECTION_EXPAND_STEP = 20
 export const TYPED_QUERY_LEADING_PREVIEW = 6
 
 /** Min rows for the non-leading primary section (tabs ↔ worktrees) in the first screen. */
-export const TYPED_QUERY_TRAILING_FLOOR = 3
+const TYPED_QUERY_TRAILING_FLOOR = 3
 
-export type CappedPaletteSection<T> = {
+type CappedPaletteSection<T> = {
   visible: readonly T[]
   overflowCount: number
 }

@@ -1,5 +1,5 @@
 import type * as Monaco from 'monaco-editor'
-import { BoundedMap } from '../../../../shared/collections/bounded-map'
+import { BoundedMap } from '#shared/collections/bounded-map'
 import { ensurePierreThemes } from './markdown-monaco-theme-rules'
 import {
   PLUGIN_GRAMMAR_DOCUMENT_DEADLINE_MS,

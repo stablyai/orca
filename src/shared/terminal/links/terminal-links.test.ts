@@ -42,6 +42,50 @@ describe('terminal path helpers', () => {
     ])
   })
 
+  it('opens a pip requirement error at the line before the path', () => {
+    expect(extractTerminalFileLinks('    ^ (from line 3 of requirements.txt)')).toMatchObject([
+      { pathText: 'requirements.txt', line: 3, column: null }
+    ])
+  })
+
+  it('opens a Git config error at the line printed before the path', () => {
+    expect(extractTerminalFileLinks('fatal: bad config line 4 in file .git/config')).toMatchObject([
+      { pathText: '.git/config', line: 4, column: null }
+    ])
+    expect(
+      extractTerminalFileLinks('fatal: bad config line 4 in file src/foo.ts(9):')
+    ).toMatchObject([{ pathText: 'src/foo.ts', line: 9, column: null }])
+  })
+
+  it('links a relative folder with a trailing separator, but no root, dots or folder with a line', () => {
+    const paths = (text: string) => extractTerminalFileLinks(text).map(({ pathText }) => pathText)
+    expect(paths('saved to temp/run/Screenshots/ and ./build/.')).toEqual([
+      'temp/run/Screenshots/',
+      './build/'
+    ])
+    expect(paths('out\\shots\\ ')).toEqual(['out\\shots\\'])
+    expect(paths('a / b ~/ C:\\ ./ ../ a/../ ./:0 dir/:10 dir/#L10 make \\')).toEqual([])
+    expect(paths('a/b/../../ missing\\..\\')).toEqual([])
+    expect(extractTerminalFileLinks('dir/ line 12')).toMatchObject([
+      { pathText: 'dir/', line: null }
+    ])
+    expect(extractTerminalFileLinks('File \\"C:\\\\x\\\\a.py\\", line 12')).toMatchObject([
+      { line: 12 }
+    ])
+  })
+
+  it('fills a missing column only in Simplified Chinese PowerShell diagnostics', () => {
+    const pathText = 'D:\\demo\\check.ps1'
+    const links = (text: string) => extractTerminalFileLinks(text, true)
+    expect(links(`所在位置 ${pathText}:3 字符: 5`)).toMatchObject([
+      { pathText, line: 3, column: 5 }
+    ])
+    expect(links(`${pathText}:3 字符: 5`)).toMatchObject([{ pathText, line: 3, column: null }])
+    expect(links(`所在位置 ${pathText}:3:7 字符: 5`)).toMatchObject([
+      { pathText, line: 3, column: 7 }
+    ])
+  })
+
   it('reads the line R prints after `#`, but not when letters follow it', () => {
     const locations = (text: string): string[] =>
       extractTerminalFileLinks(text).map((link) => `${link.pathText}:${link.line}`)
@@ -51,6 +95,16 @@ describe('terminal path helpers', () => {
     expect(locations('see R/sales.R#4é and R/sales.R#4abc')).toEqual([
       'R/sales.R:null',
       'R/sales.R:null'
+    ])
+  })
+
+  it('keeps UTC timestamps in paths before looking for a line and column', () => {
+    const path = '/tmp/2026-12-28T10:30:45.123Z.json'
+    const plain = 'logs/2026-12-28T10:30:45Z'
+    expect(extractTerminalFileLinks(`${path}:8:2 ${plain} src/a.ts:30:45`)).toMatchObject([
+      { displayText: `${path}:8:2`, pathText: path, line: 8, column: 2 },
+      { displayText: plain, pathText: plain, line: null, column: null },
+      { pathText: 'src/a.ts', line: 30, column: 45 }
     ])
   })
 

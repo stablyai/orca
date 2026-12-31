@@ -264,6 +264,10 @@
     {
       "file": "src/platform/accessibility/accessibility-announcer.web.ts",
       "reason": "React Native Web's announceForAccessibility is a no-op and VoiceOver in the shell's WebView doesn't read the page's live regions, so the page asks the shell to announce through native.a11y.announce; without it, the caller keeps its live region."
+    },
+    {
+      "file": "src/components/list/RefreshControl.web.tsx",
+      "reason": "React Native Web's RefreshControl renders a plain View and drops onRefresh, so pulling a page list down did nothing, including the computer page's forced fresh snapshot after a stale reconnect (#8498). The web file draws the pull from touch events at the list's top: the edge rubber band, a release past the line to refresh, the spinner held while refreshing, and the snap haptic over the bridge. The native file is React Native's own control."
     }
   ]
 }

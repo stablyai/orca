@@ -10,7 +10,7 @@ import type {
   TerminalQuickCommandAction,
   TerminalQuickCommandScope
 } from './terminal-quick-command-types'
-import { joinShellLines } from './terminal-quick-command-line-join'
+import { joinShellLines, readHereDocumentScript } from './terminal-quick-command-line-join'
 
 export const MAX_QUICK_COMMAND_ID_LENGTH = 80
 export const MAX_QUICK_COMMAND_LABEL_LENGTH = 80
@@ -277,13 +277,26 @@ export function flattenTerminalQuickCommand(
   command: TerminalCommandQuickCommand,
   hostPlatform?: NodeJS.Platform,
   shellFamily?: AgentStartupShell,
-  keepQuotedLineBreaks = false
+  keepQuotedLineBreaks = false,
+  keepsBacktickBreaks = false
 ): TerminalCommandQuickCommand {
   if (!LINE_BREAK_RE.test(command.command)) {
     return command
   }
   const lines = command.command.split(LINE_BREAK_RE)
-  const joined = joinShellLines(lines, hostPlatform, shellFamily, keepQuotedLineBreaks)
+  if (keepQuotedLineBreaks) {
+    const script = readHereDocumentScript(lines, hostPlatform, shellFamily)
+    if (script !== null) {
+      return { ...command, command: script }
+    }
+  }
+  const joined = joinShellLines(
+    lines,
+    hostPlatform,
+    shellFamily,
+    keepQuotedLineBreaks,
+    keepsBacktickBreaks
+  )
   // A template of only `#` lines runs nothing, but Insert still has to type it.
   const isUnjoinedTemplate = !joined && !command.appendEnter
   return {
@@ -307,7 +320,14 @@ export function flattenTerminalQuickCommandForReportedShell(
   if (reportedShellFamily !== 'powershell' && reportedShellFamily !== 'posix') {
     return flattenTerminalQuickCommand(command, hostPlatform, reportedShellFamily)
   }
-  const forPowerShell = flattenTerminalQuickCommand(command, hostPlatform, 'powershell')
+  // A guessed shell must not change which join is picked, or trailing comments swallow later commands.
+  const forPowerShell = flattenTerminalQuickCommand(
+    command,
+    hostPlatform,
+    'powershell',
+    false,
+    true
+  )
   const forPosix = flattenTerminalQuickCommand(command, hostPlatform, 'posix')
   return forPowerShell.command === forPosix.command
     ? forPowerShell

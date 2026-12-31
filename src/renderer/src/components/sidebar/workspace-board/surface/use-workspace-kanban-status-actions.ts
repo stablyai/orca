@@ -3,13 +3,13 @@ import { useAppStore } from '@/store'
 import {
   getWorkspaceStatus,
   makeWorkspaceStatusId
-} from '../../../../../../shared/workspace/status/workspace-statuses'
+} from '#shared/workspace/status/workspace-statuses'
 
 import {
   ownerHostDefinesStatus,
   selectAllKnownWorkspaceStatuses
 } from '@/store/workspaces/status/host-workspace-status-columns'
-import type { WorkspaceStatusDefinition, Worktree } from '../../../../../../shared/worktree/types'
+import type { WorkspaceStatusDefinition, Worktree } from '#shared/worktree/types'
 import { translate } from '@/i18n/i18n'
 import { toastFailedWorkspaceChange } from '@/store/slices/worktrees/metadata/workspace-change-not-saved-toast'
 

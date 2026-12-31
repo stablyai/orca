@@ -9,7 +9,7 @@ import {
 import {
   isConfirmedStaleFolderPathStatus,
   type FolderWorkspacePathStatus
-} from '../../../../../../shared/folder-workspaces/folder-workspace-path-status'
+} from '#shared/folder-workspaces/folder-workspace-path-status'
 import { useTranslate } from '@/i18n/use-translate'
 
 export function FolderPathStatusIndicator({

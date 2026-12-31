@@ -2,14 +2,14 @@ import {
   isWindowsAbsolutePathLike,
   relativePathInsideRoot,
   resolveRuntimePath
-} from '../../../../src/shared/file-access/cross-platform-path'
-import { fileLinkPathEnd } from '../../../../src/shared/file-links/file-link-location'
+} from '#shared/file-access/cross-platform-path'
+import { fileLinkPathEnd } from '#shared/file-links/file-link-location'
 import { translate } from '../../i18n/mobile-i18n'
 import { routeMarkdownHref } from '../../components/markdown/links/markdown-href-routing'
 import type { MobileFilePreviewRpcSender } from '../preview/mobile-file-preview-operations'
 import { loadMobileFilePreview } from '../preview/mobile-file-preview-request'
 import { classifyMobileArtifact } from '../preview/mobile-artifact-kind'
-import { svgMarkupDataUri } from '../../../../src/shared/file-preview/svg-document'
+import { svgMarkupDataUri } from '#shared/file-preview/svg-document'
 import * as z from 'zod'
 import { bindDeferredRpcOperation, defineRpcOperation } from '../../transport/rpc/rpc-operation'
 import { rpcResultVariant } from '../../transport/rpc/rpc-operation-result-reader'
@@ -51,7 +51,7 @@ export async function loadMarkdownPreviewImage(
 ): Promise<string> {
   if (/^https?:\/\//i.test(href)) {
     if (!client) {
-      throw new Error('Waiting for host…')
+      throw new Error(translate('common.waitingForHost', 'Waiting for your computer…'))
     }
     const result = remoteImageRead.interpret(await remoteImageRead.request(client, { url: href }))
     if (result.accepted && result.value.dataUri) {
@@ -90,7 +90,7 @@ export async function loadMarkdownPreviewImage(
     throw new Error('Unsupported image location')
   }
   if (!client) {
-    throw new Error('Waiting for host…')
+    throw new Error(translate('common.waitingForHost', 'Waiting for your computer…'))
   }
   const result = await loadMobileFilePreview(client, worktreeId, relativePath)
   if (result.status === 'ready' && result.kind === 'image') {

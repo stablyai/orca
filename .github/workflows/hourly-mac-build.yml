@@ -470,6 +470,21 @@ jobs:
             exit 1
           fi
 
+      # Compiled beside this run by publish-hourly-mac-daemon-jit-runtime.yml. Without it, or with the repository variable
+      # ORCA_HOURLY_MAC_DAEMON set to off, the app is packaged and notarized alone.
+      - name: Fetch this hourly's Bun terminal daemon
+        id: mac-daemon
+        if: github.ref == 'refs/heads/main' && vars.ORCA_HOURLY_MAC_DAEMON != 'off'
+        continue-on-error: true
+        timeout-minutes: 1
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MAC_ARCH: ${{ matrix.arch }}
+          SOURCE_SHA: ${{ needs.preflight.outputs.head_sha }}
+          APP_VERSION: ${{ needs.prepare-hourly-mac-release.outputs.version }}
+          OUT_DIR: .build/hourly-mac-daemon-compiled
+        run: node config/scripts/desktop-build/fetch-hourly-mac-daemon.mjs
+
       - name: Package and notarize this Mac architecture
         uses: nick-fields/retry@v4
         with:
@@ -486,6 +501,8 @@ jobs:
           ORCA_REQUIRE_ORCAD_TEMPLATE: '1'
           ORCA_BUNDLED_BUN_AOT_RUNTIME: ${{ hashFiles('config/bundled-bun-aot-runtime.cjs') != '' && format('{0}/bun-aot-runtime/orca-runtime-darwin-{1}', runner.temp, matrix.arch) || '' }}
           ORCA_REQUIRE_BUNDLED_BUN_AOT_RUNTIME: ${{ hashFiles('config/bundled-bun-aot-runtime.cjs') != '' && '1' || '' }}
+          ORCA_HOURLY_MAC_DAEMON_RUNTIME: ${{ github.ref == 'refs/heads/main' && steps.mac-daemon.outcome == 'success' && steps.mac-daemon.outputs.runtime || '' }}
+          ORCA_HOURLY_MAC_DAEMON_OUT: ${{ github.workspace }}/.build/hourly-mac-daemon
           CSC_LINK: ${{ secrets.MAC_CERTS }}
           CSC_KEY_PASSWORD: ${{ secrets.MAC_CERTS_PASSWORD }}
           # Require Apple id/app-specific password/team for notarization, separate from signing cert.
@@ -556,6 +573,18 @@ jobs:
           name: hourly-mac-manifest-${{ matrix.arch }}
           path: .build/mac-manifests/${{ matrix.arch }}.json
           if-no-files-found: error
+          retention-days: 1
+
+      # Last, so the app never waits for it. The other run checks, packs and publishes it.
+      - name: Hand over the notarized Bun terminal daemon
+        if: steps.mac-daemon.outcome == 'success'
+        continue-on-error: true
+        timeout-minutes: 2
+        uses: actions/upload-artifact@v7
+        with:
+          name: hourly-mac-daemon-notarized-${{ matrix.arch }}
+          path: .build/hourly-mac-daemon/helper.tar
+          if-no-files-found: warn
           retention-days: 1
 
   build-hourly-mac:

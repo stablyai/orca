@@ -86,6 +86,25 @@ describe('readWorktreeAtRiskLocalFiles (real git)', () => {
     })
   })
 
+  it('counts an ignored env file beside committed files in build/, but not build output', async () => {
+    await writeWorktreeFile('build/icon.svg')
+    await writeFile(join(worktreePath, '.gitignore'), '.env*\n*.map\ndist/\n')
+    git(['add', '.'], worktreePath)
+    git(['commit', '-qm', 'build resources'], worktreePath)
+    await writeWorktreeFile('build/.env')
+    await writeWorktreeFile('build/icon.map')
+    await writeWorktreeFile('dist/.env')
+
+    await expect(
+      readWorktreeAtRiskLocalFiles({ worktreePath, mainCheckoutPath: mainPath })
+    ).resolves.toEqual({
+      count: 1,
+      samplePaths: ['build/.env'],
+      paths: ['build/.env'],
+      complete: true
+    })
+  })
+
   it('names tracked edits that git status hides, but not hidden files left unedited', async () => {
     for (const name of ['skipped.json', 'assumed é.json', 'same.json', 'absent.json']) {
       await writeFile(join(worktreePath, name), 'original\n')

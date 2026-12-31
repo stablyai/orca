@@ -32,7 +32,7 @@ export type BrowserRoutePartitionStorageClear = {
 
 // Require the SSH target list so uninitialized SSH state cannot make live storage look orphaned.
 export async function collectOrphanedBrowserRoutePartitionStorage(
-  listLocalSshTargetIds?: () => string[]
+  listLocalSshTargetIds?: () => string[] | Promise<string[]>
 ): Promise<string[]> {
   const orcaProfileId = activeBrowserRoutePartitionOrcaProfileId()
   if (!orcaProfileId) {
@@ -68,7 +68,9 @@ export async function collectOrphanedBrowserRoutePartitionStorage(
   if (!listLocalSshTargetIds) {
     return []
   }
-  for (const targetId of listLocalSshTargetIds()) {
+  const targetIdsResult = listLocalSshTargetIds()
+  const targetIds = Array.isArray(targetIdsResult) ? targetIdsResult : await targetIdsResult
+  for (const targetId of targetIds) {
     liveStorageScopes.add(
       deriveLocalSshBrowserRoutePartitionStorageScope({ orcaProfileId, targetId })
     )

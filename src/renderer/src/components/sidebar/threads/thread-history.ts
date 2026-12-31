@@ -37,7 +37,7 @@ import { projectOpenThreads, type StableRow } from './open-thread-records'
 import { findChatTab, useSettledChatStops } from './use-settled-chat-stops'
 import { useActiveThreadRecords } from './use-active-thread-records'
 import { combinedRows, updateChoices, useProfileHistory } from './use-profile-history'
-import type { Worktree } from '../../../../../shared/worktree/types'
+import type { Worktree } from '#shared/worktree/types'
 import type { AgentPaneThread } from '../../activity/threads/activity-thread-types'
 import type { ActivityThreadSnapshot } from '../../activity/threads/activity-thread-projection'
 

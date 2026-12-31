@@ -13,7 +13,7 @@ import {
   githubProjectHost,
   githubProjectIdentityKey as githubProjectKey,
   toGitHubProjectIdentity
-} from '../../../../src/shared/github/projects/project-identity'
+} from '#shared/github/projects/project-identity'
 import { useCallback, useLayoutEffect, useRef, useState } from 'react'
 import type { GitHubProjectTable } from '../mobile-tasks-view-state-types'
 import {
@@ -119,7 +119,7 @@ export function useMobileTasksProjectLoadingActions(
     taskStateHydrated,
     tasksSupported
   } = model
-  const [loadingTable, setLoadingTable] = useState(false)
+  const [loadingTable, setLoadingTable] = useState<'load' | 'refresh' | null>(null)
   const [loadingViews, setLoadingViews] = useState(false)
   const projectSelectionRef = useRef<{ activeLookupKey?: string } | null>(null)
   const projectAddRef = useRef<symbol | null>(null)
@@ -129,7 +129,7 @@ export function useMobileTasksProjectLoadingActions(
     projectTableLoadRef.current += 1
     projectSelectionRef.current = null
     setGithubProjectTable(null)
-    setLoadingTable(false)
+    setLoadingTable(null)
     setLoadingViews(false)
     setGithubProjectError('')
   }, [])
@@ -208,7 +208,9 @@ export function useMobileTasksProjectLoadingActions(
   )
 
   const loadGitHubProjectTable = useCallback(
-    async (options: { force?: boolean; queryOverride?: string } = {}): Promise<void> => {
+    async (
+      options: { force?: boolean; queryOverride?: string; refresh?: boolean } = {}
+    ): Promise<void> => {
       const load = ++projectTableLoadRef.current
       if (
         !client ||
@@ -219,10 +221,10 @@ export function useMobileTasksProjectLoadingActions(
       ) {
         setGithubProjectTable(null)
         // An older load still running no longer clears the spinner.
-        setLoadingTable(false)
+        setLoadingTable(null)
         return
       }
-      setLoadingTable(true)
+      setLoadingTable(options.refresh ? 'refresh' : 'load')
       setGithubProjectError('')
       try {
         const reply = await githubProjectViewTableRead.request(
@@ -273,7 +275,7 @@ export function useMobileTasksProjectLoadingActions(
         )
       } finally {
         if (load === projectTableLoadRef.current) {
-          setLoadingTable(false)
+          setLoadingTable(null)
         }
       }
     },
@@ -453,7 +455,9 @@ export function useMobileTasksProjectLoadingActions(
   ])
 
   return {
-    githubProjectLoading: loadingTable || loadingViews,
+    githubProjectLoading: loadingTable !== null || loadingViews,
+    /** The open view is loading again, so its table can stay up meanwhile. */
+    githubProjectRefreshing: loadingTable === 'refresh' && !loadingViews,
     clearActiveGitHubProject,
     loadGitHubProjects,
     loadGitHubProjectViews,

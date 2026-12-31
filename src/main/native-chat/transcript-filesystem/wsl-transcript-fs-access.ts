@@ -2,8 +2,8 @@ import { createReadStream, type Dirent, type Stats } from 'node:fs'
 import { access, lstat, open, readdir, readFile, stat, type FileHandle } from 'node:fs/promises'
 import { Readable } from 'node:stream'
 import { StringDecoder } from 'node:string_decoder'
-import * as abort from '../../../shared/concurrency/abort-signal-reason'
-import { isWslUncPath } from '../../../shared/file-access/wsl-paths'
+import * as abort from '#shared/concurrency/abort-signal-reason'
+import { isWslUncPath } from '#shared/file-access/wsl-paths'
 import { runWslTranscriptFsTask, type WslTranscriptFsTaskPriority } from './wsl-transcript-fs-gate'
 import {
   closeWslTranscriptFsProcess,

@@ -1,10 +1,10 @@
 // A conversation's place as people name it, kept on its link so a bot's sidebar row can say where it is.
-import type { ConnectorAsker } from '../../shared/connectors/connector-cloud-contract'
-import type { ConnectorSource } from '../../shared/connectors/external-conversation-link'
-import { DISCORD_SNOWFLAKE_PATTERN } from '../../shared/connector-bot-discord-contract'
+import type { ConnectorAsker } from '#shared/connectors/connector-cloud-contract'
+import type { ConnectorSource } from '#shared/connectors/external-conversation-link'
+import { DISCORD_SNOWFLAKE_PATTERN } from '#shared/connector-bot-discord-contract'
 import { listsTeams } from '#shared/connector-cloud-features'
-import { isRefOf } from '../../shared/connector-place-names'
-import { sliceAtCodeUnitLimit } from '../../shared/text/surrogate-safe-text-slice'
+import { isRefOf } from '#shared/connector-place-names'
+import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
 import type { ConnectorRefResolver } from '../connector-cloud/connector-ref-resolution'
 import { findLink, type ExternalConversationLinkStore } from './external-conversation-links'
 import { writeLinkFact } from './external-conversation-link-writes'
@@ -71,7 +71,8 @@ export function conversationPlaceLabel(
     case 'teams':
       // Slack, Teams & Lark resolve async via cached lookups (Lark DMs from local metadata); iMessage shows an icon only.
       return null
-    case 'telegram': {
+    case 'telegram':
+    case 'plugin': {
       if (place.kind === 'direct_message') {
         const name = cleanPlaceLabel(asker?.name)
         return name && name !== 'Someone' ? name : null

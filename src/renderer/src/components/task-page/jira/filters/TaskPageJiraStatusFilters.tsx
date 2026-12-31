@@ -3,12 +3,12 @@ import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
 import { useTranslate } from '@/i18n/use-translate'
-import { buildJiraPresetJql } from '../../../../../../shared/jira/jira-preset-jql'
+import { buildJiraPresetJql } from '#shared/jira/jira-preset-jql'
 import {
   getJiraStatusCatalogScopeKey,
   includeSelectedJiraStatuses
 } from './task-page-jira-status-catalog'
-import { restrictJiraQueryToProject } from '../../../../../../shared/jira/jira-project-reference'
+import { restrictJiraQueryToProject } from '#shared/jira/jira-project-reference'
 
 export function TaskPageJiraStatusFilters({
   groups

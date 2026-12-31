@@ -1,10 +1,10 @@
 // Batch busy output because each postMessage pays bridge, WebKit IPC and paint overhead.
 export const TERMINAL_WRITE_FLUSH_WINDOW_MS = 48
-export const TERMINAL_INTERACTIVE_WRITE_WINDOW_MS = 16
-export const TERMINAL_INTERACTIVE_WRITE_DURATION_MS = 180
+const TERMINAL_INTERACTIVE_WRITE_WINDOW_MS = 16
+const TERMINAL_INTERACTIVE_WRITE_DURATION_MS = 180
 
 // Bound UTF-16 units as backup to server ack flow control; an upstream bug must not grow this buffer forever.
-export const TERMINAL_WRITE_MAX_PENDING_UNITS = 512 * 1024
+const TERMINAL_WRITE_MAX_PENDING_UNITS = 512 * 1024
 
 // Bound in-flight parse-ack backpressure so a lost ack can never freeze an interactive terminal.
 export const TERMINAL_WRITE_ACK_HOLD_MAX_MS = 500

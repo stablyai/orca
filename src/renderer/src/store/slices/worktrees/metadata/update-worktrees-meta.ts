@@ -2,22 +2,17 @@ import type { WorktreeMetaBatchUpdate } from './worktree-meta-update-options'
 import type { WorktreeSlice } from '../worktree-slice-contract'
 import { runtimeTargetForWorktreeOwner } from '../listing/worktree-owner-target'
 import { applyWorktreeUpdateBatch } from './worktree-meta-update-application'
-import { getRepoIdFromWorktreeId } from '../../../../../../shared/worktree/id'
+import { getRepoIdFromWorktreeId } from '#shared/worktree/id'
 import {
   applyDetectedWorktreeUpdateBatch,
   findKnownWorktreeById,
   getFolderWorkspaceMetaUpdates
 } from '../listing/detected-worktree-meta'
 import { persistWorktreeMeta } from './worktree-meta-persist'
-import { toastWorkspaceChangeNotSaved } from './workspace-change-not-saved-toast'
 import { withPendingSidebarRowWrites } from '@/store/workspaces/sidebar-feed/sidebar-pending-layer'
 import { isRuntimeSelectorNotFoundError } from '../listing/runtime-worktree-rpc-errors'
-import { errorMessage } from '#shared/errors/error-message'
-import { parseWorkspaceKey } from '../../../../../../shared/workspace/identity/workspace-scope'
-import {
-  parseExecutionHostId,
-  type ExecutionHostId
-} from '../../../../../../shared/execution-host/execution-host'
+import { parseWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
+import { parseExecutionHostId, type ExecutionHostId } from '#shared/execution-host/execution-host'
 import { getIndexedWorktreesById } from '../listing/worktree-catalog-index'
 import type { AppState, AppStoreGet, AppStoreSet } from '../../../types'
 
@@ -31,22 +26,18 @@ function getKnownOwnerHostIds(state: AppState, worktreeId: string): ExecutionHos
   }
   return [...hostIds]
 }
-
-// One local drop can re-rank every known workspace, so an unreachable host stays quiet.
-const onlyReorders = (updates: { manualOrder?: number }): boolean =>
-  Object.keys(updates).every((key) => key === 'manualOrder')
-
 export function createUpdateWorktreesMeta(
   set: AppStoreSet,
   get: AppStoreGet
 ): WorktreeSlice['updateWorktreesMeta'] {
   const update: WorktreeSlice['updateWorktreesMeta'] = async (updates) => {
     if (updates.length === 0) {
-      return
+      return { succeeded: [] }
     }
 
     const gitWorktreeUpdates: WorktreeMetaBatchUpdate[] = []
     const folderWorkspaceUpdates: {
+      entry: WorktreeMetaBatchUpdate
       folderWorkspaceId: string
       executionHostId?: ExecutionHostId
       updates: ReturnType<typeof getFolderWorkspaceMetaUpdates>
@@ -57,6 +48,7 @@ export function createUpdateWorktreesMeta(
         const folderUpdates = getFolderWorkspaceMetaUpdates(entry.updates)
         if (Object.keys(folderUpdates).length > 0) {
           folderWorkspaceUpdates.push({
+            entry,
             folderWorkspaceId: scope.folderWorkspaceId,
             executionHostId: entry.executionHostId,
             updates: folderUpdates
@@ -88,16 +80,23 @@ export function createUpdateWorktreesMeta(
       })
     }
 
+    const succeeded: WorktreeMetaBatchUpdate[] = []
     await Promise.all([
-      ...folderWorkspaceUpdates.map(async ({ folderWorkspaceId, executionHostId, updates }) => {
-        if (
-          !(await get().updateFolderWorkspace(folderWorkspaceId, updates, { executionHostId })) &&
-          !onlyReorders(updates)
-        ) {
-          toastWorkspaceChangeNotSaved()
+      ...folderWorkspaceUpdates.map(
+        async ({ entry, folderWorkspaceId, executionHostId, updates }) => {
+          try {
+            if (
+              await get().updateFolderWorkspace(folderWorkspaceId, updates, { executionHostId })
+            ) {
+              succeeded.push(entry)
+            }
+          } catch (err) {
+            console.error('Failed to update folder workspace meta:', err)
+          }
         }
-      }),
-      ...gitWorktreeUpdates.map(async ({ worktreeId, updates, executionHostId }) => {
+      ),
+      ...gitWorktreeUpdates.map(async (entry) => {
+        const { worktreeId, updates, executionHostId } = entry
         try {
           const state = get()
           const ownerHostIds = executionHostId
@@ -123,19 +122,18 @@ export function createUpdateWorktreesMeta(
                   )
                 })
               ))
+          succeeded.push(entry)
         } catch (err) {
           if (isRuntimeSelectorNotFoundError(err)) {
             void get().fetchWorktrees(getRepoIdFromWorktreeId(worktreeId))
             return
           }
           console.error('Failed to update worktree meta:', err)
-          if (!onlyReorders(updates)) {
-            toastWorkspaceChangeNotSaved(errorMessage(err))
-          }
           void get().fetchWorktrees(getRepoIdFromWorktreeId(worktreeId))
         }
       })
     ])
+    return { succeeded }
   }
   return (updates) =>
     withPendingSidebarRowWrites(

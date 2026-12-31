@@ -1,7 +1,7 @@
 import {
   DESKTOP_OPEN_MOBILE_PAIRING_METHOD,
   DesktopOpenMobilePairingParamsSchema
-} from '../../../../../shared/remote-runtime/pairing/paired-desktop-mobile-offer-contract'
+} from '#shared/remote-runtime/pairing/paired-desktop-mobile-offer-contract'
 import { defineMethod } from '../../core'
 import {
   requestBackgroundWindowOpen,
