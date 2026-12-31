@@ -24724,6 +24724,8 @@
         "percentLabel": "Bağlamın %{{percent}} kadarı kullanıldı",
         "title": "Bağlam",
         "estimated": "Son yanıta göre tahmin edilmiştir.",
+        "reportedFor": "{{model}} için son bildirilen kullanım",
+        "unknownModel": "Son bildirilen kullanım (model bilinmiyor)",
         "onDemand": "Gerektikçe, sayılmaz",
         "categories": {
           "systemPrompt": "Sistem istemi",
