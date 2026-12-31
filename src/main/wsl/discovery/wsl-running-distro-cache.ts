@@ -1,9 +1,11 @@
+import { isIncompleteChildOutput } from '#shared/process-streams/bounded-child-output-drain'
 import { wslDistroListRetryDelayMs } from './wsl-distro-retry'
 
 // Preserve last-known-good state and back off failed discovery so sessions survive a persistent wsl.exe outage.
 let cache: string[] | null = null
 // Monotonic start of the probe that produced `cache`; it answers any caller anchored before then.
 let cacheStartedAt = -Infinity
+let cacheAnsweredAt = -Infinity
 let retryAfterMs = 0
 let failureStreak = 0
 // One read per failure window may skip the backoff, so a single failed read cannot block gate reads for minutes.
@@ -125,10 +127,18 @@ function observeRunningWslDistros(
   const startedAt = performance.now()
   inFlightStartedAt = startedAt
   const result = probe()
+    .catch((error: unknown) => {
+      // wsl.exe answered and exited but its output was lost: ask once more before backing off.
+      if (isIncompleteChildOutput(error)) {
+        return probe()
+      }
+      throw error
+    })
     .then((distros) => {
       const previous = cache
       cache = distros
       cacheStartedAt = startedAt
+      cacheAnsweredAt = performance.now()
       retryAfterMs = 0
       failureStreak = 0
       backoffBypassed = false
@@ -155,10 +165,13 @@ export function peekConfirmedRunningWslDistros(): readonly string[] | null {
   return cache
 }
 
-/** The last confirmed list with its probe's start, for callers that must judge its age. */
+/** The last confirmed list with its probe's start and answer, for callers that must judge its age. */
 export function peekConfirmedRunningWslDistrosObservation(): {
   distros: readonly string[]
   probeStartedAt: number
+  answeredAt: number
 } | null {
-  return cache ? { distros: cache, probeStartedAt: cacheStartedAt } : null
+  return cache
+    ? { distros: cache, probeStartedAt: cacheStartedAt, answeredAt: cacheAnsweredAt }
+    : null
 }

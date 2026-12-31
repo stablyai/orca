@@ -224,8 +224,16 @@ export async function readServeServiceStatus(
       detail: 'systemctl --user did not answer'
     }
   }
-  const field = (key: string): string =>
-    new RegExp(`^${key}=(.*)$`, 'm').exec(result.out)?.[1] ?? ''
+  const lines = result.out.split('\n')
+  const field = (key: string): string => {
+    const prefix = `${key}=`
+    for (const line of lines) {
+      if (line.startsWith(prefix)) {
+        return line.slice(prefix.length)
+      }
+    }
+    return ''
+  }
   const pid = Number(field('MainPID')) || null
   const active = field('ActiveState')
   return {

@@ -1,5 +1,5 @@
 import { isAgentSettingsRowId } from '../agents/agent-settings-navigation'
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from 'react'
 import type { SourceControlAiSettingsPatch } from '../../../../../shared/source-control/ai/settings/source-control-ai-settings-types'
 import { useIsNarrowerThan } from '../../rail-page/use-is-narrower-than'
 import { useAppStore } from '../../../store/index'
@@ -14,9 +14,9 @@ import { registerSettingsLeaveGuard } from './settings-leave-guard'
 import type { SettingsDeepLinkTargetWatch } from '../navigation/settings-deep-link-target-watcher'
 import {
   applySettingsTargetHighlightBleed,
-  clearSettingsTargetHighlightBleed,
-  resolveSettingsHighlightElement,
-  SETTINGS_TARGET_HIGHLIGHT_CLASS_NAME
+  clearSettingsTargetHighlight,
+  highlightSettingsTarget,
+  resolveSettingsHighlightElements
 } from '../section-layout/settings-target-highlight'
 import {
   cancelPendingSettingsDeepLinkTargetWatch,
@@ -32,6 +32,7 @@ const RESOLVED_WRITE_QUEUE = Promise.resolve()
 
 export type SettingsInteractionModel = Pick<
   SettingsStoreModel,
+  | 'activeSectionId'
   | 'closeSettingsPage'
   | 'confirm'
   | 'hasUnsavedBranchPromptChanges'
@@ -59,6 +60,7 @@ function isFullyVisibleIn(target: HTMLElement, container: HTMLElement): boolean 
 
 export function useSettingsInteractionController(model: SettingsInteractionModel) {
   const {
+    activeSectionId,
     closeSettingsPage,
     confirm,
     hasUnsavedBranchPromptChanges,
@@ -89,8 +91,9 @@ export function useSettingsInteractionController(model: SettingsInteractionModel
   const installedFontsLoadedRef = useRef(false)
   const installedFontsLoadPromiseRef = useRef<Promise<void> | null>(null)
   const settingsMountedRef = useRef(true)
-  const pendingNavSectionRef = useRef<string | null>(null)
-  const pendingScrollTargetRef = useRef<string | null>(null)
+  // The reopened section stays pending because a remote group's appears only after its host answers.
+  const pendingNavSectionRef = useRef<string | null>(activeSectionId)
+  const pendingScrollTargetRef = useRef<string | null>(activeSectionId)
   const pendingSubsectionScrollFrameRef = useRef<number | null>(null)
   const pendingScrollTargetWatchRef = useRef<SettingsDeepLinkTargetWatch | null>(null)
   // A deep link that asked for focus: the subsection id, until its reveal starts the focus watch.
@@ -158,6 +161,12 @@ export function useSettingsInteractionController(model: SettingsInteractionModel
     cancelPendingSettingsTargetFocus({ pendingFocusTargetRef, pendingFocusWatchRef })
   }, [])
 
+  // A section still waiting for its host outranks the fallback shown meanwhile.
+  const rememberSection = useEffectEvent(() =>
+    useAppStore.getState().setLastSettingsSectionId(pendingNavSectionRef.current ?? activeSectionId)
+  )
+  useEffect(() => () => rememberSection(), [])
+
   useEffect(() => {
     // StrictMode replays mount effects; font requests may still commit while mounted.
     settingsMountedRef.current = true
@@ -187,25 +196,22 @@ export function useSettingsInteractionController(model: SettingsInteractionModel
       return
     }
     // The one owner of the highlight, on the element the jump scrolled to (or its card).
-    const highlighted = resolveSettingsHighlightElement(target)
-    highlighted.classList.add(SETTINGS_TARGET_HIGHLIGHT_CLASS_NAME)
-    applySettingsTargetHighlightBleed(highlighted)
+    const highlighted = resolveSettingsHighlightElements(target)
+    highlighted.forEach(highlightSettingsTarget)
     // A section the jump just revealed grows over ~200ms; re-scroll once if the row is still cut off.
-    const settle = isAgentSettingsRowId(targetId)
-      ? undefined
-      : window.setTimeout(() => {
-          const container = contentScrollRef.current
-          if (container && !isFullyVisibleIn(target, container)) {
-            scrollSubsectionIntoView(targetId, container)
-          }
-          applySettingsTargetHighlightBleed(highlighted)
-        }, SETTINGS_REVEAL_SETTLE_MS)
-    return () => {
-      if (settle !== undefined) {
-        window.clearTimeout(settle)
+    const settle = window.setTimeout(() => {
+      if (isAgentSettingsRowId(targetId)) {
+        return
       }
-      clearSettingsTargetHighlightBleed(highlighted)
-      highlighted.classList.remove(SETTINGS_TARGET_HIGHLIGHT_CLASS_NAME)
+      const container = contentScrollRef.current
+      if (container && !isFullyVisibleIn(target, container)) {
+        scrollSubsectionIntoView(targetId, container)
+      }
+      highlighted.forEach(applySettingsTargetHighlightBleed)
+    }, SETTINGS_REVEAL_SETTLE_MS)
+    return () => {
+      window.clearTimeout(settle)
+      highlighted.forEach(clearSettingsTargetHighlight)
     }
   }, [highlightedSettingsTarget])
 
@@ -246,7 +252,9 @@ export function useSettingsInteractionController(model: SettingsInteractionModel
           'You have unsaved AI settings. Leaving will discard them.'
         ),
         confirmLabel: translate('auto.components.settings.Settings.65358016ea', 'Discard'),
-        confirmVariant: 'destructive'
+        confirmVariant: 'destructive',
+        // Runs on window close/quit and rail menu navigation while a menu or popover may stay open.
+        aboveMenus: true
       })
     },
     [confirm]

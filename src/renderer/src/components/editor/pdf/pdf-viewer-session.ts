@@ -9,12 +9,12 @@ import {
   applyPdfScalePreference,
   zoomPdfViewerWithWheel,
   type PdfScalePreference
-} from './pdf-scale-preference'
+} from '@/lib/editor/view-state/pdf-scale-preference'
 import {
   type EditorTabViewStateOwner,
   pdfViewPositionCache,
   setWithLRU
-} from '@/components/editor/model-lifetime/retention/editor-view-state-cache'
+} from '@/lib/editor/view-state/editor-view-state-cache'
 import {
   buildPdfScrollDestination,
   clampPdfViewPosition,
@@ -292,9 +292,9 @@ export function createPdfViewerSession({
     }
   }
   try {
+    // PDFViewer sets up the find controller. An extra setDocument would reset queued searches.
     viewer.setDocument(doc)
     linkService.setDocument(doc)
-    findController.setDocument(doc)
     applyPdfScalePreference(viewer, getScalePreference(), scaleBounds)
   } catch (error) {
     dispose()

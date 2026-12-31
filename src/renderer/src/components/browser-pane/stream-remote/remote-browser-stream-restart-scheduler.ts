@@ -1,8 +1,10 @@
+import type { RemoteBrowserStreamMessage } from './remote-browser-stream-status'
+
 export const REMOTE_BROWSER_STREAM_RESTART_DELAYS_MS: readonly number[] = [
   500, 1_000, 2_000, 4_000, 8_000
 ]
 
-type Restart = { run: () => Promise<void>; transport: boolean; notice: string }
+type Restart = { run: () => Promise<void>; transport: boolean; notice: RemoteBrowserStreamMessage }
 
 export class RemoteBrowserStreamRestartScheduler {
   private attempt = 0
@@ -13,7 +15,7 @@ export class RemoteBrowserStreamRestartScheduler {
   private queuedRun: Restart | null = null
   private advance: (() => void) | null = null
 
-  constructor(private readonly onBudgetExhausted: (notice: string) => void) {}
+  constructor(private readonly onBudgetExhausted: (notice: RemoteBrowserStreamMessage) => void) {}
 
   schedule(next: Restart): void {
     if (this.timer !== null) {

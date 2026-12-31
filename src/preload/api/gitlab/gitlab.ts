@@ -1,5 +1,9 @@
 import { ipcRenderer } from 'electron'
-import type { GitLabMergeMRResult, GitLabMRInvolvement } from '../../../shared/gitlab/gitlab-types'
+import type {
+  GitLabMergeMRResult,
+  GitLabMRInvolvement,
+  GitLabMRUpdateResult
+} from '../../../shared/gitlab/gitlab-types'
 import type { TaskSourceContext } from '../../../shared/work-items/task-source-context'
 
 type GitLabRepoSelectorArgs = {
@@ -32,6 +36,7 @@ export const glApi = {
       perPage?: number
       query?: string
       involvement?: GitLabMRInvolvement
+      wakeWslDistro?: boolean
     }
   ) => ipcRenderer.invoke('gitlab:listMRs', args),
 
@@ -41,6 +46,8 @@ export const glApi = {
       page?: number
       perPage?: number
       query?: string
+      /** A user's Retry: may start the repo's stopped WSL distro. */
+      wakeWslDistro?: boolean
     }
   ) => ipcRenderer.invoke('gitlab:listWorkItems', args),
 
@@ -54,6 +61,7 @@ export const glApi = {
       limit?: number
       page?: number
       query?: string
+      wakeWslDistro?: boolean
     }
   ) => ipcRenderer.invoke('gitlab:listIssues', args),
 
@@ -73,16 +81,22 @@ export const glApi = {
   ): Promise<{ ok: true } | { ok: false; error: string }> =>
     ipcRenderer.invoke('gitlab:updateIssue', args),
 
-  addIssueComment: (args: GitLabRepoSelectorArgs & { number: number; body: string }) =>
-    ipcRenderer.invoke('gitlab:addIssueComment', args),
+  addIssueComment: (
+    args: GitLabRepoSelectorArgs & {
+      number: number
+      body: string
+      projectRef?: unknown
+    }
+  ) => ipcRenderer.invoke('gitlab:addIssueComment', args),
 
-  listLabels: (args: GitLabRepoSelectorArgs): Promise<string[]> =>
+  listLabels: (args: GitLabRepoSelectorArgs & { wakeWslDistro?: boolean }): Promise<string[]> =>
     ipcRenderer.invoke('gitlab:listLabels', args),
 
-  listAssignableUsers: (args: GitLabRepoSelectorArgs) =>
+  listAssignableUsers: (args: GitLabRepoSelectorArgs & { wakeWslDistro?: boolean }) =>
     ipcRenderer.invoke('gitlab:listAssignableUsers', args),
 
-  todos: (args: GitLabRepoSelectorArgs) => ipcRenderer.invoke('gitlab:todos', args),
+  todos: (args: GitLabRepoSelectorArgs & { wakeWslDistro?: boolean }) =>
+    ipcRenderer.invoke('gitlab:todos', args),
 
   workItemDetails: (
     args: GitLabRepoSelectorArgs & {
@@ -115,6 +129,7 @@ export const glApi = {
       iid: number
       projectRef?: unknown
       method?: 'merge' | 'squash' | 'rebase'
+      expectedHeadSha?: string | null
     }
   ): Promise<GitLabMergeMRResult> => ipcRenderer.invoke('gitlab:mergeMR', args),
 
@@ -124,8 +139,7 @@ export const glApi = {
       projectRef?: unknown
       updates: unknown
     }
-  ): Promise<{ ok: true } | { ok: false; error: string }> =>
-    ipcRenderer.invoke('gitlab:updateMR', args),
+  ): Promise<GitLabMRUpdateResult> => ipcRenderer.invoke('gitlab:updateMR', args),
 
   updateMRReviewers: (
     args: GitLabRepoSelectorArgs & {
@@ -135,8 +149,13 @@ export const glApi = {
     }
   ) => ipcRenderer.invoke('gitlab:updateMRReviewers', args),
 
-  addMRComment: (args: GitLabRepoSelectorArgs & { iid: number; body: string }) =>
-    ipcRenderer.invoke('gitlab:addMRComment', args),
+  addMRComment: (
+    args: GitLabRepoSelectorArgs & {
+      iid: number
+      body: string
+      projectRef?: unknown
+    }
+  ) => ipcRenderer.invoke('gitlab:addMRComment', args),
 
   addMRInlineComment: (
     args: GitLabRepoSelectorArgs & {

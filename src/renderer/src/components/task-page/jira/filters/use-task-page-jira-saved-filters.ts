@@ -1,3 +1,4 @@
+import type { TaskPageGroups } from '../../task-page-groups'
 import { createNonSecureContextUuid } from '../../../../../../shared/identifiers/non-secure-context-uuid'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { ipcOrRuntimeTargetForHostId } from '@/runtime/rpc/targets/runtime-client-target'
@@ -10,32 +11,52 @@ import type {
   JiraSavedFilter,
   JiraSavedFilterState
 } from '../../../../../../shared/jira/jira-saved-filters'
-import type { TaskPageLinearViewStateModel } from '../../linear/use-task-page-linear-view-state'
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 
 const EMPTY_SAVED_FILTER_STATE: JiraSavedFilterState = { filters: [], activeFilterId: null }
 
-type JiraSavedFilterModel = Pick<
-  TaskPageLinearViewStateModel,
-  'jiraTaskSourceContext' | 'accountBackedTaskSourceHostId' | 'taskResumeApplied' | 'taskSource'
->
-
 type JiraSavedFilterOwner = { ownerKey: string; enabled: boolean }
 type JiraSavedFilterLifetime = {
   owner: JiraSavedFilterOwner
   pending: boolean
   reading: boolean
+  clearSelectionAfterRead: boolean
   state: JiraSavedFilterState | null
 }
 
+function useJiraSavedFilterLifetime(owner: JiraSavedFilterOwner) {
+  const lifetimeRef = useRef<JiraSavedFilterLifetime | null>(null)
+  useLayoutEffect(() => {
+    if (!owner.enabled) {
+      return
+    }
+    const lifetime: JiraSavedFilterLifetime = {
+      owner,
+      pending: false,
+      reading: true,
+      clearSelectionAfterRead: false,
+      state: null
+    }
+    lifetimeRef.current = lifetime
+    return () => {
+      if (lifetimeRef.current === lifetime) {
+        lifetimeRef.current = null
+      }
+    }
+  }, [owner])
+  return lifetimeRef
+}
+
 export function useTaskPageJiraSavedFilters(
-  model: JiraSavedFilterModel,
+  groups: Pick<TaskPageGroups, 'sourceState' | 'sourceHosts' | 'resumeState'>,
   setQuery: (jql: string) => void
 ) {
   const t = useTranslate()
-  const ownerKey = model.jiraTaskSourceContext?.hostId ?? model.accountBackedTaskSourceHostId
+  const ownerKey =
+    groups.sourceHosts.jiraTaskSourceContext?.hostId ??
+    groups.sourceHosts.accountBackedTaskSourceHostId
   const target = useMemo(() => ipcOrRuntimeTargetForHostId(ownerKey), [ownerKey])
   const [snapshot, setSnapshot] = useState<{
     owner: JiraSavedFilterOwner | null
@@ -49,22 +70,10 @@ export function useTaskPageJiraSavedFilters(
   const [error, setError] = useState<string | null>(null)
   const [refresh, setRefresh] = useState(0)
   const loadedOwnerRef = useRef<string | null>(null)
-  const enabled = model.taskResumeApplied && model.taskSource === 'jira'
+  const enabled = groups.resumeState.taskResumeApplied && groups.sourceState.taskSource === 'jira'
   const owner = useMemo(() => ({ ownerKey, enabled }), [ownerKey, enabled])
-  const lifetimeRef = useRef<JiraSavedFilterLifetime | null>(null)
+  const lifetimeRef = useJiraSavedFilterLifetime(owner)
   const pending = pendingLifetime?.owner === owner
-  useLayoutEffect(() => {
-    if (!owner.enabled) {
-      return
-    }
-    const lifetime: JiraSavedFilterLifetime = { owner, pending: false, reading: true, state: null }
-    lifetimeRef.current = lifetime
-    return () => {
-      if (lifetimeRef.current === lifetime) {
-        lifetimeRef.current = null
-      }
-    }
-  }, [owner])
   const state = snapshot.owner === owner ? snapshot.state : EMPTY_SAVED_FILTER_STATE
   const ready = target !== null && snapshot.owner === owner
   useEffect(() => {
@@ -73,8 +82,11 @@ export function useTaskPageJiraSavedFilters(
       return
     }
     let cancelled = false
+    let clearingSelection = false
+    const isCurrent = () => !cancelled && lifetimeRef.current === lifetime
+    const changedHost = loadedOwnerRef.current !== null && loadedOwnerRef.current !== ownerKey
     lifetime.reading = true
-    if (loadedOwnerRef.current !== null && loadedOwnerRef.current !== ownerKey) {
+    if (changedHost && !lifetime.clearSelectionAfterRead) {
       setQuery('')
     }
     setLoading(true)
@@ -85,27 +97,60 @@ export function useTaskPageJiraSavedFilters(
           return
         }
         const next = await readJiraSavedFilterState(target)
-        if (cancelled || lifetimeRef.current !== lifetime) {
+        if (!isCurrent()) {
           return
         }
         lifetime.state = next
-        setSnapshot({ owner, state: next })
-        const active = next.filters.find((filter) => filter.id === next.activeFilterId)
-        if (active) {
-          setQuery(active.jql)
-        } else if (loadedOwnerRef.current !== null && loadedOwnerRef.current !== ownerKey) {
-          setQuery('')
-        }
         loadedOwnerRef.current = ownerKey
+        if (lifetime.clearSelectionAfterRead && next.activeFilterId !== null) {
+          // The manual search can load while the host clears its old selection.
+          clearingSelection = true
+          lifetime.pending = true
+          setPendingLifetime(lifetime)
+          setSnapshot({ owner, state: { ...next, activeFilterId: null } })
+          setLoading(false)
+          // On failure the clear stays recorded, so the next search edit retries it.
+          const cleared = await mutateJiraSavedFilters(target, { kind: 'select', id: null }).catch(
+            (reason: unknown) => {
+              if (isCurrent()) {
+                setError(
+                  readIpcErrorDetail(reason) ??
+                    translate('jira.savedFilters.saveFailed', 'Could not save Jira filters.')
+                )
+              }
+              return null
+            }
+          )
+          if (!isCurrent() || !cleared) {
+            return
+          }
+          lifetime.state = cleared
+          setSnapshot({ owner, state: cleared })
+        } else {
+          setSnapshot({ owner, state: next })
+          if (!lifetime.clearSelectionAfterRead) {
+            const active = next.filters.find((filter) => filter.id === next.activeFilterId)
+            if (active) {
+              setQuery(active.jql)
+            } else if (changedHost) {
+              setQuery('')
+            }
+          }
+        }
+        lifetime.clearSelectionAfterRead = false
       } catch (reason) {
-        if (!cancelled && lifetimeRef.current === lifetime) {
+        if (isCurrent()) {
           setError(
             readIpcErrorDetail(reason) ??
               translate('jira.savedFilters.loadFailed', 'Could not load saved Jira filters.')
           )
         }
       } finally {
-        if (!cancelled && lifetimeRef.current === lifetime) {
+        if (isCurrent()) {
+          if (clearingSelection) {
+            lifetime.pending = false
+            setPendingLifetime(null)
+          }
           lifetime.reading = false
           setLoading(false)
         }
@@ -115,7 +160,7 @@ export function useTaskPageJiraSavedFilters(
     return () => {
       cancelled = true
     }
-  }, [owner, ownerKey, target, refresh, setQuery])
+  }, [lifetimeRef, owner, ownerKey, target, refresh, setQuery])
 
   const mutate = async (mutation: JiraSavedFilterMutation): Promise<boolean> => {
     const lifetime = lifetimeRef.current
@@ -139,7 +184,10 @@ export function useTaskPageJiraSavedFilters(
         return false
       }
       lifetime.state = next
-      setSnapshot({ owner, state: next })
+      // Until the host saves the clear, only an explicit pick may bring its old selection back.
+      const activeFilterId =
+        lifetime.clearSelectionAfterRead && mutation.kind !== 'select' ? null : next.activeFilterId
+      setSnapshot({ owner, state: { ...next, activeFilterId } })
       if (mutation.kind === 'select') {
         const active = next.filters.find(
           (filter) => filter.id === mutation.id && filter.id === next.activeFilterId
@@ -149,7 +197,8 @@ export function useTaskPageJiraSavedFilters(
         } else if (mutation.id !== null || next.activeFilterId !== null) {
           return false
         }
-      } else if (mutation.kind === 'save' && next.activeFilterId === mutation.filter.id) {
+        lifetime.clearSelectionAfterRead = false
+      } else if (mutation.kind === 'save' && activeFilterId === mutation.filter.id) {
         setQuery(mutation.filter.jql)
       } else if (mutation.kind === 'delete' && state.activeFilterId === mutation.id) {
         setQuery('')
@@ -158,9 +207,8 @@ export function useTaskPageJiraSavedFilters(
     } catch (reason) {
       if (lifetimeRef.current === lifetime) {
         setError(
-          reason instanceof Error
-            ? reason.message
-            : t('jira.savedFilters.saveFailed', 'Could not save Jira filters.')
+          readIpcErrorDetail(reason) ??
+            t('jira.savedFilters.saveFailed', 'Could not save Jira filters.')
         )
       }
       throw reason
@@ -199,15 +247,11 @@ export function useTaskPageJiraSavedFilters(
     },
     clearJiraSavedFilterSelection: async (): Promise<boolean> => {
       const lifetime = lifetimeRef.current
-      if (
-        !ready ||
-        !target ||
-        !lifetime ||
-        lifetime.owner !== owner ||
-        !lifetime.state ||
-        lifetime.pending ||
-        lifetime.reading
-      ) {
+      if (!target || !lifetime || lifetime.owner !== owner || lifetime.pending) {
+        return false
+      }
+      if (lifetime.reading || !ready || !lifetime.state) {
+        lifetime.clearSelectionAfterRead = true
         return false
       }
       if (lifetime.state?.activeFilterId) {

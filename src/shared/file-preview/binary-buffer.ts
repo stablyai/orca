@@ -10,3 +10,8 @@ export function isBinaryBuffer(buffer: Buffer): boolean {
   }
   return false
 }
+
+/** PDF readers accept the header anywhere in the first 1024 bytes. */
+export function hasPdfHeader(buffer: Buffer): boolean {
+  return buffer.subarray(0, 1024).includes('%PDF-', 0, 'latin1')
+}

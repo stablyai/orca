@@ -1,97 +1,59 @@
-import type { StateCreator } from 'zustand'
-import type { AppState } from '../types'
+import type { AppState, AppStoreGet, AppStoreSet } from '../types'
 import type { Repo } from '../../../../shared/repository/repo-types'
-import { sanitizeRepoIcon } from '../../../../shared/repository/appearance/repo-icon'
-import { normalizeRepoBadgeColor } from '../../../../shared/repository/appearance/repo-badge-color'
-import { normalizeGhAccountBinding } from '../../../../shared/github/accounts/account-binding'
-import { normalizeJiraProjectReference } from '../../../../shared/jira/jira-project-reference'
-import { sanitizeAgentWorkspaceTrustDecision } from '../../../../shared/agent-launch/permissions/agent-workspace-trust-decision'
-import { findRepoForHost, repoMatchesHostIdentity } from './repo-host-identity'
+import { findRepoForHost, isSameRepoTarget, repoMatchesHostIdentity } from './repo-host-identity'
 import { getRepoHostIdentityForParts } from '../../../../shared/repository/repo-host-identity'
 import { callRuntimeRpc } from '../../runtime/rpc/calls/runtime-rpc-call'
 import { getRepoExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import {
-  normalizeCustomWorktreeVisibilitySources,
-  normalizeWorktreeVisibilitySourcePreferences
-} from '../../../../shared/worktree/visibility/visibility-sources'
-import type { RepoSlice, RepoUpdate } from './repo-state'
+  REPO_UPDATE_CHECKS,
+  sanitizeRepoUpdate,
+  type RepoUpdate
+} from '../../../../shared/rpc-contract/projects/repo-update'
+import type { RepoSlice } from './repo-state'
 import { adoptFromEndpoint } from '../host-catalog/endpoint-catalog-adoption'
 import { getProjectSetupRuntimeTarget } from '../projects/project-host-routing'
 import { mergeProjectCompatibilityForHostRepoChange } from './repo-catalog-identity'
+import { repoUpdateForRuntimeRpc } from '../../../../shared/rpc-contract/projects/repo-update-params'
+import { toRuntimeRepoIdSelector } from '#shared/repository/repo-selector'
+import { WORKTREE_CREATE_HOST_OWNED_SETTINGS_RUNTIME_CAPABILITY } from '#shared/remote-runtime/protocol/worktree-runtime-capabilities'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
+import { readCachedRuntimeEnvironmentCapability } from '@/runtime/rpc/compatibility/runtime-compatibility-cache'
+import {
+  buildSetupAgentStartupHookSettings,
+  getRepoSetupAgentStartupPolicy
+} from '#shared/workspace-setup/repo-hook-settings-defaults'
 
-export function sanitizeRepoUpdate(updates: RepoUpdate): RepoUpdate {
-  const sanitized = { ...updates }
-  if ('defaultJiraProject' in sanitized) {
-    const reference = normalizeJiraProjectReference(sanitized.defaultJiraProject)
-    if (reference === undefined) {
-      delete sanitized.defaultJiraProject
-    } else {
-      sanitized.defaultJiraProject = reference
-    }
-  }
-  if ('badgeColor' in sanitized) {
-    const badgeColor = normalizeRepoBadgeColor(sanitized.badgeColor)
-    if (!badgeColor) {
-      delete sanitized.badgeColor
-    } else {
-      sanitized.badgeColor = badgeColor
-    }
-  }
-  if ('repoIcon' in sanitized) {
-    const repoIcon = sanitizeRepoIcon(sanitized.repoIcon)
-    if (repoIcon === undefined) {
-      delete sanitized.repoIcon
-    } else {
-      sanitized.repoIcon = repoIcon
-    }
-  }
-  if ('worktreeBasePath' in sanitized && sanitized.worktreeBasePath !== undefined) {
-    sanitized.worktreeBasePath = sanitized.worktreeBasePath.trim() || undefined
-  }
-  if (
-    'forkSyncMode' in sanitized &&
-    sanitized.forkSyncMode !== undefined &&
-    sanitized.forkSyncMode !== 'ask' &&
-    sanitized.forkSyncMode !== 'safe-auto' &&
-    sanitized.forkSyncMode !== 'off'
-  ) {
-    delete sanitized.forkSyncMode
-  }
-  if (
-    'agentWorkspaceTrust' in sanitized &&
-    sanitizeAgentWorkspaceTrustDecision(sanitized.agentWorkspaceTrust) === undefined
-  ) {
-    delete sanitized.agentWorkspaceTrust
-  }
-  if ('ghAccount' in sanitized && sanitized.ghAccount != null) {
-    const normalized = normalizeGhAccountBinding(sanitized.ghAccount)
-    if (!normalized) {
-      delete sanitized.ghAccount
-    } else {
-      sanitized.ghAccount = normalized
-    }
-  }
-  if ('customWorktreeVisibilitySources' in sanitized) {
-    const sources = normalizeCustomWorktreeVisibilitySources(
-      sanitized.customWorktreeVisibilitySources
+// The host checks the rest; dropping a field here would hide its refusal from the caller.
+const CLIENT_CHECKS = {
+  defaultJiraProject: REPO_UPDATE_CHECKS.defaultJiraProject,
+  badgeColor: REPO_UPDATE_CHECKS.badgeColor,
+  repoIcon: REPO_UPDATE_CHECKS.repoIcon,
+  worktreeBasePath: REPO_UPDATE_CHECKS.worktreeBasePath,
+  forkSyncMode: REPO_UPDATE_CHECKS.forkSyncMode,
+  agentWorkspaceTrust: REPO_UPDATE_CHECKS.agentWorkspaceTrust,
+  ghAccount: REPO_UPDATE_CHECKS.ghAccount,
+  customWorktreeVisibilitySources: REPO_UPDATE_CHECKS.customWorktreeVisibilitySources,
+  worktreeVisibilitySourcePreferences: REPO_UPDATE_CHECKS.worktreeVisibilitySourcePreferences
+}
+
+/** Servers without this capability may ignore the policy-only field, so they get the row's whole settings. */
+function repoUpdateForOwner(
+  updates: RepoUpdate,
+  row: Repo,
+  target: RuntimeClientTarget
+): RepoUpdate {
+  const { setupAgentStartupPolicy, ...others } = updates
+  return setupAgentStartupPolicy &&
+    target.kind === 'environment' &&
+    !readCachedRuntimeEnvironmentCapability(
+      target.environmentId,
+      WORKTREE_CREATE_HOST_OWNED_SETTINGS_RUNTIME_CAPABILITY
     )
-    if (!sources) {
-      delete sanitized.customWorktreeVisibilitySources
-    } else {
-      sanitized.customWorktreeVisibilitySources = sources
-    }
-  }
-  if ('worktreeVisibilitySourcePreferences' in sanitized) {
-    const preferences = normalizeWorktreeVisibilitySourcePreferences(
-      sanitized.worktreeVisibilitySourcePreferences
-    )
-    if (!preferences) {
-      delete sanitized.worktreeVisibilitySourcePreferences
-    } else {
-      sanitized.worktreeVisibilitySourcePreferences = preferences
-    }
-  }
-  return sanitized
+    ? {
+        ...others,
+        hookSettings: buildSetupAgentStartupHookSettings(row.hookSettings, setupAgentStartupPolicy)
+      }
+    : updates
 }
 
 export const updateRepoChainsByStore = new WeakMap<() => AppState, Map<string, Promise<boolean>>>()
@@ -106,8 +68,8 @@ export function getRepoUpdateChains(get: () => AppState): Map<string, Promise<bo
 }
 
 export function createRepoUpdateActions(
-  set: Parameters<StateCreator<AppState>>[0],
-  get: Parameters<StateCreator<AppState>>[1]
+  set: AppStoreSet,
+  get: AppStoreGet
 ): Pick<RepoSlice, 'updateRepo'> {
   return {
     updateRepo: async (projectId, updates, options) => {
@@ -129,28 +91,49 @@ export function createRepoUpdateActions(
       const ownerTarget = getProjectSetupRuntimeTarget(ownerHostId)
       const updateChainKey = getRepoHostIdentityForParts(projectId, ownerHostId)
       const applyRepoUpdate = async () => {
+        if (options?.expectedRepo) {
+          // A paired server accepts only a bare repo ID. Refuse ambiguous or replaced registrations.
+          const matches = get().repos.filter((r) =>
+            repoMatchesHostIdentity(r, projectId, ownerHostId)
+          )
+          if (matches.length !== 1 || !isSameRepoTarget(matches[0], options.expectedRepo)) {
+            return false
+          }
+        }
         // Why at dispatch: an earlier queued update (an account change) may legitimately replace the owner.
-        const sourceOwner = get().githubSourceCollections?.capture(
+        const row =
           get().repos.find((r) => repoMatchesHostIdentity(r, projectId, ownerHostId)) ?? ownerRepo
-        )
+        const sourceOwner = get().githubSourceCollections?.capture(row)
         try {
-          const sanitizedUpdates = sanitizeRepoUpdate(updates)
+          const sanitizedUpdates = sanitizeRepoUpdate(updates, CLIENT_CHECKS)
           const target = ownerTarget
+          const ownerUpdates = repoUpdateForOwner(sanitizedUpdates, row, target)
           const updatedRepo =
             target.kind === 'local'
               ? await window.api.repos.update({
                   repoId: projectId,
-                  updates: sanitizedUpdates,
+                  updates: ownerUpdates,
                   ...(ownerHasExplicitHost ? { hostId: ownerHostId } : {})
                 })
               : (
-                  await callRuntimeRpc<{ repo: Repo }>(
+                  await callRuntimeRpc(
                     target,
                     'repo.update',
-                    { repo: projectId, updates: sanitizedUpdates },
+                    {
+                      repo: toRuntimeRepoIdSelector(projectId),
+                      updates: repoUpdateForRuntimeRpc(ownerUpdates)
+                    },
                     { timeoutMs: 15_000 }
                   )
                 ).repo
+          if (
+            sanitizedUpdates.setupAgentStartupPolicy &&
+            (!updatedRepo ||
+              getRepoSetupAgentStartupPolicy(updatedRepo) !==
+                sanitizedUpdates.setupAgentStartupPolicy)
+          ) {
+            return false
+          }
           if (
             sanitizedUpdates.projectGroupOrder !== undefined &&
             (!updatedRepo ||

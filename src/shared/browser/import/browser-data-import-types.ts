@@ -1,4 +1,7 @@
-import type { BrowserCookieImportFailureParams } from '../cookies/browser-cookie-import-failure-copy'
+import type {
+  BrowserCookieImportFailure,
+  BrowserCookieImportFailureParams
+} from '../cookies/browser-cookie-import-failure-copy'
 import type {
   BrowserCookieImportSummary,
   BrowserHistoryEntry
@@ -8,6 +11,23 @@ import type { GoogleCookieClearLocalReceipt } from '../cookies/browser-google-co
 export type BrowserImportCategory = 'passwords' | 'cookies' | 'history' | 'extensions'
 
 export type BrowserDataImportSelection = Record<BrowserImportCategory, boolean>
+
+export type BrowserImportProfile = {
+  name: string
+  directory: string
+  account?: string
+  /** Local desktop discovery reports which files are present per profile. */
+  available?: BrowserDataImportSelection
+}
+
+export type BrowserImportExtension = { id: string; name: string }
+
+export type BrowserImportPreview = {
+  passwordCount?: number
+  siteCount?: number
+  historyCount?: number
+  extensions?: BrowserImportExtension[]
+}
 
 export type BrowserImportCategoryStatus = 'success' | 'warning' | 'error'
 
@@ -71,6 +91,8 @@ export type BrowserDataImportRequest = {
   browserFamily: string
   browserProfile?: string
   categories: BrowserDataImportSelection
+  runId?: string
+  extensionIds?: string[]
   sshTargetId?: string
   /** Registrable domains to import cookies for; omitted imports every site. */
   sites?: string[]
@@ -84,7 +106,4 @@ export type BrowserDataImportResult =
       profileLabel?: string
       categories: BrowserDataImportCategoryResults
     }
-  | {
-      ok: false
-      reason: string
-    }
+  | BrowserCookieImportFailure

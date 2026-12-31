@@ -43,6 +43,7 @@ export const pushDeliveryTestResultSchema = z
 export const pushRouteRegistrationSchema = z
   .looseObject({
     registered: salvagedOptional('registered', z.boolean()),
+    hasActivePushRoute: salvagedOptional('hasActivePushRoute', z.boolean()),
     registrationId: salvagedOptional('registrationId', z.string()),
     reason: salvagedOptional('reason', z.enum(PUSH_REGISTER_REFUSAL_REASONS))
   })

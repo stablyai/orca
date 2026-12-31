@@ -8,12 +8,16 @@ import { sliceAtCodeUnitLimit } from '../../shared/text/surrogate-safe-text-slic
 import { pageOfText } from '../../shared/tool-output-limits'
 import { GoogleToolError, parseGoogleJson, type GoogleApi } from './google-api-client'
 import { appendRequests } from './google-docs-markdown'
+import { createDocReplacementPreview } from './google-docs-replacement-preview'
 import { commentsInBudget, openComments } from './google-docs-comments'
 import {
+  bodyCommentTexts,
   documentTexts,
   DocumentSchema,
-  findInDocument,
+  findQuote,
+  flatTabs,
   renderDocument,
+  VERTICAL_TAB,
   type GoogleDocument
 } from './google-docs-text'
 import {
@@ -28,8 +32,6 @@ import {
 } from './google-drive-files'
 
 const DOCS = 'https://docs.googleapis.com/v1/documents'
-// Docs' line break inside a paragraph (Shift+Enter).
-const VERTICAL_TAB = String.fromCharCode(11)
 
 const docLink = (id: string) => `https://docs.google.com/document/d/${id}/edit`
 
@@ -66,7 +68,7 @@ export async function readDoc(
     ...(page.nextOffset !== undefined || laterPage
       ? {
           part: {
-            from: Math.min(args.offset ?? 0, page.total),
+            from: page.from,
             to: page.nextOffset ?? page.total,
             of: page.total
           }
@@ -158,24 +160,29 @@ async function batchUpdate(
   )
 }
 
-/** Markdown added at the end of the doc's first tab, as a new paragraph. */
+/** Markdown added at the end of the linked tab, or the first tab for a document reference. */
 export async function appendDoc(
   api: GoogleApi,
   args: { ref: string; markdown: string }
 ): Promise<DocsWriteView> {
+  const linkedTab = URL.parse(args.ref.trim().replace(/[\t\r\n].*/s, ''))?.searchParams.get('tab')
+  // Like driveIdOf, stops at the end of an id pasted with the text after it.
+  const linkedTabId = /^[\w-]+(?:\.[\w-]+)*/.exec(linkedTab ?? '')?.[0]
   const doc = await getDocument(api, args.ref)
-  const first = doc.tabs[0]
-  const content = (first ? first.documentTab?.body : doc.body)?.content ?? []
+  const tab = linkedTabId
+    ? flatTabs(doc).find((entry) => entry.tabProperties?.tabId === linkedTabId)
+    : doc.tabs[0]
+  const content = (tab ? tab.documentTab?.body : doc.body)?.content ?? []
   const last = content.at(-1)
   // The body always ends with a newline; new text goes just before it.
   const endIndex = last?.endIndex ?? 2
   const hasContent = (last?.paragraph?.elements ?? []).some(
     (part) => !part.textRun || (part.textRun.content ?? '').trim().length > 0
   )
-  const tabId = first?.tabProperties?.tabId
-  const requests = appendRequests(args.markdown, endIndex - 1, hasContent).map((request) =>
-    withTab(request, tabId)
-  )
+  // An unknown linked tab is still sent, so Google refuses it instead of the first tab taking the text.
+  const tabId = linkedTabId ?? tab?.tabProperties?.tabId
+  const appended = await appendRequests(args.markdown, endIndex - 1, hasContent)
+  const requests = appended.map((request) => withTab(request, tabId))
   if (requests.length === 0) {
     throw new GoogleToolError(
       'That Markdown has no text to add. Give text with --body or --body-file.'
@@ -207,22 +214,44 @@ export async function replaceInDoc(
   args: { ref: string; pairs: ReplacePair[]; suggest?: boolean; all?: boolean; matchCase?: boolean }
 ): Promise<DocsWriteView> {
   const doc = await getDocument(api, args.ref)
-  const texts = documentTexts(doc)
+  const preview = await createDocReplacementPreview(
+    // Outside a cell `docs read` shows a line break as a newline, so `<br>` there is only literal.
+    documentTexts(doc).map(({ text, inCell }) =>
+      inCell ? text : text.replaceAll(VERTICAL_TAB, '\n')
+    ),
+    args.matchCase === true
+  )
   const problems: string[] = []
   for (const [index, pair] of args.pairs.entries()) {
     const label =
       args.pairs.length > 1 ? `Pair ${index + 1} ("${short(pair.old)}")` : `"${short(pair.old)}"`
+    const spansBreak = `${label} spans a line break; replace one paragraph at a time.`
     if (pair.old.includes('\n') || pair.old.includes(VERTICAL_TAB)) {
-      problems.push(`${label} spans a line break; replace one paragraph at a time.`)
+      problems.push(spansBreak)
       continue
     }
-    const count = findInDocument(texts, pair.old, args.matchCase === true).length
-    if (count === 0) {
-      problems.push(`${label} isn't in the doc. Copy it exactly from \`orca docs read\`.`)
+    const notInDoc = `${label} isn't in the doc. Copy it exactly from \`orca docs read\`.`
+    const { count, found } = await preview.find(pair.old)
+    const breaks = await preview.spansBreak(pair.old)
+    if (breaks && (count === 0 || !args.all)) {
+      problems.push(spansBreak)
+    } else if (count === 0) {
+      problems.push(notInDoc)
     } else if (count > 1 && !args.all) {
       problems.push(
         `${label} is in the doc ${count} times. Quote more of the text around it, or pass --all.`
       )
+    } else if (
+      // Suggest mode: how Google matches later pairs against pending suggestions is unverified.
+      !args.suggest &&
+      index < args.pairs.length - 1 &&
+      !(await preview.replace(found, pair.new))
+    ) {
+      // Later pairs can't be checked without this one.
+      problems.push(
+        `${label} makes the doc too large to check the later pairs. Use fewer pairs or shorter text.`
+      )
+      break
     }
   }
   if (problems.length > 0) {
@@ -266,11 +295,7 @@ export async function commentOnDoc(
     )
     return written(api, doc, 'Commented on the doc')
   }
-  const found = findInDocument(
-    documentTexts(doc).filter((text) => text.body),
-    args.on,
-    true
-  )
+  const found = findQuote(bodyCommentTexts(doc), args.on)
   const [only] = found
   if (!only || found.length > 1) {
     throw new GoogleToolError(
@@ -280,7 +305,7 @@ export async function commentOnDoc(
     )
   }
   const startIndex = only.text.at[only.start] ?? 0
-  const endIndex = (only.text.at[only.start + args.on.length - 1] ?? startIndex) + 1
+  const endIndex = (only.text.at[only.end - 1] ?? startIndex) + 1
   const answer = await batchUpdate(api, doc, [
     {
       insertComment: {

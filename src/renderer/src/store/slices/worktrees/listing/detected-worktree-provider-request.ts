@@ -1,3 +1,4 @@
+import { HOSTS_BEFORE, isMethodMissing } from '#shared/older-versions/hosts-before'
 import { callRuntimeRpc } from '../../../../runtime/rpc/calls/runtime-rpc-call'
 import { ipcOrRuntimeTargetForHostId } from '../../../../runtime/rpc/targets/runtime-client-target'
 import type { RuntimeClientTarget } from '../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
@@ -8,7 +9,6 @@ import {
   type ExecutionHostId
 } from '../../../../../../shared/execution-host/execution-host'
 import type { DetectedWorktreeListResult } from '../../../../../../shared/worktree/types'
-import type { RuntimeWorktreeListResult } from '../../../../../../shared/worktree/catalog/runtime-worktree-contracts'
 import type {
   HostQualifiedDetectedWorktreeResult,
   ListDetectedWorktreesArgs
@@ -18,7 +18,6 @@ import type {
   BackgroundRuntimeRefreshOptions,
   DetectedWorktreeRefreshOptions
 } from './worktree-slice-types'
-import { isRuntimeMethodNotFoundError } from './runtime-worktree-rpc-errors'
 import { isWorktreeScanFailureKind } from '../../../../../../shared/worktree/catalog/worktree-scan-failure'
 
 /** The listing host is the one the caller asked about, never the focused one. */
@@ -36,7 +35,7 @@ export async function listDetectedWorktreesForRepo(
   options: BackgroundRuntimeRefreshOptions = {}
 ): Promise<DetectedWorktreeListResult> {
   try {
-    return await callRuntimeRpc<DetectedWorktreeListResult>(
+    return await callRuntimeRpc(
       target,
       'worktree.detectedList',
       { repo: repoId, acceptRepoCatalogKind: true },
@@ -46,10 +45,10 @@ export async function listDetectedWorktreesForRepo(
       }
     )
   } catch (error) {
-    if (!isRuntimeMethodNotFoundError(error)) {
+    if (!isMethodMissing(error, HOSTS_BEFORE.v1_4_22)) {
       throw error
     }
-    const legacy = await callRuntimeRpc<RuntimeWorktreeListResult>(
+    const legacy = await callRuntimeRpc(
       target,
       'worktree.list',
       { repo: repoId, limit: REMOTE_WORKTREE_LIST_PARITY_LIMIT },

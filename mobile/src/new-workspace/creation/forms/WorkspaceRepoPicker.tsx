@@ -55,7 +55,6 @@ type Choice = { included: boolean; base: string }
 type Choices = Map<string, Choice>
 
 export function useWorkspaceRepos(
-  visible: boolean,
   client: RpcClient | null,
   hostId: string | undefined,
   repo: MobileWorkspaceRepo | null,
@@ -71,11 +70,7 @@ export function useWorkspaceRepos(
           (source.item.type === 'pr' || source.item.type === 'mr'))))
   // The form remounts on each opening. Keep visited hosts and edits until then, even across group switches.
   const [catalogs] = useState(createOrcaQueryClient)
-  useEffect(() => {
-    if (!visible) {
-      catalogs.clear()
-    }
-  }, [catalogs, visible])
+  useEffect(() => () => catalogs.clear(), [catalogs])
   const [edits, setEdits] = useState(() => new Map<string, Choices>())
   const exec = repo ? getRepoExecutionHostId(repo) : null
   const queryKey = ['create-repos', hostId, exec]

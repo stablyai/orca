@@ -1,6 +1,7 @@
-import React, { Suspense, useState } from 'react'
+import React, { Suspense, useEffect, useState } from 'react'
 import { lazyWithPreload } from '@/app-shell/startup/lazy-with-retry'
 import type { Translate } from '@/i18n/use-translate'
+import { getSettingsPageDefinition } from '../navigation/settings-pages'
 import { PROJECT_SETTINGS_SECTION_ID } from '../navigation/settings-navigation-types'
 import { isBotsSettingsSection } from '../bots/bot-settings-section-ids'
 import type { SettingsRenderContext } from './settings-render-context'
@@ -247,6 +248,10 @@ export function preloadSettingsSectionGroup(sectionId: string): void {
 
 export function LazyActiveSettingsSections({ context, t }: SectionGroupProps): React.JSX.Element {
   const { model } = context
+  const { activeSectionId } = model
+  useEffect(() => {
+    getSettingsPageDefinition(activeSectionId)?.nested?.forEach(preloadSettingsSectionGroup)
+  }, [activeSectionId])
   const activeGroups = [
     ...new Set(context.navigation.activePageSectionIds.map(resolveSettingsSectionGroup))
   ]

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState, type JSX } from 'react'
+import { useEffect, useMemo, useState, type JSX } from 'react'
 import {
   FEATURE_WALL_SETUP_STEP_IDS,
   getFirstIncompleteFeatureWallSetupStepId,
@@ -12,7 +12,6 @@ import {
   DialogHeader,
   DialogTitle
 } from '@/components/ui/dialog'
-import { Button } from '@/components/ui/button'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { FeatureWallSetupChecklist } from '../feature-wall/setup/FeatureWallSetupChecklist'
 import { useSetupGuideProgress } from './use-setup-guide-progress'
@@ -50,8 +49,6 @@ function SetupGuideModalContent({
   const t = useTranslate()
   const modalData = useAppStoreKey('modalData')
   const closeModal = appStoreActions.closeModal
-  const setupGuideSidebarDismissed = useAppStoreKey('setupGuideSidebarDismissed')
-  const setSetupGuideSidebarDismissed = appStoreActions.setSetupGuideSidebarDismissed
   const setupSteps = useMemo(() => getFeatureWallSetupSteps(), [])
   const [userSelectedStep, setUserSelectedStep] = useState(false)
   const [orchestrationSkillInstalled, setOrchestrationSkillInstalled] = useState(false)
@@ -130,29 +127,12 @@ function SetupGuideModalContent({
     }
   }
 
-  const handleHideFromSidebar = useCallback((): void => {
-    setSetupGuideSidebarDismissed(true)
-    closeModal()
-  }, [closeModal, setSetupGuideSidebarDismissed])
-
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
       <DialogContent
         className="grid h-[min(780px,calc(100vh-2rem))] w-[min(1080px,calc(100vw-2rem))] max-w-none grid-rows-[auto_minmax(0,1fr)] gap-0 p-0 sm:max-w-none"
         tabIndex={-1}
       >
-        {/* Label Hide separately from Close; small layouts retain the sidebar’s hide control. */}
-        {setupGuideSidebarDismissed ? null : (
-          <Button
-            type="button"
-            variant="ghost"
-            size="xs"
-            onClick={handleHideFromSidebar}
-            className="absolute right-11 top-3.5 hidden sm:inline-flex"
-          >
-            {t('auto.components.setup.guide.SetupGuideModal.f3b5ffb2a6', 'Hide checklist')}
-          </Button>
-        )}
         <DialogHeader className="gap-1 border-b border-border px-7 py-4">
           <DialogTitle className="text-lg">
             {t('auto.components.setup.guide.SetupGuideModal.48a9e5ef2d', 'Getting started')}

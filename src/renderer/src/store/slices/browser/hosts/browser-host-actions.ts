@@ -1,4 +1,5 @@
-import type { BrowserSlice, BrowserSliceGet, BrowserSliceSet } from '../browser-slice-contract'
+import { HOSTS_BEFORE, isMethodMissing } from '#shared/older-versions/hosts-before'
+import type { BrowserSlice } from '../browser-slice-contract'
 import { runKeyedSerializedOperation } from '../../../../../../shared/concurrency/keyed-serialized-operations'
 import { hasRuntimeRpcErrorCode } from '../../../../../../shared/remote-runtime/rpc/runtime-rpc-error-code'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
@@ -10,7 +11,9 @@ import {
   bumpDefaultBrowserProfileEpoch,
   getBrowserProfileHostId,
   getBrowserSettingsHostId,
+  getDefaultBrowserProfileChange,
   getDefaultBrowserProfileEpoch,
+  getDefaultBrowserProfileForHost,
   setDefaultBrowserProfileSynced,
   updateDefaultBrowserProfileForHost
 } from './browser-host-state'
@@ -18,6 +21,7 @@ import {
   parseExecutionHostId,
   type ExecutionHostId
 } from '../../../../../../shared/execution-host/execution-host'
+import type { AppStoreGet, AppStoreSet } from '../../../types'
 
 const hostPersistQueues = new Map<string, Promise<void>>()
 
@@ -33,6 +37,7 @@ export function persistDefaultBrowserProfileOnHost(
     const normalized = !profileId || profileId === 'default' ? null : profileId
     const parsed = parseExecutionHostId(hostId)
     if (parsed?.kind === 'runtime') {
+      const change = getDefaultBrowserProfileChange(hostId)
       try {
         await callRuntimeRpc(
           { kind: 'environment', environmentId: parsed.environmentId },
@@ -40,9 +45,13 @@ export function persistDefaultBrowserProfileOnHost(
           { profileId: normalized },
           { timeoutMs: 15_000 }
         )
-        return 'persisted'
+        // A newer notification owns the refresh, even when its list beats this reply.
+        return change === getDefaultBrowserProfileChange(hostId) ? 'persisted' : 'stale'
       } catch (error) {
-        if (hasRuntimeRpcErrorCode(error, 'method_not_found')) {
+        if (change !== getDefaultBrowserProfileChange(hostId)) {
+          return 'stale'
+        }
+        if (isMethodMissing(error, HOSTS_BEFORE.v1_4_315)) {
           return 'unsupported'
         }
         return hasRuntimeRpcErrorCode(error, 'invalid_argument') ? 'invalid_profile' : 'failed'
@@ -60,8 +69,8 @@ export function persistDefaultBrowserProfileOnHost(
 }
 
 export function createBrowserHostActions(
-  set: BrowserSliceSet,
-  get: BrowserSliceGet
+  set: AppStoreSet,
+  get: AppStoreGet
 ): Pick<
   BrowserSlice,
   | 'recordClientHostedBrowserCloseIntents'
@@ -118,9 +127,20 @@ export function createBrowserHostActions(
       if (!ok || getDefaultBrowserProfileEpoch(hostId) !== epoch) {
         return
       }
-      bumpDefaultBrowserProfileEpoch(hostId)
-      setDefaultBrowserProfileSynced(hostId, outcome === 'persisted')
-      await updateDefaultBrowserProfileForHost(get, hostId, () => normalized)
+      const saving = bumpDefaultBrowserProfileEpoch(hostId)
+      if (outcome === 'persisted' && parseExecutionHostId(hostId)?.kind === 'runtime') {
+        setDefaultBrowserProfileSynced(hostId, 'pending')
+      }
+      const change = getDefaultBrowserProfileChange(hostId)
+      const current = () =>
+        getDefaultBrowserProfileEpoch(hostId) === saving &&
+        getDefaultBrowserProfileChange(hostId) === change
+      await updateDefaultBrowserProfileForHost(get, hostId, (saved) =>
+        current() ? normalized : saved
+      )
+      if (current() && getDefaultBrowserProfileForHost(get(), hostId) === normalized) {
+        setDefaultBrowserProfileSynced(hostId, outcome === 'persisted')
+      }
     }
   }
 }

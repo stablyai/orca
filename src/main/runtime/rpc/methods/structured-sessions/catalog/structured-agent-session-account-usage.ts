@@ -21,9 +21,6 @@ import { readAntigravityAccountUsage } from './antigravity-session-account-usage
 import { defineMethod, type RpcContext } from '../../../core'
 import { requireInstalledStructuredHost } from '../creation/structured-agent-session-gate'
 import { OptionsParams } from '../../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-params'
-import '../../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-continue-params'
-import '../../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-rename-params'
-import '../../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-queued-edit-params'
 
 export function sessionAccountUsageOffer(
   record: AgentSessionRecord,
@@ -111,8 +108,8 @@ const readCodexAccountUsage: SessionAccountUsageReader = async ({
     const result = await read
     const offer = sessionAccountUsageOffer(
       record,
-      runtime.requireStore().getSettings(),
-      await runtime.getUsageRateLimits()?.getState()
+      runtime.parts.host.requireStore().getSettings(),
+      await runtime.parts.host.accounts.usageRateLimits()?.getState()
     )
     return {
       status: 'ok',
@@ -168,6 +165,8 @@ export const STRUCTURED_AGENT_SESSION_ACCOUNT_USAGE_METHODS = [
     name: 'agentSession.accountUsage',
     permission: 'workspace',
     share: 'not-shared',
+    // `/usage` in a Codex chat; phones offer it where the host advertises agent-session.account-usage.phone.v1.
+    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: OptionsParams,
     handler: async ({ sessionId }, ctx): Promise<AgentSessionAccountUsage> => {
       const host = await requireInstalledStructuredHost(ctx, sessionId)

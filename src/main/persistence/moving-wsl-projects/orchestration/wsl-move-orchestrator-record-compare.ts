@@ -5,7 +5,7 @@
 import type {
   WslMoveOrchestratorRecord,
   WslMoveOrchestratorState
-} from '../../../../shared/wsl-move/wsl-move-orchestrator-types'
+} from '#shared/wsl-move/wsl-move-orchestrator-types'
 
 const IN_FLIGHT = new Set<WslMoveOrchestratorState['kind']>([
   'pending',
@@ -54,12 +54,14 @@ export function sameWslMoveOrchestratorRecord(
     a !== undefined &&
     a.attempts === b.attempts &&
     a.appVersion === b.appVersion &&
+    JSON.stringify(a.failing) === JSON.stringify(b.failing) &&
     a.userAsked === b.userAsked &&
     a.userAskedAt === b.userAskedAt &&
     JSON.stringify(a.acceptedDistro) === JSON.stringify(b.acceptedDistro) &&
     JSON.stringify(a.newDistroProjects) === JSON.stringify(b.newDistroProjects) &&
     JSON.stringify(a.retakeAutomations) === JSON.stringify(b.retakeAutomations) &&
     JSON.stringify(a.notice) === JSON.stringify(b.notice) &&
+    JSON.stringify(a.unlistedWorkspaces) === JSON.stringify(b.unlistedWorkspaces) &&
     a.toldOf === b.toldOf &&
     JSON.stringify(a.toldSkipped) === JSON.stringify(b.toldSkipped) &&
     // A Retry that only clears the answer is a change: the answer gates automatic moves.
@@ -83,6 +85,7 @@ export function wslMoveStepRecordChanged(
   const {
     newDistroProjects: _current,
     notice: _currentNotice,
+    unlistedWorkspaces: _currentUnlisted,
     toldOf: _currentTold,
     toldSkipped: _currentSkipped,
     ...stepCurrent
@@ -90,6 +93,7 @@ export function wslMoveStepRecordChanged(
   const {
     newDistroProjects: _seen,
     notice: _seenNotice,
+    unlistedWorkspaces: _seenUnlisted,
     toldOf: _seenTold,
     toldSkipped: _seenSkipped,
     ...stepSeen

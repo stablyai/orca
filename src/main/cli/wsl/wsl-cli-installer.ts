@@ -1,4 +1,4 @@
-import type { CliInstallStatus } from '../../../shared/cli/cli-install-types'
+import type { CliInstallStatus } from '#shared/cli/cli-install-types'
 import { getDefaultWslDistro } from '../../wsl/discovery/distro-catalog'
 import { runWslProcess } from '../../wsl/execution/wsl-runner'
 import { describeWslProcessFailure } from '../../wsl/execution/wsl-process-failure'
@@ -14,7 +14,7 @@ import {
   getWslLauncherMarker,
   parseManagedLauncherTarget
 } from './wsl-cli-scripts'
-import { quotePosixShellDoubleQuotedApostrophe } from '../../../shared/shell/launch/shell-argument-quoting'
+import { quotePosixShellDoubleQuotedApostrophe } from '#shared/shell/launch/shell-argument-quoting'
 import { buildWslCliInstallCommand } from './wsl-cli-registration-command'
 import {
   buildWslCliStatus,
@@ -44,9 +44,11 @@ type WslCliInstallerOptions = {
   distro?: string | null
   hostInstaller?: Pick<CliInstaller, 'getStatus'>
   wslRunner?: WslCliRun
+  /** For background work: asked before each wsl.exe; the user's own Install and Remove may start the distro. */
+  canStart?: () => Promise<boolean>
 }
 
-export type ManagedWslCliRepairResult = {
+type ManagedWslCliRepairResult = {
   changed: boolean
   managed: boolean
   status: CliInstallStatus
@@ -62,7 +64,10 @@ export class WslCliInstaller {
     this.platform = options.platform ?? process.platform
     this.distro = options.distro === undefined ? getDefaultWslDistro() : options.distro
     this.hostInstaller = options.hostInstaller ?? new CliInstaller()
-    this.wslRunner = options.wslRunner ?? runWslCommand
+    const { canStart } = options
+    this.wslRunner =
+      options.wslRunner ??
+      ((distro, command, run) => runWslCommand(distro, command, { ...run, canStart }))
   }
 
   async getStatus(): Promise<CliInstallStatus> {
@@ -151,7 +156,9 @@ export class WslCliInstaller {
         ? `${ready.commandPath} exists but is not managed by Orca.`
         : bridgeConflict
           ? `${ready.bridgePath} exists but is not managed by Orca.`
-          : `${ready.commandPath} points to a different Orca launcher.`
+          : currentTarget === ready.launcherPath
+            ? `${ready.commandPath} needs an update to work with this version of Orca.`
+            : `${ready.commandPath} points to a different Orca launcher.`
     })
   }
 
@@ -295,7 +302,8 @@ async function runWslCommand(
     script: command,
     // Opaque generated payloads are POSIX; the process guard cannot infer their shell dialect.
     shell: 'sh',
-    timeoutMs: WSL_COMMAND_TIMEOUT_MS
+    timeoutMs: WSL_COMMAND_TIMEOUT_MS,
+    canStart: options.canStart
   })
   // A timeout also leaves the environment unresolved; report the more specific diagnosis first.
   if (result.timedOut) {
@@ -309,11 +317,4 @@ async function runWslCommand(
     throw new Error(describeWslProcessFailure(result))
   }
   return result.stdout
-}
-
-export const _internals = {
-  buildWslBridgeScript,
-  buildWslLauncher,
-  getBridgePathFromCommandPath,
-  parseManagedLauncherTarget
 }

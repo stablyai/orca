@@ -8,6 +8,7 @@ import {
   RemoteRuntimeClientError,
   type RemoteRuntimePairingStage
 } from '../../../../../shared/remote-runtime/remote-runtime-client-error'
+import { isIdleStopRefusal, isRemoteServerUnreachable } from './remote-server-unreachable'
 import { OrchestrationError } from '../../orchestration-error'
 import { UnsentRequestError } from '../unsent-request-error'
 import { serverAnswered } from './remote-owed-actions'
@@ -25,7 +26,7 @@ const WorktreeEffect = lazyZodSchema(() =>
 /** A server's receipt for a worker start: the Dispatch it started, for which Task and Run. */
 export const StartedOnServer = lazyZodSchema(() =>
   z.object({
-    dispatchId: z.string().min(1),
+    dispatchId: z.string().regex(/^[A-Za-z0-9._-]{1,128}$/),
     taskId: z.string().min(1).optional(),
     run: z.object({ id: z.string().min(1) }).optional(),
     agent: z.string().nullable().optional(),
@@ -109,6 +110,7 @@ const BEFORE_AUTHENTICATED: ReadonlySet<RemoteRuntimePairingStage> = new Set([
 export function failedBeforeSending(error: unknown): boolean {
   return (
     error instanceof UnsentRequestError ||
+    isIdleStopRefusal(error) ||
     (error instanceof RemoteRuntimeClientError &&
       error.pairingStage !== undefined &&
       BEFORE_AUTHENTICATED.has(error.pairingStage))
@@ -129,6 +131,8 @@ export type ServerTerms = {
   forward?: RemoteForwardKey
   /** The link the call went under: the server's Run for it is this Orca's Run here. */
   link?: { peer_run_id: string | null; run_id: string }
+  /** The error is a start this command never sent. */
+  neverSent?: boolean
 }
 
 /**
@@ -136,7 +140,7 @@ export type ServerTerms = {
  * not the scoped key the server saw, and its own Run, not the server's; an error names the server
  * it came from so recovery (`request-show --on`) asks there.
  */
-export function inServerTerms<T>(value: T, { server, forward, link }: ServerTerms): T {
+export function inServerTerms<T>(value: T, { server, forward, link, neverSent }: ServerTerms): T {
   const pairs: [string, string][] = []
   if (forward) {
     pairs.push([forward.key, forward.requestId])
@@ -160,11 +164,12 @@ export function inServerTerms<T>(value: T, { server, forward, link }: ServerTerm
     const code = 'code' in value && typeof value.code === 'string' ? value.code : 'runtime_error'
     // Downstream frame custody cannot prove the caller's request was unsent.
     const data = Object.entries(errorData(value) ?? {})
-      .filter(([field]) => field !== 'requestSent')
+      .filter(([field]) => field !== 'requestSent' && field !== 'startSent')
       .map(([field, inner]) => [field, swap(inner)])
     const error = new OrchestrationError(code, String(swap(value.message)), {
       ...Object.fromEntries(data),
-      server
+      server,
+      ...(neverSent && isRemoteServerUnreachable(value) ? { startSent: false } : {})
     })
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: an error answer stays an error, with the same code.
     return error as T

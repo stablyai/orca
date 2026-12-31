@@ -3,6 +3,7 @@ import { normalizeStoredTaskSourceContext } from '../../work-items/task-source-c
 import { normalizeWorkspaceAttachments } from '../../workspace-attachments/workspace-attachment-normalization'
 import { normalizeWorkspaceLinkedItem } from '../../workspace-attachments/workspace-linked-item'
 import type { WorktreeMeta } from '../meta-types'
+import { isPlainRecord } from '../../validation/plain-record'
 
 /** A producer's `workspaceMetadata` position: records with `seq` at or below it are in what it read. */
 export type WorkspaceMetadataCursor = { epoch: string; seq: number }
@@ -11,7 +12,10 @@ export type WorkspaceMetadataCursor = { epoch: string; seq: number }
 export type WorkspaceMetadataSetRow = Pick<
   WorktreeMeta,
   'linkedItems' | 'linkedWorkItem' | 'linkedIssue' | 'linkedTaskSourceContext'
->
+> & {
+  /** `replaces` is the saved name it took over from; absent from older hosts. */
+  automaticName?: { instanceId: string; displayName: string; replaces?: string }
+}
 
 /**
  * One addressed `set` record in a producer host's `workspaceMetadata` domain: full current values for one
@@ -39,13 +43,9 @@ export function workspaceMetadataSetRow(meta: WorktreeMeta): WorkspaceMetadataSe
   }
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
-
 /** A well-formed record, or null when an older or malformed producer sent something else. */
 export function readWorkspaceMetadataSet(value: unknown): WorkspaceMetadataSet | null {
-  if (!isRecord(value) || !isRecord(value.row)) {
+  if (!isPlainRecord(value) || !isPlainRecord(value.row)) {
     return null
   }
   const { kind, domain, epoch, seq, id, repoId, worktreeId, row } = value
@@ -65,6 +65,7 @@ export function readWorkspaceMetadataSet(value: unknown): WorkspaceMetadataSet |
   ) {
     return null
   }
+  const name = row.automaticName
   return {
     kind,
     domain,
@@ -75,6 +76,19 @@ export function readWorkspaceMetadataSet(value: unknown): WorkspaceMetadataSet |
     repoId,
     worktreeId,
     row: {
+      ...(isPlainRecord(name) &&
+      typeof name.instanceId === 'string' &&
+      name.instanceId &&
+      typeof name.displayName === 'string' &&
+      name.displayName.trim()
+        ? {
+            automaticName: {
+              instanceId: name.instanceId,
+              displayName: name.displayName,
+              ...(typeof name.replaces === 'string' ? { replaces: name.replaces } : {})
+            }
+          }
+        : {}),
       linkedItems: normalizeWorkspaceAttachments(row.linkedItems),
       linkedWorkItem: normalizeWorkspaceLinkedItem(row.linkedWorkItem),
       linkedIssue: row.linkedIssue,

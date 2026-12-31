@@ -26,7 +26,7 @@ import { hasUpstreamPatchIdCollision } from '../../../../../../shared/git/remote
 import type { OrcaRebaseMarker } from '../../source-control/panel/worktree-operation-store'
 import { orcaRebaseMarkerMatchesCollisionHead } from '../../source-control/sync/orca-rebase-marker'
 
-/** Decide copy/actions/composer together so uncertainty never reads as no review; see docs/design/pr-panel-refresh-guidance.md. */
+/** Decide copy/actions/composer together so uncertainty never reads as no review. */
 export function getChecksPanelReviewState(
   input: ChecksPanelReviewStateInput,
   t: Translate = translate
@@ -292,11 +292,13 @@ export function checksPanelDivergedTwins(
   const pushesToUpstream = pushTarget
     ? `${pushTarget.remoteName}/${pushTarget.branchName}` === remoteStatus.upstreamName
     : remoteStatus.pushesToUpstream === true
-  return {
-    action:
-      pushesToUpstream && orcaRebaseMarkerMatchesCollisionHead(orcaRebase, branch, remoteStatus)
-        ? 'force_push'
-        : 'pull',
-    upstream: remoteStatus.upstreamName
+  const action =
+    pushesToUpstream && orcaRebaseMarkerMatchesCollisionHead(orcaRebase, branch, remoteStatus)
+      ? 'force_push'
+      : 'pull'
+  // pull.ff=only makes Pull refuse the twin merge, so there is no Pull step to offer.
+  if (action === 'pull' && remoteStatus.pullFastForwardOnly) {
+    return undefined
   }
+  return { action, upstream: remoteStatus.upstreamName }
 }

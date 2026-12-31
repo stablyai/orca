@@ -1,7 +1,7 @@
-import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
-import type { CommitMessageModel } from '../../../../shared/source-control/ai/generation/commit-message-agent-spec'
-import { getAgentModelProbeSpec } from '../../../../shared/agent-session/options/model-catalog/agent-model-probe-spec'
-import type { AgentSessionModelOption } from '../../../../shared/agent-session/options/model-catalog/agent-session-model-option'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
+import type { CommitMessageModel } from '#shared/source-control/ai/generation/commit-message-agent-spec'
+import { getAgentModelProbeSpec } from '#shared/agent-session/options/model-catalog/agent-model-probe-spec'
+import type { AgentSessionModelOption } from '#shared/agent-session/options/model-catalog/agent-session-model-option'
 import type { AgentModelCatalogService } from '../../../native-chat/agent-model-catalog/agent-model-catalog-service-contract'
 import { discoveredModelsResult } from '../../../text-generation/models/commit-message-model-discovery-policy'
 import type { DiscoverCommitMessageModelsResult } from '../../../text-generation/source-control-text-generation-types'
@@ -46,16 +46,30 @@ export function hasStructuredClaudeEnvOverlay(
 export async function discoverClaudeModelsFromHostCatalog(
   getCatalog: () => Promise<AgentModelCatalogService | undefined>,
   workspacePath: string,
-  settings: Partial<Pick<GlobalSettings, 'agentCmdOverrides' | 'agentDefaultEnv' | 'httpProxyUrl'>>
+  settings: Partial<
+    Pick<
+      GlobalSettings,
+      'agentCmdOverrides' | 'agentDefaultArgs' | 'agentDefaultEnv' | 'httpProxyUrl'
+    >
+  >,
+  forTextGeneration: boolean
 ): Promise<DiscoverCommitMessageModelsResult | null> {
   if (hasStructuredClaudeEnvOverlay(settings)) {
     return null
   }
   const spec = getAgentModelProbeSpec('claude')
   const catalog = spec ? await getCatalog().catch(() => undefined) : undefined
+  // The legacy scope lists without the chat Arguments, which commit/PR generation omits too.
+  const legacy = forTextGeneration && !!settings.agentDefaultArgs?.claude?.trim()
   const result = catalog
     ? await catalog
-        .read({ agent: 'claude', workspacePath, waitForListing: true, progress: false })
+        .read({
+          agent: 'claude',
+          workspacePath,
+          waitForListing: true,
+          progress: false,
+          ...(legacy ? { legacy } : {})
+        })
         .catch(() => null)
     : null
   if (!spec || !result) {

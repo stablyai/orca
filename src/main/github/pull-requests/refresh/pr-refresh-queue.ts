@@ -1,3 +1,4 @@
+import { automaticDueAt } from './pr-refresh-automatic-due'
 import { REVIEW_REFRESH_COOLDOWN_MS } from '../../../../shared/source-control/hosted-review/review-refresh-policy'
 import type { HostedPRReadJob } from './hosted-pr-read-jobs'
 import type { PRWatchPlan } from './pr-refresh-watch-jobs'
@@ -8,7 +9,6 @@ import type {
 } from '../../../../shared/github/pull-requests/refresh/pull-request-refresh-types'
 import {
   aliasFromCandidate,
-  automaticDueAt,
   bypassesFreshnessDelay,
   freshRetryAt,
   POST_PUSH_DELAY_MS,
@@ -192,9 +192,9 @@ export class PRRefreshQueue {
     setLiveAlias(existing.aliases, alias)
     if (
       !routine &&
-      reason === 'visible' &&
+      (reason === 'visible' || reason === 'swr') &&
       (exposureDueAt !== null || !shouldSkipFresh(candidate, reason)) &&
-      existing.reason === 'visible'
+      existing.reason === reason
     ) {
       existing.dueAt = Math.min(existing.dueAt, dueAt)
       existing.followUp = false
@@ -220,6 +220,9 @@ export class PRRefreshQueue {
         cacheKey: candidate.cacheKey,
         branch: candidate.branch,
         currentHeadOid: candidate.currentHeadOid ?? null,
+        // A follow-up queued before its PR was known must still match the row, or it is dropped.
+        fallbackPRNumber: candidate.fallbackPRNumber,
+        fallbackPRSource: candidate.fallbackPRSource,
         isSelected: candidate.isSelected
       }
     }

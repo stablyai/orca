@@ -72,6 +72,7 @@ export function DefaultWindowsProjectRuntimeSetting({
           'Default project runtime'
         )}
         alignTop
+        setting="localWindowsRuntimeDefault"
         description={getDefaultRuntimeDescription(
           defaultRuntime,
           wslAvailable,

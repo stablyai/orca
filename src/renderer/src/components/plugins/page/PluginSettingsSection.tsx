@@ -2,7 +2,10 @@ import { useId, useState } from 'react'
 import { RotateCcw } from 'lucide-react'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
+import { useSaveBeforeWindowClose } from '@/app-shell/shutdown/use-save-before-window-close'
+import { useSaveOnClose } from '@/app-shell/shutdown/use-save-on-close'
 import { Button } from '../../ui/button'
+import { Collapse } from '../../ui/collapse'
 import { Input } from '../../ui/input'
 import { Label } from '../../ui/label'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../ui/select'
@@ -18,7 +21,7 @@ type SettingControlProps = {
   id: string
   setting: PluginSettingContribution
   value: PluginJsonValue | undefined
-  onCommit: (value: PluginJsonValue) => void
+  onCommit: (value: PluginJsonValue) => void | Promise<void>
 }
 
 /** Text and numbers commit on blur or Enter, so a half-typed value is never written. */
@@ -26,21 +29,27 @@ function TextSetting({ id, setting, value, onCommit }: SettingControlProps): Rea
   const shown = value === undefined || value === null ? '' : String(value)
   const [draft, setDraft] = useState<string | null>(null)
   const numeric = setting.type === 'number' || setting.type === 'integer'
-  const commit = (): void => {
-    if (draft === null || draft === shown) {
-      setDraft(null)
-      return
+  const unsaved = draft !== null && draft !== shown
+  const commit = async (unreadable: boolean): Promise<void> => {
+    if (unsaved && !unreadable) {
+      // An emptied field goes back to the default.
+      await onCommit(draft === '' ? null : numeric ? Number(draft) : draft)
     }
-    // An emptied field goes back to the default.
-    onCommit(draft === '' ? null : numeric ? Number(draft) : draft)
-    setDraft(null)
+    // Text typed during the save stays.
+    setDraft((latest) => (latest === draft ? null : latest))
   }
+  // Without a blur, a blank number may be a half-typed one.
+  const save = unsaved ? () => commit(numeric && draft === '') : null
+  useSaveOnClose(save)
+  useSaveBeforeWindowClose(draft, async () => save?.())
   const shared = {
     id,
     value: draft ?? shown,
     placeholder: setting.placeholder,
     onChange: (event: { target: { value: string } }) => setDraft(event.target.value),
-    onBlur: commit
+    // A number input reads "7e" as '', which would bring the default back.
+    onBlur: (event: { target: { validity: ValidityState } }) =>
+      void commit(event.target.validity.badInput)
   }
   return setting.multiline ? (
     <Textarea {...shared} rows={3} />
@@ -56,7 +65,7 @@ function TextSetting({ id, setting, value, onCommit }: SettingControlProps): Rea
       className="w-56"
       onKeyDown={(event) => {
         if (event.key === 'Enter') {
-          commit()
+          void commit(event.currentTarget.validity.badInput)
         }
       }}
     />
@@ -147,7 +156,7 @@ function SettingRow({
   setting: PluginSettingContribution
   value: PluginJsonValue | undefined
   error: string | undefined
-  onWrite: (value: PluginJsonValue) => void
+  onWrite: (value: PluginJsonValue) => void | Promise<void>
 }): React.JSX.Element {
   const id = useId()
   const changed = value !== undefined && value !== (setting.default ?? undefined)
@@ -179,7 +188,9 @@ function SettingRow({
           <SettingControl id={id} setting={setting} value={value} onCommit={onWrite} />
         </div>
       </div>
-      {error ? <p className="mt-1 text-xs text-destructive">{error}</p> : null}
+      <Collapse open={Boolean(error)}>
+        <p className="pt-1 text-xs text-destructive">{error}</p>
+      </Collapse>
     </div>
   )
 }
@@ -192,23 +203,30 @@ export function PluginSettingsSection({
   pluginKey: string
   /** Re-reads when the installed plugin changes. */
   revision: string
-}): React.JSX.Element | null {
+}): React.JSX.Element {
   const t = useTranslate()
   const { snapshot, errors, write } = usePluginDeclaredSettings(pluginKey, revision)
-  if (!snapshot || snapshot.settings.length === 0) {
-    return null
-  }
+  const hasSettings = Boolean(snapshot && snapshot.settings.length > 0)
   return (
-    <DetailSection title={t('auto.components.settings.PluginSettingsSection.title', 'Settings')}>
-      {snapshot.settings.map((setting) => (
-        <SettingRow
-          key={setting.key}
-          setting={setting}
-          value={snapshot.values[setting.key]}
-          error={errors[setting.key]}
-          onWrite={(value) => write(setting.key, value)}
-        />
-      ))}
-    </DetailSection>
+    <Collapse open={hasSettings}>
+      {snapshot && snapshot.settings.length > 0 ? (
+        <div className="pt-6">
+          <DetailSection
+            className="mt-0"
+            title={t('auto.components.settings.PluginSettingsSection.title', 'Settings')}
+          >
+            {snapshot.settings.map((setting) => (
+              <SettingRow
+                key={setting.key}
+                setting={setting}
+                value={snapshot.values[setting.key]}
+                error={errors[setting.key]}
+                onWrite={(value) => write(setting.key, value)}
+              />
+            ))}
+          </DetailSection>
+        </div>
+      ) : null}
+    </Collapse>
   )
 }

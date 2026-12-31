@@ -13,7 +13,7 @@ import { DropdownMenu, DropdownMenuTrigger } from '@/components/ui/dropdown-menu
 import { useTranslate } from '@/i18n/use-translate'
 import { keepPaneFocusPressProps } from '@/lib/overlay-interaction/focus-keeping-press'
 import { lazyWithRetry } from '@/app-shell/startup/lazy-with-retry'
-import { useLatchedOpen } from '@/app-shell/root-surfaces/use-latched-open'
+import { useLatchedOpen } from '@/hooks/use-latched-open'
 import { activityItemAriaLabel, activityItemTooltip } from './activity-bar-item-names'
 
 const LazyTopActivityOverflowMenuContent = lazyWithRetry(

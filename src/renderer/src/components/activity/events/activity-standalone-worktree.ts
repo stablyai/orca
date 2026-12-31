@@ -2,6 +2,7 @@ import { i18n, translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 import { getTranslationResourceVersion } from '@/i18n/translation-resource-version'
 import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../shared/workspace/identity/floating-workspace-id'
+import { getRepoIdFromWorktreeId, getWorktreePathBasenameFromId } from '#shared/worktree/id'
 import type { Worktree } from '../../../../../shared/worktree/types'
 import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 
@@ -16,17 +17,23 @@ function buildStandaloneActivityWorktree(
   executionHostId?: ExecutionHostId,
   t: Translate = translate
 ): Worktree {
+  // A deleted or not yet listed checkout is still named by its id.
+  const checkoutName = getWorktreePathBasenameFromId(worktreeId)
   const displayName =
-    worktreeId === FLOATING_TERMINAL_WORKTREE_ID
+    checkoutName ||
+    (worktreeId === FLOATING_TERMINAL_WORKTREE_ID
       ? t('auto.components.activity.standaloneWorktree.floatingTerminal', 'Floating terminal')
-      : t('auto.components.activity.standaloneWorktree.standaloneTerminal', 'Standalone terminal')
+      : t('auto.components.activity.standaloneWorktree.standaloneTerminal', 'Standalone terminal'))
   return {
     id: worktreeId,
     ...(executionHostId ? { hostId: executionHostId } : {}),
-    repoId: STANDALONE_ACTIVITY_WORKTREE_REPO_ID,
+    repoId: checkoutName
+      ? getRepoIdFromWorktreeId(worktreeId)
+      : STANDALONE_ACTIVITY_WORKTREE_REPO_ID,
     path: '',
     head: '',
-    branch: displayName,
+    // A folder name is not a branch; as one it could match an unrelated pull request.
+    branch: checkoutName ? '' : displayName,
     isBare: false,
     isMainWorktree: false,
     displayName,
@@ -47,7 +54,7 @@ export function standaloneActivityWorktreeScope(): string {
   return `${i18n.language}\0${getTranslationResourceVersion()}`
 }
 
-/** Return a stable synthetic worktree for terminal-only activity. */
+/** Return a stable synthetic worktree for activity whose workspace is not in the catalog. */
 export function standaloneActivityWorktree(
   worktreeId: string,
   executionHostId?: ExecutionHostId,

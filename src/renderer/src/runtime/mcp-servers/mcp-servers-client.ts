@@ -1,4 +1,8 @@
 // A host's MCP server list (`mcpServers.*`), read and changed on the host Settings has picked.
+import { HOSTS_BEFORE, isMethodMissing } from '#shared/older-versions/hosts-before'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
+import type { RpcSendParams } from '#shared/rpc-contract/rpc-send-params'
+import type { TypedReplyMethod } from '#shared/rpc-contract/rpc-typed-call'
 import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { BotToolDetails, BotToolInput, BotToolProblem } from '../../../../shared/bot-tools'
 import type { BotToolSignInAttemptView } from '../../../../shared/bot-tool-sign-in'
@@ -35,38 +39,62 @@ export type McpServerDetails = BotToolDetails & { id: string }
 /** A method this host declares but doesn't serve yet, or one it doesn't know at all. */
 export function isMcpMethodMissing(error: unknown): boolean {
   return (
-    error instanceof RuntimeRpcCallError &&
-    (error.code === 'mcp_servers_not_yet' || error.code === 'method_not_found')
+    isMethodMissing(error, HOSTS_BEFORE.v1_4_278) ||
+    (error instanceof RuntimeRpcCallError && error.code === 'mcp_servers_not_yet')
   )
 }
 
-/** A method's params, checked by the host against its contract. */
-type McpCallParams = Readonly<Record<string, unknown>>
+type McpServersMethod =
+  Extract<TypedReplyMethod, `mcpServers.${string}`> extends `mcpServers.${infer Method}`
+    ? Method
+    : never
+type McpReply<Method extends McpServersMethod> = RpcResultByMethod[`mcpServers.${Method}`]
+/** Params, which may be left out only when `{}` would do. */
+type McpCallRest<Method extends McpServersMethod> =
+  Record<string, never> extends RpcSendParams<`mcpServers.${Method}`>
+    ? [params?: RpcSendParams<`mcpServers.${Method}`>]
+    : [params: RpcSendParams<`mcpServers.${Method}`>]
 
-function call<T>(
+function call<Method extends McpServersMethod>(
   target: RuntimeClientTarget,
-  method: string,
-  params: McpCallParams = {}
-): Promise<T> {
-  return callRuntimeRpc<T>(target, `mcpServers.${method}`, params)
+  method: Method,
+  ...rest: McpCallRest<Method>
+): Promise<McpReply<Method>>
+// Only for `change`, whose own callers are checked: a call that names its method must match the one above.
+function call<Method extends McpServersMethod>(
+  target: RuntimeClientTarget,
+  method: [McpServersMethod] extends [Method] ? Method : never,
+  params: unknown
+): Promise<unknown>
+function call(
+  target: RuntimeClientTarget,
+  method: McpServersMethod,
+  params: unknown = {}
+): Promise<unknown> {
+  return callRuntimeRpc<unknown>(target, `mcpServers.${method}`, params)
 }
 
 /**
  * The host tells every client of a write (mcpServersChanged), but a change that writes nothing (a
  * stale view's switch already set there) tells none: then the asking window re-reads its list itself.
  */
-async function change<T>(
+async function change<Method extends McpServersMethod>(
   target: RuntimeClientTarget,
-  method: string,
-  params: McpCallParams = {}
-): Promise<T> {
+  method: Method,
+  ...rest: McpCallRest<Method>
+): Promise<McpReply<Method>>
+async function change(
+  target: RuntimeClientTarget,
+  method: McpServersMethod,
+  params: unknown = {}
+): Promise<unknown> {
   const hostId = getRuntimeTargetHostId(target)
   let told = false
   const stop = onMcpServersChanged(() => {
     told = true
   }, hostId)
   try {
-    const result = await call<T>(target, method, params)
+    const result = await call(target, method, params)
     if (!told) {
       emitMcpServersChangedWindowEvent(hostId)
     }
@@ -87,7 +115,7 @@ export async function discoverMcpServers(
   target: RuntimeClientTarget
 ): Promise<DiscoveredMcpServer[]> {
   try {
-    return (await call<{ servers: DiscoveredMcpServer[] }>(target, 'discover')).servers
+    return (await call(target, 'discover')).servers
   } catch (error) {
     if (isMcpMethodMissing(error)) {
       return []
@@ -174,9 +202,7 @@ export async function allowMcpAgentFile(
   agent: McpFileAgent,
   allowed: boolean
 ): Promise<McpAgentFiles> {
-  return (
-    await change<{ agentFiles: McpAgentFiles }>(target, 'agentFiles.allow', { agent, allowed })
-  ).agentFiles
+  return (await change(target, 'agentFiles.allow', { agent, allowed })).agentFiles
 }
 
 const MCP_PROBLEMS_REPLY_DEADLINE_MS = 15_000
@@ -192,12 +218,12 @@ export async function readMcpServerProblems(
   scope: { agent?: string; ids?: readonly string[]; signal: AbortSignal }
 ): Promise<Record<string, BotToolProblem>> {
   const { agent, ids, signal } = scope
-  const params = {
+  const params: RpcSendParams<'mcpServers.problems'> = {
     ...(agent === 'claude' || agent === 'codex' ? { agent } : {}),
     ...(ids ? { ids } : {})
   }
   return (
-    await callRuntimeRpc<{ problems: Record<string, BotToolProblem> }>(
+    await callRuntimeRpc(
       target,
       'mcpServers.problems',
       params,
@@ -212,7 +238,7 @@ export type McpStaleSessions = { count: number; restartable: number; busy?: numb
 /** Running terminal sessions still on an older list; none from a host that can't tell yet. */
 export async function readStaleMcpSessions(target: RuntimeClientTarget): Promise<McpStaleSessions> {
   try {
-    return await call<McpStaleSessions>(target, 'sessions.stale')
+    return await call(target, 'sessions.stale')
   } catch (error) {
     if (isMcpMethodMissing(error)) {
       return { count: 0, restartable: 0, busy: 0 }

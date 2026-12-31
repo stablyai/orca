@@ -10,6 +10,7 @@ import {
   isTerminalAgentQuickCommand,
   supportsTerminalAgentQuickCommand
 } from '../../../../shared/terminal/quick-commands/terminal-quick-commands'
+import { folderIdOfSelector } from '../../../../shared/workspace/identity/workspace-scope'
 import { getTerminalQuickCommandBodySize } from '../../../../shared/terminal/quick-commands/terminal-quick-command-prompt-limit'
 import {
   Dialog,
@@ -30,9 +31,12 @@ import { TerminalQuickCommandDialogFooter } from './TerminalQuickCommandDialogFo
 import { TerminalQuickCommandLabelField } from './TerminalQuickCommandLabelField'
 import {
   createTerminalQuickCommandDialogDraftMemory,
+  hasUnsavedTerminalQuickCommandDraft,
   switchTerminalQuickCommandDialogAction
 } from './terminal-quick-command-dialog-draft'
 import { useTranslate } from '@/i18n/use-translate'
+import { findFolderWorkspaceRecord } from '@/store/workspaces/catalog/folder-workspace-record-index'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 
 type TerminalQuickCommandDialogMode = 'add' | 'edit'
 
@@ -93,7 +97,19 @@ export function TerminalQuickCommandDialog({
       ? (repos.find((repo) => repo.id === selectedScope.repoId) ?? null)
       : null
   const selectedRepoId = selectedRepo?.id ?? ''
-  const selectedRepoMissing = selectedScope.type === 'repo' && selectedRepo === null
+  const selectedFolderId =
+    selectedScope.type === 'repo' ? folderIdOfSelector(selectedScope.repoId) : undefined
+  const selectedFolderName = useAppStoreKey('folderWorkspaces', (folders) =>
+    selectedFolderId
+      ? findFolderWorkspaceRecord(
+          folders,
+          selectedFolderId,
+          hostId?.startsWith('runtime:') ? hostId : undefined
+        )?.name
+      : undefined
+  )
+  const selectedRepoMissing =
+    selectedScope.type === 'repo' && selectedRepo === null && !selectedFolderName
 
   if (!open) {
     wasOpenRef.current = false
@@ -201,6 +217,19 @@ export function TerminalQuickCommandDialog({
         className="flex max-h-[min(90dvh,52rem)] w-[calc(100%-2rem)] max-w-4xl flex-col overflow-hidden sm:max-w-4xl"
         showCloseButton={false}
         busy={saving}
+        onInteractOutside={(event) => {
+          // As `preventOutsideDismissWhenDirty`, which may not be handed a ref while rendering.
+          if (
+            hasUnsavedTerminalQuickCommandDraft(
+              command,
+              draft,
+              draftMemoryRef.current,
+              fallbackAgent
+            )
+          ) {
+            event.preventDefault()
+          }
+        }}
         onCloseAutoFocus={onCloseAutoFocus}
       >
         <div className="px-4 pt-4">
@@ -301,6 +330,7 @@ export function TerminalQuickCommandDialog({
               selectedRepo={selectedRepo}
               selectedRepoId={selectedRepoId}
               selectedRepoMissing={selectedRepoMissing}
+              selectedFolderName={selectedFolderName}
               lastRepoScopeIdRef={lastRepoScopeIdRef}
               setAdvancedOpen={setAdvancedOpen}
               setDraft={setDraft}

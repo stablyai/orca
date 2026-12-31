@@ -12,15 +12,15 @@ import { updateClaudeGlobalConfig } from '../../claude/configuration/claude-fold
 import { runWslClaudeStagingScript } from '../profiles/wsl/claude-profile-wsl-router'
 import type { ClaudeAccountFolder } from '../runtime-auth-service'
 import type { ClaudeAccountSelectionTarget } from '../selection/runtime-selection'
-import { deleteClaudeKeychainCredentials } from '../runtime-auth/keychain'
+import { deleteClaudeKeychainCredentials } from '../runtime-auth/keychain-mutations'
 import { claudeStateFileAsync, invalidateClaudeFolderLoginCache } from './claude-account-folder'
 import {
-  isPlainRecord,
   transferStagedClaudeCredentials,
   writeGuestSecretFile,
   writeSecretFileAtomically
 } from './claude-reauth-credentials'
 import { readClaudeStateObjectAsync } from './claude-state-login'
+import { isPlainRecord } from '../../../shared/validation/plain-record'
 
 const REAUTH_STAGING_PREFIX = '.reauth-'
 const SETTINGS_FILE = 'settings.json'

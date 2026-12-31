@@ -28,7 +28,7 @@ export const PREFLIGHT_ADAPTER: HostIntegrationAdapter<
   notConnected: null,
   readStatus: async (target, signal, fresh = false) =>
     target.kind === 'environment'
-      ? callRuntimeRpc<PreflightStatus>(
+      ? callRuntimeRpc(
           target,
           'preflight.check',
           { force: fresh },

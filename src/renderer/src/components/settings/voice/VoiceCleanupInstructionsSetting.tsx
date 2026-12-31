@@ -1,6 +1,7 @@
 import { useId, useState } from 'react'
 import { BUILT_IN_DICTATION_CLEANUP_INSTRUCTIONS } from '../../../../../shared/speech/dictation/dictation-cleanup'
 import { useTranslate } from '@/i18n/use-translate'
+import { useResetUndo } from '@/lib/notifications/reset-undo'
 import { Button } from '../../ui/button'
 import { Label } from '../../ui/label'
 import { Textarea } from '../../ui/textarea'
@@ -19,7 +20,12 @@ export function VoiceCleanupInstructionsSetting({
   const fieldId = useId()
   const [draft, setDraft] = useState<string | null>(null)
   const custom = instructions?.trim() ? instructions : undefined
+  const saved = custom ?? BUILT_IN_DICTATION_CLEANUP_INSTRUCTIONS
   const label = t('components.settings.voice.cleanup.instructions.label', 'Instructions')
+  const offerUndo = useResetUndo({
+    label,
+    atDefault: draft === BUILT_IN_DICTATION_CLEANUP_INSTRUCTIONS
+  })
   if (draft === null) {
     return (
       <SettingsRow
@@ -33,11 +39,7 @@ export function VoiceCleanupInstructionsSetting({
               )
         }
         control={
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => setDraft(custom ?? BUILT_IN_DICTATION_CLEANUP_INSTRUCTIONS)}
-          >
+          <Button variant="outline" size="sm" onClick={() => setDraft(saved)}>
             {t('components.settings.voice.cleanup.instructions.edit', 'Edit')}
           </Button>
         }
@@ -50,7 +52,16 @@ export function VoiceCleanupInstructionsSetting({
     setDraft(null)
   }
   return (
-    <div data-settings-row="" className="space-y-2 py-3">
+    <div
+      data-settings-row=""
+      className="space-y-2 py-3"
+      onKeyDown={(event) => {
+        if (event.key === 'Escape' && draft !== saved) {
+          // Settings closes on an Escape nothing has handled.
+          event.preventDefault()
+        }
+      }}
+    >
       <div className="space-y-1">
         <Label htmlFor={fieldId}>{label}</Label>
         <p className="text-xs text-muted-foreground">
@@ -70,7 +81,12 @@ export function VoiceCleanupInstructionsSetting({
         <Button
           variant="ghost"
           size="sm"
-          onClick={() => setDraft(BUILT_IN_DICTATION_CLEANUP_INSTRUCTIONS)}
+          onClick={() => {
+            setDraft(BUILT_IN_DICTATION_CLEANUP_INSTRUCTIONS)
+            if (draft !== BUILT_IN_DICTATION_CLEANUP_INSTRUCTIONS) {
+              offerUndo(() => setDraft(draft))
+            }
+          }}
         >
           {t('components.settings.voice.cleanup.instructions.reset', 'Reset')}
         </Button>

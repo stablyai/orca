@@ -22,11 +22,9 @@ import type { WorktreePaletteItem } from '../worktree-jump-palette-model'
 import type { WorktreeJumpPaletteController } from '../use-worktree-jump-palette-controller'
 import { getWorkspaceLastActiveAt } from '../../../../../shared/workspace-cleanup/workspace-last-active'
 import { getWorktreeVisitTimestamp } from '@/lib/workspace/activation/worktree-visit-recency'
-import {
-  getPaletteSupportingTextLabel,
-  HighlightedText,
-  PaletteHostBadgeChip
-} from './worktree-jump-palette-row-content'
+import { HighlightedText } from '@/components/ui/highlighted-text'
+import { PaletteHostBadgeChip } from '@/components/cmd-j/PaletteHostBadgeChip'
+import { getPaletteSupportingTextLabel } from './worktree-jump-palette-row-content'
 import { WindowMarkerBadge } from '@/components/window-ownership/WindowMarkerBadge'
 import {
   getWorkspaceMarkerWindowKey,

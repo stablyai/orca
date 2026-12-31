@@ -19,10 +19,10 @@ const builtIns = UI_LANGUAGE_CHOICES.map((choice) => ({
     choice.value === 'system' ? 'System (English)' : getUiLanguageChoiceLabel(choice, translate),
   lang: choice.value === 'system' ? undefined : choice.value
 }))
-function catalogPack(publisher: string, locale: string): CatalogLanguagePack {
+function catalogPack(publisher: string, locale: string, official = false): CatalogLanguagePack {
   const pluginKey = `${publisher}.orca-${locale}`
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the dropdown reads only listing.pluginKey.
-  const listing = { pluginKey } as CatalogLanguagePack['listing']
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only pluginKey and official are read here.
+  const listing = { pluginKey, official } as CatalogLanguagePack['listing']
   return { id: `plugin:${pluginKey}/${locale}`, locale, listing }
 }
 
@@ -41,6 +41,7 @@ function installedPack(publisher: string, locale: string): PluginLanguagePackReg
 const catalogPacks = [
   catalogPack('ebbop', 'it'),
   catalogPack('matteoeusebi', 'it'),
+  catalogPack('stablyai', 'it', true),
   catalogPack('dohaidang', 'vi'),
   catalogPack('mancunianez', 'uk')
 ]
@@ -54,7 +55,13 @@ function LanguageDropdown({
   catalog: readonly CatalogLanguagePack[]
   query?: string
 }) {
-  const groups = languageDropdownGroups({ builtIns, installed, catalog, t: translate })
+  const groups = languageDropdownGroups({
+    builtIns,
+    installed,
+    catalog,
+    searching: Boolean(query?.trim()),
+    t: translate
+  })
   return (
     <div className="pb-[420px]">
       <SettingsGroup>

@@ -1,4 +1,5 @@
 import { Check, X } from 'lucide-react'
+import { useFieldError } from '@/components/ui/field-error'
 import { useTranslate } from '@/i18n/use-translate'
 import { Button } from '../../../ui/button'
 import { Input } from '../../../ui/input'
@@ -32,6 +33,13 @@ export function ProjectEnvVarAddRow({
   onCancel
 }: ProjectEnvVarAddRowProps): React.JSX.Element {
   const t = useTranslate()
+  const keyField = useFieldError(fieldError, 'text-2xs text-destructive')
+  // The fields keep the keyboard during a save, and the row has to stay for its error.
+  const cancelUnlessSaving = (): void => {
+    if (!isSaving) {
+      onCancel()
+    }
+  }
 
   return (
     <ProjectKeyValueRow
@@ -39,13 +47,13 @@ export function ProjectEnvVarAddRow({
         <Input
           ref={keyInputRef}
           value={newKey}
-          disabled={isSaving}
+          readOnly={isSaving}
           autoFocus
-          aria-invalid={Boolean(fieldError)}
+          {...keyField.props}
           onChange={(e) => onKeyChange(e.target.value.toUpperCase())}
           onPaste={(e) => {
             const pasted = e.clipboardData.getData('text')
-            if (pasted.includes('=') || pasted.includes('\n')) {
+            if (!isSaving && (pasted.includes('=') || pasted.includes('\n'))) {
               e.preventDefault()
               onPasteDotenv(pasted)
             }
@@ -56,7 +64,7 @@ export function ProjectEnvVarAddRow({
               valueInputRef.current?.focus()
             } else if (e.key === 'Escape') {
               e.preventDefault()
-              onCancel()
+              cancelUnlessSaving()
             }
           }}
           placeholder={t('settings.project.env.keyPlaceholder', 'ENV_NAME')}
@@ -68,7 +76,7 @@ export function ProjectEnvVarAddRow({
         <Input
           ref={valueInputRef}
           value={newValue}
-          disabled={isSaving}
+          readOnly={isSaving}
           onChange={(e) => onValueChange(e.target.value)}
           onKeyDown={(e) => {
             if (e.key === 'Enter') {
@@ -76,7 +84,7 @@ export function ProjectEnvVarAddRow({
               onSubmit(true)
             } else if (e.key === 'Escape') {
               e.preventDefault()
-              onCancel()
+              cancelUnlessSaving()
             }
           }}
           placeholder={t('settings.project.env.valuePlaceholder', 'Value')}
@@ -108,7 +116,7 @@ export function ProjectEnvVarAddRow({
           </Button>
         </>
       }
-      below={fieldError ? <p className="text-2xs text-destructive">{fieldError}</p> : null}
+      below={keyField.hint}
     />
   )
 }

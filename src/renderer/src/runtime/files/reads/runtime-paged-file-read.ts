@@ -1,3 +1,5 @@
+import { HOSTS_BEFORE, isMethodMissing } from '#shared/older-versions/hosts-before'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import { BINARY_PROBE_BYTES } from '../../../../../shared/file-preview/binary-buffer'
 import {
   IMAGE_AND_PDF_PREVIEW_MIME_TYPES,
@@ -50,6 +52,11 @@ export type PagedRemoteFileRead =
   // An older host without files.stat/files.readChunk: the caller keeps its one-reply error.
   | { kind: 'unsupported' }
   | { kind: 'too_large'; size: number }
+
+/** Worded as the editor's load errors localize it. */
+export function remoteFileTooLargeError(size: number): Error {
+  return new Error(`Remote file is too large to open in the editor (${size} bytes)`)
+}
 
 /** Captures the pairing once, before the first call, so a re-pair cannot switch hosts mid-read. */
 export function pinRemoteFileAddress(address: RuntimeRemoteFileAddress): RuntimeRemoteFileAddress {
@@ -105,11 +112,23 @@ export async function readFileInChunks(
     return { kind: 'too_large', size: before.size }
   }
   const bytes = new Uint8Array(before.size)
+  let pageMtime: number | undefined
+  let pageCtime: number | undefined
   let offset = 0
   for (;;) {
     const chunk = await nullWhenUnsupported(() => reader.readChunk(offset, chunkBytes))
     if (!chunk) {
       return { kind: 'unsupported' }
+    }
+    // Compare pages to each other. A mount can report different times for the path and handle.
+    pageMtime ??= chunk.mtime
+    pageCtime ??= chunk.ctime
+    if (
+      (chunk.size !== undefined && chunk.size !== before.size) ||
+      (chunk.mtime !== undefined && chunk.mtime !== pageMtime) ||
+      (chunk.ctime !== undefined && chunk.ctime !== pageCtime)
+    ) {
+      throw new Error(REMOTE_FILE_CHANGED_DURING_READ_MESSAGE)
     }
     const decoded = decodeChunk(chunk.contentBase64, chunk.bytesRead)
     // Why: the stat bounds the loop, so a growing file or a host that never reports EOF stops.
@@ -221,7 +240,7 @@ export async function readRemoteFilePreview(
   const remote = pinRemoteFileAddress(address)
   try {
     const { method, params } = remoteFileRequest(remote.worktree, remote, 'preview')
-    return await callRuntimeRpc<RuntimeFilePreviewResult>(remote.target, method, params, {
+    return await callRuntimeRpc<RpcResultByMethod[typeof method]>(remote.target, method, params, {
       timeoutMs: 15_000,
       expectedEnvironmentPairingRevision: remote.expectedEnvironmentPairingRevision
     })
@@ -277,7 +296,7 @@ async function nullWhenUnsupported<TResult>(call: () => Promise<TResult>): Promi
   try {
     return await call()
   } catch (error) {
-    if (error instanceof RuntimeRpcCallError && error.code === 'method_not_found') {
+    if (isMethodMissing(error, HOSTS_BEFORE.v1_4_252)) {
       return null
     }
     throw error
@@ -304,6 +323,12 @@ function decodeChunk(contentBase64: unknown, bytesRead: unknown): Uint8Array {
 }
 
 export function bytesToBase64(bytes: Uint8Array): string {
+  if (bytes.length === 0) {
+    return ''
+  }
+  if ('toBase64' in bytes && typeof bytes.toBase64 === 'function') {
+    return bytes.toBase64()
+  }
   const parts: string[] = []
   // Why: a multiple of 3, so slices join without padding; small enough for fromCharCode's args.
   const slice = 0x2000 * 3

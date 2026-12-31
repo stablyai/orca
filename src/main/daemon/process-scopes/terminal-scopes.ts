@@ -26,7 +26,7 @@ export function ensureBoundTerminalSlice(
   return ensureBoundTerminalSliceWithRunner(slice, boundScope, managerEnv, run)
 }
 
-export { ensureBoundTerminalSliceAsync, type TerminalScopeAsyncRunner, type TerminalScopeRunner }
+export { ensureBoundTerminalSliceAsync, type TerminalScopeAsyncRunner }
 import {
   enforcedTerminalMemoryLimits,
   requestedTerminalMemoryLimits,
@@ -37,9 +37,11 @@ import {
 import type {
   PtyProcessCeilingOffReason,
   PtyProcessCeilingState
-} from '../../../shared/terminal/pty/native-process/pty-process-ceiling-state'
+} from '#shared/terminal/pty/native-process/pty-process-ceiling-state'
 
-export const PTY_PROCESS_CEILING_ENV = 'ORCA_TERMINAL_PROCESS_CEILING'
+/** Keeps the rest of a scope running after the kernel OOM-kills one process; older systemd rejects it. */
+export const OOM_CONTINUE_PROPERTY = 'OOMPolicy=continue'
+const PTY_PROCESS_CEILING_ENV = 'ORCA_TERMINAL_PROCESS_CEILING'
 /** Reserve tasks for shell hooks and a build step before accepting an opt-in ceiling. */
 const MIN_CEILING = 64
 const MAX_CEILING = 0xffff_ffff
@@ -65,7 +67,7 @@ export type TerminalScopeRuntime = {
   properties: string[]
 }
 
-export type TerminalScopeResolution = {
+type TerminalScopeResolution = {
   ceiling: PtyProcessCeilingState
   /** Log why scopes are off; timedOut distinguishes a slow manager from an explicit refusal. */
   scopes: { on: TerminalScopeRuntime } | { off: PtyProcessCeilingOffReason; timedOut?: true }
@@ -73,7 +75,7 @@ export type TerminalScopeResolution = {
   memory?: TerminalMemoryLimitsReport
 }
 
-export function parsePtyProcessCeiling(
+function parsePtyProcessCeiling(
   raw: string | undefined
 ): { kind: 'off' } | { kind: 'limit'; limit: number } | { kind: 'invalid' } {
   if (raw === undefined || raw.trim() === '' || raw.trim() === '0') {
@@ -248,7 +250,7 @@ export function resolveTerminalScopes(input: ResolveInput): TerminalScopeResolut
     let probeTimedOut = false
     // Probe properties directly: unsupported scope properties fail the entire terminal launch.
     const base = ['TimeoutStopSec=5s', ...(limit !== null ? [`TasksMax=${limit}`] : [])]
-    const tiers = [['OOMPolicy=continue', ...base], base]
+    const tiers = [[OOM_CONTINUE_PROPERTY, ...base], base]
     // Retry without memory properties so their rejection does not disable terminal isolation.
     const candidates =
       memoryRequest.properties.length > 0

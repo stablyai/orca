@@ -9,14 +9,24 @@ export function refreshedWslOrcadConnection(
   pairingOffer: string
 ): WslOrcadConnection | null {
   const deferredUpdate = launch.deferredUpdate ?? null
+  const { fullVersion, pid, linuxUser, defaultLinuxUser } = launch
   const changed =
     pairingOffer !== connection.pairingOffer ||
-    launch.fullVersion !== connection.fullVersion ||
-    launch.pid !== connection.pid ||
+    fullVersion !== connection.fullVersion ||
+    pid !== connection.pid ||
+    linuxUser !== connection.linuxUser ||
+    defaultLinuxUser !== connection.defaultLinuxUser ||
     JSON.stringify(deferredUpdate) !== JSON.stringify(connection.deferredUpdate)
   if (!changed) {
     return null
   }
-  const { fullVersion, pid } = launch
-  return { ...connection, pairingOffer, fullVersion, pid, deferredUpdate }
+  return {
+    ...connection,
+    pairingOffer,
+    fullVersion,
+    pid,
+    linuxUser,
+    defaultLinuxUser,
+    deferredUpdate
+  }
 }

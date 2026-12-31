@@ -27,19 +27,19 @@ export async function openMutationReceiptAccess(
   if (loading) {
     await loading
   }
-  const existingDb = runtime.getExistingOrchestrationDbForReceipts()
+  const existingDb = runtime.parts.orchestration.getExistingOrchestrationDbForReceipts()
   if (!existingDb && requireExisting) {
     throw retryNotReplayable(requestId, 'receipt_absent')
   }
   if (!existingDb && method === 'agent.send') {
     await refuseUnsupportedFreshAgentSend(runtime, params)
   }
-  const db = existingDb ?? runtime.getOrchestrationDbForReceipts()
+  const db = existingDb ?? runtime.parts.orchestration.getOrchestrationDbForReceipts()
   const callerFingerprint =
     callerFingerprintOverride ??
     (requireExisting
-      ? db.getLocalMutationCallerFingerprint()
-      : db.getOrCreateLocalMutationCallerFingerprint())
+      ? db.mutationReceipts.getLocalMutationCallerFingerprint()
+      : db.mutationReceipts.getOrCreateLocalMutationCallerFingerprint())
   if (!callerFingerprint) {
     throw retryNotReplayable(requestId, 'receipt_absent')
   }
@@ -54,7 +54,7 @@ async function refuseUnsupportedFreshAgentSend(
     typeof params === 'object' && params !== null && 'id' in params && typeof params.id === 'string'
       ? params.id
       : ''
-  const resolved = await resolveAgentConversation(runtime, id)
+  const resolved = await resolveAgentConversation(runtime.parts.host, id)
   if (resolved.kind === 'terminal') {
     throw new AgentConversationRefusal(
       CODES.terminalUnsupported,
@@ -68,7 +68,7 @@ export function beginAtomicWorkerReceipt(
   identity: { callerFingerprint: string; requestId: string; method: string; payloadHash: string },
   requireExisting: boolean
 ) {
-  const row = db.getMutationReceipt(identity.callerFingerprint, identity.requestId)
+  const row = db.mutationReceipts.getMutationReceipt(identity.callerFingerprint, identity.requestId)
   if (!row) {
     if (requireExisting) {
       throw retryNotReplayable(identity.requestId, 'receipt_absent')

@@ -29,9 +29,13 @@ function setFlagValue(
   flags: Map<string, string | boolean>,
   name: string,
   value: string,
-  repeatable: ReadonlySet<string>
+  repeatable: ReadonlySet<string>,
+  preserveMissingValueFlags?: readonly string[]
 ): void {
   const existing = flags.get(name)
+  if ((existing === true || existing === '') && preserveMissingValueFlags?.includes(name)) {
+    return
+  }
   // A later value must not erase an earlier missing repeatable-string value.
   if (existing === true && repeatable.has(name) && !BOOLEAN_FLAGS.has(name)) {
     return
@@ -81,6 +85,14 @@ export function parseArgs(
 
   for (let i = 0; i < argv.length; i += 1) {
     const token = argv[i]
+    if (token === '--') {
+      commandPath.push(...argv.slice(i + 1))
+      break
+    }
+    if (token === '-h' || token === '--h') {
+      flagEntries.push(['help', true])
+      continue
+    }
     if (!token.startsWith('--')) {
       commandPath.push(token)
       continue
@@ -123,7 +135,7 @@ export function parseArgs(
   const flags = new Map<string, string | boolean>()
   for (const [name, value] of flagEntries) {
     if (typeof value === 'string') {
-      setFlagValue(flags, name, value, repeatable)
+      setFlagValue(flags, name, value, repeatable, commandSpec?.preserveMissingValueFlags)
     } else if (value) {
       // Why: a later bare switch must not hide `--secure=false` from the does-not-take-a-value check.
       if (!(typeof flags.get(name) === 'string' && isBooleanFlag(name, commandSpec))) {
@@ -187,7 +199,7 @@ export function normalizeCommandPositionals(specs: CommandSpec[], parsed: Parsed
   for (const spec of specs) {
     const positionalArgs = spec.positionalArgs ?? []
     // Alias-only paths still need canonicalization without positional arguments.
-    if (positionalArgs.length === 0 && !spec.aliases) {
+    if (positionalArgs.length === 0 && !spec.aliases && !spec.retiredPaths) {
       continue
     }
     for (const base of specPaths(spec)) {
@@ -271,7 +283,7 @@ export function validateCommandAndFlags(specs: CommandSpec[], parsed: ParsedArgs
       throw new RuntimeClientError(
         'invalid_argument',
         `Unknown flag --${flag} for command: ${spec.path.join(' ')}`,
-        unknownFlagData(flag, effectiveAllowedFlags(spec))
+        unknownFlagData(flag, effectiveAllowedFlags(spec), spec.path.join(' '))
       )
     }
     // Why: handlers read `--enter=true` as absent and `--all=false` as present.

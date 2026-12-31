@@ -15,6 +15,7 @@ import {
   isBareStructuredAgentSessionCompactCommand
 } from '../../../shared/agent-session/view/structured-agent-session-composer'
 import { structuredAgentSessionCompactBody } from '../../native-chat/agent-session-wire/operations/structured-agent-session-command-turn'
+import { agentTriggeredStartRefusal } from '../agent-session/records/agent-triggered-start-refusal'
 import type { RpcContext } from '../rpc/core'
 import {
   requireInstalledStructuredHost,
@@ -75,6 +76,7 @@ export async function sendToAgentConversation(
       expectedRuntimeFence: target.chat.fence,
       expectedEpoch: target.chat.epoch,
       delivery: request.now ? 'now' : 'queue',
+      ...(request.now ? { steerWithRunningTurnOptions: true } : {}),
       personsMessage: true
     }
   })
@@ -148,7 +150,7 @@ async function admitTarget(
   ctx: RpcContext,
   request: SendRequest
 ): Promise<{ target: AgentSendCheckpoint; body: AgentJournalMessageItem }> {
-  const resolved = await resolveAgentConversation(ctx.runtime, request.id)
+  const resolved = await resolveAgentConversation(ctx.runtime.parts.host, request.id)
   if (resolved.kind === 'terminal') {
     throw new AgentConversationRefusal(
       CODES.terminalUnsupported,
@@ -176,7 +178,7 @@ async function admitTarget(
     // As the chat's own send refuses: a group member speaks through its room, for its audience.
     throw new AgentConversationRefusal(
       CODES.unavailable,
-      `Agent ${orcaSessionId} belongs to a bot group. Send through the group's conversation instead. Nothing was sent.`
+      `Agent ${orcaSessionId} belongs to a bot group. The CLI can't send to bot group conversations. Open the group's conversation in Orca to send a message instead. Nothing was sent.`
     )
   }
   const host = await requireInstalledStructuredHost(ctx, sessionId)
@@ -187,6 +189,14 @@ async function admitTarget(
       CODES.unavailable,
       `\`orca agent send\` can't run ${command} on a chat. Clear the conversation in Orca instead. Nothing was sent.`
     )
+  }
+  // Only a chat's agent names its session; a person at a terminal may start the distro.
+  const refusal =
+    ctx.orchestrationCompatibilityEvidence?.agentSessionId === undefined
+      ? null
+      : await agentTriggeredStartRefusal(host, sessionId)
+  if (refusal) {
+    throw new AgentConversationRefusal(CODES.unavailable, `${refusal} Nothing was sent.`)
   }
   // Minted here on this host's clock: the chat admits only its own `<ms>-<hex>` operation shape.
   const operationId = mintAgentSessionOperationId(Date.now())

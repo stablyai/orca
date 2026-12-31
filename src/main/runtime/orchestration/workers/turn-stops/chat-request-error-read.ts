@@ -1,7 +1,7 @@
 // Why a chat's request failed, read once from its saved journal rows: worker escalations and bot senders say the same.
 
 import { performance } from 'node:perf_hooks'
-import type { JournalRequestFailureSnapshot } from '../../../../native-chat/agent-session-journal/journal-sql-request-failure-read'
+import type { JournalRequestFailureSnapshot } from '../../../../native-chat/agent-session-journal/request-failures/journal-sql-request-failure-read'
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import type { DispatchContextRow } from '../../db/orchestration-records'
 import {
@@ -10,20 +10,20 @@ import {
 } from '../../db/worker-presence/worker-presence-store'
 import { workerMailCutoff } from '../../db/messages/worker-mail-cutoff'
 import { dispatchReportMailbox } from '../reports/dispatch-report-mailbox'
-import { BACKGROUND_WAKE_SENDER } from '../../../../../shared/orchestration/mailbox/background-wake-sender'
+import { BACKGROUND_WAKE_SENDER } from '#shared/orchestration/mailbox/background-wake-sender'
 import { presenceReportId } from './worker-turn-stop-report'
 import { parsePayload } from './chat-worker-usage-limit-stall-report'
 import { structuredAgentSessionStartFailure } from '../../../../native-chat/agent-session-wire/startup/structured-agent-session-failure-text'
-import { agentSessionFailureFact } from '../../../../../shared/agent-session/failures/agent-session-failure'
-import { agentSessionFailureWords } from '../../../../../shared/agent-session/failures/agent-session-failure-words'
+import { agentSessionFailureFact } from '#shared/agent-session/failures/agent-session-failure'
+import { agentSessionFailureWords } from '#shared/agent-session/failures/agent-session-failure-words'
 import type { StructuredAgentSessionRequestFailure } from '../../../../native-chat/agent-session-wire/observations/structured-agent-session-request-failures'
-import { tuiAgentDisplayName } from '../../../../../shared/agent-launch/catalog/tui-agent-display-names'
+import { tuiAgentDisplayName } from '#shared/agent-launch/catalog/tui-agent-display-names'
 import { chatRequestError, type ChatRequestError } from './chat-worker-error-words'
 import type {
   AgentJournalSnapshot,
   AgentJournalSubmission
-} from '../../../../../shared/agent-session/journal/agent-session-journal-types'
-import { agentJournalSubmissionKey } from '../../../../../shared/agent-session/journal/agent-session-journal-item-key'
+} from '#shared/agent-session/journal/agent-session-journal-types'
+import { agentJournalSubmissionKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
 
 /** Capture pending output before the first await. */
 export async function readChatRequestFailure(request: StructuredAgentSessionRequestFailure) {
@@ -115,7 +115,7 @@ export function lastReportWasSameFailure(
     ) {
       return false
     }
-    const report = db.getMessageById(presenceReportId(dispatch.id, generation))
+    const report = db.inbox.getMessageById(presenceReportId(dispatch.id, generation))
     const payload = parsePayload(report?.payload ?? null)
     // The working edge replaces the rest fence. The journal proves the predecessor chain and
     // reportedGeneration still names the actual receipt, including through quiet retries.

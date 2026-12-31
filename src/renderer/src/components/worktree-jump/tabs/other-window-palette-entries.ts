@@ -235,7 +235,12 @@ export function buildOtherWindowPaletteEntries({
       }),
       agentMetadata: [],
       occupantAgent:
-        contentType === 'agent-session' ? agentTypeToIconAgent(entry.agentSessionAgent) : null,
+        contentType === 'agent-session'
+          ? (agentTypeToIconAgent(entry.agentSessionAgent) ??
+            (entry.agentSessionAgent && entry.agentSessionAgent !== 'unknown'
+              ? entry.agentSessionAgent
+              : null))
+          : null,
       ownerWindowKey: entry.windowKey,
       isCurrentTab: false,
       isCurrentWorktree

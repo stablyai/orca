@@ -38,12 +38,15 @@ export function sessionAccountBinding(session: SessionAccountSource): SessionAcc
     const binding = { kind: 'opencode' as const, id: home.locator.managedProfileId }
     return { key: JSON.stringify([session.agent, session.executionHostId, binding]), binding }
   }
-  if (
-    (session.agent === 'claude' && home.variable === 'CLAUDE_CONFIG_DIR') ||
-    (session.agent === 'codex' && home.variable === 'CODEX_HOME')
-  ) {
+  const bindingKind =
+    session.agent === 'claude' && home.variable === 'CLAUDE_CONFIG_DIR'
+      ? ('claude' as const)
+      : session.agent === 'codex' && home.variable === 'CODEX_HOME'
+        ? ('codex' as const)
+        : null
+  if (bindingKind) {
     const binding: NativeAccountBinding = {
-      kind: session.agent,
+      kind: bindingKind,
       scope: accountRuntimeScope(
         session.accountWslDistro ? 'wsl' : 'host',
         session.accountWslDistro

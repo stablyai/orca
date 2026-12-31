@@ -63,8 +63,13 @@ function formatExcerpt(source, index, symbolLength) {
 
 export function scanFilesForTestSeams(filePaths, symbols = PRODUCTION_TEST_SEAM_SYMBOLS) {
   const violations = []
+  const candidate = new RegExp(symbols.map(RegExp.escape).join('|'))
   for (const file of filePaths) {
     const source = readFileSync(file, 'utf8')
+    if (!candidate.test(source)) {
+      continue
+    }
+    // Report every symbol in declaration order, including overlapping names.
     for (const symbol of symbols) {
       const index = source.indexOf(symbol)
       if (index !== -1) {

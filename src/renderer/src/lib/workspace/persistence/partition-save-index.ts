@@ -10,7 +10,7 @@ import type {
 import type { WorkspaceSessionEntriesPatch } from '../../../../../shared/workspace-session/workspace-session-entries-patch'
 import type { WorkspaceSessionPatch } from '../../../../../shared/workspace-session/workspace-session-state-types'
 
-const SEAM_WORKSPACE_KEYED_FIELDS = [
+export const SEAM_WORKSPACE_KEYED_FIELDS = [
   'tabsByWorktree',
   'unifiedTabs',
   'tabGroups',

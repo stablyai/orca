@@ -22,10 +22,14 @@ import {
 
 export function JiraPromptTemplatePopover({
   issue,
+  otherPrompt,
+  onOtherPromptChange,
   onClose,
   onCloseAutoFocus
 }: {
   issue: JiraIssue
+  otherPrompt: string
+  onOtherPromptChange: (otherPrompt: string) => void
   onClose: () => void
   onCloseAutoFocus: (event: Event) => void
 }): React.JSX.Element {
@@ -33,7 +37,6 @@ export function JiraPromptTemplatePopover({
   const templates = getJiraPromptTemplates(t)
   const [selectedId, setSelectedId] = useState('implementation')
   const [customTemplate, setCustomTemplate] = useState(loadCustomJiraPromptTemplate)
-  const [otherPrompt, setOtherPrompt] = useState('')
   const [copying, setCopying] = useState(false)
   const template =
     selectedId === 'custom'
@@ -46,6 +49,7 @@ export function JiraPromptTemplatePopover({
       className="w-[32rem] max-w-[calc(100vw-2rem)]"
       aria-label={t('jira.prompt.dialogTitle', 'Copy prompt from template')}
       onClick={(event) => event.stopPropagation()}
+      onEscapeKeyDown={() => onOtherPromptChange('')}
       onCloseAutoFocus={onCloseAutoFocus}
     >
       <div className="max-h-[calc(100vh-4rem)] overflow-y-auto scrollbar-sleek p-4">
@@ -102,7 +106,7 @@ export function JiraPromptTemplatePopover({
             <Textarea
               id="jira-other-prompt"
               value={otherPrompt}
-              onChange={(event) => setOtherPrompt(event.target.value)}
+              onChange={(event) => onOtherPromptChange(event.target.value)}
             />
           </div>
           <div className="space-y-2">

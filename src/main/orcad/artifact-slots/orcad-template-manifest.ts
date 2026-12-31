@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { isSafeOrcadPackagedCommonPath } from '../../../shared/remote-runtime/orcad-distribution/orcad-artifacts'
+import { isSafeOrcadPackagedCommonPath } from '../../../shared/remote-runtime/orcad-distribution/orcad-packaged-common-path'
 import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
 
 const Sha256Schema = lazyZodSchema(() => z.string().regex(/^[a-f0-9]{64}$/u))
@@ -28,6 +28,11 @@ export const OrcadTemplateManifestSchema = lazyZodSchema(() =>
     .object({
       schemaVersion: z.union([z.literal(3), z.literal(4), z.literal(5), z.literal(6)]),
       runtime: z.enum(['node', 'standalone-bun']).optional(),
+      /** Standalone builds only: a host that failed on this Bun is offered another one, never this one. */
+      bunVersion: z
+        .string()
+        .regex(/^\d+\.\d+\.\d+[A-Za-z0-9.+-]*$/u)
+        .optional(),
       commonSha256: z.record(z.string(), Sha256Schema),
       /** Common files deduplicated to Resources/-relative paths in packaged desktop builds. */
       packagedCommonPaths: z

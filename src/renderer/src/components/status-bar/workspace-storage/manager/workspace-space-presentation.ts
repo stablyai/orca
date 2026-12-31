@@ -148,14 +148,11 @@ export function countWorkspaceSpaceActiveAgents({
   return count
 }
 
-export function getWorkspaceSpaceSearchText(worktree: WorkspaceSpaceWorktree): string {
-  return [
-    worktree.displayName,
-    worktree.repoDisplayName,
-    worktree.path,
-    worktree.branch,
-    worktree.status
-  ]
+export function getWorkspaceSpaceSearchText(
+  worktree: WorkspaceSpaceWorktree,
+  branch = worktree.branch
+): string {
+  return [worktree.displayName, worktree.repoDisplayName, worktree.path, branch, worktree.status]
     .join(' ')
     .toLowerCase()
 }
@@ -167,18 +164,6 @@ export function getLargestWorkspaceSpaceItemSize(
   for (const item of items) {
     if (item.sizeBytes > maxSize) {
       maxSize = item.sizeBytes
-    }
-  }
-  return maxSize
-}
-
-export function getLargestWorkspaceSpaceRowSize(
-  rows: readonly Pick<WorkspaceSpaceWorktree, 'sizeBytes'>[]
-): number {
-  let maxSize = 0
-  for (const row of rows) {
-    if (row.sizeBytes > maxSize) {
-      maxSize = row.sizeBytes
     }
   }
   return maxSize
@@ -223,7 +208,8 @@ export function sortWorkspaceSpaceRows(
 export function filterWorkspaceSpaceRows(
   rows: readonly WorkspaceSpaceWorktree[],
   query: string,
-  onlyDeletable: boolean
+  onlyDeletable: boolean,
+  resolveBranch?: (row: WorkspaceSpaceWorktree) => string | undefined
 ): WorkspaceSpaceWorktree[] {
   if (isWorkspaceSpaceFilterQueryTooLarge(query)) {
     return []
@@ -237,7 +223,8 @@ export function filterWorkspaceSpaceRows(
     if (!composedQuery.lower) {
       return true
     }
-    return includesComposedSearchText(getWorkspaceSpaceSearchText(row), composedQuery)
+    const branch = resolveBranch?.(row)
+    return includesComposedSearchText(getWorkspaceSpaceSearchText(row, branch), composedQuery)
   })
 }
 

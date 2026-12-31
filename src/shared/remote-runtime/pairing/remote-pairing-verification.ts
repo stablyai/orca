@@ -1,8 +1,4 @@
-import { evaluateRuntimeCompat } from '../protocol/protocol-compat'
-import {
-  MIN_COMPATIBLE_RUNTIME_SERVER_VERSION,
-  RUNTIME_PROTOCOL_VERSION
-} from '../protocol/protocol-version'
+import { evaluateRuntimeStatusCompat } from '../protocol/protocol-compat'
 import type { PublicKnownRuntimeEnvironment } from '../host-catalog/runtime-environments'
 import type { RuntimeStatus } from '../session-graph/runtime-session-contracts'
 
@@ -97,17 +93,12 @@ export function verifyRemotePairingRuntimeStatus(
       message: 'The remote host returned an invalid protocol version.'
     }
   }
-  const compatibility = evaluateRuntimeCompat({
-    clientProtocolVersion: RUNTIME_PROTOCOL_VERSION,
-    minCompatibleServerProtocolVersion: MIN_COMPATIBLE_RUNTIME_SERVER_VERSION,
-    serverProtocolVersion: status.runtimeProtocolVersion ?? status.protocolVersion,
-    serverMinCompatibleClientProtocolVersion:
-      status.minCompatibleRuntimeClientVersion ?? status.minCompatibleMobileVersion
-  })
+  const compatibility = evaluateRuntimeStatusCompat(status)
   if (compatibility.kind === 'blocked') {
     return {
       ok: false,
       kind: 'protocol-incompatible',
+      errorCode: compatibility.reason,
       message:
         compatibility.reason === 'client-too-old'
           ? 'Update this Orca client before adding the remote host.'

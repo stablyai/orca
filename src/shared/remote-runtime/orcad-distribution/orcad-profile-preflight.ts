@@ -3,6 +3,14 @@ import { z } from 'zod'
 
 export const ORCAD_PROFILE_PREFLIGHT_FLAG = '--orcad-profile-state-preflight'
 export const ORCAD_STARTUP_PREFLIGHT_FLAG = '--orcad-startup-preflight'
+/** Desktops repair a host's server on these texts: a file is missing, or its content changed. */
+export const ORCAD_ARTIFACTS_ALTERED_MESSAGE =
+  'The bundled Orca artifacts are incomplete or altered'
+export const ORCAD_ARTIFACT_IDENTITY_MESSAGE =
+  'The bundled runtime returned invalid readiness identity'
+/** Thrown by the asking side when the answer names another build than the one installed. */
+export const ORCAD_PREFLIGHT_MISMATCH_MESSAGE =
+  'Profile preflight did not run under the expected candidate runtime'
 /** Asks a profile preflight to record the slot's startup qualification; a build that predates it ignores the variable. */
 export const ORCAD_RECORD_STARTUP_QUALIFICATION_ENV = 'ORCAD_RECORD_STARTUP_QUALIFICATION'
 export const ORCAD_PROFILE_PREFLIGHT_TIMEOUT_MS = 90_000
@@ -63,7 +71,7 @@ export function parseOrcadProfilePreflight(
     !runtimeMatches ||
     (artifactVersion !== undefined && response.artifactVersion !== artifactVersion)
   ) {
-    throw new Error('Profile preflight did not run under the expected candidate runtime')
+    throw new Error(ORCAD_PREFLIGHT_MISMATCH_MESSAGE)
   }
   return response
 }

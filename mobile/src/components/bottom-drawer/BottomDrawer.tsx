@@ -20,10 +20,12 @@ import { RouteShownContext, useRouteShown } from '../../navigation/route-shown'
 import { REDUCED_MOTION_FADE_MS } from '../motion/sheet-motion-values'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { KeyedBottomDrawer } from './keyed-bottom-drawer'
+import type { MountedBottomDrawerProps } from './mounted-bottom-drawer'
 
 type Props = {
   visible: boolean
   onClose: () => void
+  onDismissChange?: (dismissing: boolean) => void
   onAfterClose?: () => void
   children: ReactNode
   /** False while a commit is in flight: no swipe, backdrop tap or Back closes it. */
@@ -36,8 +38,9 @@ type Props = {
   interactive?: boolean
   zIndex?: number
   scrollResetKey?: string | null
-  /** Docked edge to edge under the content, at the sheet's bottom; it pads the safe area itself. */
+  /** Docked full-width below the sheet (within horizontal safe areas); it pads the bottom safe area itself. */
   footer?: ReactNode
+  position?: MountedBottomDrawerProps['position']
 }
 
 const SHOWN = 'shown'
@@ -204,7 +207,13 @@ type LeavingLevel = {
 /** Swaps the level it shows with the pager's push: a deeper `level` slides in over the one it leaves, a
  *  shallower one comes back from under the one sliding away, and one at the same depth replaces it going
  *  forward. Both stay mounted while they move, so neither loses its state or reads again. */
-export function PushLevels(props: { level: string; depth: number; children: ReactNode }) {
+export function PushLevels(props: {
+  level: string
+  depth: number
+  children: ReactNode
+  /** Gives up height to a capped static sheet, so a level's own list can scroll. */
+  shrink?: boolean
+}) {
   const styles = useThemedStyles(stylesSheet)
   const reducedMotion = useReduceMotion()
   const shown = useRouteShown()
@@ -283,6 +292,7 @@ export function PushLevels(props: { level: string; depth: number; children: Reac
     <Animated.View
       key={key}
       style={[
+        !moving && props.shrink && styles.shrink,
         // Each covers the whole column while they move: the shorter one would show the other below it.
         moving ? styles.leaving : leaving && { minHeight: leaving.height },
         leaving && styles.moving,
@@ -302,7 +312,11 @@ export function PushLevels(props: { level: string; depth: number; children: Reac
   const arriving = layer(current.key, props.children, leaving?.push ?? false, false)
   return (
     <View
-      style={[styles.levels, leaving && { minHeight: leaving.height }]}
+      style={[
+        styles.levels,
+        props.shrink && styles.shrink,
+        leaving && { minHeight: leaving.height }
+      ]}
       onLayout={(event) => setWidth(event.nativeEvent.layout.width)}
     >
       {/* Always a keyed list, so a level keeps its instance as it starts or stops moving. */}
@@ -322,6 +336,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
   dim: { ...StyleSheet.absoluteFill, backgroundColor: '#000' },
   fill: { flex: 1, overflow: 'hidden' },
   levels: { overflow: 'hidden' },
+  shrink: { flexShrink: 1, minHeight: 0 },
   leaving: { ...StyleSheet.absoluteFill },
   // Opaque while two levels overlap, as the pager's page is.
   moving: { backgroundColor: colors.sheetSurface },

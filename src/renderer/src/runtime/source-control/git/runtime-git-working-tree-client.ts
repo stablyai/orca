@@ -1,3 +1,4 @@
+import { HOSTS_BEFORE, isMethodMissing } from '#shared/older-versions/hosts-before'
 import {
   requireGitStageWorktreeScopeReceipt,
   type GitStageWorktreeScope
@@ -5,12 +6,11 @@ import {
 import { resolveLocalWorktreePath, type RuntimeGitContext } from './runtime-git-client-context'
 import type { ConflictResolution } from '../../../../../shared/source-control/listing/source-control-entry-actions'
 import type {
-  DiscardStagedReceipt,
+  BulkDiscardResult,
   DiscardStagedResult
 } from '../../../../../shared/source-control/listing/source-control-discard-all-sequence'
 import { translate } from '@/i18n/i18n'
 import { callRuntimeRpc } from '../../rpc/calls/runtime-rpc-call'
-import { RuntimeRpcCallError } from '../../rpc/calls/runtime-rpc-result'
 import { toRuntimeWorktreeSelector } from '../../rpc/targets/runtime-worktree-selector'
 
 export async function stageRuntimeGitPath(
@@ -57,7 +57,7 @@ export async function resolveRuntimeGitConflict(
       { timeoutMs: 15_000 }
     )
   } catch (error) {
-    if (error instanceof RuntimeRpcCallError && error.code === 'method_not_found') {
+    if (isMethodMissing(error, HOSTS_BEFORE.v1_4_246)) {
       throw new Error(
         translate(
           'auto.runtime.runtimeGitWorkingTreeClient.resolveConflictNeedsNewerHost',
@@ -171,7 +171,7 @@ export async function discardStagedRuntimeGitPaths(
           filePaths: [],
           stagedPaths
         })
-      : await callRuntimeRpc<Partial<DiscardStagedReceipt>>(
+      : await callRuntimeRpc(
           target,
           'git.bulkDiscard',
           { worktree: toRuntimeWorktreeSelector(context.worktreeId), filePaths: [], stagedPaths },
@@ -191,22 +191,22 @@ export async function discardStagedRuntimeGitPaths(
 export async function bulkDiscardRuntimeGitPaths(
   context: RuntimeGitContext,
   filePaths: string[]
-): Promise<void> {
+): Promise<BulkDiscardResult> {
   const target = context.target
-  if (target.kind === 'local' || !context.worktreeId) {
-    await window.api.git.bulkDiscard({
-      worktreePath: resolveLocalWorktreePath(context),
-      filePaths,
-      connectionId: context.connectionId
-    })
-    return
-  }
-  await callRuntimeRpc(
-    target,
-    'git.bulkDiscard',
-    { worktree: toRuntimeWorktreeSelector(context.worktreeId), filePaths },
-    { timeoutMs: 15_000 }
-  )
+  const reply =
+    target.kind === 'local' || !context.worktreeId
+      ? await window.api.git.bulkDiscard({
+          worktreePath: resolveLocalWorktreePath(context),
+          filePaths,
+          connectionId: context.connectionId
+        })
+      : await callRuntimeRpc(
+          target,
+          'git.bulkDiscard',
+          { worktree: toRuntimeWorktreeSelector(context.worktreeId), filePaths },
+          { timeoutMs: 15_000 }
+        )
+  return { refused: reply?.refused ?? [] }
 }
 
 export async function discardRuntimeGitPath(
@@ -244,14 +244,16 @@ export async function getRuntimeGitRemoteFileUrl(
       connectionId: context.connectionId
     })
   }
-  return callRuntimeRpc<string | null>(
+  return callRuntimeRpc(
     target,
     'git.remoteFileUrl',
     {
       worktree: toRuntimeWorktreeSelector(context.worktreeId),
       relativePath: args.relativePath,
       line: args.line,
-      endLine: args.endLine
+      endLine: args.endLine,
+      // Only a click asks, a user act; the local twin is ungated.
+      wakeWslDistro: true
     },
     { timeoutMs: 15_000 }
   )
@@ -269,10 +271,10 @@ export async function getRuntimeGitRemoteCommitUrl(
       connectionId: context.connectionId
     })
   }
-  return callRuntimeRpc<string | null>(
+  return callRuntimeRpc(
     target,
     'git.remoteCommitUrl',
-    { worktree: toRuntimeWorktreeSelector(context.worktreeId), sha: args.sha },
+    { worktree: toRuntimeWorktreeSelector(context.worktreeId), sha: args.sha, wakeWslDistro: true },
     { timeoutMs: 15_000 }
   )
 }

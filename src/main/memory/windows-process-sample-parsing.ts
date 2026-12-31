@@ -111,10 +111,6 @@ function parseCimPageFileBytes(field: string | undefined): number | null {
   return Number.isSafeInteger(kb) && kb >= 0 ? kb * 1024 : null
 }
 
-export function parseWindowsProcessOutput(stdout: string): WindowsProcessResourceRow[] {
-  return parseWindowsProcessSample(stdout).rows
-}
-
 export function parseTypeperfProcessOutput(
   stdout: string,
   withNames = false

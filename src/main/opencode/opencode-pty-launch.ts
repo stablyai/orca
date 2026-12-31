@@ -12,7 +12,8 @@ import {
   OPENCODE_STARTUP_PROMPT_NONCE_ENV,
   OPENCODE_STARTUP_PROMPT_ENDPOINT_ENV,
   OPENCODE_STARTUP_PROMPT_BODY_ENV,
-  OPENCODE_STARTUP_PROMPT_SHELL_ENV
+  OPENCODE_STARTUP_PROMPT_SHELL_ENV,
+  OPENCODE_STARTUP_EFFORT_ENV
 } from '../../shared/agent-launch/startup/opencode-startup-prompt'
 
 const intentKeys = [
@@ -20,10 +21,11 @@ const intentKeys = [
   OPENCODE_STARTUP_PROMPT_NONCE_ENV,
   OPENCODE_STARTUP_PROMPT_ENDPOINT_ENV,
   OPENCODE_STARTUP_PROMPT_BODY_ENV,
-  OPENCODE_STARTUP_PROMPT_SHELL_ENV
+  OPENCODE_STARTUP_PROMPT_SHELL_ENV,
+  OPENCODE_STARTUP_EFFORT_ENV
 ]
 
-import { deleteRequestedEnvKeys } from '../ipc/pty/host-env/path'
+import { deleteRequestedEnvKeys } from '../pty/host-env/path'
 import { probeOpenCodeLaunchCapabilities } from './model-launch/opencode-launch-capabilities'
 import { reserveOpenCodeStartupPrompt } from './startup-prompts/opencode-startup-prompt-owner'
 import { installOpenCodeStartupPromptForLaunch } from './startup-prompts/opencode-startup-prompt-installer'
@@ -46,6 +48,7 @@ export async function prepareOpenCodePtyLaunch(options: {
   const requestedPrompt = env?.[OPENCODE_STARTUP_PROMPT_SHA256_ENV]
   const body = env?.[OPENCODE_STARTUP_PROMPT_BODY_ENV]
   const shell = env?.[OPENCODE_STARTUP_PROMPT_SHELL_ENV]
+  const effort = env?.[OPENCODE_STARTUP_EFFORT_ENV]
   if (env) {
     delete env.ORCA_OPENCODE_PLUGIN_API
     for (const key of intentKeys) {
@@ -147,7 +150,8 @@ export async function prepareOpenCodePtyLaunch(options: {
       probeEnv,
       envToDelete: options.envToDelete,
       cwd: options.cwd,
-      promptBody: body
+      promptBody: body,
+      effort
     })
     // Only launches that would start the shared service may claim its port.
     const standalone = withOpenCodeStandaloneServer(command, options.shell)

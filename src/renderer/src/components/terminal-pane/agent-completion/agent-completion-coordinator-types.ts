@@ -1,3 +1,4 @@
+import type { threadMessageIdentity } from '#shared/notifications/thread-snooze'
 import type {
   ParsedAgentStatusPayload,
   TurnEndDisposition
@@ -15,6 +16,8 @@ export type AgentCompletionStatusSnapshot = ParsedAgentStatusPayload & {
   turnEndDisposition?: TurnEndDisposition
   /** Renderer-local boundary used only to reject a delayed cross-host completion. */
   localStateStartedAt?: number
+  /** A local terminal title can still describe the previous turn when the host reports this one. */
+  hostMessage?: ReturnType<typeof threadMessageIdentity> & { provider?: string }
 }
 
 export type AgentCompletionDispatchMeta = {

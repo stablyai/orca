@@ -5,6 +5,7 @@ import {
   AccordionItem,
   AccordionTrigger
 } from '@/components/ui/accordion'
+import { HiddenCommentFold } from '@/components/github/HiddenCommentFold'
 import {
   getPRCommentGroupCount,
   getPRCommentGroupId,
@@ -35,6 +36,7 @@ export function ConversationCommentGroup({
   mentionOptions,
   resolvedReplyingTo,
   onToggleReply,
+  onCancelReply,
   onSubmitReply
 }: {
   group: PRCommentGroup
@@ -51,6 +53,7 @@ export function ConversationCommentGroup({
   mentionOptions: MentionOption[]
   resolvedReplyingTo: number | null
   onToggleReply: (commentId: number) => void
+  onCancelReply: (commentId: number) => void
   onSubmitReply: (comment: PRComment, replyBody: string) => Promise<boolean>
 }): React.JSX.Element {
   const t = useTranslate()
@@ -68,6 +71,7 @@ export function ConversationCommentGroup({
     mentionOptions,
     resolvedReplyingTo,
     onToggleReply,
+    onCancelReply,
     onSubmitReply
   }
   const cards =
@@ -80,15 +84,15 @@ export function ConversationCommentGroup({
         ]
       : [<ConversationCommentCard key={group.comment.id} comment={group.comment} {...cardProps} />]
 
-  if (!isResolvedPRCommentGroup(group)) {
+  const root = getPRCommentGroupRoot(group)
+  if (root.hiddenReason || !isResolvedPRCommentGroup(group)) {
     return (
-      <div key={getPRCommentGroupId(group)} className="flex min-w-0 flex-col gap-3">
-        {cards}
-      </div>
+      <HiddenCommentFold hiddenReason={root.hiddenReason} author={root.author}>
+        <div className="flex min-w-0 flex-col gap-3">{cards}</div>
+      </HiddenCommentFold>
     )
   }
 
-  const root = getPRCommentGroupRoot(group)
   const count = getPRCommentGroupCount(group)
   return (
     <Accordion key={getPRCommentGroupId(group)} type="single" collapsible>

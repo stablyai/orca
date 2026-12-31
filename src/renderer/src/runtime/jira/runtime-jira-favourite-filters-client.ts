@@ -1,3 +1,4 @@
+import { HOSTS_BEFORE, isMethodMissing } from '#shared/older-versions/hosts-before'
 import {
   parseJiraFavouriteFilterList,
   type JiraFavouriteFilterList
@@ -29,12 +30,7 @@ export async function jiraListFavouriteFiltersForTarget(
           })
         : await window.api.jira.listFavouriteFilters(args)
   } catch (error) {
-    if (
-      error &&
-      typeof error === 'object' &&
-      'code' in error &&
-      error.code === 'method_not_found'
-    ) {
+    if (isMethodMissing(error, HOSTS_BEFORE.v1_4_228)) {
       return UNSUPPORTED_FAVOURITE_FILTERS
     }
     throw error

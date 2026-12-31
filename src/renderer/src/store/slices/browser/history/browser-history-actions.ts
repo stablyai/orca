@@ -1,11 +1,15 @@
+import {
+  filterBrowserHistory,
+  removalCovers,
+  type BrowserHistoryRemoval,
+  type BrowserHistoryRemovalScope,
+  type BrowserHistoryRow,
+  type BrowserHistoryRows,
+  type RemovedBrowserHistory
+} from '#shared/workspace-session/browser-history-edit'
 import { redactBrowserMetadata } from '../../../../../../shared/browser/browser-metadata-redaction'
 import type { BrowserHistoryEntry } from '../../../../../../shared/browser/workspaces/browser-workspace-types'
-import type {
-  BrowserSlice,
-  BrowserSliceGet,
-  BrowserSliceSet,
-  RemovedBrowserHistory
-} from '../browser-slice-contract'
+import type { BrowserSlice } from '../browser-slice-contract'
 
 import { redactKagiSessionToken } from '../../../../../../shared/browser/navigation/browser-url'
 import {
@@ -21,12 +25,13 @@ import {
   workspaceDocHistoryEntriesEqual
 } from '../../../../../../shared/workspace-session/workspace-doc-history'
 import { browserPageDocLocationsEqual } from '../../../../../../shared/browser/workspaces/browser-page-doc-location'
-import '../../../../../../shared/orca-profiles/constants'
+import { createNonSecureContextUuid } from '#shared/identifiers/non-secure-context-uuid'
 import { ORCA_BROWSER_BLANK_URL } from '../../../../../../shared/browser/browser-blank-page'
+import type { AppStoreGet, AppStoreSet } from '../../../types'
 
 export function createBrowserHistoryActions(
-  set: BrowserSliceSet,
-  get: BrowserSliceGet
+  set: AppStoreSet,
+  get: AppStoreGet
 ): Pick<
   BrowserSlice,
   | 'recordWorkspaceDocVisit'
@@ -34,6 +39,7 @@ export function createBrowserHistoryActions(
   | 'mergeBrowserHistoryEntries'
   | 'removeBrowserHistoryEntry'
   | 'restoreBrowserHistory'
+  | 'applyBrowserHistoryEdit'
   | 'removeWorkspaceDocHistoryEntry'
   | 'clearBrowserHistory'
   | 'setBrowserHistoryPageId'
@@ -48,6 +54,22 @@ export function createBrowserHistoryActions(
       const [oldest] = removedUrls
       removedUrls.delete(oldest)
     }
+  }
+  const takeOut = (removal: BrowserHistoryRemoval): BrowserHistoryRows => {
+    const { browserUrlHistory, workspaceDocHistory } = get()
+    const history = { browserUrlHistory, workspaceDocHistory }
+    const removed = filterBrowserHistory(history, (row) => removalCovers(removal, row))
+    removed.browserUrlHistory.forEach((entry) => markRemoved(entry.normalizedUrl))
+    if (removed.browserUrlHistory.length > 0 || removed.workspaceDocHistory.length > 0) {
+      set(filterBrowserHistory(history, (row) => !removalCovers(removal, row)))
+    }
+    return removed
+  }
+  const remove = (scope: BrowserHistoryRemovalScope): RemovedBrowserHistory => {
+    const removal = { ...scope, id: createNonSecureContextUuid(), at: Date.now() }
+    void window.api.session?.editBrowserHistory?.({ removed: removal })
+    // This window drops every match, also one dated ahead because the clock was set back.
+    return { ...takeOut({ ...removal, at: Infinity }), removalId: removal.id }
   }
   return {
     recordWorkspaceDocVisit: (docLocation, title, options) => {
@@ -117,7 +139,7 @@ export function createBrowserHistoryActions(
           existing &&
           !bump &&
           existing.title === safeMetadata.title &&
-          (faviconUrl === undefined || existing.faviconUrl === safeMetadata.faviconUrl)
+          (!faviconUrl || existing.faviconUrl === safeMetadata.faviconUrl)
         ) {
           return s
         }
@@ -127,7 +149,8 @@ export function createBrowserHistoryActions(
           const updated: BrowserHistoryEntry = {
             ...existing,
             title: safeMetadata.title,
-            ...(faviconUrl !== undefined ? { faviconUrl: safeMetadata.faviconUrl } : {}),
+            // No icon yet is not "no icon": a report before the icon arrives keeps the saved one.
+            ...(faviconUrl ? { faviconUrl: safeMetadata.faviconUrl } : {}),
             ...(bump ? { lastVisitedAt: now, visitCount: existing.visitCount + 1 } : {})
           }
           // Move bumped visits to index 0 so the list stays recency-ordered without re-sorting.
@@ -162,7 +185,7 @@ export function createBrowserHistoryActions(
       if (entries.length === 0) {
         return 0
       }
-      let retainedImportedCount = 0
+      let imported: BrowserHistoryEntry[] = []
       const now = Date.now()
       set((s) => {
         const byKey = new Map<string, BrowserHistoryEntry>()
@@ -225,74 +248,86 @@ export function createBrowserHistoryActions(
           return s
         }
         const normalized = normalizeBrowserHistoryEntries([...byKey.values()])
-        retainedImportedCount = normalized.filter((entry) =>
-          touchedKeys.has(entry.normalizedUrl)
-        ).length
+        imported = normalized.filter((entry) => touchedKeys.has(entry.normalizedUrl))
         return { browserUrlHistory: normalized }
       })
-      return retainedImportedCount
-    },
-
-    removeBrowserHistoryEntry: (normalizedUrl) => {
-      const removed =
-        get().browserUrlHistory.find((entry) => entry.normalizedUrl === normalizedUrl) ?? null
-      if (removed) {
-        markRemoved(removed.normalizedUrl)
-        set((s) => ({
-          browserUrlHistory: s.browserUrlHistory.filter((entry) => entry !== removed)
-        }))
+      if (imported.length) {
+        // Imported visits retain their old dates even when imported after a peer's clear.
+        void window.api.session?.editBrowserHistory?.({
+          imported: imported.map(({ normalizedUrl, lastVisitedAt }) => [
+            normalizedUrl,
+            lastVisitedAt
+          ])
+        })
       }
-      return removed
+      return imported.length
     },
 
-    restoreBrowserHistory: (removed) => {
+    removeBrowserHistoryEntry: (normalizedUrl) => remove({ normalizedUrl }),
+
+    applyBrowserHistoryEdit: (edit) => {
+      if ('removed' in edit) {
+        // Another window may have visited and removed a page this window never listed.
+        if ('normalizedUrl' in edit.removed) {
+          markRemoved(edit.removed.normalizedUrl)
+        }
+        edit.removedUrls?.forEach(markRemoved)
+        const removed = takeOut(edit.removed)
+        // Even an empty capture tells main this window has applied the clear.
+        if ('since' in edit.removed) {
+          void window.api.session?.editBrowserHistory?.({
+            captured: { ...removed, removalId: edit.removed.id }
+          })
+        }
+      } else {
+        get().restoreBrowserHistory(edit.restored, { share: false })
+      }
+    },
+
+    restoreBrowserHistory: (removed, options) => {
+      if (options?.share ?? true) {
+        void window.api.session?.editBrowserHistory?.({ restored: removed })
+      }
       for (const entry of removed.browserUrlHistory) {
         removedUrls.delete(entry.normalizedUrl)
       }
       set((s) => {
-        // A revisit between remove and Undo already re-created the row; keep the live one.
-        const liveUrls = new Set(s.browserUrlHistory.map((live) => live.normalizedUrl))
-        const urls = removed.browserUrlHistory.filter((entry) => !liveUrls.has(entry.normalizedUrl))
-        const docs = removed.workspaceDocHistory.filter(
-          (entry) =>
-            !s.workspaceDocHistory.some((live) =>
+        // A peer can restore a newer visit after our local Undo. Keep revisits across clock rollback.
+        const now = Date.now()
+        const canRestore = (row: BrowserHistoryRow, live?: BrowserHistoryRow): boolean =>
+          !live || (row.lastVisitedAt > live.lastVisitedAt && row.lastVisitedAt <= now)
+        const liveUrls = new Map(s.browserUrlHistory.map((live) => [live.normalizedUrl, live]))
+        const urls = removed.browserUrlHistory.filter((entry) =>
+          canRestore(entry, liveUrls.get(entry.normalizedUrl))
+        )
+        const docs = removed.workspaceDocHistory.filter((entry) =>
+          canRestore(
+            entry,
+            s.workspaceDocHistory.find((live) =>
               browserPageDocLocationsEqual(live.docLocation, entry.docLocation)
             )
+          )
         )
         if (urls.length === 0 && docs.length === 0) {
           return s
         }
         return {
-          browserUrlHistory: normalizeBrowserHistoryEntries([...urls, ...s.browserUrlHistory]),
-          workspaceDocHistory: [...docs, ...s.workspaceDocHistory]
+          browserUrlHistory: urls.length
+            ? normalizeBrowserHistoryEntries([...urls, ...s.browserUrlHistory])
+            : s.browserUrlHistory,
+          workspaceDocHistory: docs.length
+            ? normalizeWorkspaceDocHistoryEntries([...docs, ...s.workspaceDocHistory])
+            : s.workspaceDocHistory
         }
       })
     },
 
     removeWorkspaceDocHistoryEntry: (docLocation) => {
-      set((s) => ({
-        workspaceDocHistory: s.workspaceDocHistory.filter(
-          (entry) => !browserPageDocLocationsEqual(entry.docLocation, docLocation)
-        )
-      }))
+      remove({ docLocation })
     },
 
     // One clear for both sources: the dropdown presents them as one history.
-    clearBrowserHistory: (since = -Infinity) => {
-      const { browserUrlHistory, workspaceDocHistory } = get()
-      const removed: RemovedBrowserHistory = {
-        browserUrlHistory: browserUrlHistory.filter((entry) => entry.lastVisitedAt >= since),
-        workspaceDocHistory: workspaceDocHistory.filter((entry) => entry.lastVisitedAt >= since)
-      }
-      for (const entry of removed.browserUrlHistory) {
-        markRemoved(entry.normalizedUrl)
-      }
-      set({
-        browserUrlHistory: browserUrlHistory.filter((entry) => entry.lastVisitedAt < since),
-        workspaceDocHistory: workspaceDocHistory.filter((entry) => entry.lastVisitedAt < since)
-      })
-      return removed
-    },
+    clearBrowserHistory: (since = 0) => remove({ since }),
 
     setBrowserHistoryPageId: (pageId) => set({ browserHistoryPageId: pageId })
   }

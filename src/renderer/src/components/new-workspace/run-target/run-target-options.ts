@@ -19,6 +19,7 @@ export type RunTargetHostOption = {
   id: string
   hostId: ExecutionHostId
   label: string
+  fieldLabel?: string
   detail: string
   description?: string
   searchText?: string

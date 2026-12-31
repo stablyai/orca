@@ -1,8 +1,9 @@
-import { mkdirSync, readFileSync, realpathSync, rmSync, writeFileSync, type Dirent } from 'node:fs'
+import { mkdirSync, readFileSync, realpathSync, writeFileSync, type Dirent } from 'node:fs'
 import { readdir, rm } from 'node:fs/promises'
 import { join, resolve, sep } from 'node:path'
 import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
 import {
+  removeTree,
   WINDOWS_RM_MAX_RETRIES,
   WINDOWS_RM_RETRY_DELAY_MS
 } from '../../../shared/file-write/windows-transient-lock-removal'
@@ -21,6 +22,7 @@ import {
   PRE_SHARE_DATABASES_DIR,
   SET_ASIDE_ROLLOUTS_DIR
 } from '../../codex/history/shared-store/codex-account-history-cleanup-manifest'
+import { endCodexHomeWrites } from '../../codex/trust/project-trust/codex-project-trust-worker-client'
 import { ManagedCodexHomeTemporarilyUnavailableError } from './host-codex-managed-home-ownership'
 import type { CodexManagedHomePath } from './codex-managed-home-path'
 
@@ -95,18 +97,11 @@ async function removeManagedHomeKeepingSharedHistory(home: string): Promise<bool
   return (await readdir(home, { withFileTypes: true })).some(kept)
 }
 
-function removeManagedHomeTreeSync(targetPath: string): void {
-  // Retry transient Windows locks held by login descendants to avoid orphaning the home.
-  rmSync(targetPath, {
-    recursive: true,
-    force: true,
-    maxRetries: WINDOWS_RM_MAX_RETRIES,
-    retryDelay: WINDOWS_RM_RETRY_DELAY_MS
-  })
-}
-
 export class CodexManagedHomeLifecycle {
-  constructor(private readonly paths: CodexManagedHomePath) {}
+  constructor(
+    private readonly paths: CodexManagedHomePath,
+    private readonly whenHistoryPassEnds: (hostHome: string) => Promise<void> = async () => {}
+  ) {}
 
   async create(
     accountId: string,
@@ -197,11 +192,15 @@ export class CodexManagedHomeLifecycle {
       return
     }
 
+    // A pass still linking folders here would put back what this deletes.
+    await this.whenHistoryPassEnds(managedHomePath)
+    // A launch could put a link to the user's own folder here meanwhile; launches use the saved path.
+    await endCodexHomeWrites(candidatePath)
     try {
       if (await removeManagedHomeKeepingSharedHistory(managedHomePath)) {
         return
       }
-      removeManagedHomeTreeSync(managedHomePath)
+      await removeTree(managedHomePath)
     } catch (error) {
       // Cleanup failures must not mask the original error.
       console.warn('[codex-accounts] Failed to remove managed home:', error)
@@ -214,7 +213,7 @@ export class CodexManagedHomeLifecycle {
       // Canonicalize both sides for macOS userData paths that resolve through /private/var.
       const root = realpathSync(this.paths.getRoot())
       if (parentDir.startsWith(root + sep) && parentDir !== root) {
-        removeManagedHomeTreeSync(parentDir)
+        await removeTree(parentDir)
       }
     } catch {
       // Best-effort cleanup

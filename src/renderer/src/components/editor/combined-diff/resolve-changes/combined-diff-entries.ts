@@ -111,7 +111,7 @@ function getGitStatusEntriesByPath(
   return entriesByPath
 }
 
-function getUncommittedAreaPathKey(entry: Pick<GitStatusEntry, 'area' | 'path'>): string {
+export function getUncommittedAreaPathKey(entry: Pick<GitStatusEntry, 'area' | 'path'>): string {
   return `${entry.area}\0${entry.path}`
 }
 

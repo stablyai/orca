@@ -12,7 +12,7 @@ export type CommentBodySubmitState =
 
 type CommentBodyPresence = 'empty' | 'present' | 'too-large-leading-whitespace'
 
-function getCommentBodyPresence(
+export function getCommentBodyPresence(
   body: string,
   maxScanBytes = COMMENT_BODY_NONBLANK_SCAN_MAX_BYTES
 ): CommentBodyPresence {

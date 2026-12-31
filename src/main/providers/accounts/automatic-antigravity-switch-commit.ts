@@ -1,32 +1,29 @@
 import {
   cutCooldownResetAt,
-  nextAutomaticAccountSwitchState,
   readAutomaticAccountSwitchHandledCuts,
   readHandledSwitchRoot
 } from '../../../shared/settings/host-owned-settings'
 import {
-  agyCooldownKey,
   isAgyCredentialSignedIn,
   type AgyQuotaGroup
-} from '../../antigravity/agy-quota-group'
-import { reserveAntigravityAutomaticLoginWrite } from '../../antigravity/antigravity-chat-sign-in'
-import { agySignsInWithPersonalGoogle } from '../../antigravity/antigravity-host-acp'
-import type { AntigravityAccountService } from '../../antigravity/native-account-service'
-import type { AntigravityNativeCredential } from '../../antigravity/native-credential-codec'
+} from '../../antigravity/accounts/agy-quota-group'
+import { reserveAntigravityAutomaticLoginWrite } from '../../antigravity/chat/antigravity-chat-sign-in'
+import { agySignsInWithPersonalGoogle } from '../../antigravity/acp/antigravity-host-acp'
+import type { AntigravityAccountService } from '../../antigravity/accounts/native-account-service'
+import type { AntigravityNativeCredential } from '../../antigravity/credentials/native-credential-codec'
 import {
   AntigravitySelectionSuperseded,
   isDefinitePrePublishFailure
-} from '../../antigravity/native-account-selection-commit'
-import type { StoredAntigravityAccount } from '../../antigravity/native-account-store'
+} from '../../antigravity/credentials/native-account-selection-commit'
+import type { StoredAntigravityAccount } from '../../antigravity/accounts/native-account-store'
 import { applyAntigravityAccountSelection } from '../../runtime/rpc/methods/accounts/antigravity-account-select'
 import type { AccountSwitchSettings, AccountSwitchStatePatch } from './automatic-account-switch'
 import * as quotaCuts from './automatic-antigravity-quota-cuts'
-import {
-  isProvenChargeCut,
-  type AutomaticAccountSwitchCut,
-  type AutomaticAccountSwitchResult,
-  type AutomaticAccountSwitchSkip,
-  type HostAutomaticAccountSwitchRequest
+import type {
+  AutomaticAccountSwitchCut,
+  AutomaticAccountSwitchResult,
+  AutomaticAccountSwitchSkip,
+  HostAutomaticAccountSwitchRequest
 } from './automatic-switch-adapter'
 import {
   boundedSwitchAwait,
@@ -34,6 +31,7 @@ import {
   SWITCH_LOCAL_OP_TIMEOUT_MS
 } from './automatic-switch-onward'
 import { recordHandledSwitchCuts } from './automatic-switch-reason'
+import { agyQuotaCut, nextManagedSwitchState } from './automatic-switch-source-recording'
 
 type Runtime = Parameters<typeof applyAntigravityAccountSelection>[0]
 
@@ -50,12 +48,9 @@ export function collectAgyGroupResets(
     reasons: readonly AutomaticAccountSwitchSkip[]
     accountCount: number
     triggerHop: number | undefined
-    chargeTrigger: boolean
     candidateAccountId: string
   }
 ) {
-  let cooldownResetAt = deps.chargeTrigger ? resetAt : 0
-  const groupResets: Record<string, number> = {}
   const handledHops = new Map([[cutId, deps.triggerHop]])
   const departed = new Set([cutId])
   const skipped = new Set(deps.reasons.map((r) => r.cut))
@@ -72,13 +67,7 @@ export function collectAgyGroupResets(
       !skipped.has(other) &&
       !root.visited.has(deps.candidateAccountId) &&
       root.visited.size < deps.accountCount - 1
-    const quotaInput = other.onward
-      ? other.onward.cause === 'quota'
-        ? { resetsAt: other.onward.resetsAt, turnEndedAt: other.onward.signedOutAt }
-        : null
-      : other.cut.switchOnly
-        ? null
-        : other.cut
+    const quotaInput = agyQuotaCut(other)
     const otherReset = quotaInput ? cutCooldownResetAt(quotaInput, now) : 0
     if (quotaInput && otherReset <= now && !other.onward) {
       continue
@@ -89,20 +78,14 @@ export function collectAgyGroupResets(
     if (otherGroup === group) {
       if (otherReset > now) {
         resetAt = Math.max(resetAt, otherReset)
-        if (isProvenChargeCut(other)) {
-          cooldownResetAt = Math.max(cooldownResetAt, otherReset)
-        }
       }
       if (canJoin) {
         handledHops.set(otherId, other.onward ? root.visited.size + 1 : undefined)
       }
-    } else if (otherReset > now && isProvenChargeCut(other)) {
-      const key = agyCooldownKey(source, otherGroup)
-      groupResets[key] = Math.max(groupResets[key] ?? 0, otherReset)
     }
   }
   const walkIds = [...departed]
-  return { resetAt, cooldownResetAt, handledHops, walkIds, groupResets }
+  return { resetAt, handledHops, walkIds }
 }
 
 // Keep a live service's overflow stops from rotating the durable FIFO on every sweep.
@@ -141,10 +124,8 @@ export function commitAgySwitchSelection(args: {
   candidate: { accountId: string; label: string }
   chosen: { account: StoredAntigravityAccount; parsed: AntigravityNativeCredential } | undefined
   resetAt: number
-  cooldownResetAt: number
   walkIds: readonly string[]
   handledHops: ReadonlyMap<string, number | undefined>
-  groupResets: Record<string, number> | undefined
   eligibleCuts: readonly { trigger: AutomaticAccountSwitchCut }[]
   reasons: readonly AutomaticAccountSwitchSkip[]
   onwardMeta: { label?: string; hop?: number } | undefined
@@ -155,6 +136,7 @@ export function commitAgySwitchSelection(args: {
   current: () => boolean
   swallows: (error: unknown, prePublish: boolean) => boolean
   service: AntigravityAccountService
+  stop?: HostAutomaticAccountSwitchRequest['stop']
   commitAtCut: HostAutomaticAccountSwitchRequest['commitAtCut']
   onSettingsUpdated: (next: AccountSwitchSettings) => void
   deps: {
@@ -165,8 +147,8 @@ export function commitAgySwitchSelection(args: {
     now: () => number
   }
 }): Promise<AutomaticAccountSwitchResult | undefined> {
-  const { trigger, cutId, source, group, candidate, chosen, resetAt, deps } = args
-  const { entryDeadlineAt, current, service, commitAtCut, waiting, groupResets } = args
+  const { trigger, cutId, source, candidate, chosen, resetAt, deps } = args
+  const { entryDeadlineAt, current, service, commitAtCut, waiting } = args
   const { cut, home, onward } = trigger
   const hostTarget = { runtime: 'host' as const, wslDistro: null }
   return commitAtCut(trigger, async () => {
@@ -175,7 +157,7 @@ export function commitAgySwitchSelection(args: {
       (!onward && !cut.switchOnly && resetAt <= deps.now()) ||
       deps.now() >= entryDeadlineAt
     ) {
-      return undefined
+      return args.stop?.(deps.now() >= entryDeadlineAt ? 'timeout' : 'person_or_newer_work')
     }
     let recorded: AccountSwitchStatePatch | undefined
     let beforeState: AccountSwitchSettings | undefined
@@ -216,17 +198,14 @@ export function commitAgySwitchSelection(args: {
               home,
               beforeState,
               at,
-              args.scanned,
-              groupResets
+              args.scanned
             )
-            recorded = nextAutomaticAccountSwitchState(
+            recorded = nextManagedSwitchState(
               beforeState,
               'antigravity',
-              args.cooldownResetAt > at ? agyCooldownKey(source, group) : undefined,
-              args.cooldownResetAt,
+              queued.cooldowns,
               quotaCuts.agyWalkBatch([...queued.walkUpdates, ...args.walkIds], source),
-              at,
-              queued.resets
+              at
             )
             deps.saveState(recorded)
             args.onSettingsUpdated(deps.settings())
@@ -266,7 +245,7 @@ export function commitAgySwitchSelection(args: {
             args.eligibleCuts,
             args.onwardMeta
           )
-        : undefined
+        : args.stop?.('switch_failed')
     } catch (error) {
       if (error === SWITCH_BOUNDED_TIMEOUT) {
         quotaCuts.settleAgyTimedOutSelect(
@@ -276,14 +255,14 @@ export function commitAgySwitchSelection(args: {
           isDefinitePrePublishFailure,
           deps
         )
-        return undefined
+        return args.stop?.('timeout')
       }
       settled = true
       definiteUnpublished = isDefinitePrePublishFailure(error)
       if (!args.swallows(error, definiteUnpublished && !releaseWrite)) {
         throw error
       }
-      return undefined
+      return args.stop?.(deps.now() >= entryDeadlineAt ? 'timeout' : 'person_or_newer_work')
     } finally {
       if (settled) {
         releaseWrite?.()

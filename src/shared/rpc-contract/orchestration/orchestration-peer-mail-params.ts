@@ -51,7 +51,9 @@ export const PeerMailDeliverParams = lazyZodSchema(() =>
     sender: PeerMailSender.optional(),
     /** Whom the sending turn acts for, read by the receiver one by one so it drops a kind it doesn't
      *  know; an older Orca omits it. */
-    askers: z.array(z.unknown()).max(100).optional()
+    askers: z.array(z.unknown()).max(100).optional(),
+    /** Whom the sending turn is for, of `askers`, read the same way; an older Orca omits it. */
+    isFor: z.array(z.unknown()).max(100).optional()
   })
 )
 
@@ -85,6 +87,7 @@ export const PeerMailPullParams = lazyZodSchema(() =>
     waitMs: OptionalFiniteNumber,
     /** Conversations it could not read and is waiting to retry: their items neither return nor end the wait. */
     holdBack: z.array(z.string()).max(50).optional(),
+    checkWorkerReports: z.boolean().optional(),
     clientAsks: PeerMailClientAsksPull.optional()
   })
 )
@@ -100,6 +103,32 @@ export const PeerMailItem = lazyZodSchema(() =>
   })
 )
 
+export const PEER_WORKER_REPORT_PAGE_SIZE = 32
+
+/** A relay cursor proves delivery only. The home checks these reports against its own mailbox. */
+export const PeerWorkerReports = lazyZodSchema(() =>
+  z
+    .array(
+      z.object({
+        conversationId: LINE,
+        messageId: LINE,
+        dispatchId: LINE,
+        homeRunId: LINE,
+        peerRunId: LINE,
+        sequence: z.number().int().positive()
+      })
+    )
+    .max(PEER_WORKER_REPORT_PAGE_SIZE)
+)
+export type PeerWorkerReport = z.infer<typeof PeerWorkerReports>[number]
+
+export const PulledPeerMail = lazyZodSchema(() =>
+  z.object({
+    items: z.array(PeerMailItem),
+    workerReports: PeerWorkerReports.optional().catch(undefined)
+  })
+)
+
 /** Replies and notices a paired computer owes asks from this Orca's agents, in the pull's item shape. */
 export const PeerMailReturnParams = lazyZodSchema(() =>
   z.object({
@@ -109,6 +138,7 @@ export const PeerMailReturnParams = lazyZodSchema(() =>
 
 export const PeerMailAckParams = lazyZodSchema(() =>
   z.object({
+    readReports: PeerWorkerReports.optional(),
     acknowledgments: z
       .array(
         z.object({
@@ -128,8 +158,6 @@ export const PeerMailRelayPayload = lazyZodSchema(() =>
     fromAddress: z.string().min(1),
     subject: z.string(),
     body: z.string(),
-    /** Optional urgency; an older Orca omits it. */
-    priority: z.enum(['normal', 'high', 'urgent']).optional(),
     threadId: z.string().nullable(),
     /** The message this answers. Every reply an Orca sends names it; an older Orca omits it. */
     replyTo: LINE.optional(),

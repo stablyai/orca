@@ -30,7 +30,7 @@ export function useNativeChatAccountUsage(
   }, [])
   const read = useCallback(
     () =>
-      callStructuredAgentSession<AgentSessionAccountUsage>(target, 'agentSession.accountUsage', {
+      callStructuredAgentSession(target, 'agentSession.accountUsage', {
         sessionId
       }),
     [sessionId, target]

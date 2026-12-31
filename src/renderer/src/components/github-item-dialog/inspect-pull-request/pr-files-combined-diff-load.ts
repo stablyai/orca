@@ -29,6 +29,8 @@ type LoadSectionArgs = {
   sectionsRef: { current: DiffSection[] }
   loadedIndicesRef: { current: Set<number> }
   loadingIndicesRef: { current: Set<number> }
+  /** Sections a Reload or expand click asked for: only their next load may start a stopped distro. */
+  wakeIndicesRef: { current: Set<number> }
   fileByPath: Map<string, GitHubPRFile>
   repoPath: string
   repoId: string
@@ -45,6 +47,7 @@ export function loadPRFilesCombinedDiffSection({
   sectionsRef,
   loadedIndicesRef,
   loadingIndicesRef,
+  wakeIndicesRef,
   fileByPath,
   repoPath,
   repoId,
@@ -67,6 +70,7 @@ export function loadPRFilesCombinedDiffSection({
     return
   }
   loadingIndicesRef.current.add(index)
+  const wakeWslDistro = wakeIndicesRef.current.delete(index)
 
   const load = async (): Promise<{
     result: GitDiffResult
@@ -107,7 +111,8 @@ export function loadPRFilesCombinedDiffSection({
       prRepo,
       file,
       headSha,
-      baseSha
+      baseSha,
+      ...(wakeWslDistro ? { wakeWslDistro: true } : {})
     })
     return { result: getPRFileDiffResult(contents), resultContents: contents }
   }

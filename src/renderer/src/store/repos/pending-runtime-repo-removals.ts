@@ -1,3 +1,4 @@
+import { RUNTIME_IDLE_STOPPED_ERROR_CODE } from '#shared/remote-runtime/orcad-lifecycle/orcad-idle-stop-signal'
 import type { Repo } from '../../../../shared/repository/repo-types'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import { parseExecutionHostId } from '../../../../shared/execution-host/execution-host'
@@ -57,6 +58,7 @@ export function isRuntimeHostUnreachableError(error: unknown): boolean {
   const like = toRemoteRuntimeClientErrorLike(error)
   return (
     hasRuntimeRpcErrorCode(error, 'runtime_manually_disconnected') ||
+    hasRuntimeRpcErrorCode(error, RUNTIME_IDLE_STOPPED_ERROR_CODE) ||
     isRecoverableRemoteRuntimeConnectionError(like) ||
     isSshDialFailure(like)
   )

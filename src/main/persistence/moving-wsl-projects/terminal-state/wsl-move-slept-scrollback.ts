@@ -3,7 +3,7 @@
  * Sleep and carries it as a `terminal-history` blob (checkpoint, cwd and size) for the host's own
  * daemon to cold-restore once. Each document is spooled to a file; only hashes stay in memory.
  */
-import type { WslMappedDrive } from '../../../../shared/wsl-move/wsl-mapped-drive-paths'
+import type { WslMappedDrive } from '#shared/wsl-move/wsl-mapped-drive-paths'
 import { createHash } from 'node:crypto'
 import { closeSync, mkdirSync, openSync, readSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
@@ -11,20 +11,22 @@ import { join } from 'node:path'
 import {
   type OrcadMigrationBlobDescriptor,
   ORCAD_MIGRATION_BLOB_KIND_CONTRACTS
-} from '../../../../shared/orcad-migration/orcad-migration-blob-transfer'
+} from '#shared/orcad-migration/orcad-migration-blob-transfer'
 import {
   ORCAD_MIGRATION_TERMINAL_HISTORY_VERSION,
   type OrcadMigrationTerminalHistoryDocument
-} from '../../../../shared/orcad-migration/orcad-migration-terminal-history'
+} from '#shared/orcad-migration/orcad-migration-terminal-history'
 import {
   isTerminalLeafId,
   makePaneKey,
   parsePaneKey
-} from '../../../../shared/workspace-layout/stable-pane-id'
-import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
-import type { WslMoveRequest } from '../../../../shared/wsl-move/wsl-move-driver-types'
-import { parsePtySessionId } from '../../../../shared/terminal/pty/lifecycle/pty-session-id-format'
-import { collectLeafIds } from '../../../../shared/workspace-layout/terminal-topology/terminal-pane-layout-tree'
+} from '#shared/workspace-layout/stable-pane-id'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
+import type { WslMoveRequest } from '#shared/wsl-move/wsl-move-driver-types'
+import type { WslMoveExportReason } from '#shared/wsl-move/wsl-move-export-reason'
+import { sleep } from '#shared/timers/sleep'
+import { parsePtySessionId } from '#shared/terminal/pty/lifecycle/pty-session-id-format'
+import { collectLeafIds } from '#shared/workspace-layout/terminal-topology/terminal-pane-layout-tree'
 import type { ColdRestoreInfo } from '../../../daemon/history/restoration/terminal-history-cold-restore-info'
 import type { TerminalCheckpointFile } from '../../../daemon/protocol/daemon-checkpoint-file'
 import type { OrcadMigrationBlobSource } from '../../../managed-server/migration/transfers/orcad-migration-blob-coordinator'
@@ -38,16 +40,25 @@ import {
 
 export type WslMoveSleptBuffer = { path: string; sha256: string; byteLength: number }
 
+export type WslMoveSleptHistoryProblem = {
+  exportReason: WslMoveExportReason
+  text: string
+  /** Both absent when no one pane is the cause. */
+  paneKey?: string
+  workspaceId?: string
+}
+
 export type WslMoveSleptScrollback = {
   /** Each pane's `terminal-history` document, keyed by pane key. */
   buffers: ReadonlyMap<string, WslMoveSleptBuffer>
   /** User-facing: panes whose latest history can't be read. The move refuses rather than drop it. */
-  problems: readonly string[]
+  problems: readonly WslMoveSleptHistoryProblem[]
   /** Removes the spooled files; the move calls it whatever its outcome. */
   dispose: () => void
 }
 
 export const WSL_MOVE_SLEPT_SPOOL_DIR = 'wsl-move-slept-scrollback'
+const HISTORY_REREAD_MS = 1_000
 const MAX_HISTORY_BYTES = ORCAD_MIGRATION_BLOB_KIND_CONTRACTS['terminal-history'].maxBytes
 
 export function emptyWslMoveSleptScrollback(): WslMoveSleptScrollback {
@@ -73,28 +84,51 @@ export async function readSleptScrollback(
       console.warn('[wsl-move] Slept terminal history unreadable:', error)
       return {
         ...emptyWslMoveSleptScrollback(),
-        problems: ['saved terminal history Orca could not read']
+        problems: [
+          {
+            exportReason: 'history_read_failed' as const,
+            text: 'saved terminal history Orca could not read'
+          }
+        ]
       }
     })
 }
 
-/** For the preview: what a start would refuse for panes slept already, said before the user starts. */
+/**
+ * Before the pause: which panes' saved history a move could not carry.
+ * A running pane is read too, and a read between two of its writes looks damaged: only
+ * a pane both reads complain about counts as damaged.
+ */
 export async function unreadableSleptHistory(
-  deps: Pick<WslMoveDriverDeps, 'sleptScrollback'>,
+  deps: Pick<WslMoveDriverDeps, 'sleptScrollback'> & {
+    quiesce: Pick<WslMoveDriverDeps['quiesce'], 'wait'>
+  },
   request: Pick<WslMoveRequest, 'distro' | 'sleptPanes'>,
   migrationId: string,
   workspaceIds: readonly string[]
-): Promise<string[]> {
-  const slept = await readSleptScrollback(
-    deps,
-    [],
-    request.distro,
-    migrationId,
-    workspaceIds,
-    request.sleptPanes
+): Promise<readonly WslMoveSleptHistoryProblem[]> {
+  const read = async (): Promise<readonly WslMoveSleptHistoryProblem[]> => {
+    const slept = await readSleptScrollback(
+      deps,
+      [],
+      request.distro,
+      migrationId,
+      workspaceIds,
+      request.sleptPanes
+    )
+    slept.dispose()
+    return slept.problems
+  }
+  const problems = await read()
+  if (!problems.some(({ exportReason }) => exportReason === 'history_unreadable')) {
+    return problems
+  }
+  await (deps.quiesce.wait ?? sleep)(HISTORY_REREAD_MS)
+  const before = new Set(problems.map(({ paneKey }) => paneKey))
+  return (await read()).filter(
+    ({ paneKey, exportReason }) =>
+      exportReason !== 'history_unreadable' || !paneKey || before.has(paneKey)
   )
-  slept.dispose()
-  return [...slept.problems]
 }
 
 /** For the export: the panes whose history travels as a blob, so no snapshot also paints it. */
@@ -180,7 +214,7 @@ export async function readWslMoveSleptScrollbackFromHistory(
   mappedDrives: readonly WslMappedDrive[] = []
 ): Promise<WslMoveSleptScrollback> {
   const buffers = new Map<string, WslMoveSleptBuffer>()
-  const problems: string[] = []
+  const problems: WslMoveSleptHistoryProblem[] = []
   const noCheckpoint: string[] = []
   const dispose = (): void => rmSync(spoolRoot, { recursive: true, force: true })
   const tabName = (tabId: string): string => {
@@ -203,9 +237,12 @@ export async function readWslMoveSleptScrollbackFromHistory(
       }
       // A checkpoint behind an unreadable log is older than the pane: moving it would lose the rest.
       if (detection.status === 'unreadable' || detection.hasUnreadableRecovery) {
-        problems.push(
-          `saved terminal history Orca could not fully read for the tab ${tabName(leaf.tabId)}`
-        )
+        problems.push({
+          exportReason: 'history_unreadable',
+          text: `saved terminal history Orca could not fully read for the tab ${tabName(leaf.tabId)}: close this tab, or open it if it is asleep, then check again`,
+          paneKey: pane.paneKey,
+          workspaceId: pane.workspaceId
+        })
         continue
       }
       const shellCwd = pane.shellCwd && /^\/(?!\/)/.test(pane.shellCwd) ? pane.shellCwd : null
@@ -221,9 +258,12 @@ export async function readWslMoveSleptScrollbackFromHistory(
       }
       const bytes = Buffer.from(JSON.stringify(document), 'utf8')
       if (bytes.length > MAX_HISTORY_BYTES) {
-        problems.push(
-          `more saved terminal history than one move carries for the tab ${tabName(leaf.tabId)}`
-        )
+        problems.push({
+          exportReason: 'history_too_large',
+          text: `more saved terminal history than one move carries for the tab ${tabName(leaf.tabId)}: open and clear this tab, or close it, then check again`,
+          paneKey: pane.paneKey,
+          workspaceId: pane.workspaceId
+        })
         continue
       }
       const path = join(spoolRoot, `${index}.json`)
@@ -300,7 +340,7 @@ export function listWslMoveSleptSessionPanes(
       const bindings = session.terminalLayoutsByTabId[tab.id]?.ptyIdsByLeafId ?? {}
       for (const [leafId, sessionId] of Object.entries(bindings)) {
         if (isTerminalLeafId(leafId) && sessionId) {
-          panes.push({ paneKey: makePaneKey(tab.id, leafId), sessionId })
+          panes.push({ paneKey: makePaneKey(tab.id, leafId), sessionId, workspaceId })
         }
       }
     }
@@ -314,7 +354,7 @@ export function listWslMoveSleptSessionPanes(
       collectLeafIds(session.terminalLayoutsByTabId[key.tabId]?.root).includes(key.leafId) &&
       parsePtySessionId(pane.sessionId).worktreeId === workspaceId
     ) {
-      panes.push({ paneKey: pane.paneKey, sessionId: pane.sessionId })
+      panes.push({ paneKey: pane.paneKey, sessionId: pane.sessionId, workspaceId })
     }
   }
   return withSleptSessionPanes([], panes)

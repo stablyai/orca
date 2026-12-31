@@ -1,8 +1,7 @@
+import { startBackendSsh } from './backend-ssh-ipc-registration'
+import { BACKEND_DOCUMENT_OPEN } from '#shared/backend/backend-service-constants'
 import { BackendTerminalPreview } from './backend-terminal-preview'
-import {
-  installBackendWindowsGitEnvironment,
-  registerBackendCatalogIpcHandlers
-} from './backend-catalog-ipc-registration'
+import { installBackendWindowsGitEnvironment } from './backend-catalog-ipc-registration'
 import type { BackendDocumentOperation } from './backend-document-peers'
 import type { BackendPortRpc } from '../../shared/backend/backend-port-rpc'
 import {
@@ -11,12 +10,10 @@ import {
   type BackendBootstrap
 } from '../../shared/backend/backend-service-contract'
 import {
-  BACKEND_CORE_IPC_HOST_SEND_CHANNELS,
   BACKEND_RUNTIME_CALL_METHOD,
   BACKEND_RUNTIME_CLEANUP_CONNECTION_METHOD,
   BACKEND_RUNTIME_CORE_IPC_HOST_METHOD,
   BACKEND_RUNTIME_CORE_IPC_INVOKE_METHOD,
-  BACKEND_RUNTIME_CORE_IPC_NOTIFY_METHOD,
   BACKEND_RUNTIME_JIRA_IMAGE_METHOD,
   BACKEND_RUNTIME_STREAM_EVENT_METHOD,
   BACKEND_RUNTIME_SUBSCRIBE_METHOD,
@@ -25,17 +22,22 @@ import {
   BackendRuntimeCallParamsSchema,
   BackendRuntimeCleanupConnectionParamsSchema,
   BackendRuntimeCoreIpcInvokeParamsSchema,
-  BackendRuntimeCoreIpcNotifyParamsSchema,
   BackendRuntimeSubscribeParamsSchema,
   BackendRuntimeTerminalInvokeParamsSchema,
   BackendRuntimeTerminalNotifyParamsSchema,
   type BackendRuntimeCoreIpcHostParams,
   type BackendCoreIpcHostSendChannel
 } from '../../shared/backend/backend-runtime-contract'
+import {
+  BACKEND_RUNTIME_CONTROL_INVOKE_METHOD,
+  BACKEND_RUNTIME_CONTROL_NOTIFY_METHOD,
+  BackendRuntimeControlInvokeParamsSchema,
+  BackendRuntimeControlNotifyParamsSchema
+} from '../../shared/backend/backend-control-lane'
 import { ORCHESTRATION_CONTRACT_VERSION } from '../../shared/orchestration/orchestration-runtime-capabilities'
 import type { RuntimeRpcResponse } from '../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 import { setNetworkProxySettingsSource } from '../browser/network/execution-routes/browser-network-proxy-settings-source'
-import { desktopRuntimeDispatchOptions } from '../ipc/runtime-client/desktop-renderer-runtime-capabilities'
+import { desktopRuntimeDispatchOptions } from '../runtime/client/desktop-renderer-runtime-capabilities'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { RpcDispatcher } from '../runtime/rpc/dispatcher'
 import { DEFAULT_RPC_DISPATCH_CONFIG } from '../runtime/rpc/methods/eager-rpc-method-registry'
@@ -46,19 +48,21 @@ import { BackendCoreProfileShutdown } from './core-profile-shutdown'
 import type { BackendExposedCoreServices } from './core-runtime'
 import { activateBackendRuntime } from './core-runtime-activation'
 import { createBackendCoreIpcHost } from './backend-core-ipc-host'
-import {
-  installBackendAgentStatusPublisher,
-  registerBackendCoreIpcHandlers
-} from './backend-core-ipc-registration'
-import { registerBackendIntegrationIpcHandlers } from './backend-integration-ipc-registration'
+import { BackendDocumentSenderLifecycle } from './backend-document-sender-lifecycle'
+import { installBackendAgentStatusPublisher } from './backend-core-ipc-registration'
+import { registerBackendIpcRows } from './backend-ipc-rows'
+import { sendBackendHostPush } from './backend-window-broadcast'
 import { installBackendJiraBridge, readBackendJiraImage } from './backend-jira-bridge'
+import { BACKEND_RUNTIME_MEDIA_PREVIEW_METHOD } from '../media/backend-media-preview-reader'
 import { createBackendTerminalIpcHost } from './backend-terminal-ipc-host'
-import { installBackendWindowHost } from './backend-window-host'
+import { prepareDesktopBackendBrowserHost } from './backend-browser-startup'
 import { prepareDesktopBackendSecrets } from './desktop-backend-secret-store'
 import type { BackendServiceCleanup } from './service-composition'
 import { configureBackendWslHostsGate, createBackendWslStartup } from './backend-wsl-startup'
 import { setDesktopCoreWslStartup } from '../orcad/profile-state/orcad-profile-state-startup'
+import { startSkillTransactionRecovery } from '../skills/transaction-state/lazy-skill-transaction-startup-recovery'
 import { prepareBackendFirstRunEducation } from '../startup/profile-startup/onboarding-settlement'
+import { installBackendTelemetry, type BackendTelemetryHost } from './backend-telemetry-host'
 
 export type DesktopBackendRuntimeHost = {
   terminal: ReturnType<typeof createBackendTerminalIpcHost>['direct']
@@ -67,6 +71,7 @@ export type DesktopBackendRuntimeHost = {
 }
 
 export async function startDesktopBackendRuntimeHost(args: {
+  incarnation: string
   config: BackendBootstrap
   control: BackendPortRpc
   abortSignal: AbortSignal
@@ -78,6 +83,8 @@ export async function startDesktopBackendRuntimeHost(args: {
   let activatedRuntime: OrcaRuntimeService | undefined
   let activatedStore: Store | undefined
   let activatedServices: BackendExposedCoreServices | undefined
+  let backendTelemetry: BackendTelemetryHost | undefined
+  let profileSaveDelayed = false
   let closeObservability: () => Promise<void> = () => Promise.resolve()
   const profileShutdown = new BackendCoreProfileShutdown()
   // Before any gate read: backend-entry ignores inherited env, so take main's resolved gate.
@@ -97,14 +104,25 @@ export async function startDesktopBackendRuntimeHost(args: {
     channel: BackendCoreIpcHostSendChannel,
     args: unknown[]
   ) => notifyHost({ op: 'send', senderId, channel, args })
-  const isHostSendChannel = (channel: string): channel is BackendCoreIpcHostSendChannel =>
-    BACKEND_CORE_IPC_HOST_SEND_CHANNELS.some((allowed) => allowed === channel)
-  const coreIpcHost = createBackendCoreIpcHost({
-    sendToRenderer: (senderId, channel, sendArgs) => {
-      if (isHostSendChannel(channel)) {
-        hostSend(senderId, channel, sendArgs)
-      }
+  const documentLifecycle = new BackendDocumentSenderLifecycle((senderId, port) => {
+    if (port) {
+      terminalDirect.onRetire(port, 'replaced')
     }
+    terminalIpcHost.cleanupSender(senderId)
+    coreIpcHost.cleanupSender(senderId)
+    onCoreIpcSenderCleanup(senderId)
+  })
+  const sendToDocument = (
+    senderId: number | null,
+    channel: BackendCoreIpcHostSendChannel,
+    args: unknown[]
+  ) => {
+    const documentId = senderId === null ? undefined : documentLifecycle.current(senderId)
+    return notifyHost({ op: 'send', senderId, channel, args, documentId })
+  }
+  const coreIpcHost = createBackendCoreIpcHost({
+    sendToRenderer: (senderId, channel, sendArgs) =>
+      sendBackendHostPush(sendToDocument, senderId, channel, sendArgs)
   })
   registerCleanup(() => coreIpcHost.dispose())
   const terminalIpcHost = createBackendTerminalIpcHost()
@@ -114,10 +132,25 @@ export async function startDesktopBackendRuntimeHost(args: {
     closeObservability = () => Promise.resolve()
     await closing
   })
+  const afterSave: Promise<void>[] = []
+  const awaitAfterProfileSave = (pending: Promise<void>): void => {
+    pending.catch(() => {})
+    afterSave.push(pending)
+  }
+  registerCleanup(async () => {
+    const results = await Promise.allSettled(afterSave)
+    for (const result of results) {
+      if (result.status === 'rejected') {
+        throw result.reason
+      }
+    }
+  })
+  const backendBrowser = prepareDesktopBackendBrowserHost(registerCleanup)
   await activateBackendRuntime(
     {
       userDataPath: config.paths.userData,
       supervised: true,
+      desktopProfile: true,
       desktopTerminal: terminalIpcHost.desktopTerminal,
       options: { bind: '127.0.0.1', port: 0, noPairing: true },
       agentHookEnv: config.isPackaged ? 'production' : 'development',
@@ -126,6 +159,16 @@ export async function startDesktopBackendRuntimeHost(args: {
         : {}),
       installDesktopAgentStatusPublisher: (runtime, agentHookServer, registerCleanup) =>
         installBackendAgentStatusPublisher({ runtime, agentHookServer, hostSend, registerCleanup }),
+      startDesktopSsh: (runtime, store) =>
+        startBackendSsh({
+          abortSignal,
+          runtime,
+          store,
+          coreIpcHost,
+          hostSend,
+          callHost,
+          awaitAfterProfileSave
+        }),
       prepareCliLauncher: async () => {},
       prepareSecrets: async () => {
         await prepareDesktopBackendSecrets(
@@ -133,12 +176,39 @@ export async function startDesktopBackendRuntimeHost(args: {
           abortSignal
         )
       },
-      prepareFirstRunEducation: async (store) => {
+      prepareFirstRunEducation: async (store, startup) => {
+        backendBrowser.bindStore(store, startup)
         // First desktop callback after store load, before worktree recovery can launch Git.
         if (process.platform === 'win32') {
           registerCleanup(await installBackendWindowsGitEnvironment(store, config.isPackaged))
         }
         await prepareBackendFirstRunEducation(store, config)
+        // Push saved proxy settings before telemetry or hooks can emit; main waits for this per backend run.
+        const pushProxySettings = (settings: ReturnType<Store['getSettings']>): void => {
+          void notifyHost({
+            op: 'proxySettings',
+            httpProxyUrl: settings.httpProxyUrl,
+            httpProxyBypassRules: settings.httpProxyBypassRules
+          })
+        }
+        pushProxySettings(store.getSettings())
+        const unsubscribeProxySettings = store.onSettingsChanged?.((updates, next) => {
+          if ('httpProxyUrl' in updates || 'httpProxyBypassRules' in updates) {
+            pushProxySettings(next)
+          }
+        })
+        registerCleanup(() => unsubscribeProxySettings?.())
+        backendTelemetry = installBackendTelemetry({
+          config,
+          store,
+          control,
+          registerCleanup
+        })
+      },
+      startSkillTransactionRecovery: () => startSkillTransactionRecovery(config.paths.userData),
+      onPersistenceSaveDelayChanged: (delayed) => {
+        profileSaveDelayed = delayed
+        void notifyHost({ op: 'profileSaveDelay', delayed })
       },
       runQuitHandlers,
       onProgress: progress,
@@ -159,68 +229,92 @@ export async function startDesktopBackendRuntimeHost(args: {
   }
   const runtime = activatedRuntime
   const store = activatedStore
+  // Reseed initial or replacement save-delay state so a restarted backend clears stale delay banners.
+  void notifyHost({ op: 'profileSaveDelay', delayed: profileSaveDelayed })
   setNetworkProxySettingsSource(() => store.getSettings())
   registerCleanup(() => setNetworkProxySettingsSource(null))
   registerCleanup(installBackendJiraBridge(control, abortSignal))
-  // Main's Chromium session runs relayed integration HTTP but starts from default settings in this mode.
-  const { httpProxyUrl, httpProxyBypassRules } = store.getSettings()
-  void notifyHost({ op: 'proxySettings', httpProxyUrl, httpProxyBypassRules })
   terminalIpcHost.attachRuntime(runtime)
   const previews = new BackendTerminalPreview(runtime)
   registerCleanup(() => previews.dispose())
-  const hasLiveDesktopRenderer = (): boolean => coreIpcHost.syntheticSenderCount() > 0
-  let onCoreIpcSenderCleanup: ((senderId: number) => void) | undefined
-  const ipcOptions = {
+  const onCoreIpcSenderCleanup = await registerBackendIpcRows({
+    windowRestore: config.windowRestore,
     userDataPath: config.paths.userData,
-    rewatchMountedPaths: (paths: ReadonlySet<string>) =>
-      void notifyHost({ op: 'rewatchMountedPaths', paths: [...paths] }),
-    registrar: coreIpcHost.registrar,
+    desktopPid: config.desktopPid,
+    coreIpcHost,
     runtime,
     store,
     services: activatedServices,
-    hasLiveDesktopRenderer,
     hostSend,
-    callHost
-  }
-  registerBackendCoreIpcHandlers({
-    ...ipcOptions,
-    hostTrash: (path) => callHost({ op: 'trash', path }).then(() => {}),
-    onSenderCleanupRegistered: (cb) => {
-      onCoreIpcSenderCleanup = cb
-    }
-  })
-  registerCleanup(registerBackendCatalogIpcHandlers(ipcOptions))
-  registerCleanup(installBackendWindowHost(ipcOptions).dispose)
-  registerBackendIntegrationIpcHandlers({
-    ...ipcOptions,
-    hasLiveSender: (senderId) => coreIpcHost.hasLiveSender(senderId)
+    callHost,
+    notifyHost,
+    setWindowSurface: (surface) => terminalIpcHost.setWindowSurface(surface),
+    registerCleanup,
+    telemetry: backendTelemetry,
+    awaitAfterProfileSave
   })
   const dispatcher = new RpcDispatcher({ runtime, ...DEFAULT_RPC_DISPATCH_CONFIG })
+  const terminalDirect = previews.withPty(terminalIpcHost.direct)
+  registerCleanup(() => documentLifecycle.dispose())
 
   return {
-    terminal: previews.withPty(terminalIpcHost.direct),
+    terminal: {
+      ...terminalDirect,
+      onAdmit: (binding, send) => {
+        if (documentLifecycle.admit(binding)) {
+          terminalDirect.onAdmit(binding, send)
+        }
+      },
+      onRetire: (binding, reason) => {
+        terminalDirect.onRetire(binding, reason)
+        documentLifecycle.retire(binding)
+      }
+    },
     async invokeControl(method, params, signal) {
-      if (method === BACKEND_RUNTIME_CLEANUP_CONNECTION_METHOD) {
-        const { connectionId, senderId } = BackendRuntimeCleanupConnectionParamsSchema.parse(params)
-        runtime.cleanupSubscriptionsForConnection(connectionId)
-        if (senderId !== undefined) {
-          terminalIpcHost.cleanupSender(senderId)
-          coreIpcHost.cleanupSender(senderId)
-          onCoreIpcSenderCleanup?.(senderId)
+      if (
+        method === BACKEND_DOCUMENT_OPEN ||
+        method === BACKEND_RUNTIME_CLEANUP_CONNECTION_METHOD
+      ) {
+        const { senderId, connectionId } = BackendRuntimeCleanupConnectionParamsSchema.parse(params)
+        if (method === BACKEND_DOCUMENT_OPEN && senderId) {
+          documentLifecycle.open(senderId, connectionId)
+        } else {
+          runtime.parts.events.subscriptions.cleanupForConnection(connectionId)
+          if (senderId) {
+            documentLifecycle.close(senderId, connectionId)
+          }
         }
         return null
       }
+      params = documentLifecycle.authorize(params)
       if (method === BACKEND_RUNTIME_CORE_IPC_INVOKE_METHOD) {
         const invoke = BackendRuntimeCoreIpcInvokeParamsSchema.parse(params)
+        // Settings sends no owner. Quit Completely must never sweep a replacement backend.
+        if (
+          invoke.channel === 'pty:management:killAll' &&
+          invoke.args.length &&
+          invoke.args[0] !== args.incarnation
+        ) {
+          throw new Error('Backend changed during Quit Completely.')
+        }
         return coreIpcHost.invoke(invoke, signal)
       }
-      if (method === BACKEND_RUNTIME_CORE_IPC_NOTIFY_METHOD) {
-        const notify = BackendRuntimeCoreIpcNotifyParamsSchema.parse(params)
+      if (method === BACKEND_RUNTIME_CONTROL_INVOKE_METHOD) {
+        const invoke = BackendRuntimeControlInvokeParamsSchema.parse(params)
+        return coreIpcHost.invoke(invoke, signal)
+      }
+      if (method === BACKEND_RUNTIME_CONTROL_NOTIFY_METHOD) {
+        const notify = BackendRuntimeControlNotifyParamsSchema.parse(params)
         coreIpcHost.notify(notify)
         return null
       }
       if (method === BACKEND_RUNTIME_JIRA_IMAGE_METHOD) {
         return readBackendJiraImage(params, signal)
+      }
+      if (method === BACKEND_RUNTIME_MEDIA_PREVIEW_METHOD) {
+        const { readBackendMediaPreviewRange } =
+          await import('../media/backend-media-preview-server')
+        return readBackendMediaPreviewRange(params, signal)
       }
       if (method === BACKEND_RUNTIME_TERMINAL_INVOKE_METHOD) {
         const invoke = BackendRuntimeTerminalInvokeParamsSchema.parse(params)

@@ -3,10 +3,12 @@ import { getAppEnvironment, hasAppEnvironment } from '../../shared/app-lifecycle
 import {
   isBunAotExecutable,
   isBunCompiledExecutable,
-  isBunVirtualPath
+  isBunVirtualPath,
+  readBunMain
 } from '../../shared/runtime/bun-compiled-executable'
 
 declare const __ORCA_BUNDLED_AOT_WORKERS__: boolean | undefined
+declare const __ORCA_DESKTOP_AOT_CORE_WORKERS__: Readonly<Record<string, string>> | undefined
 
 /** Repo-relative `.js` paths bundled into desktop `orca-runtime` beside `Bun.main`. */
 export const BUNDLED_BUN_AOT_WORKER_ENTRIES: Readonly<Record<string, string>> = {
@@ -22,15 +24,11 @@ export const BUNDLED_BUN_AOT_WORKER_ENTRIES: Readonly<Record<string, string>> = 
   'workspace-space-scan-worker-entry.js':
     'src/main/workspaces/space-analysis/workspace-space-scan-worker-entry.js',
   'claude-conversation-fork-worker-entry.js':
-    'src/main/claude/transcripts/claude-conversation-fork-worker-entry.js'
-}
-
-function readBunMain(): string | undefined {
-  const bun: unknown = Object.getOwnPropertyDescriptor(globalThis, 'Bun')?.value
-  if (typeof bun === 'object' && bun !== null && 'main' in bun && typeof bun.main === 'string') {
-    return bun.main
-  }
-  return undefined
+    'src/main/claude/transcripts/claude-conversation-fork-worker-entry.js',
+  // Only the dev `--core` build defines these; the shipped runtime does not contain the core.
+  ...(typeof __ORCA_DESKTOP_AOT_CORE_WORKERS__ === 'object'
+    ? __ORCA_DESKTOP_AOT_CORE_WORKERS__
+    : {})
 }
 
 const BUN_VIRTUAL_ROOT_RE =
@@ -112,15 +110,18 @@ export function currentWorkerEntryLayout(moduleDir: string): WorkerEntryLayout {
 
 /**
  * Checkout root for dev-only helper lookups, or null. Never process.cwd(): a cloned repo could plant
- * native/... there. Only an unpackaged `<checkout>/out/main` bundle qualifies, so orcad installs and
- * app-less children of a packaged app (isPackaged is false without an AppEnvironment) get none.
+ * native/... there. Only an unpackaged `<checkout>/out/main` bundle or dev core build qualifies, so orcad
+ * installs and app-less children of a packaged app (isPackaged is false without an AppEnvironment) get none.
  */
 export function resolveDevCheckoutRoot(layout: WorkerEntryLayout): string | null {
   if (layout.isPackaged || /[\\/]app\.asar(\.unpacked)?([\\/]|$)/.test(layout.moduleDir)) {
     return null
   }
   const outDir = dirname(layout.moduleDir)
-  if (basename(layout.moduleDir) === 'main' && basename(outDir) === 'out') {
+  if (
+    ['main', 'desktop-bun-aot-core'].includes(basename(layout.moduleDir)) &&
+    basename(outDir) === 'out'
+  ) {
     return dirname(outDir)
   }
   // Unbundled source runs (Vitest/tsx) execute from `<checkout>/src/main/...`, never packaged installs.

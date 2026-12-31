@@ -19,22 +19,6 @@ export type GitLabIssueState = 'opened' | 'closed'
 // Why: glab has no structured `mergeable`; we project `detailed_merge_status`/`has_conflicts` onto GitHub's three-value shape.
 export type MRMergeableState = 'MERGEABLE' | 'CONFLICTING' | 'UNKNOWN'
 
-// Why: field names mirror PRCheckDetail so the rendering layer can share a row component.
-export type MRCheckDetail = {
-  name: string
-  status: 'queued' | 'in_progress' | 'completed'
-  conclusion:
-    | 'success'
-    | 'failure'
-    | 'cancelled'
-    | 'timed_out'
-    | 'neutral'
-    | 'skipped'
-    | 'pending'
-    | null
-  url: string | null
-}
-
 export type MRInfo = {
   number: number
   title: string
@@ -79,6 +63,10 @@ export type MRComment = {
   threadId?: string
   /** Whether the discussion has been resolved. Only meaningful when threadId is set. */
   isResolved?: boolean
+  /** True when the note was placed on an older MR head, so `line` may not match the current code. */
+  isOutdated?: boolean
+  /** LEFT notes sit on removed lines, so `line` counts old-file lines. Absent for every other note. */
+  side?: 'LEFT' | 'RIGHT'
   line?: number
   startLine?: number
   /** True when GitLab marks the author as a bot. Mirrors GitHub PRComment.isBot. */
@@ -178,6 +166,7 @@ export type GitLabWorkItem = {
   state: 'opened' | 'closed' | 'merged' | 'locked' | 'draft'
   url: string
   labels: string[]
+  createdAt?: string
   updatedAt: string
   author: string | null
   branchName?: string
@@ -318,10 +307,19 @@ export type GitLabIssueUpdate = {
 export type GitLabMRUpdate = {
   title?: string
   body?: string
+  /** The text the body edit started from, so what others wrote since is kept; older hosts drop it. */
+  baseBody?: string
+  /** Earlier saves of this edit that failed, though GitLab may hold one of them. */
+  unconfirmedBodies?: string[]
   addLabels?: string[]
   removeLabels?: string[]
   readyForReview?: true
 }
+
+export type GitLabMRUpdateResult =
+  | { ok: true }
+  /** `bodyNotSent`: GitLab cannot hold this body, so a retry need not allow for it; older hosts omit it. */
+  | { ok: false; error: string; bodyNotSent?: true }
 
 // Why: GitLab-native MR list filter replacing GitHub's search-DSL; 'all' maps to no state filter.
 export type MRListState = 'opened' | 'merged' | 'closed' | 'all'

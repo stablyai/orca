@@ -44,7 +44,7 @@ export async function readConnectorWorkerActivity(
   const bySession = new Map<string, SessionWorkerActivityFacts[]>(
     sessionIds.map((sessionId) => [sessionId, []])
   )
-  const db = runtime.getOrchestrationDb()
+  const db = runtime.parts.orchestration.getOrchestrationDb()
   const { candidates, federated, chatParties } = await orchestrationReader().read(
     db,
     'connectorWorkerCandidates',

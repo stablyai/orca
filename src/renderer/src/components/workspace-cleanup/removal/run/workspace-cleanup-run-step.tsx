@@ -6,7 +6,10 @@ import { Progress } from '@/components/ui/progress'
 import { ScrollArea } from '@/components/ui/scroll-area'
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
-import type { WorkspaceCleanupCandidate } from '../../../../../../shared/workspace-cleanup/workspace-cleanup'
+import {
+  getKnownWorkspaceCleanupActivityAt,
+  type WorkspaceCleanupCandidate
+} from '../../../../../../shared/workspace-cleanup/workspace-cleanup'
 import { getWorkspaceCleanupGroup } from '../../../../../../shared/workspace-cleanup/workspace-cleanup-groups'
 import { WorkspaceCleanupDialogHeader } from '../../dialog/workspace-cleanup-dialog-header'
 import { formatWorkspaceCleanupRelativeTime } from '../../candidate-list/workspace-cleanup-relative-time'
@@ -230,7 +233,11 @@ const RunRow = memo(function RunRow({
       <div className="flex shrink-0 flex-col items-end gap-0.5">
         <RunRowStatus status={status} />
         <span className="text-xs tabular-nums text-muted-foreground">
-          {formatWorkspaceCleanupRelativeTime(row.candidate.lastActivityAt, now, t)}
+          {formatWorkspaceCleanupRelativeTime(
+            getKnownWorkspaceCleanupActivityAt(row.candidate),
+            now,
+            t
+          )}
         </span>
       </div>
     </div>

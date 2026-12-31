@@ -1,7 +1,7 @@
 import { useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { Alert } from 'react-native'
 import { BottomDrawer } from '../../components/bottom-drawer/BottomDrawer'
 import { SheetHeader } from '../../components/nav-bar/SheetHeader'
+import { ConfirmContent } from '../../components/sheets/ConfirmModal'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import {
   LOCAL_EXECUTION_HOST_ID,
@@ -33,7 +33,8 @@ type Props = {
   onLaunch: (command: TerminalQuickCommand) => boolean
 }
 
-type SheetView = 'list' | 'editor' | 'agent'
+type EditorDraft = QuickCommandDraft & { initial: QuickCommandDraft }
+type SheetView = 'list' | 'editor' | 'agent' | 'delete'
 
 export function QuickCommandsSheet({
   visible,
@@ -54,7 +55,8 @@ export function QuickCommandsSheet({
   const targetHostId = normalizeExecutionHostId(executionHostId) ?? LOCAL_EXECUTION_HOST_ID
   const [view, setView] = useState<SheetView>('list')
   const [query, setQuery] = useState('')
-  const [draft, setDraft] = useState<QuickCommandDraft | null>(null)
+  const [draft, setDraft] = useState<EditorDraft | null>(null)
+  const [deleting, setDeleting] = useState<TerminalQuickCommand | null>(null)
   const [saving, setSaving] = useState(false)
   const saveOwnerRef = useRef<symbol | null>(null)
   const draftRevisionRef = useRef(0)
@@ -110,11 +112,10 @@ export function QuickCommandsSheet({
     draftRevisionRef.current += 1
     editorGenerationRef.current += 1
     sentCommandIdRef.current = null
-    setDraft(
-      command
-        ? quickCommandToDraft(command)
-        : createEmptyQuickCommandDraft(repoId ? { type: 'repo', repoId } : { type: 'global' })
-    )
+    const initial = command
+      ? quickCommandToDraft(command)
+      : createEmptyQuickCommandDraft(repoId ? { type: 'repo', repoId } : { type: 'global' })
+    setDraft({ ...initial, initial })
     setView('editor')
   }
 
@@ -127,26 +128,8 @@ export function QuickCommandsSheet({
   const handleDelete = (command: TerminalQuickCommand) => {
     // Why: quick commands sync with desktop, so an accidental one-tap delete
     // removes shared data rather than only dismissing a local row.
-    Alert.alert(
-      t('common.delete', 'Delete'),
-      [
-        command.label || t('session.quickCommandsSheet.untitled', 'Untitled'),
-        t(
-          'session.quickCommandsSheet.deleteConfirmMessage',
-          'This quick command will be removed from your saved list.'
-        )
-      ].join('\n'),
-      [
-        { text: t('common.cancel', 'Cancel'), style: 'cancel' },
-        {
-          text: t('common.delete', 'Delete'),
-          style: 'destructive',
-          onPress: () => {
-            void persist({ type: 'delete', id: command.id })
-          }
-        }
-      ]
-    )
+    setDeleting(command)
+    setView('delete')
   }
 
   const handleSave = async () => {
@@ -174,7 +157,8 @@ export function QuickCommandsSheet({
         setView('list')
         setDraft(null)
       } else if (ok && editorGenerationRef.current === savedEditor) {
-        setDraft((current) => (current ? { ...current, id: built.id } : current))
+        const initial = quickCommandToDraft(built)
+        setDraft((current) => (current ? { ...current, id: built.id, initial } : current))
       }
     } finally {
       if (saveOwnerRef.current === saveOwner) {
@@ -199,8 +183,14 @@ export function QuickCommandsSheet({
     setDraft(null)
   }
 
+  const hasUnsavedText =
+    draft &&
+    (['label', 'command', 'prompt'] as const).some(
+      (field) => draft[field].trimEnd() !== draft.initial[field].trimEnd()
+    )
+
   return (
-    <BottomDrawer visible={visible} onClose={onClose}>
+    <BottomDrawer visible={visible} dismissible={!hasUnsavedText} onClose={onClose}>
       {/* Validation scans the whole prompt, so a hidden sheet skips it. */}
       {visible && view === 'editor' && draft ? (
         <SheetHeader
@@ -224,7 +214,7 @@ export function QuickCommandsSheet({
             }
           }}
         />
-      ) : (
+      ) : view === 'delete' ? null : (
         <SheetHeader title={title} />
       )}
 
@@ -242,6 +232,23 @@ export function QuickCommandsSheet({
           onEdit={openEditor}
           onDelete={handleDelete}
           onAdd={() => openEditor()}
+        />
+      ) : null}
+
+      {view === 'delete' && deleting ? (
+        <ConfirmContent
+          title={t('common.delete', 'Delete')}
+          message={[
+            deleting.label || t('session.quickCommandsSheet.untitled', 'Untitled'),
+            t(
+              'session.quickCommandsSheet.deleteConfirmMessage',
+              'This quick command will be removed from your saved list.'
+            )
+          ]}
+          confirmLabel={t('common.delete', 'Delete')}
+          destructive
+          onConfirm={() => void persist({ type: 'delete', id: deleting.id })}
+          onCancel={() => setView('list')}
         />
       ) : null}
 

@@ -23,7 +23,7 @@ import {
 export type BridgeHostRoute = {
   readonly current: () => BridgeInitRoute | null
   readonly openIssue: () => string
-  // Hold the newest same-screen route even if posting fails; the next document’s ready repairs delivery. Track no receipt; the page consumes/clears its own one-shot params (ruling 34).
+  // Hold the newest same-screen route even if posting fails; the next document’s ready repairs delivery. Track no receipt; the page consumes/clears its own one-shot params.
   readonly publish: (next: BridgeInitRoute, deliverable: boolean) => void
   readonly safeAreaInsets: () => BridgeSafeAreaInsets
   // Hold changed insets even when posting fails so the next ready carries them.
@@ -44,10 +44,20 @@ export type BridgeHostRoute = {
   readonly publishColorScheme: (next: BridgeColorScheme, deliverable: boolean) => void
   readonly uiLocale: () => BridgeUiLocale | undefined
   readonly publishUiLocale: (next: BridgeUiLocale, deliverable: boolean) => void
+  /** What `init` says of the view the page is shown in. */
+  readonly shown: () => {
+    safeAreaInsets: BridgeSafeAreaInsets
+    keyboardInset: number
+    pageGeometry: BridgePageGeometry
+    foldDivision: BridgeFoldDivision | null
+    terminalKeyRail: BridgeTerminalKeyRail
+    colorScheme: BridgeColorScheme
+    uiLocale: BridgeUiLocale | undefined
+  }
 }
 
 // Parse against the page’s route schema before init; interpolated host ids with query/hash/whitespace/dot segments could otherwise leave a blank page asking forever.
-// Only publish changes the held route; delivery is not tracked, and different-screen navigation remounts the shell (rulings 33.1/34).
+// Only publish changes the held route; delivery is not tracked, and different-screen navigation remounts the shell.
 export function createBridgeHostRoute(args: {
   opened: BridgeInitRoute
   refused: boolean
@@ -72,6 +82,15 @@ export function createBridgeHostRoute(args: {
   let uiLocale = args.uiLocale
   return {
     current: () => route,
+    shown: () => ({
+      safeAreaInsets: insets,
+      keyboardInset: keyboard,
+      pageGeometry: geometry,
+      foldDivision: fold,
+      terminalKeyRail: rail,
+      colorScheme: scheme,
+      uiLocale
+    }),
     openIssue: () => (parsed.success ? 'unknown' : (parsed.error.issues[0]?.message ?? 'unknown')),
     publish: (next, deliverable) => {
       const update = readBridgeRouteUpdate({ held: route, next, deliverable })

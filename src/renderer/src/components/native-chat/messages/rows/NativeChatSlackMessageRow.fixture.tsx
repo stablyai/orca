@@ -57,7 +57,12 @@ function SlackMessage({ asker = ASKER }: { asker?: ConnectorAsker }): React.JSX.
 
 export const slackMarkup = defineFixture({ width: 640, render: () => <SlackMessage /> })
 // Every fold open, so the earlier messages show.
-const OPEN = { read: () => true, write: () => {}, toolRunMeasurements: new Map() }
+const OPEN = {
+  read: () => true,
+  write: () => {},
+  toolRunMeasurements: new Map(),
+  reasoningScroll: new Map()
+}
 export const slackEarlierMessages = defineFixture({
   width: 640,
   render: () => (
@@ -87,7 +92,7 @@ function AgentReply(): React.JSX.Element {
     }
   })
   return (
-    <NativeChatSlackPeopleContext value={new Map([['U0SAM', 'Sam Lee']])}>
+    <NativeChatSlackPeopleContext value={{ slack: new Map([['U0SAM', 'Sam Lee']]), teams: null }}>
       <div className="native-chat-appearance p-4">
         {message ? (
           <MessageRow message={message} expandSignal={false} onScrollMessageToTop={() => {}} />

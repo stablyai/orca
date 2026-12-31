@@ -18,7 +18,9 @@ import {
 } from './language-grammar-registry'
 import { findLanguageImportMatch, pythonPackageImportsName } from './language-import-match'
 import { importCandidates, type LanguageImportMatch } from './language-import-resolvers'
+import { findPythonReexportAlias, scanSameFileDefinitions } from './navigation-worker-client'
 import { resolvePackageSiblingDefinitions } from './package-sibling-resolver'
+import { withLineContent } from './parsed-source-lines'
 import { stripPythonTripleQuotedStrings } from './polyglot-import-resolvers'
 import { resolvePythonFromImport } from './python-from-import-resolver'
 import type { DefinitionSearchHost, SymbolDefinitionTarget } from './symbol-definition-resolver'
@@ -33,6 +35,8 @@ export type ResolveDirectImportParams = {
   /** Real import statements from the syntax tree; null falls back to scanning `sourceText`. */
   importStatementsText: string | null
   passive?: boolean
+  /** Lets a passive lookup answer with the module of an absolute Python import, which takes one existence batch. */
+  includePythonModules?: boolean
   reexportAtCursor: LocalSymbolImport | null
   cacheScopeKey: string
   signal?: AbortSignal
@@ -123,6 +127,19 @@ export async function resolveDirectImportDefinitions(
             return moduleHits
           }
         } else if (!localImport.isDefault) {
+          // A nested def can appear in a file-wide name search without binding the package export.
+          if (family === 'python' && !params.passive && localImport.specifier.startsWith('.')) {
+            const renamed = await resolvePythonPackageAlias(
+              resolvedImport.relativePath,
+              targetContent,
+              localImport.importedName,
+              params,
+              resolveSpecifierFrom
+            )
+            if (renamed) {
+              return renamed
+            }
+          }
           const sites = await params.findDefs(
             targetGrammar.id,
             fileData.content,
@@ -183,13 +200,13 @@ export async function resolveDirectImportDefinitions(
   // Plain hover never retries a name its explicit import already bound.
   if (langImport && !langImport.isWildcard && !(params.passive && localImport)) {
     const { pythonSubmoduleCandidates } = langImport
-    // Hover only needs declarations in the parent, never a submodule or a re-export walk.
+    // Hover only needs declarations in the parent, or the module itself when asked, never a re-export walk.
     const langHits =
-      pythonSubmoduleCandidates && !params.passive
+      pythonSubmoduleCandidates && (!params.passive || params.includePythonModules)
         ? await resolvePythonFromImport(
             { ...langImport, pythonSubmoduleCandidates },
             params,
-            pythonReexportDepth < MAX_PYTHON_REEXPORT_DEPTH
+            !params.passive && pythonReexportDepth < MAX_PYTHON_REEXPORT_DEPTH
               ? (reexport) => resolveDirectImportDefinitions(reexport, pythonReexportDepth + 1)
               : null
           )
@@ -233,7 +250,11 @@ async function resolveLanguageImportCandidates(
   const { importedName } = langImport
   const fallbackGrammarId: TreeSitterGrammarId | null =
     family === 'php' || family === 'cpp' ? family : null
-  const candidates = importCandidates(langImport, family, params.passive)
+  const candidates = importCandidates(
+    langImport,
+    family,
+    params.passive && !params.includePythonModules
+  )
   if (candidates.length === 0) {
     return []
   }
@@ -316,4 +337,46 @@ async function resolveLanguageImportCandidates(
     return sites.map((site) => ({ ...resolved, ...site }))
   }
   return []
+}
+
+// null leaves the existing submodule lookup in charge. A confirmed alias binds the name itself.
+async function resolvePythonPackageAlias(
+  path: string,
+  content: string,
+  name: string,
+  { host, signal }: ResolveDirectImportParams,
+  resolveFrom: (path: string, specifier: string) => ReturnType<typeof resolveImportTargetPath>
+): Promise<SymbolDefinitionTarget[] | null> {
+  if (!PYTHON_PACKAGE_INIT_PATH.test(path) || !content.includes(name) || !/\bas\b/.test(content)) {
+    return null
+  }
+  const alias = await findPythonReexportAlias(content, name)
+  if (signal?.aborted) {
+    return []
+  }
+  if (!alias) {
+    return null
+  }
+  const target = await resolveFrom(path, alias.specifier)
+  if (!target || signal?.aborted) {
+    return []
+  }
+  const data = await host.readFile(target.filePath).catch(() => null)
+  if (!data || data.isBinary || data.content.length > MAX_PARSE_BYTES || signal?.aborted) {
+    return []
+  }
+  // A class method with the original name cannot be imported from the module.
+  const { sites } = await scanSameFileDefinitions(
+    'python',
+    data.content,
+    alias.importedName,
+    1,
+    1,
+    {
+      moduleScopeOnly: true
+    }
+  )
+  return signal?.aborted
+    ? []
+    : withLineContent(sites, data.content).map((site) => ({ ...target, ...site }))
 }

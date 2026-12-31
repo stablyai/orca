@@ -71,6 +71,7 @@ export function deriveAgentStatusLiveFacts(args: AgentStatusLiveFactsArgs): Agen
     (entry.prompt !== existing.prompt ||
       entry.updatedAt !== existing.updatedAt ||
       entry.stateStartedAt !== existing.stateStartedAt ||
+      entry.attentionTurnAt !== existing.attentionTurnAt ||
       entry.agentType !== existing.agentType ||
       entry.model !== existing.model ||
       entry.modelSwitchCommand !== existing.modelSwitchCommand ||

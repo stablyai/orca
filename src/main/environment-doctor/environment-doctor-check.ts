@@ -4,12 +4,14 @@ import type {
   EnvironmentDoctorCheckStatus
 } from '../../shared/workspace-setup/environment-doctor/environment-doctor-types'
 import { stripCredentialsFromMessage } from '../../shared/git/remotes/git-remote-error'
+import { errorMessage } from '../../shared/errors/error-message'
 
 export type EnvironmentDoctorCommandResult = {
   code: number | null
   stdout: string
   stderr: string
   timedOut: boolean
+  renewalDue?: boolean
 }
 
 export type EnvironmentDoctorRunOptions = {
@@ -17,6 +19,8 @@ export type EnvironmentDoctorRunOptions = {
   timeoutMs: number
   /** Disable Git credential UI so a probe fails fast instead of waiting on a prompt. */
   guardGitPrompts?: boolean
+  /** Aborting ends the whole process tree; on POSIX the command then has no terminal to prompt on. */
+  signal?: AbortSignal
 }
 
 export type EnvironmentDoctorDeps = {
@@ -63,7 +67,7 @@ export async function runSafely(
     return {
       code: null,
       stdout: '',
-      stderr: error instanceof Error ? error.message : String(error),
+      stderr: errorMessage(error),
       timedOut: false
     }
   }

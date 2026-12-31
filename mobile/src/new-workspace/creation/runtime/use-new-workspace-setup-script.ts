@@ -8,10 +8,10 @@ import type { SetupDecision as WorkspaceCreateSetupDecision } from '../../../../
 import type { MobileWorkspaceRepo, SetupHookDetails } from '../forms/new-worktree-modal-types'
 
 type SetupScriptValues = {
+  pending: boolean
   details: SetupHookDetails | null
   setupDecisionChoice: Exclude<WorkspaceCreateSetupDecision, 'inherit'> | null
   runSetup: boolean
-  showAdvanced: boolean
   waitForSetupChoice: boolean | null
 }
 
@@ -19,6 +19,7 @@ export function useNewWorkspaceSetupScript(args: {
   client: RpcClient | null
   selectedRepo: MobileWorkspaceRepo | null
 }): {
+  pending: boolean
   setupCommand: string | null
   setupSource: string | null
   setupRunPolicy: SetupHookDetails['runPolicy']
@@ -26,8 +27,6 @@ export function useNewWorkspaceSetupScript(args: {
   setSetupDecisionChoice: (decision: Exclude<WorkspaceCreateSetupDecision, 'inherit'>) => void
   runSetup: boolean
   setRunSetup: (run: boolean) => void
-  showAdvanced: boolean
-  setShowAdvanced: (show: boolean) => void
   /** Null when the host reports no setup script to wait for (or predates the report). */
   waitForSetup: boolean | null
   /** The user's own flip of the switch, saved before create; null when untouched or hidden. */
@@ -38,10 +37,10 @@ export function useNewWorkspaceSetupScript(args: {
   const repoId = selectedRepo?.id ?? null
   const executionHostId = selectedRepo ? getRepoExecutionHostId(selectedRepo) : null
   const emptyValues: SetupScriptValues = {
+    pending: Boolean(client && repoId),
     details: null,
     setupDecisionChoice: null,
     runSetup: true,
-    showAdvanced: false,
     waitForSetupChoice: null
   }
   const [state, setState] = useState({ client, repoId, executionHostId, ...emptyValues })
@@ -51,10 +50,10 @@ export function useNewWorkspaceSetupScript(args: {
     setState({ client, repoId, executionHostId, ...emptyValues })
   }
   const {
+    pending,
     details: activeDetails,
     setupDecisionChoice,
     runSetup,
-    showAdvanced,
     waitForSetupChoice
   } = matchesOwner ? state : emptyValues
   const updateChoices = useCallback(
@@ -79,13 +78,18 @@ export function useNewWorkspaceSetupScript(args: {
       .request(client, { repo: `id:${repoId}` })
       .then((reply) => {
         const hooks = newWorkspaceSetupHooksRead.interpret(reply)
-        if (stale || !hooks.accepted) {
+        if (stale) {
+          return
+        }
+        if (!hooks.accepted) {
+          updateChoices({ pending: false })
           return
         }
         const result = hooks.value
         const command = readRepoHooksSetupCommand(result)
         const runPolicy = result.setupRunPolicy ?? 'run-by-default'
         updateChoices({
+          pending: false,
           details: {
             repoId,
             command,
@@ -96,13 +100,12 @@ export function useNewWorkspaceSetupScript(args: {
           },
           setupDecisionChoice: null,
           waitForSetupChoice: null,
-          runSetup: runPolicy !== 'skip-by-default',
-          ...(command && runPolicy === 'ask' ? { showAdvanced: true } : {})
+          runSetup: runPolicy !== 'skip-by-default'
         })
       })
       .catch(() => {
         if (!stale) {
-          updateChoices({ details: null, setupDecisionChoice: null })
+          updateChoices({ pending: false })
         }
       })
     return () => {
@@ -111,6 +114,7 @@ export function useNewWorkspaceSetupScript(args: {
   }, [client, repoId, updateChoices])
 
   return {
+    pending,
     setupCommand: activeDetails?.command ?? null,
     setupSource: activeDetails?.source ?? null,
     setupRunPolicy: activeDetails?.runPolicy ?? 'run-by-default',
@@ -118,8 +122,6 @@ export function useNewWorkspaceSetupScript(args: {
     setSetupDecisionChoice: (setupDecisionChoice) => updateChoices({ setupDecisionChoice }),
     runSetup,
     setRunSetup: (runSetup) => updateChoices({ runSetup }),
-    showAdvanced,
-    setShowAdvanced: (showAdvanced) => updateChoices({ showAdvanced }),
     waitForSetup: activeDetails?.agentCanWaitForSetup
       ? (waitForSetupChoice ??
         getRepoSetupAgentStartupPolicy(selectedRepo ?? undefined) === 'wait-for-setup')

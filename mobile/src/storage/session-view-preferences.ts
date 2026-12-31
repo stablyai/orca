@@ -26,7 +26,7 @@ function enqueueDefaultViewWrite(save: () => Promise<void>): Promise<void> {
   return write
 }
 
-export type DefaultSessionViewPreference = {
+type DefaultSessionViewPreference = {
   readonly value: MobileSessionView | null
   readonly loaded: boolean
   readonly hasStoredValue: boolean
@@ -66,12 +66,16 @@ export function saveDefaultSessionView(view: MobileSessionView): Promise<void> {
 
 export const NEW_AGENT_SURFACE_KEY = 'orca:newAgentSurface'
 
-/** An unset launch pick inherits the host's defaults. */
+/** An unset launch pick inherits the host's defaults, unless setup's choice was the terminal. */
 export async function loadNewAgentSurface(): Promise<AgentLaunchSurface | null> {
   await defaultViewWriteBarrier
   try {
     const raw = await AsyncStorage.getItem(NEW_AGENT_SURFACE_KEY)
-    return raw === 'chat' || raw === 'terminal' ? raw : null
+    if (raw === 'chat' || raw === 'terminal') {
+      return raw
+    }
+    const view = await AsyncStorage.getItem(DEFAULT_SESSION_VIEW_KEY)
+    return view === 'terminal' ? view : null
   } catch {
     return null
   }
@@ -159,14 +163,6 @@ function boundedSessionViewOverrides(
     value = JSON.stringify(Object.fromEntries(overrides))
   }
   return value
-}
-
-// Scope overrides by host/worktree so colliding tab ids cannot activate another host’s transcript watcher.
-export async function loadSessionViewOverrides(
-  hostId: string,
-  worktreeId: string
-): Promise<Map<string, MobileSessionView>> {
-  return (await readSessionViewOverridesPreference(hostId, worktreeId)).overrides
 }
 
 // Distinguish empty preferences from unavailable storage.

@@ -57,6 +57,8 @@ export type SortStampsSources = {
     paneKey: string | null,
     hostId?: ExecutionHostId | null
   ) => boolean
+  /** Whether the pane's news waits until its snoozed thread wakes. */
+  isSnoozed: (paneKey: string) => boolean
   /** A record's stamps or unread flag changed; clients re-list it. */
   onStampsWritten: (worktreeId: string) => void
   /** Skips bells from panes outside the owner's host lists (e.g. teammate terminal workers). */
@@ -254,6 +256,7 @@ export class SortStampsProducer {
     const raised =
       isUnreadNews(event) &&
       !this.sources.isViewing(workspace.worktreeId, paneKey, workspace.sshHostId) &&
+      !(paneKey && this.sources.isSnoozed(paneKey)) &&
       writeUnreadFlag(this.sources.store(), workspace, true)
     // After the raise: whether Done outranks Working depends on the flag this event leaves.
     const isUnread = readWorkspaceRecord(this.sources.store(), workspace)?.isUnread === true

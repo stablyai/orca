@@ -181,7 +181,7 @@ async function stageUpdate(
     sha256: update.sha256,
     size: update.size
   })
-  const staged = await stageWebStoreExtension(crx)
+  const staged = await stageWebStoreExtension(crx, 'update')
   if (compareExtensionVersions(staged.version, extension.version) <= 0) {
     await discardStagedWebStoreExtension(staged)
     return null

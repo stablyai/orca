@@ -1,3 +1,7 @@
+import type {
+  PluginCliInstallApproval,
+  PluginCliInstallOutcome
+} from '#shared/plugins/installation/plugin-cli-replies'
 import {
   buildPluginApprovalRequest,
   pluginNeedsCliApproval,
@@ -12,10 +16,12 @@ import {
   pluginSourceLabel
 } from '../../../shared/plugins/catalog/plugin-marketplace'
 import { parsePluginGitInstallInput } from '../../../shared/plugins/installation/plugin-git-install-input'
-import type { PluginInstallSourceInfo } from '../../../shared/plugins/installation/plugin-install-source-info'
 import type { PluginInstallSource } from '../../../shared/plugins/installation/plugin-install-lockfile'
 import type { RpcCallerIdentity } from '../../runtime/rpc/callers/rpc-caller-identity'
-import type { PluginPolicySource } from '../activation/plugin-activation-policy'
+import {
+  livePluginActivationState,
+  type PluginPolicySource
+} from '../activation/plugin-activation-policy'
 import {
   installCatalogReleaseWithApproval,
   readApprovedPredecessor,
@@ -30,11 +36,7 @@ import {
   type PluginCliInstallCandidate,
   type PluginInstallLocation
 } from './plugin-cli-install-candidates'
-import {
-  approvePluginFromCli,
-  type PluginCliApprovalOutcome,
-  type PluginCliApprovalService
-} from './plugin-cli-approval'
+import { approvePluginFromCli, type PluginCliApprovalService } from './plugin-cli-approval'
 import { assertPluginSystemEnabled } from '../development/plugin-dev-folders'
 import { assertTeamAllowsUncatalogedPlugin } from '../installation/plugin-team-install-policy'
 
@@ -56,19 +58,6 @@ export type PluginCliInstallSpec =
   | { kind: 'catalog'; pluginKey: string; catalog?: string }
   | { kind: 'git'; input: string }
   | { kind: 'local-path'; path: string }
-
-/** `kept`: an update that asks for nothing new keeps the running version's approval. */
-export type PluginCliInstallApproval = PluginCliApprovalOutcome | 'kept' | 'not-approved'
-
-export type PluginCliInstallOutcome = {
-  pluginKey: string
-  version: string
-  previousVersion: string | null
-  contentHash: string
-  resolvedCommit: string | null
-  approval: PluginCliInstallApproval
-  source: PluginInstallSourceInfo
-}
 
 export function candidateHost(deps: PluginCliInstallDeps): PluginCliCandidateHost {
   const { options } = deps.service
@@ -172,7 +161,11 @@ export async function settlePluginCliCandidate(
   const { service, applyConsent } = deps
   const { pluginKey } = candidate
   const previous = (await deps.catalogs.installer.readInstallLockfile()).plugins[pluginKey] ?? null
-  const predecessor = readApprovedPredecessor(service.options, service.findValidPlugin(pluginKey))
+  const discovered = service.findValidPlugin(pluginKey)
+  const predecessor = readApprovedPredecessor(service.options, discovered)
+  const approvedDevCopy =
+    discovered?.isDev === true &&
+    livePluginActivationState(service.options, discovered) === 'approved'
   const repositoryMoved = previous ? pluginInstallMove(previous.source, candidate.location) : null
   const growth = predecessor ? await readPreviewAccessGrowth(predecessor, candidate) : null
   const keepsApproval =
@@ -201,7 +194,7 @@ export async function settlePluginCliCandidate(
     request.nextSteps.push(
       previous
         ? `Nothing changed: ${pluginKey} ${previous.version} stays as it is until this is approved.`
-        : 'Nothing was installed.'
+        : 'Nothing was installed; it installs once approved.'
     )
     if (approvalFingerprint !== request.approvalFingerprint) {
       throw new PluginApprovalRequiredError(request, approvalFingerprint !== undefined)
@@ -237,6 +230,7 @@ export async function settlePluginCliCandidate(
     contentHash: outcome.contentHash,
     resolvedCommit: outcome.resolvedCommit,
     approval,
+    ...(approvedDevCopy ? { approvedDevCopy } : {}),
     source: candidate.source
   }
 }

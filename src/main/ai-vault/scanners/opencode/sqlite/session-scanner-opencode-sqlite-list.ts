@@ -12,7 +12,7 @@ import {
 import type { SessionFileCandidate } from '../../../session-scanner-types'
 import type SyncDatabase from '../../../../sqlite/sync-database'
 import { scopedSessionRows } from '../../session-scanner-sqlite-scope-rows'
-import { columnExists, tableExists } from '../../../../opencode-usage/schema-helpers'
+import { columnExists, tableExists } from '../../../../sqlite/sqlite-schema-probes'
 import { canReadOpenCode2Sessions } from '../../opencode2/session-scanner-opencode2-sqlite-list'
 
 // Keeps each IN list well under SQLite's bound-parameter limit.

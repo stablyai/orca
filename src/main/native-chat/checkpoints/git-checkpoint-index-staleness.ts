@@ -3,6 +3,7 @@ import path from 'node:path'
 import {
   buildCheckpointEnv,
   CHECKPOINT_INDEX_CONFIG,
+  NO_UNTRACKED_CACHE,
   runCheckpointGit,
   type CheckpointGitTarget
 } from './git-checkpoint-env'
@@ -11,6 +12,7 @@ import {
   isGitAttributesPath,
   listLfsFilteredPaths
 } from './git-checkpoint-lfs-filters'
+import { listUnopenedFolders } from './git-checkpoint-unread-files'
 
 const LIST_MAX_BUFFER = 16 * 1024 * 1024
 
@@ -115,6 +117,9 @@ export async function isCaptureIndexUnchanged(input: {
   prefix: string
   head: string
   tree: string
+  /** The folders Git could not open for the checkpoint that would be used again. */
+  readUnopenedFolders: () => Promise<string[]>
+  onDiffersFromHead?: () => void
 }): Promise<boolean> {
   try {
     const meta = parseCaptureIndexMeta(
@@ -132,11 +137,16 @@ export async function isCaptureIndexUnchanged(input: {
     if (meta.fingerprint !== fingerprint) {
       return false
     }
+    const gitArgs = [...CHECKPOINT_INDEX_CONFIG, ...disableLfsFilterConfigArgs(lfsFilters)]
+    const env = buildCheckpointEnv({
+      GIT_INDEX_FILE: path.join(input.location.directory, `index.${meta.tree}`),
+      GIT_OPTIONAL_LOCKS: '0'
+    })
     const status = await runCheckpointGit(
       input.target,
       [
-        ...CHECKPOINT_INDEX_CONFIG,
-        ...disableLfsFilterConfigArgs(lfsFilters),
+        ...gitArgs,
+        ...NO_UNTRACKED_CACHE,
         'status',
         '--porcelain=v2',
         '--branch',
@@ -147,14 +157,28 @@ export async function isCaptureIndexUnchanged(input: {
         '--',
         '.'
       ],
-      {
-        env: buildCheckpointEnv({
-          GIT_INDEX_FILE: path.join(input.location.directory, `index.${meta.tree}`),
-          GIT_OPTIONAL_LOCKS: '0'
-        }),
-        maxBuffer: LIST_MAX_BUFFER
-      }
+      { env, maxBuffer: LIST_MAX_BUFFER }
     )
+    const unopened = await listUnopenedFolders({
+      target: input.target,
+      env,
+      gitArgs,
+      stderr: status.stderr
+    })
+    if (unopened.length > 0) {
+      const known = new Set(await input.readUnopenedFolders())
+      if (unopened.some((folder) => !known.has(folder))) {
+        return false
+      }
+    }
+    // A file as last captured, but not as in HEAD. Only the clean-tree check updates a changed submodule.
+    if (
+      lfsFilters.length === 0 &&
+      /(?:^|\0)1 M\. N/.test(status.stdout) &&
+      !/(?:^|\0)1 .. S/.test(status.stdout)
+    ) {
+      input.onDiffersFromHead?.()
+    }
     let head: string | undefined
     const added: string[] = []
     const worktreeDirty: string[] = []

@@ -44,7 +44,10 @@ type CodexResetCreditScopeDependencies = {
 }
 
 function sameTarget(left: RateLimitRuntimeTarget, right: RateLimitRuntimeTarget): boolean {
-  return left.runtime === right.runtime && left.wslDistro === right.wslDistro
+  return (
+    left.runtime === right.runtime &&
+    left.wslDistro?.toLowerCase() === right.wslDistro?.toLowerCase()
+  )
 }
 
 export async function validateCodexResetCreditScope(
@@ -62,7 +65,8 @@ export async function validateCodexResetCreditScope(
   }
   const settings = dependencies.store.getSettings()
   if (
-    getSelectedCodexAccountIdForTarget(settings, expectedScope.target) !== expectedScope.accountId
+    getSelectedCodexAccountIdForTarget(settings, rateLimitState.codexTarget) !==
+    expectedScope.accountId
   ) {
     throw new CodexResetCreditScopeRejection(
       'accountChanged',

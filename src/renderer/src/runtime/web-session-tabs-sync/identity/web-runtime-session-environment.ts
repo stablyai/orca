@@ -13,7 +13,9 @@ export function isWebRuntimeSessionActive(
 
 export function captureRuntimeEnvironmentCall(
   environmentId: string,
-  expectedEnvironmentPairingRevision = getRuntimeEnvironmentRevision(environmentId)
+  expectedEnvironmentPairingRevision = getRuntimeEnvironmentRevision(environmentId),
+  /** `background`: an automatic resend; it reaches only a host that runs anyway. */
+  { background = false }: { background?: boolean } = {}
 ): (args: {
   method: string
   params?: unknown
@@ -24,6 +26,7 @@ export function captureRuntimeEnvironmentCall(
   // it captures the call) is a person's. Only a relayed WSL host needs it said: main sends an
   // unmarked call to one its machine listed idle idle-passive.
   const person =
+    !background &&
     parseRelayedWslHostEnvironmentId(environmentId) !== null &&
     hasRecentUserGestureFor(environmentId)
   return (args) =>
@@ -31,6 +34,7 @@ export function captureRuntimeEnvironmentCall(
       selector: environmentId,
       ...args,
       expectedEnvironmentPairingRevision,
+      ...(background ? { background: true } : {}),
       ...(person ? { wake: true } : {})
     })
 }

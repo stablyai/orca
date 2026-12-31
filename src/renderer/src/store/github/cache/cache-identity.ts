@@ -13,6 +13,7 @@ import {
   LOCAL_EXECUTION_HOST_ID,
   getRepoExecutionHostId,
   normalizeExecutionHostId,
+  toRuntimeExecutionHostId,
   type ExecutionHostId
 } from '../../../../../shared/execution-host/execution-host'
 import {
@@ -59,14 +60,19 @@ export function projectViewRequestKey(args: GetProjectViewTableArgs, sourceScope
   return `${sourceScope}:${projectKey}:${selector}${queryOverrideKeyPart(args.queryOverride)}`
 }
 
+// WSL and relayed host ids contain ':', so encode the scope like repo execution host ids.
 export function projectViewSourceScope(target: RuntimeClientTarget): string {
-  return target.kind === 'environment' ? `runtime:${target.environmentId}` : 'local'
+  return target.kind === 'environment'
+    ? toRuntimeExecutionHostId(target.environmentId)
+    : LOCAL_EXECUTION_HOST_ID
 }
 
 /** The host a board row was loaded from, read back from the scope written into its cache key. */
 export function projectViewCacheKeyTarget(cacheKey: string): RuntimeClientTarget {
   const runtimeMatch = /^github-project:runtime:([^:]+):/.exec(cacheKey)
-  return runtimeMatch ? { kind: 'environment', environmentId: runtimeMatch[1] } : { kind: 'local' }
+  return runtimeMatch
+    ? { kind: 'environment', environmentId: decodeURIComponent(runtimeMatch[1]) }
+    : { kind: 'local' }
 }
 
 export function workItemsCacheKey(
@@ -103,16 +109,25 @@ export function issueCacheSuffix(
     : String(issueNumber)
 }
 
-export function issueCacheKey(
-  repoPath: string,
-  repoId: string | undefined,
-  issueNumber: number | string,
-  settings?: Pick<GlobalSettings, 'activeRuntimeEnvironmentId'> | null,
-  connectionId?: string | null,
-  executionHostId?: string | null,
+export function issueCacheKey({
+  repoPath,
+  repoId,
+  issueNumber,
+  settings,
+  connectionId,
+  executionHostId,
   hasRepoOwner = false,
+  ownerRepo
+}: {
+  repoPath: string
+  repoId: string | undefined
+  issueNumber: number | string
+  settings?: Pick<GlobalSettings, 'activeRuntimeEnvironmentId'> | null
+  connectionId?: string | null
+  executionHostId?: string | null
+  hasRepoOwner?: boolean
   ownerRepo?: GitHubOwnerRepo
-): string {
+}): string {
   return getGitHubRepoCacheKey(
     repoPath,
     repoId,
@@ -124,16 +139,25 @@ export function issueCacheKey(
   )
 }
 
-export function sourceScopedRepoCacheKey(
-  repoPath: string,
-  repoId: string | undefined,
-  suffix: string,
-  settings?: RuntimeFocusSettings,
-  connectionId?: string | null,
-  executionHostId?: string | null,
-  sourceContext?: TaskSourceContext | null,
+export function sourceScopedRepoCacheKey({
+  repoPath,
+  repoId,
+  suffix,
+  settings,
+  connectionId,
+  executionHostId,
+  sourceContext,
   hasRepoOwner = false
-): string {
+}: {
+  repoPath: string
+  repoId: string | undefined
+  suffix: string
+  settings?: RuntimeFocusSettings
+  connectionId?: string | null
+  executionHostId?: string | null
+  sourceContext?: TaskSourceContext | null
+  hasRepoOwner?: boolean
+}): string {
   if (sourceContext?.provider === 'github') {
     return composeRepoCacheKey(getTaskSourceCacheScope(sourceContext), repoId ?? repoPath, suffix)
   }

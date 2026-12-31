@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useRef, useState } from 'react'
+import { useCallback, useMemo } from 'react'
 import type { GitHubWorkItem } from '../../../../src/shared/github/work-items/work-item-types'
 import type { GitLabWorkItem } from '../../../../src/shared/gitlab/gitlab-types'
 import type { LinearIssue } from '../../../../src/shared/linear/issue-types'
@@ -25,15 +25,15 @@ import {
   type ComposerHostedBase
 } from './composer-source-base-resolve'
 import type {
-  ComposerBaseState,
   MobileComposerCreateSelection,
   SmartNameSelection
 } from './mobile-composer-source-types'
 import type { WorkspaceSourceLinkedItem as MobileLinkedWorkItem } from '../../../../src/shared/new-workspace/workspace-source'
-import { useMobileComposerName } from './use-mobile-composer-name'
-import { getBaseResolveError, useForkPushWarning } from './composer-source-copy'
+import { getBaseResolveError } from './composer-source-copy'
+import { useComposerSourceState, type ComposerSourceState } from './use-composer-source-state'
 
 export type UseMobileComposerSourceArgs = {
+  initial?: ComposerSourceState | null
   client: RpcClient | null
   selectedRepoId: string | null
   worktreeBranches?: readonly string[]
@@ -41,31 +41,35 @@ export type UseMobileComposerSourceArgs = {
 }
 
 export function useMobileComposerSource(args: UseMobileComposerSourceArgs) {
-  const { client, selectedRepoId, worktreeBranches = [], onError } = args
-  const [linkedWorkItem, setLinkedWorkItem] = useState<MobileLinkedWorkItem | null>(null)
-  const [base, setBase] = useState<ComposerBaseState>({})
-  const [reuseEligibleBranch, setReuseEligibleBranch] = useState<string | null>(null)
-  const [reuseSelectedBranch, setReuseSelectedBranch] = useState(false)
-  const [forkPushWarning, setForkPushWarning] = useForkPushWarning()
-  const [resolvingBase, setResolvingBase] = useState(false)
-  const [branchCreateIntent, setBranchCreateIntent] = useState(false)
-
-  const branchSelectionRef = useRef<{ refName: string; localBranchName: string } | null>(null)
-  const resolveTokenRef = useRef(0)
-
-  const { name, setName, setNameState, lastAutoNameRef, applyAutoName, isNameAutoManaged } =
-    useMobileComposerName(linkedWorkItem)
-
-  const clearBaseAndBranch = useCallback((nextBase: ComposerBaseState = {}) => {
-    branchSelectionRef.current = null
-    setBranchCreateIntent(false)
-    setBase(nextBase)
-    setReuseEligibleBranch(null)
-    setReuseSelectedBranch(false)
-    setForkPushWarning(null)
-    // Superseding the token retires the old finally, so clear resolvingBase here to avoid a stuck spinner.
-    setResolvingBase(false)
-  }, [])
+  const { initial, client, selectedRepoId, worktreeBranches = [], onError } = args
+  const {
+    linkedWorkItem,
+    setLinkedWorkItem,
+    base,
+    setBase,
+    reuseEligibleBranch,
+    setReuseEligibleBranch,
+    reuseSelectedBranch,
+    setReuseSelectedBranch,
+    forkPushWarning,
+    setForkPushWarning,
+    resolvingBase,
+    setResolvingBase,
+    branchCreateIntent,
+    setBranchCreateIntent,
+    branchSelectionRef,
+    resolveTokenRef,
+    name,
+    setName,
+    setNameState,
+    lastAutoNameRef,
+    applyAutoName,
+    isNameAutoManaged,
+    clearBaseAndBranch,
+    movable,
+    snapshot,
+    restore
+  } = useComposerSourceState(initial)
 
   const runBaseResolve = useCallback(
     (token: number, resolve: Promise<ComposerHostedBase>) => {
@@ -153,6 +157,7 @@ export function useMobileComposerSource(args: UseMobileComposerSourceArgs) {
         item,
         provider: 'gitlab',
         linked: buildGitLabLinkedWorkItem({
+          projectRef: item.projectRef,
           type: item.type,
           number: item.number,
           title: item.title,
@@ -294,6 +299,9 @@ export function useMobileComposerSource(args: UseMobileComposerSourceArgs) {
   return {
     name,
     setName,
+    movable,
+    snapshot,
+    restore,
     linkedWorkItem,
     branchNameOverride: base.branchNameOverride,
     handleBranchNameOverrideChange,

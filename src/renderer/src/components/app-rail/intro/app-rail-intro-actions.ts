@@ -52,10 +52,10 @@ function endIntro(): void {
   appStoreActions.setAppRailIntroStage(null)
 }
 
-function openExperimentalSettings(action: IntroProps['action']): void {
+function openAppRailSettings(action: IntroProps['action']): void {
   trackIntro(action)
   appStoreActions.openSettingsTarget({
-    pane: 'experimental',
+    pane: 'appearance',
     repoId: null,
     sectionId: 'experimental-app-rail'
   })
@@ -82,6 +82,8 @@ export function previewAppRail(): void {
     appStoreActions.setAppRailIntroStage('preview')
     trackIntro('previewed')
     returnToTerminalView({ getState: useAppStore.getState, setState: useAppStore.setState })
+    // Its tour points at the rail and the tabs, which wait while a start page is up.
+    appStoreActions.leaveStartPage()
     appStoreActions.setSidebarBody('agents')
     appStoreActions.setSidebarOpen(true)
     requestContextualTourWhenReady({
@@ -128,15 +130,28 @@ export async function keepAppRail(): Promise<void> {
     return
   }
   trackIntro('kept', true)
+  // Rail edits made while Keep was saving apply on top of the kept settings.
+  for (let saved = preview; ;) {
+    await waitForAppRailSettingsWrites(saved)
+    const latest = useAppStore.getState().appRailPreview
+    const edits = Object.entries(latest?.preferences ?? {}).filter(
+      ([key]) => latest?.preferenceEdits.get(key) !== saved.preferenceEdits.get(key)
+    )
+    if (!latest || edits.length === 0) {
+      break
+    }
+    saved = latest
+    await appStoreActions.updateSettings(Object.fromEntries(edits))
+  }
   endIntro()
   toast.success(translate('appRail.intro.keptTitle', 'App rail and Activity Center are on'), {
     description: translate(
       'appRail.intro.keptDescription',
-      'You can change or turn them off anytime in Settings › Experimental.'
+      'You can change or turn them off anytime in Settings.'
     ),
     action: {
       label: translate('appRail.intro.openSettings', 'Open Settings'),
-      onClick: () => openExperimentalSettings('settings_opened_after_keep')
+      onClick: () => openAppRailSettings('settings_opened_after_keep')
     }
   })
 }
@@ -145,11 +160,11 @@ function showDeclinedToast(): void {
   toast(translate('appRail.intro.declinedTitle', 'App rail stays off'), {
     description: translate(
       'appRail.intro.declinedDescription',
-      'You can turn on App rail anytime in Settings › Experimental.'
+      'You can turn on App rail anytime in Settings › Appearance.'
     ),
     action: {
       label: translate('appRail.intro.openSettings', 'Open Settings'),
-      onClick: () => openExperimentalSettings('settings_opened_after_decline')
+      onClick: () => openAppRailSettings('settings_opened_after_decline')
     }
   })
 }

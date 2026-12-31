@@ -61,6 +61,8 @@ export type AgentPickerAcquisitionReads = {
     /** Model whose per-model efforts should be discovered on demand. */
     selectedModel?: string
   ) => Promise<AgentPickerEntry['catalog'] | undefined>
+  /** The last settled answer, still good for this host and account. */
+  saved?: (entry: AgentPickerEntry) => AgentPickerEntry['catalog'] | undefined
   refreshOnInvalidation?: (entry: AgentPickerEntry) => boolean
   subscribeInvalidation?: (listener: () => void) => () => void
   canDiscoverEfforts?: boolean

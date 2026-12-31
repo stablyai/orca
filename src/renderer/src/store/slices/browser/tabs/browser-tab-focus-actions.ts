@@ -1,10 +1,5 @@
 import { clearPendingFrameDrawnFollow } from '@/runtime/web-session-tabs-sync/frame-drawn/frame-drawn-follow-intent'
-import type {
-  BrowserSlice,
-  BrowserSliceGet,
-  BrowserSliceSet,
-  ClosedBrowserWorkspaceSnapshot
-} from '../browser-slice-contract'
+import type { BrowserSlice, ClosedBrowserWorkspaceSnapshot } from '../browser-slice-contract'
 import type { Tab } from '../../../../../../shared/workspace-layout/tab-groups/tab-types'
 import { findWorkspace } from '../pages/browser-page-records'
 import { restoreRecentlyClosedTabPosition } from '../../tabs/recently-closed-tab-position'
@@ -14,13 +9,14 @@ import {
   afterPendingEntityTabs,
   hasPendingEntityTab
 } from '@/runtime/workspace-layout/intents/layout-owner-pending-tabs'
+import type { AppStoreGet, AppStoreSet } from '../../../types'
 
 export function createBrowserTabFocusActions(
-  set: BrowserSliceSet,
-  get: BrowserSliceGet
+  set: AppStoreSet,
+  get: AppStoreGet
 ): Pick<BrowserSlice, 'reopenClosedBrowserTab' | 'setActiveBrowserTab'> {
   return {
-    reopenClosedBrowserTab: (worktreeId, browserTabId) => {
+    reopenClosedBrowserTab: (worktreeId, browserTabId, activate = true) => {
       // Why: read and pop atomically inside set() so two rapid Cmd+Shift+T presses can't both restore the same entry (TOCTOU).
       let entryToRestore: ClosedBrowserWorkspaceSnapshot | undefined
 
@@ -45,7 +41,7 @@ export function createBrowserTabFocusActions(
       if (!entryToRestore) {
         return null
       }
-      /** The restored record; a layout-owner build's, before main's frame drew it, as proposed. */
+      /** The restored record; as proposed until main's frame draws it. */
       const restoredRecord = (restored: BrowserWorkspace): BrowserWorkspace | null =>
         get().browserTabsByWorktree[worktreeId]?.find((tab) => tab.id === restored.id) ??
         (hasPendingEntityTab(worktreeId, restored.id) ? restored : null)
@@ -58,14 +54,14 @@ export function createBrowserTabFocusActions(
       if (pages.length === 0) {
         const restored = get().createBrowserTab(worktreeId, snap.url, {
           title: snap.title,
-          activate: true,
+          activate,
           sessionProfileId,
           sessionPartition,
           ...(snap.docLocation ? { docLocation: snap.docLocation } : {}),
           targetGroupId: entryToRestore.position?.groupId
         })
         const position = entryToRestore.position
-        // A layout-owner build's tab moves once main's frame drew it.
+        // The tab moves once main's frame drew it.
         afterPendingEntityTabs(worktreeId, restored.id, () =>
           restoreRecentlyClosedTabPosition(get, worktreeId, restored.id, position)
         )
@@ -76,7 +72,7 @@ export function createBrowserTabFocusActions(
       const [firstPage, ...restPages] = pages
       const restored = get().createBrowserTab(worktreeId, firstPage.url, {
         title: firstPage.title,
-        activate: true,
+        activate,
         sessionProfileId,
         sessionPartition,
         targetGroupId: entryToRestore.position?.groupId,
@@ -93,13 +89,16 @@ export function createBrowserTabFocusActions(
           const activePageIndex = pages.findIndex((orig) => orig.id === activePageId)
           const targetPage = activePageIndex !== -1 ? restoredPages[activePageIndex] : null
           if (targetPage && targetPage.id !== restoredPages[0]?.id) {
-            get().setActiveBrowserPage(restored.id, targetPage.id)
+            get().setActiveBrowserPage(restored.id, targetPage.id, {
+              notifyActivation:
+                activate && get().activeBrowserTabIdByWorktree[worktreeId] === restored.id
+            })
           }
         }
 
         restoreRecentlyClosedTabPosition(get, worktreeId, restored.id, position)
       }
-      // A layout-owner build adds the pages once main drew the tab, and selects once it added them.
+      // Add the pages once main drew the tab, and select once it added them.
       afterPendingEntityTabs(worktreeId, restored.id, () => {
         for (const p of restPages) {
           get().createBrowserPage(restored.id, p.url, {

@@ -6,11 +6,33 @@ const DIFF_TIMEOUT_MS = 50
 
 export const UNCOMMITTED_LINE = -1
 
-/** Split like Monaco does: its lines hold no BOM, and `\r` is ignored so CRLF checkouts don't read as edits. */
-export function splitBlameLines(text: string): string[] {
-  return withoutByteOrderMark(text)
-    .split('\n')
-    .map((line) => (line.endsWith('\r') ? line.slice(0, -1) : line))
+type BlameHeadLines = { lines: string[]; gitLines?: Int32Array; finalEditorGitLine?: number }
+
+export function splitBlameLines(text: string): BlameHeadLines {
+  const source = withoutByteOrderMark(text)
+  const hasCarriageReturn = source.includes('\r')
+  const lines = hasCarriageReturn ? source.split(/\r\n?|\n/) : source.split('\n')
+
+  let gitLines: Int32Array | undefined
+  if (hasCarriageReturn && /\r(?!\n)/.test(source)) {
+    // Git splits only at LF. Keep Monaco's empty final row outside the last blame range.
+    gitLines = new Int32Array(lines.length)
+    let row = 0
+    let gitLine = 0
+    for (const ending of source.matchAll(/\r\n?|\n/g)) {
+      if (ending[0] !== '\r' || ending.index === source.length - 1) {
+        gitLine++
+      }
+      gitLines[++row] = gitLine
+    }
+  }
+
+  if (lines.at(-1) === '') {
+    const finalEditorLine = lines.length - 1
+    lines.pop()
+    return { lines, gitLines, finalEditorGitLine: gitLines?.[finalEditorLine] ?? finalEditorLine }
+  }
+  return { lines, gitLines }
 }
 
 /**
@@ -18,13 +40,33 @@ export function splitBlameLines(text: string): string[] {
  * added or changed since HEAD. Returns null when the diff gave up.
  */
 export function mapBufferLinesToHead(
-  headLines: string[],
+  { lines, gitLines, finalEditorGitLine }: BlameHeadLines,
   bufferLines: string[]
 ): Int32Array | null {
-  const changes = diffArrays(headLines, bufferLines, { timeout: DIFF_TIMEOUT_MS })
+  // The final editor row must never match a real blank line.
+  const logicalBufferLines = bufferLines.at(-1) === '' ? bufferLines.slice(0, -1) : bufferLines
+  const changes = diffArrays(lines, logicalBufferLines, { timeout: DIFF_TIMEOUT_MS })
   if (!changes) {
     return null
   }
+
+  // A single replacement can straddle a run of duplicates. Keep the edits together before the run.
+  const first = changes.findIndex((part) => part.added || part.removed)
+  const last = changes.findLastIndex((part) => part.added || part.removed)
+  if (last === first + 2 && lines.length === logicalBufferLines.length) {
+    const run = changes[first + 1]
+    const lastEdit = changes[last]
+    if (
+      changes[first].count === 1 &&
+      lastEdit.count === 1 &&
+      changes[first].added !== lastEdit.added &&
+      run.value.every((line) => line === lastEdit.value[0])
+    ) {
+      changes[first + 1] = lastEdit
+      changes[last] = run
+    }
+  }
+
   const mapping = new Int32Array(bufferLines.length)
   let headLine = 0
   let bufferLine = 0
@@ -37,9 +79,13 @@ export function mapBufferLinesToHead(
       bufferLine += count
     } else {
       for (let i = 0; i < count; i++) {
-        mapping[bufferLine++] = headLine++
+        mapping[bufferLine++] = gitLines?.[headLine] ?? headLine
+        headLine++
       }
     }
+  }
+  if (logicalBufferLines.length < bufferLines.length) {
+    mapping[logicalBufferLines.length] = finalEditorGitLine ?? UNCOMMITTED_LINE
   }
   return mapping
 }

@@ -15,6 +15,7 @@ import {
   type RuntimeRpcStagedReplyPart
 } from '../../../shared/remote-runtime/rpc/runtime-rpc-staged-reply'
 import type { MobileDesktopRelayCallOptions } from './mobile-desktop-relay-hosts'
+import { HOSTS_BEFORE, isMethodMissing } from '#shared/older-versions/hosts-before'
 
 // After a reply read in parts, the server's next read waits 2 s per part (about 56 s at 7,500 rows).
 const FLOOR_MS_PER_PART = 2_000
@@ -54,6 +55,7 @@ type ServerReads = {
   queue: Promise<unknown>
   // Aborted when the server is forgotten: a floor wait ends and no read is sent.
   retired: AbortController
+  contact?: AbortController
 }
 
 function jittered(ms: number): number {
@@ -108,7 +110,20 @@ export class ServerReadsInParts {
     return (this.servers.get(environmentId)?.floorAt ?? 0) > performance.now()
   }
 
+  contactSignal(environmentId: string): AbortSignal {
+    return (this.serverFor(environmentId).contact ??= new AbortController()).signal
+  }
+
+  loseContact(environmentId: string): void {
+    const server = this.servers.get(environmentId)
+    if (server?.contact) {
+      server.contact.abort()
+      server.contact = undefined
+    }
+  }
+
   forget(environmentId: string): void {
+    this.loseContact(environmentId)
     this.servers.get(environmentId)?.retired.abort()
     this.servers.delete(environmentId)
   }
@@ -209,7 +224,7 @@ export class ServerReadsInParts {
       return this.settle(server, first)
     }
     if (
-      (first.error.code === 'method_not_found' || first.error.code === 'forbidden') &&
+      (isMethodMissing(first.error, HOSTS_BEFORE.v1_4_291) || first.error.code === 'forbidden') &&
       first.error.message.includes(RUNTIME_RPC_CALL_IN_PARTS_METHOD)
     ) {
       server.plainOnly = true

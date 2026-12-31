@@ -5,10 +5,13 @@ import { Pencil } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { useTranslate } from '@/i18n/use-translate'
+import { cn } from '@/lib/class-names'
+import { AUTOMATION_EDITOR_SECTION_LABEL_CLASS } from '../automation-page-parts'
 import type { AutomationDraft } from './AutomationEditorDialog'
 import { AutomationEditorPromptEditor } from './AutomationEditorPromptEditor'
 
 type AutomationEditorPromptSectionProps = {
+  promptRef: React.Ref<{ focus: () => void }>
   invalid: boolean
   draft: AutomationDraft
   onDraftChange: (updater: (current: AutomationDraft) => AutomationDraft) => void
@@ -16,6 +19,7 @@ type AutomationEditorPromptSectionProps = {
 }
 
 export function AutomationEditorPromptSection({
+  promptRef,
   invalid,
   draft,
   onDraftChange,
@@ -81,12 +85,13 @@ export function AutomationEditorPromptSection({
           </TooltipContent>
         </Tooltip>
       </div>
-      <div className="mb-2 text-[11px] font-semibold uppercase tracking-[0.05em] text-muted-foreground">
+      <div className={cn('mb-2', AUTOMATION_EDITOR_SECTION_LABEL_CLASS)}>
         {draft.bot
           ? t('automations.botTarget.prompt', 'What should it do?')
           : t('auto.components.automations.AutomationEditorDialog.058c23cb3f', 'Prompt')}
       </div>
       <AutomationEditorPromptEditor
+        promptRef={promptRef}
         {...promptError.props}
         value={draft.prompt}
         placeholder={t(

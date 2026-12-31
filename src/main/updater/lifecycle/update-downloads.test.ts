@@ -1,0 +1,171 @@
+import { EventEmitter } from 'node:events'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { app, autoUpdater, powerMonitor } from 'electron'
+import type * as PrereleaseFeed from '../releases/updater-prerelease-feed'
+import { UpdaterSetup } from './updater-setup'
+import { beginMacUpdateDownload } from '../mac-install/updater-mac-install'
+
+const feedState = {
+  tags: ['v1.4.325'],
+  perfTags: ['']
+}
+
+const feedUrls: string[] = []
+const downloadUrls: string[] = []
+let currentFeedUrl = ''
+let nextDownloadFailure: Error | null = null
+
+vi.mock('electron', async () => {
+  const { EventEmitter } = await import('node:events')
+  return {
+    app: Object.assign(new EventEmitter(), {
+      isPackaged: true,
+      getVersion: () => '1.4.324',
+      quit: vi.fn()
+    }),
+    autoUpdater: new EventEmitter(),
+    powerMonitor: new EventEmitter()
+  }
+})
+vi.mock('../mac-install/shipit-leftover-recovery', () => ({
+  prepareThisProcessShipItStaging: () => null
+}))
+vi.mock('../mac-install/macos-shipit-scheduling', () => ({
+  configureMacShipItScheduling: () => {}
+}))
+vi.mock('./electron-updater-proxy-session')
+vi.mock('../electron-updater-loader', () => ({ loadElectronAutoUpdater: () => jsUpdater }))
+vi.mock('../releases/updater-prerelease-feed', async (importOriginal) => ({
+  ...(await importOriginal<typeof PrereleaseFeed>()),
+  fetchNewerReleaseTagsWithReadiness: async (
+    _version: string,
+    _max: number,
+    options: { releaseFilter?: 'perf' }
+  ) => ({ state: 'ready', tags: options.releaseFilter ? feedState.perfTags : feedState.tags })
+}))
+vi.mock('../releases/updater-changelog', () => ({ fetchChangelog: async () => null }))
+
+const jsUpdater = Object.assign(new EventEmitter(), {
+  setFeedURL: (options: { url: string }) => {
+    currentFeedUrl = options.url
+    feedUrls.push(options.url)
+  },
+  checkForUpdates: async () => {
+    const match = currentFeedUrl.match(/\/download\/v([^/]+)$/)
+    const version = match?.[1] ?? '1.4.325'
+    jsUpdater.emit('checking-for-update')
+    jsUpdater.emit('update-available', { version })
+  },
+  downloadUpdate: async () => {
+    downloadUrls.push(currentFeedUrl)
+    if (nextDownloadFailure) {
+      const error = nextDownloadFailure
+      nextDownloadFailure = null
+      jsUpdater.emit('error', error)
+      throw error
+    }
+    return []
+  },
+  quitAndInstall: vi.fn()
+})
+
+const originalPlatform = process.platform
+let updater: UpdaterSetup
+
+const releaseUrl = (version: string): string =>
+  `https://github.com/stablyai/orca/releases/download/v${version}`
+
+// electron-updater's own text for a missing file; it carries no error code.
+const missingFile = (version: string): string =>
+  `Cannot download "${releaseUrl(version)}/Orca-arm64-mac.zip", status 404: `
+
+async function failDownload(message: string): Promise<void> {
+  nextDownloadFailure = new Error(message)
+  updater.downloadUpdate()
+  await flushAsync()
+  expect(updater.getUpdateStatus()).toMatchObject({ state: 'error', failurePhase: 'download' })
+}
+
+async function flushAsync(): Promise<void> {
+  await vi.advanceTimersByTimeAsync(0)
+  await Promise.resolve()
+  await vi.advanceTimersByTimeAsync(0)
+}
+
+beforeEach(async () => {
+  Object.defineProperty(process, 'platform', { value: 'darwin' })
+  vi.useFakeTimers({ now: 0 })
+  feedState.tags = ['v1.4.325']
+  feedUrls.length = 0
+  downloadUrls.length = 0
+  currentFeedUrl = ''
+  nextDownloadFailure = null
+
+  updater = new UpdaterSetup()
+  updater.setupAutoUpdater(null, { getLastUpdateCheckAt: () => Date.now() })
+  updater.checkForUpdatesFromMenu()
+  await flushAsync()
+  expect(updater.getUpdateStatus()).toMatchObject({ state: 'available', version: '1.4.325' })
+})
+
+afterEach(() => {
+  vi.clearAllTimers()
+  vi.useRealTimers()
+  for (const emitter of [autoUpdater, app, powerMonitor, jsUpdater]) {
+    emitter.removeAllListeners()
+  }
+  vi.clearAllMocks()
+  beginMacUpdateDownload()
+  Object.defineProperty(process, 'platform', { value: originalPlatform })
+})
+
+it('re-checks the release feed on retry after a 404 so a newer release is offered', async () => {
+  await failDownload(missingFile('1.4.325'))
+
+  feedState.tags = ['v1.4.326']
+  updater.downloadUpdate()
+  await flushAsync()
+
+  expect(downloadUrls).toEqual([releaseUrl('1.4.325')])
+  expect(feedUrls.at(-1)).toBe(releaseUrl('1.4.326'))
+  expect(updater.getUpdateStatus()).toMatchObject({ state: 'available', version: '1.4.326' })
+})
+
+it('stays on the perf channel when a perf offer is missing', async () => {
+  feedState.perfTags = ['v1.4.327-rc.1.perf']
+  updater.checkForUpdatesFromMenu({ includePrerelease: true, includePerfPrerelease: true })
+  await flushAsync()
+  await failDownload(missingFile('1.4.327-rc.1.perf'))
+
+  feedState.perfTags = ['v1.4.327-rc.2.perf']
+  updater.downloadUpdate()
+  await flushAsync()
+
+  expect(updater.getUpdateStatus()).toMatchObject({
+    state: 'available',
+    version: '1.4.327-rc.2.perf'
+  })
+})
+
+it('does not swap a missing pinned build for the default release', async () => {
+  updater.checkForUpdatesFromMenu({ channel: 'stable', targetTag: 'v1.4.400' })
+  await flushAsync()
+  expect(updater.getUpdateStatus()).toMatchObject({ state: 'available', version: '1.4.400' })
+  await failDownload(missingFile('1.4.400'))
+  await failDownload(missingFile('1.4.400'))
+
+  updater.downloadUpdate()
+  await flushAsync()
+
+  expect(downloadUrls).toEqual(Array(3).fill(releaseUrl('1.4.400')))
+})
+
+it('keeps retrying the offered download directly after a network error', async () => {
+  await failDownload('net::ERR_CONNECTION_RESET')
+
+  updater.downloadUpdate()
+  await flushAsync()
+
+  expect(downloadUrls).toEqual([releaseUrl('1.4.325'), releaseUrl('1.4.325')])
+  expect(updater.getUpdateStatus()).toMatchObject({ state: 'downloading', version: '1.4.325' })
+})

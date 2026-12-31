@@ -15,10 +15,12 @@ type StatusCapabilityState = {
   negativeExpiresAt: number
 }
 
+type PeerStatus = Pick<RuntimeStatus, 'runtimeId' | 'capabilities'>
+
 type CapabilityProbe = {
   generation: symbol
   sequence: number
-  status: Promise<RuntimeStatus>
+  status: Promise<PeerStatus>
 }
 
 export type PeerCapabilityDecision = CapabilityState & {
@@ -49,7 +51,7 @@ export class OrchestrationPeerCapabilityCache {
     peerFingerprint: string
     expectedRuntimeEpoch: string | null
     capability: RuntimeCapability
-    probe: () => Promise<RuntimeStatus>
+    probe: () => Promise<PeerStatus>
   }): Promise<PeerCapabilityDecision> {
     return this.resolveAttempt(args, 1)
   }
@@ -59,7 +61,7 @@ export class OrchestrationPeerCapabilityCache {
       peerFingerprint: string
       expectedRuntimeEpoch: string | null
       capability: RuntimeCapability
-      probe: () => Promise<RuntimeStatus>
+      probe: () => Promise<PeerStatus>
     },
     staleRetriesRemaining: number
   ): Promise<PeerCapabilityDecision> {

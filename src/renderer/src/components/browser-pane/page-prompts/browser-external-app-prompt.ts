@@ -50,6 +50,7 @@ export const externalAppPrompt: BrowserPagePromptHandler<'external-app'> = {
   ask: async (confirm, { appName, scheme, origin, rememberSite }, signal) => {
     let always = false
     const open = await confirm({
+      aboveMenus: true,
       signal,
       title: appName
         ? translate('auto.components.browserPane.externalApp.title', 'Open {{app}}?', {

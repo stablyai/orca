@@ -5,6 +5,7 @@ import { ScrollArea } from '@/components/ui/scroll-area'
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
 import {
+  getKnownWorkspaceCleanupActivityAt,
   needsWorkspaceCleanupRemovalApproval,
   type WorkspaceCleanupCandidate
 } from '../../../../../shared/workspace-cleanup/workspace-cleanup'
@@ -129,7 +130,11 @@ function ConfirmSection({
               group={warning ? 'local-files' : 'nothing-local'}
             />
             <span className="shrink-0 text-xs tabular-nums text-muted-foreground">
-              {formatWorkspaceCleanupRelativeTime(candidate.lastActivityAt, now, t)}
+              {formatWorkspaceCleanupRelativeTime(
+                getKnownWorkspaceCleanupActivityAt(candidate),
+                now,
+                t
+              )}
             </span>
           </div>
         ))}

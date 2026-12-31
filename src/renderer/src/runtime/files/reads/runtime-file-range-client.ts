@@ -1,3 +1,5 @@
+import { HOSTS_BEFORE, isMethodMissing } from '#shared/older-versions/hosts-before'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import { toRuntimeWorktreeSelector } from '../../rpc/targets/runtime-worktree-selector'
 import type { RuntimeFileReadChunkResult } from '../../../../../shared/file-content/runtime-file-read'
 import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
@@ -9,7 +11,6 @@ import {
   workspaceOrScratchFileAddress
 } from '../runtime-file-routing'
 import { callRuntimeRpc } from '../../rpc/calls/runtime-rpc-call'
-import { RuntimeRpcCallError } from '../../rpc/calls/runtime-rpc-result'
 import { decodeBase64Bytes } from '@/lib/base64-bytes'
 import {
   remoteFileRequest,
@@ -67,7 +68,7 @@ export function statRemoteRuntimeFile(
   remote: RuntimeRemoteFileAddress
 ): Promise<RuntimeFileSnapshot> {
   const { method, params } = remoteFileRequest(remote.worktree, remote, 'stat')
-  return callRuntimeRpc<RuntimeFileSnapshot>(remote.target, method, params, {
+  return callRuntimeRpc<RpcResultByMethod[typeof method]>(remote.target, method, params, {
     timeoutMs: 15_000,
     expectedEnvironmentPairingRevision: remote.expectedEnvironmentPairingRevision
   })
@@ -79,7 +80,7 @@ export function readRemoteRuntimeFileChunk(
   length: number
 ): Promise<RuntimeFileReadChunkResult> {
   const { method, params } = remoteFileRequest(remote.worktree, remote, 'readChunk')
-  return callRuntimeRpc<RuntimeFileReadChunkResult>(
+  return callRuntimeRpc<RpcResultByMethod[typeof method]>(
     remote.target,
     method,
     { ...params, offset, length },
@@ -135,7 +136,7 @@ export async function readRuntimeFileRange(
   try {
     result = await readRuntimeFileChunk(args, remote, offset, length)
   } catch (error) {
-    if (error instanceof RuntimeRpcCallError && error.code === 'method_not_found') {
+    if (isMethodMissing(error, HOSTS_BEFORE.v1_4_251)) {
       throw new Error(
         'Large CSV previews require a newer Orca server. Update the server and retry.'
       )

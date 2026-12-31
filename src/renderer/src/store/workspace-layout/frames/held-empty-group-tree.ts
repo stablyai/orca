@@ -42,5 +42,13 @@ export function frameTreeWithHeldEmptyGroups(
     addedIds.has(entry.groupId)
   )
   const placed = placeHeldEmptyGroups(asWorkspace(frame.groups, frame.tree), held)
-  return placed.kept.length === added.length ? { tree: placed.workspace.groupLayout } : null
+  if (placed.kept.length !== added.length) {
+    return null
+  }
+  const loneGroup = shown.length === 1 ? shown[0] : undefined
+  return {
+    tree:
+      placed.workspace.groupLayout ??
+      (loneGroup ? { type: 'leaf', groupId: loneGroup.id } : undefined)
+  }
 }

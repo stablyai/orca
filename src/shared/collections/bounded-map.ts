@@ -31,7 +31,7 @@ function isSameKey<K>(a: K, b: K): boolean {
 
 export class BoundedMap<K, V> {
   private readonly map = new Map<K, V>()
-  private readonly bytesByKey = new Map<K, number>()
+  private readonly bytesByKey?: Map<K, number>
   private readonly maxEntries: number
   private readonly maxBytes: number
   private readonly maxEntryBytes: number
@@ -56,7 +56,9 @@ export class BoundedMap<K, V> {
     this.maxBytes = options.maxBytes ?? Number.POSITIVE_INFINITY
     // Clamp per-entry to total or admission would immediately evict the key while reporting success.
     this.maxEntryBytes = Math.min(options.maxEntryBytes ?? this.maxBytes, this.maxBytes)
-    this.sizeOf = options.sizeOf ?? (() => 0)
+    const { sizeOf } = options
+    this.sizeOf = sizeOf ?? (() => 0)
+    this.bytesByKey = sizeOf ? new Map() : undefined
     this.onEvict = options.onEvict
   }
 
@@ -101,7 +103,7 @@ export class BoundedMap<K, V> {
       return false
     }
     // Credit displaced weight arithmetically before mutation so rejection preserves the prior entry and exact ledger.
-    const replacing = this.map.has(key) ? (this.bytesByKey.get(key) ?? 0) : 0
+    const replacing = this.bytesByKey?.get(key) ?? 0
     if (measured > Number.MAX_SAFE_INTEGER - (this.retained - replacing)) {
       return false
     }
@@ -110,9 +112,11 @@ export class BoundedMap<K, V> {
       this.map.delete(key)
     }
     this.map.set(key, value)
-    this.bytesByKey.set(key, measured)
+    this.bytesByKey?.set(key, measured)
     this.retained += measured
-    this.evictToFit(key)
+    if (this.map.size > this.maxEntries || this.retained > this.maxBytes) {
+      this.evictToFit(key)
+    }
     // Reentrant onEvict may remove the new key; report presence so true always means retained.
     return this.map.has(key)
   }
@@ -121,14 +125,14 @@ export class BoundedMap<K, V> {
     if (!this.map.has(key)) {
       return false
     }
-    this.retained -= this.bytesByKey.get(key) ?? 0
-    this.bytesByKey.delete(key)
+    this.retained -= this.bytesByKey?.get(key) ?? 0
+    this.bytesByKey?.delete(key)
     return this.map.delete(key)
   }
 
   clear(): void {
     this.map.clear()
-    this.bytesByKey.clear()
+    this.bytesByKey?.clear()
     this.retained = 0
   }
 
@@ -146,23 +150,23 @@ export class BoundedMap<K, V> {
   }
 
   private evictToFit(protectedKey: K): void {
-    const disposed: [K, V][] = []
-    while (this.map.size > this.maxEntries || this.retained > this.maxBytes) {
-      const oldest = this.map.entries().next()
-      if (oldest.done) {
-        break
-      }
-      const [key, value] = oldest.value
+    const disposed: [K, V][] | undefined = this.onEvict ? [] : undefined
+    // One large admission can evict thousands of entries. Keep advancing past removed slots.
+    for (const entry of this.map) {
+      const [key] = entry
       // Clamping per-entry bytes prevents evicting the key this set just admitted.
       if (isSameKey(key, protectedKey)) {
         break
       }
-      this.retained -= this.bytesByKey.get(key) ?? 0
-      this.bytesByKey.delete(key)
+      this.retained -= this.bytesByKey?.get(key) ?? 0
+      this.bytesByKey?.delete(key)
       this.map.delete(key)
-      disposed.push([key, value])
+      disposed?.push(entry)
+      if (this.map.size <= this.maxEntries && this.retained <= this.maxBytes) {
+        break
+      }
     }
-    if (!this.onEvict) {
+    if (!disposed || !this.onEvict) {
       return
     }
     // Restore bounds before callbacks and isolate disposal failures so throws/reentry cannot strand capacity or skip remaining cleanup.

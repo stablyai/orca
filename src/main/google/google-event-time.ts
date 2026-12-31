@@ -2,7 +2,7 @@
 // offset, or a bare local time in the event's zone; lengths like 30m, 1h or 1h30m.
 import { GoogleToolError } from './google-api-client'
 import { addDays, LOCAL_TIME, timeInstant } from './google-time-zone'
-import { hasImpossibleLeadingDate } from '../../shared/validation/calendar-date'
+import { hasImpossibleLeadingDate } from '#shared/validation/calendar-date'
 
 /** An event's length when only its start is given. */
 export const DEFAULT_EVENT_MINUTES = 30
@@ -77,7 +77,8 @@ export function startAndEnd(
   start: EventTime,
   end: EventTime | null,
   minutes: number | null,
-  timeZone: string
+  timeZone: string,
+  endTimeZone = timeZone
 ): { start: object; end: object } {
   if (start.kind === 'day') {
     if (minutes !== null) {
@@ -102,7 +103,7 @@ export function startAndEnd(
   }
   return {
     start: { dateTime: new Date(start.ms).toISOString(), timeZone },
-    end: { dateTime: new Date(endMs).toISOString(), timeZone }
+    end: { dateTime: new Date(endMs).toISOString(), timeZone: endTimeZone }
   }
 }
 

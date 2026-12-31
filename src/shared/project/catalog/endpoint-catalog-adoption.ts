@@ -11,13 +11,18 @@ import {
 } from './project-catalog-row-normalization'
 import type { ProjectHostSetupProjection } from '../host-setup/project-host-setup-projection'
 import type { Project, ProjectHostSetup } from '../project-types'
+import { hydrateRepoDisplayName } from '../../repository/repo-display-name'
 import type { Repo } from '../../repository/repo-types'
 import type { RuntimeClientTarget } from '../../remote-runtime/host-catalog/runtime-client-target'
 
 export function adoptEndpointRepo(target: RuntimeClientTarget, repo: Repo): Repo {
   if (target.kind === 'environment') {
     // `connectionId` survives: on a server's row it names that server's nested SSH target.
-    return { ...repo, executionHostId: toRuntimeExecutionHostId(target.environmentId) }
+    return {
+      ...repo,
+      displayName: hydrateRepoDisplayName(repo),
+      executionHostId: toRuntimeExecutionHostId(target.environmentId)
+    }
   }
   if (repo.connectionId) {
     return { ...repo, executionHostId: getRepoExecutionHostId(repo) }

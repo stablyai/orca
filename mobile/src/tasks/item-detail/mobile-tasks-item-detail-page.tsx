@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { isTasksGitHubUpdateRefusal, TasksGitHubUpdateNotice } from './mobile-tasks-error-text'
+import { isTasksGitHubUpdateRefusal, TasksGitHubUpdateNotice } from './tasks-github-update-notice'
 import type { ScrollViewInstance } from 'react-native'
 import { ScrollView, Text, View } from 'react-native'
 import {
@@ -15,6 +15,10 @@ import {
   CircleX
 } from 'lucide-react-native'
 import type { ConnectionPresentationModel } from '../screen-state/use-mobile-tasks-connection-presentation'
+import { SendToBotMenuButton } from '../../bots/send-to-bot/SendToBotMenuButton'
+import { taskItemSendTarget } from '../../bots/send-to-bot/send-task-target'
+import type { SendTaskToBot } from '../../bots/send-to-bot/use-send-task-to-bot'
+import type { StartWorkspaceActions } from '../workspace-creation/use-workspace-creation'
 import type { ActionableTaskItem } from '../mobile-tasks-project-workspace-types'
 import type { GitHubDetailCheck } from '../mobile-tasks-provider-detail-types'
 import type { Translate } from '../../i18n/mobile-i18n'
@@ -32,10 +36,13 @@ import { useKeyboardOcclusion } from '../../platform/keyboard/keyboard-occlusion
 import { stylesSheet as legacyStylesSheet } from '../mobile-tasks-legacy-styles'
 import { OptionPager, useOptionPager } from '../../components/bottom-drawer/BottomDrawer'
 import { ListGroup, ListRow, LIST_LEADING_INSET } from '../../components/list/ListGroup'
+import { GitHubReferenceLinks } from '../../components/markdown/links/GitHubReferenceLinks'
 import { useBackClaim } from '../../navigation/use-back-claim'
 import { openExternalLink } from '../../platform/external-links/external-link'
 import { classifyCheckOutcome } from '../../../../src/shared/source-control/checks/provider-check-summary'
-import { formatUpdatedAt, taskStatusLabel } from './mobile-tasks-item-mapping'
+import { taskStatusLabel } from './mobile-tasks-item-mapping'
+import { taskItemResultKey } from './github-task-identity'
+import { useTaskAge } from './use-task-age'
 import { taskExternalOpenLabel } from './mobile-tasks-item-comments'
 import { taskItemStateGlyph } from './mobile-tasks-item-state-glyph'
 import { mobileTasksItemMenuActions } from './mobile-tasks-item-actions'
@@ -73,10 +80,14 @@ function authorOf(item: ActionableTaskItem): string | null {
 /** One issue or PR as a page pushed over the list: facts, description, discussion, and Start workspace at the foot. */
 export function MobileTasksItemDetailPage({
   model,
+  workspaceCreation,
+  sendToBot,
   item,
   onBack
 }: {
   model: ConnectionPresentationModel
+  workspaceCreation: StartWorkspaceActions
+  sendToBot: SendTaskToBot
   item: ActionableTaskItem
   onBack: () => void
 }) {
@@ -104,7 +115,7 @@ export function MobileTasksItemDetailPage({
   const main = (
     <View style={styles.fill}>
       <DetailNavBar model={model} item={item} copyKey={copyKey} onBack={onBack} />
-      <PageError model={model} />
+      <PageError model={model} item={item} />
       <ScrollView
         ref={scroll}
         style={[styles.fill, keyboard > 0 && { marginBottom: keyboard }]}
@@ -113,9 +124,18 @@ export function MobileTasksItemDetailPage({
         automaticallyAdjustKeyboardInsets
       >
         <DetailHeading item={item} />
-        <MobileTasksItemDetailContent model={model} openSubpage={pager.open} />
+        <GitHubReferenceLinks url={item.source.url}>
+          <MobileTasksItemDetailContent model={model} openSubpage={pager.open} />
+        </GitHubReferenceLinks>
       </ScrollView>
-      {keyboard > 0 ? null : <StartWorkspaceBar model={model} item={item} />}
+      {keyboard > 0 ? null : (
+        <StartWorkspaceBar
+          model={model}
+          workspaceCreation={workspaceCreation}
+          item={item}
+          sendToBot={sendToBot}
+        />
+      )}
       <TransientToast
         message={model.copiedLinkKey === copyKey ? t('common.copied', 'Copied') : null}
         bottomInset={
@@ -144,7 +164,7 @@ export function MobileTasksItemDetailPage({
           }
           subtitle={navTitle(item)}
         />
-        <PageError model={model} />
+        <PageError model={model} item={item} />
         <ScrollView style={styles.fill} contentContainerStyle={styles.scroll}>
           {pager.page === 'checks' ? (
             <ChecksList model={model} />
@@ -212,8 +232,8 @@ function DetailNavBar({
               icon: Copy,
               onPress: () =>
                 item.provider === 'github'
-                  ? void model.copyTaskLink(copyKey, item.source.url)
-                  : void model.copyTextToClipboard(copyKey, item.source.url)
+                  ? void model.copyTaskLink(copyKey, item.source.url, item)
+                  : void model.copyTextToClipboard(copyKey, item.source.url, item)
             },
             {
               label: taskExternalOpenLabel(item, t),
@@ -238,14 +258,18 @@ function DetailNavBar({
 }
 
 // The list's banner is under this page; what this page's actions report shows here.
-function PageError({ model }: { model: ConnectionPresentationModel }) {
+function PageError(props: { model: ConnectionPresentationModel; item: ActionableTaskItem }) {
+  const { model, item } = props
   const legacyStyles = useThemedStyles(legacyStylesSheet)
   const t = useMobileTranslation()
-  return isTasksGitHubUpdateRefusal(model.error) ? (
-    <TasksGitHubUpdateNotice message={model.error} model={model} />
-  ) : model.error ? (
+  const key = taskItemResultKey(item)
+  const failure = model.itemFailures.find((candidate) => candidate.key === key)
+  const error = failure ? failure.text : model.error
+  return isTasksGitHubUpdateRefusal(error) ? (
+    <TasksGitHubUpdateNotice message={error} model={model} />
+  ) : failure || error ? (
     <View style={legacyStyles.errorBanner}>
-      <Text style={legacyStyles.errorText}>{describeLoadError(model.error, t).message}</Text>
+      <Text style={legacyStyles.errorText}>{describeLoadError(error, t).message}</Text>
     </View>
   ) : null
 }
@@ -256,7 +280,7 @@ function DetailHeading({ item }: { item: ActionableTaskItem }) {
   const t = useMobileTranslation()
   const glyph = taskItemStateGlyph(item, colors)
   const author = authorOf(item)
-  const updated = formatUpdatedAt(item.updatedAt, t)
+  const updated = useTaskAge(item.updatedAt)
   return (
     <View style={styles.heading}>
       <Text style={styles.title} accessibilityRole="header">
@@ -275,34 +299,38 @@ function DetailHeading({ item }: { item: ActionableTaskItem }) {
 
 function StartWorkspaceBar({
   model,
-  item
+  workspaceCreation,
+  item,
+  sendToBot
 }: {
   model: ConnectionPresentationModel
+  workspaceCreation: StartWorkspaceActions
   item: ActionableTaskItem
+  sendToBot: SendTaskToBot
 }) {
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
-  const { creatingKey, insets, openWorkspaceCreate, setWorkspaceRepoPickerItem, workspaceRepos } =
-    model
+  const { insets } = model
+  const { creatingKey, startWorkspaceFor } = workspaceCreation
+  const workspace = model.workspaceFor(item)
+  const inset = { paddingBottom: Math.max(insets.bottom, spacing.md) }
+  const send = () => sendToBot.open(taskItemSendTarget(item))
   return (
-    <View style={[styles.bar, { paddingBottom: Math.max(insets.bottom, spacing.md) }]}>
+    <View style={[styles.bar, inset, sendToBot.offered && styles.split]}>
       <SheetPrimaryButton
-        label={t('tasks.itemActions.startWorkspace', 'Start workspace')}
+        label={
+          workspace
+            ? t('tasks.itemActions.openWorkspace', 'Open workspace')
+            : t('tasks.itemActions.startWorkspace', 'Start workspace')
+        }
         icon={GitBranch}
         busy={creatingKey === item.key}
+        disabled={!workspace && !model.workspacesRead}
         testID="mobile-tasks-start-workspace"
-        onPress={() => {
-          // Jira and Linear are not repo-scoped; ask for the target repo instead of choosing the first.
-          if (
-            (item.provider === 'linear' || item.provider === 'jira') &&
-            workspaceRepos.length > 1
-          ) {
-            setWorkspaceRepoPickerItem(item)
-            return
-          }
-          openWorkspaceCreate(item)
-        }}
+        attachedEnd={sendToBot.offered}
+        onPress={() => (workspace ? model.openTaskWorkspace(workspace) : startWorkspaceFor(item))}
       />
+      {sendToBot.offered ? <SendToBotMenuButton attachedTo="button" onSend={send} /> : null}
     </View>
   )
 }
@@ -393,7 +421,7 @@ function SubIssueList({
           title={child.title}
           navigates
           disabled={model.mutatingStatus}
-          onPress={() => void model.openLinearSubIssue(child, item.key, item.source.workspaceId)}
+          onPress={() => void model.openLinearSubIssue(child, item)}
         />
       ))}
     </ListGroup>
@@ -410,5 +438,6 @@ const stylesSheet = themedStyleSheet((colors) => ({
   metaText: { flexShrink: 1, fontSize: 13, color: colors.textSecondary },
   stateWord: { fontWeight: '600' },
   group: { backgroundColor: colors.bgPanel, marginTop: spacing.lg },
-  bar: { paddingHorizontal: spacing.lg, paddingTop: spacing.sm, backgroundColor: colors.bgBase }
+  bar: { paddingHorizontal: spacing.lg, paddingTop: spacing.sm, backgroundColor: colors.bgBase },
+  split: { flexDirection: 'row' }
 }))

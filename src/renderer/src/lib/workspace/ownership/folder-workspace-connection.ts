@@ -13,7 +13,7 @@ import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-rec
 import {
   folderGroupIndex,
   selectFolderWorkspaceCopies
-} from '@/store/folder-workspaces/folder-workspace-record-index'
+} from '@/store/workspaces/catalog/folder-workspace-record-index'
 
 /** `groupHostId` is the host of the folder's own group row, absent while that row is missing or duplicated. */
 type ResolvedFolderWorkspaceHost = FolderWorkspaceHost & { groupHostId?: ExecutionHostId }

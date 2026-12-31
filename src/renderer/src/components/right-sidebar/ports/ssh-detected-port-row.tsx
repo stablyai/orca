@@ -31,7 +31,7 @@ export function SshDetectedPortRow({
       </div>
       <button
         type="button"
-        className="text-[11px] px-2 py-0.5 rounded can-hover:opacity-0 group-hover:opacity-100 transition-opacity bg-accent hover:bg-accent/80 text-foreground"
+        className="text-[11px] px-2 py-0.5 rounded can-hover:opacity-0 group-hover:opacity-100 focus-visible:opacity-100 transition-opacity bg-accent hover:bg-accent/80 text-foreground"
         onClick={onForward}
       >
         {t('auto.components.right.sidebar.PortsPanel.c9d106547a', 'Forward')}

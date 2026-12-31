@@ -12,12 +12,13 @@ export function formatTokens(value: number, intlLocale: string = getIntlLocale()
   }
   // Why: pick each unit from the printed value so 999,960 reads "1.0M", not "1000.0k".
   for (const { divisor, suffix } of TOKEN_UNITS_BELOW_BILLION) {
-    const printed = (value / divisor).toFixed(1)
-    if (Number(printed) < 1_000) {
-      return `${printed}${suffix}`
+    const tenths = Math.round(value / (divisor / 10))
+    if (tenths < 10_000) {
+      return `${(tenths / 10).toFixed(1)}${suffix}`
     }
   }
-  return `${(value / 1_000_000_000).toFixed(1)}B`
+  const billionTenths = Math.round(value / 100_000_000)
+  return `${(billionTenths / 10).toFixed(1)}B`
 }
 
 export function formatCost(value: number | null): string {

@@ -120,6 +120,7 @@ export const ORCA_ISSUE_FIELDS = `
     name
     type
     color
+    position
   }
   team {
     id

@@ -1,3 +1,5 @@
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
+import type { RpcSendParamsExcept } from '#shared/rpc-contract/rpc-send-params'
 import { isWebClientLocation } from '../../../app-shell/platform/web-client-location'
 import {
   visibleAccountHostId,
@@ -194,9 +196,7 @@ async function syncAntigravityUsageOnHost(job: PendingSyncJob): Promise<void> {
       : {})
   }
 
-  const result = await callRuntimeRpc<{
-    ui?: { statusBarItems?: unknown }
-  }>(target, 'ui.get', undefined, rpcOptions)
+  const result = await callRuntimeRpc(target, 'ui.get', undefined, rpcOptions)
   const currentItems = result?.ui?.statusBarItems
   const nextItems = patchAntigravityStatusBarItem(currentItems, job.enabled)
 
@@ -205,23 +205,26 @@ async function syncAntigravityUsageOnHost(job: PendingSyncJob): Promise<void> {
   // a rolled-back v1.4.287 profile still echoes it on ui.get) and prevents a fresh post-#54408
   // profile from undoing OFF on restart.
   try {
-    const writeResponse = await callRuntimeRpc<{ ui?: { statusBarItems?: unknown } }>(
+    const writeResponse = await callRuntimeRpc<RpcResultByMethod['ui.set']>(
       target,
       'ui.set',
       {
         ...(nextItems !== null ? { statusBarItems: nextItems } : {}),
         _antigravityStatusBarDefaultRestored: true
-      },
+      } satisfies RpcSendParamsExcept<'ui.set', 'statusBarItems'>,
       rpcOptions
     )
     // A downgraded #54524 host whose saved list contains newer items (e.g. copilot/deepseek) drops
     // statusBarItems under tolerateUnknownValues and echoes the unchanged list; retry with baseline items.
     if (nextItems !== null && !responseAppliedAntigravity(writeResponse, job.enabled)) {
       const baselineItems = nextItems.filter((item) => BASELINE_STATUS_BAR_ITEM_SET.has(item))
-      await callRuntimeRpc(
+      await callRuntimeRpc<RpcResultByMethod['ui.set']>(
         target,
         'ui.set',
-        { statusBarItems: baselineItems, _antigravityStatusBarDefaultRestored: true },
+        {
+          statusBarItems: baselineItems,
+          _antigravityStatusBarDefaultRestored: true
+        } satisfies RpcSendParamsExcept<'ui.set', 'statusBarItems'>,
         rpcOptions
       )
     }
@@ -237,19 +240,27 @@ async function syncAntigravityUsageOnHost(job: PendingSyncJob): Promise<void> {
   const legacyTasks: Promise<unknown>[] = []
   if (nextItems !== null && Array.isArray(currentItems)) {
     legacyTasks.push(
-      callRuntimeRpc(target, 'ui.set', { statusBarItems: nextItems }, rpcOptions).catch(
-        (uiError) => {
-          console.warn(
-            `[antigravity] Failed to update legacy statusBarItems on runtime ${job.environmentId}:`,
-            uiError
-          )
-        }
-      )
+      callRuntimeRpc<RpcResultByMethod['ui.set']>(
+        target,
+        'ui.set',
+        { statusBarItems: nextItems } satisfies RpcSendParamsExcept<'ui.set', 'statusBarItems'>,
+        rpcOptions
+      ).catch((uiError) => {
+        console.warn(
+          `[antigravity] Failed to update legacy statusBarItems on runtime ${job.environmentId}:`,
+          uiError
+        )
+      })
     )
   }
   if (!job.enabled) {
     legacyTasks.push(
-      callRuntimeRpc(target, 'settings.update', { antigravityUsageEnabled: false }, rpcOptions)
+      callRuntimeRpc<RpcResultByMethod['settings.update']>(
+        target,
+        'settings.update',
+        { antigravityUsageEnabled: false },
+        rpcOptions
+      )
     )
   }
   await Promise.all(legacyTasks)

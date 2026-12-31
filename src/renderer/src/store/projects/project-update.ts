@@ -1,7 +1,5 @@
-import type { StateCreator } from 'zustand'
 import { toast } from 'sonner'
-import type { AppState } from '../types'
-import type { Project } from '../../../../shared/project/project-types'
+import type { AppStoreGet, AppStoreSet } from '../types'
 import { callRuntimeRpc } from '../../runtime/rpc/calls/runtime-rpc-call'
 import { notifyInstalledAgentSkillsChanged } from '@/hooks/skills/discovery/installed-agent-skill-discovery'
 import type { RepoSlice } from '../repos/repo-state'
@@ -23,8 +21,8 @@ import {
 import { translate } from '@/i18n/i18n'
 
 export function createProjectUpdateActions(
-  set: Parameters<StateCreator<AppState>>[0],
-  get: Parameters<StateCreator<AppState>>[1]
+  set: AppStoreSet,
+  get: AppStoreGet
 ): Pick<RepoSlice, 'updateProject'> {
   return {
     updateProject: async (projectId, updates, hostId) => {
@@ -39,7 +37,7 @@ export function createProjectUpdateActions(
           target.kind === 'local'
             ? await window.api.projects.update({ projectId, updates })
             : (
-                await callRuntimeRpc<{ project: Project }>(
+                await callRuntimeRpc(
                   target,
                   'project.update',
                   { projectId, updates: outboundUpdates },
@@ -95,7 +93,7 @@ export function createProjectUpdateActions(
                 const siblingTarget = getProjectSetupRuntimeTarget(siblingHostId)
                 return siblingTarget.kind === 'local'
                   ? window.api.projects.update({ projectId, updates: { config: updates.config } })
-                  : callRuntimeRpc<{ project: Project }>(
+                  : callRuntimeRpc(
                       siblingTarget,
                       'project.update',
                       { projectId, updates: { config: updates.config } },

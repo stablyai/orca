@@ -62,17 +62,19 @@ export function mobileNativeChatOutlivesTurn(message: NativeChatMessage, shared:
   if (isNativeChatOrcaCard(message)) {
     return shared
   }
-  // An MCP app or a send stopped before it started outlives for its own reason.
-  const otherReason = message.blocks.some(
+  // A send stopped before it started outlives for its own reason.
+  return message.blocks.some(
     (block) =>
-      isStoppedBeforeStartBlock(block) || (isToolCallBlock(block) && block.mcpApp !== undefined)
+      isStoppedBeforeStartBlock(block) ||
+      ((isBackgroundTaskBlock(block) || isSubagentGroupBlock(block)) && !finishedFine(block))
   )
+}
+
+/** A background command or subagent, whose row folds with its turn once it finishes. */
+export function mobileNativeChatRunsInBackground(message: NativeChatMessage): boolean {
   return (
-    otherReason ||
-    message.blocks.some(
-      (block) =>
-        (isBackgroundTaskBlock(block) || isSubagentGroupBlock(block)) && !finishedFine(block)
-    )
+    !isNativeChatOrcaCard(message) &&
+    message.blocks.some((block) => isBackgroundTaskBlock(block) || isSubagentGroupBlock(block))
   )
 }
 

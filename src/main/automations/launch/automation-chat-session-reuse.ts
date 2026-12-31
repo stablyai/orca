@@ -18,19 +18,22 @@ import {
   structuredAgentSessionSendBody
 } from '../../../shared/agent-session/requests/structured-agent-session-send-mutation'
 import { automationRunAcceptedTarget } from './automation-agent-run-result'
-import { publishChatTabInBackground } from '../../runtime/session-tabs/chat/background-chat-tab-publication'
+import {
+  publishChatTabInBackground,
+  type ChatTabPublishing
+} from '../../runtime/session-tabs/chat/background-chat-tab-publication'
 
 export async function reuseAutomationChat(
   runtime: OrcaRuntimeService,
   { automation, run, runs, gate }: AutomationChatLaunchRequest
 ): Promise<AutomationChatAgentLaunch | null> {
   let preparationError: { error: unknown } | undefined
-  const store = await runtime.openAgentSessionRecordStore().catch((error: unknown) => {
+  const store = await runtime.parts.host.openAgentSessionRecordStore().catch((error: unknown) => {
     preparationError = { error }
     return null
   })
   try {
-    await runtime.ensureStructuredAgentSessionHost()
+    await runtime.parts.chatHost.ensureStructuredAgentSessionHost()
   } catch (error) {
     preparationError = { error }
   }
@@ -103,7 +106,7 @@ export async function reuseAutomationChat(
       )
       if (sent.ok) {
         gate.accept({ ...target })
-        await openReusedAutomationChat(runtime, host, id)
+        await openReusedAutomationChat(runtime.parts.chats, host, id)
         return target
       }
       if (
@@ -129,7 +132,7 @@ export async function reuseAutomationChat(
       )
       gate.accept({ ...accepted })
       if (host && accepted.chatSessionId) {
-        await openReusedAutomationChat(runtime, host, accepted.chatSessionId)
+        await openReusedAutomationChat(runtime.parts.chats, host, accepted.chatSessionId)
       }
       return accepted
     }
@@ -139,12 +142,12 @@ export async function reuseAutomationChat(
 
 /** A closed chat still receives the queued prompt, so publish that tab without taking focus. */
 async function openReusedAutomationChat(
-  runtime: Pick<OrcaRuntimeService, 'publishStructuredAgentSessionTab' | 'chatTabPersonOf'>,
+  chats: ChatTabPublishing,
   host: NonNullable<ReturnType<typeof getStructuredAgentSessionHost>>,
   sessionId: string
 ): Promise<void> {
   try {
-    await publishChatTabInBackground(runtime, host, sessionId)
+    await publishChatTabInBackground(chats, host, sessionId)
   } catch (error) {
     console.error('[automations] reused chat tab was not opened:', error)
   }

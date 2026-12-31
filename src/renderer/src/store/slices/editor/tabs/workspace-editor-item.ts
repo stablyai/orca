@@ -1,9 +1,13 @@
+import { isShownInAnotherWindow } from '@/runtime/workspace-layout/frames/layout-frame-source-holds'
+import { windowHostId } from '@/lib/workspace/ownership/window-ownership-host'
+import { noteUserFilePick } from '@/lib/workspace/activation/workspace-switch-user-act'
 import { editorContentIsReferenced } from './workspace-editor-files'
 import type { AppState } from '../../../types'
 import type { EditorSlice } from '../types/editor-slice'
 import type { EditorTabSelection, OpenFile } from '../types/open-file'
 import { resolveEditorOpenTargetGroupId } from './editor-open-target-group'
 import { areEditorPreviewTabsEnabled } from './editor-preview-tab-setting'
+import { replaceablePreviewTab } from './replaceable-preview-tab'
 import { isEditorTabContentType, type EditorTabContentType } from './editor-tab-content-type'
 import { getOpenFileExecutionHostId } from '@/lib/workspace/ownership/unified-tab-host-ownership'
 import type { Tab } from '../../../../../../shared/workspace-layout/tab-groups/tab-types'
@@ -22,16 +26,20 @@ export function openWorkspaceEditorItem(
   targetGroupId?: string,
   selection: EditorTabSelection = 'focus',
   /** Where in its group a reopened tab goes back to. */
-  index?: number
+  index?: number,
+  isCurrentRequest?: () => boolean
 ): string {
-  // A worktree shows one graph or PR tab; another workspace (a folder's repo cards) shows one per worktree.
+  if (selection === 'focus') {
+    noteUserFilePick(fileId)
+  }
+  // A task workspace can show its own graph or PR alongside a companion's.
   const isWorktreeSingleton = contentType === 'git-graph' || contentType === 'pull-request'
   const crossWorkspace =
     isWorktreeSingleton &&
     state.openFiles.some((file) => file.id === fileId && file.worktreeId !== worktreeId)
   const singletonTab = isWorktreeSingleton
     ? state.unifiedTabsByWorktree?.[worktreeId]?.find(
-        (tab) => tab.contentType === contentType && (!crossWorkspace || tab.entityId === fileId)
+        (tab) => tab.contentType === contentType && tab.entityId === fileId
       )
     : undefined
   if (singletonTab) {
@@ -77,7 +85,7 @@ export function openWorkspaceEditorItem(
         ? { executionHostId: getOpenFileExecutionHostId(file) }
         : {}),
       ...(resolvedGroupId ? { targetGroupId: resolvedGroupId } : {}),
-      ...(selection === 'none' ? { activate: false } : {}),
+      ...(selection === 'none' || isCurrentRequest?.() === false ? { activate: false } : {}),
       ...(selection === 'background' ? { recordFocus: false } : {})
     })
   }
@@ -92,6 +100,7 @@ export function openWorkspaceEditorItem(
     groupId: resolvedGroupId,
     selection,
     index,
+    isCurrentRequest,
     drawHere
   })
   if (sent) {
@@ -101,24 +110,36 @@ export function openWorkspaceEditorItem(
   return drawHere(fixedTabId)?.id ?? fileId
 }
 export function getReplaceablePreviewFileId(
-  state: Pick<AppState, 'openFiles' | 'unifiedTabsByWorktree' | 'settings'>,
+  state: AppState,
   worktreeId: string,
   targetGroupId: string | undefined
 ): string | null {
-  // Why: callers resolve intent first, but this helper is shared by five open paths — keep it correct for a caller that doesn't.
-  if (!areEditorPreviewTabsEnabled(state)) {
+  // Main may answer with another window's tab and keep the preview; if not, its frame drops the record.
+  if (isShownInAnotherWindow(worktreeId, windowHostId(state, worktreeId))) {
     return null
   }
-  const tabsForWorktree = state.unifiedTabsByWorktree?.[worktreeId] ?? []
-  const previewTab = tabsForWorktree.find(
-    (tab) =>
-      (!targetGroupId || tab.groupId === targetGroupId) &&
-      tab.isPreview &&
-      isEditorTabContentType(tab.contentType)
+  return findReplaceablePreviewFile(state, worktreeId, targetGroupId)?.id ?? null
+}
+
+/** The preview main replaces for a new one, also while another window shows some of the workspace. */
+export function findReplaceablePreviewFile(
+  state: AppState,
+  worktreeId: string,
+  targetGroupId: string | undefined
+): OpenFile | undefined {
+  // Why: callers resolve intent first, but this helper is shared by five open paths — keep it correct for a caller that doesn't.
+  if (!areEditorPreviewTabsEnabled(state)) {
+    return undefined
+  }
+  const previewTab = replaceablePreviewTab(
+    state,
+    state.unifiedTabsByWorktree?.[worktreeId] ?? [],
+    targetGroupId,
+    (tab) => isEditorTabContentType(tab.contentType)
   )
   return previewTab && !editorContentIsReferenced(state, previewTab.entityId, previewTab.id)
-    ? (state.openFiles.find((file) => file.id === previewTab.entityId)?.id ?? null)
-    : null
+    ? state.openFiles.find((file) => file.id === previewTab.entityId)
+    : undefined
 }
 
 export function removeEditorStateForReplacedPreview(

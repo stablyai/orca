@@ -10,31 +10,29 @@ import type {
 import type { PtyRendererDeliveryDebugSnapshot } from './delivery/debug'
 import { PtyProducerFlowController } from './delivery/pty-producer-flow-control'
 import { PtyPendingDataDrainQueue } from './delivery/pty-pending-data-drain-queue'
-import type { RetainedHiddenPtyTail } from './delivery/pty-hidden-delivery-tail'
+import type { HiddenRendererPtyReveal } from './delivery/pty-hidden-delivery-window-scope'
 import type { PendingPtyData } from './delivery/pty-pending-data-drain-contract'
 import { activeRendererPtys } from './delivery/visibility-state'
 import {
   isHiddenPtyDeliveryGateEnabled,
   shouldDropHiddenRendererPtyData
 } from './delivery/pty-hidden-delivery-gate'
-import { tryGetProviderForPty } from './provider/registry'
+import { tryGetProviderForPty } from '../../providers/pty/registry'
 import {
   PtyWindowHolderRegistry,
   type MovePtyToWindowOptions,
   type PtyWindowDeliverySlot
 } from './delivery/pty-window-holder'
-import type { PtyWritePayload } from './ipc/write-input'
 import type {
-  PtyDataPayload,
-  PtyIpcSessionOptions,
   PtyRendererDelivery,
-  SerializeResult
-} from './session-types'
+  PtyWebContents
+} from '../../runtime/terminal/pty/pty-host-bindings'
+import type { PtyWritePayload } from './delivery/write-input'
+import type { PtyDataPayload, PtyIpcSessionOptions, SerializeResult } from './session-types'
 
 export type {
   PtyDataPayload,
   PtyIpcSessionOptions,
-  PtyRendererDelivery,
   RendererPtyDeliveryAccounting,
   SerializeResult
 } from './session-types'
@@ -74,7 +72,7 @@ export type PtyIpcSession = {
   announcedSpawnedIncarnationByPty: Map<
     string,
     {
-      webContents: PtyRendererDelivery['webContents']
+      webContents: PtyWebContents
       lifecycleResetCount: number
       incarnationId: string
     }
@@ -89,7 +87,7 @@ export type PtyIpcSession = {
     {
       resolve: (result: SerializeResult) => void
       timeout: NodeJS.Timeout
-      expectedWebContents: PtyRendererDelivery['webContents']
+      expectedWebContents: PtyWebContents
     }
   >
   canSendPtyDataToRenderer: (
@@ -136,6 +134,7 @@ export type PtyIpcSession = {
     code: number
     incarnationId?: string
     hostLost?: true
+    hostStopping?: true
   }) => void
   sendPtySpawnedToRenderer: (id: string) => void
   requestSerializedBuffer: (
@@ -157,12 +156,8 @@ export type PtyIpcSession = {
     hidden: boolean
   ) => {
     droppable: boolean
-    droppedWhileHidden: boolean
-    hiddenDropEpisode?: number
-    restoreMarkerWithheld?: true
-    hiddenTail?: RetainedHiddenPtyTail
     policyChanged: boolean
-  }
+  } & HiddenRendererPtyReveal
   transitionSpawnHiddenRendererPtyDeliveryState: (id: string, hidden: boolean) => void
   rendererPtyIsKnownHidden: (id: string) => boolean
   schedulePendingDataAfterCreditReport: (creditedAny: boolean) => void

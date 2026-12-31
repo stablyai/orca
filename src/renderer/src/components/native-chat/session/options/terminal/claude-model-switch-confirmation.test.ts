@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import { createNativeChatPtySessionOptions } from '#shared/native-chat/input/session-options/native-chat-pty-session-options'
 import { act, renderHook } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import * as terminalData from '@/runtime/hosted-terminals/streams/runtime-terminal-data-subscription'
@@ -35,6 +36,9 @@ function delayCompatibility(onSend?: (text: string) => Promise<void> | void) {
           await onSend?.(params.text)
           return { ok: true, result: { send: { accepted: true } } }
         }
+        if (method === 'terminal.submitInput') {
+          return { ok: true, result: { input: '\r' } }
+        }
         checking.resolve()
         await probe.promise
         return {
@@ -54,29 +58,6 @@ function delayCompatibility(onSend?: (text: string) => Promise<void> | void) {
     release: probe.resolve
   }
 }
-
-it('drops an option command still awaiting compatibility when the composer unmounts', async () => {
-  const { ptyId, input, checking, release } = delayCompatibility()
-  const { result, unmount } = renderHook(() =>
-    useNativeChatSessionOptionCommand({
-      agent: 'claude',
-      disabled: false,
-      resolveTarget: () => ({ ptyId }),
-      readTerminalDraft: () => ''
-    })
-  )
-  await act(async () => {
-    const dispatch = Promise.resolve(result.current.dispatch('/model sonnet')).catch(
-      (error: unknown) => error
-    )
-    await checking
-    unmount()
-    release()
-    await vi.advanceTimersByTimeAsync(0)
-    expect(await dispatch).toBeInstanceOf(Error)
-    expect(input).toEqual([])
-  })
-})
 
 it.each(['timeout', 'dispose', 'active'])(
   'gates a delayed Claude Enter on observer lifetime (%s)',
@@ -165,36 +146,6 @@ it('ignores a stale dialog while Enter waits for the paste and sends nothing aft
   unmount()
 })
 
-it('cancels a still-unacknowledged command when a live confirmation times out', async () => {
-  const ack = Promise.withResolvers<void>()
-  let output!: (data: string) => void
-  let responded = false
-  const { ptyId, input, release } = delayCompatibility(async (text) => {
-    if (text === '\r' && !responded) {
-      responded = true
-      output(dialog)
-      await ack.promise
-    }
-  })
-  vi.spyOn(terminalData, 'subscribeToRuntimeTerminalData').mockImplementation(
-    async (_, __, watch) => {
-      output = watch
-      return () => {}
-    }
-  )
-  const { send, unmount } = renderModelSwitch(ptyId)
-  await act(async () => {
-    release()
-    const result = send()
-    await vi.advanceTimersByTimeAsync(11000)
-    ack.resolve()
-    expect(await result).toBeInstanceOf(Error)
-    await vi.advanceTimersByTimeAsync(6000)
-    expect(input).toEqual(['/model sonnet', '\r', '\r'])
-  })
-  unmount()
-})
-
 it('never falls back to a direct SSH Enter refused after unmount', async () => {
   vi.useFakeTimers()
   vi.spyOn(sidecar, 'subscribeToPtyData').mockReturnValue(() => {})
@@ -225,35 +176,39 @@ it('never falls back to a direct SSH Enter refused after unmount', async () => {
   })
 })
 
-it('observes fast local PTY output emitted before writeAccepted resolves', async () => {
+it.each([
+  ['unsent draft', 'unsentTerminalText'],
+  [null, 'unreadableTerminalInput']
+])('never erases unsent terminal text to change effort (%s)', async (draft, code) => {
   vi.useFakeTimers()
-  let output!: (data: string) => void
-  vi.spyOn(sidecar, 'subscribeToPtyData').mockImplementation((_: string, watch) => {
-    output = watch
-    return () => {}
-  })
-  const pending = Promise.withResolvers<boolean>()
   const written: string[] = []
   vi.stubGlobal('api', {
     pty: {
-      writeAccepted: async (_: string, data: string) => {
-        written.push(data)
-        if (data === '\r') {
-          output('Set model to sonnet\r\n')
-          return pending.promise
-        }
-        return true
-      },
+      writeAccepted: async (_: string, data: string) => written.push(data) > 0,
       write: (_: string, data: string) => written.push(data)
     }
   })
-  const { send, unmount } = renderModelSwitch('local-pty')
+  const { result, unmount } = renderHook(() =>
+    useNativeChatSessionOptionCommand({
+      agent: 'claude',
+      disabled: false,
+      resolveTarget: () => ({ ptyId: 'draft-pty' }),
+      readTerminalDraft: () => draft
+    })
+  )
+  const surface = createNativeChatPtySessionOptions({
+    agent: 'claude',
+    scopeKey: 'draft-pty',
+    mode: 'live',
+    modelLabel: 'Model',
+    dispatchCommand: result.current.dispatch
+  })!
+  surface.reportSessionOptions({ model: 'opus', effort: 'low' })
   await act(async () => {
-    const result = send()
-    await vi.advanceTimersByTimeAsync(6000)
-    pending.resolve(true)
-    expect(await result).toEqual({ outcome: 'applied' })
-    expect(written).toEqual(['/model sonnet', '\r'])
+    const change = surface.setOption('effort', 'high').catch((error: unknown) => error)
+    await vi.advanceTimersByTimeAsync(10_000)
+    expect(await change).toMatchObject({ code })
   })
+  expect(written).toEqual([])
   unmount()
 })

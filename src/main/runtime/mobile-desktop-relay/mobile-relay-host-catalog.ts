@@ -1,21 +1,21 @@
-import type { RecipeEnvironmentDescription } from '../../../shared/remote-runtime/ephemeral-vm-recipes/recipe-host-removal'
 import {
   parseExecutionHostId,
-  toRuntimeExecutionHostId,
   type ExecutionHostId
 } from '../../../shared/execution-host/execution-host'
 import type {
   MobileRelayHostsListResult,
   MobileRelayHostWorktreesResult
 } from '../../../shared/remote-runtime/relay/mobile-relay-hosts-contract'
-import { getPairedDeviceIdsByEnvironment } from '../../../shared/workspace-view/workspace-creator-visibility'
-import { relayRowStamper } from './mobile-relay-row-stamping'
-import { coarsenRelayedWorktreePsRows } from '../rpc/workspace-client-views/worktree-ps-coarse-activity'
+import {
+  finalizeRelayedWorktreesResult,
+  type MobileRelayRecipeEnvironmentLookup
+} from './mobile-relay-row-stamping'
 import type { WorkspaceSessionState } from '../../../shared/workspace-session/workspace-session-state-types'
-import { getWorkspaceSessionTabActivityIds } from '../../../shared/workspace-session/workspace-session-tab-activity'
 import { worktreeIdentityKey } from '../../../shared/worktree/id'
+import { pluginWslHostIdentityKey } from '#shared/plugins/workers/plugin-wsl-host-identity-key'
 import {
   announceRowChanges,
+  hasWithdrawnChatIcons,
   refreshRelayedRows,
   type ServerRowsMode,
   type ServerWorktreeRows
@@ -47,16 +47,17 @@ import {
   MobileRelayServerProjectCatalogs,
   withinFetchBound
 } from './mobile-relay-server-project-catalogs'
+import type { MobileRelayAsleepRuntimesLookup } from './asleep-recipe-worktree-rows'
 
-export type MobileRelayRecipeEnvironmentLookup = (
-  hostId: string
-) => ReadonlyMap<string, RecipeEnvironmentDescription>
+export type { MobileRelayAsleepRuntimesLookup, MobileRelayRecipeEnvironmentLookup }
 
 export type { ServerRowsMode, ServerWorktreeRows } from './mobile-relay-host-rows-reads'
 
 /** A paired server's workspace as the plugin host's active-workspace context needs it. */
 export type PairedWorkspaceContext = {
   worktreeId: string
+  /** As plugins' `workspace.list` names it; only a WSL host's workspaces are listed there. */
+  identityKey?: string
   path: string
   branch: string
   displayName: string
@@ -81,6 +82,8 @@ export class MobileRelayHostCatalog {
       hostLabelOverrides: () => ReadonlyMap<ExecutionHostId, string>
       getWorkspaceSession: (hostId: ExecutionHostId) => WorkspaceSessionState | null
       recipeEnvironmentsFor?: MobileRelayRecipeEnvironmentLookup
+      asleepRuntimesFor?: MobileRelayAsleepRuntimesLookup
+      repoNameFor?: (repoId: string) => string | undefined
       /** VM checkouts a desktop create has not adopted yet; the phone must not list them. */
       pendingVmCheckouts?: () => PendingVmCheckoutIndex
       now?: () => number
@@ -124,10 +127,10 @@ export class MobileRelayHostCatalog {
     }
     this.contextMissFetchedAt.set(missKey, now)
     const refreshed = await withinFetchBound(
-      this.options.serverRows.refresh(environmentId, host).catch(() => undefined),
+      refreshRelayedRows(this.options, this.rowsAnnouncer, host, 'context'),
       PAIRED_WORKSPACE_CONTEXT_FETCH_TIMEOUT_MS
     )
-    const postListing = refreshed?.listing ?? (await this.options.hosts.list())
+    const postListing = refreshed ?? (await this.options.hosts.list())
     const fetched =
       this.cachedWorkspaceContext(postListing, hostId, environmentId, worktreeId) ?? null
     if (fetched) {
@@ -147,7 +150,7 @@ export class MobileRelayHostCatalog {
     const fence = current ? relayHostFence(current) : null
     const { serverRows } = this.options
     // Path, branch and name are never coarsened, so either mode's rows answer; the newer fetch wins.
-    const rows = fence !== null ? newerServerRows(serverRows, environmentId, fence) : null
+    const rows = fence !== null ? newerServerRows(serverRows, environmentId, fence)?.rows : null
     if (!rows) {
       return undefined
     }
@@ -160,8 +163,12 @@ export class MobileRelayHostCatalog {
       const row = normalizePairedServerRow(hostId, raw)
       if (row && (row.worktreeId === worktreeId || worktreeIdentityKey(row.worktreeId) === key)) {
         const displayName = [row.displayName, row.path].find((label) => label.trim().length > 0)
+        const identityKey = current?.wslDistro
+          ? pluginWslHostIdentityKey(hostId, { id: row.worktreeId, instanceId: row.instanceId })
+          : undefined
         return {
           worktreeId: row.worktreeId,
+          ...(identityKey ? { identityKey } : {}),
           path: row.path,
           branch: row.branch,
           displayName: displayName?.trim() ?? ''
@@ -203,10 +210,14 @@ export class MobileRelayHostCatalog {
   }
 
   private async describe(): Promise<MobileRelayHostsListResult> {
+    const hosts = await describeRelayHosts(this.options.hosts, this.options.hostLabelOverrides())
     return {
-      hosts: (await describeRelayHosts(this.options.hosts, this.options.hostLabelOverrides())).map(
-        toMobileRelayHost
-      )
+      hosts: hosts.map((host) => {
+        if (host.health !== 'available') {
+          this.options.serverRows.reads?.loseContact(host.environmentId)
+        }
+        return toMobileRelayHost(host)
+      })
     }
   }
 
@@ -249,15 +260,13 @@ export class MobileRelayHostCatalog {
   private rowsStillCurrent(host: DescribedRelayHost, mode: ServerRowsMode): boolean {
     const quietSince = this.rowsAnnouncer?.quietSince(host) ?? null
     const fence = relayHostFence(host.identity)
-    const sentAt = this.options.serverRows.sentAt(host.environmentId, fence, mode)
-    const receivedAt =
-      this.options.serverRows.receivedAt?.(host.environmentId, fence, mode) ?? sentAt
+    const cached = this.options.serverRows.cached(host.environmentId, fence, mode)
     return (
       quietSince !== null &&
-      sentAt !== null &&
-      receivedAt !== null &&
-      sentAt > quietSince &&
-      performance.now() - receivedAt < RELAYED_ROWS_REUSE_MS
+      cached !== null &&
+      cached.sentAt > quietSince &&
+      this.options.serverRows.rowsInContact?.(host.environmentId, cached.rows) !== false &&
+      performance.now() - cached.receivedAt < RELAYED_ROWS_REUSE_MS
     )
   }
 
@@ -290,7 +299,16 @@ export class MobileRelayHostCatalog {
       this.rowsAnnouncer?.heldByPlainReader(host) || this.rowsStillCurrent(host, 'exact')
     const mode: ServerRowsMode =
       snapshotPoll && host.rowChanges === true && !exactBeside ? 'coarse' : 'exact'
-    if (host.health === 'available' && !this.rowsStillCurrent(host, mode)) {
+    const fence = relayHostFence(host.identity)
+    // A watch can survive a brief health failure, but a fresh read must confirm withdrawn icons.
+    const heldRows = () =>
+      snapshotPoll
+        ? newerServerRows(this.options.serverRows, host.environmentId, fence)
+        : this.options.serverRows.cached(host.environmentId, fence)
+    if (
+      host.health === 'available' &&
+      (!this.rowsStillCurrent(host, mode) || hasWithdrawnChatIcons(heldRows()?.rows ?? null))
+    ) {
       const refreshedListing = await refreshRelayedRows(
         this.options,
         this.rowsAnnouncer,
@@ -302,46 +320,33 @@ export class MobileRelayHostCatalog {
     }
     const { environments, statusByEnvironmentId } = postListing
     const current = environments.find((environment) => environment.id === host.environmentId)
-    // The request belongs to the pairing that admitted its fetch. Rows held from before the server
-    // outgrew one reply would show agents that no longer update.
-    const tooLarge = this.options.serverRows.tooLarge?.(host.environmentId, postListing) === true
-    if (!current || relayHostFence(current) !== relayHostFence(host.identity) || tooLarge) {
-      return tooLarge ? { worktrees: null, tooLarge } : { worktrees: null }
-    }
-    const fence = relayHostFence(current)
-    // A snapshot poll takes the newer of the exact and coarse rows, so its list never steps back.
-    const rows = snapshotPoll
-      ? newerServerRows(this.options.serverRows, host.environmentId, fence)
-      : this.options.serverRows.rows(host.environmentId, fence)
-    if (!current || !rows) {
+    if (!current || relayHostFence(current) !== fence) {
       return { worktrees: null }
     }
-    const desktopDeviceIds = getPairedDeviceIdsByEnvironment([current], statusByEnvironmentId)
-    const sessionActivity = new Set(
-      [
-        ...getWorkspaceSessionTabActivityIds(
-          this.options.getWorkspaceSession(toRuntimeExecutionHostId(host.environmentId))
-        )
-      ].map(worktreeIdentityKey)
-    )
-    let recipeEnvironments: ReadonlyMap<string, RecipeEnvironmentDescription> | undefined
-    try {
-      recipeEnvironments = this.options.recipeEnvironmentsFor?.(
-        toRuntimeExecutionHostId(host.environmentId)
-      )
-    } catch {
-      // The tag only decorates rows; an unreadable VM store must not blank the phone's list (left undefined).
-    }
-    const pending = this.options.pendingVmCheckouts?.()
-    // Only desktop reads request background-removal support.
-    const listed = rows.filter(
-      (row) => row.removing !== true && !(pending && isPendingVmCheckout(pending, row))
-    )
-    return {
-      // Why: coarsened before the desktop's stamps so the order is the server's own snapshot order; exact-mode rows stay exact.
-      worktrees: (options?.coarseActivity ? coarsenRelayedWorktreePsRows(listed) : listed).map(
-        relayRowStamper(host.environmentId, desktopDeviceIds, sessionActivity, recipeEnvironments)
-      )
-    }
+    const postHost =
+      postListing === initialListing ? host : describeRelayHost(postListing, host.environmentId)
+    const tooLarge = this.options.serverRows.tooLarge?.(host.environmentId, postListing) === true
+    const cached = tooLarge ? null : heldRows()
+    const statusEntry = statusByEnvironmentId.get(host.environmentId)
+    // Match applyEphemeralVmHostLifecycles: only a verified or blocked ready answer counts; failed probes do not.
+    const availableCheckedAt =
+      (postHost?.health === 'available' ||
+        (postHost?.health === 'blocked' && statusEntry?.snapshot?.transport === 'ready')) &&
+      (statusEntry?.status != null || statusEntry?.snapshot?.verification === 'blocked')
+        ? statusEntry.checkedAt
+        : null
+    return finalizeRelayedWorktreesResult(this.options, {
+      environment: current,
+      hostId: host.hostId,
+      rowsAnnouncer: this.rowsAnnouncer,
+      cached,
+      available:
+        postHost?.health === 'available' &&
+        this.options.serverRows.rowsInContact?.(host.environmentId, cached?.rows ?? null) !== false,
+      tooLarge,
+      availableCheckedAt,
+      coarseActivity: snapshotPoll,
+      statusByEnvironmentId
+    })
   }
 }

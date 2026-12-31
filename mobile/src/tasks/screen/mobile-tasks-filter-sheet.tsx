@@ -1,4 +1,5 @@
 import type { ConnectionPresentationModel } from '../screen-state/use-mobile-tasks-connection-presentation'
+import type { ProjectBoard } from '../project-board/use-project-board'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import {
   BottomDrawer,
@@ -8,46 +9,30 @@ import {
 } from '../../components/bottom-drawer/BottomDrawer'
 import { useBottomDrawerModalHostBackClaim } from '../../components/bottom-drawer/bottom-drawer-modal-host-scope'
 import { useBackClaim } from '../../navigation/use-back-claim'
-import { MobileSegmentedControl } from '../../components/controls/MobileSegmentedControl'
 import { SheetHeader } from '../../components/nav-bar/SheetHeader'
-import { spacing } from '../../theme/mobile-theme'
-import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
-import { githubKindOptions } from '../task-list/mobile-tasks-options'
-import {
-  mobileTasksFilterCount,
-  resetMobileTasksFilters,
-  selectMobileTasksGitHubKind,
-  selectMobileTasksProvider
-} from './mobile-tasks-filter-selection'
+import { mobileTasksFilterCount, resetMobileTasksFilters } from './mobile-tasks-filter-selection'
 import { MobileTasksFilterPage, type MobileTasksFilterPageKey } from './mobile-tasks-filter-pages'
-import {
-  ChoiceSection,
-  GitHubItemsSections,
-  GitHubProjectSections,
-  GitLabSections,
-  JiraSections,
-  LinearSections
-} from './mobile-tasks-filter-sections'
+import { GitHubProjectSections, LinearSections, TabSections } from './mobile-tasks-filter-sections'
 
 function FilterSheetContent({
   model,
-  pager
+  pager,
+  onBack,
+  onClose
 }: {
-  model: ConnectionPresentationModel
+  model: ConnectionPresentationModel & ProjectBoard
+  onBack: () => void
+  onClose: () => void
   pager: OptionPagerControls<MobileTasksFilterPageKey>
 }) {
-  const styles = useThemedStyles(stylesSheet)
   const tr = useMobileTranslation()
-  const { provider, providerOptions, githubMode, setShowFilterSheet } = model
+  const { provider, tasksView } = model
   const done = {
     label: tr('tasks.filterSheet.done', 'Done'),
-    onPress: () => setShowFilterSheet(false)
+    onPress: onClose
   }
-  const connected =
-    !(provider === 'linear' && !model.linearConnected) &&
-    !(provider === 'jira' && !model.jiraConnection.connected)
   const page = pager.page ? (
-    <MobileTasksFilterPage model={model} page={pager.page} onBack={pager.close} done={done} />
+    <MobileTasksFilterPage model={model} page={pager.page} onBack={onBack} done={done} />
   ) : null
   const main = (
     <>
@@ -60,69 +45,52 @@ function FilterSheetContent({
         }}
         trailing={done}
       />
-      {providerOptions.length > 1 ? (
-        <MobileSegmentedControl
-          segments={providerOptions}
-          selected={provider}
-          onSelect={(next) => {
-            if (next !== provider) {
-              selectMobileTasksProvider(model, next)
-            }
-          }}
-          fill
-          onSheet
-          testIDPrefix="mobile-tasks-provider-"
-          style={styles.segmented}
-        />
-      ) : null}
-      {provider === 'github' ? (
-        <ChoiceSection
-          title={tr('tasks.filterSheet.show', 'Show')}
-          options={githubKindOptions(tr)}
-          selected={githubMode === 'project' ? 'project' : model.githubKind}
-          onSelect={(kind) => selectMobileTasksGitHubKind(model, kind)}
-        />
-      ) : null}
-      {!connected ? null : provider === 'github' && githubMode === 'project' ? (
-        <GitHubProjectSections model={model} pager={pager} />
+      {tasksView !== 'board' ? (
+        <TabSections model={model} pager={pager} />
       ) : provider === 'github' ? (
-        <GitHubItemsSections model={model} pager={pager} />
-      ) : provider === 'gitlab' ? (
-        <GitLabSections model={model} pager={pager} />
-      ) : provider === 'linear' ? (
-        <LinearSections model={model} pager={pager} />
+        <GitHubProjectSections model={model} pager={pager} />
       ) : (
-        <JiraSections model={model} pager={pager} />
+        <LinearSections model={model} pager={pager} />
       )}
     </>
   )
   return <OptionPager pager={pager} main={main} page={page} />
 }
 
-/** Source, what to show, scope and sort in one sheet; pickers push inside it instead of replacing it. */
-export function MobileTasksFilterSheet({ model }: { model: ConnectionPresentationModel }) {
+/** A tab's sources, state, scope and sort, or an open board's own options, in one sheet; pickers push inside it instead of replacing it. */
+export function MobileTasksFilterSheet({
+  model
+}: {
+  model: ConnectionPresentationModel & ProjectBoard
+}) {
   const pager = useOptionPager<MobileTasksFilterPageKey>()
-  const back = pager.page
-    ? () => {
-        pager.close()
-        return true
-      }
-    : null
+  const leaveProject = () => {
+    if (pager.page === 'project') {
+      model.cancelGitHubProjectAdd()
+    }
+  }
+  const onBack = () => {
+    leaveProject()
+    pager.close()
+    return true
+  }
+  const onClose = () => {
+    leaveProject()
+    model.setShowFilterSheet(false)
+  }
+  const back = pager.page ? onBack : null
   // Back from a page returns to the main sheet; the drawer's own claim closes it from there.
   useBottomDrawerModalHostBackClaim(back)
   useBackClaim(back)
   return (
     <BottomDrawer
       visible={model.taskUiReady && model.showFilterSheet}
+      onDismissChange={pager.page === 'project' ? model.cancelGitHubProjectAdd : undefined}
       onClose={() => model.setShowFilterSheet(false)}
       onAfterClose={pager.forget}
       scrollResetKey={pager.page}
     >
-      <FilterSheetContent model={model} pager={pager} />
+      <FilterSheetContent model={model} pager={pager} onBack={onBack} onClose={onClose} />
     </BottomDrawer>
   )
 }
-
-const stylesSheet = themedStyleSheet(() => ({
-  segmented: { marginBottom: spacing.xs }
-}))

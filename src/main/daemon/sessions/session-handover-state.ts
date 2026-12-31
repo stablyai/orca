@@ -3,6 +3,7 @@ import type { TuiAgent } from '../../../shared/agent-launch/catalog/tui-agent'
 import type { PtyOwnerBackend } from '../../../shared/terminal/pty/lifecycle/pty-owner-backend'
 import { buildFreshShellViewportSequence } from '../../../shared/terminal/viewport/terminal-fresh-shell-viewport'
 import { HeadlessEmulator } from '../emulation/headless-emulator'
+import type { DaemonLaunchNote } from '../protocol/daemon-launch-note-protocol'
 import type { PendingOutputRecord } from '../protocol/daemon-rpc-contract'
 import type { RustPtySubprocessMeta } from './session-subprocess-handle'
 import type {
@@ -54,7 +55,10 @@ export type HandoverSessionRecord = {
   sessionId: string
   incarnationId: string
   terminalHandle?: string
+  openCodeProfileId?: string
   launchAgent?: TuiAgent
+  /** Null for none or an unproven one; older daemons omit it. */
+  launchNote?: DaemonLaunchNote | null
   wslDistro?: string
   ownerBackend?: PtyOwnerBackend
   cols: number
@@ -165,14 +169,6 @@ export function createSeededHeadlessEmulator(params: {
   return { emulator, historySeeded, historySeedShellPosition }
 }
 
-export function measurePendingOutputBytes(records: readonly PendingOutputRecord[]): number {
-  let bytes = 0
-  for (const record of records) {
-    bytes += record.kind === 'output' ? record.data.length : 8
-  }
-  return bytes
-}
-
 export function buildOutputPlaneHandoverState(params: {
   checkpoint: SuspendedEmulatorCheckpoint | null
   outputSequence: number
@@ -204,7 +200,9 @@ export function buildHandoverSessionRecord(params: {
   sessionId: string
   incarnationId: string
   terminalHandle: string | null
+  openCodeProfileId?: string
   launchAgent: TuiAgent | null
+  launchNote: DaemonLaunchNote | null
   wslDistro: string | null
   ownerBackend?: PtyOwnerBackend
   appliedSize: { cols: number; rows: number } | null
@@ -219,7 +217,9 @@ export function buildHandoverSessionRecord(params: {
     sessionId: params.sessionId,
     incarnationId: params.incarnationId,
     ...(params.terminalHandle ? { terminalHandle: params.terminalHandle } : {}),
+    ...(params.openCodeProfileId ? { openCodeProfileId: params.openCodeProfileId } : {}),
     ...(params.launchAgent ? { launchAgent: params.launchAgent } : {}),
+    launchNote: params.launchNote,
     ...(params.wslDistro ? { wslDistro: params.wslDistro } : {}),
     ...(params.ownerBackend ? { ownerBackend: params.ownerBackend } : {}),
     cols: params.appliedSize?.cols ?? output.checkpoint.cols,

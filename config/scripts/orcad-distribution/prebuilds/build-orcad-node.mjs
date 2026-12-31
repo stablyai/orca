@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Builds one orcad package for a server target and, for the build host's own target, places the
-// pinned Node it references at `<out>/../runtimes/node-<sha256>/` (design D2).
+// pinned Node it references at `<out>/../runtimes/node-<sha256>/`.
 import { chmodSync, copyFileSync, existsSync, mkdirSync, rmSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import {
@@ -12,7 +12,7 @@ import { orcadNodeRuntimeRelativePath } from '../../../../src/shared/remote-runt
 import { ORCAD_PREBUILDS_DIR } from './build-orcad-prebuilds.mjs'
 import { findSlotProblems, readManifest } from './orcad-prebuild-slot-contents.mjs'
 import { ensurePinnedNodeExecutable } from './pinned-node-downloads.mjs'
-import { runProcessSync } from '@orca/process-host'
+import { runProcess, runProcessSync } from '@orca/process-host'
 import { currentTarget } from './server-build-target.mjs'
 
 const root = resolve(import.meta.dirname, '../../../..')
@@ -75,16 +75,14 @@ function ensurePrebuildSlot(target, isCurrent) {
   }
 }
 
-async function main() {
-  const target = argument('--target') ?? currentTarget()
+export async function buildOrcadNode({ target, outputDir, sharedJavaScript, env = process.env }) {
   if (!SERVER_TARGETS.includes(target)) {
     throw new Error(`Unsupported server target: ${target}`)
   }
-  const outputDir = resolve(argument('--out-dir') ?? join(root, 'out', 'orcad'))
   const isCurrent = target === currentTarget()
   ensurePrebuildSlot(target, isCurrent)
   const runtimePath = isCurrent ? await placeRuntime(outputDir, target) : null
-  const result = runProcessSync({
+  const result = await runProcess({
     program: process.execPath,
     args: [
       '--disable-warning=MODULE_TYPELESS_PACKAGE_JSON',
@@ -92,17 +90,18 @@ async function main() {
     ],
     cwd: root,
     env: {
-      ...process.env,
+      ...env,
+      ORCAD_TEMPLATE_JAVASCRIPT: sharedJavaScript ?? '',
       ORCAD_BUILD_TARGET: target,
       ORCAD_OUT_DIR: outputDir,
-      ORCAD_PREBUILDS_DIR: ORCAD_PREBUILDS_DIR,
+      ORCAD_PREBUILDS_DIR,
       ...(runtimePath ? { ORCAD_NODE_RUNTIME_PATH: runtimePath } : {})
     },
     stdio: 'inherit',
     timeoutMs: null
   })
   if (result.code !== 0) {
-    process.exit(result.code ?? 1)
+    throw new Error(`orcad ${target} package build failed with exit ${result.code ?? 'unknown'}`)
   }
   if (runtimePath && !existsSync(runtimePath)) {
     throw new Error(`build-orcad removed the runtime at ${runtimePath}`)
@@ -110,5 +109,8 @@ async function main() {
 }
 
 if (process.argv[1]?.endsWith('build-orcad-node.mjs')) {
-  await main()
+  await buildOrcadNode({
+    target: argument('--target') ?? currentTarget(),
+    outputDir: resolve(argument('--out-dir') ?? join(root, 'out', 'orcad'))
+  })
 }

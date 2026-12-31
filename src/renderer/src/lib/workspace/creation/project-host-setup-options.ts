@@ -273,7 +273,7 @@ function canSetProjectLocation(
   return pendingSetup.setupState === 'not-set-up' || pendingSetup.setupState === 'error'
 }
 
-function getHostConnectAction(
+export function getHostConnectAction(
   host: ExecutionHostRegistryEntry
 ): NeedsSetupProjectHostOption['connectAction'] | undefined {
   if (host.health !== 'disconnected' && host.health !== 'error') {
@@ -289,7 +289,7 @@ function getHostConnectAction(
   return undefined
 }
 
-function compareProjectHostSetupOptions(
+export function compareProjectHostSetupOptions(
   a: ProjectHostSetupOption,
   b: ProjectHostSetupOption
 ): number {

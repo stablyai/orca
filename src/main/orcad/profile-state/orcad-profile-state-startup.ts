@@ -1,7 +1,9 @@
+import type { BackendCoreHost } from '../../backend/core-runtime'
 import { createProfileStateStoreForStartup } from '../../persistence/profile-state/startup/profile-state-startup-authority'
 import type { ProfileStateStoreFactoryResult } from '../../persistence/profile-state/startup/profile-state-store-factory'
 import { ensureActiveOrcaProfile } from '../../orca-profiles/profile-index-store'
 import { initializeTeamCapabilities } from '../../orca-profiles/cloud-auth/initialize-team-capabilities'
+import { recordSharingAtLaunch } from '../../telemetry/consent'
 import { initOrcaProfilePaths } from '../../orca-profiles/profile-storage-paths'
 import { initSshHostKeyStoreFile } from '../../ssh/host-keys/ssh-host-key-store'
 import { initOrcadHeldFenceTokenFile } from '../../managed-server/activation/orcad-held-fence-tokens'
@@ -39,6 +41,7 @@ export function setDesktopCoreWslStartup(steps: ProfileStateWslStartup | undefin
 
 type OrcadProfileStateStartup = {
   store: ProfileStateStoreFactoryResult['store']
+  teamCapabilitiesKnown: boolean
   authority: {
     backend: ProfileStateStoreFactoryResult['backend']
     classification: ProfileStateStoreFactoryResult['classification']
@@ -49,19 +52,31 @@ type OrcadProfileStateStartup = {
 }
 
 export async function createOrcadProfileStateStartup(
-  userDataPath: string
+  userDataPath: string,
+  {
+    onPersistenceSaveDelayChanged,
+    desktopProfile = false
+  }: Pick<BackendCoreHost, 'onPersistenceSaveDelayChanged' | 'desktopProfile'> = {}
 ): Promise<OrcadProfileStateStartup> {
   const wsl = desktopCoreWslStartup
   initOrcaProfilePaths()
   const profile = ensureActiveOrcaProfile(userDataPath)
-  await initializeTeamCapabilities(userDataPath, profile.profile)
+  const teamCapabilitiesKnown =
+    (await initializeTeamCapabilities(userDataPath, profile.profile)) === 'known'
   await wsl?.beforeDriveAnswers(profile.profile.id)
   // As main does: install the access gate's mapped-drive checks, then seed saved drive answers,
   // before the store loads, so a backend or orcad core gates a WSL-mapped project like main.
   const { loadWslMappedDriveStartup } =
     await import('../../wsl/filesystem/wsl-mapped-drive-startup')
   const classifyProjectDrives = await loadWslMappedDriveStartup(userDataPath)
-  await wsl?.beforeStore()
+  if (wsl) {
+    await wsl.beforeStore()
+  } else {
+    // File reads only: without them the store's load sweeps can't prove a repo id unmoved and skip.
+    const { loadWslMoveFenceAndMovedChats } =
+      await import('../../persistence/moving-wsl-projects/desktop-state/wsl-moved-chat-record-startup')
+    await loadWslMoveFenceAndMovedChats(userDataPath)
+  }
   // Real persistence avoids falsely empty RPCs; headless authority keeps automations owned by this host.
   const result = await createProfileStateStoreForStartup({
     userDataPath,
@@ -70,7 +85,10 @@ export async function createOrcadProfileStateStartup(
     profileId: profile.profile.id,
     runtime: 'orcad',
     storageAuthority: 'runtime',
-    writerIdleStopMs: orcadProfileWriterIdleStopMs()
+    leaveUsageSharingUnset: !desktopProfile,
+    serverProfile: !desktopProfile,
+    writerIdleStopMs: orcadProfileWriterIdleStopMs(),
+    ...(onPersistenceSaveDelayChanged ? { onPersistenceSaveDelayChanged } : {})
   })
   const authority = {
     backend: result.backend,
@@ -80,6 +98,10 @@ export async function createOrcadProfileStateStartup(
     migrated: result.migrated
   }
   try {
+    // A paired client can change the desktop's pending sidebar choices while sharing is off.
+    if (!desktopProfile && result.store.getSettings().telemetry?.sidebarChoices) {
+      recordSharingAtLaunch(result.store)
+    }
     // Before any scan, sweep or restore reads a project's drive: only a known WSL letter is gated.
     await classifyProjectDrives(result.store)
     await wsl?.afterDrives(result.store)
@@ -89,7 +111,7 @@ export async function createOrcadProfileStateStartup(
     recordOrcadServedProfile(profile.profile.id)
     // Restart recovery reads an existing orchestration database synchronously during construction.
     await loadOrchestrationDbClassIfPresent(result.store, userDataPath)
-    return { store: result.store, authority }
+    return { store: result.store, authority, teamCapabilitiesKnown }
   } catch (error) {
     try {
       await result.store.freezeWritesAsync()

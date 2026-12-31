@@ -1,3 +1,6 @@
+import type { RpcSendParams } from '#shared/rpc-contract/rpc-send-params'
+import type { ParamsThen } from '#shared/rpc-contract/rpc-typed-call'
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import type { CommandHandler, HandlerContext } from '../../dispatch/dispatch'
 import { requirePluginPathArg } from '../plugin-cli-output'
 import { formatPluginDevWatchEvent, type PluginDevWatchApproval } from './plugin-dev-watch-events'
@@ -5,8 +8,8 @@ import { runPluginDevWatch, type PluginDevWatchHost } from './plugin-dev-watch-l
 import { onPluginDevWatchInterrupt, waitUnlessAborted } from './plugin-dev-watch-process'
 import { RuntimeClientError, RuntimeRpcFailureError } from '../../runtime/connection/types'
 import { writeStdoutLine } from '../../output/stdout-line'
-import type { PluginHostListEntry } from '../../../shared/plugins/plugin-list-entry'
-import { CLI_BOOLEAN_FLAGS } from '../../../shared/cli/cli-argument-boundary'
+import { errorMessage } from '../../../shared/errors/error-message'
+import { withoutPluginFlags } from '../plugin-approval-rerun'
 import { checkPluginDevFolder } from './plugin-dev-watch-check'
 import { pluginDevWatchConfirmFor } from './plugin-dev-watch-approval'
 import { pluginDevWatchShotPanel, type PluginDevWatchShotHost } from './plugin-dev-watch-shot'
@@ -20,8 +23,7 @@ import {
   refreshDevTypes,
   resolveHostPluginPath,
   translatePluginRpcError,
-  type DevLoadResult,
-  type LogsResult
+  type PluginMethod
 } from '../plugin-runtime'
 
 /** The host did not answer: Orca quit, or the network to a remote server dropped. */
@@ -32,27 +34,8 @@ const WATCH_ONLY_FLAGS = new Set(['check', 'shot', 'shot-panel', 'approve'])
 
 /** `orca … plugin dev watch <dir>` → `… plugin dev reload <dir>`, so approving keeps this session. */
 export function devReloadArgs(rawArgs: readonly string[]): string[] {
-  const watch = rawArgs.findIndex((arg, index) => arg === 'watch' && rawArgs[index - 1] === 'dev')
-  const kept: string[] = []
-  for (let index = 0; index < rawArgs.length; index += 1) {
-    const arg = rawArgs[index]
-    const name = arg.startsWith('--') ? arg.slice(2).split('=')[0] : null
-    if (name === null || !WATCH_ONLY_FLAGS.has(name)) {
-      kept.push(index === watch ? 'reload' : arg)
-      continue
-    }
-    // Same value rule as parseArgs: a non-boolean flag takes the next token unless it is a flag.
-    const next = rawArgs[index + 1]
-    if (
-      !arg.includes('=') &&
-      !CLI_BOOLEAN_FLAGS.has(name) &&
-      next !== undefined &&
-      !next.startsWith('--')
-    ) {
-      index += 1
-    }
-  }
-  return kept
+  const kept = withoutPluginFlags(rawArgs, WATCH_ONLY_FLAGS)
+  return kept.map((arg, index) => (arg === 'watch' && kept[index - 1] === 'dev' ? 'reload' : arg))
 }
 
 function approvalOf(error: unknown): PluginDevWatchApproval | null {
@@ -69,14 +52,23 @@ function approvalOf(error: unknown): PluginDevWatchApproval | null {
 }
 
 /** Why classify before translating: any reply, even an error, proves the host is still there. */
-async function pollHost<T>(ctx: HandlerContext, method: string, params?: unknown): Promise<T> {
+function pollHost<Method extends PluginMethod>(
+  ctx: HandlerContext,
+  method: Method,
+  ...rest: ParamsThen<RpcSendParams<Method>>
+): Promise<RpcResultByMethod[Method]>
+async function pollHost<Method extends PluginMethod>(
+  ctx: HandlerContext,
+  method: Method,
+  params?: unknown
+) {
   try {
-    return (await ctx.client.call<T>(method, params)).result
+    return (await ctx.client.call<RpcResultByMethod[Method]>(method, params)).result
   } catch (error) {
     if (error instanceof RuntimeRpcFailureError) {
       throw translatePluginRpcError(ctx, method, error)
     }
-    throw new PluginHostUnreachableError(error instanceof Error ? error.message : String(error))
+    throw new PluginHostUnreachableError(errorMessage(error))
   }
 }
 
@@ -135,14 +127,14 @@ export function bindPluginDevWatchHost(ctx: HandlerContext, path: string): Plugi
     ...(shotDir ? { shot: bindShotHost(ctx, shotDir, shotPanel) } : {}),
     refreshTypes: () => refreshDevTypes(ctx, path),
     devLoad: (approvalFingerprint) =>
-      callPlugins<DevLoadResult>(ctx, 'plugins.devLoad', {
+      callPlugins(ctx, 'plugins.devLoad', {
         path,
         approvalFingerprint:
           approvalFingerprint ?? (typeof approve === 'string' ? approve : undefined)
       }),
-    list: () => pollHost<PluginHostListEntry[]>(ctx, 'plugins.list'),
+    list: () => pollHost(ctx, 'plugins.list'),
     logs: (pluginKey, after) =>
-      pollHost<LogsResult>(ctx, 'plugins.getLogs', { pluginKey, ...(after ? { after } : {}) }),
+      pollHost(ctx, 'plugins.getLogs', { pluginKey, ...(after ? { after } : {}) }),
     approvalNeeded: async () => {
       const reloadCtx = { ...ctx, rawArgs: devReloadArgs(ctx.rawArgs ?? []) }
       try {

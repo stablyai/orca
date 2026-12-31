@@ -19,7 +19,7 @@ export function refreshSharedBotHosts(): void {
 
 /** This process's connector, for the startup, auth and quit hooks. */
 export function mainProcessConnectorCloud(): ConnectorCloud | null {
-  return state.core.runtime?.getConnectorCloud() ?? null
+  return state.core.runtime?.parts.bots.getConnectorCloud() ?? null
 }
 
 /** Quit and relaunch: the relay host and the connector stop taking cloud work before teardown. */

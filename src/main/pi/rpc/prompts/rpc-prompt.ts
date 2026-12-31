@@ -79,8 +79,7 @@ async function readImage(
   if (!block.path) {
     throw attachmentError('Pi image needs a local path', { reason: 'noSource' })
   }
-  const mimeType = agentInlineImageMimeType(block.path)
-  if (!mimeType) {
+  if (!agentInlineImageMimeType(block.path)) {
     throw attachmentError('Pi image file type is unsupported', { reason: 'unsupportedType' })
   }
   let bytes: Buffer
@@ -98,12 +97,13 @@ async function readImage(
   if (bytes.byteLength === 0) {
     throw attachmentError('Pi image is empty', { reason: 'empty' })
   }
-  if (detectImageFileSignature(bytes)?.mimeType !== mimeType) {
+  const detectedMimeType = detectImageFileSignature(bytes)?.mimeType
+  if (!detectedMimeType) {
     throw attachmentError('Pi image file did not contain a supported image', {
       reason: 'unsupportedType'
     })
   }
-  return { bytes, mimeType }
+  return { bytes, mimeType: detectedMimeType }
 }
 
 export async function preparePiRpcPrompt(

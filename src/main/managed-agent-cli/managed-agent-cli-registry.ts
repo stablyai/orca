@@ -22,7 +22,7 @@ import {
   OPENCODE2_MINIMUM_VERSIONS,
   OPENCODE_MINIMUM_VERSIONS
 } from '../acp/launch/acp-minimum-versions'
-import { readInheritedPath } from '../ipc/pty/host-env/path'
+import { readInheritedPath } from '../pty/host-env/path'
 import { resolvePathEnvKey } from '../pty/environment/windows-path-segment-merge'
 import {
   normalizePathDir,

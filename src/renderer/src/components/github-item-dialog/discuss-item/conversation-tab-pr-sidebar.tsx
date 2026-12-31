@@ -38,7 +38,7 @@ export function ConversationTabPRSidebar({
   detailsLoaded: boolean
   headSha: string | undefined
   checks: GitHubWorkItemDetails['checks']
-  onChecksUpdated: (checks: PRCheckDetail[]) => void
+  onChecksUpdated: (checks: PRCheckDetail[], refreshedOwner?: GitHubWorkItem) => void
   onReviewersRequested: (reviewRequests: GitHubAssignableUser[]) => void
 }): React.JSX.Element {
   return (

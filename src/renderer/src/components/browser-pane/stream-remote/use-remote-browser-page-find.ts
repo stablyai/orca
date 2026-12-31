@@ -1,3 +1,4 @@
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import { useCallback, useEffect, useState, type KeyboardEvent, type RefObject } from 'react'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { useRuntimeEnvironmentCapability } from '@/runtime/rpc/compatibility/use-runtime-environment-capability'
@@ -41,7 +42,8 @@ export function createRemoteBrowserFindTarget(send: RemoteFindSend): BrowserFind
           await send('browser.stopFindInPage', {})
           continue
         }
-        const { requestId, text, forward, findNext } = step
+        // Hosts hand an omitted `forward` to Electron as undefined, which searches backward from the last match.
+        const { requestId, text, forward = true, findNext } = step
         const result = await send('browser.findInPage', { text, forward, findNext })
         if (result) {
           for (const listener of listeners) {
@@ -131,7 +133,7 @@ export function useRemoteBrowserPageFind({
         return null
       }
       try {
-        const result = await callRuntimeRpc<BrowserFindInPageResult>(
+        const result = await callRuntimeRpc<RpcResultByMethod['browser.findInPage']>(
           target,
           method,
           { worktree: runtimeWorktree, page: pageId, ...params },

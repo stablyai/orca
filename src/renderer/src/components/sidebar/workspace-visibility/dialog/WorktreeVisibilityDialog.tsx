@@ -51,6 +51,7 @@ import { createWorktreeVisibilitySourceMutation } from '../sources/worktree-visi
 import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../../shared/identifiers/non-secure-context-uuid'
 import { selectDetectedWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
 import { appStoreActions } from '@/store/actions'
+import { preventOutsideDismissWhenDirty } from '@/lib/overlay-interaction/outside-dismiss-guard'
 
 export default function WorktreeVisibilityDialog(): React.JSX.Element | null {
   const activeModal = useAppStoreKey('activeModal')
@@ -65,6 +66,7 @@ export default function WorktreeVisibilityDialog(): React.JSX.Element | null {
   const [busyPath, setBusyPath] = useState<string | null>(null)
   const [isToggling, setIsToggling] = useState(false)
   const [listState, setListState] = useState<'checking' | 'ready' | 'failed'>('checking')
+  const [hasAddSourceDraft, setHasAddSourceDraft] = useState(false)
 
   const isOpen = activeModal === 'worktree-visibility'
   const repoId = typeof modalData.repoId === 'string' ? modalData.repoId : ''
@@ -332,11 +334,20 @@ export default function WorktreeVisibilityDialog(): React.JSX.Element | null {
   }
 
   return (
-    <Dialog open onOpenChange={(open) => !open && closeModal()}>
+    <Dialog
+      open
+      onOpenChange={(open) => {
+        if (!open) {
+          setHasAddSourceDraft(false)
+          closeModal()
+        }
+      }}
+    >
       <DialogContent
         surface="opaque-panel"
         // Bounded so a long list scrolls inside its own region instead of growing the dialog.
         className="flex max-h-[64vh] flex-col sm:max-w-[520px]"
+        onInteractOutside={preventOutsideDismissWhenDirty(() => hasAddSourceDraft)}
         onEscapeKeyDown={(event) => {
           // Esc in the folder field cancels the field, not the dialog.
           if (event.target instanceof Element && event.target.closest('[data-add-source-form]')) {
@@ -359,6 +370,7 @@ export default function WorktreeVisibilityDialog(): React.JSX.Element | null {
           onAdd={handleAddSource}
           onRemove={(source) => void handleRemoveSource(source)}
           onRetry={() => void handleRetryList()}
+          onAddSourceDraftChange={setHasAddSourceDraft}
         />
       </DialogContent>
     </Dialog>

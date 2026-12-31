@@ -3,7 +3,6 @@ import {
   JIRA_STATUS_FILTER_UPDATE_REQUIRED
 } from '../../../../shared/jira/jira-quick-filters'
 import type {
-  JiraComment,
   JiraConnectArgs,
   JiraConnectionStatus,
   JiraCreateField,
@@ -11,14 +10,9 @@ import type {
   JiraIssueFilter,
   JiraIssueListFilters,
   JiraIssueType,
-  JiraIssueUpdate,
-  JiraMutationResult,
-  JiraPriority,
   JiraProject,
   JiraProjectStatusOrder,
-  JiraSiteSelection,
-  JiraTransition,
-  JiraViewer
+  JiraSiteSelection
 } from '../../../../shared/jira/jira-types'
 import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import { searchLocalJiraIssues } from './local-jira-search-cancellation'
@@ -32,26 +26,17 @@ import type { RowLessSource as RuntimeJiraSettings } from '../hosts/selection/de
 import { parseJiraConnectionStatus } from './runtime-jira-connection-status'
 import {
   captureJiraTargetRevision,
-  invalidateInFlightJiraStatus,
+  invalidateInFlightJiraReads,
   isSameJiraTargetRevision,
   jiraListProjectsForTarget,
   jiraStatusForTarget
 } from './runtime-jira-project-client'
 
-import {
-  jiraGetIssueForTarget,
-  jiraUpdateIssueForTarget,
-  jiraAddIssueCommentForTarget,
-  jiraIssueCommentsForTarget,
-  jiraListPrioritiesForTarget,
-  jiraListTransitionsForTarget
-} from './runtime-jira-detail-client'
+import { jiraGetIssueForTarget } from './runtime-jira-detail-client'
 
 import { JIRA_CURRENT_SPRINT_RUNTIME_CAPABILITY } from '../../../../shared/jira/jira-detail-capabilities'
 
-export type JiraConnectResult = { ok: true; viewer: JiraViewer } | { ok: false; error: string }
-
-import type { JiraCommentResult } from './runtime-jira-detail-client'
+import type { JiraConnectResult } from '../../../../shared/rpc-contract/jira/jira-rpc-results'
 import { translate } from '@/i18n/i18n'
 
 export async function jiraStatus(settings: RuntimeJiraSettings): Promise<JiraConnectionStatus> {
@@ -66,13 +51,13 @@ export async function jiraConnectForTarget(
   const revision = captureJiraTargetRevision(target, pin)
   const result =
     target.kind === 'environment'
-      ? await callRuntimeRpc<JiraConnectResult>(target, 'jira.connect', args, {
+      ? await callRuntimeRpc(target, 'jira.connect', args, {
           timeoutMs: 30_000,
           ...pin
         })
       : await window.api.jira.connect(args)
   if (result.ok && isSameJiraTargetRevision(target, revision)) {
-    invalidateInFlightJiraStatus(target)
+    invalidateInFlightJiraReads(target)
   }
   return result
 }
@@ -92,10 +77,10 @@ export async function jiraDisconnectForTarget(
   const revision = captureJiraTargetRevision(target, pin)
   const params = siteId ? { siteId } : undefined
   await (target.kind === 'environment'
-    ? callRuntimeRpc<{ ok: true }>(target, 'jira.disconnect', params, { timeoutMs: 15_000, ...pin })
+    ? callRuntimeRpc(target, 'jira.disconnect', params, { timeoutMs: 15_000, ...pin })
     : window.api.jira.disconnect(params))
   if (isSameJiraTargetRevision(target, revision)) {
-    invalidateInFlightJiraStatus(target)
+    invalidateInFlightJiraReads(target)
     clearJiraImageCache(target.kind === 'environment' ? target.environmentId : 'local')
   }
 }
@@ -118,7 +103,7 @@ export async function jiraSelectSite(
       ? await callRuntimeRpc<unknown>(target, 'jira.selectSite', { siteId }, { timeoutMs: 15_000 })
       : await window.api.jira.selectSite({ siteId })
   if (isSameJiraTargetRevision(target, revision)) {
-    invalidateInFlightJiraStatus(target)
+    invalidateInFlightJiraReads(target)
   }
   return parseJiraConnectionStatus(raw)
 }
@@ -129,12 +114,10 @@ export async function jiraTestConnectionForTarget(
   pin?: IntegrationHostWritePin
 ): Promise<JiraConnectResult> {
   return target.kind === 'environment'
-    ? callRuntimeRpc<JiraConnectResult>(
-        target,
-        'jira.testConnection',
-        siteId ? { siteId } : undefined,
-        { timeoutMs: 30_000, ...pin }
-      )
+    ? callRuntimeRpc(target, 'jira.testConnection', siteId ? { siteId } : undefined, {
+        timeoutMs: 30_000,
+        ...pin
+      })
     : window.api.jira.testConnection(siteId ? { siteId } : undefined)
 }
 
@@ -167,22 +150,12 @@ export async function jiraSearchIssuesForTarget(
   }
   const args = { jql, limit, siteId: siteId ?? undefined }
   if (target.kind === 'environment') {
-    return callRuntimeRpc<JiraIssue[]>(target, 'jira.searchIssues', args, {
+    return callRuntimeRpc(target, 'jira.searchIssues', args, {
       timeoutMs: 30_000,
       signal
     })
   }
   return signal ? searchLocalJiraIssues(args, signal) : window.api.jira.searchIssues(args)
-}
-
-export async function jiraListIssues(
-  settings: RuntimeJiraSettings,
-  filter?: JiraIssueFilter,
-  limit?: number,
-  siteId?: JiraSiteSelection | null,
-  filters?: JiraIssueListFilters
-): Promise<JiraIssue[]> {
-  return jiraListIssuesForTarget(rowLessSourceTarget(settings), filter, limit, siteId, filters)
 }
 
 export async function jiraListIssuesForTarget(
@@ -212,7 +185,7 @@ export async function jiraListIssuesForTarget(
         15_000
       )
     }
-    return callRuntimeRpc<JiraIssue[]>(target, 'jira.listIssues', args, { timeoutMs: 30_000 })
+    return callRuntimeRpc(target, 'jira.listIssues', args, { timeoutMs: 30_000 })
   }
   return window.api.jira.listIssues(args)
 }
@@ -223,32 +196,6 @@ export async function jiraGetIssue(
   siteId?: string | null
 ): Promise<JiraIssue | null> {
   return jiraGetIssueForTarget(rowLessSourceTarget(settings), key, siteId)
-}
-
-export async function jiraUpdateIssue(
-  settings: RuntimeJiraSettings,
-  key: string,
-  updates: JiraIssueUpdate,
-  siteId?: string | null
-): Promise<JiraMutationResult> {
-  return jiraUpdateIssueForTarget(rowLessSourceTarget(settings), key, updates, siteId)
-}
-
-export async function jiraAddIssueComment(
-  settings: RuntimeJiraSettings,
-  key: string,
-  body: string,
-  siteId?: string | null
-): Promise<JiraCommentResult> {
-  return jiraAddIssueCommentForTarget(rowLessSourceTarget(settings), key, body, siteId)
-}
-
-export async function jiraIssueComments(
-  settings: RuntimeJiraSettings,
-  key: string,
-  siteId?: string | null
-): Promise<JiraComment[]> {
-  return jiraIssueCommentsForTarget(rowLessSourceTarget(settings), key, siteId)
 }
 
 export async function jiraListProjects(
@@ -266,7 +213,7 @@ export async function jiraListIssueTypes(
   const target = rowLessSourceTarget(settings)
   const args = { projectIdOrKey, siteId: siteId ?? undefined }
   return target.kind === 'environment'
-    ? callRuntimeRpc<JiraIssueType[]>(target, 'jira.listIssueTypes', args, { timeoutMs: 30_000 })
+    ? callRuntimeRpc(target, 'jira.listIssueTypes', args, { timeoutMs: 30_000 })
     : window.api.jira.listIssueTypes(args)
 }
 
@@ -279,25 +226,10 @@ export async function jiraListCreateFields(
   const target = rowLessSourceTarget(settings)
   const args = { projectIdOrKey, issueTypeId, siteId: siteId ?? undefined }
   return target.kind === 'environment'
-    ? callRuntimeRpc<JiraCreateField[]>(target, 'jira.listCreateFields', args, {
+    ? callRuntimeRpc(target, 'jira.listCreateFields', args, {
         timeoutMs: 30_000
       })
     : window.api.jira.listCreateFields(args)
-}
-
-export async function jiraListPriorities(
-  settings: RuntimeJiraSettings,
-  siteId?: string | null
-): Promise<JiraPriority[]> {
-  return jiraListPrioritiesForTarget(rowLessSourceTarget(settings), siteId)
-}
-
-export async function jiraListTransitions(
-  settings: RuntimeJiraSettings,
-  key: string,
-  siteId?: string | null
-): Promise<JiraTransition[]> {
-  return jiraListTransitionsForTarget(rowLessSourceTarget(settings), key, siteId)
 }
 
 export async function jiraGetProjectStatusOrder(
@@ -308,7 +240,7 @@ export async function jiraGetProjectStatusOrder(
   const target = rowLessSourceTarget(settings)
   const args = { projectKey, siteId: siteId ?? undefined }
   return target.kind === 'environment'
-    ? callRuntimeRpc<JiraProjectStatusOrder>(target, 'jira.getProjectStatusOrder', args, {
+    ? callRuntimeRpc(target, 'jira.getProjectStatusOrder', args, {
         timeoutMs: 30_000
       })
     : window.api.jira.getProjectStatusOrder(args)

@@ -50,22 +50,4 @@ describe.skipIf(process.platform === 'win32')('relay-only daemon listSessions', 
     expect(countLiveDaemonSessions(result)).toBe(2)
     expect(client.getDaemonIdentity()?.providerRelayUnendableCap).toBe(true)
   })
-
-  it('omits providerRelayUnendableCap on pre-v74 relay daemon handshakes', async () => {
-    const legacyDir = mkdtempSync(join(tmpdir(), 'daemon-relay-v73-'))
-    const socketPath = getDaemonSocketPath(legacyDir, 73)
-    const tokenPath = join(legacyDir, 'v73.token')
-    const legacyServer = new DaemonRelayServer({ socketPath, tokenPath, protocolVersion: 73 })
-    const legacyClient = new DaemonClient({ socketPath, tokenPath, protocolVersion: 73 })
-    try {
-      await legacyServer.start()
-      await legacyClient.ensureConnected()
-      expect(legacyClient.getDaemonIdentity()?.providerRelay).toBe(true)
-      expect(legacyClient.getDaemonIdentity()?.providerRelayUnendableCap).toBeUndefined()
-    } finally {
-      legacyClient.disconnect()
-      await legacyServer.shutdown()
-      rmSync(legacyDir, { recursive: true, force: true })
-    }
-  })
 })

@@ -50,7 +50,8 @@ export class RemoteRuntimeSubscriptionOutbound {
   }
 
   enqueueRequest(socket: WebSocket, frame: string): boolean {
-    return this.ensureRequestQueue(socket)?.enqueue(frame) ?? false
+    const result = this.ensureRequestQueue(socket)?.enqueueCancelable(frame)
+    return !!(result?.accepted || result?.attempted)
   }
 
   releaseQueues(): void {

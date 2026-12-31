@@ -1,9 +1,9 @@
 // Hold newly raised prompt attention edges briefly so prompts withdrawn by a PermissionRequest hook stay silent.
 
-import type { AgentJournalCursor } from '../../../../shared/agent-session/journal/agent-session-journal-identity'
-import type { AgentSessionExecutionLocation } from '../../../../shared/agent-session/lifecycle/agent-session-record'
-import type { AgentSessionAttentionEdge } from '../../../../shared/agent-session/view/agent-session-attention'
-import type { AgentSessionTurnCompletion } from '../../../../shared/agent-session/view/agent-session-turn-completion-wire'
+import type { AgentJournalCursor } from '#shared/agent-session/journal/agent-session-journal-identity'
+import type { AgentSessionExecutionLocation } from '#shared/agent-session/lifecycle/agent-session-record'
+import type { AgentSessionAttentionEdge } from '#shared/agent-session/view/agent-session-attention'
+import type { AgentSessionTurnCompletion } from '#shared/agent-session/view/agent-session-turn-completion-wire'
 import type { StructuredAgentSessionStatusState } from './structured-agent-session-status-journal-projection'
 
 // Claude cancels a tool request a user PermissionRequest hook allowed within ~2-350 ms.
@@ -25,7 +25,7 @@ type OwedCompletion = {
 export const onlyQuestions = (flag: boolean | undefined) =>
   flag ? { asksOnlyQuestions: true as const } : {}
 
-const sameMark = (a: PromptHoldRequestMark | null, b: PromptHoldRequestMark) =>
+export const sameMark = (a: PromptHoldRequestMark | null, b: PromptHoldRequestMark) =>
   a?.kind === b.kind && a.id === b.id
 
 export type PromptHoldCallbacks = {
@@ -36,6 +36,7 @@ export type PromptHoldCallbacks = {
   readLatestState: () => StructuredAgentSessionStatusState
   readTurnHold: (state: StructuredAgentSessionStatusState) => 'switch' | 'goal' | 'workers' | null
   broadcastPromptAware: (event: AgentSessionAttentionEdge, heard?: Set<string>) => void
+  broadcastRaisedTogether: (event: AgentSessionAttentionEdge) => void
 }
 
 /** Tracks pending prompt-attention hold timers and any settled turn completion awaiting them. */
@@ -120,17 +121,18 @@ export class SessionPromptHolds {
         }
         this.holds.delete(hold)
         const prompts = this.callbacks.readPrompts()
-        const promptId = [...hold.ids].find((id) => prompts.has(id))
-        if (promptId !== undefined) {
+        const [announced, ...raisedTogether] = [...hold.ids].filter((id) => prompts.has(id))
+        if (announced !== undefined) {
           this.owed = null
-          this.callbacks.broadcastPromptAware({
+          const asks = onlyQuestions(this.callbacks.readAsksOnlyQuestions())
+          const edge = (promptId: string): AgentSessionAttentionEdge => ({
             type: 'prompt',
-            prompt: {
-              ...prompt,
-              promptId,
-              ...onlyQuestions(this.callbacks.readAsksOnlyQuestions())
-            }
+            prompt: { ...prompt, promptId, ...asks }
           })
+          this.callbacks.broadcastPromptAware(edge(announced))
+          for (const promptId of raisedTogether) {
+            this.callbacks.broadcastRaisedTogether(edge(promptId))
+          }
         } else if (this.holds.size === 0) {
           this.deliverOwed()
         }
@@ -181,10 +183,13 @@ export class SessionPromptHolds {
   }
 }
 
-/** Shutdown gate that cancels active prompt holds and blocks new ones from arming or firing. */
+/** Shutdown gate that cancels active prompt holds, blocks new ones and sends held approval alerts. */
 export class PromptHoldGate {
   private stopped = false
+  readonly isStopped = (): boolean => this.stopped
   private readonly members = new Set<SessionPromptHolds>()
+
+  constructor(private readonly approvalHolds: { releaseAll: () => void }) {}
 
   create(callbacks: PromptHoldCallbacks): SessionPromptHolds {
     const holds = new SessionPromptHolds(
@@ -194,6 +199,11 @@ export class PromptHoldGate {
         broadcastPromptAware: (event, heard) => {
           if (!this.stopped) {
             callbacks.broadcastPromptAware(event, heard)
+          }
+        },
+        broadcastRaisedTogether: (event) => {
+          if (!this.stopped) {
+            callbacks.broadcastRaisedTogether(event)
           }
         }
       },
@@ -215,6 +225,7 @@ export class PromptHoldGate {
 
   stop(): void {
     this.stopped = true
+    this.approvalHolds.releaseAll()
     for (const holds of this.members) {
       holds.clear()
     }

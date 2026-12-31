@@ -1,8 +1,8 @@
+import { isThreadWorktree } from '#shared/folder-workspaces/thread-home-worktree'
 import React from 'react'
-import { useWslHostDistro, WslHostMark } from '@/components/wsl-host-mark/WslHostMark'
-import { getWorktreeExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import CacheTimer from '../activity/CacheTimer'
 import { TruncatedSidebarLabel } from '../../../ui/truncated-sidebar-label'
+import { TabFace } from '../../threads/unified/TabFace'
 import type { WorktreeCardController } from '../controller/use-worktree-card-controller'
 import {
   WorktreeCardDeleteQuickAction,
@@ -15,6 +15,7 @@ import {
   WorktreeCardSparseBadge
 } from '../identity/worktree-card-header-items'
 import { WorktreeCardNotificationsMutedBadge } from '../identity/WorktreeCardNotificationsMutedBadge'
+import { WorktreeCardWslBridgeOfflineBadge } from '../identity/WorktreeCardWslBridgeOfflineBadge'
 import { Badge } from '@/components/ui/badge'
 import { WindowMarkerBadge } from '@/components/window-ownership/WindowMarkerBadge'
 import { lazyWithRetry } from '@/app-shell/startup/lazy-with-retry'
@@ -38,9 +39,18 @@ import {
   WorktreeCardConflictBadge,
   WorktreeCardFolderPath
 } from '../metadata/worktree-card-meta-items'
-import { WorktreeHostContextBadge } from '../host/WorktreeHostContextBadge'
+import { CardHostBadge } from '../host/CardHostBadge'
 import { WorktreeTitleInlineRename } from '../identity/WorktreeTitleInlineRename'
-import { useWorktreeCardRolledUpUnread } from '../surface/worktree-card-title-status'
+import {
+  useWorktreeCardRolledUpUnread,
+  useWorktreeCardTitleStatus
+} from '../surface/worktree-card-title-status'
+import { WorktreeCardLineAgent } from '../surface/WorktreeCardLineAgent'
+import {
+  WorktreeCardLineProject,
+  WorktreeCardLineProjectName
+} from '../surface/WorktreeCardLineProject'
+import { WorktreeCardLineEnd, worktreeLineMark } from '../surface/WorktreeCardLineEnd'
 import { WorktreeCardTitleStatus } from '../surface/worktree-card-title-status-row'
 import { ReviewIcon } from '@/components/github/review-status-icon'
 import { getReviewStatusLabel, STALE_REVIEW_SHIMMER } from '../review/worktree-review-presentation'
@@ -61,7 +71,6 @@ import { cardElement } from './card-template-compiler'
 type Card = WorktreeCardController
 const part = cardElement<Card>
 
-// Why: a parent hover card already shows the full title, so the title skips its own tooltip.
 const withoutTitleTooltip = (title: React.ReactElement): React.ReactElement => title
 
 function CardTitle({
@@ -75,14 +84,21 @@ function CardTitle({
   const isWindowMarker = Boolean(card.windowMarkerOwnerKey || card.windowMarkerLabel)
   // Bold and the unread dot are one signal: any unread the card speaks for, its own or a hidden one.
   const rolledUpUnread = useWorktreeCardRolledUpUnread()
+  const unread = card.showUnreadEmphasis || rolledUpUnread
+  const quietLine = worktreeLineMark(useWorktreeCardTitleStatus()) === null && card.compactLine
   return (
     <WorktreeTitleInlineRename
       displayName={card.visibleCardTitle}
+      renameFrom={card.lineTask ? card.worktree.displayName : undefined}
       disabled={card.isDeleting || affiliateListMode}
-      showUnreadEmphasis={!isWindowMarker && (card.showUnreadEmphasis || rolledUpUnread)}
+      showUnreadEmphasis={unread}
       dimReadTitle={!isWindowMarker && props.dimWhenRead === true && !card.isActiveSurface}
-      className="text-[13px] leading-5"
+      className={cn(
+        card.compactLine ? 'text-xs leading-5' : 'text-[13px] leading-5',
+        quietLine && !unread && !card.isActiveSurface && 'text-muted-foreground'
+      )}
       editingClassName="flex-1"
+      tooltipSide={props.tooltip === 'top' ? 'top' : 'right'}
       titleWrapper={props.tooltip === false ? withoutTitleTooltip : undefined}
       onEditingChange={affiliateListMode ? undefined : card.setTitleRenaming}
       onRename={card.handleRenameTitle}
@@ -92,6 +108,47 @@ function CardTitle({
       }
     />
   )
+}
+
+/** A tab's icon and name, in the title's place and type. */
+function CardTabTitle({ card }: { card: Card }): React.JSX.Element | null {
+  const rolledUpUnread = useWorktreeCardRolledUpUnread()
+  const unread = card.showUnreadEmphasis || rolledUpUnread
+  return card.tab ? (
+    <TabFace tab={card.tab.tab}>
+      {({ icon, title, mark }) => (
+        <>
+          {/* A press bubbles to the card, which opens the tab. */}
+          <button
+            type="button"
+            // Focus belongs to the tab this opens; kept here, it would hold the close button open.
+            onMouseDown={(event) => event.preventDefault()}
+            className={cn(
+              'flex min-w-0 flex-1 cursor-pointer items-center gap-1 rounded-sm text-left text-[13px] leading-5 outline-none focus-visible:ring-1 focus-visible:ring-worktree-sidebar-ring',
+              unread ? 'font-semibold' : 'font-normal',
+              unread || card.isActiveSurface ? 'text-foreground' : 'text-foreground/80'
+            )}
+          >
+            <span aria-hidden className="ml-px inline-flex size-3 shrink-0 text-muted-foreground">
+              {icon}
+            </span>
+            <span className="min-w-0 truncate">{title}</span>
+          </button>
+          {mark}
+        </>
+      )}
+    </TabFace>
+  ) : null
+}
+
+function CardLineAgent({ card }: { card: Card }): React.JSX.Element | null {
+  const status = useWorktreeCardTitleStatus()
+  return status ? <WorktreeCardLineAgent card={card} status={status} /> : null
+}
+
+function CardLineEnd({ card }: { card: Card }): React.JSX.Element | null {
+  const status = useWorktreeCardTitleStatus()
+  return status ? <WorktreeCardLineEnd card={card} status={status} /> : null
 }
 
 function sshControl(props: Readonly<Record<string, unknown>>, card: Card): React.ReactNode {
@@ -114,33 +171,13 @@ function sshControl(props: Readonly<Record<string, unknown>>, card: Card): React
   )
 }
 
-function CardHostBadge({
-  card,
-  label,
-  dropAtNarrow = false
-}: {
-  card: Card
-  label: string
-  dropAtNarrow?: boolean
-}): React.JSX.Element {
-  const wslDistro = useWslHostDistro(getWorktreeExecutionHostId(card.worktree, card.repo))
-  return (
-    <span
-      data-worktree-card-host-badge=""
-      data-drop-at-narrow={dropAtNarrow ? '' : undefined}
-      className={cn('inline-flex shrink-0', dropAtNarrow && '@max-[260px]/card-body:hidden')}
-    >
-      {wslDistro ? <WslHostMark distro={wslDistro} /> : <WorktreeHostContextBadge label={label} />}
-    </span>
-  )
-}
-
 function sidebarLabel(text: string, tooltip: unknown): React.ReactNode {
   return (
     <TruncatedSidebarLabel
       text={text}
       variant="meta"
-      // Why: a whole-card hover already shows the full identity; a nested tooltip would compete.
+      tooltipSide={tooltip === 'bottom' ? 'bottom' : 'right'}
+      tooltipSideOffset={tooltip === 'bottom' ? 4 : 8}
       tooltipEnabled={tooltip !== false}
     />
   )
@@ -148,10 +185,12 @@ function sidebarLabel(text: string, tooltip: unknown): React.ReactNode {
 
 function CardTitlePrSlot({
   card,
-  hasHoverDetails
+  hasHoverDetails,
+  flushEnd
 }: {
   card: Card
   hasHoverDetails: boolean
+  flushEnd: boolean
 }): React.JSX.Element | null {
   const t = useTranslate()
   const reviewStale = useWslHostOffForRepo(card.repo)
@@ -174,6 +213,10 @@ function CardTitlePrSlot({
   const staleProps = reviewStale
     ? { ref: observeOffscreenAnimation, onAnimationStart: handleShimmerAnimationStart }
     : undefined
+  const slotClassName = cn(
+    'inline-flex shrink-0 items-center',
+    flushEnd ? '-mr-1.5 min-w-6 justify-center' : 'min-w-4 justify-end'
+  )
   if (reviewItems && !titleReview) {
     return (
       <WorktreeCardReferenceDetailsHover
@@ -185,7 +228,11 @@ function CardTitlePrSlot({
           {...staleProps}
           tabIndex={0}
           data-worktree-title-pr-slot=""
-          className="inline-flex min-w-4 shrink-0 items-center justify-end rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-ring"
+          className={cn(
+            slotClassName,
+            'rounded-sm outline-none focus-visible:ring-2 focus-visible:ring-ring',
+            flushEnd && '-my-0.5 py-0.5 focus-visible:ring-inset'
+          )}
         >
           <span className={cn('inline-flex items-center', reviewStale && STALE_REVIEW_SHIMMER)}>
             <WorktreeReferenceStack items={reviewItems} details={card.referenceDetails} />
@@ -219,7 +266,7 @@ function CardTitlePrSlot({
       <span
         {...staleProps}
         data-worktree-title-pr-slot=""
-        className="inline-flex min-w-4 shrink-0 items-center justify-end"
+        className={slotClassName}
         onPointerDown={(event) => event.stopPropagation()}
         onKeyDown={(event) => event.stopPropagation()}
         onAuxClick={(event) => event.stopPropagation()}
@@ -241,6 +288,7 @@ function CardTitlePrSlot({
 }
 
 export const CARD_IDENTITY_PARTS = {
+  TabTitle: part([], (_props, _children, card) => <CardTabTitle card={card} />),
   Title: part(['dimWhenRead', 'tooltip'], (props, _children, card) => (
     <>
       <CardTitle props={props} card={card} />
@@ -255,9 +303,26 @@ export const CARD_IDENTITY_PARTS = {
         )}
     </>
   )),
-  TitleStatus: part([], () => <WorktreeCardTitleStatus />),
-  TitlePrSlot: part(['hasHoverDetails'], (props, _children, card) => (
-    <CardTitlePrSlot card={card} hasHoverDetails={props.hasHoverDetails === true} />
+  LineAgent: part([], (_props, _children, card) => <CardLineAgent card={card} />),
+  LineProject: part([], (_props, _children, card) => (
+    <WorktreeCardLineProject worktree={card.worktree} />
+  )),
+  LineProjectName: part([], (_props, _children, card) => (
+    <WorktreeCardLineProjectName worktree={card.worktree} />
+  )),
+  TitleStatus: part([], (_props, _children, card) =>
+    card.compactLine ? (
+      <CardLineEnd card={card} />
+    ) : (
+      <WorktreeCardTitleStatus moved={Boolean(card.windowMarkerOwnerKey)} />
+    )
+  ),
+  TitlePrSlot: part(['hasHoverDetails', 'flushEnd'], (props, _children, card) => (
+    <CardTitlePrSlot
+      card={card}
+      hasHoverDetails={props.hasHoverDetails === true}
+      flushEnd={props.flushEnd === true}
+    />
   )),
   WindowMarkerIcon: part([], (_props, _children, card) =>
     card.windowMarkerOwnerKey ? (
@@ -288,6 +353,8 @@ export const CARD_IDENTITY_PARTS = {
       hostId={card.runtimeHostId}
       disconnected={card.isRuntimeDisconnected}
       hostLabel={card.runtimeHostLabel}
+      // A bot's row already shows its own computer, so its lines there mark only trouble.
+      hideWhenConnected={card.runtimeHostId === card.lineOwnerHostId}
       className={
         props.narrowOnly === true ? 'hidden @max-[260px]/card-body:inline-flex' : undefined
       }
@@ -318,10 +385,19 @@ export const CARD_IDENTITY_PARTS = {
   NotificationsMuted: part([], (_props, _children, card) => (
     <WorktreeCardNotificationsMutedBadge worktreeId={card.worktree.id} />
   )),
+  WslBridgeOffline: part([], (_props, _children, card) => (
+    <WorktreeCardWslBridgeOfflineBadge
+      repo={card.repo}
+      worktree={card.worktree}
+      markInHeader={card.offlineMarkInHeader === true}
+    />
+  )),
   DeleteQuickAction: part([], (_props, _children, card) => (
     <WorktreeCardDeleteQuickAction
+      thread={isThreadWorktree(card.worktree)}
       onPointerDown={card.stopQuickActionPointerPropagation}
       onClick={card.handleWorkspaceQuickAction}
+      closesTab={card.tab !== undefined}
     />
   )),
   MetaRepoBadge: part(['hasHoverDetails'], (props, _children, card) =>

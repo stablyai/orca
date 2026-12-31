@@ -12,6 +12,7 @@ import type {
   BridgeInitHost,
   BridgeUiLocale
 } from './bridge-envelope'
+import type { BridgeAppFacts } from '../app-page/bridge-app-page'
 import type { BridgeConnectionSnapshot } from './bridge-connection-snapshot'
 import type { BridgeInitRoute } from './bridge-init-route'
 import {
@@ -48,11 +49,14 @@ export function createBridgeInitFrame(args: {
   // Omit absent manifest pairs so older routing behavior remains available.
   pageRouteGrants?: readonly { pathname: string; grants: readonly string[] }[]
   granted: readonly string[]
-  host: BridgeInitHost
+  /** Absent for an app page, which belongs to no computer. */
+  host?: BridgeInitHost
+  app?: BridgeAppFacts
   storage: Readonly<Record<string, string>>
   refreshTerminalShortcuts?: boolean
-  /** The allowlisted keys whose app-side value is over the page's cap, so `storage` has none
-   *  (ruling 33.6). The page refuses its own writes to these rather than replacing the device's.
+  storageWriteId?: number
+  /** The allowlisted keys whose app-side value is over the page's cap, so `storage` has none.
+   *  The page refuses its own writes to these rather than replacing the device's.
    *  Absent and empty are the same answer: nothing of the app's was left out. */
   storageOversize?: readonly string[]
   ownsHostArea?: boolean
@@ -109,9 +113,11 @@ export function createBridgeInitFrame(args: {
             grants: [...entry.grants]
           }))
         }),
-    host: args.host,
+    ...(args.host === undefined ? {} : { host: args.host }),
+    ...(args.app === undefined ? {} : { app: args.app }),
     // Copy storage too; held shell state must not be reachable through emitted frames.
     storage: { ...args.storage },
+    ...(args.storageWriteId === undefined ? {} : { storageWriteId: args.storageWriteId }),
     // Omit empty additive fields to preserve previously recorded wire frames.
     ...(args.storageOversize === undefined || args.storageOversize.length === 0
       ? {}

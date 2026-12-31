@@ -7,6 +7,7 @@ import {
   isAgentStatusHooksEnabled,
   isAgentStatusHooksEnabledForAgent
 } from '../../../shared/agent-hook-listener/configuration/agent-status-hooks-setting'
+import { watchClaudePermissionHookSettings } from '../../agent-hooks/installation/claude-permission-hook-reconcile'
 import { reconcileStartupManagedAgentHooks } from '../../agent-hooks/installation/managed-agent-hook-startup'
 import { refreshInstalledOpenCodeStatusPlugins } from '../../opencode/status-hooks/opencode-status-plugin-startup-refresh'
 import type { ProfilePreferences } from '../../persistence/loading-store/profile-preferences/profile-preferences'
@@ -15,6 +16,8 @@ import type { AgentHookServer } from '../../agent-hooks/server/agent-hook-server
 import { installLocalHookRootEvidence } from '../../agent-hooks/observations/local-hook-root-evidence'
 import { botToolRelay } from '../../bots/tool-relay/bot-tool-relay'
 import { startMcpAgentFileSync } from '../../mcp-servers/agent-files/mcp-agent-file-sync'
+import { bindCustomAcpAgentsStore } from '../../acp/launch/custom-acp-launch-registry'
+import { bindCustomCliAgentsStore } from '../../agent-launch/custom-cli-agent-registry'
 
 /** SSH and WSL-host panes run beside this host, so it proves which agent owns each pane, from the
  *  first record its startup replay reads. */
@@ -45,15 +48,19 @@ export function startOrcadManagedAgentHooks(
   let stopping = false
   const agentView = getClaudeAgentViewService()
   void agentView.reconcile(store.getSettings())
+  registerCleanup(bindCustomAcpAgentsStore(store))
+  registerCleanup(bindCustomCliAgentsStore(store))
   const removeSettingsListener = store.onSettingsChanged((updates, settings) => {
     void agentView.reconcile(settings)
     if ('agentStatusHooksEnabled' in updates) {
       setStatusHooksEnabled(isAgentStatusHooksEnabled(settings))
     }
   })
+  const stopPermissionHookWatch = watchClaudePermissionHookSettings(store, () => stopping)
   registerCleanup(() => {
     stopping = true
     removeSettingsListener()
+    stopPermissionHookWatch()
   })
   const getSettings = () => store.getSettings()
   const shouldHydrateShellPath = getAppEnvironment().isPackaged()

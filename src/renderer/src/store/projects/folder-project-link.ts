@@ -9,20 +9,20 @@ import {
   isRuntimePathAbsolute,
   normalizeRuntimePathForComparison
 } from '../../../../shared/file-access/cross-platform-path'
+import { isConfirmedStaleFolderPathStatus } from '../../../../shared/folder-workspaces/folder-workspace-path-status'
 import { resolveExplicitFolderLink } from '../../../../shared/project/host-setup/imported-folder-project-identity'
 import { getProjectIdentityKey } from '../../../../shared/project/host-setup/project-host-setup-projection'
-import type {
-  ProjectHostSetupExistingFolderArgs,
-  ProjectHostSetupResult
-} from '../../../../shared/project/project-types'
+import type { ProjectHostSetupExistingFolderArgs } from '../../../../shared/project/project-types'
+import { runtimeTargetEnvironmentId } from '../../runtime/rpc/targets/runtime-client-target'
+import { readFolderWorkspacePathStatus } from '../folder-workspaces/folder-workspace-path-status-read'
 import type { AppState } from '../types'
-import { assertNotSshProjectHost, prepareProjectHostSetupMutation } from './project-host-routing'
+import { assertNotSshProjectHost, getProjectSetupRuntimeTarget } from './project-host-routing'
 
-/** Both hosts must keep the same identity even if a checkout later gains a Git remote. */
-export async function prepareFolderProjectPin(
+/** Pinned before the destination write so both hosts keep one identity and an interrupted link stays retryable. */
+export async function pinFolderProjectSource(
   state: AppState,
   args: ProjectHostSetupExistingFolderArgs
-): Promise<((result: ProjectHostSetupResult) => Promise<void>) | undefined> {
+): Promise<void> {
   const { projectId, hostId, path } = args
   if (!isRuntimePathAbsolute(path)) {
     throw new Error('Project path must be an absolute path')
@@ -81,34 +81,28 @@ export async function prepareFolderProjectPin(
   }
   const sourceHost = getRepoExecutionHostId(source)
   assertNotSshProjectHost(state, sourceHost)
-  const pin = {
+  // The pin is permanent, so a wrong destination path must fail before it is written.
+  const status = await readFolderWorkspacePathStatus(
+    { scope: 'path', path },
+    runtimeTargetEnvironmentId(getProjectSetupRuntimeTarget(hostId))
+  )
+  if (isConfirmedStaleFolderPathStatus(status)) {
+    throw new Error(
+      status.reason === 'missing'
+        ? `Folder does not exist: ${path}. Choose an existing folder.`
+        : `Path is not a folder: ${path}. Choose a folder instead.`
+    )
+  }
+  const pinned = await state.updateProjectHostSetup({
     setupId: source.id,
     hostId: sourceHost,
     updates: { path: source.path, pinFolderProjectId: projectId }
-  }
-  await prepareProjectHostSetupMutation(state.projectHostSetups, pin, true)
-  return async (result) => {
-    if (
-      result.repo.linkedFolderProjectId !== projectId ||
-      result.setup.projectId !== projectId ||
-      result.setup.setupState !== 'ready'
-    ) {
-      throw new Error('Could not confirm the folder link on the destination host.')
-    }
-    try {
-      const pinned = await state.updateProjectHostSetup(pin)
-      if (
-        pinned?.repo?.linkedFolderProjectId !== projectId ||
-        pinned.repo.id !== source.id ||
-        getRepoExecutionHostId(pinned.repo) !== sourceHost
-      ) {
-        throw new Error('Could not confirm the project identity on the source host.')
-      }
-    } catch (cause) {
-      throw new Error(
-        'The destination was added, but the source link could not be confirmed. Reconnect the source and retry this setup.',
-        { cause }
-      )
-    }
+  })
+  if (
+    pinned?.repo?.linkedFolderProjectId !== projectId ||
+    pinned.repo.id !== source.id ||
+    getRepoExecutionHostId(pinned.repo) !== sourceHost
+  ) {
+    throw new Error('Could not confirm the project identity on the source host.')
   }
 }

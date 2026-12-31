@@ -1,8 +1,9 @@
+import { bindClaudeRefreshWait } from '../claude-accounts/runtime-auth/claude-refresh-lock'
 import {
   assertProviderSpawnAllowed,
   getHostDaemonLaunchSignal,
   isHostShuttingDown
-} from '../startup/quit/host-shutdown-state'
+} from '../host/host-shutdown-state'
 import { spawnProcess } from '@orca/process-host'
 import type { ChildProcess } from 'node:child_process'
 import { dirname } from 'node:path'
@@ -81,10 +82,23 @@ export function installProviderProcessHost(
 export function spawnProviderProcess(
   spec: ProviderSpawnSpec,
   spawnImpl: ProviderProcessSpawner = spawnProcess,
-  allowHost = true
+  allowHost = true,
+  useOwnerScope = true
 ): ProviderChild {
   assertProviderSpawnAllowed()
-  const bootId = spec.supervised ? providerOwnershipBootId() : null
+  const bootId = spec.supervised && !spec.scriptOwner ? providerOwnershipBootId() : null
+  const child = spawnChild(spec, spawnImpl, allowHost, bootId, useOwnerScope)
+  bindClaudeRefreshWait(child, spec)
+  return child
+}
+
+function spawnChild(
+  spec: ProviderSpawnSpec,
+  spawnImpl: ProviderProcessSpawner,
+  allowHost: boolean,
+  bootId: string | null,
+  useOwnerScope: boolean
+): ProviderChild {
   if (bootId !== null) {
     const spawnScoped = (ownerSpec: ProviderSpawnSpec): ChildProcess =>
       spawnImpl({
@@ -129,7 +143,8 @@ export function spawnProviderProcess(
         )
       return Object.assign(child, { ownerScopeReady: ready })
     }
-    const ownerSpec = scopedOwnerSpec(spec)
+    const ownerSpec = useOwnerScope ? scopedOwnerSpec(spec) : spec
+    const scoped = ownerSpec !== spec
     const spawnOwner = (): ChildProcess => spawnScoped(ownerSpec)
     // One-shot probes have tight caller budgets (e.g. 10s OpenCode model preflight); avoid
     // spending their budget cold-starting a deferred macOS daemon when direct supervision works.
@@ -141,11 +156,11 @@ export function spawnProviderProcess(
     if (!route) {
       if (allowWorkerFallback && spawnWorkerReadyNow()) {
         const owner = new DeferredProviderOwner()
-        const child = new DirectProviderChild(owner, spec, bootId)
+        const child = new DirectProviderChild(owner, spec, bootId, scoped)
         void launchProviderOwnerOnWorker(owner, ownerSpec, spawnOwner, WORKER_START_BUDGET_MS)
         return child
       }
-      return new DirectProviderChild(spawnOwner(), spec, bootId)
+      return new DirectProviderChild(spawnOwner(), spec, bootId, scoped)
     }
     const hostColdStartReady =
       route.needsColdStart?.() && route.prepareHost

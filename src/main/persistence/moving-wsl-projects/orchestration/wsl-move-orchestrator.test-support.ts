@@ -64,7 +64,9 @@ export function fakePorts(overrides: Partial<WslMoveOrchestratorPorts> = {}): Fa
     presence: vi.fn(() => 'away' as const),
     hostRemovalPending: vi.fn(() => false),
     hasHost: vi.fn(() => true),
+    mayHaveWork: vi.fn(async () => true),
     isDistroInUse: vi.fn(() => true),
+    hasUnmovedProject: vi.fn(() => true),
     preview: vi.fn(async (distro: string) => ready(distro)),
     start: vi.fn(
       async (
@@ -79,6 +81,8 @@ export function fakePorts(overrides: Partial<WslMoveOrchestratorPorts> = {}): Fa
       }
     ),
     finishedMove: () => null,
+    unsettledMove: vi.fn(() => null),
+    settleMove: vi.fn(async () => null),
     checkMovedDistro: vi.fn(async () => 'present' as const),
     movedDistros: () => [],
     turnOnRetakeAutomations: vi.fn(async () => {}),

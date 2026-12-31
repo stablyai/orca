@@ -1,16 +1,17 @@
-import { useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Check, ExternalLink, Loader2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Textarea } from '@/components/ui/textarea'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
-import { useConfirmationDialog } from '@/components/dismiss/confirmation/confirmation-dialog-context'
+import { useConfirmationDialog } from '@/lib/confirmation/confirmation-dialog-context'
+import { useSaveBeforeWindowClose } from '@/app-shell/shutdown/use-save-before-window-close'
 import { useBotSettingsLeaveGuard } from '@/components/bots/settings-view/bot-settings-leave-guard'
 import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { BotFileChangedNotice } from './BotFileChangedNotice'
 import { BotSoulPreview } from './BotSoulPreview'
-import type { BotHomeFile } from './use-bot-home-file'
-import { useSaveOnClose } from './use-save-on-close'
+import type { BotHomeFile, BotHomeFileWrite } from './use-bot-home-file'
+import { useSaveOnClose } from '@/app-shell/shutdown/use-save-on-close'
 
 const SOUL_FILE = 'SOUL.md'
 
@@ -48,14 +49,43 @@ export function BotSoulEditor({
   // A save made while another is in flight builds on that one's text, and is needed only if the draft differs from it.
   const over = saving ?? base
   const unsaved = draft !== over
+  const lastWrite = useRef<Promise<BotHomeFileWrite> | null>(null)
   const save = async (next: string, expected: string): Promise<void> => {
     setSaving(next)
-    if ((await file.write(next, expected)) === 'saved') {
+    lastWrite.current = file.write(next, expected)
+    if ((await lastWrite.current) === 'saved') {
       setBase(next)
     }
     setSaving((current) => (current === next ? null : current))
   }
   useSaveOnClose(unsaved && !changedOnDisk ? () => void file.write(draft, over) : null)
+  // A conflict stops the first close, so its notice can be answered; the next close goes through.
+  const conflictStoppedClose = useRef(false)
+  useEffect(() => {
+    if (!changedOnDisk) {
+      conflictStoppedClose.current = false
+    }
+  }, [changedOnDisk])
+  useSaveBeforeWindowClose(draft, async (automatic) => {
+    if (!dirty && !unsaved) {
+      return true
+    }
+    if (!changedOnDisk || saving !== null) {
+      if (unsaved) {
+        void save(draft, over)
+      }
+      if ((await lastWrite.current) !== 'changed-on-disk') {
+        return true
+      }
+    }
+    // Nobody saw this stop, so it must not let the owner's next close through.
+    if (automatic) {
+      return false
+    }
+    const stoppedBefore = conflictStoppedClose.current
+    conflictStoppedClose.current = true
+    return stoppedBefore
+  })
   const takeTheirs = (): void => {
     setBase(file.disk)
     setDraft(file.disk)
@@ -76,7 +106,7 @@ export function BotSoulEditor({
   const confirm = useConfirmationDialog()
   useBotSettingsLeaveGuard(
     changedOnDisk
-      ? async () => {
+      ? async (gone) => {
           let theirs = false
           const mine = await confirm({
             title: t('settings.bots.fileChangedOnDisk', '{{file}} changed on disk.', {
@@ -90,9 +120,10 @@ export function BotSoulEditor({
             cancelLabel: t('settings.bots.useTheirs', 'Use theirs'),
             onCancelClicked: () => {
               theirs = true
-            }
+            },
+            signal: gone
           })
-          if (mine) {
+          if (mine && !gone.aborted) {
             return (await file.write(draft, file.disk)) === 'saved'
           }
           if (theirs) {

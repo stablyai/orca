@@ -1,4 +1,5 @@
 import { ChevronRight, ExternalLink, GitMerge } from 'lucide-react'
+import type { CheckDetailsReadOptions } from '../../checks-panel/refresh/use-checks-list-state'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { cn } from '@/lib/class-names'
 import { SpinnerFrame } from '@/components/ui/LoadingSpinner'
@@ -21,7 +22,10 @@ type FolderWorkspacePrChecksRowProps = {
   row: ParentPrChecksRow
   expanded: boolean
   onToggle: () => void
-  onLoadCheckDetails: (check: PRCheckDetail) => Promise<PRCheckRunDetails | null>
+  onLoadCheckDetails: (
+    check: PRCheckDetail,
+    options?: CheckDetailsReadOptions
+  ) => Promise<PRCheckRunDetails | null>
 }
 
 export function FolderWorkspacePrChecksRow({
@@ -77,7 +81,9 @@ export function FolderWorkspacePrChecksRow({
               return
             }
             event.preventDefault()
-            onToggle()
+            if (!event.repeat) {
+              onToggle()
+            }
           }}
           aria-expanded={expanded}
           aria-label={toggleDetailsLabel}
@@ -132,10 +138,11 @@ export function FolderWorkspacePrChecksRow({
         ) : null}
       </div>
       {expanded ? (
-        <div className="border-t border-border">
+        <div className="border-t border-border empty:hidden">
           <ChecksList
             checks={row.checks}
             checksLoading={row.isRefreshing}
+            checksRead={row.checksRead}
             checkDetailsContextKey={row.refreshIdentity}
             onLoadCheckDetails={onLoadCheckDetails}
             githubRepository={row.githubRepository ?? null}

@@ -5,16 +5,16 @@ import type { ExecutionHostId } from '../../../../../shared/execution-host/execu
 import {
   BOT_SHARE_ERRORS,
   type BotShareErrorCode
-} from '../../../../../shared/bots/bot-share-errors'
+} from '../../../../../shared/bots/sharing/bot-share-errors'
 import { botShareErrorCode, botShareErrorMessage } from './bot-share-error-copy'
 import type {
   BotShareCandidateSummary,
   BotSharePartFile
-} from '../../../../../shared/bots/bot-package'
-import type { BotOwnedShare } from '../../../../../shared/bots/bot-share-status'
-import type { BotSharePicks } from '../../../../../shared/bots/bot-share-picks'
-import type { BotShareOutsidePick } from '../../../../../shared/bots/bot-share-skill-picks'
-import type { BotShareReview } from '../../../../../shared/bots/bot-share-received'
+} from '../../../../../shared/bots/sharing/bot-package'
+import type { BotOwnedShare } from '../../../../../shared/bots/sharing/bot-share-status'
+import type { BotSharePicks } from '../../../../../shared/bots/sharing/bot-share-picks'
+import type { BotShareOutsidePick } from '../../../../../shared/bots/sharing/bot-share-skill-picks'
+import type { BotShareReview } from '../../../../../shared/bots/sharing/bot-share-received'
 import type { SkillCloudOperation } from '../../../../../shared/skills/sharing/skill-cloud-contract'
 
 /** What the owner ticked; an absent list shares all of that part, except memory (off unless named). */
@@ -66,7 +66,7 @@ export async function viewBotSharePart(
   candidateId: string,
   part: string
 ): Promise<BotSharePartFile[]> {
-  const result = await callBotRpc<{ files: BotSharePartFile[] }>(bot, 'bots.share.view', {
+  const result = await callBotRpc(bot, 'bots.share.view', {
     botId: bot.id,
     candidateId,
     part
@@ -80,7 +80,7 @@ export function publishBotShare(
   setupNote: string
 ): Promise<BotSharePublished> {
   return value(
-    callBotRpc<SkillCloudOperation<BotSharePublished>>(bot, 'bots.share.publish', {
+    callBotRpc(bot, 'bots.share.publish', {
       botId: bot.id,
       candidateId,
       setupNote
@@ -95,7 +95,7 @@ export function updateBotShare(
   link: { shareId: string; expectedVersionId: string }
 ): Promise<BotSharePublished> {
   return value(
-    callBotRpc<SkillCloudOperation<BotSharePublished>>(bot, 'bots.share.publish', {
+    callBotRpc(bot, 'bots.share.publish', {
       botId: bot.id,
       candidateId,
       setupNote,
@@ -108,11 +108,11 @@ export function updateBotShare(
 export function stopBotShare(shareId: string, bot?: BotRef): Promise<boolean> {
   return value(
     bot
-      ? callBotRpc<SkillCloudOperation<boolean>>(bot, 'bots.share.stop', {
+      ? callBotRpc(bot, 'bots.share.stop', {
           shareId,
           botId: bot.id
         })
-      : callRuntimeRpc<SkillCloudOperation<boolean>>(ownBotHost().target, 'bots.share.stop', {
+      : callRuntimeRpc(ownBotHost().target, 'bots.share.stop', {
           shareId
         })
   )
@@ -123,14 +123,10 @@ export function stopBotShare(shareId: string, bot?: BotRef): Promise<boolean> {
 export function listBotShares(bot?: BotRef): Promise<BotOwnedShare[]> {
   return value(
     bot
-      ? callBotRpc<SkillCloudOperation<BotOwnedShare[]>>(bot, 'bots.share.status', {
+      ? callBotRpc(bot, 'bots.share.status', {
           botId: bot.id
         })
-      : callRuntimeRpc<SkillCloudOperation<BotOwnedShare[]>>(
-          ownBotHost().target,
-          'bots.share.status',
-          {}
-        )
+      : callRuntimeRpc(ownBotHost().target, 'bots.share.status', {})
   )
 }
 
@@ -153,10 +149,9 @@ export async function reviewBotShare(
   versionId?: string,
   hostId: ExecutionHostId = ownBotHost().hostId
 ): Promise<BotShareReview | null> {
-  const result = await callRuntimeRpc<{ review: BotShareReview | null }>(
-    botHostTarget(hostId),
-    'bots.share.review',
-    { shareId, versionId }
-  )
+  const result = await callRuntimeRpc(botHostTarget(hostId), 'bots.share.review', {
+    shareId,
+    versionId
+  })
   return result.review
 }

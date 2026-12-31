@@ -1,3 +1,4 @@
+import { UnifiedNewButton } from './UnifiedNewButton'
 import React from 'react'
 import { BookOpen, CalendarClock, EyeOff, Files, Search, Smartphone } from 'lucide-react'
 import { useAppStore } from '@/store/index'
@@ -9,8 +10,11 @@ import { useMobileSidebarOnboardingBadge } from './mobile-sidebar-onboarding-bad
 import { ContextMenu, ContextMenuTrigger } from '@/components/ui/context-menu'
 import { Button } from '@/components/ui/button'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
-import { SetupGuideSidebarEntry } from '../../setup-guide/SetupGuideSidebarEntry'
-import { HideSidebarMenu, SIDEBAR_NAV_DIMMED_ICON_CLASS_NAME } from './sidebar-nav-controls'
+import {
+  HideSidebarMenu,
+  SIDEBAR_NAV_DIMMED_ICON_CLASS_NAME,
+  useHighlightedNavPage
+} from './sidebar-nav-controls'
 import { WorktreeJumpPalette } from '@/components/worktree-jump/worktree-jump-palette-preload'
 import { useTranslate } from '@/i18n/use-translate'
 import { lazyWithRetry } from '@/app-shell/startup/lazy-with-retry'
@@ -41,9 +45,12 @@ export function shouldShowArtifactsButton(
 }
 
 export function shouldShowSkillsButton(
-  settings: Partial<Pick<GlobalSettings, 'showSkillsButton'>> | null | undefined
+  settings:
+    | Partial<Pick<GlobalSettings, 'showSkillsButton' | 'skillsPageAvailable'>>
+    | null
+    | undefined
 ): boolean {
-  return settings?.showSkillsButton === true
+  return settings?.skillsPageAvailable === true && settings.showSkillsButton === true
 }
 
 export function shouldShowAgentDashboardButton(
@@ -64,12 +71,18 @@ const LazySidebarTaskNavButton = lazyWithRetry(
 )
 
 const SidebarNav = React.memo(function SidebarNav({
+  searchAccessory,
   projectScoped = false
 }: {
+  searchAccessory?: React.ReactNode
   projectScoped?: boolean
 }) {
   const t = useTranslate()
   const botsEnabled = useBotsEnabled()
+  const unified = useAppStoreKey(
+    'settings',
+    (settings) => !projectScoped && settings?.experimentalUnifiedSidebar === true
+  )
   const projectClaim = useCurrentWindowProjectClaim()
   const repos = useAppStoreKey('repos')
   const projectName = React.useMemo(() => {
@@ -85,7 +98,11 @@ const SidebarNav = React.memo(function SidebarNav({
   const openSkillsPage = appStoreActions.openSkillsPage
   const openModal = appStoreActions.openModal
   const updateSettings = appStoreActions.updateSettings
-  const activeView = useAppStoreKey('activeView')
+  const highlightedPage = useHighlightedNavPage()
+  const showTasksButton = useAppStoreKey(
+    'settings',
+    (settings) => settings?.showTasksButton !== false
+  )
   const showAgentDashboardButton = useAppStoreKey('settings', (settings) =>
     shouldShowAgentDashboardButton(settings)
   )
@@ -101,12 +118,12 @@ const SidebarNav = React.memo(function SidebarNav({
   const showSkillsButton = useAppStoreKey('settings', (settings) =>
     shouldShowSkillsButton(settings)
   )
-  const automationsActive = activeView === 'automations'
+  const automationsActive = highlightedPage === 'automations'
   // With the experimental rail on, Tasks, Automations, Artifacts, Skills and Orca Mobile live on the rail instead.
   const appRailVisible = useAppStore(selectAppRailVisible)
-  const mobileActive = activeView === 'mobile'
-  const artifactsActive = activeView === 'artifacts'
-  const skillsActive = activeView === 'skills'
+  const mobileActive = highlightedPage === 'mobile'
+  const artifactsActive = highlightedPage === 'artifacts'
+  const skillsActive = highlightedPage === 'skills'
   // The badge's paired-device lookup runs only while the list shows the Mobile row.
   const mobileOnboardingBadge = useMobileSidebarOnboardingBadge(
     !projectScoped && showMobileButton && !appRailVisible
@@ -124,67 +141,68 @@ const SidebarNav = React.memo(function SidebarNav({
     void updateSettings({ showSkillsButton: false })
   }, [updateSettings])
 
+  const searchLabel = projectName
+    ? t('sidebar.projectWindow.searchProject', 'Search {{project}}', {
+        project: projectName
+      })
+    : botsEnabled
+      ? t('bots.palette.sidebarSearchLabel', 'Search bots, workspaces, and browser tabs')
+      : t('auto.components.sidebar.SidebarNav.0c3395fd32', 'Search worktrees and browser tabs')
+
   return (
     <div
       className="flex flex-col gap-0.5 px-2 pt-2 pb-1"
       data-contextual-tour-target="sidebar-navigation"
     >
-      <button
-        type="button"
-        onClick={() => openModal('worktree-palette')}
-        onPointerEnter={WorktreeJumpPalette.preload}
-        onFocus={WorktreeJumpPalette.preload}
-        aria-label={
-          projectName
-            ? t('sidebar.projectWindow.searchProject', 'Search {{project}}', {
-                project: projectName
-              })
-            : botsEnabled
-              ? t('bots.palette.sidebarSearchLabel', 'Search bots, workspaces, and browser tabs')
-              : t(
-                  'auto.components.sidebar.SidebarNav.0c3395fd32',
-                  'Search worktrees and browser tabs'
-                )
-        }
-        className="group flex w-full items-center gap-2 rounded-md bg-worktree-sidebar-foreground/5 px-2 py-1.5 text-left text-[13px] font-medium tracking-tight text-worktree-sidebar-foreground/60 transition-colors hover:bg-worktree-sidebar-foreground/8"
-      >
-        <Search
-          className={`size-4 shrink-0 ${SIDEBAR_NAV_DIMMED_ICON_CLASS_NAME}`}
-          strokeWidth={1.75}
-        />
-        <span className="min-w-0 flex-1 truncate">
-          {projectName
-            ? t('sidebar.projectWindow.searchProject', 'Search {{project}}', {
-                project: projectName
-              })
-            : t('auto.components.sidebar.SidebarNav.80611a8b10', 'Search')}
-        </span>
-        <span className="pointer-events-none hidden shrink-0 items-center gap-1 group-hover:flex group-focus-within:flex">
-          {worktreePaletteShortcutCombos.map((combo) => (
-            <ShortcutKeyCombo
-              key={combo.keys.join('-')}
-              keys={combo.keys}
-              doubleTap={combo.doubleTap}
-              className="inline-flex gap-0.5"
-              keyCapClassName="min-w-4 border-worktree-sidebar-border/80 bg-worktree-sidebar-foreground/8 px-1 py-px text-[9px] text-worktree-sidebar-foreground/55 shadow-none"
-              separatorClassName="text-[9px] text-worktree-sidebar-foreground/45"
-            />
-          ))}
-        </span>
-      </button>
+      <div className="flex min-w-0 items-center gap-1">
+        <button
+          type="button"
+          onClick={() => openModal('worktree-palette')}
+          onPointerEnter={WorktreeJumpPalette.preload}
+          onFocus={WorktreeJumpPalette.preload}
+          aria-label={searchLabel}
+          className="group relative flex h-8 min-w-0 flex-1 items-center gap-2 rounded-md bg-worktree-sidebar-foreground/5 px-2 text-left text-[13px] font-medium tracking-tight text-worktree-sidebar-foreground/60 transition-colors hover:bg-worktree-sidebar-foreground/8"
+        >
+          <Search
+            className={`size-4 shrink-0 ${SIDEBAR_NAV_DIMMED_ICON_CLASS_NAME}`}
+            strokeWidth={1.75}
+          />
+          <span className="min-w-0 flex-1 truncate">
+            {projectName
+              ? t('sidebar.projectWindow.searchProject', 'Search {{project}}', {
+                  project: projectName
+                })
+              : t('auto.components.sidebar.SidebarNav.80611a8b10', 'Search')}
+          </span>
+          <span className="pointer-events-none absolute right-2 top-1/2 flex -translate-y-1/2 items-center gap-1 rounded-sm bg-worktree-sidebar/90 pl-1 opacity-0 transition-opacity motion-reduce:transition-none group-hover:opacity-100 group-focus-visible:opacity-100">
+            {worktreePaletteShortcutCombos.map((combo) => (
+              <ShortcutKeyCombo
+                key={combo.keys.join('-')}
+                keys={combo.keys}
+                doubleTap={combo.doubleTap}
+                className="inline-flex gap-0.5"
+                keyCapClassName="min-w-4 border-worktree-sidebar-border/80 bg-worktree-sidebar-foreground/8 px-1 py-px text-[9px] text-worktree-sidebar-foreground/55 shadow-none"
+                separatorClassName="text-[9px] text-worktree-sidebar-foreground/45"
+              />
+            ))}
+          </span>
+        </button>
+        {searchAccessory}
+        {unified ? <UnifiedNewButton /> : null}
+      </div>
       {projectScoped ? null : (
         <>
-          <SetupGuideSidebarEntry />
-          {appRailVisible ? null : (
-            <React.Suspense fallback={null}>
+          {showTasksButton && !appRailVisible ? (
+            <React.Suspense fallback={<div className="h-8" aria-hidden="true" />}>
               <LazySidebarTaskNavButton />
             </React.Suspense>
-          )}
+          ) : null}
           {showArtifactsButton && !appRailVisible ? (
             <ContextMenu>
               <ContextMenuTrigger asChild>
                 <button
                   type="button"
+                  data-workspace-board-dismiss=""
                   onClick={openArtifactsPage}
                   aria-current={artifactsActive ? 'page' : undefined}
                   className={cn(
@@ -214,6 +232,7 @@ const SidebarNav = React.memo(function SidebarNav({
               <ContextMenuTrigger asChild>
                 <button
                   type="button"
+                  data-workspace-board-dismiss=""
                   onClick={openSkillsPage}
                   aria-current={skillsActive ? 'page' : undefined}
                   className={cn(
@@ -243,6 +262,7 @@ const SidebarNav = React.memo(function SidebarNav({
               <ContextMenuTrigger asChild>
                 <button
                   type="button"
+                  data-workspace-board-dismiss=""
                   onClick={openAutomationsPage}
                   aria-current={automationsActive ? 'page' : undefined}
                   className={cn(
@@ -268,7 +288,7 @@ const SidebarNav = React.memo(function SidebarNav({
             </ContextMenu>
           ) : null}
           {showAgentDashboardButton ? (
-            <React.Suspense fallback={null}>
+            <React.Suspense fallback={<div className="h-8" aria-hidden="true" />}>
               <AgentDashboardSidebarEntry />
             </React.Suspense>
           ) : null}
@@ -285,6 +305,7 @@ const SidebarNav = React.memo(function SidebarNav({
                 >
                   <button
                     type="button"
+                    data-workspace-board-dismiss=""
                     onClick={() => {
                       mobileOnboardingBadge.dismiss()
                       openMobilePage()

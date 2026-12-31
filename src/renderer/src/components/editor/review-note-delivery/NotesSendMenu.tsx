@@ -7,7 +7,7 @@ import {
 import React, { Suspense, useCallback, useEffect, useMemo, useState } from 'react'
 import { Send } from 'lucide-react'
 import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
-import { useLatchedOpen } from '@/app-shell/root-surfaces/use-latched-open'
+import { useLatchedOpen } from '@/hooks/use-latched-open'
 import type { AgentSendPopoverTargetMode } from '@/store/slices/ui/ui-slice-contract-core'
 import {
   DropdownMenu,
@@ -18,9 +18,11 @@ import {
   DropdownMenuSubTrigger,
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu'
+import { DropdownMenuLateItemsFocus } from '@/components/ui/dropdown-menu-late-items-focus'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { cn } from '@/lib/class-names'
 import { SendNotesButton, type SendNotesButtonSize } from './SendNotesButton'
+import { useNotesPlacement } from './notes-placement-workspace'
 
 const ReviewNotesSendMenuContent = lazy(() =>
   import('./ReviewNotesSendMenuContent').then((module) => ({
@@ -32,11 +34,12 @@ import {
   diffCommentSendKey,
   holdNotesForSend,
   isNoteInFlight
-} from '@/components/notes/delivery/notes-send-in-flight'
+} from '@/store/slices/diff-comments/notes-send-in-flight'
 import { useNotesInFlightVersion } from '@/components/notes/delivery/use-notes-in-flight-version'
 import { translate } from '@/i18n/i18n'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { recomputeOn } from '@/lib/recompute-on'
+import { preventAgentSendTargetOutsideDismiss } from '@/components/browser-pane/annotate/delivery/prevent-agent-send-target-outside-dismiss'
 
 function enabledSendTooltip(t: Translate = translate): string {
   return t('auto.components.editor.NotesSendMenu.sendNotesToAgent', 'Send notes to an agent')
@@ -180,12 +183,15 @@ export function NotesSendMenu<TNote extends DiffCommentDeliverySnapshot>({
         return false
       }
       const current = readOwnedDiffComments(useAppStore.getState(), owner)
-      const pendingKeys = new Set(
-        current?.filter((note) => !note.sentAt).map((note) => diffCommentSendKey(owner, note))
+      // A prepared prompt still names the old file. Only a send already handed off follows a rename.
+      const pendingPaths = new Map(
+        current
+          ?.filter((note) => !note.sentAt)
+          .map((note) => [diffCommentSendKey(owner, note), note.filePath])
       )
       return notes.every((note) => {
         const key = diffCommentSendKey(owner, note)
-        return pendingKeys.has(key) && !isNoteInFlight(key)
+        return pendingPaths.get(key) === note.filePath && !isNoteInFlight(key)
       })
     },
     [owner]
@@ -226,6 +232,7 @@ export function NotesSendMenu<TNote extends DiffCommentDeliverySnapshot>({
   )
 
   const effectiveSendMenuOpen = sendMenuOpen && ownsTargetMode
+  const placement = useNotesPlacement(worktreeId, sendMenuMounted, sendMenuOpen)
   const openPrompts = useMemo(
     () =>
       effectiveSendMenuOpen
@@ -233,6 +240,20 @@ export function NotesSendMenu<TNote extends DiffCommentDeliverySnapshot>({
         : null,
     [effectiveSendMenuOpen, sendableScopes]
   )
+  const placementFor = (scope: SendableNotesScope<TNote> | null) =>
+    placement && {
+      workspaceId: placement.workspaceId,
+      prompt:
+        effectiveSendMenuOpen && scope
+          ? scopePrompt({
+              ...scope,
+              notes: scope.notes.map((note) => ({
+                ...note,
+                filePath: placement.toAgentPath(note.filePath)
+              }))
+            })
+          : ''
+    }
   if (sendMenuOpen && !ownsTargetMode) {
     // Clear stale local open state before painting another target’s menu.
     setSendMenuOpen(false)
@@ -356,12 +377,14 @@ export function NotesSendMenu<TNote extends DiffCommentDeliverySnapshot>({
                         worktreeId={worktreeId}
                         groupId={groupId}
                         prompt={openPrompts?.get(scope.id) ?? ''}
+                        placement={placementFor(scope)}
                         promptDelivery="submit-after-ready"
                         launchSource="notes_send"
                         canSendPrompt={canSendNotes(scope.notes)}
                         onPromptDelivered={() => markDelivered(scope.notes)}
                         onPromptHandedOff={holdInFlight(scope.notes)}
                       />
+                      <DropdownMenuLateItemsFocus />
                     </Suspense>
                   </DropdownMenuSubContent>
                 </DropdownMenuSub>
@@ -373,6 +396,7 @@ export function NotesSendMenu<TNote extends DiffCommentDeliverySnapshot>({
                 worktreeId={worktreeId}
                 groupId={groupId}
                 prompt={(defaultScope && openPrompts?.get(defaultScope.id)) ?? ''}
+                placement={placementFor(defaultScope)}
                 promptDelivery="submit-after-ready"
                 launchSource="notes_send"
                 canSendPrompt={canSendNotes(defaultScope?.notes ?? [])}
@@ -383,6 +407,7 @@ export function NotesSendMenu<TNote extends DiffCommentDeliverySnapshot>({
                 }}
                 onPromptHandedOff={holdInFlight(defaultScope?.notes ?? [])}
               />
+              <DropdownMenuLateItemsFocus />
             </Suspense>
           )}
           {menuFooter}
@@ -390,20 +415,6 @@ export function NotesSendMenu<TNote extends DiffCommentDeliverySnapshot>({
       ) : null}
     </DropdownMenu>
   )
-}
-
-function preventAgentSendTargetOutsideDismiss(event: CustomEvent<{ originalEvent: Event }>) {
-  const target = event.detail.originalEvent.target
-  if (!(target instanceof Element)) {
-    return
-  }
-  if (
-    target.closest(
-      '[data-agent-send-target="eligible"], [data-agent-send-target="disabled"], [data-agent-send-target="sending"]'
-    )
-  ) {
-    event.preventDefault()
-  }
 }
 
 function NoteScopeMenuRow({ label, count }: { label: string; count: number }): React.JSX.Element {

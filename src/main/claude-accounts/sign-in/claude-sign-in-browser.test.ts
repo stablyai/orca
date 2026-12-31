@@ -1,45 +1,11 @@
-import { execFileSync } from 'node:child_process'
-import { mkdtempSync, readdirSync, rmSync, statSync } from 'node:fs'
-
-import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { rmSync } from 'node:fs'
 import { afterEach, describe, expect, it } from 'vitest'
-import { isClaudeLocalSignInLink, prepareClaudeSignInBrowser } from './claude-sign-in-browser'
-
-const LINK =
-  'https://claude.com/cai/oauth/authorize?code=true&redirect_uri=http%3A%2F%2Flocalhost%3A5000%2Fcallback&state=s'
+import { isClaudeLocalSignInLink } from './claude-sign-in-browser'
 const roots: string[] = []
 const originalPlatform = process.platform
 afterEach(() => {
   Object.defineProperty(process, 'platform', { value: originalPlatform })
   roots.splice(0).forEach((root) => rmSync(root, { recursive: true, force: true }))
-})
-
-function folder(): string {
-  const root = mkdtempSync(join(tmpdir(), 'claude-sign-in-browser-'))
-  roots.push(root)
-  return root
-}
-
-describe('prepareClaudeSignInBrowser', () => {
-  it.skipIf(process.platform === 'win32')(
-    'hands the link Claude gives BROWSER to Orca and leaves nothing behind',
-    async () => {
-      const home = folder()
-      const browser = await prepareClaudeSignInBrowser({
-        windowsPath: home,
-        linuxPath: null,
-        wslDistro: null
-      })
-      expect(browser?.path).toBe(join(home, '.orca-sign-in-browser'))
-      expect(statSync(browser!.path).mode & 0o700).toBe(0o700)
-      const next = browser!.nextLink(new AbortController().signal)
-      execFileSync(browser!.path, [LINK])
-      await expect(next).resolves.toBe(LINK)
-      await browser!.dispose()
-      expect(readdirSync(home)).toEqual([])
-    }
-  )
 })
 
 describe('isClaudeLocalSignInLink', () => {

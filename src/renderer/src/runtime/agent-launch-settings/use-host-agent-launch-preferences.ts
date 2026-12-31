@@ -32,6 +32,9 @@ function preferencesForWorkspace(state: AppState, workspace: ProspectiveWorkspac
     disabledTuiAgents: state.settings?.disabledTuiAgents,
     ...(state.settings?.agentLaunchChoices !== undefined
       ? { agentLaunchChoices: state.settings.agentLaunchChoices }
+      : {}),
+    ...(state.settings?.customCliAgents !== undefined
+      ? { customCliAgents: state.settings.customCliAgents }
       : {})
   }
   const host = parseExecutionHostId(resolveAgentLaunchOwner(state, workspace).executionHostId)
@@ -47,12 +50,17 @@ function preferencesForWorkspace(state: AppState, workspace: ProspectiveWorkspac
   return { desktop, owner }
 }
 
-function cachedPreferencesForWorkspace(state: AppState, workspace: ProspectiveWorkspace) {
+function cachedPreferencesForWorkspace(
+  state: AppState,
+  workspace: ProspectiveWorkspace,
+  read: 'answer' | 'fresh'
+) {
   const { desktop, owner } = preferencesForWorkspace(state, workspace)
   const snapshot = owner
     ? cachedSnapshot(
         owner.environmentId,
-        snapshotKey(owner.environmentId, owner.pairingRevision, owner.runtimeId)
+        snapshotKey(owner.environmentId, owner.pairingRevision, owner.runtimeId),
+        read
       )
     : null
   return { desktop, owner, snapshot }
@@ -63,7 +71,7 @@ export function readAgentLaunchPreferencesForWorkspace(
   state: AppState,
   workspace: ProspectiveWorkspace
 ): AgentLaunchPreferences {
-  const { desktop, owner, snapshot } = cachedPreferencesForWorkspace(state, workspace)
+  const { desktop, owner, snapshot } = cachedPreferencesForWorkspace(state, workspace, 'answer')
   return effectiveAgentLaunchPreferences(owner, desktop, snapshot)
 }
 
@@ -72,7 +80,7 @@ export function readAnsweredAgentLaunchPreferencesForWorkspace(
   state: AppState,
   workspace: ProspectiveWorkspace
 ): AgentLaunchPreferences | null {
-  const { desktop, owner, snapshot } = cachedPreferencesForWorkspace(state, workspace)
+  const { desktop, owner, snapshot } = cachedPreferencesForWorkspace(state, workspace, 'fresh')
   return owner && snapshot === null
     ? null
     : effectiveAgentLaunchPreferences(owner, desktop, snapshot)
@@ -169,13 +177,14 @@ export function useHostAgentMenuSettings(
   )
   const key = snapshotKey(environmentId, pairingRevision, runtimeId)
   const effectiveSnapshot = useShallow(() => {
-    const snapshot = cachedSnapshot(environmentId, key)
+    const snapshot = cachedSnapshot(environmentId, key, 'snapshot')
     const preferences = effectiveAgentLaunchPreferences(
       environmentId ? { environmentId, pairingRevision, runtimeId: runtimeId ?? undefined } : null,
       {
         defaultTuiAgent: desktopSettings?.defaultTuiAgent,
         disabledTuiAgents: desktopSettings?.disabledTuiAgents,
-        agentLaunchChoices: desktopSettings?.agentLaunchChoices
+        agentLaunchChoices: desktopSettings?.agentLaunchChoices,
+        customCliAgents: desktopSettings?.customCliAgents
       },
       snapshot
     )
@@ -186,6 +195,7 @@ export function useHostAgentMenuSettings(
       preferences.agentDefaultArgs,
       preferences.agentPermissionDefault,
       preferences.agentPermissionOverrides,
+      preferences.customCliAgents,
       snapshot === null,
       isInheritedAgentLaunchPreferences(preferences)
     ] as const
@@ -197,6 +207,7 @@ export function useHostAgentMenuSettings(
     agentDefaultArgs,
     agentPermissionDefault,
     agentPermissionOverrides,
+    customCliAgents,
     pending,
     inherited
   ] = useAppViewExternalStore(
@@ -221,6 +232,7 @@ export function useHostAgentMenuSettings(
       agentDefaultArgs,
       agentPermissionDefault,
       agentPermissionOverrides,
+      customCliAgents,
       agentCmdOverrides: {},
       agentDefaultEnv: {},
       nativeChatSessionOptions: {},

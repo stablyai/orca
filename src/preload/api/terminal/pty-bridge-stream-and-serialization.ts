@@ -17,6 +17,7 @@ export const ptyStreamAndSerializationApi = {
     options?: {
       expectedIncarnationId?: string
       scanChildProcesses?: boolean
+      includeForegroundCommandLines?: boolean
       runningWorkSinceMs?: number
       runningWorkCheckId?: string
       steadyState?: boolean
@@ -29,6 +30,8 @@ export const ptyStreamAndSerializationApi = {
     ipcRenderer.send('pty:cancelRunningWorkCheck', checkId),
   confirmForegroundProcess: (id: string): Promise<string | null> =>
     ipcRenderer.invoke('pty:confirmForegroundProcess', { id }),
+  confirmMouseTrackingStale: (id: string): Promise<boolean> =>
+    ipcRenderer.invoke('pty:confirmMouseTrackingStale', { id }),
   isCodexOnSharedServer: (id: string): Promise<CodexSharedServerStatus> =>
     ipcRenderer.invoke('pty:isCodexOnSharedServer', { id }),
   disableCodexSharedServerAutoStart: (id: string): Promise<boolean> =>
@@ -88,6 +91,7 @@ export const ptyStreamAndSerializationApi = {
       ptySourceDisowned?: true
       replacedByRestart?: true
       hostLost?: true
+      hostStopping?: true
     }) => void
   ): (() => void) => {
     return subscribeToPty('pty:exit', callback)
@@ -142,8 +146,11 @@ export const ptyStreamAndSerializationApi = {
   management: {
     asyncIoHealth: () => ipcRenderer.invoke('pty:management:asyncIoHealth'),
     listSessions: () => ipcRenderer.invoke('pty:management:listSessions'),
+    unkeptTerminals: () => ipcRenderer.invoke('pty:management:unkeptTerminals'),
     killAll: () => ipcRenderer.invoke('pty:management:killAll'),
-    killOne: (args: { sessionId: string }) => ipcRenderer.invoke('pty:management:killOne', args),
+    killOne: (session) => ipcRenderer.invoke('pty:management:killOne', session),
+    killOlderHostSessions: (args) =>
+      ipcRenderer.invoke('pty:management:killOlderHostSessions', args),
     restart: (confirmedNonce) => ipcRenderer.invoke('pty:management:restart', confirmedNonce),
     macTccAttribution: () => ipcRenderer.invoke('pty:management:macTccAttribution'),
     resetFolderAccess: () => ipcRenderer.invoke('pty:management:resetFolderAccess'),

@@ -4,12 +4,13 @@ import { getMeasurablePaneFitDimensions } from '@/lib/pane-manager/terminal-fit/
 import { isRemoteRuntimePtyId } from '../../../../../shared/remote-runtime/remote-runtime-pty-id'
 import type { PtyTransport } from '../pty-transport/pty-transport-types'
 import { restoreTerminalFitToDesktop } from './terminal-fit-restore'
+import { claimRemoteDesktopViewport } from './remote-desktop-viewport-claim'
 import {
   registerRestoredViewportClaimer,
   scheduleRestoredTerminalRefit,
   takeBackAllFromPhone
 } from './take-back-all-from-phone'
-import type { TerminalPaneContextController } from '../controller/use-terminal-pane-context-actions'
+import type { TerminalPaneGroups } from '../controller/terminal-pane-groups'
 
 // The host may restore its own baseline, which can still be the phone grid, and this
 // pane's refit then has no grid change to send; claim the pane's grid explicitly (#50824).
@@ -24,20 +25,18 @@ function claimRemoteViewportAfterTakeBack(
   }
   const grid = getMeasurablePaneFitDimensions(pane)
   if (grid) {
-    transport.claimViewport?.(grid.cols, grid.rows)
+    claimRemoteDesktopViewport(pane, transport, grid)
   }
 }
 
 export function useMobileTerminalFitActions({
-  isVisibleRef,
-  managerRef,
-  paneTransportsRef,
-  refreshMobileOverlays,
-  settingsRef
-}: Pick<
-  TerminalPaneContextController,
-  'isVisibleRef' | 'managerRef' | 'paneTransportsRef' | 'refreshMobileOverlays' | 'settingsRef'
->) {
+  tabSurface,
+  paneHost,
+  preferences
+}: Pick<TerminalPaneGroups, 'tabSurface' | 'paneHost' | 'preferences'>) {
+  const { isVisibleRef } = tabSurface
+  const { managerRef, paneTransportsRef, refreshMobileOverlays } = paneHost
+  const { settingsRef } = preferences
   useEffect(
     () =>
       registerRestoredViewportClaimer((restoredPtyIds) => {

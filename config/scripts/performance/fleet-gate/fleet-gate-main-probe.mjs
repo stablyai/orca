@@ -272,7 +272,7 @@ function installMainProbe({ app, ipcMain, webContents }) {
         inByChannel: rows(state.in),
         stalls100: state.stalls100,
         stalls500: state.stalls500,
-        stallMaxMs: Math.round(state.stallMaxMs),
+        stallMaxMs: state.stallMaxMs,
         loopDelayP99Ms: Math.round(state.delay.percentile(99) / 1e6),
         heapUsedMb: Math.round(process.memoryUsage().heapUsed / 1048576),
         mainCpuPct,

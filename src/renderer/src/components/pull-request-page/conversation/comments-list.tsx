@@ -23,6 +23,7 @@ export function ConversationCommentsList({
   itemType,
   comments,
   loadingSkeleton = false,
+  commentsUnavailable,
   visibleComments,
   visibleCommentGroups,
   commentFilter,
@@ -40,12 +41,14 @@ export function ConversationCommentsList({
   resolvedReplyingTo,
   onFilterChange,
   onToggleReply,
+  onCancelReply,
   onSubmitReply
 }: {
   itemType: 'issue' | 'pr'
   comments: PRComment[]
   /** Cold read: no details yet. Never shows "No comments yet." before a read confirms it. */
   loadingSkeleton?: boolean
+  commentsUnavailable: boolean
   visibleComments: PRComment[]
   visibleCommentGroups: PRCommentGroup[]
   commentFilter: PRCommentAudienceFilter
@@ -63,6 +66,7 @@ export function ConversationCommentsList({
   resolvedReplyingTo: number | null
   onFilterChange: (value: PRCommentAudienceFilter) => void
   onToggleReply: (commentId: number) => void
+  onCancelReply: (commentId: number) => void
   onSubmitReply: (comment: PRComment, replyBody: string) => Promise<boolean>
 }): React.JSX.Element {
   const t = useTranslate()
@@ -109,7 +113,9 @@ export function ConversationCommentsList({
         <CommentCardsLoading />
       ) : comments.length === 0 ? (
         <div className="rounded-lg border border-dashed border-border/50 px-3 py-6 text-left text-[13px] text-muted-foreground">
-          {t('auto.components.PullRequestPage.d2d589556c', 'No comments yet.')}
+          {commentsUnavailable
+            ? t('checksPanel.commentsUnavailable', 'Could not load comments.')
+            : t('auto.components.PullRequestPage.d2d589556c', 'No comments yet.')}
         </div>
       ) : visibleComments.length === 0 ? (
         <div className="rounded-lg border border-dashed border-border/50 px-3 py-6 text-center text-[13px] text-muted-foreground">
@@ -134,6 +140,7 @@ export function ConversationCommentsList({
               mentionOptions={mentionOptions}
               resolvedReplyingTo={resolvedReplyingTo}
               onToggleReply={onToggleReply}
+              onCancelReply={onCancelReply}
               onSubmitReply={onSubmitReply}
             />
           ))}

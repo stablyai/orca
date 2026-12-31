@@ -5,12 +5,11 @@ import { agyAccountSearchText, agyAccountView } from './antigravity-account-view
 import { getOptionalEmailAccountPrimaryLabel } from '../../../../../../shared/agent-accounts/managed-account-display-names'
 import { openAppHttpLinkFromAnchor } from '@/lib/browser/navigation/app-http-link-open'
 import { Button } from '../../../ui/button'
-import { AntigravityChatSignInFlowPanel } from '../../../provider-accounts/AntigravityChatSignInFlowPanel'
-import { AntigravityVerificationCallout } from '../../../provider-accounts/AntigravityVerificationCallout'
 import type { AntigravityChatSignInControls } from '../../../provider-accounts/use-antigravity-chat-sign-in'
 import { AccountCard, AccountCardPlaceholder, AccountCardTag } from '../account-card'
 import type { AccountsPanePaused } from '../accounts-pane-types'
 import { SavedAccountList } from '../provider-account-list'
+import { AgyFailedListFocus } from './agy-failed-list-focus'
 import { AntigravityAgySignedInCard } from './AntigravityAgySignedInCard'
 import {
   AntigravitySavedAccountCard,
@@ -59,7 +58,7 @@ export function AntigravityAgyAccountRows({
 }): React.JSX.Element {
   const t = useTranslate()
   const locale = useIntlLocale()
-  const signingIn = signIn?.ownFlow === true
+  const signingIn = signIn?.ownFlow || signIn?.pending
   // Until Orca reads agy's login it can't tell which account holds it, so nothing changed yet.
   const unread = state?.currentAccount?.unread === true
   const { currentExpiredAt, launchesUse, readings } = view
@@ -117,9 +116,8 @@ export function AntigravityAgyAccountRows({
     showCurrent &&
     state &&
     !signingIn &&
-    (!state.currentAccount ||
+    ((state.currentAccount ? !state.activeAccountId : !adc) ||
       unread ||
-      !state.activeAccountId ||
       state.accounts.some((account) => account.id === state.activeAccountId))
   )
   const cards: React.ReactNode[] = []
@@ -152,7 +150,7 @@ export function AntigravityAgyAccountRows({
   }
   if (error && state && error.accountId === null && !currentCard) {
     cards.push(
-      <p key="error" className="text-xs">
+      <p key="error" className="text-xs last:pb-3">
         <ActionError message={error.message} />
       </p>
     )
@@ -164,7 +162,18 @@ export function AntigravityAgyAccountRows({
         attention
         detail={<ActionError message={error.message} />}
         actions={
-          <Button size="xs" variant="ghost-muted" disabled={busy} onClick={() => run('List')}>
+          // aria-disabled, not disabled: a disabled button would drop keyboard focus mid-retry.
+          <Button
+            size="xs"
+            variant="ghost-muted"
+            className="aria-disabled:cursor-default"
+            aria-disabled={busy || undefined}
+            onClick={() => {
+              if (!busy) {
+                run('List')
+              }
+            }}
+          >
             <RefreshCw />
             {t('accounts.antigravity.retry', 'Retry')}
           </Button>
@@ -346,19 +355,7 @@ export function AntigravityAgyAccountRows({
       />
     )
   }
-  if (showSetup && signInVerification && signIn) {
-    cards.push(
-      <div key="sign-in-verification" data-settings-row="" className="py-3">
-        <AntigravityVerificationCallout
-          verification={signInVerification}
-          retryDisabled={busy || signIn.signInDisabled}
-          retryError={signIn.requestError}
-          onRetry={signIn.start}
-          onDismiss={signIn.dismissError}
-        />
-      </div>
-    )
-  } else if (showSetup && alertBelow && signInAlert) {
+  if (showSetup && alertBelow && signInAlert) {
     cards.push(
       <p key="sign-in-alert" className="text-xs">
         {signInAlert}
@@ -379,21 +376,7 @@ export function AntigravityAgyAccountRows({
       </p>
     )
   }
-  return (
-    <>
-      {signingIn ? (
-        <AntigravityChatSignInFlowPanel
-          signIn={signIn}
-          title={
-            <p className="text-sm font-medium">
-              {t('accounts.antigravity.signInGoogle', 'Sign in with Google')}
-            </p>
-          }
-        />
-      ) : null}
-      {cards}
-    </>
-  )
+  return <AgyFailedListFocus failed={Boolean(error && !state)}>{cards}</AgyFailedListFocus>
 }
 
 /** Detail lines that each start on their own line once they don't fit side by side. */

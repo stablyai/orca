@@ -5,80 +5,102 @@ import { DetachedHeadBadge } from '@/components/source-control/DetachedHeadBadge
 import { CreateHostedReviewComposer } from '../../hosted-review/creation/CreateHostedReviewComposer'
 import {
   getChecksPanelReviewState,
-  checksPanelDivergedTwins,
   checksPanelOperationLabel,
   shouldShowChecksPanelPublishBranchAction
 } from './checks-panel-empty-state'
-import { openChecksPanelHostedReviewUrl } from '../review-actions/checks-panel-hosted-review-click-routing'
-import { shouldForcePushWithLeaseForUpstream } from '../../../../../../shared/git/remotes/git-upstream-status'
 import { ChecksPanelBranchActionButtons } from './checks-panel-branch-action-buttons'
+import { ChecksPanelEmptyNotice } from './checks-panel-empty-notice'
+import {
+  checksPanelEmptyRefreshInput,
+  checksPanelEmptyReviewActions,
+  checksPanelEmptyReviewStateInput
+} from './checks-panel-empty-review-inputs'
+import {
+  ChecksPanelOpenReviewButton,
+  ChecksPanelRetryButton
+} from './checks-panel-recovery-buttons'
 import { isRateLimitRefresh } from '../review-state/checks-panel-review-state-model'
-import { isMacPlatform } from '../../../terminal-pane/links/terminal-link-open-hints'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { localizedHostedReviewCopy } from '@/i18n/hosted-review-localized-copy'
 import { isGitHubPRSuppressed } from '../../../../../../shared/worktree/hosted-review/github-pr-suppression'
-import type { ChecksPanelEmptyContentModel } from './empty-content-props'
 import { useNow } from '@/lib/window-activity/use-now'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
+import type { ChecksPanelGroups } from '../panel/panel-groups'
 
 export function ChecksPanelEmptyContent({
-  model
-}: {
-  model: ChecksPanelEmptyContentModel
-}): React.JSX.Element | null {
+  workspace,
+  panel,
+  refreshState,
+  creation,
+  gitStatus,
+  review,
+  eligibility,
+  composer,
+  manualRefresh,
+  reviewActions,
+  branchActions,
+  createActions
+}: Pick<
+  ChecksPanelGroups,
+  | 'workspace'
+  | 'panel'
+  | 'refreshState'
+  | 'creation'
+  | 'gitStatus'
+  | 'review'
+  | 'eligibility'
+  | 'composer'
+  | 'manualRefresh'
+  | 'reviewActions'
+  | 'branchActions'
+  | 'createActions'
+>): React.JSX.Element | null {
   const t = useTranslate()
   const intlLocale = useIntlLocale()
   // Tick only for GitHub retry timing; idle/folder composers must not rerender every second.
   const now = useNow(
     1000,
-    model.prRefreshState?.nextAutoRetryAt !== undefined ||
-      model.prRefreshState?.retryDisabledUntil !== undefined
+    review.prRefreshState?.nextAutoRetryAt !== undefined ||
+      review.prRefreshState?.retryDisabledUntil !== undefined
   )
+  const { activeWorktree, activeWorktreeId, branch, detachedHeadDisplay } = workspace
+  const storeHead = useAppStoreKey('gitStatusHeadByWorktree', (heads) =>
+    activeWorktreeId ? heads[activeWorktreeId] : undefined
+  )
+  const { panelContextKey } = panel
+  const { emptyRefreshing, setEmptyRefreshing } = refreshState
+  const { createPrError, isCreatingPr } = creation
+  const { conflictOperation, gitStatusSnapshot, isPublishingBranch, isRemoteOperationActive } =
+    gitStatus
+  // The store learns of the first commit later than this panel's own status read.
+  const snapshotHead =
+    gitStatusSnapshot?.contextKey === panelContextKey
+      ? gitStatusSnapshot.gitIdentity?.head
+      : undefined
+  const hasCommits = (snapshotHead ?? storeHead) !== '(initial)'
   const {
     activeReview,
-    activeWorktree,
-    activeWorktreeId,
-    branch,
-    checksPanelHasHardRefreshError,
-    checksPanelReviewLookup,
-    checksPanelReviewLookupResult,
-    confirmedReadiness,
-    conflictOperation,
-    createComposerOpen,
-    createPrError,
-    createPrPushFirst,
-    detachedHeadDisplay,
-    emptyRefreshing,
-    gitStatusInputs,
-    gitStatusProbeErrorContextKey,
-    handleCancelGeneratePullRequestFields,
-    handleCreatePullRequest,
-    handleGeneratePullRequestFields,
-    handleLinkSuppressedPullRequest,
-    handlePrBaseChange,
-    handlePrTitleChange,
-    handlePublishBranch,
-    handleRefresh,
-    handleSyncBranch,
-    handlePullBranch,
-    handleForcePushBranch,
-    isPullingBranch,
-    isForcePushingBranch,
-    hardRefreshError,
-    hostedReviewCreateCopy,
-    hostedReviewCreateProvider,
-    hostedReviewCreation,
-    isCreatingPr,
     isFolder,
-    isGitHubReviewContext,
-    isPublishingBranch,
-    isRemoteOperationActive,
-    isSyncingBranch,
     linkedGitLabMR,
     linkedPR,
     linkedReviewNumber,
-    manualRefreshError,
-    orcaRebase,
-    panelContextKey,
+    prNumber,
+    suppressedGitHubPR
+  } = review
+  const {
+    createComposerOpen,
+    createPrPushFirst,
+    hostedReviewCreateProvider,
+    hostedReviewCreation,
+    publishActionHasUncommittedChanges,
+    publishActionRemoteStatus,
+    sourceControlAiActionsVisible
+  } = eligibility
+  const {
+    handleCancelGeneratePullRequestFields,
+    handleGeneratePullRequestFields,
+    handlePrBaseChange,
+    handlePrTitleChange,
     prAiGenerationEnabled,
     prBase,
     prBaseQuery,
@@ -91,50 +113,47 @@ export function ChecksPanelEmptyContent({
     prGenerateDisabledReason,
     prGenerateError,
     prGenerating,
-    prNumber,
     prRepoDefaultBaseRef,
     prStackedCreationSupported,
     prTitle,
-    prRefreshState,
-    publishActionHasUncommittedChanges,
-    publishActionRemoteStatus,
-    setEmptyRefreshing,
     setPrBaseQuery,
     setPrBaseResults,
     setPrBody,
     setPrDraft,
-    sourceControlAiActionsVisible,
-    stackParentReview,
-    suppressedGitHubPR
-  } = model
+    stackParentReview
+  } = composer
+  const { handleRefresh, manualRefreshError } = manualRefresh
+  const { handleLinkSuppressedPullRequest } = reviewActions
+  const {
+    handlePublishBranch,
+    handleSyncBranch,
+    handlePullBranch,
+    handleForcePushBranch,
+    isPullingBranch,
+    isForcePushingBranch,
+    isSyncingBranch
+  } = branchActions
+  const { handleCreatePullRequest } = createActions
   if (!activeWorktree) {
     return (
-      <div className="px-4 py-6">
-        <div className="text-sm font-medium text-foreground">
-          {t('auto.components.right.sidebar.ChecksPanel.a4ef4e0832', 'No workspace selected')}
-        </div>
-        <div className="mt-1 text-xs text-muted-foreground">
-          {t(
-            'auto.components.right.sidebar.ChecksPanel.b5dd73a105',
-            'Select a workspace to view checks'
-          )}
-        </div>
-      </div>
+      <ChecksPanelEmptyNotice
+        title={t('auto.components.right.sidebar.ChecksPanel.a4ef4e0832', 'No workspace selected')}
+        description={t(
+          'auto.components.right.sidebar.ChecksPanel.b5dd73a105',
+          'Select a workspace to view checks'
+        )}
+      />
     )
   }
   if (isFolder) {
     return (
-      <div className="px-4 py-6">
-        <div className="text-sm font-medium text-foreground">
-          {t('auto.components.right.sidebar.ChecksPanel.976cefd02f', 'Checks unavailable')}
-        </div>
-        <div className="mt-1 text-xs text-muted-foreground">
-          {t(
-            'auto.components.right.sidebar.ChecksPanel.dda5924a40',
-            'Checks require a Git branch and hosted review context'
-          )}
-        </div>
-      </div>
+      <ChecksPanelEmptyNotice
+        title={t('auto.components.right.sidebar.ChecksPanel.976cefd02f', 'Checks unavailable')}
+        description={t(
+          'auto.components.right.sidebar.ChecksPanel.dda5924a40',
+          'Checks require a Git branch and hosted review context'
+        )}
+      />
     )
   }
 
@@ -142,23 +161,20 @@ export function ChecksPanelEmptyContent({
     prNumber !== null && isGitHubPRSuppressed({ linkedPR, suppressedGitHubPR }, prNumber)
   if (!activeReview && linkedReviewNumber === null && currentGitHubPRIsSuppressed) {
     return (
-      <div className="px-4 py-6">
-        <div className="text-sm font-medium text-foreground">
-          {t('checksPanel.unlinked.title', 'Pull request unlinked')}
-        </div>
-        <div className="mt-1 text-xs text-muted-foreground">
-          {t(
-            'checksPanel.unlinked.description',
-            'PR #{{number}} is hidden for this workspace. Link it again to restore checks and review details.',
-            { number: suppressedGitHubPR }
-          )}
-        </div>
+      <ChecksPanelEmptyNotice
+        title={t('checksPanel.unlinked.title', 'Pull request unlinked')}
+        description={t(
+          'checksPanel.unlinked.description',
+          'PR #{{number}} is hidden for this workspace. Link it again to restore checks and review details.',
+          { number: suppressedGitHubPR }
+        )}
+      >
         <Button size="xs" className="mt-3" onClick={handleLinkSuppressedPullRequest}>
           {t('checksPanel.unlinked.relink', 'Link PR #{{number}}', {
             number: suppressedGitHubPR
           })}
         </Button>
-      </div>
+      </ChecksPanelEmptyNotice>
     )
   }
 
@@ -173,57 +189,24 @@ export function ChecksPanelEmptyContent({
     const shouldPushBeforeCreateReview = createPrPushFirst || canPushCreate
     const canPublishBranch =
       isPublishingBranch ||
-      (!publishActionHasUncommittedChanges &&
+      (hasCommits &&
+        !publishActionHasUncommittedChanges &&
         shouldShowChecksPanelPublishBranchAction({
           hostedReviewBlockedReason: hostedReviewCreation?.blockedReason,
           hasUpstream: publishActionRemoteStatus?.hasUpstream,
           hasCurrentBranch: Boolean(branch)
         }))
-    // Keep GitHub hard errors sticky so retry state cannot briefly restore the composer.
-    const emptyRefreshInput = !isGitHubReviewContext
-      ? undefined
-      : checksPanelHasHardRefreshError && hardRefreshError
-        ? { status: 'error' as const, errorType: hardRefreshError.errorType }
-        : prRefreshState
-          ? {
-              status: prRefreshState.status,
-              errorType: prRefreshState.errorType,
-              skippedReason: prRefreshState.skippedReason,
-              nextAutoRetryAt: prRefreshState.nextAutoRetryAt,
-              retryDisabledUntil: prRefreshState.retryDisabledUntil
-            }
-          : undefined
-    const emptyGitStatusPhase: 'loading' | 'ready' | 'error' =
-      gitStatusInputs.hasUncommittedChanges !== undefined
-        ? 'ready'
-        : gitStatusProbeErrorContextKey === panelContextKey
-          ? 'error'
-          : 'loading'
+    const emptyRefreshInput = checksPanelEmptyRefreshInput({ creation, review, eligibility })
     const reviewState = getChecksPanelReviewState(
-      {
-        operationLabel,
-        reviewLabel: emptyReviewCopy.reviewLabel,
-        reviewShortLabel: emptyReviewCopy.shortLabel,
-        providerName: hostedReviewCreateCopy.providerName,
-        isGitHubProvider: hostedReviewCreateProvider === 'github',
-        reviewLookup: checksPanelReviewLookup,
-        openReviewUrl: checksPanelReviewLookupResult.openReviewUrl,
-        eligibilityBlockedReason: hostedReviewCreation?.blockedReason,
-        // Preserved-composer mode uses confirmed readiness rather than the live create gate.
-        confirmedReadiness: confirmedReadiness.confirmed,
-        confirmedNeedsPush: confirmedReadiness.needsPush,
-        refresh: emptyRefreshInput,
-        gitStatusPhase: emptyGitStatusPhase,
-        hasUpstream: publishActionRemoteStatus?.hasUpstream,
-        hasCurrentBranch: Boolean(branch),
-        requiresForcePushWithLease: shouldForcePushWithLeaseForUpstream(publishActionRemoteStatus),
-        divergedTwins: checksPanelDivergedTwins(
-          publishActionRemoteStatus,
-          orcaRebase,
-          branch,
-          activeWorktree.pushTarget
-        )
-      },
+      checksPanelEmptyReviewStateInput(
+        { workspace, panel, gitStatus, eligibility },
+        {
+          operationLabel,
+          reviewCopy: emptyReviewCopy,
+          refresh: emptyRefreshInput,
+          pushTarget: activeWorktree.pushTarget
+        }
+      ),
       t
     )
     // Classified GitHub states carry the next step (sign in, or wait for the limit), so they win.
@@ -236,7 +219,15 @@ export function ChecksPanelEmptyContent({
           title: t('auto.components.status.bar.tooltip.e740f92596', 'Refresh failed'),
           description: refreshFailure
         }
-      : { title: reviewState.title, description: reviewState.description }
+      : !hasCommits && reviewState.workflowAction === 'publish_branch'
+        ? {
+            title: t(
+              'auto.components.right.sidebar.SourceControl.compareUnbornHead',
+              'This branch has no commits yet'
+            ),
+            description: null
+          }
+        : { title: reviewState.title, description: reviewState.description }
     const reviewStateAutoRetryText =
       reviewState.autoRetryAt !== undefined && reviewState.autoRetryAt > now
         ? t(
@@ -247,25 +238,7 @@ export function ChecksPanelEmptyContent({
         : null
     const reviewRecoveryRetryDisabled =
       reviewState.retryDisabledUntil !== undefined && now < reviewState.retryDisabledUntil
-    const reviewRecoveryLabelIsRefresh = reviewState.recovery.includes('refresh')
-    const reviewShowRetryOrRefresh =
-      Boolean(refreshFailure) ||
-      reviewState.recovery.includes('retry') ||
-      reviewRecoveryLabelIsRefresh
-    const reviewShowOpenReview =
-      reviewState.recovery.includes('open_review') && Boolean(reviewState.openReviewUrl)
-    const reviewShowSyncBranch = reviewState.workflowAction === 'sync_branch'
-    const reviewShowPullBranch = reviewState.workflowAction === 'pull_branch'
-    // Pull path keeps Force Push as the outline alternative.
-    const reviewShowForcePushBranch =
-      reviewState.workflowAction === 'force_push_branch' || reviewShowPullBranch
-    // Keep recovery actions independent so preserved composers still expose Retry after transient failures.
-    const reviewShowActionRow =
-      canPublishBranch ||
-      reviewShowSyncBranch ||
-      reviewShowForcePushBranch ||
-      (reviewShowOpenReview && Boolean(reviewState.openReviewUrl)) ||
-      reviewShowRetryOrRefresh
+    const actions = checksPanelEmptyReviewActions(reviewState, refreshFailure, canPublishBranch)
     return (
       <div className="px-4 py-6">
         {detachedHeadDisplay && (
@@ -274,7 +247,9 @@ export function ChecksPanelEmptyContent({
           </div>
         )}
         <div className="text-sm font-medium text-foreground">{emptyStateCopy.title}</div>
-        <div className="mt-1 text-xs text-muted-foreground">{emptyStateCopy.description}</div>
+        {emptyStateCopy.description ? (
+          <div className="mt-1 text-xs text-muted-foreground">{emptyStateCopy.description}</div>
+        ) : null}
         {!refreshFailure && reviewState.detail ? (
           <div className="mt-1 text-xs text-muted-foreground">{reviewState.detail}</div>
         ) : null}
@@ -286,12 +261,12 @@ export function ChecksPanelEmptyContent({
             <CreateHostedReviewComposer
               key={panelContextKey}
               className="p-0"
-              imageUploadPending={model.prImageUploadPending}
+              imageUploadPending={composer.prImageUploadPending}
               imageUpload={githubCreationImageUploadAddress(
-                model.repo,
-                model.activeWorktreePath,
+                workspace.repo,
+                workspace.activeWorktreePath,
                 hostedReviewCreateProvider,
-                model.onPrImageUploadPending
+                composer.onPrImageUploadPending
               )}
               provider={hostedReviewCreateProvider}
               branch={branch}
@@ -338,13 +313,13 @@ export function ChecksPanelEmptyContent({
             />
           </div>
         ) : null}
-        {!operationInProgress && reviewShowActionRow && (
+        {!operationInProgress && actions.showRow && (
           <div className="mt-3 flex flex-wrap gap-2">
             <ChecksPanelBranchActionButtons
               canPublishBranch={canPublishBranch}
-              reviewShowSyncBranch={reviewShowSyncBranch}
-              reviewShowPullBranch={reviewShowPullBranch}
-              reviewShowForcePushBranch={reviewShowForcePushBranch}
+              reviewShowSyncBranch={actions.showSyncBranch}
+              reviewShowPullBranch={actions.showPullBranch}
+              reviewShowForcePushBranch={actions.showForcePushBranch}
               isPublishingBranch={isPublishingBranch}
               isSyncingBranch={isSyncingBranch}
               isPullingBranch={isPullingBranch}
@@ -355,34 +330,24 @@ export function ChecksPanelEmptyContent({
               onPull={handlePullBranch}
               onForcePush={handleForcePushBranch}
             />
-            {reviewShowOpenReview && reviewState.openReviewUrl ? (
-              <Button
-                size="xs"
-                variant="outline"
+            {actions.showOpenReview && reviewState.openReviewUrl ? (
+              <ChecksPanelOpenReviewButton
+                url={reviewState.openReviewUrl}
+                worktreeId={activeWorktreeId}
                 disabled={isRemoteOperationActive}
-                onClick={(event) =>
-                  openChecksPanelHostedReviewUrl({
-                    url: reviewState.openReviewUrl as string,
-                    event,
-                    isMac: isMacPlatform(),
-                    worktreeId: activeWorktreeId
-                  })
-                }
-              >
-                {t('auto.components.right.sidebar.ChecksPanel.review.open_review', 'Open Review')}
-              </Button>
+              />
             ) : null}
-            {reviewShowRetryOrRefresh ? (
-              <Button
-                size="xs"
-                variant="outline"
+            {actions.showRetryOrRefresh ? (
+              <ChecksPanelRetryButton
+                refreshing={emptyRefreshing}
+                labelIsRefresh={actions.retryIsRefresh}
                 disabled={
                   emptyRefreshing ||
                   isPublishingBranch ||
                   isRemoteOperationActive ||
                   reviewRecoveryRetryDisabled
                 }
-                onClick={() => {
+                onRetry={() => {
                   if (!activeWorktreeId) {
                     return
                   }
@@ -391,13 +356,7 @@ export function ChecksPanelEmptyContent({
                     setEmptyRefreshing(false)
                   })
                 }}
-              >
-                {emptyRefreshing
-                  ? t('auto.components.right.sidebar.ChecksPanel.71026ca2cb', 'Refreshing…')
-                  : reviewRecoveryLabelIsRefresh
-                    ? t('auto.components.right.sidebar.ChecksPanel.7f4489f370', 'Refresh')
-                    : t('auto.components.right.sidebar.ChecksPanel.review.retry', 'Retry')}
-              </Button>
+              />
             ) : null}
           </div>
         )}

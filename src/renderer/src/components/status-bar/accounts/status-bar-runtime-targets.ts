@@ -1,3 +1,4 @@
+import { accountDistroKey } from '#shared/agent-accounts/runtime-selection'
 import type { RateLimitRuntimeTarget } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import { resolveLocalAccountRuntimeTarget } from '../../../../../shared/agent-accounts/local-account-runtime'
 import { claudeInactiveUsageId } from '../../../../../shared/agent-accounts/claude/claude-system-default-usage'
@@ -62,10 +63,7 @@ export type StatusSwitchGroupOptions = {
   hostLabel?: string
 }
 
-export function getCodexStatusWslKey(wslDistro: string | null | undefined): string {
-  const trimmed = wslDistro?.trim()
-  return trimmed ? trimmed : '__default__'
-}
+export const getCodexStatusWslKey = accountDistroKey
 
 export function getCodexStatusRuntimeLabel(
   target: CodexStatusRuntimeTarget,

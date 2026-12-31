@@ -1,17 +1,17 @@
 // Direct live-title and pane-start-fact diffing on an unchanged projected layout.
 
-import { sameJson } from '../../../../shared/workspace-layout/persistence/workspace-layout-load-report'
-import type { PublishedWorkspaceLayout } from '../../../../shared/workspace-layout/published-layout/workspace-layout-published'
+import { sameJson } from '#shared/workspace-layout/persistence/workspace-layout-load-report'
+import type { PublishedWorkspaceLayout } from '#shared/workspace-layout/published-layout/workspace-layout-published'
 import {
   extractPublishedPaneBinding,
   extractPublishedPaneTree,
   hasUniquePublishedRecordKeys
-} from '../../../../shared/workspace-layout/published-layout/workspace-layout-pane-records'
+} from '#shared/workspace-layout/published-layout/workspace-layout-pane-records'
 import type {
   PublishedPaneBinding,
   PublishedPaneTree,
   WorkspaceLayoutRecordChange
-} from '../../../../shared/workspace-layout/published-layout/workspace-layout-records'
+} from '#shared/workspace-layout/published-layout/workspace-layout-records'
 import type { PaneLaidFact } from './pane-start-statuses'
 
 export type LiveFacts = {

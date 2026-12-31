@@ -70,7 +70,7 @@ export function WorkspaceCleanupRetryButton({
           const parent = parentScope?.current
           const fallback =
             parent?.dataset.state === 'open' && findWorkspaceCleanupFocusFallback(parent)
-          if (!event.defaultPrevented && fallback) {
+          if (fallback) {
             event.preventDefault()
             fallback.focus()
           }

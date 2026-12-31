@@ -2,6 +2,7 @@ import { parseWslUncPath } from '../../../../../shared/file-access/wsl-paths'
 import { useEffect, useMemo, useState } from 'react'
 import { Plus, RefreshCw } from 'lucide-react'
 import { Button } from '@/components/ui/button'
+import { keepPaneFocusPressProps } from '@/lib/overlay-interaction/focus-keeping-press'
 import { useTranslate } from '@/i18n/use-translate'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
@@ -13,7 +14,7 @@ import type { Project } from '../../../../../shared/project/project-types'
 import type { Repo } from '../../../../../shared/repository/repo-types'
 import type { MultiRepoWorkspaceStatusSnapshot } from '../../../../../shared/project/source-control/multi-repo-source-control-types'
 import type { TaskFolderMemberCheckout } from '../../../../../shared/project/task-folder/task-folder-types'
-import { openHeaderCreateComposer } from '../../sidebar/worktree-list/rows/header-create-workspace-target'
+import { openHeaderCreateComposer } from '@/lib/workspace/creation/header-create-workspace-target'
 import { RepositoryStatusList } from './FolderWorkspaceNestedReposSection'
 
 export function OriginalFolderOverview({
@@ -112,13 +113,14 @@ export function OriginalFolderOverview({
         <Button
           size="xs"
           className="w-full"
+          {...keepPaneFocusPressProps}
           onClick={() => openHeaderCreateComposer(repo, { pinHost: true, hostLocalized: true })}
         >
           <Plus className="size-3.5" />
           {t('sourceControl.multiRepo.createWorkspace', 'Create workspace')}
         </Button>
       </div>
-      <div className="scrollbar-sleek min-h-0 flex-1 space-y-2 overflow-y-auto p-2">
+      <div className="worktree-sidebar-scrollbar min-h-0 flex-1 space-y-2 overflow-y-auto py-2 pl-2">
         {typeof result === 'string' ? (
           <p role="alert" className="wrap-anywhere text-xs text-destructive">
             {result}

@@ -1,5 +1,4 @@
-import type { StateCreator } from 'zustand'
-import type { AppState } from '../../types'
+import type { AppStoreGet, AppStoreSet } from '../../types'
 import type { GitHubSlice } from '../github-slice-contract'
 import type { GitHubProjectRow } from '../../../../../shared/github/projects/project-types'
 import type { GitHubProjectMutationResult } from '../../../../../shared/github/projects/project-result-types'
@@ -7,11 +6,19 @@ import { translate } from '@/i18n/i18n'
 import { gitHubSlugApiForTarget } from '../../../runtime/repository-github/github-slug-owner-api'
 import { runtimeTargetForProjectRowOwner } from './github-project-row-owner'
 import { projectViewCacheKeyTarget } from '../cache/cache-identity'
-import { applyRowPatch, parseSlugAndNumber, rollbackRowIfPresent } from './project-cache'
+import {
+  applyRowPatch,
+  parseSlugAndNumber,
+  undoRowContentEdit,
+  type ProjectRowContentEdit
+} from './project-cache'
+
+// In start order, so a refused edit can also be taken out of the edits made after it.
+const pendingEdits: ProjectRowContentEdit[] = []
 
 export const createProjectRowActions = (
-  set: Parameters<StateCreator<AppState>>[0],
-  get: Parameters<StateCreator<AppState>>[1]
+  set: AppStoreSet,
+  get: AppStoreGet
 ): Pick<GitHubSlice, 'patchProjectIssueOrPr' | 'patchProjectRowIssueType'> => ({
   patchProjectIssueOrPr: async (cacheKey, rowId, updates) => {
     const state = get()
@@ -86,6 +93,8 @@ export const createProjectRowActions = (
 
     // Labels/assignees use issue endpoints for both kinds; title/body require PR-versus-issue endpoints.
     let envelope: GitHubProjectMutationResult = { ok: true }
+    const { body, baseBody, unconfirmedBodies } = updates
+    const descriptionUpdate = { body, baseBody, unconfirmedBodies }
     // Why: slug-only Project rows have no registered Orca repo, so fall back to the view source in the cache key, not the focused host.
     const target = runtimeTargetForProjectRowOwner(
       get(),
@@ -100,6 +109,8 @@ export const createProjectRowActions = (
       target,
       updates
     )
+    const edit = { cacheKey, rowId, before: previousRow.content, edited: nextContent }
+    pendingEdits.push(edit)
     try {
       if (
         previousRow.itemType === 'PULL_REQUEST' &&
@@ -112,7 +123,7 @@ export const createProjectRowActions = (
           number,
           updates: {
             ...(updates.title !== undefined ? { title: updates.title } : {}),
-            ...(updates.body !== undefined ? { body: updates.body } : {})
+            ...(updates.body !== undefined ? descriptionUpdate : {})
           }
         }
         const prRes = await gitHubSlugApiForTarget(target).updatePullRequestBySlug({
@@ -140,7 +151,7 @@ export const createProjectRowActions = (
               ? { title: updates.title }
               : {}),
             ...(previousRow.itemType === 'ISSUE' && updates.body !== undefined
-              ? { body: updates.body }
+              ? descriptionUpdate
               : {}),
             ...(updates.addLabels ? { addLabels: updates.addLabels } : {}),
             ...(updates.removeLabels ? { removeLabels: updates.removeLabels } : {}),
@@ -152,25 +163,20 @@ export const createProjectRowActions = (
           ...args,
           wakeWslDistro: true
         })
-        envelope = issueRes.ok
-          ? {
-              ok: true,
-              bodyImageUrls:
-                previousRow.itemType === 'ISSUE' && updates.body !== undefined
-                  ? issueRes.bodyImageUrls
-                  : envelope.bodyImageUrls
-            }
-          : issueRes
+        const savedIssueBody = previousRow.itemType === 'ISSUE' && updates.body !== undefined
+        envelope = issueRes.ok && !savedIssueBody ? envelope : issueRes
       }
       if (!envelope.ok) {
-        rollbackRowIfPresent(set, get, cacheKey, rowId, previousRow)
+        undoRowContentEdit(set, get, edit, pendingEdits)
       }
       settle(envelope.ok)
       return envelope
     } catch (error) {
       settle(false)
-      rollbackRowIfPresent(set, get, cacheKey, rowId, previousRow)
+      undoRowContentEdit(set, get, edit, pendingEdits)
       throw error
+    } finally {
+      pendingEdits.splice(pendingEdits.indexOf(edit), 1)
     }
   },
 
@@ -240,13 +246,29 @@ export const createProjectRowActions = (
       number,
       issueTypeId: issueType?.id ?? null
     }
-    const res = await gitHubSlugApiForTarget(target).updateIssueTypeBySlug({
-      ...args,
-      wakeWslDistro: true
-    })
-    if (!res.ok) {
-      rollbackRowIfPresent(set, get, cacheKey, rowId, previousRow)
+    const restoreIssueType = (): void => {
+      const current = get().projectViewCache[cacheKey]?.data?.rows.find((r) => r.id === rowId)
+      // A newer edit or refetch owns the value once it differs from ours.
+      if (current?.content.issueType !== issueType) {
+        return
+      }
+      applyRowPatch(set, cacheKey, rowId, {
+        ...current,
+        content: { ...current.content, issueType: previousRow.content.issueType }
+      })
     }
-    return res
+    try {
+      const res = await gitHubSlugApiForTarget(target).updateIssueTypeBySlug({
+        ...args,
+        wakeWslDistro: true
+      })
+      if (!res.ok) {
+        restoreIssueType()
+      }
+      return res
+    } catch (error) {
+      restoreIssueType()
+      throw error
+    }
   }
 })

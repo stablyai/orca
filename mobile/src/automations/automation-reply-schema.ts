@@ -27,6 +27,7 @@ export const automationSchema = z.looseObject({
   rrule: z.string(),
   dtstart: z.number(),
   nextRunAt: z.number(),
+  bot: salvagedOptional('bot', z.looseObject({ botId: z.string() })),
   once: salvagedOptional('once', z.looseObject({ by: z.number().optional() })),
   createdAt: salvagedOptional('createdAt', z.number()),
   baseBranch: z.string().nullable(),
@@ -93,7 +94,12 @@ export const runSchema = z.looseObject({
     .object({ content: z.string(), capturedAt: z.number(), truncated: z.boolean() })
     .nullable(),
   precheckResult: z
-    .object({ stdout: z.string(), stderr: z.string(), command: z.string() })
+    .object({
+      stdout: z.string(),
+      stderr: z.string(),
+      command: z.string(),
+      exitCode: z.number().nullish()
+    })
     .nullable(),
   usage: z.object({ unavailableMessage: z.string().nullish() }).nullable(),
   // Only their sources are read, so a malformed event still lists the run. Older hosts omit triggeredBy.
@@ -149,7 +155,10 @@ export const sshInventorySchema = z.object({
   )
 })
 export type MobileAutomation = z.output<typeof automationSchema>
-export type MobileAutomationRow = z.output<typeof automationListSchema>[number]
+export type MobileAutomationRow = z.output<typeof automationListSchema>[number] & {
+  /** The name of the paused bot stopping it; see `useRowsWithPausedBots`. */
+  pausedBot?: string
+}
 export type MobileAutomationRun = z.output<typeof runSchema>
 export type AutomationSetup = z.output<typeof setupInventorySchema>['setups'][number]
 export type AutomationWorkspace = z.output<typeof workspaceSchema>

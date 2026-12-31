@@ -2,7 +2,12 @@ import { useMemo, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { Dialog, DialogContent } from '@/components/ui/dialog'
 import { useTranslate } from '@/i18n/use-translate'
-import { EMPTY_FORM, type EditingTarget } from '../../../ssh-host-form/ssh-target-draft'
+import { preventOutsideDismissWhenDirty } from '@/lib/overlay-interaction/outside-dismiss-guard'
+import {
+  EMPTY_FORM,
+  isSshTargetFormDirty,
+  type EditingTarget
+} from '../../../ssh-host-form/ssh-target-draft'
 import type { SshConfigHostSummary } from '../../../../../../shared/remote-runtime/ssh/ssh-types'
 import { parseHostAccessLink } from '../../../../../../shared/remote-runtime/pairing/remote-pairing-address'
 import { translateRemotePairingFailureDescription } from '@/lib/remote-pairing/remote-pairing-copy'
@@ -29,6 +34,7 @@ export type AddRemoteHostDialogProps = {
   onOpenChange: (mode: AddRemoteHostMode | null) => void
   /** Mode 'wsl': the distro picked before the dialog opened. */
   wslDistro?: string
+  onCloseAutoFocus?: React.ComponentProps<typeof DialogContent>['onCloseAutoFocus']
 }
 
 type SshDialogView = 'form' | 'config-picker'
@@ -36,7 +42,8 @@ type SshDialogView = 'form' | 'config-picker'
 export function AddRemoteHostDialog({
   mode,
   onOpenChange,
-  wslDistro
+  wslDistro,
+  onCloseAutoFocus
 }: AddRemoteHostDialogProps): React.JSX.Element {
   const t = useTranslate()
   const open = mode !== null
@@ -210,13 +217,6 @@ export function AddRemoteHostDialog({
     setConfigFilledAlias(host.alias)
     setSshView('form')
     recordFeatureInteraction('ssh')
-    toast.success(
-      t(
-        'auto.components.sidebar.AddRemoteHostDialog.sshConfigPickerFilled',
-        'Filled from {{value0}}. Review and Save.',
-        { value0: host.alias }
-      )
-    )
   }
 
   const addAllConfigHostsToOrca = async () => {
@@ -309,6 +309,12 @@ export function AddRemoteHostDialog({
       }}
     >
       <DialogContent
+        onInteractOutside={preventOutsideDismissWhenDirty(
+          () =>
+            (renderMode === 'ssh' && isSshTargetFormDirty(sshForm, EMPTY_FORM)) ||
+            (renderMode === 'server' && (serverName !== '' || pairingCode !== ''))
+        )}
+        onCloseAutoFocus={onCloseAutoFocus}
         density={renderMode === 'ssh' && !showSshConfigPicker ? 'responsive' : 'default'}
         className={
           showSshConfigPicker

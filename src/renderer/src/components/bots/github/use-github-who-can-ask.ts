@@ -1,13 +1,16 @@
 import { useMemo } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
-import { useBotHostLabel } from '../use-bot-host-label'
+import { useBotHostLabel } from '../hosts/use-bot-host-label'
 import { useBotGitHubRead } from '@/lib/bot-github-state'
 import { botGitHubCalls } from '@/lib/bot-connector-host-calls'
 import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import { gitHubMembersOf } from '../../../../../shared/bot-types'
-import { gitHubLinkedAccounts } from '../../../../../shared/connector-bot-github-contract'
+import {
+  gitHubLinkedAccounts,
+  gitHubUserFor
+} from '../../../../../shared/connector-bot-github-contract'
 import { CONNECTOR_CLIENT_LIMITS } from '../../../../../shared/connectors/connector-cloud-contract'
-import type { BotWhoCanAskService } from '../BotWhoCanAskList'
+import type { BotWhoCanAskService } from '../access/BotWhoCanAskList'
 import { botGitHubErrorMessage } from './bot-github-copy'
 
 /** A bot's GitHub row › People with access: the GitHub users the owner lets ask it, saved by numeric id.
@@ -22,10 +25,7 @@ export function useGitHubWhoCanAsk(
   const view = useBotGitHubRead(hostId)
   const github = view.status === 'ready' ? view.github : null
   // Each linked login is the owner; an org's row names the one that sees it.
-  const logins = github ? gitHubLinkedAccounts(github) : []
-  const shown =
-    (installationId && logins.find((entry) => entry.installations.includes(installationId))) ||
-    logins[0]
+  const shown = github ? gitHubUserFor(github, installationId) : null
   const ownerId = shown?.userId ?? null
   const ownerName = shown?.login ?? null
   const otherOwnerIds = useMemo(

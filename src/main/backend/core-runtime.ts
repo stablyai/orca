@@ -6,6 +6,7 @@ import type { AutomationService } from '../automations/automation-service'
 import type { AgentHookServer } from '../agent-hooks/server/agent-hook-server'
 import type { Store } from '../persistence/loading-store/store'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
+import type { CodexRuntimeAuthSync } from '../providers/accounts/agent-auth-restart-preservation'
 import type { StatsCollector } from '../stats/collector'
 import { activateBackendServices, type BackendServiceCleanup } from './service-composition'
 import { BackendCoreProfileShutdown } from './core-profile-shutdown'
@@ -14,12 +15,17 @@ export type BackendExposedCoreServices = {
   stats: StatsCollector
   automations: AutomationService
   getAdditionalCodexHomePaths: () => readonly string[]
+  codexRuntimeHome?: CodexRuntimeAuthSync | null
 }
 
 export type BackendCoreHost = {
   desktopTerminal?: BackendTerminalIpcHost['desktopTerminal']
   userDataPath: string
   supervised: boolean
+  /** Only a real `orca serve`: this core also runs as the desktop app's backend. */
+  startedByOrcaServe?: boolean
+  /** The desktop's own profile, which keeps the desktop's defaults; a server's does not get them. */
+  desktopProfile?: boolean
   options: OrcadOptions
   agentHookEnv?: 'development' | 'production'
   agentHookEndpointNamespace?: string
@@ -28,9 +34,15 @@ export type BackendCoreHost = {
     agentHookServer: AgentHookServer,
     registerCleanup: (cleanup: BackendServiceCleanup) => void
   ): void
+  startDesktopSsh?(runtime: OrcaRuntimeService, store: Store): Promise<void>
   prepareCliLauncher(): Promise<void>
   prepareSecrets(userDataPath: string): Promise<void>
-  prepareFirstRunEducation?(store: Store): Promise<void> | void
+  prepareFirstRunEducation?(
+    store: Store,
+    startup: { teamCapabilitiesKnown: boolean }
+  ): Promise<void> | void
+  startSkillTransactionRecovery?(): Promise<unknown>
+  onPersistenceSaveDelayChanged?(delayed: boolean): void
   runQuitHandlers(): void
   onProgress?(stage: string): void
   exposeRuntime?(

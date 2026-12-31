@@ -9,7 +9,6 @@ import { callStructuredAgentSession } from '@/runtime/native-chat/requests/struc
 import { readStructuredSessionTabInventory } from '@/runtime/native-chat/tab-inventory/structured-session-tab-inventory'
 import { publishStructuredAgentSessionCreateHydration } from './structured-agent-session-create-hydration'
 import type { AgentSessionWriteFailure } from '../../../../../shared/agent-session/failures/agent-session-write-failure'
-import type { AgentSessionHistoryResult } from '../../../../../shared/agent-session/agent-session-wire'
 import type { AgentJournalCursor } from '../../../../../shared/agent-session/journal/agent-session-journal-identity'
 import type { AgentJournalSubmission } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
 import type { StructuredAgentSessionLaunchIntent } from '@/lib/agent-session/launch/structured-agent-session-launch-intent'
@@ -63,11 +62,11 @@ export async function recoverPublishedSessionReceipt(
   state: StructuredLaunchRecoveryState
 ): Promise<StructuredAgentLaunchReceipt> {
   await verifyPublishedSession(state)
-  const history = await callStructuredAgentSession<AgentSessionHistoryResult>(
-    state.intent.target,
-    'agentSession.history',
-    { sessionId: state.intent.sessionId, direction: 'tail', limit: 1 }
-  )
+  const history = await callStructuredAgentSession(state.intent.target, 'agentSession.history', {
+    sessionId: state.intent.sessionId,
+    direction: 'tail',
+    limit: 1
+  })
   throwIfLaunchCancelled(state)
   const fence = history.page.fence ?? (!history.ok ? history.fence : undefined)
   if (typeof fence !== 'number') {

@@ -56,13 +56,8 @@ export function useSourceControlHostedReviewCreation({
   worktreePath
 }: Pick<
   SourceControlCreateReviewComposer,
-  | 'prAiGenerationEnabled'
-  | 'prBase'
-  | 'prBody'
-  | 'prDraft'
   | 'prFieldRevisions'
   | 'prFieldsAreSeedPlaceholders'
-  | 'prTitle'
   | 'pullRequestFieldsInitialized'
   | 'handleGeneratePullRequestFields'
 > & {
@@ -78,7 +73,12 @@ export function useSourceControlHostedReviewCreation({
   hostedReviewCreation: SourceControlHostedReviewState['hostedReviewCreation']
   operationStore: SourceControlWorktreeOperationState['operationStore']
   prImageUploadPendingRef?: React.RefObject<boolean>
+  prAiGenerationEnabled: boolean
+  prBase: string
+  prBody: string
+  prDraft: boolean
   prGenerating: boolean
+  prTitle: string
   remoteStatus?: SourceControlWorktreeContext['remoteStatus']
   worktreePath: string | null
 }) {
@@ -179,7 +179,11 @@ export function useSourceControlHostedReviewCreation({
             },
             context
           )
-          if (context.openChecks && currentDefaults.openAfterCreate) {
+          if (
+            context.openChecks &&
+            currentDefaults.openAfterCreate &&
+            createdReviewIsForeground(context.worktreeId)
+          ) {
             openAppHttpLink(result.url, { worktreeId: activeWorktreeId })
           }
           return

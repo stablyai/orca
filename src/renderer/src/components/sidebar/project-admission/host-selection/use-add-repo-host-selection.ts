@@ -9,6 +9,7 @@ import {
   type ExecutionHostId
 } from '../../../../../../shared/execution-host/execution-host'
 import type { SshConnectionState } from '../../../../../../shared/remote-runtime/ssh/ssh-types'
+import type { RuntimeStatus } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 import { isEphemeralVmRuntimeEnvironment } from '../../../../../../shared/remote-runtime/host-catalog/runtime-environments'
 import type { AddRepoDialogStep } from '../dialog/add-repo-dialog-types'
 import { useSidebarHostScopeOptions } from '../../worktree-list/controls/use-sidebar-host-scope-options'
@@ -19,6 +20,8 @@ import {
 } from '../../../../../../shared/execution-host/managed-orcad-execution-host'
 import { translate } from '@/i18n/i18n'
 import { extractIpcErrorMessage, readIpcErrorDetail } from '@/runtime/errors/ipc-error'
+import { unwrapRuntimeRpcResult } from '@/runtime/rpc/calls/runtime-rpc-result'
+import { assertRuntimeStatusCompatible } from '@/runtime/rpc/compatibility/runtime-protocol-compat'
 import { toastSshConnectFailure } from '@/ssh/ssh-connect-failure-toast'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 import { isWindowsDesktopClient } from '@/lib/files/os-open/windows-path-access'
@@ -169,7 +172,11 @@ export function useAddRepoHostSelection({
       if (host?.wslDistro !== undefined && parsed?.kind === 'runtime') {
         // Main publishes the WSL host's progress; the row turns selectable once its server answers.
         try {
-          await window.api.runtimeEnvironments.connect({ selector: parsed.environmentId })
+          const response = await window.api.runtimeEnvironments.connect({
+            selector: parsed.environmentId
+          })
+          const status = unwrapRuntimeRpcResult<RuntimeStatus>(response)
+          assertRuntimeStatusCompatible(status, parsed.environmentId)
           setSelectedAddProjectHostId(hostId)
           return true
         } catch (err) {

@@ -1,7 +1,8 @@
 import type { ProjectSecretDeclaration } from '../project/project-config-types'
 
 export type SetupRunPolicy = 'ask' | 'run-by-default' | 'skip-by-default'
-export type SetupAgentStartupPolicy = 'start-immediately' | 'wait-for-setup'
+export const SETUP_AGENT_STARTUP_POLICIES = ['start-immediately', 'wait-for-setup'] as const
+export type SetupAgentStartupPolicy = (typeof SETUP_AGENT_STARTUP_POLICIES)[number]
 export type HookCommandSourcePolicy = 'shared-only' | 'local-only' | 'run-both'
 
 export type OrcaProjectCommand = {
@@ -79,6 +80,7 @@ export type RepoHookSettings = {
   commandSourcePolicy?: HookCommandSourcePolicy
   scripts: {
     setup: string
+    devcontainerCommands?: string[]
     archive: string
   }
 }

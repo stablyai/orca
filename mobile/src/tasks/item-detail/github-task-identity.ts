@@ -1,7 +1,8 @@
 import { useMobileTasksItemSelection } from './use-mobile-tasks-item-selection'
+import { withHostedItemState, type HostedItemState } from './mobile-tasks-item-mapping'
 import { useCallback, useLayoutEffect, useRef, type SetStateAction } from 'react'
 import type { ActionableTaskItem, TaskItem } from '../mobile-tasks-project-workspace-types'
-import type { DetailPayload, GitHubWorkItem } from '../mobile-tasks-provider-detail-types'
+import type { GitHubWorkItem } from '../mobile-tasks-provider-detail-types'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import type { ConnectionState } from '../../transport/connection/connection-state'
 import {
@@ -29,6 +30,12 @@ export function taskItemIdentity(item: ActionableTaskItem): string {
   return item.provider === 'github' ? `github:${githubTaskKey(item.source)}` : item.key
 }
 
+/** A GitLab key names no project, and saved drafts use it; another project can have the same number. */
+export function taskItemResultKey(item: ActionableTaskItem): string {
+  const identity = taskItemIdentity(item)
+  return item.provider === 'gitlab' ? `${identity}\0${item.source.url}` : identity
+}
+
 export function requireGitHubTaskTarget(source: GitHubWorkItem) {
   const target = resolveGitHubWorkItemTarget(source)
   if (!target || !matchesGitHubWorkItemTarget(source, target)) {
@@ -37,21 +44,17 @@ export function requireGitHubTaskTarget(source: GitHubWorkItem) {
   return target
 }
 
-export function useMobileTasksSelection(
-  client: RpcClient | null,
-  readDetails: () => DetailPayload | null,
-  // The shared file owner's retire/recover step, run from this listener for each real connection change.
-  onConnectionChange: (connected: boolean) => void
-) {
+export function useMobileTasksSelection(hostId: string | undefined, client: RpcClient | null) {
   const {
     actionItem,
     detailRequestItem,
     setActionItem: publishItem,
     hydrateActionItem: publishHydration
   } = useMobileTasksItemSelection()
-  const owner = useRef({ item: actionItem, visit: {}, client, revision: 0, live: true })
+  const owner = useRef({ item: actionItem, visit: {}, hostId, client, revision: 0, live: true })
   useLayoutEffect(() => {
     const current = owner.current
+    current.hostId = hostId
     if (current.client !== client) {
       current.revision += 1
       current.client = client
@@ -74,7 +77,6 @@ export function useMobileTasksSelection(
       if (state !== 'connected') {
         owner.current.revision += 1
       }
-      onConnectionChange(state === 'connected')
     }
     const stop = client?.onStateChange(reconcile)
     if (client) {
@@ -85,7 +87,7 @@ export function useMobileTasksSelection(
       owner.current.live = false
       owner.current.revision += 1
     }
-  }, [client, onConnectionChange])
+  }, [client])
   const setActionItem = useCallback(
     (update: SetStateAction<ActionableTaskItem | null>) => {
       const current = owner.current
@@ -107,43 +109,53 @@ export function useMobileTasksSelection(
     },
     [publishHydration]
   )
-  // An item action's late result belongs to the list or its own item, never to another open item.
-  // Unlike claimPublication, a failed state change must not be swallowed after going back to the list.
-  const isOtherItemOpen = useCallback((item: ActionableTaskItem) => {
-    const open = owner.current.item
-    return open !== null && taskItemIdentity(open) !== taskItemIdentity(item)
-  }, [])
-  const claimPublication = useCallback(
-    (item: TaskItem | null, accepted?: DetailPayload | null) => {
+  // For a state change's result. Unlike claimPublication it outlives a dropped line: the change happened, or failed, either way.
+  const claimItemResult = useCallback(
+    (item: ActionableTaskItem) => {
       const current = owner.current
-      const { visit, client: selected, revision } = current
-      const generation = selected?.getGeneration?.()
-      return () => {
-        const details = readDetails()
-        return (
-          current.live &&
-          current.visit === visit &&
-          current.client === selected &&
-          current.revision === revision &&
-          selected?.getState() === 'connected' &&
-          selected.getGeneration?.() === generation &&
-          (item?.provider !== 'github' || sameGitHubTask(current.item, item)) &&
-          (accepted?.provider !== 'github' ||
-            (details?.provider === 'github' &&
-              details.targetKey === accepted.targetKey &&
-              details.headSha === accepted.headSha &&
-              details.baseSha === accepted.baseSha))
-        )
+      const { visit, hostId: selected } = current
+      // Not the client: a reconnect replaces it on the same host.
+      const isSameHost = () => current.live && current.hostId === selected
+      return {
+        isSameHost,
+        /** Closes the page the change was started from; the item opened again stays, in its new state. */
+        publishSuccess: (state: HostedItemState | null) => {
+          if (!isSameHost() || !current.item) {
+            return
+          }
+          if (current.visit === visit) {
+            setActionItem(null)
+          } else if (state && taskItemResultKey(current.item) === taskItemResultKey(item)) {
+            // Not hydrate: this reads the details again, as a read still under way holds the old state.
+            setActionItem(withHostedItemState(current.item, state))
+          }
+        }
       }
     },
-    [readDetails]
+    [setActionItem]
   )
+  const claimPublication = useCallback((item: TaskItem) => {
+    const current = owner.current
+    const { visit, client: selected, revision } = current
+    const generation = selected?.getGeneration?.()
+    return () => {
+      return (
+        current.live &&
+        current.visit === visit &&
+        current.client === selected &&
+        current.revision === revision &&
+        selected?.getState() === 'connected' &&
+        selected.getGeneration?.() === generation &&
+        (item.provider !== 'github' || sameGitHubTask(current.item, item))
+      )
+    }
+  }, [])
   return {
     actionItem,
     detailRequestItem,
     setActionItem,
     hydrateActionItem,
     claimPublication,
-    isOtherItemOpen
+    claimItemResult
   }
 }

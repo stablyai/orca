@@ -1,3 +1,4 @@
+import type { EarlyAttachOutput } from '#shared/terminal/pty/lifecycle/early-attach-output'
 import type { PtyCellSize } from '../../../shared/terminal/pty/pty-cell-size'
 import type { PtyMainBufferSnapshot } from '../../../shared/terminal/replay/pty-main-buffer-snapshot'
 import type { TerminalColdRestore } from '../../../shared/terminal/runtime/runtime-terminal-create-contract'
@@ -77,7 +78,7 @@ export type PtyApi = PtyPaneAttachApi &
       terminalColorQueryReplies?: { foreground?: string; background?: string }
       // Set before the first byte so the delivery gate owns spawn-time queries.
       initiallyHidden?: boolean
-      // Layout-owner build: attach to `sessionId` or start nothing; older mains ignore it.
+      // Attach to `sessionId` or start nothing; older mains ignore it.
       attachOnlyView?: boolean
       // Main persists the pane-to-PTY binding before replying so SIGKILL cannot lose ownership.
       tabId?: string
@@ -110,6 +111,7 @@ export type PtyApi = PtyPaneAttachApi &
         snapshotKittyKeyboardFlags?: number
         snapshotTerminalOwner?: 'shell'
         snapshotSeq?: number
+        earlyOutput?: EarlyAttachOutput
         isReattach?: boolean
         isAlternateScreen?: boolean
         replay?: string
@@ -137,7 +139,9 @@ export type PtyApi = PtyPaneAttachApi &
       inputKind: TerminalInputKind,
       enter: boolean
     ) => Promise<{ allowed: true; text: string; enter: boolean } | { allowed: false }>
-    onWriteUnavailable?: (callback: (payload: { id: string }) => void) => () => void
+    onWriteUnavailable?: (
+      callback: (payload: { id: string; inputClosed?: true }) => void
+    ) => () => void
     resize: (id: string, cols: number, rows: number, cell?: PtyCellSize) => void
     claimViewport: (id: string, cols: number, rows: number) => void
     /** Who besides this window is viewing or typing into these PTYs; empty for unknown ids. */
@@ -147,8 +151,11 @@ export type PtyApi = PtyPaneAttachApi &
     clearBuffer: (id: string) => void
     resetInputModes: (id: string) => void
     killFenced: (request: PtyFencedTerminationRequest) => Promise<PtyFencedTerminationOutcome>
-    /** `replaced` stops a restarted pane's old PTY without retiring the pane. */
-    kill: (id: string, opts?: { keepHistory?: boolean; replaced?: boolean }) => Promise<void>
+    /** False when another window owns the PTY. `replaced` keeps the restarting pane. */
+    kill: (
+      id: string,
+      opts?: { keepHistory?: boolean; replaced?: boolean }
+    ) => Promise<void | false>
     /** Whether Agent Sleep may stop this terminal now (main refuses while orchestration mail or a pending
      *  Dispatch waits), and the handle its pane answers to, kept on the sleep record across restarts. */
     sleepAdmitted: (
@@ -170,6 +177,7 @@ export type PtyApi = PtyPaneAttachApi &
       report: PtyRendererDeliveryStateReport
     ) => Promise<PtyRendererDeliveryHealthReply>
     onDeliveryReset?: (listener: () => void) => () => void
+    onDroppedReconnectInput?: (listener: (ptyIds: string[]) => void) => () => void
     onReconnected?: (listener: () => void) => () => void
     /** Distinguishes a detached pty:data listener from a dead push channel. */
     getPtyDataListenerCount: () => number
@@ -177,6 +185,8 @@ export type PtyApi = PtyPaneAttachApi &
     rendererDispatcherReady: () => void
     setActiveRendererPty: (id: string, active: boolean) => void
     setRendererPtyVisible: (id: string, visible: boolean) => void
+    /** The user opened a pane that is still attaching: its history no longer waits behind hidden ones. */
+    prioritizeRestore: (id: string) => void
     /** Hidden panes may skip renderer bytes after model ingestion; reveal restores a snapshot or mounted tail. */
     setHiddenRendererPty: (
       id: string,
@@ -195,6 +205,7 @@ export type PtyApi = PtyPaneAttachApi &
       options?: {
         expectedIncarnationId?: string
         scanChildProcesses?: boolean
+        includeForegroundCommandLines?: boolean
         runningWorkSinceMs?: number
         runningWorkCheckId?: string
         steadyState?: boolean
@@ -204,6 +215,8 @@ export type PtyApi = PtyPaneAttachApi &
     ) => Promise<TerminalProcessInspection>
     cancelRunningWorkCheck: (checkId: string) => void
     confirmForegroundProcess: (id: string) => Promise<string | null>
+    /** The host proved a dead program left mouse tracking armed; false also means it could not tell. */
+    confirmMouseTrackingStale: (id: string) => Promise<boolean>
     /** Local panes only; never joined for any other pane. */
     isCodexOnSharedServer: (id: string) => Promise<CodexSharedServerStatus>
     /** Runs the fix with the pane's own Codex; true only once verified. Local panes only. */
@@ -240,6 +253,8 @@ export type PtyApi = PtyPaneAttachApi &
       id: string,
       opts?: { scrollbackRows?: number }
     ) => Promise<PtyMainBufferSnapshot | null>
+    /** Commands that give a rebuilt view the Kitty images its placeholder cells name. */
+    getPlaceholderImages: (id: string, imageIds: number[]) => Promise<string[]>
     getRendererDeliveryDebugSnapshot: () => Promise<{
       pendingPtyCount: number
       pendingChars: number

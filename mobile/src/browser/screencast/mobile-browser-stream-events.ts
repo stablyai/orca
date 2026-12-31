@@ -118,7 +118,7 @@ export function handleBrowserScreencastEvent(args: HandleScreencastEventArgs): v
 
 export function readScreencastReady(
   payload: unknown
-): { subscriptionId: string; frameAck: unknown } | null {
+): { subscriptionId: string; frameAck: unknown; positionedWheel: boolean } | null {
   if (
     typeof payload !== 'object' ||
     payload === null ||
@@ -131,6 +131,7 @@ export function readScreencastReady(
   }
   return {
     subscriptionId: payload.subscriptionId,
-    frameAck: 'frameAck' in payload ? payload.frameAck : undefined
+    frameAck: 'frameAck' in payload ? payload.frameAck : undefined,
+    positionedWheel: 'positionedWheel' in payload && payload.positionedWheel === true
   }
 }

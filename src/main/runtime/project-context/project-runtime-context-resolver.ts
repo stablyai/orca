@@ -1,5 +1,6 @@
 import fs from 'node:fs/promises'
 import path from 'node:path'
+import { AGENT_OWN_FOLDER_ENV } from '../../ai-vault/scan-service/session-scanner-service-env'
 import type { Store } from '../../persistence/loading-store/store'
 import type { Project } from '../../../shared/project/project-types'
 import type {
@@ -19,6 +20,7 @@ import type { ProjectSecretReadinessResult } from '../../../shared/project/secre
 export type ProjectRuntimePrincipal =
   | { kind: 'user-terminal' }
   | { kind: 'agent' }
+  | { kind: 'chat' }
   | { kind: 'bot'; isOwnerTurn: boolean; secretGrants?: readonly string[] }
 
 export type ProjectRuntimeContextStore = Pick<
@@ -48,11 +50,28 @@ export type ResolvedProjectRuntimeContext = {
   missingRequiredSecrets: string[]
   failedRequiredSecrets: { name: string; error?: string }[]
   timedOut: boolean
+  timedOutRequired?: boolean
   mcpServers: Record<string, ProjectMcpServerEntry>
   disabledSkills: Record<string, boolean>
   instructionsPath: string | null
   primaryMemberRepoIds: string[]
 }
+
+// Projects share one config across hosts, and Codex refuses to start on a missing CODEX_HOME.
+const UNUSABLE_WITH_WINDOWS_PATH = new Set<string>([
+  ...AGENT_OWN_FOLDER_ENV,
+  'CODEX_SQLITE_HOME',
+  'MIMOCODE_HOME',
+  'OPENCODE_CONFIG_DIR',
+  'SSL_CERT_FILE',
+  'SSL_CERT_DIR'
+])
+
+// Only `C:\x`, `C:/x` and `\\server\x`: a value starting with slashes is an ordinary POSIX path.
+const isWindowsPathOnPosix = (name: string, value: string): boolean =>
+  process.platform !== 'win32' &&
+  UNUSABLE_WITH_WINDOWS_PATH.has(name) &&
+  /^(?:[a-z]:[\\/]|\\\\)/i.test(value)
 
 const EMPTY_CONTEXT: ResolvedProjectRuntimeContext = {
   project: null,
@@ -201,7 +220,11 @@ export async function resolveProjectRuntimeContext(
 
   const primaryMemberRepoIds = resolvePrimaryMemberRepoIds(args.store, project)
   const yamlRepoId = args.repoId ?? primaryMemberRepoIds[0]
-  const yamlSecrets = await readLocalOrcaYamlSecrets(args.store, yamlRepoId)
+  // Only Project Settings can request secrets for native Chat, never an untrusted checkout.
+  const yamlSecrets =
+    args.principal.kind === 'chat'
+      ? undefined
+      : await readLocalOrcaYamlSecrets(args.store, yamlRepoId)
   const mergedDeclarations = mergeSecretDeclarations(
     project.config?.secretDeclarations,
     yamlSecrets
@@ -210,13 +233,17 @@ export async function resolveProjectRuntimeContext(
 
   const env: Record<string, string> = {}
   for (const [key, value] of Object.entries(project.config?.envVars ?? {})) {
-    if (isAllowedProjectSecretEnvName(key)) {
+    if (isAllowedProjectSecretEnvName(key) && !isWindowsPathOnPosix(key, value)) {
       env[key] = value
     }
   }
 
-  const baseResult = {
+  const context: ResolvedProjectRuntimeContext = {
     project,
+    env,
+    missingRequiredSecrets: [],
+    failedRequiredSecrets: [],
+    timedOut: false,
     mcpServers: { ...project.config?.mcpServers },
     disabledSkills: { ...project.config?.disabledSkills },
     instructionsPath: project.config?.instructionsPath ?? null,
@@ -224,26 +251,33 @@ export async function resolveProjectRuntimeContext(
   }
 
   if (effectiveDeclarations.length === 0) {
-    return {
-      ...baseResult,
-      env,
-      missingRequiredSecrets: [],
-      failedRequiredSecrets: [],
-      timedOut: false
-    }
+    return context
   }
 
   const stage = args.stage ?? 'runtime'
   const resolveFn =
     args.resolveSecrets ?? ((params) => getHostProjectSecretBindingStore().resolveEnv(params))
 
-  const settled = await resolveWithOptionalTimeout(
+  const active = effectiveDeclarations.filter(
+    ({ stage: scope = 'runtime' }) => scope === 'both' || scope === stage
+  )
+  const required = active.filter((decl) => decl.required !== false)
+  // A slow optional provider must not discard a required value that was ready in time.
+  const split =
+    args.principal.kind === 'chat' &&
+    (args.timeoutMs ?? 0) > 0 &&
+    required.length > 0 &&
+    required.length < active.length
+  const resolve = (declarations: ProjectSecretDeclaration[]) =>
     resolveFn({
       projectId: project.id,
-      declarations: effectiveDeclarations,
+      declarations,
       connectors: project.config?.secretConnectors,
       stage
-    }),
+    })
+  const deadline = Date.now() + (args.timeoutMs ?? 0)
+  const settled = await resolveWithOptionalTimeout(
+    resolve(split ? required : effectiveDeclarations),
     args.timeoutMs
   )
 
@@ -253,24 +287,30 @@ export async function resolveProjectRuntimeContext(
       principal: args.principal.kind,
       timeoutMs: args.timeoutMs
     })
-    return {
-      ...baseResult,
-      env,
-      missingRequiredSecrets: [],
-      failedRequiredSecrets: [],
-      timedOut: true
-    }
+    return { ...context, timedOut: true, timedOutRequired: required.length > 0 }
   }
 
   const result = settled.value
-  for (const [key, value] of Object.entries(result.resolvedEnv)) {
+  let resolved = result.resolvedEnv
+  if (split && result.ready) {
+    const optional = active.filter((decl) => decl.required === false)
+    const remaining = deadline - Date.now()
+    const extra =
+      remaining > 0 ? await resolveWithOptionalTimeout(resolve(optional), remaining) : null
+    if (!extra || extra.timedOut) {
+      context.timedOut = true
+      context.timedOutRequired = false
+    } else {
+      resolved = { ...resolved, ...extra.value.resolvedEnv }
+    }
+  }
+  for (const [key, value] of Object.entries(resolved)) {
     if (isAllowedProjectSecretEnvName(key)) {
       env[key] = value
     }
   }
 
-  const missingRequiredSecrets: string[] = []
-  const failedRequiredSecrets: { name: string; error?: string }[] = []
+  const { missingRequiredSecrets, failedRequiredSecrets } = context
   for (const entry of result.entries) {
     if (!entry.required) {
       continue
@@ -291,11 +331,5 @@ export async function resolveProjectRuntimeContext(
     })
   }
 
-  return {
-    ...baseResult,
-    env,
-    missingRequiredSecrets,
-    failedRequiredSecrets,
-    timedOut: false
-  }
+  return context
 }

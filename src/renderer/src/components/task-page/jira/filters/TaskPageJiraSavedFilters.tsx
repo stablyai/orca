@@ -9,6 +9,7 @@ import {
   type JiraSavedFilter
 } from '../../../../../../shared/jira/jira-saved-filters'
 import { useTranslate } from '@/i18n/use-translate'
+import { preventOutsideDismissWhenDirty } from '@/lib/overlay-interaction/outside-dismiss-guard'
 import { composedCommandFilter } from '@/components/ui/command-composed-filter'
 import {
   Command,
@@ -36,6 +37,7 @@ type SavedFilterDraft = {
   id: string | null
   name: string
   jql: string
+  start: { name: string; jql: string }
 }
 
 type TaskPageJiraSavedFiltersProps = {
@@ -94,19 +96,22 @@ export function TaskPageJiraSavedFilters({
     !jqlTooLong &&
     !duplicateName
 
+  const hasUnsavedDraft =
+    draft !== null && (draft.name !== draft.start.name || draft.jql !== draft.start.jql)
+
   const openCreateDialog = (): void => {
     setPopoverOpen(false)
-    setDraft({ mode: 'create', id: null, name: '', jql: currentJql.trim() })
+    const start = { name: '', jql: currentJql.trim() }
+    setDraft({ mode: 'create', id: null, ...start, start })
   }
 
   const openEditDialog = (filter: JiraSavedFilter): void => {
     setPopoverOpen(false)
-    setDraft({
-      mode: 'edit',
-      id: filter.id,
+    const start = {
       name: filter.name,
       jql: filter.id === activeFilterId ? currentJql.trim() : filter.jql
-    })
+    }
+    setDraft({ mode: 'edit', id: filter.id, ...start, start })
   }
 
   const saveDraft = async (): Promise<void> => {
@@ -237,7 +242,11 @@ export function TaskPageJiraSavedFilters({
       </Popover>
 
       <Dialog open={draft !== null} onOpenChange={(open) => !open && setDraft(null)}>
-        <DialogContent showCloseButton={false} className="sm:max-w-md">
+        <DialogContent
+          showCloseButton={false}
+          className="sm:max-w-md"
+          onInteractOutside={preventOutsideDismissWhenDirty(() => hasUnsavedDraft)}
+        >
           <DialogHeader>
             <DialogTitle>
               {draft?.mode === 'edit'

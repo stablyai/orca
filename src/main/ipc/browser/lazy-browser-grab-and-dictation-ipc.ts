@@ -37,7 +37,7 @@ let disposePreviewGrantSubscription: (() => void) | null = null
 function subscribeToPreviewGrantRevocation(): void {
   disposePreviewGrantSubscription?.()
   disposePreviewGrantSubscription = onDocPreviewGrantRevoked((grant) => {
-    browserManager.cancelGrabOp(grant.browserPageId, 'evicted')
+    browserManager.grab.cancelGrabOp(grant.browserPageId, 'evicted')
     disposeGrabModeStateForPage(grant.browserPageId)
   })
 }

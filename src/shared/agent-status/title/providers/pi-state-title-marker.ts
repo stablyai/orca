@@ -25,6 +25,10 @@ const PI_STATE_TITLE_RE = new RegExp(
   'u'
 )
 
+// OMP's `tui.titlePrefix` glyph and/or a `wrapper | `; words or a spinner before the marker are another agent's task text.
+const PI_STATE_TITLE_LEAD_RE =
+  /^(?:[^\u2800-\u28ff\u25d0-\u25d3]*\|)?\s*(?:[^\p{L}\p{N}\s|\u2800-\u28ff\u25d0-\u25d3]+\s+)?$/u
+
 type PiStateTitleMatch = {
   brand: string
   brandIndex: number
@@ -42,9 +46,14 @@ function matchPiStateTitle(title: string): PiStateTitleMatch | null {
   if (marker !== ':' && marker !== '!' && marker !== '>') {
     return null
   }
+  const brandIndex = match.index + match[0].indexOf(match[1])
+  // 'Pi' and 'OMP' occur in task text, while the native 'π' may follow a free-text `tui.titlePrefix`.
+  if (match[1] !== 'π' && !PI_STATE_TITLE_LEAD_RE.test(title.slice(0, brandIndex))) {
+    return null
+  }
   return {
     brand: match[1],
-    brandIndex: match.index + match[0].indexOf(match[1]),
+    brandIndex,
     marker,
     markerIndex: match.index + match[0].length - 1
   }
@@ -71,11 +80,24 @@ export function getPiStateTitleBrand(title: string): 'Pi' | 'OMP' | null {
   return match ? (match.brand === 'OMP' ? 'OMP' : 'Pi') : null
 }
 
+/** {@link getPiStateTitleBrand} for readiness and send routing, where task text naming Pi/OMP must not claim the pane. */
+export function getLeadingPiStateTitleBrand(title: string): 'Pi' | 'OMP' | null {
+  const match = matchPiStateTitle(title)
+  if (!match || !PI_STATE_TITLE_LEAD_RE.test(title.slice(0, match.brandIndex))) {
+    return null
+  }
+  return match.brand === 'OMP' ? 'OMP' : 'Pi'
+}
+
 /** Rebrand only the protocol prefix, preserving wrappers and the opaque session label. */
 export function rebrandPiStateTitle(title: string, brand: string): string | null {
   const match = matchPiStateTitle(title)
   if (!match) {
     return null
+  }
+  // A word brand after a free-text prefix would no longer match, so the title would lose its state.
+  if (!PI_STATE_TITLE_LEAD_RE.test(title.slice(0, match.brandIndex))) {
+    return title
   }
   return (
     title.slice(0, match.brandIndex) + brand + title.slice(match.brandIndex + match.brand.length)

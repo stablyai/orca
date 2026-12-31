@@ -25,6 +25,8 @@ export type NativeChatPickerItem =
       aliases?: readonly string[]
       skillCollision: boolean
       orcaOwned?: true
+      /** Enter completes this command in the composer instead of dispatching it bare. */
+      insertOnPick?: true
       /** The provider reported this as its built-in command. */
       builtin?: true
     }
@@ -34,6 +36,8 @@ export type NativeChatPickerItem =
       name: string
       token: string
       description: string | null
+      /** Provider-reported label shown and searchable next to the technical name. */
+      displayName?: string
       /** How the session says the skill is invoked, e.g. `<target>`. */
       argumentHint?: string
       sources: { sourceKind: SkillSourceKind; skillFilePath: string }[]
@@ -45,6 +49,8 @@ export type NativeChatPickerItem =
       unavailableReason?: string
     }
 
+export type ScannedPickerSkill = DiscoveredSkill & { displayName?: string }
+
 export type NativeChatSkillDiscoverySnapshot = {
   status: 'idle' | 'loading' | 'ready' | 'error'
   skills: readonly DiscoveredSkill[]
@@ -52,14 +58,19 @@ export type NativeChatSkillDiscoverySnapshot = {
 }
 
 /** Only unclassify namesake commands a scanned skill can replace. Never override host-owned dispatch (/compact).
- * OpenCode 1.x mixes skills into commands: require matching skill descriptions; otherwise its real command takes precedence. */
+ * OpenCode mixes skills into commands: require matching skill descriptions; otherwise its real command takes precedence. */
 export function classifyPickerCommands(
   commands: readonly Commands.SlashCommandSuggestion[],
   skills: readonly DiscoveredSkill[],
   options: { reportMayListSkills: boolean; isSendCommand: (name: string) => boolean }
 ): readonly Commands.SlashCommandSuggestion[] {
   const skillDescriptions = options.reportMayListSkills
-    ? new Set(skills.map((skill) => `${skill.name}\0${normalizedDescription(skill.description)}`))
+    ? new Set(
+        skills.map(
+          (skill) =>
+            `${skill.invocationName ?? skill.name}\0${normalizedDescription(skill.description)}`
+        )
+      )
     : null
   return commands.map((command) => {
     const unclassified =
@@ -84,7 +95,7 @@ const SKILL_RESULT_LIMIT = 500
 
 export function buildNativeChatPickerItems(
   commands: readonly Commands.SlashCommandSuggestion[],
-  skills: readonly DiscoveredSkill[],
+  skills: readonly ScannedPickerSkill[],
   query: string,
   skillSigil: '/' | '$',
   sessionSkills?: readonly Commands.NativeChatSessionSkill[],
@@ -133,6 +144,7 @@ export function buildNativeChatPickerItems(
         ...(command.aliases ? { aliases: command.aliases } : {}),
         skillCollision: sharedSigil && !command.orcaOwned && skillNames.has(command.name),
         ...(command.orcaOwned ? { orcaOwned: true as const } : {}),
+        ...(command.insertOnPick ? { insertOnPick: true as const } : {}),
         ...(command.builtin ? { builtin: true as const } : {})
       },
       stableOrder: index
@@ -154,18 +166,18 @@ export function buildNativeChatPickerItems(
 }
 
 function mergeNativeChatSkills(
-  skills: readonly DiscoveredSkill[],
+  skills: readonly ScannedPickerSkill[],
   sessionSkills: readonly Commands.NativeChatSessionSkill[] | undefined,
   unclassified: ReadonlyMap<string, Commands.SlashCommandSuggestion>,
   skillSigil: '/' | '$'
 ): Extract<NativeChatPickerItem, { kind: 'skill' }>[] {
-  const exactPaths = new Map<string, DiscoveredSkill>()
+  const exactPaths = new Map<string, ScannedPickerSkill>()
   for (const skill of skills) {
     if (skill.installed && !exactPaths.has(skill.skillFilePath)) {
       exactPaths.set(skill.skillFilePath, skill)
     }
   }
-  const byName = new Map<string, DiscoveredSkill[]>()
+  const byName = new Map<string, ScannedPickerSkill[]>()
   for (const skill of exactPaths.values()) {
     const safeName = reportedSkills.getSafeSkillName(skill)
     if (!safeName) {
@@ -227,7 +239,7 @@ function mergeNativeChatSkills(
 
 function pickerSkill(
   name: string,
-  namedSkills: readonly DiscoveredSkill[],
+  namedSkills: readonly ScannedPickerSkill[],
   skillSigil: '/' | '$'
 ): Extract<NativeChatPickerItem, { kind: 'skill' }> {
   const sorted = [...namedSkills].sort(compareDiscoveredSkills)
@@ -236,6 +248,7 @@ function pickerSkill(
     id: `skill:${name}`,
     name,
     token: `${skillSigil}${name}`,
+    ...reportedSkills.displayNameCopy(sorted[0]?.displayName, name),
     description: sorted[0]?.description ? sanitizePickerText(sorted[0].description, 240) : null,
     sources: sorted.map((skill) => ({
       sourceKind: skill.sourceKind,

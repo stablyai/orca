@@ -24,7 +24,7 @@ import {
   LIGHTWEIGHT_WORKER_ENTRY_NAMES,
   MAIN_CHUNK_TIERS,
   MAIN_LAZY_DOMAIN_RULES,
-  type ModuleInfoLookup,
+  type MainChunkModule,
   normalizeModulePath,
   PACKED_BACKEND_LAZY_CHUNK_PREFIX,
   PACKED_BACKEND_LAZY_DOMAIN_CHUNKS,
@@ -57,14 +57,14 @@ export {
   ZOD_LIGHT_WORKER_ENTRY_NAMES
 }
 
-// +4 for the daemon/session-scanner/workers-zod/workers `-desktop` halves that keep worker-only code off idle boot, +1 daemon-emulation.
+// +4 for the daemon/session-scanner/workers-zod/workers `-desktop` halves that keep worker-only code off idle boot, +1 daemon-emulation, +1 worker-login-shell.
 export const MAX_UNPACKED_MAIN_CHUNKS = maxUnpackedMainChunks
 export const MAX_PRE_WHEN_READY_CHUNKS = 27
 // One packed catalog per non-English language. English uses caller fallbacks.
 const LAZY_CATALOG_COUNT = SUPPORTED_UI_LOCALES.filter((locale) => locale !== 'en').length
-// Allow packed lazy domain chunks (main-only + shared backend) alongside the fixed main chunks (+5 `-desktop` halves, +1 orchestration-db, +1 workspace cleanup runner, +1 daemon-emulation).
+// Allow packed lazy domain chunks (main-only + shared backend) alongside the fixed main chunks (+5 `-desktop` halves, +1 orchestration-db, +1 workspace cleanup runner, +1 daemon-emulation, +1 page parser).
 export const MAX_TOTAL_MAIN_CHUNKS =
-  58 + MAIN_LAZY_DOMAIN_RULES.length + PACKED_BACKEND_LAZY_DOMAIN_CHUNKS.length + LAZY_CATALOG_COUNT
+  59 + MAIN_LAZY_DOMAIN_RULES.length + PACKED_BACKEND_LAZY_DOMAIN_CHUNKS.length + LAZY_CATALOG_COUNT
 
 const UNPACKED_ENTRY_SET = new Set<string>(UNPACKED_MAIN_ENTRY_NAMES)
 const CLI_ENTRY_SET = new Set<string>(CLI_MAIN_ENTRY_NAMES)
@@ -92,13 +92,22 @@ export function createMainChunkGrouping(): MainChunkGrouping {
     name: 'orca-main-chunk-groups',
     buildEnd() {
       chunkNameByModuleId.clear()
-      const getModuleInfo: ModuleInfoLookup = (id) => this.getModuleInfo(id)
       const allModuleIds = [...this.getModuleIds()]
-
+      const modules = new Map<string, MainChunkModule>()
+      const getModuleInfo = (id: string): MainChunkModule | null =>
+        modules.get(id) ?? this.getModuleInfo(id)
+      const dynamicRoots: string[] = []
       const entryIdByName = new Map<string, string>()
+      // Reuse edges across traversals without retaining Rolldown's source text.
       for (const id of allModuleIds) {
-        const info = getModuleInfo(id)
-        if (!info?.isEntry) {
+        const info = this.getModuleInfo(id)
+        if (!info) {
+          continue
+        }
+        const { isEntry, importedIds, dynamicallyImportedIds, importers } = info
+        modules.set(id, { isEntry, importedIds, dynamicallyImportedIds, importers })
+        dynamicRoots.push(...dynamicallyImportedIds)
+        if (!isEntry) {
           continue
         }
         const resolvedId = resolve(id)
@@ -130,13 +139,6 @@ export function createMainChunkGrouping(): MainChunkGrouping {
           if (!daemon) {
             nonDaemonIds.add(id)
           }
-        }
-      }
-      const dynamicRoots: string[] = []
-      for (const id of allModuleIds) {
-        const info = getModuleInfo(id)
-        if (info) {
-          dynamicRoots.push(...info.dynamicallyImportedIds)
         }
       }
       const dynamicReachableIds = collectReachableModules(dynamicRoots, getModuleInfo, true)
@@ -196,9 +198,17 @@ export function createMainChunkGrouping(): MainChunkGrouping {
         ),
         orchestrationDbIds: staticClosureForSuffixes(ORCHESTRATION_DB_ROOT_SUFFIXES),
         workspaceCleanupRunnerIds,
+        pluginHostStaticIds: collectReachableModules(
+          idsFor(['plugin-host-entry']),
+          getModuleInfo,
+          false
+        ),
         terminalEmulationIds: staticClosureForSuffixes(TERMINAL_EMULATION_ROOT_SUFFIXES),
         workerCoreIds: reachableFor(LIGHTWEIGHT_CORE_ENTRY_NAMES),
         lightweightWorkerIds: reachableFor(LIGHTWEIGHT_WORKER_ENTRY_NAMES),
+        pageMetadataParserIds: staticClosureForSuffixes([
+          '/src/main/network/page-metadata/head-parser.ts'
+        ]),
         watchdogWorkerIds: reachableFor(WATCHDOG_WORKER_ENTRY_NAMES),
         sttWorkerIds: reachableFor(STT_WORKER_ENTRY_NAMES),
         sessionScannerIds: reachableFor(SESSION_SCANNER_WORKER_ENTRY_NAMES),

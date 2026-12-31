@@ -52,7 +52,9 @@ export function getComposerRepoWorktreeBranches(
   repoId: string | null
 ): string[] {
   return repoId
-    ? worktrees.filter((worktree) => worktree.repoId === repoId).map((worktree) => worktree.branch)
+    ? worktrees
+        .filter((worktree) => worktree.repoId === repoId && typeof worktree.branch === 'string')
+        .map((worktree) => worktree.branch)
     : []
 }
 

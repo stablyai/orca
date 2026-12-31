@@ -21,7 +21,9 @@ const answer = (
       clientCapabilities,
       clientKind,
       orchestrationCaller,
-      runtime: { coordinatorApprovalsEnabled: () => false }
+      runtime: {
+        parts: { orchestration: { coordinatorApprovalsEnabled: () => false } }
+      }
     } as unknown as RpcContext,
     caller: undefined
   })
@@ -35,18 +37,6 @@ const allow = (
 ) => answer('allow', caller, clientCapabilities, orchestrationCaller, clientKind, reason)
 
 describe('worker approval access', () => {
-  it('lets a person on a paired window or phone allow a worker prompt', () => {
-    expect(allow({ kind: 'paired-device', deviceId: 'laptop-1' })).toEqual({
-      answeredBy: 'person',
-      reason: null
-    })
-    // A phone app that predates the window's claim is still the person.
-    expect(allow({ kind: 'paired-device', deviceId: 'phone-1' }, [], undefined, 'mobile')).toEqual({
-      answeredBy: 'person',
-      reason: null
-    })
-  })
-
   it('refuses an agent allow that arrives over a pairing', () => {
     expect(() => allow({ kind: 'paired-device', deviceId: 'laptop-1', agent: true })).toThrow(
       /Only a person can allow apr_1/

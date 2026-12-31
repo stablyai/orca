@@ -119,7 +119,7 @@ export function telemetryWithOptIn(
     ...(turnsOn
       ? { sharingResumedDay: formatLocalDay(now), sharingWasOff: isConsentEnvOverridden() }
       : {}),
-    ...(optedIn ? {} : { sharingWasOff: true })
+    ...(optedIn ? {} : { sharingWasOff: true, sidebarChoices: undefined })
   }
 }
 
@@ -133,13 +133,21 @@ export function telemetryAtLaunch(
     return null
   }
   const on = resolveConsent(settings).effective === 'enabled'
-  // Unset after an upgrade: earlier launches may have had sharing off, so stamp once.
-  if (telemetry.sharingWasOff !== undefined && on === !telemetry.sharingWasOff) {
-    return null
+  // A follow-up must not reveal a preference changed while sharing was off.
+  if (!on) {
+    return telemetry.sharingWasOff && !telemetry.sidebarChoices
+      ? null
+      : { ...telemetry, sharingWasOff: true, sidebarChoices: undefined }
   }
-  return on
-    ? { ...telemetry, sharingWasOff: false, sharingResumedDay: formatLocalDay(now) }
-    : { ...telemetry, sharingWasOff: true }
+  // Unset after an upgrade: earlier launches may have had sharing off, so stamp once.
+  return telemetry.sharingWasOff === false
+    ? null
+    : {
+        ...telemetry,
+        sharingWasOff: false,
+        sharingResumedDay: formatLocalDay(now),
+        sidebarChoices: undefined
+      }
 }
 
 export function recordSharingAtLaunch(store: Store): void {

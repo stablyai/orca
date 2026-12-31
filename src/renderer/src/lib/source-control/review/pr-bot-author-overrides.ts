@@ -41,5 +41,9 @@ export function setPRBotAuthorOverride(author: string, isBot: boolean): void {
       }
     })
     // A failed write must not poison later override updates.
-    .catch(() => undefined)
+    .catch(() => {
+      toast.error(
+        translate('sidebar.workspaceChangeNotSaved', "Couldn't save the change. Try again.")
+      )
+    })
 }

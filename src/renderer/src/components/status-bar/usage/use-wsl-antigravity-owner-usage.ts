@@ -4,10 +4,12 @@ import {
   isWslAntigravitySwitchRetryPending,
   readWslAntigravityOwnerUsage,
   requestWslAntigravityOwnerUsage,
+  rereadStoppedWslAntigravityUsage,
   subscribeWslAntigravityOwnerUsage,
   wslAntigravityOwnerKey,
   type WslAntigravityUsageEntry
 } from '@/runtime/provider-accounts/observations/wsl-antigravity-owner-usage-store'
+import { subscribeWslDistroRunning } from '@/runtime/hosts/wsl/wsl-distro-running-signal'
 import { isTuiAgentEnabled } from '../../../../../shared/agent-launch/catalog/tui-agent-selection'
 import type {
   AntigravityAccountUsage,
@@ -101,7 +103,13 @@ export function useWslAntigravityOwnerUsage(
     }
     window.addEventListener('focus', read)
     document.addEventListener('visibilitychange', onVisibilityChange)
+    const stopRunning = subscribeWslDistroRunning((running) => {
+      if (running === key) {
+        rereadStoppedWslAntigravityUsage(distro)
+      }
+    })
     return () => {
+      stopRunning()
       window.removeEventListener('focus', read)
       document.removeEventListener('visibilitychange', onVisibilityChange)
     }

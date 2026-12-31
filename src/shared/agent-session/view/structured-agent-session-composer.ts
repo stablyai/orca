@@ -193,6 +193,15 @@ export function structuredAgentSessionCommandChangesConversation(
   return command?.name === 'clear' || command?.name === 'compact'
 }
 
+export function isStructuredAgentSessionGoalSetCommand(text: string): boolean {
+  const command = commandParts(text)
+  return (
+    command?.name === 'goal' &&
+    command.argument !== '' &&
+    structuredAgentSessionGoalChange(command.argument).kind === 'set'
+  )
+}
+
 /** `/goal` with nothing after it: an entrance to goal mode, not an objective. */
 export function isBareStructuredAgentSessionGoalCommand(text: string): boolean {
   const command = commandParts(text)

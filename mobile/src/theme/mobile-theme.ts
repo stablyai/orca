@@ -1,5 +1,6 @@
 import type { TextStyle } from 'react-native'
 import { codeFontFamily } from './mobile-code-font'
+import { createListenerSet } from '../../../src/shared/collections/listener-set'
 
 // Desktop's main.css tokens per scheme; keep mobile on these instead of introducing inline colors.
 
@@ -34,6 +35,8 @@ const darkColors = {
   answerCardInset: '#1f1f1f',
   answerCardRow: '#3c3c3c',
   answerCardTextSecondary: '#cdcdcd',
+  // An empty field's words on that card: textMuted falls under 4.5:1 there.
+  answerCardPlaceholder: '#acacac',
   answerCardDestructiveText: '#ff8080',
   // An unfilled choice's edge on a card, 3:1 against it (WCAG 1.4.11), and the faint fill of the picked one.
   choiceBorder: 'rgba(255, 255, 255, 0.34)',
@@ -52,6 +55,12 @@ const darkColors = {
   chatCanvas: '#151515',
   // A box inside a chat or rendered Markdown: bgPanel would vanish on chatCanvas, so dark lifts it to bgRaised.
   chatPanel: '#262626',
+  // Markdown's own marks: inline code's tint, a code block's ground, and the bar a quote or a table header draws.
+  markdownCodeFill: 'rgba(255, 255, 255, 0.075)',
+  markdownCodeBlock: 'rgba(255, 255, 255, 0.045)',
+  // That ground laid on chatCanvas, opaque, for the fade where a code block's lines scroll on.
+  markdownCodeBlockOnChat: '#202020',
+  markdownRule: 'rgba(255, 255, 255, 0.18)',
 
   // --foreground, --muted-foreground, --chat-foreground-faint
   textPrimary: '#fafafa',
@@ -84,9 +93,17 @@ const darkColors = {
   agentQuestionText: '#ff801f',
   agentQuestionTint: 'rgba(249, 115, 22, 0.12)',
   // A needs-you count: the HIG tab badge's red pill, white figures at 4.5:1, apart from the orange state colour.
+  // Paper's Badge status label, danger tone: a soft fill with its own ink.
+  failedLabelFill: '#3B1219',
+  failedLabelText: '#FF9592',
+  // The faint line from a parent workspace down its children.
+  lineageRail: '#3a3a3a',
   countBadge: '#e12d33',
   onCountBadge: '#ffffff',
   statusRed: '#ff6568',
+  // A problem's icon tile: the status hue at 14%, quieter than any filled state.
+  statusRedTint: 'rgba(255, 101, 104, 0.14)',
+  statusAmberTint: 'rgba(234, 179, 8, 0.14)',
   // Desktop's --destructive-foreground: dark ink on the light-red dark fill.
   onStatusRed: '#450a0a',
   // Match desktop’s merge CTA fill and text.
@@ -97,7 +114,7 @@ const darkColors = {
   gitDecorationAdded: '#81b88b',
   gitDecorationDeleted: '#c74e39',
   gitDecorationModified: '#e2c08d',
-  // GitHub's (Primer) diff colours, Kelvin's choice for every phone diff: row ground, line-number cell over it,
+  // GitHub's (Primer) diff colours, used by every phone diff: row ground, line-number cell over it,
   // the +/− sign, unchanged line numbers, and the blue "unchanged lines" fold band.
   diffAddedBg: 'rgba(46, 160, 67, 0.15)',
   diffDeletedBg: 'rgba(248, 81, 73, 0.13)',
@@ -152,6 +169,7 @@ const lightColors: MobilePalette = {
   answerCardInset: '#f5f5f5',
   answerCardRow: '#ececec',
   answerCardTextSecondary: '#404040',
+  answerCardPlaceholder: '#696969',
   answerCardDestructiveText: '#c10012',
   choiceBorder: 'rgba(0, 0, 0, 0.44)',
   choiceSelectedFill: 'rgba(20, 118, 56, 0.06)',
@@ -165,6 +183,10 @@ const lightColors: MobilePalette = {
   chatForegroundStrong: '#1e1e1e',
   chatCanvas: '#ffffff',
   chatPanel: '#fafafa',
+  markdownCodeFill: 'rgba(0, 0, 0, 0.055)',
+  markdownCodeBlock: '#f6f6f6',
+  markdownCodeBlockOnChat: '#f6f6f6',
+  markdownRule: 'rgba(0, 0, 0, 0.16)',
 
   textPrimary: '#0a0a0a',
   textSecondary: '#525252',
@@ -186,9 +208,14 @@ const lightColors: MobilePalette = {
   agentQuestion: '#ea580c',
   agentQuestionText: '#c2410c',
   agentQuestionTint: 'rgba(234, 88, 12, 0.12)',
+  failedLabelFill: '#FEEBEC',
+  failedLabelText: '#CE2C31',
+  lineageRail: '#cfcfcf',
   countBadge: '#e12d33',
   onCountBadge: '#ffffff',
   statusRed: '#e40014',
+  statusRedTint: 'rgba(228, 0, 20, 0.1)',
+  statusAmberTint: 'rgba(202, 138, 4, 0.12)',
   onStatusRed: '#ffffff',
   mergeGreen: '#16a34a',
   onMergeGreen: '#ffffff',
@@ -230,7 +257,7 @@ export function paletteForScheme(scheme: MobileColorScheme): MobilePalette {
 }
 
 let currentScheme: MobileColorScheme = 'dark'
-const schemeListeners = new Set<() => void>()
+const schemeListeners = createListenerSet()
 
 export function getMobileColorScheme(): MobileColorScheme {
   return currentScheme
@@ -246,17 +273,10 @@ export function applyMobileColorScheme(scheme: MobileColorScheme): void {
     return
   }
   currentScheme = scheme
-  for (const listener of schemeListeners) {
-    listener()
-  }
+  schemeListeners.notify()
 }
 
-export function subscribeMobileColorScheme(listener: () => void): () => void {
-  schemeListeners.add(listener)
-  return () => {
-    schemeListeners.delete(listener)
-  }
-}
+export const subscribeMobileColorScheme = schemeListeners.subscribe
 
 export const spacing = {
   /** Between quiet lines that read as one list (item lines in a chat). */
@@ -321,8 +341,6 @@ export const type = {
   /** Chat Markdown headings; `##` is detailTitle. */
   chatHeading1: { fontSize: 21, lineHeight: 27, fontWeight: '600', letterSpacing: -0.2 },
   chatHeading3: { fontSize: 17, lineHeight: 23, fontWeight: '600' },
-  /** Who spoke, on a turn's header line; the status beside it is chatMeta. */
-  chatAuthor: { fontSize: 14, lineHeight: 19, fontWeight: '600' },
   footnote: { fontSize: 14, lineHeight: 19, fontWeight: '400' },
   badge: { fontSize: 11, lineHeight: 13, fontWeight: '600', letterSpacing: 0.1 },
   countBadge: { fontSize: 12, lineHeight: 16, fontWeight: '500', fontVariant: ['tabular-nums'] },

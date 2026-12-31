@@ -1,3 +1,4 @@
+import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { useMountedRef } from '@/hooks/useMountedRef'
@@ -8,15 +9,17 @@ import { encodePairingQrDataUrl } from '@/lib/remote-pairing/pairing-qr-data-url
 import { useMobilePairingDevicePolling } from '../../../mobile/pairing/mobile-pairing-device-polling'
 import { usePairingOfferExpiry } from '../../../mobile/use-pairing-offer-expiry'
 import type { PairedMobileDevice } from '../../../mobile/paired-mobile-devices'
+import {
+  toastPhoneNotRemoved,
+  toastPhoneRemoved,
+  useConfirmPhoneRemoval
+} from '../../../mobile/phone-removal'
 import { toRuntimeExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import type { MobilePairingConnectionMode } from '../../../../../../shared/remote-runtime/pairing/mobile-pairing-connection-mode'
 import {
   PAIRED_DESKTOP_CREATE_MOBILE_OFFER_METHOD,
   PAIRED_DESKTOP_LIST_MOBILE_METHOD,
-  PAIRED_DESKTOP_REVOKE_MOBILE_METHOD,
-  type PairedDesktopListMobileResult,
-  type PairedDesktopMobileOfferResult,
-  type PairedDesktopRevokeMobileResult
+  PAIRED_DESKTOP_REVOKE_MOBILE_METHOD
 } from '../../../../../../shared/remote-runtime/pairing/paired-desktop-mobile-offer-contract'
 import type { MobileRelayMintFailure } from '../../../../../../shared/remote-runtime/relay/mobile-relay-mint-failure'
 
@@ -95,11 +98,9 @@ export function useRemoteMobilePairing(args: {
       return
     }
     try {
-      const result = await callRuntimeRpc<PairedDesktopListMobileResult>(
-        { kind: 'environment', environmentId },
-        PAIRED_DESKTOP_LIST_MOBILE_METHOD,
-        null
-      )
+      const result = await callRuntimeRpc<
+        RpcResultByMethod[typeof PAIRED_DESKTOP_LIST_MOBILE_METHOD]
+      >({ kind: 'environment', environmentId }, PAIRED_DESKTOP_LIST_MOBILE_METHOD, null)
       if (mountedRef.current) {
         setDevices(
           result.devices.map((d) => ({
@@ -138,7 +139,7 @@ export function useRemoteMobilePairing(args: {
         liveRef.current.connected &&
         liveRef.current.capable
       try {
-        const result = await callRuntimeRpc<PairedDesktopMobileOfferResult>(
+        const result = await callRuntimeRpc(
           { kind: 'environment', environmentId },
           PAIRED_DESKTOP_CREATE_MOBILE_OFFER_METHOD,
           { connectionMode: mode, ...(opts.rotate ? { rotate: true } : {}) }
@@ -217,31 +218,29 @@ export function useRemoteMobilePairing(args: {
     [clearOffer, connectionMode]
   )
 
+  const confirmRemoval = useConfirmPhoneRemoval()
   const revokeDevice = useCallback(
     async (deviceId: string) => {
+      if (!(await confirmRemoval(devices, deviceId))) {
+        return
+      }
       try {
-        const res = await callRuntimeRpc<PairedDesktopRevokeMobileResult>(
+        const res = await callRuntimeRpc(
           { kind: 'environment', environmentId },
           PAIRED_DESKTOP_REVOKE_MOBILE_METHOD,
           { deviceId }
         )
         if (res.status === 'revoked') {
-          toast.success(
-            translate('auto.components.settings.MobilePane.2e3dd0bc29', 'Device revoked')
-          )
+          toastPhoneRemoved()
           await loadDevices()
         } else {
-          toast.error(
-            translate('auto.components.settings.MobilePane.870e1b5ca5', 'Failed to revoke device')
-          )
+          toastPhoneNotRemoved()
         }
       } catch {
-        toast.error(
-          translate('auto.components.settings.MobilePane.870e1b5ca5', 'Failed to revoke device')
-        )
+        toastPhoneNotRemoved()
       }
     },
-    [environmentId, loadDevices]
+    [confirmRemoval, devices, environmentId, loadDevices]
   )
 
   // Auto-retry once the host finishes signing in, or clear an automatic offer on sign-out.

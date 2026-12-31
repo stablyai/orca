@@ -1,5 +1,5 @@
 import { terminalLaunchOpened } from './new-tab/launch-agent-in-new-tab-host-agents'
-import type { TuiAgent } from '../../../../../shared/agent-launch/catalog/tui-agent'
+import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
 import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import { parseExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import { useAppStore } from '@/store/index'
@@ -118,13 +118,16 @@ export async function openDeclinedStructuredLaunchTerminal(args: {
 
 /** A declined chat falls back to its agent's terminal only where that CLI may be installed. */
 export function declinedTerminalCanOpen(
-  agent: TuiAgent,
+  agent: string,
   worktreeId: string,
   host: ExecutionHostId,
   opensCallerSurface?: true
 ): boolean {
   if (opensCallerSurface) {
     return true
+  }
+  if (!isTuiAgent(agent)) {
+    return false
   }
   const parsed = parseExecutionHostId(host)
   const inventory = readAgentInventoryForTarget(
@@ -140,7 +143,7 @@ export function declinedTerminalCanOpen(
 
 /** Ask the executing host before creating tabs/records/prompts/focus intent. Admission opens chat; refusal uses caller terminal (resume without equivalent fails); unreachable server opens nothing. Local unable-to-answer/unresolvable opens chat for its own create to report. */
 export function beginHostAdmittedStructuredLaunch(args: {
-  plan: AgentSessionLaunchPlan & { agent: TuiAgent }
+  plan: AgentSessionLaunchPlan
   hooks: StructuredAgentLaunchHooks
   worktreeId: string
   executionHostId: ExecutionHostId
@@ -200,7 +203,7 @@ export function beginHostAdmittedStructuredLaunch(args: {
         resolveDelivery(NOT_DELIVERED)
         return { kind: 'cancelled', sessionId: null }
       }
-      if (asked.kind === 'refused') {
+      if (asked.kind === 'refused' && plan.resumeFrom) {
         const { code } = asked.refusal
         // Nothing opened, so the caller's report of this failure is its one notice.
         return failBeforeSurface(
@@ -210,12 +213,15 @@ export function beginHostAdmittedStructuredLaunch(args: {
         )
       }
       // Unresolvable servers keep terminal fallback; local unable-to-answer can safely defer reporting to chat create.
+      // A new chat opens even where it is refused: its own create says why, and keeps the message.
       const admission: StructuredLaunchAdmission =
-        asked.kind !== 'workspace-unresolved'
-          ? asked
-          : paired
-            ? { kind: 'declined' }
-            : { kind: 'unreachable' }
+        asked.kind === 'refused'
+          ? { kind: 'admitted' }
+          : asked.kind !== 'workspace-unresolved'
+            ? asked
+            : paired
+              ? { kind: 'declined' }
+              : { kind: 'unreachable' }
       if (admission.kind === 'unreachable' && paired) {
         notifyHostUnreachable(plan.agent, args.executionHostId)
         resolveDelivery({ delivered: false, failureNotified: true })

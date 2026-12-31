@@ -18,6 +18,7 @@ import { getOrcaProfileDirectory } from '../profile-storage-paths'
 import { allowsPlaintextOrcaCloudSession } from '../cloud-auth/profile-cloud-auth-config'
 import {
   decodeStoredOrcaCloudSession,
+  decodeStoredOrcaCloudSessionForRead,
   sealedSessionFormat,
   type PersistedEncryptedSession,
   type PersistedPlaintextSession
@@ -35,6 +36,8 @@ export type OrcaCloudSession = {
   identity?: OrcaCloudSessionIdentity
   /** The last refresh's wake token, kept so a launch can dial before the next refresh. */
   wakeToken?: OrcaCloudWakeToken
+  /** This computer's key as the sign-in service was last told it. */
+  computerKey?: string
 }
 
 export type OrcaCloudSessionIdentity = { userId: string; cloudProfileId: string }
@@ -235,7 +238,8 @@ export async function readStoredTeamPolicySession(
 ): Promise<OrcaCloudSession | undefined> {
   try {
     const contents = await readFile(getOrcaCloudSessionPath(profileId, userDataPath), 'utf-8')
-    const result = decodeStoredOrcaCloudSession(contents)
+    const decoded = decodeStoredOrcaCloudSessionForRead(contents)
+    const result = decoded instanceof Promise ? await decoded : decoded
     return result.status === 'found' ? result.session : undefined
   } catch {
     return undefined

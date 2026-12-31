@@ -37,6 +37,7 @@ export const ORCHESTRATION_WORKER_LIST_METHOD = defineOrchestrationMethod({
   access: { kind: 'reads', server: 'on', targets: { run: 'run' }, collection: true },
   permission: 'workspace',
   share: 'not-shared',
+  callers: { phone: 'refused', teammate: 'refused' },
   params: WorkerListParams,
   handler: async (params, { runtime }) => {
     const page = await listLocalWorkerPage(runtime, params)
@@ -54,7 +55,7 @@ async function listLocalWorkerPage(
   runtime: OrcaRuntimeService,
   params: z.infer<typeof WorkerListParams>
 ) {
-  const db = runtime.getOrchestrationDb()
+  const db = runtime.parts.orchestration.getOrchestrationDb()
   const paginationRequested =
     params.paginate === true || params.limit !== undefined || params.cursor !== undefined
   if (!paginationRequested) {
@@ -174,7 +175,7 @@ type WorkerListPageArgs = {
   runtime: OrcaRuntimeService
   params: WorkerListPageParams
   limit: number
-  rows: ReturnType<OrchestrationDb['listWorkerTerminalResources']>
+  rows: ReturnType<OrchestrationDb['terminalListing']['listWorkerTerminalResources']>
   snapshotCursor: WorkerListCursor | null
   snapshot?: Exclude<WorkerListCursor, { version: 3 }>['snapshot']
   completeProjection?: boolean
@@ -201,7 +202,7 @@ async function projectWorkerListPageWithFilteredSnapshot(
   filteredSnapshot: ReturnType<typeof pinWorkerListSnapshot>['snapshot'] | null
 ) {
   const { runtime, params, limit, rows, snapshotCursor } = args
-  const db = runtime.getOrchestrationDb()
+  const db = runtime.parts.orchestration.getOrchestrationDb()
   const hasMore = rows.length > limit
   const pageRows = hasMore ? rows.slice(0, limit) : rows
   const fleet = await projectWorkerListFleet(runtime, pageRows, {
@@ -220,7 +221,7 @@ async function projectWorkerListPageWithFilteredSnapshot(
         ? carried
         : {
             ...(args.prefetchedInventory ??
-              db.countWorkerTerminalInventory({
+              db.terminalListing.countWorkerTerminalInventory({
                 runId: params.run,
                 terminalState: params.terminalState,
                 snapshot: args.snapshot

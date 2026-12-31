@@ -5,7 +5,6 @@ import {
 } from './worker-dock-focus-return'
 import { useEffect, useState } from 'react'
 import { useTranslate } from '@/i18n/use-translate'
-import { restoreFocusOnClose } from '@/lib/overlay-interaction/overlay-focus-ownership'
 import {
   Dialog,
   DialogContent,
@@ -17,14 +16,20 @@ import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { NativeChatBackgroundTaskRun } from '../NativeChatBackgroundTaskRun'
 import type { RuntimeClientTarget } from '../../../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
 import type { AgentJournalCursor } from '../../../../../../../shared/agent-session/journal/agent-session-journal-identity'
-import type { AgentSessionHistoryResult } from '../../../../../../../shared/agent-session/agent-session-wire'
+import type { AgentChildWorkView } from '#shared/agent-status/child-work/agent-status-child-work-view'
 import type { NativeChatBackgroundTaskBlock } from '../../../../../../../shared/native-chat/native-chat-types'
+import { matchesBackgroundTaskProviderId } from '../../../../../../../shared/native-chat/input/task-lists/native-chat-background-task-row'
+import {
+  nativeChatCommandDescription,
+  nativeChatFullCommand
+} from '#shared/native-chat/tools/native-chat-tool-input-text'
 import type { WorkerDockRowView } from './WorkerDockRow'
 import { WorkerDockCommandBlock } from './WorkerDockCommandBlock'
 import { useWorkerDockCommandDetail } from './use-worker-dock-command-detail'
 
 export function WorkerDockProviderDetailsDialog({
   row,
+  childViews,
   opener,
   openerPane,
   sessionId,
@@ -32,6 +37,7 @@ export function WorkerDockProviderDetailsDialog({
   onClose
 }: {
   row: WorkerDockRowView
+  childViews?: readonly AgentChildWorkView[]
   opener: HTMLElement
   /** The opener's chat pane, found when it was clicked. */
   openerPane?: Element | null
@@ -45,39 +51,52 @@ export function WorkerDockProviderDetailsDialog({
   const [held] = useState(row)
   const t = useTranslate()
   const [block, setBlock] = useState<NativeChatBackgroundTaskBlock | null>(null)
+  const [launchCommand, setLaunchCommand] = useState<string | null>(null)
+  const [launchDescription, setLaunchDescription] = useState<string | null>(null)
+  const [historyDone, setHistoryDone] = useState(() => Boolean(held.settlement || !held.providerId))
   const command = useWorkerDockCommandDetail(held, sessionId, target)
   useEffect(() => {
     let cancelled = false
     void (async () => {
-      if (held.settlement) {
+      const providerId = held.providerId
+      if (held.settlement || !providerId) {
         return
       }
+      let found: NativeChatBackgroundTaskBlock | undefined
       let cursor: AgentJournalCursor | undefined
       for (let page = 0; page < 20; page++) {
-        const result = await callRuntimeRpc<AgentSessionHistoryResult>(
-          target,
-          'agentSession.history',
-          {
-            sessionId,
-            direction: cursor ? 'before' : 'tail',
-            ...(cursor ? { cursor } : {}),
-            limit: 50
-          }
-        )
+        const result = await callRuntimeRpc(target, 'agentSession.history', {
+          sessionId,
+          direction: cursor ? 'before' : 'tail',
+          ...(cursor ? { cursor } : {}),
+          limit: 50
+        })
         if (cancelled || !result.ok) {
           return
         }
-        for (const item of result.page.items.toReversed()) {
-          if (item.body.kind !== 'message') {
-            continue
-          }
-          const found = item.body.blocks.find(
-            (candidate): candidate is NativeChatBackgroundTaskBlock =>
-              candidate.type === 'background-task' && candidate.taskId === held.providerId
-          )
-          if (found) {
-            setBlock(found)
+        const newestFirst = result.page.items.toReversed()
+        // An older run can reuse the task id, so the newest block wins.
+        found =
+          found ??
+          newestFirst
+            .flatMap(({ body }) => (body.kind === 'message' ? body.blocks : []))
+            .find(
+              (candidate): candidate is NativeChatBackgroundTaskBlock =>
+                candidate.type === 'background-task' &&
+                matchesBackgroundTaskProviderId(candidate.taskId, providerId)
+            )
+        if (found) {
+          setBlock(found)
+          const launchCallId = found.parentToolUseId
+          if (held.kind !== 'command' || !launchCallId) {
             return
+          }
+          for (const { body } of newestFirst) {
+            if (body.kind === 'tool-call' && body.callId === launchCallId) {
+              setLaunchCommand(nativeChatFullCommand(body.input))
+              setLaunchDescription(nativeChatCommandDescription(body.input))
+              return
+            }
           }
         }
         if (!result.page.hasOlder || !result.page.window.oldest) {
@@ -85,7 +104,13 @@ export function WorkerDockProviderDetailsDialog({
         }
         cursor = result.page.window.oldest
       }
-    })().catch(() => {})
+    })()
+      .catch(() => {})
+      .finally(() => {
+        if (!cancelled) {
+          setHistoryDone(true)
+        }
+      })
     return () => {
       cancelled = true
     }
@@ -102,25 +127,33 @@ export function WorkerDockProviderDetailsDialog({
     >
       <DialogContent
         scrollable
-        onCloseAutoFocus={(event) =>
-          restoreFocusOnClose(event, () =>
-            returnWorkerDockFocus(currentWorkerDockOpener(opener, pane, held.id), pane)
-          )
-        }
+        density={isCommand ? 'compact' : undefined}
+        showCloseButton={isCommand ? true : undefined}
+        {...(isCommand ? { 'aria-describedby': undefined } : {})}
+        onCloseAutoFocus={(event) => {
+          event.preventDefault()
+          returnWorkerDockFocus(currentWorkerDockOpener(opener, pane, held.id), pane)
+        }}
       >
-        <DialogHeader>
-          <DialogTitle>{row.name}</DialogTitle>
-          {isCommand ? null : <DialogDescription>{row.title}</DialogDescription>}
-        </DialogHeader>
+        {isCommand ? null : (
+          <DialogHeader>
+            <DialogTitle>{row.name}</DialogTitle>
+            <DialogDescription>{row.title}</DialogDescription>
+          </DialogHeader>
+        )}
         {isCommand ? (
           <WorkerDockCommandBlock
-            text={command.exact ?? row.title}
-            exact={command.exact !== null}
-            onCopy={command.copy}
+            held={held}
+            childViews={childViews}
+            block={block}
+            launchCommand={launchCommand}
+            launchDescription={launchDescription}
+            historyLoading={!historyDone}
+            command={command}
           />
         ) : null}
-        {block ? (
-          <NativeChatBackgroundTaskRun block={block} showsCommand={!isCommand} />
+        {isCommand ? null : block ? (
+          <NativeChatBackgroundTaskRun block={block} showsCommand countsTime={false} />
         ) : (
           <p className="text-sm text-muted-foreground">
             {row.reason ??

@@ -1,6 +1,8 @@
 import type { PtyCellSize } from '../../../shared/terminal/pty/pty-cell-size'
 import type { HostedProviderRequest } from './daemon-provider-process-protocol'
 import type { ProviderRelayRequest } from './daemon-provider-relay-protocol'
+import type { DaemonConnectionErrorCode } from './daemon-connection-error'
+import type { ProviderRelayErrorCode } from './provider-relay-error'
 import type { ToolRelayFrontRequest } from './daemon-tool-relay-front-protocol'
 import type { TerminalStartFailure } from '../../../shared/terminal/pty/lifecycle/terminal-start-failure'
 import type {
@@ -15,6 +17,7 @@ import type { SessionInfo } from './daemon-session-info'
 import type {
   CancelProcessInspectionRequest,
   ConfirmForegroundProcessRequest,
+  ConfirmMouseTrackingStaleRequest,
   ConfirmShellForegroundRequest,
   GetForegroundProcessRequest,
   InspectProcessRequest
@@ -55,6 +58,8 @@ export type CreateOrAttachRequest = {
     launchAgent?: TuiAgent
     /** Canonical agent-command classification from main so `orca-terminal-host` enforces exact root-cwd parity. */
     isRecognizedAgentLaunch?: boolean
+    /** Turns xterm's fast path on or off for all terminals of a Node daemon; optional, an old daemon ignores it. */
+    xtermFastPath?: boolean
     /** Rejects an absent session instead of interpreting mount uncertainty as create permission. */
     attachOnly?: boolean
     /** Preserve the selected shell instead of defaulting to the daemon’s platform fallback. */
@@ -92,6 +97,8 @@ export type WriteRequest = {
   payload: {
     sessionId: string
     data: string
+    /** Empty write: wait for focus recovery before the caller validates and sends its input. */
+    claimFocus?: boolean
   }
 }
 
@@ -241,6 +248,8 @@ export type TakePendingOutputRequest = {
     includeSnapshot?: boolean
     /** Final pre-teardown checkpoints may release held parser bytes without disturbing live or warm snapshots. */
     teardownSnapshot?: boolean
+    /** Ask for `overflowTail` in the reply. */
+    overflowTail?: boolean
   }
 }
 
@@ -252,6 +261,8 @@ export type TakePendingOutputResult = {
   seq: number
   /** Lost pending records require a full snapshot checkpoint. */
   overflowed: boolean
+  /** The newest output of an overflow and the screen it continues from; absent on older daemons and when it does not fit the reply. */
+  overflowTail?: { base: TerminalSnapshot; records: PendingOutputRecord[] }
   snapshot: TerminalSnapshot | null
 }
 
@@ -278,6 +289,7 @@ export type DaemonRequest =
   | CancelProcessInspectionRequest
   | ConfirmForegroundProcessRequest
   | ConfirmShellForegroundRequest
+  | ConfirmMouseTrackingStaleRequest
   | TerminalBufferActionRequest
   | SessionNoticeRequest
   | ShutdownRequest
@@ -305,6 +317,9 @@ export type RpcResponseError = {
   ok: false
   error: string
   terminalStartFailure?: TerminalStartFailure
+  // Older daemons send neither code, only `error`.
+  relayErrorCode?: ProviderRelayErrorCode
+  connectionErrorCode?: DaemonConnectionErrorCode
 }
 
 export type RpcResponse<T = unknown> = RpcResponseOk<T> | RpcResponseError

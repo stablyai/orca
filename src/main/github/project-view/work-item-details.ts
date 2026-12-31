@@ -1,4 +1,6 @@
+import type { AddedReplyField } from '#shared/rpc-contract/added-reply-field'
 import { githubBodyImageUrls } from '../attachments/body-image-urls'
+import { hiddenCommentFields } from '../comments/hidden-comment-fields'
 import { assertPositiveInt, validateSlugArgs } from './project-argument-validation'
 import { projectGhExecOptions } from './project-host-execution'
 import { runGraphql } from './project-graphql'
@@ -8,13 +10,14 @@ import {
   WORK_ITEM_COMMENTS_CONNECTION,
   type WorkItemCommentConnection
 } from './work-item-comment-pages'
-import { normalizePRCheckHeadSha } from '../../../shared/github/checks/pr-check-head'
+import { normalizePRCheckHeadSha } from '#shared/github/checks/pr-check-head'
 import { issueStateReasonFieldFromUnknown } from '../client/map/work-item-field-coercion'
-import type { PRComment } from '../../../shared/github/comments/comment-types'
-import type { GitHubAssignableUser } from '../../../shared/github/pull-requests/pull-request-types'
-import type { GitHubWorkItemDetails } from '../../../shared/github/work-items/work-item-types'
-import type { ProjectWorkItemDetailsBySlugResult } from '../../../shared/github/projects/project-result-types'
-import type { ProjectWorkItemDetailsBySlugArgs } from '../../../shared/github/projects/project-request-types'
+import type { PRComment } from '#shared/github/comments/comment-types'
+import type { GitHubAssignableUser } from '#shared/github/pull-requests/pull-request-types'
+import { extractGitHubLabelData } from '#shared/github/work-items/label-colors'
+import type { GitHubWorkItemDetails } from '#shared/github/work-items/work-item-types'
+import type { ProjectWorkItemDetailsBySlugResult } from '#shared/github/projects/project-result-types'
+import type { ProjectWorkItemDetailsBySlugArgs } from '#shared/github/projects/project-request-types'
 
 type RawUser = { login?: string; name?: string | null; avatarUrl?: string | null }
 type RawLabel = { name?: string; color?: string }
@@ -26,6 +29,8 @@ type RawComment = {
   bodyHTML?: unknown
   createdAt?: string
   url?: string
+  isMinimized?: boolean
+  minimizedReason?: string | null
 }
 type RawWorkItemContent = {
   id?: string
@@ -106,7 +111,7 @@ export async function getWorkItemDetailsBySlug(
 
 const ISSUE_FRAGMENT = `issue(number:$num) {
   id number title url state stateReason updatedAt body bodyHTML author { login }
-  labels(first:50) { nodes { name } }
+  labels(first:50) { nodes { name color } }
   assignees(first:50) { nodes { login } }
   participants(first:50) { nodes { login name avatarUrl } }
   ${WORK_ITEM_COMMENTS_CONNECTION}
@@ -115,7 +120,7 @@ const ISSUE_FRAGMENT = `issue(number:$num) {
 const PULL_REQUEST_FRAGMENT = `pullRequest(number:$num) {
   id number title url state isDraft updatedAt headRefName baseRefName headRefOid body bodyHTML
   author { login }
-  labels(first:50) { nodes { name } }
+  labels(first:50) { nodes { name color } }
   assignees(first:50) { nodes { login } }
   participants(first:50) { nodes { login name avatarUrl } }
   ${WORK_ITEM_COMMENTS_CONNECTION}
@@ -125,9 +130,7 @@ async function mapWorkItemDetails(
   raw: RawWorkItemContent,
   args: ProjectWorkItemDetailsBySlugArgs
 ): Promise<GitHubWorkItemDetails> {
-  const labels = (raw.labels?.nodes ?? [])
-    .map((label) => label?.name)
-    .filter((name): name is string => typeof name === 'string')
+  const labelData = extractGitHubLabelData(raw.labels?.nodes)
   const assignees = (raw.assignees?.nodes ?? [])
     .map((assignee) => assignee?.login)
     .filter((login): login is string => typeof login === 'string')
@@ -144,7 +147,8 @@ async function mapWorkItemDetails(
       bodyImageUrls: await githubBodyImageUrls(comment.body, comment.bodyHTML),
       createdAt: typeof comment.createdAt === 'string' ? comment.createdAt : '',
       url: typeof comment.url === 'string' ? comment.url : '',
-      isBot: comment.author?.__typename === 'Bot'
+      isBot: comment.author?.__typename === 'Bot',
+      ...hiddenCommentFields(comment)
     })
   }
   const participants: GitHubAssignableUser[] = []
@@ -179,7 +183,7 @@ async function mapWorkItemDetails(
       state,
       ...(args.type === 'issue' ? issueStateReasonFieldFromUnknown(raw.stateReason) : {}),
       url: typeof raw.url === 'string' ? raw.url : '',
-      labels,
+      ...labelData,
       updatedAt: typeof raw.updatedAt === 'string' ? raw.updatedAt : '',
       author: typeof raw.author?.login === 'string' ? raw.author.login : null,
       branchName:
@@ -192,6 +196,6 @@ async function mapWorkItemDetails(
     comments,
     participants,
     assignees,
-    ...(headSha ? { headSha } : {})
+    ...(headSha ? ({ headSha } satisfies AddedReplyField<GitHubWorkItemDetails, 'headSha'>) : {})
   }
 }

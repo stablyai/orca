@@ -4,11 +4,11 @@ import {
   getOrCreateStructuredReadOwner,
   retireStructuredAgentSessionReadOwner,
   structuredReadOwnerKey
-} from '@/components/native-chat/session/structured/read/structured-agent-session-read-owner-registry'
+} from '@/runtime/native-chat/session-read/structured-agent-session-read-owner-registry'
 import type {
   StructuredAgentSessionReadOwner,
   StructuredAgentSessionReadSnapshot
-} from '@/components/native-chat/session/structured/read/structured-agent-session-read-owner-contract'
+} from '@/runtime/native-chat/session-read/structured-agent-session-read-owner-contract'
 import { EMPTY_STRUCTURED_AGENT_SESSION } from '../../../shared/agent-session/view/live-read/structured-agent-session-reducer'
 import type { AgentJournalRenderItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
 
@@ -76,6 +76,7 @@ export function stubSessionPrompts(
       },
       subscribeCommandsChanged: none,
       activate: none,
+      retain: none,
       retainHistory: none,
       trimHistory: () => {},
       dispose: () => {},

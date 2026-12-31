@@ -2,9 +2,9 @@ import { Image as ImageIcon, Maximize2, RotateCcw, ZoomIn, ZoomOut } from 'lucid
 import { type JSX, Suspense, type SyntheticEvent, useMemo, useState } from 'react'
 import { lazyWithRetry } from '@/app-shell/startup/lazy-with-retry'
 import { cn } from '@/lib/class-names'
-import type { EditorTabViewStateOwner } from '../model-lifetime/retention/editor-view-state-cache'
+import type { EditorTabViewStateOwner } from '@/lib/editor/view-state/editor-view-state-cache'
 import type { ViewerFocusPane } from '../commands/use-viewer-pending-focus'
-import { IMAGE_VIEWER_ZOOM_STEP } from '../viewer-viewport/image-viewer-zoom'
+import { IMAGE_VIEWER_ZOOM_STEP } from '@/lib/editor/view-state/image-viewer-zoom'
 import type { PanZoomSize } from '../../../../../shared/document-preview/pan-zoom-view'
 import {
   ContextMenu,
@@ -41,6 +41,7 @@ type ImageViewerProps = {
   filePath: string
   mimeType?: string
   layout?: 'fill' | 'intrinsic'
+  allowOuterScroll?: boolean
   // Persist zoom only with owner-qualified identity; diff/conflict callers must not use a path-only key.
   preferenceKey?: string | null
   // Omission disables PDF scroll memory because diff/conflict surfaces can share a path.
@@ -61,6 +62,7 @@ export default function ImageViewer({
   filePath,
   mimeType = FALLBACK_IMAGE_MIME_TYPE,
   layout = 'fill',
+  allowOuterScroll = false,
   preferenceKey,
   scrollCacheKey = null,
   panZoomCacheKey = null,
@@ -195,6 +197,7 @@ export default function ImageViewer({
       imageSize={imageSize}
       isVector={svgMarkup !== null}
       estimatedSize={estimatedSize}
+      allowOuterScroll={allowOuterScroll}
       panZoomCacheKey={panZoomCacheKey ?? scrollCacheKey}
       viewStateOwner={viewStateOwner}
       onLoad={onLoad}
@@ -208,13 +211,14 @@ type ImageLoadHandlers = {
   onError: () => void
 }
 
-/** The editor pane's viewer: fit, click to zoom to actual size, and Alt-drag to pan. */
+/** The editor pane's viewer: fit, click to zoom to actual size, and drag to pan once zoomed. */
 function FilledImage({
   previewSrc,
   filename,
   imageSize,
   isVector,
   estimatedSize,
+  allowOuterScroll,
   panZoomCacheKey,
   viewStateOwner,
   onLoad,
@@ -225,6 +229,7 @@ function FilledImage({
   imageSize: PanZoomSize | null
   isVector: boolean
   estimatedSize: string
+  allowOuterScroll: boolean
   panZoomCacheKey?: string | null
   viewStateOwner?: EditorTabViewStateOwner
 } & ImageLoadHandlers): JSX.Element {
@@ -233,6 +238,8 @@ function FilledImage({
     content: imageSize,
     upscale: isVector,
     contain: true,
+    zoomedDragPans: true,
+    allowOuterScroll,
     cacheKey: panZoomCacheKey,
     cacheOwner: viewStateOwner
   })

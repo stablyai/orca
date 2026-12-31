@@ -15,6 +15,7 @@ import { useAppStore } from '@/store'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { WorktreeCardProperty } from '../../../../../../shared/ui-chrome/ui-chrome-types'
 import { TASK_WORKTREE_CARD_PROPERTIES } from '../../../../../../shared/worktree/row-display/card-properties'
+import { noteCardDisplayInteraction } from './worktree-card-style-telemetry'
 import type { WorktreeCardIdentityScope } from './worktree-card-identity-scope'
 
 type DisplayTileConfig = {
@@ -40,6 +41,7 @@ export function WorktreeCardDisplayTiles({
       if (disabled) {
         return
       }
+      noteCardDisplayInteraction()
       const current = useAppStore.getState().worktreeCardProperties
       const next = currentlyOn
         ? current.filter((candidate) => !properties.includes(candidate))

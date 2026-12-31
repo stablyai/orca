@@ -1,4 +1,4 @@
-import type { CellAdmissionMembership } from './cell-admission-selector.js'
+import type { CellAdmissionMembership } from './cell-admission-membership.js'
 
 export const STAGING_ASIA_PROOF_CELL_ID = 'staging-gce-c4'
 

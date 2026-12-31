@@ -8,13 +8,17 @@ import type {
   WslMoveOrchestratorRecord,
   WslMoveOrchestratorTrigger,
   WslMoveOrchestratorUserAction
-} from '../../../../shared/wsl-move/wsl-move-orchestrator-types'
-import { wslMoveVisibleNotice } from '../../../../shared/wsl-move/wsl-move-orchestrator-notice'
+} from '#shared/wsl-move/wsl-move-orchestrator-types'
+import { WSL_MOVE_NOTICE_SKIPPED_MAX } from '#shared/wsl-move/wsl-move-orchestrator-types'
+import { wslMoveVisibleNotice } from '#shared/wsl-move/wsl-move-orchestrator-notice'
 import type { WslMoveOutcome } from './wsl-move-orchestrator-outcome'
 import type { WslMoveOrchestratorPorts } from './wsl-move-orchestrator-ports'
 import { parkedNeedsAttention } from './wsl-move-orchestrator-park'
-import { wslMoveOrchestratorAnswerOf } from '../../../../shared/wsl-move/wsl-move-orchestrator-answer'
-import { WSL_MOVE_ORCHESTRATOR_MAX_ATTEMPTS } from './wsl-move-orchestrator-failures'
+import { wslMoveOrchestratorAnswerOf } from '#shared/wsl-move/wsl-move-orchestrator-answer'
+import {
+  WSL_MOVE_ORCHESTRATOR_MAX_ATTEMPTS,
+  wslMoveBackoffOverADay
+} from './wsl-move-orchestrator-failures'
 
 /** `next` with the notice Orca's own move earned; the user's own move tells them in its dialog. */
 export function withWslMoveOwnMoveNotice(
@@ -49,6 +53,23 @@ export function withWslMoveOwnMoveNotice(
   return !earned && outcome.next === 'idle' && outcome.settled
     ? withSkippedSeen(told, outcome)
     : told
+}
+
+/** Added to those of an earlier move the user has not dismissed. */
+export function withWslMoveUnlistedWorkspaces(
+  record: WslMoveOrchestratorRecord,
+  found: readonly string[]
+): WslMoveOrchestratorRecord {
+  const earlier = record.unlistedWorkspaces
+  const names = [...(earlier?.names ?? []), ...found]
+  const more = (earlier?.more ?? 0) + Math.max(0, names.length - WSL_MOVE_NOTICE_SKIPPED_MAX)
+  return {
+    ...record,
+    unlistedWorkspaces: {
+      names: names.slice(0, WSL_MOVE_NOTICE_SKIPPED_MAX),
+      ...(more > 0 ? { more } : {})
+    }
+  }
 }
 
 /** The left-behind notice for an idle outcome's list, or null when it listed nothing. */
@@ -222,10 +243,24 @@ export function trackWslMoveCommit(
   trigger: WslMoveOrchestratorTrigger,
   previous: WslMoveOrchestratorRecord | undefined,
   next: WslMoveOrchestratorRecord,
-  cause?: Parameters<WslMoveOrchestratorPorts['track']>[2]
+  cause: Parameters<WslMoveOrchestratorPorts['track']>[2],
+  /** Distros whose day-long backoff this run already reported. */
+  toldOverADay: Set<string>
 ): void {
   if (previous?.state.kind !== next.state.kind || previous.attempts !== next.attempts) {
     ports.track(trigger, next, cause)
+  } else if (cause && next.state.kind === 'parked' && previous?.appVersion !== next.appVersion) {
+    // A new build's one retry, refused again: without a row nothing says what still stops it.
+    ports.track(trigger, next, cause, { kind: 'still-parked' })
+  }
+  if (wslMoveBackoffOverADay(next.state)) {
+    // Why cause: a dismissal also commits; the row waits for the failure that has a reason.
+    if (cause && !toldOverADay.has(next.distro)) {
+      toldOverADay.add(next.distro)
+      ports.track(trigger, next, cause, { kind: 'backoff-over-a-day' })
+    }
+  } else if (next.state.kind !== 'moving') {
+    toldOverADay.delete(next.distro)
   }
   const before = wslMoveVisibleNotice(previous)
   const after = wslMoveVisibleNotice(next)

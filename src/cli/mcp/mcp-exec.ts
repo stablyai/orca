@@ -3,7 +3,6 @@
 // process becomes the server (execve), or on Windows starts it and stays as its wrapper, so the
 // values never sit in the agent's config, its command line or its own environment.
 import { spawnProcess } from '@orca/process-host'
-import type { McpServerConnection } from '../../shared/mcp-servers/mcp-servers'
 import { encodeMcpEnvPairs } from '../../shared/mcp-servers/mcp-env-pairs'
 import {
   readInjectedAgentSessionId,
@@ -75,7 +74,7 @@ async function commandServer({ flags, client, cwd }: HandlerContext): Promise<Co
   }
   const botToken = readInjectedBotToken()
   const callerSessionId = readInjectedAgentSessionId()
-  const { result } = await client.call<McpServerConnection>('mcpServers.connect', {
+  const { result } = await client.call('mcpServers.connect', {
     id,
     agent,
     workspaceId,

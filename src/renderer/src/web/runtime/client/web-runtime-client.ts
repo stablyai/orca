@@ -3,7 +3,6 @@ import {
   enrollWebRuntimeSubscription
 } from './web-runtime-dedicated-subscription'
 import type { PairedRuntimeConnection } from '../../../../../shared/remote-runtime/pairing/paired-runtime-connection'
-import type { PairedE2EEClientHandshake } from '../../../../../shared/remote-runtime/e2ee/paired-e2ee-client-handshake'
 import { throwIfSignalAborted } from '../../../../../shared/concurrency/abort-signal-reason'
 import { RuntimeHostStatusOwner } from '../../../../../shared/remote-runtime/host-status/runtime-host-status-owner'
 import type {
@@ -214,76 +213,12 @@ export class WebRuntimeClient {
     return typeof document === 'undefined' || document.visibilityState !== 'hidden'
   }
 
-  protected get ws(): WebSocket | null {
-    return this.transport.ws
-  }
-
-  protected set ws(socket: WebSocket | null) {
-    this.transport.ws = socket
-  }
-
-  protected get handshake(): PairedE2EEClientHandshake | null {
-    return this.transport.handshake
-  }
-
-  protected set handshake(handshake: PairedE2EEClientHandshake | null) {
-    this.transport.handshake = handshake
-  }
-
   protected get state(): WebRuntimeConnectionState {
     return this.transport.state
   }
 
-  protected set state(state: WebRuntimeConnectionState) {
-    this.transport.state = state
-  }
-
   private get subscriptions(): Map<string, WebRuntimeTransportSubscription> {
     return this.transport.subscriptions
-  }
-
-  protected get lastInboundFrameAt(): number {
-    return this.transport.heartbeat.lastInboundFrameAt
-  }
-
-  protected set lastInboundFrameAt(value: number) {
-    this.transport.heartbeat.lastInboundFrameAt = value
-  }
-
-  protected get lastHeartbeatTickAt(): number {
-    return this.transport.heartbeat.lastHeartbeatTickAt
-  }
-
-  protected set lastHeartbeatTickAt(value: number) {
-    this.transport.heartbeat.lastHeartbeatTickAt = value
-  }
-
-  protected get heartbeatProbeSentAt(): number | null {
-    return this.transport.heartbeat.heartbeatProbeSentAt
-  }
-
-  protected set heartbeatProbeSentAt(value: number | null) {
-    this.transport.heartbeat.heartbeatProbeSentAt = value
-  }
-
-  protected startHeartbeat(): void {
-    this.transport.heartbeat.start()
-  }
-
-  protected runHeartbeatTick(): void {
-    this.transport.heartbeat.runTick()
-  }
-
-  protected handleSocketMessage(rawData: unknown, sourceWs?: WebSocket): Promise<void> {
-    return this.transport.handleSocketMessage(rawData, sourceWs)
-  }
-
-  protected handleSocketClosed(socket: WebSocket): void {
-    this.transport.handleSocketClosed(socket)
-  }
-
-  protected setState(state: WebRuntimeConnectionState): void {
-    this.transport.setState(state)
   }
 
   private waitForConnected(timeoutMs?: number, signal?: AbortSignal): Promise<void> {

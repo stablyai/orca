@@ -10,7 +10,7 @@ import type {
   SettingsPaletteItem
 } from '../worktree-jump-palette-model'
 import type { WorktreeJumpPaletteController } from '../use-worktree-jump-palette-controller'
-import { PaletteHostBadgeChip } from './worktree-jump-palette-row-content'
+import { PaletteHostBadgeChip } from '@/components/cmd-j/PaletteHostBadgeChip'
 import { getRepoExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import { BROWSER_NAVIGATION_ACTION_ID } from '../../cmd-j/browser-navigation-action'
 import { WindowMarkerBadge } from '@/components/window-ownership/WindowMarkerBadge'
@@ -51,7 +51,7 @@ export function WorktreeJumpPaletteProjectRow({
       onSelect={() => controller.handleSelectItem(entry)}
       shape="palette-row"
     >
-      <div className="flex h-5 w-4 shrink-0 items-center justify-center self-start text-muted-foreground/85">
+      <div className="flex h-5 w-4 shrink-0 items-center justify-center self-start text-muted-foreground opacity-85 forced-colors:opacity-100">
         <FolderTree className="size-3.5" aria-hidden="true" />
       </div>
       <div className="min-w-0 flex-1">
@@ -108,7 +108,7 @@ export function WorktreeJumpPaletteActionRow({
       onSelect={() => controller.handleSelectItem(entry)}
       shape="palette-row"
     >
-      <div className="flex h-5 w-4 shrink-0 items-center justify-center self-start text-muted-foreground/85">
+      <div className="flex h-5 w-4 shrink-0 items-center justify-center self-start text-muted-foreground opacity-85 forced-colors:opacity-100">
         <Icon className="size-3.5" aria-hidden="true" />
       </div>
       <div className="min-w-0 flex-1">

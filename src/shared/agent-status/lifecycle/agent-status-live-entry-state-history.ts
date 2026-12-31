@@ -32,6 +32,9 @@ export function resolveAgentStatusLiveEntryStateHistory(
         prompt: existing.prompt,
         startedAt: existing.stateStartedAt,
         observedAt: existing.stateObservedAt,
+        ...(existing.attentionTurnAt !== undefined
+          ? { attentionTurnAt: existing.attentionTurnAt }
+          : {}),
         ...agentVerdictFields(existing)
       }
     ]

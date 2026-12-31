@@ -14,7 +14,7 @@ type Props = {
 
 export function GitLabConversationTab({ item, state, reviewActions }: Props) {
   const t = useTranslate()
-  const { details, loading, resolvingThreadId } = state
+  const { details, error, loading, resolvingThreadId } = state
   const isMR = item.type === 'mr'
   return (
     <TabsContent value="conversation" className="mt-0 space-y-3">
@@ -22,7 +22,7 @@ export function GitLabConversationTab({ item, state, reviewActions }: Props) {
         <div className="flex items-center justify-center py-12">
           <LoaderCircle className="size-5 animate-spin text-muted-foreground" />
         </div>
-      ) : details?.comments?.length ? (
+      ) : error && !details ? null : details?.comments?.length ? (
         details.comments.map((comment) => (
           <CommentCard
             key={comment.id}

@@ -2,6 +2,7 @@ import { pathSpellingMatcher } from '../../../../../../shared/git/status/git-pat
 import { lazyWorktreeHostFoldsUnicodeSpellings } from '@/runtime/hosts/platform/worktree-host-folds-unicode-spellings'
 import { NO_RESOURCE_EVIDENCE } from '@/lib/workspace/ownership/workspace-copy-owner'
 import { useDiffCommentView } from '../../../diff-comments/use-diff-comment-owner'
+import { diffCommentOwnerKey } from '@/store/slices/diff-comments/diff-comment-owner'
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { DiffEditor, type DiffOnMount } from '@monaco-editor/react'
 import type { IDisposable, editor } from 'monaco-editor'
@@ -35,7 +36,10 @@ import { usePluginSyntaxLanguage } from '../../monaco/use-plugin-syntax-language
 import { applyModelLanguage } from '@/lib/monaco-languages/plugin-syntax-editor-options'
 import { useMonacoTheme } from '@/lib/editor/appearance/use-monaco-theme'
 import { wholeFileDiffTintClass } from './whole-file-diff-tint'
-import { syncKeptDiffModelsOnMount } from './diff-kept-model-content-sync'
+import {
+  syncKeptDiffModelsOnMount,
+  useDiffModelContentUpdate
+} from './diff-kept-model-content-sync'
 import {
   onDiffModelEdit,
   useDiffModelDiskLineEnding,
@@ -139,6 +143,11 @@ export default function DiffViewer({
 
   // A draft keeps its captured owner across a same-tab rename but saves under the file's current path.
   const contents = diffModelContents(originalContent, modifiedContent, savedContent)
+  useDiffModelContentUpdate(
+    editable && !renderLimit.limited ? modifiedEditor : null,
+    modelKey,
+    contents.modelText
+  )
   const props = { relativePath, language, onSave, onContentChange, ...contents }
   const propsRef = useRef(props)
   useLayoutEffect(() => {
@@ -183,6 +192,11 @@ export default function DiffViewer({
 
   // Only local diffs can edit notes; gate the decorator on a valid comment target.
   useDiffCommentDecorator({
+    // An edit tab's id can be a bare path, which copies on two hosts share.
+    draftKey:
+      modelOwnerKey && commentOwner
+        ? `${diffCommentOwnerKey(commentOwner)}\0${modelOwnerKey}`
+        : undefined,
     captureCreateComment: !onAddLineComment,
     commentOwner,
     editor: hasLineCommentAction ? modifiedEditor : null,

@@ -1,6 +1,8 @@
+import type { FirefoxScan } from '../browser-cookie-detection'
 import type { StagedCookieReplay } from '../../staging/browser-session-cookie-replay'
 import type { Worker } from 'node:worker_threads'
 import type { BrowserCookieSourceSitesResult } from '../../../../../shared/browser/cookies/browser-cookie-source-sites'
+import { errorMessage } from '../../../../../shared/errors/error-message'
 import { spawnWorkerThread } from '../../../../worker-threads/worker-thread-spawn'
 import { WorkerThreadRequestQueue } from '../../../../worker-threads/worker-thread-request-queue'
 import {
@@ -23,20 +25,40 @@ function createWorker(): Worker {
   )
 }
 
-const queue = new WorkerThreadRequestQueue<
-  CookieSourceSitesWorkerRequest,
-  CookieSourceSitesWorkerResponse
->({
-  awaitRetirement: true,
-  factory: createWorker,
-  idleTeardownMs: IDLE_TEARDOWN_MS,
-  maxConsecutiveDeaths: 3,
-  createUnavailableError: (message) => new Error(`Cookie worker unavailable: ${message}`),
-  describeTimeout: (timeoutMs) => `Cookie operation timed out after ${timeoutMs / 1000}s`,
-  describeExit: (code) => `Cookie worker exited with code ${code}`,
-  describeCrashLoop: (error) => `Cookie worker crashed repeatedly: ${error}`,
-  onUnavailable: (error) => console.warn('[browser] cookie source sites worker unavailable:', error)
-})
+const createQueue = () =>
+  new WorkerThreadRequestQueue<CookieSourceSitesWorkerRequest, CookieSourceSitesWorkerResponse>({
+    awaitRetirement: true,
+    factory: createWorker,
+    idleTeardownMs: IDLE_TEARDOWN_MS,
+    maxConsecutiveDeaths: 3,
+    createUnavailableError: (message) => new Error(`Cookie worker unavailable: ${message}`),
+    describeTimeout: (timeoutMs) => `Cookie operation timed out after ${timeoutMs / 1000}s`,
+    describeExit: (code) => `Cookie worker exited with code ${code}`,
+    describeCrashLoop: (error) => `Cookie worker crashed repeatedly: ${error}`,
+    onUnavailable: (error) =>
+      console.warn('[browser] cookie source sites worker unavailable:', error)
+  })
+
+const queue = createQueue()
+// Profile discovery must not queue behind a stalled site listing or delay a staged replay.
+const discovery = createQueue()
+
+let detecting: Promise<FirefoxScan> | undefined
+
+export function detectFirefoxInWorker(): Promise<FirefoxScan> {
+  detecting ??= discovery
+    .dispatch((id) => ({ id, kind: 'firefox' }), WORKER_TIMEOUT_MS)
+    .then((response) => {
+      if (response.kind !== 'firefox') {
+        throw new Error('Unexpected Firefox discovery response')
+      }
+      return response.result
+    })
+    .finally(() => {
+      detecting = undefined
+    })
+  return detecting
+}
 
 export async function replayStagedCookiesInWorker(replay: StagedCookieReplay): Promise<string[]> {
   try {
@@ -53,6 +75,16 @@ export async function replayStagedCookiesInWorker(replay: StagedCookieReplay): P
     await queue.retired()
     throw error
   }
+}
+
+export async function countProfilePasswordsInWorker(
+  directory: string
+): Promise<number | undefined> {
+  const result = await queue.dispatch(
+    (id) => ({ id, kind: 'profile-count', directory }),
+    WORKER_TIMEOUT_MS
+  )
+  return result.kind === 'profile-count' ? result.count : undefined
 }
 
 const inFlight = new Map<string, Promise<BrowserCookieSourceSitesResult>>()
@@ -76,7 +108,7 @@ export function listCookieImportSourceSitesInWorker(request: {
           : { ok: false as const, reason: 'Unexpected cookie worker response' },
       (error: unknown) => ({
         ok: false as const,
-        reason: error instanceof Error ? error.message : String(error)
+        reason: errorMessage(error)
       })
     )
     .finally(() => {
