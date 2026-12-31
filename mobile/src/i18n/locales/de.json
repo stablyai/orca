@@ -1960,7 +1960,8 @@
       "waitingFor": "Warten auf {{host}}",
       "waiting": "Warten auf deinen Computer",
       "reconnect": "Erneut verbinden",
-      "nothingChanged": "Dein Computer ist nicht erreichbar. Es wurde nichts geändert."
+      "nothingChanged": "Dein Computer ist nicht erreichbar. Es wurde nichts geändert.",
+      "mayHaveGoneThrough": "Die Verbindung ist abgebrochen. Es könnte trotzdem geklappt haben. Prüfe es, bevor du es erneut versuchst."
     },
     "noMatch": {
       "title": "Keine Treffer",
