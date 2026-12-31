@@ -58,10 +58,11 @@ type ResizableZoneEntry = {
   delegate: monacoEditor.IViewZone
 }
 
-// Resize through the delegate; Monaco re-reads heightInPx during layoutZone.
+// Resize through the delegate; Monaco re-reads its height and line during layoutZone.
 export function resizeDiffCommentZone(
   editor: monacoEditor.ICodeEditor,
-  entry: ResizableZoneEntry
+  entry: ResizableZoneEntry,
+  afterLineNumber = entry.delegate.afterLineNumber
 ): void {
   const child = entry.domNode.firstElementChild
   const wrapperStyle = window.getComputedStyle(entry.domNode)
@@ -74,9 +75,13 @@ export function resizeDiffCommentZone(
     return
   }
   const measured = Math.ceil(childHeight + verticalPadding)
-  if (entry.delegate.heightInPx === measured) {
+  if (
+    entry.delegate.heightInPx === measured &&
+    entry.delegate.afterLineNumber === afterLineNumber
+  ) {
     return
   }
+  entry.delegate.afterLineNumber = afterLineNumber
   entry.delegate.heightInPx = measured
   editor.changeViewZones((acc) => {
     acc.layoutZone(entry.zoneId)

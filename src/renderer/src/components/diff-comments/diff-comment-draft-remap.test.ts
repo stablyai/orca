@@ -62,10 +62,19 @@ it('shows a saved note at another line only when its whole code is there and now
     selectedText: '  return total',
     lineNumber: 2
   }
-  const lineOf = (...lines: string[]): number => findDiffCommentLine(lines, note)
+  const modelOf = (...lines: string[]): Parameters<typeof findDiffCommentLine>[0] => ({
+    getLineCount: () => lines.length,
+    getLineContent: (line) => lines[line - 1],
+    getLinesContent: () => lines,
+    getVersionId: () => 1
+  })
+  const lineOf = (...lines: string[]): number => findDiffCommentLine(modelOf(...lines), note)
   expect(lineOf('new', 'a', 'b', '  return total')).toBe(4)
   expect(lineOf('  return total', 'a', 'b', '  return total')).toBe(2)
   expect(lineOf('a', 'b', '  return total + tax', 'return total')).toBe(2)
   const range = { ...note, selectedText: '{\n  b', startLine: 1 }
-  expect(findDiffCommentLine(['{', '  a', '{', '  b'], range)).toBe(4)
+  expect(findDiffCommentLine(modelOf('{', '  a', '{', '  b'), range)).toBe(4)
+  const cut = `${'x'.repeat(500)}\u2026`
+  const longLine = { ...note, selectedText: cut }
+  expect(findDiffCommentLine(modelOf('a', `${'x'.repeat(500)}suffix`, cut), longLine)).toBe(2)
 })
