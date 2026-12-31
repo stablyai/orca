@@ -86,7 +86,7 @@ it('brings a half-made answer back on a new page, only to the question it was ma
     return {
       saved: () => card.drafts?.saved,
       step: () => card.drafts?.step,
-      goTo: (step: number) => act(async () => card.drafts?.onStep(step)),
+      goTo: (step: number) => act(async () => card.drafts?.onStep?.(step)),
       answer: () => act(async () => card.drafts?.onChange(answer, '0')),
       accept: () => act(async () => page.dropMobileNativeChatPromptDraft(key)),
       close: async () => {

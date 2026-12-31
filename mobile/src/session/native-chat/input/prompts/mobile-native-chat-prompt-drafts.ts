@@ -236,7 +236,13 @@ export function useMobileStructuredAskDrafts(
   }, [key, prefix])
   const keep = (draftKey: string): void => {
     const { saved = {}, step } = drafts.get(draftKey) ?? {}
-    const begun = step || Object.values(saved).some(({ picks, other }) => picks.length > 0 || other)
+    const begun =
+      step ||
+      Object.entries(saved).some(
+        ([index, { picks, other }]) =>
+          picks.length > 0 ||
+          other !== (questions[Number(index)]?.freeTextInput?.initialValue ?? '')
+      )
     updateDurableDraftField(promptRowOf(draftKey), 'answers', (kept) =>
       begun ? prefix + JSON.stringify({ saved, step }) : kept.startsWith(prefix) ? '' : kept
     )
