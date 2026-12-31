@@ -6,7 +6,7 @@ import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-w
 import { readAgentSessionRecordStore } from '../../runtime/orchestration/addressing/session-lineage/structured-session-lineage'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import type { BotController } from '../core/bot-controller'
-import { botGroupRoomMembers } from '#shared/bots/groups/bot-group'
+import { botGroupRoomMembers, isBotGroupMemberSession } from '#shared/bots/groups/bot-group'
 import { QueuedMessageAdmissionUnavailableError } from '../../native-chat/agent-session-journal/queued-messages/queued-message-consume-error'
 import { retryBotGroupWrite } from '../groups/bot-group-write-retry'
 import { loadedBotGroupMemberBotId, loadedBotGroups } from '../groups/bot-group-runtime-registry'
@@ -54,12 +54,16 @@ export function pausedBotOfChat(
     : null
 }
 
-/** With bots off a home is a plain folder with no Resume, so its chats run; only mail stays held.
+/** With bots off a home is a plain folder with no Resume, so its own chats run. Mail and group seats
+ *  stay held: a room turn can't run then, so a waiting post would fail.
  *  A room store that can't be read now is asked again by the queue, as its own room check is. */
 export function chatPaused(...args: Parameters<typeof pausedBotOfChat>): boolean {
-  const [runtime] = args
+  const [runtime, sessionId] = args
   try {
-    return runtime.parts.bots.records.enabled() && pausedBotOfChat(...args) !== null
+    return (
+      (runtime.parts.bots.records.enabled() || isBotGroupMemberSession(sessionId)) &&
+      pausedBotOfChat(...args) !== null
+    )
   } catch (error) {
     throw new QueuedMessageAdmissionUnavailableError(error)
   }
