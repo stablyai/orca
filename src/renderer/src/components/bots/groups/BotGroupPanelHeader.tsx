@@ -15,6 +15,7 @@ import {
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
+import { botRefKey } from '@/lib/bot-hosts'
 import { useTranslate } from '@/i18n/use-translate'
 import { openBotHomeTab } from '@/lib/bot-catalog'
 import {
@@ -151,7 +152,7 @@ export function BotGroupPanelHeader({
   countedSessions,
   next,
   now,
-  onReturnToGroup,
+  search,
   filter
 }: {
   group: BotGroup
@@ -164,8 +165,7 @@ export function BotGroupPanelHeader({
   /** The members' soonest run, said while nothing waits or works. */
   next: { bot: Bot; at: number } | null
   now: number
-  /** Set while the tab also lists work from outside the group. */
-  onReturnToGroup?: () => void
+  search?: React.ReactNode
   filter: React.ReactNode
 }): React.JSX.Element {
   const t = useTranslate()
@@ -315,6 +315,7 @@ export function BotGroupPanelHeader({
         </BotPanelHostLine>
       </div>
       <div className="flex shrink-0 items-center gap-1">
+        {search}
         {filter}
         <Tooltip>
           <TooltipTrigger asChild>
@@ -356,19 +357,42 @@ export function BotGroupPanelHeader({
           </DropdownMenuContent>
         </DropdownMenu>
       </div>
-      {onReturnToGroup ? (
-        <div className="flex basis-full">
-          <BotItemsFilterChip
-            name={t('bots.groups.items.filterEverywhere', 'Everywhere')}
-            onRemove={onReturnToGroup}
-          />
-        </div>
-      ) : null}
       {managing ? (
         <Suspense fallback={null}>
           <LazyBotGroupMembersDialog group={group} onClose={() => setManaging(false)} />
         </Suspense>
       ) : null}
+    </div>
+  )
+}
+
+/** Keep wrapping chips outside the pinned band so they never cover rows on short panels. */
+export function BotGroupFilterChips({
+  onReturnToGroup,
+  selected
+}: {
+  onReturnToGroup?: () => void
+  selected?: { bots: readonly Bot[]; onRemove: (id: string) => void }
+}): React.JSX.Element | null {
+  const t = useTranslate()
+  if (!onReturnToGroup && !selected?.bots.length) {
+    return null
+  }
+  return (
+    <div className="flex flex-wrap gap-1 px-2">
+      {onReturnToGroup ? (
+        <BotItemsFilterChip
+          name={t('bots.groups.items.filterEverywhere', 'Everywhere')}
+          onRemove={onReturnToGroup}
+        />
+      ) : null}
+      {selected?.bots.map((bot) => (
+        <BotItemsFilterChip
+          key={botRefKey(bot)}
+          name={bot.name}
+          onRemove={() => selected.onRemove(bot.id)}
+        />
+      ))}
     </div>
   )
 }

@@ -1,5 +1,6 @@
 import React, { useEffect, useEffectEvent, useMemo, useState } from 'react'
 import { ListChecks } from 'lucide-react'
+import { Collapse } from '@/components/ui/collapse'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
 import { botRefKey, callBotRpc, isSameBot } from '@/lib/bot-hosts'
@@ -22,7 +23,19 @@ import {
 import type { BotItem } from '../../../../../shared/bots/items/bot-items'
 import { botNeedsYouCount } from '../../../../../shared/bots/needs-you/bot-now'
 import { BotGroupItemsFilteredEmpty } from './BotGroupItemsFilteredEmpty'
-import { BotGroupPanelHeader } from './BotGroupPanelHeader'
+import {
+  BOT_PANEL_STICKY_HEADER_CLEARANCE,
+  BOT_PANEL_STICKY_HEADER_SEARCH_CLEARANCE,
+  BotPanelStickyHeader
+} from '../panel/BotPanelStickyHeader'
+import {
+  BotItemsSearchBar,
+  BotItemsSearchButton,
+  useBotItemsSearch,
+  type BotItemsSearch
+} from '../items/list/BotItemsSearch'
+import { BotItemsSearchEmpty } from '../items/list/BotItemsSection'
+import { BotGroupPanelHeader, BotGroupFilterChips } from './BotGroupPanelHeader'
 import { shareGroupAvatarUploads } from '../avatars/bot-avatar-image'
 import { useBotGroupMemberResolution } from './use-bot-group-members'
 import { BotItemsFilterButton } from '../items/list/BotItemsFilter'
@@ -42,7 +55,7 @@ import { botItemWalkReturnRow } from '../../../../../shared/bots/items/bot-item-
 import { loadedBotItemWalkList, useBotItemWalk } from '../items/use-bot-item-walk'
 import { useGroupOpenItemOwner } from '../items/bot-item-cold-restore'
 import { useBotItemBackFocus } from '../items/use-bot-item-back-focus'
-import { useBotGroupItems } from './use-bot-group-items'
+import { useBotGroupItems, type BotGroupItems } from './use-bot-group-items'
 import { useBotGroupItemsScope } from './use-bot-group-items-scope'
 import type { BotNeedView } from '../needs-you/use-bot-now'
 import { useRightSidebarGutterResize } from '@/components/right-sidebar/layout/right-sidebar-gutter-resize'
@@ -120,8 +133,17 @@ export function BotGroupItemsPanel({ group }: { group: BotGroup }): React.JSX.El
   const facePictures = useMemo(() => shareGroupAvatarUploads(pictures), [pictures])
   useEffect(() => facePictures.retain(members), [facePictures, members])
   const [openOwner, setOpenOwner] = useState<GroupItemOwner | null>(null)
+  const scroll = React.useRef<HTMLDivElement | null>(null)
+  const canSearch = merged.shown.length > 0
+  const search = useBotItemsSearch({
+    groups: merged.list.groups,
+    panelRef: scroll,
+    enabled: canSearch,
+    onOpen: offline ? undefined : (item) => openListed(item)
+  })
+  const groups = (search.result ?? merged.list).groups
   const walk = useBotItemWalk(
-    isHeld ? loadedBotItemWalkList(merged.list.groups) : merged.list,
+    isHeld || search.result ? loadedBotItemWalkList(groups) : merged.list,
     walkKey,
     { skipColdRestore: hasPendingBotItemOpenRequest(group) }
   )
@@ -133,25 +155,20 @@ export function BotGroupItemsPanel({ group }: { group: BotGroup }): React.JSX.El
       ownerBotId && ownerHostId ? botRefKey({ hostId: ownerHostId, id: ownerBotId }) : undefined
     )
   }
+  const openListed = (item: BotItem): void => {
+    const owner = merged.botOf(item)
+    openItem(item.uid, owner.id, owner.hostId)
+  }
   useBotItemOpenRequest(group, (uid, ownerBotId) => openItem(uid, ownerBotId))
   const back = (): void => {
     facePictures.retryFailed()
     setOpenOwner(null)
     const left = walk.close()
-    const listed = BOT_ITEM_GROUP_IDS.flatMap((id) =>
-      merged.list.groups[id].map((item) => item.uid)
-    )
+    const listed = BOT_ITEM_GROUP_IDS.flatMap((id) => groups[id].map((item) => item.uid))
     setReturnTo(left ? botItemWalkReturnRow(left.walk, left.uid, listed) : null)
   }
-  const scroll = React.useRef<HTMLDivElement | null>(null)
   const gutterResize = useRightSidebarGutterResize(scroll)
-  const filteredBots = members.filter((bot) => filter.botIds?.includes(bot.id))
   const shownBots = members.filter((bot) => shownFilter.botIds?.includes(bot.id))
-  const named = [
-    ...(scope === 'all' ? [t('bots.groups.items.filterEverywhere', 'Everywhere')] : []),
-    ...(filteredBots.length > 0 ? [filteredBots.map((bot) => bot.name).join(', ')] : []),
-    ...(filter.needsYou ? [t('bots.items.filter.needsYou', 'Needs you only')] : [])
-  ].join(' · ')
   const { uid: openUid, coldPhase, close, settleColdRestore } = walk
   const rowBot = openUid ? merged.botOfUid(openUid) : null
   const { owner, listed, openBot } = useGroupOpenItemOwner(
@@ -261,6 +278,7 @@ export function BotGroupItemsPanel({ group }: { group: BotGroup }): React.JSX.El
   // Offline says so elsewhere; the line leads the folded sections rather than trailing them.
   const allClear =
     merged.ready &&
+    !search.searching &&
     rows &&
     !shownFilter.botIds &&
     !shownFilter.needsYou &&
@@ -277,6 +295,11 @@ export function BotGroupItemsPanel({ group }: { group: BotGroup }): React.JSX.El
     }
     if (!merged.ready) {
       return rows ? null : <BotItemsLoading />
+    }
+    if (search.result) {
+      return search.result.matches.size === 0 ? (
+        <BotItemsSearchEmpty query={search.query} onClear={() => search.dismiss(true)} />
+      ) : null
     }
     if (rows) {
       return null
@@ -327,9 +350,121 @@ export function BotGroupItemsPanel({ group }: { group: BotGroup }): React.JSX.El
           data-bot-items-scroller=""
           tabIndex={-1}
           // The wider left padding is the sidebar's resize grab area, 4 px clear of every row.
-          className="@container scrollbar-sleek flex min-h-0 flex-1 flex-col gap-3.5 overflow-y-auto pl-3.5 pr-2 py-3 outline-none"
+          className="@container scrollbar-sleek relative flex min-h-0 flex-1 flex-col gap-3.5 overflow-y-auto pl-3.5 pr-2 py-3 outline-none"
+          onKeyDown={search.onPanelKeyDown}
           {...gutterResize}
         >
+          <GroupItemsHeader
+            group={group}
+            members={members}
+            merged={merged}
+            clock={clock}
+            search={canSearch || search.open ? search : null}
+            filter={filter}
+            scope={scope}
+            setFilter={setFilter}
+            setScope={setScope}
+            clearFilters={clearFilters}
+          />
+          <fieldset
+            disabled={offline}
+            className={`contents ${search.open ? BOT_PANEL_STICKY_HEADER_SEARCH_CLEARANCE : BOT_PANEL_STICKY_HEADER_CLEARANCE}`}
+          >
+            {/* A member's kept rows show while its refresh failed: say so above them, with Retry. */}
+            {merged.ready && merged.failedRetry ? (
+              <BotItemsReadFailed stale onRetry={merged.failedRetry} />
+            ) : null}
+            <BotItemsList
+              allClear={
+                allClear
+                  ? renderBotGroupItemsAllClear(
+                      members,
+                      shownScope === 'group' ? group.name : undefined
+                    )
+                  : null
+              }
+              bot={{
+                foldKey: walkKey,
+                botOf: merged.botOf,
+                seenOf: merged.seenOf,
+                needBot: merged.needBot,
+                placeOf,
+                placed
+              }}
+              groups={groups}
+              searchMatches={search.result?.matches ?? null}
+              enterTargetUid={search.firstMatch?.uid ?? null}
+              numberItems={merged.shown}
+              listKey={`${walkKey}:${shownScope}`}
+              seenEventId=""
+              closedTotal={merged.list.closedTotal}
+              onMoreClosed={isHeld ? null : merged.list.loadMoreClosed}
+              staleDays={null}
+              now={clock}
+              focusUid={returnTo}
+              onOpen={openListed}
+              asks={{
+                needs: merged.needs,
+                stoppedForSignIn: merged.stoppedForSignIn,
+                itemOf: merged.itemOf,
+                placeOf: needPlaceOf,
+                stoppedPlace:
+                  shownScope === 'all'
+                    ? t('bots.groups.items.sourceBotSettings', 'Bot settings')
+                    : null
+              }}
+              offline={offline}
+              focusFallback={scroll}
+              scroller={scroll}
+            />
+            {note()}
+          </fieldset>
+        </div>
+      )}
+    </BotGroupFacePicturesContext.Provider>
+  )
+}
+
+function GroupItemsHeader({
+  group,
+  members,
+  merged,
+  clock,
+  search,
+  filter,
+  scope,
+  setFilter,
+  setScope,
+  clearFilters
+}: {
+  group: BotGroup
+  members: readonly Bot[]
+  merged: BotGroupItems
+  clock: number
+  search: BotItemsSearch | null
+  filter: BotItemFilter
+  scope: BotGroupItemsScope
+  setFilter: (filter: BotItemFilter) => void
+  setScope: (scope: BotGroupItemsScope) => void
+  clearFilters: () => void
+}): React.JSX.Element {
+  const t = useTranslate()
+  const filteredBots = members.filter((bot) => filter.botIds?.includes(bot.id))
+
+  const named = [
+    ...(scope === 'all' ? [t('bots.groups.items.filterEverywhere', 'Everywhere')] : []),
+    ...(filteredBots.length > 0 ? [filteredBots.map((bot) => bot.name).join(', ')] : []),
+    ...(filter.needsYou ? [t('bots.items.filter.needsYou', 'Needs you only')] : [])
+  ].join(' · ')
+
+  const removeBot = (id: string): void => {
+    const remaining = filter.botIds?.filter((botId) => botId !== id)
+    setFilter({ ...filter, botIds: remaining?.length ? remaining : null })
+  }
+  return (
+    <>
+      <BotPanelStickyHeader>
+        <div className="flex flex-col">
           <BotGroupPanelHeader
             group={group}
             members={members}
@@ -338,7 +473,7 @@ export function BotGroupItemsPanel({ group }: { group: BotGroup }): React.JSX.El
             countedSessions={merged.countedSessions}
             next={merged.next}
             now={clock}
-            onReturnToGroup={scope === 'all' ? () => setScope('group') : undefined}
+            search={search ? <BotItemsSearchButton search={search} /> : null}
             filter={
               members.length > 0 ? (
                 <BotItemsFilterButton
@@ -362,58 +497,20 @@ export function BotGroupItemsPanel({ group }: { group: BotGroup }): React.JSX.El
               ) : null
             }
           />
-          <fieldset disabled={offline} className="contents">
-            {/* A member's kept rows show while its refresh failed: say so above them, with Retry. */}
-            {merged.ready && merged.failedRetry ? (
-              <BotItemsReadFailed stale onRetry={merged.failedRetry} />
-            ) : null}
-            <BotItemsList
-              allClear={
-                allClear
-                  ? renderBotGroupItemsAllClear(
-                      members,
-                      shownScope === 'group' ? group.name : undefined
-                    )
-                  : null
-              }
-              bot={{
-                foldKey: walkKey,
-                botOf: merged.botOf,
-                seenOf: merged.seenOf,
-                needBot: merged.needBot,
-                placeOf,
-                placed
-              }}
-              groups={merged.list.groups}
-              listKey={`${walkKey}:${shownScope}`}
-              seenEventId=""
-              closedTotal={merged.list.closedTotal}
-              onMoreClosed={isHeld ? null : merged.list.loadMoreClosed}
-              staleDays={null}
-              now={clock}
-              focusUid={returnTo}
-              onOpen={(item) => {
-                const owner = merged.botOf(item)
-                openItem(item.uid, owner.id, owner.hostId)
-              }}
-              asks={{
-                needs: merged.needs,
-                stoppedForSignIn: merged.stoppedForSignIn,
-                itemOf: merged.itemOf,
-                placeOf: needPlaceOf,
-                stoppedPlace:
-                  shownScope === 'all'
-                    ? t('bots.groups.items.sourceBotSettings', 'Bot settings')
-                    : null
-              }}
-              offline={offline}
-              focusFallback={scroll}
-              scroller={scroll}
-            />
-            {note()}
-          </fieldset>
+
+          {search ? (
+            <Collapse open={search.open}>
+              <div className="pt-3.5">
+                <BotItemsSearchBar search={search} />
+              </div>
+            </Collapse>
+          ) : null}
         </div>
-      )}
-    </BotGroupFacePicturesContext.Provider>
+      </BotPanelStickyHeader>
+      <BotGroupFilterChips
+        onReturnToGroup={scope === 'all' ? () => setScope('group') : undefined}
+        selected={{ bots: filteredBots, onRemove: removeBot }}
+      />
+    </>
   )
 }

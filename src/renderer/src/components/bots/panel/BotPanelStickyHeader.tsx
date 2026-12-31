@@ -15,7 +15,7 @@ export const BOT_PANEL_STICKY_HEADER_SEARCH_CLEARANCE = '[&_*]:scroll-mt-[116px]
 
 export function revealFocusBelowBotPanelHeader(control: HTMLElement, row = control): void {
   const header = row
-    .closest('[data-bot-home-panel]')
+    .closest('[data-bot-items-scroller]')
     ?.querySelector(':scope > [data-bot-panel-sticky-header]')
   if (header && row.getBoundingClientRect().top < header.getBoundingClientRect().bottom) {
     control.scrollIntoView({ block: 'nearest', inline: 'nearest' })
