@@ -356,14 +356,14 @@ const stylesSheet = themedStyleSheet((colors) => ({
     justifyContent: 'center',
     paddingHorizontal: spacing.md,
     paddingVertical: spacing.xsm,
-    borderRadius: radii.control,
+    borderRadius: radii.button,
     backgroundColor: colors.translucentFill
   },
   // Equal halves: a long label wraps inside its own button.
   pairedButton: { flexGrow: 1, flexBasis: 112 },
-  primary: { backgroundColor: colors.surfaceBright },
+  primary: { backgroundColor: colors.accentBlue },
   buttonText: { ...type.buttonCompact, textAlign: 'center', color: colors.textPrimary },
-  primaryText: { color: colors.bgBase },
+  primaryText: { color: colors.onAccent },
   more: {
     width: 44,
     height: BUTTON_HEIGHT,
