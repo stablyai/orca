@@ -174,7 +174,7 @@ async function hasIdentExpansion(
   }
 }
 
-function blobHash({ oid, size }: HiddenFile) {
+export function blobHash({ oid, size }: Pick<HiddenFile, 'oid' | 'size'>) {
   return createHash(oid.length === 64 ? 'sha256' : 'sha1').update(`blob ${size}\0`)
 }
 

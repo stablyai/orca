@@ -6261,7 +6261,7 @@
         "pr": {
           "merge": {
             "state": {
-              "a80132573b": "GitHub calcule encore le statut de merge de cette pull request",
+              "a80132573b": "GitHub vérifie si cette pull request peut être fusionnée. Actualisez pour vérifier à nouveau.",
               "f958920f3a": "Vérification",
               "9bd983ce8f": "GitHub indique que cette PR peut merger, mais des vérifications sont encore en cours",
               "4e2507176b": "Vérifications en attente",
@@ -24424,6 +24424,8 @@
         "percentLabel": "Contexte utilisé à {{percent}} %",
         "title": "Contexte",
         "estimated": "Estimation basée sur la dernière réponse.",
+        "reportedFor": "Dernières données d’utilisation signalées pour {{model}}",
+        "unknownModel": "Dernières données d’utilisation signalées (modèle inconnu)",
         "onDemand": "À la demande, non comptés",
         "categories": {
           "systemPrompt": "Prompt système",
