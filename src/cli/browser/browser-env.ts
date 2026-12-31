@@ -40,6 +40,15 @@ export const BROWSER_ENV_HANDLERS: Record<string, CommandHandler> = {
     }
     const width = getRequiredPositiveNumber(flags, 'width')
     const height = getRequiredPositiveNumber(flags, 'height')
+    // Chromium requires integer pixel dimensions, but accepts fractional scale.
+    for (const [name, size] of [
+      ['width', width],
+      ['height', height]
+    ] as const) {
+      if (!Number.isSafeInteger(size)) {
+        throw new RuntimeClientError('invalid_argument', `--${name} must be a positive integer`)
+      }
+    }
     // The host checks the size and scale ranges, so older CLIs get the same errors.
     const params: Record<string, unknown> = { width, height, hold: true }
     const scale = getOptionalStringFlag(flags, 'scale')
