@@ -377,7 +377,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
     overflow: 'hidden',
     opacity: 0
   },
-  rulerSide: { flexShrink: 0, minWidth: SIDE_WIDTH, paddingHorizontal: spacing.xs },
+  rulerSide: { flexShrink: 0, minWidth: SIDE_WIDTH, paddingHorizontal: spacing.md },
   rulerTitle: { flexShrink: 0 },
   side: {
     width: SIDE_WIDTH,
