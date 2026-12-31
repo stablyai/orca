@@ -1,18 +1,26 @@
 // Pure setup state machine and display helpers for the Feishu/Lark connector dialog.
 import {
+  LARK_CONNECT_ERRORS,
+  LARK_FIND_COLLEAGUES_SCOPES,
   LARK_SETUP_TENANT_SCOPES,
   larkEndpoints,
   type ConnectorLarkAppStatus,
   type ConnectorLarkQrStartResult,
   type LarkRegion
-} from '../../../../../shared/connector-bot-lark-contract'
+} from '#shared/connector-bot-lark-contract'
 
 export type LarkAppAlreadyLinkedError = {
   code: typeof LARK_SETUP_ERR.appAlreadyLinked
   where: 'local' | 'unknown' | { host: string }
 }
 
-export type LarkSetupError = string | LarkAppAlreadyLinkedError
+/** Errors whose copy quotes the reason the host gave. */
+type LarkDetailedSetupError = {
+  code: typeof LARK_SETUP_ERR.apiRefused | typeof LARK_SETUP_ERR.invalidEndpointSetting
+  detail: string
+}
+
+export type LarkSetupError = string | LarkAppAlreadyLinkedError | LarkDetailedSetupError
 
 export type LarkSetupStep =
   | { kind: 'region'; region: LarkRegion; error: LarkSetupError | null }
@@ -57,7 +65,7 @@ export type LarkSetupEvent =
   | { type: 'qr_started'; session: ConnectorLarkQrStartResult }
   | { type: 'qr_domain_switched'; region: LarkRegion }
   | { type: 'qr_expired' }
-  | { type: 'qr_failed'; error: string }
+  | { type: 'qr_failed'; error: LarkSetupError }
   | { type: 'connected'; app: ConnectorLarkAppStatus }
   | { type: 'pending_admin'; app: ConnectorLarkAppStatus }
   | { type: 'pending_enable'; app: ConnectorLarkAppStatus }
@@ -79,8 +87,22 @@ export const LARK_SETUP_ERR = {
   invalidCredentials: 'invalid_credentials',
   denied: 'denied',
   appAlreadyLinked: 'app_already_linked',
+  ...LARK_CONNECT_ERRORS,
   generic: 'generic'
 } as const
+
+export function larkHostSetupError(res: { error: string; detail?: string }): LarkSetupError {
+  return res.detail &&
+    (res.error === LARK_SETUP_ERR.apiRefused || res.error === LARK_SETUP_ERR.invalidEndpointSetting)
+    ? { code: res.error, detail: res.detail }
+    : res.error
+}
+
+/** The reason a malformed endpoint setting on the host blocks setup, else null. */
+export const larkEndpointSettingReason = (error: LarkSetupError | null): string | null =>
+  typeof error === 'object' && error?.code === LARK_SETUP_ERR.invalidEndpointSetting
+    ? error.detail
+    : null
 
 export function isLarkAppAlreadyLinkedError(error: LarkSetupError | null): boolean {
   return (
@@ -89,11 +111,9 @@ export function isLarkAppAlreadyLinkedError(error: LarkSetupError | null): boole
   )
 }
 
-// Lark international one-click creation is broken upstream (larksuite/cli#2873, #2949).
-export const LARK_INTERNATIONAL_QR_ENABLED = false
-
-export const larkRegionSupportsQr = (region: LarkRegion): boolean =>
-  region === 'feishu' || LARK_INTERNATIONAL_QR_ENABLED
+/** An older host makes a code for Lark that Lark's page calls expired. */
+export const larkRegionSupportsQr = (region: LarkRegion, hostScansLark: boolean): boolean =>
+  region === 'feishu' || hostScansLark
 
 export const INITIAL_LARK_SETUP_STEP: LarkSetupStep = {
   kind: 'region',
@@ -122,7 +142,8 @@ export function reduceLarkSetupStep(state: LarkSetupStep, event: LarkSetupEvent)
     case 'qr_expired':
       return state.kind === 'qr' ? { ...state, expired: true, error: null } : state
     case 'qr_failed':
-      return state.kind === 'qr'
+      // No code was made and a new one can't help, so there is nothing for the QR step to show.
+      return state.kind === 'qr' && larkEndpointSettingReason(event.error) === null
         ? { ...state, error: event.error }
         : { kind: 'region', region: state.region, error: event.error }
     case 'connected':
@@ -169,6 +190,10 @@ export const larkAppSettingsUrl = (region: LarkRegion, appId: string): string =>
 
 export const larkAppPermissionsUrl = (region: LarkRegion, appId: string): string =>
   `${larkEndpoints(region).openApiBaseUrl}/app/${encodeURIComponent(appId)}/auth`
+
+/** The same page with what searching for colleagues needs already filled in. */
+export const larkFindColleaguesUrl = (region: LarkRegion, appId: string): string =>
+  `${larkAppPermissionsUrl(region, appId)}?q=${LARK_FIND_COLLEAGUES_SCOPES.join(',')}&op_from=openapi&token_type=tenant`
 
 export const larkAdminApprovalUrl = (region: LarkRegion, appId: string): string =>
   `${region === 'feishu' ? 'https://feishu.cn' : 'https://www.larksuite.com'}/admin/app/${encodeURIComponent(appId)}`

@@ -1,23 +1,24 @@
 // Reload only the workspaces a write reported, plus every workspace sharing a Loader ref with them; null whenever the partial result could differ from a whole load.
 // Clean sliced commits project directly from the records just written, and merging large partition maps is deferred until `loaded` is read.
 
-import type { WorkspaceSessionPartitionId } from '../../../../shared/workspace-session/teammate-homes-session-partition'
-import { ReverseIndexedMap } from '../../../../shared/collections/reverse-indexed-map'
-import { isTransientEditorContentType } from '../../../../shared/workspace-layout/editor-tabs/saved-editor-tab-restore'
+import type { WorkspaceSessionPartitionId } from '#shared/workspace-session/teammate-homes-session-partition'
+import { ReverseIndexedMap } from '#shared/collections/reverse-indexed-map'
+import { isTransientEditorContentType } from '#shared/workspace-layout/editor-tabs/saved-editor-tab-restore'
 import {
   loadWorkspaceLayoutParts,
   workspaceKeys
-} from '../../../../shared/workspace-layout/persistence/workspace-layout-load'
+} from '#shared/workspace-layout/persistence/workspace-layout-load'
 import {
+  addLoadedShareRefs,
   legacyStoredShareRefs,
-  loadedShareRefs,
   sliceWorkspaceSession,
   storedShareRefs,
+  type StoredShareRefs,
   workspaceMembership
-} from '../../../../shared/workspace-layout/persistence/workspace-layout-load-slice'
-import type { WorkspaceLayoutLoadContext } from '../../../../shared/workspace-layout/persistence/workspace-layout-load-types'
-import type { WorkspaceLayout } from '../../../../shared/workspace-layout/workspace-layout-model'
-import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
+} from '#shared/workspace-layout/persistence/workspace-layout-load-slice'
+import type { WorkspaceLayoutLoadContext } from '#shared/workspace-layout/persistence/workspace-layout-load-types'
+import type { WorkspaceLayout } from '#shared/workspace-layout/workspace-layout-model'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
 import { projectCommittedSliceRecords } from './committed-slice-partition-projection'
 import {
   buildPendingMerge,
@@ -66,7 +67,7 @@ export function loadWholePartition(
   context: WorkspaceLayoutLoadContext
 ): PartitionLoad {
   const { loaded, subsumedByKey } = loadWorkspaceLayoutParts(hostId, session, context)
-  // Window-owned builds and legacy surface tombstones keep whole loads.
+  // Legacy surface tombstones keep whole loads.
   if (hasEntries(session.terminalSurfaceTombstonesByPaneKey)) {
     return { loaded }
   }
@@ -85,7 +86,7 @@ export function loadWholePartition(
       return { loaded }
     }
     const stored = storedShareRefs(session, key) ?? legacyStoredShareRefs(session, key)
-    refs.byKey.set(key, new Set([...stored.refs, ...loadedShareRefs(workspace)]))
+    refs.byKey.set(key, addLoadedShareRefs(workspace, stored.refs))
     refs.membership.set(key, workspaceMembership(session, key))
     if (hasTransientContentTab(workspace)) {
       refs.transientTabKeys.add(key)
@@ -233,7 +234,7 @@ export function reloadWorkspaces(
       if (!workspace) {
         return null
       }
-      const all = new Set([...tied.get(key)!.refs, ...loadedShareRefs(workspace)])
+      const all = addLoadedShareRefs(workspace, tied.get(key)!.refs)
       // A minted pane id or a newly resolved worktree id can tie a workspace the slice left out.
       for (const ref of all) {
         for (const sharer of refs.byKey.keysFor(ref)) {
@@ -288,8 +289,8 @@ function tiedWorkspaces(
   refs: PartitionRefs,
   session: WorkspaceSessionState,
   written: ReadonlySet<string>
-): Map<string, { refs: ReadonlySet<string>; worktreeId: string }> | null {
-  const tied = new Map<string, { refs: ReadonlySet<string>; worktreeId: string }>()
+): Map<string, StoredShareRefs> | null {
+  const tied = new Map<string, StoredShareRefs>()
   // Only surviving/added workspaces reload through loadWorkspaceLayoutParts; pure deletions are O(1) map drops.
   const isAbsent = (key: string): boolean => workspaceMembership(session, key) === 0
   let presentCount = 0

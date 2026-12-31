@@ -4,12 +4,9 @@ import {
   KEYBINDING_REASON_COPY as REASON_EN,
   type KeybindingDiagnosticCode,
   type KeybindingReasonCode
-} from '../../../../../shared/keybindings/keybinding-diagnostic-copy'
-import type { KeybindingFileDiagnostic } from '../../../../../shared/keybindings/types'
-import {
-  getKeybindingDefinition,
-  isKeybindingActionId
-} from '../../../../../shared/keybindings/definitions'
+} from '#shared/keybindings/keybinding-diagnostic-copy'
+import type { KeybindingFileDiagnostic } from '#shared/keybindings/types'
+import { getKeybindingDefinition, isKeybindingActionId } from '#shared/keybindings/definitions'
 import { localizedKeybindingTitle } from './keybinding-title-copy'
 
 const REASON_COPY: Record<KeybindingReasonCode, () => string> = {
@@ -23,11 +20,6 @@ const REASON_COPY: Record<KeybindingReasonCode, () => string> = {
     translate('settings.shortcuts.validation.digitKeyRequired', REASON_EN.digitKeyRequired),
   modifierOnly: () =>
     translate('settings.shortcuts.validation.modifierOnly', REASON_EN.modifierOnly),
-  keyboardLayoutUnavailable: () =>
-    translate(
-      'settings.shortcuts.validation.keyboardLayoutUnavailable',
-      REASON_EN.keyboardLayoutUnavailable
-    ),
   invalidBindingValue: () =>
     translate('settings.shortcuts.validation.invalidBindingValue', REASON_EN.invalidBindingValue),
   stringArrayRequired: () =>

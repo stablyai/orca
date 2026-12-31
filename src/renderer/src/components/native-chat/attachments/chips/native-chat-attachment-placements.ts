@@ -2,13 +2,25 @@ import {
   settlePendingImageReferences,
   takePendingImageWithReferences
 } from '../../composer/editor/native-chat-composer-image-references'
-import { settleNativeChatPendingAttachmentReferences } from './native-chat-pending-attachment-cache'
+import { settleNativeChatPendingAttachmentReferences } from '@/store/native-chat/attachments/native-chat-pending-attachment-cache'
 import type { NativeChatPendingAttachmentOptions } from '../intake/native-chat-session-attachment-drop'
 import type { NativeChatResolvedPathSink } from '../intake/use-native-chat-workspace-file-drop'
 import type {
   NativeChatComposerInput,
   AttachmentInsertion
 } from '../../composer/editor/native-chat-composer-input'
+
+type PendingAttachmentPlacement = {
+  scope: string
+  attachmentScopeKey: string
+  references: { id: string; path: string }[]
+  options: NativeChatPendingAttachmentOptions | undefined
+  serverOwned: boolean
+  mounted: boolean
+  input: () => NativeChatComposerInput | null
+  attachResolvedPaths: NativeChatResolvedPathSink
+}
+
 export function createAttachmentPlacements() {
   const entries = new Map<string, AttachmentInsertion>()
   const ownedIds = new Set<string>()
@@ -38,16 +50,16 @@ export function createAttachmentPlacements() {
       }
       return entry
     },
-    attach(
-      scope: string,
-      attachmentScopeKey: string,
-      references: { id: string; path: string }[],
-      options: NativeChatPendingAttachmentOptions | undefined,
-      serverOwned: boolean,
-      mounted: boolean,
-      input: () => NativeChatComposerInput | null,
-      attachResolvedPaths: NativeChatResolvedPathSink
-    ) {
+    attach({
+      scope,
+      attachmentScopeKey,
+      references,
+      options,
+      serverOwned,
+      mounted,
+      input,
+      attachResolvedPaths
+    }: PendingAttachmentPlacement) {
       const owned = references.reduce((any, { id }) => ownedIds.delete(id) || any, serverOwned)
       const apply = (insert: NativeChatPendingAttachmentOptions['insertReferences']) => {
         const result = settlePendingImageReferences(scope, input(), () =>
@@ -66,12 +78,14 @@ export function createAttachmentPlacements() {
                   }
                   insert(
                     kept.map(({ path }) => path),
-                    points
+                    points,
+                    options?.staged
                   )
                   kept.forEach(({ id }) => entries.delete(id))
                   return true
                 }
-              : undefined
+              : undefined,
+            options?.staged
           )
         )
         references.forEach(({ id }) => release(id))

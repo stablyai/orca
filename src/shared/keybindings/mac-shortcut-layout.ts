@@ -1,8 +1,8 @@
 import type { KeyboardLayoutSnapshot } from './keyboard-layout-snapshot'
 
-export type MacShortcutLayout = KeyboardLayoutSnapshot['keyCharacters'] | null | undefined
+export type MacShortcutLayout = KeyboardLayoutSnapshot['keyCharacters'] | undefined
 
-// Undefined skips strict recording rejection (web or no native layout data); null marks a transient desktop gap.
+// Undefined while the layout is unknown (web, no helper, mid-switch); Option chords then match by physical key.
 let currentLayout: MacShortcutLayout
 
 export function getMacShortcutLayout(): MacShortcutLayout {

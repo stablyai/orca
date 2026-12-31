@@ -1,17 +1,23 @@
 import { createHash } from 'node:crypto'
 import { readFile, stat } from 'node:fs/promises'
 import { homedir } from 'node:os'
-import { join, resolve } from 'node:path'
+import { dirname, join, resolve } from 'node:path'
 import { runProcess } from '@orca/process-host'
 import {
   peekProfileStateAccessMachineIdentity,
   seedProfileStateAccessMachineIdentity
 } from '../../../persistence/profile-state/access/profile-state-access-identity'
 import { gitExecFileAsync } from '../../command-runner/git-exec-file'
-import { gitExecOptions, type GitWorktreeExecOptions } from '../worktree-operation-options'
+import { resolveGitCommonDir } from '../sparse-checkout/worktree-sparse-state'
+import {
+  getErrorCode,
+  gitExecOptions,
+  type GitWorktreeExecOptions
+} from '../worktree-operation-options'
 
+// Git keeps the format of a copied index even when a fresh checkout would use a different one.
 const CHECKOUT_CONFIG_REGEXP =
-  '^(core\\.(autocrlf|eol|safecrlf|filemode|symlinks|sparsecheckout|sparsecheckoutcone|splitindex|longpaths|precomposeunicode|ignorecase|protecthfs|protectntfs|attributesfile)|extensions\\.worktreeconfig|filter\\..+\\.(smudge|clean|process|required))$'
+  '^(core\\.(autocrlf|eol|safecrlf|filemode|symlinks|sparsecheckout|sparsecheckoutcone|splitindex|longpaths|precomposeunicode|ignorecase|protecthfs|protectntfs|attributesfile)|index\\.(version|skiphash)|feature\\.manyfiles|extensions\\.worktreeconfig|filter\\..+\\.(smudge|clean|process|required))$'
 const CONFIG_FINGERPRINT_TIMEOUT_MS = 5_000
 
 let machineIdentityInFlight: Promise<string | null> | null = null
@@ -112,16 +118,44 @@ function extractLastConfigValue(nulOutput: string, targetKey: string): string | 
   return value
 }
 
-/** Fingerprint effective checkout/filter config across local, global, system, includes, and external attributes. */
+/** A detached checkout cannot stand in for a branch that may load different Git config. */
+export async function hasBranchConditionalConfigInclude(
+  worktreePath: string,
+  options: GitWorktreeExecOptions
+): Promise<boolean> {
+  try {
+    await gitExecFileAsync(
+      ['config', '--includes', '--name-only', '--get-regexp', '^includeif\\.onbranch:.*\\.path$'],
+      {
+        ...gitExecOptions(worktreePath, options),
+        timeout: CONFIG_FINGERPRINT_TIMEOUT_MS
+      }
+    )
+    return true
+  } catch (error) {
+    options.signal?.throwIfAborted()
+    // Git exits 1 when no key matches; other failures are not evidence either way.
+    if (getErrorCode(error) !== '1') {
+      throw error
+    }
+    return false
+  }
+}
+
+/**
+ * Fingerprint effective checkout/filter config across local, global, system, includes, and external attributes.
+ * Reads through `gitDir` so `includeIf.onbranch` and worktree config resolve for that worktree's HEAD.
+ */
 export async function readEffectiveCheckoutConfigFingerprint(
   repoPath: string,
   commonDir: string,
+  gitDir: string,
   options: GitWorktreeExecOptions = {}
 ): Promise<string | null> {
   let configText = ''
   try {
     const result = await gitExecFileAsync(
-      ['config', '--get-regexp', '--null', CHECKOUT_CONFIG_REGEXP],
+      ['--git-dir', gitDir, 'config', '--get-regexp', '--null', CHECKOUT_CONFIG_REGEXP],
       {
         ...gitExecOptions(repoPath, options),
         timeout: CONFIG_FINGERPRINT_TIMEOUT_MS
@@ -133,7 +167,7 @@ export async function readEffectiveCheckoutConfigFingerprint(
       throw error
     }
     // Exit 1 means no matching keys; any other failure fails closed so stale templates are not trusted.
-    if ((error as { code?: unknown }).code !== 1) {
+    if (getErrorCode(error) !== '1') {
       return null
     }
   }
@@ -149,4 +183,19 @@ export async function readEffectiveCheckoutConfigFingerprint(
     globalAttributesPath ? statToken(globalAttributesPath) : Promise.resolve('disabled')
   ])
   return `${configText}\0repo-info-attr=${repoInfoAttrToken}\0global-attr=${globalAttrToken}`
+}
+
+/** The same settings as seen from a prepared checkout, to compare when it becomes a workspace. */
+export async function readPreparedCheckoutConfig(
+  preparedPath: string,
+  lockPath: string,
+  options: GitWorktreeExecOptions
+): Promise<string | null> {
+  const gitDir = dirname(lockPath)
+  return readEffectiveCheckoutConfigFingerprint(
+    preparedPath,
+    await resolveGitCommonDir(gitDir),
+    gitDir,
+    options
+  )
 }

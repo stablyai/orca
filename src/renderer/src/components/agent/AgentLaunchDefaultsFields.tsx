@@ -4,26 +4,26 @@ import { AgentDefaultArgsInput } from './launch-settings/AgentLaunchDefaultsEdit
 import { AgentPermissionMenu } from './launch-settings/AgentPermissionMenu'
 import { agentModelChoiceChips } from './launch-settings/agent-model-choice-chips'
 import { agentLaunchSetupState } from './agent-launch-setup-state'
-import { getAgentSessionOptionLaunchCatalog } from '../../../../shared/agent-session/options/agent-session-option-catalog'
-import { agentPickerPanelArguments } from '../../../../shared/agent-launch/picker/agent-launch-picker-arguments'
+import { getAgentSessionOptionLaunchCatalog } from '#shared/agent-session/options/agent-session-option-catalog'
+import { agentPickerPanelArguments } from '#shared/agent-launch/picker/agent-launch-picker-arguments'
 import {
   agentPickerArgumentsKnown,
   currentAgentPickerDraft
-} from '../../../../shared/agent-launch/picker/agent-launch-picker-authority'
+} from '#shared/agent-launch/picker/agent-launch-picker-authority'
 import {
   agentPickerEntryOptions,
   agentPickerPermissions
-} from '../../../../shared/agent-launch/picker/agent-launch-picker-catalog'
+} from '#shared/agent-launch/picker/agent-launch-picker-catalog'
 import {
   acceptAgentPickerArguments,
   applyAgentPickerEdit,
   type AgentPickerEdit
-} from '../../../../shared/agent-launch/picker/agent-launch-picker-edits'
+} from '#shared/agent-launch/picker/agent-launch-picker-edits'
 import type {
   AgentPickerDraft,
   AgentPickerEntry,
   AgentPickerSurface
-} from '../../../../shared/agent-launch/picker/agent-launch-picker'
+} from '#shared/agent-launch/picker/agent-launch-picker'
 
 function agentLaunchArgumentsNote(
   label: string,
@@ -105,11 +105,12 @@ export function AgentLaunchDefaultsFields({
     argumentsView.context
   )
   return (
-    <div className="grid min-w-0 gap-2">
+    <div className="grid min-w-0 grid-cols-1 gap-2">
       <AgentPermissionMenu
         agentId={entry.agent}
         label={entry.label}
         layout="row"
+        wrap
         showInherited={false}
         rawValue={argumentsView.selectedPermission ? undefined : argumentsView.permission}
         disabled={
@@ -133,10 +134,10 @@ export function AgentLaunchDefaultsFields({
         }}
       />
       {entry.surfaces.includes('terminal') ? (
-        <div className="grid gap-1">
-          <div className="flex min-h-7 items-center gap-1.5 text-xs">
+        <div className="grid min-w-0 grid-cols-1 gap-1">
+          <div className="flex min-h-7 flex-wrap items-center justify-between gap-x-1.5 gap-y-0.5 text-xs wrap-anywhere">
             <span className="text-muted-foreground">{t('agentPicker.arguments', 'Arguments')}</span>
-            <span className="ml-auto truncate text-muted-foreground/70">
+            <span className="text-muted-foreground/70">
               {t('agentPicker.argumentsTerminalHint', 'Only applies to terminal (CLI) launches')}
             </span>
           </div>

@@ -1,6 +1,6 @@
-import { yieldToEventLoop } from '../../../shared/concurrency/event-loop-yield'
-import { isOrcaJournalSessionPath } from '../../../shared/ai-vault/session-display/orca-journal-session-path'
-import type { createAiVaultScopeCwdMatcher } from '../../../shared/ai-vault/scanning/ai-vault-scope-cwd-match'
+import { yieldToEventLoop } from '#shared/concurrency/event-loop-yield'
+import { isOrcaJournalSessionPath } from '#shared/ai-vault/session-display/orca-journal-session-path'
+import type { createAiVaultScopeCwdMatcher } from '#shared/ai-vault/scanning/ai-vault-scope-cwd-match'
 import {
   lookupSessionScopeCwds,
   resolveSessionScopeCwd,
@@ -14,7 +14,7 @@ import {
   type FileWithMtime,
   type SessionFileCandidate
 } from '../session-scanner-types'
-import { AI_VAULT_SCOPE_CWD_SOURCES, matchesScopeCwd } from './session-scope-cwd'
+import { matchesScopeCwd, scopeCwdSource } from './session-scope-cwd'
 
 // Yield between database lookup batches to keep scanner requests responsive.
 export const SCOPE_LOOKUP_BATCH = 500
@@ -48,8 +48,8 @@ export async function mayBeInScope(
   const resolve = () =>
     resolveSessionScopeCwd(file.path, (stamp) => stampMatchesFile(stamp, file, platform))
   let known = resolve()
-  const source = AI_VAULT_SCOPE_CWD_SOURCES[candidate.agent]
-  if (known === 'read' && source.kind === 'read' && !isOrcaJournalSessionPath(file.path)) {
+  const source = known === 'read' ? scopeCwdSource(candidate.agent) : undefined
+  if (source?.kind === 'read' && !isOrcaJournalSessionPath(file.path)) {
     const read = await source.readCwd(candidate, signal)
     throwIfAiVaultScanCancelled(signal)
     if (read !== null) {

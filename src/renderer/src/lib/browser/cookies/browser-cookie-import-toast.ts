@@ -34,7 +34,12 @@ function formatCookieImportWarning(warning: CookieImportWarning): string {
         return translate(
           'auto.lib.browser.cookie.import.toast.undecryptableUnrecognizedReason',
           '{{value0}} cookies could not be decrypted and were skipped for a reason this version of Orca does not recognize. Update Orca to see the details, then try the import again.',
-          { value0: warning.failedCookies }
+          {
+            value0: warning.failedCookies,
+            count: warning.failedCookies,
+            defaultValue_one:
+              '{{value0}} cookie could not be decrypted and was skipped for a reason this version of Orca does not recognize. Update Orca to see the details, then try the import again.'
+          }
         )
       }
       switch (warning.reason) {
@@ -42,12 +47,12 @@ function formatCookieImportWarning(warning: CookieImportWarning): string {
           return warning.otherFailedCookies
             ? translate(
                 'auto.lib.browser.cookie.import.toast.undecryptableAppBoundMixed',
-                "Orca cannot decrypt {{value0}} of this browser's cookies because they use app-bound encryption; {{value1}} more could not be decrypted for another reason. You can import cookies from a file using “From File…”.",
+                "Orca cannot decrypt {{value0}} of this browser's cookies because they use app-bound encryption; {{value1}} more could not be decrypted for another reason. You can import cookies from a file using “Exported file”.",
                 { value0: warning.failedCookies, value1: warning.otherFailedCookies }
               )
             : translate(
                 'auto.lib.browser.cookie.import.toast.undecryptableAppBound',
-                "Orca cannot decrypt {{value0}} of this browser's cookies because they use app-bound encryption. You can import cookies from a file using “From File…”.",
+                "Orca cannot decrypt {{value0}} of this browser's cookies because they use app-bound encryption. You can import cookies from a file using “Exported file”.",
                 { value0: warning.failedCookies }
               )
         case 'linux-keyring-unavailable':
@@ -75,7 +80,7 @@ function formatCookieImportWarning(warning: CookieImportWarning): string {
               case 'key-unavailable':
                 message = translate(
                   'auto.lib.browser.cookie.import.toast.cookieKeyUnavailable',
-                  "Orca couldn't read {{count}} of {{browser}}'s encrypted cookies because the cookie encryption key couldn't be read. Try importing again, import cookies using “From File…”, or sign in directly in Orca.",
+                  "Orca couldn't read {{count}} of {{browser}}'s encrypted cookies because the cookie encryption key couldn't be read. Try importing again, import cookies using “Exported file”, or sign in directly in Orca.",
                   values
                 )
                 break
@@ -85,7 +90,11 @@ function formatCookieImportWarning(warning: CookieImportWarning): string {
                 ? `${message} ${translate(
                     'auto.lib.browser.cookie.import.toast.otherUndecryptableCookies',
                     '{{count}} more cookies could not be decrypted for another reason.',
-                    { count: warning.otherFailedCookies }
+                    {
+                      count: warning.otherFailedCookies,
+                      defaultValue_one:
+                        '{{count}} more cookie could not be decrypted for another reason.'
+                    }
                   )}`
                 : message
             }
@@ -94,18 +103,34 @@ function formatCookieImportWarning(warning: CookieImportWarning): string {
             ? translate(
                 'auto.lib.browser.cookie.import.toast.undecryptableKeyringMixed',
                 '{{value0}} cookies could not be decrypted because the system keyring was unavailable; {{value1}} more could not be decrypted for another reason. Unlock your login keyring (or install a Secret Service provider such as gnome-keyring) and import again.',
-                { value0: warning.failedCookies, value1: warning.otherFailedCookies }
+                {
+                  value0: warning.failedCookies,
+                  value1: warning.otherFailedCookies,
+                  count: warning.failedCookies,
+                  defaultValue_one:
+                    '{{value0}} cookie could not be decrypted because the system keyring was unavailable; {{value1}} more could not be decrypted for another reason. Unlock your login keyring (or install a Secret Service provider such as gnome-keyring) and import again.'
+                }
               )
             : translate(
                 'auto.lib.browser.cookie.import.toast.undecryptableKeyring',
                 '{{value0}} cookies could not be decrypted because the system keyring was unavailable. Unlock your login keyring (or install a Secret Service provider such as gnome-keyring) and import again.',
-                { value0: warning.failedCookies }
+                {
+                  value0: warning.failedCookies,
+                  count: warning.failedCookies,
+                  defaultValue_one:
+                    '{{value0}} cookie could not be decrypted because the system keyring was unavailable. Unlock your login keyring (or install a Secret Service provider such as gnome-keyring) and import again.'
+                }
               )
         case 'unknown':
           return translate(
             'auto.lib.browser.cookie.import.toast.undecryptableUnknown',
             '{{value0}} cookies could not be decrypted and were skipped. Close the source browser completely and try the import again.',
-            { value0: warning.failedCookies }
+            {
+              value0: warning.failedCookies,
+              count: warning.failedCookies,
+              defaultValue_one:
+                '{{value0}} cookie could not be decrypted and was skipped. Close the source browser completely and try the import again.'
+            }
           )
       }
     }
@@ -113,7 +138,7 @@ function formatCookieImportWarning(warning: CookieImportWarning): string {
 }
 
 // Match store execution results directly; client means this desktop, remote means the paired runtime.
-export type BrowserCookieImportExecution = {
+type BrowserCookieImportExecution = {
   executionHostId: string
   executionHostLabel: string
   executionMachine: 'client' | 'remote'
@@ -203,7 +228,12 @@ function partitionSkippedImportMessage(summary: BrowserCookieImportSummary): str
   return translate(
     'auto.lib.browser.cookie.import.toast.partitionSkipped',
     '{{value0}} cookies were not imported because their site-partition could not be read. Sign in to those sites again in Orca.',
-    { value0: summary.partitionSkippedCookies }
+    {
+      value0: summary.partitionSkippedCookies,
+      count: summary.partitionSkippedCookies,
+      defaultValue_one:
+        '{{value0}} cookie was not imported because its site-partition could not be read. Sign in to that site again in Orca.'
+    }
   )
 }
 
@@ -248,7 +278,7 @@ export function emitBrowserCookieImportToast(
       )
   const skippedSuffix =
     skipped > 0
-      ? ` ${translate('auto.lib.browser.cookie.import.toast.cookiesSkipped', '{{value0}} cookies skipped.', { value0: skipped })}`
+      ? ` ${translate('auto.lib.browser.cookie.import.toast.cookiesSkipped', '{{value0}} cookies skipped.', { value0: skipped, count: skipped, defaultValue_one: '{{value0}} cookie skipped.' })}`
       : ''
   const title = warningIsTitle ? warningNote : `${successMessage}${skippedSuffix}`
   const notes = [

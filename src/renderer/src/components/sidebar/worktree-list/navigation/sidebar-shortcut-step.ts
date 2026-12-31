@@ -5,7 +5,7 @@ import { focusWindowByKey } from '@/lib/workspace/ownership/window-ownership-cli
 import {
   getWorktreeExecutionHostId,
   type ExecutionHostId
-} from '../../../../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import { readBotsKeyboardCycleEntries } from './bots-keyboard-cycle-entries'
 import {
   getSidebarCycleStopIdentity,
@@ -101,7 +101,10 @@ function toTarget(
     activate: () => {
       if (entry.open()) {
         // Reveal the opened bot even if the virtual list still needs to mount its row.
-        requestScrollToCurrentWorkspaceReveal({ highlight: false })
+        requestScrollToCurrentWorkspaceReveal({
+          highlight: false,
+          keyboardBotEntryKey: entry.entryKey
+        })
         return
       }
       // A row that can't open yet must not swallow the press: the next would land on it again.

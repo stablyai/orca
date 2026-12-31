@@ -11,11 +11,8 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
-import { BotToolLogo } from '@/components/bots/apps/BotToolAppRow'
-import {
-  mcpMoveRemovesFrom,
-  type DiscoveredMcpServer
-} from '../../../../../shared/mcp-servers/mcp-servers'
+import { BotToolLogo } from '@/components/bots/apps/BotToolLogo'
+import { mcpMoveRemovesFrom, type DiscoveredMcpServer } from '#shared/mcp-servers/mcp-servers'
 import type { McpRowStatus } from './mcp-server-words'
 import { mcpAgentLabel, mcpServerTitle } from './mcp-server-words'
 import { SettingsGroup } from '../section-layout/SettingsGroup'
@@ -24,7 +21,7 @@ import { SettingsGroup } from '../section-layout/SettingsGroup'
 const ROW_BODY = 'flex min-h-[42px] w-full items-center gap-3'
 const ROW = `${ROW_BODY} text-left outline-none focus-visible:rounded-md focus-visible:ring-2 focus-visible:ring-ring/50`
 
-export const MCP_STATUS_DOT: Record<McpRowStatus['tone'], string | null> = {
+const MCP_STATUS_DOT: Record<McpRowStatus['tone'], string | null> = {
   success: null,
   attention: 'bg-status-warning',
   failed: 'bg-destructive'

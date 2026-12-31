@@ -1,12 +1,14 @@
-import React, { useRef } from 'react'
+import React, { useImperativeHandle, useRef } from 'react'
 import { cn } from '@/lib/class-names'
 import { isScreenSubmitShortcut } from '@/lib/keyboard/screen-submit-shortcut'
+import { focusTextareaAtEnd } from './focus-textarea-at-end'
 import { GitHubImageTextarea } from './GitHubImageTextarea'
 import type { GitHubImageUploadAddress } from './github-image-upload'
 
 export type GitHubMarkdownSourceComposerProps = {
   imageUploadAddress?: GitHubImageUploadAddress | (() => GitHubImageUploadAddress)
   onImageUploadPendingChange?: (pending: boolean) => void
+  errorId?: string
   value: string
   onChange: (value: string) => void
   placeholder: string
@@ -14,7 +16,13 @@ export type GitHubMarkdownSourceComposerProps = {
   className?: string
   disabled?: boolean
   autoFocus?: boolean
+  /** Moves the keyboard to the end of the text. */
+  focusRef?: React.Ref<() => void>
   onSubmitShortcut?: () => void
+}
+
+export function editorErrorAttributes(errorId?: string): Record<string, string> {
+  return errorId ? { 'aria-invalid': 'true', 'aria-describedby': errorId } : {}
 }
 
 export const GITHUB_MARKDOWN_COMPOSER_FRAME_CLASS_NAME =
@@ -24,6 +32,7 @@ export const GITHUB_MARKDOWN_COMPOSER_FRAME_CLASS_NAME =
 export function GitHubMarkdownSourceComposer({
   imageUploadAddress,
   onImageUploadPendingChange,
+  errorId,
   value,
   onChange,
   placeholder,
@@ -31,14 +40,19 @@ export function GitHubMarkdownSourceComposer({
   className,
   disabled = false,
   autoFocus = false,
+  focusRef,
   onSubmitShortcut
 }: GitHubMarkdownSourceComposerProps): React.JSX.Element {
   const uploadPending = useRef(false)
+  const textareaRef = useRef<HTMLTextAreaElement | null>(null)
+  useImperativeHandle(focusRef, () => () => focusTextareaAtEnd(textareaRef.current), [])
   return (
     <div
       className={cn(GITHUB_MARKDOWN_COMPOSER_FRAME_CLASS_NAME, disabled && 'opacity-60', className)}
     >
       <GitHubImageTextarea
+        aria-invalid={errorId ? true : undefined}
+        aria-describedby={errorId}
         className={cn(
           'block max-h-[360px] w-full resize-y bg-transparent px-3 py-2 font-mono text-sm outline-none scrollbar-sleek',
           minHeightClassName
@@ -50,6 +64,7 @@ export function GitHubMarkdownSourceComposer({
             onImageUploadPendingChange?.(pending)
           }
         }}
+        ref={textareaRef}
         value={value}
         onValueChange={onChange}
         placeholder={placeholder}

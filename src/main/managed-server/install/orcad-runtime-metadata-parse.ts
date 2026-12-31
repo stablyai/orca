@@ -2,13 +2,13 @@ import {
   findTransport,
   PRIMARY_RUNTIME_METADATA_FILE,
   type RuntimeMetadata
-} from '../../../shared/remote-runtime/bootstrap/runtime-bootstrap'
+} from '#shared/remote-runtime/bootstrap/runtime-bootstrap'
 import {
   ORCAD_LAUNCHER_FILENAME,
   ORCAD_SERVER_ENTRY_FILENAME
-} from '../../../shared/remote-runtime/orcad-distribution/orcad-artifacts'
-import { ORCAD_STANDALONE_POSIX_EXECUTABLE } from '../../../shared/remote-runtime/orcad-distribution/orcad-standalone-executable'
-import { quotePosixShell } from '../../../shared/shell/launch/shell-argument-quoting'
+} from '#shared/remote-runtime/orcad-distribution/orcad-artifacts'
+import { ORCAD_STANDALONE_POSIX_EXECUTABLE } from '#shared/remote-runtime/orcad-distribution/orcad-standalone-executable'
+import { quotePosixShell } from '#shared/shell/launch/shell-argument-quoting'
 import { ORCAD_LOCK_FILE_NAME } from '../../orcad/instance-lock/orcad-instance-lock'
 import { joinRemotePath, type RemoteHostPlatform } from '../../ssh/remote-host/ssh-remote-platform'
 import {
@@ -23,6 +23,7 @@ import {
   posixSlotServerArgsMatchShellFunction,
   writeOrcadPidAtomicallyCommand
 } from './orcad-remote-pid-marker'
+import { openPosixLockDescriptor } from './posix-lock-descriptor'
 
 export const ORCAD_RUNTIME_METADATA_MAX_BYTES = 64 * 1024
 
@@ -232,7 +233,7 @@ export function posixRepairVerifiedSlotPidCommand(input: {
     ...(input.host.os === 'darwin'
       ? []
       : [
-          'if command -v flock >/dev/null 2>&1 && { command exec 9>>"$orcad_llock.flk"; } 2>/dev/null; then orcad_fe=$(LC_ALL=C flock -x -n 9 2>&1); orcad_fr=$?; if [ "$orcad_fr" -eq 0 ]; then orcad_flk=flock; elif [ "$orcad_fr" -eq 1 ] && [ -z "$orcad_fe" ]; then exit 0; else exec 9>&-; fi; fi;'
+          `if command -v flock >/dev/null 2>&1 && ${openPosixLockDescriptor(9, '>>', '"$orcad_llock.flk"')}; then orcad_fe=$(LC_ALL=C flock -x -n 9 2>&1); orcad_fr=$?; if [ "$orcad_fr" -eq 0 ]; then orcad_flk=flock; elif [ "$orcad_fr" -eq 1 ] && [ -z "$orcad_fe" ]; then exit 0; else exec 9>&-; fi; fi;`
         ]),
     'if mkdir "$orcad_ldir" 2>/dev/null; then',
     'if ( umask 077; printf "%s\\n%s\\n%s\\n%s\\n" "$orcad_lboot" "$orcad_self_start" "$orcad_lid" "$orcad_flk" > "$orcad_ltmp" ) 2>/dev/null && { ln "$orcad_ltmp" "$orcad_ldir/$orcad_ofile" 2>/dev/null || { [ ! -e "$orcad_ldir/$orcad_ofile" ] && command mv "$orcad_ltmp" "$orcad_ldir/$orcad_ofile" 2>/dev/null; }; }; then',

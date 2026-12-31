@@ -3,7 +3,7 @@ import { ChevronDown } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible'
-import { useConfirmationDialog } from '@/components/dismiss/confirmation/confirmation-dialog-context'
+import { useConfirmationDialog } from '@/lib/confirmation/confirmation-dialog-context'
 import { useMountedRef } from '@/hooks/useMountedRef'
 import { cn } from '@/lib/class-names'
 import { translate } from '@/i18n/i18n'
@@ -11,7 +11,7 @@ import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { SettingsRow } from '../form-controls/SettingsFormControls'
 
 /** Shared by the Clear row and its confirm dialog so both promise the same thing. */
-export function sessionSearchClearDescription(enabled: boolean, t: Translate = translate): string {
+function sessionSearchClearDescription(enabled: boolean, t: Translate = translate): string {
   return enabled
     ? t(
         'sessionHistory.settings.deleteEnabled',

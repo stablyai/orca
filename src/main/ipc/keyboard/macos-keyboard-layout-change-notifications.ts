@@ -1,4 +1,3 @@
-import { isDeepStrictEqual } from 'node:util'
 import {
   app,
   BrowserWindow,
@@ -11,20 +10,22 @@ import {
   KEYBOARD_LAYOUT_CHANGED_CHANNEL,
   MAC_SHORTCUT_LAYOUT_CHANNEL,
   type KeyboardLayoutChangeEvent
-} from '../../../shared/keybindings/keyboard-layout-events'
+} from '#shared/keybindings/keyboard-layout-events'
 import {
   getMacShortcutLayout,
   setMacShortcutLayout,
   type MacShortcutLayout
-} from '../../../shared/keybindings/mac-shortcut-layout'
+} from '#shared/keybindings/mac-shortcut-layout'
 import {
-  readMacKeyboardLayoutSnapshotResult,
+  invalidateMacKeyboardLayoutSnapshot,
+  readMacKeyboardLayoutSnapshot,
+  setMacKeyboardLayoutSnapshotCaching,
   waitForMacKeyboardLayoutSnapshotIdle
-} from './macos-keyboard-layout-snapshot'
+} from '../../keyboard/macos-keyboard-layout-snapshot'
+import { readMacKeyboardType } from './macos-keyboard-type'
 
 const INPUT_SOURCE_CHANGED_NOTIFICATION =
   'com.apple.Carbon.TISNotifySelectedKeyboardInputSourceChanged'
-const LAYOUT_RETRY_DELAYS_MS = [200, 500, 1000]
 
 function sendToRenderer(contents: WebContents, channel: string, payload: unknown): void {
   try {
@@ -42,34 +43,8 @@ export function registerMacKeyboardLayoutChangeNotifications(): () => void {
   }
 
   let disposed = false
-  let subscriptionId: number | undefined
+  let subscriptionId: number
   let generation = 0
-  let waitingForPreviousRead = false
-  let retryTimer: ReturnType<typeof setTimeout> | null = null
-  let retryAttempt = 0
-  setMacShortcutLayout(null)
-  const shortcutSubscribers = new Set<WebContents>()
-  const clearScheduledRetry = (resetAttempts = false): void => {
-    if (retryTimer !== null) {
-      clearTimeout(retryTimer)
-      retryTimer = null
-    }
-    if (resetAttempts) {
-      retryAttempt = 0
-    }
-  }
-  const scheduleRetry = (targetGeneration: number): void => {
-    if (retryTimer !== null || retryAttempt >= LAYOUT_RETRY_DELAYS_MS.length) {
-      return
-    }
-    retryTimer = setTimeout(() => {
-      retryTimer = null
-      if (!disposed && targetGeneration === generation) {
-        void refreshShortcutLayout()
-      }
-    }, LAYOUT_RETRY_DELAYS_MS[retryAttempt++])
-    retryTimer.unref?.()
-  }
   const broadcast = (event: KeyboardLayoutChangeEvent): void => {
     for (const window of BrowserWindow.getAllWindows()) {
       if (!window.isDestroyed()) {
@@ -77,68 +52,56 @@ export function registerMacKeyboardLayoutChangeNotifications(): () => void {
       }
     }
   }
+  const shortcutSubscribers = new Set<WebContents>()
   const publishShortcutLayout = (layout: MacShortcutLayout): void => {
-    if (!isDeepStrictEqual(layout, getMacShortcutLayout())) {
-      setMacShortcutLayout(layout)
-      for (const contents of shortcutSubscribers) {
-        sendToRenderer(contents, MAC_SHORTCUT_LAYOUT_CHANNEL, layout)
-      }
+    if (layout === getMacShortcutLayout()) {
+      return
+    }
+    setMacShortcutLayout(layout)
+    for (const contents of shortcutSubscribers) {
+      sendToRenderer(contents, MAC_SHORTCUT_LAYOUT_CHANNEL, layout)
     }
   }
   const refreshShortcutLayout = async (): Promise<void> => {
-    if (waitingForPreviousRead) {
-      return
-    }
-    const requestedGeneration = generation
-    const result = await readMacKeyboardLayoutSnapshotResult()
-    if (!disposed && requestedGeneration === generation) {
-      if (result.status === 'failed') {
-        // Keep the last verified layout while OS change notifications remain responsible for invalidation.
-        if (subscriptionId === undefined) {
-          publishShortcutLayout(null)
-        }
-        if (getMacShortcutLayout() === null) {
-          scheduleRetry(requestedGeneration)
-        }
-        return
-      }
-      clearScheduledRetry(true)
-      if (
-        result.status === 'helper-missing' ||
-        Object.keys(result.snapshot.keyCharacters).length === 0
-      ) {
-        publishShortcutLayout(undefined)
-        return
-      }
-      publishShortcutLayout(result.snapshot.keyCharacters)
+    const requested = generation
+    const snapshot = await readMacKeyboardLayoutSnapshot()
+    if (!disposed && requested === generation) {
+      publishShortcutLayout(snapshot?.keyCharacters)
     }
   }
-  const sendCurrentShortcutLayout = (event: IpcMainEvent, request?: 'refresh'): void => {
-    const contents = event.sender
-    if (
-      contents.isDestroyed() ||
-      event.senderFrame === null ||
-      event.senderFrame !== contents.mainFrame
-    ) {
+  const subscribeToShortcutLayout = ({ sender, senderFrame }: IpcMainEvent): void => {
+    if (sender.isDestroyed() || senderFrame === null || senderFrame !== sender.mainFrame) {
       return
     }
-    if (!shortcutSubscribers.has(contents)) {
-      shortcutSubscribers.add(contents)
-      contents.once('destroyed', () => shortcutSubscribers.delete(contents))
+    if (!shortcutSubscribers.has(sender)) {
+      shortcutSubscribers.add(sender)
+      sender.once('destroyed', () => shortcutSubscribers.delete(sender))
     }
-    // The initial reply and subsequent changes arrive in order on the same channel.
-    sendToRenderer(contents, MAC_SHORTCUT_LAYOUT_CHANNEL, getMacShortcutLayout())
-    if (request === 'refresh') {
-      clearScheduledRetry(true)
-      void refreshShortcutLayout()
+    sendToRenderer(sender, MAC_SHORTCUT_LAYOUT_CHANNEL, getMacShortcutLayout())
+  }
+  // Input-source notifications are system-wide. Leave renderers invalidated until Orca needs the layout.
+  let pendingRefresh: number | null = null
+  let awaitingPreviousRead = false
+  const refreshOnFocus = (): void => {
+    if (awaitingPreviousRead || disposed) {
+      return
     }
+    if (pendingRefresh !== null) {
+      const current = pendingRefresh
+      pendingRefresh = null
+      broadcast({ phase: 'refresh', generation: current })
+    }
+    // Answered from the cache unless the layout or the keyboard changed.
+    void refreshShortcutLayout()
   }
   const refreshAfterCurrentRead = async (nextGeneration: number): Promise<void> => {
     await waitForMacKeyboardLayoutSnapshotIdle()
     if (!disposed && nextGeneration === generation) {
-      waitingForPreviousRead = false
-      void refreshShortcutLayout()
-      broadcast({ phase: 'refresh', generation: nextGeneration })
+      awaitingPreviousRead = false
+      pendingRefresh = nextGeneration
+      if (BrowserWindow.getFocusedWindow()) {
+        refreshOnFocus()
+      }
     }
   }
 
@@ -149,41 +112,41 @@ export function registerMacKeyboardLayoutChangeNotifications(): () => void {
         if (disposed) {
           return
         }
+        pendingRefresh = null
+        invalidateMacKeyboardLayoutSnapshot()
         const nextGeneration = ++generation
-        waitingForPreviousRead = true
-        clearScheduledRetry(true)
-        publishShortcutLayout(null)
+        awaitingPreviousRead = true
+        publishShortcutLayout(undefined)
         broadcast({ phase: 'invalidated', generation: nextGeneration })
         void refreshAfterCurrentRead(nextGeneration)
       }
     )
+    setMacKeyboardLayoutSnapshotCaching(readMacKeyboardType)
   } catch {
-    // Window focus also refreshes the layout when native notifications are unavailable.
+    return () => undefined
   }
-  ipcMain.on(MAC_SHORTCUT_LAYOUT_CHANNEL, sendCurrentShortcutLayout)
-  app.on('browser-window-focus', refreshShortcutLayout)
-  void refreshShortcutLayout()
 
   const dispose = (): void => {
     if (disposed) {
       return
     }
     disposed = true
-    clearScheduledRetry(true)
+    app.removeListener('browser-window-focus', refreshOnFocus)
     app.removeListener('will-quit', dispose)
-    app.removeListener('browser-window-focus', refreshShortcutLayout)
-    ipcMain.removeListener(MAC_SHORTCUT_LAYOUT_CHANNEL, sendCurrentShortcutLayout)
-    shortcutSubscribers.clear()
-    if (subscriptionId !== undefined) {
-      try {
-        systemPreferences.unsubscribeNotification(subscriptionId)
-      } catch {
-        // Native notification teardown is best-effort during process exit.
-      }
+    ipcMain.removeListener(MAC_SHORTCUT_LAYOUT_CHANNEL, subscribeToShortcutLayout)
+    publishShortcutLayout(undefined)
+    try {
+      systemPreferences.unsubscribeNotification(subscriptionId)
+    } catch {
+      // Native notification teardown is best-effort during process exit.
     }
+    setMacKeyboardLayoutSnapshotCaching(null)
   }
+  ipcMain.on(MAC_SHORTCUT_LAYOUT_CHANNEL, subscribeToShortcutLayout)
+  app.on('browser-window-focus', refreshOnFocus)
   app.once('will-quit', dispose)
+  if (BrowserWindow.getFocusedWindow()) {
+    refreshOnFocus()
+  }
   return dispose
 }
-
-export const MAC_KEYBOARD_INPUT_SOURCE_CHANGED_NOTIFICATION = INPUT_SOURCE_CHANGED_NOTIFICATION

@@ -36,7 +36,7 @@ const workspaceIdentity = () => ({
   kind: z.enum(['worktree', 'folder'])
 })
 
-export const workspaceCreatedPayloadSchema = lazyZodSchema(() =>
+const workspaceCreatedPayloadSchema = lazyZodSchema(() =>
   z.object({
     ...workspaceIdentity(),
     path: z
@@ -47,7 +47,7 @@ export const workspaceCreatedPayloadSchema = lazyZodSchema(() =>
   })
 )
 
-export const workspaceRemovedPayloadSchema = lazyZodSchema(() =>
+const workspaceRemovedPayloadSchema = lazyZodSchema(() =>
   z.object({
     ...workspaceIdentity(),
     path: z
@@ -57,7 +57,7 @@ export const workspaceRemovedPayloadSchema = lazyZodSchema(() =>
   })
 )
 
-export const agentStatusChangedPayloadSchema = lazyZodSchema(() =>
+const agentStatusChangedPayloadSchema = lazyZodSchema(() =>
   z.object({
     workspaceId: z.string().min(1).max(2048).nullable(),
     /** Absent too while `workspaceId` is null. */
@@ -117,9 +117,5 @@ export const PLUGIN_EVENT_SUMMARIES: Record<PluginEventName, string> = {
   'editor.typography.changed':
     "What Orca's file editor uses changed (a setting or the editor zoom); the payload is what `editor.readTypography` now answers. Needs no capability."
 }
-
-export type PluginEventPayload<E extends PluginEventName> = z.infer<
-  (typeof PLUGIN_EVENT_PAYLOAD_SCHEMAS)[E]
->
 
 export type PluginAgentStatusChangedPayload = z.infer<typeof agentStatusChangedPayloadSchema>

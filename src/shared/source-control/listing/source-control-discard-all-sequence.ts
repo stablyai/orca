@@ -2,6 +2,11 @@ import type { GitStatusEntry } from '../../git/status/git-status-types'
 
 export type DiscardAllArea = 'staged' | 'unstaged' | 'untracked'
 
+// Status marks directory rows with a trailing slash. Both host path validators strip it.
+export function keepDiscardDirectoryMarker(requested: string, normalized: string): string {
+  return requested.endsWith('/') ? `${normalized}/` : normalized
+}
+
 /** Exclude unresolved/local resolutions from bulk discard to avoid recreating conflicts or losing resolved work. */
 export function getDiscardAllPaths(
   entries: readonly GitStatusEntry[],
@@ -23,7 +28,7 @@ export function getDiscardAllPaths(
     )
 }
 
-export type StageAllArea = 'unstaged' | 'untracked'
+type StageAllArea = 'unstaged' | 'untracked'
 
 /** Exclude unresolved conflicts before git add clears u records; include local resolutions so staging can finish them. */
 export function getStageAllPaths(entries: readonly GitStatusEntry[], area: StageAllArea): string[] {
@@ -49,8 +54,13 @@ export function isWorktreeUndiscardableGitlink(entry: GitStatusEntry): boolean {
 
 export function isSubmoduleWorktreeOnlyChange(entry: GitStatusEntry): boolean {
   const submodule = entry.submodule
-  // Parent git add stages changed gitlinks, not submodule file dirtiness.
-  return entry.area === 'unstaged' && !!submodule && !submodule.commitChanged
+  // A deleted gitlink is stageable in the parent even though there is no new submodule commit.
+  return (
+    entry.area === 'unstaged' &&
+    entry.status !== 'deleted' &&
+    !!submodule &&
+    !submodule.commitChanged
+  )
 }
 
 /** All staged rows may unstage, including conflicts; git reset HEAD safely mirrors the per-row action. */
@@ -68,23 +78,33 @@ export type DiscardStagedResult = {
 }
 
 /** Hosts without staged discard ignore stagedPaths and return no receipt. */
-export type DiscardStagedReceipt = DiscardStagedResult & { discardedStaged: true }
+type DiscardStagedReceipt = DiscardStagedResult & { discardedStaged: true }
 
-export type DiscardAllDeps = {
+export type RefusedDiscard = { path: string; reason: string }
+
+export type BulkDiscardResult = {
+  /** Paths left untouched while the rest were discarded. */
+  refused: RefusedDiscard[]
+}
+
+/** Older hosts reply without `refused`. */
+export type BulkDiscardReply = Partial<DiscardStagedReceipt & BulkDiscardResult>
+
+type DiscardAllDeps = {
   /** Unstage the paths and discard the staged-only ones; paths that also have unstaged changes are kept. */
   discardStaged: (paths: string[]) => Promise<DiscardStagedResult>
   /** Optional bulk IPC; omission retains per-file behavior for older surfaces/tests. */
-  discardMany?: (paths: string[]) => Promise<void>
+  discardMany?: (paths: string[]) => Promise<BulkDiscardResult>
   /** Discard a single path (restore from the index, or remove an untracked file). */
   discardOne: (path: string) => Promise<void>
   /** Report once per failure; callers must aggregate toasts instead of posting one per stuck file. */
   onError?: (error: unknown) => void
 }
 
-export type DiscardAllResult = {
-  /** Paths whose `discardOne` call resolved successfully. */
+type DiscardAllResult = {
+  /** Paths the host discarded. */
   discarded: string[]
-  /** Paths whose `discardOne` call rejected. Best-effort: the loop continues past these. */
+  /** Paths the host refused or could not discard. Best-effort: the others are still discarded. */
   failed: string[]
   /** Staged discard refused; never retry through ordinary discard. */
   aborted: boolean
@@ -119,8 +139,17 @@ export async function runDiscardAllForArea(
 
   if (deps.discardMany) {
     try {
-      await deps.discardMany([...paths])
-      return { discarded: [...paths], failed: [], aborted: false, kept: [] }
+      const { refused } = await deps.discardMany([...paths])
+      const refusedPaths = new Set(refused.map(({ path }) => path))
+      for (const { reason } of refused) {
+        deps.onError?.(new Error(reason))
+      }
+      return {
+        discarded: paths.filter((path) => !refusedPaths.has(path)),
+        failed: [...refusedPaths],
+        aborted: false,
+        kept: []
+      }
     } catch {
       // Older SSH relays may lack bulk discard; fall back to the established per-file calls.
     }

@@ -1,5 +1,5 @@
 import * as z from 'zod'
-import { salvagedOptional } from '../../../../src/shared/validation/zod-salvage'
+import { salvagedOptional } from '#shared/validation/zod-salvage'
 
 export const terminalComposerDraftSchema = z.looseObject({
   terminal: salvagedOptional(
@@ -22,7 +22,7 @@ export const terminalInputSessionSchema = z
   .object({ inputSessionId: z.string().min(1).max(128).nullable() })
   .transform((reply) => reply.inputSessionId)
 
-// Booleanize only exact true so malformed fields fall through to legacy resubscribe; unread seq stays unconstrained.
+// Booleanize only exact true so malformed fields fall through to resubscribe; unread seq stays unconstrained.
 export const terminalViewportUpdatedSchema = z
   .looseObject({
     updated: salvagedOptional('updated', z.boolean()),

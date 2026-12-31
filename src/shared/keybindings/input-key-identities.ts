@@ -1,7 +1,7 @@
 import type { KeybindingInput } from './types'
 import type { KeyboardLayoutKeyCharacters } from './keyboard-layout-snapshot'
 import { getKeybindingPlatform } from './definitions-support'
-import { hasModifier, normalizeKeyToken } from './parser'
+import { accentedLetterKeyToken, hasModifier, normalizeKeyToken } from './parser'
 import { getMacShortcutLayout } from './mac-shortcut-layout'
 
 const MODIFIER_KEYS = new Set([
@@ -39,7 +39,7 @@ export function isPunctuationKeyToken(token: string | null): token is string {
   return token !== null && PUNCTUATION_KEY_TOKENS.has(token)
 }
 
-const UNRESOLVED_EVENT_KEYS = new Set(['', 'Dead', 'Unidentified'])
+const PHYSICAL_CODE_FALLBACK_KEYS = new Set(['', 'Dead', 'Unidentified'])
 
 const SHIFTED_PUNCTUATION_KEY_TOKENS: Record<string, string> = {
   '<': 'Comma',
@@ -68,12 +68,43 @@ export function logicalKeyTokenFromInput(input: KeybindingInput): string | null 
 
 export function canUsePhysicalCodeFallback(input: KeybindingInput): boolean {
   // Prefer real logical keys for layout-aware shortcuts; physical code is fallback only when the produced key is unavailable.
-  return UNRESOLVED_EVENT_KEYS.has(input.key ?? '')
+  return PHYSICAL_CODE_FALLBACK_KEYS.has(input.key ?? '')
+}
+
+// Why: only a typed character or dead key stands in for its keycap; named keys such as Undo or ContextMenu are keys of their own.
+export function keyStandsInForKeycap(key: string): boolean {
+  return key === 'Dead' || [...key].length === 1
 }
 
 export function isLatinShortcutKey(key: string): boolean {
-  // Non-Latin characters such as с/π/ı cannot name Latin shortcuts; physical fallback is safe for A–Z/0–9 remaps.
-  return /^[A-Za-z0-9]$/.test(key)
+  // Non-Latin characters such as с/π cannot name Latin shortcuts; physical fallback is safe for A–Z/0–9 remaps.
+  if (key.length !== 1) {
+    return false
+  }
+  const upper = key.toUpperCase()
+  return (upper >= 'A' && upper <= 'Z') || (key >= '0' && key <= '9')
+}
+
+// Letters and marks of non-Latin scripts (ㅡ, м, Thai ่, لا); accented Latin (ü, é) keeps its own key.
+const NON_LATIN_LETTERS = /^(?:(?![\p{Script=Latin}\p{Script=Inherited}])[\p{L}\p{M}])+$/u
+const PHYSICAL_LETTER_CODE = /^Key[A-Z]$/
+
+function isMacNonLatinControlLetter(input: KeybindingInput): boolean {
+  // macOS Ctrl keeps the input source's letter (Korean Ctrl+M -> ㅡ); Cmd reports Latin and Option composes text.
+  const key = input.key ?? ''
+  return (
+    hasModifier(input, 'control') &&
+    // ASCII keys resolve logically; skip the remaining checks on ordinary Ctrl chords.
+    key.charCodeAt(0) > 0x7f &&
+    !hasModifier(input, 'alt') &&
+    !hasModifier(input, 'meta') &&
+    input.isComposing !== true &&
+    input.keyCode !== 229 &&
+    input.nativeEvent?.isComposing !== true &&
+    input.nativeEvent?.keyCode !== 229 &&
+    PHYSICAL_LETTER_CODE.test(input.code ?? '') &&
+    NON_LATIN_LETTERS.test(key)
+  )
 }
 
 export function shouldUseNonLatinShortcutPhysicalFallback(
@@ -82,7 +113,7 @@ export function shouldUseNonLatinShortcutPhysicalFallback(
 ): boolean {
   // Non-Latin logical letters break Ctrl/Meta/Alt shortcuts on Windows/Linux; use physical fallback (#6274).
   if (getKeybindingPlatform(platform) === 'darwin') {
-    return false
+    return isMacNonLatinControlLetter(input)
   }
   if (!isWindowsLinuxShortcutChord(input)) {
     return false
@@ -91,7 +122,7 @@ export function shouldUseNonLatinShortcutPhysicalFallback(
     return false
   }
   const key = input.key ?? ''
-  return key !== '' && !MODIFIER_KEYS.has(key) && !isLatinShortcutKey(key)
+  return keyStandsInForKeycap(key) && !isLatinShortcutKey(key)
 }
 
 export function shouldUseImeProcessChordPhysicalFallback(
@@ -159,11 +190,34 @@ export function numpadCodeKeyTokenFromInput(input: KeybindingInput): string | nu
   return code === 'NumpadAdd' || code === 'NumpadSubtract' ? normalizeKeyToken(code) : null
 }
 
+export function shouldUseMacOptionComposedCaptureFallback(
+  input: KeybindingInput,
+  platform: NodeJS.Platform
+): boolean {
+  // Why: macOS Option+key reports composed characters (Option+C -> ç), so capturing Alt shortcuts needs the physical-code fallback.
+  if (
+    getKeybindingPlatform(platform) !== 'darwin' ||
+    !hasModifier(input, 'alt') ||
+    !keyStandsInForKeycap(input.key ?? '')
+  ) {
+    return false
+  }
+  const physicalToken = physicalCodeKeyTokenFromInput(input)
+  if (!physicalToken) {
+    return false
+  }
+  return (
+    (physicalToken.length === 1 && physicalToken >= 'A' && physicalToken <= 'Z') ||
+    (physicalToken.length === 1 && physicalToken >= '0' && physicalToken <= '9') ||
+    isPunctuationKeyToken(physicalToken)
+  )
+}
+
 function layoutCharacterKeyToken(character: string | null): string | null {
   return character && /^[ -~]$/.test(character) ? normalizeKeyToken(character) : null
 }
 
-function layoutEntryKeyToken(
+function layoutKeyToken(
   characters: KeyboardLayoutKeyCharacters,
   command: boolean,
   shift: boolean
@@ -174,116 +228,105 @@ function layoutEntryKeyToken(
   if (shifted && /^[0-9]$/.test(shifted) && !(base && /^[a-z0-9]$/i.test(base))) {
     return shifted
   }
-  // Prefer the unshifted base token so Shift keeps key identity stable and avoids US shifted-symbol collisions (e.g. German ,/; vs .:/).
-  const baseToken = layoutCharacterKeyToken(base)
-  if (baseToken !== null) {
-    return baseToken
-  }
-  return shift ? layoutCharacterKeyToken(shifted) : null
+  // The unshifted character names the key, so Shift never turns German , into the key labelled ;.
+  return layoutCharacterKeyToken(base) ?? (shift ? layoutCharacterKeyToken(shifted) : null)
 }
 
-function isTokenClaimedByLayout(
-  table: Record<string, KeyboardLayoutKeyCharacters>,
-  excludedCode: string,
-  token: string,
-  command: boolean,
-  shift: boolean
-): boolean {
-  for (const [code, characters] of Object.entries(table)) {
-    if (code !== excludedCode && layoutEntryKeyToken(characters, command, shift) === token) {
-      return true
-    }
-  }
-  return false
-}
-
-export const MAC_SHORTCUT_LAYOUT_UNAVAILABLE = Symbol('macShortcutLayoutUnavailable')
-const MAC_SHORTCUT_PHYSICAL_COLLISION = Symbol('macShortcutPhysicalCollision')
-
-function isOptionPhysicalFallbackKey(token: string | null): token is string {
-  return token !== null && (/^[A-Z0-9]$/.test(token) || isPunctuationKeyToken(token))
-}
-
-function layoutTokenForOptionComposition(
-  input: KeybindingInput
-): string | null | typeof MAC_SHORTCUT_LAYOUT_UNAVAILABLE | typeof MAC_SHORTCUT_PHYSICAL_COLLISION {
-  const key = input.key ?? ''
-  const isImeProcessChord =
-    key === 'Process' && (hasModifier(input, 'control') || hasModifier(input, 'meta'))
-  if (!input.code || (!UNRESOLVED_EVENT_KEYS.has(key) && !isImeProcessChord && !/^.$/u.test(key))) {
-    return null
+/**
+ * The key a macOS Option chord names on the active layout, for recording and matching alike.
+ * Null when another key owns this one's US position; undefined when the layout cannot tell.
+ */
+export function macOptionLayoutKeyToken(
+  input: KeybindingInput,
+  platform: NodeJS.Platform
+): string | null | undefined {
+  if (getKeybindingPlatform(platform) !== 'darwin' || !hasModifier(input, 'alt')) {
+    return undefined
   }
   const layout = getMacShortcutLayout()
-  if (layout === undefined) {
-    return null
+  const characters = layout?.[input.code ?? '']
+  if (!layout || !characters) {
+    return undefined
   }
-  if (layout === null) {
-    const physical = physicalCodeKeyTokenFromInput(input)
-    const printable =
-      isOptionPhysicalFallbackKey(physical) || physical === 'Space' || input.code.startsWith('Intl')
-    return printable ? MAC_SHORTCUT_LAYOUT_UNAVAILABLE : null
-  }
-  const characters = layout[input.code]
-  if (!characters) {
-    return null
+  const key = input.key ?? ''
+  // Option+Shift+B types ı, whose uppercase is a plain I, so only ASCII names its own key.
+  const composed =
+    keyStandsInForKeycap(key) && (key > '~' || logicalKeyTokenFromInput(input) === null)
+  if (
+    !composed &&
+    !canUsePhysicalCodeFallback(input) &&
+    !shouldUseImeProcessChordPhysicalFallback(input, platform)
+  ) {
+    return undefined
   }
   const command = hasModifier(input, 'meta')
   const shift = hasModifier(input, 'shift')
-  const token = layoutEntryKeyToken(characters, command, shift)
+  const token = layoutKeyToken(characters, command, shift)
   if (token !== null) {
     return token
   }
   const physical = physicalCodeKeyTokenFromInput(input)
-  if (
-    isOptionPhysicalFallbackKey(physical) &&
-    isTokenClaimedByLayout(layout, input.code, physical, command, shift)
-  ) {
-    return MAC_SHORTCUT_PHYSICAL_COLLISION
-  }
-  return null
+  const owned =
+    physical !== null &&
+    Object.values(layout).some((other) => layoutKeyToken(other, command, shift) === physical)
+  return owned ? null : undefined
 }
 
-function physicalFallbackKeyToken(
+// Kept apart from logicalKeyTokenFromInput: Option and AltGr compose these letters as text (Option+A -> å).
+export function accentedLetterFromInput(
   input: KeybindingInput,
   platform: NodeJS.Platform
 ): string | null {
-  const physical = physicalCodeKeyTokenFromInput(input)
-  if (
-    platform === 'darwin' &&
+  const composesText =
     hasModifier(input, 'alt') &&
-    input.key !== 'Process' &&
-    !MODIFIER_KEYS.has(input.key ?? '') &&
-    isOptionPhysicalFallbackKey(physical)
-  ) {
-    return physical
-  }
-  return canFallBackToPhysicalCode(input, platform) ? physical : null
+    (getKeybindingPlatform(platform) === 'darwin' || hasModifier(input, 'control'))
+  return composesText ? null : accentedLetterKeyToken(input.key ?? '')
 }
 
-export function keyTokenForRecording(
+function macAccentedLetterForCapture(
   input: KeybindingInput,
   platform: NodeJS.Platform
-): string | null | typeof MAC_SHORTCUT_LAYOUT_UNAVAILABLE {
-  const direct = numpadCodeKeyTokenFromInput(input) ?? logicalKeyTokenFromInput(input)
-  if (direct !== null) {
-    return direct
-  }
-  if (platform === 'darwin' && hasModifier(input, 'alt')) {
-    const layoutKey = layoutTokenForOptionComposition(input)
-    if (layoutKey === MAC_SHORTCUT_PHYSICAL_COLLISION) {
-      return null
-    }
-    if (layoutKey !== null) {
-      return layoutKey
-    }
-  }
-  return physicalFallbackKeyToken(input, platform)
+): string | null {
+  // Windows/Linux already record these chords by physical key (Ctrl+Ö -> Semicolon); keep saved shortcuts stable.
+  const isMacChord =
+    getKeybindingPlatform(platform) === 'darwin' &&
+    (hasModifier(input, 'meta') || hasModifier(input, 'control'))
+  return isMacChord ? accentedLetterFromInput(input, platform) : null
+}
+
+// Windows types characters from keypad digits held under Alt (Alt+0233 -> é); keypad arrows (NumLock off) stay shortcuts.
+export function isWindowsAltCodeDigit(input: KeybindingInput, platform: NodeJS.Platform): boolean {
+  return (
+    platform === 'win32' &&
+    /^[0-9]$/.test(input.key ?? '') &&
+    input.code?.startsWith('Numpad') === true &&
+    hasModifier(input, 'alt') &&
+    !hasModifier(input, 'control') &&
+    !hasModifier(input, 'meta')
+  )
 }
 
 export function keyTokenFromInput(
   input: KeybindingInput,
   platform: NodeJS.Platform
 ): string | null {
-  const key = keyTokenForRecording(input, platform)
-  return key === MAC_SHORTCUT_LAYOUT_UNAVAILABLE ? null : key
+  const layoutKey = macOptionLayoutKeyToken(input, platform)
+  if (layoutKey !== undefined) {
+    return layoutKey
+  }
+  const numpadKey = numpadCodeKeyTokenFromInput(input)
+  if (numpadKey) {
+    return numpadKey
+  }
+  const logicalKey = logicalKeyTokenFromInput(input)
+  if (logicalKey) {
+    return logicalKey
+  }
+  if (
+    !canFallBackToPhysicalCode(input, platform) &&
+    !shouldUseMacOptionComposedCaptureFallback(input, platform)
+  ) {
+    return macAccentedLetterForCapture(input, platform)
+  }
+  return physicalCodeKeyTokenFromInput(input)
 }

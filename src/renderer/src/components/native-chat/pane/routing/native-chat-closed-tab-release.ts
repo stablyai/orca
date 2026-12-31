@@ -2,10 +2,10 @@ import { useAppStore } from '@/store'
 import { releaseNativeChatViewTabs } from '../ownership/native-chat-view-memory'
 import { chatViewRetention } from './native-chat-view-retention'
 import { forgetNativeChatAsyncSkipsForTabs } from '../../prompts/use-native-chat-async-questions'
-import { setRemovedChatTabsReleaser } from '../../session/native-chat-removed-tab-releaser'
+import { setRemovedChatTabsReleaser } from '@/runtime/native-chat/tab-retirement/native-chat-removed-tab-releaser'
 
 /** A closed chat tab's place, view state and kept skips end with it. */
-export function releaseClosedChatTabs(closed: ReadonlySet<string>): void {
+function releaseClosedChatTabs(closed: ReadonlySet<string>): void {
   chatViewRetention.forget(closed)
   releaseNativeChatViewTabs(closed)
   forgetNativeChatAsyncSkipsForTabs(closed)
@@ -101,9 +101,7 @@ export function forgetChatLayer(layerId: string, worktreeId: string): void {
  * the tab still lives in some workspace, as a moved tab does.
  */
 const removedPending = new Map<string, string>()
-export function releaseRemovedChatTabs(
-  removed: readonly { id: string; worktreeId: string }[]
-): void {
+function releaseRemovedChatTabs(removed: readonly { id: string; worktreeId: string }[]): void {
   if (removed.length === 0) {
     return
   }

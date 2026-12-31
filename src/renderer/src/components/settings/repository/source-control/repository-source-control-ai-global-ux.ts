@@ -121,7 +121,9 @@ export function useRepositorySourceControlAiGlobalUx({
   }
 
   const beginWrite = (): string => {
-    setSaveError(null)
+    if (mountedRef.current) {
+      setSaveError(null)
+    }
     pendingWritesRef.current += 1
     return repoIdRef.current
   }
@@ -155,24 +157,30 @@ export function useRepositorySourceControlAiGlobalUx({
     persist((base) => withRepoAiEnabled(base, value))
   }
 
-  const commitCustomCommand = (value: string | undefined): void => {
-    setCustomCommandDraft(value ?? '')
-    // Unchanged blur must not enter the persistence queue.
+  const commitCustomCommand = async (value: string | undefined): Promise<void> => {
+    if (mountedRef.current) {
+      setCustomCommandDraft(value ?? '')
+    }
+    // Unchanged blur must not enter the persistence queue, unless a queued write may still change it.
     const next = withRepoAiCustomCommand(persistedRef.current, value)
-    if (JSON.stringify(next) === JSON.stringify(persistedRef.current)) {
-      setCustomCommandDraft((latest) => (latest === (value ?? '') ? null : latest))
+    if (
+      pendingWritesRef.current === 0 &&
+      JSON.stringify(next) === JSON.stringify(persistedRef.current)
+    ) {
+      if (mountedRef.current) {
+        setCustomCommandDraft((latest) => (latest === (value ?? '') ? null : latest))
+      }
       return
     }
     const repoIdForWrite = beginWrite()
-    void queueRef.current
-      .persistTransform((base) => withRepoAiCustomCommand(base, value))
-      .then((ok) => {
-        if (!endWrite(repoIdForWrite) || !ok) {
-          return
-        }
-        commitImmediate(withRepoAiCustomCommand(immediateRepoAiRef.current, value))
-        setCustomCommandDraft((latest) => (latest === (value ?? '') ? null : latest))
-      })
+    const ok = await queueRef.current.persistTransform((base) =>
+      withRepoAiCustomCommand(base, value)
+    )
+    if (!endWrite(repoIdForWrite) || !ok) {
+      return
+    }
+    commitImmediate(withRepoAiCustomCommand(immediateRepoAiRef.current, value))
+    setCustomCommandDraft((latest) => (latest === (value ?? '') ? null : latest))
   }
 
   const updateHostedReviewDefault = (key: HostedReviewDefaultKey, value: string): void => {

@@ -2,7 +2,15 @@ import {
   createMarkdownFenceRangeCursor,
   createMarkdownFenceTracker,
   getMarkdownFenceRanges
-} from '../../../../../../shared/markdown/markdown-fence-scanner'
+} from '#shared/markdown/markdown-fence-scanner'
+import {
+  createMarkdownCodeSpanScanner,
+  skipMarkdownBacktickRun
+} from '#shared/markdown/markdown-code-span-scanner'
+import { createInlineHtmlEndFinder } from './markdown-inline-html-scanner'
+import { encodeMarkdownSourceLinkDestination } from './markdown-link-destination'
+import { createMarkdownOpenParagraphReader } from './markdown-open-paragraph'
+import { isWhitespaceCode } from '#shared/text/whitespace-code'
 
 type ReferenceLinkDefinition = {
   label: string
@@ -10,15 +18,101 @@ type ReferenceLinkDefinition = {
   url: string
 }
 
+// Unrolled label loop: an alternation overflows the regex stack on multi-megabyte lines.
 const REFERENCE_DEFINITION_PATTERN =
-  /^ {0,3}\[([^\]]+)\]:[ \t]*(<[^>\n]+>|[^\s]+)(?:[ \t]+(?:"([^"]*)"|'([^']*)'|\(([^)]*)\)))?[ \t]*$/
+  /^ {0,3}\[((?!\])[^[\]\\]*(?:\\.[^[\]\\]*)*)\]:[ \t]*(<[^>\n]+>|[^\s]+)(?:[ \t]+(?:"([^"]*)"|'([^']*)'|\(([^)]*)\)))?[ \t]*$/
+
+// A line marked can drop below a kept definition: its title, or a quoted definition.
+const DROPPABLE_NEXT_LINE = /^[ \t>]*["'(]|^[ \t]*>[ \t>]*\[/
+
+// Unrolled loops and the lookahead keep long whitespace runs and data URIs from backtracking.
+const DESTINATION_TEXT = String.raw`[^\s()<>\\]*(?:\\\S[^\s()<>\\]*)*`
+// Every unclosed link is scanned this deep, so the limit stays small.
+const MAX_DESTINATION_PAREN_DEPTH = 3
+let balancedDestination = DESTINATION_TEXT
+for (let depth = 0; depth < MAX_DESTINATION_PAREN_DEPTH; depth += 1) {
+  balancedDestination = String.raw`${DESTINATION_TEXT}(?:\(${balancedDestination}\)${DESTINATION_TEXT})*`
+}
+const LINK_DESTINATION = String.raw`<[^<>\n]*>|(?=[^\s)])${balancedDestination}`
+const LINK_TITLE_SEPARATOR = /[ \t]+(?:\r?\n[ \t]*)?|\r?\n[ \t]*/
+const LINK_TITLE =
+  /"[^"\\]*(?:\\[^][^"\\]*)*"|'[^'\\]*(?:\\[^][^'\\]*)*'|\([^()\\]*(?:\\[^][^()\\]*)*\)/
+const AUTOLINK = /<[A-Za-z][A-Za-z\d+.-]+:[^\s<>]*>/
+
+// Matches from a link text's closing bracket through its closing parenthesis, or a whole autolink.
+const LINK_TARGET_PATTERN = new RegExp(
+  `\\]\\([ \\t]*(?:(?:${LINK_DESTINATION})(?:(?:${LINK_TITLE_SEPARATOR.source})(?:${LINK_TITLE.source}))?[ \\t]*)?\\)|${AUTOLINK.source}`,
+  'y'
+)
+
+const TABLE_DELIMITER_ROW =
+  /^(?=[^\n]*[:|])[ \t]*(?:\|[ \t]*)?:?-+:?[ \t]*(?:\|[ \t]*:?-+:?[ \t]*)*(?:\|[ \t]*)?$/
+const TABLE_LINE_CONTAINER_PREFIX = /^[ \t>]*(?:(?:[*+-]|\d{1,9}[.)])[ \t][ \t>]*)*/
+const HTML_LINE_BREAK_PREFIX = /^<br\s*\/?>/i
+
+const stripTableLinePrefix = (line: string): string => line.replace(TABLE_LINE_CONTAINER_PREFIX, '')
+
+function collectPipeTableRowStarts(
+  markdown: string,
+  isInsideFence: (index: number) => boolean
+): Set<number> {
+  const rowStarts = new Set<number>()
+  const lines: { start: number; stripped: string | null }[] = []
+  forEachReferenceDefinitionLine(markdown, (line, _newline, start) => {
+    lines.push({ start, stripped: isInsideFence(start) ? null : stripTableLinePrefix(line) })
+  })
+  for (let i = 0; i + 1 < lines.length; i += 1) {
+    const head = lines[i].stripped
+    const delim = lines[i + 1].stripped
+    if (!head?.includes('|') || !delim || !TABLE_DELIMITER_ROW.test(delim)) {
+      continue
+    }
+    rowStarts.add(lines[i].start)
+    let end = i + 2
+    while (end < lines.length && lines[end].stripped?.includes('|')) {
+      rowStarts.add(lines[end].start)
+      end += 1
+    }
+    i = end - 1
+  }
+  return rowStarts
+}
+
+function isLeadingTableCellCheckboxMarker(
+  md: string,
+  open: number,
+  close: number,
+  getRows: () => Set<number>
+): boolean {
+  const ch = md[open + 1]
+  const after = md[close + 1]
+  if (
+    close !== open + 2 ||
+    (ch !== ' ' && ch !== 'x' && ch !== 'X') ||
+    (after !== undefined &&
+      !/[ \t\r\n|]/.test(after) &&
+      !(after === '<' && HTML_LINE_BREAK_PREFIX.test(md.slice(close + 1, close + 10))))
+  ) {
+    return false
+  }
+  const lineStart = open === 0 ? 0 : md.lastIndexOf('\n', open - 1) + 1
+  let cursor = open - 1
+  while (cursor >= lineStart && (md[cursor] === ' ' || md[cursor] === '\t')) {
+    cursor -= 1
+  }
+  const startsCell =
+    (cursor >= lineStart && md[cursor] === '|' && !isEscaped(md, cursor)) ||
+    cursor < lineStart ||
+    stripTableLinePrefix(md.slice(lineStart, cursor + 1)).trim().length === 0
+  return startsCell && getRows().has(lineStart)
+}
 
 function normalizeReferenceLabel(label: string): string {
   let normalized = ''
   let pendingWhitespace = false
   for (let index = 0; index < label.length; index += 1) {
     const code = label.charCodeAt(index)
-    if (isMarkdownReferenceLabelWhitespace(code)) {
+    if (isWhitespaceCode(code)) {
       pendingWhitespace = normalized.length > 0
       continue
     }
@@ -29,23 +123,6 @@ function normalizeReferenceLabel(label: string): string {
     normalized += label.charAt(index)
   }
   return normalized.toLowerCase()
-}
-
-// Large labels only need collapsed reference whitespace; avoid scanning them again with a full-string regex.
-function isMarkdownReferenceLabelWhitespace(code: number): boolean {
-  return (
-    code === 32 ||
-    (code >= 9 && code <= 13) ||
-    code === 160 ||
-    code === 5760 ||
-    (code >= 8192 && code <= 8202) ||
-    code === 8232 ||
-    code === 8233 ||
-    code === 8239 ||
-    code === 8287 ||
-    code === 12288 ||
-    code === 65279
-  )
 }
 
 function unwrapReferenceUrl(rawUrl: string): string {
@@ -65,31 +142,51 @@ function parseReferenceDefinition(line: string): ReferenceLinkDefinition | null 
   }
 }
 
-function splitReferenceDefinitions(content: string): {
+function splitReferenceDefinitions(
+  content: string,
+  inlinedLabels?: ReadonlySet<string>
+): {
   definitions: Map<string, ReferenceLinkDefinition>
   markdown: string
 } {
   const definitions = new Map<string, ReferenceLinkDefinition>()
   const fence = createMarkdownFenceTracker()
   let markdown = ''
+  let unsureDefinitions = ''
+  const paragraph = inlinedLabels ? createMarkdownOpenParagraphReader(content) : null
 
-  forEachReferenceDefinitionLine(content, (line, newline) => {
+  forEachReferenceDefinitionLine(content, (line, newline, lineStart) => {
     const isFenceLine = fence.consume(line)
     const definition = isFenceLine || fence.insideFence ? null : parseReferenceDefinition(line)
-    if (definition) {
+    // A definition cannot interrupt a paragraph, so an unused one there is text to keep.
+    const isText =
+      definition && !inlinedLabels?.has(definition.label) && paragraph?.readsAsText(line)
+    if (definition && !isText) {
       definitions.set(definition.label, definition)
       return
     }
 
-    markdown += line + newline
+    if (isText) {
+      if (paragraph?.isPlainText()) {
+        markdown += line + newline
+      } else {
+        unsureDefinitions += line + newline
+      }
+      return
+    }
+
+    // If marked reads the kept line as a definition after all, it must not take this line with it.
+    markdown += (DROPPABLE_NEXT_LINE.test(line) ? '' : unsureDefinitions) + line + newline
+    unsureDefinitions = ''
+    paragraph?.read(line, lineStart)
   })
 
-  return { definitions, markdown }
+  return { definitions, markdown: markdown + unsureDefinitions }
 }
 
 function forEachReferenceDefinitionLine(
   content: string,
-  visit: (line: string, newline: string) => void
+  visit: (line: string, newline: string, lineStart: number) => void
 ): void {
   let lineStart = 0
   for (let index = 0; index <= content.length; index += 1) {
@@ -100,7 +197,7 @@ function forEachReferenceDefinitionLine(
     const hasLineEnding = index < content.length
     const hasCrLf = codeUnit === 13 && content.charCodeAt(index + 1) === 10
     const newline = hasLineEnding ? (hasCrLf ? '\r\n' : content[index]) : ''
-    visit(content.slice(lineStart, index), newline)
+    visit(content.slice(lineStart, index), newline, lineStart)
     if (hasCrLf) {
       index += 1
     }
@@ -126,7 +223,7 @@ function findClosingBracket(content: string, start: number): number {
 }
 
 function formatInlineReferenceLink(text: string, definition: ReferenceLinkDefinition): string {
-  const escapedUrl = definition.url.replace(/[()\\]/g, '\\$&')
+  const escapedUrl = encodeMarkdownSourceLinkDestination(definition.url)
   if (!definition.title) {
     return `[${text}](${escapedUrl})`
   }
@@ -134,16 +231,45 @@ function formatInlineReferenceLink(text: string, definition: ReferenceLinkDefini
   return `[${text}](${escapedUrl} "${escapedTitle}")`
 }
 
+function findLinkTargetEnd(markdown: string, index: number): number | null {
+  LINK_TARGET_PATTERN.lastIndex = index
+  return LINK_TARGET_PATTERN.test(markdown) ? LINK_TARGET_PATTERN.lastIndex : null
+}
+
 function replaceReferenceLinks(
   markdown: string,
-  definitions: Map<string, ReferenceLinkDefinition>
+  definitions: Map<string, ReferenceLinkDefinition>,
+  inlinedLabels?: Set<string>
 ): string {
   let result = ''
   let index = 0
-  const isInsideFence = createMarkdownFenceRangeCursor(getMarkdownFenceRanges(markdown))
+  const fencedRanges = getMarkdownFenceRanges(markdown)
+  const isInsideFence = createMarkdownFenceRangeCursor(fencedRanges)
+  const codeSpans = createMarkdownCodeSpanScanner(markdown)
+  const findInlineHtmlEnd = createInlineHtmlEndFinder(markdown)
+  let tableRowStarts: Set<number> | null = null
+  const getTableRowStarts = (): Set<number> =>
+    (tableRowStarts ??= collectPipeTableRowStarts(
+      markdown,
+      createMarkdownFenceRangeCursor(fencedRanges)
+    ))
+  // Backticks before this offset belong to inline HTML or a link target and cannot open a code span.
+  let literalBacktickEnd = 0
 
   while (index < markdown.length) {
-    if (isInsideFence(index) || markdown[index] !== '[' || isEscaped(markdown, index)) {
+    const char = markdown[index]
+    const insideFence = isInsideFence(index)
+    const canStartInline = !insideFence && index >= literalBacktickEnd
+    if (canStartInline && (char === '<' || char === ']') && !isEscaped(markdown, index)) {
+      literalBacktickEnd = findInlineHtmlEnd(index) ?? findLinkTargetEnd(markdown, index) ?? index
+    }
+    if (canStartInline && char === '`') {
+      const spanEnd = codeSpans.findSpanEnd(index) ?? skipMarkdownBacktickRun(markdown, index)
+      result += markdown.slice(index, spanEnd)
+      index = spanEnd
+      continue
+    }
+    if (insideFence || char !== '[' || isEscaped(markdown, index)) {
       result += markdown[index]
       index += 1
       continue
@@ -171,14 +297,20 @@ function replaceReferenceLinks(
         const label = normalizeReferenceLabel(rawLabel || text)
         const definition = definitions.get(label)
         if (definition) {
+          inlinedLabels?.add(label)
           result += formatInlineReferenceLink(text, definition)
           index = closingLabelIndex + 1
           continue
         }
       }
     } else {
-      const definition = definitions.get(normalizeReferenceLabel(text))
-      if (definition) {
+      const label = normalizeReferenceLabel(text)
+      const definition = definitions.get(label)
+      if (
+        definition &&
+        !isLeadingTableCellCheckboxMarker(markdown, index, closingTextIndex, getTableRowStarts)
+      ) {
+        inlinedLabels?.add(label)
         result += formatInlineReferenceLink(text, definition)
         index = closingTextIndex + 1
         continue
@@ -203,5 +335,15 @@ export function normalizeMarkdownReferenceLinks(content: string): string {
   }
 
   // Inline shortcut references before Tiptap drops definitions, preserving links such as Linear issue mentions.
-  return replaceReferenceLinks(markdown, definitions)
+  const inlinedLabels = new Set<string>()
+  const inlined = replaceReferenceLinks(markdown, definitions, inlinedLabels)
+  if (inlinedLabels.size === definitions.size) {
+    return inlined
+  }
+  const kept = splitReferenceDefinitions(content, inlinedLabels).markdown
+  if (kept === markdown) {
+    return inlined
+  }
+  const usedDefinitions = new Map([...definitions].filter(([label]) => inlinedLabels.has(label)))
+  return replaceReferenceLinks(kept, usedDefinitions)
 }

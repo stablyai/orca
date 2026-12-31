@@ -3,8 +3,12 @@
 /** The tab main's frame shows (its own id for a repeat open), or null when main refused. */
 type Outcome = string | null
 
-/** An open, with the group it asked for, or a close; `cleansFile`: a closeFile waits on it. */
-type PendingAsk = { kind: 'open'; groupId?: string } | { kind: 'close'; cleansFile?: true }
+/** An open, with the group it asked for, or a close; `cleansFile`: a closeFile waits on it;
+ *  `wrapsTab`: a placement awaiting another pending tab's outcome, drawing no tab itself;
+ *  `willShow`: whether its group shows the tab once main answers. */
+type PendingAsk =
+  | { kind: 'open'; groupId?: string; wrapsTab?: true; willShow?: () => boolean }
+  | { kind: 'close'; cleansFile?: true }
 
 type PendingTab = {
   worktreeId: string
@@ -14,6 +18,7 @@ type PendingTab = {
 }
 
 const pending = new Map<string, PendingTab>()
+const pendingArchives = new Map<PendingTab['waiters'], string>()
 const byEntity = new Map<string, Map<string, Set<string>>>()
 let revision = 0
 
@@ -85,9 +90,89 @@ export function pendingTabGroupId(tabId: string): string | undefined {
   return ask?.kind === 'open' ? ask.groupId : undefined
 }
 
+/** The newest of these tabs that its group is about to show. */
+export function pendingShownTabId(tabIds: readonly string[]): string | undefined {
+  return [...pending.keys()].findLast((tabId) => {
+    const ask = pending.get(tabId)?.ask
+    return ask?.kind === 'open' && ask.willShow?.() === true && tabIds.includes(tabId)
+  })
+}
+
+/** Runs `run` once no open into this group is pending; at once when none is. */
+export function afterPendingGroupOpens(groupId: string, run: () => void): void {
+  const asked = [...pending.keys()].filter((tabId) => pendingTabGroupId(tabId) === groupId)
+  if (asked.length === 0) {
+    run()
+  } else {
+    // An open asked meanwhile may still fill the group.
+    afterPendingTabs(asked, () => afterPendingGroupOpens(groupId, run))
+  }
+}
+
 /** Whether main has yet to answer this tab's close: a repeat close joins it, sending nothing. */
 export function isTabClosePending(tabId: string): boolean {
   return pending.get(tabId)?.ask.kind === 'close'
+}
+
+/** An archive closes via RPC, without owning the layout's pending tab or its waiters. */
+export function beginPendingArchive(worktreeId: string): () => void {
+  const waiters: PendingTab['waiters'] = []
+  pendingArchives.set(waiters, worktreeId)
+  return () => {
+    if (pendingArchives.delete(waiters)) {
+      for (const done of waiters) {
+        done(null)
+      }
+    }
+  }
+}
+
+/** A frame can draw or drop the tab before main answers. Detach on timeout even if main never answers. */
+export function pendingWorkspaceAsks(
+  kind: PendingAsk['kind'],
+  includesWorkspace: (worktreeId: string) => boolean,
+  timeoutMs: number
+): Promise<void> | undefined {
+  if (!pending.size && (kind === 'open' || !pendingArchives.size)) {
+    return
+  }
+  const lists: PendingTab['waiters'][] = []
+  for (const { worktreeId, ask, waiters } of pending.values()) {
+    if (ask.kind === kind && includesWorkspace(worktreeId)) {
+      lists.push(waiters)
+    }
+  }
+  if (kind === 'close') {
+    for (const [waiters, id] of pendingArchives) {
+      if (includesWorkspace(id)) {
+        lists.push(waiters)
+      }
+    }
+  }
+  if (!lists.length) {
+    return
+  }
+  return new Promise<void>((resolve) => {
+    let remaining = lists.length
+    const timer = setTimeout(() => {
+      for (const list of lists) {
+        const index = list.indexOf(done)
+        if (index !== -1) {
+          list.splice(index, 1)
+        }
+      }
+      resolve()
+    }, timeoutMs)
+    function done(): void {
+      if (--remaining === 0) {
+        clearTimeout(timer)
+        resolve()
+      }
+    }
+    for (const list of lists) {
+      list.push(done)
+    }
+  })
 }
 
 /** Notes that a closeFile's cleanup waits on this tab's pending close. */
@@ -120,6 +205,28 @@ export function isEntityOpenPending(worktreeId: string, entityId: string): boole
     }
   }
   return false
+}
+
+/** Whether every tab still pending for this entity is an open whose drawn tab a frame now removes:
+ *  main replaced it before answering, so no pending ask still needs the entity's record. */
+export function pendingOpensAllRemoved(
+  entityId: string,
+  removedTabIds: ReadonlySet<string>
+): boolean {
+  let removed = false
+  for (const tabIds of byEntity.get(entityId)?.values() ?? []) {
+    for (const tabId of tabIds) {
+      const ask = pending.get(tabId)?.ask
+      if (ask?.kind === 'open' && ask.wrapsTab) {
+        continue
+      }
+      if (ask?.kind !== 'open' || !removedTabIds.has(tabId)) {
+        return false
+      }
+      removed = true
+    }
+  }
+  return removed
 }
 
 /** Snapshot once for a batch that tests many content records. */
@@ -165,6 +272,7 @@ export function afterPendingTabs(
 
 export function _resetPendingTabsForTests(): void {
   pending.clear()
+  pendingArchives.clear()
   revision++
   byEntity.clear()
 }

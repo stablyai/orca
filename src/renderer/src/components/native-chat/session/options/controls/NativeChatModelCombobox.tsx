@@ -25,10 +25,8 @@ import { AgentPickerModelRow } from '../../../../agent/AgentPickerModelRow'
 import { AgentPickerLegacyModelsToggle } from '../../../../agent/AgentPickerLegacyModelsToggle'
 import { useLegacyModelsExpanded } from '../../../../agent/use-legacy-models-expanded'
 import { useSetupModelHighlight } from '../../../../agent/use-setup-model-highlight'
-import {
-  NativeChatModelCliUpdatePrompt,
-  resolveModelCliUpdatePrompt
-} from './NativeChatModelCliUpdatePrompt'
+import { NativeChatModelCliUpdatePrompt } from './NativeChatModelCliUpdatePrompt'
+import { resolveModelCliUpdatePrompt } from '#shared/native-chat/input/session-options/native-chat-model-cli-update'
 
 type NativeChatModelComboboxProps = {
   choices: readonly SessionOptionSelectChoice[]
@@ -38,7 +36,7 @@ type NativeChatModelComboboxProps = {
   readOnlyReason: string | null
   /** A write is in flight; the rows take no pick until it settles, and the search stays usable. */
   busy: boolean
-  /** Called for a model other than the current one; the list stays as it is. */
+  /** Called for every pick, the current model too; the caller decides whether it writes. The list stays as it is. */
   onSelect: (value: string) => void
   /** The chat host's own CLI, too old for models on Orca's list. */
   cliUpdate?: SessionOptionsCliUpdate
@@ -109,11 +107,7 @@ export function NativeChatModelCombobox({
         legacy={Boolean(searching && choice.legacy)}
         current={current}
         disabled={readOnly}
-        onSelect={() => {
-          if (!current) {
-            onSelect(choice.value)
-          }
-        }}
+        onSelect={() => onSelect(choice.value)}
       />
     )
   }
@@ -170,14 +164,14 @@ export function NativeChatModelCombobox({
               {/* One keyed array, so a row moving between sections keeps its highlight. */}
               {[
                 ...sections.rows.map(renderChoice),
-                ...(sections.legacy?.rows ?? []).map(renderChoice),
                 <AgentPickerLegacyModelsToggle
                   key="legacy-toggle"
                   total={sections.legacy?.count ?? 0}
                   expanded={legacyExpanded}
                   selection="palette"
                   onToggle={toggleLegacy}
-                />
+                />,
+                ...(sections.legacy?.rows ?? []).map(renderChoice)
               ]}
             </CommandGroup>
           </NativeChatSessionOptionWriteGroup>

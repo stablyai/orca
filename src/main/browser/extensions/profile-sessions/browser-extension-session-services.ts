@@ -1,11 +1,16 @@
 import { browserSessionRegistry } from '../../sessions/profiles/browser-session-registry'
 import { browserExtensionSourceProfileId } from './browser-extension-route-profiles'
 import { webContents } from 'electron'
-import { parseChromeExtensionUrl } from '../../../../shared/browser/extensions/browser-extension-url'
+import { parseChromeExtensionUrl } from '#shared/browser/extensions/browser-extension-url'
 import { browserManager } from '../../guest-lifecycle/manager/browser-manager'
 import { observeBrowserExtensionCookieChanges } from '../api/cookies'
+import {
+  emitBrowserExtensionPrivacyTransition,
+  noteBrowserExtensionPrivacyLifecycle
+} from '../api/privacy'
 import { observeBrowserExtensionActionSession } from '../actions/browser-extension-action-registry'
 import { revokeBrowserExtensionActiveTabInSession } from '../permissions/browser-extension-active-tab'
+import { forgetBrowserExtensionInsertedCssInSession } from '../api/scripting-active-tab'
 import { getBrowserExtensionProfileIdForSession } from '../api-runtime/browser-extension-api-host'
 import { hasBrowserExtensionWorkerCallsInFlight } from '../api-runtime/browser-extension-worker-api-host'
 import { getActiveBrowserTabId } from '../tabs-and-windows/browser-extension-tab-model'
@@ -67,7 +72,7 @@ export function installBrowserExtensionSessionServices(): void {
   installBrowserExtensionIdleResume()
   installBrowserExtensionWebRequestForwarding()
   setBrowserSessionRequestDecider(browserExtensionDnrRequestDecider)
-  browserManager.setUnownedDownloadOwnerResolver(resolveExtensionDownloadOwner)
+  browserManager.downloadIntake.setUnownedOwnerResolver(resolveExtensionDownloadOwner)
   setBrowserExtensionSessionHooks({
     attached: (sess, profileId, enabledExtensionIds) => {
       // An id with no install never loads, so nothing should wait for it.
@@ -82,9 +87,10 @@ export function installBrowserExtensionSessionServices(): void {
       attachBrowserExtensionDnr(sess, profileId, enabledExtensionIds)
       if (!servedSessions.has(sess)) {
         servedSessions.add(sess)
-        sess.extensions.on('extension-loaded', (_event, extension) =>
+        sess.extensions.on('extension-loaded', (_event, extension) => {
           forgetBrowserExtensionCleanStartNeed(profileId, extension.id)
-        )
+          noteBrowserExtensionPrivacyLifecycle(sess, profileId, extension, true)
+        })
         sess.extensions.on('extension-unloaded', (_event, extension) => {
           // Why: a call main was still handling may have changed state the reattach can't see.
           if (hasBrowserExtensionWorkerCallsInFlight(sess, extension.id)) {
@@ -92,11 +98,13 @@ export function installBrowserExtensionSessionServices(): void {
           }
           forgetBrowserExtensionContentScriptRestore(sess, extension.id)
           revokeBrowserExtensionActiveTabInSession(sess, extension.id)
+          forgetBrowserExtensionInsertedCssInSession(sess, extension.id)
           // Why the attach-time id: deleting a profile forgets its session before unloading.
           closeBrowserExtensionSidePanelsForExtension(profileId, extension.id)
           if (!isBrowserExtensionStateKeptWhileIdle(profileId, extension.id)) {
             forgetBrowserExtensionSessionState(profileId, extension.id)
           }
+          noteBrowserExtensionPrivacyLifecycle(sess, profileId, extension, false)
         })
       }
     },
@@ -122,6 +130,12 @@ export function installBrowserExtensionSessionServices(): void {
         }
       }
       return extensionIds
+    },
+    notLoaded: (sess, profileId, extensionId) => {
+      // Others saw its settings apply while it was starting.
+      if (!sess.extensions.getExtension(extensionId)) {
+        emitBrowserExtensionPrivacyTransition(sess, profileId, extensionId, false)
+      }
     },
     detached: stopObservingBrowserExtensionWebRequests,
     loaded: async (sess, profileId, extension) => {

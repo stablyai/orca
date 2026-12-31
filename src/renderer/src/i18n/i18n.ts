@@ -23,6 +23,7 @@ import type { PluginLanguagePackRegistration } from '../../../shared/plugins/art
 import { withTimeout } from '../../../shared/concurrency/promise-timeout-fallback'
 import { supportedIntlLocale } from './intl-locale-support'
 import { createOrcaI18n } from '../../../shared/i18n/orca-i18n-instance'
+import { createListenerSet } from '../../../shared/collections/listener-set'
 
 // Fetch catalogs as data: Chromium caches rejected module imports for the document's lifetime.
 const NON_DEFAULT_LOCALE_URLS: Record<Exclude<SupportedUiLocale, 'en'>, string> = {
@@ -91,34 +92,24 @@ let plainTranslationCacheScope = ''
 // translate() reads only the active language and its fallbacks, so bundles added for other
 // languages (catalog prefetch, plugin packs) must not re-render every useTranslate() consumer.
 let activeResourceVersion = 0
-const translationScopeListeners = new Set<() => void>()
-const notifyTranslationScope = (): void => {
-  for (const listener of translationScopeListeners) {
-    listener()
-  }
-}
+const translationScopeListeners = createListenerSet()
 const onBundleChange = (language: string): void => {
   if (language === i18n.language || i18n.languages?.includes(language)) {
     activeResourceVersion += 1
-    notifyTranslationScope()
+    translationScopeListeners.notify()
   }
 }
 i18n.store.on('added', onBundleChange)
 i18n.store.on('removed', onBundleChange)
 // The language is part of the scope itself, so re-selecting the same one changes nothing.
-i18n.on('languageChanged', notifyTranslationScope)
+i18n.on('languageChanged', translationScopeListeners.notify)
 
 /** Changes exactly when translate() results can change: init, active language or its resources. */
 export function getTranslationScope(): string {
   return `${i18n.isInitialized}\0${i18n.language}\0${activeResourceVersion}`
 }
 
-export function subscribeTranslationScope(listener: () => void): () => void {
-  translationScopeListeners.add(listener)
-  return () => {
-    translationScopeListeners.delete(listener)
-  }
-}
+export const subscribeTranslationScope = translationScopeListeners.subscribe
 
 export function translate(key: string, fallback: string, options?: TOptions): string {
   if (options !== undefined) {
@@ -181,11 +172,16 @@ export async function setRendererUiLanguage(language: UiLanguage): Promise<void>
   }
 }
 
-/** Resolve an Intl-compatible BCP-47 tag: plugin pack resources use the pack’s declared tag, then the default locale. */
-export function getIntlLocale(): string {
+/** Active UI language as a BCP-47 tag: plugin pack resources map to the pack’s declared tag. */
+export function getUiLanguageTag(): string {
   const active = i18n.language
   const pack = orcaI18n.getPluginLanguagePacks().find((entry) => entry.resourceLanguage === active)
-  return supportedIntlLocale(pack?.locale ?? active, Intl.DateTimeFormat)
+  return pack?.locale ?? active
+}
+
+/** getUiLanguageTag() when Intl supports it, else the default locale. */
+export function getIntlLocale(): string {
+  return supportedIntlLocale(getUiLanguageTag(), Intl.DateTimeFormat)
 }
 
 /** getIntlLocale() for values inside `key`'s copy; English when that copy falls back to English. */

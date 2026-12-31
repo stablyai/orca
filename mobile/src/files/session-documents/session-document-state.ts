@@ -13,6 +13,8 @@ export type MarkdownDocState =
       stale?: boolean
       saving?: boolean
       saveError?: string
+      /** The computer's file changed under these edits, so only Overwrite can save them. */
+      conflict?: true
       /** Changes only on phone edits and saves, not host metadata updates. */
       localRevision?: number
       readOnlyReason?: string
@@ -29,7 +31,7 @@ export type FileDocState =
   | { status: 'ready'; kind: 'image'; dataUri: string }
   | { status: 'ready'; kind: 'html'; content: string }
   | { status: 'ready'; kind: 'svg'; content: string; truncated: boolean; byteLength: number }
-  | { status: 'error'; message: string }
+  | { status: 'error'; message: string; sharePath?: string }
 
 export type ReadyFileDocState = Extract<FileDocState, { status: 'ready' }>
 
@@ -37,4 +39,14 @@ export type DirtyMarkdownDraft = {
   tabId: string
   title: string
   content: string
+  /** Its save is on the way already. */
+  saving?: boolean
+  /** Words kept from before a relaunch, in no open document yet: the version they were typed on. */
+  keptOnVersion?: string
+}
+
+/** Notes with unsaved words that something would throw away; `proceed` does it once they are saved or given up. */
+export type UnsavedNotes = {
+  drafts: readonly DirtyMarkdownDraft[]
+  proceed: () => void
 }

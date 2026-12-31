@@ -20,9 +20,9 @@ import {
 /** The head queued card as an empty Cmd/Ctrl+Enter reaches it. */
 export type MobileNativeChatSteerHead = {
   /** Whether the chord would press it now, read from the rendered queue. */
-  steers: (alternateSteers: boolean) => boolean
+  steers: (offersChoice: boolean) => boolean
   /** Runs its own Steer or Send; false where that press is unavailable. */
-  run: (alternateSteers: boolean) => boolean
+  run: (offersChoice: boolean) => boolean
   /** Lights it while the composer previews sending it. */
   light: (lit: boolean) => void
   /** Sending mid-turn cancels the running turn first. */
@@ -31,6 +31,8 @@ export type MobileNativeChatSteerHead = {
 
 export type MobileNativeChatComposerTray = {
   content?: ReactNode
+  /** Names the queued messages in `content`, so the dock moves when they change. */
+  queueKey?: string
   composerInputRef?: RefObject<TextInputInstance | null>
   steerHead?: MobileNativeChatSteerHead
 }
@@ -74,6 +76,7 @@ export function useMobileNativeChatComposerTray({
     onMove,
     pause,
     onResume,
+    limitHolds,
     sessionKey,
     steerHeld,
     agentWorking,
@@ -107,26 +110,28 @@ export function useMobileNativeChatComposerTray({
           onMove,
           pause,
           onResume,
+          limitHolds,
           steerHeld,
           headLight,
           agentWorking,
           steerInterrupts
         })
       ),
+      queueKey: [pause ? 'paused' : '', ...(cards ?? []).map((card) => card.messageId)].join(' '),
       composerInputRef,
       steerHead: {
-        steers: (alternateSteers: boolean) => {
+        steers: (offersChoice: boolean) => {
           const head = mobileNativeChatChordHeadId(
             { cards, steerHeld, agentWorking, steerInterrupts, editor },
-            alternateSteers
+            offersChoice
           )
           // A card whose own action is on its way would refuse the press, as desktop hides it then.
           return head !== null && !actions.busyIds.has(head)
         },
-        run: (alternateSteers: boolean) => {
+        run: (offersChoice: boolean) => {
           const head = mobileNativeChatChordHeadId(
             { cards, steerHeld, agentWorking, steerInterrupts, editor },
-            alternateSteers
+            offersChoice
           )
           return head !== null && actions.run(head, onSend)
         },
@@ -151,6 +156,7 @@ export function useMobileNativeChatComposerTray({
       onResume,
       onSend,
       pause,
+      limitHolds,
       sessionKey,
       steerHeld,
       headLight,

@@ -3,6 +3,8 @@ import process from 'node:process'
 import { pathToFileURL } from 'node:url'
 import type { OrcaInternalChildName } from '../../../../src/shared/runtime/orcad-internal-child'
 
+declare const __ORCA_ORCAD_STANDALONE__: boolean | undefined
+
 export async function dispatchOrcadInternalMainChild(
   childName: Exclude<OrcaInternalChildName, 'cli'>,
   remainingArgs: readonly string[]
@@ -23,13 +25,21 @@ export async function dispatchOrcadInternalMainChild(
       await import('../../../../src/main/computer/computer-sidecar')
       break
     case 'backend-entry':
-      await import('../../../../src/main/backend/backend-entry')
+      if (typeof __ORCA_ORCAD_STANDALONE__ === 'boolean' && __ORCA_ORCAD_STANDALONE__) {
+        throw new Error('Standalone orcad does not bundle desktop backend-entry.')
+      } else {
+        // Without the else, non-AOT builds keep the import.
+        await import('../../../../src/main/backend/backend-entry')
+      }
       break
     case 'utility-worker-host-entry':
       await import('../../../../src/main/utility-worker-host/utility-worker-host-entry')
       break
     case 'plugin-host-entry':
       await import('../../../../src/main/plugins/workers/plugin-host-entry')
+      break
+    case 'wsl-transcript-fs-process-entry':
+      await import('../../../../src/main/native-chat/transcript-filesystem/process/wsl-transcript-fs-process-entry')
       break
     case 'run-script': {
       const scriptPath = remainingArgs[0]
@@ -55,6 +65,12 @@ export async function dispatchOrcadInternalMainChild(
     case 'owner-admission': {
       const { runOrcadInternalOwnerAdmission } = await import('./orcad-internal-remote-probes')
       runOrcadInternalOwnerAdmission(remainingArgs[0])
+      break
+    }
+    case 'adopted-directory-probe': {
+      const { runAdoptedDirectoryProbe } =
+        await import('../../../../src/main/native-chat/agent-session-journal/history-import/adopted-directory-probe')
+      await runAdoptedDirectoryProbe()
       break
     }
     case 'cross-ns-socket-probe': {

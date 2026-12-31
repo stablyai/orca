@@ -2,14 +2,14 @@
 // failed to start carried ahead of it (external-conversation-returned-carry).
 import { randomUUID } from 'node:crypto'
 import { leaveEligibleBatch } from './external-conversation-leave-eligibility'
-import type { ExternalConversationLink } from '../../shared/connectors/external-conversation-link'
-import { connectorAskerPrompt, connectorPlainMessages } from '../../shared/connector-asker-prompt'
-import { CHAT_GONE_REFUSAL } from '../../shared/connectors/connector-cloud-contract'
-import { createStructuredAgentSessionOperationId } from '../../shared/agent-session/lifecycle/operations/structured-agent-session-mutation'
+import type { ExternalConversationLink } from '#shared/connectors/external-conversation-link'
+import { connectorAskerPrompt, connectorPlainMessages } from '#shared/connector-asker-prompt'
+import { CHAT_GONE_REFUSAL } from '#shared/connectors/connector-cloud-contract'
+import { createStructuredAgentSessionOperationId } from '#shared/agent-session/lifecycle/operations/structured-agent-session-mutation'
 import { sendAgentTurn } from '../runtime/orchestration/turn-delivery/send-agent-turn'
 import type { BotThreadSwitch } from './external-conversation-chat-delivery'
 import { refusalOf } from './external-conversation-chain'
-import { storedConnectorAsker } from '../../shared/connector-message-asker'
+import { storedConnectorAsker } from '#shared/connector-message-asker'
 import { rejectedSendRefusal } from './external-conversation-failure'
 import {
   carriedFields,
@@ -18,7 +18,7 @@ import {
   type CarriedMessages
 } from './external-conversation-returned-carry'
 import { callerFor, type ConversationChat } from './external-conversation-chat'
-import { messageWords } from '../../shared/agent-session/lifecycle/stopping/agent-session-stopped-history'
+import { messageWords } from '#shared/agent-session/lifecycle/stopping/agent-session-stopped-history'
 import { refused, type ConnectorMessage, type Delivery } from './external-conversation-types'
 
 /** Sent as a person's message would be: a busy chat takes it into the running turn. A bot's is
@@ -66,6 +66,12 @@ export async function deliverToChat(
               delivery.images?.length ?? 0
             )
           : NOTHING_CARRIED
+      if (
+        delivery.answerAsyncQuestionId &&
+        isAsyncQuestionStale(chat, link.sessionId, delivery.answerAsyncQuestionId)
+      ) {
+        return refused('prompt_not_pending')
+      }
       const outcome = await sendConnectorTurn(chat, link, delivery, carried, admit)
       if (
         outcome.kind === 'refused' &&
@@ -98,9 +104,12 @@ export async function deliverToChat(
         ? { outcome: 'unknown', reason: 'writer_failed' }
         : { outcome: 'accepted' }
     }
-  } catch {
+  } catch (error) {
     if (admitted) {
       return { outcome: 'unknown', reason: 'writer_failed' }
+    }
+    if (error instanceof Error && error.message === 'prompt_not_pending') {
+      return refused('prompt_not_pending')
     }
     return refused(delivery.signal.aborted ? refusalOf(delivery.signal) : 'agent_not_reachable')
   }
@@ -108,6 +117,16 @@ export async function deliverToChat(
 
 // Reads of the carried cards before the message goes alone: each retry follows a person's change.
 const CARRY_READS = 3
+
+/** Rejects when in-memory status shows the question already closed; at-rest reads were checked upfront. */
+function isAsyncQuestionStale(
+  chat: ConversationChat,
+  sessionId: string,
+  questionId: string
+): boolean {
+  const summary = chat.readStatusSummary?.(sessionId)
+  return summary !== undefined && summary?.awaitsQuestion?.itemId !== questionId
+}
 
 async function sendConnectorTurn(
   chat: ConversationChat,
@@ -163,13 +182,14 @@ async function sendConnectorTurn(
           ...(delivery.later ?? [])
         ]),
         ...carriedFields(carried),
-        // Its reply outbox rows commit with this admission (design item 125).
+        // Its reply outbox rows commit with this admission.
         ...(delivery.reply && delivery.deliveryId
           ? {
               connectorDelivery: {
                 account: delivery.reply.account,
                 conversation: { source: link.source, externalId: link.externalId },
                 deliveryId: delivery.deliveryId,
+                ...(delivery.reply.bindingId ? { bindingId: delivery.reply.bindingId } : {}),
                 ...(carriedIds.length ? { carried: carriedIds } : {}),
                 ...(link.bot && directedSlack.length ? { directedSlack } : {})
               }
@@ -186,6 +206,12 @@ async function sendConnectorTurn(
       beforeRun: () => {
         if (signal.aborted) {
           throw new Error(refusalOf(signal))
+        }
+        if (
+          delivery.answerAsyncQuestionId &&
+          isAsyncQuestionStale(chat, link.sessionId, delivery.answerAsyncQuestionId)
+        ) {
+          throw new Error('prompt_not_pending')
         }
         admit()
       }

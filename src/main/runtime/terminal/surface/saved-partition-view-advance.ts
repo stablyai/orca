@@ -1,14 +1,14 @@
 // Build the incremental LoadedWorkspaceLayoutRead and delta keys for view/fact-only window saves.
 
-import type { WorkspaceSessionPartitionId } from '../../../../shared/workspace-session/teammate-homes-session-partition'
-import { structuralValuesEqual } from '../../../../shared/collections/structural-value-equality'
-import { pickStoredFields } from '../../../../shared/workspace-layout/persistence/stored-record-fields'
+import type { WorkspaceSessionPartitionId } from '#shared/workspace-session/teammate-homes-session-partition'
+import { structuralValuesEqual } from '#shared/collections/structural-value-equality'
+import { pickStoredFields } from '#shared/workspace-layout/persistence/stored-record-fields'
 import {
   VIEW_SESSION_FIELDS,
   type DesktopLayoutView
-} from '../../../../shared/workspace-layout/persistence/workspace-layout-beside'
-import type { LoadedWorkspaceLayoutRead } from '../../../../shared/workspace-layout/persistence/workspace-layout-load-types'
-import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
+} from '#shared/workspace-layout/persistence/workspace-layout-beside'
+import type { LoadedWorkspaceLayoutRead } from '#shared/workspace-layout/persistence/workspace-layout-load-types'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
 import { hasOrphanBrowserTab } from './saved-partition-session-diff'
 import type { PartitionLoad } from './workspace-layout-partition-reload'
 

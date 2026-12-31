@@ -10,8 +10,8 @@ import type { AcpSubagents } from './acp-subagents'
 import type { AcpThreadGoalTimeline } from './acp-thread-goal-timeline'
 import type { AcpTimelineOwnership } from './acp-timeline-ownership'
 import type { AcpTurnFailures } from './acp-turn-failures'
-import type { AgentJournalToolCallItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
-import type { AgentJournalTurnScope } from '../../../shared/agent-session/journal/agent-session-journal-turn-scope'
+import type { AgentJournalToolCallItem } from '#shared/agent-session/journal/agent-session-journal-types'
+import type { AgentJournalTurnScope } from '#shared/agent-session/journal/agent-session-journal-turn-scope'
 import type { AcpToolTimeline } from './acp-tool-timeline'
 import type { SessionNotification, SessionUpdate } from '../generated/acp-protocol.generated'
 import { hasStructuredPlanSteps, translateStructuredAcpPlanUpdate } from './acp-plan-update'
@@ -28,7 +28,8 @@ function advancesPastRunningExecute(update: SessionUpdate, dialect: AcpDialect):
   return (
     update.sessionUpdate === 'plan' ||
     (dialect.structuredPlanTasks === true && update.sessionUpdate === 'plan_update') ||
-    update.sessionUpdate === 'tool_call'
+    // Not `tool_call`: one step starts several calls at once, right after its usage_update.
+    (dialect.usageEndsModelStep === true && update.sessionUpdate === 'usage_update')
   )
 }
 
@@ -102,14 +103,14 @@ export function translatePreparedAcpSessionUpdate(
   context: AcpPreparedSessionUpdateContext
 ): ProviderTimelineEvent[] {
   const { standard, turn, at, join } = input
+  const { update } = standard
+  // Keep the envelope's turn and usage events, but don't switch text channels for a placeholder.
+  if (context.dialect.isPlaceholderThought?.(update)) {
+    return []
+  }
   const running = context.running()
-  const prepared = context.ownership.prepareUpdate({
-    turn,
-    update: standard.update,
-    running,
-    join,
-    numbersMessages: context.numbersMessages
-  })
+  const { numbersMessages } = context
+  const prepared = context.ownership.prepareUpdate({ turn, update, running, join, numbersMessages })
   const emitted = acpSessionUpdate(standard, turn, at, {
     tools: context.ownership.tools,
     usage: context.usage,
@@ -167,7 +168,6 @@ export function acpSessionUpdate(
     advancesPastRunningExecute(update, context.dialect)
       ? context.tools.background(turn, join.join, {
           executeOnly: true,
-          excludeCallId: update.sessionUpdate === 'tool_call' ? update.toolCallId : undefined,
           liveInTurn: true,
           at
         })
@@ -220,7 +220,8 @@ export function acpSessionUpdate(
           update.toolCallId,
           dialect.toolIdleWork(update, call),
           update.status === 'completed' || update.status === 'failed',
-          update.sessionUpdate === 'tool_call'
+          update.sessionUpdate === 'tool_call',
+          at
         )
       }
       const backgrounded = tools.backgroundTask(update, dialect, at, (id) =>
@@ -237,10 +238,23 @@ export function acpSessionUpdate(
       const tool = events[0]
       const body = tool && 'body' in tool && tool.body?.kind === 'tool-call' ? tool.body : null
       const call = body ? tools.wholeCall(update.toolCallId, body) : null
+      if (turn !== undefined && call && dialect.agentTaskKill?.isKill(call)) {
+        tools.backgrounded.noteAgentKill()
+      }
       if (call) {
         applyIdleWork(call)
       }
-      const subagentUpdates = call ? (dialect.toolSubagents?.(update, call) ?? []) : []
+      const subagentUpdates = call
+        ? (dialect.toolSubagents?.(update, call, {
+            pending: tools.isPending(update.toolCallId),
+            rememberedSubagentId: tools.subagentId(update.toolCallId)
+          }) ?? [])
+        : []
+      if (update.status === 'completed' || update.status === 'failed') {
+        tools.forgetSubagentId(update.toolCallId)
+      } else if (subagentUpdates[0]?.id) {
+        tools.rememberSubagentId(update.toolCallId, subagentUpdates[0].id)
+      }
       // Register subagents before excluding them from background tasks.
       const subagentEvents = subagents.translate(subagentUpdates, join.join, at)
       const tasks = (call ? (dialect.toolBackgroundTasks?.(update, call, at) ?? []) : []).filter(
@@ -290,9 +304,12 @@ export function acpSessionUpdate(
       ]
     }
     case 'usage_update':
-      return context.usage
-        ? context.usage.update(acpWindowUsage(update, at), join.join)
-        : [{ type: 'context.usage', usage: acpWindowUsage(update, at), ...join }]
+      return [
+        ...prefix,
+        ...(context.usage
+          ? context.usage.update(acpWindowUsage(update, at), join.join)
+          : [{ type: 'context.usage' as const, usage: acpWindowUsage(update, at), ...join }])
+      ]
     case 'available_commands_update':
     case 'current_mode_update':
     case 'config_option_update':

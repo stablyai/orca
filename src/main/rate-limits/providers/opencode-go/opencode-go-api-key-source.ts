@@ -7,12 +7,16 @@ import {
 import { isWslUncPath } from '../../../../shared/file-access/wsl-paths'
 import { resolveOpenCodeDataDirectory } from '../../../opencode/accounts/opencode-data-directory'
 import { readOpenCodeGoCredential } from '../../../foreign-sqlite-readers/foreign-sqlite-reader-spawn'
+import type { OpenCodeConsoleLogin } from '../../../foreign-sqlite-readers/opencode-go-credential-result'
 import { getManagedDataAccountService } from '../../../managed-data-accounts/service'
-import { resolveLoginShellEnvironment } from '../../../startup/shell-environment/login-shell-environment'
+import { resolveLoginShellEnvironment } from '../../../shell-environment/login-shell-environment'
 import {
   detectOpenCodeCredentialBackend,
   type OpenCodeCredentialBackend
 } from '../../../opencode/accounts/opencode-credential-backend'
+import { isPlainRecord } from '../../../../shared/validation/plain-record'
+import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
+import { parseJsonWithoutByteOrderMark } from '#shared/text/byte-order-mark'
 
 const OPENCODE_GO_INTEGRATION_ID = 'opencode-go'
 // models.dev shares this variable between OpenCode and Go.
@@ -29,18 +33,22 @@ export type OpenCodeGoApiKeyTier =
   | 'opencode-credential-database'
 
 export type OpenCodeGoApiKeyResolution =
-  | { status: 'found'; key: string; tier: OpenCodeGoApiKeyTier }
-  /** Console sign-in usage is scoped to its org. */
-  | { status: 'found'; key: string; tier: 'opencode-console-login'; orgId: string }
+  /** consoleLogin: tried when the key is rejected or has no Go. */
+  | {
+      status: 'found'
+      key: string
+      tier: OpenCodeGoApiKeyTier
+      consoleLogin?: OpenCodeConsoleLogin
+    }
+  /** Console sign-in usage is scoped to its org, when it names one. */
+  | ({ status: 'found'; tier: 'opencode-console-login' } & OpenCodeConsoleLogin)
   | { status: 'missing' }
   /** A credential database failed to read while OPENCODE_API_KEY was set. */
   | { status: 'credential-database-unreadable' }
 
-type OpenCodeConsoleLogin = { key: string; orgId: string }
-
 export type OpenCodeCredentialDatabaseGoKeyRead =
-  | { status: 'found'; key: string }
   /** consoleLogin: the first OpenCode Console sign-in seen; callers try it after every Go key tier. */
+  | { status: 'found'; key: string; consoleLogin?: OpenCodeConsoleLogin }
   | { status: 'missing' | 'unreadable'; consoleLogin?: OpenCodeConsoleLogin }
 
 export function getOpenCodeAuthFilePath(
@@ -50,12 +58,8 @@ export function getOpenCodeAuthFilePath(
   return join(resolveOpenCodeDataDirectory(environment, homeDirectory), AUTH_FILE_NAME)
 }
 
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return typeof value === 'object' && value !== null && !Array.isArray(value)
-}
-
 function keyFromCredentialRecord(value: unknown): string | null {
-  if (!isRecord(value) || value.type !== 'api') {
+  if (!isPlainRecord(value) || value.type !== 'api') {
     return null
   }
   return trimmedKey(value.key)
@@ -79,7 +83,9 @@ function readOpenCodeInlineGoKey(environment: NodeJS.ProcessEnv): {
       const parsed: unknown = JSON.parse(content)
       return {
         configured: true,
-        key: isRecord(parsed) ? keyFromCredentialRecord(parsed[OPENCODE_GO_INTEGRATION_ID]) : null
+        key: isPlainRecord(parsed)
+          ? keyFromCredentialRecord(parsed[OPENCODE_GO_INTEGRATION_ID])
+          : null
       }
     } catch {
       // V1 ignores invalid inline JSON and then reads auth.json.
@@ -102,22 +108,14 @@ export function readOpenCodeAuthFileGoKey(
     if (raw.length > MAX_AUTH_FILE_BYTES) {
       return null
     }
-    const parsed: unknown = JSON.parse(raw)
-    if (!isRecord(parsed)) {
+    const parsed = parseJsonWithoutByteOrderMark(raw)
+    if (!isPlainRecord(parsed)) {
       return null
     }
     return keyFromCredentialRecord(parsed[OPENCODE_GO_INTEGRATION_ID])
   } catch {
     return null
   }
-}
-
-function isMissingPathError(error: unknown): boolean {
-  return (
-    error instanceof Error &&
-    'code' in error &&
-    (error.code === 'ENOENT' || error.code === 'ENOTDIR')
-  )
 }
 
 /** OpenCode 2 imports auth.json once, then /connect writes SQLite; fresh installs can have no legacy entry.
@@ -133,7 +131,7 @@ export async function readOpenCodeCredentialDatabaseGoKey(
       undefined,
       (path, error) => {
         // UNC databases are never opened here, so their listing failure supplies no read evidence.
-        if (!isWslUncPath(path) && !isMissingPathError(error)) {
+        if (!isWslUncPath(path) && !isDefinitiveAbsence(error)) {
           sawUnreadable = true
         }
       },
@@ -153,9 +151,10 @@ export async function readOpenCodeCredentialDatabaseGoKey(
     const read = await readOpenCodeGoCredential(path)
     if (read.status === 'found') {
       if (read.integration === 'opencode-go') {
-        return { status: 'found', key: read.key }
+        consoleLogin ??= read.consoleLogin
+        return { status: 'found', key: read.key, ...(consoleLogin && { consoleLogin }) }
       }
-      consoleLogin ??= { key: read.key, orgId: read.orgId }
+      consoleLogin ??= { key: read.key, ...(read.orgId && { orgId: read.orgId }) }
     }
     // An unreadable/foreign/locked DB may hold a key; continue looking before declaring absence.
     sawUnreadable ||= read.status === 'unreadable'
@@ -200,7 +199,7 @@ export async function resolveOpenCodeGoApiKey(input: {
   if (backend === 'v2') {
     const fromDatabase = await readOpenCodeCredentialDatabaseGoKey(environment)
     if (fromDatabase.status === 'found') {
-      return { status: 'found', key: fromDatabase.key, tier: 'opencode-credential-database' }
+      return { ...fromDatabase, tier: 'opencode-credential-database' }
     }
     databaseUnreadable = fromDatabase.status === 'unreadable'
     consoleLogin = fromDatabase.consoleLogin
@@ -212,7 +211,12 @@ export async function resolveOpenCodeGoApiKey(input: {
   const fromAuthFile =
     backend && !inline?.configured ? readOpenCodeAuthFileGoKey(environment) : null
   if (fromAuthFile) {
-    return { status: 'found', key: fromAuthFile, tier: 'opencode-auth-file' }
+    return {
+      status: 'found',
+      key: fromAuthFile,
+      tier: 'opencode-auth-file',
+      ...(consoleLogin && { consoleLogin })
+    }
   }
   const fromEnvironment = trimmedKey(environment[OPENCODE_API_KEY_ENV])
   // Orca's own copy is only a hint, so its unreadable database does not withhold the env key.
@@ -220,7 +224,12 @@ export async function resolveOpenCodeGoApiKey(input: {
     return { status: 'credential-database-unreadable' }
   }
   if (fromEnvironment) {
-    return { status: 'found', key: fromEnvironment, tier: 'environment' }
+    return {
+      status: 'found',
+      key: fromEnvironment,
+      tier: 'environment',
+      ...(consoleLogin && { consoleLogin })
+    }
   }
   if (consoleLogin) {
     return { status: 'found', ...consoleLogin, tier: 'opencode-console-login' }

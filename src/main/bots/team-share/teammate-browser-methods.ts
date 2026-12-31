@@ -1,6 +1,6 @@
 // Every browser method a workspace teammate can send, in exactly one bucket. A method missing here is
 // refused for them, so a new one can't reach the owner's tabs or window without a decision; the owner
-// never reads this. `browserTabListOf` resolves the list an `ownList` method is answered from.
+// never reads this. `CallerTabLists.browserListOf` resolves the list an `ownList` method is answered from.
 
 /** `ownList`: tab rows or indexes, answered from the caller's own list alone (empty when it cannot
  *  be resolved), and the pages they open, filed into it (refused when it cannot); in a shared list
@@ -146,6 +146,7 @@ export const TEAMMATE_BROWSER_METHODS = {
     'browser.profileList',
     'browser.profileListSourceSites',
     'browser.profileRefreshCookies',
+    'browser.profileSetDefault',
     'browser.screencast.reclaimForDesktop'
   ]
 } as const satisfies Record<string, readonly `browser.${string}`[]>

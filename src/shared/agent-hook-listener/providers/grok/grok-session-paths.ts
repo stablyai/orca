@@ -5,6 +5,7 @@ import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'nod
 import { blake3 } from '@noble/hashes/blake3'
 import { bytesToHex } from '@noble/hashes/utils'
 import { resolveAbsoluteDirOverride } from '../../../file-access/absolute-dir-override'
+import { readEnvironmentVariable } from '../../../shell/launch/environment-overlay'
 import { GrokSessionPathLookupQueue } from './grok-session-path-lookup-queue'
 import { openDirectory } from '../../../open-directory'
 
@@ -15,7 +16,7 @@ export const GROK_SESSION_ID_MAX_LENGTH = 128
 // Bound candidate probes so corrupt/enormous roots cannot stall hook/main hot paths.
 export const GROK_SESSION_GROUP_SCAN_MAX_ENTRIES = 2_048
 
-export type GrokSessionPathEnv =
+type GrokSessionPathEnv =
   | NodeJS.ProcessEnv
   | Partial<Record<'GROK_HOME' | 'HOME' | 'USERPROFILE', string | undefined>>
 
@@ -33,7 +34,10 @@ export function resolveGrokHomeDir(
   env: GrokSessionPathEnv = process.env,
   homeDir: string = homedir()
 ): string {
-  return resolveAbsoluteDirOverride(env.GROK_HOME, join(homeDir, '.grok'))
+  return resolveAbsoluteDirOverride(
+    readEnvironmentVariable(env, 'GROK_HOME'),
+    join(homeDir, '.grok')
+  )
 }
 
 export function resolveGrokSessionsDir(

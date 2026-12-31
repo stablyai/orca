@@ -1,5 +1,5 @@
 import { useTranslate } from '@/i18n/use-translate'
-import type { PairingNetworkInterface } from '../../../../shared/remote-runtime/pairing/pairing-address-auto-selection'
+import type { PairingNetworkInterface } from '#shared/remote-runtime/pairing/pairing-address-auto-selection'
 import { HeroFlow, type Platform, type StepIndex } from './MobileHero'
 import { HeroIntro } from './MobileHeroIntro'
 import { HeroPaired } from './MobileHeroPairedDevices'
@@ -8,13 +8,11 @@ import { getInstallCopy } from './mobile-platform-copy'
 import type { MobilePageStage } from './mobile-page-stage'
 import { MobilePageToolbar } from './MobilePageToolbar'
 import { PhoneCarousel } from './PhoneCarousel'
-import type { MobilePairingConnectionMode } from '../../../../shared/remote-runtime/pairing/mobile-pairing-connection-mode'
-import type { MobileRelayMintFailure } from '../../../../shared/remote-runtime/relay/mobile-relay-mint-failure'
+import type { MobilePairingConnectionMode } from '#shared/remote-runtime/pairing/mobile-pairing-connection-mode'
+import type { MobileRelayMintFailure } from '#shared/remote-runtime/relay/mobile-relay-mint-failure'
 
 type MobilePageContentProps = {
   closeMobilePage: () => void
-  copyInstallUrl: () => void
-  copyPairingCode: () => void
   devices: readonly PairedMobileDevice[]
   enterFlow: () => void
   generatePairing: (rotate: boolean) => void
@@ -44,7 +42,7 @@ type MobilePageContentProps = {
   relayMintFailure: MobileRelayMintFailure | null
   onUseLan: () => void
   onRetryRelay: () => void
-  onCopyRelayDiagnostics: () => void
+  onCopyRelayDiagnostics: () => Promise<boolean>
   platform: Platform
   refreshingNetworkInterfaces: boolean
   revokeDevice: (id: string) => void
@@ -60,8 +58,6 @@ type MobilePageContentProps = {
 
 export function MobilePageContent({
   closeMobilePage,
-  copyInstallUrl,
-  copyPairingCode,
   devices,
   enterFlow,
   generatePairing,
@@ -132,7 +128,6 @@ export function MobilePageContent({
               installCopy={getInstallCopy(platform, t)}
               onOpenAndroidInstallGuide={openAndroidInstallGuide}
               onOpenInstallUrl={openInstallUrl}
-              onCopyInstallUrl={copyInstallUrl}
               pairQrDataUrl={pairQrDataUrl}
               pairQrSize={pairQrSize}
               pairingUrl={pairingUrl}
@@ -147,7 +142,6 @@ export function MobilePageContent({
               onConnectionModeChange={handleConnectionModeChange}
               onRegeneratePairing={() => generatePairing(true)}
               canGeneratePairing={canGeneratePairing}
-              onCopyPairingCode={copyPairingCode}
               networkInterfaces={networkInterfaces}
               customAddresses={customAddresses}
               selectedAddress={selectedAddress}

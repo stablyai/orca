@@ -25,7 +25,7 @@ import { getWrapperTitleSegments } from './terminal-title-wrapper-segments'
 export type AgentStatus = 'working' | 'permission' | 'idle'
 
 const CLAUDE_COMMAND_RE = String.raw`(?:.*[\\/])?claude(?:\.(?:exe|cmd|bat|ps1))?`
-export const CLAUDE_MANAGEMENT_TITLE_RE = new RegExp(
+const CLAUDE_MANAGEMENT_TITLE_RE = new RegExp(
   String.raw`^\s*(?:"${CLAUDE_COMMAND_RE}"|'${CLAUDE_COMMAND_RE}'|${CLAUDE_COMMAND_RE})\s+agents\s*$`,
   'i'
 )
@@ -146,10 +146,6 @@ export function isClaudeIdentityFrameSegment(title: string): boolean {
   return CLAUDE_IDENTITY_FRAME_RE.test(
     stripLeadingAgentTitleDecorationOrEmpty(title).trim().toLowerCase()
   )
-}
-
-export function isClaudeIdentityFrameTitle(title: string): boolean {
-  return getWrapperTitleSegments(title).some(isClaudeIdentityFrameSegment)
 }
 
 // Cursor is ordinary task vocabulary; match only its native literal and controlled hook-synthesized titles.

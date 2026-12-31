@@ -1,15 +1,12 @@
-import { getAppEnvironment } from '../../../../../shared/app-lifecycle/app-environment'
-import {
-  getRepoExecutionHostId,
-  parseExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
+import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
+import { getRepoExecutionHostId, parseExecutionHostId } from '#shared/execution-host/execution-host'
 
-import type { FolderWorkspace } from '../../../../../shared/folder-workspaces/folder-workspace-types'
-import type { ProjectGroup } from '../../../../../shared/project/groups/project-group-types'
-import type { ProjectHostSetup } from '../../../../../shared/project/project-types'
-import type { OrcadMigrationSourceCutover } from '../../../../../shared/orcad-migration/orcad-migration-source-cutover'
-import type { Repo } from '../../../../../shared/repository/repo-types'
-import type { SshTarget } from '../../../../../shared/remote-runtime/ssh/ssh-types'
+import type { FolderWorkspace } from '#shared/folder-workspaces/folder-workspace-types'
+import type { ProjectGroup } from '#shared/project/groups/project-group-types'
+import type { ProjectHostSetup } from '#shared/project/project-types'
+import type { OrcadMigrationSourceCutover } from '#shared/orcad-migration/orcad-migration-source-cutover'
+import type { Repo } from '#shared/repository/repo-types'
+import type { SshTarget } from '#shared/remote-runtime/ssh/ssh-types'
 import type { Store } from '../../../loading-store/store'
 import {
   orcadSourceFolderWorkspaceIds,
@@ -24,6 +21,7 @@ import {
   withoutWslMovedFolderWorkspaces,
   withoutWslMovedRepos
 } from '../../../moving-wsl-projects/quiescence/wsl-move-scope-guard'
+import { withoutWslEmptiedProjectGroups } from '../../../moving-wsl-projects/quiescence/wsl-move-emptied-project-groups'
 
 export const appUserDataPath = (): string => getAppEnvironment().getPath('userData')
 
@@ -110,22 +108,27 @@ function reposShownWith(allRepos: Repo[], hiddenTargets: ReadonlySet<string>): R
 }
 
 function projectGroupsShownWith(
-  groups: ProjectGroup[],
-  hiddenTargets: ReadonlySet<string>
+  store: CatalogStore,
+  hiddenTargets: ReadonlySet<string>,
+  allRepos?: Repo[]
 ): ProjectGroup[] {
+  const groups = withoutWslEmptiedProjectGroups(store.getProjectGroups(), () => ({
+    repos: allRepos ?? store.getRepos(),
+    folderWorkspaces: store.getFolderWorkspaces()
+  }))
   if (hiddenTargets.size === 0) {
     return groups
   }
   return groups.filter((group) => !projectGroupBelongsToAnyOrcadSource(group, hiddenTargets))
 }
 
-/** Keep local groups that merely contain host-owned projects. */
+/** Keep local groups that still contain a shown project or never held a moved one. */
 export function visibleProjectGroups(
-  store: Pick<Store, 'getProjectGroups' | 'getSshTargets'>,
+  store: CatalogStore & Pick<Store, 'getSshTargets'>,
   getUserDataPath = appUserDataPath
 ): ProjectGroup[] {
   const hidden = new Set(hiddenRetainedSourceTargetIds(getUserDataPath, store.getSshTargets()))
-  return projectGroupsShownWith(store.getProjectGroups(), hidden)
+  return projectGroupsShownWith(store, hidden)
 }
 
 export function visibleFolderWorkspaces(
@@ -234,7 +237,7 @@ export function visibleProjectCatalog(
   )
   const allRepos = store.getRepos()
   const repos = reposShownWith(allRepos, hiddenTargets)
-  const projectGroups = projectGroupsShownWith(store.getProjectGroups(), hiddenTargets)
+  const projectGroups = projectGroupsShownWith(store, hiddenTargets, allRepos)
   const setups = projectHostSetupsShownWith(
     store.getProjectHostSetups(),
     allRepos,

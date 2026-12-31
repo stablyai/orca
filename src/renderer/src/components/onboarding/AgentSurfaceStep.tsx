@@ -33,6 +33,7 @@ export function AgentSurfaceStep({
   return (
     <div className="space-y-6">
       <RadioGroup
+        aria-label={t('components.onboarding.flow.stepTooltip.agentSurface', 'Chat or Terminal')}
         value={agentSurface}
         onValueChange={(value) => {
           if (value === 'chat' || value === 'terminal') {
@@ -63,6 +64,7 @@ export function AgentSurfaceStep({
               : undefined
           }
           preview={<ChatPreview />}
+          onSelect={onSelect}
           selected={agentSurface === 'chat'}
         />
         <SurfaceOption
@@ -74,6 +76,7 @@ export function AgentSurfaceStep({
             "Each agent's own CLI, exactly as it ships. Works with every CLI agent."
           )}
           preview={<TerminalPreview />}
+          onSelect={onSelect}
           selected={agentSurface === 'terminal'}
         />
       </RadioGroup>
@@ -84,7 +87,7 @@ export function AgentSurfaceStep({
             i18n={i18n}
             defaults={t(
               'components.onboarding.agentSurface.switchNote',
-              'Not a permanent choice. Switch any time in <em>Settings → Chat UI</em>.'
+              'Not a permanent choice. Switch any time in <em>Settings → Chat & voice → Chat UI</em>.'
             )}
             components={{
               em: <span className="font-medium text-foreground" />
@@ -104,6 +107,7 @@ function SurfaceOption({
   description,
   note,
   warning,
+  onSelect,
   preview,
   selected
 }: {
@@ -114,11 +118,21 @@ function SurfaceOption({
   description: string
   note?: string
   warning?: string
+  onSelect: AgentSurfaceStepProps['onSelect']
   preview: React.ReactNode
   selected: boolean
 }) {
   return (
-    <RadioGroupItem value={value} variant="media">
+    <RadioGroupItem
+      value={value}
+      variant="media"
+      // A replay can explicitly choose the saved surface without changing the radio value.
+      onClick={() => {
+        if (selected) {
+          onSelect(value)
+        }
+      }}
+    >
       <div
         aria-hidden
         className="h-52 border-b border-border bg-muted/40 p-5 transition-colors group-data-[state=checked]:bg-muted/70"
@@ -177,7 +191,7 @@ function ChatPreview() {
   return (
     <div className="native-chat-appearance flex size-full flex-col bg-chat-canvas text-[10.5px] leading-[15px] text-chat-foreground">
       <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-hidden px-3.5 pt-2.5">
-        <div className="ml-auto max-w-[80%] truncate rounded-[10px] border border-chat-user-border bg-chat-user-surface px-2.5 py-1 text-chat-foreground-strong">
+        <div className="ml-auto max-w-[80%] truncate rounded-[10px] border border-transparent bg-chat-user-surface px-2.5 py-1 text-chat-foreground-strong">
           {t('components.onboarding.agentSurface.preview.userMessage', 'Add retry to fetchUser')}
         </div>
         <div>

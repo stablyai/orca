@@ -1,10 +1,11 @@
 import { createContext, useContext } from 'react'
+import { LOWERCASE_DOTTED_I } from '#shared/palette-match/normalized-text'
 
 export const AccountQuery = createContext('')
 export const ProviderName = createContext('')
 
 function normalize(text: string): string {
-  return text.normalize('NFKC').toLowerCase()
+  return text.normalize('NFKC').toLowerCase().replaceAll(LOWERCASE_DOTTED_I, 'i')
 }
 
 export function useAccountFilter(provider?: string) {

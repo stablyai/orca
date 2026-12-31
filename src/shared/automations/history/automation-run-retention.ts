@@ -1,6 +1,8 @@
 import { isFinalAutomationRunStatus, type AutomationRun } from './automation-run'
 
 export const MAX_AUTOMATION_RUNS_PER_AUTOMATION = 100
+// Why: a polling precheck or a held Git lock repeats skipped rows, and any mail may add one; this share of the limit keeps those from evicting real runs.
+const MAX_FREQUENT_SKIPS_PER_AUTOMATION = 10
 
 function isNewerOrEqualRun(a: AutomationRun, b: AutomationRun): boolean {
   return a.createdAt !== b.createdAt ? a.createdAt > b.createdAt : a.scheduledFor >= b.scheduledFor
@@ -41,13 +43,28 @@ export function pruneAutomationRuns(
     if (remaining === 0) {
       continue
     }
-    const evictable = automationRuns.filter((run) => !protectedIds.has(run.id))
     // Order by append createdAt then scheduledFor for stable same-millisecond eviction.
-    if (evictable.length > remaining) {
-      evictable.sort((a, b) => b.createdAt - a.createdAt || b.scheduledFor - a.scheduledFor)
-    }
-    for (const run of evictable.slice(0, remaining)) {
+    const newestFirst = automationRuns
+      .filter((run) => !protectedIds.has(run.id))
+      .sort((a, b) => b.createdAt - a.createdAt || b.scheduledFor - a.scheduledFor)
+    let nonProtectedKept = 0
+    let skippedKept = 0
+    for (const run of newestFirst) {
+      if (nonProtectedKept >= remaining) {
+        break
+      }
+      if (
+        run.status === 'skipped_precheck' ||
+        run.errorCode === 'mailSenderNotConfirmed' ||
+        (run.status === 'skipped_unavailable' && run.retryableStartFailure === true)
+      ) {
+        if (skippedKept >= MAX_FREQUENT_SKIPS_PER_AUTOMATION) {
+          continue
+        }
+        skippedKept += 1
+      }
       kept.add(run.id)
+      nonProtectedKept += 1
     }
   }
 

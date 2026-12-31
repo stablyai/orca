@@ -1,13 +1,14 @@
-import type { GitHubWorkItem } from '../../../../src/shared/github/work-items/work-item-types'
-import type { GitLabWorkItem } from '../../../../src/shared/gitlab/gitlab-types'
-import { normalizeGitHubLinkQuery } from '../../../../src/shared/new-workspace/github-links'
+import type { GitHubWorkItem } from '#shared/github/work-items/work-item-types'
+import type { GitLabWorkItem } from '#shared/gitlab/gitlab-types'
+import { normalizeGitHubLinkQuery } from '#shared/new-workspace/github-links'
 import {
-  parseGitHubIssueOrPRLink,
+  findGitHubIssueOrPRLinkInText,
   type GitHubIssueOrPRLink,
   type RepoSlug
-} from '../../../../src/shared/github/repositories/links'
-import { parseGitLabIssueOrMRLink } from '../../../../src/shared/new-workspace/gitlab-links'
-import { isSmartWorkspaceSourceQueryWithinLimit } from '../../../../src/shared/new-workspace/smart-workspace-source-results'
+} from '#shared/github/repositories/links'
+import { parseGitLabIssueOrMRLink } from '#shared/new-workspace/gitlab-links'
+import { findLinkInText } from '#shared/text/link-in-text'
+import { isSmartWorkspaceSourceQueryWithinLimit } from '#shared/new-workspace/smart-workspace-source-results'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import { isMethodNotFoundRefusal } from '../../transport/rpc/rpc-acceptance-policies'
 import {
@@ -16,7 +17,7 @@ import {
   readGitHubWorkItemByNumber,
   gitlabWorkItemByPathRead
 } from '../../tasks/providers/mobile-task-source-search-operations'
-import { githubRepoIdentityKey } from '../../../../src/shared/github/repositories/repository-identity-key'
+import { githubRepoIdentityKey } from '#shared/github/repositories/repository-identity-key'
 
 export type PasteRepoCandidate = {
   id: string
@@ -24,11 +25,11 @@ export type PasteRepoCandidate = {
   slug: RepoSlug | null
 }
 
-export type GitHubPasteIntent =
+type GitHubPasteIntent =
   | { kind: 'github-link'; link: GitHubIssueOrPRLink }
   | { kind: 'github-number'; number: number }
 
-export type GitLabPasteIntent = {
+type GitLabPasteIntent = {
   kind: 'gitlab-link'
   link: NonNullable<ReturnType<typeof parseGitLabIssueOrMRLink>>
 }
@@ -43,7 +44,7 @@ export function resolvePasteIntent(query: string): PasteIntent {
   if (!trimmed) {
     return null
   }
-  const ghLink = parseGitHubIssueOrPRLink(trimmed)
+  const ghLink = findGitHubIssueOrPRLinkInText(trimmed)
   if (ghLink) {
     return { kind: 'github-link', link: ghLink }
   }
@@ -51,7 +52,7 @@ export function resolvePasteIntent(query: string): PasteIntent {
   if (normalizedGh.directNumber !== null && !/^https?:\/\//i.test(trimmed)) {
     return { kind: 'github-number', number: normalizedGh.directNumber }
   }
-  const glLink = parseGitLabIssueOrMRLink(trimmed)
+  const glLink = findLinkInText(trimmed, parseGitLabIssueOrMRLink)
   if (glLink) {
     return { kind: 'gitlab-link', link: glLink }
   }
@@ -84,7 +85,7 @@ function slugsEqual(a: RepoSlug | null, b: RepoSlug | null): boolean {
   return githubRepoIdentityKey(a) === githubRepoIdentityKey(b)
 }
 
-export function findRepoMatchingSlug(
+function findRepoMatchingSlug(
   repos: readonly PasteRepoCandidate[],
   slug: RepoSlug
 ): PasteRepoCandidate | null {
@@ -113,12 +114,15 @@ export async function findRepoMatchingSlugForPaste(
           repos.forEach((candidate) => cache.set(candidate.id, null))
           return null
         }
-        const slug = githubRepoSlugRead.interpret(reply)
-        resolved = slug.accepted ? slug.value : null
+        // Leave refused or failed lookups uncached so later pastes retry once the runtime is available.
+        const interpreted = githubRepoSlugRead.interpret(reply)
+        if (interpreted.accepted) {
+          resolved = interpreted.value
+          cache.set(repo.id, resolved)
+        }
       } catch {
-        resolved = null
+        // Transport and decode failures are transient; do not poison the drawer cache with null.
       }
-      cache.set(repo.id, resolved ?? null)
     }
     if (slugsEqual(resolved ?? null, slug)) {
       return repo

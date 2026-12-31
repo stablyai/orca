@@ -1,4 +1,5 @@
 import React from 'react'
+import { CollapsePresence } from '@/components/ui/collapse'
 import { cn } from '@/lib/class-names'
 import type { Automation } from '../../../../../shared/automations/automation-definition'
 import type { AutomationRun } from '../../../../../shared/automations/history/automation-run'
@@ -8,6 +9,7 @@ import { getLocalAutomationLastRunSnapshot } from '../listing/automation-list-la
 import { automationNextRunDisplay } from './automation-when-label'
 import type { AutomationLastRunTone } from '../../../../../shared/automation-last-run'
 import { formatAutomationCost, formatAutomationTokens } from '../runs/automation-usage-model'
+import { unpricedCostLabel } from '@/components/stats/unpriced-cost-label'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 
 function HealthCell({
@@ -53,11 +55,13 @@ function HealthCell({
         ) : null}
         <span className="truncate tabular-nums">{value}</span>
       </div>
-      {detail ? (
-        <div className="mt-0.5 truncate text-xs text-muted-foreground tabular-nums" title={detail}>
-          {detail}
-        </div>
-      ) : null}
+      <CollapsePresence value={detail || null}>
+        {(shown) => (
+          <div className="truncate pt-0.5 text-xs text-muted-foreground tabular-nums" title={shown}>
+            {shown}
+          </div>
+        )}
+      </CollapsePresence>
     </>
   )
   return onClick ? (
@@ -82,6 +86,7 @@ export function AutomationDetailHealth({
   runs,
   latestRun,
   now,
+  pausedBot,
   runsUnavailable = false,
   onOpenRun
 }: {
@@ -91,6 +96,7 @@ export function AutomationDetailHealth({
   runsUnavailable?: boolean
   latestRun: AutomationRun | undefined
   now: number
+  pausedBot?: string
   onOpenRun?: (run: AutomationRun) => void
 }): React.JSX.Element {
   const t = useTranslate()
@@ -112,7 +118,7 @@ export function AutomationDetailHealth({
         ? `${lastRunRelative} · ${lastRunWhen}`
         : lastRunWhen
 
-  const nextRun = automationNextRunDisplay(automation, now, t, intlLocale)
+  const nextRun = automationNextRunDisplay(automation, now, t, intlLocale, pausedBot)
   const nextRunDetail = nextRun.scheduledAt
     ? formatAutomationDateTime(nextRun.scheduledAt, t, intlLocale)
     : null
@@ -123,7 +129,7 @@ export function AutomationDetailHealth({
   const usageValue = runsUnavailable
     ? t('auto.components.automations.AutomationDetail.usageUnavailable', 'Unavailable')
     : hasUsage
-      ? formatAutomationCost(usage.estimatedCostUsd, t)
+      ? formatAutomationCost(usage, t)
       : usage.unavailableRuns > 0
         ? t('auto.components.automations.AutomationDetail.usageUnavailable', 'Unavailable')
         : t('auto.components.automations.AutomationDetail.noRuns', 'No runs')
@@ -157,7 +163,11 @@ export function AutomationDetailHealth({
           detail={nextRunDetail}
         />
         <HealthCell
-          label={t('auto.components.automations.AutomationDetail.401f40ae79', 'Est. spend')}
+          label={unpricedCostLabel(
+            t('auto.components.automations.AutomationDetail.401f40ae79', 'Est. spend'),
+            runsUnavailable ? null : usage,
+            t
+          )}
           value={usageValue}
           detail={usageDetail}
         />

@@ -1,15 +1,16 @@
-import type { ChildProcess } from 'node:child_process'
-import { launchWithDefaultProcessLauncher, spawnProcess, terminateChild } from './spawn-process'
+import { launchOrSpawnProcess, terminateChild } from './spawn-process'
 import { createPosixGroupTermination, PROCESS_EXIT_GRACE_MS } from './posix-group-termination'
 import { forceTerminateProcessTree, signalProcessTree } from './process-tree-termination'
 import { inFlightWindowsTreeKill } from './windows-tree-kill'
 import { createOutputSink } from './bounded-output-sink'
 import { createChildTerminationReporter } from './child-termination-reporter'
 
-import type { LaunchedProcess, ProcessSpec, ProcessResult } from './process-spec'
+import type { ProcessSpec, ProcessResult } from './process-spec'
 import { DEFAULT_PROCESS_TIMEOUT_MS, DEFAULT_MAX_OUTPUT_BYTES } from './process-spec'
 // An unverifiable, silent tree must not leave barrier callers pending forever.
 const BARRIER_UNVERIFIED_EXIT_GRACE_MS = 10_000
+/** A tool that ended by itself still gets this long past its deadline to deliver its last output. */
+const EXITED_LAST_OUTPUT_WAIT_MS = 100
 
 /** Nonzero exits resolve; spawn errors reject. Tail capture preserves final diagnostics. */
 export function runProcess(
@@ -30,15 +31,19 @@ export function runProcess(
       spec.onTreeTerminationVerified,
       terminationReporter.report
     )
-    let child: ChildProcess
-    let launched: LaunchedProcess | null = null
+    let started: ReturnType<typeof launchOrSpawnProcess>
     try {
-      launched = launchWithDefaultProcessLauncher(spec, outputCapture)
-      child = launched?.child ?? spawnProcess(spec)
+      started = launchOrSpawnProcess(spec, outputCapture)
     } catch (error) {
       treeTerminationReporter.report()
       return reject(error)
     }
+    if (started.pending) {
+      return resolve(
+        started.pending(treeTerminationReporter.report, (next) => runProcess(next, outputCapture))
+      )
+    }
+    const { child, launched } = started
 
     const stdout = createOutputSink(maxOutputBytes, outputCapture)
     const stderr = createOutputSink(maxOutputBytes, outputCapture)
@@ -71,6 +76,8 @@ export function runProcess(
       }
       settled = true
       clearTimeout(timer)
+      clearImmediate(overdueCheck)
+      clearTimeout(lastOutputTimer)
       clearTimeout(graceTimer)
       clearTimeout(barrierDeadlineTimer)
       spec.signal?.removeEventListener('abort', onAbort)
@@ -270,12 +277,24 @@ export function runProcess(
       })
     }
 
+    let overdueCheck: ReturnType<typeof setImmediate> | undefined
+    let lastOutputTimer: ReturnType<typeof setTimeout> | undefined
+    const stopOverdue = (): void => {
+      timedOut = true
+      requestStop()
+    }
     const timer =
       spec.timeoutMs === null
         ? undefined
         : setTimeout(() => {
-            timedOut = true
-            requestStop()
+            // After this thread was stuck, an exit from before the deadline may still be unread.
+            overdueCheck = setImmediate(() => {
+              if (!deferredExit) {
+                return stopOverdue()
+              }
+              lastOutputTimer = setTimeout(stopOverdue, EXITED_LAST_OUTPUT_WAIT_MS)
+              lastOutputTimer.unref?.()
+            })
           }, spec.timeoutMs ?? DEFAULT_PROCESS_TIMEOUT_MS)
     timer?.unref?.()
 

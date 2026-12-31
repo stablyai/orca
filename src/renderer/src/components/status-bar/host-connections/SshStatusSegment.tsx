@@ -1,4 +1,4 @@
-import { useLatchedOpen } from '@/app-shell/root-surfaces/use-latched-open'
+import { useLatchedOpen } from '@/hooks/use-latched-open'
 import React, { useCallback, useMemo, useRef, useState } from 'react'
 import { Server } from 'lucide-react'
 import { toast } from 'sonner'
@@ -33,7 +33,7 @@ import { SshHostFindPopover } from './SshHostFindPopover'
 import { splitSshStatusMenuRows } from './ssh-status-menu-rows'
 import { SshTargetStatusRow } from './SshTargetStatusRow'
 import { syncSshConfigTargetsPassively } from '../../../runtime/hosts/ssh/ssh-config-passive-sync'
-import { connectRuntimeHostAndReloadProjects } from './runtime-environment-explicit-connect'
+import { connectRuntimeHostAndReloadProjects } from '@/runtime/hosts/connections/runtime-environment-explicit-connect'
 import {
   runtimeHostBlockedCopy,
   runtimeHostBlockedRecovery,
@@ -140,7 +140,8 @@ export const SshStatusSegment = React.memo(function SshStatusSegment(): React.JS
                     blockedReason,
                     registryHost?.compatibility,
                     repairRoute,
-                    t
+                    t,
+                    registryHost?.label || environment.name
                   ),
                   recovery: runtimeHostBlockedRecovery(blockedReason, repairRoute)
                 }

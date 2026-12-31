@@ -1,11 +1,14 @@
 import type { IPtyProvider } from './provider-contract'
-import { recognizeAgentProcess } from '../../../shared/agent-status/process/agent-process-recognition'
-import type { PtyIncarnationId } from '../../../shared/terminal/pty/lifecycle/pty-incarnation'
+import {
+  recognizeAgentProcess,
+  recognizeCustomCliAgentProcess
+} from '#shared/agent-status/process/agent-process-recognition'
+import type { PtyIncarnationId } from '#shared/terminal/pty/lifecycle/pty-incarnation'
 import {
   classifyTerminalProcessInspectionFailure,
   clientOnlyUnverifiableInspection,
   type TerminalProcessInspection as PtyProcessInspection
-} from '../../../shared/terminal/pty/lifecycle/terminal-process-inspection'
+} from '#shared/terminal/pty/lifecycle/terminal-process-inspection'
 
 type CompletionSensitivePtyProvider = IPtyProvider & {
   inspectProcess?: (
@@ -19,6 +22,8 @@ export type PtyProcessInspectionOptions = {
   foregroundOnly?: boolean
   expectedIncarnationId?: PtyIncarnationId
   scanChildProcesses?: boolean
+  /** Opt-in: return bounded argv strings for live foreground process(es) (setup-command verification only). */
+  includeForegroundCommandLines?: boolean
   /** Workspace cleanup requests a process capture from after the user clicked. */
   runningWorkSinceMs?: number
   signal?: AbortSignal
@@ -39,7 +44,11 @@ export function steadyPollJudgesByJobMembership(
   options: Pick<PtyProcessInspectionOptions, 'steadyState'> | undefined,
   foregroundProcess: string | null
 ): boolean {
-  return options?.steadyState === true && recognizeAgentProcess(foregroundProcess) !== null
+  return (
+    options?.steadyState === true &&
+    (recognizeAgentProcess(foregroundProcess) !== null ||
+      recognizeCustomCliAgentProcess(foregroundProcess) !== null)
+  )
 }
 
 export async function inspectPtyProviderProcess(

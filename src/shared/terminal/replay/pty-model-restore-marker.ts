@@ -13,6 +13,8 @@ export type PtyModelRestoreNeededEvent = {
   hiddenDropEpisode?: number
   /** 'unhide' only: every byte this episode dropped, when few enough to replay instead of a snapshot. */
   hiddenTail?: PtyHiddenOutputTail
+  /** 'unhide' only: the dropped bytes drew inline images, which no snapshot carries. */
+  droppedInlineImage?: true
 }
 
 /** Hidden-dropped bytes in main's raw seq domain; both ends sit at an escape boundary. */

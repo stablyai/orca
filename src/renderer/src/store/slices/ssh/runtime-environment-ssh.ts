@@ -1,10 +1,7 @@
 import type { StateCreator } from 'zustand'
 import type { AppState } from '../../types'
-import type {
-  SshConnectionState,
-  SshTargetSummary
-} from '../../../../../shared/remote-runtime/ssh/ssh-types'
-import { persistedUIValuesEqual as sshConnectionStatesEqual } from '../../../../../shared/collections/persisted-ui-equality'
+import type { SshConnectionState, SshTargetSummary } from '#shared/remote-runtime/ssh/ssh-types'
+import { persistedUIValuesEqual as sshConnectionStatesEqual } from '#shared/collections/persisted-ui-equality'
 import {
   collectSshTargetGenerations,
   sshTargetGenerationsEqual,
@@ -24,6 +21,8 @@ export type RuntimeEnvironmentSshBucket = {
 }
 
 export type RuntimeEnvironmentSshSlice = {
+  /** A replay gap invalidates catalog authority even when the SSH bucket was already empty. */
+  environmentSshStateEpoch: number
   /** Read through selectRuntimeAwareSsh* to route local versus owning-environment state. */
   sshStateByEnvironment: Map<string, RuntimeEnvironmentSshBucket>
   setEnvironmentSshConnectionState: (
@@ -116,6 +115,7 @@ export const createRuntimeEnvironmentSshSlice: StateCreator<
   [],
   RuntimeEnvironmentSshSlice
 > = (set) => ({
+  environmentSshStateEpoch: 0,
   sshStateByEnvironment: new Map(),
 
   setEnvironmentSshConnectionState: (environmentId, targetId, state, generation) =>
@@ -190,6 +190,7 @@ export const createRuntimeEnvironmentSshSlice: StateCreator<
   markEnvironmentSshStateStale: (environmentId) =>
     set((s) => {
       stateGenerations.advance(environmentId)
+      const environmentSshStateEpoch = s.environmentSshStateEpoch + 1
       const bucket = s.sshStateByEnvironment.get(environmentId)
       if (
         !bucket ||
@@ -197,26 +198,30 @@ export const createRuntimeEnvironmentSshSlice: StateCreator<
           bucket.connectionStates.size === 0 &&
           bucket.targetGenerations.size === 0)
       ) {
-        return s
+        return { environmentSshStateEpoch }
       }
       // Keep friendly labels while unhydrated reads return unknown; drop unverified generations so fencing cannot use them.
-      return withBucket(s, environmentId, {
-        ...bucket,
-        connectionStates: new Map(),
-        targetGenerations: new Map(),
-        targetsHydrated: false
-      })
+      return {
+        environmentSshStateEpoch,
+        ...withBucket(s, environmentId, {
+          ...bucket,
+          connectionStates: new Map(),
+          targetGenerations: new Map(),
+          targetsHydrated: false
+        })
+      }
     }),
 
   removeEnvironmentSshState: (environmentId) =>
     set((s) => {
       stateGenerations.advance(environmentId)
+      const environmentSshStateEpoch = s.environmentSshStateEpoch + 1
       if (!s.sshStateByEnvironment.has(environmentId)) {
-        return s
+        return { environmentSshStateEpoch }
       }
       const next = new Map(s.sshStateByEnvironment)
       next.delete(environmentId)
-      return { sshStateByEnvironment: next }
+      return { sshStateByEnvironment: next, environmentSshStateEpoch }
     }),
 
   retainEnvironmentSshState: (environmentIds) =>
@@ -231,6 +236,8 @@ export const createRuntimeEnvironmentSshSlice: StateCreator<
           changed = true
         }
       }
-      return changed ? { sshStateByEnvironment: next } : s
+      return changed
+        ? { sshStateByEnvironment: next, environmentSshStateEpoch: s.environmentSshStateEpoch + 1 }
+        : s
     })
 })

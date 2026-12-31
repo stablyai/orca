@@ -1,25 +1,29 @@
 import { needsNewerOrca, type PluginListEntry } from '../list/plugin-list-entries'
 import { pluginFilterKinds } from '../list/plugin-list-filter'
-import { pluginAddedAgeMs } from '../../../../../shared/plugins/catalog/plugin-added-at'
+import { pluginAddedAgeMs } from '#shared/plugins/catalog/plugin-added-at'
 import { pluginListedAt } from '../list/plugin-listed-at'
 
 /** Rows the Popular chart ranks: four rows of the widest (three-column) grid. */
-export const PLUGIN_POPULAR_LIMIT = 12
+const PLUGIN_POPULAR_LIMIT = 12
 
 /** Cover cards the Top themes row offers; the grid shows as many as fit one row. */
-export const PLUGIN_TOP_THEMES_LIMIT = 4
+const PLUGIN_TOP_THEMES_LIMIT = 4
 
 /** Rows New this week shows: two rows of the widest grid. Its See all lists every one. */
-export const PLUGIN_NEWLY_ADDED_LIMIT = 6
+const PLUGIN_NEWLY_ADDED_LIMIT = 6
 
 /** New this week's window. Shorter than the website's 30-day "New" so the row stays fresh. */
-export const PLUGIN_NEW_THIS_WEEK_DAYS = 7
+const PLUGIN_NEW_THIS_WEEK_DAYS = 7
 
 // Why apart: looks and language packs sell on a picture, and their install counts dwarf tools'.
 const LOOK_KINDS = new Set(['themes', 'icons', 'languages', 'translations'])
 export const THEME_KINDS: ReadonlySet<string> = new Set(['themes', 'icons'])
 
 export type PluginCatalogSort = 'popular' | 'newest' | 'name'
+
+export type PluginHighlightView =
+  | { highlight: 'new' }
+  | { highlight: 'popular'; popularKeys: ReadonlySet<string> }
 
 /** A plugin someone could install from a highlight row right now. */
 function isOfferable(entry: PluginListEntry, orcaVersion: string | null): boolean {
@@ -62,6 +66,24 @@ function mostInstalled(
     .map(({ entry }) => entry)
 }
 
+function isOfferableTool(entry: PluginListEntry, orcaVersion: string | null): boolean {
+  return isOfferable(entry, orcaVersion) && !isLook(entry)
+}
+
+export function collectPopularKeys(
+  entries: readonly PluginListEntry[],
+  installCounts: Readonly<Record<string, number>>,
+  orcaVersion: string | null
+): ReadonlySet<string> {
+  const keys = new Set<string>()
+  for (const entry of entries) {
+    if (isOfferableTool(entry, orcaVersion) && installCountOf(entry, installCounts) > 0) {
+      keys.add(entry.pluginKey)
+    }
+  }
+  return keys
+}
+
 /** The most installed tools: everything but themes, icons and language packs, which rank apart. */
 export function pickPopularPlugins(
   entries: readonly PluginListEntry[],
@@ -69,7 +91,7 @@ export function pickPopularPlugins(
   orcaVersion: string | null
 ): PluginListEntry[] {
   return mostInstalled(
-    entries.filter((entry) => isOfferable(entry, orcaVersion) && !isLook(entry)),
+    entries.filter((entry) => isOfferableTool(entry, orcaVersion)),
     installCounts,
     PLUGIN_POPULAR_LIMIT
   )

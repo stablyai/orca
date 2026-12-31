@@ -1,11 +1,11 @@
-import { agentSessionConversationView } from '../../../../shared/agent-session/lifecycle/leases/agent-session-conversation-view'
+import { agentSessionConversationView } from '#shared/agent-session/lifecycle/leases/agent-session-conversation-view'
 import { structuredAgentSessionHandingOver } from '../delivery/structured-agent-session-handing-over'
 import type { AgentSessionRecordStore } from '../../../runtime/agent-session/records/agent-session-record-store'
 import type { StructuredAgentSessionDeadGenerationInput } from './structured-agent-session-dead-generation-settlement'
 import { structuredAgentSessionFailureWordsContext } from '../operations/structured-agent-session-send-preparation'
 import { structuredAgentSessionLiveFence } from '../observations/structured-agent-session-work-policy'
 
-import type { SqlAgentSessionJournal as AgentSessionJournal } from '../../agent-session-journal/journal-sql-store'
+import type { SqlAgentSessionJournal as AgentSessionJournal } from '../../agent-session-journal/store/journal-sql-store'
 import type { StructuredAgentSessionWorkEvidence } from '../observations/structured-agent-session-work-evidence'
 // Settle ended generations atomically at the current fence. Death/replacement proof interrupts;
 // absent proof marks unverifiable, revisable by later proof. Failed settlement holds no live work.
@@ -29,7 +29,7 @@ export type StructuredAgentSessionLeftoverSettlementInput = {
   finalizingOwner?: () => void
 }
 
-export type StructuredAgentSessionLeftoverSettlement =
+type StructuredAgentSessionLeftoverSettlement =
   | { ok: true; planned: number }
   | { ok: false; error: unknown }
 

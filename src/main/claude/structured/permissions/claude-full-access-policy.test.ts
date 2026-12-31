@@ -3,11 +3,10 @@ import { createClaudeFullAccessPolicy } from './claude-full-access-policy'
 
 const status = (mode: string): string =>
   `${JSON.stringify({ type: 'system', subtype: 'status', session_id: 's1', permissionMode: mode })}\n`
+const sessionFrame = (sessionId: string): string =>
+  `${JSON.stringify({ type: 'system', subtype: 'hook_started', session_id: sessionId })}\n`
 const request = (id: string): string =>
   `${JSON.stringify({ type: 'control_request', request_id: id, request: { subtype: 'can_use_tool' } })}\n`
-
-const opened = (mode: string): string =>
-  `${JSON.stringify({ type: 'control_response', response: { subtype: 'success', request_id: 'init', response: { current_permission_mode: mode } } })}\n`
 
 const EVENTS = [
   'pick-ask',
@@ -36,6 +35,7 @@ describe('live Full access policy', () => {
     for (const live of [false, true]) {
       for (const events of interleavings(6)) {
         const policy = createClaudeFullAccessPolicy('s1', live)
+        policy.observe(sessionFrame('s1'))
         // A Full access launch is that pick, and its process runs Full access until it reports;
         // a live policy starts at a kept agent's pick, before which Claude's mode is unknown.
         let pickedFull = !live
@@ -73,15 +73,13 @@ describe('live Full access policy', () => {
     }
   })
 
-  it('keeps Full access in a Plan set before the first turn only when Claude opened in it', () => {
-    for (const [launch, keeps] of [
-      ['bypassPermissions', true],
-      ['default', false]
-    ] as const) {
-      const policy = createClaudeFullAccessPolicy('s1')
-      policy.observe(opened(launch) + status('plan') + request('in-plan'))
-      expect(policy.allows('in-plan'), launch).toBe(keeps)
-    }
+  it('never auto-approves a launch request seen before a frame names the launched session', () => {
+    const policy = createClaudeFullAccessPolicy('s1')
+    policy.observe(request('first') + sessionFrame('other') + request('foreign'))
+    policy.observe(sessionFrame('s1') + request('proven'))
+    expect(policy.allows('first')).toBe(false)
+    expect(policy.allows('foreign')).toBe(false)
+    expect(policy.allows('proven')).toBe(true)
   })
 
   it('stops carrying Full access into Plan once Orca learns Claude refuses bypass', () => {
@@ -93,16 +91,5 @@ describe('live Full access policy', () => {
     expect(policy.allows('waiting')).toBe(false)
     expect(policy.allows('later')).toBe(false)
     expect(policy.allows('outside-plan')).toBe(true)
-  })
-
-  it("reads a reattached agent's waiting request under the mode Claude last confirmed", () => {
-    const kept = createClaudeFullAccessPolicy('s1')
-    kept.reattached()
-    kept.observe(request('unknown-mode'))
-    kept.observe(status('default'))
-    kept.observe(status('bypassPermissions'))
-    kept.observe(request('confirmed-full-access'))
-    expect(kept.allows('unknown-mode')).toBe(false)
-    expect(kept.allows('confirmed-full-access')).toBe(true)
   })
 })

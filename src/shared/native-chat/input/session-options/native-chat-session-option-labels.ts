@@ -158,6 +158,9 @@ export function nativeChatSessionOptionDisabledReason(
   reason: SessionOptionDisabledReason | undefined,
   say: NativeChatSessionOptionSay
 ): string | null {
+  if (typeof reason === 'object') {
+    return reason.said
+  }
   switch (reason) {
     case 'set-when-session-starts':
       return say('setWhenSessionStarts')
@@ -174,7 +177,8 @@ export function nativeChatSessionOptionDisabledReason(
 
 export function nativeChatModelPillLabel(
   descriptor: SessionOptionDescriptor,
-  say: NativeChatSessionOptionSay
+  say: NativeChatSessionOptionSay,
+  unknownLabel?: string | null
 ): string {
   const fallback =
     descriptor.fallbackModel && descriptor.kind.type === 'select'
@@ -188,9 +192,8 @@ export function nativeChatModelPillLabel(
   if (choice) {
     return nativeChatSessionChoiceLabel(choice, say)
   }
-  return descriptor.kind.type === 'select'
-    ? (descriptor.kind.placeholder ?? say('model'))
-    : say('model')
+  const placeholder = descriptor.kind.type === 'select' ? descriptor.kind.placeholder : null
+  return placeholder ?? (descriptor.valueSource === 'unknown' ? unknownLabel : null) ?? say('model')
 }
 
 export function nativeChatOptionsPillTitle(

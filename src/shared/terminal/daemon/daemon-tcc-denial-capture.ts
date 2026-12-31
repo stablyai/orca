@@ -3,8 +3,9 @@
 export const TCC_LOG_ACCESS_VALUES = ['ok', 'denied', 'timeout', 'truncated', 'error'] as const
 export type TccLogAccess = (typeof TCC_LOG_ACCESS_VALUES)[number]
 
-export const YES_NO_VALUES = ['yes', 'no'] as const
-export type YesNo = (typeof YES_NO_VALUES)[number]
+// Older versions sent `no`, from a check that could not match a folder deny.
+export const KERNEL_DENY_VALUES = ['yes', 'not_seen'] as const
+export type KernelDeny = (typeof KERNEL_DENY_VALUES)[number]
 
 // `uncorrelated`: a failure for the shared app identifier that no line ties to this helper.
 export const REQUIREMENT_FAILURE_VALUES = ['yes', 'uncorrelated', 'no'] as const
@@ -60,13 +61,13 @@ export const HELPER_AGE_BUCKETS = [
   '7d+',
   'unknown'
 ] as const
-export type HelperAgeBucket = (typeof HELPER_AGE_BUCKETS)[number]
+type HelperAgeBucket = (typeof HELPER_AGE_BUCKETS)[number]
 
 export const HELPER_ORIGIN_VALUES = ['adopted', 'spawned', 'unknown'] as const
 export type HelperOrigin = (typeof HELPER_ORIGIN_VALUES)[number]
 
 export const GOOD_READ_COUNT_BUCKETS = ['0', '1', '2-5', '6+'] as const
-export type GoodReadCountBucket = (typeof GOOD_READ_COUNT_BUCKETS)[number]
+type GoodReadCountBucket = (typeof GOOD_READ_COUNT_BUCKETS)[number]
 
 export const ELAPSED_BUCKETS = [
   'never',
@@ -77,7 +78,7 @@ export const ELAPSED_BUCKETS = [
   '30m-6h',
   '6h+'
 ] as const
-export type ElapsedBucket = (typeof ELAPSED_BUCKETS)[number]
+type ElapsedBucket = (typeof ELAPSED_BUCKETS)[number]
 
 export const FULL_DISK_ACCESS_VALUES = ['granted', 'denied', 'unsupported', 'unknown'] as const
 export type FullDiskAccessValue = (typeof FULL_DISK_ACCESS_VALUES)[number]

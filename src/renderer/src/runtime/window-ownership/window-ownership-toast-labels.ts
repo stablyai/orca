@@ -3,17 +3,17 @@ import { resolveWorktreeDisplayName } from '@/lib/workspace/display/worktree-def
 import { findKnownWorktreeById } from '@/store/slices/worktrees/listing/detected-worktree-meta'
 import { useAppStore } from '@/store/index'
 import { selectFolderWorkspaces } from '@/store/workspaces/catalog/workspace-record-fields'
-import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
-import type { WorkspaceIdentity } from '../../../../shared/window-ownership/window-claims'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import type { WorkspaceIdentity } from '#shared/window-ownership/window-claims'
 import type {
   ClaimRefusalCode,
   OwnershipMoveFailedNotice
-} from '../../../../shared/window-ownership/window-ownership-contracts'
+} from '#shared/window-ownership/window-ownership-contracts'
 import {
   getExecutionHostIdFromWorktreeHostIdentity,
   getWorktreeIdFromHostIdentity
-} from '../../../../shared/worktree/host-qualified-identity'
-import { parseWorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
+} from '#shared/worktree/host-qualified-identity'
+import { parseWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 
 function resolveWorkspaceKeyLabel(
   workspaceKey: string,
@@ -52,18 +52,6 @@ export function moveFailedMessage(notice: OwnershipMoveFailedNotice): string {
     return translate(
       'window.ownership.moveFailedArchived',
       'Archived workspaces cannot be opened in a new window'
-    )
-  }
-  if (notice.reason === 'unsaved_browser_page') {
-    return translate(
-      'window.ownership.moveFailedUnsavedBrowserPage',
-      'This window has unsaved browser changes'
-    )
-  }
-  if (notice.reason === 'other_window_unsaved_browser_page') {
-    return translate(
-      'window.ownership.moveFailedOtherWindowUnsavedBrowserPage',
-      'Another window has unsaved browser changes'
     )
   }
   return translate('window.ownership.moveFailedTitle', 'Could not move workspace to window')

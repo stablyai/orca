@@ -1,7 +1,7 @@
-import type { CurrentActionSelection } from '../../../../../../shared/source-control/ai/recipes/source-control-action-selection'
+import type { CurrentActionSelection } from '#shared/source-control/ai/recipes/source-control-action-selection'
 import React, { useRef } from 'react'
 import type { RuntimeGitContext } from '@/runtime/source-control/git/runtime-git-client-context'
-import { currentFocusTarget } from '@/components/languages/focus-return'
+import { currentFocusTarget, returnFocusFromBody } from '@/components/languages/focus-return'
 import {
   Dialog,
   DialogContent,
@@ -12,14 +12,15 @@ import {
 import type {
   SourceControlActionRecipe,
   SourceControlLaunchActionId
-} from '../../../../../../shared/source-control/ai/recipes/source-control-ai-actions'
-import type { TuiAgent } from '../../../../../../shared/agent-launch/catalog/tui-agent'
-import type { RunSourceControlAgentActionStartArgs } from './runSourceControlAgentActionStart'
-import type { LaunchSource } from '../../../../../../shared/telemetry/schemas/telemetry-property-schemas'
-import type { SourceControlAiWriteTarget } from '../../../../../../shared/source-control/ai/settings/source-control-ai-recipe-save'
+} from '#shared/source-control/ai/recipes/source-control-ai-actions'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
+import type { RunSourceControlAgentActionStartArgs } from './source-control-agent-action-start-args'
+import type { LaunchSource } from '#shared/telemetry/schemas/telemetry-property-schemas'
+import type { SourceControlAiWriteTarget } from '#shared/source-control/ai/settings/source-control-ai-recipe-save'
 import { SourceControlAgentActionDialogForm } from './SourceControlAgentActionDialogForm'
 import { useSourceControlAgentActionDialog } from './useSourceControlAgentActionDialog'
 import { useTranslate } from '@/i18n/use-translate'
+import { preventOutsideDismissWhenDirty } from '@/lib/overlay-interaction/outside-dismiss-guard'
 
 export type SourceControlAgentActionDialogProps = {
   open: boolean
@@ -85,6 +86,7 @@ function SourceControlAgentActionEditor(
   } = props
   const {
     handleOpenChange,
+    hasUnsavedDraft,
     agentScopeNote,
     agentOptions,
     selectedAgent,
@@ -118,18 +120,13 @@ function SourceControlAgentActionEditor(
     <Dialog open={open} onOpenChange={handleOpenChange}>
       <DialogContent
         className="flex max-h-[min(82vh,42rem)] min-w-0 flex-col overflow-hidden sm:max-w-2xl"
+        onInteractOutside={preventOutsideDismissWhenDirty(() => hasUnsavedDraft)}
         onOpenAutoFocus={() => {
           // No DialogTrigger, so Radix would return focus nowhere.
           openerRef.current = currentFocusTarget()
         }}
-        onCloseAutoFocus={(event) => {
-          const opener = openerRef.current
-          // A started agent may already own focus.
-          if (opener?.isConnected && document.activeElement === document.body) {
-            event.preventDefault()
-            opener.focus({ preventScroll: true })
-          }
-        }}
+        // A started agent may already own focus.
+        onCloseAutoFocus={() => returnFocusFromBody(openerRef.current)}
       >
         <DialogHeader className="shrink-0">
           <DialogTitle className="text-sm">{title}</DialogTitle>

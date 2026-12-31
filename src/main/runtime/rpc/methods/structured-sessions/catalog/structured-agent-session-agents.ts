@@ -9,16 +9,13 @@ import {
   AGENT_SESSION_AVAILABILITY_METHOD,
   type AgentSessionAvailabilityFrame
 } from '../../../../../../shared/agent-session/agent-discovery/agent-session-agent-availability'
-import { STRUCTURED_AGENT_RUNTIME_METADATA } from '../../../../agent-session/installation/structured-agent-runtime-metadata'
+import { structuredAgentRuntimeMetadataList } from '../../../../agent-session/installation/structured-agent-runtime-metadata'
 import { defineMethod, defineStreamingMethod } from '../../../core'
 import { requireStructuredCapability } from '../creation/structured-agent-session-gate'
 import {
   AgentsParams,
   AvailabilityParams
 } from '../../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-params'
-import '../../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-continue-params'
-import '../../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-rename-params'
-import '../../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-queued-edit-params'
 import { clientReadsStructuredSessionAgent } from '../structured-agent-session-policy'
 import { bindStructuredAgentSessionStream } from '../subscriptions/structured-agent-session-status-stream'
 import { structuredAgentSessionAvailabilitySubscriptionId } from '../subscriptions/structured-agent-session-subscription-id'
@@ -28,22 +25,31 @@ export const STRUCTURED_AGENT_SESSION_AGENTS_METHODS = [
     name: AGENT_SESSION_AGENTS_METHOD,
     permission: 'workspace',
     share: 'not-shared',
+    // The host's agents and what each can do: the phone's "Fork from this response" reads it.
+    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: AgentsParams,
     // Read build-time registrations without installing the host, matching createSupport.
     handler: async (_params, ctx): Promise<AgentSessionAgentsResult> => {
       requireStructuredCapability(ctx)
       return {
-        agents: STRUCTURED_AGENT_RUNTIME_METADATA.filter(({ definition }) =>
-          clientReadsStructuredSessionAgent(ctx, definition.agent)
-        ).map(({ definition }) => ({
-          agent: definition.agent,
-          capabilities: {
-            ...definition.capabilities,
-            // Orca lists the servers of an agent with no `/mcp` of its own.
-            mcpServers: true
-          },
-          ...(definition.managedRuntime?.() ? { managedRuntime: true as const } : {})
-        }))
+        agents: structuredAgentRuntimeMetadataList()
+          .filter(({ definition }) => clientReadsStructuredSessionAgent(ctx, definition.agent))
+          .map(({ definition }) => ({
+            agent: definition.agent,
+            capabilities: {
+              ...definition.capabilities,
+              // Orca lists the servers of an agent with no `/mcp` of its own.
+              mcpServers: true
+            },
+            ...(definition.managedRuntime?.() ? { managedRuntime: true as const } : {}),
+            ...(definition.displayName ? { displayName: definition.displayName } : {}),
+            ...(definition.iconUrl ? { iconUrl: definition.iconUrl } : {}),
+            ...(definition.iconUrl && definition.iconMonochrome
+              ? { iconMonochrome: true as const }
+              : {}),
+            ...(definition.permissionModes ? { permissionModes: definition.permissionModes } : {}),
+            ...(definition.custom ? { custom: true as const } : {})
+          }))
       }
     }
   }),
@@ -51,6 +57,8 @@ export const STRUCTURED_AGENT_SESSION_AGENTS_METHODS = [
     name: AGENT_SESSION_AVAILABILITY_METHOD,
     permission: 'workspace',
     share: 'not-shared',
+    // Cached chat-program availability on one stream; gated on agent-session.availability.phone.v1.
+    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: AvailabilityParams,
     handler: async (_params, ctx, emit) => {
       requireStructuredCapability(ctx)
@@ -60,7 +68,7 @@ export const STRUCTURED_AGENT_SESSION_AGENTS_METHODS = [
       if (stream.isClosed()) {
         return
       }
-      release = ctx.runtime.subscribeStructuredAgentAvailability((agents) => {
+      release = ctx.runtime.parts.chats.subscribeStructuredAgentAvailability((agents) => {
         const frame: AgentSessionAvailabilityFrame = {
           type: 'availability',
           // Expose only agents the client can open.

@@ -2,9 +2,10 @@ import { browserPageDocLocationsEqual } from '../../../../../shared/browser/work
 import { openPlannedFileBrowserLink } from './file-preview-link-open'
 import type { FileBrowserLinkTarget } from './file-preview-link-open'
 import { toast } from 'sonner'
-import { absolutePathToFileUri } from '@/components/editor/markdown/link-routing/markdown-internal-links'
+import { absolutePathToFileUri } from '@/lib/editor/markdown/markdown-internal-links'
 import { getWorkspaceClientCreationActionPolicy } from '@/lib/workspace/creation/surface-policy/client-creation-action-policy'
 import { webClientDocPreviewRefusal } from '@/lib/browser/documents/doc-preview-web-client'
+import { workspaceMemberReason } from '@/lib/workspace/ownership/bot-member-limit'
 import { useCallback } from 'react'
 import { useShallow } from '@/store/shallow'
 import { basename } from '@/lib/path'
@@ -19,10 +20,10 @@ import {
   remoteFileBrowserUnsupportedMessage,
   twinFileBrowserUnsupportedMessage
 } from '@/lib/browser/documents/workspace-file-browser-open-target'
+import { workspaceOwnerKeys } from '@/lib/workspace/ownership/worktree-runtime-owner-state'
 import { useAppStore } from '@/store/index'
 import { sideGroupPlacement } from './side-group-placement'
 import { sshHostWithoutServerMessage } from '../../../../../shared/project/host-setup/project-host-setup-target'
-import '../../../../../shared/orca-profiles/constants'
 import { ORCA_BROWSER_BLANK_URL } from '../../../../../shared/browser/browser-blank-page'
 import {
   selectFolderWorkspaces,
@@ -37,15 +38,19 @@ import type { AppState } from '@/store/types'
 import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import type { CreateBrowserTabOptions } from '@/store/slices/browser/browser-slice-contract'
 
-export type PreviewableLanguage = 'html'
+export const filePreviewKeys = [...workspaceOwnerKeys, 'sshTargetLabels'] as const
+type FilePreviewState = Pick<AppState, (typeof filePreviewKeys)[number]>
 
-function localFilePreviewUrl(filePath: string, hash?: string): string {
+type PreviewableLanguage = 'html'
+
+export function localFilePreviewUrl(filePath: string, hash?: string): string {
   const url = absolutePathToFileUri(filePath)
-  return hash ? `${url}${hash}` : url
+  // Why: tab reuse and refresh compare this with the loaded URL, whose fragment is percent-encoded.
+  return hash ? new URL(`${url}${hash}`).href : url
 }
 
 function getLocalFilePreviewPlan(
-  state: AppState,
+  state: FilePreviewState,
   worktreeId: string,
   filePath: string,
   hash?: string
@@ -68,7 +73,7 @@ export type WorkspaceFilePreviewPlan =
   | { status: 'unsupported'; message: string; reason: 'no-channel' }
 
 export function getWorkspaceFilePreviewPlan(
-  state: AppState,
+  state: FilePreviewState,
   worktreeId: string,
   filePath: string,
   clientLocal = false,
@@ -118,11 +123,17 @@ export function getWorkspaceFilePreviewPlan(
 }
 
 export function canShowWorkspaceFileBrowserAction(
-  state: AppState,
+  state: FilePreviewState,
   worktreeId: string,
   filePath: string,
   hostId?: ExecutionHostId
 ): boolean {
+  if (workspaceMemberReason(state, worktreeId)) {
+    return false
+  }
+  if (isServerTemplateFilePath(filePath)) {
+    return false
+  }
   const plan = getWorkspaceFilePreviewPlan(state, worktreeId, filePath, false, hostId)
   return plan.status !== 'unsupported'
 }
@@ -270,6 +281,11 @@ export function canPreviewLanguage(language: string): language is PreviewableLan
   return language === 'html'
 }
 
+/** Server templates need a server to render; opening the file directly shows raw markup. */
+export function isServerTemplateFilePath(filePath: string): boolean {
+  return /\.(?:jsp|jspf|asp|aspx|jshtm|hml|mdoc)$/i.test(filePath)
+}
+
 // Use/create the group to the right so side preview keeps the source editor visible.
 export function openFilePreviewToSide(params: {
   language: string
@@ -278,7 +294,7 @@ export function openFilePreviewToSide(params: {
   sourceGroupId: string | null
   placementWorkspaceId?: string
 }): void {
-  if (!canPreviewLanguage(params.language)) {
+  if (!canPreviewLanguage(params.language) || isServerTemplateFilePath(params.filePath)) {
     return
   }
 

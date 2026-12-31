@@ -1,4 +1,5 @@
-import type { TaskPageComposerActionsModel } from '../../use-task-page-composer-actions'
+import type { TaskPageGroups } from '../../task-page-groups'
+import { appStoreActions } from '@/store/actions'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
 import { ChevronLeft, ExternalLink } from 'lucide-react'
@@ -8,23 +9,26 @@ import {
 } from '@/components/task-page/linear/projects/linear-project-view-surfaces'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 export function TaskPageLinearCustomViewProjects({
-  model
+  groups
 }: {
-  model: TaskPageComposerActionsModel
+  groups: Pick<
+    TaskPageGroups,
+    'accountScope' | 'linearProject' | 'linearCustomViews' | 'linearNavigation'
+  >
 }): React.JSX.Element | null {
   const t = useTranslate()
+  const { selectedLinearWorkspaceId } = groups.accountScope
+  const { setLinearProjectTab } = groups.linearProject
   const {
-    setTaskResumeState,
-    selectedLinearWorkspaceId,
-    setLinearProjectTab,
     selectedLinearCustomView,
     setSelectedLinearCustomView,
     setLinearProjectParentView,
     linearCustomViewProjectsResult,
     linearCustomViewContentsLoading,
-    linearCustomViewContentsError,
-    openLinearProjectContext
-  } = model
+    linearCustomViewContentsError
+  } = groups.linearCustomViews
+  const { openLinearProjectContext } = groups.linearNavigation
+  const { setTaskResumeState } = appStoreActions
   return (
     <div className="flex min-h-0 max-h-full flex-col overflow-hidden rounded-md rounded-t-none border border-t-0 border-border/50 bg-background shadow-sm">
       <div className="flex h-10 flex-none items-center justify-between gap-3 border-b border-border/50 bg-muted/35 px-3">

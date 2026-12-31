@@ -3,9 +3,9 @@ import type {
   RemovedSshTargetTombstone,
   SshRepoReadoption,
   SshTarget
-} from '../../../shared/remote-runtime/ssh/ssh-types'
+} from '#shared/remote-runtime/ssh/ssh-types'
 import { meaningfulSshAlias, sshEndpointKey, type SshIdentityFields } from './ssh-target-identity'
-import { migrateProjectGroupingOverridesSshTargetId } from '../../../shared/project/grouping/project-grouping-settings'
+import { migrateProjectGroupingOverridesSshTargetId } from '#shared/project/grouping/project-grouping-settings'
 
 /** Re-add mints a new target id; tombstone identity matches reattach orphaned workspace/automation/filter state. Match aliases strictly, then endpoint tuples only when an alias is absent; uncertain ghosts remain for Forget. */
 
@@ -27,7 +27,7 @@ export function readoptOrphanedWorkspacesForTarget(
   store: Store,
   newTarget: SshTarget
 ): SshRepoReadoption[] {
-  const tombstones = store.getRemovedSshTargetTombstones()
+  const tombstones = store.parts.sshTargets.getRemovedSshTargetTombstones()
   if (tombstones.length === 0) {
     return []
   }
@@ -35,13 +35,13 @@ export function readoptOrphanedWorkspacesForTarget(
   for (const tombstone of tombstones) {
     // Never re-point a still-live target onto itself, even if persisted evidence is inconsistent.
     if (tombstone.oldTargetId === newTarget.id) {
-      store.releaseRemovedSshTargetTombstone(tombstone.oldTargetId)
+      store.parts.sshTargets.releaseRemovedSshTargetTombstone(tombstone.oldTargetId)
       continue
     }
     if (!tombstoneMatches(tombstone, newTarget)) {
       continue
     }
-    const repoIds = store.reassignSshTargetId(tombstone.oldTargetId, newTarget.id)
+    const repoIds = store.parts.sshTargets.reassignSshTargetId(tombstone.oldTargetId, newTarget.id)
     const projectGroupingOverrides = migrateProjectGroupingOverridesSshTargetId(
       store.getSettings().projectGroupingOverrides,
       tombstone.oldTargetId,
@@ -55,7 +55,7 @@ export function readoptOrphanedWorkspacesForTarget(
       readoptions.push({ oldTargetId: tombstone.oldTargetId, newTargetId: newTarget.id, repoIds })
     }
     // Release consumed evidence only when automations/host filters no longer depend on it.
-    store.releaseRemovedSshTargetTombstone(tombstone.oldTargetId)
+    store.parts.sshTargets.releaseRemovedSshTargetTombstone(tombstone.oldTargetId)
   }
   return readoptions
 }

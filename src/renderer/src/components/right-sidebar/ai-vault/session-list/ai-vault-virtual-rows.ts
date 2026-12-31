@@ -1,12 +1,10 @@
-import { defaultRangeExtractor } from '@tanstack/react-virtual'
 import type { Range } from '@tanstack/react-virtual'
-import {
-  getActiveStickyHeaderIndex,
-  getPreviousStickyHeaderIndex
-} from '../../../sidebar/worktree-list/viewport/virtual-rows'
+import { extractWorktreeVirtualRowIndexes } from '../../../sidebar/worktree-list/viewport/virtual-rows'
 
 export const VAULT_GROUP_HEADER_ROW_HEIGHT = 32
-export const VAULT_SESSION_ROW_HEIGHT = 98
+export const VAULT_SESSION_ROW_HEIGHT = 86
+/** With each row's own 3px, insets the first and last cards by 8px. */
+export const VAULT_LIST_EDGE_PADDING = 5
 
 export type VaultVirtualRow = { type: 'group' | 'session' }
 
@@ -24,23 +22,5 @@ export function extractVaultVirtualRowIndexes(args: {
   range: Range
   stickyHeaderIndexes: readonly number[]
 }): number[] {
-  const activeStickyHeaderIndex = getActiveStickyHeaderIndex(
-    args.stickyHeaderIndexes,
-    args.range.startIndex
-  )
-  if (activeStickyHeaderIndex === null) {
-    return defaultRangeExtractor(args.range)
-  }
-
-  const previousStickyHeaderIndex = getPreviousStickyHeaderIndex(
-    args.stickyHeaderIndexes,
-    activeStickyHeaderIndex
-  )
-  return Array.from(
-    new Set([
-      activeStickyHeaderIndex,
-      ...(previousStickyHeaderIndex === null ? [] : [previousStickyHeaderIndex]),
-      ...defaultRangeExtractor(args.range)
-    ])
-  ).sort((a, b) => a - b)
+  return extractWorktreeVirtualRowIndexes(args)
 }

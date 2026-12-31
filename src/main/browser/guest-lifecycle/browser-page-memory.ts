@@ -19,6 +19,7 @@ import {
   type Claim
 } from './browser-page-memory-state'
 import { forgetBrowserPageAttach, guestLoads } from './browser-page-attach'
+import { clearBrowserPageInitialReferrersForRenderer } from './browser-page-initial-referrer'
 export {
   canReserveBrowserPageDiscard,
   reserveBrowserPageDiscard
@@ -172,6 +173,7 @@ export function retainBrowserMemoryPageForAgent(
 }
 
 export function closeBrowserMemoryRenderer(rendererId: number): void {
+  clearBrowserPageInitialReferrersForRenderer(rendererId)
   for (const [pageId, claim] of claims) {
     if (!pages.has(pageId) && claim.pendingRendererId === rendererId) {
       unscheduleAgentBrowserPageHold(pageId)

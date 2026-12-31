@@ -5,6 +5,8 @@ const { isAbsolute, join, relative, resolve, sep } = require('node:path')
 const MAX_PLUGIN_FILES = 2_000
 const MAX_PLUGIN_TOTAL_BYTES = 50 * 1024 * 1024
 const sourcePluginsDir = resolve(__dirname, '../../../..', 'resources', 'plugins')
+// Of chat apps, still switched off: nobody may build on them yet. Goes with their switch.
+const UNRELEASED_TYPINGS = 'orca-chat.'
 
 function hashLength(hash, length) {
   const framedLength = Buffer.allocUnsafe(8)
@@ -110,12 +112,19 @@ function verifyPackagedPluginResources(resourcesDir) {
   )
 }
 
-/** Every author typing in the checkout must ship, or `orca plugin types` fails with ENOENT. */
+/** Every author typing in the checkout must ship, or `orca plugin types` fails with ENOENT; what is
+ *  unreleased must not, in either copy of the folder. */
 function verifyPackagedPluginTypings(resourcesDir) {
   for (const dir of ['declarative', 'types']) {
     for (const name of readdirSync(join(sourcePluginsDir, dir))) {
       const packaged = join(resourcesDir, 'plugins', dir, name)
-      if (name.endsWith('.d.ts') && !existsSync(packaged)) {
+      if (name.startsWith(UNRELEASED_TYPINGS)) {
+        const unpacked = join(resourcesDir, 'app.asar.unpacked/resources/plugins', dir, name)
+        const shipped = [packaged, unpacked].find((file) => existsSync(file))
+        if (shipped) {
+          throw new Error(`[verify-packaged-plugin-resources] unreleased typings at ${shipped}`)
+        }
+      } else if (name.endsWith('.d.ts') && !existsSync(packaged)) {
         throw new Error(`[verify-packaged-plugin-resources] missing plugin typings at ${packaged}`)
       }
     }
@@ -123,6 +132,7 @@ function verifyPackagedPluginTypings(resourcesDir) {
 }
 
 module.exports = {
+  UNRELEASED_TYPINGS,
   hashPackagedPluginTree,
   verifyPackagedPluginResources,
   verifyPackagedPluginTypings

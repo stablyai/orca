@@ -1,9 +1,9 @@
 import type { Translate } from '../../../../i18n/mobile-i18n'
-import type { WorkerDockEntry } from '../../../../../../src/shared/orchestration/dock/worker-dock'
+import type { WorkerDockEntry } from '#shared/orchestration/dock/worker-dock'
 import {
   workerActivityBadgeLabel,
   workerDockActivityBadge
-} from '../../../../../../src/shared/orchestration/workers/worker-activity-badge'
+} from '#shared/orchestration/workers/worker-activity-badge'
 import { mobileAgentChildRowName } from '../../../../worktree/agent-lineage/mobile-agent-child-row-text'
 import type {
   LiveRailPill,
@@ -106,6 +106,19 @@ export function liveRailPillWords(
     return String(count)
   }
   switch (pill.kind) {
+    case 'finished':
+    case 'workflows': {
+      const named =
+        pill.kind === 'finished'
+          ? t('chat.liveRail.doneCount', '{{count}} done', { count })
+          : t('chat.liveRail.workflowCount', '{{count}} workflows', {
+              count,
+              defaultValue_one: '{{count}} workflow'
+            })
+      return pill.failures
+        ? `${named} · ${t('chat.liveRail.failedCount', '{{count}} failed', { count: pill.failures })}`
+        : named
+    }
     case 'failed':
       return count === 1
         ? t('chat.liveRail.failed', 'Failed')

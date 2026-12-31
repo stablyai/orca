@@ -5,12 +5,12 @@ import {
   automationWebhookTrigger,
   type AutomationRunEvent,
   type AutomationRunWebhookCall
-} from '../../shared/automation-event-triggers'
-import type { Automation } from '../../shared/automations/automation-definition'
-import type { AutomationRun } from '../../shared/automations/history/automation-run'
-import type { ConnectorDelivery } from '../../shared/connectors/connector-cloud-contract'
-import { hookIdOfRule } from '../../shared/connector-webhook-contract'
-import type { WebhookEnvelope } from '../../shared/connector-webhook-routes'
+} from '#shared/automation-event-triggers'
+import type { Automation } from '#shared/automations/automation-definition'
+import type { AutomationRun } from '#shared/automations/history/automation-run'
+import type { ConnectorDelivery } from '#shared/connectors/connector-cloud-contract'
+import { hookIdOfRule } from '#shared/connector-webhook-contract'
+import type { WebhookEnvelope } from '#shared/connector-webhook-routes'
 import type { WebhookCallView } from '../../../cloud/packages/connector-contract/src/webhook-matcher'
 import type { EventStartGate } from '../automations/automation-trigger-runs'
 import { webhookCallQuote, webhookCallView, writeWebhookCallFile } from './webhook-call-file'
@@ -26,7 +26,7 @@ import {
 
 type TriggerDelivery = Extract<ConnectorDelivery, { kind: 'trigger' }>
 
-export type WebhookCallRoute =
+type WebhookCallRoute =
   | { kind: 'automation'; automationId: string }
   | { kind: 'handled'; reason: string }
 
@@ -103,6 +103,7 @@ export class WebhookCallRuns {
         occurredAt: event.occurredAt,
         ...(event.subject === undefined ? {} : { subject: event.subject }),
         epoch: fields.epoch,
+        deliveryId: delivery.deliveryId,
         ...(fields.sample ? { sample: true as const } : {}),
         ...(!fields.sample && hook && !hook.called ? { first: true as const } : {})
       },
@@ -125,9 +126,7 @@ export class WebhookCallRuns {
   }
 
   stop(): void {
-    for (const cancel of this.timers.values()) {
-      cancel()
-    }
+    this.timers.forEach((cancel) => cancel())
     this.timers.clear()
   }
 

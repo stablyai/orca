@@ -2,7 +2,8 @@ import { MCP_SERVERS_RUNTIME_CAPABILITY } from '../../../../../src/shared/mcp-se
 import {
   AGENT_SESSION_COMMANDS_ON_REQUEST_CAPABILITY,
   AGENT_SESSION_MODEL_EFFORT_DISCOVERY_CAPABILITY,
-  AGENT_SESSION_COHERENT_MODEL_CATALOG_CAPABILITY
+  AGENT_SESSION_COHERENT_MODEL_CATALOG_CAPABILITY,
+  STRUCTURED_AGENT_SESSION_REGISTERED_AGENTS_RUNTIME_CAPABILITY
 } from '../../../../../src/shared/agent-session/capabilities/structured-agent-session-surface-capabilities'
 import {
   AGENT_SESSION_CONVERSATION_STOP_RUNTIME_CAPABILITY,
@@ -16,6 +17,7 @@ import {
   AGENT_SESSION_QUEUED_COMMANDS_RUNTIME_CAPABILITY,
   AGENT_SESSION_QUEUED_MESSAGES_RUNTIME_CAPABILITY,
   AGENT_SESSION_QUEUE_BATCH_RUNTIME_CAPABILITY,
+  AGENT_SESSION_QUEUE_BATCH_LIVE_RUNTIME_CAPABILITY,
   AGENT_SESSION_QUEUED_MESSAGE_EDIT_RUNTIME_CAPABILITY,
   AGENT_SESSION_QUEUED_MESSAGE_REORDER_RUNTIME_CAPABILITY,
   AGENT_SESSION_QUEUED_MESSAGE_IMAGE_EDIT_RUNTIME_CAPABILITY,
@@ -36,7 +38,10 @@ import {
 } from '../../../../../src/shared/agent-session/capabilities/agent-session-runtime-capabilities'
 import { isAgentSessionProviderSwitchReleased } from '../../../../../src/shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch-release'
 import { isRemoteServerOlderThanClientVersion } from '../../../../../src/shared/remote-runtime/host-updates/remote-server-version-skew'
-import { AGENT_SESSION_STATUS_FEED_RUNTIME_CAPABILITY } from '../../../../../src/shared/agent-session/view/agent-session-attention-capabilities'
+import {
+  AGENT_SESSION_PHONE_ATTENTION_ACK_RUNTIME_CAPABILITY,
+  AGENT_SESSION_STATUS_FEED_RUNTIME_CAPABILITY
+} from '../../../../../src/shared/agent-session/view/agent-session-attention-capabilities'
 import {
   AGENT_SESSION_SEND_SELECTION_RUNTIME_CAPABILITY,
   AGENT_SESSION_SEND_OPTIONS_RUNTIME_CAPABILITY,
@@ -68,6 +73,8 @@ export type StructuredAgentSessionHostSupport = {
   // Older hosts send mid-turn messages immediately instead of queueing drafts.
   queuedMessages: boolean
   queueBatch?: boolean
+  /** Send all may join the running turn; older hosts refuse it until the agent finishes. */
+  queueBatchLive?: boolean
   // Older hosts refuse /compact while working instead of queueing it.
   queuedCommands: boolean
   /** Absent on older hosts: queued Edit uses the legacy composer copy there. */
@@ -78,6 +85,8 @@ export type StructuredAgentSessionHostSupport = {
   queuedMessageSkillsEdit?: boolean
   // Hosts predating mobile access refuse this feed even if they implement it.
   statusFeed: boolean
+  /** The host takes a phone's read of a chat and withdraws the alerts it covers everywhere. */
+  phoneAttentionAck?: boolean
   quietRepeatedStop: boolean
   /** A send may carry the model and effort its turn runs on. */
   sendSelection?: boolean
@@ -128,6 +137,8 @@ export type StructuredAgentSessionHostSupport = {
   switchProvider?: boolean
   stagedTargetSelection?: boolean
   pickedAgentCommands?: boolean
+  /** The host answers `agentSession.agents` with its registered agents and their capabilities. */
+  registeredAgents?: boolean
 }
 
 export type MobileHarnessSwitchUnavailableReason =
@@ -154,6 +165,7 @@ export const mobileHarnessSwitchUnavailableReason = (args: {
 
 export const queuedMessageControlHostFlags = (hs: StructuredAgentSessionHostSupport | null) => ({
   batchCapable: hs?.queueBatch === true,
+  batchLiveCapable: hs?.queueBatchLive === true,
   imagesCapable: hs?.queuedMessageImageEdit === true,
   skillsCapable: hs?.queuedMessageSkillsEdit === true,
   reorderCapable: hs?.queuedMessageReorder === true,
@@ -174,6 +186,7 @@ export function structuredAgentSessionHostSupport(
     questionAnswers: capabilities.includes(AGENT_SESSION_QUESTION_ANSWERS_RUNTIME_CAPABILITY),
     queuedMessages: capabilities.includes(AGENT_SESSION_QUEUED_MESSAGES_RUNTIME_CAPABILITY),
     queueBatch: capabilities.includes(AGENT_SESSION_QUEUE_BATCH_RUNTIME_CAPABILITY),
+    queueBatchLive: capabilities.includes(AGENT_SESSION_QUEUE_BATCH_LIVE_RUNTIME_CAPABILITY),
     queuedCommands: capabilities.includes(AGENT_SESSION_QUEUED_COMMANDS_RUNTIME_CAPABILITY),
     queuedMessageEdit: capabilities.includes(AGENT_SESSION_QUEUED_MESSAGE_EDIT_RUNTIME_CAPABILITY),
     queuedMessageSkillsEdit: capabilities.includes(
@@ -186,6 +199,7 @@ export function structuredAgentSessionHostSupport(
       AGENT_SESSION_QUEUED_MESSAGE_IMAGE_EDIT_RUNTIME_CAPABILITY
     ),
     statusFeed: capabilities.includes(AGENT_SESSION_STATUS_FEED_RUNTIME_CAPABILITY),
+    phoneAttentionAck: capabilities.includes(AGENT_SESSION_PHONE_ATTENTION_ACK_RUNTIME_CAPABILITY),
     quietRepeatedStop: capabilities.includes(AGENT_SESSION_REPEATED_STOP_RUNTIME_CAPABILITY),
     sendSelection: capabilities.includes(AGENT_SESSION_SEND_SELECTION_RUNTIME_CAPABILITY),
     sendOptions: capabilities.includes(AGENT_SESSION_SEND_OPTIONS_RUNTIME_CAPABILITY),
@@ -232,6 +246,9 @@ export function structuredAgentSessionHostSupport(
     stagedTargetSelection:
       switchProvider && capabilities.includes(AGENT_SESSION_STAGED_TARGET_SELECTION_CAPABILITY),
     pickedAgentCommands:
-      switchProvider && capabilities.includes(AGENT_SESSION_PICKED_AGENT_COMMANDS_CAPABILITY)
+      switchProvider && capabilities.includes(AGENT_SESSION_PICKED_AGENT_COMMANDS_CAPABILITY),
+    registeredAgents: capabilities.includes(
+      STRUCTURED_AGENT_SESSION_REGISTERED_AGENTS_RUNTIME_CAPABILITY
+    )
   }
 }

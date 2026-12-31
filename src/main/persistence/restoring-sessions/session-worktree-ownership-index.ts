@@ -1,5 +1,5 @@
-import type { PersistedState } from '../../../shared/orca-profiles/persisted-state-types'
-import type { WorkspaceSessionState } from '../../../shared/workspace-session/workspace-session-state-types'
+import type { PersistedState } from '#shared/orca-profiles/persisted-state-types'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
 import { worktreeRetentionIdComparisonKey } from '../../workspaces/catalog/worktree-retention-path-comparison'
 
 type PlatformOwnerLookup = {
@@ -7,7 +7,7 @@ type PlatformOwnerLookup = {
   readonly comparisonKeys: Set<string>
 }
 
-export type SessionWorktreeOwnersCache = {
+type SessionWorktreeOwnersCache = {
   readonly allOwnerKeys: Set<string>
   readonly byPlatform: Map<NodeJS.Platform, PlatformOwnerLookup>
 }

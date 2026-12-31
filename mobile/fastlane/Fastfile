@@ -2,6 +2,7 @@
 # Credentials come from CI environment variables (.github/workflows/mobile-ios-release.yml).
 
 require "base64"
+require "fileutils"
 require "json"
 require_relative "ios_release_version"
 
@@ -15,6 +16,8 @@ BUILD_OUTPUT_DIRECTORY = File.join(MOBILE_ROOT, "build")
 SCHEME = "Orca"
 BUNDLE_ID = "com.stably.orca.mobile"
 TESTFLIGHT_GROUPS = ["peeps"].freeze
+# App Store Connect users of our own team, so its builds need no beta review and reach nobody else.
+DEV_TESTFLIGHT_GROUP = "devs".freeze
 DEFAULT_TESTFLIGHT_CHANGELOG = "Latest Orca Mobile updates and fixes.".freeze
 TESTFLIGHT_PROCESSING_TIMEOUT_SECONDS = 20 * 60
 # Google's Play app signing key for dev.orca.app. Play and GitHub installs both carry it, so each updates the other.
@@ -96,6 +99,19 @@ end
 
 def current_mobile_version(config)
   config.fetch("expo").fetch("version")
+end
+
+# An external group of the same name would put unreleased work in front of beta review and outside testers.
+def ensure_dev_testflight_group(app)
+  group = app.get_beta_groups.find { |candidate| candidate.name == DEV_TESTFLIGHT_GROUP }
+  group ||= app.create_beta_group(
+    group_name: DEV_TESTFLIGHT_GROUP,
+    is_internal_group: true,
+    # It gets the builds made for it, not every peeps build too.
+    has_access_to_all_builds: false,
+  )
+  return if group.is_internal_group
+  UI.user_error!("TestFlight group \"#{DEV_TESTFLIGHT_GROUP}\" is external; delete it so an internal one can be made.")
 end
 
 def testflight_changelog
@@ -202,13 +218,18 @@ platform :ios do
     # This fastlane exposes the chosen profile through SIGH_NAME, not SIGH_PROFILE_MAPPING.
     profile_name = lane_context[SharedValues::SIGH_NAME]
 
+    # gym creates its output directory only after the archive, and the bundle phase writes the source map there.
+    FileUtils.mkdir_p(BUILD_OUTPUT_DIRECTORY)
+
     # Archive needs explicit manual signing/team/profile; omitting DEVELOPMENT_TEAM fails signing.
     build_app(
       workspace: WORKSPACE,
       scheme: SCHEME,
       configuration: "Release",
       export_method: "app-store",
+      # SOURCEMAP_FILE reaches the bundle phase as a build setting; the release publishes the map for crash reports.
       xcargs: "DEVELOPMENT_TEAM=#{team_id} " \
+        "SOURCEMAP_FILE='#{File.join(BUILD_OUTPUT_DIRECTORY, "main.jsbundle.map")}' " \
         "CODE_SIGN_STYLE=Manual " \
         "CODE_SIGN_IDENTITY='Apple Distribution' " \
         "PROVISIONING_PROFILE_SPECIFIER='#{profile_name}'",
@@ -268,6 +289,36 @@ platform :ios do
       distribute_external: true,
       groups: TESTFLIGHT_GROUPS,
       notify_external_testers: true,
+      changelog: testflight_changelog,
+    )
+  end
+
+  desc "Wait for an uploaded build and give it to our own developers only"
+  lane :distribute_testflight_devs do |options|
+    version = options[:version].to_s.strip
+    build_number = options[:build_number].to_s.strip
+    UI.user_error!("version is required") if version.empty?
+    UI.user_error!("build_number is required") if build_number.empty?
+
+    api_key = app_store_connect_api_key_from_env
+    app = Spaceship::ConnectAPI::App.find(BUNDLE_ID)
+    UI.user_error!("Could not find App Store Connect app #{BUNDLE_ID}") unless app
+    ensure_dev_testflight_group(app)
+
+    # Leaves a peeps build waiting for beta review alone: nothing is submitted or rejected here.
+    upload_to_testflight(
+      api_key: api_key,
+      app_identifier: BUNDLE_ID,
+      app_platform: "ios",
+      app_version: version,
+      build_number: build_number,
+      distribute_only: true,
+      skip_waiting_for_build_processing: false,
+      wait_processing_timeout_duration: TESTFLIGHT_PROCESSING_TIMEOUT_SECONDS,
+      distribute_external: false,
+      submit_beta_review: false,
+      notify_external_testers: false,
+      groups: [DEV_TESTFLIGHT_GROUP],
       changelog: testflight_changelog,
     )
   end

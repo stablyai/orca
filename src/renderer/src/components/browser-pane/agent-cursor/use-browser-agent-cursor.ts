@@ -1,11 +1,11 @@
 import { useEffect, useLayoutEffect, type RefObject } from 'react'
-import type { BrowserAgentCursorEvent } from '../../../../../shared/browser/automation/browser-agent-activity-contract'
+import type { BrowserAgentCursorEvent } from '#shared/browser/automation/browser-agent-activity-contract'
 import { createAgentCursor, type AgentCursorController } from './agent-cursor-motion'
 import { createDeferredCursorReplay } from './agent-cursor-measurable-retry'
 import {
   attachBrowserAgentCursorSink,
   notifyBrowserAgentPageRevealed
-} from './browser-agent-activity-state'
+} from '@/lib/browser/agent-activity/browser-agent-activity-state'
 import { readPrefersReducedMotion } from '@/hooks/theme/usePrefersReducedMotion'
 import { forceLayoutReflow } from '@/lib/overlay-interaction/force-layout-reflow'
 

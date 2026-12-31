@@ -1,29 +1,27 @@
-import { BrowserNewTabPage } from '../../new-tab/BrowserNewTabPage'
+import { RemoteBrowserNewTabPage } from '../../new-tab/remote-browser-new-tab-page'
 import { ClientHostedBrowserUnavailableNotice } from './client-hosted-browser-unavailable-notice'
 import { useServerBrowserPageProfileId } from '../profile-routing/use-server-browser-page-profile-id'
 
 /** What a server's page shows in place of its guest: the unavailable notice or its new tab page. */
 export function ClientHostedBrowserPageStandIn({
   unavailable,
-  relocationProtected = false,
   showNewTab,
   runtimeEnvironmentId,
   worktreeId,
   browserPageId,
   reopenUrl,
   placementHostClientId,
-  onReopenHere,
+  onRetry,
   onOpenUrl
 }: {
   unavailable: boolean
-  relocationProtected?: boolean
   showNewTab: boolean
   runtimeEnvironmentId: string
   worktreeId: string
   browserPageId: string
   reopenUrl: string
   placementHostClientId: string | null
-  onReopenHere?: () => void
+  onRetry: () => Promise<void>
   onOpenUrl: (url: string) => void
 }): React.JSX.Element | null {
   const browserProfileId = useServerBrowserPageProfileId(browserPageId)
@@ -35,16 +33,14 @@ export function ClientHostedBrowserPageStandIn({
         worktreeId={worktreeId}
         reopenUrl={reopenUrl}
         placementHostClientId={placementHostClientId}
-        relocationProtected={relocationProtected}
-        onReopenHere={onReopenHere}
+        onRetry={onRetry}
       />
     )
   }
-  if (!showNewTab) {
-    return null
-  }
   return (
-    <BrowserNewTabPage
+    <RemoteBrowserNewTabPage
+      browserPageId={browserPageId}
+      blank={showNewTab}
       worktreeId={worktreeId}
       onOpenUrl={onOpenUrl}
       serversElsewhere

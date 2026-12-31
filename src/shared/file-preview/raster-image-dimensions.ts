@@ -11,11 +11,16 @@ function hasBytes(bytes: Uint8Array, offset: number, length: number): boolean {
   return offset >= 0 && length >= 0 && offset + length <= bytes.byteLength
 }
 
-function matchesBytes(bytes: Uint8Array, offset: number, expected: readonly number[]): boolean {
-  return (
-    hasBytes(bytes, offset, expected.length) &&
-    expected.every((value, index) => bytes[offset + index] === value)
-  )
+export function hasPngDimensionsHeader(bytes: Uint8Array): boolean {
+  if (!hasBytes(bytes, 8, 16)) {
+    return false
+  }
+  for (let i = 0; i < PNG_SIGNATURE.length; i++) {
+    if (bytes[i] !== PNG_SIGNATURE[i]) {
+      return false
+    }
+  }
+  return true
 }
 
 function matchesAscii(bytes: Uint8Array, offset: number, expected: string): boolean {
@@ -74,8 +79,7 @@ function positiveDimensions(width: number, height: number): RasterImageDimension
 
 export function readPngDimensions(bytes: Uint8Array): RasterImageDimensions | null {
   if (
-    !matchesBytes(bytes, 0, PNG_SIGNATURE) ||
-    !hasBytes(bytes, 8, 16) ||
+    !hasPngDimensionsHeader(bytes) ||
     readUint32Be(bytes, 8) !== 13 ||
     !matchesAscii(bytes, 12, 'IHDR')
   ) {

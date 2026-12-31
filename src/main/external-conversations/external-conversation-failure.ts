@@ -4,16 +4,16 @@ import {
   readAgentSessionFailureFact,
   type AgentSessionFailureFact,
   type AgentSessionFailureKind
-} from '../../shared/agent-session/failures/agent-session-failure'
+} from '#shared/agent-session/failures/agent-session-failure'
 import type {
   ConnectorFailure,
   ConnectorFailureCategory
-} from '../../shared/connectors/connector-cloud-contract'
-import { tuiAgentDisplayName } from '../../shared/agent-launch/catalog/tui-agent-display-names'
-import { usageLimitModelFamily } from '../../shared/agent-session/failures/agent-session-usage-limit'
+} from '#shared/connectors/connector-cloud-contract'
+import { tuiAgentDisplayName } from '#shared/agent-launch/catalog/tui-agent-display-names'
+import { usageLimitModelFamily } from '#shared/agent-session/failures/agent-session-usage-limit'
 import { getStructuredAgentSessionHost } from '../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { refused, type Delivery } from './external-conversation-types'
-import type { AgentJournalSubmission } from '../../shared/agent-session/journal/agent-session-journal-types'
+import type { AgentJournalSubmission } from '#shared/agent-session/journal/agent-session-journal-types'
 import { queuedHandOffOutcome } from '../native-chat/agent-session-journal/projection/journal-dispatch-settlement'
 import type { JournalSqlReads } from '../native-chat/agent-session-journal/journal-sql-reads'
 import {
@@ -79,7 +79,9 @@ export function connectorFailure(
         )
       : undefined
   return {
-    category: (fact && CATEGORY_OF[fact.kind]) ?? 'agent_error',
+    category: fact?.modelConfirmedGone
+      ? 'model_unavailable'
+      : ((fact && CATEGORY_OF[fact.kind]) ?? 'agent_error'),
     ...(agentName ? { agentName } : {}),
     ...(limit ? { usageLimit: model ? { ...limit, model } : limit } : {}),
     ...(timeZone ? { timeZone } : {})
@@ -93,10 +95,12 @@ export async function rejectedSendRefusal(
   send: RejectedSend | null | undefined
 ): Promise<Delivery> {
   // Read just after the rejection, so the latest Stop is the one that could have caused it.
-  if (send && stopMayHaveRejected(send)) {
-    if (personStopTookBack(send, await savedStop(chat, link.sessionId))) {
-      return refused('conversation_cancelled')
-    }
+  if (
+    send &&
+    stopMayHaveRejected(send) &&
+    personStopTookBack(send, await savedStop(chat, link.sessionId))
+  ) {
+    return refused('conversation_cancelled')
   }
   const fact = readAgentSessionFailureFact(send?.rejection)
   const agent = chat.deps?.store?.getConversation(link.sessionId)?.provider ?? link.agent

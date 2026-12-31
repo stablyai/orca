@@ -8,7 +8,8 @@ import {
 import { useCallback, type Dispatch, type RefObject, type SetStateAction } from 'react'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { useAppStore } from '@/store/index'
-import { EMULATOR_SESSION_ENDED_EVENT } from './use-emulator-pane-session-events'
+import { EMULATOR_SESSION_ENDED_EVENT } from '@/lib/simulator/launch/use-emulator-pane-session-events'
+import { SIMULATOR_SHUTTING_DOWN_TAB_LABEL } from '@/lib/simulator/tabs/simulator-tab-label'
 import { emulatorShutdownErrorText } from './emulator-pane-error-copy'
 
 type UseEmulatorPaneShutdownArgs = {
@@ -37,18 +38,18 @@ export function useEmulatorPaneShutdown({
       }
       setLoading(true)
       setError(null)
+      const previousLabel = tabId && useAppStore.getState().getTab(tabId)?.label
       if (tabId) {
-        useAppStore.getState().setTabLabel(tabId, 'Shutting down…')
+        useAppStore.getState().setTabLabel(tabId, SIMULATOR_SHUTTING_DOWN_TAB_LABEL)
       }
       try {
         const target = emulatorRuntimeTarget(worktreeId)
         const session = acceptedEmulatorStreamSession(worktreeId)
         const started = emulatorSessionStartedHere(worktreeId)
-        const res = await callRuntimeRpc<{ deviceUdid?: string } | null>(
-          target,
-          'emulator.shutdown',
-          { ...(deviceTarget ? { device: deviceTarget } : {}), worktree: worktreeId }
-        )
+        const res = await callRuntimeRpc(target, 'emulator.shutdown', {
+          ...(deviceTarget ? { device: deviceTarget } : {}),
+          worktree: worktreeId
+        })
         if (started) {
           noteEmulatorSessionStopped(worktreeId, started.generation)
         }
@@ -64,6 +65,11 @@ export function useEmulatorPaneShutdown({
         void refreshDevices()
       } catch (e: unknown) {
         setError(emulatorShutdownErrorText(e))
+        const { getTab, setTabLabel } = useAppStore.getState()
+        // A session event may have relabeled the tab meanwhile.
+        if (tabId && previousLabel && getTab(tabId)?.label === SIMULATOR_SHUTTING_DOWN_TAB_LABEL) {
+          setTabLabel(tabId, previousLabel)
+        }
       } finally {
         if (mountedRef.current) {
           setLoading(false)

@@ -1,11 +1,7 @@
 // The Activity tab's list: what waits on the owner and the turns that finished, across every computer,
 // built from reads Home already holds plus each asking bot's Needs you items.
-import {
-  botItemActivityAt,
-  isBotItemSnoozed,
-  type BotItem
-} from '../../../src/shared/bots/bot-items'
-import type { ConnectorAccessRequest } from '../../../src/shared/connector-bot-access-contract'
+import { botItemActivityAt, isBotItemSnoozed, type BotItem } from '#shared/bots/items/bot-items'
+import type { ConnectorAccessRequest } from '#shared/connector-bot-access-contract'
 import {
   agentStatusGroup,
   asTopLevel,
@@ -31,18 +27,15 @@ export type ActivityEntry =
       request: ConnectorAccessRequest
     }
 
-export type ActivityList = {
-  needsYou: readonly ActivityEntry[]
-  updates: readonly ActivityEntry[]
-  /** What the Unread filter shows: every ask, and the unread updates. */
-  unreadCount: number
+type ActivityList = {
+  /** Newest first; activity-order ranks them for the screen. */
+  entries: readonly ActivityEntry[]
   /** Some computer answered, so an empty list means nothing is waiting. */
   anyLive: boolean
 }
 
-export type ActivityListOptions = {
+type ActivityListOptions = {
   hostFilter: string | null
-  unreadOnly: boolean
   now: number
 }
 
@@ -56,17 +49,6 @@ export function activityAskingBots(rows: readonly HomeBotRow[]): ActivityBotRow[
   )
 }
 
-/** The tab's badge from Home's counts alone, so it shows before the tab's own item reads. */
-export function activityNeedsYouCount(
-  agentsNeedingYou: readonly AgentListRow[],
-  botRows: readonly HomeBotRow[]
-): number {
-  return activityAskingBots(botRows).reduce(
-    (sum, row) => sum + (row.itemsNeedingYou ?? 0) + (row.accessRequests?.length ?? 0),
-    agentsNeedingYou.length
-  )
-}
-
 const newestFirst = (a: ActivityEntry, b: ActivityEntry): number =>
   b.at - a.at || (a.key < b.key ? -1 : a.key > b.key ? 1 : 0)
 
@@ -74,14 +56,26 @@ const newestFirst = (a: ActivityEntry, b: ActivityEntry): number =>
 function isUpdate(row: AgentListRow): boolean {
   // Clearing a coordinator temporarily promotes its workers to roots in the Agents list.
   const verdict = listedAgentVerdict(row.entry.agent)
-  if (!verdict || verdict.childOf || verdict.foldedChild || row.depth > 0) {
+  if (
+    !verdict ||
+    verdict.childOf ||
+    verdict.foldedChild ||
+    row.depth > 0 ||
+    row.place === 'snoozed'
+  ) {
     return false
   }
   const group = agentStatusGroup(row.dotState)
   return group === 'failed' || (group === 'done' && !row.entry.bot)
 }
 
-const isUnread = (row: AgentListRow): boolean => row.unread === true || row.hostUnread === true
+/** Bot items and access requests leave when answered, so each one listed still waits. */
+export const activityEntryNeedsYou = (entry: ActivityEntry): boolean =>
+  entry.kind !== 'agent' || rowNeedsYou(entry.row)
+
+/** What draws bold and the Unread filter keeps: every ask, and the unread updates. */
+export const activityEntryUnread = (entry: ActivityEntry): boolean =>
+  entry.kind !== 'agent' || rowNeedsYou(entry.row) || entry.row.unread === true
 
 export function buildActivityList(
   agents: AgentListInput,
@@ -89,9 +83,8 @@ export function buildActivityList(
   itemsOf: (bot: ActivityBotRow) => readonly BotItem[] | undefined,
   options: ActivityListOptions
 ): ActivityList {
-  const { hostFilter, unreadOnly, now } = options
-  const needsYou: ActivityEntry[] = []
-  const updates: ActivityEntry[] = []
+  const { hostFilter, now } = options
+  const entries: ActivityEntry[] = []
   let anyLive = false
   for (const host of agents.hosts) {
     if (hostFilter !== null && host.id !== hostFilter) {
@@ -103,10 +96,8 @@ export function buildActivityList(
     }
     anyLive = true
     for (const row of everyRow(read.roots)) {
-      if (rowNeedsYou(row)) {
-        needsYou.push({ kind: 'agent', key: row.key, at: row.timeAt, row: asTopLevel(row) })
-      } else if (isUpdate(row) && (!unreadOnly || isUnread(row))) {
-        updates.push({ kind: 'agent', key: row.key, at: row.timeAt, row: asTopLevel(row) })
+      if (rowNeedsYou(row) || isUpdate(row)) {
+        entries.push({ kind: 'agent', key: row.key, at: row.timeAt, row: asTopLevel(row) })
       }
     }
   }
@@ -118,7 +109,7 @@ export function buildActivityList(
       if (isBotItemSnoozed(item, now)) {
         continue
       }
-      needsYou.push({
+      entries.push({
         kind: 'item',
         key: `${bot.key}\nitem:${item.uid}`,
         at: botItemActivityAt(item, now),
@@ -130,7 +121,7 @@ export function buildActivityList(
       if (request.expiresAt <= now) {
         continue
       }
-      needsYou.push({
+      entries.push({
         kind: 'access',
         key: `${bot.key}\naccess:${request.requestId}`,
         at: request.createdAt,
@@ -139,10 +130,5 @@ export function buildActivityList(
       })
     }
   }
-  needsYou.sort(newestFirst)
-  updates.sort(newestFirst)
-  const unreadUpdates = unreadOnly
-    ? updates.length
-    : updates.filter((entry) => entry.kind === 'agent' && isUnread(entry.row)).length
-  return { needsYou, updates, unreadCount: needsYou.length + unreadUpdates, anyLive }
+  return { entries: entries.sort(newestFirst), anyLive }
 }

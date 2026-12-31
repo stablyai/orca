@@ -1,13 +1,17 @@
+import { INPUT_PROXY_SELECTOR } from '@/lib/text-input/focus/editable-target'
+
 type FocusLike = {
-  tagName?: string
   isContentEditable?: boolean
-  classList?: { contains?: (token: string) => boolean }
   closest?: (selector: string) => unknown
   contains?: (node: unknown) => boolean
 }
 
 function isFocusLike(value: unknown): value is FocusLike {
   return typeof value === 'object' && value !== null
+}
+
+export function isInsideHiddenTree(element: HTMLElement): boolean {
+  return element.closest('[aria-hidden="true"], [hidden], [inert]') !== null
 }
 
 export function shouldFocusMobileDriverAction(
@@ -19,14 +23,9 @@ export function shouldFocusMobileDriverAction(
     return true
   }
 
-  // Move focus from this pane’s paused xterm to recovery; other panes keep their input focus.
-  if (active.classList?.contains?.('xterm-helper-textarea')) {
+  // Move focus from this pane's paused input (xterm, page proxy, webview) to recovery; other panes keep theirs.
+  if (active.closest?.(`${INPUT_PROXY_SELECTOR}, webview`)) {
     return isFocusLike(focusScope) && focusScope.contains?.(active) === true
-  }
-
-  // A focused webview owns guest-page typing even though it is not a host-document editable control.
-  if (active.tagName === 'WEBVIEW') {
-    return false
   }
 
   if (active.isContentEditable === true) {

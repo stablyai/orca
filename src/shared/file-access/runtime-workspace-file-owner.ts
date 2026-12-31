@@ -1,20 +1,21 @@
 import type { ExecutionHostId } from '../execution-host/execution-host'
 import { normalizeRuntimePathForComparison, relativePathInsideRoot } from './cross-platform-path'
 
-export type RuntimeWorkspaceFileRoot = {
+type RuntimeWorkspaceFileRoot = {
   workspaceId: string
   rootPath: string
   executionHostId: ExecutionHostId
 }
 
-export type RuntimeWorkspaceFileOwner = RuntimeWorkspaceFileRoot & {
+type RuntimeWorkspaceFileOwner = RuntimeWorkspaceFileRoot & {
   relativePath: string
 }
 
 export function findRuntimeWorkspaceFileOwner(
   roots: readonly RuntimeWorkspaceFileRoot[],
   absolutePath: string,
-  executionHostId: ExecutionHostId
+  executionHostId: ExecutionHostId,
+  alias?: string
 ): RuntimeWorkspaceFileOwner | null {
   let best: RuntimeWorkspaceFileOwner | null = null
   let bestRootLength = -1
@@ -23,7 +24,9 @@ export function findRuntimeWorkspaceFileOwner(
     if (root.executionHostId !== executionHostId) {
       continue
     }
-    const relativePath = relativePathInsideRoot(root.rootPath, absolutePath)
+    const relativePath =
+      relativePathInsideRoot(root.rootPath, absolutePath) ??
+      (alias ? relativePathInsideRoot(root.rootPath, alias) : null)
     if (relativePath === null) {
       continue
     }

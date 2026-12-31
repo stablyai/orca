@@ -1,9 +1,9 @@
 import type { Store } from '../../persistence/loading-store/store'
 import type { OrcaRuntimeService } from '../orca-runtime'
 import type { RuntimeConstructionDependencies } from './runtime-construction-dependencies'
-import { findWorkspaceEphemeralVmRuntime } from '../../../shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-workspace-runtime'
-import { resolveEnvironment } from '../../../shared/remote-runtime/host-store/runtime-environment-store'
-import { getRuntimeEnvironmentRegistryRoot } from '../../ipc/runtime-environments/catalog/runtime-environment-registry-root'
+import { findWorkspaceEphemeralVmRuntime } from '#shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-workspace-runtime'
+import { resolveEnvironment } from '#shared/remote-runtime/host-store/runtime-environment-store'
+import { getRuntimeEnvironmentRegistryRoot } from '../environments/catalog/runtime-environment-registry-root'
 import { acceptEphemeralVmWorkspaceWake } from '../../ephemeral-vm/workspace-resume-wake'
 import { registerRecipeVmWaker } from '../workspaces/sleep/recipe-vm-waker-registry'
 import {
@@ -11,9 +11,6 @@ import {
   setRecipeVmAsleepStoreRoot
 } from '../../ephemeral-vm/recipe-vm-asleep'
 import { setSshHostAsleepCheck } from '../../ssh/connection/ssh-host-sleep-hold'
-import { ArtifactCloudService } from '../../artifacts/artifact-cloud-service'
-import { SkillCloudService } from '../../skills/cloud/skill-cloud-package-service'
-import { isArtifactSharingEnabled } from '../../../shared/artifacts/artifact-sharing-gate'
 
 export function desktopWorkspaceSleepPlatform(
   store: Store,
@@ -22,7 +19,7 @@ export function desktopWorkspaceSleepPlatform(
   return {
     callEnvironment: async (environmentId, method, params, timeoutMs) => {
       const { callRuntimeEnvironment } =
-        await import('../../ipc/runtime-environments/requests/runtime-environment-transport-routing')
+        await import('../environments/requests/runtime-environment-transport-routing')
       return callRuntimeEnvironment(
         getRuntimeEnvironmentRegistryRoot(),
         environmentId,
@@ -51,14 +48,15 @@ export function installDesktopWorkspaceVmWaker(
 ): void {
   // Opening a recipe VM's workspace from a client wakes the VM through the runtime's one owner.
   registerRecipeVmWaker({
-    state: (workspaceId, suspended) => runtime.workspaceVmState(workspaceId, suspended),
-    noteOpened: (workspaceId) => runtime.noteWorkspaceReopened(workspaceId),
+    state: (workspaceId, suspended) =>
+      runtime.parts.workspaces.workspaceVmState(workspaceId, suspended),
+    noteOpened: (workspaceId) => runtime.parts.workspaces.noteWorkspaceReopened(workspaceId),
     holdOpen: (workspaceId, suspended, timeoutMs, signal) =>
-      runtime.holdWorkspaceVmOpen(workspaceId, suspended, timeoutMs, signal),
+      runtime.parts.workspaces.holdWorkspaceVmOpen(workspaceId, suspended, timeoutMs, signal),
     openEnvironment: async (selector) => {
       const root = getRuntimeEnvironmentRegistryRoot()
       const [{ openRecipeVmEnvironment }, environment] = await Promise.all([
-        import('../../ipc/runtime-environments/managed-orcad/runtime-environment-recipe-vm-wake'),
+        import('../environments/managed-orcad/runtime-environment-recipe-vm-wake'),
         resolveEnvironment(root, selector)
       ])
       return openRecipeVmEnvironment(root, environment)
@@ -67,15 +65,4 @@ export function installDesktopWorkspaceVmWaker(
   // A sleeping VM's SSH host takes no background login until its workspace wakes (#36363).
   setRecipeVmAsleepStoreRoot(getRuntimeEnvironmentRegistryRoot)
   setSshHostAsleepCheck((targetId) => isRecipeVmSshTargetAsleep(userDataPath(), targetId))
-}
-
-export function configureDesktopCloudServices(
-  runtime: OrcaRuntimeService,
-  getSettings: () => ReturnType<Store['getSettings']> | undefined,
-  userDataPath: string
-): void {
-  runtime.setArtifactService(
-    new ArtifactCloudService(userDataPath, () => isArtifactSharingEnabled(getSettings()))
-  )
-  runtime.setSkillCloudService(new SkillCloudService(userDataPath))
 }
