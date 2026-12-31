@@ -2,13 +2,13 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import type {
   AgentJournalRenderItem,
   AgentJournalTurnItem
-} from '../../../src/shared/agent-session/journal/agent-session-journal-types'
+} from '#shared/agent-session/journal/agent-session-journal-types'
 import {
   botGroupSavedTurnNoReplyKind,
   botGroupSavedTurnStatus,
   botGroupTurnHasSavedEnd,
   type BotGroupTurn
-} from '../../../src/shared/bots/groups/bot-group'
+} from '#shared/bots/groups/bot-group'
 import type { Translate } from '../i18n/mobile-i18n'
 import { isHostNotConnectedError } from '../query/host-query-errors'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'

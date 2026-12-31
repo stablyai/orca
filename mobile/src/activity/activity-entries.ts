@@ -1,11 +1,7 @@
 // The Activity tab's list: what waits on the owner and the turns that finished, across every computer,
 // built from reads Home already holds plus each asking bot's Needs you items.
-import {
-  botItemActivityAt,
-  isBotItemSnoozed,
-  type BotItem
-} from '../../../src/shared/bots/items/bot-items'
-import type { ConnectorAccessRequest } from '../../../src/shared/connector-bot-access-contract'
+import { botItemActivityAt, isBotItemSnoozed, type BotItem } from '#shared/bots/items/bot-items'
+import type { ConnectorAccessRequest } from '#shared/connector-bot-access-contract'
 import {
   agentStatusGroup,
   asTopLevel,
@@ -60,7 +56,13 @@ const newestFirst = (a: ActivityEntry, b: ActivityEntry): number =>
 function isUpdate(row: AgentListRow): boolean {
   // Clearing a coordinator temporarily promotes its workers to roots in the Agents list.
   const verdict = listedAgentVerdict(row.entry.agent)
-  if (!verdict || verdict.childOf || verdict.foldedChild || row.depth > 0) {
+  if (
+    !verdict ||
+    verdict.childOf ||
+    verdict.foldedChild ||
+    row.depth > 0 ||
+    row.place === 'snoozed'
+  ) {
     return false
   }
   const group = agentStatusGroup(row.dotState)

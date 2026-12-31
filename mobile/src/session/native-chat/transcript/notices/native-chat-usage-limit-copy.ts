@@ -1,4 +1,4 @@
-import type { AgentSessionUsageLimit } from '../../../../../../src/shared/agent-session/failures/agent-session-usage-limit'
+import type { AgentSessionUsageLimit } from '#shared/agent-session/failures/agent-session-usage-limit'
 import type { Translate } from '../../../../i18n/mobile-i18n'
 import { mobileUsageLimitClock } from '../../../../bots/core/mobile-usage-limit-copy'
 

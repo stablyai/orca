@@ -23,7 +23,7 @@ import { ConnectorDefaultBotPicker } from '../connectors/ConnectorDefaultBotPick
 import { notifyDiscordKeptOnOtherComputer } from './BotDiscordCard'
 import { botDiscordErrorMessage } from './bot-discord-copy'
 
-export const shouldShowDiscordAccountSettings = (view: BotDiscordView, count: number): boolean =>
+const shouldShowDiscordAccountSettings = (view: BotDiscordView, count: number): boolean =>
   view.status === 'failed'
     ? count > 0
     : view.status === 'ready' &&
@@ -189,7 +189,7 @@ export function DiscordAccountSettings(p: {
               )
             : t(
                 'bots.discord.account.unlinked',
-                'Add Discord from Connectors or Settings › Accounts › Linked accounts to link your account.'
+                'Add Discord from Connectors or Settings › Orca Account › Linked accounts to link your account.'
               )}
         </p>
       )}

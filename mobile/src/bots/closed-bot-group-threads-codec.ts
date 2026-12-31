@@ -1,13 +1,13 @@
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
-} from '../../../src/shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import {
   DEVICE_STORE_MAX_VALUE_LENGTH,
   encodeDeviceStoreValue
 } from '../device-store/device-store-value-codec'
 import { PAGE_STORAGE_MAX_VALUE_CHARS } from '../mobile-web-shell/page-storage/page-storage-keys'
-import { isPlainRecord } from '../../../src/shared/validation/plain-record'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 export type ClosedBotGroupThreadsRecord = Record<string, string[]>
 

@@ -15,7 +15,7 @@ export type RuntimeMetadataOwnershipWatch = {
   stop: () => void
 }
 
-export type RuntimeMetadataOwnershipWatchOptions = {
+type RuntimeMetadataOwnershipWatchOptions = {
   userDataPath: string
   ownedPid: number
   ownedRuntimeId: string
@@ -25,7 +25,7 @@ export type RuntimeMetadataOwnershipWatchOptions = {
   onReclaim?: (previous: RuntimeMetadata | null) => void
 }
 
-export function shouldReclaimRuntimeMetadata(
+function shouldReclaimRuntimeMetadata(
   current: RuntimeMetadata | null,
   ownedPid: number,
   ownedRuntimeId: string,

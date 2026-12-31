@@ -45,7 +45,21 @@ vi.mock('../../window/app-window-routing', async (importOriginal) => ({
   sendToAllFullWindows
 }))
 
+const pasteboard = vi.hoisted(() => ({ text: '', count: 0 }))
+vi.mock('../../emulator/simulator-host-clipboard', () => ({
+  readHostChangeCount: async () => pasteboard.count
+}))
+vi.mock('../../startup/linux-display/current-linux-wayland-session', () => ({
+  isCurrentLinuxWaylandSession: () => false
+}))
+
 vi.mock('electron', () => ({
+  clipboard: {
+    writeText(text: string) {
+      pasteboard.text = text
+      pasteboard.count++
+    }
+  },
   ipcRenderer: {
     on: (channel: string, listener: (...args: unknown[]) => void) => {
       ipcRendererListeners.set(channel, listener)
@@ -169,12 +183,7 @@ describe('backend core IPC forwarding and host', () => {
   })
 
   it('rejects channels outside the Row 7a allow-list on both schema and backend host', async () => {
-    for (const forbidden of [
-      'skills:list',
-      'plugins:list',
-      'sharedBotHosts:list',
-      'agentStatus:unknownChannel'
-    ]) {
+    for (const forbidden of ['skills:list', 'plugins:list', 'agentStatus:unknownChannel']) {
       expect(
         BackendRuntimeCoreIpcInvokeParamsSchema.safeParse({
           channel: forbidden,
@@ -188,7 +197,7 @@ describe('backend core IPC forwarding and host', () => {
       BackendRuntimeCoreIpcHostParamsSchema.safeParse({
         op: 'send',
         senderId: null,
-        channel: 'sharedBotHosts:changed',
+        channel: 'sharedBotHosts:unknownChannel',
         args: []
       }).success
     ).toBe(false)
@@ -374,6 +383,12 @@ describe('backend core IPC forwarding and host', () => {
         senderFrame: companionSender.mainFrame
       })
     ).rejects.toThrow('full Orca window')
+    await expect(
+      ipcHandles.get('app:bunAotRuntime:remove')!({
+        sender: companionSender,
+        senderFrame: companionSender.mainFrame
+      })
+    ).rejects.toThrow('full Orca window')
     const keyHandler = ipcHandles.get('deepseekCredentials:saveApiKey')!
     await expect(
       accountHandler({ sender: companionSender, senderFrame: companionSender.mainFrame })
@@ -408,6 +423,27 @@ describe('backend core IPC forwarding and host', () => {
     )
     expect(broadcastToWindows).not.toHaveBeenCalled()
     forwarder.dispose()
+  })
+
+  it('keeps a newer host copy queued ahead of a simulator write and reports only its own count', async () => {
+    const { publishClipboardOperation } =
+      await import('../../window/clipboard/clipboard-text-publisher')
+    const gate = Promise.withResolvers<void>()
+    pasteboard.count = 7
+    const newer = publishClipboardOperation(0, async () => {
+      await gate.promise
+      pasteboard.text = 'newer'
+      pasteboard.count++
+    })
+    const copy = (expectedChangeCount: number) =>
+      handleDesktopHostAction({ op: 'deviceClipboard', text: 'simulator', expectedChangeCount })
+    const stale = copy(7)
+    gate.resolve()
+    await newer
+    await stale
+    expect(pasteboard.text).toBe('newer')
+    expect(await copy(8)).toBe(9)
+    expect(pasteboard.text).toBe('simulator')
   })
 
   it('validates WSL sign-in links in main before calling openExternal and omits query params from warnings', async () => {
