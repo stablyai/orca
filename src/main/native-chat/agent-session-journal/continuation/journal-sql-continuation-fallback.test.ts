@@ -255,11 +255,12 @@ it('recovers only the visible, current exchange before a long tool tail', () => 
   const evidence = { ...toolTail(2, 1)[0]!, itemId: 'evidence' }
   const proposal = message('proposal', 3, 'assistant', [{ type: 'text', text: 'Keep it.' }])
   const decision = message('decision', 4, 'user', [{ type: 'text', text: 'Yes.' }])
-  for (const count of [270, 600]) {
+  // The oldest of 256 rows is the proposal, the confirmation, or a later tool.
+  for (const count of [253, 254, 270, 600]) {
     const checks = toolTail(5, count).flatMap((tool, i) => {
       const row = { ...tool, sequence: 5 + 2 * i }
       const note = [{ type: 'text' as const, text: 'Next check.' }]
-      if (count === 270) {
+      if (count !== 600) {
         return [row]
       }
       return [row, message(`note-${i}`, row.sequence + 1, 'assistant', note)]

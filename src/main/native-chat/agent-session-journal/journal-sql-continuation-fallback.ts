@@ -287,11 +287,17 @@ export function readHandoffContinuation(
       },
       ordinal: Number(oldestScanned.ordinal)
     }
+    // The scan can end on the confirmation itself or on the proposal just before it.
+    const oldest = tail.at(-1)
+    const reply =
+      oldest?.role === 'assistant' && oldest.item.itemId === oldestScanned.item_id
+        ? tail.at(-2)
+        : undefined
     let anchor: Candidate | undefined
     for (const row of selected.values()) {
       if (
         row.role === 'user' &&
-        comparePosition(row, edge) < 0 &&
+        (comparePosition(row, edge) <= 0 || row.item.itemId === reply?.item.itemId) &&
         (!anchor || comparePosition(row, anchor) > 0)
       ) {
         anchor = row
