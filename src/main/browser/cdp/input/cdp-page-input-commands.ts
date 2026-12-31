@@ -19,6 +19,7 @@ import {
 } from './guest-direct-key-input'
 import type { GuestSessionCdpSender } from './guest-frame-input-sessions'
 import { withAgentInputInjection } from './agent-input-injection'
+import { cdpPointerStateFor, moveCdpPointer } from './cdp-pointer-input'
 import type { AgentPointerInput } from '../../guest-lifecycle/page-activity/browser-agent-activity'
 import type { CapturePaintHold } from '../debugger/guest-paint-hold'
 import { waitForGuestFirstPaint } from '../debugger/guest-first-paint'
@@ -114,6 +115,7 @@ export class CdpPageInputCommands {
     // Frame sessions use frame-local points, so only root-session pointers are shown.
     if (method === 'Input.dispatchMouseEvent' && !sessionId) {
       await this.showAgentPointer(params)
+      moveCdpPointer(cdpPointerStateFor(this.webContents, 'agent'), params)
     }
     if (method === 'Input.dispatchKeyEvent' && !sessionId) {
       return await dispatchPageKeyEvent(this.webContents, params, this.sendRoot, this.guardFocus)
