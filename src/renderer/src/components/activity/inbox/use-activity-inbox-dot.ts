@@ -4,6 +4,10 @@ import { useAppStore } from '@/store'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { selectBotsEnabled } from '@/lib/bots-enabled'
 import type { AppState } from '@/store/types'
+import {
+  selectFolderWorkspaces,
+  selectWorktreesByRepo
+} from '@/store/workspaces/catalog/workspace-record-fields'
 import { createAgentStatusEpochSelector } from '@/lib/agent-status/evidence/agent-status-epoch-selector'
 import { getAgentStatusEpochNow } from '@/lib/agent-status/evidence/agent-status-epoch-clock'
 import { readBots, subscribeToBotChanges } from '@/lib/bot-catalog-snapshot'
@@ -70,8 +74,8 @@ function createAgentAttentionSelector() {
       state.ptyIdsByTabId,
       botWorkspaceKey,
       orphanedRows.revision(state),
-      state.worktreesByRepo,
-      state.folderWorkspaces
+      selectWorktreesByRepo(state),
+      selectFolderWorkspaces(state)
     )
 }
 
