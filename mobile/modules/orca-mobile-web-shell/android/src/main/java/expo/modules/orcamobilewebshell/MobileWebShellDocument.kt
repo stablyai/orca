@@ -48,6 +48,7 @@ internal class MobileWebShellDocument(private val context: Context) {
   var sink: MobileWebShellDocumentSink? = null
   /** One of the app's own screens, which leaves room for a page kept ready behind it. */
   var isAppPage = false
+  private val textScale = context.resources.configuration.fontScale
   private var bridgeInstalled = false
   private val bridgeGate = MobileWebShellBridgeGate()
   // The page sends ready before native replies; volatile proxy state crosses interceptor/UI threads.
@@ -221,6 +222,13 @@ internal class MobileWebShellDocument(private val context: Context) {
 
   fun pause() {
     webView?.onPause()
+  }
+
+  /** A WebView takes the phone's text size once, as it is made, so a new size needs a new page, as after a lost renderer. */
+  fun followTextSize() {
+    if (webView == null || context.resources.configuration.fontScale == textScale) return
+    destroyWebView()
+    emit(loadState.rendererGone(background = true, crashed = false))
   }
 
   /** The view is done with it, or onRenderProcessGone. */

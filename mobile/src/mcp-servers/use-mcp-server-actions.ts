@@ -53,12 +53,15 @@ export function useMcpServerActions(args: {
   applyServer: (server: PhoneMcpServer | null, removedId?: string) => void
   applyAgentFiles: (agentFiles: PhoneMcpServerList['agentFiles']) => void
   showToast: (message: string, action?: McpToastAction) => void
+  showFailure: (message: string) => void
   t: Translate
 }) {
-  const { client, list, applyServer, applyAgentFiles, showToast, t } = args
+  const { client, list, applyServer, applyAgentFiles, showToast, showFailure, t } = args
   const [confirm, setConfirm] = useState<McpConfirm | null>(null)
   const { valueOf, flip } = useOptimisticSwitches()
 
+  // A burst of changes that fail alike, as when the connection drops, says so once.
+  const failed = useRef({ text: '', at: 0 })
   const run = useCallback(
     async <T>(work: (client: RpcClient) => Promise<T>): Promise<T | null> => {
       if (!client) {
@@ -67,12 +70,17 @@ export function useMcpServerActions(args: {
       try {
         return await work(client)
       } catch (error) {
-        triggerError()
-        showToast(toolChangeErrorText(error))
+        const text = toolChangeErrorText(error)
+        const again = failed.current.text === text && Date.now() - failed.current.at < 1_000
+        failed.current = { text, at: Date.now() }
+        if (!again) {
+          triggerError()
+          showFailure(text)
+        }
         return null
       }
     },
-    [client, showToast]
+    [client, showFailure]
   )
 
   /** "Applies to new sessions", with Restart when idle terminals still run the old list. */

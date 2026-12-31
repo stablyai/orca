@@ -1,17 +1,12 @@
 import { useState } from 'react'
-import { StyleSheet, Text, View } from 'react-native'
+import { Text, View } from 'react-native'
 import type { AgentSessionRewindCheckpointAvailability } from '#shared/agent-session/lifecycle/rewind/agent-session-rewind'
 import type { AgentSessionRewindConfirmAnswer } from '#shared/agent-session/lifecycle/rewind/agent-session-rewind-request'
-import { BottomDrawer } from '../../../../components/bottom-drawer/BottomDrawer'
-import { RisenSheetRows } from '../../../../components/bottom-drawer/second-tap-guard'
-import { MobilePendingButton } from '../../../../components/controls/MobilePendingButton'
 import { MobileSwitch } from '../../../../components/controls/MobileSwitch'
 import { ConfirmModal } from '../../../../components/sheets/ConfirmModal'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
-import { triggerMediumImpact } from '../../../../platform/haptics/haptics'
-import { radii, spacing, type } from '../../../../theme/mobile-theme'
+import { spacing, type } from '../../../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
-import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
 import { sayMobileNativeChatRewindCheckpointUnavailable } from '../../history/mobile-native-chat-rewind-copy'
 import type { MobileNativeChatRewindDialogState } from './use-mobile-native-chat-rewind-dialog'
 
@@ -65,7 +60,6 @@ function MobileNativeChatFileRewindSheet({
 }): React.JSX.Element {
   const t = useMobileTranslation()
   const styles = useThemedStyles(stylesSheet)
-  const colors = useMobileColors()
   const [restoreFiles, setRestoreFiles] = useState(true)
   const isChecking = availability === 'checking'
   const canRestoreFiles = !isChecking && availability.canRestoreFiles
@@ -81,18 +75,16 @@ function MobileNativeChatFileRewindSheet({
       : sayMobileNativeChatRewindCheckpointUnavailable(availability.reason, t)
 
   return (
-    <BottomDrawer visible onClose={() => onClose({ confirmed: false })}>
-      <View style={styles.content}>
-        <Text style={styles.title} accessibilityRole="header">
-          {t('chat.rewind.title', 'Rewind to here?')}
-        </Text>
-        <Text style={styles.message}>
-          {t(
-            'chat.rewind.confirmationBase',
-            'Discard this message and everything after it. The message returns to the composer so you can edit and resend it.'
-          )}
-        </Text>
-        <View style={[styles.toggleRow, !canRestoreFiles && styles.toggleRowDisabled]}>
+    <ConfirmModal
+      visible
+      destructive
+      title={t('chat.rewind.title', 'Rewind to here?')}
+      message={t(
+        'chat.rewind.confirmationBase',
+        'Discard this message and everything after it. The message returns to the composer so you can edit and resend it.'
+      )}
+      details={
+        <View style={styles.toggleRow}>
           <View style={styles.toggleCopy}>
             <Text style={styles.toggleTitle}>{toggleLabel}</Text>
             <Text style={styles.toggleNote}>{toggleNote}</Text>
@@ -104,108 +96,28 @@ function MobileNativeChatFileRewindSheet({
             accessibilityLabel={toggleLabel}
           />
         </View>
-      </View>
-      <RisenSheetRows style={styles.actions}>
-        <MobilePendingButton
-          label={
-            willRestoreFiles
-              ? t('chat.rewind.confirmWithFiles', 'Rewind chat & files')
-              : t('chat.rewind.confirm', 'Rewind')
-          }
-          disabled={isChecking}
-          onPress={() => {
-            triggerMediumImpact()
-            onClose({ confirmed: true, restoreFiles: willRestoreFiles })
-          }}
-          spinnerColor={colors.bgBase}
-          style={[
-            styles.button,
-            willRestoreFiles ? styles.destructiveButton : styles.primaryButton
-          ]}
-          labelStyle={willRestoreFiles ? styles.destructiveText : styles.primaryText}
-        />
-        <MobilePendingButton
-          label={t('common.cancel', 'Cancel')}
-          onPress={() => onClose({ confirmed: false })}
-          spinnerColor={colors.textSecondary}
-          style={[styles.button, styles.cancelButton]}
-          labelStyle={styles.cancelText}
-        />
-      </RisenSheetRows>
-    </BottomDrawer>
+      }
+      confirmInSheet={{ ready: !isChecking, busy: false }}
+      confirmLabel={
+        willRestoreFiles
+          ? t('chat.rewind.confirmWithFiles', 'Rewind chat & files')
+          : t('chat.rewind.confirm', 'Rewind')
+      }
+      onConfirm={() => onClose({ confirmed: true, restoreFiles: willRestoreFiles })}
+      onCancel={() => onClose({ confirmed: false })}
+    />
   )
 }
 
 const stylesSheet = themedStyleSheet((colors) => ({
-  content: {
-    paddingBottom: spacing.lg,
-    paddingHorizontal: spacing.lg
-  },
-  title: {
-    ...type.navTitle,
-    color: colors.textPrimary
-  },
-  message: {
-    ...type.footnote,
-    color: colors.textSecondary,
-    marginTop: spacing.xs
-  },
   toggleRow: {
     flexDirection: 'row',
     alignItems: 'center',
     gap: spacing.md,
-    marginTop: spacing.md,
-    paddingHorizontal: spacing.md,
-    paddingVertical: spacing.sm + 2,
-    borderRadius: radii.control,
-    backgroundColor: colors.sheetGroup,
-    borderWidth: StyleSheet.hairlineWidth,
-    borderColor: colors.borderSubtle
+    marginTop: spacing.lg,
+    paddingHorizontal: spacing.lg
   },
-  toggleRowDisabled: {
-    opacity: 0.6
-  },
-  toggleCopy: {
-    flex: 1
-  },
-  toggleTitle: {
-    ...type.button,
-    color: colors.textPrimary
-  },
-  toggleNote: {
-    ...type.footnote,
-    color: colors.textSecondary,
-    marginTop: 2
-  },
-  actions: {
-    gap: spacing.sm
-  },
-  button: {
-    minHeight: 48,
-    paddingVertical: spacing.sm + 2,
-    borderRadius: radii.control,
-    alignItems: 'center',
-    justifyContent: 'center'
-  },
-  primaryButton: {
-    backgroundColor: colors.textPrimary
-  },
-  destructiveButton: {
-    backgroundColor: colors.statusRed
-  },
-  cancelButton: {
-    backgroundColor: colors.sheetGroup
-  },
-  primaryText: {
-    ...type.button,
-    color: colors.bgBase
-  },
-  destructiveText: {
-    ...type.button,
-    color: colors.onStatusRed
-  },
-  cancelText: {
-    ...type.button,
-    color: colors.textSecondary
-  }
+  toggleCopy: { flex: 1 },
+  toggleTitle: { ...type.rowTitle, color: colors.textPrimary },
+  toggleNote: { ...type.footnote, color: colors.textSecondary, marginTop: 2 }
 }))

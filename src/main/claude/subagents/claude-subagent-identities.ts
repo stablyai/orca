@@ -14,7 +14,7 @@ const MAX_KNOWN_SUBAGENTS = 1024
 
 type KnownSubagent = { run: string | null; attempt: number }
 
-export type ClaudeSubagentIdentitiesDeps = {
+type ClaudeSubagentIdentitiesDeps = {
   /** Top-level spawn calls can still receive an announcement; sidechain-only calls cannot. */
   isForwardedParentTool?: (toolUseId: string) => boolean
   /** Resolve grandchildren through the child that journaled their spawn call. */

@@ -6,6 +6,8 @@ import { sessionTabCreateTerminal } from '../../../session/tabs/mobile-session-t
 
 export type MobileSessionTerminalCreateOptions = NewTabAgentLaunchOptions & {
   errorToast?: string
+  /** Replaces initialPrompt on hosts where the phone types the prompt itself. */
+  typedPrompt?: string
   /** With throughEntryId, a terminal Claude chat's fork cut at that transcript entry. */
   sourceChatFork?: { sessionId: string; agent: string; throughEntryId?: string }
   /** Display name for a custom ACP agent launched via `agentSession.create`. */

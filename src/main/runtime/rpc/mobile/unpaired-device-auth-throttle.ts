@@ -3,8 +3,10 @@
 const DEFAULT_FAILURE_THRESHOLD = 3
 const DEFAULT_WINDOW_MS = 60_000
 
+export type UnpairedDeviceAuthNotice = () => void | Promise<unknown>
+
 type UnpairedDeviceAuthThrottleOptions = {
-  onTrigger: () => void
+  onTrigger: UnpairedDeviceAuthNotice
   // Failures within windowMs needed before onTrigger fires (default 3 in 60s).
   failureThreshold?: number
   windowMs?: number
@@ -12,7 +14,7 @@ type UnpairedDeviceAuthThrottleOptions = {
 }
 
 export class UnpairedDeviceAuthThrottle {
-  private readonly onTrigger: () => void
+  private readonly onTrigger: UnpairedDeviceAuthNotice
   private readonly failureThreshold: number
   private readonly windowMs: number
   private readonly now: () => number
@@ -38,7 +40,9 @@ export class UnpairedDeviceAuthThrottle {
     if (this.failureTimestamps.length >= this.failureThreshold) {
       this.triggered = true
       this.failureTimestamps.length = 0
-      this.onTrigger()
+      this.onTrigger()?.catch(() => {
+        this.triggered = false
+      })
     }
   }
 }

@@ -32,6 +32,7 @@ import {
   withoutUnansweredLaunch
 } from './tabs/pending-session-selection'
 import { releaseTerminalCreateLock } from '../terminal/session/creation/terminal-create-lock'
+import { showPendingTerminal } from '../terminal/session/creation/pending-terminal-tab'
 
 export type MobileStructuredChatForkScope = Pick<
   MobileSessionGroups,
@@ -134,6 +135,7 @@ export async function forkMobileStructuredChat(
   scope.creation.setCreating(true)
   // Arm before requesting so later user tab picks supersede the fork.
   scope.selection.pendingSelectionRef.current = launchedSelection(lock, {}, null)
+  const endPendingTab = showPendingTerminal(scope, lock, agent)
   try {
     const result = recap
       ? await createMobileStructuredAgentSession(
@@ -174,6 +176,7 @@ export async function forkMobileStructuredChat(
       lock
     )
     releaseTerminalCreateLock(scope.creation, lock)
+    endPendingTab()
   }
 }
 
@@ -200,6 +203,7 @@ export async function startMobileChatWithMessage(
   scope.creation.creatingTerminalRef.current = lock
   scope.creation.setCreating(true)
   scope.selection.pendingSelectionRef.current = launchedSelection(lock, reservation, null)
+  const endPendingTab = showPendingTerminal(scope, lock, agent)
   let terminalFallback: { text: string; hasAnyImages: boolean } | null = null
   try {
     const prepared = await prepareDraft()
@@ -256,6 +260,7 @@ export async function startMobileChatWithMessage(
       lock
     )
     releaseTerminalCreateLock(scope.creation, lock)
+    endPendingTab()
   }
   if (terminalFallback) {
     const noImages = translate(

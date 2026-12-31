@@ -16,10 +16,8 @@ import type {
 import { DaemonClient } from '../transport/client/daemon-client'
 import { automaticWorkMarkerPathFor } from '../admission/automatic-work-run-marker-store'
 import { legacyRestoreRecordsPathFor } from '../admission/legacy-restore-records'
-import {
-  ensureDaemonSocketDirAsync,
-  resolveDaemonUnixSocketPath
-} from '../endpoint/publication/daemon-socket-endpoint-path'
+import { ensureDaemonSocketDirAsync } from '../endpoint/publication/daemon-socket-endpoint-path'
+import { resolveDaemonUnixSocketPath } from '../endpoint/publication/daemon-unix-socket-path'
 
 const REBIND_TIMEOUT_MS = 8_000
 const REBIND_RETRY_MS = 40
@@ -70,7 +68,7 @@ export async function checkCanImportHandover(
   }
 }
 
-export function removePathsBestEffort(paths: readonly string[]): Promise<void[]> {
+function removePathsBestEffort(paths: readonly string[]): Promise<void[]> {
   return Promise.all(paths.map((p) => rm(p, { force: true }).catch(() => {})))
 }
 
@@ -116,7 +114,7 @@ export async function retireLegacyHandoverSource(
   return 'retired'
 }
 
-export type HandoverImportOutcome =
+type HandoverImportOutcome =
   | { status: 'imported'; importedCount: number; failedCount: number }
   | { status: 'rejected' | 'ambiguous'; error: unknown }
 

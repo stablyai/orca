@@ -1,7 +1,7 @@
 import type { PtyEscapeBoundary } from './pty-escape-boundary'
 import type { RetainedHiddenPtyTail } from './pty-hidden-delivery-tail'
 
-export type HiddenPtyDropLatch = {
+type HiddenPtyDropLatch = {
   state: 'unrevealed' | 'awaiting-paint'
   episode: number
   /** Every drop of an unrevealed episode sits in its retained tail, so the renderer has not been told yet. */
