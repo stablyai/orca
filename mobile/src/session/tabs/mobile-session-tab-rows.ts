@@ -1,15 +1,15 @@
 import { agentListPreview } from '../../agents/agent-list-row-text'
 import { agentStatusGroup } from '../../agents/agent-list-rows'
-import { AGENT_LIST_STATUS_RANK } from '../../../../src/shared/agent-status/presentation/agent-list-status'
+import { AGENT_LIST_STATUS_RANK } from '#shared/agent-status/presentation/agent-list-status'
 import {
   agentToolDisplayName,
   agentToolPreviewInput
-} from '../../../../src/shared/agent-status/presentation/agent-tool-preview'
-import { parseAskFromStatus } from '../../../../src/shared/native-chat/input/native-chat-ask'
-import { parseNativeChatApprovalEnvelope } from '../../../../src/shared/native-chat/input/approvals/native-chat-approval-envelope'
-import { isAskUserQuestionTool } from '../../../../src/shared/agent-status/lifecycle/agent-question-answered-intent'
-import { CODEX_ASYNC_QUESTION_TOOL } from '../../../../src/shared/native-chat/input/questions/codex-async-question-input'
-import { OMP_ASK_TOOL } from '../../../../src/shared/native-chat/input/questions/omp-ask-form-input'
+} from '#shared/agent-status/presentation/agent-tool-preview'
+import { parseAskFromStatus } from '#shared/native-chat/input/native-chat-ask'
+import { parseNativeChatApprovalEnvelope } from '#shared/native-chat/input/approvals/native-chat-approval-envelope'
+import { isAskUserQuestionTool } from '#shared/agent-status/lifecycle/agent-question-answered-intent'
+import { CODEX_ASYNC_QUESTION_TOOL } from '#shared/native-chat/input/questions/codex-async-question-input'
+import { OMP_ASK_TOOL } from '#shared/native-chat/input/questions/omp-ask-form-input'
 import type { Translate } from '../../i18n/mobile-i18n'
 import {
   getMobileSessionTabTitle,

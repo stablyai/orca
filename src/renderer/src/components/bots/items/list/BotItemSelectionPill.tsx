@@ -16,13 +16,13 @@ import {
   isOpenBotItemStatus,
   type BotItem,
   type BotItemStatus
-} from '../../../../../../shared/bots/items/bot-items'
+} from '#shared/bots/items/bot-items'
 import { BotItemSnoozeMenuItems, type BotItemSnoozing } from '../status/BotItemSnooze'
 import { BotItemStatusIcon } from '../status/BotItemStatusIcon'
 import { botItemPickName } from '../status/bot-item-status-name'
 import type { BotRef } from '@/lib/bot-hosts'
 import { botHostTakes } from '../../hosts/bot-host-capability'
-import { BOTS_ITEM_WAITING_CAPABILITY } from '../../../../../../shared/bot-runtime-capabilities'
+import { BOTS_ITEM_WAITING_CAPABILITY } from '#shared/bot-runtime-capabilities'
 
 export function BotItemSelectionPill({
   items,

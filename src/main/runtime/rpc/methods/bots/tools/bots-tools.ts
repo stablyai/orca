@@ -56,13 +56,15 @@ import { appendOrcaChatCard } from '../../../../orca-chat-card'
 import { defineMethod, sharedByBot, InvalidArgumentError } from '../../../core'
 import { notifyAfterToolWrite, refuseFromLook, targetBot } from './tools-target'
 import { problemsClient } from '../../problems-client'
+import { rememberClientWrite } from '../../client-writes/client-write-answers'
+import { MEMBER_SCOPED } from '../../../callers/rpc-method-callers'
 
 const botToolSignInFolder = (botId: string): string =>
   join(getProfileUserDataPath(), 'bot-tool-sign-in', botId)
 
 /** The bot's tools on this host, with the agent CLI and account its next turn runs for Claude Code and Codex. */
 export async function botToolsHome(rt: OrcaRuntimeService, bot: Bot, agent = bot.agent) {
-  const bots = rt.bots.list()
+  const bots = rt.parts.bots.records.list()
   const current = bots.find((entry) => entry.id === bot.id)
   return toolsHomeFor(rt, agent, {
     botId: bot.id,
@@ -154,7 +156,7 @@ export const BOT_TOOLS_METHODS = [
   defineMethod({
     name: 'bots.tools.list',
     ...sharedByBot('workspace'),
-    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
+    callers: { phone: 'execution-host', teammate: MEMBER_SCOPED },
     params: BotToolsList,
     handler: async (params, context) => {
       const bot = targetBot(params, context)
@@ -171,7 +173,7 @@ export const BOT_TOOLS_METHODS = [
   defineMethod({
     name: 'bots.tools.problems',
     ...sharedByBot('workspace'),
-    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
+    callers: { phone: 'execution-host', teammate: MEMBER_SCOPED },
     params: BotToolProblems,
     handler: async (params, context) => {
       const bot = targetBot(params, context)
@@ -194,7 +196,7 @@ export const BOT_TOOLS_METHODS = [
   defineMethod({
     name: 'bots.tools.cancelProblems',
     ...sharedByBot('workspace'),
-    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
+    callers: { phone: 'execution-host', teammate: MEMBER_SCOPED },
     params: BotToolsList,
     handler: (params, context) => {
       // Only this caller lets go of the bot's checks; another caller's keeps running.
@@ -207,33 +209,35 @@ export const BOT_TOOLS_METHODS = [
     ...sharedByBot('workspace'),
     callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
     params: BotToolAdd,
-    handler: async (params, context): Promise<{ tool: BotOwnTool }> => {
-      refuseFromLook(params, context)
-      const bot = targetBot(params, context)
-      const given =
-        'config' in params
-          ? resolveBotToolInput(params.config)
-          : botToolServerOf(params.source, params.name)
-      const cli = await botToolsHome(context.runtime, bot)
-      const tool = await notifyAfterToolWrite(context, bot, () =>
-        addSortedBotTool(cli, given, context.signal)
-      )
-      // Added from the bot's chat: the chat shows it, with its sign-in and a way to remove it.
-      const caller = context.pairedDeviceId === undefined ? params.callerSessionId : undefined
-      if (caller) {
-        appendOrcaChatCard(
-          caller,
-          {
-            kind: 'tool-added',
-            botId: bot.id,
-            tool: { name: tool.name, detail: tool.detail, remote: tool.remote },
-            addedAt: Date.now()
-          },
-          'showing an added tool in its chat'
+    handler: (params, context): Promise<{ tool: BotOwnTool }> =>
+      rememberClientWrite('bots.tools.add', params.clientWriteId, context, async () => {
+        refuseFromLook(params, context)
+        const bot = targetBot(params, context)
+        const given =
+          'config' in params
+            ? resolveBotToolInput(params.config)
+            : botToolServerOf(params.source, params.name)
+        const cli = await botToolsHome(context.runtime, bot)
+        const tool = await notifyAfterToolWrite(context, bot, () =>
+          // With a write id the caller can ask after a lost line, so the add outlives it.
+          addSortedBotTool(cli, given, params.clientWriteId ? undefined : context.signal)
         )
-      }
-      return { tool }
-    }
+        // Added from the bot's chat: the chat shows it, with its sign-in and a way to remove it.
+        const caller = context.pairedDeviceId === undefined ? params.callerSessionId : undefined
+        if (caller) {
+          appendOrcaChatCard(
+            caller,
+            {
+              kind: 'tool-added',
+              botId: bot.id,
+              tool: { name: tool.name, detail: tool.detail, remote: tool.remote },
+              addedAt: Date.now()
+            },
+            'showing an added tool in its chat'
+          )
+        }
+        return { tool }
+      })
   }),
   defineMethod({
     name: 'bots.tools.context',
@@ -247,8 +251,9 @@ export const BOT_TOOLS_METHODS = [
   }),
   defineMethod({
     name: 'bots.tools.details',
-    ...sharedByBot('workspace'),
-    callers: { phone: 'execution-host', teammate: { class: 'scoped', hostWindow: 'none' } },
+    permission: 'workspace',
+    share: 'not-shared',
+    callers: { phone: 'execution-host', teammate: 'refused' },
     params: BotToolTarget,
     handler: async (params, context) =>
       readBotToolDetails(

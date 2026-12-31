@@ -1,12 +1,13 @@
 import { useMobileAsyncQuestionHides } from './use-mobile-native-chat-prompt-dismiss'
-import type { AskPrompt } from '../../../../../../src/shared/native-chat/input/questions/native-chat-ask-types'
+import type { AskPrompt } from '#shared/native-chat/input/questions/native-chat-ask-types'
 import type {
   AskAnswerSelection,
   NativeChatAnswerSendHooks
-} from '../../../../../../src/shared/native-chat/input/questions/native-chat-ask-answer'
-import type { AgentStatusEntry } from '../../../../../../src/shared/agent-status/contracts/agent-status-types'
+} from '#shared/native-chat/input/questions/native-chat-ask-answer'
+import type { AgentStatusEntry } from '#shared/agent-status/contracts/agent-status-types'
 import type { MobileNativeChatController } from '../../mobile-native-chat-controller-contract'
 import type { useMobileBridgeChatPromptWrites } from './use-mobile-bridge-chat-prompt-writes'
+import { useTerminalAskWait } from './mobile-native-chat-prompt-drafts'
 import { useMobileNativeChatAskDismiss } from './use-mobile-native-chat-ask-dismiss'
 import { useMobileNativeChatPromptCards } from './use-mobile-native-chat-prompt-cards'
 import { useMobileNativeChatPrompts } from './use-mobile-native-chat-prompts'
@@ -61,7 +62,7 @@ export function useMobileNativeChatPromptController({
   | 'nativeChatAskPending'
   | 'nativeChatAskSendSource'
   | 'nativeChatAskKey'
-  | 'nativeChatAskStartedAt'
+  | 'nativeChatAskWait'
   | 'dismissNativeChatAsk'
   | 'collapseNativeChatAsk'
   | 'handleNativeChatAnswerAsk'
@@ -91,6 +92,8 @@ export function useMobileNativeChatPromptController({
   // These take the card slot from a question that is still open.
   const askDisplaced =
     (legacyNativeChatPermission ?? structured?.permission ?? structured?.question) != null
+  // Restored waits can identify an answered question, but only a live wait can claim a draft.
+  const draftWait = useTerminalAskWait(nativeChatPromptStartedAt === null ? null : status)
   const askDismissal = useMobileNativeChatAskDismiss({
     ask: nativeChatAskPrompt,
     dismissAsync: asyncHides.capture(
@@ -99,6 +102,7 @@ export function useMobileNativeChatPromptController({
       structured?.asyncQuestionSkip?.save
     ),
     startedAt: nativeChatPromptStartedAt,
+    draftWait,
     scopeKey,
     sessionId,
     sessionKey: nativeChatAskPrompt?.replyAsMessage ? streamIdentity : sessionId,
@@ -162,7 +166,7 @@ export function useMobileNativeChatPromptController({
         }
       : undefined,
     nativeChatAskKey: askDismissal.askKey,
-    nativeChatAskStartedAt: nativeChatPromptStartedAt,
+    nativeChatAskWait: draftWait,
     dismissNativeChatAsk: askDismissal.dismissAsk,
     collapseNativeChatAsk: askDismissal.collapseAsk,
     // Async questions have no waiting turn to cancel from the strip; keep Stop for blocking asks only.

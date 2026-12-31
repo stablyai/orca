@@ -1,7 +1,7 @@
 import React, { useId, useState } from 'react'
 import { ChevronDown } from 'lucide-react'
 import { lazyWithRetry } from '@/app-shell/startup/lazy-with-retry'
-import { useLatchedOpen } from '@/app-shell/root-surfaces/use-latched-open'
+import { useLatchedOpen } from '@/hooks/use-latched-open'
 import { WorkspaceSetupSection } from '../setup/WorkspaceSetupSection'
 import { selectWorkspaceSetupCopy } from '../setup/workspace-setup-section-model'
 import {
@@ -20,7 +20,9 @@ import {
 import { useTranslate } from '@/i18n/use-translate'
 import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import type { SparsePresetDraftState } from '@/components/sparse/SparseCheckoutPresetSelect'
+import type { SparsePresetDraft } from '@/components/sparse/SparseCheckoutPresetDraftForm'
 import { ComposerAdvancedBranchRow } from './ComposerAdvancedBranchRow'
+import { ComposerNameRow } from './ComposerNameRow'
 import {
   PROPERTY_INPUT_CLASS,
   PROPERTY_KEY_CLASS,
@@ -75,20 +77,30 @@ type NewWorkspaceComposerAdvancedSectionProps = Pick<
   | 'repoId'
   | 'sparsePresets'
   | 'sparseSelectedPresetId'
+  | 'sparseSelectedPresetName'
   | 'onSparseSelectPreset'
   | 'canUseSparseCheckout'
 > & {
   sparseDraftState?: SparsePresetDraftState
+  ownsSparseSave: (draft: SparsePresetDraft, selected: string | null, savedId?: string) => boolean
+  sparseDraft: SparsePresetDraft | null
+  onSparseDraftChange: (draft: SparsePresetDraft | null) => void
   onSparseDraftStateChange: (state: SparsePresetDraftState) => void
   branchNameInputId: string
   showSetupAgentStartupPolicy: boolean
+  /** The start page's Options popover, which opens around every row at once and draws Name itself. */
+  flat?: boolean
 }
 
+// oxlint-disable-next-line complexity -- each branch shows one optional field of the same form.
 export function NewWorkspaceComposerAdvancedSection({
-  advancedOpen,
+  advancedOpen: sectionOpen,
   setupChoiceRevealRequest,
   onSetupChoiceRevealed,
   sparseDraftState = 'idle',
+  sparseDraft,
+  ownsSparseSave,
+  onSparseDraftChange,
   onSparseDraftStateChange,
   smartNameSelection,
   name,
@@ -121,12 +133,14 @@ export function NewWorkspaceComposerAdvancedSection({
   repoId,
   sparsePresets,
   sparseSelectedPresetId,
+  sparseSelectedPresetName,
   onSparseSelectPreset,
-  canUseSparseCheckout
+  canUseSparseCheckout,
+  flat = false
 }: NewWorkspaceComposerAdvancedSectionProps): React.JSX.Element {
   const t = useTranslate()
+  const advancedOpen = flat || sectionOpen
   const hasOpenedAdvanced = useLatchedOpen(advancedOpen)
-  const nameInputId = useId()
   const noteInputId = useId()
   const nestUnderLabelId = useId()
   const checkoutLabelId = useId()
@@ -192,6 +206,7 @@ export function NewWorkspaceComposerAdvancedSection({
   const showCheckoutRow = sparseControlsEnabled && selectedRepoIsGit
   // Folder and group targets only have Note below the fold, so a toggle would just add a click.
   const showMoreToggle =
+    !flat &&
     (Boolean(smartNameSelection) || branchEditable || showSetupRow) &&
     (showNestUnderRow || showCheckoutRow)
   const moreExpanded = moreOpen || !showMoreToggle
@@ -201,7 +216,7 @@ export function NewWorkspaceComposerAdvancedSection({
     <div
       className={cn(
         'grid transition-[grid-template-rows] duration-200 ease-out motion-reduce:transition-none',
-        advancedOpen && sparseEditorActive ? 'overflow-visible' : 'overflow-hidden',
+        flat || (advancedOpen && sparseEditorActive) ? 'overflow-visible' : 'overflow-hidden',
         !advancedOpen && '!mt-2',
         advancedOpen ? 'grid-rows-[1fr]' : 'grid-rows-[0fr]'
       )}
@@ -211,32 +226,16 @@ export function NewWorkspaceComposerAdvancedSection({
       <div className="min-h-0">
         <div
           className={cn(
-            '@container flex flex-col gap-2 pt-0.5 pb-2 transition-[opacity,transform] duration-150 ease-out motion-reduce:transition-none',
+            '@container flex flex-col gap-2 pt-0.5 transition-[opacity,transform] duration-150 ease-out motion-reduce:transition-none',
+            flat && !sparseEditorActive ? 'pb-0.5' : 'pb-2',
             advancedOpen
               ? 'translate-y-0 opacity-100 delay-200'
               : '-translate-y-1 opacity-0 delay-0'
           )}
         >
-          <div className="flex flex-col border-t border-border">
-            {smartNameSelection ? (
-              <div className={PROPERTY_ROW_CLASS}>
-                <label htmlFor={nameInputId} className={PROPERTY_KEY_CLASS}>
-                  {t('auto.components.NewWorkspaceComposerCard.2688050e4b', 'Name')}
-                </label>
-                <div className="flex min-w-0 items-center">
-                  <input
-                    id={nameInputId}
-                    type="text"
-                    value={name}
-                    onChange={(event) => onNameValueChange(event.target.value)}
-                    placeholder={t(
-                      'auto.components.NewWorkspaceComposerCard.0ee17638fe',
-                      'Workspace name'
-                    )}
-                    className={PROPERTY_INPUT_CLASS}
-                  />
-                </div>
-              </div>
+          <div className={cn('flex flex-col', !flat && 'border-t border-border')}>
+            {smartNameSelection && !flat ? (
+              <ComposerNameRow name={name} onNameValueChange={onNameValueChange} />
             ) : null}
 
             {branchEditable ? (
@@ -274,7 +273,7 @@ export function NewWorkspaceComposerAdvancedSection({
             ) : null}
 
             <Collapse open={moreExpanded} keepMounted overflowVisibleWhenOpen={sparseEditorActive}>
-              <div className="flex flex-col">
+              <div className={cn('flex flex-col', flat && '[&>:last-child]:border-b-0')}>
                 {hasOpenedMore ? (
                   <>
                     {hasOpenedAdvanced && showNestUnderRow && onParentWorktreeIdChange ? (
@@ -286,7 +285,9 @@ export function NewWorkspaceComposerAdvancedSection({
                           )}
                         </span>
                         <div className="flex min-w-0 items-center">
-                          <React.Suspense fallback={null}>
+                          <React.Suspense
+                            fallback={<div className="h-7 w-full" aria-hidden="true" />}
+                          >
                             <LazyComposerParentWorktreePicker
                               repoId={repoId}
                               executionHostId={selectedRepoExecutionHostId}
@@ -342,18 +343,23 @@ export function NewWorkspaceComposerAdvancedSection({
                           {t('auto.components.NewWorkspaceComposerCard.checkout', 'Checkout')}
                         </span>
                         <div className="flex min-w-0 flex-col">
-                          <React.Suspense fallback={null}>
+                          <React.Suspense
+                            fallback={<div className="h-7 w-full" aria-hidden="true" />}
+                          >
                             <LazySparseCheckoutPresetSelect
                               key={`${repoId}:${selectedRepoExecutionHostId ?? ''}`}
                               repoId={repoId}
                               hostId={selectedRepoExecutionHostId ?? LOCAL_EXECUTION_HOST_ID}
+                              ownsSparseSave={ownsSparseSave}
+                              draft={sparseDraft}
+                              onDraftChange={onSparseDraftChange}
                               onDraftStateChange={onSparseDraftStateChange}
                               presets={sparsePresets}
                               selectedPresetId={sparseSelectedPresetId}
+                              selectedPresetName={sparseSelectedPresetName}
                               onSelectPreset={onSparseSelectPreset}
                               disabled={!canUseSparseCheckout}
                               labelId={checkoutLabelId}
-                              compact
                             />
                           </React.Suspense>
                         </div>

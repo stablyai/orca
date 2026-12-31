@@ -74,7 +74,7 @@ export const WORKSPACE_CLEANUP_COMMAND_SPECS: CommandSpec[] = [
       HOST_NOTE,
       RULES_UNCHANGED_NOTE,
       'Each workspace is checked again right before it is removed, and nothing is forced. If a run is already going, this waits for it and prints its result.',
-      'With no rule on, nothing is removed.'
+      'Even with all workspace rules off, cleanup can permanently delete chats from previously deleted workspaces. Check the chat history settings on the target host.'
     ],
     examples: ['orca workspace cleanup run', 'orca workspace cleanup run --json']
   },

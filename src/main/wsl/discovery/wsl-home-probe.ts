@@ -2,6 +2,7 @@
 import { buildWslExecArgs } from '#shared/shell/wsl/wsl-login-shell-command'
 import { toWindowsWslPath } from '#shared/file-access/wsl-paths'
 import { runWslExe } from '../execution/wsl-exe-process'
+import { readWslInstallation } from './wsl-installation'
 import { getCachedWslHome, rememberWslHome, wslHomeKey } from './wsl-home-cache'
 
 // Measured on a slow PC: a cold systemd distro takes 4-11 s to answer its first exec, and killing
@@ -33,7 +34,10 @@ export async function getWslHomeAsync(distroName: string): Promise<string | null
     return inflight
   }
 
-  const probe = runWslExe(wslHomeProbeArgs(distro), undefined, WSL_HOME_PROBE_ASYNC_TIMEOUT_MS)
+  // Without WSL installed, wsl.exe opens the installer; once this answers, process-host refuses it.
+  const installed = process.platform === 'win32' ? readWslInstallation() : Promise.resolve()
+  const probe = installed
+    .then(() => runWslExe(wslHomeProbeArgs(distro), undefined, WSL_HOME_PROBE_ASYNC_TIMEOUT_MS))
     .then((output) => {
       const home = output.trim()
       if (wslHomeProbeCache.get(key) !== probe || !home.startsWith('/')) {

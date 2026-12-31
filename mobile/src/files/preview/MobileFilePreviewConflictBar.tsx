@@ -41,6 +41,7 @@ export function MobileFilePreviewConflictBar(props: {
           disabled: props.saving
         }}
         primary={{
+          id: 'overwrite',
           label: t('files.filePreviewScreen.overwrite', 'Overwrite'),
           onPress: props.onOverwrite,
           disabled: props.saving

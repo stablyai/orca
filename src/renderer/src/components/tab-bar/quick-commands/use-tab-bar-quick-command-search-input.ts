@@ -2,7 +2,7 @@ import { useCallback, type KeyboardEvent, type RefObject } from 'react'
 
 import { isCommandInputCaretKey } from '@/lib/keyboard/command-input-caret-keys'
 import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
-import { keyTokenFromInput } from '../../../../../shared/keybindings/input-key-identities'
+import { keyTokenFromInput } from '#shared/keybindings/input-key-identities'
 import { isSelectAllShortcut } from '@/lib/text-input/focus/editable-target'
 
 type SearchInputOptions<TCommand> = {

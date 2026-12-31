@@ -30,6 +30,7 @@ export function workspaceCleanupPaneAgentStates(
 
 export type WorkspaceCleanupTerminalRuntime = {
   parts: {
+    host: { getLocalProvider(): IPtyProvider | null }
     queries: {
       listTerminals(
         worktreeSelector?: string,
@@ -38,7 +39,6 @@ export type WorkspaceCleanupTerminalRuntime = {
       ): Promise<RuntimeTerminalListResult>
     }
   }
-  getLocalProvider(): IPtyProvider | null
 }
 
 const TERMINAL_LIST_LIMIT = 10_000
@@ -111,7 +111,7 @@ async function inspectWorkspaceCleanupTerminals(
   worktreeId: string,
   paneAgentStates?: WorkspaceCleanupPaneAgentStates
 ): Promise<WorkspaceCleanupTerminalInspection> {
-  const provider = runtime.getLocalProvider()
+  const provider = runtime.parts.host.getLocalProvider()
   if (!provider) {
     return { activity: 'unknown', agentPaneKeys: [] }
   }

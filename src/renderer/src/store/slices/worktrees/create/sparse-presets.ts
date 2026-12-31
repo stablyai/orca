@@ -1,16 +1,16 @@
 import type { StateCreator } from 'zustand'
 import { toast } from 'sonner'
 import type { AppState } from '../../../types'
-import type { SparsePreset } from '../../../../../../shared/worktree/create-types'
+import type { SparsePreset } from '#shared/worktree/create-types'
 import { translate } from '@/i18n/i18n'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
-import type { SparsePresetFailure } from '../../../../../../shared/worktree/creation/sparse-preset-failure'
+import type { SparsePresetFailure } from '#shared/worktree/creation/sparse-preset-failure'
 import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID,
   parseExecutionHostId,
   type ExecutionHostId
-} from '../../../../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import {
   getRepoHostIdentityForParts,
   type HostScopedRepoKey,
@@ -42,7 +42,7 @@ function sparsePresetFailureMessage(failure: SparsePresetFailure): string {
   }
 }
 
-export type SparsePresetsLoadStatus = 'idle' | 'loading' | 'loaded' | 'error'
+type SparsePresetsLoadStatus = 'idle' | 'loading' | 'loaded' | 'error'
 
 export type SparsePresetsSlice = {
   /** Keyed by sparsePresetCacheKey. Missing means unfetched; [] means fetched with no presets. */
@@ -52,6 +52,7 @@ export type SparsePresetsSlice = {
   sparsePresetsLoadStatusByRepo: Record<string, SparsePresetsLoadStatus>
   sparsePresetsErrorByRepo: Record<string, string | undefined>
   fetchSparsePresets: (repoId: string, hostId: ExecutionHostId) => Promise<void>
+  refreshLocalSparsePresets: (repoId: string) => Promise<void>
   saveSparsePreset: (args: {
     repoId: string
     hostId: ExecutionHostId
@@ -159,6 +160,24 @@ export const createSparsePresetsSlice: StateCreator<AppState, [], [], SparsePres
         sparsePresetsErrorByRepo: { ...s.sparsePresetsErrorByRepo, [key]: message }
       }))
       console.error(`Failed to fetch sparse presets for repo ${repoId}:`, err)
+    }
+  },
+
+  refreshLocalSparsePresets: async (repoId) => {
+    const key = sparsePresetCacheKey(repoId, LOCAL_EXECUTION_HOST_ID)
+    const state = get()
+    if (state.sparsePresetsByRepo[key] === undefined && !state.sparsePresetsLoadingByRepo[key]) {
+      return
+    }
+    try {
+      const presets = await listRuntimeSparsePresets(LOCAL_EXECUTION_HOST_ID, repoId)
+      set((s) =>
+        s.sparsePresetsByRepo[key] === undefined
+          ? s
+          : { sparsePresetsByRepo: { ...s.sparsePresetsByRepo, [key]: presets } }
+      )
+    } catch (err) {
+      console.error(`Failed to refresh sparse presets for repo ${repoId}:`, err)
     }
   },
 

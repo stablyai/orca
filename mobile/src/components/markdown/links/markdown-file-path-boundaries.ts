@@ -1,3 +1,5 @@
+import { PROSE_LINE_RANGE_END } from '#shared/file-links/file-link-location'
+
 // Scripts written without word spaces (plus shared kana marks ー, ゙, ゚) where prose glues directly to paths.
 const UNSPACED_SCRIPT_SOURCE =
   '\\p{Script=Han}\\p{Script=Hiragana}\\p{Script=Katakana}\\p{Script=Hangul}\\p{Script=Thai}\\p{Script=Lao}\\p{Script=Khmer}\\p{Script=Myanmar}\\p{Script=Yi}\\p{Script=Bopomofo}\\u3031-\\u3035\\u303C\\u3099\\u309A\\u30FC\\uFF70\\uFF9E\\uFF9F'
@@ -19,13 +21,13 @@ const SPACED_WORD_SOURCE = `(?:(?![${UNSPACED_SCRIPT_SOURCE}${EXCLUDED_EMOJI_OR_
 const SPACED_SEG_CHAR = `(?:(?![${UNSPACED_SCRIPT_SOURCE}${EXCLUDED_EMOJI_OR_VS}])[\\p{L}\\p{Mn}\\p{Mc}\\p{Nd}_.@~+-])`
 const SPACED_STEM_CHAR = `(?:(?![${UNSPACED_SCRIPT_SOURCE}${EXCLUDED_EMOJI_OR_VS}])[\\p{L}\\p{Mn}\\p{Mc}\\p{Nd}_.@+-])`
 
-// Accept host-native Windows drives/UNC/POSIX paths regardless of phone OS, plus bounded trailing :line(:col).
+// Accept host-native Windows drives/UNC/POSIX paths regardless of phone OS, plus a trailing location or line range.
 // Single leading / or \ shares the ~+- lookbehind so repeated -/ runs never backtrack quadratically.
 export const FILE_PATH_CANDIDATE_PATTERN = new RegExp(
   `(?:(?<![:/\\\\@.]|${SPACED_WORD_SOURCE})(?:[A-Za-z]:[\\\\/]|\\\\\\\\)` +
     `|(?<![:/\\\\@.~+-]|${SPACED_WORD_SOURCE})(?:[\\\\/]|${SPACED_SEG_CHAR}+[\\\\/]))` +
     `(?:${SPACED_SEG_CHAR}+[\\\\/])*` +
-    `${SPACED_STEM_CHAR}+\\.[A-Za-z0-9]+(?::[1-9]\\d*(?::[1-9]\\d*)?(?![\\w@%]))?`,
+    `${SPACED_STEM_CHAR}+\\.[A-Za-z0-9]+(?::[1-9]\\d*(?::[1-9]\\d*)?(?:${PROSE_LINE_RANGE_END}(?!~))?(?![\\w@%]))?`,
   'gu'
 )
 

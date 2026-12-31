@@ -83,6 +83,8 @@ export type AgentStatusIpcPayload = ParsedAgentStatusPayload & {
   stateStartedAt: number
   /** Host-stamped lead turn opening; older hosts/unseen openings fall back to stateStartedAt. */
   turnStartedAt?: number
+  /** The host's last explicit submission. Absent on older hosts. */
+  personSentAt?: number
   /** Host-stamped lead turn end, retained across restatements; omitted by old hosts/unclassified agents. */
   turnEndedAt?: number
   /** How the host identified that end; absent from old hosts (legacy). */

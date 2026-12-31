@@ -1,6 +1,6 @@
+import { HOSTS_BEFORE, isMethodMissing } from '#shared/older-versions/hosts-before'
 import { normalizeRuntimePathForComparison } from '#shared/file-access/cross-platform-path'
 import type { FolderWorkspace } from '#shared/folder-workspaces/folder-workspace-types'
-import type { RuntimeStatus } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 import { WORKSPACE_SELECTOR_FOLDER_MATCH_RUNTIME_CAPABILITY } from '#shared/remote-runtime/protocol/worktree-runtime-capabilities'
 import type { WorkspacePortHostScanResult } from '#shared/workspace/ports/workspace-ports'
 import { parseWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
@@ -27,18 +27,11 @@ async function listFoldersAtPath(
   client: Pick<HandlerContext['client'], 'call'>,
   folderPath: string
 ): Promise<FolderWorkspace[]> {
-  try {
-    const { result } = await client.call('folderWorkspace.list')
-    const target = normalizeRuntimePathForComparison(folderPath)
-    return result.folderWorkspaces.filter(
-      (row) => normalizeRuntimePathForComparison(row.folderPath) === target
-    )
-  } catch (error) {
-    if (error instanceof RuntimeRpcFailureError && error.code === 'method_not_found') {
-      return []
-    }
-    throw error
-  }
+  const { result } = await client.call('folderWorkspace.list')
+  const target = normalizeRuntimePathForComparison(folderPath)
+  return result.folderWorkspaces.filter(
+    (row) => normalizeRuntimePathForComparison(row.folderPath) === target
+  )
 }
 
 async function worktreeIdAtSelector(
@@ -62,7 +55,7 @@ async function runtimeMatchesFolderSelectors(
   client: Pick<HandlerContext['client'], 'call'>
 ): Promise<boolean> {
   // An unanswered probe keeps the older lookup, which is also correct on capable runtimes.
-  const status = await client.call<RuntimeStatus>('status.get').catch(() => null)
+  const status = await client.call('status.get').catch(() => null)
   return (
     status?.result.capabilities?.includes(WORKSPACE_SELECTOR_FOLDER_MATCH_RUNTIME_CAPABILITY) ===
     true
@@ -129,17 +122,17 @@ async function resolvePortsTarget(
   return { selector, worktreePath: shown.result.worktree.git!.path }
 }
 
-// Why: an older runtime has no host-scoped scan; its raw method_not_found reads as a CLI bug.
+// Why: an older runtime has no host-scoped scan; its raw refusal reads as a CLI bug.
 async function scanPortsOnWorkspaceHost(
   client: Pick<HandlerContext['client'], 'call'>,
   selector: string
 ): Promise<RuntimeRpcSuccess<WorkspacePortHostScanResult>> {
   try {
-    return await client.call<WorkspacePortHostScanResult>('workspacePorts.scanHost', {
+    return await client.call('workspacePorts.scanHost', {
       worktree: selector
     })
   } catch (error) {
-    if (error instanceof RuntimeClientError && error.code === 'method_not_found') {
+    if (isMethodMissing(error, HOSTS_BEFORE.v1_4_228)) {
       throw new RuntimeClientError(
         'incompatible_runtime',
         'This Orca runtime cannot list workspace ports yet. Update Orca and try again.'

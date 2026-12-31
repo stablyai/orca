@@ -8,13 +8,13 @@ import type {
   RestoredEditorOwnerResult
 } from '../types/restored-editor-owner'
 
-export type RestoredEditorOwnerFail = {
+type RestoredEditorOwnerFail = {
   ok: false
   reason: Extract<RestoredEditorOwnerResult, { ok: false }>['reason']
   patch: Pick<AppState, 'openFiles'> & Partial<Pick<AppState, 'editorBuffers'>>
 }
 
-export type RestoredEditorOwnerReady = {
+type RestoredEditorOwnerReady = {
   ok: true
   source: OpenFile
   newFileId: string

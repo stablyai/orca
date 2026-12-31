@@ -16,7 +16,7 @@ import { createDesktopWindowHost } from './desktop-window-host'
 import { createInProcessDesktopWindowOwnershipCore } from './desktop-window-ownership-core'
 import { installDesktopWindowRehydrationLifecycle } from './desktop-window-rehydration-lifecycle'
 
-export type DesktopWindowOwnershipAdapterDeps = {
+type DesktopWindowOwnershipAdapterDeps = {
   readonly runtime: OrcaRuntimeService
   readonly nativeSettings: NativeSettingsProjection | null
   readonly isQuitting: () => boolean
@@ -24,7 +24,7 @@ export type DesktopWindowOwnershipAdapterDeps = {
   readonly getKeybindings?: () => KeybindingOverrides | undefined
 }
 
-export type DesktopWindowOwnershipAdapter = {
+type DesktopWindowOwnershipAdapter = {
   dispose(): void
 }
 
@@ -32,6 +32,7 @@ export function installDesktopWindowOwnershipAdapter(
   deps: DesktopWindowOwnershipAdapterDeps
 ): DesktopWindowOwnershipAdapter {
   const { runtime, nativeSettings, isQuitting, onQuitAborted, getKeybindings } = deps
+  const { windowOwnership } = runtime.parts.window
 
   const movePtyToOwnerKey = (
     ptyId: string,
@@ -61,7 +62,7 @@ export function installDesktopWindowOwnershipAdapter(
     getKeybindings
   })
 
-  runtime.windowOwnership.setPorts({
+  windowOwnership.setPorts({
     windows: host.windows,
     persistence: host.persistence,
     ptys: {
@@ -80,22 +81,22 @@ export function installDesktopWindowOwnershipAdapter(
   // Wire the reveal-routing resolver; WindowOwnershipReader is wired once at runtime creation.
   // A bound PTY in a split workspace reveals in the window drawing its tab.
   setWorkspaceOwnerWindowResolver((worktreeId, ptyId) => {
-    const ptyOwner = ptyId ? runtime.windowOwnership.groups.ownerOfPty(ptyId) : undefined
+    const ptyOwner = ptyId ? windowOwnership.groups.ownerOfPty(ptyId) : undefined
     return ptyOwner
       ? appWindowByKey(ptyOwner)
       : ownerWindow(runtime.parts.catalog.resolveWorkspaceIdentity(worktreeId))
   })
 
-  const unsubscribeOwnershipState = runtime.windowOwnership.onStateChanged(() => {
+  const unsubscribeOwnershipState = windowOwnership.onStateChanged(() => {
     scheduleRebuildAppMenu()
   })
-  const unsubscribeBotsWritten = runtime.onBotsWritten(() => {
-    if (runtime.windowOwnership.hasSecondaryClaims()) {
+  const unsubscribeBotsWritten = runtime.parts.bots.onBotsWritten(() => {
+    if (windowOwnership.hasSecondaryClaims()) {
       scheduleRebuildAppMenu()
     }
   })
   const rehydrationLifecycle = installDesktopWindowRehydrationLifecycle(
-    runtime.windowOwnership.runtimeRehydration
+    windowOwnership.runtimeRehydration
   )
   const windowTitleStatus = installWindowTitleStatusSync(runtime)
   scheduleRebuildAppMenu()

@@ -13,6 +13,11 @@ export function isPassphraseError(err: Error): boolean {
   return msg.includes('passphrase') || msg.includes('encrypted key') || msg.includes('bad decrypt')
 }
 
+/** The key was locked and no passphrase was tried; a wrong passphrase fails with other words. */
+export function isMissingPassphraseError(err: Error): boolean {
+  return err.message.includes('no passphrase given')
+}
+
 // Matches the whole message: a forwarding denial can end the same way but prints other lines first.
 // OpenSSH before 9.5 adds the kex line.
 const CLOSED_PROXY_PROBE =
@@ -66,8 +71,12 @@ export function isGssapiOnlyDenial(err: unknown): boolean {
   return err instanceof Error && GSSAPI_ONLY_DENIAL.test(err.message)
 }
 
+export function isAgentError(err: Error): boolean {
+  return sshErrorLevel(err) === 'agent'
+}
+
 export function isAgentFallbackError(err: Error): boolean {
-  return isAuthError(err) || sshErrorLevel(err) === 'agent'
+  return isAuthError(err) || isAgentError(err)
 }
 
 export function isTransientError(err: Error): boolean {

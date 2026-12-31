@@ -1,6 +1,4 @@
-import { readFile } from 'node:fs/promises'
-import { join } from 'node:path'
-import type { BaseRefSearchResult } from '../../../../shared/repository/repo-types'
+import type { BaseRefSearchResult } from '#shared/repository/repo-types'
 import type { LocalGitExecOptions } from '../resolution/repo-default-base-ref'
 import {
   resolveBranchSnapshotIdentity,
@@ -8,7 +6,10 @@ import {
 } from './branch-ref-snapshot-identity'
 import { BranchRefSnapshotStore, BranchSnapshotIdentityChanged } from './branch-ref-snapshot-store'
 import { subscribeGitRefChanges } from '../git-ref-change-signal'
-import { readTranslatedWorktreeGraph } from '../../worktrees/catalog/worktree-list-reader'
+import {
+  readTranslatedWorktreeGraph,
+  readWorktreeAdminHead
+} from '../../worktrees/catalog/worktree-list-reader'
 import { withRepositoryGitCause } from '../../repository-git-cause'
 import {
   WslDistroStoppedError,
@@ -94,7 +95,7 @@ export function snapshotLocalBranchMetadata(path: string, git: LocalGitExecOptio
       // HEAD is a file on the share: read it only while the distro hasn't stopped since.
       Promise.resolve()
         .then(unlessStopped)
-        .then(() => readFile(join(identity.gitDir, 'HEAD'), 'utf8'))
+        .then(() => readWorktreeAdminHead(identity.gitDir, identity.git))
         .catch(() => {
           // A missing HEAD reads as detached; a stop since must still end the read.
           unlessStopped()
@@ -113,7 +114,7 @@ export function snapshotLocalBranchMetadata(path: string, git: LocalGitExecOptio
       throw reasons.find((reason) => reason instanceof WslDistroStoppedError) ?? reasons[0]
     }
     const [refs, worktrees, head] = [refsRead.value, worktreesRead.value, headRead.value]
-    const currentRef = /^ref: (refs\/heads\/[^\r\n]+)/.exec(head)?.[1]
+    const currentRef = /^ref: (refs\/heads\/[^\r\n]+)/.exec(head ?? '')?.[1]
     const current =
       currentRef &&
       worktrees.some(

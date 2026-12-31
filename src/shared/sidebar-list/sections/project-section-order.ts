@@ -108,7 +108,7 @@ function manualRankForEntry(
   return rank
 }
 
-export function getManualOrderAnchorRepo<R extends ProjectSectionRepo>(
+function getManualOrderAnchorRepo<R extends ProjectSectionRepo>(
   group: ProjectSectionEntry<unknown, R>,
   repoMap: ReadonlyMap<string, R>,
   repoOrder: ReadonlyMap<string, number> | undefined

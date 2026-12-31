@@ -1,5 +1,6 @@
-import type { AgentSessionFastModeSupport } from '../../../../shared/agent-session/agent-session-wire'
-import type { AgentSessionOptionsResult } from '../../../../shared/agent-session/options/protocol/agent-session-options-result'
+import type { AgentSessionFastModeSupport } from '#shared/agent-session/agent-session-wire'
+import type { AgentSessionOptionsResult } from '#shared/agent-session/options/protocol/agent-session-options-result'
+import { ULTRACODE_EFFORT } from '#shared/native-chat/input/session-options/native-chat-effort-levels'
 import type { ListedModel } from './claude-structured-model-catalog'
 
 export function claudeFastModeSupport(
@@ -15,7 +16,7 @@ export function claudeFastModeSupport(
 
 export type WireClaudeModel = AgentSessionOptionsResult['models'][number]
 
-function wireClaudeModel(entry: ListedModel): WireClaudeModel {
+function wireClaudeModel(entry: ListedModel, ultracodeAtAnyLevel: boolean): WireClaudeModel {
   return {
     id: entry.id,
     ...(entry.resolvedModel ? { resolvedModel: entry.resolvedModel } : {}),
@@ -25,7 +26,10 @@ function wireClaudeModel(entry: ListedModel): WireClaudeModel {
     isDefault: entry.isDefault,
     efforts: entry.efforts,
     ...(entry.efforts.some(({ value }) => value === 'xhigh')
-      ? { chatEfforts: [{ value: 'ultracode', label: 'Ultracode' }] }
+      ? {
+          chatEfforts: [{ value: ULTRACODE_EFFORT, label: 'Ultracode' }],
+          ...(ultracodeAtAnyLevel ? { ultracodeAtAnyLevel: true as const } : {})
+        }
       : {}),
     ...(entry.declaredDefaultEffort !== undefined
       ? { declaredDefaultEffort: entry.declaredDefaultEffort }
@@ -35,6 +39,10 @@ function wireClaudeModel(entry: ListedModel): WireClaudeModel {
   }
 }
 
-export function wireClaudeModels(models: readonly ListedModel[]): WireClaudeModel[] {
-  return models.map(wireClaudeModel)
+/** `ultracodeAtAnyLevel` only when the CLI that will run is known to keep the level under Ultracode. */
+export function wireClaudeModels(
+  models: readonly ListedModel[],
+  ultracodeAtAnyLevel = false
+): WireClaudeModel[] {
+  return models.map((model) => wireClaudeModel(model, ultracodeAtAnyLevel))
 }

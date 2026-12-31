@@ -1,11 +1,11 @@
-import { nativeChatMessagesShareTranscriptRow } from '../../../../../shared/native-chat/transcript/native-chat-transcript-row-identity'
+import { nativeChatMessagesShareTranscriptRow } from '#shared/native-chat/transcript/native-chat-transcript-row-identity'
 import {
   nativeChatSemanticRowId,
   type NativeChatMessage
-} from '../../../../../shared/native-chat/native-chat-types'
-import { agentSessionHostStatusBody } from '../../../../../shared/agent-session/view/agent-session-host-status-rows'
-import { boundJournalKeyComponent } from '../../../../../shared/agent-session/journal/agent-session-journal-item-key'
-import type { NativeChatTranscriptAgent } from '../../../../../shared/native-chat/native-chat-agent-support'
+} from '#shared/native-chat/native-chat-types'
+import { agentSessionHostStatusBody } from '#shared/agent-session/view/agent-session-host-status-rows'
+import { boundJournalKeyComponent } from '#shared/agent-session/journal/agent-session-journal-item-key'
+import type { NativeChatTranscriptAgent } from '#shared/native-chat/native-chat-agent-support'
 import { HISTORY_PAGE_CONTENT_BUDGET_BYTES } from '../../../../native-chat/agent-session-wire/publication/history/agent-session-history-page-bounds'
 
 function oversizedRow(message: NativeChatMessage): NativeChatMessage {

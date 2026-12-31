@@ -1,5 +1,5 @@
 import type { GitGraphHistoryController } from './git-graph-history-controller'
-import type { GitHistoryResult } from '../../../../../shared/git/history/git-history-types'
+import type { GitHistoryResult } from '#shared/git/history/git-history-types'
 
 // Keyed by result so it outlives tab remounts without keeping replaced history alive.
 const pagedInView = new WeakSet<GitHistoryResult>()

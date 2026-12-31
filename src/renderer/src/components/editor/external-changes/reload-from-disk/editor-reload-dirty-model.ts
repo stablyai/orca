@@ -2,7 +2,7 @@ import { useAppStore } from '@/store/index'
 import type { AppState } from '@/store/types'
 import type { OpenFile } from '@/store/slices/editor/types/open-file'
 import { getConnectionIdForFile } from '@/lib/workspace/ownership/connection-context'
-import { getDiskBaselineSignature } from '../../../../../../shared/file-write/disk-baseline-signature'
+import { getDiskBaselineSignature } from '#shared/file-write/disk-baseline-signature'
 import { ORCA_EDITOR_EXTERNAL_FILE_CHANGE_EVENT } from '@/lib/editor/autosave/editor-autosave'
 import {
   editorModelSiblingTabs,
@@ -15,7 +15,7 @@ import {
   watchEditorConflictReports
 } from '../editor-conflict-report-count'
 import { joinPath } from '@/lib/path'
-import { isRuntimePathAbsolute } from '../../../../../../shared/file-access/cross-platform-path'
+import { isRuntimePathAbsolute } from '#shared/file-access/cross-platform-path'
 import { getRecentSelfWrite } from '@/lib/editor/external-changes/editor-self-write-registry'
 import {
   modelBaseline,

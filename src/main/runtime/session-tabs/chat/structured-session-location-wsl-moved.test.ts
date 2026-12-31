@@ -4,9 +4,9 @@ import type * as fs from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, expect, it, vi } from 'vitest'
-import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folder-workspace-types'
-import type { Repo } from '../../../../shared/repository/repo-types'
-import type { PersistedState } from '../../../../shared/orca-profiles/persisted-state-types'
+import type { FolderWorkspace } from '#shared/folder-workspaces/folder-workspace-types'
+import type { Repo } from '#shared/repository/repo-types'
+import type { PersistedState } from '#shared/orca-profiles/persisted-state-types'
 import {
   MOVED_REPO,
   seedRecordedWslMove
@@ -33,7 +33,7 @@ vi.mock('node:fs/promises', async (importOriginal) => {
 
 class LocationProbe extends OrcaRuntimeService {
   location(selector: string) {
-    return this.structuredSessionLocations.resolve(selector)
+    return this.parts.chatHost.structuredSessionLocations.resolve(selector)
   }
 
   launchFolder(workspaceId: string) {

@@ -42,7 +42,7 @@ import {
   resolveTuiAgentLaunchEnv
 } from '../../../../shared/agent-launch/choices/tui-agent-launch-defaults'
 
-export type RuntimeAgentSessionResumptionHost = {
+type RuntimeAgentSessionResumptionHost = {
   getStore(): RuntimeStore | null
   getLocalProvider(): IPtyProvider | null
   getWorkspaceSession(worktreeId: string): WorkspaceSessionState | null

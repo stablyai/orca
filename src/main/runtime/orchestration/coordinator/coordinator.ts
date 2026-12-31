@@ -13,8 +13,7 @@ import {
   dispatchTaskToWorker,
   listAvailableWorkerTerminals
 } from './dispatch/coordinator-task-dispatch'
-import { NESTED_WORKER_MAX_DEPTH_DEFAULT } from '../../../../shared/orchestration/workers/nested-worker-depth'
-import { sliceAtCodeUnitLimit } from '../../../../shared/text/surrogate-safe-text-slice'
+import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
 
 export type CoordinatorOptions = {
   spec: string
@@ -290,8 +289,7 @@ export class Coordinator {
           baseDrift,
           coordinatorHandle: this.opts.coordinatorHandle,
           worktree: this.opts.worktree,
-          nestedWorkerMaxDepth:
-            this.runtime.getNestedWorkerMaxDepth?.() ?? NESTED_WORKER_MAX_DEPTH_DEFAULT,
+          nestedWorkerMaxDepth: this.runtime.parts.orchestration.getNestedWorkerMaxDepth(),
           onLog: this.opts.onLog,
           onCircuitBroken: (taskId) => this.state.failedTasks.push(taskId),
           starter:
