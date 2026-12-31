@@ -50,7 +50,8 @@ import { clearNativeChatComposerDraftsForTests } from '@/store/native-chat/draft
 import { captureOwnershipHeldInput } from '@/runtime/window-ownership/pty-ownership-release-hold'
 import { isFileGivenAway } from '@/runtime/window-ownership/files-given-away'
 import { installWindowOwnershipReleaseListener } from './window-ownership-release-listener'
-import { createPureClientFreezeController } from '@/runtime/workspace-layout/server/pure-client-freeze-controller'
+import { setPureClientPartitionFrozen } from '@/runtime/web-session-tabs-sync/frame-drawn/frame-drawn-server-workspace-set'
+import { installPureClientOverlaySavers } from '@/runtime/workspace-layout/server/pure-client-freeze-controller'
 import { createTestStore } from '@/store/testing/app-store-test-fixture'
 
 describe('window ownership release listener draft flush budget', () => {
@@ -189,10 +190,9 @@ describe('window ownership release listener draft flush budget', () => {
         ],
         editorDrafts: { 'file-1': content }
       })
-      controller.onStoreChange(store.getState(), true)
     }
-    const controller = createPureClientFreezeController('env-1', store.getState)
-    controller.settle(true, false)
+    const stop = installPureClientOverlaySavers(store)
+    setPureClientPartitionFrozen('env-1', true)
     dispose = installWindowOwnershipReleaseListener({ flushPendingSessionWrite: async () => {} })
     // Past the time after another test's release, when typing goes out at once.
     await vi.advanceTimersByTimeAsync(20_000)
@@ -206,7 +206,7 @@ describe('window ownership release listener draft flush budget', () => {
     })
     await vi.advanceTimersByTimeAsync(0)
     expect(sent).toEqual(['typed', 'released'])
-    controller.close(true)
+    stop()
   })
 
   it('marks flushIncomplete when a chat draft write is refused by storage', async () => {
@@ -244,52 +244,5 @@ describe('window ownership release listener draft flush budget', () => {
     } finally {
       warnSpy.mockRestore()
     }
-  })
-
-  it('marks flushIncomplete when the paired server overlay flush fails', async () => {
-    vi.stubGlobal('window', {
-      api: {
-        ownership: window.api.ownership,
-        session: {
-          savePureClientDesktopOverlay: async () => false
-        }
-      }
-    })
-    const store = createTestStore()
-    const controller = createPureClientFreezeController('env-fail', store.getState)
-    controller.settle(true, false)
-    store.setState({
-      openFiles: [
-        {
-          id: 'file-1',
-          filePath: '/w1/a.txt',
-          relativePath: 'a.txt',
-          worktreeId: 'repo::/w1',
-          language: 'plaintext',
-          mode: 'edit',
-          isDirty: true,
-          runtimeEnvironmentId: 'env-fail'
-        }
-      ],
-      editorDrafts: { 'file-1': 'typed' }
-    })
-    controller.onStoreChange(store.getState(), true)
-    dispose = installWindowOwnershipReleaseListener({ flushPendingSessionWrite: async () => {} })
-
-    onReleaseHandler?.({
-      transferId: 'tx-overlay-fail',
-      workspaces: [workspaceIdentityOf('runtime:env-fail', 'repo::/w1')],
-      tabIds: ['tab-file-1']
-    })
-    await vi.advanceTimersByTimeAsync(0)
-
-    expect(replies).toEqual([
-      {
-        transferId: 'tx-overlay-fail',
-        heldInput: {},
-        flushIncomplete: true
-      }
-    ])
-    controller.close(true)
   })
 })

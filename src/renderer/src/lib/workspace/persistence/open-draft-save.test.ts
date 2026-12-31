@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import { createPureClientFreezeController } from '@/runtime/workspace-layout/server/pure-client-freeze-controller'
+import { setPureClientPartitionFrozen } from '@/runtime/web-session-tabs-sync/frame-drawn/frame-drawn-server-workspace-set'
+import { installPureClientOverlaySavers } from '@/runtime/workspace-layout/server/pure-client-freeze-controller'
 import { useAppStore } from '@/store'
 import { getDefaultWorkspaceSession } from '#shared/orca-profiles/constants'
 import { setSnapshots } from './desktop-relay-write-plan'
@@ -77,10 +78,10 @@ beforeEach(() => {
     }
   }
   vi.stubGlobal('window', { api: { session }, addEventListener() {}, removeEventListener() {} })
-  const controller = createPureClientFreezeController(ENV, useAppStore.getState)
-  controller.settle(true, false)
+  const stop = installPureClientOverlaySavers(useAppStore)
+  setPureClientPartitionFrozen(ENV, true)
   stops = [
-    () => controller.close(false),
+    stop,
     subscribeWorkspaceSessionHostWrites({
       store: useAppStore,
       api: session,

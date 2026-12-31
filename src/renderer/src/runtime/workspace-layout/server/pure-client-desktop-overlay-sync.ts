@@ -52,7 +52,6 @@ let sends = 0
 
 export type PureClientDesktopOverlaySyncOptions = {
   readonly leftTexts?: UnsentLeftTexts
-  readonly afterBackendLoss?: boolean
   readonly debounceMs?: number
   readonly isLive?: () => boolean
   readonly initialState?: AppState
@@ -76,6 +75,9 @@ export function createPureClientDesktopOverlaySync(
   environmentId: string,
   options?: PureClientDesktopOverlaySyncOptions
 ): {
+  finishDetached: () => void
+  detach: () => void
+  recover: (state: AppState) => void
   sync: (state: AppState, force?: boolean) => void
   /** False when a text did not reach main; the next flush sends it again. */
   flush: (state: AppState) => Promise<boolean>
@@ -95,6 +97,7 @@ export function createPureClientDesktopOverlaySync(
   let flushedBrowserFields: ReturnType<typeof browserFields> | null = null
   let flushedSelectionFields: ReturnType<typeof selectionFields> | null = null
 
+  let afterBackendLoss = false
   let initializedSent = false
   let pendingState: AppState | null = null
   let timer: ReturnType<typeof setTimeout> | null = null
@@ -172,13 +175,15 @@ export function createPureClientDesktopOverlaySync(
       )
       left.clear()
       send({ draftsSet })
-      send({ draftsRemove: Object.keys(draftsSet) })
+      if (isLive()) {
+        send({ draftsRemove: Object.keys(draftsSet) })
+      }
     }
-    if (options?.afterBackendLoss && !initializedSent) {
+    if (afterBackendLoss && !initializedSent) {
       heldDraftEntries(state, environmentId).drafts.forEach((_, key) => startedDrafts.add(key))
     }
     const live = isLive()
-    const isInitialLive = live && !initializedSent && !options?.afterBackendLoss
+    const isInitialLive = live && !initializedSent && !afterBackendLoss
     const drafts = draftFields(state)
     const draftsChanged = !flushedDraftFields || !shallow(flushedDraftFields, drafts)
     flushedDraftFields = drafts
@@ -319,6 +324,28 @@ export function createPureClientDesktopOverlaySync(
   }
 
   return {
+    finishDetached: () => {
+      if (pendingState) {
+        flushState(pendingState)
+      }
+    },
+    detach: () => {
+      noteTextsHadAtDisconnect(environmentId, sentDrafts)
+      sentPages.clear()
+      sentMeta.clear()
+      sentAnnotations.clear()
+      sentSelection.clear()
+      workspacesGone.clear()
+      flushedBrowserFields = null
+      flushedSelectionFields = null
+    },
+    recover: (state) => {
+      afterBackendLoss = true
+      initializedSent = false
+      sentDrafts.clear()
+      flushedDraftFields = null
+      void flush(state)
+    },
     sync: (state, force = false) => {
       if (!force && shallow(lastSeen, overlayFields(state))) {
         return

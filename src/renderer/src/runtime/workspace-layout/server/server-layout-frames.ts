@@ -306,7 +306,7 @@ function openServerFrames(
   const stopRouting = subscribeStoreWithStatuses(store, (state, _previous, statuses) => {
     if (live) {
       viewReport.update(state, gated, frameStore.isApplying())
-      pureFreeze.onStoreChange(state, live)
+      pureFreeze.onStoreChange(state)
     }
     // A workspace a route-less restored file holds asks again when that file closes or moves.
     const next = [
@@ -343,7 +343,7 @@ function openServerFrames(
     close: (returnWorkspaces) => {
       orphanPruner.close()
       handleWaitTimer.stop()
-      pureFreeze.close(returnWorkspaces)
+      pureFreeze.close()
       handover.close()
       stopRoutes()
       awaited.close()

@@ -107,7 +107,7 @@ function collectPtyWorkspaceMap(
  */
 function flushDraftsAndSessionForWorkspaces(
   workspaceKeys: ReadonlySet<string>,
-  flushPendingSessionWrite: () => Promise<boolean | void>
+  flushPendingSessionWrite: () => Promise<void>
 ): {
   readonly promise: Promise<void>
   readonly pendingLabels: () => string[]
@@ -157,7 +157,8 @@ function flushDraftsAndSessionForWorkspaces(
           frameFileIds.map((fileId) => flushEditorFrames(useAppStore.getState(), fileId))
         ).then(async (results) => {
           flushClosingEditorBuffers(useAppStore.getState(), frameFileIds)
-          return (await flushPendingSessionWrite()) !== false && results.every(Boolean)
+          await flushPendingSessionWrite()
+          return results.every(Boolean)
         })
       )
     )
@@ -233,11 +234,10 @@ export function installWindowOwnershipReleaseListener(deps: {
       promise: flushWork,
       pendingLabels,
       hasFailed
-    } = flushDraftsAndSessionForWorkspaces(
-      workspaceKeys,
-      async () =>
-        (await Promise.all([flushPureClientDesktopOverlays(), deps.flushPendingSessionWrite()]))[0]
-    )
+    } = flushDraftsAndSessionForWorkspaces(workspaceKeys, () => {
+      void flushPureClientDesktopOverlays()
+      return deps.flushPendingSessionWrite()
+    })
 
     let flushIncomplete = false
     void waitWithBudget(flushWork, budgetMs, () => {

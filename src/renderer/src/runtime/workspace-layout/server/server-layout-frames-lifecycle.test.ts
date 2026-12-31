@@ -138,6 +138,7 @@ describe('paired server layout frames lifecycle', () => {
     vi.stubGlobal('window', {
       api: {
         session: {
+          setPureClientFrozen: async () => setPureClientPartitionFrozen(ENV, true),
           savePureClientDesktopOverlay: async (
             _id: string,
             patch: PureClientDesktopOverlayPatch
@@ -389,6 +390,7 @@ describe('paired server layout frames lifecycle', () => {
     vi.stubGlobal('window', {
       api: {
         session: {
+          setPureClientFrozen: async () => setPureClientPartitionFrozen(ENV, true),
           savePureClientDesktopOverlay: async (
             _id: string,
             patch: PureClientDesktopOverlayPatch
@@ -611,7 +613,8 @@ describe('paired server layout frames lifecycle', () => {
     vi.stubGlobal('window', {
       api: {
         session: {
-          setPureClientFrozen: async () => true,
+          setPureClientFrozen: async () =>
+            frozenListeners.forEach((cb) => cb({ environmentId: ENV, frozen: true })),
           onPureClientFrozenChanged: (
             cb: (payload: { environmentId: string; frozen: boolean }) => void
           ) => {

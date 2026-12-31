@@ -1,10 +1,10 @@
-// Freezes a pure-client server's stored partition and sends its desktop overlay while this window draws it.
+// Main owns the freeze. Streams only decide when a missing tab means it left this window.
 
-import { structuralValuesEqual } from '#shared/collections/structural-value-equality'
+import { isLocalBufferWrite } from '@/store/slices/editor/buffers/editor-buffer-record'
+import { linkOf } from '@/store/record-transitions/keyed-record-transitions'
 import type { AppState } from '@/store/types'
 import {
   pureClientDraftTabKey,
-  type PureClientDraft,
   type PureClientDesktopOverlayPatch
 } from '#shared/workspace-session/pure-client-desktop-overlay'
 import {
@@ -13,16 +13,10 @@ import {
   setPureClientPartitionFrozen
 } from '../../web-session-tabs-sync/frame-drawn/frame-drawn-server-workspace-set'
 import { sameValues } from './server-layout-frame-routing-inputs'
-import { recoveringTexts } from './server-layout-stream-policy'
 import { redrawRelistedWorkspaces } from './relisted-server-workspaces'
 import { createReturnedWorkspaceTexts } from './returned-workspace-texts'
 import { createTabsForHiddenUnsavedFiles } from './unsaved-files-without-tab'
-import { heldDraftEntries } from './held-draft-entries'
-import {
-  createPureClientDesktopOverlaySync,
-  DEFAULT_OVERLAY_SYNC_DEBOUNCE_MS,
-  type UnsentLeftTexts
-} from './pure-client-desktop-overlay-sync'
+import { createPureClientDesktopOverlaySync } from './pure-client-desktop-overlay-sync'
 import {
   registerPureClientOverlayFlush,
   sendsPureClientOverlaysAtOnce
@@ -45,66 +39,6 @@ function goneWithTexts({
   )
 }
 
-const active = new Map<string, UnsentLeftTexts>()
-let pause: ReturnType<typeof setTimeout> | undefined
-let flushRecovering: (() => Promise<boolean>) | undefined = () => Promise.resolve(true)
-
-export function scheduleRecoveringTexts(): void {
-  if (recoveringTexts.size && flushRecovering) {
-    clearTimeout(pause)
-    pause = setTimeout(() => void flushRecovering?.(), DEFAULT_OVERLAY_SYNC_DEBOUNCE_MS)
-  }
-}
-
-export function onOverlayBackendConnection(connected: boolean, getState: () => AppState): void {
-  if (!connected) {
-    active.forEach((left, id) => recoveringTexts.set(id, left))
-    clearTimeout(pause)
-    flushRecovering = undefined
-    return
-  }
-  const sent = new WeakMap<UnsentLeftTexts, Map<string, PureClientDraft>>()
-  const pending = new Set<Promise<void>>()
-  flushRecovering = async () => {
-    clearTimeout(pause)
-    const state = getState()
-    for (const [id, left] of recoveringTexts) {
-      const last = sent.get(left) ?? new Map<string, PureClientDraft>()
-      sent.set(left, last)
-      const texts = new Map([...left].map(([key, { file }]) => [key, file]))
-      heldDraftEntries(state, id).drafts.forEach((file, key) => texts.set(key, file))
-      const changed = [...texts].filter(([k, v]) => !structuralValuesEqual(last.get(k), v))
-      if (!changed.length) {
-        continue
-      }
-      const draftsSet = Object.fromEntries(
-        changed.map(([key, file]) => [key, { ...file, startedHere: true as const }])
-      )
-      changed.forEach(([key, file]) => last.set(key, file))
-      const save = async () => {
-        if ((await window.api.session.savePureClientDesktopOverlay!(id, { draftsSet })) !== true) {
-          throw new Error('Server refused desktop edits')
-        }
-      }
-      const write = save()
-        .catch((error) => {
-          for (const [key, file] of changed) {
-            if (last.get(key) === file) {
-              last.delete(key)
-            }
-          }
-          throw error
-        })
-        .finally(() => pending.delete(write))
-      pending.add(write)
-    }
-    return (await Promise.allSettled(pending)).every((result) => result.status === 'fulfilled')
-  }
-  void flushRecovering()
-}
-
-registerPureClientOverlayFlush(() => flushRecovering?.() ?? Promise.resolve(false))
-
 type OverlaySync = ReturnType<typeof createPureClientDesktopOverlaySync>
 const savers = new Map<
   string,
@@ -112,8 +46,6 @@ const savers = new Map<
 >()
 const liveStreams = new Set<string>()
 const patchHooks = new Map<string, (patch: PureClientDesktopOverlayPatch) => void>()
-let appStore: FramesStore | null = null
-let stopStore: (() => void) | null = null
 
 export function createPureClientFreezeController(
   environmentId: string,
@@ -121,37 +53,30 @@ export function createPureClientFreezeController(
 ): {
   settle: (live: boolean, hasPendingHandover: boolean) => void
   setLive: (live: boolean) => void
-  onStoreChange: (state: AppState, live: boolean) => void
+  onStoreChange: (state: AppState) => void
   /** Sends at once when a frame brought or took a file, so main's copy follows the tab. */
   onFrameDrawn: (keys: readonly string[]) => void
-  close: (returnWorkspaces: boolean) => void
+  close: () => void
 } {
   let handoverReported = false
-  let closed = false
   let filesAtLastFrame: readonly unknown[] = []
   const returnedTexts = createReturnedWorkspaceTexts(environmentId)
   const showHiddenUnsavedFiles = createTabsForHiddenUnsavedFiles(environmentId, getState)
   patchHooks.set(environmentId, (patch) => returnedTexts.noteGone(goneWithTexts(patch)))
   const setLive = (live: boolean): void => {
+    const sync = savers.get(environmentId)?.sync
     if (live && !liveStreams.has(environmentId)) {
+      sync?.finishDetached()
       liveStreams.add(environmentId)
-      savers.get(environmentId)?.sync.sync(getState(), true)
-    } else if (!live) {
-      liveStreams.delete(environmentId)
+      sync?.sync(getState(), true)
+    } else if (!live && liveStreams.delete(environmentId)) {
+      handoverReported = false
+      sync?.detach()
     }
   }
   const flushOverlay = (): Promise<boolean> =>
     savers.get(environmentId)?.flush() ?? Promise.resolve(true)
   const redrawRelisted = redrawRelistedWorkspaces(environmentId, flushOverlay)
-  const activateLocalFreeze = (): void => {
-    if (closed || !handoverReported) {
-      return
-    }
-    setPureClientPartitionFrozen(environmentId, true)
-    if (!appStore) {
-      startSaver(environmentId, getState)
-    }
-  }
   return {
     settle: (live, hasPendingHandover) => {
       setLive(live)
@@ -159,27 +84,10 @@ export function createPureClientFreezeController(
         return
       }
       handoverReported = true
-      const report = window.api?.session?.setPureClientFrozen?.(environmentId, true)
-      if (!report) {
-        activateLocalFreeze()
-        return
-      }
-      void Promise.resolve(report)
-        .then((confirmed) => {
-          // Stay unfrozen locally while main waits on another window's pending handover.
-          if (confirmed !== false) {
-            activateLocalFreeze()
-          }
-        })
-        .catch(() => {})
+      void window.api?.session?.setPureClientFrozen?.(environmentId, true)?.catch(() => {})
     },
     setLive,
-    onStoreChange: (state, live) => {
-      redrawRelisted(state)
-      if (!appStore && live) {
-        savers.get(environmentId)?.sync.sync(state, sendsPureClientOverlaysAtOnce())
-      }
-    },
+    onStoreChange: redrawRelisted,
     onFrameDrawn: (keys) => {
       const { openFiles, frameEditorDraftsByFileId } = getState()
       // With the text each took from a frame: main learns this window has it before it is typed on.
@@ -194,110 +102,140 @@ export function createPureClientFreezeController(
       void returnedTexts.recover(keys)
       showHiddenUnsavedFiles(keys)
     },
-    close: (returnWorkspaces) => {
-      closed = true
-      liveStreams.delete(environmentId)
+    close: () => {
+      setLive(false)
       patchHooks.delete(environmentId)
-      if (!appStore) {
-        stopSaver(environmentId, !returnWorkspaces ? getState() : undefined)
-        setPureClientPartitionFrozen(environmentId, false)
-      }
       noteServerStreamClosed(environmentId)
     }
   }
 }
 
-function syncOverlaySubscription(): void {
-  if (!appStore || savers.size === 0) {
-    stopStore?.()
-    stopStore = null
-  } else if (!stopStore) {
-    let p = appStore.getState()
-    stopStore = appStore.subscribe((s) => {
-      const drafts =
-        s.openFiles !== p.openFiles ||
-        s.editorDrafts !== p.editorDrafts ||
-        s.strandedEditorDrafts !== p.strandedEditorDrafts
-      const live =
-        liveStreams.size > 0 &&
-        (s.browserPagesByWorkspace !== p.browserPagesByWorkspace ||
-          s.remoteBrowserPageHandlesByPageId !== p.remoteBrowserPageHandlesByPageId ||
-          s.browserAnnotationsByPageId !== p.browserAnnotationsByPageId ||
-          s.browserTabsByWorktree !== p.browserTabsByWorktree ||
-          s.groupsByWorktree !== p.groupsByWorktree ||
-          s.activeGroupIdByWorktree !== p.activeGroupIdByWorktree)
-      p = s
-      if (drafts || live) {
-        savers.forEach(({ sync }, id) => {
-          if (drafts || liveStreams.has(id)) {
-            sync.sync(s, sendsPureClientOverlaysAtOnce())
-          }
-        })
+function subscribeOverlays(store: FramesStore): () => void {
+  const owners = (s: AppState) =>
+    new Map(
+      s.openFiles.flatMap((file) =>
+        file.runtimeEnvironmentId ? [[file.id, file.runtimeEnvironmentId] as const] : []
+      )
+    )
+  let byFile = owners(store.getState())
+  return store.subscribe((s, p) => {
+    const files = s.openFiles !== p.openFiles && !isLocalBufferWrite(s.openFiles, p.openFiles)
+    if (files) {
+      byFile = owners(s)
+    }
+    const drafts = files || s.strandedEditorDrafts !== p.strandedEditorDrafts
+    const live =
+      liveStreams.size > 0 &&
+      (s.browserPagesByWorkspace !== p.browserPagesByWorkspace ||
+        s.remoteBrowserPageHandlesByPageId !== p.remoteBrowserPageHandlesByPageId ||
+        s.browserAnnotationsByPageId !== p.browserAnnotationsByPageId ||
+        s.browserTabsByWorktree !== p.browserTabsByWorktree ||
+        s.groupsByWorktree !== p.groupsByWorktree ||
+        s.activeGroupIdByWorktree !== p.activeGroupIdByWorktree)
+    if (!drafts && !live) {
+      if (s.editorDrafts === p.editorDrafts || !byFile.size) {
+        return
+      }
+      const change = linkOf(s.editorDrafts)
+      if (change && 'keys' in change && change.previous.deref() === p.editorDrafts) {
+        const ids = new Set(change.keys.map((key) => byFile.get(key)))
+        ids.forEach((id) => id && savers.get(id)?.sync.sync(s, sendsPureClientOverlaysAtOnce()))
+        return
+      }
+    }
+    savers.forEach(({ sync }, id) => {
+      if (drafts || s.editorDrafts !== p.editorDrafts || liveStreams.has(id)) {
+        sync.sync(s, sendsPureClientOverlaysAtOnce())
       }
     })
-  }
+  })
 }
 
-function startSaver(id: string, getState: () => AppState): void {
-  if (savers.has(id)) {
-    return
-  }
-  const liveAtStart = !appStore || liveStreams.has(id)
-  const recovery = recoveringTexts.get(id)
-  const backend = typeof window !== 'undefined' && window.api?.ssh?.onBackendConnectionChanged
-  const leftTexts = backend ? (recovery ?? new Map()) : undefined
-  if (recovery) {
-    void flushRecovering?.()
-  }
-  if (leftTexts) {
-    active.set(id, leftTexts)
-    recoveringTexts.delete(id)
-  }
+function startSaver(id: string, getState: () => AppState, connected: () => boolean): void {
+  const backend = window.api?.ssh?.onBackendConnectionChanged
   const sync = createPureClientDesktopOverlaySync(id, {
-    leftTexts,
-    afterBackendLoss: Boolean(recovery),
-    isLive: () => !appStore || liveStreams.has(id),
-    initialState: liveAtStart ? undefined : getState(),
+    leftTexts: backend ? new Map() : undefined,
+    isLive: () => liveStreams.has(id),
+    initialState: getState(),
     readStateForUnload: getState,
     sendPatch: (envId, patch) => {
+      if (!connected()) {
+        return false
+      }
       patchHooks.get(envId)?.(patch)
       return window.api?.session?.savePureClientDesktopOverlay?.(envId, patch)
     }
   })
   const flush = (): Promise<boolean> => sync.flush(getState())
   savers.set(id, { sync, flush, stop: registerPureClientOverlayFlush(flush) })
-  syncOverlaySubscription()
-  if (liveAtStart) {
+  if (liveStreams.has(id)) {
     sync.sync(getState(), true)
   }
 }
 
-function stopSaver(id: string, flushState?: AppState): void {
-  const saver = savers.get(id)
-  if (saver) {
-    savers.delete(id)
-    active.delete(id)
-    saver.stop()
-    saver.sync.dispose(flushState)
-    syncOverlaySubscription()
-  }
-}
-
 export function installPureClientOverlaySavers(store: FramesStore): () => void {
-  appStore = store
-  const stopFlag = onPureClientPartitionFrozenChanged((id, frozen) =>
-    frozen ? startSaver(id, store.getState) : stopSaver(id)
-  )
-  const stopIpc = window.api?.session?.onPureClientFrozenChanged?.((e) =>
-    setPureClientPartitionFrozen(e.environmentId, e.frozen)
-  )
-  listFrozenPureClientEnvironments().forEach((id) => startSaver(id, store.getState))
+  let connected = true
+  let stopStore: (() => void) | undefined
+  const update = (id: string, frozen: boolean): void => {
+    if (frozen) {
+      startSaver(id, store.getState, () => connected)
+      stopStore ??= subscribeOverlays(store)
+    } else {
+      const saver = savers.get(id)
+      savers.delete(id)
+      saver?.stop()
+      saver?.sync.dispose()
+      if (!savers.size) {
+        stopStore?.()
+        stopStore = undefined
+      }
+    }
+  }
+  const stopFlag = onPureClientPartitionFrozenChanged(update)
+  let reading: Set<string> | undefined
+  const session = window.api?.session
+  const stopIpc = session?.onPureClientFrozenChanged?.(({ environmentId, frozen }) => {
+    reading?.add(environmentId)
+    setPureClientPartitionFrozen(environmentId, frozen)
+  })
+  listFrozenPureClientEnvironments().forEach((id) => update(id, true))
+  const refresh = async (replacement: boolean): Promise<void> => {
+    const changed = new Set<string>()
+    reading = changed
+    const ids = session?.listPureClientFrozen
+      ? await session.listPureClientFrozen().catch(() => undefined)
+      : undefined
+    if (reading !== changed) {
+      return
+    }
+    reading = undefined
+    if (ids) {
+      const frozen = new Set(ids)
+      for (const id of new Set([...savers.keys(), ...ids])) {
+        if (!changed.has(id)) {
+          setPureClientPartitionFrozen(id, frozen.has(id))
+        }
+      }
+    }
+    if (replacement) {
+      savers.forEach(({ sync }) => sync.recover(store.getState()))
+    }
+  }
+  const stopBackend = window.api?.ssh?.onBackendConnectionChanged?.((online) => {
+    connected = online
+    reading = undefined
+    if (connected) {
+      void refresh(true)
+    }
+  })
+  void refresh(false)
   return () => {
+    reading = undefined
+    stopBackend?.()
     stopIpc?.()
     listFrozenPureClientEnvironments().forEach((id) => setPureClientPartitionFrozen(id, false))
     stopFlag()
     liveStreams.clear()
     patchHooks.clear()
-    appStore = appStore === store ? null : appStore
   }
 }

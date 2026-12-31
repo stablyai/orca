@@ -58,6 +58,12 @@ export function editorBufferMirrorMismatch(
   return EDITOR_BUFFER_FIELDS.find((field) => !Object.is(file[field], record[field])) ?? null
 }
 
+const localWrites = new WeakMap<OpenFile[], WeakRef<OpenFile[]>>()
+
+export function isLocalBufferWrite(files: OpenFile[], previous: OpenFile[]): boolean {
+  return localWrites.get(files)?.deref() === previous
+}
+
 /** Writes `patch` to the file's record and every view's mirror in one update; `tabPatch` lands on `fileId` only. */
 export function writeEditorBuffer(
   state: EditorBufferState,
@@ -69,10 +75,12 @@ export function writeEditorBuffer(
   const viewIds = new Set(editorBufferViewIds(state, recordId))
   viewIds.add(fileId)
   let editorBuffers = state.editorBuffers
+  let local = !tabPatch?.runtimeEnvironmentId
   const openFiles = state.openFiles.map((file) => {
     if (!viewIds.has(file.id)) {
       return file
     }
+    local &&= !file.runtimeEnvironmentId
     if (editorBuffers === state.editorBuffers) {
       editorBuffers = {
         ...editorBuffers,
@@ -81,6 +89,9 @@ export function writeEditorBuffer(
     }
     return file.id === fileId ? { ...file, ...tabPatch, ...patch } : { ...file, ...patch }
   })
+  if (local) {
+    localWrites.set(openFiles, new WeakRef(state.openFiles))
+  }
   return { openFiles, editorBuffers }
 }
 

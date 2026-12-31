@@ -1,6 +1,5 @@
 // Capability-based mode selection and ownership subscription helpers for paired server layout streams.
 
-import type { UnsentLeftTexts } from './pure-client-desktop-overlay-sync'
 import type { PublicKnownRuntimeEnvironment } from '../../../../../shared/remote-runtime/host-catalog/runtime-environments'
 import {
   isRuntimeHostContactRevoked,
@@ -169,8 +168,6 @@ export type ServerLayoutStreamHandle = {
   gated: () => ReadonlySet<string>
 }
 
-export const recoveringTexts = new Map<string, UnsentLeftTexts>()
-
 export function createServerStreamReconciler(
   readStatuses: () => RuntimeStatuses,
   openStream: (
@@ -192,16 +189,6 @@ export function createServerStreamReconciler(
   return {
     reconcile: (environments, statuses) => {
       const wanted = resolveWantedServerStreams(environments, statuses)
-      const retiring = recoveringTexts.size ? new Set(recoveringTexts.keys()) : null
-      for (const environment of environments) {
-        const status = lastVerifiedRuntimeStatus(statuses.get(environment.id))
-        const snapshot = statuses.get(environment.id)?.snapshot
-        const unverified = !status || snapshot?.verification === 'blocked'
-        if (!snapshot?.retired && (unverified || wanted.has(environment.id))) {
-          retiring?.delete(environment.id)
-        }
-      }
-      retiring?.forEach((id) => recoveringTexts.delete(id))
       const replaced = new Map<string, ReadonlySet<string>>()
       for (const [environmentId, entry] of open) {
         const refusedId = refusedRuntimeByEnv.get(environmentId)
@@ -224,7 +211,6 @@ export function createServerStreamReconciler(
           let entry: { identity: string; frames: ServerLayoutStreamHandle } | null = null
           const frames = openStream(environmentId, replaced.get(environmentId) ?? new Set(), () => {
             if (entry === null || open.get(environmentId) === entry) {
-              recoveringTexts.delete(environmentId)
               refusedRuntimeByEnv.set(environmentId, runtimeIdOf(readStatuses(), environmentId))
             }
           })

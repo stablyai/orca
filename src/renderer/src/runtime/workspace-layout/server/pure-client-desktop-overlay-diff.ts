@@ -147,6 +147,10 @@ export function diffDraftOverlayEntries(
     sentDrafts.set(tabKey, { draft, entry, inTab })
     // The tab left with its text; those still to be recovered here are no newer copy of it.
     const tabLeft = prev?.inTab === true && !inTab && !ended.has(tabKey)
+    // A waiting copy cannot displace the tab text that vanished with a detached workspace.
+    if (tabLeft && !removeMissing) {
+      continue
+    }
     if (tabLeft) {
       draftsRemove.push(tabKey)
     }
