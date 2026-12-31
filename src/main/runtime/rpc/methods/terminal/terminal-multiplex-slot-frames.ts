@@ -118,8 +118,11 @@ export function installMultiplexSlotFrames(state: TerminalMultiplexConnection): 
         if (discardsQueuedOutput) {
           notePausedOutputDropped(state, stream)
         }
-      } else if (stream.owesImage) {
-        // The viewer waits for the image it asked for, and asks for no other meanwhile.
+      } else if (
+        stream.owesImage ||
+        (stream.readsCoveredOutput && stream.ackPendingOutputOverflowed)
+      ) {
+        // The viewer waits for an image that the pause held back, and asks for no other meanwhile.
         stream.ackPendingOutputOverflowed = true
         void state.sendAckRecoverySnapshot(stream)
       }
