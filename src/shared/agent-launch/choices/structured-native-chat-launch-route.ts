@@ -58,6 +58,9 @@ export function nativeChatPreferenceFor(
   settings: NativeChatDefaultSettings | null | undefined,
   agent: string
 ): boolean {
+  if (agent === 'gemini-app') {
+    return true
+  }
   const override = settings?.nativeChatProviders?.[agent]
   return typeof override === 'boolean' ? override : settings?.agentDefaultSurface === 'chat'
 }
@@ -75,6 +78,7 @@ export function resolveStructuredNativeChatSupport(
   // Paired runtimes execute structured sessions themselves; relay SSH hosts cannot.
   const host = parseExecutionHostId(input.executionHostId)
   if (
+    (input.agent === 'gemini-app' && host?.kind !== 'local') ||
     input.projectExecutionKind === 'ssh' ||
     (host?.kind !== 'local' && host?.kind !== 'runtime')
   ) {

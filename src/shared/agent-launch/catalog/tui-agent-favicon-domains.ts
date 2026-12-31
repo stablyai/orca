@@ -13,6 +13,7 @@ export const TUI_AGENT_FAVICON_DOMAINS: Partial<Record<TuiAgent, string>> = {
   zcode: 'zcode.z.ai',
   'prime-agent': 'primeintellect.ai',
   gemini: 'gemini.google.com',
+  'gemini-app': 'gemini.google.com',
   antigravity: 'antigravity.google',
   goose: 'goose-docs.ai',
   amp: 'ampcode.com',

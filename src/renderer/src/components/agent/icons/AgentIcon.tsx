@@ -195,7 +195,8 @@ export function AgentIcon({
   }
   const catalogEntry = getAgentCatalog().find((a) => a.id === agent)
   // Prefer bundled favicons for offline use and regions where Google’s service is unreachable (#8451).
-  const iconAgent = agent === 'dsb' ? 'dsh' : isTuiAgent(agent) ? agent : null
+  const iconAgent =
+    agent === 'gemini-app' ? 'gemini' : agent === 'dsb' ? 'dsh' : isTuiAgent(agent) ? agent : null
   const bundledFaviconUrl = iconAgent ? AGENT_FAVICON_ASSETS[iconAgent] : undefined
   // Resolve src once so empty iconUrl cannot pass a truthy fallback guard yet render src="".
   const iconSrc = catalogEntry?.iconUrl ?? bundledFaviconUrl

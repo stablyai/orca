@@ -117,6 +117,12 @@ async function launchChat(
     throw new Error(`Unsupported automation agent "${automation.agentId}".`)
   }
   const agent = automation.agentId
+  if (
+    agent === 'gemini-app' &&
+    (automation.on?.length || automation.once || automation.bot)
+  ) {
+    throw new Error('Use a time schedule with an explicit Gemini App prompt.')
+  }
   let published: AutomationChatAgentLaunch | undefined
   if (automation.reuseSession && automation.workspaceId) {
     const reused = await reuseAutomationChat(runtime, request)
