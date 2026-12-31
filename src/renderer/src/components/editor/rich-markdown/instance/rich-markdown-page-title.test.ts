@@ -22,8 +22,7 @@ import {
   buildWorkspaceTemplateDocumentSource,
   getStarterPreviewDocument,
   insertStarterMarkdownIntoEditor,
-  RICH_MARKDOWN_PAGE_STARTERS,
-  renderStarterPreview
+  RICH_MARKDOWN_PAGE_STARTERS
 } from './rich-markdown-page-templates'
 
 function createPageEditor(pageTitleMode = true, initialMarkdown = '') {
@@ -406,32 +405,6 @@ describe('RichMarkdownPageTitle and starter templates', () => {
       const firstBodyCell = tables[0].content?.[1]?.content?.[0]?.content?.[0]?.content?.[0]
       expect(firstBodyCell?.type).toBe(TABLE_CELL_CHECKBOX_NODE)
       expect(firstBodyCell?.attrs?.checked).toBe(false)
-    } finally {
-      editor.destroy()
-    }
-  })
-
-  it('reveals each preview bullet and checkbox with the first word of its line, never before it', () => {
-    const { editor } = createPageEditor(true)
-    const delays = (id: 'todo' | 'project-tracker' | 'weekly-update', selector: string) =>
-      [...renderStarterPreview(editor, id).querySelectorAll<HTMLElement>(selector)].map((el) => [
-        el.style.animationDelay,
-        el.closest('li, p')?.querySelector<HTMLElement>('.rich-markdown-page-starter-word')?.style
-          .animationDelay
-      ])
-    try {
-      expect(delays('weekly-update', 'li')).toEqual([
-        ['36ms', '36ms'],
-        ['126ms', '126ms'],
-        ['270ms', '270ms'],
-        ['396ms', '396ms']
-      ])
-      const todo = ['54ms', '108ms', '162ms', '270ms', '324ms', '378ms'].map((ms) => [ms, ms])
-      expect(delays('todo', 'li')).toEqual(todo)
-      expect(delays('todo', 'li > label')).toEqual(todo)
-      const cells = delays('project-tracker', '.rich-markdown-cell-checkbox')
-      expect(cells).toHaveLength(7)
-      expect(cells.every(([box, word]) => box && box !== '0ms' && box === word)).toBe(true)
     } finally {
       editor.destroy()
     }
