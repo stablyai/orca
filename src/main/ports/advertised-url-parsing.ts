@@ -28,7 +28,7 @@ const CONTROL_PATTERN = /[\x00-\x08\x0b-\x1f\x7f]/g
 
 // URL validates candidates later; exclude terminal punctuation here.
 const URL_CANDIDATE_PATTERN =
-  /\bhttps?:\/\/[^\s<>"'`\u3002\u3001\uff0c\uff1b\uff1a\uff1f\uff01\u00b7\u2026\uff09\u3011\u300d\u300f\u3009\u300b]+/gi
+  /\bhttps?:\/\/[^\s<>"'`\u3002\u3001\uff0c\uff1b\uff1a\uff1f\uff01\u00b7\u2026\uff08\uff09\u3010\u3011\u300c\u300d\u300e\u300f\u3008\u3009\u300a\u300b]+/gi
 
 export type CacheKey = string
 type ObservedListener = { kind: 'present'; pid?: number; host?: string }

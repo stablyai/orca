@@ -100,14 +100,32 @@ export async function finishBotHandoffs(
   const ignore = JSON.stringify(own)
   const handles = chatHandles(sessionId)
   // A reserved card may wake this chat again. Reject a worker snapshot across local or external writes.
-  const version = (exclude: string | null = ignore) =>
+  const state = (exclude: string | null) =>
     db.db
       .prepare(
-        `SELECT total_changes() || ':' || data_version AS stamp FROM pragma_data_version
+        `SELECT total_changes() || ':' || data_version AS stamp,
+           EXISTS (SELECT 1 FROM remote_run_links INDEXED BY idx_remote_run_links_open
+             WHERE state = 'open') AS linked
+         FROM pragma_data_version
          WHERE ?2 IS NULL OR NOT EXISTS (SELECT 1 FROM structured_mail_sends WHERE session_id = ?1
            AND message_id NOT IN (SELECT value FROM json_each(?2)))`
       )
-      .get(sessionId, exclude)?.stamp
+      .get(sessionId, exclude)
+  const version = (exclude: string | null = ignore) => state(exclude)?.stamp
+  // A held request settles on a later clean turn once the chat is idle, such as the one the server's
+  // report, failure or unlinking wakes. A failed check alone must not hold it: nothing would wake the chat.
+  if (requestIds.length > 0 && state(null)?.linked === 1) {
+    const remote = await orchestrationReader()
+      .read(db, 'remoteWorkPending', { handles })
+      .catch((error: unknown) => {
+        console.warn('[bots] could not check paired-server work', turnId, error)
+        return false
+      })
+    // A turn that started during the check may continue this request.
+    if (remote || !(await atLatestTurnEnd(reads, turnId, 'close'))) {
+      return
+    }
+  }
   if (
     closing.length > 0 &&
     (await atLatestTurnEnd(reads, turnId, 'close')) &&
@@ -127,7 +145,7 @@ export async function finishBotHandoffs(
       }
     }
   }
-  // Never delay this turn's own requests on the reader or on a second journal read.
+  // Without open paired-server links, this turn's own unanswered requests settle with no further journal read.
   await settle(requestIds)
   try {
     // A cold reader often spans unrelated writes. Allow up to three quick rechecks on the warm thread.

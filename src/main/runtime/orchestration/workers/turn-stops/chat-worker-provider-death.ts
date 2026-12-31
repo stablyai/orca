@@ -2,6 +2,7 @@ import type { StructuredAgentSessionIdleDeath } from '../../../../native-chat/ag
 import { chatWorkerDispatches } from './chat-worker-error-escalation'
 import { readUsageLimitStall } from './chat-worker-usage-limit-stall-read'
 import type { OrchestrationDb } from '../../db/orchestration-db'
+import type { DispatchContextRow } from '../../db/orchestration-records'
 import {
   workerTurnStopDispatchId,
   type WorkerTurnStopDispatch,
@@ -10,7 +11,8 @@ import {
 import { observeWorker } from './worker-presence-report'
 import {
   isWorkerStartOrStopUndecided,
-  observeWorkerEnd
+  observeWorkerEnd,
+  type WorkerEnd
 } from '../lifecycle/worker-exit-observation'
 
 /** A chat worker's provider died with no turn running: nothing else tells its coordinator. */
@@ -83,6 +85,35 @@ export function reportChatWorkerStop(
   }
 }
 
+function endChatWorker(
+  db: OrchestrationDb,
+  runtimeId: string,
+  dispatch: DispatchContextRow,
+  end: Omit<WorkerEnd, 'options'>,
+  deps: WorkerTurnStopReportDeps,
+  terminationReason?: 'operator_close'
+): void {
+  const options = { workerProcessExited: true, terminationReason }
+  observeWorkerEnd(db, runtimeId, dispatch, { ...end, options }, deps)
+}
+
+/** An earlier run's stop of this chat worker, settled by the proven exit of its agent. */
+export function settleStoppedChatWorker(
+  db: OrchestrationDb,
+  dispatch: DispatchContextRow,
+  runtimeId: string,
+  deps: WorkerTurnStopReportDeps
+): void {
+  const { assignee_handle: from, process_incarnation: fence } = dispatch
+  if (!from || !fence) {
+    return
+  }
+  const error = 'worker was stopped'
+  const gone = { reason: 'exited' as const, cause: error, lastOutput: undefined }
+  const end = { fence, from, error, processExited: true, processDeathCertified: true, gone }
+  endChatWorker(db, runtimeId, dispatch, end, deps)
+}
+
 /** A person closed a running chat worker: like a closed terminal worker, its Dispatch fails and its
  *  coordinator hears that it is gone, since the worker never reports for itself. */
 export function reportChatWorkerClosedByUser(
@@ -102,7 +133,7 @@ export function reportChatWorkerClosedByUser(
       ) {
         continue
       }
-      observeWorkerEnd(
+      endChatWorker(
         db,
         runtimeId,
         dispatch,
@@ -110,7 +141,6 @@ export function reportChatWorkerClosedByUser(
           fence: `${closed.sessionId}:${closed.fence}`,
           from,
           error: "The worker's chat was closed in Orca",
-          options: { workerProcessExited: true, terminationReason: 'operator_close' },
           // A worker-stop in flight settles its own stop once its close returns.
           processExited: false,
           gone: {
@@ -120,7 +150,8 @@ export function reportChatWorkerClosedByUser(
             lastOutput: undefined
           }
         },
-        deps
+        deps,
+        'operator_close'
       )
     }
   } catch (error) {

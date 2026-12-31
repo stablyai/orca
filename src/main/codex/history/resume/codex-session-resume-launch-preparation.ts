@@ -20,10 +20,10 @@ import {
   restoreCodexThread
 } from '../archive/codex-thread-archive'
 import {
-  prepareCodexAccountRestartResume,
   prepareLegacySharedCodexSessionResume,
   settleLegacySessionCopyBeforeResume
 } from './codex-legacy-session-resume'
+import { prepareCodexAccountRestartResumeWithBases } from './codex-rollout-history-bases'
 import { ManagedCodexHomeTemporarilyUnavailableError } from '../../../codex-accounts/managed-homes/host-codex-managed-home-ownership'
 import { isCodexHistorySharedAcrossAccounts } from '../../../codex-accounts/runtime-home/routing/codex-history-sharing'
 import { ensureCodexDaemonSocketGuard } from '../../configuration/settings/codex-config-mirror'
@@ -111,7 +111,7 @@ async function restoreAccountRollout(
     if (!source) {
       return 'missing'
     }
-    await prepareCodexAccountRestartResume({
+    await prepareCodexAccountRestartResumeWithBases({
       sourceHome: systemHome,
       transcriptPath: source.transcriptPath,
       targetHome: home,
@@ -445,7 +445,7 @@ export function createCodexSessionResumeLaunchPreparation(deps: {
           )
         }
         const resumeHome = effectiveUseSelectedAccount
-          ? await prepareCodexAccountRestartResume({
+          ? await prepareCodexAccountRestartResumeWithBases({
               sourceHome: sessionSource.homePath,
               transcriptPath: sessionSource.transcriptPath,
               targetHome,

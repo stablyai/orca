@@ -1,6 +1,10 @@
 import type { StructuredAgentSessionHost } from '../../../../native-chat/agent-session-wire/host/structured-agent-session-host'
 import { createChatOrcaSessionIdResolver } from '../../addressing/session-lineage/canonical-orca-session-id'
 import { resolveLineageRunningSession } from '../../addressing/session-lineage/structured-session-lineage'
+import {
+  closeStructuredAgentSessionChild,
+  type StructuredSessionSurfaceRuntime
+} from '../../../agent-session/lifecycle/structured-agent-session-close'
 import type { OrchestrationDb } from '../../db/orchestration-db'
 import type { WorkerPresenceRow } from '../../db/worker-presence/worker-presence-store'
 import { sessionIdFromStructuredWorkerIncarnation } from '../../terminal-authority/structured-sessions/structured-worker-incarnation'
@@ -10,8 +14,16 @@ import { chatWorkerRunLiveness } from './chat-worker-runtime-events'
 import type { WorkerTurnStopReportDeps } from './worker-turn-stop-report'
 
 import type { StructuredAgentSessionRestartResume } from '../../../../native-chat/agent-session-wire/recovery/structured-agent-session-restart-resume-contract'
+type ExitedChatRun = {
+  stillExited: () => boolean
+  /** Closes the chat unless `admit` refuses or a person wrote after `stoppedAt`; true once closed. */
+  close: (stoppedAt: number, admit: () => boolean) => Promise<boolean>
+}
+
 export type RestartWorkerChats = {
   closedFence?: (root: string) => Promise<number | undefined>
+  /** Set only when the lineage's agent is proven gone. */
+  exitedRun?: (root: string) => Promise<ExitedChatRun | undefined>
   releasedChat?: (root: string) => Promise<string | undefined>
   cutByLastRun: ReadonlySet<string>
   /** The /clear root a session continues, which its Dispatch names. */
@@ -29,7 +41,8 @@ export function workerRestartChats(
   host: StructuredAgentSessionHost,
   automatic: boolean,
   cutByLastRun: ReadonlySet<string>,
-  lineageRoot = createChatOrcaSessionIdResolver()
+  lineageRoot = createChatOrcaSessionIdResolver(),
+  runtime?: StructuredSessionSurfaceRuntime
 ) {
   const {
     restartResume,
@@ -48,6 +61,12 @@ export function workerRestartChats(
       ? live.record.currentFence
       : undefined
   }
+  const idleRun = (root: string) => {
+    const live = resolveLineageRunningSession({ getRecord: store.getConversation }, root)
+    return !store.readOnly && live.kind === 'here' && !host.reads.agentRunning(live.sessionId)
+      ? { sessionId: live.sessionId, fence: live.record.currentFence }
+      : undefined
+  }
   return {
     cutByLastRun: automatic ? cutByLastRun : new Set<string>(),
     lineageRoot,
@@ -64,6 +83,28 @@ export function workerRestartChats(
         closedFence(root) === fence
         ? fence
         : undefined
+    },
+    exitedRun: async (root: string) => {
+      const run = idleRun(root)
+      if (!run || (await chatWorkerRunLiveness(run.sessionId, true)) !== 'exited') {
+        return undefined
+      }
+      return {
+        stillExited: () => {
+          const now = idleRun(root)
+          return now?.sessionId === run.sessionId && now.fence === run.fence
+        },
+        close: async (stoppedAt: number, admit: () => boolean) => {
+          const outcome = await closeStructuredAgentSessionChild(run.sessionId, {
+            evictedBy: 'worker-restart-cut',
+            runtime,
+            closesHeldTab: true,
+            keepPersonInputAfter: stoppedAt,
+            admitClose: (work) => work.state === 'idle' && admit()
+          })
+          return outcome.stopped
+        }
+      }
     },
     releasedChat: async (root: string) => {
       const live = resolveLineageRunningSession({ getRecord: store.getConversation }, root)
