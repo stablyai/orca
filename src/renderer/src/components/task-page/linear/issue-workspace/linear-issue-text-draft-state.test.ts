@@ -3,6 +3,7 @@ import {
   createLinearIssueTextDraftState,
   editLinearDescription,
   endLinearIssueTextSave,
+  resolveLinearIssueTextDraftState,
   startLinearIssueTextSave
 } from './linear-issue-text-draft-state'
 
@@ -45,3 +46,19 @@ it.each([
     }
   }
 )
+
+it('sends text that undo brought back after a colleague’s change as typed over the older text', async () => {
+  const typed = editLinearDescription(
+    createLinearIssueTextDraftState('undo', { title: 'Issue', description: 'old' }),
+    'old\n\nmine'
+  )
+  const theirs = { title: 'Issue', description: 'old, theirs' }
+  const changed = resolveLinearIssueTextDraftState(typed, 'undo', theirs)
+  const discarded = editLinearDescription(changed, 'old, theirs')
+  expect((await discarded.descriptionEdit.start).baseDescription).toBe('old, theirs')
+
+  const undone = editLinearDescription(discarded, 'old\n\nmine')
+
+  // With their text as the base, the save would remove what they wrote.
+  expect((await undone.descriptionEdit.start).baseDescription).toBe('old')
+})

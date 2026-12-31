@@ -67,14 +67,6 @@ function readLoadedDescription(editor: Editor, value: string) {
   return { value, markdown: editor.getMarkdown() }
 }
 
-function loadDescription(editor: Editor, value: string, codec: RichMarkdownEditorCodec) {
-  editor.commands.setContent(encodeLoadedMarkdownForRichEditor(value, codec), {
-    contentType: 'markdown',
-    emitUpdate: false
-  })
-  return readLoadedDescription(editor, value)
-}
-
 export function LinearIssueMarkdownDescriptionEditor({
   value,
   savedValue,
@@ -110,14 +102,29 @@ export function LinearIssueMarkdownDescriptionEditor({
   if (initialEncoded.codec !== codec) {
     setInitialEncoded({ codec, content: encodeLoadedMarkdownForRichEditor(value, codec) })
   }
+  // Why: the editor rewrites Markdown in its own style, so text it loaded must be reported as it was stored.
+  const toStoredMarkdown = (source: Editor): string => {
+    const markdown = source.getMarkdown()
+    const loaded = loadedRef.current
+    return markdown.trimEnd() === loaded.markdown.trimEnd() ? loaded.value : markdown
+  }
+
   const discardDraft = useLatestHandler(() => {
     const current = editorRef.current
     if (!current) {
       return
     }
-    // Blur saves the draft, so the saved description must be back before it.
-    loadedRef.current = loadDescription(current, savedValue, codec)
-    current.commands.blur()
+    if (toStoredMarkdown(current).trimEnd() === savedValue.trimEnd()) {
+      current.commands.blur()
+      return
+    }
+    // Focus stays, so undo is at hand and what it brings back is saved on blur.
+    replaceChangedRichMarkdown(current, encodeLoadedMarkdownForRichEditor(savedValue, codec), {
+      asUndoStep: true
+    })
+    loadedRef.current = readLoadedDescription(current, savedValue)
+    lastEditorMarkdownRef.current = savedValue
+    onChange(savedValue)
   })
   const editorProps = useMemo(
     () => ({
@@ -158,13 +165,6 @@ export function LinearIssueMarkdownDescriptionEditor({
     () => recomputeOn([language], () => createLinearIssueMarkdownExtensions(codec)),
     [codec, language]
   )
-
-  // Why: the editor rewrites Markdown in its own style, so text it loaded must be reported as it was stored.
-  const toStoredMarkdown = (source: Editor): string => {
-    const markdown = source.getMarkdown()
-    const loaded = loadedRef.current
-    return markdown.trimEnd() === loaded.markdown.trimEnd() ? loaded.value : markdown
-  }
 
   const readTextToSave = (source: Editor): string => {
     const loaded = loadedRef.current

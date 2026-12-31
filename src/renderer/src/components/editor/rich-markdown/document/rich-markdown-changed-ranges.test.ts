@@ -109,3 +109,16 @@ it('undoes what was typed here, and nothing else, after the file changed around 
   expect(editor.getMarkdown()).toBe(changed)
   editor.destroy()
 })
+
+it('keeps a requested replacement apart from what was typed just before and after it', () => {
+  const editor = openNote('saved')
+  editor.view.dispatch(editor.state.tr.insertText(' draft', positionOf(editor, 'saved') + 5))
+  replaceChangedRichMarkdown(editor, 'saved', { asUndoStep: true })
+  editor.view.dispatch(editor.state.tr.insertText(' next', positionOf(editor, 'saved') + 5))
+
+  editor.commands.undo()
+  expect(editor.getMarkdown()).toBe('saved')
+  editor.commands.undo()
+  expect(editor.getMarkdown()).toBe('saved draft')
+  editor.destroy()
+})
