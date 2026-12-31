@@ -51,7 +51,11 @@ export function requestDaemonRpc<T>(opts: DaemonRpcRequestOptions): Promise<T> {
     type === 'createOrAttach' && payload !== null && typeof payload === 'object'
       ? {
           ...payload,
-          cancelAfterMs: Math.max(1, opts.timeoutMs + opts.unmatchedCancelGraceMs)
+          ...(opts.timeoutMs === null
+            ? {}
+            : {
+                cancelAfterMs: Math.max(1, opts.timeoutMs + opts.unmatchedCancelGraceMs)
+              })
         }
       : payload
   const encoded = encodeNdjson({
