@@ -181,7 +181,7 @@ it('returns the desktop receipt before the Claude selection queue settles', asyn
         agent: 'claude',
         providerSession: sleeping.providerSession!,
         prompt: '',
-        state: 'idle',
+        state: 'waiting',
         capturedAt: 1,
         updatedAt: 1
       })
