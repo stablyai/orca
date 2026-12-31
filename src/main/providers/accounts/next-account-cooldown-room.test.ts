@@ -66,7 +66,6 @@ it('reports why each blocked account was cooling down', async () => {
     ['other', { ...staleWeek, 'v1:m:charlie:x.w.300': NOW + 4 * HOUR }],
     ['other', { ...staleWeek, ...credits }, { updatedAt: NOW - 2 * HOUR, guesses: credits }],
     ['unnamed_mark', unnamed],
-    ['other', unnamed, { signedOutAt: NOW }],
     ['other', { ...full, 'v1:m:charlie:x.w.10080': NOW + 6 * DAY }]
   ] as const
   for (const [cooldownRoom, marks, usage] of cases) {
@@ -74,6 +73,13 @@ it('reports why each blocked account was cooling down', async () => {
     expect(await resolve(marks, usage), JSON.stringify(marks)).toMatchObject(expected)
     expect(accepts({ ...skip, cooldown_room: cooldownRoom })).toBe(true)
   }
+  expect(await resolve(unnamed, { signedOutAt: NOW })).toEqual({
+    reason: 'not-signed-in',
+    skipped: [
+      { id: 'bravo', reason: 'notSignedIn' },
+      { id: 'charlie', reason: 'notSignedIn' }
+    ]
+  })
   expect(accepts({ ...skip, skip_reason: 'all-paused', cooldown_room: 'other' })).toBe(false)
   expect(accepts({ outcome: 'moved', cooldown_room: 'other' })).toBe(false)
 

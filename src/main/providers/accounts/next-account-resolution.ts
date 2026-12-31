@@ -205,14 +205,12 @@ export async function resolveNextHostAccount(input: {
   const unknown: {
     account: (typeof candidates)[number]
     login: Login
-    latest: AccountReading
   }[] = []
   const admit = async (
     account: (typeof candidates)[number],
-    login: Login,
-    latest: AccountReading
+    login: Login
   ): Promise<NextHostAccountResolution | undefined> => {
-    if (usageRejectsLogin(latest, account, now) || (await login.checkLogin?.()) !== true) {
+    if ((await login.checkLogin?.()) !== true) {
       skip(account, 'notSignedIn')
       return undefined
     }
@@ -291,12 +289,16 @@ export async function resolveNextHostAccount(input: {
       continue
     }
     const latest = latestAccountReading(observations, login.covered ? null : account.id)
+    const rejected = usageRejectsLogin(latest, account, now)
+    const withoutPlan = latest !== null && hasNoClaudePlan(latest) && rejected
+    if (rejected && !withoutPlan) {
+      skip(account, 'notSignedIn')
+      continue
+    }
     const idP = codec.hostCooldownPayer(provider, account.id)
     const payers = login.covered ? [codec.hostCooldownPayer(provider, null, true), idP] : [idP]
     const opts = { payers, cd: cooldownIndex, auth: account, staleMs: STALE_THRESHOLD_MS }
     const { status: usage } = order.evaluatePayerDemand(demand, latest, now, opts)
-    const withoutPlan =
-      latest !== null && hasNoClaudePlan(latest) && usageRejectsLogin(latest, account, now)
     if (
       usage === 'spent' ||
       withoutPlan ||
@@ -322,22 +324,25 @@ export async function resolveNextHostAccount(input: {
       continue
     }
     if (usage === 'unknown') {
-      unknown.push({ account, login, latest })
+      unknown.push({ account, login })
       continue
     }
-    const picked = await admit(account, login, latest)
+    const picked = await admit(account, login)
     if (picked) {
       return picked
     }
   }
-  for (const { account, login, latest } of unknown) {
+  for (const { account, login } of unknown) {
     input.assertCurrent?.()
-    const picked = await admit(account, login, latest)
+    const picked = await admit(account, login)
     if (picked) {
       return picked
     }
   }
-  const reason = pickAutomaticSwitchSkipReason(flags)
+  const reason = pickAutomaticSwitchSkipReason({
+    ...flags,
+    coolingDown: flags.coolingDown && !flags.paused && !flags.notSignedIn
+  })
   const cooldownRoom =
     reason === 'all-cooling-down'
       ? classifyCooldownSkipRoom(
