@@ -247,7 +247,7 @@ function InheritedToolsRow(props: {
           {props.tools.map((tool) => (
             <li
               key={`${tool.plugin ? 'plugin' : 'server'}:${tool.name}`}
-              className="flex min-h-7 items-center gap-2 text-sm"
+              className="flex min-h-7 items-center gap-2 py-0.5 text-sm"
             >
               {tool.plugin ? (
                 <span className="flex size-5 shrink-0 items-center justify-center rounded bg-muted">
@@ -257,7 +257,7 @@ function InheritedToolsRow(props: {
                 <BotToolLogo name={tool.name} size="sm" />
               )}
               {/* The badge drops below only when the name would get under 88px and less than its own width. */}
-              <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2">
+              <span className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-0.5">
                 <span className="min-w-0 grow basis-[calc-size(max-content,min(size,5.5rem))] wrap-anywhere">
                   {botToolTitle(tool.name)}
                 </span>
