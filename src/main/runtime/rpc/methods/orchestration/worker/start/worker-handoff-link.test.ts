@@ -318,9 +318,166 @@ it('keeps a handoff open until the chat consumes both workers’ reports', async
     return report.id
   })
   const reported = (id: string) =>
-    readWorkerHandoffs(db, { botId: CEDAR, handles: chatHandles(CEDAR), reports: [id] })?.ids ?? []
+    readWorkerHandoffs(db, {
+      botId: CEDAR,
+      handles: chatHandles(CEDAR),
+      reports: [id],
+      idle: false
+    })?.ids ?? []
   take(first)
   expect(reported(first)).toEqual([])
   take(last)
   expect(reported(last)).toEqual([handoff])
+})
+
+it('recovers deferred handoffs once an unlinked worker reports and the chat goes idle, keeping active work and exclusions open', async () => {
+  const handoff = handOver(MAPLE)
+  const limitHeld = handOver(MAPLE)
+  const peerOld = handOver(MAPLE)
+  const otherChat = handOver(MAPLE, BIRCH)
+  const take = (id: string) => db.inbox.markAsReadAndDelivered([id], sessionMailTaker(CEDAR))
+  take(handoff)
+  take(limitHeld)
+  take(peerOld)
+  db.inbox.markAsReadAndDelivered([otherChat], sessionMailTaker(BIRCH))
+  db.botRequestOutcomes.saveHandoffLimit([limitHeld], CEDAR, 't1')
+  db.peerMail.linkPeerMailMessage({
+    conversationId: 'paired',
+    peerFingerprint: 'peer',
+    messageId: peerOld,
+    senderLabel: 'Paired'
+  })
+  db.db
+    .prepare("UPDATE messages SET created_at = datetime('now', '-2 days') WHERE id = ?")
+    .run(peerOld)
+
+  turn(CEDAR, handoff)
+  const linked = await start()
+  turn(CEDAR)
+  const unlinked = await start()
+  const reportOf = (dispatchId: string) => {
+    const dispatch = db.dispatches.getDispatchContextById(dispatchId)!
+    const report = db.messages.insertMessage({
+      type: 'worker_done',
+      from: `dispatch:${dispatchId}`,
+      to: `run:${dispatch.run_id}`,
+      runId: dispatch.run_id,
+      senderDispatchId: dispatchId,
+      subject: 'Done'
+    })
+    db.workerReports.settleWorkerReport({
+      taskId: dispatch.task_id,
+      dispatchId,
+      outcome: 'succeeded',
+      result: report.subject,
+      observation: workerReportObservation(report)
+    })
+    return report.id
+  }
+
+  // Linked worker reports while unlinked worker still runs: handoff must stay open.
+  const firstReport = reportOf(linked)
+  take(firstReport)
+  expect(
+    readWorkerHandoffs(db, {
+      botId: CEDAR,
+      handles: chatHandles(CEDAR),
+      reports: [firstReport],
+      idle: true,
+      own: [firstReport]
+    })
+  ).toBeNull()
+
+  // A report the turn was only pointed at and never read still holds the handoff.
+  const secondReport = reportOf(unlinked)
+  const idleOnSecond = () =>
+    readWorkerHandoffs(db, {
+      botId: CEDAR,
+      handles: chatHandles(CEDAR),
+      reports: [secondReport],
+      idle: true,
+      own: [secondReport]
+    })
+  expect(idleOnSecond()).toBeNull()
+
+  // Once the turn took it whole, even before its send row is retired to read = 1, the deferred
+  // handoff recovers while limitTurn, old paired handoff, and other chat stay untouched.
+  db.structuredMailSends.reserveStructuredMailSend({
+    mailbox_handle: db.inbox.getMessageById(secondReport)!.to_handle,
+    message_id: secondReport,
+    session_id: CEDAR,
+    operation_id: 'second-report',
+    minted_at_ms: 1
+  })
+  expect(
+    readWorkerHandoffs(db, {
+      botId: CEDAR,
+      handles: chatHandles(CEDAR),
+      reports: [secondReport],
+      idle: false,
+      own: [secondReport]
+    })
+  ).toBeNull()
+  expect(idleOnSecond()).toEqual({ ids: [handoff], answered: [], old: [], otherReports: [] })
+  take(secondReport)
+
+  // With an in-flight sibling report alongside a linked report, settle only the linked handoff
+  // and keep otherReports so reservation checks still pass for it.
+  const h1 = handOver(MAPLE)
+  const h2 = handOver(MAPLE)
+  take(h1)
+  take(h2)
+  turn(CEDAR, h1)
+  const w1 = await start()
+  turn(CEDAR, h2)
+  const w2 = await start()
+  const r1 = reportOf(w1)
+  const r2 = reportOf(w2)
+  take(r1)
+  expect(
+    readWorkerHandoffs(db, {
+      botId: CEDAR,
+      handles: chatHandles(CEDAR),
+      reports: [r1],
+      idle: true,
+      own: [r1]
+    })
+  ).toEqual({ ids: [h1], otherReports: [r2] })
+
+  // A delivered, unreserved status does not block settling both the linked and deferred handoffs,
+  // and an old paired handoff whose own worker just reported still settles through its report.
+  take(r2)
+  const shown = db.messages.insertMessage({
+    type: 'status',
+    from: `orca_session_id:${MAPLE}`,
+    to: `orca_session_id:${CEDAR}`,
+    subject: 'Shown'
+  })
+  db.db.prepare("UPDATE messages SET delivered_at = datetime('now') WHERE id = ?").run(shown.id)
+  expect(
+    readWorkerHandoffs(db, {
+      botId: CEDAR,
+      handles: chatHandles(CEDAR),
+      reports: [r1],
+      idle: true,
+      own: [r1]
+    })
+  ).toEqual({ ids: [h1, handoff, h2], answered: [], old: [], otherReports: [] })
+
+  db.peerMail.linkPeerMailMessage({
+    conversationId: 'paired2',
+    peerFingerprint: 'peer2',
+    messageId: h2,
+    senderLabel: 'Paired'
+  })
+  db.db.prepare("UPDATE messages SET created_at = datetime('now', '-2 days') WHERE id = ?").run(h2)
+  expect(
+    readWorkerHandoffs(db, {
+      botId: CEDAR,
+      handles: chatHandles(CEDAR),
+      reports: [r2],
+      idle: false,
+      own: [r2]
+    })
+  ).toEqual({ ids: [h2], otherReports: [shown.id] })
 })
