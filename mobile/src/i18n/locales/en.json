@@ -5948,8 +5948,7 @@
       "branchChanged": "Branch changed while preparing the pull request.",
       "resolveOrStageChanges": "Resolve or stage changes before creating a pull request.",
       "generateMessageFailed": "Could not generate a commit message. Add one in Source Control, then retry.",
-      "reviewCommitMessage": "Review the commit message, then retry Create PR.",
-      "reviewChanges": "Review the changes after the branch update, then retry Create PR."
+      "reviewCommitMessage": "Review the commit message, then retry Create PR."
     },
     "hostedReviewGitPreparation": {
       "refreshFailed": "Unable to refresh source control",

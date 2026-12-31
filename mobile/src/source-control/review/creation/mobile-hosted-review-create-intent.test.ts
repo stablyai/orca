@@ -41,7 +41,7 @@ function prepareWithReplies(replies: RpcResponse[]) {
 }
 
 describe('Create PR after a fast-forward', () => {
-  it.each(['new path', 'capped before', 'capped after'])(
+  it.each(['new path', 'capped before', 'capped after', 'partial after'])(
     'requires another review before staging or committing: %s',
     async (scenario) => {
       const listed = { path: 'listed.ts', status: 'modified', area: 'unstaged' }
@@ -51,7 +51,8 @@ describe('Create PR after a fast-forward', () => {
           scenario === 'new path'
             ? [listed, { path: 'z.env', status: 'untracked', area: 'untracked' }]
             : [listed],
-        didHitLimit: scenario === 'capped after'
+        didHitLimit: scenario === 'capped after',
+        readError: scenario === 'partial after' ? 'fatal: index file corrupt' : undefined
       }
       const { outcome, sendRequest } = prepareWithReplies([
         ok({

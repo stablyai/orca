@@ -299,20 +299,13 @@ export async function prepareMobileHostedReviewCreateIntent(
       return { ok: false, error: updatedStatus.error, status: currentStatus }
     }
     const after = updatedStatus.status
-    if (after && !mobileHostedReviewBranchStillMatches(input.branch, after)) {
-      return {
-        ok: false,
-        error: translate(
-          'sourceControl.hostedReviewCreateIntent.branchChanged',
-          'Branch changed while preparing the pull request.'
-        ),
-        status: after
-      }
-    }
+    // The update can expose files the user never saw, such as ones a changed `.gitignore` had hidden.
     if (
-      wasCapped ||
       !after ||
+      !mobileHostedReviewBranchStillMatches(input.branch, after) ||
+      wasCapped ||
       after.didHitLimit === true ||
+      after.readError !== undefined ||
       after.entries.some(
         ({ path, oldPath }) => !listed.has(path) || (oldPath !== undefined && !listed.has(oldPath))
       )
@@ -320,8 +313,8 @@ export async function prepareMobileHostedReviewCreateIntent(
       return {
         ok: false,
         error: translate(
-          'sourceControl.hostedReviewCreateIntent.reviewChanges',
-          'Review the changes after the branch update, then retry Create PR.'
+          'sourceControl.hostedReviewCreateIntent.branchChanged',
+          'Branch changed while preparing the pull request.'
         ),
         committed: false,
         status: after
