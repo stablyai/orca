@@ -28,6 +28,7 @@ function withShellHeredocs(language: MonarchLanguage): MonarchLanguage {
         [/\$\((?=\()/, 'variable', '@arithmeticExpansion'],
         // An escaped quote doesn't open a string.
         [/\\(?:[\\'"]|\$(?='))/, ''],
+        [/\$\(#.*/, 'variable', '@parameterBodyParen'],
         ...root
       ],
       arithmetic: [
@@ -62,11 +63,13 @@ function withShellHeredocs(language: MonarchLanguage): MonarchLanguage {
         [/'/, 'variable', '@parenQuote'],
         [/"/, 'variable', '@parenDoubleQuote'],
         [/`/, 'variable', '@parenBacktick'],
-        [/\$\{(?:[^'"`\\{}]|\\.)*\}/, 'variable'],
-        [/\(/, 'variable', '@parameterBodyParen'],
+        [/\$\{/, 'variable', '@parenCurlyBrace'],
+        [/\$\((?:#.*)?/, 'variable', '@parameterBodyParen'],
+        // In zsh, `(#i)` is a glob flag, not a comment.
+        [/\((?:#\s.*)?/, 'variable', '@parameterBodyParen'],
         [uncertainOpener, { token: '', switchTo: '@parenHeredoc.$1' }],
-        [/(?:[^#:%*@\-!_()<'"`\\\s$]|[^\S\n]+(?![\s#]))+|\$\$?|<+/, 'variable'],
-        [/\s+(?:#.*)?/, 'variable'],
+        [/(?:[^#:%*@\-!_()<'"`\\\s$;&|]|[^\S\n]+(?![\s#]))+|\$\$?|<+/, 'variable'],
+        [/[\s;&|]+(?:#.*)?/, 'variable'],
         ...parameterBodyParen
       ],
       parenQuote: [
@@ -76,6 +79,17 @@ function withShellHeredocs(language: MonarchLanguage): MonarchLanguage {
       parenDoubleQuote: [
         [/[^"\\]+|\\.?/, 'variable'],
         [/"/, 'variable', '@pop']
+      ],
+      parenCurlyBrace: [
+        [/\}/, 'variable', '@pop'],
+        [/\\./, 'variable'],
+        [/\$'/, 'variable', '@parameterBodyQuote'],
+        [/'/, 'variable', '@parenQuote'],
+        [/"/, 'variable', '@parenDoubleQuote'],
+        [/`/, 'variable', '@parenBacktick'],
+        [/\$\{/, 'variable', '@parenCurlyBrace'],
+        [/\$\(/, 'variable', '@parameterBodyParen'],
+        [/[^'"`\\$}]+|\$\$?|\\/, 'variable']
       ],
       parenBacktick: [
         [/[^`\\]+|\\.?/, 'variable'],

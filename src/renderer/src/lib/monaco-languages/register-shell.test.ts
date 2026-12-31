@@ -31,9 +31,18 @@ it('returns to code after quotes and parentheses in a command', async () => {
     String.raw`x=$(printf a$'b\'c')`,
     String.raw`x=$(printf 'a\')`,
     `x=$(echo $$'a')`,
-    'x=$(echo ${y%%(*})'
-  ].filter((line) => {
-    const { endState } = tokenizer.tokenize(line, true, tokenizer.getInitialState())
+    'x=$(echo ${y%%(*})',
+    'x=$(echo ${v%%[({]*})',
+    'x=$(echo ${v:-"default" #})',
+    "x=$(# don't\n)",
+    'x=$(ls (#i)*.txt)'
+  ].filter((code) => {
+    const endState = code
+      .split('\n')
+      .reduce(
+        (state, line) => tokenizer.tokenize(line, true, state).endState,
+        tokenizer.getInitialState()
+      )
     return tokenizer.tokenize('# comment', true, endState).tokens[0].type !== 'comment.shell'
   })
   expect(stuck).toEqual([])
