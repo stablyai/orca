@@ -8,11 +8,9 @@ import { useMobileNativeChatItemNavigation } from './transcript/viewport/use-mob
 import { MobileStateView } from '../../components/feedback/MobileStateView'
 import { useCallback, useContext, useMemo } from 'react'
 import { MobileNativeChatBotIdentityContext } from './mobile-native-chat-bot-identity'
+import { MobileBotPausedContext } from './use-mobile-paused-bot'
 import { nativeChatTaskListPredecessors } from '#shared/native-chat/input/task-lists/native-chat-task-list-history'
-import {
-  MobileNativeChatDisclosureContext,
-  useMobileNativeChatDisclosures
-} from './transcript/viewport/mobile-native-chat-disclosure-store'
+import * as disclosure from './transcript/viewport/mobile-native-chat-disclosure-store'
 import { View, type NativeScrollEvent, type NativeSyntheticEvent } from 'react-native'
 import { MobileNativeChatReadMark } from './status/MobileNativeChatReadMark'
 import { MobileNativeChatSendErrorBanner } from './status/MobileNativeChatSendErrorBanner'
@@ -280,6 +278,7 @@ export function MobileNativeChatView({
   )
 
   const turnBot = useContext(MobileNativeChatBotIdentityContext)
+  const botPaused = useContext(MobileBotPausedContext)
   const drawsChangedFilesCard = showsTurnDiffs && turnBot === null
   const firstScreen = useMobileBotFirstScreen(
     messages,
@@ -308,7 +307,7 @@ export function MobileNativeChatView({
   const { presentation } = turns
   const echoes = keepPlaceOnSend ? landedEchoes : undefined
   const rowKeys = useMobileNativeChatRowKeys(folded, messages, sendSurfaceId, presentation, echoes)
-  const disclosures = useMobileNativeChatDisclosures(sendSurfaceId)
+  const disclosures = disclosure.useMobileNativeChatDisclosures(sendSurfaceId)
   const taskListPredecessors = useMemo(() => nativeChatTaskListPredecessors(data), [data])
   const renderItem = useMobileNativeChatRowRenderer({
     scope: sendSurfaceId,
@@ -425,7 +424,7 @@ export function MobileNativeChatView({
           {...{ isAttaching, onMicPress, micActive, micStarting, micProcessing }}
           {...{ dictationMode, onMicPressIn, onMicPressOut }}
           {...offlineQueue.composerLock}
-          sendDisabled={!structuredActivityUi && hasPrompt}
+          sendDisabled={botPaused || (!structuredActivityUi && hasPrompt)}
           placeholder={questionAnswer.placeholder ?? composerPlaceholder}
           promptSuggestion={hasPrompt || offlineQueue.sends.length ? null : promptSuggestion}
           {...{ filePaths, onNeedFiles, fileReference, skillDiscovery, onNeedSkills }}
@@ -446,7 +445,7 @@ export function MobileNativeChatView({
     ) : (
       <View ref={underlay.wrapRef} style={styles.listWrap}>
         <LoadedContent fill>
-          <MobileNativeChatDisclosureContext.Provider value={disclosures}>
+          <disclosure.MobileNativeChatDisclosureContext.Provider value={disclosures}>
             <MobileBotCardContexts
               typed={handleSend}
               {...{ sessionId, fontScale }}
@@ -473,7 +472,7 @@ export function MobileNativeChatView({
                 </MobileWorkerApprovalReceiptsContext>
               </MobileNativeChatScrollRootsBoundary>
             </MobileBotCardContexts>
-          </MobileNativeChatDisclosureContext.Provider>
+          </disclosure.MobileNativeChatDisclosureContext.Provider>
           <MobileNativeChatFloatingControls
             canvasFades
             {...{ showJumpToTail: tail.showJumpToTail, onJumpToTail: jumpToTail }}
