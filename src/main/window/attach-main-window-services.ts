@@ -149,16 +149,20 @@ export async function attachMainWindowServices(
   })
   if (!openCodeConfigDirGcScheduled) {
     openCodeConfigDirGcScheduled = true
-    // Defer loading opencode hook service until the 3-minute overlay GC delay actually elapses.
-    const openCodeGcTimer = setTimeout(() => {
-      void import('../opencode/status-hooks/hook-service').then(
-        ({ openCodeHookService, openCode2HookService }) => {
+    void import('../opencode/status-hooks/hook-service').then(
+      ({ openCodeHookService, openCode2HookService }) => {
+        const openCodeCompactionEnabled = () =>
+          store.getSettings().nativeChatOpenCodeCompaction !== false
+        openCodeHookService.setOpenCodeCompactionEnabled(openCodeCompactionEnabled)
+        openCode2HookService.setOpenCodeCompactionEnabled(openCodeCompactionEnabled)
+        // Defer loading opencode hook service until the 3-minute overlay GC delay actually elapses.
+        const openCodeGcTimer = setTimeout(() => {
           openCodeHookService.configDirGc.schedule(listLiveDaemonPtyIds, 0)
           openCode2HookService.configDirGc.schedule(listLiveDaemonPtyIds, 0)
-        }
-      )
-    }, OPENCODE_CONFIG_DIR_GC_DELAY_MS)
-    openCodeGcTimer.unref()
+        }, OPENCODE_CONFIG_DIR_GC_DELAY_MS)
+        openCodeGcTimer.unref()
+      }
+    )
   }
   const localPtyProviderStartupReady = options?.awaitLocalPtyProviderStartup?.()
   const hydrateLocalPty = (): Promise<void> =>

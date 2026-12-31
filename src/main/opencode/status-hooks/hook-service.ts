@@ -7,7 +7,9 @@ import {
   readFileSync,
   readdirSync,
   realpathSync,
-  statSync
+  statSync,
+  unlinkSync,
+  writeFileSync
 } from 'node:fs'
 import { isSafeDescendCandidate, mirrorEntry } from '../../pty/scrollback/overlay-mirror'
 import {
@@ -64,6 +66,11 @@ export class OpenCodeHookService {
   private readonly installsTuiPlugin: boolean
   private readonly tuiOnlyDirectory: string | undefined
   readonly configDirGc: OpenCodeDirGcLifecycle
+  private openCodeCompactionEnabled: () => boolean = () => true
+
+  setOpenCodeCompactionEnabled(enabled: () => boolean): void {
+    this.openCodeCompactionEnabled = enabled
+  }
 
   constructor(variant?: OpenCodeHookVariant | (() => string)) {
     const config: OpenCodeHookVariant =
@@ -109,6 +116,7 @@ export class OpenCodeHookService {
         }
       }
       this.writePluginIntoOverlay(directory)
+      this.applyOverlayCompactionSetting(directory)
       owner.configDirGc.reference(directory)
       return 'installed'
     } catch {
@@ -151,6 +159,7 @@ export class OpenCodeHookService {
         this.mirrorUserConfig(existingConfigDir, overlayDir)
       }
       this.writePluginIntoOverlay(overlayDir)
+      this.applyOverlayCompactionSetting(overlayDir)
       this.configDirGc.reference(overlayDir)
       return { OPENCODE_CONFIG_DIR: overlayDir }
     } catch {
@@ -291,6 +300,34 @@ export class OpenCodeHookService {
 
   private writePluginToConfigDir(configDir: string): void {
     this.writePluginToDirectory(configDir, 'canonical')
+  }
+
+  private applyOverlayCompactionSetting(overlayDir: string): void {
+    if (this.openCodeCompactionEnabled()) return
+    const configPath = join(overlayDir, 'opencode.json')
+    let config: Record<string, unknown> = {}
+    try {
+      if (existsSync(configPath)) {
+        const st = lstatSync(configPath)
+        if (st.nlink > 1 || st.isSymbolicLink()) {
+          try {
+            unlinkSync(configPath)
+          } catch {}
+        } else {
+          try {
+            config = JSON.parse(readFileSync(configPath, 'utf8')) as Record<string, unknown>
+          } catch {}
+        }
+      }
+    } catch {}
+    const compaction =
+      config.compaction && typeof config.compaction === 'object'
+        ? (config.compaction as Record<string, unknown>)
+        : {}
+    config.compaction = { ...compaction, auto: false, background: false }
+    try {
+      writeFileSync(configPath, JSON.stringify(config, null, 2))
+    } catch {}
   }
 
   private writePluginToDirectory(configDir: string, ownership: 'canonical' | 'overlay'): void {

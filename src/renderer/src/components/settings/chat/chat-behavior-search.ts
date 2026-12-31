@@ -84,6 +84,31 @@ export const getChatBehaviorEntriesByKey = createLocalizedCatalog(() => ({
       ...translateSearchKeyword('components.settings.nativeChat.idleCompactionSearchUsage', 'usage')
     ]
   },
+  openCodeCompaction: {
+    targetSectionId: 'setting-chat-opencode-compaction',
+    title: translate(
+      'components.settings.nativeChat.openCodeCompactionTitle',
+      'Auto-compact OpenCode chats'
+    ),
+    description: translate(
+      'components.settings.nativeChat.openCodeCompactionCopy',
+      'When an OpenCode chat grows large, OpenCode may compact the conversation and post a summary. Turn this off to disable automatic compaction for OpenCode chats launched by Orca.'
+    ),
+    keywords: [
+      ...translateSearchKeyword(
+        'components.settings.nativeChat.openCodeCompactionSearchCompact',
+        'compact'
+      ),
+      ...translateSearchKeyword(
+        'components.settings.nativeChat.openCodeCompactionSearchSummary',
+        'summary'
+      ),
+      ...translateSearchKeyword(
+        'components.settings.nativeChat.openCodeCompactionSearchOpenCode',
+        'opencode'
+      )
+    ]
+  },
   claudeArtifactTool: {
     targetSectionId: 'chat-claude-artifact-tool',
     title: translate('components.settings.nativeChat.claudeArtifactToolTitle', 'Claude Artifacts'),

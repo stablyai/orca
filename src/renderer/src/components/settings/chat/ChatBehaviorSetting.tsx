@@ -65,6 +65,7 @@ export function ChatBehaviorSetting({
     entries.idleStop,
     ...(hostContinuesUsageLimits ? [entries.autoContinueAfterUsageLimit] : []),
     entries.idleCompaction,
+    entries.openCodeCompaction,
     entries.claudeArtifactTool,
     ...(hostQueuesMessages ? [entries.queueFollowUps] : []),
     entries.scrollToLatestOnSend,
@@ -179,6 +180,25 @@ export function ChatBehaviorSetting({
           ariaLabel={t(
             'components.settings.nativeChat.idleCompactionToggleLabel',
             'Toggle compacting idle Claude chats'
+          )}
+        />
+      </SearchableSetting>
+
+      <SearchableSetting
+        {...entries.openCodeCompaction}
+        id={entries.openCodeCompaction.targetSectionId}
+        forceVisible={forceVisible}
+        className="max-w-none"
+      >
+        <NativeChatHostSwitchSetting
+          settings={settings}
+          hostScope={hostScope}
+          settingKey="nativeChatOpenCodeCompaction"
+          label={entries.openCodeCompaction.title}
+          description={entries.openCodeCompaction.description}
+          ariaLabel={t(
+            'components.settings.nativeChat.openCodeCompactionToggleLabel',
+            'Toggle auto-compacting OpenCode chats'
           )}
         />
       </SearchableSetting>
