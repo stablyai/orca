@@ -214,6 +214,8 @@ function refresh(entry: Resource, reason: 'observe' | 'change' | 'launch'): void
     (error: unknown) => {
       if (live()) {
         entry.controller = null
+        entry.surface =
+          entry.trustedSurface === undefined ? { state: 'unavailable' } : trustedSurface(entry)
         // Why: an unheld failure must not cache 'inherited', or later launches stop asking the host.
         if (entry.holders.size) {
           // A launch that joined a passive read can retry a sleeping host while the gesture is live.
@@ -227,8 +229,6 @@ function refresh(entry: Resource, reason: 'observe' | 'change' | 'launch'): void
           if (reason === 'change' || (!admitted && admittedRelays.has(id))) {
             entry.retry = setTimeout(() => retryRefresh(entry), 1000)
           }
-          entry.surface =
-            entry.trustedSurface === undefined ? { state: 'unavailable' } : trustedSurface(entry)
           settleRead(entry, false)
         }
       }

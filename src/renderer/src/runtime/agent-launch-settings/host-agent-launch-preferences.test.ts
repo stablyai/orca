@@ -71,6 +71,84 @@ afterEach(() => {
 })
 
 describe('host agent launch defaults', () => {
+  it('settles a compatibility failure after every launch holder releases', async () => {
+    vi.useFakeTimers()
+    try {
+      let rejectCompatibility!: (error: Error) => void
+      vi.mocked(callRuntimeRpc).mockImplementation(async (_route, method) => {
+        if (method === 'settings.getAgentLaunch') {
+          return { settings: launch }
+        }
+        return new Promise((_resolve, reject) => {
+          rejectCompatibility = reject
+        })
+      })
+      const key = snapshotKey(owner.environmentId, owner.pairingRevision, owner.runtimeId)
+      const entry = resource(owner)
+      const release = acquire(entry, () => {}, false)
+      await vi.advanceTimersByTimeAsync(0)
+      expect(entry.answer).toMatchObject({ disabledTuiAgents: ['codex'] })
+      expect(cachedHostSurfacePreference(owner.environmentId, key)).toEqual({ state: 'pending' })
+
+      release()
+      await vi.advanceTimersByTimeAsync(0)
+      rejectCompatibility(new Error('offline'))
+      await vi.advanceTimersByTimeAsync(0)
+      expect(cachedHostSurfacePreference(owner.environmentId, key)).toEqual({ state: 'unavailable' })
+
+      const releaseNext = acquire(entry, () => {}, false)
+      expect(entry.snapshot).toMatchObject({ disabledTuiAgents: ['codex'] })
+      expect(cachedHostSurfacePreference(owner.environmentId, key)).toEqual({ state: 'unavailable' })
+      releaseNext()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('keeps the surface pending when an observer deadline precedes the main answer', async () => {
+    vi.useFakeTimers()
+    try {
+      let answerMain!: (value: unknown) => void
+      let answerCompatibility!: (value: unknown) => void
+      vi.mocked(callRuntimeRpc).mockImplementation(async (_route, method) => {
+        return new Promise((resolve) => {
+          if (method === 'settings.getAgentLaunch') {
+            answerMain = resolve
+          } else {
+            answerCompatibility = resolve
+          }
+        })
+      })
+      const key = snapshotKey(owner.environmentId, owner.pairingRevision, owner.runtimeId)
+      const entry = resource(owner)
+      const release = acquire(entry, () => {}, true)
+      await vi.advanceTimersByTimeAsync(0)
+      expect(entry.snapshot).toBeNull()
+
+      await vi.advanceTimersByTimeAsync(3_000)
+      expect(entry.snapshot).toBe('inherited')
+      expect(cachedHostSurfacePreference(owner.environmentId, key)).toEqual({ state: 'pending' })
+
+      answerMain({ settings: launch })
+      await vi.advanceTimersByTimeAsync(0)
+      expect(entry.snapshot).toMatchObject({ disabledTuiAgents: ['codex'] })
+      expect(cachedHostSurfacePreference(owner.environmentId, key)).toEqual({ state: 'pending' })
+      answerCompatibility({
+        settings: {
+          nativeChatDefaults: { agentDefaultSurface: 'terminal', nativeChatProviders: {} }
+        }
+      })
+      await vi.advanceTimersByTimeAsync(0)
+      expect(cachedHostSurfacePreference(owner.environmentId, key)).toEqual({
+        state: 'value',
+        value: { agentDefaultSurface: 'terminal', nativeChatProviders: {} }
+      })
+      release()
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
   it('keeps main settings at the deadline and accepts the late surface', async () => {
     vi.useFakeTimers()
     try {
