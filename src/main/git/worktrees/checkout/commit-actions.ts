@@ -213,8 +213,7 @@ async function mayOverwriteIgnoredFile(
   for (let i = 0; i + 1 < fields.length; i += 2) {
     const [, mode, oid] = /^:[0-7]{6} ([0-7]{6}) [0-9a-f]+ ([0-9a-f]+) [AMT]$/.exec(fields[i]) ?? []
     const path = fields[i + 1]
-    // A name that is not valid UTF-8 cannot be checked on disk.
-    if (!mode || !oid || !path || path.includes('\uFFFD')) {
+    if (!mode || !oid || !path) {
       return true
     }
     if (mode === '160000') {
