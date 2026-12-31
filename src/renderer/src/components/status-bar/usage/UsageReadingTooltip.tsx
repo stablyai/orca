@@ -4,14 +4,39 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/comp
 import { FullSpentBarContext } from './usage-meter'
 
 type TriggerProps = React.HTMLAttributes<HTMLElement> & { ref?: React.RefCallback<HTMLElement> }
-type SharedTooltip = {
-  /** What the tooltip gives its trigger; bars pass their events on to it. */
-  trigger: React.RefObject<TriggerProps>
-  /** The bar the tooltip is for. */
-  current: React.RefObject<object | null>
-  setRead: React.Dispatch<React.SetStateAction<() => string>>
-  release: () => void
+type Read = () => string
+
+/** `trigger` is what the tooltip gives its trigger; the bar in use passes its events on to it. */
+function createSharedTooltip(setRead: (update: () => Read) => void, onRelease: () => void) {
+  let trigger: TriggerProps = {}
+  let current: object | null = null
+  const refresh = (bar: object, read: Read): void => {
+    if (current === bar) {
+      setRead(() => read)
+    }
+  }
+  return {
+    attach: (props: TriggerProps): void => {
+      trigger = props
+    },
+    trigger: (): TriggerProps => trigger,
+    show: (bar: object, element: HTMLElement, read: Read): void => {
+      if (current !== bar) {
+        current = bar
+        trigger.ref?.(element)
+        refresh(bar, read)
+      }
+    },
+    refresh,
+    release: (bar: object): void => {
+      if (current === bar) {
+        current = null
+        onRelease()
+      }
+    }
+  }
 }
+type SharedTooltip = ReturnType<typeof createSharedTooltip>
 
 const UsageReadingSurfaceContext = createContext<SharedTooltip | null>(null)
 const TIMING = { delayDuration: 100, skipDelayDuration: 300 }
@@ -27,11 +52,9 @@ export function UsageReadingSurface({
 }: {
   children: React.ReactNode
 }): React.JSX.Element {
-  const trigger = useRef<TriggerProps>({})
-  const current = useRef<object | null>(null)
-  const [read, setRead] = useState<() => string>(() => String)
+  const [read, setRead] = useState<Read>(() => String)
   const [releases, release] = React.useReducer((count: number) => count + 1, 0)
-  const shared = React.useMemo(() => ({ trigger, current, setRead, release }), [])
+  const [shared] = useState(() => createSharedTooltip(setRead, release))
   return (
     <UsageReadingSurfaceContext value={shared}>
       <FullSpentBarContext value>
@@ -41,7 +64,7 @@ export function UsageReadingSurface({
       <TooltipProvider key={releases} {...TIMING}>
         <Tooltip>
           <TooltipTrigger asChild>
-            <SharedTrigger trigger={trigger} />
+            <SharedTrigger shared={shared} />
           </TooltipTrigger>
           <TooltipContent side="top" sideOffset={6} className="whitespace-pre-line">
             {/* Why a component: it mounts, and so formats, only while the tooltip is open. */}
@@ -53,19 +76,17 @@ export function UsageReadingSurface({
   )
 }
 
-function SharedTrigger({ trigger, ...props }: TriggerProps & Pick<SharedTooltip, 'trigger'>): null {
-  useLayoutEffect(() => {
-    trigger.current = props
-  })
+function SharedTrigger({ shared, ...props }: TriggerProps & { shared: SharedTooltip }): null {
+  useLayoutEffect(() => shared.attach(props))
   return null
 }
 
-function ReadingText({ read }: { read: () => string }): string {
+function ReadingText({ read }: { read: Read }): string {
   return read()
 }
 
 type ReadingProps = {
-  read: () => string
+  read: Read
   title?: string | null
   children: React.ReactElement
 }
@@ -80,48 +101,29 @@ export function UsageReadingTooltip({ title, ...props }: ReadingProps): React.JS
 
 /** One tooltip serves every bar: long account lists would otherwise mount hundreds. */
 function SharedReading({
-  shared: { trigger, current, setRead, release },
+  shared,
   read,
   children
 }: ReadingProps & { shared: SharedTooltip }): React.JSX.Element {
   const bar = useRef(null)
-  const show = (element: HTMLElement): void => {
-    if (current.current !== bar) {
-      current.current = bar
-      trigger.current.ref?.(element)
-      setRead(() => read)
-    }
-  }
-  useLayoutEffect(() => {
-    if (current.current === bar) {
-      setRead(() => read)
-    }
-  }, [current, setRead, read])
-  useLayoutEffect(
-    () => () => {
-      if (current.current === bar) {
-        current.current = null
-        release()
-      }
-    },
-    [current, release]
-  )
+  useLayoutEffect(() => shared.refresh(bar, read), [shared, read])
+  useLayoutEffect(() => () => shared.release(bar), [shared])
   return (
     <Slot.Root
       onPointerMove={(event) => {
-        show(event.currentTarget)
-        trigger.current.onPointerMove?.(event)
+        shared.show(bar, event.currentTarget, read)
+        shared.trigger().onPointerMove?.(event)
       }}
-      onPointerLeave={(event) => trigger.current.onPointerLeave?.(event)}
-      onPointerDown={(event) => trigger.current.onPointerDown?.(event)}
-      onClick={(event) => trigger.current.onClick?.(event)}
+      onPointerLeave={(event) => shared.trigger().onPointerLeave?.(event)}
+      onPointerDown={(event) => shared.trigger().onPointerDown?.(event)}
+      onClick={(event) => shared.trigger().onClick?.(event)}
       onFocus={(event) => {
-        trigger.current.onFocus?.(event)
+        shared.trigger().onFocus?.(event)
         if (!event.defaultPrevented) {
-          show(event.currentTarget)
+          shared.show(bar, event.currentTarget, read)
         }
       }}
-      onBlur={(event) => trigger.current.onBlur?.(event)}
+      onBlur={(event) => shared.trigger().onBlur?.(event)}
     >
       {children}
     </Slot.Root>
