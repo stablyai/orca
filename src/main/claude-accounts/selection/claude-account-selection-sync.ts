@@ -68,13 +68,25 @@ export function claudeSelectionApplier(
 }
 
 /** The read usage already makes for this account; an unreadable store is no answer. */
-export async function accountHoldsNoLogin(home: string): Promise<boolean> {
+export async function managedClaudeLoginIssue(
+  home: string
+): Promise<'missing' | 'expired' | undefined> {
   if ((await resolveLoginShellEnvironment()).CLAUDE_SECURESTORAGE_CONFIG_DIR !== undefined) {
-    return false
+    return undefined
   }
   const login = await readClaudeOAuthCredentials({
     credentialsFileConfigDir: home,
     keychainConfigDir: home
   })
-  return !login.token && !login.hasRefreshableCredentials && !login.unavailable
+  if (login.unavailable) {
+    return undefined
+  }
+  const now = Date.now()
+  if (
+    (login.accessTokenExpiresAt ?? Infinity) <= now &&
+    (login.refreshTokenExpiresAt ?? Infinity) <= now
+  ) {
+    return 'expired'
+  }
+  return !login.token && !login.hasRefreshableCredentials ? 'missing' : undefined
 }

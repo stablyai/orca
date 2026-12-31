@@ -26,7 +26,10 @@ import {
 } from '../providers/accounts/host-account-mutation-queue'
 import type { NetworkProxySettings } from '../../shared/network/network-proxy'
 import type { GlobalSettings } from '#shared/settings/global-settings-types'
-import type { ClaudeSelectionOutcome } from './selection/claude-account-selection-sync'
+import {
+  managedClaudeLoginIssue,
+  type ClaudeSelectionOutcome
+} from './selection/claude-account-selection-sync'
 import { createSignInTracker } from '../telemetry/account-sign-in-telemetry'
 
 type ClaudeAccountServiceStore = Omit<ClaudeAccountStore, 'getSettings'> & {
@@ -126,10 +129,28 @@ export class ClaudeAccountService {
     return this.withSystemDefaultSignInStatus(this.selection.list())
   }
 
-  readonly withSystemDefaultSignInStatus = (
+  readonly withSystemDefaultSignInStatus = async (
     state: ClaudeRateLimitAccountsState
-  ): Promise<ClaudeRateLimitAccountsState> =>
-    withClaudeSystemDefaultSignInStatus(state, () => this.runtimeAuth.router.systemDefaultHome())
+  ): Promise<ClaudeRateLimitAccountsState> => {
+    const accounts = await Promise.all(
+      state.accounts.map(async (account) => {
+        if (!account.home || account.runsOnSystemDefault || account.needsSignIn) {
+          return account
+        }
+        try {
+          return (await managedClaudeLoginIssue(account.home)) === 'expired'
+            ? { ...account, needsSignIn: true as const }
+            : account
+        } catch {
+          // An unavailable credential store cannot establish expiry.
+          return account
+        }
+      })
+    )
+    return withClaudeSystemDefaultSignInStatus({ ...state, accounts }, () =>
+      this.runtimeAuth.router.systemDefaultHome()
+    )
+  }
 
   addAccount(
     target: ClaudeAccountSelectionTarget = {},

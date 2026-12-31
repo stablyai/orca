@@ -31,7 +31,7 @@ import type { Store } from '../../persistence/loading-store/store'
 import { hostSystemDefaultUsageId } from '../../../shared/agent-accounts/host-system-default-usage'
 import { CLAUDE_ACCOUNT_NEEDS_SIGN_IN_MESSAGE } from '../../../shared/agent-accounts/claude/claude-sign-in-link'
 import {
-  accountHoldsNoLogin,
+  managedClaudeLoginIssue,
   claudeSelectionApplier,
   type ClaudeSelectionOutcome
 } from './claude-account-selection-sync'
@@ -271,7 +271,7 @@ export class ClaudeAccountSelection {
         throw new Error('That Claude account belongs to a different runtime.')
       }
       const { needsSignIn, home, runsOnSystemDefault } = this.summarize(account)
-      if (needsSignIn || (home && !runsOnSystemDefault && (await accountHoldsNoLogin(home)))) {
+      if (needsSignIn || (home && !runsOnSystemDefault && (await managedClaudeLoginIssue(home)))) {
         throw new Error(CLAUDE_ACCOUNT_NEEDS_SIGN_IN_MESSAGE)
       }
       effectiveTarget = accountTarget
