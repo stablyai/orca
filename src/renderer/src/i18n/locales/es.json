@@ -9353,7 +9353,7 @@
           "workspacesFailed": "No se pudieron eliminar {{count}} espacios de trabajo de este anfitrión. El anfitrión se conservó para que puedas reintentar.",
           "advanced": "Avanzado",
           "alsoForgetLocalHint": "Solo limpia de Orca. Los archivos, espacios de trabajo y ramas remotas permanecen intactos.",
-          "wslHostEndsRunningChats": "Los chats en ejecución finalizan junto con el servidor. Si antes hay que cerrar un chat, Orca no finaliza nada y te avisa. El historial de chats permanece en la distribución; vuelve a añadirla para ver sus chats.",
+          "wslHostEndsRunningChats": "Los chats en ejecución finalizan junto con el servidor. Si antes hay que cerrar un chat, Orca no finaliza nada y te avisa. El historial de chats permanece en la distro; vuelve a añadirla para ver sus chats.",
           "wslHostEndsTerminalsUnlessShared": "Quita {{value0}} de Orca. Salvo que otro Orca abierto en este equipo lo esté usando, también cierra sus terminales abiertas y detiene el servidor de Orca en esa distro. Los archivos de la distro no se tocan.",
           "hostKeepsWorkspaces_one": "Quita {{host}} y sus credenciales de este equipo. Su {{count}} espacio de trabajo permanece en Orca — los archivos remotos no se modifican.",
           "hostKeepsWorkspaces_other": "Quita {{host}} y sus credenciales de este equipo. Sus {{count}} espacios de trabajo permanecen en Orca — los archivos remotos no se modifican.",
