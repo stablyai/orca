@@ -31,7 +31,7 @@ import type {
   TerminalWebViewHandle
 } from '../../webview/terminal-webview-contract'
 import type { RuntimeMobileTerminalTheme } from '#shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
-import { DEFAULT_TERMINAL_THEME } from '../../terminal-webview-html/theme'
+import { terminalFrameStyle } from '../../webview/terminal-webview-frame-styles'
 import { MobileSplitPaneHeadingContent } from '../../../session/tabs/MobileSplitPaneHeadingContent'
 import type { TerminalResumeState } from '../streaming/terminal-stream-resume'
 import { TerminalFirstOutput } from './TerminalFirstOutput'
@@ -220,11 +220,9 @@ export function TerminalPaneView({
       )}
       <View
         style={[
-          styles.paneViewport,
           // The gutter is the terminal's own ground, so the text keeps off the screen edges.
-          {
-            backgroundColor: terminalTheme?.theme.background || DEFAULT_TERMINAL_THEME.background
-          }
+          terminalFrameStyle(terminalTheme),
+          styles.paneViewport
         ]}
       >
         <View
@@ -298,7 +296,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
   terminalPane: {
     ...StyleSheet.absoluteFill
   },
-  paneViewport: { flex: 1, overflow: 'hidden' },
+  paneViewport: { overflow: 'hidden' },
   // A full touch target: tapping a heading is how the other pane takes the keys.
   paneHeading: {
     minHeight: PANE_HEADING_HEIGHT,
