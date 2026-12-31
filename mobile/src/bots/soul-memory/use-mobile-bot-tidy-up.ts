@@ -17,11 +17,7 @@ export function useMobileBotTidyUp(
   showToast: (message: string, durationMs?: number) => void
 ) {
   const t = useMobileTranslation()
-  const [loaded, setLoaded] = useState<{
-    client: RpcClient
-    botId: string
-    view: BotTidyUpView
-  } | null>(null)
+  const [loaded, setLoaded] = useState<{ botId: string; view: BotTidyUpView } | null>(null)
   const [reload, setReload] = useState(0)
   const [busy, setBusy] = useState(false)
   useEffect(() => {
@@ -36,7 +32,7 @@ export function useMobileBotTidyUp(
           return
         }
         try {
-          setLoaded({ client, botId, view: tidyUpGet.interpret(reply).tidyUp })
+          setLoaded({ botId, view: tidyUpGet.interpret(reply).tidyUp })
         } catch {
           // A host that predates Tidy-up has none to show.
           setLoaded(null)
@@ -104,6 +100,7 @@ export function useMobileBotTidyUp(
           1800
         )
     )
-  const view = loaded && loaded.client === client && loaded.botId === botId ? loaded.view : null
+  // Not keyed by client: Reconnect replaces it, and bot ids are unique across hosts.
+  const view = loaded?.botId === botId ? loaded.view : null
   return { view, busy, tidyNow, undo }
 }
