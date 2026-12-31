@@ -15,8 +15,6 @@ import { useMobileTasksListLoadEffects } from './task-list/use-mobile-tasks-list
 import { useMobileTasksListAndDetailEffects } from './task-list/use-mobile-tasks-list-and-detail-effects'
 import { useOpenTaskItem } from './item-detail/use-open-task-item'
 import { useMobileTasksItemDetailLoading } from './item-detail/use-mobile-tasks-item-detail-loading'
-import { useProjectRowEditorState } from './project-board/use-project-row-editor-state'
-import { useProjectRowEditors } from './project-board/use-project-row-editors'
 import { useCreateWorkspaceFromProjectRow } from './project-board/use-create-workspace-from-project-row'
 import { useWorkspaceCreation } from './workspace-creation/use-workspace-creation'
 import { useWorkspaceCreationState } from './workspace-creation/use-workspace-creation-state'
@@ -41,8 +39,7 @@ export function MobileTasksScreen() {
     projectBoardState.setProjectItemState
   )
   const stage2 = useMobileTasksWorkspaceAndProjectState(stage1)
-  const openProjectRow = useOpenProjectRow(stage1.setError)
-  const projectRowEditorState = useProjectRowEditorState()
+  const openProjectRow = useOpenProjectRow()
   const workspaceCreationState = useWorkspaceCreationState()
   const stage3 = useMobileTasksProjectProjection(stage2)
   const projectBoardRepositories = useProjectBoardRepositories(stage3, projectBoardState)
@@ -62,10 +59,6 @@ export function MobileTasksScreen() {
   const projectBoard = useProjectBoard(stage9, projectBoardState, projectBoardRepositories)
   const stage11 = useMobileTasksListAndDetailEffects(stage9, openItem)
   const stage13 = useMobileTasksItemDetailLoading(stage11)
-  const projectRowEditors = useProjectRowEditors(
-    { ...stage13, ...projectBoard, ...openProjectRow },
-    projectRowEditorState
-  )
   const workspaceCreation = useWorkspaceCreation(stage13, workspaceCreationState)
   const createWorkspaceFromProjectRow = useCreateWorkspaceFromProjectRow(
     { ...stage13, ...projectBoard, ...openProjectRow },
@@ -85,7 +78,7 @@ export function MobileTasksScreen() {
     <MobileTasksLegacySurface
       screen={stage31}
       projectBoard={projectBoard}
-      projectRow={{ ...openProjectRow, ...projectRowEditors, createWorkspaceFromProjectRow }}
+      projectRow={{ ...openProjectRow, createWorkspaceFromProjectRow }}
       workspaceCreation={workspaceCreation}
     />
   )

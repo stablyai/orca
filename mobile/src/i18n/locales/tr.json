@@ -6610,13 +6610,9 @@
       "addProjectFailed": "Proje eklenemedi.",
       "addRepoBeforeCreateWorkspace": "Çalışma alanı oluşturmadan önce proje öğesinin deposunu Orca’ya ekleyin.",
       "expectedProjectUrlOrOwnerNumber": "Bir proje URL’si veya sahip/numara bekleniyordu.",
-      "itemNotEditableOnMobile": "Bu proje öğesi mobilden düzenlenemez.",
       "loadProjectViewFailed": "Proje görünümü yüklenemedi",
-      "mergePullRequestFailed": "Pull request birleştirilemedi",
       "noSupportedViews": "Bu projenin desteklenen görünümü yok.",
       "selectProjectFailed": "Proje seçilemedi",
-      "updateGitHubItemFailed": "GitHub öğesi güncellenemedi",
-      "updateItemFailed": "Öğe güncellenemedi",
       "updateStatusFailed": "Durum güncellenemedi"
     },
     "workspaceCreationErrors": {

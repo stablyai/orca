@@ -6740,13 +6740,9 @@
       "addProjectFailed": "Failed to add project.",
       "addRepoBeforeCreateWorkspace": "Add the project item repository to Orca before creating a workspace.",
       "expectedProjectUrlOrOwnerNumber": "Expected a project URL or owner/number.",
-      "itemNotEditableOnMobile": "This project item cannot be edited from mobile.",
       "loadProjectViewFailed": "Failed to load project view",
-      "mergePullRequestFailed": "Failed to merge pull request",
       "noSupportedViews": "This project has no supported views.",
       "selectProjectFailed": "Failed to select project",
-      "updateGitHubItemFailed": "Failed to update GitHub item",
-      "updateItemFailed": "Failed to update item",
       "updateStatusFailed": "Failed to update status"
     },
     "workspaceCreationErrors": {
