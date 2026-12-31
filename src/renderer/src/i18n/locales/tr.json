@@ -26845,7 +26845,8 @@
       },
       "repositoryHooks": {
         "availableEnvVars": "Kullanılabilir ortam değişkenleri",
-        "saveFailed": "{{name}} için hook ayarları kaydedilmemiş olabilir. Kontrol edip yeniden deneyin."
+        "saveFailed": "{{name}} için hook ayarları kaydedilmemiş olabilir. Kontrol edip yeniden deneyin.",
+        "savedLater": "{{name}} içindeki daha sonraki bir kaydetme başarılı oldu. Daha önce kaydedilemeyen metin hâlâ kopyalanabilir."
       },
       "bitbucket": {
         "credentials": {
