@@ -372,4 +372,22 @@ exit 255
     expect(await runCommand(connection)).toBe(0)
     expect(dialogs).toBe(1)
   })
+
+  it('is not assumed for a two-stage sign-in when the probe asked nothing', async () => {
+    const sshPath = join(dir, 'ssh')
+    const script = readFileSync(sshPath, 'utf8')
+    writeFileSync(sshPath, script.replace('for try', 'echo ORCA-SYSTEM-SSH-OK; exit 0\nfor try'))
+    const connection = await manager.connect(target)
+    expect(prompts()).toBe('')
+
+    acceptPassword('stored')
+    answerDialog(null)
+    writeFileSync(
+      sshPath,
+      script.replace('for try', '"$SSH_ASKPASS" "password:" >/dev/null\nfor try')
+    )
+    expect(await runCommand(connection)).toBe(0)
+    expect(prompts()).toBe('password:\npassword:\n')
+    expect(dialogs).toBe(0)
+  })
 })
