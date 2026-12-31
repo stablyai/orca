@@ -124,3 +124,20 @@ it('decodes Markdown ampersands in link destinations once, respecting backslash 
     { start: 0, end: 6, link: 'https://example.test/?a=1&b=2&c=3&d=4&amp;e&amp;f%26g' }
   ])
 })
+
+it('decodes character references once, outside code, and keeps later styles in place', async () => {
+  expect(
+    await markdownToDocText(
+      'A &amp;lt; B &#42;x&#42; **C &lt; D** `&amp;` https://x.test?a&amp;b &#13;*end*'
+    )
+  ).toMatchObject({
+    text: 'A &lt; B *x* C < D &amp; https://x.test?a&b  end',
+    spans: [
+      { start: 13, end: 18, bold: true },
+      { start: 19, end: 24, code: true },
+      { start: 45, end: 48, italic: true }
+    ]
+  })
+  // Docs would read a leading tab as a list level.
+  expect((await markdownToDocText('- &#9;x\n- &#x9;y')).text).toBe(' x\n y')
+})
