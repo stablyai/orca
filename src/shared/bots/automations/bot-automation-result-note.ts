@@ -79,7 +79,6 @@ export function automationResultFirstLine(note: Pick<AutomationResultNote, 'resu
 
 // A quoted block's fence too, which the fence tracker reads as prose.
 const RULE_OR_FENCE = /^[\s>]*(?:(?:[-*_]\s*){3,}|`{3,}[^`]*|~{3,}.*)$/
-const TASK_BOX = /^(\s*(?:[-*+]|\d+[.)])\s+)\[[ xX]\]\s+/
 
 /** A sent post on its one row, as plain words: its first line outside code, else its first line of code. */
 export function sentPostLine(note: Pick<AutomationResultNote, 'result' | 'botName'>): string {
@@ -88,7 +87,7 @@ export function sentPostLine(note: Pick<AutomationResultNote, 'result' | 'botNam
   const fences = createMarkdownFenceTracker()
   for (const line of note.result.split('\n')) {
     if (!fences.consume(line.trim())) {
-      ;(fences.insideFence ? code : prose).push(line.replace(TASK_BOX, '$1'))
+      ;(fences.insideFence ? code : prose).push(line)
     }
   }
   const line =
