@@ -9,7 +9,6 @@ import { NativeChatOrcaStopContext } from './messages/notices/native-chat-orca-s
 import { useNativeChatHandOff } from './pane/actions/use-native-chat-hand-off'
 import { useNativeChatStructuredPaneNotices } from '@/components/native-chat/messages/notices/use-native-chat-structured-pane-notices'
 import { useNativeChatSessionSwapState } from './pane/ownership/use-native-chat-session-swap-state'
-import { useStructuredAgentSessionHostPlace } from './pane/ownership/use-structured-agent-session-host-label'
 import { useStructuredChatLiveSession } from './session/structured/use-structured-chat-live-session'
 import { NativeChatStructuredPromptCard } from './prompts/NativeChatStructuredPromptCard'
 import { NativeChatHistoryPlaceholder } from './host-access/NativeChatHistoryPlaceholder'
@@ -139,12 +138,10 @@ export function NativeChatStructuredSession(props: Omit<NativeChatStructuredView
     needsFailureFacts || activeAgent === 'claude' || activeAgent === 'antigravity',
     controller.submissions
   )
-  const hostName = useStructuredAgentSessionHostPlace(props.target)
   const deliveryNotices = useStructuredAgentSessionDeliveryNotices({
     ...controller,
     startFailures,
-    agentName: agentLabel,
-    hostName
+    agentName: agentLabel
   })
   // A lost contact is the host notice's to say; the read adds only a refusal the host sent.
   const readFailure =

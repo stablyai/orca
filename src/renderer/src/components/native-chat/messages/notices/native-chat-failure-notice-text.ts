@@ -91,34 +91,22 @@ export function nativeChatFailureNotice(args: FailureNoticeArgs): {
 }
 
 /** The short card, only over a sentence a host wrote whole from this fact; any other text stays. */
-function startFailureNotice({
-  text,
-  failure,
-  agentName,
-  hostAgentName,
-  hostLabel,
-  remoteHost,
-  messageNotSent,
-  t
-}: FailureNoticeArgs): { text: string; details?: string } | undefined {
-  const ending =
+function startFailureNotice(args: FailureNoticeArgs) {
+  const { text, failure, agentName, messageNotSent } = args
+  const recorded =
     failure &&
     START_FAILURE_ENDINGS.find((context) =>
-      [agentName, hostAgentName, undefined].some(
+      [agentName, args.hostAgentName, undefined].some(
         (name) =>
           text === agentSessionFailureSentence(failure, 'row', { ...context, agentName: name })
       )
     )
+  const hostName = structuredAgentSessionHostPlace(args.remoteHost, args.hostLabel, args.t)
   return (
-    ending &&
+    recorded &&
     agentSessionStartNotice(
       failure,
-      {
-        agentName,
-        hostName: structuredAgentSessionHostPlace(remoteHost, hostLabel, t),
-        messageNotSent,
-        command: 'command' in ending ? ending.command : undefined
-      },
+      { agentName, hostName, messageNotSent, recorded },
       sayAgentSessionFailureTranslated,
       sayAgentSessionStartNoticeTranslated
     )

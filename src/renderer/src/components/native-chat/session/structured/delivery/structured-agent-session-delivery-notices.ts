@@ -1,6 +1,4 @@
 import { agentSessionFailureDetails } from '#shared/agent-session/failures/agent-session-start-problem-words'
-import { agentSessionStartNotice } from '#shared/agent-session/failures/agent-session-start-notice-words'
-import { sayAgentSessionStartNoticeTranslated } from '@/lib/agent-session/failure-text/agent-session-start-failure-words-text'
 import { sayAgentSessionFailureTranslated } from '@/lib/agent-session/failure-text/agent-session-failure-words-text'
 import {
   readWholeAgentSessionFailureFact,
@@ -77,10 +75,8 @@ export function structuredAgentSessionDeliveryNotices(args: {
   agentName: string
   startFailures: readonly AgentSessionFailureFact[]
   commandItemIds?: ReadonlySet<string>
-  /** Where the chat runs, as this reader names it. */
-  hostName?: string
 }): ReadonlyMap<string, NativeChatDeliveryNotice> {
-  const { agentName, hostName, submissions } = args
+  const { agentName, submissions } = args
   const notices = new Map<string, NativeChatDeliveryNotice>()
   // A row under the id is the host's to describe, before the sender settles from it.
   const recorded = new Set(submissions.map((submission) => submission.clientMessageId))
@@ -125,38 +121,24 @@ export function structuredAgentSessionDeliveryNotices(args: {
       const rejectionAgent =
         fact?.kind === 'attachmentInvalid' && target ? structuredAgentLabel(target) : agentName
       const statedByRow = agentSessionFailureStatedByRow(fact, args.startFailures)
-      const startNotice =
-        fact && hostName && !statedByRow
-          ? agentSessionStartNotice(
-              fact,
-              { agentName, hostName, messageNotSent: true },
-              sayAgentSessionFailureTranslated,
-              sayAgentSessionStartNoticeTranslated
-            )
-          : undefined
-      const startFailed =
-        fact &&
-        !statedByRow &&
-        classifyDispatchRejection({ reason: null, rejection: fact }).category === 'startFailed'
       const detail =
-        startNotice?.details ??
-        (startFailed
+        fact &&
+        classifyDispatchRejection({ reason: null, rejection: fact }).category === 'startFailed' &&
+        !statedByRow
           ? agentSessionFailureDetails(fact, sayAgentSessionFailureTranslated)
-          : undefined)
+          : undefined
       notices.set(id, {
         failureKind: statedByRow ? undefined : fact?.kind,
         ...(fact?.kind === 'notSignedIn' && !statedByRow
           ? { signIn: { agentName, ...(fact.account ? { account: fact.account } : {}) } }
           : {}),
-        text:
-          startNotice?.text ??
-          agentSessionWriteNoticeText(
-            statedByRow
-              ? agentSessionWriteNotDoneParts('send')
-              : structuredAgentSessionRejectionParts(submission.reason, 'send', fact, {
-                  agentName: rejectionAgent
-                })
-          ),
+        text: agentSessionWriteNoticeText(
+          statedByRow
+            ? agentSessionWriteNotDoneParts('send')
+            : structuredAgentSessionRejectionParts(submission.reason, 'send', fact, {
+                agentName: rejectionAgent
+              })
+        ),
         ...(detail ? { detail } : {})
       })
     }

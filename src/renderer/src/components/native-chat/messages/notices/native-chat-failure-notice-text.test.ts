@@ -39,7 +39,7 @@ describe('saved start-failure rows', () => {
       'Claude stopped before it finished starting. Send your message to try again.',
       { kind: 'providerStartFailed', detail: { text: '(code 1)\nboom', audience: 'log' } },
       "Claude couldn't start. Your message wasn't sent. Send it again.",
-      'Claude stopped before it finished starting.\n(code 1)\nboom'
+      'Claude stopped before it finished starting. Send your message to try again.\n(code 1)\nboom'
     ],
     [
       'an exit with no report',
@@ -53,7 +53,7 @@ describe('saved start-failure rows', () => {
       'Claude took too long to start (no response to initialize after 60s). Send your message to try again. If this keeps happening, the computer running this chat may be overloaded.',
       { kind: 'startFailed', requestTimeout: { method: 'initialize', timeoutMs: 60_000 } },
       "Claude couldn't start. It took too long, so your message wasn't sent. Send it again.",
-      'Claude took too long to start (no response to initialize after 60s). If this keeps happening, the computer running this chat may be overloaded.'
+      'Claude took too long to start (no response to initialize after 60s). Send your message to try again. If this keeps happening, the computer running this chat may be overloaded.'
     ],
     [
       'a start stopped by the host',
@@ -72,7 +72,7 @@ describe('saved start-failure rows', () => {
           details: { reason: 'previousExitUnverifiable' }
         }
       },
-      "Couldn't stop Claude from before. Claude may still be closing. Wait a moment, then retry.",
+      "Couldn't stop Claude from before. Send your message again to try once more.",
       undefined
     ],
     [
@@ -80,7 +80,7 @@ describe('saved start-failure rows', () => {
       "Orca couldn't prepare Claude to start on the computer running this chat. Send your message to try again.",
       { kind: 'launchPreparationFailed', detail: { text: 'EACCES', audience: 'log' } },
       "Claude couldn't start. Your message wasn't sent. Send it again.",
-      "Orca couldn't prepare Claude to start on the computer running this chat.\nEACCES"
+      "Orca couldn't prepare Claude to start on the computer running this chat. Send your message to try again.\nEACCES"
     ],
     [
       'a missing program',
@@ -113,7 +113,7 @@ describe('saved start-failure rows', () => {
       "Claude couldn't start. Other users can open Orca's data folder on MacBook Pro.",
       "Claude couldn't start. The daemon/chat-relay folder in Orca's data folder isn't private. Let only the user who runs Orca own and open it, then send your message again."
     ]
-  ])('shortens %s and keeps the rest in Details', (_case, text, failure, words, details) => {
+  ])('reads %s', (_case, text, failure, words, details) => {
     const notice = read(text, failure)
     expect(notice.text).toBe(words)
     expect(notice.details).toBe(details)
@@ -140,7 +140,33 @@ describe('saved start-failure rows', () => {
     expect(
       read('Claude never finished starting, so Orca stopped it.', { kind: 'hostStopped' }, attached)
         .text
-    ).toBe("Claude couldn't start. It took too long. Send your message to try again.")
+    ).toBe("Claude couldn't start. It took too long.")
+  })
+
+  it.each<[string, AgentSessionFailureFact, string, string]>([
+    [
+      "Claude couldn't start. A program it needs wasn't found on the computer running this chat. Run /compact again.",
+      { kind: 'startFailed', startProblem: { reason: 'programMissing' } },
+      "Claude couldn't start. A program it needs is missing on MacBook Pro. Run /compact again.",
+      ''
+    ],
+    [
+      "Claude couldn't start. Orca has no storage space left on the computer running this chat. Run /clear again.",
+      { kind: 'startFailed', startProblem: { reason: 'storageFull' } },
+      "Claude couldn't start. Free up storage on MacBook Pro. Run /clear again.",
+      ''
+    ],
+    [
+      "Claude couldn't start. The computer running this chat took too long. Run /compact again.",
+      { kind: 'startFailed', startProblem: { reason: 'noAnswer' } },
+      "Claude couldn't start. It took too long. Run /compact again.",
+      '\nOn Linux, its user service (systemd) may not be answering.'
+    ]
+  ])('never tells a command to send a message: %s', (text, failure, words, hint) => {
+    expect(read(text, failure, { messageNotSent: false })).toEqual({
+      text: words,
+      details: text + hint
+    })
   })
 
   it('keeps a command, a setup step and text the fact does not fully describe', () => {
@@ -182,7 +208,10 @@ describe('which failure row answers an unsent message', () => {
     }
   ] as unknown as AgentJournalRenderItem[]
 
-  function answered(over: Partial<AgentJournalSubmission>): (true | undefined)[] {
+  function answered(
+    over: Partial<AgentJournalSubmission>,
+    rows: AgentJournalRenderItem[] = items
+  ): (true | undefined)[] {
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the projection reads only the fields given here.
     const submission = {
       clientMessageId: 'm1',
@@ -193,9 +222,10 @@ describe('which failure row answers an unsent message', () => {
       acceptedSequence: 1,
       reason: null,
       rejection: failure,
+      origin: 'client',
       ...over
     } as unknown as AgentJournalSubmission
-    return projectStructuredAgentSessionMessages(items, [], [submission])
+    return projectStructuredAgentSessionMessages(rows, [], [submission])
       .filter((message) => message.role === 'system')
       .map((message) => message.answersUnsent)
   }
@@ -203,5 +233,17 @@ describe('which failure row answers an unsent message', () => {
   it('marks it only while the message is shown as not sent', () => {
     expect(answered({})).toEqual([true])
     expect(answered({ dispatchState: 'unknown' })).toEqual([undefined])
+  })
+
+  it("makes no claim under Orca's own hidden restart continuation", () => {
+    const [send, failed] = items
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the projection reads only the fields given here.
+    const continuation = {
+      ...send,
+      body: { ...send.body, origin: 'restart-continuation' }
+    } as AgentJournalRenderItem
+    expect(answered({ origin: 'host' }, [continuation, failed])).toEqual([undefined])
+    // An older host's row may not say who sent it.
+    expect(answered({ origin: undefined }, [continuation, failed])).toEqual([undefined])
   })
 })

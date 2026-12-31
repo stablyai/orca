@@ -205,7 +205,13 @@ export function projectStructuredAgentSessionMessageRows(
           items.filter((item) => isAgentSessionContextClear(item.body)).map((item) => item.sequence)
         )
   const replacedFailures = resent.size > 0 ? startFailureRowsAfter(items, resent) : resent
-  const unsentFailures = inPlace.size > 0 ? startFailureRowsAfter(items, inPlace) : inPlace
+  // Only a client's send is the person's message; Orca's own, such as a restart continuation, is hidden.
+  const unsentByPerson = (inPlace.size > 0 ? submissions : [])
+    .filter((submission) => submission.origin === 'client')
+    .map((submission) => agentJournalSubmissionKey(submission.clientMessageId))
+    .filter((itemId) => inPlace.has(itemId))
+  const unsentFailures =
+    unsentByPerson.length > 0 ? startFailureRowsAfter(items, new Set(unsentByPerson)) : new Set()
   const visibleItems: AgentJournalRenderItem[] = []
   const unsentItems: AgentJournalRenderItem[] = []
   let pairDshResults = false
