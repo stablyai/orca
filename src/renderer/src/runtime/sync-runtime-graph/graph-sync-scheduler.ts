@@ -88,7 +88,7 @@ export function scheduleRuntimeGraphSync(): void {
 }
 
 /** Republishes the graph only when the grid a new tab would get in some group changed. */
-export function scheduleRuntimeGraphSyncIfGroupGridSizesChanged(): void {
+function scheduleRuntimeGraphSyncIfGroupGridSizesChanged(): void {
   invalidateTerminalGroupGridSizes()
   const state = graphState.getStoreState?.()
   if (!state) {

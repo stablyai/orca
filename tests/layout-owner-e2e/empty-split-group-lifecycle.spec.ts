@@ -20,8 +20,8 @@ import { pairMobileClient } from '../e2e/remote/mobile-mirror/paired-mobile-clie
 import { readPersistedProfileState } from '../e2e/desktop/electron-fixtures/persisted-profile-state'
 import { waitForActiveWorktree, waitForSessionReady } from '../e2e/desktop/renderer-probes/store'
 import { waitForActiveTerminalManager } from './terminals/terminal'
-import type { RuntimeMobileSessionTabsResult } from '../../src/shared/remote-runtime/session-graph/runtime-session-contracts'
-import type { TabGroupLayoutNode } from '../../src/shared/workspace-layout/tab-groups/tab-types'
+import type { RuntimeMobileSessionTabsResult } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
+import type { TabGroupLayoutNode } from '#shared/workspace-layout/tab-groups/tab-types'
 
 type WindowGroups = { groups: { id: string; tabs: number }[]; active: string | null }
 

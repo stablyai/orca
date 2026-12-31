@@ -7,7 +7,7 @@ import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/ru
 import { errorMessage } from '#shared/errors/error-message'
 
 /** The usage settings the host's own poller reads beside its saved MiniMax/GLM keys. */
-export type UsageHostSettings = Partial<
+type UsageHostSettings = Partial<
   Pick<
     GlobalSettings,
     'minimaxEndpoint' | 'minimaxGroupId' | 'minimaxUsageModels' | 'zcodePlanSite'

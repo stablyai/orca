@@ -89,6 +89,7 @@ export const BROWSER_HUB_IPC_CHANNELS = [
   'browser:session:chooseImportFolder',
   'browser:session:previewImportFolder',
   'browser:session:previewImportBrowser',
+  'browser:session:canOfferPasswordFile',
   'browser:session:chooseImportFile',
   'browser:session:releaseImportSource',
   'browser:session:stopImport',

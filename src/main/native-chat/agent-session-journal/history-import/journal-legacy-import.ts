@@ -45,7 +45,7 @@ export type LegacyImportOptions = ResolveSessionFileOptions & {
   signal?: AbortSignal
 }
 
-export type LegacyImportResult =
+type LegacyImportResult =
   | {
       ok: true
       epoch: string

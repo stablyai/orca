@@ -28,7 +28,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import type { SecretBindingSaveInput } from './ProjectSecretBindingDialog'
 
-export type SecretBindingTarget = {
+type SecretBindingTarget = {
   id: ExecutionHostId
   label: string
   isRemote: boolean

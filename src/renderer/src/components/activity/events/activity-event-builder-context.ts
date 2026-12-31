@@ -119,7 +119,7 @@ export function keepsActivityTabIdentities<T extends TerminalTab | Tab>({
   )
 }
 
-export type ActivityTabIndexPatchResult = {
+type ActivityTabIndexPatchResult = {
   changedTabIds: ReadonlySet<string>
   hostsChanged: boolean
 }

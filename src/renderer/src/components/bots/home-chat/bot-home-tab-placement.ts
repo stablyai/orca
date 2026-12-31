@@ -42,7 +42,7 @@ type TabPlacementState = Pick<
   'unifiedTabsByWorktree' | 'groupsByWorktree' | 'layoutByWorktree'
 >
 
-export type BotHomeTabMove =
+type BotHomeTabMove =
   | { kind: 'group'; tabId: string; groupId: string }
   | { kind: 'order'; groupId: string; tabOrder: string[] }
 

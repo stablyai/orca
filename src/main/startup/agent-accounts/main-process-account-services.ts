@@ -1,17 +1,14 @@
-import { join } from 'node:path'
-import { getCanonicalUserDataPath } from '../../persistence/loading-store/user-data-path'
-import { installProviderAccountCatalogWarmup } from '../../providers/accounts/provider-account-catalog-warmup'
+import {
+  desktopAccountOptions,
+  watchCodexHistorySettings,
+  startDesktopAccountTasks
+} from '../../providers/accounts/desktop-account-inputs'
 import { createDesktopCodexSessionMigration } from '../../codex/history/backfill/desktop-codex-session-migration'
 import { KeybindingService } from '../../keybindings/keybinding-service'
 import { getUnavailableKeybindingActionIds } from '#shared/keybindings/keybinding-feature-gates'
 import { hiddenKeybindingActionIds } from '#shared/keybindings/hidden-actions'
 import { resolveHostAgentBaseEnvironment } from '../../runtime/agent-session/environment/structured-agent-shell-environment'
 import { createProviderAccountServices } from '../../providers/accounts/provider-account-services'
-import {
-  hasOpenCodeGoApiKey,
-  readOpenCodeGoApiKey,
-  saveOpenCodeGoApiKey
-} from '../../opencode/accounts/opencode-go-api-key-store'
 import { agentHookServer } from '../../agent-hooks/server/agent-hook-server'
 import { setAgentBrowserUseEnabledResolver } from '../../browser/browser-team-policy'
 import { setGiteaApiBaseUrlResolver } from '../../gitea/auth-config'
@@ -46,25 +43,14 @@ export async function initializeMainProcessAccountServices(
   )
   const services = createProviderAccountServices(store, {
     resolveBaseEnvironment: () => resolveHostAgentBaseEnvironment(store.getSettings()),
-    codexAccountLifecycle: { onHostSystemDefaultSelected: core.codexSessionMigration.requestRun },
+    ...desktopAccountOptions(core.codexSessionMigration),
     setClaudeStatusLineListener: (listener) =>
       agentHookServer.setClaudeStatusLineListener(listener),
-    statusBarVisibility: createDesktopStatusBarVisibilitySource(),
-    readingsFilePath: join(getCanonicalUserDataPath(), 'orca-usage-readings.json')
+    statusBarVisibility: createDesktopStatusBarVisibilitySource()
   })
   core.rateLimits = services.rateLimits
   core.codexRuntimeHome = services.codexRuntimeHome
-  // Saving the field rewrites it even unchanged; only a new host folder or sharing switch counts.
-  const importSetting = (): string =>
-    `${store.getSettings().codexSessionSourceHome?.host ?? ''}\0${store.getSettings().codexShareHistoryAcrossAccounts}`
-  let lastImportSetting = importSetting()
-  store.onSettingsChanged(() => {
-    const next = importSetting()
-    if (next !== lastImportSetting) {
-      lastImportSetting = next
-      services.codexRuntimeHome.importCodexHistoryInBackground({ settingChanged: true })
-    }
-  })
+  watchCodexHistorySettings(store, services.codexRuntimeHome)
   core.codexAccounts = services.codexAccounts
   core.claudeRuntimeAuth = services.claudeRuntimeAuth
   core.claudeAccounts = services.claudeAccounts
@@ -80,14 +66,7 @@ export async function initializeMainProcessAccountServices(
     return new GoogleConnect({ openBrowser: openExternal })
   })
   setBotToolSignInBrowser(openExternal)
-  // Defer shared-home migration; compatibility launches re-arm non-destructive scans for new rollouts (#4444, #8612, #12480).
-  core.codexSessionMigration.scheduleInitialRun()
-  installProviderAccountCatalogWarmup(store)
-  await store.parts.preferences.migrateLegacyOpenCodeGoApiKey({
-    has: hasOpenCodeGoApiKey,
-    read: readOpenCodeGoApiKey,
-    save: saveOpenCodeGoApiKey
-  })
+  await startDesktopAccountTasks(store, core.codexSessionMigration)
   core.keybindings = new KeybindingService({
     homePath,
     getLegacyOverrides: () => store.getSettings().keybindings,

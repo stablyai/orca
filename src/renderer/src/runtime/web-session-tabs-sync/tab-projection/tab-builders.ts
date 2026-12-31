@@ -74,7 +74,7 @@ export function buildBrowserUnifiedTab(
   }
 }
 
-export function buildEditorUnifiedTab(
+function buildEditorUnifiedTab(
   file: OpenFile,
   tab: ReadyEditorSurface,
   hostTabId: string,

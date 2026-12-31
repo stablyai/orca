@@ -103,7 +103,7 @@ export function useNativeChatHeldSettledTurns(
 
 /** An automatic account switch across the transcript: shimmering while Orca switches, then where
  *  the chat moved, in the same place. `wrap` puts the label inside a hover target. */
-export function NativeChatAutomaticSwitchDivider({
+function NativeChatAutomaticSwitchDivider({
   label,
   running = false,
   wrap

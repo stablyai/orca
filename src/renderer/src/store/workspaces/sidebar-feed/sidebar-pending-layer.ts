@@ -57,12 +57,12 @@ type PendingRowWrite = PendingRow & { values: RowWriteValues }
 type CreatedWorkspace = { worktree: Worktree } | { folderWorkspace: FolderWorkspace }
 
 /** The window's own sidebar operations main's feed does not show yet. */
-export type SidebarPendingLayer = {
+type SidebarPendingLayer = {
   writes: readonly PendingRowWrite[]
   created: readonly (PendingRow & { workspace: CreatedWorkspace })[]
 }
 
-export type SidebarRowWrite = {
+type SidebarRowWrite = {
   worktreeId: string
   updates: Partial<WorktreeMeta>
   executionHostId?: ExecutionHostId

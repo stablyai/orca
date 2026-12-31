@@ -16,12 +16,12 @@ import {
   type FileExplorerLoadingDirsUpdater
 } from '../tree/file-explorer-dir-load-state'
 
-export type RefreshFileExplorerTreeDir = {
+type RefreshFileExplorerTreeDir = {
   dirPath: string
   depth: number
 }
 
-export type RefreshFileExplorerExpandedDirsParams = {
+type RefreshFileExplorerExpandedDirsParams = {
   dirs: RefreshFileExplorerTreeDir[]
   worktreePath: string
   dirLoadTracker: FileExplorerDirLoadTracker

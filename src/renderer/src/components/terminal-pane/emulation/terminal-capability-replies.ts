@@ -1,12 +1,16 @@
 import { registerTerminalDa1Owner } from '../../../lib/pane-manager/terminal-protocol/terminal-da1-ownership'
 import type { IDisposable, IParser, Terminal } from '@xterm/xterm'
+import { version as xtermVersion } from '@xterm/xterm/package.json'
 import {
   sendTerminalOscColorQueryReplies as sendTerminalOscColorQueryRepliesForColors,
   terminalOscColorQueryReplies,
   terminalOscColorQuerySlotsForBody,
   type TerminalOscColorQuerySlot
 } from '#shared/terminal/protocol/queries/terminal-osc-color-reply'
-import { isTerminalPixelSizeQuerySequence } from '#shared/terminal/protocol/queries/terminal-reply-query-extraction'
+import {
+  isTerminalPixelSizeQuerySequence,
+  isTerminalVersionQuerySequence
+} from '#shared/terminal/protocol/queries/terminal-reply-query-extraction'
 import { readTerminalMouseEncoding } from '#shared/terminal/protocol/input-modes/terminal-mouse-encoding'
 import { guardParserHandler } from '@/lib/pane-manager/terminal-protocol/terminal-parser-handler-guard'
 import { parseSgrMouseReport } from '../input/pointer/terminal-pointer-input-sequences'
@@ -190,8 +194,20 @@ export function replyTerminalPixelSizeQuery(
   return true
 }
 
+/** Replies to XTVERSION as xterm does; returns false without replying for any other sequence. */
+export function replyTerminalVersionQuery(
+  sendInput: (data: string) => boolean | void,
+  sequence: string
+): boolean {
+  if (!isTerminalVersionQuerySequence(sequence)) {
+    return false
+  }
+  sendInput(`\x1bP>|xterm.js(${xtermVersion})\x1b\\`)
+  return true
+}
+
 // eslint-disable-next-line no-control-regex -- terminal control sequences
-const DEVICE_ATTRIBUTES_QUERY = /^\x1b\[0?c/
+const DEVICE_ATTRIBUTES_OR_VERSION_QUERY = /^\x1b\[(?:0?c|>0?q)/
 /** Answers 14t/16t in chunks that are dropped before xterm parses them; parsed chunks are answered in order by the CSI handler. */
 export function createDiscardedPixelSizeQueryResponder(
   terminal: Pick<Terminal, 'cols' | 'rows' | 'element'>,
@@ -215,11 +231,11 @@ export function createDiscardedPixelSizeQueryResponder(
         offset = queryIndex + 5
         continue
       }
-      if (
-        answersDeviceAttributes &&
-        queryIndex >= heldChars &&
-        DEVICE_ATTRIBUTES_QUERY.test(input.slice(queryIndex, queryIndex + 4))
-      ) {
+      const [query] =
+        answersDeviceAttributes && queryIndex >= heldChars
+          ? (DEVICE_ATTRIBUTES_OR_VERSION_QUERY.exec(input.slice(queryIndex, queryIndex + 5)) ?? [])
+          : []
+      if (query && !replyTerminalVersionQuery(sendInput, query)) {
         replyDeviceAttributes?.()
       }
       offset = queryIndex + 2

@@ -23,7 +23,7 @@ import { runtimePathExists } from '../metadata/runtime-file-metadata-client'
 import { toRuntimeWorktreeSelector } from '../../rpc/targets/runtime-worktree-selector'
 
 /** Locates a staged file on the client so main can stream it without the renderer reading it. */
-export type RuntimeUploadSource = {
+type RuntimeUploadSource = {
   sourceRootPath: string
   entryRelativePath: string
   /** What staging observed; main refuses the upload if the source no longer matches. */

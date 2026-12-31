@@ -68,6 +68,7 @@ export function SkillInstallDialog({
   const [bundleBusy, setBundleBusy] = useState(false)
   const [bundleDirty, setBundleDirty] = useState(false)
   const autoResolved = useRef(false)
+  const [initialLinkPending, setInitialLinkPending] = useState(Boolean(initialLink))
   const resolveGeneration = useRef(0)
   const [error, setError] = useState<string | null>(null)
   const [result, setResult] = useState<SkillInstallResult | null>(null)
@@ -141,7 +142,7 @@ export function SkillInstallDialog({
   const inspect = (): Promise<void> => resolveLink(link)
 
   /** Skip the paste step while a caller-supplied link resolves, until preview or error arrives. */
-  const resolvingInitialLink = Boolean(initialLink) && !preview && !error
+  const resolvingInitialLink = initialLinkPending && !preview && !error
 
   // A supplied link opens directly on review rather than asking the user to paste it again.
   useEffect(() => {
@@ -149,7 +150,7 @@ export function SkillInstallDialog({
       return
     }
     autoResolved.current = true
-    void resolveLink(initialLink)
+    void resolveLink(initialLink).finally(() => setInitialLinkPending(false))
   }, [initialLink, open, resolveLink])
 
   const install = async (discardLocal = false): Promise<void> => {
@@ -280,7 +281,7 @@ export function SkillInstallDialog({
   }
 
   const bundleVersion = preview && isSkillBundleVersion(preview.version) ? preview.version : null
-  const hasManualLink = !initialLink && link.trim() !== ''
+  const hasManualLink = link.trim() !== '' && link.trim() !== initialLink.trim()
   const hasUnsavedDraft = !preview
     ? link.trim() !== initialLink.trim()
     : bundleVersion
@@ -323,6 +324,9 @@ export function SkillInstallDialog({
             link={link}
             error={error}
             onLinkChange={(next) => {
+              // Why: a lookup still running is for the old link, so its answer must not land.
+              resolveGeneration.current += 1
+              setBusy(false)
               setLink(next)
               setError(null)
             }}

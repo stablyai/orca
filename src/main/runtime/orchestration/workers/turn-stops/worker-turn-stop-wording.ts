@@ -109,6 +109,9 @@ function describeUsageLimitNextStep(
       `Stop and retry it on another agent, or wait. To retry, ${move}.`
     ]
   }
+  if (limit?.switchHeld) {
+    return ['Orca could not move this worker to another account yet. It is still trying.']
+  }
   if (limit?.continues) {
     const when =
       limit.continuesAt !== undefined

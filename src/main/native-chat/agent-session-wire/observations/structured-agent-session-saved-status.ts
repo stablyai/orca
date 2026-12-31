@@ -48,6 +48,7 @@ export function savedStructuredAgentSessionStatus(
     sessionId: record.sessionId,
     workspaceId: record.location.workspaceId,
     agent: record.provider,
+    providerSwitchedAtFence: record.providerSwitchedAtFence ?? 0,
     status: turn || markerAt !== undefined ? 'idle' : null,
     latestPrompt: turn?.prompt ?? '',
     runtimePermission: null,
@@ -172,13 +173,11 @@ export class StructuredAgentSessionSavedStatus {
   }
 }
 
-export type SavedStructuredStatusPublisher = (
+type SavedStructuredStatusPublisher = (
   record: AgentSessionConversationView,
   markerAt?: number
 ) => void
-export type SavedStructuredStatusGroup = (
-  visit: (publish: SavedStructuredStatusPublisher) => void
-) => void
+type SavedStructuredStatusGroup = (visit: (publish: SavedStructuredStatusPublisher) => void) => void
 
 export function createSavedStructuredStatusGroup(
   readDeps: () => {

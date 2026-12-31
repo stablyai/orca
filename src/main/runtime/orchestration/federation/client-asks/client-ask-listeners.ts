@@ -12,7 +12,7 @@ import { toSafeDisplayLine } from '#shared/text/display-text-safety'
 import { systemPowerGeneration } from '../../../../power/system-power-lifecycle'
 import type { PeerMailClientAsksPull } from '#shared/rpc-contract/orchestration/orchestration-peer-mail-params'
 
-export type ClientAskListener = {
+type ClientAskListener = {
   deviceId: string
   installationId: string
   name: string
@@ -36,7 +36,7 @@ export type ClientAskListener = {
   inFlight: boolean
 }
 
-export type ClientAskPull = {
+type ClientAskPull = {
   key: string
   session: string
   powerGeneration: number

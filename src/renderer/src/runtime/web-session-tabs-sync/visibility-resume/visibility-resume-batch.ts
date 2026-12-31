@@ -8,7 +8,7 @@ import type {
   VisibilityResumeEnvironment
 } from './visibility-resume-types'
 
-export function buildVisibilityResumeBatch(args: {
+function buildVisibilityResumeBatch(args: {
   visibilityGeneration: number
   restartingSpecIndexes: readonly number[]
   environmentIdBySubscriptionSpec: readonly string[]

@@ -18,6 +18,7 @@ import type { TelegramBotCredential } from './telegram-credential-store'
 import type { TelegramHostService } from './telegram-host-service'
 import {
   commitTelegramLink,
+  inTelegramLinkTurn,
   telegramPairingRefusal,
   telegramUnlinkEdit
 } from './telegram-link-record'
@@ -294,16 +295,21 @@ export async function checkTelegramPrivacy(
   }
 }
 
-export async function disconnectTelegramBot(
+export function disconnectTelegramBot(
   host: TelegramHostService,
   updateBot: UpdateBotFn,
   botId: string,
-  telegramBotId: string
+  telegramBotId: string,
+  /** Throws when the caller may not: asked once, before the login goes; then all of it has to go. */
+  requireAccess: () => void
 ): Promise<void> {
-  // Set up again on another bot, it works there; only the old link here goes.
-  const owner = host.getCredential(telegramBotId)?.botId
-  if (owner === undefined || owner === botId) {
-    await host.detachBot(telegramBotId)
-  }
-  await updateBot(botId, (saved) => telegramUnlinkEdit(saved, telegramBotId))
+  return inTelegramLinkTurn(telegramBotId, async () => {
+    requireAccess()
+    // Set up again on another bot, it works there; only the old link here goes.
+    const owner = host.getCredential(telegramBotId)?.botId
+    if (owner === undefined || owner === botId) {
+      await host.detachBot(telegramBotId)
+    }
+    await updateBot(botId, (saved) => telegramUnlinkEdit(saved, telegramBotId))
+  })
 }

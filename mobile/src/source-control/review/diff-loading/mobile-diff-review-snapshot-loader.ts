@@ -6,8 +6,12 @@ import {
 import { normalizeMobileDiffComments } from '../review-notes/mobile-diff-comments'
 import { reviewWorktreeMetadataRead } from './mobile-diff-review-operations'
 import { canOpenMobileBranchCompareDiff } from '../../branches/mobile-branch-compare'
-import type { MobileBranchCompareTarget } from '../../branches/mobile-branch-base-ref'
-import type { SourceControlReviewBase } from '../../../../../src/shared/source-control/decisions/source-control-base-ref-resolution'
+import {
+  baseRefReads,
+  type MobileBaseRefReads,
+  type MobileBranchCompareTarget
+} from '../../branches/mobile-branch-base-ref'
+import type { SourceControlReviewBase } from '#shared/source-control/decisions/source-control-base-ref-resolution'
 import type { GitStatusRead } from '../../changes/mobile-git-status-query'
 import { refusedRpcMessageOrFallback } from '../../../transport/rpc/rpc-refusal-message'
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
@@ -27,6 +31,8 @@ type MobileDiffReviewSnapshotInput = {
   // Compare against the same base the Changes list just showed.
   compareAgainstUpstream: boolean
   review?: SourceControlReviewBase | null
+  // The bases Changes already read; without them they are read here.
+  baseRefs?: MobileBaseRefReads | null
   cacheBranchCompare?: MobileBranchCompareCache
 }
 
@@ -36,7 +42,7 @@ export function startMobileDiffReviewSnapshot(
   worktreeId: string,
   input: MobileDiffReviewSnapshotInput
 ): { snapshot: Promise<ReviewScreenState>; branch: Promise<BranchCompareLoadResult> } {
-  // One worktree read serves both the notes and the compare base.
+  // One worktree read serves the notes and, when Changes has not read it, the compare base.
   const worktreeShow = reviewWorktreeMetadataRead.request(client, { worktree: `id:${worktreeId}` })
   const status = input.status
   // The compare base waits for status only when it is the branch's upstream.
@@ -57,7 +63,7 @@ export function startMobileDiffReviewSnapshot(
     (compare): Promise<BranchCompareLoadResult> | BranchCompareLoadResult =>
       compare
         ? loadMobileDiffReviewBranchCompare(client, worktreeId, compare, {
-            worktreeShow,
+            baseRefs: input.baseRefs ?? baseRefReads(client, worktreeId, worktreeShow),
             head: () => status.then((read) => (read.kind === 'ready' ? read.status.head : null)),
             cache: input.cacheBranchCompare
           })

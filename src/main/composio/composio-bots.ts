@@ -204,6 +204,11 @@ export class ComposioBots extends ComposioKeyAccess {
     }
   }
 
+  /** Whether the Connect that gave this link still waits, not a newer one of its app. */
+  isConnecting(botId: string, app: string, url: string): boolean {
+    return this.waits.of(botId).some((wait) => wait.app === app && wait.url === url)
+  }
+
   cancelConnect(botId: string, app: string, by: BotHomeOf | null): void {
     this.waits.cancel(botId, app, by)
   }

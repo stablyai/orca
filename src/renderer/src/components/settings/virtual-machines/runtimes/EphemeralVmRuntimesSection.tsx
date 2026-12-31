@@ -36,7 +36,7 @@ function hasCleanupStopped(runtime: EphemeralVmRuntimeRecord): boolean {
   )
 }
 
-export function getVisibleEphemeralVmRuntimes(
+function getVisibleEphemeralVmRuntimes(
   runtimes: readonly EphemeralVmRuntimeRecord[]
 ): EphemeralVmRuntimeRecord[] {
   return runtimes
@@ -44,7 +44,7 @@ export function getVisibleEphemeralVmRuntimes(
     .sort((a, b) => b.createdAt - a.createdAt || a.id.localeCompare(b.id))
 }
 
-export function getEphemeralVmRuntimeStatusLabel(
+function getEphemeralVmRuntimeStatusLabel(
   runtime: EphemeralVmRuntimeRecord,
   t: Translate = translate
 ): string {

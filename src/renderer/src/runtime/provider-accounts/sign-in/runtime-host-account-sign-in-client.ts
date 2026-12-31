@@ -168,7 +168,7 @@ function runHostAccountSignIn(
 }
 
 /** The one server this client is signing `provider` in on, wherever Settings now points. */
-export function runningHostAccountSignInOwner(
+function runningHostAccountSignInOwner(
   provider: HostAccountSignInProvider
 ): EnvironmentTarget | null {
   for (const attempt of attempts.values()) {

@@ -1,4 +1,4 @@
-import { answerQueriesOf } from './answered-queries'
+import { answerQueriesOf, withoutAnsweredQueries } from './answered-queries'
 import { Terminal } from '@xterm/xterm'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
@@ -185,6 +185,35 @@ describe('snapshot-covered terminal queries', () => {
     session.transportStreamGeneration += 1
     await settle()
     expect(replies).toEqual(['\x1b[?1;2c'])
+  })
+
+  // OpenCode picks its character widths from this reply; without it Indic and emoji text misaligns.
+  it.each(['\x1b[>0q', '\x1b[>q'])(
+    'answers a covered version query %j once, like a live one',
+    async (query) => {
+      const live = createRestoreSession()
+      live.write(query)
+      await live.settle()
+      expect(live.replies).toHaveLength(1)
+
+      const { session, arrive, replies, writes, settle } = createRestoreSession()
+      arrive(`${query}\x1b[c`, 90)
+      session.reconcileChunkAgainstRestoredSnapshot(`${query}\x1b[c`, { seq: 90 })
+      session.reconcileChunkAgainstRestoredSnapshot(`${query}\x1b[c`, { seq: 90 })
+      await settle()
+
+      expect(replies).toEqual([...live.replies, '\x1b[?1;2c'])
+      expect(writes).toEqual([])
+    }
+  )
+
+  it.each([{ seq: 7 }, {}])('answers a version query in held output only at once %j', (meta) => {
+    const { session, arrive, replies } = createRestoreSession()
+    const data = 'a\x1b[>0qb'
+    arrive(data, 7)
+    answerQueriesOf(session, { data, ...meta }, 'sizes-and-attributes')
+    expect(replies).toEqual([expect.stringContaining('\x1bP>|xterm.js')])
+    expect(withoutAnsweredQueries(data, 'sizes-and-attributes')).toBe('ab')
   })
 
   it('answers a covered DA1 and pixel-size burst in query order', async () => {

@@ -157,6 +157,6 @@ export function beginTaskPageGitHubWorkItemMutation(
   }
 }
 
-export function isTaskPageGitHubMutationPendingKey(key: TaskPageGitHubMutationKey): boolean {
+function isTaskPageGitHubMutationPendingKey(key: TaskPageGitHubMutationKey): boolean {
   return getPendingTaskPageGitHubOp(key) !== undefined
 }

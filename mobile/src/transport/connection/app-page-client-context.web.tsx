@@ -105,6 +105,7 @@ function createAppPageConnections(computers: PageComputers): RpcClientContextVal
     forceReconnect: async (hostId) => {
       await computers.act({ action: 'reconnect', hostId })
     },
+    redialsRefused: true,
     refreshHostClient: () => {},
     forgetHostClient: () => {},
     disconnectHostClient: (hostId) => act({ action: 'disconnect', hostId }),

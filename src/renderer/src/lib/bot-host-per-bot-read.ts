@@ -14,7 +14,7 @@ import { botHostTarget, forEachBotHost, type BotRef } from './bot-hosts'
 
 type ByBot<T> = Readonly<Record<string, T>>
 
-export type BotHostPerBotRead<T> = {
+type BotHostPerBotRead<T> = {
   /** Same last publication as useValue, including while refreshing. Use peek for confirmed data. */
   lastValue: (bot: BotRef) => T | undefined
   /** The bot's value; undefined when none, or from a host without the method. */
@@ -292,7 +292,7 @@ export function createBotHostPerBotRead<T, Method extends PerBotMethod>(args: {
   }
 }
 
-export type BotHostUnseenCounts = {
+type BotHostUnseenCounts = {
   /** The bot's count; 0 when none, or from a host without the method. */
   useCount: (bot: BotRef | null) => number
   read: (hostId: ExecutionHostId) => Promise<void>

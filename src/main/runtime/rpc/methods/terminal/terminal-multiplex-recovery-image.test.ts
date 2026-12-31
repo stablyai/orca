@@ -7,7 +7,7 @@ import {
 import {
   _resetHiddenRendererPtyDeliveryGateForTest,
   markHiddenRendererPty
-} from '../../../../ipc/pty/delivery/pty-hidden-delivery-gate'
+} from '../../../../pty/delivery/pty-hidden-delivery-gate'
 import { connectionWithSixBytesOfCredit } from './terminal-multiplex-connection-fixture'
 import { publishMultiplexInitialSnapshot } from './terminal-multiplex-initial-snapshot'
 import { continueBehindImage } from './terminal-multiplex-recovery-image'

@@ -4,17 +4,25 @@ import {
 } from '#shared/terminal/protocol/queries/terminal-reply-query-scan'
 import {
   isPrimaryDeviceAttributesQuerySequence,
-  isTerminalPixelSizeQuerySequence
+  isTerminalPixelSizeQuerySequence,
+  isTerminalVersionQuerySequence
 } from '#shared/terminal/protocol/queries/terminal-reply-query-extraction'
 import type { PtyDataMeta } from '../../pty-transport/delivery/pty-dispatcher'
-import { replyTerminalPixelSizeQuery } from '../../emulation/terminal-capability-replies'
+import {
+  replyTerminalPixelSizeQuery,
+  replyTerminalVersionQuery
+} from '../../emulation/terminal-capability-replies'
 import type { ConnectPanePtySession } from '../connect-pane-pty-session'
 
 type AnsweredQueries = PtyDataMeta['answeredQueries']
 
 /** A pane answers these without knowing what the terminal shows. */
 export function isAnsweredByPane(query: string): boolean {
-  return isTerminalPixelSizeQuerySequence(query) || isPrimaryDeviceAttributesQuerySequence(query)
+  return (
+    isTerminalPixelSizeQuerySequence(query) ||
+    isTerminalVersionQuerySequence(query) ||
+    isPrimaryDeviceAttributesQuerySequence(query)
+  )
 }
 
 type QueryAnswers = Pick<
@@ -35,7 +43,8 @@ export function answerQueries(session: QueryAnswers, queries: readonly string[])
         session.pane.terminal,
         session.sendDesktopQueryReplyImmediate,
         query
-      )
+      ) &&
+      !replyTerminalVersionQuery(session.sendDesktopQueryReplyImmediate, query)
     ) {
       rest += query
     }

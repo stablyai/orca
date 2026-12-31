@@ -15,7 +15,7 @@ import type { TerminalPaneGroups } from '../controller/terminal-pane-groups'
 const DIVIDER_STRONG_MIX = 40
 
 /** Divider line colors for the pane root: the setting at rest, a stronger step on hover and drag. */
-export function terminalDividerColors(
+function terminalDividerColors(
   appearance: Pick<EffectiveTerminalAppearance, 'dividerColor' | 'mode' | 'forcedColors'> | null
 ): Record<'--orca-terminal-divider-color' | '--orca-terminal-divider-color-strong', string> {
   // Why: forced colors need a system color in every state; a configured color can match the OS canvas.

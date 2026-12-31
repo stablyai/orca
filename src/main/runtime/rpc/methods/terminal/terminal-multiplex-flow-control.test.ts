@@ -9,7 +9,7 @@ import { LEAVE_SEQUENCE } from '#shared/terminal/output/terminal-covered-output-
 import {
   _resetHiddenRendererPtyDeliveryGateForTest,
   markHiddenRendererPty
-} from '../../../../ipc/pty/delivery/pty-hidden-delivery-gate'
+} from '../../../../pty/delivery/pty-hidden-delivery-gate'
 import { HeadlessEmulator } from '../../../../daemon/emulation/headless-emulator'
 import type { RuntimePtyController } from '../../../terminal/lifecycle/runtime-pty-controller-contract'
 import { publishMultiplexInitialSnapshot } from './terminal-multiplex-initial-snapshot'

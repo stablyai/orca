@@ -203,6 +203,7 @@ export function ChecksPanelActiveContent({
         ) : null}
 
         <ChecksPanelReviewTitle
+          key={activeReview.url}
           title={activeReview.title}
           editable={isDetailedReviewProvider}
           editing={editingTitle}

@@ -183,10 +183,11 @@ export function MiniMaxAccountsSection({
           keywords={getAccountsMiniMaxRowKeywords().groupId}
           className="space-y-2 py-3"
         >
-          <Label>
+          <Label htmlFor="minimax-group-id">
             {t('auto.components.settings.AccountsPane.bf160bb6c0', 'Group ID override')}
           </Label>
           <DebouncedSettingsTextInput
+            id="minimax-group-id"
             type="text"
             value={settings?.minimaxGroupId ?? ''}
             commit={(minimaxGroupId) => void usageSettings.update({ minimaxGroupId })}
@@ -209,10 +210,11 @@ export function MiniMaxAccountsSection({
           keywords={getAccountsMiniMaxRowKeywords().model}
           className="space-y-2 py-3"
         >
-          <Label>
+          <Label htmlFor="minimax-usage-models">
             {t('auto.components.settings.AccountsPane.4ff2af7524', 'Usage model names')}
           </Label>
           <DebouncedSettingsTextInput
+            id="minimax-usage-models"
             type="text"
             value={settings?.minimaxUsageModels ?? ''}
             commit={(minimaxUsageModels) => void usageSettings.update({ minimaxUsageModels })}

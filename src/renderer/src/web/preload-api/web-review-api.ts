@@ -43,7 +43,7 @@ export function createHooksApi(): NonNullable<Partial<PreloadApi>['hooks']> {
   }
 }
 
-export function mapRuntimeNamespaceArg(prefix: string, args: unknown): unknown {
+function mapRuntimeNamespaceArg(prefix: string, args: unknown): unknown {
   if (prefix !== 'hostedReview') {
     return args
   }

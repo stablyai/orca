@@ -6,7 +6,7 @@ import type { MobileGitStatusHostPayload as MobileGitStatusResult } from '../../
 import { resolveMobileBranchCompareBaseRef } from '../../branches/mobile-branch-base-ref'
 import { detectMobileHostedReviewProvider } from './mobile-gitlab-mr-rpc'
 import { isSupportedPrPanelProvider } from './mobile-gitlab-mr-adapter'
-import type { HostedReviewProvider } from '../../../../../src/shared/source-control/hosted-review/hosted-review-contracts'
+import type { HostedReviewProvider } from '#shared/source-control/hosted-review/hosted-review-contracts'
 import {
   branchContextCompareRead,
   branchContextStatusRead

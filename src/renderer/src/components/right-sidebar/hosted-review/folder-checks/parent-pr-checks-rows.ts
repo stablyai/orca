@@ -68,9 +68,7 @@ export function buildParentPrChecksRows(
   )
 }
 
-export function summarizeParentPrChecksRows(
-  rows: readonly ParentPrChecksRow[]
-): ParentPrChecksSummary {
+function summarizeParentPrChecksRows(rows: readonly ParentPrChecksRow[]): ParentPrChecksSummary {
   return {
     attached: rows.length,
     knownReview: rows.filter((row) => row.reviewLabel !== null && row.status !== 'noReview').length,

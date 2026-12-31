@@ -212,9 +212,7 @@ export async function stopGoogleSetup(bot: BotRef, runId: string): Promise<void>
   })
 }
 
-export type HostKeyImport =
-  | { found: true }
-  | { found: false; candidates: GoogleSetupKeyCandidate[] }
+type HostKeyImport = { found: true } | { found: false; candidates: GoogleSetupKeyCandidate[] }
 
 /** Import file for a bot on another host: that host imports the key its Orca browser saved in the
  *  bot's home, or lists the files to pick from (`file` is the pick). Null for a local bot, or a host

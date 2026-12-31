@@ -48,7 +48,7 @@ type CreatePrIntentReviewGeneration =
   | { success: true; fields: CreatePrIntentReviewFields }
   | { success: false; error: string }
 
-export type CreatePrIntentGeneratedReviewFields =
+type CreatePrIntentGeneratedReviewFields =
   | { ok: true; fields: CreatePrIntentReviewFields }
   | { ok: false; error: string }
 

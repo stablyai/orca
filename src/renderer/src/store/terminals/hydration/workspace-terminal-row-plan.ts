@@ -7,7 +7,7 @@ import {
   hydrateWorkspaceTerminalRows
 } from './terminal-session-row-hydration'
 
-export type WorkspaceTerminalRowPlan = {
+type WorkspaceTerminalRowPlan = {
   canonicalTabIdBySubsumedTabId: Map<string, string>
   reconnectPtyIdByRetainedTabId: Map<string, string>
   releasedPtyIdsByTabId: Map<string, Set<string>>

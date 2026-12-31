@@ -62,7 +62,7 @@ function fileNameOf(filePath: string): string {
 }
 
 /** One short line: callers pass relative or absolute paths, so show only the file name. */
-export function clearNotesDescription(count: number, filePath?: string): string {
+function clearNotesDescription(count: number, filePath?: string): string {
   return filePath
     ? translate(
         'auto.components.right.sidebar.SourceControl.clearNotesFromFile',
@@ -80,7 +80,7 @@ export function clearNotesDescription(count: number, filePath?: string): string 
       )
 }
 
-export function ClearNotesDialog({
+function ClearNotesDialog({
   open,
   description,
   isClearing,

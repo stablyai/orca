@@ -39,7 +39,7 @@ export function freezeTaskPageGitHubUsers(
   }))
 }
 
-export function pendingListOpsForFamily(
+function pendingListOpsForFamily(
   ops: readonly PendingOp[],
   family: TaskPageGitHubListFamily
 ): PendingListOp[] {

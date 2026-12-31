@@ -32,7 +32,7 @@ import { sharedBotHostOf } from '@/runtime/hosts/shared-bot-hosts/shared-bot-hos
 
 /** A computer of this account with its own group: not this one, and not a shared agent's host,
  *  which shows only as a row in This computer › Messages from other computers. */
-export function isBotSettingsServer(hostId: ExecutionHostId): boolean {
+function isBotSettingsServer(hostId: ExecutionHostId): boolean {
   return hostId !== LOCAL_EXECUTION_HOST_ID && sharedBotHostOf(hostId) === null
 }
 

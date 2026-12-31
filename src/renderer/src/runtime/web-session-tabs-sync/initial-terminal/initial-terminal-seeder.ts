@@ -25,7 +25,7 @@ type DeferredSeed = {
   runtimeId: string | undefined
 }
 
-export type InitialTerminalSeeder = {
+type InitialTerminalSeeder = {
   /** Whether an applied, fresh frame asks for the worktree's first terminal. */
   decide: (event: SessionTabsStreamEvent, firstHostAnswer: boolean) => boolean
   /** Records the latest applied frame's verdict; only an unselected worktree keeps it pending. */

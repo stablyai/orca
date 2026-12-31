@@ -50,7 +50,7 @@ port.on('message', (request: CookieSourceSitesWorkerRequest) => {
         result
       } satisfies CookieSourceSitesWorkerResponse)
     }
-    void scanFirefox().then(respond, (error: unknown) => {
+    void scanFirefox(request.directory).then(respond, (error: unknown) => {
       console.warn('[browser] Firefox discovery failed', error)
       respond(null)
     })

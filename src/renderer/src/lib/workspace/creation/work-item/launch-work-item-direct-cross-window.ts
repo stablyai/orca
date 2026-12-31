@@ -27,7 +27,7 @@ import type {
   WorktreeSetupLaunch
 } from '#shared/worktree/creation/launch-types'
 
-export type DirectWorkItemWindowLaunchOutcome = {
+type DirectWorkItemWindowLaunchOutcome = {
   readonly ok: boolean
   readonly message?: string
 }
