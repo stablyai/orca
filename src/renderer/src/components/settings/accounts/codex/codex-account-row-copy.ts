@@ -1,6 +1,6 @@
-import type { CodexRateLimitAccountsState } from '../../../../../../shared/agent-accounts/managed-account-types'
-import { getCodexAccountDisplayDetail } from '../../../../../../shared/agent-accounts/codex-account-display-label'
-import { getManagedAccountPrimaryLabel } from '../../../../../../shared/agent-accounts/managed-account-display-names'
+import type { CodexRateLimitAccountsState } from '#shared/agent-accounts/managed-account-types'
+import { getCodexAccountDisplayDetail } from '#shared/agent-accounts/codex-account-display-label'
+import { getManagedAccountPrimaryLabel } from '#shared/agent-accounts/managed-account-display-names'
 import type { Translate } from '@/i18n/use-translate'
 import { getProviderAccountRuntime } from '../../../provider-accounts/provider-account-visibility'
 import {
@@ -14,7 +14,6 @@ export function codexAccountRowCopy({
   account,
   accounts,
   plan,
-  needsReauthentication,
   scopeRuntimeLabel,
   isRemoteScope,
   t,
@@ -23,7 +22,6 @@ export function codexAccountRowCopy({
   account: CodexRateLimitAccountsState['accounts'][number]
   accounts: CodexRateLimitAccountsState['accounts']
   plan: string | null
-  needsReauthentication: boolean
   scopeRuntimeLabel: string
   isRemoteScope: boolean
   t: Translate
@@ -46,12 +44,6 @@ export function codexAccountRowCopy({
     name,
     facts: accountFacts([detail, plan]),
     email: namedEmail,
-    status: needsReauthentication
-      ? t(
-          'auto.components.settings.AccountsPane.3d245ef7d9',
-          'Codex reported this sign-in is out of date'
-        )
-      : null,
     identity,
     menuLabel: account.displayName || isWsl || detail ? identity : name,
     runtimeLabel,

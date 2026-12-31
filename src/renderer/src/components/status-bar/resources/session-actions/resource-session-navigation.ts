@@ -8,7 +8,7 @@ import { openAiVaultSessionLazily } from '@/lib/agent-session/open/open-ai-vault
 
 type TabLookup = Record<string, { id: string }[]>
 
-export type ResourceSessionNavigationDeps = {
+type ResourceSessionNavigationDeps = {
   tabsByWorktree: TabLookup
   /** Current pane layouts; a restored terminal's recorded pane may no longer exist in its tab. */
   terminalLayoutsByTabId: Record<string, TerminalLayoutSnapshot | undefined>

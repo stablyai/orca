@@ -36,10 +36,13 @@ export type CodexOpenedThread = {
   thread?: Record<string, unknown>
   historyMode?: 'legacy' | 'paginated'
   model?: string
+  modelProvider?: string
   effort?: string | null
   /** Present, including null, only when this app-server reports the effective tier. */
   serviceTier?: string | null
   sandbox?: CodexSandboxPolicy
+  /** Absent when an older app-server resumes the thread. */
+  collaborationMode?: unknown
   ephemeral?: true
 }
 
@@ -108,7 +111,7 @@ function shellEnvironmentSetConfig(
 }
 
 /** What the opens of one start learned about the saved thread they resume. */
-export type CodexResumeEvidence = { archived: boolean }
+type CodexResumeEvidence = { archived: boolean }
 
 export async function openCodexThread(
   connection: Pick<CodexAppServerConnection, 'request' | 'markOutdated'>,
@@ -283,13 +286,14 @@ export async function openCodexThread(
       ? (result.thread as Record<string, unknown>)
       : {}
   const model = nonEmptyString(result.model)
+  const modelProvider = nonEmptyString(result.modelProvider) ?? nonEmptyString(thread.modelProvider)
   const effort = nonEmptyString(result.reasoningEffort)
   const serviceTierKnown = Object.hasOwn(result, 'serviceTier')
   const serviceTier = nonEmptyString(result.serviceTier)
   const sandbox = readCodexSandboxPolicy(result.sandbox)
-  const ephemeral =
-    thread.ephemeral === true ||
-    (launch.ephemeral === true && (!resumeThreadId || supersededThreadId !== undefined))
+  const started = !resumeThreadId || supersededThreadId !== undefined
+  const ephemeral = thread.ephemeral === true || (launch.ephemeral === true && started)
+  const collaborationMode = started ? { mode: 'default' } : result.collaborationMode
   return {
     threadId,
     reportedPermissionMode: reportedCodexPermissionMode(result),
@@ -300,8 +304,10 @@ export async function openCodexThread(
       ? { historyMode: thread.historyMode }
       : {}),
     ...(model ? { model } : {}),
+    ...(modelProvider ? { modelProvider } : {}),
     ...(effort || result.reasoningEffort === null ? { effort } : {}),
     ...(sandbox ? { sandbox } : {}),
+    ...(collaborationMode ? { collaborationMode } : {}),
     ...(serviceTierKnown ? { serviceTier } : {})
   }
 }

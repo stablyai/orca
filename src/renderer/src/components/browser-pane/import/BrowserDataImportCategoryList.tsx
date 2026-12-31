@@ -105,7 +105,7 @@ type Props = {
   disabled: boolean
   chosenIds: string[]
   toggle: (key: BrowserImportCategory, checked: boolean) => void
-  toggleExtension?: (id: string, checked: boolean) => void
+  toggleExtension: (id: string, checked: boolean) => void
 }
 
 export function BrowserDataImportCategoryList({
@@ -224,7 +224,7 @@ export function BrowserDataImportCategoryList({
                 />
               </Collapse>
             )}
-            {extensions && toggleExtension && (
+            {extensions && (
               <Collapse open={checked}>
                 <ul
                   className="pb-1 pl-7"

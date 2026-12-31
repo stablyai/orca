@@ -4,14 +4,14 @@ import { OrcaRuntimeService } from '../../../orca-runtime'
 import {
   TerminalStreamOpcode,
   decodeTerminalStreamText
-} from '../../../../../shared/terminal/stream/terminal-stream-protocol'
-import type { TerminalReplyQuerySequence } from '../../../../../shared/terminal/protocol/queries/terminal-reply-query-scan'
+} from '#shared/terminal/stream/terminal-stream-protocol'
+import type { TerminalReplyQuerySequence } from '#shared/terminal/protocol/queries/terminal-reply-query-scan'
 import {
   createRendererParityTerminal,
   visibleRows,
   visibleRowStyles,
   writeToTerminal
-} from '../../../../../shared/terminal/replay/testing/terminal-restore-parity-fixture'
+} from '#shared/terminal/replay/testing/terminal-restore-parity-fixture'
 import { createTerminalOutputCredit } from './terminal-output-credit'
 import { buildResumeGapChunk } from './terminal-stream-replay'
 import { TerminalStreamResumeLedger } from './terminal-stream-resume-ledger'

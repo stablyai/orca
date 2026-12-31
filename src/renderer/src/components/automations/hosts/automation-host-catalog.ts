@@ -25,7 +25,7 @@ import { orderAutomationHostCatalogEntries } from './automation-host-catalog-ord
 
 /** Project mirrored state without connecting or probing; authority health/capabilities are inputs, so rendering the picker adds no network traffic. */
 
-export function automationOrphanEntryLabel(): string {
+function automationOrphanEntryLabel(): string {
   return translate(
     'auto.components.automations.hostCatalog.orphanEntryLabel',
     'Unassigned legacy automations'

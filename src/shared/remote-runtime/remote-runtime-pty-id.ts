@@ -2,7 +2,7 @@
 const REMOTE_PTY_ID_PREFIX = 'remote:'
 const REMOTE_PTY_OWNER_SEPARATOR = '@@'
 
-type RemoteRuntimePtyIdParts = {
+export type RemoteRuntimePtyIdParts = {
   environmentId: string | null
   handle: string
 }

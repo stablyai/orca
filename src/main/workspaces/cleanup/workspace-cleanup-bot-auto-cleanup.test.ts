@@ -3,28 +3,28 @@ import { existsSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'no
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
-import type { Bot } from '../../../shared/bot-types'
-import type { PRInfo } from '../../../shared/github/pull-requests/pull-request-types'
-import type { Repo } from '../../../shared/repository/repo-types'
-import { getDefaultPersistedState } from '../../../shared/orca-profiles/constants'
-import type { RuntimeWorktreePsSummary } from '../../../shared/worktree/catalog/runtime-worktree-contracts'
-import { composeWorktreeHostIdentity } from '../../../shared/worktree/host-qualified-identity'
-import { canonicalWorktreeIdentity } from '../../../shared/worktree/identity'
-import type { WorktreeMeta } from '../../../shared/worktree/meta-types'
+import type { Bot } from '#shared/bot-types'
+import type { PRInfo } from '#shared/github/pull-requests/pull-request-types'
+import type { Repo } from '#shared/repository/repo-types'
+import { getDefaultPersistedState } from '#shared/orca-profiles/constants'
+import type { RuntimeWorktreePsSummary } from '#shared/worktree/catalog/runtime-worktree-contracts'
+import { composeWorktreeHostIdentity } from '#shared/worktree/host-qualified-identity'
+import { canonicalWorktreeIdentity } from '#shared/worktree/identity'
+import type { WorktreeMeta } from '#shared/worktree/meta-types'
 import {
   folderWorkspaceKey,
   worktreeWorkspaceKey
-} from '../../../shared/workspace/identity/workspace-scope'
+} from '#shared/workspace/identity/workspace-scope'
 import {
   getDefaultWorkspaceCleanupRules,
   mergeWorkspaceCleanupRulesInput,
   normalizeRepoWorkspaceCleanupPolicy,
   normalizeWorkspaceCleanupRules
-} from '../../../shared/workspace-cleanup/workspace-cleanup-policy'
+} from '#shared/workspace-cleanup/workspace-cleanup-policy'
 import {
   evaluateWorkspaceCleanup,
   WORKSPACE_CLEANUP_RULE_GRACE_MS
-} from '../../../shared/workspace-cleanup/workspace-cleanup-evaluation'
+} from '#shared/workspace-cleanup/workspace-cleanup-evaluation'
 import { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
 import { BotItemsStore } from '../../bots/items/bot-items-store'
 import { BotItemsHost, type BotItemsHostDeps } from '../../bots/items/bot-items-runtime'
@@ -34,7 +34,7 @@ import type { RuntimeStore } from '../../runtime/construction/runtime-store-cont
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { WorkspaceLifecycleQueue } from '../../runtime/workspaces/lifecycle/workspace-lifecycle-queue'
 import { workspaceLifecycleKey } from '../../runtime/workspaces/lifecycle/workspace-lifecycle-commands'
-import { LOCAL_EXECUTION_HOST_ID } from '../../../shared/execution-host/execution-host'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import { removeWorkspacesForCleanup } from './workspace-cleanup-removal-step'
 import { collectWorkspaceCleanupWorkspaces } from './workspace-cleanup-run-evidence'
 import { peekWorktreeMetaForHost } from '../../persistence/loading-store/worktree-metadata/worktree-identity-metadata'

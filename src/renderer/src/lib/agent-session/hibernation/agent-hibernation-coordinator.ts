@@ -42,7 +42,7 @@ import { toRuntimePtyId } from './agent-hibernation-pane-eligibility'
 import type { TerminalTab } from '#shared/workspace-layout/terminal-tab-types'
 import { ReplacedListLookup } from './replaced-list-lookup'
 
-export const AGENT_HIBERNATION_TICK_MS = 60 * 1000
+const AGENT_HIBERNATION_TICK_MS = 60 * 1000
 
 type AgentHibernationCoordinatorOptions = {
   intervalMs?: number
@@ -262,7 +262,7 @@ async function hibernatePaneIfStillEligible(
   }
 }
 
-export async function runAgentHibernationTick(): Promise<void> {
+async function runAgentHibernationTick(): Promise<void> {
   if (coordinator.tickInFlight) {
     return
   }

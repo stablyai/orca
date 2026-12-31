@@ -9,7 +9,7 @@ import type {
 
 const SEPARATOR = '|'
 
-export type ExternalAutomationScopeRef = {
+type ExternalAutomationScopeRef = {
   owner: AutomationOwnerRef
   provider: ExternalAutomationProvider
 }

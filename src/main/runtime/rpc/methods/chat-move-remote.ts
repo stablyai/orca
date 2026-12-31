@@ -1,3 +1,4 @@
+import type { ZodType } from 'zod'
 import { classifyRuntimeEnvironmentHost } from '#shared/remote-runtime/host-catalog/runtime-environment-host-kind'
 import {
   getPreferredPairedRuntimeConnection,
@@ -93,14 +94,28 @@ export async function readCheck(
   params: Extract<ChatMoveCheckParams, { installationId: string }>,
   signal: AbortSignal
 ): Promise<ChatMoveCheckReply> {
-  const result = Promise.withResolvers<ChatMoveCheckReply>()
+  const answer = await readMove(id, 'chatMove.check', params, ChatMoveCheckReply, signal)
+  return 'reason' in answer || answer.installationId === params.installationId
+    ? answer
+    : { reason: 'wrong-host' }
+}
+
+export async function readMove<T>(
+  id: string,
+  method: string,
+  params: unknown,
+  schema: ZodType<T>,
+  signal: AbortSignal,
+  keepOpen?: (close: () => void) => void
+): Promise<T | Extract<ChatMoveCheckReply, { reason: string }>> {
+  const result = Promise.withResolvers<T | Extract<ChatMoveCheckReply, { reason: string }>>()
   const close = () => result.resolve(offline)
   signal.addEventListener('abort', close, { once: true })
   try {
     const stream = await subscribeRuntimeEnvironment(
       getRuntimeEnvironmentRegistryRoot(),
       id,
-      'chatMove.check',
+      method,
       params,
       undefined,
       {
@@ -120,26 +135,23 @@ export async function readCheck(
           if (frame === 'checking') {
             return
           }
-          const parsed = ChatMoveCheckReply.safeParse(frame)
+          const parsed = schema.safeParse(frame)
           if (!parsed.success) {
             return result.resolve({ reason: 'invalid' })
           }
-          const answer = parsed.data
-          result.resolve(
-            'reason' in answer || answer.installationId === params.installationId
-              ? answer
-              : { reason: 'wrong-host' }
-          )
+          result.resolve(parsed.data)
         }
       },
       () => !signal.aborted,
       signal
     )
-    try {
-      return await result.promise
-    } finally {
+    const answer = await result.promise
+    if (keepOpen) {
+      keepOpen(() => stream.close())
+    } else {
       stream.close()
     }
+    return answer
   } catch (error) {
     return isRefusedByHost(error) ? missing : offline
   } finally {

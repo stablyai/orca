@@ -11,8 +11,8 @@ import {
 import { Tooltip, TooltipContent, TooltipTrigger } from '../ui/tooltip'
 import { AccountCard } from '../settings/accounts/account-card'
 import { joinAccountDetails } from '../settings/accounts/scope/accounts-pane-runtime'
-import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import { errorMessage } from '../../../../shared/errors/error-message'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
+import { errorMessage } from '#shared/errors/error-message'
 import { AntigravityChatAuthMethodForm } from './AntigravityChatAuthMethodForm'
 import { antigravityChatAuthMethodLabel } from './AntigravityChatAuthMethodItems'
 import { antigravityChatBillingSource } from './antigravity-chat-billing-words'
@@ -94,8 +94,12 @@ export function AntigravityChatAuthMethodRow({
           detail
         )
       }
-      actions={
-        <DropdownMenu modal={false} open={open} onOpenChange={setOpen}>
+      menu={
+        <DropdownMenu
+          modal={false}
+          open={open}
+          onOpenChange={(next) => setOpen(next && !auth.pending)}
+        >
           <Tooltip>
             <TooltipTrigger asChild>
               <DropdownMenuTrigger asChild>
@@ -103,7 +107,9 @@ export function AntigravityChatAuthMethodRow({
                   type="button"
                   variant="ghost-muted-inset"
                   size="icon-toolbar"
-                  disabled={auth.pending}
+                  // Not `disabled`: focus returns here when the menu closes while the switch saves.
+                  aria-disabled={auth.pending || undefined}
+                  className="aria-disabled:cursor-default"
                   aria-label={moreLabel}
                 >
                   <MoreHorizontal className="size-4" />

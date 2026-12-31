@@ -20,7 +20,7 @@ import type { SourceControlAiWriteTarget } from '#shared/source-control/ai/setti
 import { useTranslate } from '@/i18n/use-translate'
 import { SourceControlAgentActionDialog } from '../ai/SourceControlAgentActionDialog'
 
-export type SourceControlFixSplitButtonProps = {
+type SourceControlFixSplitButtonProps = {
   label: string
   actionId: SourceControlLaunchActionId
   dialogTitle: string

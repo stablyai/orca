@@ -38,7 +38,7 @@ export function pendingHostSwitchAccess(
   return pending.get(writeKey(hostId, environmentId))
 }
 
-export type HostSwitchWriteDeps = {
+type HostSwitchWriteDeps = {
   write: () => Promise<void>
   /** The host saved it: the shared read may show it now. */
   saved: (access: Access) => void

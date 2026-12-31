@@ -1,11 +1,11 @@
-import type { TextGenerationFailureCode } from '../../../../src/shared/text-generation/text-generation-failure-copy'
+import type { TextGenerationFailureCode } from '#shared/text-generation/text-generation-failure-copy'
 import { translate } from '../../i18n/mobile-i18n'
 
 export const TEXT_GENERATION_PLAN_FAILURE_COPY = {
   planCustomCommandEmpty: (values) =>
     translate(
       'sourceControl.textGenerationFailure.planCustomCommandEmpty',
-      'Custom command is empty. Add one in Settings → Git → AI Commit Messages.',
+      'Custom command is empty. Add one in Settings → Git & review → Source Control AI defaults.',
       values
     ),
   planAgentUnsupported: (values) =>

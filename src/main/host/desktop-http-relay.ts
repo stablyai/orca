@@ -4,14 +4,14 @@ import {
   DesktopTelemetryHttpFetchParamsSchema,
   isTextualContentType,
   type DesktopHttpFetchResult
-} from '../../shared/backend/desktop-http-contract'
+} from '#shared/backend/desktop-http-contract'
 import {
   abortSignalReason,
   waitForPromiseWithSignal
 } from '#shared/concurrency/abort-signal-reason'
-import { readFetchResponseBytesWithinLimit } from '../../shared/network/fetch-response-body'
+import { readFetchResponseBytesWithinLimit } from '#shared/network/fetch-response-body'
 import { getMainHttpClient } from '../network/http-client'
-import type { NetworkProxySettings } from '../../shared/network/network-proxy'
+import type { NetworkProxySettings } from '#shared/network/network-proxy'
 import {
   applyElectronProxySettings,
   ensureElectronProxyFromEnvironment

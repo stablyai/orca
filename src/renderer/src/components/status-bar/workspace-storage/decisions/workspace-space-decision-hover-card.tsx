@@ -93,7 +93,8 @@ export function WorkspaceDecisionHoverCard({
           <div className="min-w-0">
             <div className="truncate text-sm font-semibold">{worktree.displayName}</div>
             <div className="mt-0.5 truncate text-xs text-muted-foreground">
-              {worktree.repoDisplayName} · {formatBytes(worktree.sizeBytes)}
+              {worktree.repoDisplayName} ·{' '}
+              {worktree.status === 'ok' ? formatBytes(worktree.sizeBytes) : '—'}
             </div>
           </div>
           <WorkspaceSpaceStatusBadge worktree={worktree} decisionDetails={details} />

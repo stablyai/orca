@@ -10,12 +10,12 @@ import type {
   DriveWriteView,
   SheetsReadView,
   SheetsWriteView
-} from '../../shared/google/google-files-types'
-import { sheetTable, splitA1 } from '../../shared/google/sheets-a1'
-import { inlineUntrusted, untrustedContent } from '../../shared/quoted-text-fence'
-import { isSafeDisplayText } from '../../shared/text/display-text-safety'
-import { formatFileSize } from '../../shared/text/format-bytes'
-import { capToolOutput } from '../../shared/tool-output-limits'
+} from '#shared/google/google-files-types'
+import { sheetTable, splitA1 } from '#shared/google/sheets-a1'
+import { inlineUntrusted, untrustedContent } from '#shared/quoted-text-fence'
+import { isSafeDisplayText } from '#shared/text/display-text-safety'
+import { formatFileSize } from '#shared/text/format-bytes'
+import { capToolOutput } from '#shared/tool-output-limits'
 import { quoteCliCommandArgument } from '../arguments/shell-command-quote'
 import { resolveInvokedCliCommand } from '../orchestration/recovery/runtime-compatibility'
 import {

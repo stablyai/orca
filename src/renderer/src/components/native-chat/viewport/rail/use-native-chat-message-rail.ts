@@ -22,7 +22,7 @@ import {
 import type { NativeChatTranscriptSlot } from '../../conversation/slots/native-chat-transcript-slots'
 import type { NativeChatTranscriptWindow } from '../virtualization/native-chat-transcript-window-types'
 
-export const NATIVE_CHAT_RAIL_IDLE_MS = 120
+const NATIVE_CHAT_RAIL_IDLE_MS = 120
 
 /** Hide the rail in narrow panes where its preview would cover the transcript. */
 export const NATIVE_CHAT_RAIL_MIN_WIDTH_PX = 512

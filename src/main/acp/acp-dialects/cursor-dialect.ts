@@ -1,9 +1,9 @@
 import { z } from 'zod'
-import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import {
   isValidAgentSessionQuestionAnswers,
   legacyAgentSessionQuestionAnswers
-} from '../../../shared/agent-session/requests/prompts/agent-session-question-answer'
+} from '#shared/agent-session/requests/prompts/agent-session-question-answer'
 import type { ToolCallContent, ToolCallUpdate } from '../generated/acp-protocol.generated'
 import { readAcpPermissionRequest } from '../protocol/acp-permission-requests'
 import { AcpRpcError } from '../transport/acp-errors'
@@ -20,7 +20,7 @@ import {
   CURSOR_CHAT_EFFORT_IDS,
   cursorListedEffort,
   unlistedCursorChatModel
-} from '../../../shared/agent-session/options/catalog-providers/agent-session-option-catalog-gemini-cursor'
+} from '#shared/agent-session/options/catalog-providers/agent-session-option-catalog-gemini-cursor'
 
 const ASK_QUESTION = 'cursor/ask_question'
 const CREATE_PLAN = 'cursor/create_plan'

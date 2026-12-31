@@ -84,7 +84,7 @@ export const BotLookSchema = lazyZodSchema(() =>
 
 const FileSchema = lazyZodSchema(() => z.object({ bots: z.record(z.string(), BotLookSchema) }))
 
-export type LookAroundStoreIo = {
+type LookAroundStoreIo = {
   read: () => string | null
   write: (text: string) => Promise<void>
 }
