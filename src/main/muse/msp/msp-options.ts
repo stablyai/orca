@@ -56,10 +56,6 @@ export function isMuseContributorModel(
   )
 }
 
-export function isMuseMspOptionKey(key: string): boolean {
-  return key === 'model' || key === 'effort'
-}
-
 function effortChoice(effort: string, description?: string | null): AgentSessionOptionChoice {
   return {
     value: effort,

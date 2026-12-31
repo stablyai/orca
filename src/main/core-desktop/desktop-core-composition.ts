@@ -54,7 +54,6 @@ import { UsageWorktreeHistory } from '../usage/worktree-attribution/usage-worktr
 import { feedAgentSessionStats } from '../stats/agent-session-stats-feed'
 import { feedPRRefreshStats } from '../stats/pr-refresh-stats-feed'
 import { getCanonicalUserDataPath } from '../persistence/loading-store/user-data-path'
-import { bindCustomAcpAgentsStore } from '../acp/launch/custom-acp-launch-registry'
 import { bindCustomCliAgentsStore } from '../agent-launch/custom-cli-agent-registry'
 
 import type {
@@ -169,13 +168,50 @@ function startBrowserAutomation(
   })
 }
 
+function bindLazyCustomAcpAgentsStore(store: Store): () => void {
+  let disposed = false
+  let bound = false
+  let unbindRegistry: (() => void) | null = null
+  const activate = (): void => {
+    if (bound || disposed) {
+      return
+    }
+    bound = true
+    void import('../acp/launch/custom-acp-launch-registry')
+      .then(({ bindCustomAcpAgentsStore }) => {
+        if (disposed) {
+          return
+        }
+        unbindRegistry = bindCustomAcpAgentsStore(store)
+      })
+      .catch((error: unknown) => {
+        bound = false
+        console.warn('[acp] Failed to bind custom ACP agents registry:', error)
+      })
+  }
+  if ((store.getSettings().customAcpAgents?.length ?? 0) > 0) {
+    activate()
+  }
+  const unsubscribeSettings = store.onSettingsChanged((updates, settings) => {
+    if ('customAcpAgents' in updates && (settings.customAcpAgents?.length ?? 0) > 0) {
+      activate()
+    }
+  })
+  return () => {
+    disposed = true
+    unsubscribeSettings()
+    unbindRegistry?.()
+    unbindRegistry = null
+  }
+}
+
 /** Composes the desktop application core into `core`, in startup order, over the opened profile Store. */
 export async function composeDesktopCore(
   core: DesktopCore,
   deps: DesktopCoreComposition
 ): Promise<void> {
   const { store, paths, native } = deps
-  deps.registerCleanup(bindCustomAcpAgentsStore(store))
+  deps.registerCleanup(bindLazyCustomAcpAgentsStore(store))
   deps.registerCleanup(bindCustomCliAgentsStore(store))
   // Load interrupted deletion records before listings so first paint shows Deleting.
   await prepareWorktreeRemovalsForStore(store)

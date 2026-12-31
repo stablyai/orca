@@ -16,7 +16,7 @@ import {
 } from '#shared/remote-runtime/host-catalog/runtime-environments'
 import { verifyRuntimePairingIdentity } from '../../runtime/hosts/identity/runtime-environment-identity-verification'
 import type { ServeReadiness } from '../../server/serve-readiness'
-import { orcadBoundPort } from './orcad-managed-bound-port'
+import { orcadBoundPort } from '../install/orcad-endpoint-port'
 import { tunneledOrcadPairingCode } from './orcad-tunneled-pairing'
 import { OrcadManagedPairingRepairFailedError } from './orcad-managed-pairing-repair-failure'
 import { quotePosixShellUnlessPlain } from '#shared/shell/launch/shell-argument-quoting'

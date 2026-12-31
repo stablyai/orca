@@ -1,18 +1,15 @@
 import { app, ipcMain } from 'electron'
-import { keepServerSharedBotHosts } from '../../bots/shared-with-me/server-shared-bot-hosts'
 import { join } from 'node:path'
 import type { ConnectorHost } from '../../connector-cloud/connector-host-install'
 import { registerSharedBotHostsHandlers } from '../../ipc/shared-bot-hosts'
 import { pairedRuntimeBrowserClientHostsAnyPage } from '../../browser/client-hosts/lifecycle/paired-runtime-browser-client-host-state'
 import { getLoadedBrowserHub, whenBrowserHubLoaded } from '../../browser/hub/browser-hub-loader'
-import { installGoogleSetupHostWatch } from '../../google/google-setup-host-watch'
 import { getProfileUserDataPath } from '../../orca-profiles/profile-storage-paths'
 import { onSystemResume } from '../../power/system-power-lifecycle'
 import { retireStateOfEndedSharedHosts } from '../../runtime/environments/saved-runtime-environments'
 import { whenBotSubsystemsLoaded } from '../../runtime/construction/bot-subsystems-slot'
 import { remoteCliBrowserScopeWorkspaceId } from '../../runtime/desktop-browser-bridge/remote-cli-browser-scope'
 import { mainProcessState as state } from '../main-process-state'
-import { installChatAppAccounts } from '../plugin-startup/install-chat-app-accounts'
 import {
   isMainProcessCloudFenced,
   mainProcessConnectorCloud,
@@ -31,50 +28,64 @@ export function installMainProcessConnectorCloud(serve: boolean): void {
   const runtime = state.core.runtime
   const userDataPath = getProfileUserDataPath()
   // Now for a profile that loaded the bot subsystems before its runtime; else once they load on demand.
-  whenBotSubsystemsLoaded(({ installConnectorHost }) => {
+  whenBotSubsystemsLoaded(({ installConnectorHost, installGoogleSetupHostWatch }) => {
     if (isMainProcessCloudFenced() || !state.store) {
       return
     }
     const deferred = connectAsked
+    const activeStore = state.store
     host = installConnectorHost({
       runtime,
-      store: state.store,
+      store: activeStore,
       userDataPath,
       kind: serve ? 'serve' : 'desktop',
       isFenced: isMainProcessCloudFenced
     })
     if (!serve) {
-      installChatAppAccounts(runtime, state.store, userDataPath)
+      void import('../plugin-startup/install-chat-app-accounts')
+        .then(({ installChatAppAccounts }) =>
+          installChatAppAccounts(runtime, activeStore, userDataPath)
+        )
+        .catch((error: unknown) => {
+          console.warn('[chat-apps] Failed to install chat-app accounts:', error)
+        })
     }
+    // `orca serve` runs agents too, with its own offscreen browser or a paired desktop's.
+    installGoogleSetupHostWatch(runtime, {
+      setStandingDownloadClaim: (resolver) =>
+        whenBrowserHubLoaded(({ browserManager }) =>
+          browserManager.downloadClaims.setStandingClaim(resolver)
+        ),
+      getWorktreeIdForTab: (id) => getLoadedBrowserHub()?.browserManager.getWorktreeIdForTab(id),
+      isRemoteHostedPage: (id) =>
+        remoteCliBrowserScopeWorkspaceId() !== undefined ||
+        (id !== undefined &&
+          pairedRuntimeBrowserClientHostsAnyPage(
+            getLoadedBrowserHub()?.browserManager.getOwningTabIdForPage(id) ?? id
+          )),
+      keyStagingDir: join(userDataPath, 'google-setup-keys')
+    })
     if (deferred) {
       connectWhenProxyReady()
       // Shares read while no connector ran found none.
       refreshSharedBotHosts()
     }
   })
-  // `orca serve` runs agents too, with its own offscreen browser or a paired desktop's.
-  installGoogleSetupHostWatch(runtime, {
-    setStandingDownloadClaim: (resolver) =>
-      whenBrowserHubLoaded(({ browserManager }) =>
-        browserManager.downloadClaims.setStandingClaim(resolver)
-      ),
-    getWorktreeIdForTab: (id) => getLoadedBrowserHub()?.browserManager.getWorktreeIdForTab(id),
-    isRemoteHostedPage: (id) =>
-      remoteCliBrowserScopeWorkspaceId() !== undefined ||
-      (id !== undefined &&
-        pairedRuntimeBrowserClientHostsAnyPage(
-          getLoadedBrowserHub()?.browserManager.getOwningTabIdForPage(id) ?? id
-        )),
-    keyStagingDir: join(userDataPath, 'google-setup-keys')
-  })
   if (serve) {
-    const shared = keepServerSharedBotHosts(
-      userDataPath,
-      state.store,
-      retireStateOfEndedSharedHosts
-    )
-    shared.start(runtime, isMainProcessCloudFenced, state.initialProxyApplicationReady)
-    setMainProcessSharedBotHosts(shared.hosts)
+    const serveStore = state.store
+    void import('../../bots/shared-with-me/server-shared-bot-hosts')
+      .then(({ keepServerSharedBotHosts }) => {
+        const shared = keepServerSharedBotHosts(
+          userDataPath,
+          serveStore,
+          retireStateOfEndedSharedHosts
+        )
+        shared.start(runtime, isMainProcessCloudFenced, state.initialProxyApplicationReady)
+        setMainProcessSharedBotHosts(shared.hosts)
+      })
+      .catch((error: unknown) => {
+        console.warn('[bots] Failed to start server shared bot hosts:', error)
+      })
     return
   }
   const store = state.store
