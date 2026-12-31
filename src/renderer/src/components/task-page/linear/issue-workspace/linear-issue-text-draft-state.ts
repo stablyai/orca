@@ -23,6 +23,8 @@ type LinearIssueTextDraftState = LinearIssueText & {
   refused: Partial<LinearIssueText>
   /** Dropped for newer text; undo brings it back, and it was still typed over the older one. */
   dropped?: { description: string; descriptionEdit: LinearDescriptionEdit }
+  /** Rises when undo may no longer bring `dropped` back: over what came since, it would remove newer text. */
+  expiredDrops: number
 }
 
 /** Refused text may only be sent again over the connection that refused it. */
@@ -95,7 +97,13 @@ export function createLinearIssueTextDraftState(
       }
     }
   }
-  return { draftKey, source, descriptionEdit, refused, ...source, ...refused }
+  return { draftKey, source, descriptionEdit, refused, expiredDrops: 0, ...source, ...refused }
+}
+
+function expireDropped(state: LinearIssueTextDraftState): LinearIssueTextDraftState {
+  return state.dropped
+    ? { ...state, dropped: undefined, expiredDrops: state.expiredDrops + 1 }
+    : state
 }
 
 export function resolveLinearIssueTextDraftState(
@@ -110,7 +118,9 @@ export function resolveLinearIssueTextDraftState(
   if (state.source.title === source.title && state.source.description === source.description) {
     return state
   }
-  const next = { ...state, source, refused: { ...state.refused } }
+  const isNewDescription = state.source.description !== source.description
+  const current = isNewDescription ? expireDropped(state) : state
+  const next = { ...current, source, refused: { ...state.refused } }
   for (const field of textFields) {
     if (source[field] === state.source[field]) {
       continue
@@ -153,9 +163,8 @@ export function withSentLinearIssueText(
 ): LinearIssueTextDraftState {
   return state.draftKey === save.draftKey && save.field === 'description'
     ? {
-        ...state,
-        descriptionEdit: { ...state.descriptionEdit, start: save.next },
-        dropped: undefined
+        ...expireDropped(state),
+        descriptionEdit: { ...state.descriptionEdit, start: save.next }
       }
     : state
 }

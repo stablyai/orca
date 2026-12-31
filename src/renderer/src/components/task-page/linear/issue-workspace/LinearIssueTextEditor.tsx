@@ -114,7 +114,7 @@ export function LinearIssueTextEditor({
     attempted && t('auto.components.LinearIssueTextEditor.1e08a1ec80', 'Title is required')
   )
   const descriptionDraft = resolvedDraftState.description
-  const { descriptionEdit } = resolvedDraftState
+  const { descriptionEdit, expiredDrops } = resolvedDraftState
   const readDescriptionRef = useRef<(() => string) | null>(null)
   const submitShortcutLabel = getScreenSubmitShortcutLabel()
   const updateTitleDraft = useCallback(
@@ -308,6 +308,7 @@ export function LinearIssueTextEditor({
             key={draftKey}
             value={descriptionDraft}
             savedValue={issue.description ?? ''}
+            expiredDrops={expiredDrops}
             imageUrls={issue.descriptionImageUrls}
             onChange={updateDescriptionDraft}
             onSave={saveDescriptionValue}

@@ -1,9 +1,17 @@
-import React, { useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react'
+import React, {
+  useEffect,
+  useImperativeHandle,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState
+} from 'react'
 import 'katex/dist/katex.min.css'
 import '@/assets/rich-markdown-editor.css'
 import { useTranslation } from 'react-i18next'
 import { EditorContent, useEditor } from '@tiptap/react'
 import type { Editor } from '@tiptap/react'
+import { undoDepth } from '@tiptap/pm/history'
 import Placeholder from '@tiptap/extension-placeholder'
 import { LoaderCircle } from 'lucide-react'
 
@@ -18,6 +26,10 @@ import {
   createRichMarkdownEditorCodec,
   type RichMarkdownEditorCodec
 } from '@/components/editor/rich-markdown/document/rich-markdown-source-transport'
+import {
+  LinearDescriptionUndoFloor,
+  setLinearDescriptionUndoFloor
+} from '@/components/task-page/linear/issue-workspace/linear-description-undo-floor'
 import { LinearIssueMarkdownToolbar } from '@/components/task-page/linear/issue-workspace/LinearIssueMarkdownToolbar'
 import { RichMarkdownTableControls } from '@/components/editor/rich-markdown/tables/RichMarkdownTableControls'
 import { isScreenSubmitShortcut } from '@/lib/keyboard/screen-submit-shortcut'
@@ -39,6 +51,8 @@ const MAX_RECONCILED_DESCRIPTION_LENGTH = 6_000
 type LinearIssueMarkdownDescriptionEditorProps = {
   value: string
   savedValue: string
+  /** Each rise ends undo at the last text discarded with Escape. */
+  expiredDrops: number
   imageUrls?: Record<string, string>
   onChange: (value: string) => void
   onSave: (value: string) => void
@@ -53,6 +67,7 @@ function createLinearIssueMarkdownExtensions(codec: RichMarkdownEditorCodec) {
   const extensions = createRichMarkdownExtensions({ codec })
   return [
     ...extensions,
+    LinearDescriptionUndoFloor,
     Placeholder.configure({
       placeholder: translate(
         'auto.components.LinearIssueMarkdownDescriptionEditor.4f2fddc2b7',
@@ -70,6 +85,7 @@ function readLoadedDescription(editor: Editor, value: string) {
 export function LinearIssueMarkdownDescriptionEditor({
   value,
   savedValue,
+  expiredDrops,
   imageUrls,
   onChange,
   onSave,
@@ -85,6 +101,7 @@ export function LinearIssueMarkdownDescriptionEditor({
   const loadedRef = useRef({ value, markdown: value })
   const editorScrollRef = useRef<HTMLDivElement | null>(null)
   const editorRef = useRef<Editor | null>(null)
+  const discardDepthRef = useRef(0)
   const mirroredMarkdownFocusRef = useRef(false)
   const richMarkdownSpellcheckEnabled = useAppStoreKey(
     'settings',
@@ -122,6 +139,7 @@ export function LinearIssueMarkdownDescriptionEditor({
     replaceChangedRichMarkdown(current, encodeLoadedMarkdownForRichEditor(savedValue, codec), {
       asUndoStep: true
     })
+    discardDepthRef.current = undoDepth(current.state)
     loadedRef.current = readLoadedDescription(current, savedValue)
     lastEditorMarkdownRef.current = savedValue
     onChange(savedValue)
@@ -247,6 +265,13 @@ export function LinearIssueMarkdownDescriptionEditor({
     loadedRef.current = readLoadedDescription(editor, value)
     lastEditorMarkdownRef.current = value
   }, [codec, editor, value])
+
+  // Before paint, so no key press can undo in between.
+  useLayoutEffect(() => {
+    if (editor && expiredDrops > 0) {
+      setLinearDescriptionUndoFloor(editor, discardDepthRef.current)
+    }
+  }, [editor, expiredDrops])
 
   return (
     <div
