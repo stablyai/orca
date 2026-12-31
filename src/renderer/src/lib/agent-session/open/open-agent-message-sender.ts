@@ -167,7 +167,11 @@ export async function openOrchestrationDispatch(
   address: string,
   label: string,
   host: RuntimeClientTarget,
-  feedback?: { open?: StructuredSessionOpenFeedback; terminal?: TerminalFocusFeedback },
+  feedback?: {
+    open?: StructuredSessionOpenFeedback
+    terminal?: TerminalFocusFeedback
+    requireChatShown?: boolean
+  },
   pairedServer?: string,
   signal?: AbortSignal
 ): Promise<boolean> {
@@ -185,7 +189,7 @@ export async function openOrchestrationDispatch(
       {
         target: host,
         pairedServer,
-        deps: sessionOpenDeps(signal),
+        deps: sessionOpenDeps(signal, undefined, feedback?.requireChatShown),
         feedback: feedback?.open,
         retry: () => openOrchestrationDispatch(address, label, host, feedback, pairedServer)
       }

@@ -12,7 +12,10 @@ export type TerminalPaneRevealTarget = {
 /** Without a tab, the window shows the workspace as it last left it. */
 export type TerminalRevealTarget = Omit<TerminalPaneRevealTarget, 'tabId'> & { tabId?: string }
 
-export type TerminalPaneRevealRequest = TerminalRevealTarget & { requestId: string }
+// 只有指定窗口确认的请求禁止转发，命令行可以经工作区转到独立标签窗口。
+export type TerminalPaneRevealPayload = TerminalRevealTarget & { requireOwner?: true }
+
+export type TerminalPaneRevealRequest = TerminalPaneRevealPayload & { requestId: string }
 
 export type TerminalPaneRevealReply = { requestId: string; revealed: boolean }
 

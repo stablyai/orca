@@ -45,6 +45,7 @@ import {
   ownerWindowKeyOfAgentSession,
   workspaceRefForRenderer
 } from '../../workspace/ownership/window-ownership-client'
+import { structuredAgentSessionPaneLeaf } from '#shared/agent-session/view/chat-pane-address'
 import { structuredAgentSessionHostTabId } from '#shared/agent-session/view/structured-agent-session-host-tab-id'
 
 export type StructuredSessionOpenAdapterDeps = {
@@ -66,6 +67,7 @@ export type StructuredSessionOpenAdapterDeps = {
   }) => Promise<StructuredSessionRevealOutcome | StructuredSessionOpenInventoryRecheck>
   current?: () => boolean
   signal?: AbortSignal
+  requireChatShown?: boolean
 }
 
 export const defaultDeps: StructuredSessionOpenAdapterDeps = {
@@ -277,12 +279,14 @@ function chatTabInOtherWindow(
 async function selectChatInOwnerWindow(
   tabId: string,
   worktreeId: string,
-  hostId: ExecutionHostId
+  hostId: ExecutionHostId,
+  terminalLeafId?: string
 ): Promise<boolean> {
   try {
     const result = await window.api.ownership?.select(workspaceRefForRenderer(worktreeId, hostId), {
       focus: true,
-      tabId
+      tabId,
+      ...(terminalLeafId ? { terminalLeafId } : {})
     })
     return result?.ok === true
   } catch {
@@ -307,7 +311,12 @@ async function executeDesktopStructuredSession(
     if (refusedSelections.has(selection)) {
       return false
     }
-    const selected = await selectChatInOwnerWindow(tabId, chat.worktreeId, hostId)
+    const selected = await selectChatInOwnerWindow(
+      tabId,
+      chat.worktreeId,
+      hostId,
+      deps.requireChatShown ? structuredAgentSessionPaneLeaf(chat.sessionId) : undefined
+    )
     if (!selected) {
       refusedSelections.add(selection)
     }
@@ -336,7 +345,10 @@ async function executeDesktopStructuredSession(
     )
   const baseLocate = locate ?? deps.locate
   return openStructuredAgentSession(source, {
-    current: deps.current,
+    // 看板等待实际激活。接收窗口拒绝后，不要再发布用户刚关闭的聊天。
+    current: deps.requireChatShown
+      ? () => refusedSelections.size === 0 && deps.current?.() !== false
+      : deps.current,
     locate: baseLocate
       ? wrapLocateForBotGroupMember(baseLocate, owner, onGroupMember)
       : party('orchestration.partyLocation'),

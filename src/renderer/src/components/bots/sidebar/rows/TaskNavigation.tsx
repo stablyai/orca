@@ -104,6 +104,12 @@ type Card = {
   failed: boolean
   retry: () => void
 }
+// 同一窗口的看板只响应最近一次选择，包括切换到其他 Bot 的情况。
+let latestOpen = 0
+function beginOpen(): () => boolean {
+  const request = ++latestOpen
+  return () => request === latestOpen
+}
 const cards = new Map<string, Card>()
 const listeners = new Set<() => void>()
 let snapshot = { nodes: new Map<string, Thread>(), cards: new Map(cards) }
@@ -147,6 +153,7 @@ type Navigation = {
   summary: React.ReactNode
   open: () => void
   openChat: (owner: Bot, chat: Thread['chat']) => void
+  openWorker: (open: () => boolean | Promise<boolean>) => void
   home: () => void
   create: React.ReactNode
   jump?: { id: string; finish: () => void }
@@ -336,7 +343,6 @@ export function TaskNavigation({
     [all, source]
   )
   const [jump, setJump] = useState<Navigation['jump']>()
-  const latestOpen = React.useRef(0)
   const value = useMemo(() => {
     if (!source) {
       return null
@@ -352,10 +358,10 @@ export function TaskNavigation({
     const ready = source.ready && pending.length === 0
     const groups = destinations(nodes, bot.id)
     function afterOpen(reveal?: Thread['chat']) {
-      const request = ++latestOpen.current
+      const currentRequest = beginOpen()
       setJump(undefined)
       return () => {
-        if (request !== latestOpen.current) {
+        if (!currentRequest()) {
           return
         }
         onOpen()
@@ -365,21 +371,24 @@ export function TaskNavigation({
         }
       }
     }
+    async function openTarget(open: () => boolean | Promise<boolean>, reveal?: Thread['chat']) {
+      const opened = afterOpen(reveal)
+      try {
+        if (await open()) {
+          opened()
+        }
+      } catch (error: unknown) {
+        console.error('[bots] Could not open sidebar target', error)
+      }
+    }
     function openChat(owner: Bot, chat?: Thread['chat'], reveal = false) {
-      const opened = afterOpen(reveal ? chat : undefined)
-      const opening =
-        chat && (chat.origin !== 'home' || chat.run || chat.closed)
-          ? openWorkspaceChatRow(owner, chat)
-          : openBotHomeTab(owner, { requireChat: true })
-      void opening
-        .then((ok) => {
-          if (ok) {
-            opened()
-          }
-        })
-        .catch((error: unknown) => {
-          console.error('[bots] Could not open sidebar chat', error)
-        })
+      void openTarget(
+        () =>
+          chat && (chat.origin !== 'home' || chat.run || chat.closed)
+            ? openWorkspaceChatRow(owner, chat, undefined, { requireChat: true })
+            : openBotHomeTab(owner, { requireChat: true }),
+        reveal ? chat : undefined
+      )
     }
     function home() {
       openChat(bot)
@@ -485,7 +494,17 @@ export function TaskNavigation({
         <Plus className="size-3.5" />
       </button>
     )
-    return { nodes, tree, summary, create, open: () => go(groups[0]?.target), openChat, home, jump }
+    return {
+      nodes,
+      tree,
+      summary,
+      create,
+      open: () => go(groups[0]?.target),
+      openChat,
+      openWorker: openTarget,
+      home,
+      jump
+    }
   }, [bot, source, nodes, jump, expand, onOpen, t])
   return <TaskContext.Provider value={value}>{children}</TaskContext.Provider>
 }

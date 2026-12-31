@@ -1,12 +1,13 @@
 import { revealAgentPaneUntilShown } from '@/lib/workspace/activation/reveal-agent-pane'
 import { activateAndRevealWorkspace } from '@/lib/workspace/activation/worktree-activation'
 import { runtimeEnvironmentIdUnlessTwin } from '@/lib/workspace/ownership/resolve-owner'
+import { isTabOwnedByThisWindow } from '@/lib/workspace/ownership/window-ownership-client'
 import { useAppStore } from '@/store/index'
 import { isStructuredAgentSessionHostTabId } from '#shared/agent-session/view/structured-agent-session-host-tab-id'
 import { parseExecutionHostId } from '../../../../../shared/execution-host/execution-host'
 import type {
   TerminalPaneRevealTarget,
-  TerminalRevealTarget
+  TerminalPaneRevealPayload
 } from '#shared/workspace-layout/terminal-surfaces/terminal-pane-reveal'
 import {
   isWebTerminalSurfaceTabId,
@@ -31,9 +32,21 @@ function toWindowTarget(target: TerminalPaneRevealTarget): TerminalPaneRevealTar
     : target
 }
 
-async function revealTarget({ tabId, ...target }: TerminalRevealTarget): Promise<boolean> {
+async function revealTarget({
+  tabId,
+  requireOwner,
+  ...target
+}: TerminalPaneRevealPayload): Promise<boolean> {
   if (tabId) {
-    return revealAgentPaneUntilShown(toWindowTarget({ ...target, tabId }))
+    const pane = toWindowTarget({ ...target, tabId })
+    // 请求途中移走的面板不能以再次转发代替显示确认。
+    if (
+      requireOwner &&
+      !isTabOwnedByThisWindow(pane.worktreeId, pane.tabId, pane.executionHostId)
+    ) {
+      return false
+    }
+    return revealAgentPaneUntilShown(pane)
   }
   const { worktreeId, executionHostId } = target
   return (

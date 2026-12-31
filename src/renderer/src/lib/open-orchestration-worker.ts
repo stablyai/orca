@@ -80,7 +80,9 @@ type OpenableWorker = Pick<
   OrchestrationSessionWorker,
   'dispatchId' | 'title' | 'worktreeId' | 'chatSessionId'
 > &
-  Partial<Pick<OrchestrationSessionWorker, 'host' | 'hostEnvironmentId'>>
+  Partial<Pick<OrchestrationSessionWorker, 'host' | 'hostEnvironmentId'>> & {
+    requireChatShown?: boolean
+  }
 
 /** A worker whose terminal is gone and has no log to show opens its workspace, where its work is. Only a workspace its
  *  record places on the host that answered: a federated worker's is on another computer, and a row without a record
@@ -135,6 +137,7 @@ export async function openOrchestrationWorker(
     worker.title,
     target,
     {
+      requireChatShown: worker.requireChatShown,
       open: { ...structuredSessionOpenFeedback, terminalGone },
       terminal: {
         gone: terminalGone,

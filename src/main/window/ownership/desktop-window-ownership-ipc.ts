@@ -1,4 +1,8 @@
 import { ipcMain, type IpcMainEvent } from 'electron'
+import { parseExactHostId } from '#shared/window-ownership/window-claim-codec'
+import { isTerminalLeafId } from '#shared/workspace-layout/stable-pane-id'
+import type { TerminalPaneRevealTarget } from '#shared/workspace-layout/terminal-surfaces/terminal-pane-reveal'
+import { revealTerminalPaneInWindow } from '../renderer-relays/terminal-pane-reveal-relay'
 import { parseRoutableExecutionHostId } from '../../../shared/execution-host/execution-host'
 import { parseBotOpenTarget } from '../../../shared/window-ownership/bot-open-request'
 import * as claims from '../../../shared/window-ownership/window-claims'
@@ -64,6 +68,28 @@ type DesktopWindowOwnershipIpcCore = Pick<
   | 'listOtherWindowTabs'
   | 'deliverLateHeldInput'
 >
+
+async function selectTerminalPane(
+  identity: claims.WorkspaceIdentity,
+  target: TerminalPaneRevealTarget,
+  focus: boolean
+): Promise<{ ok: boolean }> {
+  // 终端标签可能已经关闭，须等所属窗口确认指定面板已显示。
+  let shown: Promise<boolean> | undefined
+  const selected = await selectWorkspace(identity, {
+    focus,
+    tabId: target.tabId,
+    deliver: (window) => {
+      shown = revealTerminalPaneInWindow(
+        window,
+        { ...target, requireOwner: true },
+        ipcMain,
+        () => {}
+      )
+    }
+  })
+  return { ok: selected && (await shown) === true }
+}
 
 export function installDesktopWindowOwnershipIpc(deps: {
   readonly core: DesktopWindowOwnershipIpcCore
@@ -278,6 +304,7 @@ export function installDesktopWindowOwnershipIpc(deps: {
       options?: {
         focus?: boolean
         tabId?: string
+        terminalLeafId?: string
         portUrl?: string
         revealFolderPath?: string
         providesInitialSurface?: boolean
@@ -312,6 +339,26 @@ export function installDesktopWindowOwnershipIpc(deps: {
       const identity = claims.workspaceIdentityOf(workspace.hostId, workspace.workspaceKey)
       const tabId =
         typeof options?.tabId === 'string' && options.tabId.length > 0 ? options.tabId : undefined
+      const leafId = options?.terminalLeafId
+      if (leafId !== undefined) {
+        const executionHostId = parseExactHostId(workspace.hostId)
+        if (
+          !executionHostId ||
+          !tabId ||
+          typeof leafId !== 'string' ||
+          !isTerminalLeafId(leafId) ||
+          portUrl !== undefined ||
+          path !== undefined ||
+          options?.providesInitialSurface
+        ) {
+          return { ok: false }
+        }
+        return selectTerminalPane(
+          identity,
+          { worktreeId: workspace.workspaceKey, executionHostId, tabId, leafId },
+          options?.focus !== false
+        )
+      }
       // Use the gated main-window opener registered by main-window-actions.
       const ok = await selectWorkspace(identity, {
         focus: options?.focus !== false,

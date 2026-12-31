@@ -10,17 +10,19 @@ import { useTranslate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
 import { appStoreActions } from '@/store/actions'
 import { botChatTreeWorkerOpen } from '../../chat-tree/BotChatTreeWorkerRow'
+import { openTaskWorkerPane } from '../../chats/bot-session-open'
 import { StatusIcon, TaskContext } from './TaskNavigation'
 import { isFront, type Session, type Thread } from './chat-navigation'
 
 type View = BotSidebarChatView<Worktree>
 function Workers({ node, front }: { node: Thread; front?: string }) {
   const t = useTranslate()
+  const nav = useContext(TaskContext)
   const page = node.page
   return (
     <>
       {node.workers.map(({ worker, status, titles }: Session) => {
-        const open = botChatTreeWorkerOpen(node.bot, worker)
+        const open = botChatTreeWorkerOpen(node.bot, worker, openTaskWorkerPane)
         const active = !!front && worker.chatSessionId === front
         const title = worker.title || worker.agent || t('bots.navigation.worker', 'Worker')
         const [prefix, ...rest] = title.split(/[｜|：]/u)
@@ -30,7 +32,7 @@ function Workers({ node, front }: { node: Thread; front?: string }) {
           <button
             key={worker.key}
             type="button"
-            onClick={open}
+            onClick={open ? () => nav?.openWorker(open) : undefined}
             disabled={!open}
             aria-current={active || undefined}
             title={titles.join('\n')}
@@ -200,11 +202,8 @@ export function ThreadRows({
       return
     }
     const target = jumpId === undefined ? undefined : nodes.get(jumpId)
-    // 主聊天成功打开后，前台标签可能稍后才同步。终端任务也没有对应的聊天标签。
-    if (
-      !target ||
-      (target.chat.origin !== 'home' && !target.chat.run && !isFront(target.chat, front))
-    ) {
+    // 仅当前请求确认成功后才会产生 jump，目标标签可能在其他窗口。
+    if (!target) {
       jump.finish()
       return
     }
@@ -225,7 +224,7 @@ export function ThreadRows({
       last.current = jump
       jump.finish()
     }
-  }, [jump, jumpId, front, nodes, bot, folds, views])
+  }, [jump, jumpId, nodes, bot, folds, views])
   if (!nav) {
     return null
   }
