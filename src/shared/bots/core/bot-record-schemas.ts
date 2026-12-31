@@ -225,6 +225,17 @@ export const BotSchema = lazyZodSchema(() =>
     /** With the worker fleet on, where its automations' runs in a new conversation go unless an
      *  automation chooses; absent runs here. Older hosts drop it. */
     runsOn: AutomationRunsOnSchema.optional().catch(undefined),
+    /** Its confirmed delete is under way: it takes nothing new. `preparing`: nothing was deleted yet.
+     *  `chats`: the confirmed ones, the only ones that go. `paused`: what it goes back to if it stays.
+     *  Older hosts drop it. */
+    deleting: z
+      .object({
+        phase: z.enum(['preparing', 'finishing']),
+        chats: z.array(z.string()),
+        paused: z.boolean()
+      })
+      .optional()
+      .catch(undefined),
     /** An owner's override; absent, the bot's chats start like any native chat. */
     permissionMode: z.enum(AGENT_CHAT_PERMISSION_MODES).optional(),
     /** On Default, by Home chat or group seat: the mode Orca last gave it, at creation or from the

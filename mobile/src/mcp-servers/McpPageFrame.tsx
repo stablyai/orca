@@ -4,9 +4,8 @@ import { useEffect, type ReactNode } from 'react'
 import { ScrollView, View } from 'react-native'
 import { RefreshControl } from '../components/list/RefreshControl'
 import { SafeAreaView, useSafeAreaInsets } from 'react-native-safe-area-context'
-import { ChevronLeft } from 'lucide-react-native'
 import { NavBar } from '../components/nav-bar/NavBar'
-import { NavBarButton } from '../components/nav-bar/NavBarButton'
+import { backButton } from '../components/nav-bar/NavBarButton'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { settingsScreenStylesSheet } from '../settings/settings-screen-frame'
 import { spacing } from '../theme/mobile-theme'
@@ -16,8 +15,9 @@ import { useMobileColors } from '../theme/use-mobile-color-scheme'
 export function McpPageFrame(props: {
   title: string
   subtitle?: string
-  /** Absent where the page has nothing to go back to, such as a Home tab. */
-  onBack?: () => void
+  /** Null while the list stands beside this page; absent where nothing is behind it, as on
+   *  a Home tab. */
+  onBack?: (() => void) | null
   trailing?: ReactNode
   /** An offline or reconnecting line pinned directly under the nav bar. */
   banner?: ReactNode
@@ -45,15 +45,7 @@ export function McpPageFrame(props: {
         <NavBar
           grouped
           style={styles.bar}
-          leading={
-            props.onBack ? (
-              <NavBarButton
-                icon={ChevronLeft}
-                accessibilityLabel={t('common.back', 'Back')}
-                onPress={props.onBack}
-              />
-            ) : undefined
-          }
+          leading={backButton(props.onBack ?? null, t('common.back', 'Back'))}
           title={props.title}
           subtitle={props.subtitle || undefined}
           trailing={props.trailing}

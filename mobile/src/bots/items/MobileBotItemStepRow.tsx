@@ -2,6 +2,7 @@
 // thumb reaches them: [up] "4 of 6" [down].
 import { Pressable, Text, View } from 'react-native'
 import { ChevronDown, ChevronUp, type LucideIcon } from 'lucide-react-native'
+import { RailStepper } from '../../components/nav-bar/RailStepper'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { feedback, radii, spacing, type } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
@@ -10,34 +11,43 @@ import type { PhoneBotItemStepper } from './use-phone-bot-item-walk'
 
 export function MobileBotItemStepRow({
   stepper,
-  online
+  online,
+  inRail = false
 }: {
   stepper: PhoneBotItemStepper
   /** Offline, both arrows rest, as on the desktop. */
   online: boolean
+  /** Standing in the side strip instead. */
+  inRail?: boolean
 }) {
   const t = useMobileTranslation()
   const styles = useThemedStyles(stylesSheet)
+  const step = (by: -1 | 1, label: string) => ({
+    label,
+    disabled: !online || !stepper.canStep(by),
+    onPress: () => stepper.step(by)
+  })
+  const previous = step(-1, t('bots.items.view.previous', 'Previous item'))
+  const next = step(1, t('bots.items.view.next', 'Next item'))
+  if (inRail) {
+    return (
+      <RailStepper
+        previous={previous}
+        next={next}
+        place={{ position: stepper.index, count: stepper.total }}
+      />
+    )
+  }
   return (
     <View style={styles.row}>
-      <StepButton
-        icon={ChevronUp}
-        label={t('bots.items.view.previous', 'Previous item')}
-        disabled={!online || !stepper.canStep(-1)}
-        onPress={() => stepper.step(-1)}
-      />
+      <StepButton icon={ChevronUp} {...previous} />
       <Text style={styles.place} numberOfLines={1}>
         {t('bots.items.view.placeOf', '{{index}} of {{total}}', {
           index: stepper.index,
           total: stepper.total
         })}
       </Text>
-      <StepButton
-        icon={ChevronDown}
-        label={t('bots.items.view.next', 'Next item')}
-        disabled={!online || !stepper.canStep(1)}
-        onPress={() => stepper.step(1)}
-      />
+      <StepButton icon={ChevronDown} {...next} />
     </View>
   )
 }

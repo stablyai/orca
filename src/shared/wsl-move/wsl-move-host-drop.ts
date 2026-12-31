@@ -29,6 +29,17 @@ export const WSL_MOVE_HOST_DROP_VALUES = [
 
 export type WslMoveHostDrop = (typeof WSL_MOVE_HOST_DROP_VALUES)[number]
 
+/** What a `connect_timeout` was still waiting for. Telemetry sends these as they are. */
+export const WSL_MOVE_CONNECT_WAIT_VALUES = [
+  'bridge_slot',
+  'running_check',
+  // `wsl.exe`, or the shell in it, had not reached the server's port.
+  'bridge_not_ready',
+  'server_silent'
+] as const
+
+export type WslMoveConnectWait = (typeof WSL_MOVE_CONNECT_WAIT_VALUES)[number]
+
 /** Where a move was when its host dropped a call. Telemetry sends these as they are. */
 export const WSL_MOVE_DROP_STEP_VALUES = [
   'preview',
