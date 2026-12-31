@@ -26,7 +26,7 @@ export type TerminalOscColorQueryParseResult =
   | { kind: 'partial' }
   | { kind: 'none' }
 
-export type TerminalOscTerminatorParseResult =
+type TerminalOscTerminatorParseResult =
   | { kind: 'complete'; endIndex: number }
   | { kind: 'partial' }
   | { kind: 'none' }
@@ -98,7 +98,7 @@ function clampByte(value: number): number {
   return Math.min(255, Math.max(0, Math.round(value)))
 }
 
-export function terminalOscColorQueryReply(
+function terminalOscColorQueryReply(
   colors: TerminalOscColorQueryReplyColors,
   slot: TerminalOscColorQuerySlot
 ): string | null {

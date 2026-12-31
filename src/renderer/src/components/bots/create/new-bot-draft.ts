@@ -6,21 +6,21 @@ import {
   BOT_PURPOSE_MAX_LENGTH,
   proposalIdentity,
   type BotProposal
-} from '../../../../../shared/bots/create/bot-proposal'
-import { botTemplate, type BotTemplateSkill } from '../../../../../shared/bots/create/bot-templates'
-import { botTemplateText } from '../../../../../shared/bots/create/bot-template-text'
-import { sliceAtCodeUnitLimit } from '../../../../../shared/text/surrogate-safe-text-slice'
-import { finalSentenceStop, joinSentences } from '../../../../../shared/text/sentence-joining'
+} from '#shared/bots/create/bot-proposal'
+import { botTemplate, type BotTemplateSkill } from '#shared/bots/create/bot-templates'
+import { botTemplateText } from '#shared/bots/create/bot-template-text'
+import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
+import { finalSentenceStop, joinSentences } from '#shared/text/sentence-joining'
 import type { NewBotProposalDraft } from './NewBotProposalFields'
 
-export type NewBotDraft = NewBotProposalDraft & { purpose: string }
+type NewBotDraft = NewBotProposalDraft & { purpose: string }
 
 /** A built-in template's words read in the UI language; anything else shows as written. */
 const shownText = (text: string | undefined, t: Translate): string | undefined =>
   text === undefined ? undefined : botTemplateText(text, t)
 
 /** A template's identity box: what it watches, does and reports, one editable text. */
-export const templateIdentity = (proposal: BotProposal | undefined): string | undefined =>
+const templateIdentity = (proposal: BotProposal | undefined): string | undefined =>
   (proposal && botTemplate(proposal.templateId) && proposalIdentity(proposal)) || undefined
 
 /** The identity box in the UI language: the template's lines translated, put together as sentences. */
@@ -144,7 +144,7 @@ export function hasUnsavedNewBotDraft(
 }
 
 /** Whether the identity box still holds the template's text, as written or as shown. */
-export function identityUntouched(
+function identityUntouched(
   proposal: BotProposal | undefined,
   purpose: string,
   t: Translate

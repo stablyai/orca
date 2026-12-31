@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
-import type { ChatOutgoing, ChatSendResult } from '#shared/plugins/workers/plugin-chat-protocol'
+import type { ChatOutgoing, ChatDone } from '#shared/plugins/workers/plugin-chat-protocol'
 import type { ConversationEvent } from '../../external-conversations/external-conversation-events'
 import { makeFakeJournal } from '../../lark/__tests__/fake-reply-journal'
 import type { PluginChatConnection } from '../workers/parent-process/plugin-worker-chat-connections'
@@ -34,9 +34,9 @@ let can: string[]
 let hasButtons: boolean
 let button: string | undefined
 /** Before the app takes a post, a change or a removal. */
-let app: (call: 'send' | 'edit' | 'remove' | 'busy') => Promise<ChatSendResult | void> | void
+let app: (call: 'send' | 'edit' | 'remove' | 'busy') => Promise<ChatDone | void> | void
 /** The same for a "working" post alone. */
-let asWorking: (message: ChatOutgoing) => Promise<ChatSendResult | void> | ChatSendResult | void
+let asWorking: (message: ChatOutgoing) => Promise<ChatDone | void> | ChatDone | void
 let quit: () => void
 let written: () => Promise<void>
 /** Everything that was to follow has followed: nothing here takes longer than the file of Orca. */
@@ -73,6 +73,7 @@ async function startOrca() {
   const state = new ChatAppStateStore(join(folder, 'state.json'))
   written = () => state.saved()
   await state.ready()
+  written = () => state.saved()
   state.met(ID, { id: 'maya' }, 'dm')
   const journal = async () => saved.journal
   const outbox: ChatAppOutbox = new ChatAppOutbox({
@@ -102,8 +103,9 @@ async function startOrca() {
       }
       return said ?? { kind: 'done', id }
     },
-    edit: async ({ message }, { text }) => {
+    edit: async ({ message }, { text, buttons }) => {
       const said = await app('edit')
+      button = buttons[0]?.id
       shown.set(message, text)
       return said ?? { kind: 'done' }
     },
@@ -117,6 +119,9 @@ async function startOrca() {
     },
     download: async () => ({ kind: 'unknown' }),
     history: async () => ({ kind: 'unknown' }),
+    openDirect: async () => ({ kind: 'unknown' as const }),
+    find: async () => ({ kind: 'unknown' as const }),
+    isMember: async () => ({ kind: 'unknown' as const }),
     busy: async ({ message }, on) => {
       const said = await app('busy')
       if (!said) {
@@ -154,20 +159,21 @@ async function startOrca() {
   }
   return { state, outbox, working, connection, connect, ask, answer }
 }
-const texts = () => [...shown.values()]
+const texts = () => [...shown.values()].map((text) => text.split('\n\nReply to')[0])
 const WORKING = 'Working on it…'
 
 it('shows one post for two questions, until both are answered', async () => {
   const { ask, answer } = await startOrca()
   const slow = Promise.withResolvers<void>()
-  app = (call) => (call === 'remove' ? slow.promise : undefined)
+  let removals = 0
+  app = (call) => (call === 'remove' && ++removals ? slow.promise : undefined)
   ask('q1')()
   ask('q2')()
   await expect.poll(texts).toEqual([WORKING])
   answer('q1')
   await expect.poll(texts).toEqual([WORKING, 'Answer to q1'])
   await settled()
-  expect(texts()).toEqual([WORKING, 'Answer to q1'])
+  expect(removals).toBe(0)
   answer('q2')
   await expect.poll(texts).toEqual([WORKING, 'Answer to q1', 'Answer to q2'])
   await settled()
@@ -259,7 +265,7 @@ it('takes a post away by itself when the limit of the app is over, and not befor
   app = (call) => {
     tries += Number(call === 'remove')
     return call === 'remove' && tries === 1
-      ? Promise.resolve({ kind: 'later', afterMs: 1_200 })
+      ? Promise.resolve({ kind: 'later', afterMs: 0 })
       : undefined
   }
   answer('q1')
@@ -390,14 +396,14 @@ it('changes a post one step at a time, and never after it was taken away', async
 })
 
 it('gives up after a few tries, until the app connects again', async () => {
-  const { ask, answer, connect, outbox, connection } = await startOrca()
+  const { ask, answer, working, outbox, connection } = await startOrca()
   ask('q1')()
   await expect.poll(texts).toEqual([WORKING])
   let tries = 0
   app = (call) => (call === 'remove' && ++tries ? Promise.resolve({ kind: 'unknown' }) : undefined)
   answer('q1')
   for (let again = 0; again < 8; again += 1) {
-    connect()
+    working.clean(ID)
     await settled()
   }
   expect(tries).toBe(5)
@@ -487,6 +493,13 @@ it('stops only the work that its post shows, and only from there', async () => {
   await expect.poll(texts).toEqual([WORKING])
   const { press, stopped, answers } = await stopping(orca)
   orca.working.handle(turn('turn-started', 7))
+  vi.spyOn(Date, 'now').mockReturnValue(Date.now() + 3_000)
+  const conversation = { source: 'plugin', externalId: ROOM }
+  const activity = { kind: 'activity', conversation, text: 'Testing', turnId: 7 }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only what is read of such an event.
+  orca.working.handle(activity as ConversationEvent)
+  // In some apps a change without its button would take it away.
+  await expect.poll(texts).toEqual(['Testing'])
   expect(await press({}, `${ID}2`)).toEqual({ note: 'No active turn to stop.' })
   await press({ at: { chat: 'other', message: [...shown.keys()][0] } })
   await press({ at: { chat: 'room', message: 'older' } })
@@ -535,6 +548,32 @@ it('shows the post without a button when the app has none or refuses it', async 
   plain.ask('q1')()
   await expect.poll(texts).toEqual([WORKING])
   expect(button).toBeUndefined()
+  // There a reply to this very post stops it.
+  const [[post, text] = []] = [...shown]
+  expect(text).toContain('Reply to this message with "stop"')
+  const typed = (words: string, to = post, more: object = {}) =>
+    plain.working.typed(ROOM, {
+      id: 'r1',
+      chat: { id: 'room', kind: 'group' },
+      sender: { id: 'noor' },
+      text: words,
+      addressed: 'nobody',
+      forwarded: [],
+      replyTo: { id: to },
+      ...more
+    })
+  expect(typed('stop', 'q1')).toBeNull()
+  for (const words of ['please do not stop', '请不要 stop', 'stop 这个任务', 'stop 1', '1']) {
+    expect(typed(words)).toBeNull()
+  }
+  expect(typed('stop', post, { forwarded: [{ text: 'x' }] })).toBeNull()
+  expect(typed('stop', post, { files: [{ id: 'f1' }] })).toBeNull()
+  expect(typed('stop', post, { chat: { id: 'other', kind: 'group' } })).toBeNull()
+  plain.working.handle(turn('turn-started', 7))
+  const { press, stopped } = await stopping(plain)
+  expect(await press(typed('Stop!') ?? {})).toEqual({ note: 'Stopping…' })
+  expect(stopped).toEqual([[ROOM, 7]])
+  await plain.working.leave(ID)
   shown.clear()
   hasButtons = true
   asWorking = ({ buttons }) => (buttons ? { kind: 'never', why: 'refused' } : undefined)

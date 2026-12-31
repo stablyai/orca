@@ -56,12 +56,7 @@ export function createCodexSessionJournalTranslator(input: {
         dispatchRequestOrigin: (clientMessageId) => dispatchEchoes.requestOrigin(clientMessageId),
         dispatchTurnOpener: (threadId, turnId) => dispatchEchoes.turnOpener(threadId, turnId),
         subagentExecutions: input.subagentExecutions,
-        mcpApps: new CodexMcpAppCapture(() => {
-          const connection = input.connection()
-          return connection && !connection.closed
-            ? (method, params, options) => connection.request(method, params, options)
-            : null
-        }),
+        mcpApps: new CodexMcpAppCapture(input.connection),
         bindPromptItemId: (journalItemId, threadId, promptKey, turnId) =>
           prompts.bindJournalItemId(journalItemId, threadId, promptKey, turnId),
         clearPromptTurn: (threadId, turnId) => prompts.clearTurn(threadId, turnId),

@@ -36,6 +36,7 @@ const knownHostsFailureBackoff = new Map<
   { retryAt: number; delayMs: number; hosts: readonly string[] }
 >()
 const knownHostsInFlightByExecutionContext: CoalescedProbes<readonly string[]> = new Map()
+export const defaultHostProbes: CoalescedProbes<string | null> = new Map()
 export const storedLoginProbes: CoalescedProbes<boolean> = new Map()
 export const allHostsProbes: CoalescedProbes<void> = new Map()
 /** When `auth status --all` may run again per execution context; a finished run is never repeated. */
@@ -79,6 +80,7 @@ export function _resetKnownHostsCache(): void {
   knownHostsCacheByExecutionContext.clear()
   configuredHostsByExecutionContext.clear()
   knownHostsInFlightByExecutionContext.clear()
+  defaultHostProbes.clear()
   storedLoginProbes.clear()
   allHostsProbes.clear()
   allHostsRetryAt.clear()

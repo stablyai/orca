@@ -15,7 +15,7 @@ import type { QueuedMessageOwed } from '../../../../native-chat/agent-session-jo
 import {
   orchestrationMailNotice,
   type AgentMessageSource
-} from '../../../../../shared/agent-session/journal/agent-session-message-source'
+} from '#shared/agent-session/journal/agent-session-message-source'
 import { StructuredMailboxParking } from '../structured-mail/structured-mailbox-parking'
 import { ownerAdjustedOwed, selectOwnedMail } from '../../structured-mail-owner-narrowing'
 import { StructuredMailOverdue } from '../structured-mail/structured-mail-overdue'

@@ -1,8 +1,8 @@
 import { beforeEach, expect, it, vi } from 'vitest'
 import { toast } from 'sonner'
 import { useAppStore } from '@/store'
-import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
-import { makePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
+import { makePaneKey } from '#shared/workspace-layout/stable-pane-id'
 import { resolveAgentAccountRestartResumeStartup } from '../agent-session/accounts/agent-account-restart-startup'
 import {
   getAntigravityAccountSwitchPrompt,

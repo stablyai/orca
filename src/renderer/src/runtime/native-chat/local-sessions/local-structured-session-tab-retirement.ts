@@ -1,15 +1,15 @@
 import type { WorktreeRuntimeOwnerState } from '../../../lib/workspace/ownership/worktree-runtime-owner-state'
-import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../shared/workspace/identity/floating-workspace-id'
-import { folderWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
+import { FLOATING_TERMINAL_WORKTREE_ID } from '#shared/workspace/identity/floating-workspace-id'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import type { WebSessionTabsSyncState } from '../../web-session-tabs-sync/state'
 import {
   selectDetectedWorktreesByRepo,
   selectFolderWorkspaces,
   selectWorktreesByRepo
 } from '../../../store/workspaces/catalog/workspace-record-fields'
-import { structuralValuesEqual } from '../../../../../shared/collections/structural-value-equality'
-import type { Tab } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
-import type { RuntimeMobileSessionTabsResult } from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+import { structuralValuesEqual } from '#shared/collections/structural-value-equality'
+import type { Tab } from '#shared/workspace-layout/tab-groups/tab-types'
+import type { RuntimeMobileSessionTabsResult } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 
 export type StructuredSessionTabPublicationVersion = {
   publicationEpoch: string

@@ -9,7 +9,7 @@ import {
   readBotMemoryHistory,
   undoBotMemoryChange
 } from '@/lib/bot-catalog'
-import { parseBotMemoryFacts } from '../../../../../shared/bot-memory-lines'
+import { parseBotMemoryFacts } from '#shared/bot-memory-lines'
 import { BotMemoryHistory } from './BotMemoryHistory'
 import { type BotMemoryEdits, BotMemoryList } from './BotMemoryList'
 import type { BotHomeFile } from './use-bot-home-file'

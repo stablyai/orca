@@ -6,7 +6,7 @@ import { isRpcDeliveryUnknown } from '../../transport/rpc/rpc-delivery-ambiguity
 import {
   isStreamedBrowserClipboardKey,
   readStreamedBrowserClipboardText
-} from '../../../../src/shared/browser/guest-lifecycle/browser-streamed-clipboard'
+} from '#shared/browser/guest-lifecycle/browser-streamed-clipboard'
 import {
   browserKeypress,
   browserPointerDown,
@@ -15,8 +15,9 @@ import {
 } from './mobile-browser-command-operations'
 import type { BrowserPoint } from './browser-touch-geometry'
 import type { BrowserPageParams } from './use-mobile-browser-request'
+import { failToast } from '../../components/feedback/fail-toast'
 
-export type WriteMobileClipboardFn = (reply: unknown) => Promise<boolean>
+type WriteMobileClipboardFn = (reply: unknown) => Promise<boolean>
 
 export async function writeMobileStreamedClipboardText(
   reply: unknown,
@@ -32,7 +33,7 @@ export async function writeMobileStreamedClipboardText(
     return false
   }
   await clipboard.writeText(text).catch(() => {
-    onToast(translate('components.sourceCopyButton.copyFailed', 'Copy failed'), 1500)
+    failToast(onToast, translate('components.sourceCopyButton.copyFailed', 'Copy failed'), 1500)
   })
   return true
 }

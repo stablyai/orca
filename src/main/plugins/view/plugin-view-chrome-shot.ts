@@ -5,8 +5,8 @@ import type { WebContents } from 'electron'
 import type {
   PluginChromeRegion,
   PluginViewColorScheme
-} from '../../../shared/plugins/view/plugin-view-protocol'
-import { PluginCliError } from '../../../shared/plugins/approval/plugin-cli-approval'
+} from '#shared/plugins/view/plugin-view-protocol'
+import { PluginCliError } from '#shared/plugins/approval/plugin-cli-approval'
 import { capturePluginPanelPng, withPaintingWhileHidden } from './plugin-view-capture'
 import { requestPluginViewFromRenderer } from './plugin-view-renderer-relay'
 import { pluginShotThemeDecision } from './plugin-shot-policy'

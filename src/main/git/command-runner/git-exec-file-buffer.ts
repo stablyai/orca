@@ -12,11 +12,11 @@ import { acquireGitAdmission, releaseGitAdmissionAfter } from './admission/git-s
 import {
   GitCommandTimeoutError,
   gitCommandTimeoutMs
-} from '../../../shared/git/commands/git-command-timeout'
+} from '#shared/git/commands/git-command-timeout'
 import { readCapturedGitBuffer } from './process-capture/captured-git-output'
 import { runUnlessGitCwdKnownMissing } from './host-routing/missing-git-spawn-cwd'
 import { routeLocalGitOptions, runAdmittedWslGit } from './host-routing/local-git-runtime-route'
-import { classifyGitCommand } from '../../../shared/git/commands/git-command-classification'
+import { classifyGitCommand } from '#shared/git/commands/git-command-classification'
 import { throwIfWslStopTripped } from '../../wsl/filesystem/wsl-stop-tripwire-scope'
 import { gitRunsIn } from './host-routing/git-runs-in'
 

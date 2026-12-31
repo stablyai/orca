@@ -7,7 +7,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import type {
   BrowserGrabPayload,
   GrabIntent
-} from '../../../../../../shared/browser/element-grab/browser-grab-types'
+} from '#shared/browser/element-grab/browser-grab-types'
 import type { GrabModeHook } from '../grab/useGrabMode'
 import type { BrowserAnnotateTool } from './browser-annotate-tool-types'
 

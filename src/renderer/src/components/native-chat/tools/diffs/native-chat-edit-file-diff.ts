@@ -2,8 +2,8 @@ import { processFile, type ChangeTypes, type FileDiffMetadata } from '@pierre/di
 import type {
   NativeChatEditFile,
   NativeChatEditLine
-} from '../../../../../../shared/native-chat/tools/native-chat-edit-model'
-import { nativeChatEditFilePatchText } from '../../../../../../shared/native-chat/tools/native-chat-edit-cards'
+} from '#shared/native-chat/tools/native-chat-edit-model'
+import { nativeChatEditFilePatchText } from '#shared/native-chat/tools/native-chat-edit-cards'
 
 type EditFileDiff = { diff: FileDiffMetadata; showLineNumbers: boolean }
 type Region = NativeChatEditLine[]

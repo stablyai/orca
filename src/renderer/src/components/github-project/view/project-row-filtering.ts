@@ -1,17 +1,14 @@
-import type {
-  GitHubProjectRow,
-  GitHubProjectTable
-} from '../../../../../shared/github/projects/project-types'
-import type { Repo } from '../../../../../shared/repository/repo-types'
+import type { GitHubProjectRow, GitHubProjectTable } from '#shared/github/projects/project-types'
+import type { Repo } from '#shared/repository/repo-types'
 
 /** Origin matches own the slug through their own remote; upstream matches are
  *  forks whose parent the row names. */
-export type ProjectRowSlugMatchLookup = (
+type ProjectRowSlugMatchLookup = (
   slug: string | null | undefined,
   host?: string
 ) => { origin: readonly Repo[]; upstream: readonly Repo[] }
 
-export type SelectedProjectRowResolution =
+type SelectedProjectRowResolution =
   | { status: 'loading' }
   | { status: 'invalid_slug' }
   | { status: 'no_global_match' }

@@ -12,7 +12,7 @@ import {
 } from '../../db/worker-dispatch/worker-restart-resume'
 import type { TerminalWorkerRestartResume } from './terminal-worker-restart-resume'
 
-export type TerminalWorkerRestartOffersDeps = {
+type TerminalWorkerRestartOffersDeps = {
   getDb: () => OrchestrationDb | null
   resume: Pick<TerminalWorkerRestartResume, 'resumeOffered' | 'forget'>
   /** Today's outcome for a lost worker: its Dispatch fails and its coordinator hears it was lost. */

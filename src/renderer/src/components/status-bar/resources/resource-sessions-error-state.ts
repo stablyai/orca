@@ -1,4 +1,4 @@
-import type { MemorySnapshot } from '../../../../../shared/diagnostics/process-stats-types'
+import type { MemorySnapshot } from '#shared/diagnostics/process-stats-types'
 
 // Host answered the memory request with no snapshot (e.g. web); the IPC path itself is healthy.
 export const MEMORY_SNAPSHOT_UNAVAILABLE_ERROR = 'memory_snapshot_unavailable'

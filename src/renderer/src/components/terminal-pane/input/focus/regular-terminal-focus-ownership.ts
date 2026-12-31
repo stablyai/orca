@@ -10,7 +10,7 @@ import {
   type TerminalImeInputContextRefocusScheduler
 } from '@/lib/text-input/ime/terminal-ime-input-context-refresh'
 
-export type TerminalInputFocusSync = (focused: boolean) => void
+type TerminalInputFocusSync = (focused: boolean) => void
 
 export function isXtermHelperTextarea(target: EventTarget | null): target is HTMLElement {
   return target instanceof HTMLElement && target.classList.contains('xterm-helper-textarea')

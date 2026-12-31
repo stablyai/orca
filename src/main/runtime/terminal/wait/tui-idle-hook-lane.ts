@@ -47,7 +47,7 @@ export function retainedTailIncludes(
   return false
 }
 
-export type TuiIdleHookTurnRead = {
+type TuiIdleHookTurnRead = {
   agent: TuiAgent
   handles: Iterable<string>
   paneKeys: Iterable<string>
@@ -188,7 +188,7 @@ function readClaudeBackgroundHoldRow(read: TuiIdleHookTurnRead): AgentStatusIpcP
 }
 
 /** The tui-idle verdicts the hook lane can reach (a subset of `TuiIdleVerdict`). */
-export type TuiIdleHookVerdict =
+type TuiIdleHookVerdict =
   | { kind: 'ready-strong' }
   | { kind: 'ready-weak' }
   | { kind: 'working' }

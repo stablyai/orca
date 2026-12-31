@@ -2,7 +2,7 @@ import { Info } from 'lucide-react-native'
 import {
   botOfflineSkillsLines,
   type BotOfflineSkillsNotice
-} from '../../../../../../src/shared/native-chat/transcript/notices/bot-offline-skills-notice'
+} from '#shared/native-chat/transcript/notices/bot-offline-skills-notice'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { MobileNativeChatNoticeCard } from './MobileNativeChatNoticeCard'
 
