@@ -15,7 +15,7 @@ import { invalidateAuthorizedRootsCache } from '../../workspaces/authorized-root
 import { ensureDirectory, withoutStrayTrailingSpace } from '../../filesystem/ensure-directory'
 import { isENOENT } from '../../filesystem/local-file-io/filesystem-path-containment'
 import type { RuntimeStore } from '../construction/runtime-store-contract'
-import { relistHiddenProject } from '../../workspaces/catalog/relist-hidden-project'
+import { relistHiddenProject } from '../../persistence/tracking-repos/relist-hidden-project'
 import { runtimePathsEqual } from '../workspaces/catalog/runtime-worktree-path-identity'
 import { runtimeRepoIsRegistrationCandidate } from '../workspaces/catalog/runtime-worktree-selection'
 import { refuseWindowsDriveProject } from './windows-drive-folder-exemption'

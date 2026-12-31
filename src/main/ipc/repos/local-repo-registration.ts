@@ -13,7 +13,7 @@ import { prepareLocalWorktreeRootForRepo } from '../../workspaces/creation/workt
 import { describeWslUncAccessDenied } from '../../wsl/filesystem/wsl-unc-access-denied'
 import { createLocalProjectRecord } from '../../workspaces/catalog/local-project-record'
 import { hasGitMarker } from '../../runtime/files/server-browse/browse-git-repo-marker'
-import { relistHiddenProject } from '../../workspaces/catalog/relist-hidden-project'
+import { relistHiddenProject } from '../../persistence/tracking-repos/relist-hidden-project'
 import { reopenProjectAsFolder } from '../../workspaces/catalog/reopen-project-as-folder'
 import { errorMessage } from '#shared/errors/error-message'
 import {

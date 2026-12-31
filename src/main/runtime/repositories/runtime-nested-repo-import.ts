@@ -28,7 +28,7 @@ import {
 } from '../../project-groups/nested-import-queue'
 import { keepProjectRow } from '../../persistence/tracking-repos/project-add-claims'
 import { getRepoName } from '../../git/repositories/repository-name'
-import { relistHiddenProject } from '../../workspaces/catalog/relist-hidden-project'
+import { relistHiddenProject } from '../../persistence/tracking-repos/relist-hidden-project'
 import type { RuntimeStore } from '../construction/runtime-store-contract'
 import { refuseWslHostWindowsDrivePath } from '../terminal/launch/wsl-host-windows-drive-guard'
 

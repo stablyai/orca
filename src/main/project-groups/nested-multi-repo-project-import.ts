@@ -21,7 +21,7 @@ import { getRepoKind, isFolderRepo } from '#shared/repository/repo-kind'
 import { detectRepoLocalMetadata } from '../repository-icons/repo-icon-autodetect'
 import { runTaskFolderGit } from '../runtime/workspaces/task-folder/task-folder-git'
 import { keepProjectRow } from '../persistence/tracking-repos/project-add-claims'
-import { relistHiddenProject } from '../workspaces/catalog/relist-hidden-project'
+import { relistHiddenProject } from '../persistence/tracking-repos/relist-hidden-project'
 import type { ProjectFolderAdmission } from '../wsl/host-lifecycle/wsl-offline-project-admission'
 import { createNestedRepoImportTargetResolver } from './nested-repo-import-target'
 
