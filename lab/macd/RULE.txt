@@ -366,7 +366,14 @@ SILENT 3 Added before any run, asked for by the coordinator: main got #97423 (pr
                           Restart was about has ended, a new terminal works, and exactly two services run: the current one and the moved one.
           The same row once on arm64 with FIX = b18f6e32118e, the same two PRs without that fix: expected to FAIL on "unreachable older one" only. If it passes, the row can't show the
           fault and proves nothing about it. That commit's main is 6e2651d1956b.
-          Afterwards the frozen main is compared with the then current one: only files that either PR touches and the start and replacement code.
+          Changed before any run, asked for by the coordinator: FIX also holds #98456, which takes the second launchd slot at once when a moved service holds the normal one. The limit stays
+          28 s. Two additions to "A moved aside":
+          Time to the slot, recorded, not judged: from the launch's look at the normal slot until it has a slot, for every launch in the row. BASE (main) is the tree without #98456, on
+          both chips; the other two PRs don't touch that code.
+          Chat ends around the start, judged: the current service has ended by itself, the moved one still holds the normal slot. Its chat is closed just before the next launch looks at
+          that slot (round 1, also BASE), at that look (round 2), or 30 ms after it (round 3), so the slot gets free meanwhile. Then the moved service is gone, exactly one service runs
+          and a new terminal works, whichever slot was taken. No launch, or a moved service still there after 20 s, FAILS.
+          Afterwards the frozen main is compared with the then current one: only files that any of the three PRs touches and the start and replacement code.
 
 PANES   Added before any run. The same PR in a signed full build of it (FIX=1), on Node only, next to published v1.4.327 (no pass or fail: what it does today, and Retry after
           a Restart). One Mac each, macOS 15 arm64, test project only. Two terminals, app closed, service frozen, app opened, the button in the window pressed.

@@ -28,7 +28,14 @@ import {
   setInstalledBunAotRuntimePath
 } from '../../../../src/shared/runtime/desktop-bun-aot-runtime'
 import { Session } from './launchd-daemon-session'
-import { below, lookAside, startChat, type ChatHost } from './launchd-moved-aside'
+import {
+  below,
+  endChatAround,
+  lookAside,
+  startChat,
+  waitForCurrentToEnd,
+  type ChatHost
+} from './launchd-moved-aside'
 import {
   JIT_VERSION,
   prepareCopy,
@@ -384,6 +391,7 @@ async function ask(when?: string): Promise<void> {
     ...now()
   })
 }
+let chatEnded: Awaited<ReturnType<typeof endChatAround>> | null = null
 async function main(): Promise<void> {
   for (const step of (process.env.HANG_STEPS ?? '').split(' ')) {
     const [name, value] = step.split(':')
@@ -428,6 +436,12 @@ async function main(): Promise<void> {
       wanted = wanted === 'node' ? 'bun-jit' : 'node'
     } else if (name === 'chat') {
       state.chat = await startChat()
+    } else if (name === 'gone') {
+      say('gone', await waitForCurrentToEnd())
+    } else if (name === 'endchat') {
+      chatEnded = await endChatAround(state.chat!, value!)
+    } else if (name === 'ended') {
+      say('ended', { ...(await chatEnded!()), ...now() })
     } else if (name === 'aside') {
       // From here on "the service" is the one at the usual address.
       state.pid = servicePid()

@@ -21,7 +21,10 @@ const HUNG = 'ABC'
 export async function bundle(root, commit, out) {
   const src = `${out}-src`
   if (!existsSync(src)) {
-    execFileSync('git', ['worktree', 'add', '--detach', src, commit], { cwd: root, stdio: 'inherit' })
+    execFileSync('git', ['worktree', 'add', '--detach', src, commit], {
+      cwd: root,
+      stdio: 'inherit'
+    })
     symlinkSync(join(root, 'node_modules'), join(src, 'node_modules'))
     rmSync(join(src, PROOF), { recursive: true, force: true })
     cpSync(join(root, PROOF), join(src, PROOF), { recursive: true })
@@ -35,6 +38,30 @@ export async function bundle(root, commit, out) {
     logLevel: 'error',
     outfile: `${out}.cjs`,
     plugins: [
+      {
+        name: 'slot',
+        setup: (b) =>
+          b.onLoad({ filter: /macos\/macos-daemon-launchd\.ts$/ }, (a) => {
+            const text = readFileSync(a.path, 'utf8')
+            const from =
+              '  // Old-job retirement must leave enough time for bootstrap and readiness.\n'
+            const to =
+              '  // Remove the plist after bootstrap because its inherited environment may contain credentials.\n'
+            if (text.split(from).length !== 2 || text.split(to).length !== 2) {
+              throw new Error('the slot code moved')
+            }
+            return {
+              contents: text
+                .replace(from, `const labLook = Date.now(); globalThis.labSlotLook?.()\n${from}`)
+                .replace(
+                  to,
+                  `{ const slot = { ms: Date.now() - labLook, slot: labelSuffix ?? 'normal', staged: !!options.stagedMacHandover, bun: isBun }; (globalThis.labSlots ??= []).push(slot); console.log('HANG ' + JSON.stringify(['slot', slot])) }\n${to}`
+                ),
+              loader: 'ts',
+              resolveDir: join(a.path, '..')
+            }
+          })
+      },
       {
         name: 'telemetry',
         setup: (b) =>
@@ -89,7 +116,10 @@ export async function hang({ root, LAB, app, version, say, verdict, commits }) {
           }
         }
       )
-      appendFileSync(join(LAB, 'hang-log.txt'), `\n#### ${arm} ${runtime} ${name} ${round}: ${steps}\n${r.stdout}\n${r.stderr}\n`)
+      appendFileSync(
+        join(LAB, 'hang-log.txt'),
+        `\n#### ${arm} ${runtime} ${name} ${round}: ${steps}\n${r.stdout}\n${r.stderr}\n`
+      )
       const got = (r.stdout.match(/^HANG .*$/gm) ?? []).map((l) => JSON.parse(l.slice(5)))
       rows.push(got)
       if (r.status !== 0) {
@@ -97,11 +127,16 @@ export async function hang({ root, LAB, app, version, say, verdict, commits }) {
         break
       }
     }
-    const left = spawnSync('/usr/bin/pgrep', ['-f', profile], { encoding: 'utf8' }).stdout.trim().split('\n').filter(Boolean)
+    const left = spawnSync('/usr/bin/pgrep', ['-f', profile], { encoding: 'utf8' })
+      .stdout.trim()
+      .split('\n')
+      .filter(Boolean)
     for (const pid of left) {
       spawnSync('/bin/kill', ['-9', pid])
     }
-    for (const l of (spawnSync('/bin/launchctl', ['list'], { encoding: 'utf8' }).stdout.match(/com\.stablyai\.orca\.terminal\.\S+/g) ?? [])) {
+    for (const l of spawnSync('/bin/launchctl', ['list'], { encoding: 'utf8' }).stdout.match(
+      /com\.stablyai\.orca\.terminal\.\S+/g
+    ) ?? []) {
       spawnSync('/bin/launchctl', ['remove', l])
     }
     rmSync(profile, { recursive: true, force: true })
@@ -122,25 +157,51 @@ export async function hang({ root, LAB, app, version, say, verdict, commits }) {
     const wrong = []
     const first = works[0]
     works.forEach((w, i) => {
-      if (!w.terminal) wrong.push(`no terminal ${i}`)
-      if (!/^same signature/.test(w.identity)) wrong.push(`identity ${i}: ${w.identity}`)
-      if (w.runtime !== runtime) wrong.push(`runs on ${w.runtime}, wanted ${runtime} (${i})`)
-      if (w.running.length !== 1) wrong.push(`${w.running.length} services (${i})`)
+      if (!w.terminal) {
+        wrong.push(`no terminal ${i}`)
+      }
+      if (!w.identity.startsWith('same signature')) {
+        wrong.push(`identity ${i}: ${w.identity}`)
+      }
+      if (w.runtime !== runtime) {
+        wrong.push(`runs on ${w.runtime}, wanted ${runtime} (${i})`)
+      }
+      if (w.running.length !== 1) {
+        wrong.push(`${w.running.length} services (${i})`)
+      }
     })
-    if (works.length !== 2) wrong.push(`${works.length} of 2 checks`)
-    if (!first?.beforeGone) wrong.push('the old service is still there')
-    for (const x of pick(r.all, 'restart')) {
-      if (!x.result.success) wrong.push(`Restart: ${JSON.stringify(x.result)}`)
+    if (works.length !== 2) {
+      wrong.push(`${works.length} of 2 checks`)
     }
-    if (pick(r.all, 'marker').at(-1) !== counted) wrong.push(`marker is ${!counted}`)
-    if (events.length !== (counted ? 1 : 0)) wrong.push(`${events.length} events`)
+    if (!first?.beforeGone) {
+      wrong.push('the old service is still there')
+    }
+    for (const x of pick(r.all, 'restart')) {
+      if (!x.result.success) {
+        wrong.push(`Restart: ${JSON.stringify(x.result)}`)
+      }
+    }
+    if (pick(r.all, 'marker').at(-1) !== counted) {
+      wrong.push(`marker is ${!counted}`)
+    }
+    if (events.length !== (counted ? 1 : 0)) {
+      wrong.push(`${events.length} events`)
+    }
     if (counted) {
       const e = events[0]
-      if (!e?.ok || e.props.error_code !== 'jit_daemon_hung' || (e.props.ended_by_restart ?? false) !== byRestart) {
+      if (
+        !e?.ok ||
+        e.props.error_code !== 'jit_daemon_hung' ||
+        (e.props.ended_by_restart ?? false) !== byRestart
+      ) {
         wrong.push(`event ${JSON.stringify(e)}`)
       }
     }
-    verdict(!wrong.length, r.label, wrong.join('; ') || `${counted ? 'counted' : 'not counted'}, ${runtime}`)
+    verdict(
+      !wrong.length,
+      r.label,
+      wrong.join('; ') || `${counted ? 'counted' : 'not counted'}, ${runtime}`
+    )
   }
   if (process.argv[2] === 'silent') {
     silent({ one, say, verdict })
@@ -159,7 +220,12 @@ export async function hang({ root, LAB, app, version, say, verdict, commits }) {
             continue
           }
           const press = r.pick(r.all, 'restart')[0]
-          say(`TIME ${r.label}: Restart ${k === 'D' ? 'none' : `${press?.tookMs} ms`}, start ${r.pick(r.all, 'start').map((s) => s.tookMs).join('/')} ms`)
+          say(
+            `TIME ${r.label}: Restart ${k === 'D' ? 'none' : `${press?.tookMs} ms`}, start ${r
+              .pick(r.all, 'start')
+              .map((s) => s.tookMs)
+              .join('/')} ms`
+          )
           if (runtime === 'node') {
             slow[arm][name] = k === 'D' ? 0 : press?.tookMs
             judge(r, { counted: false, runtime: 'node' })
@@ -176,14 +242,21 @@ export async function hang({ root, LAB, app, version, say, verdict, commits }) {
     }
   }
   for (const name of Object.keys(ROWS)) {
-    verdict(slow.fix[name] - slow.base[name] <= 1500, `Node ${name}: Restart is not slower than before`, `${slow.base[name]} -> ${slow.fix[name]} ms`)
+    verdict(
+      slow.fix[name] - slow.base[name] <= 1500,
+      `Node ${name}: Restart is not slower than before`,
+      `${slow.base[name]} -> ${slow.fix[name]} ms`
+    )
   }
   if (extra) {
     return
   }
   const fell = new Set()
   for (const ms of [2000, 4000, 6000, 7000, 8000, 9000, 11_000]) {
-    const r = one('fix', 'bun-jit', `H late, thawed at ${ms}`, 0, [`prepare start open:2 freeze restart:${ms} works`, ...LAST])
+    const r = one('fix', 'bun-jit', `H late, thawed at ${ms}`, 0, [
+      `prepare start open:2 freeze restart:${ms} works`,
+      ...LAST
+    ])
     if (!r) {
       continue
     }
@@ -192,8 +265,14 @@ export async function hang({ root, LAB, app, version, say, verdict, commits }) {
     const asked = press.attempts.filter((a) => a.main && a.atMs < (press.endedAtMs ?? Infinity))
     asked.forEach((a, i) => thaw >= a.atMs && thaw <= a.atMs + a.tookMs && fell.add(i))
     const counted = /Timeout/.test(asked.at(-1)?.error ?? '')
-    say(`LATE ${ms}: thawed ${press.thawedAtMs}, ended ${press.endedAtMs}, counted should be ${counted}, ${JSON.stringify(press.attempts)}`)
+    say(
+      `LATE ${ms}: thawed ${press.thawedAtMs}, ended ${press.endedAtMs}, counted should be ${counted}, ${JSON.stringify(press.attempts)}`
+    )
     judge(r, { counted, byRestart: true, runtime: counted ? 'node' : 'bun-jit' })
   }
-  verdict(fell.has(0) && fell.has(1), 'H: a thaw fell into the first and into the second attempt', [...fell].join(' '))
+  verdict(
+    fell.has(0) && fell.has(1),
+    'H: a thaw fell into the first and into the second attempt',
+    [...fell].join(' ')
+  )
 }

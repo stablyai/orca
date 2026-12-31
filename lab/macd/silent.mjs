@@ -15,9 +15,11 @@ const ROWS = {
     steps: [
       'prepare start open:1 chat',
       'other start aside ask works aside',
-      'other start open:1 aside freeze',
+      'gone other start open:1 aside freeze',
       'other start ask works aside'
     ],
+    // The chat ends around the launch's look at the normal slot, so that slot gets free meanwhile.
+    last: ['before', 'look', 'after'].map((when) => `gone other endchat:${when} start ended works`),
     rounds: 3,
     aside: true
   },
@@ -70,8 +72,12 @@ export function asideFaults(r, baseQuestions) {
   const checks = r.pick(r.all, 'aside')
   const asks = r.pick(r.all, 'ask')
   const works = r.pick(r.all, 'works')
-  if (checks.length !== 4 || asks.length !== 2 || works.length !== 2) {
-    wrong.push(`${checks.length} of 4 looks, ${asks.length} of 2 Restarts, ${works.length} of 2`)
+  const [ended] = r.pick(r.all, 'ended')
+  if (checks.length !== 4 || asks.length !== 2 || works.length !== 3 || !ended) {
+    wrong.push(`${checks.length} of 4 looks, ${asks.length} of 2 Restarts, ${works.length} of 3`)
+  }
+  if (!ended?.gone || !ended.looked || !ended.slots?.length || ended.running.length !== 1) {
+    wrong.push(`UNANSWERED or not one service after the chat ended: ${JSON.stringify(ended)}`)
   }
   checks.forEach((x, i) => {
     const there = x.serviceAlive && x.record === x.service && x.helloPid === x.service
@@ -103,7 +109,7 @@ export function asideFaults(r, baseQuestions) {
     wrong.push(`${asks[1].tookMs} ms`)
   }
   works.forEach((w, i) => {
-    if (!w.terminal || w.running.length !== 2) {
+    if (!w.terminal || w.running.length !== (i === 2 ? 1 : 2)) {
       wrong.push(`works ${i}: ${w.terminal}, ${w.running.length} services`)
     }
   })
@@ -119,7 +125,13 @@ export function silent({ one, say, verdict }) {
       const seen = { base: [], fix: [] }
       for (const arm of ['base', 'fix']) {
         for (let round = 0; round < (arm === 'fix' || row.asBase ? row.rounds : 1); round++) {
-          const r = one(arm, runtime, name, round, row.steps)
+          const r = one(
+            arm,
+            runtime,
+            name,
+            round,
+            row.last ? [...row.steps, row.last[round]] : row.steps
+          )
           if (!r) {
             continue
           }
@@ -134,6 +146,12 @@ export function silent({ one, say, verdict }) {
               )
               .join(' / ')
             say(`ASIDE ${r.label}: ${JSON.stringify(r.pick(r.all, 'aside'))}`)
+            say(
+              `SLOT ${r.label}: ${JSON.stringify(r.pick(r.all, 'slot'))} starts ${r
+                .pick(r.all, 'start')
+                .map((x) => x.tookMs)
+                .join('/')} ms, chat ended ${JSON.stringify(r.pick(r.all, 'ended'))}`
+            )
             if (arm === 'base') {
               say(`MAIN ${r.label}, recorded only: ${what}; ${wrong.join('; ') || 'nothing wrong'}`)
             } else {
