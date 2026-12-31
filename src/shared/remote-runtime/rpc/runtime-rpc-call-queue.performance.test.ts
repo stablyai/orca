@@ -262,16 +262,17 @@ it('starts downloads at once behind stalled chat pictures and never gives pictur
   ])
 })
 
-it('starts bots.chat.open and bots.list behind 8 held ordinary calls inside the existing 8-slot attach lane without starving waiters', async () => {
+it('starts bots.chat.open and bots.list behind 8 held ordinary calls in the 8-slot bot-open lane without delaying terminal attach or history', async () => {
   const pool = new RuntimeRpcCallQueuePool()
   const ordinaryGates = Array.from({ length: 8 }, deferred)
-  const attachGates = Array.from({ length: 6 }, deferred)
+  const extraBotListGates = Array.from({ length: 6 }, deferred)
+  const historyGates = Array.from({ length: 6 }, deferred)
   const chatOpenGate = deferred()
   const botsListGate = deferred()
   const releaseAll = () => {
     chatOpenGate.resolve()
     botsListGate.resolve()
-    for (const gate of [...ordinaryGates, ...attachGates]) {
+    for (const gate of [...ordinaryGates, ...extraBotListGates, ...historyGates]) {
       gate.resolve()
     }
   }
@@ -301,26 +302,52 @@ it('starts bots.chat.open and bots.list behind 8 held ordinary calls inside the 
       botsListStarted: true
     })
 
-    // 6 more attach-lane calls fill the existing 8-slot lane; a 9th queues FIFO behind them.
-    const attachCalls = attachGates.map((gate) =>
+    // 6 more bots.list refreshes fill the existing 8-slot bot-open lane; a 9th queues FIFO behind them.
+    const extraBotLists = extraBotListGates.map((gate) =>
+      pool.enqueue('env-1', 'bots.list', () => gate.promise)
+    )
+    let botShow9Started = false
+    const botShow9 = pool.enqueue('env-1', 'bots.items.owner.show', async () => {
+      botShow9Started = true
+    })
+    expect(botShow9Started).toBe(false)
+
+    // Even with all 8 bot-open slots saturated and 6 histories in flight, terminal attach and history start at once.
+    const historyCalls = historyGates.map((gate) =>
       pool.enqueue('env-1', 'agentSession.history', () => gate.promise)
     )
-    let attach9Started = false
-    const attach9 = pool.enqueue('env-1', 'terminal.resolvePane', async () => {
-      attach9Started = true
+    let terminalStarted = false
+    let history7Started = false
+    const terminalResolve = pool.enqueue('env-1', 'terminal.resolvePane', async () => {
+      terminalStarted = true
     })
-    expect(attach9Started).toBe(false)
+    const history7 = pool.enqueue('env-1', 'agentSession.history', async () => {
+      history7Started = true
+    })
+    expect({ terminalStarted, history7Started }).toEqual({
+      terminalStarted: true,
+      history7Started: true
+    })
 
     chatOpenGate.resolve()
     await chatOpen
-    expect(attach9Started).toBe(true)
+    expect(botShow9Started).toBe(true)
 
     ordinaryGates[0].resolve()
     await ordinaryCalls[0]
     expect(ordinary9Started).toBe(true)
 
     releaseAll()
-    await Promise.all([...ordinaryCalls.slice(1), ordinary9, botsList, ...attachCalls, attach9])
+    await Promise.all([
+      ...ordinaryCalls.slice(1),
+      ordinary9,
+      botsList,
+      ...extraBotLists,
+      botShow9,
+      ...historyCalls,
+      terminalResolve,
+      history7
+    ])
   } finally {
     releaseAll()
   }

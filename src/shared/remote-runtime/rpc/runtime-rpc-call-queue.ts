@@ -2,7 +2,7 @@ import { abortSignalReason } from '../../concurrency/abort-signal-reason'
 import {
   isLongWaitRuntimeMethod,
   isBackgroundRuntimeMethod,
-  isBotItemShowRuntimeMethod,
+  isBotOpenRuntimeMethod,
   isTerminalAttachRuntimeMethod,
   limitedRead,
   type LimitedRead,
@@ -109,8 +109,8 @@ export class RuntimeRpcCallQueuePool {
         ? `${selector}\u0000stream-control`
         : isTerminalAttachRuntimeMethod(method)
           ? `${selector}\u0000terminal-attach`
-          : isBotItemShowRuntimeMethod(method)
-            ? `${selector}\u0000bot-item-show`
+          : isBotOpenRuntimeMethod(method)
+            ? `${selector}\u0000bot-open`
             : bulkRead
               ? `${selector}\u0000${chatImage ? 'chat-image' : 'bulk-read'}`
               : bulkWrite
