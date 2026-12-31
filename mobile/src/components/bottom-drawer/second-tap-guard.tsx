@@ -1,4 +1,12 @@
-import { useCallback, useContext, useEffect, useRef, useState, type ReactNode } from 'react'
+import {
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode
+} from 'react'
 import { View, type StyleProp, type ViewStyle } from 'react-native'
 import { CONTENT_RESIZE_MS, SECOND_TAP_MS } from '../motion/sheet-motion-values'
 import { HoldTapsContext } from './tap-hold'
@@ -23,6 +31,32 @@ export function useJustUncovered(covered: boolean): boolean {
  *  what comes back in the sheet, or what lies under it once it has gone. */
 export function useHoldTaps(): () => void {
   return useContext(HoldTapsContext)
+}
+
+/** A sheet that shrinks as a finger comes down on its top row leaves the tap outside it. For a moment
+ *  `covered` still counts everything up to where it stood. */
+export function useShrinkingSheet() {
+  const last = useRef({ width: 0, height: 0, stood: 0, shrankAt: -Infinity })
+  return useMemo(() => {
+    const isRecent = () => performance.now() - last.current.shrankAt < SECOND_TAP_MS
+    return {
+      onSize: ({ width, height }: { width: number; height: number }) => {
+        const { current } = last
+        if (height < current.height) {
+          // It eases down in many steps, all from the same place.
+          current.stood = isRecent() ? Math.max(current.stood, current.height) : current.height
+          current.shrankAt = performance.now()
+        }
+        current.width = width
+        current.height = height
+      },
+      covered: ({ fromCenter, overFoot }: { fromCenter: number; overFoot: number }) =>
+        isRecent() &&
+        Math.abs(fromCenter) <= last.current.width / 2 &&
+        overFoot >= 0 &&
+        overFoot <= last.current.stood
+    }
+  }, [])
 }
 
 // The second tap lands a little off the first.
