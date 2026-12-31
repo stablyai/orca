@@ -334,6 +334,7 @@
     "electron-builder": "26.15.3",
     "electron-updater": "^6.8.12",
     "electron-vite": "^6.0.0",
+    "entities": "4.5.0",
     "es-module-lexer": "3.0.5",
     "esbuild": "^0.28.2",
     "fflate": "0.8.4",
