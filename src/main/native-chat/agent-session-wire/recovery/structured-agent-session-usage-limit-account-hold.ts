@@ -65,6 +65,7 @@ function savedAccountScope(
   hit: string | undefined,
   selected: string | undefined,
   cut: Pick<HostUsageLimitCut, 'resetsAt'> & SwitchReset,
+  nextDemand: AccountQuotaDemand | undefined,
   read: NonNullable<AttributionHost['usageLimitAutoContinue']>['savedAntigravityUsage']
 ): UsageLimitAccountScope | undefined {
   if (!hit || hit !== selected || cut.resetsAt === undefined || cut.resetFromSwitch || !read) {
@@ -73,6 +74,7 @@ function savedAccountScope(
   const id = canonicalCooldownPayerId('antigravity', hit)
   return {
     scope: hit,
+    nextDemand,
     earlyReading: (cut, now) => (cut.chain === 0 && now < cut.resetsAt ? read(id) : undefined)
   }
 }
@@ -191,7 +193,13 @@ export class UsageLimitAccountHolds {
           scope = await reading
         }
         if (record.provider === 'antigravity' && !movedTo && quota && attributable) {
-          scope = savedAccountScope(hitAccountId, selected, limited, auto?.savedAntigravityUsage)
+          scope = savedAccountScope(
+            hitAccountId,
+            selected,
+            limited,
+            recordQuotaDemand(record),
+            auto?.savedAntigravityUsage
+          )
         }
       }
     } catch {

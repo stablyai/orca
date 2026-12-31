@@ -135,16 +135,27 @@ function staleRefusalAt(
 }
 
 function recoveredGroup(
+  { resetsAt, turnEndedAt = resetsAt }: UsageLimitHoldCut,
   reading: ProviderRateLimits | null | undefined,
   demand: demandEval.AccountQuotaDemand | undefined,
-  unnamedTry: boolean
+  scope: UsageLimitAccountScope | undefined,
+  unnamedTry: boolean,
+  now: number
 ) {
+  const next = scope?.nextDemand
   return (
-    reading?.provider === 'antigravity' &&
     unnamedTry &&
+    reading?.provider === 'antigravity' &&
     reading.error === null &&
     demand &&
-    demandEval.antigravityGroupRecovered(reading, demand, RECOVERED_MAX_USED_PERCENT)
+    demandEval.antigravityGroupRecovered(
+      reading,
+      withoutResetWindows(reading, now),
+      demand,
+      resetsAt - turnEndedAt > SESSION_WINDOW_MS ? 10_080 : 300,
+      RECOVERED_MAX_USED_PERCENT
+    ) &&
+    (!next || next.scope === 'unknown' || demandEval.demandReadingShowsRoom(reading, next, now))
   )
 }
 
@@ -260,7 +271,7 @@ export function accountHoldVerdict({
     currentReading && stoppingWindowRecovered({ ...cut, window }, currentReading, unnamedTry)
   )
   const namedRoom = Boolean(window && recovered)
-  const agyRecovered = recoveredGroup(currentReading, demand, unnamedTry)
+  const agyRecovered = recoveredGroup(cut, reading, demand, scope, unnamedTry, now)
   // A plan upgrade frees the same account's window while its reset stays the same.
   const sameAccountRoom =
     !movedCut &&

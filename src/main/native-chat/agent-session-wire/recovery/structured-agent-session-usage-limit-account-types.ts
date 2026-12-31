@@ -1,5 +1,6 @@
 import type { AgentSessionUsageLimitContinue } from '../../../../shared/agent-session/lifecycle/stopping/agent-session-usage-limit-continue-wire'
 import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
+import type { AccountQuotaDemand } from '#shared/agent-accounts/next-account-in-order'
 import type { ProviderRateLimits } from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
 import type {
   AutomaticSwitchAdapter,
@@ -31,6 +32,8 @@ export type UsageLimitAccountScope = {
     cut: { chain?: number; resetsAt: number },
     now: number
   ) => ProviderRateLimits | undefined | null
+  /** The model the next turn runs, which may have been picked after the stop. */
+  nextDemand?: AccountQuotaDemand
   nonSubscription?: boolean
   account?: UsageLimitAccountUsage
   bootstrap?: (notWithinMs?: number) => boolean
