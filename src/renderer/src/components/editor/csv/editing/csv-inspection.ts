@@ -1,4 +1,4 @@
-import type { CsvTextDocument } from '@/lib/editor/csv/csv-text-document'
+import type { CsvTableMutation, CsvTextDocument } from '@/lib/editor/csv/csv-text-document'
 import { csvSelectionBounds, type CsvCellSelection } from '../grid/csv-cell-selection'
 import { uiCollator } from '@/i18n/ui-intl-formatters'
 import { foldSearchText } from '#shared/locale-lowercase-index'
@@ -175,12 +175,37 @@ function compareNumericColumn(
   }
 }
 
+/** One mark for each file row: edited or added rows stay in view until the filter changes.
+ *  Marks of another length are out of date, such as after undoing an added row. */
+export type CsvKeptRows = readonly boolean[]
+
+export function keepCsvRows(
+  previous: CsvKeptRows,
+  rowCount: number,
+  mutation: CsvTableMutation
+): CsvKeptRows {
+  const kept =
+    previous.length === rowCount ? [...previous] : Array.from({ length: rowCount }, () => false)
+  if (mutation.kind === 'cells') {
+    for (const { row } of mutation.edits) {
+      kept[row] = true
+    }
+  } else if (mutation.kind === 'insert-rows') {
+    kept.splice(mutation.at, 0, ...mutation.rows.map(() => true))
+  } else if (mutation.kind === 'delete-rows') {
+    const deleted = new Set(mutation.rows)
+    return kept.filter((_, row) => !deleted.has(row))
+  }
+  return kept
+}
+
 export function csvInspectionRows(
   rows: readonly string[][],
   filter: string,
   sort: CsvInspectionSort | null,
   intlLocale?: string,
-  delimiter?: string
+  delimiter?: string,
+  kept: CsvKeptRows = []
 ): number[] | null {
   if (!filter && !sort) {
     return null
@@ -190,6 +215,7 @@ export function csvInspectionRows(
   for (let row = 1; row < rows.length; row += 1) {
     if (
       !query ||
+      (kept.length === rows.length && kept[row]) ||
       rows[row]!.some((cell) => includesComposedSearchText(foldSearchText(cell), query))
     ) {
       result.push(row)

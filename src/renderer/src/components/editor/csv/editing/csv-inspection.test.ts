@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { csvInspectionRows } from './csv-inspection'
+import { csvInspectionRows, keepCsvRows } from './csv-inspection'
 
 it('sorts adjacent negative int64 values by their exact value', () => {
   const rows = [['amount'], ['-9223372036854775807'], ['-9223372036854775808'], ['0'], ['2']]
@@ -40,4 +40,21 @@ it('sorts yuan amounts by value with the currency code or the qualified symbol',
   ]
   expect(csvInspectionRows(rows, '', { column: 0, direction: 'ascending' })).toEqual([2, 3, 1])
   expect(csvInspectionRows(rows, '', { column: 1, direction: 'ascending' })).toEqual([2, 3, 1])
+})
+
+it('keeps edited and added rows under a filter while other rows come and go', () => {
+  const rows = [['status'], ['done'], ['open'], [''], ['closed'], ['open']]
+  const edited = keepCsvRows([], 5, {
+    kind: 'cells',
+    edits: [{ row: 1, column: 0, value: 'done' }]
+  })
+  const added = keepCsvRows(edited, 5, { kind: 'insert-rows', at: 3, rows: [['']] })
+  const deleted = keepCsvRows(added, 6, { kind: 'delete-rows', rows: [2] })
+  const shown = (kept: readonly boolean[], file = rows) =>
+    csvInspectionRows(file, 'open', null, undefined, undefined, kept)
+
+  expect(shown(added)).toEqual([1, 2, 3, 5])
+  expect(shown(deleted, rows.toSpliced(2, 1))).toEqual([1, 2, 4])
+  // Undoing the added row leaves marks that no longer fit.
+  expect(shown(added, rows.toSpliced(3, 1))).toEqual([2, 4])
 })
