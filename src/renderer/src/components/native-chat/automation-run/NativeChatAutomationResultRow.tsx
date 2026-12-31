@@ -1,3 +1,7 @@
+import { Checkbox } from '@/components/ui/checkbox'
+import { useAppStore } from '@/store'
+import { appStoreActions } from '@/store/actions'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { useTranslate } from '@/i18n/use-translate'
 import { openBotAutomation } from '@/components/bots/automations/bot-automation-open'
 import { useBotForChat } from '@/lib/bots/workspaces/bot-workspace'
@@ -32,6 +36,43 @@ function useResultMark(note: AutomationResultNote): AutomationRowMark {
   return note.trigger === 'schedule' ? 'schedule' : 'event'
 }
 
+// All rows edit one saved list. Read it only after the previous write has reached the store.
+let expansionWrite = Promise.resolve()
+
+function setAutomationExpansion(key: string, expanded: boolean): void {
+  const save = async (): Promise<void> => {
+    const before = useAppStore.getState().settings?.nativeChatExpandedAutomationResults
+    const keys = new Set(before)
+    if (expanded) {
+      keys.add(key)
+    } else {
+      keys.delete(key)
+    }
+    let acknowledged: string[] | undefined
+    try {
+      await appStoreActions.updateSettingsOrThrow(
+        { nativeChatExpandedAutomationResults: [...keys] },
+        (settings) => {
+          acknowledged = settings.nativeChatExpandedAutomationResults
+        }
+      )
+    } catch (error) {
+      console.error('Failed to save the automation expansion preference:', error)
+      return
+    }
+    // An unrelated write may supersede publication of the full snapshot. Recover only
+    // this acknowledged list, and only while another update has not replaced it.
+    if (acknowledged) {
+      useAppStore.setState((state) =>
+        state.settings && state.settings.nativeChatExpandedAutomationResults === before
+          ? { settings: { ...state.settings, nativeChatExpandedAutomationResults: acknowledged } }
+          : state
+      )
+    }
+  }
+  expansionWrite = expansionWrite.then(save, save)
+}
+
 /** An automation run's result in its bot's Chat, as its row; opens into the result. */
 export function NativeChatAutomationResultRow({
   note,
@@ -44,7 +85,16 @@ export function NativeChatAutomationResultRow({
   const t = useTranslate()
   const owner = useNativeChatVisualOwner()
   const { say } = useAutomationRunWording(NO_RULES)
-  const { open, setOpen } = useNativeChatDisclosure(`automation-result:${note.runId}`, false)
+  const hostId = getRuntimeTargetHostId(owner?.target ?? { kind: 'local' })
+  const automationKey = JSON.stringify([hostId, note.automationId])
+  const expandedByDefault = useAppStoreKey(
+    'settings',
+    (settings) => settings?.nativeChatExpandedAutomationResults?.includes(automationKey) === true
+  )
+  const { open, setOpen } = useNativeChatDisclosure(
+    `automation-result:${note.runId}`,
+    expandedByDefault
+  )
   const finished = note.outcome === 'finished'
   const label = note.trigger === 'schedule' ? say('scheduled') : say('event')
   const status = finished ? say('finished') : say('couldNotFinish')
@@ -79,17 +129,22 @@ export function NativeChatAutomationResultRow({
                   name: note.botName
                 })}
         </p>
-        <div className="mt-2">
+        <div className="mt-2 flex flex-wrap items-center gap-x-4 gap-y-2">
+          <label className="inline-flex items-center gap-1.5 text-xs text-muted-foreground">
+            <Checkbox
+              size="sm"
+              checked={expandedByDefault}
+              onCheckedChange={(checked) => setAutomationExpansion(automationKey, checked === true)}
+            />
+            {t(
+              'components.native-chat.automationResult.expandByDefault',
+              'Expand results from this automation by default'
+            )}
+          </label>
           <button
             type="button"
             className={RUN_LINK_BUTTON}
-            onClick={() =>
-              openBotAutomation(
-                getRuntimeTargetHostId(owner?.target ?? { kind: 'local' }),
-                note.automationId,
-                note.runId
-              )
-            }
+            onClick={() => openBotAutomation(hostId, note.automationId, note.runId)}
           >
             {t('components.native-chat.automationResult.openRun', COPY.openRun)}
           </button>

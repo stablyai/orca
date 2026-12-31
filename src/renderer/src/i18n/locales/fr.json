@@ -24624,6 +24624,7 @@
         "noGoal": "Codex n’a aucun objectif à modifier dans ce chat. Définissez-en un avec /goal suivi de l’objectif."
       },
       "automationResult": {
+        "expandByDefault": "Développer les résultats de cette automatisation par défaut",
         "openRun": "Ouvrir l’exécution",
         "notRead": "{{name}} ne l’a pas encore lu. Il sera envoyé avec votre prochain message.",
         "read": "{{name}} l’a lu avec votre message suivant.",

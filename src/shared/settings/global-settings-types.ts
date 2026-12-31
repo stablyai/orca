@@ -217,6 +217,8 @@ export type GlobalSettings = GlobalSettingsBase & {
   nativeChatLinkPreviews?: boolean
   /** Spellcheck and autocorrect (system text replacement) in the chat composer; absent means on. */
   nativeChatComposerSpellcheck?: boolean
+  /** Host and automation ID pairs whose delivered result cards open by default. */
+  nativeChatExpandedAutomationResults?: string[]
   /** A card under a chat turn that opened a pull request; absent means on. */
   nativeChatOpenedPullRequests?: boolean
   /** Structured Codex/Claude chats inherit the login-shell env; off limits it to nativeChatShellEnvironmentVariables plus PATH/locale. */

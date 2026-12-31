@@ -24895,6 +24895,7 @@
         "noGoal": "Bu sohbette Codex'in değiştirilecek bir hedefi yok. /goal ve ardından hedefi yazarak bir hedef belirleyin."
       },
       "automationResult": {
+        "expandByDefault": "Bu otomasyonun sonuçlarını varsayılan olarak genişlet",
         "openRun": "Çalıştırmayı aç",
         "notRead": "{{name}} bunu henüz okumadı. Sonraki mesajınızla birlikte gönderilecek.",
         "read": "{{name}} bunu sonraki mesajınızla birlikte okudu.",

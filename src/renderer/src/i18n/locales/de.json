@@ -24905,6 +24905,7 @@
         "noGoal": "Codex hat in diesem Chat kein Ziel, das geändert werden kann. Mit /goal und anschließender Zielbeschreibung ein Ziel festlegen."
       },
       "automationResult": {
+        "expandByDefault": "Ergebnisse dieser Automatisierung standardmäßig aufklappen",
         "openRun": "Ausführung öffnen",
         "notRead": "{{name}} hat das noch nicht gelesen. Es wird mit deiner nächsten Nachricht gesendet.",
         "read": "{{name}} hat das mit deiner nächsten Nachricht gelesen.",
