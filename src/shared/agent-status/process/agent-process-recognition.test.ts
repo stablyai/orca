@@ -74,15 +74,23 @@ it.each([
   expect(recognizeAgentProcessFromCommandLine(commandLine)?.agent ?? null).toBe(agent)
 })
 
-// Unquoted ps command= rows: Freehand 0.2.2 really dispatches `hello acp` to the acp subcommand after first_message
-// strips `hello`, so subcommand words stay non-interactive; multi-word non-subcommand tails favor a quoted prompt.
+// Unquoted ps command= rows: only the first leftover positional after first_message can dispatch a subcommand
+// (`hello acp` really runs `acp`, and `fix status failed` hits subparser `status`). Once a non-subcommand first
+// leftover starts the tail (`fix the failing check`, `hello world models`), later subcommand-named words are treated
+// as prompt text: real quoted prompts are one argv string, while unquoted invalid-choice argv exits before persisting.
 it.each([
   [`${freehandPython} fix the failing test`, 'freehand'],
   [`${freehandPython} --model group/daily fix the failing test`, 'freehand'],
   [`${freehandPython} -p fix the failing test`, null],
   [`${freehandPython} -pfix the failing test`, null],
   [`${freehandPython} hello acp`, null],
-  [`${freehandPython} hello world models`, null],
+  [`${freehandPython} hello world models`, 'freehand'],
+  [`${freehandPython} fix the failing check`, 'freehand'],
+  [`${freehandPython} "the check is broken models"`, 'freehand'],
+  [`${freehandPython} fix status failed`, null],
+  [`${freehandPython} fix the status failed`, 'freehand'],
+  [`${freehandPython} fix check`, null],
+  [`${freehandPython} status failed`, null],
   [`${freehandPython} models`, null],
   [`${freehandPython} fix the failing test --effort bogus`, null],
   [`${freehandPython} fix the failing test --unknown-flag`, null],

@@ -188,15 +188,22 @@ function isFreehandInteractiveRepl(argv: readonly string[]): boolean {
   }
 
   let i = 0
+  let sawPromptTailWord = false
   while (i < rest.length) {
     if (pattern[i] !== 'O') {
-      // ps command= flattens quoted argv without quotes: `freehand "fix the failing test"` arrives as
-      // `fix the failing test`, and first_message() strips only `fix`. Keep leftover non-subcommand words as that
-      // multi-word prompt's tail so a live REPL keeps its identity (unquoted invalid choices exit at once and never
-      // persist in snapshots). Explicit subcommands (`hello acp`), `--`, and `-p`/flag errors still return false.
-      if (pattern[i] !== 'A' || !hasFirst || hasTask || SUBCOMMANDS.has(rest[i]!)) {
+      // ps command= flattens quoted argv without quotes: `freehand "fix the failing check"` arrives as
+      // `fix the failing check`, and first_message() strips only `fix`. Only the first leftover positional can
+      // reach subparsers dispatch (`hello acp` runs `acp`); later words are prompt tail text even when they name
+      // a subcommand. Unquoted invalid-choice argv exits at once and never persists in snapshots.
+      if (
+        pattern[i] !== 'A' ||
+        !hasFirst ||
+        hasTask ||
+        (!sawPromptTailWord && SUBCOMMANDS.has(rest[i]!))
+      ) {
         return false
       }
+      sawPromptTailWord = true
       i += 1
       continue
     }
