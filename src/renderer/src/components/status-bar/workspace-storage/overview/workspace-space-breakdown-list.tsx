@@ -92,19 +92,21 @@ export function WorkspaceSpaceBreakdownList({
             </div>
           </div>
           <div className="shrink-0 text-right">
+            {/* Why: a failed scan carries 0 placeholders, not an empty workspace, as the table row shows. */}
             <div className="text-sm font-semibold tabular-nums">
-              {formatBytes(worktree.sizeBytes)}
+              {worktree.status === 'ok' ? formatBytes(worktree.sizeBytes) : '—'}
             </div>
             <div className="text-[11px] text-muted-foreground">
-              {t(
-                'auto.components.status.bar.WorkspaceSpaceManagerPanel.topLevelItems',
-                '{{formattedCount}} top-level items',
-                {
-                  count: topLevelItemCount,
-                  formattedCount: formatCompactCount(topLevelItemCount),
-                  defaultValue_one: '{{formattedCount}} top-level item'
-                }
-              )}
+              {worktree.status === 'ok' &&
+                t(
+                  'auto.components.status.bar.WorkspaceSpaceManagerPanel.topLevelItems',
+                  '{{formattedCount}} top-level items',
+                  {
+                    count: topLevelItemCount,
+                    formattedCount: formatCompactCount(topLevelItemCount),
+                    defaultValue_one: '{{formattedCount}} top-level item'
+                  }
+                )}
             </div>
           </div>
         </div>

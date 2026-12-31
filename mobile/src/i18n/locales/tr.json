@@ -1902,7 +1902,8 @@
       "denied": "Bilgisayarınız Orca’ya bunun için izin vermedi.",
       "exists": "Bu adda bir öğe zaten var.",
       "missing": "Bu artık bilgisayarınızda değil.",
-      "diskFull": "Bilgisayarınızın diski dolu."
+      "diskFull": "Bilgisayarınızın diski dolu.",
+      "needsUpdate": "Bunu kullanmak için bilgisayarınızdaki Orca’yı güncelleyin."
     },
     "offline": {
       "waitingFor": "{{host}} bekleniyor",
@@ -6175,7 +6176,7 @@
       "switchWorkspaceFailed": "Çalışma alanı değiştirilemedi",
       "teams_one": "{{count}} takım",
       "teams_other": "{{count}} takım",
-      "statesFailed": "Durumlar yüklenemedi. Yeniden denemek için kapatıp açın."
+      "statesFailed": "Durumlar yüklenemedi."
     },
     "githubProjectList": {
       "browseProjects": "Projelere göz at",
