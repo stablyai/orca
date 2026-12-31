@@ -356,6 +356,7 @@ function TabBarCreateEntrySession({
           onBlur={domainSubmit.cancelDomainSubmit}
           onChange={(event) => {
             const nextQuery = event.target.value
+            event.target.scrollIntoView({ block: 'nearest' })
             // Publish query changes in the typing event instead of waiting for a post-commit effect.
             setQuery(nextQuery)
             onQueryChange?.(nextQuery)
@@ -393,6 +394,7 @@ function TabBarCreateEntrySession({
         hasResultRows={hasResultRows}
         activeOptions={activeOptions}
         activeSelectedIndex={activeSelectedIndex}
+        pinnedOptionId={pinnedOptionId}
         statusOption={statusOption}
         statusMessage={statusMessage}
         fileListLoading={fileList.loading}

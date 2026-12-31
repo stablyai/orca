@@ -1,5 +1,4 @@
 import { useRef } from 'react'
-import { ActivityIndicator } from 'react-native'
 import { FileText, Globe, SquareTerminal, UserRound } from 'lucide-react-native'
 import {
   ActionSheetContent,
@@ -25,6 +24,7 @@ import {
   WINDOWS_GIT_BASH_SHELL,
   type BuiltInWindowsTerminalShell
 } from '../../../../src/shared/shell/launch/windows-terminal-shell'
+import { WaitSpinner } from '../../components/feedback/WaitSpinner'
 
 /** A bot's home: a new Home Chat, then a side chat with the bot on each agent, in place of the agents. */
 export type MobileNewTabBotActions = {
@@ -169,11 +169,7 @@ export function MobileNewTabSheet({
             leading={
               agentStatusRow.icon ? <agentStatusRow.icon size={16} color={iconColor} /> : undefined
             }
-            accessory={
-              agentStatusRow.loading ? (
-                <ActivityIndicator size="small" color={colors.textSecondary} />
-              ) : undefined
-            }
+            accessory={agentStatusRow.loading ? <WaitSpinner /> : undefined}
             disabled={agentStatusRow.disabled}
             busy={agentStatusRow.loading}
             onPress={agentStatusRow.onPress}
@@ -184,7 +180,16 @@ export function MobileNewTabSheet({
               <ListRow
                 key={option.agent}
                 title={option.label}
-                leading={<MobileAgentIcon agentId={option.agent} size={AGENT_MARK_SIZE} />}
+                leading={
+                  <MobileAgentIcon
+                    agentId={option.agent}
+                    size={AGENT_MARK_SIZE}
+                    custom={option.custom}
+                    iconUrl={option.iconUrl}
+                    iconMonochrome={option.iconMonochrome}
+                    label={option.label}
+                  />
+                }
                 value={
                   surfaceChoice?.selected !== 'chat' && option.chatOnly
                     ? t('session.sheets.chatOnly', 'Chat only')

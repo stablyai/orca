@@ -4,11 +4,11 @@ import { bindDeferredRpcOperation, defineRpcOperation } from '../../../transport
 import { rpcResultVariant } from '../../../transport/rpc/rpc-operation-result-reader'
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
 import { useRouteCapability } from '../../../worktree/execution-hosts/use-route-capability'
-import { SESSION_TABS_TERMINAL_SHELL_CHOICES_RUNTIME_CAPABILITY } from '../../../../../src/shared/remote-runtime/protocol/session-tabs-runtime-capabilities'
+import { SESSION_TABS_TERMINAL_SHELL_CHOICES_RUNTIME_CAPABILITY } from '#shared/remote-runtime/protocol/session-tabs-runtime-capabilities'
 import {
   BUILT_IN_WINDOWS_TERMINAL_SHELLS,
   type BuiltInWindowsTerminalShell
-} from '../../../../../src/shared/shell/launch/windows-terminal-shell'
+} from '#shared/shell/launch/windows-terminal-shell'
 
 // A shell this build can't name is dropped rather than failing the whole answer.
 const terminalShellChoicesSchema = z.object({

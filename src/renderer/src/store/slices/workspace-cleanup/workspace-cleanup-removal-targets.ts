@@ -41,16 +41,16 @@ export type WorkspaceCleanupRemovalTarget = {
   approvedCandidate?: WorkspaceCleanupCandidate
 }
 
-export type WorkspaceCleanupUnresolvedTarget = {
+type WorkspaceCleanupUnresolvedTarget = {
   kind: 'unresolved'
   failure: WorkspaceCleanupFailure
 }
 
-export type WorkspaceCleanupRemovalTargetResolution =
+type WorkspaceCleanupRemovalTargetResolution =
   | WorkspaceCleanupRemovalTarget
   | WorkspaceCleanupUnresolvedTarget
 
-export type WorkspaceCleanupPreflightResult =
+type WorkspaceCleanupPreflightResult =
   | {
       ok: true
       target: WorkspaceCleanupRemovalTarget

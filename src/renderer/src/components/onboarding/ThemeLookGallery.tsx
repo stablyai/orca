@@ -9,7 +9,7 @@ import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import { buildThemeLooks, type ThemeLook, type ThemeLookBase } from './onboarding-theme-looks'
 import { selectedThemeLookId } from './onboarding-theme-look-settings'
 
-export type ThemeLooksByBase = Record<ThemeLookBase, ThemeLook[]>
+type ThemeLooksByBase = Record<ThemeLookBase, ThemeLook[]>
 
 /** The looks for both modes and which one each mode's slot holds now. */
 export function useThemeLooks(

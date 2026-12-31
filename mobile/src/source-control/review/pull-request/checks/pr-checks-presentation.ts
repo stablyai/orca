@@ -1,9 +1,9 @@
-import type { PRCheckDetail } from '../../../../../../src/shared/github/checks/check-types'
-import type { PRState } from '../../../../../../src/shared/github/pull-requests/pull-request-types'
+import type { PRCheckDetail } from '#shared/github/checks/check-types'
+import type { PRState } from '#shared/github/pull-requests/pull-request-types'
 import {
   getProviderChecksOutcome,
   summarizeProviderChecks
-} from '../../../../../../src/shared/source-control/checks/provider-check-summary'
+} from '#shared/source-control/checks/provider-check-summary'
 import { prStateToken } from '../../status/pr-state-token'
 import type { Translate } from '../../../../i18n/mobile-i18n'
 
