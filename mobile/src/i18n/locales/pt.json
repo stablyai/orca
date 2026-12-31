@@ -2028,7 +2028,8 @@
       "denied": "Seu computador não deu permissão ao Orca para isso.",
       "exists": "Já existe algo com este nome.",
       "missing": "Isso não está mais no seu computador.",
-      "diskFull": "O disco do seu computador está cheio."
+      "diskFull": "O disco do seu computador está cheio.",
+      "needsUpdate": "Atualize o Orca no seu computador para usar isto."
     },
     "offline": {
       "waitingFor": "Esperando por {{host}}",
