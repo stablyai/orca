@@ -75,15 +75,16 @@ export const CORE_COMMAND_SPECS: CommandSpec[] = [
   },
   {
     path: ['worktree', 'activate'],
-    summary: 'Ask its host to open a worktree, waking a sleeping recipe VM behind it',
+    summary: 'Ask Orca to open a worktree, waking a sleeping recipe VM behind it',
     rootHelp: {
       section: 'Worktrees',
-      summary: 'Ask its host to open a worktree, waking a sleeping recipe VM'
+      summary: 'Ask Orca to open a worktree, waking a sleeping recipe VM'
     },
     usage: 'orca worktree activate --worktree <selector> [--json]',
     allowedFlags: [...GLOBAL_FLAGS, 'worktree'],
     notes: [
       'With --environment naming a recipe VM that is asleep, Orca on this computer wakes the VM first and waits for it.',
+      "With --environment, Orca asks this machine's desktop app first, then that server's window if the worktree was not shown here.",
       'Folder workspaces cannot be activated from the CLI yet; open them from the Orca sidebar.'
     ],
     examples: ['orca worktree activate --worktree branch:fix-login --environment sandbox']

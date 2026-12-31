@@ -1,5 +1,6 @@
 // Removed SSH targets cannot recover through retry; users must re-add the host or delete the automation.
 
+import { MISSING_AUTOMATION_PROJECT_ERROR } from '#shared/automations/ownership/automation-execution-target'
 import {
   AUTOMATION_OWNER_CONFLICT_CODES,
   isAutomationOwnerConflictCode
@@ -26,8 +27,13 @@ const RECOVERY: Record<string, readonly string[]> = {
   ]
 }
 
+/** `message` tells a removed project from a removed SSH host, which share one code. */
 export function automationOwnerConflictRecovery(
-  code: string | null | undefined
+  code: string | null | undefined,
+  message: string
 ): AutomationOwnerConflictRecovery | undefined {
-  return isAutomationOwnerConflictCode(code) ? { nextSteps: RECOVERY[code] } : undefined
+  if (!isAutomationOwnerConflictCode(code)) {
+    return undefined
+  }
+  return { nextSteps: message.includes(MISSING_AUTOMATION_PROJECT_ERROR) ? [] : RECOVERY[code] }
 }

@@ -32,7 +32,7 @@ import { ProfileWriteQueue } from './profile-write-queue'
 
 export { MAX_DURABLE_MUTATION_BATCH_APPLY_MS, MAX_DURABLE_MUTATION_BATCH_SIZE }
 
-export type EnqueueWriteOptions = {
+type EnqueueWriteOptions = {
   background?: boolean
   fullCheckpoint?: boolean
   skipIfClean?: boolean

@@ -29,7 +29,7 @@ import {
   automationOutcomeUnknownMessage,
   automationUpdateRefusal
 } from './automation-error'
-import { useRowsWithPausedBots } from './use-paused-automation-bots'
+import { useRowsWithBots } from './use-automation-bots'
 import { automationCatalogStorage } from './automation-catalog-storage'
 import type { MobileAutomationRow } from './automation-reply-schema'
 
@@ -118,7 +118,7 @@ export function useAutomationCatalog(
     NO_INPUT,
     { enabled: !server || reading, refetchInterval: server ? SERVER_POLL_MS : false }
   )
-  const rows = useRowsWithPausedBots(
+  const rows = useRowsWithBots(
     hostId,
     !server || reading ? client : null,
     catalog.data?.rows ?? NO_ROWS,

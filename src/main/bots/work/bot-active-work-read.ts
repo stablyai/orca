@@ -3,6 +3,7 @@
 import {
   BOT_ITEM_DAY_MS,
   BOT_ITEM_DEFAULT_STALE_DAYS,
+  BOT_ITEM_OPEN_STATUSES,
   isBotItemStale,
   type BotItem
 } from '#shared/bots/items/bot-items'
@@ -35,6 +36,7 @@ type Shown = Parameters<typeof botActiveWorkSection>[0][number]
 export type BotActiveWorkItemOptions = {
   order?: 'desc' | 'asc'
   activeAtMost?: number
+  awakeAt?: number
   skipCounts?: boolean
 }
 
@@ -226,8 +228,8 @@ export function createBotActiveWorkReader() {
         counts: {}
       }
       const [working, waiting, planned, workers] = await Promise.all([
-        reads.items('working', WORKING_READ),
-        reads.items('waiting', WORKING_READ),
+        reads.items('working', WORKING_READ, undefined, { awakeAt: startedAt }),
+        reads.items('waiting', WORKING_READ, undefined, { awakeAt: startedAt }),
         plannedCutoff === null
           ? Promise.resolve(emptyPlanned)
           : reads.items('planned', WORKING_READ, resumePlannedCursor, {
@@ -311,12 +313,11 @@ export function createBotActiveWorkReader() {
       }
       const shownStalePlanned = stalePlannedViews.slice(0, WORKING_READ)
       const items = [...nonPlannedViews, ...shownStalePlanned]
-      const plannedTotal =
-        planned.counts.planned ??
-        working.counts.planned ??
-        waiting.counts.planned ??
-        page.counts.planned ??
+      const plannedTotal = working.counts.planned ?? 0
+      const snoozed = BOT_ITEM_OPEN_STATUSES.reduce(
+        (sum, status) => sum + (page.counts[status] ?? 0) - (working.counts[status] ?? 0),
         0
+      )
       return botActiveWorkSection(items, workers, {
         // Items the reads left out still count toward "N more".
         unread:
@@ -324,6 +325,11 @@ export function createBotActiveWorkReader() {
           Math.max(0, (waiting.counts.waiting ?? 0) - waiting.items.length) +
           Math.max(0, (page.counts.needs_you ?? 0) - needsYou.length),
         unreadPlanned: Math.max(0, plannedTotal - shownStalePlanned.length),
+        snoozed,
+        awakeLive:
+          (working.counts.working ?? 0) +
+          (working.counts.waiting ?? 0) +
+          (working.counts.needs_you ?? 0),
         now: startedAt,
         statusEvents: working.statusEvents,
         staleDays,
@@ -395,6 +401,7 @@ export function readBotActiveWork(
         ...(cursor ? { cursor } : {}),
         ...(options?.order ? { order: options.order } : {}),
         ...(options?.activeAtMost !== undefined ? { activeAtMost: options.activeAtMost } : {}),
+        ...(options?.awakeAt !== undefined ? { awakeAt: options.awakeAt } : {}),
         ...(options?.skipCounts ? { skipCounts: true } : {})
       }),
     views: (items) => runtime.parts.bots.botItems.views(items),

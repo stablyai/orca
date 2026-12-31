@@ -22,7 +22,7 @@ export { renamePtyTreeMemoryDetails }
 // commit an OOM exhausts. A host sweep spawns ps/PowerShell, so a pressure episode decides
 // when one is useful (its start, then new lows) and a global token bucket caps how often.
 
-export const PTY_TREE_MEMORY_MIN_SAMPLE_INTERVAL_MS = 30_000
+const PTY_TREE_MEMORY_MIN_SAMPLE_INTERVAL_MS = 30_000
 // At most 4 + 12 sweeps in any hour, 12/h sustained, failures included.
 const SWEEP_TOKEN_CAPACITY = 4
 const SWEEP_TOKEN_REFILL_MS = 5 * 60_000
@@ -75,7 +75,7 @@ function hostDetail(details: CrashReportDetails, suffix: string): number | undef
 }
 
 /** Memory the host can still hand out: Windows commit, Linux MemAvailable, macOS free + reclaimable. */
-export function hostMemoryHeadroom(
+function hostMemoryHeadroom(
   details: CrashReportDetails,
   platform: NodeJS.Platform
 ): { headroomMB: number; limitMB: number } | null {

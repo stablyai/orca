@@ -80,6 +80,10 @@ export type ExternalConversationSeamDeps = {
   /** A delivery was admitted to this chat through the reply outbox. */
   replyAdmitted: (sessionId: string) => void
   slackMirror: () => SlackMirror | null
+  /** The reply outbox took an answer of Orca's own: wakes whoever posts it. */
+  repliesFilled: () => void
+  /** Saves pending store writes to disk; one that fails is tried again by the store. */
+  flush: () => Promise<void>
   /** A watch began, after its snapshot: turn ends held while none watched (the Slack mirror's
    *  among them) are told now. */
   watched: () => void

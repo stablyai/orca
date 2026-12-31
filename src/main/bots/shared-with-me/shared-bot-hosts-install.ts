@@ -59,7 +59,7 @@ export function createSharedBotHosts(args: {
       failures,
       invites: runningConnectorInvites(args.cloud),
       account: args.account,
-      onlyAccount: args.onlyAccount,
+      onlyAccount: args.onlyAccount ?? true,
       connectorOrigin: () => args.cloud()?.origin() ?? null,
       publish: args.publish
     },

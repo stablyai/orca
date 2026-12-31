@@ -6,11 +6,11 @@ import { readProviderRelaySpill } from './provider-relay-read-spill'
 
 const NEWLINE = 0x0a
 /** Past this, an unfinished line moves to disk; real JSONL lines stay far below it. */
-export const RELAY_LINE_SPILL_BYTES = 4 * 1024 * 1024
+const RELAY_LINE_SPILL_BYTES = 4 * 1024 * 1024
 /** A rebuilt line this large costs that much daemon memory at once, so it is logged. */
 const LARGE_LINE_WARN_BYTES = 64 * 1024 * 1024
 /** One stdout line may not pass this, so no line can exhaust the daemon. */
-export const RELAY_LINE_MAX_BYTES = 256 * 1024 * 1024
+const RELAY_LINE_MAX_BYTES = 256 * 1024 * 1024
 
 type LineReaderOptions = {
   /** Private scratch file for one unfinished line; removed once the line completes. */
@@ -31,7 +31,7 @@ type LineReaderOptions = {
   onFailed: (reason: ProviderRelayLineFailure) => void
 }
 
-export type ProviderRelayLineFailure = Exclude<ProviderRelayFailure, 'spool-unreadable'>
+type ProviderRelayLineFailure = Exclude<ProviderRelayFailure, 'spool-unreadable'>
 
 /** A stray spill file left by a disk that never answers is swept by a later daemon. */
 const DISPOSE_WAIT_MS = 2000
