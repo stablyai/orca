@@ -53,15 +53,16 @@ describe('botTargetPatch', () => {
     })
   })
 
-  it('refuses to redirect results after a concurrent switch to another bot', () => {
+  it('saves the local target after a concurrent switch to another bot', () => {
     const local = { ...opened, resultsTo: { channel: 'C0123ABCD' } }
-    expect(botTargetPatch(opened, local, { ...opened, botId: 'other' })).toBeNull()
+    expect(botTargetPatch(opened, local, { ...opened, botId: 'other' })).toEqual({ bot: local })
   })
 
-  it('refuses to send results to a thread after a concurrent switch to another chat', () => {
+  it('saves the local target when results move to a thread and the chat switched concurrently', () => {
     const original: AutomationBotTarget = { ...opened, runsIn: 'chat', chat: { sessionId: 'a' } }
     const current = { ...original, chat: { sessionId: 'b' } }
-    expect(botTargetPatch(original, { ...original, resultsTo: 'thread' }, current)).toBeNull()
+    const local: AutomationBotTarget = { ...original, resultsTo: 'thread' }
+    expect(botTargetPatch(original, local, current)).toEqual({ bot: local })
   })
 
   it('clears the agent override without reverting a concurrent reaction change', () => {
@@ -70,13 +71,15 @@ describe('botTargetPatch', () => {
     })
   })
 
-  it('refuses to overwrite a different agent selected concurrently', () => {
-    expect(botTargetPatch(opened, agent, { ...opened, agentSetup: { agent: 'claude' } })).toBeNull()
+  it('saves the local agent over a different agent selected concurrently', () => {
+    expect(botTargetPatch(opened, agent, { ...opened, agentSetup: { agent: 'claude' } })).toEqual({
+      bot: agent
+    })
   })
 
-  it('refuses to apply an agent override to a concurrent switch to a saved chat', () => {
+  it('saves the local agent override over a concurrent switch to a saved chat', () => {
     expect(
       botTargetPatch(opened, agent, { ...opened, runsIn: 'chat', chat: { sessionId: 's' } })
-    ).toBeNull()
+    ).toEqual({ bot: agent })
   })
 })

@@ -22,7 +22,6 @@ import {
 } from './automation-orca-save-operations'
 import { completeAutomationSave } from './automation-save-completion'
 import type { AutomationSaveContext } from './automation-save-context'
-import { showAutomationValidationError } from './automation-validation'
 import {
   botSchedulePatch,
   isSameBotResultsTarget,
@@ -60,12 +59,12 @@ function botHostUnavailableNotice(
   }
 }
 
-/** Omit unchanged targets so a deleted bot's automation can still be renamed. Null means conflict. */
+/** Omit unchanged targets so a deleted bot's automation can still be renamed; in a conflict this user's choice wins. */
 export function botTargetPatch(
   opened: AutomationBotTarget | null | undefined,
   bot: AutomationBotTarget,
   current: AutomationBotTarget | undefined
-): Pick<AutomationUpdateInput, 'bot'> | null {
+): Pick<AutomationUpdateInput, 'bot'> {
   const base = opened && trimmedBotTarget(opened)
   if (!base || !current) {
     return isSameBotTarget(base ?? current, bot) ? {} : { bot }
@@ -78,7 +77,7 @@ export function botTargetPatch(
     !isSameBotTarget(base, bot) &&
     !isSameBotTarget(base, current)
   ) {
-    return null
+    return { bot }
   }
   const pick = (same: (a: AutomationBotTarget, b: AutomationBotTarget) => boolean) => {
     if (same(base, bot) || same(current, bot)) {
@@ -90,7 +89,7 @@ export function botTargetPatch(
   const results = pick(isSameBotResultsTarget)
   const reaction = pick((a, b) => Boolean(a.letBotReact) === Boolean(b.letBotReact))
   if (!run || !results || !reaction) {
-    return null
+    return { bot }
   }
   if (run === current && results === current && reaction === current) {
     return {}
@@ -129,19 +128,8 @@ export async function saveBotAutomation(
           await listAutomationsForTarget(destination.automationHostTarget ?? { kind: 'local' })
         ).find((automation) => automation.id === editingAutomationId) ?? null
     )
-    const botEdited = !draftAtOpen?.bot || !isSameBotTarget(trimmedBotTarget(draftAtOpen.bot), bot)
-    if (!reread.ok && (botEdited || reread.notice.severity === 'owner')) {
+    if (!reread.ok && reread.notice.severity === 'owner') {
       local.setEditorNotice(reread.notice)
-      return
-    }
-    if (botEdited && reread.ok && !reread.value) {
-      showAutomationValidationError(
-        local,
-        translate(
-          'automations.botTarget.unavailable',
-          'This automation is no longer available. Refresh and try again.'
-        )
-      )
       return
     }
     const current: Automation | null =
@@ -151,21 +139,10 @@ export async function saveBotAutomation(
     // Use the opened draft for edit intent, not a row that could have changed while editing.
     const { edited, scheduleEdited: scheduleFieldsEdited } = draftEdits(draft, draftAtOpen)
     const scheduleEdited = edited('eventsOnly') || (!draft.eventsOnly && scheduleFieldsEdited)
-    const targetPatch = botTargetPatch(draftAtOpen?.bot, bot, current?.bot)
-    if (!targetPatch) {
-      showAutomationValidationError(
-        local,
-        translate(
-          'automations.botTarget.editConflict',
-          'Another edit changed these bot settings. Reopen the automation to review the changes before saving.'
-        )
-      )
-      return
-    }
     const updates: AutomationUpdateInput = {
       ...(edited('name') ? { name: draft.name } : {}),
       ...(edited('prompt') ? { prompt: draft.prompt } : {}),
-      ...targetPatch,
+      ...botTargetPatch(draftAtOpen?.bot, bot, current?.bot),
       ...(edited('missedRunGraceMinutes') ? { missedRunGraceMinutes } : {}),
       ...(scheduleEdited
         ? botSchedulePatch(draft.eventsOnly === true, current, {
