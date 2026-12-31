@@ -1,5 +1,6 @@
 import React, { createContext, useContext, useEffect, useRef } from 'react'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
+import { cn } from '@/lib/class-names'
 import type { ProviderRateLimits } from '#shared/agent-usage/rate-limits/rate-limit-types'
 import { selectAntigravitySummaryBuckets } from '#shared/agent-usage/rate-limits/antigravity-usage-buckets'
 import { getBlockedUsageWindows } from '#shared/agent-usage/rate-limits/rate-limit-spent-windows'
@@ -15,7 +16,11 @@ import { InlineUsageSkeleton } from '../usage/InlineProviderUsage'
 import { ProviderPanel } from '../usage/provider-usage-panel'
 import { useResetCountdownClock, useResetExpiryClock } from '../usage/useResetCountdownClock'
 import { UsageReadingTooltip } from '../usage/UsageReadingTooltip'
-import { formatUsageReading, formatUsagePercentageLabel } from '../usage/usage-percentage-label'
+import {
+  formatBareUsagePercentage,
+  formatUsageReading,
+  formatUsagePercentageLabel
+} from '../usage/usage-percentage-label'
 import { formatLocalizedResetDuration } from '../usage/usage-reset-caption'
 import { formatBlockedUsageReason } from '../usage/usage-blocked-reason'
 import { isUsageDimmed, STRONG_USAGE_TRACK_CLASS } from '../usage/usage-health-tone'
@@ -168,48 +173,59 @@ const AccountReading = React.memo(function AccountReading({
   const blocked = getBlockedUsageWindows(limits)
   return (
     <div className={fetching ? 'animate-pulse motion-reduce:animate-none' : undefined}>
-      {sections.map(({ window, label }) => {
-        if (!window) {
-          return null
-        }
-        const blocker = blocked.get(window)
-        const reset = blocker ? blocker.resetsAt : window.resetsAt
-        const dimmed = isUsageDimmed(window.usedPercent, Boolean(blocker), fullWhenSpent)
-        const name = isGroupedUsagePool(window) ? formatPoolRosterLabel(window, pools, t) : label
-        const reason = blocker
-          ? (time: number) => formatBlockedUsageReason(limits, blocker, time, t, pools)
-          : undefined
-        return (
-          <UsageReadingTooltip
-            key={label}
-            account
-            read={() =>
-              formatUsageReading(
-                limits,
-                { label, window },
-                display,
-                t,
-                reason?.(Date.now()) ?? null
-              )
-            }
-          >
-            <div className="grid min-h-5 grid-cols-[minmax(0,1fr)_minmax(36px,1fr)_auto] items-center gap-x-1">
-              <span className="truncate text-muted-foreground">{name}</span>
-              <UsageBar
-                usedPercent={window.usedPercent}
-                display={display}
-                tone={dimmed ? 'plain' : 'health'}
-                trackClassName={STRONG_USAGE_TRACK_CLASS}
-                className={dimmed ? 'h-1 w-full opacity-50' : 'h-1 w-full'}
-              />
-              <span className="sr-only">
-                {formatUsagePercentageLabel(window.usedPercent, display, t)}
-              </span>
-              <ResetTime at={reset} blockedReason={reason} />
-            </div>
-          </UsageReadingTooltip>
-        )
-      })}
+      <div className="grid grid-cols-[minmax(0,max-content)_minmax(32px,1fr)_max-content_max-content] gap-x-1 @max-[180px]/usage:grid-cols-[minmax(0,1fr)_max-content_max-content]">
+        {sections.map(({ window, label }) => {
+          if (!window) {
+            return null
+          }
+          const blocker = blocked.get(window)
+          const reset = blocker ? blocker.resetsAt : window.resetsAt
+          const dimmed = isUsageDimmed(window.usedPercent, Boolean(blocker), fullWhenSpent)
+          const name = isGroupedUsagePool(window) ? formatPoolRosterLabel(window, pools, t) : label
+          const reason = blocker
+            ? (time: number) => formatBlockedUsageReason(limits, blocker, time, t, pools)
+            : undefined
+          return (
+            <UsageReadingTooltip
+              key={label}
+              account
+              read={() =>
+                formatUsageReading(
+                  limits,
+                  { label, window },
+                  display,
+                  t,
+                  reason?.(Date.now()) ?? null
+                )
+              }
+            >
+              <div className="col-span-full grid min-h-5 grid-cols-subgrid items-center @max-[180px]/usage:pb-1">
+                <span className="truncate text-muted-foreground">{name}</span>
+                <UsageBar
+                  usedPercent={window.usedPercent}
+                  display={display}
+                  tone={dimmed ? 'plain' : 'health'}
+                  trackClassName={STRONG_USAGE_TRACK_CLASS}
+                  className={cn(
+                    'h-1 w-full @max-[180px]/usage:col-span-full @max-[180px]/usage:row-start-2',
+                    dimmed && 'opacity-50'
+                  )}
+                />
+                <span
+                  aria-hidden="true"
+                  className="min-w-[4.5ch] text-right whitespace-nowrap tabular-nums"
+                >
+                  {formatBareUsagePercentage(window.usedPercent, display, t)}
+                </span>
+                <span className="sr-only">
+                  {formatUsagePercentageLabel(window.usedPercent, display, t)}
+                </span>
+                <ResetTime at={reset} blockedReason={reason} />
+              </div>
+            </UsageReadingTooltip>
+          )
+        })}
+      </div>
       {limits.extraUsage ? (
         <ProviderExtraUsageSection
           balance={limits.extraUsage}
