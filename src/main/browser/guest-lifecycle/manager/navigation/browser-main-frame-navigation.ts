@@ -34,6 +34,8 @@ export type PendingMainFrameNavigation = {
   supersededUrls: string[]
   /** A link or script in the guest's own page started it, not an opener or the browser. */
   startedByOwnPage: boolean
+  /** Where the browser itself sent the guest; null when a page chose the address. */
+  sentToUrl: string | null
 }
 
 export function isStartedByOwnPage(

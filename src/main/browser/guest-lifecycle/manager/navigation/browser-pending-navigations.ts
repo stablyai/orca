@@ -1,5 +1,6 @@
 import type { PendingMainFrameNavigation } from './browser-main-frame-navigation'
 import { isBlankBrowserPopupUrl } from '../../popups/browser-popup-new-tab-intent'
+import { browserPagePromptOrigin } from '../../prompts/browser-page-prompts'
 import { urlWithoutHash } from '#shared/browser/navigation/browser-url-hash'
 import type { BrowserGuestLookup } from '../registration/browser-guest-directory'
 
@@ -21,13 +22,22 @@ export class BrowserPendingNavigations {
     this.pendingByGuestId.clear()
   }
 
-  start(guestId: number, url: string, startedByOwnPage: boolean): void {
+  start(guestId: number, url: string, startedByOwnPage: boolean, sentByBrowser: boolean): void {
     const pending = this.pendingByGuestId.get(guestId)
     this.pendingByGuestId.set(guestId, {
       currentUrl: url,
       supersededUrls: pending ? [...pending.supersededUrls, pending.currentUrl] : [],
-      startedByOwnPage
+      startedByOwnPage,
+      sentToUrl: sentByBrowser ? url : null
     })
+  }
+
+  /** Corrects a start whose initiating frame was already gone. */
+  noteChosenByPage(guestId: number): void {
+    const pending = this.pendingByGuestId.get(guestId)
+    if (pending) {
+      pending.sentToUrl = null
+    }
   }
 
   redirect(guestId: number, url: string, startedByOwnPage: boolean): void {
@@ -36,7 +46,8 @@ export class BrowserPendingNavigations {
       this.pendingByGuestId.set(guestId, {
         currentUrl: url,
         supersededUrls: [],
-        startedByOwnPage
+        startedByOwnPage,
+        sentToUrl: null
       })
       return
     }
@@ -92,6 +103,16 @@ export class BrowserPendingNavigations {
     return guest.isLoadingMainFrame()
       ? (this.pendingByGuestId.get(guest.id)?.currentUrl ?? null)
       : null
+  }
+
+  /** The site the main frame waits for, unless a redirect or a page picked one the tab was not on. */
+  awaitedOrigin(guest: Electron.WebContents): string | null {
+    const pending = guest.isWaitingForResponse() ? this.pendingByGuestId.get(guest.id) : undefined
+    if (!pending) {
+      return null
+    }
+    const origin = browserPagePromptOrigin(pending.currentUrl)
+    return origin === browserPagePromptOrigin(pending.sentToUrl ?? guest.getURL()) ? origin : null
   }
 
   // Resolve in-flight targets before getURL(), which still names the outgoing document.

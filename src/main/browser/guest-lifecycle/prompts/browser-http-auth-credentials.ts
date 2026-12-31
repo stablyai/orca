@@ -1,9 +1,8 @@
-import type { BrowserHttpAuthPrompt } from '#shared/browser/prompts/browser-http-auth'
-import { isPlainRecord } from '#shared/validation/plain-record'
+import type { BrowserManager } from '../manager/browser-manager'
 import {
-  answerBrowserPagePrompts,
+  answerBrowserHttpAuthPrompt,
   browserPagePromptOrigin,
-  getBrowserPagePromptDetails
+  hasBrowserHttpAuthPrompt
 } from './browser-page-prompts'
 
 type BrowserHttpAuthGuest = Pick<
@@ -21,25 +20,26 @@ const programmedCredentialsByGuestId = new Map<number, ProgrammedGuestHttpAuth>(
 const programmedCleanupAttachedGuestIds = new Set<number>()
 const pendingOriginLatchCleanupByGuestId = new Map<number, () => void>()
 
-/** What the site asks for while its prompt is open, null otherwise. */
-export function getBrowserHttpAuthPrompt(guestId: number): BrowserHttpAuthPrompt | null {
-  const details = getBrowserPagePromptDetails(guestId, 'http-auth')
-  return isPlainRecord(details) && typeof details.origin === 'string'
-    ? { origin: details.origin, retry: details.retry === true }
-    : null
+/** The site whose open prompt holds up the tab's own navigation; null for prompts of frames and subresources. */
+export function browserSignInOrigin(
+  guest: Electron.WebContents,
+  navigations: Pick<BrowserManager, 'awaitedOrigin'>
+): string | null {
+  const origin = navigations.awaitedOrigin(guest)
+  return origin && hasBrowserHttpAuthPrompt(guest.id, origin) ? origin : null
 }
 
-/** Also answers the site if it is asking right now. */
+/** `signInOrigin` comes from `browserSignInOrigin`; its open prompt is answered too. */
 export function setBrowserGuestHttpAuthCredentials(
   guest: BrowserHttpAuthGuest,
   username: string,
-  password: string
+  password: string,
+  signInOrigin: string | null = null
 ): { ok: true; origin: string | null } {
   pendingOriginLatchCleanupByGuestId.get(guest.id)?.()
   pendingOriginLatchCleanupByGuestId.delete(guest.id)
 
-  const asking = getBrowserHttpAuthPrompt(guest.id)
-  const origin = asking?.origin ?? browserPagePromptOrigin(guest.getURL())
+  const origin = signInOrigin ?? browserPagePromptOrigin(guest.getURL())
   const entry: ProgrammedGuestHttpAuth = { origin, username, password }
   programmedCredentialsByGuestId.set(guest.id, entry)
 
@@ -77,8 +77,8 @@ export function setBrowserGuestHttpAuthCredentials(
       clearBrowserGuestHttpAuthCredentials(guest.id)
     })
   }
-  if (asking) {
-    answerBrowserPagePrompts(guest.id, 'http-auth', { username, password })
+  if (signInOrigin) {
+    answerBrowserHttpAuthPrompt(guest.id, signInOrigin, { username, password })
   }
   return { ok: true, origin }
 }

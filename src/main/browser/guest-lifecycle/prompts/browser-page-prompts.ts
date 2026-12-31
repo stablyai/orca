@@ -10,6 +10,7 @@ import type {
   BrowserStreamedPagePromptKind
 } from '#shared/browser/prompts/browser-page-prompt'
 import { BROWSER_SITE_PERMISSION_LOCAL_FILES_ORIGIN } from '#shared/browser/site-settings/browser-site-permission'
+import { isPlainRecord } from '#shared/validation/plain-record'
 import { isBrowserPagePromptQuiet, quietBrowserPagePrompts } from './browser-page-prompt-quiet'
 import {
   closeStreamedBrowserPagePrompt,
@@ -329,25 +330,31 @@ export function closeBrowserPagePrompts(
   }
 }
 
-export function getBrowserPagePromptDetails(guestId: number, kind: BrowserPagePromptKind): unknown {
-  for (const pending of pendingPrompts.values()) {
-    if (pending.requester.id === guestId && pending.kind === kind) {
-      return pending.details()
+function httpAuthPromptId(guestId: number, origin: string): string | undefined {
+  for (const [requestId, { requester, kind, details }] of pendingPrompts) {
+    if (requester.id === guestId && kind === 'http-auth') {
+      const asked = details()
+      if (isPlainRecord(asked) && asked.origin === origin) {
+        return requestId
+      }
     }
   }
-  return null
+  return undefined
 }
 
-/** Gives a page's prompts of one kind an answer that did not come from its window. */
-export function answerBrowserPagePrompts<K extends BrowserPagePromptKind>(
+export function hasBrowserHttpAuthPrompt(guestId: number, origin: string): boolean {
+  return httpAuthPromptId(guestId, origin) !== undefined
+}
+
+/** Answers the site's prompt from outside its window, and closes it there. */
+export function answerBrowserHttpAuthPrompt(
   guestId: number,
-  kind: K,
-  answer: BrowserPagePromptAnswer<K>
+  origin: string,
+  answer: BrowserPagePromptAnswer<'http-auth'>
 ): void {
-  for (const [requestId, pending] of pendingPrompts) {
-    if (pending.requester.id === guestId && pending.kind === kind) {
-      closePrompt(requestId, false, answer)
-    }
+  const requestId = httpAuthPromptId(guestId, origin)
+  if (requestId) {
+    closePrompt(requestId, false, answer)
   }
 }
 

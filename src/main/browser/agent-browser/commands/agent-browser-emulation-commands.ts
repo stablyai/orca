@@ -10,7 +10,7 @@ import { applyAgentViewport, parseAgentDevice } from './agent-browser-viewport'
 import { touchEmulationParams as touchParams } from '../../cdp/input/guest-touch-emulation'
 import { agentBrowserSetMediaArguments } from '../protocol/agent-browser-set-media-arguments'
 import {
-  getBrowserHttpAuthPrompt,
+  browserSignInOrigin,
   setBrowserGuestHttpAuthCredentials
 } from '../../guest-lifecycle/prompts/browser-http-auth-credentials'
 import { resolveUnqueuedTarget } from './agent-browser-unqueued-target'
@@ -155,9 +155,10 @@ export class AgentBrowserEmulationCommands {
   ): Promise<unknown> {
     const { webContentsId } = resolveUnqueuedTarget(this.executor, worktreeId, browserPageId)
     const wc = this.executor.getWebContents(webContentsId)
+    const signInOrigin = wc && browserSignInOrigin(wc, this.executor.browserManager)
     // Not queued while the site asks: the page's queued commands wait on this answer.
-    if (wc && getBrowserHttpAuthPrompt(wc.id)) {
-      return setBrowserGuestHttpAuthCredentials(wc, user, pass)
+    if (signInOrigin) {
+      return setBrowserGuestHttpAuthCredentials(wc, user, pass, signInOrigin)
     }
     return this.executor.enqueueTargetedCommand(
       worktreeId,
