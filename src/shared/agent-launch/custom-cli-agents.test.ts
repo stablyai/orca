@@ -5,6 +5,7 @@ import {
   normalizeCustomCliAgents,
   type CustomCliAgentConfig
 } from './custom-cli-agents'
+import { buildAgentResumeStartupPlan } from './startup/tui-agent-resume-startup'
 
 describe('normalizeCustomCliAgents', () => {
   it('filters reserved, invalid, and duplicate custom CLI agents while preserving valid entries', () => {
@@ -133,6 +134,24 @@ describe('buildCustomCliStartupPlan', () => {
       `~/'bin/agent' '--dir' ~/'it'"'"'s here' 'a~/b' '~/notes is broken'`
     )
     expect(launch('powershell')).toContain("& '~/bin/agent'")
+  })
+
+  it('resumes a conversation as the same custom agent, so it keeps its own account folder', () => {
+    const { launchConfig } = buildCustomCliStartupPlan(
+      { ...base, env: { CLAUDE_CONFIG_DIR: '~/.claude-work' } },
+      { platform: 'darwin' }
+    )
+    const resumed = buildAgentResumeStartupPlan({
+      agent: 'claude',
+      providerSession: { key: 'session_id', id: 'session-1' },
+      cmdOverrides: {},
+      platform: 'darwin',
+      ...launchConfig
+    })
+    expect(resumed?.env).toMatchObject({
+      CLAUDE_CONFIG_DIR: '~/.claude-work',
+      ORCA_CUSTOM_CLI_AGENT_ID: 'openhands'
+    })
   })
 
   it('derives expectedProcess from expectedProcess, detectCmd, or command basename', () => {
