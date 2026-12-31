@@ -289,7 +289,7 @@ export function useSavedHostSignIn(
   const supported = useSupportsHostSignIn(owner?.environmentId ?? null)
   const signingIn = useSyncExternalStore(
     subscribeHostAccountSignIns,
-    () => !!owner && hasHostAccountSignIn(owner, 'claude')
+    () => !!owner && !!accountId && hasHostAccountSignIn(owner, 'claude', accountId)
   )
   if (!owner || !accountId || !supported) {
     return null
