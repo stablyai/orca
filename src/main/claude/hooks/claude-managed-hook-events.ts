@@ -11,7 +11,7 @@ import {
   parseClaudeCliVersion
 } from '../cli-capabilities/claude-hook-event-versions'
 
-export const CLAUDE_EVENTS = [
+const CLAUDE_EVENTS = [
   // SessionStart creates sidebar rows for resumed or idle sessions before the first prompt.
   {
     eventName: 'SessionStart',
@@ -99,7 +99,7 @@ export const CLAUDE_MANAGED_EVENTS = [
   CLAUDE_POST_TOOL_BATCH_EVENT
 ] as const
 
-export type ManagedHookEvent = {
+type ManagedHookEvent = {
   eventName: string
   definition: Omit<HookDefinition, 'hooks'>
 }

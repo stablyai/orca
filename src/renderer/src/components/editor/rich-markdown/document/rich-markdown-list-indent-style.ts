@@ -7,8 +7,8 @@ type Item = {
   indent: string
   column: number
   contentColumn: number
-  /** Past `contentColumn` when more than one space follows the marker. */
-  textColumn: number
+  /** How far the text starts past `contentColumn`, when more than one space follows the marker. */
+  padding: number
   /** Where the serializer writes this item. */
   canonicalColumn: number
   parent: Item | undefined
@@ -16,8 +16,8 @@ type Item = {
   /** Worked out once: each level asks for the two above it. */
   sourceIndent?: string
 }
-/** Each line that moves with an item, next to that item. */
-type List = [line: number, item: Item][]
+/** Each line that moves with an item, next to that item. A wrapped line stays in its paragraph at any indent. */
+type List = [line: number, item: Item, isWrapped: boolean][]
 
 function columnAfter(space: string, start = 0): number {
   let column = start
@@ -46,6 +46,7 @@ function findLists(lines: readonly string[]): List[] {
     if (!inFence && (marker || afterBlankLine)) {
       open = open.filter((item) => item.contentColumn <= column)
     }
+    const mayWrap = !inFence && !marker && !afterBlankLine
     afterBlankLine = false
     const parent = open.at(-1)
     // Four spaces outside a list make code, and a fence in it opens nothing.
@@ -64,31 +65,32 @@ function findLists(lines: readonly string[]): List[] {
         ? parent.canonicalColumn + parent.contentColumn - parent.column
         : 0
       const contentColumn = column + marker.length + 1
-      const padding = /^[ \t]*(?=\S)/.exec(content.slice(marker.length))?.[0] ?? ''
-      const paddedColumn = columnAfter(padding, contentColumn - 1)
+      const gap = /^[ \t]+(?=\S)/.exec(content.slice(marker.length))?.[0] ?? ' '
+      const width = columnAfter(gap, contentColumn - 1) - contentColumn
       // Wider padding is code inside the item, which starts after one space.
-      const textColumn = padding && paddedColumn - contentColumn < 4 ? paddedColumn : contentColumn
+      const padding = width < 4 ? width : 0
       const depth = open.length
-      open.push({ indent, column, contentColumn, textColumn, canonicalColumn, parent, depth })
+      open.push({ indent, column, contentColumn, padding, canonicalColumn, parent, depth })
     }
     const item = open.at(-1)
     if (item && (marker || inFence || column >= item.contentColumn)) {
-      lists.at(-1)!.push([line, item])
+      lists.at(-1)!.push([line, item, mayWrap && !fences.insideFence])
     }
   }
   return lists
 }
 
-function sourceIndent(item: Item, indents: ReadonlyMap<number, string>): string {
+/** `levels` has the first source item of each level, by the column where the serializer writes it. */
+function sourceIndent(item: Item, levels: ReadonlyMap<number, Item>): string {
   const { column, parent } = item
-  const known = item.sourceIndent ?? indents.get(column)
+  const known = item.sourceIndent ?? levels.get(column)?.indent
   if (known !== undefined || !parent) {
     return known ?? ''
   }
   // The first item on a deeper level goes in as far as its parent did, if that is far enough.
-  const parentIndent = sourceIndent(parent, indents)
-  const step = parent.parent ? parentIndent.slice(sourceIndent(parent.parent, indents).length) : ''
-  const width = column - parent.column
+  const parentIndent = sourceIndent(parent, levels)
+  const step = parent.parent ? parentIndent.slice(sourceIndent(parent.parent, levels).length) : ''
+  const width = column - parent.column + (levels.get(parent.column)?.padding ?? 0)
   const stepWidth = step[0] === '\t' ? step.length * 4 : step.length
   item.sourceIndent = parentIndent + (stepWidth >= width ? step : ' '.repeat(width))
   return item.sourceIndent
@@ -98,10 +100,21 @@ function sourceIndent(item: Item, indents: ReadonlyMap<number, string>): string 
  *  text: GitHub reads a line that is too shallow as outside its item, and an item that is too deep as text. */
 export function nestsListsLikeEdit(merged: string, edited: string): boolean {
   const [lines, editedLines] = [merged, edited].map((text) => findLists(text.split('\n')).flat())
+  // A table or rule right below text looks wrapped, but not in the edit: the serializer puts a blank line above it.
+  return (
+    nestAlike(lines, editedLines) || nestAlike(withoutWrapped(lines), withoutWrapped(editedLines))
+  )
+}
+
+function withoutWrapped(lines: List): List {
+  return lines.filter(([, , isWrapped]) => !isWrapped)
+}
+
+function nestAlike(lines: List, editedLines: List): boolean {
   return (
     lines.length === editedLines.length &&
     lines.every(([, { column, depth, parent }], index) => {
-      const offset = parent ? column - parent.textColumn : 0
+      const offset = parent ? column - parent.contentColumn - parent.padding : 0
       return depth === editedLines[index][1].depth && offset >= 0 && offset < 4
     })
   )
@@ -109,28 +122,35 @@ export function nestsListsLikeEdit(merged: string, edited: string): boolean {
 
 /** The serializer starts lists at the margin and nests them by the width of the marker. Indents the lists of canonical
  *  texts like their source, so that a new item lands in its list. Null when they are alike or cannot be matched. */
-export function matchListIndents(source: string, canonicals: readonly string[]): string[] | null {
-  const sourceIndents = findLists(source.split('\n')).map((list) => {
-    const indents = new Map<number, string>()
-    for (const [, { canonicalColumn, indent }] of list) {
-      if (!indents.has(canonicalColumn)) {
-        indents.set(canonicalColumn, indent)
-      }
-    }
-    return indents
-  })
-  const isCanonical = sourceIndents.every((indents) =>
-    [...indents].every(([column, indent]) => indent === ' '.repeat(column))
+export function matchListIndents(
+  source: string,
+  canonicals: readonly string[],
+  matchPadding: boolean
+): string[] | null {
+  const sourceLevels = findLists(source.split('\n')).map(
+    (list) =>
+      new Map(
+        list
+          .toReversed()
+          .map(([, item]) => [item.canonicalColumn, matchPadding ? item : { ...item, padding: 0 }])
+      )
+  )
+  const isCanonical = sourceLevels.every((levels) =>
+    [...levels].every(([column, item]) => item.indent === ' '.repeat(column) && !item.padding)
   )
   const texts = isCanonical ? [] : canonicals.map((canonical) => canonical.split('\n'))
   const lists = texts.map(findLists)
-  if (isCanonical || lists.some(({ length }) => length !== sourceIndents.length)) {
+  if (isCanonical || lists.some(({ length }) => length !== sourceLevels.length)) {
     return null
   }
   return texts.map((lines, text) => {
     for (const [index, list] of lists[text].entries()) {
+      const levels = sourceLevels[index]
       for (const [line, item] of list) {
-        lines[line] = sourceIndent(item, sourceIndents[index]) + lines[line].slice(item.column)
+        const rest = lines[line].slice(item.column)
+        // Below the marker line, everything starts where the item's text does.
+        const padding = rest.startsWith(' ') ? (levels.get(item.column)?.padding ?? 0) : 0
+        lines[line] = sourceIndent(item, levels) + ' '.repeat(padding) + rest
       }
     }
     return lines.join('\n')

@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
+import { useNativeChatDelayedFlag } from '@/components/native-chat/viewport/use-native-chat-delayed-flag'
 import { NATIVE_CHAT_NOTES_ERROR_ID } from '../NativeChatMediaNotesStatus'
 import type { PanZoomViewport } from '@/components/editor/viewer-viewport/use-pan-zoom-viewport'
 import { nativeChatFitOnlyPanZoom } from '../native-chat-media-viewport-keys'
@@ -177,28 +178,12 @@ export function useNativeChatVideoNotes({
 const NATIVE_CHAT_VIDEO_MOVE_NOTICE_S = 1
 
 /** How long a capture runs before the viewer says it is capturing. */
-export const NATIVE_CHAT_VIDEO_CAPTURING_NOTICE_DELAY_MS = 300
-
-/** `on`, once it has stayed on for `delayMs`; off again as soon as it is. */
-export function useNativeChatDelayedFlag(on: boolean, delayMs: number): boolean {
-  const [shown, setShown] = useState(false)
-  useEffect(() => {
-    if (!on) {
-      return
-    }
-    const timer = setTimeout(() => setShown(true), delayMs)
-    return () => {
-      clearTimeout(timer)
-      setShown(false)
-    }
-  }, [delayMs, on])
-  return on && shown
-}
+const NATIVE_CHAT_VIDEO_CAPTURING_NOTICE_DELAY_MS = 300
 
 /** Why a frame wasn't captured, and what helps: a failed read can be tried again; a full store
  *  can't take one more until the notes so far are added; a video that can't say which picture
  *  it shows here won't on a retry either, so that one doesn't say to retry. */
-export function nativeChatVideoCaptureFailedText(
+function nativeChatVideoCaptureFailedText(
   t: Translate,
   result: Exclude<NativeChatVideoCaptureResult, 'held'>
 ): string {
@@ -224,11 +209,11 @@ export function nativeChatVideoCaptureFailedText(
 
 /** A frame shown with a long edge under this many device pixels is called small: its fine text
  *  may not read once sent. */
-export const NATIVE_CHAT_VIDEO_SMALL_FRAME_EDGE = 1000
+const NATIVE_CHAT_VIDEO_SMALL_FRAME_EDGE = 1000
 
 /** Whether the frame a note would be sent with is small: frames are read from the screen, so one
  *  shown smaller than the video is sent at the shown size. A video that is small itself isn't. */
-export function nativeChatVideoFrameIsSmall(
+function nativeChatVideoFrameIsSmall(
   natural: { width: number; height: number },
   shownScale: number,
   devicePixelRatio: number
@@ -242,7 +227,7 @@ export function nativeChatVideoFrameIsSmall(
  *  a frame is being captured (so a click or key that waits for it isn't silently lost), that a
  *  capture moved to the picture shown, or, while annotating a small frame, that frames go at the
  *  shown size. */
-export function nativeChatVideoNotice(
+function nativeChatVideoNotice(
   t: Translate,
   {
     annotateReason,
@@ -287,7 +272,7 @@ export function nativeChatVideoNotice(
 }
 
 /** Why notes can't be made on this video; null when they can. */
-export function nativeChatVideoAnnotateReason(
+function nativeChatVideoAnnotateReason(
   t: Translate,
   player: { size: unknown; hasLength: boolean; seeksWhole: boolean }
 ): string | null {

@@ -15,6 +15,7 @@ import {
   type RefObject,
   type SetStateAction
 } from 'react'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import type { AgentType } from '../../../../../../shared/agent-status/contracts/agent-status-types'
 import { getNativeChatAgentProfile } from '../../../../../../shared/native-chat/input/commands/native-chat-agent-profiles'
 
@@ -63,6 +64,8 @@ export function useNativeChatPickerState(args: {
   terminalTabId: string
   /** A launch panel's workspace, whose skills it lists before any tab exists. */
   launchWorktreeId?: string
+  launchHostId?: ExecutionHostId
+  launchRepoId?: string
   draftScopeKey: string
   draft: string
   caret: number
@@ -72,7 +75,7 @@ export function useNativeChatPickerState(args: {
   disabled: boolean
   isComposing: () => boolean
   /** Skill names the running session reports; undefined keeps the host disk scan. */
-  commandAvailable?: (name: string) => boolean
+  acceptsCommandText?: (text: string) => boolean
   sessionSkills?: readonly NativeChatSessionSkill[]
   /** A room's `@` query may hold spaces while this says a pickable member's name still matches. */
   mentionNameMatches?: (query: string) => boolean
@@ -91,6 +94,8 @@ export function useNativeChatPickerState(args: {
     agent,
     terminalTabId,
     launchWorktreeId,
+    launchHostId,
+    launchRepoId,
     draftScopeKey,
     draft,
     caret,
@@ -99,7 +104,7 @@ export function useNativeChatPickerState(args: {
     disabled,
     isComposing,
     sessionSkills,
-    commandAvailable,
+    acceptsCommandText,
     mentionNameMatches,
     onPickerOpened,
     onPickerDemand,
@@ -120,7 +125,9 @@ export function useNativeChatPickerState(args: {
     agent,
     terminalTabId,
     skillPickerTriggered,
-    launchWorktreeId
+    launchWorktreeId,
+    launchHostId,
+    launchRepoId
   )
   const pickerCommands = useMemo(
     () => nativeChatPickerCommands(agent, agentCommands, discovery.skills),
@@ -152,12 +159,12 @@ export function useNativeChatPickerState(args: {
             discovery,
             dismissed?.context === dismissalContext ? dismissed.triggerKey : null,
             sessionSkills,
-            commandAvailable,
+            acceptsCommandText,
             mentionNameMatches
           ),
     [
       caret,
-      commandAvailable,
+      acceptsCommandText,
       disabled,
       discovery,
       dismissalContext,
@@ -251,7 +258,7 @@ export function useNativeChatPickerState(args: {
         discovery,
         null,
         sessionSkills,
-        commandAvailable,
+        acceptsCommandText,
         mentionNameMatches
       )
       if (next.mode === 'none' || next.triggerKey !== dismissed.triggerKey) {
@@ -260,7 +267,7 @@ export function useNativeChatPickerState(args: {
     },
     [
       clearDismissed,
-      commandAvailable,
+      acceptsCommandText,
       discovery,
       dismissalContext,
       dismissed,

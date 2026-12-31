@@ -23,7 +23,7 @@ import {
 import { type StartedRegionalRehome, writeRegionalRehomeMove } from './regional-rehome-writes.js'
 import { cellAdmissionStates } from '../../cell/admission/cell-admission-selector.js'
 import type { RelayDatabase, SqlRow } from '../../database/database.js'
-import type { RegionalRehomeSafetySnapshot } from '../../observability/relay-observability.js'
+import type { RegionalRehomeSafetySnapshot } from '../../observability/relay-runtime-observer.js'
 
 export type RegionalRehomeStartInput = {
   identity: AssignmentIdentity

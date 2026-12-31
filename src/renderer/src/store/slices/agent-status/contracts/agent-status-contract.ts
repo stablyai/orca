@@ -14,10 +14,7 @@ import type {
   SleepingAgentLaunchConfig
 } from '../../../../../../shared/agent-session/lifecycle/agent-session-resume'
 
-export type AgentStatusWorktreeShutdownReason =
-  | 'manual-sleep'
-  | 'remove-worktree'
-  | 'auto-hibernate-completed-agent'
+export type AgentStatusWorktreeShutdownReason = 'manual-sleep' | 'remove-worktree'
 
 export type AllAgentSessionCaptureMode = 'periodic' | 'quit'
 
@@ -57,6 +54,8 @@ export type AgentStatusPayload = ParsedAgentStatusPayload & {
   paneSleep?: AgentStatusEntry['paneSleep']
   subagentObservation?: AgentStatusEntry['subagentObservation']
   personSentAt?: AgentStatusEntry['personSentAt']
+  pendingPromptIds?: AgentStatusEntry['pendingPromptIds']
+  turnFaultId?: AgentStatusEntry['turnFaultId']
   /** The host's child views for a structured session; see `AgentStatusEntry.children`. */
   children?: AgentStatusEntry['children']
   orchestration?: AgentStatusOrchestrationContext

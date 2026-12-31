@@ -13,7 +13,7 @@ import {
 import { forgetClientAskDevice } from './client-ask-listeners'
 import type { RuntimeOrchestrationPart } from '../../runtime-orchestration-part'
 
-export type ClientItemKind = 'client_ask' | 'client_reply' | 'client_ask_withdraw'
+type ClientItemKind = 'client_ask' | 'client_reply' | 'client_ask_withdraw'
 
 export function queueClientItem(
   db: OrchestrationDb,

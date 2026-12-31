@@ -5,13 +5,13 @@ import { constants } from 'node:http2'
 export type ApnsResponse = { status: number; body: string; retryAfterMs?: number }
 
 // Stream subset permits fake emitters in APNs tests.
-export type ApnsResponseStream = EventEmitter & {
+type ApnsResponseStream = EventEmitter & {
   setTimeout(ms: number, callback: () => void): void
   destroy(error?: Error): void
   end(body: string): void
 }
 
-export const APNS_REQUEST_TIMEOUT_MS = 10_000
+const APNS_REQUEST_TIMEOUT_MS = 10_000
 
 export function readApnsStreamResponse(
   stream: ApnsResponseStream,

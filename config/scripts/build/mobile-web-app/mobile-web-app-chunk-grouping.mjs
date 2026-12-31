@@ -22,6 +22,33 @@ export function entryStaticClosure(metafile, entryOutputPath) {
   return reached
 }
 
+/** Each route module's scripts that boot does not run, in the order a browser runs them: imports first. */
+export function routeScriptsInRunOrder(metafile, entryOutputPath) {
+  const routes = new Map()
+  for (const [routePath, { entryPoint }] of Object.entries(metafile.outputs)) {
+    if (!entryPoint?.startsWith(`${ROUTE_ENTRY_NAMESPACE}:`)) {
+      continue
+    }
+    const seen = entryStaticClosure(metafile, entryOutputPath)
+    const scripts = []
+    const visit = (path) => {
+      if (seen.has(path)) {
+        return
+      }
+      seen.add(path)
+      for (const { kind, path: imported } of metafile.outputs[path]?.imports ?? []) {
+        if (kind === 'import-statement') {
+          visit(imported)
+        }
+      }
+      scripts.push(path)
+    }
+    visit(routePath)
+    routes.set(entryPoint.slice(ROUTE_ENTRY_NAMESPACE.length + 1), scripts)
+  }
+  return routes
+}
+
 // The bundler cuts a chunk per set of routes sharing a module; one this small costs more as a request than as code every route loads.
 // 18 KiB (was 16): ListGroup's shared chunk outgrew 16 and un-merged 16 chunks; owner approved.
 const MERGED_SHARED_CHUNK_MAX_BYTES = 18 * 1024
@@ -83,7 +110,8 @@ export function sharedModulesToMerge(metafile, entryOutputPath) {
 }
 
 // Small code left over because it imports a chunk too big to merge joins that chunk: every route loading it loads both anyway.
-const ABSORBED_CHUNK_MAX_BYTES = 8 * 1024
+// 10 KiB (was 8): the code the session's diff tab shares with the review outgrew 8 and became a file of its own.
+const ABSORBED_CHUNK_MAX_BYTES = 10 * 1024
 // Mean bytes per route that absorbing one chunk may add, for routes loading the host but not the chunk.
 const ABSORBED_UNUSED_MAX_BYTES = 1024
 

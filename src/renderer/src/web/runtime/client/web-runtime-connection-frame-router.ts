@@ -38,7 +38,7 @@ type WebRuntimeConnectionFrameContext = {
   authRejected: (reply: Extract<PairedE2EEAuthReply, { kind: 'rejected' }>) => void
 }
 
-export function sealWebRuntimeAuth(
+function sealWebRuntimeAuth(
   handshake: PairedE2EEClientHandshake,
   deviceToken: string
 ): Promise<string> {

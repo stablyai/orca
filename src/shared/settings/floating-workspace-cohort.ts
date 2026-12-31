@@ -2,7 +2,7 @@ import type { GlobalSettings } from './global-settings-types'
 import type { KeybindingActionId, KeybindingOverrides } from '../keybindings/types'
 import { omitKeybindingActionOverrides } from '../keybindings/profile-defaults'
 
-export const FLOATING_WORKSPACE_KEYBINDING_ACTION_IDS = [
+const FLOATING_WORKSPACE_KEYBINDING_ACTION_IDS = [
   'floatingTerminal.toggle',
   'floatingWorkspace.maximize',
   'floatingWorkspace.minimize'

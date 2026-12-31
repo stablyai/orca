@@ -17,7 +17,7 @@ export const MCP_SERVER_AGENT_PATTERN = /^[a-z0-9][a-z0-9-]{0,63}$/
  * A repo id, or `folder:<id>` for a folder workspace: never a worktree id (`<repo>::<path>`), so a
  * choice holds for every worktree of the repo.
  */
-export const McpServerWorkspaceKey = lazyZodSchema(() =>
+const McpServerWorkspaceKey = lazyZodSchema(() =>
   z
     .string()
     .min(1)
@@ -175,7 +175,7 @@ export function mcpMoveRemovesFrom(server: {
   return server.removesFrom ?? server.agents
 }
 
-export const MCP_SERVER_TYPED_FAILURE_CODES = [
+const MCP_SERVER_TYPED_FAILURE_CODES = [
   'mcp_server_gone',
   'mcp_server_name_taken',
   'mcp_server_no_sign_in',

@@ -10,6 +10,10 @@ on:
         description: Build without official-channel telemetry constants
         type: boolean
         default: false
+      page_version:
+        description: The build's version when package.json does not hold it; phones move only to a page with a newer one
+        type: string
+        default: ''
       runner:
         type: string
         default: ubuntu-24.04
@@ -83,7 +87,10 @@ jobs:
         with:
           timeout_minutes: 5
           max_attempts: 3
-          command: bash .github/scripts/prepare-ubuntu-apt.sh && pnpm exec playwright install --with-deps webkit
+          # The retry action cannot stop a slow root apt and dies with EPERM, so `timeout` ends it first.
+          command: >-
+            timeout 4m bash -c "bash .github/scripts/prepare-ubuntu-apt.sh && pnpm exec playwright install --with-deps webkit" ||
+            { sudo killall -9 apt-get apt dpkg || true; sudo dpkg --configure -a || true; exit 1; }
 
       - uses: ./.github/actions/install-mobile-dependencies
         if: steps.source.outputs.supported == 'true'
@@ -163,13 +170,14 @@ jobs:
             pnpm run build:mobile-web
           fi
 
-      # Phones let only a signed page draw their Home and Settings. The key is passed by release builds alone;
-      # ed25519 signs the same bytes the same way, so the desktop's page and the server's stay identical.
+      # Phones let only a signed page draw their Home and Settings. Only releases and adhoc builds of main pass the key;
+      # ed25519 signs the same bytes the same way, so a release's desktop page and its server's stay identical.
       - name: Sign the mobile page
-        if: steps.source.outputs.supported == 'true' && !inputs.dev_build && hashFiles('config/scripts/build/mobile-web-app/sign-mobile-web-bundle.mjs') != ''
+        if: steps.source.outputs.supported == 'true' && hashFiles('config/scripts/build/mobile-web-app/sign-mobile-web-bundle.mjs') != ''
         shell: bash
         env:
           ORCA_MOBILE_PAGE_SIGNING_KEYS: ${{ secrets.ORCA_MOBILE_PAGE_SIGNING_KEYS }}
+          ORCA_MOBILE_PAGE_VERSION: ${{ inputs.page_version }}
         run: |
           if [ -z "$ORCA_MOBILE_PAGE_SIGNING_KEYS" ]; then
             echo 'No page signing key for this build; its page stays unsigned.'

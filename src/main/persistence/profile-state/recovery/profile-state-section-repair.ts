@@ -35,7 +35,7 @@ export type ProfileStateRepairSection = ProfileStateRecoveryRepairSection & {
   backupCreatedAtMs?: number
 }
 
-export type ProfileStateSectionRepairPlan = {
+type ProfileStateSectionRepairPlan = {
   profileId: string
   revision: number
   sections: readonly ProfileStateRepairSection[]
@@ -45,7 +45,7 @@ export type ProfileStateSectionRepairPlan = {
 
 type ProfileStateLocation = { databaseFile: string; profileId: string; userDataPath?: string }
 
-export type ProfileStateSectionRepairResult = {
+type ProfileStateSectionRepairResult = {
   revision: number
   quarantineDirectory: string
   sections: readonly ProfileStateRepairSection[]

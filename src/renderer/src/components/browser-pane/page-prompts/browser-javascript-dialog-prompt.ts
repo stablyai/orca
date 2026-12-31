@@ -5,6 +5,7 @@ export const javaScriptDialogPrompt: BrowserPagePromptHandler<'javascript-dialog
   ask: async (confirm, { type, message, defaultPromptText, origin }, signal) => {
     let promptText = ''
     const accept = await confirm({
+      aboveMenus: true,
       signal,
       title: origin
         ? translate('auto.components.browserPane.javaScriptDialog.title', '{{origin}} says', {

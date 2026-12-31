@@ -8,6 +8,9 @@ export type SshDesktopHost = {
   reposChanged(): void
   /** Wake or unlock; returns an unsubscribe. */
   onHostResume(listener: () => void): () => void
+  loadRuntimeTransports(): Promise<{
+    invalidateRuntimeEnvironmentTransport(environmentId: string): Promise<void> | void
+  }>
   /** Retires a removed target's scoped browser storage. */
   clearTargetBrowserStorage(targetId: string): Promise<void>
 }
@@ -17,6 +20,7 @@ const detachedHost: SshDesktopHost = {
   hasDocument: () => false,
   reposChanged: () => {},
   onHostResume: () => () => {},
+  loadRuntimeTransports: async () => ({ invalidateRuntimeEnvironmentTransport: () => {} }),
   clearTargetBrowserStorage: async () => {}
 }
 

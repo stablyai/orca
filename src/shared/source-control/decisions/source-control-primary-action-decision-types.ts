@@ -22,7 +22,7 @@ export type SourceControlRemoteOpKind =
   | 'publish'
   | 'rebase'
 
-export type SourceControlPrimaryActionTitleIntent =
+type SourceControlPrimaryActionTitleIntent =
   | 'commit_in_progress'
   | 'force_push_in_progress'
   | 'action_in_progress'
@@ -98,6 +98,8 @@ export type SourceControlPrimaryActionDecisionInputs = {
   hostedReviewCreation?: HostedReviewCreationEligibility | null
   branchCommitsAhead?: number
   hasCurrentBranch?: boolean
+  // False only before a repository's first commit, when there is nothing to push or publish.
+  hasCommits?: boolean
   canPushLinkedReviewWithoutUpstream?: boolean
   isPrIntentInFlight?: boolean
   isHostedReviewCreationLoading?: boolean

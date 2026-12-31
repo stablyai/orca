@@ -126,6 +126,73 @@ describe('HttpBridge reply routing', () => {
     return upstream
   }
 
+  it('skips cancelled retried and queued tool calls but delivers the uncancelled call after reconnect', async () => {
+    const [client, stdio] = InMemoryTransport.createLinkedPair()
+    const reconnecting = deferred()
+    const resume = deferred()
+    const ready = deferred()
+    const replies: JSONRPCMessage[] = []
+    const callIds: (string | number)[] = []
+    const second: UpstreamTransport = {
+      ...expiringUpstream(),
+      send: async (msg: JSONRPCMessage) => {
+        if (!('id' in msg) || !('method' in msg)) {
+          return
+        }
+        if (msg.method === 'initialize') {
+          reconnecting.resolve()
+          await resume.promise
+        } else if (msg.method === 'tools/call') {
+          callIds.push(msg.id)
+        }
+        const result = msg.method === 'initialize' ? initResult : { content: [] }
+        second.onmessage?.({ jsonrpc: '2.0', id: msg.id, result })
+      }
+    }
+    client.onmessage = (msg) => {
+      if ('id' in msg && msg.id !== 1) {
+        replies.push(msg)
+      }
+      if ('id' in msg && msg.id === 4) {
+        ready.resolve()
+      }
+    }
+    await client.start()
+    const sessions = [expiringUpstream(), second]
+    const connection = { on: true, url: 'http://127.0.0.1:1/mcp', headers: {} } as const
+    const shutdown = deferred()
+    const run = new HttpBridge(
+      stdio,
+      connection,
+      async () => connection,
+      () => sessions.shift() ?? second
+    ).run(shutdown.promise)
+    try {
+      await client.send(INIT_REQUEST)
+      const call = { jsonrpc: '2.0', method: 'tools/call', params: { name: 'write' } } as const
+      await client.send({ ...call, id: 2 })
+      await reconnecting.promise
+      await client.send({ ...call, id: 3 })
+      await client.send({ ...call, id: 4 })
+      for (const requestId of [2, 3]) {
+        await client.send({
+          jsonrpc: '2.0',
+          method: 'notifications/cancelled',
+          params: { requestId }
+        })
+      }
+      resume.resolve()
+      await ready.promise
+      expect(callIds).toEqual([4])
+      expect(replies).toEqual([{ jsonrpc: '2.0', id: 4, result: { content: [] } }])
+    } finally {
+      resume.resolve()
+      shutdown.resolve()
+      await run
+      await client.close()
+    }
+  })
+
   it('keeps a replayed handshake answer apart from an agent request with the same id', async () => {
     const [clientSide, serverSide] = InMemoryTransport.createLinkedPair()
     const answers = new Map<string | number, JSONRPCMessage[]>()

@@ -64,6 +64,62 @@ describe('Python, Java, and C/C++ direct import & sibling resolution (zero ripgr
       'x'
     )
     expect(bad?.candidates.some((c) => c.includes('passwd') || c.includes('secret'))).toBe(false)
+
+    // Comment markers inside string/raw-string literals must not swallow later `#include` directives.
+    const withCommentLikeStrings = findCppLocalSymbolCandidates(
+      [
+        'const char* open = "/*";',
+        '#include "net/codec.hpp"',
+        'const char* close = "*/";',
+        'const char* raw = R"delim(/*)delim";',
+        '#include "net/frame.hpp"',
+        'const char* rawEnd = "*/";',
+        '/* note */ #include "net/wire.hpp"',
+        '/* #include "net/ignored-block.hpp" */',
+        '// #include "net/ignored-line.hpp"'
+      ].join('\n'),
+      'src/app.cpp',
+      'decodeFrame'
+    )
+    expect(withCommentLikeStrings?.candidates).toEqual(
+      expect.arrayContaining([
+        'include/net/codec.hpp',
+        'include/net/frame.hpp',
+        'include/net/wire.hpp'
+      ])
+    )
+    expect(
+      withCommentLikeStrings?.candidates.some(
+        (c) => c.includes('ignored-block') || c.includes('ignored-line')
+      )
+    ).toBe(false)
+
+    // Raw-string bodies must not emit fake `#include` directives (even enough to exhaust MAX_CPP_INCLUDES),
+    // and multi-character constants containing `"` must not swallow comment openers.
+    const rawStringAndMultiChar = findCppLocalSymbolCandidates(
+      [
+        'const char* text = R"tag(/*',
+        ...Array.from({ length: 16 }, () => '#include "net/ignored-raw.hpp"'),
+        '*/)tag";',
+        "int c = 'a\"'; /* comment",
+        '#include "net/ignored-after-multichar.hpp"',
+        '*/',
+        "int n = 1'000'000; /*",
+        '#include "net/ignored-after-digit-sep.hpp"',
+        '*/',
+        "int m = 0xAB'CD; /*",
+        '#include "net/ignored-after-hex-sep.hpp"',
+        '*/',
+        "int f() { return'\"'; } /*",
+        '#include "net/ignored-after-keyword.hpp"',
+        '*/',
+        '#include "net/real.hpp"'
+      ].join('\n'),
+      'src/app.cpp',
+      'decodeFrame'
+    )
+    expect(rawStringAndMultiChar?.candidates).toContain('include/net/real.hpp')
+    expect(rawStringAndMultiChar?.candidates.some((c) => c.includes('ignored'))).toBe(false)
   })
 
   it('resolves Java static imports of nested class members and doubly-nested wildcard imports without ripgrep', async () => {
@@ -247,5 +303,73 @@ describe('Python, Java, and C/C++ direct import & sibling resolution (zero ripgr
     const quotesInComment =
       '# comment mentioning """\n"""package docstring"""\nfrom ..billing import refund'
     expect(pythonPackageImportsName(quotesInComment, 'refund', 'app/reexp/__init__.py')).toBe(true)
+  })
+
+  it('resolves members of unaliased Python dotted imports', async () => {
+    const files: Record<string, string> = {
+      '/repo/tools/__init__.py': 'def open_report(): pass\n',
+      '/repo/tools/formatters.py': 'def render(): pass\n',
+      '/repo/other.py': 'def open_report(): pass\n'
+    }
+    const host: DefinitionSearchHost = {
+      searchFiles: async () => ({ files: [], totalMatches: 0, truncated: false }),
+      readFile: async (filePath) => (files[filePath] ? { content: files[filePath] } : null),
+      pathsExist: async (paths) => paths.map((path) => path in files)
+    }
+    const cases: [string, string, string[], string | undefined][] = [
+      [
+        'import tools.formatters\n\ndef open_report(): pass\ntools.open_report()',
+        'open_report',
+        ['tools/__init__.py:1'],
+        'tools/__init__.py:1'
+      ],
+      [
+        'import tools.formatters\n\ndef formatters(): pass\ntools.formatters.render()',
+        'formatters',
+        ['tools/formatters.py:1'],
+        undefined
+      ],
+      [
+        'import tools.formatters as fmt\n\ndef open_report(): pass\ntools.open_report()',
+        'open_report',
+        ['app.py:3'],
+        undefined
+      ],
+      [
+        'import tools.formatters\n\ndef open_report(): pass\ndef run(tools): tools.open_report()',
+        'open_report',
+        ['app.py:3'],
+        undefined
+      ],
+      [
+        'import ext.sub\nfrom other import open_report\next.open_report()',
+        'open_report',
+        [],
+        undefined
+      ]
+    ]
+    for (const [sourceText, symbolName, expected, expectedHover] of cases) {
+      clearDefinitionResolutionCache()
+      const lines = sourceText.split('\n')
+      const lineText = lines.at(-1)!
+      const request = {
+        worktreePath: '/repo',
+        filePath: '/repo/app.py',
+        relativePath: 'app.py',
+        languageId: 'python',
+        sourceText,
+        lineText,
+        lineNumber: lines.length,
+        column: lineText.lastIndexOf(symbolName) + 1,
+        symbolName
+      }
+      const targets = await resolveSymbolDefinitions(request, host)
+      expect(targets.map((target) => `${target.relativePath}:${target.line}`)).toEqual(expected)
+      if (expectedHover) {
+        expect(
+          (await resolveSymbolHoverPreview(request, host, () => 'python'))?.locationLabel
+        ).toBe(expectedHover)
+      }
+    }
   })
 })

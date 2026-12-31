@@ -7,7 +7,12 @@ import {
   withWorkspaceCleanupTimeout
 } from './workspace-cleanup-scan-primitives'
 
-export type WorkspaceCleanupRemoteRefs = { hash: string; oidsByBranch: Map<string, string[]> }
+export type WorkspaceCleanupRemoteRefs = {
+  hash: string
+  oidsByBranch: Map<string, string[]>
+  tipRefsByOid: ReadonlyMap<string, readonly string[]>
+  refsByBranch: ReadonlyMap<string, readonly string[]>
+}
 
 const FRESH_MS = 6 * 60 * 60 * 1000
 const MAX_REPOS = 64
@@ -25,7 +30,7 @@ export class WorkspaceCleanupRemoteRefCache {
 
   read(
     repoPath: string,
-    signal: AbortSignal | undefined,
+    load: () => Promise<WorkspaceCleanupRemoteRefs | null>,
     now: number,
     reuse: boolean
   ): Promise<WorkspaceCleanupRemoteRefs | null> {
@@ -34,14 +39,14 @@ export class WorkspaceCleanupRemoteRefCache {
     this.listings.delete(key)
     if (!reuse) {
       // A manual scan also invalidates the scheduled answer for this repo.
-      return readWorkspaceCleanupRemoteRefs(repoPath, signal)
+      return load()
     }
     if (cached && now >= cached.startedAt && now - cached.startedAt < FRESH_MS) {
       this.listings.set(key, cached)
       return cached.result
     }
 
-    const result = readWorkspaceCleanupRemoteRefs(repoPath, signal)
+    const result = load()
     const listing = { startedAt: now, result, branches: 0 }
     this.listings.set(key, listing)
     this.trim()
@@ -75,7 +80,8 @@ export class WorkspaceCleanupRemoteRefCache {
   }
 }
 
-async function readWorkspaceCleanupRemoteRefs(
+/** One listing per repo and pass: every remote ref's tip, hashed, and grouped by branch name. */
+export async function readWorkspaceCleanupRemoteRefs(
   repoPath: string,
   signal: AbortSignal | undefined
 ): Promise<WorkspaceCleanupRemoteRefs | null> {
@@ -85,6 +91,7 @@ async function readWorkspaceCleanupRemoteRefs(
         gitExecFileAsync(['for-each-ref', '--format=%(objectname) %(refname)', 'refs/remotes'], {
           cwd: repoPath,
           env: offlineGitEnv(),
+          admissionTier: 'background',
           signal
         }),
       WORKSPACE_CLEANUP_GIT_READ_TIMEOUT_MS,
@@ -92,16 +99,36 @@ async function readWorkspaceCleanupRemoteRefs(
       signal
     )
     const oidsByBranch = new Map<string, string[]>()
-    for (const line of stdout.split('\n')) {
+    const tipRefsByOid = new Map<string, string[]>()
+    const refsByBranch = new Map<string, string[]>()
+    for (const rawLine of stdout.split('\n')) {
+      const line = rawLine.trimEnd()
+      const tipMatch = /^([0-9a-f]{40,64}) (refs\/remotes\/.+)$/i.exec(line)
+      if (tipMatch) {
+        const oid = tipMatch[1]!.toLowerCase()
+        const refName = tipMatch[2]!
+        const refs = tipRefsByOid.get(oid) ?? []
+        refs.push(refName)
+        tipRefsByOid.set(oid, refs)
+      }
       // A slash in a remote name hides its refs here, which can only delay a cleanup.
-      const match = /^(\S+) refs\/remotes\/[^/]+\/(.+)$/.exec(line)
+      const match = /^(\S+) (refs\/remotes\/[^/]+\/(.+))$/.exec(line)
       if (match) {
-        const oids = oidsByBranch.get(match[2]) ?? []
-        oids.push(match[1])
-        oidsByBranch.set(match[2], oids)
+        const branchName = match[3]!
+        const oids = oidsByBranch.get(branchName) ?? []
+        oids.push(match[1]!)
+        oidsByBranch.set(branchName, oids)
+        const branchRefs = refsByBranch.get(branchName) ?? []
+        branchRefs.push(match[2]!)
+        refsByBranch.set(branchName, branchRefs)
       }
     }
-    return { hash: createHash('sha1').update(stdout).digest('hex'), oidsByBranch }
+    return {
+      hash: createHash('sha1').update(stdout).digest('hex'),
+      oidsByBranch,
+      tipRefsByOid,
+      refsByBranch
+    }
   } catch {
     return null
   }

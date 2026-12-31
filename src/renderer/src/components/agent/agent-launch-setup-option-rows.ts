@@ -1,35 +1,36 @@
 import { defaultFilter } from 'cmdk'
-import { modelPickerSections } from '../../../../shared/agent-session/options/model-catalog/legacy-agent-models'
-import { savedModelLabel } from '../../../../shared/agent-session/options/model-catalog/model-id-label'
-import { nativeChatModelDuplicateNameDetails } from '../../../../shared/native-chat/input/session-options/native-chat-model-duplicate-names'
+import { modelPickerSections } from '#shared/agent-session/options/model-catalog/legacy-agent-models'
+import { savedModelLabel } from '#shared/agent-session/options/model-catalog/model-id-label'
+import { nativeChatModelDuplicateNameDetails } from '#shared/native-chat/input/session-options/native-chat-model-duplicate-names'
 import {
   agentPickerModelMenu,
   agentPickerUsesComposerModelMenu
-} from '../../../../shared/agent-launch/picker/agent-launch-picker-catalog'
+} from '#shared/agent-launch/picker/agent-launch-picker-catalog'
 import {
   TEXT_ACTION_DEFAULT_MODEL,
   textActionArgumentsOwnEffort
-} from '../../../../shared/agent-launch/picker/agent-launch-picker-text-action'
+} from '#shared/agent-launch/picker/agent-launch-picker-text-action'
 import { ULTRACODE_EFFORT } from '#shared/native-chat/input/session-options/native-chat-effort-levels'
 import { withLaunchEffortDefault } from './agent-launch-setup-default-effort'
+import { terminalIgnoresEffort } from './agent-model-start-detail'
 import { translate } from '@/i18n/i18n'
 import { sayAgentSessionFailureTranslated } from '@/lib/agent-session/failure-text/agent-session-failure-words-text'
 import type { Translate } from '@/i18n/use-translate'
 import type {
   SessionOptionDescriptor,
   SessionOptionSelectChoice
-} from '../../../../shared/native-chat/input/native-chat-session-options'
+} from '#shared/native-chat/input/native-chat-session-options'
 import type {
   agentPickerEntryOptions,
   agentPickerModels
-} from '../../../../shared/agent-launch/picker/agent-launch-picker-catalog'
+} from '#shared/agent-launch/picker/agent-launch-picker-catalog'
 import type {
   AgentPickerEntry,
   AgentPickerDraft,
   AgentPickerModel,
   AgentPickerSurface
-} from '../../../../shared/agent-launch/picker/agent-launch-picker'
-import type { agentPickerPanelArguments } from '../../../../shared/agent-launch/picker/agent-launch-picker-arguments'
+} from '#shared/agent-launch/picker/agent-launch-picker'
+import type { agentPickerPanelArguments } from '#shared/agent-launch/picker/agent-launch-picker-arguments'
 
 type AgentLaunchSetupOptionRowsInput = {
   options: ReturnType<typeof agentPickerEntryOptions>
@@ -118,7 +119,15 @@ export function agentLaunchSetupOptionRows(
     ...(currentModel ? { model: currentModel } : {}),
     ...argumentsView.choices.options
   }).descriptors.find((row) => row.id === 'effort')
-  const sharedEffort = agentPickerUsesComposerModelMenu(entry, draft.surface) ? effort : undefined
+  const sharedEffort =
+    agentPickerUsesComposerModelMenu(entry, draft.surface) &&
+    !(
+      draft.surface === 'terminal' &&
+      !entry.textGeneration &&
+      terminalIgnoresEffort(entry, currentModel)
+    )
+      ? effort
+      : undefined
   const rows: SessionOptionDescriptor[] = options
     .filter((option) => !sharedEffort || option.id !== 'effort')
     .map((option) => {
@@ -206,6 +215,18 @@ export function agentLaunchSetupOptionRows(
             settable: sharedEffort.settable && !disabled && !defaultsPending
           }
     )
+  }
+  // The live Pi session can report Off even when only Low and Medium can be set.
+  if (entry.agent === 'pi' && draft.surface === 'chat' && effortDefault === false) {
+    const current = draft.choices.options?.effort
+    const levels = models.find((model) => model.id === currentModel)?.efforts
+    if (current && levels?.length && !levels.some((level) => level.value === current)) {
+      return rows.map((row) =>
+        row.id === 'effort' && row.kind.type === 'select' && row.settable
+          ? { ...row, kind: { ...row.kind, currentValue: current, choices: levels } }
+          : row
+      )
+    }
   }
   const offersDefault =
     effortDefault === 'unless-known'

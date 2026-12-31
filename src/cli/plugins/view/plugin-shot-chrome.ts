@@ -9,7 +9,7 @@ import { editorShotPluginKey } from './plugin-shot-editor'
 
 type ChromeRegion = 'status-bar' | 'window'
 
-export type PluginChromeShotSaved = Omit<PluginChromeShotResult, 'png' | 'colorScheme'> & {
+type PluginChromeShotSaved = Omit<PluginChromeShotResult, 'png' | 'colorScheme'> & {
   path: string
   theme: 'light' | 'dark'
 }
@@ -39,7 +39,7 @@ export function chromeShotRegion(ctx: HandlerContext): ChromeRegion | null {
   return statusBar ? 'status-bar' : 'window'
 }
 
-export function formatPluginChromeShot(shot: PluginChromeShotSaved, requested?: string): string {
+function formatPluginChromeShot(shot: PluginChromeShotSaved, requested?: string): string {
   return [
     `Saved ${shot.path} (${shot.width}x${shot.height}, ${shot.theme} theme, Orca's ${shot.region === 'window' ? 'window' : 'status bar'})`,
     ...(requested && !shot.themeApplied

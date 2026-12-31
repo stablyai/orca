@@ -1,5 +1,10 @@
 import { DEFAULT_SETUP_AGENT_STARTUP_POLICY } from './setup-agent-startup-policy'
-import type { RepoHookSettings, SetupAgentStartupPolicy } from './orca-yaml-hook-types'
+import type {
+  HookSettingsChange,
+  ImportedSetup,
+  RepoHookSettings,
+  SetupAgentStartupPolicy
+} from './orca-yaml-hook-types'
 
 export function getDefaultRepoHookSettings(): RepoHookSettings {
   return {
@@ -19,20 +24,112 @@ export function getRepoSetupAgentStartupPolicy(repo?: {
   return repo?.hookSettings?.setupAgentStartupPolicy ?? DEFAULT_SETUP_AGENT_STARTUP_POLICY
 }
 
-/** The repo's whole hook settings with a new startup policy, as repo.update replaces them. */
-export function buildSetupAgentStartupHookSettings(
+function applyImportedSetup(
   current: RepoHookSettings | undefined,
-  setupAgentStartupPolicy: SetupAgentStartupPolicy
+  imported: ImportedSetup
 ): RepoHookSettings {
   const defaults = getDefaultRepoHookSettings()
   return {
     ...defaults,
     ...current,
-    setupRunPolicy: current?.setupRunPolicy ?? defaults.setupRunPolicy,
-    setupAgentStartupPolicy,
+    // Why: leave local-only implicit so clearing the imported script falls back to orca.yaml.
+    commandSourcePolicy:
+      current?.commandSourcePolicy === 'local-only'
+        ? 'local-only'
+        : imported.hasSharedHooks
+          ? 'run-both'
+          : undefined,
     scripts: {
       ...defaults.scripts,
-      ...current?.scripts
+      ...current?.scripts,
+      setup: imported.setup,
+      devcontainerCommands: imported.devcontainerCommands,
+      archive: imported.archive ?? current?.scripts?.archive ?? defaults.scripts.archive
     }
   }
+}
+
+function hasImportedSetup(saved: RepoHookSettings | undefined, imported: ImportedSetup): boolean {
+  const imports = (settings: RepoHookSettings | undefined) =>
+    JSON.stringify([
+      settings?.commandSourcePolicy,
+      settings?.scripts.setup,
+      settings?.scripts.devcontainerCommands,
+      settings?.scripts.archive
+    ])
+  return imports(saved) === imports(applyImportedSetup(saved, imported))
+}
+
+/** The whole hook settings with one change, as a host that only replaces them whole needs them. */
+export function applyHookSettingsChange(
+  saved: RepoHookSettings | undefined,
+  change: HookSettingsChange
+): RepoHookSettings {
+  const defaults = getDefaultRepoHookSettings()
+  const current = change.importedSetup ? applyImportedSetup(saved, change.importedSetup) : saved
+  const { setupRunPolicy, setupAgentStartupPolicy, commandSourcePolicy } = change
+  const scripts = { ...defaults.scripts, ...current?.scripts }
+  if (change.setupScript !== undefined && change.setupScript !== scripts.setup) {
+    scripts.setup = change.setupScript
+    // They are the steps of the script this replaces.
+    delete scripts.devcontainerCommands
+  }
+  scripts.archive = change.archiveScript ?? scripts.archive
+  return {
+    ...defaults,
+    ...current,
+    setupRunPolicy: setupRunPolicy ?? current?.setupRunPolicy ?? defaults.setupRunPolicy,
+    ...(setupAgentStartupPolicy && { setupAgentStartupPolicy }),
+    ...(commandSourcePolicy && { commandSourcePolicy }),
+    scripts
+  }
+}
+
+/** Splits an update into its hook settings change, if any, and the fields saved as sent. */
+export function takeHookSettingsChange<T extends HookSettingsChange>(
+  updates: T
+): { change: HookSettingsChange | null; rest: Omit<T, keyof HookSettingsChange> } {
+  const {
+    setupRunPolicy,
+    setupAgentStartupPolicy,
+    commandSourcePolicy,
+    setupScript,
+    archiveScript,
+    importedSetup,
+    ...rest
+  } = updates
+  const change = {
+    setupRunPolicy,
+    setupAgentStartupPolicy,
+    commandSourcePolicy,
+    setupScript,
+    archiveScript,
+    importedSetup
+  }
+  const changed = Object.values(change).some((value) => value !== undefined)
+  return { change: changed ? change : null, rest }
+}
+
+export function hasHookSettingsChange(
+  saved: RepoHookSettings | undefined,
+  change: HookSettingsChange
+): boolean {
+  const { setupRunPolicy, setupAgentStartupPolicy, commandSourcePolicy } = change
+  return (
+    (setupRunPolicy === undefined || saved?.setupRunPolicy === setupRunPolicy) &&
+    (setupAgentStartupPolicy === undefined ||
+      saved?.setupAgentStartupPolicy === setupAgentStartupPolicy) &&
+    (commandSourcePolicy === undefined || saved?.commandSourcePolicy === commandSourcePolicy) &&
+    (change.setupScript === undefined || saved?.scripts.setup === change.setupScript) &&
+    (change.archiveScript === undefined || saved?.scripts.archive === change.archiveScript) &&
+    (change.importedSetup === undefined || hasImportedSetup(saved, change.importedSetup))
+  )
+}
+
+/** The repo's whole hook settings with a new startup policy, as repo.update replaces them. */
+export function buildSetupAgentStartupHookSettings(
+  current: RepoHookSettings | undefined,
+  setupAgentStartupPolicy: SetupAgentStartupPolicy
+): RepoHookSettings {
+  return applyHookSettingsChange(current, { setupAgentStartupPolicy })
 }

@@ -41,14 +41,17 @@ import { getResolvedExecutionHostIdForWorktree } from '@/lib/workspace/ownership
 import {
   type ExecutionHostId,
   parseRoutableExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import {
   THREAD_HOME_GROUP_PREFIX,
   THREAD_HOME_REQUEST
-} from '../../../../../shared/folder-workspaces/thread-home'
-import { folderWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
-import { createNonSecureContextUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
+} from '#shared/folder-workspaces/thread-home'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
+import { createNonSecureContextUuid } from '#shared/identifiers/non-secure-context-uuid'
 import { holdEmptyWorkspaceDefaultSurfaceForLaunch } from '@/lib/workspace/activation/initial-surface/empty-workspace-default-surface-claims'
+import { readRuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
+import { buildComposerHosts } from '@/lib/workspace/creation/new-workspace-composer-hosts'
+import { resolveNoProjectHostId } from '@/lib/workspace/creation/no-project-host-options'
 import { projectlessThreadHostId } from './projectless-thread-host'
 
 export type ThreadDestination = { id: string; hostId: ExecutionHostId } | null
@@ -129,7 +132,17 @@ export async function startThread(
     throw new Error(translate('threads.loading', 'Wait for settings to load and try again.'))
   }
   const hostId =
-    destination?.hostId ?? options.projectlessHostId ?? projectlessThreadHostId(initial)
+    destination?.hostId ??
+    options.projectlessHostId ??
+    resolveNoProjectHostId(
+      buildComposerHosts(initial, readRuntimeStatuses()),
+      null,
+      projectlessThreadHostId(initial),
+      {
+        startsThread: true,
+        isWebClient: false
+      }
+    )
   const host = parseRoutableExecutionHostId(hostId)
   if (!host || (!destination && host.kind === 'ssh')) {
     throw new Error(

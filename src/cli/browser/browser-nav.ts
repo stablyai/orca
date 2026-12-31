@@ -1,5 +1,6 @@
+import { isBlankBrowserUrl } from '#shared/browser/browser-blank-page'
 import type { RuntimeRpcSuccess } from '#shared/remote-runtime/rpc/runtime-rpc-envelope'
-import type { BrowserSnapshotOptions } from '../../shared/rpc-contract/browser/browser-observation-params'
+import type { BrowserSnapshotOptions } from '#shared/rpc-contract/browser/browser-observation-params'
 import type { BrowserRpcResults } from '#shared/rpc-contract/browser/browser-rpc-results'
 import { TOOL_OUTPUT_MAX_CHARS } from '#shared/tool-output-limits'
 import type { CommandHandler } from '../dispatch/dispatch'
@@ -18,7 +19,11 @@ import {
 } from '../arguments/flags'
 import { RuntimeClientError } from '../runtime/connection/types'
 import { getBrowserCommandTarget } from './browser-command-target'
-import { browserWaitRequestTimeoutMs } from '../../shared/browser/automation/browser-wait-timeout'
+import { browserWaitRequestTimeoutMs } from '#shared/browser/automation/browser-wait-timeout'
+
+function historyBoundary(message: string, url: string | undefined): string {
+  return url && !isBlankBrowserUrl(url) ? `${message}. Still on ${url}` : message
+}
 
 function serializeTypedEval(response: RuntimeRpcSuccess<BrowserRpcResults['browser.eval']>) {
   const reply = response.result
@@ -81,7 +86,11 @@ export const BROWSER_NAV_HANDLERS: Record<string, CommandHandler> = {
   back: async ({ flags, client, cwd, json }) => {
     const target = await getBrowserCommandTarget(flags, cwd, client)
     const result = await client.call('browser.back', target)
-    printBrowserResult(result, json, (v) => `Back to ${v.url} — ${v.title}`)
+    printBrowserResult(result, json, (v) =>
+      v.moved === false
+        ? historyBoundary('No earlier page', v.url)
+        : `Back to ${v.url} — ${v.title}`
+    )
   },
   reload: async ({ flags, client, cwd, json }) => {
     const target = await getBrowserCommandTarget(flags, cwd, client)
@@ -94,6 +103,9 @@ export const BROWSER_NAV_HANDLERS: Record<string, CommandHandler> = {
     const target = await getBrowserCommandTarget(flags, cwd, client)
     const result = await client.call('browser.forward', target)
     printBrowserResult(result, json, (v) => {
+      if (v?.moved === false) {
+        return historyBoundary('No later page', v.url)
+      }
       // Older hosts pass on their browser helper's answer unchecked, so it may have no url.
       const url = v?.url
       return url ? `Navigated forward to ${url}` : 'Navigated forward'

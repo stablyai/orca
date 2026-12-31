@@ -23,6 +23,7 @@ import {
   botItemStatusFromCli
 } from './bot-item-cli-status'
 import { RuntimeClientError } from '../runtime/connection/types'
+import { tryReadMetadata } from '../runtime/profile/metadata'
 import { callerChat } from '../automations/automation-caller-chat'
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import { callBots, findBot } from './bot-client'
@@ -246,6 +247,9 @@ export const BOT_ITEM_HANDLERS: Record<string, CommandHandler> = {
       item: itemId(flags),
       ...optional('after', getOptionalStringFlag(flags, 'after'))
     })
-    print(result, json, formatBotItemShow)
+    // `item:<n>` opens on the chat's own computer, where another computer's number is another item.
+    const localId = tryReadMetadata(client.userDataPath)?.runtimeId
+    const isHere = !client.isRemote || (!!localId && localId === result._meta?.runtimeId)
+    print(result, json, (view) => formatBotItemShow(view, Date.now(), isHere))
   }
 }

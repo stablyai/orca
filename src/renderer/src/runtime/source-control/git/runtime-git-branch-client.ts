@@ -1,11 +1,11 @@
 import { HOSTS_BEFORE, isMethodMissing } from '#shared/older-versions/hosts-before'
 import { translate } from '@/i18n/i18n'
-import type { BranchSwitchTarget } from '../../../../../shared/git/branch-switch-target'
+import type { BranchSwitchTarget } from '#shared/git/branch-switch-target'
 import type {
   RuntimeGitLocalBranches,
   RuntimeGitSwitchResult,
   RuntimeRepoSearchRefs
-} from '../../../../../shared/worktree/catalog/runtime-worktree-contracts'
+} from '#shared/worktree/catalog/runtime-worktree-contracts'
 import type { RuntimeGitContext } from './runtime-git-client-context'
 import { callRuntimeRpc } from '../../rpc/calls/runtime-rpc-call'
 import { RuntimeRpcCallError } from '../../rpc/calls/runtime-rpc-result'

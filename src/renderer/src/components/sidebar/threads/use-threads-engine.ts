@@ -1,12 +1,12 @@
 import { useMemo, useState } from 'react'
 import { selectWorkspaceListOpen } from '@/components/app-rail/app-rail-layout'
-import { useAppStoreFieldsWhen, useAppStoreKeyWhen } from '@/store/use-app-store-keys'
+import { useAppStoreFieldsWhen } from '@/store/use-app-store-keys'
 import { useTranslate } from '@/i18n/use-translate'
 import { useActivityThreadInputs } from '../../activity/threads/use-agent-pane-threads'
 import { createSidebarThreadSelector } from './thread-inventory'
 import { bindTitlePane, createPlainTerminalSelector } from './unified/plain-terminal-threads'
 import { useThreadHistory } from './thread-history'
-import type { DirectHosts } from './thread-record'
+import { isLaunchRow, type DirectHosts } from './thread-record'
 import { useBotWorkspaceCheck } from './use-bot-workspace-check'
 import { useDeleteThread } from './use-delete-thread'
 import { useThreadOpening } from './use-thread-opening'
@@ -44,7 +44,7 @@ export function useThreadsEngine({
   const { storeData } = inputs
   const isBotWorkspace = useBotWorkspaceCheck()
   const [sidebarThreads] = useState(createSidebarThreadSelector)
-  const { rows, workers, handles, attentionIndex, layout, present } = useMemo(
+  const { rows, workers, workerIndexes, handles, attentionIndex, layout, present } = useMemo(
     () => sidebarThreads(inputs, t('threads.untitled', 'New thread'), isBotWorkspace, historyOnly),
     [inputs, historyOnly, t, isBotWorkspace, sidebarThreads]
   )
@@ -61,10 +61,16 @@ export function useThreadsEngine({
   )
   // An inactive split's title updates the live projection without replacing Activity's snapshot.
   const terminalTitle = t('threads.terminal', 'Terminal')
-  const terminals = useAppStoreKeyWhen(
-    !hidden || listOpen,
-    'agentStatusByPaneKey',
-    () => plainTerminalThreads(storeData, isBotWorkspace, terminalTitle),
+  // A launch without a hook still needs its real pane for notification routing.
+  const bindLaunch = useMemo(
+    () => keepOpenThreads && rows.some((thread) => thread.tab.launchAgent && isLaunchRow(thread)),
+    [keepOpenThreads, rows]
+  )
+  const terminals = useAppStoreFieldsWhen(
+    !hidden || listOpen || bindLaunch,
+    ['agentStatusByPaneKey', 'unreadTerminalTabs'],
+    ({ unreadTerminalTabs }) =>
+      plainTerminalThreads(storeData, isBotWorkspace, terminalTitle, unreadTerminalTabs),
     null
   )
   const live = useMemo(() => {
@@ -94,6 +100,7 @@ export function useThreadsEngine({
   return {
     handles,
     attentionIndex,
+    workerIndexes,
     layout,
     present,
     storeData,

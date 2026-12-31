@@ -3,7 +3,7 @@ import type { WorkerTerminalResourceRow } from './worker-terminal-ownership'
 import { isEquivalentPaneKey } from '../../db/pane-key-match'
 import { reconcileRequestedWorkerTerminalReleases } from './worker-terminal-release-reconciliation'
 import { releaseFederatedWorkerAtHomeDeadline } from '../../legacy-remote-home/federated-worker-home-auto-release'
-import { errorMessage } from '../../../../../shared/errors/error-message'
+import { errorMessage } from '#shared/errors/error-message'
 
 const MAX_TIMER_DELAY_MS = 2_147_483_647
 

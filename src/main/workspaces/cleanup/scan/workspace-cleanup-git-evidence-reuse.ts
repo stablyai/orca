@@ -9,11 +9,8 @@ import {
 } from '#shared/sidebar-list/feed-facts/workspace-review-facts'
 import type { Worktree } from '#shared/worktree/types'
 import { isWorkspaceCleanupHeadLanded } from '#shared/workspace-cleanup/workspace-cleanup'
+import { WorkspaceCleanupRemoteRefCache } from './workspace-cleanup-remote-refs'
 import { readLocalWorktreeGitDir } from './workspace-cleanup-activity'
-import {
-  WorkspaceCleanupRemoteRefCache,
-  type WorkspaceCleanupRemoteRefs
-} from './workspace-cleanup-remote-refs'
 import {
   createWorkspaceCleanupEvidenceReadBudget,
   type WorkspaceCleanupEvidenceReadBudget
@@ -45,7 +42,7 @@ const DAY_MS = 24 * 60 * 60 * 1000
 const MAX_AGE_JITTER_MS = 6 * 60 * 60 * 1000
 
 /** `'deferred'`: no evidence this pass, the row's Git read waits for a later pass's budget. */
-export type WorkspaceCleanupEvidenceRead = WorkspaceCleanupGitEvidenceHalves | 'deferred' | null
+type WorkspaceCleanupEvidenceRead = WorkspaceCleanupGitEvidenceHalves | 'deferred' | null
 
 export type WorkspaceCleanupRepoEvidenceReuse = {
   read: (
@@ -117,9 +114,12 @@ export class WorkspaceCleanupGitEvidenceReuse {
         repoEvidenceReuse({
           repo,
           prCache,
-          repoRefs,
+          repoRefs: {
+            ...repoRefs,
+            remoteRefs: () =>
+              this.remoteRefs.read(repo.path, repoRefs.remoteRefs, options.now, options.reuse)
+          },
           signal,
-          listRemoteRefs: () => this.remoteRefs.read(repo.path, signal, options.now, options.reuse),
           prior,
           next,
           budget,
@@ -141,7 +141,6 @@ function repoEvidenceReuse(args: {
   prCache: PRCacheView<PRInfo>
   repoRefs: WorkspaceCleanupRepoRefs
   signal?: AbortSignal
-  listRemoteRefs: () => Promise<WorkspaceCleanupRemoteRefs | null>
   prior: ReadonlyMap<string, Entry>
   next: Map<string, Entry>
   budget: WorkspaceCleanupEvidenceReadBudget
@@ -149,7 +148,6 @@ function repoEvidenceReuse(args: {
   now: number
 }): WorkspaceCleanupRepoEvidenceReuse {
   const { repo, prCache, repoRefs, signal, prior, next, budget, backlog, now } = args
-  let remoteRefs: Promise<WorkspaceCleanupRemoteRefs | null> | undefined
   const readKeys = async (
     worktree: Worktree,
     coordinatorBranch: string | null | undefined
@@ -161,7 +159,7 @@ function repoEvidenceReuse(args: {
     }
     const [indexMtime, remotes] = await Promise.all([
       readWorktreeIndexMtime(worktree.path),
-      (remoteRefs ??= args.listRemoteRefs())
+      repoRefs.remoteRefs()
     ])
     if (indexMtime === null || remotes === null) {
       return null
