@@ -54,24 +54,23 @@ export function noticeWords(
   names: MobileNativeChatNoticeView,
   unsentMessage: 'said' | 'unsaid' | undefined,
   t: Translate
-): { text: string; details?: string } {
+): { text: string; details?: string; startCard?: boolean } {
   const failure = readWholeAgentSessionFailureFact(notice.failure)
   const { agentName } = names
   const recorded = failure && recordedStartFailure(notice.text, failure, [agentName])
   const say = mobileAgentSessionFailureSay(t)
   const hostName = names.hostName ?? nativeChatOrcaStopSay(t)('unnamedServer')
-  return (
-    (recorded &&
-      agentSessionStartNotice(
-        failure,
-        { agentName, hostName, unsentMessage, command: recorded.command },
-        say,
-        mobileAgentSessionStartNoticeSay(t)
-      )) ?? {
-      text: noticeLineText(notice, names, t),
-      details: agentSessionFailureDetails(failure, say)
-    }
-  )
+  const start =
+    recorded &&
+    agentSessionStartNotice(
+      failure,
+      { agentName, hostName, unsentMessage, command: recorded.command },
+      say,
+      mobileAgentSessionStartNoticeSay(t)
+    )
+  return start
+    ? { ...start, startCard: true }
+    : { text: noticeLineText(notice, names, t), details: agentSessionFailureDetails(failure, say) }
 }
 
 // The phone always reads its Orca host as remote.

@@ -1,6 +1,6 @@
 // A notice from Orca or the host. One with a fix is a card: the chat waits on you. Any other is its
 // sentence as a line, and only its mark is coloured. Long words clamp to three lines; the whole sentence
-// and the host's own words open in a sheet.
+// and the host's own words open in a sheet. A failed start's line is never cut, so its sheet has only the facts.
 import { useState } from 'react'
 import { Text, View } from 'react-native'
 import type { LucideIcon } from 'lucide-react-native'
@@ -51,6 +51,8 @@ type MobileNativeChatNoticeCardProps = {
   actionNote?: string | null
   /** The host's own words, as code in the card's sheet. */
   details?: string | null
+  /** The line shows all its words, so the sheet has only `details`. */
+  detailsOnly?: boolean
   fontScale: number
   onLongPress?: () => void
 }
@@ -64,6 +66,7 @@ export function MobileNativeChatNoticeCard({
   action,
   actionNote,
   details,
+  detailsOnly = false,
   fontScale,
   onLongPress
 }: MobileNativeChatNoticeCardProps): React.JSX.Element {
@@ -75,7 +78,8 @@ export function MobileNativeChatNoticeCard({
   // A heading takes no full stop.
   const heading = text.length > HEADING ? text : text.replace(/[.。]$/u, '')
   const line = <Icon size={NOTIFICATION_MARK} strokeWidth={2} color={ink} />
-  const show = details || (!action && mayClip(text, fontScale)) ? () => setOpen(true) : undefined
+  const clips = !action && !detailsOnly && mayClip(text, fontScale)
+  const show = details || clips ? () => setOpen(true) : undefined
   return (
     <MobileNativeChatLongPressContent onLongPress={onLongPress} style={undefined}>
       {action ? (
@@ -96,7 +100,7 @@ export function MobileNativeChatNoticeCard({
           title={text}
           preview={note?.text}
           dimmed={muted}
-          wraps
+          wraps={detailsOnly ? 'full' : true}
           onPress={show}
           onLongPress={show ? onLongPress : undefined}
           fontScale={fontScale}
@@ -108,12 +112,14 @@ export function MobileNativeChatNoticeCard({
           onClose={() => setOpen(false)}
           title={t('pullRequest.markdownBlocks.details', 'Details')}
         >
-          <Text
-            selectable={INLINE_TEXT_SELECTION}
-            style={[styles.text, scaledType(16, fontScale, 6)]}
-          >
-            {text}
-          </Text>
+          {detailsOnly ? null : (
+            <Text
+              selectable={INLINE_TEXT_SELECTION}
+              style={[styles.text, scaledType(16, fontScale, 6)]}
+            >
+              {text}
+            </Text>
+          )}
           {details ? (
             <View style={toolStyles.codeBox}>
               <Text

@@ -141,7 +141,11 @@ export function MobileNativeChatNoticeRow({
     return <MobileNativeChatBotNotice notice={notice} fontScale={fontScale} />
   }
   const look = nativeChatNoticeLook(notice, cardId)
-  const { text: lineText, details: failureDetail } = noticeWords(notice, names, unsentMessage, t)
+  const {
+    text: lineText,
+    details: failureDetail,
+    startCard
+  } = noticeWords(notice, names, unsentMessage, t)
   const failure = readWholeAgentSessionFailureFact(notice.failure)
   const tooOld = ownCliTooOld(failure)
   if (tooOld) {
@@ -419,6 +423,7 @@ export function MobileNativeChatNoticeRow({
           action={action}
           actionNote={verify && action === verify.action ? verify.site : null}
           details={details}
+          detailsOnly={startCard}
           fontScale={fontScale}
           onLongPress={onLongPress}
         />
