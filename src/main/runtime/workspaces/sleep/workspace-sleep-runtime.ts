@@ -13,18 +13,27 @@ import type { AgentResume } from '../../agent-session/lifecycle/agent-resume-con
 import type { ChatHostRuntime } from '../../session-tabs/chat/structured-chat-host-contract'
 import type { TerminalStops } from '../../terminal/stop/terminal-stops-contract'
 import type { EphemeralVmRuntimeRecord } from '../../../../shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-runtimes'
-import { toRuntimeExecutionHostId } from '../../../../shared/execution-host/execution-host'
+import { splitWorktreeId } from '#shared/worktree/id'
+import {
+  parseExecutionHostId,
+  toRuntimeExecutionHostId
+} from '../../../../shared/execution-host/execution-host'
 import type {
+  WorkspaceSleepHost,
   WorkspaceSleepOutcome,
   WorkspaceSleepRequest
 } from '../../../../shared/workspace/lifecycle/workspace-sleep'
 import { getStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
-import type { RemoteWorkspaceCall } from './remote-workspace-terminal-sleep'
 import type { WorkspaceSleepDeps, WorkspaceSleepQueue } from './workspace-sleep-execution'
 import { sleepWorkspaces } from './workspace-sleep-batch'
 import type { WorkspaceChatStopAdmission } from '../../../native-chat/agent-session-wire/termination/structured-agent-session-workspace-sleep'
 import type { RuntimeWorkspacesPart } from '../runtime-workspaces-part'
-import type { WorkspaceSleepPlatform } from './workspace-sleep-platform'
+import {
+  environmentCall,
+  EnvironmentRefusal,
+  type WorkspaceSleepPlatform
+} from './workspace-sleep-platform'
+import { resolveWorktreeHostRouting } from '../catalog/worktree-launch-host-repo'
 import { WORKSPACE_DELETED_ERROR } from '../lifecycle/workspace-lifecycle-command'
 import type { RestoredPanes } from '../../session-lifecycle/restored-panes-contract'
 import type { RestoredPane } from '../../terminal/recovery/restored-pane-start'
@@ -58,24 +67,6 @@ type WorkspaceSleepParts = {
   >
 }
 
-/** The paired server's answer, as a call that throws its refusal with the code kept. */
-function environmentCall(platform: WorkspaceSleepPlatform | null, environmentId: string) {
-  const call: RemoteWorkspaceCall = async (method, params, timeoutMs) => {
-    if (!platform) {
-      throw Object.assign(new Error('This host has no paired servers.'), {
-        code: 'runtime_environment_unavailable'
-      })
-    }
-    const response = await platform.callEnvironment(environmentId, method, params, timeoutMs)
-    if (response.ok) {
-      return response.result
-    }
-    // The code survives, so an older server's method_not_found takes the legacy sleep.
-    throw Object.assign(new Error(response.error.message), { code: response.error.code })
-  }
-  return call
-}
-
 /** A sleep that kept the workspace open, left a chat unconfirmed, or left its VM running. */
 function needsWindowToast(outcome: WorkspaceSleepOutcome): boolean {
   // A delete that cancelled the sleep removed the workspace; nothing was kept open.
@@ -106,24 +97,44 @@ export class WorkspaceSleepCoordinator {
   ) {}
 
   sleep(request: LocalSleepRequest, admit?: WorkspaceChatStopAdmission) {
-    for (const { worktreeId } of request.targets) {
-      this.sleepRequests.noteRequested(worktreeId)
-    }
     return sleepWorkspaces(this.deps(request), this.queue(), request, admit)
   }
 
   /** A project move's, outside the queue: a removed workspace may have nothing to look its queue up by. */
   readonly stopOwnChats = (id: string) => this.deps().stopOwnChats(id, false, undefined, true)
 
+  // An RPC provides only a workspace selector. Use the catalog's execution host, never
+  // a caller-supplied address. Recovery also requires a matching local VM binding in the batch.
+  private recoveryHost(worktreeId: string): WorkspaceSleepHost {
+    const repoId = splitWorktreeId(worktreeId)?.repoId
+    if (!repoId) {
+      throw new Error('workspace_vm_changed')
+    }
+    const route = resolveWorktreeHostRouting(this.runtime.parts.catalog.listRepos(), { repoId })
+    if (route.kind === 'resolved') {
+      const host = parseExecutionHostId(route.hostId)
+      if (host?.kind === 'runtime') {
+        return { kind: 'environment', environmentId: host.environmentId }
+      }
+      if (host?.kind === 'local') {
+        return { kind: 'self' }
+      }
+    }
+    throw new Error('workspace_vm_changed')
+  }
+
   /** A phone is answered on acceptance: it ignores the result and chat stops can outlast its request timeout. */
   async sleepOwnWorktree(
     worktreeId: string,
-    opts: { replyOnAcceptance?: boolean; markChatsAsleep?: boolean }
+    opts: { replyOnAcceptance?: boolean; markChatsAsleep?: boolean; hostGone?: boolean }
   ): Promise<{ worktreeId: string } & Partial<WorkspaceSleepOutcome>> {
-    const self = { kind: 'self' } as const
+    const host: WorkspaceSleepHost = opts.hostGone
+      ? this.recoveryHost(worktreeId)
+      : { kind: 'self' }
     const sleeping = this.sleep({
-      targets: [{ worktreeId, terminalHost: self, chatHosts: [self] }],
-      markChatsAsleep: opts.markChatsAsleep !== false
+      targets: [{ worktreeId, terminalHost: host, chatHosts: [host] }],
+      markChatsAsleep: opts.markChatsAsleep !== false,
+      ...(opts.hostGone ? { hostGone: true } : {})
     }).then((outcomes) => {
       // The phone cannot report sleep failures, so notify the desktop.
       for (const outcome of outcomes.filter(needsWindowToast)) {
@@ -139,8 +150,8 @@ export class WorkspaceSleepCoordinator {
     }
     const [slept] = await sleeping
     // An unproven stop is never reported as asleep.
-    if (slept?.failure) {
-      throw new Error(slept.failure)
+    if (slept?.failure !== undefined) {
+      throw new Error(slept.failure || 'workspace_sleep_failed')
     }
     return slept ?? { worktreeId }
   }
@@ -243,7 +254,8 @@ export class WorkspaceSleepCoordinator {
   private queueVmSuspend(
     platform: WorkspaceSleepPlatform,
     worktreeId: string,
-    wanted: () => boolean
+    wanted: () => boolean,
+    assertOwner?: () => void
   ): Promise<void> {
     const operation: VmOperation = { kind: 'suspend', suspending: false }
     return this.trackVmOperation(
@@ -252,7 +264,17 @@ export class WorkspaceSleepCoordinator {
       this.afterVmOperations(worktreeId, async () => {
         if (wanted()) {
           operation.suspending = true
-          await platform.suspendVm(worktreeId)
+          if (assertOwner) {
+            assertOwner()
+            await platform.suspendVm(worktreeId, assertOwner)
+            assertOwner()
+            const current = platform.readVm?.(worktreeId)
+            if (current?.status !== 'suspended') {
+              throw new Error('workspace_vm_suspend_unconfirmed')
+            }
+          } else {
+            await platform.suspendVm(worktreeId)
+          }
         }
       })
     )
@@ -295,6 +317,8 @@ export class WorkspaceSleepCoordinator {
     const { stops, resume } = this.parts
     const platform = runtime.parts.workspaces.workspaceSleepPlatform
     return {
+      noteRequested: (id) => this.sleepRequests.noteRequested(id),
+      readVm: (id) => platform?.readVm?.(id),
       notify: (notice) => runtime.parts.workspaces.notifyWorkspaceSleep(notice),
       sleepOwnTerminals: (id) =>
         stops.sleepTerminalsForWorktree(`id:${id}`, { workerRelease, savedIfUnlisted }),
@@ -308,7 +332,8 @@ export class WorkspaceSleepCoordinator {
         return host.sleepWorkspace(worktreeId, markAsleep, admit, workerRelease?.count, projectMove)
       },
       suspendVm: platform
-        ? (worktreeId, wanted) => this.queueVmSuspend(platform, worktreeId, wanted)
+        ? (worktreeId, wanted, assertOwner) =>
+            this.queueVmSuspend(platform, worktreeId, wanted, assertOwner)
         : null,
       vmWakeSettled: (worktreeId) =>
         pendingVmWake(this.pendingVmOperations.get(worktreeId) ?? []).catch(() => {}),
@@ -352,7 +377,7 @@ export class WorkspaceSleepCoordinator {
               try {
                 await call('terminal.list', { worktree: selector, limit: 1 }, 15_000)
               } catch (error) {
-                if (!(error instanceof Error && 'code' in error)) {
+                if (!(error instanceof EnvironmentRefusal)) {
                   throw error
                 }
               }

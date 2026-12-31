@@ -11,15 +11,18 @@ import {
 
 export async function suspendEphemeralVmWorkspace(
   store: Store,
-  workspaceId: string
+  workspaceId: string,
+  assertOwner?: () => void
 ): Promise<void> {
   const userDataPath = getAppEnvironment().getPath('userData')
   const readRuntime = () => findWorkspaceEphemeralVmRuntime(userDataPath, workspaceId)
+  assertOwner?.()
   const runtime = readRuntime()
   if (!runtime) {
     return
   }
   const recipeContext = await getRuntimeRecipeContext(store, userDataPath, runtime.id)
+  assertOwner?.()
   const latest = readRuntime()
   if (
     !latest ||
@@ -40,6 +43,10 @@ export async function suspendEphemeralVmWorkspace(
       error: result.error,
       ...pickEphemeralVmFailureCode(result)
     })
+  }
+  // Recovery needs a fresh confirmation even if the stored VM status was already suspended.
+  if (assertOwner && result.skipped) {
+    throw new Error('workspace_vm_suspend_unconfirmed')
   }
   // A skipped suspend leaves the VM running, so its SSH connection must remain live.
   if (runtime.connectionMode === 'ssh' && !result.skipped) {

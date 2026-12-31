@@ -16,6 +16,8 @@ export function desktopWorkspaceSleepPlatform(
   store: Store,
   userDataPath: () => string
 ): RuntimeConstructionDependencies['workspaceSleepPlatform'] {
+  const readVm = (workspaceId: string) =>
+    findWorkspaceEphemeralVmRuntime(userDataPath(), workspaceId)
   return {
     callEnvironment: async (environmentId, method, params, timeoutMs) => {
       const { callRuntimeEnvironment } =
@@ -28,11 +30,11 @@ export function desktopWorkspaceSleepPlatform(
         timeoutMs
       )
     },
-    ownsVm: (workspaceId) =>
-      findWorkspaceEphemeralVmRuntime(userDataPath(), workspaceId) !== undefined,
-    suspendVm: async (workspaceId) => {
+    ownsVm: (workspaceId) => readVm(workspaceId) !== undefined,
+    readVm,
+    suspendVm: async (workspaceId, assertOwner) => {
       const { suspendEphemeralVmWorkspace } = await import('../../ephemeral-vm/workspace-suspend')
-      return suspendEphemeralVmWorkspace(store, workspaceId)
+      return suspendEphemeralVmWorkspace(store, workspaceId, assertOwner)
     },
     acceptWake: (workspaceId) => acceptEphemeralVmWorkspaceWake(workspaceId),
     resumeVm: async (workspaceId, request) => {

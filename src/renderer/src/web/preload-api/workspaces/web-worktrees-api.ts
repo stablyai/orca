@@ -1,3 +1,7 @@
+import { parseExecutionHostId } from '#shared/execution-host/execution-host'
+import type { WorkspaceChatStopReceipt } from '#shared/workspace/lifecycle/workspace-sleep'
+import { WORKTREE_SLEEP_HOST_GONE_RUNTIME_CAPABILITY } from '#shared/remote-runtime/protocol/worktree-runtime-capabilities'
+import { unwrapRuntimeRpcResult } from '../../../runtime/rpc/calls/runtime-rpc-result'
 import { pickApprovedSetupHashes } from '../../../../../shared/worktree/creation/approved-setup-hashes'
 import { ORCA_SIDEBAR_INPUTS_IS_MAIN } from '../../../../../shared/sidebar-list/feed/sidebar-inputs-switch'
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
@@ -17,6 +21,8 @@ import { readRetiredNameRegistryForRepo } from '../../../../../shared/worktree/n
 import { EMPTY_RETIRED_NAME_REGISTRY } from '../../../../../shared/worktree/naming/retired-name-registry'
 import { toRuntimeWorktreeSelector } from '../../../runtime/rpc/targets/runtime-worktree-selector'
 import {
+  callEnvironmentEnvelope,
+  getWebRuntimeStatus,
   getRemoteRuntimeStatus,
   callRuntimeResult,
   callRuntimeResultWithOwner,
@@ -24,6 +30,7 @@ import {
 } from '../../runtime/client/web-runtime-calls'
 import {
   invalidateRuntimeWorktreeCaches,
+  pairingRevisionOf,
   requireActiveEnvironment,
   assertActiveEnvironment
 } from '../../runtime/client/web-runtime-session'
@@ -31,13 +38,90 @@ import { callRuntimeDetectedWorktrees } from './web-runtime-worktree-catalog'
 import { createWebWorktreeRemovalCalls } from './web-worktree-removal-calls'
 import { noopUnsubscribe } from '../web-storage'
 import { runApprovedSetupOnWebHost } from './web-approved-setup'
-import { emitWebWorkspaceSleep } from './web-workspace-sleep-notices'
+import { startWebWorkspaceSleep } from './web-workspace-sleep-notices'
 import { translate } from '@/i18n/i18n'
 import { webWorktreeAutoNameCalls } from './web-worktree-auto-name-calls'
 import { errorMessage } from '../../../../../shared/errors/error-message'
 
 // Past the host's two-minute chat stop, so a slow stop answers rather than timing out.
 const WEB_WORKSPACE_SLEEP_TIMEOUT_MS = 150_000
+
+function isConfirmedChatStop(receipt: WorkspaceChatStopReceipt): boolean {
+  return (
+    parseExecutionHostId(receipt?.executionHostId) !== null &&
+    Array.isArray(receipt.stoppedSessionIds) &&
+    receipt.stoppedSessionIds.every((id) => typeof id === 'string' && id.length > 0) &&
+    (receipt.unprovenSessionIds === undefined ||
+      (Array.isArray(receipt.unprovenSessionIds) && receipt.unprovenSessionIds.length === 0))
+  )
+}
+
+async function sleepOnPairedHost(
+  worktreeId: string,
+  markChatsAsleep: boolean,
+  hostGone: boolean,
+  start: () => void
+) {
+  const params = { worktree: toRuntimeWorktreeSelector(worktreeId), markChatsAsleep }
+  if (!hostGone) {
+    start()
+    return callRuntimeResult('worktree.sleep', params, WEB_WORKSPACE_SLEEP_TIMEOUT_MS)
+  }
+
+  // Never let a legacy decoder silently downgrade recovery to ordinary sleep. Pin the
+  // write to the pairing and runtime that proved it understands the stronger request.
+  const environment = requireActiveEnvironment()
+  const selector = environment.id
+  const revision = pairingRevisionOf(environment)
+  const response = await getWebRuntimeStatus({ selector, timeoutMs: 15_000 })
+  const status = unwrapRuntimeRpcResult(response)
+  assertActiveEnvironment(selector)
+  if (
+    response.ok !== true ||
+    typeof status?.runtimeId !== 'string' ||
+    !status.runtimeId ||
+    status.runtimeId !== response._meta?.runtimeId ||
+    !Array.isArray(status.capabilities) ||
+    !status.capabilities.every((capability) => typeof capability === 'string') ||
+    !status.capabilities.includes(WORKTREE_SLEEP_HOST_GONE_RUNTIME_CAPABILITY)
+  ) {
+    throw new Error('host_gone_unsupported')
+  }
+  const recovery = await callEnvironmentEnvelope(
+    selector,
+    'worktree.sleep',
+    { ...params, hostGone: true },
+    WEB_WORKSPACE_SLEEP_TIMEOUT_MS,
+    revision,
+    status.runtimeId,
+    undefined,
+    // A started notice initiates local teardown, even when no sleep RPC reaches the host.
+    { onDispatched: start }
+  )
+  const result = unwrapRuntimeRpcResult(recovery)
+  // Only a matching outcome can finish a dispatched recovery as slept.
+  if (
+    recovery.ok !== true ||
+    recovery._meta?.runtimeId !== status.runtimeId ||
+    result?.worktreeId !== worktreeId ||
+    (result.chatFailed !== undefined && typeof result.chatFailed !== 'boolean') ||
+    (result.vmSuspendFailure !== undefined && typeof result.vmSuspendFailure !== 'string') ||
+    (result.chatMoveRefusals !== undefined &&
+      (!Array.isArray(result.chatMoveRefusals) || result.chatMoveRefusals.length !== 0)) ||
+    (result.receipts !== undefined &&
+      (!Array.isArray(result.receipts) || !result.receipts.every(isConfirmedChatStop)))
+  ) {
+    throw new Error('invalid_workspace_sleep_response')
+  }
+  if (result.failure !== undefined) {
+    throw new Error(
+      typeof result.failure === 'string' && result.failure
+        ? result.failure
+        : 'workspace_sleep_failed'
+    )
+  }
+  return result
+}
 
 export function createWorktreesApi(): NonNullable<Partial<PreloadApi>['worktrees']> {
   return {
@@ -180,40 +264,39 @@ export function createWorktreesApi(): NonNullable<Partial<PreloadApi>['worktrees
         REVIEW_START_POINT_REPLY_TIMEOUT_MS
       ),
     // Each workspace sleeps on the paired host, which runs its terminals, chats and VM.
-    sleep: async ({ targets, markChatsAsleep }) =>
-      Promise.all(
+    sleep: async ({ targets, markChatsAsleep, hostGone }) => {
+      // Reject before fan-out. Separate worktree RPCs cannot detect an ambiguous batch.
+      if (hostGone === true && targets.length !== 1) {
+        throw new Error('host_gone_requires_one_workspace')
+      }
+      return Promise.all(
         targets.map(async ({ worktreeId }) => {
-          emitWebWorkspaceSleep({ worktreeId, phase: 'started' })
-          const ended = (slept: boolean): void =>
-            emitWebWorkspaceSleep({
-              worktreeId,
-              phase: 'ended',
-              slept,
-              stoppedPtyIds: null,
-              records: null
-            })
+          let ended: ReturnType<typeof startWebWorkspaceSleep> | undefined
           try {
-            const reply = await callRuntimeResult(
-              'worktree.sleep',
-              {
-                worktree: toRuntimeWorktreeSelector(worktreeId),
-                markChatsAsleep: markChatsAsleep === true
-              },
-              // Why: the host stops the workspace's chats too, which can take up to two minutes.
-              WEB_WORKSPACE_SLEEP_TIMEOUT_MS
+            const reply = await sleepOnPairedHost(
+              worktreeId,
+              markChatsAsleep === true,
+              hostGone === true,
+              () => {
+                ended = startWebWorkspaceSleep(worktreeId)
+              }
             )
-            ended(true)
+            ended?.(!(hostGone && (reply?.chatFailed || reply?.vmSuspendFailure !== undefined)))
             return {
               worktreeId,
+              ...(hostGone && reply?.vmSuspendFailure !== undefined
+                ? { vmSuspendFailure: reply.vmSuspendFailure }
+                : {}),
               chatFailed: reply?.chatFailed === true,
               receipts: Array.isArray(reply?.receipts) ? reply.receipts : []
             }
           } catch (error) {
-            ended(false)
+            ended?.(false)
             return { worktreeId, failure: errorMessage(error), chatFailed: false, receipts: [] }
           }
         })
-      ),
+      )
+    },
     // A web client runs no VM, so a reopen during a sleep changes nothing.
     sleepReopened: async () => {},
     resumeSleptPane: async () => false,
