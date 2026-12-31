@@ -211,6 +211,7 @@ function MobileNativeChatPermissionImpl({
     <MobilePendingButton
       key={`${option.send}:${option.label}`}
       label={optionLabel(option)}
+      accessibilityHint={option.hint}
       style={[
         askStyles.row,
         styles.option,
@@ -240,6 +241,8 @@ function MobileNativeChatPermissionImpl({
       >
         {optionLabel(option)}
       </Text>
+      {/* A phone can't hover, so what an option saves (Always allow) shows under its label. */}
+      {option.hint ? <Text style={styles.optionHint}>{option.hint}</Text> : null}
     </MobilePendingButton>
   )
 
@@ -393,6 +396,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
   optionTitle: { textAlign: 'center' },
   optionTitlePrimary: { color: colors.onAccent, fontWeight: '600' },
   optionTitleDestructive: { color: colors.answerCardDestructiveText },
+  optionHint: { ...type.rowSubtitle, color: colors.textSecondary, textAlign: 'center' },
   footer: {
     marginTop: spacing.sm,
     paddingLeft: CARD_PADDING,

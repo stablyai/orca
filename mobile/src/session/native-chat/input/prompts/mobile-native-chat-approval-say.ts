@@ -14,6 +14,8 @@ export function mobileNativeChatApprovalSay(t: Translate): NativeChatApprovalJou
         return t('chat.approval.deny', COPY.deny)
       case 'allowForSession':
         return t('chat.approval.allowForSession', COPY.allowForSession)
+      case 'alwaysAllow':
+        return t('chat.approval.alwaysAllow', COPY.alwaysAllow)
       case 'stop':
         return t('chat.approval.stop', COPY.stop)
       case 'yes':

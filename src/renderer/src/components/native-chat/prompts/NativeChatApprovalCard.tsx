@@ -144,6 +144,7 @@ export function NativeChatApprovalCard({
       <NativeChatApprovalOption
         key={`${opt.label}-${i}`}
         label={sendsWords ? withWords.sendLabel : urlOptionLabel(t, url, opt)}
+        hint={opt.hint}
         primary={look.primary}
         ghost={look.ghost}
         enterHint={declineWords !== undefined && look.primary}

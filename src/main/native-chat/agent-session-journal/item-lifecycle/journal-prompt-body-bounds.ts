@@ -13,7 +13,9 @@ import { boundInlineText, boundPayload } from './journal-payload-bounds'
 export const MAX_JOURNAL_PROMPT_OPTIONS = 64
 export const MAX_JOURNAL_GROUPED_PROMPT_QUESTIONS = 4
 
-const JOURNAL_PROMPT_OPTION_LIMITS = { inlineHeadBytes: 1024 }
+export const MAX_JOURNAL_PROMPT_OPTION_BYTES = 1024
+
+const JOURNAL_PROMPT_OPTION_LIMITS = { inlineHeadBytes: MAX_JOURNAL_PROMPT_OPTION_BYTES }
 const JOURNAL_PROMPT_OPTION_PREVIEW_LIMITS = { inlineHeadBytes: 8 * 1024 }
 // Agent prompt content permits larger bounds than client replies but must still fit settlement batches.
 const JOURNAL_PROMPT_TEXT_LIMITS = { inlineHeadBytes: 128 * 1024 }
