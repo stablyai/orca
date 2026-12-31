@@ -6,6 +6,7 @@ import {
   type ConnectorSource,
   type ExternalConversationLink
 } from '../../connectors/external-conversation-link'
+import { stripLeadingWaitPrefix } from '../../automations/automation-wait-label'
 import type { BotListWait } from '../automations/bot-list-waits'
 import { newestBotActivity } from './bot-row-activity'
 import type { BotWorkspaceLiveCounts } from './bot-sidebar-workspaces'
@@ -282,7 +283,8 @@ export function botRowLineText(
       if (line.more > 0) {
         return t('bots.row.waitingCount', 'Waiting on {{count}} events', { count: line.more + 1 })
       }
-      const { label, by } = line.wait
+      const label = stripLeadingWaitPrefix(line.wait.label)
+      const { by } = line.wait
       return by === undefined
         ? t('bots.row.waitingFor', 'Waiting for {{label}}', { label })
         : t('bots.row.waitingForUntil', 'Waiting for {{label}} · until {{time}}', {

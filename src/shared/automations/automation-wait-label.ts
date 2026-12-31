@@ -5,6 +5,17 @@ import type { CopyTranslate } from '../i18n/english-translate'
 export type AutomationLabelTrigger = { source: string; event: string; subject?: string }
 
 const PR_SUBJECT = /^[\w.-]+\/[\w.-]+#([1-9]\d*)$/
+const LEADING_WAIT_PREFIX = /^wait(?:ing)?\s+(?:for|on)(?:\s*:\s*|\s+[-–—](?:\s+|$)|\s+)/i
+
+/** Drops a redundant leading "Wait for " / "Waiting on " before a "Waiting for {{label}}" wrapper. */
+export function stripLeadingWaitPrefix(label: string): string {
+  const trimmed = label.trim()
+  if (!trimmed) {
+    return label
+  }
+  const stripped = trimmed.replace(LEADING_WAIT_PREFIX, '').trim()
+  return stripped || trimmed
+}
 
 /** The one PR every trigger listens on, when the name is still the watch's default "PR owner/repo#n". */
 function watchedPr(name: string, on: readonly AutomationLabelTrigger[] | undefined): string | null {
