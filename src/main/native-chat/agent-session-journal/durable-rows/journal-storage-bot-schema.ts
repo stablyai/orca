@@ -1,9 +1,9 @@
-import { BotMemoryUpdatedNoteSchema } from '../../../../shared/bots/soul-memory/bot-memory-updated-note'
-import { BotLaunchSchema } from '../../../../shared/bots/chats/bot-launch'
+import { BotMemoryUpdatedNoteSchema } from '#shared/bots/soul-memory/bot-memory-updated-note'
+import { BotLaunchSchema } from '#shared/bots/chats/bot-launch'
 // What a bot's chat adds to a saved journal, declared so strict storage keeps it.
 import { z } from 'zod'
-import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
-import { SentSessionRequestSchema } from '../../../../shared/native-chat/transcript/events/sent-session-request'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
+import { SentSessionRequestSchema } from '#shared/native-chat/transcript/events/sent-session-request'
 import { storedRefusalReference } from './journal-storage-refusal-schema'
 import { storedBotSetupNotes } from './journal-storage-bot-setup-schema'
 
@@ -38,7 +38,8 @@ export const storedAutomationResultNote = lazyZodSchema(() =>
     outcome: z.string(),
     result: z.string(),
     at: z.number(),
-    readWith: text
+    readWith: text,
+    untold: z.boolean().optional()
   })
 )
 

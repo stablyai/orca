@@ -30,7 +30,7 @@ import {
 import { useHoldDictationGesture } from './use-hold-dictation-gesture'
 import { publishDictationMeter } from './dictation-meter-store'
 import { useDictationSilenceStop } from './use-dictation-silence-stop'
-import { stopAfterSilenceSeconds } from '../../../../shared/speech/dictation/dictation-silence-stop'
+import { stopAfterSilenceSeconds } from '#shared/speech/dictation/dictation-silence-stop'
 import { useDictationSpeechEvents } from './use-dictation-speech-events'
 import { useDictationSpeechModelSetup } from './use-dictation-speech-model-setup'
 import { shouldHoldForCleanup, useDictationCleanup } from './use-dictation-cleanup'

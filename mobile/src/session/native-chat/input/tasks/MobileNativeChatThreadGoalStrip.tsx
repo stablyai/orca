@@ -4,12 +4,12 @@ import { ChevronDown, Goal, Pause, Play, Trash2 } from 'lucide-react-native'
 import {
   agentSessionThreadGoalElapsedSeconds,
   agentSessionThreadGoalOfferedStatusChange
-} from '../../../../../../src/shared/agent-session/thread-goals/agent-session-thread-goal'
+} from '#shared/agent-session/thread-goals/agent-session-thread-goal'
 import {
   agentSessionThreadGoalStatusLabel,
   formatAgentSessionThreadGoalElapsed,
   type AgentSessionThreadGoalStatusLabel
-} from '../../../../../../src/shared/agent-session/view/agent-session-thread-goal-presentation'
+} from '#shared/agent-session/view/agent-session-thread-goal-presentation'
 import { useNow } from '../../../../hooks/use-now'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
 import { MobilePendingButton } from '../../../../components/controls/MobilePendingButton'

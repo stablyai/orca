@@ -1,4 +1,4 @@
-import type { CodexUsageDailyPoint } from '../../../../shared/agent-usage/analytics/codex-usage-types'
+import type { CodexUsageDailyPoint } from '#shared/agent-usage/analytics/codex-usage-types'
 import { useTranslate } from '@/i18n/use-translate'
 import { UsageDailyTokenChart } from './UsageDailyTokenChart'
 

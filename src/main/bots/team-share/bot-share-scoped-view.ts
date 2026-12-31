@@ -48,7 +48,7 @@ import {
 
 type EveryScopedMethod<T extends Record<BotShareScopedMethod, unknown>> = T
 
-export type BotShareScopedView = EveryScopedMethod<{
+type BotShareScopedView = EveryScopedMethod<{
   'bots.list': (bots: readonly Bot[]) => Bot[]
   'bots.roster': () => BotRosterEntry[]
   /** The shared agent's chats and work, as its reader's (their own, or the owner's on a view of his). */

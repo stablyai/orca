@@ -32,7 +32,7 @@ import {
 
 /** One batch per adapter: agents that share an account pool (OpenCode and OpenCode 2) map to one
  *  adapter, so their cuts are decided together and one limit can't rotate past another's choice. */
-export function switchBatches(
+function switchBatches(
   adapters: ReadonlyMap<AutomaticSwitchProvider, AutomaticSwitchAdapter>,
   cuts: ReadonlyMap<AutomaticSwitchProvider, readonly AutomaticAccountSwitchCut[]>
 ) {
@@ -301,13 +301,13 @@ export function createAccountSwitchController(
             (!!moved || attributionCurrent(cut.id))
           const wroteReasons =
             result && 'reasons' in result && active()
-              ? await notes.writeResult(result, adapter, canNote)
+              ? await notes.writeResult(result, adapter.label, canNote)
               : true
           if (moved) {
             skipped.delete(provider)
             record(candidates, report, moved)
             if (active()) {
-              await notes.writeResult(moved, adapter, canNote)
+              await notes.writeResult(moved, adapter.label, canNote)
             }
           } else {
             if (wroteReasons && adapter.idle() && (failed || adapter.after() === currentAfter)) {

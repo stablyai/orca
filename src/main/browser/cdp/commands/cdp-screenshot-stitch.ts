@@ -6,7 +6,7 @@ import {
   type ScreenshotStitchPlan
 } from './cdp-screenshot-stitch-worker-protocol'
 
-export type StitchedScreenshotOutput = {
+type StitchedScreenshotOutput = {
   format: ScreenshotStitchOutputFormat
   width: number
   height: number

@@ -17,7 +17,7 @@ import {
   type TerminalScopeAsyncRunner,
   type TerminalScopeRuntime
 } from './terminal-scopes'
-import type { PtyProcessCeilingState } from '../../../shared/terminal/pty/native-process/pty-process-ceiling-state'
+import type { PtyProcessCeilingState } from '#shared/terminal/pty/native-process/pty-process-ceiling-state'
 
 export {
   initializeAppProviderOwnerScope,

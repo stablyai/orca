@@ -7,7 +7,7 @@ import {
 } from '../../federation/peer-mail/peer-mail-sender-snapshot'
 
 /** Mail a paired Orca sent here, by the queue item kind it arrived as. */
-export type ImportedPeerItem =
+type ImportedPeerItem =
   /** A reply in a peer-mail conversation this Orca opened. */
   | ({ kind: 'peer_mail' } & Omit<
       Pick<z.infer<typeof PeerMailRelayPayload>, 'senderLabel' | 'body' | 'sender' | 'botAnswer'>,
