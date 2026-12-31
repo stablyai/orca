@@ -11,6 +11,7 @@ import { slackMirrorAvailable } from '#shared/connectors/slack-mirror-state'
 import { setSlackMirrorSwitch } from '#shared/connectors/slack-mirror-switch'
 import { isHostNotConnectedError } from '../../../query/host-query-errors'
 import { isRpcDeliveryUnknown } from '../../../transport/rpc/rpc-delivery-ambiguity'
+import { RpcIncompatibleReplyError } from '../../../transport/rpc/rpc-incompatible-reply-error'
 import {
   slackMirrorLinksRead,
   slackMirrorPost,
@@ -128,7 +129,7 @@ export function useMobileSlackMirror(
           },
           readBack: readRef.current,
           failureOf: (error) =>
-            isRpcDeliveryUnknown(error)
+            isRpcDeliveryUnknown(error) || error instanceof RpcIncompatibleReplyError
               ? 'lost'
               : isHostNotConnectedError(error)
                 ? 'unsent'
