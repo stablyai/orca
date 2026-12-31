@@ -1,7 +1,7 @@
 import { GENERAL_SETTING_ANCHORS } from '../general/general-setting-anchors'
 import { getGeneralEditorSettingKeywords } from './general-editor-search'
 import type React from 'react'
-import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import { useTranslate } from '@/i18n/use-translate'
 import { SearchableSetting } from '../section-layout/SearchableSetting'
 import { FontAutocomplete } from '../appearance/fonts/FontAutocomplete'
@@ -42,6 +42,10 @@ export function EditorFontFamilySetting({
         )}
         control={
           <FontAutocomplete
+            ariaLabel={t(
+              'auto.components.settings.EditorFontFamilySetting.458ec82128',
+              'Editor font family'
+            )}
             value={settings.editorFontFamily ?? ''}
             suggestions={fontSuggestions}
             onRequestSuggestions={onRequestFontSuggestions}

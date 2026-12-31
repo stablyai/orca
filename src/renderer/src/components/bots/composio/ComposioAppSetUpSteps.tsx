@@ -4,7 +4,7 @@ import React from 'react'
 import { ExternalLink } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
-import { COMPOSIO_PAGES, composioAppGuideUrl } from '../../../../../shared/composio/composio-apps'
+import { COMPOSIO_PAGES, composioAppGuideUrl } from '#shared/composio/composio-apps'
 import { openComposioPage } from './composio-client'
 
 export function ComposioAppSetUpSteps({

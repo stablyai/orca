@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import type { TerminalForegroundObservation } from '../../../../../../shared/terminal/pty/lifecycle/terminal-foreground-observation'
+import type { TerminalForegroundObservation } from '#shared/terminal/pty/lifecycle/terminal-foreground-observation'
 import { evaluateLaunchDraftBeforePaste } from './agent-launch-draft-hook'
 import { pasteDraftToAgentPtyWhenReady } from './agent-paste-draft'
 

@@ -3,7 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import type {
   WslHostAddResult,
   WslHostDistro
-} from '../../../../../shared/remote-runtime/wsl-hosts/wsl-host-types'
+} from '#shared/remote-runtime/wsl-hosts/wsl-host-types'
 import { addWslHostDistro } from '@/runtime/hosts/wsl/add-wsl-host-distro'
 import {
   wslHostAddRefusalMessage,
@@ -48,7 +48,7 @@ export type BotWslSetup = {
 
 const IDLE: BotWslSetupState = { phase: 'idle' }
 /** A new host that never answers for its agents hands over to the usual host states after this. */
-export const BOT_WSL_FINDING_AGENTS_TIMEOUT_MS = 30_000
+const BOT_WSL_FINDING_AGENTS_TIMEOUT_MS = 30_000
 
 function failure(result: Extract<WslHostAddResult, { ok: false }>): {
   message: string | null

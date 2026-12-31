@@ -21,7 +21,7 @@ function shortenGroup(group: string): string {
 }
 
 // Structural so mobile's passthrough buckets, whose group is unknown, fit too; `name` keeps it from being a weak type.
-export type UsagePoolSibling = { name: string; group?: unknown }
+type UsagePoolSibling = { name: string; group?: unknown }
 
 export type PoolGroupLabelIndex = {
   readonly rawGroups: ReadonlySet<string>

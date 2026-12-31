@@ -1,7 +1,7 @@
 import * as z from 'zod'
-import { salvagedOptional, salvagingArray } from '../../../../../src/shared/validation/zod-salvage'
-import { AGENT_STATUS_STATES } from '../../../../../src/shared/agent-status/contracts/agent-status-types'
-import { isTuiAgent } from '../../../../../src/shared/agent-launch/catalog/tui-agent-config'
+import { salvagedOptional, salvagingArray } from '#shared/validation/zod-salvage'
+import { AGENT_STATUS_STATES } from '#shared/agent-status/contracts/agent-status-types'
+import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
 import {
   isMobileTerminalTabRunningAgent,
   resolveMobileTerminalTabOwnedAgentId
@@ -48,9 +48,19 @@ const reviewTerminalTabSchema = z
     }
   })
 
+const reviewChatTabSchema = z
+  .looseObject({
+    type: z.literal('agent-session'),
+    id: z.string().min(1),
+    sessionId: z.string().min(1),
+    title: z.string(),
+    agent: z.string()
+  })
+  .transform(({ id, sessionId, title, agent }) => ({ id, sessionId, title, agent }))
+
 // Require an inventory array to distinguish malformed replies from no sessions; salvage valid rows independently.
-export const reviewTerminalTabsSchema = z
-  .looseObject({ tabs: salvagingArray(reviewTerminalTabSchema) })
+export const reviewNotesTargetsSchema = z
+  .looseObject({ tabs: salvagingArray(z.union([reviewTerminalTabSchema, reviewChatTabSchema])) })
   .transform((snapshot) => snapshot.tabs)
 
 // An accepted create without a usable handle cannot deliver the following prompt.
@@ -73,3 +83,6 @@ export const reviewTerminalAwaitsAnswerSchema = z
   .transform((reply) => reply.agentStatus?.status === 'permission')
 
 export type MobileReviewTerminalTab = z.output<typeof reviewTerminalTabSchema>
+
+/** Where review notes can go: a chat, or a terminal, which may be a plain shell. */
+export type MobileReviewNotesTarget = MobileReviewTerminalTab | z.output<typeof reviewChatTabSchema>

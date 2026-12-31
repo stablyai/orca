@@ -4,10 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { disposeWatcherProcess } from '../../filesystem/watcher-process/parcel-watcher-process'
-import {
-  pluginManifestSchema,
-  type PluginManifest
-} from '../../../shared/plugins/manifest/plugin-manifest'
+import { pluginManifestSchema, type PluginManifest } from '#shared/plugins/manifest/plugin-manifest'
 import { validateDeclaredPluginArtifacts } from './plugin-artifact-validation'
 import { hashPluginTree } from './plugin-content-hash'
 

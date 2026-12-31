@@ -10,8 +10,8 @@ import { NATIVE_CHAT_CUT_OUTPUT } from '../../native-chat/tools/native-chat-tool
 import { pairToolBlocks } from '../../native-chat/tools/native-chat-tool-pairs'
 import { nativeChatFullCommand } from '../../native-chat/tools/native-chat-tool-input-text'
 
-export const FIRST_LOOK_AREAS = ['projects', 'github', 'linear', 'workspaces', 'tools'] as const
-export type FirstLookArea = (typeof FIRST_LOOK_AREAS)[number]
+const FIRST_LOOK_AREAS = ['projects', 'github', 'linear', 'workspaces', 'tools'] as const
+type FirstLookArea = (typeof FIRST_LOOK_AREAS)[number]
 
 /** `stopped`: the turn ended while the area's read was still running. A read that failed has no row. */
 export type FirstLookRow = {

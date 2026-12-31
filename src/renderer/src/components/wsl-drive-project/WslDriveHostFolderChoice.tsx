@@ -11,8 +11,8 @@ import {
   LOCAL_EXECUTION_HOST_ID,
   parseExecutionHostId,
   type ExecutionHostId
-} from '../../../../shared/execution-host/execution-host'
-import { windowsDrivePathToLinux } from '../../../../shared/file-access/wsl-paths'
+} from '#shared/execution-host/execution-host'
+import { windowsDrivePathToLinux } from '#shared/file-access/wsl-paths'
 import {
   addWslHostWindowsDriveFolder,
   showWslHostWindowsDriveFolderUpdateRequired,

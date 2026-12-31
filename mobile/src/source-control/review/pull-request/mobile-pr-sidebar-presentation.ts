@@ -2,9 +2,9 @@ import type { PrSidebarState } from './mobile-pr-sidebar-state'
 
 // Keep sidebar decisions pure and RN-free for Node tests.
 
-export type PrSidebarPresentationMode = 'inline' | 'overlay'
+type PrSidebarPresentationMode = 'inline' | 'overlay'
 
-export const PR_SIDEBAR_MIN_MAIN_WIDTH = 360
+const PR_SIDEBAR_MIN_MAIN_WIDTH = 360
 
 export function canDockPrSidebar(args: {
   isWideLayout: boolean
@@ -36,7 +36,7 @@ export function shouldShowTrigger(args: {
   return args.isGithubRepo && !isDocked
 }
 
-export type PrSidebarRenderBranch = 'loading' | 'error' | 'blocked' | 'ready' | 'none' | 'hidden'
+type PrSidebarRenderBranch = 'loading' | 'error' | 'blocked' | 'ready' | 'none' | 'hidden'
 
 // Maps the controller's state machine to a render branch the shell switches on.
 export function prSidebarRenderBranch(state: PrSidebarState): PrSidebarRenderBranch {

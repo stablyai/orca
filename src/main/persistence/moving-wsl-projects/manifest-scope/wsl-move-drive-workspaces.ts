@@ -49,7 +49,7 @@ export type WslMoveDriveWorkspacePorts = {
   windowsFolderExists: (path: string) => Promise<boolean>
 }
 
-export type WslMoveProjectDriveWorkspaces =
+type WslMoveProjectDriveWorkspaces =
   | {
       refusal: Pick<WslMoveRefusedProject, 'outsideWorkspaces'> & {
         reason: 'git-unreadable' | 'outside-workspace-tabs'
@@ -89,7 +89,7 @@ function pathsByRepo(
 }
 
 /** Each repo's workspaces outside the distro with a terminal, file or browser tab. Chats stay here anyway. */
-export function wslMoveOpenOutsidePaths(
+function wslMoveOpenOutsidePaths(
   session: WslMoveSessionTabs,
   distro: string,
   mappedDrives: readonly WslMappedDrive[]

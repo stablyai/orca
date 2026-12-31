@@ -20,7 +20,7 @@ function usd(amount: number, fractionDigits: number, locale: string | undefined)
 }
 
 /** Short list-price money: two decimals under $100, whole dollars under $1,000, then "$1.2k". */
-export function formatApiSpendUsd(costUsd: number, locale?: string): string {
+function formatApiSpendUsd(costUsd: number, locale?: string): string {
   if (costUsd > 0 && costUsd < 0.005) {
     return `<${usd(0.01, 2, locale)}`
   }

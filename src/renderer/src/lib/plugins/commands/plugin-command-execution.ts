@@ -6,8 +6,8 @@ import {
   usePluginPanelsStore,
   type ActivePluginCommand
 } from '@/store/plugins/catalog/plugin-contribution-catalog'
-import type { ClaimedPluginCommand } from '../../../../../shared/browser/guest-lifecycle/browser-page-command-target'
-import { isWorkspaceScopedPluginContext } from '../../../../../shared/plugins/contributions/plugin-command-contribution'
+import type { ClaimedPluginCommand } from '#shared/browser/guest-lifecycle/browser-page-command-target'
+import { isWorkspaceScopedPluginContext } from '#shared/plugins/contributions/plugin-command-contribution'
 import { dispatchAppCommand, type AppCommandSource } from '../../app-commands/app-command-dispatch'
 
 type RunnablePluginCommand = Pick<ActivePluginCommand, 'pluginKey' | 'id' | 'handler'>

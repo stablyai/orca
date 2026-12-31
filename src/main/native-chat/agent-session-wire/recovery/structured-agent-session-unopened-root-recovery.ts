@@ -1,6 +1,6 @@
 // Bounded startup recovery for unopened chats whose current epoch still has a running root turn.
 
-import { mapWithConcurrency } from '../../../../shared/concurrency/map-with-concurrency'
+import { mapWithConcurrency } from '#shared/concurrency/map-with-concurrency'
 import * as rootAttempt from './structured-agent-session-unopened-root-attempt'
 import type { StructuredAgentSessionHostDeps } from '../host/structured-agent-session-host-types'
 import type { StructuredAgentSessionConversationOpenDeps } from '../host/structured-agent-session-conversation-open'

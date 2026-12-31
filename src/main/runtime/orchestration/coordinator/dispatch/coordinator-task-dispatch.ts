@@ -14,10 +14,10 @@ import {
 } from './coordinator-stale-base-flag'
 import { isAgentPromptStalledError } from '../../../terminal/input/agent-prompt-submission-verification'
 import { takesNewWork } from '../../db/worker-terminal/worker-terminal-transfer'
-import { errorMessage } from '../../../../../shared/errors/error-message'
+import { errorMessage } from '#shared/errors/error-message'
 
 /** `dispatched-unobserved`: the preamble landed but the worker's turn start was never observed. */
-export type TaskDispatchResult = 'dispatched' | 'dispatched-unobserved' | 'stale-base-refused'
+type TaskDispatchResult = 'dispatched' | 'dispatched-unobserved' | 'stale-base-refused'
 
 /** The pane, process and host a Dispatch to `handle` records; the census reads the same. */
 function assigneeAuthority(runtime: CoordinatorRuntime, handle: string) {

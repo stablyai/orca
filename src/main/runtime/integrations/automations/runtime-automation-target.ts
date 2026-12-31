@@ -5,6 +5,7 @@ import type {
   AutomationWorkspaceMode
 } from '../../../../shared/automations/automation-definition'
 import type { Bot } from '../../../../shared/bot-types'
+import { BOT_AGENTS, isBuiltInBotAgent } from '#shared/bots/core/bot-agents'
 import { quotePosixDoubleQuotedUnlessPlain } from '../../../../shared/shell/launch/shell-argument-quoting'
 import { assertHostBotsEnabled } from '../../../bots/access/bot-team-policy'
 import type { Repo } from '../../../../shared/repository/repo-types'
@@ -180,6 +181,25 @@ export function botAutomationAgent(
   return target ? botAutomationSetup(target, bot).agent : bot.agent
 }
 
+/** The schema takes any well-formed id as a custom agent's, so one that names no agent on this host would
+ *  be saved and every run fail. An edit that keeps the saved agent still saves once that agent is removed. */
+export function assertBotAutomationAgentExists(
+  store: RuntimeStore | null,
+  target: AutomationBotTarget,
+  saved?: AutomationBotTarget
+): void {
+  const agent = target.agentSetup?.agent
+  if (!agent || agent === saved?.agentSetup?.agent || isBuiltInBotAgent(agent)) {
+    return
+  }
+  const custom = (store?.getSettings().customAcpAgents ?? []).map((entry) => entry.id)
+  if (!custom.includes(agent)) {
+    throw new Error(
+      `Bots can't run on ${agent}; use one of: ${[...BOT_AGENTS, ...custom].join(', ')}.`
+    )
+  }
+}
+
 /** The bot supplies the agent, session and place to run, so these would be saved but never used. */
 export function assertNoBotOwnedSettings(input: BotOwnedSettings, botAgent: string): void {
   if (
@@ -237,6 +257,7 @@ export function requireCreatableAutomationBot(
   }
   const bot = requireAutomationBot(store, input.bot, pendingOfferBotId)
   const agent = botAutomationAgent(input.bot, bot)
+  assertBotAutomationAgentExists(store, input.bot)
   assertNoBotOwnedSettings(input, agent)
   assertBotHearsEventTriggers(webhooks.hearing(bot), input.on)
   return bot

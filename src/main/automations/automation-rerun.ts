@@ -1,10 +1,10 @@
-import type { Automation } from '../../shared/automations/automation-definition'
+import type { Automation } from '#shared/automations/automation-definition'
 import {
   getAutomationRunOccurrenceAt,
   isFinalAutomationRunStatus,
   type AutomationRun,
   type AutomationRunStarter
-} from '../../shared/automations/history/automation-run'
+} from '#shared/automations/history/automation-run'
 import type { Store } from '../persistence/loading-store/store'
 import { isSlashCommandPrompt } from './automation-event-prompt'
 import { latestAutomationEvent } from './automation-trigger-runs'

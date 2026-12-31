@@ -5,7 +5,7 @@ import { Collapse } from '@/components/ui/collapse'
 import { cn } from '@/lib/class-names'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import type { RemovalUnsavedFile } from './other-window-unsaved-files'
-import type { Worktree } from '../../../../../../shared/worktree/types'
+import type { Worktree } from '#shared/worktree/types'
 import {
   DeleteWorktreeChangesFileList,
   deleteWorktreeUnsavedLossText

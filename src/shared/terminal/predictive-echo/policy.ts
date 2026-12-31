@@ -17,7 +17,7 @@ export type ClassifiedPredictiveInput =
   | { readonly kind: 'printable'; readonly char: string }
   | { readonly kind: 'backspace' | 'cursor-left' | 'cursor-right' | 'boundary' }
 
-export function normalizeProgramName(name: string | null | undefined): string {
+function normalizeProgramName(name: string | null | undefined): string {
   const trimmed = name?.trim()
   if (!trimmed) {
     return ''

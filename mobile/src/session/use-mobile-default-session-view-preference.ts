@@ -9,7 +9,7 @@ import {
   type MobileSessionView
 } from '../storage/session-view-preferences'
 
-export type MobileDefaultSessionViewPreference = {
+type MobileDefaultSessionViewPreference = {
   defaultView: MobileSessionView
   setDefaultView: (view: MobileSessionView) => void
 }

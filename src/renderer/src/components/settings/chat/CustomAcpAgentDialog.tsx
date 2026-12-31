@@ -47,7 +47,7 @@ type CustomAcpAgentDialogProps = {
   onSave: (agent: CustomAcpAgentConfig) => Promise<void> | void
 }
 
-export type CustomAcpAgentFormProps = {
+type CustomAcpAgentFormProps = {
   initial?: CustomAcpAgentConfig | null
   existingIds: readonly string[]
   target?: RuntimeClientTarget
