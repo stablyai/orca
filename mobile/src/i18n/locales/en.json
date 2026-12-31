@@ -290,6 +290,7 @@
       "title": "Unable to Load",
       "generic": "Something went wrong. Try again.",
       "unreachable": "Couldn't reach your computer. Try again.",
+      "stillLoading": "Orca on your computer is still loading. Try again in a moment.",
       "denied": "Your computer didn’t give Orca permission for this.",
       "exists": "Something with this name already exists.",
       "missing": "This is no longer on your computer.",
@@ -1378,7 +1379,7 @@
       "tryAgain": "Try again",
       "connectToDownload": "Connect to this host to download the latest app",
       "openingWorkspace": "Opening workspace",
-      "checkingHost": "Checking host",
+      "checkingHost": "Checking computer",
       "downloadingLatestApp": "Downloading the latest app",
       "downloadProgressFromHost": "from {{host}} · {{progress}}",
       "sameBuildFailed": "Your computer is still serving the same app build. Update Orca on your computer or check diagnostics.",
@@ -1629,7 +1630,7 @@
       "moveDown": "Move down"
     },
     "hostProtocolGate": {
-      "checkingCompatibility": "Checking host compatibility"
+      "checkingCompatibility": "Checking computer"
     },
     "hostRouteNoticeBanner": {
       "dismissNotice": "Dismiss notice"
@@ -3967,7 +3968,7 @@
     },
     "presentation": {
       "loadingTabs": "Loading tabs",
-      "tapToRetry": "{{status}} — tap to retry"
+      "tapToRetry": "{{status}} · Retry"
     },
     "documentReaders": {
       "markdownFailed": "Couldn't load markdown",
@@ -8723,6 +8724,7 @@
         "slackRefusedReason": "Slack refused to set up the app: {{reason}}",
         "unknownBot": "Orca Cloud has not seen this bot yet. Try again in a minute.",
         "wrongWorkspace": "This bot’s Slack app is in another workspace. Remove it from Slack first.",
+        "workspaceLimit": "This bot is already in {{count}} Slack workspaces, the most it can be in. Remove it from one, then try again.",
         "notInstalled": "Add this bot to Slack first.",
         "unreachable": "Orca Cloud could not be reached. Check your connection and try again.",
         "orcaLimit": "Orca can’t add more bots to this Slack workspace right now. You can still connect only this one."
