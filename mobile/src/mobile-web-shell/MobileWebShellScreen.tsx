@@ -18,6 +18,7 @@ import type { MobileWebShellUpdateNotice } from './session/mobile-web-shell-sess
 import { useMobileWebShellDroppedFrames } from './diagnostics/mobile-web-shell-dev-facts'
 import { ShellDevFacts } from './presentation/ShellDevFacts'
 import { cancelledShellNavigationTarget } from './routing/cancelled-navigation-target'
+import { notePageTap } from './routing/note-page-tap'
 import { playPageHaptic } from './native-capabilities/page-haptics'
 import { useMobileWebShellBridge } from './page-document/use-mobile-web-shell-bridge'
 import type { MobileWebShellRuntime } from './session/mobile-web-shell-runtime'
@@ -344,7 +345,10 @@ export function MobileWebShellScreen({
         documentFailed: (detail) => reportShellFailure('document-load-failed', false, detail)
       })
     },
-    onNavigate: (href, replace) => openPageRoute(keepPairConfirmServerName(href), replace),
+    onNavigate: (href, replace) => {
+      notePageTap()
+      openPageRoute(keepPairConfirmServerName(href), replace)
+    },
     serveNativeVerb,
     onExternalLink: openUrlForPage,
     // Reuse the app’s platform haptics mapping; device failures are already swallowed there.

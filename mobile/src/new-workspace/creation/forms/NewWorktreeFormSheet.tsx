@@ -21,7 +21,6 @@ import { useLauncherFrame } from '../../launcher/launcher-frame'
 import { LauncherMachineLabel } from '../../launcher/LauncherWhereRow'
 import { useLauncherOpenHeight, WHERE_ROW_HEIGHT } from '../../launcher/use-launcher-text-lines'
 import type { useLauncherDraft } from '../../launcher/use-launcher-draft'
-import { useJustUncovered } from '../../../components/bottom-drawer/second-tap-guard'
 import { newWorktreeFormStylesSheet } from './new-worktree-form-styles'
 import { NewWorkspaceSshConnectionField } from './NewWorkspaceSshConnectionField'
 
@@ -60,9 +59,6 @@ export function NewWorktreeFormSheet(props: {
   children: (below: ReactNode) => ReactNode
 }) {
   const frame = useLauncherFrame()
-  const justUncovered = useJustUncovered(
-    props.menuOpen || !!frame?.machine?.open || !props.interactive
-  )
   return (
     <BottomDrawer
       visible={props.visible}
@@ -73,7 +69,9 @@ export function NewWorktreeFormSheet(props: {
         !frame?.machine?.switching &&
         !props.sendingTask &&
         !props.listening &&
-        !justUncovered &&
+        !props.menuOpen &&
+        !frame?.machine?.open &&
+        props.interactive &&
         !(props.addFlow && addProjectViewBusy(props.addFlow))
       }
     >
