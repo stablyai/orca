@@ -8646,7 +8646,9 @@
           "99a91d3143": "Input",
           "e4bdcf0071": "tokens",
           "c756cda6a8": "Input, cached input, output, and reasoning totals by day.",
-          "609aa96e8b": "Daily usage"
+          "609aa96e8b": "Daily usage",
+          "cacheRead": "Cache read",
+          "output": "Output"
         },
         "CodexUsagePane": {
           "e0b988599d": "Total",
@@ -8759,7 +8761,8 @@
           "85457c02fe": "Claude",
           "b2cf4310ce": "Overview",
           "grokUsageTab": "Grok",
-          "trackingSince": "Tracking since {{value0}}"
+          "trackingSince": "Tracking since {{value0}}",
+          "antigravityTab": "Antigravity"
         },
         "UsageOverviewPane": {
           "33f7b043d2": "Providers",
@@ -8780,7 +8783,9 @@
           "noLocalUsageYet": "No local Claude, Codex, OpenCode, or Muse usage found yet. The overview will populate after the next agent session writes token logs.",
           "providersEnabledWithData": "{{enabled}} enabled - {{withData}} with data",
           "sessionCount_one": "{{formatted}} session",
-          "sessionCount_other": "{{formatted}} sessions"
+          "sessionCount_other": "{{formatted}} sessions",
+          "enableAntigravity": "Enable Antigravity",
+          "noLocalUsageYetWithAntigravity": "No local Claude, Codex, OpenCode, Muse, or Antigravity usage found yet. The overview will populate after the next agent session writes token logs."
         },
         "share": {
           "card": {
@@ -8896,6 +8901,20 @@
           "remoteCaption": "Stats and usage recorded on {{value0}}. Enable and Refresh act on {{value0}}.",
           "tooOldTitle": "{{value0}} can't report usage yet",
           "tooOldBody": "It runs an older version of Orca. Update Orca on {{value0}} to see its token usage here."
+        },
+        "AntigravityUsageDetails": {
+          "dailyDescription": "Input, cached input, and output totals by day."
+        },
+        "AntigravityUsagePane": {
+          "recentSessionsDescription": "Most recent local Antigravity sessions in this scope.",
+          "scopeAll": "All local Antigravity usage",
+          "title": "Antigravity Usage Tracking",
+          "enableLabel": "Enable Antigravity usage analytics",
+          "disabledDescription": "Reads local Antigravity CLI and Orca session transcripts to show token, model, and session stats.",
+          "optionsLabel": "Antigravity usage options",
+          "refreshAriaLabel": "Refresh Antigravity usage",
+          "emptyMessage": "No local Antigravity usage found yet for this scope.",
+          "noCostNote": "Antigravity transcripts record tokens but not cost, so no cost estimate is shown."
         }
       },
       "sparse": {
