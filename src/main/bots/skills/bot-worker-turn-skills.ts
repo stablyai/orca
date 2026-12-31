@@ -84,7 +84,7 @@ export function withBotWorkerSkills(
         ? planWorker(sessionId, worker, id)
         : (chat.launchUpdate?.(sessionId, message, held, id) ?? null)
     },
-    compacted: (sessionId, held, live) => {
+    compacted: (sessionId, ...context) => {
       const worker = workers.get(sessionId)
       if (worker) {
         update(sessionId, {
@@ -93,7 +93,7 @@ export function withBotWorkerSkills(
           givenBy: undefined
         })
       }
-      chat.compacted?.(sessionId, held, live)
+      chat.compacted?.(sessionId, ...context)
     },
     unrun: (sessionId, id) => {
       if (workers.get(sessionId)?.givenBy === id) {

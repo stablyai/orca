@@ -185,7 +185,7 @@ export type StructuredAgentSessionEventTarget = {
   publishLiveText?: (read: LiveTextRead) => void
   /** Turn rows any writer's commit left terminal on this journal. */
   observeSettledTurns?: (listener: (turnItemIds: readonly string[]) => void) => () => void
-  onCompacted?: (live: boolean) => void
+  onCompacted?: () => void
 }
 
 export type DeferredStructuredAgentSessionEventSink = {
