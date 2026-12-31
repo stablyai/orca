@@ -1,3 +1,4 @@
+import { followHttp1CompatibilityMode } from './native-setting-subscriptions'
 import {
   BACKEND_MAIN_WINDOW_LOADED,
   BACKEND_PROFILE_OWNER
@@ -6,8 +7,11 @@ import {
   setInstalledBunAotRuntimePath,
   setBunAotHelpersHeld
 } from '#shared/runtime/desktop-bun-aot-runtime'
+import { forwardBackendAppearance } from '../ipc/runtime-client/backend-appearance'
 import { registerBackendNotifications } from '../ipc/notifications/backend-notification-bridge'
 import { app, powerMonitor, session, type BrowserWindow } from 'electron'
+import { registerLazyMobileHandlers } from '../ipc/register-lazy-mobile-handlers'
+import { publishDesktopRelayStatus } from './cloud-startup/main-process-relay-status'
 import { AGENT_STATUS_BACKEND_READY } from '../../shared/agent-status/contracts/agent-status-ipc-payload'
 import { BACKEND_RUNTIME_CONTROL_INVOKE_METHOD } from '#shared/backend/backend-control-lane'
 import { BACKEND_TELEMETRY_MAIN_TRACK_CHANNEL } from '#shared/backend/backend-telemetry-ipc-channels'
@@ -42,10 +46,8 @@ import {
   relaunchBackendProfile,
   setDesktopSettingsSnapshotHandler
 } from '../ipc/runtime-client/backend-desktop-host-actions'
-import {
-  forwardFocusAndWslSignalsToBackend,
-  forwardSystemPowerSignalsToBackend
-} from '../ipc/runtime-client/backend-host-signals'
+import { forwardFocusAndWslSignalsToBackend } from '../ipc/runtime-client/backend-host-signals'
+import { forwardSystemPowerSignalsToBackend } from '../ipc/runtime-client/backend-power'
 import { createBackendNativeUiWrites } from '../ipc/runtime-client/backend-native-ui-writes'
 import {
   createBackendShutdownCheckpointService,
@@ -69,7 +71,7 @@ import { createBackendJiraImageReader } from '../jira/attachments/backend-image-
 import { handleElectronProxyLogin } from '../network/electron-proxy-credentials'
 import { installElectronProxyRequestGuard } from '../network/electron-proxy-request-guard'
 import { applyElectronProxySettings } from '../network/proxy-settings'
-import { ensureActiveOrcaProfile } from '../orca-profiles/profile-index-store'
+import { startBackendDesktop } from './desktop-start-shared'
 import { getProfileUserDataPath } from '../orca-profiles/profile-storage-paths'
 import { getCanonicalUserDataPath } from '../persistence/loading-store/user-data-path'
 import { warmDesktopIdleMonitor } from '../notifications/desktop-away-state'
@@ -164,8 +166,7 @@ export async function initializeBackendOwnedMainProcessReady(
     app.dock?.setBadge('')
   }
   updateGpuAccelerationAboutPanel()
-  const profile = ensureActiveOrcaProfile()
-  state.activeOrcaProfile = profile
+  const profile = await startBackendDesktop(canonicalUserDataPath)
   // The backend can serve paired layout writes before the primary window opens.
   const windowListReady = appWindowList.initialize(profile.profileDirectory)
   await Promise.all([
@@ -176,6 +177,7 @@ export async function initializeBackendOwnedMainProcessReady(
   if (quitTeardownStartGate.hasStarted()) {
     return
   }
+  let stopHttp1Sync: (() => void) | undefined
   const nativeSettings = createDetachedNativeSettingsProjection(app.getPath('home'))
   state.nativeSettings = nativeSettings
   state.initialProxyApplicationReady = applyElectronProxySettings(
@@ -283,6 +285,7 @@ export async function initializeBackendOwnedMainProcessReady(
   }
   handleRuntimeControl = forwarder.handleRuntimeControl
   forwarder.register()
+  registerLazyMobileHandlers()
   coreIpcForwarder.register()
   const disposeUiChromeBridge = registerBackendUiChromeBridge({
     coreIpcForwarder,
@@ -299,6 +302,11 @@ export async function initializeBackendOwnedMainProcessReady(
     registerFirstSettingsSnapshot: (hydrateKeybindings) => {
       setDesktopSettingsSnapshotHandler((next) => {
         nativeSettings.applySettings(next)
+        stopHttp1Sync ??= followHttp1CompatibilityMode(
+          nativeSettings,
+          canonicalUserDataPath,
+          profile.profile.id
+        )
         hydrateKeybindings(next)
         notifications.settingsReady()
         backendBrowser.onSettingsSnapshot(next)
@@ -346,6 +354,7 @@ export async function initializeBackendOwnedMainProcessReady(
     visibility.invalidate()
   )
   const visibility = installBackendWorktreeVisibility(backend, windowGraphLifecycle.isLoading)
+  const appearanceConnectionChanged = forwardBackendAppearance(backend)
   const publishConnection = (connected: boolean, incarnation?: string | null) => {
     if (connected && state.deepLinks.hasPendingBotLink()) {
       sendToMainWindow('ui:botLinkPending')
@@ -354,6 +363,7 @@ export async function initializeBackendOwnedMainProcessReady(
       setInstalledBunAotRuntimePath(null)
       setBunAotHelpersHeld(false)
     }
+    appearanceConnectionChanged(connected)
     nativeUiWrites.onConnectionChanged(connected)
     notifications.connectionChanged(connected)
     backendBrowser.onBackendConnectionChanged(connected)
@@ -381,6 +391,9 @@ export async function initializeBackendOwnedMainProcessReady(
   const unsubscribeInstall = updateInstallAborted.subscribe(resumeAfterVeto)
   const unsubscribeMacQuit = deferredMacQuitCancelled.subscribe(resumeAfterVeto)
   const unsubscribeBackendState = backend.onConnectionStateChanged((next) => {
+    if (!next.connected) {
+      publishDesktopRelayStatus('offline')
+    }
     if (next.phase === 'reconnecting' || next.phase === 'unavailable') {
       const reason = backendLossRecovery(getProfileUserDataPath(), profile.profile.id)
       if (recovery.onLoss(backend, reason, isQuittingOrUpdating())) {
@@ -403,6 +416,7 @@ export async function initializeBackendOwnedMainProcessReady(
       clearClosedMainEffectDelegateState()
       coreIpcForwarder.refreshBunRuntimeStatus(next.incarnation)
       sendToAllFullWindows(PR_REFRESH_BACKEND_READY, next.incarnation)
+      sendToAllFullWindows('mobile:devicesChanged')
       sendToAllFullWindows(AGENT_STATUS_BACKEND_READY, next.incarnation)
     }
   })
@@ -430,7 +444,9 @@ export async function initializeBackendOwnedMainProcessReady(
     backendTrayAndQuit.dispose()
     disposePowerSignals()
     disposeFocusAndWslSignals()
+    appearanceConnectionChanged(false)
     disposeUiChromeBridge()
+    stopHttp1Sync?.()
     disposeNativeSettingsEffects()
     disposeBackendNativeIpc()
     disposeSettingsGetSync()

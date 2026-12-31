@@ -159,6 +159,12 @@ export async function activateBackendRuntime(
     createOrcadProfileStateStartup(runtimeUserDataPath, host)
   )
   profileShutdown.store = profileStore
+  const updateWslHookSettings =
+    host.desktopProfile && process.platform === 'win32'
+      ? await (
+          await import('./core-desktop-wsl-hook-settings')
+        ).prepareDesktopWslHookSettings(profileStore, agentHookServer)
+      : undefined
   setGiteaApiBaseUrlResolver(() => profileStore.getSettings().giteaApiBaseUrl)
   await host.prepareFirstRunEducation?.(profileStore, profileStateAuthority)
   await host.helperRuntime?.prepare(profileStore)
@@ -205,7 +211,9 @@ export async function activateBackendRuntime(
   const managedAgentHooks = startOrcadManagedAgentHooks(
     profileStore,
     isDesktop
-      ? (updates, settings) => syncHookServerSettingsOnChange(agentHookServer, updates, settings)
+      ? (updateWslHookSettings ??
+          ((updates, settings) =>
+            syncHookServerSettingsOnChange(agentHookServer, updates, settings)))
       : (updates, settings) => {
           if ('agentStatusHooksEnabled' in updates) {
             agentHookServer.setStatusHooksEnabled(isAgentStatusHooksEnabled(settings))
@@ -366,7 +374,7 @@ export async function activateBackendRuntime(
   )
 
   // Recover browser/orchestration authority before clients attach to the runtime graph.
-  attachSharedRuntimeHostPorts(runtime, {})
+  attachSharedRuntimeHostPorts(runtime, { desktopHost: host.desktopTerminal })
 
   await restoreOrcadTerminalAuthority(
     runtime,
@@ -402,6 +410,7 @@ export async function activateBackendRuntime(
 
   const bindHost = host.desktopProfile ? null : resolveOrcadBindHost(host.options.bind)
   const rpc = createOrcadRuntimeRpcServer(runtime, runtimeUserDataPath, host.options, bindHost)
+  host.installMobileListeners?.(rpc)
   pairedEnvironments.bindRpc(rpc)
   host.desktopPairing?.bindDesktopPairing(runtime, profileStore, rpc)
   runtime.parts.tabs.setAgentSenderPeerKey(() => rpc.getE2EEPublicKey())
@@ -452,7 +461,7 @@ export async function activateBackendRuntime(
     host.getAutomationTelemetryTick?.()
   )
   connector.connect()
-  relay.start(rpc, host.relayNetwork?.())
+  relay.start(rpc, host.relayNetwork?.(), host.publishRelayStatus)
   startOrcadDesktopPushService(runtime, rpc, host.desktopPairing?.executionHostPushCoverage)
   if (bindHost !== null) {
     console.error(`[orcad] ${describeOrcadBindExposure(bindHost)}`)
@@ -501,6 +510,6 @@ export async function activateBackendRuntime(
     getAdditionalCodexHomePaths,
     fenceCloudForRelaunch
   }
-  host.exposeRuntime?.(runtime, profileStore, { ...extra, codexRuntimeHome, accountServices })
+  host.exposeRuntime?.(runtime, profileStore, { ...extra, codexRuntimeHome, accountServices, rpc })
   return { readiness }
 }

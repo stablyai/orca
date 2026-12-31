@@ -295,6 +295,7 @@ export async function reconcileCodexPaneAccountsWithLivePtys(
   if (!registry) {
     return null
   }
+  mutations.flush()
   const before = { ...registry.panes }
   const livePtyIds = await listLive()
   if (!livePtyIds || registry !== cachedRegistry) {
