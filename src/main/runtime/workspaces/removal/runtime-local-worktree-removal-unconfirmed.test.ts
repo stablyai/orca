@@ -140,35 +140,49 @@ it('keeps a checkout committed while an interrupted removal waits for watchers',
   expect(await readFile(file, 'utf8')).toBe('new work\n')
 })
 
-it('keeps edits made after a forced removal was interrupted on restart', async () => {
+it('finishes an interrupted forced removal on startup, but keeps an edit made since the request', async () => {
   const repoPath = join(scratchDir, 'repo')
-  const worktreePath = join(scratchDir, 'checkout')
   await initRepo(repoPath)
-  await git(['worktree', 'add', '-q', '-b', 'feature', worktreePath], repoPath)
-  const { stdout } = await execFileAsync('git', ['rev-parse', 'HEAD'], { cwd: worktreePath })
-  const { host, purged } = removalHost(repoPath)
-  const record = {
-    worktreeId: 'repo::feature',
-    repoId: 'repo',
-    repoPath,
-    worktreePath,
-    gitdir: await readCheckoutMarkerIdentity(worktreePath),
-    branch: 'feature',
-    head: stdout.trim(),
-    force: true,
-    deleteBranch: false,
-    requestedAt: FIXED_TIMESTAMP
+  await writeFile(join(repoPath, 'other.txt'), 'other\n')
+  await git(['add', '-A'], repoPath)
+  await git(['commit', '-qm', 'other'], repoPath)
+  const interruptedRemoval = async (name: string, isOldRequest: boolean) => {
+    const worktreePath = join(scratchDir, name)
+    await git(['worktree', 'add', '-q', '-b', name, worktreePath], repoPath)
+    const { stdout } = await execFileAsync('git', ['rev-parse', 'HEAD'], { cwd: worktreePath })
+    const file = join(worktreePath, 'seed.txt')
+    await writeFile(file, 'edited\n')
+    await writeFile(join(worktreePath, 'draft.txt'), 'untracked\n')
+    const { ctimeMs } = await lstat(join(worktreePath, 'draft.txt'))
+    await unlink(join(worktreePath, 'other.txt'))
+    const { host, purged } = removalHost(repoPath)
+    const record = {
+      worktreeId: `repo::${name}`,
+      repoId: 'repo',
+      repoPath,
+      worktreePath,
+      gitdir: await readCheckoutMarkerIdentity(worktreePath),
+      branch: name,
+      head: stdout.trim(),
+      force: true,
+      deleteBranch: false,
+      requestedAt: isOldRequest ? FIXED_TIMESTAMP : ctimeMs
+    }
+    const run = (mode: 'startup' | 'retry') =>
+      interruptedLocalWorktreeRemovalJob(record, host, mode).run(new AbortController().signal)
+    return { worktreePath, file, purged, run }
   }
-  const file = join(worktreePath, 'seed.txt')
-  await writeFile(file, 'edited while Orca was closed\n')
-  const resume = interruptedLocalWorktreeRemovalJob(record, host, 'startup')
-  await expect(resume.run(new AbortController().signal)).rejects.toThrow(/uncommitted|modified/)
-  expect(await readFile(file, 'utf8')).toBe('edited while Orca was closed\n')
-  expect(purged()).toBe(false)
 
-  const retry = interruptedLocalWorktreeRemovalJob(record, host, 'retry')
-  await retry.run(new AbortController().signal)
-  expect(existsSync(worktreePath)).toBe(false)
+  const discarded = await interruptedRemoval('discarded', false)
+  await discarded.run('startup')
+  expect(existsSync(discarded.worktreePath)).toBe(false)
+
+  const edited = await interruptedRemoval('edited', true)
+  await expect(edited.run('startup')).rejects.toThrow('uncommitted or untracked changes')
+  expect(await readFile(edited.file, 'utf8')).toBe('edited\n')
+  expect(edited.purged()).toBe(false)
+  await edited.run('retry')
+  expect(existsSync(edited.worktreePath)).toBe(false)
 })
 
 it.skipIf(process.platform === 'win32')(

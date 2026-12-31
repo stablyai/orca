@@ -55,8 +55,6 @@ export function interruptedLocalWorktreeRemovalJob(
 ): BackgroundWorktreeRemovalJob {
   return {
     run: async (stopSignal) => {
-      // The checkout may have new edits since the user approved a forced delete.
-      const force = mode === 'retry' && record.force
       const removedMeta = resolveWorktreeRemovalMetadata(
         host.store,
         record.repoId,
@@ -74,9 +72,9 @@ export function interruptedLocalWorktreeRemovalJob(
           return host.acquireWatcherRemoval(path)
         },
         closeWatchers: host.closeWatchers,
-        force,
-        backgroundBranchProof: mode === 'startup',
-        discardSubmoduleWork: force && host.discardSubmoduleWork === true,
+        mode,
+        discardSubmoduleWork:
+          mode === 'retry' && record.force && host.discardSubmoduleWork === true,
         stopPtys: host.stopPtys,
         preserveBranchHead: (result, fallbackHead) =>
           host.preservedBranchCleanup.preserveHead(result, fallbackHead),
@@ -111,8 +109,7 @@ type InterruptedLocalWorktreeRemovalArgs = Pick<
   acquireWatcherRemoval: (path: string) => Promise<{ finish: (removed: boolean) => Promise<void> }>
   stopPtys?: () => Promise<void>
   stopSignal: AbortSignal
-  force: boolean
-  backgroundBranchProof: boolean
+  mode: 'startup' | 'retry'
   discardSubmoduleWork: boolean
 }
 
@@ -120,7 +117,8 @@ type InterruptedLocalWorktreeRemovalArgs = Pick<
 async function finishInterruptedLocalWorktreeRemoval(
   args: InterruptedLocalWorktreeRemovalArgs
 ): Promise<{ result: RemoveWorktreeResult; notifyRemoved: boolean }> {
-  const { record, store, backgroundBranchProof } = args
+  const { record, store, mode } = args
+  const backgroundBranchProof = mode === 'startup'
   const repo = localRemovalRepo(store, record.repoId)
   if (!repo) {
     console.warn(`[worktrees] dropping removal of ${record.worktreePath}: its repo is gone`)
@@ -131,13 +129,15 @@ async function finishInterruptedLocalWorktreeRemoval(
     { deleteBranchOfUnregisteredWorktree, finishUnregisteredWorktreeRemoval },
     { checkoutRegistrationAfterTrash },
     { removeStaleLocalWorktreeRegistration },
-    { assertResumedCheckoutSafe, finishRuntimeLocalWorktreeRemoval }
+    { assertResumedSubmodulesSafe, finishRuntimeLocalWorktreeRemoval },
+    { assertCheckoutUneditedSince, leftoverChangedSince }
   ] = await Promise.all([
     import('../../../git/worktrees/removal/windows-worktree-removal'),
     import('../../../git/worktrees/removal/worktree-removal'),
     import('../../../workspaces/removal/worktree-registration-after-trash'),
     import('../../../workspaces/removal/local-worktree-removal-recovery'),
-    import('./runtime-local-worktree-removal-finish')
+    import('./runtime-local-worktree-removal-finish'),
+    import('../../../git/worktrees/removal/changes-since-removal-request')
   ])
   const localOptions = {
     ...getWorktreeRemovalGitOptions(store, repo, record.worktreePath),
@@ -151,7 +151,7 @@ async function finishInterruptedLocalWorktreeRemoval(
     finishRemoval: args.finishRemoval,
     repo,
     localOptions,
-    force: args.force,
+    force: record.force,
     keepCompanionChanges: record.keepCompanionChanges,
     allowUnverifiedPtyStop: args.discardSubmoduleWork,
     backgroundBranchProof,
@@ -235,17 +235,42 @@ async function finishInterruptedLocalWorktreeRemoval(
     })
     deletable = null
   }
+  // A force the user gave before Orca closed does not cover what was edited since.
+  const editsSince = mode === 'startup' && record.force ? record.requestedAt : undefined
+  const assertNoNewEdits = async (): Promise<void> => {
+    if (editsSince === undefined) {
+      return
+    }
+    await assertCheckoutUneditedSince(record.worktreePath, editsSince, optionsWithSignal)
+    for (const member of args.removedMeta?.taskFolderMembers ?? []) {
+      if (member.kind === 'git' && member.checkoutPath !== record.worktreePath) {
+        await assertCheckoutUneditedSince(member.checkoutPath, editsSince, {
+          signal: args.stopSignal
+        })
+      }
+    }
+  }
+  const assertLeftoverUnchanged = async (): Promise<void> => {
+    if (
+      editsSince !== undefined &&
+      (await leftoverChangedSince(record.worktreePath, editsSince, args.stopSignal))
+    ) {
+      throw new Error(ORPHANED_WORKTREE_DIRECTORY_MESSAGE)
+    }
+  }
   // Check before teardown so refused folders retain terminals/watchers.
   if (deletable) {
-    await assertResumedCheckoutSafe(finishArgs, record, optionsWithSignal)
+    await assertResumedSubmodulesSafe(finishArgs, record, optionsWithSignal)
+    await assertNoNewEdits()
   }
   const leftover =
     !deletable && (await assertUnregisteredLeftoverRemovable(repo.path, record, worktrees))
-  if (leftover && !args.force) {
+  if (leftover && !record.force) {
     throw new Error(ORPHANED_WORKTREE_DIRECTORY_MESSAGE)
   }
   if (leftover) {
     await assertLeftoverIsRecordedCheckout(record, localOptions)
+    await assertLeftoverUnchanged()
   }
   throwIfSignalAborted(args.stopSignal)
   const gate = await args.acquireWatcherRemoval(record.worktreePath)
@@ -269,7 +294,8 @@ async function finishInterruptedLocalWorktreeRemoval(
       gate,
       args.stopSignal,
       async () => {
-        await assertResumedCheckoutSafe(finishArgs, record, optionsWithSignal)
+        await assertResumedSubmodulesSafe(finishArgs, record, optionsWithSignal)
+        await assertNoNewEdits()
         await assertRegisteredCheckoutUnchanged(repo.path, accepted, optionsWithSignal)
         await checkNotReplaced()
       },
@@ -284,6 +310,7 @@ async function finishInterruptedLocalWorktreeRemoval(
       leftover &&
       (await isLeftoverStillRemovable(repo.path, record, localOptions, args.stopSignal))
     ) {
+      await assertLeftoverUnchanged()
       const rootState = await readCheckoutRootState(record.worktreePath, localOptions)
       throwIfSignalAborted(args.stopSignal)
       if (rootState.kind === 'directory') {

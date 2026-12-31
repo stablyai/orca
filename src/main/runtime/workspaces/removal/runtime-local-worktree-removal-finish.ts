@@ -44,8 +44,8 @@ import {
   cleanupStoredWorktreeCompanions
 } from '../task-folder/project-worktree-companion-cleanup'
 
-/** On startup a saved force flag requires a fresh clean check, including ordinary edits. */
-export async function assertResumedCheckoutSafe(
+/** A saved force flag cannot authorize discarding submodule work created since acceptance. */
+export async function assertResumedSubmodulesSafe(
   args: RuntimeLocalWorktreeRemovalFinishArgs,
   record: WorktreeRemovalRecord,
   options: GitWorktreeExecOptions
@@ -53,7 +53,7 @@ export async function assertResumedCheckoutSafe(
   const guard = await captureAcceptedCheckoutGuard(record.worktreePath, options, {
     gitdir: record.gitdir
   })
-  if (args.force && args.allowUnverifiedPtyStop) {
+  if (record.force && args.allowUnverifiedPtyStop) {
     return
   }
   if (guard.markerOptions.forbidAnyMarker) {
@@ -62,7 +62,7 @@ export async function assertResumedCheckoutSafe(
       throw new Error(SUBMODULE_REMOVAL_REFUSAL)
     }
   } else if (record.force) {
-    await assertWorktreeCleanForRemoval(record.worktreePath, args.force, options)
+    await assertWorktreeCleanForRemoval(record.worktreePath, true, options)
   }
 }
 
