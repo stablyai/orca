@@ -18,25 +18,24 @@ import {
 } from './outbound-webhook-auth'
 import {
   OutboundWebhookDeliveryEngine,
-  raceWithTimeout,
   type DeliveryDeviceAuthOutcome,
   type WebhookPostFn
 } from './outbound-webhook-delivery'
 import { OutboundWebhookDiagnosticsTracker } from './outbound-webhook-diagnostics'
 import { OutboundWebhookEventRouter } from './outbound-webhook-event-router'
 import {
-  buildSyntheticTestEvent,
   findCommittedIdempotentRecord,
   planRegisteredWebhook,
   planUpdatedWebhook,
-  requireTestableRecord,
   resolveDeliverableTarget
 } from './outbound-webhook-mutations'
 import {
   OutboundWebhookRegistrationGate,
   prepareSealedSecretUpdate
 } from './outbound-webhook-registration'
+import { SubscriptionUnsealWaiters } from './outbound-webhook-sealing'
 import { OutboundWebhookStore, type CommittedWebhookRecord } from './outbound-webhook-store'
+import { runSyntheticWebhookTest } from './outbound-webhook-test'
 import {
   readHostWebhookDestinationPolicy,
   type WebhookDestinationPolicy
@@ -68,6 +67,7 @@ export class OutboundWebhookService {
   private readonly now: () => number
   private readonly attemptTimeoutMs: number
   private readonly shutdownAbort = new AbortController()
+  private readonly activeUnsealWaiters = new SubscriptionUnsealWaiters()
   private mutationQueue: Promise<void> = Promise.resolve()
   private loadStructurePromise: Promise<void> | null = null
   private disposed = false
@@ -80,6 +80,7 @@ export class OutboundWebhookService {
 
   private readonly onStoppedSubscription = (id: string): void => {
     this.router.clearPendingForSubscription(id)
+    this.activeUnsealWaiters.wake(id)
   }
 
   constructor(private readonly options: OutboundWebhookServiceOptions) {
@@ -240,15 +241,30 @@ export class OutboundWebhookService {
     await this.ensureStructureLoaded()
     this.store.assertReadable()
     const snapshot = this.store.getCommittedSnapshot()
-    // Active-only listing skips unsealing already-disabled or revoked records so slow disabled entries cannot stall it.
-    const idsToUnseal = includeDisabled
-      ? [...snapshot.keys()]
-      : [...snapshot.values()]
-          .filter((record) => record.enabled && !record.revoked && !this.auth.isFenced(record.id))
-          .map((record) => record.id)
-    await Promise.all(idsToUnseal.map((id) => this.unsealRecordIfNeeded(id)))
+    // Active-only listing unseals only active candidates and releases its wait if one is deleted/disabled/revoked.
+    if (includeDisabled) {
+      await Promise.all([...snapshot.keys()].map((id) => this.unsealRecordIfNeeded(id)))
+    } else {
+      const activeIds = [...snapshot.values()]
+        .filter((record) => record.enabled && !record.revoked && !this.auth.isFenced(record.id))
+        .map((record) => record.id)
+      await Promise.all(
+        activeIds.map((id) => this.activeUnsealWaiters.wait(id, this.unsealRecordIfNeeded(id)))
+      )
+    }
+    const postUnseal = [...this.store.getCommittedSnapshot().values()]
+    const records = includeDisabled
+      ? postUnseal
+      : postUnseal.filter(
+          (record) =>
+            record.enabled &&
+            !record.revoked &&
+            !this.auth.isFenced(record.id) &&
+            record.url !== null &&
+            record.secret !== null
+        )
     return this.auth.buildEffectiveViews({
-      records: [...this.store.getCommittedSnapshot().values()],
+      records,
       readDiagnostics: (record) => this.diagnostics.read(record),
       aclDegraded: this.store.isAclDegraded(),
       includeDisabled,
@@ -291,6 +307,9 @@ export class OutboundWebhookService {
             this.router.clearPendingForSubscription(updated.id)
             this.delivery.cancelSubscription(updated.id)
           }
+          if (!updated.enabled || updated.revoked) {
+            this.activeUnsealWaiters.wake(updated.id)
+          }
         }
       })
       const authStatus: DeliveryDeviceAuthOutcome =
@@ -325,53 +344,27 @@ export class OutboundWebhookService {
           this.delivery.cancelSubscription(id)
           this.diagnostics.delete(id)
           this.auth.clearFence(id)
+          this.activeUnsealWaiters.wake(id)
         }
       })
       return true
     })
   }
 
-  async test(id: string, callerDeviceId: string | null = null): Promise<OutboundWebhookTestResult> {
-    this.assertNotDisposed()
-    const deadlineAt = this.now() + this.attemptTimeoutMs
-    const eventId = `evt_${randomUUID().replace(/-/g, '')}`
-    const timedOut = (): OutboundWebhookTestResult => ({
-      delivered: false,
-      status: null,
-      error: 'timeout',
-      eventId
-    })
-    const prepare = async (): Promise<void> => {
-      await this.ensureStructureLoaded()
-      if (this.store.getLoadFailureCode() === null) {
-        await this.unsealRecordIfNeeded(id)
-      }
-    }
-    if ((await raceWithTimeout(prepare(), deadlineAt - this.now())) === 'timeout') {
-      return timedOut()
-    }
-    this.assertNotDisposed()
-    this.store.assertReadable()
-    const record = requireTestableRecord(
-      this.store.getCommittedSnapshot(),
+  test(id: string, callerDeviceId: string | null = null): Promise<OutboundWebhookTestResult> {
+    return runSyntheticWebhookTest({
       id,
-      this.store.isAclDegraded(),
-      (candidateId) => this.auth.isFenced(candidateId)
-    )
-    const remainingMs = deadlineAt - this.now()
-    if (remainingMs <= 0) {
-      return timedOut()
-    }
-    const synthetic = buildSyntheticTestEvent(record, this.options.hostId(), eventId, this.now())
-    const result = await this.delivery.deliverTest({
-      subscriptionId: record.id,
-      expectedGeneration: record.generation,
-      eventId,
-      rawBody: JSON.stringify(synthetic),
       callerDeviceId,
-      timeoutMs: remainingMs
+      hostId: this.options.hostId(),
+      attemptTimeoutMs: this.attemptTimeoutMs,
+      now: this.now,
+      store: this.store,
+      delivery: this.delivery,
+      isFenced: (candidateId) => this.auth.isFenced(candidateId),
+      assertNotDisposed: () => this.assertNotDisposed(),
+      ensureStructureLoaded: () => this.ensureStructureLoaded(),
+      unsealRecordIfNeeded: (candidateId) => this.unsealRecordIfNeeded(candidateId)
     })
-    return { delivered: result.ok, status: result.status, error: result.error, eventId }
   }
 
   /** Coalesces concurrent device-access reconciliation passes so at most one active loop runs per service. */
@@ -404,6 +397,7 @@ export class OutboundWebhookService {
   dispose(): void {
     this.disposed = true
     this.shutdownAbort.abort('disposed')
+    this.activeUnsealWaiters.wakeAll()
     this.router.dispose()
     this.diagnostics.dispose()
     this.delivery.dispose()

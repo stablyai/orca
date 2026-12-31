@@ -2,6 +2,7 @@ import { PrioritySemaphore } from '#shared/concurrency/priority-semaphore'
 import type { PinnedEndpoint } from '../../../host/pinned-address-fetch'
 import {
   defaultPinnedWebhookPost,
+  raceWithAbort,
   type WebhookDeliveryAttemptResult,
   type WebhookPostFn
 } from './outbound-webhook-http-client'
@@ -37,37 +38,10 @@ export type DeliveryAuthCheckResult = {
   statusFor: (deviceId: string) => DeliveryDeviceAuthOutcome
 }
 
-export function raceWithTimeout<T>(promise: Promise<T>, timeoutMs: number): Promise<T | 'timeout'> {
-  if (timeoutMs <= 0) {
-    return Promise.resolve('timeout')
-  }
-  return new Promise<T | 'timeout'>((resolve, reject) => {
-    const timer = setTimeout(() => resolve('timeout'), timeoutMs)
-    promise.then(
-      (v) => (clearTimeout(timer), resolve(v)),
-      (e) => (clearTimeout(timer), reject(e))
-    )
-  })
-}
-
-function raceWithAbort<T>(promise: Promise<T>, signal: AbortSignal): Promise<T> {
-  if (signal.aborted) {
-    return Promise.reject(new Error('aborted'))
-  }
-  return new Promise<T>((resolve, reject) => {
-    const onAbort = (): void => reject(new Error('aborted'))
-    signal.addEventListener('abort', onAbort, { once: true })
-    promise.then(
-      (value) => {
-        signal.removeEventListener('abort', onAbort)
-        resolve(value)
-      },
-      (error) => {
-        signal.removeEventListener('abort', onAbort)
-        reject(error)
-      }
-    )
-  })
+export type TestDeliveryHandle = {
+  readonly signal: AbortSignal
+  abortResult: () => WebhookDeliveryAttemptResult
+  release: () => void
 }
 
 type QueuedItem = {
@@ -195,8 +169,45 @@ export class OutboundWebhookDeliveryEngine {
     }
   }
 
-  /** Unified one-shot delivery for synthetic test events under one end-to-end deadline and subscription cancellation index. */
+  /** Registers one unified cancellation handle covering the entire synthetic test lifetime (load, unseal, DNS, auth and HTTP). */
+  beginTest(subscriptionId: string, callerDeviceId: string | null): TestDeliveryHandle {
+    const controller = new AbortController()
+    if (this.disposed) {
+      controller.abort('aborted')
+      return {
+        signal: controller.signal,
+        abortResult: () => this.abortResult(controller.signal),
+        release: () => undefined
+      }
+    }
+    const entry: ActiveTestEntry = { controller, callerDeviceId }
+    let set = this.activeTestsBySubscription.get(subscriptionId)
+    if (!set) {
+      set = new Set()
+      this.activeTestsBySubscription.set(subscriptionId, set)
+    }
+    set.add(entry)
+    let released = false
+    return {
+      signal: controller.signal,
+      abortResult: () => this.abortResult(controller.signal),
+      release: () => {
+        if (released) {
+          return
+        }
+        released = true
+        set.delete(entry)
+        // Remove the map slot ONLY if it still points to this batch set so newer overlapping tests keep their cancellation handle.
+        if (set.size === 0 && this.activeTestsBySubscription.get(subscriptionId) === set) {
+          this.activeTestsBySubscription.delete(subscriptionId)
+        }
+      }
+    }
+  }
+
+  /** Unified one-shot delivery for synthetic test events under one end-to-end deadline and cancellation handle. */
   async deliverTest(args: {
+    handle?: TestDeliveryHandle
     subscriptionId: string
     expectedGeneration: number
     eventId: string
@@ -207,17 +218,14 @@ export class OutboundWebhookDeliveryEngine {
     if (this.disposed) {
       return { ok: false, status: null, error: 'aborted', retryable: false }
     }
-    const entry: ActiveTestEntry = {
-      controller: new AbortController(),
-      callerDeviceId: args.callerDeviceId
-    }
-    let set = this.activeTestsBySubscription.get(args.subscriptionId)
-    if (!set) {
-      set = new Set()
-      this.activeTestsBySubscription.set(args.subscriptionId, set)
-    }
-    set.add(entry)
+    const ownedHandle = args.handle
+      ? null
+      : this.beginTest(args.subscriptionId, args.callerDeviceId)
+    const handle = args.handle ?? ownedHandle!
     try {
+      if (handle.signal.aborted) {
+        return handle.abortResult()
+      }
       return await this.executeAttempt({
         subscriptionId: args.subscriptionId,
         expectedGeneration: args.expectedGeneration,
@@ -226,15 +234,11 @@ export class OutboundWebhookDeliveryEngine {
         allowManuallyDisabled: true,
         callerDeviceId: args.callerDeviceId,
         semaphore: this.testSemaphore,
-        externalSignal: entry.controller.signal,
+        externalSignal: handle.signal,
         timeoutMs: args.timeoutMs
       })
     } finally {
-      set.delete(entry)
-      // Remove the map slot ONLY if it still points to this batch set so newer overlapping tests keep their cancellation handle.
-      if (set.size === 0 && this.activeTestsBySubscription.get(args.subscriptionId) === set) {
-        this.activeTestsBySubscription.delete(args.subscriptionId)
-      }
+      ownedHandle?.release()
     }
   }
 

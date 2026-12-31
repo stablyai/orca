@@ -1,4 +1,4 @@
-import type { ExecutionHostId } from '../execution-host/execution-host'
+import { parseExecutionHostId, type ExecutionHostId } from '../execution-host/execution-host'
 
 /** Stable fields needed to identify one checkout occupant. */
 export type WorktreeIdentityRef = {
@@ -14,6 +14,9 @@ export type WorktreeIdentity = Omit<WorktreeIdentityRef, 'worktreeId'> & {
 }
 
 const UNESCAPED_IDENTITY_PART = /^[A-Za-z0-9._~-]+$/
+const WT2_IDENTITY_RE = /^wt2:([^:]+):([^:]+)$/
+// Exact character class produced by encodeURIComponent (ECMA-262 uriUnescaped + percent escapes).
+const ENCODED_IDENTITY_PART_RE = /^[A-Za-z0-9._~!'()*%-]+$/
 
 /** Exclude the mutable locator so folder renames preserve occupant identity. */
 export function canonicalWorktreeIdentity(ref: WorktreeIdentityRef): string {
@@ -24,6 +27,31 @@ export function canonicalWorktreeIdentity(ref: WorktreeIdentityRef): string {
     ? ref.instanceId
     : encodeURIComponent(ref.instanceId)
   return `wt2:${host}:${instance}`
+}
+
+/** Strictly parses `wt2:<encodedHost>:<encodedInstance>` produced by `canonicalWorktreeIdentity`. */
+export function parseCanonicalWorktreeIdentity(
+  identity: string
+): { executionHostId: ExecutionHostId; instanceId: string } | null {
+  const match = WT2_IDENTITY_RE.exec(identity)
+  if (
+    !match ||
+    !ENCODED_IDENTITY_PART_RE.test(match[1]) ||
+    !ENCODED_IDENTITY_PART_RE.test(match[2])
+  ) {
+    return null
+  }
+  try {
+    const rawHost = decodeURIComponent(match[1])
+    const instanceId = decodeURIComponent(match[2])
+    const parsedHost = parseExecutionHostId(rawHost)
+    if (!parsedHost || parsedHost.id !== rawHost || !instanceId) {
+      return null
+    }
+    return { executionHostId: parsedHost.id, instanceId }
+  } catch {
+    return null
+  }
 }
 export function createWorktreeIdentity(ref: WorktreeIdentityRef): WorktreeIdentity {
   return {

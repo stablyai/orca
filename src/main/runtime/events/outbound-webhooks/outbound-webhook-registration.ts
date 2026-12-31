@@ -50,6 +50,26 @@ export async function prepareRegisteredCredentials(
   return { secret, generatedSecret, sealed: await store.sealCredentials(url, secret) }
 }
 
+export type RegistrationRunArgs = {
+  input: OutboundWebhookRegisterInput
+  createdByDeviceId: string | null
+  getSnapshot: () => ReadonlyMap<string, CommittedWebhookRecord>
+  refreshTarget: (id: string) => Promise<void>
+  toView: (record: CommittedWebhookRecord) => OutboundWebhookView
+  policy: () => WebhookDestinationPolicy
+  store: Pick<OutboundWebhookStore, 'sealCredentials'>
+  shutdownSignal: AbortSignal
+  assertNotDisposed: () => void
+  commitPrepared: (prepared: {
+    callerKey: string
+    fingerprint: string
+    acceptedFingerprints: ReadonlySet<string>
+    secret: string
+    generatedSecret?: string
+    sealed: { urlDisplay: string; rawUrlField: StoredField; rawSecretField: StoredField }
+  }) => Promise<RegisterResult>
+}
+
 /** Bounds concurrent registration DNS/sealing work and deduplicates in-flight idempotent operationIds. */
 export class OutboundWebhookRegistrationGate {
   private readonly semaphore = new PrioritySemaphore(MAX_CONCURRENT_REGISTRATIONS)
@@ -58,25 +78,7 @@ export class OutboundWebhookRegistrationGate {
     { fingerprint: string; promise: Promise<RegisterResult> }
   >()
 
-  async run(args: {
-    input: OutboundWebhookRegisterInput
-    createdByDeviceId: string | null
-    getSnapshot: () => ReadonlyMap<string, CommittedWebhookRecord>
-    refreshTarget: (id: string) => Promise<void>
-    toView: (record: CommittedWebhookRecord) => OutboundWebhookView
-    policy: () => WebhookDestinationPolicy
-    store: Pick<OutboundWebhookStore, 'sealCredentials'>
-    shutdownSignal: AbortSignal
-    assertNotDisposed: () => void
-    commitPrepared: (prepared: {
-      callerKey: string
-      fingerprint: string
-      acceptedFingerprints: ReadonlySet<string>
-      secret: string
-      generatedSecret?: string
-      sealed: { urlDisplay: string; rawUrlField: StoredField; rawSecretField: StoredField }
-    }) => Promise<RegisterResult>
-  }): Promise<RegisterResult> {
+  async run(args: RegistrationRunArgs): Promise<RegisterResult> {
     const callerKey = args.createdByDeviceId ?? 'local'
     const { primary: fingerprint, accepted: acceptedFingerprints } = computeRegisterFingerprints(
       callerKey,
@@ -84,54 +86,15 @@ export class OutboundWebhookRegistrationGate {
     )
     const opKey = args.input.operationId ? `${callerKey}\0${args.input.operationId}` : null
     if (opKey) {
-      const pending = this.inFlight.get(opKey)
-      if (pending) {
-        if (pending.fingerprint !== fingerprint) {
-          throw new OutboundWebhookError(
-            'idempotency_conflict',
-            'operationId is already in use with different parameters'
-          )
-        }
-        return { webhook: (await pending.promise).webhook }
-      }
-      const existing = findCommittedIdempotentRecord(
-        args.getSnapshot(),
+      const existingResult = await this.resolveExistingOperation(
+        args,
+        opKey,
         callerKey,
-        args.input.operationId!,
+        fingerprint,
         acceptedFingerprints
       )
-      if (existing) {
-        await args.refreshTarget(existing.id)
-        args.assertNotDisposed()
-        const latest = args.getSnapshot().get(existing.id)
-        if (latest) {
-          return { webhook: args.toView(latest) }
-        }
-        // Record was deleted (or replaced) while refreshing; re-check in-flight and committed state before registering.
-        const replacementPending = this.inFlight.get(opKey)
-        if (replacementPending) {
-          if (replacementPending.fingerprint !== fingerprint) {
-            throw new OutboundWebhookError(
-              'idempotency_conflict',
-              'operationId is already in use with different parameters'
-            )
-          }
-          return { webhook: (await replacementPending.promise).webhook }
-        }
-        const replacement = findCommittedIdempotentRecord(
-          args.getSnapshot(),
-          callerKey,
-          args.input.operationId!,
-          acceptedFingerprints
-        )
-        if (replacement) {
-          await args.refreshTarget(replacement.id)
-          args.assertNotDisposed()
-          const latestReplacement = args.getSnapshot().get(replacement.id)
-          if (latestReplacement) {
-            return { webhook: args.toView(latestReplacement) }
-          }
-        }
+      if (existingResult) {
+        return existingResult
       }
     }
     if (args.getSnapshot().size >= MAX_OUTBOUND_WEBHOOK_SUBSCRIPTIONS) {
@@ -151,6 +114,43 @@ export class OutboundWebhookRegistrationGate {
         this.inFlight.delete(opKey)
       }
     })
+  }
+
+  /** Re-checks in-flight and committed state after any await so deleted or replaced records never return ghosts. */
+  private async resolveExistingOperation(
+    args: RegistrationRunArgs,
+    opKey: string,
+    callerKey: string,
+    fingerprint: string,
+    acceptedFingerprints: ReadonlySet<string>
+  ): Promise<RegisterResult | null> {
+    while (true) {
+      const pending = this.inFlight.get(opKey)
+      if (pending) {
+        if (pending.fingerprint !== fingerprint) {
+          throw new OutboundWebhookError(
+            'idempotency_conflict',
+            'operationId is already in use with different parameters'
+          )
+        }
+        return { webhook: (await pending.promise).webhook }
+      }
+      const existing = findCommittedIdempotentRecord(
+        args.getSnapshot(),
+        callerKey,
+        args.input.operationId!,
+        acceptedFingerprints
+      )
+      if (!existing) {
+        return null
+      }
+      await args.refreshTarget(existing.id)
+      args.assertNotDisposed()
+      const latest = args.getSnapshot().get(existing.id)
+      if (latest) {
+        return { webhook: args.toView(latest) }
+      }
+    }
   }
 
   private async executePrepared(

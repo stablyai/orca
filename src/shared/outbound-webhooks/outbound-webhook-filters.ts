@@ -4,10 +4,9 @@ import {
   getWorktreeIdFromHostIdentity,
   isWorktreeHostIdentity
 } from '../worktree/host-qualified-identity'
+import { parseCanonicalWorktreeIdentity } from '../worktree/identity'
 import type { OutboundWebhookFilters } from './outbound-webhook-types'
 
-const WT2_FILTER_RE = /^wt2:([^:]+):([^:]+)$/
-const SAFE_WT2_PART_RE = /^[A-Za-z0-9._~%-]+$/
 export const SAFE_OUTBOUND_FOLDER_KEY_RE = /^folder:[^/\\\s|]+$/
 
 function isExactExecutionHostId(value: string): value is ExecutionHostId {
@@ -15,24 +14,12 @@ function isExactExecutionHostId(value: string): value is ExecutionHostId {
   return parsed !== null && parsed.id === value
 }
 
-/** Strictly parses `wt2:<encodedHost>:<encodedInstance>`, verifying a valid execution host and non-empty instance. */
+/** Strictly parses `wt2:<encodedHost>:<encodedInstance>` using the shared canonical worktree identity rules. */
 export function parseValidWt2Identity(
   identity: string
 ): { host: ExecutionHostId; instance: string } | null {
-  const match = WT2_FILTER_RE.exec(identity)
-  if (!match || !SAFE_WT2_PART_RE.test(match[1]) || !SAFE_WT2_PART_RE.test(match[2])) {
-    return null
-  }
-  try {
-    const host = decodeURIComponent(match[1])
-    const instance = decodeURIComponent(match[2])
-    if (!host || !instance || !isExactExecutionHostId(host)) {
-      return null
-    }
-    return { host, instance }
-  } catch {
-    return null
-  }
+  const parsed = parseCanonicalWorktreeIdentity(identity)
+  return parsed ? { host: parsed.executionHostId, instance: parsed.instanceId } : null
 }
 
 /** Single idempotent parser returning either a validated canonical filter object or an explicit error message. */

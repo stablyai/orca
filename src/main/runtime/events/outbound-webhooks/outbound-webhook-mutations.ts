@@ -156,19 +156,28 @@ export function computeRegisterFingerprints(
   const canonical = canonicalWebhookFilters(input.filters)
   const primary = hashRegisterPayload(callerKey, input, canonical)
   const accepted = new Set<string>([primary])
-  // Preserve backward compatibility with persisted legacy fingerprints that stored `<host>|folder:<id>` unsplit (keeping workspaceId first).
+  // Preserve compatibility with persisted legacy fingerprints that stored `<host>|folder:<id>` unsplit (with or without matching executionHostId).
   if (
     canonical.executionHostId &&
     canonical.workspaceId &&
     SAFE_OUTBOUND_FOLDER_KEY_RE.test(canonical.workspaceId)
   ) {
-    const legacyFilters: OutboundWebhookFilters = {
-      workspaceId: `${canonical.executionHostId}|${canonical.workspaceId}`,
+    const qualifiedWorkspaceId = `${canonical.executionHostId}|${canonical.workspaceId}`
+    const tail = {
       ...(canonical.sessionId ? { sessionId: canonical.sessionId } : {}),
       ...(canonical.dispatchId ? { dispatchId: canonical.dispatchId } : {}),
       ...(canonical.agent ? { agent: canonical.agent } : {})
     }
-    accepted.add(hashRegisterPayload(callerKey, input, legacyFilters))
+    accepted.add(
+      hashRegisterPayload(callerKey, input, { workspaceId: qualifiedWorkspaceId, ...tail })
+    )
+    accepted.add(
+      hashRegisterPayload(callerKey, input, {
+        executionHostId: canonical.executionHostId,
+        workspaceId: qualifiedWorkspaceId,
+        ...tail
+      })
+    )
   }
   return { primary, accepted }
 }

@@ -89,16 +89,16 @@ export class DeviceRegistry {
       return { statusFor: () => 'indeterminate' }
     }
     for (let attempt = 0; attempt < 2; attempt += 1) {
-      const versionBefore = this.store.getMutationVersion()
+      const versionBefore = this.store.getObservationVersion()
       const disk = await readDeviceRegistryFileAsync(this.store.getPath())
-      if (disk.unreadable || disk.corruptFilePending || disk.lostRows) {
-        this.store.adoptExternalDiskRead(disk)
-        return { statusFor: () => 'indeterminate' }
-      }
-      if (this.store.getMutationVersion() !== versionBefore) {
+      // Check intervening observations BEFORE adopting either valid or corrupt async results.
+      if (this.store.getObservationVersion() !== versionBefore) {
         continue
       }
       this.store.adoptExternalDiskRead(disk)
+      if (disk.unreadable || disk.corruptFilePending || disk.lostRows) {
+        return { statusFor: () => 'indeterminate' }
+      }
       const provesAbsence = this.store.provesAbsence() && !disk.doubtful
       const devices = [...this.store.devices]
       return {

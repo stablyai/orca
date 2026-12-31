@@ -17,8 +17,8 @@ import { isFileMissing } from '../../../../../shared/errors/errno-code'
 
 export type DeviceRegistryFileRead = {
   devices: DeviceEntry[]
-  /** Exact raw file text observed during this read (null when absent or unreadable), for single-read CAS saves. */
-  raw?: string | null
+  /** Exact raw file bytes observed during this read (null when absent or unreadable), for byte-exact CAS and recovery checks. */
+  rawBytes?: Buffer | null
   /** An unreadable registry must never be overwritten from this empty device list. */
   unreadable: boolean
   /** Unlisted devices may still exist after a current or previous parse failure. */
@@ -27,6 +27,21 @@ export type DeviceRegistryFileRead = {
   lostRows: boolean
   /** A corrupt file must be set aside before the first rewrite. */
   corruptFilePending: boolean
+}
+
+export function sameRawBytes(
+  left: Buffer | null | undefined,
+  right: Buffer | null | undefined
+): boolean {
+  const normalizedLeft = left ?? null
+  const normalizedRight = right ?? null
+  if (normalizedLeft === normalizedRight) {
+    return true
+  }
+  if (normalizedLeft === null || normalizedRight === null) {
+    return false
+  }
+  return normalizedLeft.equals(normalizedRight)
 }
 
 function parseRegistryJsonText(raw: string, doubtful: boolean): DeviceRegistryFileRead {
@@ -71,23 +86,23 @@ function classifyRegistryReadError(error: unknown, doubtful: boolean): DeviceReg
 }
 
 export function readDeviceRegistryFile(registryPath: string): DeviceRegistryFileRead {
-  let raw: string | null = null
+  let rawBytes: Buffer | null = null
   let readError: unknown = null
   try {
     hardenExistingSecureFile(registryPath)
-    raw = readFileSync(registryPath, 'utf-8')
+    rawBytes = readFileSync(registryPath)
   } catch (error) {
     readError = error
   }
   // Check quarantine copies AFTER reading so a concurrent quarantine-then-replace is always observed.
   const doubtful = corruptRegistryCopyExists(registryPath)
-  if (readError !== null || raw === null) {
-    return { ...classifyRegistryReadError(readError, doubtful), raw: null }
+  if (readError !== null || rawBytes === null) {
+    return { ...classifyRegistryReadError(readError, doubtful), rawBytes: null }
   }
   try {
-    return { ...parseRegistryJsonText(raw, doubtful), raw }
+    return { ...parseRegistryJsonText(rawBytes.toString('utf-8'), doubtful), rawBytes }
   } catch (error) {
-    return { ...classifyRegistryReadError(error, doubtful), raw }
+    return { ...classifyRegistryReadError(error, doubtful), rawBytes }
   }
 }
 
@@ -95,22 +110,22 @@ export function readDeviceRegistryFile(registryPath: string): DeviceRegistryFile
 export async function readDeviceRegistryFileAsync(
   registryPath: string
 ): Promise<DeviceRegistryFileRead> {
-  let raw: string | null = null
+  let rawBytes: Buffer | null = null
   let readError: unknown = null
   try {
-    raw = await readFile(registryPath, 'utf-8')
+    rawBytes = await readFile(registryPath)
   } catch (error) {
     readError = error
   }
   // Check quarantine copies AFTER reading so a concurrent quarantine-then-replace is always observed.
   const doubtful = await corruptRegistryCopyExistsAsync(registryPath)
-  if (readError !== null || raw === null) {
-    return { ...classifyRegistryReadError(readError, doubtful), raw: null }
+  if (readError !== null || rawBytes === null) {
+    return { ...classifyRegistryReadError(readError, doubtful), rawBytes: null }
   }
   try {
-    return { ...parseRegistryJsonText(raw, doubtful), raw }
+    return { ...parseRegistryJsonText(rawBytes.toString('utf-8'), doubtful), rawBytes }
   } catch (error) {
-    return { ...classifyRegistryReadError(error, doubtful), raw }
+    return { ...classifyRegistryReadError(error, doubtful), rawBytes }
   }
 }
 

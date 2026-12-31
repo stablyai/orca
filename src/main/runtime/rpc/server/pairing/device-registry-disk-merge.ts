@@ -9,7 +9,11 @@ import type { RuntimeDeviceGrant } from '../../callers/rpc-method-permission'
 import type { DeviceEntry } from './device-entry'
 import { stripPlaintextTokensForDisk } from './device-token-hash'
 import { quarantineCorruptRegistry } from './device-registry-corruption'
-import { readDeviceRegistryFile, type DeviceRegistryFileRead } from './device-registry-file-read'
+import {
+  readDeviceRegistryFile,
+  sameRawBytes,
+  type DeviceRegistryFileRead
+} from './device-registry-file-read'
 import { isFileMissing } from '../../../../../shared/errors/errno-code'
 
 export type DeviceRegistryPublishMeta = {
@@ -162,6 +166,10 @@ export class DeviceRegistryWriter {
     return this.removedIds
   }
 
+  invalidateReadStamp(): void {
+    this.readStamp = null
+  }
+
   /** Stamped before reading, so a write landing during the read is caught by the next check. */
   read(): DeviceRegistryFileRead {
     this.readStamp = fileStamp(this.registryPath)
@@ -185,7 +193,7 @@ export class DeviceRegistryWriter {
       return null
     }
     this.checkedAt = now
-    if (fileStamp(this.registryPath) === this.readStamp) {
+    if (!options.fresh && fileStamp(this.registryPath) === this.readStamp) {
       return null
     }
     const disk = this.read()
@@ -207,7 +215,8 @@ export class DeviceRegistryWriter {
     next: readonly DeviceEntry[],
     options: {
       durable?: boolean
-      getStartupCorruptRawSnapshot?: () => string | null
+      getStartupCorruptRawBytes?: () => Buffer | null
+      onDiskObserved?: (rawBytes: Buffer | null) => void
       onStartupCorruptConsumed?: () => void
       onPublished?: (published: DeviceEntry[], meta: DeviceRegistryPublishMeta) => void
     } = {}
@@ -227,7 +236,8 @@ export class DeviceRegistryWriter {
       const meta: DeviceRegistryPublishMeta = { doubtful: prepared.doubtful }
       const shouldPublish = (): boolean => {
         const live = readDeviceRegistryFile(this.registryPath)
-        unchanged = !live.unreadable && (live.raw ?? null) === prepared.snapshot
+        options.onDiskObserved?.(live.rawBytes ?? null)
+        unchanged = !live.unreadable && sameRawBytes(live.rawBytes ?? null, prepared.snapshotBytes)
         if (unchanged) {
           meta.doubtful = prepared.doubtful || live.doubtful
         }
@@ -266,7 +276,8 @@ export class DeviceRegistryWriter {
     before: readonly DeviceEntry[],
     next: readonly DeviceEntry[],
     options: {
-      getStartupCorruptRawSnapshot?: () => string | null
+      getStartupCorruptRawBytes?: () => Buffer | null
+      onDiskObserved?: (rawBytes: Buffer | null) => void
       onStartupCorruptConsumed?: () => void
       isValid: () => boolean
       onPublished: (published: DeviceEntry[], meta: DeviceRegistryPublishMeta) => void
@@ -293,7 +304,8 @@ export class DeviceRegistryWriter {
             return false
           }
           const live = readDeviceRegistryFile(this.registryPath)
-          if (live.unreadable || (live.raw ?? null) !== prepared.snapshot) {
+          options.onDiskObserved?.(live.rawBytes ?? null)
+          if (live.unreadable || !sameRawBytes(live.rawBytes ?? null, prepared.snapshotBytes)) {
             result.outcome = 'conflict'
             return false
           }
@@ -330,19 +342,24 @@ export class DeviceRegistryWriter {
     before: readonly DeviceEntry[],
     next: readonly DeviceEntry[],
     options: {
-      getStartupCorruptRawSnapshot?: () => string | null
+      getStartupCorruptRawBytes?: () => Buffer | null
+      onDiskObserved?: (rawBytes: Buffer | null) => void
       onStartupCorruptConsumed?: () => void
     },
     state: { backedUpCorrupt: boolean },
     lastAttempt: boolean
   ):
     | { kind: 'torn' }
-    | { kind: 'ready'; snapshot: string | null; persisted: DeviceEntry[]; doubtful: boolean } {
+    | { kind: 'ready'; snapshotBytes: Buffer | null; persisted: DeviceEntry[]; doubtful: boolean } {
     const disk = readDeviceRegistryFile(this.registryPath)
-    const snapshot = disk.raw ?? null
+    const snapshotBytes = disk.rawBytes ?? null
+    // Inform the store of every observed disk byte sequence before any early return so startup recovery never survives a change.
+    options.onDiskObserved?.(snapshotBytes)
     if (disk.corruptFilePending && !lastAttempt) {
       const recheck = readDeviceRegistryFile(this.registryPath)
-      if (!recheck.unreadable && (recheck.raw ?? null) !== snapshot) {
+      const recheckBytes = recheck.rawBytes ?? null
+      options.onDiskObserved?.(recheckBytes)
+      if (!recheck.unreadable && !sameRawBytes(recheckBytes, snapshotBytes)) {
         // Still being written by someone else; a torn read proves nothing, so wait and re-read.
         return { kind: 'torn' }
       }
@@ -355,9 +372,9 @@ export class DeviceRegistryWriter {
       )
     }
     // Startup quarantine recovery applies ONLY to the exact corrupt raw bytes observed at startup, re-checked live on every attempt.
-    const startupCorruptRawSnapshot = options.getStartupCorruptRawSnapshot?.() ?? null
+    const startupCorruptRawBytes = options.getStartupCorruptRawBytes?.() ?? null
     const matchesStartupCorrupt =
-      startupCorruptRawSnapshot !== null && snapshot === startupCorruptRawSnapshot
+      startupCorruptRawBytes !== null && sameRawBytes(snapshotBytes, startupCorruptRawBytes)
     if (disk.corruptFilePending && !matchesStartupCorrupt) {
       options.onStartupCorruptConsumed?.()
       throw new DeviceRegistryDiskRefusalError(
@@ -377,7 +394,7 @@ export class DeviceRegistryWriter {
       : mergeDeviceRegistrySave(before, next, disk, this.removedIds)
     return {
       kind: 'ready',
-      snapshot,
+      snapshotBytes,
       persisted: merged.map(stripPlaintextTokensForDisk),
       doubtful
     }

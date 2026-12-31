@@ -94,3 +94,53 @@ export async function unsealWebhookFieldAsync(
     return null
   }
 }
+
+/** Coordinates active-only waiters on shared unseal promises so stopping a subscription wakes them without interrupting shared work. */
+export class SubscriptionUnsealWaiters {
+  private readonly waitersById = new Map<string, Set<() => void>>()
+
+  wait(id: string, unseal: Promise<void>): Promise<void> {
+    return new Promise<void>((resolve) => {
+      let done = false
+      const finish = (): void => {
+        if (done) {
+          return
+        }
+        done = true
+        const waiters = this.waitersById.get(id)
+        waiters?.delete(finish)
+        if (waiters && waiters.size === 0) {
+          this.waitersById.delete(id)
+        }
+        resolve()
+      }
+      let waiters = this.waitersById.get(id)
+      if (!waiters) {
+        waiters = new Set()
+        this.waitersById.set(id, waiters)
+      }
+      waiters.add(finish)
+      void unseal.then(finish, finish)
+    })
+  }
+
+  wake(id: string): void {
+    const waiters = this.waitersById.get(id)
+    if (!waiters) {
+      return
+    }
+    this.waitersById.delete(id)
+    for (const wake of waiters) {
+      wake()
+    }
+  }
+
+  wakeAll(): void {
+    for (const waiters of this.waitersById.values()) {
+      for (const wake of waiters) {
+        wake()
+      }
+    }
+    this.waitersById.clear()
+  }
+}
