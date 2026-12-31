@@ -1,61 +1,118 @@
-import { useLayoutEffect, type ReactNode } from 'react'
+import { Component, useCallback, useEffect, useLayoutEffect, type ReactNode } from 'react'
 import { StyleSheet, useWindowDimensions, View } from 'react-native'
-import { usePathname, useRouter, type Href } from 'expo-router'
+import { usePathname, useRouter } from 'expo-router'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
-import { MobileHomeScreen } from './MobileHomeScreen'
-import { setOpensBeside } from '../navigation/open-beside.web'
-import { RouteShownContext } from '../navigation/route-shown'
-import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
-import { getResponsiveLayoutMetrics } from '../layout/responsive-layout-metrics'
+import { HostSidebarShownContext } from '../layout/host-sidebar-reveal'
 import { OutsideNavRail } from '../layout/nav-rail-scope'
 import { PaneWidthContext } from '../layout/pane-size'
+import { getResponsiveLayoutMetrics } from '../layout/responsive-layout-metrics'
+import {
+  BesideHomeContext,
+  setOpensBeside,
+  showBeside,
+  shownBeside,
+  type Beside
+} from '../navigation/open-beside.web'
+import { RouteShownContext } from '../navigation/route-shown'
+import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
+import { MobileHomeScreen } from './MobileHomeScreen'
 
 const LIST_WIDTH = 320
 
-/** An iPhone Duo's Home: its list beside the screen it opened, or one of them at a time on the closed phone. */
+/**
+ * An iPhone Duo's Home. Opened, its list stands beside the screen it opened; closed, one of them shows
+ * at a time. Both stay mounted across a fold, so neither loses its place.
+ */
 export function HomePanes({ children }: { children: ReactNode }) {
   const styles = useThemedStyles(stylesSheet)
   const { width, height } = useWindowDimensions()
   const insets = useSafeAreaInsets()
   const router = useRouter()
+  const pathname = usePathname()
   const wide = getResponsiveLayoutMetrics(width, height).isWideLayout
-  const atHome = !usePathname().startsWith('/h/')
-  const inner = width - insets.left - insets.right
+  const atHome = !pathname.startsWith('/h/')
+  const open = useCallback(
+    ({ href }: Beside) => {
+      // One screen at a time: Back from any of them returns to the list.
+      if (atHome) {
+        router.push(href)
+      } else {
+        if (router.canDismiss()) {
+          router.dismissAll()
+        }
+        router.replace(href)
+      }
+    },
+    [atHome, router]
+  )
   useLayoutEffect(() => {
     if (!wide) {
       return
     }
-    setOpensBeside((hostId, { name, params }) => {
-      router.replace({ pathname: `/h/${name}`, params: { ...params, hostId } } as Href)
-    })
+    setOpensBeside(open)
     return () => setOpensBeside(null)
-  }, [wide, router])
+  }, [wide, open])
+  useEffect(() => {
+    if (atHome) {
+      showBeside(null)
+    }
+  }, [atHome])
+  // The computer's own page may still draw what broke here, so the app opens it over Home.
+  const onFault = useCallback(
+    (error: unknown) => {
+      console.warn('[home-panes] a screen beside Home failed', { error })
+      const failed = shownBeside()
+      router.replace('/')
+      failed?.openOverHome()
+    },
+    [router]
+  )
   return (
     <View style={styles.row}>
-      <View style={[wide ? { width: LIST_WIDTH } : styles.fill, !wide && !atHome && styles.hidden]}>
+      <View style={[wide ? styles.list : styles.fill, !wide && !atHome && styles.hidden]}>
         <PaneWidthContext value={wide ? LIST_WIDTH : null}>
           <RouteShownContext value={wide || atHome}>
-            {wide ? (
-              <OutsideNavRail>
-                <MobileHomeScreen />
-              </OutsideNavRail>
-            ) : (
+            <OutsideNavRail when={wide}>
               <MobileHomeScreen />
-            )}
+            </OutsideNavRail>
           </RouteShownContext>
         </PaneWidthContext>
       </View>
-      <View style={[styles.detail, !wide && atHome && styles.hidden, wide && styles.divided]}>
-        <PaneWidthContext value={wide ? inner - LIST_WIDTH : null}>{children}</PaneWidthContext>
+      <View style={[styles.fill, wide && styles.divided, !wide && atHome && styles.hidden]}>
+        <PaneWidthContext value={wide ? width - insets.left - insets.right - LIST_WIDTH : null}>
+          <BesideHomeContext value>
+            <HostSidebarShownContext value={wide}>
+              <BesideFault at={pathname} onFault={onFault}>
+                {children}
+              </BesideFault>
+            </HostSidebarShownContext>
+          </BesideHomeContext>
+        </PaneWidthContext>
       </View>
     </View>
   )
 }
 
+type FaultProps = { at: string; onFault: (error: unknown) => void; children: ReactNode }
+
+/** Keeps a screen that breaks to its own side; the next one opened starts clean. */
+class BesideFault extends Component<FaultProps, { faultedAt: string | null }> {
+  override state = { faultedAt: null }
+
+  override componentDidCatch(error: unknown): void {
+    this.setState({ faultedAt: this.props.at })
+    this.props.onFault(error)
+  }
+
+  override render(): ReactNode {
+    return this.state.faultedAt === this.props.at ? null : this.props.children
+  }
+}
+
 const stylesSheet = themedStyleSheet((colors) => ({
   row: { flex: 1, flexDirection: 'row' },
-  fill: { flex: 1 },
+  list: { width: LIST_WIDTH },
+  fill: { flex: 1, minWidth: 0 },
   hidden: { display: 'none' },
-  detail: { flex: 1, minWidth: 0 },
   divided: { borderLeftWidth: StyleSheet.hairlineWidth, borderLeftColor: colors.separator }
 }))

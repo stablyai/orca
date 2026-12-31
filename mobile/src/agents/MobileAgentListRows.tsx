@@ -19,6 +19,7 @@ import { PressWash } from '../components/list/PressWash'
 import { SwipeFullActions } from '../components/list/SwipeFullActions'
 import { SwipeRowActions } from '../components/list/SwipeRowActions'
 import { HOME_ROW_TEXT_INSET, homeListStylesSheet } from '../home/home-list-styles'
+import { useIsBeside } from '../navigation/open-beside'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { triggerMediumImpact } from '../platform/haptics/haptics'
 import { spacing, type } from '../theme/mobile-theme'
@@ -227,6 +228,7 @@ function AgentListRowContent(props: AgentListRowProps) {
   }
   const actionsLabel = t('agents.list.actions', 'Actions for {{title}}', { title: spokenTitle })
   const unread = row.unread === true
+  const beside = useIsBeside(props.host?.id, row.entry.worktreeId, agent.paneKey)
   const computer = props.nameDesktop ? desktop : null
   // A Simple row with nothing under its name centres it; the state dot follows.
   const lines = props.simple
@@ -395,6 +397,7 @@ function AgentListRowContent(props: AgentListRowProps) {
             style={[
               homeListStyles.row,
               props.simple ? { backgroundColor: colors.groupedPage } : styles.row,
+              beside && { backgroundColor: colors.bgPanel },
               row.depth > 0 && { paddingLeft: spacing.lg + row.depth * WORKER_INDENT }
             ]}
             onPress={guardPress(open)}

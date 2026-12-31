@@ -11,6 +11,7 @@ import { SwipeRowActions, type SwipeRowAction } from '../../components/list/Swip
 import { ArrivalFade } from '../../components/motion/ArrivalFade'
 import { isFolderWorkspaceRemoval } from '../../host-screen/workspace-actions/workspace-delete-loss'
 import type { Translate } from '../../i18n/mobile-i18n'
+import { useIsBeside } from '../../navigation/open-beside'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { useReduceMotion } from '../../platform/accessibility/use-reduced-motion'
 import { triggerMediumImpact } from '../../platform/haptics/haptics'
@@ -118,6 +119,7 @@ export const SimpleWorkspaceRow = memo(function SimpleWorkspaceRow(props: {
 }) {
   const { item, view, swipe } = props
   const status = settledStatus(props.status, item)
+  const beside = useIsBeside(props.computerId, item.worktreeId)
   // What reaches a row already on screen, as a live read's agents do a stored one, fades into its place.
   const mounted = useRef(false)
   useEffect(() => {
@@ -248,7 +250,7 @@ export const SimpleWorkspaceRow = memo(function SimpleWorkspaceRow(props: {
           style={[
             styles.cell,
             props.onBase && styles.cellOnBase,
-            item.isActive && styles.cellActive
+            (item.isActive || beside) && styles.cellActive
           ]}
         >
           {depth > 0 ? <LineageRail depth={depth} fades={props.lastChild === true} /> : null}

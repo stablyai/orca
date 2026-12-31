@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useContext, useEffect, useRef, useState } from 'react'
 import { View, PanResponder, Platform, type HostInstance } from 'react-native'
 import { GestureHandlerRootView } from 'react-native-gesture-handler'
 import { useGlobalSearchParams, usePathname } from 'expo-router'
@@ -105,6 +105,7 @@ export default function HostGroupLayout() {
     }
   }, [])
 
+  const besideHome = useContext(HostSidebarShownContext)
   const hideSidebar = useCallback(() => setSidebarOpen(false), [])
   const revealSidebar = useCallback(() => setSidebarOpen(true), [])
   const [hostAreaServing, setHostAreaServing] = useState(false)
@@ -226,7 +227,7 @@ export default function HostGroupLayout() {
                     showSidebar && !sidebarOpen && foldSidebarWidth === null ? revealSidebar : null
                   }
                 >
-                  <HostSidebarShownContext value={sidebarVisible}>
+                  <HostSidebarShownContext value={sidebarVisible || besideHome}>
                     <HostStack animation={showSidebar ? 'none' : 'default'} />
                   </HostSidebarShownContext>
                 </HostSidebarRevealContext.Provider>

@@ -1,4 +1,4 @@
-import { lazy, Suspense, useMemo, useSyncExternalStore } from 'react'
+import { useMemo, useSyncExternalStore } from 'react'
 import { useWindowDimensions, View } from 'react-native'
 import { Slot, usePathname } from 'expo-router'
 import { SafeAreaFrameContext, SafeAreaInsetsContext } from 'react-native-safe-area-context'
@@ -11,8 +11,6 @@ import { usePageBridgeClient } from '../src/transport/connection/client-context.
 import { themedStyleSheet, useThemedStyles } from '../src/theme/themed-styles'
 import { isOverlayPageRoute } from '../src/new-workspace/overlay-page-route'
 
-const HomePanes = lazy(async () => ({ default: (await import('./index.web')).HomePanes }))
-
 // Provide shell insets below ExpoRoot (WebView CSS env insets are zero); pad only sides to avoid DefaultNavigator’s duplicate all-edge SafeAreaView.
 export default function PageRootLayout() {
   const styles = useThemedStyles(stylesSheet)
@@ -23,7 +21,7 @@ export default function PageRootLayout() {
   )
   const { width, height } = useWindowDimensions()
   const pathname = usePathname()
-  const panes = useHomePanes()
+  const homePanes = useHomePanes()
   const transparent = isOverlayPageRoute(pathname)
   const frame = useMemo(() => ({ x: 0, y: 0, width, height }), [width, height])
   return (
@@ -37,17 +35,7 @@ export default function PageRootLayout() {
           ]}
         >
           <SideRailProvider>
-            <SideSafeArea>
-              {panes ? (
-                <Suspense fallback={null}>
-                  <HomePanes>
-                    <Slot />
-                  </HomePanes>
-                </Suspense>
-              ) : (
-                <Slot />
-              )}
-            </SideSafeArea>
+            <SideSafeArea>{homePanes ? homePanes(<Slot />) : <Slot />}</SideSafeArea>
           </SideRailProvider>
         </View>
       </SafeAreaInsetsContext.Provider>

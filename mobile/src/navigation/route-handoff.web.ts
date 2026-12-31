@@ -20,6 +20,7 @@ import { stringifyRouteHref, type RouterHref } from './route-href'
 import { RouteLeftContext } from './route-shown'
 import { useBackClaim } from './use-back-claim.web'
 import { leaveHostRoute } from '../host-route-exit'
+import { BesideHomeContext, openHrefBeside } from './open-beside.web'
 import { WorkspacePeerContext, workspacePeerHref } from './workspace-peer-route'
 import type { RouteHandoff, ShellSessionHandoff } from './route-handoff'
 import {
@@ -82,10 +83,11 @@ export function createRefusalReporter(): (reason: RouteHandoffRefusal, target: s
 // Require listed patterns and grant coverage because local targets retain the opener’s authority. Missing pairs preserve older shells; a present list lacking this target cannot justify a local hop.
 export function servedHere(client: BridgeRpcClient, target: string): boolean {
   // An app page shows one screen; even its own path with other params is another entry on the app's stack.
-  if (readPageComputers() !== null) {
-    return false
-  }
   const pathname = pathnameOf(target)
+  if (readPageComputers() !== null) {
+    // Beside Home, one computer's screen leads to the next.
+    return window.location.pathname.startsWith('/h/') && pathname.startsWith('/h/')
+  }
   const session = client.getShellSession()
   const pattern = (session?.pageRoutes ?? []).find((candidate) =>
     matchesRoutePattern(pathname, candidate)
@@ -168,6 +170,7 @@ function postRouteToShell(
 export function useRouteHandoff(): RouteHandoff {
   const client = usePageBridgeClient()
   const peer = useContext(WorkspacePeerContext)
+  const besideHome = useContext(BesideHomeContext)
   const router = useRouter()
   const hasLeft = useContext(RouteLeftContext)
   const canGoBack = useCanGoBack()
@@ -201,7 +204,10 @@ export function useRouteHandoff(): RouteHandoff {
         const { anchor: _anchor, ...params } = href.params
         target = stringifyRouteHref(workspacePeerHref({ ...href, params }, peer))
       }
-      return handOffRoute(client, target, report, replace)
+      return !besideHome &&
+        openHrefBeside(target, () => void postRouteToShell(client, target, report))
+        ? 'handed-off'
+        : handOffRoute(client, target, report, replace)
     }
     return {
       ...router,
@@ -251,7 +257,7 @@ export function useRouteHandoff(): RouteHandoff {
         }
       }
     }
-  }, [client, hasLeft, router, peer])
+  }, [client, hasLeft, router, peer, besideHome])
 }
 
 // The session to return to is an entry on the native stack, so the shell is asked even for a target this document serves.
@@ -278,6 +284,11 @@ export function useLeaveHostList(embedded: boolean): () => void {
   const client = usePageBridgeClient()
   const router = useRouteHandoff()
   return useCallback(() => {
+    // Beside Home, Home is that list, and leaving empties this side.
+    if (readPageComputers() !== null) {
+      router.dismissTo('/')
+      return
+    }
     if (!embedded && router.canGoBack()) {
       router.back()
       return
