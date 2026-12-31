@@ -10,3 +10,9 @@ export const WSL_HOST_HANDLER_CHANNELS = [
   'wslHosts:getConnectOnLaunch',
   'wslHosts:setConnectOnLaunch'
 ] as const
+
+export const WSL_HOST_PUSH_CHANNELS = [
+  'wslHosts:statusChanged',
+  'wslHosts:capabilityChanged',
+  'wslHosts:addProgress'
+] as const

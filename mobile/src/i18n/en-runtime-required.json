@@ -67,7 +67,8 @@
       "scheduledElsewhere": "It is stored here but scheduled against a remote runtime.",
       "targetMissing": "Its SSH host is no longer registered.",
       "targetReplaced": "Its SSH host was removed and re-added, so it must be re-adopted.",
-      "workspaceHostAmbiguous": "Its workspace spans more than one host, so it has no single owner."
+      "workspaceHostAmbiguous": "Its workspace spans more than one host, so it has no single owner.",
+      "workspaceOnPairedServer": "Its workspace belongs to a paired server, so it cannot run here."
     },
     "runFailures": {
       "agentCommandMissing": "Automation agent did not start; this host could not run its command ({{missingCommandLine}}).",
@@ -1142,10 +1143,6 @@
     "filterPickers": {
       "teams_one": "{{count}} team",
       "teams_other": "{{count}} teams"
-    },
-    "filterSheet": {
-      "done": "Done",
-      "title": "Filter & display"
     },
     "pickerProjection": {
       "repos_one": "{{count}} repo",
