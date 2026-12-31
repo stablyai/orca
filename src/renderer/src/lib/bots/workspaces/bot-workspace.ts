@@ -7,6 +7,8 @@ import {
   hostlessChatsAreLocal,
   workspaceIsProvenLocal
 } from '@/lib/workspace/ownership/recorded-workspace-owner'
+import { getSelectedFolderTwinHostId } from '@/lib/workspace/ownership/folder-workspace-runtime-owner'
+import { selectFocusedChatTab } from '@/lib/focused-chat-workers'
 import {
   workspaceOwnerKeys,
   type WorktreeRuntimeOwnerState
@@ -157,6 +159,26 @@ export function useBotForChatTab(
   const bots = useWorkspaceAgents(workspaceId)
   const hostlessLocal = useHostlessChatsAreLocal(tabHostId ? NO_BOTS : bots, workspaceId)
   return findBotForChatTab(bots, workspaceId, tabHostId, () => hostlessLocal)
+}
+
+/** The paused bot in front: the focused chat's, else the selected copy's; null when two copies could be meant. */
+export function usePausedBotInFront(workspaceId: string | null): Bot | null {
+  const bots = useWorkspaceAgents(workspaceId)
+  const bot = useAppStoreFieldsWhen(
+    workspaceId !== null && bots.some((entry) => entry.paused),
+    [...workspaceOwnerKeys, 'activeGroupIdByWorktree', 'groupsByWorktree', 'unifiedTabsByWorktree'],
+    (state) => {
+      const tab = selectFocusedChatTab(state, workspaceId)
+      if (tab) {
+        const hostlessLocal = hostlessChatsAreLocal(state, tab.worktreeId)
+        return findBotForChatTab(bots, workspaceId, tab.executionHostId, hostlessLocal)
+      }
+      const hostId = getSelectedFolderTwinHostId(state, workspaceId)
+      return hostId || bots.length === 1 ? findBotByWorkspace(bots, workspaceId, hostId) : null
+    },
+    null
+  )
+  return bot?.paused ? bot : null
 }
 
 /** The group whose room lives in this folder workspace; like a bot's home, only with bots on. */

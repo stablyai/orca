@@ -21,7 +21,7 @@ import {
 } from '#shared/workspace-layout/tab-groups/tab-types'
 import { isStructuredTab } from '#shared/agent-session/view/structured-agent-session-tab'
 import { useEditorGroupFileDropOwner } from '../editor/file-drop/use-editor-group-file-drop-owner'
-import { useBotForWorkspace } from '@/lib/bots/workspaces/bot-workspace'
+import { usePausedBotInFront } from '@/lib/bots/workspaces/bot-workspace'
 import { BotPausedBanner } from '../bots/home-chat/BotPausedBanner'
 import { useWindowBackdropActive } from '@/app-shell/appearance/window-backdrop'
 import { SplitPaneLanding } from './landing/SplitPaneLanding'
@@ -35,6 +35,11 @@ import { useIsQuickCommandEditorOpen } from '../tab-bar/quick-commands/quick-com
 import { captureWorkspaceEmptiedReaction } from '../../lib/workspace/tabs/close/workspace-emptied-reaction'
 import { isFocusKeepingPress } from '@/lib/overlay-interaction/focus-keeping-press'
 import { dispatchWorkspaceTabCommand } from '@/lib/workspace/tabs/workspace-tab-commands'
+
+/** Resume means the chat in front, maybe in another split, so reaching for it must not change the front. */
+function isInPausedBanner(target: EventTarget): boolean {
+  return target instanceof Element && target.closest('[data-bot-paused-banner]') !== null
+}
 
 const EMPTY_GROUPS: readonly TabGroup[] = []
 const EMPTY_UNIFIED_TABS: readonly Tab[] = []
@@ -166,7 +171,7 @@ export default function TabGroupPanel({
   // Keep the strip mounted only while visible or while its quick-command dialog is open.
   const quickCommandEditorOpen = useIsQuickCommandEditorOpen(worktreeId)
   // A bot's page chrome sits in the top-right strip, the one that spacing flag marks, so splits show it once.
-  const bot = useBotForWorkspace(reserveClosedExplorerToggleSpace ? worktreeId : null)
+  const pausedBot = usePausedBotInFront(reserveClosedExplorerToggleSpace ? worktreeId : null)
 
   const focusGroup = useCallback(() => {
     useAppStore.getState().focusGroup(worktreeId, groupId)
@@ -231,12 +236,16 @@ export default function TabGroupPanel({
       className="group/tab-group relative flex flex-col flex-1 min-w-0 min-h-0 overflow-hidden"
       onPointerDown={(event) => {
         // Closing a tab or pane must not activate it on press.
-        if (!isFocusKeepingPress(event.target, event.button)) {
+        if (!isFocusKeepingPress(event.target, event.button) && !isInPausedBanner(event.target)) {
           focusGroup()
         }
       }}
       // Why: keyboard/AT focus can enter a split group without a pointer event.
-      onFocusCapture={focusGroup}
+      onFocusCapture={(event) => {
+        if (!isInPausedBanner(event.target)) {
+          focusGroup()
+        }
+      }}
     >
       {/* Each visible split needs its own strip; hidden workspaces keep only a height-preserving spacer so body overlay anchors stay exact with zero strip subscriptions. */}
       {isVisible || quickCommandEditorOpen ? (
@@ -261,9 +270,10 @@ export default function TabGroupPanel({
         />
       )}
 
-      {bot?.paused ? (
+      {pausedBot ? (
         <BotPausedBanner
-          bot={bot}
+          key={pausedBot.hostId}
+          bot={pausedBot}
           {...tabGroupOuterEdgeAttributes(outerEdges, isTopEdge && !isShellTopStrip)}
         />
       ) : null}
@@ -278,7 +288,7 @@ export default function TabGroupPanel({
         data-tab-group-body-id={groupId}
         {...tabGroupOuterEdgeAttributes(
           outerEdges,
-          (isTopEdge && !isShellTopStrip) || Boolean(bot?.paused)
+          (isTopEdge && !isShellTopStrip) || Boolean(pausedBot)
         )}
         data-translucent-tab-body={
           activeTabContentType === 'terminal' || (activeTabIsStructured && backdropActive)
