@@ -124,6 +124,8 @@ export async function serveAppAct(
       )
       return { done: true }
     case 'home-tab':
+      // A page from before `home-tab-shown` says only this, once the user picks a tab in it.
+      endHomeTabRequest()
       if (app.isWaiting()) {
         return { done: false }
       }
