@@ -41,6 +41,7 @@ import { isAgentCommand } from '../../callers/agent-command'
 import { refuseStartInStoppedDistro } from '../workspaces/agent-start-stopped-distro'
 import { rememberClientWrite } from '../client-writes/client-write-answers'
 import { firedWaits, hearingNotes, triggerOmissions } from './automation-trigger-omissions'
+import { pausedBotNames } from './automation-paused-bot-names'
 import { withLiveBotChatTitle } from './live-bot-chat-title'
 import { getAppEnvironment } from '../../../../../shared/app-lifecycle/app-environment'
 import {
@@ -107,9 +108,19 @@ export const AUTOMATION_METHODS = [
       )
       const listed = botShareScopedView(context)?.['automation.list'](all) ?? all
       const fired = firedWaits(context.runtime, listed.automations)
+      const self = new Set(
+        listed.items
+          .filter((item) => item.selector.kind === 'self')
+          .map((item) => item.automationId)
+      )
+      const finished = new Set(fired)
       return {
         ...listed,
         ...(await triggerOmissions(context, listed.automations, fired)),
+        ...pausedBotNames(
+          context,
+          listed.automations.filter((row) => self.has(row.id) && !finished.has(row.id))
+        ),
         automations: listed.automations.map((entry) =>
           automationForClient(withLiveBotChatTitle(entry, context.runtime), context)
         ),
@@ -139,6 +150,7 @@ export const AUTOMATION_METHODS = [
         ...(owner
           ? ({ owner } satisfies AddedReplyField<RpcResultByMethod['automation.show'], 'owner'>)
           : {}),
+        ...(owner?.selector.kind === 'self' ? pausedBotNames(context, [automation]) : {}),
         ...(await triggerOmissions(context, [automation]))
       }
     }
