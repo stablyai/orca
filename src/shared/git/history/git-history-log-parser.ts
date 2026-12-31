@@ -100,7 +100,8 @@ function compareGitHistoryItemRefsByCategory(
   }
 
   const categoryOrder = order(ref1) - order(ref2)
-  return categoryOrder || ref1.name.localeCompare(ref2.name)
+  // Pin en like git-remote-identity so one host's chip order matches every other's regardless of LANG.
+  return categoryOrder || ref1.name.localeCompare(ref2.name, 'en')
 }
 
 // With -z, --shortstat prints after a record's NUL, so it leads the next record (or trails the last).
