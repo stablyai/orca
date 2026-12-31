@@ -9816,7 +9816,8 @@
       "scheduledElsewhere": "It is stored here but scheduled against a remote runtime.",
       "targetMissing": "Its SSH host is no longer registered.",
       "targetReplaced": "Its SSH host was removed and re-added, so it must be re-adopted.",
-      "workspaceHostAmbiguous": "Its workspace spans more than one host, so it has no single owner."
+      "workspaceHostAmbiguous": "Its workspace spans more than one host, so it has no single owner.",
+      "workspaceOnPairedServer": "Its workspace belongs to a paired server, so it cannot run here."
     },
     "runFailures": {
       "precheckExitLine": "Exit {{exitCode}} · {{line}}",
@@ -10252,7 +10253,6 @@
       "unread": "Unread",
       "hideWorkers": "Hide {{workers}}",
       "showWorkers": "Show {{workers}}",
-      "noComputerTitle": "No computer connected",
       "showMore": "Show {{shown}} more",
       "remaining": "{{left}} remaining",
       "showMoreWorkspaces_one": "Show {{count}} more workspace",
@@ -10692,7 +10692,6 @@
       "caughtUp": "You’re all caught up",
       "pairComputer": "Pair a computer to see its activity here.",
       "loading": "Loading activity…",
-      "noComputerBody": "Activity shows up here once a computer connects.",
       "noUnread": "No unread activity",
       "body": "Agents that need you, finished turns and bot asks show up here."
     },
@@ -10739,7 +10738,6 @@
     "emptyTitle": "No threads yet",
     "pairComputer": "Pair a computer to see its threads here.",
     "loading": "Loading threads…",
-    "noComputerBody": "Threads show up here once a computer connects.",
     "emptyBody": "Start an agent and its thread shows up here.",
     "segments": {
       "workspaces": "Workspaces"
@@ -10752,7 +10750,6 @@
     "emptyTitle": "No workspaces",
     "pairComputer": "Pair a computer to see its workspaces here.",
     "loading": "Loading workspaces…",
-    "noComputerBody": "Workspaces show up here once a computer connects.",
     "filteredTitle": "No workspaces match these filters",
     "clearFilters": "Clear filters",
     "emptyBody": "Create a workspace and it shows up here.",

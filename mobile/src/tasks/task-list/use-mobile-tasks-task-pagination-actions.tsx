@@ -10,6 +10,7 @@ import { hasRepoWithFullPage } from '#shared/work-items/work-item-pagination'
 import { translate } from '../../i18n/mobile-i18n'
 import { loadErrorLine } from '../../components/feedback/load-error-description'
 import type { TaskListLoadingModel } from './use-mobile-tasks-task-list-loading'
+import { streamFailure } from './task-stream-failures'
 import { githubRowsPerRepo } from './github-task-order'
 import { readGitHubListsFresh } from './github-work-item-client-slots'
 import { useCallback, useState } from 'react'
@@ -339,7 +340,7 @@ export function useMobileTasksTaskPaginationActions(model: TaskListLoadingModel)
           holdPageForRetry()
           setError(
             err instanceof Error
-              ? err.message
+              ? streamFailure('github', err)
               : translate(
                   'tasks.listErrors.loadMoreGitHubTasksFailed',
                   'Failed to load more GitHub tasks'

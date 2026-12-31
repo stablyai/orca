@@ -7115,7 +7115,8 @@
       "scheduledElsewhere": "ここに保存されていますが、リモートのランタイムで実行するようにスケジュールされています。",
       "targetMissing": "SSHホストはもう登録されていません。",
       "targetReplaced": "SSHホストが削除されて再追加されたため、このオートメーションを再度引き継ぐ必要があります。",
-      "workspaceHostAmbiguous": "ワークスペースが複数のホストにまたがっているため、所有者を一つに特定できません。"
+      "workspaceHostAmbiguous": "ワークスペースが複数のホストにまたがっているため、所有者を一つに特定できません。",
+      "workspaceOnPairedServer": "ワークスペースがペアリング済みサーバーのものであるため、ここでは実行できません。"
     },
     "runFailures": {
       "precheckExitLine": "終了コード {{exitCode}} · {{line}}",
@@ -7545,7 +7546,6 @@
       "unread": "未読",
       "hideWorkers": "{{workers}} を非表示",
       "showWorkers": "{{workers}} を表示",
-      "noComputerTitle": "接続中のコンピュータはありません",
       "showMore": "さらに {{shown}} 件を表示",
       "remaining": "残り {{left}} 件",
       "showMoreWorkspaces_one": "さらに {{count}} 件のワークスペースを表示",
@@ -10758,7 +10758,6 @@
       "caughtUp": "新しいアクティビティはありません",
       "pairComputer": "コンピュータをペアリングすると、そのアクティビティがここに表示されます。",
       "loading": "アクティビティを読み込み中…",
-      "noComputerBody": "コンピュータが接続されると、ここにアクティビティが表示されます。",
       "noUnread": "未読のアクティビティはありません",
       "body": "対応が必要な Agent、完了したターン、bot からの依頼がここに表示されます。"
     },
@@ -10805,7 +10804,6 @@
     "emptyTitle": "スレッドはまだありません",
     "pairComputer": "コンピュータをペアリングすると、そのスレッドがここに表示されます。",
     "loading": "スレッドを読み込み中…",
-    "noComputerBody": "コンピュータが接続されると、スレッドがここに表示されます。",
     "emptyBody": "Agent を開始すると、そのスレッドがここに表示されます。",
     "segments": {
       "workspaces": "ワークスペース"
@@ -10818,7 +10816,6 @@
     "emptyTitle": "ワークスペースがありません",
     "pairComputer": "コンピュータをペアリングすると、そのワークスペースがここに表示されます。",
     "loading": "ワークスペースを読み込み中…",
-    "noComputerBody": "コンピュータが接続されると、ワークスペースがここに表示されます。",
     "filteredTitle": "このフィルターに一致するワークスペースはありません",
     "clearFilters": "フィルターをクリア",
     "emptyBody": "ワークスペースを作成すると、ここに表示されます。",

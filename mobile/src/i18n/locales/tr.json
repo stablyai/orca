@@ -7050,7 +7050,8 @@
       "scheduledElsewhere": "Burada saklanıyor ancak uzak bir çalışma ortamında çalıştırılmak üzere zamanlanmış.",
       "targetMissing": "SSH ana bilgisayarı artık kayıtlı değil.",
       "targetReplaced": "SSH ana bilgisayarı kaldırılıp yeniden eklendiği için bu otomasyonun yeniden devralınması gerekiyor.",
-      "workspaceHostAmbiguous": "Çalışma alanı birden fazla ana bilgisayara yayıldığından tek bir sahibi yok."
+      "workspaceHostAmbiguous": "Çalışma alanı birden fazla ana bilgisayara yayıldığından tek bir sahibi yok.",
+      "workspaceOnPairedServer": "Çalışma alanı eşleştirilmiş bir sunucuya ait olduğundan burada çalıştırılamaz."
     },
     "runFailures": {
       "precheckExitLine": "Çıkış {{exitCode}} · {{line}}",
@@ -10258,7 +10259,6 @@
       "unread": "Okunmadı",
       "hideWorkers": "Gizle: {{workers}}",
       "showWorkers": "Göster: {{workers}}",
-      "noComputerTitle": "Bağlı bilgisayar yok",
       "showMore": "{{shown}} tane daha göster",
       "remaining": "{{left}} kaldı",
       "showMoreWorkspaces_one": "{{count}} çalışma alanı daha göster",
@@ -10674,7 +10674,6 @@
       "caughtUp": "Her şeyi gördünüz",
       "pairComputer": "Etkinliğini burada görmek için bir bilgisayar eşleştirin.",
       "loading": "Etkinlik yükleniyor…",
-      "noComputerBody": "Bir bilgisayar bağlandığında etkinliği burada görünür.",
       "noUnread": "Okunmamış etkinlik yok",
       "body": "İlginizi bekleyen ajanlar, tamamlanan turlar ve bot istekleri burada görünür."
     },
@@ -10688,7 +10687,6 @@
     "emptyTitle": "Henüz ileti dizisi yok",
     "pairComputer": "İleti dizilerini burada görmek için bir bilgisayar eşleştirin.",
     "loading": "İleti dizileri yükleniyor…",
-    "noComputerBody": "Bir bilgisayar bağlandığında ileti dizileri burada görünür.",
     "emptyBody": "Bir ajan başlatın, ileti dizisi burada görünür.",
     "segments": {
       "workspaces": "Çalışma alanları"
@@ -10701,7 +10699,6 @@
     "emptyTitle": "Çalışma alanı yok",
     "pairComputer": "Çalışma alanlarını burada görmek için bir bilgisayar eşleştirin.",
     "loading": "Çalışma alanları yükleniyor…",
-    "noComputerBody": "Bir bilgisayar bağlandığında çalışma alanları burada görünür.",
     "filteredTitle": "Bu filtrelerle eşleşen çalışma alanı yok",
     "clearFilters": "Filtreleri temizle",
     "emptyBody": "Bir çalışma alanı oluşturun, burada görünür.",

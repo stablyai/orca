@@ -18,6 +18,8 @@ type SubmittedAutomationCreate = {
   params: ReturnType<typeof automationCreateParams>
   draft: AutomationDraft
   affirmed?: boolean
+  /** The computer answered no: the next send takes what the form says by then. */
+  refused?: boolean
   replyId?: string
 }
 
@@ -85,20 +87,23 @@ export function useAutomationCreateAttempt(
       if (attempt.current && !attempt.current.params.creationKey) {
         throw new Error(AUTOMATION_OUTCOME_UNKNOWN)
       }
-      const firstSubmission = attempt.current === null
+      const refused = attempt.current?.refused ? attempt.current : null
+      const firstSubmission = attempt.current === refused
       const generation = client.getGeneration?.()
       const sameAuthority = () => current() && generation === client.getGeneration?.()
       const prepared = firstSubmission && prepare ? await prepare() : draft
       if (!prepared || !sameAuthority()) {
         return
       }
-      const submitted: SubmittedAutomationCreate = attempt.current ?? {
+      const submitted: SubmittedAutomationCreate = (refused ? null : attempt.current) ?? {
         params: automationCreateParams(
           prepared,
           targets,
-          capabilities.includes(AUTOMATION_CREATE_IDEMPOTENCY_RUNTIME_CAPABILITY)
-            ? randomV4Uuid()
-            : undefined
+          // The refused one's key: had it been made after all, this can't make a second.
+          refused?.params.creationKey ??
+            (capabilities.includes(AUTOMATION_CREATE_IDEMPOTENCY_RUNTIME_CAPABILITY)
+              ? randomV4Uuid()
+              : undefined)
         ),
         draft: { ...draft }
       }
@@ -139,6 +144,10 @@ export function useAutomationCreateAttempt(
         ].includes(response.error.code)
       ) {
         attempt.current = null
+        automationCreateWrite.interpret(response)
+      }
+      if (!response.ok && submitted.params.creationKey) {
+        submitted.refused = true
         automationCreateWrite.interpret(response)
       }
       try {

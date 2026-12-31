@@ -7122,7 +7122,8 @@
       "scheduledElsewhere": "Sie ist hier gespeichert, wird aber auf einer entfernten Laufzeitumgebung ausgeführt.",
       "targetMissing": "Ihr SSH-Host ist nicht mehr registriert.",
       "targetReplaced": "Ihr SSH-Host wurde entfernt und erneut hinzugefügt. Daher muss sie erneut übernommen werden.",
-      "workspaceHostAmbiguous": "Ihr Arbeitsbereich erstreckt sich über mehrere Hosts und hat daher keinen eindeutigen Besitzer."
+      "workspaceHostAmbiguous": "Ihr Arbeitsbereich erstreckt sich über mehrere Hosts und hat daher keinen eindeutigen Besitzer.",
+      "workspaceOnPairedServer": "Ihr Arbeitsbereich gehört zu einem gekoppelten Server, daher kann sie hier nicht ausgeführt werden."
     },
     "runFailures": {
       "precheckExitLine": "Exit-Code {{exitCode}} · {{line}}",
@@ -7552,7 +7553,6 @@
       "unread": "Ungelesen",
       "hideWorkers": "{{workers}} ausblenden",
       "showWorkers": "{{workers}} anzeigen",
-      "noComputerTitle": "Kein Computer verbunden",
       "showMore": "{{shown}} weitere anzeigen",
       "remaining": "{{left}} verbleibend",
       "showMoreWorkspaces_one": "{{count}} weiteren Arbeitsbereich anzeigen",
@@ -10768,7 +10768,6 @@
       "caughtUp": "Alles auf dem neuesten Stand",
       "pairComputer": "Kopple einen Computer, um seine Aktivitäten hier zu sehen.",
       "loading": "Aktivität wird geladen…",
-      "noComputerBody": "Sobald ein Computer verbunden ist, siehst du hier seine Aktivitäten.",
       "noUnread": "Keine ungelesenen Einträge",
       "body": "Hier siehst du Agenten, die deine Aufmerksamkeit brauchen, abgeschlossene Durchgänge und Anfragen von Bots."
     },
@@ -10815,7 +10814,6 @@
     "emptyTitle": "Noch keine Threads",
     "pairComputer": "Kopple einen Computer, um seine Threads hier zu sehen.",
     "loading": "Threads werden geladen…",
-    "noComputerBody": "Threads erscheinen hier, sobald ein Computer verbunden ist.",
     "emptyBody": "Starte einen Agenten, dann erscheint sein Thread hier.",
     "segments": {
       "workspaces": "Arbeitsbereiche"
@@ -10828,7 +10826,6 @@
     "emptyTitle": "Keine Arbeitsbereiche",
     "pairComputer": "Kopple einen Computer, um seine Arbeitsbereiche hier zu sehen.",
     "loading": "Arbeitsbereiche werden geladen…",
-    "noComputerBody": "Arbeitsbereiche erscheinen hier, sobald ein Computer verbunden ist.",
     "filteredTitle": "Keine Arbeitsbereiche für diese Filter",
     "clearFilters": "Filter zurücksetzen",
     "emptyBody": "Erstelle einen Arbeitsbereich, dann erscheint er hier.",

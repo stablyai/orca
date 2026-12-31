@@ -155,6 +155,13 @@ export function LauncherBox({
   const { project, place, details, submit, agent, setupAsk } = model
   const machine = useLauncherFrame()?.machine
   const locked = submit.busy
+  // Sending empties the draft before the sheet has closed over it.
+  const words = [model.text, ...model.tags.map(({ key }) => key)].join('\n')
+  const [kept, setKept] = useState({ words, text: model.text, tags: model.tags })
+  if (!locked && kept.words !== words) {
+    setKept({ words, text: model.text, tags: model.tags })
+  }
+  const { text, tags } = locked ? kept : model
   const [aboveText, setAboveText] = useState<number>(WHERE_ROW_HEIGHT)
   const [tagsHeight, setTagsHeight] = useState(0)
   const [belowText, setBelowText] = useState(0)
@@ -197,13 +204,11 @@ export function LauncherBox({
 
       <View style={styles.field}>
         <View onLayout={(event) => setTagsHeight(event.nativeEvent.layout.height)}>
-          {model.tags.length > 0 ? (
-            <LauncherTags tags={model.tags} locked={locked} leaving={leaving} />
-          ) : null}
+          {tags.length > 0 ? <LauncherTags tags={tags} locked={locked} leaving={leaving} /> : null}
         </View>
         <LauncherTextField
           inputRef={inputRef}
-          text={model.text}
+          text={text}
           onTextChange={model.onTextChange}
           placeholder={model.placeholder}
           takesText={model.takesText}

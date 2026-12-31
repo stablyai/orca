@@ -7292,7 +7292,8 @@
       "scheduledElsewhere": "Está almacenada aquí, pero está programada para ejecutarse en un entorno de ejecución remoto.",
       "targetMissing": "Su host SSH ya no está registrado.",
       "targetReplaced": "Su host SSH se eliminó y se volvió a añadir, por lo que es necesario volver a adoptar la automatización.",
-      "workspaceHostAmbiguous": "Su espacio de trabajo abarca más de un host, por lo que no tiene un único propietario."
+      "workspaceHostAmbiguous": "Su espacio de trabajo abarca más de un host, por lo que no tiene un único propietario.",
+      "workspaceOnPairedServer": "Su espacio de trabajo pertenece a un servidor emparejado, por lo que no puede ejecutarse aquí."
     },
     "runFailures": {
       "precheckExitLine": "Código de salida {{exitCode}} · {{line}}",
@@ -7723,7 +7724,6 @@
       "unread": "Sin leer",
       "hideWorkers": "Ocultar {{workers}}",
       "showWorkers": "Mostrar {{workers}}",
-      "noComputerTitle": "Ningún equipo conectado",
       "showMore": "Mostrar {{shown}} más",
       "remaining": "{{left}} restantes",
       "showMoreWorkspaces_one": "Mostrar {{count}} espacio de trabajo más",
@@ -10982,7 +10982,6 @@
       "caughtUp": "Estás al día",
       "pairComputer": "Empareja un equipo para ver aquí su actividad.",
       "loading": "Cargando actividad…",
-      "noComputerBody": "La actividad aparecerá aquí cuando se conecte un equipo.",
       "noUnread": "No hay actividad sin leer",
       "body": "Aquí aparecen los agentes que requieren tu atención, los turnos finalizados y las solicitudes de los bots."
     },
@@ -11029,7 +11028,6 @@
     "emptyTitle": "Aún no hay hilos",
     "pairComputer": "Empareja un equipo para ver sus hilos aquí.",
     "loading": "Cargando hilos…",
-    "noComputerBody": "Los hilos aparecen aquí cuando se conecta un equipo.",
     "emptyBody": "Inicia un agente y su hilo aparecerá aquí.",
     "segments": {
       "workspaces": "Espacios de trabajo"
@@ -11042,7 +11040,6 @@
     "emptyTitle": "No hay espacios de trabajo",
     "pairComputer": "Empareja un equipo para ver sus espacios de trabajo aquí.",
     "loading": "Cargando espacios de trabajo…",
-    "noComputerBody": "Los espacios de trabajo aparecen aquí cuando se conecta un equipo.",
     "filteredTitle": "Ningún espacio de trabajo coincide con estos filtros",
     "clearFilters": "Borrar filtros",
     "emptyBody": "Crea un espacio de trabajo y aparecerá aquí.",
