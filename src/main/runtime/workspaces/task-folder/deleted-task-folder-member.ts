@@ -1,3 +1,4 @@
+import { realpath } from 'node:fs/promises'
 import path from 'node:path'
 import type { TaskFolderMemberCheckout } from '#shared/project/task-folder/task-folder-types'
 import { splitWorktreeIdForFilesystem } from '#shared/worktree/id'
@@ -14,13 +15,21 @@ import {
 } from './task-folder-symlink'
 
 async function removedByGit(member: TaskFolderMemberCheckout): Promise<boolean> {
-  const { sourcePath, gitdirPath, checkoutPath, branch } = member
+  const { gitdirPath, checkoutPath, branch } = member
   if (
     !gitdirPath ||
     !branch ||
     member.gitMarkerIdentityOrigin !== 'creation' ||
+    !isProbeableLocalPath(member.sourcePath)
+  ) {
+    return false
+  }
+  // Git records the resolved source even when the workspace stores a symlink.
+  const sourcePath = await realpath(member.sourcePath)
+  const gitDir = path.join(sourcePath, '.git')
+  if (
     !isProbeableLocalPath(sourcePath) ||
-    path.dirname(path.normalize(gitdirPath)) !== path.join(sourcePath, '.git', 'worktrees')
+    path.dirname(path.normalize(gitdirPath)) !== path.join(gitDir, 'worktrees')
   ) {
     return false
   }
@@ -28,7 +37,7 @@ async function removedByGit(member: TaskFolderMemberCheckout): Promise<boolean> 
   return (
     (await isPathMissing(gitdirPath)) &&
     path.normalize(await runTaskFolderGit(sourcePath, ['rev-parse', '--absolute-git-dir'])) ===
-      path.join(sourcePath, '.git') &&
+      gitDir &&
     !(await findRegisteredWorktreeAtPath(sourcePath, checkoutPath, {
       includeCreatePreparations: true
     })) &&

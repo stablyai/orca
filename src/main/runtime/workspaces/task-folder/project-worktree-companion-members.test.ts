@@ -309,7 +309,7 @@ describe('cleanupCompanionMembersForWorktree', () => {
     const apiPath = path.join(root, 'api')
     const webPath = path.join(root, 'web')
     await Promise.all([initRepo(apiPath, {}), initRepo(webPath, {})])
-    const createWorkspace = async (branchName: string) => {
+    const createWorkspace = async (branchName: string, sourcePath = webPath) => {
       const taskRoot = path.join(root, 'tasks', branchName)
       const anchorCheckoutPath = path.join(taskRoot, 'api')
       git(apiPath, 'worktree', 'add', '-b', branchName, anchorCheckoutPath)
@@ -317,7 +317,7 @@ describe('cleanupCompanionMembersForWorktree', () => {
         plan: {
           projectId: 'proj',
           anchor: member('api', apiPath),
-          companions: [member('web', webPath)]
+          companions: [member('web', sourcePath)]
         },
         taskRootPath: taskRoot,
         anchorCheckoutPath,
@@ -428,18 +428,25 @@ describe('cleanupCompanionMembersForWorktree', () => {
     expect(git(other, 'branch', '--list', 'detached-*')).toBe('')
   })
 
-  it('recognizes a companion removed through Git with its branch deleted', async () => {
-    const { webPath, createWorkspace } = await createWorkspaces()
-    const { checkout, checkClean, remove } = await createWorkspace('retired')
-    git(webPath, 'worktree', 'remove', checkout)
-    await expect(checkClean()).rejects.toThrow('Could not verify git status')
-    git(webPath, 'branch', '-d', 'retired')
-    const before = git(webPath, 'worktree', 'list', '--porcelain')
-    await checkClean()
-    await remove({ deleteBranch: false })
-    expect(git(webPath, 'worktree', 'list', '--porcelain')).toBe(before)
-    expect(git(webPath, 'branch', '--format=%(refname:short)')).toBe('main')
-  })
+  it.each(['direct', 'linked'])(
+    'recognizes a companion removed through Git with a %s source',
+    async (kind) => {
+      const { webPath, createWorkspace } = await createWorkspaces()
+      const source = kind === 'linked' ? `${webPath}-link` : webPath
+      if (kind === 'linked') {
+        await fs.symlink(webPath, source, 'junction')
+      }
+      const { checkout, checkClean, remove } = await createWorkspace('retired', source)
+      git(webPath, 'worktree', 'remove', checkout)
+      await expect(checkClean()).rejects.toThrow('Could not verify git status')
+      git(webPath, 'branch', '-d', 'retired')
+      const before = git(webPath, 'worktree', 'list', '--porcelain')
+      await checkClean()
+      await remove({ deleteBranch: false })
+      expect(git(webPath, 'worktree', 'list', '--porcelain')).toBe(before)
+      expect(git(webPath, 'branch', '--format=%(refname:short)')).toBe('main')
+    }
+  )
 
   it('refuses a stale registration until the source repository is deleted', async () => {
     const { webPath, createWorkspace } = await createWorkspaces()
