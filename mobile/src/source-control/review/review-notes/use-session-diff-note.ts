@@ -30,7 +30,7 @@ export function useSessionDiffNote(input: {
   const startNote = useCallback(
     (line: number) => {
       setNote({ id: newMobileDiffCommentId(), pickedAt: { startLine: line, line }, lines })
-      actions?.onStart()
+      void actions?.readAgain()
     },
     [actions, lines]
   )
@@ -40,14 +40,21 @@ export function useSessionDiffNote(input: {
       return
     }
     const { id, pickedAt } = note
-    void actions
-      .onAdd({ id, filePath, lineNumber: place.line, pickedAt, body: draft })
-      .then((added) => {
-        if (added) {
-          setNote((open) => (open === note ? null : open))
-          onSaved(draft)
-        }
-      })
+    const readLine = async () => {
+      const doc = await actions.readAgain()
+      if (doc?.status === 'error') {
+        throw new Error(doc.message)
+      }
+      return doc?.status === 'ready' && doc.kind === 'diff'
+        ? (placePickedLines({ ...pickedAt, lines: note.lines }, doc.lines)?.line ?? null)
+        : null
+    }
+    void actions.onAdd({ id, filePath, pickedAt, body: draft }, readLine).then((added) => {
+      if (added) {
+        setNote((open) => (open === note ? null : open))
+        onSaved(draft)
+      }
+    })
   }, [actions, draft, filePath, note, onSaved, place])
 
   return {

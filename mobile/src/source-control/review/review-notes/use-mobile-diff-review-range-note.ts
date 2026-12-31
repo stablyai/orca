@@ -10,39 +10,52 @@ import {
   type SaveMobileDiffComments
 } from './mobile-diff-comments'
 import { isRpcDeliveryUnknown } from '../../../transport/rpc/rpc-delivery-ambiguity'
-import type { LineRange } from '../diff-state/mobile-diff-line-changes'
+import { placePickedLines } from '../diff-state/mobile-diff-line-changes'
+import { buildMobileDiffIdentity } from '../diff-state/mobile-diff-review-state'
 import type { ReviewSheet } from '../diff-actions/mobile-diff-review-sheets'
 import type { MobileDiffReviewQueueItem } from '../diff-state/mobile-diff-review-queue'
-import type { ReviewScreenState } from '../diff-state/mobile-diff-review-screen-model'
+import type {
+  ReviewDiffState,
+  ReviewScreenState
+} from '../diff-state/mobile-diff-review-screen-model'
 
 type Input = {
   worktreeId: string
   screenState: ReviewScreenState
   currentItem: MobileDiffReviewQueueItem | null
-  readUnstagedDiffContentId: (() => string) | undefined
+  /** The file as it is on the computer now. */
+  readLatestDiff: () => Promise<ReviewDiffState>
   composerBody: string
   saveReviewNotes: SaveMobileDiffComments
 }
 
-/** Saves the range sheet's text as a note on those lines, for the agent; null when there is nothing to save. */
+/** Saves the range sheet's text as a note for the agent, where the picked lines are now; null when there is nothing to save. */
 export function useMobileDiffReviewRangeNote(input: Input) {
-  const {
-    worktreeId,
-    screenState,
-    currentItem,
-    readUnstagedDiffContentId,
-    composerBody,
-    saveReviewNotes
-  } = input
+  const { worktreeId, screenState, currentItem, readLatestDiff, composerBody, saveReviewNotes } =
+    input
   return useCallback(
-    async (
-      range: LineRange,
-      { picked, noteId }: Extract<ReviewSheet, { kind: 'range' }>
-    ): Promise<{ comment: DiffComment } | { error: string | null; unansweredId?: string }> => {
+    async ({
+      picked,
+      noteId
+    }: Extract<ReviewSheet, { kind: 'range' }>): Promise<
+      { comment: DiffComment } | { error: string | null; unansweredId?: string }
+    > => {
       const body = composerBody.trim()
       if (!body || !currentItem || screenState.kind !== 'ready' || currentItem.scope === 'commit') {
         return { error: null }
       }
+      let latest: ReviewDiffState
+      try {
+        latest = await readLatestDiff()
+      } catch (err) {
+        return { error: loadErrorLine(err, translate) }
+      }
+      const range = latest.kind === 'ready' ? placePickedLines(picked, latest.lines) : null
+      if (latest.kind !== 'ready' || !range) {
+        // The sheet draws this read too, and says the lines are gone.
+        return { error: null }
+      }
+      const { unstagedDiffContent } = latest
       const note: NewMobileDiffComment = {
         id: noteId,
         worktreeId,
@@ -55,7 +68,7 @@ export function useMobileDiffReviewRangeNote(input: Input) {
         createdAt: Date.now(),
         scope: currentItem.scope,
         diffIdentity: currentItem.diffIdentity,
-        unstagedDiffContentId: readUnstagedDiffContentId?.()
+        unstagedDiffContentId: unstagedDiffContent && buildMobileDiffIdentity(unstagedDiffContent)
       }
       try {
         const comment = await saveNewMobileDiffComment(screenState.comments, note, saveReviewNotes)
@@ -69,6 +82,6 @@ export function useMobileDiffReviewRangeNote(input: Input) {
         }
       }
     },
-    [composerBody, currentItem, readUnstagedDiffContentId, saveReviewNotes, screenState, worktreeId]
+    [composerBody, currentItem, readLatestDiff, saveReviewNotes, screenState, worktreeId]
   )
 }

@@ -162,9 +162,9 @@ export function useMobileSessionDocumentReaders(
       tab: Extract<MobileSessionTab, { type: 'file' }>,
       /** Set for a tap or Refresh; a restored or landed-on tab stays passive. */
       wakeWslDistro = false
-    ) => {
+    ): Promise<FileDocState | null> => {
       if (!client) {
-        return
+        return null
       }
       const seq = claimDocumentRead(fileReadSeqRef.current, tab.id)
       const loading: FileDocState = { status: 'loading' }
@@ -205,6 +205,7 @@ export function useMobileSessionDocumentReaders(
           })
         )
         publish(doc)
+        return doc
       } catch (err) {
         const gitDiff = tab.diffSource === 'staged' || tab.diffSource === 'unstaged'
         const previewMessage = documentReadErrorMessage(
@@ -217,14 +218,13 @@ export function useMobileSessionDocumentReaders(
         // Why: diff tabs show git revisions, so only a plain file tab can share its bytes on disk.
         const shareable =
           !tab.diffSource && (refusal === 'binary_file' || refusal === 'file_too_large')
-        publish(
-          {
-            status: 'error',
-            message: previewMessage,
-            ...(shareable && resolvedPath ? { sharePath: resolvedPath } : {})
-          },
-          gitDiff && refusal === 'file_too_large'
-        )
+        const failed: FileDocState = {
+          status: 'error',
+          message: previewMessage,
+          ...(shareable && resolvedPath ? { sharePath: resolvedPath } : {})
+        }
+        publish(failed, gitDiff && refusal === 'file_too_large')
+        return failed
       }
     },
     [client, diffShowWhitespace, sessionTabsRef, worktreeId, tabPath]
