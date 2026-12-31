@@ -105,6 +105,11 @@ export const restartedOlderKept = defineFixture({
   )
 })
 
+export const silentDaemon = dialogFixture({
+  ...api('restart'),
+  pending: { adoptedNonce: 'silent', silent: true }
+})
+
 export const restartBusy = dialogFixture(api('restart', { busy: true }))
 
 export const restartError = dialogFixture(

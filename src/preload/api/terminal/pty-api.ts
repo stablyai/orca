@@ -1,5 +1,6 @@
 import type { EarlyAttachOutput } from '#shared/terminal/pty/lifecycle/early-attach-output'
 import type { PtyCellSize } from '#shared/terminal/pty/pty-cell-size'
+import type { TerminalBufferKind } from '#shared/terminal/predictive-echo/contracts'
 import type { PtyMainBufferSnapshot } from '#shared/terminal/replay/pty-main-buffer-snapshot'
 import type { TerminalColdRestore } from '#shared/terminal/runtime/runtime-terminal-create-contract'
 import type { RuntimeTerminalAttention } from '#shared/terminal/runtime/runtime-terminal-contracts'
@@ -219,12 +220,16 @@ export type PtyApi = PtyPaneAttachApi &
         steadyState?: boolean
         jobMembershipOnly?: boolean
         foregroundOnly?: boolean
+        /** A person is closing this terminal, so the check waits for a restarting backend. */
+        closing?: boolean
       }
     ) => Promise<TerminalProcessInspection>
     cancelRunningWorkCheck: (checkId: string) => void
     confirmForegroundProcess: (id: string) => Promise<string | null>
     /** The host proved a dead program left mouse tracking armed; false also means it could not tell. */
     confirmMouseTrackingStale: (id: string) => Promise<boolean>
+    /** Whether an agent in this local terminal waits for the editor it opened for its prompt. */
+    isPromptEditorOpen: (id: string) => Promise<boolean>
     /** Local panes only; never joined for any other pane. */
     isCodexOnSharedServer: (id: string) => Promise<CodexSharedServerStatus>
     /** Runs the fix with the pane's own Codex; true only once verified. Local panes only. */
@@ -261,8 +266,12 @@ export type PtyApi = PtyPaneAttachApi &
       id: string,
       opts?: { scrollbackRows?: number }
     ) => Promise<PtyMainBufferSnapshot | null>
-    /** Commands that give a rebuilt view the Kitty images its placeholder cells name. */
-    getPlaceholderImages: (id: string, imageIds: number[]) => Promise<string[]>
+    /** Commands that give one screen of a rebuilt view the Kitty images its placeholder cells name. */
+    getPlaceholderImages: (
+      id: string,
+      imageIds: number[],
+      screen: TerminalBufferKind
+    ) => Promise<string[]>
     getRendererDeliveryDebugSnapshot: () => Promise<{
       pendingPtyCount: number
       pendingChars: number
