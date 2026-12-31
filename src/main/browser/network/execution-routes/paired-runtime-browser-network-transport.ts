@@ -41,7 +41,8 @@ export type PairedRuntimeTunnelSubscribe = (
 
 type PairedRuntimeBrowserNetworkTransportOptions = {
   environmentId?: string
-  connection: PairedRuntimeConnection
+  /** A look-up is part of the attempt: it fails, times out and closes with it. */
+  connection: PairedRuntimeConnection | (() => Promise<PairedRuntimeConnection>)
   subscribe?: PairedRuntimeTunnelSubscribe
   /** Set when the stream shares a socket: a host without connection windows would let this side
    *  queue unbounded bytes ahead of that socket's other traffic, so its tunnel fails with this. Its
@@ -49,6 +50,7 @@ type PairedRuntimeBrowserNetworkTransportOptions = {
   connectionWindowRefusal?: string
   attach: PairedRuntimeTunnelAttach
   timeoutMs: number
+  recoveryDeadline?: number
   subscription?: RemoteRuntimeSubscriptionOptions
   outboundMemory: BrowserNetworkTunnelOutboundMemoryLease
   maxStreamIds?: number
@@ -67,6 +69,7 @@ export class PairedRuntimeBrowserNetworkTransport {
   private subscription: RemoteRuntimeTransportSubscription | null = null
   private startPromise: Promise<BrowserNetworkTunnelClient> | null = null
   private rejectReady: ((error: Error) => void) | null = null
+  private readonly ended = Promise.withResolvers<never>()
   private closed = false
 
   constructor(options: PairedRuntimeBrowserNetworkTransportOptions) {
@@ -78,7 +81,7 @@ export class PairedRuntimeBrowserNetworkTransport {
   }
 
   start(): Promise<BrowserNetworkTunnelClient> {
-    this.startPromise ??= this.startTransport()
+    this.startPromise ??= Promise.race([this.startTransport(), this.ended.promise])
     return this.startPromise
   }
 
@@ -87,6 +90,7 @@ export class PairedRuntimeBrowserNetworkTransport {
       return []
     }
     this.closed = true
+    this.ended.reject(error)
     this.rejectReady?.(error)
     this.rejectReady = null
     const failures: Error[] = []
@@ -119,16 +123,30 @@ export class PairedRuntimeBrowserNetworkTransport {
     })
     void ready.catch(() => undefined)
     this.rejectReady = rejectReady
-    let readyTimeout: ReturnType<typeof setTimeout> | null = null
+    const { connection, timeoutMs, recoveryDeadline = Infinity } = this.options
+    const expire = () =>
+      this.fail(
+        new RemoteRuntimeClientError('runtime_timeout', 'Browser tunnel attach timed out.'),
+        rejectReady
+      )
+    let readyTimeout =
+      typeof connection === 'function'
+        ? setTimeout(expire, Math.min(timeoutMs, recoveryDeadline - Date.now()))
+        : null
     try {
       const subscribe: PairedRuntimeTunnelSubscribe =
         this.options.subscribe ??
-        ((...args) =>
-          subscribePreparedRemoteRuntimeTransport(
+        (async (...args) => {
+          const target = typeof connection === 'function' ? await connection() : connection
+          if (this.closed) {
+            throw new Error('Browser network route closed during startup')
+          }
+          return subscribePreparedRemoteRuntimeTransport(
             this.options.environmentId ?? '',
-            this.options.connection,
+            target,
             ...args
-          ))
+          )
+        })
       const subscription = await subscribe(
         this.options.attach.method,
         this.options.attach.params,
@@ -211,14 +229,7 @@ export class PairedRuntimeBrowserNetworkTransport {
         throw new Error('Browser network route closed during startup')
       }
       this.subscription = subscription
-      readyTimeout = setTimeout(
-        () =>
-          this.fail(
-            new RemoteRuntimeClientError('runtime_timeout', 'Browser tunnel attach timed out.'),
-            rejectReady
-          ),
-        this.options.timeoutMs
-      )
+      readyTimeout ??= setTimeout(expire, timeoutMs)
       await ready
       if (this.closed || !this.tunnelValue) {
         throw new Error('Browser network route transport was not retained')
