@@ -9,6 +9,7 @@ import type {
 import type { AgentStatusObservation } from '../../../../../../shared/agent-status/contracts/agent-status-observation'
 import type { ProgramStatusFacet } from '../../../../../../shared/program-status/facet'
 import type { UserAttention } from '#shared/program-status/user-attention'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import type {
   AgentProviderSessionMetadata,
   ResumableTuiAgent,
@@ -90,6 +91,8 @@ export type AgentStatusRouting = {
   worktreeId?: string
   terminalHandle?: string
   connectionId?: string | null
+  /** The paired server this row's structured update came from; null clears the stamp. */
+  mirroredFromHostId?: ExecutionHostId | null
 }
 
 export type AgentStatusMetadata = {
