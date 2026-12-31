@@ -341,7 +341,7 @@ async function refusedRows(current: QueuedMessageTestRig) {
 }
 
 const reasonShown = {
-  shown: ['Opus 5.5 requires Claude Code 2.1.280 or later.'],
+  shown: ['Opus 5.5 needs a Claude update.'],
   waitsOnReason: true,
   sendsAgain: false
 }

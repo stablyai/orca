@@ -697,7 +697,6 @@
       "contextCleared": "コンテキストをクリアしました",
       "plan": "プラン",
       "botCreated": "ボットを作成しました",
-      "modelRequiresCliVersion": "{{model}} には {{cli}} {{minVersion}} 以降が必要です。",
       "modelRequiresNewerCli": "{{model}} には、より新しいバージョンの {{cli}} が必要です。",
       "cliUpdatedSendAgain": "{{cli}} を更新しました。もう一度送信してください。",
       "cliUpdatedNewChat": "{{cli}} を更新しました。新しいバージョンを使用するには、新しいチャットを開始してください。",

@@ -633,7 +633,6 @@
       "compaction": "Контекст сокращён",
       "contextCleared": "Контекст очищен",
       "plan": "План",
-      "modelRequiresCliVersion": "Для {{model}} требуется {{cli}} версии {{minVersion}} или новее.",
       "modelRequiresNewerCli": "Для {{model}} требуется более новая версия {{cli}}.",
       "cliUpdatedSendAgain": "{{cli}} обновлён. Отправьте сообщение ещё раз.",
       "cliUpdatedNewChat": "{{cli}} обновлён. Начните новый чат, чтобы использовать новую версию.",

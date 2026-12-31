@@ -25,6 +25,8 @@ import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { useRuntimeHostStatusViewSelector } from '@/store/slices/runtime-status/views/use-runtime-status-view'
 import { NativeChatNoticeCard, NativeChatNoticeLine } from './NativeChatNoticeCard'
 import { useNativeChatHostSetupView } from '../../host-access/native-chat-host-setup'
+import { structuredAgentSessionHostPlace } from '../../pane/ownership/use-structured-agent-session-host-label'
+import { useNativeChatOrcaStopView } from './native-chat-orca-stop-context'
 
 function hostStatusText(presentation: AgentSessionHostStatusPresentation, t: Translate): string {
   switch (presentation) {
@@ -108,16 +110,10 @@ function NativeChatWarningHostStatusCard({
 
 function modelCliTooOldText(words: ReturnType<typeof modelCliTooOldWords>, t: Translate): string {
   switch (words.copy) {
-    case 'requiresVersion':
+    case 'needsUpdate':
       return t(
-        'components.native-chat.notices.modelRequiresCliVersion',
-        '{{model}} requires {{cli}} {{minVersion}} or later.',
-        words.values
-      )
-    case 'requiresNewer':
-      return t(
-        'components.native-chat.notices.modelRequiresNewerCli',
-        '{{model}} requires a newer {{cli}}.',
+        'components.native-chat.notices.modelNeedsUpdate',
+        '{{model}} needs a {{cli}} update.',
         words.values
       )
     case 'updated':
@@ -154,6 +150,7 @@ export function NativeChatModelCliTooOldCard({
 }): React.JSX.Element {
   const t = useTranslate()
   const setup = useNativeChatHostSetupView()
+  const { hostLabel, remoteHost } = useNativeChatOrcaStopView()
   const target = setup?.host
   const { agent } = tooOld
   // By the refusing agent: the chat may have switched to another since.
@@ -173,6 +170,20 @@ export function NativeChatModelCliTooOldCard({
     backgroundWork: setup?.backgroundWork,
     goesOn: refusal?.goesOn
   })
+  if (update && !update.runnable && !landing) {
+    const blocked = t(
+      'components.native-chat.notices.modelUpdateBlocked',
+      "Orca can't update it on {{host}}. Choose another model to continue.",
+      { host: structuredAgentSessionHostPlace(remoteHost, hostLabel, t) }
+    )
+    return (
+      <NativeChatNoticeCard
+        tone="warning"
+        words={`${modelCliTooOldText(words, t)} ${blocked}`}
+        details={{ body: update.message ?? update.command, trail: null }}
+      />
+    )
+  }
   return (
     <CliUpdateCard
       text={modelCliTooOldText(words, t)}
@@ -184,7 +195,6 @@ export function NativeChatModelCliTooOldCard({
             ? { ...view, update, run }
             : null
       }
-      explained={update?.message}
       goesOn={refusal !== undefined}
       sendAgain={refusal?.sendAgain}
     />
@@ -202,7 +212,7 @@ function CliUpdateCard({
   text: string
   updated: boolean
   update: AgentCliUpdateView | null
-  explained: string | undefined
+  explained?: string
   /** The chat goes on in place, so its update is one more line of the conversation. */
   goesOn?: boolean
   sendAgain?: { run: () => void; busy: boolean } | null

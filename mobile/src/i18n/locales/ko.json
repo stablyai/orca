@@ -1054,7 +1054,6 @@
       "contextCleared": "컨텍스트 지워짐",
       "plan": "계획",
       "botCreated": "봇 생성됨",
-      "modelRequiresCliVersion": "{{model}}에는 {{cli}} {{minVersion}} 이상이 필요합니다.",
       "modelRequiresNewerCli": "{{model}}에는 더 최신 버전의 {{cli}}이(가) 필요합니다.",
       "cliUpdatedSendAgain": "{{cli}}이(가) 업데이트되었습니다. 다시 보내세요.",
       "cliUpdatedNewChat": "{{cli}}이(가) 업데이트되었습니다. 새 버전을 사용하려면 새 채팅을 시작하세요.",

@@ -23959,8 +23959,8 @@
         "permissionNextMessage": "{{mode}} sonraki mesajınızdan itibaren geçerli olur. Şimdi uygulamak için bu yanıtı durdurun.",
         "permissionOwnNextMessage": "{{agent}} ayarları sonraki mesajınızdan itibaren geçerli olur. Şimdi uygulamak için bu yanıtı durdurun.",
         "codexModelRerouted": "Codex model değiştirdi: {{from}} → {{to}}.",
-        "modelRequiresCliVersion": "{{model}}, {{cli}} {{minVersion}} veya daha yeni bir sürüm gerektirir.",
-        "modelRequiresNewerCli": "{{model}}, daha yeni bir {{cli}} sürümü gerektirir.",
+        "modelNeedsUpdate": "{{model}} için {{cli}} güncellemesi gerekiyor.",
+        "modelUpdateBlocked": "Orca, {{host}} üzerinde güncelleme yapamıyor. Devam etmek için başka bir model seçin.",
         "cliUpdatedSendAgain": "{{cli}} güncellendi. Yeniden gönderin.",
         "cliUpdatedNewChat": "{{cli}} güncellendi. Yeni sürümü kullanmak için yeni bir sohbet başlatın."
       },
