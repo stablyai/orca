@@ -68,7 +68,7 @@ async function fetchThroughProxy(
     .update(`${proxy.httpProxyUrl ?? ''}\0${proxy.httpProxyBypassRules ?? ''}`)
     .digest('hex')
     .slice(0, 32)
-  const proxySession = session.fromPartition(`orca-proxy-${key}`)
+  const proxySession = session.fromPartition(`orca-proxy-${key}`, { cache: false })
   const applied = await applyProxySettingsToSession(proxySession, proxy, { probeUrl: url })
   if (applied.source !== 'settings') {
     throw new Error('Proxy settings are invalid')

@@ -1,4 +1,5 @@
 import { stat } from 'node:fs/promises'
+import { unrefTimer } from '#shared/timers/unref-timer'
 import type { WorkerTranscriptReadResult } from './worker-transcript-read'
 import type { NativeChatLineDecoder } from '../../../../native-chat/transcript-tail-reader'
 
@@ -13,6 +14,7 @@ type Active = { generation: object; token: object; promise: Promise<WorkerTransc
 const MAX_SETTLED = 16
 const MAX_SETTLED_BYTES = 512 * 1024
 const MAX_TOTAL_BYTES = 8 * 1024 * 1024
+const SETTLED_IDLE_EVICT_MS = 5 * 60_000
 
 /** Served first pages of transcripts nobody has written since, as their bounded serialized
  *  results: 16 entries, 512 KiB each, 8 MiB in all, only each file's current version. Reads in
@@ -22,6 +24,28 @@ const settled = new Map<string, Settled>()
 const active = new Map<string, Active>()
 const resources = new Map<string, Resource>()
 let settledBytes = 0
+let settledIdleTimer: ReturnType<typeof setTimeout> | null = null
+
+function clearSettledIdleTimer(): void {
+  if (settledIdleTimer !== null) {
+    clearTimeout(settledIdleTimer)
+    settledIdleTimer = null
+  }
+}
+
+function touchSettledIdleTimer(): void {
+  clearSettledIdleTimer()
+  if (settled.size === 0) {
+    return
+  }
+  settledIdleTimer = setTimeout(() => {
+    settledIdleTimer = null
+    for (const key of settled.keys()) {
+      drop(key)
+    }
+  }, SETTLED_IDLE_EVICT_MS)
+  unrefTimer(settledIdleTimer)
+}
 
 const variantIds = new WeakMap<NativeChatLineDecoder, number>()
 let nextVariantId = 0
@@ -81,6 +105,7 @@ function admit(
   if (hit?.stamp === stamp) {
     settled.delete(key)
     settled.set(key, hit)
+    touchSettledIdleTimer()
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only successful read results are serialized into the cache.
     const result = JSON.parse(hit.json.toString('utf8')) as WorkerTranscriptReadResult
     return { kind: 'hit', result: Promise.resolve(result) }
@@ -155,6 +180,7 @@ function settle(
     }
     drop(oldest)
   }
+  touchSettledIdleTimer()
 }
 
 function drop(key: string): void {
@@ -165,6 +191,9 @@ function drop(key: string): void {
     const resource = resources.get(entry.path)
     if (resource) {
       release(entry.path, resource)
+    }
+    if (settled.size === 0) {
+      clearSettledIdleTimer()
     }
   }
 }

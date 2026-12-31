@@ -3,8 +3,8 @@ import type { GitBlameResult } from '#shared/git/blame/git-blame-types'
 
 const MAX_ENTRIES = 64
 // Head text dominates retained size; bound it like the settled diff cache does.
-const MAX_RETAINED_CODE_UNITS = 16 * 1024 * 1024
-const IDLE_EVICT_MS = 10 * 60_000
+const MAX_RETAINED_CODE_UNITS = 4 * 1024 * 1024
+const IDLE_EVICT_MS = 3 * 60_000
 
 /** LRU of immutable blame results; Map order is recency order. */
 export class GitBlameResultCache {
