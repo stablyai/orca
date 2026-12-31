@@ -3709,6 +3709,7 @@
       "workspaceKept": "\"{{name}}\"을(를) 유지했습니다"
     },
     "workspaceDetailsSheet": {
+      "checksCancelled": "체크: 취소됨",
       "checksFailing": "체크: 실패",
       "checksPassing": "체크: 통과",
       "checksPending": "체크: 대기 중",
@@ -4202,6 +4203,10 @@
       "reopenMr": "MR 다시 열기"
     },
     "mergeSheet": {
+      "squashDetailNoBase": "커밋 하나로 합침",
+      "rebaseDetailNoBase": "각 커밋을 다시 적용",
+      "subtitleNoBase": "PR의 대상 브랜치로",
+      "subtitleMrNoBase": "MR의 대상 브랜치로",
       "squashDetail": "{{base}}에 커밋 하나로 합침",
       "mergeDetail": "모든 커밋 유지",
       "rebaseDetail": "각 커밋을 {{base}} 위에 다시 적용",
@@ -5428,6 +5433,7 @@
       "selectAll": "모두 선택"
     },
     "terminalInput": {
+      "notSentAsking": "전송되지 않음, 에이전트가 질문했습니다",
       "notSentReconnecting": "전송되지 않음, 다시 연결하는 중"
     }
   },
@@ -10476,6 +10482,18 @@
         "notYet": "Teams에서 {{name}}에게 요청할 수 있는 사람을 고르려면 먼저 설정을 완료하세요.",
         "noMatchDetail": "{{name}}와(과) 함께 속한 팀의 사람만 추가할 수 있습니다. 그 외 사람은 나에게 문의하라는 비공개 메시지를 받습니다."
       }
+    },
+    "delete": {
+      "chats": "{{name}} 봇과 모든 채팅이 영구적으로 삭제됩니다.",
+      "chatsShared": "{{name}} 봇과 모든 사람이 이 봇과 나눈 채팅이 영구적으로 삭제됩니다.",
+      "trash": "파일은 휴지통으로 이동합니다.",
+      "recycleBin": "파일은 휴지통으로 이동합니다.",
+      "noTrash": "파일은 그 컴퓨터에 남습니다.",
+      "inUse": "안에 프로젝트나 워크스페이스가 있어 폴더는 남습니다.",
+      "notItsOwn": "다른 곳에서 사용 중일 수 있어 폴더는 남습니다.",
+      "changed": "변경된 내용이 있어 {{name}} 봇은 아직 삭제되지 않았습니다.",
+      "agentCopies_one": "{{agents}}에는 자체 채팅 사본이 남습니다.",
+      "agentCopies_other": "{{agents}}에는 자체 채팅 사본이 남습니다."
     }
   },
   "sidebar": {
