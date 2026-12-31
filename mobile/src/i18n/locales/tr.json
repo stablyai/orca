@@ -5698,7 +5698,7 @@
       "loadingCommitted": "Commit'lenen değişiklikler yükleniyor…",
       "openChangedFile": "Değiştirilen {{path}} dosyasını aç",
       "openCommittedChange": "{{path}} için commit'lenen değişikliği aç",
-      "renamedFrom": "önceki yol: {{path}}",
+      "renamedFrom": "kaynak: {{path}}",
       "stageFile": "{{path}} dosyasını stage et",
       "unresolvedConflict": "Çözülmemiş çakışma",
       "unstageFile": "{{path}} dosyasını stage'den çıkar",

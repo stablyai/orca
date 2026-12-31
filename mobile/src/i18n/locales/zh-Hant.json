@@ -5695,7 +5695,7 @@
       "openChangedFile": "開啟已變更的檔案 {{path}}",
       "openCommittedChange": "開啟 {{path}} 的已提交變更",
       "discard": "放棄",
-      "renamedFrom": "原為 {{path}}",
+      "renamedFrom": "原路徑 {{path}}",
       "stageFile": "暫存 {{path}}",
       "discardFile": "放棄 {{path}}",
       "unresolvedConflict": "未解決的衝突",

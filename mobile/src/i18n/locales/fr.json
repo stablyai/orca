@@ -5915,7 +5915,7 @@
       "openChangedFile": "Ouvrir le fichier modifié {{path}}",
       "openCommittedChange": "Ouvrir la modification committée de {{path}}",
       "discard": "Abandonner",
-      "renamedFrom": "anciennement {{path}}",
+      "renamedFrom": "depuis {{path}}",
       "stageFile": "Indexer {{path}}",
       "discardFile": "Abandonner {{path}}",
       "unresolvedConflict": "Conflit non résolu",

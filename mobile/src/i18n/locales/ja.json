@@ -5764,7 +5764,7 @@
       "openChangedFile": "変更されたファイル {{path}} を開く",
       "openCommittedChange": "{{path}} のコミット済みの変更を開く",
       "discard": "破棄",
-      "renamedFrom": "変更前: {{path}}",
+      "renamedFrom": "元のパス: {{path}}",
       "stageFile": "{{path}} をステージ",
       "discardFile": "{{path}} を破棄",
       "unresolvedConflict": "未解決の競合",
