@@ -16,9 +16,11 @@ import {
 import { chatPaneKey, chatPaneKeySessionId } from '#shared/agent-session/view/chat-pane-address'
 import type { AgentStatusEntry } from '#shared/agent-status/contracts/agent-status-types'
 import type { Bot } from '#shared/bot-types'
+import { botItemGroupOf, botItemStaleDays } from '#shared/bots/bot-item-groups'
 import { isBotGroupMemberSession, type BotGroup } from '#shared/bots/groups/bot-group'
 import { botWorkerChatMap } from '#shared/bots/groups/bot-group-items-scope'
 import {
+  botLiveWorkingExtraChatCount,
   collectBotLiveWorkingRows,
   type BotLiveSessionInput,
   type BotLiveWorkingItemRef,
@@ -127,28 +129,17 @@ function useMovedGroupRoomFeedEntries(
   return useSyncExternalStore(subscribe, getSnapshot, () => EMPTY_FEED_AGENT_STATUS_ENTRIES)
 }
 
-export function useBotLiveWorking({
+function useBotLiveSessionSources({
   bot,
-  workingItems,
-  activity,
-  chatIds = null,
-  enabled = true,
+  active,
   group = null,
-  groupRooms,
-  itemOfDispatch,
-  now
+  groupRooms
 }: {
   bot: Bot
-  workingItems: readonly BotLiveWorkingItemRef[]
-  activity: Pick<BotActivity, 'workers' | 'inProgress'>
-  chatIds?: readonly string[] | null
-  enabled?: boolean
+  active: boolean
   group?: BotGroup | null
   groupRooms?: readonly BotLiveGroupRoomSeat[]
-  itemOfDispatch?: (dispatchId: string) => Pick<BotItem, 'chat' | 'madeBy'> | null
-  now: number
-}): readonly BotLiveWorkingRow[] {
-  const active = enabled && (chatIds === null || chatIds.length > 0)
+}) {
   const others = useBotOthersWorkScope(active ? bot : null)
   const { chats } = useBotChatTree(active ? bot : null)
   const ownChats = useBotOwnChats(active ? bot : null)
@@ -156,13 +147,14 @@ export function useBotLiveWorking({
   const ownership = useWindowOwnershipSnapshot()
   const ownedHere = isWorkspaceOwnedByThisWindow(homeWorkspaceId, bot.hostId, ownership)
 
+  const homeChatSessionId = bot.chatSessionId
   const paneKeys = useMemo(() => {
     if (!active) {
       return []
     }
     const keys = new Set<string>()
-    if (bot.chatSessionId) {
-      keys.add(chatPaneKey(bot.chatSessionId))
+    if (homeChatSessionId) {
+      keys.add(chatPaneKey(homeChatSessionId))
     }
     for (const chat of chats) {
       keys.add(chatPaneKey(chat.chatId))
@@ -177,7 +169,7 @@ export function useBotLiveWorking({
       keys.add(chatPaneKey(seat.sessionId))
     }
     return [...keys]
-  }, [active, bot.chatSessionId, chats, ownChats, groupRooms])
+  }, [active, homeChatSessionId, chats, ownChats, groupRooms])
 
   const ownEntries = useAppStoreFieldsWhen(
     active && paneKeys.length > 0,
@@ -210,9 +202,9 @@ export function useBotLiveWorking({
   )
   const groupFeedEntries = useMovedGroupRoomFeedEntries(group, bot.id, groupRooms, active)
 
-  return useMemo(() => {
+  const sessions = useMemo(() => {
     if (!active) {
-      return NO_LIVE_ROWS
+      return []
     }
 
     const chatBySessionId = new Map<string, (typeof chats)[number]>()
@@ -267,12 +259,12 @@ export function useBotLiveWorking({
       recordEntry(entry, false)
     }
 
-    const sessions: BotLiveSessionInput[] = []
+    const next: BotLiveSessionInput[] = []
     for (const [sessionId, entry] of entryBySessionId) {
       const chat = chatBySessionId.get(sessionId)
       const groupSeat = groupSeatBySessionId.get(sessionId)
-      const isHomeChat = sessionId === bot.chatSessionId || chat?.origin === 'home'
-      sessions.push({
+      const isHomeChat = sessionId === homeChatSessionId || chat?.origin === 'home'
+      next.push({
         sessionId,
         chatId: chat?.chatId,
         isHomeChat,
@@ -289,8 +281,141 @@ export function useBotLiveWorking({
         closed: chat?.closed === true
       })
     }
+    return next
+  }, [
+    active,
+    homeChatSessionId,
+    chats,
+    ownChats,
+    groupRooms,
+    ownEntries,
+    homeEntries,
+    homeFeedEntries,
+    groupFeedEntries
+  ])
 
-    const workers = botWorkerChatMap(chats)
+  const workers = useMemo(() => (active ? botWorkerChatMap(chats) : null), [active, chats])
+
+  return { others, sessions, workers }
+}
+
+export function useBotLiveWorking({
+  bot,
+  workingItems,
+  activity,
+  chatIds = null,
+  enabled = true,
+  group = null,
+  groupRooms,
+  itemOfDispatch,
+  now
+}: {
+  bot: Bot
+  workingItems: readonly BotLiveWorkingItemRef[]
+  activity: Pick<BotActivity, 'workers' | 'inProgress'>
+  chatIds?: readonly string[] | null
+  enabled?: boolean
+  group?: BotGroup | null
+  groupRooms?: readonly BotLiveGroupRoomSeat[]
+  itemOfDispatch?: (dispatchId: string) => Pick<BotItem, 'chat' | 'madeBy'> | null
+  now: number
+}): readonly BotLiveWorkingRow[] {
+  const active = enabled && (chatIds === null || chatIds.length > 0)
+  const { others, sessions, workers } = useBotLiveSessionSources({ bot, active, group, groupRooms })
+
+  return useMemo(() => {
+    if (!active || !workers) {
+      return NO_LIVE_ROWS
+    }
+    const rows = collectBotLiveWorkingRows({
+      bot,
+      workingItems,
+      activity,
+      sessions,
+      chatIds,
+      others,
+      workerChatOf: (workerKey) => workers.get(workerKey)?.chatId ?? null,
+      itemOfDispatch,
+      now
+    })
+    return rows.length > 0 ? rows : NO_LIVE_ROWS
+  }, [active, bot, workingItems, activity, sessions, chatIds, others, workers, itemOfDispatch, now])
+}
+
+/** Collects live working rows for a single-bot panel while computing the unfiltered header
+ *  working count increment from one shared store/feed subscription. */
+export function useBotPanelLiveWorking({
+  bot,
+  workingItems,
+  allItems,
+  activity,
+  chatIds = null,
+  listEnabled,
+  headerEnabled,
+  itemOfDispatch,
+  now
+}: {
+  bot: Bot
+  workingItems: readonly BotLiveWorkingItemRef[]
+  /** Unfiltered bot items for header deduplication when a list filter or teammate view is active. */
+  allItems: readonly BotItem[] | null
+  activity: Pick<BotActivity, 'workers' | 'inProgress'>
+  chatIds?: readonly string[] | null
+  listEnabled: boolean
+  headerEnabled: boolean
+  itemOfDispatch?: (dispatchId: string) => Pick<BotItem, 'chat' | 'madeBy'> | null
+  now: number
+}): { liveWorking: readonly BotLiveWorkingRow[]; headerExtraWorking: number } {
+  const listActive = listEnabled && (chatIds === null || chatIds.length > 0)
+  const active = listActive || headerEnabled
+  const { others, sessions, workers } = useBotLiveSessionSources({ bot, active })
+  const staleDays = botItemStaleDays(bot.itemsStale)
+  const homeChatSessionId = bot.chatSessionId
+  const reuseListWorking = listActive && chatIds === null
+
+  const headerWorkingItems = useMemo(
+    () =>
+      reuseListWorking || !allItems
+        ? workingItems
+        : allItems.filter((item) => botItemGroupOf(item, staleDays, now) === 'working'),
+    [reuseListWorking, allItems, workingItems, staleDays, now]
+  )
+
+  const headerRows = useMemo(() => {
+    if (!headerEnabled || !workers) {
+      return NO_LIVE_ROWS
+    }
+    const rows = collectBotLiveWorkingRows({
+      bot,
+      workingItems: headerWorkingItems,
+      activity,
+      sessions,
+      chatIds: null,
+      others,
+      workerChatOf: (workerKey) => workers.get(workerKey)?.chatId ?? null,
+      itemOfDispatch,
+      now
+    })
+    return rows.length > 0 ? rows : NO_LIVE_ROWS
+  }, [
+    headerEnabled,
+    workers,
+    bot,
+    headerWorkingItems,
+    activity,
+    sessions,
+    others,
+    itemOfDispatch,
+    now
+  ])
+
+  const liveWorking = useMemo(() => {
+    if (!listActive || !workers) {
+      return NO_LIVE_ROWS
+    }
+    if (headerEnabled && chatIds === null && workingItems === headerWorkingItems) {
+      return headerRows
+    }
     const rows = collectBotLiveWorkingRows({
       bot,
       workingItems,
@@ -304,22 +429,27 @@ export function useBotLiveWorking({
     })
     return rows.length > 0 ? rows : NO_LIVE_ROWS
   }, [
-    active,
-    bot,
-    workingItems,
-    activity,
+    listActive,
+    workers,
+    headerEnabled,
     chatIds,
+    workingItems,
+    headerWorkingItems,
+    headerRows,
+    bot,
+    activity,
+    sessions,
     others,
-    chats,
-    ownChats,
-    groupRooms,
-    ownEntries,
-    homeEntries,
-    homeFeedEntries,
-    groupFeedEntries,
     itemOfDispatch,
     now
   ])
+
+  const headerExtraWorking = useMemo(
+    () => (headerEnabled ? botLiveWorkingExtraChatCount(headerRows, homeChatSessionId) : 0),
+    [headerEnabled, headerRows, homeChatSessionId]
+  )
+
+  return { liveWorking, headerExtraWorking }
 }
 
 /** Opens a live working row's underlying chat, group room, worker pane, or automation run. */

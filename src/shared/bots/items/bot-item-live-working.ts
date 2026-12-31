@@ -529,6 +529,22 @@ export function mergeBotLiveWorkingRows(
   return inputs.flatMap(collectBotLiveWorkingRows).sort(compareLiveWorkingRows)
 }
 
+/** Counts live chat rows not already included in `botNow` (`useBotNow` tracks only
+ *  `bot.chatSessionId`): side chats, group seats, and any Home Chat successor session
+ *  created by `/clear`. */
+export function botLiveWorkingExtraChatCount(
+  rows: readonly BotLiveWorkingRow[],
+  homeChatSessionId: string | null
+): number {
+  let count = 0
+  for (const row of rows) {
+    if (row.kind === 'chat' && (!row.isHomeChat || row.sessionId !== homeChatSessionId)) {
+      count += 1
+    }
+  }
+  return count
+}
+
 /** Filters live working rows using the same query matcher as `createBotItemsSearchIndex`. */
 export function filterBotLiveWorkingRowsByQuery(
   rows: readonly BotLiveWorkingRow[],

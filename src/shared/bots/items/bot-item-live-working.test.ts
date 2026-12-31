@@ -5,6 +5,7 @@ import { botOthersWorkScope } from '../sharing/bot-others-work'
 import type { BotActivity, BotWorkerRow } from '../work/bot-activity-model'
 import { makeTestBotItem } from './bot-item.test-fixture'
 import {
+  botLiveWorkingExtraChatCount,
   collectBotLiveWorkingRows,
   filterBotLiveWorkingRowsByQuery,
   mergeBotLiveWorkingRows,
@@ -486,5 +487,85 @@ describe('collectBotLiveWorkingRows', () => {
     const filtered = filterBotLiveWorkingRowsByQuery(rows, 'windows', (row) => row.title)
     expect(filtered?.rows.map((row) => row.key)).toEqual(['live:bot-a:chat:own-side'])
     expect(filtered?.matches.get('live:bot-a:chat:own-side')).toEqual([{ start: 4, end: 11 }])
+  })
+
+  it('counts side chats and /clear Home Chat successors for the header without double-counting Home Chat or breaking under list filters', () => {
+    const bot = makeBot('bot-a', { chatSessionId: 'bot-a-home' })
+
+    // Normal Home Chat + live side chat + live worker: Home Chat and worker are already in `now.working`,
+    // so only the live side chat adds (+1).
+    const normalHomeRows = collectBotLiveWorkingRows({
+      bot,
+      workingItems: [],
+      activity: {
+        workers: [makeWorker('disp-1', { title: 'Active worker' })],
+        inProgress: []
+      },
+      sessions: [
+        { sessionId: 'bot-a-home', isHomeChat: true, status: makeStatus() },
+        { sessionId: 'side-1', title: 'Side chat', status: makeStatus() }
+      ],
+      chatIds: null,
+      now: NOW
+    })
+    expect(botLiveWorkingExtraChatCount(normalHomeRows, bot.chatSessionId)).toBe(1)
+
+    // After `/clear`, Home Chat runs in a successor session (`sessionId !== bot.chatSessionId`)
+    // that `useBotNow` misses, so both the cleared Home Chat and side chat count (+2).
+    const clearedHomeRows = collectBotLiveWorkingRows({
+      bot,
+      workingItems: [],
+      activity: EMPTY_ACTIVITY,
+      sessions: [
+        {
+          sessionId: 'bot-a-home-cleared',
+          chatId: 'bot-a-home',
+          isHomeChat: true,
+          status: makeStatus()
+        },
+        { sessionId: 'side-1', title: 'Side chat', status: makeStatus() }
+      ],
+      chatIds: null,
+      now: NOW
+    })
+    expect(botLiveWorkingExtraChatCount(clearedHomeRows, bot.chatSessionId)).toBe(2)
+
+    // When a list chat filter excludes `side-1`, the list rows drop to 0 while the unfiltered
+    // header calculation still counts `side-1` (+1) and keeps working-item deduplication intact.
+    const sideOnlySessions = [{ sessionId: 'side-1', title: 'Side chat', status: makeStatus() }]
+    const listFilteredRows = collectBotLiveWorkingRows({
+      bot,
+      workingItems: [],
+      activity: EMPTY_ACTIVITY,
+      sessions: sideOnlySessions,
+      chatIds: ['other-chat'],
+      now: NOW
+    })
+    const headerUnfilteredRows = collectBotLiveWorkingRows({
+      bot,
+      workingItems: [],
+      activity: EMPTY_ACTIVITY,
+      sessions: sideOnlySessions,
+      chatIds: null,
+      now: NOW
+    })
+    const headerDedupedRows = collectBotLiveWorkingRows({
+      bot,
+      workingItems: [
+        makeTestBotItem(9, {
+          owner: { botId: 'bot-a', name: 'Bot A' },
+          status: 'working',
+          chat: { id: 'side-1', kind: 'chat', title: 'Side chat' }
+        })
+      ],
+      activity: EMPTY_ACTIVITY,
+      sessions: sideOnlySessions,
+      chatIds: null,
+      now: NOW
+    })
+
+    expect(listFilteredRows).toEqual([])
+    expect(botLiveWorkingExtraChatCount(headerUnfilteredRows, bot.chatSessionId)).toBe(1)
+    expect(botLiveWorkingExtraChatCount(headerDedupedRows, bot.chatSessionId)).toBe(0)
   })
 })

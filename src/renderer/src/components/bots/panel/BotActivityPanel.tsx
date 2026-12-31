@@ -89,7 +89,7 @@ import {
   useBotItemsShownGroups,
   useBotItemsShownRead
 } from '../items/list/use-bot-items-shown-list'
-import { openBotLiveWorkingRow, useBotLiveWorking } from '../items/list/use-bot-live-working'
+import { openBotLiveWorkingRow, useBotPanelLiveWorking } from '../items/list/use-bot-live-working'
 import { useRightSidebarGutterResize } from '@/components/right-sidebar/layout/right-sidebar-gutter-resize'
 
 /** Focus after the panel shows Activity again: the gear that opened settings. */
@@ -223,14 +223,17 @@ function BotActivityTab({
   const seenAtOpen = useBotItemsSeenMark(bot, shown.read, shownRead.landed)
   const list = useBotItemsShownGroups(bot, shown, filter, clock, seenAtOpen ?? '')
   const teammate = botPickedOther(shownPick, entries)?.label ?? null
-  const byDispatch = useMemo(() => botItemsByDispatch(read?.items ?? []), [read])
+  const readItems = read?.items ?? null
+  const byDispatch = useMemo(() => botItemsByDispatch(readItems ?? []), [readItems])
   const itemOfDispatch = useCallback((id: string) => byDispatch.get(id) ?? null, [byDispatch])
-  const liveWorking = useBotLiveWorking({
+  const { liveWorking, headerExtraWorking } = useBotPanelLiveWorking({
     bot,
     workingItems: list.groups.working,
+    allItems: readItems,
     activity,
     chatIds: filter.chatIds,
-    enabled: Boolean(list.read && seenAtOpen !== null && !filter.needsYou && !teammate),
+    listEnabled: Boolean(list.read && seenAtOpen !== null && !filter.needsYou && !teammate),
+    headerEnabled: Boolean(read || list.read),
     itemOfDispatch,
     now: clock
   })
@@ -381,13 +384,7 @@ function BotActivityTab({
         <div className="flex flex-col">
           <BotPanelHeader
             bot={bot}
-            now={{
-              needsYou,
-              // `now.working` already counts Home Chat, workers, runs and threads; add only live side chats.
-              working:
-                now.working +
-                liveWorking.filter((row) => row.kind === 'chat' && !row.isHomeChat).length
-            }}
+            now={{ needsYou, working: now.working + headerExtraWorking }}
             quiet={quiet}
             picture={picture}
             offline={offline}

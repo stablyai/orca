@@ -129,7 +129,9 @@ const MemberReader = memo(function MemberReader({
     // Side chats and group room seats are not counted in botNow/botScopedOwnWork; add them here
     // and mark their sessionIds counted so BotGroupPanelHeader does not double-count.
     const extraSessions = liveWorking.flatMap((row) =>
-      row.kind === 'chat' && row.sessionId && !(chatIds === null && row.isHomeChat)
+      row.kind === 'chat' &&
+      row.sessionId &&
+      !(chatIds === null && row.isHomeChat && row.sessionId === bot.chatSessionId)
         ? [row.sessionId]
         : []
     )
