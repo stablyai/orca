@@ -102,12 +102,12 @@ export async function startBackendCore(host: BackendCoreHost): Promise<OrcadHand
       activateBackendServices({
         supervised: host.supervised,
         registerCleanup,
-        activate: async (cleanup, watchdog) => {
+        activate: async (cleanup, startProbe) => {
           const { activateBackendRuntime } = await import('./core-runtime-activation')
-          const setClose = (close: () => Promise<void>): void => {
+          return activateBackendRuntime(host, cleanup, profileShutdown, async (close) => {
             closeObservability = close
-          }
-          return activateBackendRuntime(host, cleanup, profileShutdown, setClose, watchdog)
+            await startProbe(userDataPath)
+          })
         }
       }),
     async () => {
