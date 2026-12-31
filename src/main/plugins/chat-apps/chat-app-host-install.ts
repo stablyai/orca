@@ -50,7 +50,7 @@ export function installChatAppHost(options: {
     ChatAppConnectionKeeperDeps,
     'botExists' | 'botBeingDeleted' | 'listAccounts' | 'onStateChanged'
   > &
-    Omit<ChatAppInboxDeps, 'state' | 'outbox' | 'questions' | 'working' | 'filesFolder'> &
+    Omit<ChatAppInboxDeps, 'state' | 'outbox' | 'questions' | 'working' | 'press' | 'filesFolder'> &
     Pick<ChatAppOutboxDeps, 'tellOwner'>
 }): InstalledChatAppHost {
   const { userDataPath, deps } = options
@@ -103,15 +103,22 @@ export function installChatAppHost(options: {
         drained: (account) => working.clean(account)
       })
       posts = outbox
-      actions = new ChatAppActions({ state, outbox, bot: deps.bot })
+      actions = new ChatAppActions({
+        state,
+        outbox,
+        bot: deps.bot,
+        comesBack: (account) => running?.staysOn(account) ?? false
+      })
       const working = new ChatAppWorkingPosts({ ...deps, state, outbox })
       const questions = new ChatAppQuestions({ ...deps, state, outbox, working })
+      const presses = new ChatAppPresses({ ...deps, state, outbox, questions, working })
+      const press = presses.pressed.bind(presses)
       return new ChatAppConnectionKeeper({
         ...deps,
         store: new ChatAppAccountStore(credentialFilePath()),
-        inbox: new ChatAppInbox({ ...deps, state, outbox, questions, working, filesFolder }),
+        inbox: new ChatAppInbox({ ...deps, state, outbox, questions, working, press, filesFolder }),
         outbox,
-        presses: new ChatAppPresses({ ...deps, outbox, questions, working }),
+        presses,
         clearPluginData
       })
     },

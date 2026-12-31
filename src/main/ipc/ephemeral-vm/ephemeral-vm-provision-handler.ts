@@ -1,22 +1,22 @@
 import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
 import type { Store } from '../../persistence/loading-store/store'
-import { getEphemeralVmRecipeResultConnection } from '../../../shared/remote-runtime/ephemeral-vm-recipes/ephemeral-vm-recipes'
+import { getEphemeralVmRecipeResultConnection } from '#shared/remote-runtime/ephemeral-vm-recipes/ephemeral-vm-recipes'
 import {
   getEphemeralVmRecipeResultWarnings,
   type EphemeralVmRecipeResultWarning
-} from '../../../shared/remote-runtime/ephemeral-vm-recipes/ephemeral-vm-recipe-diagnostics'
-import { redactEphemeralVmRecipeDiagnosticText } from '../../../shared/remote-runtime/ephemeral-vm-recipes/ephemeral-vm-recipe-diagnostic-redaction'
-import { getProvisionedRootRecipeRepoUrl } from '../../../shared/remote-runtime/ephemeral-vm-recipes/ephemeral-vm-recipe-repo-url'
-import { updateEphemeralVmRuntimeStatus } from '../../../shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-runtime-store'
+} from '#shared/remote-runtime/ephemeral-vm-recipes/ephemeral-vm-recipe-diagnostics'
+import { redactEphemeralVmRecipeDiagnosticText } from '#shared/remote-runtime/ephemeral-vm-recipes/ephemeral-vm-recipe-diagnostic-redaction'
+import { getProvisionedRootRecipeRepoUrl } from '#shared/remote-runtime/ephemeral-vm-recipes/ephemeral-vm-recipe-repo-url'
+import { updateEphemeralVmRuntimeStatus } from '#shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-runtime-store'
 import {
   requireEphemeralVmRecipeResult,
   type EphemeralVmProvisionedRuntimeRecord
-} from '../../../shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-runtimes'
-import { addEnvironmentFromPairingCode } from '../../../shared/remote-runtime/host-store/runtime-environment-store'
+} from '#shared/remote-runtime/ephemeral-vm-store/ephemeral-vm-runtimes'
+import { addEnvironmentFromPairingCode } from '#shared/remote-runtime/host-store/runtime-environment-store'
 import {
   redactRuntimeEnvironment,
   type PublicKnownRuntimeEnvironment
-} from '../../../shared/remote-runtime/host-catalog/runtime-environments'
+} from '#shared/remote-runtime/host-catalog/runtime-environments'
 import {
   cleanupEphemeralVmRuntime,
   provisionEphemeralVmRuntime
@@ -26,8 +26,8 @@ import { getRecipeRepo, resolveRecipeWithSourceForRepo } from './ephemeral-vm-re
 import {
   canUseRepoWideTrust,
   isOrcaHookContentApproved
-} from '../../../shared/workspace-setup/hooks/orca-hook-trust-entries'
-import { getVmRecipeTrustContent } from '../../../shared/workspace-setup/hooks/orca-hook-vm-recipe-config'
+} from '#shared/workspace-setup/hooks/orca-hook-trust-entries'
+import { getVmRecipeTrustContent } from '#shared/workspace-setup/hooks/orca-hook-vm-recipe-config'
 import { hashOrcaHookTrustContent } from '../../workspace-hooks/created-worktree-setup-trust'
 import { getCommittedStoreTrustedOrcaHooks } from '../../runtime/client/mutate-trusted-orca-hooks'
 import type { PluginService } from '../../plugins/plugin-service'
@@ -39,8 +39,8 @@ import {
   ephemeralVmFailure,
   pickEphemeralVmFailureCode,
   type EphemeralVmFailure
-} from '../../../shared/remote-runtime/ephemeral-vm-recipes/ephemeral-vm-failure-copy'
-import { errorMessage } from '../../../shared/errors/error-message'
+} from '#shared/remote-runtime/ephemeral-vm-recipes/ephemeral-vm-failure-copy'
+import { errorMessage } from '#shared/errors/error-message'
 
 export type EphemeralVmProvisionIpcResult =
   | {

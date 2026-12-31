@@ -4,8 +4,8 @@ import type {
   BrowserDownloadFinishedEvent,
   BrowserDownloadProgressEvent,
   BrowserDownloadRequestedEvent
-} from '../../../../../shared/browser/guest-lifecycle/browser-guest-events'
-import type { BrowserScreencastDownloadResult } from '../../../../../shared/browser/runtime/runtime-browser-contracts'
+} from '#shared/browser/guest-lifecycle/browser-guest-events'
+import type { BrowserScreencastDownloadResult } from '#shared/browser/runtime/runtime-browser-contracts'
 import type { ActiveDownload } from './browser-active-download'
 import type { BrowserPageEvents } from '../../page-activity/browser-page-events'
 

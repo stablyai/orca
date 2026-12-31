@@ -7,8 +7,8 @@ import {
 } from '../../agent/agent-picker-inventory-source'
 import { buildBotNewChatSearchOptions } from '../../bots/chats/bot-new-chat-search-options'
 import { botNewChatLaunch } from '../../bots/chats/use-bot-new-chat-launch'
-import type { BotNewChatAgent } from '../../../../../shared/bots/settings/bot-agent-choices'
-import type { Bot } from '../../../../../shared/bot-types'
+import type { BotNewChatAgent } from '#shared/bots/settings/bot-agent-choices'
+import type { Bot } from '#shared/bot-types'
 import type { NewTabAgentMenuRow } from '#shared/agent-launch/picker/agent-launch-picker-rows'
 import {
   buildAgentPickerLaunchOptions,

@@ -23,7 +23,7 @@ import {
 import { isRateLimitRefresh } from '../review-state/checks-panel-review-state-model'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { localizedHostedReviewCopy } from '@/i18n/hosted-review-localized-copy'
-import { isGitHubPRSuppressed } from '../../../../../../shared/worktree/hosted-review/github-pr-suppression'
+import { isGitHubPRSuppressed } from '#shared/worktree/hosted-review/github-pr-suppression'
 import { useNow } from '@/lib/window-activity/use-now'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { opensInForkParent } from '#shared/source-control/hosted-review/hosted-review-contracts'

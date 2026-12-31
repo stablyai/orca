@@ -72,7 +72,7 @@ worktree:
 The Create Workspace dialog uses type-ahead comboboxes for **Project** and **Run on**:
 
 - Type to filter; Enter commits the armed row.
-- **Project** always keeps **Add a new project** pinned at the bottom — create never dead-ends when the install has no projects yet.
+- **Project** always keeps **Add project** pinned at the bottom — create never dead-ends when the install has no projects yet.
 - **Run on** lists ready hosts and recipes, plus hosts that still need project setup on that machine. On a setup-needed host, choose **Set project location** without leaving the create form, then browse to an existing checkout/folder or clone the Git repository onto that host. Orca selects the newly ready location so you can continue creating the worktree. Disconnected SSH / remote hosts can offer **Connect** without selecting them as the run target. **Add host** stays pinned for SSH or Remote Orca Server targets.
 - Set a preferred host under **Settings → General → Workspaces → Default host for new worktrees**. Orca preselects that host here when the project is configured on it; **Automatic** keeps the host choice per workspace.
 - The **Agent** selector (collapsed or expanded) can **Set as default** for the agent you pick on create, including Blank Terminal.
@@ -90,7 +90,7 @@ By default Orca derives the new worktree's branch name from the workspace name y
 
 A workspace name you type is used for the branch even when **Automatically rename branches and worktrees** is on; automatic renaming replaces only names Orca generated.
 
-You can also create a child worktree from an existing worktree's context menu. The same drawer lets you choose an active worktree from the same repository as the new workspace's **Parent workspace**. This only nests the workspaces in Orca's sidebar; it does not change Git history or branches. Orca excludes archived workspaces and choices that would create a cycle.
+You can also create a child worktree from an existing worktree's context menu. The same drawer's **Nest under** field lets you choose an active worktree from the same repository for the new workspace. This only nests the workspaces in Orca's sidebar; it does not change Git history or branches. Orca excludes archived workspaces and choices that would create a cycle.
 
 When you create from a **Linear issue**, Orca uses Linear's own branch name for that issue (when Linear provides one) as the branch override — the same name Linear would suggest in its UI — instead of only slugifying the issue title.
 
@@ -126,7 +126,7 @@ A parent worktree shows its nested children under an **N children** chip; click 
 
 Double-click a worktree title in the sidebar to rename it inline. Double-clicking elsewhere on the card still opens the full edit dialog. **Edit Details…** has a **Linked work** section that attaches several reviews and tasks to one workspace — paste a GitHub, GitLab, Linear, or Jira URL, or search a connected provider. Attached items are grouped into **Reviews** (pull and merge requests) and **Issues & tasks** with a running count, and a workspace card shows them stacked; links must belong to the workspace's repository. For SSH workspaces whose host is disconnected, the card title row can show an inline reconnect control (see [SSH worktrees](/docs/ssh)).
 
-Right-click a single workspace and choose **Copy Worktree Name** to copy the canonical name Orca uses for worktree selectors. It follows the custom name, branch, then folder fallback, so it also works for folder workspaces and workspaces whose custom name was cleared.
+Right-click a single workspace and choose **Copy** → **Worktree Name** to copy the canonical name Orca uses for worktree selectors. It follows the custom name, branch, then folder fallback, so it also works for folder workspaces and workspaces whose custom name was cleared.
 
 When you rename a workspace yourself, Orca keeps that display name when the worktree's branch changes. Clear the custom name to resume automatic branch-derived naming; names Orca generated continue to follow the branch.
 
@@ -146,7 +146,7 @@ From a terminal, use `orca workspace cleanup preview --json` to see every row th
 
 ## Preserved branches
 
-Bulk-deleting workspaces (sidebar multi-select or Resource Manager cleanup) still removes the on-disk folders. If git refuses to drop a local branch because it may contain unmerged commits, Orca keeps those branches and shows a toast such as **Review N Branches**. Opening it lists the kept branches so you can force-delete some and leave others. Unselected branches stay in the repository; workspace folders are not restored.
+Bulk-deleting workspaces (sidebar multi-select or Resource Manager cleanup) still removes the on-disk folders. If git refuses to drop a local branch because it may contain unmerged commits, Orca keeps those branches and shows a toast such as **N branches to review**. Opening it lists the kept branches so you can force-delete some and leave others. Unselected branches stay in the repository; workspace folders are not restored.
 
 ## Multi-repo project groups & folder workspaces
 
@@ -156,7 +156,7 @@ To create one, hover the project group's header row in the sidebar and click the
 
 Folder project workspace setup and archive scripts run in the shared project folder: setup runs when creating a workspace, and archive runs before removal. The same folder is shared by its workspaces, so account for that when writing scripts.
 
-Multi-repo folder workspaces can also parent other workspaces, including workspaces on another machine. Use **Set Parent** or drag a workspace under the folder to group related work across hosts in the sidebar.
+Multi-repo folder workspaces can also parent other workspaces, including workspaces on another machine. Use **Set Parent Worktree...** or drag a workspace under the folder to group related work across hosts in the sidebar.
 
 When deleting a project group, Orca also offers a checkbox to remove the group's contained projects (the underlying repo registrations) in the same action — so cleanup of a no-longer-used cluster is one confirmation, not several.
 

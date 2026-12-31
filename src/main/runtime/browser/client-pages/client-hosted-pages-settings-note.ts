@@ -1,7 +1,7 @@
 import type { RuntimeKey } from '../../construction/runtime-key'
 import { getRuntimeBrowserPageRegistry } from './runtime-browser-page-registry'
 
-export type ClientHostedPagesSettingsNote = { clientHostedPagesNote?: string }
+type ClientHostedPagesSettingsNote = { clientHostedPagesNote?: string }
 
 type HostSetting = 'identity' | 'extensions'
 

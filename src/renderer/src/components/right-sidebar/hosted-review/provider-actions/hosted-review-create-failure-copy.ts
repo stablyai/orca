@@ -3,13 +3,13 @@ import type {
   CreateHostedReviewResult,
   CreateStackedHostedReviewResult,
   HostedReviewProvider
-} from '../../../../../../shared/source-control/hosted-review/hosted-review-contracts'
-import type { GitUpstreamStatus } from '../../../../../../shared/git/status/git-status-types'
+} from '#shared/source-control/hosted-review/hosted-review-contracts'
+import type { GitUpstreamStatus } from '#shared/git/status/git-status-types'
 import { needsSyncDetail } from './hosted-review-needs-sync-copy'
 import { translate } from '@/i18n/i18n'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import type { Translate } from '@/i18n/use-translate'
-import { isStackedReviewFailureReason } from '../../../../../../shared/source-control/hosted-review/stacked-hosted-review-failure-copy'
+import { isStackedReviewFailureReason } from '#shared/source-control/hosted-review/stacked-hosted-review-failure-copy'
 import { stackedFailureMessage } from './stacked-review-create-failure-copy'
 import { targetFailureDetail } from './hosted-review-target-failure-copy'
 import { authRequiredDetail } from './hosted-review-sign-in-copy'

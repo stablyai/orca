@@ -22,7 +22,8 @@ import {
   getLocalProjectGhExecOptions,
   getLocalProjectWorktreeGitOptions
 } from '../../workspaces/execution-host/project-runtime-git-options'
-import { getInteractiveSharedLinkPaths } from '../../git/worktrees/content-paths/worktree-shared-directories'
+import { getHostedReviewCreationOptions } from '../../runtime/workspaces/source-control/hosted-review-checkouts'
+import { countPR } from '../../stats/count-pr'
 import { getRepoSshConnectionId } from '../../../shared/execution-host/execution-host'
 import { getStoredRepoExecutionHostId } from '../../workspaces/execution-host/repo-execution-host'
 import { guardWslUncPathAccess } from '../../wsl/filesystem/wsl-unc-access-gate'
@@ -131,25 +132,12 @@ export function registerHostedReviewHandlers(
       args.worktreePath,
       'live'
     )
-    const localGitOptions = {
-      ...getLocalProjectGhExecOptions(store, repo),
-      admissionTier: 'interactive' as const
-    }
-    // Exclude Orca-owned symlinks from local dirty checks; remote paths must never read or cache unrelated local orca.yaml files (#10451).
-    const sharedLinkPaths = getRepoSshConnectionId(repo)
-      ? []
-      : await getInteractiveSharedLinkPaths(repo, 'review')
-    const executionOptions =
-      Object.keys(localGitOptions).length > 0 || sharedLinkPaths.length > 0
-        ? {
-            ...(Object.keys(localGitOptions).length > 0
-              ? { localGitExecOptions: localGitOptions }
-              : {}),
-            ...(sharedLinkPaths.length > 0
-              ? { sharedLinks: { repoPath: repo.path, paths: sharedLinkPaths } }
-              : {})
-          }
-        : undefined
+    const executionOptions = await getHostedReviewCreationOptions(repo, {
+      localGitExecOptions: {
+        ...getLocalProjectGhExecOptions(store, repo),
+        admissionTier: 'interactive'
+      }
+    })
     const input = {
       provider: args.provider,
       base: args.base,
@@ -161,16 +149,9 @@ export function registerHostedReviewHandlers(
       targetRepo: args.targetRepo
     }
     const executionHostId = getStoredRepoExecutionHostId(repo)
-    const result = executionOptions
-      ? await createHostedReview(worktreePath, input, executionHostId, executionOptions)
-      : await createHostedReview(worktreePath, input, executionHostId)
-    if (result.ok && !stats.hasCountedPR(result.url)) {
-      stats.record({
-        type: 'pr_created',
-        at: Date.now(),
-        repoId: repo.id,
-        meta: { prNumber: result.number, prUrl: result.url }
-      })
+    const result = await createHostedReview(worktreePath, input, executionHostId, executionOptions)
+    if (result.ok) {
+      countPR(stats, repo.id, result)
     }
     return result
   })
@@ -183,19 +164,12 @@ export function registerHostedReviewHandlers(
       args.worktreePath,
       'live'
     )
-    const localGitOptions = {
-      ...getLocalProjectGhExecOptions(store, repo),
-      admissionTier: 'interactive' as const
-    }
-    const sharedLinkPaths = getRepoSshConnectionId(repo)
-      ? []
-      : await getInteractiveSharedLinkPaths(repo, 'review')
-    const executionOptions = {
-      ...(Object.keys(localGitOptions).length > 0 ? { localGitExecOptions: localGitOptions } : {}),
-      ...(sharedLinkPaths.length > 0
-        ? { sharedLinks: { repoPath: repo.path, paths: sharedLinkPaths } }
-        : {})
-    }
+    const executionOptions = await getHostedReviewCreationOptions(repo, {
+      localGitExecOptions: {
+        ...getLocalProjectGhExecOptions(store, repo),
+        admissionTier: 'interactive'
+      }
+    })
     const input = {
       provider: args.provider,
       base: args.base,
@@ -212,13 +186,8 @@ export function registerHostedReviewHandlers(
       getStoredRepoExecutionHostId(repo),
       executionOptions
     )
-    if (result.ok && !stats.hasCountedPR(result.url)) {
-      stats.record({
-        type: 'pr_created',
-        at: Date.now(),
-        repoId: repo.id,
-        meta: { prNumber: result.number, prUrl: result.url }
-      })
+    if (result.ok) {
+      countPR(stats, repo.id, result)
     }
     return result
   })

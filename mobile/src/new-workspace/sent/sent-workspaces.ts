@@ -117,7 +117,8 @@ export function trackSentWorkspace(
 /** The launcher says only why a text is back in it. */
 export function draftResult(result: WorkspaceSendResult): Parameters<LauncherSend['finish']>[0] {
   if ('failed' in result) {
-    return { restore: 'all', notice: result.failed }
+    // A line per send, though Git says it in several.
+    return { restore: 'all', notice: result.failed.replace(/\s*\n\s*/g, ' ') }
   }
   const { created, restore } = result
   return restore

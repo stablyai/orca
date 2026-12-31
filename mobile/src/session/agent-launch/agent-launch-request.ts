@@ -8,16 +8,16 @@ import {
   type AgentLaunchPlacement,
   type AgentLaunchPrompt,
   type AgentLaunchResult
-} from '../../../../src/shared/agent-launch/contracts/agent-launch-intent'
+} from '#shared/agent-launch/contracts/agent-launch-intent'
 import {
   AGENT_LAUNCH_DRAFT_PROMPT_RUNTIME_CAPABILITY,
   AGENT_LAUNCH_REPLAY_REQUIRED_RUNTIME_CAPABILITY,
   AGENT_LAUNCH_RUNTIME_CAPABILITY,
   AGENT_LAUNCH_SETUP_TRUST_MISMATCH_RUNTIME_CAPABILITY
-} from '../../../../src/shared/agent-launch/contracts/agent-launch-runtime-capability'
-import type { TuiAgent } from '../../../../src/shared/agent-launch/catalog/tui-agent'
-import { agentSessionRowId } from '../../../../src/shared/agent-session/view/structured-agent-session-host-tab-id'
-import type { RpcSendParams } from '../../../../src/shared/rpc-contract/rpc-send-params'
+} from '#shared/agent-launch/contracts/agent-launch-runtime-capability'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
+import { agentSessionRowId } from '#shared/agent-session/view/structured-agent-session-host-tab-id'
+import type { RpcSendParams } from '#shared/rpc-contract/rpc-send-params'
 import { translate } from '../../i18n/mobile-i18n'
 import type { WorkspaceCreateParams } from '../../new-workspace/creation/workspace-create-params'
 
@@ -55,7 +55,7 @@ export type WorktreeCreateAgentLaunch = {
   nativeChatDefault?: boolean
 }
 
-export type AgentLaunchCreateOutcome = {
+type AgentLaunchCreateOutcome = {
   worktreeId: AgentLaunchResult['worktreeId']
   structuredTabId?: string
   warning?: string
@@ -146,7 +146,7 @@ export function readAgentLaunchCreateOutcome(
   }
 }
 
-export function promptUnconfirmedMessage(): string {
+function promptUnconfirmedMessage(): string {
   return translate(
     'session.newTabAgentHostLaunch.promptUnconfirmed',
     "The agent started, but couldn't confirm the prompt was sent."

@@ -226,7 +226,7 @@ export type HostedReviewCreationBlockedReason =
   | 'base_not_on_remote'
   | null
 
-export type HostedReviewCreationNextAction =
+type HostedReviewCreationNextAction =
   | 'commit'
   | 'publish'
   | 'push'

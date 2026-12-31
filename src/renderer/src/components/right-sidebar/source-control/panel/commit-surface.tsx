@@ -4,6 +4,7 @@ import { CreateHostedReviewComposer } from '../../hosted-review/creation/CreateH
 import { CommitArea } from '../commit/commit-area'
 import { localizedDivergedTwinsNextStep } from '@/lib/source-control/actions/source-control-primary-action'
 import { opensInForkParent } from '#shared/source-control/hosted-review/hosted-review-contracts'
+import { isStageableStatusEntry } from '#shared/source-control/listing/source-control-discard-all-sequence'
 import type { SourceControlPanelReadyProps } from './panel-props'
 
 type SourceControlCommitSurfaceProps = Pick<
@@ -37,6 +38,9 @@ export function SourceControlCommitSurface({
         model.remoteStatusForActions?.upstreamName
       )
     : null
+  const hasListedStageableChange = model.displaySections.some((section) =>
+    section.items.some(isStageableStatusEntry)
+  )
   // Sync's review stop is the only Sync error shown verbatim (others are rewritten), and the
   // warning line already names its next step; matching on text would break on a language switch.
   const hideTwinsSyncStop =
@@ -98,7 +102,7 @@ export function SourceControlCommitSurface({
         cancel: model.commitMessageGeneration.handleCancelGenerate
       }}
       primaryAction={
-        model.isExecutingBulk && primaryAction.kind === 'stage'
+        primaryAction.kind === 'stage' && (model.isExecutingBulk || !hasListedStageableChange)
           ? { ...primaryAction, disabled: true }
           : primaryAction
       }

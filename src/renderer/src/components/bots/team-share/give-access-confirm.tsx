@@ -9,7 +9,7 @@ import { TONE } from '../access/bot-access-confirm'
 type Translate = ReturnType<typeof useTranslate>
 
 /** Names under a many-person title: two at most, then how many more. */
-export function teamShareNamesLine(t: Translate, names: readonly string[]): string {
+function teamShareNamesLine(t: Translate, names: readonly string[]): string {
   if (names.length <= 2) {
     return names.join(t('bots.teamShare.namesAnd', ' and '))
   }
