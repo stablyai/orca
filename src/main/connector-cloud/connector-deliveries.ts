@@ -240,7 +240,7 @@ export function dispatchDelivery(
         text,
         ...(asker ? { asker } : {}),
         ...(choice ? { choice } : {}),
-        ...(delivery.resume ? { resume: true as const } : {}),
+        ...(delivery.resume ? { resume: delivery.resume } : {}),
         ...deliveryNote(delivery, later, inTurn),
         ...sentTiming(delivery, msLeft),
         ...together,
