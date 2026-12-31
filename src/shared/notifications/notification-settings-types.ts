@@ -136,7 +136,7 @@ export type NotificationDispatchRequest = {
   agentToolName?: string
   agentToolInput?: string
   /** What a blocked or waiting hook row says it waits on; its body names this before any prose. */
-  agentPendingPrompt?: { question: string } | { approval: true }
+  agentPendingPrompt?: { question: string } | { plan: string } | { approval: true }
   agentLastAssistantMessage?: string
   /** The chat answers a Slack thread, so its reply is written in Slack's markup. */
   agentRepliesInSlack?: true

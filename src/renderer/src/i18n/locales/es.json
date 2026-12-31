@@ -27803,6 +27803,9 @@
       "using": "Usando {{tool}}",
       "input": "Entrada de la herramienta: {{input}}"
     },
+    "agentPlan": {
+      "ready": "Plan listo para tu revisión"
+    },
     "taskComplete": {
       "title": "Tarea completada en {{worktree}}",
       "body": "Un agente de programación terminó de trabajar."

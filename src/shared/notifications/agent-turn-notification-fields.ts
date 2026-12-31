@@ -9,6 +9,7 @@ import {
 } from '../agent-status/lifecycle/agent-main-agent-verdict'
 import { parseAskFromStatus } from '../native-chat/input/native-chat-ask'
 import { parseNativeChatApprovalEnvelope } from '../native-chat/input/approvals/native-chat-approval-envelope'
+import { sayNativeChatApprovalEnglish } from '../native-chat/input/native-chat-interactive-prompt'
 import type { AgentSessionStatusSummary } from '../agent-session/agent-session-wire'
 import type { NotificationDispatchRequest } from './notification-settings-types'
 
@@ -89,16 +90,30 @@ function agentPendingPrompt(row: AgentTurnRow): NotificationDispatchRequest['age
   }
   // The envelope proves a live approval; its summary can be raw JSON, so the preview comes from the row.
   const approval = parseNativeChatApprovalEnvelope(row.interactivePrompt)
-  return approval && approval.tool === row.toolName && row.toolInput
-    ? { approval: true }
-    : undefined
+  if (!approval || approval.tool !== row.toolName) {
+    return undefined
+  }
+  if (approval.tool === 'ExitPlanMode') {
+    // The summary is the tool input as JSON cut short, so it can't be parsed; the first heading is near its start.
+    const heading = /(?:"plan":"|\\n)#{1,6} +((?:[^"\\]|\\["\\])+)/.exec(
+      approval.summary ?? ''
+    )?.[1]
+    return { plan: heading?.replace(/\\(.)/g, '$1') ?? '' }
+  }
+  return row.toolInput ? { approval: true } : undefined
 }
 
-/** Names the question a chat waits on, from its host status. An approval adds nothing: its
+/** Names the question or plan a chat waits on, from its host status. Other approvals add nothing: their
  *  `awaitsApproval.tool` is a prompt title for most providers, not a tool name. */
 export function agentSessionPendingQuestionFields(
-  summary: Pick<AgentSessionStatusSummary, 'awaitsBlockingQuestion'> | undefined
+  summary: Pick<AgentSessionStatusSummary, 'awaitsApproval' | 'awaitsBlockingQuestion'> | undefined
 ): Pick<NotificationDispatchRequest, 'agentPendingPrompt'> {
   const question = summary?.awaitsBlockingQuestion?.text
-  return question ? { agentPendingPrompt: { question } } : {}
+  if (question) {
+    return { agentPendingPrompt: { question } }
+  }
+  const approval = summary?.awaitsApproval
+  return approval?.tool === sayNativeChatApprovalEnglish('planReviewTitle')
+    ? { agentPendingPrompt: { plan: approval.input ?? '' } }
+    : {}
 }

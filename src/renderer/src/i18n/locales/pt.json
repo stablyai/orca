@@ -626,6 +626,9 @@
       "using": "Usando {{tool}}",
       "input": "Entrada da ferramenta: {{input}}"
     },
+    "agentPlan": {
+      "ready": "Plano pronto para sua revisão"
+    },
     "taskComplete": {
       "title": "Tarefa concluída em {{worktree}}",
       "body": "Um agente de programação terminou o trabalho."

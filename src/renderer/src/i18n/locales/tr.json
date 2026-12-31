@@ -28477,6 +28477,9 @@
       "using": "{{tool}} kullanılıyor",
       "input": "Araç girdisi: {{input}}"
     },
+    "agentPlan": {
+      "ready": "Plan incelemenizi bekliyor"
+    },
     "taskComplete": {
       "title": "{{worktree}} içinde görev tamamlandı",
       "body": "Bir kodlama ajanı çalışmasını tamamladı."

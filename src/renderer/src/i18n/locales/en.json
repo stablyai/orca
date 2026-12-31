@@ -28507,6 +28507,9 @@
       "using": "Using {{tool}}",
       "input": "Tool input: {{input}}"
     },
+    "agentPlan": {
+      "ready": "Plan ready for your review"
+    },
     "taskComplete": {
       "title": "Task complete in {{worktree}}",
       "body": "A coding agent finished working."

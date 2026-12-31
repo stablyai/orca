@@ -218,6 +218,14 @@ function buildAgentPendingBody(
         ) || null
       : undefined
   }
+  if ('plan' in pending) {
+    const ready = translate('notifications.agentPlan.ready', 'Plan ready for your review')
+    const title = markdownPlainText(pending.plan)
+    return normalizeNotificationText(
+      title ? `${ready}: ${title}` : ready,
+      NOTIFICATION_BODY_PREVIEW_MAX_LENGTH
+    )
+  }
   return buildAgentToolBody(args.agentToolName, args.agentToolInput, translate) ?? undefined
 }
 

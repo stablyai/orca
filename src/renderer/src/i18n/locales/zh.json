@@ -27328,6 +27328,9 @@
       "using": "正在使用 {{tool}}",
       "input": "工具输入：{{input}}"
     },
+    "agentPlan": {
+      "ready": "计划等待你审阅"
+    },
     "taskComplete": {
       "title": "{{worktree}} 中的任务已完成",
       "body": "一个编程智能体已完成工作"

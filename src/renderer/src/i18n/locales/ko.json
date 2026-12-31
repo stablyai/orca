@@ -27323,6 +27323,9 @@
       "using": "{{tool}} 사용 중",
       "input": "도구 입력: {{input}}"
     },
+    "agentPlan": {
+      "ready": "계획 검토 대기 중"
+    },
     "taskComplete": {
       "title": "{{worktree}}에서 작업 완료",
       "body": "코딩 에이전트가 작업을 마쳤습니다."
