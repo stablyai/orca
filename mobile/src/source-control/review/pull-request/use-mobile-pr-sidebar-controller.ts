@@ -1,6 +1,6 @@
 import { useCallback, useMemo, useState } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
-import type { GitHubPRFileViewedState } from '../../../../../src/shared/github/pull-requests/pull-request-types'
+import type { GitHubPRFileViewedState } from '#shared/github/pull-requests/pull-request-types'
 import { useWorkspaceExecutionHost } from '../../../navigation/workspace-execution-host'
 import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
 import { useHostQuery } from '../../../query/host-query'

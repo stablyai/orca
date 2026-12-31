@@ -1,6 +1,6 @@
 import type { ConnectionPresentationModel } from '../screen-state/use-mobile-tasks-connection-presentation'
 import type { ProjectBoard } from '../project-board/use-project-board'
-import type { TaskProvider } from '../../../../src/shared/work-items/task-providers'
+import type { TaskProvider } from '#shared/work-items/task-providers'
 import { translate } from '../../i18n/mobile-i18n'
 import { linearWorkspaceSelect } from '../screen-state/mobile-task-runtime-operations'
 import {

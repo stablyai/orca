@@ -34,14 +34,14 @@ type ActiveWorkspaceRestore = {
   done: Promise<void>
 }
 
-export type WorkspaceRestoreFenceOptions = {
+type WorkspaceRestoreFenceOptions = {
   scope?: WorkspaceScope | null
   scopeHasWslRealPath?: boolean
   timeoutMs?: number
   onScope?: (scope: WorkspaceScope) => void
 }
 
-export type WorkspaceOverlapCheckOptions = WorkspaceRestoreFenceOptions & {
+type WorkspaceOverlapCheckOptions = WorkspaceRestoreFenceOptions & {
   signal?: AbortSignal
   workspaceId?: string
 }

@@ -2,12 +2,8 @@ import { describeLoadError } from '../../components/feedback/load-error-descript
 import { translate } from '../../i18n/mobile-i18n'
 import { hostRpcErrorText } from '../../transport/rpc/rpc-refusal-message'
 import { RpcRefusedError } from '../../transport/rpc/rpc-refused-error'
-import { botToolAddressRefusalText } from '../../../../src/shared/bot-tool-sign-in'
-import {
-  botFailureText,
-  readBotFailure,
-  type BotFailure
-} from '../../../../src/shared/bots/core/bot-failure-copy'
+import { botToolAddressRefusalText } from '#shared/bot-tool-sign-in'
+import { botFailureText, readBotFailure, type BotFailure } from '#shared/bots/core/bot-failure-copy'
 
 /** A bot failure the host sent by code, in the phone's language; null when it sent none. */
 export function botFailureMessage(error: unknown): string | null {
