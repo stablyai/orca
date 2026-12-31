@@ -2596,19 +2596,6 @@
           "disk": "ディスク"
         }
       },
-      "macTerminalHostIdentity": {
-        "title": "ターミナルのローカルネットワーク接続を維持",
-        "description": "Orca のアップデートやクラッシュの後に、この Mac のターミナルがローカルネットワークに接続できなくなるのを防ぎます。",
-        "copy": "オフの場合、Orca のアップデートやターミナルサービスのクラッシュの後に、この Mac のターミナルがローカルネットワークに接続できなくなることがあります（「No route to host」）。オン・オフの変更は、ターミナルサービスを再起動すると適用されます。再起動すると実行中のセッションは終了します。Orca を終了するだけでは適用されません。",
-        "restartBanner": "変更を適用するには、ターミナルサービスを再起動してください。実行中のセッションは終了します。",
-        "restart": "ターミナルを再起動",
-        "kw": {
-          "localNetwork": "ローカルネットワーク",
-          "lan": "lan",
-          "noRoute": "no route to host",
-          "terminal": "ターミナル"
-        }
-      },
       "unifiedSidebar": {
         "title": "統合サイドバー",
         "description": "スレッドとワークスペースを 1 つのサイドバーリストにまとめ、「新規」は作成ダイアログではなくスタートページを開きます。スレッドセクションを置き換えます。スレッド履歴はこのコンピュータに保存されます。",
@@ -22491,6 +22478,7 @@
         "waitForBackgroundTasks": "バックグラウンドタスクが終わるまでお待ちください。",
         "messagesUnsettled": "以前に送信したメッセージはまだ確認されていません。",
         "settleEarlierMessage": "以前のメッセージが届くまで待つか、再試行してください。",
+        "botPaused": "このボットは一時停止中です。",
         "queueTooLarge": "キューで待機中のテキストが多すぎます。",
         "shrinkQueue": "キュー内のメッセージを削除するか、送信されるまで待ってから、もう一度お試しください。",
         "messageTooLarge": "1 件のメッセージの上限である 256 KB を超えています。",
@@ -24381,7 +24369,8 @@
         "rewindStays": "Slack にすでにあるメッセージはそのまま残ります。",
         "switch": "このチャットを Slack に投稿",
         "tooltipOff": "あなたのメッセージは Orca 内にとどまります",
-        "tooltipOn": "あなたのメッセージと {{bot}} の返信がこの Slack スレッドにも投稿されます"
+        "tooltipOn": "あなたのメッセージと {{bot}} の返信がこの Slack スレッドにも投稿されます",
+        "changeFailed": "Slack への投稿設定を変更できませんでした。もう一度お試しください。"
       },
       "typedBy": {
         "anotherComputer": "別のコンピュータ",
@@ -37720,6 +37709,7 @@
     }
   },
   "startPage": {
+    "botMentionBlocked": "送信するには、元のコンピュータでのチャットに戻るか、bot へのメンションを削除してください。",
     "searchingFor": "「{{query}}」を検索中…",
     "chatWith": "{{name}} とチャット",
     "messageContact": "{{name}} にメッセージ",

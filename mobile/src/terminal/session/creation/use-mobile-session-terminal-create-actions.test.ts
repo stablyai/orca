@@ -30,7 +30,7 @@ vi.mock('./mobile-session-terminal-create-request', () => ({
   requestMobileSessionTerminalCreate: (...args: unknown[]) => requestCreate(...args)
 }))
 vi.mock('./lost-created-terminal', () => ({
-  findLostCreatedTerminal: (...args: unknown[]) => findLost(...args)
+  findLostCreatedTerminals: (...args: unknown[]) => findLost(...args)
 }))
 vi.mock('./pending-terminal-tab', () => ({ showPendingTerminal: () => () => {} }))
 vi.mock('./open-created-terminal', () => ({ openCreatedTerminal: vi.fn() }))
@@ -52,7 +52,7 @@ it('invokes onTerminalTab when uniquely recovering a created terminal after a lo
     terminal: 'term-recovered-1'
   }
   requestCreate.mockRejectedValueOnce(new Error('connection lost'))
-  findLost.mockResolvedValueOnce(recovered)
+  findLost.mockResolvedValueOnce([recovered])
 
   const switchTab = vi.fn()
   const onTerminalTab = vi.fn()

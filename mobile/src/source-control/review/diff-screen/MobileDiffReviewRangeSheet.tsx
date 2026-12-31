@@ -17,7 +17,7 @@ import { prSheetStylesSheet } from '../pull-request/pr-tab-styles'
 import { PrThreadCode } from '../pull-request/comments/PrThreadCode'
 import { SheetHeader } from '../../../components/nav-bar/SheetHeader'
 import type { ReviewSheet } from '../diff-actions/mobile-diff-review-sheets'
-import { placePickedLines, type PickedLines } from '../diff-state/mobile-diff-line-moves'
+import { placePickedLines, type PickedLines } from '../diff-state/mobile-diff-line-changes'
 import type { MobileReviewTerminalTab } from '../terminal-delivery/review-terminal-reply-schema'
 import { useThemedStyles } from '../../../theme/themed-styles'
 import { useActionError } from '../../../query/offline-refusal'
@@ -71,9 +71,9 @@ export function MobileDiffReviewRangeSheet({
           startLine: lines.startLine,
           line: lines.line
         })
-  // The note whose save lost its answer, so the computer may hold it.
+  // The note whose save just lost its answer, so the computer may hold it.
   const [unanswered, setUnanswered] = useState<{ id: string; body: string } | null>(null)
-  const send = () => {
+  const send = (byItself = false) => {
     if (!item || !placed) {
       return
     }
@@ -99,7 +99,10 @@ export function MobileDiffReviewRangeSheet({
           controller.clearLines(picked)
         } else {
           setPostError(result.error)
-          setUnanswered(result.unansweredId ? { id: result.unansweredId, body } : null)
+          // Send goes on by itself once per tap, so nothing can keep it going.
+          if (result.unansweredId && !byItself) {
+            setUnanswered({ id: result.unansweredId, body })
+          }
         }
       })
       .finally(() => setBusy(false))
@@ -109,10 +112,11 @@ export function MobileDiffReviewRangeSheet({
   const landed =
     canSend &&
     !toGitHub &&
+    controller.connState === 'connected' &&
     unanswered?.body === body &&
     controller.screenState.kind === 'ready' &&
     controller.screenState.comments.some(({ id }) => id === unanswered.id)
-  const goOn = useEffectEvent(send)
+  const goOn = useEffectEvent(() => send(true))
   useEffect(() => {
     if (landed) {
       goOn()
@@ -131,7 +135,7 @@ export function MobileDiffReviewRangeSheet({
         trailing={{
           label: t('components.diffReviewDrawers.send', 'Send'),
           symbol: 'send',
-          onPress: send,
+          onPress: () => send(),
           busy,
           disabled: !canSend
         }}
