@@ -256,7 +256,7 @@ export class AgentBrowserElementCommands {
         pointAtTarget: false
       })
       const distance = (direction === 'up' ? -1 : 1) * (amount ?? DEFAULT_SCROLL_PIXELS)
-      await this.elementCalls.callElementFunction(
+      const scrolled = await this.elementCalls.callElementFunction(
         sessionName,
         target,
         'the page',
@@ -264,6 +264,14 @@ export class AgentBrowserElementCommands {
         SCROLL_VIEW_FUNCTION,
         { args: [distance] }
       )
+      if (scrolled === true) {
+        return { scrolled: direction }
+      }
+      const args = ['scroll', direction]
+      if (amount != null) {
+        args.push(String(amount))
+      }
+      await this.executor.execAgentBrowser(sessionName, args)
       return { scrolled: direction }
     })
   }

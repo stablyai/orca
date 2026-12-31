@@ -85,18 +85,20 @@ export const SELECT_OPTION_TARGET_FUNCTION = `function () {
 }`
 
 // Scrolls what a mouse wheel in the middle of the view would reach. Instant, because the next scroll
-// would cut a smooth one short.
+// would cut a smooth one short. Returns false in a selected iframe if the outer page has to scroll.
 export const SCROLL_VIEW_FUNCTION = `function (distance) {
   const doc = this.ownerDocument;
   const view = doc.defaultView;
   const by = { top: distance, behavior: 'instant' };
+  const scrollPage = () => {
+    if (view !== view.top) return false;
+    view.scrollBy(by);
+    return true;
+  };
   const overflow = (node) => view.getComputedStyle(node).overflowY;
   const page = doc.scrollingElement ?? this;
   const pageOverflow = overflow(this) === 'visible' && doc.body ? overflow(doc.body) : overflow(this);
-  if (page.scrollHeight - page.clientHeight > 1 && !/hidden|clip/.test(pageOverflow)) {
-    view.scrollBy(by);
-    return;
-  }
+  if (page.scrollHeight - page.clientHeight > 1 && !/hidden|clip/.test(pageOverflow)) return scrollPage();
   const x = view.innerWidth / 2;
   const y = view.innerHeight / 2;
   let node = doc.elementFromPoint(x, y);
@@ -114,7 +116,7 @@ export const SCROLL_VIEW_FUNCTION = `function (distance) {
     // A fixed dialog does not scroll with the panel it sits in.
     if (style.position === 'fixed') break;
   }
-  if (!hasPanel) view.scrollBy(by);
+  return hasPanel || scrollPage();
 }`
 
 // Returns true for a file input; anything else is clicked so the picker it opens can be caught.
