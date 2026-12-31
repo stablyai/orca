@@ -1,6 +1,6 @@
-import { normalizeRuntimePathForComparison } from '../../../shared/file-access/cross-platform-path'
-import { parseWslUncPath } from '../../../shared/file-access/wsl-paths'
-import { splitWorktreeIdForFilesystem } from '../../../shared/worktree/id'
+import { normalizeRuntimePathForComparison } from '#shared/file-access/cross-platform-path'
+import { parseWslUncPath } from '#shared/file-access/wsl-paths'
+import { splitWorktreeIdForFilesystem } from '#shared/worktree/id'
 import {
   getCanonicalRepoKey,
   peekCanonicalRepoKey
@@ -17,7 +17,7 @@ import { hasPendingWorktreeCreatePreparations } from '../creation/preparation/wo
 import { hasPendingWorktreeRemovals } from '../removal/worktree-removal-table'
 
 // pack-refs shares a ref lock with worktree deletion; defer while user work is active.
-export type RepoMaintenanceIdleInputs = {
+type RepoMaintenanceIdleInputs = {
   isOnBatteryPower?: () => boolean
   subscribeBattery?: (listener: () => void) => () => void
   isQuitting: () => boolean
@@ -46,7 +46,7 @@ function extractCommonDirFromRepoKey(repoKey: string): string | null {
 }
 
 /** True when any active non-monitoring agent belongs to `targetRepoPath` / `targetRepoKey` (or has unknown scope). */
-export function hasActiveMaintenanceAgentForRepo(
+function hasActiveMaintenanceAgentForRepo(
   targetRepoPath: string,
   targetRepoKey: string,
   activeWorktreeIds: readonly (string | undefined)[],

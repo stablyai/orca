@@ -4,14 +4,14 @@ import {
   type RuntimeAgentSessionRpcCaller,
   AGENT_SESSION_OPERATION_FUTURE_SKEW_MS,
   parseAgentSessionOperationTimestamp
-} from '../../../../../shared/agent-session/lifecycle/operations/agent-session-host-authority'
+} from '#shared/agent-session/lifecycle/operations/agent-session-host-authority'
 import { colorDeviceOf } from '../../../terminal/view/terminal-view-attribute-store'
 import type { RpcContext } from '../../core'
 import { defineLayoutWriteMethod } from '../../layout-write-method'
 import {
   CreateAgentSessionParams,
   EnsureAgentSessionParams
-} from '../../../../../shared/rpc-contract/terminal/agent-session-params'
+} from '#shared/rpc-contract/terminal/agent-session-params'
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 
 async function callerContext(

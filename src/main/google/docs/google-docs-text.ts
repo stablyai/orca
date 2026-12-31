@@ -65,7 +65,14 @@ const DocumentTabSchema = lazyZodSchema(() =>
         z.object({
           listProperties: z
             .object({
-              nestingLevels: z.array(z.object({ glyphType: z.string().optional() })).optional()
+              nestingLevels: z
+                .array(
+                  z.object({
+                    glyphType: z.string().optional(),
+                    startNumber: z.number().optional()
+                  })
+                )
+                .optional()
             })
             .optional()
         })
@@ -116,6 +123,7 @@ export function flatTabs(doc: GoogleDocument): Tab[] {
 }
 
 const NUMBERED = /DECIMAL|ALPHA|ROMAN/
+const LETTERED = /ALPHA|ROMAN/
 const HEADING = /^HEADING_(\d)$/
 
 /** The doc as Markdown-like text, and how many open suggestions it has. */
@@ -124,6 +132,8 @@ export function renderDocument(doc: GoogleDocument): { text: string; suggestions
   const tabs = flatTabs(doc)
   const parts = tabs.map((tab, tabIndex) => {
     const lists = tab.documentTab?.lists ?? {}
+    // The last number at each level of each list; Docs goes on counting after text in between.
+    const listNumbers = new Map<string, number[]>()
     const footnotes = new Map<string, string>()
     const paragraphText = (element: Element) =>
       (element.paragraph?.elements ?? [])
@@ -171,9 +181,16 @@ export function renderDocument(doc: GoogleDocument): { text: string; suggestions
         const bullet = element.paragraph.bullet
         if (bullet) {
           const level = bullet.nestingLevel ?? 0
-          const glyph =
-            lists[bullet.listId ?? '']?.listProperties?.nestingLevels?.[level]?.glyphType
-          return [`${'  '.repeat(level)}${glyph && NUMBERED.test(glyph) ? '1.' : '-'} ${text}`]
+          const listId = bullet.listId ?? ''
+          const nesting = lists[listId]?.listProperties?.nestingLevels?.[level]
+          const numbers = (listNumbers.get(listId) ?? []).slice(0, level + 1)
+          const glyph = nesting?.glyphType ?? ''
+          // Docs starts letters and Roman numerals at `a` and `i` for a start number of 0 too.
+          const start = Math.max(nesting?.startNumber ?? 1, LETTERED.test(glyph) ? 1 : 0)
+          numbers[level] = (numbers[level] ?? start - 1) + 1
+          listNumbers.set(listId, numbers)
+          const marker = NUMBERED.test(glyph) ? `${numbers[level]}.` : '-'
+          return [`${'  '.repeat(level)}${marker} ${text}`]
         }
         return [
           heading
@@ -208,7 +225,7 @@ export function renderDocument(doc: GoogleDocument): { text: string; suggestions
 }
 
 /** A stretch of the doc's exact text and the doc position of each of its characters. */
-export type DocText = {
+type DocText = {
   tabId?: string
   text: string
   at: number[]

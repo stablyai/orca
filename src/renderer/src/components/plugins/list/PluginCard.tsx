@@ -2,13 +2,13 @@ import { BadgeCheck, Check } from 'lucide-react'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { pluginOfficialLabel } from '../presentation/plugin-official-label'
 import { pluginDisplayPublisher } from '../presentation/plugin-author'
-import { pluginDisplayText } from '../../../../../shared/plugins/plugin-display-text'
+import { pluginDisplayText } from '#shared/plugins/plugin-display-text'
 import { Badge } from '../../ui/badge'
 import { PluginCardArt, type PluginArtPalette } from './PluginCardArt'
 import type { PluginListEntry } from './plugin-list-entries'
 import { PluginImage } from '../presentation/PluginImage'
 import { pluginArtShortcut, pluginArtTypes } from './PluginRowArt'
-import { servedPluginHostImages } from '../../../../../shared/plugins/images/plugin-image-url'
+import { servedPluginHostImages } from '#shared/plugins/images/plugin-image-url'
 import {
   pluginInstallCountLabel,
   usePluginInstallCount

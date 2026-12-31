@@ -1,13 +1,13 @@
 import type { AppState } from '@/store/types'
-import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../shared/workspace/identity/floating-workspace-id'
+import { FLOATING_TERMINAL_WORKTREE_ID } from '#shared/workspace/identity/floating-workspace-id'
 import { isOrcaWindowForegroundFocused } from '@/attention/orca-window-foreground-focus'
-import { isStructuredTab } from '../../../shared/agent-session/view/structured-agent-session-tab'
+import { isStructuredTab } from '#shared/agent-session/view/structured-agent-session-tab'
 import type {
   Tab,
   TabGroup,
   TabGroupLayoutNode
-} from '../../../shared/workspace-layout/tab-groups/tab-types'
-import { collectTabGroupLayoutGroupIds } from '../../../shared/workspace-layout/tab-groups/tab-group-moves'
+} from '#shared/workspace-layout/tab-groups/tab-types'
+import { collectTabGroupLayoutGroupIds } from '#shared/workspace-layout/tab-groups/tab-group-moves'
 import { isPresenceConfirmed } from './agent-auto-ack-presence'
 import { botGroupRoomSessions } from '@/lib/bot-group-room-sessions'
 import { shownStartPage } from '@/store/slices/ui/start-page-state'
@@ -111,11 +111,16 @@ export function onScreenWorkspaceIds(state: AutoAckTargetState): string[] {
   return workspaceIds
 }
 
-/** Selected and not covered by a full page; main checks the window's own focus. */
+/** Selected and not covered by a full page, or the open floating panel; main checks the window's own focus. */
 export function isActiveWorkspaceInView(
-  state: Pick<AppState, 'activeView' | 'activeWorktreeId' | 'startPages'>,
+  state: Pick<AppState, 'activeView' | 'activeWorktreeId' | 'startPages'> &
+    FloatingWorkspacePanelVisibilityState,
   workspaceId: string
 ): boolean {
+  // Why: the floating panel overlays every view and never becomes the selected workspace.
+  if (workspaceId === FLOATING_TERMINAL_WORKTREE_ID) {
+    return selectFloatingWorkspacePanelVisible(state)
+  }
   return activeWorkspaceIdInView(state) === workspaceId
 }
 
@@ -128,7 +133,8 @@ export function isActiveWorkspaceUncovered(
     | 'startPages'
     | 'agentDashboardDrawerOpen'
     | 'agentDashboardDialogWorktreeId'
-  >,
+  > &
+    FloatingWorkspacePanelVisibilityState,
   workspaceId: string
 ): boolean {
   return (

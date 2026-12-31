@@ -3,7 +3,7 @@ import {
   isAgentChatPermissionMode,
   type AgentChatPermissionChoice,
   type AgentChatPermissionMode
-} from '../../../shared/agent-launch/permissions/agent-chat-permission-mode'
+} from '#shared/agent-launch/permissions/agent-chat-permission-mode'
 import {
   acpNonSelectorModeTakesLive,
   acpSharedLivePermissionModes,
@@ -11,9 +11,10 @@ import {
   isAutoPermissionOmitted,
   reconcileAcpHandshakePermissionChild
 } from '../launch/acp-launch-permission-modes'
+import { ACP_SESSION_BUSY_BACKOFFS_MS, retryAcpRequest } from '../protocol/acp-request-retry'
 import { acpAgentName } from '../session/acp-structured-agent-definitions'
 import type { AcpStructuredSession } from '../session/acp-structured-session-contract'
-import { AcpAgentError } from '../transport/acp-errors'
+import { AcpAgentError, isAcpSessionBusyError } from '../transport/acp-errors'
 import type { AcpStructuredTurns } from '../turns/acp-structured-turns'
 
 export type LivePermissionSession = Pick<
@@ -89,7 +90,7 @@ export function syncDeferredAcpCommandPermission(
   }
 }
 
-export type AcpHandshakePermissionResult = {
+type AcpHandshakePermissionResult = {
   deferred?: AgentChatPermissionMode
   permissionFallback?: 'ask' | { from: AgentChatPermissionMode; to: AgentChatPermissionMode }
 }
@@ -108,6 +109,7 @@ export async function applyAcpHandshakePermissionMode(input: {
   allowAutoFallback?: boolean
   launchVersion: string | undefined
   agentVersion: string | undefined
+  signal?: AbortSignal
   assertStarting: () => void
 }): Promise<AcpHandshakePermissionResult> {
   const { child, connection, options, agentName, reopen, assertStarting } = input
@@ -140,7 +142,7 @@ export async function applyAcpHandshakePermissionMode(input: {
   if (requested === undefined) {
     throw new Error(`${agentName} on this host cannot run in the ${wanted} permission mode`)
   }
-  const configId = options.permissionConfigId()
+  const configId = options.permissionConfigId(child.permissionModes)
   if (mode.checkAutoOffered && wanted === 'auto') {
     if (
       input.allowAutoFallback &&
@@ -162,13 +164,21 @@ export async function applyAcpHandshakePermissionMode(input: {
     return outcome()
   }
   try {
-    await connection.setConfigOption(configId, requested, undefined, ({ configOptions }) => {
-      assertStarting()
-      if (current(configOptions) !== requested) {
-        throw new Error('Permission mode could not be confirmed')
-      }
-      options.adoptConfigOptions(configOptions)
-    })
+    await retryAcpRequest(
+      () =>
+        connection.setConfigOption(configId, requested, undefined, ({ configOptions }) => {
+          assertStarting()
+          if (current(configOptions) !== requested) {
+            throw new Error('Permission mode could not be confirmed')
+          }
+          options.adoptConfigOptions(configOptions)
+        }),
+      { signal: input.signal, assertCurrent: assertStarting },
+      (error) =>
+        isAcpSessionBusyError(error) &&
+        !(reopen && mode.reopenReportsEnforcedMode && isAcpPermissionModeBusy(child, error)),
+      ACP_SESSION_BUSY_BACKOFFS_MS
+    )
   } catch (error) {
     assertStarting()
     if (!reopen || !mode.reopenReportsEnforcedMode || !isAcpPermissionModeBusy(child, error)) {
@@ -287,10 +297,11 @@ async function writeAcpSessionMode(
   if (value === undefined) {
     return
   }
+  const configId = session.options.permissionConfigId(modes)
   if (mode === 'auto' && session.spec.permissionModeConfig?.checkAutoOffered) {
     assertAutoPermissionOffered(
       session.options.configOptions,
-      session.options.permissionConfigId(),
+      configId,
       value,
       acpAgentName(session.spec.agent)
     )
@@ -300,7 +311,6 @@ async function writeAcpSessionMode(
     applyConfirmedCommandPermission(session, mode, expectedVersion)
     return
   }
-  const configId = session.options.permissionConfigId()
   // Not the shared option writer: its revision would supersede a send's model or effort write.
   const reply = await session.connection
     .setConfigOption(configId, value, undefined, undefined, timeoutMs)

@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import type { RuntimeNotifier } from '../../runtime/client/events/runtime-notifier-contract'
-import type { TerminalTabCreateReply } from '../../../shared/workspace-layout/terminal-surfaces/terminal-reveal-identity'
+import type { TerminalTabCreateReply } from '#shared/workspace-layout/terminal-surfaces/terminal-reveal-identity'
 import type { PtyRendererDelivery } from '../../runtime/terminal/pty/pty-host-bindings'
 import { addFanoutListener } from '../../runtime/events/event-listener-fanout'
 import {

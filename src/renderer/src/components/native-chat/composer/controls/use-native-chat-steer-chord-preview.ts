@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState, type RefObject } from 'react'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
-import { nativeChatSendShortcut } from '../../../../../../shared/native-chat/input/composer/native-chat-send-shortcut'
-import type { NativeChatFollowUpBehavior } from '../../../../../../shared/native-chat/input/composer/native-chat-follow-up-behavior'
-import { createNativeChatSteerChordPreviewHook } from '../../../../../../shared/native-chat/input/composer/use-native-chat-steer-chord-preview'
+import { nativeChatSendShortcut } from '#shared/native-chat/input/composer/native-chat-send-shortcut'
+import type { NativeChatFollowUpBehavior } from '#shared/native-chat/input/composer/native-chat-follow-up-behavior'
+import { createNativeChatSteerChordPreviewHook } from '#shared/native-chat/input/composer/use-native-chat-steer-chord-preview'
 
 import type { NativeChatComposerSendIntent } from '../submit/native-chat-composer-send-intent'
 import { isMacPlatform } from '@/lib/keyboard/native-chat-shortcut'

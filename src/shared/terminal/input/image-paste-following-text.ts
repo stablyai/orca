@@ -1,5 +1,5 @@
 // Separate later text from pasted image paths (pngadd → png add), matching desktop mixed-path drops.
-export const IMAGE_PASTE_FOLLOWING_TEXT_SEPARATOR = ' '
+const IMAGE_PASTE_FOLLOWING_TEXT_SEPARATOR = ' '
 
 export function separateImagePasteFromFollowingText(
   framedImagePaste: string,

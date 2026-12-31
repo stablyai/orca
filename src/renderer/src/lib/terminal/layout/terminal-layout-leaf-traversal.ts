@@ -1,4 +1,4 @@
-import type { TerminalPaneLayoutNode } from '../../../../../shared/workspace-layout/terminal-tab-types'
+import type { TerminalPaneLayoutNode } from '#shared/workspace-layout/terminal-tab-types'
 
 export function getLeftmostLeafId(node: TerminalPaneLayoutNode): string {
   return node.type === 'leaf' ? node.leafId : getLeftmostLeafId(node.first)

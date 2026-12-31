@@ -151,7 +151,7 @@ export function legacyHostPermissionDescriptor(): SessionOptionDescriptor {
 }
 
 /** No runtime permission evidence: the options fallback stands. */
-export const NO_RUNTIME_PERMISSION_REPORT = false
+const NO_RUNTIME_PERMISSION_REPORT = false
 
 /** A primitive per answer, so subscribers re-render only when it changes: no evidence, cleared (undefined), or the reported mode.
  *  A newer fence's report is current: the first child starts above the fence the chat attached at. An older fence's report

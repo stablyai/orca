@@ -11,8 +11,8 @@ import {
 } from '../../filesystem/sidecar-snapshot-file'
 import { areWorktreePathsEqual } from '../../git/worktrees/catalog/worktree-path-comparison'
 import { isWorktreeTrashPath } from './worktree-trash-rename'
-import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
-import { isPlainRecord } from '../../../shared/validation/plain-record'
+import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
+import { isPlainRecord } from '#shared/validation/plain-record'
 
 const RECORDS_FILE_NAME = 'orca-worktree-removals.json'
 const RECORDS_VERSION = 1

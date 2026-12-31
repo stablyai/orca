@@ -4,9 +4,9 @@ import {
   GOOGLE_CONNECTED_ANSWER_RUNTIME_CAPABILITY,
   GOOGLE_SETUP_NEW_APP_RUNTIME_CAPABILITY,
   GOOGLE_TRIGGERS_RUNTIME_CAPABILITY
-} from '../../shared/google/google-connect-types'
+} from '#shared/google/google-connect-types'
 import type { GoogleConnect } from './google-connect'
-import { createListenerSet } from '../../shared/collections/listener-set'
+import { createListenerSet } from '#shared/collections/listener-set'
 
 export type GoogleConnectSource = GoogleConnect | (() => Promise<GoogleConnect>)
 

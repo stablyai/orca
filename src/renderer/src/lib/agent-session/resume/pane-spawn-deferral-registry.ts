@@ -1,6 +1,6 @@
 import { useCallback, useSyncExternalStore } from 'react'
-import type { SpawnDeferralReason } from '../../../../../shared/terminal/pty/admission/spawn-admission-contract'
-import { parsePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
+import type { SpawnDeferralReason } from '#shared/terminal/pty/admission/spawn-admission-contract'
+import { parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
 
 /** Why a pane sleeps: its host deferred the restore, or the user put the workspace to sleep. */
 export type PaneSleepReason = SpawnDeferralReason | 'workspace_slept'
