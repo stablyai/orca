@@ -288,14 +288,16 @@ export class BackendRpcOutgoing {
         return
       }
       this.dequeueWaiter(queue, next)
-      const { method, params, signal, waitSignal, idleExempt, resolve, reject } = next
+      const { method, params, signal, waitSignal, idleExempt, resolve, reject, transfer } = next
       const alreadyAborted = signal?.aborted === true || waitSignal?.aborted === true
       this.cleanupWaiter(next)
       if (alreadyAborted) {
         reject(cancelled())
         continue
       }
-      if (this.sendAcquired({ bucket, method, params, signal, idleExempt, resolve, reject })) {
+      if (
+        this.sendAcquired({ bucket, method, params, signal, idleExempt, resolve, reject, transfer })
+      ) {
         return
       }
     }

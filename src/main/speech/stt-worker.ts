@@ -51,6 +51,10 @@ async function handleFeed(msg: Extract<SttWorkerRequest, { type: 'feed' }>): Pro
   try {
     await recognizer?.feed(msg.streamId, msg.samples, msg.sampleRate)
   } catch (err) {
+    if (parentPort.backend && audioPorts.has(msg.streamId)) {
+      // Skip queued frames until the core discards the failed recording.
+      discarded.add(msg.streamId)
+    }
     parentPort.post({ type: 'error', streamId: msg.streamId, error: String(err) })
   }
 }
@@ -94,6 +98,10 @@ function attachAudioPort(streamId: string, port: MessagePortMain | undefined): v
         extra.close()
       }
       if (ports.length || input.ending || !validAudio(data)) {
+        if (!input.ending && !discarded.has(streamId)) {
+          discarded.add(streamId)
+          parentPort.post({ type: 'error', streamId, error: 'Invalid dictation audio.' })
+        }
         port.close()
         return
       }
