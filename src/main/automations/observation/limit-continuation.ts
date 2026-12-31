@@ -42,7 +42,7 @@ export function createLimitFollower(host: LimitContinuationHost, sessionId: stri
         followed = 'manual'
       } else if (switching || sent?.usageLimitContinuation?.resetFromSwitch) {
         followed ??= 'switch'
-      } else if (owed === 'pending' || next) {
+      } else if (owed === 'pending' || (sent && followed !== 'manual')) {
         followed = 'wait'
       }
       return next ?? (owed === 'pending' ? 'waiting' : null)
