@@ -18,6 +18,10 @@ import { isRemoteExecutionHostPtyId } from '#shared/execution-host/remote-execut
 import type { TerminalPaneRecoveryReason } from '#shared/workspace-layout/terminal-tab-types'
 import { makePaneKey } from '#shared/workspace-layout/stable-pane-id'
 import { armTerminalInputQuarantine } from '../../input/terminal-input-quarantine'
+import {
+  holdKeysWhilePaneRemounts,
+  tabTerminalHasKeyboard
+} from '../../input/keys-while-pane-remounts'
 import { notifyTerminalInputNotSent } from '../../input/terminal-input-not-sent-notice'
 import { setHostReconnectHandlers } from '../../pty-transport/delivery/pty-dispatcher'
 import {
@@ -332,6 +336,8 @@ export async function requestTerminalPaneRecovery(request: RecoveryRequest): Pro
   }
   // Why before the remount: it retires the transports that know what was typed.
   const undeliveredInput = request.endpointReplaced && request.hasUndeliveredInput?.() === true
+  const hadKeyboard =
+    request.trigger === 'backend-restarted' && tabTerminalHasKeyboard(request.tabId)
   let result: TerminalRecoveryRemountResult
   try {
     result = useAppStore
@@ -360,6 +366,9 @@ export async function requestTerminalPaneRecovery(request: RecoveryRequest): Pro
   }
   // Tab remount replaces every xterm; cancel retries that would remount healthy replacements.
   cancelPendingRecoveryRetry(request.tabId)
+  if (hadKeyboard) {
+    holdKeysWhilePaneRemounts(request.tabId, request.ptyId)
+  }
   if (request.endpointReplaced) {
     // Arm quarantine only after confirmed remount or a refused recovery would suppress valid input.
     armTerminalInputQuarantine(request.tabId)

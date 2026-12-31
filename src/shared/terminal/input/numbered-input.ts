@@ -15,6 +15,17 @@ export type InputAck = {
     | 'refused'
 }
 
+export function isInputAck(value: object): value is InputAck {
+  return (
+    'stream' in value &&
+    typeof value.stream === 'string' &&
+    'shell' in value &&
+    typeof value.shell === 'string' &&
+    'applied' in value &&
+    typeof value.applied === 'number'
+  )
+}
+
 export type InputReply = (ack: InputAck) => void
 
 export function isNumberedInput(value: Partial<NumberedInput>): value is NumberedInput {

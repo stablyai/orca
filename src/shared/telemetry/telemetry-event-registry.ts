@@ -134,6 +134,7 @@ import {
   meaningfulActivityDaySchema
 } from './schemas/telemetry-protected-milestone-schemas'
 import { sshRemoteRuntimeResolvedSchema } from './schemas/telemetry-ssh-runtime-event-schemas'
+import { terminalInputAfterRestartSchema } from './schemas/telemetry-terminal-input-event-schemas'
 import { wslHookInstallSchema } from './schemas/telemetry-wsl-hook-install-schema'
 import {
   wslAccountDeliverySchema,
@@ -297,6 +298,7 @@ export const eventSchemas = {
   wsl_move_orchestrator: wslMoveOrchestratorSchema,
   wsl_move_host_health: wslMoveHostHealthSchema,
 
+  terminal_input_after_restart: terminalInputAfterRestartSchema,
   wsl_hook_install: wslHookInstallSchema,
   wsl_account_delivery: wslAccountDeliverySchema,
   wsl_usage_snapshot: wslUsageSnapshotSchema,

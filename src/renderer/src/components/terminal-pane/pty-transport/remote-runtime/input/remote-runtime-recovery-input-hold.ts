@@ -4,17 +4,17 @@ import {
 } from '#shared/terminal/input/terminal-input-kind'
 import { isPersonTypedTerminalInput } from '#shared/terminal/input/terminal-untyped-input'
 import {
+  isSameRemoteRuntimeInputEndpoint,
+  type RemoteRuntimeInputEndpoint
+} from '#shared/terminal/input/terminal-input-journal'
+import {
   createPtyPreconnectInputBuffer,
   type AcceptedInputOptions,
   type PreconnectInputWriter,
   type PtyPreconnectInputBuffer
 } from '../../input/pty-preconnect-input-buffer'
 
-/** The remote terminal a held keystroke was typed into. */
-export type RemoteRuntimeInputEndpoint = {
-  handle: string
-  incarnationId: string | null
-}
+export type { RemoteRuntimeInputEndpoint }
 
 // Why: release() always supplies an accepted-write path, so the hold requires what the buffer only accepts.
 type HeldInputWriter = PreconnectInputWriter &
@@ -72,19 +72,6 @@ type RemoteRuntimeRecoveryInputHold = {
   ) => { done: Promise<void> } | undefined
   /** `replaced`: the pane moved to another terminal, so the typing is reported as not sent. */
   discard: (replaced?: 'replaced') => void
-}
-
-export function isSameRemoteRuntimeInputEndpoint(
-  held: RemoteRuntimeInputEndpoint,
-  bound: RemoteRuntimeInputEndpoint
-): boolean {
-  // Why: an incarnation learned only after the hold began is not evidence of a respawn.
-  return (
-    held.handle === bound.handle &&
-    (held.incarnationId === null ||
-      bound.incarnationId === null ||
-      held.incarnationId === bound.incarnationId)
-  )
 }
 
 /** Keeps keystrokes typed while a remote pane is binding or recovering, scoped to one endpoint. */

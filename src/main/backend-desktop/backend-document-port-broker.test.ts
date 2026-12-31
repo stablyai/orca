@@ -1,3 +1,5 @@
+import type { InputAck, NumberedInput } from '#shared/terminal/input/numbered-input'
+import type { Session } from '../daemon/sessions/session'
 import { BackendDocumentDelivery, serverStreamEndpoint } from '../backend/backend-document-delivery'
 import { setupDriverWriteHarness } from '../ipc/pty/delivery/pty-window-holder-test-harness'
 import { serverSubscriptionControls } from '../ipc/runtime-environments/subscriptions/runtime-environment-binary-payload'
@@ -279,7 +281,7 @@ function mockPtyPorts() {
   const pair = createMockPortPair()
   const replacement = createMockPortPair()
   let current = pair
-  const ipc = Object.assign(new EventEmitter(), { send: vi.fn() })
+  const ipc = Object.assign(new EventEmitter(), { send: vi.fn(), invoke: async () => true })
   vi.doMock('electron', () => ({ ipcRenderer: ipc }))
   vi.doMock(import('#shared/backend/desktop-core-owner-switch'), async (importOriginal) => ({
     ...(await importOriginal()),
@@ -296,8 +298,8 @@ function mockPtyPorts() {
     pair,
     replacement,
     ipc,
-    replace: () => {
-      current = replacement
+    replace: (next = replacement) => {
+      current = next
     }
   }
 }
@@ -384,6 +386,91 @@ it('keeps typing in order after a phone refuses a key, Escape or paste and hands
     cleanup()
     pair.backendSide.close()
     replacement.backendSide.close()
+    vi.useRealTimers()
+  }
+})
+
+it('delivers typing once and in order through two lost connections, or none of what follows a gap', async () => {
+  const { pair, replacement, ipc, replace } = mockPtyPorts()
+  const last = createMockPortPair()
+  try {
+    const { ptyApi } = await import('../../preload/api/terminal/pty-bridge')
+    const { writeNumberedSessionInput } = await import('../daemon/sessions/session-input-path')
+    let shell = ''
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the fields the receiver reads.
+    const session = {
+      incarnationId: 'shell-1',
+      isAlive: true,
+      write: (data: string) => void (shell += data)
+    } as unknown as Session
+    type Frame = { p: NumberedInput & { data: string } }
+    const settle = (port: typeof pair, p: object): void =>
+      port.backendSide.postMessage({ t: 'pty', c: 'pty:inputSettled', p: { id: 't', ...p } })
+    const listen = (port: typeof pair): Frame[] => {
+      const frames: Frame[] = []
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: this document only sends pty:write here.
+      port.backendSide.toBackendPort().onMessage((frame) => frames.push(frame as Frame))
+      return frames
+    }
+    const apply = ({ p }: Frame, reply: (ack: InputAck) => void): void =>
+      void writeNumberedSessionInput(session, p.data, p, reply)
+    const flush = () => vi.advanceTimersByTimeAsync(0)
+    const reopen = async (port: typeof pair): Promise<void> => {
+      replace(port)
+      ipc.emit('backend:connectionChanged', {}, { connected: true })
+      await flush()
+    }
+    const [first, second, third] = [listen(pair), listen(replacement), listen(last)]
+    const lost: string[] = []
+    ptyApi.onDroppedReconnectInput?.((ids) => lost.push(...ids))
+    ptyApi.onData(() => {})
+    await flush()
+    ptyApi.write('t', 'a', 'driving')
+    await flush()
+    settle(pair, { seq: 1, ok: true, shell: 'shell-1' })
+    await flush()
+    ptyApi.write('t', 'b', 'driving')
+    ptyApi.write('t', 'c', 'driving')
+    await flush()
+    // The shell gets "b"; its confirmation and "c" are lost with the connection.
+    apply(first[1], () => {})
+    ipc.emit('backend:connectionChanged', {}, { connected: false })
+    ptyApi.write('t', '\r', 'driving')
+    await reopen(replacement)
+    second.slice(0, 2).forEach((frame) => apply(frame, () => {}))
+    ipc.emit('backend:connectionChanged', {}, { connected: false })
+    ptyApi.write('t', 'd', 'driving')
+    await reopen(last)
+    expect(third.map(({ p }) => [p.data, p.resumed])).toEqual([
+      ['b', true],
+      ['c', true],
+      ['\r', true],
+      ['d', undefined]
+    ])
+    const { stream } = third[0].p
+    third.splice(0).forEach(() => {
+      settle(last, { stream, shell: 'shell-1', applied: 0, reason: 'not-ready' })
+    })
+    await flush()
+    ptyApi.write('t', 'e', 'driving')
+    await flush()
+    expect(third).toEqual([])
+    await vi.advanceTimersByTimeAsync(100)
+    third.splice(0).forEach((frame) => apply(frame, (ack) => settle(last, ack)))
+    await flush()
+    expect(shell).toBe('bc\rde')
+    ptyApi.write('t', 'f', 'driving')
+    ptyApi.write('t', 'g', 'driving')
+    await flush()
+    third.splice(0)
+    settle(last, { stream, shell: 'shell-1', applied: 0, reason: 'unknown' })
+    await flush()
+    expect(lost).toEqual(['t'])
+    ptyApi.write('t', '\r', 'driving')
+    await vi.advanceTimersByTimeAsync(10_000)
+    expect(third).toEqual([])
+  } finally {
+    ;[pair, replacement, last].forEach((port) => port.backendSide.close())
     vi.useRealTimers()
   }
 })

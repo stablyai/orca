@@ -18,6 +18,10 @@ export abstract class RoutedPtyProvider implements Partial<IPtyProvider> {
     return this.providerFor(id).write(id, data)
   }
 
+  supportsNumberedInput(id: string): boolean {
+    return this.providerFor(id).supportsNumberedInput?.(id) === true
+  }
+
   writeNumbered: NonNullable<IPtyProvider['writeNumbered']> = (id, data, frame, reply) => {
     const provider = this.providerFor(id)
     return provider.writeNumbered ? provider.writeNumbered(id, data, frame, reply) : 'unsupported'

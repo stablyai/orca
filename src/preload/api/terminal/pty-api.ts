@@ -178,6 +178,8 @@ export type PtyApi = PtyPaneAttachApi &
       report: PtyRendererDeliveryStateReport
     ) => Promise<PtyRendererDeliveryHealthReply>
     onDeliveryReset?: (listener: () => void) => () => void
+    /** This window keeps what is typed into the terminal until its shell has it, also while the backend is away. */
+    keepsInput?: (id: string) => boolean
     onInputAvailability?: (listener: (available: boolean) => void) => () => void
     refuseLineSuffix?: (id: string, data: string) => boolean
     refuseUnboundInput?: (id: string, data: string | { endsLine: boolean }) => boolean

@@ -13,7 +13,7 @@ import {
   iterateTerminalInputChunks,
   TERMINAL_INPUT_CHUNK_MAX_BYTES
 } from '#shared/terminal/input/terminal-input'
-import { ptyOwnership } from '../../../providers/pty/ownership-state'
+import { ptyIncarnationById, ptyOwnership } from '../../../providers/pty/ownership-state'
 import { tryGetProviderForPty } from '../../../providers/pty/registry'
 import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
 import type { TerminalInputKind } from '#shared/terminal/input/terminal-input-kind'
@@ -38,6 +38,14 @@ export type PtyWritePayload = Partial<NumberedInput> & {
   requireStartupDialog?: string
 }
 type PtyViewportClaimPayload = { id: string; cols: number; rows: number }
+
+/** The shell a window may number its next input for; undefined while the terminal service cannot. */
+export function numberedInputShell(id: string): string | undefined {
+  return ptyOwnership.get(id) === LOCAL_EXECUTION_HOST_ID &&
+    tryGetProviderForPty(id)?.supportsNumberedInput?.(id)
+    ? ptyIncarnationById.get(id)
+    : undefined
+}
 
 function forwardNumbered(
   args: PtyWritePayload & NumberedInput,

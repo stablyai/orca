@@ -1,10 +1,11 @@
-import { createNonSecureContextUuid as createBrowserUuid } from '#shared/identifiers/non-secure-context-uuid'
-import type { TerminalInputAckKind } from '#shared/terminal/stream/terminal-stream-protocol'
-import type { RemoteRuntimeMultiplexedTerminal } from '../../../../../runtime/hosted-terminals/streams/remote-terminal-stream-contracts'
-import {
-  isSameRemoteRuntimeInputEndpoint,
-  type RemoteRuntimeInputEndpoint
-} from './remote-runtime-recovery-input-hold'
+import { createNonSecureContextUuid as createBrowserUuid } from '../../identifiers/non-secure-context-uuid'
+import type { TerminalInputAckKind } from '../stream/terminal-stream-protocol'
+
+/** The terminal a held keystroke was typed into. */
+export type RemoteRuntimeInputEndpoint = {
+  handle: string
+  incarnationId: string | null
+}
 
 // Bound retained outage input; dropping its prefix also forbids replaying later command suffixes.
 const REMOTE_RUNTIME_INPUT_JOURNAL_MAX_CODE_UNITS = 1024 * 1024
@@ -19,10 +20,23 @@ const REMOTE_RUNTIME_INPUT_ACK_STALL_MS = 5000
 const REMOTE_RUNTIME_INPUT_REFUSAL_ROUNDS_BEFORE_ESCALATION =
   REMOTE_RUNTIME_INPUT_RESEND_BACKOFF_MS.length + 1
 
-type RemoteRuntimeInputStream = Pick<
-  RemoteRuntimeMultiplexedTerminal,
-  'sendInput' | 'inputLedgerId'
->
+type RemoteRuntimeInputStream = {
+  sendInput: (text: string, inputSeq?: number, queryReply?: boolean) => boolean
+  inputLedgerId: () => string | null
+}
+
+export function isSameRemoteRuntimeInputEndpoint(
+  held: RemoteRuntimeInputEndpoint,
+  bound: RemoteRuntimeInputEndpoint
+): boolean {
+  // Why: an incarnation learned only after the hold began is not evidence of a respawn.
+  return (
+    held.handle === bound.handle &&
+    (held.incarnationId === null ||
+      bound.incarnationId === null ||
+      held.incarnationId === bound.incarnationId)
+  )
+}
 
 export type RemoteRuntimeInputSegment = {
   text: string
@@ -49,6 +63,7 @@ type RemoteRuntimeInputJournal = {
   cancel: (seq: number) => void
   /** True while input the host has not applied is still held for a resend. */
   hasUnacknowledgedInput: () => boolean
+  unacknowledgedCodeUnits: () => number
   discard: () => void
 }
 
@@ -64,6 +79,8 @@ export function createRemoteRuntimeInputJournal(deps: {
   onRefusalsPersist?: () => void
   /** The next stream belongs to another terminal or a restarted host, which never gets earlier input. */
   onHostReplaced?: (droppedInput: boolean) => void
+  /** The start of the waiting input no longer fits, so none of it is sent. Omit to send empty slots. */
+  onOverBudget?: () => void
 }): RemoteRuntimeInputJournal {
   const sessionId = createBrowserUuid()
   let bound: { endpoint: RemoteRuntimeInputEndpoint; ledgerId: string } | null = null
@@ -155,6 +172,10 @@ export function createRemoteRuntimeInputJournal(deps: {
     bind(endpoint, stream.inputLedgerId())
     resumedStream = stream
     if (budgetDroppedThrough > ackedSeq) {
+      if (deps.onOverBudget) {
+        ackedSeq = nextSeq - 1
+        return deps.onOverBudget()
+      }
       dropEntries()
       budgetDroppedThrough = nextSeq - 1
     }
@@ -252,6 +273,7 @@ export function createRemoteRuntimeInputJournal(deps: {
       })
     },
     hasUnacknowledgedInput,
+    unacknowledgedCodeUnits: () => codeUnits,
     cancel(seq) {
       const index = entries.findIndex((entry) => entry.seq === seq)
       if (index !== -1) {

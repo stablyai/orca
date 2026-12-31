@@ -167,6 +167,8 @@ export type IPtyProvider = {
   /** Exact provider readback: false only when the provider answered that the PTY is absent. */
   probePtyLiveness?: (id: string) => Promise<boolean | null>
   write(id: string, data: string): boolean | void
+  /** Asked on every connection: a replacement service may not number input. */
+  supportsNumberedInput?(id: string): boolean
   writeNumbered?(
     id: string,
     data: string,

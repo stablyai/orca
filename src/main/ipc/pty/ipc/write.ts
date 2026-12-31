@@ -8,7 +8,8 @@ import type { PtyWindowHolderRegistry } from '../delivery/pty-window-holder'
 import { getPtyIpc, type PtyWebContents } from '../../../runtime/terminal/pty/pty-host-bindings'
 import type { OrcaRuntimeService } from '../../../runtime/orca-runtime'
 import { TerminalInputPausedError } from '../../../runtime/terminal/input/terminal-input-admission'
-import { createPtyWriteInput } from '../delivery/write-input'
+import { createPtyWriteInput, numberedInputShell } from '../delivery/write-input'
+import { ptyOwnership } from '../../../providers/pty/ownership-state'
 import { installPtyTerminalAttentionIpcHandler } from './terminal-attention'
 import { observeTerminalUserInput } from '../../../telemetry/protected-milestones'
 import { isActiveManagedAuthBlocked } from '../../../orca-profiles/cloud-auth/active-team-capabilities'
@@ -88,7 +89,8 @@ export function installPtyWriteIpcHandlers(deps: {
       const allowed = (): boolean =>
         !isActiveManagedAuthBlocked() && isHoldingWindowForPty(event, id)
       if (!allowed()) {
-        return refuse('refused')
+        // A restarted backend proves which window holds a terminal only when it adopts it.
+        return refuse(ptyOwnership.has(id) ? 'refused' : 'not-ready')
       }
       const send = (claimed = true): void => {
         if (!claimed || !allowed()) {
@@ -129,7 +131,14 @@ export function installPtyWriteIpcHandlers(deps: {
       try {
         if (!event.sender.isDestroyed()) {
           const paused = error instanceof TerminalInputPausedError
-          event.sender.send('pty:inputSettled', paused ? { id, seq, ok, paused } : { id, seq, ok })
+          const shell = ok ? numberedInputShell(id) : undefined
+          event.sender.send('pty:inputSettled', {
+            id,
+            seq,
+            ok,
+            ...(paused ? { paused } : {}),
+            ...(shell ? { shell } : {})
+          })
         }
       } catch {
         // A retired document accounts for its unanswered writes on port loss.

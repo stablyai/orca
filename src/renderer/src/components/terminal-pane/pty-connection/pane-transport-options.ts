@@ -140,6 +140,7 @@ export function buildPaneTransportOptions(
     : session.shellOverride
   return {
     getCellSize: (mode) => measurePtyCellSize(session.pane.terminal, mode),
+    restoredPtyId: session.restoredPtyIdForTransport ?? undefined,
     onDrivingInputAttempt: (ptyId) => session.noteTerminalInputForPty(ptyId),
     // Why mirrored only: the host owns those panes' resume, so it decides whether to use this.
     ...(isWebTerminalSurfaceTabId(session.deps.tabId)

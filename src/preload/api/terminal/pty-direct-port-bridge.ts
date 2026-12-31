@@ -1,6 +1,8 @@
 import { isPersonTypedTerminalInput } from '#shared/terminal/input/terminal-untyped-input'
 import type { TerminalInputKind } from '#shared/terminal/input/terminal-input-kind'
 import { parseAppSshPtyId } from '#shared/remote-runtime/ssh/ssh-pty-id'
+import { isInputAck } from '#shared/terminal/input/numbered-input'
+import type { RuntimeTerminalDriverState } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 import { readWindowKindArgument } from '#shared/window-ownership/window-identity-arguments'
 import { ipcRenderer } from 'electron'
 import { ORCA_DESKTOP_CORE_OWNER_IS_BACKEND as direct } from '#shared/backend/desktop-core-owner-switch'
@@ -14,11 +16,13 @@ import {
   streamListenerCount
 } from '../../usage/backend-port-client'
 import type { PtyApi } from './pty-api'
+import { endsLine, PtyInputJournals } from './pty-input-journals'
 import { subscribeToIpc } from '../subscribe-to-ipc'
 
 const droppedReconnectInputPtyIds = new Set<string>()
 const droppedReconnectInputListeners = new Set<(ptyIds: string[]) => void>()
 let dispatcherReadySent = false
+type TerminalDriverChange = { ptyId: string; driver: RuntimeTerminalDriverState }
 type InputProgress = { sent: number; settled: number; endsLine: boolean }
 const progress = new Map<string, InputProgress>()
 let portOpen = false
@@ -29,9 +33,8 @@ let gap = 0
 const untilInputReturns: (() => void)[] = []
 const LINE_IDLE_MS = 700
 
-function endsLine(data: string): boolean {
-  return data.endsWith('\r') || data.endsWith('\n') || data.endsWith('\x03')
-}
+// Terminals whose service numbers input. All others keep the counts and line guard below.
+const journals = new PtyInputJournals(loseInput)
 
 function interruptLine(id: string, ended: boolean): boolean {
   const line = interrupted.get(id)
@@ -115,8 +118,15 @@ function settleInput(id: string, state: InputProgress, ok: boolean): void {
   }
 }
 
+function hasPtyId(payload: unknown): payload is { id: string } {
+  return (
+    !!payload && typeof payload === 'object' && 'id' in payload && typeof payload.id === 'string'
+  )
+}
+
 function forgetInput(payload: unknown): void {
-  if (payload && typeof payload === 'object' && 'id' in payload && typeof payload.id === 'string') {
+  if (hasPtyId(payload)) {
+    journals.forget(payload.id)
     progress.delete(payload.id)
     interrupted.delete(payload.id)
     droppedReconnectInputPtyIds.delete(payload.id)
@@ -148,16 +158,34 @@ function startPtyDelivery(): void {
         }
       }
       progress.clear()
+      journals.connectionLost()
       reportDropped()
     }
   })
   onStream('pty:exit', forgetInput)
+  onStream('pty:detached', (payload) => {
+    if (hasPtyId(payload)) {
+      journals.forgetWaiting(payload.id, true)
+    }
+  })
+  ipcRenderer.on('runtime:terminalDriverChanged', (_event, change: TerminalDriverChange) => {
+    if (change.driver.kind === 'mobile') {
+      journals.forgetWaiting(change.ptyId, false)
+    }
+  })
+  globalThis.addEventListener?.('pagehide', () => journals.rememberAtReload())
+  for (const id of PtyInputJournals.takeLostAtReload()) {
+    droppedReconnectInputPtyIds.add(id)
+  }
   onStream('pty:inputSettled', (payload) => {
+    if (!hasPtyId(payload)) {
+      return
+    }
+    if (isInputAck(payload)) {
+      journals.acknowledge(payload.id, payload)
+      return
+    }
     if (
-      !payload ||
-      typeof payload !== 'object' ||
-      !('id' in payload) ||
-      typeof payload.id !== 'string' ||
       !('seq' in payload) ||
       typeof payload.seq !== 'number' ||
       !('ok' in payload) ||
@@ -170,13 +198,23 @@ function startPtyDelivery(): void {
       // A phone can take control before the renderer hears about it. No connection was lost.
       const paused = 'paused' in payload && payload.paused === true
       settleInput(payload.id, state, payload.ok || paused)
+      if (
+        payload.ok &&
+        !progress.has(payload.id) &&
+        !journals.has(payload.id) &&
+        'shell' in payload &&
+        typeof payload.shell === 'string'
+      ) {
+        journals.start(payload.id, payload.shell)
+      }
     }
   })
-  onPortOpen(() => {
+  onPortOpen((_replacement, restarted) => {
     portOpen = true
     if (dispatcherReadySent) {
       sendStream({ t: 'pty', c: 'pty:rendererDispatcherReady' })
     }
+    journals.connectionOpened(restarted)
     reportDropped()
     untilInputReturns.splice(0).forEach((run) => run())
   })
@@ -205,6 +243,10 @@ export function writePty(payload: {
     !isPersonTypedTerminalInput(payload.data, { excludeQueryReplies: false })
   ) {
     sendStream({ t: 'pty', c: 'pty:write', p: payload })
+  } else if (journals.has(payload.id)) {
+    if (!refuseLineSuffix(payload.id, payload.data)) {
+      journals.write(payload.id, payload.data)
+    }
   } else if (!refuseInterruptedInput(payload.id, payload.data)) {
     const state = beginInput(payload.id, payload.data)
     try {
@@ -226,10 +268,19 @@ const writeAccepted: PtyApi['writeAccepted'] = async (id, data, inputKind, optio
   if (!isPersonTypedTerminalInput(data, { excludeQueryReplies: false })) {
     return portOpen ? invokePty<boolean>('pty:writeAccepted', payload) : false
   }
+  if (
+    (options?.requireWriteSettlement || options?.requireStartupDialog) &&
+    journals.isWaiting(id)
+  ) {
+    return false
+  }
   const request = { ...payload, requireWriteSettlement: 'typing' }
   // Verified controls and chat sends own their failure UI.
   if (options?.requireWriteSettlement) {
     return portOpen ? invokePty<boolean>('pty:writeAccepted', request) : false
+  }
+  if (journals.has(id) && !options?.requireStartupDialog) {
+    return !refuseLineSuffix(id, data) && journals.writeAccepted(id, data)
   }
   if (refuseInterruptedInput(id, data)) {
     return false
@@ -258,6 +309,10 @@ const writeAccepted: PtyApi['writeAccepted'] = async (id, data, inputKind, optio
 export function invokePty<T>(channel: string, payload: unknown): Promise<T> {
   if (!direct) {
     return ipcRenderer.invoke(channel, payload)
+  }
+  if (channel === 'pty:kill' && hasPtyId(payload)) {
+    // Closed while the backend is away: the stop reaches the shell late, and waiting text must not run first.
+    journals.forgetWaiting(payload.id, false)
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: The same registered IPC handler supplies the bridge's typed return value on both transports.
   return invokeDirect(channel, payload) as Promise<T>
@@ -295,6 +350,7 @@ function onDroppedReconnectInput(listener: (ptyIds: string[]) => void): () => vo
 export const ptyReconnectApi: Partial<
   Pick<
     PtyApi,
+    | 'keepsInput'
     | 'onInputAvailability'
     | 'refuseLineSuffix'
     | 'refuseUnboundInput'
@@ -309,6 +365,7 @@ export const ptyReconnectApi: Partial<
   >
 > = direct
   ? {
+      keepsInput: (id) => journals.has(id),
       onInputAvailability(listener) {
         startPtyDelivery()
         const offClose = backendUsageTransport.onConnectionChanged(() =>

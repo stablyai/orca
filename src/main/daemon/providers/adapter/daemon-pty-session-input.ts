@@ -130,6 +130,10 @@ export class DaemonPtySessionInput {
     return delivered
   }
 
+  supportsNumberedInput(): boolean {
+    return this.parts.client.supportsNumberedInput()
+  }
+
   writeNumbered(
     id: string,
     data: string,

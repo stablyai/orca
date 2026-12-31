@@ -342,6 +342,8 @@ export type IpcPtyTransportOptions = {
   getCellSize?: (mode?: 'peek') => PtyCellSize | undefined
   /** Renderer-local observation before admission; never controls dispatch. */
   onDrivingInputAttempt?: (ptyId: string | null) => void
+  /** The terminal this pane had before it was mounted again. */
+  restoredPtyId?: string
   cwd?: string
   /** Retain bounded user input until the pane's first PTY connection binds. */
   bufferInputUntilConnect?: boolean

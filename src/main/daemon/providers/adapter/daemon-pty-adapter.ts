@@ -119,6 +119,7 @@ export class DaemonPtyAdapter implements IPtyProvider {
   prepareInput = (id: string): Promise<void> | undefined => this.parts.input.prepareInput(id)
   getPtyAvailability = (id: string): boolean | null => this.parts.input.getPtyAvailability(id)
   write = (id: string, data: string): boolean => this.parts.input.write(id, data)
+  supportsNumberedInput = (): boolean => this.parts.input.supportsNumberedInput()
   writeNumbered: NonNullable<IPtyProvider['writeNumbered']> = (id, data, frame, reply) =>
     this.parts.input.writeNumbered(id, data, frame, reply)
   writeWithSettlement = (id: string, data: string, policy?: 'typing') =>
