@@ -1,6 +1,7 @@
 import type { RpcClient } from '../../../../transport/rpc/rpc-client-contract'
 import type { PendingNativeChatImage } from '../attachments/mobile-native-chat-image-attachment'
 import type { PendingNativeChatFile } from '../attachments/mobile-native-chat-file-attachment'
+import type { MobileNativeChatDraftAnnotation } from '../annotations/mobile-native-chat-annotations'
 import { isRpcDeliveryUnknown } from '../../../../transport/rpc/rpc-delivery-ambiguity'
 import { isLogicalClientCutoverError } from '../../../../transport/connection/logical-client-cutover-error'
 import {
@@ -46,6 +47,7 @@ export type MobileNativeChatSendOutcome = 'accepted' | 'rejected' | 'unknown' | 
 
 /** How one send goes: `alternate` does the other thing than the host's follow-up setting; `goal` sends the draft as the chat's goal objective. */
 export type MobileNativeChatSendIntent = {
+  omitFromHistory?: boolean
   alternate?: true
   goal?: true
   /** Words as typed, never read as a command (an approval's reply). */
@@ -59,6 +61,8 @@ export type MobileNativeChatSendIntent = {
   onCreated?: (clientMessageId: string) => void
   /** Runs when an unconfirmed send's text goes back to the composer, so its attachments can follow. */
   onHandBack?: () => void
+  /** Reports the transport's real send outcome so callers can distinguish accepted/queued from unknown/rejected. */
+  onOutcome?: (outcome: MobileNativeChatSendOutcome) => void
   /** Runs when the offline queue takes the message instead of sending it. */
   onQueued?: () => void
   /** A terminal chat's images, pasted into the agent's prompt ahead of the text; false when they didn't go in. */
@@ -69,6 +73,11 @@ export type MobileNativeChatSendIntent = {
   carried?: {
     images: readonly PendingNativeChatImage[]
     files: readonly PendingNativeChatFile[]
+  }
+  /** Annotations composed into this send, with the raw composer prose before composition. */
+  annotations?: {
+    readonly items: readonly MobileNativeChatDraftAnnotation[]
+    readonly composerText: string
   }
   /** A cross-agent target snapshotted for this send (e.g. from the offline queue). */
   targetSelection?: StructuredAgentSessionTargetSelection
@@ -81,6 +90,8 @@ export type MobileNativeChatSendIntent = {
 // Spelled out, not taken from the queue module: this type is read by programs that must not load the page's storage.
 export type MobileNativeChatOwnInputs = {
   id: string
+  omitFromHistory?: boolean
+  sessionId?: string
   images: readonly PendingNativeChatImage[]
   files: readonly PendingNativeChatFile[]
   skills: readonly AgentJournalSkillRef[]

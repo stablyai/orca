@@ -18,12 +18,9 @@ import {
   readMobileNativeChatSkillOrigin,
   type MobileNativeChatReturnedSend
 } from '../../composer/drafts/mobile-native-chat-draft-store'
+import * as draftAnnotations from '../../composer/annotations/mobile-native-chat-draft-annotations'
 import { nativeChatSendTextOwner } from './mobile-native-chat-send-text-owner'
-import {
-  beginMobileNativeChatInFlightSend,
-  readMobileNativeChatInFlightSend,
-  settleMobileNativeChatInFlightSend
-} from '../../composer/delivery/mobile-native-chat-in-flight-sends'
+import * as inFlight from '../../composer/delivery/mobile-native-chat-in-flight-sends'
 import {
   acquireMobileNativeChatTerminalWrite,
   releaseMobileNativeChatTerminalWrite
@@ -113,6 +110,10 @@ export function useMobileNativeChatMessageSend(args: {
       intent?: MobileNativeChatSendIntent
     ): Promise<MobileNativeChatSendOutcome> => {
       // Trim only outgoing bytes to prevent rapid-send concatenation; restore the exact typed draft on rejection.
+      const finish = <T extends MobileNativeChatSendOutcome>(result: T): T => {
+        intent?.onOutcome?.(result)
+        return result
+      }
       const text = draftText.trimEnd()
       const handle = handleRef.current
       const origin = captureSendOrigin(text, sentAt)
@@ -121,23 +122,25 @@ export function useMobileNativeChatMessageSend(args: {
       // Connection drops precede lease collapse by one render; gate immediately to avoid waiting the whole send budget.
       if (!client || !handle || !origin || !enabled) {
         onSendError(sendCopy.messageNotSentDisconnectedText())
-        return 'rejected'
+        return finish('rejected')
       }
       const deadline = sharedDeadline ?? openMobileNativeChatSendBudget()
+      const composerDraftText = draftAnnotations.composerDraftTextForSend(draftText, intent)
+      const restoreComposer = draftAnnotations.bindSendDraftRestore(restoreRejectedDraft, intent)
       // A picked skill leading the draft is chat, as on desktop; read it before the clear forgets it.
-      const owner = nativeChatSendTextOwner(intent, syncComposer ? restoreRejectedDraft : null)
+      const owner = nativeChatSendTextOwner(intent, syncComposer ? restoreComposer : null)
       const skillOrigin =
         owner.skillOrigin ??
         readMobileNativeChatSkillOrigin(origin.draftKey, origin.draftQuestion ?? null)
       // Clear optimistically before slow/lost acknowledgements; only definite rejection restores the draft.
       if (syncComposer) {
-        clearDraftForSend(origin, draftText)
+        clearDraftForSend(origin, composerDraftText)
       }
       const seededLaunchDraft = readSeededLaunchDraftSeed()
       const classification = classifyMobileNativeChatSend(agent, text, skillOrigin)
       // Saved in the same write as the clear, so a kill before the outcome cannot lose the text.
       const inFlightId = owner.owned
-        ? beginMobileNativeChatInFlightSend(origin, 'terminal', draftText, {
+        ? inFlight.beginMobileNativeChatInFlightSend(origin, 'terminal', draftText, {
             command: classification !== 'chat',
             skillOrigin,
             intent
@@ -150,26 +153,29 @@ export function useMobileNativeChatMessageSend(args: {
       }
       const refuse = (): 'rejected' => {
         if (shownId && !intent?.fromOfflineQueue) {
+          inFlight.holdSubmittedAnnotations(shownId)
           const { images: sentImages = [] } = intent?.queued ?? intent?.carried ?? {}
+          const entry = inFlight.readMobileNativeChatInFlightSend(shownId)
           refuseSend(shownId, {
-            id: shownId,
+            id: entry?.send.id ?? shownId,
+            omitFromHistory: entry?.send.omitFromHistory,
             images: sentImages,
             files: [],
-            skills: readMobileNativeChatInFlightSend(shownId)?.send.skills ?? [],
+            skills: entry?.send.skills ?? [],
             skillOrigin
           })
           onSendError(sendCopy.messageNotSentText(), { shownInChat: true })
-          return 'rejected'
+          return finish('rejected')
         }
         if (shownId) {
           withdrawSend(shownId)
         }
         if (syncComposer) {
-          owner.giveBack(origin, draftText, { skillOrigin })
+          owner.giveBack(origin, composerDraftText, { skillOrigin })
         }
-        settleMobileNativeChatInFlightSend(inFlightId)
+        inFlight.settleMobileNativeChatInFlightSend(inFlightId, 'kept')
         onSendError(sendCopy.messageNotSentText())
-        return 'rejected'
+        return finish('rejected')
       }
       const typesCodexCommand =
         agent === 'codex' &&
@@ -251,31 +257,31 @@ export function useMobileNativeChatMessageSend(args: {
               if (shownId) {
                 withdrawSend(shownId)
               }
-              owner.giveBack(origin, draftText, { skillOrigin })
+              owner.giveBack(origin, composerDraftText, { skillOrigin })
               onSendError(sendCopy.unconfirmedSendRestoredMessage())
             },
             inFlightId
           )
         } else {
-          owner.giveBack(origin, draftText, {
+          owner.giveBack(origin, composerDraftText, {
             skillOrigin,
             preserveConversationCommands: true
           })
-          settleMobileNativeChatInFlightSend(inFlightId)
+          inFlight.settleMobileNativeChatInFlightSend(inFlightId, 'kept')
           onSendError(sendCopy.unconfirmedSendMessage())
         }
-        return 'unknown'
+        return finish('unknown')
       }
       if (outcome === 'rejected') {
         return refuse()
       }
-      settleMobileNativeChatInFlightSend(inFlightId)
+      inFlight.settleMobileNativeChatInFlightSend(inFlightId, 'sent')
       if (classification !== 'chat' && recordControlSend) {
         // The session-option catalog can recognize controls omitted from the
         // autocomplete catalog (for example Claude `/model` and `/fast`).
         recordCommand(text.trim())
       }
-      return 'accepted'
+      return finish('accepted')
     },
     [
       agentRef,

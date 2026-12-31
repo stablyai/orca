@@ -17,7 +17,11 @@ export function serveComputerVerb(
   params: unknown
 ): Promise<unknown> {
   if (verb === BRIDGE_STORE_VERB) {
-    return serveDeviceStoreVerb(processDeviceStore(), hostId, params)
+    return serveDeviceStoreVerb(
+      processDeviceStore(),
+      { hostId, pathname: '', ownsHostArea: false },
+      params
+    )
   }
   if (verb === BRIDGE_SHARED_AGENTS_VERB) {
     return serveSharedAgentsVerb(phoneSharedAgents(), hostId, params, { client })

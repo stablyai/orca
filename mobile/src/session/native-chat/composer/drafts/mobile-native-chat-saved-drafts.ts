@@ -1,7 +1,9 @@
+import { parseBody, storedDraft } from './mobile-native-chat-stored-body'
 import type { AgentJournalSkillRef } from '#shared/agent-session/journal/agent-session-journal-types'
 import { isStructuredAgentSessionTargetSelection } from '#shared/agent-session/lifecycle/provider-switch/agent-session-provider-switch'
 import type { StructuredAgentSessionTargetSelection } from '#shared/agent-session/requests/structured-agent-session-send-mutation'
 import { isPlainRecord } from '#shared/validation/plain-record'
+import type { MobileNativeChatDraftAnnotation } from '../annotations/mobile-native-chat-annotations'
 import { draftTextHash } from '../../../../drafts/durable-draft-rows'
 
 // The saved shape of a workspace's chat drafts, `{chatDrafts: {[tabId]: draft}}`, in either store.
@@ -19,7 +21,13 @@ export type MobileNativeChatSavedFile = {
 export type MobileNativeChatInFlightSend = {
   id: string
   kind: 'terminal' | 'structured'
+  targetUnavailable?: boolean
   text: string
+  omitFromHistory?: boolean
+  submittedNotes?: readonly { id: string; updatedAt: number }[]
+  legacyText?: string
+  composerText?: string
+  annotations?: readonly MobileNativeChatDraftAnnotation[]
   skills: readonly AgentJournalSkillRef[]
   /** The skill picked to lead the text, which may share a mode command's name. */
   skillOrigin?: string
@@ -54,7 +62,11 @@ export type MobileNativeChatQueuedPause = 'failed' | 'closed' | 'edit'
 
 // A message queued while the desktop was out.
 export type MobileNativeChatSavedQueuedSend = {
+  submittedNotes?: MobileNativeChatInFlightSend['submittedNotes']
+  sessionId?: string
+  targetUnavailable?: boolean
   text: string
+  omitFromHistory?: boolean
   /** What every try is sent under, so the computer takes the message once whoever sends it. */
   clientMessageId?: string
   paused?: MobileNativeChatQueuedPause
@@ -109,6 +121,7 @@ export type MobileNativeChatSavedDraft = {
   // Its tab is gone; it waits for the chat to be opened again.
   closedAt?: number
   text: string
+  omitFromHistory?: boolean
   skills: readonly AgentJournalSkillRef[]
   skillOrigin?: string
   images: readonly MobileNativeChatSavedImage[]
@@ -121,10 +134,7 @@ export type MobileNativeChatSavedDraft = {
 
 function parseList<T>(value: unknown, parse: (item: Record<string, unknown>) => T | null): T[] {
   return Array.isArray(value)
-    ? value.flatMap((item) => {
-        const parsed = isPlainRecord(item) ? parse(item) : null
-        return parsed === null ? [] : [parsed]
-      })
+    ? value.flatMap((item) => (isPlainRecord(item) ? (parse(item) ?? []) : []))
     : []
 }
 
@@ -154,10 +164,11 @@ function parseSendMode(
 }
 
 function parseInFlight(send: Record<string, unknown>): MobileNativeChatInFlightSend | null {
+  const body = parseBody(send)
   if (
     typeof send.id !== 'string' ||
     (send.kind !== 'terminal' && send.kind !== 'structured') ||
-    typeof send.text !== 'string' ||
+    !body ||
     typeof send.normalizedText !== 'string'
   ) {
     return null
@@ -166,7 +177,13 @@ function parseInFlight(send: Record<string, unknown>): MobileNativeChatInFlightS
   return {
     id: send.id,
     kind: send.kind,
-    text: send.text,
+    ...body,
+    ...(typeof send.privateSuffix === 'string' && typeof send.text === 'string'
+      ? { legacyText: send.text }
+      : {}),
+    ...(send.targetUnavailable === true || (send.targetSelection != null && !targetSelection)
+      ? { targetUnavailable: true }
+      : {}),
     skills: parseList(send.skills, parseSkill),
     ...(typeof send.skillOrigin === 'string' ? { skillOrigin: send.skillOrigin } : {}),
     images: parseList(send.images, parseImage),
@@ -215,15 +232,20 @@ const parseSavedTarget = (value: unknown): MobileNativeChatSavedTargetSelection 
 }
 
 function parseQueued(send: Record<string, unknown>): MobileNativeChatSavedQueuedSend | null {
-  if (typeof send.text !== 'string') {
+  const body = parseBody(send)
+  if (!body) {
     return null
   }
   const targetSelection = parseTarget(send.targetSelection)
   const { clientMessageId, paused } = send
   return {
-    text: send.text,
+    ...body,
     ...(typeof clientMessageId === 'string' ? { clientMessageId } : {}),
     ...(paused === 'failed' || paused === 'closed' || paused === 'edit' ? { paused } : {}),
+    ...(send.targetUnavailable === true || (send.targetSelection != null && !targetSelection)
+      ? { targetUnavailable: true }
+      : {}),
+    ...(typeof send.sessionId === 'string' ? { sessionId: send.sessionId } : {}),
     ...parseSendMode(send),
     skills: parseList(send.skills, parseSkill),
     skillOrigin: typeof send.skillOrigin === 'string' ? send.skillOrigin : null,
@@ -276,15 +298,19 @@ export function parseSavedDrafts(value: unknown): Map<string, MobileNativeChatSa
     return saved
   }
   for (const [tabId, draft] of Object.entries(value.chatDrafts)) {
-    if (!isPlainRecord(draft) || typeof draft.text !== 'string') {
+    if (!isPlainRecord(draft)) {
+      continue
+    }
+    const body = parseBody(draft)
+    if (!body) {
       continue
     }
     const targetSelection = parseSavedTarget(draft.targetSelection)
     const unconfirmedPost = parseUnconfirmedPost(draft.unconfirmedPost)
     const parsed: MobileNativeChatSavedDraft = {
+      ...body,
       ...(typeof draft.sessionId === 'string' ? { sessionId: draft.sessionId } : {}),
       ...(typeof draft.closedAt === 'number' ? { closedAt: draft.closedAt } : {}),
-      text: draft.text,
       skills: parseList(draft.skills, parseSkill),
       skillOrigin: typeof draft.skillOrigin === 'string' ? draft.skillOrigin : undefined,
       images: parseList(draft.images, parseImage),
@@ -312,6 +338,44 @@ export function isSavedDraftKept(draft: MobileNativeChatSavedDraft): boolean {
   )
 }
 
+export function buildMobileNativeChatSavedDraft(input: {
+  text: string
+  omitFromHistory?: boolean
+  skills: readonly AgentJournalSkillRef[]
+  skillOrigin?: string
+  images: readonly { readonly path: string }[]
+  files: readonly MobileNativeChatSavedFile[]
+  inFlight: readonly MobileNativeChatInFlightSend[]
+  queued: readonly MobileNativeChatSavedQueuedSend[]
+  targetSelection?: MobileNativeChatSavedTargetSelection
+  unconfirmedPost?: MobileNativeChatUnconfirmedPost
+}): MobileNativeChatSavedDraft | null {
+  // Chips riding a send are saved with it, not twice; annotations persist in their own slot.
+  const sending = new Set(
+    input.inFlight.flatMap((send) => [...send.images, ...send.files]).map((chip) => chip.path)
+  )
+  const inFlight = input.inFlight.map(({ annotations, composerText: _composerText, ...send }) =>
+    annotations?.length ? { ...send, omitFromHistory: true } : send
+  )
+  const draft: MobileNativeChatSavedDraft = {
+    text: input.text,
+    ...(input.omitFromHistory || /^> /m.test(input.text)
+      ? { omitFromHistory: !!input.omitFromHistory }
+      : {}),
+    skills: input.text === '' ? [] : input.skills,
+    skillOrigin: input.text === '' ? undefined : input.skillOrigin,
+    images: input.images.flatMap(({ path }) => (!path || sending.has(path) ? [] : [{ path }])),
+    files: input.files.filter((file) => !sending.has(file.path)),
+    inFlight,
+    queued: input.queued,
+    ...(input.targetSelection ? { targetSelection: input.targetSelection } : {}),
+    ...(input.unconfirmedPost ? { unconfirmedPost: input.unconfirmedPost } : {})
+  }
+  return isSavedDraftKept(draft) ? draft : null
+}
+
 export function savedDraftsValue(drafts: ReadonlyMap<string, MobileNativeChatSavedDraft>): unknown {
-  return drafts.size === 0 ? null : { chatDrafts: Object.fromEntries(drafts) }
+  return drafts.size === 0
+    ? null
+    : { chatDrafts: Object.fromEntries([...drafts].map(([id, draft]) => [id, storedDraft(draft)])) }
 }

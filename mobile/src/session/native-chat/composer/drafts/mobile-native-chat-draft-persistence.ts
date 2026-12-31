@@ -1,17 +1,19 @@
 import {
-  PAGE_STORAGE_MAX_VALUE_CHARS,
-  workspaceScopedKey
-} from '../../../../mobile-web-shell/page-storage/page-storage-keys'
+  recoverableChatRow,
+  readLegacyChatRow,
+  removeLegacyRecovery
+} from './mobile-native-chat-recovery-row'
+import { workspaceScopedKey } from '../../../../mobile-web-shell/page-storage/page-storage-keys'
 import {
   emitPendingInactiveWork,
   onPageAppInactive
 } from '../../../../mobile-web-shell/bridge/page-lifecycle/bridge-app-inactive'
 import { readPageDeviceStore } from '../../../../mobile-web-shell/bridge/page-storage/page-device-store'
+import { draftConversationsFor } from './mobile-native-chat-draft-tabs'
 import { persistMirroredReadBack } from '../../../../storage/mirrored-storage-keys'
 import type { MobileSessionTab } from '../../../tabs/mobile-session-tabs'
 import {
   closedTabsToKeep,
-  newDraftConversations,
   recordDraftConversations,
   rememberSavedConversations,
   reopenedTabs,
@@ -20,18 +22,18 @@ import {
   withDraftConversation,
   type DraftConversations
 } from './mobile-native-chat-draft-conversations'
-import { encodeLegacySlot, readLegacySlot } from './mobile-native-chat-fallback-draft-slot'
+import {
+  decodeLegacySlotRaw,
+  fitsLegacyDraftSlot,
+  legacyDraftSlotPrimary,
+  pruneUnmigratedLegacyDrafts
+} from './mobile-native-chat-fallback-draft-slot'
 import {
   createPersistedDraftTracker,
   rekeyMovedDrafts,
-  type ClearedTextSnapshot,
   type PersistedDraftTracker
 } from './mobile-native-chat-persisted-draft-tracker'
-import {
-  fitSavedDrafts,
-  remainingUnmigratedLegacyDrafts,
-  unsavedDraftTabs
-} from './mobile-native-chat-saved-draft-fit'
+import { fitSavedDrafts, unsavedDraftTabs } from './mobile-native-chat-saved-draft-fit'
 import {
   addWorkspaceUnsavedDrafts,
   clearWorkspaceUnsavedDraft,
@@ -45,14 +47,22 @@ import {
   savedDraftsValue,
   type MobileNativeChatSavedDraft
 } from './mobile-native-chat-saved-drafts'
+import { draftsNeedAnnotationLoad } from './mobile-native-chat-stored-body'
 import {
   deviceStoreDraftBackend,
-  fitsDeviceStore,
   durableDraftRow,
   durableDraftRowKey,
+  fitsDeviceStore,
   type DurableDraftRow,
   type DurableDraftRowBackend
 } from '../../../../drafts/durable-draft-rows'
+import {
+  closeSavedMobileNativeChatAnnotations,
+  flushMobileNativeChatAnnotationsSave,
+  loadMobileNativeChatAnnotations,
+  markAnnotationTransfer,
+  retainSavedMobileNativeChatAnnotations
+} from '../annotations/mobile-native-chat-annotations-persistence'
 
 // Why this slot: every shell since 0.0.59 lets session pages keep it, and #37900 retired the terminal drafts it held.
 // It is the store for shells without the device store, and older documents may still write it.
@@ -62,7 +72,7 @@ export type MobileNativeChatDraftSource = {
   // Every scope's saveable draft, or those of `only`; only tab scopes are kept.
   saved: (only?: readonly string[]) => Map<string, MobileNativeChatSavedDraft>
   // Puts back a saved draft unless the tab already holds user input.
-  restore: (scope: string, draft: MobileNativeChatSavedDraft) => void
+  restore: (scope: string, draft: MobileNativeChatSavedDraft, notesScope: string) => void
   // Takes everything unsent from one tab scope to another.
   move: (from: string, to: string) => void
   // What is queued in a tab that was closed waits for a tap.
@@ -71,13 +81,14 @@ export type MobileNativeChatDraftSource = {
   held: () => string[]
 }
 
-type Workspace = DraftConversations & {
+type Workspace = {
   hostId: string
   worktreeId: string
   row: DurableDraftRow
   // Retirements seen before the load lands; the load must not bring those tabs back.
   retainedTabs: ReadonlySet<string> | null
   closedTabs: Set<string>
+  conversations: DraftConversations
   // Only unsaved composer text changes hold a staged page update.
   editedTabs: Set<string>
   omittedText: Set<string>
@@ -123,97 +134,74 @@ export function setMobileNativeChatDraftSource(next: MobileNativeChatDraftSource
   source = next
 }
 
-function pruneUnmigratedLegacy(
+const fitDraftValue = (value: unknown, fits: (candidate: unknown) => boolean) =>
+  fitSavedDrafts(value, (fitted) => fitted, fits).encoded
+
+async function writeTrackedDraftRow(
   workspace: Workspace,
-  legacyKey: string,
-  seq: number,
+  row: DurableDraftRowBackend,
+  fits: (candidate: unknown) => boolean,
   value: unknown,
-  kept: ReadonlyMap<string, MobileNativeChatSavedDraft>,
-  clearedText: ClearedTextSnapshot
-): Promise<void> {
-  if (!workspace.unmigratedLegacy) {
-    return Promise.resolve()
-  }
-  const run = async (): Promise<void> => {
-    if (!workspace.unmigratedLegacy || !workspace.tracker.isCurrentCommit(seq)) {
-      return
-    }
-    const remaining = remainingUnmigratedLegacyDrafts(
-      workspace.unmigratedLegacy,
-      workspace.tracker.movedTabs(),
-      value,
-      kept,
-      clearedText
-    )
-    const nextLegacy = encodeLegacySlot(savedDraftsValue(remaining))
-    try {
-      if (
-        (await persistMirroredReadBack(legacyKey, nextLegacy)) === nextLegacy &&
-        workspace.tracker.isCurrentCommit(seq)
-      ) {
-        workspace.unmigratedLegacy = remaining.size > 0 ? remaining : null
-        workspace.tracker.clearObservedClears(clearedText.seq)
+  signal: AbortSignal | undefined,
+  reconcileBeforeFit: boolean,
+  legacyKey?: string
+): Promise<boolean> {
+  const clearedText = workspace.tracker.snapshotClearedText()
+  if (workspace.tracker.hasUnconfirmedWrite() && reconcileBeforeFit) {
+    const readAtSeq = workspace.tracker.writeSeq()
+    const live = await row.read()
+    if (!live.ok) {
+      if (readAtSeq === workspace.tracker.writeSeq()) {
+        syncUnsavedFromLive(workspace, snapshot(workspace), true)
       }
-    } catch {
-      // Retry legacy cleanup on the next successful device-store save.
+      return false
+    }
+    workspace.tracker.reconcile(readAtSeq, parseSavedDrafts(live.value))
+  }
+  const hadUnconfirmedWrite = workspace.tracker.hasUnconfirmedWrite()
+  const seq = workspace.tracker.beginWrite()
+  const unmigrated = legacyKey ? workspace.unmigratedLegacy : undefined
+  const { encoded, kept, omittedText, unsavedTabs } = fitSavedDrafts(value, (f) => f, fits, {
+    persisted: workspace.tracker.current(),
+    ...(unmigrated ? { unmigratedLegacy: workspace.tracker.rekey(unmigrated) } : {}),
+    clearedText: workspace.tracker.clearedTabsFor(clearedText, unmigrated)
+  })
+  const ok = await row.write(encoded, signal)
+  if (ok && workspace.tracker.commit(seq, kept, clearedText.seq, unmigrated)) {
+    recordCommittedFit(workspace, omittedText, unsavedTabs)
+    if (legacyKey) {
+      await pruneUnmigratedLegacyDrafts(workspace, legacyKey, seq, value, kept, clearedText)
+    }
+  } else if (!ok) {
+    workspace.tracker.markAmbiguous(seq)
+    if (seq === workspace.tracker.writeSeq()) {
+      syncUnsavedFromLive(workspace, snapshot(workspace), hadUnconfirmedWrite)
     }
   }
-  workspace.legacyPruneChain = workspace.legacyPruneChain.then(run, run)
-  return workspace.legacyPruneChain
+  return ok
 }
 
 function legacyBackend(key: string, workspace: Workspace): DurableDraftRowBackend {
+  const row = recoverableChatRow(
+    workspace,
+    'drafts',
+    legacyDraftSlotPrimary(key),
+    null,
+    fitDraftValue,
+    fitsLegacyDraftSlot
+  )
   return {
     read: async () => {
-      try {
-        const drafts = await readLegacySlot(key)
-        workspace.tracker.resetFromRead(drafts)
-        return { ok: true, value: savedDraftsValue(drafts) }
-      } catch {
-        return { ok: false }
+      const result = await row.read()
+      if (!result.ok) {
+        return result
       }
+      const drafts = parseSavedDrafts(result.value)
+      workspace.tracker.resetFromRead(drafts)
+      return { ok: true, value: savedDraftsValue(drafts) }
     },
-    write: async (value) => {
-      const clearedText = workspace.tracker.snapshotClearedText()
-      if (workspace.tracker.hasUnconfirmedWrite()) {
-        const readAtSeq = workspace.tracker.writeSeq()
-        try {
-          workspace.tracker.reconcile(readAtSeq, await readLegacySlot(key))
-        } catch {
-          if (readAtSeq === workspace.tracker.writeSeq()) {
-            syncUnsavedFromLive(workspace, snapshot(workspace), true)
-          }
-          return false
-        }
-      }
-      const hadUnconfirmedWrite = workspace.tracker.hasUnconfirmedWrite()
-      const seq = workspace.tracker.beginWrite()
-      const { encoded, kept, omittedText, unsavedTabs } = fitSavedDrafts(
-        value,
-        encodeLegacySlot,
-        (candidate) => (candidate?.length ?? 0) <= PAGE_STORAGE_MAX_VALUE_CHARS,
-        {
-          persisted: workspace.tracker.current(),
-          clearedText: workspace.tracker.clearedTabsFor(clearedText)
-        }
-      )
-      // Page stores can resolve a dropped write; reading back what stuck makes the next save retry it.
-      const ok = await persistMirroredReadBack(key, encoded).then(
-        (stored) => stored === encoded,
-        () => false
-      )
-      if (ok) {
-        if (workspace.tracker.commit(seq, kept, clearedText.seq)) {
-          recordCommittedFit(workspace, omittedText, unsavedTabs)
-        }
-      } else {
-        workspace.tracker.markAmbiguous(seq)
-        if (seq === workspace.tracker.writeSeq()) {
-          syncUnsavedFromLive(workspace, snapshot(workspace), hadUnconfirmedWrite)
-        }
-      }
-      return ok
-    }
+    write: (value, signal) =>
+      writeTrackedDraftRow(workspace, row, fitsLegacyDraftSlot, value, signal, true)
   }
 }
 
@@ -223,13 +211,22 @@ function deviceStoreBackend(workspace: Workspace, legacyKey: string): DurableDra
   if (!store?.available()) {
     return legacyBackend(legacyKey, workspace)
   }
-  const row = deviceStoreDraftBackend(store, durableDraftRowKey('chat', workspace.worktreeId, ''))
+  const key = durableDraftRowKey('chat', workspace.worktreeId, '')
+  const row = recoverableChatRow(
+    workspace,
+    'drafts',
+    deviceStoreDraftBackend(store, key),
+    store,
+    fitDraftValue
+  )
   return {
-    startEarlyWrite: store.startEarlyWrite,
+    startEarlyWrite: (_, write) => store.startEarlyWrite?.(key, write),
     read: async () => {
       const [stored, legacy] = await Promise.all([
         row.read(),
-        readLegacySlot(legacyKey).catch(() => new Map<string, MobileNativeChatSavedDraft>())
+        readLegacyChatRow(workspace, 'drafts', legacyKey)
+          .then((raw) => parseSavedDrafts(decodeLegacySlotRaw(raw)))
+          .catch(() => new Map<string, MobileNativeChatSavedDraft>())
       ])
       if (!stored.ok) {
         return stored
@@ -243,7 +240,7 @@ function deviceStoreBackend(workspace: Workspace, legacyKey: string): DurableDra
       const value = savedDraftsValue(merged)
       workspace.tracker.resetFromRead(storedDrafts)
       const seq = workspace.tracker.beginWrite()
-      const migrated = await row.write(value)
+      const migrated = (await row.write(value)) && (await removeLegacyRecovery(workspace, 'drafts'))
       if (migrated) {
         await persistMirroredReadBack(legacyKey, null)
         workspace.unmigratedLegacy = null
@@ -256,46 +253,35 @@ function deviceStoreBackend(workspace: Workspace, legacyKey: string): DurableDra
       }
       return { ok: true, value }
     },
-    write: async (value, signal) => {
-      const clearedText = workspace.tracker.snapshotClearedText()
-      // Reconcile the durable row before an over-cap replacement if any earlier write is unconfirmed.
-      if (workspace.tracker.hasUnconfirmedWrite() && !fitsDeviceStore(value)) {
-        const readAtSeq = workspace.tracker.writeSeq()
-        const live = await row.read()
-        if (!live.ok) {
-          if (readAtSeq === workspace.tracker.writeSeq()) {
-            syncUnsavedFromLive(workspace, snapshot(workspace), true)
-          }
-          return false
-        }
-        workspace.tracker.reconcile(readAtSeq, parseSavedDrafts(live.value))
-      }
-      const hadUnconfirmedWrite = workspace.tracker.hasUnconfirmedWrite()
-      const seq = workspace.tracker.beginWrite()
-      const unmigratedLegacy = workspace.unmigratedLegacy
-        ? workspace.tracker.rekey(workspace.unmigratedLegacy)
-        : undefined
-      const { encoded, kept, omittedText, unsavedTabs } = fitSavedDrafts(
-        value,
-        (fitted) => fitted,
+    write: (value, signal) =>
+      writeTrackedDraftRow(
+        workspace,
+        row,
         fitsDeviceStore,
-        {
-          persisted: workspace.tracker.current(),
-          unmigratedLegacy,
-          clearedText: workspace.tracker.clearedTabsFor(clearedText, workspace.unmigratedLegacy)
-        }
+        value,
+        signal,
+        !fitsDeviceStore(value),
+        legacyKey
       )
-      const ok = await row.write(encoded, signal)
-      if (ok && workspace.tracker.commit(seq, kept, clearedText.seq, workspace.unmigratedLegacy)) {
-        recordCommittedFit(workspace, omittedText, unsavedTabs)
-        await pruneUnmigratedLegacy(workspace, legacyKey, seq, value, kept, clearedText)
-      } else if (!ok) {
-        workspace.tracker.markAmbiguous(seq)
-        if (seq === workspace.tracker.writeSeq()) {
-          syncUnsavedFromLive(workspace, snapshot(workspace), hadUnconfirmedWrite)
-        }
+  }
+}
+
+function draftBackend(workspace: Workspace, legacyKey: string): DurableDraftRowBackend {
+  const backend = deviceStoreBackend(workspace, legacyKey)
+  return {
+    ...backend,
+    read: async () => {
+      const result = await backend.read()
+      // A save can initiate this read too. Do not start a restored hold before its notes load.
+      if (
+        result.ok &&
+        result.value &&
+        draftsNeedAnnotationLoad(parseSavedDrafts(result.value).values()) &&
+        !(await loadMobileNativeChatAnnotations(workspace.hostId, workspace.worktreeId))
+      ) {
+        return { ok: false }
       }
-      return ok
+      return result
     }
   }
 }
@@ -309,7 +295,7 @@ function workspaceFor(hostId: string, worktreeId: string): Workspace {
       worktreeId,
       retainedTabs: null,
       closedTabs: new Set(),
-      ...newDraftConversations(),
+      conversations: draftConversationsFor(hostId, worktreeId),
       editedTabs: new Set(),
       omittedText: new Set(),
       committedUnsaved: new Set(),
@@ -319,7 +305,7 @@ function workspaceFor(hostId: string, worktreeId: string): Workspace {
       legacyPruneChain: Promise.resolve(),
       // The native launcher can seed chats for multiple paired hosts in one process.
       row: durableDraftRow(legacyKey, {
-        backend: () => deviceStoreBackend(created, legacyKey),
+        backend: () => draftBackend(created, legacyKey),
         snapshot: () => snapshot(created),
         needsWrite: () =>
           created.tracker.needsClearWrite(created.omittedText, created.unmigratedLegacy),
@@ -346,6 +332,7 @@ function workspaceFor(hostId: string, worktreeId: string): Workspace {
               created.editedTabs.delete(id)
             }
           }
+          markAnnotationTransfer(hostId, worktreeId, false)
         },
         readFailed: () => syncUnsavedFromLive(created, snapshot(created), true),
         restore: (value) => restore(created, value)
@@ -386,17 +373,17 @@ function moveReopened(workspace: Workspace): void {
   }
   const prefix = `${workspace.hostId}\0${workspace.worktreeId}\0`
   // `sessions` keeps every tab id seen, for late text; walk it only when there is something to move.
-  if (reopenedTabs(workspace, heldTabs(workspace)).size === 0) {
+  if (reopenedTabs(workspace.conversations, heldTabs(workspace)).size === 0) {
     return
   }
-  const moved = reopenedTabs(workspace)
+  const moved = reopenedTabs(workspace.conversations)
   workspace.tracker.moveTabs(moved)
   const allMoved = workspace.tracker.movedTabs()
   workspace.omittedText = rekeyTabIds(allMoved, workspace.omittedText)
   workspace.committedUnsaved = rekeyTabIds(allMoved, workspace.committedUnsaved)
   rekeyWorkspaceUnsavedDrafts(workspace.hostId, workspace.worktreeId, allMoved)
   for (const [from, to] of moved) {
-    if (workspace.closedAt.delete(from)) {
+    if (workspace.conversations.closedAt.delete(from)) {
       source?.pause(`${prefix}${from}`)
     }
     source?.move(`${prefix}${from}`, `${prefix}${to}`)
@@ -405,16 +392,19 @@ function moveReopened(workspace: Workspace): void {
 
 function restore(workspace: Workspace, value: unknown): void {
   const saved = parseSavedDrafts(value)
-  rememberSavedConversations(workspace, saved)
-  const reopened = reopenedTabs(workspace)
+  rememberSavedConversations(workspace.conversations, saved)
+  const reopened = reopenedTabs(workspace.conversations)
+  const prefix = `${workspace.hostId}\0${workspace.worktreeId}\0`
   const listed = workspace.retainedTabs
   // Before the first list, nothing says a tab has gone.
   const gone = (id: string) => !listed?.has(id) && !reopened.has(id)
-  const kept = listed ? closedTabsToKeep(workspace, tabsWithContent(saved).filter(gone)) : []
+  const kept = listed
+    ? closedTabsToKeep(workspace.conversations, tabsWithContent(saved).filter(gone))
+    : []
   for (const [tabId, draft] of saved) {
     const live = !listed || listed.has(tabId) || reopened.has(tabId) || kept.includes(tabId)
     if (live && !workspace.closedTabs.has(tabId)) {
-      source?.restore(`${workspace.hostId}\0${workspace.worktreeId}\0${tabId}`, draft)
+      source?.restore(prefix + tabId, draft, prefix + (reopened.get(tabId) ?? tabId))
     } else if (draft.text) {
       // A late read found text that the queued retirement still needs to remove.
       markTextPending(workspace, tabId)
@@ -430,7 +420,7 @@ function liveDrafts(workspace: Workspace, only?: readonly string[]) {
   for (const [scope, draft] of source?.saved(only) ?? []) {
     const tab = tabOf(scope)
     if (tab?.workspace === workspace) {
-      drafts.set(tab.tabId, withDraftConversation(workspace, tab.tabId, draft))
+      drafts.set(tab.tabId, withDraftConversation(workspace.conversations, tab.tabId, draft))
     }
   }
   return drafts
@@ -444,7 +434,7 @@ function snapshot(workspace: Workspace): unknown {
 /** True once the saved drafts are in; a refused read leaves them for a later retry. */
 export async function loadMobileNativeChatDrafts(hostId: string, worktreeId: string) {
   const { row } = workspaceFor(hostId, worktreeId)
-  await row.load()
+  await Promise.all([row.load(), loadMobileNativeChatAnnotations(hostId, worktreeId)])
   return row.state() === 'loaded'
 }
 
@@ -453,7 +443,8 @@ export function saveMobileNativeChatDraft(
   scope: string,
   timing: 'immediate' | 'deferred',
   editedText = false,
-  clearedText = false
+  clearedText = false,
+  transferring = false
 ): void {
   const tab = source ? tabOf(scope) : null
   if (tab) {
@@ -462,6 +453,9 @@ export function saveMobileNativeChatDraft(
     }
     if (editedText) {
       markTextPending(tab.workspace, tab.tabId)
+    }
+    if (transferring) {
+      markAnnotationTransfer(tab.workspace.hostId, tab.workspace.worktreeId, true)
     }
     tab.workspace.row.save(timing, true)
   }
@@ -476,6 +470,7 @@ export async function flushMobileNativeChatDraftSave(scope: string, expectedText
   const { row, tracker } = tab.workspace
   row.save('immediate')
   await row.load()
+  await flushMobileNativeChatAnnotationsSave(scope)
   return row.state() === 'loaded' && tracker.confirmedDraft(tab.tabId, expectedText)
 }
 
@@ -485,14 +480,16 @@ export function recordMobileNativeChatTabSessions(
   worktreeId: string,
   tabs: readonly MobileSessionTab[]
 ): void {
-  recordDraftConversations(workspaceFor(hostId, worktreeId), tabs)
+  recordDraftConversations(workspaceFor(hostId, worktreeId).conversations, tabs)
 }
 
 /** The closed tabs whose unsent text waits, leaving alone those the phone itself (`own`) still shows. */
 function closedTabsHolding(workspace: Workspace, own: readonly string[]): string[] {
-  const gone = heldTabs(workspace).filter((id) => !workspace.openTabs.has(id) && !own.includes(id))
+  const gone = heldTabs(workspace).filter(
+    (id) => !workspace.conversations.openTabs.has(id) && !own.includes(id)
+  )
   const scopes = gone.map((id) => `${workspace.hostId}\0${workspace.worktreeId}\0${id}`)
-  return closedTabsToKeep(workspace, tabsWithContent(liveDrafts(workspace, scopes)))
+  return closedTabsToKeep(workspace.conversations, tabsWithContent(liveDrafts(workspace, scopes)))
 }
 
 /** Gives reopened chats what was unsent under their old tab ids; returns the closed tabs whose text still waits. */
@@ -503,13 +500,13 @@ export function moveReopenedMobileNativeChatDrafts(
   shownTabIds: readonly string[]
 ): string[] {
   const workspace = workspaceFor(hostId, worktreeId)
-  const back = listedTabs.filter((tab) => workspace.closedAt.has(tab.id))
+  const back = listedTabs.filter((tab) => workspace.conversations.closedAt.has(tab.id))
   back.forEach((tab) => source?.pause(`${hostId}\0${worktreeId}\0${tab.id}`))
-  setOpenDraftTabs(workspace, listedTabs)
+  setOpenDraftTabs(workspace.conversations, listedTabs)
   if (workspace.row.state() === 'pending') {
     // A row that was empty restores nothing, so its load moves what was typed meanwhile.
     void workspace.row.load().then(() => moveReopened(workspace))
-    const back = [...reopenedTabs(workspace).keys()]
+    const back = [...reopenedTabs(workspace.conversations).keys()]
     return back.concat(closedTabsHolding(workspace, back.concat(shownTabIds)))
   }
   moveReopened(workspace)
@@ -529,6 +526,7 @@ export function retainSavedMobileNativeChatDrafts(
   }
   retainWorkspaceUnsavedDrafts(hostId, worktreeId, retained)
   workspace.row.save('immediate')
+  retainSavedMobileNativeChatAnnotations(hostId, worktreeId, tabIds)
 }
 
 export function closeSavedMobileNativeChatDraft(scope: string): void {
@@ -541,15 +539,17 @@ export function closeSavedMobileNativeChatDraft(scope: string): void {
     }
     tab.workspace.row.save('immediate')
   }
+  closeSavedMobileNativeChatAnnotations(scope)
 }
 
 /** The saved draft must not come back: typed over before it loaded, then sent or cleared, or its tab was
  *  `closedHere` by the user. True once its computer lists the tabs without it. */
 export function giveUpSavedMobileNativeChatDraft(scope: string, closedHere = false): boolean {
   const { tabId = '', workspace } = tabOf(scope) ?? {}
-  const gone = !!workspace?.openTabs.size && !workspace.openTabs.has(tabId)
+  const gone =
+    !!workspace?.conversations.openTabs.size && !workspace.conversations.openTabs.has(tabId)
   if (closedHere) {
-    workspace?.closedHere.set(tabId, gone)
+    workspace?.conversations.closedHere.set(tabId, gone)
   } else if (workspace?.row.state() === 'pending') {
     workspace.closedTabs.add(tabId)
   }

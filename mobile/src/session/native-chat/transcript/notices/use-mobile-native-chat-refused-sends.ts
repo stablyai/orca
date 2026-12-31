@@ -37,7 +37,7 @@ export function useMobileNativeChatRefusedSends(args: {
                   queued: resend,
                   onHandBack: () => void returnMobileNativeChatInFlightSend(id),
                   onQueued: () => {
-                    settleMobileNativeChatInFlightSend(id)
+                    settleMobileNativeChatInFlightSend(id, 'queued')
                     withdraw?.(id)
                   }
                 })

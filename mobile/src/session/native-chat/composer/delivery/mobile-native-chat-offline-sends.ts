@@ -22,6 +22,10 @@ import { createListenerSet } from '#shared/collections/listener-set'
 /** A message sent while the desktop was out: it waits on the phone and never sat in the composer. */
 export type MobileNativeChatOfflineSend = {
   readonly id: string
+  readonly sessionId?: string
+  readonly omitFromHistory?: boolean
+  readonly submittedNotes?: MobileNativeChatSavedQueuedSend['submittedNotes']
+  readonly targetUnavailable?: boolean
   /** Send order, kept so messages that come back late line up as they were sent. */
   readonly seq: number
   readonly text: string
@@ -51,7 +55,8 @@ function write(
   update: (
     current: readonly MobileNativeChatOfflineSend[]
   ) => readonly MobileNativeChatOfflineSend[],
-  persist = true
+  persist = true,
+  transferring = false
 ): void {
   const current = queues.get(scope) ?? NO_SENDS
   const next = update(current)
@@ -66,7 +71,7 @@ function write(
   listeners.notify()
   // Saved with the tab's chat draft, so a message queued before a kill comes back.
   if (persist) {
-    saveMobileNativeChatDraft(scope, 'immediate')
+    saveMobileNativeChatDraft(scope, 'immediate', false, false, transferring)
   }
 }
 
@@ -84,15 +89,20 @@ export function queueMobileNativeChatOfflineSend(
   scope: string,
   send: Omit<MobileNativeChatOfflineSend, 'id' | 'seq' | 'editKey' | 'clientMessageId'>
 ): void {
-  write(scope, (current) => [
-    ...current,
-    {
-      ...send,
-      id: createUuidV4(),
-      seq: nextSeq++,
-      clientMessageId: standingQueuedSendId(undefined)
-    }
-  ])
+  write(
+    scope,
+    (current) => [
+      ...current,
+      {
+        ...send,
+        id: createUuidV4(),
+        seq: nextSeq++,
+        clientMessageId: standingQueuedSendId(undefined)
+      }
+    ],
+    true,
+    send.omitFromHistory
+  )
 }
 
 /** The computer has these already: Home sent them while the chat was closed. Holds for later loads too, until stopped. */
@@ -140,20 +150,40 @@ export function returnMobileNativeChatInFlightToOfflineQueue(
   active: boolean,
   send: MobileNativeChatInFlightSend
 ): boolean {
-  const { id, text, skills, images, files, targetSelection, alternate, goal } = send
-  if (active && readMobileNativeChatOfflineSends(scope).some((send) => send.id === id)) {
+  const {
+    id,
+    text,
+    skills,
+    images,
+    files,
+    targetSelection,
+    sessionId,
+    kind,
+    omitFromHistory,
+    targetUnavailable,
+    alternate,
+    goal
+  } = send
+  if (active && readMobileNativeChatOfflineSends(scope).some((row) => row.id === id)) {
     // A remount can reclaim the saved send while its original queue row is still in memory.
     settleMobileNativeChatOfflineSend(scope, id, false)
     return true
   }
-  if (!shouldRestoreMobileNativeChatSendToOfflineQueue(send)) {
+  if (
+    !shouldRestoreMobileNativeChatSendToOfflineQueue(send) &&
+    !targetUnavailable &&
+    !(send.queuedDuringWork && omitFromHistory)
+  ) {
     return false
   }
   if (active) {
     // Ahead of everything queued, restored saved messages included: it left before any of them.
     returnMobileNativeChatOfflineSend(scope, {
-      id,
+      id: createUuidV4(),
       seq: Number.NEGATIVE_INFINITY,
+      ...(sessionId && kind === 'structured' ? { sessionId } : {}),
+      ...(omitFromHistory ? { omitFromHistory: true } : {}),
+      ...(targetUnavailable ? { targetUnavailable: true } : {}),
       text,
       skills,
       skillOrigin: send.skillOrigin ?? null,
@@ -178,6 +208,10 @@ export function savedMobileNativeChatOfflineSends(
       : [
           {
             text: send.text,
+            ...(send.submittedNotes ? { submittedNotes: send.submittedNotes } : {}),
+            ...(send.sessionId ? { sessionId: send.sessionId } : {}),
+            ...(send.omitFromHistory ? { omitFromHistory: true } : {}),
+            ...(send.targetUnavailable ? { targetUnavailable: true } : {}),
             ...(send.clientMessageId ? { clientMessageId: send.clientMessageId } : {}),
             // Home sends what isn't paused, and an open edit is not to go as it was.
             ...(send.paused || send.editKey ? { paused: send.paused ?? 'edit' } : {}),

@@ -6,6 +6,7 @@ import {
   rekeyMovedEntries,
   type ClearedTextSnapshot
 } from './mobile-native-chat-persisted-draft-tracker'
+import { hasPrivateBody } from './mobile-native-chat-stored-body'
 import {
   isSavedDraftKept,
   parseSavedDrafts,
@@ -158,6 +159,9 @@ function fallbackSavedDraft(
   const candidate: MobileNativeChatSavedDraft = {
     ...(previous.sessionId !== undefined ? { sessionId: previous.sessionId } : {}),
     text,
+    ...(text !== '' && previous.omitFromHistory !== undefined
+      ? { omitFromHistory: previous.omitFromHistory }
+      : {}),
     skills,
     skillOrigin,
     images,
@@ -329,21 +333,20 @@ function categorizeDraftsForFit(
       }
     }
   }
-  liveDeliveryFallbacks.sort(
-    ([, a], [, b]) => draftContentKey(a).length - draftContentKey(b).length
-  )
-  modifiedPersistedFallbacks.sort(
-    ([, a], [, b]) => draftContentKey(a).length - draftContentKey(b).length
-  )
-  modifiedLegacyWithLiveSends.sort(
-    ([, a], [, b]) => draftContentKey(a).length - draftContentKey(b).length
-  )
-  modifiedLegacyFallbacks.sort(
-    ([, a], [, b]) => draftContentKey(a).length - draftContentKey(b).length
-  )
+  const byKeyLength = (
+    [, a]: [string, MobileNativeChatSavedDraft],
+    [, b]: [string, MobileNativeChatSavedDraft]
+  ) => draftContentKey(a).length - draftContentKey(b).length
+  liveDeliveryFallbacks.sort(byKeyLength)
+  modifiedPersistedFallbacks.sort(byKeyLength)
+  modifiedLegacyWithLiveSends.sort(byKeyLength)
+  modifiedLegacyFallbacks.sort(byKeyLength)
   shrunkModified.sort((a, b) => a.size - b.size)
   expandedModified.sort((a, b) => a.size - b.size)
-  added.sort((a, b) => a.size - b.size)
+  // A rendered annotation batch must not displace another tab's ordinary draft.
+  added.sort(
+    (a, b) => Number(hasPrivateBody(a.draft)) - Number(hasPrivateBody(b.draft)) || a.size - b.size
+  )
   return {
     untouched,
     untouchedLegacy,

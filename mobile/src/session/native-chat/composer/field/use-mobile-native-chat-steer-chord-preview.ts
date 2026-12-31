@@ -16,6 +16,7 @@ export type MobileNativeChatSteerChordPreviewInput = {
   value: string
   draftScopeKey: string | null | undefined
   attachmentCount: number
+  annotationCount?: number
   structured: MobileNativeChatStructuredComposer | null
   agent: string | null
   snapshot: readonly SessionOptionDescriptor[] | undefined

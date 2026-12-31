@@ -1,3 +1,4 @@
+import { inFlightKey } from './mobile-native-chat-send-key'
 import { createElement } from 'react'
 import { act, create, type ReactTestRenderer } from 'react-test-renderer'
 import AsyncStorage from '@react-native-async-storage/async-storage'
@@ -134,7 +135,7 @@ function queuedSend(text: string) {
 // A structured send that was on its way when Orca closed; its answer never came.
 const MID_SEND = {
   id: 'mid-send',
-  kind: 'structured',
+  kind: 'structured' as const,
   text: 'mid-send',
   normalizedText: 'mid-send',
   skills: [],
@@ -293,7 +294,7 @@ describe('restoring the offline queue after a restart', () => {
       await loading
     })
     act(() => {
-      returnMobileNativeChatInFlightSend(MID_SEND.id)
+      returnMobileNativeChatInFlightSend(inFlightKey('host\0in-flight\0tab', MID_SEND))
     })
 
     expect(queued('in-flight')).toEqual([
@@ -320,7 +321,7 @@ describe('restoring the offline queue after a restart', () => {
     await seedQueue(worktreeId, ['later'], [saved])
     await loadMobileNativeChatDrafts('host', worktreeId)
 
-    expect(returnMobileNativeChatInFlightSend(id)).toBe(false)
+    expect(returnMobileNativeChatInFlightSend(inFlightKey(scope, saved))).toBe(false)
 
     expect(readMobileNativeChatOfflineSends(scope)).toMatchObject([
       { text: 'review', paused: 'failed', ...mode },
@@ -334,7 +335,9 @@ describe('restoring the offline queue after a restart', () => {
     await seedQueue('composer', ['later'], [saved])
     await loadMobileNativeChatDrafts('host', 'composer')
 
-    expect(returnMobileNativeChatInFlightSend(saved.id)).toBe(true)
+    expect(returnMobileNativeChatInFlightSend(inFlightKey(`host\0composer\0${TAB}`, saved))).toBe(
+      true
+    )
 
     expect(readMobileNativeChatDraftText(`host\0composer\0${TAB}`)).toBe('review')
     expect(queued('composer')).toEqual([['later', 'closed']])

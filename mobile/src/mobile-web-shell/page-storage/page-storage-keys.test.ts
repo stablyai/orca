@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
+  CHAT_ANNOTATIONS_STORAGE_PREFIX,
+  CHAT_RECOVERY_PREFIXES,
   closedBotGroupThreadsStorageKey,
   isHostWorkspaceStorageKey,
   isPageStorageKey,
@@ -8,7 +10,8 @@ import {
   pageRouteWorkspace,
   pageStorageEntriesForInit,
   pageStorageKeysForRoute,
-  PAGE_STORAGE_MAX_VALUE_CHARS
+  PAGE_STORAGE_MAX_VALUE_CHARS,
+  workspaceScopedKey
 } from './page-storage-keys'
 
 const HOST_ROUTE = '/h/host-1'
@@ -106,6 +109,32 @@ describe('closed bot group thread preferences', () => {
     expect(isPageStorageKeyForRoute(key, 'host 1', '/h/host%201', true)).toBe(true)
     expect(isPageStorageKeyForRoute(key, 'host 2', '/h/host%202', true)).toBe(false)
     expect(isPageStorageKeyForRoute(key, 'host 1', '/h/host%201', false)).toBe(false)
+  })
+})
+
+describe('chat annotations storage slot', () => {
+  it.each(Object.values(CHAT_RECOVERY_PREFIXES))(
+    'restricts %s to this workspace and hides it from older pages',
+    (prefix) => {
+      const recovery = workspaceScopedKey(prefix, 'host-1', 'wt-1')
+      expect(isPageStorageKeyForRoute(recovery, 'host-1', SESSION_ROUTE)).toBe(true)
+      expect(isPageStorageKeyForRoute(recovery, 'host-2', SESSION_ROUTE)).toBe(false)
+      expect(isPageStorageKeyForRoute(recovery, 'host-1', '/h/host-1/session/wt-2')).toBe(false)
+      expect(pageReadsStorageKey(recovery, [CHAT_ANNOTATIONS_STORAGE_PREFIX])).toBe(false)
+      expect(pageReadsStorageKey(recovery, [prefix])).toBe(true)
+    }
+  )
+
+  const key = workspaceScopedKey(CHAT_ANNOTATIONS_STORAGE_PREFIX, 'host-1', 'wt-1')
+
+  it('scopes the isolated annotations slot per host/workspace and negotiates it for newer pages only', () => {
+    expect(isPageStorageKey(key)).toBe(true)
+    expect(pageStorageKeysForRoute('host-1', SESSION_ROUTE)).toContain(key)
+    expect(isPageStorageKeyForRoute(key, 'host-1', SESSION_ROUTE)).toBe(true)
+    expect(isPageStorageKeyForRoute(key, 'host-2', SESSION_ROUTE)).toBe(false)
+    expect(isPageStorageKeyForRoute(key, 'host-1', '/h/host-1/session/wt-2')).toBe(false)
+    expect(pageReadsStorageKey(key, null)).toBe(false)
+    expect(pageReadsStorageKey(key, [CHAT_ANNOTATIONS_STORAGE_PREFIX])).toBe(true)
   })
 })
 

@@ -83,11 +83,15 @@ export async function serveAppAct(
       }
       return {
         done: true,
-        value: await serveDeviceStoreVerb(processDeviceStore(), act.hostId, {
-          action: 'read',
-          table: 'cache',
-          keys: act.keys
-        })
+        value: await serveDeviceStoreVerb(
+          processDeviceStore(),
+          { hostId: act.hostId, pathname: '', ownsHostArea: false },
+          {
+            action: 'read',
+            table: 'cache',
+            keys: act.keys
+          }
+        )
       }
     case 'reread-computers':
       return { done: true, value: await app.rereadComputers() }

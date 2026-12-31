@@ -10,7 +10,9 @@ import {
   readMobileNativeChatDraftInputs,
   updateMobileNativeChatDraftInputs
 } from '../drafts/mobile-native-chat-draft-inputs'
+import { consumeSubmittedMobileAnnotations } from '../annotations/mobile-native-chat-annotations'
 import {
+  privateDraft,
   readMobileNativeChatPickedSkills,
   readMobileNativeChatSkillOrigin,
   readMobileNativeChatDraftEditGeneration,
@@ -29,7 +31,7 @@ import {
   type MobileNativeChatOfflineSend
 } from './mobile-native-chat-offline-sends'
 import { useMobileOfflineQueuedEdit } from './use-mobile-offline-queued-edit'
-import { readMobileNativeChatInFlightSend } from './mobile-native-chat-in-flight-sends'
+import { hasStructuredMobileNativeChatInFlightSend } from './mobile-native-chat-in-flight-sends'
 
 type Send = (text: string, intent?: MobileNativeChatSendIntent) => Promise<boolean>
 
@@ -55,6 +57,7 @@ export type MobileNativeChatOfflineQueue = {
 /** Sends typed while the desktop is out wait here, in order, and go once the chat can send again. */
 export function useMobileNativeChatOfflineQueue(args: {
   scope: string | null
+  structuredSessionId?: string | null
   /** The input lock as the chat reports it; the queue settles it for the composer too. */
   inputLockReason: MobileNativeChatInputLockReason | null
   /** Not yet: a structured chat hasn't loaded its session (no fence to send with), or a terminal agent waits on a prompt, shown or folded away, that queued text would answer. */
@@ -71,10 +74,10 @@ export function useMobileNativeChatOfflineQueue(args: {
   const ready = inputLockReason === null && lockReason === null && !held
   const sends = useMobileNativeChatOfflineSends(scope)
   const { begin: edit, editor } = useMobileOfflineQueuedEdit(scope, sends)
-  const sendRef = useRef(send)
+  const active = useRef(args)
   useLayoutEffect(() => {
-    sendRef.current = send
-  }, [send])
+    active.current = args
+  }, [args])
 
   // A journal echo can remove the sending row before its request returns.
   const draining = useRef<MobileNativeChatDraftDestination[]>([])
@@ -86,11 +89,19 @@ export function useMobileNativeChatOfflineQueue(args: {
 
   const dispatch = useCallback(
     async (target: string, id: string, manual = false): Promise<boolean> => {
-      if (isDraining(target)) {
+      if (target !== active.current.scope || isDraining(target)) {
         return false
       }
       const queued = beginMobileNativeChatOfflineSend(target, id, manual)
       if (!queued) {
+        return false
+      }
+      if (
+        queued.targetUnavailable ||
+        (queued.targetSelection && active.current.structuredSessionId === null) ||
+        (queued.sessionId && queued.sessionId !== active.current.structuredSessionId)
+      ) {
+        settleMobileNativeChatOfflineSend(target, id, false)
         return false
       }
       // A tab closed meanwhile took its queue with it; a late answer must not bring one back. A reopened one moved it.
@@ -105,18 +116,22 @@ export function useMobileNativeChatOfflineQueue(args: {
       }
       let sent = false
       try {
-        sent = await sendRef.current(queued.text, {
+        sent = await active.current.send(queued.text, {
           ...(queued.alternate ? { alternate: true } : {}),
           ...(queued.goal ? { goal: true } : {}),
           ...(queued.targetSelection ? { targetSelection: queued.targetSelection } : {}),
           queued,
           fromOfflineQueue: true,
+          omitFromHistory: queued.omitFromHistory,
           onHandBack: putBack
         })
       } finally {
         // An unresolved structured send still owns its queue position until the journal or hand-back settles it.
-        const inFlight = readMobileNativeChatInFlightSend(queued.id)
-        if (!sent || handedBack || inFlight?.send.kind !== 'structured') {
+        const structuredInFlight = hasStructuredMobileNativeChatInFlightSend(
+          destination.scope,
+          queued.id
+        )
+        if (!sent || handedBack || !structuredInFlight) {
           settleMobileNativeChatOfflineSend(destination.scope, queued.id, sent && !handedBack)
         }
         draining.current = draining.current.filter((entry) => entry !== destination)
@@ -138,9 +153,24 @@ export function useMobileNativeChatOfflineQueue(args: {
     async (text, intent) => {
       // Behind anything already queued, paused or not, so messages reach the agent in the order sent.
       const waiting = readMobileNativeChatOfflineSends(scope).length > 0
+      const omitFromHistory = Boolean(
+        intent?.annotations ||
+        intent?.omitFromHistory ||
+        intent?.queued?.omitFromHistory ||
+        (!intent?.queued && privateDraft(scope))
+      )
+      const picked =
+        omitFromHistory && !intent?.queued
+          ? (intent?.targetSelection ?? readTargetSelection?.())
+          : undefined
       if (!scope || (!offline && !waiting && !isDraining(scope))) {
-        const accepted = await send(text, intent)
-        if (accepted) {
+        const accepted = await send(
+          text,
+          omitFromHistory
+            ? { ...intent, omitFromHistory, ...(picked ? { targetSelection: picked } : {}) }
+            : intent
+        )
+        if (accepted && !omitFromHistory) {
           recordTerminalInputHistory(text, 'chat')
         }
         return accepted
@@ -152,7 +182,8 @@ export function useMobileNativeChatOfflineQueue(args: {
       const draftTarget = draftInputs?.targetSelection
       const targetSelection = own
         ? own.targetSelection
-        : (intent?.targetSelection ??
+        : (picked ??
+          intent?.targetSelection ??
           readTargetSelection?.() ??
           (draftTarget && {
             agent: draftTarget.agent,
@@ -161,6 +192,18 @@ export function useMobileNativeChatOfflineQueue(args: {
           }))
       queueMobileNativeChatOfflineSend(scope, {
         text,
+        ...(intent?.annotations
+          ? {
+              submittedNotes: intent.annotations.items.map(({ id, updatedAt }) => ({
+                id,
+                updatedAt
+              }))
+            }
+          : {}),
+        ...(omitFromHistory ? { omitFromHistory: true } : {}),
+        ...(targetSelection && args.structuredSessionId
+          ? { sessionId: args.structuredSessionId }
+          : {}),
         ...(intent?.alternate ? { alternate: true } : {}),
         ...(intent?.goal ? { goal: true } : {}),
         images: [...images],
@@ -170,24 +213,36 @@ export function useMobileNativeChatOfflineQueue(args: {
         ...(targetSelection ? { targetSelection } : {})
       })
       if (!own) {
-        updateMobileNativeChatDraftInputs(scope, (current) => ({
-          ...current,
-          images: [],
-          files: []
-        }))
+        const submittedText = intent?.annotations ? intent.annotations.composerText : text
+        const submittedNotes = intent?.annotations?.items ?? []
+        updateMobileNativeChatDraftInputs(
+          scope,
+          (current) => ({
+            ...current,
+            images: [],
+            files: [],
+            annotations:
+              submittedNotes.length > 0
+                ? consumeSubmittedMobileAnnotations(current.annotations, submittedNotes)
+                : current.annotations
+          }),
+          submittedNotes.length > 0 ? 'both' : 'draft'
+        )
         clearMobileNativeChatDraftForSend(
           scope,
           readMobileNativeChatDraftEditGeneration(scope),
-          text,
+          submittedText,
           readMobileNativeChatBoxQuestion(scope)
         )
       }
       intent?.onQueued?.()
-      // A queued message is a sent one to the user, so the terminal's History offers it too.
-      recordTerminalInputHistory(text, 'chat')
+      // Terminal History is shared across workspaces. Keep annotated messages in their chat.
+      if (!omitFromHistory) {
+        recordTerminalInputHistory(text, 'chat')
+      }
       return true
     },
-    [isDraining, offline, readTargetSelection, scope, send]
+    [isDraining, offline, readTargetSelection, scope, send, args.structuredSessionId]
   )
 
   const sendNow = useCallback(

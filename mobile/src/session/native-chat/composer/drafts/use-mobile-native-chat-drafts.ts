@@ -36,6 +36,7 @@ import {
   clearMobileNativeChatDraftForSend,
   editMobileNativeChatDraft,
   readMobileNativeChatDraftEditGeneration,
+  privateDraft,
   returnMobileNativeChatDraftText,
   setMobileNativeChatDraftText,
   type MobileNativeChatReturnedSend
@@ -182,6 +183,7 @@ export function useMobileNativeChatDrafts(args: {
       const tail = normalizeImageTranscriptMessages(messagesRef.current).at(-1)
       return {
         draftKey,
+        omitFromHistory: privateDraft(draftKey),
         draftDestination: mobileNativeChatDraftDestination(draftKey),
         draftEditGeneration: readMobileNativeChatDraftEditGeneration(draftKey),
         draftQuestion: readMobileNativeChatBoxQuestion(draftKey),
@@ -211,7 +213,7 @@ export function useMobileNativeChatDrafts(args: {
       returnMobileNativeChatDraftText(
         origin.draftDestination,
         text,
-        returned,
+        { omitFromHistory: origin.omitFromHistory, ...returned },
         shownMobileNativeChatDraft(origin.draftKey, origin.draftQuestion)
       )
     },
@@ -253,7 +255,7 @@ export function useMobileNativeChatDrafts(args: {
       if (match.retired) {
         const { id } = pending[match.index]!
         refusedRef.current?.delete(id)
-        settleMobileNativeChatInFlightSend(id)
+        settleMobileNativeChatInFlightSend(id, 'sent')
       }
     }
     const previews = findLandedImagePreviewEchoes({ messages, echoRows, pending, matches })

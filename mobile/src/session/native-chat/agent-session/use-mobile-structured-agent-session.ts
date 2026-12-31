@@ -108,6 +108,7 @@ export function useMobileStructuredAgentSession(
   const status = online && state.status === 'idle' ? 'loading' : state.status
 
   const sends = useMobileStructuredSends({
+    draftKey: args.composerScopeKey,
     ...common,
     cursor: state.cursor,
     submissions: state.submissions,

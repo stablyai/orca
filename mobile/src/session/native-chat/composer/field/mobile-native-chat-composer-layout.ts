@@ -8,8 +8,12 @@ export function mobileNativeChatComposerShowsStop(input: {
   editing: boolean
   draft: string
   attachmentCount: number
+  annotationCount?: number
 }): boolean {
-  const nothingTyped = input.draft.trim().length === 0 && input.attachmentCount === 0
+  const nothingTyped =
+    input.draft.trim().length === 0 &&
+    input.attachmentCount === 0 &&
+    (input.annotationCount ?? 0) === 0
   return (
     input.canStop &&
     !input.sending &&

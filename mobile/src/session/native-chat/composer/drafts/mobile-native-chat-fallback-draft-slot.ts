@@ -1,11 +1,19 @@
 import AsyncStorage from '@react-native-async-storage/async-storage'
+import type { DurableDraftRowBackend } from '../../../../drafts/durable-draft-rows'
 import { PAGE_STORAGE_MAX_VALUE_CHARS } from '../../../../mobile-web-shell/page-storage/page-storage-keys'
+import { persistMirroredReadBack } from '../../../../storage/mirrored-storage-keys'
 import {
   decodeGzipJsonBytes,
   gzipJsonStringWithinCap
 } from '../../../../device-store/device-store-value-codec'
+import { remainingUnmigratedLegacyDrafts } from './mobile-native-chat-saved-draft-fit'
+import type {
+  ClearedTextSnapshot,
+  PersistedDraftTracker
+} from './mobile-native-chat-persisted-draft-tracker'
 import {
   parseSavedDrafts,
+  savedDraftsValue,
   type MobileNativeChatSavedDraft
 } from './mobile-native-chat-saved-drafts'
 
@@ -80,27 +88,94 @@ export const encodeLegacySlot = (value: unknown): string | null => {
   return compressed.length < json.length ? compressed : json
 }
 
-export async function readLegacySlot(
-  key: string
-): Promise<Map<string, MobileNativeChatSavedDraft>> {
-  const raw = await AsyncStorage.getItem(key)
+export function decodeLegacySlotRaw(raw: string | null): unknown {
   if (!raw) {
-    return new Map()
+    return null
   }
   if (raw.startsWith(LEGACY_COMPRESSED_PREFIX)) {
     const sep = raw.indexOf(':', LEGACY_COMPRESSED_PREFIX.length)
     const lengthText = sep === -1 ? '' : raw.slice(LEGACY_COMPRESSED_PREFIX.length, sep)
     if (!/^\d{1,5}$/.test(lengthText)) {
-      return new Map()
+      return null
     }
     const bytes = decodeBytes14(raw.slice(sep + 1), Number(lengthText))
-    return bytes
-      ? parseSavedDrafts(decodeGzipJsonBytes(bytes, LEGACY_MAX_INFLATED_BYTES))
-      : new Map()
+    return bytes ? decodeGzipJsonBytes(bytes, LEGACY_MAX_INFLATED_BYTES) : null
   }
   try {
-    return parseSavedDrafts(JSON.parse(raw))
+    return JSON.parse(raw)
   } catch {
-    return new Map()
+    return null
   }
+}
+
+export function fitsLegacyDraftSlot(candidate: unknown): boolean {
+  return (encodeLegacySlot(candidate)?.length ?? 0) <= PAGE_STORAGE_MAX_VALUE_CHARS
+}
+
+export function legacyDraftSlotPrimary(key: string): DurableDraftRowBackend {
+  return {
+    read: async () => {
+      try {
+        return { ok: true, value: decodeLegacySlotRaw(await AsyncStorage.getItem(key)) }
+      } catch {
+        return { ok: false }
+      }
+    },
+    write: async (value) => {
+      const encoded = encodeLegacySlot(value)
+      return persistMirroredReadBack(key, encoded).then(
+        (stored) => stored === encoded,
+        () => false
+      )
+    }
+  }
+}
+
+export function pruneUnmigratedLegacyDrafts(
+  state: {
+    tracker: PersistedDraftTracker
+    unmigratedLegacy: Map<string, MobileNativeChatSavedDraft> | null
+    legacyPruneChain: Promise<void>
+  },
+  legacyKey: string,
+  seq: number,
+  value: unknown,
+  kept: ReadonlyMap<string, MobileNativeChatSavedDraft>,
+  clearedText: ClearedTextSnapshot
+): Promise<void> {
+  if (!state.unmigratedLegacy) {
+    return Promise.resolve()
+  }
+  const run = async (): Promise<void> => {
+    if (!state.unmigratedLegacy || !state.tracker.isCurrentCommit(seq)) {
+      return
+    }
+    const remaining = remainingUnmigratedLegacyDrafts(
+      state.unmigratedLegacy,
+      state.tracker.movedTabs(),
+      value,
+      kept,
+      clearedText
+    )
+    const nextLegacy = encodeLegacySlot(savedDraftsValue(remaining))
+    try {
+      if (
+        (await persistMirroredReadBack(legacyKey, nextLegacy)) === nextLegacy &&
+        state.tracker.isCurrentCommit(seq)
+      ) {
+        state.unmigratedLegacy = remaining.size > 0 ? remaining : null
+        state.tracker.clearObservedClears(clearedText.seq)
+      }
+    } catch {
+      // Retry legacy cleanup on the next successful device-store save.
+    }
+  }
+  state.legacyPruneChain = state.legacyPruneChain.then(run, run)
+  return state.legacyPruneChain
+}
+
+export async function readLegacySlot(
+  key: string
+): Promise<Map<string, MobileNativeChatSavedDraft>> {
+  return parseSavedDrafts(decodeLegacySlotRaw(await AsyncStorage.getItem(key)))
 }

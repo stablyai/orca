@@ -60,6 +60,7 @@ type Props = {
   interactive?: boolean
   zIndex?: number
   scrollResetKey?: string | null
+  dismissKeyboardOnHide?: boolean
   edgeToEdge?: boolean
   fullWidth?: MountedBottomDrawerProps['fullWidth']
   /** Floats over the sheet's foot and stays put as it slides; it pads the bottom safe area itself. */

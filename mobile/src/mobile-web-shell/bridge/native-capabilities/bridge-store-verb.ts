@@ -2,7 +2,7 @@ import * as z from 'zod'
 import { BRIDGE_MAX_REPLY_BYTES } from '../protocol/bridge-caps'
 
 // The page's device store: one verb whose action picks read or write, so each route spends one grant.
-// The shell binds the host; keys are the page's own strings and the shell gives them no meaning.
+// The shell binds the host and also checks the workspace for chat annotation draft keys.
 export const BRIDGE_STORE_VERB = 'native.store.rows'
 
 export const BRIDGE_STORE_MAX_KEYS = 64

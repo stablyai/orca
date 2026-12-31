@@ -99,6 +99,8 @@ export type MountedBottomDrawerProps = {
   fullWidth?: boolean
   /** False leaves the screen behind undimmed, for a sheet whose changes show there. */
   dimsBackground?: boolean
+  /** False keeps the soft keyboard open when hiding to hand off to another input-bearing sheet. */
+  dismissKeyboardOnHide?: boolean
   /** Floats over the sheet's foot and stays put as it slides (within horizontal safe areas); it pads the bottom safe area itself. */
   footer?: ReactNode
   /** Shared by drawers that take each other's place, so the next one carries on from where the last was. */
@@ -121,6 +123,7 @@ export function MountedBottomDrawer({
   zIndex = 1000,
   scrollResetKey = null,
   dimsBackground = true,
+  dismissKeyboardOnHide = true,
   edgeToEdge = false,
   fullWidth = false,
   footer,
@@ -202,6 +205,11 @@ export function MountedBottomDrawer({
     }
   }, [interactive, visible])
 
+  const dismissKeyboardOnHideRef = useRef(dismissKeyboardOnHide)
+  useLayoutEffect(() => {
+    dismissKeyboardOnHideRef.current = dismissKeyboardOnHide
+  }, [dismissKeyboardOnHide])
+
   const focus = useFocusHandBack(visible, onLeave, onDismissChange)
   const { leaving } = focus
 
@@ -213,7 +221,7 @@ export function MountedBottomDrawer({
       stretchDoubleTap(SECOND_TAP_MS)
       showDrawer(motion)
     } else {
-      if (!onLeave) {
+      if (!onLeave && dismissKeyboardOnHideRef.current) {
         Keyboard.dismiss()
       }
       setKeyboardInset(0)
@@ -280,7 +288,7 @@ export function MountedBottomDrawer({
       onDismissBlocked?.()
       return
     }
-    if (!onLeave) {
+    if (!onLeave && dismissKeyboardOnHideRef.current) {
       Keyboard.dismiss()
     }
     dismissal?.begin()
