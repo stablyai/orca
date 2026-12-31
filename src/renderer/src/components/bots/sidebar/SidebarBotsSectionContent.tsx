@@ -160,27 +160,19 @@ export function SidebarBotsSectionContent({
     }
     collapseAll?.toggle()
   }
+  const selection = { selectedEntries, clearSelection, snapshotEntries: list.snapshotEntries }
   const drag = useBotSidebarReorder(
     entries,
     listRef,
     canReorder,
     list.manual,
     list.showOrder,
-    grouped
-      ? {
-          layout,
-          rows,
-          order,
-          visibleEntries: arranged,
-          snapshotEntries: list.snapshotEntries,
-          selectedEntries,
-          clearSelection
-        }
-      : undefined,
-    { selectedEntries, clearSelection },
-    windowScoped || list.pinned || list.hiddenBots.size ? allEntries : undefined,
-    list.pinned?.listed,
-    list.snapshotEntries
+    grouped ? { layout, rows, order, visibleEntries: arranged, ...selection } : undefined,
+    {
+      ...selection,
+      everyEntry: windowScoped || list.pinned || list.hiddenBots.size ? allEntries : undefined,
+      pins: list.pinned?.listed
+    }
   )
   const draggingId = drag.state.draggingGroupId
   const showNoFolder =
