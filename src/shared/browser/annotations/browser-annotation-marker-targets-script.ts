@@ -3,16 +3,10 @@
 export const BROWSER_ANNOTATION_MARKER_TARGETS_SCRIPT = `  const markerTargets =
     globalThis.__orcaBrowserAnnotationTargets ||
     (globalThis.__orcaBrowserAnnotationTargets = new Map());
-  const detachedTargets =
-    globalThis.__orcaBrowserAnnotationDetachedTargets ||
-    (globalThis.__orcaBrowserAnnotationDetachedTargets = new Set());
   const liveTargetIds = new Set(markers.map((marker) => marker.targetId));
   if (selectionId) liveTargetIds.add(selectionId);
   markerTargets.forEach((_, id) => {
     if (!liveTargetIds.has(id)) markerTargets.delete(id);
-  });
-  detachedTargets.forEach((id) => {
-    if (!liveTargetIds.has(id)) detachedTargets.delete(id);
   });
 
   const establishesContainingBlock = (style) =>
@@ -31,7 +25,9 @@ export const BROWSER_ANNOTATION_MARKER_TARGETS_SCRIPT = `  const markerTargets =
         topLayer: Element.prototype.matches.call(node, ':modal, :popover-open, :fullscreen'),
         containsFixed: establishesContainingBlock(computed),
         x: Boolean(computed.overflowX) && computed.overflowX !== 'visible',
-        y: Boolean(computed.overflowY) && computed.overflowY !== 'visible'
+        y: Boolean(computed.overflowY) && computed.overflowY !== 'visible',
+        scrollsX: /auto|scroll/.test(computed.overflowX),
+        scrollsY: /auto|scroll/.test(computed.overflowY)
       };
       styles.set(node, style);
     }
@@ -58,7 +54,7 @@ export const BROWSER_ANNOTATION_MARKER_TARGETS_SCRIPT = `  const markerTargets =
           (position === 'fixed' && !style.containsFixed) ||
           (position === 'absolute' && !style.containsFixed && style.position === 'static');
         if (!skipped) {
-          if (style.x || style.y) clips.push({ element: node, x: style.x, y: style.y });
+          if (style.x || style.y) clips.push({ element: node, ...style });
           position = style.position;
         }
         if (style.topLayer) return;
@@ -66,6 +62,11 @@ export const BROWSER_ANNOTATION_MARKER_TARGETS_SCRIPT = `  const markerTargets =
     });
     return clips;
   };
+
+  // overflow-x: hidden alone computes overflow-y to auto, so the content must overflow too.
+  const isScrollable = ({ element, scrollsX, scrollsY }) =>
+    (scrollsY && element.scrollHeight > element.clientHeight) ||
+    (scrollsX && element.scrollWidth > element.clientWidth);
 
   // One listener per window, frame and shadow root and one ResizeObserver for every badge,
   // counted so a target is released when its last element stops being watched.
@@ -118,7 +119,10 @@ export const BROWSER_ANNOTATION_MARKER_TARGETS_SCRIPT = `  const markerTargets =
         elements.forEach((element) => {
           if (entries.has(element)) return;
           const { frames, boxes, listeners } = pickerFrameDom.watchTargets(element, document);
-          const entry = { boxes, listeners, clips: clipAncestors(element, frames, styles) };
+          const clips = clipAncestors(element, frames, styles);
+          // Read while attached: a container removed along with the element no longer measures.
+          const innerScroll = frames.length > 0 || clips.some(isScrollable);
+          const entry = { boxes, listeners, clips, innerScroll };
           entries.set(element, entry);
           apply(entry, 1);
         });
@@ -131,20 +135,16 @@ export const BROWSER_ANNOTATION_MARKER_TARGETS_SCRIPT = `  const markerTargets =
     };
   };
 
-  // Each new pick is searched once; shadow roots are skipped so a pick never walks the DOM.
+  // Each new multi-select pick is searched once; shadow roots are skipped so a pick never walks the DOM.
   const watchMarkerTargets = (state) => {
     const watched = new Set();
     state.markers.forEach((marker) => {
       const id = marker.targetId;
-      if (!id || detachedTargets.has(id)) return;
-      if (!markerTargets.has(id)) {
+      if (!id) return;
+      if (marker.kind === 'selection' && !markerTargets.has(id)) {
         let found = findMarked(document, id);
         if (found.length === 0) found = findMarkedInDescendants(document, id, true);
-        if (found.length === 1) {
-          markerTargets.set(id, found[0]);
-        } else if (marker.kind === 'selection') {
-          markerTargets.set(id, null);
-        }
+        markerTargets.set(id, found.length === 1 ? found[0] : null);
       }
       const element = markerTargets.get(id);
       if (element) watched.add(element);
@@ -175,11 +175,12 @@ export const BROWSER_ANNOTATION_MARKER_TARGETS_SCRIPT = `  const markerTargets =
     return right < left || bottom < top ? null : new DOMRect(left, top, right - left, bottom - top);
   };
 
-  // Null hides the badge (scrolled out of its frame/container, no box, or detached after binding);
-  // undefined means no live element was ever bound, so the badge falls back to its captured position.
+  // Null hides the badge (scrolled out of its frame or container, or no box); undefined means the
+  // element is gone, so the badge falls back to its captured position. That position is stale inside
+  // a frame or scroll container, so such a target is stored as false and stays hidden.
   const readMarkerTarget = (state, marker, pass) => {
-    if (marker.targetId && detachedTargets.has(marker.targetId)) return null;
     const target = marker.targetId ? markerTargets.get(marker.targetId) : null;
+    if (target === false) return null;
     if (!target) return undefined;
     const rect = pickerFrameDom.rect(target, document, 'visible', pass.boundsCache);
     const entry = state.targetWatch.entries.get(target);
@@ -192,12 +193,11 @@ export const BROWSER_ANNOTATION_MARKER_TARGETS_SCRIPT = `  const markerTargets =
     ) {
       return null;
     }
-    // Release a removed element (e.g. virtualized list unmount) and hide its badge instead of
-    // falling back to stale rectPage coordinates, which pin it in place on inner-scroll documents.
-    markerTargets.delete(marker.targetId);
-    detachedTargets.add(marker.targetId);
+    // Release a removed element (or a navigated frame's document) instead of pinning it.
+    const hides = Boolean(entry && (entry.innerScroll || entry.clips.some(isScrollable)));
+    markerTargets.set(marker.targetId, hides ? false : null);
     pass.released = true;
-    return null;
+    return hides ? null : undefined;
   };
 
   // Measure every live target before writing styles so a pass forces at most one layout.

@@ -73,7 +73,6 @@ ${BROWSER_ANNOTATION_MARKER_TARGETS_SCRIPT}
   if (!enabled) {
     cleanup(existing);
     delete globalThis[stateKey];
-    delete globalThis.__orcaBrowserAnnotationDetachedTargets;
     return true;
   }
 
@@ -107,10 +106,7 @@ ${BROWSER_ANNOTATION_MARKER_TARGETS_SCRIPT}
       }
       next = found.length === 1 ? found[0] : null;
       // The tag leaves with the pick, so the saved badge keeps the element from here.
-      if (next) {
-        markerTargets.set(selectionId, next);
-        detachedTargets.delete(selectionId);
-      }
+      if (next) markerTargets.set(selectionId, next);
     }
     if (next !== current) {
       state.target = next;
@@ -256,7 +252,6 @@ ${BROWSER_ANNOTATION_MARKER_TARGETS_SCRIPT}
 
   if (existing && existing.requestUpdate) {
     existing.emitViewport = emitViewport;
-    existing.positionMarkers = positionMarkers;
     updateMarkers(existing, markers);
     existing.requestUpdate();
     return true;
@@ -265,7 +260,6 @@ ${BROWSER_ANNOTATION_MARKER_TARGETS_SCRIPT}
   const state = {
     raf: 0,
     emitViewport,
-    positionMarkers,
     host: null,
     markerElements: new Map(),
     markers: [],
@@ -282,7 +276,7 @@ ${BROWSER_ANNOTATION_MARKER_TARGETS_SCRIPT}
     if (state.raf) return;
     state.raf = requestAnimationFrame(() => {
       state.raf = 0;
-      state.positionMarkers(state);
+      positionMarkers(state);
       state.emitViewport(state);
     });
   };
@@ -291,7 +285,6 @@ ${BROWSER_ANNOTATION_MARKER_TARGETS_SCRIPT}
   state.onBeforeUnload = () => {
     cleanup(state);
     delete globalThis[stateKey];
-    delete globalThis.__orcaBrowserAnnotationDetachedTargets;
   };
 
   updateMarkers(state, markers);
