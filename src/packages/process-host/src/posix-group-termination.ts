@@ -89,7 +89,7 @@ export function createPosixGroupTermination(
       if (!stopping || absent()) {
         report()
       } else if (grace && graceMs > PROCESS_EXIT_GRACE_MS) {
-        // The group id can be reused once the last descendant exits, so a long grace ends with the root.
+        // The group id can be reused once the last descendant exits, so a long grace ends when the root closes.
         forceAfter(PROCESS_EXIT_GRACE_MS)
       }
     }
