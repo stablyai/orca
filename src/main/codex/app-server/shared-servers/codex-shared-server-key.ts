@@ -153,19 +153,48 @@ async function launchGeneration(
   return codexVersion === null ? [randomUUID()] : [codexVersion, ...mtimes]
 }
 
-/** File keys are cached even on older servers. Only split subscription logins when the
- *  server can release the previous writer immediately. Token refreshes keep the same ids. */
-async function launchLogin(
-  launch: CodexAppServerLaunch,
-  unloadsAtOnce: boolean
-): Promise<unknown[]> {
+function canUnloadImmediately(args: readonly string[], version: string | null): boolean {
+  return (
+    version !== null &&
+    compareAppVersions(version, '0.154.0') >= 0 &&
+    args.at(-1) === 'app-server' &&
+    !configValues(args).some(
+      (value) => parseTomlKeyPath(value)?.segments[0] === THREAD_UNLOAD_DELAY
+    )
+  )
+}
+
+function launchHome(launch: CodexAppServerLaunch): string {
   const home = launch.envToDelete?.includes('CODEX_HOME') ? undefined : launch.env?.CODEX_HOME
+  return home || getSystemCodexHomePath()
+}
+
+/** A sibling lease can keep an unsubscribed writer locked for 30 minutes. Start each
+ *  rotatable chat on its own process from the outset if release cannot unload the thread. */
+export async function codexNeedsOwnProviderServer(
+  launch: CodexAppServerLaunch,
+  codexVersion: string | null,
+  customProvider: boolean
+): Promise<boolean> {
+  if (canUnloadImmediately(launch.args, parseCodexCliVersion(codexVersion))) {
+    return false
+  }
+  if (customProvider) {
+    return true
+  }
   try {
-    const contents = await readCodexHomeFile(home || getSystemCodexHomePath(), 'auth.json')
+    return codexApiKeyDigest(await readCodexHomeFile(launchHome(launch), 'auth.json')) !== null
+  } catch {
+    // An unreadable login might be a file key being replaced.
+    return true
+  }
+}
+
+/** Separate cached file keys and subscription identities, but ignore routine token refreshes. */
+async function launchLogin(launch: CodexAppServerLaunch): Promise<unknown[]> {
+  try {
+    const contents = await readCodexHomeFile(launchHome(launch), 'auth.json')
     const key = codexApiKeyDigest(contents)
-    if (!unloadsAtOnce) {
-      return key ? [key] : []
-    }
     const login = readCodexAuthIdentity(contents)
     return [
       login?.providerAccountId,
@@ -188,14 +217,10 @@ export async function codexSharedServerSpec(
 ): Promise<CodexSharedServerSpec> {
   const configs = configValues(launch.args)
   const version = parseCodexCliVersion(codexVersion)
-  const unloadsAtOnce =
-    version !== null &&
-    compareAppVersions(version, '0.154.0') >= 0 &&
-    launch.args.at(-1) === 'app-server' &&
-    !configs.some((value) => parseTomlKeyPath(value)?.segments[0] === THREAD_UNLOAD_DELAY)
+  const unloadsAtOnce = canUnloadImmediately(launch.args, version)
   const [generation, login] = await Promise.all([
     launchGeneration(launch, codexVersion),
-    launchLogin(launch, unloadsAtOnce)
+    unloadsAtOnce ? launchLogin(launch) : undefined
   ])
   // Codex otherwise keeps an idle unsubscribed writer beyond the resume retry budget.
   const args = unloadsAtOnce

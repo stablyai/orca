@@ -23,6 +23,7 @@ import * as startupOutcome from '../../app-server/codex-startup-outcome'
 import { codexEchoedSend } from '../journal/codex-structured-journal-translation-turns'
 import * as authRetirement from '../launch/codex-auth-retirement'
 import { readCodexProviderSnapshot } from '../launch/codex-provider-refresh'
+import { codexNeedsOwnProviderServer } from '../../app-server/shared-servers/codex-shared-server-key'
 
 export async function acquireCodexStructuredSession(input: {
   input: Adapter.StructuredAgentSessionAcquireInput
@@ -127,8 +128,11 @@ export async function acquireCodexStructuredSession(input: {
       deps.followProviderChanges && !launch.readOnly && !launch.ephemeral
         ? await readCodexProviderSnapshot(launch.codexHome)
         : undefined
+    const ownProviderServer =
+      deps.sharedServers?.() === true &&
+      (await codexNeedsOwnProviderServer(launch, launch.codexVersion ?? null, !!providerAtLaunch))
     acquisitions.assertCurrent(sessionId, attempt)
-    const startup = { attempt, signal: acquireInput.signal, start }
+    const startup = { attempt, signal: acquireInput.signal, start, ownProviderServer }
     const open = connOpener.codexConnectionOpener(deps, sessionId, launch, startup)
     // Read at spawn: a Windows shared open can fall back to the chat's own server.
     sharedServer = () => connOpener.opensSharedCodexServer(open)

@@ -2,7 +2,7 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
-import { codexSharedServerSpec } from './codex-shared-server-key'
+import { codexNeedsOwnProviderServer, codexSharedServerSpec } from './codex-shared-server-key'
 
 const VERSION = 'codex-cli 0.167.0'
 
@@ -16,17 +16,29 @@ const launch = (cwd: string, args: string[]) => ({
 describe('shared Codex server key', () => {
   it('keeps cached API credentials out of new chats after a key rotation', async () => {
     const home = await mkdtemp(join(tmpdir(), 'codex-shared-api-key-'))
-    const spec = (version = VERSION) =>
-      codexSharedServerSpec({ ...launch('/repo', []), env: { CODEX_HOME: home } }, [], version)
+    const chat = { ...launch('/repo', []), env: { CODEX_HOME: home } }
+    const spec = () => codexSharedServerSpec(chat, [], VERSION)
     try {
       await writeFile(join(home, 'auth.json'), JSON.stringify({ OPENAI_API_KEY: 'fake-first' }))
       const first = await spec()
-      const legacy = await spec('0.153.0')
+      // A second chat on the same legacy server would hold the first chat's writer after rotation.
+      expect(await codexNeedsOwnProviderServer(chat, '0.153.0', false)).toBe(true)
+      expect(await codexNeedsOwnProviderServer(chat, VERSION, true)).toBe(false)
+      expect(
+        await codexNeedsOwnProviderServer(
+          {
+            ...chat,
+            args: ['-c', 'thread_unload_delay_secs=30', 'app-server']
+          },
+          VERSION,
+          true
+        )
+      ).toBe(true)
       await writeFile(join(home, 'config.toml'), '[projects.example]\ntrust_level = "trusted"')
       expect((await spec()).key).toBe(first.key)
       await writeFile(join(home, 'auth.json'), JSON.stringify({ OPENAI_API_KEY: 'fake-other' }))
       expect((await spec()).key).not.toBe(first.key)
-      expect((await spec('0.153.0')).key).not.toBe(legacy.key)
+      expect(await codexNeedsOwnProviderServer(chat, '0.153.0', true)).toBe(true)
     } finally {
       await rm(home, { recursive: true, force: true })
     }
