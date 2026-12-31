@@ -14,6 +14,7 @@ import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import type { Worktree } from '../../worktree/workspace-list/workspace-list-types'
 import type { HostScreenState } from '../use-host-screen-state'
 import { useHostWorktreeDelete } from './use-host-worktree-delete'
+import { deleteLossAllowsForce, type WorkspaceDeleteLoss } from './workspace-delete-loss'
 
 vi.mock('react-native', () => ({ Platform: { OS: 'ios' } }))
 
@@ -103,7 +104,7 @@ const settle = (step: () => void) =>
   })
 const reply = (index: number, result: unknown) =>
   settle(() => fake.requests[index].resolve(rpcSuccess(String(index), result)))
-const pressDelete = () => settle(() => void deletes.handleDeleteWorktree(row))
+const pressDelete = () => settle(() => void deletes.handleDeleteWorktree(row, true))
 
 function expectNothingDeleted(): void {
   expect(sent()).not.toContain('worktree.rm')
@@ -317,3 +318,20 @@ it("still runs the approved script when Don't run is pressed right after", async
   expect(sent()).toEqual(['repo.hooks', 'ui.get', 'repo.hooks', 'worktree.rm'])
   expect(fake.requests[3].args[1]).toMatchObject({ runHooks: true })
 })
+
+it.each<[string, WorkspaceDeleteLoss, boolean]>([
+  ['no changes', { kind: 'known', changeCount: 0, ignoredFiles: null }, false],
+  ['still checking', { kind: 'checking' }, false],
+  ['changes that will be lost', { kind: 'known', changeCount: 2, ignoredFiles: null }, true],
+  ['changes that could not be checked', { kind: 'unchecked' }, true]
+])(
+  'lets the computer check for changes unless the confirm answered: %s',
+  async (_said, loss, force) => {
+    await settle(() => void deletes.handleDeleteWorktree(row, deleteLossAllowsForce(loss, row)))
+    await reply(0, SCRIPT)
+    await reply(1, { ui: { trustedOrcaHooks: {} } })
+    await settle(() => deletes.skipArchiveHook())
+    expect(sent().at(-1)).toBe('worktree.rm')
+    expect(fake.requests.at(-1)?.args[1]).toMatchObject({ force })
+  }
+)
