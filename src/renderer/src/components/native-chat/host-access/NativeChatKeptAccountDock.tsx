@@ -20,23 +20,22 @@ import type { KeptChat } from './use-kept-chat-account'
 const ACCOUNT = '{account}'
 const HOST = '{host}'
 
-type Words = { text: string; names: Record<string, string>; flows?: boolean }
-/** One line in which the names give way first, then the words around them. `flows`: plain text instead. */
-function NamedText({ text, names, flows }: Words) {
+const plain = (text: string, names: Record<string, string>): string =>
+  text.replace(/\{(account|host)\}/g, (part) => names[part])
+
+/** One line in which the names give way first, then the words around them. */
+function NamedText({ text, names }: { text: string; names: Record<string, string> }) {
   return text.split(/(\{account\}|\{host\})/).map((part) =>
     part in names ? (
       <bdi
         key={part}
-        className={cn(
-          !flows && 'shrink-[999] truncate',
-          !flows && (names[part].length < 8 ? 'shrink-0' : 'min-w-[8ch]')
-        )}
+        className={cn('shrink-[999] truncate', names[part].length < 8 ? 'shrink-0' : 'min-w-[8ch]')}
         title={names[part]}
       >
         {names[part]}
       </bdi>
     ) : (
-      <span key={part} className={flows ? undefined : 'min-w-0 truncate whitespace-pre'}>
+      <span key={part} className="min-w-0 truncate whitespace-pre">
         {part}
       </span>
     )
@@ -115,6 +114,7 @@ function SignedOut({ account, target }: { account: KeptChatAccount; target: Runt
   const managed = useManagedAccountSignIn('claude', local ? account.accountId : null, null, 0)
   const remote = useSavedHostSignIn(local ? null : target, account.accountId, host)
   const signIn = remote ?? managed
+  const names = { [ACCOUNT]: account.label ?? '', [HOST]: host }
   const text = local
     ? t('components.native-chat.signInNotice.notSignedInOnAccount', '{{account}} is signed out.', {
         account: ACCOUNT
@@ -142,11 +142,7 @@ function SignedOut({ account, target }: { account: KeptChatAccount; target: Runt
           local ? 'flex overflow-hidden' : '[overflow-wrap:anywhere]'
         )}
       >
-        <NamedText
-          text={text}
-          names={{ [ACCOUNT]: account.label ?? '', [HOST]: host }}
-          flows={!local}
-        />
+        {local ? <NamedText text={text} names={names} /> : plain(text, names)}
       </p>
       {remote?.prompt && <div className="order-last w-full">{remote.prompt}</div>}
       {signIn ? (
