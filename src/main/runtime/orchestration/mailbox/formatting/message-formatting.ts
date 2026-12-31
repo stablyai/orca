@@ -220,20 +220,29 @@ export function orchestrationCheckMailboxFlag(mailboxHandle: string | undefined)
 function terminalSenderSummary(messages: readonly Pick<MessageRow, 'from_handle'>[]): string {
   const computer = hostname()
   const senders = new Set<string>()
+  const shown = new Set<string>()
   for (const { from_handle } of messages) {
+    if (senders.has(from_handle)) {
+      continue
+    }
+    // Different addresses can share a sanitized label. Count those senders in "more".
+    senders.add(from_handle)
+    if (shown.size >= 4) {
+      continue
+    }
     const { own, suffix } = pairedLabelParts(from_handle)
     const handle = /^[\p{L}\p{M}\p{N}._:@-]{1,80}$/u.test(own) ? own : 'an agent'
     const host = (suffix ? suffix.slice(' on '.length) : computer)
       .replace(/[^\p{L}\p{M}\p{N} ._-]/gu, '_')
       .trim()
       .slice(0, 64)
-    senders.add(host ? `${handle} on ${host}` : handle)
+    shown.add(host ? `${handle} on ${host}` : handle)
   }
-  const shown = [...senders].slice(0, 4)
-  if (senders.size > shown.length) {
-    shown.push(`${senders.size - shown.length} more`)
+  const labels = [...shown]
+  if (senders.size > labels.length) {
+    labels.push(`${senders.size - labels.length} more`)
   }
-  return shown.length ? ` from ${shown.join(', ')}` : ''
+  return labels.length ? ` from ${labels.join(', ')}` : ''
 }
 
 export function formatMessagePointer(
