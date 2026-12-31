@@ -6,13 +6,16 @@ import {
   agentJournalItemKey
 } from '#shared/agent-session/journal/agent-session-journal-item-key'
 import { AGENT_JOURNAL_THREAD_SCOPE } from '#shared/agent-session/journal/agent-session-journal-types'
+import { agentSessionConversationCommandFields } from '#shared/agent-session/conversation-context/agent-session-conversation-command'
+import { QUEUED_RIG_CALLER } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig.test-fixture'
 import { makeTestBot } from '../../bots/core/bot.test-fixture'
 import { deliverBotRunResult } from '../../bots/runs/bot-run-results'
 import { botTurnStartFailureFlags } from '../../bots/turns/bot-turn-failure-fields'
 import type { OwnerNotice } from '../../runtime/push/notifications/runtime-mobile-notification-controller'
 import {
   HOST_TEST_NOW as NOW,
-  HOST_TEST_SESSION as SESSION
+  HOST_TEST_SESSION as SESSION,
+  hostTestOperationId
 } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-host-test-data.test-fixture'
 import { eventually } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-queued-message-rig-provider.test-fixture'
 import { appendRunningTurn } from '../../native-chat/agent-session-wire/host/testing/structured-agent-session-usage-limited-turn.test-fixture'
@@ -338,6 +341,86 @@ it('rejoins a wait after restart, sends one continue, and returns its answer', a
       followedLimit: 'wait'
     })
     expect(t.rig.dispatch.mock.calls.length - before).toBe(1)
+  } finally {
+    await t.rig.dispose()
+  }
+})
+
+async function clearChat(t: Awaited<ReturnType<typeof setup>>) {
+  const fields = agentSessionConversationCommandFields('clear')
+  const cleared = await t.rig.host.conversationCommand(QUEUED_RIG_CALLER, {
+    envelope: {
+      ...t.rig.envelope(fields, 'agentSession.conversationCommand', hostTestOperationId()),
+      expectedRuntimeFence: t.fence()
+    },
+    command: 'clear'
+  })
+  expect(cleared).toMatchObject({ ok: true })
+}
+
+it.each([
+  ['bot run', 'no restart'],
+  ['bot run', 'a restart before it'],
+  ['bot run', 'a restart after it'],
+  ['plain chat', 'no restart'],
+  ['plain chat', 'a restart before it'],
+  ['plain chat', 'a restart after it']
+] as const)('ends the wait of a %s for good when its chat is cleared (%s)', async (kind, when) => {
+  const t = await setup(0)
+  const restart = async () => {
+    await t.rig.crashRestartHostFromDisk()
+    await t.rig.host.reconcileRestartLeases()
+    await t.rig.host.tabs.setSessionTabVisibility(SESSION, true)
+  }
+  try {
+    await t.turn(t.id, 'a', 'limit', NOW + 500)
+    await t.host.usageLimitContinue.tick()
+    if (when === 'a restart before it') {
+      await restart()
+    }
+    const watch = () =>
+      watchBotTurnEnds(t.rig.host, {
+        waitForBackgroundWork: true,
+        followsLimit: t.rig.host
+      }).next({ ...t.send })
+    const checks = trackDispositionChecks(t.rig.host)
+    const end = kind === 'bot run' ? watch() : undefined
+    if (end) {
+      expect(await checks.awaitOpen(end)).toBe('open')
+    }
+    await clearChat(t)
+    if (end) {
+      await eventually(async () =>
+        expect(await settledOrOpen(end)).toMatchObject({
+          outcome: 'failure',
+          followedLimit: 'wait'
+        })
+      )
+    }
+    if (when === 'a restart after it') {
+      await restart()
+    }
+    const sent = t.rig.dispatch.mock.calls.length
+    t.clock(NOW + HOUR + 60_000)
+    await t.rig.host.usageLimitContinue.tick()
+    await t.rig.host.usageLimitContinue.tick()
+    const { journal } = await t.rig.host.conversation(SESSION)
+    expect(await journal.reads.pendingSubmissions()).toEqual([])
+    expect(t.rig.dispatch).toHaveBeenCalledTimes(sent)
+  } finally {
+    await t.rig.dispose()
+  }
+})
+
+it('still continues a limit that a chat hits after it was cleared', async () => {
+  const t = await setup(0)
+  try {
+    await t.turn(t.id, 'a', 'ok', NOW + 500)
+    await clearChat(t)
+    const next = await t.rig.workingSend({ fence: t.fence() })
+    await t.turn(next, 'b', 'limit', NOW + 2000)
+    t.clock(NOW + HOUR + 60_000)
+    await t.continued(3)
   } finally {
     await t.rig.dispose()
   }

@@ -136,6 +136,7 @@ export async function setup(
     acquiredAccountHome: home,
     accountKey: () => home().path,
     now: () => clock,
+    probeOwner: async () => ({ outcome: 'pid-absent' }),
     usageLimitAutoContinue: {
       accountWitness: () => home().path,
       isAccountSwitchingEnabled: () => picked() < 0,
