@@ -27427,6 +27427,17 @@
         "text": "Este projeto foi movido para o host {{distro}}, então novos chats começam lá.",
         "open": "Novo chat lá"
       },
+      "move": {
+        "continuesOn": "Continua em {{computer}}",
+        "connect": "Conectar",
+        "tryAgain": "Tentar novamente",
+        "keepHere": "Manter aqui",
+        "notThere": "O chat não está em {{computer}}.",
+        "cannotReach": "Não foi possível acessar {{computer}}. O chat talvez já esteja lá.",
+        "movingTo": "Movendo para {{computer}}…",
+        "unpaired": "Este chat está em {{computer}}, que não está mais pareado.",
+        "deleted": "Este chat foi excluído em {{computer}}."
+      },
       "terminalInstall": {
         "installing": "Instalando {{agent}}",
         "terminal": "É instalado em um terminal.",
@@ -34647,6 +34658,7 @@
         "handOffExpired": "Esse repasse expirou ou já foi usado. Tente de novo.",
         "tripExpired": "O Slack não concluiu. Um login mais recente pode tê-lo substituído. Comece novamente.",
         "wrongAccount": "Este login foi iniciado em outra conta do Orca. Entre com o Slack novamente a partir desta conta.",
+        "appLimit": "Este workspace do Slack atingiu o limite de apps. Libere espaço removendo apps no Slack ou faça upgrade do plano do Slack e tente novamente.",
         "orcaLimit": "O Orca não pode adicionar mais bots a este workspace do Slack agora. Você ainda pode conectar apenas este."
       },
       "howToAsk": "Mencione <code>@{{name}}</code> em um canal ou envie uma mensagem direta.",
@@ -38170,8 +38182,10 @@
     "finishedUnread": "Agente concluído · Não lido",
     "delete": "Excluir thread",
     "deleteTitle": "Excluir a thread “{{title}}”?",
-    "deleteClosed": "Remove da barra lateral. As sessões salvas e os arquivos são mantidos.",
-    "deleteOpen": "Fecha o painel e interrompe qualquer agente em execução. As sessões salvas e os arquivos são mantidos.",
+    "deleteClosed": "Remove da lista em todos os seus dispositivos. As sessões salvas e os arquivos são mantidos.",
+    "deleteClosedHere": "Remove da barra lateral. As sessões salvas e os arquivos são mantidos.",
+    "deleteOpen": "Fecha o painel, interrompe qualquer agente em execução e remove a thread de todos os seus dispositivos. As sessões salvas e os arquivos são mantidos.",
+    "deleteOpenHere": "Fecha o painel e interrompe qualquer agente em execução. As sessões salvas e os arquivos são mantidos.",
     "changed": "A thread mudou. Tente novamente.",
     "stopUnconfirmed": "Não foi possível confirmar se o agente parou. Tente “Excluir thread” novamente.",
     "closeError": "Não foi possível fechar a thread.",

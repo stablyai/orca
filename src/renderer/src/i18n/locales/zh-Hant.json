@@ -26094,6 +26094,17 @@
         "text": "此專案已移至 {{distro}} 主機，因此新聊天會在那裡開始。",
         "open": "在那裡開啟新聊天"
       },
+      "move": {
+        "continuesOn": "在 {{computer}} 上繼續",
+        "connect": "連線",
+        "tryAgain": "重試",
+        "keepHere": "留在這裡",
+        "notThere": "聊天不在 {{computer}} 上。",
+        "cannotReach": "無法連線到 {{computer}}。聊天可能已經在那裡。",
+        "movingTo": "正在移動到 {{computer}}…",
+        "unpaired": "此聊天位於 {{computer}}，但它已不再配對。",
+        "deleted": "此聊天已在 {{computer}} 上刪除。"
+      },
       "groupMember": {
         "sendInRoom": "請在群組聊天中傳送訊息。"
       },
@@ -33898,6 +33909,7 @@
         "handOffExpired": "該交接已過期或已被使用。請重試。",
         "tripExpired": "Slack 未完成連線。可能有較新的登入取代了此次流程。請重新開始。",
         "wrongAccount": "這次登入是從另一個 Orca 帳戶發起的。請在目前的 Orca 帳戶中，再次使用 Slack 登入。",
+        "appLimit": "此 Slack 工作區已達到應用程式數量上限。請在 Slack 中移除應用程式以騰出空間，或升級 Slack 方案，然後再試一次。",
         "orcaLimit": "Orca 目前無法在此 Slack 工作區加入更多 bot。你仍可只連接這一個。"
       },
       "howToAsk": "在頻道中提及 <code>@{{name}}</code>，或直接傳送私訊給它。",
@@ -37474,8 +37486,10 @@
     "finishedUnread": "代理程式已完成 · 未讀",
     "delete": "刪除討論串",
     "deleteTitle": "要刪除討論串「{{title}}」嗎？",
-    "deleteClosed": "從側邊欄移除。已儲存的工作階段和檔案會保留。",
-    "deleteOpen": "關閉窗格並停止執行中的代理程式。已儲存的工作階段和檔案會保留。",
+    "deleteClosed": "從你所有裝置的清單中移除。已儲存的工作階段和檔案會保留。",
+    "deleteClosedHere": "從側邊欄移除。已儲存的工作階段和檔案會保留。",
+    "deleteOpen": "關閉窗格、停止執行中的代理程式，並從你的所有裝置移除討論串。已儲存的工作階段和檔案會保留。",
+    "deleteOpenHere": "關閉窗格並停止執行中的代理程式。已儲存的工作階段和檔案會保留。",
     "changed": "討論串已變更，請再試一次。",
     "stopUnconfirmed": "無法確認代理程式是否已停止。請再次選擇「刪除討論串」。",
     "closeError": "無法關閉討論串。",

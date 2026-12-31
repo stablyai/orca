@@ -1998,6 +1998,29 @@
       "earlierMessages": "Mensagens anteriores",
       "notCarriedOver": "Não transferidas",
       "carriedOver": "Transferidas"
+    },
+    "install": {
+      "title": "Instale o {{agent}} para começar a conversar",
+      "continueTitle": "Instale o {{agent}} para continuar",
+      "install": "Instalar {{agent}}",
+      "installShort": "Instalar",
+      "tryAgain": "Tentar novamente",
+      "failedTitle": "Não foi possível instalar o {{agent}}",
+      "installing": "Instalando {{agent}}",
+      "checkCommand": "Verifique seu Comando em Configurações › Agentes",
+      "orCheckCommand": "Ou verifique seu Comando em Configurações › Agentes",
+      "website": "Abre o site do {{agent}}.",
+      "pairedTerminal": "É instalado em um terminal no computador que executa este chat.",
+      "terminalShort": "É instalado em um terminal",
+      "downloading": "Baixando {{agent}}",
+      "unpacking": "Descompactando {{agent}}",
+      "checking": "Verificando o download",
+      "progressOf": "{{done}} de {{total}} MB",
+      "failed": "A instalação falhou. Tente novamente.",
+      "unavailable": "O {{agent}} não está disponível neste host.",
+      "download": "Download único de {{size}} MB. Ele é compartilhado pelos chats do {{agent}} no computador que executa este chat.",
+      "downloadNoSize": "Download único. Ele é compartilhado pelos chats do {{agent}} no computador que executa este chat.",
+      "downloadShort": "Download de {{size}} MB"
     }
   },
   "common": {
@@ -7278,7 +7301,8 @@
       "scheduledElsewhere": "Ela está armazenada aqui, mas está agendada para execução em um ambiente de execução remoto.",
       "targetMissing": "Seu host SSH não está mais registrado.",
       "targetReplaced": "Seu host SSH foi removido e adicionado novamente, por isso é necessário adotar a automação novamente.",
-      "workspaceHostAmbiguous": "Seu espaço de trabalho abrange mais de um host, portanto não tem um único proprietário."
+      "workspaceHostAmbiguous": "Seu espaço de trabalho abrange mais de um host, portanto não tem um único proprietário.",
+      "workspaceOnPairedServer": "Seu espaço de trabalho pertence a um servidor pareado, portanto ela não pode ser executada aqui."
     },
     "runFailures": {
       "noDispatchHost": "Nenhuma janela do Orca estava disponível para iniciar a automação.",
@@ -7709,7 +7733,6 @@
       "unread": "Não lido",
       "hideWorkers": "Ocultar {{workers}}",
       "showWorkers": "Mostrar {{workers}}",
-      "noComputerTitle": "Nenhum computador conectado",
       "showMore": "Mostrar mais {{shown}}",
       "remaining": "{{left}} restantes",
       "showMoreWorkspaces_one": "Mostrar mais {{count}} espaço de trabalho",
@@ -7829,8 +7852,8 @@
       "failed": "Não foi possível atualizar a thread.",
       "undo": "Desfazer",
       "back": "De volta à sua lista",
-      "deleteClosed": "A thread será removida da sua lista. As sessões salvas e os arquivos do espaço de trabalho serão mantidos.",
-      "deleteOpen": "A aba será fechada, os agentes em execução serão interrompidos e a thread será removida da sua lista. As sessões salvas e os arquivos do espaço de trabalho serão mantidos.",
+      "deleteClosed": "A thread será removida da sua lista em todos os seus dispositivos. As sessões salvas e os arquivos do espaço de trabalho serão mantidos.",
+      "deleteOpen": "A aba será fechada, os agentes em execução serão interrompidos e a thread será removida da sua lista em todos os seus dispositivos. As sessões salvas e os arquivos do espaço de trabalho serão mantidos.",
       "pickTime": "Escolher horário",
       "snoozeTime": "Horário",
       "pickLater": "Escolha um horário posterior",
@@ -10086,6 +10109,7 @@
         "workspaceLimit": "Este bot já está em {{count}} workspaces do Slack, o máximo possível. Remova-o de um deles e tente novamente.",
         "notInstalled": "Adicione este bot ao Slack primeiro.",
         "unreachable": "Não é possível acessar o Orca Cloud. Verifique sua conexão e tente novamente.",
+        "appLimit": "Este workspace do Slack atingiu o limite de apps. Libere espaço removendo apps no Slack ou faça upgrade do plano do Slack e tente novamente.",
         "orcaLimit": "O Orca não pode adicionar mais bots a este workspace do Slack agora. Você ainda pode conectar apenas este."
       },
       "setup": {
@@ -10968,7 +10992,6 @@
       "caughtUp": "Você está em dia",
       "pairComputer": "Emparelhe um computador para ver a atividade dele aqui.",
       "loading": "Carregando atividade…",
-      "noComputerBody": "A atividade aparecerá aqui assim que um computador se conectar.",
       "noUnread": "Nenhuma atividade não lida",
       "body": "Aqui aparecem os agentes que precisam da sua atenção, os turnos concluídos e os pedidos dos bots."
     },
@@ -11015,7 +11038,6 @@
     "emptyTitle": "Ainda não há threads",
     "pairComputer": "Emparelhe um computador para ver as threads dele aqui.",
     "loading": "Carregando threads…",
-    "noComputerBody": "As threads aparecem aqui quando um computador se conecta.",
     "emptyBody": "Inicie um agente e a thread dele aparecerá aqui.",
     "segments": {
       "workspaces": "Espaços de trabalho"
@@ -11028,7 +11050,6 @@
     "emptyTitle": "Nenhum espaço de trabalho",
     "pairComputer": "Emparelhe um computador para ver os espaços de trabalho dele aqui.",
     "loading": "Carregando espaços de trabalho…",
-    "noComputerBody": "Os espaços de trabalho aparecem aqui quando um computador se conecta.",
     "filteredTitle": "Nenhum espaço de trabalho corresponde a estes filtros",
     "clearFilters": "Limpar filtros",
     "emptyBody": "Crie um espaço de trabalho e ele aparecerá aqui.",

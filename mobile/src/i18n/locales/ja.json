@@ -1936,6 +1936,29 @@
       "wordsOnly": "回答はテキストのみです。チャットにファイルを送るには、このバーを閉じてください。",
       "noLongerOpen": "回答はもう必要ありません。このバーを閉じてチャットに戻ってください。",
       "openInItems": "「アイテム」で開く"
+    },
+    "install": {
+      "title": "チャットを始めるには {{agent}} をインストールしてください",
+      "continueTitle": "続けるには {{agent}} をインストールしてください",
+      "install": "{{agent}} をインストール",
+      "installShort": "インストール",
+      "tryAgain": "再試行",
+      "failedTitle": "{{agent}} をインストールできませんでした",
+      "installing": "{{agent}} をインストール中",
+      "checkCommand": "設定 › Agent の「コマンド」を確認してください",
+      "orCheckCommand": "または、設定 › Agent の「コマンド」を確認してください",
+      "website": "{{agent}} のウェブサイトを開きます。",
+      "pairedTerminal": "このチャットを実行しているコンピューターのターミナルでインストールします。",
+      "terminalShort": "ターミナルでインストールします",
+      "downloading": "{{agent}} をダウンロード中",
+      "unpacking": "{{agent}} を展開中",
+      "checking": "ダウンロードを確認中",
+      "progressOf": "{{total}} MB 中 {{done}} MB",
+      "failed": "インストールに失敗しました。もう一度お試しください。",
+      "unavailable": "{{agent}} はこのホストでは利用できません。",
+      "download": "{{size}} MB の一度きりのダウンロードです。このチャットを実行するコンピューター上の {{agent}} チャットで共有されます。",
+      "downloadNoSize": "一度きりのダウンロードです。このチャットを実行するコンピューター上の {{agent}} チャットで共有されます。",
+      "downloadShort": "{{size}} MB をダウンロード"
     }
   },
   "common": {
@@ -7101,7 +7124,8 @@
       "scheduledElsewhere": "ここに保存されていますが、リモートのランタイムで実行するようにスケジュールされています。",
       "targetMissing": "SSHホストはもう登録されていません。",
       "targetReplaced": "SSHホストが削除されて再追加されたため、このオートメーションを再度引き継ぐ必要があります。",
-      "workspaceHostAmbiguous": "ワークスペースが複数のホストにまたがっているため、所有者を一つに特定できません。"
+      "workspaceHostAmbiguous": "ワークスペースが複数のホストにまたがっているため、所有者を一つに特定できません。",
+      "workspaceOnPairedServer": "ワークスペースがペアリング済みサーバーのものであるため、ここでは実行できません。"
     },
     "runFailures": {
       "precheckExitLine": "終了コード {{exitCode}} · {{line}}",
@@ -7531,7 +7555,6 @@
       "unread": "未読",
       "hideWorkers": "{{workers}} を非表示",
       "showWorkers": "{{workers}} を表示",
-      "noComputerTitle": "接続中のコンピュータはありません",
       "showMore": "さらに {{shown}} 件を表示",
       "remaining": "残り {{left}} 件",
       "showMoreWorkspaces_one": "さらに {{count}} 件のワークスペースを表示",
@@ -7646,8 +7669,8 @@
       "failed": "スレッドを更新できませんでした。",
       "undo": "元に戻す",
       "back": "リストに戻しました",
-      "deleteClosed": "リストからスレッドを削除します。保存済みのセッションとワークスペースのファイルは保持されます。",
-      "deleteOpen": "タブを閉じ、実行中の Agent を停止し、リストからスレッドを削除します。保存済みのセッションとワークスペースのファイルは保持されます。",
+      "deleteClosed": "すべてのデバイスのリストからスレッドを削除します。保存済みのセッションとワークスペースのファイルは保持されます。",
+      "deleteOpen": "タブを閉じ、実行中の Agent を停止し、すべてのデバイスのリストからスレッドを削除します。保存済みのセッションとワークスペースのファイルは保持されます。",
       "pickTime": "時刻を選択",
       "snoozeTime": "時刻",
       "pickLater": "現在より後の時刻を選択",
@@ -9871,6 +9894,7 @@
         "workspaceLimit": "このボットは、すでに上限である {{count}} 件の Slack ワークスペースに追加されています。いずれかのワークスペースから削除して、もう一度お試しください。",
         "notInstalled": "先にこのボットを Slack に追加してください。",
         "unreachable": "Orca Cloud に接続できませんでした。接続を確認して、もう一度お試しください。",
+        "appLimit": "この Slack ワークスペースはアプリ数の上限に達しています。Slack でアプリを削除して空きを作るか、Slack のプランをアップグレードしてから、もう一度お試しください。",
         "orcaLimit": "現在、Orca はこの Slack ワークスペースにこれ以上ボットを追加できません。このボットだけを接続することはできます。"
       },
       "setup": {
@@ -10744,7 +10768,6 @@
       "caughtUp": "新しいアクティビティはありません",
       "pairComputer": "コンピュータをペアリングすると、そのアクティビティがここに表示されます。",
       "loading": "アクティビティを読み込み中…",
-      "noComputerBody": "コンピュータが接続されると、ここにアクティビティが表示されます。",
       "noUnread": "未読のアクティビティはありません",
       "body": "対応が必要な Agent、完了したターン、bot からの依頼がここに表示されます。"
     },
@@ -10791,7 +10814,6 @@
     "emptyTitle": "スレッドはまだありません",
     "pairComputer": "コンピュータをペアリングすると、そのスレッドがここに表示されます。",
     "loading": "スレッドを読み込み中…",
-    "noComputerBody": "コンピュータが接続されると、スレッドがここに表示されます。",
     "emptyBody": "Agent を開始すると、そのスレッドがここに表示されます。",
     "segments": {
       "workspaces": "ワークスペース"
@@ -10804,7 +10826,6 @@
     "emptyTitle": "ワークスペースがありません",
     "pairComputer": "コンピュータをペアリングすると、そのワークスペースがここに表示されます。",
     "loading": "ワークスペースを読み込み中…",
-    "noComputerBody": "コンピュータが接続されると、ワークスペースがここに表示されます。",
     "filteredTitle": "このフィルターに一致するワークスペースはありません",
     "clearFilters": "フィルターをクリア",
     "emptyBody": "ワークスペースを作成すると、ここに表示されます。",

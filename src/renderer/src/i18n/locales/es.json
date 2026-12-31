@@ -25057,6 +25057,17 @@
         "text": "Este proyecto se movió al host {{distro}}, así que los chats nuevos empiezan allí.",
         "open": "Nuevo chat allí"
       },
+      "move": {
+        "continuesOn": "Continúa en {{computer}}",
+        "connect": "Conectar",
+        "tryAgain": "Reintentar",
+        "keepHere": "Mantener aquí",
+        "notThere": "El chat no está en {{computer}}.",
+        "cannotReach": "No se puede acceder a {{computer}}. Es posible que el chat ya esté allí.",
+        "movingTo": "Moviendo a {{computer}}…",
+        "unpaired": "Este chat está en {{computer}}, que ya no está emparejado.",
+        "deleted": "Este chat se eliminó en {{computer}}."
+      },
       "terminalInstall": {
         "installing": "Instalando {{agent}}",
         "terminal": "Se instala en un terminal.",
@@ -34758,6 +34769,7 @@
         "handOffExpired": "Ese traspaso caducó o ya se usó. Vuelve a intentarlo.",
         "tripExpired": "Slack no terminó. Es posible que un inicio de sesión más reciente lo haya reemplazado. Empieza de nuevo.",
         "wrongAccount": "Este inicio de sesión se inició desde otra cuenta de Orca. Vuelve a iniciar sesión con Slack desde esta cuenta.",
+        "appLimit": "Este espacio de trabajo de Slack ha alcanzado su límite de aplicaciones. Libera espacio quitando aplicaciones en Slack o mejora el plan de Slack, e inténtalo de nuevo.",
         "orcaLimit": "Orca no puede añadir más bots a este espacio de trabajo de Slack ahora mismo. Aun así, puedes conectar solo este."
       },
       "howToAsk": "Menciona a <code>@{{name}}</code> en un canal o envíale un mensaje directo.",
@@ -38154,8 +38166,10 @@
     "finishedUnread": "Agente terminado · No leído",
     "delete": "Eliminar hilo",
     "deleteTitle": "¿Eliminar el hilo «{{title}}»?",
-    "deleteClosed": "Lo quita de la barra lateral. Se conservan las sesiones guardadas y los archivos.",
-    "deleteOpen": "Cierra el panel y detiene cualquier agente en ejecución. Se conservan las sesiones guardadas y los archivos.",
+    "deleteClosed": "Lo quita de la lista en todos tus dispositivos. Se conservan las sesiones guardadas y los archivos.",
+    "deleteClosedHere": "Lo quita de la barra lateral. Se conservan las sesiones guardadas y los archivos.",
+    "deleteOpen": "Cierra el panel, detiene cualquier agente en ejecución y quita el hilo de todos tus dispositivos. Se conservan las sesiones guardadas y los archivos.",
+    "deleteOpenHere": "Cierra el panel y detiene cualquier agente en ejecución. Se conservan las sesiones guardadas y los archivos.",
     "changed": "El hilo ha cambiado. Inténtalo de nuevo.",
     "stopUnconfirmed": "No se pudo confirmar que el agente se haya detenido. Vuelve a intentar eliminar el hilo.",
     "closeError": "No se pudo cerrar el hilo.",

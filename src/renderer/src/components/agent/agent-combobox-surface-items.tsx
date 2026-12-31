@@ -1,6 +1,5 @@
 import type { AgentLaunchSurface } from '@/lib/agent-session/launch/routing/agent-session-launch-plan'
 import type { NewTabAgentMenuModel } from '@/lib/agent-session/launch/new-tab/new-tab-agent-menu-model'
-import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 import type { resolveAgentMenuSelection } from '@/lib/agent-session/launch/routing/agent-menu-selection'
 
 /** The "+" menu's rows in the picker: a chat row picks the chat, its terminal button the CLI. */
@@ -10,5 +9,5 @@ export type AgentComboboxSurfaceRows = {
   surface?: AgentLaunchSurface
   selection: ReturnType<typeof resolveAgentMenuSelection>
   contextKey?: string
-  onPick: (agent: TuiAgent, surface: AgentLaunchSurface) => void
+  onPick: (agent: string, surface: AgentLaunchSurface) => void
 }

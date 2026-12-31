@@ -22776,7 +22776,7 @@
         "3e8f5c2a91": "Rejeter",
         "7b4d9e1f2a": "Connectez-vous à nouveau en tant que {{value0}} pour restaurer le partage d'artefacts, Orca Relay et le partage de skills.",
         "5a1c8d3e6f": "Connectez-vous à nouveau pour restaurer le partage d'artefacts, Orca Relay et le partage de skills.",
-        "1f6b2c9d4e": "Ce que tu récupères",
+        "1f6b2c9d4e": "Ce que vous récupérez",
         "8d2e4f7a1b": "Partage d'artefacts",
         "2c9a5b6e8d": "Publiez des fichiers HTML et Markdown et gérez chaque lien partagé depuis Orca.",
         "6e3f1a9c5b": "Orca Relay",
@@ -25840,6 +25840,17 @@
       "movedProjectChat": {
         "text": "Ce projet a été déplacé vers l’hôte {{distro}}, les nouveaux chats y démarrent donc.",
         "open": "Nouveau chat là-bas"
+      },
+      "move": {
+        "continuesOn": "Se poursuit sur {{computer}}",
+        "connect": "Se connecter",
+        "tryAgain": "Réessayer",
+        "keepHere": "Garder ici",
+        "notThere": "Le chat n’est pas sur {{computer}}.",
+        "cannotReach": "Impossible de joindre {{computer}}. Le chat y est peut-être déjà.",
+        "movingTo": "Déplacement vers {{computer}}…",
+        "unpaired": "Ce chat est sur {{computer}}, qui n’est plus jumelé.",
+        "deleted": "Ce chat a été supprimé sur {{computer}}."
       },
       "terminalInstall": {
         "installing": "Installation de {{agent}}",
@@ -35999,6 +36010,7 @@
         "handOffExpired": "Ce transfert a expiré ou a déjà été utilisé. Réessayez.",
         "tripExpired": "La connexion à Slack n’a pas abouti. Une connexion plus récente l’a peut-être remplacée. Recommencez.",
         "wrongAccount": "Cette connexion a été lancée depuis un autre compte Orca. Reconnectez-vous avec Slack depuis celui-ci.",
+        "appLimit": "Cet espace de travail Slack a atteint sa limite d’applications. Faites de la place en retirant des applications dans Slack ou passez à un forfait Slack supérieur, puis réessayez.",
         "orcaLimit": "Orca ne peut pas ajouter d’autres bots à cet espace de travail Slack pour le moment. Vous pouvez quand même connecter uniquement celui-ci."
       },
       "howToAsk": "Mentionnez <code>@{{name}}</code> dans un canal ou envoyez-lui un message privé.",
@@ -38154,8 +38166,10 @@
     "finishedUnread": "Agent terminé · Non lu",
     "delete": "Supprimer le fil",
     "deleteTitle": "Supprimer le fil « {{title}} » ?",
-    "deleteClosed": "Le retire de la barre latérale. Les sessions enregistrées et les fichiers sont conservés.",
-    "deleteOpen": "Ferme le volet et arrête tout agent en cours. Les sessions enregistrées et les fichiers sont conservés.",
+    "deleteClosed": "Le retire de la liste sur tous vos appareils. Les sessions enregistrées et les fichiers sont conservés.",
+    "deleteClosedHere": "Le retire de la barre latérale. Les sessions enregistrées et les fichiers sont conservés.",
+    "deleteOpen": "Ferme le volet, arrête tout agent en cours et retire le fil de tous vos appareils. Les sessions enregistrées et les fichiers sont conservés.",
+    "deleteOpenHere": "Ferme le volet et arrête tout agent en cours. Les sessions enregistrées et les fichiers sont conservés.",
     "changed": "Le fil a changé. Réessayez.",
     "stopUnconfirmed": "Impossible de confirmer l’arrêt de l’agent. Réessayez de supprimer le fil.",
     "closeError": "Impossible de fermer le fil.",

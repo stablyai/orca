@@ -1998,6 +1998,29 @@
       "wordsOnly": "Texte uniquement. Fermez cette barre pour envoyer des fichiers dans le chat.",
       "noLongerOpen": "Plus besoin de répondre. Fermez cette barre pour revenir au chat.",
       "openInItems": "Ouvrir dans Éléments"
+    },
+    "install": {
+      "title": "Installez {{agent}} pour commencer à discuter",
+      "continueTitle": "Installez {{agent}} pour continuer",
+      "install": "Installer {{agent}}",
+      "installShort": "Installer",
+      "tryAgain": "Réessayer",
+      "failedTitle": "Impossible d’installer {{agent}}",
+      "installing": "Installation de {{agent}}",
+      "checkCommand": "Vérifiez sa Commande dans Paramètres › Agents",
+      "orCheckCommand": "Ou vérifiez sa Commande dans Paramètres › Agents",
+      "website": "Ouvre le site web de {{agent}}.",
+      "pairedTerminal": "S’installe dans un terminal sur l’ordinateur qui exécute cette conversation.",
+      "terminalShort": "S’installe dans un terminal",
+      "downloading": "Téléchargement de {{agent}}",
+      "unpacking": "Décompression de {{agent}}",
+      "checking": "Vérification du téléchargement",
+      "progressOf": "{{done}} sur {{total}} Mo",
+      "failed": "L'installation a échoué. Réessayez.",
+      "unavailable": "{{agent}} n'est pas disponible sur cet hôte.",
+      "download": "Téléchargement unique de {{size}} Mo, partagé par les conversations {{agent}} sur l’ordinateur qui exécute cette conversation.",
+      "downloadNoSize": "Téléchargement unique, partagé par les conversations {{agent}} sur l’ordinateur qui exécute cette conversation.",
+      "downloadShort": "Téléchargement de {{size}} Mo"
     }
   },
   "common": {
@@ -7278,7 +7301,8 @@
       "scheduledElsewhere": "Elle est stockée ici, mais son exécution est planifiée sur un environnement d’exécution distant.",
       "targetMissing": "Son hôte SSH n’est plus enregistré.",
       "targetReplaced": "Son hôte SSH a été supprimé puis ajouté à nouveau ; l’automatisation doit donc être adoptée à nouveau.",
-      "workspaceHostAmbiguous": "Son espace de travail s’étend sur plusieurs hôtes, il n’a donc pas de propriétaire unique."
+      "workspaceHostAmbiguous": "Son espace de travail s’étend sur plusieurs hôtes, il n’a donc pas de propriétaire unique.",
+      "workspaceOnPairedServer": "Son espace de travail appartient à un serveur associé, elle ne peut donc pas s’exécuter ici."
     },
     "runFailures": {
       "precheckExitLine": "Code de sortie {{exitCode}} · {{line}}",
@@ -7709,7 +7733,6 @@
       "unread": "Non lu",
       "hideWorkers": "Masquer {{workers}}",
       "showWorkers": "Afficher {{workers}}",
-      "noComputerTitle": "Aucun ordinateur connecté",
       "showMore": "Afficher {{shown}} de plus",
       "remaining": "{{left}} restants",
       "showMoreWorkspaces_one": "Afficher {{count}} espace de travail de plus",
@@ -7829,8 +7852,8 @@
       "failed": "Impossible de mettre à jour la discussion.",
       "undo": "Annuler",
       "back": "De retour dans votre liste",
-      "deleteClosed": "La discussion sera retirée de votre liste. Les sessions enregistrées et les fichiers de l’espace de travail seront conservés.",
-      "deleteOpen": "Son onglet sera fermé, tout agent en cours sera arrêté et la discussion sera retirée de votre liste. Les sessions enregistrées et les fichiers de l’espace de travail seront conservés.",
+      "deleteClosed": "La discussion sera retirée de votre liste sur tous vos appareils. Les sessions enregistrées et les fichiers de l’espace de travail seront conservés.",
+      "deleteOpen": "Son onglet sera fermé, tout agent en cours sera arrêté et la discussion sera retirée de votre liste sur tous vos appareils. Les sessions enregistrées et les fichiers de l’espace de travail seront conservés.",
       "pickTime": "Choisir l’heure",
       "snoozeTime": "Heure",
       "pickLater": "Choisissez une heure ultérieure",
@@ -10086,6 +10109,7 @@
         "workspaceLimit": "Ce bot est déjà dans {{count}} espaces de travail Slack, le maximum possible. Retirez-le de l’un d’eux, puis réessayez.",
         "notInstalled": "Ajoutez d’abord ce bot à Slack.",
         "unreachable": "Impossible de joindre Orca Cloud. Vérifiez votre connexion et réessayez.",
+        "appLimit": "Cet espace de travail Slack a atteint sa limite d’applications. Faites de la place en retirant des applications dans Slack ou passez à un forfait Slack supérieur, puis réessayez.",
         "orcaLimit": "Orca ne peut pas ajouter d’autres bots à cet espace de travail Slack pour le moment. Vous pouvez quand même connecter uniquement celui-ci."
       },
       "setup": {
@@ -10968,7 +10992,6 @@
       "caughtUp": "Vous êtes à jour",
       "pairComputer": "Appairez un ordinateur pour voir son activité ici.",
       "loading": "Chargement de l’activité…",
-      "noComputerBody": "L’activité s’affichera ici dès qu’un ordinateur se connectera.",
       "noUnread": "Aucune activité non lue",
       "body": "Vous trouverez ici les agents qui ont besoin de vous, les tours terminés et les demandes des bots."
     },
@@ -11015,7 +11038,6 @@
     "emptyTitle": "Aucune discussion pour l'instant",
     "pairComputer": "Appairez un ordinateur pour voir ses discussions ici.",
     "loading": "Chargement des discussions…",
-    "noComputerBody": "Les discussions apparaissent ici dès qu'un ordinateur se connecte.",
     "emptyBody": "Lancez un agent et sa discussion apparaîtra ici.",
     "segments": {
       "workspaces": "Espaces de travail"
@@ -11028,7 +11050,6 @@
     "emptyTitle": "Aucun espace de travail",
     "pairComputer": "Appairez un ordinateur pour voir ses espaces de travail ici.",
     "loading": "Chargement des espaces de travail…",
-    "noComputerBody": "Les espaces de travail apparaissent ici dès qu'un ordinateur se connecte.",
     "filteredTitle": "Aucun espace de travail ne correspond à ces filtres",
     "clearFilters": "Réinitialiser les filtres",
     "emptyBody": "Créez un espace de travail et il apparaîtra ici.",
