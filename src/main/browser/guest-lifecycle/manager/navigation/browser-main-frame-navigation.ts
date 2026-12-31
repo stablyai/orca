@@ -34,7 +34,13 @@ export type PendingMainFrameNavigation = {
   supersededUrls: string[]
   /** A link or script in the guest's own page started it, not an opener or the browser. */
   startedByOwnPage: boolean
-  /** Where the browser itself sent the guest; null when a page chose the address. */
+  /** The load that replaces the document; a same-document start leaves it as it is. */
+  documentLoad: MainFrameDocumentLoad | null
+}
+
+export type MainFrameDocumentLoad = {
+  currentUrl: string
+  /** The address of a start with no initiator, before redirects; a page may still have picked it. */
   sentToUrl: string | null
 }
 

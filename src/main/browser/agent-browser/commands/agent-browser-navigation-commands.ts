@@ -51,7 +51,16 @@ export class AgentBrowserNavigationCommands {
     url: string,
     worktreeId?: string,
     browserPageId?: string,
-    { awaitFirstLoad, ...options }: { reportEffects?: boolean; awaitFirstLoad?: boolean } = {}
+    {
+      awaitFirstLoad,
+      mayBePageLink = false,
+      ...options
+    }: {
+      reportEffects?: boolean
+      awaitFirstLoad?: boolean
+      /** A page may have chosen the address, so the tab's credentials must not follow it. */
+      mayBePageLink?: boolean
+    } = {}
   ): Promise<BrowserGotoResult> {
     return this.executor.enqueueInertAction(
       worktreeId,
@@ -61,6 +70,9 @@ export class AgentBrowserNavigationCommands {
         const navigationUrl = normalizeBrowserNavigationUrl(url)
         if (!navigationUrl) {
           throw new BrowserError('invalid_argument', `Unsupported browser URL: ${url}`)
+        }
+        if (!mayBePageLink) {
+          this.executor.browserManager.noteCommandedNavigation(wc, navigationUrl)
         }
         // A tab opened at this URL is already loading it; loading again would resend the request.
         const firstLoad = awaitFirstLoad

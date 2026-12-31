@@ -172,6 +172,30 @@ describe('origin-scoped browser guest HTTP auth credentials', () => {
 
   it.each([
     { name: 'the site the tab was sent to', page: '', sentTo: APP, asks: APP, answered: true },
+    { name: 'the first load of a tab or popup a page opened', page: '', opened: EVIL, asks: EVIL },
+    {
+      name: 'a command in a tab a page opened',
+      page: '',
+      opened: EVIL,
+      sentTo: APP,
+      asks: APP,
+      answered: true
+    },
+    {
+      name: 'a page that changes its address meanwhile',
+      page: EVIL,
+      sentTo: APP,
+      pushState: `${EVIL}/next`,
+      asks: APP,
+      answered: true
+    },
+    {
+      name: 'a redirect back to the site of the page',
+      page: APP,
+      sentTo: EVIL,
+      redirect: APP,
+      asks: APP
+    },
     { name: 'the site a page was on', page: APP, chosenByPage: APP, asks: APP, answered: true },
     { name: 'a frame', page: APP, asks: EVIL },
     { name: 'a frame while another page loads', page: APP, sentTo: APP, asks: EVIL },
@@ -195,14 +219,34 @@ describe('origin-scoped browser guest HTTP auth credentials', () => {
     { name: 'a page that has arrived', page: APP, sentTo: EVIL, waiting: false, asks: EVIL }
   ])(
     'answers an open prompt only for the navigation of the tab: $name',
-    async ({ page, sentTo, chosenByPage, redirect, initiatorGone, waiting, asks, answered }) => {
+    async ({
+      page,
+      opened,
+      sentTo,
+      chosenByPage,
+      pushState,
+      redirect,
+      initiatorGone,
+      waiting,
+      asks,
+      answered
+    }) => {
       vi.spyOn(browserManager, 'resolvePagePromptTarget').mockReturnValue('awaiting-registration')
       const { guest, emitDestroyed } = createFakeGuest(101, page)
       vi.spyOn(guest, 'isWaitingForResponse').mockReturnValue(waiting ?? true)
       const navigations = new BrowserPendingNavigations({ popupOwner: () => null })
-      const startUrl = sentTo ?? chosenByPage
-      if (startUrl) {
-        navigations.start(101, startUrl, chosenByPage !== undefined, sentTo !== undefined)
+      if (opened) {
+        navigations.start(101, opened, false, 'without-initiator')
+      }
+      if (sentTo) {
+        navigations.noteCommanded(guest, sentTo)
+        navigations.start(101, sentTo, false, 'without-initiator')
+      }
+      if (chosenByPage) {
+        navigations.start(101, chosenByPage, true, 'with-initiator')
+      }
+      if (pushState) {
+        navigations.start(101, pushState, true, 'same-document')
       }
       if (initiatorGone) {
         navigations.noteChosenByPage(101)

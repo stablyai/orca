@@ -174,7 +174,7 @@ export class BrowserGuestNavigationPolicy {
         guest.id,
         url,
         isStartedByOwnPage(guest, event.initiator),
-        !event.initiator
+        isInPlace ? 'same-document' : event.initiator ? 'with-initiator' : 'without-initiator'
       )
       void this.deps.userAgents.presentAtNavigationStart(guest, url, isInPlace)
       this.deps.certificateTrust()?.onMainFrameNavigationStarted(guest.id)
