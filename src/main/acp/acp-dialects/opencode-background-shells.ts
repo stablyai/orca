@@ -1,5 +1,4 @@
 import { z } from 'zod'
-import { runsOrcaOrchestrationWorkerCommand } from '#shared/cli/orca-cli-invocations'
 import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 import type { AgentJournalToolCallItem } from '#shared/agent-session/journal/agent-session-journal-types'
 import type { ToolCallUpdate } from '../generated/acp-protocol.generated'
@@ -122,9 +121,6 @@ export function opencodeToolBackgroundTasks(
   }
   if (update.status === 'completed' && metadata.status?.toLowerCase() === 'running') {
     const command = shellCommandInputSchema.safeParse(tool.input).data?.command
-    if (runsOrcaOrchestrationWorkerCommand(command)) {
-      return []
-    }
     const label = command ?? (tool.name && tool.name !== 'tool' ? tool.name : undefined)
     return [
       {

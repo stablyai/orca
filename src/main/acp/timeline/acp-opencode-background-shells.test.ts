@@ -207,27 +207,4 @@ describe('OpenCode background shell tasks', () => {
     ])
     expect(h.translator.backgroundTasks.runningIds).toEqual([])
   })
-
-  it('skips background-task rows for orchestration worker-start and check --wait shells', () => {
-    const h = createHarness()
-    h.translator.openPrompt('msg-1', 10)
-    expect(
-      h.blocks(
-        launchShell(
-          h,
-          100,
-          'call_ws',
-          'sh_ws',
-          'orca orchestration worker-start --worktree new-child --spec "fix"'
-        )
-      )
-    ).toEqual([])
-    expect(
-      h.blocks(launchShell(h, 120, 'call_wait', 'sh_wait', 'orca orchestration check --wait'))
-    ).toEqual([])
-    expect(h.blocks(launchShell(h, 140, 'call_ordinary', 'sh_ord', 'gh run watch'))).toMatchObject([
-      { taskId: 'sh_ord', state: 'working', kind: 'command', label: 'gh run watch' }
-    ])
-    expect(h.translator.backgroundTasks.runningIds).toEqual(['sh_ord'])
-  })
 })
