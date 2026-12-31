@@ -9,7 +9,7 @@ import type { CodexHistoryJournalView } from '../../codex/history/journal-views/
 import type { CodexHistoryRead } from './provider-history/journal-domain-codex-history'
 import type { ClaudeHistoryHead } from '../../claude/transcripts/claude-transcript-journal-rows'
 import type { readJournalDomainPiHistory } from './provider-history/journal-domain-pi-history'
-import type { JournalOutlineCache } from './outline/journal-domain-outline'
+import type { JournalOutlineCache } from './outline/journal-outline-checkpoint'
 import type { JournalBotAsk } from '../../../shared/bots/needs-you/bot-ask-row'
 import type {
   JournalMailAttempt,
