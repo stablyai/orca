@@ -196,10 +196,11 @@ export class HeadlessScreensPart implements HeadlessScreens {
     return this.bufferSelection.serializeHiddenOutputRecovery(...args)
   }
 
-  serializeMainTerminalBuffer(
+  async serializeMainTerminalBuffer(
     ptyId: string,
     opts: { scrollbackRows?: number } = {}
   ): Promise<HeadlessTerminalBuffer | null> {
+    await this.headlessLiveOutput.waitForPendingLoad(ptyId)
     return this.headlessSnapshots.serialize(ptyId, { ...opts, includeEmpty: true })
   }
 

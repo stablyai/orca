@@ -8,6 +8,7 @@ type IdleDaemonEvictionCallbacks = {
   providerPreferred: Set<string>
   isProtectedForAgent: (ptyId: string) => boolean
   onDisposed?: (ptyId: string) => void
+  markExitedWhilePending?: (ptyId: string) => boolean
 }
 
 /** Frees each PTY's headless model, but keeps it readable past the exit while a stream still holds it. */
@@ -66,7 +67,15 @@ export class HeadlessTerminalRetention {
   disposeOnExit(ptyId: string): void {
     const hold = this.exitHolds.get(ptyId)
     const state = this.live.get(ptyId)
-    if (!hold || !state) {
+    if (!state) {
+      if (hold && this.eviction?.markExitedWhilePending?.(ptyId)) {
+        this.hydration.delete(ptyId)
+        return
+      }
+      this.dispose(ptyId)
+      return
+    }
+    if (!hold) {
       this.dispose(ptyId)
       return
     }

@@ -56,6 +56,7 @@ export function createHeadlessScreenModels(deps: HeadlessScreensDeps, state: Hea
   )
 
   let forgetPendingLiveOutput: ((ptyId: string) => void) | undefined
+  let markExitedWhilePendingLiveOutput: ((ptyId: string) => boolean) | undefined
   let hasOwnedTrustDialog: ((ptyId: string) => boolean) | undefined
 
   const headlessRetention = new HeadlessTerminalRetention(
@@ -72,7 +73,8 @@ export function createHeadlessScreenModels(deps: HeadlessScreensDeps, state: Hea
         const status = pty ? agents().readPtyAgentStatusRow(ptyId, pty)?.state : undefined
         return status === 'working' || status === 'waiting'
       },
-      onDisposed: (ptyId) => forgetPendingLiveOutput?.(ptyId)
+      onDisposed: (ptyId) => forgetPendingLiveOutput?.(ptyId),
+      markExitedWhilePending: (ptyId) => markExitedWhilePendingLiveOutput?.(ptyId) ?? false
     }
   )
 
@@ -151,6 +153,7 @@ export function createHeadlessScreenModels(deps: HeadlessScreensDeps, state: Hea
       preferProviderSnapshot: (ptyId) => state.providerPreferred.add(ptyId),
       hydrateFromRenderer: (ptyId) => void headlessSeeds.hydrateFromRenderer(ptyId),
       noteDaemonEmulatorActivity: () => headlessRetention.noteDaemonEmulatorActivity(),
+      onPendingLoadExited: (ptyId) => headlessRetention.disposeOnExit(ptyId),
       settleLostAgentSession: (ptyId) => workers().settleLostAgentSession(ptyId),
       publishStatus: (ptyId, chunk) => output.agentStatusPublisher.publish(ptyId, chunk)
     },
@@ -158,6 +161,7 @@ export function createHeadlessScreenModels(deps: HeadlessScreensDeps, state: Hea
     trustDialogStatus
   )
   forgetPendingLiveOutput = (ptyId) => headlessLiveOutput.forgetPending(ptyId)
+  markExitedWhilePendingLiveOutput = (ptyId) => headlessLiveOutput.markExitedWhilePending(ptyId)
 
   return {
     providerBuffers,

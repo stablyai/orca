@@ -23,6 +23,7 @@ const QUERY_OR_COLOR_OSC_RE =
   /(?:\x1b\]|\x9d)(?:0*(?:4|1[012]|104|11[012])(?:;|\x07|\x1b\\|\x9c|$)|[^\x07\x1b\x9c]*\?)/
 const DCS_OR_KITTY_RE = /\x1b(?:P|_G)|\x90/
 const ALT_SCREEN_ENTER_RE = /(?:\x1b\[|\x9b)\?(?:47|1047|1049)h/
+const SCROLL_REGION_CSI_RE = /(?:\x1b\[|\x9b)[0-9;]*r/
 /* oxlint-enable no-control-regex */
 const TRUST_DIALOG_KEYWORD_RE = /trust|confirm|continue|skip|reject/i
 const MAX_PENDING_LOAD_CHUNKS = 64
@@ -35,6 +36,7 @@ function chunkNeedsMainEmulator(
   const input = escapeTail ? escapeTail + data : data
   if (
     ALT_SCREEN_ENTER_RE.test(input) ||
+    SCROLL_REGION_CSI_RE.test(input) ||
     DCS_OR_KITTY_RE.test(input) ||
     QUERY_OR_COLOR_OSC_RE.test(input) ||
     TRUST_DIALOG_KEYWORD_RE.test(data)
@@ -51,6 +53,12 @@ type PendingTrackChunk = {
   preScanned?: PreScannedHeadlessTerminalChunk
 }
 
+type PendingEmulatorLoad = {
+  queue: PendingTrackChunk[]
+  exited: boolean
+  ready: Promise<void>
+}
+
 type HeadlessTerminalLiveOutputHost = {
   getPty(ptyId: string): RuntimePtyWorktreeRecord | undefined
   getSpawnCommand(ptyId: string): string | undefined
@@ -59,6 +67,7 @@ type HeadlessTerminalLiveOutputHost = {
   preferProviderSnapshot(ptyId: string): void
   hydrateFromRenderer(ptyId: string): void
   noteDaemonEmulatorActivity(): void
+  onPendingLoadExited(ptyId: string): void
   /** Only this runtime can settle its own dispatches, even for a remote agent. */
   settleLostAgentSession(ptyId: string): void
   publishStatus(ptyId: string, chunk: Parameters<TerminalAgentStatusPublisher['publish']>[1]): void
@@ -66,7 +75,8 @@ type HeadlessTerminalLiveOutputHost = {
 
 /** Writes live PTY bytes into the headless model in order and reports the agent states only its screen shows. */
 export class HeadlessTerminalLiveOutput {
-  private readonly pendingLoads = new Map<string, PendingTrackChunk[]>()
+  private readonly pendingLoads = new Map<string, PendingEmulatorLoad>()
+  private readonly exitingPendingLoads = new Map<string, Promise<void>>()
 
   constructor(
     private readonly host: HeadlessTerminalLiveOutputHost,
@@ -76,6 +86,24 @@ export class HeadlessTerminalLiveOutput {
 
   forgetPending(ptyId: string): void {
     this.pendingLoads.delete(ptyId)
+  }
+
+  markExitedWhilePending(ptyId: string): boolean {
+    const entry = this.pendingLoads.get(ptyId)
+    if (!entry) {
+      return false
+    }
+    entry.exited = true
+    this.pendingLoads.delete(ptyId)
+    this.exitingPendingLoads.set(ptyId, entry.ready)
+    return true
+  }
+
+  async waitForPendingLoad(ptyId: string): Promise<void> {
+    const pending = this.pendingLoads.get(ptyId)?.ready ?? this.exitingPendingLoads.get(ptyId)
+    if (pending) {
+      await pending
+    }
   }
 
   track(
@@ -89,8 +117,8 @@ export class HeadlessTerminalLiveOutput {
     if (!existing && this.host.providerOwnsScrollback(ptyId)) {
       const pending = this.pendingLoads.get(ptyId)
       if (pending) {
-        if (pending.length < MAX_PENDING_LOAD_CHUNKS) {
-          pending.push({ data, outputSequence, forwardQueryReplies, preScanned })
+        if (pending.queue.length < MAX_PENDING_LOAD_CHUNKS) {
+          pending.queue.push({ data, outputSequence, forwardQueryReplies, preScanned })
         }
         return
       }
@@ -106,17 +134,21 @@ export class HeadlessTerminalLiveOutput {
         return
       }
       if (!isHeadlessEmulatorLoaded()) {
-        const queue: PendingTrackChunk[] = [
-          { data, outputSequence, forwardQueryReplies, preScanned }
-        ]
-        this.pendingLoads.set(ptyId, queue)
-        void loadHeadlessEmulator()
+        const entry: PendingEmulatorLoad = {
+          queue: [{ data, outputSequence, forwardQueryReplies, preScanned }],
+          exited: false,
+          ready: Promise.resolve()
+        }
+        entry.ready = loadHeadlessEmulator()
           .then(() => {
-            if (this.pendingLoads.get(ptyId) !== queue) {
+            const stillLive = this.pendingLoads.get(ptyId) === entry
+            if (!stillLive && !entry.exited) {
               return
             }
-            this.pendingLoads.delete(ptyId)
-            for (const item of queue) {
+            if (stillLive) {
+              this.pendingLoads.delete(ptyId)
+            }
+            for (const item of entry.queue) {
               this.trackLoaded(
                 ptyId,
                 item.data,
@@ -125,13 +157,21 @@ export class HeadlessTerminalLiveOutput {
                 item.preScanned
               )
             }
+            if (entry.exited) {
+              this.exitingPendingLoads.delete(ptyId)
+              this.host.onPendingLoadExited(ptyId)
+            }
           })
           .catch(() => {
-            if (this.pendingLoads.get(ptyId) === queue) {
+            if (this.pendingLoads.get(ptyId) === entry) {
               this.pendingLoads.delete(ptyId)
               this.host.preferProviderSnapshot(ptyId)
             }
+            if (entry.exited) {
+              this.exitingPendingLoads.delete(ptyId)
+            }
           })
+        this.pendingLoads.set(ptyId, entry)
         return
       }
     }
