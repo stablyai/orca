@@ -11,6 +11,7 @@ import {
   supportsMobileExistingAgentLaunch
 } from '../session/agent-launch/mobile-existing-agent-launch'
 import { AI_VAULT_SESSION_HANDOFF_RUNTIME_CAPABILITY } from '#shared/ai-vault/contracts/ai-vault-runtime-capabilities'
+import { isTuiAgent } from '#shared/agent-launch/catalog/tui-agent-config'
 import type { MobileNewTabAgentOption } from '../session/agent-launch/mobile-new-tab-agent-options'
 import {
   promptedAgentLaunchResult,
@@ -68,6 +69,12 @@ export async function launchMobileHistoryHandoff(args: {
   mode: AgentSessionContinuationContextMode
   option: MobileNewTabAgentOption
 }): Promise<MobilePromptedAgentLaunch> {
+  if (!isTuiAgent(args.option.agent)) {
+    return {
+      kind: 'not-started',
+      message: translate('agentHistory.handoff.launchFailed', 'Could not start a new thread.')
+    }
+  }
   const { prompts, worktreeId, cwd } = args.handoff
   const text = (args.mode === 'full' ? prompts.full : undefined) ?? prompts.focused ?? ''
   const launched = await launchAgentInExistingWorkspace({
