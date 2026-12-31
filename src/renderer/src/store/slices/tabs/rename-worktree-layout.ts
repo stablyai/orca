@@ -61,18 +61,23 @@ export function renameWorktreeLayoutKeys(
 ): Partial<WorktreeLayoutPatch> {
   const withNewWorktreeId = <T extends { worktreeId: string }>(value: T): T =>
     value.worktreeId === oldWorktreeId ? { ...value, worktreeId: newWorktreeId } : value
-  const rekey = <T>(map: Record<string, T> | undefined, mapValue?: (value: T) => T) =>
-    rekeyWorktreeEntry(map, oldWorktreeId, newWorktreeId, mapValue)
+  // A layout frame can fill the new id first; an empty root made since under the old id must not replace it.
+  const keepsNew =
+    !s.unifiedTabsByWorktree[oldWorktreeId]?.length &&
+    Boolean(s.unifiedTabsByWorktree[newWorktreeId]?.length)
+  const unlessKept = <T>(map: Record<string, T> | undefined, mapValue: (value: T) => T) =>
+    keepsNew && map && newWorktreeId in map ? () => map[newWorktreeId] : mapValue
+  const rekey = <T>(map: Record<string, T> | undefined, mapValue = (value: T): T => value) =>
+    rekeyWorktreeEntry(map, oldWorktreeId, newWorktreeId, unlessKept(map, mapValue))
   const rekeyRecord = <T>(map: Record<string, T>, mapValue: (value: T) => T = (value) => value) => {
-    const operations = rekeyOperations(map, oldWorktreeId, newWorktreeId, mapValue)
+    const operations = rekeyOperations(map, oldWorktreeId, newWorktreeId, unlessKept(map, mapValue))
     return operations && replaceRecordEntries(map, operations)
   }
   const rekeyTabBuckets = <T extends { id: string; worktreeId: string }>(
     map: Record<string, T[]>
   ) => {
-    const operations = rekeyOperations(map, oldWorktreeId, newWorktreeId, (tabs) =>
-      tabs.map(withNewWorktreeId)
-    )
+    const mapTabs = unlessKept(map, (tabs: T[]) => tabs.map(withNewWorktreeId))
+    const operations = rekeyOperations(map, oldWorktreeId, newWorktreeId, mapTabs)
     return operations && replaceTabBuckets(map, operations)
   }
   const patch: Partial<WorktreeLayoutPatch> = {}

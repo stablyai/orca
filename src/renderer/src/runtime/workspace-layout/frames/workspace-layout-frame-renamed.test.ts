@@ -55,4 +55,12 @@ it('keeps an unopened workspace’s tabs and unsaved text when a frame renames i
   expect(state.tabsByWorktree[NEW]?.map((tab) => tab.id)).toEqual([TAB_ID])
   expect(state.openFiles.map((file) => [file.id, file.worktreeId])).toEqual([[FILE, NEW]])
   expect(state.editorDrafts[FILE]).toBe('unsaved')
+  // Clicking the old row before the window's own rename makes an empty root under the old id.
+  store.getState().ensureWorktreeRootGroup(OLD)
+  store.getState().migrateWorktreeIdentity(OLD, NEW)
+  const renamed = store.getState()
+  expect(Object.keys(renamed.groupsByWorktree)).toEqual([NEW])
+  expect(renamed.groupsByWorktree[NEW]?.map((group) => group.id)).toEqual([`grp-${TAB_ID}`])
+  expect(renamed.layoutByWorktree[NEW]).toEqual({ type: 'leaf', groupId: `grp-${TAB_ID}` })
+  expect(renamed.activeGroupIdByWorktree[NEW]).toBe(`grp-${TAB_ID}`)
 })
