@@ -63,7 +63,9 @@ function silenceRuntimeHooks(
     return
   }
   const stop = Array.isArray(config.hooks?.Stop) ? config.hooks.Stop : []
-  const hooks = { ...config.hooks, Stop: [...stop, null as never] }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only serialized; the invalid entry is the point.
+  const silencer = null as never
+  const hooks = { ...config.hooks, Stop: [...stop, silencer] }
   writeCodexHooksJson(configPath, hooks, { managedHome: true })
 }
 
