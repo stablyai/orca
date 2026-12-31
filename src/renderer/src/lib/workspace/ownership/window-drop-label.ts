@@ -1,3 +1,4 @@
+import { sliceAtGraphemeCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
 import {
   WINDOW_DROP_LABEL_MAX_CHARS,
   type WindowDropLabel
@@ -19,7 +20,7 @@ export function windowDropLabel(
   if (name.length <= WINDOW_DROP_LABEL_MAX_CHARS) {
     return { kind: 'name', name }
   }
-  // A cut through a surrogate pair would leave a broken character before the ellipsis.
-  const cut = name.slice(0, WINDOW_DROP_LABEL_MAX_CHARS - 1).replace(/[\uD800-\uDBFF]$/, '')
+  // A cut through a grapheme cluster would leave a broken character before the ellipsis.
+  const cut = sliceAtGraphemeCodeUnitLimit(name, WINDOW_DROP_LABEL_MAX_CHARS - 1)
   return { kind: 'name', name: `${cut.trimEnd()}…` }
 }
