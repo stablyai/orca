@@ -188,6 +188,18 @@ function isLiveWorkingRunRow(row: BotRunActivityRow): boolean {
   return !botActivityRowWaitsOnOwner(row.dot) && (row.dot === 'working' || row.dot === 'monitoring')
 }
 
+function isSessionExplicitlyNotWorking(
+  session: BotLiveSessionInput | undefined,
+  now: number
+): boolean {
+  return Boolean(
+    session &&
+    (session.waitsOnBackground === true ||
+      session.closed === true ||
+      (session.status !== null && !isLiveWorkingAgentStatus(session.status, now)))
+  )
+}
+
 function isLiveWorkingThreadRow(row: BotThreadActivityRow): boolean {
   return !botActivityRowWaitsOnOwner(row.dot) && (row.dot === 'working' || row.dot === 'monitoring')
 }
@@ -349,14 +361,7 @@ export function collectBotLiveWorkingRows(input: BotLiveWorkingInput): BotLiveWo
     if (activityRow.kind === 'run') {
       const sessionId = activityRow.sessionId
       const sessionEntry = sessionId ? sessionById.get(sessionId) : undefined
-      const sessionExplicitlyNotWorking = Boolean(
-        sessionEntry &&
-        (sessionEntry.waitsOnBackground === true ||
-          sessionEntry.closed === true ||
-          (sessionEntry.status !== null && !isLiveWorkingAgentStatus(sessionEntry.status, now)))
-      )
-
-      if (!isLiveWorkingRunRow(activityRow) || sessionExplicitlyNotWorking) {
+      if (!isLiveWorkingRunRow(activityRow) || isSessionExplicitlyNotWorking(sessionEntry, now)) {
         if (sessionId) {
           coveredSessions.add(botSessionKey(bot.id, sessionId))
         }
@@ -406,14 +411,7 @@ export function collectBotLiveWorkingRows(input: BotLiveWorkingInput): BotLiveWo
     // External thread row
     const sessionId = activityRow.sessionId
     const sessionEntry = sessionById.get(sessionId)
-    const sessionExplicitlyNotWorking = Boolean(
-      sessionEntry &&
-      (sessionEntry.waitsOnBackground === true ||
-        sessionEntry.closed === true ||
-        (sessionEntry.status !== null && !isLiveWorkingAgentStatus(sessionEntry.status, now)))
-    )
-
-    if (!isLiveWorkingThreadRow(activityRow) || sessionExplicitlyNotWorking) {
+    if (!isLiveWorkingThreadRow(activityRow) || isSessionExplicitlyNotWorking(sessionEntry, now)) {
       coveredSessions.add(botSessionKey(bot.id, sessionId))
       continue
     }
@@ -529,6 +527,24 @@ export function mergeBotLiveWorkingRows(
   return inputs.flatMap(collectBotLiveWorkingRows).sort(compareLiveWorkingRows)
 }
 
+/** Collects unfiltered live working rows for panel header counting, returning empty while
+ *  unfiltered working items have not loaded yet so a scoped/filtered read never leaks
+ *  out-of-filter working items into the header count. */
+export function collectBotHeaderLiveWorkingRows(
+  input: Omit<BotLiveWorkingInput, 'workingItems' | 'chatIds'> & {
+    unfilteredWorkingItems: readonly BotLiveWorkingItemRef[] | null
+  }
+): BotLiveWorkingRow[] {
+  if (input.unfilteredWorkingItems === null) {
+    return []
+  }
+  return collectBotLiveWorkingRows({
+    ...input,
+    workingItems: input.unfilteredWorkingItems,
+    chatIds: null
+  })
+}
+
 /** Counts live chat rows not already included in `botNow` (`useBotNow` tracks only
  *  `bot.chatSessionId`): side chats, group seats, and any Home Chat successor session
  *  created by `/clear`. */
@@ -536,13 +552,9 @@ export function botLiveWorkingExtraChatCount(
   rows: readonly BotLiveWorkingRow[],
   homeChatSessionId: string | null
 ): number {
-  let count = 0
-  for (const row of rows) {
-    if (row.kind === 'chat' && (!row.isHomeChat || row.sessionId !== homeChatSessionId)) {
-      count += 1
-    }
-  }
-  return count
+  return rows.filter(
+    (row) => row.kind === 'chat' && (!row.isHomeChat || row.sessionId !== homeChatSessionId)
+  ).length
 }
 
 /** Filters live working rows using the same query matcher as `createBotItemsSearchIndex`. */

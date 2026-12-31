@@ -233,7 +233,7 @@ function BotActivityTab({
     activity,
     chatIds: filter.chatIds,
     listEnabled: Boolean(list.read && seenAtOpen !== null && !filter.needsYou && !teammate),
-    headerEnabled: Boolean(read || list.read),
+    headerEnabled: read !== null,
     itemOfDispatch,
     now: clock
   })

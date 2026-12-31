@@ -6,6 +6,7 @@ import type { BotActivity, BotWorkerRow } from '../work/bot-activity-model'
 import { makeTestBotItem } from './bot-item.test-fixture'
 import {
   botLiveWorkingExtraChatCount,
+  collectBotHeaderLiveWorkingRows,
   collectBotLiveWorkingRows,
   filterBotLiveWorkingRowsByQuery,
   mergeBotLiveWorkingRows,
@@ -567,5 +568,38 @@ describe('collectBotLiveWorkingRows', () => {
     expect(listFilteredRows).toEqual([])
     expect(botLiveWorkingExtraChatCount(headerUnfilteredRows, bot.chatSessionId)).toBe(1)
     expect(botLiveWorkingExtraChatCount(headerDedupedRows, bot.chatSessionId)).toBe(0)
+  })
+
+  it('does not overcount an out-of-filter working-item side chat on cold open before unfiltered items arrive', () => {
+    const bot = makeBot('bot-a', { chatSessionId: 'bot-a-home' })
+    const outOfFilterWorkingItem = makeTestBotItem(12, {
+      owner: { botId: 'bot-a', name: 'Bot A' },
+      status: 'working',
+      chat: { id: 'side-outside', kind: 'chat', title: 'Outside filter chat' }
+    })
+    const sessions = [
+      { sessionId: 'side-outside', title: 'Outside filter chat', status: makeStatus() }
+    ]
+
+    // Cold open with a chat filter (`chat-inside`): scoped read landed with 0 working items while
+    // unfiltered `allItems` is still null -> header must not fall back to scoped items and overcount.
+    const beforeUnfilteredArrives = collectBotHeaderLiveWorkingRows({
+      bot,
+      unfilteredWorkingItems: null,
+      activity: EMPTY_ACTIVITY,
+      sessions,
+      now: NOW
+    })
+    expect(botLiveWorkingExtraChatCount(beforeUnfilteredArrives, bot.chatSessionId)).toBe(0)
+
+    // Once unfiltered items arrive with `outOfFilterWorkingItem`, deduplication keeps the count at 0.
+    const afterUnfilteredArrives = collectBotHeaderLiveWorkingRows({
+      bot,
+      unfilteredWorkingItems: [outOfFilterWorkingItem],
+      activity: EMPTY_ACTIVITY,
+      sessions,
+      now: NOW
+    })
+    expect(botLiveWorkingExtraChatCount(afterUnfilteredArrives, bot.chatSessionId)).toBe(0)
   })
 })
