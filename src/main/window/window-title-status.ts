@@ -154,6 +154,11 @@ export function installWindowTitleStatusSync(runtime: OrcaRuntimeService): { dis
     }
     coordinator.invalidateBaseTitles()
   })
+  const unsubscribeSettings = mainProcessState.store?.onSettingsChanged((updates) => {
+    if ('hostSettingOverrides' in updates && windowOwnership.hasSecondaryClaims()) {
+      coordinator.invalidateBaseTitles()
+    }
+  })
 
   return {
     dispose: () => {
@@ -161,6 +166,7 @@ export function installWindowTitleStatusSync(runtime: OrcaRuntimeService): { dis
       stopEnvironmentNames()
       unsubscribeOwnership()
       unsubscribeStore?.()
+      unsubscribeSettings?.()
       core.dispose()
     }
   }

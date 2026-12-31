@@ -3,6 +3,7 @@ import type {
   BackendWindowLabels
 } from '#shared/backend/backend-window-host-contract'
 import type { WorkspaceIdentity } from '#shared/window-ownership/window-claims'
+import type { SettingsChangedListener } from '../persistence/loading-store/profile-preferences/settings-listeners'
 import type { StateWriteOptions } from '../persistence/loading-store/profile-writing/write-scheduling'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { installBotWindowTitleNeedsYouSync } from '../window/bot-window-title-needs-you'
@@ -15,6 +16,7 @@ export type BackendWindowTitlesStore = {
   onStateWritten?(
     listener: (domains: readonly string[] | undefined, options?: StateWriteOptions) => void
   ): () => void
+  onSettingsChanged?(listener: SettingsChangedListener): () => void
 }
 
 type BackendWindowTitlesDeps = {
@@ -123,6 +125,11 @@ export function createBackendWindowTitles(
     }
     publish()
   })
+  const unsubscribeSettings = store?.onSettingsChanged?.((updates) => {
+    if ('hostSettingOverrides' in updates && own.hasSecondaryClaims()) {
+      publish()
+    }
+  })
 
   return {
     translateLabel: (key) => labels[key],
@@ -163,6 +170,7 @@ export function createBackendWindowTitles(
       disposed = true
       unsubscribeOwnership()
       unsubscribeStore?.()
+      unsubscribeSettings?.()
       stopEnvironmentNames?.()
       botNeedsYouSync.dispose()
       needsYouByKey.clear()
