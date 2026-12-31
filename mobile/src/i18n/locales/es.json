@@ -6857,6 +6857,8 @@
       "loadGitLabTasksFailed": "Error al cargar las tareas de GitLab",
       "loadGitHubTasksFailed": "Error al cargar las tareas de GitHub",
       "loadLinearContextFailed": "Error al cargar el contexto de Linear",
+      "linearCredentialLocked": "No se pudo descifrar la credencial guardada de Linear. Permite el acceso al llavero o vuelve a conectar Linear.",
+      "loadLinearIssuesFailed": "No se pudieron cargar los issues de Linear. Inténtalo de nuevo.",
       "loadMoreGitHubTasksFailed": "Error al cargar más tareas de GitHub",
       "loadTasksFailed": "Error al cargar las tareas",
       "updateIssueSourceFailed": "Error al actualizar la fuente de issues",
