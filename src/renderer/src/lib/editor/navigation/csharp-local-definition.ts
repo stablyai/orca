@@ -1,16 +1,7 @@
 import type { Node } from '@vscode/tree-sitter-wasm'
-import { isInScope } from './lexical-name-scope'
 
 // A type header is outside its declaration_list but cannot see top-level locals either.
 const TYPE_DECLARATION = /^(?:class|struct|interface|record|enum|delegate)_declaration$/
-const NESTED_FUNCTION =
-  /^(?:lambda_expression|anonymous_method_expression|local_function_statement)$/
-const EXPRESSION_BINDINGS = [
-  'declaration_expression',
-  'declaration_pattern',
-  'recursive_pattern',
-  'tuple_pattern'
-]
 
 /** Resolve a value name at the cursor without advertising locals as definitions to other files. */
 export function findCSharpLocalDeclaration(user: Node | null): Node | null {
@@ -37,32 +28,21 @@ export function findCSharpLocalDeclaration(user: Node | null): Node | null {
     if (
       parent.type === 'declaration_list' ||
       parent.type === 'ERROR' ||
-      TYPE_DECLARATION.test(parent.type) ||
-      startsPattern(parent, current)
+      TYPE_DECLARATION.test(parent.type)
     ) {
       break
     }
     const declared = visibleName(parent, current, name)
     if (declared) {
-      // A pattern, `out` or deconstructed variable in a nested function may hide the outer name.
-      return nestedFunction && bindsNameInScope(nestedFunction, user, EXPRESSION_BINDINGS)
-        ? null
-        : declared
+      // A pattern or out variable in a nested function can hide an otherwise valid capture.
+      return nestedFunction && hasShadowingBinding(nestedFunction, user) ? null : declared
     }
-    if (NESTED_FUNCTION.test(parent.type)) {
+    if (PARAMETER_SCOPES.has(parent.type)) {
       nestedFunction = parent
     }
     current = parent
   }
   return null
-}
-
-/** `is limit.Max` and `is limit(1, 2)` start with a type, `is { limit.Max: 1 }` with a member. */
-function startsPattern(parent: Node, from: Node): boolean {
-  return (
-    /^(?:constant_pattern|subpattern)$/.test(parent.type) &&
-    /^(?:member_access|invocation)_expression$/.test(from.type)
-  )
 }
 
 function isValueName(user: Node): boolean {
@@ -259,7 +239,7 @@ export function findCSharpLocalFunction(user: Node | null, names: Node[]): Node 
     }
     // Variables and parameters cannot bind a name with explicit type arguments.
     const statement = reference === user ? scope.childWithDescendant(user) : null
-    return statement && bindsNameInScope(statement, user, LOCAL_BINDINGS) ? null : local
+    return statement && hasShadowingBinding(statement, user) ? null : local
   }
   return null
 }
@@ -267,18 +247,19 @@ export function findCSharpLocalFunction(user: Node | null, names: Node[]): Node 
 const CSHARP_BINDING_SCOPE =
   /^(?:block|lambda_expression|anonymous_method_expression|local_function_statement|catch_clause|switch_section|switch_expression_arm|(?:for|foreach|while|do|using|fixed)_statement)$/
 
-const LOCAL_BINDINGS = [
-  'variable_declarator',
-  'parameter',
-  'implicit_parameter',
-  'foreach_statement',
-  'catch_declaration',
-  ...EXPRESSION_BINDINGS
-]
-
-function bindsNameInScope(statement: Node, user: Node, bindingTypes: string[]): boolean {
+function hasShadowingBinding(statement: Node, user: Node): boolean {
   const symbol = user.text
-  const bindings = statement.descendantsOfType(bindingTypes)
+  const bindings = statement.descendantsOfType([
+    'variable_declarator',
+    'parameter',
+    'implicit_parameter',
+    'foreach_statement',
+    'catch_declaration',
+    'declaration_expression',
+    'declaration_pattern',
+    'recursive_pattern',
+    'tuple_pattern'
+  ])
   return bindings.some((binding) => {
     if (!binding) {
       return false
@@ -296,8 +277,18 @@ function bindsNameInScope(statement: Node, user: Node, bindingTypes: string[]): 
     }
     // A pattern or out variable may occur deep inside an expression in a sibling function.
     for (let scope = binding.parent; scope; scope = scope.parent) {
+      if (/^preproc_(?:if|elif|else)$/.test(scope.type)) {
+        const branch = scope.childWithDescendant(user)
+        return !!branch && branch.id !== scope.childForFieldName('alternative')?.id
+      }
+      if (
+        scope.type === 'foreach_statement' &&
+        scope.childForFieldName('left')?.id === scope.childWithDescendant(binding)?.id
+      ) {
+        return scope.childForFieldName('body')?.id === scope.childWithDescendant(user)?.id
+      }
       if (CSHARP_BINDING_SCOPE.test(scope.type)) {
-        return isInScope(scope, user)
+        return scope.childWithDescendant(user) !== null
       }
     }
     return false
