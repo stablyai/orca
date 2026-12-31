@@ -11,6 +11,7 @@ import type {
 import type { ClaudeToolUse } from '../structured/journal/claude-structured-item-translation'
 import type { NativeChatBackgroundTaskBlock } from '#shared/native-chat/native-chat-types'
 import type { ClaudeBackgroundTaskRow } from '../background-tasks/claude-background-task-row-lifecycle'
+import type { ClaudeBackgroundTaskRows } from '../background-tasks/claude-background-task-rows'
 import { isSettledBackgroundTaskState } from '#shared/native-chat/input/task-lists/native-chat-background-task-row'
 import type { ClaudeOpenTurn } from '../structured/turns/claude-open-turn'
 import type { AgentJournalItemIdentity } from '#shared/agent-session/journal/agent-session-journal-identity'
@@ -129,9 +130,10 @@ export function adoptKeptClaudeWork(
     turn: ClaudeCurrentTurn | null
     tools: readonly ClaudeToolUse[]
     backgroundTasks: readonly ClaudeBackgroundTaskRow[]
+    openTaskIds?: ReadonlySet<string>
     subagentLaunches: ReadonlyMap<string, string>
   },
-  backgroundTasks: { rows: Map<string, ClaudeBackgroundTaskRow> },
+  backgroundTasks: Pick<ClaudeBackgroundTaskRows, 'adoptKept'>,
   subagents: { adoptKept: (taskId: string, toolUseId: string) => void },
   toolOrigins?: { rememberTurn: (opened?: ClaudeCurrentTurn | null) => void }
 ): void {
@@ -139,11 +141,7 @@ export function adoptKeptClaudeWork(
   for (const [taskId, toolUseId] of kept.subagentLaunches) {
     subagents.adoptKept(taskId, toolUseId)
   }
-  for (const row of kept.backgroundTasks) {
-    if (!backgroundTasks.rows.has(row.block.taskId)) {
-      backgroundTasks.rows.set(row.block.taskId, row)
-    }
-  }
+  backgroundTasks.adoptKept(kept.backgroundTasks, kept.openTaskIds)
   if (kept.turn) {
     open.adoptKept(kept.turn)
     toolOrigins?.rememberTurn(kept.turn)

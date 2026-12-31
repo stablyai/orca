@@ -59,9 +59,13 @@ async function verifyPublishedSession(state: StructuredLaunchRecoveryState): Pro
 }
 
 export async function recoverPublishedSessionReceipt(
-  state: StructuredLaunchRecoveryState
+  state: StructuredLaunchRecoveryState,
+  /** The caller holds a listing that names this chat's tab. */
+  listed = false
 ): Promise<StructuredAgentLaunchReceipt> {
-  await verifyPublishedSession(state)
+  if (!listed) {
+    await verifyPublishedSession(state)
+  }
   const history = await callStructuredAgentSession(state.intent.target, 'agentSession.history', {
     sessionId: state.intent.sessionId,
     direction: 'tail',

@@ -1,4 +1,5 @@
-import { addWslEnvKeys } from '../../../../shared/shell/wsl/wsl-env'
+import { readEnvironmentVariable } from '#shared/shell/launch/environment-overlay'
+import { addWslEnvKeys, WSLENV_EXCLUDED_KEYS } from '../../../../shared/shell/wsl/wsl-env'
 import { getRepoIdFromWorktreeId } from '../../../../shared/worktree/id'
 import type { Store } from '../../../persistence/loading-store/store'
 import {
@@ -22,6 +23,15 @@ function hasProjectSecretStoreMethods(
   )
 }
 
+// An unchecked name could carry WSLENV syntax, and a pane's own value may be host-only.
+function isForwardableWslEnvKey(
+  key: string,
+  requestedEnv: Readonly<Record<string, string>>,
+  env: Readonly<Record<string, string>>
+): boolean {
+  return /^[A-Za-z_][A-Za-z0-9_]*$/.test(key) && env[key] === requestedEnv[key]
+}
+
 /** wsl.exe imports only the variables WSLENV names. */
 function forwardProjectEnvToWsl(
   projectEnv: Record<string, string>,
@@ -30,13 +40,44 @@ function forwardProjectEnvToWsl(
   if (!env) {
     return
   }
-  // An unchecked name could carry WSLENV syntax, and a pane's own value may be host-only.
   const keys = Object.keys(projectEnv).filter(
-    (key) =>
-      /^[A-Za-z_][A-Za-z0-9_]*$/.test(key) &&
-      key.toUpperCase() !== 'WSLENV' &&
-      env[key] === projectEnv[key]
+    (key) => key.toUpperCase() !== 'WSLENV' && isForwardableWslEnvKey(key, projectEnv, env)
   )
+  if (keys.length > 0) {
+    addWslEnvKeys(env, keys)
+  }
+}
+
+/** Lists allowed launch-request variables in WSLENV with /u so WSL does not pass them back to Windows. */
+export function forwardLaunchEnvToWsl(
+  requestedEnv: Readonly<Record<string, string>>,
+  env: Record<string, string>,
+  launch?: {
+    agent?: string
+    agentEnv?: Readonly<Record<string, string>>
+  }
+): void {
+  const claudeAgentEnv =
+    launch?.agent === 'claude' || launch?.agent === 'claude-agent-teams'
+      ? launch.agentEnv
+      : undefined
+  const keys = Object.keys(requestedEnv)
+    .filter((key) => {
+      const upper = key.toUpperCase()
+      if (
+        WSLENV_EXCLUDED_KEYS.has(upper) ||
+        upper.startsWith('ORCA_') ||
+        !isForwardableWslEnvKey(key, requestedEnv, env)
+      ) {
+        return false
+      }
+      // Orca's updater override would also stop Claude plugin updates in WSL; forward only the user's own value.
+      if (claudeAgentEnv && upper === 'DISABLE_AUTOUPDATER') {
+        return readEnvironmentVariable(claudeAgentEnv, key) === env[key]
+      }
+      return true
+    })
+    .map((key) => `${key}/u`)
   if (keys.length > 0) {
     addWslEnvKeys(env, keys)
   }
