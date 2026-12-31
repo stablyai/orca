@@ -5,10 +5,10 @@ import type {
 } from '../document-terminal-shape'
 
 const INDIC = /[\u0900-\u0dff]/
-// A run of Indic letters, one punctuation mark or space, or anything else.
+// A run of Indic letters, one punctuation mark (both with any combining marks), one space, or anything else.
 const TEXT_PARTS =
-  /[\u0900-\u0dff\u200c\u200d]+|[\p{P} \u00a0]|[^\u0900-\u0dff\u200c\u200d\p{P} \u00a0]+/gu
-const PUNCTUATION_OR_SPACE = /^[\p{P} \u00a0]$/u
+  /[\u0900-\u0dff\u200c\u200d][\u0900-\u0dff\u200c\u200d\p{M}]*|\p{P}\p{M}*|[ \u00a0]|[^\u0900-\u0dff\u200c\u200d\p{P} \u00a0]+/gu
+const PUNCTUATION_OR_SPACE = /^[\p{P} \u00a0]/u
 const ENDS_WITH_SPACE = /[ \u00a0]$/
 
 type IndicWord = { span: HTMLSpanElement; style: string; text: string }
