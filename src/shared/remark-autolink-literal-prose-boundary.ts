@@ -1,6 +1,11 @@
+import type { Attempt, Code, Construct, Effects, Extension, State } from 'micromark-util-types'
 import type { Processor } from 'unified'
 import type { VFile } from 'vfile'
-import { isBackslashEscaped, splitAtProseUrlTerminators } from './text/prose-url-boundary'
+import {
+  isBackslashEscaped,
+  isProseUrlTerminator,
+  splitAtProseUrlTerminators
+} from './text/prose-url-boundary'
 
 type MarkdownNode = {
   type: string
@@ -25,9 +30,9 @@ const EMPHASIS_RUN = /^([*_])\1{0,2}$/
 const PLAIN_WORD = /^[\p{L}\p{N}]+$/u
 // GFM trims no part of a url that ends in one of these characters.
 const PLAIN_URL =
-  /^(\*{0,3}|~{1,2})((?:https?:\/\/|www\.)[a-z\d](?:[a-z\d.-]*(?:[/:?#][^\s<\]]*)?[a-z\d/=#%+-])?)(\*{0,3}|~{1,2})$/i
-// Each parse sets up a whole parser (~0.1 ms), so a tree of cut bold or struck urls stays within a frame.
-const MAX_CUT_PARSES = { bold: 32, strike: 32 }
+  /^(\*{0,3}|~{1,2})((?:https?:\/\/|www\.)[a-z\d](?:[a-z\d.-]*(?:[/:?#][^\s<\]]*)?[\p{L}\p{N}/=#%+-])?)(\*{0,3}|~{1,2})$/iu
+// Each parse sets up a whole parser (~0.1 ms), so a tree of cut urls stays within a frame.
+const MAX_CUT_PARSES = { bold: 32, strike: 32, unpositioned: 32 }
 // One piece can hold thousands of `~~`, so its length needs a limit too.
 const MAX_STRIKE_CUT_CHARS = 1024
 
@@ -39,8 +44,12 @@ function autolinkLiteralText(node: MarkdownNode): { text: string; start: number 
   if (node.type !== 'link' || child?.type !== 'text' || rest.length > 0) {
     return null
   }
-  if (child.value === undefined || start === undefined || end === undefined) {
+  if (child.value === undefined) {
     return null
+  }
+  if (start === undefined || end === undefined) {
+    // GFM finds a `www.` right after a letter or prose mark in the finished text, which has no positions.
+    return { text: child.value, start: Infinity }
   }
   return end - start === child.value.length ? { text: child.value, start } : null
 }
@@ -141,7 +150,7 @@ function emphasizedUrlPieces(node: MarkdownNode, source: string, endsAtStrike: b
   const url = inner?.type === 'strong' || inner?.type === 'delete' ? onlyChild(inner) : inner
   const literal = url ? autolinkLiteralText(url) : null
   const start = node.position?.start.offset
-  if (!literal || start === undefined) {
+  if (!literal || literal.start === Infinity || start === undefined) {
     return []
   }
   const run = source.slice(start, literal.start)
@@ -208,10 +217,94 @@ function emphasizeCutUrl(
   split.splice(0, 2, emphasized(link, run.length))
 }
 
+function isConstruct(part: Parameters<Attempt>[0]): part is Construct {
+  return !Array.isArray(part) && typeof part.tokenize === 'function'
+}
+
+/** A bare-url rule that reads a prose mark as the end of the text, so the Markdown after the mark is still parsed. */
+function endAtProseMark(construct: Construct): Construct {
+  return {
+    ...construct,
+    tokenize(effects, ok, nok) {
+      let current: Code = null
+      let isDone = false
+      // Micromark expects the character it handed out back, not the end that the rule was told.
+      const giveBack =
+        (state: State): State =>
+        () =>
+          state(current)
+      const leave = (state: State): State =>
+        giveBack((code) => {
+          isDone = true
+          return state(code)
+        })
+      const nested =
+        (attempt: Attempt): Attempt =>
+        (part, onOk, onNok) =>
+          attempt(
+            isConstruct(part)
+              ? {
+                  ...part,
+                  tokenize(_, partOk, partNok) {
+                    return part.tokenize.call(
+                      this,
+                      ruleEffects,
+                      giveBack(partOk),
+                      giveBack(partNok)
+                    )
+                  }
+                }
+              : part,
+            onOk,
+            onNok
+          )
+      const ruleEffects: Effects = {
+        ...effects,
+        attempt: nested(effects.attempt),
+        check: nested(effects.check)
+      }
+      const read =
+        (state: State): State =>
+        (code) => {
+          current = code
+          const isMark =
+            code !== null && code > 127 && isProseUrlTerminator(String.fromCharCode(code))
+          const next = state(isMark ? null : code)
+          return isDone || !next ? next : read(next)
+        }
+      return read(construct.tokenize.call(this, ruleEffects, leave(ok), leave(nok)))
+    }
+  }
+}
+
+/** A copy of the extension, as GFM's is shared by processors, whose bare-url rules end at prose marks. */
+function endUrlsAtProseMarks(extension: Extension): Extension {
+  const text = { ...extension.text }
+  for (const start of [72, 87, 104, 119]) {
+    text[start] = [text[start] ?? []]
+      .flat()
+      .map((rule) =>
+        rule.name === 'protocolAutolink' || rule.name === 'wwwAutolink'
+          ? endAtProseMark(rule)
+          : rule
+      )
+  }
+  return { ...extension, text }
+}
+
+/** Finished text to parse once more for its `www.` urls only. */
+const escapeAroundWwwUrls = (text: string): string =>
+  text.replace(/www\.[\w.-]*(?:[/:?#]\S*)?|[\\`*_[\]<>!~&]/gi, (match) =>
+    match.length > 1 ? match : `\\${match}`
+  )
+
 // GFM stops bare URLs at whitespace and trims ASCII punctuation only; split prose punctuation so its own balanced-parenthesis rules exclude trailing )。 correctly.
 export function remarkAutolinkLiteralProseBoundary(
   this: Processor
 ): (tree: MarkdownNode, file: VFile) => void {
+  const data = this.data()
+  data.micromarkExtensions = data.micromarkExtensions?.map(endUrlsAtProseMarks)
+
   const parseInline = (text: string): MarkdownNode[] => {
     const tree: MarkdownNode = this.parse(text)
     const [paragraph] = tree.children ?? []
@@ -238,7 +331,7 @@ export function remarkAutolinkLiteralProseBoundary(
   const splitAutolinkLiterals = (
     node: MarkdownNode,
     source: string,
-    remaining: { bold: number; strike: number; strikeChars: number },
+    remaining: typeof MAX_CUT_PARSES & { strikeChars: number },
     endsAtStrike = true
   ): void => {
     if (!node.children) {
@@ -270,7 +363,19 @@ export function remarkAutolinkLiteralProseBoundary(
         remaining[run] -= parses
         remaining.strikeChars -= parsedChars
       }
-      const split = pieces.flatMap((piece, index) => plain[index] ?? parseInline(piece))
+      // A link found in the finished text has only `www.` urls left to parse; its text no longer shows what was escaped.
+      const isParsed = literal?.start === Infinity
+      const split = pieces.flatMap((piece, index) => {
+        const known = plain[index]
+        if (known || !isParsed) {
+          return known ?? parseInline(piece)
+        }
+        if (remaining.unpositioned === 0 || (index > 0 && !/www\./i.test(piece))) {
+          return { type: 'text', value: piece }
+        }
+        remaining.unpositioned--
+        return parseInline(index > 0 ? escapeAroundWwwUrls(piece) : piece)
+      })
       if (literal) {
         emphasizeCutUrl(children, split, pieces[0], source, literal.start, strikesSingleTilde)
       }

@@ -12,6 +12,8 @@ import { isFileMissing } from '../../errors/errno-code'
 const readUtf8 = (p: string, max: number) =>
   readNodeFileWithinLimit(p, max).then((r) => r.buffer.toString('utf8'))
 
+const noPrimary = new WeakSet<readonly EphemeralVmRuntimeRecord[]>()
+
 async function readRuntimesAsync(
   userDataPath: string
 ): Promise<{ runtimes: EphemeralVmRuntimeRecord[]; cacheable: boolean }> {
@@ -32,10 +34,12 @@ async function readRuntimesAsync(
     walStore.MAX_WRITE_AHEAD_STORE_FILE_BYTES,
     walStore.parseWriteAheadRuntimesJson
   )
+  let primaryMissing = false
   let main = await readUtf8(mainPath, mainStore.MAX_EPHEMERAL_VM_RUNTIME_STORE_FILE_BYTES)
     .then((text) => EphemeralVmRuntimeStoreSchema.parse(JSON.parse(text)).runtimes)
     .catch((e: unknown): EphemeralVmRuntimeRecord[] => {
       if (isFileMissing(e)) {
+        primaryMissing = true
         return []
       }
       throw mainStore.unreadableRuntimeStoreError(mainPath)
@@ -51,12 +55,25 @@ async function readRuntimesAsync(
     }
   }
   const mainIds = new Set(main.map((entry) => entry.id))
-  return {
+  const snapshot = {
     cacheable,
     runtimes: [...main, ...writeAhead.filter((entry) => !mainIds.has(entry.id))].sort(
       (a, b) => b.createdAt - a.createdAt || a.id.localeCompare(b.id)
     )
   }
+  if (primaryMissing) {
+    noPrimary.add(snapshot.runtimes)
+  }
+  return snapshot
+}
+
+export async function listRecipeHostRuntimes(userDataPath: string, id: string) {
+  const cached = cachedByPath.get(userDataPath)?.runtimes
+  if (cached && noPrimary.has(cached)) {
+    cachedByPath.delete(userDataPath)
+  }
+  const vms = await listEphemeralVmRuntimesCachedAsync(userDataPath)
+  return noPrimary.has(vms) && !vms.some((vm) => vm.runtimeEnvironmentId === id) ? undefined : vms
 }
 
 /** Uncached: another process may have changed the store. */

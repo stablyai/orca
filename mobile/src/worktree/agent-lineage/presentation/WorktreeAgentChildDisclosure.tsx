@@ -4,7 +4,7 @@ import { useMobileTranslation } from '../../../i18n/use-mobile-translation'
 import { pressedStyle, spacing } from '../../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../../theme/themed-styles'
 import { useMobileColors } from '../../../theme/use-mobile-color-scheme'
-import type { AgentListStatus as AgentDotState } from '../../../../../src/shared/agent-status/presentation/agent-list-status'
+import type { AgentListStatus as AgentDotState } from '#shared/agent-status/presentation/agent-list-status'
 import { AgentStateDot } from '../../../agents/presentation/AgentStateDot'
 import { AGENT_ROW_INDENT_PER_DEPTH } from './WorktreeAgentRow'
 

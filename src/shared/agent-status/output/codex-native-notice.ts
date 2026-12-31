@@ -3,7 +3,7 @@ import { createTerminalEscapeScanner } from '../../terminal/protocol/escape/term
 export const CODEX_CAPACITY_MESSAGE = 'Selected model is at capacity. Please try a different model.'
 
 // Matched only behind Codex's \u25A0 error glyph, so quoting the sentence never counts.
-export const CODEX_RECONNECT_FAILED_MESSAGE = 'Automatic reconnect could not restore this session.'
+const CODEX_RECONNECT_FAILED_MESSAGE = 'Automatic reconnect could not restore this session.'
 
 const NOTICE = /^[\u25A0\u26A0]\s+Selected model is at capacity\. Please try a different model\.$/
 const MAX_NOTICE_LENGTH = 160
@@ -43,16 +43,9 @@ function reconnectFailedNoticeOnScreen(lines: readonly string[]): boolean {
 export class CodexNoticeTracker {
   private tail = ''
   private pending = false
-  private synchronized = false
   private readonly scanner = createTerminalEscapeScanner({
-    onCsi: (marker, params, final) => {
-      if (
-        marker === '?' &&
-        params.split(';').includes('2026') &&
-        (final === 'h' || final === 'l')
-      ) {
-        this.synchronized = final === 'h'
-      } else if ((final === 'H' || final === 'f') && this.tail && !this.tail.endsWith(' ')) {
+    onCsi: (_marker, _params, final) => {
+      if (this.tail && (final === 'H' || final === 'f') && !this.tail.endsWith(' ')) {
         this.tail += ' '
       }
     },
@@ -100,10 +93,20 @@ export class CodexNoticeTracker {
   observe(
     data: string,
     readScreen: () => readonly string[],
-    readSynchronized?: () => boolean
+    readSynchronized: () => boolean
   ): boolean {
+    // The emulator tracks synchronized output even on frames without a notice.
+    if (
+      !this.pending &&
+      !this.tail &&
+      !data.includes('■') &&
+      !data.includes('⚠') &&
+      this.scanner.canSkipTextAndCsi(data)
+    ) {
+      return false
+    }
     this.scanner.observe(data)
-    if (!this.pending || (readSynchronized?.() ?? this.synchronized)) {
+    if (!this.pending || readSynchronized()) {
       return false
     }
     this.pending = false

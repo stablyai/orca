@@ -1,6 +1,6 @@
 import { claudeChatSidecar } from '../structured/launch/claude-chat-account'
-import type { AgentSessionRecord } from '../../../shared/agent-session/lifecycle/agent-session-record'
-import { requireLegacyAgentSessionAccountHome } from '../../../shared/agent-session/lifecycle/accounts/agent-session-account-home'
+import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
+import { requireLegacyAgentSessionAccountHome } from '#shared/agent-session/lifecycle/accounts/agent-session-account-home'
 import { getClaudeProfileRouter } from '../../claude-accounts/profiles/routing/claude-profile-installed-router'
 import { applyClaudeLaunchPreparation } from '../../claude-accounts/runtime-auth/environment'
 import { agentSessionPinnedLaunchDirectory } from '../../runtime/agent-session/records/agent-session-record-launch-directory'
@@ -8,6 +8,7 @@ import type { StructuredAgentLaunchSources } from '../../runtime/agent-session/l
 import { resolveStructuredAgentCommand } from '../../native-chat/agent-launch/structured-agent-command-resolution'
 import {
   claudeChildEnv,
+  claudeChildHomePath,
   resolveClaudeChildEnvSources,
   type ClaudeEnvDeps
 } from '../structured/launch/claude-structured-child-env'
@@ -39,7 +40,7 @@ export function claudeNamingInvocation(
     const configured = sources.resolveCommandSettings?.()
     const settings = configured ? structuredClone(configured) : undefined
     const overlay = { ...sources.resolveAgentLaunchEnv?.('claude') }
-    const args = Promise.resolve(resolveArgs()).then((value) => claudeStructuredLaunchArgs(value))
+    const args = Promise.resolve(resolveArgs())
     const inherited = sources.resolveBaseEnvironment().then((value) => {
       const copy = { ...value }
       inheritWindowsDiscoveryPath(value, copy)
@@ -54,7 +55,7 @@ export function claudeNamingInvocation(
     const systemHome = router?.systemDefaultHome()
     const savedHome = requireLegacyAgentSessionAccountHome(record.accountHome).path
     return (async () => {
-      const [cwd, baseEnv, configuredArgs] = await Promise.all([directory, inherited, args])
+      const [cwd, baseEnv, launchArgs] = await Promise.all([directory, inherited, args])
       const resolved = await resolveClaudeChildEnvSources({
         resolveEnv: () => overlay,
         resolveInheritedEnv: () => Promise.resolve(baseEnv),
@@ -68,6 +69,7 @@ export function claudeNamingInvocation(
             ? { resolveCommand }
             : {})
       })
+      const { extraArgs } = claudeStructuredLaunchArgs(launchArgs, claudeChildHomePath(resolved))
       const env = claudeChildEnv(resolved, undefined, { runtimeOnPath: false })
       const chat = resolved.configuredProgram ? undefined : await claudeChatSidecar(record, env)
       const home = policy
@@ -84,7 +86,7 @@ export function claudeNamingInvocation(
         cwd,
         home: resolve(cwd, chat?.home ?? home),
         env: chat?.env ?? env,
-        extraArgs: configuredArgs.extraArgs
+        extraArgs
       }
     })()
   }

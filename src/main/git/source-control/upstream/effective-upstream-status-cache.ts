@@ -1,6 +1,6 @@
 import * as path from 'node:path'
-import { BoundedMap } from '../../../../shared/collections/bounded-map'
-import type { GitUpstreamStatus } from '../../../../shared/git/status/git-status-types'
+import { BoundedMap } from '#shared/collections/bounded-map'
+import type { GitUpstreamStatus } from '#shared/git/status/git-status-types'
 import type { GitRuntimeOptions } from '../../command-runner/git-runtime-options'
 import { findEnclosingGitDir } from '../resolve-git-dir'
 import { resolvedUpstreamNameCache } from './resolved-upstream-name-cache'
@@ -18,7 +18,7 @@ export const effectiveUpstreamStatusInFlight = new Map<string, Promise<GitUpstre
 const effectiveUpstreamStatusRepoKeys = new Map<string, string | null>()
 const repoWriteGeneration = new Map<string, number>()
 
-export const effectiveUpstreamStatusWriteGeneration = new Map<string, number>()
+const effectiveUpstreamStatusWriteGeneration = new Map<string, number>()
 let writeGenerationSequence = 0
 let evictedWriteGeneration = 0
 

@@ -1,4 +1,4 @@
-import { sharedPromiseSettlementWaiters } from '../../../../shared/concurrency/promise-settlement-waiters'
+import { sharedPromiseSettlementWaiters } from '#shared/concurrency/promise-settlement-waiters'
 import {
   preparedCheckoutDiscardWaitMs,
   WORKTREE_REMOVAL_REGISTRATION_TIMEOUT_MS
@@ -10,7 +10,7 @@ export type SettledPreparationDiscard = {
   attempted: boolean
   error?: unknown
 }
-export type PreparationDiscardResult =
+type PreparationDiscardResult =
   | SettledPreparationDiscard
   | {
       status: 'pending'

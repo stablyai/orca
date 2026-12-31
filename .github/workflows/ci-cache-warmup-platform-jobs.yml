@@ -40,6 +40,13 @@ jobs:
         with:
           save-cache: 'true'
 
+      - name: Seed the xterm build for PR checks
+        if: github.ref == 'refs/heads/main'
+        continue-on-error: true
+        uses: ./.github/actions/prepare-xterm-build
+        with:
+          seed: 'true'
+
       - name: Seed common Vitest transforms
         if: matrix.runner == 'ubuntu-24.04-arm' && github.ref == 'refs/heads/main'
         continue-on-error: true
@@ -94,6 +101,13 @@ jobs:
           native-runtime: node
           # Windows PR consumers download packages directly; retain only the build caches.
           cache-pnpm-store: 'false'
+      - name: Seed the xterm build for PR checks
+        if: runner.arch == 'X64' && github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        continue-on-error: true
+        uses: ./.github/actions/prepare-xterm-build
+        with:
+          seed: 'true'
+
       - name: Verify native cache is usable
         run: node config/scripts/native-build/node-addons/ensure-native-runtime.mjs --check-only
 

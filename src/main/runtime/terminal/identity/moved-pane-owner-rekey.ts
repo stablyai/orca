@@ -1,8 +1,8 @@
 import type { StoreParts } from '../../../persistence/loading-store/store-parts'
 import { agentHookServer } from '../../../agent-hooks/server/agent-hook-server'
 import { forgetFailedAgentLaunches } from '../../../agent-launch/agent-launch-pane-attachment'
-import { makePaneKey, parsePaneKey } from '../../../../shared/workspace-layout/stable-pane-id'
-import type { TerminalLeafMoveRequest } from '../../../../shared/workspace-layout/terminal-topology/terminal-leaf-move'
+import { makePaneKey, parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
+import type { TerminalLeafMoveRequest } from '#shared/workspace-layout/terminal-topology/terminal-leaf-move'
 import type { RuntimeOrchestration } from '../../orchestration/runtime-orchestration-contract'
 import type { PaneRestarts } from '../../session-lifecycle/pane-restarts-contract'
 

@@ -1,9 +1,9 @@
 import { shouldPresentNotificationOptIn } from '../notifications/delivery-policy/notification-opt-in-gate'
 import { shouldPresentSessionViewOptIn } from '../session/session-view-opt-in-gate'
 
-export const MOBILE_ONBOARDING_STEPS = ['session-view', 'notifications'] as const
+const MOBILE_ONBOARDING_STEPS = ['session-view', 'notifications'] as const
 export type MobileOnboardingStep = (typeof MOBILE_ONBOARDING_STEPS)[number]
-export type MobileOnboardingDestination =
+type MobileOnboardingDestination =
   | '/'
   | `/h/${string}`
   | {

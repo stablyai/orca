@@ -1,10 +1,10 @@
-import { resolveGroupTab } from '../../../shared/workspace-layout/client-views/workspace-layout-views'
-import type { DesktopLayoutView } from '../../../shared/workspace-layout/persistence/workspace-layout-beside'
-import type { PublishedWorkspaceLayout } from '../../../shared/workspace-layout/published-layout/workspace-layout-published'
-import type { WorkspaceVisibleTabType } from '../../../shared/workspace-layout/tab-groups/tab-types'
-import type { PureClientTabSelection } from '../../../shared/workspace-session/pure-client-desktop-overlay'
+import { resolveGroupTab } from '#shared/workspace-layout/client-views/workspace-layout-views'
+import type { DesktopLayoutView } from '#shared/workspace-layout/persistence/workspace-layout-beside'
+import type { PublishedWorkspaceLayout } from '#shared/workspace-layout/published-layout/workspace-layout-published'
+import type { WorkspaceVisibleTabType } from '#shared/workspace-layout/tab-groups/tab-types'
+import type { PureClientTabSelection } from '#shared/workspace-session/pure-client-desktop-overlay'
 
-export type LastSeenTabSelection = {
+type LastSeenTabSelection = {
   groups: DesktopLayoutView['groups'][string]
   activeGroupId?: string
   shown?: { tabId: string; type: WorkspaceVisibleTabType; fileId?: string; browserTabId?: string }

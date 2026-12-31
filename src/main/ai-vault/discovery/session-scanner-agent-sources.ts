@@ -12,7 +12,9 @@ import {
   uniqueCodexSessionsDirs
 } from '../scanners/codex/session-scanner-codex-paths'
 import { isArchivedCodexRolloutName } from '../../codex/history/resume/codex-rollout-layout'
+import { parseCodexRolloutThreadId } from '../../codex/history/rollouts/codex-rollout-thread-id'
 import { codexSessionRootRank } from '../scanners/codex/codex-session-root-dedup'
+import { isWslUncPath } from '#shared/file-access/wsl-paths'
 import { clineMessagesPathForMetadata } from '../../../shared/ai-vault/session-display/ai-vault-session-log-resource'
 import { isClineSessionMetadataPath } from '../scanners/cline/session-scanner-cline-parser'
 import { resolveClineSessionsDir } from '../scanners/cline/session-scanner-cline-paths'
@@ -122,9 +124,13 @@ export const AI_VAULT_AGENT_SOURCES: AiVaultAgentSourceTable = {
         ...wslHomeSessionDirs('codex', wslHomeDirs),
         ...(options.additionalCodexSessionsDirs ?? [])
       ])
-      const archivedDirs = options.includeArchivedCodex
-        ? uniqueCodexSessionsDirs(liveDirs.map(codexArchivedDirForSessionsDir))
-        : []
+      const archiveHomes = options.includeArchivedCodex
+        ? liveDirs
+        : options.archivedCodexThreadIds?.length
+          ? // Orca archives only this host's own threads.
+            liveDirs.filter((dir) => !isWslUncPath(dir))
+          : []
+      const archivedDirs = uniqueCodexSessionsDirs(archiveHomes.map(codexArchivedDirForSessionsDir))
       return [...liveDirs, ...archivedDirs].sort(
         (a, b) => rank(a) - rank(b) || (a < b ? -1 : a > b ? 1 : 0)
       )
@@ -136,6 +142,13 @@ export const AI_VAULT_AGENT_SOURCES: AiVaultAgentSourceTable = {
         ? isArchivedCodexRolloutName(relative(rootDir, filePath))
         : !filePath.toLowerCase().endsWith('.zst') ||
           /^rollout-.+\.jsonl\.zst$/.test(basename(filePath)),
+    scanFilePredicate: (options) => {
+      const archivedByOrca = new Set(options.archivedCodexThreadIds)
+      return (filePath, rootDir) =>
+        options.includeArchivedCodex === true ||
+        !codexHomeForArchivedDir(rootDir) ||
+        archivedByOrca.has(parseCodexRolloutThreadId(filePath)?.threadId ?? '')
+    },
     // Managed account homes link their sessions folder to the shared one.
     dedupeRealRootDirs: true
   },
@@ -279,16 +292,23 @@ export const AI_VAULT_AGENT_SOURCES: AiVaultAgentSourceTable = {
       basename(filePath) === 'state.json' && basename(dirname(filePath)).startsWith('session_')
   },
   muse: {
-    rootDirs: (options, wslHomeDirs) =>
-      sessionRootDirs(resolveMuseSessionsDir(options.museSessionsDir), wslHomeDirs, [
+    rootDirs: (options, wslHomeDirs) => [
+      ...sessionRootDirs(resolveMuseSessionsDir(options.museSessionsDir), wslHomeDirs, [
         '.local',
         'share',
         'muse',
         'sessions'
       ]),
+      ...(options.museAccountSessionsDirs ?? [])
+    ],
     extensions: ['.jsonl'],
     // Exclude log, SQLite and materialized-projection sidecars.
-    filePredicate: (filePath) => basename(filePath) === 'session.jsonl'
+    filePredicate: (filePath) => basename(filePath) === 'session.jsonl',
+    // Descend only YYYY/MM/DD/<sessionId>; never surface nested subagent logs as top-level sessions.
+    directoryPredicate: (name, depth) =>
+      (depth === 0 && /^\d{4}$/.test(name)) ||
+      ((depth === 1 || depth === 2) && /^\d{2}$/.test(name)) ||
+      (depth === 3 && name !== 'subagents')
   },
   dsh: DSH_AGENT_SOURCE
 }

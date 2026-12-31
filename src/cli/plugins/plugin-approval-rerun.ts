@@ -11,6 +11,10 @@ export function withoutPluginFlags(
   const kept: string[] = []
   for (let index = 0; index < rawArgs.length; index += 1) {
     const arg = rawArgs[index]
+    if (arg === '--') {
+      kept.push(...rawArgs.slice(index))
+      break
+    }
     const name = arg.startsWith('--') ? arg.slice(2).split('=')[0] : null
     if (name === null || !names.has(name)) {
       kept.push(arg)
@@ -36,7 +40,11 @@ const withoutApprovalArgs = (rawArgs: readonly string[]): string[] =>
   withoutPluginFlags(rawArgs, APPROVAL_FLAGS)
 
 function formatApprovalRerunCommand(args: readonly string[], fingerprint: string): string {
-  return ['orca', ...args, '--approve', fingerprint].map(quoteCliCommandArgument).join(' ')
+  const delimiter = args.indexOf('--')
+  const optionEnd = delimiter === -1 ? args.length : delimiter
+  return ['orca', ...args.slice(0, optionEnd), '--approve', fingerprint, ...args.slice(optionEnd)]
+    .map(quoteCliCommandArgument)
+    .join(' ')
 }
 
 /** The caller's exact command with `--approve <fingerprint>`, so nothing else changes on re-run. */
@@ -77,7 +85,7 @@ function stringRecords<Field extends string>(
     : []
 }
 
-export type PendingApproval = { pluginKey: string; approvalFingerprint: string }
+type PendingApproval = { pluginKey: string; approvalFingerprint: string }
 
 export function pendingApprovalsOf(data: unknown): PendingApproval[] {
   const approvals =

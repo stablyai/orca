@@ -1,5 +1,5 @@
 import { assert, describe, expect, it, vi } from 'vitest'
-import { connectorAskerPrompt } from '../../shared/connector-asker-prompt'
+import { connectorAskerPrompt } from '#shared/connector-asker-prompt'
 import { connectorDeliveryUnits, dispatchBatch } from './connector-delivery-batches'
 import { fakeMachine, fakeSeam } from './fake-connector-seam.test-fixture'
 

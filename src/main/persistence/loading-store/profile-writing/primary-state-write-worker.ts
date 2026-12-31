@@ -229,7 +229,7 @@ function beginWrite(
 const SEAL_AHEAD_ROUNDS = 3
 
 /** Seal secrets, write in the worker, and forget failed seals. */
-export async function writeProfileStateInWorkerWithSealing(
+async function writeProfileStateInWorkerWithSealing(
   context: PrimaryStateWriteOperationsContext,
   authority: AsyncProfileStateAuthority,
   wholeSessions: boolean

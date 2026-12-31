@@ -1,12 +1,12 @@
-import type { PairedE2EEAuthReply } from '../../../../../shared/remote-runtime/e2ee/paired-e2ee-client-handshake'
-import { INSECURE_WEB_ORIGIN_AUTH_CODE } from '../../../../../shared/remote-runtime/pairing/web-origin-security'
+import type { PairedE2EEAuthReply } from '#shared/remote-runtime/e2ee/paired-e2ee-client-handshake'
+import { INSECURE_WEB_ORIGIN_AUTH_CODE } from '#shared/remote-runtime/pairing/web-origin-security'
 import type { WebRuntimeAuthFailureReason } from '../client/web-runtime-client-error'
 import type {
   WebRuntimeAuthPlan,
   WebRuntimeCredentialSource
 } from './web-runtime-credential-source'
 
-export type WebRuntimeAuthOutcome =
+type WebRuntimeAuthOutcome =
   | { kind: 'failed'; reason: WebRuntimeAuthFailureReason }
   // Storage trouble on the host: keep everything and reconnect with backoff.
   | { kind: 'retry' }

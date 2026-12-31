@@ -1,10 +1,11 @@
 import {
   parsePtySessionId,
   windowsDriveSeparatorKey
-} from '../../../shared/terminal/pty/lifecycle/pty-session-id-format'
-import { physicalWorkspaceOf } from '../../../shared/workspace/identity/person-workspace-key'
-import { isPathInsideOrEqual } from '../../../shared/file-access/cross-platform-path'
-import { splitWorktreeId, splitWorktreeIdForFilesystem } from '../../../shared/worktree/id'
+} from '#shared/terminal/pty/lifecycle/pty-session-id-format'
+import { movedPtyWorkspace } from '#shared/terminal/pty/lifecycle/moved-pty-workspace'
+import { physicalWorkspaceOf } from '#shared/workspace/identity/person-workspace-key'
+import { isPathInsideOrEqual } from '#shared/file-access/cross-platform-path'
+import { splitWorktreeId, splitWorktreeIdForFilesystem } from '#shared/worktree/id'
 import type { PtyProcessInfo } from './process-info'
 
 export function worktreePtyOwnership(worktreeId: string): (session: PtyProcessInfo) => boolean {
@@ -21,6 +22,10 @@ export function worktreePtyOwnership(worktreeId: string): (session: PtyProcessIn
   // A terminal minted under the `C:\…` spelling of a re-keyed `C:/…` checkout is still its own.
   const driveSeparatorKey = windowsDriveSeparatorKey(worktreeId)
   return (session) => {
+    const movedTo = movedPtyWorkspace(session.id)
+    if (movedTo) {
+      return runsHere(movedTo)
+    }
     if (session.id.startsWith(prefix)) {
       return true
     }

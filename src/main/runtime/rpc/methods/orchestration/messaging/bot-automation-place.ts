@@ -1,10 +1,10 @@
 // Where an automation run that woke a bot's chat had its event: the thread, issue or pull request,
 // read from the run the prompt records.
-import { isFinalAutomationRunStatus } from '../../../../../../shared/automations/history/automation-run'
-import { isConnectorSource } from '../../../../../../shared/automation-event-triggers'
+import { isFinalAutomationRunStatus } from '#shared/automations/history/automation-run'
+import { isConnectorSource } from '#shared/automation-event-triggers'
 import type { BotWakingPlace } from '../../../../../bots/access/bot-request-asker'
 import type { OrcaRuntimeService } from '../../../../orca-runtime'
-import type { AutomationRunMessage } from '../../../../../../shared/automations/automation-run-message'
+import type { AutomationRunMessage } from '#shared/automations/automation-run-message'
 
 /** The automation run in progress in this chat: the one its prompt records, read among that
  *  automation's runs alone by a bare read with no owner to fence; else (an older prompt) the only
@@ -18,11 +18,11 @@ function runningAutomationRun(
   const running = (
     recorded
       ? (
-          runtime
-            .listAutomationRunsByAutomation([recorded.automationId])
+          runtime.parts.commands.automations
+            .listRunsByAutomation([recorded.automationId])
             .get(recorded.automationId) ?? []
         ).filter((run) => run.id === recorded.runId)
-      : runtime.listAutomationRuns()
+      : runtime.parts.commands.automations.listRuns()
   ).filter((run) => run.chatSessionId === sessionId && !isFinalAutomationRunStatus(run.status))
   return running.length === 1 ? running[0] : undefined
 }

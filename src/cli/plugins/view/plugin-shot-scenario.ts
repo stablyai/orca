@@ -4,27 +4,23 @@ import { dirname, isAbsolute, join, resolve } from 'node:path'
 import { quoteCliCommandArgument } from '../../arguments/shell-command-quote'
 import type { HandlerContext } from '../../dispatch/dispatch'
 import { RuntimeClientError } from '../../runtime/connection/types'
-import type { PluginHostListEntry } from '../../../shared/plugins/plugin-list-entry'
-import { isQualifiedPluginKey } from '../../../shared/plugins/frames/plugin-tab-key'
+import { isQualifiedPluginKey } from '#shared/plugins/frames/plugin-tab-key'
 import {
   parsePluginManifest,
   qualifiedPluginKey,
   type PluginManifest
-} from '../../../shared/plugins/manifest/plugin-manifest'
-import { parseJsonWithoutByteOrderMark } from '../../../shared/text/byte-order-mark'
+} from '#shared/plugins/manifest/plugin-manifest'
+import { parseJsonWithoutByteOrderMark } from '#shared/text/byte-order-mark'
 import {
   localPluginPublisher,
   withPluginPublisher
-} from '../../../shared/plugins/installation/plugin-publisher-derivation'
-import { errorMessage } from '../../../shared/errors/error-message'
+} from '#shared/plugins/installation/plugin-publisher-derivation'
+import { errorMessage } from '#shared/errors/error-message'
 import { callPlugins } from '../plugin-runtime'
 import { enclosingPluginFolder } from './plugin-shot-default-dir'
-import type { PluginShotReply, PluginShotSaved } from './plugin-view'
+import type { PluginShotSaved } from './plugin-view'
 
-/** What `plugins.shotReplay` answers: a shot of the drawn scenario tree. */
-type PluginShotReplayReply = PluginShotReply & { replay?: true; scenario?: string }
-
-export type PluginShotScenarioRequest = {
+type PluginShotScenarioRequest = {
   target: string
   scenario: string
   panelId?: string
@@ -36,7 +32,7 @@ export type PluginShotScenarioRequest = {
 // Why above the host's: it waits up to 10s for the preview to draw and answer, then captures.
 const REPLAY_RPC_TIMEOUT_MS = 30_000
 
-export const PLUGIN_SHOT_REPLAY_NOTE =
+const PLUGIN_SHOT_REPLAY_NOTE =
   "a still frame of what the scenario rendered, drawn apart from the plugin: host-owned control values start from the tree's props and images show their placeholder"
 
 function refuse(code: string, message: string, nextSteps: string[] = []): RuntimeClientError {
@@ -94,7 +90,7 @@ async function resolveFolder(
     const manifest = await readManifest(asPath)
     return { dir: asPath, manifest, pluginKey: folderKey(manifest) }
   }
-  const plugins = await callPlugins<PluginHostListEntry[]>(ctx, 'plugins.list')
+  const plugins = await callPlugins(ctx, 'plugins.list')
   const entry = plugins.find((plugin) => plugin.pluginKey === target)
   if (!entry) {
     throw refuse('plugin_not_found', `Orca has no plugin ${target}.`, [
@@ -148,7 +144,7 @@ function scenarioPanel(
 }
 
 /** A scenario name as a file-name part: anything but letters, digits, `.`, `_` and `-` becomes `-`. */
-export function pluginScenarioFileStem(scenario: string): string {
+function pluginScenarioFileStem(scenario: string): string {
   return scenario.replace(/[^A-Za-z0-9._-]+/g, '-').replace(/^[.-]+/, '') || 'scenario'
 }
 
@@ -194,7 +190,7 @@ export async function takePluginScenarioShot(
       ].join('\n')
     )
   }
-  const reply = await callPlugins<PluginShotReplayReply>(
+  const reply = await callPlugins(
     ctx,
     'plugins.shotReplay',
     {

@@ -1,10 +1,10 @@
-import { parseWslUncPath, windowsDrivePathToLinux } from '../../../../shared/file-access/wsl-paths'
-import { englishTranslate } from '../../../../shared/i18n/english-translate'
+import { parseWslUncPath, windowsDrivePathToLinux } from '#shared/file-access/wsl-paths'
+import { englishTranslate } from '#shared/i18n/english-translate'
 import { getRuntimeDesktopSurface } from '../../construction/runtime-desktop-surface'
 import { withoutWin32Namespace } from '../../../filesystem/win32-namespaced-project-path'
 import type { ProjectMultiMemberWorktreePlan } from './project-worktree-companion-members'
 
-export class TaskFolderMemberFilesystemMismatchError extends Error {
+class TaskFolderMemberFilesystemMismatchError extends Error {
   constructor(
     message: string,
     readonly memberId: string

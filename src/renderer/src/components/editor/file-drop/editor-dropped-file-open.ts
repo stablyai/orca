@@ -1,7 +1,8 @@
 import { toast } from 'sonner'
-import { detectLanguage } from '../../../../../shared/editor-language/editor-language-detect'
-import { toWorktreeRelativePath } from '../../../../../shared/terminal/links/terminal-links'
+import { detectLanguage } from '#shared/editor-language/editor-language-detect'
+import { toWorktreeRelativePath } from '#shared/terminal/links/terminal-links'
 import { useAppStore } from '@/store/index'
+import { selectFileListWorktree } from '@/store/workspaces/selection/known-worktree-selection'
 import { worktreeHostFoldsUnicodeSpellings } from '@/runtime/hosts/platform/worktree-host-folds-unicode-spellings'
 import { getConnectionId } from '@/lib/workspace/ownership/connection-context'
 import { joinPath } from '@/lib/path'
@@ -11,11 +12,11 @@ import { translate } from '@/i18n/i18n'
 import { describeSharedDropFailureReason } from '@/lib/files/drop/drop-skip-reason-copy'
 import { captureWorktreeSshMutationExpectation } from '@/runtime/hosts/ssh/ssh-mutation-expectation'
 import { statUserOpenedPath } from '@/lib/files/access/user-opened-local-path'
-import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../shared/workspace/identity/floating-workspace-id'
-import { DROP_STAGING_RELATIVE_DIR } from '../../../../../shared/file-import/drop-staging-ignore'
+import { FLOATING_TERMINAL_WORKTREE_ID } from '#shared/workspace/identity/floating-workspace-id'
+import { DROP_STAGING_RELATIVE_DIR } from '#shared/file-import/drop-staging-ignore'
 import { openDocumentInFloatingWorkspace } from '@/components/floating-terminal/workspace/open-document-in-floating-workspace'
 import { requireRuntimeTargetForFileOwner } from '@/lib/files/access/file-owner-runtime-target'
-import { parseExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import { parseExecutionHostId } from '#shared/execution-host/execution-host'
 import { isResolvedWorkspaceFileDragExecutionHost } from '@/lib/files/drop/workspace-file-drag'
 import type { WorkspaceFileDragSource } from '@/lib/files/drop/workspace-file-drag'
 import {
@@ -28,7 +29,7 @@ import type { RuntimeFileOperationArgs } from '@/runtime/files/runtime-file-clie
 import { showDroppedFileOpenFailed } from './editor-file-drop-failure-toast'
 import { openWslHostDropInPlace, shouldUploadRemoteEditorFileDrop } from './editor-file-drop-upload'
 
-export function getEditorFileDropOperationContext(
+function getEditorFileDropOperationContext(
   store: WorktreeRuntimeOwnerState,
   worktreeId: string,
   worktreePath: string | null | undefined,
@@ -54,7 +55,7 @@ function captureEditorFileDropContext(
   workspaceResource = false
 ): EditorFileDropContext | null {
   const store = useAppStore.getState()
-  const worktreePath = store.getKnownWorktreeById(worktreeId)?.path
+  const worktreePath = selectFileListWorktree(store, worktreeId)?.path
   try {
     if (workspaceResource) {
       const guard = captureFileExplorerOperationGuard(
@@ -125,7 +126,7 @@ function canOpenEditorFileDrop(
       const { worktreeId, groupId } = destination
       const groups = state.groupsByWorktree[worktreeId] ?? []
       if (
-        state.getKnownWorktreeById(worktreeId)?.path !== captured.worktreePath ||
+        selectFileListWorktree(state, worktreeId)?.path !== captured.worktreePath ||
         (groupId && groups.find((group) => group.id === groupId)?.worktreeId !== worktreeId)
       ) {
         throw new Error('Destination changed')

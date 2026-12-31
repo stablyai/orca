@@ -1,20 +1,20 @@
 // Let the active slot gather lock evidence and apply nonce-pinned confirmation; clients only relay it.
 import { z } from 'zod'
-import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
-import { quotePosixShell } from '../../../shared/shell/launch/shell-argument-quoting'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
+import { quotePosixShell } from '#shared/shell/launch/shell-argument-quoting'
 import {
   ORCAD_RECLAIM_STALE_LOCK_FLAG,
   ORCAD_STALE_LOCK_DATA_ROOT_FLAG,
   ORCAD_STALE_LOCK_EXPECT_NONCE_FLAG
-} from '../../../shared/remote-runtime/orcad-lifecycle/orcad-stale-lock-reclaim'
+} from '#shared/remote-runtime/orcad-lifecycle/orcad-stale-lock-reclaim'
 import type {
   OrcadManagedStaleLockReclaimRequest,
   OrcadManagedStaleLockReclaimResult
-} from '../../../shared/remote-runtime/orcad-lifecycle/orcad-managed-runtime'
+} from '#shared/remote-runtime/orcad-lifecycle/orcad-managed-runtime'
 import {
   ORCAD_LAUNCHER_FILENAME,
   ORCAD_SERVER_ENTRY_FILENAME
-} from '../../../shared/remote-runtime/orcad-distribution/orcad-artifacts'
+} from '#shared/remote-runtime/orcad-distribution/orcad-artifacts'
 import { withOrcadActivationLock } from '../activation/orcad-activation-lock'
 import { readOrcadActivationRecord } from '../activation/orcad-activation-record-store'
 import { followLaunchedServerPort, withManagedOrcadLifecycle } from './orcad-managed-lifecycle'
@@ -26,7 +26,7 @@ import { joinRemotePath } from '../../ssh/remote-host/ssh-remote-platform'
 import { isSshCommandExitError } from '../../ssh/remote-exec/remote-exec-command'
 import { wakeStoppedManagedOrcad } from './orcad-managed-wake'
 import { ORCAD_LOCK_FILE_NAME } from '../../orcad/instance-lock/orcad-instance-lock'
-import { errorMessage } from '../../../shared/errors/error-message'
+import { errorMessage } from '#shared/errors/error-message'
 import { translateMain } from '../../i18n/main-i18n'
 
 const ReclaimStatusSchema = lazyZodSchema(() =>

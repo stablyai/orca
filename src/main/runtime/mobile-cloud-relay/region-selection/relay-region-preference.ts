@@ -1,13 +1,10 @@
-import { mainSessionFetch } from '../../../network/main-session-fetch'
+import { cloudSessionFetch } from '../../../network/main-session-fetch'
 import { measureRelayRegionDecision } from './relay-region-decision'
 import { existsSync, readFileSync, rmSync, statSync } from 'node:fs'
 import { join } from 'node:path'
 import { performance } from 'node:perf_hooks'
 import { z } from 'zod'
-import {
-  hardenExistingSecureFile,
-  writeSecureJsonFile
-} from '../../../../shared/secure-storage/secure-file'
+import { hardenExistingSecureFile, writeSecureJsonFile } from '#shared/secure-storage/secure-file'
 import { fetchRelayRegionCatalog, relayDirectorHost } from './relay-region-catalog-fetch'
 import type { RelayRegionDecision, RelayRegionWindow } from './relay-region-correction-protocol'
 import {
@@ -34,7 +31,7 @@ import {
   type RelayRegionCatalog,
   type RelayRegionProbeReport
 } from './relay-region-probe'
-import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 
 const RELAY_REGION_CACHE_FILENAME = 'orca-relay-region-preference.json'
 const CACHE_MAX_BYTES = 8 * 1024
@@ -88,7 +85,7 @@ export class RelayRegionPreferenceResolver {
     return measureRelayRegionDecision(window, {
       diagnosticOverride: Boolean(this.overrideRegion()),
       now: this.options.now ?? Date.now,
-      measure: () => this.probeCatalog(this.options.fetch ?? mainSessionFetch)
+      measure: () => this.probeCatalog(this.options.fetch ?? cloudSessionFetch)
     })
   }
 
@@ -147,7 +144,7 @@ export class RelayRegionPreferenceResolver {
       reason: 'catalog-unavailable'
     }
     try {
-      const fetch = this.options.fetch ?? mainSessionFetch
+      const fetch = this.options.fetch ?? cloudSessionFetch
       const probe = this.createProbe(fetch)
       const reports = await this.probeCatalog(fetch, () => this.logSelfHeal(outcome))
       const best = bestMeasurement(measuredRegions(reports))
@@ -179,7 +176,7 @@ export class RelayRegionPreferenceResolver {
     previous: RelayRegionCache | null,
     now: number
   ): Promise<RelayRegion | undefined> {
-    const fetch = this.options.fetch ?? mainSessionFetch
+    const fetch = this.options.fetch ?? cloudSessionFetch
     // Refresh reports catalog failure as no hint; self-heal reports its separate outcome.
     const reports = await this.probeCatalog(fetch, () =>
       this.log(relayRegionCatalogFailureEvent(this.options.directorUrl))

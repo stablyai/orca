@@ -1,9 +1,9 @@
-import type { GlobalSettings } from '../../../../../../shared/settings/global-settings-types'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
 
 import {
   type GlobalWindowsRuntimeDefault,
   normalizeGlobalWindowsRuntimeDefault
-} from '../../../../../../shared/execution-host/project-runtime-preference'
+} from '#shared/execution-host/project-runtime-preference'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../../ui/select'
 import { SettingsRow, SettingsSegmentedControl } from '../../form-controls/SettingsFormControls'
 import { useState } from 'react'

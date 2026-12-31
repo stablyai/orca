@@ -1,4 +1,4 @@
-import type { RuntimeWorktreePsResult } from '../../../../shared/worktree/catalog/runtime-worktree-contracts'
+import type { RuntimeWorktreePsResult } from '#shared/worktree/catalog/runtime-worktree-contracts'
 import {
   compareWorktreePs,
   type WorktreePsRank

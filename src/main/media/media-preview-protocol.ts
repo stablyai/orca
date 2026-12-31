@@ -4,7 +4,7 @@ import {
   isDocumentPreview,
   streamsPreviewByRange,
   type FilePreview
-} from '../../shared/file-preview/file-preview-kind'
+} from '#shared/file-preview/file-preview-kind'
 import {
   assertLocalPreviewRasterHeader,
   assertPreviewableRasterHeader,
@@ -16,8 +16,8 @@ import {
   prefixFitsDocumentPreview
 } from './preview-document-signature'
 import { openLocalPreviewGrantFile } from './local-preview-grant-file'
-import type { RemoteFilePreviewAddress } from '../../shared/file-preview/remote-file-preview-address'
-import { remoteFilePath } from '../../shared/file-access/remote-file-locator'
+import type { RemoteFilePreviewAddress } from '#shared/file-preview/remote-file-preview-address'
+import { remoteFilePath } from '#shared/file-access/remote-file-locator'
 import { resolveLocalFileRequestPath } from '../filesystem/access/local-file-access-resolution'
 import { openLocalRegularFile } from '../filesystem/local-file-io/local-regular-file-read'
 import {
@@ -34,7 +34,7 @@ import {
   statRemotePreviewFile,
   type RemotePreviewFileSnapshot
 } from './remote-file-preview-reader'
-import { readRegisteredPairingRevision } from '../ipc/runtime-environments/catalog/runtime-environment-registry-root'
+import { readRegisteredPairingRevision } from '../runtime/environments/catalog/runtime-environment-registry-root'
 import {
   clearMintedPreviewRevision,
   grants,

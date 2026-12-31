@@ -85,8 +85,8 @@ export async function checkRows(
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only status rows and the terminal identity reader are used in preflight.
   deps.runtime = {
-    getAgentRowsForProviderSession: () => rows,
     parts: {
+      agents: { getAgentRowsForProviderSession: () => rows },
       usageLimits: {
         getAutomaticSwitchRuntime: () => ({ adapters: new Map([['claude', { terminal }]]) })
       }

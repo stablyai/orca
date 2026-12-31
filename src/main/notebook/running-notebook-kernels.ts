@@ -1,5 +1,5 @@
 import { realpath } from 'node:fs/promises'
-import { isPathInsideOrEqual } from '../../shared/file-access/cross-platform-path'
+import { isPathInsideOrEqual } from '#shared/file-access/cross-platform-path'
 
 type RunningNotebookKernel = {
   cwd: string

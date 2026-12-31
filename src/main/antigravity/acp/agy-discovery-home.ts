@@ -1,6 +1,6 @@
 import { chmod, copyFile, mkdir, mkdtemp, stat, symlink, writeFile } from 'node:fs/promises'
 import { basename, dirname, join } from 'node:path'
-import { copyPath } from '../../../shared/copy-path'
+import { copyPath } from '#shared/copy-path'
 import {
   fileTooLargeError,
   openLocalRegularFile,
@@ -12,7 +12,7 @@ import {
   sweepExpiredOwnedDirectories
 } from '../../filesystem/owned-temp-staging-root'
 import { inspectProcessSignal } from '../../daemon/endpoint/identity/daemon-process-inspection'
-import { ANTIGRAVITY_ACP_HOME } from '../../../shared/agent-session/lifecycle/provider-handles/antigravity-session-origin'
+import { ANTIGRAVITY_ACP_HOME } from '#shared/agent-session/lifecycle/provider-handles/antigravity-session-origin'
 import { ANTIGRAVITY_SETTINGS_MAX_BYTES } from '../orca-home/antigravity-cli-settings'
 import { shareAntigravityInstallationId } from '../orca-home/antigravity-installation-id'
 import {
@@ -29,7 +29,8 @@ import {
   resolveActiveAntigravitySlot,
   writeUnifiedSessionFlag
 } from '../credentials/native-credential-slot'
-import { isDefinitiveAbsence } from '../../../shared/errors/definitive-filesystem-absence'
+import { resolveAgyCopySlot } from '../login/agy-login-copy-slot'
+import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
 
 const SWITCHING = 'Antigravity is switching accounts; try again in a moment.'
 
@@ -133,15 +134,21 @@ export async function agyDiscoveryHomeArgs(
     await shareAntigravityInstallationId(from, target)
     const env = options?.env ?? process.env
     const keyringBypassed = await antigravityUsesFileStoreAsync(env)
-    const slot = await resolveActiveAntigravitySlot({
+    const location = {
       userHome: options?.userHome ?? dirname(sourceHome),
       appDataDir: from,
       keyringBypassed,
       env
-    })
+    }
+    const copySlot = await resolveAgyCopySlot({ ...location, forDiscovery: true })
+    // A locked keyring leaves the fallback unknown; the probe still answers from agy's own slot.
+    const slot =
+      copySlot.slot === 'unreadable' ? await resolveActiveAntigravitySlot(location) : copySlot.slot
     if (slot === 'unreadable') {
       throw new Error("Antigravity's login could not be read; try again in a moment.")
     }
+    const needsFlag =
+      copySlot.slot === 'unreadable' ? slot === 'unified' && keyringBypassed : copySlot.needsFlag
     const tokenName = antigravityTokenFileForSlot(slot)
     const tokenSource = join(from, tokenName)
     const tokenCopy = join(target, tokenName)
@@ -179,8 +186,8 @@ export async function agyDiscoveryHomeArgs(
       ignoreMissing(error)
       return false
     })
-    // A keyring host keeps its flag outside agy's app data, where a copy would never be read.
-    if (copied && slot === 'unified' && keyringBypassed) {
+    // While its keyring works, a host keeps its flag outside agy's app data.
+    if (copied && needsFlag) {
       await writeUnifiedSessionFlag(join(target, ANTIGRAVITY_UNIFIED_SESSION_FILE))
     }
     // Copy gateway config for personal homes (defaulting to ~/.gemini unless callers explicitly opt in/out).

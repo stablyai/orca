@@ -1,4 +1,4 @@
-import { sliceAtCodeUnitLimit } from '../../shared/text/surrogate-safe-text-slice'
+import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
 import { parseHangStacks, type MainJsCapture, type NativeHangCapture } from './hang-stacks'
 import type { HangObservation } from './hang-observation-schema'
 
