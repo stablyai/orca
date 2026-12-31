@@ -64,7 +64,7 @@ export function gitFailureLine(stderr: string): string | null {
   return lines.find((line) => /^(error|fatal):/.test(line)) ?? lines.at(-1) ?? null
 }
 
-export type BranchSwitchDeps = {
+type BranchSwitchDeps = {
   /** Status as the panel reads it, so Orca's own shared-path symlinks don't count as changes. */
   getStatus: () => Promise<GitStatusResult>
   /** The provider's checkout, so the user's switch keeps the interactive git queue. */
@@ -79,7 +79,7 @@ export type BranchSwitchDeps = {
   onSwitched?: () => void
 }
 
-export type BranchSwitchResult = {
+type BranchSwitchResult = {
   branch: string
   head?: string
   /** The live branch the checkout left, or null when it was already on `branch`. */
@@ -358,7 +358,9 @@ export async function switchBranchGuarded(
               "Orca couldn't check out this commit. Check this repository in a terminal, then try again."
           )
         }
-        throw typeof target === 'string' ? error : branchSwitchFailure(error, branch)
+        throw typeof target === 'string'
+          ? error
+          : branchSwitchFailure(error, branch, resolved.creation?.kind)
       }
       deps.onSwitched?.()
       const stderr = readGitCommandFailureStderr(error) ?? ''

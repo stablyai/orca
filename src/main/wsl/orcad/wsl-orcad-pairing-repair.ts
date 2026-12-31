@@ -26,7 +26,7 @@ import {
 
 type WslOrcadHostAccess = { target: WslOrcadHostTarget; connection: WslOrcadHostTransport }
 
-export function liveWslOrcadPairingRepairDeps(
+function liveWslOrcadPairingRepairDeps(
   userDataPath: string
 ): ManagedOrcadPairingRepairDeps<WslOrcadHostAccess> {
   const record = async (environmentId: string) => {

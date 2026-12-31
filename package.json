@@ -35,6 +35,7 @@
     "lint:ast-grep:flaky-tests": "ast-grep scan --config config/sgconfig.yml --filter \"^test-\" --globs \"!src/packages/xterm/**\" src config tests mobile",
     "test:ast-grep": "ast-grep test --config config/sgconfig.yml --skip-snapshot-tests",
     "check:dead-classes": "oxlint --config config/oxlint-dead-classes.json src/renderer",
+    "check:side-effect-imports": "oxlint --config config/oxlint-side-effect-imports.json src",
     "lint:design-system": "oxlint --config config/oxlint-design-system.json src/renderer",
     "check:react-doctor:changed": "node config/scripts/static-analysis/react-doctor/check-react-doctor-changed.mjs",
     "doctor": "node config/scripts/dependency-security/audit-tools/run-audit-tool.mjs react-doctor . --no-telemetry",
