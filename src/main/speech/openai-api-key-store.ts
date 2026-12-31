@@ -4,7 +4,7 @@ import {
   stageCredentialFile
 } from '../credentials/credential-file-io'
 import {
-  isElectronSyncEncryptionAvailable,
+  liveElectronSyncEncryptionAvailable,
   sealElectronSyncSecretOrPlaintext,
   unsealElectronSyncSecret
 } from '../credentials/electron-sync-secret-sealing'
@@ -75,14 +75,18 @@ export async function getOpenAiSpeechApiKeyProtection(): Promise<SecretAtRestPro
   })
 }
 
-export async function saveOpenAiSpeechApiKey(apiKey: string): Promise<void> {
+export async function saveOpenAiSpeechApiKey(
+  apiKey: string,
+  liveAvailable?: boolean
+): Promise<void> {
   return inCredentialFileOrder(`${getOpenAiKeyPath()}.mutation`, async () => {
     const trimmed = apiKey.trim()
     if (!trimmed) {
       throw new Error('OpenAI API key is required')
     }
+    const available = liveAvailable ?? (await liveElectronSyncEncryptionAvailable())
     await ensureOrcaUserDir()
-    const sealed = await sealElectronSyncSecretOrPlaintext(trimmed)
+    const sealed = await sealElectronSyncSecretOrPlaintext(trimmed, undefined, available)
     if (sealed.kind === 'plaintext') {
       console.warn(
         '[speech] secret encryption unavailable — storing OpenAI speech key in plaintext'
@@ -95,6 +99,7 @@ export async function saveOpenAiSpeechApiKey(apiKey: string): Promise<void> {
 
 export async function readOpenAiSpeechApiKey(): Promise<string> {
   return inCredentialFileOrder(`${getOpenAiKeyPath()}.mutation`, async () => {
+    const available = await liveElectronSyncEncryptionAvailable()
     if (cachedOpenAiSpeechApiKey !== null) {
       return cachedOpenAiSpeechApiKey
     }
@@ -112,7 +117,7 @@ export async function readOpenAiSpeechApiKey(): Promise<string> {
         )
         return cachedOpenAiSpeechApiKey
       }
-      cachedOpenAiSpeechApiKey = isElectronSyncEncryptionAvailable()
+      cachedOpenAiSpeechApiKey = available
         ? await decryptOrLegacyPlaintext(raw)
         : plaintextOnly(raw)
       return cachedOpenAiSpeechApiKey

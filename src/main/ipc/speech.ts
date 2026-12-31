@@ -6,7 +6,7 @@ import { abortWhenRendererGone } from './renderer-requests/renderer-lifetime-abo
 import { dictationTermsFor } from '#shared/speech/dictation/dictation-dictionary'
 import { dictationTextSettingsFor } from '#shared/speech/dictation/dictation-cleanup'
 import { findSpeechEngineModulesDir } from '../speech/stt-worker-paths'
-import { MAX_CLOUD_AUDIO_SAMPLES } from '#shared/speech/dictation/dictation-finish-deadlines'
+import { MAX_CLOUD_AUDIO_SAMPLES } from '../speech/openai-transcription-client'
 import {
   getCatalogModel,
   SPEECH_MODEL_CATALOG,
