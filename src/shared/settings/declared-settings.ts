@@ -5,7 +5,7 @@ type OnOffSetting = {
 }
 
 /** On/off settings of this computer, one entry each: the type, default and settings.json name follow from it. */
-export const DECLARED_SETTINGS = {
+const DECLARED_SETTINGS = {
   diffWordWrap: { byDefault: false, settingsFile: 'diff.wordWrap' },
   diffShowWhitespace: { byDefault: false, settingsFile: 'diff.showWhitespace' },
   /** Single-file diffs collapse unchanged regions, as the combined diff view already does. */
