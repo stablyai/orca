@@ -1,3 +1,4 @@
+import { setTerminalViewAttributes } from '../runtime/terminal/view/terminal-view-attribute-store'
 import { installBackendMobileHost } from './backend-mobile-host'
 import { getAppEnvironment } from '#shared/app-lifecycle/app-environment'
 import { BACKEND_EMULATOR_INVOKES } from '#shared/backend/backend-emulator-ipc-channels'
@@ -181,6 +182,9 @@ export async function startDesktopBackendRuntimeHost(args: {
     coreIpcHost.registrar,
     config.systemPrefersDark ?? true
   )
+  if (config.terminalViewAttributes) {
+    setTerminalViewAttributes(config.terminalViewAttributes)
+  }
   const terminalIpcHost = createBackendTerminalIpcHost(
     createBackendNoticeSurface(notifyHost, (signal) =>
       control.call(
