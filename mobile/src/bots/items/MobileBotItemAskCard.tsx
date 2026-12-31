@@ -165,6 +165,7 @@ export function useMobileBotItemAskSlot({
   online,
   hostName,
   replying,
+  answeringEarlier,
   host,
   send,
   onWordsLeft,
@@ -180,6 +181,9 @@ export function useMobileBotItemAskSlot({
   /** A reply is on its way: the card stays mounted under the box, so a reply that fails or answers
    *  nothing gives its picks back. */
   replying: boolean
+  /** An answer to an earlier question is on its way: the card waits, so words that come back refused
+   *  land in a box still in sight. */
+  answeringEarlier: boolean
   /** The host's read of the item and the events loaded so far, which retire its kept card; null
    *  until read. */
   host: { item: BotItem; events: readonly BotItemEvent[] } | null
@@ -217,14 +221,14 @@ export function useMobileBotItemAskSlot({
       : null
   const commentMicBusy = micBusy && activeQuestionKey === null
   const commentFocused = useMobileComposerFocused(commentScope)
-  const key = ask?.askId ?? null
+  const key = answeringEarlier ? null : (ask?.askId ?? null)
   // Words typed for the question before it go to the comment box: the newer one waits over them.
   const wordsFromBefore = key !== null && hasBotItemAnswerWordsFromBefore(itemKey, key)
   const typingDeferral = useMobilePromptTypingDeferral(
     key,
     commentFocused || hasDraft || commentMicBusy || wordsFromBefore
   )
-  const askOpen = ask !== null && !replying
+  const askOpen = key !== null && !replying
   const hidden = folded === key || typingDeferral.deferred
   // Offline it stays: folding it would take the field from under whoever types in it.
   const askShown = askOpen && !hidden && !commentMicBusy
