@@ -9,6 +9,9 @@ import { storedMessageBody } from '../../../../native-chat/agent-session-journal
 import { readAgentMessageSource } from '../../../../../shared/agent-session/journal/agent-session-message-source'
 import { agentMessageDisplayText } from '../../../../../shared/agent-session/view/messages/agent-message-display-text'
 import { foldedMailCard } from '../../../../../shared/agent-session/view/messages/folded-mail-card'
+import { agentMessageSenderCanOpen } from '#shared/agent-session/view/messages/agent-message-presentation'
+import { offersReplyHint } from '#shared/orchestration/mailbox/background-wake-sender'
+import { agentMessageSender } from '../senders/agent-message-sender'
 import { openerAnswerDeliveryId } from '../../../../external-conversations/external-conversation-turn-opener'
 
 describe('structured mail answerDeliveryId coalescing', () => {
@@ -159,4 +162,31 @@ it('keeps each message with the worker that sent it when a reused terminal share
   } finally {
     db.close()
   }
+})
+
+it("opens a terminal or chat sender, never one of Orca's own", () => {
+  const canOpen = (address: string) =>
+    agentMessageSenderCanOpen(
+      agentMessageSender(address, null, () => ({ name: null, agent: null }))
+    )
+
+  expect({
+    'orca:side-chat': canOpen('orca:side-chat'),
+    'orca:automations': canOpen('orca:automations'),
+    'orca:background-tasks': canOpen('orca:background-tasks'),
+    'orca:items': canOpen('orca:items'),
+    'orca:side-chat on Office': canOpen('orca:side-chat on Office'),
+    term_worker: canOpen('term_worker'),
+    chat: canOpen('orca_session_id:11111111-1111-4111-8111-111111111111')
+  }).toEqual({
+    'orca:side-chat': false,
+    'orca:automations': false,
+    'orca:background-tasks': false,
+    'orca:items': false,
+    'orca:side-chat on Office': false,
+    term_worker: true,
+    chat: true
+  })
+  expect(offersReplyHint('orca:side-chat', 'status')).toBe(false)
+  expect(offersReplyHint('term_worker', 'status')).toBe(true)
 })

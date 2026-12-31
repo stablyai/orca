@@ -49,6 +49,7 @@ type PointerSelection = {
   reservedTypes: ReadonlySet<string> | undefined
   /** A terminal's own mailbox leaves rows a Run owns undelivered for routing to move. */
   excludeRunOwnedDirect?: boolean
+  excludeQuestionReminders?: boolean
 }
 
 function pointerExclusions(input: PointerSelection, excludeIds?: readonly string[]) {
@@ -61,7 +62,8 @@ function pointerExclusions(input: PointerSelection, excludeIds?: readonly string
   return {
     excludeTypes: [...excludedTypes],
     excludeIds,
-    excludeRunOwnedDirect: input.excludeRunOwnedDirect
+    excludeRunOwnedDirect: input.excludeRunOwnedDirect,
+    excludeQuestionReminders: input.excludeQuestionReminders
   }
 }
 

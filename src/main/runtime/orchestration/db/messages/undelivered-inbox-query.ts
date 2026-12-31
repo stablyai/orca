@@ -1,5 +1,6 @@
 import type { MessageRow, MessageType } from '../orchestration-records'
 import type { OrchestrationDb } from '../orchestration-db'
+import { BOT_QUESTION_REMINDER_ID_PREFIX } from '../bot-requests/bot-question-reminder-id'
 import { runOwnsDirectMessageSql } from '../runs/run-coordinator-mail-routing'
 import {
   MAIL_PRIORITY_ORDER_SQL,
@@ -13,6 +14,7 @@ export type UndeliveredInboxOptions = {
   excludeTypes?: readonly string[]
   excludeIds?: readonly string[]
   excludeRunOwnedDirect?: boolean
+  excludeQuestionReminders?: boolean
   /** Only mail that goes in while the agent writes its answer. */
   urgentOnly?: boolean
   /** By sequence alone, for a high-water probe. */
@@ -36,7 +38,10 @@ export function undeliveredInboxQuery(
       SELECT 1 FROM structured_mail_sends
       WHERE mailbox_handle = messages.to_handle AND message_id = messages.id
     ))`,
-    ...(options?.excludeRunOwnedDirect ? [`NOT ${runOwnsDirectMessageSql('messages')}`] : [])
+    ...(options?.excludeRunOwnedDirect ? [`NOT ${runOwnsDirectMessageSql('messages')}`] : []),
+    ...(options?.excludeQuestionReminders
+      ? [`id NOT GLOB '${BOT_QUESTION_REMINDER_ID_PREFIX}*'`]
+      : [])
   ]
   const params: (string | number)[] = [toHandle]
   if (types?.length) {

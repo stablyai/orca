@@ -31,7 +31,13 @@ export type QuestionPartyFacts = {
 }
 
 export type QuestionKind = 'worker-ask' | 'remote-ask' | 'bot'
-export type QuestionNotice = { messageId: string; taker: string; kind: QuestionKind }
+export type QuestionNotice = {
+  messageId: string
+  taker: string
+  kind: QuestionKind
+  /** A delivery pass would hand the taker mail sent to the question's own mailbox now. */
+  wakeable?: boolean
+}
 
 /** The question tables, worker asks first: telling one can wake a worker started for another. */
 const QUESTION_TABLE: Record<QuestionKind, string> = {
@@ -44,7 +50,8 @@ const QUESTION_KINDS: readonly QuestionKind[] = ['worker-ask', 'remote-ask', 'bo
 /** Writes the notice and the question's outcome, inside the decision's transaction. 'unverified'
  *  leaves the question awaiting: its asker can't be resolved yet, so a later edge tries again.
  *  'sending': the notice goes to a paired computer, which records the outcome once it lands.
- *  'held': its taker waits on a person and may still answer, so it stays awaiting for its end. */
+ *  'held': its taker waits on a person, or was just reminded, and may still answer, so it stays
+ *  awaiting for its end. */
 export type QuestionNoticeWriter = (
   notice: QuestionNotice
 ) => 'told' | 'unverified' | 'sending' | 'held'
@@ -107,7 +114,9 @@ function wakePending(db: OrchestrationDb, facts: QuestionPartyFacts, party: stri
         db,
         mailboxHandle,
         waiters: undefined,
-        reservedTypes: RESERVED_WAKE_TYPES
+        reservedTypes: RESERVED_WAKE_TYPES,
+        // A reminder no pass is handing over was refused, so it can't keep its own asker waiting.
+        excludeQuestionReminders: true
       }) !== undefined
   )
 }
@@ -318,12 +327,12 @@ export function reconcileQuestions(
     const notice = runLifecycleWriteTransaction(db.db, 'agent_question_notice', () => {
       // Decided again inside the write, so a commit that raced the reads above is seen; a worker
       // ask told just before can have woken the worker started for this one.
+      const mailbox = db.inbox.getMessageById(messageId)?.to_handle ?? ''
       if (
         busy(db, facts, taker) ||
         linkedWorking(db, facts, messageId) ||
         // A bot's asker is told its question is held; a worker just stays waiting.
-        (kind !== 'bot' &&
-          facts.awaitsPerson(taker, db.inbox.getMessageById(messageId)?.to_handle ?? '')) ||
+        (kind !== 'bot' && facts.awaitsPerson(taker, mailbox)) ||
         (kind === 'bot' && passedOnWorking(db, facts, messageId))
       ) {
         return null
@@ -334,7 +343,8 @@ export function reconcileQuestions(
       if (!still) {
         return null
       }
-      const decided: QuestionNotice = { messageId, taker, kind }
+      const wakeable = facts.mailboxes(taker).includes(mailbox)
+      const decided: QuestionNotice = { messageId, taker, kind, wakeable }
       if (write(decided) !== 'told') {
         return null
       }

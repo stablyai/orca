@@ -40,7 +40,7 @@ const NOTICE_REQUESTS_SQL = `SELECT listed.value AS id FROM messages n
   WHERE n.id = ? AND n.from_handle = ?`
 
 /** The bot requests a mail stands for: a request itself, or those a replaced Home Chat's handover
- *  notice lists. All it lists, wherever they are now: a turn on the notice acts for their askers even
+ *  notice or an open question's reminder lists. All it lists, wherever they are now: a turn on the notice acts for their askers even
  *  once another Chat has them. */
 export function requestIdsOfMail(db: OrchestrationDb, messageId: string): readonly string[] {
   const mail = db.db

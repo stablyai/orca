@@ -6,6 +6,7 @@ import { ORCHESTRATION_UNBOUND_RUN_ID } from '#shared/orchestration/orchestratio
 import type { MessageRow } from '../orchestration-records'
 import type { OrchestrationDb } from '../orchestration-db'
 import { noteQuestionEdge } from '../messages/question-edges'
+import { botQuestionReminderId } from './bot-question-reminder-id'
 import { BOT_REQUEST_QUALIFIED_COLUMNS, type BotRequestRow } from './bot-request-store'
 
 const BOT_REQUEST_OUTCOMES = ['answered', 'posted', 'unanswered', 'dropped'] as const
@@ -44,6 +45,8 @@ export class BotRequestOutcomeStore {
       .run(messageId)
     // A handoff never awaits: it holds its parent until its chat stops, not until its outcome.
     if (changes > 0) {
+      // A reminder not handed over yet would wake its bot for a question that is over.
+      this.orchestration.inbox.markAsRead([botQuestionReminderId(messageId)], { kind: 'orca' })
       noteQuestionEdge({ kind: 'settled', id: messageId })
     }
   }
