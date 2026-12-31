@@ -102,15 +102,17 @@ export function admitWorktreeCatalogResponse(
   if (unchanged === true && snapshotId && snapshotId === requestedSnapshotId) {
     return { kind: 'unchanged', snapshotId }
   }
+  const rowsFromBase = sentEntries?.flatMap((entry): (number | Worktree)[] =>
+    typeof entry === 'number' ? [entry] : readableRow(entry)
+  )
   if (
     snapshotId &&
     requestedSnapshotId !== null &&
     baseSnapshotId === requestedSnapshotId &&
-    sentEntries
+    sentEntries &&
+    rowsFromBase &&
+    (rowsFromBase.length > 0 || sentEntries.length === 0)
   ) {
-    const rowsFromBase = sentEntries.flatMap((entry): (number | Worktree)[] =>
-      typeof entry === 'number' ? [entry] : readableRow(entry)
-    )
     return {
       kind: 'delta',
       snapshotId: tokenFor(rowsFromBase, sentEntries),

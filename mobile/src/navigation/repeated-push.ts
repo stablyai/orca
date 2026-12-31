@@ -11,3 +11,8 @@ export function repeatsLastPush(href: string): boolean {
   last = { href, at: now }
   return false
 }
+
+/** The last push opened nothing, so the next tap is a new try. */
+export function forgetLastPush(): void {
+  last = null
+}

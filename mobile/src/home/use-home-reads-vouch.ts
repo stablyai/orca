@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useState } from 'react'
 import { CALM_STATUS_REVEAL_DELAY_MS } from '#shared/remote-runtime/connection-status/calm-status-reveal'
 import type { ConnectionState } from '../transport/connection/connection-state'
+import { useEachExpires } from './use-each-expires'
 
 type Vouched = Readonly<{
   hostStates: Readonly<Record<string, ConnectionState>>
@@ -43,16 +44,15 @@ export function useHomeReadsVouch(
     .filter((id) => since[id] < (vouched.lastConnected[id] ?? 0))
     .sort()
     .join('\n')
-  useEffect(() => {
-    if (!shown || bridged === '') {
-      return
-    }
-    const timer = setTimeout(
-      () => setVouched((last) => follow({ since: {} }, last)),
-      CALM_STATUS_REVEAL_DELAY_MS
-    )
-    return () => clearTimeout(timer)
-  }, [bridged, shown])
+  const letGo = useCallback(
+    (id: string) =>
+      setVouched((last) => {
+        const { [id]: _bridged, ...rest } = last.since
+        return follow({ since: rest }, last)
+      }),
+    []
+  )
+  useEachExpires(shown ? bridged : '', CALM_STATUS_REVEAL_DELAY_MS, letGo)
   return useCallback(
     (hostId, readAt) => {
       const from = since[hostId] ?? lastConnected[hostId]

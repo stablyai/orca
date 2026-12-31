@@ -92,8 +92,8 @@ export function useHomeBots(args: {
             if (answer.kind === 'bots' && answer.needsYouChangeInMs !== undefined) {
               delay = Math.min(delay, answer.needsYouChangeInMs)
             } else if (answer.kind === 'unreadable') {
-              // No notice says when it can be read; each try waits twice as long.
-              delay = Math.min(delay, 2000 * 2 ** state.dataUpdateCount)
+              // No notice says when it can be read: soon at launch, then once a minute.
+              delay = Math.min(delay, 60_000, 2000 * 2 ** state.dataUpdateCount)
             }
           }
           return Number.isFinite(delay)

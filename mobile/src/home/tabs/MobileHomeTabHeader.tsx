@@ -95,7 +95,7 @@ const stylesSheet = themedStyleSheet((colors) => ({
     flex: 1,
     minWidth: 0
   },
-  titleBesideNote: { flexShrink: 0, flexBasis: 'auto', maxWidth: '100%' },
+  titleBesideNote: { flexShrink: 0, flexBasis: 'auto', maxWidth: '70%' },
   note: { flexShrink: 1, minWidth: 0 },
   trailing: {
     flexDirection: 'row',
