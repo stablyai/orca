@@ -61,7 +61,7 @@ export const SHARE_BY_BOT_FOLDER: BotShareMethodAccess = {
 }
 
 /** The automation a call names, and the bot an edit moves it to. */
-export type NamedAutomation = { id: string; toBotId?: string }
+type NamedAutomation = { id: string; toBotId?: string }
 const AutomationParams = lazyZodSchema(() =>
   z.looseObject({
     id: z.string().optional(),
