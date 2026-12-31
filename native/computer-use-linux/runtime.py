@@ -2402,7 +2402,7 @@ def has_supplementary_character(text):
         return any(ord(char) > 0xFFFF for char in text)
     if any(ord(char) > 0xFFFF for char in text[:128]):
         return True
-    # The prefix avoids encoding early matches; this bound caps the copy at 2 MiB.
+    # The prefix avoids encoding early matches; this bound caps the UTF-16 payload at 4 MiB.
     # Supplementary scalars add a UTF-16 unit; surrogatepass keeps lone surrogates at one.
     return len(text.encode("utf-16-le", "surrogatepass")) > length * 2
 
