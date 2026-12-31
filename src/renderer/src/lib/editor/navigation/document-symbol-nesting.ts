@@ -24,18 +24,17 @@ export function findReachablePrivateMembers(
     endLineNumber: lineNumber,
     endColumn: column
   }
+  // Containers come first, so the innermost open one is a member's holder.
+  const open: number[] = []
   const members = symbols
     .flatMap((symbol, index) => {
-      if (symbol.name !== privateName) {
-        return []
+      while (open.length > 0 && !rangeContains(symbols[open.at(-1)!].range, symbol.range)) {
+        open.pop()
       }
-      // Containers come first, so the closest one before the member is its holder.
       // An unnamed class has no symbol of its own, so its members may have no holder (-1).
-      let holder = index - 1
-      while (holder >= 0 && !rangeContains(symbols[holder].range, symbol.range)) {
-        holder -= 1
-      }
-      return [{ symbol, holder }]
+      const holder = open.at(-1) ?? -1
+      open.push(index)
+      return symbol.name === privateName ? [{ symbol, holder }] : []
     })
     .filter(({ holder }) => holder === -1 || rangeContains(symbols[holder].range, cursor))
   const innermost = Math.max(...members.map(({ holder }) => holder))
