@@ -63,10 +63,13 @@ function stillLocal({ worktreeId, groupId }: OsDocumentTarget): boolean {
   )
 }
 
-async function openInRightSplit(target: OsDocumentTarget, filePath: string): Promise<void> {
+async function openInRightSplit(
+  target: OsDocumentTarget,
+  filePath: string
+): Promise<string | undefined> {
   // OS documents may be outside the project. Their floating-workspace basename
   // cannot identify a file relative to the active project's root.
-  await useAppStore.getState().openFile(
+  return useAppStore.getState().openFile(
     {
       filePath,
       relativePath: filePath,
@@ -97,12 +100,16 @@ async function openOsRequestedDocuments(documents: FileDocument[]): Promise<void
   for (const document of documents) {
     // Isolate per-file failures so a multi-file selection still opens the remaining documents.
     try {
-      if (target && stillLocal(target)) {
-        await openInRightSplit(target, document.filePath)
-      } else {
-        await openDocumentInFloatingWorkspace(store.openFile, document)
-        openedFloating = true
+      // A workspace switch can cancel the open while the editor checks for a file alias.
+      if (
+        target &&
+        stillLocal(target) &&
+        (await openInRightSplit(target, document.filePath)) !== undefined
+      ) {
+        continue
       }
+      await openDocumentInFloatingWorkspace(store.openFile, document)
+      openedFloating = true
     } catch (error) {
       reportOsRequestedDocumentFailure(error)
     }
