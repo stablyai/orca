@@ -274,9 +274,8 @@ export function createProjectHostSetupActions(
           displayName: args.displayName,
           setupMethod: 'cloned'
         })
-        if (added) {
-          claim(added.repo.id)
-        }
+        // A clone stays saved even when setting it up fails.
+        claim(added?.repo.id ?? repo.id)
         return added
       } catch (err) {
         console.error('Failed to clone project on host:', err)
