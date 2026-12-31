@@ -53,6 +53,9 @@ export function useIsStepping(): boolean {
   return useSyncExternalStore(listeners.subscribe, () => beside && stepping)
 }
 
+/** The same, for an event. */
+export const opensBesideNow = (): boolean => opener !== null
+
 /** Whether what Home opens stands beside it. */
 export const useOpensBeside = (): boolean =>
   useSyncExternalStore(listeners.subscribe, () => opener !== null)

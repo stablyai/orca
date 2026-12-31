@@ -33,10 +33,11 @@ export function PanesFrame({
 }) {
   const styles = useThemedStyles(stylesSheet)
   // The window less its side strip.
-  const room = useSafeAreaFrame().width
+  const { x: left, width: room } = useSafeAreaFrame()
   // Half folded like a book, each side keeps to its own half and the hinge stays clear.
   const split = useFoldSplit()
-  const hinge = wide && split?.axis === 'vertical' ? split : null
+  const hinge =
+    wide && split?.axis === 'vertical' ? { start: split.start - left, end: split.end - left } : null
   const listWidth = hinge?.start ?? LIST_WIDTH
   const screenStart = folded ? 0 : (hinge?.end ?? LIST_WIDTH)
   return (
@@ -62,7 +63,11 @@ export function PanesFrame({
         ]}
       >
         <PaneWidthContext value={wide ? room - screenStart : null}>
-          <PaneHingeContext value={folded ? hinge : null}>
+          <PaneHingeContext
+            value={
+              folded && hinge ? { past: room - hinge.end, gap: hinge.end - hinge.start } : null
+            }
+          >
             <HostSidebarShownContext value={wide}>{children}</HostSidebarShownContext>
           </PaneHingeContext>
         </PaneWidthContext>

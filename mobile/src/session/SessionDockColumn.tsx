@@ -98,7 +98,7 @@ function DockColumn({
       style={[
         styles.column,
         widthStyle,
-        hinge && { width: availableWidth - hinge.end, marginLeft: hinge.end - hinge.start },
+        hinge && { width: hinge.past, marginLeft: hinge.gap },
         overlaid && styles.overlaid
       ]}
     >

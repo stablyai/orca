@@ -20,7 +20,7 @@ import { stringifyRouteHref, type RouterHref } from './route-href'
 import { RouteLeftContext } from './route-shown'
 import { useBackClaim } from './use-back-claim.web'
 import { leaveHostRoute } from '../host-route-exit'
-import { BesideListContext, openBeside, standsBeside } from './open-beside.web'
+import { BesideListContext, openBeside, opensBesideNow, standsBeside } from './open-beside.web'
 import { isSettingsPage, SETTINGS_PATH } from '../settings/settings-pages'
 import { WorkspacePeerContext, workspacePeerHref } from './workspace-peer-route'
 import type { RouteHandoff, ShellSessionHandoff } from './route-handoff'
@@ -168,7 +168,9 @@ function postRouteToShell(
   return 'handed-off'
 }
 
-const isOnList = (list: string): boolean => window.location.pathname === list
+// Beside Settings' list there is nothing between a page and leaving; Home's side empties first.
+const isOnList = (list: string): boolean =>
+  window.location.pathname === list || (list === SETTINGS_PATH && opensBesideNow())
 
 // Keep only served/authorized targets local; hand others to native and stay put on refusal so unsupported native screens cannot mount under RN Web.
 // Local calls retain router options; handoff carries only href. Prefetch never opens native screens, while Back uses the stack that can actually pop.
