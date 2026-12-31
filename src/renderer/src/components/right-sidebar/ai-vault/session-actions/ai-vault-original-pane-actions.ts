@@ -71,7 +71,8 @@ export function useAiVaultOriginalPaneActions(): {
         ? Boolean(
             findStructuredAgentSessionTab(originalPaneLookupState.unifiedTabsByWorktree, {
               workspaceId: structured.workspaceId,
-              sessionId: structured.sessionId
+              sessionId: structured.sessionId,
+              executionHostId: session.executionHostId
             })
           )
         : false
