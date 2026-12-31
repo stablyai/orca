@@ -21,7 +21,7 @@ export const BOT_PR_WATCH_MIGRATION_SQL = `
   CREATE INDEX IF NOT EXISTS idx_bot_pr_watches_active_bot ON bot_pr_watches(bot_id, updated_at DESC) WHERE paused_reason IS NULL;
 `
 
-export type BotPrWatchOpenCandidate = Pick<
+type BotPrWatchOpenCandidate = Pick<
   BotPrWatchRecord,
   'botId' | 'prSubject' | 'itemUid' | 'chatId'
 > & { lastEventId: number }
@@ -31,7 +31,7 @@ export type BotPrWatchArmInput = BotPrWatchOpenCandidate & {
   now: number
 }
 export type BotPrWatchSyncScope = { itemUid: string } | { botId: string | null }
-export type BotPrWatchSyncResult = {
+type BotPrWatchSyncResult = {
   subscriptionChanged: boolean
   candidates: BotPrWatchOpenCandidate[]
   updatedWatches?: BotPrWatchRecord[]

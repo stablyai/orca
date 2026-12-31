@@ -18,7 +18,7 @@ type DefaultStore = Pick<Store, 'getSettings' | 'updateSettings'> &
   StorePartsPick<{ preferences: 'getOnboarding' }>
 
 /** Turns auto-update on by default when it is due, holding one timer only during a first day. */
-export function followAgentCliAutoUpdateDefault(store: DefaultStore, installedVersion: string) {
+function followAgentCliAutoUpdateDefault(store: DefaultStore, installedVersion: string) {
   let timer: NodeJS.Timeout | undefined
   let stopResume: (() => void) | undefined
   const dispose = () => {

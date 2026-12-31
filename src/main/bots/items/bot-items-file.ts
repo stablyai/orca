@@ -40,7 +40,7 @@ export function openBotItemsFile(path: string): {
   return { db, access, readerReady }
 }
 
-export type OpenBotItemsFileReadOnlyResult =
+type OpenBotItemsFileReadOnlyResult =
   | { fallbackToWriter: true }
   | { fallbackToWriter: false; db: SyncDatabase }
 

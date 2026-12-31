@@ -12,9 +12,9 @@ import {
 import type { TerminalPanePlacement } from '#shared/workspace-layout/terminal-topology/terminal-pane-placement'
 import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
 
-export type PtyBindingPath = 'durable_match' | 'durability_only' | 'mutation'
+type PtyBindingPath = 'durable_match' | 'durability_only' | 'mutation'
 
-export type PtyBindingSpanOutcome = 'fast_lane' | 'flushed' | 'refused' | 'threw'
+type PtyBindingSpanOutcome = 'fast_lane' | 'flushed' | 'refused' | 'threw'
 
 /** Tracing-only origin separates reattach hit rates from fresh spawns, which always flush. */
 export type PtyBindingOrigin = 'reattach' | 'spawn' | 'relay_reattach' | 'split' | 'unknown'
@@ -34,7 +34,7 @@ export function spawnCommitBindingOrigin(
 }
 
 // Cap successful match traces; always record mutations, refusals and failures.
-export const PTY_BINDING_FAST_LANE_SPAN_BUDGET_PER_WINDOW = 200
+const PTY_BINDING_FAST_LANE_SPAN_BUDGET_PER_WINDOW = 200
 const FAST_LANE_WINDOW_MS = 60_000
 
 let fastLaneWindow: { startMs: number; emitted: number } | null = null
