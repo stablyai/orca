@@ -36,6 +36,48 @@ const EMPTY_PAUSED_ACCOUNTS: PausedAccounts = {}
 const EMPTY_SOFT_USAGE_CAPS: SoftUsageCaps = {}
 const NO_PROVIDER_CHOICES: ProviderChoices = {}
 
+async function persistSoftUsageCap(args: {
+  owner: string | null
+  provider: AutomaticAccountSwitchProvider
+  id: string
+  cap: AccountSoftUsageCap | null
+  updateFailedMessage: string
+  onRemoteSaved: () => void
+  onLocalStart: () => () => void
+}): Promise<void> {
+  const rpcTarget = args.owner
+    ? ({ kind: 'environment', environmentId: args.owner } as const)
+    : ({ kind: 'local' } as const)
+  const params =
+    args.cap === null
+      ? { provider: args.provider, accountId: args.id, clear: true as const }
+      : {
+          provider: args.provider,
+          accountId: args.id,
+          sessionPercent: args.cap.sessionPercent ?? null,
+          weeklyPercent: args.cap.weeklyPercent ?? null
+        }
+  if (args.owner) {
+    try {
+      await callRuntimeRpc(rpcTarget, 'accounts.setSoftUsageCap', params)
+      args.onRemoteSaved()
+    } catch (error) {
+      toast.error(args.updateFailedMessage, { description: errorMessage(error) })
+      throw error
+    }
+    return
+  }
+  const clearPending = args.onLocalStart()
+  try {
+    await callRuntimeRpc(rpcTarget, 'accounts.setSoftUsageCap', params)
+  } catch (error) {
+    toast.error(args.updateFailedMessage, { description: errorMessage(error) })
+    throw error
+  } finally {
+    clearPending()
+  }
+}
+
 type ProviderChoices = NonNullable<GlobalSettings['automaticAccountSwitchingByProvider']>
 
 type HostAutomaticSwitchState = {
@@ -174,43 +216,26 @@ export function useAutomaticAccountSwitching({
             provider: AutomaticAccountSwitchProvider,
             id: string,
             cap: AccountSoftUsageCap | null
-          ) => {
-            const rpcTarget = owner
-              ? ({ kind: 'environment', environmentId: owner } as const)
-              : ({ kind: 'local' } as const)
-            const params =
-              cap === null
-                ? { provider, accountId: id, clear: true as const }
-                : {
-                    provider,
-                    accountId: id,
-                    sessionPercent: cap.sessionPercent ?? null,
-                    weeklyPercent: cap.weeklyPercent ?? null
+          ) =>
+            persistSoftUsageCap({
+              owner,
+              provider,
+              id,
+              cap,
+              updateFailedMessage,
+              onRemoteSaved: retry,
+              onLocalStart: () => {
+                const nextProviderCaps = withAccountSoftUsageCap(softCapsValue[provider], id, cap)
+                const nextMap: SoftUsageCaps = { ...softCapsValue, [provider]: nextProviderCaps }
+                const generation = ++localCapsGenerationRef.current
+                setLocalPendingCaps(nextMap)
+                return () => {
+                  if (generation === localCapsGenerationRef.current) {
+                    setLocalPendingCaps(null)
                   }
-            if (owner) {
-              void callRuntimeRpc(rpcTarget, 'accounts.setSoftUsageCap', params)
-                .then(() => {
-                  retry()
-                })
-                .catch((error) => {
-                  toast.error(updateFailedMessage, { description: errorMessage(error) })
-                })
-              return
-            }
-            const nextProviderCaps = withAccountSoftUsageCap(softCapsValue[provider], id, cap)
-            const nextMap: SoftUsageCaps = { ...softCapsValue, [provider]: nextProviderCaps }
-            const generation = ++localCapsGenerationRef.current
-            setLocalPendingCaps(nextMap)
-            void callRuntimeRpc(rpcTarget, 'accounts.setSoftUsageCap', params)
-              .catch((error) => {
-                toast.error(updateFailedMessage, { description: errorMessage(error) })
-              })
-              .finally(() => {
-                if (generation === localCapsGenerationRef.current) {
-                  setLocalPendingCaps(null)
                 }
-              })
-          }
+              }
+            })
         }
       : undefined
 

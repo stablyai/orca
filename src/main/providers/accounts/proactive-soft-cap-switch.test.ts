@@ -10,7 +10,12 @@ import {
   createManagedAuth,
   encodeJwtPart
 } from '../../codex-accounts/runtime-home/runtime-home-service-test-harness'
-import { isCodexHostAccountBlocked } from '../../codex/history/resume/codex-resume-account-eligibility'
+import {
+  assertCodexAutomaticResumeOwnerEligible,
+  isCodexHostAccountBlocked,
+  isCodexHostHomeBlocked,
+  resolveEligibleSelectedCodexTarget
+} from '../../codex/history/resume/codex-resume-account-eligibility'
 import { hasActiveTurnForProvider } from '../../native-chat/agent-session-wire/host/structured-agent-session-conversation-reads'
 import { createAccountRecoveryDeps } from '../../runtime/agent-session/installation/account-recovery-turn-feed'
 import { switchTargetHold } from '../../runtime/agent-session/installation/switch-target-hold'
@@ -375,6 +380,115 @@ describe('soft-cap manual-pick floor during Codex resume and target hold', () =>
     ).toBe(true)
   })
 
+  it('prefers advancing off a soft-capped Codex account on resume, but allows resuming on it when no uncapped account exists', async () => {
+    const { root, settings } = await seedCodexAccounts(['a', 'b'])
+    settings.codexShareHistoryAcrossAccounts = true
+    settings.softUsageCaps = {
+      codex: { a: { sessionPercent: 30 }, b: { sessionPercent: 30 } }
+    }
+    const homeA = settings.codexManagedAccounts[0]!.managedHomePath
+    const homeB = settings.codexManagedAccounts[1]!.managedHomePath
+    const systemHome = join(root, '.codex')
+    const bothCapped = indexAccountUsageObservations(codexReading('a', 40, 10, NOW - 1_000), [
+      { accountId: 'b', rateLimits: codexReading('b', 40, 10, NOW - 1_000) }
+    ])
+
+    // Both A and B are soft-capped: advance tries, finds no uncapped account, and resume still succeeds on A.
+    const advanceNoOther = vi.fn(async () => false)
+    await expect(
+      resolveEligibleSelectedCodexTarget({
+        sourceHome: homeA,
+        transcriptPath: join(homeA, 'sessions', 't.jsonl'),
+        systemHomePath: systemHome,
+        canAdvance: true,
+        getSettings: () => settings,
+        resolveSelectedHome: () => homeA,
+        observations: () => bothCapped,
+        advanceBlockedSelection: advanceNoOther,
+        now: () => NOW
+      })
+    ).resolves.toEqual({ selectedAccountCodexHome: homeA, targetHome: homeA, owner: 'a' })
+    expect(advanceNoOther).toHaveBeenCalledTimes(1)
+
+    // With shared history off and a soft-capped original account, hard-refusal checks still permit resume.
+    settings.codexShareHistoryAcrossAccounts = false
+    expect(
+      isCodexHostHomeBlocked(homeA, systemHome, settings, bothCapped, NOW, undefined, true)
+    ).toBe(false)
+    expect(
+      isCodexHostHomeBlocked(homeA, systemHome, settings, bothCapped, NOW, undefined, false)
+    ).toBe(true)
+    expect(() =>
+      assertCodexAutomaticResumeOwnerEligible({
+        launchCodexHomePath: homeA,
+        systemCodexHomePath: systemHome,
+        expectedSelectedAccountId: 'a',
+        settings,
+        observations: bothCapped,
+        now: NOW
+      })
+    ).not.toThrow()
+
+    // Paused accounts are still refused even when soft caps are ignored.
+    const pausedSettings = { ...settings, pausedAccounts: { codex: ['a'] } }
+    expect(
+      isCodexHostHomeBlocked(homeA, systemHome, pausedSettings, bothCapped, NOW, undefined, true)
+    ).toBe(true)
+
+    // When B is uncapped and advance switches to B, resume advances to B.
+    settings.codexShareHistoryAcrossAccounts = true
+    let selectedHome = homeA
+    const bUncapped = indexAccountUsageObservations(codexReading('a', 40, 10, NOW - 1_000), [
+      { accountId: 'b', rateLimits: codexReading('b', 10, 10, NOW - 1_000) }
+    ])
+    await expect(
+      resolveEligibleSelectedCodexTarget({
+        sourceHome: homeA,
+        transcriptPath: join(homeA, 'sessions', 't.jsonl'),
+        systemHomePath: systemHome,
+        canAdvance: true,
+        getSettings: () => settings,
+        resolveSelectedHome: () => selectedHome,
+        observations: () => bUncapped,
+        advanceBlockedSelection: async () => {
+          settings.activeCodexManagedAccountId = 'b'
+          settings.activeCodexManagedAccountIdsByRuntime = { host: 'b', wsl: {} }
+          selectedHome = homeB
+          return true
+        },
+        now: () => NOW
+      })
+    ).resolves.toEqual({ selectedAccountCodexHome: homeB, targetHome: homeB, owner: 'b' })
+
+    // Hard 100% limit still refuses resume when no alternative exists.
+    settings.activeCodexManagedAccountId = 'a'
+    settings.activeCodexManagedAccountIdsByRuntime = { host: 'a', wsl: {} }
+    const hardSpent = indexAccountUsageObservations(codexReading('a', 100, 10, NOW - 1_000), [])
+    await expect(
+      resolveEligibleSelectedCodexTarget({
+        sourceHome: homeA,
+        transcriptPath: join(homeA, 'sessions', 't.jsonl'),
+        systemHomePath: systemHome,
+        canAdvance: true,
+        getSettings: () => settings,
+        resolveSelectedHome: () => homeA,
+        observations: () => hardSpent,
+        advanceBlockedSelection: async () => false,
+        now: () => NOW
+      })
+    ).rejects.toThrow()
+    expect(() =>
+      assertCodexAutomaticResumeOwnerEligible({
+        launchCodexHomePath: homeA,
+        systemCodexHomePath: systemHome,
+        expectedSelectedAccountId: 'a',
+        settings,
+        observations: hardSpent,
+        now: NOW
+      })
+    ).toThrow()
+  })
+
   it('ignores soft-cap hold in switchTargetHold for manual overrides or disabled auto-switching while preserving hard holds', async () => {
     const { settings } = await seedCodexAccounts(['a', 'b'])
     settings.activeCodexManagedAccountId = 'b'
@@ -531,7 +645,15 @@ describe('soft-cap manual-pick floor during Codex resume and target hold', () =>
       },
       NOW
     )
+    recovery.noteTurnSucceeded(
+      {
+        provider: 'antigravity',
+        launchedAccount: undefined,
+        location: { wslDistro: null }
+      },
+      NOW
+    )
     await Promise.resolve()
-    expect(checkedProviders).toEqual(['codex'])
+    expect(checkedProviders).toEqual(['codex', 'antigravity'])
   })
 })

@@ -18,6 +18,7 @@ import {
   CLAUDE_NON_SUBSCRIPTION_ENV,
   isNonSubscriptionEnvInUse
 } from '../../../claude/structured/lifecycle/claude-structured-acquisition-message'
+import type { ProactiveSoftCapProvider } from '../../../providers/accounts/proactive-soft-cap-switch'
 import type { RateLimitService } from '../../../rate-limits/service/rate-limit-service'
 import type { StructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-host'
 type Cooldowns = Partial<Pick<GlobalSettings, 'accountCooldowns' | 'accountFallbackCooldowns'>>
@@ -29,7 +30,7 @@ export type AccountRecoveryOptions = {
   rateLimitsSource?: {
     usageRateLimits(): RateLimitService | null
     onRateLimits: Set<(service: RateLimitService) => void>
-    checkProactiveSoftCapSwitch?: (provider: MP) => Promise<void>
+    checkProactiveSoftCapSwitch?: (provider: ProactiveSoftCapProvider) => Promise<void>
   }
 }
 type Seen = [run: number | null, idle: number, start: number | null, paused: boolean, turn?: string]
@@ -112,11 +113,16 @@ export function createAccountRecoveryDeps(
     ) => {
       try {
         const { provider: p, launchedAccount: acc } = rec
-        if (
-          (p !== 'claude' && p !== 'codex') ||
-          rec.location.wslDistro !== null ||
-          options?.isNonSubscription?.(p)
-        ) {
+        if (rec.location.wslDistro !== null) {
+          return
+        }
+        if (p === 'antigravity') {
+          queueMicrotask(() => {
+            void options?.rateLimitsSource?.checkProactiveSoftCapSwitch?.('antigravity')
+          })
+          return
+        }
+        if ((p !== 'claude' && p !== 'codex') || options?.isNonSubscription?.(p)) {
           return
         }
         const key =

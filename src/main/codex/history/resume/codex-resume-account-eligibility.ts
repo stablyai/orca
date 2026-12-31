@@ -43,6 +43,8 @@ export function isCodexHostAccountBlocked(args: {
   settings: Partial<GlobalSettings>
   observations: ReturnType<RateLimitService['cachedAccountUsage']> | undefined
   now: number
+  /** Skip soft-cap checks for hard resume-refusal gates while still enforcing hard limits, pauses, and sign-outs. */
+  ignoreSoftCap?: boolean
 }): boolean {
   const { accountId, settings, observations, now } = args
   if (accountId === undefined) {
@@ -65,6 +67,7 @@ export function isCodexHostAccountBlocked(args: {
   const payers = [hostCooldownPayer('codex', accountId)]
   // Respect a newer manual-pick floor (or disabled auto-switching) for soft caps while keeping hard limits strict.
   const applySoftCap =
+    !args.ignoreSoftCap &&
     isAutomaticSwitchingOn(settings, 'codex') &&
     (accountId !== hostSelectionId('codex', settings) ||
       !latest ||
@@ -127,7 +130,8 @@ export const isCodexHostHomeBlocked = (
   settings: GlobalSettings | undefined,
   observations: ReturnType<RateLimitService['cachedAccountUsage']> | undefined,
   now: number,
-  systemResume?: CodexSystemResume
+  systemResume?: CodexSystemResume,
+  ignoreSoftCap = false
 ): boolean =>
   !settings ||
   isCodexHostAccountBlocked({
@@ -135,7 +139,8 @@ export const isCodexHostHomeBlocked = (
     systemResume: codexHomePathsEqual(homePath, systemCodexHomePath) ? systemResume : undefined,
     settings,
     observations,
-    now
+    now,
+    ignoreSoftCap
   })
 
 export function assertCodexAutomaticResumeOwnerEligible(args: {
@@ -170,7 +175,8 @@ export function assertCodexAutomaticResumeOwnerEligible(args: {
       settings,
       args.observations,
       args.now,
-      args.systemResume
+      args.systemResume,
+      true
     )
   ) {
     throw new Error(CODEX_RESUME_AUTH_UNAVAILABLE_MESSAGE)
@@ -208,13 +214,18 @@ export async function resolveEligibleSelectedCodexTarget(args: {
   let owner = current
     ? resolveCodexHostHomeOwner(targetHome, args.systemHomePath, current)
     : undefined
-  const blocked = (id: string | null | undefined, settings: GlobalSettings) =>
+  const blocked = (
+    id: string | null | undefined,
+    settings: GlobalSettings,
+    ignoreSoftCap = false
+  ) =>
     isCodexHostAccountBlocked({
       accountId: id,
       systemResume: selectedAccountCodexHome === null ? args.systemResume : undefined,
       settings,
       observations: args.observations(),
-      now: args.now()
+      now: args.now(),
+      ignoreSoftCap
     })
   if (args.canAdvance && (!current || blocked(owner, current))) {
     await args.advanceBlockedSelection?.({
@@ -229,11 +240,12 @@ export async function resolveEligibleSelectedCodexTarget(args: {
       ? resolveCodexHostHomeOwner(targetHome, args.systemHomePath, current)
       : undefined
   }
+  // A soft cap prefers advancing to an uncapped account, but never refuses resume when real quota remains.
   if (
     !current ||
     !isCodexHistorySharedAcrossAccounts(current) ||
     owner === undefined ||
-    blocked(owner, current)
+    blocked(owner, current, true)
   ) {
     throw new Error(CODEX_RESUME_AUTH_UNAVAILABLE_MESSAGE)
   }

@@ -456,13 +456,17 @@ export function AccountsPane({
         target={softCapDialog.target}
         saveUnavailable={!automaticSwitching?.softUsageCaps}
         onClose={() => softCapDialog.setTarget(null)}
-        onSave={(target, cap) => {
+        onSave={async (target, cap) => {
           const saver = automaticSwitching?.softUsageCaps
           if (!saver) {
-            return false
+            throw new Error(
+              t(
+                'accounts.softCap.unavailableError',
+                'Turn on automatic account switching to save soft usage caps.'
+              )
+            )
           }
-          saver.set(target.provider, target.id, cap)
-          return true
+          await saver.set(target.provider, target.id, cap)
         }}
       />
       <CodexResetConfirmation {...resetDialogProps} />

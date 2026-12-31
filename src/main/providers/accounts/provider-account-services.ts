@@ -34,7 +34,7 @@ import {
 } from './status-bar-usage-policy-sync'
 import { providerLiveUsageAccounts } from './provider-live-usage-accounts'
 import { installProviderAccountSoftCapHooks } from './provider-soft-cap-hooks'
-import type { OrderedAccountProvider } from '#shared/agent-accounts/provider-account-order'
+import type { ProactiveSoftCapProvider } from './proactive-soft-cap-switch'
 
 export type { ProviderAccountStatusBarVisibilitySource }
 
@@ -44,7 +44,7 @@ type ProviderAccountServices = {
   codexAccounts: CodexAccountService
   claudeRuntimeAuth: ClaudeRuntimeAuthService
   claudeAccounts: ClaudeAccountService
-  checkProactiveSoftCapSwitch: (provider: OrderedAccountProvider) => Promise<void>
+  checkProactiveSoftCapSwitch: (provider: ProactiveSoftCapProvider) => Promise<void>
 }
 
 export function createProviderAccountServices(

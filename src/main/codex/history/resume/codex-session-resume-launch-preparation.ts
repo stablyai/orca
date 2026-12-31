@@ -292,7 +292,15 @@ export function createCodexSessionResumeLaunchPreparation(deps: {
     const usage = () => deps.getRateLimits?.()?.cachedAccountUsage('codex', true)
     const now = () => (deps.now ?? Date.now)()
     const isHomeBlocked = (home: string) =>
-      isCodexHostHomeBlocked(home, systemHomePath, deps.getSettings(), usage(), now(), systemResume)
+      isCodexHostHomeBlocked(
+        home,
+        systemHomePath,
+        deps.getSettings(),
+        usage(),
+        now(),
+        systemResume,
+        true
+      )
     let keptOldAccount = false
     let expectedSelectedAccountId: string | null | undefined
     let requireEligibleAutomaticAccount = false

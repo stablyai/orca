@@ -42,6 +42,8 @@ import { logNoAccountOnce } from './next-account-skip-log'
 const SKIP_DEDUPE_MS = 60_000
 const REREAD_WAIT_MS = 10_000
 
+export type ProactiveSoftCapProvider = OrderedAccountProvider | 'antigravity'
+
 type ProactiveSoftCapSwitchResult =
   | { outcome: 'disabled' }
   | { outcome: 'busy' }
@@ -71,6 +73,7 @@ type ProactiveSoftCapSwitchDeps = {
     id: string,
     beforeCommit: (stillIdle: () => boolean) => void
   ) => Promise<{ activeAccountId: string | null } | undefined> | undefined
+  checkAntigravity?: () => Promise<ProactiveSoftCapSwitchResult>
   now?: () => number
 }
 
@@ -431,7 +434,10 @@ export function createProactiveSoftCapSwitcher(deps: ProactiveSoftCapSwitchDeps)
     return flight
   }
 
-  const check = (provider: OrderedAccountProvider): Promise<ProactiveSoftCapSwitchResult> => {
+  const check = (provider: ProactiveSoftCapProvider): Promise<ProactiveSoftCapSwitchResult> => {
+    if (provider === 'antigravity') {
+      return deps.checkAntigravity?.() ?? Promise.resolve({ outcome: 'no-cap' })
+    }
     if (!inFlight.has(provider)) {
       return launch(provider)
     }
@@ -445,7 +451,7 @@ export function createProactiveSoftCapSwitcher(deps: ProactiveSoftCapSwitchDeps)
   }
 
   const checkAll = (): Promise<void> =>
-    Promise.all([check('claude'), check('codex')]).then(() => undefined)
+    Promise.all([check('claude'), check('codex'), check('antigravity')]).then(() => undefined)
 
   return { check, checkAll }
 }

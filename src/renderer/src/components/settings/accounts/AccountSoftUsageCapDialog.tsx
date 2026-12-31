@@ -1,4 +1,4 @@
-import { useId, useState, type Dispatch, type SetStateAction } from 'react'
+import { useId, useRef, useState, type Dispatch, type SetStateAction } from 'react'
 import {
   SOFT_USAGE_CAP_MAX_PERCENT,
   SOFT_USAGE_CAP_MIN_PERCENT,
@@ -17,6 +17,7 @@ import {
 import { Input } from '../../ui/input'
 import { Label } from '../../ui/label'
 import type { SoftUsageCapTarget } from './accounts-pane-types'
+import { submitSoftUsageCapChange } from './soft-usage-cap-submit'
 
 function parsePercentField(raw: string): { valid: boolean; value: number | undefined } {
   const trimmed = raw.trim()
@@ -42,7 +43,7 @@ function AccountSoftUsageCapForm({
   target: SoftUsageCapTarget
   saveUnavailable: boolean
   onClose: () => void
-  onSave: (cap: AccountSoftUsageCap | null) => boolean
+  onSave: (cap: AccountSoftUsageCap | null) => Promise<void>
 }): React.JSX.Element {
   const t = useTranslate()
   const sessionId = useId()
@@ -53,6 +54,9 @@ function AccountSoftUsageCapForm({
   const [weeklyInput, setWeeklyInput] = useState(() =>
     target.cap?.weeklyPercent !== undefined ? String(target.cap.weeklyPercent) : ''
   )
+  const [saving, setSaving] = useState(false)
+  const [saveError, setSaveError] = useState<string | null>(null)
+  const savingRef = useRef(false)
   const sessionParsed = parsePercentField(sessionInput)
   const weeklyParsed = parsePercentField(weeklyInput)
   const hasExisting =
@@ -66,22 +70,40 @@ function AccountSoftUsageCapForm({
     'accounts.softCap.unavailableError',
     'Turn on automatic account switching to save soft usage caps.'
   )
+  const fallbackErrorMessage = t(
+    'accounts.automaticSwitch.saveFailed',
+    'Could not save automatic account switching'
+  )
+
+  const runSave = (cap: AccountSoftUsageCap | null): void => {
+    void submitSoftUsageCapChange({
+      cap,
+      saveUnavailable,
+      unavailableMessage,
+      fallbackErrorMessage,
+      isSaving: () => savingRef.current,
+      setSaving: (next) => {
+        savingRef.current = next
+        setSaving(next)
+      },
+      setSaveError,
+      onSave,
+      onClose
+    })
+  }
 
   const handleSubmit = (event: React.FormEvent<HTMLFormElement>): void => {
     event.preventDefault()
-    if (hasError || saveUnavailable) {
+    if (hasError) {
       return
     }
     const nextCap: AccountSoftUsageCap = {
       ...(sessionParsed.value !== undefined ? { sessionPercent: sessionParsed.value } : {}),
       ...(weeklyParsed.value !== undefined ? { weeklyPercent: weeklyParsed.value } : {})
     }
-    const saved = onSave(
+    runSave(
       nextCap.sessionPercent !== undefined || nextCap.weeklyPercent !== undefined ? nextCap : null
     )
-    if (saved) {
-      onClose()
-    }
   }
 
   return (
@@ -111,8 +133,12 @@ function AccountSoftUsageCapForm({
             density="compact"
             placeholder="100"
             value={sessionInput}
+            disabled={saving}
             aria-invalid={!sessionParsed.valid || undefined}
-            onChange={(event) => setSessionInput(event.target.value)}
+            onChange={(event) => {
+              setSessionInput(event.target.value)
+              setSaveError(null)
+            }}
           />
         </div>
         <div className="space-y-1.5">
@@ -129,8 +155,12 @@ function AccountSoftUsageCapForm({
             density="compact"
             placeholder="100"
             value={weeklyInput}
+            disabled={saving}
             aria-invalid={!weeklyParsed.valid || undefined}
-            onChange={(event) => setWeeklyInput(event.target.value)}
+            onChange={(event) => {
+              setWeeklyInput(event.target.value)
+              setSaveError(null)
+            }}
           />
         </div>
         {hasError ? (
@@ -141,6 +171,10 @@ function AccountSoftUsageCapForm({
           <p role="alert" className="text-xs text-destructive">
             {unavailableMessage}
           </p>
+        ) : saveError ? (
+          <p role="alert" className="text-xs text-destructive">
+            {saveError}
+          </p>
         ) : null}
       </div>
       <DialogFooter className="sm:justify-between">
@@ -149,22 +183,18 @@ function AccountSoftUsageCapForm({
             <Button
               type="button"
               variant="ghost"
-              disabled={saveUnavailable}
-              onClick={() => {
-                if (!saveUnavailable && onSave(null)) {
-                  onClose()
-                }
-              }}
+              disabled={saveUnavailable || saving}
+              onClick={() => runSave(null)}
             >
               {t('accounts.softCap.clear', 'Clear cap')}
             </Button>
           ) : null}
         </div>
         <div className="flex items-center gap-2">
-          <Button type="button" variant="ghost" onClick={onClose}>
+          <Button type="button" variant="ghost" disabled={saving} onClick={onClose}>
             {t('accounts.softCap.cancel', 'Cancel')}
           </Button>
-          <Button type="submit" disabled={hasError || saveUnavailable}>
+          <Button type="submit" disabled={hasError || saveUnavailable || saving}>
             {t('accounts.softCap.save', 'Save')}
           </Button>
         </div>
@@ -199,7 +229,7 @@ export function AccountSoftUsageCapDialog({
   target: SoftUsageCapTarget | null
   saveUnavailable?: boolean
   onClose: () => void
-  onSave: (target: SoftUsageCapTarget, cap: AccountSoftUsageCap | null) => boolean
+  onSave: (target: SoftUsageCapTarget, cap: AccountSoftUsageCap | null) => Promise<void>
 }): React.JSX.Element {
   return (
     <Dialog

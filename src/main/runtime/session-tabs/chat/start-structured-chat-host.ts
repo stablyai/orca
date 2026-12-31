@@ -110,7 +110,7 @@ function sessionEventDeps(
     redriveRestoredStructuredMail: () => mail.redriveRestoredStructuredMail(),
     onSessionAtRest: (sessionId) => {
       const agent = getStructuredAgentSessionHost()?.reads.sessionAgent(sessionId)
-      if (agent === 'claude' || agent === 'codex') {
+      if (agent === 'claude' || agent === 'codex' || agent === 'antigravity') {
         void host.accounts.checkProactiveSoftCapSwitch(agent)
       }
     },

@@ -11,8 +11,16 @@ import {
   isSameClaudeLogin,
   readClaudeFolderLoginAsync
 } from '../../claude-accounts/sign-in/claude-account-folder'
+import { getAntigravityAccountService } from '../../antigravity/accounts/native-account-host'
+import { resolveHostStructuredAgentLaunchEnvironment } from '../../runtime/agent-session/launch/structured-agent-launch-support'
+import { applyAntigravityAccountSelection } from '../../runtime/rpc/methods/accounts/antigravity-account-select'
 import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
-import { createProactiveSoftCapSwitcher } from './proactive-soft-cap-switch'
+import { isWslGuestProcessAsync } from '../../wsl/filesystem/wsl-guest-windows-drive-path'
+import { createProactiveAntigravitySoftCapSwitcher } from './proactive-antigravity-soft-cap-switch'
+import {
+  createProactiveSoftCapSwitcher,
+  type ProactiveSoftCapProvider
+} from './proactive-soft-cap-switch'
 import { hostSelectionId } from './host-account-mutation-queue'
 
 export async function resolveProviderHostHome(
@@ -72,7 +80,7 @@ export function installProviderAccountSoftCapHooks(deps: {
   codexRuntimeHome: CodexRuntimeHomeService
   claudeAccounts: ClaudeAccountService
   claudeRuntimeAuth: ClaudeRuntimeAuthService
-}): { checkProactiveSoftCapSwitch: (provider: OrderedAccountProvider) => Promise<void> } {
+}): { checkProactiveSoftCapSwitch: (provider: ProactiveSoftCapProvider) => Promise<void> } {
   const { store, rateLimits, codexAccounts, codexRuntimeHome, claudeAccounts, claudeRuntimeAuth } =
     deps
   // Parity with Claude/Antigravity: idle Codex chats restart on the newly selected account.
@@ -84,6 +92,43 @@ export function installProviderAccountSoftCapHooks(deps: {
       .catch((error: unknown) => {
         console.warn('[accounts] Failed to release idle chats after Codex account switch:', error)
       })
+  })
+  const antigravitySelectionRuntime = {
+    requireStore: () => store,
+    getUsageRateLimits: () => rateLimits,
+    onAntigravityAccountSwitched: async () => ({})
+  }
+  const agyHostReady =
+    process.platform !== 'linux'
+      ? Promise.resolve(true)
+      : process.env.WSL_DISTRO_NAME?.trim() || process.env.WSL_INTEROP?.trim()
+        ? Promise.resolve(false)
+        : isWslGuestProcessAsync().then((isWsl) => !isWsl)
+  const antigravitySwitcher = createProactiveAntigravitySoftCapSwitcher({
+    settings: () => store.getSettings(),
+    rateLimits: () => rateLimits,
+    getService: () => getAntigravityAccountService({ runtime: 'host' }),
+    isAgyHostReady: () => agyHostReady,
+    launchEnv: (settings) =>
+      resolveHostStructuredAgentLaunchEnvironment('antigravity', settings, true),
+    hasActiveStreamingTurn: () =>
+      getStructuredAgentSessionHost()?.reads.hasActiveTurnForAgent('antigravity') === true,
+    select: async (service, accountId, guard) => {
+      const agyService = await getAntigravityAccountService({ runtime: 'host' })
+      if (agyService !== service) {
+        return undefined
+      }
+      return applyAntigravityAccountSelection(
+        antigravitySelectionRuntime,
+        agyService,
+        {
+          target: { runtime: 'host', wslDistro: null },
+          accountId,
+          movesRunningSessions: true
+        },
+        guard
+      )
+    }
   })
   const switcher = createProactiveSoftCapSwitcher({
     settings: () => store.getSettings(),
@@ -106,7 +151,8 @@ export function installProviderAccountSoftCapHooks(deps: {
     select: (provider, id, beforeCommit) =>
       provider === 'claude'
         ? claudeAccounts.selectHostAccountIfIdle(id, beforeCommit)
-        : codexAccounts.selectHostAccountIfIdle(id, beforeCommit)
+        : codexAccounts.selectHostAccountIfIdle(id, beforeCommit),
+    checkAntigravity: () => antigravitySwitcher.check()
   })
   rateLimits.onUsageRevision(() => {
     void switcher.checkAll()
@@ -116,7 +162,8 @@ export function installProviderAccountSoftCapHooks(deps: {
       'softUsageCaps' in updates ||
       'automaticAccountSwitching' in updates ||
       'automaticAccountSwitchingByProvider' in updates ||
-      'pausedAccounts' in updates
+      'pausedAccounts' in updates ||
+      'antigravityChatAuth' in updates
     ) {
       void switcher.checkAll()
     }

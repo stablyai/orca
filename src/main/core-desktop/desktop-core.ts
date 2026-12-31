@@ -1,5 +1,5 @@
 import type { AutomationUsageClient } from '#shared/backend/backend-service-contract'
-import type { OrderedAccountProvider } from '#shared/agent-accounts/provider-account-order'
+import type { ProactiveSoftCapProvider } from '../providers/accounts/proactive-soft-cap-switch'
 import type { StatsCollector } from '../stats/collector'
 import type { UsageWorktreeHistory } from '../usage/worktree-attribution/usage-worktree-history'
 import type { CodexAccountService } from '../codex-accounts/service'
@@ -42,7 +42,7 @@ export class DesktopCore {
   codexSessionMigration: ReturnType<typeof createCodexSessionMigrationScheduler> | null = null
   claudeAccounts: ClaudeAccountService | null = null
   claudeRuntimeAuth: ClaudeRuntimeAuthService | null = null
-  checkProactiveSoftCapSwitch: ((provider: OrderedAccountProvider) => Promise<void>) | null = null
+  checkProactiveSoftCapSwitch: ((provider: ProactiveSoftCapProvider) => Promise<void>) | null = null
   orcaAccount: OrcaAccountService | null = null
   stopTeamPolicyRefresh: (() => void) | null = null
   runtime: OrcaRuntimeService | null = null

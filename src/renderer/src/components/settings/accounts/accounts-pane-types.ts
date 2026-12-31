@@ -31,7 +31,7 @@ export type AccountsPaneSoftUsageCaps = {
     provider: AutomaticAccountSwitchProvider,
     id: string,
     cap: AccountSoftUsageCap | null
-  ) => void
+  ) => Promise<void>
 }
 
 export type SoftUsageCapTarget = {
