@@ -28,14 +28,18 @@ export function createBotResultPlacesHook({
 }: Pick<typeof React, 'useEffect' | 'useState'>) {
   return useBotResultPlaces
 
-  /** The answer to this very question; one to another is as if it never came. */
+  /** The answer to this very question from this very computer; any other is as if it never came. */
   function useAnswer(
     ask: AskResultPlaces,
     { botId, opening, saved, query }: Question,
     asks: boolean
   ) {
     const key = JSON.stringify([botId, opening, saved, query])
-    const [got, setGot] = useState<{ key: string; answer: BotResultPlaces | null } | null>(null)
+    const [got, setGot] = useState<{
+      ask: AskResultPlaces
+      key: string
+      answer: BotResultPlaces | null
+    } | null>(null)
     useEffect(() => {
       if (!asks) {
         return
@@ -45,7 +49,7 @@ export function createBotResultPlacesHook({
         const params = { botId, ...(saved ? { saved } : {}), ...(query ? { query } : {}) }
         const answer = await ask(params, stop.signal).catch(() => null)
         if (!stop.signal.aborted) {
-          setGot({ key, answer })
+          setGot({ ask, key, answer })
         }
       }
       const timer = setTimeout(() => void send(), query ? SEARCH_PAUSE_MS : 0)
@@ -54,7 +58,7 @@ export function createBotResultPlacesHook({
         clearTimeout(timer)
       }
     }, [ask, asks, botId, key, query, saved])
-    const current = asks && got?.key === key ? got : null
+    const current = asks && got?.ask === ask && got.key === key ? got : null
     return {
       waiting: asks && !current,
       failed: current !== null && current.answer === null,
