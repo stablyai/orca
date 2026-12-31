@@ -3227,7 +3227,7 @@
         "emptyPlain": "Vide",
         "editValue": "Modifier la valeur",
         "windowsPathIgnored": "Linux et macOS ignorent ce chemin Windows.",
-        "ownFolderInstead": "Les agents y utilisent le dossier propre à cet ordinateur ou le compte choisi dans Orca.",
+        "ownFolderInstead": "Les agents y utilisent normalement le dossier propre à cet ordinateur ou le compte choisi dans Orca.",
         "remove": "Supprimer la variable d’environnement",
         "removeShort": "Supprimer la variable",
         "importEmpty": "Aucune paire KEY=VALUE valide trouvée dans le texte .env.",

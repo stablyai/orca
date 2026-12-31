@@ -4825,7 +4825,7 @@
         "emptyPlain": "Vazio",
         "editValue": "Editar valor",
         "windowsPathIgnored": "O Linux e o macOS ignoram este caminho do Windows.",
-        "ownFolderInstead": "Neles, os agentes usam a pasta do próprio computador ou a conta escolhida no Orca.",
+        "ownFolderInstead": "Neles, os agentes normalmente usam a pasta do próprio computador ou a conta escolhida no Orca.",
         "remove": "Remover variável de ambiente",
         "removeShort": "Remover variável",
         "importEmpty": "Nenhum par CHAVE=VALOR válido encontrado no texto .env.",

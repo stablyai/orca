@@ -3711,7 +3711,7 @@
         "emptyPlain": "Boş",
         "editValue": "Değeri düzenle",
         "windowsPathIgnored": "Linux ve macOS bu Windows yolunu yok sayar.",
-        "ownFolderInstead": "Oradaki ajanlar o bilgisayarın kendi klasörünü veya Orca’da seçilen hesabı kullanır.",
+        "ownFolderInstead": "Oradaki ajanlar normalde o bilgisayarın kendi klasörünü veya Orca’da seçilen hesabı kullanır.",
         "remove": "Ortam değişkenini kaldır",
         "removeShort": "Değişkeni kaldır",
         "importEmpty": ".env metninde geçerli KEY=VALUE çifti bulunamadı.",

@@ -7,10 +7,12 @@ import { AGENT_OWN_FOLDER_ENV, isProjectEnvIgnored } from '#shared/project/ignor
 import { lastVerifiedRuntimeStatus } from '#shared/remote-runtime/host-status/runtime-host-status'
 
 export function IgnoredEnvVarNote({
+  id,
   projectId,
   name,
   value
 }: {
+  id: string
   projectId: string
   name: string
   value: string
@@ -29,12 +31,12 @@ export function IgnoredEnvVarNote({
     })
   )
   return ignored ? (
-    <p className="mt-1 text-xs text-muted-foreground">
+    <p id={id} className="mt-1 text-xs text-muted-foreground">
       {t('settings.project.env.windowsPathIgnored', 'Linux and macOS ignore this Windows path.')}{' '}
       {AGENT_OWN_FOLDER_ENV.some((entry) => entry === name)
         ? t(
             'settings.project.env.ownFolderInstead',
-            'Agents there use that computer’s own folder, or the account chosen in Orca.'
+            'Agents there normally use that computer’s own folder, or the account chosen in Orca.'
           )
         : null}
     </p>

@@ -1,3 +1,4 @@
+import { useId } from 'react'
 import { Check, Pencil, Trash2, X } from 'lucide-react'
 import { useSaveBeforeWindowClose } from '@/app-shell/shutdown/use-save-before-window-close'
 import { useTranslate } from '@/i18n/use-translate'
@@ -35,6 +36,7 @@ export function ProjectEnvVarRow({
   onRemove
 }: ProjectEnvVarRowProps): React.JSX.Element {
   const t = useTranslate()
+  const noteId = useId()
   const isEditing = editingValue !== undefined
   const startEdit = (): void => onStartEdit(envKey, value)
   const saveEdit = async (): Promise<void> => {
@@ -75,13 +77,14 @@ export function ProjectEnvVarRow({
               disabled={anySaving}
               onClick={startEdit}
               title={value || undefined}
+              aria-describedby={noteId}
               className={`block w-full truncate text-left text-xs text-muted-foreground hover:text-foreground disabled:pointer-events-none disabled:opacity-60 ${
                 value ? 'font-mono' : ''
               }`}
             >
               {value || t('settings.project.env.emptyPlain', 'Empty')}
             </button>
-            <IgnoredEnvVarNote projectId={projectId} name={envKey} value={value} />
+            <IgnoredEnvVarNote id={noteId} projectId={projectId} name={envKey} value={value} />
           </>
         )
       }

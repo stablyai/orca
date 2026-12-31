@@ -3711,7 +3711,7 @@
         "emptyPlain": "Leer",
         "editValue": "Wert bearbeiten",
         "windowsPathIgnored": "Linux und macOS ignorieren diesen Windows-Pfad.",
-        "ownFolderInstead": "Agenten verwenden dort den eigenen Ordner des Computers oder das in Orca gewählte Konto.",
+        "ownFolderInstead": "Agenten verwenden dort normalerweise den eigenen Ordner des Computers oder das in Orca gewählte Konto.",
         "remove": "Umgebungsvariable entfernen",
         "removeShort": "Variable entfernen",
         "importEmpty": "Keine gültigen KEY=VALUE-Paare im .env-Text gefunden.",

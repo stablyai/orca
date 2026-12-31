@@ -2371,7 +2371,7 @@
         "emptyPlain": "비어 있음",
         "editValue": "값 편집",
         "windowsPathIgnored": "Linux와 macOS는 이 Windows 경로를 무시합니다.",
-        "ownFolderInstead": "그곳의 에이전트는 해당 컴퓨터의 자체 폴더나 Orca에서 선택한 계정을 사용합니다.",
+        "ownFolderInstead": "그곳의 에이전트는 보통 해당 컴퓨터의 자체 폴더나 Orca에서 선택한 계정을 사용합니다.",
         "remove": "환경 변수 제거",
         "removeShort": "변수 제거",
         "importEmpty": ".env 텍스트에서 유효한 KEY=VALUE 쌍을 찾지 못했습니다.",

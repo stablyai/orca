@@ -2393,7 +2393,7 @@
         "emptyPlain": "空",
         "editValue": "编辑值",
         "windowsPathIgnored": "Linux 和 macOS 会忽略此 Windows 路径。",
-        "ownFolderInstead": "那里的智能体会使用该电脑自身的文件夹，或在 Orca 中选择的账号。",
+        "ownFolderInstead": "那里的智能体通常会使用该电脑自身的文件夹，或在 Orca 中选择的账号。",
         "remove": "移除环境变量",
         "removeShort": "移除变量",
         "importEmpty": "在 .env 文本中未找到有效的 KEY=VALUE 键值对。",
