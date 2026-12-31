@@ -1,5 +1,4 @@
 import type { Node, Tree } from '@vscode/tree-sitter-wasm'
-import { findNameNodeAtCursor } from './lexical-name-scope'
 
 /** Their `name` field is a parameter or local variable. In any other node it is a type, a member or a call. */
 const VARIABLE_TYPE =
@@ -8,14 +7,8 @@ const VARIABLE_TYPE =
 const STATIC_TYPE = /^(?:enum|interface|record|annotation_type)_declaration$/
 
 /** The parameter or local variable that the plain name at the 1-based cursor means or declares. */
-export function findJavaLocalDeclaration(
-  tree: Tree,
-  symbolName: string,
-  lineNumber: number,
-  column: number
-): Node | null {
-  const user = findNameNodeAtCursor(tree, symbolName, lineNumber, column)
-  if (user?.type !== 'identifier' || !isVariableName(user)) {
+export function findJavaLocalDeclaration(user: Node, symbolName: string): Node | null {
+  if (user.type !== 'identifier' || !isVariableName(user)) {
     return null
   }
   const crossedClasses: Node[] = []
@@ -37,6 +30,84 @@ export function findJavaLocalDeclaration(
     }
   }
   return null
+}
+
+// Only a static import can turn an enum constant from another file into a plain name.
+export function javaStaticImportOwners(user: Node): Set<string> | undefined {
+  if (user.type !== 'identifier' || user.parent?.type === 'switch_label') {
+    return undefined
+  }
+  const onImport = user.parent?.parent?.type === 'import_declaration' ? user.parent.parent : null
+  if (!onImport && (!isVariableName(user) || insideDeclaringEnum(user))) {
+    return undefined
+  }
+  const owners = new Set<string>()
+  for (const statement of onImport ? [onImport] : user.tree.rootNode.namedChildren) {
+    if (
+      statement?.type !== 'import_declaration' ||
+      !statement.children.some((c) => c?.type === 'static')
+    ) {
+      continue
+    }
+    const path = statement.namedChildren.find((c) => c?.type === 'scoped_identifier')
+    if (!path) {
+      continue
+    }
+    if (statement.namedChildren.some((c) => c?.type === 'asterisk')) {
+      if (!onImport && owners.size < 64) {
+        owners.add(path.text)
+      }
+    } else if (path.childForFieldName('name')?.text === user.text) {
+      const owner = path.childForFieldName('scope')
+      if (owner) {
+        return new Set([owner.text])
+      }
+    }
+  }
+  return owners.size ? owners : undefined
+}
+
+function insideDeclaringEnum(user: Node): boolean {
+  for (let parent = user.parent; parent; parent = parent.parent) {
+    if (
+      parent.type === 'enum_body' &&
+      parent.namedChildren.some(
+        (child) =>
+          child?.type === 'enum_constant' && child.childForFieldName('name')?.text === user.text
+      )
+    ) {
+      return true
+    }
+  }
+  return false
+}
+
+export function createJavaEnumOwnerReader(
+  tree: Tree,
+  owners: ReadonlySet<string>
+): (node: Node) => string | null {
+  const pkg = tree.rootNode.namedChildren.find((c) => c?.type === 'package_declaration')
+  const packageName = pkg?.namedChildren.find(
+    (c) => c?.type === 'identifier' || c?.type === 'scoped_identifier'
+  )?.text
+  return (node) => {
+    if (!packageName || node.parent?.type !== 'enum_constant') {
+      return null
+    }
+    const names: string[] = []
+    for (let type = node.parent.parent; type && type.type !== 'program'; type = type.parent) {
+      if (type.type.endsWith('_body') || type.type === 'enum_body_declarations') {
+        continue
+      }
+      const name = type.childForFieldName('name')
+      if (!name || (!STATIC_TYPE.test(type.type) && type.type !== 'class_declaration')) {
+        return null
+      }
+      names.push(name.text)
+    }
+    const owner = [packageName, ...names.toReversed()].join('.')
+    return owners.has(owner) ? owner : null
+  }
 }
 
 /** False for `opts()`, `x.opts`, `Other::opts`, `@Ann(opts = 1)`, labels and the names of types and members. */

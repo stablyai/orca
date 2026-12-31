@@ -51,19 +51,9 @@ import {
 import { withLineContent } from './parsed-source-lines'
 import { MAX_PARSE_BYTES, type SymbolDefinitionSite } from './tree-sitter-runtime'
 
-export type SymbolDefinitionTarget = {
+export type SymbolDefinitionTarget = SymbolDefinitionSite & {
   filePath: string
   relativePath: string
-  /** 1-based line number. */
-  line: number
-  /** 1-based start column. */
-  column: number
-  /** 1-based end line number. */
-  endLine: number
-  /** 1-based end column. */
-  endColumn: number
-  /** The line as parsed, when the target was found in a file read from disk. */
-  lineContent?: string
   /** True when the target is the start of a whole module rather than a declaration. */
   isModule?: boolean
 }
@@ -113,6 +103,7 @@ const CACHE_MAX_ENTRIES = 64
 const CACHE_TTL_MS = 5_000
 const PARSED_IMPORT_TEXT_FAMILIES: ReadonlySet<LanguageFamilyId> = new Set([
   'ecmascript',
+  'java',
   'php',
   'python',
   'rust'
@@ -279,6 +270,7 @@ export async function resolveSymbolDefinitions(
 
   // 3. Direct imports, barrel re-exports, Rust/PHP modules, and Go package siblings (no ripgrep).
   if (hasWorktree && !goPackage && !sameFile?.moduleQualifier) {
+    const owners = sameFile?.javaStaticOwners
     const directHits = await resolveDirectImportDefinitions({
       worktreePath: request.worktreePath,
       relativePath: request.relativePath,
@@ -291,7 +283,10 @@ export async function resolveSymbolDefinitions(
       cacheScopeKey,
       signal: request.signal,
       host,
-      findDefs
+      findDefs: owners
+        ? async (id, text, name) =>
+            withLineContent(await findDefinitionsInText(id, text, name, owners), text)
+        : findDefs
     })
     if (request.signal?.aborted) {
       return []
@@ -519,7 +514,7 @@ async function openModuleMember(
   return targets.length > 0 ? { ...sameFile, targets } : sameFile
 }
 
-const findGoPackageNames: typeof findDefinitionsInText = async (...args) =>
+const findGoPackageNames: NonNullable<DefinitionSearchHost['findDefinitions']> = async (...args) =>
   (await scanSameFileDefinitions(...args, 1, 1, { moduleScopeOnly: true })).sites
 
 /** Go forbids a package-level name that a file also imports, so a sibling's `v2` rules out the import `store/v2`. */
