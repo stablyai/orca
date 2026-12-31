@@ -1,3 +1,4 @@
+import { CONVERSATION_FLAG_HELP } from '../specs/conversation'
 import { COMPUTER_WAIT_DEFAULT_TIMEOUT_MS } from '../../shared/computer/computer-wait-timeout'
 import { BROWSER_COMMAND_SCOPED_FLAG_HELP } from './browser-command-flag-help'
 import { LINEAR_COMMAND_SCOPED_FLAG_HELP } from './linear-command-flag-help'
@@ -19,6 +20,7 @@ const SKILLS_FORCE_FLAG_HELP =
   '--force                Replace skipped copies where possible, moving each to ~/.agents/.orca-skill-backups first.'
 
 const COMMAND_SCOPED_FLAG_HELP: Record<string, Record<string, string>> = {
+  ...CONVERSATION_FLAG_HELP,
   'bot item add': {
     title: BOT_ITEM_TITLE_HELP,
     for: '--for bot:<name>       Make the item for another bot'

@@ -1,11 +1,11 @@
+import { useWordFadeArmed } from './use-word-fade-armed'
+import { markdownChildText } from './markdown-child-text'
 import {
   Children,
   cloneElement,
   isValidElement,
   useContext,
-  useEffect,
   useMemo,
-  useState,
   type ComponentProps,
   type ReactNode
 } from 'react'
@@ -62,20 +62,11 @@ import { useNativeChatLinkClick } from '../links/actions/native-chat-link-click-
 import { renderNativeChatFindDrawnSource } from '../viewport/find/NativeChatFindDrawnSource'
 import { withImageTags } from './native-chat-image-tags'
 import './native-chat-markdown.css'
-
-/** Existing words stay opaque when a reply first starts growing. */
-function useWordFadeArmed(fading: boolean): boolean {
-  const [armed, setArmed] = useState(false)
-  useEffect(() => {
-    if (!fading) {
-      setArmed(false)
-      return
-    }
-    const frame = requestAnimationFrame(() => setArmed(true))
-    return () => cancelAnimationFrame(frame)
-  }, [fading])
-  return armed && fading
-}
+import {
+  parseConversationReferenceUri,
+  withoutConversationReferenceInstructions
+} from '#shared/conversation-reference'
+import { NativeChatConversationReference } from '../NativeChatConversationReference'
 
 type NativeChatMarkdownProps = Omit<
   ComponentProps<typeof CommentMarkdown>,
@@ -294,6 +285,10 @@ function createNativeChatImageExtension(
           <NativeChatMarkdownImageFallback src={src} alt={alt} Anchor={Anchor} />
         ),
       a: (props) => {
+        if (props.href && parseConversationReferenceUri(props.href)) {
+          const title = markdownChildText(props.children)
+          return <NativeChatConversationReference uri={props.href} title={title} />
+        }
         const renderAnchor = (children: ReactNode): ReactNode => {
           const anchor =
             typeof Anchor === 'function' ? (
@@ -403,7 +398,8 @@ export function NativeChatMarkdown({
     visualExtension && streaming
       ? withoutPendingNativeChatVisualDirectiveTail(cardContent)
       : cardContent
-  const shown = useNativeChatInsightQuotes(shownContent, contentGrowing, fadeFrom)
+  const visibleContent = withoutConversationReferenceInstructions(shownContent)
+  const shown = useNativeChatInsightQuotes(visibleContent, contentGrowing, fadeFrom)
   const codeBlockContext = useMemo(
     () => ({ rowKey, growing: contentGrowing }),
     [rowKey, contentGrowing]

@@ -2,7 +2,7 @@ import '../dispatch/testing/unused-default-rpc-methods.test-fixture'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, expect, it, vi } from 'vitest'
+import { afterEach, expect, it, onTestFinished, vi } from 'vitest'
 import { ORCHESTRATION_PERSON_APPROVALS_CLIENT_CAPABILITY } from '../../../../shared/orchestration/orchestration-runtime-capabilities'
 import { Store } from '../../../persistence/loading-store/store'
 import {
@@ -22,17 +22,11 @@ vi.mock('electron', () => ({
   safeStorage: { isEncryptionAvailable: () => false }
 }))
 
-const cleanups: (() => void)[] = []
-afterEach(async () => {
-  for (const cleanup of cleanups.splice(0).toReversed()) {
-    await cleanup()
-  }
-  await closeTestStores()
-})
+afterEach(closeTestStores)
 
 it('enforces person-only atomic orca.yaml hook trust mutations and blocks non-person self-approval', async () => {
   const root = mkdtempSync(join(tmpdir(), 'orca-paired-hooks-trust-'))
-  cleanups.push(() => rmSync(root, { recursive: true, force: true }))
+  onTestFinished(() => rmSync(root, { recursive: true, force: true }))
 
   const store = createSqliteTestStore(Store, { dataFile: join(root, 'state.json') })
   const repoA = {

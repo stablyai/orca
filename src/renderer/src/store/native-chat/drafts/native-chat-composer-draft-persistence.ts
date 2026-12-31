@@ -6,6 +6,7 @@ import {
   sameNativeChatComposerDraftContent,
   sameNativeChatComposerTargetSelection
 } from './native-chat-composer-draft-comparison'
+import { pendingConversationReferenceWrites } from './native-chat-pending-conversation-references'
 import { savedForm } from './native-chat-composer-draft-saved-form'
 import {
   dirtyScopes,
@@ -347,6 +348,7 @@ export async function nativeChatComposerDraftWriteSettled(scopeKey: string): Pro
 
 /** Settles once every write issued so far has been confirmed or refused; false if any write was refused. */
 export async function nativeChatComposerDraftWritesSettled(): Promise<boolean> {
+  await Promise.all(pendingConversationReferenceWrites())
   let allConfirmed = true
   while (inFlight.size > 0) {
     const results = await Promise.allSettled(inFlight)

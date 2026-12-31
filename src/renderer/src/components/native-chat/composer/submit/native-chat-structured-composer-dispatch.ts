@@ -1,3 +1,4 @@
+import { withConversationReferenceInstructions } from '#shared/conversation-reference'
 import {
   agentSessionInteractionCommand,
   parseAgentSessionInteractionCommand,
@@ -112,9 +113,12 @@ export async function dispatchNativeChatStructuredComposerText(
       return { ...command, revealsTranscript: false }
     }
   }
+  const sendText = withConversationReferenceInstructions(
+    transport.preserveImageReferences ? draftText : prompt
+  )
   // The composer still owns its draft until admission, so refusal must precede the handoff.
   const body = structuredAgentSessionSendBody(
-    prompt,
+    sendText,
     attachments.map(({ path }) => ({ path, previewUri: '' })),
     skills
   )
@@ -139,7 +143,6 @@ export async function dispatchNativeChatStructuredComposerText(
     }
   }
   const request = { ...(skills.length > 0 ? { skills } : {}), ...sendIntent }
-  const sendText = transport.preserveImageReferences ? draftText : prompt
   const admission =
     Object.keys(request).length > 0
       ? transport.send(sendText, attachments, request)

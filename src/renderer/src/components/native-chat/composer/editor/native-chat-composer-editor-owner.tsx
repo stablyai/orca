@@ -362,7 +362,7 @@ function resolveDomPoint(view: EditorView, node: Node, offset: number): number |
 
 // An IME commit moves the caret, but ProseMirror reads it only on a later selectionchange; any
 // props update before then would write the stale converted-clause selection back (#66451, #67801).
-function readCommittedSelection(view: EditorView): boolean {
+export function readCommittedSelection(view: EditorView): boolean {
   const domSelection = view.dom.ownerDocument.getSelection()
   const anchor = domSelection?.anchorNode
   const focus = domSelection?.focusNode

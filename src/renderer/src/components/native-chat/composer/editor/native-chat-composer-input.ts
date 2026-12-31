@@ -27,6 +27,7 @@ export type AttachmentInsertion = {
   /** `staged`: the files upload on send, so their references stay exact with text against them. */
   insert: (paths: string[], placements?: AttachmentInsertion[], staged?: boolean) => boolean
   image: (id: string) => boolean
+  text?: (value: string) => boolean
 }
 
 /** Text coordinates keep transport, attachments, and picker logic independent of the editor. */

@@ -33,6 +33,7 @@ const OPENCODE_REQUEST_KINDS: Record<OpenCodeSqliteWorkerRequest['kind'], true> 
   list: true,
   parse: true,
   capture: true,
+  'reference-page': true,
   'native-page': true,
   'native-signal': true,
   'hermes-history': true,

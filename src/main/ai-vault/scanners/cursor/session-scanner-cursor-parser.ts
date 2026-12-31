@@ -1,5 +1,8 @@
-import { readTranscriptLines } from '../../../native-chat/transcript-streaming/transcript-stream-lines'
 import { openTranscriptReadStream } from '../../../native-chat/transcript-filesystem/wsl-transcript-fs-access'
+import {
+  consumeStreamingSessionLines,
+  readStreamingSessionFile
+} from '../../parsing/session-scanner-jsonl-reader'
 import type { AiVaultSession } from '../../../../shared/ai-vault/contracts/ai-vault-types'
 import type { ExecutionHostId } from '../../../../shared/execution-host/execution-host'
 import type {
@@ -32,12 +35,14 @@ type ParserSessionOptions = {
 export async function parseCursorSessionFile(
   file: FileWithMtime,
   platform: NodeJS.Platform = process.platform,
-  messages?: TranscriptMessageSink
+  messages?: TranscriptMessageSink,
+  signal?: AbortSignal
 ): Promise<AiVaultSession | null> {
-  const lines = readTranscriptLines(
-    openTranscriptReadStream(file.path, { encoding: 'utf-8' }, 'scan')
-  )
-  return parseCursorSessionLines({ file, lines, platform, messages })
+  return readStreamingSessionFile({
+    stream: openTranscriptReadStream(file.path, { encoding: 'utf-8' }, 'scan', signal),
+    signal,
+    read: (lines) => parseCursorSessionLines({ file, lines, platform, messages, signal })
+  })
 }
 
 function consumeCursorRecordLine(accumulator: SessionAccumulator, line: string): void {
@@ -122,10 +127,14 @@ async function parseCursorSessionLines(args: {
   platform: NodeJS.Platform
   options?: ParserSessionOptions
   messages?: TranscriptMessageSink
+  signal?: AbortSignal
 }): Promise<AiVaultSession | null> {
   const state = createCursorSessionResumeState(args.file, args.messages)
-  for await (const line of args.lines) {
-    state.consumeLine(line)
-  }
+  await consumeStreamingSessionLines({
+    lines: args.lines,
+    onLine: (line) => state.consumeLine(line),
+    shouldStop: args.messages?.shouldStop,
+    signal: args.signal
+  })
   return state.finalize(args.platform, args.options)
 }

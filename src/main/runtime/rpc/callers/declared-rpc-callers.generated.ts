@@ -721,6 +721,8 @@ export const DECLARED_RPC_CALLERS: Readonly<Record<string, RpcMethodCallers>> = 
   'connector.slackMirror.set': CALLERS_1,
   'connector.slackMirror.status': CALLERS_1,
   'connector.wakeReplyPlace': CALLERS_0,
+  'conversation.createReference': CALLERS_1,
+  'conversation.read': CALLERS_1,
   'desktop.openMobilePairing': CALLERS_0,
   'desktop.openWindowInBackground': CALLERS_0,
   'desktopBrowserBridge.attach': CALLERS_0,

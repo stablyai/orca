@@ -19,6 +19,7 @@ import {
 } from '../../native-chat-types'
 import { splitNativeChatBlocks } from '../../tools/native-chat-tool-fold'
 import { nativeChatProseToMarkdown } from './native-chat-prose'
+import { withoutConversationReferenceInstructions } from '../../../conversation-reference'
 
 /** Inferred from `derive` so the shape cannot drift from what it returns. */
 export type NativeChatRowContent = ReturnType<typeof derive>
@@ -26,7 +27,7 @@ export type NativeChatRowContent = ReturnType<typeof derive>
 const derivations = new WeakMap<object, NativeChatRowContent>()
 
 function readMarkdown(this: { prose: NativeChatBlock[] }): string {
-  const value = nativeChatProseToMarkdown(this.prose)
+  const value = withoutConversationReferenceInstructions(nativeChatProseToMarkdown(this.prose))
   Object.defineProperty(this, 'markdown', { value })
   return value
 }

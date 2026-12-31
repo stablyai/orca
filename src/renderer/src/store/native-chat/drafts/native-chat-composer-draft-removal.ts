@@ -1,3 +1,4 @@
+import { cancelPendingConversationReferences } from './native-chat-pending-conversation-references'
 import {
   hasLocalChange,
   installNativeChatDraftRecord,
@@ -29,6 +30,7 @@ export function deleteNativeChatComposerDraftsWhere(
   const matches: typeof requested = (scope, draft) =>
     requested(draftScopeOfReplyTarget(scope) ?? scope, draft)
   deleteLoadingNativeChatComposerDraftsWhere(matches)
+  cancelPendingConversationReferences((scope) => matches(scope, records.get(scope)))
   retireNativeChatComposerSubmissionsWhere(matches)
   // A reply belongs to its workspace through its own owner too, whether or not its draft names one.
   clearNativeChatReplyTargetsWhere((scope, owner) => {

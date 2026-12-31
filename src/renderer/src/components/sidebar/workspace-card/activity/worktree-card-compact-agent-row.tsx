@@ -1,3 +1,8 @@
+import { writeConversationReferenceDrag } from '@/lib/conversation-reference-drag'
+import {
+  agentRowConversationReference,
+  canReferenceAgentRow
+} from '@/lib/agent-row-conversation-reference'
 import { agentShownMessage } from '#shared/agent-status/presentation/agent-shown-message'
 import React, { useCallback, useState } from 'react'
 import { DashboardAgentChildDisclosure } from '@/components/dashboard/rows/DashboardAgentChildDisclosure'
@@ -354,7 +359,7 @@ export const CompactAgentRow = React.memo(function CompactAgentRow({
 
   return (
     <div
-      draggable={false}
+      draggable={!sendTargetStatus && canReferenceAgentRow(agent)}
       className={cn(
         'compact-agent-row agent-disclosure-row group/compact-agent-row min-w-0 cursor-pointer rounded-sm px-1 text-[11px] leading-none',
         'text-muted-foreground worktree-agent-row-hover',
@@ -372,7 +377,15 @@ export const CompactAgentRow = React.memo(function CompactAgentRow({
         sendTargetRow.onMouseDown(e)
       }}
       onPointerDown={(e) => e.stopPropagation()}
-      onDragStart={(e) => e.stopPropagation()}
+      onDragStart={(event) => {
+        event.stopPropagation()
+        const reference = agentRowConversationReference(agent, primary)
+        if (!reference || sendTargetStatus) {
+          event.preventDefault()
+          return
+        }
+        writeConversationReferenceDrag(event.dataTransfer, reference)
+      }}
       data-workspace-agent-row=""
       {...menuTrigger}
       data-focused-agent-pane={highlighted ? 'true' : undefined}
