@@ -5,7 +5,7 @@ import { resolveOpaqueTerminalBackground } from './terminal-title-contrast'
 // Why 3:1: a focus ring or cursor must stand out; the shared gate's 2:1 is only its floor.
 const MIN_TERMINAL_ACCENT_CONTRAST = 3
 
-export type TerminalPaletteRgba = {
+type TerminalPaletteRgba = {
   background: Rgba
   foreground: Rgba
   /** A palette color painted over the background; null when the palette lacks it. */

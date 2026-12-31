@@ -1,25 +1,27 @@
+import { projectSnapshot } from '@/store/chunked-snapshot'
+import { workspaceHistoryEntry } from '@/store/slices/ui/workspace-navigation-workspace-entry'
 import { markFullResync } from '@/store/record-transitions/keyed-record-transitions'
 import {
   selectDetectedWorktreesByRepo,
   selectFolderWorkspaces
 } from '@/store/workspaces/catalog/workspace-record-fields'
-import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../../../shared/workspace/identity/floating-workspace-id'
+import { FLOATING_TERMINAL_WORKTREE_ID } from '#shared/workspace/identity/floating-workspace-id'
 import {
   type WorkspaceKey,
   folderWorkspaceKey,
   isWorkspaceKey,
   worktreeWorkspaceKey
-} from '../../../../../shared/workspace/identity/workspace-scope'
+} from '#shared/workspace/identity/workspace-scope'
 import {
   homeOfPersonWorkspace,
   isPersonWorkspaceKey
-} from '../../../../../shared/workspace/identity/person-workspace-key'
-import { buildByIdIndex } from '../../../../../shared/collections/first-row-by-id-index'
+} from '#shared/workspace/identity/person-workspace-key'
+import { buildByIdIndex } from '#shared/collections/first-row-by-id-index'
 import { addAdditionalValidWorkspaceKeys } from '@/lib/workspace/persistence/workspace-session-hydration-keys'
 import {
   buildValidWorktreeIdsForSessionHydration,
   collectPersistedWorktreeIdsForSessionHydration
-} from '../../../../../shared/worktree/catalog/degraded-repo-worktree-validity'
+} from '#shared/worktree/catalog/degraded-repo-worktree-validity'
 import type { TerminalSlice } from '../terminal-state'
 import {
   buildRuntimeSessionPlaceholders,
@@ -260,7 +262,19 @@ export function createWorkspaceTerminalHydrationActions(
             validTabIds
           ),
           // Why: seed hydrated active worktrees so the first activation has a Back target.
-          worktreeNavHistory: activeWorktreeId ? [activeWorktreeId] : [],
+          worktreeNavHistory: activeWorktreeId
+            ? [
+                workspaceHistoryEntry(
+                  projectSnapshot(s, {
+                    repos: runtimeSessionPlaceholders.repos,
+                    projectGroups: hydratedProjectGroups,
+                    worktreesByRepo
+                  }),
+                  activeWorktreeId,
+                  activeWorkspaceExecutionHostId
+                )
+              ]
+            : [],
           worktreeNavHistoryIndex: activeWorktreeId ? 0 : -1,
           ptyIdsByTabId: markFullResync(
             Object.fromEntries(allTabs.map((tab) => [tab.id, []] as const)),

@@ -73,7 +73,8 @@ def execute_all(client, codes):
             {
                 "type": "done",
                 "status": content.get("status"),
-                "execution_count": content.get("execution_count"),
+                # Why: ipykernel repeats the last count for a blank cell; Jupyter leaves it unnumbered.
+                "execution_count": None if not code.strip() else content.get("execution_count"),
             }
         )
 

@@ -26,7 +26,7 @@ export type CodexRegistrationPromotion =
   | { kind: 'append'; key: string; block: string }
   | { kind: 'field'; key: string; field: string; raw: string | null }
 
-export type CodexRegistrationBaseline = ReadonlyMap<string, ReadonlyMap<string, string>>
+type CodexRegistrationBaseline = ReadonlyMap<string, ReadonlyMap<string, string>>
 
 export function planCodexRegistrationPromotion(
   runtimeConfig: string,

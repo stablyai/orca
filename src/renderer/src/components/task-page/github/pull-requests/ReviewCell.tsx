@@ -1,6 +1,6 @@
-import type { GitHubWorkItem } from '../../../../../../shared/github/work-items/work-item-types'
-import type { Repo } from '../../../../../../shared/repository/repo-types'
-import type { TaskSourceContext } from '../../../../../../shared/work-items/task-source-context'
+import type { GitHubWorkItem } from '#shared/github/work-items/work-item-types'
+import type { Repo } from '#shared/repository/repo-types'
+import type { TaskSourceContext } from '#shared/work-items/task-source-context'
 import React, { useState, useMemo, useRef, useCallback } from 'react'
 import { useReviewerInput } from '@/components/github/use-reviewer-input'
 import { useReviewRequestDraft } from '@/components/github/reviewers/use-review-request-draft'
@@ -14,7 +14,7 @@ import {
   getGitHubPRPrimaryReviewer,
   getGitHubPRReviewerRows,
   getGitHubPRReviewLabel
-} from '../../../../../../shared/github/pull-requests/pr-reviewer-display'
+} from '#shared/github/pull-requests/pr-reviewer-display'
 import { cn } from '@/lib/class-names'
 import { ChevronDown } from 'lucide-react'
 import { Popover, PopoverTrigger } from '@/components/ui/popover'

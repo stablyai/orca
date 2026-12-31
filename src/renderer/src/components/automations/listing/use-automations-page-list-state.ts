@@ -4,20 +4,20 @@ import {
   hostStableKey,
   ownerKey,
   toStableCatalogRef
-} from '../../../../../shared/automations/ownership/automation-owner-key'
+} from '#shared/automations/ownership/automation-owner-key'
 import { resolveAutomationRunTarget } from '../runs/automation-run-open-target'
 import {
   capturedAutomationOwner,
   capturedAutomationOwnerKey
 } from '../hosts/automation-captured-owner'
-import type { AutomationRun } from '../../../../../shared/automations/history/automation-run'
-import { getWorktreePathBasenameFromId } from '../../../../../shared/worktree/id'
+import type { AutomationRun } from '#shared/automations/history/automation-run'
+import { getWorktreePathBasenameFromId } from '#shared/worktree/id'
 import {
   canonicalExecutionHostId,
   LOCAL_EXECUTION_HOST_ID,
   toRuntimeExecutionHostId,
   toSshExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import { buildExternalAutomationListEntries } from '../external/external-automation-list-entries'
 import { externalAutomationScopeEntries } from '../external/external-automation-scope-gating'
 import { externalAutomationUncheckedSummary } from '../external/external-automation-unchecked-hosts'

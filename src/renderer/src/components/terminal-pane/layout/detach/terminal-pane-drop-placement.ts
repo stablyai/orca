@@ -1,11 +1,11 @@
 import { getTabGroupBodyRect } from '@/components/tab-group/drag/tab-group-panel-split-target'
 import { paneDropRect, resolveDropZone } from '@/lib/pane-manager/pane-layout/pane-drag-pointer'
 import { smartPaneSplitSide } from '@/lib/pane-manager/pane-layout/smart-pane-split'
-import type { Tab } from '../../../../../../shared/workspace-layout/tab-groups/tab-types'
+import type { Tab } from '#shared/workspace-layout/tab-groups/tab-types'
 import type {
   TerminalLayoutSnapshot,
   TerminalPaneLayoutNode
-} from '../../../../../../shared/workspace-layout/terminal-tab-types'
+} from '#shared/workspace-layout/terminal-tab-types'
 
 type PaneBox = { leafId: string; rect: DOMRect }
 

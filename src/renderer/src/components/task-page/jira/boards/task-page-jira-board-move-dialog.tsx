@@ -9,12 +9,8 @@ import {
 } from '@/components/ui/dialog'
 import { useTranslate } from '@/i18n/use-translate'
 import { JiraTransitionFieldsForm } from '../issue-workspace/jira-transition-fields-form'
-import { classifyTransitionRequirements } from '../../../../../../shared/jira/jira-transition-fields'
-import type {
-  JiraIssue,
-  JiraIssueUpdate,
-  JiraTransition
-} from '../../../../../../shared/jira/jira-types'
+import { classifyTransitionRequirements } from '#shared/jira/jira-transition-fields'
+import type { JiraIssue, JiraIssueUpdate, JiraTransition } from '#shared/jira/jira-types'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
 
 export type JiraBoardMovePrompt = {
@@ -59,7 +55,7 @@ export function JiraBoardMoveDialog({
         }
       }}
     >
-      <DialogContent>
+      <DialogContent scrollable>
         <DialogHeader>
           <DialogTitle>
             {t('jira.board.moveTitle', 'Move {{key}} to {{column}}', {
@@ -123,19 +119,8 @@ export function JiraBoardMoveDialog({
             <Button variant="ghost" disabled={pending} onClick={onClose}>
               {t('jira.board.cancel', 'Cancel')}
             </Button>
-            {requirement?.kind === 'none' ? (
-              <Button
-                variant="secondary"
-                disabled={pending}
-                onClick={() => {
-                  if (prompt?.selected) {
-                    onChoose(prompt.selected)
-                  }
-                }}
-              >
-                {t('jira.transitions.retry', 'Retry')}
-              </Button>
-            ) : !prompt.selected && prompt.transitions.length === 0 ? (
+            {requirement?.kind === 'none' ||
+            (!prompt.selected && prompt.transitions.length === 0) ? (
               <Button variant="secondary" disabled={pending || prompt.loading} onClick={onRetry}>
                 {t('jira.transitions.retry', 'Retry')}
               </Button>

@@ -11,7 +11,7 @@ import {
   FD_CLOSING_EXEC_ARGS,
   resolveLinuxFdClosingExec
 } from '../../daemon/launch/daemon-fd-closing-exec'
-import { resolveAppImageRuntimeIdentity } from '../../updater/linux-package/appimage-runtime-identity'
+import { resolveAppImageRuntimeIdentity } from '../../cli/appimage/appimage-runtime-identity'
 
 // Chromium children and Node helpers exit within ms of main; 10s bounds a wedged one's mount hold.
 const HELPER_EXIT_DEADLINE_TICKS = 100

@@ -29,6 +29,7 @@ type JiraConnectDrawerModel = Pick<
   | 'jiraAccountBindingRef'
   | 'jiraConnectSupported'
   | 'setError'
+  | 'setShowFilterSheet'
   | 'setShowJiraConnect'
   | 'showJiraConnect'
   | 'taskUiReady'
@@ -48,6 +49,7 @@ function MobileTasksJiraConnectDrawer({ model }: { model: JiraConnectDrawerModel
     jiraAccountBindingRef,
     jiraConnectSupported,
     setError: setScreenError,
+    setShowFilterSheet,
     setShowJiraConnect,
     showJiraConnect,
     taskUiReady
@@ -124,6 +126,7 @@ function MobileTasksJiraConnectDrawer({ model }: { model: JiraConnectDrawerModel
         setDraft(EMPTY_DRAFT)
         setError('')
         setShowJiraConnect(false)
+        setShowFilterSheet(false)
         setScreenError(err.message)
         return
       }
@@ -155,7 +158,12 @@ function MobileTasksJiraConnectDrawer({ model }: { model: JiraConnectDrawerModel
     <BottomDrawer visible={visible} dismissible={!connecting} onClose={close}>
       <SheetHeader
         title={t('tasks.jiraConnect.title', 'Connect Jira')}
-        leading={{ label: t('common.cancel', 'Cancel'), onPress: close, disabled: connecting }}
+        leading={{
+          label: t('common.cancel', 'Cancel'),
+          symbol: 'close',
+          onPress: close,
+          disabled: connecting
+        }}
         trailing={{
           label: t('tasks.tasksCreateDrawers.connect', 'Connect'),
           onPress: () => void connect(),
