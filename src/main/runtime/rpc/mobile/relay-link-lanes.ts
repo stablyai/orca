@@ -9,7 +9,7 @@ import {
   LaneOpcode,
   LINK_LANES_OFF_REASON,
   MAX_LANES_PER_LINK
-} from '../../../../shared/remote-runtime/protocol/relay-link-lanes'
+} from '#shared/remote-runtime/protocol/relay-link-lanes'
 import type {
   AuthenticatedMobileSocket,
   MobileSocketTransport,

@@ -1,14 +1,14 @@
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
-import type { NodeRuntimeTarget } from '../../../shared/node-runtime/node-runtime-pin'
-import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
-import { errorMessage } from '../../../shared/errors/error-message'
+import type { NodeRuntimeTarget } from '#shared/node-runtime/node-runtime-pin'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
+import { errorMessage } from '#shared/errors/error-message'
 import {
   materializeNodeRuntimeArchive,
   nodeRuntimeArchiveCachePath
 } from '../../node-runtime/pinned-runtime-materializer'
 import { wslHostsGateOpen } from '../host-lifecycle/wsl-host-gate'
-import { isWslHostsSettingOn } from '../../../shared/remote-runtime/wsl-hosts/wsl-hosts-setting'
+import { isWslHostsSettingOn } from '#shared/remote-runtime/wsl-hosts/wsl-hosts-setting'
 import { readLxssRegistry } from '../discovery/wsl-distro-registry-id'
 import { registeredUserWslDistros } from '../discovery/wsl-registered-distro-fallback'
 
@@ -17,7 +17,7 @@ const PREFETCH_DELAY_MS = 60_000
 
 let started: Promise<void> | null = null
 
-export type WslNodeRuntimePrefetchOptions = {
+type WslNodeRuntimePrefetchOptions = {
   userDataPath: string
   /** The build's architecture, usually the distros'; an x64 build emulated on Arm fetches the unused x64 archive. */
   arch?: string
@@ -31,7 +31,7 @@ async function readRegisteredUserDistros(): Promise<readonly string[]> {
 }
 
 /** Known without asking a distro, so a prefetch never boots one. */
-export function wslNodeRuntimePrefetchTarget(arch: string = process.arch): NodeRuntimeTarget {
+function wslNodeRuntimePrefetchTarget(arch: string = process.arch): NodeRuntimeTarget {
   return arch === 'arm64' ? 'linux-arm64-glibc' : 'linux-x64-glibc'
 }
 
@@ -40,7 +40,7 @@ export function wslNodeRuntimePrefetchTarget(arch: string = process.arch): NodeR
  * materializer (mirror, proxy, hash check), when a user distro is registered to deploy to. Failures
  * leave the deploy's download path as it was.
  */
-export function prefetchWslNodeRuntime(options: WslNodeRuntimePrefetchOptions): Promise<void> {
+function prefetchWslNodeRuntime(options: WslNodeRuntimePrefetchOptions): Promise<void> {
   started ??= runPrefetch(options)
   return started
 }
@@ -67,7 +67,7 @@ async function runPrefetch(options: WslNodeRuntimePrefetchOptions): Promise<void
   }
 }
 
-export type WslNodeRuntimePrefetchWiring = WslNodeRuntimePrefetchOptions & {
+type WslNodeRuntimePrefetchWiring = WslNodeRuntimePrefetchOptions & {
   store: {
     getSettings: () => Pick<GlobalSettings, 'experimentalWslHosts'>
     onSettingsChanged: (

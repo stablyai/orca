@@ -68,8 +68,9 @@ export const BotItemAskSchema = lazyZodSchema(() =>
 export type BotItemAsk = z.infer<typeof BotItemAskSchema>
 
 // Older builds pair answers by the head this writes, so it keeps the link pass, the `**`/`__` pass and
-// the single `*`/`_` pass from before #63060, and its single-backtick code-span pass (previews read
-// CommonMark spans).
+// the single `*`/`_` pass from before #63060, its single-backtick code-span pass (previews read
+// CommonMark spans), its strip of one leading block mark (previews strip nested ones), and an
+// alert's marker line (previews pass over it).
 const HEAD_SINGLE_EMPHASIS = /(^|[^\w*])[*_]([^*_\s][^*_]*?)[*_](?=[^\w*]|$)/g
 
 function headInline(line: string): string {
@@ -83,10 +84,19 @@ function headCodeSpans(line: string, onCodeSpan: (code: string) => string): stri
   return line.replace(/`([^`]*)`/g, (_, code: string) => onCodeSpan(code))
 }
 
+function headBlockMarks(line: string): string {
+  return line.replace(/^(#{1,6}|>|[-*+]|\d+[.)])(?:\s+|$)/, '')
+}
+
 /** A question's first line with words, as plain words, for a one-line row and as the head of its
  *  "Question → answer" lines, so a question the agent wrote in Markdown reads cleanly there. */
 export function botItemQuestionLine(text: string): string {
-  return firstMarkdownPlainLine(text, { inline: headInline, codeSpans: headCodeSpans })
+  return firstMarkdownPlainLine(text, {
+    inline: headInline,
+    codeSpans: headCodeSpans,
+    blockMarks: headBlockMarks,
+    keepAlertMarker: true
+  })
 }
 
 /** Every way a question's first line has been written in "Question → answer" lines: this build's, then
@@ -192,6 +202,16 @@ export function botItemLineHeads(
   )
 }
 
+/** A reply's lines, one per question it answers: a line two spaces in, or blank, goes on with the one above it. */
+export function botItemReplyLines(text: string): string[] {
+  return text.split(/\n(?! {2}|\n)/)
+}
+
+/** One of those lines as its owner wrote it, without the indent. */
+export function botItemReplyLineText(line: string): string {
+  return line.trim().replaceAll('\n  ', '\n')
+}
+
 /** Whether `text` is what question `index`'s quick reply posts, as this build or an older one wrote it. */
 export function botItemIsQuickReplyText(
   shape: BotItemQuestionShape,
@@ -223,7 +243,8 @@ export function botItemPickedReplies(
   const text = typeof reply.text === 'string' ? reply.text.trim() : ''
   const recorded = Array.isArray(reply.decisions) ? reply.decisions : null
   // With several questions, one comment can answer each on its own line.
-  const lines = shape.decisions.length > 1 ? text.split('\n').map((line) => line.trim()) : [text]
+  const lines =
+    shape.decisions.length > 1 ? botItemReplyLines(text).map(botItemReplyLineText) : [text]
   return shape.decisions.map((decision, index) => {
     const picks: unknown = recorded?.[index]?.picks
     if (Array.isArray(picks)) {

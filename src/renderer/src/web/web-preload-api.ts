@@ -1,5 +1,6 @@
 import type { PreloadApi } from '../../../preload/api-types'
-import { MAIN_WINDOW_KEY } from '../../../shared/window-ownership/window-claims'
+import { MAIN_WINDOW_KEY } from '#shared/window-ownership/window-claims'
+import { noopUnsubscribe } from './preload-api/web-storage'
 import { createWebE2EApi } from './preload-api/app/web-e2e-api'
 import {
   createClaudeAccountsApi,
@@ -64,6 +65,8 @@ import { createWebWorkspaceSessionApi } from './preload-api/workspaces/web-works
 import { createWorktreesApi } from './preload-api/workspaces/web-worktrees-api'
 import { readStoredWebRuntimeEnvironment } from './pairing/web-runtime-environment'
 
+// Why kept: a language change reinstalls the API, which must not drop an open onboarding run.
+let onboardingApi: Partial<PreloadApi> | undefined
 export function installWebPreloadApi(): void {
   webRuntimeState.activeEnvironment = readStoredWebRuntimeEnvironment()
   const webWindow = window as unknown as { __ORCA_WEB_CLIENT__?: boolean }
@@ -71,10 +74,14 @@ export function installWebPreloadApi(): void {
   window.api = withFallback(createWebPreloadApi(), []) as PreloadApi
 }
 
-function createWebPreloadApi(): Omit<Partial<PreloadApi>, 'settings' | 'plugins' | 'speech'> & {
+function createWebPreloadApi(): Omit<
+  Partial<PreloadApi>,
+  'settings' | 'plugins' | 'speech' | 'sparsePresets'
+> & {
   settings: Partial<PreloadApi['settings']>
   plugins: Partial<PreloadApi['plugins']>
   speech: Partial<PreloadApi['speech']>
+  sparsePresets: Partial<PreloadApi['sparsePresets']>
 } {
   return {
     ...createWebAppApi(),
@@ -106,7 +113,7 @@ function createWebPreloadApi(): Omit<Partial<PreloadApi>, 'settings' | 'plugins'
     plugins: createWebPluginsApi(),
     ...createWebDiagnosticsApi(),
     ...createWebWorkspaceSessionApi(),
-    ...createWebOnboardingApi(),
+    ...(onboardingApi ??= createWebOnboardingApi()),
     ...createWebGithubCacheApi(),
     runtime: createWebRuntimeApi(),
     nativeChat: createWebNativeChatApi(),
@@ -114,6 +121,8 @@ function createWebPreloadApi(): Omit<Partial<PreloadApi>, 'settings' | 'plugins'
     runtimeEnvironments: createRuntimeEnvironmentsApi(),
     repos: createReposApi(),
     worktrees: createWorktreesApi(),
+    // The paired server owns its presets and sends no event for them.
+    sparsePresets: { onChanged: () => noopUnsubscribe },
     workspaceCleanup: createWorkspaceCleanupApi(),
     workspaceSpace: createWebWorkspaceSpaceApi(),
     fs: createFileApi(),
@@ -170,7 +179,8 @@ function createWebPreloadApi(): Omit<Partial<PreloadApi>, 'settings' | 'plugins'
       // A web client spawns no local wsl.exe, so it never sees the refusal.
       confirmUnregisteredDistro: () => Promise.resolve(false),
       // A web client picks no local Windows folders.
-      resolveMappedDrivePath: () => Promise.resolve(null)
+      resolveMappedDrivePath: () => Promise.resolve(null),
+      resolveDriveMountPaths: () => Promise.resolve({})
     },
     // Desktop-only: a web client never owns a WSL move's desktop stores.
     wslMove: {

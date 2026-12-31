@@ -11,7 +11,7 @@ export const CLEAR_PAGE_DOCUMENT_STATE = {
   pageBackClaimed: false
 } as const
 
-export type PageDocumentEvent = Extract<
+type PageDocumentEvent = Extract<
   MobileWebShellSessionEvent,
   { type: 'page-ready' } | { type: 'page-painted' } | { type: 'page-back-claim' }
 >

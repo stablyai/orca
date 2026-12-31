@@ -7,13 +7,16 @@ import {
   adoptAgentSessionLaunchVerdict,
   type AgentSessionLaunchPlan
 } from '@/lib/agent-session/launch/routing/agent-session-launch-plan'
+import { imageSendAttachments } from '@/lib/agent-session/launch/prompt/launch-prompt-images'
 import { getRepoExecutionHostId } from '#shared/execution-host/execution-host'
 import { useAppStore } from '@/store/index'
 import { readRuntimeStatuses } from '@/store/slices/runtime-status/views/runtime-status-owner'
+import { resolveNewTabWindowsShell } from '@/lib/agent-session/launch/new-tab/launch-agent-execution-context'
 import { resolveExecutionHostAgentStartupShell } from '@/runtime/hosts/platform/execution-host-facts'
 import {
   buildFolderWorkspaceLinkedStartupPlan,
   getFolderWorkspaceAgentLaunchFact,
+  getNewFolderWorkspaceProjectRuntime,
   resolveFolderWorkspaceLaunchDraft
 } from './folder-workspace-agent-startup'
 import { translate } from '@/i18n/i18n'
@@ -47,12 +50,18 @@ export async function planFolderWorkspaceLaunch(
   const chatSessionOptions = launchInputs
     ? launchInputs.chatSessionOptions
     : params.chatSessionOptions
+  const projectRuntime = getNewFolderWorkspaceProjectRuntime(useAppStore.getState(), projectGroup)
   const launchHost = getFolderWorkspaceAgentLaunchFact(
     useAppStore.getState(),
     readRuntimeStatuses(),
-    projectGroup
+    projectGroup,
+    projectRuntime
   )
-  const startupPlan = await buildTerminalStartupPlan(params, launchHost, {
+  const shell = resolveExecutionHostAgentStartupShell(
+    launchHost,
+    resolveNewTabWindowsShell(params.terminalWindowsShell, projectGroup.parentPath, projectRuntime)
+  )
+  const startupPlan = await buildTerminalStartupPlan(params, launchHost, shell, {
     agentArgs,
     sessionOptions
   })
@@ -71,6 +80,9 @@ export async function planFolderWorkspaceLaunch(
           executionHostId: getRepoExecutionHostId(projectGroup)
         },
         prompt: draftPrompt ?? note,
+        ...(params.promptImages?.length
+          ? { promptAttachments: imageSendAttachments(params.promptImages) }
+          : {}),
         promptDelivery: draftPrompt ? ('draft' as const) : ('auto-submit' as const)
       }
     : null
@@ -107,11 +119,11 @@ export async function planFolderWorkspaceLaunch(
 async function buildTerminalStartupPlan(
   params: SubmitFolderWorkspaceCreateParams,
   launchHost: ReturnType<typeof getFolderWorkspaceAgentLaunchFact>,
+  shell: ReturnType<typeof resolveExecutionHostAgentStartupShell>,
   { agentArgs, sessionOptions }: Pick<FolderWorkspaceLaunchPlan, 'agentArgs' | 'sessionOptions'>
 ): Promise<AgentStartupPlan | null> {
   const { projectGroup, quickAgent, settings, linkedWorkItem, note, agentCmdOverrides, agentEnv } =
     params
-  const shell = resolveExecutionHostAgentStartupShell(launchHost, params.terminalWindowsShell)
   const preferences =
     quickAgent && settings
       ? await ensureAgentLaunchPreferences(useAppStore.getState(), {

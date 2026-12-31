@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ProviderRelayIdleStop } from '../provider-relay-idle-stop'
 import type { ProviderDetachedJobs } from '../../../provider-process/provider-detached-jobs'
 import { readProviderRelayDetachPolicy } from '../provider-relay-detach-policy'
+import { CLAUDE_RELAY_WORK_MARKERS } from '../../../claude/relay/claude-relay-markers'
 import { CODEX_RELAY_WORK_MARKERS } from '../../../codex/app-server/codex-app-server-relay'
 
 const IDLE_MS = 30 * 60_000
@@ -64,6 +65,25 @@ function rig() {
 describe('provider relay idle stop', () => {
   beforeEach(() => vi.useFakeTimers())
   afterEach(() => vi.useRealTimers())
+
+  it('ends a detached Claude turn on a result after usage and tracks the next queued turn', () => {
+    const { idle, state, line } = rig()
+    state.attached = false
+    idle.arm({
+      idleStopMs: IDLE_MS,
+      markers: [...CLAUDE_RELAY_WORK_MARKERS.markers],
+      open: { turn: [['s']] }
+    })
+    for (const start of [
+      '{"type":"command_lifecycle","state":"started","session_id":"s"}',
+      '{"type":"system","subtype":"init","session_id":"s"}'
+    ]) {
+      line('{"session_id":"s","usage":{},"type":"result"}')
+      expect(idle.finished).toBe(true)
+      line(start)
+      expect(idle.finished).toBe(false)
+    }
+  })
 
   it('is idle exactly when no turn, approval or agent-reported background command is open', async () => {
     const r = rig()

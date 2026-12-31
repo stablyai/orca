@@ -1,10 +1,28 @@
 import { describe, expect, it } from 'vitest'
-import { extractTerminalFileLinks } from '../../../../../../shared/terminal/links/terminal-links'
-import { createNativeChatFileHref } from '../../../../../../shared/native-chat/file-access/native-chat-href-routing'
+import { extractTerminalFileLinks } from '#shared/terminal/links/terminal-links'
+import { createNativeChatFileHref } from '#shared/native-chat/file-access/native-chat-href-routing'
+import { linkNativeChatFilePaths } from '#shared/native-chat/file-access/native-chat-file-link-tree'
 import { resolveFileLinkPath } from '@/components/terminal-pane/links/files/terminal-file-link-target'
 import { resolveNativeChatFileLink } from './native-chat-file-link'
 
 describe('resolveNativeChatFileLink', () => {
+  it('keeps HTML fragments separate from literal hashes in authored and detected Windows links', () => {
+    const tree = {
+      type: 'root',
+      children: [
+        { type: 'link', url: 'file:///C:/repo/C%23/story.html#final/characters' },
+        { type: 'text', value: 'file:///C:/repo/C%23/story.html#final/settings' }
+      ]
+    }
+    linkNativeChatFilePaths(tree, ({ pathText }) => pathText === 'C:/repo/C#/story.html', true)
+    const context = { worktreeId: 'w', worktreePath: 'C:/repo', runtimeEnvironmentId: null }
+    const page = { absolutePath: 'C:/repo/C#/story.html', line: null, column: null }
+    expect(tree.children.map(({ url }) => resolveNativeChatFileLink(url, context))).toEqual([
+      { ...page, htmlHash: '#final/characters' },
+      { ...page, htmlHash: '#final/settings' }
+    ])
+  })
+
   it.each(['E:\\repo', '\\\\wsl.localhost\\Ubuntu\\home\\u\\p', '\\\\nas\\share\\repo'])(
     'opens detected /E:/ text in %s where the existence check looked',
     (worktreePath) => {
@@ -66,5 +84,23 @@ describe('resolveNativeChatFileLink', () => {
         runtimeEnvironmentId: null
       })
     ).toMatchObject({ absolutePath, line })
+  })
+
+  it.each([
+    ['File "/src/app.py", line 12, in main', 12, null],
+    ['"/src/app.ts":12:5 fails', 12, 5],
+    ["near line 12 of file '/src/app.ts'", 12, null]
+  ])('opens the quoted path in %s at the line after the quote', (value, line, column) => {
+    type Node = { type: string; url?: string; value?: string; children?: Node[] }
+    const tree: Node = { type: 'root', children: [{ type: 'text', value }] }
+    linkNativeChatFilePaths(tree, () => true)
+    const url = tree.children?.find(({ type }) => type === 'link')?.url ?? ''
+    expect(
+      resolveNativeChatFileLink(url, {
+        worktreeId: 'w',
+        worktreePath: '/src',
+        runtimeEnvironmentId: null
+      })
+    ).toMatchObject({ line, column })
   })
 })

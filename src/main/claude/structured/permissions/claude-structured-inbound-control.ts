@@ -1,4 +1,4 @@
-import { isAgentFullAccessBlocked } from '../../../../shared/agent-launch/permissions/agent-full-access-policy'
+import { isAgentFullAccessBlocked } from '#shared/agent-launch/permissions/agent-full-access-policy'
 import type {
   CanUseTool,
   ElicitationResult,
@@ -25,9 +25,11 @@ import type { ReadOnlySessionMode } from '../../../bots/bot-look-around-policy'
 import { claudeReadOnlyAskRefusal } from '../../claude-structured-read-only-options'
 import { CLAUDE_AGENT_ENDED_ABORT } from '../../claude-agent-ended-abort'
 import {
+  candidateOwnContextSnapshotPath,
   candidateSessionAttachmentReadPath,
   claimedAttachmentRealPath,
   defaultClaudeAttachmentReadStore,
+  ownContextSnapshotRealPath,
   type ClaudeAttachmentReadStore
 } from './claude-attachment-read-access'
 
@@ -40,7 +42,7 @@ import {
   claudePermissionSubject
 } from './claude-permission-presentation'
 
-export type ClaudePermissionCallbackDeps = {
+type ClaudePermissionCallbackDeps = {
   sessionId: string
   prompts: ClaudePromptRegistry
   emit: (event: ClaudeStructuredSessionEvent) => void
@@ -151,7 +153,7 @@ function awaitClaudePromptAnswer<R extends ClaudePromptReply>(
 }
 
 /** Malformed requests are denied; provider cancellation forgets the callback without replying. */
-export function buildClaudePermissionCallbacks(deps: ClaudePermissionCallbackDeps): {
+function buildClaudePermissionCallbacks(deps: ClaudePermissionCallbackDeps): {
   canUseTool: CanUseTool
   onUserDialog: OnUserDialog
   onElicitation: OnElicitation
@@ -191,10 +193,13 @@ export function buildClaudePermissionCallbacks(deps: ClaudePermissionCallbackDep
       }).then((reply) => (reply === undefined ? denySafeResult(options.toolUseID) : reply))
     if (!needsUserAnswer(toolName, options) && asksOnlyForFolder(options)) {
       const store = (deps.attachmentStore ?? defaultClaudeAttachmentReadStore)()
+      const snapshotPath = candidateOwnContextSnapshotPath(toolName, input, deps.sessionId, store)
       const attachmentPath = candidateSessionAttachmentReadPath(toolName, input, store)
-      if (attachmentPath && store) {
+      if ((snapshotPath || attachmentPath) && store) {
         return raceWithAbort(
-          claimedAttachmentRealPath(attachmentPath, deps.sessionId, store),
+          attachmentPath
+            ? claimedAttachmentRealPath(attachmentPath, deps.sessionId, store)
+            : ownContextSnapshotRealPath(snapshotPath!, String(input.file_path)),
           options.signal
         ).then((outcome) => {
           if (outcome.aborted || options.signal.aborted) {

@@ -13,7 +13,6 @@ import {
 } from '@/lib/editor/markdown/markdown-internal-links'
 import { openMarkdownFileLinkWithSystemDefault } from '../../markdown/link-routing/markdown-file-link-system-open'
 import { openRemoteMarkdownFileWithSystemDefault } from '../../markdown/link-routing/markdown-remote-file-system-open'
-import { beginLinkOpenRequest } from '@/lib/links/link-open-request'
 import {
   getMarkdownPreviewLinkTarget,
   isMarkdownPreviewSystemBrowserModifier
@@ -25,13 +24,13 @@ export function handleMarkdownPreviewSystemLinkClick({
   href,
   filePath,
   context,
-  clickOrder
+  beginFileOpen
 }: {
   event: React.MouseEvent
   href: string
   filePath: string
   context: MarkdownPreviewLinkContext
-  clickOrder: number
+  beginFileOpen: () => () => boolean
 }): boolean {
   const { isMac, sourceOwner, sourceRoutingWorktreeId, worktreeRoot } = context
   if (!isMarkdownPreviewSystemBrowserModifier(event, isMac)) {
@@ -62,14 +61,17 @@ export function handleMarkdownPreviewSystemLinkClick({
   if (parsed.protocol !== 'file:') {
     return true
   }
-  const openInEditor = markdownPreviewLinkEditorOpener(href, filePath, context)
   const classified = resolveMarkdownLinkTarget(href, filePath, worktreeRoot)
   if (!classified || (classified.kind !== 'markdown' && classified.kind !== 'file')) {
     return true
   }
+  const isCurrent = beginFileOpen()
+  if (!isCurrent()) {
+    return true
+  }
+  const openInEditor = markdownPreviewLinkEditorOpener(href, filePath, context, isCurrent)
   if (sourceOwner.kind === 'runtime' || sourceOwner.kind === 'ssh') {
     const absolutePath = classified.absolutePath
-    const isCurrent = beginLinkOpenRequest(clickOrder)
     void openRemoteMarkdownFileWithSystemDefault({
       sourceOwner,
       sourceWorktreeId: sourceRoutingWorktreeId,
@@ -96,6 +98,9 @@ export function handleMarkdownPreviewSystemLinkClick({
     void window.api.shell
       .pathExists(classified.absolutePath, { wakeWslDistro: true })
       .then((exists) => {
+        if (!isCurrent()) {
+          return
+        }
         if (!exists) {
           toast.error(
             translate(
@@ -126,13 +131,17 @@ export function markdownPreviewLinkEditorOpener(
     | 'sourceOwner'
     | 'resolvedSourceRuntimeEnvironmentId'
     | 'activateMarkdownLink'
-  >
+  >,
+  isCurrent: () => boolean
 ): (() => void) | null {
   const { sourceRoutingWorktreeId, worktreeRoot, sourceOwner } = context
   if (!sourceRoutingWorktreeId) {
     return null
   }
-  return () =>
+  return () => {
+    if (!isCurrent()) {
+      return
+    }
     void context.activateMarkdownLink(href, {
       sourceFilePath: filePath,
       worktreeId: sourceRoutingWorktreeId,
@@ -140,4 +149,5 @@ export function markdownPreviewLinkEditorOpener(
       runtimeEnvironmentId: context.resolvedSourceRuntimeEnvironmentId,
       sourceOwner
     })
+  }
 }

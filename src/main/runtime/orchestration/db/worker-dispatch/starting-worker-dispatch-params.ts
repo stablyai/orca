@@ -49,6 +49,10 @@ export type StartingWorkerDispatchParams = {
   originRef?: string
   /** The question it was started to answer; a retry or follow-up without one keeps its earlier start's. */
   forMessageId?: string
+  /** `forMessageId` was the caller's only open question, not one it named. */
+  questionInferred?: boolean
   /** Its worker, and the workers under it, start as chats; a retry or follow-up keeps its earlier start's. */
   chatLineage?: boolean
+  /** The handoff mail it is started for; never given for a retry or follow-up, which keeps its predecessor's. */
+  handoffMessageId?: string
 }

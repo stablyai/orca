@@ -1,7 +1,14 @@
-import { sliceAtCodeUnitLimit } from '../../../../../shared/text/surrogate-safe-text-slice'
+import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
 
-// Bounds the line-break scan so a multi-MB paste into a short input cannot stall the renderer.
-const SCAN_WINDOW_CODE_UNITS = 64 * 1024
+const LINE_BREAK = /\r\n?|\n/g
+
+// What the control keeps: a one-line field takes a space per break, as a native paste gives.
+export function toStoredLineBreaks(
+  target: HTMLInputElement | HTMLTextAreaElement,
+  text: string
+): string {
+  return text.replace(LINE_BREAK, target.type === 'textarea' ? '\n' : ' ')
+}
 
 // Programmatic setRangeText bypasses the native maxLength check, so clamp what we insert.
 export function clampToMaxLength(
@@ -13,23 +20,7 @@ export function clampToMaxLength(
     return text
   }
   const available = Math.max(0, target.maxLength - (target.value.length - selectionLength))
-  // Match value sanitizing before counting: a textarea turns CR/CRLF into LF, an input drops line breaks.
-  const bounded =
-    target.type === 'textarea'
-      ? text.slice(0, available * 2).replace(/\r\n?/g, '\n')
-      : stripLineBreaksUntilFull(text, available)
+  // Count what is stored; CRLF becomes one character, so twice the room is enough source.
+  const bounded = toStoredLineBreaks(target, text.slice(0, available * 2))
   return sliceAtCodeUnitLimit(bounded, available)
-}
-
-function stripLineBreaksUntilFull(text: string, limit: number): string {
-  let kept = ''
-  // Going one past the limit lets the caller see a surrogate pair split by a window.
-  for (
-    let index = 0;
-    index < text.length && kept.length <= limit;
-    index += SCAN_WINDOW_CODE_UNITS
-  ) {
-    kept += text.slice(index, index + SCAN_WINDOW_CODE_UNITS).replace(/[\r\n]+/g, '')
-  }
-  return kept
 }

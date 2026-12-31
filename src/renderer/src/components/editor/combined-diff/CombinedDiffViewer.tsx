@@ -227,6 +227,7 @@ export default function CombinedDiffViewer({
     requestSectionReload,
     sectionIndexByKeyRef: treeNavigation.sectionIndexByKeyRef,
     sectionEntries: entrySet.entries,
+    setSections,
     shouldAutoReloadFromGitStatus: entrySet.shouldAutoReloadFromGitStatus,
     treeMode: entrySet.treeMode
   })
@@ -247,6 +248,7 @@ export default function CombinedDiffViewer({
     isAllMode: entrySet.isAllMode,
     isBranchMode: entrySet.isBranchMode,
     isCommitMode: entrySet.isCommitMode,
+    isVisible,
     sections,
     sectionsRef: registry.sectionsRef,
     setSections

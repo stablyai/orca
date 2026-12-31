@@ -1,39 +1,41 @@
 // Main and renderer must share workspace validity or load will resurrect layouts one side discarded.
 
-import { FLOATING_TERMINAL_WORKTREE_ID } from '../../../shared/workspace/identity/floating-workspace-id'
-import {
-  getRepoExecutionHostId,
-  parseExecutionHostId
-} from '../../../shared/execution-host/execution-host'
-import type { PersistedState } from '../../../shared/orca-profiles/persisted-state-types'
-import type { WorkspaceSessionState } from '../../../shared/workspace-session/workspace-session-state-types'
+import { FLOATING_TERMINAL_WORKTREE_ID } from '#shared/workspace/identity/floating-workspace-id'
+import { getRepoExecutionHostId } from '#shared/execution-host/execution-host'
+import type { PersistedState } from '#shared/orca-profiles/persisted-state-types'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
 import {
   normalizeWorkspaceSessionKeyToWorkspaceId,
   parseWorkspaceKey
-} from '../../../shared/workspace/identity/workspace-scope'
+} from '#shared/workspace/identity/workspace-scope'
 import {
   executionHostOfPartition,
   type WorkspaceSessionPartitionId
-} from '../../../shared/workspace-session/teammate-homes-session-partition'
-import { isWorktreeCatalogVersionBefore } from '../../../shared/worktree/catalog/catalog-version'
+} from '#shared/workspace-session/teammate-homes-session-partition'
+import { isWorktreeCatalogVersionBefore } from '#shared/worktree/catalog/catalog-version'
 import {
   buildValidWorktreeIdsForSessionHydration,
   collectPersistedWorktreeIdsForSessionHydration
-} from '../../../shared/worktree/catalog/degraded-repo-worktree-validity'
-import { getRepoIdFromWorktreeId, repoCatalogCoversWorktree } from '../../../shared/worktree/id'
-import { getRepoKind } from '../../../shared/repository/repo-kind'
-import type { Repo } from '../../../shared/repository/repo-types'
+} from '#shared/worktree/catalog/degraded-repo-worktree-validity'
+import { repoCatalogCoversWorktree } from '#shared/worktree/id'
+import { getRepoKind } from '#shared/repository/repo-kind'
+import type { Repo } from '#shared/repository/repo-types'
 import {
   hostWorktreeTarget,
   type HostWorktreeTarget
-} from '../../../shared/worktree/host-qualified-identity'
-import type { DetectedWorktreeListResult } from '../../../shared/worktree/types'
+} from '#shared/worktree/host-qualified-identity'
+import type { DetectedWorktreeListResult } from '#shared/worktree/types'
 import { getLocalWorktreeCatalogVersion } from '../../workspaces/catalog/local-worktree-scan-generation'
 import { forgetWorkspacesRemovedInOrca } from '../../workspaces/removal/workspaces-removed-in-orca'
 import {
   holdsOnlyMissingWorkspaceTexts,
   keepsTextsWhenMissing
 } from './missing-workspace-unsaved-texts'
+import {
+  forgetPersistedKeys,
+  ownedByPairedHost,
+  persistedKeysByRepoId
+} from './persisted-repo-workspace-keys'
 import type { WorkspaceSessionOwnerRemovalOptions } from './session-owner-fields'
 import { loadValidRepoIds } from './valid-load-repo-ids'
 
@@ -52,33 +54,6 @@ type PurgeStore = {
       ): void
     }
   }
-}
-
-const ownedByPairedHost = (hostId: string | null | undefined): boolean =>
-  parseExecutionHostId(hostId)?.kind === 'runtime'
-
-const persistedKeysByRepoCache = new WeakMap<WorkspaceSessionState, Map<string, string[]>>()
-
-function persistedKeysByRepoId(session: WorkspaceSessionState): Map<string, string[]> {
-  let byRepo = persistedKeysByRepoCache.get(session)
-  if (byRepo) {
-    return byRepo
-  }
-  byRepo = new Map()
-  for (const key of collectPersistedWorktreeIdsForSessionHydration(session)) {
-    if (key === FLOATING_TERMINAL_WORKTREE_ID || parseWorkspaceKey(key)?.type === 'folder') {
-      continue
-    }
-    const repoId = getRepoIdFromWorktreeId(normalizeWorkspaceSessionKeyToWorkspaceId(key))
-    const bucket = byRepo.get(repoId)
-    if (bucket) {
-      bucket.push(key)
-    } else {
-      byRepo.set(repoId, [key])
-    }
-  }
-  persistedKeysByRepoCache.set(session, byRepo)
-  return byRepo
 }
 
 /** Match hydration: floating and folder workspaces always survive, and teammates' own by its rule. */
@@ -128,7 +103,7 @@ function dropInvalidWorkspaces(
   }
   store.parts.sessions.removeWorkspaceSessionStateForWorktrees(targets, options)
   for (const session of modifiedSessions) {
-    persistedKeysByRepoCache.delete(session)
+    forgetPersistedKeys(session)
   }
 }
 
@@ -173,9 +148,10 @@ export function dropWorkspacesTheListingInvalidates(
     if (!result.authoritative) {
       return
     }
-    const validIds = new Set(result.worktrees.map((worktree) => worktree.id))
+    const listedIds = result.worktrees.map((worktree) => worktree.id)
+    const validIds = new Set([...listedIds, ...(result.keptWorktreeIds ?? [])])
     const hostId = getRepoExecutionHostId(repo)
-    forgetWorkspacesRemovedInOrca(hostId, validIds)
+    forgetWorkspacesRemovedInOrca(hostId, listedIds)
     const keepsUnsavedTexts = keepsTextsWhenMissing(() => hostId)
     dropInvalidWorkspaces(
       store,

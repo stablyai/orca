@@ -21,11 +21,13 @@ import {
   type OpenInAppPreset
 } from '@/lib/files/os-open/open-in-app-catalog'
 import { useTranslate } from '@/i18n/use-translate'
+import { useSaveBeforeWindowClose } from '@/app-shell/shutdown/use-save-before-window-close'
+import { useSaveOnClose } from '@/app-shell/shutdown/use-save-on-close'
 import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
 
 type OpenInMenuSettingProps = {
   applications: OpenInApplication[] | undefined
-  updateSettings: (updates: Partial<GlobalSettings>) => void
+  updateSettings: (updates: Partial<GlobalSettings>) => void | Promise<void>
 }
 
 type OpenInApplicationsDraftState = {
@@ -134,11 +136,19 @@ export function OpenInMenuEditor({
   const newAppLabel = useRef<string | null>(null)
   const isAtLimit = draft.length >= OPEN_IN_APPLICATIONS_MAX
 
-  const commit = (nextDraft: OpenInApplication[]): void => {
-    updateSettings({
+  const commit = async (nextDraft: OpenInApplication[]): Promise<void> => {
+    await updateSettings({
       openInApplications: committableOpenInApplications(nextDraft, applications ?? [])
     })
   }
+  const savePending = async (): Promise<void> => {
+    const next = committableOpenInApplications(draft, applications ?? [])
+    if (JSON.stringify(next) !== JSON.stringify(applications ?? [])) {
+      await commit(draft)
+    }
+  }
+  useSaveBeforeWindowClose(draft, savePending)
+  useSaveOnClose(() => void savePending())
 
   const updateDraft = (nextDraft: OpenInApplication[]): void => {
     setDraftState((current) => ({
@@ -149,7 +159,7 @@ export function OpenInMenuEditor({
 
   const applyDraft = (nextDraft: OpenInApplication[]): void => {
     updateDraft(nextDraft)
-    commit(nextDraft)
+    void commit(nextDraft)
   }
 
   const addPreset = (preset: OpenInAppPreset): void => {
@@ -284,7 +294,7 @@ export function OpenInMenuEditor({
                     isCompleteOpenInApplication(application) ||
                     findOpenInApplication(applications ?? [], application)
                   ) {
-                    commit(draft)
+                    void commit(draft)
                   }
                 }}
               />

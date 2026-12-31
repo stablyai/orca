@@ -51,11 +51,15 @@ export class DcsParser implements IDcsParser {
     this._handlerFb = handler;
   }
 
-  public reset(): void {
+  public reset(suppressCleanupErrors = false): void {
     // force cleanup leftover handlers
     if (this._active.length) {
       for (let j = this._stack.paused ? this._stack.loopPosition - 1 : this._active.length - 1; j >= 0; --j) {
-        this._active[j].unhook(false);
+        try {
+          this._active[j].unhook(false);
+        } catch (error) {
+          if (!suppressCleanupErrors) throw error;
+        }
       }
     }
     this._stack.paused = false;

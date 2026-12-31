@@ -3,14 +3,14 @@ import { readFile, unlink } from 'node:fs/promises'
 import { uptime } from 'node:os'
 import { durableWriteTempPath, writeFileDurableSync } from '../../filesystem/durable-file-write'
 import { currentSystemBootId } from '../../system/system-boot'
-import type { AutomaticWorkMode } from '../../../shared/terminal/pty/admission/spawn-admission-contract'
+import type { AutomaticWorkMode } from '#shared/terminal/pty/admission/spawn-admission-contract'
 import {
   decideStartupAutomaticWorkMode,
   parseAutomaticWorkRunMarker,
   type AutomaticWorkRunMarker as AutomaticWorkRunMarkerFile,
   type BootIdentity
-} from '../../../shared/terminal/pty/admission/automatic-work-run-marker'
-import { errorMessage } from '../../../shared/errors/error-message'
+} from '#shared/terminal/pty/admission/automatic-work-run-marker'
+import { errorMessage } from '#shared/errors/error-message'
 
 const PRIVATE_FILE_MODE = 0o600
 

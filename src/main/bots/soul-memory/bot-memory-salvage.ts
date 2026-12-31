@@ -2,7 +2,7 @@
 // model reads or writes them: fixed patterns pick the candidates, a later journal line on the same
 // work only adds a note to one, and the owner's answer is read by its exact forms alone.
 import { createHash } from 'node:crypto'
-import { botMemoryLineFact } from '../../../shared/bot-memory-line-fact'
+import { botMemoryLineFact } from '#shared/bot-memory-line-fact'
 import { keyWords, wordSimilarity } from './bot-memory-line-words'
 import { escapeRegex } from '#shared/text/regex-escaping'
 
@@ -105,7 +105,7 @@ function refsOf(text: string): Set<string> {
   )
 }
 
-export type SalvageJournalLine = { line: string; date: string | null }
+type SalvageJournalLine = { line: string; date: string | null }
 
 /**
  * The later journal line that may replace a candidate, for its note; null when none. Later means a

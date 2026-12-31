@@ -5,8 +5,17 @@ import * as claims from '../../../shared/window-ownership/window-claims'
 import {
   OWNERSHIP_LAUNCH_AGENT_CHANNEL,
   OWNERSHIP_LAUNCH_AGENT_RESULT_CHANNEL,
+  OWNERSHIP_LIST_NOTES_SEND_TARGETS_CHANNEL,
+  OWNERSHIP_NOTES_SEND_TARGETS_REPLY_CHANNEL,
+  OWNERSHIP_SEND_NOTES_TO_AGENT_CHANNEL,
+  OWNERSHIP_SEND_NOTES_TO_AGENT_REPLY_CHANNEL,
+  OWNERSHIP_SEND_NOTES_TO_AGENT_SETTLED_CHANNEL,
+  parseNotesWorkspaceRef,
   parseOwnershipAgentLaunchAck,
   parseOwnershipAgentLaunchRequest,
+  parseOwnershipNotesSendTargetsReply,
+  parseOwnershipSendNotesToAgentInput,
+  parseOwnershipSendNotesToAgentReply,
   type OwnershipAgentLaunchResult,
   type OwnershipReleaseRequest
 } from '../../../shared/window-ownership/window-ownership-contracts'
@@ -15,11 +24,17 @@ import {
   parseOwnershipReleaseResponse,
   settleAllHeldInput
 } from './ownership-release-response-parser'
-import { appWindowByKey, isFullTrustWindowSender, windowOfSender } from '../app-window-registry'
+import {
+  appWindowByKey,
+  isAppWindowRendererCrashed,
+  isFullTrustWindowSender,
+  windowOfSender
+} from '../app-window-registry'
 import { resolveWindowDropTarget } from './window-drop-target'
 import { registerBotOpenRoutingIpc, resetBotOpenRoutingState } from './bot-open-routing'
 import type { DesktopWindowOwnershipCore } from './desktop-window-ownership-core'
 import { createWorkspaceAgentLaunchRouter } from './workspace-agent-launch-router'
+import { createWorkspaceNotesSendRouter } from './workspace-notes-send-router'
 import { safelyRevealWindow } from '../activation/focus-existing-window'
 import { isFolderReveal, openMainWindowIfAvailable, selectWorkspace } from './workspace-selection'
 import { isPlainRecord } from '../../../shared/validation/plain-record'
@@ -39,7 +54,7 @@ type FollowUpRelease = {
   readonly timer: ReturnType<typeof setTimeout>
 }
 
-export type DesktopWindowOwnershipIpcCore = Pick<
+type DesktopWindowOwnershipIpcCore = Pick<
   DesktopWindowOwnershipCore,
   | 'ownerOf'
   | 'isWindowClosing'
@@ -97,6 +112,52 @@ export function installDesktopWindowOwnershipIpc(deps: {
     },
     openMainWindow: () => openMainWindowIfAvailable(),
     waitUntilWindowReady: (windowKey, timeoutMs) => core.waitUntilWindowReady(windowKey, timeoutMs)
+  })
+
+  const notesSendRouter = createWorkspaceNotesSendRouter({
+    ownerOf: (ws) => core.ownerOf(ws),
+    claimsSnapshot: () => core.claimsSnapshot(),
+    notifyLateSendSettled: (askingWindowKey, notice) => {
+      const entry = appWindowByKey(askingWindowKey)
+      if (!entry || isAppWindowRendererCrashed(entry)) {
+        return
+      }
+      const win = entry.window
+      const contents = win.webContents
+      if (win.isDestroyed() || contents.isDestroyed()) {
+        return
+      }
+      try {
+        contents.send(OWNERSHIP_SEND_NOTES_TO_AGENT_SETTLED_CHANNEL, notice)
+      } catch {
+        // Ignore send failures if the asking window closed concurrently.
+      }
+    },
+    resolveWindow: (windowKey) => {
+      const entry = appWindowByKey(windowKey)
+      if (!entry || isAppWindowRendererCrashed(entry)) {
+        return null
+      }
+      const win = entry.window
+      const contents = win.webContents
+      return {
+        webContentsId: entry.webContentsId,
+        isDestroyed: () => win.isDestroyed() || contents.isDestroyed(),
+        send: (channel, payload) => {
+          contents.send(channel, payload)
+        },
+        onceGone: (listener) => {
+          win.once('closed', listener)
+          contents.once('destroyed', listener)
+          contents.once('render-process-gone', listener)
+          return () => {
+            win.off('closed', listener)
+            contents.off('destroyed', listener)
+            contents.off('render-process-gone', listener)
+          }
+        }
+      }
+    }
   })
 
   const rememberFollowUpRelease = (
@@ -192,10 +253,21 @@ export function installDesktopWindowOwnershipIpc(deps: {
     assertFullTrust('ownership:dropTarget', event.sender)
     return resolveWindowDropTarget(windowOfSender(event.sender), x, y)
   })
-  bindHandler('ownership:listOtherWindowTabs', (event) => {
+  bindHandler('ownership:listOtherWindowTabs', async (event, alsoIn?: readonly unknown[]) => {
     assertFullTrust('ownership:listOtherWindowTabs', event.sender)
     const askingWindowKey = windowOfSender(event.sender)?.windowKey ?? claims.MAIN_WINDOW_KEY
-    return core.listOtherWindowTabs(askingWindowKey)
+    const refs = alsoIn?.map((raw) => {
+      const ref = parseNotesWorkspaceRef(raw)
+      if (!ref) {
+        throw new Error('Invalid workspace.')
+      }
+      return ref
+    })
+    const tabs = await core.listOtherWindowTabs(askingWindowKey, refs)
+    return tabs.map((tab) => {
+      const entry = appWindowByKey(tab.windowKey)
+      return { ...tab, isWindowOpen: entry !== null && !isAppWindowRendererCrashed(entry) }
+    })
   })
 
   bindHandler(
@@ -203,7 +275,13 @@ export function installDesktopWindowOwnershipIpc(deps: {
     async (
       event,
       workspace: claims.WindowWorkspaceRef,
-      options?: { focus?: boolean; tabId?: string; portUrl?: string; revealFolderPath?: string }
+      options?: {
+        focus?: boolean
+        tabId?: string
+        portUrl?: string
+        revealFolderPath?: string
+        providesInitialSurface?: boolean
+      }
     ): Promise<{ ok: boolean }> => {
       assertFullTrust('ownership:select', event.sender)
       if (
@@ -239,7 +317,8 @@ export function installDesktopWindowOwnershipIpc(deps: {
         focus: options?.focus !== false,
         ...(portUrl ? { portUrl } : {}),
         ...(path ? { revealFolderPath: path } : {}),
-        ...(tabId ? { tabId } : {})
+        ...(tabId ? { tabId } : {}),
+        ...(options?.providesInitialSurface === true ? { providesInitialSurface: true } : {})
       })
       return { ok }
     }
@@ -265,6 +344,52 @@ export function installDesktopWindowOwnershipIpc(deps: {
   }
   ipcMain.removeAllListeners(OWNERSHIP_LAUNCH_AGENT_RESULT_CHANNEL)
   ipcMain.on(OWNERSHIP_LAUNCH_AGENT_RESULT_CHANNEL, onLaunchAgentResult)
+
+  bindHandler(OWNERSHIP_LIST_NOTES_SEND_TARGETS_CHANNEL, async (event, rawWorkspace: unknown) => {
+    assertFullTrust(OWNERSHIP_LIST_NOTES_SEND_TARGETS_CHANNEL, event.sender)
+    const workspace = parseNotesWorkspaceRef(rawWorkspace)
+    if (!workspace) {
+      return []
+    }
+    const askingWindowKey = windowOfSender(event.sender)?.windowKey ?? claims.MAIN_WINDOW_KEY
+    return await notesSendRouter.listTargets(askingWindowKey, workspace)
+  })
+
+  bindHandler(OWNERSHIP_SEND_NOTES_TO_AGENT_CHANNEL, async (event, rawInput: unknown) => {
+    assertFullTrust(OWNERSHIP_SEND_NOTES_TO_AGENT_CHANNEL, event.sender)
+    const input = parseOwnershipSendNotesToAgentInput(rawInput)
+    if (!input) {
+      return { status: 'not-writable', code: 'invalid-request' }
+    }
+    const askingWindowKey = windowOfSender(event.sender)?.windowKey ?? claims.MAIN_WINDOW_KEY
+    return await notesSendRouter.sendNotes(askingWindowKey, input)
+  })
+
+  const onNotesSendTargetsReply = (event: IpcMainEvent, raw: unknown): void => {
+    if (!isFullTrustWindowSender(event.sender)) {
+      return
+    }
+    const reply = parseOwnershipNotesSendTargetsReply(raw)
+    if (!reply) {
+      return
+    }
+    notesSendRouter.handleTargetsReply(event.sender.id, reply)
+  }
+  ipcMain.removeAllListeners(OWNERSHIP_NOTES_SEND_TARGETS_REPLY_CHANNEL)
+  ipcMain.on(OWNERSHIP_NOTES_SEND_TARGETS_REPLY_CHANNEL, onNotesSendTargetsReply)
+
+  const onSendNotesToAgentReply = (event: IpcMainEvent, raw: unknown): void => {
+    if (!isFullTrustWindowSender(event.sender)) {
+      return
+    }
+    const reply = parseOwnershipSendNotesToAgentReply(raw)
+    if (!reply) {
+      return
+    }
+    notesSendRouter.handleSendReply(event.sender.id, reply)
+  }
+  ipcMain.removeAllListeners(OWNERSHIP_SEND_NOTES_TO_AGENT_REPLY_CHANNEL)
+  ipcMain.on(OWNERSHIP_SEND_NOTES_TO_AGENT_REPLY_CHANNEL, onSendNotesToAgentReply)
 
   const onReleased = (event: IpcMainEvent, raw: unknown): void => {
     const response = parseOwnershipReleaseResponse(raw, event.sender)
@@ -298,6 +423,7 @@ export function installDesktopWindowOwnershipIpc(deps: {
     requestWindowRelease,
     dispose: () => {
       launchRouter.dispose()
+      notesSendRouter.dispose()
       resetBotOpenRoutingState()
       for (const pending of pendingReleases.values()) {
         pending.resolve(null)
@@ -311,6 +437,8 @@ export function installDesktopWindowOwnershipIpc(deps: {
         ipcMain.removeHandler(ch)
       }
       ipcMain.removeListener(OWNERSHIP_LAUNCH_AGENT_RESULT_CHANNEL, onLaunchAgentResult)
+      ipcMain.removeListener(OWNERSHIP_NOTES_SEND_TARGETS_REPLY_CHANNEL, onNotesSendTargetsReply)
+      ipcMain.removeListener(OWNERSHIP_SEND_NOTES_TO_AGENT_REPLY_CHANNEL, onSendNotesToAgentReply)
       ipcMain.removeListener('ownership:released', onReleased)
     }
   }

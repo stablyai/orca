@@ -122,6 +122,8 @@ export function projectStructuredItemToNativeChat(
     ? {
         ...agentJournalItemRowOrigin(item),
         ...agentJournalLinkageFields(item),
+        // Not a conditional spread: that costs every row of a chat being opened.
+        turnItemId: item.turnScope?.kind === 'turn' ? item.turnScope.turnItemId : undefined,
         role: projected.role,
         blocks: tookOverGoalBlocks(item.body) ?? projected.blocks,
         // A send mode this build cannot name renders as an ordinary message.
@@ -194,6 +196,10 @@ export type StructuredAgentSessionStatusProjection = Pick<
   /** Idle-only latest-request verdict: turn outcome, host-observed end if absent, or refused-send failure. */
   turnOutcome?: AgentTurnOutcome
   statusStartedAt?: number
+  /** Set only by the host's journal reads. */
+  attentionTurnAt?: number
+  /** Set only by the host's journal reads. */
+  personSentAt?: number
   /** The newest async question still waiting for the person's next message; set by the host's
    *  journal reads and folded with the person's Skip into the published `awaitsAnswer`. */
   openAsyncQuestion?: AgentSessionAwaitedQuestion

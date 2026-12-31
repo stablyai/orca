@@ -1,5 +1,5 @@
 // Prune unreferenced captures and check disk space before stopping the incumbent, preserving service when no snapshot fits (#30491).
-import { quotePosixShell } from '../../../shared/shell/launch/shell-argument-quoting'
+import { quotePosixShell } from '#shared/shell/launch/shell-argument-quoting'
 import {
   isWindowsRemoteHost,
   type RemoteHostPlatform

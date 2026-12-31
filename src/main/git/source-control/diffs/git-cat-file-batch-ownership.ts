@@ -1,7 +1,7 @@
 import { readFile, realpath, stat } from 'node:fs/promises'
 import * as path from 'node:path'
-import { BoundedMap } from '../../../../shared/collections/bounded-map'
-import { InFlightPromiseDedupe } from '../../../../shared/concurrency/in-flight-promise-dedupe'
+import { BoundedMap } from '#shared/collections/bounded-map'
+import { InFlightPromiseDedupe } from '#shared/concurrency/in-flight-promise-dedupe'
 import { gitExecFileAsync } from '../../command-runner/git-exec-file'
 import {
   gitReadOptionsForWorktree,
@@ -9,7 +9,7 @@ import {
 } from '../../command-runner/git-runtime-options'
 import { readGlobalAndSystemGitConfigSignature } from '../../remotes/effective-git-config-signature'
 import { readWorkingTreeComponent } from '../input-stamps/worktree-diff-stamp'
-import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
+import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
 
 const OWNERSHIP_VERIFY_TIMEOUT_MS = 5_000
 const OWNERSHIP_VERIFY_TTL_MS = 5 * 60_000

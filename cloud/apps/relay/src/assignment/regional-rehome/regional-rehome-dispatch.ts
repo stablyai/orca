@@ -42,7 +42,7 @@ import {
   reserveRegionalRehomeTargetRow
 } from './regional-rehome-target.js'
 import { EDGE_CELL_ID } from '../../edge-relay.js'
-import type { RegionalRehomeSafetySnapshot } from '../../observability/relay-observability.js'
+import type { RegionalRehomeSafetySnapshot } from '../../observability/relay-runtime-observer.js'
 
 class RegionalRehomeTargetDeferred extends Error {
   constructor() {

@@ -1,14 +1,15 @@
 import type { ChildProcess } from 'node:child_process'
-import { realpath } from 'node:fs/promises'
-import type { SearchOptions, SearchResult } from '../../shared/file-search/code-search-types'
+import { lstat, realpath } from 'node:fs/promises'
+import { join } from 'node:path'
+import type { SearchOptions, SearchResult } from '#shared/file-search/code-search-types'
 import { RipgrepSearchDiagnostics } from '#shared/file-search/ripgrep-search-diagnostics'
-import { SearchSubprocessLineAccumulator } from '../../shared/process-streams/search-subprocess-lines'
+import { SearchSubprocessLineAccumulator } from '#shared/process-streams/search-subprocess-lines'
 import {
   throwIfSignalAborted,
   abortSignalReason,
   waitForPromiseWithSignal
-} from '../../shared/concurrency/abort-signal-reason'
-import { withTimeout } from '../../shared/concurrency/promise-timeout-fallback'
+} from '#shared/concurrency/abort-signal-reason'
+import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
 import {
   buildRgArgs,
   createAccumulator,
@@ -17,11 +18,13 @@ import {
   ingestRgJsonLine,
   SEARCH_TIMEOUT_MS,
   type SearchOptionsLike
-} from '../../shared/file-search/text-search'
+} from '#shared/file-search/text-search'
 import {
   fileExtensionIncludes,
-  singleIncludeFolderSegments
-} from '../../shared/file-search/text-search-glob-patterns'
+  normalizeRootSearchInclude,
+  singleIncludeFolderSegments,
+  unicodeSearchSpellings
+} from '#shared/file-search/text-search-glob-patterns'
 import { windowsFsPath } from '../wsl/filesystem/wsl-unc-drive-fs-path'
 import { realFolderUnderRoot } from '../filesystem/real-folder-under-root'
 import {
@@ -32,8 +35,8 @@ import {
   isRipgrepUnavailableExit,
   isTransientRipgrepSpawnError,
   ripgrepMissingCwdError
-} from '../../shared/ripgrep/ripgrep-process-availability'
-import { toWindowsWslPath } from '../../shared/file-access/wsl-paths'
+} from '#shared/ripgrep/ripgrep-process-availability'
+import { toWindowsWslPath } from '#shared/file-access/wsl-paths'
 import { bundledRipgrepUnavailableError } from './bundled-ripgrep-path'
 import { spawnBundledRipgrep } from './bundled-ripgrep-spawn'
 import { nestedWorktreesToSkip } from './nested-worktree-prefixes'
@@ -48,10 +51,39 @@ function ignoreCompletedSearchTerminationError(): void {}
 
 const FOLDER_CHECK_TIMEOUT_MS = 2_000
 
-async function isRealFolderInRoot(rootPath: string, segments: string[]): Promise<boolean> {
+async function realIncludeFolders(
+  rootPath: string,
+  segments: string[],
+  allSpellings: boolean
+): Promise<string[]> {
   // WSL refuses file access to its drive mounts over UNC; their drive path opens the same folder.
   const fsRoot = windowsFsPath(rootPath)
-  return (await realFolderUnderRoot(fsRoot, await realpath(fsRoot), segments)) === 'real'
+  const realRoot = await realpath(fsRoot)
+  const targets: string[] = []
+  for (const path of unicodeSearchSpellings(segments.join('/'), 'folder')) {
+    if ((await realFolderUnderRoot(fsRoot, realRoot, path.split('/'))) === 'real') {
+      targets.push(`./${path}`)
+      if (!allSpellings) {
+        break
+      }
+    }
+  }
+  if (targets.length < 2) {
+    return targets
+  }
+  // A glob matches both spellings, but some filesystems open the same directory for both.
+  const distinct = new Map<string, string>()
+  for (const target of targets) {
+    const entry = await lstat(join(fsRoot, target), { bigint: true })
+    if (!entry.isDirectory() || entry.ino === 0n) {
+      return []
+    }
+    const key = `${entry.dev}:${entry.ino}`
+    if (!distinct.has(key)) {
+      distinct.set(key, target)
+    }
+  }
+  return [...distinct.values()]
 }
 
 type BundledTextSearch = {
@@ -74,7 +106,14 @@ function isFinal(result: SearchResult, { deadline }: TimedTextSearch): boolean {
 export async function runBundledRipgrepTextSearch(
   request: BundledTextSearch
 ): Promise<SearchResult> {
-  const search = { ...request, deadline: performance.now() + SEARCH_TIMEOUT_MS }
+  const search = {
+    ...request,
+    deadline: performance.now() + SEARCH_TIMEOUT_MS,
+    options: {
+      ...request.options,
+      includePattern: normalizeRootSearchInclude(request.options.includePattern)
+    }
+  }
   throwIfSignalAborted(search.signal)
   const excludePathPrefixes = await waitForPromiseWithSignal(
     nestedWorktreesToSkip(search),
@@ -95,39 +134,34 @@ async function searchWithInclude(search: TimedTextSearch): Promise<SearchResult>
   const { options, rootPath, signal } = search
   throwIfSignalAborted(signal)
   const includePattern = options.includePattern ?? ''
-  const folder = singleIncludeFolderSegments(includePattern)
-  // rg lets an include --glob override .gitignore but not a path argument. It follows a link named as a path, so only a real folder qualifies.
-  const searchesFolder =
-    folder !== null &&
-    (await waitForPromiseWithSignal(
-      withTimeout(isRealFolderInRoot(rootPath, folder), FOLDER_CHECK_TIMEOUT_MS, false),
-      signal
-    ))
+  const byExtension = options.includeSkipsIgnored ? fileExtensionIncludes(includePattern) : null
+  const folder = byExtension?.folder ?? singleIncludeFolderSegments(includePattern)
+  // rg lets an include glob override .gitignore. Path and type filters respect it, but an explicit path would follow a link.
+  const targets = folder
+    ? await waitForPromiseWithSignal(
+        withTimeout(
+          realIncludeFolders(rootPath, folder, byExtension !== null),
+          FOLDER_CHECK_TIMEOUT_MS,
+          []
+        ),
+        signal
+      )
+    : byExtension
+      ? ['.']
+      : []
   throwIfSignalAborted(signal)
-  if (searchesFolder) {
-    const target = `./${folder.join('/')}`
-    const result = await runRipgrepProcess(search, target, {
+  if (targets.length) {
+    const result = await runRipgrepProcess(search, targets, {
       ...options,
-      includePattern: undefined
+      includePattern: byExtension?.negations,
+      includeNameGlobs: byExtension?.nameGlobs
     })
     // Find in Folder writes `/**`; a typed path still finds git-ignored files when nothing else matches.
-    if (isFinal(result, search) || includePattern.trim().endsWith('/**')) {
+    if (isFinal(result, search) || (!byExtension && includePattern.trim().endsWith('/**'))) {
       return result
     }
   }
-  const byExtension = options.includeSkipsIgnored ? fileExtensionIncludes(includePattern) : null
-  if (byExtension) {
-    const { nameGlobs, negations } = byExtension
-    const result = await runRipgrepProcess(search, '.', {
-      ...options,
-      includePattern: negations,
-      includeNameGlobs: nameGlobs
-    })
-    if (isFinal(result, search)) {
-      return result
-    }
-  }
-  return runRipgrepProcess(search, '.', options)
+  return runRipgrepProcess(search, ['.'], options)
 }
 
 function runRipgrepProcess(
@@ -141,7 +175,7 @@ function runRipgrepProcess(
     onSpawn,
     deadline
   }: TimedTextSearch,
-  target: string,
+  targets: readonly string[],
   argOptions: SearchOptionsLike
 ): Promise<SearchResult> {
   const maxResults = Math.max(
@@ -149,7 +183,7 @@ function runRipgrepProcess(
     Math.min(options.maxResults ?? DEFAULT_SEARCH_MAX_RESULTS, DEFAULT_SEARCH_MAX_RESULTS)
   )
   return new Promise<SearchResult>((resolvePromise, rejectPromise) => {
-    const rgArgs = buildRgArgs(options.query, target, { ...argOptions, maxResults })
+    const rgArgs = buildRgArgs(options.query, targets, { ...argOptions, maxResults })
 
     const acc = createAccumulator()
     const lines = new SearchSubprocessLineAccumulator(undefined, 'discard')

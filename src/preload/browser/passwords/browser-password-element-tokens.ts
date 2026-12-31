@@ -9,7 +9,7 @@ function createElementToken(): string {
  * Random per-document handles for page objects. Kept in the isolated world, never written onto
  * the element, so page script can neither read nor forge them.
  */
-export type BrowserPasswordElementTokens<T extends object> = {
+type BrowserPasswordElementTokens<T extends object> = {
   tokenFor: (target: T) => string
   resolve: (token: string) => T | null
 }
@@ -51,7 +51,7 @@ export function createBrowserPasswordElementTokens<
 }
 
 /** Deduplicated weak set of connected elements with bounded dead-ref pruning. */
-export type BrowserPasswordWeakElementSet<T extends Element> = {
+type BrowserPasswordWeakElementSet<T extends Element> = {
   add: (element: T) => void
   delete: (element: T) => void
   hasMatching: (predicate: (element: T) => boolean) => boolean

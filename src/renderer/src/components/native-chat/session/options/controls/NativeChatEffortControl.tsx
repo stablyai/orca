@@ -6,22 +6,23 @@ import { Toggle } from '@/components/ui/toggle'
 import {
   isReadOnlySessionOptionValue,
   type SessionOptionDescriptor
-} from '../../../../../../../shared/native-chat/input/native-chat-session-options'
+} from '#shared/native-chat/input/native-chat-session-options'
 import {
   nativeChatSessionChoiceLabel,
   nativeChatSessionChoiceShortLabel,
-  nativeChatSessionOptionLabel
-} from '../../../../../../../shared/native-chat/input/session-options/native-chat-session-option-labels'
+  nativeChatSessionOptionLabel,
+  selectedNativeChatChoice
+} from '#shared/native-chat/input/session-options/native-chat-session-option-labels'
 import { sayNativeChatSessionOptionTranslated as say } from './native-chat-session-option-labels-text'
 import { NativeChatSessionOptionWriteGroup } from './NativeChatSessionOptionWriteGroup'
 import { NativeChatEffortSlider } from './NativeChatEffortSlider'
-import { KNOWN_EFFORT_LEVELS } from '../../../../../../../shared/agent-session/options/view/effort-level-order'
-import { TEXT_ACTION_DEFAULT_MODEL } from '../../../../../../../shared/agent-launch/picker/agent-launch-picker-text-action'
+import { KNOWN_EFFORT_LEVELS } from '#shared/agent-session/options/view/effort-level-order'
+import { TEXT_ACTION_DEFAULT_MODEL } from '#shared/agent-launch/picker/agent-launch-picker-text-action'
 import {
   effortLevelUnderUltracode,
   effortSliderLevels,
   ULTRACODE_EFFORT
-} from './native-chat-effort-levels'
+} from '#shared/native-chat/input/session-options/native-chat-effort-levels'
 
 const noEffortReason = (): string => say('noEffortLevels')
 const effortDefault = (): string => translate('agentPicker.effortDefault', 'Default')
@@ -101,15 +102,18 @@ export function NativeChatEffortControl({
   }
   // A single read-only level still shows on the track, as a disabled slider.
   const off = gone || !descriptor.settable || isReadOnlySessionOptionValue(descriptor)
+  // With one level, already set, there is nothing to slide to.
+  const onlyLevel = !ultracodeOn && stops.length === 1 && stops[0]?.value === current
   // In a launch draft no effort chosen means the agent's own default (its sentinel stop); a live
   // session that hasn't reported its effort stays unset.
   const level = ultracodeOn
     ? effortLevelUnderUltracode(stops, remembered)
     : (current ?? stops.find((stop) => stop.value === TEXT_ACTION_DEFAULT_MODEL)?.value)
-  // A current value outside the stops (set by Arguments) is announced by name, not as a level.
-  const unsetChoice = ultracodeOn
-    ? undefined
-    : choices.find((choice) => choice.value === current && !stops.includes(choice))
+  // Label an unlisted current value without making it a writable slider stop.
+  const unsetChoice =
+    current && !ultracodeOn && !stops.some((stop) => stop.value === current)
+      ? selectedNativeChatChoice(descriptor)
+      : undefined
   // A settled session that never reported its effort runs the agent's own default; say so rather
   // than a dash. Not while its levels are still loading, nor once the option is gone.
   const agentDefault =
@@ -147,15 +151,21 @@ export function NativeChatEffortControl({
                 ? say('notSet')
                 : undefined
         }
-        unsetText={agentDefault ? effortDefault() : undefined}
-        disabled={off}
+        unsetText={
+          unsetChoice && !choices.some((choice) => choice.value === current)
+            ? nativeChatSessionChoiceShortLabel(unsetChoice, say, descriptor.id)
+            : agentDefault
+              ? effortDefault()
+              : undefined
+        }
+        disabled={off || onlyLevel}
         dimmed={ultracodeOn}
         busy={busy}
       />
     </NativeChatSessionOptionWriteGroup>
   )
   const ultracodeSlot = ultracode ? (
-    <NativeChatSessionOptionWriteGroup busy={busy}>
+    <NativeChatSessionOptionWriteGroup busy={busy} className="flex items-center">
       <Toggle
         variant="chip"
         size="xs"

@@ -1,5 +1,5 @@
 import type { WebContents } from 'electron'
-import { withTimeout } from '../../../../shared/concurrency/promise-timeout-fallback'
+import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
 import { BrowserError } from '../../browser-error'
 import { acquireElectronDebugger } from '../debugger/electron-debugger-lease'
 import { sendGuestCdpCommand } from '../debugger/guest-cdp-command'
@@ -27,7 +27,7 @@ export type OpenedFileChooser = {
   multiple: boolean
 }
 
-export type FileChooserInterception = {
+type FileChooserInterception = {
   /** The next chooser the page opened, or null when none opened in time. */
   next(): Promise<OpenedFileChooser | null>
   /** Whether a chooser has opened since interception began. */

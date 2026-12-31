@@ -116,7 +116,9 @@ function buildBotGroupJournalIndex(
     return recorded
   }
   const continuationOwners = new Map<string, string>()
-  const answeredTurns = continues.length ? indexAnsweredTurns(turnAnchors, openers) : undefined
+  const answeredTurns = continues.length
+    ? indexAnsweredTurns(turnAnchors, openers, items)
+    : undefined
   for (const send of continues) {
     const { turnId } = readOperation(send.clientMessageId)
     const answered = turnId && answeredTurns?.get(turnId)
@@ -295,7 +297,8 @@ export function createBotGroupJournalIndexer() {
     }
     const itemsForOperation = (id: string, workers?: readonly string[]) =>
       stretch(id, workers).items
-    return Object.assign(itemsForOperation, lookup, { stretch })
+    // `readTurn` skips the retained rows, so a check without workers never replaces a drawn turn's.
+    return Object.assign(itemsForOperation, lookup, { stretch, readTurn })
   }
 }
 

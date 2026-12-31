@@ -1,21 +1,19 @@
 import {
   projectGroupHookOwner,
   projectGroupHookTrustKey
-} from '../../../../../../shared/workspace-setup/hooks/workspace-hook-owner'
+} from '#shared/workspace-setup/hooks/workspace-hook-owner'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
-import { approvedOrcaHookContentHashes } from '../../../../../../shared/workspace-setup/hooks/orca-hook-trust-entries'
+import { approvedOrcaHookContentHashes } from '#shared/workspace-setup/hooks/orca-hook-trust-entries'
 import type { AppState } from '@/store/types'
-import {
-  getRepoExecutionHostId,
-  type ExecutionHostId
-} from '../../../../../../shared/execution-host/execution-host'
-import { isFolderRepo } from '../../../../../../shared/repository/repo-kind'
-import type { SetupDecision } from '../../../../../../shared/worktree/create-types'
-import type { ApprovedSetupHashes } from '../../../../../../shared/worktree/creation/approved-setup-hashes'
+import { getRepoExecutionHostId, type ExecutionHostId } from '#shared/execution-host/execution-host'
+import { isFolderRepo } from '#shared/repository/repo-kind'
+import type { SetupDecision } from '#shared/worktree/create-types'
+import type { CheckedSetupApproval } from '#shared/worktree/creation/approved-setup-hashes'
 import { ensureHooksApproved } from '../../../../runtime/repo-hooks/ensure-hooks-confirmed'
+import { findHookRepo } from '../../../../runtime/repo-hooks/hook-owner-resolution'
 import { settleComposerSubmit } from '../composer-submit-cancellation'
-import type { OrcaHooks } from '../../../../../../shared/workspace-setup/orca-yaml-hook-types'
-import type { SetupHooksCreateSource } from '../../../../../../shared/worktree/setup-hooks-create-source'
+import type { OrcaHooks } from '#shared/workspace-setup/orca-yaml-hook-types'
+import type { SetupHooksCreateSource } from '#shared/worktree/setup-hooks-create-source'
 
 export async function confirmWorkspaceSetupDecision<T extends SetupDecision | undefined>(
   stateOrGetter: AppState | (() => AppState),
@@ -28,7 +26,7 @@ export async function confirmWorkspaceSetupDecision<T extends SetupDecision | un
   context: 'workspace' | 'vm' = 'workspace',
   preinspectedHooks?: OrcaHooks | null
 ): Promise<
-  | ({ setupDecision: T | 'skip' | 'run'; trustDecision?: 'run' | 'skip' } & ApprovedSetupHashes)
+  | ({ setupDecision: T | 'skip' | 'run'; trustDecision?: 'run' | 'skip' } & CheckedSetupApproval)
   | 'cancelled'
 > {
   if (decision === 'skip') {
@@ -69,6 +67,9 @@ export async function confirmWorkspaceSetupDecision<T extends SetupDecision | un
     // Leave issue commands to their own inspection and consent check.
     return { setupDecision: hashes.length ? decision : 'skip' }
   }
+  const setupWasDue =
+    decision === 'run' ||
+    findHookRepo(state, repoId, ownerHostId)?.hookSettings?.setupRunPolicy !== 'skip-by-default'
   if (
     trustDecision !== 'run' ||
     (approvedContentHash === undefined && !approvedContentHashes?.length)
@@ -78,7 +79,10 @@ export async function confirmWorkspaceSetupDecision<T extends SetupDecision | un
         trustDecision === 'skip'
           ? 'skip'
           : explicitFolderRunUnderRepoTrust(state, repoId, ownerHostId, decision),
-      trustDecision
+      trustDecision,
+      ...(trust.value.skipReason === 'inspection-failed' && setupWasDue
+        ? { setupNotChecked: true as const }
+        : {})
     }
   }
   // The host runs shared setup only if the created branch's content hashes to one of these.
@@ -89,7 +93,9 @@ export async function confirmWorkspaceSetupDecision<T extends SetupDecision | un
     setupDecision: decision,
     trustDecision,
     ...(approvedContentHash !== undefined ? { approvedSetupHash: approvedContentHash } : {}),
-    ...(approvedSetupHashes.length > 0 ? { approvedSetupHashes } : {})
+    ...(approvedSetupHashes.length > 0 ? { approvedSetupHashes } : {}),
+    // The run stays approved: with "run both", the script from Settings still runs.
+    ...(trust.value.unreadable && setupWasDue ? { setupNotChecked: 'unreadable' as const } : {})
   }
 }
 

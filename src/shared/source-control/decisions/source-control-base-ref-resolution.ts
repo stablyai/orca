@@ -5,6 +5,16 @@ import type { HostedReviewInfo } from '../hosted-review/hosted-review-contracts'
 /** The branch's PR or MR, as far as choosing a base needs it. */
 export type SourceControlReviewBase = Pick<HostedReviewInfo, 'state' | 'baseRefName'>
 
+/** A workspace opened on an existing branch saves that branch as its base; nothing is ahead of itself. */
+export function worktreeBaseRefForBranch(
+  worktreeBaseRef: string | null | undefined,
+  branch: string | null | undefined
+): string | null {
+  const saved = worktreeBaseRef?.trim() || null
+  const shortName = (ref: string): string => ref.replace(/^refs\/heads\//, '')
+  return saved && branch && shortName(saved) === shortName(branch) ? null : saved
+}
+
 /** A saved base wins; a commit pinned from a review follows that review's base instead. */
 export function reviewSetsSourceControlBaseRef(input: {
   worktreeBaseRef?: string | null
@@ -19,7 +29,7 @@ export function reviewSetsSourceControlBaseRef(input: {
     : input.review.state === 'open' || input.review.state === 'draft'
 }
 
-export function resolveSourceControlBaseRef(input: {
+function resolveSourceControlBaseRef(input: {
   worktreeBaseRef?: string | null
   review?: SourceControlReviewBase | null
   repoBaseRef?: string | null
@@ -137,7 +147,13 @@ function resolveHostedReviewCompareBaseRef(
       return rewritten
     }
   }
-  return null
+  // Last resort, so a remote-qualified default still names the remote: default probes return bare main/master.
+  return candidates.some(isBareBranchName) ? `refs/heads/${branch}` : null
+}
+
+function isBareBranchName(candidate: string | null | undefined): boolean {
+  const trimmed = candidate?.trim()
+  return trimmed ? !trimmed.includes('/') && !isFullGitCommitOid(trimmed) : false
 }
 
 function rewriteCompareBaseBranchFromCandidate(
@@ -159,6 +175,10 @@ function rewriteCompareBaseBranchFromCandidate(
   const headsRefPrefix = 'refs/heads/'
   if (trimmed.startsWith(headsRefPrefix)) {
     return `${headsRefPrefix}${branch}`
+  }
+  // Tags and other refs/* namespaces have no branch slot to rewrite.
+  if (trimmed.startsWith('refs/')) {
+    return null
   }
   const slashIndex = trimmed.indexOf('/')
   return slashIndex > 0 ? `${trimmed.slice(0, slashIndex)}/${branch}` : null

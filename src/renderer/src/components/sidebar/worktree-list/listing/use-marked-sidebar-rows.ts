@@ -27,7 +27,10 @@ export function useMarkedSidebarRows(
     readonly hidePoppedOut?: boolean
     readonly projectWindowScope?: ProjectWindowScope | null
   }
-): { readonly markedSectionRows: HostSectionRow[]; readonly projectCollapseKeys: string[] } {
+): {
+  readonly markedSectionRows: HostSectionRow[]
+  readonly projectCollapseKeys: string[]
+} {
   const {
     visibleWorktrees,
     groupBy,

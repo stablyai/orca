@@ -2,7 +2,7 @@
 // set true means retained; reject oversized/unmeasurable values without displacing prior entries. Sample safe-integer weights at set; reset mutated values to update accounting.
 // onEvict handles capacity eviction only, never delete/clear/overwrite; restore both bounds before callbacks.
 
-export type BoundedMapOptions<K, V> = {
+type BoundedMapOptions<K, V> = {
   maxEntries: number
   // Aggregate retained-byte ceiling across all values; omit for count-only bounding.
   maxBytes?: number
