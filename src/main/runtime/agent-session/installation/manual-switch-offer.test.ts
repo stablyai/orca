@@ -22,8 +22,10 @@ import { mkdirSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { desktopSelection } from '../../../providers/accounts/host-account-mutation-queue'
 import {
+  ask,
   rig,
-  startCodexTurn
+  startCodexTurn,
+  storedTurnEnd
 } from '../../../native-chat/agent-session-wire/host/structured-agent-session-manual-account-move.test-fixture'
 import {
   HOST_TEST_SESSION as id,
@@ -42,7 +44,7 @@ it('admits only the original desktop once and leaves an idle chat on its exact h
     const { manualSwitchId } = await select(null)
     const [a, b] = await Promise.all([list(manualSwitchId!), list(manualSwitchId!)])
     expect(a).toEqual(b)
-    expect(a).toMatchObject({ action: 'offer', count: 1, liveCount: 1 })
+    expect(a).toMatchObject({ action: 'offer', count: 1, liveCount: 1, workingCount: 0 })
     assert(a.action === 'offer')
     expect(await answer(a.offerId, 'paired:other')).toEqual({ action: 'none' })
     vi.spyOn(rig.host, 'currentWork').mockRejectedValueOnce(new Error('read failed'))
@@ -325,6 +327,29 @@ it('lets work that started after the question finish, without asking again', asy
     expect(
       track.mock.calls.filter(([, props]) => 'stage' in props && props.stage === 'asked')
     ).toHaveLength(1)
+  } finally {
+    rmSync(home, { recursive: true, force: true })
+  }
+})
+
+it('calls a chat working only while its agent is, and never cuts off work it did not warn about', async () => {
+  const { home, select, list, answer } = await fixture(true)
+  try {
+    await select('other')
+    const working = await list((await select(null)).manualSwitchId!)
+    expect(working).toMatchObject({ action: 'offer', liveCount: 1, workingCount: 1 })
+    const turnItemId = (await rig.host.currentWork(id))!.activeTurn()!.item.itemId
+    await ask('approval', turnItemId)
+    await select('other')
+    const waiting = await list((await select(null)).manualSwitchId!)
+    expect(waiting).toMatchObject({ action: 'offer', liveCount: 1, workingCount: 0 })
+    assert(waiting.action === 'offer')
+    await ask('approval', turnItemId, 'yes')
+    expect(await answer(waiting.offerId)).toEqual({ action: 'admitted' })
+    await vi.waitFor(() =>
+      expect(rig.store.getRecord(id)?.pendingAccountMove?.accountId).toBeNull()
+    )
+    expect(await storedTurnEnd(turnItemId)).toBe('running')
   } finally {
     rmSync(home, { recursive: true, force: true })
   }

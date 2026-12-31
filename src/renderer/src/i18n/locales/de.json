@@ -26111,6 +26111,7 @@
         "removed": "Konto entfernt",
         "sendWith": "Mit {{account}} senden",
         "signInOnHost": "Melde dich auf {{host}} bei {{account}} an.",
+        "signedOutOnHost": "{{account}} ist auf {{host}} abgemeldet.",
         "continueWith": "Mit {{account}} fortfahren"
       }
     },
@@ -29146,8 +29147,8 @@
         "review": "Prüfen",
         "restartCount_one": "{{count}} Sitzung neu starten",
         "restartCount_other": "{{count}} Sitzungen neu starten",
-        "reviewBody_one": "Der Wechsel von {{count}} Claude-Sitzung zu {{next}} konnte nicht bestätigt werden.",
-        "reviewBody_other": "Der Wechsel von {{count}} Claude-Sitzungen zu {{next}} konnte nicht bestätigt werden.",
+        "reviewBody_one": "{{count}} Claude-Sitzung wurde möglicherweise nicht zu {{next}} verschoben.",
+        "reviewBody_other": "{{count}} Claude-Sitzungen wurden möglicherweise nicht zu {{next}} verschoben.",
         "body_one": "{{count}} Claude-Sitzung läuft noch auf {{previous}}. Ein Neustart setzt das Gespräch auf {{next}} fort. Beschäftigte Sitzungen brechen ihre aktuelle Arbeit ab und starten sofort neu.",
         "body_other": "{{count}} Claude-Sitzungen laufen noch auf {{previous}}. Ein Neustart setzt jedes Gespräch auf {{next}} fort. Beschäftigte Sitzungen brechen ihre aktuelle Arbeit ab und starten sofort neu.",
         "reasonSharedSession": "Auch in einem anderen Bereich geöffnet",

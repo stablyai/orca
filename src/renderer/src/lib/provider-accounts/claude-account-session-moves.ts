@@ -9,11 +9,7 @@ import type {
 } from '#shared/agent-accounts/managed-account-types'
 import type { SessionMoveReply } from '#shared/agent-accounts/usage-limited-switch'
 import { claudeAccountSwitchCopy } from './account-switch-copy'
-import {
-  announceHostAccountMove,
-  dismissHostAskToast,
-  heldBusyOrFreshNote
-} from './account-switch-toasts'
+import { announceHostAccountMove, dismissHostAskToast } from './account-switch-toasts'
 import { getClaudeAccountLabel } from './claude-account-label'
 import { claudeAccountMovePromptStore as prompts } from './claude-account-move-prompt'
 import { warnRunningSessionsUnchecked } from './account-switch-unchecked-toast'
@@ -81,12 +77,12 @@ export async function askAboutClaudeSessions(
   }
 
   function ask(offer: Extract<SessionMoveReply, { action: 'offer' }>): void {
-    const { offerId: id, count, liveCount, terminalCount = 0 } = offer
+    const { offerId: id, count, liveCount, workingCount = liveCount, terminalCount = 0 } = offer
     prompts.set({
       id,
       accountLabel,
       count,
-      liveCount,
+      workingCount,
       terminalCount,
       answer: (move) => {
         prompts.set(null)
@@ -118,7 +114,7 @@ export async function askAboutClaudeSessions(
       return
     }
     if (reply.action === 'none') {
-      warnNotMoved(offer.count, 0, accountLabel)
+      warnNotMoved(offer.count, accountLabel)
       return
     }
     let failures = 0
@@ -144,7 +140,7 @@ export async function askAboutClaudeSessions(
       failures = 0
       if (status.done) {
         const left = Object.values(status.skipped).reduce<number>((n, m) => n + (m ?? 0), 0)
-        warnNotMoved(left, status.skipped.busy ?? 0, accountLabel)
+        warnNotMoved(left, accountLabel)
         return
       }
     }
@@ -153,12 +149,9 @@ export async function askAboutClaudeSessions(
   }
 }
 
-function warnNotMoved(count: number, busy: number, account: string): void {
+function warnNotMoved(count: number, account: string): void {
   if (count > 0) {
-    toast.warning(
-      claudeAccountSwitchCopy().reviewBody(count, account),
-      busy > 0 ? { description: heldBusyOrFreshNote(busy, busy, 0) } : undefined
-    )
+    toast.warning(claudeAccountSwitchCopy().reviewBody(count, account))
   }
 }
 

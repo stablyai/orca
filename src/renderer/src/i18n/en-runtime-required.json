@@ -22,8 +22,8 @@
         "body_other": "{{count}} Claude sessions are still running on {{previous}}. Restarting continues each conversation on {{next}}. Busy sessions stop their current work and restart now.",
         "restartCount_one": "Restart {{count}} session",
         "restartCount_other": "Restart {{count}} sessions",
-        "reviewBody_one": "Couldn't confirm moving {{count}} Claude session to {{next}}.",
-        "reviewBody_other": "Couldn't confirm moving {{count}} Claude sessions to {{next}}."
+        "reviewBody_one": "{{count}} Claude session may not have moved to {{next}}.",
+        "reviewBody_other": "{{count}} Claude sessions may not have moved to {{next}}."
       }
     },
     "hostSignIn": {

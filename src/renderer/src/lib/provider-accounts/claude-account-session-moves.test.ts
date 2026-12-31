@@ -159,6 +159,28 @@ it('still says what a move left behind when a WSL pick follows it', async () => 
   await vi.waitFor(() => expect(toast.warning).toHaveBeenCalledTimes(1))
 })
 
+it('never says that sessions stayed running after Move all', async () => {
+  vi.mocked(callRuntimeRpc)
+    .mockResolvedValueOnce(partial(offer('one')))
+    .mockResolvedValueOnce(partial({ action: 'admitted' }))
+    .mockResolvedValueOnce(partial({ action: 'progress', done: true, skipped: { busy: 2 } }))
+  await pick('host', 'switch')
+  prompts.get()!.answer(true)
+  await vi.waitFor(() => expect(toast.warning).toHaveBeenCalledTimes(1))
+  expect(vi.mocked(toast.warning).mock.calls[0][1]?.description).toBeUndefined()
+})
+
+it.each([
+  [{ workingCount: 0 }, 0],
+  [{}, 3]
+])('warns by the sessions at work, or by the live ones of an older host', async (host, count) => {
+  vi.mocked(callRuntimeRpc).mockResolvedValueOnce(
+    partial({ ...offer('one'), liveCount: 3, ...host })
+  )
+  await pick('host', 'switch')
+  expect(prompts.get()?.workingCount).toBe(count)
+})
+
 it('tells a server that this window asks about its sessions', async () => {
   await selectClaudeProviderAccount(
     { kind: 'environment', environmentId: 'server' },

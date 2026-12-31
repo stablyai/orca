@@ -25854,6 +25854,7 @@
         "removed": "Compte supprimé",
         "sendWith": "Envoyer avec {{account}}",
         "signInOnHost": "Connectez-vous à {{account}} sur {{host}}.",
+        "signedOutOnHost": "{{account}} est déconnecté sur {{host}}.",
         "continueWith": "Continuer avec {{account}}"
       }
     },
@@ -29434,9 +29435,9 @@
         "restartCount_one": "Redémarrer {{count}} session",
         "restartCount_other": "Redémarrer {{count}} sessions",
         "restartCount_many": "Redémarrer {{count}} sessions",
-        "reviewBody_one": "Impossible de confirmer le transfert de {{count}} session Claude vers {{next}}.",
-        "reviewBody_other": "Impossible de confirmer le transfert de {{count}} sessions Claude vers {{next}}.",
-        "reviewBody_many": "Impossible de confirmer le transfert de {{count}} sessions Claude vers {{next}}.",
+        "reviewBody_one": "{{count}} session Claude n’a peut-être pas été déplacée vers {{next}}.",
+        "reviewBody_other": "{{count}} sessions Claude n’ont peut-être pas été déplacées vers {{next}}.",
+        "reviewBody_many": "{{count}} sessions Claude n’ont peut-être pas été déplacées vers {{next}}.",
         "body_one": "{{count}} session Claude est toujours active sur {{previous}}. Le redémarrage poursuit la conversation sur {{next}}. Les sessions occupées interrompent leur travail en cours et redémarrent maintenant.",
         "body_other": "{{count}} sessions Claude sont toujours actives sur {{previous}}. Le redémarrage poursuit chaque conversation sur {{next}}. Les sessions occupées interrompent leur travail en cours et redémarrent maintenant.",
         "body_many": "{{count}} sessions Claude sont toujours actives sur {{previous}}. Le redémarrage poursuit chaque conversation sur {{next}}. Les sessions occupées interrompent leur travail en cours et redémarrent maintenant.",

@@ -3,7 +3,11 @@ import { readAgentPaneForeground } from '../../session-lifecycle/projection/agen
 import { isLocalLivePty } from '../../terminal/identity/terminal-pane-account-match'
 import { paneMoveFailure } from './manual-switch-progress'
 import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
-import { TERMINAL_LIMIT_FOLLOWUP_TIMEOUT_MS as timeout } from '../../session-lifecycle/projection/automatic-pane-move'
+import {
+  isAgentPaneIdlePhase,
+  TERMINAL_LIMIT_FOLLOWUP_TIMEOUT_MS as timeout,
+  type AutomaticPaneMover
+} from '../../session-lifecycle/projection/automatic-pane-move'
 import { inspectManualPaneMove } from '../../session-lifecycle/projection/manual-pane-move'
 import { discoverChats, quotaCheck } from './manual-switch-chats'
 import type { Batch, Pick } from './manual-switch-selection'
@@ -182,8 +186,11 @@ export async function discoverPanes(pick: Pick, batch: Batch, counted?: string[]
       const allowed = () => !!usable && usable(cut.source, cut.model, cut.group)
       return allowed() ? { key, live: false, run: () => cut.run(allowed, 'confirmed') } : undefined
     }
-    const turn = () =>
-      runtime.parts.agents.agentTransitions.latestRow(paneKey)?.turnStartedAt?.toString()
+    const { agentTransitions } = runtime.parts.agents
+    const turn = () => agentTransitions.latestRow(paneKey)?.turnStartedAt?.toString()
+    const atWork = () =>
+      mover.phaseOf(paneKey) === 'working' ||
+      !!agentTransitions.latestRow(paneKey)?.subagents?.some(({ state }) => state === 'working')
     const offered = starting ? batch.asked?.get(prefix + paneKey) : turn()
     const move = await inspectManualPaneMove({
       runtime,
@@ -193,10 +200,14 @@ export async function discoverPanes(pick: Pick, batch: Batch, counted?: string[]
       holders,
       target,
       deadline: Date.now() + timeout,
-      mayInterrupt: () => !starting || (!!offered && turn() === offered),
+      mayInterrupt: () =>
+        !starting || (!!offered && turn() === offered && (batch.warned || !atWork())),
       isCurrent: () => (starting ? pick.running() : current()) && !limited(paneKey)
     })
     if ('reason' in move) {
+      if (starting && move.reason === 'turn_started') {
+        return { key: '', live: true, wait: () => turnEnded(runtime, mover, paneKey) }
+      }
       if (
         !['unknown_session', 'foreground_unverified', 'not_local', 'shared_session'].includes(
           move.reason
@@ -208,9 +219,26 @@ export async function discoverPanes(pick: Pick, batch: Batch, counted?: string[]
     }
     const run = async () => paneMoveFailure(await move.move())
     const key = identity(move.source, move.dispatchId)
-    return { key, live: true, turn: move.busy ? offered : undefined, run }
+    const interrupts = move.busy ? offered : undefined
+    return { key, live: true, working: !!interrupts && atWork(), turn: interrupts, run }
   }
   for (const key of keys) {
     batch.rows.set(prefix + key, (starting) => inspect(key, starting))
   }
+}
+
+/** Work begun after the question finishes before its terminal moves. */
+function turnEnded(runtime: Pick['runtime'], mover: AutomaticPaneMover, paneKey: string) {
+  const { promise, resolve } = Promise.withResolvers<void>()
+  const check = () => {
+    if (isAgentPaneIdlePhase(mover.phaseOf(paneKey))) {
+      off()
+      resolve()
+    }
+  }
+  const off = runtime.parts.agents.agentTransitions.subscribe(
+    (change) => change.paneKey === paneKey && check()
+  )
+  check()
+  return promise
 }

@@ -1876,7 +1876,7 @@
       "continueWith": "{{account}} ile devam et",
       "removed": "Hesap kaldırıldı",
       "sendWith": "{{account}} ile gönder",
-      "signInOnHost": "{{host}} üzerinde {{account}} hesabında oturum açın.",
+      "signedOutOnHost": "{{host}} üzerinde {{account}} oturumu kapalı.",
       "signedOut": "{{account}} oturumu kapalı."
     }
   },

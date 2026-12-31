@@ -24789,6 +24789,7 @@
         "removed": "アカウントが削除されました",
         "sendWith": "{{account}} で送信",
         "signInOnHost": "{{host}} で {{account}} にサインインしてください。",
+        "signedOutOnHost": "{{host}} で {{account}} はサインアウトしています。",
         "continueWith": "{{account}} で続行"
       }
     },
@@ -28883,7 +28884,7 @@
         "notMovedOther": "他の {{count}} 件のセッションは移動されませんでした。",
         "review": "確認",
         "restartCount_other": "{{count}} 件のセッションを再起動",
-        "reviewBody_other": "{{count}} 件の Claude セッションの {{next}} への移動を確認できませんでした。",
+        "reviewBody_other": "{{count}} 件の Claude セッションは {{next}} に移動されていない可能性があります。",
         "body_other": "{{count}} 件の Claude セッションがまだ {{previous}} で実行中です。再起動すると、各会話が {{next}} で続行されます。処理中のセッションは現在の作業を中断してすぐに再起動します。",
         "reasonSharedSession": "別のペインでも開いています",
         "strandedOne": "1 件の Claude セッションがまだ {{previous}} で実行中の可能性があります。切り替えるには手動で再起動してください。",
@@ -28900,7 +28901,7 @@
         "restartNowOne": "今すぐ再起動",
         "restartNowOther": "{{count}} 件を再起動",
         "reasonHooksOff": "Claude のステータスフックがオフです",
-        "reviewBody_one": "{{count}} 件の Claude セッションの {{next}} への移動を確認できませんでした。",
+        "reviewBody_one": "{{count}} 件の Claude セッションは {{next}} に移動されていない可能性があります。",
         "body_one": "{{count}} 件の Claude セッションが {{previous}} でまだ実行中です。再起動すると {{next}} で会話を続行します。処理中のセッションは現在の作業を停止して今すぐ再起動します。",
         "restartCount_one": "{{count}} 件のセッションを再起動"
       },

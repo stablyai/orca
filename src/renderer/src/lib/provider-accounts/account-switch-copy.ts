@@ -43,11 +43,11 @@ export function claudeAccountSwitchCopy(t: Translate = translate): AccountSwitch
     reviewBody: (count, next) =>
       t(
         'accounts.claude.switchSessions.reviewBody',
-        "Couldn't confirm moving {{count}} Claude sessions to {{next}}.",
+        '{{count}} Claude sessions may not have moved to {{next}}.',
         {
           count,
           next,
-          defaultValue_one: "Couldn't confirm moving {{count}} Claude session to {{next}}."
+          defaultValue_one: '{{count}} Claude session may not have moved to {{next}}.'
         }
       ),
     listLabel: t('accounts.claude.switchSessions.listLabel', 'Claude sessions to restart'),
