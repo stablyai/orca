@@ -13,7 +13,7 @@ import type {
 type NumberLookup = Omit<Parameters<typeof lookupPRByNumber>[0], 'number' | 'policy'>
 type FilteredLookup = NumberLookup & { policy: PullRequestLookupPolicy }
 
-export type FoundPR = {
+type FoundPR = {
   data: PullRequestLookupData
   dataRepo: OwnerRepo | null
   /** Where the branch was looked for, when the PR itself does not name its head repository. */
@@ -21,7 +21,7 @@ export type FoundPR = {
   byNumber: boolean
 }
 
-export type PRSearch = {
+type PRSearch = {
   found: FoundPR | null
   errors: readonly unknown[]
   /** The PR may be in a repository this search could not read. */
