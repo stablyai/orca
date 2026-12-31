@@ -6,6 +6,10 @@ import { generateId } from '../generated-id'
 import type { TaskRuntimeLineageRow } from '../run-list-page'
 import { transitionLifecycleWithDb } from '../lifecycle-transition'
 import { selectColumns, TASK_COLUMNS } from '../row-column-lists'
+import {
+  REMOTE_DISPATCH_LAST_FAILURE,
+  REMOTE_DISPATCH_STATUS
+} from '../dispatch-context/dispatch-links-by-id'
 import { TASK_CREATOR_COLUMN_LIST, taskCreatorJoinSql } from '../task-creator-lineage'
 import {
   countTasksByStatus,
@@ -175,8 +179,8 @@ export class TaskStore extends OrchestrationStore {
       t.*,
       d.assignee_handle AS assignee_handle,
       d.id              AS dispatch_id,
-      COALESCE(remote.status, latest.status)             AS failed_attempt_status,
-      COALESCE(remote.last_failure, latest.last_failure) AS last_failure
+      CASE WHEN rd.dispatch_id IS NULL THEN latest.status ELSE ${REMOTE_DISPATCH_STATUS} END AS failed_attempt_status,
+      CASE WHEN rd.dispatch_id IS NULL THEN latest.last_failure ELSE ${REMOTE_DISPATCH_LAST_FAILURE} END AS last_failure
     FROM tasks t
     LEFT JOIN dispatch_contexts d ON d.rowid = (
       SELECT candidate.rowid
@@ -188,9 +192,10 @@ export class TaskStore extends OrchestrationStore {
     )
     -- A placement means the latest attempt is the server's; a reserved one still names the attempt before it.
     LEFT JOIN remote_placements placed ON placed.task_id = t.id
-    LEFT JOIN remote_dispatches remote ON remote.dispatch_id = placed.dispatch_id
+    LEFT JOIN remote_run_links rl ON rl.conversation_id = placed.conversation_id
+    LEFT JOIN remote_dispatches rd ON rd.dispatch_id = placed.dispatch_id
       AND placed.state = 'accepted'
-      AND remote.status IN ('failed', 'circuit_broken')
+      AND ${REMOTE_DISPATCH_STATUS} IN ('failed', 'circuit_broken')
     LEFT JOIN dispatch_contexts latest ON placed.task_id IS NULL AND latest.rowid = (
       SELECT candidate.rowid
       FROM dispatch_contexts candidate
