@@ -803,6 +803,7 @@
       "updateHost": "Agent の起動設定を編集するには、このサーバーを更新してください。",
       "readFailed": "Agent 設定を読み込めませんでした。ホストへの接続を確認して再試行してください。",
       "saveFailed": "Agent 設定を保存できませんでした。ホストへの接続を確認して再試行してください。",
+      "choiceSaveUnconfirmed": "Orca は選択内容が保存されたことを確認できませんでした。",
       "hostDefaults": "選択したホストで起動する新規 Agent の既定値。",
       "defaultOpensAs": "{{value0}}の開き方",
       "defaultOpensAsChat": "チャット",
@@ -31690,6 +31691,21 @@
       "replaceDetails": "オートメーションの名前、プロンプト、スケジュール、実行漏れの猶予時間が置き換わります。",
       "discardNamed": "「{{name}}」への変更は失われます。",
       "discardDetails": "エディターを閉じると、この下書きは削除されます。"
+    },
+    "batch": {
+      "failed": "{{names}} を変更できませんでした: {{reason}}",
+      "deleteTitle_one": "{{count}} 件の自動化を削除しますか？",
+      "deleteTitle_other": "{{count}} 件の自動化を削除しますか？",
+      "deleteDescription": "実行履歴も削除されます。ワークスペースは残ります。",
+      "more": "他 {{count}} 件",
+      "deleteConfirm_one": "{{count}} 件の自動化を削除",
+      "deleteConfirm_other": "{{count}} 件の自動化を削除",
+      "pause_one": "{{count}} 件の自動化を一時停止",
+      "pause_other": "{{count}} 件の自動化を一時停止",
+      "resume_one": "{{count}} 件の自動化を再開",
+      "resume_other": "{{count}} 件の自動化を再開",
+      "delete_one": "{{count}} 件の自動化を削除…",
+      "delete_other": "{{count}} 件の自動化を削除…"
     }
   },
   "codeHost": {
@@ -33610,7 +33626,8 @@
       "waitingForUntil": "{{label}} を待機中 · {{time}} まで",
       "connecting": "接続中…",
       "share": "共有…",
-      "permissionNeeded": "承認が必要"
+      "permissionNeeded": "承認が必要",
+      "deleteDescriptionNoPath": "ソウルとメモリーを含むフォルダーは {{host}} に残ります。"
     },
     "items": {
       "view": {
@@ -34838,7 +34855,8 @@
       "picked": "{{count}} 件選択",
       "filter": "ボットを絞り込む",
       "pickTwo": "ボットを 2 つ以上選択してください",
-      "sameComputer": "グループ内のボットは同じコンピュータ上にある必要があります。",
+      "changeOnGroupComputer": "{{host}} 以外のボットを追加または削除するには、そのコンピュータの Orca でこのグループを開いてください。",
+      "notChangeableHere": "グループのコンピュータ以外にあるボットは、ここから変更できません。",
       "pairedComputersOnly": "グループに追加できるのは、ペアリングされたコンピュータのボットのみです。",
       "relayedWslUnsupported": "別のコンピュータの WSL ホスト上のボットは、同じホスト上のボットとだけグループにできます。",
       "needsLocalBot": "このグループには、このコンピュータ上のボットが少なくとも 1 件必要です。",
@@ -35461,7 +35479,13 @@
       "composioKeyMissingPermission": "この Composio のキーには、Orca が必要とする権限がありません。",
       "itemsReadOnly": "この Orca は、項目を最後に変更した Orca より古いバージョンです。編集するには Orca を更新してください。",
       "agentDisabledWithAlternatives": "ボットの Agent「{{agent}}」は、このホストの「設定 → Agent」でオフになっています。このホストで利用できる Agent: {{agents}}。",
-      "agentDisabledNoAlternatives": "ボットの Agent「{{agent}}」は、このホストの「設定 → Agent」でオフになっています。このホストで実行できるボットの Agent は現在ありません。"
+      "agentDisabledNoAlternatives": "ボットの Agent「{{agent}}」は、このホストの「設定 → Agent」でオフになっています。このホストで実行できるボットの Agent は現在ありません。",
+      "deleteChatsUnavailable": "現在このボットのチャットを開けないため、何も削除されませんでした。",
+      "deleteWorkerRunning": "このボットが開始していないワーカーが、フォルダー内でまだ実行中です。停止してからボットを削除してください。",
+      "deleteSharedWorkspace": "別のボットがこのボットのワークスペースを使用しているため、削除できません。",
+      "deleteTrashFailed": "ファイルをゴミ箱に移動できなかったため、何も削除されていません。",
+      "deleteRecycleBinFailed": "ファイルをごみ箱に移動できなかったため、何も削除されていません。",
+      "deleteUnfinished": "このボットのチャットの 1 つを削除できませんでした。もう一度ボットを削除して完了してください。"
     },
     "templateSkills": {
       "nameWithFolder": "{{name}}（{{folder}}）",
@@ -36245,12 +36269,31 @@
       "deleteCount_other": "{{count}} 件のボットを削除…",
       "deleteTitle_one": "{{count}} 件のボットを削除しますか？",
       "deleteTitle_other": "{{count}} 件のボットを削除しますか？",
-      "deleteDescription": "フォルダーはソウルとメモリーとともにディスクに残ります：{{names}}。",
       "deleteConfirm_one": "{{count}} 件のボットを削除",
       "deleteConfirm_other": "{{count}} 件のボットを削除",
       "andMore": "{{names}} 他 {{count}} 件",
       "muteCount": "通知をミュート（{{count}} 件）",
-      "unmuteCount": "通知のミュートを解除（{{count}} 件）"
+      "unmuteCount": "通知のミュートを解除（{{count}} 件）",
+      "trash": "ファイルはゴミ箱に移動します。",
+      "recycleBin": "ファイルはごみ箱に移動します。",
+      "noTrash": "ファイルはそのコンピューターに残ります。",
+      "deleted": "削除済み: {{names}}。",
+      "notDeleted": "未削除: {{names}}。",
+      "unclear_other": "{{names}} が削除されたことを確認できませんでした。",
+      "unclear_one": "{{names}} が削除されたことを確認できませんでした。",
+      "chats_one": "このボットとすべてのチャットが完全に削除されます。",
+      "chats_other": "これら {{count}} 件のボットとすべてのチャットが完全に削除されます。",
+      "chatsShared_one": "このボットと、全員のこのボットとのチャットが完全に削除されます。",
+      "chatsShared_other": "これら {{count}} 件のボットと、全員のボットとのチャットが完全に削除されます。",
+      "botsOnly_one": "このボットが完全に削除されます。",
+      "botsOnly_other": "これら {{count}} 件のボットが完全に削除されます。",
+      "bothBins": "ファイルはゴミ箱に移動します。",
+      "filesStay": "ファイルは今の場所に残ります。",
+      "someFilesStay": "一部のファイルは今の場所に残ります。",
+      "olderStay": "チャットとファイルは残ります。",
+      "olderExcept": "Orca が古いコンピューターを除き、チャットも削除されます。",
+      "changed": "変更があったため、これらのボットはまだ削除されていません。",
+      "olderExceptShared": "Orca が古いコンピューターを除き、全員のボットとのチャットも削除されます。"
     },
     "sideChats": "サイドチャット",
     "imessage": {
@@ -36565,6 +36608,18 @@
       "askAdmin": "この操作は管理者のみが行えます。{{names}} に依頼してください。",
       "adminOnly": "この操作は管理者のみが行えます。",
       "teamPaused": "この Agent のコンピュータは現在チームを確認できません。確認できるようになると、また使えます。"
+    },
+    "delete": {
+      "chats": "{{name}} とそのすべてのチャットが完全に削除されます。",
+      "chatsShared": "{{name}} と、全員とのチャットが完全に削除されます。",
+      "trash": "ファイルはゴミ箱に移動します。",
+      "recycleBin": "ファイルはごみ箱に移動します。",
+      "noTrash": "ファイルはそのコンピューターに残ります。",
+      "inUse": "中にプロジェクトまたはワークスペースがあるため、フォルダーは残ります。",
+      "notItsOwn": "ほかでも使われている可能性があるため、フォルダーは残ります。",
+      "changed": "変更があったため、{{name}} はまだ削除されていません。",
+      "agentCopies_one": "{{agents}} はチャットの独自のコピーを保持します。",
+      "agentCopies_other": "{{agents}} はチャットの独自のコピーを保持します。"
     }
   },
   "speechModelUpdate": {
@@ -37155,7 +37210,9 @@
     },
     "looseFilesAcrossDrives": "ドライブが異なるため、Orca は Git 管理外の一部のファイルをリンクできませんでした。プロジェクトフォルダーで開くか、プロジェクトと同じドライブにワークスペースを作成してください。",
     "looseFilesUnavailable": "Orca は Git 管理外の一部のファイルをこのワークスペースにリンクできませんでした。プロジェクトフォルダーで開いてください。",
-    "memberOnOtherFilesystem": "「{{member}}」は {{memberPlace}} にありますが、このワークスペースのフォルダーは {{rootPlace}} にあり、そこではチェックアウトが動作しません。このプロジェクトの設定で {{memberPlace}} 上のワークスペースフォルダーを選択するか、「{{member}}」を除外してから、もう一度お試しください。"
+    "memberOnOtherFilesystem": "「{{member}}」は {{memberPlace}} にありますが、このワークスペースのフォルダーは {{rootPlace}} にあり、そこではチェックアウトが動作しません。このプロジェクトの設定で {{memberPlace}} 上のワークスペースフォルダーを選択するか、「{{member}}」を除外してから、もう一度お試しください。",
+    "wslHomeUnreadable": "このプロジェクトの新しいワークツリーの作成先である WSL ディストリビューション {{distro}} のホームフォルダーを読み取れませんでした。もう一度試すか、プロジェクトの設定の「ワークツリーの場所」に ../worktrees のような相対パスを指定してください。",
+    "wslHomeUnreadableRetry": "このプロジェクトの新しいワークツリーの作成先である WSL ディストリビューション {{distro}} のホームフォルダーを読み取れませんでした。もう一度お試しください。"
   },
   "orchestration": {
     "progressNote": {

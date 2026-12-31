@@ -20,19 +20,22 @@ export type Beside = {
   unasked?: boolean
 }
 
-/** True for the screens beside Home, which lead to one another in place. */
-export const BesideHomeContext = createContext(false)
+/** For the screens beside a list, which lead to one another in place: the list's own path. */
+export const BesideListContext = createContext<string | null>(null)
 
 /** Whether this screen stands beside Home. */
-export const useIsBesideHome = (): boolean => useContext(BesideHomeContext)
+export const useIsBesideHome = (): boolean => useContext(BesideListContext) === '/'
 
-let opener: ((href: Href) => void) | null = null
+let opener: { open: (href: Href) => void; opens: (href: string) => boolean } | null = null
 let shown: Beside | null = null
 const listeners = createListenerSet()
 
-/** Set while Home stands beside the screens it opens; they then open there rather than over it. */
-export function setOpensBeside(next: ((href: Href) => void) | null): void {
-  opener = next
+/** Set while a list stands beside the screens it opens; they then open there rather than over it. */
+export function setOpensBeside(
+  open: ((href: Href) => void) | null,
+  opens: (href: string) => boolean = standsBeside
+): void {
+  opener = open && { open, opens }
   listeners.notify()
 }
 
@@ -46,9 +49,12 @@ export function setStepping(next: boolean): void {
 
 /** Whether Feed's steps share the side strip with this screen's own buttons. */
 export function useIsStepping(): boolean {
-  const beside = useContext(BesideHomeContext)
+  const beside = useIsBesideHome()
   return useSyncExternalStore(listeners.subscribe, () => beside && stepping)
 }
+
+/** The same, for an event. */
+export const opensBesideNow = (): boolean => opener !== null
 
 /** Whether what Home opens stands beside it. */
 export const useOpensBeside = (): boolean =>
@@ -74,7 +80,7 @@ export function touchBeside(): void {
 
 /** Whether Home opened this by itself and it is still untouched. */
 export function useIsUnasked(): boolean {
-  const beside = useContext(BesideHomeContext)
+  const beside = useIsBesideHome()
   return useSyncExternalStore(listeners.subscribe, () => beside && shown?.unasked === true)
 }
 
@@ -91,19 +97,23 @@ export function standsBeside(href: string): boolean {
 /** Opens a computer's screen beside Home, in the place of the one there; false when the app should open it. */
 export function openBeside(href: string): boolean {
   const [, host = '', , target = ''] = SCREEN_HREF.exec(href) ?? []
-  if (opener === null || !standsBeside(href)) {
+  if (opener === null || !opener.opens(href)) {
     return false
   }
   // A running dictation asks first. A note's draft is kept and offered again, as beside the iPad's sidebar.
   if (!holdSessionLeave()) {
-    showBeside({
-      hostId: decodeURIComponent(host),
-      targetId: decodeURIComponent(target),
-      paneKey: new URLSearchParams(href.split('?')[1] ?? '').get('paneKey') ?? undefined,
-      unasked
-    })
-    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: matched as a computer's screen above.
-    opener(href as Href)
+    showBeside(
+      host === ''
+        ? null
+        : {
+            hostId: decodeURIComponent(host),
+            targetId: decodeURIComponent(target),
+            paneKey: new URLSearchParams(href.split('?')[1] ?? '').get('paneKey') ?? undefined,
+            unasked
+          }
+    )
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the list said it opens this one.
+    opener.open(href as Href)
   }
   return true
 }
@@ -127,12 +137,19 @@ export function useHrefBeside(): string {
   return stringifyRouteHref({ pathname: `/${segments.join('/')}`, params } as RouterHref)
 }
 
+/** The run, or else the automation, whose page is open beside Home. */
+export function useAutomationBeside(): string | null {
+  const segments: string[] = useSegments()
+  const { automation, run } = useGlobalSearchParams<{ automation?: string; run?: string }>()
+  return segments[2] === 'automations' ? (run ?? automation ?? null) : null
+}
+
 /** Whether a computer's screen is open beside Home; Back then steps through that side first. */
 export const useHasBeside = (): boolean => usePathname().startsWith('/h/')
 
 /** Keeps Home's lit row on the tab in view. */
 export function useShowBeside(hostId: string, targetId: string, paneKey: string | undefined): void {
-  const beside = useContext(BesideHomeContext)
+  const beside = useIsBesideHome()
   useFocusEffect(
     useCallback(() => {
       if (beside) {
@@ -145,7 +162,7 @@ export function useShowBeside(hostId: string, targetId: string, paneKey: string 
 
 /** Opens what is beside Home in its computer's own page, over Home; null when this is that page. */
 export function useOpenOverHome(): (() => void) | null {
-  const beside = useContext(BesideHomeContext)
+  const beside = useIsBesideHome()
   const client = usePageBridgeClient()
   const href = useHrefBeside()
   const open = useCallback(() => {
