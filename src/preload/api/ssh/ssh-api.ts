@@ -5,6 +5,7 @@ import type {
   SshConfigHostListArgs,
   SshConfigHostListResult,
   SshConfigHostResolution,
+  SshConfigImportArgs,
   SshConfigImportResult,
   SshConnectionState,
   SshTarget,
@@ -30,7 +31,7 @@ export type SshApi = {
     worktreeIds: string[]
     workspaceDisplayNames?: Record<string, string>
   }) => Promise<{ failedIds: string[]; removeError?: string; cleanupError?: string }>
-  importConfig: (args?: { reAdopt?: boolean }) => Promise<SshConfigImportResult>
+  importConfig: (args?: SshConfigImportArgs) => Promise<SshConfigImportResult>
   listConfigHosts: (args?: SshConfigHostListArgs) => Promise<SshConfigHostListResult>
   resolveConfigHost: (args: { alias: string }) => Promise<SshConfigHostResolution | null>
   /** `automatic`: a connect no user asked for; it never lifts a cancelled sign-in. */

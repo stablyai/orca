@@ -89,6 +89,9 @@ const PORTABLE_SETTINGS = {
   showPinnedWorktreesInGroups: setting('sidebar.keepPinnedInLists', bool),
   compactWorktreeCards: setting('sidebar.compactCards', bool),
 
+  // SSH
+  sshAutoImportConfigHosts: setting('ssh.autoImportConfigHosts', bool),
+
   // Terminal
   terminalFontSize: setting('terminal.fontSize', range(4, 100)),
   terminalFontFamily: setting('terminal.fontFamily', text),

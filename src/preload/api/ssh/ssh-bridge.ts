@@ -10,6 +10,7 @@ import type {
   SshConfigHostListArgs,
   SshConfigHostListResult,
   SshConfigHostResolution,
+  SshConfigImportArgs,
   SshConfigImportResult,
   SshTargetAddResult,
   SshTargetCreateInput,
@@ -56,7 +57,7 @@ export const sshApi = {
     ipcRenderer.invoke('ssh:checkRemoveTarget', args),
   removeTargetWithProjects: (args) => ipcRenderer.invoke('ssh:removeTargetWithProjects', args),
 
-  importConfig: (args?: { reAdopt?: boolean }): Promise<SshConfigImportResult> =>
+  importConfig: (args?: SshConfigImportArgs): Promise<SshConfigImportResult> =>
     ipcRenderer.invoke('ssh:importConfig', args),
 
   listConfigHosts: (args?: SshConfigHostListArgs): Promise<SshConfigHostListResult> =>

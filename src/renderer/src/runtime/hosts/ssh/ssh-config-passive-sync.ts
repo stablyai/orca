@@ -20,7 +20,7 @@ export function syncSshConfigTargetsPassively(): Promise<void> {
   lastStartedAt = now
   inFlight = (async () => {
     try {
-      const result = await window.api.ssh.importConfig()
+      const result = await window.api.ssh.importConfig({ automatic: true })
       const store = useAppStore.getState()
       store.recordSshRepoReadoptions(result.repoReadoptions)
       // Unchanged config is the common case; skip the extra listing and store write.

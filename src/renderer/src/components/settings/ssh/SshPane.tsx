@@ -10,7 +10,9 @@ import { SshTargetsEmptyState } from './targets/SshTargetsEmptyState'
 import { SshTargetDestructiveActions } from './targets/SshTargetDestructiveActions'
 import { SshHostsHeaderActions, SshHostsListToolbar } from './SshPaneToolbar'
 import { SshHostsHeaderPortal } from './ssh-hosts-header-slot'
-import { SSH_SETTING_ANCHORS } from './ssh-search'
+import { getSshAutoImportSearchEntry, SSH_SETTING_ANCHORS } from './ssh-search'
+import { SearchableSetting } from '../section-layout/SearchableSetting'
+import { SettingsSwitchRow } from '../form-controls/SettingsFormControls'
 import { useSshTargetTests } from './targets/use-ssh-target-tests'
 import { SshRestoreRemovedHostsDialog } from './targets/SshRestoreRemovedHostsDialog'
 import { useSshConfigSync } from './targets/use-ssh-config-sync'
@@ -47,6 +49,10 @@ type SshPaneProps = { addTargetIntentSignal?: number }
 
 export function SshPane({ addTargetIntentSignal }: SshPaneProps): React.JSX.Element {
   const t = useTranslate()
+  const autoImport = useAppStoreKey('settings', (settings) =>
+    settings ? settings.sshAutoImportConfigHosts !== false : undefined
+  )
+  const autoImportEntry = getSshAutoImportSearchEntry(t)
   const [targets, setTargets] = useState<SshTarget[]>([])
   // Reuse globally hydrated SSH state instead of duplicate listeners and per-target IPC reads.
   const sshConnectionStates = useAppStoreKey('sshConnectionStates')
@@ -271,6 +277,18 @@ export function SshPane({ addTargetIntentSignal }: SshPaneProps): React.JSX.Elem
           onRestoreRemoved={() => setRestoreOpen(true)}
         />
       </SshHostsHeaderPortal>
+      <SearchableSetting id={SSH_SETTING_ANCHORS.autoImport} {...autoImportEntry}>
+        <SettingsSwitchRow
+          setting="sshAutoImportConfigHosts"
+          label={autoImportEntry.title}
+          description={autoImportEntry.description}
+          checked={autoImport ?? true}
+          disabled={autoImport === undefined}
+          onChange={(checked) =>
+            void appStoreActions.updateSettings({ sshAutoImportConfigHosts: checked })
+          }
+        />
+      </SearchableSetting>
       <SshTargetDestructiveActions
         onRemove={handleRemove}
         removeQuietly={removeTargetQuietly}
