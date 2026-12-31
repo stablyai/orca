@@ -48,6 +48,23 @@ if ! typeset -f codex >/dev/null 2>&1 && [[ -n "\${__orca_codex_binary:-}" && -x
   # Why the function reserved word: it suppresses alias expansion of the name,
   # which otherwise rewrites this header at parse time and aborts the whole file.
   function codex {
+    # Standalone updates look for the installation under CODEX_HOME.
+    if [[ $# == 1 ]] && [ "\${1:-}" = update ] && [[ -n "\${ORCA_CODEX_HOME:-}" && "\${HOME:-}" == /* ]] &&
+      [ "\${CODEX_HOME:-}" = "$ORCA_CODEX_HOME" ]; then
+      local __orca_update_binary
+      if [[ -n "\${ZSH_VERSION:-}" ]]; then
+        __orca_update_binary="$(builtin whence -p codex 2>/dev/null || :)"
+      else
+        __orca_update_binary="$(builtin type -P codex 2>/dev/null || :)"
+      fi
+      # env treats a path containing '=' as an assignment and runs the next argument.
+      if [[ "$__orca_update_binary" == /* && "$__orca_update_binary" != *'='* &&
+            -x "$__orca_update_binary" && -x /usr/bin/env &&
+            "$__orca_update_binary" -ef "$HOME/.codex/packages/standalone/current/bin/codex" ]]; then
+        command /usr/bin/env -u CODEX_HOME -u ORCA_CODEX_HOME "$__orca_update_binary" "$@"
+        return $?
+      fi
+    fi
     # Why local: zsh's warn_create_global warns for each global a function creates.
     local __orca_codex_arg __orca_codex_isolate="\${ORCA_CODEX_ISOLATE:-1}" __orca_codex_identity="\${ORCA_CODEX_ISOLATE:-1}"
     if [[ "\${${REMOTE_VIEWER_CLIPBOARD_ENV}:-}" == 1 && -z "\${SSH_CONNECTION+x}" && -z "\${SSH_TTY+x}" ]]; then
@@ -90,6 +107,18 @@ test -n "$ORCA_CODEX_HOME"; and set -gx CODEX_HOME "$ORCA_CODEX_HOME"
 set -l __orca_codex_type (type -t codex 2>/dev/null)
 if test "$__orca_codex_type" = file
   function codex
+    if test "$argv[1]" = update && not set -q argv[2] &&
+        test -n "$ORCA_CODEX_HOME" && test "$CODEX_HOME" = "$ORCA_CODEX_HOME" &&
+        string match -q '/*' -- "$HOME"
+      set -l binary (command -s codex 2>/dev/null)
+      set -l standalone "$HOME/.codex/packages/standalone/current/bin/codex"
+      if test (count $binary) -eq 1 && string match -q '/*' -- "$binary" &&
+          not string match -q '*=*' -- "$binary" && test -x "$binary" && test -x /usr/bin/env &&
+          builtin test "$binary" -ef "$standalone" 2>/dev/null
+        command /usr/bin/env -u CODEX_HOME -u ORCA_CODEX_HOME "$binary" $argv
+        return $status
+      end
+    end
     if test -x "$ORCA_CODEX_LAUNCH_PREFLIGHT"
       command "$ORCA_CODEX_LAUNCH_PREFLIGHT" agent hooks prepare-codex >/dev/null 2>&1; or true
     end

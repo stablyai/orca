@@ -1,4 +1,5 @@
 import { pressRules } from 'react-native-web/dist/modules/usePressEvents/PressResponder'
+import { isCovered, lookAround, wasRead } from './sight.web'
 
 const CONTROL = 'a, button, [tabindex]'
 const TEXT_FIELD = 'input, textarea, [contenteditable="true"]'
@@ -10,6 +11,8 @@ const TOO_SOON_TO_ANSWER_MS = 200
 // On the spot just tapped there is nothing to find: the next row's button lies where the last one was.
 const TOO_SOON_TO_REPEAT_MS = 120
 const NEAR_PX = 40
+/** For a Back or Next that stays in place while it leads further: its double tap is one press too. */
+export const MOVES_ON = { dataSet: { movesOn: '' } }
 
 type Down = { control: Element; x: number; y: number; at: number }
 type Tap = Down & {
@@ -25,6 +28,36 @@ type Tap = Down & {
 }
 
 let last: Tap | null = null
+let landedAt: number | null = null
+let down: Down | null = null
+let ignored: 'double' | 'moved' | 'unread' | null = null
+
+/** When the finger behind the press being handled came down; now for a key's or a screen reader's. */
+export const pressLandedAt = (): number => landedAt ?? performance.now()
+
+const isTouchIgnored = (): boolean => ignored !== null
+
+/** For the terminal, which reads touches itself: when the last one landed. Never for one no button would have
+ *  counted, as on what a sheet covered until just then. */
+export const touchLandedAt = (): number =>
+  isTouchIgnored() ? -Infinity : (down?.at ?? performance.now())
+
+/** As a finger lifts: how to handle its press should the browser send no click for it. */
+export function pressWithoutClick(): ((press: () => void) => void) | null {
+  const touch = down
+  if (touch === null || isTouchIgnored()) {
+    return null
+  }
+  return (press) => {
+    // Its click can have come by now and been ignored, or a sheet come over it.
+    if ((down === touch && isTouchIgnored()) || isCovered(touch.control)) {
+      return
+    }
+    landedAt = touch.at
+    press()
+    landedAt = null
+  }
+}
 
 /** What the last tap set moving comes to rest under the finger in `ms`: a double tap lasts at least until then. */
 export function stretchDoubleTap(ms: number): void {
@@ -112,31 +145,43 @@ function isPassingBy({ control, x, y }: Down, tap: Tap): boolean {
   return false
 }
 
+/** Typing answers nothing, so a field takes the finger at once. */
+const isUnread = (target: EventTarget | null, landedAt: number): boolean =>
+  target instanceof Element && !target.closest(TEXT_FIELD) && !wasRead(target, landedAt)
+
 /**
  * Right after a tap the page moves under the finger, and the next one can land on something nobody aimed at.
- * That one is ignored. The same control pressed again always counts.
+ * That one is ignored. The same control pressed again always counts, but for one that MOVES_ON.
+ * One that answers something counts only once it could be read.
  */
 export function startIgnoringRepeatTaps(): void {
-  let down: Down | null = null
-  let ignored: 'double' | 'moved' | null = null
-  pressRules.ignoresTouch = () => ignored !== null
+  pressRules.ignoresTouch = isTouchIgnored
 
   const listen = { capture: true, passive: true }
   document.addEventListener(
     'pointerdown',
     ({ target, clientX: x, clientY: y, timeStamp: at, isPrimary }) => {
-      if (!(target instanceof Element)) {
+      // Another finger is not a second tap, and the press stays the first one's.
+      if (!(target instanceof Element) || !isPrimary) {
         return
       }
       down = { control: target.closest(CONTROL) ?? target, x, y, at }
-      ignored = null
-      // Another finger is not a second tap.
-      if (last === null || !isPrimary || last.control.contains(target)) {
+      // What is under a sheet as its button is pressed has to come into sight again.
+      lookAround()
+      ignored = isUnread(target, at) ? 'unread' : null
+      if (ignored !== null || last === null) {
+        return
+      }
+      const again = last.control.contains(target)
+      if (again && !last.control.closest('[data-moves-on]')) {
         return
       }
       if (Math.hypot(x - last.x, y - last.y) <= NEAR_PX) {
         // A double tap. Not when the last control is still there: then nothing moved, and keys can be 28 px apart.
-        if (at < last.until && !last.control.contains(document.elementFromPoint(last.x, last.y))) {
+        if (
+          at < last.until &&
+          (again || !last.control.contains(document.elementFromPoint(last.x, last.y)))
+        ) {
           ignored = 'double'
         }
       } else if (
@@ -172,6 +217,16 @@ export function startIgnoringRepeatTaps(): void {
       if (event.detail === 0 || down === null) {
         return
       }
+      // A press can make what it is on move, as Commit does when the keyboard goes. What else the click reaches
+      // came there since, or lies beside: the browser gives a button the taps that just miss it.
+      const elsewhere =
+        event.target instanceof Element && event.target.closest(CONTROL) !== down.control
+      if (
+        ignored === null &&
+        (isCovered(down.control) || (elsewhere && isUnread(event.target, down.at)))
+      ) {
+        ignored = 'unread'
+      }
       if (ignored !== null) {
         swallow(event)
         if (ignored === 'double' && last !== null) {
@@ -179,6 +234,8 @@ export function startIgnoringRepeatTaps(): void {
         }
         return
       }
+      landedAt = down.at
+      setTimeout(() => (landedAt = null))
       const tap: Tap = {
         ...down,
         places: placesOnScreen(),

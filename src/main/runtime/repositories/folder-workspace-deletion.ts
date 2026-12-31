@@ -29,6 +29,7 @@ import type { BeforeCallerStop } from '../workspaces/removal/reply-before-caller
 
 export type FolderWorkspaceDeleteOptions = FolderWorkspaceMutationOptions & {
   runHooks?: boolean
+  approvedArchiveHash?: string
   allowFailedArchiveHook?: boolean
   /** The group being deleted with this workspace; one worker, unsaved text or WSL project move anywhere in it refuses before anything is removed. */
   deletingGroupId?: string
@@ -139,6 +140,7 @@ export async function deleteFolderWorkspaceRow(
           displayName: workspace.name,
           workspacePath: workspace.folderPath,
           runArchive: options.runHooks === true,
+          approvedArchiveHash: options.approvedArchiveHash,
           allowFailure: options.allowFailedArchiveHook === true,
           runtimeTarget: () => undefined
         })

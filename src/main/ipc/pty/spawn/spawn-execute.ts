@@ -25,7 +25,7 @@ import type { TerminalOutputPart } from '../../../runtime/terminal/output/termin
 import { matchEarlyAttachOutput } from './early-attach-output'
 import type { PtySpawnOperationState, PtySpawnExecutionFacts } from './spawn-operation-state'
 import { excludeReplacedPaneOwner } from '../pane/replaced-pane-owner'
-import { attachViewWithoutOwner } from '../pane/attach-only-view'
+import { attachViewWithoutOwner } from '../../../pty/delivery/attach-only-view'
 import {
   LocalPtyHostShuttingDownError,
   LocalPtyProviderChangedError
@@ -36,7 +36,7 @@ import { isHostStoppingOrShuttingDown } from '../../../host/host-shutdown-state'
 import { assertNoMoveMetPtyStart } from '../../../pty/host-env/spawn-cwd'
 import { isWslTerminalSpawn } from '../../../pty/host-env/wsl-terminal-spawn'
 import { noteLocalWslTerminalSpawn } from './spawn-wsl-distro-notes'
-import { forwardLaunchEnvToWsl } from './terminal-project-env'
+import { forwardLaunchEnvToWsl } from '../../../pty/host-env/terminal-project-env'
 import { spawnAdmittedStart } from './spawn-admitted-start'
 
 export async function executePtySpawn(

@@ -92,6 +92,7 @@ export function AppearanceInterfaceSection({
           label={t('auto.components.settings.AppearancePane.657a7230a2', 'Interface font')}
           control={
             <AppFontFamilyControl
+              ariaLabel={t('auto.components.settings.AppearancePane.657a7230a2', 'Interface font')}
               value={settings.appFontFamily}
               suggestions={fontSuggestions}
               updateSettings={updateSettings}

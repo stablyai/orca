@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { parseMinidumpCrashSignature } from './minidump-crash-signature'
+import { minidumpSignatureDetails, parseMinidumpCrashSignature } from './minidump-crash-signature'
 
 const STREAM_TYPE_MODULE_LIST = 4
 const STREAM_TYPE_EXCEPTION = 6
@@ -217,5 +217,25 @@ describe('parseMinidumpCrashSignature', () => {
     expect(signature?.checkFile).toBe('chrome_debug_urls.cc')
     expect(signature?.checkLine).toBe(180)
     expect(signature?.processType).toBe('renderer')
+  })
+
+  it('extracts AXObject-DirtyReason and drops non-allowlisted Crashpad annotations', async () => {
+    const { dump } = buildDump({
+      annotations: {
+        ptype: 'renderer',
+        'AXObject-DirtyReason': '27',
+        'non-allowlisted-key': 'do-not-capture'
+      }
+    })
+
+    const signature = await parseMinidumpCrashSignature(dump)
+
+    expect(signature?.annotations).toEqual({
+      ptype: 'renderer',
+      'AXObject-DirtyReason': '27'
+    })
+    const details = signature ? minidumpSignatureDetails(signature) : undefined
+    expect(details?.minidumpAnnotation_AXObject_DirtyReason).toBe('27')
+    expect(details?.minidumpAnnotation_non_allowlisted_key).toBeUndefined()
   })
 })
