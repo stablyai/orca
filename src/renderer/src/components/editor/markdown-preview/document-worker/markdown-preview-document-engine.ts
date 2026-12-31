@@ -1,4 +1,5 @@
-import type { Root } from 'hast'
+import type { Root, RootContent } from 'hast'
+import { collectMarkdownPreviewTextRuns } from '../search/markdown-preview-text-runs'
 import { isPierreHighlightsReady } from '@/lib/syntax-highlighting/pierre-highlights-loader'
 import { yieldToEventLoop } from '#shared/concurrency/event-loop-yield'
 import { isClipboardTextByteLengthOverLimit } from '#shared/clipboard/clipboard-text'
@@ -13,7 +14,6 @@ import {
 } from './markdown-preview-document-tree'
 import {
   countMarkdownPreviewNodes,
-  getMarkdownPreviewTreeText,
   isMarkdownPreviewBlockTooLarge
 } from '../render-tree/markdown-preview-tree-content'
 import {
@@ -31,31 +31,33 @@ function hasMermaidLabel(classes: string): boolean {
   return classes.includes('language-mermaid') || /^language-mermaid(?:,|$)/i.test(classes)
 }
 
-function collectTextNodes(node: Root | Root['children'][number], values: string[]): void {
-  if (
-    node.type === 'element' &&
-    (node.tagName === 'math' ||
-      node.tagName === 'svg' ||
-      (node.tagName === 'code' && hasMermaidLabel(node.properties.className?.toString() ?? '')))
-  ) {
-    return
-  }
-  if (node.type === 'element' && node.tagName === 'code') {
-    const text = getMarkdownPreviewTreeText(node, false)
-    if (text.trim()) {
-      values.push(text)
+function collectTextNodes(root: Root | RootContent, values: string[]): void {
+  collectMarkdownPreviewTextRuns<Root | RootContent, string>(
+    root,
+    (node) => {
+      if (node.type === 'text') {
+        return { text: node.value }
+      }
+      if (node.type === 'root') {
+        return { tag: 'root', children: node.children }
+      }
+      if (
+        node.type !== 'element' ||
+        node.tagName === 'math' ||
+        node.tagName === 'svg' ||
+        (node.tagName === 'code' && hasMermaidLabel(node.properties.className?.toString() ?? ''))
+      ) {
+        return null
+      }
+      return { tag: node.tagName, children: node.children }
+    },
+    (parts) => {
+      const text = parts.join('')
+      if (text.trim()) {
+        values.push(text)
+      }
     }
-    return
-  }
-  if (node.type === 'text') {
-    if (node.value.trim()) {
-      values.push(node.value)
-    }
-  } else if ('children' in node) {
-    for (const child of node.children) {
-      collectTextNodes(child, values)
-    }
-  }
+  )
 }
 
 function hasPreCode(node: Root | Root['children'][number]): boolean {
