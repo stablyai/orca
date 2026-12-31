@@ -20,8 +20,10 @@ import {
 import { isMobileNativeChatDraftUnsaved } from '../drafts/mobile-native-chat-unsaved-drafts'
 import { parseSavedDrafts } from '../drafts/mobile-native-chat-saved-drafts'
 import type { MobileSessionTab } from '../../../tabs/mobile-session-tabs'
+import { structuredSessionOperationId } from '../../agent-session/structured-session-operation-id'
 import type { MobileNativeChatSendIntent } from './mobile-native-chat-send'
 import {
+  dropRecordedMobileNativeChatOfflineSends,
   queueMobileNativeChatOfflineSend,
   readMobileNativeChatOfflineSends
 } from './mobile-native-chat-offline-sends'
@@ -218,6 +220,7 @@ describe('restoring the offline queue after a restart', () => {
     storage.failRead = false
     storage.failWrite = false
     storage.onWriteStart = null
+    vi.useRealTimers()
   })
 
   it('keeps a saved message when another is queued before the saved drafts load', async () => {
@@ -238,6 +241,44 @@ describe('restoring the offline queue after a restart', () => {
       ['second', undefined]
     ])
     await vi.waitFor(async () => expect(await storedQueue('race')).toEqual(['first', 'second']))
+  })
+
+  it('sends what was left in the queue by itself, but not a failed or an old message', async () => {
+    const now = 1_798_000_000_000
+    vi.setSystemTime(now)
+    const left = {
+      ...queuedSend('left'),
+      clientMessageId: structuredSessionOperationId(now - 1000)
+    }
+    const draft = { text: '', skills: [], images: [], files: [], inFlight: [] }
+    const queued = [
+      { ...queuedSend('failed'), paused: 'failed' },
+      left,
+      { ...queuedSend('old'), clientMessageId: structuredSessionOperationId(now - 86_401_000) }
+    ]
+    await AsyncStorage.setItem(
+      'orca:terminalDrafts:host:left',
+      JSON.stringify({ chatDrafts: { [TAB]: { ...draft, queued } } })
+    )
+    // The computer has it already, as Home sent it: it leaves as it loads, before the chat can send it again.
+    const stop = dropRecordedMobileNativeChatOfflineSends(new Set([left.clientMessageId]))
+    await loadMobileNativeChatDrafts('host', 'left')
+    stop()
+    const scope = `host\0left\0${TAB}`
+    expect(readMobileNativeChatOfflineSends(scope).map((send) => [send.text, send.paused])).toEqual(
+      [
+        ['failed', 'failed'],
+        ['old', 'closed']
+      ]
+    )
+
+    await AsyncStorage.setItem(
+      'orca:terminalDrafts:host:left-2',
+      JSON.stringify({ chatDrafts: { [TAB]: { ...draft, queued: [left] } } })
+    )
+    await loadMobileNativeChatDrafts('host', 'left-2')
+    const [back] = readMobileNativeChatOfflineSends(`host\0left-2\0${TAB}`)
+    expect([back?.paused, back?.clientMessageId]).toEqual([undefined, left.clientMessageId])
   })
 
   it('keeps a send that was on its way at the close ahead of the restored queue', async () => {
