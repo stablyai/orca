@@ -1,3 +1,4 @@
+import { followHttp1CompatibilityMode } from './native-setting-subscriptions'
 import {
   BACKEND_MAIN_WINDOW_LOADED,
   BACKEND_PROFILE_OWNER
@@ -6,6 +7,7 @@ import {
   setInstalledBunAotRuntimePath,
   setBunAotHelpersHeld
 } from '#shared/runtime/desktop-bun-aot-runtime'
+import { forwardBackendAppearance } from '../ipc/runtime-client/backend-appearance'
 import { registerBackendNotifications } from '../ipc/notifications/backend-notification-bridge'
 import { app, powerMonitor, session, type BrowserWindow } from 'electron'
 import { AGENT_STATUS_BACKEND_READY } from '../../shared/agent-status/contracts/agent-status-ipc-payload'
@@ -42,10 +44,8 @@ import {
   relaunchBackendProfile,
   setDesktopSettingsSnapshotHandler
 } from '../ipc/runtime-client/backend-desktop-host-actions'
-import {
-  forwardFocusAndWslSignalsToBackend,
-  forwardSystemPowerSignalsToBackend
-} from '../ipc/runtime-client/backend-host-signals'
+import { forwardFocusAndWslSignalsToBackend } from '../ipc/runtime-client/backend-host-signals'
+import { forwardSystemPowerSignalsToBackend } from '../ipc/runtime-client/backend-power'
 import { createBackendNativeUiWrites } from '../ipc/runtime-client/backend-native-ui-writes'
 import {
   createBackendShutdownCheckpointService,
@@ -175,6 +175,7 @@ export async function initializeBackendOwnedMainProcessReady(
   if (quitTeardownStartGate.hasStarted()) {
     return
   }
+  let stopHttp1Sync: (() => void) | undefined
   const nativeSettings = createDetachedNativeSettingsProjection(app.getPath('home'))
   state.nativeSettings = nativeSettings
   state.initialProxyApplicationReady = applyElectronProxySettings(
@@ -298,6 +299,11 @@ export async function initializeBackendOwnedMainProcessReady(
     registerFirstSettingsSnapshot: (hydrateKeybindings) => {
       setDesktopSettingsSnapshotHandler((next) => {
         nativeSettings.applySettings(next)
+        stopHttp1Sync ??= followHttp1CompatibilityMode(
+          nativeSettings,
+          canonicalUserDataPath,
+          profile.profile.id
+        )
         hydrateKeybindings(next)
         notifications.settingsReady()
         backendBrowser.onSettingsSnapshot(next)
@@ -345,6 +351,7 @@ export async function initializeBackendOwnedMainProcessReady(
     visibility.invalidate()
   )
   const visibility = installBackendWorktreeVisibility(backend, windowGraphLifecycle.isLoading)
+  const appearanceConnectionChanged = forwardBackendAppearance(backend)
   const publishConnection = (connected: boolean, incarnation?: string | null) => {
     if (connected && state.deepLinks.hasPendingBotLink()) {
       sendToMainWindow('ui:botLinkPending')
@@ -353,6 +360,7 @@ export async function initializeBackendOwnedMainProcessReady(
       setInstalledBunAotRuntimePath(null)
       setBunAotHelpersHeld(false)
     }
+    appearanceConnectionChanged(connected)
     nativeUiWrites.onConnectionChanged(connected)
     notifications.connectionChanged(connected)
     backendBrowser.onBackendConnectionChanged(connected)
@@ -429,7 +437,9 @@ export async function initializeBackendOwnedMainProcessReady(
     backendTrayAndQuit.dispose()
     disposePowerSignals()
     disposeFocusAndWslSignals()
+    appearanceConnectionChanged(false)
     disposeUiChromeBridge()
+    stopHttp1Sync?.()
     disposeNativeSettingsEffects()
     disposeBackendNativeIpc()
     disposeSettingsGetSync()
