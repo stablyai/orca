@@ -231,20 +231,25 @@ describe('a list naming a distro right after a link into it died', () => {
     }
   })
 
-  it('looks again for a peer start missing from the list that follows a failed one', async () => {
+  it('looks again for a peer start missing from the list that follows a failed one, and tells of a launch since', async () => {
     vi.spyOn(console, 'warn').mockImplementation(() => {})
     wsl.listed = []
     wsl.failures = [new Error('list failed')]
     let repairs = 0
+    const starts: string[] = []
     const cancel = deferUntilWslDistroRunning('LateListed', 'repair', () => repairs++)
+    const dispose = forwardWslDistroStarts((distro, kind) => starts.push(`${kind} ${distro}`))
     try {
       receiveWslDistroStart('LateListed', 'running')
-      await vi.advanceTimersByTimeAsync(0)
+      await vi.advanceTimersByTimeAsync(100)
       expect(repairs).toBe(0)
       wsl.listed = ['LateListed']
+      await runAsWslUserAct('LateListed', async () => {})
       await vi.advanceTimersByTimeAsync(WSL_STOP_SETTLE_MS)
       expect(repairs).toBe(1)
+      expect(starts).toEqual(['launch LateListed', 'running LateListed'])
     } finally {
+      dispose()
       cancel()
     }
   })

@@ -89,7 +89,6 @@ export function recheckDeferredWslWork(distro?: string): void {
       // A successful terminal spawn can precede the guest appearing in the running list.
       const retry = setTimeout(() => {
         if (hasDeferredWslWork(distro)) {
-          announcedAt.set(key(distro), performance.now())
           void read()
         }
       }, WSL_STOP_SETTLE_MS)
