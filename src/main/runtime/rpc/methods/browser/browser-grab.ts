@@ -21,12 +21,9 @@ export const BROWSER_GRAB_METHODS = [
     params: GrabSetMode,
     handler: async (
       params,
-      { runtime, signal, connectionId }
+      { runtime, signal }
     ): Promise<RpcResultByMethod['browser.grab.setMode']> =>
-      runtime.browserGrabSetMode(params, signal, {
-        connectionId,
-        subscriptions: runtime.parts.events.subscriptions
-      })
+      runtime.browserGrabSetMode(params, signal)
   }),
   defineMethod({
     name: 'browser.grab.await',

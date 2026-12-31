@@ -1,10 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import { backendBrowserGrab } from './backend-browser-grab'
-import {
-  grabViewers,
-  type GrabViewerMessage,
-  startBackendBrowserScreencast
-} from './backend-browser-screencast'
+import { guestDocumentViewers, startBackendBrowserScreencast } from './backend-browser-screencast'
 import type { ManagedBrowserProfileOwner } from '#shared/browser/profiles/browser-profile-scope'
 import {
   BROWSER_GOOGLE_COOKIE_CLEAR_CAPABILITY,
@@ -138,13 +134,10 @@ export function backendBrowserCommands(
   host?: RuntimeBrowserCommandHost,
   livePages?: ReadonlyMap<string, unknown>
 ): RuntimeBrowserCommands {
-  async function forward(
-    command: BrowserCommandName,
-    args: unknown[],
-    onMessage?: (message: GrabViewerMessage) => void
-  ): Promise<unknown> {
+  async function forward(command: BrowserCommandName, args: unknown[]): Promise<unknown> {
     const kind = browserCommandArguments[command]
     let signal: AbortSignal | undefined
+    let watch: Parameters<RuntimeBrowserCommands['browserGrabWatch']>[1] | undefined
     switch (kind) {
       case 'data':
       case 'host':
@@ -206,13 +199,13 @@ export function backendBrowserCommands(
       case 'watch': {
         // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: The watch entry is browserGrabWatch.
         const [, emit, cancel] = args as Parameters<RuntimeBrowserCommands['browserGrabWatch']>
-        onMessage = (message) => 'event' in message && emit(message.event)
+        watch = emit
         signal = cancel
         args.length = 1
       }
     }
     // A pick waits minutes for a person, so it never takes an ordinary command slot.
-    const longLived = onMessage !== undefined || command === 'browserGrabAwait'
+    const longLived = watch !== undefined || command === 'browserGrabAwait'
     const method = longLived
       ? BACKEND_BROWSER_GRAB
       : kind === 'admit' || command === 'browserStop' || command === 'browserGrabCancel'
@@ -226,19 +219,19 @@ export function backendBrowserCommands(
       throwIfSignalAborted(lifetime)
     }
     const id = randomUUID()
-    if (onMessage) {
+    if (watch) {
       request.viewer = { id }
-      grabViewers.set(id, onMessage)
+      guestDocumentViewers.set(id, watch)
     }
     try {
       return await sendBrowserCommand(control, method, request, lifetime, { idleExempt: longLived })
     } catch (error) {
-      if (kind === 'watch' && lifetime.aborted) {
+      if (watch && lifetime.aborted) {
         return
       }
       throw error
     } finally {
-      grabViewers.delete(id)
+      guestDocumentViewers.delete(id)
     }
   }
 

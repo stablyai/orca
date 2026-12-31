@@ -279,7 +279,7 @@ export class RuntimeBrowserCommands {
     admitBrowserPageCommands(this, { host, targets, queries })
     // Outside page admission, so a cancel sent while the enable waits for its page still lands.
     const admittedGrabSetMode = this.browserGrabSetMode
-    this.browserGrabSetMode = (params, signal, viewer) =>
-      grab.admitGrabSetMode(params, () => admittedGrabSetMode(params, signal, viewer))
+    this.browserGrabSetMode = (params, signal) =>
+      grab.admitGrabSetMode(params, () => admittedGrabSetMode(params, signal))
   }
 }

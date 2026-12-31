@@ -16,9 +16,7 @@ import {
   currentRpcCallRecord,
   runWithActiveRpcCaller
 } from '../runtime/rpc/callers/active-call'
-import { RuntimeSubscriptionRegistry } from '../runtime/client/runtime-subscription-registry'
 import { backendBrowserCommands } from './backend-browser-commands'
-import { receiveBrowserViewerMessage } from './backend-browser-screencast'
 
 function wrap(port: MessagePort): BackendPort {
   return {
@@ -44,9 +42,7 @@ function connect(commands: RuntimeBrowserCommands, onClose?: () => void) {
       handleBrowserCommand(params, signal, connection, async () => commands, main),
     onClose
   )
-  const backend = new BackendPortRpc(wrap(port2), 'backend', async (_, params) =>
-    receiveBrowserViewerMessage(params)
-  )
+  const backend = new BackendPortRpc(wrap(port2), 'backend', async () => null)
   const proxy = backendBrowserCommands(backend, new AbortController().signal)
   return { main, backend, proxy }
 }
@@ -293,20 +289,12 @@ it('stops a capture that finishes starting after its viewer cancelled', async ()
   }
 })
 
-it('ends an armed picker with its viewer, and never arms one cancelled during its lookup', async () => {
-  const arms: { requestId?: string; ended: Promise<void> }[] = []
+it('never arms a picker that was cancelled during its workspace lookup', async () => {
+  const armed: unknown[] = []
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: The channel invokes only these two commands.
   const commands = {
-    browserGrabSetMode: async (
-      { requestId }: { requestId?: string },
-      signal: AbortSignal,
-      { released }: { released: () => void }
-    ) => {
-      const ended = new Promise<void>((resolve) =>
-        signal.addEventListener('abort', () => resolve(), { once: true })
-      )
-      void ended.then(released)
-      arms.push({ requestId, ended })
+    browserGrabSetMode: async ({ requestId }: { requestId?: string }) => {
+      armed.push(requestId)
       return { ok: true }
     },
     browserGrabCancel: async () => ({ cancelled: false })
@@ -320,20 +308,15 @@ it('ends an armed picker with its viewer, and never arms one cancelled during it
     readBrowserTabBar: () => []
   } as never
   const proxy = backendBrowserCommands(backend, new AbortController().signal, host)
-  const subscriptions = new RuntimeSubscriptionRegistry()
-  const viewer = { connectionId: 'a', subscriptions }
+  const target = { page: 'p', worktree: 'id:w' }
   try {
-    const enable = { page: 'p', worktree: 'id:w', enabled: true }
-    const early = proxy.browserGrabSetMode({ ...enable, requestId: 'early' }, undefined, viewer)
-    const cancel = proxy.browserGrabCancel({ page: 'p', worktree: 'id:w', requestId: 'early' })
+    const enable = proxy.browserGrabSetMode({ ...target, enabled: true, requestId: 'early' })
+    const cancel = proxy.browserGrabCancel({ ...target, requestId: 'early' })
     lookup.resolve({ id: 'w' })
     expect(await cancel).toEqual({ cancelled: true })
-    expect(await early).toMatchObject({ ok: false })
-    const armed = await proxy.browserGrabSetMode({ ...enable, requestId: 'a' }, undefined, viewer)
-    expect(armed).toEqual({ ok: true })
-    expect(arms.map(({ requestId }) => requestId)).toEqual(['a'])
-    subscriptions.cleanupForConnection('a')
-    await arms[0].ended
+    expect(await enable).toMatchObject({ ok: false })
+    await proxy.browserGrabSetMode({ ...target, enabled: true, requestId: 'next' })
+    expect(armed).toEqual(['next'])
   } finally {
     backend.close()
     main.close()

@@ -69,22 +69,14 @@ export type GrabModeOwner = {
   scope?: GrabDocumentScope
   /** Only a completed enable grants selection; a failed or disabling request never does. */
   armed: boolean
-  /** Tells the viewer holding this picker that it ended. */
-  release?: () => void
 }
 // Leaf state, so page teardown in the browser manager can dispose it without importing the sequencer.
 export const grabModeOwners = new Map<string, GrabModeOwner>()
 export const grabModeIntents = new Map<string, { enabled: boolean }>()
 
-export function dropGrabModeOwner(browserPageId: string): void {
-  const owner = grabModeOwners.get(browserPageId)
-  grabModeOwners.delete(browserPageId)
-  owner?.release?.()
-}
-
 /** Every page teardown (close, guest destroyed, wait gave up) drops the page's mode owner and queued work. */
 export function disposeGrabModeStateForPage(browserPageId: string): void {
-  dropGrabModeOwner(browserPageId)
+  grabModeOwners.delete(browserPageId)
   grabModeIntents.delete(browserPageId)
   const state = grabModeOperationByPageId.get(browserPageId)
   if (state) {
@@ -94,9 +86,7 @@ export function disposeGrabModeStateForPage(browserPageId: string): void {
 }
 
 export function resetGrabModeState(): void {
-  for (const browserPageId of grabModeOwners.keys()) {
-    dropGrabModeOwner(browserPageId)
-  }
+  grabModeOwners.clear()
   grabModeIntents.clear()
   for (const state of grabModeOperationByPageId.values()) {
     retireGrabModeAdmission(state)

@@ -149,8 +149,8 @@ export const BACKEND_RUNTIME_RPC_LIMITS: BackendChannelLimits = {
   channels: {
     'runtime-browser': 128,
     'runtime-browser-stream': 16,
-    // A viewer can hold a document watch, an armed picker and its wait at once.
-    'runtime-browser-grab': 48,
+    // A viewer can hold a document watch and a pick at once.
+    'runtime-browser-grab': 32,
     'runtime-browser-viewer': 128,
     [BACKEND_BROWSER_ROWS]: 1,
     'runtime-browser-answer': 16,
