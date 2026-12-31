@@ -14,6 +14,7 @@ import {
   getActiveStickyHeaderIndexForScroll,
   getPreviousStickyHeaderIndex
 } from '../../sidebar/worktree-list/viewport/virtual-rows'
+import type { ClearActivityThreads } from './activity-clear-completed'
 import { ActivityThreadVirtualRow } from './activity-thread-virtual-row'
 import { ActivityThreadListResizeHandle } from './activity-thread-list-resize-handle'
 import {
@@ -107,7 +108,7 @@ export function ActivityThreadListPane({
   onMarkThreadsRead: (threads: readonly AgentPaneThread[]) => void
   onMarkThreadsUnread: (threads: readonly AgentPaneThread[]) => void
   onClearThread: (thread: AgentPaneThread) => void
-  onClearThreads: (threads: readonly AgentPaneThread[]) => void
+  onClearThreads: ClearActivityThreads
   canJumpToWorkspace: (thread: AgentPaneThread) => boolean
   allowMarkUnreadWhenSelected?: boolean
   showJumpAction?: boolean

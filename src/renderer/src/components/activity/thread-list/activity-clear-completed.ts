@@ -1,3 +1,4 @@
+import { agentStatusAuthorityObservedAt } from '#shared/agent-status/contracts/agent-status-freshness'
 import { toast } from 'sonner'
 import { useAppStore } from '@/store'
 import { translate } from '@/i18n/i18n'
@@ -10,7 +11,7 @@ type ClearCompletedActivityPlan = {
   cutoffPatch: Record<string, number | null>
   /** Effective prior cutoffs, or null when absent. */
   restorePatch: Record<string, number | null>
-  /** Visible completed threads cleared (cascaded hidden children share the patch without inflating the toast count). */
+  /** Visible threads cleared (cascaded hidden children share the patch without inflating the toast count). */
   clearedThreadCount: number
 }
 
@@ -46,8 +47,12 @@ export function planClearCompletedActivity(
     clearedPaneKeys.add(thread.paneKey)
     const previousCutoff =
       readWebChatMark(state, 'activityClearedAtByPaneKey', thread.paneKey) ?? null
-    // Stamp at least `now` so clearing an old row ranks as recent under the 500-entry hydration cap.
-    cutoffPatch[thread.paneKey] = Math.max(previousCutoff ?? 0, thread.latestTimestamp, now)
+    // Compare live updates on the source host's clock, even when that clock differs from ours.
+    // Finished rows still rank as recent under the 500-entry hydration cap.
+    const cutoff = thread.currentAgentEntry
+      ? agentStatusAuthorityObservedAt(thread.currentAgentEntry)
+      : now
+    cutoffPatch[thread.paneKey] = Math.max(previousCutoff ?? 0, thread.latestTimestamp, cutoff)
     restorePatch[thread.paneKey] = previousCutoff
   }
 
@@ -109,23 +114,39 @@ export function clearActivityThread(
   return true
 }
 
-/** Persist per-pane cutoffs; undo restores only cutoffs this action still owns. */
-export function clearCompletedActivity(
+export type ClearActivityThreads = (
   threads: readonly AgentPaneThread[],
-  hiddenChildren?: HiddenChildClearScope
+  intent?: 'completed' | 'dismiss'
+) => void
+
+/** Persist per-pane cutoffs; undo restores only cutoffs this action still owns. */
+export function clearActivityThreads(
+  threads: readonly AgentPaneThread[],
+  hiddenChildren?: HiddenChildClearScope,
+  intent: 'completed' | 'dismiss' = 'completed'
 ): boolean {
   const state = useAppStore.getState()
-  const plan = planClearCompletedActivity(threads, state, undefined, undefined, hiddenChildren)
+  // Only explicitly dismissed rows may be live. A folded child still has to be finished.
+  const dismissed = intent === 'dismiss' ? new Set(threads) : null
+  const plan = planClearCompletedActivity(
+    threads,
+    state,
+    undefined,
+    dismissed ? (thread) => dismissed.has(thread) || isClearableActivityThread(thread) : undefined,
+    hiddenChildren
+  )
   if (plan.clearedThreadCount === 0) {
     return false
   }
   state.applyActivityClearedAt(plan.cutoffPatch)
   toast(
-    translate(
-      'auto.components.activity.clearCompleted.cleared',
-      'Cleared {{count}} completed agents',
-      { count: plan.clearedThreadCount, defaultValue_one: 'Cleared {{count}} completed agent' }
-    ),
+    dismissed
+      ? translate('activityInbox.clearedFromList', 'Cleared from list')
+      : translate(
+          'auto.components.activity.clearCompleted.cleared',
+          'Cleared {{count}} completed agents',
+          { count: plan.clearedThreadCount, defaultValue_one: 'Cleared {{count}} completed agent' }
+        ),
     {
       action: {
         label: translate('auto.components.activity.clearCompleted.undo', 'Undo'),

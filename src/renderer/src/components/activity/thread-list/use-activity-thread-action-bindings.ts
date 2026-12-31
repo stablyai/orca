@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef } from 'react'
 import {
   clearActivityThread,
-  clearCompletedActivity,
+  clearActivityThreads,
+  type ClearActivityThreads,
   isClearableActivityThread,
   type HiddenChildClearScope
 } from './activity-clear-completed'
@@ -19,7 +20,7 @@ type ActivityThreadActionBindings = {
   hasUnreadThreads: boolean
   hasCompletedThreads: boolean
   clearThread: (thread: AgentPaneThread) => void
-  clearThreads: (threads: readonly AgentPaneThread[]) => void
+  clearThreads: ClearActivityThreads
   handleClearCompleted: () => void
 }
 
@@ -71,8 +72,8 @@ export function useActivityThreadActionBindings({
   const clearThread = useCallback((thread: AgentPaneThread) => {
     clearActivityThread(thread, undefined, hiddenChildClearScopeRef.current)
   }, [])
-  const clearThreads = useCallback((threads: readonly AgentPaneThread[]) => {
-    clearCompletedActivity(threads, hiddenChildClearScopeRef.current)
+  const clearThreads = useCallback<ClearActivityThreads>((threads, intent) => {
+    clearActivityThreads(threads, hiddenChildClearScopeRef.current, intent)
   }, [])
   const handleClearCompleted = useCallback(
     () => clearThreads(visibleThreadsRef.current),
