@@ -1,3 +1,5 @@
+import { randomUUID } from 'node:crypto'
+import { BrowserError } from '../../browser-error'
 import { assertAgentBrowserOperands } from './agent-browser-operands'
 import {
   BROWSER_WAIT_DEFAULT_TIMEOUT_MS,
@@ -7,6 +9,24 @@ import { AGENT_BROWSER_EXEC_TIMEOUT_MS } from '../helper-process/agent-browser-e
 
 // Lets agent-browser report its own wait timeout before Orca kills the process.
 const WAIT_PROCESS_TIMEOUT_GRACE_MS = 5_000
+
+const LOAD_STATES = ['load', 'domcontentloaded', 'networkidle']
+
+/**
+ * agent-browser looks again and again until the expression is truthy, which every function and every
+ * promise is. So a function is called, and a promise counts with the answer it gave since the last look.
+ */
+function waitCondition(js: string): string {
+  const expression = js.trim().replace(/;+$/, '')
+  return `((value) => {
+    const answer = typeof value === 'function' ? value() : value;
+    if (typeof answer?.then !== 'function') return answer;
+    const key = Symbol.for('orca-wait-${randomUUID()}');
+    const last = window[key];
+    answer.then((settled) => { window[key] = settled; }, () => {});
+    return last;
+  })(${expression}\n)`
+}
 
 export type AgentBrowserWaitOptions = {
   selector?: string
@@ -38,6 +58,13 @@ export function agentBrowserWaitArguments(options: AgentBrowserWaitOptions): {
   }
   const { selector, text, url, load, fn, state } = options
   assertAgentBrowserOperands('Wait conditions', [selector, text, url, load, fn, state])
+  if (load && !LOAD_STATES.includes(load)) {
+    // agent-browser answers at once for a state that it does not know.
+    throw new BrowserError(
+      'invalid_argument',
+      `Unknown load state "${load}". Use ${LOAD_STATES.join(', ')}.`
+    )
+  }
   const args = ['wait']
   if (options.selector) {
     args.push(options.selector)
@@ -46,7 +73,7 @@ export function agentBrowserWaitArguments(options: AgentBrowserWaitOptions): {
     [options.text, '--text'],
     [options.url, '--url'],
     [options.load, '--load'],
-    [options.fn, '--fn'],
+    [options.fn && waitCondition(options.fn), '--fn'],
     [options.state === 'visible' ? undefined : options.state, '--state']
   ] as const) {
     if (value) {
