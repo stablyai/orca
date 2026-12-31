@@ -1,4 +1,4 @@
-import { decodeGitCQuotedPath } from '../paths/git-cquoted-path'
+import { decodeGitCQuotedPath } from '../../text/git-cquoted-path'
 import type { GitWorktreeInfo } from '../../worktree/types'
 
 const utf8Encoder = new TextEncoder()

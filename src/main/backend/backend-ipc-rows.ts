@@ -43,7 +43,7 @@ import { installBackendWindowBroadcast } from './backend-window-broadcast'
 import { registerBackendWindowGraphIpcHandlers } from './backend-window-graph-ipc-registration'
 import { installBackendWindowHost } from './backend-window-host'
 import { installBackendWindowRelays } from './backend-window-relays'
-import { installBackendWslReask } from './backend-wsl-reask'
+import { installBackendWslReask } from './backend-wsl-reask-ipc-registration'
 import type { BackendExposedCoreServices } from './core-runtime'
 import type { BackendServiceCleanup } from './service-composition'
 
