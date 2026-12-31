@@ -95,13 +95,18 @@ async function sendInOrder(
   sessionId: string,
   botChat: boolean,
   messages: readonly SelfSending[],
-  sent: Set<string>
+  sent: Set<string>,
+  stillWaits: (id: string) => Promise<boolean>
 ): Promise<void> {
   const terms = await readSendTerms(client, sessionId, botChat)
   if (!terms) {
     return
   }
   for (const { alternate, clientMessageId, files, images, skills, text } of messages) {
+    // Its chat may have been opened during the reads, and the message deleted, paused or edited there.
+    if (!(await stillWaits(clientMessageId))) {
+      return
+    }
     const body = prepareMobileStructuredSendBody(
       text,
       [
@@ -182,13 +187,23 @@ export async function sendLeftQueuedMessages(args: {
   for (const [at, value] of read.values.entries()) {
     const drafts = value ? [...parseSavedDrafts(decodeDeviceStoreValue(value)).values()] : []
     if (drafts.some(({ queued }) => queued?.length)) {
-      await sendWorkspace(args.client, workspaces[at]!, drafts, sent).catch((error: unknown) =>
-        console.warn('[home] a queued message is still waiting', error)
-      )
       const row = deviceStoreDraftBackend(store, keys[at]!)
+      const stillWaits = async (id: string): Promise<boolean> => {
+        const now = await row.read()
+        return (
+          now.ok &&
+          [...parseSavedDrafts(now.value).values()].some((draft) =>
+            selfSending(draft, sent).some(({ clientMessageId }) => clientMessageId === id)
+          )
+        )
+      }
+      await sendWorkspace(args.client, workspaces[at]!, drafts, sent, stillWaits).catch(
+        (error: unknown) => console.warn('[home] a queued message is still waiting', error)
+      )
       const gone = drafts.some((draft) => draft.queued?.some((message) => isSent(message, sent)))
       const latest = gone && args.mayTidy() ? await row.read() : null
-      if (latest?.ok) {
+      // Asked again: a chat opened during the read may have saved since. One opened later reads after this write.
+      if (latest?.ok && args.mayTidy()) {
         await row.write(withoutSent(latest.value, sent))
       }
     }
@@ -199,7 +214,8 @@ async function sendWorkspace(
   paired: RpcClient,
   { botChat, executionHost, worktreeId }: LeftChatWorkspace,
   drafts: readonly MobileNativeChatSavedDraft[],
-  sent: Set<string>
+  sent: Set<string>,
+  stillWaits: (id: string) => Promise<boolean>
 ): Promise<void> {
   const chats = drafts.flatMap((draft) => {
     const messages = selfSending(draft, sent)
@@ -216,7 +232,7 @@ async function sendWorkspace(
   const open = tabs.flatMap((tab) => (tab.type === 'agent-session' ? [tab.sessionId] : []))
   for (const { messages, sessionId } of chats) {
     if (sessionId && open.includes(sessionId)) {
-      await sendInOrder(client, sessionId, botChat, messages, sent)
+      await sendInOrder(client, sessionId, botChat, messages, sent, stillWaits)
     }
   }
 }

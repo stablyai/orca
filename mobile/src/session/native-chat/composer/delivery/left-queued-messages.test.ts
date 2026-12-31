@@ -23,16 +23,22 @@ function phone(chatDrafts: Record<string, unknown>) {
       return { written: true }
     }
   }
-  return { store, saved: () => decodeDeviceStoreValue(rows.get(ROW)!) }
+  return {
+    store,
+    saved: () => decodeDeviceStoreValue(rows.get(ROW)!),
+    save: (drafts: Record<string, unknown>) =>
+      void rows.set(ROW, encodeDeviceStoreValue({ chatDrafts: drafts }))
+  }
 }
 
 // Takes each message id once, as a computer does; `answers` false is a reply lost on the way back.
 function computer() {
   const taken: string[] = []
-  const host = { answers: true, taken }
+  const host = { answers: true, taken, onAsked: () => {} }
   const reply = (method: string, params: unknown): unknown => {
     switch (method) {
       case 'session.tabs.list':
+        host.onAsked()
         return { tabs: [{ type: 'agent-session', id: 'open', sessionId: 'open' }] }
       case 'agentSession.history':
         return { ok: true, page: { fence: 3 } }
@@ -79,7 +85,7 @@ it('sends a message left in a chat once, in order, and leaves the rest of the ro
     queued('second'),
     queued('no', { paused: 'edit' })
   ]
-  const { store, saved } = phone({
+  const { store, saved, save } = phone({
     open: {
       ...draft,
       sessionId: 'open',
@@ -116,4 +122,10 @@ it('sends a message left in a chat once, in order, and leaves the rest of the ro
       closed: { queued: [{ text: 'tab is gone' }] }
     }
   })
+
+  // Deleted in its chat while Home was still asking the computer.
+  save({ open: { ...draft, sessionId: 'open', queued: [queued('deleted')] } })
+  host.onAsked = () => save({})
+  await send(new Set(), true)
+  expect(host.taken).toEqual(both)
 })
