@@ -2,6 +2,7 @@ import type { Store } from '../persistence/loading-store/store'
 import { beginProfileShutdownCheckpoint } from '../persistence/profile-shutdown-checkpoint'
 import type { RuntimeBrowserPart } from '../runtime/browser/runtime-browser-part'
 import type { TerminalViewsPart } from '../runtime/terminal/view/terminal-views-part'
+import { settleRegisteredGoogleSetupRuns } from '../shutdown-hooks/core-shutdown-hooks'
 import { closeSettingsFile } from '../settings-file/settings-file-startup'
 import { flushOrcadProfileStoreForShutdown } from '../orcad/host-lifecycle/orcad-lifecycle'
 
@@ -31,7 +32,7 @@ export class BackendCoreProfileShutdown {
     const [, flushed, setup] = await Promise.allSettled([
       this.paintLedger?.saveReattachedPaintLedger(),
       this.flushStore(),
-      import('../google/google-setup-runs').then((runs) => runs.settleGoogleSetupRuns()),
+      settleRegisteredGoogleSetupRuns(),
       // A slow history sweep must never hold up the final profile save.
       this.finishDesktopRuntime?.()
     ])

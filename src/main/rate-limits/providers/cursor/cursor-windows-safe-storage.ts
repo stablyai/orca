@@ -5,10 +5,7 @@ import { promisify } from 'node:util'
 import { runProcess } from '@orca/process-host'
 import { z } from 'zod'
 import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
-import {
-  cookieEncryptionVersion,
-  decryptChromiumEncryptedValue
-} from '../../../browser/cookies/sources/browser-cookie-decryption'
+import type { decryptChromiumEncryptedValue as DecryptChromiumEncryptedValue } from '../../../browser/cookies/sources/browser-cookie-decryption'
 import type { EncryptionKeyResult } from '../../../browser/cookies/sources/chromium-encryption-key-contract'
 import { secretServiceProcessEnvironment } from '../../../linux-secret-service/session-bus-environment'
 import {
@@ -198,6 +195,8 @@ export async function decodeCursorIdeToken(
   if (!stored.startsWith(SAFE_STORAGE_PREFIX)) {
     return { status: 'ok', token: stored }
   }
+  const { cookieEncryptionVersion, decryptChromiumEncryptedValue } =
+    await import('../../../browser/cookies/sources/browser-cookie-decryption')
   const encrypted = Buffer.from(stored.slice(SAFE_STORAGE_PREFIX.length), 'base64')
   const version = cookieEncryptionVersion(encrypted)
   if (!version) {
@@ -233,14 +232,25 @@ export async function decodeCursorIdeToken(
     if (version !== 'v11') {
       return { status: 'undecryptable' }
     }
-    return decryptWithCachedPlatformKey(encrypted, 'linux', retryKeyError)
+    return decryptWithCachedPlatformKey(
+      encrypted,
+      'linux',
+      retryKeyError,
+      decryptChromiumEncryptedValue
+    )
   }
 
   if (process.platform === 'darwin') {
     if (version !== 'v10') {
       return { status: 'undecryptable' }
     }
-    return decryptWithCachedPlatformKey(encrypted, 'darwin', false, prompt)
+    return decryptWithCachedPlatformKey(
+      encrypted,
+      'darwin',
+      false,
+      decryptChromiumEncryptedValue,
+      prompt
+    )
   }
 
   return { status: 'undecryptable' }
@@ -250,6 +260,7 @@ async function decryptWithCachedPlatformKey(
   encrypted: Buffer,
   platform: 'darwin' | 'linux',
   retryKeyError: boolean,
+  decryptChromiumEncryptedValue: typeof DecryptChromiumEncryptedValue,
   click?: CursorKeychainPrompt
 ): Promise<CursorIdeTokenRead> {
   const waitForKey = (key: Promise<EncryptionKeyResult | null>) =>
