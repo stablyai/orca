@@ -230,7 +230,6 @@ describe('commitExchangedCloudSession', () => {
         read: async () => retained,
         write: async (_, value) => {
           retained = value
-          return async () => null
         },
         delete: () => {}
       }

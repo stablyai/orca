@@ -75,11 +75,10 @@ export function getOrcaCloudSessionPath(profileId: string, userDataPath: string)
   return join(getOrcaProfileDirectory(profileId, userDataPath), 'account-session.json.enc')
 }
 
-type DeferPublication = (publish: () => Promise<void>) => void
 // Disk may hold spent tokens: retry unsaved rotations on reads/quit until saved or superseded.
 const unsavedRotations = new Map<
   string,
-  { session: OrcaCloudSession; retry: () => void; memoryOnly?: boolean; defer?: DeferPublication }
+  { session: OrcaCloudSession; retry: () => void; memoryOnly?: boolean }
 >()
 const saves = new Map<string, Promise<void>>()
 const loads = new Map<string, Promise<OrcaCloudSessionReadResult | undefined>>()
@@ -117,30 +116,11 @@ async function savePendingSessions(key: string, path: string): Promise<void> {
           if (!current()) {
             continue
           }
-          const publish = await secrets.sessionMemory.write(key, JSON.stringify({ session, file }))
-          const commit = async () => {
-            const evicted = await publish()
-            if (evicted && memorySessions.get(evicted)?.persistence === 'memory-only') {
-              memorySessions.delete(evicted)
-            }
-          }
-          if (!current()) {
-            continue
-          }
-          if (pending.defer) {
-            pending.defer(async () => {
-              try {
-                await commit()
-              } catch {
-                // The profile is linked. Retry on the next read or flush unless already superseded.
-                if (currentDesktopSession(key) === session) {
-                  unsavedRotations.set(key, { session, retry: pending.retry, memoryOnly: true })
-                }
-              }
-            })
-          } else {
-            await commit()
-          }
+          const recent =
+            memorySessions.size === MAX_MEMORY_CLOUD_SESSIONS
+              ? [...memorySessions.keys()]
+              : undefined
+          await secrets.sessionMemory.write(key, JSON.stringify({ session, file }), recent)
           if (current()) {
             unsavedRotations.delete(key)
             rememberMemorySession(key, { status: 'found', session, persistence: 'memory-only' })
@@ -157,7 +137,9 @@ async function savePendingSessions(key: string, path: string): Promise<void> {
             shouldPublish: current,
             onPublished: () => {
               unsavedRotations.delete(key)
-              secrets.sessionMemory?.delete(key)
+              if (memorySessions.get(key)?.persistence !== 'encrypted') {
+                secrets.sessionMemory?.delete(key)
+              }
               rememberMemorySession(key, { status: 'found', session, persistence: 'encrypted' })
             }
           })
@@ -222,8 +204,7 @@ function writeOrcaCloudSession(
   profileId: string,
   userDataPath: string,
   session: OrcaCloudSession,
-  requireSealed = false,
-  defer?: DeferPublication
+  requireSealed = false
 ): OrcaCloudSessionPersistence {
   const cacheKey = orcaCloudSessionKey(profileId, userDataPath)
   const secrets = getSecretStore()
@@ -246,7 +227,7 @@ function writeOrcaCloudSession(
           )
         }
       }
-      unsavedRotations.set(cacheKey, { session, retry, memoryOnly, defer })
+      unsavedRotations.set(cacheKey, { session, retry, memoryOnly })
       retry()
       return memoryOnly ? 'memory-only' : 'encrypted'
     }
@@ -281,7 +262,7 @@ export function saveOrcaCloudSession(
   profileId: string,
   userDataPath: string,
   session: OrcaCloudSession,
-  options: { spentOnFailure?: boolean; requireSealed?: boolean; defer?: DeferPublication } = {}
+  options: { spentOnFailure?: boolean; requireSealed?: boolean } = {}
 ): OrcaCloudSessionPersistence {
   const key = orcaCloudSessionKey(profileId, userDataPath)
   try {
@@ -289,8 +270,7 @@ export function saveOrcaCloudSession(
       profileId,
       userDataPath,
       session,
-      options.requireSealed,
-      options.defer
+      options.requireSealed
     )
     if (!saves.has(key)) {
       unsavedRotations.delete(key)
@@ -406,10 +386,11 @@ export function loadDesktopSession(
     return loading
   }
   const memory = getSecretStore().sessionMemory
-  const source = memory
-    ? readMemorySession(memory.read(key), profileId, userDataPath, () => {
+  const retained = memory?.read(key)
+  const source = retained
+    ? readMemorySession(retained, profileId, userDataPath, () => {
         if (loads.get(key) === load) {
-          memory.delete(key)
+          memory?.delete(key)
         }
       })
     : readStoredTeamPolicySession(profileId, userDataPath)

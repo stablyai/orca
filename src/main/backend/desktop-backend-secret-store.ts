@@ -44,13 +44,17 @@ export class DesktopBackendSecretStore implements SecretStore {
       }
       throw new Error('Invalid desktop session response')
     }
+    const mayHold = (key: string) =>
+      !this.status.electronSyncAvailable || this.status.sessionKeys?.includes(key)
     this.sessionMemory = {
-      read: (key) => memory({ op: 'read', key }, signal),
-      write: async (key, value) => {
-        await memory({ op: 'prepare', key }, signal)
-        return () => memory({ op: 'publish', key, value })
+      read: (key) => (mayHold(key) ? memory({ op: 'read', key }, signal) : undefined),
+      write: async (key, value, recent) => {
+        await memory({ op: 'publish', key, value, recent }, signal)
       },
       delete: (key) => {
+        if (!mayHold(key)) {
+          return
+        }
         // Cleanup survives cancellation of the operation that prompted it.
         void memory({ op: 'delete', key }).catch(() => {})
       }

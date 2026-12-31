@@ -27,8 +27,8 @@ export type SecretStore = {
   decryptStringAsync?(cipher: Buffer, format?: SecretStoreFormat): Promise<string>
   /** Session-only secrets owned by the desktop while its runtime can restart. */
   sessionMemory?: {
-    read(key: string): Promise<string | null>
-    write(key: string, value: string): Promise<() => Promise<string | null>>
+    read(key: string): Promise<string | null> | undefined
+    write(key: string, value: string, recent?: string[]): Promise<void>
     delete(key: string): void
   }
   /** Live capability check for connection-backed stores before falling back to plaintext. */
