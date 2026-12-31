@@ -135,6 +135,12 @@ runMonacoSetupSteps([
   ['Swift language registration', () => registerSwiftLanguage(monaco)],
   ['JSONL language registration', () => registerJsonlLanguage(monaco)],
   ['dotenv language registration', () => registerDotenvLanguage(monaco)],
+  // Why: Monaco's built-in Dockerfile config has no comment marker, so Toggle Line Comment did nothing.
+  [
+    'Dockerfile comments',
+    () =>
+      monaco.languages.setLanguageConfiguration('dockerfile', { comments: { lineComment: '#' } })
+  ],
   ['Quarto language registration', () => registerQuartoLanguage(monaco)],
   ['Markdown language registration', () => registerMarkdownLanguage(monaco)],
   ['shell Markdown alias registration', () => registerShellMarkdownAliases(monaco)],
