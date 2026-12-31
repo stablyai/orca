@@ -254,8 +254,12 @@ export async function refreshAgentsOnHost(
       recordExplicitNativeAgentRefresh(generation, options, result)
     }
     const modelCatalogsExpired = userInitiated && !wsl
-    notifyAgentsRefreshedOnHost(modelCatalogsExpired)
-    return userInitiated ? { ...result, modelCatalogsExpired } : result
+    const availabilityRevision = notifyAgentsRefreshedOnHost(modelCatalogsExpired)
+    return {
+      ...result,
+      ...(userInitiated ? { modelCatalogsExpired } : {}),
+      ...(availabilityRevision !== undefined ? { availabilityRevision } : {})
+    }
   }
   return wsl ? refresh() : refreshAtRestCommandContext(refresh)
 }
