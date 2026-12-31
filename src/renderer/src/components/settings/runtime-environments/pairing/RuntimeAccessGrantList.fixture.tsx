@@ -2,7 +2,7 @@ import {
   defineFixture,
   type ComponentFixture
 } from '../../../../component-fixtures/component-fixture'
-import type { RuntimeAccessGrant } from '../../../../../../shared/remote-runtime/host-catalog/runtime-access-grants'
+import type { RuntimeAccessGrant } from '#shared/remote-runtime/host-catalog/runtime-access-grants'
 import { RuntimeAccessGrantList } from './RuntimeAccessGrantList'
 
 // "Share this computer" body width: sm:max-w-xl (576) minus p-6; the 600px window minimum leaves 520.

@@ -5,7 +5,7 @@ import { emulatorErrorText } from '@/lib/simulator/launch/emulator-error-copy'
 import { emulatorHostTarget } from '@/lib/simulator/runtime/emulator-host-control'
 import { displayIpcErrorMessage } from '@/runtime/errors/ipc-error'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
-import { EMULATOR_DEVICE_ACTIONS_CAPABILITY } from '../../../../../shared/remote-runtime/protocol/emulator-runtime-capabilities'
+import { EMULATOR_DEVICE_ACTIONS_CAPABILITY } from '#shared/remote-runtime/protocol/emulator-runtime-capabilities'
 import type { EmulatorRotateDirection } from './emulator-rotation'
 import { saveEmulatorScreenshot } from './save-emulator-screenshot'
 

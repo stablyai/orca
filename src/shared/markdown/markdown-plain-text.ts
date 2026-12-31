@@ -1,3 +1,4 @@
+import { isGitHubCalloutMarker } from './github-callout-marker-line'
 import { createHtmlBlockTracker } from './markdown-html-block'
 import { INDENTED_CODE } from './markdown-code-span-scanner'
 import {
@@ -169,7 +170,8 @@ function collectBlockLines(markdown: string): BlockLine[] {
       blocks.push({ text: '', isCode: false })
       quoteDepth = depth
     }
-    const unquoted = line.trim()
+    // An alert's marker names its kind; the alert draws it as a title, so it is not one of the words.
+    const unquoted = !isHtmlBlock && isGitHubCalloutMarker(rawLines, lineIndex) ? '' : line.trim()
     const commentStart = unquoted.replace(/^(?:[-*+]|\d{1,9}[.)])\s+(?:\[[ xX]\]\s+)?/, '')
     if (
       lineIndex < lastCommentLine &&
@@ -475,7 +477,7 @@ export function splitTableCells(trimmed: string, pipes = findUnescapedPipes(trim
   return raw.slice(start, dropEnd ? -1 : undefined).map((cell) => cell.trim())
 }
 
-function isTableDelimiter(trimmed: string, pipes = findUnescapedPipes(trimmed)): boolean {
+export function isTableDelimiter(trimmed: string, pipes = findUnescapedPipes(trimmed)): boolean {
   const cells = pipes.length > 0 ? splitTableCells(trimmed, pipes) : []
   const hasOuterPipes = trimmed.startsWith('|') && pipes.at(-1) === trimmed.length - 1
   return cells.length === 1

@@ -2,7 +2,7 @@ import type { AppState } from '@/store/types'
 import { readRecordChanges } from '@/store/record-transitions/keyed-record-change-reads'
 
 /** Per-tab-group state that outlives a mounted view and is disposed when its group or workspace is removed. */
-export type TabGroupScopedState<T> = {
+type TabGroupScopedState<T> = {
   get(worktreeId: string, groupId: string): T | undefined
   /** Ignored for a group that is already gone, so nothing outlives its owner. */
   set(worktreeId: string, groupId: string, value: T): void

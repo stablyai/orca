@@ -66,7 +66,6 @@ export const LIGHTWEIGHT_WORKER_ENTRY_NAMES = [
   'page-metadata-worker-entry',
   'port-scan-command-worker-entry',
   'workspace-space-scan-worker-entry',
-  'worktree-stat-worker-entry',
   'worker-thread-child-process-entry',
   'browser-extension-manifest-worker-entry',
   'cdp-screenshot-stitch-worker-entry'
@@ -129,7 +128,9 @@ export const MAIN_CHUNK_TIERS: readonly { name: string; priority: number }[] = [
   { name: `${UNPACKED_CHUNK_PREFIX}session-scanner-desktop`, priority: 62.5 },
   { name: `${UNPACKED_CHUNK_PREFIX}session-scanner`, priority: 62 },
   { name: `${UNPACKED_CHUNK_PREFIX}daemon-zodfree-shared`, priority: 61.5 },
+  { name: `${UNPACKED_CHUNK_PREFIX}worker-zodfree-shared`, priority: 61.2 },
   { name: `${UNPACKED_CHUNK_PREFIX}worker-zodfree`, priority: 61 },
+  { name: `${UNPACKED_CHUNK_PREFIX}worker-zodfree-lazy`, priority: 60.8 },
   { name: `${UNPACKED_CHUNK_PREFIX}cli-zod-light`, priority: 60.7 },
   { name: `${UNPACKED_CHUNK_PREFIX}workers-zod-light-startup`, priority: 60.6 },
   { name: `${UNPACKED_CHUNK_PREFIX}workers-zod-light`, priority: 60.5 },

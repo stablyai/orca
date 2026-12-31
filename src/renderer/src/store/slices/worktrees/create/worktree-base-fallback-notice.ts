@@ -1,5 +1,5 @@
-import type { WorktreeCreateBaseFallback } from '../../../../../../shared/worktree/create-types'
-import { createListenerSet } from '../../../../../../shared/collections/listener-set'
+import type { WorktreeCreateBaseFallback } from '#shared/worktree/create-types'
+import { createListenerSet } from '#shared/collections/listener-set'
 
 const notices: WorktreeCreateBaseFallback[] = []
 const listeners = createListenerSet()

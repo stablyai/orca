@@ -12,7 +12,7 @@ import {
   agentJournalSubmissionKey
 } from '#shared/agent-session/journal/agent-session-journal-item-key'
 import { AGENT_JOURNAL_THREAD_SCOPE } from '#shared/agent-session/journal/agent-session-journal-types'
-import { setAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
+import { setAppEnvironment } from '#shared/app-lifecycle/app-environment'
 import { automaticAccountSwitchAfter } from '#shared/settings/host-owned-settings'
 import { restoreReplacementModel } from '../../acp/options/acp-new-session-model'
 import { applyAcpSessionOption } from '../../acp/options/acp-session-option-write'
@@ -143,9 +143,17 @@ it('rolls back pendingAutomaticSelection, cooldowns, and handled cuts on pre-pub
 })
 
 const MODEL = 'gemini-4-neon-high'
+it('moves past a spent selection without charging it for the late chat', async () => {
+  const h = await createAgyHarness({ selectedAccountId: 'b' })
+  const cut = await h.makeCut(THREAD, 'a', MODEL)
+  await h.runSwitch([{ ...cut, spentHost: () => true }])
+  expect(h.vault().selectedAccountId).toBe('c')
+  expect(h.settings().accountCooldowns?.antigravity).toEqual({ 'v1:m:a:a.gemini': RESET })
+})
+
 type ReplacementInput = Parameters<typeof restoreReplacementModel>[0]
 
-function failReplacementModelOnB(mode: 'missing' | 'timeout') {
+function failReplacementModelOnB(mode: 'missing' | 'timeout', inherited: boolean) {
   const options = new AcpStructuredOptions(ANTIGRAVITY_LAUNCH_SPEC.dialect)
   const other = { modelId: 'other-model', name: 'Other' }
   const availableModels = mode === 'timeout' ? [other, { modelId: MODEL, name: MODEL }] : [other]
@@ -156,11 +164,14 @@ function failReplacementModelOnB(mode: 'missing' | 'timeout') {
   return restoreReplacementModel(
     {
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: restoreReplacementModel only reads spec, resume, intendedOptions, and connection exited/closed.
-      launch: { spec: ANTIGRAVITY_LAUNCH_SPEC } as unknown as ReplacementInput['launch'],
+      launch: {
+        spec: ANTIGRAVITY_LAUNCH_SPEC,
+        resume: { cursor: JSON.stringify({ v: 1, auth: 'agy-login', model: MODEL }) }
+      } as unknown as ReplacementInput['launch'],
       // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: restoreReplacementModel only reads exited and closed on connection.
       connection: connection as unknown as ReplacementInput['connection'],
       options,
-      acquire: { options: { model: MODEL } },
+      acquire: { options: inherited ? {} : { model: MODEL } },
       deps: {},
       signal
     },
@@ -175,7 +186,8 @@ function failReplacementModelOnB(mode: 'missing' | 'timeout') {
 }
 
 async function runModelRefusalFallback(
-  scenario: 'fallback-to-c' | 'unconfirmed-refusal' | 'reset-during-prepare'
+  scenario: 'fallback-to-c' | 'unconfirmed-refusal' | 'reset-during-prepare',
+  inherited = false
 ) {
   let [now, vaultReads, prepareFired] = [NOW, 0, false]
   const cutReset = scenario === 'reset-during-prepare' ? NOW + 5_000 : RESET
@@ -226,12 +238,13 @@ async function runModelRefusalFallback(
       agent: 'antigravity',
       provider: 'antigravity',
       accountHome: home,
-      options: { model: MODEL },
+      options: inherited ? {} : { model: MODEL },
       providerHandle: undefined
     },
     hostDeps: { agents, launchAccountHome: async () => home },
     wrapAdapter: (scripted) => ({
       ...scripted,
+      usageLimitWork: () => (selectedId() === 'b' ? 'command' : undefined),
       acquire: async (input) => {
         const res = await scripted.acquire(input)
         const cursor = JSON.stringify({ v: 1, auth: 'agy-login', model: MODEL })
@@ -241,7 +254,8 @@ async function runModelRefusalFallback(
       },
       open: async (input) => {
         if (selectedId() === 'b') {
-          await failReplacementModelOnB(scenario === 'unconfirmed-refusal' ? 'timeout' : 'missing')
+          const mode = scenario === 'unconfirmed-refusal' ? 'timeout' : 'missing'
+          await failReplacementModelOnB(mode, inherited)
         }
         return scripted.open(input)
       },
@@ -350,7 +364,7 @@ async function runModelRefusalFallback(
       // An extra sweep must not send a second continuation or move away from C.
       await tick()
       expect(delivered.map(({ account, model }) => ({ account, model }))).toEqual([
-        { account: 'c', model: MODEL }
+        { account: 'c', model: inherited ? undefined : MODEL }
       ])
       expect(h.vault().selectedAccountId).toBe('c')
       const findEvent = (event: string) =>
@@ -371,7 +385,7 @@ async function runModelRefusalFallback(
         previous: 'moved'
       })
       expect(onwardContinued).toEqual({
-        commands_running: false,
+        commands_running: true,
         provider: 'antigravity',
         surface: 'chat',
         hop: 2,
@@ -421,6 +435,10 @@ async function runModelRefusalFallback(
 
 it('moves from B to C and continues once with the same model when B refuses the model, leaving B signed in without a cooldown', async () => {
   await runModelRefusalFallback('fallback-to-c')
+})
+
+it('delivers one Continue on C when B lacks the last used model and no model was picked', async () => {
+  await runModelRefusalFallback('fallback-to-c', true)
 })
 
 it('stays on B with zero vault inventories or sends when B fails an option write without confirming the model gone', async () => {

@@ -1,7 +1,7 @@
 // Closed-enum, non-throwing telemetry helpers for automatic account switching.
 // Never copy movedTo, movedFrom, label, email, account id, path, session id or error text into props.
 
-import { effectiveCutCooldownResetAt } from '../../shared/agent-accounts/account-cooldown-codec'
+import { effectiveCutCooldownResetAt } from '#shared/agent-accounts/account-cooldown-codec'
 import type {
   TerminalMoveOutcome,
   AutomaticAccountSwitchAttemptProps,
@@ -12,7 +12,7 @@ import type {
   AutomaticAccountSwitchRuntime,
   AutomaticAccountSwitchSurface,
   AutomaticAccountSwitchTelemetryProvider
-} from '../../shared/telemetry/schemas/telemetry-automatic-account-switch-event-schemas'
+} from '#shared/telemetry/schemas/telemetry-automatic-account-switch-event-schemas'
 import type {
   AutomaticAccountSwitchCut,
   AutomaticAccountSwitchResult
@@ -235,6 +235,7 @@ export function trackTerminalSwitchContinued(
 }
 
 type PendingContinuation = {
+  commandsRunning?: boolean
   provider: string | undefined
   hop: number
   onwardCause?: AutomaticAccountSwitchAttemptProps['onward_cause']
@@ -275,10 +276,11 @@ export class AutomaticSwitchContinuationTracker {
   ): void {
     if (!this.pending.has(key)) {
       this.pending.set(key, {
+        commandsRunning: cut.commandsRunning,
         provider: cut.record?.provider ?? moved?.record?.provider,
         hop: moved?.hop ?? 0,
         onwardCause: cut.cut.signedOut ? (cut.cut.signedOut.cause ?? 'signed-out') : undefined,
-        resetAt: effectiveCutCooldownResetAt(cut.cut, this.now()),
+        resetAt: cut.spentHost ? Infinity : effectiveCutCooldownResetAt(cut.cut, this.now()),
         turnEndedAt: cut.cut.turnEndedAt
       })
     }
@@ -331,7 +333,8 @@ export class AutomaticSwitchContinuationTracker {
       provider: meta.provider,
       surface: 'chat',
       hop: meta.hop,
-      commandsRunning,
+      commandsRunning:
+        result === 'turn_started' ? (meta.commandsRunning ?? commandsRunning) : commandsRunning,
       ...(meta.onwardCause && { onwardCause: meta.onwardCause }),
       result,
       ...(result === 'failed_other' && { reason: 'continue_failed' }),

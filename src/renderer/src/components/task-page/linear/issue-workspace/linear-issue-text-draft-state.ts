@@ -1,5 +1,5 @@
-import type { LinearIssue } from '../../../../../../shared/linear/issue-types'
-import type { TaskSourceContext } from '../../../../../../shared/work-items/task-source-context'
+import type { LinearIssue } from '#shared/linear/issue-types'
+import type { TaskSourceContext } from '#shared/work-items/task-source-context'
 import type { LinearIssueUpdate } from '#shared/work-items/issue-mutation-types'
 import type { LinearIssueTextField } from './linear-issue-text-save-plan'
 
@@ -15,7 +15,7 @@ type LinearDescriptionEdit = {
   start: Promise<LinearDescriptionStart>
 }
 
-export type LinearIssueTextDraftState = LinearIssueText & {
+type LinearIssueTextDraftState = LinearIssueText & {
   draftKey: string
   source: LinearIssueText
   descriptionEdit: LinearDescriptionEdit
