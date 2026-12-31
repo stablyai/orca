@@ -17,7 +17,7 @@ import {
 import { formatBlockedUsageReason } from './usage-blocked-reason'
 import { isUsageDimmed, STRONG_USAGE_TRACK_CLASS } from './usage-health-tone'
 import { FullSpentBarContext, UsageBar, UsageValue } from './usage-meter'
-import { formatUsageReading } from './usage-percentage-label'
+import { formatUsagePercentageLabel, formatUsageReading } from './usage-percentage-label'
 import { formatPoolRosterLabel } from './usage-pool-label'
 import { UsageReadingTooltip } from './UsageReadingTooltip'
 import { formatLocalizedResetDuration, formatResetsInCaption } from './usage-reset-caption'
@@ -89,11 +89,14 @@ export function UsageLimitLines({
                 <span aria-hidden={Boolean(reason)}>{duration}</span>
                 {reason ? <span className="sr-only">{reason}</span> : null}
               </span>
-              <UsageValue
-                usedPercent={usedPercent}
-                display={display}
-                className="text-right font-medium text-foreground"
-              />
+              <span className="text-right font-medium text-foreground">
+                <span aria-hidden="true">
+                  <UsageValue usedPercent={usedPercent} display={display} />
+                </span>
+                <span className="sr-only">
+                  {formatUsagePercentageLabel(usedPercent, display, t)}
+                </span>
+              </span>
             </div>
           </UsageReadingTooltip>
         )
