@@ -13,14 +13,29 @@ export type ClaudeMcpLaunch = {
   cwd: string
   env: NodeJS.ProcessEnv
   mcpServers?: Readonly<Record<string, unknown>>
+  plugins?: unknown
 }
 
 const usesHelper = (definition: unknown) => 'headersHelper' in (asPlainRecord(definition) ?? {})
+
+function pluginDirectories(plugins: unknown) {
+  const dirs = new Map<string, unknown>()
+  if (Array.isArray(plugins)) {
+    for (const entry of plugins) {
+      const plugin = asPlainRecord(entry)
+      if (typeof plugin?.name === 'string') {
+        dirs.set(plugin.name, dirs.has(plugin.name) ? null : plugin.path)
+      }
+    }
+  }
+  return dirs
+}
 
 /** Claude omits `headersHelper` from mcp_status, so the definition in the row's own scope decides.
  *  Never run the helper: it is a command from the user or the repository. */
 export function createHeadersHelperCheck(launch: ClaudeMcpLaunch | undefined) {
   const reads = new Map<string, Promise<Record<string, unknown> | null>>()
+  let pluginDirs: Map<string, unknown> | undefined
   const once = (key: string, read: () => Promise<Record<string, unknown> | null>) => {
     const pending = reads.get(key) ?? read()
     reads.set(key, pending)
@@ -47,18 +62,27 @@ export function createHeadersHelperCheck(launch: ClaudeMcpLaunch | undefined) {
       return true
     }
     const scope = row.source ?? row.scope ?? ''
-    switch (scope) {
+    // Claude 2.1.248 labels plugins dynamic. The prefix can restrict probing, never grant policy access.
+    const legacyPlugin = !row.source && scope === 'dynamic' && row.name.startsWith('plugin:')
+    if (legacyPlugin && launch?.mcpServers?.[row.name]) {
+      return true
+    }
+    switch (legacyPlugin ? 'plugin' : scope) {
       case 'dynamic':
         return usesHelper(launch?.mcpServers?.[row.name])
       case 'plugin': {
-        // Claude reports pluginDir on the status row, outside the SDK's typed config.
-        const dir = asPlainRecord(row)?.pluginDir
-        const name = row.name.split(':')[2]
+        const [, plugin, name] = row.name.split(':')
+        const reported = asPlainRecord(row)?.pluginDir
+        const dir = reported ?? (pluginDirs ??= pluginDirectories(launch?.plugins)).get(plugin)
         if (typeof dir !== 'string' || !isAbsolute(dir) || !name) {
           return true
         }
         const servers = await once(`plugin:${dir}`, () => readClaudePluginMcpServers(dir))
         const definition = asPlainRecord(servers?.[name])
+        // The init snapshot can predate a plugin reload.
+        if (!reported && definition?.url !== asPlainRecord(row.config)?.url) {
+          return true
+        }
         return typeof definition?.url !== 'string' || usesHelper(definition)
       }
       case 'user':

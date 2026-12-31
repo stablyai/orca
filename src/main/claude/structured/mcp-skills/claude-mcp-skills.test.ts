@@ -241,8 +241,8 @@ describe('ClaudeMcpSkills policy, concurrency & namespacing', () => {
     const cwd = join(root, 'app')
     const file = join(root, 'managed-mcp.json')
     using _path = vi.spyOn(managed, 'claudeManagedMcpFile').mockReturnValue(file)
-    const helper = { type: 'http', url: 'http://127.0.0.1/x', headersHelper: 'ignored' }
-    const open = { type: 'http', url: 'http://127.0.0.1/x' }
+    const open = { type: 'http' as const, url: 'http://127.0.0.1/x' }
+    const helper = { ...open, headersHelper: 'ignored' }
     const save = (path: string, value: unknown) => writeFile(path, JSON.stringify(value))
     try {
       await mkdir(join(root, '.git'))
@@ -259,7 +259,13 @@ describe('ClaudeMcpSkills policy, concurrency & namespacing', () => {
       })
       const pluginDir = join(root, 'plugin')
       await mkdir(join(pluginDir, '.claude-plugin'), { recursive: true })
-      await save(join(pluginDir, '.mcp.json'), { protected: helper, public: open, override: open })
+      await save(join(pluginDir, '.mcp.json'), {
+        protected: helper,
+        public: open,
+        override: open,
+        'legacy-helper': helper,
+        'legacy-public': open
+      })
       await save(join(pluginDir, '.claude-plugin', 'plugin.json'), {
         mcpServers: { override: helper }
       })
@@ -283,11 +289,18 @@ describe('ClaudeMcpSkills policy, concurrency & namespacing', () => {
           plugin('protected'),
           plugin('public'),
           plugin('override'),
+          { ...srv('plugin:kit:legacy-helper', open), scope: 'dynamic' },
+          srv('plugin:kit:legacy-public', open, 'connected', 'plugin'),
           http(PLUG, 'connected', 'plugin'),
           srv('user', signed, 'connected', 'user')
         ],
         {
-          launch: { cwd, env: { CLAUDE_CONFIG_DIR: root }, mcpServers: { dynamic: helper } },
+          launch: {
+            cwd,
+            env: { CLAUDE_CONFIG_DIR: root },
+            mcpServers: { dynamic: helper },
+            plugins: [{ name: 'kit', path: pluginDir }]
+          },
           list: async (s) => (
             probed.push(s.transport === 'http' && s.headers.Authorization ? 'signed' : s.name),
             { status: 'none' }
@@ -295,6 +308,7 @@ describe('ClaudeMcpSkills policy, concurrency & namespacing', () => {
         }
       )
       expect(probed.toSorted()).toEqual([
+        'plugin:kit:legacy-public',
         'plugin:kit:public',
         'policy',
         'shared',

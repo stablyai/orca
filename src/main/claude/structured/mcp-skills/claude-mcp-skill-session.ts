@@ -80,8 +80,10 @@ async function readClaudeInitMeta(session: ClaudeSession) {
   try {
     proofMsg = session.initialization?.proof?.seen()?.message
   } catch {}
+  const message = facts?.init?.message ?? asPlainRecord(proofMsg)
   return {
     account: asPlainRecord(init)?.account ?? null,
+    plugins: message?.type === 'system' && message.subtype === 'init' ? message.plugins : undefined,
     version: verOf(init) ?? verOf(facts?.init?.message) ?? verOf(proofMsg)
   }
 }
@@ -105,6 +107,7 @@ export async function refreshClaudeMcpSkills(
     return
   }
   const mcp = conn.mcp
+  const start = session.initialization
   session.mcpSkills ??= new S.ClaudeMcpSkills()
   try {
     const changed = await session.mcpSkills.refresh({
@@ -112,7 +115,12 @@ export async function refreshClaudeMcpSkills(
       settings: () => conn.getSettings({ timeoutMs: SETTINGS_TIMEOUT_MS }).catch(() => null),
       account: async () => meta.account,
       oauthMetadata: () => readSessionOAuthMetadata(session),
-      launch: session.initialization,
+      launch: start && {
+        cwd: start.cwd,
+        env: start.env,
+        mcpServers: start.mcpServers,
+        plugins: meta.plugins
+      },
       list: options?.list ?? L.mcpSkillsListings.list.bind(L.mcpSkillsListings),
       resolveStdio: (row) => resolveClaudeStdioServer(session, row),
       ...(options?.probeStdioServer ? { probeStdioServer: options.probeStdioServer } : {})
