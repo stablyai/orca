@@ -1,6 +1,6 @@
 import { useLayoutEffect, useMemo, useRef } from 'react'
 import { setBoundedScopeCacheEntry } from '../../../../../../src/shared/native-chat/input/composer/native-chat-scope-cache'
-import { NATIVE_CHAT_PENDING_SEND_LIMIT } from '../../../../../../src/shared/native-chat/transcript/pending-sends/native-chat-pending-sends'
+import { NATIVE_CHAT_PENDING_SEND_LIMIT } from '#shared/native-chat/transcript/pending-sends/native-chat-pending-sends'
 import { imageSourceFoldTargets } from '../../composer/drafts/mobile-native-chat-draft-reconcile'
 import { MAX_CACHED_TRANSCRIPTS } from '../persistence/mobile-native-chat-transcript-cache'
 import {
