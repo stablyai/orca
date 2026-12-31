@@ -93,6 +93,7 @@ export const AiVaultPrepareSessionResumeParams = lazyZodSchema(() =>
             createdAt: z.string().max(64).optional(),
             updatedAt: z.string().max(64).optional(),
             latestCwd: z.string().max(AI_VAULT_SCOPE_PATH_MAX_LENGTH).optional(),
+            // Unused, but the first apps that ask send it, and a refusal reads as an older host.
             resumeCommand: z.string().max(32_768).optional()
           })
           .strict()

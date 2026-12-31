@@ -44,7 +44,9 @@ const chat = (cwd: string, more: Partial<AiVaultSession> = {}): AiVaultSession =
   filePath: '\\\\wsl.localhost\\Ubuntu\\home\\ada\\.claude\\chat.jsonl',
   createdAt: BEFORE,
   updatedAt: BEFORE,
-  resumeCommand: `cd '${cwd}' && claude --resume chat`,
+  sessionId: 'chat',
+  // As the scanners store it on Windows, also for a chat of a distro.
+  resumeCommand: `cmd /d /s /c "cd /d ""${cwd}"" && claude --resume ""chat"""`,
   ...more
 })
 const movedTo = async (session: AiVaultSession, newFolderExists = true) =>
@@ -52,7 +54,7 @@ const movedTo = async (session: AiVaultSession, newFolderExists = true) =>
     await withMovedChatFolders(
       [session],
       [MOVE],
-      ({ filePath }) => filePath,
+      (row) => row,
       async () => newFolderExists
     )
   )[0].movedTo
@@ -61,13 +63,13 @@ it('names the new folder of a chat that ended before its folder moved', async ()
   await expect(movedTo(chat('/home/ada/app/src'))).resolves.toEqual({
     cwd: 'D:\\work\\app\\src',
     cwdInDistro: '/mnt/d/work/app/src',
-    resumeCommand: "cd '/mnt/d/work/app/src' && claude --resume chat"
+    resumeCommand: "cd '/mnt/d/work/app/src' && claude --resume 'chat'"
   })
 })
 
 it('tells Codex to stay in the new folder, not to ask for the saved one', async () => {
-  const resumeCommand = "cd '/home/ada/app' && CODEX_HOME='/home/ada/.codex-a' codex resume 'chat'"
-  await expect(movedTo(chat('/home/ada/app', { agent: 'codex', resumeCommand }))).resolves.toEqual({
+  const codexHome = '\\\\wsl.localhost\\Ubuntu\\home\\ada\\.codex-a'
+  await expect(movedTo(chat('/home/ada/app', { agent: 'codex', codexHome }))).resolves.toEqual({
     cwd: 'D:\\work\\app',
     cwdInDistro: '/mnt/d/work/app',
     resumeCommand:
@@ -118,7 +120,7 @@ it('never has more than one file call hanging on a drive that does not answer', 
   const isFolder = vi.fn(() => answer.promise)
   const rows = ['a', 'b', 'c'].map((name) => chat(`/home/ada/app/${name}`))
   const list = async () =>
-    (await withMovedChatFolders(rows, [MOVE], ({ filePath }) => filePath, isFolder)).map(
+    (await withMovedChatFolders(rows, [MOVE], (row) => row, isFolder)).map(
       (row) => row.movedTo?.cwd
     )
   const listed = Promise.all([list(), list()])

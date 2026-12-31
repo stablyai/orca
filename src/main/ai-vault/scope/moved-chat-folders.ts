@@ -5,7 +5,9 @@ import type {
   AiVaultPrepareSessionResumeResult
 } from '#shared/ai-vault/resume/ai-vault-resume-preparation'
 import type { AiVaultSession } from '#shared/ai-vault/contracts/ai-vault-types'
-import { quoteStartupArg } from '#shared/agent-launch/startup/tui-agent-startup-shell'
+import { aiVaultResumeUsesOldFolder } from '#shared/ai-vault/resume/ai-vault-moved-folder'
+import { buildAiVaultResumeCommand } from '#shared/ai-vault/resume/ai-vault-resume-command'
+import { getAiVaultResumeCodexHome } from '#shared/ai-vault/resume/ai-vault-resume-path'
 import { errorMessage } from '#shared/errors/error-message'
 import { parseWslUncPath } from '#shared/file-access/wsl-paths'
 import {
@@ -29,9 +31,11 @@ type ChatRow = Pick<AiVaultSession, 'cwd'> &
   Partial<
     Pick<
       AiVaultSession,
-      'agent' | 'createdAt' | 'updatedAt' | 'latestCwd' | 'movedTo' | 'resumeCommand'
+      'agent' | 'sessionId' | 'createdAt' | 'updatedAt' | 'latestCwd' | 'movedTo' | 'resumeCommand'
     >
   >
+
+type ChatSource = { filePath?: string; codexHome?: string | null }
 
 /** The active profile's finished moves, oldest first; null when unreadable. Reads only Orca's own journal, never a distro. */
 export async function readChatFolderMoves(): Promise<ChatFolderMove[] | null> {
@@ -71,7 +75,7 @@ export function chatFoldersOf(move: DistroWorktreeMove): MovedFolders {
 export async function withMovedChatFolders<T extends ChatRow>(
   rows: readonly T[],
   moves: readonly ChatFolderMove[] | null,
-  filePathOf: (row: T) => string | undefined,
+  sourceOf: (row: T) => ChatSource,
   isFolder?: (path: string) => Promise<boolean>
 ): Promise<T[]> {
   const checks = new Map<string, Promise<boolean>>()
@@ -82,7 +86,7 @@ export async function withMovedChatFolders<T extends ChatRow>(
   }
   return Promise.all(
     rows.map(async (row) => {
-      const movedTo = newFolderOf(row, filePathOf(row), moves)
+      const movedTo = newFolderOf(row, sourceOf(row), moves)
       return movedTo === undefined
         ? row
         : { ...row, movedTo: movedTo && (await inReach(movedTo.cwd)) ? movedTo : null }
@@ -98,19 +102,20 @@ export async function chatFolderNow(
   const [{ movedTo }] = await withMovedChatFolders<ChatRow>(
     [{ agent, ...chatFolder }],
     await readChatFolderMoves(),
-    () => filePath
+    () => ({ filePath })
   )
   return { useRealCodexHome: false, chatFolder: movedTo === undefined ? {} : { movedTo } }
 }
 
 function newFolderOf(
   row: ChatRow,
-  filePath: string | undefined,
+  source: ChatSource,
   moves: readonly ChatFolderMove[] | null
 ): AiVaultSessionMovedTo | null | undefined {
   if (moves?.length === 0 || !row.cwd) {
     return undefined
   }
+  const { filePath } = source
   const share = parseWslUncPath(row.cwd)
   // A Linux path names no distro, but the chat's file does.
   const distro = share?.distro ?? (filePath ? parseWslUncPath(filePath)?.distro : undefined)
@@ -138,8 +143,9 @@ function newFolderOf(
     if (!(lastActive < movedAt) && !isInNewFolder(row.latestCwd, folders)) {
       return null
     }
-    const resumeCommand = commandInFolder(row, row.cwd, toInDistro)
-    return { cwd: to, cwdInDistro: toInDistro, ...(resumeCommand ? { resumeCommand } : {}) }
+    const folder = { cwd: to, cwdInDistro: toInDistro }
+    const resumeCommand = commandInNewFolder(row, source, folder)
+    return { ...folder, ...(resumeCommand ? { resumeCommand } : {}) }
   }
   return undefined
 }
@@ -149,14 +155,34 @@ const isInNewFolder = (cwd: string | undefined, folders: MovedFolders): boolean 
     ({ toInDistro }) => cwd === toInDistro || cwd?.startsWith(`${toInDistro}/`) === true
   )
 
-function commandInFolder(row: ChatRow, from: string, to: string): string | null {
-  const start = `cd ${quoteStartupArg(from, 'posix')} && `
-  if (!row.resumeCommand?.startsWith(start)) {
+/** Rebuilt, as the stored line is written for Windows also where the chat's agent runs in the distro. */
+function commandInNewFolder(
+  row: ChatRow,
+  { filePath, codexHome = null }: ChatSource,
+  to: { cwd: string; cwdInDistro: string }
+): string | null {
+  if (
+    !row.agent ||
+    !row.sessionId ||
+    !row.resumeCommand ||
+    aiVaultResumeUsesOldFolder({ agent: row.agent, movedTo: to })
+  ) {
     return null
   }
-  const command = row.resumeCommand.slice(start.length)
-  const resume = row.agent === 'codex' ? codexResumeInCurrentFolder(command) : command
-  return resume && `cd ${quoteStartupArg(to, 'posix')} && ${resume}`
+  const inDistro = Boolean(filePath && parseWslUncPath(filePath))
+  const platform = inDistro ? 'linux' : 'win32'
+  const command = buildAiVaultResumeCommand({
+    agent: row.agent,
+    sessionId: row.sessionId,
+    cwd: inDistro ? to.cwdInDistro : to.cwd,
+    platform,
+    codexHome: getAiVaultResumeCodexHome(codexHome, platform)
+  })
+  // cmd or PowerShell would expand these inside the quotes, which can name another folder.
+  if (!inDistro && /[%$`]/.test(command)) {
+    return null
+  }
+  return row.agent === 'codex' ? codexResumeInCurrentFolder(command) : command
 }
 
 /** Codex would else ask whether to go back to the folder it saved. */

@@ -57,22 +57,19 @@ export type AiVaultChatFolder = {
   createdAt?: string
   updatedAt?: string
   latestCwd?: string
-  resumeCommand?: string
 }
 
 export type AiVaultChatFolderSession = Pick<
   AiVaultSession,
   'agent' | 'cwd' | 'filePath' | 'executionHostId'
 > &
-  Partial<
-    Pick<AiVaultSession, 'createdAt' | 'updatedAt' | 'modifiedAt' | 'latestCwd' | 'resumeCommand'>
-  >
+  Partial<Pick<AiVaultSession, 'createdAt' | 'updatedAt' | 'modifiedAt' | 'latestCwd'>>
 
 /** Null for a chat outside WSL, whose folder "Move to your Windows drive…" can't have moved. */
 export function aiVaultChatFolderRequest(
   session: AiVaultChatFolderSession
 ): AiVaultChatFolderRequest | null {
-  const { agent, filePath, executionHostId, cwd, createdAt, latestCwd, resumeCommand } = session
+  const { agent, filePath, executionHostId, cwd, createdAt, latestCwd } = session
   if (!cwd || !filePath || !(parseWslUncPath(cwd) ?? parseWslUncPath(filePath))) {
     return null
   }
@@ -85,8 +82,7 @@ export function aiVaultChatFolderRequest(
       cwd,
       ...(createdAt ? { createdAt } : {}),
       ...(updatedAt ? { updatedAt } : {}),
-      ...(latestCwd ? { latestCwd } : {}),
-      ...(resumeCommand ? { resumeCommand } : {})
+      ...(latestCwd ? { latestCwd } : {})
     }
   }
 }

@@ -7,7 +7,7 @@ export type AiVaultSessionMovedTo = {
   cwd: string
   /** As the distro names it, for a command line. */
   cwdInDistro: string
-  /** The row's own `resumeCommand` for that folder. */
+  /** On a search hit: the command line that resumes there, for the shell its agent runs in. */
   resumeCommand?: string
 }
 
