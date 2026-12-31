@@ -1,4 +1,5 @@
 /** An unpinned host whose server isn't its default user's (#49180): find the one account holding the paired key, and pin it once a connect verifies it. */
+import { sharedPromiseSettlementWaiters } from '#shared/concurrency/promise-settlement-waiters'
 import { encodePairingOffer } from '#shared/remote-runtime/pairing/pairing'
 import type { PairingOffer } from '#shared/remote-runtime/pairing/mobile-relay-pairing-offer'
 import { resolveEnvironmentPairingOffer } from '#shared/remote-runtime/host-store/runtime-environment-store'
@@ -115,15 +116,11 @@ export function connectAsPairedWslAccount(
 }
 
 async function raceAbort<T>(work: Promise<T>, signal: AbortSignal, distro: string): Promise<T> {
-  const aborted = new Promise<never>((_, reject) => {
-    const fail = (): void =>
-      reject(new Error(`Connecting ${distro} as its paired account took too long.`))
-    if (signal.aborted) {
-      fail()
-    }
-    signal.addEventListener('abort', fail, { once: true })
+  return sharedPromiseSettlementWaiters(work).wait({
+    signal,
+    abortInMicrotask: true,
+    createAbortError: () => new Error(`Connecting ${distro} as its paired account took too long.`)
   })
-  return await Promise.race([work, aborted])
 }
 
 /** Stops as the record's account under `name` (pins are keyed by the record's name); an unpinned changed host is stopped as its paired account. */
