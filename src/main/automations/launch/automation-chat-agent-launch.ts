@@ -83,9 +83,15 @@ export async function launchAutomationChatAgent(
       error instanceof AgentLaunchStructuredSessionRefusedError
         ? error.refusal
         : undefined
+    const errorCode = refusal
+      ? wireRefusalFailureCode(refusal)
+      : error instanceof AgentLaunchSurfaceUnavailableError &&
+          (error.reason === 'chat_runtime_not_installed' || error.reason === 'agent_cli_too_old')
+        ? 'agentInstallOrConfig'
+        : undefined
     throw new AutomationRunLaunchError({
       error: `${tuiAgentDisplayName(request.automation.agentId) ?? 'The agent'} could not confirm this run's prompt. Open its workspace before running again.`,
-      ...(refusal ? { errorCode: wireRefusalFailureCode(refusal) } : {})
+      ...(errorCode ? { errorCode } : {})
     })
   }
 }
