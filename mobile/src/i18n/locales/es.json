@@ -3518,7 +3518,9 @@
       "viewAllNeedsYou": "Ver todo en {{title}}, {{asks}}, {{bots}}"
     },
     "computers": {
-      "pairComputer": "Emparejar un equipo"
+      "pairComputer": "Emparejar un equipo",
+      "updateLabel": "{{state}}, Orca en {{computer}}",
+      "updateAllNote": "Cada ordenador no estará disponible un momento mientras se reinicia. Se te preguntará antes si eso detendría un chat o una terminal."
     },
     "hostCard": {
       "activeCount": "{{count}} en actividad",
@@ -3638,9 +3640,7 @@
       "orca": "Orca",
       "updatingTo": "Actualizando a {{version}}…",
       "hide": "Ocultar",
-      "version": "Versión",
       "updateOrca": "Actualizar Orca",
-      "restarting": "Reiniciando Orca en {{host}}…",
       "notBack": "{{host}} no ha vuelto a conectarse",
       "mayStillInstall": "Puede que aún se esté instalando.",
       "checkAgain": "Verificar de nuevo",
@@ -3648,7 +3648,6 @@
       "restartOrca": "Reiniciar Orca",
       "downloading": "Descargando",
       "percent": "{{percent}} %",
-      "download": "Descargar",
       "failedGeneric": "La actualización se detuvo antes de terminar.",
       "failedManual": "Este equipo se tiene que actualizar manualmente.",
       "failedPolicy": "Tu política de actualizaciones no permite esta actualización.",
@@ -3660,7 +3659,6 @@
       "failedTimeout": "El equipo dejó de responder sobre la actualización.",
       "failedOffline": "Se perdió la conexión con el equipo.",
       "impactUnknown": "No se pudo comprobar qué se está ejecutando allí. Se detendrán los agentes y las terminales que ejecuta el propio Orca.",
-      "willRestart": "Se reiniciarán",
       "moreRestart": "{{number}} más",
       "sshTerminal": "Terminal SSH",
       "chat": "Chat",
@@ -3697,7 +3695,19 @@
         "serveUpdateIncomplete": "La actualización del servidor no se completó: {{reason}}",
         "updateServerUnreachable": "No se pudo contactar con el servidor de actualizaciones. Vuelve a intentarlo en unos minutos.",
         "releaseNotReady": "Aún no hay una versión más reciente disponible para este dispositivo. Vuelve a comprobarlo más tarde."
-      }
+      },
+      "waitingNote": "Orca se reinicia en cuanto no haya nada en ejecución. Mantén la app abierta.",
+      "restartingNote": "{{host}} no estará disponible un momento.",
+      "hideNote": "Puedes ocultar esto y seguir trabajando. Las terminales abiertas siguen en ejecución.",
+      "restartWhenQuiet": "Reiniciar cuando no haya nada en ejecución",
+      "restartNow": "Reiniciar ahora",
+      "downloaded": "Descargado",
+      "downloadingVersion": "Descargando {{version}}",
+      "waitingStep": "Esperando a que no haya nada en ejecución",
+      "restartingStep": "Reiniciando Orca",
+      "restartStops": "Reiniciar ahora detiene",
+      "waitingToRestart": "Esperando para reiniciar",
+      "readyToRestart": "Reiniciar"
     },
     "updateNotice": {
       "toast": "Requiere una versión más reciente de Orca en {{host}}",
