@@ -12,8 +12,6 @@ import {
   noteLarkTurn,
   sendOwnLarkAnswer
 } from './lark-own-answers'
-import type { LarkInboundMessageEvent } from './lark-ws-events'
-import type { LarkListedMessage } from './lark-rest-client'
 import {
   APP_PIP,
   APP_SCOUT,
@@ -287,10 +285,22 @@ describe('whom a background report on Feishu/Lark tags another assistant for', (
       'report:7'
     ])
     await sendOwnLarkAnswer({ appId: APP_SCOUT, botName: 'Scout', requests }, async () => chat)
-    const heard = await asLarkAsker(
-      { messageId: chat, chatType: 'group', senderType: 'bot' } as LarkInboundMessageEvent,
-      { getMessage: async (id) => [{ senderType: 'user', senderId: id } as LarkListedMessage] }
-    )
+    const post = {
+      appId: APP_PIP,
+      messageId: chat,
+      chatId: 'oc_topic_grp',
+      chatType: 'group',
+      msgType: 'text',
+      content: '',
+      senderOpenId: SCOUT.seenByOther,
+      senderType: 'bot',
+      mentions: []
+    }
+    const heard = await asLarkAsker(post, {
+      getMessage: async (messageId) => [
+        { messageId, msgType: 'text', senderType: 'user', senderId: messageId }
+      ]
+    })
     expect(heard.writtenFor?.openId).toBe(person)
   })
 })
