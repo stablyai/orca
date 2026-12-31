@@ -11,7 +11,7 @@ import {
   DropdownMenuTrigger
 } from '@/components/ui/dropdown-menu'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
-import { useTranslate } from '@/i18n/use-translate'
+import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { useUiLanguageRevision } from '@/i18n/use-ui-language-revision'
 import {
   AGENT_CHAT_PERMISSION_MODE_OPTION_ID,
@@ -115,6 +115,38 @@ export type NativeChatPermissionModePickerProps = {
 
 const INHERIT_VALUE = 'inherit'
 
+function describePermissionOrigin(
+  baseDescribed: string,
+  permissionOrigin: AgentPermissionScopeOrigin | undefined,
+  activeLabel: string | null,
+  t: Translate
+): string {
+  if (activeLabel) {
+    return baseDescribed
+  }
+  if (permissionOrigin === 'project') {
+    return t('components.native-chat.composer.permissionFromProject', '{{mode}} (from project)', {
+      mode: baseDescribed
+    })
+  }
+  if (permissionOrigin === 'folder') {
+    return t('components.native-chat.composer.permissionFromFolder', '{{mode}} (from folder)', {
+      mode: baseDescribed
+    })
+  }
+  return baseDescribed
+}
+
+function resolvePermissionDisplayLabel(
+  label: string,
+  described: string,
+  iconOnly: boolean,
+  activeLabel: string | null,
+  permissionOrigin: AgentPermissionScopeOrigin | undefined
+): string {
+  return !iconOnly && !activeLabel && permissionOrigin ? described : label
+}
+
 function NativeChatPermissionModePickerInner({
   current,
   reported,
@@ -176,19 +208,16 @@ function NativeChatPermissionModePickerInner({
           { mode: label, agent: settingsAgent }
         )
       : label
-  const described =
-    !activeLabel && permissionOrigin === 'project'
-      ? t('components.native-chat.composer.permissionFromProject', '{{mode}} (from project)', {
-          mode: baseDescribed
-        })
-      : !activeLabel && permissionOrigin === 'folder'
-        ? t('components.native-chat.composer.permissionFromFolder', '{{mode}} (from folder)', {
-            mode: baseDescribed
-          })
-        : baseDescribed
+  const described = describePermissionOrigin(baseDescribed, permissionOrigin, activeLabel, t)
   // The icon-only pill shows no name, so its tooltip always names the mode before any hint.
   const iconOnly = appearance === 'icon'
-  const displayLabel = !iconOnly && !activeLabel && permissionOrigin ? described : label
+  const displayLabel = resolvePermissionDisplayLabel(
+    label,
+    described,
+    iconOnly,
+    activeLabel,
+    permissionOrigin
+  )
   const hint = nativeChatPermissionSettingsHint({
     current,
     reported,

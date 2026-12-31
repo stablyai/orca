@@ -78,6 +78,7 @@ export class GroupFolderCreation {
               executionHostId: workspace.executionHostId
             },
             worktreePath: workspace.folderPath,
+            startupCwd: input.startupCwd,
             agent,
             prompt,
             launchPreferences,
@@ -95,6 +96,7 @@ export class GroupFolderCreation {
               executionHostId: workspace.executionHostId
             },
             worktreePath: workspace.folderPath,
+            startupCwd: input.startupCwd,
             draft,
             requestedAgent,
             originalAgent: inputs?.createdWithAgent ?? requestedAgent,

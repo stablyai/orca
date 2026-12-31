@@ -22,6 +22,7 @@ import type { RpcDispatchStreamingOptions } from '../runtime/rpc/dispatch/dispat
 import { CLIENT_UI_METHODS } from '../runtime/rpc/methods/client-state/client-ui'
 import { TerminalIdentityReadContext } from '../runtime/terminal/query/terminal-identity-read-context'
 import { resolveAgentTerminalCreateOptions } from '../runtime/terminal/launch/runtime-agent-terminal-startup'
+import { shouldDeferManagedWorktreeStartupForFolderRules } from '../runtime/workspaces/startup/managed-worktree-create-startup'
 import { WorktreeStartupPlans } from '../runtime/workspaces/startup/worktree-startup-plans'
 import { resolveStartupAgentLaunchRuntime } from '../runtime/terminal/launch/agent-launch-scope-runtime'
 import { StructuredAgentAccountHomes } from '../runtime/session-tabs/chat/structured-session-account-home'
@@ -51,21 +52,12 @@ afterEach(async () => {
 })
 
 describe('realpath-safe host permission resolution', () => {
-  it('blocks symlinks and .. traversal from inheriting a folder full-access rule', async () => {
+  it('matches subfolders and blocks .. traversal from inheriting a folder full-access rule', async () => {
     const projectA = join(sandbox, 'project-a')
     const outside = join(sandbox, 'outside')
     const subInside = join(projectA, 'packages', 'api')
     await mkdir(subInside, { recursive: true })
     await mkdir(outside, { recursive: true })
-
-    const symlinkToOutside = join(projectA, 'link-to-outside')
-    await symlink(outside, symlinkToOutside)
-
-    const danglingSymlink = join(projectA, 'dangling-link')
-    await symlink(join(outside, 'does-not-exist'), danglingSymlink)
-
-    const aliasToProjectA = join(sandbox, 'alias-to-project-a')
-    await symlink(projectA, aliasToProjectA)
 
     const settings: AgentPermissionSettings = {
       agentPermissionDefault: 'ask',
@@ -82,41 +74,71 @@ describe('realpath-safe host permission resolution', () => {
       await resolveScopedAgentPermissionOnHost('antigravity', settings, { cwd: subInside })
     ).toMatchObject({ choice: 'full-access', source: 'folder-agent', scopeOrigin: 'folder' })
 
-    // Symlink inside project-a pointing outside MUST resolve to outside and get safe global default.
-    expect(
-      await resolveScopedAgentPermissionOnHost('antigravity', settings, { cwd: symlinkToOutside })
-    ).toEqual({ choice: 'ask', source: 'global-default' })
-
-    // Non-existent subdirectory beneath a symlink pointing outside MUST NOT inherit project-a.
-    expect(
-      await resolveScopedAgentPermissionOnHost('antigravity', settings, {
-        cwd: join(symlinkToOutside, 'future-worktree')
-      })
-    ).toEqual({ choice: 'ask', source: 'global-default' })
-
     // Path traversal via .. MUST resolve to outside and NOT inherit project-a.
     expect(
       await resolveScopedAgentPermissionOnHost('antigravity', settings, {
         cwd: join(projectA, '..', 'outside')
       })
     ).toEqual({ choice: 'ask', source: 'global-default' })
-
-    // Dangling symlink inside project-a MUST fail closed to safe global default.
-    expect(
-      await resolveScopedAgentPermissionOnHost('antigravity', settings, { cwd: danglingSymlink })
-    ).toEqual({ choice: 'ask', source: 'global-default' })
-
-    // Configured rule using a symlink alias still matches the canonical real directory.
-    const aliasRuleSettings: AgentPermissionSettings = {
-      agentPermissionDefault: 'ask',
-      agentPermissionFolders: {
-        [aliasToProjectA]: { default: 'full-access' }
-      }
-    }
-    expect(
-      await resolveScopedAgentPermissionOnHost('claude', aliasRuleSettings, { cwd: subInside })
-    ).toMatchObject({ choice: 'full-access', source: 'folder-default', scopeOrigin: 'folder' })
   })
+
+  it.skipIf(process.platform === 'win32')(
+    'blocks symlinks and dangling links from inheriting a folder full-access rule, and matches symlinked rules',
+    async () => {
+      const projectA = join(sandbox, 'project-a')
+      const outside = join(sandbox, 'outside')
+      const subInside = join(projectA, 'packages', 'api')
+      await mkdir(subInside, { recursive: true })
+      await mkdir(outside, { recursive: true })
+
+      const symlinkToOutside = join(projectA, 'link-to-outside')
+      await symlink(outside, symlinkToOutside)
+
+      const danglingSymlink = join(projectA, 'dangling-link')
+      await symlink(join(outside, 'does-not-exist'), danglingSymlink)
+
+      const aliasToProjectA = join(sandbox, 'alias-to-project-a')
+      await symlink(projectA, aliasToProjectA)
+
+      const settings: AgentPermissionSettings = {
+        agentPermissionDefault: 'ask',
+        agentPermissionOverrides: {},
+        agentPermissionFolders: {
+          [projectA]: {
+            overrides: { antigravity: 'full-access', claude: 'full-access' }
+          }
+        }
+      }
+
+      // Symlink inside project-a pointing outside MUST resolve to outside and get safe global default.
+      expect(
+        await resolveScopedAgentPermissionOnHost('antigravity', settings, { cwd: symlinkToOutside })
+      ).toEqual({ choice: 'ask', source: 'global-default' })
+
+      // Non-existent subdirectory beneath a symlink pointing outside MUST NOT inherit project-a.
+      expect(
+        await resolveScopedAgentPermissionOnHost('antigravity', settings, {
+          cwd: join(symlinkToOutside, 'future-worktree')
+        })
+      ).toEqual({ choice: 'ask', source: 'global-default' })
+
+      // Dangling symlink inside project-a MUST fail closed to safe global default.
+      expect(
+        await resolveScopedAgentPermissionOnHost('antigravity', settings, { cwd: danglingSymlink })
+      ).toEqual({ choice: 'ask', source: 'global-default' })
+
+      // Configured rule using a symlink alias still matches the canonical real directory.
+      const aliasRuleSettings: AgentPermissionSettings = {
+        agentPermissionDefault: 'ask',
+        agentPermissionFolders: {
+          [aliasToProjectA]: { default: 'full-access' }
+        }
+      }
+      expect(
+        await resolveScopedAgentPermissionOnHost('claude', aliasRuleSettings, { cwd: subInside })
+      ).toMatchObject({ choice: 'full-access', source: 'folder-default', scopeOrigin: 'folder' })
+    }
+  )
 
   it('applies project overrides to worktrees located outside the project root', async () => {
     const repoRoot = join(sandbox, 'repos', 'project-a')
@@ -612,5 +634,109 @@ describe('terminal launch wiring with folder and project overrides', () => {
       worktreePath: worktreeDir
     })
     expect(projectRuleAgent.startup.command).toContain('--dangerously-skip-permissions')
+  })
+
+  it('resolves subfolder startupCwd permissions and matches PTY fallback when subfolder is missing', async () => {
+    const repoDir = join(sandbox, 'repos', 'sub-app')
+    const worktreeDir = join(sandbox, 'worktrees', 'sub-app', 'topic')
+    const privateSub = join(worktreeDir, 'private')
+    await mkdir(repoDir, { recursive: true })
+    await mkdir(privateSub, { recursive: true })
+
+    const store = createSqliteTestStore(Store, { dataFile: join(sandbox, 'sub-cwd-state.json') })
+    const repo = {
+      id: 'repo-sub-1',
+      path: repoDir,
+      displayName: 'SubApp',
+      badgeColor: '#000000',
+      addedAt: 0
+    }
+    store.updateSettings({
+      agentPermissionDefault: 'ask',
+      agentPermissionOverrides: {},
+      agentPermissionProjects: { [repo.id]: { default: 'full-access' } },
+      agentPermissionFolders: { [privateSub]: { default: 'ask' } }
+    })
+    const plans = new WorktreeStartupPlans({
+      getStore: () => store,
+      resolveLaunchRuntime: (targetRepo, agent, scope) =>
+        resolveStartupAgentLaunchRuntime(
+          store,
+          scope ?? {
+            id: `${targetRepo.id}::${worktreeDir}`,
+            path: worktreeDir,
+            connectionId: null,
+            repo: targetRepo,
+            folderWorkspace: null
+          },
+          agent
+        )
+    })
+
+    // Relative subfolder `private` under worktree inherits `private`'s ask rule over project full-access.
+    const relSubAgent = await plans.forAgent(repo, 'claude', 'hello', undefined, {
+      worktreePath: worktreeDir,
+      startupCwd: 'private'
+    })
+    expect(relSubAgent.startup.command).not.toContain('--dangerously-skip-permissions')
+    expect(relSubAgent.startup.command).toMatch(/--permission-mode['"]?\s+['"]?default/)
+
+    // Absolute subfolder path also matches `private`'s ask rule for draft startup.
+    const absSubDraft = await plans.forDraft(repo, 'draft text', 'claude', undefined, {
+      worktreePath: worktreeDir,
+      startupCwd: privateSub
+    })
+    expect(absSubDraft?.startup.command).not.toContain('--dangerously-skip-permissions')
+
+    // Explicit per-launch permission pick still beats the subfolder rule.
+    const explicitFullInPrivate = await plans.forAgent(repo, 'claude', 'hello', undefined, {
+      worktreePath: worktreeDir,
+      startupCwd: 'private',
+      sessionOptions: { permissionMode: 'full-access' }
+    })
+    expect(explicitFullInPrivate.startup.command).toContain('--dangerously-skip-permissions')
+
+    // Missing subfolder whose folder rule exists falls back to worktreeDir (matching PTY spawn fallback).
+    const missingSub = join(worktreeDir, 'deleted-sub')
+    store.updateSettings({
+      agentPermissionDefault: 'ask',
+      agentPermissionOverrides: {},
+      agentPermissionProjects: { [repo.id]: { default: 'full-access' } },
+      agentPermissionFolders: { [missingSub]: { default: 'ask' } }
+    })
+    const missingSubFallback = await plans.forAgent(repo, 'claude', 'hello', undefined, {
+      worktreePath: worktreeDir,
+      startupCwd: 'deleted-sub'
+    })
+    expect(missingSubFallback.startup.command).toContain('--dangerously-skip-permissions')
+  })
+
+  it('skips deferred second worktree startup planning when no folder permission rules exist', () => {
+    expect(
+      shouldDeferManagedWorktreeStartupForFolderRules({
+        isFolderRepo: false,
+        hasPrebuiltStartup: false,
+        hasStartupTarget: true,
+        agentPermissionFolders: {}
+      })
+    ).toBe(false)
+
+    expect(
+      shouldDeferManagedWorktreeStartupForFolderRules({
+        isFolderRepo: false,
+        hasPrebuiltStartup: false,
+        hasStartupTarget: true,
+        agentPermissionFolders: { '/worktrees/app': { default: 'ask' } }
+      })
+    ).toBe(true)
+
+    expect(
+      shouldDeferManagedWorktreeStartupForFolderRules({
+        isFolderRepo: true,
+        hasPrebuiltStartup: false,
+        hasStartupTarget: true,
+        agentPermissionFolders: { '/worktrees/app': { default: 'ask' } }
+      })
+    ).toBe(false)
   })
 })

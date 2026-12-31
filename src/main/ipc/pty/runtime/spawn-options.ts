@@ -77,6 +77,7 @@ export async function buildRuntimePtySpawnOptions(
     spawnIntent: ctx.preAdoptedStablePane ? undefined : args.spawnIntent,
     historyIsolationEnabled,
     headlessHost: ctx.deps.runtime?.parts.host.servesWithoutWindow() === true,
+    launchSessionOptions: args.appliedSessionOptions,
     getSettings: ctx.deps.getSettings,
     store: ctx.deps.store,
     claudeAuth: ctx.claudeAuth

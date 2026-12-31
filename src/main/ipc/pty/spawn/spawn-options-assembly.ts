@@ -24,6 +24,9 @@ import { applyTerminalImageEnvironment } from './terminal-image-environment'
 import type { TerminalMcpPaneLaunch } from '../../../mcp-servers/terminal/terminal-mcp-launch'
 import { withSpawnTerminalMcpServers } from '../../../mcp-servers/terminal/terminal-mcp-spawn-step'
 import { applyFullAccessRuleToSpawn } from './spawn-full-access-rule'
+import { applyScopedPermissionToSpawn } from './spawn-scoped-permission'
+import type { SessionOptionValue } from '#shared/native-chat/input/native-chat-session-options'
+import type { Repo } from '#shared/repository/repo-types'
 import { planClaudeRootLaunch } from '../../../../shared/agent-launch/permissions/claude-root-bypass-launch'
 import { injectTerminalProjectEnv, resolveTerminalProjectEnv } from './terminal-project-env'
 import { keepClaudePluginUpdates } from './claude-plugin-update-env'
@@ -77,8 +80,18 @@ export type PtySpawnLaunchOptionsInput = {
   /** Host history is sampled before preparation; otherwise read it after OpenCode preparation. */
   historyIsolationEnabled?: boolean
   headlessHost?: boolean
+  /** Explicit per-launch session options, used to preserve explicit permission picks over folder rules. */
+  launchSessionOptions?: Readonly<Record<string, SessionOptionValue>>
   getSettings?: () => GlobalSettings | undefined
-  store: TrustInput['store']
+  store:
+    | (Omit<NonNullable<TrustInput['store']>, 'getRepo'> & {
+        getRepo?: (
+          repoId: string
+        ) =>
+          | (Pick<Repo, 'agentWorkspaceTrust'> & Partial<Pick<Repo, 'id' | 'path' | 'displayName'>>)
+          | undefined
+      })
+    | undefined
   claudeAuth: TrustInput['claudeAuth']
 }
 
@@ -283,6 +296,7 @@ export async function assemblePtySpawnLaunchOptions(input: PtySpawnLaunchOptions
       }
     }
   }
+  await applyScopedPermissionToSpawn(input, spawnOptions, shell, env)
   const applyTeamRules = (options: PtySpawnOptions): void =>
     applyFullAccessRuleToSpawn(input, options, shell)
   applyTeamRules(spawnOptions)

@@ -25,6 +25,21 @@ type StartupBuilders = {
   ) => ReturnType<typeof buildWorktreeStartupForDraft>
 }
 
+/** Only defer final git-worktree startup planning when host folder permission rules exist. */
+export function shouldDeferManagedWorktreeStartupForFolderRules(args: {
+  isFolderRepo: boolean
+  hasPrebuiltStartup: boolean
+  hasStartupTarget: boolean
+  agentPermissionFolders: GlobalSettings['agentPermissionFolders'] | undefined
+}): boolean {
+  return (
+    !args.isFolderRepo &&
+    !args.hasPrebuiltStartup &&
+    args.hasStartupTarget &&
+    Object.keys(args.agentPermissionFolders ?? {}).length > 0
+  )
+}
+
 /** What the new workspace's first terminal launches, refusing a disabled agent. */
 export async function resolveManagedWorktreeCreateStartup(
   args: Omit<RuntimeManagedWorktreeCreateArgs, 'repoSelector' | 'name'>,

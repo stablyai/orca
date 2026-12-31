@@ -33,6 +33,156 @@ import { ScopedAgentPermissionOverridesList } from './ScopedAgentPermissionOverr
 
 const INHERIT_VALUE = 'inherit'
 
+function AgentFolderPermissionRow({
+  folderPath,
+  scope,
+  ownLabel,
+  inheritLabel,
+  chatOwnSupported,
+  onMutate
+}: {
+  folderPath: string
+  scope: AgentPermissionScopeOverride
+  ownLabel: string
+  inheritLabel: string
+  chatOwnSupported: boolean
+  onMutate: (mutation: AgentLaunchSettingsMutation) => void
+}): React.JSX.Element {
+  const t = useTranslate()
+  const shownChoice = useShownPermissionChoice()
+  const addableAgents = PERMISSION_CHOICE_AGENTS.filter(
+    (agent) => scope.overrides?.[agent] === undefined
+  )
+
+  return (
+    <div className="space-y-2 rounded-lg border border-border/60 bg-muted/20 p-2.5">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex min-w-0 flex-1 items-center gap-1.5">
+          <Folder className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
+          <span className="truncate font-mono text-xs text-foreground" title={folderPath}>
+            {folderPath}
+          </span>
+        </div>
+        <div className="flex items-center gap-1.5">
+          <DropdownMenu>
+            <DropdownMenuTrigger asChild>
+              <Button type="button" variant="outline" size="xs" className="w-44 justify-between">
+                {scope.default ? (
+                  <AgentPermissionChoiceName choice={scope.default} ownLabel={ownLabel} truncate />
+                ) : (
+                  <span className="flex min-w-0 items-center gap-1.5 text-muted-foreground">
+                    <Settings2 className="size-3.5 shrink-0" aria-hidden />
+                    <span className="truncate">{inheritLabel}</span>
+                  </span>
+                )}
+                <ChevronDown className="size-3 shrink-0" />
+              </Button>
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" collisionPadding={8} className="w-72">
+              <DropdownMenuRadioGroup
+                value={
+                  scope.default ? (shownChoice(scope.default) ?? INHERIT_VALUE) : INHERIT_VALUE
+                }
+              >
+                <DropdownMenuRadioItem
+                  value={INHERIT_VALUE}
+                  onSelect={() =>
+                    onMutate({ type: 'folder-permission', folderPath, choice: 'inherit' })
+                  }
+                >
+                  <span className="flex min-w-0 items-center gap-1.5">
+                    <Settings2 className="size-3.5 shrink-0" aria-hidden />
+                    <span>{inheritLabel}</span>
+                  </span>
+                </DropdownMenuRadioItem>
+                <DropdownMenuSeparator />
+                <AgentPermissionChoiceItems
+                  choices={['ask', 'accept-edits', 'auto', 'full-access', 'own']}
+                  ownLabel={ownLabel}
+                  chatOwnSupported={chatOwnSupported}
+                  onSelect={(choice) => onMutate({ type: 'folder-permission', folderPath, choice })}
+                />
+              </DropdownMenuRadioGroup>
+            </DropdownMenuContent>
+          </DropdownMenu>
+          {addableAgents.length > 0 ? (
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="xs"
+                  aria-label={t(
+                    'settings.agents.folderPermissions.addAgentOverride',
+                    'Add agent override for {{path}}',
+                    { path: folderPath }
+                  )}
+                >
+                  <Plus className="size-3" />
+                  {t('settings.agents.folderPermissions.agentButton', 'Agent')}
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="w-56">
+                <div className="scrollbar-sleek max-h-64 overflow-y-auto">
+                  {addableAgents.map((agent) => (
+                    <DropdownMenuItem
+                      key={agent}
+                      onSelect={() => {
+                        const choices = agentPermissionChoices(agent)
+                        onMutate({
+                          type: 'folder-permission',
+                          folderPath,
+                          agent,
+                          choice: choices.includes('full-access') ? 'full-access' : 'ask'
+                        })
+                      }}
+                    >
+                      {getAgentLabel(agent)}
+                    </DropdownMenuItem>
+                  ))}
+                </div>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          ) : null}
+          <Button
+            type="button"
+            variant="ghost"
+            size="icon-xs"
+            aria-label={t(
+              'settings.agents.folderPermissions.removeFolder',
+              'Remove folder override for {{path}}',
+              { path: folderPath }
+            )}
+            onClick={() => onMutate({ type: 'folder-permission-remove', folderPath })}
+          >
+            <Trash2 className="size-3.5" />
+          </Button>
+        </div>
+      </div>
+
+      <ScopedAgentPermissionOverridesList
+        overrides={scope.overrides}
+        ownLabel={ownLabel}
+        chatOwnSupported={chatOwnSupported}
+        indent
+        removeLabel={(agent) =>
+          t(
+            'settings.agents.folderPermissions.removeAgentOverride',
+            'Remove {{agent}} override for {{path}}',
+            { agent, path: folderPath }
+          )
+        }
+        onChange={(agent, choice) =>
+          onMutate({ type: 'folder-permission', folderPath, agent, choice })
+        }
+        onRemove={(agent) =>
+          onMutate({ type: 'folder-permission', folderPath, agent, choice: 'inherit' })
+        }
+      />
+    </div>
+  )
+}
+
 export function AgentFolderPermissionsSection({
   folders,
   chatOwnSupported = false,
@@ -147,158 +297,17 @@ export function AgentFolderPermissionsSection({
 
       {sortedEntries.length > 0 ? (
         <div className="space-y-2">
-          {sortedEntries.map(([folderPath, scope]) => {
-            const addableAgents = PERMISSION_CHOICE_AGENTS.filter(
-              (agent) => scope.overrides?.[agent] === undefined
-            )
-            return (
-              <div
-                key={folderPath}
-                className="space-y-2 rounded-lg border border-border/60 bg-muted/20 p-2.5"
-              >
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex min-w-0 flex-1 items-center gap-1.5">
-                    <Folder className="size-3.5 shrink-0 text-muted-foreground" aria-hidden />
-                    <span className="truncate font-mono text-xs text-foreground" title={folderPath}>
-                      {folderPath}
-                    </span>
-                  </div>
-                  <div className="flex items-center gap-1.5">
-                    <DropdownMenu>
-                      <DropdownMenuTrigger asChild>
-                        <Button
-                          type="button"
-                          variant="outline"
-                          size="xs"
-                          className="w-44 justify-between"
-                        >
-                          {scope.default ? (
-                            <AgentPermissionChoiceName
-                              choice={scope.default}
-                              ownLabel={ownLabel}
-                              truncate
-                            />
-                          ) : (
-                            <span className="flex min-w-0 items-center gap-1.5 text-muted-foreground">
-                              <Settings2 className="size-3.5 shrink-0" aria-hidden />
-                              <span className="truncate">{inheritLabel}</span>
-                            </span>
-                          )}
-                          <ChevronDown className="size-3 shrink-0" />
-                        </Button>
-                      </DropdownMenuTrigger>
-                      <DropdownMenuContent align="end" collisionPadding={8} className="w-72">
-                        <DropdownMenuRadioGroup
-                          value={
-                            scope.default
-                              ? (shownChoice(scope.default) ?? INHERIT_VALUE)
-                              : INHERIT_VALUE
-                          }
-                        >
-                          <DropdownMenuRadioItem
-                            value={INHERIT_VALUE}
-                            onSelect={() =>
-                              onMutate({
-                                type: 'folder-permission',
-                                folderPath,
-                                choice: 'inherit'
-                              })
-                            }
-                          >
-                            <span className="flex min-w-0 items-center gap-1.5">
-                              <Settings2 className="size-3.5 shrink-0" aria-hidden />
-                              <span>{inheritLabel}</span>
-                            </span>
-                          </DropdownMenuRadioItem>
-                          <DropdownMenuSeparator />
-                          <AgentPermissionChoiceItems
-                            choices={['ask', 'accept-edits', 'auto', 'full-access', 'own']}
-                            ownLabel={ownLabel}
-                            chatOwnSupported={chatOwnSupported}
-                            onSelect={(choice) =>
-                              onMutate({ type: 'folder-permission', folderPath, choice })
-                            }
-                          />
-                        </DropdownMenuRadioGroup>
-                      </DropdownMenuContent>
-                    </DropdownMenu>
-                    {addableAgents.length > 0 ? (
-                      <DropdownMenu>
-                        <DropdownMenuTrigger asChild>
-                          <Button
-                            type="button"
-                            variant="ghost"
-                            size="xs"
-                            aria-label={t(
-                              'settings.agents.folderPermissions.addAgentOverride',
-                              'Add agent override for {{path}}',
-                              { path: folderPath }
-                            )}
-                          >
-                            <Plus className="size-3" />
-                            {t('settings.agents.folderPermissions.agentButton', 'Agent')}
-                          </Button>
-                        </DropdownMenuTrigger>
-                        <DropdownMenuContent align="end" className="w-56">
-                          <div className="scrollbar-sleek max-h-64 overflow-y-auto">
-                            {addableAgents.map((agent) => (
-                              <DropdownMenuItem
-                                key={agent}
-                                onSelect={() => {
-                                  const choices = agentPermissionChoices(agent)
-                                  onMutate({
-                                    type: 'folder-permission',
-                                    folderPath,
-                                    agent,
-                                    choice: choices.includes('full-access') ? 'full-access' : 'ask'
-                                  })
-                                }}
-                              >
-                                {getAgentLabel(agent)}
-                              </DropdownMenuItem>
-                            ))}
-                          </div>
-                        </DropdownMenuContent>
-                      </DropdownMenu>
-                    ) : null}
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="icon-xs"
-                      aria-label={t(
-                        'settings.agents.folderPermissions.removeFolder',
-                        'Remove folder override for {{path}}',
-                        { path: folderPath }
-                      )}
-                      onClick={() => onMutate({ type: 'folder-permission-remove', folderPath })}
-                    >
-                      <Trash2 className="size-3.5" />
-                    </Button>
-                  </div>
-                </div>
-
-                <ScopedAgentPermissionOverridesList
-                  overrides={scope.overrides}
-                  ownLabel={ownLabel}
-                  chatOwnSupported={chatOwnSupported}
-                  indent
-                  removeLabel={(agent) =>
-                    t(
-                      'settings.agents.folderPermissions.removeAgentOverride',
-                      'Remove {{agent}} override for {{path}}',
-                      { agent, path: folderPath }
-                    )
-                  }
-                  onChange={(agent, choice) =>
-                    onMutate({ type: 'folder-permission', folderPath, agent, choice })
-                  }
-                  onRemove={(agent) =>
-                    onMutate({ type: 'folder-permission', folderPath, agent, choice: 'inherit' })
-                  }
-                />
-              </div>
-            )
-          })}
+          {sortedEntries.map(([folderPath, scope]) => (
+            <AgentFolderPermissionRow
+              key={folderPath}
+              folderPath={folderPath}
+              scope={scope}
+              ownLabel={ownLabel}
+              inheritLabel={inheritLabel}
+              chatOwnSupported={chatOwnSupported}
+              onMutate={onMutate}
+            />
+          ))}
         </div>
       ) : null}
     </section>

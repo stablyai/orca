@@ -78,16 +78,23 @@ type RemoteState =
   | { kind: 'loading' | 'unsupported' | 'failed' }
   | { kind: 'ready'; settings: AgentPermissionSettings }
 
-export function RepositoryAgentPermissionsSection({
-  repo,
-  forceVisible = false
-}: {
-  repo: Repo
-  forceVisible?: boolean
-}): React.JSX.Element {
-  const t = useTranslate()
-  const shownChoice = useShownPermissionChoice()
-  const chatOwnSupported = useChatSettingsOwnPermissions()
+function permissionSettingsFromSnapshot(
+  agentPermission: NonNullable<
+    Awaited<ReturnType<typeof readHostAgentLaunchSettings>>
+  >['agentPermission']
+): AgentPermissionSettings | null {
+  if (!agentPermission) {
+    return null
+  }
+  return {
+    agentPermissionDefault: agentPermission.default,
+    agentPermissionOverrides: agentPermission.overrides,
+    agentPermissionProjects: agentPermission.projects ?? {},
+    agentPermissionFolders: agentPermission.folders ?? {}
+  }
+}
+
+function useRepositoryAgentPermissionsState(repo: Repo) {
   const localSettings = useAppStoreKey('settings')
   const parsedHost = parseExecutionHostId(getRepoExecutionHostId(repo))
   const environmentId = parsedHost?.kind === 'runtime' ? parsedHost.environmentId : null
@@ -127,19 +134,8 @@ export function RepositoryAgentPermissionsSection({
       if (controller.signal.aborted) {
         return
       }
-      if (!supported || !snapshot?.agentPermission) {
-        setRemoteState({ kind: 'unsupported' })
-        return
-      }
-      setRemoteState({
-        kind: 'ready',
-        settings: {
-          agentPermissionDefault: snapshot.agentPermission.default,
-          agentPermissionOverrides: snapshot.agentPermission.overrides,
-          agentPermissionProjects: snapshot.agentPermission.projects ?? {},
-          agentPermissionFolders: snapshot.agentPermission.folders ?? {}
-        }
-      })
+      const settings = supported ? permissionSettingsFromSnapshot(snapshot?.agentPermission) : null
+      setRemoteState(settings ? { kind: 'ready', settings } : { kind: 'unsupported' })
     } catch {
       if (!controller.signal.aborted) {
         setRemoteState({ kind: 'failed' })
@@ -155,24 +151,11 @@ export function RepositoryAgentPermissionsSection({
     return () => abortRef.current?.abort()
   }, [loadRemote, owner])
 
-  const entry = getRepositoryAgentPermissionsSearchEntry(repo, t)
-  const ownLabel = t('settings.agents.permissionEachOwn', "Each agent's own settings")
-  const inheritLabel = t('settings.repository.agentPermissions.inheritGlobal', 'Inherit global')
   const effectiveSettings: AgentPermissionSettings | null = owner
     ? remoteState.kind === 'ready'
       ? remoteState.settings
       : null
     : localSettings
-
-  const projectOverride: AgentPermissionScopeOverride | undefined =
-    effectiveSettings?.agentPermissionProjects?.[repo.id]
-  const remainingAgents = PERMISSION_CHOICE_AGENTS.filter(
-    (agent) => projectOverride?.overrides?.[agent] === undefined
-  )
-  const hasAgentOverrides = PERMISSION_CHOICE_AGENTS.some(
-    (agent) => projectOverride?.overrides?.[agent] !== undefined
-  )
-  const hasAnyOverride = projectOverride?.default !== undefined || hasAgentOverrides
 
   const applyChange = async (
     choice: AgentPermissionChoice | 'inherit',
@@ -188,16 +171,9 @@ export function RepositoryAgentPermissionsSection({
           choice,
           ...(agent ? { agent } : {})
         })
-        if (next.agentPermission) {
-          setRemoteState({
-            kind: 'ready',
-            settings: {
-              agentPermissionDefault: next.agentPermission.default,
-              agentPermissionOverrides: next.agentPermission.overrides,
-              agentPermissionProjects: next.agentPermission.projects ?? {},
-              agentPermissionFolders: next.agentPermission.folders ?? {}
-            }
-          })
+        const settings = permissionSettingsFromSnapshot(next.agentPermission)
+        if (settings) {
+          setRemoteState({ kind: 'ready', settings })
         }
       } else {
         const latest = useAppStore.getState().settings
@@ -222,16 +198,9 @@ export function RepositoryAgentPermissionsSection({
           type: 'project-permission-remove',
           projectId: repo.id
         })
-        if (next.agentPermission) {
-          setRemoteState({
-            kind: 'ready',
-            settings: {
-              agentPermissionDefault: next.agentPermission.default,
-              agentPermissionOverrides: next.agentPermission.overrides,
-              agentPermissionProjects: next.agentPermission.projects ?? {},
-              agentPermissionFolders: next.agentPermission.folders ?? {}
-            }
-          })
+        const settings = permissionSettingsFromSnapshot(next.agentPermission)
+        if (settings) {
+          setRemoteState({ kind: 'ready', settings })
         }
       } else {
         const latest = useAppStore.getState().settings
@@ -245,7 +214,202 @@ export function RepositoryAgentPermissionsSection({
     setSaving(false)
   }
 
+  return {
+    owner,
+    remoteState,
+    effectiveSettings,
+    saving,
+    saveFailed,
+    loadRemote,
+    applyChange,
+    resetAll
+  }
+}
+
+function RepositoryAgentPermissionsControls({
+  effectiveSettings,
+  projectOverride,
+  remainingAgents,
+  hasAgentOverrides,
+  saving,
+  onApplyChange
+}: {
+  effectiveSettings: AgentPermissionSettings | null
+  projectOverride: AgentPermissionScopeOverride | undefined
+  remainingAgents: readonly TuiAgent[]
+  hasAgentOverrides: boolean
+  saving: boolean
+  onApplyChange: (choice: AgentPermissionChoice | 'inherit', agent?: TuiAgent) => void
+}): React.JSX.Element {
+  const t = useTranslate()
+  const shownChoice = useShownPermissionChoice()
+  const chatOwnSupported = useChatSettingsOwnPermissions()
+  const ownLabel = t('settings.agents.permissionEachOwn', "Each agent's own settings")
+  const inheritLabel = t('settings.repository.agentPermissions.inheritGlobal', 'Inherit global')
   const globalDefault = effectiveSettings?.agentPermissionDefault ?? 'own'
+
+  return (
+    <div className="space-y-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <span className="text-xs font-medium text-foreground">
+          {t('settings.repository.agentPermissions.projectDefault', 'Project default')}
+        </span>
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild disabled={saving}>
+            <Button
+              type="button"
+              variant="outline"
+              size="xs"
+              aria-label={t(
+                'settings.repository.agentPermissions.projectDefault',
+                'Project default'
+              )}
+              className="w-56 max-w-full justify-between"
+            >
+              {projectOverride?.default ? (
+                <AgentPermissionChoiceName
+                  choice={projectOverride.default}
+                  ownLabel={ownLabel}
+                  truncate
+                />
+              ) : (
+                <span className="flex min-w-0 items-center gap-1.5 text-muted-foreground">
+                  <Settings2 className="size-3.5 shrink-0" aria-hidden />
+                  <span className="truncate">{inheritLabel}</span>
+                </span>
+              )}
+              <ChevronDown className="size-3 shrink-0" />
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end" collisionPadding={8} className="w-72">
+            <DropdownMenuRadioGroup
+              value={
+                projectOverride?.default
+                  ? (shownChoice(projectOverride.default) ?? INHERIT_VALUE)
+                  : INHERIT_VALUE
+              }
+            >
+              <DropdownMenuRadioItem
+                value={INHERIT_VALUE}
+                disabled={saving}
+                onSelect={() => onApplyChange('inherit')}
+              >
+                <div className="min-w-0 py-0.5">
+                  <span className="flex min-w-0 items-center gap-1.5">
+                    <Settings2 className="size-3.5 shrink-0" aria-hidden />
+                    <span>{inheritLabel}</span>
+                  </span>
+                  <div className="text-xs font-normal text-muted-foreground">
+                    <AgentPermissionChoiceName choice={globalDefault} ownLabel={ownLabel} />
+                  </div>
+                </div>
+              </DropdownMenuRadioItem>
+              <DropdownMenuSeparator />
+              <AgentPermissionChoiceItems
+                choices={['ask', 'accept-edits', 'auto', 'full-access', 'own']}
+                ownLabel={ownLabel}
+                chatOwnSupported={chatOwnSupported}
+                disabled={saving}
+                onSelect={(choice) => onApplyChange(choice)}
+              />
+            </DropdownMenuRadioGroup>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      </div>
+
+      <div className="space-y-2 rounded-lg border border-border/60 bg-muted/20 p-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <span className="text-xs font-medium text-foreground">
+            {t('settings.repository.agentPermissions.agentOverrides', 'Per-agent overrides')}
+          </span>
+          {remainingAgents.length > 0 ? (
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild disabled={saving}>
+                <Button type="button" variant="outline" size="xs">
+                  <Plus className="size-3" />
+                  {t('settings.repository.agentPermissions.addAgent', 'Add agent override')}
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent align="end" className="w-56">
+                <div className="scrollbar-sleek max-h-64 overflow-y-auto">
+                  {remainingAgents.map((agent) => (
+                    <DropdownMenuItem
+                      key={agent}
+                      onSelect={() => {
+                        const fallback =
+                          projectOverride?.default ??
+                          resolveAgentPermission(agent, effectiveSettings).choice
+                        const choices = agentPermissionChoices(agent)
+                        onApplyChange(choices.includes(fallback) ? fallback : 'ask', agent)
+                      }}
+                    >
+                      {getAgentLabel(agent)}
+                    </DropdownMenuItem>
+                  ))}
+                </div>
+              </DropdownMenuContent>
+            </DropdownMenu>
+          ) : null}
+        </div>
+
+        {!hasAgentOverrides ? (
+          <p className="text-xs text-muted-foreground">
+            {t(
+              'settings.repository.agentPermissions.noAgentOverrides',
+              'No per-agent overrides for this project.'
+            )}
+          </p>
+        ) : (
+          <ScopedAgentPermissionOverridesList
+            overrides={projectOverride?.overrides}
+            ownLabel={ownLabel}
+            chatOwnSupported={chatOwnSupported}
+            disabled={saving}
+            removeLabel={(agent) =>
+              t(
+                'settings.repository.agentPermissions.removeAgentOverride',
+                'Remove {{agent}} override',
+                { agent }
+              )
+            }
+            onChange={(agent, next) => onApplyChange(next, agent)}
+            onRemove={(agent) => onApplyChange('inherit', agent)}
+          />
+        )}
+      </div>
+    </div>
+  )
+}
+
+export function RepositoryAgentPermissionsSection({
+  repo,
+  forceVisible = false
+}: {
+  repo: Repo
+  forceVisible?: boolean
+}): React.JSX.Element {
+  const t = useTranslate()
+  const {
+    owner,
+    remoteState,
+    effectiveSettings,
+    saving,
+    saveFailed,
+    loadRemote,
+    applyChange,
+    resetAll
+  } = useRepositoryAgentPermissionsState(repo)
+
+  const entry = getRepositoryAgentPermissionsSearchEntry(repo, t)
+  const projectOverride: AgentPermissionScopeOverride | undefined =
+    effectiveSettings?.agentPermissionProjects?.[repo.id]
+  const remainingAgents = PERMISSION_CHOICE_AGENTS.filter(
+    (agent) => projectOverride?.overrides?.[agent] === undefined
+  )
+  const hasAgentOverrides = PERMISSION_CHOICE_AGENTS.some(
+    (agent) => projectOverride?.overrides?.[agent] !== undefined
+  )
+  const hasAnyOverride = projectOverride?.default !== undefined || hasAgentOverrides
 
   return (
     <SearchableSetting
@@ -298,135 +462,14 @@ export function RepositoryAgentPermissionsSection({
           </Button>
         </div>
       ) : (
-        <div className="space-y-3">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <span className="text-xs font-medium text-foreground">
-              {t('settings.repository.agentPermissions.projectDefault', 'Project default')}
-            </span>
-            <DropdownMenu>
-              <DropdownMenuTrigger asChild disabled={saving}>
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="xs"
-                  aria-label={t(
-                    'settings.repository.agentPermissions.projectDefault',
-                    'Project default'
-                  )}
-                  className="w-56 max-w-full justify-between"
-                >
-                  {projectOverride?.default ? (
-                    <AgentPermissionChoiceName
-                      choice={projectOverride.default}
-                      ownLabel={ownLabel}
-                      truncate
-                    />
-                  ) : (
-                    <span className="flex min-w-0 items-center gap-1.5 text-muted-foreground">
-                      <Settings2 className="size-3.5 shrink-0" aria-hidden />
-                      <span className="truncate">{inheritLabel}</span>
-                    </span>
-                  )}
-                  <ChevronDown className="size-3 shrink-0" />
-                </Button>
-              </DropdownMenuTrigger>
-              <DropdownMenuContent align="end" collisionPadding={8} className="w-72">
-                <DropdownMenuRadioGroup
-                  value={
-                    projectOverride?.default
-                      ? (shownChoice(projectOverride.default) ?? INHERIT_VALUE)
-                      : INHERIT_VALUE
-                  }
-                >
-                  <DropdownMenuRadioItem
-                    value={INHERIT_VALUE}
-                    disabled={saving}
-                    onSelect={() => void applyChange('inherit')}
-                  >
-                    <div className="min-w-0 py-0.5">
-                      <span className="flex min-w-0 items-center gap-1.5">
-                        <Settings2 className="size-3.5 shrink-0" aria-hidden />
-                        <span>{inheritLabel}</span>
-                      </span>
-                      <div className="text-xs font-normal text-muted-foreground">
-                        <AgentPermissionChoiceName choice={globalDefault} ownLabel={ownLabel} />
-                      </div>
-                    </div>
-                  </DropdownMenuRadioItem>
-                  <DropdownMenuSeparator />
-                  <AgentPermissionChoiceItems
-                    choices={['ask', 'accept-edits', 'auto', 'full-access', 'own']}
-                    ownLabel={ownLabel}
-                    chatOwnSupported={chatOwnSupported}
-                    disabled={saving}
-                    onSelect={(choice) => void applyChange(choice)}
-                  />
-                </DropdownMenuRadioGroup>
-              </DropdownMenuContent>
-            </DropdownMenu>
-          </div>
-
-          <div className="space-y-2 rounded-lg border border-border/60 bg-muted/20 p-3">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="text-xs font-medium text-foreground">
-                {t('settings.repository.agentPermissions.agentOverrides', 'Per-agent overrides')}
-              </span>
-              {remainingAgents.length > 0 ? (
-                <DropdownMenu>
-                  <DropdownMenuTrigger asChild disabled={saving}>
-                    <Button type="button" variant="outline" size="xs">
-                      <Plus className="size-3" />
-                      {t('settings.repository.agentPermissions.addAgent', 'Add agent override')}
-                    </Button>
-                  </DropdownMenuTrigger>
-                  <DropdownMenuContent align="end" className="w-56">
-                    <div className="scrollbar-sleek max-h-64 overflow-y-auto">
-                      {remainingAgents.map((agent) => (
-                        <DropdownMenuItem
-                          key={agent}
-                          onSelect={() => {
-                            const fallback =
-                              projectOverride?.default ??
-                              resolveAgentPermission(agent, effectiveSettings).choice
-                            const choices = agentPermissionChoices(agent)
-                            void applyChange(choices.includes(fallback) ? fallback : 'ask', agent)
-                          }}
-                        >
-                          {getAgentLabel(agent)}
-                        </DropdownMenuItem>
-                      ))}
-                    </div>
-                  </DropdownMenuContent>
-                </DropdownMenu>
-              ) : null}
-            </div>
-
-            {!hasAgentOverrides ? (
-              <p className="text-xs text-muted-foreground">
-                {t(
-                  'settings.repository.agentPermissions.noAgentOverrides',
-                  'No per-agent overrides for this project.'
-                )}
-              </p>
-            ) : (
-              <ScopedAgentPermissionOverridesList
-                overrides={projectOverride?.overrides}
-                ownLabel={ownLabel}
-                chatOwnSupported={chatOwnSupported}
-                disabled={saving}
-                removeLabel={(agent) =>
-                  t(
-                    'settings.repository.agentPermissions.removeAgentOverride',
-                    'Remove {{agent}} override',
-                    { agent }
-                  )
-                }
-                onChange={(agent, next) => void applyChange(next, agent)}
-                onRemove={(agent) => void applyChange('inherit', agent)}
-              />
-            )}
-          </div>
-        </div>
+        <RepositoryAgentPermissionsControls
+          effectiveSettings={effectiveSettings}
+          projectOverride={projectOverride}
+          remainingAgents={remainingAgents}
+          hasAgentOverrides={hasAgentOverrides}
+          saving={saving}
+          onApplyChange={(choice, agent) => void applyChange(choice, agent)}
+        />
       )}
 
       {saveFailed ? (

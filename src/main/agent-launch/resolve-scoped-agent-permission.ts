@@ -1,6 +1,7 @@
-import { lstat, realpath } from 'node:fs/promises'
+import { lstat, realpath, stat } from 'node:fs/promises'
 import path from 'node:path'
 import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
+import { resolveTerminalStartupCwd } from '#shared/shell/launch/terminal-startup-cwd'
 import {
   hasTypedAgentPermission,
   type AgentPermissionChoice,
@@ -132,6 +133,39 @@ type HostScopedPermissionOptions = {
   explicitChoice?: AgentPermissionChoice | null
   /** Skip local `realpath` calls when `target.cwd` refers to an SSH remote machine's filesystem. */
   isRemoteFs?: boolean
+}
+
+/**
+ * Resolves the host directory a terminal launch will actually start in for folder-permission matching.
+ * Anchors relative `requestedCwd` against `workspaceRoot` and matches the PTY spawn fallback to
+ * `workspaceRoot` when a requested subfolder does not exist on disk.
+ */
+export async function resolveHostStartupPermissionCwdAsync(
+  workspaceRoot: string,
+  requestedCwd?: string | null,
+  isRemoteFs = false
+): Promise<string> {
+  const resolved = resolveTerminalStartupCwd(workspaceRoot, requestedCwd) ?? workspaceRoot
+  if (isRemoteFs || resolved === workspaceRoot) {
+    return resolved
+  }
+  try {
+    const info = await stat(resolved)
+    if (info.isDirectory()) {
+      return resolved
+    }
+  } catch {
+    // Fall back to workspaceRoot when the requested subfolder is missing, matching PTY spawn (#7239).
+  }
+  try {
+    const rootInfo = await stat(workspaceRoot)
+    if (rootInfo.isDirectory()) {
+      return workspaceRoot
+    }
+  } catch {
+    // Preserve resolved path when workspaceRoot itself does not exist.
+  }
+  return resolved
 }
 
 /**

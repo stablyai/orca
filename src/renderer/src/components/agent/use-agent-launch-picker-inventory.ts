@@ -70,6 +70,19 @@ import {
   type AgentPickerEntry
 } from '#shared/agent-launch/picker/agent-launch-picker'
 
+function buildPickerPermissionScope(
+  repo: { id: string; path?: string; displayName?: string } | null,
+  matchedWorkspace: { repoId?: string; path?: string } | undefined,
+  launchCwd: string | null | undefined
+) {
+  return {
+    projectId: (repo?.id ?? matchedWorkspace?.repoId) || undefined,
+    projectRootPath: repo?.path,
+    projectName: repo?.displayName,
+    cwd: (matchedWorkspace?.path ?? launchCwd ?? repo?.path) || undefined
+  }
+}
+
 export { useAgentPickerInventoryEntries, type AgentPickerInventorySource }
 export function useAgentLaunchPickerInventory(
   worktreeId: string | undefined,
@@ -141,20 +154,8 @@ export function useAgentLaunchPickerInventorySource(
   )
   const concreteWorkspace = Boolean(matchedWorkspace)
   const permissionScope = useMemo(
-    () => ({
-      projectId: (repo?.id ?? matchedWorkspace?.repoId) || undefined,
-      projectRootPath: repo?.path,
-      projectName: repo?.displayName,
-      cwd: matchedWorkspace?.path ?? context?.launchCwd ?? repo?.path
-    }),
-    [
-      repo?.id,
-      repo?.path,
-      repo?.displayName,
-      matchedWorkspace?.repoId,
-      matchedWorkspace?.path,
-      context?.launchCwd
-    ]
+    () => buildPickerPermissionScope(repo, matchedWorkspace, context?.launchCwd),
+    [repo, matchedWorkspace, context?.launchCwd]
   )
   const hostCapabilities =
     target?.kind === 'local'

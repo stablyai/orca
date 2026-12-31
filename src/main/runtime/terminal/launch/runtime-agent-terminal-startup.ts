@@ -39,7 +39,10 @@ import {
 } from './qoder-terminal-command-resolution'
 import { resolveStartupShell } from '../../../../shared/agent-launch/startup/tui-agent-startup-shell'
 import { assertTuiAgentLaunchEnabled } from '../../../agent-launch/disabled-agent-launch-refusal'
-import { applyScopedAgentPermissionSettingsOnHost } from '../../../agent-launch/resolve-scoped-agent-permission'
+import {
+  applyScopedAgentPermissionSettingsOnHost,
+  resolveHostStartupPermissionCwdAsync
+} from '../../../agent-launch/resolve-scoped-agent-permission'
 import { resolveWslHostAgentLaunchInputs } from './wsl-host-agent-terminal-launch'
 
 /** No launch command could be built for a requested `startupAgent`. */
@@ -179,7 +182,7 @@ async function buildRuntimeAgentTerminalStartupOptions(
   if (opts.startupPrompt && !forceLine && !agentPromptRidesLaunchCommand(agent)) {
     throw new Error(`Agent ${agent} does not take a startup prompt on its launch command.`)
   }
-  const resolvedCwd = resolveTerminalStartupCwd(workspace.path, opts.cwd) ?? workspace.path
+  const resolvedCwd = await resolveHostStartupPermissionCwdAsync(workspace.path, opts.cwd, isRemote)
   const resolvedSessionOptions = sessionOptions ?? host.toSessionOptions(opts.launchPreferences)
   const { settings: scopedSettings } = await applyScopedAgentPermissionSettingsOnHost(
     agent,

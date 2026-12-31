@@ -15,7 +15,11 @@ import {
   pickTuiAgent
 } from '../../../../shared/agent-launch/catalog/tui-agent-selection'
 import { resolveAgentStartupPlanInputs } from '../../../../shared/agent-launch/startup/agent-startup-plan-inputs'
-import { applyScopedAgentPermissionSettingsOnHost } from '../../../agent-launch/resolve-scoped-agent-permission'
+import {
+  applyScopedAgentPermissionSettingsOnHost,
+  resolveHostStartupPermissionCwdAsync
+} from '../../../agent-launch/resolve-scoped-agent-permission'
+import { resolveWslHostAgentLaunchInputsAsync } from '../../terminal/launch/wsl-host-agent-terminal-launch'
 import type { AgentLaunchRuntime } from '../../../../shared/agent-launch/startup/agent-launch-runtime'
 import type { resolveStartupAgentLaunchRuntime } from '../../terminal/launch/agent-launch-scope-runtime'
 import {
@@ -48,6 +52,10 @@ type StartupEnvironment = {
     Partial<Pick<Repo, 'id' | 'displayName'>>
   /** Created worktree path when known (for per-folder rules matching the worktree path). */
   worktreePath?: string
+  /** Optional requested terminal subfolder (relative to `worktreePath` or absolute). */
+  startupCwd?: string
+  /** Skip OpenCode model preflight on throwaway pre-creation validation passes. */
+  skipOpenCodeModelPreflight?: boolean
   settings: ReturnType<RuntimeStore['getSettings']>
   /** Resolve the execution host's quoting/spawn fact, or the repair error that refuses startup. */
   getLaunchRuntime: (agent: TuiAgent) => ReturnType<typeof resolveStartupAgentLaunchRuntime>
@@ -119,6 +127,13 @@ export async function buildWorktreeStartupForDraft(
 
   const { platform, shell, launchRuntime } = environment.getLaunchRuntime(agent)
   const isRemote = repoIsRemote(repo)
+  const permissionCwd = environment.worktreePath
+    ? await resolveHostStartupPermissionCwdAsync(
+        environment.worktreePath,
+        environment.startupCwd,
+        isRemote
+      )
+    : undefined
   const { settings: scopedSettings } = await applyScopedAgentPermissionSettingsOnHost(
     agent,
     settings,
@@ -126,7 +141,7 @@ export async function buildWorktreeStartupForDraft(
       projectId: repo.id,
       projectRootPath: repo.path,
       projectName: repo.displayName,
-      cwd: environment.worktreePath,
+      cwd: permissionCwd,
       platform
     },
     { isRemoteFs: isRemote }
@@ -144,11 +159,14 @@ export async function buildWorktreeStartupForDraft(
         }
       : {})
   })
-  const prepared = await prepareWorktreeModelStartupInputs({
-    inputs: await withAntigravityAgentViewOnStart(resolvedInputs),
-    cwd: repo.path,
-    isWsl: !(launchRuntime instanceof Error) && isWslShellName(launchRuntime.pty.shellOverride)
-  })
+  const antigravityInputs = await withAntigravityAgentViewOnStart(resolvedInputs)
+  const prepared = environment.skipOpenCodeModelPreflight
+    ? { inputs: await resolveWslHostAgentLaunchInputsAsync(antigravityInputs) }
+    : await prepareWorktreeModelStartupInputs({
+        inputs: antigravityInputs,
+        cwd: repo.path,
+        isWsl: !(launchRuntime instanceof Error) && isWslShellName(launchRuntime.pty.shellOverride)
+      })
   const launchArgs = prepared.inputs
   const telemetry = agentStartedTelemetry(agent, environment.launchSource)
   const draftPlan = prepared.launchConfig
@@ -221,6 +239,13 @@ export async function buildWorktreeStartupForAgent(
   }
   const { platform, shell, launchRuntime } = environment.getLaunchRuntime(agent)
   const isRemote = repoIsRemote(repo)
+  const permissionCwd = environment.worktreePath
+    ? await resolveHostStartupPermissionCwdAsync(
+        environment.worktreePath,
+        environment.startupCwd,
+        isRemote
+      )
+    : undefined
   const { settings: scopedSettings } = await applyScopedAgentPermissionSettingsOnHost(
     agent,
     settings,
@@ -228,7 +253,7 @@ export async function buildWorktreeStartupForAgent(
       projectId: repo.id,
       projectRootPath: repo.path,
       projectName: repo.displayName,
-      cwd: environment.worktreePath,
+      cwd: permissionCwd,
       platform
     },
     { isRemoteFs: isRemote }
@@ -246,11 +271,14 @@ export async function buildWorktreeStartupForAgent(
       environment.sessionOptions ?? environment.toSessionOptions(environment.launchPreferences),
     listedEfforts: environment.launchPreferences?.listedEfforts
   })
-  const prepared = await prepareWorktreeModelStartupInputs({
-    inputs: await withAntigravityAgentViewOnStart(resolvedInputs),
-    cwd: repo.path,
-    isWsl: !(launchRuntime instanceof Error) && isWslShellName(launchRuntime.pty.shellOverride)
-  })
+  const antigravityInputs = await withAntigravityAgentViewOnStart(resolvedInputs)
+  const prepared = environment.skipOpenCodeModelPreflight
+    ? { inputs: await resolveWslHostAgentLaunchInputsAsync(antigravityInputs) }
+    : await prepareWorktreeModelStartupInputs({
+        inputs: antigravityInputs,
+        cwd: repo.path,
+        isWsl: !(launchRuntime instanceof Error) && isWslShellName(launchRuntime.pty.shellOverride)
+      })
   const planInputs = prepared.inputs
   const prompt = environment.prompt ?? ''
   let startupPlan: ReturnType<typeof buildAgentStartupPlan>

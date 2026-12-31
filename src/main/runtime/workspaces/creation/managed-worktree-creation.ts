@@ -84,6 +84,34 @@ export class ManagedWorktreeCreation {
     })
   }
 
+  private createStartupBuilders(
+    repo: Repo,
+    options: {
+      worktreePath?: string
+      startupCwd?: string
+      skipOpenCodeModelPreflight?: boolean
+    }
+  ) {
+    return {
+      agent: (
+        agent: Parameters<WorktreeStartupPlans['forAgent']>[1],
+        prompt: Parameters<WorktreeStartupPlans['forAgent']>[2],
+        preferences: Parameters<WorktreeStartupPlans['forAgent']>[3],
+        inputs: Parameters<WorktreeStartupPlans['forAgent']>[4]
+      ) => this.startupPlans.forAgent(repo, agent, prompt, preferences, { ...inputs, ...options }),
+      draft: (
+        draft: Parameters<WorktreeStartupPlans['forDraft']>[1],
+        requestedAgent: Parameters<WorktreeStartupPlans['forDraft']>[2],
+        launchSource: Parameters<WorktreeStartupPlans['forDraft']>[3],
+        inputs: Parameters<WorktreeStartupPlans['forDraft']>[4]
+      ) =>
+        this.startupPlans.forDraft(repo, draft, requestedAgent, launchSource, {
+          ...inputs,
+          ...options
+        })
+    }
+  }
+
   private async createInResolvedProject(
     args: RuntimeManagedWorktreeCreateArgs,
     repo: Repo,
@@ -99,7 +127,7 @@ export class ManagedWorktreeCreation {
     assertWslMoveRepoWritable(store, repo)
     const createSettings = store.getSettings()
     const [
-      { resolveManagedWorktreeCreateStartup },
+      { resolveManagedWorktreeCreateStartup, shouldDeferManagedWorktreeStartupForFolderRules },
       { createdWorkspaceActivationCallbacks },
       { resolveWorktreeCreateRoute }
     ] = await Promise.all([
@@ -108,24 +136,24 @@ export class ManagedWorktreeCreation {
       import('../../../workspaces/creation/worktree-create-execution-host-route')
     ])
     const folderRepo = isFolderRepo(repo)
-    // Defer prompt-carry reporting on non-folder worktrees until final startup resolves with the created worktreePath.
-    const needsWorktreePathStartup =
-      !folderRepo && !args.startup && Boolean(args.startupAgent || args.startupDraft)
+    // Defer final planning only when host folder rules exist so single-plan creates skip duplicate preflight.
+    const needsWorktreePathStartup = shouldDeferManagedWorktreeStartupForFolderRules({
+      isFolderRepo: folderRepo,
+      hasPrebuiltStartup: Boolean(args.startup),
+      hasStartupTarget: Boolean(args.startupAgent || args.startupDraft),
+      agentPermissionFolders: createSettings.agentPermissionFolders
+    })
     const earlyStartupArgs = needsWorktreePathStartup
       ? { ...args, onStartupPromptCarry: undefined }
       : args
-    const planned = resolveManagedWorktreeCreateStartup(earlyStartupArgs, createSettings, {
-      agent: (agent, prompt, preferences, inputs) =>
-        this.startupPlans.forAgent(repo, agent, prompt, preferences, {
-          ...inputs,
-          ...(folderRepo ? { worktreePath: repo.path } : {})
-        }),
-      draft: (draft, requestedAgent, launchSource, inputs) =>
-        this.startupPlans.forDraft(repo, draft, requestedAgent, launchSource, {
-          ...inputs,
-          ...(folderRepo ? { worktreePath: repo.path } : {})
-        })
-    })
+    const planned = resolveManagedWorktreeCreateStartup(
+      earlyStartupArgs,
+      createSettings,
+      this.createStartupBuilders(repo, {
+        ...(folderRepo ? { worktreePath: repo.path, startupCwd: args.startupCwd } : {}),
+        ...(needsWorktreePathStartup ? { skipOpenCodeModelPreflight: true } : {})
+      })
+    )
     const startup = await refuseWindowsOnlyCreateAgent(planned, args, repo, createSettings)
     const activationCallbacks = createdWorkspaceActivationCallbacks(
       this.navigation.activate.bind(this.navigation),
@@ -233,18 +261,7 @@ export class ManagedWorktreeCreation {
       ? await resolveManagedWorktreeCreateStartup(
           args,
           createSettings,
-          {
-            agent: (agent, prompt, preferences, inputs) =>
-              this.startupPlans.forAgent(repo, agent, prompt, preferences, {
-                ...inputs,
-                worktreePath
-              }),
-            draft: (draft, requestedAgent, launchSource, inputs) =>
-              this.startupPlans.forDraft(repo, draft, requestedAgent, launchSource, {
-                ...inputs,
-                worktreePath
-              })
-          },
+          this.createStartupBuilders(repo, { worktreePath, startupCwd: args.startupCwd }),
           startup.gitBashProbe
         )
       : startup
