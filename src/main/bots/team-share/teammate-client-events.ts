@@ -98,7 +98,7 @@ export const TEAMMATE_CLIENT_EVENT_DECISIONS: { [T in RuntimeClientEvent['type']
     event.accountId === accountId ? { type: 'activityMarksChanged' } : null,
   // Only that theirs may have changed: which of the host's did stays with it.
   automationsChanged: () => ({ type: 'automationsChanged' }),
-  // The host's own: its navigation, settings, SSH, Relay, CLI updates, MCP servers,
+  // The host's own: its navigation, settings, SSH, Relay, CLI updates, MCP servers, threads,
   // browser profiles, Codex history size, cleanup runs, peer mail, sidebar feed, notifications and chat drafts.
   activateWorktree: 'drop',
   sshStateChanged: 'drop',
@@ -108,6 +108,7 @@ export const TEAMMATE_CLIENT_EVENT_DECISIONS: { [T in RuntimeClientEvent['type']
   workspaceViewChanged: 'drop',
   agentCliUpdateFinished: 'drop',
   mcpServersChanged: 'drop',
+  threadsChanged: 'drop',
   codexHistorySizeChanged: 'drop',
   browserProfilesChanged: 'drop',
   workspaceCleanupRunFinished: 'drop',

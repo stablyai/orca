@@ -6,7 +6,7 @@ import { wrapAntigravityAcpMcpServers } from '../../antigravity/acp/antigravity-
 import type { SessionMcpTools } from '../../mcp-servers/session-mcp-tools'
 import { mcpServerSetKey } from '../../mcp-servers/mcp-server-set-key'
 
-export function acpBotMcpServers(tools: SessionMcpTools): McpServer[] {
+function acpBotMcpServers(tools: SessionMcpTools): McpServer[] {
   return tools.servers.map(acpMcpServer)
 }
 

@@ -238,7 +238,7 @@ function joinedTeammates(bot: Pick<Bot, 'shares'>): BotShareViewerTeammate[] {
 }
 
 /** The running automations made for that teammate on the agent, which their removal pauses. */
-export function automationsOfTeammate(
+function automationsOfTeammate(
   automations: readonly Pick<Automation, 'id' | 'enabled' | 'bot'>[],
   botId: string,
   accountId: string

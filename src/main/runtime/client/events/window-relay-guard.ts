@@ -60,6 +60,7 @@ export const WINDOW_RELAY_TABLE: { [M in NotifierMethod]: WindowRelayRow<M> } = 
   orchestrationSessionWorkersChanged: 'host',
   peerMailReturned: 'host',
   mcpServersChanged: 'host',
+  threadsChanged: 'host',
   accountSelectedElsewhere: 'host',
   workspaceCleanupRunFinished: 'host',
   codexHistorySizeChanged: 'host',
