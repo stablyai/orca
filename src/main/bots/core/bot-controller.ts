@@ -25,7 +25,7 @@ import { join } from 'node:path'
 import type { BotPictureRevision } from '../../../shared/bot-avatar'
 import type { Bot } from '../../../shared/bot-types'
 import { botFolderName } from '../../../shared/bots/folders/bot-folder-name'
-import { assertBotNameFree, freeBotName } from '../create/bot-free-name'
+import { assertBotNameFree } from '../create/bot-free-name'
 import { areHostBotsEnabled, assertHostBotsEnabled } from '../access/bot-team-policy'
 import {
   applyBotUpdates,
@@ -216,8 +216,8 @@ export class BotController {
     origin: BotOrigin = {},
     checkpoint?: BotAllocationCheckpoint
   ): Promise<Bot> {
-    const name = freeBotName(store.getBotsIncludingPending(), input.name)
-    const draft = { ...newBotRecord({ ...input, name }, Date.now()), ...origin }
+    const bots = store.getBotsIncludingPending()
+    const draft = { ...newBotRecord(input, Date.now(), bots), ...origin }
     const bot = { ...draft, ...(await allocateBotHome(this.deps, store, draft, input, checkpoint)) }
     const reply = input.importFrom?.reply?.trim()
     if (reply) {
