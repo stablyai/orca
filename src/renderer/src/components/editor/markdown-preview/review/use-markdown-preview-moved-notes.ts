@@ -36,8 +36,8 @@ function hasQuote(
   quote: string,
   accepts: (start: number, end: number) => boolean = () => true
 ): boolean {
-  // Most blocks do not even have its first characters, which the native search finds out fastest.
-  if (!text.includes(quote.slice(0, 32))) {
+  // Most blocks are too short or lack its first characters, so they skip building the table.
+  if (quote.length > text.length || !text.includes(quote.slice(0, 32))) {
     return false
   }
   const fallback = new Int32Array(quote.length)
