@@ -18,6 +18,8 @@ export class BrowserGuestLoadErrors {
 
   // Redact Kagi tokens on every load-error path, including certificate failures.
   report(guestId: number, code: number, description: string, rawUrl: string): void {
+    // A new error, such as a certificate's, takes the hidden one's place.
+    this.hiddenByGuestId.delete(guestId)
     this.show(guestId, { code, description, validatedUrl: redactKagiSessionToken(rawUrl) })
   }
 

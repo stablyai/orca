@@ -129,7 +129,6 @@ export class BrowserGuestNavigationPolicy {
         return
       }
       this.deps.rowState.forgetHttpStatus(guest.id)
-      this.deps.loadErrors.dropHidden(guest.id)
       this.deps.loadErrors.report(
         guest.id,
         errorCode,
