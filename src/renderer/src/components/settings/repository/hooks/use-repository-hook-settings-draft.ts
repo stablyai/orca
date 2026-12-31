@@ -79,6 +79,10 @@ export function useRepositoryHookSettingsDraft({
     persistRef.current = onUpdateHookSettings
     onSaveFailedRef.current = onSaveFailed
     onSavedRef.current = onSaved
+    return () => {
+      // A closed form can't know whether a reopened one has sent a newer save.
+      onSavedRef.current = undefined
+    }
   }, [onUpdateHookSettings, onSaveFailed, onSaved])
 
   useEffect(() => {
