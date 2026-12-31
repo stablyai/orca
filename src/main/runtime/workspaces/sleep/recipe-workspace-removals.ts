@@ -16,7 +16,7 @@ import type { WorkspaceSleepCoordinator } from './workspace-sleep-runtime'
 type RecipeEnvironments = ReadonlyMap<string, RecipeEnvironmentDescription>
 
 /** What the host that provisions recipe VMs answers for their workspaces. */
-export type RecipeWorkspaceRemovalHooks = {
+type RecipeWorkspaceRemovalHooks = {
   owns(params: RecipeWorkspaceRemoveParams): boolean
   remove(params: RecipeWorkspaceRemoveParams): Promise<RecipeWorkspaceRemoval>
   describe(hostId: string): RecipeEnvironments | Promise<RecipeEnvironments>

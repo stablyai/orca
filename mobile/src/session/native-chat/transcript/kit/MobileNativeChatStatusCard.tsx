@@ -27,7 +27,7 @@ export function mobileNativeChatToneInk(
       : colors.textMuted
 }
 
-export type MobileNativeChatStatusCardProps = {
+type MobileNativeChatStatusCardProps = {
   icon: LucideIcon
   tone: MobileNativeChatStatusTone
   title: string

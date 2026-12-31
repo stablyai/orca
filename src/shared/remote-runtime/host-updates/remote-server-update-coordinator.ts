@@ -150,7 +150,7 @@ export async function inspectRemoteServerUpdate(
   }
   // The host's updater refuses targets with no server build; SSH deploys the bundled build instead.
   if (!managedOverSshTransport(base, transport) && !publishesServerBuild(clientVersion)) {
-    return versionComparable
+    return versionComparable && !statusFields.serverTooOld
       ? { ...base, ...statusFields, phase: 'current', targetVersion: currentVersion }
       : { ...base, ...statusFields, phase: 'manual', targetVersion: null }
   }

@@ -3,9 +3,9 @@ import type { OpenFile } from '../types/open-file'
 import {
   LOCAL_EXECUTION_HOST_ID,
   toSshExecutionHostId
-} from '../../../../../../shared/execution-host/execution-host'
-import { isWindowsAbsolutePathLike } from '../../../../../../shared/file-access/cross-platform-path'
-import { areLocalWindowsWslPathAliases } from '../../../../../../shared/file-access/wsl-path-aliases'
+} from '#shared/execution-host/execution-host'
+import { isWindowsAbsolutePathLike } from '#shared/file-access/cross-platform-path'
+import { areLocalWindowsWslPathAliases } from '#shared/file-access/wsl-path-aliases'
 import { editorBufferPathKey } from '../buffers/editor-buffer-identity'
 import { getConnectionIdForFileFromState } from '@/lib/workspace/ownership/connection-owner-resolution'
 import { isLocalWindowsDesktopClient } from '@/app-shell/chrome/desktop-window-chrome'

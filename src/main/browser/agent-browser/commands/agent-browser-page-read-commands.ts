@@ -1,10 +1,10 @@
 import { BrowserError } from '../../browser-error'
-import type { BrowserSnapshotOptions } from '../../../../shared/rpc-contract/browser/browser-observation-params'
+import type { BrowserSnapshotOptions } from '#shared/rpc-contract/browser/browser-observation-params'
 import type {
   BrowserSnapshotResult,
   BrowserWaitResult
-} from '../../../../shared/browser/runtime/runtime-browser-contracts'
-import { redactKagiSessionToken } from '../../../../shared/browser/navigation/browser-url'
+} from '#shared/browser/runtime/runtime-browser-contracts'
+import { redactKagiSessionToken } from '#shared/browser/navigation/browser-url'
 import { assertRemoteCliPageAccess } from '../../routing/input-ownership/remote-cli-page-admission'
 import { agentBrowserSnapshotArgs } from '../protocol/agent-browser-snapshot-arguments'
 import { runPageRead } from '../command-queue/agent-browser-page-read-lane'
@@ -13,8 +13,8 @@ import { withSnapshotAuthGuard } from '../observation/browser-auth-notice'
 import { isPageTextWithheld } from '../agent-browser-withheld-page-text'
 import { getBrowserPasskeyRequest } from '../../webauthn/browser-passkey-requests'
 import { READ_ELEMENT_VALUE_FUNCTION } from '../../cdp/input/browser-element-functions'
-import { redactBrowserMetadataGetter } from '../../../../shared/browser/browser-metadata-redaction'
-import { BROWSER_WAIT_DEFAULT_TIMEOUT_MS } from '../../../../shared/browser/automation/browser-wait-timeout'
+import { redactBrowserMetadataGetter } from '#shared/browser/browser-metadata-redaction'
+import { BROWSER_WAIT_DEFAULT_TIMEOUT_MS } from '#shared/browser/automation/browser-wait-timeout'
 import {
   agentBrowserWaitArguments,
   type AgentBrowserWaitOptions

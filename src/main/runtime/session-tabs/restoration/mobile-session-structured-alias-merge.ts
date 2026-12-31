@@ -29,7 +29,7 @@ function isLocalOrUnclaimedHost(hostId: WorkspaceSessionPartitionId | null): boo
 
 /** Pick the one local snapshot key matching `worktreeId` (exact first, then canonical identity),
  *  returning `null` when an existing exact snapshot is explicitly owned by another execution host. */
-export function resolveLocalStructuredSessionSnapshotDestination(
+function resolveLocalStructuredSessionSnapshotDestination(
   snapshots: Pick<MobileSessionSnapshotsByWorktree, 'has' | 'worktreeIdsForIdentity'>,
   tryGetHostId: (worktreeId: string) => WorkspaceSessionPartitionId | null,
   worktreeId: string,

@@ -1,6 +1,7 @@
 import { readFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { join } from 'node:path'
+import { readNodeFileWithinLimit } from '#shared/file-content/node-bounded-file-reader'
 import { readCodexJwtExpiryMs } from '../../../codex-accounts/credentials/codex-auth-identity'
 import { isCodexSubscriptionAuth } from '../../../codex-accounts/credentials/codex-account-identity'
 import {
@@ -10,6 +11,7 @@ import {
 import type { CodexRateLimitFetchOptions } from './codex-rate-limit-fetch-options'
 
 export const CODEX_BACKEND_TIMEOUT_MS = 10_000
+const MAX_CONFIG_BYTES = 256 * 1024
 
 // Match Codex's proactive refresh rules (codex/codex-rs/login/src/auth/manager.rs:245-246,3740-3758)
 // with a 1-minute launch margin so an unselected home's app-server probe never rotates its token.
@@ -73,6 +75,15 @@ export async function readCodexBackendFile(
     throw result.error
   }
   return result.content
+}
+
+export function readCodexConfigText(path: string, signal: AbortSignal): Promise<string> {
+  return readCodexBackendFile(path, signal, async (file) => {
+    const { buffer } = await readNodeFileWithinLimit(file, MAX_CONFIG_BYTES, {
+      regularFileOnly: true
+    })
+    return buffer.toString('utf8')
+  })
 }
 
 export function getCodexHomePath(codexHomePath?: string | null): string {

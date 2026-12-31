@@ -13,7 +13,7 @@ File search scoped to the current worktree. Type a fragment; Orca ranks by recen
 
 ## New-tab omnibox
 
-The tab strip **+** omnibox searches **open tabs**, files, URLs, and agents in one field (placeholder: _Search open tabs, files, URLs, agents…_). File rows use the same filename-first layout as Quick Open. Matching an already-open editor tab prefers that tab over a duplicate file result, so you jump to the open buffer instead of opening a second copy.
+The tab strip **+** omnibox searches **open tabs**, files, URLs, and agents in one field (placeholder: _Search open tabs, history, files, URLs, agents…_). File rows use the same filename-first layout as Quick Open. Matching an already-open editor tab prefers that tab over a duplicate file result, so you jump to the open buffer instead of opening a second copy.
 
 Use the gear beside the icon row to reorder new-tab actions, hide choices, or assign shortcuts. Hidden actions remain available through search and their shortcuts.
 
@@ -31,14 +31,14 @@ Click **Search** at the top of the sidebar to open the palette. New profiles use
   shortcuts](/docs/settings#shortcuts).
 </Callout>
 
-Jump across worktrees and tabs in one search. The palette opens with the sidebar's current host and project scope, including individual repository selections. The placeholder in the empty input reads _repo/worktree_ — type either half and Orca filters accordingly. Typing can still find non-archived worktrees hidden by the sidebar's other visibility toggles, but it keeps that host and repository scope. Slack-style emoji shortcodes (`:rocket:`) use the same suggestion popover as workspace naming.
+Jump across worktrees and tabs in one search. The palette opens with the sidebar's current host and project scope, including individual repository selections. The placeholder in the empty input reads _Jump to..._ — type a repo or worktree and Orca filters accordingly. Typing can still find non-archived worktrees hidden by the sidebar's other visibility toggles, but it keeps that host and repository scope. Slack-style emoji shortcodes (`:rocket:`) use the same suggestion popover as workspace naming.
 
 Press **Tab** in the palette for a host and project filter menu. Project choices are repository-granular. Selected hosts and repositories narrow the result set and show as chips you can remove one at a time. Changes are temporary: closing the palette discards them, and the next open reseeds the filter from the sidebar.
 
 Results include:
 
 - **Recent Chats & Terminals** — with an empty query, up to six recent agent/terminal sessions ranked by activity (needs-you first, then done, then idle). The idle tab you're already viewing is omitted so the list stays actionable; a current tab still appears when it is working, waiting on you, or has unread activity. Rows use the same live attention badges as the tab bar (spinner, question mark, bell, check). If more recent sessions are available, click **See more** to expand the full list; digit shortcuts (`Cmd-1`–`Cmd-6` on macOS, `Ctrl-1`–`Ctrl-6` on Windows / Linux) jump straight to the first rows. Membership and order freeze when the palette opens so rows don't shuffle under the cursor.
-- **Recent Worktrees** — the next empty-query section, ordered by last focus, capped so the list stays scannable.
+- **Recent Workspaces** — the next empty-query section, ordered by last focus, capped so the list stays scannable.
 - Projects and repo groups, so you can jump to a sidebar section by name.
 - Every worktree grouped by repo once you start typing.
 - Worktrees matched by cached GitHub PR title or number (`#123`) and cached GitLab merge request title or number (`!123`) when that review metadata is already available.

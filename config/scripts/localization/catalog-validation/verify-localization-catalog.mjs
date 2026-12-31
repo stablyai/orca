@@ -6,8 +6,7 @@ import { pathToFileURL } from 'node:url'
 import process from 'node:process'
 import { visit as visitJson } from 'jsonc-parser'
 
-// TypeScript 7 is a native CLI; AST consumers still need the legacy JavaScript API.
-import ts from 'typescript-api'
+import { getTypeScript } from '../../tool-invocation/typescript-api.mjs'
 
 import { analysisSignature } from '../../static-analysis/clone-result-cache/analysis-signature.mjs'
 import { openCloneResultCache } from '../../static-analysis/clone-result-cache/clone-result-cache.mjs'
@@ -77,6 +76,7 @@ export function collectLocalizationKeyReferences(
   if (!LOCALIZATION_NAME_RE.test(sourceText)) {
     return references
   }
+  const ts = getTypeScript()
   const searchKeywordNames = createSearchKeywordNames()
 
   rawElements.scanSourceFileWithRawElementGuard(ts, filePath, sourceText, root, {
@@ -84,16 +84,14 @@ export function collectLocalizationKeyReferences(
     violations: rawElementViolations,
     onNode: (node) => recordSearchKeywordImport(node, searchKeywordNames),
     onCall(node, sourceFile) {
-      const name = expressionNameText(node.expression)
-      const functionName = name?.split('.').at(-1)
-      const firstArg = node.arguments[0]
+      const functionName = expressionNameText(node.expression)?.split('.').at(-1)
+      const [firstArg, secondArg] = node.arguments
       if (
         functionName &&
         LOCALIZATION_FUNCTION_NAMES.has(functionName) &&
         firstArg &&
         ts.isStringLiteralLike(firstArg)
       ) {
-        const secondArg = node.arguments[1]
         const fallback = secondArg && ts.isStringLiteralLike(secondArg) ? secondArg.text : undefined
         const keys = pluralFamilyDefaults(ts, firstArg.text, fallback, node.arguments[2]) ?? [
           [firstArg.text, fallback]
@@ -346,6 +344,7 @@ function collectDuplicateCatalogKeys(fileName, text) {
   if (!needsDuplicateDiagnostics(text)) {
     return []
   }
+  const ts = getTypeScript()
   const sourceFile = ts.parseJsonText(fileName, text)
   const duplicates = []
   const visit = (node, prefix) => {

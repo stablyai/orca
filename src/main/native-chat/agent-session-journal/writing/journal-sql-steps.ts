@@ -2,7 +2,7 @@ import { recordCodexHelperSettlement } from '../provider-history/journal-domain-
 import { checkpointJournalRequestEvents } from '../request-failures/journal-writer-request-events'
 import type { JournalSqlMessage } from './journal-sql-message-commit'
 import type Database from '../../../sqlite/sync-database'
-import { agentJournalItemKey } from '../../../../shared/agent-session/journal/agent-session-journal-item-key'
+import { agentJournalItemKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
 import type { JournalWriterCommand } from './journal-writer-command'
 import { journalSqlFailure } from '../journal-sql-failure'
 import {
@@ -28,7 +28,7 @@ import { journalLifecycleMutationItemId } from './journal-lifecycle-mutation'
 import { journalDomainContextHead } from '../continuation/journal-sql-continuation-context'
 import { applyJournalDomainLifecycleOperation } from '../stops/journal-domain-taken-stop'
 
-export type JournalDomainStepsCommit = JournalDomainLifecycleCommit & { value: JournalStepsResult }
+type JournalDomainStepsCommit = JournalDomainLifecycleCommit & { value: JournalStepsResult }
 
 /** Each successful step survives a later failure; failed-step payloads and effects never escape. */
 export function runJournalSqlSteps(

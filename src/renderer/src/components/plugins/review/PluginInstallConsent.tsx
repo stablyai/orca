@@ -2,7 +2,7 @@ import { selectFloatingWorkspaceShortcutsActive } from '@/store/slices/keybindin
 import {
   inactiveFloatingWorkspaceActionIds,
   isFloatingWorkspaceInSettings
-} from '../../../../../shared/settings/floating-workspace-cohort'
+} from '#shared/settings/floating-workspace-cohort'
 import { isPluginReplacedActionDisclosed } from '@/lib/plugins/commands/plugin-command-floating-workspace'
 import { useId, useState } from 'react'
 import {
@@ -14,7 +14,7 @@ import {
   ShieldAlert,
   type LucideIcon
 } from 'lucide-react'
-import type { PluginHostListEntry } from '../../../../../shared/plugins/plugin-list-entry'
+import type { PluginHostListEntry } from '#shared/plugins/plugin-list-entry'
 import { getIntlLocaleForCopy } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
@@ -25,7 +25,7 @@ import {
   pluginCapabilityDescription,
   shownPluginCapabilities
 } from '../presentation/plugin-capability-presentation'
-import { formatKeybindingList } from '../../../../../shared/keybindings/formatting'
+import { formatKeybindingList } from '#shared/keybindings/formatting'
 import { useAppStore } from '@/store'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { PluginTrust } from '@/store/plugins/installation/plugin-access-profile'

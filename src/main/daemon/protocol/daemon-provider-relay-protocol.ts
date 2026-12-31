@@ -235,6 +235,8 @@ export type ProviderRelaySpawnResult =
   | {
       refused: 'stale-bundle' | 'unavailable' | 'chat-running'
       noSpawn?: 'daemon-pre-spawn-refusal' | 'no-control-socket'
+      /** Why, when an error refused it. */
+      message?: string
     }
 
 /**

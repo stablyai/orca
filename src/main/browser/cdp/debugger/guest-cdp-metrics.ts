@@ -1,6 +1,6 @@
 import { AsyncLocalStorage } from 'node:async_hooks'
 import type { WebContents } from 'electron'
-import { withTimeout } from '../../../../shared/concurrency/promise-timeout-fallback'
+import { withTimeout } from '#shared/concurrency/promise-timeout-fallback'
 import { changeOffscreenPageViewport } from '../../backends/offscreen-page-viewport-capture-gate'
 import * as cdp from '../screencast/browser-screencast-debugger-command'
 

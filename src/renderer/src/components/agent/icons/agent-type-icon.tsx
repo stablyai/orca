@@ -1,10 +1,10 @@
 import type React from 'react'
 import { useSyncExternalStore } from 'react'
-import type { AgentType } from '../../../../../shared/agent-status/contracts/agent-status-types'
+import type { AgentType } from '#shared/agent-status/contracts/agent-status-types'
 import { recomputeOn } from '@/lib/recompute-on'
 import { AgentIcon } from './AgentIcon'
 import { AgentLetterIcon } from './agent-icon-glyphs'
-import { agentTypeToIconAgent } from '../../../../../shared/agent-status/presentation/agent-type-icon-agent'
+import { agentTypeToIconAgent } from '#shared/agent-status/presentation/agent-type-icon-agent'
 import {
   customAgentLabelsVersion,
   isRegisteredCustomAgentId,

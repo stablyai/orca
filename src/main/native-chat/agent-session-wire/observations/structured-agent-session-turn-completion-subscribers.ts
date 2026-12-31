@@ -1,6 +1,6 @@
 // Keyed subscriber registry for the turn-completion feed: session-scoped listeners never hear unrelated chats.
 
-import type { ChatStateReader } from './chat-turn-running'
+import type { ObservedChatStateReader } from './chat-turn-running'
 import type { AgentSessionTurnCompletionEvent } from '../../../../shared/agent-session/view/agent-session-turn-completion-wire'
 import type {
   AgentSessionAttentionEdge,
@@ -45,7 +45,7 @@ export type StructuredAgentSessionTurnCompletionSubscriber = {
   /** Every status observation, before any filtering: whether its lead turn runs now. */
   onObserved?: (sessionId: string, running: boolean, awaitingPerson?: boolean) => void
   /** Given a reader of a chat's status as its journal stands now (null when not loaded here). */
-  readsState?: (read: ChatStateReader) => void
+  readsState?: (read: ObservedChatStateReader) => void
 }
 
 export class TurnCompletionSubscriberRegistry {

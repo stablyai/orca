@@ -52,6 +52,7 @@ type PaneTypingDeps = {
   >
   delivery: Pick<TypingDelivery, 'isOpen' | 'hasUndelivered' | 'write' | 'writeAccepted'>
   isBlocked: () => boolean
+  isServerTooOld: () => boolean
 }
 
 /** Where the pane's typing enters. It goes out at once, waits out an outage, or is dropped, and the older input always goes first. */
@@ -156,6 +157,10 @@ export class PaneTyping {
 
   // Hold typing for the known terminal during binding/recovery and through bounded disconnected grace (#25784).
   isHolding(): boolean {
+    return this.waitsForTerminal() && !this.deps.isServerTooOld()
+  }
+
+  private waitsForTerminal(): boolean {
     if (this.deps.bound.destroyed || this.deps.bound.ended) {
       return false
     }

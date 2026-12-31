@@ -1,9 +1,9 @@
 import { capturedAutomationOwner } from '../hosts/automation-captured-owner'
 import { toast } from 'sonner'
-import type { AutomationRun } from '../../../../../shared/automations/history/automation-run'
+import type { AutomationRun } from '#shared/automations/history/automation-run'
 import { translate } from '@/i18n/i18n'
 import { useAppStore } from '@/store/index'
-import { createNonSecureContextUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
+import { createNonSecureContextUuid } from '#shared/identifiers/non-secure-context-uuid'
 import { getAutomationTargetAvailability } from '../hosts/automation-target-availability'
 import {
   rerunAutomationForTarget,

@@ -41,15 +41,25 @@ export function filterRecordByKeys<T>(
   return filtered
 }
 
-export function mergeOwnedRecord<T>(
-  stored: Readonly<Record<string, T>> | undefined,
-  incoming: Readonly<Record<string, T>> | undefined,
-  isOwned: (key: string) => boolean,
-  onForeignRejected?: () => void,
-  omitIfUnchangedPatch?: boolean,
-  canDropStored?: (key: string) => boolean,
+type OwnedRecordMerge<T> = {
+  stored: Readonly<Record<string, T>> | undefined
+  incoming: Readonly<Record<string, T>> | undefined
+  isOwned: (key: string) => boolean
+  onForeignRejected?: () => void
+  omitIfUnchangedPatch?: boolean
+  canDropStored?: (key: string) => boolean
   mergeProtectedValue?: (storedValue: T, incomingValue: T) => T
-): Record<string, T> | undefined {
+}
+
+export function mergeOwnedRecord<T>({
+  stored,
+  incoming,
+  isOwned,
+  onForeignRejected,
+  omitIfUnchangedPatch,
+  canDropStored,
+  mergeProtectedValue
+}: OwnedRecordMerge<T>): Record<string, T> | undefined {
   if (incoming === undefined) {
     return stored ? { ...stored } : undefined
   }
@@ -89,18 +99,31 @@ export function mergeOwnedRecord<T>(
   return merged
 }
 
-export function mergeOwnedWorkspaceMaps(
-  stored: WorkspaceSessionState,
-  incoming: WorkspaceSessionPatch,
-  next: WorkspaceSessionPatch,
-  ownsWorkspace: (key: string) => boolean,
-  ownsTab: (tabId: string) => boolean,
-  requireOwn: boolean,
-  onForeignRejected?: () => void,
-  splitShare?: SplitWorkspaceShareContext,
-  canDropWorkspace?: (key: string) => boolean,
+type OwnedWorkspaceMapsMerge = {
+  stored: WorkspaceSessionState
+  incoming: WorkspaceSessionPatch
+  next: WorkspaceSessionPatch
+  ownsWorkspace: (key: string) => boolean
+  ownsTab: (tabId: string) => boolean
+  requireOwn: boolean
+  onForeignRejected?: () => void
+  splitShare?: SplitWorkspaceShareContext
+  canDropWorkspace?: (key: string) => boolean
   canDropTab?: (tabId: string) => boolean
-): void {
+}
+
+export function mergeOwnedWorkspaceMaps({
+  stored,
+  incoming,
+  next,
+  ownsWorkspace,
+  ownsTab,
+  requireOwn,
+  onForeignRejected,
+  splitShare,
+  canDropWorkspace,
+  canDropTab
+}: OwnedWorkspaceMapsMerge): void {
   const makeLazyBrowserPredicate = (pred: (key: string) => boolean): ((key: string) => boolean) => {
     let cached: ((key: string) => boolean) | null = null
     return (key: string): boolean => {
@@ -132,18 +155,18 @@ export function mergeOwnedWorkspaceMaps(
     ) {
       return
     }
-    const merged = mergeOwnedRecord(
-      storedMap,
-      incomingMap ?? {},
+    const merged = mergeOwnedRecord({
+      stored: storedMap,
+      incoming: incomingMap ?? {},
       isOwned,
       onForeignRejected,
-      requireOwn,
+      omitIfUnchangedPatch: requireOwn,
       canDropStored,
-      canDropStored
+      mergeProtectedValue: canDropStored
         ? (storedValue, incomingValue) =>
             mergeProtectedEntriesSetValue(field, storedValue, incomingValue)
         : undefined
-    )
+    })
     if (merged === undefined) {
       Reflect.deleteProperty(next, field)
     } else {

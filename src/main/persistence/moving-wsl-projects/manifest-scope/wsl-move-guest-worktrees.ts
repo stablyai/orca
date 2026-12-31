@@ -5,7 +5,7 @@ import type { WslGuestWorktrees } from './wsl-move-drive-workspaces'
 
 const READ_TIMEOUT_MS = 10_000
 
-export const GUEST_WORKTREES_SCRIPT = `repo=$1
+const GUEST_WORKTREES_SCRIPT = `repo=$1
 shift
 for letter in "$@"; do
   root=$(wslpath -u "$letter:\\\\" 2>/dev/null) && printf 'mount %s %s\\n' "$letter" "$root"

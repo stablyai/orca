@@ -43,9 +43,9 @@ function parseProject(value: unknown): WslMovedProject | null {
 }
 
 /** Why a record could not be read; only `damaged` (not JSON, or not a record at all) is repairable. */
-export type WslMovedChatRecordFailure = 'io' | 'damaged' | 'version' | 'entry'
+type WslMovedChatRecordFailure = 'io' | 'damaged' | 'version' | 'entry'
 
-export type WslMovedChatRecordRead =
+type WslMovedChatRecordRead =
   | { projects: WslMovedProject[]; absent?: true }
   | { failure: WslMovedChatRecordFailure; error: unknown; raw?: string }
 
@@ -138,7 +138,7 @@ export function wslMovedRecordKey(project: { kind: WslMovedProjectKind; id: stri
   return `${project.kind}:${project.id}`
 }
 
-export type WslMovedChatRecordInputs = {
+type WslMovedChatRecordInputs = {
   /** What the retained rows and the move journal say today. */
   derived: readonly WslMovedProject[]
   /** `wslMovedRecordKey`s of the local rows a move can retain, moved or not. */

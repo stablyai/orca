@@ -1,7 +1,7 @@
-import { isRootAgentJournalItem } from '../../../../../shared/agent-session/journal/agent-session-journal-producer'
-import type { AgentJournalRenderItem } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
-import { readAgentJournalTurn } from '../../../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
-import { codexCollabRowAgentIds } from '../../../../../shared/agent-hook-listener/providers/codex/codex-collab-agent-tools'
+import { isRootAgentJournalItem } from '#shared/agent-session/journal/agent-session-journal-producer'
+import type { AgentJournalRenderItem } from '#shared/agent-session/journal/agent-session-journal-types'
+import { readAgentJournalTurn } from '#shared/agent-session/lifecycle/records/agent-session-turn-record'
+import { codexCollabRowAgentIds } from '#shared/agent-hook-listener/providers/codex/codex-collab-agent-tools'
 import { chatWorkerDispatches } from './chat-worker-error-escalation'
 import { hostJournal, type ChatModelWaitJournal } from './chat-model-wait-journal'
 import {
@@ -307,6 +307,11 @@ export class ChatWorkerModelWait {
   private elapsed(sessionId: string, watch: Watch): void {
     if (this.watches.get(sessionId) !== watch) {
       return
+    }
+    const sleepEnd = this.deps.chatSleepingUntil?.(sessionId) ?? 0
+    if (sleepEnd > watch.activityAt) {
+      watch.activityAt = Math.min(sleepEnd, this.now())
+      clearChatWorkerModelWaitStalls(watch)
     }
     const waited = this.now() - watch.activityAt
     const remaining = this.waitLimit(watch) - waited

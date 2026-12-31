@@ -1,13 +1,13 @@
 import { withReconnectJitter } from '#shared/network/reconnect-jitter'
 
 /** A relaunch on a warm VM measured ~0.9 s; a slow deploy ~11 s. Seven tries span ~1 minute. */
-export const WSL_ORCAD_RECONNECT_DELAYS_MS = [250, 1_000, 2_000, 4_000, 8_000, 15_000, 30_000]
+const WSL_ORCAD_RECONNECT_DELAYS_MS = [250, 1_000, 2_000, 4_000, 8_000, 15_000, 30_000]
 /** Re-checks of an unanswered probe never give up; a failed probe proves nothing. */
-export const WSL_ORCAD_VERIFY_RETRY_CAP_MS = 30_000
+const WSL_ORCAD_VERIFY_RETRY_CAP_MS = 30_000
 /** A connection that stayed ready this long restarts the ladder on its next drop. */
-export const WSL_ORCAD_STABLE_MS = 60_000
+const WSL_ORCAD_STABLE_MS = 60_000
 
-export type WslOrcadReconnectDecision =
+type WslOrcadReconnectDecision =
   | { kind: 'retry'; attempt: number; delayMs: number }
   | { kind: 'give-up'; attempts: number }
 

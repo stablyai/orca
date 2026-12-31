@@ -156,6 +156,7 @@ export function execFileCapture(
             ? {
                 detached: true,
                 ownedPosixGroup: true,
+                terminationGraceMs: options.terminationGraceMs,
                 onOverflow: stop,
                 onError: stop,
                 ...(process.platform !== 'darwin'
@@ -272,7 +273,12 @@ export function execFileCapture(
             }
           })
         } else {
-          groupTermination = createPosixGroupTermination(child, reportChildTerminated)
+          groupTermination = createPosixGroupTermination(
+            child,
+            reportChildTerminated,
+            false,
+            options.terminationGraceMs
+          )
           child.once('close', groupTermination.close)
         }
       } else {
