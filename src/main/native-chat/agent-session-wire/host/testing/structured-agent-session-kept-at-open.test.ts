@@ -587,21 +587,17 @@ it.skipIf(process.platform === 'win32')(
         updateRecord,
         evictProvenDeadOwner
       }
-      const probeRecord = createStructuredAgentSessionOwnerProbe('local')
+      const recovery = {
+        // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: recovery reads only hostId and these three methods
+        store: store as never,
+        probeRecord: createStructuredAgentSessionOwnerProbe('local'),
+        now: () => 10,
+        stopOwnerProcess
+      }
 
       // While daemon is silent ('unknown'), recovery stays unresolved and keeps ownerProcess intact.
       expect(
-        await resolveStructuredSessionRecovery(
-          // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: recovery reads only store/probe/now/stop
-          {
-            store: store as never,
-            probeRecord,
-            now: () => 10,
-            stopOwnerProcess,
-            holdForTerminalHost: true
-          },
-          SESSION
-        )
+        await resolveStructuredSessionRecovery({ ...recovery, holdForTerminalHost: true }, SESSION)
       ).toBe('unresolved')
       expect(updateRecord).not.toHaveBeenCalled()
       expect(stopOwnerProcess).not.toHaveBeenCalled()
@@ -610,26 +606,14 @@ it.skipIf(process.platform === 'win32')(
 
       // A send meanwhile starts at once: its own gate asks the daemon, so nothing refuses it earlier.
       const held = current
-      expect(
-        await resolveStructuredSessionRecovery(
-          // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: recovery reads only store/probe/now/stop
-          { store: store as never, probeRecord, now: () => 10, stopOwnerProcess },
-          SESSION
-        )
-      ).toBe('resolved')
+      expect(await resolveStructuredSessionRecovery(recovery, SESSION)).toBe('resolved')
       expect(stopOwnerProcess).not.toHaveBeenCalled()
       expect(current.lease.claimStatus).toBe('released')
       current = held
 
       // Once daemon lists the relay ('kept'), recovery releases unproven without signalling the PID.
       listing = [relay('r-silent')]
-      expect(
-        await resolveStructuredSessionRecovery(
-          // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: recovery reads only store/probe/now/stop
-          { store: store as never, probeRecord, now: () => 11, stopOwnerProcess },
-          SESSION
-        )
-      ).toBe('resolved')
+      expect(await resolveStructuredSessionRecovery(recovery, SESSION)).toBe('resolved')
       expect(stopOwnerProcess).not.toHaveBeenCalled()
       expect(current.lease.ownerProcess).toBeNull()
 
@@ -657,13 +641,7 @@ it.skipIf(process.platform === 'win32')(
       current = { ...live, lease: { ...live.lease, handoffStage: 'recovering' } }
       listing = [relay('r-silent', { code: 0, signal: null })]
       expect(await relays.providerRelayRunLiveness(live, { fresh: true })).toBe('gone')
-      expect(
-        await resolveStructuredSessionRecovery(
-          // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: recovery reads only store/probe/now/stop
-          { store: store as never, probeRecord, now: () => 12, stopOwnerProcess },
-          SESSION
-        )
-      ).toBe('resolved')
+      expect(await resolveStructuredSessionRecovery(recovery, SESSION)).toBe('resolved')
       expect(evictProvenDeadOwner).toHaveBeenCalledTimes(1)
     } finally {
       if (!liveDaemon.killed) {
