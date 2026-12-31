@@ -5,6 +5,8 @@ import { expect, it, vi } from 'vitest'
 import { runProcess } from '@orca/process-host'
 import { resolveInfisicalBatch } from './infisical-secret-provider'
 import { resolveInfisicalCliSessionBatch } from './infisical-cli-session-provider'
+import { verifyInfisicalConnection } from './infisical-connection'
+import { resolvePinnedInfisicalMachine, verifyInfisicalMachine } from './infisical-machine-http'
 import { HostProjectSecretBindingStore } from './host-project-secret-binding-store'
 import type { Project } from '#shared/project/project-types'
 
@@ -51,7 +53,7 @@ it('preserves exact values without assigning hidden, ambiguous or unsolicited ro
       { ...context, name: 'FLAGGED', secretKey: 'FLAGGED' },
       { ...context, name: 'OMITTED', secretKey: 'OMITTED' }
     ],
-    { credentials: { INFISICAL_TOKEN: 'synthetic-machine-token' } }
+    { credentials: { INFISICAL_TOKEN: machineToken('synthetic-machine-token') } }
   )
 
   expect(Object.fromEntries(result.resolved)).toEqual({
@@ -84,8 +86,10 @@ it('keeps queries and credentials scoped to the intended environment and process
       expect(env?.SSL_CERT_DIR).toBeUndefined()
       expect(env?.HTTPS_PROXY).toBe('http://proxy.example:8080')
       expect(env?.INFISICAL_DISABLE_UPDATE_CHECK).toBe('1')
-      expect(env?.INFISICAL_UNIVERSAL_AUTH_ACCESS_TOKEN).toBe('synthetic-machine-token')
-      expect(args).not.toContain('synthetic-machine-token')
+      expect(env?.INFISICAL_UNIVERSAL_AUTH_ACCESS_TOKEN).toBe(
+        machineToken('synthetic-machine-token')
+      )
+      expect(args).not.toContain(machineToken('synthetic-machine-token'))
       expect(args).toContain('--domain=https://infisical.example')
       expect(args.slice(args.indexOf('--') + 1)).toEqual(['SAME_KEY'])
       if (process.platform === 'win32') {
@@ -120,7 +124,7 @@ it('keeps queries and credentials scoped to the intended environment and process
         domain: ' https://infisical.example/api/ ',
         credentials: {
           INFISICAL_UNIVERSAL_AUTH_ACCESS_TOKEN: ' ',
-          INFISICAL_TOKEN: 'synthetic-machine-token'
+          INFISICAL_TOKEN: machineToken('synthetic-machine-token')
         }
       }
     )
@@ -140,7 +144,7 @@ it('rejects line separators in a trusted host URL before invoking the CLI', asyn
     [{ name: 'DB', infisicalProjectId: 'fixture', environment: 'dev', path: '/', secretKey: 'DB' }],
     {
       domain: 'https://infisical.example\u2028',
-      credentials: { INFISICAL_TOKEN: 'synthetic-only' }
+      credentials: { INFISICAL_TOKEN: machineToken('synthetic-only') }
     }
   )
   expect(result.resolved.size).toBe(0)
@@ -168,12 +172,19 @@ it('classifies a 403 unverifiable token signature from another instance as an au
     ],
     {
       domain: 'https://eu.infisical.com',
-      credentials: { INFISICAL_TOKEN: 'synthetic-only' }
+      credentials: { INFISICAL_TOKEN: machineToken('synthetic-only') }
     }
   )
   expect(result.resolved.size).toBe(0)
   expect(result.errors.get('API_KEY')).toBe('Infisical authentication failed or expired')
 })
+
+function machineToken(signature: string): string {
+  const claims = Buffer.from('{"authTokenType":"identityAccessToken","exp":4102444800}').toString(
+    'base64url'
+  )
+  return `eyJhbGciOiJ0ZXN0In0.${claims}.${signature}`
+}
 
 const sessionScope = { infisicalProjectId: 'fixture', environment: 'dev', path: '/backend' }
 const sessionHost = { profile: 'demo-eu' }
@@ -190,6 +201,218 @@ const sessionVerified = {
 function cliOutput(stdout = '', stderr = '', code = 0) {
   return { code, stdout, stderr, signal: null, timedOut: false }
 }
+
+it('verifies a self-hosted profile without a host pin and refuses a different pinned instance', async () => {
+  const domain = 'https://infisical.example.invalid'
+  vi.stubEnv('INFISICAL_DOMAIN', undefined)
+  let statusCalls = 0
+  const command = vi.mocked(runProcess)
+  command.mockImplementation(async ({ args = [] }) => {
+    if (args.includes('current')) {
+      return cliOutput(`Profile: demo-eu\nDomain: ${domain}\n`)
+    }
+    statusCalls++
+    return cliOutput(JSON.stringify({ sessions: [{ ...sessionVerified, domain }] }))
+  })
+  try {
+    expect(
+      await verifyInfisicalConnection({ mode: 'cli-session', profile: 'demo-eu' })
+    ).toMatchObject({ status: 'verified', profile: 'demo-eu' })
+    vi.stubEnv('INFISICAL_DOMAIN', 'https://eu.infisical.com')
+    expect(
+      await verifyInfisicalConnection({ mode: 'cli-session', profile: 'demo-eu' })
+    ).toMatchObject({ status: 'domain-untrusted' })
+    expect(statusCalls).toBe(1)
+  } finally {
+    command.mockReset()
+    vi.unstubAllEnvs()
+  }
+})
+
+it('honors legacy verification proxy and CA but skips all I/O for expired machine JWTs', async () => {
+  const domain = 'https://eu.infisical.com'
+  const context = { mode: 'machine', domain, environmentBacked: true } as const
+  const token = machineToken('synthetic-only')
+  const expired = `eyJhbGciOiJ0ZXN0In0.${Buffer.from('{"authTokenType":"identityAccessToken","exp":1}').toString('base64url')}.signature`
+  const personal = `eyJhbGciOiJ0ZXN0In0.${Buffer.from('{"authTokenType":"accessToken","exp":4102444800}').toString('base64url')}.signature`
+  const certificate = path.join(tmpdir(), 'synthetic-ca.pem')
+  const command = vi.mocked(runProcess)
+  vi.stubEnv('HTTPS_PROXY', 'http://proxy.example.invalid:8080')
+  vi.stubEnv('SSL_CERT_FILE', certificate)
+  let calls = 0
+  command.mockImplementation(async ({ env, args = [], cwd }) => {
+    calls++
+    if (
+      args.includes(token) ||
+      env?.INFISICAL_TOKEN !== token ||
+      env.SSL_CERT_FILE !== certificate ||
+      env.HOME !== cwd ||
+      env.HTTPS_PROXY !== 'http://proxy.example.invalid:8080'
+    ) {
+      return cliOutput('', '', 1)
+    }
+    return cliOutput(
+      JSON.stringify({
+        sessions: [
+          {
+            principalType: 'machine-identity',
+            status: 'authenticated',
+            domain,
+            verification: { state: 'verified' }
+          }
+        ]
+      })
+    )
+  })
+  try {
+    expect(await verifyInfisicalConnection({ ...context, token: expired })).toEqual({
+      status: 'token-rejected'
+    })
+    expect(await verifyInfisicalConnection({ ...context, token: personal })).toEqual({
+      status: 'token-rejected'
+    })
+    expect(
+      (
+        await resolveInfisicalBatch([{ ...sessionScope, secretKey: 'DB', name: 'DB' }], {
+          domain,
+          credentials: { INFISICAL_TOKEN: personal }
+        })
+      ).resolved.size
+    ).toBe(0)
+    expect(await verifyInfisicalConnection({ ...context, token })).toEqual({ status: 'verified' })
+    expect(calls).toBe(1)
+  } finally {
+    command.mockReset()
+    vi.unstubAllEnvs()
+  }
+})
+
+it('bounds pinned HTTP requests, rejects mismatched scope, and never starts extra work after the deadline', async () => {
+  const domain = 'https://eu.infisical.com'
+  const token = machineToken('synthetic-only')
+  const queries = ['FIRST', 'SECOND', 'THIRD'].map((name) => ({
+    ...sessionScope,
+    secretKey: name,
+    name
+  }))
+  let requests = 0
+  let active = 0
+  let peak = 0
+  vi.stubGlobal('fetch', async (url: URL, init: RequestInit) => {
+    if (init.redirect !== 'error' || url.origin !== domain) {
+      throw new Error('Unpinned machine request')
+    }
+    requests++
+    active++
+    peak = Math.max(peak, active)
+    await Promise.resolve()
+    active--
+    if (url.pathname.endsWith('/FIRST')) {
+      return Response.json(
+        {
+          message: 'The access token signature could not be verified'
+        },
+        { status: 403 }
+      )
+    }
+    return Response.json({
+      secret: {
+        secretKey: url.pathname.split('/').at(-1),
+        secretValue: 'discard-this',
+        environment: 'wrong-scope'
+      }
+    })
+  })
+  try {
+    expect(
+      (await resolvePinnedInfisicalMachine(queries, domain, token, Date.now() - 1)).errors.size
+    ).toBe(3)
+    expect(requests).toBe(0)
+    const result = await resolvePinnedInfisicalMachine(queries, domain, token)
+    expect(result.resolved.size).toBe(0)
+    expect(result.errors.get('FIRST')).toBe('Infisical authentication failed or expired')
+    expect(result.errors.get('SECOND')).toBe('Invalid Infisical CLI response')
+    expect(peak).toBe(2)
+  } finally {
+    vi.unstubAllGlobals()
+  }
+})
+
+it('treats a cancelled machine identity response body as a network failure', async () => {
+  const controller = new AbortController()
+  vi.stubGlobal(
+    'fetch',
+    async () =>
+      new Response(
+        new ReadableStream({
+          pull(stream) {
+            controller.abort()
+            stream.error(new DOMException('Aborted', 'AbortError'))
+          }
+        })
+      )
+  )
+  expect(
+    await verifyInfisicalMachine(
+      'https://eu.infisical.com',
+      machineToken('synthetic'),
+      controller.signal
+    )
+  ).toEqual({ status: 'network' })
+})
+
+it('discovers the active personal profile without listing other profiles or forwarding machine credentials', async () => {
+  vi.stubEnv('INFISICAL_TOKEN', 'synthetic-inherited-token')
+  vi.stubEnv('INFISICAL_PROFILE', 'foreign-profile')
+  vi.stubEnv('INFISICAL_DOMAIN', 'https://eu.infisical.com')
+  const command = vi.mocked(runProcess)
+  let observedProfile: string | undefined
+  let listRequests = 0
+  command.mockImplementation(async ({ args = [], env }) => {
+    if (env?.INFISICAL_TOKEN || env?.INFISICAL_PROFILE) {
+      return cliOutput('', '', 1)
+    }
+    if (args.includes('current') && args.includes('--plain')) {
+      return cliOutput('demo-eu\n')
+    }
+    if (args.includes('list')) {
+      listRequests++
+      return cliOutput(
+        `CURRENT  NAME     EMAIL          ORGANIZATION  SESSION  DOMAIN  DIRECTORY SCOPES\n*        demo-eu  omitted@test   Fixture       valid    example /private/example\n         demo-us  omitted@test   Fixture       valid    example -\n`
+      )
+    }
+    if (args.includes('current') && args.includes('--profile=demo-eu')) {
+      return cliOutput('Profile: demo-eu\nDomain: https://eu.infisical.com\n')
+    }
+    if (args.includes('status')) {
+      observedProfile = args.find((item) => item.startsWith('--profile='))
+      return cliOutput(
+        JSON.stringify({ sessions: [{ ...sessionVerified, verification: { state: 'unknown' } }] })
+      )
+    }
+    throw new Error('Unexpected CLI command')
+  })
+  try {
+    await expect(verifyInfisicalConnection({ mode: 'cli-session' })).resolves.toEqual({
+      status: 'network',
+      profile: 'demo-eu',
+      profiles: undefined
+    })
+    expect(observedProfile).toBe('--profile=demo-eu')
+    expect(listRequests).toBe(0)
+    await expect(
+      verifyInfisicalConnection({ mode: 'cli-session', profile: 'demo-eu', listProfiles: true })
+    ).resolves.toEqual({
+      status: 'network',
+      profile: 'demo-eu',
+      profiles: ['demo-eu', 'demo-us']
+    })
+    expect(listRequests).toBe(1)
+  } finally {
+    command.mockReset()
+    vi.unstubAllEnvs()
+  }
+})
 
 it('drops an in-flight personal read when the host changes authentication and rechecks after logout', async () => {
   const dir = await mkdtemp(path.join(tmpdir(), 'orca-infisical-auth-switch-'))
@@ -225,7 +448,13 @@ it('drops an in-flight personal read when the host changes authentication and re
   const exporting = Promise.withResolvers<void>()
   const release = Promise.withResolvers<void>()
   vi.stubEnv('INFISICAL_DOMAIN', 'https://eu.infisical.com')
-  vi.stubEnv('INFISICAL_UNIVERSAL_AUTH_ACCESS_TOKEN', 'synthetic-machine-token')
+  vi.stubEnv('INFISICAL_UNIVERSAL_AUTH_ACCESS_TOKEN', machineToken('synthetic-machine-token'))
+  vi.stubGlobal('fetch', async (url: URL, init: RequestInit) => {
+    if (url.origin !== sessionVerified.domain || init.redirect !== 'error') {
+      throw new Error('Unpinned machine request')
+    }
+    return Response.json({ secret: { secretKey: 'DB', secretValue: 'machine-value' } })
+  })
   try {
     await store.setBinding(
       { projectId: project.id, kind: 'infisical', name: 'DB', secretKey: 'DB' },
@@ -275,7 +504,7 @@ it('drops an in-flight personal read when the host changes authentication and re
     holdNextExport = true
     const ongoing = read()
     await Promise.race([exporting.promise, ongoing])
-    vi.stubEnv('INFISICAL_UNIVERSAL_AUTH_ACCESS_TOKEN', 'synthetic-rotated-token')
+    vi.stubEnv('INFISICAL_UNIVERSAL_AUTH_ACCESS_TOKEN', machineToken('synthetic-rotated-token'))
     const otherProject = { ...project, id: 'other-project' }
     await store.setBinding(
       {
@@ -322,6 +551,7 @@ it('drops an in-flight personal read when the host changes authentication and re
     expect((await personal).resolvedEnv).toEqual({})
     expect((await read()).resolvedEnv).toEqual({ DB: 'machine-value' })
   } finally {
+    vi.unstubAllGlobals()
     release.resolve()
     vi.unstubAllEnvs()
     vi.mocked(runProcess).mockReset()
@@ -330,8 +560,8 @@ it('drops an in-flight personal read when the host changes authentication and re
 })
 
 it('recovers requested aliases after a denied key and confines personal authentication to the CLI', async () => {
-  vi.stubEnv('INFISICAL_TOKEN', 'synthetic-machine-token')
-  vi.stubEnv('INFISICAL_UNIVERSAL_AUTH_ACCESS_TOKEN', 'synthetic-primary-token')
+  vi.stubEnv('INFISICAL_TOKEN', machineToken('synthetic-machine-token'))
+  vi.stubEnv('INFISICAL_UNIVERSAL_AUTH_ACCESS_TOKEN', machineToken('synthetic-primary-token'))
   vi.stubEnv('INFISICAL_PROFILE', 'wrong-account')
   vi.stubEnv('INFISICAL_ORG', 'wrong-org')
   vi.stubEnv('INFISICAL_DOMAIN', 'http://wrong.example')

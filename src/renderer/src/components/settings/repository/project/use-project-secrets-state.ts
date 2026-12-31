@@ -246,11 +246,9 @@ export function useProjectSecretsState(project: Project | null, yamlHooks: OrcaH
       : undefined
 
   const infisicalUpdateMessage = () =>
-    t(
-      'settings.project.infisical.hostUnsupported',
-      'Update Orca on {{host}} to use Infisical there.',
-      { host: activeHostLabel }
-    )
+    t('settings.project.infisical.hostUnsupported', 'Update Orca on {{host}} to use Infisical.', {
+      host: activeHostLabel
+    })
 
   const saveBinding = async (
     input: SecretBindingSaveInput,
@@ -297,7 +295,7 @@ export function useProjectSecretsState(project: Project | null, yamlHooks: OrcaH
         throw new Error(
           t(
             'settings.project.infisical.bindingSaveFailed',
-            'Could not save the Infisical binding on {{host}}. Check the provider settings and try again.',
+            'Could not save the Infisical secret on {{host}}. Review its settings and try again.',
             { host: activeHostLabel }
           )
         )
@@ -350,7 +348,7 @@ export function useProjectSecretsState(project: Project | null, yamlHooks: OrcaH
             key: hostKey,
             message: t(
               'settings.project.infisical.checkFailed',
-              'Could not check Infisical on {{host}}. Check the provider settings and try again.',
+              'Could not check Infisical on {{host}}. Check the host connection and try again.',
               { host: activeHostLabel }
             )
           })

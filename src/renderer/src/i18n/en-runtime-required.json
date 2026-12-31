@@ -3976,6 +3976,10 @@
         "secretCount_one": "{{count}} secret",
         "secretCount_other": "{{count}} secrets"
       },
+      "infisical": {
+        "cliProfileHelp": "On this host, sign in with <code>infisical login</code> and find your profile with <code>infisical profile current --plain</code>.",
+        "machineHelp": "On this host, set Orca’s <code>INFISICAL_UNIVERSAL_AUTH_ACCESS_TOKEN</code> environment variable to a machine access token. Restart Orca after changing it."
+      },
       "members": {
         "refreshAdded_one": "Added {{count}} repository from folder",
         "refreshAdded_other": "Added {{count}} repositories from folder"

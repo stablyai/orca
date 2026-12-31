@@ -81,6 +81,7 @@ export const editBinding = defineFixture({
       projectId="demo-orca-project"
       secretName="DATABASE_URL"
       hostLabel="Demo execution host"
+      isRemoteHost={false}
       hasExistingBinding
       initialKind="infisical"
       initialInfisicalReference={{ secretKey: 'BACKEND_DATABASE_URL', environment: 'staging' }}

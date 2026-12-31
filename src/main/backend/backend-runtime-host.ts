@@ -35,7 +35,10 @@ import {
 import { ORCHESTRATION_CONTRACT_VERSION } from '../../shared/orchestration/orchestration-runtime-capabilities'
 import type { RuntimeRpcResponse } from '../../shared/remote-runtime/rpc/runtime-rpc-envelope'
 import { setNetworkProxySettingsSource } from '../browser/network/execution-routes/browser-network-proxy-settings-source'
-import { desktopRuntimeDispatchOptions } from '../runtime/client/desktop-renderer-runtime-capabilities'
+import {
+  desktopRuntimeDispatchOptions,
+  desktopRuntimeSubscriptionOptions
+} from '../runtime/client/desktop-renderer-runtime-capabilities'
 import type { OrcaRuntimeService } from '../runtime/orca-runtime'
 import { RpcDispatcher } from '../runtime/rpc/dispatcher'
 import { DEFAULT_RPC_DISPATCH_CONFIG } from '../runtime/rpc/methods/eager-rpc-method-registry'
@@ -281,7 +284,10 @@ export async function startDesktopBackendRuntimeHost(args: {
               } catch {}
             })
           },
-          { ...desktopRuntimeDispatchOptions(rpc.connectionId, signal), windowKey: rpc.windowKey }
+          {
+            ...desktopRuntimeSubscriptionOptions(rpc.connectionId, signal, rpc.method),
+            windowKey: rpc.windowKey
+          }
         )
         if (emittedError) {
           await eventTail

@@ -23,6 +23,33 @@ export type InfisicalHostAuthState =
   | { status: 'configured'; selection: InfisicalHostAuthSelection }
   | { status: 'stale' }
 
+export type InfisicalConnectionStatus =
+  | 'verified'
+  | 'cli-missing'
+  | 'session-required'
+  | 'vault-unavailable'
+  | 'network'
+  | 'domain-untrusted'
+  | 'token-required'
+  | 'token-rejected'
+  | 'unavailable'
+
+export type InfisicalConnectionResult = {
+  status: InfisicalConnectionStatus
+  profile?: string
+  profiles?: string[]
+}
+
+export type InfisicalMachineAuthStatus = {
+  revision: string | null
+  source: 'environment' | 'stored' | 'none'
+  storedDomain?: string
+  storedInactive?: boolean
+  environmentDomain?: string
+  trustedDomain?: string
+  environmentAvailable: boolean
+}
+
 export type HostSecretBindingValue =
   | {
       kind: 'host-vault'

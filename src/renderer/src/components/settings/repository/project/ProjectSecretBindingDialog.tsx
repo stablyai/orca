@@ -41,6 +41,7 @@ type ProjectSecretBindingDialogProps = {
   secretName?: string
   existingNames?: ReadonlySet<string>
   hostLabel: string
+  isRemoteHost: boolean
   hasExistingBinding: boolean
   connectors?: ProjectSecretConnectorsConfig
   initialKind?: ProjectSecretProviderKind
@@ -73,6 +74,7 @@ export function ProjectSecretBindingDialog({
   secretName: initialSecretName = '',
   existingNames,
   hostLabel,
+  isRemoteHost,
   hasExistingBinding,
   connectors,
   initialKind,
@@ -266,7 +268,9 @@ export function ProjectSecretBindingDialog({
                   })}
           </DialogTitle>
           <DialogDescription>
-            {t('settings.project.secrets.savedOnHost', 'Saved on {{host}}', { host: hostLabel })}
+            {isRemoteHost
+              ? t('settings.project.secrets.savedOnHost', 'Saved on {{host}}', { host: hostLabel })
+              : t('settings.project.secrets.savedOnThisDevice', 'Saved on this device')}
           </DialogDescription>
         </DialogHeader>
 

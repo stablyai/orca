@@ -3,6 +3,8 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { execPath } from 'node:process'
 import { runProcess } from '@orca/process-host'
+import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
+import type { InfisicalHostAuthSelection } from '#shared/project/secrets/project-secret-types'
 import { resolveWindowsCmdShimAsync } from '@orca/process-host/windows-cmd-shim-resolution'
 import { resolveWindowsPathExecutableDetailedAsync } from '@orca/process-host/windows-path-executable'
 import {
@@ -21,10 +23,49 @@ export type InfisicalQuery = {
 /** Supplied by the executing host. Each batch uses one instance and machine identity. */
 export type InfisicalHostContext = {
   domain?: string
+  deadline?: number
+  credentialRevision?: string
+  pinned?: boolean
   credentials: {
     INFISICAL_UNIVERSAL_AUTH_ACCESS_TOKEN?: string
     INFISICAL_TOKEN?: string
   }
+}
+
+export type InfisicalResolution = {
+  auth:
+    | { mode: 'machine'; host: InfisicalHostContext }
+    | (Extract<InfisicalHostAuthSelection, { mode: 'cli-session' }> & {
+        domain?: string
+        deadline?: number
+      })
+    | { mode: 'stale' | 'unconfigured' | 'refused' }
+  infisicalProjectId: string
+  environment: string
+  path: string
+}
+
+export function infisicalResolutionScope(
+  infisical: InfisicalResolution | undefined,
+  infisicalGeneration: number
+): string {
+  return infisical
+    ? JSON.stringify([
+        infisical.auth.mode === 'machine'
+          ? [
+              infisical.auth.host.credentialRevision ?? infisicalGeneration,
+              infisical.auth.host.domain
+            ]
+          : null,
+        infisical.auth.mode,
+        infisical.auth.mode === 'cli-session'
+          ? [infisical.auth.profile, infisical.auth.domain]
+          : null,
+        infisical.infisicalProjectId,
+        infisical.environment,
+        infisical.path
+      ])
+    : ''
 }
 
 const DEFAULT_DOMAIN = 'https://app.infisical.com'
@@ -147,7 +188,7 @@ export function infisicalCliEnvironment(cwd: string): NodeJS.ProcessEnv {
   }
 }
 
-function childEnvironment(cwd: string, token: string): NodeJS.ProcessEnv {
+export function machineCliEnvironment(cwd: string): NodeJS.ProcessEnv {
   return {
     ...infisicalCliEnvironment(cwd),
     HOME: cwd,
@@ -156,8 +197,47 @@ function childEnvironment(cwd: string, token: string): NodeJS.ProcessEnv {
     XDG_CACHE_HOME: cwd,
     APPDATA: cwd,
     LOCALAPPDATA: cwd,
-    INFISICAL_UNIVERSAL_AUTH_ACCESS_TOKEN: token
+    XDG_DATA_HOME: cwd
   }
+}
+
+// Untrusted claims may only reject an input. The server still authenticates it.
+export function isInfisicalMachineAccessToken(token: string): boolean {
+  const parts = token.split('.')
+  if (token.length > 8192 || parts.length !== 3 || !parts.every((part) => /^[\w-]+$/.test(part))) {
+    return false
+  }
+  try {
+    const claims: unknown = JSON.parse(Buffer.from(parts[1]!, 'base64url').toString('utf8'))
+    if (
+      !claims ||
+      typeof claims !== 'object' ||
+      !('authTokenType' in claims) ||
+      claims.authTokenType !== 'identityAccessToken'
+    ) {
+      return false
+    }
+    if (!('exp' in claims)) {
+      return true
+    }
+    return (
+      typeof claims.exp === 'number' &&
+      Number.isFinite(claims.exp) &&
+      claims.exp * 1000 > Date.now()
+    )
+  } catch {
+    return false
+  }
+}
+
+export function infisicalTimeRemaining(deadline?: number): number {
+  return Math.max(
+    0,
+    Math.min(
+      INFISICAL_QUERY_TIMEOUT_MS,
+      deadline === undefined ? INFISICAL_QUERY_TIMEOUT_MS : deadline - Date.now()
+    )
+  )
 }
 
 export async function findInfisicalCli(
@@ -241,6 +321,16 @@ export async function resolveInfisicalBatch(
   const credentials = host.credentials
   const primary = credentials.INFISICAL_UNIVERSAL_AUTH_ACCESS_TOKEN
   const token = primary?.trim() ? primary : credentials.INFISICAL_TOKEN
+  if (token && !token.startsWith('st.') && !isInfisicalMachineAccessToken(token)) {
+    fail([...groups.values()].flat(), 'Infisical authentication failed or expired')
+    return { resolved, errors }
+  }
+  const timeRemaining = infisicalTimeRemaining(host.deadline)
+  if (!timeRemaining) {
+    fail([...groups.values()].flat(), 'Infisical CLI query timed out')
+    return { resolved, errors }
+  }
+  const signal = AbortSignal.timeout(timeRemaining)
   if (!domain || !token || !/^[^\s\p{Cc}]+$/u.test(token) || token.startsWith('st.')) {
     fail(
       [...groups.values()].flat(),
@@ -260,14 +350,15 @@ export async function resolveInfisicalBatch(
     fail([...groups.values()].flat(), 'Could not isolate the Infisical CLI working directory')
     return { resolved, errors }
   }
-  const signal = AbortSignal.timeout(INFISICAL_QUERY_TIMEOUT_MS)
-  const env = childEnvironment(cwd, token)
+  const env = { ...machineCliEnvironment(cwd), INFISICAL_UNIVERSAL_AUTH_ACCESS_TOKEN: token }
   try {
-    const cli = await findInfisicalCli(env).catch(() => null)
+    const cli = await waitForPromiseWithSignal(findInfisicalCli(env), signal).catch(() => null)
     if (!cli) {
       fail(
         [...groups.values()].flat(),
-        'Install the Infisical CLI as an executable or a supported npm shim on this host'
+        signal.aborted
+          ? 'Infisical CLI query timed out'
+          : 'Install the Infisical CLI as an executable or a supported npm shim on this host'
       )
       return { resolved, errors }
     }

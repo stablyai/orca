@@ -18,6 +18,8 @@ import type {
 } from '../../project/project-types'
 import type {
   InfisicalHostAuthState,
+  InfisicalConnectionResult,
+  InfisicalMachineAuthStatus,
   ProjectSecretBindingSummary,
   ProjectSecretCheckEntry
 } from '../../project/secrets/project-secret-types'
@@ -59,11 +61,13 @@ export type ProjectRpcResults = {
     state: InfisicalHostAuthState
     connector: ProjectInfisicalConnector | null
     connectorStamp: string
+    machine?: InfisicalMachineAuthStatus
   }
   'project.list': { projects: Project[] } & DeferredCatalogIcons
   'project.listSecretBindings': { bindings: ProjectSecretBindingSummary[] }
   'project.readInlineIcons': CatalogIconReply
   'project.setInfisicalAuth': InfisicalHostAuthState
+  'project.verifyInfisicalAuth': InfisicalConnectionResult
   'project.setSecretBinding': { binding: ProjectSecretBindingSummary }
   'project.syncInfisicalConnector': {
     connector: ProjectInfisicalConnector | null

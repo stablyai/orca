@@ -59,7 +59,7 @@ function parseJson(stdout: string): unknown {
   }
 }
 
-function cliSessionEnvironment(cwd: string): NodeJS.ProcessEnv {
+export function cliSessionEnvironment(cwd: string): NodeJS.ProcessEnv {
   const env = infisicalCliEnvironment(cwd)
   const home = homedir()
   if (!isAbsoluteHostPath(home)) {
@@ -91,7 +91,7 @@ function cliSessionEnvironment(cwd: string): NodeJS.ProcessEnv {
   return env
 }
 
-function profileDomain(stdout: string, profile: string): string | undefined {
+export function profileDomain(stdout: string, profile: string): string | undefined {
   const profiles = Array.from(stdout.matchAll(/^Profile: ([^\r\n]+)\r?$/gm))
   const domains = Array.from(stdout.matchAll(/^Domain: ([^\r\n]*)\r?$/gm))
   const domain = domains[0]?.[1]
@@ -100,7 +100,11 @@ function profileDomain(stdout: string, profile: string): string | undefined {
     : undefined
 }
 
-function sessionIdentity(stdout: string, profile: string, domain: string): string | undefined {
+export function sessionIdentity(
+  stdout: string,
+  profile: string,
+  domain: string
+): string | undefined {
   const result = SessionStatus.safeParse(parseJson(stdout))
   const session = result.success ? result.data.sessions[0] : undefined
   if (

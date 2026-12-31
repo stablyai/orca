@@ -30,18 +30,24 @@ export async function getProjectInfisicalAuth(projectId: string, hostId: Executi
   try {
     const target = infisicalAuthTarget(hostId)
     const pairingRevision = infisicalAuthPairingRevision(hostId)
+    let runtimeId: string | undefined
     const snapshot = await callRuntimeRpc(
       target,
       'project.getInfisicalAuth',
       { projectId },
       {
-        expectedEnvironmentPairingRevision: pairingRevision
+        expectedEnvironmentPairingRevision: pairingRevision,
+        answeredBy: (id) => {
+          if (target.kind === 'environment') {
+            runtimeId = id
+          }
+        }
       }
     )
     if (typeof snapshot.connectorStamp !== 'string') {
       throw new InfisicalAuthHostUnsupportedError()
     }
-    return { ...snapshot, pairingRevision }
+    return { ...snapshot, pairingRevision, runtimeId }
   } catch (error) {
     throw infisicalAuthHostError(error)
   }
@@ -50,17 +56,37 @@ export async function getProjectInfisicalAuth(projectId: string, hostId: Executi
 export async function setProjectInfisicalAuth(
   args: RpcParams<'project.setInfisicalAuth'>,
   hostId: ExecutionHostId,
-  pairingRevision: number | undefined
+  pairingRevision: number | undefined,
+  runtimeId?: string
 ) {
   try {
     return await callRuntimeRpc(infisicalAuthTarget(hostId), 'project.setInfisicalAuth', args, {
-      expectedEnvironmentPairingRevision: pairingRevision
+      expectedEnvironmentPairingRevision: pairingRevision,
+      expectedEnvironmentRuntimeId: runtimeId,
+      timeoutMs: 20_000
     })
   } catch (error) {
     throw infisicalAuthHostError(error)
   }
 }
 
+export async function verifyProjectInfisicalAuth(
+  args: RpcParams<'project.verifyInfisicalAuth'>,
+  hostId: ExecutionHostId,
+  pairingRevision: number | undefined,
+  runtimeId: string | undefined,
+  background: boolean,
+  signal: AbortSignal
+) {
+  return callRuntimeRpc(infisicalAuthTarget(hostId), 'project.verifyInfisicalAuth', args, {
+    expectedEnvironmentPairingRevision: pairingRevision,
+    expectedEnvironmentRuntimeId: runtimeId,
+    timeoutMs: 20_000,
+    signal,
+    abortableLocal: true,
+    background
+  })
+}
 export async function syncInfisicalConnectorOnHost(
   args: RpcParams<'project.syncInfisicalConnector'>,
   hostId: ExecutionHostId,

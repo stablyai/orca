@@ -24,6 +24,10 @@ import {
 import type { Project } from '#shared/project/project-types'
 import {
   readInfisicalHostAuth,
+  prepareInfisicalAuth,
+  readInfisicalAuthSnapshot,
+  resolveInfisicalMachineHost,
+  verifyInfisicalHostAuth,
   updateInfisicalHostAuth,
   infisicalProjectScope,
   type InfisicalProjectRevision,
@@ -33,6 +37,8 @@ import { projectSecretEnvToDelete } from './project-runtime-secret-env'
 import { getSecretStore, hasSecretStore } from '../../../shared/secure-storage/secret-store'
 import { getProfileUserDataPath } from '../../orca-profiles/profile-storage-paths'
 import { ProjectSecretResolver } from './project-secret-resolver'
+import { infisicalEnvironmentMachine, trustedMachineDomain } from './infisical-connection'
+import { isInfisicalMachineAccessToken } from './infisical-secret-provider'
 import { foldLegacyRemoteBindings, takeBindingWithShadows } from './bitbucket-binding-fold'
 import {
   sealProjectSecretString,
@@ -141,21 +147,43 @@ export class HostProjectSecretBindingStore {
   setInfisicalAuth(
     request: InfisicalHostAuthWrite,
     getProject: (projectId: string) => Project | undefined,
-    updateConnector?: Parameters<typeof updateInfisicalHostAuth>[4]
+    updateConnector?: Parameters<typeof updateInfisicalHostAuth>[4],
+    signal?: AbortSignal
   ): Promise<InfisicalHostAuthState> {
     const parsed = InfisicalHostAuthSet.safeParse(request)
     if (!parsed.success) {
       throw new Error('Invalid Infisical host authentication selection')
     }
-    return this.runSerializedWrite(() =>
-      updateInfisicalHostAuth(
-        this.getInfisicalAuthFilePath(),
-        parsed.data,
-        getProject,
-        (write) => this.publish(write, [parsed.data.projectId]),
-        updateConnector
+    return prepareInfisicalAuth(
+      this.getInfisicalAuthFilePath(),
+      parsed.data,
+      getProject,
+      signal
+    ).then((prepared) =>
+      this.runSerializedWrite(() =>
+        updateInfisicalHostAuth(
+          this.getInfisicalAuthFilePath(),
+          parsed.data,
+          getProject,
+          (write) => this.publish(write, [parsed.data.projectId]),
+          updateConnector,
+          signal,
+          prepared
+        )
       )
     )
+  }
+
+  getInfisicalAuthSnapshot(projectId: string, project: Project | undefined) {
+    return readInfisicalAuthSnapshot(this.getInfisicalAuthFilePath(), projectId, project)
+  }
+
+  verifyInfisicalAuth(
+    request: Parameters<typeof verifyInfisicalHostAuth>[1],
+    getProject: Parameters<typeof verifyInfisicalHostAuth>[2],
+    signal?: AbortSignal
+  ) {
+    return verifyInfisicalHostAuth(this.getInfisicalAuthFilePath(), request, getProject, signal)
   }
 
   private async readFile(): Promise<PersistedSecretBindingsFile> {
@@ -409,7 +437,10 @@ export class HostProjectSecretBindingStore {
         }
         return entry
       })
-    const selectedAuth = infisicalAuth && infisicalResolutionAuth(infisicalAuth, args.deadline)
+    const selectedAuth =
+      infisicalAuth && infisical?.enabled
+        ? await this.resolveInfisicalAuth(infisicalAuth, infisical, args)
+        : undefined
     const auth =
       canSkipAuthRead ||
       (selectedAuth?.mode === 'cli-session' && args.allowInfisicalCliSession === false)
@@ -419,7 +450,8 @@ export class HostProjectSecretBindingStore {
       expected !== undefined &&
       this.bindingGeneration(args.projectId) === expected &&
       args.isProjectCurrent?.() !== false &&
-      (auth?.mode !== 'cli-session' || auth.domain === process.env.INFISICAL_DOMAIN)
+      (auth?.mode !== 'cli-session' || auth.domain === process.env.INFISICAL_DOMAIN) &&
+      (auth?.mode !== 'machine' || machineHostStillCurrent(auth.host))
     const currentAtStart = !auth || isCurrent(generation)
     const pending = this.resolver.resolve({
       projectId: args.projectId,
@@ -448,6 +480,31 @@ export class HostProjectSecretBindingStore {
     return discardObsoleteInfisicalValues(result)
   }
 
+  private async resolveInfisicalAuth(
+    state: InfisicalHostAuthState,
+    connector: NonNullable<NonNullable<ProjectSecretRead['connectors']>['infisical']>,
+    args: ProjectSecretRead
+  ) {
+    if (state.status === 'configured' && state.selection.mode === 'cli-session') {
+      return { ...state.selection, domain: process.env.INFISICAL_DOMAIN, deadline: args.deadline }
+    }
+    if (state.status !== 'configured' && state.status !== 'legacy') {
+      return { mode: state.status } as const
+    }
+    return {
+      mode: 'machine',
+      host: {
+        ...(await resolveInfisicalMachineHost(
+          this.getInfisicalAuthFilePath(),
+          args.projectId,
+          connector,
+          args.projectRevision
+        )),
+        deadline: args.deadline
+      }
+    } as const
+  }
+
   /** Check secret readiness fail-closed; strips plaintext resolvedEnv before crossing IPC. */
   async checkReadiness(args: ProjectSecretRead): Promise<ProjectSecretsReadinessSummary> {
     const result = await this.resolveEnv({ ...args, stage: 'all', fresh: true })
@@ -458,23 +515,21 @@ export class HostProjectSecretBindingStore {
   }
 }
 
-function infisicalResolutionAuth(state: InfisicalHostAuthState, deadline?: number) {
-  if (state.status === 'configured' && state.selection.mode === 'cli-session') {
-    return { ...state.selection, domain: process.env.INFISICAL_DOMAIN, deadline }
+function machineHostStillCurrent(
+  host: Awaited<ReturnType<typeof resolveInfisicalMachineHost>>
+): boolean {
+  const token = host.credentials.INFISICAL_UNIVERSAL_AUTH_ACCESS_TOKEN
+  if (!token || !host.domain) {
+    return true
   }
-  if (state.status !== 'configured' && state.status !== 'legacy') {
-    return { mode: state.status } as const
+  if (!isInfisicalMachineAccessToken(token)) {
+    return false
   }
-  return {
-    mode: 'machine',
-    host: {
-      domain: process.env.INFISICAL_DOMAIN,
-      credentials: {
-        INFISICAL_TOKEN: process.env.INFISICAL_TOKEN,
-        INFISICAL_UNIVERSAL_AUTH_ACCESS_TOKEN: process.env.INFISICAL_UNIVERSAL_AUTH_ACCESS_TOKEN
-      }
-    }
-  } as const
+  if (!host.environmentBacked) {
+    return trustedMachineDomain(host.domain) === host.domain
+  }
+  const current = infisicalEnvironmentMachine()
+  return current.domain === host.domain && current.token === token
 }
 
 let sharedBindingStore: HostProjectSecretBindingStore | null = null

@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import type { Project } from '#shared/project/project-types'
 import type { ProjectInfisicalConnector } from '#shared/project/project-config-types'
 import type { InfisicalHostAuthSelection } from '#shared/project/secrets/project-secret-types'
+import type { RpcParams } from '#shared/rpc-contract/rpc-params-catalog.generated'
 import { hasRuntimeRpcErrorCode } from '#shared/remote-runtime/rpc/runtime-rpc-error-code'
 import {
   LOCAL_EXECUTION_HOST_ID,
@@ -14,7 +15,8 @@ import {
   infisicalAuthPairingRevision,
   InfisicalAuthHostUnsupportedError,
   setProjectInfisicalAuth,
-  syncInfisicalConnectorOnHost
+  syncInfisicalConnectorOnHost,
+  verifyProjectInfisicalAuth
 } from '@/lib/project-secrets/project-secret-host-client'
 import { prepareInfisicalConnectorMirror } from '@/lib/project-secrets/infisical-connector-mirror'
 import { useTranslate } from '@/i18n/use-translate'
@@ -92,6 +94,13 @@ function prepareMirroring({
   }
 }
 
+function isInfisicalHostConflict(error: unknown) {
+  return (
+    hasRuntimeRpcErrorCode(error, 'infisical_connector_conflict') ||
+    hasRuntimeRpcErrorCode(error, 'runtime_environment_changed')
+  )
+}
+
 function assertInfisicalPairing(hostId: ExecutionHostId, pairingRevision: number | undefined) {
   if (infisicalAuthPairingRevision(hostId) !== pairingRevision) {
     throw new Error('infisical_connector_conflict')
@@ -112,7 +121,7 @@ export function ProjectInfisicalHostSettings({
   const [loaded, setLoaded] = useState<{
     hostId: ExecutionHostId
     snapshot?: Awaited<ReturnType<typeof getProjectInfisicalAuth>>
-    error?: 'unsupported' | 'unavailable'
+    error?: 'unsupported' | 'unavailable' | 'missing' | 'conflict'
   }>()
   const [reload, setReload] = useState(0)
   const [saveError, setSaveError] = useState<string>()
@@ -134,7 +143,11 @@ export function ProjectInfisicalHostSettings({
           setLoaded({
             hostId,
             error:
-              error instanceof InfisicalAuthHostUnsupportedError ? 'unsupported' : 'unavailable'
+              error instanceof InfisicalAuthHostUnsupportedError
+                ? 'unsupported'
+                : hasRuntimeRpcErrorCode(error, 'infisical_project_missing_on_host')
+                  ? 'missing'
+                  : 'unavailable'
           })
         }
       }
@@ -144,9 +157,14 @@ export function ProjectInfisicalHostSettings({
     }
   }, [projectId, hostId, reload])
   const snapshot = result?.snapshot
+  const machineStatus = snapshot?.machine
   async function save(
     connector: ProjectInfisicalConnector | undefined,
-    selection: InfisicalHostAuthSelection | null
+    selection: InfisicalHostAuthSelection | null,
+    machine?: Extract<
+      RpcParams<'project.verifyInfisicalAuth'>['connection'],
+      { mode: 'machine' }
+    >['change']
   ) {
     if (!hostId || !snapshot) {
       throw new Error('Infisical host settings are unavailable')
@@ -165,6 +183,7 @@ export function ProjectInfisicalHostSettings({
       const target = {
         projectId: project.id,
         expectedConnectorStamp: snapshot.connectorStamp,
+        expectedAuthRevision: snapshot.machine?.revision,
         ...(changed ? { updateConnector: true as const } : {})
       }
       await setProjectInfisicalAuth(
@@ -174,11 +193,13 @@ export function ProjectInfisicalHostSettings({
               infisicalProjectId: connector.infisicalProjectId,
               environment: connector.environment,
               path: connector.path,
-              selection
+              selection,
+              ...(machine && { machine })
             }
           : { ...target, selection: null },
         hostId,
-        snapshot.pairingRevision
+        snapshot.pairingRevision,
+        snapshot.runtimeId
       )
       await mirror?.()
       onClose()
@@ -191,9 +212,7 @@ export function ProjectInfisicalHostSettings({
         error,
         'infisical_disconnected_auth_write_failed'
       )
-      const conflict =
-        hasRuntimeRpcErrorCode(error, 'infisical_connector_conflict') ||
-        hasRuntimeRpcErrorCode(error, 'runtime_environment_changed')
+      const conflict = isInfisicalHostConflict(error)
       if (!partialSave && !partialDisconnect && !conflict) {
         throw error
       }
@@ -204,16 +223,16 @@ export function ProjectInfisicalHostSettings({
         partialSave
           ? t(
               'settings.project.infisical.partialSave',
-              'The connector was saved, but authentication could not be saved on this host. Confirm it again.'
+              'Infisical settings were saved. Confirm authentication again on this host.'
             )
           : partialDisconnect
             ? t(
                 'settings.project.infisical.partialDisconnect',
-                'The connector was disconnected, but its saved authentication could not be cleared on this host.'
+                'Infisical was disconnected. Orca could not clear the saved sign-in choice on this host.'
               )
             : t(
                 'settings.project.infisical.savedConflict',
-                'The connector or host pairing changed. Review the current settings before saving again.'
+                'Infisical settings or the host connection changed. Review the current settings before saving again.'
               )
       )
       setLoaded(undefined)
@@ -224,20 +243,62 @@ export function ProjectInfisicalHostSettings({
     result?.error === 'unsupported'
       ? t(
           'settings.project.infisical.authHostUnsupported',
-          'Update Orca on this host to change Infisical authentication.'
+          'Update Orca on this host to set up Infisical authentication.'
         )
-      : result?.error
+      : result?.error === 'missing'
         ? t(
-            'settings.project.infisical.authHostUnavailable',
-            'Could not load Infisical authentication on this host.'
+            'settings.project.infisical.authProjectMissing',
+            'This project is unavailable on the selected host.'
           )
-        : undefined
+        : result?.error === 'conflict'
+          ? t(
+              'settings.project.infisical.authVerifyConflict',
+              'Infisical settings or the host connection changed. Reload the settings to continue.'
+            )
+          : result?.error
+            ? t(
+                'settings.project.infisical.authHostUnavailable',
+                'Could not load Infisical settings. Check the host connection and reopen this dialog.'
+              )
+            : undefined
   return (
     <ProjectInfisicalProviderDialog
-      key={`${hostId}:${reload}:${snapshot?.state.status ?? result?.error ?? 'loading'}`}
+      key={`${projectId}:${hostId}:${reload}:${snapshot?.state.status ?? result?.error ?? 'loading'}:${snapshot?.pairingRevision}:${snapshot?.runtimeId}`}
       initialConfig={snapshot?.connector ?? undefined}
       initialAuth={snapshot?.state}
+      machineStatus={machineStatus}
+      onVerify={
+        snapshot && machineStatus && hostId
+          ? (connection, background, signal) =>
+              verifyProjectInfisicalAuth(
+                {
+                  projectId,
+                  expectedConnectorStamp: snapshot.connectorStamp,
+                  expectedAuthRevision: machineStatus.revision,
+                  connection
+                },
+                hostId,
+                snapshot.pairingRevision,
+                snapshot.runtimeId,
+                background,
+                signal
+              ).catch((error: unknown) => {
+                if (!signal.aborted && isInfisicalHostConflict(error)) {
+                  setLoaded({ hostId, error: 'conflict' })
+                }
+                throw error
+              })
+          : undefined
+      }
       hostError={hostError}
+      onReloadHost={
+        result?.error === 'missing' || result?.error === 'conflict'
+          ? () => {
+              setLoaded(undefined)
+              setReload((value) => value + 1)
+            }
+          : undefined
+      }
       saveError={saveError}
       hosts={hosts}
       hostId={hostId}

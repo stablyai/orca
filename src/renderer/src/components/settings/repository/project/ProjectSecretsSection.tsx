@@ -347,6 +347,7 @@ export function ProjectSecretsSection({
           secretName={editingName}
           existingNames={existingNames}
           hostLabel={state.activeHostLabel}
+          isRemoteHost={Boolean(state.activeTarget?.isRemote)}
           hasExistingBinding={Boolean(editingSummary)}
           connectors={project.config?.secretConnectors}
           initialKind={editingSummary?.kind}

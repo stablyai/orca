@@ -1,12 +1,21 @@
 import fs from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
-import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { setSecretStore, _resetSecretStoreForTests } from '#shared/secure-storage/secret-store'
 import { ProjectSecretBindingSet } from '#shared/rpc-contract/projects/project-runtime-params'
 import type { Project } from '#shared/project/project-types'
 import { HostProjectSecretBindingStore } from './host-project-secret-binding-store'
 import { applyProjectRecordUpdates } from '../../persistence/tracking-repos/project-record-mutations'
 import { infisicalConnectorStamp, updateInfisicalHostAuth } from './infisical-host-auth-store'
+import * as connection from './infisical-connection'
+
+function machineToken(signature: string): string {
+  const claims = Buffer.from('{"authTokenType":"identityAccessToken","exp":4102444800}').toString(
+    'base64url'
+  )
+  return `eyJhbGciOiJ0ZXN0In0.${claims}.${signature}`
+}
 
 const SSH_ID = 'git:ssh.bitbucket.org/ws/repo'
 const ID = 'git:bitbucket.org/ws/repo'
@@ -74,6 +83,25 @@ describe('HostProjectSecretBindingStore legacy remote re-key', () => {
       },
       getProject
     )
+    const savedAuth = await fs.readFile(authFile, 'utf8')
+    await expect(
+      updateInfisicalHostAuth(
+        authFile,
+        {
+          projectId: project.id,
+          ...scope,
+          selection: { mode: 'cli-session', profile: 'another-profile' },
+          expectedConnectorStamp: infisicalConnectorStamp(project)
+        },
+        getProject,
+        async (write) => {
+          updateConnector(project, { ...connector, environment: 'staging' })
+          await write()
+        }
+      )
+    ).rejects.toThrow('infisical_connector_conflict')
+    expect(await fs.readFile(authFile, 'utf8')).toBe(savedAuth)
+    updateConnector(project, connector)
     await expect(
       updateInfisicalHostAuth(
         authFile,
@@ -95,6 +123,198 @@ describe('HostProjectSecretBindingStore legacy remote re-key', () => {
     updateConnector(project, connector)
     expect(await auth.getInfisicalAuth(project.id, project)).toEqual({ status: 'stale' })
   })
+  it('pins a sealed machine token, rejects stale replacement, and never falls back after removal', async () => {
+    const connector = { enabled: true, infisicalProjectId: 'ref', environment: 'dev', path: '/' }
+    const project: Project = {
+      id: 'synthetic',
+      displayName: 'Synthetic',
+      badgeColor: '',
+      sourceRepoIds: [],
+      createdAt: 1,
+      updatedAt: 1,
+      config: { secretConnectors: { infisical: connector } }
+    }
+    const store = new HostProjectSecretBindingStore(filePath)
+    const origin = 'https://eu.infisical.com'
+    const request = {
+      projectId: project.id,
+      infisicalProjectId: 'ref',
+      environment: 'dev',
+      path: '/',
+      expectedConnectorStamp: infisicalConnectorStamp(project),
+      selection: { mode: 'machine' }
+    } as const
+    const oldToken = machineToken('synthetic-first')
+    const rejectedToken = machineToken('synthetic-rejected')
+    const newToken = machineToken('synthetic-replacement')
+    const verifying = Promise.withResolvers<void>()
+    const release = Promise.withResolvers<void>()
+    let pauseVerification = false
+    let protectedStorage = false
+    const unavailableSync = () => {
+      throw new Error('Async store only')
+    }
+    setSecretStore({
+      isEncryptionAvailable: () => protectedStorage,
+      encryptString: unavailableSync,
+      decryptString: unavailableSync,
+      encryptStringAsync: async (literal) => Buffer.from(literal.split('').toReversed().join('')),
+      decryptStringAsync: async (blob) => blob.toString().split('').toReversed().join(''),
+      describeProtectionGap: () => null,
+      describeSealing: () => ({ kind: 'os-keychain' })
+    })
+    vi.stubEnv('INFISICAL_TOKEN', machineToken('synthetic-legacy'))
+    const requests: string[] = []
+    vi.stubGlobal('fetch', async (url: URL, init: RequestInit) => {
+      const credential = new Headers(init.headers).get('authorization')
+      if (url.origin !== origin || init.redirect !== 'error') {
+        throw new Error('Unpinned machine request')
+      }
+      requests.push(url.pathname)
+      if (credential !== `Bearer ${oldToken}` && credential !== `Bearer ${newToken}`) {
+        return new Response(null, { status: 400 })
+      }
+      if (url.pathname === '/api/v1/identities/details') {
+        if (pauseVerification) {
+          verifying.resolve()
+          await release.promise
+        }
+        return Response.json({ identityDetails: { organization: { id: 'synthetic' } } })
+      }
+      if (
+        url.pathname !== '/api/v4/secrets/DB_CONN' ||
+        url.searchParams.get('projectId') !== 'ref' ||
+        url.searchParams.get('environment') !== 'dev' ||
+        url.searchParams.get('secretPath') !== '/' ||
+        url.searchParams.get('type') !== 'shared' ||
+        url.searchParams.get('includeImports') !== 'false' ||
+        url.searchParams.get('expandSecretReferences') !== 'false'
+      ) {
+        throw new Error('Unscoped lookup')
+      }
+      return Response.json({
+        secret: {
+          secretKey: 'DB_CONN',
+          secretValue: credential === `Bearer ${newToken}` ? 'rotated-value' : 'synthetic-value'
+        }
+      })
+    })
+    const save = (token: string, revision: string | null) =>
+      store.setInfisicalAuth(
+        {
+          ...request,
+          expectedAuthRevision: revision,
+          machine: { action: 'replace', domain: origin, token }
+        },
+        () => project
+      )
+    try {
+      await expect(save(oldToken, null)).rejects.toThrow('infisical_verify_vault-unavailable')
+      expect(
+        (await store.getInfisicalAuthSnapshot(project.id, project)).machine.revision
+      ).toBeNull()
+      protectedStorage = true
+      await save(oldToken, null)
+      const file = await fs.readFile(path.join(dir, 'project-infisical-auth.json'), 'utf8')
+      expect(file).not.toContain(oldToken)
+      const saved = await store.getInfisicalAuthSnapshot(project.id, project)
+      expect(saved.machine).toMatchObject({ storedDomain: origin, source: 'stored' })
+      expect(JSON.stringify(saved)).not.toContain(oldToken)
+      await expect(save(rejectedToken, saved.machine.revision)).rejects.toThrow(
+        'infisical_verify_token-rejected'
+      )
+      await store.setBinding(
+        { projectId: project.id, kind: 'infisical', name: 'DB', secretKey: 'DB_CONN' },
+        project.config?.secretConnectors
+      )
+      const read = () =>
+        store.resolveEnv({
+          projectId: project.id,
+          projectRevision: project,
+          connectors: project.config?.secretConnectors,
+          declarations: [{ name: 'DB' }]
+        })
+      expect((await read()).resolvedEnv).toEqual({ DB: 'synthetic-value' })
+      await expect(
+        store.setInfisicalAuth(
+          {
+            ...request,
+            expectedAuthRevision: saved.machine.revision,
+            machine: { action: 'replace', domain: 'https://other.invalid', token: newToken }
+          },
+          () => project
+        )
+      ).rejects.toThrow('infisical_verify_domain-untrusted')
+      await save(newToken, saved.machine.revision)
+      expect((await read()).resolvedEnv).toEqual({ DB: 'rotated-value' })
+      const current = await store.getInfisicalAuthSnapshot(project.id, project)
+      const verifyOriginal = connection.verifyInfisicalConnection
+      const verify = vi
+        .spyOn(connection, 'verifyInfisicalConnection')
+        .mockImplementation((input, signal) =>
+          input.mode === 'cli-session'
+            ? Promise.resolve({ status: 'verified', profile: 'fixture-only' })
+            : verifyOriginal(input, signal)
+        )
+      try {
+        await store.setInfisicalAuth(
+          {
+            ...request,
+            expectedAuthRevision: current.machine.revision,
+            selection: { mode: 'cli-session', profile: 'fixture-only' }
+          },
+          () => project
+        )
+      } finally {
+        verify.mockRestore()
+      }
+      const inactive = await store.getInfisicalAuthSnapshot(project.id, project)
+      expect(inactive.machine).toMatchObject({ storedDomain: origin, storedInactive: true })
+      const resume = await store.setInfisicalAuth(
+        {
+          ...request,
+          expectedAuthRevision: inactive.machine.revision,
+          machine: { action: 'keep' }
+        },
+        () => project
+      )
+      expect(resume).toEqual({ status: 'configured', selection: { mode: 'machine' } })
+      const resumed = await store.getInfisicalAuthSnapshot(project.id, project)
+      pauseVerification = true
+      const pending = save(oldToken, resumed.machine.revision)
+      const rejected = expect(pending).rejects.toThrow('infisical_connector_conflict')
+      await Promise.race([verifying.promise, rejected])
+      await store.setInfisicalAuth(
+        {
+          ...request,
+          expectedAuthRevision: resumed.machine.revision,
+          machine: { action: 'remove' }
+        },
+        () => project
+      )
+      release.resolve()
+      await rejected
+      await expect(save(oldToken, saved.machine.revision)).rejects.toThrow(
+        'infisical_connector_conflict'
+      )
+      expect((await read()).resolvedEnv).toEqual({})
+      expect(requests).toEqual([
+        '/api/v1/identities/details',
+        '/api/v1/identities/details',
+        '/api/v4/secrets/DB_CONN',
+        '/api/v1/identities/details',
+        '/api/v4/secrets/DB_CONN',
+        '/api/v1/identities/details',
+        '/api/v1/identities/details'
+      ])
+    } finally {
+      release.resolve()
+      vi.unstubAllGlobals()
+      vi.unstubAllEnvs()
+      _resetSecretStoreForTests()
+    }
+  })
+
   let dir: string
   let filePath: string
 

@@ -34,6 +34,12 @@ export function unsealProjectSecretString(cipherB64: string): string {
   return store.decryptString(Buffer.from(cipherB64, 'base64'))
 }
 
+export async function unsealProjectSecretStringAsync(cipherB64: string): Promise<string> {
+  const store = requireEncryptedSecretStore()
+  const bytes = Buffer.from(cipherB64, 'base64')
+  return store.decryptStringAsync ? store.decryptStringAsync(bytes) : store.decryptString(bytes)
+}
+
 /** Atomically writes a secret-bindings file with owner-only POSIX modes / Windows DACLs and fsync without sync fs. */
 export async function writePrivateSecretStoreFile(
   targetPath: string,

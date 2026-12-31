@@ -67,17 +67,20 @@ export function ProjectSecretBindingFields({
   const keyError = useFieldError(
     Boolean(infisical.secretKey.trim() || normalizedName) &&
       Boolean(infisicalIssues?.some((issue) => issue.path[0] === 'secretKey')) &&
-      t('settings.project.infisical.invalidKey', 'Enter a valid secret key.')
+      t('settings.project.infisical.invalidKey', 'Enter the key as it appears in Infisical.')
   )
   const environmentError = useFieldError(
     Boolean(infisicalIssues?.some((issue) => issue.path[0] === 'environment')) &&
-      t('settings.project.infisical.invalidEnvironment', 'Enter a valid environment slug.')
+      t(
+        'settings.project.infisical.invalidEnvironment',
+        'Enter the Infisical environment slug, such as dev.'
+      )
   )
   const pathError = useFieldError(
     Boolean(infisicalIssues?.some((issue) => issue.path[0] === 'path')) &&
       t(
         'settings.project.infisical.invalidPath',
-        'Enter / or an absolute folder path such as /backend.'
+        'Start the folder path with /, for example /backend.'
       )
   )
 
@@ -87,7 +90,7 @@ export function ProjectSecretBindingFields({
       return (
         <div className="flex flex-wrap items-center justify-between gap-2 py-2">
           <p className="text-xs text-muted-foreground">
-            {t('settings.project.infisical.notSetUp', "Infisical isn't set up for this project.")}
+            {t('settings.project.infisical.notSetUp', 'Set up Infisical for this project first.')}
           </p>
           <Button
             type="button"
@@ -104,7 +107,7 @@ export function ProjectSecretBindingFields({
       <div className="space-y-3">
         <div className="space-y-1">
           <Label htmlFor="infisical-binding-key" variant="dialog-field">
-            {t('settings.project.infisical.key', 'Infisical secret key')}
+            {t('settings.project.infisical.key', 'Secret key in Infisical')}
           </Label>
           <Input
             id="infisical-binding-key"
@@ -124,7 +127,10 @@ export function ProjectSecretBindingFields({
           />
           {keyError.hint}
           <p id="infisical-binding-key-help" className="text-xs text-muted-foreground">
-            {t('settings.project.infisical.keyHelp', 'Leave blank to use the Orca variable name.')}
+            {t(
+              'settings.project.infisical.keyHelp',
+              'Leave blank if the key matches the Orca variable name.'
+            )}
           </p>
         </div>
         <div className="space-y-1">
@@ -144,7 +150,7 @@ export function ProjectSecretBindingFields({
         </div>
         <div className="space-y-1">
           <Label htmlFor="infisical-binding-path" variant="dialog-field">
-            {t('settings.project.infisical.pathOverride', 'Folder path (optional)')}
+            {t('settings.project.infisical.pathOverride', 'Folder (optional)')}
           </Label>
           <Input
             id="infisical-binding-path"
@@ -160,7 +166,7 @@ export function ProjectSecretBindingFields({
         <p className="text-xs text-muted-foreground">
           {t(
             'settings.project.infisical.defaultsHelp',
-            'Leave environment and folder blank to use the provider defaults.'
+            'Leave fields blank to use the project’s default environment and folder.'
           )}
         </p>
       </div>

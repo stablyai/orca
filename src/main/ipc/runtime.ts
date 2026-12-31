@@ -10,10 +10,10 @@ import type { RuntimeRpcResponse } from '../../shared/remote-runtime/rpc/runtime
 import { createRuntimeTerminalFitHandlers } from './runtime-terminal-fit-handlers'
 import {
   DESKTOP_RENDERER_RUNTIME_CLIENT_CAPABILITIES,
-  desktopRuntimeCaller
+  desktopRuntimeCaller,
+  desktopRuntimeSubscriptionOptions
 } from '../runtime/client/desktop-renderer-runtime-capabilities'
 import { RpcDispatcher } from '../runtime/rpc/dispatcher'
-import { DESKTOP_RPC_CALLER } from '../runtime/rpc/callers/rpc-caller-identity'
 import { ORCHESTRATION_CONTRACT_VERSION } from '../../shared/orchestration/orchestration-runtime-capabilities'
 import {
   DEFAULT_LAZY_RPC_METHOD_GROUPS,
@@ -230,13 +230,8 @@ export function registerRuntimeHandlers(runtime: OrcaRuntimeService): void {
           }
         },
         {
-          signal: controller.signal,
-          clientId: 'desktop-renderer',
-          caller: DESKTOP_RPC_CALLER,
-          clientKind: 'runtime',
-          connectionId,
-          windowKey: windowOfSender(event.sender)?.windowKey,
-          clientCapabilities: DESKTOP_RENDERER_RUNTIME_CLIENT_CAPABILITIES
+          ...desktopRuntimeSubscriptionOptions(connectionId, controller.signal, args.method),
+          windowKey: windowOfSender(event.sender)?.windowKey
         }
       )
       return { subscribed: true }

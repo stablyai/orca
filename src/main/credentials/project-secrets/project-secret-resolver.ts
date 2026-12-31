@@ -4,18 +4,20 @@ import {
   copyProjectSecretReadinessResult,
   discardObsoleteInfisicalValues,
   type HostProjectSecretBinding,
-  type InfisicalHostAuthSelection,
   type ProjectSecretCheckEntry,
   type ProjectSecretReadinessResult
 } from '#shared/project/secrets/project-secret-types'
 import { errorMessage } from '../../../shared/errors/error-message'
 import {
   resolveInfisicalBatch,
+  infisicalResolutionScope,
+  type InfisicalResolution,
   type InfisicalHostContext,
   type InfisicalQuery
 } from './infisical-secret-provider'
 import { isDeletedProjectEnvKey } from './project-runtime-secret-env'
 import { resolveInfisicalCliSessionBatch } from './infisical-cli-session-provider'
+import { resolvePinnedInfisicalMachine } from './infisical-machine-http'
 import {
   resolveAwsSecretsBatch,
   type AwsSecretFetchFn,
@@ -48,19 +50,6 @@ type CacheEntry = {
   result: ProjectSecretReadinessResult
   expiresAt: number
 }
-type InfisicalResolution = {
-  auth:
-    | { mode: 'machine'; host: InfisicalHostContext }
-    | (Extract<InfisicalHostAuthSelection, { mode: 'cli-session' }> & {
-        domain?: string
-        deadline?: number
-      })
-    | { mode: 'stale' | 'unconfigured' | 'refused' }
-  infisicalProjectId: string
-  environment: string
-  path: string
-}
-
 const DEFAULT_CACHE_TTL_MS = 5 * 60 * 1000
 
 function matchesAllowedPrefixes(
@@ -84,7 +73,7 @@ export class ProjectSecretResolver {
   private infisicalHost?: InfisicalHostContext
   private readonly infisicalScopes = new Map<
     string,
-    { mode: InfisicalResolution['auth']['mode']; key: string }
+    { mode: InfisicalResolution['auth']['mode']; key: string; projectCredential: boolean }
   >()
   private readonly projectGenerations = new Map<string, number>()
 
@@ -131,7 +120,7 @@ export class ProjectSecretResolver {
     const bindingByName = new Map(args.bindings.map((b) => [b.name, b]))
     const infisical = args.infisical
     const envToDelete = args.envToDelete ?? []
-    if (infisical?.auth.mode === 'machine') {
+    if (infisical?.auth.mode === 'machine' && !infisical.auth.host.credentialRevision) {
       const { host } = infisical.auth
       const previous = this.infisicalHost
       if (
@@ -143,7 +132,7 @@ export class ProjectSecretResolver {
         this.infisicalHost = host
         this.infisicalGeneration += 1
         for (const [projectId, scope] of this.infisicalScopes) {
-          if (scope.mode === 'machine') {
+          if (scope.mode === 'machine' && !scope.projectCredential) {
             this.invalidate(projectId)
             this.infisicalScopes.delete(projectId)
           }
@@ -151,25 +140,19 @@ export class ProjectSecretResolver {
       }
     }
     const infisicalGeneration = this.infisicalGeneration
-    const infisicalScope = infisical
-      ? JSON.stringify([
-          infisical.auth.mode === 'machine' ? infisicalGeneration : null,
-          infisical.auth.mode,
-          infisical.auth.mode === 'cli-session'
-            ? [infisical.auth.profile, infisical.auth.domain]
-            : null,
-          infisical.infisicalProjectId,
-          infisical.environment,
-          infisical.path
-        ])
-      : ''
+    const infisicalScope = infisicalResolutionScope(infisical, infisicalGeneration)
     if (infisical?.auth.mode !== 'refused') {
       const previousScope = this.infisicalScopes.get(args.projectId)
       if (previousScope !== undefined && previousScope.key !== infisicalScope) {
         this.invalidate(args.projectId)
       }
       if (infisical) {
-        this.infisicalScopes.set(args.projectId, { mode: infisical.auth.mode, key: infisicalScope })
+        this.infisicalScopes.set(args.projectId, {
+          mode: infisical.auth.mode,
+          key: infisicalScope,
+          projectCredential:
+            infisical.auth.mode === 'machine' && Boolean(infisical.auth.host.credentialRevision)
+        })
       } else {
         this.infisicalScopes.delete(args.projectId)
       }
@@ -250,7 +233,9 @@ export class ProjectSecretResolver {
       if (
         result.entries.every((entry) => entry.status === 'resolved') &&
         this.generationFor(projectId) === startGeneration &&
-        (infisical?.auth.mode !== 'machine' || this.infisicalGeneration === infisicalGeneration)
+        (infisical?.auth.mode !== 'machine' ||
+          infisical.auth.host.credentialRevision ||
+          this.infisicalGeneration === infisicalGeneration)
       ) {
         this.cache.set(cacheKey, {
           result,
@@ -268,7 +253,8 @@ export class ProjectSecretResolver {
     }
     // A failed run reports each caller's required flags (bots force them on), so only callers
     // that agree on them may share one; the cache holds fully resolved results, where they agree.
-    const runKey = `${cacheKey}\u0000${activeDeclarations.map((d) => Number(d.required !== false)).join('')}`
+    const deadline = infisical?.auth.mode === 'machine' ? infisical.auth.host.deadline : undefined
+    const runKey = `${cacheKey}\u0000${activeDeclarations.map((d) => Number(d.required !== false)).join('')}\u0000${deadline ?? ''}`
     return copyProjectSecretReadinessResult(await dedupeInFlightRun(this.inFlight, runKey, run))
   }
 
@@ -487,7 +473,7 @@ export class ProjectSecretResolver {
     const queries = items.map(({ query }) => query)
     const request =
       auth.mode === 'machine'
-        ? (this.deps.infisicalBatchRunner ?? resolveInfisicalBatch)(queries, auth.host)
+        ? this.resolveMachine(queries, auth.host)
         : auth.mode === 'cli-session'
           ? (this.deps.infisicalCliSessionBatchRunner ?? resolveInfisicalCliSessionBatch)(queries, {
               profile: auth.profile,
@@ -523,5 +509,20 @@ export class ProjectSecretResolver {
           : { ...base, status: 'resolved' }
       )
     }
+  }
+
+  private resolveMachine(queries: InfisicalQuery[], host: InfisicalHostContext) {
+    if (this.deps.infisicalBatchRunner) {
+      return this.deps.infisicalBatchRunner(queries, host)
+    }
+    if (host.pinned) {
+      return resolvePinnedInfisicalMachine(
+        queries,
+        host.domain,
+        host.credentials.INFISICAL_UNIVERSAL_AUTH_ACCESS_TOKEN,
+        host.deadline
+      )
+    }
+    return resolveInfisicalBatch(queries, host)
   }
 }

@@ -6,7 +6,8 @@ import { isConsentDesktop } from '../host-management/agent-cli-consent-desktop'
 import {
   InfisicalHostAuthGet,
   InfisicalHostAuthSet,
-  InfisicalConnectorSync
+  InfisicalConnectorSync,
+  InfisicalAuthVerify
 } from '#shared/project/secrets/infisical-secret-schema'
 import {
   sameInfisicalConnector,
@@ -183,12 +184,30 @@ export const PROJECT_RUNTIME_METHODS = [
     handler: async ({ projectId }, context) => {
       requireInfisicalAuthDesktop(context)
       const project = context.runtime.listProjects().find((entry) => entry.id === projectId)
-      const snapshot = project && { ...project }
+      if (!project) {
+        throw new InvalidArgumentError('infisical_project_missing_on_host')
+      }
+      const snapshot = { ...project }
       return {
-        state: await getHostProjectSecretBindingStore().getInfisicalAuth(projectId, snapshot),
-        connector: snapshot?.config?.secretConnectors?.infisical ?? null,
+        ...(await getHostProjectSecretBindingStore().getInfisicalAuthSnapshot(projectId, snapshot)),
+        connector: snapshot.config?.secretConnectors?.infisical ?? null,
         connectorStamp: infisicalConnectorStamp(snapshot)
       }
+    }
+  }),
+  defineMethod({
+    name: 'project.verifyInfisicalAuth',
+    permission: 'host-admin',
+    share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
+    params: InfisicalAuthVerify,
+    handler: (params, context) => {
+      requireInfisicalAuthDesktop(context)
+      return getHostProjectSecretBindingStore().verifyInfisicalAuth(
+        params,
+        (id) => context.runtime.listProjects().find((entry) => entry.id === id),
+        context.signal
+      )
     }
   }),
   defineMethod({
@@ -208,7 +227,8 @@ export const PROJECT_RUNTIME_METHODS = [
         (project, connector) =>
           context.runtime.updateProject(project.id, {
             config: withInfisicalConnector(project.config, connector)
-          })
+          }),
+        context.signal
       )
     }
   }),

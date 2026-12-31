@@ -54,15 +54,13 @@ export function ProjectSecretRow({
     if (error.includes('Windows account')) {
       return t(
         'settings.project.infisical.externalWindowsLogin',
-        'Check that this Windows account can access the selected Infisical profile and its vault. Run infisical login on {{host}}, then check again.',
-        { host: activeHostLabel }
+        'On the selected host, make sure your Windows account can open the Infisical vault for this profile. Run infisical login there, then select Check again.'
       )
     }
     if (error.includes('infisical login')) {
       return t(
         'settings.project.infisical.externalLogin',
-        'Check the selected profile and run infisical login on {{host}}, then check again.',
-        { host: activeHostLabel }
+        'Run infisical login on the selected host, then select Check again.'
       )
     }
     if (
@@ -71,17 +69,73 @@ export function ProjectSecretRow({
     ) {
       return t(
         'settings.project.infisical.authChanged',
-        'The connector changed. Confirm authentication again for this host.'
+        'Infisical settings changed. Confirm authentication again on this host.'
       )
     }
     if (error === 'Select an Infisical authentication method in Project Settings for this host.') {
       return t(
         'settings.project.infisical.authUnconfigured',
-        'Select an Infisical authentication method in Project Settings for this host.'
+        'Set up authentication for this host under Secret providers.'
       )
     }
-    return error
+    switch (error) {
+      case 'Install the Infisical CLI on this host':
+      case 'Install the Infisical CLI as an executable or a supported npm shim on this host':
+      case 'Infisical CLI is not installed on this host':
+        return t(
+          'settings.project.infisical.checkCliMissing',
+          'Install the Infisical CLI on the selected host and select Check again.'
+        )
+      case 'Infisical CLI is incompatible with this query':
+        return t(
+          'settings.project.infisical.checkCliUpgrade',
+          'Update the Infisical CLI on the selected host and select Check again.'
+        )
+      case 'Infisical authentication failed or expired':
+      case 'Set INFISICAL_UNIVERSAL_AUTH_ACCESS_TOKEN or INFISICAL_TOKEN to a machine access token on this host':
+      case 'Infisical service tokens do not honor the project scope. Configure a machine access token on this host':
+        return t(
+          'settings.project.infisical.checkToken',
+          'Replace the token in Infisical settings and select Check again. If you use an environment token, update it on the host and restart Orca there.'
+        )
+      case 'Infisical access denied':
+        return t(
+          'settings.project.infisical.checkPermission',
+          'Check that your Infisical profile or machine identity has access to this secret.'
+        )
+      case 'Infisical secret is missing, hidden, or ambiguous':
+      case 'Invalid Infisical secret reference':
+        return t(
+          'settings.project.infisical.checkKey',
+          'Check the secret key, environment, and folder in Infisical.'
+        )
+      case 'Infisical CLI query timed out':
+        return t(
+          'settings.project.infisical.checkTimeout',
+          'Infisical took too long to respond. Select Check again.'
+        )
+      case 'Invalid Infisical host domain':
+        return t(
+          'settings.project.infisical.checkDomain',
+          'On the selected host, set INFISICAL_DOMAIN to your Infisical HTTPS address.'
+        )
+      case 'Checking the Infisical CLI session requires Orca desktop.':
+        return t(
+          'settings.project.infisical.checkRequiresDesktop',
+          'Use Orca desktop to check secrets with CLI Session.'
+        )
+      default:
+        return t(
+          'settings.project.infisical.checkOther',
+          'Could not read the secret. Review the Infisical settings and select Check again.'
+        )
+    }
   })()
+  const loginCommand = 'infisical login'
+  const loginHint =
+    readiness?.providerKind === 'infisical' && readinessError?.includes(loginCommand)
+      ? readinessError.split(loginCommand)
+      : undefined
 
   return (
     <ProjectKeyValueRow
@@ -174,8 +228,21 @@ export function ProjectSecretRow({
       }
       below={
         readiness && readiness.status !== 'resolved' && readinessError ? (
-          <p title={readinessError} className="line-clamp-2 text-xs text-destructive">
-            {readinessError}
+          <p
+            title={readinessError}
+            className={
+              loginHint ? 'text-xs text-destructive' : 'line-clamp-2 text-xs text-destructive'
+            }
+          >
+            {loginHint ? (
+              <>
+                {loginHint[0]}
+                <code className="whitespace-nowrap font-mono">{loginCommand}</code>
+                {loginHint[1]}
+              </>
+            ) : (
+              readinessError
+            )}
           </p>
         ) : null
       }

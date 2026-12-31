@@ -53,6 +53,41 @@ export const InfisicalHostAuthGet = lazyZodSchema(() =>
   z.strictObject({ projectId: referenceText().min(1) })
 )
 
+export const InfisicalMachineToken = lazyZodSchema(() =>
+  z
+    .string()
+    .regex(/^[!-~]{1,8192}$/)
+    .refine((value) => !value.startsWith('st.'))
+)
+
+const machineChange = () =>
+  z.discriminatedUnion('action', [
+    z.strictObject({ action: z.literal('keep') }),
+    z.strictObject({ action: z.literal('environment') }),
+    z.strictObject({ action: z.literal('remove') }),
+    z.strictObject({
+      action: z.literal('replace'),
+      domain: referenceText().max(512),
+      token: InfisicalMachineToken
+    })
+  ])
+
+export const InfisicalAuthVerify = lazyZodSchema(() =>
+  z.strictObject({
+    projectId: referenceText().min(1),
+    expectedConnectorStamp: z.string().max(2048),
+    expectedAuthRevision: z.string().uuid().nullable(),
+    connection: z.discriminatedUnion('mode', [
+      z.strictObject({
+        mode: z.literal('cli-session'),
+        profile: InfisicalHostAuthSelectionSchema.options[1].shape.profile.optional(),
+        listProfiles: z.literal(true).optional()
+      }),
+      z.strictObject({ mode: z.literal('machine'), change: machineChange() })
+    ])
+  })
+)
+
 export const InfisicalConnectorSync = lazyZodSchema(() =>
   z.strictObject({
     projectId: referenceText().min(1),
@@ -74,15 +109,19 @@ export const InfisicalHostAuthSet = lazyZodSchema(() =>
         environment: InfisicalConnector.shape.environment,
         path: InfisicalConnector.shape.path,
         expectedConnectorStamp: z.string().max(2048).optional(),
+        expectedAuthRevision: z.string().uuid().nullable().optional(),
+        machine: machineChange().optional(),
         updateConnector: z.literal(true).optional(),
         selection: InfisicalHostAuthSelectionSchema
       }),
       z.strictObject({
         projectId: referenceText().min(1),
         expectedConnectorStamp: z.string().max(2048).optional(),
+        expectedAuthRevision: z.string().uuid().nullable().optional(),
         updateConnector: z.literal(true).optional(),
         selection: z.null()
       })
     ])
     .refine((value) => !value.updateConnector || value.expectedConnectorStamp !== undefined)
+    .refine((value) => !('machine' in value) || value.selection?.mode === 'machine')
 )
