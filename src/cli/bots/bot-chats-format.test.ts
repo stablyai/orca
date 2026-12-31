@@ -3,6 +3,8 @@ import type { BotChatRow } from '#shared/bots/chats/bot-chat-row'
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import type { RuntimeRpcSuccess } from '#shared/remote-runtime/rpc/runtime-rpc-envelope'
 import type { RuntimeClient } from '../runtime/client'
+import { printHelp } from '../discovery/help'
+import { BOT_COMMAND_SPECS } from '../specs/bot'
 import { BOT_HANDLERS } from './bot'
 import { botChatsMetadata, formatBotChatsCompact } from './bot-chats-format'
 
@@ -145,6 +147,43 @@ it('keeps the JSON response envelope for --compact --json', async () => {
         ]
       }
     })
+  } finally {
+    printed.mockRestore()
+  }
+})
+
+it('keeps the last exchange by default without --compact', async () => {
+  const response: RuntimeRpcSuccess<RpcResultByMethod['bots.chats']> = {
+    id: 'req-1',
+    ok: true,
+    _meta: { runtimeId: 'runtime-1' },
+    result: { bot: 'ranger', chats: [chat()] }
+  }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the handler only calls client.call here
+  const client = { call: vi.fn(async () => response) } as unknown as RuntimeClient
+  const printed = vi.spyOn(console, 'log').mockImplementation(() => {})
+  try {
+    await BOT_HANDLERS['bot chats']!({
+      flags: new Map(),
+      client,
+      cwd: '/',
+      json: false
+    })
+    const output = String(printed.mock.calls[0]![0])
+    expect(output).toContain('  last asked: Who is on call?')
+    expect(output).toContain('  last said:  I am.')
+  } finally {
+    printed.mockRestore()
+  }
+})
+
+it('describes --compact in bot chats help', () => {
+  const printed = vi.spyOn(console, 'log').mockImplementation(() => {})
+  try {
+    printHelp(BOT_COMMAND_SPECS, ['bot', 'chats'])
+    expect(String(printed.mock.calls[0]![0])).toContain(
+      '--compact              One line per chat, without the last exchange'
+    )
   } finally {
     printed.mockRestore()
   }
