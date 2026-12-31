@@ -1,5 +1,5 @@
-import type { StructuredAgentSessionViewerVisibility } from '../../../../../shared/agent-session/view/live-read/structured-agent-session-coalescer'
-import type { StructuredAgentSessionLiveTextViewer } from '../../../../../shared/agent-session/view/live-read/structured-agent-session-live-text-viewer'
+import type { StructuredAgentSessionViewerVisibility } from '#shared/agent-session/view/live-read/structured-agent-session-coalescer'
+import type { StructuredAgentSessionLiveTextViewer } from '#shared/agent-session/view/live-read/structured-agent-session-live-text-viewer'
 import type { StructuredAgentSessionReplyTextInterest } from './structured-agent-session-read-owner-contract'
 import { tellChatReadListeners } from './chat-read-listener-guard'
 import {
@@ -235,7 +235,7 @@ export function documentRowShowsSavesOnly(sessionId: string, rowKey: string): ()
   return countRow(savesOnlyRows, sessionId, rowKey)
 }
 
-export function documentShowsSavesOnly(sessionId: string): boolean {
+function documentShowsSavesOnly(sessionId: string): boolean {
   const savesOnly = savesOnlyRows.get(sessionId)
   if (!savesOnly || savesOnly.size === 0) {
     return false
@@ -250,7 +250,7 @@ export function documentShowsSavesOnly(sessionId: string): boolean {
   return true
 }
 
-export function subscribeDocumentSavesOnly(sessionId: string, changed: () => void): () => void {
+function subscribeDocumentSavesOnly(sessionId: string, changed: () => void): () => void {
   const watchers = savesOnlyWatchers.get(sessionId) ?? new Set<() => void>()
   watchers.add(changed)
   savesOnlyWatchers.set(sessionId, watchers)

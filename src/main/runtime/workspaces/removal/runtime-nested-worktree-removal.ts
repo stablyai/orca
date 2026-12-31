@@ -1,15 +1,15 @@
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
-import type { GitWorktreeInfo } from '../../../../shared/worktree/types'
+import type { GitWorktreeInfo } from '#shared/worktree/types'
 import type { RemoveWorktreeResult } from '#shared/worktree/create-types'
-import type { NestedWorktreeRemovalApproval } from '../../../../shared/worktree/removal/nested-removal'
+import type { NestedWorktreeRemovalApproval } from '#shared/worktree/removal/nested-removal'
 import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID,
   parseExecutionHostId,
   type ExecutionHostId
-} from '../../../../shared/execution-host/execution-host'
-import { composeWorktreeId } from '../../../../shared/worktree/id'
-import { isFolderRepo } from '../../../../shared/repository/repo-kind'
+} from '#shared/execution-host/execution-host'
+import { composeWorktreeId } from '#shared/worktree/id'
+import { isFolderRepo } from '#shared/repository/repo-kind'
 import { assertNoLiveChildWorkerForRuntime } from './live-child-worker-refusal'
 import { areWorktreePathsEqual } from '../../../git/worktrees/catalog/worktree-path-comparison'
 import type { WorktreeRemovalRoute } from '../../../workspaces/removal/worktree-removal-execution-host-route'
@@ -182,7 +182,7 @@ async function removeRuntimeApprovedNestedWorktrees(args: {
   }
 }
 
-export type RuntimeNestedWorktreeRemovalHost = {
+type RuntimeNestedWorktreeRemovalHost = {
   getStore(): RuntimeStore | null
   requireStore(): RuntimeStore
   getPtys(): ReadonlyMap<string, RuntimePtyWorktreeRecord>

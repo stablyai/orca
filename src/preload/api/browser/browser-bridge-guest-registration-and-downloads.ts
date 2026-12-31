@@ -1,22 +1,22 @@
 import type { BrowserFrameSpellingSelection } from '#shared/browser/guest-lifecycle/browser-guest-events'
 import type { BrowserPageAudioMuteArgs } from './browser-tab-audio-api'
 import { browserGuestDiscardApi } from './browser-bridge-guest-discard'
-import type { BrowserGuestMetadata } from '../../../shared/browser/guest-lifecycle/browser-guest-metadata'
-import type { BrowserDevToolsDockBounds } from '../../../shared/browser/devtools/browser-devtools-dock'
+import type { BrowserGuestMetadata } from '#shared/browser/guest-lifecycle/browser-guest-metadata'
+import type { BrowserDevToolsDockBounds } from '#shared/browser/devtools/browser-devtools-dock'
 import { ipcRenderer } from 'electron'
 import { trackClipboardWrite } from '../clipboard-write-revision'
 import { subscribeToIpc } from '../subscribe-to-ipc'
-import type { BrowserViewportOverride } from '../../../shared/browser/workspaces/browser-workspace-types'
+import type { BrowserViewportOverride } from '#shared/browser/workspaces/browser-workspace-types'
 import type {
   BrowserWebAuthnAccountRequest,
   BrowserWebAuthnAccountResponse
-} from '../../../shared/browser/prompts/browser-webauthn-account'
+} from '#shared/browser/prompts/browser-webauthn-account'
 import type {
   BrowserLocalPagePrompt,
   BrowserPagePromptResponse,
   BrowserPagePromptResult
-} from '../../../shared/browser/prompts/browser-page-prompt'
-import { readBrowserClientHostIdArgument } from '../../../shared/browser/client-hosting/browser-client-host-id-argument'
+} from '#shared/browser/prompts/browser-page-prompt'
+import { readBrowserClientHostIdArgument } from '#shared/browser/client-hosting/browser-client-host-id-argument'
 import { browserClientPageRendererRequests } from '../../renderer/renderer-runtime'
 import type { PreloadApi } from '../../api-types'
 

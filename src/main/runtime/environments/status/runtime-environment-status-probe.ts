@@ -1,4 +1,4 @@
-import { resolveEnvironment } from '../../../../shared/remote-runtime/host-store/runtime-environment-store'
+import { resolveEnvironment } from '#shared/remote-runtime/host-store/runtime-environment-store'
 import {
   getOrcadSshDeployment,
   getPreferredPairedRuntimeConnection,
@@ -6,9 +6,9 @@ import {
   canRecheckPairedRuntimeOnSend,
   isWslHostRuntimeEnvironment,
   type KnownRuntimeEnvironment
-} from '../../../../shared/remote-runtime/host-catalog/runtime-environments'
-import type { RuntimeRpcResponse } from '../../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
-import type { RuntimeStatus } from '../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+} from '#shared/remote-runtime/host-catalog/runtime-environments'
+import type { RuntimeRpcResponse } from '#shared/remote-runtime/rpc/runtime-rpc-envelope'
+import type { RuntimeStatus } from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 import { getRuntimeEnvironmentCapabilityIncarnation } from '../connections/runtime-environment-capability-evidence'
 import { withRuntimeEnvironmentStatusOwner } from '../connections/runtime-environment-request-connections'
 import {

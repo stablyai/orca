@@ -2,7 +2,7 @@
 // phone's bot allowlist.
 // The trip's own answers are BotSlackResult, as the host's other connector calls are.
 import * as z from 'zod'
-import { GoogleSetupStepStateSchema } from '../../../../src/shared/google/google-setup-run'
+import { GoogleSetupStepStateSchema } from '#shared/google/google-setup-run'
 import { bindDeferredRpcOperation, defineRpcOperation } from '../../transport/rpc/rpc-operation'
 import { rpcResultVariant } from '../../transport/rpc/rpc-operation-result-reader'
 

@@ -1,9 +1,6 @@
 import { recordLayoutApply } from '@/runtime/workspace-layout/commands/layout-apply-send'
-import {
-  pinnedRunEnd,
-  tabOrderAnchor
-} from '../../../../../shared/workspace-layout/tab-groups/tab-order'
-import type { Tab } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
+import { pinnedRunEnd, tabOrderAnchor } from '#shared/workspace-layout/tab-groups/tab-order'
+import type { Tab } from '#shared/workspace-layout/tab-groups/tab-types'
 import type { AppState } from '../../types'
 
 export type RecentlyClosedTabPosition = {
@@ -14,7 +11,7 @@ export type RecentlyClosedTabPosition = {
 }
 
 /** Share worktree position index across bulk closes; per-tab order/group rescans make close-all cubic. */
-export type RecentlyClosedTabPositionIndex = {
+type RecentlyClosedTabPositionIndex = {
   positionFor: (entityId: string, tabId?: string) => RecentlyClosedTabPosition | undefined
 }
 
@@ -131,7 +128,7 @@ export function survivingTabIndex(
   return kept
 }
 
-export function insertTabAtRecentlyClosedPosition(
+function insertTabAtRecentlyClosedPosition(
   order: readonly string[],
   tabId: string,
   position?: RecentlyClosedTabPosition

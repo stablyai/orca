@@ -1,15 +1,15 @@
-import type { PluginHostListEntry } from '../../../../../shared/plugins/plugin-list-entry'
+import type { PluginHostListEntry } from '#shared/plugins/plugin-list-entry'
 import type { PluginMarketplaceHostListing } from '../../../../../preload/api/plugins/plugin-host-api'
 import {
   pluginExecutionProfile,
   type PluginExecutionProfile
-} from '../../../../../shared/plugins/contributions/plugin-execution-profile'
-import type { PluginManifest } from '../../../../../shared/plugins/manifest/plugin-manifest'
+} from '#shared/plugins/contributions/plugin-execution-profile'
+import type { PluginManifest } from '#shared/plugins/manifest/plugin-manifest'
 import {
   PLUGIN_CONTRIBUTION_POINT_POLICY,
   PLUGIN_CONTRIBUTION_POINTS,
   type PluginContributionPoint
-} from '../../../../../shared/plugins/contributions/plugin-contribution-points'
+} from '#shared/plugins/contributions/plugin-contribution-points'
 
 /**
  * The execution profile a plugin page describes, or null while it is unknown.

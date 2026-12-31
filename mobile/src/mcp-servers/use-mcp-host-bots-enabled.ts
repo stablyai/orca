@@ -2,7 +2,7 @@ import { useMemo } from 'react'
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
-} from '../../../src/shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import { NO_HOST_LIST_INPUT } from '../host-screen/catalog/host-list-queries'
 import { defineHostQuery, useHostQuery } from '../query/host-query'
 import { settingsSignal } from '../query/settings-query-signal'

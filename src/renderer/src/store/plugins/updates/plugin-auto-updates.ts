@@ -1,7 +1,7 @@
 import { create } from 'zustand'
 import { toast } from 'sonner'
 import type { PluginAutoUpdateEvent } from '../../../../../preload/api/plugins/plugin-host-api'
-import type { PluginAutoUpdateState } from '../../../../../shared/plugins/catalog/plugin-update-policy'
+import type { PluginAutoUpdateState } from '#shared/plugins/catalog/plugin-update-policy'
 import { translate } from '@/i18n/i18n'
 import { announcePluginUpdateReviews } from './plugin-update-review-toast'
 
@@ -12,7 +12,7 @@ export const usePluginAutoUpdatesStore = create<PluginAutoUpdateState>(() => ({
 }))
 
 /** At most one toast per pass, however many plugins it updated. */
-export function announcePluginAutoUpdates(updated: PluginAutoUpdateEvent['updated']): void {
+function announcePluginAutoUpdates(updated: PluginAutoUpdateEvent['updated']): void {
   if (updated.length === 0) {
     return
   }

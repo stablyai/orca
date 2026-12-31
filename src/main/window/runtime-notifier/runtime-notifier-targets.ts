@@ -2,13 +2,10 @@ import type {
   RuntimeNotifierBroadcastChannel as BroadcastCh,
   RuntimeNotifierWindowChannel as WinCh
 } from '#shared/backend/backend-window-relay-channels'
-import type { ExecutionHostId } from '../../../shared/execution-host/execution-host'
-import { parsePaneKey } from '../../../shared/workspace-layout/stable-pane-id'
-import {
-  MAIN_WINDOW_KEY,
-  type WorkspaceIdentity
-} from '../../../shared/window-ownership/window-claims'
-import type { WorkspaceSleepNotice } from '../../../shared/workspace/lifecycle/workspace-sleep'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import { parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
+import { MAIN_WINDOW_KEY, type WorkspaceIdentity } from '#shared/window-ownership/window-claims'
+import type { WorkspaceSleepNotice } from '#shared/workspace/lifecycle/workspace-sleep'
 import type { FanoutEventSource } from '../../runtime/events/event-listener-fanout'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import type { PtyRendererDelivery } from '../../runtime/terminal/pty/pty-host-bindings'

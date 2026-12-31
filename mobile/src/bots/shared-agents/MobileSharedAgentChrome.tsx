@@ -5,11 +5,11 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { MobileStateView } from '../../components/feedback/MobileStateView'
 import { mobileBotAvatarSource } from '../host-bot-row-facts'
 import type { SharedAgentPage } from './use-shared-agent-page'
-import type { SharedBotHostView } from '../../../../src/shared/bots/shared-with-me/shared-bot-hosts'
+import type { SharedBotHostView } from '#shared/bots/shared-with-me/shared-bot-hosts'
 import { NavBar } from '../../components/nav-bar/NavBar'
 import { NavBarButton } from '../../components/nav-bar/NavBarButton'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
-import { spacing, typography } from '../../theme/mobile-theme'
+import { pressedStyle, spacing, typography } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { MobileBotAvatar } from '../avatars/MobileBotAvatar'
@@ -27,7 +27,8 @@ export function MobileSharedAgentNavBar({
   link
 }: {
   name: string
-  avatar: MobileBotAvatarSource
+  /** Null while nothing says who it is. */
+  avatar: MobileBotAvatarSource | null
   subtitle?: string
   onBack: () => void
   /** "‹ Bots", where Back returns to the list; a chat's Back is the bare chevron. */
@@ -48,7 +49,7 @@ export function MobileSharedAgentNavBar({
             accessibilityLabel={t('bots.shared.back', 'Back to bots')}
             hitSlop={8}
             onPress={onBack}
-            style={styles.back}
+            style={({ pressed }) => [styles.back, pressed && pressedStyle]}
           >
             <ChevronLeft size={24} color={colors.accentBlue} />
             <Text style={styles.backText}>{t('bots.shared.backLabel', 'Bots')}</Text>
@@ -65,7 +66,7 @@ export function MobileSharedAgentNavBar({
       center={
         <View style={styles.center}>
           <View style={styles.titleRow}>
-            <MobileBotAvatar avatar={avatar} size={20} />
+            {avatar ? <MobileBotAvatar avatar={avatar} size={20} /> : null}
             <Text style={styles.title} numberOfLines={1} accessibilityRole="header">
               {name}
             </Text>
@@ -121,29 +122,35 @@ export function MobileSharedAgentOfflineLine({
 /** Before the phone has read its shared agents, and once this one is no longer shared with it. */
 export function MobileSharedAgentUnavailable({
   page,
+  name,
   onBack
 }: {
   page: Exclude<SharedAgentPage, { kind: 'agent' }>
+  /** What the row it was opened from called it, until the page has read it. */
+  name?: string
   onBack: () => void
 }) {
   const t = useMobileTranslation()
   const styles = useThemedStyles(stylesSheet)
   const insets = useSafeAreaInsets()
   const last = page.kind === 'removed' ? page.last : null
+  const title = last?.botName ?? name ?? ''
   return (
     <View style={[styles.screen, { paddingTop: insets.top }]}>
-      {last ? (
-        <MobileSharedAgentNavBar
-          name={last.botName}
-          labeledBack
-          avatar={mobileBotAvatarSource(
-            page.kind === 'removed' && page.bot
-              ? page.bot
-              : { id: last.botId, name: last.botName, avatar: null }
-          )}
-          onBack={onBack}
-        />
-      ) : null}
+      <MobileSharedAgentNavBar
+        name={title}
+        labeledBack
+        avatar={
+          title
+            ? mobileBotAvatarSource(
+                page.kind === 'removed' && page.bot
+                  ? page.bot
+                  : { id: last?.botId, name: title, avatar: null }
+              )
+            : null
+        }
+        onBack={onBack}
+      />
       {page.kind === 'loading' ? (
         <MobileStateView loading title={t('common.loading', 'Loading…')} />
       ) : (

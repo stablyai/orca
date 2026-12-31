@@ -4,13 +4,13 @@ import { stubBots } from '../../../component-fixtures/fixture-bots'
 import { acceptedAgentStatuses } from '@/store/slices/agent-status/status-ownership/accepted-agent-statuses'
 import { makeFolderWorkspace } from '@/store/folder-workspaces/folder-workspace.test-fixture'
 import { makeUnifiedTab } from '@/store/slices/tabs/tab-group.test-fixture'
-import { mascotAvatar } from '../../../../../shared/bot-avatar'
-import type { AgentStatusEntry } from '../../../../../shared/agent-status/contracts/agent-status-types'
+import { mascotAvatar } from '#shared/bot-avatar'
+import type { AgentStatusEntry } from '#shared/agent-status/contracts/agent-status-types'
 import {
   structuredAgentSessionTabId,
   chatPaneKey
-} from '../../../../../shared/agent-session/view/structured-agent-session-projection'
-import { folderWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
+} from '#shared/agent-session/view/structured-agent-session-projection'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import { ConfirmationDialogProvider } from '../../dismiss/confirmation/confirmation-dialog'
 import { BotRow } from '../sidebar/rows/BotRow'
 

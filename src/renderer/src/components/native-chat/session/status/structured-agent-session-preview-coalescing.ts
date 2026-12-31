@@ -1,10 +1,10 @@
-import type { AgentSessionStatusSummary } from '../../../../../../shared/agent-session/agent-session-wire'
+import type { AgentSessionStatusSummary } from '#shared/agent-session/agent-session-wire'
 import { useAppStore } from '@/store'
 import { selectFrontTab } from '@/store/slices/tabs/active-tab-selection'
 import type { HostGroup, Member } from './structured-agent-session-status-membership'
 
 /** How often a chat nobody is reading republishes its streaming preview into the store. */
-export const HIDDEN_PREVIEW_INTERVAL_MS = 250
+const HIDDEN_PREVIEW_INTERVAL_MS = 250
 
 // What a working turn streams: the newest prose, the tool it is in, and the stamp each frame moves.
 // Any other field is a transition.
@@ -16,7 +16,7 @@ const PREVIEW_KEYS: ReadonlySet<string> = new Set([
 ])
 
 /** Whether `next` only moves a still-working turn's streaming preview past `previous`. */
-export function isStreamingPreviewChange(
+function isStreamingPreviewChange(
   previous: AgentSessionStatusSummary | null | undefined,
   next: AgentSessionStatusSummary | null | undefined
 ): boolean {
@@ -47,7 +47,7 @@ function sameValue(previous: unknown, next: unknown): boolean {
 
 /** A hidden chat's streaming frames wait for the next interval; the front chat and every status
  *  transition project at once. */
-export function createHiddenPreviewCoalescer(
+function createHiddenPreviewCoalescer(
   flush: (sessionIds: ReadonlySet<string>) => void,
   intervalMs = HIDDEN_PREVIEW_INTERVAL_MS
 ): {

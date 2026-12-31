@@ -43,7 +43,7 @@ export function suggestedBotAgent(agentTypes: readonly string[]): BotAgent | und
 }
 
 /** The owning store refused a conditional move back: the owner moved the workspace since. */
-export function movedSince(error: unknown): boolean {
+function movedSince(error: unknown): boolean {
   return error instanceof Error && error.message.includes(LINEAGE_PARENT_CHANGED)
 }
 

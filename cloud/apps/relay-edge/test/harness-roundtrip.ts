@@ -12,21 +12,21 @@ import { RelayControlClient } from '../../../../src/main/runtime/mobile-cloud-re
 import { CloudRelayTransport } from '../../../../src/main/runtime/rpc/transports/relay-transport'
 import { RelayPhoneHelloSchema } from '../../../../src/shared/remote-runtime/relay/mobile-relay-phone-protocol'
 
-export const DIRECTOR_APP = process.env.DIRECTOR_APP ?? ''
+const DIRECTOR_APP = process.env.DIRECTOR_APP ?? ''
 export const DATABASE_URL = process.env.DATABASE_URL ?? ''
 export const EDGE_URL = (process.env.EDGE_URL ?? '').replace(/\/$/, '')
-export const EDGE_KEY = readFileSync(process.env.EDGE_KEY_FILE ?? '', 'utf8').trim()
-export const DIRECTOR_PORT = Number(process.env.DIRECTOR_PORT ?? 18480)
-export const CELL_PORT = DIRECTOR_PORT + 1
+const EDGE_KEY = readFileSync(process.env.EDGE_KEY_FILE ?? '', 'utf8').trim()
+const DIRECTOR_PORT = Number(process.env.DIRECTOR_PORT ?? 18480)
+const CELL_PORT = DIRECTOR_PORT + 1
 export const JWKS_PORT = DIRECTOR_PORT + 2
 export const DIRECTOR = `http://127.0.0.1:${DIRECTOR_PORT}`
 export const CELL = `http://127.0.0.1:${CELL_PORT}`
-export const ISSUER = `http://127.0.0.1:${JWKS_PORT}`
-export const CELL_ID = 'rt-c1'
+const ISSUER = `http://127.0.0.1:${JWKS_PORT}`
+const CELL_ID = 'rt-c1'
 export const USER = `rt-user-${randomBytes(3).toString('hex')}`
-export const ASSIGNMENT_KEY = randomBytes(36).toString('base64url')
-export const CELL_STARTED_AT = Date.now()
-export const CELL_INCARNATION = crypto.randomUUID()
+const ASSIGNMENT_KEY = randomBytes(36).toString('base64url')
+const CELL_STARTED_AT = Date.now()
+const CELL_INCARNATION = crypto.randomUUID()
 
 export const results: { name: string; ok: boolean }[] = []
 export function record(name: string, ok: boolean, detail = ''): void {

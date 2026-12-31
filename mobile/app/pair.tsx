@@ -55,6 +55,7 @@ export default function PairRedirectScreen() {
           <Pressable
             style={({ pressed }) => [styles.primaryButton, pressed && pressedStyle]}
             onPress={goHome}
+            accessibilityRole="button"
           >
             <Text style={styles.primaryButtonText}>{t('app.pair.backToHome', 'Back to home')}</Text>
           </Pressable>

@@ -1,5 +1,5 @@
 import { useMemo } from 'react'
-import type { Worktree } from '../../../../shared/worktree/types'
+import type { Worktree } from '#shared/worktree/types'
 import { useBotPaletteSource } from '@/components/bots/sidebar/bot-palette-source'
 import { useBotTemplatePaletteSource } from '@/components/bots/templates/bot-template-palette-source'
 import type { PaletteExtraSource } from './palette-extra-results'
