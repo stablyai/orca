@@ -52,7 +52,7 @@
       "checking": "Checking…",
       "upToDate": "Up to date",
       "checkFailed": "Couldn't check",
-      "neverChecked": "Never",
+      "neverChecked": "Never checked",
       "lastCheckedJustNow": "Last checked just now",
       "lastCheckedMinutes_one": "Last checked {{count}}m ago",
       "lastCheckedMinutes_other": "Last checked {{count}}m ago",
@@ -66,7 +66,7 @@
     },
     "browserSettingsScreen": {
       "askEachTime": "Ask each time",
-      "desktopBrowser": "Orca browser on desktop",
+      "desktopBrowser": "Orca browser on your computer",
       "phoneBrowser": "Phone browser",
       "title": "Browser",
       "loadFailed": "Could not load browser preferences. Try again.",
@@ -89,8 +89,8 @@
     },
     "defaultAgentView": {
       "title": "Default agent view",
-      "chat": "Chat UI",
-      "tui": "TUI",
+      "chat": "Chat",
+      "tui": "Terminal",
       "chatDescription": "Read formatted messages and code.",
       "tuiDescription": "Control the agent in the terminal."
     },
@@ -111,19 +111,21 @@
       "spacingCompact": "Compact",
       "spacingDefault": "Default",
       "spacingRelaxed": "Relaxed",
-      "reset": "Reset text settings"
+      "reset": "Reset text settings",
+      "resetDone": "Text settings reset",
+      "sample": "The test failed because it read the reply **too early**. It waits now.\n\n- All 42 tests pass\n- Check it with `pnpm test resume`"
     },
     "nativeNotificationDeliverySettings": {
       "loadFailed": "Could not load delivery settings. Reopen this screen to retry.",
       "saveFailed": "Could not save delivery settings. Try again.",
-      "updateDesktopHint": "Pair an updated host to receive notifications on this phone.",
+      "updateDesktopHint": "Pair a computer with the latest Orca to get notifications on this phone.",
       "needsNewerOrca": "Notifications on this phone need a newer version."
     },
     "notificationDisplayTest": {
-      "loadFailed": "Could not load paired desktops.",
-      "pairDesktop": "Pair a desktop and try again.",
-      "connectDesktop": "Connect a desktop and try again.",
-      "desktopUnreachable": "Could not reach the desktop. Try again.",
+      "loadFailed": "Could not load your computers.",
+      "pairDesktop": "Pair a computer and try again.",
+      "connectDesktop": "Connect a computer and try again.",
+      "desktopUnreachable": "Could not reach the computer. Try again.",
       "accepted": "Accepted by Orca’s push service. Check for the notification.",
       "rateLimited": "Too many notifications. Try again later.",
       "pushServiceFailed": "Could not send through Orca’s push service. Try again.",
@@ -141,7 +143,7 @@
       "disabled": "Notifications are turned off in Orca. Enable notifications and try again.",
       "osDisabled": "Notifications are turned off in system settings. Allow notifications and try again.",
       "noToken": "No push token is available on this phone.",
-      "registrationPending": "Push registration is not ready on this desktop. Try again shortly.",
+      "registrationPending": "Push is not ready on this computer yet. Try again shortly.",
       "liveFallbackScheduled": "{{reason}} Local test scheduled. Check for the notification. Live alerts are available while Orca is running and connected.",
       "needsNewerOrca": "Push notifications need a newer version."
     },
@@ -156,7 +158,7 @@
       "openSettings": "Open Settings"
     },
     "pendingCredentialCleanupCard": {
-      "title": "Pairing credential cleanup",
+      "title": "Old pairing keys may still be on this phone",
       "retryFailed": "Cleanup still couldn't be confirmed. Try again later.",
       "cleanupUnconfirmed_one": "Couldn't confirm cleanup for {{count}} credential on this device.",
       "cleanupUnconfirmed_other": "Couldn't confirm cleanup for {{count}} credentials on this device.",
@@ -180,10 +182,7 @@
       "deleteFailed": "Delete failed",
       "noneSelected": "None selected",
       "title": "Voice",
-      "connectDesktop": "Connect to a desktop to manage voice settings.",
-      "loadFailedMessage": "Failed to load voice settings.",
       "autoMode": "Auto",
-      "loading": "Loading voice settings…",
       "toggleModeHint": "Tap to start, tap again to stop",
       "holdModeHint": "Talk while you hold",
       "autoModeHint": "Tap to start and stop; hold the shortcut on the computer",
@@ -207,7 +206,9 @@
       "download": "Download for this phone",
       "downloadSize": "About {{size}} MB",
       "phoneChecking": "Checking…",
-      "footer": "Automatic uses this phone when it can."
+      "footer": "Automatic uses this phone when it can.",
+      "saveFailed": "Your choice wasn’t saved. Try again.",
+      "downloadFailed": "The language didn’t download. Check your connection and try again."
     },
     "bots": {
       "slackStatus": {
@@ -284,27 +285,33 @@
     "open": "Open",
     "hideDetails": "Hide details",
     "details": "Details",
+    "undo": "Undo",
     "loadError": {
       "title": "Unable to Load",
       "generic": "Something went wrong. Try again.",
-      "unreachable": "Couldn't reach the desktop. Try again."
+      "unreachable": "Couldn't reach your computer. Try again.",
+      "denied": "Your computer didn’t give Orca permission for this.",
+      "exists": "Something with this name already exists.",
+      "missing": "This is no longer on your computer.",
+      "diskFull": "Your computer’s disk is full."
     },
     "offline": {
       "waitingFor": "Waiting for {{host}}",
-      "waiting": "Waiting for host",
-      "message": "Check that the host is awake and Orca is running.",
-      "reconnect": "Reconnect"
+      "waiting": "Waiting for your computer",
+      "reconnect": "Reconnect",
+      "nothingChanged": "Can’t reach your computer. Nothing was changed."
     },
     "noMatch": {
       "title": "No matches",
       "clearSearch": "Clear search"
     },
-    "waitingForHost": "Waiting for host…",
-    "connectingToHost": "Connecting to host…",
+    "waitingForHost": "Waiting for your computer…",
+    "connectingToHost": "Connecting to your computer…",
     "loading": "Loading…",
     "listSeparator": ", ",
     "listAnd": "{{head}} and {{last}}",
-    "listOr": "{{head}} or {{last}}"
+    "listOr": "{{head}} or {{last}}",
+    "slowWait": "Taking longer than usual"
   },
   "host": {
     "edit": {
@@ -324,7 +331,8 @@
       "editComputer": "Edit computer",
       "save": "Save",
       "removeComputer": "Remove computer",
-      "updateStepsDesktop": "On the computer, open Orca and check for updates."
+      "updateStepsDesktop": "On the computer, open Orca and check for updates.",
+      "discardMessage": "Your changes to this computer’s name or address aren’t saved."
     },
     "updates": {
       "cliFailedTitle": "{{product}} update failed",
@@ -375,6 +383,10 @@
       "terminals_one": "{{count}} terminal",
       "terminals_other": "{{count}} terminals",
       "upToDate": "Up to date",
+      "automatic": "Update automatically",
+      "automaticOnNote": "Restarts only when nothing is running on it.",
+      "automaticOffNote": "New versions show here for you to install.",
+      "automaticNotSaved": "Couldn’t save the setting",
       "alreadyCurrent": "Orca is up to date",
       "olderThanClient": "Older than this app",
       "olderThanHost": "Older than {{host}}",
@@ -427,9 +439,7 @@
       "description": "Get agent alerts even when the app is closed. Delivered through Orca’s push service and Apple or Google."
     },
     "pairConfirm": {
-      "pairingFailed": "Pairing failed: {{error}}",
       "pairButton": "Pair",
-      "connecting": "Connecting…",
       "pairThisComputer": "Pair with this computer?",
       "onlyYourOwn": "Only pair with a computer you trust.",
       "pairNamedServer": "Pair with {{server}}?",
@@ -439,7 +449,6 @@
     "pairScan": {
       "invalidQrCode": "Not a valid Orca QR code",
       "invalidPairingCode": "Not a valid pairing code — copy it from your computer and paste again",
-      "pairingFailed": "Pairing failed: {{error}}",
       "openSettings": "Open Settings",
       "pasteCodeTitle": "Paste pairing code",
       "pasteCodeMessage": "Copy the code shown under the QR on your computer.",
@@ -454,7 +463,8 @@
       "allowCamera": "Allow camera",
       "pointAtCode": "Point at the code in Orca on your computer",
       "scanCode": "Scan code",
-      "downloadCodeScanned": "That’s the download code. Scan the pairing code in Settings → Mobile on your computer."
+      "downloadCodeScanned": "That’s the download code. Scan the pairing code in Settings → Mobile on your computer.",
+      "nothingToPaste": "Nothing to paste. Copy the code first."
     },
     "pair": {
       "missingCode": "Missing pairing code",
@@ -487,32 +497,36 @@
       "systemMono": "System mono",
       "defaultFont": "Default",
       "resetFont": "Reset font settings",
-      "phoneSize": "Phone size",
+      "fontReset": "Font settings reset",
+      "phoneSize": "Never",
       "offline": "Offline",
       "fontAndSize": "Font and size",
       "keyRow": "Key row",
-      "leaveAppFooter": "Timers restore desktop size.",
+      "leaveAppFooter": "When terminals go back to your computer’s size. “Never” keeps the phone size.",
+      "leaveAppSaveFailed": "Your choice for {{name}} wasn’t saved. Try again.",
       "noComputers": "No computers paired yet.",
       "pinchFooter": "Pinch in a terminal to change the size.",
       "reorderKeys": "Reorder keys",
       "doneReordering": "Done reordering",
       "predictiveEchoOff": "Off",
-      "predictiveEchoOffDetail": "Wait for the host to echo every keystroke.",
-      "predictiveEchoAuto": "Auto",
-      "predictiveEchoAutoDetail": "Predict typing automatically on high-latency links.",
+      "predictiveEchoOffDetail": "Letters show once your computer answers.",
+      "predictiveEchoAuto": "Automatic",
+      "predictiveEchoAutoDetail": "Only on slow connections.",
       "predictiveEchoAlways": "Always",
-      "predictiveEchoAlwaysDetail": "Predict typing once the prompt confirms echo.",
+      "predictiveEchoAlwaysDetail": "On every connection, once the prompt shows what you type.",
       "predictiveEchoStyleUnderline": "Underline",
       "predictiveEchoStyleDim": "Dim",
       "predictiveEchoStyleNone": "None",
       "typingHeading": "Typing",
-      "predictiveEchoFooter": "Shows typing before the host replies.",
-      "predictiveEcho": "Predictive local echo",
+      "predictiveEchoFooter": "Letters show before your computer answers.",
+      "predictiveEcho": "Show typing at once",
       "predictiveEchoStyle": "Predicted text style"
     },
     "pairing": {
-      "connectTimedOut": "Your computer didn’t answer in {{seconds}} seconds.",
-      "codeExpired": "This code expired or was already used. Show a new one on your computer."
+      "codeExpired": "This code expired or was already used. Show a new one on your computer.",
+      "noAnswer": "Your computer didn’t answer. Make sure it’s awake with Orca open, then try again.",
+      "looking": "Looking for your computer…",
+      "stillTrying": "Still trying. Keep Orca open on your computer."
     }
   },
   "appMove": {
@@ -554,7 +568,6 @@
       "title": "Accounts",
       "refreshAccounts": "Refresh accounts",
       "connectingTo": "Connecting to {{name}}…",
-      "connecting": "Connecting to host…",
       "loadingAccounts": "Loading accounts…",
       "manageAccountsHint": "Add or re-authenticate accounts from desktop Settings → Accounts.",
       "useReset": "Use reset",
@@ -564,7 +577,6 @@
       "antigravityChanged": "The native account changed. Select a saved account again before launching agy.",
       "antigravitySwitched": "Switched to {{account}}. New chats use it now. Chats running a turn switch at their next message.",
       "antigravitySwitchFailed": "Antigravity account update failed.",
-      "pairingInvalidMessage": "Re-pair this phone with your desktop to see its accounts.",
       "otherAgents": "Other agents",
       "fableWindow": "Fable",
       "mcpWindow": "MCP",
@@ -630,7 +642,6 @@
       "workspace": "Workspace",
       "project": "Project",
       "all": "All",
-      "waitingForHost": "Waiting for host...",
       "missingResumeId": "This thread is missing a resume id.",
       "unknownHostPlatform": "Unable to determine host platform.",
       "sessionQueued": "Agent thread queued.",
@@ -658,7 +669,6 @@
       "untitledSession": "Untitled thread"
     },
     "useAgentHistoryState": {
-      "waitingForHost": "Waiting for host…",
       "hostUnreachable": "Unable to reach host",
       "loadFailed": "Unable to load agent threads"
     },
@@ -714,10 +724,12 @@
       "stateWithAttempt": "{{state}} · attempt {{attempts}}",
       "copyReport": "Copy report",
       "sending": "Sending…",
-      "sent": "Diagnostics sent",
-      "retrySending": "Retry sending",
-      "noEvents": "No connection events yet. Events appear as the app dials this host.",
-      "noHosts": "No paired hosts.",
+      "sent": "Report sent to Orca",
+      "sendFailed": "Couldn’t send the report",
+      "copied": "Report copied",
+      "copyFailed": "Couldn’t copy the report",
+      "noEvents": "No connection events yet. They appear as the app tries to connect to this computer.",
+      "noHosts": "No computers paired yet.",
       "status": {
         "connecting": "Connecting",
         "handshaking": "Securing the connection",
@@ -737,13 +749,13 @@
       "connecting": "Connecting…",
       "fetching": "Fetching bundle…",
       "bundle": "Bundle",
-      "host": "Host",
+      "host": "Computer",
       "build": "Build",
       "assets": "Assets",
       "bytes": "Bytes",
       "elapsed": "Elapsed",
       "elapsedMilliseconds": "{{elapsedMs}} ms",
-      "unknownHost": "unknown host"
+      "unknownHost": "unknown computer"
     },
     "mobileWebShellUpdateFailureRow": {
       "title": "Workspace updates"
@@ -751,22 +763,23 @@
     "troubleshootCommonIssues": {
       "allowNotifications": "Check that system settings allow Orca notifications and that Focus or Do Not Disturb is off.",
       "notificationNetwork": "Try cellular or another Wi-Fi network. If alerts arrive after switching, your network may be delaying delivery.",
-      "sameNetwork": "Both devices must be on the same LAN (unless connected through Tailscale).",
-      "sameSubnet": "Ethernet and WiFi must share the same subnet.",
+      "relayAnywhere": "With Orca Relay you don’t need the same Wi-Fi. It connects from anywhere.",
+      "sameNetwork": "Without Relay, your phone and computer must be on the same network, or both on Tailscale.",
       "reconnectWifi": "Try reconnecting WiFi on both devices.",
+      "getRelay": "To use Relay, sign in to Orca on your computer and pair again.",
       "linuxFirewall": "Linux: sudo ufw allow {{port}}",
       "macosFirewall": "macOS: System Settings → Network → Firewall — allow Orca.",
       "windowsFirewall": "Windows: Defender Firewall → Allow app — enable Orca for Private networks.",
-      "restrictedNetwork": "Corporate/school networks may block P2P — try a personal hotspot.",
-      "openDesktop": "Orca must be open on your desktop to accept connections.",
+      "restrictedNetwork": "Work and school networks may block direct connections. Try a personal hotspot.",
+      "openDesktop": "Orca must be open on your computer to accept connections.",
       "restartDesktop": "Try restarting Orca — the companion server starts on launch.",
       "pairAfterUpdate": "After an update, you may need to re-pair via QR code.",
       "wifiSignal": "Check WiFi signal strength on your phone.",
-      "retryHost": "Go back to the host list and tap your host to retry.",
+      "retryHost": "Go back to your computers and tap one to try again.",
       "restartBothApps": "Restart both apps if timeouts persist.",
-      "keepTailscaleOn": "Host addresses like 100.x.x.x or *.ts.net connect through Tailscale — keep it ON.",
+      "keepTailscaleOn": "Addresses like 100.x.x.x or *.ts.net connect through Tailscale. Keep it on.",
       "restartTailscale": "iOS/Android can silently wedge the tunnel: toggle Tailscale off and back on in the Tailscale app.",
-      "checkTailnet": "Check the desktop is awake and shows as connected in your tailnet.",
+      "checkTailnet": "Check that the computer is awake and shows as connected in your tailnet.",
       "updateTailscale": "Update the Tailscale app — recent releases fix reconnect bugs.",
       "vpnRouting": "Non-Tailscale VPNs can route local traffic through a remote server.",
       "disableVpn": "Disable that VPN or enable split tunneling / \"Allow LAN\".",
@@ -789,16 +802,15 @@
       "connectionLog": "Connection log"
     },
     "useTroubleshootDiagnostics": {
-      "pairedHosts": "Paired hosts",
+      "pairedHosts": "Paired computers",
       "pairedCount": "{{count}} paired",
       "noPairedHosts": "None — scan a QR to pair",
-      "hostDataFailed": "Could not read host data",
+      "hostDataFailed": "Could not read your computers’ data",
       "internet": "Internet",
       "connected": "Connected",
       "unexpectedResponse": "Unexpected response",
       "noConnection": "No connection",
-      "reachable": "Reachable at {{endpoint}}",
-      "hosts": "Hosts",
+      "hosts": "Computers",
       "hostTestFailed": "Could not test",
       "platform": "Platform"
     },
@@ -906,7 +918,7 @@
       "modelBusy": "Another device is dictating with a different speech model. Try again when it finishes.",
       "repairRequired": "Re-pair this phone with the computer to use dictation.",
       "sessionLost": "Dictation lost its connection to the computer. Try again.",
-      "desktopUpdateRequired": "Update the paired desktop Orca app to use mobile voice settings.",
+      "desktopUpdateRequired": "Update Orca on your computer to change voice settings from this phone.",
       "loadFailed": "Failed to load dictation models",
       "downloadFailed": "Failed to start download",
       "deleteFailed": "Failed to delete model",
@@ -987,7 +999,8 @@
     },
     "emptyState": {
       "connectComputer": "Connect your computer",
-      "openSettingsMobile": "Open Orca on your computer, then Settings → Mobile."
+      "openSettingsMobile": "Open Orca on your computer, then Settings → Mobile.",
+      "getOrca": "No Orca on your computer yet? Get it at orca.dev"
     },
     "listFooter": {
       "openTasksOn": "Open Tasks on"
@@ -1036,6 +1049,12 @@
       "more": "More",
       "activity": "Activity",
       "sessions": "Threads"
+    },
+    "tabBar": {
+      "workspaces": "Workspaces",
+      "activity": "Activity",
+      "automations": "Automations",
+      "artifacts": "Artifacts"
     },
     "usage": {
       "refresh": "Refresh usage",
@@ -1132,6 +1151,7 @@
     },
     "feed": {
       "nothingNeedsYou": "Nothing needs you",
+      "nothingWasWaiting": "As of {{time}}, nothing was waiting",
       "moreInSessions": "{{count}} more in Threads",
       "ask": {
         "plan": "Plan ready for your review",
@@ -1907,7 +1927,9 @@
       "delete": "Delete",
       "deleteKey": "Delete {{label}}",
       "yourKeys": "Your keys",
-      "resetKeys": "Reset keys"
+      "resetKeys": "Reset keys",
+      "resetTitle": "Reset the key row?",
+      "resetMessage": "The toolbar, the keys and their order go back to the defaults. Your own keys stay."
     },
     "voiceModelList": {
       "modelSize": "{{size}} MB",
@@ -1916,7 +1938,8 @@
       "recommended": "Recommended",
       "deleteModel": "Delete {{label}}",
       "downloadModel": "Download {{label}}",
-      "delete": "Delete"
+      "delete": "Delete",
+      "needsKey": "Needs an OpenAI key. Add it in Orca on your computer."
     },
     "workspaceDetailPlaceholder": {
       "title": "No workspace open",
@@ -2001,6 +2024,10 @@
       "title": "Something went wrong",
       "tryAgain": "Try again",
       "home": "Home"
+    },
+    "rowBoundary": {
+      "item": "Can’t show this item",
+      "message": "Can’t show this message"
     },
     "pullDownMenu": {
       "close": "Close menu"
@@ -2715,9 +2742,6 @@
       "offlineNamed": "{{device}} is offline",
       "offline": "The computer showing this page is offline"
     },
-    "addressField": {
-      "urlPlaceholder": "URL"
-    },
     "bottomBar": {
       "typeOnPage": "Type on page",
       "more": "More",
@@ -2750,12 +2774,13 @@
     "stream": {
       "updateApp": "Update the Orca app to stream browser tabs here.",
       "hostCannotStream": "This host can't stream browser tabs here.",
-      "checking": "Checking desktop browser streaming support.",
       "pageUnavailable": "Browser page is not available yet.",
       "timedOut": "Browser stream timed out.",
       "stopped": "Stream stopped",
       "dialogTitle": "Browser dialog",
-      "failed": "Browser stream failed."
+      "failed": "Browser stream failed.",
+      "noPictureFrom": "No picture from {{host}}. Its display may be off.",
+      "noPicture": "No picture from your computer. Its display may be off."
     },
     "loadFailure": {
       "retry": "Retry",
@@ -3152,7 +3177,6 @@
       "showSidebar": "Show sidebar",
       "backToChat": "Back to chat",
       "terminalTitle": "Terminal",
-      "reconnectToDesktop": "Reconnect to desktop",
       "moreActions": "More session actions",
       "terminalLayout": "Terminal layout",
       "quickCommands": "Quick commands",
@@ -3241,8 +3265,7 @@
       "copyCommand": "Copy {{label}}",
       "nothingToCopy": "Nothing to copy",
       "runCommand": "Run {{label}}",
-      "editCommand": "Edit {{label}}",
-      "deleteCommand": "Delete {{label}}"
+      "editCommand": "Edit {{label}}"
     },
     "quickCommandsList": {
       "searchPlaceholder": "Search quick commands...",
@@ -3331,7 +3354,9 @@
       "titleOthers_one": "Close {{count}} other tab?",
       "titleOthers_other": "Close {{count}} other tabs?",
       "confirm_one": "Close {{count}} tab",
-      "confirm_other": "Close {{count}} tabs"
+      "confirm_other": "Close {{count}} tabs",
+      "stops_one": "{{count}} agent hasn't finished. Closing stops it.",
+      "stops_other": "{{count}} agents haven't finished. Closing stops them."
     },
     "diffReviewLoaders": {
       "committedChangesUnavailable": "Committed changes unavailable",
@@ -3429,8 +3454,8 @@
       "messageNotSent": "Message not sent"
     },
     "terminalActionSheetActions": {
-      "switchToDesktop": "Switch to desktop",
-      "switchToPhone": "Switch to phone",
+      "useDesktopWidth": "Use desktop width",
+      "fitToPhone": "Fit to phone",
       "rename": "Rename",
       "clearTerminal": "Clear terminal"
     },
@@ -3515,9 +3540,6 @@
     },
     "usePrCommentActions": {
       "actionFailed": "Comment action failed"
-    },
-    "usePrTitleAction": {
-      "disconnected": "Not connected to desktop."
     },
     "useAccessorySelection": {
       "copyFailed": "Couldn't copy",
@@ -3864,6 +3886,7 @@
       "requestLimit": "Orca hit a request limit."
     },
     "workerAutoClose": {
+      "changeFailed": "Couldn't change auto-close. Try again.",
       "badge": "Worker",
       "badgeTooltip": "Orchestration worker",
       "keepOpen": "Keep open",
@@ -3932,7 +3955,6 @@
     "contentState": {
       "connectingTo": "Connecting to {{host}}…",
       "connecting": "Connecting…",
-      "tabsStalled": "Tabs are taking longer than expected",
       "tabsAsOf": "Tabs as of {{time}}"
     },
     "presentation": {
@@ -3984,8 +4006,8 @@
       "stopWorking": "{{title}} is still working. Closing the tab stops it.",
       "stopConfirm": "Stop and close",
       "olderCount": "{{count}} older",
-      "closeFinished_one": "Close {{count}} finished tab",
-      "closeFinished_other": "Close {{count}} finished tabs",
+      "closeFinished": "Close finished",
+      "tabs": "Tabs",
       "closeFinishedTitle_one": "Close {{count}} finished tab?",
       "closeFinishedTitle_other": "Close {{count}} finished tabs?"
     },
@@ -4088,6 +4110,9 @@
     },
     "terminal": {
       "inputLabel": "Terminal input"
+    },
+    "terminalInput": {
+      "notSentReconnecting": "Not sent, reconnecting"
     }
   },
   "chat": {
@@ -5761,7 +5786,6 @@
       "regenerateHint": "Clear the message to regenerate.",
       "cancelGeneration": "Cancel commit message generation",
       "generateMessage": "Generate commit message with AI",
-      "reconnectingToComputer": "Reconnecting…",
       "noChanges": "No changes",
       "stageAllNeedsNewerOrca": "Staging all changes needs a newer version. Nothing was staged."
     },
@@ -6016,7 +6040,7 @@
       "agentCannotGenerateBranchName": "Agent \"{{agent}}\" does not support Source Control AI branch names. Supported agents: {{agents}}, or Custom command.",
       "agentCannotGenerateChatName": "Agent \"{{agent}}\" does not support chat names. Supported agents: {{agents}}, or Custom command.",
       "noModelForAgent": "No model is available for {{label}}.",
-      "planCustomCommandEmpty": "Custom command is empty. Add one in Settings → Git → AI Commit Messages.",
+      "planCustomCommandEmpty": "Custom command is empty. Add one in Settings → Git & review → Source Control AI defaults.",
       "planAgentUnsupported": "Agent \"{{agent}}\" does not support AI commit messages.",
       "planModelUnavailable": "Model \"{{model}}\" is not available for {{label}}.",
       "planModelWithoutThinking": "Model \"{{model}}\" does not support a thinking effort level.",
@@ -6103,13 +6127,31 @@
       "commits_other": "{{count}} commits",
       "conflictsMayRemain": "Not every file is listed, so conflicts may remain. Check on your computer.",
       "pausedToResolve": "{{operation}} · {{count}} to resolve",
-      "continueOnComputerShort": "Continue on your computer to finish."
+      "continueOnComputerShort": "Continue on your computer to finish.",
+      "fetching": "Fetching…",
+      "pulling": "Pulling…",
+      "pushing": "Pushing…",
+      "syncing": "Syncing…",
+      "switchingTo": "Switching to {{branch}}"
+    },
+    "staging": {
+      "branchChanged": "The branch changed on your computer.",
+      "stageFailed": "Couldn’t stage {{name}}.",
+      "stageSomeFailed": "Couldn’t stage some files.",
+      "unstageFailed": "Couldn’t unstage {{name}}.",
+      "unstageSomeFailed": "Couldn’t unstage some files."
+    },
+    "gitErrors": {
+      "busy": "Git is busy on your computer. Try again in a moment.",
+      "changesInTheWay": "Some of your changes are in the way. Commit or discard them first.",
+      "pullFirst": "The remote has newer commits. Pull first.",
+      "remoteUnreachable": "Your computer couldn’t reach the Git remote. Try again."
     },
     "fileList": {
       "stageAll": "Stage all",
       "mergedCleanly": "Merged cleanly",
       "unstageAll": "Unstage all",
-      "onThisBranch": "On this branch {{count}}",
+      "onThisBranchHeading": "On this branch",
       "versusBase": "vs {{base}}"
     },
     "diff": {
@@ -6165,7 +6207,9 @@
       "projectUnavailableOnHost": "This item's project isn't available on this host.",
       "searchFailed": "Search failed",
       "selectedAgentDisabled": "Selected agent is disabled. Choose an enabled agent before creating.",
-      "jiraLinkFailed": "Couldn't load this Jira link. Clear the field and paste it again."
+      "jiraLinkFailed": "Couldn't load this Jira link. Clear the field and paste it again.",
+      "noBase": "Couldn’t find the branch to start from. Pick another one and try again.",
+      "noGitAccess": "Your computer couldn’t sign in to this project’s Git server."
     },
     "projectTargets": {
       "hostsConfigured": "{{count}} hosts configured"
@@ -6175,7 +6219,7 @@
       "taskUnconfirmed": "Orca couldn’t confirm the task was sent. Check the workspace before sending it again.",
       "draftSaveFailed": "Couldn’t save draft changes. Check the workspace before sending again.",
       "draftKept": "Reopen New workspace to find your draft.",
-      "promptNeedsUpdate": "Update Orca on that computer to send a task at launch.",
+      "promptNeedsNewerOrca": "Starting with a task needs a newer version.",
       "taskNotSent": "The task wasn’t sent. Reopen New workspace to find your draft.",
       "newWorkspace": "New workspace",
       "messageBot": "Message {{name}}",
@@ -6222,8 +6266,7 @@
       "noProject": "No project",
       "noProjectNeedsNewerOrca": "Starting without a project needs a newer version.",
       "noProjectNeedsUpdate": "Update Orca",
-      "startWithoutProject": "Start without a project",
-      "updateForNoProject": "Update Orca on that computer to start without a project."
+      "startWithoutProject": "Start without a project"
     }
   },
   "tasks": {
@@ -6241,7 +6284,6 @@
       "mergePullRequestTitle": "Merge Pull Request",
       "updateItemTitle": "Update Item"
     },
-    "prFileDiff": {},
     "smartSourceModes": {
       "smart": "Smart",
       "branch": "Branch",
@@ -6287,7 +6329,6 @@
       "teams_one": "{{count}} team",
       "teams_other": "{{count}} teams",
       "changeStatus": "Change Status",
-      "linearIssue": "Linear issue",
       "loadingStates": "Loading states...",
       "noStates": "No states available",
       "statesFailed": "Couldn't load states. Reopen to try again."
@@ -6299,12 +6340,6 @@
       "items": "Items",
       "noField": "No {{field}}",
       "currentIteration": "Current",
-      "pullRequestSubtitle": "Pull request · {{repository}}{{number}}",
-      "issueSubtitle": "Issue · {{repository}}{{number}}",
-      "itemSubtitle": "Project item · {{repository}}{{number}}",
-      "emptyField": "Empty",
-      "moreFields_one": "+{{count}} field",
-      "moreFields_other": "+{{count}} fields",
       "loading": "Loading project…",
       "noMatches": "No project items match.",
       "linkedPullRequestsOverflow": "+{{count}} more"
@@ -6346,16 +6381,16 @@
       "startWorkspace": "Start workspace",
       "moreActions": "More actions",
       "addCommentFailed": "Failed to add comment",
-      "addLinearCommentFailed": "Failed to add Linear comment",
       "copyLinkFailed": "Failed to copy link",
       "copyTextFailed": "Failed to copy text",
       "githubMergeConflicts": "GitHub reports merge conflicts. Open in GitHub to continue.",
-      "linearSubIssueNotFound": "Sub-issue not found",
-      "loadLinearSubIssueFailed": "Failed to load Linear sub-issue",
       "mergeFailed": "Failed to merge",
-      "updateGitLabItemFailed": "Failed to update GitLab item",
       "updateLinearIssueFailed": "Failed to update Linear issue",
-      "openWorkspace": "Open workspace"
+      "openWorkspace": "Open workspace",
+      "closed": "Closed {{item}}",
+      "reopened": "Reopened {{item}}",
+      "merged": "Merged {{item}}",
+      "mergeScheduled": "{{item}} will merge when ready"
     },
     "itemDetailContent": {
       "description": "Description",
@@ -6398,7 +6433,6 @@
       "linearCreatedDescription": "Issues created by you",
       "completedState": "Completed",
       "linearCompletedDescription": "Recently completed issues",
-      "noGrouping": "No grouping",
       "status": "Status",
       "assignee": "Assignee",
       "priority": "Priority",
@@ -6443,21 +6477,18 @@
       "cloneTo": "Clone to {{host}}",
       "chooseItsFolder": "Choose its folder…"
     },
-    "projectFieldEditors": {},
     "projectMetadataEditors": {
       "title": "Title",
       "description": "Description",
       "noDescription": "No description."
     },
-    "projectReviewPanels": {},
     "providerPickers": {
       "allRepositories": "All repositories",
       "upstreamSource": "Upstream · {{slug}}",
       "originSource": "Origin · {{slug}}"
     },
     "reviewerLinear": {
-      "unassigned": "Unassigned",
-      "issues": "Issues"
+      "unassigned": "Unassigned"
     },
     "screenChrome": {
       "title": "Tasks"
@@ -6740,7 +6771,6 @@
       "noSupportedViews": "This project has no supported views.",
       "selectProjectFailed": "Failed to select project",
       "updateGitHubItemFailed": "Failed to update GitHub item",
-      "updateGitHubStatusFailed": "Failed to update GitHub status",
       "updateItemFailed": "Failed to update item",
       "updateStatusFailed": "Failed to update status"
     },
@@ -6751,23 +6781,9 @@
     },
     "hostedReview": {
       "priorityUrgent": "Urgent",
-      "closePullRequestTitle": "Close Pull Request",
-      "closePrConfirm": "Close PR #{{number}}?",
-      "closePrLabel": "Close PR",
-      "reopenPullRequestTitle": "Reopen Pull Request",
-      "reopenPrConfirm": "Reopen PR #{{number}}?",
-      "reopenPrLabel": "Reopen PR",
-      "closeMergeRequestTitle": "Close Merge Request",
-      "closeMrConfirm": "Close MR #{{number}}?",
-      "closeMrLabel": "Close MR",
-      "reopenMergeRequestTitle": "Reopen Merge Request",
-      "reopenMrConfirm": "Reopen MR #{{number}}?",
-      "reopenMrLabel": "Reopen MR",
-      "closeIssueTitle": "Close Issue",
-      "closeIssueConfirm": "Close Issue #{{number}}?",
-      "reopenIssueTitle": "Reopen Issue",
-      "reopenIssueConfirm": "Reopen Issue #{{number}}?",
-      "detailsNotLoaded": "Details haven't loaded yet."
+      "detailsNotLoaded": "Details haven't loaded yet.",
+      "closeConfirm": "Close {{item}}?",
+      "reopenConfirm": "Reopen {{item}}?"
     },
     "repositories": {
       "count_one": "{{count}} repository",
@@ -6804,10 +6820,15 @@
       "githubProjects": "GitHub Projects"
     },
     "connectSource": {
-      "gitlabHint": "Install glab on your computer and sign in there."
+      "gitlabHint": "Install glab on your computer and sign in there.",
+      "githubHint": "Install gh on your computer and sign in there."
     },
     "tabs": {
       "forYou": "For you"
+    },
+    "setUpGitHub": {
+      "title": "Set up GitHub on {{computer}}",
+      "steps": "Install the GitHub CLI there, then run gh auth login."
     }
   },
   "terminal": {
@@ -7152,7 +7173,6 @@
       "replyToValue": "Reply to {{value0}}",
       "create": "Create",
       "removingDefault": "Removing {{name}} changes Replies to Only when mentioned.",
-      "loadEarlierMessages": "Load earlier messages",
       "memberRemoved": "Member removed",
       "composerPlaceholder": "Message the group, @ to mention a bot",
       "repliesValue": "Replies: {{value0}}",
@@ -8002,7 +8022,7 @@
         "done": "Done",
         "changeStatus": "Change status",
         "openChat": "Open {{chat}}",
-        "cancelShort": "Cancel"
+        "cancelItem": "Cancel item"
       },
       "stale": {
         "confirm_one": "Cancel {{count}} stale item?",
@@ -9507,7 +9527,7 @@
       "groupBotGone": "A selected bot is no longer available.",
       "groupLocalOnly": "Groups currently support bots on this local execution host only.",
       "groupChanged": "The group changed. Reopen this dialog and try again.",
-      "groupReplierGone": "Choose a current member in Room replies.",
+      "groupReplierGone": "Choose a current member under “Replies:”.",
       "groupEmptyBeforeThread": "Every bot has left this group. Add a bot before starting a thread.",
       "groupNeedsLocalBot": "This group needs at least one bot on this computer.",
       "groupNameTaken": "{{name}} is already in this group. Members need different names so mentions stay unambiguous.",
@@ -9717,7 +9737,6 @@
       "actionFailed": "Could not complete this action on the host. Refresh and try again.",
       "pending": "Pending",
       "starting": "Starting",
-      "dispatched": "Dispatched",
       "skippedPrecheck": "Skipped · precheck",
       "skippedHostUnavailable": "Skipped · host unavailable",
       "skippedSignInNeeded": "Skipped · sign-in needed",
@@ -9764,7 +9783,6 @@
       "notSet": "Not set",
       "catchUpHours": "Within {{count}} hours",
       "catchUpMinutes": "Within {{count}} minutes",
-      "offlineSaved": "Offline. Showing saved automations.",
       "noAutomations": "No automations yet",
       "noAutomationsHint": "Schedule an agent to work on this computer.",
       "runNoLongerRetained": "This run is no longer in the host’s history.",
@@ -9779,7 +9797,8 @@
       "done": "Done",
       "noMatchingRuns": "No matching runs",
       "needsNewerOrca": "Needed to run automations here",
-      "agentVerificationNeedsNewerOrca": "Checking this project’s agents needs a newer version."
+      "agentVerificationNeedsNewerOrca": "Checking this project’s agents needs a newer version.",
+      "runsWhenBack": "Runs show when {{host}} is back"
     },
     "orphanIssues": {
       "hostReselection": "Edit this automation and reselect its host before running it.",
@@ -10282,7 +10301,9 @@
       "recent": "Recent",
       "noPullRequest": "No pull request",
       "limited": "Limited",
-      "stopped": "Stopped"
+      "stopped": "Stopped",
+      "finished": "Finished",
+      "snoozed": "Snoozed"
     },
     "swipe": {
       "read": "Read",
@@ -10301,7 +10322,48 @@
       "computer": "Computer",
       "allComputers": "All computers",
       "show": "Show",
-      "workers": "Workers"
+      "workers": "Workers",
+      "projects": "Projects",
+      "all": "All",
+      "backToFilter": "Back to Filter"
+    },
+    "threads": {
+      "woke": "Woke",
+      "caughtUpBody": "Snoozed threads come back here by themselves.",
+      "snoozedUntil": "Snoozed until {{when}}",
+      "wokeFrom": "Woke from snooze",
+      "done": "Done",
+      "sessionMissing": "This conversation is no longer in Agent history.",
+      "reopenFailed": "Couldn’t reopen the thread.",
+      "reopening": "Reopening…",
+      "snoozeQuarterHour": "15 minutes",
+      "snoozeHour": "1 hour",
+      "snoozeThreeHours": "3 hours",
+      "snoozeTomorrow": "Tomorrow",
+      "snoozeNextWeek": "Next week",
+      "snooze": "Snooze",
+      "snoozeEarly": "Comes back early if it needs you or fails.",
+      "notDone": "Not done",
+      "wake": "Wake",
+      "markNotDone": "Mark as not done",
+      "wakeNow": "Wake now",
+      "markDone": "Mark as done",
+      "running": "Running",
+      "stillRunning": "It’s still running. Try again when it stops.",
+      "changed": "The thread changed. Try again.",
+      "closeFailed": "Couldn’t close the thread’s tab.",
+      "failed": "Couldn’t update the thread.",
+      "undo": "Undo",
+      "back": "Back in your list",
+      "markedDone": "Marked as done",
+      "deleteTitle": "Delete thread “{{title}}”?",
+      "deleteClosed": "This removes the thread from your list. Saved sessions and workspace files are kept.",
+      "deleteOpen": "This closes its tab, stops any running agent, and removes the thread from your list. Saved sessions and workspace files are kept.",
+      "delete": "Delete thread",
+      "snoozeTime": "Time",
+      "pickTime": "Pick a time",
+      "pickLater": "Pick a later time",
+      "snoozeUntil": "Snooze until {{when}}"
     }
   },
   "sidebar": {
@@ -10630,7 +10692,6 @@
     }
   },
   "artifacts": {
-    "checkFailed": "Couldn’t check artifact sharing. Try again to check this computer.",
     "openError": "Couldn’t open the link",
     "back": "Back to artifacts",
     "phone": "Use phone layout",
@@ -10673,7 +10734,8 @@
     "emptyBody": "Start an agent and its thread shows up here.",
     "segments": {
       "workspaces": "Workspaces"
-    }
+    },
+    "filteredTitle": "No threads match these filters"
   },
   "homeWorkspaces": {
     "groupByComputer": "Computer",

@@ -12,7 +12,7 @@ import type { MarkupShape } from './drawing/markup-drawing-model'
 import { TEXT_FONT_FAMILY } from './drawing/markup-shape-render'
 import { useMarkupEditor } from './drawing/useMarkupEditor'
 
-export type MarkupOverlayProps = {
+type MarkupOverlayProps = {
   baseImage: MarkupBackdrop
   busy: boolean
   onComplete: (input: { imageElement: HTMLImageElement; shapes: MarkupShape[] }) => void

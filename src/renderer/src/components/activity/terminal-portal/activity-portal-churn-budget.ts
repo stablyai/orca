@@ -1,5 +1,5 @@
 /** Sliding-window burst budget for Activity portal readiness churn. */
-export type ActivityPortalChurnBudget = {
+type ActivityPortalChurnBudget = {
   /** Records one churn event; returns whether the budget is spent afterwards. */
   record: () => boolean
   /** True while the window still holds a full burst. */

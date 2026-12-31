@@ -834,7 +834,7 @@
       "permissionFromArgsTerminals": "ターミナルで {{agent}} を {{mode}} に設定しました。",
       "permissionOwnAgent": "{{agent}} 独自の設定を使用",
       "permissionOwnAll": "Agent 独自の設定",
-      "permissionOwnLegacyDescription": "Orca はターミナルで権限フラグを追加しません。チャットでは 設定 → チャット が使われます。",
+      "permissionOwnLegacyDescription": "Orca はターミナルで権限フラグを追加しません。チャットでは 設定 → チャットと音声 → チャット UI が使われます。",
       "permissionOwnDescription": "ターミナルとチャットは Agent 独自の権限設定に従います。",
       "permissionOwnShort": "独自の設定",
       "permissionWithoutAuto": "「代わりに承認」がない Agent",
@@ -1043,7 +1043,8 @@
         "title": "確認",
         "running": "実行中のチャットまたはターミナルを閉じるとき",
         "chat": "チャットの削除",
-        "phone": "スマートフォンを削除するとき"
+        "phone": "スマートフォンを削除するとき",
+        "thread": "スレッドの削除"
       },
       "pages": {
         "folder": "ワークスペースフォルダー",
@@ -1091,7 +1092,8 @@
           "orcaUpdates": "Orca のアップデート",
           "aboutTitle": "バージョン情報",
           "nest": "ネスト",
-          "nonOrca": "Orca 以外"
+          "nonOrca": "Orca 以外",
+          "thread": "スレッド"
         }
       },
       "cli": {
@@ -1500,6 +1502,7 @@
       "onlyForBot": "{{name}} のみ",
       "permissionDefaultTooltipTeamDisabled": "チームが「{{configured}}」を無効にしているため、ボットは「{{mode}}」モードで起動します。",
       "fileChangedOnDisk": "{{file}} がディスク上で変更されました。",
+      "soulEditKept": "編集内容は保持されています。保存するには、もう一度ソウルを開いてください。",
       "pictureCurrent": "現在の画像",
       "agent": "Agent",
       "agentModelDescription": "ボットのチャットとオートメーションに適用します。既存のホームチャットとグループは次のメッセージで更新されます。",
@@ -1853,6 +1856,8 @@
     "automaticUpdates": {
       "title": "アップデートの動作",
       "description": "バックグラウンドで更新を確認するか、対象の更新を自動インストールするか、更新を無効にするかを選択します。",
+      "serverTitle": "{{host}} を自動的に更新",
+      "serverDescription": "Orca が新しいバージョンをインストールし、何も実行されていないときだけ再起動します。",
       "saveFailed": "自動アップデートの設定を保存できませんでした。",
       "modeOff": "オフ",
       "modeNotify": "確認",
@@ -3539,8 +3544,8 @@
         "cookie": {
           "import": {
             "toast": {
-              "undecryptableAppBound": "Orca は、アプリバインド暗号化が使用されているため、このブラウザの Cookie のうち {{value0}} 件を復号できません。「Cookie ファイル…」から Cookie をインポートできます。",
-              "undecryptableAppBoundMixed": "Orca は、アプリバインド暗号化が使用されているため、このブラウザの Cookie のうち {{value0}} 件を復号できません。ほかに {{value1}} 件を別の理由で復号できませんでした。「Cookie ファイル…」から Cookie をインポートできます。",
+              "undecryptableAppBound": "Orca は、アプリバインド暗号化が使用されているため、このブラウザの Cookie のうち {{value0}} 件を復号できません。「エクスポートしたファイル」から Cookie をインポートできます。",
+              "undecryptableAppBoundMixed": "Orca は、アプリバインド暗号化が使用されているため、このブラウザの Cookie のうち {{value0}} 件を復号できません。ほかに {{value1}} 件を別の理由で復号できませんでした。「エクスポートしたファイル」から Cookie をインポートできます。",
               "undecryptableKeyring_one": "システムキーリングが利用できないため、{{value0}} 件の Cookie を復号化できませんでした。ログインキーリングのロックを解除し (または gnome-keyring などのシークレットサービスプロバイダーをインストールし)、再度インポートします。",
               "undecryptableKeyring_other": "システムキーリングが利用できないため、{{value0}} 件の Cookie を復号できませんでした。ログインキーリングのロックを解除し (または gnome-keyring などのシークレットサービスプロバイダーをインストールし)、再度インポートしてください。",
               "undecryptableKeyringMixed_one": "システムキーリングが利用できないため、{{value0}} 件の Cookie を復号化できませんでした。ほかに {{value1}} 件の Cookie を別の理由で復号できませんでした。ログインキーリングのロックを解除し (または gnome-keyring などのシークレットサービスプロバイダーをインストールし)、再度インポートします。",
@@ -3562,7 +3567,7 @@
               "googleCookiesSkippedRemoteWorkspace": "Google Cookie はインポートされませんでした。このプロファイルを使用して {{value0}} ワークスペースのブラウザタブを開き、Google にサインインしてください。",
               "secretToolMissing": "secret-tool がインストールされていないため、Orca は {{browser}} の暗号化された Cookie のうち {{count}} 件を読み取れませんでした。libsecret-tools (またはお使いのディストリビューションの同等パッケージ) をインストールして、もう一度インポートしてください。",
               "cookieKeyLocked": "システムキーリングへのアクセスがロックまたは拒否されたため、Orca は {{browser}} の暗号化された Cookie のうち {{count}} 件を読み取れませんでした。ログインキーリングのロックを解除し、確認が表示されたらアクセスを許可してから、もう一度インポートしてください。",
-              "cookieKeyUnavailable": "Cookie の暗号化キーを読み取れなかったため、Orca は {{browser}} の暗号化された Cookie のうち {{count}} 件を読み取れませんでした。もう一度インポートするか、「Cookie ファイル…」で Cookie をインポートするか、Orca で直接サインインしてください。",
+              "cookieKeyUnavailable": "Cookie の暗号化キーを読み取れなかったため、Orca は {{browser}} の暗号化された Cookie のうち {{count}} 件を読み取れませんでした。もう一度インポートするか、「エクスポートしたファイル」で Cookie をインポートするか、Orca で直接サインインしてください。",
               "otherUndecryptableCookies_one": "ほかに {{count}} 件の Cookie を別の理由で復号できませんでした。",
               "otherUndecryptableCookies_other": "ほかに {{count}} 件の Cookie を別の理由で復号できませんでした。"
             }
@@ -6067,7 +6072,7 @@
           "TerminalSessionStateSaveFailureDialog": {
             "6bee0c8f17": "ディスク容量分析",
             "ae20d0ffc2": "閉じる",
-            "38c282a2c4": "アナライザーはここから直接開きます。後で左下のツールボックスメニューから [Space Analyzer] を選択して開くこともできます。"
+            "38c282a2c4": "アナライザーはここから直接開きます。後でステータスバーのリソースマネージャー > クリーンアップ > スペースから開くこともできます。"
           },
           "zcode": {
             "missing": {
@@ -9859,7 +9864,7 @@
         },
         "AppearancePane": {
           "0cd9b8228f": "Dock とウィンドウ切り替えに表示されます。",
-          "61d842eca0": "サイドバーで非表示にしても、Orca Mobile はツールボックスから使えます。",
+          "61d842eca0": "サイドバーで非表示にしても、Orca Mobile は設定 > モバイルから使えます。",
           "dc29f3cc0d": "サイドバー",
           "ef89200c1f": "ターミナルペインにないとき。",
           "fd89b5487c": "ライト",
@@ -10277,7 +10282,7 @@
           "5195f0b9ef": "リッチエディターでスペルミスと修正候補を表示します。",
           "9b18de6eea": "水平スクロールを使わずに、ファイルエディターで長い行を折り返します。",
           "94a479cef3": "各行の先頭と末尾の空白の違いを差分に表示します。",
-          "collapseUnchangedDescription": "変更行とその前後を表示します。隠した行は必要に応じて展開できます。「すべての変更を表示」では変更のない行を常に折りたたみます。",
+          "collapseUnchangedDescription": "変更行とその前後を表示します。隠した行は必要に応じて展開できます。「すべて見る」では変更のない行を常に折りたたみます。",
           "markdownDefaultViewDesc": "Markdown タブの表示切り替えを右クリックすると、開くときの表示を変更できます。",
           "a37865966c": "ファイルを自動保存",
           "8b3f8e6b83": "Markdown レビューノート",
@@ -12559,7 +12564,7 @@
             "explorer": "エクスプローラー",
             "italic": "イタリック",
             "browsing": "ブラウジング",
-            "collapseUnchangedDesc": "変更行とその前後を表示します。隠した行は必要に応じて展開できます。「すべての変更を表示」では変更のない行を常に折りたたみます。",
+            "collapseUnchangedDesc": "変更行とその前後を表示します。隠した行は必要に応じて展開できます。「すべて見る」では変更のない行を常に折りたたみます。",
             "collapseUnchangedKw": "折りたたむ",
             "hideUnchangedKw": "変更のない部分を隠す",
             "foldKw": "折り畳み",
@@ -19771,11 +19776,11 @@
           "55127a3706": "ディクテーションが失敗しました: {{value0}}",
           "bb7f599ee7": "設定を開く",
           "2d5b9fabf9": "マイクへのアクセスが拒否されました。システム設定でアクセスを許可し、Orca を再起動してください。",
-          "noModel": "音声モデルが選択されていません。設定 > 音声 からダウンロードしてください。",
-          "disabled": "音声ディクテーションは無効です。設定 > 音声 で有効にしてください。",
-          "notReady": "音声モデルの準備ができていません。設定 > 音声 からダウンロードしてください。",
-          "modelNeedsUpdate": "音声モデルを引き続き使うには更新が必要です。設定 > 音声 で高速版に更新してください。",
-          "unknownModel": "選択したモデルは使用できなくなりました。設定 > 音声 で別のモデルを選択してください。",
+          "noModel": "音声モデルが選択されていません。設定 > チャットと音声 > 音声 からダウンロードしてください。",
+          "disabled": "音声ディクテーションは無効です。設定 > チャットと音声 > 音声 で有効にしてください。",
+          "notReady": "音声モデルの準備ができていません。設定 > チャットと音声 > 音声 からダウンロードしてください。",
+          "modelNeedsUpdate": "音声モデルを引き続き使うには更新が必要です。設定 > チャットと音声 > 音声 で高速版に更新してください。",
+          "unknownModel": "選択したモデルは使用できなくなりました。設定 > チャットと音声 > 音声 で別のモデルを選択してください。",
           "5d2c3e7ae3": "音声が検出されませんでした。",
           "micFallback": "選択したマイクが使用できません。システムのデフォルトを使用します。",
           "micDisconnected": "マイクが切断されました。ディクテーションが停止しました。",
@@ -20158,7 +20163,7 @@
             "09a9489aa5": "表示",
             "2a4c4b8e1f": "コピー",
             "b71dc3d930": "再接続",
-            "fileUrlUnsupported": "このブラウザタブではローカルファイルを開くことができません。代わりに、ファイルで「プレビューを横に開く」を使用してください。",
+            "fileUrlUnsupported": "このブラウザタブではローカルファイルを開くことができません。代わりに、ファイルで「Orca ブラウザで開く」を使用してください。",
             "addToDictionary": "辞書に追加",
             "undo": "元に戻す",
             "redo": "やり直す",
@@ -22206,10 +22211,10 @@
         "opensInTerminalFit": "<em>{{agent}} はターミナルで開く</em>ため、ターミナルのほうが適しています。",
         "useTerminalInstead": "代わりにターミナルを使用",
         "terminalTipHow": "ターミナルで Agent を起動する方法を表示",
-        "terminalTip": "<em>設定 → チャット UI</em> でいつでも元に戻せます。<em>+</em> メニューから任意の Agent をターミナルで起動することもできます。",
+        "terminalTip": "<em>設定 → チャットと音声 → チャット UI</em> でいつでも元に戻せます。<em>+</em> メニューから任意の Agent をターミナルで起動することもできます。",
         "terminalTipWeb": "<em>設定 → オンボーディングチェックリスト</em> でいつでも元に戻せます。<em>+</em> メニューから任意の Agent をターミナルで起動することもできます。",
         "terminalTipCaption": "タブバーの <em>+</em> をクリックし、<em>(CLI)</em> と表示された Agent を選択します。チャット Agent の CLI がインストールされている場合は、その行にカーソルを合わせてターミナルアイコンをクリックすると CLI を使用できます。",
-        "chatTip": "チャットも使いたい場合は、<em>設定 → チャット UI</em> でいつでもオンにできます。",
+        "chatTip": "チャットも使いたい場合は、<em>設定 → チャットと音声 → チャット UI</em> でいつでもオンにできます。",
         "turnOnChat": "今すぐオンにする",
         "opensInTerminal": "ターミナルで開きます",
         "notInstalled": "未インストール"
@@ -22226,7 +22231,7 @@
           "label": "ターミナル",
           "description": "各 Agent 独自の CLI を、提供されているそのままの形で使用します。すべての CLI Agent で使えます。"
         },
-        "switchNote": "この選択は固定ではありません。<em>設定 → チャット UI</em> でいつでも切り替えられます。",
+        "switchNote": "この選択は固定ではありません。<em>設定 → チャットと音声 → チャット UI</em> でいつでも切り替えられます。",
         "preview": {
           "userMessage": "fetchUser に再試行を追加して",
           "agentMessage": "失敗したリクエストは最大 3 回まで再試行されるようになりました。",
@@ -24008,10 +24013,10 @@
       },
       "cardKindHidden": {
         "description": "いつでも次の場所で変更できます：",
-        "settingsLink": "設定 > チャット UI > ターンのアクティビティ",
-        "failed": "保存できませんでした。「設定 > チャット UI > ターンのアクティビティ」でオフにできます。",
-        "behaviorSettingsLink": "設定 > チャット UI > 動作",
-        "behaviorFailed": "保存できませんでした。「設定 > チャット UI > 動作」でオフにできます。"
+        "settingsLink": "設定 > チャットと音声 > チャット UI > ターンのアクティビティ",
+        "failed": "保存できませんでした。「設定 > チャットと音声 > チャット UI > ターンのアクティビティ」でオフにできます。",
+        "behaviorSettingsLink": "設定 > チャットと音声 > チャット UI > 動作",
+        "behaviorFailed": "保存できませんでした。「設定 > チャットと音声 > チャット UI > 動作」でオフにできます。"
       },
       "ciResultLine": {
         "failingLead": "CI 失敗:",
@@ -26093,6 +26098,7 @@
     },
     "orchestration": {
       "workerAutoClose": {
+        "changeFailed": "自動で閉じる設定を変更できませんでした。もう一度お試しください。",
         "badgeTooltip": "オーケストレーションワーカー",
         "keepOpen": "開いたままにする",
         "badge": "ワーカー",
@@ -26965,11 +26971,8 @@
       "retry": "再試行",
       "done": "完了",
       "title": "閲覧データをインポート",
-      "subtitle": "内蔵ブラウザに取り込むデータを選択",
-      "fromLabel": "インポート元",
       "noBrowsers": "このデバイスに対応ブラウザが見つかりませんでした。",
       "detectingBrowsers": "インストール済みのブラウザを検索中…",
-      "fromFile": "Cookie ファイル…",
       "cancel": "キャンセル",
       "importing": "インポート中…",
       "submit": "インポート",
@@ -27004,8 +27007,6 @@
         "writeRejected_other": "{{count}} 件の Cookie をセッションに書き込めませんでした。"
       },
       "actionShort": "インポート",
-      "completeSubtitle": "{{browser}} のインポート概要",
-      "completeSubtitleGeneric": "以下のインポート結果を確認してください",
       "status": {
         "success": "インポート済み",
         "warning": "警告付きでインポート済み",
@@ -27414,6 +27415,8 @@
         "orcadUnanswered": "ディストリビューション内の Orca サーバーが応答しませんでした。",
         "restartGaveUp_other": "{{count}} 回試行しましたが、{{distro}} 内の Orca サーバーを再起動できませんでした",
         "distroStoppedMeanwhile": "Orca の処理が終わる前に {{distro}} が停止しました。Orca は、指示があったときにのみ再起動します。",
+        "removeCommandFailed": "{{distro}} 内の Orca サーバーが停止したことを確認できませんでした。",
+        "removeCommandUnanswered": "Orca がサーバーを停止している間に {{distro}} から時間内に応答がありませんでした。",
         "serviceUnconfirmed": "WSL サービスからディストリビューションが実行中かどうかの確認が得られませんでした。",
         "peerCheckFailed": "Orca は WSL ホストに、このコンピュータ上の別の Orca がまだ使用しているかを問い合わせられませんでした: {{detail}}",
         "removalUnrecorded": "Orca は、今回の削除後も実行中のものを記録できませんでした: {{detail}}",
@@ -27792,7 +27795,7 @@
     "voice": {
       "unassignedInstruction": "フォーカスされたペインで音声入力を開始する前に、音声入力ショートカットを割り当ててください。",
       "shortcutInstruction": "ターミナル、エディター、または Agent のプロンプトにフォーカスし、<shortcut/> を押すと音声入力を開始します。もう一度 <shortcut/> を押すと停止します。",
-      "changeInSettings": "モデル、ディクテーションモード、ショートカットは、<link>設定 → 音声</link>でいつでも変更できます。",
+      "changeInSettings": "モデル、ディクテーションモード、ショートカットは、<link>設定 → チャットと音声 → 音声</link>でいつでも変更できます。",
       "title": "どのペインでも音声入力",
       "description": "フォーカス中のペインで音声ディクテーションを開始し、停止するには同じショートカットをもう一度押します。",
       "cta": "音声入力を設定",
@@ -27868,13 +27871,13 @@
       "offTerminal": "ターミナルのほうが好みですか？ターミナルは引き続き完全にサポートされます。チャットを選ぶまで、Agent はこれまでどおりターミナルで開きます。",
       "onIntro": "チャット UI は実験的機能を卒業し、Orca の標準機能になりました。Agent はこれまでどおりチャットとして開き、リッチなメッセージ、ビジュアル、画像を表示できます。",
       "onTerminal": "ターミナルも引き続き完全にサポートされます。どの Agent もいつでもターミナルに戻せます。",
-      "changeInSettings": "<link>設定 → チャット UI</link> でいつでも変更できます。",
+      "changeInSettings": "<link>設定 → チャットと音声 → チャット UI</link> でいつでも変更できます。",
       "stayInTerminal": "ターミナルのまま使う",
       "switchToTerminal": "ターミナルに切り替え",
       "cta": "チャット UI を使う",
-      "saveFailed": "チャット UI をオンにできませんでした。設定 → チャット UI でオンにしてください。",
-      "terminalSaveFailed": "ターミナルに切り替えられませんでした。設定 → チャット UI でチャット UI をオフにしてください。",
-      "switched": "新しい Agent のデフォルトがチャット UI になりました。設定 → チャット UI でいつでも元に戻せます。",
+      "saveFailed": "チャット UI をオンにできませんでした。設定 → チャットと音声 → チャット UI でオンにしてください。",
+      "terminalSaveFailed": "ターミナルに切り替えられませんでした。設定 → チャットと音声 → チャット UI でチャット UI をオフにしてください。",
+      "switched": "新しい Agent のデフォルトがチャット UI になりました。設定 → チャットと音声 → チャット UI でいつでも元に戻せます。",
       "demoTabTitle": "ログインの説明",
       "demoPrompt": "ログインの仕組みを図にして",
       "demoReply": "ログインは {{file}} から始まります。ブラウザが /login に送信し、サーバーがパスワードを確認してセッションを作成し、アプリにリダイレクトします。流れは次のとおりです:",
@@ -28171,7 +28174,7 @@
         "agentCannotGenerateBranchName": "Agent「{{agent}}」はソース管理 AI のブランチ名に対応していません。対応 Agent: {{agents}}、またはカスタムコマンド。",
         "agentCannotGenerateChatName": "Agent「{{agent}}」はチャット名に対応していません。対応 Agent: {{agents}}、またはカスタムコマンド。",
         "noModelForAgent": "{{label}} で利用できるモデルがありません。",
-        "planCustomCommandEmpty": "カスタムコマンドが空です。設定 → Git → AI コミットメッセージで追加してください。",
+        "planCustomCommandEmpty": "カスタムコマンドが空です。設定 → Git とレビュー → ソース管理 AI のデフォルトで追加してください。",
         "planAgentUnsupported": "Agent「{{agent}}」は AI コミットメッセージに対応していません。",
         "planModelUnavailable": "モデル「{{model}}」は {{label}} で利用できません。",
         "planModelWithoutThinking": "モデル「{{model}}」は思考の強度設定に対応していません。",
@@ -28339,9 +28342,12 @@
     },
     "projectSecrets": {
       "checkFailedTitle": "このホストで必須のシークレットを確認できませんでした",
-      "missingTitle": "必須のシークレット {{count}} 個が未設定です",
-      "failedTitle": "必須のシークレット {{count}} 個を解決できませんでした",
-      "attentionTitle": "必須のシークレット {{count}} 個に確認が必要です",
+      "missingTitle_one": "必須のシークレット {{count}} 個が未設定です",
+      "missingTitle_other": "必須のシークレット {{count}} 個が未設定です",
+      "failedTitle_one": "必須のシークレット {{count}} 個を解決できませんでした",
+      "failedTitle_other": "必須のシークレット {{count}} 個を解決できませんでした",
+      "attentionTitle_one": "必須のシークレット {{count}} 個に確認が必要です",
+      "attentionTitle_other": "必須のシークレット {{count}} 個に確認が必要です",
       "configure": "設定"
     }
   },
@@ -29211,6 +29217,8 @@
       "count": "実行中のターミナル {{count}} 個"
     },
     "restartedInputNotSent": "入力中にターミナルが再起動したため、一部の入力が届いていない可能性があります。もう一度入力する前に新しいシェルを確認してください。",
+    "typedTextMayBeLost": "入力したテキストの一部がターミナルに届いていない可能性があります。",
+    "orcaReconnecting": "再接続中…",
     "typingBeforeStartNotSent": "ターミナルの起動中に入力した一部のキーは送信されませんでした。",
     "windowsFontWeight": {
       "title": "Windows のターミナルの文字が細くなりました",
@@ -30696,14 +30704,14 @@
       "selfPairingCode": "このペアリングコードは、この Orca 自身のものです。もう一方のコンピューターでコードを生成してください。",
       "managedDeployment": "Orca が SSH ホスト上でこのサーバーを実行しているため、ここではペアリングを置き換えたり解除したりできません。廃止するには `orca environment stop --environment <name> --yes` を実行するか、設定 > SSH ホスト上の Orca を使用してください。ホストが存在しない場合は `orca environment forget --environment <name> --yes` を実行してください。",
       "wslHostDeployment": "Orca が WSL ディストリビューション内でこのサーバーを実行しているため、ここではペアリングを置き換えたり解除したりできません。Orca で WSL ホストを削除するか、ディストリビューションに接続せずに削除するには `orca environment forget --environment <name> --yes` を実行してください。",
-      "sshAccessChangePending": "このサーバーの SSH アクセスの変更が完了しませんでした。ペアリングの置き換えやサーバーの削除を行う前に、設定 > リモート Orca サーバー > ペアリング済みサーバーの SSH アクセスで再試行するかキャンセルしてください。",
-      "sshAccessLinked": "設定 > リモート Orca サーバー > ペアリング済みサーバーの SSH アクセスでこのサーバーの SSH アクセスのリンクを解除してから、ペアリングを置き換えるかサーバーを削除してください。",
+      "sshAccessChangePending": "このサーバーの SSH アクセスの変更が完了しませんでした。ペアリングの置き換えやサーバーの削除を行う前に、設定 > リモート Orca サーバーで再試行するかキャンセルしてください。",
+      "sshAccessLinked": "設定 > リモート Orca サーバーでこのサーバーのメニューを開き、「SSH 経路…」、「SSH の使用を停止」の順に選択してから、ペアリングを置き換えるかサーバーを削除してください。",
       "alreadyPairedCloudWorkspace": "このサーバーはすでに「{{name}}」としてペアリングされています。クラウドワークスペースに属しており、ワークスペースの再開時に再びペアリングされます。",
       "alreadyPairedCloudIdentity": "このサーバーはすでに「{{name}}」としてペアリングされています。クラウドワークスペースのサーバーがそのサーバーの識別情報を再利用しているため、保存されませんでした。",
       "alreadyPairedWslHost": "このサーバーはすでに「{{name}}」としてペアリングされています。Orca が WSL ホストとして管理しているため、ここではペアリングを置き換えられません。",
       "alreadyPairedManagedDeployment": "このサーバーはすでに「{{name}}」としてペアリングされています。Orca が SSH ホスト上でこのサーバーを実行しているため、ここではペアリングを置き換えたり解除したりできません。廃止するには `orca environment stop --environment <name> --yes` を実行するか、設定 > SSH ホスト上の Orca を使用してください。ホストが存在しない場合は `orca environment forget --environment <name> --yes` を実行してください。",
-      "alreadyPairedSshAccessChangePending": "このサーバーはすでに「{{name}}」としてペアリングされています。このサーバーの SSH アクセスの変更が完了しませんでした。ペアリングの置き換えやサーバーの削除を行う前に、設定 > リモート Orca サーバー > ペアリング済みサーバーの SSH アクセスで再試行するかキャンセルしてください。",
-      "alreadyPairedSshAccessLinked": "このサーバーはすでに「{{name}}」としてペアリングされています。設定 > リモート Orca サーバー > ペアリング済みサーバーの SSH アクセスでこのサーバーの SSH アクセスのリンクを解除してから、ペアリングを置き換えるかサーバーを削除してください。",
+      "alreadyPairedSshAccessChangePending": "このサーバーはすでに「{{name}}」としてペアリングされています。このサーバーの SSH アクセスの変更が完了しませんでした。ペアリングの置き換えやサーバーの削除を行う前に、設定 > リモート Orca サーバーで再試行するかキャンセルしてください。",
+      "alreadyPairedSshAccessLinked": "このサーバーはすでに「{{name}}」としてペアリングされています。設定 > リモート Orca サーバーでこのサーバーのメニューを開き、「SSH 経路…」、「SSH の使用を停止」の順に選択してから、ペアリングを置き換えるかサーバーを削除してください。",
       "alreadyPairedAddAgain": "このサーバーはすでに「{{name}}」としてペアリングされています。接続情報を更新するには、設定 > リモート Orca サーバーで再度追加してください。",
       "alreadyPairedUnreadable": "このサーバーはすでに「{{name}}」としてペアリングされていますが、このバージョンの Orca では保存済みの設定を読み取れません。",
       "nameTaken": "「{{name}}」という名前のサーバーはすでに存在します。",
@@ -31333,7 +31341,8 @@
       "mainWindowWhy": "Orca では Windows から WSL プロジェクトを開けなくなりました。{{distro}} ホストへの移動はメインウィンドウで開始します。まず「{{action}}」を選んでください。ファイルは元の場所に残ります。",
       "notInstalledWhy": "WSL によると {{distro}} はインストールされていないため、Orca でその中のプロジェクトを開けません。同じ名前で再インストールした場合は「再確認」を選んでください。それ以外の場合は Orca から削除できます。",
       "refusalPaired": "別のコンピューターで Windows から開いた {{distro}} 内のプロジェクトはオフラインです。そのコンピューターで {{distro}} ホストに移動するか、Orca から削除してください。{{distro}} が WSL 1 を使用している場合は、先にそのコンピューターで変換してください: {{command}}",
-      "removeNotInstalled": "{{name}} を Orca から削除するだけです。ファイルは {{distro}} にありましたが、現在 WSL のインストール済み一覧にこのディストリビューションはありません。"
+      "removeNotInstalled": "{{name}} を Orca から削除するだけです。ファイルは {{distro}} にありましたが、現在 WSL のインストール済み一覧にこのディストリビューションはありません。",
+      "terminalsKeepWorking": "まだ実行中のターミナルは、閉じるまで引き続き使えます。"
     },
     "typingLock": {
       "title": "プロジェクトの移動を完了しています…",
@@ -32085,12 +32094,12 @@
   },
   "remoteHostBrowserControl": {
     "title": "{{host}} がブラウザのタブを操作しています",
-    "description": "この SSH ホストの Agent は、ホストのワークスペース内の Orca ブラウザのタブを開いて操作できます。操作中のタブにはホスト名が表示されます。この設定は 設定 > SSH で変更できます。",
+    "description": "この SSH ホストの Agent は、ホストのワークスペース内の Orca ブラウザのタブを開いて操作できます。操作中のタブにはホスト名が表示されます。この設定は 設定 > リモートホスト > SSH ホスト で変更できます。",
     "stop": "停止",
     "disallow": "許可しない",
     "stopped": "Orca を再起動するまで、{{host}} はブラウザのタブを操作しません。",
-    "disallowed": "{{host}} はブラウザのタブを操作できなくなりました。設定 > SSH で再度オンにできます。",
-    "failed": "{{host}} を停止できませんでした。設定 > SSH でブラウザの操作をオフにしてください。"
+    "disallowed": "{{host}} はブラウザのタブを操作できなくなりました。設定 > リモートホスト > SSH ホスト で再度オンにできます。",
+    "failed": "{{host}} を停止できませんでした。設定 > リモートホスト > SSH ホスト でブラウザの操作をオフにしてください。"
   },
   "macosUpdateRequirement": {
     "title": "Orca の更新には macOS {{macos}} が必要になりました",
@@ -35815,11 +35824,11 @@
       "connection": {
         "installedBy": "{{name}} がインストール",
         "yourDefaultHere": "このサーバーでのデフォルトの応答先：{{name}}",
-        "removeSharedNote": "{{server}} のユーザーは {{name}} に依頼できなくなり、ここで設定した Discord ユーザーとロールも解除されます。アカウントと {{server}} の接続は維持されます。他のコンピュータで使用していなければ、「設定 › Bots › Discord」で切断できます。",
+        "removeSharedNote": "{{server}} のユーザーは {{name}} に依頼できなくなり、ここで設定した Discord ユーザーとロールも解除されます。アカウントと {{server}} の接続は維持されます。他のコンピュータで使用していなければ、「設定 › ボット › Discord」で切断できます。",
         "removeTeammateNote": "{{server}} のユーザーは {{name}} に依頼できなくなり、ここで設定した Discord ユーザーとロールも解除されます。",
         "removeLastNote": "{{server}} のユーザーは {{name}} に依頼できなくなり、ここで設定した Discord ユーザーとロールも解除されます。{{server}} とアカウントの接続を切断します。別の Orca アカウントが使用している場合、Orca はサーバーに残ります。",
         "removeConfirm": "削除",
-        "disconnectRetryHint": "{{error}} 「設定 › Bots › Discord」から {{server}} の切断を再試行できます。",
+        "disconnectRetryHint": "{{error}} 「設定 › ボット › Discord」から {{server}} の切断を再試行できます。",
         "finishSetup": "セットアップを完了",
         "unlinked": "{{server}} で応答できるようにするには、Discord アカウントを連携してください。",
         "notInstalled": "{{server}} に Orca がインストールされていません。",
@@ -35853,7 +35862,7 @@
         "yourDefaultHere": "このサーバーでのデフォルトの応答先",
         "serverDefaultLabel": "{{server}} でのデフォルトの応答先",
         "linkFromApp": "{{host}} とペアリングしたコンピューターの Orca から Discord を連携してください。",
-        "unlinked": "「コネクター」または「設定 › アカウント › 連携済みアカウント」から Discord を追加して、アカウントを連携してください。"
+        "unlinked": "「コネクター」または「設定 › Orca アカウント › 連携済みアカウント」から Discord を追加して、アカウントを連携してください。"
       },
       "signOut": {
         "title": "@{{username}} として連携中の Discord からサインアウトしますか？",
@@ -36120,7 +36129,7 @@
         "removeTitle": "{{place}} から {{name}} を削除しますか？",
         "removeNote": "削除すると {{service}} からの新規処理が停止し、{{host}} から認証情報が消去されます。{{service}} 上のアプリ自体は削除されません。",
         "removeConfirm": "削除",
-        "howToAsk": "<code>{{name}}</code> にダイレクトメッセージを送るか、グループで <code>@{{name}}</code> とメンションしてスレッドを開始してください。スレッド内で返信して続けられます。",
+        "howToAsk": "<code>{{name}}</code> にダイレクトメッセージを送るか、グループで <code>@{{name}}</code> とメンションしてください。メッセージに返信して続けられます。",
         "appSettings": "{{service}} アプリ設定",
         "exportDiagnostics": "診断情報をエクスポート",
         "listensLocal": "{{host}} がスリープしていない間、待機します。",
@@ -36374,8 +36383,8 @@
         "failedNext": "失われたものはありません。もう一度試すと、続きから再開します。失敗が続く場合は、接続を解除して {{name}} をもう一度設定してください。"
       },
       "prepare": {
-        "seen": "Teams ではこのように表示されます。",
-        "check": "先に名前と画像を確認してください。後で変更するには、もう一度 Teams の管理者が必要です。"
+        "seen": "Teams では、この画像ではなく、この名前が表示されます。",
+        "check": "先に名前を確認してください。後で変更するには、もう一度 Teams の管理者が必要です。"
       },
       "done": {
         "title": "{{name}} が Teams に追加されました",
@@ -36474,16 +36483,16 @@
       "itsMe": {
         "title": "Microsoft アカウントを接続",
         "why": "ボットが Teams であなたを認識できるように",
-        "which": "「It’s me」を押した会社の Teams で使っているアカウントでサインインしてください。Orca アカウントにリンクされます。",
-        "again": "「It’s me」は 1 回だけ、10 分間有効です。Teams でもう一度押してください。",
+        "which": "「Link Orca account」を押した会社の Teams で使っているアカウントでサインインしてください。Orca アカウントにリンクされます。",
+        "again": "「Link Orca account」ボタンは 1 回だけ、10 分間有効です。Teams でもう一度押してください。",
         "goBack": "Teams に戻って、もう一度依頼してください。",
         "done": "Microsoft アカウントを接続しました"
       },
       "update": {
         "button": "Teams で更新",
-        "old": "Teams にはまだ {{name}} の古い名前または画像が表示されています。",
+        "old": "Teams にはまだ {{name}} の古い名前が表示されています。",
         "title": "Teams で {{name}} を更新",
-        "how": "Teams にはまだ古い名前と画像が表示されています。Teams 管理者がこのファイルで更新します。",
+        "how": "Teams にはまだ古い名前が表示されています。Teams 管理者がこのファイルで更新します。",
         "message": "Teams 管理センターでアシスタント {{name}} を更新してください。「アプリを管理」で開き、「ファイルのアップロード」を選んで、添付のファイルを指定してください。",
         "addAgain": "更新後、各チームから {{name}} を削除して、もう一度追加してください。そうしないと、スレッドの以前のメッセージが見えなくなることがあります。"
       },
@@ -36518,7 +36527,7 @@
       "european": "ヨーロッパ 25 言語",
       "cjk": "CJK + 英語",
       "allLanguages": "約 100 言語すべて",
-      "advanced": "設定 → 音声 · クラウドと詳細設定",
+      "advanced": "設定 → チャットと音声 → 音声 · クラウドと詳細設定",
       "ready": "音声入力の準備ができました。<kbd></kbd> を押してください",
       "readyNoShortcut": "音声入力の準備ができました。",
       "failed": "ダウンロードが停止しました。接続を確認してください。",
@@ -37438,8 +37447,8 @@
     "finishedUnread": "Agent 完了 · 未読",
     "delete": "スレッドを削除",
     "deleteTitle": "スレッド「{{title}}」を削除しますか？",
-    "deleteClosed": "サイドバーからスレッドを削除します。保存済みのセッションとワークスペースのファイルは保持されます。",
-    "deleteOpen": "ペインを閉じ、実行中の Agent を停止し、サイドバーからスレッドを削除します。保存済みのセッションとワークスペースのファイルは保持されます。",
+    "deleteClosed": "サイドバーから削除します。保存済みのセッションとファイルは残ります。",
+    "deleteOpen": "ペインを閉じて実行中の Agent を停止します。保存済みのセッションとファイルは残ります。",
     "changed": "スレッドが変更されました。もう一度お試しください。",
     "stopUnconfirmed": "Agent の停止を確認できませんでした。スレッドの削除をもう一度お試しください。",
     "closeError": "スレッドを閉じられませんでした。",
@@ -37448,8 +37457,9 @@
     "deleteCountMenu": "{{count}} 件のスレッドを削除",
     "deleteCount": "{{count}} 件のスレッドを削除",
     "deleteCountTitle": "{{count}} 件のスレッドを削除しますか？",
-    "deleteWorkspace": "すべてのタブを閉じ、実行中のタスクを停止し、未送信のメッセージを破棄します。保存済みのセッションは残ります。",
-    "filesKept": "ここで作成されたファイルは残ります。",
+    "deleteWorkspace": "タブを閉じて実行中のタスクを停止します。保存済みのセッションは残ります。",
+    "deleteWorkspaceUnknownDrafts": "タブを閉じ、実行中のタスクを停止し、未送信のメッセージを破棄します。保存済みのセッションは残ります。",
+    "filesKept": "ファイルは残ります。",
     "showFiles": "ファイルを表示",
     "filesStayOnHost": "{{hosts}} 上のファイルは残ります。",
     "doneError": "スレッドの状態を保存できませんでした。",

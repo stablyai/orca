@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { createNonSecureContextUuid } from '../../../../../../src/shared/identifiers/non-secure-context-uuid'
-import { queuedEditTextForKeptImages } from '../../../../../../src/shared/native-chat/input/queued-messages/queued-message-edit'
+import { createNonSecureContextUuid } from '#shared/identifiers/non-secure-context-uuid'
+import { queuedEditTextForKeptImages } from '#shared/native-chat/input/queued-messages/queued-message-edit'
 import {
   closeMobileNativeChatEditInputs,
   mobileNativeChatDraftDestination,

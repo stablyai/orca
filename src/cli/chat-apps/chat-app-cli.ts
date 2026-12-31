@@ -1,7 +1,7 @@
 // Shared CLI engine for per-app chat commands (`orca slack`, `orca lark`, ...): dispatch, attach, and errors.
-import { readInjectedAgentSessionId } from '../../shared/agent-session/lifecycle/launch/agent-session-caller-env'
-import type { ConnectorActionArgs } from '../../shared/connector-action-contract'
-import { isRefOf } from '../../shared/connector-place-names'
+import { readInjectedAgentSessionId } from '#shared/agent-session/lifecycle/launch/agent-session-caller-env'
+import type { ConnectorActionArgs } from '#shared/connector-action-contract'
+import { isRefOf } from '#shared/connector-place-names'
 import {
   CHAT_APPS,
   CORE_CHAT_VERBS,
@@ -9,7 +9,7 @@ import {
   wrongSourceRefusal,
   type ChatAppSource,
   type CoreChatVerb
-} from '../../shared/connectors/chat-app-registry'
+} from '#shared/connectors/chat-app-registry'
 import { getPresentStringFlag, getRequiredStringFlag } from '../arguments/flags'
 import type { CommandHandler, HandlerContext } from '../dispatch/dispatch'
 import { printResult } from '../output/command-result-output'
@@ -56,7 +56,7 @@ export type ChatActParams = {
   args: ConnectorActionArgs
 }
 
-export type ChatAppCliRegistration<ExtraVerb extends string = never> = {
+type ChatAppCliRegistration<ExtraVerb extends string = never> = {
   readonly source: ChatAppSource
   readonly command: string
   readonly verbs: readonly CoreChatVerb[]

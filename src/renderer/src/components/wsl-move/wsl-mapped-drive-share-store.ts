@@ -95,7 +95,7 @@ export function refreshWslMappedDriveShares(
     .finally(() => due.forEach((letter) => inFlight.delete(letter)))
 }
 
-export function refreshWslMappedDriveShare(letter: string, now: number = Date.now()): void {
+function refreshWslMappedDriveShare(letter: string, now: number = Date.now()): void {
   refreshWslMappedDriveShares([letter], now)
 }
 

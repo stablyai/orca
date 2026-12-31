@@ -1,6 +1,6 @@
 import { homedir } from 'node:os'
 import { posix, win32 } from 'node:path'
-import { isWindowsAbsolutePathLike } from '../../../../shared/file-access/cross-platform-path'
+import { isWindowsAbsolutePathLike } from '#shared/file-access/cross-platform-path'
 
 /** Parse Git integer config values including hex/octal prefixes and k/m/g suffixes (`parse.c:18-47`). */
 export function parseGitConfigInt(value: string | null): number | null {

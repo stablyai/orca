@@ -26,7 +26,7 @@ type FileExplorerTreeStatusProps = {
 }
 
 /** How long a WSL root read waits before it says it is starting the distro. */
-export const STARTING_WSL_DISTRO_DELAY_MS = 700
+const STARTING_WSL_DISTRO_DELAY_MS = 700
 
 /**
  * "Starting <distro>…", mounted only once the read has waited STARTING_WSL_DISTRO_DELAY_MS: a
