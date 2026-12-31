@@ -6,6 +6,7 @@ import {
 import type { MobileNotificationEvent } from '#shared/notifications/mobile-notification-events'
 import type { DeliveredNotificationIdentity } from '#shared/notifications/mobile-notification-identity'
 import { isAgentSessionQuestionAttentionKey } from '#shared/agent-session/view/agent-session-attention'
+import { redactString } from '#shared/observability/redactor'
 import {
   PushBurstSlots,
   pushBurstHolder,
@@ -207,7 +208,12 @@ export class PushDispatcher {
         }
       }
     }
-    const content = mobilePushAlertContent(event)
+    // The gateway is outside this computer: mask known secret shapes, then clip to push length.
+    const content = mobilePushAlertContent({
+      ...event,
+      title: redactString(event.title),
+      body: redactString(event.body)
+    })
     if (!content) {
       return null
     }
