@@ -2129,10 +2129,10 @@
     "codexResetCreditAction": {
       "activeAccountHint": "Usa uma redefinição obtida para a conta ativa do Codex",
       "earnedReset": "Redefinição de limite de taxa do Codex obtida",
-      "resetting": "Redefinindo…",
+      "resetting": "Usando…",
       "resettingLabel": "Redefinindo limites de taxa do Codex",
       "scopedHint": "Usa uma redefinição obtida para {{scopeLabel}}",
-      "useReset": "Redefinir agora",
+      "useReset": "Usar",
       "useResetLabel": "Usar redefinição de limite de taxa do Codex"
     },
     "customKeyModal": {
@@ -5378,7 +5378,7 @@
     },
     "presentation": {
       "loadingTabs": "Carregando guias",
-      "tapToRetry": "{{status}} · Tentar novamente"
+      "tapToRetry": "{{status}} · Conectar"
     },
     "documentReaders": {
       "markdownFailed": "Não foi possível carregar o Markdown.",
@@ -10055,6 +10055,7 @@
       "nothingToReport": "Nada a relatar",
       "mentionOwnChats": "Seus outros chats",
       "mentionPaused": "Pausado",
+      "mentionNameOnHost": "{{name}} em {{host}}",
       "mentionChatsLoadFailed": "Não foi possível carregar chats"
     },
     "tabs": {

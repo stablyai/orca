@@ -18520,6 +18520,14 @@
           "pairedDescription": "No podrá conectarse hasta que lo emparejes de nuevo.",
           "removed": "Teléfono quitado",
           "notRemoved": "No se pudo quitar el teléfono"
+        },
+        "relayUnavailableReason": {
+          "network": "Orca no pudo conectar con el servicio Relay. Comprueba tu conexión de red o el DNS, o usa LAN.",
+          "timeout": "El servicio Relay no respondió a tiempo. Comprueba tu conexión de red o usa LAN.",
+          "proxy": "Orca no pudo aplicar tu configuración de proxy, por lo que no se conectó a Relay. Revisa la configuración de proxy o usa LAN.",
+          "serverError": "El servicio Relay devolvió un error (HTTP {{status}}). Vuelve a intentarlo más tarde o usa LAN.",
+          "connectionClosed": "Se cerró la conexión de Orca con el servicio Relay. Vuelve a intentarlo más tarde o usa LAN.",
+          "unknown": "Orca Relay no está conectado en este momento. Vuelve a intentarlo más tarde o usa LAN."
         }
       },
       "gitlab": {
@@ -28125,6 +28133,16 @@
         "insert": "Insertar",
         "codeBlock": "Bloque de código",
         "math": "Matemáticas"
+      },
+      "page": {
+        "titlePlaceholder": "Página sin título",
+        "starterTodo": "Lista de tareas",
+        "starterTracker": "Seguimiento del proyecto",
+        "starterWeekly": "Informe semanal",
+        "starterFeedback": "Seguimiento de comentarios",
+        "moreTemplates": "Más plantillas",
+        "templateReadError": "No se pudo leer la plantilla.",
+        "templatesDescription": "Elige una plantilla de Markdown para insertar."
       }
     },
     "fileLoad": {
@@ -32869,6 +32887,7 @@
       "emptySubtitle": "Pregúntale lo que quieras a {{name}}. Recuerda lo importante entre chats.",
       "nothingToReport": "Nada que informar",
       "mentionPaused": "En pausa",
+      "mentionNameOnHost": "{{name}} en {{host}}",
       "mentionUnreachable": "Inaccesible",
       "mentionPlaceholder": "Pregunta lo que quieras, @ o /",
       "mentionLabel": "Bot mencionado: {{name}}",

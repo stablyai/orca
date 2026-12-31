@@ -52,6 +52,14 @@ describe('terminal path helpers', () => {
     ])
   })
 
+  it('reads the line in a Python syntax error printed on one line', () => {
+    const text = 'Sorry: IndentationError: unexpected indent (app.py, line 2)'
+    expect(readingsAt(text, text.indexOf('app.py'))).toEqual([
+      { pathText: 'app.py', line: 2, column: null }
+    ])
+    expect(extractTerminalFileLinks('see (notes.txt, line 2)')).toMatchObject([{ line: null }])
+  })
+
   it('opens a pip requirement error at the line before the path', () => {
     expect(extractTerminalFileLinks('    ^ (from line 3 of requirements.txt)')).toMatchObject([
       { pathText: 'requirements.txt', line: 3, column: null }
@@ -65,6 +73,16 @@ describe('terminal path helpers', () => {
     expect(
       extractTerminalFileLinks('fatal: bad config line 4 in file src/foo.ts(9):')
     ).toMatchObject([{ pathText: 'src/foo.ts', line: 9, column: null }])
+  })
+
+  it.each([
+    ['Parse error near line 2 of query.sql: no such table: missing', 'query.sql', 2],
+    ['Runtime error near line 3 of ./query.sql: integer overflow', './query.sql', 3],
+    ['Error near line 3 of query.sql: integer overflow', 'query.sql', 3],
+    ['awk: syntax error at source line 3 source file src/report.awk', 'src/report.awk', 3],
+    ['awk: syntax error at source line 3 in function foo source file ./f.awk', './f.awk', 3]
+  ])('reads the line SQLite and macOS awk print before the path in %s', (text, pathText, line) => {
+    expect(extractTerminalFileLinks(text)).toMatchObject([{ pathText, line, column: null }])
   })
 
   it('links a relative folder with a trailing separator, but no root, dots or folder with a line', () => {
@@ -107,6 +125,16 @@ describe('terminal path helpers', () => {
       line: null,
       column: null
     })
+  })
+
+  it('offers a grep context line of a file in the current directory next to the whole word', () => {
+    expect(readingsAt('app.ts-1-const port = 3000', 0)).toEqual([
+      { pathText: 'app.ts-1-const', line: null, column: null },
+      { pathText: 'app.ts', line: 1, column: null }
+    ])
+    expect(extractTerminalFileLinks('app.ts-1-const port = 3000')).toMatchObject([
+      { pathText: 'app.ts-1-const' }
+    ])
   })
 
   it('fills a missing column only in Simplified Chinese PowerShell diagnostics', () => {

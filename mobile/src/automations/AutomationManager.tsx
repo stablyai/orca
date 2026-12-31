@@ -1,7 +1,7 @@
 import { useAutomationSetupConsent } from './use-automation-setup-consent'
 import { OrcaHookTrustDrawer } from '../components/hook-trust/OrcaHookTrustDrawer'
 import { automationOwnedBy, automationRunScope, useAutomationRuns } from './use-automation-runs'
-import { useCallback, useMemo, useRef, useState, type ReactNode } from 'react'
+import { useCallback, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useAutomationCreateAttempt } from './use-automation-create-attempt'
 import { ScrollView, View, type ScrollViewInstance } from 'react-native'
 import { RefreshControl } from '../components/list/RefreshControl'
@@ -125,6 +125,10 @@ export function AutomationManager(props: {
     tab,
     tab === 'runs' ? JSON.stringify([runFilters.scope, outcome, query]) : listSearch.query
   )
+  const runsFilter = JSON.stringify([runFilters.scope, outcome])
+  useLayoutEffect(() => {
+    list.current?.scrollTo({ y: 0, animated: false })
+  }, [runsFilter])
   const toast = useTransientToast()
   const insets = useSafeAreaInsets()
   const startRun = useStartOnRun(
@@ -200,7 +204,7 @@ export function AutomationManager(props: {
       stack.setOpened((current) =>
         current?.automation.id === automation.id ? { ...current, automation } : current
       ),
-    failed: (title) => toast.showToast(title)
+    failed: (title, reason) => toast.showToast({ message: `${title}\n${reason}`, failure: true })
   })
   async function runNow(selected: MobileAutomationRow): Promise<boolean> {
     let accepted = false

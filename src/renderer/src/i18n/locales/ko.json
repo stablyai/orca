@@ -18235,6 +18235,14 @@
           "pairedDescription": "다시 페어링할 때까지 연결할 수 없습니다.",
           "removed": "휴대폰 제거됨",
           "notRemoved": "휴대폰을 제거하지 못했습니다"
+        },
+        "relayUnavailableReason": {
+          "network": "Orca가 Relay 서비스에 연결할 수 없습니다. 네트워크 연결 또는 DNS를 확인하거나 LAN을 사용하세요.",
+          "timeout": "Relay 서비스가 제시간에 응답하지 않았습니다. 네트워크 연결을 확인하거나 LAN을 사용하세요.",
+          "proxy": "Orca가 프록시 설정을 적용할 수 없어 Relay에 연결하지 않았습니다. 프록시 설정을 확인하거나 LAN을 사용하세요.",
+          "serverError": "Relay 서비스에서 오류를 반환했습니다(HTTP {{status}}). 나중에 다시 시도하거나 LAN을 사용하세요.",
+          "connectionClosed": "Orca와 Relay 서비스의 연결이 닫혔습니다. 나중에 다시 시도하거나 LAN을 사용하세요.",
+          "unknown": "현재 Orca Relay가 연결되어 있지 않습니다. 나중에 다시 시도하거나 LAN을 사용하세요."
         }
       },
       "gitlab": {
@@ -27743,6 +27751,16 @@
         "insert": "삽입",
         "codeBlock": "코드 블록",
         "math": "수식"
+      },
+      "page": {
+        "titlePlaceholder": "제목 없는 페이지",
+        "starterTodo": "할 일 목록",
+        "starterTracker": "프로젝트 추적표",
+        "starterWeekly": "주간 업데이트",
+        "starterFeedback": "피드백 추적표",
+        "moreTemplates": "템플릿 더 보기",
+        "templateReadError": "템플릿을 읽지 못했습니다.",
+        "templatesDescription": "삽입할 Markdown 템플릿을 선택하세요."
       }
     },
     "fileLoad": {
@@ -32250,6 +32268,7 @@
       "emptySubtitle": "{{name}}에게 무엇이든 물어보세요. 채팅이 달라도 중요한 내용은 기억합니다.",
       "nothingToReport": "보고할 내용 없음",
       "mentionPaused": "일시 중지됨",
+      "mentionNameOnHost": "{{host}}의 {{name}}",
       "mentionUnreachable": "전송 불가",
       "mentionPlaceholder": "무엇이든 물어보세요, @ 또는 /",
       "mentionLabel": "멘션된 봇: {{name}}",
