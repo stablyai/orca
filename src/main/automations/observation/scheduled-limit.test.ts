@@ -476,6 +476,7 @@ it.each([
       t.clock(NOW + HOUR + 60_000)
       await t.host.usageLimitContinue.tick()
     }
+    expect(wakes).toBe(wakesAfterFirstPass + 1)
     expect(await end).toMatchObject({
       outcome: 'failure',
       followedLimit: 'wait'
