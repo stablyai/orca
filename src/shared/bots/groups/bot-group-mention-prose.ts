@@ -33,6 +33,8 @@ const UNADDRESSED_PROSE =
 // The line break after a backtick run that ends a line of code, with a closing fence line under it.
 const BREAK_BEFORE_CLOSING_FENCE = /(?<!^[ \t`]*)[ \t]*(?:\r\n?|\n)(?= {0,3}`{3,} *$)/my
 const CLOSING_FENCE = /(?<=[\r\n]) {0,3}(`{3,}) *(?=[\r\n]{0,2}$)/
+const CLOSED_FENCE = /[\r\n] {0,3}(?:`{3,}|~{3,}) *[\r\n]{0,2}$/
+const NESTED_OPENER = /[\r\n] {0,3}`{3,}[^`\s][^`\r\n]*(?=[\r\n])/
 // A file's `@path`, as drops and attachments write it, is data too. A quoted one is blanked first,
 // so a stray quote before it never pairs with its opening quote.
 const QUOTED_FILE_REFERENCES = new RegExp(NATIVE_CHAT_QUOTED_FILE_REFERENCE, 'gu')
@@ -86,7 +88,7 @@ function maskProse(source: string, pattern: RegExp): string {
   let fences: MarkdownFenceRanges | undefined
   let nextFence = 0
   const fenceAt = (index: number) => {
-    fences ??= getMarkdownFenceRanges(source)
+    fences ??= cleanlyPairedFences(source)
     while (nextFence < fences.length && fences[nextFence][1] <= index) {
       nextFence += 1
     }
@@ -115,7 +117,15 @@ function maskProse(source: string, pattern: RegExp): string {
   return visible + source.slice(from)
 }
 
-/** Backticks inside a line of code close no fence. Words after them stay prose, as sloppy closes rely on. */
+/** None when the last fence stays open: a block closed at the end of a code line shifted the pairs. */
+function cleanlyPairedFences(source: string): MarkdownFenceRanges {
+  const fences = getMarkdownFenceRanges(source)
+  const last = fences.at(-1)
+  return last && !CLOSED_FENCE.test(source.slice(...last)) ? [] : fences
+}
+
+/** Backticks inside a line of code close no fence. Words or sentence punctuation after them stay prose,
+ *  and so does a block that swallowed another opener: people close blocks at the end of a code line. */
 function fencedBlockEnd(
   source: string,
   start: number,
@@ -126,7 +136,7 @@ function fencedBlockEnd(
   BREAK_BEFORE_CLOSING_FENCE.lastIndex = end
   const fenceBelow = BREAK_BEFORE_CLOSING_FENCE.test(source)
   const lineBelow = BREAK_BEFORE_CLOSING_FENCE.lastIndex
-  if (!fenceBelow && /^[\s@]?$/.test(source.charAt(end))) {
+  if (!fenceBelow && /^[\s@,.:;!?，。：；！？]?$/.test(source.charAt(end))) {
     return end
   }
   const fence = fenceAt(start)
@@ -134,8 +144,9 @@ function fencedBlockEnd(
   if (!fence || start < fence[0] || start - fence[0] > 3) {
     return end
   }
-  const close = CLOSING_FENCE.exec(source.slice(...fence))
-  if (!close || close[1].length < ticks) {
+  const block = source.slice(...fence)
+  const close = CLOSING_FENCE.exec(block)
+  if (!close || close[1].length < ticks || NESTED_OPENER.test(block)) {
     return end
   }
   const closeStart = fence[0] + close.index
