@@ -340,7 +340,7 @@ export function MobileFileExplorerPanel(props: {
         )
       }
       title={t('files.fileExplorerPanel.title', 'Files')}
-      trailing={rootMenuButton}
+      create={rootMenuButton}
       refreshing={refreshing}
       subtitle={worktreeLabel}
     />
