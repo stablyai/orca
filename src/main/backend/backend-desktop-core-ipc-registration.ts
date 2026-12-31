@@ -1,7 +1,9 @@
-import { watchSavedBrowserTabs } from './backend-saved-browser-tabs'
-import type { SavedBrowserTabs } from '#shared/backend/backend-saved-browser-tabs'
+import { recordAgentSessionRuntimeEndAsync } from '../runtime/agent-session/records/agent-session-runtime-end-record'
+import { stopQuitService } from '../startup/quit/quit-service-stop'
 import { registerBackendDesktopGroups } from './backend-desktop-groups-ipc-registration'
 import { BACKEND_DESKTOP_CORE_CHANNEL } from '#shared/backend/backend-control-lane'
+import { watchSavedBrowserTabs } from './backend-saved-browser-tabs'
+import type { SavedBrowserTabs } from '#shared/backend/backend-saved-browser-tabs'
 import {
   BackendDesktopCoreCallSchema,
   GetSshTargetResultSchema,
@@ -85,11 +87,17 @@ export function registerBackendDesktopCoreCalls(deps: BackendDesktopCoreCallsDep
         await restoreTerminalsForWindow(runtime, req.args.step)
         return true
       }
+      if (req.call === 'recordSystemSessionEnd') {
+        await recordAgentSessionRuntimeEndAsync('quit')
+        return true
+      }
       if (req.call === 'flushDiagnostics') {
         const { flushCoreDiagnostics } = await import('../observability/index')
         return flushCoreDiagnostics(req.cutoffMs)
       }
       if (req.call === 'settleCloudSessions') {
+        const { agentHookServer } = await import('../agent-hooks/server/agent-hook-server')
+        stopQuitService('hook status persistence', () => agentHookServer.flushStatusPersistSync())
         const { settleCloudSessions } =
           await import('../orca-profiles/cloud-session/profile-cloud-session-refresh')
         await settleCloudSessions()
