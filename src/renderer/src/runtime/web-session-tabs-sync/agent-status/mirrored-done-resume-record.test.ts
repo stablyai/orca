@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import { createTestStore } from '@/store/testing/app-store-test-fixture'
-import type { AgentStatusEntry } from '../../../../../shared/agent-status/contracts/agent-status-types'
-import type { RuntimeMobileSessionTerminalClientTab } from '../../../../../shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
-import { toWebTerminalSurfaceTabId } from '../../../../../shared/workspace-layout/terminal-surface-id'
+import type { AgentStatusEntry } from '#shared/agent-status/contracts/agent-status-types'
+import type { RuntimeMobileSessionTerminalClientTab } from '#shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
+import { toWebTerminalSurfaceTabId } from '#shared/workspace-layout/terminal-surface-id'
 import { ENV, LEAF_ID, NOW, WT } from '../testing/web-session-tabs-sync.test-fixture'
 import { buildMirroredAgentStatusPatch } from './agent-status-patch'
 

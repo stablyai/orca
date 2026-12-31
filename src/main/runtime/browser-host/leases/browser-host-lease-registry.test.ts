@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { BROWSER_CLIENT_AUTOMATION_HOST_CAPABILITY } from '../../../../shared/browser/client-hosting/browser-client-automation-protocol'
-import { CLIENT_HOSTED_BROWSER_PAGE_RECORD_VERSION } from '../../../../shared/workspace-session/client-hosted-browser-page-record'
+import { BROWSER_CLIENT_AUTOMATION_HOST_CAPABILITY } from '#shared/browser/client-hosting/browser-client-automation-protocol'
+import { CLIENT_HOSTED_BROWSER_PAGE_RECORD_VERSION } from '#shared/workspace-session/client-hosted-browser-page-record'
 import { rehydrateClientHostedBrowserPages } from '../../browser/client-pages/client-hosted-browser-page-persistence'
 import { isRecoverableByLease } from '../../browser/client-pages/runtime-browser-client-page-recovery-authority'
 import { RuntimeBrowserPageRegistry } from '../../browser/client-pages/runtime-browser-page-registry'

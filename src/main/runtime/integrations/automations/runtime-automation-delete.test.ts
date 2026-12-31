@@ -1,15 +1,17 @@
 // A deleted automation's prompt still waiting behind its bot's running turn never runs once that
 // chat goes idle (#76291), whether its chat is open, unopened since a restart, or has no host yet. A
 // prompt a person has since edited is theirs, and stays.
+import { BOT_WORK_CHOICE_DEFAULTS } from '#shared/bots/settings/bot-work-choices'
 import { closeTestStores, testState } from '../../../persistence/persistence-test-harness'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { mkdtempSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { tmpdir } from 'node:os'
-import type { AutomationCreateInput } from '../../../../shared/automations/automation-definition'
+import type { AutomationCreateInput } from '#shared/automations/automation-definition'
 import { AutomationService } from '../../../automations/automation-service'
 import { createAutomationLaunchGate } from '../../../automations/launch/automation-launch-gate'
 import { reuseAutomationChat } from '../../../automations/launch/automation-chat-session-reuse'
+import { cancelAutomationRun } from '../../../automations/run-history/automation-run-cancel'
 import { createBotAutomationDispatcher } from '../../../automations/bot-automation-launch'
 import { botAutomationSessions } from '../../../bots/runs/bot-automation-sessions'
 import { botChatSessions } from '../../../bots/chats/bot-chat-session'
@@ -18,8 +20,8 @@ import type { BotGroupRuntime } from '../../../bots/groups/bot-group-runtime'
 import type { OrcaRuntimeService } from '../../orca-runtime'
 import { RuntimeAutomationController } from './runtime-automation-controller'
 import { setStructuredAgentSessionHost } from '../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
-import { agentSessionSendBodyFingerprint } from '../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
-import { AGENT_JOURNAL_THREAD_SCOPE } from '../../../../shared/agent-session/journal/agent-session-journal-types'
+import { agentSessionSendBodyFingerprint } from '#shared/agent-session/requests/structured-agent-session-send-mutation'
+import { AGENT_JOURNAL_THREAD_SCOPE } from '#shared/agent-session/journal/agent-session-journal-types'
 import {
   HOST_TEST_LOCATION,
   HOST_TEST_NOW as NOW,
@@ -134,12 +136,17 @@ async function queuedRun(
     }),
     release: async () => {}
   }
-  const dispatcher = createBotAutomationDispatcher(sessions, {
-    // The run waits on its turn as a real watch does; the queue decides whether it ever runs.
-    watch: async () => ({ next: () => new Promise(() => {}), dispose: () => {} }),
-    deliver: vi.fn(),
-    couldNotStart: vi.fn()
-  })
+  const dispatcher = createBotAutomationDispatcher(
+    sessions,
+    {
+      // The run waits on its turn as a real watch does; the queue decides whether it ever runs.
+      watch: async () => ({ next: () => new Promise(() => {}), dispose: () => {} }),
+      deliver: vi.fn(),
+      couldNotStart: vi.fn()
+    },
+    undefined,
+    () => BOT_WORK_CHOICE_DEFAULTS
+  )
   const service = new AutomationService(store, { botDispatcher: dispatcher })
   const controller = new RuntimeAutomationController(store, NO_LOOKUPS)
   controller.setService(service)
@@ -197,10 +204,16 @@ it("withdraws a reused chat's queued prompt, but not one a person has since edit
   const { store, automation } = await storeWith({ agentId: 'codex', reuseSession: true })
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: reuse only opens the chat store and host.
   const runtime = {
-    openAgentSessionRecordStore: async () => current.store,
-    ensureStructuredAgentSessionHost: async () => {},
-    chatTabPersonOf: () => undefined,
-    publishStructuredAgentSessionTab: async () => {}
+    parts: {
+      host: {
+        openAgentSessionRecordStore: async () => current.store
+      },
+      chatHost: { ensureStructuredAgentSessionHost: async () => {} },
+      chats: {
+        chatTabPersonOf: () => undefined,
+        publishStructuredAgentSessionTab: async () => {}
+      }
+    }
   } as unknown as OrcaRuntimeService
   const launched = (at: number) => {
     const run = store.parts.automations.createAutomationRun(automation, at, 'scheduled')
@@ -213,25 +226,32 @@ it("withdraws a reused chat's queued prompt, but not one a person has since edit
     return run
   }
   launched(1)
-  for (const at of [2, 3]) {
+  const queue = async (at: number) => {
+    const run = launched(at)
     await reuseAutomationChat(runtime, {
       automation,
-      run: launched(at),
+      run,
       target: { ok: true, cwd: '/repo', repo: store.getRepos()[0]! },
       runs: store.listAutomationRuns(automation.id),
       gate: createAutomationLaunchGate(() => true)
     })
+    return run.id
   }
+  await queue(2)
+  await queue(3)
+  const cancelled = await queue(4)
+  await cancelAutomationRun(new AutomationService(store), automation.id, cancelled)
   const page = await current.host.history({ sessionId: chatId, direction: 'tail' })
-  const [edited, untouched] = page.ok ? (page.page.queuedMessages ?? []) : []
-  expect(untouched).toBeDefined()
+  const queued = page.ok ? (page.page.queuedMessages ?? []) : []
+  expect(queued).toHaveLength(3)
+  const [edited] = queued
   const fields = {
     messageId: edited!.messageId,
     expectedBodyFingerprint: agentSessionSendBodyFingerprint(chatId, edited!.body),
     text: 'What I want instead'
   }
   expect(
-    await current.host.queuedMessageUpdate(QUEUED_RIG_CALLER, {
+    await current.host.queued.queuedMessageUpdate(QUEUED_RIG_CALLER, {
       ...fields,
       envelope: current.envelope(fields, 'agentSession.queuedMessageUpdate', hostTestOperationId())
     })

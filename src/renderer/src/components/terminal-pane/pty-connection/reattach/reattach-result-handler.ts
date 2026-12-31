@@ -4,7 +4,7 @@ import {
   captureTerminalLaunchContext,
   type TerminalLaunchContext
 } from '../startup/terminal-launch-result-policy'
-import { isRemoteRuntimePtyId } from '../../../../../../shared/remote-runtime/remote-runtime-pty-id'
+import { isRemoteRuntimePtyId } from '#shared/remote-runtime/remote-runtime-pty-id'
 import { scheduleRuntimeGraphSync } from '@/runtime/sync-runtime-graph/graph-sync-scheduler'
 import type { PtyBufferSnapshot, PtyConnectResult } from '../../pty-transport/pty-transport-types'
 import { warnTerminalLifecycleAnomaly } from '@/lib/terminal/layout/terminal-lifecycle-diagnostics'
@@ -44,6 +44,7 @@ type ReattachResultSession = ReattachPayloadSession &
   Pick<
     ConnectPanePtySession,
     | 'syncPanePtyLayoutBinding'
+    | 'handledExitPtyId'
     | 'startFreshColdRestoreAgentResume'
     | 'setPanePtyFitBinding'
     | 'activePanePtyBindingBoundAt'
@@ -193,6 +194,10 @@ export function bindHandleReattachResult(sessionBag: ReattachResultSession): voi
       return false
     }
     session.setPanePtyFitBinding(ptyId)
+    if (session.handledExitPtyId === ptyId) {
+      // Why: a new process can reuse this id, and its own exit must be handled too.
+      session.handledExitPtyId = null
+    }
     // Commit session identity before replay can admit queued spawn callbacks.
     session.activePanePtyBinding = ptyId
     session.activePanePtyBindingBoundAt = performance.now()

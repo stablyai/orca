@@ -6,12 +6,17 @@ import { ConfirmModal } from '../../components/sheets/ConfirmModal'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
 import { SettingsScreen, SettingsSection } from '../../settings/settings-screen-frame'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
+import { useSignInKey } from '../computers/use-account-computers'
 import { accountOn, phoneAccount, usePhoneAccountState } from '../phone-account'
 import { AccountDeleteSheet, type AccountDeletionStep } from './AccountDeleteSheet'
 import { deletionBlocker, deletionCheckFailed, deletionDoubt } from './account-deletion-messages'
 import { useLeaveForHome } from './use-leave-for-home'
 
-type Deletion = AccountDeletionStep & { of: string; started?: boolean }
+type Deletion = AccountDeletionStep & {
+  /** The sign-in it was asked for, as an account can be signed in again. */
+  of: string | null | undefined
+  started?: boolean
+}
 
 export function AccountScreen() {
   const t = useMobileTranslation()
@@ -20,13 +25,14 @@ export function AccountScreen() {
   const largeText = useWindowDimensions().fontScale > 1.3
   const state = usePhoneAccountState()
   const account = accountOn(state)?.account
+  const signIn = useSignInKey()
   const [busy, setBusy] = useState<'sign-out' | 'delete' | null>(null)
   const [askingSignOut, setAskingSignOut] = useState(false)
   const [asked, setDeletion] = useState<Deletion | null>(null)
-  // Only for the account it was asked for. A deletion signs the phone out before its sheet has said how it went.
-  const stays = account ? account.email === asked?.of : asked?.started
+  // Only for the sign-in it was asked for. A deletion signs the phone out before its sheet has said how it went.
+  const stays = account ? signIn === asked?.of : asked?.started
   const deletion = stays ? asked : null
-  const email = account?.email ?? deletion?.of
+  const email = account?.email ?? deletion?.email
   useLeaveForHome(!email && state !== 'unknown')
   if (!email) {
     return null
@@ -34,28 +40,35 @@ export function AccountScreen() {
 
   const run = async (row: 'sign-out' | 'delete', work: () => Promise<void>) => {
     setBusy(row)
-    await work()
-    setBusy(null)
+    try {
+      await work()
+    } finally {
+      setBusy(null)
+    }
   }
   const askToDelete = async () => {
-    const result = await phoneAccount.previewDeletion()
+    const result = await phoneAccount
+      .previewDeletion()
+      .catch((error) => ({ status: 'failed' as const, error: String(error) }))
     if (result.status !== 'ok') {
       const doubt =
         result.status === 'failed' && deletionDoubt({ ...result, errorCode: result.error }, t)
-      return setDeletion({ of: email, email, notice: doubt || deletionCheckFailed(t) })
+      return setDeletion({ of: signIn, email, notice: doubt || deletionCheckFailed(t) })
     }
     const { preview } = result
     setDeletion({
-      of: email,
+      of: signIn,
       email: preview.email,
       notice: preview.blocked ? deletionBlocker(preview, t) : undefined
     })
   }
   const startDeletion = async (typed: string) => {
-    setDeletion({ of: email, email, started: true })
+    // The email may have changed on the web since the sign-in; the question keeps the one it asked for.
+    const step = { of: signIn, email: asked?.email ?? email }
+    setDeletion(step)
     // A call that breaks off may still have reached the service.
     const result = await phoneAccount
-      .startDeletion(typed)
+      .startDeletion(typed, () => setDeletion({ ...step, started: true }))
       .catch((error) => ({ status: 'failed' as const, error: String(error) }))
     if (result.status === 'blocked') {
       return askToDelete()
@@ -66,10 +79,9 @@ export function AccountScreen() {
     const notice = deletionDoubt(result, t)
     return setDeletion(
       notice
-        ? { of: email, email, notice, started: result.status !== 'failed' }
+        ? { ...step, notice, started: result.status !== 'failed' }
         : {
-            of: email,
-            email,
+            ...step,
             problem: t(
               'account.delete.failed',
               'Couldn’t delete your account. Nothing was changed. Try again, or email help@stably.ai.'

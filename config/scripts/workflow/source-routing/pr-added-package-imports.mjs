@@ -104,6 +104,7 @@ export function prAddsPackageImport(diffBase, isTestFile) {
         '--unified=1000000',
         '--no-renames',
         '--no-color',
+        '--no-ext-diff',
         '--src-prefix=a/',
         '--dst-prefix=b/',
         diffBase,

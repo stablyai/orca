@@ -41,14 +41,15 @@ Use the lowest `execution` profile that covers the request; it decides what the 
 | A command that runs code, storage, secrets, terminal text                           | `trusted-worker`; `main`, `commands` (no `action`), `capabilities`  | example `hello-orca`                             |
 | A panel backed by its own Node code, storage or settings                            | `trusted-worker`; `main`, a panel, `capabilities`, `settings`       | `--template worker-panel`                        |
 | Settings the user edits in Orca's Settings                                          | `contributes.settings` and `settings:own`                           | `references/manifest.md`                         |
-| Reacting to workspace or agent status changes                                       | `trusted-worker`; `main`, `contributes.events`, `*:read` capability | example `hello-orca`                             |
+| Reacting to workspace or agent status changes                                       | `trusted-worker`; `main`, `contributes.events`, `*:read` capability | example `hello-orca`; `references/events.md`     |
 | Changing or refusing terminal text, workspace creates or agent launches and prompts | `trusted-worker`; `main`, `contributes.hooks`                       | `--template hook`; `references/recipes.md`       |
 | A virtual machine environment recipe                                                | `declarative`; `contributes.vmRecipes`                              | hand-written; fields in `references/manifest.md` |
 | A status bar item (a worker can update it)                                          | `declarative`; `contributes.statusBarItems`                         | `references/recipes.md`                          |
 | An MCP server for agents Orca launches                                              | `declarative`; `contributes.mcpServers`                             | hand-written; fields in `references/manifest.md` |
 
-Examples are in `examples/plugins/` of github.com/stablyai/orca. Sidebar cards, task sources,
-connections and skills are reserved and not buildable yet: say so instead of faking
+Examples are in `examples/` of github.com/stablyai/orca-plugins, and published plugins in its
+`plugins/`. Sidebar cards, task sources, connections and skills are reserved and not buildable yet:
+say so instead of faking
 them. A panel cannot type into a terminal; only a worker
 with `terminal:send` can.
 

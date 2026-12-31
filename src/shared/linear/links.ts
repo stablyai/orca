@@ -1,3 +1,4 @@
+import { soleLinkField } from '../text/link-in-text'
 import type { LinearIssue } from './issue-types'
 import type { LinearConnectionStatus, LinearWorkspace } from './workspace-types'
 
@@ -49,6 +50,10 @@ export type LinearIssueLinkUpdates = {
 
 const LINEAR_IDENTIFIER_PATTERN = /^(?=[A-Za-z0-9_]*[A-Za-z])[A-Za-z0-9][A-Za-z0-9_]*-\d+$/
 
+function isLinearHost(host: string): boolean {
+  return host === 'linear.app' || host === 'www.linear.app'
+}
+
 export function parseLinearIssueInput(input: string): ParsedLinearIssueInput | null {
   const trimmed = input.trim()
   if (!trimmed) {
@@ -60,12 +65,12 @@ export function parseLinearIssueInput(input: string): ParsedLinearIssueInput | n
   }
 
   try {
-    const parsed = new URL(trimmed)
+    const parsed = new URL(soleLinkField(trimmed))
     // Require web protocols: hostname-only checks accept file://linear.app and persist unsafe links.
     if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
       return null
     }
-    if (parsed.hostname !== 'linear.app') {
+    if (!isLinearHost(parsed.hostname)) {
       return null
     }
     const parts = parsed.pathname.split('/').filter(Boolean)
@@ -91,13 +96,12 @@ export function parseLinearIssueInput(input: string): ParsedLinearIssueInput | n
 }
 
 export function parseLinearIssueUrlIntent(input: string): LinearIssueUrlIntent | null {
-  const trimmed = input.trim()
   try {
-    const url = new URL(trimmed)
+    const url = new URL(soleLinkField(input))
     const pathMatch = /^\/([^/]+)\/issue\/([^/]+)(?:\/[^/]+)?\/?$/.exec(url.pathname)
     if (
       (url.protocol !== 'https:' && url.protocol !== 'http:') ||
-      url.host !== 'linear.app' ||
+      !isLinearHost(url.host) ||
       url.username !== '' ||
       url.password !== '' ||
       !pathMatch
@@ -118,7 +122,7 @@ export function parseLinearIssueUrlIntent(input: string): LinearIssueUrlIntent |
   }
 }
 
-export function findLinearIssueWorkspaceId(
+function findLinearIssueWorkspaceId(
   intent: LinearIssueUrlIntent,
   workspaces: readonly Pick<LinearWorkspace, 'id' | 'organizationUrlKey'>[] | undefined
 ): string | null {
@@ -130,7 +134,7 @@ export function findLinearIssueWorkspaceId(
   )
 }
 
-export function findLinearIssueWorkspaceIdFromStatus(
+function findLinearIssueWorkspaceIdFromStatus(
   intent: LinearIssueUrlIntent,
   status: Pick<
     LinearConnectionStatus,
@@ -211,7 +215,7 @@ export const LINEAR_ISSUE_LINK_CLEARED: LinearIssueLinkUpdates = {
   linkedLinearIssueOrganizationUrlKey: null
 }
 
-export type ParsedLinearCustomViewInput = {
+type ParsedLinearCustomViewInput = {
   viewIdOrSlug: string
   organizationUrlKey?: string
 }
@@ -229,12 +233,12 @@ export function parseLinearCustomViewInput(input: string): ParsedLinearCustomVie
   }
 
   try {
-    const url = new URL(trimmed)
+    const url = new URL(soleLinkField(trimmed))
     const pathMatch =
       /^\/([^/]+)(?:\/team\/[^/]+)?\/view\/([^/]+)(?:\/(?:issues|projects))?\/?$/.exec(url.pathname)
     if (
       (url.protocol !== 'https:' && url.protocol !== 'http:') ||
-      url.host !== 'linear.app' ||
+      !isLinearHost(url.host) ||
       url.username !== '' ||
       url.password !== '' ||
       !pathMatch

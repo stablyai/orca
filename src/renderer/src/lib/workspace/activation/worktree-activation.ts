@@ -2,9 +2,11 @@ import { isWorktreeRetiredByRemoval } from '../../../../../shared/worktree/remov
 import { signalWorkspaceActivation } from './workspace-activation-signal'
 import { runtimeEnvironmentIdOrLocalUnlessTwin } from '../ownership/worktree-runtime-owner'
 import { noteUserWorkspaceOpen } from './workspace-switch-user-act'
+import { selectStartPageShown } from '@/store/slices/ui/start-page-state'
 import { useAppStore } from '@/store/index'
 import { activateWebRuntimeSessionWorktree } from '@/runtime/web-session-tabs-sync/actions/web-runtime-worktree-activation'
 import { isWebRuntimeSessionActive } from '@/runtime/web-session-tabs-sync/identity/web-runtime-session-environment'
+import { isAutomaticWorkspaceOpen } from '@/lib/workspace/activation/automatic-workspace-open'
 import { registerWorktreeActivation } from '@/lib/workspace/activation/worktree-activation-nav-registration'
 import { workspaceHasSleepingAgentSessions } from '@/lib/workspace/activation/worktree-agent-activation-gate'
 import { resumeSleepingAgentSessionsForWorktree } from '@/lib/agent-session/resume/resume-sleeping-agent-session'
@@ -162,7 +164,10 @@ function activateAndRevealWorktreeInternal(
   const pendingCreationId = findPendingWorktreeCreationId(state.pendingWorktreeCreations, wt.id)
   // Why: a checkout published mid-create shows its creation progress until that creation hands off.
   if (pendingCreationId && opts?.worktreeCreationId !== pendingCreationId) {
-    signalWorkspaceActivation()
+    signalWorkspaceActivation(null)
+    if (!isAutomaticWorkspaceOpen()) {
+      state.leaveStartPage()
+    }
     state.setActivePendingWorktreeCreation(pendingCreationId)
     state.updatePendingWorktreeCreation(pendingCreationId, { loaderVisible: true })
     state.setActiveView('terminal')
@@ -180,7 +185,8 @@ function activateAndRevealWorktreeInternal(
     state.activeRepoId === wt.repoId &&
     state.activeWorktreeId === worktreeId &&
     state.activeWorkspaceExecutionHostId === (opts?.executionHostId ?? null) &&
-    state.activeView === 'terminal'
+    state.activeView === 'terminal' &&
+    !selectStartPageShown(state)
 
   const activated = state.setActiveWorktree(worktreeId, opts?.executionHostId, {
     ...buildActivationStateTransition(state, worktreeId, {
@@ -195,7 +201,7 @@ function activateAndRevealWorktreeInternal(
   if (activated === false) {
     return { refused: { reason: 'owned-by-other-window', failureNotified: true } }
   }
-  signalWorkspaceActivation()
+  signalWorkspaceActivation(worktreeId)
   if (state.activeView !== 'terminal') {
     state.setActiveView('terminal')
   }

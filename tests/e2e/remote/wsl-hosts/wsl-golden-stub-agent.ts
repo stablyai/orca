@@ -1,6 +1,11 @@
-import { execFileSync } from 'node:child_process'
+import { execFileSync, spawn } from 'node:child_process'
+import { once } from 'node:events'
 import type { Page } from '@stablyai/playwright-test'
-import { buildWslExecArgs } from '../../../../src/shared/shell/wsl/wsl-login-shell-command'
+import {
+  filterUserWslDistros,
+  parseWslDistros
+} from '../../../../src/main/wsl/discovery/wsl-distro-list-output'
+import { buildWslExecArgs } from '#shared/shell/wsl/wsl-login-shell-command'
 
 /** A WSL-only path makes the stub marker proof that the pane ran in the distro. */
 const WSL_STUB_PATH = '/usr/local/bin/golden-stub-agent'
@@ -11,7 +16,7 @@ const WSL_STUB_LOCK_PATH = '/usr/local/bin/golden-stub-agent.orca-e2e-lock'
 const WSL_STUB_LINK_MARKER = `${WSL_STUB_LOCK_PATH}/created-codex-link`
 const WSL_STUB_STAGED_MARKER = `${WSL_STUB_LOCK_PATH}/staged-stub`
 const WSL_STUB_LOCK_STALE_MINUTES = 10
-const WSL_STUB_LOCK_WAIT_SECONDS = 60
+const WSL_STUB_LOCK_WAIT_SECONDS = 30
 
 // Undoes a lock holder that died mid-run, so its leftovers cannot poison later invocations.
 const RECLAIM_STALE_LOCK_SCRIPT =
@@ -68,21 +73,96 @@ function buildRestoreScript(stage: WslGoldenStubAgentStage): string {
   return steps.join(' ; ')
 }
 
+const WSL_ANSWER_TIMEOUT_MS = 20_000
+
+/** WSL is stuck or still held by an earlier run: a failure to report, not a host to skip. */
+class WslStuckError extends Error {}
+
+function describeWslDistros(): string {
+  try {
+    return execFileSync('wsl.exe', ['--list', '--verbose'], {
+      encoding: 'utf8',
+      env: { ...process.env, WSL_UTF8: '1' },
+      stdio: 'pipe',
+      timeout: 5_000,
+      windowsHide: true
+    })
+  } catch (error) {
+    return `wsl --list --verbose failed too: ${String(error)}`
+  }
+}
+
 // --exec prevents wsl.exe from expanding shell variables in argv.
-function runInWslAsRoot(distro: string, script: string): string {
-  return execFileSync(
+function runInWslAsRoot(distro: string, script: string, timeout = WSL_ANSWER_TIMEOUT_MS): string {
+  try {
+    return execFileSync(
+      'wsl.exe',
+      ['-u', 'root', ...buildWslExecArgs(distro, ['sh', '-c', script])],
+      { encoding: 'utf8', stdio: 'pipe', timeout, windowsHide: true }
+    )
+  } catch (error) {
+    if (error instanceof Error && 'code' in error && error.code === 'ETIMEDOUT') {
+      throw new WslStuckError(
+        `WSL did not answer the test's own command in ${timeout / 1000} s.\n${describeWslDistros()}`
+      )
+    }
+    throw error
+  }
+}
+
+/** The distro Orca will list first, read without Orca; none on a computer without WSL. */
+function readFirstWslDistro(): string | undefined {
+  try {
+    const list = execFileSync('wsl.exe', ['--list', '--quiet'], {
+      stdio: ['ignore', 'pipe', 'ignore'],
+      windowsHide: true
+    })
+    // UTF-16, unless WSL_UTF8 is set.
+    const text = list.toString(list.includes(0) ? 'utf16le' : 'utf8')
+    return filterUserWslDistros(parseWslDistros(text))[0]
+  } catch {
+    return undefined
+  }
+}
+
+/** Starts the distro the test will use and keeps it up until the returned call. */
+export async function keepFirstWslDistroRunning(): Promise<() => Promise<void>> {
+  const distro = readFirstWslDistro()
+  if (!distro) {
+    return async () => {}
+  }
+  // Closing its input ends the guest process, so the distro may stop again.
+  const guest = spawn(
     'wsl.exe',
-    ['-u', 'root', ...buildWslExecArgs(distro, ['sh', '-c', script])],
-    { encoding: 'utf8', stdio: 'pipe', windowsHide: true }
+    buildWslExecArgs(distro, ['sh', '-c', 'echo up; exec cat >/dev/null']),
+    // Longer than the test may take, so a stuck wsl.exe ends too.
+    { stdio: ['pipe', 'pipe', 'ignore'], windowsHide: true, timeout: 150_000 }
   )
+  const ended = new Promise<void>((resolve) => {
+    guest.once('error', () => resolve())
+    guest.once('close', () => resolve())
+  })
+  guest.stdin.on('error', () => {})
+  const isUp = await Promise.race([once(guest.stdout, 'data').then(() => true), ended])
+  console.log(`[e2e] ${distro} ${isUp ? 'is up before the app' : 'did not start'}`)
+  return async () => {
+    guest.stdin.end()
+    await ended
+  }
 }
 
 export async function getFirstWslDistro(page: Page): Promise<string | null> {
-  const wsl = await page.evaluate(async () => ({
-    available: await window.api.wsl.isAvailable(),
-    distros: await window.api.wsl.listDistros()
-  }))
-  return wsl.available ? (wsl.distros[0] ?? null) : null
+  const [available, distros] = await page.evaluate(() =>
+    Promise.all([
+      window.api.runtime.call({ method: 'host.wsl.isAvailable' }),
+      window.api.runtime.call({ method: 'host.wsl.listDistros' })
+    ])
+  )
+  if (!available.ok || !distros.ok) {
+    throw new Error('This computer did not say which WSL distros it has')
+  }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: host.wsl.listDistros answers string[].
+  return available.result === true ? ((distros.result as string[])[0] ?? null) : null
 }
 
 export type WslGoldenStubAgentStage = {
@@ -92,7 +172,7 @@ export type WslGoldenStubAgentStage = {
   heldLock: boolean
 }
 
-/** Returns null when the distro cannot stage the stub. Holds a distro lock until cleanup. */
+/** Returns null when the distro cannot stage the stub; throws when WSL is stuck. Holds a distro lock until cleanup. */
 export function stageWslGoldenStubAgent(distro: string): WslGoldenStubAgentStage | null {
   const stage: WslGoldenStubAgentStage = {
     createdCodexLink: false,
@@ -101,7 +181,12 @@ export function stageWslGoldenStubAgent(distro: string): WslGoldenStubAgentStage
     heldLock: false
   }
   try {
-    if (runInWslAsRoot(distro, ACQUIRE_LOCK_SCRIPT).trim() !== 'acquired') {
+    const lockTimeout = WSL_STUB_LOCK_WAIT_SECONDS * 1000 + WSL_ANSWER_TIMEOUT_MS
+    const lock = runInWslAsRoot(distro, ACQUIRE_LOCK_SCRIPT, lockTimeout).trim()
+    if (lock === 'timeout') {
+      throw new WslStuckError(`An earlier run still holds ${WSL_STUB_LOCK_PATH} in ${distro}.`)
+    }
+    if (lock !== 'acquired') {
       return null
     }
     stage.heldLock = true
@@ -111,7 +196,11 @@ export function stageWslGoldenStubAgent(distro: string): WslGoldenStubAgentStage
     stage.createdCodexLink =
       runInWslAsRoot(distro, STAGE_CODEX_LINK_IF_MISSING_SCRIPT).trim() === 'created'
     return stage
-  } catch {
+  } catch (error) {
+    if (error instanceof WslStuckError) {
+      // The stuck command may still finish, so its lock stays for stale-lock recovery to undo.
+      throw error
+    }
     removeWslGoldenStubAgent(distro, stage)
     return null
   }
@@ -126,8 +215,9 @@ export function removeWslGoldenStubAgent(distro: string, stage: WslGoldenStubAge
     runInWslAsRoot(distro, script)
     stage.heldLock = false
     stage.ownsStubPath = false
-  } catch {
+  } catch (error) {
     // Best-effort cleanup; a leftover stub only affects this fixture's own name.
+    console.warn(`[e2e] Could not remove the WSL stub agent: ${String(error)}`)
   }
 }
 

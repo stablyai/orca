@@ -2,7 +2,7 @@
 import { stat } from 'node:fs/promises'
 import { dirname } from 'node:path'
 import { setImmediate as yieldToEventLoop } from 'node:timers/promises'
-import { splitOpenCodeSqliteCandidate } from '../../../shared/agent-session/lifecycle/provider-handles/opencode-sqlite-session-path'
+import { splitOpenCodeSqliteCandidate } from '#shared/agent-session/lifecycle/provider-handles/opencode-sqlite-session-path'
 import type SyncDatabase from '../../sqlite/sync-database'
 import { SessionParseCacheDatabase } from './session-parse-cache-database'
 import { deleteOrphanResumePoints, deleteResumePointRow } from './session-resume-points-table'

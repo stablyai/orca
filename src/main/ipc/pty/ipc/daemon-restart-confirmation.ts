@@ -1,20 +1,23 @@
 import { randomUUID } from 'node:crypto'
-import type { DaemonRestartResult } from '../../../../shared/terminal/daemon/daemon-restart-result'
+import type { DaemonRestartResult } from '#shared/terminal/daemon/daemon-restart-result'
 import { DaemonEndpointOwnershipError } from '../../../daemon/launch/daemon-endpoint-adoption'
-import { getDaemonLifecycleEpoch } from '../../../daemon/providers/lifecycle/daemon-provider-state'
+import {
+  getDaemonLifecycleEpoch,
+  getDaemonProvider
+} from '../../../daemon/providers/lifecycle/daemon-provider-state'
 import {
   DaemonRestartConflictError,
   type RestartOptions
 } from '../../../daemon/providers/lifecycle/daemon-restart-state'
 
-export function createDaemonRestartHandler() {
+export function createDaemonRestartHandler(awaitStartupLaunch?: () => Promise<void>) {
   // The renderer confirms one opaque snapshot. A relay can change while the primary stays put.
   let pending: (RestartOptions & { token: string; epoch: number }) | undefined
   const relayRecovery = (): DaemonRestartResult => {
     pending = { token: randomUUID(), epoch: getDaemonLifecycleEpoch(), relayOnly: true }
     return { success: false, reason: 'relay-failed', relayNonce: pending.token }
   }
-  return async (_event: unknown, token?: string): Promise<DaemonRestartResult> => {
+  const restart = async (token?: string): Promise<DaemonRestartResult> => {
     const confirmation = token === undefined ? undefined : pending
     if (
       token !== undefined &&
@@ -53,5 +56,21 @@ export function createDaemonRestartHandler() {
       console.error('[pty:management] restart failed', err)
       return { success: false, reason: 'failed' }
     }
+  }
+  let waiting: Promise<DaemonRestartResult> | undefined
+  return (_event: unknown, token?: string): Promise<DaemonRestartResult> => {
+    if (token !== undefined) {
+      return restart(token)
+    }
+    if (!waiting && awaitStartupLaunch && !getDaemonProvider()) {
+      // Not in restartDaemon: the startup launch itself restarts after an elevation.
+      waiting = awaitStartupLaunch()
+        .catch(() => {})
+        .then(() => restart())
+        .finally(() => {
+          waiting = undefined
+        })
+    }
+    return waiting ?? restart()
   }
 }

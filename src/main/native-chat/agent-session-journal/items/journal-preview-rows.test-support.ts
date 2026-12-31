@@ -1,12 +1,12 @@
 import Database from '../../../sqlite/sync-database'
-import type { AgentJournalRenderItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
-import { readAgentJournalTurn } from '../../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
+import type { AgentJournalRenderItem } from '#shared/agent-session/journal/agent-session-journal-types'
+import { readAgentJournalTurn } from '#shared/agent-session/lifecycle/records/agent-session-turn-record'
 import { migrateJournalDomainSchema } from '../database/journal-domain-schema'
 import { journalSqlReads, type JournalSqlReads } from '../journal-sql-reads'
 import { readJournalSqlPoint, type JournalSqlPointReadResult } from '../journal-sql-point-read'
 
 export const PREVIEW_TARGET = { sessionId: 'chat', epoch: 'epoch' }
-const PREVIEW_PREFIX: readonly [sessionId: string, epoch: string] = [
+export const PREVIEW_PREFIX: readonly [sessionId: string, epoch: string] = [
   PREVIEW_TARGET.sessionId,
   PREVIEW_TARGET.epoch
 ]

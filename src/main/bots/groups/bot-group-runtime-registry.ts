@@ -1,15 +1,16 @@
-import { isBotGroupMemberSession } from '../../../shared/bots/groups/bot-group'
+import { isBotGroupMemberSession } from '#shared/bots/groups/bot-group'
 import {
   loadBotSubsystems,
   loadedBotSubsystems
 } from '../../runtime/construction/bot-subsystems-slot'
 import { botWorkAllowed } from '../../runtime/construction/bot-work-allowed'
+import type { RuntimeKey } from '../../runtime/construction/runtime-key'
 import type { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
-import { isHostShuttingDown } from '../../startup/quit/host-shutdown-state'
+import { isHostShuttingDown } from '../../host/host-shutdown-state'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import type { BotGroupRuntime } from './bot-group-runtime'
 
-export const botGroupRuntimes = new WeakMap<OrcaRuntimeService, BotGroupRuntime>()
+export const botGroupRuntimes = new WeakMap<RuntimeKey, BotGroupRuntime>()
 
 export const heldGroupMail = new WeakMap<OrchestrationDb, Map<string, Set<string>>>()
 
@@ -19,7 +20,7 @@ export function holdUnverifiedGroupMail(
   mailbox?: string
 ): OrchestrationDb | null {
   try {
-    const db = runtime.getExistingOrchestrationDbForReceipts()
+    const db = runtime.parts.orchestration.getExistingOrchestrationDbForReceipts()
     if (db) {
       const held = heldGroupMail.get(db) ?? new Map<string, Set<string>>()
       const handles = held.get(sessionId) ?? new Set<string>()
@@ -55,7 +56,7 @@ export async function discoverStoredBotGroups(
   runtime: OrcaRuntimeService,
   startup = false
 ): Promise<BotGroupRuntime | null> {
-  const db = runtime.getExistingOrchestrationDbForReceipts()
+  const db = runtime.parts.orchestration.getExistingOrchestrationDbForReceipts()
   if (!db) {
     return null
   }
@@ -70,7 +71,7 @@ export async function discoverStoredBotGroups(
   if (
     isHostShuttingDown() ||
     db.isClosed ||
-    runtime.getExistingOrchestrationDbForReceipts() !== db
+    runtime.parts.orchestration.getExistingOrchestrationDbForReceipts() !== db
   ) {
     throw new Error('Room storage is no longer available.')
   }
@@ -79,7 +80,11 @@ export async function discoverStoredBotGroups(
 
 export function retireOrphanRoomMail(runtime: OrcaRuntimeService, db: OrchestrationDb): void {
   const retire = () => {
-    if (db.isClosed || runtime.getExistingOrchestrationDbForReceipts() !== db || !allowed()) {
+    if (
+      db.isClosed ||
+      runtime.parts.orchestration.getExistingOrchestrationDbForReceipts() !== db ||
+      !allowed()
+    ) {
       return
     }
     try {
@@ -113,13 +118,13 @@ export async function loadGroupMember(
 }
 
 /** Cached home folder ids of loaded bot groups without lazily opening SQLite on alert paths. */
-export function loadedBotGroupHomeFolderIds(runtime: OrcaRuntimeService): readonly string[] {
+export function loadedBotGroupHomeFolderIds(runtime: RuntimeKey): readonly string[] {
   return botGroupRuntimes.get(runtime)?.homeFolderIds() ?? []
 }
 
 /** A loaded group member session's bot, without loading group storage. */
 export function loadedBotGroupMemberBotId(
-  runtime: OrcaRuntimeService,
+  runtime: RuntimeKey,
   sessionId: string
 ): string | undefined {
   return isBotGroupMemberSession(sessionId)
@@ -130,7 +135,7 @@ export function loadedBotGroupMemberBotId(
 /** The bot acting in the group home `workspaceKey`: the member whose chat the session is,
  *  else the room's reply bot, else its first member. */
 export function groupHomeMemberBot(
-  runtime: OrcaRuntimeService,
+  runtime: RuntimeKey,
   workspaceKey: string,
   sessionId: string | undefined
 ): { botId: string; folderWorkspaceId: string } | undefined {

@@ -25,6 +25,25 @@ it('keeps the separators of a Windows path that Markdown reads as escapes', () =
     'ci.yml',
     ' runs'
   ])
+  expect(drawn('[a](C:\\one two three four five six\\.orca\\a.png)')).toEqual([
+    'C:\\one two three four five six\\.orca\\a.png',
+    'a'
+  ])
+  expect(drawn('[tests](C:\\My Projects\\__tests__\\widget.test.ts:12)')).toEqual([
+    'C:\\My Projects\\__tests__\\widget.test.ts:12',
+    'tests'
+  ])
+  expect(drawn('[init](app\\models\\__init__.py) uses src\\__tests__\\x.ts')).toEqual([
+    'app\\models\\__init__.py',
+    'init',
+    ' uses src\\__tests__\\x.ts'
+  ])
+  expect(drawn('[x](./src\\__tests__\\x.ts) uses ../../lib\\models\\__init__.py')).toEqual([
+    './src\\__tests__\\x.ts',
+    'x',
+    ' uses ../../lib\\models\\__init__.py'
+  ])
+  expect(drawn('Use C:\\tmp with snake\\_case')).toEqual(['Use C:\\tmp with snake_case'])
   expect(drawn('See C:\\Users\\Ann Lee\\.codex\\__tests__\\a.ts and ~\\.ssh.')).toEqual([
     'See C:\\Users\\Ann Lee\\.codex\\__tests__\\a.ts and ~\\.ssh.'
   ])
@@ -50,4 +69,14 @@ it('keeps the separators of a Windows path that Markdown reads as escapes', () =
     'Open %ProgramFiles(x86)%\\_Tools\\bin now'
   ])
   expect(drawn('%COMMONPROGRAMFILES(X86)%\\.cache')).toEqual(['%COMMONPROGRAMFILES(X86)%\\.cache'])
+})
+
+it('keeps the separator before a dotfile in a relative Windows path', () => {
+  // Why: without an underscore, Markdown read `\.` as an escape and dropped the separator.
+  expect(drawn('Check apps\\web\\.env.local and [open](apps\\web\\.env.local)')).toEqual([
+    'Check apps\\web\\.env.local and ',
+    'apps\\web\\.env.local',
+    'open'
+  ])
+  expect(drawn('v1\\.2\\.3-beta.1')).toEqual(['v1.2.3-beta.1'])
 })

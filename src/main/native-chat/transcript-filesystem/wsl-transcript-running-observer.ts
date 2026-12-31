@@ -3,9 +3,9 @@ import { filterPathsToWslDistros } from '../../wsl/filesystem/wsl-running-path-f
 
 /** Every watched WSL transcript shares one running-list read on this cadence, and reuses any
  *  read another caller started within it, so watching never adds a `wsl.exe` per watcher. */
-export const WSL_TRANSCRIPT_RUNNING_OBSERVATION_MS = 5_000
+const WSL_TRANSCRIPT_RUNNING_OBSERVATION_MS = 5_000
 /** A newly watched transcript learns its distro's state this soon, not a whole cadence later. */
-export const WSL_TRANSCRIPT_FIRST_OBSERVATION_MS = 2_000
+const WSL_TRANSCRIPT_FIRST_OBSERVATION_MS = 2_000
 type RunningDistrosCallback = (runningDistros: readonly string[]) => Promise<void> | void
 type RunningDistrosSubscription = {
   active: boolean

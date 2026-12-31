@@ -1,6 +1,6 @@
 import type { AppState } from '../../../store/types'
-import type { WorkspaceSessionPatch } from '../../../../../shared/workspace-session/workspace-session-state-types'
-import { isLayoutCacheOracleError } from '../../../../../shared/workspace-layout/layout-cache-oracle-diff'
+import type { WorkspaceSessionPatch } from '#shared/workspace-session/workspace-session-state-types'
+import { isLayoutCacheOracleError } from '#shared/workspace-layout/layout-cache-oracle-diff'
 import { shouldPersistWorkspaceSession, type SessionRelevantField } from './workspace-session'
 import { buildWorkspaceSessionPatch } from './workspace-session-patch'
 import {
@@ -19,8 +19,8 @@ export type WorkspaceSessionWrite = {
   fields: readonly SessionRelevantField[]
 }
 
-export type PersistOutcome = Promise<void | SessionWriteOutcome>
-export type PersistResult = void | PersistOutcome
+type PersistOutcome = Promise<void | SessionWriteOutcome>
+type PersistResult = void | PersistOutcome
 
 export type SessionWriteFlushRunnerDeps = {
   readonly store: { getState: () => AppState }
@@ -30,6 +30,8 @@ export type SessionWriteFlushRunnerDeps = {
     build: () => WorkspaceSessionKeyedWrite | null
   ) => PersistOutcome | null
   readonly onPersistError?: (error: unknown) => void
+  /** Fields main was sent but did not keep, as an unsaved text whose tab it did not hold yet. */
+  readonly unkeptFields?: () => readonly SessionRelevantField[]
   readonly isWriteHeld?: () => boolean
   readonly waitForWriteHold?: () => Promise<void>
   readonly debounceMs: number
@@ -185,7 +187,7 @@ export function createSessionWriteFlushRunner(deps: SessionWriteFlushRunnerDeps)
     if (disposed) {
       return false
     }
-    for (const field of skippedFields) {
+    for (const field of [...skippedFields, ...(deps.unkeptFields?.() ?? [])]) {
       markPending(field, 'whole')
     }
     if (pendingChangedFields.size === 0) {
@@ -215,6 +217,15 @@ export function createSessionWriteFlushRunner(deps: SessionWriteFlushRunnerDeps)
     resumeAfterHold: () => {
       if (!disposed && !deps.isWriteHeld?.() && pendingChangedFields.size > 0) {
         armFlushTimer()
+      }
+    },
+    /** Once per call: a text main never keeps must not be sent over and over. */
+    resendUnkept: async () => {
+      if (writing) {
+        await inFlightWrite
+      }
+      if (deps.unkeptFields?.().length) {
+        await flush()
       }
     },
     flushNow: async () => {

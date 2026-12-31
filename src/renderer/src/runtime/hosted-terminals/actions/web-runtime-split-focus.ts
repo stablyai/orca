@@ -19,9 +19,9 @@ import {
 import {
   toHostSessionTabId,
   toWebTerminalSurfaceTabId
-} from '../../../../../shared/workspace-layout/terminal-surface-id'
-import { collectLeafIds } from '../../../../../shared/workspace-layout/terminal-topology/terminal-pane-layout-tree'
-import type { RuntimeTerminalSplit } from '../../../../../shared/terminal/runtime/runtime-terminal-contracts'
+} from '#shared/workspace-layout/terminal-surface-id'
+import { collectLeafIds } from '#shared/workspace-layout/terminal-topology/terminal-pane-layout-tree'
+import type { RuntimeTerminalSplit } from '#shared/terminal/runtime/runtime-terminal-contracts'
 
 const WAIT_FOR_SPLIT_LEAF_TIMEOUT_MS = 5_000
 const SEAM_TERMINAL_LAYOUT_FIELDS = ['terminalLayoutsByTabId'] as const

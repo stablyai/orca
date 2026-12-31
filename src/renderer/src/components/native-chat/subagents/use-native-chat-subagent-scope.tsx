@@ -1,18 +1,18 @@
 import { useEffect, useMemo } from 'react'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
-import { latestAgentSessionContextClearSequence } from '../../../../../shared/agent-session/conversation-context/agent-session-context-clear'
-import type { AgentSessionLatestTurn } from '../../../../../shared/agent-session/agent-session-wire'
+import { latestAgentSessionContextClearSequence } from '#shared/agent-session/conversation-context/agent-session-context-clear'
+import type { AgentSessionLatestTurn } from '#shared/agent-session/agent-session-wire'
 import type {
   AgentJournalRenderItem,
   AgentJournalSubmission
-} from '../../../../../shared/agent-session/journal/agent-session-journal-types'
-import type { StructuredAgentSubagentRoster } from '../../../../../shared/agent-session/view/structured-agent-session-subagent-roster'
+} from '#shared/agent-session/journal/agent-session-journal-types'
+import type { StructuredAgentSubagentRoster } from '#shared/agent-session/view/structured-agent-session-subagent-roster'
 import type {
   NativeChatMessage,
   NativeChatSubagentEntry
-} from '../../../../../shared/native-chat/native-chat-types'
-import { normalizeSubagentState } from '../../../../../shared/native-chat/transcript/subagents/native-chat-subagent-summary'
-import type { NativeChatSubagentRow } from '../../../../../shared/native-chat/transcript/native-chat-transcript-projection'
+} from '#shared/native-chat/native-chat-types'
+import { normalizeSubagentState } from '#shared/native-chat/transcript/subagents/native-chat-subagent-summary'
+import type { NativeChatSubagentRow } from '#shared/native-chat/transcript/native-chat-transcript-projection'
 import {
   useNativeChatTurnMembership,
   type NativeChatTurnRows
@@ -34,7 +34,9 @@ import {
 } from './native-chat-subagent-ending'
 import {
   NativeChatSubagentNeedsYouLine,
-  NativeChatSubagentSheetHeader
+  NativeChatSubagentReadOnlyBar,
+  NativeChatSubagentSheetHeader,
+  NativeChatSubagentUnreadLine
 } from './NativeChatSubagentSheetHeader'
 import { NativeChatSubagentViewBar } from './NativeChatSubagentViewBar'
 import { NativeChatSubagentPrompt } from './NativeChatSubagentPrompt'
@@ -44,7 +46,7 @@ import {
   noteStreamedTextRevisedList,
   rowsBesideStreamedText,
   stageBesideStreamedText
-} from '../../../../../shared/agent-session/view/structured-agent-session-streamed-text-rows'
+} from '#shared/agent-session/view/structured-agent-session-streamed-text-rows'
 
 const NO_MESSAGES: readonly NativeChatMessage[] = []
 const NO_SUBAGENT_ROWS: readonly NativeChatSubagentRow[] = []
@@ -285,6 +287,14 @@ export function useNativeChatSubagentView({
           onOpen={open}
           controls={view.sheet}
         />
+      ) : null,
+    /** Below a subagent's transcript in its sheet, until its own waiting prompt takes the place. */
+    footer:
+      agentId !== null && view?.sheet && sheetWaiting !== agentId ? (
+        <>
+          {view.retryRead ? <NativeChatSubagentUnreadLine onRetry={view.retryRead} /> : null}
+          <NativeChatSubagentReadOnlyBar entry={entry} />
+        </>
       ) : null,
     /** Drawn above a subagent's own transcript where it opens in place (a bot group's turn). */
     bar:

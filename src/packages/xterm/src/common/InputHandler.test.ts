@@ -962,6 +962,15 @@ describe('InputHandler', () => {
         assert.equal(inputHandler2.curAttrData.fg & 0xFFFFFF, 50 << 16 | 100 << 8 | 150);
         assert.equal(inputHandler.curAttrData.fg, inputHandler2.curAttrData.fg);
       });
+      // Orca: the form in Vim's term.txt, without a color space field.
+      it('CSI 38:2:50:100:150 m', async () => {
+        inputHandler.curAttrData.fg = 0xFFFFFFFF;
+        inputHandler2.curAttrData.fg = 0xFFFFFFFF;
+        await inputHandler2.parseP('\x1b[38;2;50;100;150m');
+        await inputHandler.parseP('\x1b[38:2:50:100:150m');
+        assert.equal(inputHandler2.curAttrData.fg & 0xFFFFFF, 50 << 16 | 100 << 8 | 150);
+        assert.equal(inputHandler.curAttrData.fg, inputHandler2.curAttrData.fg);
+      });
       it('CSI 38:2::50:100: m', async () => {
         inputHandler.curAttrData.fg = 0xFFFFFFFF;
         inputHandler2.curAttrData.fg = 0xFFFFFFFF;
@@ -1578,6 +1587,11 @@ describe('InputHandler', () => {
       assert.deepEqual(getLines(bufferService), ['0', '1', 'n', 'm', '', '', '6', '7', '8', '9']);
     });
   });
+  it('retains the last character of a full chunk after an unmatched high surrogate', async () => {
+    await inputHandler.parseP('\ud800');
+    await inputHandler.parseP('\r'.repeat(4095) + '!');
+    assert.equal(getLines(bufferService)[0], '!');
+  });
   it('should parse big chunks in smaller subchunks', async () => {
     // max single chunk size is hardcoded as 131072
     const calls: any[] = [];
@@ -1912,6 +1926,8 @@ describe('InputHandler', () => {
       assert.equal(inputHandler.curAttrData.bg, BgFlags.HAS_EXTENDED);
       const expectedExtended = new ExtendedAttrs();
       expectedExtended.urlId = urlId;
+      // Orca: SGR 0 must also preserve the destination after the marker expires.
+      expectedExtended.urlData = { id: undefined, uri: 'http://example.com' };
       assert.deepEqual(inputHandler.curAttrData.extended, expectedExtended);
     });
   });
@@ -2018,6 +2034,25 @@ describe('InputHandler', () => {
       assert.equal(inputHandler.curAttrData.isUnderlineColorPalette(), false);
       assert.equal(inputHandler.curAttrData.isUnderlineColorDefault(), false);
     });
+    // Orca: a pending color costs no cell storage, yet applies whichever way its underline comes on.
+    it('keeps the color until an underline needs it', async () => {
+      const line = bufferService.buffer!.lines.get(0)!;
+      const styled = (x: number): (number | undefined)[] => {
+        const ext = extendedAttributes(line, x);
+        return [ext?.underlineStyle, ext?.underlineColor];
+      };
+      const red = Attributes.CM_P256 | 196;
+      await inputHandler.parseP('\x1b[58;5;196ma\x1b[4mb\x1b[24mc\x1b[4:3md\x1b[59me');
+      assert.equal(extendedAttributes(line, 0), undefined);
+      assert.deepEqual(styled(1), [UnderlineStyle.SINGLE, red]);
+      assert.equal(extendedAttributes(line, 2), undefined);
+      assert.deepEqual(styled(3), [UnderlineStyle.CURLY, red]);
+      assert.deepEqual(styled(4), [UnderlineStyle.CURLY, 0]);
+
+      await inputHandler.parseP('\r\x1b[0;58;5;196m\x1b7\x1b[0;4:2m\x1b8a\x1b[4mb');
+      assert.equal(extendedAttributes(line, 0), undefined);
+      assert.deepEqual(styled(1), [UnderlineStyle.SINGLE, red]);
+    });
     it('P256/RGB persistence', async () => {
       const cell = new CellData();
       await inputHandler.parseP('\x1b[4m');
@@ -2035,18 +2070,25 @@ describe('InputHandler', () => {
       assert.equal(cell.isUnderlineColorPalette(), true);
       assert.equal(cell.isUnderlineColorDefault(), false);
 
-      // Orca: the color outlives its underline, so SGR 58 also works when it comes before SGR 4.
       await inputHandler.parseP('\x1b[4:0m');
-      assert.equal(inputHandler.curAttrData.isUnderline(), 0);
-      assert.equal(inputHandler.curAttrData.getUnderlineColor(), 123);
-      assert.equal(inputHandler.curAttrData.getUnderlineColorMode(), Attributes.CM_P256);
+      assert.equal(inputHandler.curAttrData.getUnderlineColor(), inputHandler.curAttrData.getFgColor());
+      assert.equal(inputHandler.curAttrData.getUnderlineColorMode(), inputHandler.curAttrData.getFgColorMode());
+      assert.equal(inputHandler.curAttrData.isUnderlineColorRGB(), inputHandler.curAttrData.isFgRGB());
+      assert.equal(inputHandler.curAttrData.isUnderlineColorPalette(), inputHandler.curAttrData.isFgPalette());
+      assert.equal(inputHandler.curAttrData.isUnderlineColorDefault(), inputHandler.curAttrData.isFgDefault());
       await inputHandler.parseP('a');
       bufferService.buffer!.lines.get(0)!.loadCell(1, cell);
       assert.equal(cell.getUnderlineColor(), 123);
       assert.equal(cell.getUnderlineColorMode(), Attributes.CM_P256);
+      assert.equal(cell.isUnderlineColorRGB(), false);
+      assert.equal(cell.isUnderlineColorPalette(), true);
+      assert.equal(cell.isUnderlineColorDefault(), false);
       bufferService.buffer!.lines.get(0)!.loadCell(2, cell);
-      assert.equal(cell.isUnderline(), 0);
-      assert.equal(cell.getUnderlineColor(), 123);
+      assert.equal(cell.getUnderlineColor(), inputHandler.curAttrData.getFgColor());
+      assert.equal(cell.getUnderlineColorMode(), inputHandler.curAttrData.getFgColorMode());
+      assert.equal(cell.isUnderlineColorRGB(), inputHandler.curAttrData.isFgRGB());
+      assert.equal(cell.isUnderlineColorPalette(), inputHandler.curAttrData.isFgPalette());
+      assert.equal(cell.isUnderlineColorDefault(), inputHandler.curAttrData.isFgDefault());
 
       await inputHandler.parseP('\x1b[4m');
       await inputHandler.parseP('\x1b[58;2::1:2:3m');
@@ -2075,6 +2117,8 @@ describe('InputHandler', () => {
         extendedAttributes(bufferService.buffer!.lines.get(0)!, 0),
         extendedAttributes(bufferService.buffer!.lines.get(0)!, 1)
       );
+      // should not have written eAttr for pos 2 in the buffer
+      assert.equal(extendedAttributes(bufferService.buffer!.lines.get(0)!, 2), undefined);
       // eAttrs in buffer pos 1 and pos 3 must be different objs
       assert.notEqual(
         extendedAttributes(bufferService.buffer!.lines.get(0)!, 1),
@@ -2474,6 +2518,23 @@ describe('InputHandler', () => {
       await inputHandler.parseP('\x1bP$q"q\x1b\\');
       assert.deepEqual(sendStack.pop(), '\x1bP1$r0"q\x1b\\');  // reported as DECSCA 0
     });
+    it('DECRQSS reports the current SGR attributes', async () => {
+      const sendStack: string[] = [];
+      coreService.onData(d => sendStack.push(d));
+      const report = async (sgr: string): Promise<string | undefined> => {
+        await inputHandler.parseP(`\x1b[0m\x1b[${sgr}m\x1bP$qm\x1b\\`);
+        return sendStack.pop();
+      };
+      assert.equal(await report('0'), '\x1bP1$r0m\x1b\\');
+      // Neovim enables truecolor only for this exact reply shape.
+      assert.equal(await report('48;2;1;2;3'), '\x1bP1$r0;48:2::1:2:3m\x1b\\');
+      assert.equal(await report('1;2;3;4;5;7;8;9;53;31;102'), '\x1bP1$r0;1;2;3;4;5;7;8;9;53;31;102m\x1b\\');
+      assert.equal(await report('4:3;38;5;3;58;2;0;0;255'), '\x1bP1$r0;4:3;38:5:3;58:2::0:0:255m\x1b\\');
+      // An open link must not change the reported underline.
+      await inputHandler.parseP('\x1b]8;;https://example.com\x1b\\');
+      assert.equal(await report('4'), '\x1bP1$r0;4m\x1b\\');
+      assert.equal(await report('0'), '\x1bP1$r0m\x1b\\');
+    });
   });
   describe('DECRQM', () => {
     const reportStack: string[] = [];
@@ -2630,6 +2691,18 @@ describe('InputHandler', () => {
       coreService.onData(data => { console.log(data); });
 
       inputHandler = new TestInputHandler(bufferService, new MockCharsetService(), coreService, new MockLogService(), optionsService, new MockOscLinkService(), new MockMouseStateService(), new MockUnicodeService());
+    });
+
+    // Orca: the failed chunk has already printed its prefix when the handler chain resumes.
+    it('starts the next chunk at ground after a resumed handler throws', async () => {
+      inputHandler.registerCsiHandler({ final: 'm' }, () => { throw new Error('handler'); });
+      inputHandler.registerCsiHandler({ final: 'm' }, () => Promise.resolve(false));
+      const chunk = 'A\x1b[0m';
+      const result = await inputHandler.parse(chunk);
+      assert.strictEqual(result, false);
+      assert.throws(() => inputHandler.parse(chunk, false), /handler/);
+      await inputHandler.parseP('BC');
+      assert.deepEqual(getLines(bufferService, 1), ['ABC']);
     });
 
     it('async CUP with CPR check', async () => {

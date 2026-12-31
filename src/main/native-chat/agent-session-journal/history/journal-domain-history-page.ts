@@ -10,11 +10,11 @@ import {
   type AgentSessionHistoryPage,
   type AgentSessionHistoryRequest,
   type AgentSessionHistoryResult
-} from '../../../../shared/agent-session/agent-session-wire'
+} from '#shared/agent-session/agent-session-wire'
 import type {
   AgentJournalSnapshot,
   AgentJournalSubmission
-} from '../../../../shared/agent-session/journal/agent-session-journal-types'
+} from '#shared/agent-session/journal/agent-session-journal-types'
 import {
   BOUNDED_FRAME_CONTENT_BUDGET_BYTES,
   resolveHistoryLimit,
@@ -68,6 +68,7 @@ export type JournalDomainHistoryHead = {
   /** Public context identity of the physical epoch. */
   cursor: AgentJournalSnapshot['cursor']
   retainedSequence: number
+  bounded?: boolean
 }
 
 type HistoryReaderForm = Pick<HistoryReader, 'form' | 'budgetBytes'> & {
@@ -111,7 +112,7 @@ export function readJournalDomainHistoryFrame(
 ): JournalDomainHistoryFrame {
   db.exec('BEGIN')
   try {
-    const head = readHead(db, request.sessionId)
+    const head = readHead(db, request)
     const result = readHistory(db, head, request, {
       ...reader,
       ...(request.reader?.queuedImages
@@ -150,12 +151,18 @@ export function readJournalDomainHistoryFrame(
       ...(acceptedUnopened === undefined ? {} : { acceptedUnopened })
     }
   } catch (error) {
-    db.exec('ROLLBACK')
+    // SQLite may already have rolled back (IOERR, FULL); keep the read's own error.
+    if (db.isTransaction) {
+      db.exec('ROLLBACK')
+    }
     throw error
   }
 }
 
-function readHead(db: Database.Database, sessionId: string): JournalDomainHistoryHead {
+function readHead(
+  db: Database.Database,
+  { sessionId, reader }: JournalDomainHistoryRequest
+): JournalDomainHistoryHead {
   const row = db
     .prepare(`SELECT epoch, last_sequence, retained_sequence, context_boundary FROM journal_chat_state
     WHERE session_id=? AND epoch IS NOT NULL`)
@@ -167,6 +174,7 @@ function readHead(db: Database.Database, sessionId: string): JournalDomainHistor
   return {
     sessionId,
     epoch,
+    bounded: reader?.form === 'bounded',
     cursor: {
       epoch: journalContextEpoch(epoch, Number(row.context_boundary)),
       sequence: Number(row.last_sequence)
@@ -200,18 +208,18 @@ function readHistory(
       resolveHistoryLimit(request.limit),
       reader,
       (ids, forms, states, ordinals, orderedIds) =>
-        readJournalDomainHistorySnapshot(
+        readJournalDomainHistorySnapshot({
           db,
           head,
           ids,
-          queuedImageSourceIds(request),
-          reader.presentSubmission,
+          sourceIds: queuedImageSourceIds(request),
+          present: reader.presentSubmission,
           forms,
           states,
           ordinals,
           orderedIds,
           ownAgent
-        ),
+        }),
       reset,
       request.reader?.queuedImages,
       reader.form === CLIENT_HISTORY_READER.form &&

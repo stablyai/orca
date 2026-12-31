@@ -1,7 +1,7 @@
-import { isRootAgentJournalItem } from '../../../../../shared/agent-session/journal/agent-session-journal-producer'
-import type { AgentJournalRenderItem } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
-import { readAgentJournalTurn } from '../../../../../shared/agent-session/lifecycle/records/agent-session-turn-record'
-import { codexCollabRowAgentIds } from '../../../../../shared/agent-hook-listener/providers/codex/codex-collab-agent-tools'
+import { isRootAgentJournalItem } from '#shared/agent-session/journal/agent-session-journal-producer'
+import type { AgentJournalRenderItem } from '#shared/agent-session/journal/agent-session-journal-types'
+import { readAgentJournalTurn } from '#shared/agent-session/lifecycle/records/agent-session-turn-record'
+import { codexCollabRowAgentIds } from '#shared/agent-hook-listener/providers/codex/codex-collab-agent-tools'
 import { chatWorkerDispatches } from './chat-worker-error-escalation'
 import { hostJournal, type ChatModelWaitJournal } from './chat-model-wait-journal'
 import {
@@ -177,6 +177,7 @@ export class ChatWorkerModelWait {
         if (!turn || !isRootAgentJournalItem(item)) {
           continue
         }
+        const endsTurn = item.itemId === watch.turnItemId || (watch.seeding && !watch.turnItemId)
         if (turn.state === 'running' && item.itemId !== watch.turnItemId) {
           watch.turnItemId = item.itemId
           watch.turnKey = `${sessionId}:${item.itemId}`
@@ -185,7 +186,7 @@ export class ChatWorkerModelWait {
           watch.stopSuppressed = false
           watch.endInferred = false
           this.recordActivity(watch)
-        } else if (turn.state !== 'running' && item.itemId === watch.turnItemId) {
+        } else if (turn.state !== 'running' && endsTurn) {
           watch.turnItemId = undefined
           watch.tools.clear()
           watch.endInferred = turn.endInferred === true

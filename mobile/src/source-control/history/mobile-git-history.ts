@@ -1,6 +1,5 @@
 import { translate, type Translate } from '../../i18n/mobile-i18n'
 import { userOpenKey } from '../../query/user-open-intent'
-import { formatCommitTime } from './mobile-commit-time'
 import { formatEventTime } from '../../i18n/event-time-format'
 import type {
   MobileGitHistoryBranchRange,
@@ -11,41 +10,29 @@ import { refusedRpcMessageOrFallback } from '../../transport/rpc/rpc-refusal-mes
 import { gitHistoryRead } from '../git/mobile-git-read-operations'
 import type { UnvalidatedRpcRequestPort } from '../../transport/rpc/unvalidated-rpc-request-port'
 
-export const MOBILE_GIT_HISTORY_PAGE_SIZE = 50
+const MOBILE_GIT_HISTORY_PAGE_SIZE = 50
 
-export type MobileCommitRow = {
+type MobileCommitRow = {
   id: string
   shortId: string
   subject: string
   author: string
   parentId: string | null
-  relativeTime: string
+  timestamp: number | null
 }
 
-export function toMobileCommitRow(
-  item: MobileGitHistoryItem,
-  nowMs: number,
-  t: Translate
-): MobileCommitRow {
+function toMobileCommitRow(item: MobileGitHistoryItem, t: Translate): MobileCommitRow {
   return {
     id: item.id,
     shortId: item.displayId ?? item.id.slice(0, 7),
     subject: item.subject || t('sourceControl.gitHistory.noCommitMessage', '(no commit message)'),
     author: item.author ?? '',
     parentId: item.parentIds[0] ?? null,
-    relativeTime: formatCommitTime(item.timestamp, nowMs, t)
+    timestamp: item.timestamp ?? null
   }
 }
 
-export function mapMobileCommitRows(
-  result: MobileGitHistoryResult,
-  nowMs: number,
-  t: Translate
-): MobileCommitRow[] {
-  return result.items.map((item) => toMobileCommitRow(item, nowMs, t))
-}
-
-export type MobileGitHistoryPageRequest = {
+type MobileGitHistoryPageRequest = {
   // Null lists HEAD's whole history, as hosts without a base do.
   baseRef: string | null
   skip: number
@@ -85,6 +72,7 @@ export async function fetchMobileGitHistory(
 export type MobileGitHistoryPages = {
   items: MobileGitHistoryItem[]
   branch: MobileGitHistoryBranchRange | undefined
+  headRevision: string | undefined
   hasMore: boolean
   // Older hosts ignore skip and would repeat page one.
   canPage: boolean
@@ -103,18 +91,60 @@ export function appendMobileGitHistoryPage(
   return {
     items: previous ? [...previous.items, ...fresh] : result.items,
     branch: result.branch ?? previous?.branch,
+    headRevision: result.currentRef?.revision,
     hasMore: canPage && result.hasMore === true,
     canPage,
     nextSkip: (result.skip ?? 0) + result.items.length
   }
 }
 
-export type MobileCommitListRow = MobileCommitRow & {
+function hasSamePushedCount(
+  previous: MobileGitHistoryBranchRange | undefined,
+  next: MobileGitHistoryBranchRange | undefined
+): boolean {
+  return !previous || !next || previous.ahead - previous.unpushed === next.ahead - next.unpushed
+}
+
+/** Reuse loaded rows while the history range and push status still match. */
+export async function readNextMobileGitHistoryPage(
+  pages: MobileGitHistoryPages,
+  readPage: (skip: number) => Promise<MobileGitHistoryResult>,
+  isCurrent: () => boolean
+): Promise<MobileGitHistoryPages | null> {
+  const result = await readPage(pages.nextSkip)
+  if (!isCurrent()) {
+    return null
+  }
+  const sameBase = pages.branch?.baseRef.revision === result.branch?.baseRef.revision
+  const sameHead = pages.headRevision === result.currentRef?.revision
+  const sameUnpushed =
+    !pages.branch || !result.branch || pages.branch.unpushed === result.branch.unpushed
+  if (sameBase && sameHead && sameUnpushed) {
+    return appendMobileGitHistoryPage(pages, result)
+  }
+  const first = await readPage(0)
+  if (!isCurrent()) {
+    return null
+  }
+  if (sameHead) {
+    return appendMobileGitHistoryPage(null, first)
+  }
+  const onlyAdvanced =
+    sameBase &&
+    hasSamePushedCount(pages.branch, result.branch) &&
+    hasSamePushedCount(pages.branch, first.branch) &&
+    first.items.some((item) => item.id === pages.headRevision)
+  return onlyAdvanced
+    ? appendMobileGitHistoryPage(pages, result)
+    : appendMobileGitHistoryPage(null, first)
+}
+
+type MobileCommitListRow = MobileCommitRow & {
   insertions: number
   deletions: number
 }
 
-export type MobileCommitsView =
+type MobileCommitsView =
   | {
       kind: 'branch'
       notPushed: MobileCommitListRow[]
@@ -130,13 +160,9 @@ export type MobileCommitsView =
     }
   | { kind: 'flat'; rows: MobileCommitListRow[] }
 
-function toMobileCommitListRow(
-  item: MobileGitHistoryItem,
-  nowMs: number,
-  t: Translate
-): MobileCommitListRow {
+function toMobileCommitListRow(item: MobileGitHistoryItem, t: Translate): MobileCommitListRow {
   return {
-    ...toMobileCommitRow(item, nowMs, t),
+    ...toMobileCommitRow(item, t),
     insertions: item.statistics?.insertions ?? 0,
     deletions: item.statistics?.deletions ?? 0
   }
@@ -144,17 +170,16 @@ function toMobileCommitListRow(
 
 export function buildMobileCommitsView(
   pages: MobileGitHistoryPages,
-  nowMs: number,
   t: Translate
 ): MobileCommitsView {
   const { branch } = pages
   if (!branch) {
-    return { kind: 'flat', rows: pages.items.map((item) => toMobileCommitListRow(item, nowMs, t)) }
+    return { kind: 'flat', rows: pages.items.map((item) => toMobileCommitListRow(item, t)) }
   }
   const notPushed: MobileCommitListRow[] = []
   const onOrigin: MobileCommitListRow[] = []
   for (const item of pages.items) {
-    ;(item.pushed === true ? onOrigin : notPushed).push(toMobileCommitListRow(item, nowMs, t))
+    ;(item.pushed === true ? onOrigin : notPushed).push(toMobileCommitListRow(item, t))
   }
   return {
     kind: 'branch',
@@ -171,7 +196,7 @@ export function buildMobileCommitsView(
 
 const CO_AUTHOR_TRAILER = /^co-authored-by:\s*(.+?)\s*(?:<[^>]*>)?\s*$/i
 
-export type MobileCommitDetail = {
+type MobileCommitDetail = {
   subject: string
   body: string
   author: string

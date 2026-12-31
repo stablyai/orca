@@ -1,32 +1,29 @@
-import type { Worktree } from '../../../../shared/worktree/types'
-import { DEFAULT_WORKSPACE_STATUS_ID } from '../../../../shared/workspace/status/workspace-statuses'
-import { folderLineageEdgeOf } from '../../../../shared/worktree/lineage/folder-lineage-parents'
-import type { RuntimeWorktreePsSummary } from '../../../../shared/worktree/catalog/runtime-worktree-contracts'
-import { folderWorkspaceToWorktree } from '../../../../shared/folder-workspaces/folder-workspace-worktree'
-import { floatingWorkspaceToWorktree } from '../../../../shared/workspace/identity/floating-workspace-worktree'
-import { getWorkspaceAttachments } from '../../../../shared/workspace-attachments/workspace-attachments'
-import { getWorkspaceRowKindFacts } from '../../../../shared/worktree/visibility/workspace-kinds'
-import { readWorkspaceReviewPR } from '../../../../shared/sidebar-list/feed-facts/workspace-review-facts'
-import { withOwnerRepos } from '../../../../shared/sidebar-list/feed-facts/workspace-rows'
-import { UNCACHED_LINKED_PR_STATE } from '../../../../shared/worktree/catalog/runtime-worktree-contracts'
+import type { Worktree } from '#shared/worktree/types'
+import { DEFAULT_WORKSPACE_STATUS_ID } from '#shared/workspace/status/workspace-statuses'
+import { folderLineageEdgeOf } from '#shared/worktree/lineage/folder-lineage-parents'
+import type { RuntimeWorktreePsSummary } from '#shared/worktree/catalog/runtime-worktree-contracts'
+import { folderWorkspaceToWorktree } from '#shared/folder-workspaces/folder-workspace-worktree'
+import { floatingWorkspaceToWorktree } from '#shared/workspace/identity/floating-workspace-worktree'
+import { getWorkspaceAttachments } from '#shared/workspace-attachments/workspace-attachments'
+import { getWorkspaceRowKindFacts } from '#shared/worktree/visibility/workspace-kinds'
+import { readWorkspaceReviewPR } from '#shared/sidebar-list/feed-facts/workspace-review-facts'
+import { withOwnerRepos } from '#shared/sidebar-list/feed-facts/workspace-rows'
+import { UNCACHED_LINKED_PR_STATE } from '#shared/worktree/catalog/runtime-worktree-contracts'
 import type { RuntimeStore } from '../../construction/runtime-store-contract'
-import type { WorkspaceKey } from '../../../../shared/workspace/identity/workspace-scope'
+import type { WorkspaceKey } from '#shared/workspace/identity/workspace-scope'
 import {
   folderWorkspaceKey,
   worktreeWorkspaceKey
-} from '../../../../shared/workspace/identity/workspace-scope'
+} from '#shared/workspace/identity/workspace-scope'
 import { botOwnerOf } from '../../../bots/workspaces/bot-workspace-place'
-import { getWorktreeHostIdentity } from '../../../../shared/worktree/host-qualified-identity'
+import { getWorktreeHostIdentity } from '#shared/worktree/host-qualified-identity'
 import { knownHostInstallationId } from '../../hosts/platform-probe/host-descriptor'
 import { getCanonicalUserDataPath } from '../../../persistence/loading-store/user-data-path'
 import { runtimeVisibleFolderWorkspaces } from '../catalog/runtime-visible-catalog'
 import type { ResolvedWorktree } from '../catalog/runtime-worktree-path-identity'
-import {
-  LOCAL_EXECUTION_HOST_ID,
-  type ExecutionHostId
-} from '../../../../shared/execution-host/execution-host'
-import { isLocalOnlyWorktreeMetaId } from '../../../../shared/worktree/metadata/local-only-worktree-meta-ids'
-import type { WorktreeMeta } from '../../../../shared/worktree/meta-types'
+import { LOCAL_EXECUTION_HOST_ID } from '#shared/execution-host/execution-host'
+import { isLocalOnlyWorktreeMetaId } from '#shared/worktree/metadata/local-only-worktree-meta-ids'
+import type { WorktreeMeta } from '#shared/worktree/meta-types'
 import { folderWorkspacePsSummary, sortStampSummaryFields } from './folder-workspace-ps-summary'
 import { runtimeWorktreePsRowKey } from './runtime-worktree-summary-paths'
 
@@ -48,47 +45,33 @@ export function buildRuntimeWorktreePsSummaries(args: {
   platformByRepoId: ReadonlyMap<string, NodeJS.Platform>
   /** Only this workspace's rows (every host's copy); PTY liveness still reads every worktree. */
   worktreeId?: string
+  /** Only the git workspaces it accepts. */
+  lists?: (worktreeId: string) => boolean
   includeFloating?: boolean
 }): Map<string, RuntimeWorktreePsSummary> {
   const summaries = new Map<string, RuntimeWorktreePsSummary>()
   const botOf = botOwnerLookup(args.store, args.resolvedWorktrees)
-  const metaByHost = new Map<ExecutionHostId, Record<string, WorktreeMeta>>()
   // A same-id twin on another host has its own metadata; an unhosted row keeps the id-keyed read.
   const readMeta = (worktree: ResolvedWorktree): WorktreeMeta | undefined => {
     const hostId = worktree.identity?.executionHostId ?? worktree.hostId
     if (!hostId) {
-      return (
-        args.store?.getWorktreeMeta?.(worktree.id) ?? args.store?.getAllWorktreeMeta()[worktree.id]
-      )
+      return args.store?.getWorktreeMeta(worktree.id)
     }
-    if (args.store?.peekWorktreeMetaForHost) {
-      if (hostId !== LOCAL_EXECUTION_HOST_ID && isLocalOnlyWorktreeMetaId(worktree.id)) {
-        return undefined
-      }
-      return args.store.peekWorktreeMetaForHost(worktree.id, hostId)
+    if (hostId !== LOCAL_EXECUTION_HOST_ID && isLocalOnlyWorktreeMetaId(worktree.id)) {
+      return undefined
     }
-    if (!args.store?.getAllWorktreeMetaForHost) {
-      return (
-        args.store?.getWorktreeMeta?.(worktree.id) ?? args.store?.getAllWorktreeMeta()[worktree.id]
-      )
-    }
-    let hostMeta = metaByHost.get(hostId)
-    if (!hostMeta) {
-      hostMeta = args.store.getAllWorktreeMetaForHost(hostId)
-      metaByHost.set(hostId, hostMeta)
-    }
-    return hostMeta[worktree.id]
+    return args.store?.peekWorktreeMetaForHost(worktree.id, hostId)
   }
-  const ghCache = args.store?.getGitHubCache?.()
+  const ghCache = args.store?.getGitHubCache()
   const prCache = ghCache && hasOwnEntries(ghCache.pr) ? ghCache.pr : null
-  const crossStoreLineage = args.store?.getAllCrossStoreWorkspaceLineage?.() ?? {}
-  const workspaceLineage = args.store?.getAllWorkspaceLineage?.()
+  const crossStoreLineage = args.store?.getAllCrossStoreWorkspaceLineage() ?? {}
+  const workspaceLineage = args.store?.getAllWorkspaceLineage()
   const resolvedWorktrees =
     args.worktreeId === undefined
       ? args.resolvedWorktrees
       : args.resolvedWorktrees.filter((worktree) => worktree.id === args.worktreeId)
   for (const { worktree, repo } of withOwnerRepos(
-    resolvedWorktrees,
+    args.lists ? resolvedWorktrees.filter(({ id }) => args.lists?.(id)) : resolvedWorktrees,
     args.store?.getRepos() ?? []
   )) {
     const meta = readMeta(worktree)
@@ -213,7 +196,7 @@ type BotLookupRow = Worktree & Partial<Pick<ResolvedWorktree, 'parentWorktreeId'
 
 /** The bot a workspace is under, resolved through the host's single `botOwnerOf` resolver. */
 function botOwnerLookup(store: RuntimeStore | null, worktrees: readonly ResolvedWorktree[]) {
-  const bots = store?.getBots?.() ?? []
+  const bots = store?.getBots() ?? []
   if (bots.length === 0) {
     return (): { bot?: string; botHome?: true } => ({})
   }
@@ -233,7 +216,7 @@ export function botHomeLookup(
   ownInstallationId = knownHostInstallationId(getCanonicalUserDataPath())
 ): (key: WorkspaceKey, worktree: BotLookupRow) => WorkspaceKey | undefined {
   const homeByBotId = new Map(
-    (store?.getBots?.() ?? []).map((b) => [b.id, folderWorkspaceKey(b.folderWorkspaceId)])
+    (store?.getBots() ?? []).map((b) => [b.id, folderWorkspaceKey(b.folderWorkspaceId)])
   )
   const opts = {
     ownInstallationId,

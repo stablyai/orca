@@ -1,8 +1,8 @@
-import type { WorkspaceCleanupCandidate } from '../../../../../shared/workspace-cleanup/workspace-cleanup'
+import type { WorkspaceCleanupCandidate } from '#shared/workspace-cleanup/workspace-cleanup'
 import type { WorkspaceCleanupFailure } from '@/store/slices/workspace-cleanup/workspace-cleanup-removal'
 import type { WorktreeDeleteState } from '@/store/slices/worktrees/teardown/worktree-delete-state-types'
-import { composeWorktreeHostIdentity } from '../../../../../shared/worktree/host-qualified-identity'
-import { resolveWorkspaceCleanupRemovalHostId } from '../../../../../shared/workspace-cleanup/workspace-cleanup-host-identity'
+import { composeWorktreeHostIdentity } from '#shared/worktree/host-qualified-identity'
+import { resolveWorkspaceCleanupRemovalHostId } from '#shared/workspace-cleanup/workspace-cleanup-host-identity'
 import type { WorkspaceCleanupAgentStopRequest } from './agent-consent/use-workspace-cleanup-agent-stop-gate'
 import type { WorkspaceCleanupRemovalProgress } from './settlement/workspace-cleanup-background-removal'
 

@@ -3,15 +3,18 @@ import { join } from 'node:path'
 import {
   throwIfSignalAborted,
   waitForPromiseWithSignal
-} from '../../../../shared/concurrency/abort-signal-reason'
+} from '#shared/concurrency/abort-signal-reason'
 import {
   CheckoutIdentityRefusal,
   differentCheckoutAtPathError,
   isLockedWorktreeRemovalError,
   isSubmoduleWorktreeRemovalRefusal
-} from '../../../../shared/worktree/removal/removal'
-import { errorMessage } from '../../../../shared/errors/error-message'
-import { removeHostEmptyDirectory } from '../../../filesystem/host-tree-removal'
+} from '#shared/worktree/removal/removal'
+import { errorMessage } from '#shared/errors/error-message'
+import {
+  inspectFinderCleanupRoot,
+  removeHostEmptyDirectory
+} from '../../../filesystem/host-tree-removal'
 import { parseWslPath } from '../../../wsl/filesystem/unc-path-access'
 import {
   isCheckoutMissingGitLink,
@@ -25,7 +28,7 @@ import {
   stageAndDisposeLinkedWorktreeAdminDir,
   verifyRegistrationRemovedFromGit
 } from './missing-worktree-registration-removal'
-import { isDefinitiveAbsence } from '../../../../shared/errors/definitive-filesystem-absence'
+import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
 
 const RMDIR_REMAINS_CODES = new Set(['ENOTEMPTY', 'EEXIST', 'EACCES', 'EPERM', 'EBUSY'])
 
@@ -97,15 +100,25 @@ export async function hasLinkedWorktreeSubmoduleStore(
 
 export async function tryRemoveEmptyHostDirectory(
   worktreePath: string,
-  options: GitWorktreeExecOptions = {}
+  options: GitWorktreeExecOptions & { onRemains?: (cause: unknown) => void } = {}
 ): Promise<EmptyHostDirectoryRemovalResult> {
   throwIfSignalAborted(options.signal)
   if (options.wslDistro || parseWslPath(worktreePath)) {
     return 'skipped'
   }
+  const { checkoutRootId } = options
   let entry
   try {
-    entry = await waitForPromiseWithSignal(lstat(worktreePath), options.signal)
+    entry =
+      process.platform === 'darwin' && checkoutRootId
+        ? await waitForPromiseWithSignal(
+            inspectFinderCleanupRoot(worktreePath, checkoutRootId),
+            options.signal
+          )
+        : await waitForPromiseWithSignal(lstat(worktreePath), options.signal)
+    if (!entry) {
+      return 'absent'
+    }
   } catch (error) {
     const code = getErrorCode(error)
     if (code === 'ENOENT' || code === 'ENOTDIR') {
@@ -138,6 +151,7 @@ export async function tryRemoveEmptyHostDirectory(
     }
     // Leave any non-empty, replaced, or inaccessible folder untouched on disk; never recursively delete unverified files.
     if (code && RMDIR_REMAINS_CODES.has(code)) {
+      options.onRemains?.(error)
       return 'remains'
     }
     throw error

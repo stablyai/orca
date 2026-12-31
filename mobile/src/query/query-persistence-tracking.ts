@@ -2,7 +2,7 @@ import type { PersistedQuery } from '@tanstack/query-persist-client-core'
 import { replaceEqualDeep } from '@tanstack/react-query'
 import type { OrcaQueryStorage } from '../device-store/query-storage'
 
-export type InFlightGuardHandle = {
+type InFlightGuardHandle = {
   isCurrent(): boolean
   release(): void
 }

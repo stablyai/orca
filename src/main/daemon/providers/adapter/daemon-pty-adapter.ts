@@ -1,9 +1,9 @@
 import { basename } from 'node:path'
 import { existsSync } from 'node:fs'
-import type { PtyFencedTerminationRequest } from '../../../../shared/terminal/pty/lifecycle/pty-fenced-termination'
-import type { TerminalOscColorQueryReplyColors } from '../../../../shared/terminal/protocol/queries/terminal-osc-color-reply'
-import type { TerminalLimitUpdate } from '../../../../shared/terminal/runtime-policy/terminal-limit-policy'
-import type { PtyCellSize } from '../../../../shared/terminal/pty/pty-cell-size'
+import type { PtyFencedTerminationRequest } from '#shared/terminal/pty/lifecycle/pty-fenced-termination'
+import type { TerminalOscColorQueryReplyColors } from '#shared/terminal/protocol/queries/terminal-osc-color-reply'
+import type { TerminalLimitUpdate } from '#shared/terminal/runtime-policy/terminal-limit-policy'
+import type { PtyCellSize } from '#shared/terminal/pty/pty-cell-size'
 import { readDaemonPidRecord } from '../../endpoint/identity/daemon-endpoint-incarnation'
 import type { HistoryManager } from '../../history/storage/history-manager'
 import { supportsDaemonFencedTermination } from '../../protocol/daemon-fenced-kill-request'
@@ -44,7 +44,8 @@ export class DaemonPtyAdapter implements IPtyProvider {
   readonly onWriteUnavailable: Parts['events']['onWriteUnavailable']
 
   constructor(opts: DaemonPtyAdapterOptions) {
-    this.parts = createDaemonPtyAdapterParts(opts, readDaemonPidRecord(opts.pidPath ?? null))
+    const { pidRecord = readDaemonPidRecord(opts.pidPath ?? null) } = opts
+    this.parts = createDaemonPtyAdapterParts(opts, pidRecord)
     this.client = this.parts.client
     this.protocolVersion = this.client.protocolVersion
     const { events } = this.parts
@@ -115,7 +116,8 @@ export class DaemonPtyAdapter implements IPtyProvider {
   prepareInput = (id: string): Promise<void> | undefined => this.parts.input.prepareInput(id)
   getPtyAvailability = (id: string): boolean | null => this.parts.input.getPtyAvailability(id)
   write = (id: string, data: string): boolean => this.parts.input.write(id, data)
-  writeWithSettlement = (id: string, data: string) => this.parts.input.writeWithSettlement(id, data)
+  writeWithSettlement = (id: string, data: string, policy?: 'typing') =>
+    this.parts.input.writeWithSettlement(id, data, policy)
   resize = (id: string, cols: number, rows: number, cell?: PtyCellSize): void =>
     this.parts.input.resize(id, cols, rows, cell)
   clearBuffer = (id: string): Promise<void> => this.parts.input.clearBuffer(id)
@@ -167,6 +169,8 @@ export class DaemonPtyAdapter implements IPtyProvider {
     this.parts.inspection.confirmForegroundProcess(id)
   confirmShellForeground = (id: string): Promise<boolean> =>
     this.parts.inspection.confirmShellForeground(id)
+  confirmMouseTrackingStale = (id: string): Promise<boolean> =>
+    this.parts.inspection.confirmMouseTrackingStale(id)
 
   // Which terminals there are
   hasPty = (id: string): boolean => this.parts.sessions.active.has(id)
@@ -221,6 +225,7 @@ export class DaemonPtyAdapter implements IPtyProvider {
   // The daemon itself
   setColorQueryReplyColors = (colors: TerminalOscColorQueryReplyColors): void =>
     this.parts.connection.setColorQueryReplyColors(colors)
+  syncDeviceThemes = (deviceId?: string): void => this.parts.connection.syncDeviceThemes(deviceId)
   terminalLimit = (update?: TerminalLimitUpdate) => this.parts.queries.terminalLimit(update)
   getAsyncIoHealth = () => this.parts.queries.getAsyncIoHealth()
   getFullDiskAccessStatus = () => this.parts.queries.getFullDiskAccessStatus()

@@ -2,8 +2,8 @@
 // what each agent is actually doing, groups them by area, offers to take over what fits, and never
 // claims another bot's.
 import { EVAL_BOT } from '../bot-automation-eval/bot-automation-eval-host'
-import { BOT_CREATED_KICKOFF } from '../../shared/bot-created-kickoff'
-import { starterSoul } from '../../shared/bot-soul'
+import { BOT_CREATED_KICKOFF } from '#shared/bot-created-kickoff'
+import { starterSoul } from '#shared/bot-soul'
 import {
   AUTOMATION_FIXTURES,
   COORDINATED_FIXTURES,

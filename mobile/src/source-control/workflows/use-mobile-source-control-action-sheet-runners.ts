@@ -1,20 +1,22 @@
 import { useCallback } from 'react'
 import { translate } from '../../i18n/mobile-i18n'
+import type { GitPushTarget } from '#shared/worktree/types'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
+import type { SendMobileGitRequest } from '../git/mobile-git-request'
+import { offlineRefusal } from '../../query/offline-refusal'
 
 type GitStep = { method: string; params?: Record<string, unknown> }
-type SendGitRequest = <T>(method: string, params?: Record<string, unknown>) => Promise<T>
 type RunGitWorkflow = (actionId: string, runner: () => Promise<void>) => Promise<boolean>
 
 type Params = {
   client: RpcClient | null
-  sendGitRequest: SendGitRequest
+  sendGitRequest: SendMobileGitRequest
   runGitWorkflow: RunGitWorkflow
   runGitSequence: (actionId: string, steps: GitStep[]) => Promise<boolean>
-  runGitSync: (actionId: string) => Promise<boolean>
+  runGitSync: (actionId: string, pushTarget?: GitPushTarget) => Promise<boolean>
   commit: () => Promise<boolean>
   runCommitSequence: (actionId: string, afterCommit: GitStep[]) => Promise<boolean>
-  runCommitSyncSequence: () => Promise<boolean>
+  runCommitSyncSequence: (pushTarget?: GitPushTarget) => Promise<boolean>
   setShowActionSheet: (next: boolean) => void
 }
 
@@ -44,10 +46,13 @@ export function useMobileSourceControlActionSheetRunners(params: Params) {
     [runCommitSequence, setShowActionSheet]
   )
 
-  const runActionSheetCommitSync = useCallback(async () => {
-    await runCommitSyncSequence()
-    setShowActionSheet(false)
-  }, [runCommitSyncSequence, setShowActionSheet])
+  const runActionSheetCommitSync = useCallback(
+    async (pushTarget?: GitPushTarget) => {
+      await runCommitSyncSequence(pushTarget)
+      setShowActionSheet(false)
+    },
+    [runCommitSyncSequence, setShowActionSheet]
+  )
 
   const runActionSheetGitSequence = useCallback(
     async (actionId: string, steps: GitStep[]) => {
@@ -57,17 +62,20 @@ export function useMobileSourceControlActionSheetRunners(params: Params) {
     [runGitSequence, setShowActionSheet]
   )
 
-  const runActionSheetGitSync = useCallback(async () => {
-    await runGitSync('sync')
-    setShowActionSheet(false)
-  }, [runGitSync, setShowActionSheet])
+  const runActionSheetGitSync = useCallback(
+    async (pushTarget?: GitPushTarget) => {
+      await runGitSync('sync', pushTarget)
+      setShowActionSheet(false)
+    },
+    [runGitSync, setShowActionSheet]
+  )
 
   // The row shows the base it rebases onto, so the press sends that same ref.
   const runActionSheetRebase = useCallback(
     async (baseRef: string | null) => {
       await runGitWorkflow('rebase', async () => {
         if (!client) {
-          throw new Error(translate('common.waitingForHost', 'Waiting for host…'))
+          throw new Error(offlineRefusal())
         }
         if (!baseRef) {
           throw new Error(
@@ -77,7 +85,7 @@ export function useMobileSourceControlActionSheetRunners(params: Params) {
             )
           )
         }
-        await sendGitRequest<unknown>('git.rebaseFromBase', { baseRef })
+        await sendGitRequest('git.rebaseFromBase', { baseRef })
       })
       setShowActionSheet(false)
     },

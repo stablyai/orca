@@ -1,7 +1,7 @@
 import { resolveAgentModelCatalogAccount } from './agent-model-catalog-account-resolution'
 import type { AgentModelCatalogAdmission } from './agent-model-catalog-admission'
 import { agentModelCatalogFingerprint } from './agent-model-catalog-fingerprint'
-import { independentAgentModelCatalog } from '../../../shared/agent-session/options/model-catalog/agent-model-catalog-ownership'
+import { independentAgentModelCatalog } from '#shared/agent-session/options/model-catalog/agent-model-catalog-ownership'
 import type {
   AgentModelCatalogReadParams,
   AgentModelCatalogServiceDeps
@@ -140,7 +140,17 @@ export function createAgentModelCatalogRefreshes(context: {
       })
       projecting = bound.projecting
       void projecting.finally(defaults.resolve)
-      const scopeParams = { agent, workspacePath, savedOnly: launch.passive, legacy: launch.legacy }
+      const scopeParams = {
+        agent,
+        // A newer lookup can supersede the probe without changing the reader's catalog.
+        onSuperseded: (fingerprint: string) => {
+          bound.fingerprint = fingerprint
+          bindAgentModelCatalogScope(bindings, launch.bindingKey, bound, requestKey, true)
+        },
+        workspacePath: folder ?? workspacePath,
+        savedOnly: launch.passive,
+        legacy: launch.legacy
+      }
       const scope = await bounded(
         resolveAgentModelCatalogScope(
           deps,
@@ -157,7 +167,7 @@ export function createAgentModelCatalogRefreshes(context: {
       }
       const { fingerprint, exact, resolved, cwd, unavailable } = scope
       resolvedFingerprint = fingerprint
-      Object.assign(bound, { fingerprint, exact, cwd })
+      Object.assign(bound, { fingerprint, exact, cwd, withPublished: resolved?.withPublished })
       bindAgentModelCatalogScope(bindings, launch.bindingKey, bound, requestKey)
       if (unavailable) {
         return
@@ -192,6 +202,24 @@ export function createAgentModelCatalogRefreshes(context: {
             fingerprint,
             agent,
             (selected, owner, publish) => {
+              if (agent === 'dsh' && publish && resolved?.inputStamp) {
+                publish.priorOnFallback = () => {
+                  const prior = deps.store.observation(fingerprint)
+                  if (!prior || prior.inputStamp !== resolved.inputStamp) {
+                    return undefined
+                  }
+                  if (!prior.startupFallback) {
+                    return prior.verifiedAt === undefined ? undefined : prior.models
+                  }
+                  if (relisting) {
+                    return undefined
+                  }
+                  const demanded = publish.demanded?.()
+                  return demanded?.size
+                    ? prior.models.filter((row) => !demanded.has(row.id))
+                    : prior.models
+                }
+              }
               const task = lister(selected, owner, publish)
               tasks.add(task)
               void task.finally(() => tasks.delete(task)).catch(() => {})

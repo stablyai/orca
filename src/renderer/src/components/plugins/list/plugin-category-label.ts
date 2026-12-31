@@ -1,7 +1,11 @@
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 import { pluginDisplayNameFromKey } from './plugin-display-name'
-import { isPluginFilterKind, pluginFilterKinds, type PluginFilterKind } from './plugin-list-filter'
+import { pluginFilterKinds } from './plugin-list-filter'
+import {
+  isPluginFilterKind,
+  type PluginFilterKind
+} from '@/store/plugins/navigation/plugin-filter-kind'
 
 function kindLabel(kind: PluginFilterKind, t: Translate = translate): string {
   switch (kind) {

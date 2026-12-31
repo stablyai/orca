@@ -1,4 +1,4 @@
-import type { ConnectorAsker } from '../../shared/connectors/connector-cloud-contract'
+import type { ConnectorAsker } from '#shared/connectors/connector-cloud-contract'
 import {
   CONNECTOR_REFUSALS,
   refused,

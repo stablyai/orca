@@ -5,7 +5,7 @@ import type {
   GitHubPRRefreshReason,
   GitHubPRRefreshSkippedReason,
   PRRefreshOutcome
-} from '../../../../shared/github/pull-requests/refresh/pull-request-refresh-types'
+} from '#shared/github/pull-requests/refresh/pull-request-refresh-types'
 import { recordCoalescedCrashBreadcrumb } from '../../../crash-reporting/breadcrumbs/crash-breadcrumb-store'
 import { prRefreshRenderers } from './pr-refresh-renderer-port'
 

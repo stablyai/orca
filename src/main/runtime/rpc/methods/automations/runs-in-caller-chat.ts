@@ -1,16 +1,22 @@
-import type { AutomationBotTarget } from '../../../../../shared/automations/automation-definition'
+import type {
+  Automation,
+  AutomationBotTarget,
+  AutomationUpdateInput
+} from '#shared/automations/automation-definition'
 import { botOfSession } from '../../../../bots/chats/bot-session-tabs'
 import { botGroupRoomChat } from '../../../../bots/groups/bot-group-automation-run'
 import { runtimeBotGroups } from '../../../../bots/groups/bot-group-runtime'
-import {
-  botGroupRoomSeatOfTarget,
-  isBotGroupMemberSession
-} from '../../../../../shared/bots/groups/bot-group'
+import { botGroupRoomSeatOfTarget, isBotGroupMemberSession } from '#shared/bots/groups/bot-group'
 import { runtimeChatHost } from '../../../../external-conversations/external-conversation-chat'
 import type { OrcaRuntimeService } from '../../../orca-runtime'
 import { InvalidArgumentError, type RpcContext } from '../../core'
-import { isAgentRpcCaller } from '../../callers/rpc-caller-identity'
-import { callerBotChat } from '../bots-chats'
+import { isAgentRpcCaller, isPersonRpcCaller } from '../../callers/rpc-caller-identity'
+import type { BotRequestAsker, BotRequestPerson } from '#shared/bots/access/bot-acts-for'
+import { isAnother, whomCallerWorksFor } from '../../../../bots/turns/bot-read-for'
+import { teammateOf } from '../../../../bots/turns/bot-turn-audience'
+import { fromOwnersTerminal } from '../bots/access/owner-turn'
+import { memberInTurn } from '../bots/access/member-turn'
+import { callerBotChat } from '../bots/chats/chat-list'
 import { botHomeOfChat } from '../../../../bots/access/bot-conversation-acts-for'
 
 const GROUP_ROOM_SEAT_AUTOMATION_REFUSAL =
@@ -52,23 +58,141 @@ function isSeatBotChat(
   if (caller === seat) {
     return true
   }
-  const bot = isBotGroupMemberSession(caller) ? null : botOfSession(runtime.bots, caller)
+  const bot = isBotGroupMemberSession(caller)
+    ? null
+    : botOfSession(runtime.parts.bots.records, caller)
   return bot?.id === botId && botHomeOfChat(runtime, bot, caller) === 'owner'
 }
 
-/** An automation made from a teammate's chat of its agent is theirs, whatever it runs in: stamped with
- *  their account, so its runs use their Home and act for them. The owner's are left as they are. */
-export function withCallerHome(
+/** An automation made from a teammate's chat of its agent, or in a turn a team Member has a part in, is
+ *  theirs, whatever it runs in: stamped with their account, so its runs use their Home and act for
+ *  them. The owner's are left as they are. */
+export async function withCallerHome(
   runtime: OrcaRuntimeService,
   caller: string | undefined,
   target: AutomationBotTarget
-): AutomationBotTarget {
-  const bot = caller ? botOfSession(runtime.bots, caller) : null
+): Promise<AutomationBotTarget> {
+  const bot = caller ? botOfSession(runtime.parts.bots.records, caller) : null
   if (!caller || bot?.id !== target.botId) {
     return target
   }
-  const home = botHomeOfChat(runtime, bot, caller)
+  const home = (await memberInTurn(runtime, caller, bot.id)) ?? botHomeOfChat(runtime, bot, caller)
   return home === 'owner' ? target : { ...target, home: home.accountId }
+}
+
+/** A person's window or device, which someone who may only ask doesn't have, or the owner's shell with no
+ *  agent in it. */
+const editsAsOwner = async (context: RpcContext): Promise<boolean> =>
+  isPersonRpcCaller(context) ||
+  (!context.orchestrationCompatibilityEvidence?.agentSessionId && fromOwnersTerminal(context))
+
+const NO_CHECK =
+  'Only the owner, or somebody with full access, can add a check command. I can make the automation without one.'
+
+function refuseIf(refused: unknown, why: string): void {
+  if (refused) {
+    throw new InvalidArgumentError(why)
+  }
+}
+
+/** `whomCallerWorksFor`, refused when it can't be read. A person's window or device is no turn's. */
+export async function whoAsks(
+  context: RpcContext,
+  sessionId: string | undefined,
+  botId: string | undefined
+): Promise<BotRequestAsker | undefined> {
+  if (isPersonRpcCaller(context) || context.pairedDeviceId !== undefined) {
+    return undefined
+  }
+  const { runtime, orchestrationCompatibilityEvidence: terminal } = context
+  return whomCallerWorksFor(runtime, sessionId, terminal, botId).catch((error) => {
+    console.warn('[automations] could not read who asks for an automation', error)
+    throw new InvalidArgumentError(
+      'Orca couldn’t read who asks for this, so it changed nothing. Run the same command again.'
+    )
+  })
+}
+
+/** Whether an automation was made for this person, by their login or their Orca account. */
+function isTheirs({ home, isFor }: AutomationBotTarget, person: BotRequestPerson): boolean {
+  const idsOf = (one: BotRequestPerson) => [
+    `${one.source}:${one.workspaceId}:${one.userId}`,
+    teammateOf(one)?.accountId
+  ]
+  const theirs = isFor?.kind === 'person' ? idsOf(isFor) : [home]
+  return idsOf(person).some((id) => id !== undefined && theirs.includes(id))
+}
+
+/** An automation someone who may only ask has made keeps them; a teammate's (`home`) already is theirs. */
+export async function withWhomItIsFor(
+  context: RpcContext,
+  caller: string | undefined,
+  target: AutomationBotTarget,
+  precheck?: AutomationUpdateInput['precheck']
+): Promise<AutomationBotTarget> {
+  const whom = await whoAsks(context, caller, target.botId)
+  if (!whom || !isAnother(whom)) {
+    return target
+  }
+  refuseIf(precheck, NO_CHECK)
+  // When others wrote in the turn too, a teammate's own says so: it brings nobody's permission.
+  return target.home && whom.kind === 'person' && !whom.relayed
+    ? target
+    : { ...target, isFor: whom }
+}
+
+/** Who asks to change what an automation does, or to delete it: refused for someone who may only ask,
+ *  unless it is theirs. */
+export async function whoChanges(
+  context: RpcContext,
+  caller: string | undefined,
+  bot: AutomationBotTarget | undefined,
+  what = 'change this automation. I can make one of your own.'
+): Promise<BotRequestAsker | undefined> {
+  const whom = await whoAsks(context, caller, bot?.botId)
+  const theirs = whom?.kind === 'person' && bot && isTheirs(bot, whom)
+  const others = whom && isAnother(whom) && !theirs
+  refuseIf(others, `Only the owner, or somebody with full access, can ${what}`)
+  return whom
+}
+
+/** What an edit may change of anybody's automation: whether and when it runs, and its name. */
+const TIME_AND_NAME =
+  /^(enabled|name|rrule|dtstart|timezone(Explicit)?|missedRunGraceMinutes|once)$/
+
+/** What an edit sends along, refused as `whoChanges` says. New instructions from the owner make an
+ *  automation the owner's. */
+export async function editedFor(
+  context: RpcContext,
+  caller: string | undefined,
+  { bot, prompt }: Partial<Pick<Automation, 'bot' | 'prompt'>>,
+  updates: AutomationUpdateInput
+): Promise<Pick<AutomationUpdateInput, 'bot'>> {
+  const changes = Object.entries(updates).some(
+    ([field, value]) => value !== undefined && !TIME_AND_NAME.test(field)
+  )
+  if (!changes) {
+    return {}
+  }
+  const whom = await whoChanges(context, caller, bot)
+  const moved = updates.bot && updates.bot.botId !== bot?.botId
+  const there = moved
+    ? await whoChanges(context, caller, { ...updates.bot!, home: bot?.home, isFor: bot?.isFor })
+    : whom
+  const rewritten = updates.prompt !== undefined && updates.prompt !== prompt
+  if ([whom, there].some((one) => one && isAnother(one))) {
+    refuseIf(updates.precheck, NO_CHECK)
+    // A change others had a part in marks it so; its person's own new instructions take the mark away.
+    const marked = bot?.isFor?.kind === 'person' && bot.isFor.relayed
+    const person = [there, whom].find((one) => one?.kind === 'person')
+    const marks = person && bot && (person.relayed || (rewritten && marked))
+    return marks ? { bot: { ...(updates.bot ?? bot), isFor: person } } : {}
+  }
+  if (!bot?.isFor || !rewritten) {
+    return {}
+  }
+  const target: AutomationBotTarget = { ...(updates.bot ?? bot), isFor: { kind: 'owner' } }
+  return whom?.kind === 'owner' || (!caller && (await editsAsOwner(context))) ? { bot: target } : {}
 }
 
 /**
@@ -95,7 +219,7 @@ export async function targetInCallerChat(
     const room = botGroupRoomChat(runtimeBotGroups(runtime), { id: target.botId }, caller)
     return room ? { ...target, runsIn: 'chat', chat: { sessionId: caller } } : target
   }
-  const bot = botOfSession(runtime.bots, caller)
+  const bot = botOfSession(runtime.parts.bots.records, caller)
   if (bot?.id !== target.botId) {
     return target
   }
@@ -105,7 +229,7 @@ export async function targetInCallerChat(
   }
   const toConversation =
     once &&
-    runtime
+    runtime.parts.bots
       .getExternalConversationSeam()
       ?.conversationTurn(runtimeChatHost(runtime), chat.sessionId)
   return {

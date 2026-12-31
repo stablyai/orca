@@ -1,4 +1,4 @@
-import { splitWorktreeId } from '../../../shared/worktree/id'
+import { splitWorktreeId } from '#shared/worktree/id'
 import { worktreePathComparisonKey } from './worktree-path-comparison-key'
 
 export function isAscii(value: string): boolean {

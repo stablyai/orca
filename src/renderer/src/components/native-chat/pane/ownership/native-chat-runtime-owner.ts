@@ -3,8 +3,7 @@ import { createNativeChatTabOwnerSelector } from '@/lib/agent-session/tab-identi
 import type { WorktreeRuntimeOwnerState } from '@/lib/workspace/ownership/worktree-runtime-owner-state'
 import type { AppState } from '@/store/types'
 
-export type NativeChatRuntimeOwnerState = Pick<AppState, 'tabsByWorktree'> &
-  WorktreeRuntimeOwnerState
+type NativeChatRuntimeOwnerState = Pick<AppState, 'tabsByWorktree'> & WorktreeRuntimeOwnerState
 
 export function createNativeChatRuntimeSelector(terminalTabId: string) {
   const selectOwner = createNativeChatTabOwnerSelector(terminalTabId)

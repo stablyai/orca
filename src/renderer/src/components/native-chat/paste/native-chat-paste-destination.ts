@@ -1,9 +1,9 @@
 import { currentDraftScope } from '@/store/native-chat/drafts/native-chat-launch-draft-source'
-import { insertNativeChatComposerDraftText } from '../drafts/native-chat-composer-draft-insertion'
+import { insertNativeChatComposerDraftText } from '@/store/native-chat/drafts/native-chat-composer-draft-insertion'
 import { useCallback, useLayoutEffect, useMemo, useRef } from 'react'
 import { captureNativeChatEditDraftDestination } from '@/store/native-chat/drafts/native-chat-composer-draft-memory'
 import { nativeChatPasteUnavailableNotice } from '@/lib/text-input/paste/native-chat-paste-request'
-import { stripHiddenPromptCharacters } from '../../../../../shared/text/prompt-hidden-characters'
+import { stripHiddenPromptCharacters } from '#shared/text/prompt-hidden-characters'
 
 function captureNativeChatPasteDestination(
   scope: string | undefined,
