@@ -33,6 +33,32 @@ import { telegramConnectorOn } from '../../../telegram/telegram-switch'
 const NOT_A_TEAMMATES =
   'Only the owner changes who can ask this bot, its projects and what the owner is notified about.'
 
+type BotUpdateField = keyof BotUpdateParams['updates']
+
+const WHO_AND_PROJECTS: readonly BotUpdateField[] = [
+  'members',
+  'addMembers',
+  'removeMember',
+  'removeMembers',
+  'projectId',
+  'projectSecretGrants',
+  'skillProjects'
+]
+
+const CONNECTOR_BINDINGS: readonly BotUpdateField[] = [
+  'slack',
+  'slackApps',
+  'linear',
+  'linearWorkspaces',
+  'github',
+  'discordServers',
+  'telegramBots',
+  'larkApps'
+]
+
+const changesAny = (updates: BotUpdateParams['updates'], fields: readonly BotUpdateField[]) =>
+  fields.some((field) => updates[field] !== undefined)
+
 export async function updateBot(params: BotUpdateParams, context: RpcContext) {
   const u = params.updates
   const isTeammate = Boolean(botShareScopeOf(context))
@@ -53,46 +79,19 @@ export async function updateBot(params: BotUpdateParams, context: RpcContext) {
   if (u.telegramBots !== undefined && !telegramConnectorOn()) {
     throw new Error(BOT_TELEGRAM_OFF)
   }
-  if (
-    u.members !== undefined ||
-    u.addMembers !== undefined ||
-    u.removeMember !== undefined ||
-    u.removeMembers !== undefined ||
-    u.permissionMode !== undefined ||
-    u.projectId !== undefined ||
-    u.projectSecretGrants !== undefined ||
-    u.skillProjects !== undefined
-  ) {
+  if (changesAny(u, WHO_AND_PROJECTS) || u.permissionMode !== undefined) {
     ownerOnly(context, 'Only your owner changes your Who can ask or permissions, in Orca.')
   }
-  // What stays the owner's for somebody with full access too.
-  if (
-    isTeammate &&
-    (u.members !== undefined ||
-      u.addMembers !== undefined ||
-      u.removeMember !== undefined ||
-      u.removeMembers !== undefined ||
-      u.projectId !== undefined ||
-      u.projectSecretGrants !== undefined ||
-      u.skillProjects !== undefined ||
-      u.notifications !== undefined)
-  ) {
-    throw new InvalidArgumentError(NOT_A_TEAMMATES)
-  }
-  if (
-    isTeammate &&
-    (u.slack !== undefined ||
-      u.slackApps !== undefined ||
-      u.linear !== undefined ||
-      u.linearWorkspaces !== undefined ||
-      u.github !== undefined ||
-      u.discordServers !== undefined ||
-      u.telegramBots !== undefined ||
-      u.larkApps !== undefined)
-  ) {
-    throw new InvalidArgumentError(
-      'Only the owner can change connector bindings through bots.update.'
-    )
+  if (isTeammate) {
+    // What stays the owner's for somebody with full access too.
+    if (changesAny(u, WHO_AND_PROJECTS) || u.notifications !== undefined) {
+      throw new InvalidArgumentError(NOT_A_TEAMMATES)
+    }
+    if (changesAny(u, CONNECTOR_BINDINGS)) {
+      throw new InvalidArgumentError(
+        'Only the owner can change connector bindings through bots.update.'
+      )
+    }
   }
   const hasSetupMutation =
     u.setupEdit !== undefined || u.agent !== undefined || u.launch !== undefined
