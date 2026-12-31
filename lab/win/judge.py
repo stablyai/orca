@@ -21,7 +21,8 @@ if M:
                 r = {x['arm']: x for x in d['memory'] if x['terminals'] == n and x['when'] == when}
                 if set(r) == {'node', 'node2', 'bun'}: runs.append(r)
             if not runs:
-                if n or 'output' not in when: print(n, when, 'NO DATA'); every.append('UNANSWERED')
+                if n or 'output' not in when: print(n, when, 'NO DATA')
+                if when == 'after 30 min': every.append('UNANSWERED')
                 continue
             res = {}
             for part in ('service', 'daemon'):

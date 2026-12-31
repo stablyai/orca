@@ -1,4 +1,23 @@
-{ "trial": 1, "jobs": [
-  { "cases": "start typing", "round": 1, "defender": "on" },
-  { "cases": "trace memory", "round": 1, "defender": "on" }
-] }
+{
+ "jobs": [
+  {
+   "cases": "start trace",
+   "round": 1,
+   "defender": "on",
+   "trial": "1",
+   "tag": "start"
+  },
+  {
+   "cases": "memory",
+   "round": 1,
+   "defender": "on",
+   "tag": "memory"
+  },
+  {
+   "cases": "typing",
+   "round": 1,
+   "defender": "on",
+   "tag": "typing"
+  }
+ ]
+}

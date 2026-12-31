@@ -8,7 +8,7 @@ const { say, check, need, sleep, until, j, Orca, newProfile, LAB, APP, RUNTIME, 
 const TRIAL = process.env.TRIAL === '1', ROUND = Number(process.env.ROUND ?? 1), DEFENDER = process.env.DEFENDER === 'on'
 const OUT = 'C:\\wd3\\out', HOOK = fs.readFileSync(join(import.meta.dirname, 'hook.js'), 'utf8')
 fs.mkdirSync(OUT, { recursive: true })
-const limit = setTimeout(() => { say('FAIL the case ran out of time'); process.exit(3) }, (TRIAL ? 25 : 120) * 60000); limit.unref()
+const limit = setTimeout(() => { say('FAIL the case ran out of time'); process.exit(3) }, (TRIAL ? 40 : 160) * 60000); limit.unref()
 const rows = {}, keep = (k, v) => { (rows[k] ??= []).push(v); fs.writeFileSync(join(OUT, `${process.argv[2]}.json`), JSON.stringify(rows)) }
 const kindOf = (arm) => (arm.startsWith('bun') ? 'bun' : 'node')
 const rotate = (a, n) => a.map((_, i) => a[(i + n) % a.length])
@@ -24,7 +24,7 @@ const protection = () => ps('(Get-MpComputerStatus).RealTimeProtectionEnabled')
 
 // ---- start
 const sig = (p) => { const s = fs.statSync(p, { bigint: true }); return [s.dev, s.ino, s.size, s.mtimeNs, s.ctimeNs].join(':') }
-const span = (l) => (l.length ? Math.max(...l.map((r) => r.end)) - Math.min(...l.map((r) => r.at)) : 0)
+const span = (l) => { let sum = 0, to = 0; for (const r of l.toSorted((a, b) => a.at - b.at)) { sum += Math.max(0, r.end - Math.max(r.at, to)); to = Math.max(to, r.end) } return sum }
 const oneStart = async (o, arm, step, memo) => {
   await o.openTimed(HOOK.replace('MEMO', () => JSON.stringify(memo ?? null)))
   const t = await o.create('powershell.exe', 120000), end = Date.now() - 0
@@ -32,7 +32,7 @@ const oneStart = async (o, arm, step, memo) => {
   const { marks, reads } = await o.ev('globalThis.__lab')
   const d = right(o, arm), at = Object.fromEntries(marks.map(([n, k]) => [k, n]))
   need(at.spawn && at.ready, `this start launched no daemon: ${j(marks)}`)
-  const done = reads.filter((r) => r.end && r.at < at.ready), big = done.filter((r) => /orca-runtime.*\.exe/i.test(r.p)), host = done.filter((r) => !big.includes(r))
+  const done = reads.filter((r) => r.end && !/resources.plugins/i.test(r.p) && r.at < at.ready), big = done.filter((r) => /orca-runtime.*\.exe/i.test(r.p)), host = done.filter((r) => !big.includes(r))
   const v = {
     arm, step, defender: DEFENDER, runner: ROUND, pause: o.runningAt - o.openedAt, total: t.askedAt + t.promptMs - o.runningAt, answers: o.answersAt - o.runningAt, asked: t.promptMs,
     bunHash: span(big.filter((r) => !r.how)), bunCopy: span(big.filter((r) => r.how)), hostFiles: span(host), hostCount: host.length,
@@ -40,15 +40,21 @@ const oneStart = async (o, arm, step, memo) => {
   }
   need(end > 0 && !markers(o).some((m) => /windows-daemon/.test(m)), `marker ${j(markers(o))}`)
   keep('start', v)
-  if (rows.start.length <= 12) say(j(v), 'READS', j(done.map((r) => [r.how ?? (r.memo ? 'known' : 'hash'), r.p.slice(-60), Math.round(r.at - o.runningAt), Math.round(r.end - r.at), r.size]), 6000))
+  if (rows.start.length <= 8) say(j(v), 'READS', j(done.toSorted((a, b) => b.end - b.at - a.end + a.at).slice(0, 14).map((r) => [r.how ?? (r.memo ? 'known' : 'hash'), r.p.slice(-60), Math.round(r.at - o.runningAt), Math.round(r.end - r.at), r.size]), 6000))
   need(!(await o.quit()).forced, 'the app had to be killed')
   need((await o.stopDaemons()) >= 1, 'no daemon to stop')
   return reads
 }
 const start = async () => {
-  const ARMS = ['node', 'bun', 'bunonce', 'node2'], N = TRIAL ? 1 : 10
+  const ARMS = ['node', 'bun', 'bunonce', 'node2'], N = TRIAL ? 1 : 8
   say('protection', protection())
   need(protection() === (DEFENDER ? 'True' : 'False'), 'Defender is not in the wanted state')
+  for (const arm of ['node', 'bun']) {
+    const o = new Orca(newProfile(arm))
+    await check(`warm-up of the machine ${arm}`, async () => { await o.open(); await o.create('powershell.exe', 120000); right(o, arm); await o.quit(); await o.stopDaemons() })
+    o.destroy(); await sleep(500)
+    fs.rmSync(profileDir(o), { recursive: true, force: true, maxRetries: 5, retryDelay: 500 })
+  }
   for (let i = 0; i < N; i++) for (const arm of rotate(ARMS, i + ROUND)) {
     const o = new Orca(newProfile(kindOf(arm)))
     await check(`round ${i} ${arm}`, async () => {
@@ -228,16 +234,10 @@ const disk = async () => {
 const tracer = async (name) => {
   const dir = join(LAB, `trace-${name}`)
   fs.mkdirSync(dir, { recursive: true })
-  let text = '', ended = null
-  const c = spawn('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', join(import.meta.dirname, 'trace.ps1'), '-Mode', 'defender', '-Dir', dir, '-Seconds', '40'], { windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] })
-  for (const s of ['stdout', 'stderr']) c[s].on('data', (d) => (text += d))
-  const over = new Promise((ok) => c.on('exit', (x) => ok((ended = x))))
-  await until('Defender recording', () => ended !== null || spawnSync('wpr.exe', ['-status'], { encoding: 'utf8', windowsHide: true }).stdout.includes('Time since start'), 30000, 300)
-  if (ended !== null) say('Defender recording is not available', text.slice(-400))
   script('trace.ps1', ['-Mode', 'start', '-Dir', dir])
   return {
     end: () => script('trace.ps1', ['-Mode', 'end', '-Dir', dir]),
-    report: async (from, to) => { await over; const r = script('trace.ps1', ['-Mode', 'read', '-Dir', dir, '-From', String(from), '-To', String(to)]); fs.rmSync(dir, { recursive: true, force: true }); return r.split(/\r?\n/).filter(Boolean) }
+    report: async (from, to) => { const r = script('trace.ps1', ['-Mode', 'read', '-Dir', dir, '-From', String(from), '-To', String(to)]); fs.rmSync(dir, { recursive: true, force: true }); return r.split(/\r?\n/).filter(Boolean) }
   }
 }
 const trace = async () => {

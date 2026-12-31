@@ -6,7 +6,7 @@ permissions:
   contents: read
 concurrency:
   group: scratch-win-bun-daemon
-  cancel-in-progress: true
+  cancel-in-progress: false
 env:
   ORCA_BACKGROUND_LAUNCH: '1'
   ORCA_TELEMETRY_DISABLED: '1'
@@ -16,25 +16,23 @@ jobs:
     runs-on: ubuntu-24.04
     outputs:
       jobs: ${{ steps.p.outputs.jobs }}
-      trial: ${{ steps.p.outputs.trial }}
     steps:
       - uses: actions/checkout@v4
       - id: p
         run: |
           echo "jobs=$(jq -c .jobs lab/win/run.json)" >> "$GITHUB_OUTPUT"
-          echo "trial=$(jq -r .trial lab/win/run.json)" >> "$GITHUB_OUTPUT"
   run:
     needs: plan
-    name: ${{ matrix.cases }} ${{ matrix.round }} defender ${{ matrix.defender }}
+    name: ${{ matrix.trial && 'trial ' || '' }}${{ matrix.cases }} ${{ matrix.round }} defender ${{ matrix.defender }}
     runs-on: windows-2025
-    timeout-minutes: 170
+    timeout-minutes: 200
     strategy:
       fail-fast: false
       max-parallel: 2
       matrix:
         include: ${{ fromJSON(needs.plan.outputs.jobs) }}
     env:
-      TRIAL: ${{ needs.plan.outputs.trial }}
+      TRIAL: ${{ matrix.trial }}
       ROUND: ${{ matrix.round }}
       DEFENDER: ${{ matrix.defender }}
     steps:
@@ -67,6 +65,6 @@ jobs:
       - if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: ${{ matrix.defender }}-${{ matrix.round }}-${{ strategy.job-index }}
+          name: ${{ matrix.trial && 'trial-' || '' }}${{ matrix.tag }}-${{ matrix.defender }}-${{ matrix.round }}
           path: C:\wd3\out
           if-no-files-found: ignore

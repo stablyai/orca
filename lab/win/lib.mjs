@@ -241,7 +241,11 @@ export class Orca {
   /** The app's own quit; the daemon must outlive it. */
   async quit() {
     const pid = this.main
-    if (this.dbg) this.ev(`process.mainModule.require('electron').app.quit()`).catch(() => {})
+    if (this.dbg) {
+      // Node waits at exit for an attached inspector, so it is let go first.
+      need((await this.ev(`(() => { const { app } = process.mainModule.require('electron'); setTimeout(() => app.quit(), 300); return 'quitting' })()`)) === 'quitting', 'quit')
+      this.dbg.close()
+    }
     else this.app.evaluate(({ app }) => app.quit()).catch(() => {})
     let forced = false
     await until('app exit', () => !alive(pid), 45000).catch(() => {
