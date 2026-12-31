@@ -3,7 +3,7 @@
 // file never holds the password or the username.
 import { readFileSync } from 'node:fs'
 import { expect } from '@stablyai/playwright-test'
-import type { BrowserPasswordAgentAccess } from '../../../../src/shared/browser/passwords/browser-password-agent-access'
+import type { BrowserPasswordAgentAccess } from '#shared/browser/passwords/browser-password-agent-access'
 import { test } from '../../desktop/electron-fixtures/orca-app'
 import { waitForActiveWorktree, waitForSessionReady } from '../../desktop/renderer-probes/store'
 import {
