@@ -4,6 +4,8 @@ import type { BranchPrefixStrategy } from '../../ui-chrome/ui-chrome-types'
 export type BranchPrefixSettings = {
   branchPrefix: BranchPrefixStrategy
   branchPrefixCustom?: string
+  /** The prefix as this repo already spells it; set per create, never saved. */
+  storedBranchPrefix?: string
 }
 
 /** Share strategy-to-raw-prefix selection between branch creation and live settings feedback; null disables prefixing. */
@@ -27,6 +29,13 @@ export function normalizeBranchPrefix(rawPrefix: string): string {
     .trim()
     .replace(/^\/+|\/+$/g, '')
     .replace(/\/{2,}/g, '/')
+}
+
+// At most 240 UTF-8 bytes, so a one-folder prefix fits the 255-byte file name limit.
+export const MAX_CUSTOM_BRANCH_PREFIX_LENGTH = 80
+
+export function isCustomBranchPrefixTooLong(rawPrefix: string): boolean {
+  return normalizeBranchPrefix(rawPrefix).length > MAX_CUSTOM_BRANCH_PREFIX_LENGTH
 }
 
 // Ref-reserved characters git check-ref-format rejects inside a branch name.

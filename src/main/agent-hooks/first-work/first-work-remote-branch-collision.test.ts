@@ -150,6 +150,14 @@ describe('first-work branch rename against fetched remote branches', () => {
     expect(repo.branch()).toBe('og/fix-login-redirect-2')
   })
 
+  it('keeps the branch when the custom prefix is over 80 characters', async () => {
+    const repo = await setUp({ branchPrefix: 'custom', branchPrefixCustom: 'p'.repeat(81) })
+
+    await repo.rename()
+
+    expect(repo.branch()).toBe('nautilus')
+  })
+
   it('can still push when a teammate publishes the prefix after workspace creation', async () => {
     const repo = await setUp({ branchPrefix: 'custom', branchPrefixCustom: 'team' })
     git(repo.user, 'branch', '-m', 'team/nautilus')

@@ -1,14 +1,21 @@
 import type { ReactNode } from 'react'
-import { getBranchPrefixIssue, normalizeBranchPrefix } from '#shared/git/branches/branch-prefix'
+import {
+  getBranchPrefixIssue,
+  isCustomBranchPrefixTooLong,
+  MAX_CUSTOM_BRANCH_PREFIX_LENGTH,
+  normalizeBranchPrefix
+} from '#shared/git/branches/branch-prefix'
 import { useTranslate } from '@/i18n/use-translate'
 
 type BranchPrefixFeedbackProps = {
   rawPrefix: string
+  isGitUsername: boolean
   hostPlatform: NodeJS.Platform | null
 }
 
 export function BranchPrefixFeedback({
   rawPrefix,
+  isGitUsername,
   hostPlatform
 }: BranchPrefixFeedbackProps): ReactNode {
   const t = useTranslate()
@@ -22,6 +29,16 @@ export function BranchPrefixFeedback({
         {t(
           'auto.components.settings.BranchPrefixFeedback.6c40c0908f',
           'Prefix cannot contain spaces or special characters like ~ ^ : ? * [ \\'
+        )}
+      </span>
+    )
+  } else if (!isGitUsername && isCustomBranchPrefixTooLong(rawPrefix)) {
+    message = (
+      <span className="text-destructive">
+        {t(
+          'components.settings.git.branchPrefixTooLong',
+          'Prefix must be {{max}} characters or fewer.',
+          { max: MAX_CUSTOM_BRANCH_PREFIX_LENGTH }
         )}
       </span>
     )
