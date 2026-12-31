@@ -1,25 +1,25 @@
 // Stamp endpoint ownership once: paired server rows use runtime:E, local-app rows retain their named hosts; per-kind arms select owner fields.
-import type { FolderWorkspace } from '../../../../shared/folder-workspaces/folder-workspace-types'
-import type { ProjectGroup } from '../../../../shared/project/groups/project-group-types'
-import type { ProjectHostSetup } from '../../../../shared/project/project-types'
-import type { Repo } from '../../../../shared/repository/repo-types'
+import type { FolderWorkspace } from '#shared/folder-workspaces/folder-workspace-types'
+import type { ProjectGroup } from '#shared/project/groups/project-group-types'
+import type { ProjectHostSetup } from '#shared/project/project-types'
+import type { Repo } from '#shared/repository/repo-types'
 import {
   LOCAL_EXECUTION_HOST_ID,
   toSshExecutionHostId,
   type ExecutionHostId
-} from '../../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import {
   adoptEndpointProjectHostSetup,
   adoptEndpointRepo
-} from '../../../../shared/project/catalog/endpoint-catalog-adoption'
-import type { RuntimeClientTarget } from '../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import type { WorktreeSortOrderUpdate } from '../../../../shared/worktree/metadata/sort-order-update'
+} from '#shared/project/catalog/endpoint-catalog-adoption'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
+import type { WorktreeSortOrderUpdate } from '#shared/worktree/metadata/sort-order-update'
 import { getRuntimeTargetHostId } from '../../runtime/rpc/targets/runtime-client-target'
 
-export type FetchedRepo = { kind: 'repo'; row: Repo }
-export type FetchedProjectGroup = { kind: 'projectGroup'; row: ProjectGroup }
-export type FetchedProjectHostSetup = { kind: 'projectHostSetup'; row: ProjectHostSetup }
-export type FetchedFolderWorkspace = {
+type FetchedRepo = { kind: 'repo'; row: Repo }
+type FetchedProjectGroup = { kind: 'projectGroup'; row: ProjectGroup }
+type FetchedProjectHostSetup = { kind: 'projectHostSetup'; row: ProjectHostSetup }
+type FetchedFolderWorkspace = {
   kind: 'folderWorkspace'
   row: FolderWorkspace
   /** The row's own host on this app (explicit host, SSH connection, then its project group). */
@@ -32,7 +32,7 @@ type WorktreeEventRow = {
   sortOrders?: WorktreeSortOrderUpdate[]
 }
 /** A worktree change or activation an endpoint pushed; the endpoint is its only owner fact. */
-export type EndpointWorktreeEvent = { kind: 'worktreeEvent'; row: WorktreeEventRow }
+type EndpointWorktreeEvent = { kind: 'worktreeEvent'; row: WorktreeEventRow }
 export type OwnedWorktreeEvent = WorktreeEventRow &
   (
     | { executionHostId: ExecutionHostId; forceLocalOwner?: never }
@@ -46,7 +46,7 @@ export type CreatedWorktree = {
   /** The repo's own host in this app's catalog. */
   resolveOwnHostId: () => ExecutionHostId
 }
-export type FetchedRow =
+type FetchedRow =
   | FetchedRepo
   | FetchedProjectGroup
   | FetchedProjectHostSetup

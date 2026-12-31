@@ -109,7 +109,7 @@ export function FloatingTerminalResizeHandles({
       {RESIZE_HANDLES.map(([edge, className]) => (
         <div
           key={edge}
-          className={`absolute z-10 ${className}`}
+          className={`absolute z-20 ${className}`}
           data-floating-terminal-no-drag
           onPointerDown={handleResizeStart(edge)}
           onPointerMove={handleResizeMove}

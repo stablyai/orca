@@ -8,6 +8,7 @@ import type { CodexJournalTranslator } from '../journal/codex-structured-journal
 import type { CodexSubagentExecutions } from '../background-work/codex-subagent-executions'
 import type {
   CodexAcquisitionAttempt,
+  CodexSession,
   CodexStructuredSessionAdapterDeps
 } from './codex-structured-session-state'
 import {
@@ -18,6 +19,7 @@ import {
 export function createCodexSessionJournalTranslator(input: {
   sink: StructuredAgentSessionEventSink | undefined
   account: () => AgentSessionAccountKind | undefined
+  session: () => CodexSession | undefined
   localClock: boolean
   sessionId: string
   acquisitionId: string
@@ -35,6 +37,16 @@ export function createCodexSessionJournalTranslator(input: {
     ? createCodexJournalTranslator({
         sink,
         account,
+        model: () => {
+          const session = input.session()
+          return session && session.connection === input.connection()
+            ? (session.appliedTurnOptions?.model ?? session.options.get('model'))
+            : undefined
+        },
+        ownCliVersion: () => {
+          const cli = input.session()?.launchedCli
+          return cli?.owner === 'own' ? (cli.runningVersion ?? undefined) : undefined
+        },
         localClock: input.localClock,
         sessionId,
         acquisitionId,
@@ -44,12 +56,7 @@ export function createCodexSessionJournalTranslator(input: {
         dispatchRequestOrigin: (clientMessageId) => dispatchEchoes.requestOrigin(clientMessageId),
         dispatchTurnOpener: (threadId, turnId) => dispatchEchoes.turnOpener(threadId, turnId),
         subagentExecutions: input.subagentExecutions,
-        mcpApps: new CodexMcpAppCapture(() => {
-          const connection = input.connection()
-          return connection && !connection.closed
-            ? (method, params, options) => connection.request(method, params, options)
-            : null
-        }),
+        mcpApps: new CodexMcpAppCapture(input.connection),
         bindPromptItemId: (journalItemId, threadId, promptKey, turnId) =>
           prompts.bindJournalItemId(journalItemId, threadId, promptKey, turnId),
         clearPromptTurn: (threadId, turnId) => prompts.clearTurn(threadId, turnId),

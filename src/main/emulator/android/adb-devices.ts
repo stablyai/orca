@@ -83,6 +83,13 @@ export function parseWmSize(stdout: string): { width: number; height: number } |
   return { width: Number(match[1]), height: Number(match[2]) }
 }
 
+/** The default display's size in its current rotation, from `dumpsys window displays`. */
+export function parseCurrentDisplaySize(stdout: string): { width: number; height: number } | null {
+  const display = stdout.split(/(?=mDisplayId=)/).find((part) => /^mDisplayId=0\b/.test(part))
+  const match = /\bcur=(\d+)x(\d+)/.exec(display ?? '')
+  return match ? { width: Number(match[1]), height: Number(match[2]) } : null
+}
+
 export function isBootCompleted(getpropStdout: string): boolean {
   return getpropStdout.trim() === '1'
 }
@@ -96,6 +103,10 @@ export const adbDevicesArgs: readonly string[] = ['devices', '-l']
 
 export function adbShellArgs(serial: string, command: readonly string[]): string[] {
   return ['-s', serial, 'shell', ...command]
+}
+
+export function windowDisplaysArgs(serial: string): string[] {
+  return adbShellArgs(serial, ['dumpsys', 'window', 'displays'])
 }
 
 export function wmSizeArgs(serial: string): string[] {

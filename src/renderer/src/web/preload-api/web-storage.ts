@@ -18,14 +18,14 @@ export function getBrowserPlatform(): NodeJS.Platform {
   if (navigator.userAgent.includes('Windows')) {
     return 'win32'
   }
-  if (navigator.userAgent.includes('Linux')) {
+  if (navigator.userAgent.includes('Linux') || navigator.userAgent.includes('CrOS')) {
     return 'linux'
   }
   return 'darwin'
 }
 
-export function readJson<T>(key: string, fallback: T): T {
-  const raw = window.localStorage.getItem(key)
+export function readJson<T>(key: string, fallback: T, storage = window.localStorage): T {
+  const raw = storage.getItem(key)
   if (!raw) {
     return cloneJson(fallback)
   }
@@ -36,8 +36,8 @@ export function readJson<T>(key: string, fallback: T): T {
   }
 }
 
-export function writeJson<T>(key: string, value: T): void {
-  window.localStorage.setItem(key, JSON.stringify(value))
+export function writeJson<T>(key: string, value: T, storage = window.localStorage): void {
+  storage.setItem(key, JSON.stringify(value))
 }
 
 export function cloneJson<T>(value: T): T {

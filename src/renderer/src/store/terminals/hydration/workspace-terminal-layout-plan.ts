@@ -1,17 +1,17 @@
 import type {
   TerminalLayoutSnapshot,
   TerminalTab
-} from '../../../../../shared/workspace-layout/terminal-tab-types'
-import type { WorkspaceSessionState } from '../../../../../shared/workspace-session/workspace-session-state-types'
+} from '#shared/workspace-layout/terminal-tab-types'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
 import { releaseTerminalLayoutPtyIds } from './terminal-session-row-hydration'
-import { normalizeTerminalLayoutSnapshot } from '../../../components/terminal-pane/layout/terminal-layout-normalization'
+import { normalizeTerminalLayoutSnapshot } from '@/lib/terminal/layout/terminal-layout-normalization'
 import {
   pendingStartLeafIdsByTabId,
   resolvePtyBoundActiveLeafId
-} from '../../../components/terminal-pane/layout/ownership/terminal-layout-active-leaf'
-import type { PaneStartStatus } from '../../../../../shared/workspace-layout/published-layout/workspace-layout-published'
-import { resolveTerminalLayoutPtyOwnershipTransfers } from '../../../../../shared/workspace-layout/terminal-topology/terminal-layout-pty-ownership'
-import { sanitizeTerminalLayoutPaneTitles } from '../../../../../shared/workspace-layout/terminal-topology/terminal-pane-title-sanitization'
+} from '@/lib/terminal/layout/terminal-layout-active-leaf'
+import type { PaneStartStatus } from '#shared/workspace-layout/published-layout/workspace-layout-published'
+import { resolveTerminalLayoutPtyOwnershipTransfers } from '#shared/workspace-layout/terminal-topology/terminal-layout-pty-ownership'
+import { sanitizeTerminalLayoutPaneTitles } from '#shared/workspace-layout/terminal-topology/terminal-pane-title-sanitization'
 import type { TerminalLayoutPtyOwnershipTransfer } from './workspace-terminal-hydration-patch'
 
 /** One tab's drawn layout from its saved one, shared by full builds and frame patches: normalized,

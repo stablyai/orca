@@ -2,15 +2,15 @@ import type { AppState } from '../../../types'
 import {
   LOCAL_EXECUTION_HOST_ID,
   type ExecutionHostId
-} from '../../../../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import {
   repoCatalogCoversWorktree,
   splitWorktreeId,
   worktreeIdentityKey
-} from '../../../../../../shared/worktree/id'
+} from '#shared/worktree/id'
 import { findIndexedRepoOwnerForHost } from '@/lib/workspace/ownership/repo-owner-index'
-import type { DetectedWorktreeListResult, Worktree } from '../../../../../../shared/worktree/types'
-import { structuralValuesEqualIgnoringUndefined } from '../../../../../../shared/collections/structural-value-equality'
+import type { DetectedWorktreeListResult, Worktree } from '#shared/worktree/types'
+import { structuralValuesEqualIgnoringUndefined } from '#shared/collections/structural-value-equality'
 import {
   selectDetectedWorktreesByRepo,
   selectWorktreesByRepo
@@ -72,7 +72,7 @@ export function appliedWorktreeCatalogAuthorityPatch(
     : { worktreeCatalogAuthorityByRepoHost: { ...catalogs, [key]: authority } }
 }
 
-type CatalogEntry = Pick<Worktree, 'id' | 'hostId' | 'runtimeOwnerEnvironmentId'>
+type CatalogEntry = Pick<Worktree, 'id' | 'hostId' | 'runtimeOwnerEnvironmentId' | 'removalError'>
 const byIdentity = new WeakMap<readonly CatalogEntry[], Map<string, CatalogEntry[]>>()
 
 // Activity can check many missing sessions against one immutable catalog.
@@ -88,6 +88,47 @@ function catalogEntries(
   return index.get(identity)
 }
 
+export function catalogHasFailedRemoval(
+  state: Pick<AppState, 'repos' | 'worktreesByRepo' | 'detectedWorktreesByRepo'>,
+  worktreeId: string,
+  hostId: ExecutionHostId,
+  matchesCheckout: (id: string) => boolean
+): boolean {
+  const repoId = splitWorktreeId(worktreeId)?.repoId
+  if (!repoId) {
+    return false
+  }
+  const identity = worktreeIdentityKey(worktreeId)
+  const options = worktreeHostMatchOptions(state, repoId, hostId)
+  const visible = selectWorktreesByRepo(state)[repoId]
+  const detected = selectDetectedWorktreesByRepo(state)[repoId]?.worktrees
+  return [visible, detected].some(
+    (rows) =>
+      rows &&
+      catalogEntries(rows, identity)?.some(
+        (row) =>
+          row.removalError && worktreeMatchesHost(row, hostId, options) && matchesCheckout(row.id)
+      )
+  )
+}
+
+/** Whether the host's own listing of the repo is in, from the connection and pairing it has now. */
+export function hasCurrentWorktreeCatalog(
+  state: CatalogAuthorityState & Pick<AppState, 'sshConnectionStates'>,
+  repoId: string,
+  hostId: ExecutionHostId
+): boolean {
+  const authority =
+    state.worktreeCatalogAuthorityByRepoHost[worktreeCatalogVersionKey(repoId, hostId)]
+  return (
+    authority !== undefined &&
+    isCurrentDetectedWorktreeRefresh(state, authority) &&
+    (!authority.runtimeAuthority ||
+      authority.pairingRevision ===
+        runtimePairingRevision(state, authority.runtimeAuthority.environmentId))
+  )
+}
+
 export function worktreeCatalogConfirmsAbsence(
   state: CatalogAuthorityState &
     Pick<AppState, 'repos' | 'sshConnectionStates' | 'worktreesByRepo' | 'detectedWorktreesByRepo'>,
@@ -99,21 +140,11 @@ export function worktreeCatalogConfirmsAbsence(
     return false
   }
   const { repoId } = parsed
-  const authority =
-    state.worktreeCatalogAuthorityByRepoHost[worktreeCatalogVersionKey(repoId, hostId)]
   const detected = selectDetectedWorktreesByRepo(state)[repoId]
   if (
-    !authority ||
     !detected ||
-    !isCurrentDetectedWorktreeRefresh(state, authority) ||
+    !hasCurrentWorktreeCatalog(state, repoId, hostId) ||
     !repoHasExactlyOneExecutionHostOwner(state, repoId, hostId, false)
-  ) {
-    return false
-  }
-  if (
-    authority.runtimeAuthority &&
-    authority.pairingRevision !==
-      runtimePairingRevision(state, authority.runtimeAuthority.environmentId)
   ) {
     return false
   }

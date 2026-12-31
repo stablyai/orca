@@ -1,4 +1,5 @@
 import { app } from 'electron'
+import { rendererKeybindings } from '../renderer-focus-mirror'
 import type { BrowserWindow } from 'electron'
 import {
   ModifierDoubleTapDetector,
@@ -60,6 +61,9 @@ export function installMainWindowShortcutRouting(args: {
       return false
     }
     event.preventDefault()
+    if (!isAutoRepeat) {
+      mainWindow.webContents.send('ui:windowShortcutConsumed')
+    }
     if (dispatch === 'consume') {
       return true
     }
@@ -127,7 +131,7 @@ export function installMainWindowShortcutRouting(args: {
       return
     }
 
-    const keybindings = opts?.getKeybindings?.()
+    const keybindings = rendererKeybindings(mainWindow.webContents, opts?.getKeybindings?.())
     const terminalShortcutContext: KeybindingMatchOptions = {
       context:
         focus.isTerminalInputFocused() || focus.isFloatingTerminalInputFocused()

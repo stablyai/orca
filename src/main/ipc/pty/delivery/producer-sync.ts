@@ -3,7 +3,7 @@ import {
   isRendererRetainingGraphics,
   isRuntimeOwnedHiddenRendererPty
 } from './pty-hidden-delivery-gate'
-import { tryGetProviderForPty } from '../provider/registry'
+import { tryGetProviderForPty } from '../../../providers/pty/registry'
 import {
   PRODUCER_FLOW_CONTROL_ENABLED,
   rendererVisibilityKnownPtys,
@@ -32,7 +32,7 @@ export function syncPtyBackgroundedDelivery(
   const background =
     knownHidden &&
     !isRendererRetainingGraphics(id) &&
-    !(session.runtime?.hasRawTerminalViewSubscriber?.(id) ?? false)
+    !(session.runtime?.parts.views.hasRawTerminalViewSubscriber(id) ?? false)
   if (session.backgroundedDeliverySyncByPty.get(id) === background) {
     return
   }

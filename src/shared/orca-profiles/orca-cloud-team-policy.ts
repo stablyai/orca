@@ -7,12 +7,13 @@ import type { OrcaCloudTeamPolicy } from './orca-cloud-team-policy-schema'
 export type { RequiredPluginRule, OrcaCloudTeamPolicy } from './orca-cloud-team-policy-schema'
 
 export const ORCA_CLOUD_TEAM_SETTINGS = 'team_settings'
-export const ORCA_CLOUD_DESKTOP_REPORTING = 'desktop.deviceReporting'
+const ORCA_CLOUD_DESKTOP_REPORTING = 'desktop.deviceReporting'
 
 export const ORCA_CLOUD_TEAM_POLICY_FLAGS = {
   mobileRelay: 'relay.use',
   bots: 'desktop.bots',
   computerUse: 'desktop.computerUse',
+  agentFullAccess: 'agents.fullAccess',
   browserUse: 'desktop.browserUse',
   browserCookieImport: 'browser.cookieImport',
   browserPasswordImport: 'browser.passwordImport',

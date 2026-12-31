@@ -5,11 +5,11 @@ import { toast } from 'sonner'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
 import { botTarget } from '@/lib/bot-hosts'
-import { connectorDescription } from '../bots/bot-connector-descriptions'
+import { connectorDescription } from '../bots/connectors/bot-connector-descriptions'
 import { BotAppBrandLogo } from '../bots/apps/BotAppBrandLogo'
-import { BOT_CONNECTORS } from '../bots/bot-connectors'
-import { useConnectorSetup } from '../bots/ConnectorSetupDialogs'
-import { botErrorMessage } from '../bots/bot-presentation'
+import { BOT_CONNECTORS } from '../bots/connectors/bot-connectors'
+import { useConnectorSetup } from '../bots/connectors/ConnectorSetupDialogs'
+import { botErrorMessage } from '../bots/core/bot-presentation'
 import { refreshGoogle, useGoogleHost } from '../bots/google/google-connect-client'
 import { tellGoogleConnected } from '../bots/google/google-connected-answer'
 import { googleSignInChoices } from '../bots/google/google-account-readiness'
@@ -21,7 +21,8 @@ import { useGoogleNewApp } from '../bots/google/use-google-new-app'
 import { useGoogleSignIn } from '../bots/google/use-google-sign-in'
 import { useTurnOnBotGoogle } from '../bots/google/use-turn-on-bot-google'
 import { giveBotGoogleAccount, readFreshBot } from '../bots/google/give-bot-google-account'
-import type { Bot } from '../../../../shared/bot-types'
+import type { Bot } from '#shared/bot-types'
+import { errorMessage } from '#shared/errors/error-message'
 import {
   NativeChatCardActions,
   NativeChatCardFrame,
@@ -43,7 +44,7 @@ export function NativeChatGoogleOfferCard({
   messageId: string
 }): React.JSX.Element {
   const t = useTranslate()
-  const answering = useNativeChatOffer(bot.id, messageId)
+  const answering = useNativeChatOffer(bot.id, messageId, 'google')
   const chat = useContext(NativeChatBotKickoffContext)
   const setup = useConnectorSetup(bot)
   const turnOnGoogle = useTurnOnBotGoogle()
@@ -111,7 +112,7 @@ export function NativeChatGoogleOfferCard({
 
   const { newApp, updateNotice } = useGoogleNewApp(botTarget(bot), signIn, () => {
     void startGoogleSetupInChat(bot, 'chat', { newApp: true }).catch((error: unknown) =>
-      toast.error(error instanceof Error ? error.message : String(error))
+      toast.error(errorMessage(error))
     )
   })
 

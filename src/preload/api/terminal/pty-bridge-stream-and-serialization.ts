@@ -1,15 +1,15 @@
-import type { PtySessionLifecycle } from '../../../shared/terminal/pty/lifecycle/pty-listed-session'
+import type { PtySessionLifecycle } from '#shared/terminal/pty/lifecycle/pty-listed-session'
 import { ipcRenderer } from 'electron'
 import { subscribeToPty, sendPty } from './pty-direct-port-bridge'
-import type { PtyModelRestoreNeededEvent } from '../../../shared/terminal/replay/pty-model-restore-marker'
-import type { TerminalSideEffectBatch } from '../../../shared/terminal/output/terminal-side-effect-facts'
+import type { PtyModelRestoreNeededEvent } from '#shared/terminal/replay/pty-model-restore-marker'
+import type { TerminalSideEffectBatch } from '#shared/terminal/output/terminal-side-effect-facts'
 import type { PreloadApi } from '../../api-types'
-import type { TerminalProcessInspection } from '../../../shared/terminal/pty/lifecycle/terminal-process-inspection'
-import type { CodexSharedServerStatus } from '../../../shared/agent-launch/startup/codex-shared-server-command'
+import type { TerminalProcessInspection } from '#shared/terminal/pty/lifecycle/terminal-process-inspection'
+import type { CodexSharedServerStatus } from '#shared/agent-launch/startup/codex-shared-server-command'
 import type {
   NewerDaemonHeldScreen,
   NewerDaemonReopenResult
-} from '../../../shared/terminal/daemon/newer-daemon-hold'
+} from '#shared/terminal/daemon/newer-daemon-hold'
 
 export const ptyStreamAndSerializationApi = {
   inspectProcess: (
@@ -30,6 +30,8 @@ export const ptyStreamAndSerializationApi = {
     ipcRenderer.send('pty:cancelRunningWorkCheck', checkId),
   confirmForegroundProcess: (id: string): Promise<string | null> =>
     ipcRenderer.invoke('pty:confirmForegroundProcess', { id }),
+  confirmMouseTrackingStale: (id: string): Promise<boolean> =>
+    ipcRenderer.invoke('pty:confirmMouseTrackingStale', { id }),
   isCodexOnSharedServer: (id: string): Promise<CodexSharedServerStatus> =>
     ipcRenderer.invoke('pty:isCodexOnSharedServer', { id }),
   disableCodexSharedServerAutoStart: (id: string): Promise<boolean> =>
@@ -88,7 +90,9 @@ export const ptyStreamAndSerializationApi = {
       hostId?: string
       ptySourceDisowned?: true
       replacedByRestart?: true
+      sleptLate?: true
       hostLost?: true
+      hostStopping?: true
     }) => void
   ): (() => void) => {
     return subscribeToPty('pty:exit', callback)
@@ -143,8 +147,11 @@ export const ptyStreamAndSerializationApi = {
   management: {
     asyncIoHealth: () => ipcRenderer.invoke('pty:management:asyncIoHealth'),
     listSessions: () => ipcRenderer.invoke('pty:management:listSessions'),
+    unkeptTerminals: () => ipcRenderer.invoke('pty:management:unkeptTerminals'),
     killAll: () => ipcRenderer.invoke('pty:management:killAll'),
-    killOne: (args: { sessionId: string }) => ipcRenderer.invoke('pty:management:killOne', args),
+    killOne: (session) => ipcRenderer.invoke('pty:management:killOne', session),
+    killOlderHostSessions: (args) =>
+      ipcRenderer.invoke('pty:management:killOlderHostSessions', args),
     restart: (confirmedNonce) => ipcRenderer.invoke('pty:management:restart', confirmedNonce),
     macTccAttribution: () => ipcRenderer.invoke('pty:management:macTccAttribution'),
     resetFolderAccess: () => ipcRenderer.invoke('pty:management:resetFolderAccess'),

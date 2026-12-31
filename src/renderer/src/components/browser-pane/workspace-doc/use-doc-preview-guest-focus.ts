@@ -4,7 +4,7 @@ import {
   onTabStripPointerGestureRelease
 } from '../../tab-bar/strip/tab-strip-pointer-gesture'
 import { useWebviewDragPassthroughActive } from '../host-guest/drag/use-webview-drag-passthrough-active'
-import { isWebviewDragPassthroughActive } from '../host-guest/drag/webview-drag-passthrough'
+import { isWebviewDragPassthroughActive } from '@/lib/browser/guest/webview-drag-passthrough'
 
 const GUEST_FOCUS_FRAMES = 10
 

@@ -1,5 +1,4 @@
-import type { StateCreator } from 'zustand'
-import type { AppState } from '../types'
+import type { AppStoreGet, AppStoreSet } from '../types'
 import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
 import type { Repo } from '../../../../shared/repository/repo-types'
 import { yieldToEventLoop } from '../../../../shared/concurrency/event-loop-yield'
@@ -41,8 +40,8 @@ import {
 } from './wsl-moved-repo-ui-retention'
 
 export function createRuntimeRepoCatalogActions(
-  set: Parameters<StateCreator<AppState>>[0],
-  get: Parameters<StateCreator<AppState>>[1]
+  set: AppStoreSet,
+  get: AppStoreGet
 ): Pick<RepoSlice, 'fetchRuntimeEnvironmentRepos'> {
   return {
     fetchRuntimeEnvironmentRepos: async (environmentId, discoverWorkspaces) => {

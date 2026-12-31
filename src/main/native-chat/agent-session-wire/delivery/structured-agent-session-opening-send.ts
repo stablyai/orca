@@ -1,10 +1,10 @@
-import type { JournalWorkReader } from '../../agent-session-journal/journal-work-read'
-import type { SqlAgentSessionJournal } from '../../agent-session-journal/journal-sql-store'
+import type { JournalWorkReader } from '../../agent-session-journal/current-work/journal-work-read'
+import type { SqlAgentSessionJournal } from '../../agent-session-journal/store/journal-sql-store'
 import type { StructuredAgentSessionObservedWork } from '../observations/structured-agent-session-observed-work'
 import { selectableStructuredSubmission } from './structured-agent-session-input-selection'
 
 /** Opening obligations and raw root-turn evidence share the worker's read snapshot. */
-export async function structuredAgentSessionSendOpeningTurnInJournal(
+async function structuredAgentSessionSendOpeningTurnInJournal(
   readWork: JournalWorkReader,
   fence: number
 ): Promise<boolean> {

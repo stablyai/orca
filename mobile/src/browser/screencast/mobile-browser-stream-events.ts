@@ -57,9 +57,7 @@ export function handleBrowserScreencastEvent(args: HandleScreencastEventArgs): v
   } = args
 
   if (event.type === 'ready') {
-    clearStartupTimer()
-    // A stream that answers after the startup timeout is live after all.
-    setStreamStopped(null)
+    // Not live yet: only its first picture ends the startup wait.
     if (busyRef.current) {
       busyRef.current = false
       setBusy(false)
@@ -83,6 +81,9 @@ export function handleBrowserScreencastEvent(args: HandleScreencastEventArgs): v
     // An error frame before the end already said why.
     setStreamStopped((current) => current ?? translate('browser.stream.stopped', 'Stream stopped'))
   } else if (event.type === 'dialog') {
+    // A page held by its dialog paints nothing, so a missing picture says nothing about the display.
+    clearStartupTimer()
+    setStreamStopped(null)
     const dialogType = event.dialogType ?? 'alert'
     const message = event.message ?? translate('browser.stream.dialogTitle', 'Browser dialog')
     const nextOccurrence = (lastDialogOccurrence += 1)
@@ -118,7 +119,7 @@ export function handleBrowserScreencastEvent(args: HandleScreencastEventArgs): v
 
 export function readScreencastReady(
   payload: unknown
-): { subscriptionId: string; frameAck: unknown } | null {
+): { subscriptionId: string; frameAck: unknown; positionedWheel: boolean } | null {
   if (
     typeof payload !== 'object' ||
     payload === null ||
@@ -131,6 +132,7 @@ export function readScreencastReady(
   }
   return {
     subscriptionId: payload.subscriptionId,
-    frameAck: 'frameAck' in payload ? payload.frameAck : undefined
+    frameAck: 'frameAck' in payload ? payload.frameAck : undefined,
+    positionedWheel: 'positionedWheel' in payload && payload.positionedWheel === true
   }
 }

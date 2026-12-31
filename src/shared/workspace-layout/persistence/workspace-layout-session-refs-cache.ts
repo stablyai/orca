@@ -9,13 +9,11 @@ import { workspaceMembership } from './workspace-layout-load-slice'
 import {
   clearLatestDeltaSession,
   consumeLatestDeltaSession,
-  hasPendingSessionPatchDeltaFor,
-  MAX_SESSION_PATCH_DELTA_CHAIN,
   noteSlicedSessionPatch,
   patchDeltaKeysBetween
 } from './workspace-layout-session-patch-lineage'
 
-export { hasPendingSessionPatchDeltaFor, MAX_SESSION_PATCH_DELTA_CHAIN, noteSlicedSessionPatch }
+export { noteSlicedSessionPatch }
 
 export type SessionRefsIndex = ReverseIndexedMap<string, ReadonlySet<string>, string>
 
@@ -25,7 +23,7 @@ type WorkspaceRefsOf = (session: WorkspaceSessionState, key: string) => Set<stri
 export const MAX_SLICED_WORKSPACES = 64
 
 /** Enough hot partition slots for multi-host fleets (local + SSH + runtime + teammate homes) without unbounded growth. */
-export const MAX_CACHED_SESSION_SLOTS = 16
+const MAX_CACHED_SESSION_SLOTS = 16
 
 type SessionRefsSlot = {
   session: WorkspaceSessionState

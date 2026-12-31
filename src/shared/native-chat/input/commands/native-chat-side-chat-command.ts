@@ -130,13 +130,13 @@ export function isNativeChatPickedSkillDraft(
       spaces++
       cursor++
     }
-    if (cursor < draft.length && draft.charCodeAt(cursor) !== 62) {
-      if (
-        matchExactTokenAt(draft, cursor, skillOrigin) &&
-        (!hasSkillAt || hasSkillAt(cursor, skillOrigin))
-      ) {
-        return true
-      }
+    if (
+      cursor < draft.length &&
+      draft.charCodeAt(cursor) !== 62 &&
+      matchExactTokenAt(draft, cursor, skillOrigin) &&
+      (!hasSkillAt || hasSkillAt(cursor, skillOrigin))
+    ) {
+      return true
     }
     line = afterLineBreak(draft, nextLineEnd(draft, cursor))
   }

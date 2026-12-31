@@ -1,6 +1,6 @@
 /** Bridge WSL bash lacks OSC 7; read its shell folder before Sleep so wake avoids the spawn folder. Failures retain the old fallback. */
-import { toWindowsWslUncPath } from '../../../../shared/file-access/wsl-paths'
-import { redactPtyIdForDiagnostics } from '../../../../shared/terminal/pty/diagnostics/pty-delivery-diagnostics'
+import { toWindowsWslUncPath } from '#shared/file-access/wsl-paths'
+import { redactPtyIdForDiagnostics } from '#shared/terminal/pty/diagnostics/pty-delivery-diagnostics'
 import {
   paneShells,
   readWslGuestPaneProcesses
@@ -12,7 +12,7 @@ import { logWslPaneDiagnostic } from './daemon-wsl-diagnostic-log'
 const READ_BUDGET_MS = 3_000
 
 /** What a Sleep's folder read saw, for the one diagnostic line Sleep logs. */
-export type DaemonWslSleepCwdRead = {
+type DaemonWslSleepCwdRead = {
   cwd: string | null
   budgetMs: number
   /** Process rows the distro returned; null when it was not read, refused, failed or timed out. */
@@ -23,7 +23,7 @@ export type DaemonWslSleepCwdRead = {
 }
 
 /** The shell's folder in the bridge's UNC spelling, which wake reads; else null. */
-export async function readDaemonWslSleepCwd(
+async function readDaemonWslSleepCwd(
   pane: { paneKey: string; wslDistro: string; live: boolean },
   deadlineMs?: number,
   capMs = READ_BUDGET_MS
@@ -92,7 +92,7 @@ export async function readDaemonWslQuitCwds(
 }
 
 /** One info line per Sleep: which read ran, what it knew about the pane and what came back. */
-export function describeSleepFolderRead(
+function describeSleepFolderRead(
   sessionId: string,
   read: DaemonWslSleepCwdRead | { cwd: string | null },
   pane: { wslDistro?: string; paneKey?: string; live: boolean; elapsedMs: number },

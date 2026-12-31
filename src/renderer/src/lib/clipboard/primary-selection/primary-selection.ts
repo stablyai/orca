@@ -39,7 +39,7 @@ function getSelectionClipboardApi(): SelectionClipboardApi | null {
   return uiApi
 }
 
-export function shouldUseSystemPrimarySelectionClipboard(userAgent = getUserAgent()): boolean {
+function shouldUseSystemPrimarySelectionClipboard(userAgent = getUserAgent()): boolean {
   return isLinuxUserAgent(userAgent) && getSelectionClipboardApi() !== null
 }
 
@@ -74,10 +74,6 @@ export function consumePrimarySelectionNativePasteSuppression(now: number = Date
 
 export function isPrimarySelectionEnabled(): boolean {
   return enabled
-}
-
-export function getPrimarySelectionText(): string {
-  return enabled ? primarySelectionText : ''
 }
 
 export function setPrimarySelectionText(text: string): boolean {

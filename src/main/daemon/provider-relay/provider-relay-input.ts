@@ -1,4 +1,5 @@
-export const isHighSurrogate = (code: number): boolean => code >= 0xd800 && code <= 0xdbff
+import { ProviderRelayError } from '../protocol/provider-relay-error'
+import { isHighSurrogate } from '#shared/text/surrogate-safe-text-slice'
 
 /** An agent that stops reading must not grow the daemon's buffer without bound; the client retries. */
 const MAX_QUEUED_INPUT_BYTES = 16 * 1024 * 1024
@@ -22,7 +23,7 @@ export class ProviderRelayInput {
     const split = isHighSurrogate(joined.charCodeAt(joined.length - 1))
     const data = split ? joined.slice(0, -1) : joined
     if (this.stdin.writableLength + Buffer.byteLength(data) > MAX_QUEUED_INPUT_BYTES) {
-      throw new Error('Relay input is full')
+      throw new ProviderRelayError('relay_input_full')
     }
     this.carry = split ? joined.slice(-1) : ''
     return data

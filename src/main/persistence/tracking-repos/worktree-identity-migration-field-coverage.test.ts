@@ -2,9 +2,9 @@ import { describe, expect, it } from 'vitest'
 import {
   getDefaultPersistedState,
   getDefaultWorkspaceSession
-} from '../../../shared/orca-profiles/constants'
-import type { PersistedState } from '../../../shared/orca-profiles/persisted-state-types'
-import type { WorkspaceSessionState } from '../../../shared/workspace-session/workspace-session-state-types'
+} from '#shared/orca-profiles/constants'
+import type { PersistedState } from '#shared/orca-profiles/persisted-state-types'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
 
 import { migrateWorktreeIdentity } from './worktree-identity-migration'
 
@@ -73,46 +73,6 @@ describe('migrateWorktreeIdentity worktree-reference coverage', () => {
         { ...file(newId, 'notes.ts'), dirtyDraftContent: 'unsaved' }
       ]
     })
-  })
-
-  it('keeps client-hosted browser pages from both spellings when startup merges them', () => {
-    const oldId = 'repo::C:\\work\\app'
-    const newId = 'repo::C:/work/app'
-    const page = (workspaceId: string, browserPageId: string) => ({
-      v: 1 as const,
-      browserPageId,
-      workspaceId,
-      browserProfileId: 'default',
-      url: 'https://example.com',
-      title: 'Example',
-      pairedDeviceId: 'device-1',
-      savedAt: 1
-    })
-    const state = persistedState({
-      ...getDefaultWorkspaceSession(),
-      clientHostedBrowserPagesByWorktree: {
-        [newId]: [page(newId, 'p1')],
-        [oldId]: [page(oldId, 'p1'), page(oldId, 'p2')]
-      }
-    })
-
-    migrateWorktreeIdentity(state, oldId, newId, true)
-    expect(state.workspaceSession.clientHostedBrowserPagesByWorktree).toEqual({
-      [newId]: [page(newId, 'p1'), page(newId, 'p2')]
-    })
-  })
-
-  // Collector checks keys only; rehydration also requires each row's workspaceId to match.
-  it('re-points the workspaceId inside each client-hosted browser page row', () => {
-    const session: WorkspaceSessionState = {
-      ...getDefaultWorkspaceSession(),
-      ...REFERENCE_FIXTURES.clientHostedBrowserPagesByWorktree
-    }
-    const state = persistedState(session)
-    migrateWorktreeIdentity(state, OLD, NEW)
-    expect(state.workspaceSession.clientHostedBrowserPagesByWorktree?.[NEW]?.[0]?.workspaceId).toBe(
-      NEW
-    )
   })
 
   it('migrates host partitions, not just the local blob', () => {

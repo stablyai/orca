@@ -5,15 +5,15 @@ import {
   AGENT_SESSION_AVAILABILITY_METHOD,
   decodeAgentSessionAvailabilityFrame,
   type AgentSessionAgentAvailability
-} from '../../../../../src/shared/agent-session/agent-discovery/agent-session-agent-availability'
+} from '#shared/agent-session/agent-discovery/agent-session-agent-availability'
 import { isMobileMethodUnavailableError } from '../../../transport/rpc/mobile-method-unavailable'
 import type { RpcClient } from '../../../transport/rpc/rpc-client-contract'
 
-export type MobileStructuredAgentAvailability =
+type MobileStructuredAgentAvailability =
   | { state: 'pending' | 'unavailable' }
   | { state: 'received'; byAgent: ReadonlyMap<string, AgentSessionAgentAvailability> }
 
-export type MobileStructuredAgentAvailabilityFeed = {
+type MobileStructuredAgentAvailabilityFeed = {
   subscribe: (listener: () => void) => () => void
   getSnapshot: () => MobileStructuredAgentAvailability
   canReopen: () => boolean

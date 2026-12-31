@@ -1,27 +1,27 @@
 import {
   isOrcadMigrationLocalWslSource,
   requireOrcadMigrationSshSource
-} from '../../../../../shared/orcad-migration/orcad-migration-source-kind'
+} from '#shared/orcad-migration/orcad-migration-source-kind'
 import {
   getRepoExecutionHostId,
   LOCAL_EXECUTION_HOST_ID,
   toSshExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import type {
   OrcadMigrationCatalogPayload,
   OrcadMigrationManifestSource
-} from '../../../../../shared/orcad-migration/orcad-migration-manifest'
+} from '#shared/orcad-migration/orcad-migration-manifest'
 import {
   normalizeWorkspaceSessionKeyToWorkspaceId,
   parseWorkspaceKey
-} from '../../../../../shared/workspace/identity/workspace-scope'
-import type { PersistedState } from '../../../../../shared/orca-profiles/persisted-state-types'
+} from '#shared/workspace/identity/workspace-scope'
+import type { PersistedState } from '#shared/orca-profiles/persisted-state-types'
 import {
   getExecutionHostIdFromWorktreeHostIdentity,
   getWorktreeIdFromHostIdentity,
   isWorktreeHostIdentity
-} from '../../../../../shared/worktree/host-qualified-identity'
-import type { Repo } from '../../../../../shared/repository/repo-types'
+} from '#shared/worktree/host-qualified-identity'
+import type { Repo } from '#shared/repository/repo-types'
 import { ownerKeyBelongsToRepo } from '../../../../orca-profiles/project-transfer/profile-project-worktree-identity'
 import { repoBelongsToOrcadSource } from './orcad-source-ownership'
 
@@ -35,7 +35,7 @@ type OrcadMigrationScopeRows = {
 }
 
 /** A relay-era SSH target: its rows name the target, and live on the target's host id. */
-export type OrcadMigrationSshSourceScope = OrcadMigrationScopeRows & {
+type OrcadMigrationSshSourceScope = OrcadMigrationScopeRows & {
   kind: 'ssh-relay'
   targetId: string
   targetGeneration: number | null
@@ -43,7 +43,7 @@ export type OrcadMigrationSshSourceScope = OrcadMigrationScopeRows & {
 }
 
 /** Local projects inside one WSL distro: rows live on host `local`, and no SSH target is involved. */
-export type OrcadMigrationLocalWslSourceScope = OrcadMigrationScopeRows & {
+type OrcadMigrationLocalWslSourceScope = OrcadMigrationScopeRows & {
   kind: 'local-wsl'
   targetId: null
   targetGeneration: null
@@ -75,6 +75,19 @@ type OrcadMigrationScopeArgs = {
   catalog: OrcadMigrationCatalogPayload
   /** Detect repo IDs shared by other hosts. */
   repos: readonly Repo[]
+}
+
+/** One local project, whose unqualified rows are this computer's whoever else has the id. */
+export function localProjectScope(repoId: string): OrcadMigrationLocalWslSourceScope {
+  return {
+    kind: 'local-wsl',
+    targetId: null,
+    targetGeneration: null,
+    hostId: LOCAL_EXECUTION_HOST_ID,
+    repoIds: new Set([repoId]),
+    folderWorkspaceKeys: new Set(),
+    sharedRepoIds: new Set()
+  }
 }
 
 /** For the SSH conversion's own steps (census, subtraction): a WSL manifest reaching them throws. */

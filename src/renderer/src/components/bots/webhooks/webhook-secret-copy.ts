@@ -1,6 +1,6 @@
 import { toast } from 'sonner'
 import { translate } from '@/i18n/i18n'
-import { joinSentences, sentenceStop } from '../../../../../shared/text/sentence-joining'
+import { joinSentences, sentenceStop } from '#shared/text/sentence-joining'
 
 /** Copies a key or secret through the secret clipboard; where the clear isn't promised, the toast says so.
  *  `quiet`: the caller shows the copy itself, so only that warning toasts. Resolves whether it copied. */

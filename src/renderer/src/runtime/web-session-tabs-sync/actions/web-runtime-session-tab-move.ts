@@ -1,8 +1,8 @@
-import type { RuntimeRpcResponse } from '../../../../../shared/remote-runtime/rpc/runtime-rpc-envelope'
+import type { RuntimeRpcResponse } from '#shared/remote-runtime/rpc/runtime-rpc-envelope'
 import type {
   RuntimeMobileSessionTabMove,
   RuntimeMobileSessionTabMoveResult
-} from '../../../../../shared/remote-runtime/session-graph/runtime-session-contracts'
+} from '#shared/remote-runtime/session-graph/runtime-session-contracts'
 import { useAppStore } from '../../../store/index'
 import { unwrapRuntimeRpcResult } from '../../rpc/calls/runtime-rpc-result'
 import { toRuntimeWorktreeSelector } from '../../rpc/targets/runtime-worktree-selector'
@@ -13,7 +13,8 @@ import {
 import {
   isWebTerminalSurfaceTabId,
   toHostSessionTabId
-} from '../../../../../shared/workspace-layout/terminal-surface-id'
+} from '#shared/workspace-layout/terminal-surface-id'
+import { errorMessage } from '#shared/errors/error-message'
 import {
   captureRuntimeEnvironmentCall,
   captureWebSessionIntentOwner,
@@ -109,10 +110,7 @@ export async function moveWebRuntimeSessionTab(
     if (args.kind === 'reorder') {
       clearWebSessionReorderIntent(intentOwner, args.worktreeId, args.targetGroupId)
     }
-    console.warn(
-      '[web-runtime-session] failed to move tab:',
-      error instanceof Error ? error.message : String(error)
-    )
+    console.warn('[web-runtime-session] failed to move tab:', errorMessage(error))
     return false
   }
 }

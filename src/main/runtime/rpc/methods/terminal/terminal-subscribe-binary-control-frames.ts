@@ -3,7 +3,7 @@ import {
   TerminalStreamOpcode,
   decodeTerminalStreamJson,
   decodeTerminalStreamText
-} from '../../../../../shared/terminal/stream/terminal-stream-protocol'
+} from '#shared/terminal/stream/terminal-stream-protocol'
 import { isTerminalInputLockedForClient, sendTerminalStreamInput } from './terminal-input-delivery'
 import type { TerminalSubscriptionArgs } from './terminal-subscribe-types'
 import { chainPassiveDesktopResize, updateViewportForClient } from './terminal-viewport-update'
@@ -125,7 +125,7 @@ export function registerTerminalSubscribeBinaryControlFrames(
           .getDesktopClaimTail()
           .then(
             () =>
-              runtime.updateRemoteDesktopViewer(
+              runtime.parts.views.updateRemoteDesktopViewer(
                 ptyId,
                 remoteDesktopSubscriptionKey,
                 clientId,
@@ -134,7 +134,7 @@ export function registerTerminalSubscribeBinaryControlFrames(
                 true
               ),
             () =>
-              runtime.updateRemoteDesktopViewer(
+              runtime.parts.views.updateRemoteDesktopViewer(
                 ptyId,
                 remoteDesktopSubscriptionKey,
                 clientId,

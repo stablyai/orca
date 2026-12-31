@@ -6,7 +6,7 @@ import { Label } from '@/components/ui/label'
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
-import type { SkillInstallProviderId } from '../../../../../shared/skills/installation/skill-install-providers'
+import type { SkillInstallProviderId } from '#shared/skills/installation/skill-install-providers'
 import {
   groupSkillInstallProviders,
   toggledSkillProviderSelection
@@ -208,7 +208,7 @@ export function SkillInstallAgentPicker({
                 type="button"
                 disabled={busy}
                 onClick={allSelectableChosen ? clearSelectable : selectAll}
-                className="cursor-pointer text-[11px] text-muted-foreground transition-colors hover:text-foreground focus-visible:outline-none"
+                className="cursor-pointer rounded-sm text-[11px] text-muted-foreground outline-offset-2 transition-colors hover:text-foreground"
               >
                 {allSelectableChosen
                   ? t('auto.components.skills.install.deselectAll', 'Deselect all')

@@ -7,9 +7,9 @@ import {
 // Single event loop makes booking cap/budget admission and accounting atomic without locks.
 
 // A connection unit held for a booked host until its hello consumes it or the TTL ends.
-export type BookingUnit = { release(): void }
+type BookingUnit = { release(): void }
 
-export type BookingCapacity = {
+type BookingCapacity = {
   // Null when one more unit would cross the cell's placement ceiling.
   tryReserve(): BookingUnit | null
   canReserve(): boolean
@@ -17,14 +17,14 @@ export type BookingCapacity = {
 
 export type CellAdmitMode = 'db' | 'reserve'
 
-export type ReserveContext = {
+type ReserveContext = {
   mode: CellAdmitMode
   draining: boolean
   // The epoch this host is seated at here, if it is.
   seatedEpoch: (userId: string, relayHostId: string) => number | undefined
 }
 
-export type CellBooking = {
+type CellBooking = {
   userId: string
   relayHostId: string
   epoch: number
@@ -39,7 +39,7 @@ function hostKey(userId: string, relayHostId: string): string {
   return `${userId}\u0000${relayHostId}`
 }
 
-export class IntakeBucket {
+class IntakeBucket {
   private tokens: number
   private refilledAt: number
 
@@ -60,7 +60,9 @@ export class IntakeBucket {
   }
 
   take(now: number): boolean {
-    if (this.available(now) < 1) return false
+    if (this.available(now) < 1) {
+      return false
+    }
     this.tokens -= 1
     return true
   }
@@ -87,17 +89,27 @@ export class CellReserveBook {
   ): ReserveOutcome {
     const now = this.now()
     this.sweep(now)
-    if (context.mode !== 'reserve' && !dryRun) return { outcome: 'off' }
-    if (context.draining) return { outcome: 'draining' }
+    if (context.mode !== 'reserve' && !dryRun) {
+      return { outcome: 'off' }
+    }
+    if (context.draining) {
+      return { outcome: 'draining' }
+    }
     const key = hostKey(item.userId, item.relayHostId)
     const seated = context.seatedEpoch(item.userId, item.relayHostId)
     const booked = this.bookings.get(key)
     const known = Math.max(seated ?? 0, booked?.epoch ?? 0)
     if (item.sticky) {
-      if (known > item.epoch) return { outcome: 'seated-newer', epoch: known }
-      if (seated === item.epoch) return { outcome: 'ok' }
+      if (known > item.epoch) {
+        return { outcome: 'seated-newer', epoch: known }
+      }
+      if (seated === item.epoch) {
+        return { outcome: 'ok' }
+      }
       if (booked?.epoch === item.epoch) {
-        if (!dryRun) booked.expiresAt = Math.max(booked.expiresAt, now + item.ttlMs)
+        if (!dryRun) {
+          booked.expiresAt = Math.max(booked.expiresAt, now + item.ttlMs)
+        }
         return { outcome: 'ok' }
       }
     } else if (known >= item.epoch) {
@@ -105,13 +117,23 @@ export class CellReserveBook {
     }
     // A lower-epoch booking for this host hands its unit to the new one.
     const heldUnit = booked && !booked.handedOff ? booked.unit : undefined
-    if (!heldUnit && !this.capacity.canReserve()) return { outcome: 'full' }
+    if (!heldUnit && !this.capacity.canReserve()) {
+      return { outcome: 'full' }
+    }
     // The post-restart sticky re-booking books nothing new, so it takes no token.
-    if (!item.sticky && this.intake.available(now) < 1) return { outcome: 'intake' }
-    if (dryRun) return { outcome: 'ok' }
+    if (!item.sticky && this.intake.available(now) < 1) {
+      return { outcome: 'intake' }
+    }
+    if (dryRun) {
+      return { outcome: 'ok' }
+    }
     const unit = heldUnit ?? this.capacity.tryReserve()
-    if (!unit) return { outcome: 'full' }
-    if (!item.sticky) this.intake.take(now)
+    if (!unit) {
+      return { outcome: 'full' }
+    }
+    if (!item.sticky) {
+      this.intake.take(now)
+    }
     this.bookings.set(key, {
       userId: item.userId,
       relayHostId: item.relayHostId,
@@ -132,16 +154,20 @@ export class CellReserveBook {
   // Upgrade takes the booking’s unit to count once; epoch-less upgrade still needs exact-epoch take at hello.
   handOff(userId: string, relayHostId: string): void {
     const booking = this.bookings.get(hostKey(userId, relayHostId))
-    if (!booking || booking.handedOff || booking.expiresAt <= this.now()) return
+    if (!booking || booking.handedOff || booking.expiresAt <= this.now()) {
+      return
+    }
     booking.handedOff = true
     booking.unit.release()
   }
 
-  // The hello's rule 1: a booking for this host at exactly this epoch admits it once.
+  // At hello, a booking for this host at exactly this epoch admits it once.
   take(userId: string, relayHostId: string, epoch: number): CellBooking | null {
     const key = hostKey(userId, relayHostId)
     const booking = this.bookings.get(key)
-    if (!booking || booking.epoch !== epoch || booking.expiresAt <= this.now()) return null
+    if (!booking || booking.epoch !== epoch || booking.expiresAt <= this.now()) {
+      return null
+    }
     this.bookings.delete(key)
     booking.unit.release()
     const { unit: _unit, ...held } = booking
@@ -150,13 +176,17 @@ export class CellReserveBook {
 
   // Leaving reserve mode, or the cell starting to drain, voids every booking.
   clear(): void {
-    for (const booking of this.bookings.values()) booking.unit.release()
+    for (const booking of this.bookings.values()) {
+      booking.unit.release()
+    }
     this.bookings.clear()
   }
 
   sweep(now = this.now()): void {
     for (const [key, booking] of this.bookings) {
-      if (booking.expiresAt > now) continue
+      if (booking.expiresAt > now) {
+        continue
+      }
       this.bookings.delete(key)
       booking.unit.release()
     }

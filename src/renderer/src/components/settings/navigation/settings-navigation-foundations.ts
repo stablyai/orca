@@ -1,14 +1,15 @@
 import type { MutableRefObject } from 'react'
-import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
-import type { SpeechModelState } from '../../../../../shared/speech/speech-types'
-import type { SourceControlAiSettings } from '../../../../../shared/source-control/ai/settings/source-control-ai-settings-types'
-import { normalizeSourceControlAiSettings } from '../../../../../shared/source-control/ai/settings/source-control-ai-settings'
-import { getDefaultVoiceSettings } from '../../../../../shared/orca-profiles/constants'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
+import type { SpeechModelState } from '#shared/speech/speech-types'
+import type { SourceControlAiSettings } from '#shared/source-control/ai/settings/source-control-ai-settings-types'
+import { normalizeSourceControlAiSettings } from '#shared/source-control/ai/settings/source-control-ai-settings'
+import { getDefaultVoiceSettings } from '#shared/orca-profiles/constants'
 import type {
   SettingsNavSection,
   SettingsNavTarget
 } from '@/components/settings/navigation/settings-navigation-types'
 import type { SettingsDeepLinkTargetWatch } from './settings-deep-link-target-watcher'
+import { isBotWorkChoicesRowId } from '@/lib/bots/settings/bot-work-choices-row-id'
 import { botSettingsSectionId } from '../bots/bot-settings-section-ids'
 import { cancelSettingsListReveal } from '../section-layout/settings-list-scroll'
 import { parseSettingsTitleTargetId } from '../section-layout/settings-target-highlight'
@@ -23,7 +24,7 @@ export function getSettingsSectionId(
   repoIdToRepresentative: Map<string, string>,
   sectionId?: string
 ): string {
-  if (pane === 'bots' && sectionId) {
+  if (pane === 'bots' && sectionId && !isBotWorkChoicesRowId(sectionId)) {
     return botSettingsSectionId(sectionId)
   }
   if (pane === 'repo' && repoId) {
@@ -131,10 +132,10 @@ export function scrollSubsectionIntoView(
   }
   const containerRect = container.getBoundingClientRect()
   const targetRect = target.getBoundingClientRect()
-  // Keep the group's context when a search result is already in view.
+  // Keep the group's context when a search result, or a row a notice names, is already in view.
   if (
     scrollMode === 'if-needed' &&
-    parseSettingsTitleTargetId(targetId) !== null &&
+    (parseSettingsTitleTargetId(targetId) !== null || isBotWorkChoicesRowId(targetId)) &&
     targetRect.top >= containerRect.top &&
     targetRect.bottom <= containerRect.bottom
   ) {
@@ -145,6 +146,41 @@ export function scrollSubsectionIntoView(
   container.scrollTo({ top: Math.min(Math.max(0, targetTop - 16), maxScrollTop) })
 }
 
+/** A signal that ends with the user's next input, so a late scroll never fights their own. */
+export function abortOnUserInput(): AbortController {
+  const controller = new AbortController()
+  const { signal } = controller
+  for (const input of ['wheel', 'pointerdown', 'keydown']) {
+    window.addEventListener(input, () => controller.abort(), { capture: true, signal })
+  }
+  return controller
+}
+
+/** Scrolls to a cut-off row again, once the sections opening around it have their full height. */
+export async function rescrollOpenedSettingsTarget(
+  targetId: string,
+  container: HTMLElement | null,
+  signal: AbortSignal
+): Promise<void> {
+  const target = getSettingsScrollTarget(targetId, container)
+  // Why wait: a busy first render starts the opening later than any fixed delay expects.
+  const opening = document.getAnimations().filter(({ effect }) => {
+    const element = effect instanceof KeyframeEffect ? effect.target : null
+    // An endless animation never finishes.
+    const ends = effect?.getComputedTiming().endTime !== Infinity
+    return ends && element !== target && element?.contains(target)
+  })
+  await Promise.allSettled(opening.map((animation) => animation.finished))
+  if (signal.aborted || !target || !container) {
+    return
+  }
+  const targetRect = target.getBoundingClientRect()
+  const containerRect = container.getBoundingClientRect()
+  if (targetRect.top < containerRect.top || targetRect.bottom > containerRect.bottom) {
+    scrollSubsectionIntoView(targetId, container)
+  }
+}
+
 export function scrollActiveSettingsNavItemIntoView(container: HTMLElement | null): void {
   const active = container?.querySelector<HTMLElement>('[data-current="true"]')
   if (!container || !active) {
@@ -152,7 +188,11 @@ export function scrollActiveSettingsNavItemIntoView(container: HTMLElement | nul
   }
   const containerRect = container.getBoundingClientRect()
   const activeRect = active.getBoundingClientRect()
-  if (activeRect.top >= containerRect.top && activeRect.bottom <= containerRect.bottom) {
+  const coveredBottom = Number.parseFloat(getComputedStyle(container).scrollPaddingBottom) || 0
+  if (
+    activeRect.top >= containerRect.top &&
+    activeRect.bottom <= containerRect.bottom - coveredBottom
+  ) {
     return
   }
   active.scrollIntoView({ block: 'center' })
@@ -196,15 +236,4 @@ export function cancelPendingSettingsDeepLinkTargetWatch(
 ): void {
   watchRef.current?.cancel()
   watchRef.current = null
-}
-
-export function isEditableTarget(target: EventTarget | null): boolean {
-  if (!(target instanceof HTMLElement)) {
-    return false
-  }
-  if (target.isContentEditable) {
-    return true
-  }
-  const tag = target.tagName
-  return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT'
 }

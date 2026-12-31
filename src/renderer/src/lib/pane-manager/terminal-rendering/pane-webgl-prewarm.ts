@@ -1,11 +1,7 @@
+import { isPaneAwaitingWebglAddon } from './pane-webgl-pending'
 import type { ManagedPaneInternal } from '../pane-manager-types'
 import { clearPaneWebglContextLossForRetry } from './pane-webgl-reattach'
-import {
-  attachWebgl,
-  isPaneAwaitingWebglAddon,
-  isPaneWebglContextLost,
-  shouldUseTerminalWebgl
-} from './pane-webgl-renderer'
+import { attachWebgl, isPaneWebglContextLost, shouldUseTerminalWebgl } from './pane-webgl-renderer'
 import {
   getAttachedTerminalRenderer,
   restoreDomRendererIfMissing

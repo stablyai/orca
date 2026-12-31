@@ -1,12 +1,7 @@
 import { Settings } from 'lucide-react-native'
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
-import { Animated as ScrollAnimated, RefreshControl } from 'react-native'
-import Animated, {
-  FadeIn,
-  ReduceMotion,
-  withTiming,
-  type LayoutAnimationsValues
-} from 'react-native-reanimated'
+import { Animated as ScrollAnimated } from 'react-native'
+import { RefreshControl } from '../../components/list/RefreshControl'
 import { rowWorks } from '../../agents/agent-list-rows'
 import { NavBarButton } from '../../components/nav-bar/NavBarButton'
 import { useReduceMotion } from '../../platform/accessibility/use-reduced-motion'
@@ -15,7 +10,7 @@ import { useResponsiveLayout } from '../../layout/responsive-layout'
 import { peekSettledHostList } from '../../host-catalog/host-list-load-sharing'
 import { spacing } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
-import type { HostCatalogEntry } from '../../host-catalog/host-profile'
+import type { HomeComputer } from '../../account/computers/account-computers'
 import { MobileHomeAppUpdateCard } from '../MobileHomeAppUpdateCard'
 import { MobileHomeEmptyState } from '../MobileHomeEmptyState'
 import { MobileHomeHostList } from '../MobileHomeHostList'
@@ -23,6 +18,7 @@ import { MobileHomeAppMoveBanner } from '../MobileHomeAppMoveBanner'
 import { FeedSkeletonRows } from './FeedSkeletonRows'
 import { FEED_WORKING_SHOWN, MobileHomeFeedAgents } from '../MobileHomeFeedAgents'
 import { MobileHomeBotStrip } from '../bots/MobileHomeBotStrip'
+import { useHomeBotFaces } from '../bots/use-home-bot-pins'
 import {
   recordFeedPreviewLayout,
   useDelayedReveal,
@@ -30,8 +26,9 @@ import {
   usePreviewLayout,
   useWaitOver
 } from '../feed-preview-layout'
-import { HOME_EASE_OUT } from './home-tabs'
+import { GlidingSection } from './feed-section-motion'
 import { MobileHomeTabHeader, useMobileHomeTabTitle } from './MobileHomeTabHeader'
+import { useOrderHold } from './use-list-order-hold'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
 import { FeedSearch, type FeedSearchProps } from '../search/FeedSearch'
 
@@ -42,9 +39,9 @@ export function MobileHomeFeedTab(
     onSeeAllAgents: () => void
     onSeeAllBots: () => void
     onSeeAllAsks: () => void
-    onOpenHost: (host: HostCatalogEntry) => void
-    onOpenHostActions: (host: HostCatalogEntry) => void
-    onRemoveHost: (host: HostCatalogEntry) => void
+    onOpenHost: (host: HomeComputer) => void
+    onOpenHostActions: (host: HomeComputer) => void
+    onRemoveHost: (host: HomeComputer) => void
     onPairDesktop: () => void
     onPastePairingCode: (code: string) => void
     onOpenSettings: () => void
@@ -76,8 +73,15 @@ export function MobileHomeFeedTab(
   // Each section settles once per launch; a later refresh or reconnect never brings placeholders back.
   const botsDone = useLatch(catalogIn && data.bots.firstListed)
   const activeDone = useLatch(catalogIn && !data.activePending)
-  const { asks, askingBotIds, unfetchedAsks, unfetchedBots, unfetchedItemsByBot, loading } =
-    data.needsYou
+  const {
+    asks,
+    awayAsks,
+    askingBotIds,
+    unfetchedAsks,
+    unfetchedBots,
+    unfetchedItemsByBot,
+    loading
+  } = data.needsYou
   const asksLoading = !botsDone || loading
   // Ready chats render immediately without waiting on bot item reads; FeedSection keeps its last
   // settled height until bot asks also settle (or the wait ends) so Computers never jumps twice.
@@ -90,6 +94,7 @@ export function MobileHomeFeedTab(
   const preview = usePreviewLayout(revealed)
   const [peekedComputers] = useState(() => peekSettledHostList()?.catalog.length)
   const botsTotal = data.bots.rows.length
+  const faces = useHomeBotFaces(data.bots, askingBotIds)
   useEffect(() => {
     if (botsDone) {
       recordFeedPreviewLayout({ botsTotal })
@@ -119,10 +124,12 @@ export function MobileHomeFeedTab(
   )
   // An unpaired phone never flashes placeholders: they wait for a computer the phone last knew.
   const expectedComputers = peekedComputers ?? preview.computerCount ?? 0
-  if (!catalogIn && expectedComputers === 0) {
+  const hasComputers = catalogIn ? data.hostCatalog.length > 0 : expectedComputers > 0
+  const orderHold = useOrderHold(props.active && hasComputers, tabTitle.scrollProps.onScroll)
+  if (!catalogIn && !hasComputers) {
     return header
   }
-  if (catalogIn && data.hostCatalog.length === 0) {
+  if (!hasComputers) {
     return (
       <>
         {header}
@@ -148,8 +155,10 @@ export function MobileHomeFeedTab(
       <FeedSearch {...props}>
         <ScrollAnimated.ScrollView
           {...tabTitle.scrollProps}
+          {...orderHold.scrollProps}
           contentContainerStyle={[
-            { paddingBottom: props.bottomInset + props.barHeight },
+            // The search bar's height already counts the tab bar it stands on.
+            { paddingBottom: Math.max(props.bottomInset, props.barHeight + spacing.xl) },
             isWideLayout && { maxWidth: contentMaxWidth, width: '100%', alignSelf: 'center' }
           ]}
           refreshControl={
@@ -167,7 +176,9 @@ export function MobileHomeFeedTab(
             </FeedSection>
             <FeedSection hold={!botsDone} bleed>
               <MobileHomeBotStrip
-                rows={data.bots.rows}
+                active={props.active}
+                holdOrder={orderHold.holding}
+                rows={faces}
                 placeholders={botPlaceholders}
                 placeholdersHidden={!revealed}
                 askingBotIds={askingBotIds}
@@ -183,12 +194,14 @@ export function MobileHomeFeedTab(
               <MobileHomeFeedAgents
                 rows={data.activeAgents}
                 pending={!agentsDone}
+                answers={data.answers}
                 placeholder={activePlaceholder}
                 hosts={data.sortedHosts}
                 handlers={props.agentHandlers}
                 first={!hasBots}
                 onSeeAll={props.onSeeAllAgents}
                 asks={asks}
+                awayAsks={awayAsks}
                 unfetchedAsks={unfetchedAsks}
                 unfetchedBots={unfetchedBots}
                 unfetchedItemsByBot={unfetchedItemsByBot}
@@ -196,6 +209,7 @@ export function MobileHomeFeedTab(
                 now={data.agentList.now}
                 onSeeAllAsks={props.onSeeAllAsks}
                 bots={data.bots.rows}
+                holdOrder={orderHold.holding}
               />
             </FeedSection>
             <FeedSection bleed>
@@ -244,23 +258,6 @@ export function MobileHomeFeedTab(
 const recordAgentsHeight = (height: number) =>
   height > 0 ? recordFeedPreviewLayout({ agentsHeight: Math.round(height) }) : undefined
 
-const SECTION_MOVE_MS = 220
-
-// LinearTransition's glide, written out: the native bundle leaves Reanimated's transition presets out.
-function sectionLayout(values: LayoutAnimationsValues) {
-  'worklet'
-  const timing = { duration: SECTION_MOVE_MS, easing: HOME_EASE_OUT }
-  return {
-    initialValues: { originY: values.currentOriginY, height: values.currentHeight },
-    animations: {
-      originY: withTiming(values.targetOriginY, timing),
-      height: withTiming(values.targetHeight, timing)
-    }
-  }
-}
-// Reduce Motion keeps this fade (the glide is what it drops), so Reanimated mustn't skip it.
-const SECTION_ENTERING = FadeIn.duration(180).easing(HOME_EASE_OUT).reduceMotion(ReduceMotion.Never)
-
 /** Whether Feed's sections animate: only while Feed is the shown tab, from its second frame. */
 const FeedMotionContext = createContext(false)
 
@@ -307,7 +304,9 @@ function FeedSection({
   const reduceMotion = useReduceMotion()
   const [held, setHeld] = useState<number | null>(null)
   return (
-    <Animated.View
+    <GlidingSection
+      fades={animate}
+      glides={animate && !reduceMotion}
       style={[
         !bleed && styles.content,
         hold && held !== null && { minHeight: held },
@@ -320,11 +319,9 @@ function FeedSection({
         }
         onHeight?.(height)
       }}
-      entering={animate ? SECTION_ENTERING : undefined}
-      layout={animate && !reduceMotion ? sectionLayout : undefined}
     >
       {children}
-    </Animated.View>
+    </GlidingSection>
   )
 }
 

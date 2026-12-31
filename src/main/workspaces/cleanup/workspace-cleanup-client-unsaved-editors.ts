@@ -23,7 +23,7 @@ export function reportClientUnsavedEditors(
     byReporter = new Map()
     reports.set(connectionId, byReporter)
     const owned = reports
-    runtime.registerSubscriptionCleanup(
+    runtime.parts.events.subscriptions.register(
       `workspace-cleanup-unsaved-editors:${connectionId}`,
       () => {
         owned.delete(connectionId)

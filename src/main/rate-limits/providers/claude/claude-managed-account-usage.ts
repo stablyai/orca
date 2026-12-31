@@ -1,16 +1,17 @@
-import type { ProviderRateLimits } from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
+import type { ProviderRateLimits } from '#shared/agent-usage/rate-limits/rate-limit-types'
 import {
   getClaudeProfileRouter,
   getClaudeWslProfileRouter
 } from '../../../claude-accounts/profiles/routing/claude-profile-installed-router'
-import { toWindowsWslPath } from '../../../../shared/file-access/wsl-paths'
+import { requireRunningForReads } from '../../../claude-accounts/profiles/wsl/claude-profile-wsl-address'
+import { toWindowsWslPath } from '#shared/file-access/wsl-paths'
 import type { ClaudeManagedAccountUsageOptions } from './claude-usage-fetch-options'
 import type { ClaudeUsageAdmissionOutcome } from './claude-usage-holds'
 import type { ClaudeRuntimeAuthPreparation } from '../../../claude-accounts/runtime-auth/runtime-auth-types'
 import { fetchActiveClaudeRateLimits } from './claude-active-usage-fetch'
 import { claudeUsageUnavailable, makeClaudeUsageResult } from './claude-usage-result'
 import { blockedWslDistroForPath } from '../../../wsl/filesystem/wsl-unc-access-gate'
-import { HOST_SYSTEM_DEFAULT_USAGE_IDS } from '../../../../shared/agent-accounts/host-system-default-usage'
+import { HOST_SYSTEM_DEFAULT_USAGE_IDS } from '#shared/agent-accounts/host-system-default-usage'
 
 /** Derive host account folders from account ids, never stored paths. */
 export type InactiveClaudeAccount = {
@@ -66,13 +67,14 @@ async function readInactiveClaudeAccountUsage(
   }
   // A stopped distro can block UNC reads for minutes and strand the sequential inactive-account loop.
   const guestRoot = toWindowsWslPath('/', distro)
-  // A list still naming a stopping distro must not let the reads below boot it (E9).
+  // A list still naming a stopping distro must not let the reads below boot it.
   if (await blockedWslDistroForPath(guestRoot)) {
     return claudeUsageUnavailable()
   }
   if (options.signal?.aborted) {
     return claudeUsageUnavailable()
   }
+  const requireRunning = requireRunningForReads(distro)
   const ac = new AbortController()
   const onAbort = () => ac.abort()
   options.signal?.addEventListener('abort', onAbort, { once: true })
@@ -80,7 +82,10 @@ async function readInactiveClaudeAccountUsage(
   timer.unref?.()
   try {
     const read = router
-      .accountUsagePreparation(distro, account.id)
+      .accountUsagePreparation(distro, account.id, async () => {
+        await requireRunning()
+        ac.signal.throwIfAborted()
+      })
       .then((a) =>
         ac.signal.aborted
           ? claudeUsageUnavailable()
@@ -125,8 +130,7 @@ function readLogin(
   const read = fetchActiveClaudeRateLimits({
     signal: options.signal,
     authPreparation,
-    includeResetGrants: false,
-    explicit: false,
+    explicit: options.explicit === true,
     requestedAt: options.requestedAt,
     paceBeforeDispatch: options.paceBeforeDispatch,
     shouldCancelBeforeSend: options.shouldCancelBeforeSend,

@@ -1,25 +1,33 @@
 // Lazy host coordinator for Telegram: owns bots.enc, state.json, pollers, router, and bridge.
-import type { Bot } from '../../shared/bot-types'
+import type { Bot } from '#shared/bot-types'
 import {
   BOT_TELEGRAM_OFF,
   type ConnectorTelegramBotStatus
-} from '../../shared/connector-bot-telegram-contract'
+} from '#shared/connector-bot-telegram-contract'
 import type { ConnectorReplyJournal } from '../connector-cloud/connector-reply-outbox'
 import type { ExternalConversationHost } from '../external-conversations/external-conversation-host'
 import type { ExternalConversationSeam } from '../external-conversations/external-conversation-seam'
+import { localItemCards } from '../bots/items/bot-item-local-cards'
 import { createLocalReplyBinding } from '../local-connectors/disconnect-replies'
+import type { LocalMessageTriggers } from '../local-connectors/message-triggers'
 import { redactTelegramTokenFromText, type TelegramUser } from './telegram-api-types'
-import { displayNameOf, resolveTelegramOwnerPlace } from './telegram-addressing'
+import {
+  displayNameOf,
+  resolveTelegramOwnerPlace,
+  telegramReplyAccount
+} from './telegram-addressing'
 import type { TelegramRouteDecision } from './telegram-addressing'
 import { TelegramBotApiClient } from './telegram-bot-api'
 import { TelegramBridge } from './telegram-bridge'
-import { TelegramClaimCodes } from './telegram-claim-codes'
+import { ClaimCodes } from '../local-connectors/claim-codes'
 import {
   defaultTelegramCredentialStorePath,
   TelegramCredentialStore,
   type TelegramBotCredential
 } from './telegram-credential-store'
 import { applyTelegramDefaultSettings } from './telegram-group-privacy'
+import { claimTelegramUpdate, unclaimedTelegramUpdate } from './telegram-message-claims'
+import { startTelegramMessageRuns, type TelegramUnaskedMessage } from './telegram-message-triggers'
 import { TelegramPollerManager } from './telegram-poller'
 import { telegramOwnerEdit, toTelegramBotStatus } from './telegram-link-record'
 import { TelegramRecentContext } from './telegram-recent-context'
@@ -43,6 +51,8 @@ export type TelegramHostServiceDeps = {
   /** Writes the bot record; a claimed owner is saved on its Telegram link. */
   updateBot?: UpdateBotFn
   onStateChanged?: () => void
+  /** Starts this host's automations on group messages. */
+  messageTriggers?: LocalMessageTriggers
 }
 
 export class TelegramHostService {
@@ -52,7 +62,7 @@ export class TelegramHostService {
   readonly poller: TelegramPollerManager
   readonly router: TelegramRouter
   readonly bridge: TelegramBridge
-  readonly claimCodes: TelegramClaimCodes
+  readonly claimCodes: ClaimCodes
   private readonly isEnabled: () => boolean
   private readonly replies = createLocalReplyBinding('telegram', () => this.deps.replyJournal)
   private readonly botsCache = new Map<string, TelegramBotCredential>()
@@ -62,13 +72,16 @@ export class TelegramHostService {
 
   constructor(private readonly deps: TelegramHostServiceDeps) {
     this.isEnabled = deps.isEnabled ?? telegramConnectorOn
-    this.claimCodes = new TelegramClaimCodes(deps.now)
+    this.claimCodes = new ClaimCodes(deps.now)
     this.credentialStore =
       deps.credentialStore ??
       new TelegramCredentialStore(defaultTelegramCredentialStorePath(deps.userDataPath))
     this.stateStore =
       deps.stateStore ?? new TelegramStateStore(defaultTelegramStatePath(deps.userDataPath))
-    const findBot = (botId: string) => deps.getBots().find((b) => b.id === botId) ?? null
+    const findBot = (botId: string) => {
+      const bot = deps.getBots().find((b) => b.id === botId)
+      return bot ? this.stateStore.withGroupsNow(bot) : null
+    }
     this.bridge = new TelegramBridge({
       seam: deps.seam,
       host: deps.host,
@@ -88,23 +101,40 @@ export class TelegramHostService {
       recentContext: this.recentContext,
       getBot: findBot,
       claimOwner: (id, from, text) => this.claimOwner(id, from, text),
+      onUnaskedMessage: (heard) => this.startMessageRuns(heard),
+      hasChat: (externalId) => this.hasChat(externalId),
+      answeredByTyping: (routed) => this.bridge.answeredByTyping(routed),
       now: deps.now
     })
     this.poller = new TelegramPollerManager({
       stateStore: this.stateStore,
       fetchFn: deps.fetchFn,
       allowWhenSwitchOff: Boolean(deps.isEnabled && deps.isEnabled !== telegramConnectorOn),
-      onStateChange: () => deps.onStateChanged?.(),
-      onUpdate: async (target, update, signal) => {
-        const cred = this.botsCache.get(target.telegramBotId)
-        if (!cred) {
+      onStateChange: (id, state) => {
+        if (state === 'connected') {
+          localItemCards()?.connected(telegramReplyAccount(id))
+        } else if (state === 'disconnected') {
+          localItemCards()?.disconnected(telegramReplyAccount(id))
+        }
+        deps.onStateChanged?.()
+      },
+      onUpdate: async ({ telegramBotId }, received, signal) => {
+        const cred = this.botsCache.get(telegramBotId)
+        const update = await unclaimedTelegramUpdate(this.stateStore, telegramBotId, received)
+        if (!cred || !update) {
           return
         }
         let d: TelegramRouteDecision | undefined
         try {
           const cached = this.retries.get(cred.telegramBotId)
-          d =
-            cached?.id === update.update_id ? cached.d : await this.router.routeUpdate(cred, update)
+          if (cached?.id === update.update_id) {
+            d = cached.d
+            // The failed attempt released it, and a restart may repeat this update.
+            await claimTelegramUpdate(this.stateStore, telegramBotId, update, deps.now?.())
+          } else {
+            d = await this.router.routeUpdate(cred, update)
+            this.nameTopic(d)
+          }
           this.retries.delete(cred.telegramBotId)
           if (d.kind === 'message') {
             await this.bridge.dispatchInbound(d, signal)
@@ -154,9 +184,6 @@ export class TelegramHostService {
         }
       }
     }
-    if (!this.started) {
-      return
-    }
     this.bridge.startWatching()
     void this.bridge.drainReplies()
   }
@@ -169,7 +196,6 @@ export class TelegramHostService {
     this.replies.clear()
     for (const id of this.botsCache.keys()) {
       this.recentContext.clearBot(id)
-      this.router.clearTeammateContext(id)
     }
   }
 
@@ -190,6 +216,29 @@ export class TelegramHostService {
       updateMetadata: (patch) => this.updateBotMetadata(telegramBotId, patch),
       recordError: (err) => this.poller.recordApiError(telegramBotId, err)
     })
+  }
+
+  private hasChat = (externalId: string): boolean =>
+    Boolean(this.deps.seam()?.linkedChat({ source: 'telegram', externalId }))
+
+  /** Never awaited: the answer doesn't depend on it. */
+  private nameTopic(d: TelegramRouteDecision): void {
+    if (d.kind === 'message' && d.topicName && d.target.threadId) {
+      const { telegramBotId, chatId, threadId } = d.target
+      void this.clients
+        .get(telegramBotId)
+        ?.editForumTopic({ chatId, messageThreadId: threadId, name: d.topicName })
+        .catch((error: unknown) => console.warn('[telegram] topic not named', error))
+    }
+  }
+
+  private async startMessageRuns(heard: TelegramUnaskedMessage): Promise<void> {
+    const client = this.clients.get(heard.botRef.telegramBotId)
+    const { messageTriggers: triggers, now = Date.now } = this.deps
+    if (client && triggers) {
+      const { stateStore, hasChat } = this
+      await startTelegramMessageRuns({ triggers, client, stateStore, hasChat, now }, heard)
+    }
   }
 
   private warnUpdateError = (e: unknown): void =>
@@ -237,6 +286,8 @@ export class TelegramHostService {
     }
     this.activateCredential(saved)
     this.bridge.startWatching()
+    // A drain that began on the replaced client stops without sending.
+    void this.bridge.drainReplies(saved.telegramBotId)
     this.deps.onStateChanged?.()
     return this.toStatus(saved)
   }
@@ -285,7 +336,6 @@ export class TelegramHostService {
     this.bridge.clearBot(telegramBotId)
     ;[this.clients, this.retries, this.botsCache].forEach((m) => m.delete(telegramBotId))
     this.recentContext.clearBot(telegramBotId)
-    this.router.clearTeammateContext(telegramBotId)
     await this.replies.runWithDiscard(telegramBotId, async () => {
       await this.poller.stopBot(telegramBotId) // else a running handler rewrites purged state
       await this.credentialStore.deleteBot(telegramBotId)

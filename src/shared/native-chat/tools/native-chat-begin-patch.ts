@@ -31,8 +31,16 @@ export function unwrapBeginPatch(
 }
 
 /** Search only patch/command arguments; other values may be file data quoting an unrelated patch.
- * `cmd` is the shell line of Codex's exec_command. */
-const ENVELOPE_ARGUMENTS = ['input', 'command', 'cmd', 'patch', 'arguments', 'script'] as const
+ * `cmd` is the shell line of Codex's exec_command; `patchText` is OpenCode's apply_patch. */
+const ENVELOPE_ARGUMENTS = [
+  'input',
+  'command',
+  'cmd',
+  'patch',
+  'patchText',
+  'arguments',
+  'script'
+] as const
 /** Accepted apply-command spellings distinguish applying from quoting an envelope. */
 const APPLY_COMMAND = /apply_?patch/
 
@@ -143,7 +151,9 @@ export function editFilesFromBeginPatch(envelope: string): NativeChatEditFile[] 
       const stripped = section.body
         .map((line) => (line.startsWith(sign) ? line.slice(1) : line))
         .join('\n')
-      const whole = editLinesFromWholeFile(stripped, section.kind === 'Add' ? 'add' : 'del')
+      // Why: a final signed empty row is a blank line; joined bare it would read as the file's last newline.
+      const content = section.body.at(-1) === sign ? `${stripped}\n` : stripped
+      const whole = editLinesFromWholeFile(content, section.kind === 'Add' ? 'add' : 'del')
       return [
         finalizeEditFile({
           path: section.path,

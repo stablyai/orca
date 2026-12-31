@@ -1,13 +1,13 @@
 // Key Stop notes by captured turn so repeated Stops revise one row, even after the turn ends.
 
-import type { AgentJournalStatusItem } from '../../../../shared/agent-session/journal/agent-session-journal-types'
-import type { AgentJournalTurnScope } from '../../../../shared/agent-session/journal/agent-session-journal-turn-scope'
-import type { SqlAgentSessionJournal as AgentSessionJournal } from '../../agent-session-journal/journal-sql-store'
+import type { AgentJournalStatusItem } from '#shared/agent-session/journal/agent-session-journal-types'
+import type { AgentJournalTurnScope } from '#shared/agent-session/journal/agent-session-journal-turn-scope'
+import type { SqlAgentSessionJournal as AgentSessionJournal } from '../../agent-session-journal/store/journal-sql-store'
 import type { structuredAgentSessionStopNoteIdentity } from '../operations/structured-agent-session-command-turn'
 import type { StructuredAgentSessionLogger } from '../host/structured-agent-session-logger'
 import type { StructuredAgentSessionCurrentWork } from '../observations/structured-agent-session-current-work'
 
-export { STOP_NOTE_CANCELLATION_REQUESTED } from '../../../../shared/agent-session/view/structured-agent-session-stop-note-identity'
+export { STOP_NOTE_CANCELLATION_REQUESTED } from '#shared/agent-session/view/structured-agent-session-stop-note-identity'
 
 export function structuredAgentSessionStoppedTurnId(
   work: Pick<StructuredAgentSessionCurrentWork, 'activeTurnId'>,

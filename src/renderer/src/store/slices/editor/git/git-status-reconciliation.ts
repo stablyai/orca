@@ -97,6 +97,12 @@ export function areGitStatusEntriesEqual(prev: GitStatusEntry[], next: GitStatus
         entry.oldPath === next[index].oldPath &&
         entry.indexOid === next[index].indexOid &&
         entry.indexMode === next[index].indexMode &&
+        entry.executableBitChange === next[index].executableBitChange &&
+        Boolean(entry.submodule) === Boolean(next[index].submodule) &&
+        entry.submodule?.commitChanged === next[index].submodule?.commitChanged &&
+        entry.submodule?.trackedChanges === next[index].submodule?.trackedChanges &&
+        entry.submodule?.untrackedChanges === next[index].submodule?.untrackedChanges &&
+        entry.submodule?.restoreRecurses === next[index].submodule?.restoreRecurses &&
         entry.conflictKind === next[index].conflictKind &&
         entry.conflictStatus === next[index].conflictStatus &&
         entry.conflictStatusSource === next[index].conflictStatusSource &&
@@ -131,7 +137,8 @@ export function areUpstreamStatusesEqual(
     prev.pullFastForwardOnly === next.pullFastForwardOnly &&
     prev.pushesToUpstream === next.pushesToUpstream &&
     prev.headOid === next.headOid &&
-    prev.upstreamOid === next.upstreamOid
+    prev.upstreamOid === next.upstreamOid &&
+    prev.formerBranchTip === next.formerBranchTip
   )
 }
 

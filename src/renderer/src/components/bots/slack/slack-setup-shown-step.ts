@@ -1,9 +1,9 @@
 // What the Connect Slack dialog shows for a step waiting on Slack's approval page, once the shared
 // state says how that approval went.
 import { slackTeamState, useBotSlack, type BotSlackView } from '@/lib/bot-slack-state'
-import type { Bot } from '../../../../../shared/bot-types'
-import { slackOrcaShown } from '../../../../../shared/bots/slack-orca-setup'
-import type { ConnectorBotSlackStateResponse } from '../../../../../shared/connector-bot-slack-contract'
+import type { Bot } from '#shared/bot-types'
+import { slackOrcaShown } from '#shared/bots/slack-orca-setup'
+import type { ConnectorBotSlackStateResponse } from '#shared/connector-bot-slack-contract'
 import { slackInstallState } from './slack-install-link'
 import type { BotSlackSetupStep } from './slack-setup-step'
 
@@ -12,7 +12,7 @@ export function slackSetupShownStep(
   outcome: { installed: boolean; otherUser: boolean; uncertain: boolean; expired: boolean },
   slack: ConnectorBotSlackStateResponse | null
 ): BotSlackSetupStep {
-  if (step.kind === 'prepare') {
+  if (step.kind === 'prepare' || step.kind === 'admin') {
     if (outcome.installed) {
       return { kind: 'installed', teamId: step.teamId }
     }
