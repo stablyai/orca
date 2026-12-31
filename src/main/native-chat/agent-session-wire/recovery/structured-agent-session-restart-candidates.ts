@@ -1,8 +1,8 @@
 // Recheck stored offers against live journals and the same launch support used by startup.
 
-import type { AgentSessionRecord } from '../../../../shared/agent-session/lifecycle/agent-session-record'
-import type { AgentSessionWireRefusal } from '../../../../shared/agent-session/failures/agent-session-wire-refusals'
-import type { AgentSessionResumeMarker } from '../../../../shared/agent-session/lifecycle/resume/agent-session-resume-marker'
+import type { AgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-record'
+import type { AgentSessionWireRefusal } from '#shared/agent-session/failures/agent-session-wire-refusals'
+import type { AgentSessionResumeMarker } from '#shared/agent-session/lifecycle/resume/agent-session-resume-marker'
 import type { AgentSessionJournal } from '../../agent-session-journal/store/journal-store'
 import type { StructuredAgentSessionAdapter } from '../providers/structured-agent-session-adapter'
 import { hostCanStartRecord } from '../providers/structured-agent-session-provider-support'
@@ -18,12 +18,12 @@ import {
   structuredAgentSessionResumableSet,
   type StructuredAgentSessionResumableSet
 } from './structured-agent-session-restart-resume-set'
-import { agentSessionRunPlacement } from '../../../../shared/agent-session/lifecycle/agent-session-run-placement'
+import { agentSessionRunPlacement } from '#shared/agent-session/lifecycle/agent-session-run-placement'
 import { providerRelayListedIdleStopped } from '../../../provider-relay/provider-relay-launch-inventory'
 
-export type StructuredAgentSessionRestartJournalSource = { journal: AgentSessionJournal }
+type StructuredAgentSessionRestartJournalSource = { journal: AgentSessionJournal }
 
-export type StructuredAgentSessionRestartCandidateReader = (
+type StructuredAgentSessionRestartCandidateReader = (
   markers: readonly AgentSessionResumeMarker[],
   leaseState: 'must-be-released' | 'may-be-held'
 ) => Promise<StructuredAgentSessionResumableSet>

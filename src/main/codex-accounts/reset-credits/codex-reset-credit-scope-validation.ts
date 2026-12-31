@@ -1,15 +1,15 @@
 import type {
   CodexManagedAccount,
   CodexManagedAccountSummary
-} from '../../../shared/agent-accounts/managed-account-types'
+} from '#shared/agent-accounts/managed-account-types'
 import {
   buildCodexResetCreditExpectedScope,
   type CodexResetCreditExpectedScope
-} from '../../../shared/agent-accounts/codex/codex-reset-credit-scope'
+} from '#shared/agent-accounts/codex/codex-reset-credit-scope'
 import type {
   RateLimitState,
   RateLimitRuntimeTarget
-} from '../../../shared/agent-usage/rate-limits/rate-limit-types'
+} from '#shared/agent-usage/rate-limits/rate-limit-types'
 import type { Store } from '../../persistence/loading-store/store'
 import type { RateLimitService } from '../../rate-limits/service/rate-limit-service'
 import type { CodexResetCreditRejectedBeforeProviderReason } from '../account-management/codex-account-service-types'
@@ -19,7 +19,7 @@ import {
   getCodexSelectionTargetForAccount,
   getSelectedCodexAccountIdForTarget
 } from '../account-management/runtime-selection'
-import { normalizeCodexAccountSelectionTarget } from '../../../shared/agent-accounts/codex/codex-selection-lane'
+import { normalizeCodexAccountSelectionTarget } from '#shared/agent-accounts/codex/codex-selection-lane'
 
 export type CodexResetCreditScopeValidation =
   | { kind: 'settledReplay' }
@@ -44,7 +44,10 @@ type CodexResetCreditScopeDependencies = {
 }
 
 function sameTarget(left: RateLimitRuntimeTarget, right: RateLimitRuntimeTarget): boolean {
-  return left.runtime === right.runtime && left.wslDistro === right.wslDistro
+  return (
+    left.runtime === right.runtime &&
+    left.wslDistro?.toLowerCase() === right.wslDistro?.toLowerCase()
+  )
 }
 
 export async function validateCodexResetCreditScope(
@@ -62,7 +65,8 @@ export async function validateCodexResetCreditScope(
   }
   const settings = dependencies.store.getSettings()
   if (
-    getSelectedCodexAccountIdForTarget(settings, expectedScope.target) !== expectedScope.accountId
+    getSelectedCodexAccountIdForTarget(settings, rateLimitState.codexTarget) !==
+    expectedScope.accountId
   ) {
     throw new CodexResetCreditScopeRejection(
       'accountChanged',

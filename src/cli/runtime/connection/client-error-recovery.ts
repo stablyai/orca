@@ -1,10 +1,13 @@
+import { isMethodUnknown } from '#shared/older-versions/hosts-before'
+import type { RuntimeRpcFailure } from '#shared/remote-runtime/rpc/runtime-rpc-envelope'
 import { RuntimeClientError, RuntimeConnectionLostError, RuntimeRpcFailureError } from './types'
 
 /** True when the wait ended without a reply, so the host may still be running the request. */
 export function isReplyLost(error: unknown): error is RuntimeClientError {
   return (
-    error instanceof RuntimeConnectionLostError ||
-    (error instanceof RuntimeClientError && error.code === 'runtime_timeout')
+    !isRequestUnsent(error) &&
+    (error instanceof RuntimeConnectionLostError ||
+      (error instanceof RuntimeClientError && error.code === 'runtime_timeout'))
   )
 }
 
@@ -23,6 +26,22 @@ export function rewordClientError(
   return error instanceof RuntimeConnectionLostError
     ? new RuntimeConnectionLostError(error.code, message, data)
     : new RuntimeClientError(error.code, message, data)
+}
+
+/** A local app older than this CLI, often one still running after an update, knows fewer methods. */
+export function localRefusal(response: RuntimeRpcFailure): RuntimeRpcFailureError {
+  return new RuntimeRpcFailureError(
+    isMethodUnknown(response.error)
+      ? {
+          ...response,
+          error: {
+            ...response.error,
+            message:
+              'The running Orca is older than this command. The command works once Orca has been restarted or updated.'
+          }
+        }
+      : response
+  )
 }
 
 export function attachMutationRecovery(
@@ -51,12 +70,15 @@ export function attachMutationRecovery(
   )
 }
 
-/** True when this invocation never sent the request. */
-export function isRequestUnsent(error: unknown): boolean {
-  const data: unknown = error instanceof RuntimeClientError ? error.data : undefined
+export function isRequestUnsentData(data: unknown): data is Record<string, unknown> {
   return (
     typeof data === 'object' && data !== null && 'requestSent' in data && data.requestSent === false
   )
+}
+
+/** True when this invocation never sent the request. */
+export function isRequestUnsent(error: unknown): boolean {
+  return error instanceof RuntimeClientError && isRequestUnsentData(error.data)
 }
 
 export function hasNoEffects(data: unknown): boolean {

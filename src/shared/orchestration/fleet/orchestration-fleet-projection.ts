@@ -11,7 +11,7 @@ import { projectOrchestrationFleetWorker } from './orchestration-fleet-worker-pr
 
 export const ORCHESTRATION_FLEET_PAGE_MAX = 100
 
-export type FleetTerminalState =
+type FleetTerminalState =
   | 'active'
   | 'reclaimable'
   | 'retained'
@@ -97,7 +97,7 @@ export type FleetModelWait = { since: number; toolReturnedAt?: number }
 export type FleetSessionObservation =
   /** `activity` is the session's own status row: its turn state and when it last changed. */
   | { status: 'live'; activity?: FleetAgentStatusEvidence }
-  | { status: 'exited'; canResume?: true; evictedIdle?: true }
+  | { status: 'exited'; canResume?: true; evictedIdle?: true; exitedAt?: number }
   | { status: 'unverifiable'; detail: string }
 
 export type FleetResourceProjection =

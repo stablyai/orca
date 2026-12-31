@@ -1,17 +1,17 @@
 import { access, readFile } from 'node:fs/promises'
 import { basename, dirname, join } from 'node:path'
-import { isBunCompiledExecutable } from '../../../../shared/runtime/bun-compiled-executable'
+import { isBunCompiledExecutable } from '#shared/runtime/bun-compiled-executable'
 import {
   ORCAD_RUNTIME_FALLBACK_FILENAME,
   orcadRuntimePairOf,
   parseOrcadRuntimeFallbackState
-} from '../../../../shared/remote-runtime/orcad-distribution/orcad-runtime-fallback'
+} from '#shared/remote-runtime/orcad-distribution/orcad-runtime-fallback'
 import {
   ORCAD_NODE_RUNTIME_MARKER_FILENAME,
   ORCAD_SERVER_TARGET_FILENAME,
   orcadNodeRuntimeRelativePath
-} from '../../../../shared/remote-runtime/orcad-distribution/orcad-artifacts'
-import { nodeRuntimeAsset } from '../../../../shared/node-runtime/node-runtime-pin'
+} from '#shared/remote-runtime/orcad-distribution/orcad-artifacts'
+import { nodeRuntimeAsset } from '#shared/node-runtime/node-runtime-pin'
 
 const SLOT_PREFIX = 'orcad-'
 

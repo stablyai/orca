@@ -15,7 +15,7 @@ import {
   type ProfileStateValidatedDocument
 } from './profile-state-document-validation'
 
-export type ReadProfileStateDocumentsOptions = {
+type ReadProfileStateDocumentsOptions = {
   /** Reuse the surrounding snapshot's revision. */
   profileRevision?: number
 }

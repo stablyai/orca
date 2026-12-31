@@ -1,6 +1,6 @@
 import { z } from 'zod'
-import type { RuntimeMobileSessionBrowserTab } from '../../../../shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
-import { lazyZodSchema } from '../../../../shared/schema/lazy-zod-schema'
+import type { RuntimeMobileSessionBrowserTab } from '#shared/remote-runtime/session-graph/runtime-mobile-session-tab-contracts'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
 
 const CertificateFailure = lazyZodSchema(() =>
   z.object({ browserPageId: z.string() }).passthrough().nullable().optional()
@@ -26,7 +26,7 @@ export function parseSidecarCertificateFailure(
   return parsed === null ? null : parsed.success ? parsed.data : undefined
 }
 
-export const ElectronSidecarTabSchema = lazyZodSchema(() =>
+const ElectronSidecarTabSchema = lazyZodSchema(() =>
   z
     .object({
       browserPageId: z.string(),
@@ -39,7 +39,7 @@ export const ElectronSidecarTabSchema = lazyZodSchema(() =>
     .passthrough()
 )
 
-export const ElectronSidecarResultSchema = lazyZodSchema(() =>
+const ElectronSidecarResultSchema = lazyZodSchema(() =>
   z
     .object({
       browserPageId: z.string().optional(),
@@ -100,16 +100,19 @@ type SidecarRewriteLookup = {
     sidecarPageId: string | undefined,
     reported: string | null | undefined
   ): string | null
+  projectedActive?(sidecarPageId: string, reported: boolean | undefined): boolean | undefined
 }
 
 export function rewriteSidecarTab(
   tab: ElectronSidecarTab,
   lookup: SidecarRewriteLookup
 ): ElectronSidecarTab {
+  const active = lookup.projectedActive?.(tab.browserPageId, tab.active)
   return {
     ...tab,
     browserPageId: lookup.publicPageId(tab.browserPageId),
     worktreeId: lookup.projectedWorktreeId(tab.browserPageId, tab.worktreeId),
+    ...(active !== undefined ? { active } : {}),
     ...(tab.openerBrowserPageId
       ? { openerBrowserPageId: lookup.publicPageId(tab.openerBrowserPageId) }
       : {}),

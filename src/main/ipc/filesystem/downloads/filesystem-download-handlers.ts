@@ -14,7 +14,7 @@ import {
   promoteDownloadedFile,
   createSiblingTransferPath,
   type DownloadFileResult
-} from './filesystem-download-promotion'
+} from '../../../filesystem/downloads/filesystem-download-promotion'
 
 function validateRequiredString(value: unknown, label: string): string {
   if (typeof value !== 'string' || value.trim() === '') {
@@ -61,12 +61,12 @@ export function registerFilesystemDownloadHandlers(
       }
 
       const destinationPath = dialogResult.filePath
-      const { existed } = await inspectDownloadDestination(destinationPath)
+      const destinationVersion = await inspectDownloadDestination(destinationPath)
       const tempPath = createSiblingTransferPath(destinationPath, 'download')
       let promoted = false
       try {
         await writeFile(tempPath, decodeDownloadedFileContent(content, encoding))
-        await promoteDownloadedFile(tempPath, destinationPath, existed)
+        await promoteDownloadedFile(tempPath, destinationPath, destinationVersion)
         promoted = true
         return { canceled: false, destinationPath }
       } finally {
@@ -115,7 +115,7 @@ export function registerFilesystemDownloadHandlers(
         }
 
         const destinationPath = dialogResult.filePath
-        const { existed } = await inspectDownloadDestination(destinationPath)
+        const destinationVersion = await inspectDownloadDestination(destinationPath)
         if (lifetime.signal.aborted) {
           return { canceled: true }
         }
@@ -133,7 +133,7 @@ export function registerFilesystemDownloadHandlers(
         downloadSessions.set(transferId, {
           destinationPath,
           tempPath,
-          destinationExisted: existed,
+          destinationVersion,
           handle,
           cleanupTimer,
           disposeRendererLifetime
@@ -184,7 +184,7 @@ export function registerFilesystemDownloadHandlers(
         await promoteDownloadedFile(
           session.tempPath,
           session.destinationPath,
-          session.destinationExisted
+          session.destinationVersion
         )
         promoted = true
         return { canceled: false, destinationPath: session.destinationPath }

@@ -71,37 +71,10 @@ export type HeadlessScreensDeps = {
   >
   views: Late<TerminalViews, 'shouldForwardTerminalQueryReply'>
   input: Late<TerminalInput, 'waitBlockedChecks'>
-  tabs: Late<SessionTabLists, 'touchMobileSessionSnapshotsForPty'>
+  tabs: Late<SessionTabLists, 'mobileSessionTabsByWorktree' | 'touchMobileSessionSnapshotsForPty'>
   workers: Late<AgentWorkers, 'settleLostAgentSession'>
   recovery: Late<WorkerRecovery, 'legacyWorkerRecovery'>
   ingestion: Late<PtyOutputIngestion, 'seededTitles'>
   pruning: Late<PtyPruning, 'replaceProviderProcess'>
   registry: Late<PtyRegistry, 'ensurePtyRecord'>
 }
-
-/** What the runtime service offers its callers from here. */
-export const HEADLESS_SCREENS_API = [
-  'clearHeadlessTerminalBuffer',
-  'clearTerminalBuffer',
-  'hasHeadlessTerminalState',
-  'headlessTerminalRecovery',
-  'holdHeadlessTerminalThroughExit',
-  'isTerminalAlternateScreen',
-  'maybeHydrateHeadlessFromRenderer',
-  'readHeadlessTerminalColorState',
-  'readPlaceholderImageCommands',
-  'reflowHeadlessTerminalToPtyGrid',
-  'rendererTerminalSerializer',
-  'resetHeadlessTerminalInputModes',
-  'resetTerminalInputModes',
-  'resizeHeadlessTerminalToPtyGrid',
-  'resolveProviderSnapshotSequence',
-  'seedHeadlessTerminal',
-  'seedTerminalRestoreTail',
-  'serializeAuthoritativeTerminalBuffer',
-  'serializeHiddenOutputRecoveryBuffer',
-  'serializeMainTerminalBuffer',
-  'serializeRendererTerminalBuffer',
-  'serializeTerminalBuffer',
-  'synchronizePtyOutputSequenceFromProvider'
-] as const

@@ -1,4 +1,4 @@
-import { tuiAgentToAgentKind } from '../../../../../shared/agent-status/identity/agent-kind'
+import { tuiAgentToAgentKind } from '#shared/agent-status/identity/agent-kind'
 import {
   withPendingChatInput,
   type PendingWorktreeCreation,

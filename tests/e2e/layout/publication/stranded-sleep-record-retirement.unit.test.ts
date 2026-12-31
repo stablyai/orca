@@ -1,6 +1,6 @@
 import { afterEach, expect, it, onTestFinished, vi } from 'vitest'
-import type { SleepingAgentSessionRecord } from '../../../../src/shared/agent-session/lifecycle/agent-session-resume'
-import { MAIN_WINDOW_KEY } from '../../../../src/shared/window-ownership/window-claims'
+import type { SleepingAgentSessionRecord } from '#shared/agent-session/lifecycle/agent-session-resume'
+import { MAIN_WINDOW_KEY } from '#shared/window-ownership/window-claims'
 import {
   LEAF_A,
   LEAF_B,
@@ -9,7 +9,7 @@ import {
   WORKTREE_ID,
   setupMainOwnedWorkspace
 } from '../../../../src/main/runtime/terminal/layout/main-owned-workspace-runtime-fixture'
-import { makePaneKey } from '../../../../src/shared/workspace-layout/stable-pane-id'
+import { makePaneKey } from '#shared/workspace-layout/stable-pane-id'
 import { useAppStore } from '@/store/index'
 import { openWorkspaceLayoutFrameSync } from '@/runtime/workspace-layout/frames/workspace-layout-frame-sync'
 import { followSleepingRecordsInLayoutOwner } from '@/runtime/workspace-layout/sleep-records/sleeping-records-to-layout-owner'
@@ -72,8 +72,9 @@ async function openWorkspaceWith(records: SleepingAgentSessionRecord[]) {
   const sync = openWorkspaceLayoutFrameSync(useAppStore)
   onTestFinished(() => sync.close())
   sync.start()
-  const sub = main.runtime.subscribeWorkspaceLayoutsForWindow(MAIN_WINDOW_KEY, (event) =>
-    sync.receive(event)
+  const sub = main.runtime.parts.layout.subscribeWorkspaceLayoutsForWindow(
+    MAIN_WINDOW_KEY,
+    (event) => sync.receive(event)
   )
   onTestFinished(sub.unsubscribe)
   sync.receive({ type: 'snapshot', workspaces: sub.snapshot, seq: sub.seq, epoch: sub.epoch })
@@ -85,7 +86,10 @@ async function openWorkspaceWith(records: SleepingAgentSessionRecord[]) {
       pty: { declarePendingPaneSerializer: async () => null },
       worktrees: {
         retireStrandedSleepRecords: (args: { worktreeId: string; paneKeys: string[] }) => {
-          const edit = main.runtime.retireStrandedSleepRecords(args.worktreeId, args.paneKeys)
+          const edit = main.runtime.parts.resume.retireStrandedSleepRecords(
+            args.worktreeId,
+            args.paneKeys
+          )
           edits.push(edit)
           return edit
         }
@@ -185,10 +189,19 @@ type OpenedWorkspace = Awaited<ReturnType<typeof openWorkspaceWith>>
 async function deliverTabAndRecordToMain(main: OpenedWorkspace, tabId: string): Promise<void> {
   const inTab = { workspace: WORKTREE_ID, tabId }
   for (const { leafId } of layoutApplyTestTransport.sentOfType('createTerminalTab')) {
-    await main.runtime.applyLayoutCommand({ type: 'createTerminalTab', ...inTab, leafId })
+    await main.runtime.parts.layout.applyLayoutCommand({
+      type: 'createTerminalTab',
+      ...inTab,
+      leafId
+    })
   }
   for (const { records, recordOnly } of layoutApplyTestTransport.sentOfType('sleep')) {
-    await main.runtime.applyLayoutCommand({ type: 'sleep', ...inTab, records, recordOnly })
+    await main.runtime.parts.layout.applyLayoutCommand({
+      type: 'sleep',
+      ...inTab,
+      records,
+      recordOnly
+    })
   }
 }
 
@@ -276,10 +289,14 @@ it('drops the record when a phone closes the fresh tab before its start is answe
   await settled(main.edits)
   const inTab = { workspace: WORKTREE_ID, tabId }
   for (const { leafId } of layoutApplyTestTransport.sentOfType('createTerminalTab')) {
-    await main.runtime.applyLayoutCommand({ type: 'createTerminalTab', ...inTab, leafId })
+    await main.runtime.parts.layout.applyLayoutCommand({
+      type: 'createTerminalTab',
+      ...inTab,
+      leafId
+    })
   }
 
-  await main.runtime.applyLayoutCommand({
+  await main.runtime.parts.layout.applyLayoutCommand({
     type: 'closeTabs',
     workspace: WORKTREE_ID,
     tabIds: [tabId],
@@ -301,7 +318,7 @@ it('keeps saved records whose tab main still lists or that name another workspac
   ])
   const saved = [LISTED, LISTED_LEGACY, LIVE, QUIT, LISTED_DRIFTED]
 
-  await main.runtime.retireStrandedSleepRecords(WORKTREE_ID, saved)
+  await main.runtime.parts.resume.retireStrandedSleepRecords(WORKTREE_ID, saved)
 
   expect(main.savedKeys().toSorted()).toEqual(saved.toSorted())
 })

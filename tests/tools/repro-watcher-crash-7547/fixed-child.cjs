@@ -13,31 +13,36 @@ const REPO_ROOT = path.resolve(__dirname, '..', '..', '..')
 // current src/main/filesystem/watcher-process/parcel-watcher-process.ts.
 const bundlePath = path.join(__dirname, 'parcel-watcher-process.bundle.cjs')
 if (isMainThread) {
-  const clientSrc = path.join(
-    REPO_ROOT,
-    'src',
-    'main',
-    'filesystem',
-    'watcher-process',
-    'parcel-watcher-process.ts'
-  )
+  const watcherDir = path.join(REPO_ROOT, 'src', 'main', 'filesystem', 'watcher-process')
+  const entry = path.join(REPO_ROOT, 'out', 'main', 'parcel-watcher-process-entry.js')
   require('esbuild').buildSync({
-    entryPoints: [clientSrc],
+    stdin: {
+      contents: `export * from './parcel-watcher-process'
+export { CRASH_FUSE_COOLDOWN_INITIAL_MS } from './parcel-watcher-crash-fuse'`,
+      resolveDir: watcherDir,
+      loader: 'ts'
+    },
     bundle: true,
     platform: 'node',
     format: 'cjs',
     external: ['electron', '@parcel/watcher'],
-    outfile: bundlePath
+    outfile: bundlePath,
+    // The supervisor looks for its child entry beside its own bundle.
+    define: { __dirname: JSON.stringify(path.dirname(entry)) }
   })
-  const entry = path.join(process.cwd(), 'out', 'main', 'parcel-watcher-process-entry.js')
   if (!fs.existsSync(entry)) {
     process.stderr.write(
-      `[fixed-harness] missing ${entry}\nRun from the repo root after building (npx electron-vite build).\n`
+      `[fixed-harness] missing ${entry}\nBuild that checkout first (npx electron-vite build).\n`
     )
     process.exit(2)
   }
 }
+// A locally built Rust sidecar would replace the forked entry this harness crashes.
+process.env.ORCA_USE_RUST_WATCHER = '0'
 const client = require(bundlePath)
+
+// A fuse opened by the scenarios must close again before the health check gives up.
+const HEALTH_CHECK_MS = client.CRASH_FUSE_COOLDOWN_INITIAL_MS + 45_000
 
 const IGNORE_DIRS = [
   '.git',
@@ -69,7 +74,8 @@ const stats = {
 const realError = console.error.bind(console)
 console.error = (...args) => {
   const line = args.map(String).join(' ')
-  if (line.includes('[parcel-watcher-process] watcher process exited')) {
+  // Logged once per crash; the exit line is missing when the IPC channel closes first.
+  if (line.includes('[parcel-watcher-process] watcher process crashed')) {
     stats.containedCrashes++
   }
   realError(...args)
@@ -225,9 +231,8 @@ async function unsubChurnLane(baseDir, durationMs, lane) {
   rmrf(dir)
 }
 
-// Allow health-check recovery beyond the 30s crash-loop cooldown.
 async function finalHealthCheck(baseDir) {
-  const deadline = Date.now() + 45_000
+  const deadline = Date.now() + HEALTH_CHECK_MS
   let attempt = 0
   while (Date.now() < deadline) {
     attempt++
@@ -282,7 +287,7 @@ async function main() {
       process.stderr.write('[fixed-harness] FAIL: watchdog — scenarios did not complete\n')
       process.exit(7)
     },
-    durationMs * 4 + 60_000
+    durationMs * 4 + HEALTH_CHECK_MS + 15_000
   )
   process.on('exit', (code) => {
     if (!completed && code === 0) {

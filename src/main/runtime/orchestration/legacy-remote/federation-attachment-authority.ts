@@ -1,4 +1,4 @@
-import type { RuntimeTerminalCreate } from '../../../../shared/terminal/runtime/runtime-terminal-create-contract'
+import type { RuntimeTerminalCreate } from '#shared/terminal/runtime/runtime-terminal-create-contract'
 import type { OrcaRuntimeService } from '../../orca-runtime'
 import type { OrchestrationDb } from '../db/orchestration-db'
 import { OrchestrationError } from '../orchestration-error'
@@ -68,5 +68,5 @@ export function prepareFederatedAttachmentAuthority(args: {
     terminalOwnership: args.reusesTerminal ? 'external' : 'created'
   })
   // Why: a reused pane may hold an earlier agent's exit; only exits after this attach are the worker's.
-  runtime.forgetTerminalAgentExit(terminalHandle)
+  runtime.parts.agents.forgetTerminalAgentExit(terminalHandle)
 }

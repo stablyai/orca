@@ -1,13 +1,13 @@
 // A status to a bot that is waiting on the sender is refused: the answer has to go as a reply,
 // which wakes it, never as a note it may not read. An ask waits for 24 hours after it was sent,
-// whatever was replied, unless the item it is about is closed or a worker sent it: once answered,
-// a worker's ask no longer holds a status.
+// whatever was replied, unless the item it is about is closed. Once answered, a worker's ask no
+// longer holds a status, and a question naming no item no longer holds one that names an item.
 import { canonicalOrcaSessionId } from '../../../../orchestration/addressing/session-lineage/canonical-orca-session-id'
-import { isOrcaSessionId } from '../../../../../../shared/agent-session/identity/orca-session-address'
-import { ORCA_SESSION_ADDRESS_PREFIX } from '../../../../../../shared/agent-session/identity/orca-session-address-prefix'
-import { BOT_ITEM_MAIL_ID_PREFIX } from '../../../../../../shared/bots/items/bot-item-note-runs'
-import { isOpenBotItemStatus } from '../../../../../../shared/bots/items/bot-items'
-import { BOT_ASK_WAIT_HOURS } from '../../../../../../shared/bots/requests/bot-request-card'
+import { isOrcaSessionId } from '#shared/agent-session/identity/orca-session-address'
+import { ORCA_SESSION_ADDRESS_PREFIX } from '#shared/agent-session/identity/orca-session-address-prefix'
+import { BOT_ITEM_MAIL_ID_PREFIX } from '#shared/bots/items/bot-item-note-runs'
+import { isOpenBotItemStatus } from '#shared/bots/items/bot-items'
+import { BOT_ASK_WAIT_HOURS } from '#shared/bots/requests/bot-request-card'
 import type { BotItemsRemote } from '../../../../../bots/items/bot-items-ops'
 import type { BotItemRecord } from '../../../../../bots/items/bot-items-schema'
 import type { OrchestrationDb } from '../../../../orchestration/db/orchestration-db'
@@ -188,10 +188,11 @@ export async function assertNoWaitingAsk(
     ? siblingAsks(db, asker.id, asker.sessionId, sessionId)
     : recentAsks(db, asker.id, askedBotId, sessionId)
   for (const ask of asks) {
-    if (askFromWorker(ask) && db.botRequestOutcomes.getBotRequestOutcome(ask.id) === 'answered') {
+    const uid = askItemUid(ask)
+    const endsOnAnswer = askFromWorker(ask) || (ask.purpose === 'question' && !uid && namedItem)
+    if (endsOnAnswer && db.botRequestOutcomes.getBotRequestOutcome(ask.id) === 'answered') {
       continue
     }
-    const uid = askItemUid(ask)
     if (uid) {
       if (closedItems.has(uid) || (namedItem && namedItem.uid !== uid)) {
         continue

@@ -1,6 +1,6 @@
 import { expect, it, onTestFinished } from 'vitest'
-import { agentSessionSendBodyFingerprint } from '../../../../../shared/agent-session/requests/structured-agent-session-send-mutation'
-import { QueuedMessageSendParams } from '../../../../../shared/rpc-contract/structured-agent-session/structured-agent-session-core-params'
+import { agentSessionSendBodyFingerprint } from '#shared/agent-session/requests/structured-agent-session-send-mutation'
+import { QueuedMessageSendParams } from '#shared/rpc-contract/structured-agent-session/structured-agent-session-core-params'
 import {
   HOST_TEST_SESSION as sessionId,
   hostTestOperationId
@@ -32,7 +32,7 @@ it('only sends the returned draft the window reviewed, even after another window
   const seen = await snapshot()
   const edit = { messageId, expectedBodyFingerprint: seen, text: 'edited elsewhere' }
   expect(
-    await rig.host.queuedMessageUpdate(
+    await rig.host.queued.queuedMessageUpdate(
       { callerKey: 'window-2' },
       {
         ...edit,
@@ -43,7 +43,7 @@ it('only sends the returned draft the window reviewed, even after another window
 
   const send = (expectedBodyFingerprint: string, id: string) => {
     const fields = { messageId, expectedBodyFingerprint }
-    return rig.host.queuedMessageSend(
+    return rig.host.queued.queuedMessageSend(
       QUEUED_RIG_CALLER,
       QueuedMessageSendParams.parse({
         envelope: rig.envelope(fields, 'agentSession.queuedMessageSend', id),
@@ -70,4 +70,45 @@ it('only sends the returned draft the window reviewed, even after another window
   expect(rig.dispatch.mock.calls[1]![0].body.blocks).toEqual([
     { type: 'text', text: 'edited elsewhere' }
   ])
+})
+
+it('retrying a saved edit keeps a later editor’s hold until they finish', async () => {
+  const rig = await createQueuedMessageTestRig()
+  onTestFinished(() => rig.dispose())
+  const active = await rig.workingSend()
+  const { id: messageId, result } = rig.send('original', 'queue-if-active')
+  expect(await result).toMatchObject({ ok: true, value: { queued: { messageId } } })
+  const original = await rig.journal().queuedMessages.get(messageId)
+  const edit = { messageId, expectedBodyFingerprint: original!.fingerprint, text: 'revised' }
+  const save = () =>
+    rig.host.queued.queuedMessageUpdate(QUEUED_RIG_CALLER, {
+      ...edit,
+      envelope: rig.envelope(edit, 'agentSession.queuedMessageUpdate', hostTestOperationId())
+    })
+  const saved = await save()
+  if (!saved.ok || saved.value.status !== 'updated') {
+    throw new Error('expected the first edit to be saved')
+  }
+  const editor = { callerKey: 'window-2' }
+  const hold = { sessionId, messageId, editId: hostTestOperationId() }
+  expect(
+    await rig.host.queued.queuedMessageEditHold(editor, {
+      ...hold,
+      action: 'acquire',
+      expectedBodyFingerprint: saved.value.fingerprint
+    })
+  ).toMatchObject({ status: 'held' })
+
+  // The first window missed its reply and presses Save again with the original fingerprint.
+  expect(await save()).toMatchObject({ ok: true, value: { status: 'unchanged' } })
+  await rig.settleAccepted(active, 'active')
+  await rig.host.queued.refresh.andDeliver(sessionId)
+  expect(await rig.handoff(messageId)).toBeUndefined()
+
+  await rig.host.queued.queuedMessageEditHold(editor, { ...hold, action: 'release' })
+  await rig.host.queued.refresh.andDeliver(sessionId)
+  expect(await rig.handoff(messageId)).toMatchObject({
+    queuedMessageId: messageId,
+    payloadFingerprint: saved.value.fingerprint
+  })
 })

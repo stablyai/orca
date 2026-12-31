@@ -181,7 +181,8 @@ export class DomRendererRowFactory {
       });
 
       // get chars to render for this cell
-      let chars = cell.getChars() || WHITESPACE_CELL_CHAR;
+      // Orca: concealed text and Kitty image cells draw as a space, so measure a space.
+      let chars = cell.isInvisible() ? WHITESPACE_CELL_CHAR : cell.getChars() || WHITESPACE_CELL_CHAR;
       if (chars === ' ' && (cell.isUnderline() || cell.isOverline())) {
         chars = '\xa0';
       }
@@ -510,20 +511,20 @@ export class DomRendererRowFactory {
       return false;
     }
 
-    // Try get from cache first, only use the cache when there are no decoration overrides
+    // Orca: the key includes the overrides, so cells that have one (every dim cell does) can use the cache.
     const cache = this._getContrastCache(cell);
-    let adjustedColor: IColor | undefined | null = undefined;
-    if (!bgOverride && !fgOverride) {
-      adjustedColor = cache.getColor(bg.rgba, fg.rgba);
-    }
+    const bgColor = bgOverride ?? bg;
+    const fgColor = fgOverride ?? fg;
+    let adjustedColor = cache.getColor(bgColor.rgba, fgColor.rgba);
 
     // Calculate and store in cache
     if (adjustedColor === undefined) {
-      // Dim cells only require half the contrast, otherwise they wouldn't be distinguishable from
-      // non-dim cells
-      const ratio = this._optionsService.rawOptions.minimumContrastRatio / (cell.isDim() ? 2 : 1);
-      adjustedColor = color.ensureContrastRatio(bgOverride ?? bg, fgOverride ?? fg, ratio);
-      cache.setColor((bgOverride ?? bg).rgba, (fgOverride ?? fg).rgba, adjustedColor ?? null);
+      const ratio = this._optionsService.rawOptions.minimumContrastRatio;
+      const isDim = !!cell.isDim();
+      // Orca: a see-through default background isn't what's behind the text, so its side can't be trusted.
+      const isBgOpaque = (bg.rgba & 0xFF) === 0xFF;
+      adjustedColor = color.ensureContrastRatio(bgColor, fgColor, isDim && !isBgOpaque ? ratio / 2 : ratio, isDim && isBgOpaque);
+      cache.setColor(bgColor.rgba, fgColor.rgba, adjustedColor ?? null);
     }
 
     if (adjustedColor) {

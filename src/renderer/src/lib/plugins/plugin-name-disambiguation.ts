@@ -3,14 +3,11 @@ import type { Translate } from '@/i18n/use-translate'
 import {
   hasOfficialPluginPublisher,
   splitQualifiedPluginKey
-} from '../../../../shared/plugins/catalog/plugin-marketplace'
-import {
-  pluginNameClashKeys,
-  type PluginNameCandidate
-} from '../../../../shared/plugins/plugin-name-clashes'
-import { pluginDisplayText } from '../../../../shared/plugins/plugin-display-text'
+} from '#shared/plugins/catalog/plugin-marketplace'
+import { pluginNameClashKeys, type PluginNameCandidate } from '#shared/plugins/plugin-name-clashes'
+import { pluginDisplayText } from '#shared/plugins/plugin-display-text'
 
-export function pluginNameWithPublisher(
+function pluginNameWithPublisher(
   name: string,
   publisher: string,
   t: Translate = translate

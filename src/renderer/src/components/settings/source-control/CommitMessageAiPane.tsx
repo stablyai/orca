@@ -1,17 +1,20 @@
+import type { HostSettingsReply } from '#shared/rpc-contract/client-ui/client-settings-rpc-results'
 import { useMemo, useRef } from 'react'
 import type React from 'react'
-import type { GlobalSettings } from '../../../../../shared/settings/global-settings-types'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
+import type { SettingsHostScope } from '@/runtime/hosts/selection/settings-host-scope'
+import { runtimeTargetEnvironmentId } from '@/runtime/rpc/targets/runtime-client-target'
 import type {
   SourceControlAiSettingsPatch,
   SourceControlAiSettings
-} from '../../../../../shared/source-control/ai/settings/source-control-ai-settings-types'
-import { normalizeSourceControlAiSettings } from '../../../../../shared/source-control/ai/settings/source-control-ai-settings'
-import { SOURCE_CONTROL_TEXT_ACTION_IDS } from '../../../../../shared/source-control/ai/recipes/source-control-ai-actions'
+} from '#shared/source-control/ai/settings/source-control-ai-settings-types'
+import { normalizeSourceControlAiSettings } from '#shared/source-control/ai/settings/source-control-ai-settings'
+import { SOURCE_CONTROL_TEXT_ACTION_IDS } from '#shared/source-control/ai/recipes/source-control-ai-actions'
 
 import {
   CUSTOM_AGENT_ID,
   isCustomAgentId
-} from '../../../../../shared/source-control/ai/generation/commit-message-agent-spec'
+} from '#shared/source-control/ai/generation/commit-message-agent-spec'
 import { useAppStore } from '../../../store/index'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { CustomAgentCommandField } from './CustomAgentCommandField'
@@ -27,6 +30,9 @@ import { matchesSettingsSearch, type SettingsSearchEntry } from '../search/setti
 import { searchKeywords } from '../search/settings-search-keywords'
 import { getSettingOwnershipSummary } from '../page/setting-ownership'
 import { useTranslate } from '@/i18n/use-translate'
+import { useServerSettingValue } from '../host-scope/use-host-setting'
+import { normalizeDisabledTuiAgents } from '#shared/agent-launch/catalog/tui-agent-selection'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 import { HostedReviewCreationDefaults } from './HostedReviewCreationDefaults'
 import {
   getHostedReviewCreationDefaultsSearchEntry,
@@ -40,10 +46,16 @@ type CommitMessageAiPaneProps = {
   onCustomPromptDirtyChange?: (dirty: boolean) => void
   customPromptDiscardSignal?: number
   settingsSearchQuery?: string
+  /** The host selected in Settings, whose models the action recipes choose from. */
+  hostScope?: SettingsHostScope
 }
 
 function readSettings(settings: GlobalSettings): SourceControlAiSettings {
   return normalizeSourceControlAiSettings(settings.sourceControlAi, settings.commitMessageAi)
+}
+
+function readHostDisabledTuiAgents(reply: HostSettingsReply): TuiAgent[] | undefined {
+  return reply.disabledTuiAgents && normalizeDisabledTuiAgents(reply.disabledTuiAgents)
 }
 
 export function CommitMessageAiPane({
@@ -52,12 +64,21 @@ export function CommitMessageAiPane({
   writeSourceControlAiSettings,
   onCustomPromptDirtyChange,
   customPromptDiscardSignal,
-  settingsSearchQuery
+  settingsSearchQuery,
+  hostScope
 }: CommitMessageAiPaneProps): React.JSX.Element {
   const t = useTranslate()
+  const remoteEnvironmentId = hostScope
+    ? (runtimeTargetEnvironmentId(hostScope.target) ?? undefined)
+    : undefined
   const storeSearchQuery = useAppStoreKey('settingsSearchQuery')
   const searchQuery = settingsSearchQuery ?? storeSearchQuery
   const config = readSettings(settings)
+  const hostDisabledTuiAgents = useServerSettingValue({
+    environmentId: config.enabled && hostScope?.available ? (remoteEnvironmentId ?? null) : null,
+    read: readHostDisabledTuiAgents,
+    updateFailedMessage: ''
+  }).setting
   const ownership = getSettingOwnershipSummary('sourceControlAiDefaults', t)
   const settingsWriteQueueRef = useRef<Promise<void>>(RESOLVED_WRITE_QUEUE)
 
@@ -185,6 +206,10 @@ export function CommitMessageAiPane({
       onCustomPromptDirtyChange={onCustomPromptDirtyChange}
       searchQuery={searchQuery}
       writeConfig={writeConfig}
+      remoteEnvironmentId={remoteEnvironmentId}
+      hostDisabledTuiAgents={
+        hostDisabledTuiAgents.state === 'ready' ? hostDisabledTuiAgents.value : undefined
+      }
     />
   )
 

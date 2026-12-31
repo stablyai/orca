@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest'
 import {
   MAX_AGENT_SESSION_PROVIDER_HANDLE_LINKS,
   appendAgentSessionProviderHandleLink,
+  decodePersistedAgentSessionProviderHandleChain,
+  encodePersistedAgentSessionProviderHandleChain,
   isAgentSessionProviderHandleChain,
   type AgentSessionProviderHandleLink
 } from './agent-session-provider-handle'
@@ -165,5 +167,139 @@ describe('provider handle chain at its cap', () => {
       forkedFromKey: longKey
     })
     expect(isAgentSessionProviderHandleChain(chain)).toBe(true)
+  })
+})
+
+describe('legacy acp/muse to muse-msp transport migration', () => {
+  const legacyMuse: AgentSessionProviderHandleLink = {
+    linkId: 'acp-muse-1',
+    handle: { transport: 'acp', agent: 'muse', nativeId: 'muse-s1' },
+    origin: 'created',
+    mintedAtFence: 1,
+    observedAt: 100
+  }
+
+  it('continues a legacy acp/muse chat on muse-msp with the same nativeId and round-trips through persistence', () => {
+    const resumedMsp: AgentSessionProviderHandleLink = {
+      linkId: 'muse-msp-2',
+      handle: {
+        transport: 'muse-msp',
+        agent: 'muse',
+        nativeId: 'muse-s1',
+        resumeCursor: 'cur-2'
+      },
+      origin: 'resumed',
+      mintedAtFence: 2,
+      observedAt: 200
+    }
+    const migrated = appendAgentSessionProviderHandleLink([legacyMuse], resumedMsp)
+    expect(migrated).toEqual([legacyMuse, resumedMsp])
+    expect(isAgentSessionProviderHandleChain(migrated)).toBe(true)
+
+    const stored = JSON.parse(
+      JSON.stringify(encodePersistedAgentSessionProviderHandleChain(migrated))
+    )
+    expect(decodePersistedAgentSessionProviderHandleChain(stored)).toEqual(migrated)
+
+    // Subsequent muse-msp resumes extend the migrated chain normally.
+    const nextResumed: AgentSessionProviderHandleLink = {
+      linkId: 'muse-msp-3',
+      handle: {
+        transport: 'muse-msp',
+        agent: 'muse',
+        nativeId: 'muse-s1',
+        resumeCursor: 'cur-3'
+      },
+      origin: 'resumed',
+      mintedAtFence: 3,
+      observedAt: 300
+    }
+    expect(appendAgentSessionProviderHandleLink(migrated, nextResumed)).toEqual([
+      legacyMuse,
+      resumedMsp,
+      nextResumed
+    ])
+  })
+
+  it('accepts replacing a lost legacy acp/muse session with a new muse-msp creation', () => {
+    const replacement: AgentSessionProviderHandleLink = {
+      linkId: 'muse-msp-replace',
+      handle: {
+        transport: 'muse-msp',
+        agent: 'muse',
+        nativeId: 'muse-s2',
+        resumeCursor: 'cur-1'
+      },
+      origin: 'created',
+      mintedAtFence: 2,
+      observedAt: 200,
+      replaces: {
+        key: agentSessionProviderHandleKey(legacyMuse.handle),
+        reason: 'restore-failed',
+        replacedAt: 200
+      }
+    }
+    const chain = appendAgentSessionProviderHandleLink([legacyMuse], replacement)
+    expect(isAgentSessionProviderHandleChain(chain)).toBe(true)
+    const stored = JSON.parse(JSON.stringify(encodePersistedAgentSessionProviderHandleChain(chain)))
+    expect(decodePersistedAgentSessionProviderHandleChain(stored)).toEqual(chain)
+  })
+
+  it('rejects forked nativeId as resume and strictly rejects incompatible transport or agent changes', () => {
+    expect(() =>
+      appendAgentSessionProviderHandleLink([legacyMuse], {
+        linkId: 'muse-msp-different-id',
+        handle: { transport: 'muse-msp', agent: 'muse', nativeId: 'muse-other' },
+        origin: 'resumed',
+        mintedAtFence: 2,
+        observedAt: 200
+      })
+    ).toThrow('agent_session_provider_handle_forked')
+
+    // Reverse direction (muse-msp -> acp) stays rejected.
+    const mspOrigin: AgentSessionProviderHandleLink = {
+      linkId: 'muse-msp-1',
+      handle: { transport: 'muse-msp', agent: 'muse', nativeId: 'muse-s1' },
+      origin: 'created',
+      mintedAtFence: 1,
+      observedAt: 100
+    }
+    expect(() =>
+      appendAgentSessionProviderHandleLink([mspOrigin], {
+        linkId: 'acp-back',
+        handle: { transport: 'acp', agent: 'muse', nativeId: 'muse-s1' },
+        origin: 'resumed',
+        mintedAtFence: 2,
+        observedAt: 200
+      })
+    ).toThrow('agent_session_provider_handle_provider_mismatch')
+
+    // Other agents and transports remain strictly rejected.
+    const grokOrigin: AgentSessionProviderHandleLink = {
+      linkId: 'acp-grok-1',
+      handle: { transport: 'acp', agent: 'grok', nativeId: 'g-1' },
+      origin: 'created',
+      mintedAtFence: 1,
+      observedAt: 100
+    }
+    expect(() =>
+      appendAgentSessionProviderHandleLink([grokOrigin], {
+        linkId: 'msp-grok-2',
+        handle: { transport: 'muse-msp', agent: 'grok', nativeId: 'g-1' },
+        origin: 'resumed',
+        mintedAtFence: 2,
+        observedAt: 200
+      })
+    ).toThrow('agent_session_provider_handle_provider_mismatch')
+
+    expect(() =>
+      appendAgentSessionProviderHandleLink([legacyMuse], {
+        linkId: 'jsonl-muse-2',
+        handle: { transport: 'jsonl-rpc', agent: 'muse', nativeId: 'muse-s1' },
+        origin: 'resumed',
+        mintedAtFence: 2,
+        observedAt: 200
+      })
+    ).toThrow('agent_session_provider_handle_provider_mismatch')
   })
 })

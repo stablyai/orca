@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import {
   BinaryChannelOpcode,
   encodeBinaryChannelFrame
-} from '../../../shared/remote-runtime/protocol/runtime-binary-channel'
+} from '#shared/remote-runtime/protocol/runtime-binary-channel'
 import type { RelayLink } from './mobile-desktop-relay-link'
 import { RelayedBinaryLanes, relayedHostBinary } from './relayed-binary-lanes'
 import { RelayedPhoneReplies } from './relayed-phone-frames'

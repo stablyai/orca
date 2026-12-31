@@ -1,31 +1,27 @@
-/** Keeps this app version's Bun server for x64 Linux hosts on the desktop, packed as it was downloaded. */
-import { randomUUID } from 'node:crypto'
+/** Keeps this app version's Bun servers for Linux hosts on the desktop, packed as they were downloaded. */
 import { mkdir, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { z } from 'zod'
-import { getAppEnvironment } from '../../../shared/app-lifecycle/app-environment'
-import { isPrereleaseAppVersion } from '../../../shared/app-lifecycle/identity/app-version'
-import type { NodeRuntimeTarget } from '../../../shared/node-runtime/node-runtime-pin'
-import { ORCAD_STANDALONE_POSIX_EXECUTABLE } from '../../../shared/remote-runtime/orcad-distribution/orcad-standalone-executable'
-import { parseOrcadServerTarballManifest } from '../../../shared/remote-runtime/serve-supervisor/orcad-supervised-update-handoff'
-import { lazyZodSchema } from '../../../shared/schema/lazy-zod-schema'
-import { normalizeTagToVersion } from '../../../shared/updater/release-channel'
-import { releaseAssetUrl } from '../../runtime/bun-aot-runtime-download'
-import { BunAotDownloadError } from '../../runtime/bun-aot-runtime-stream'
-import { throwIfUnwanted, withDownloadedDaemonJit } from '../../runtime/daemon-jit-download'
-import { linuxServerSelection } from '../../runtime/linux-server-selection'
+import type { NodeRuntimeTarget } from '#shared/node-runtime/node-runtime-pin'
+import { ORCAD_STANDALONE_POSIX_EXECUTABLE } from '#shared/remote-runtime/orcad-distribution/orcad-standalone-executable'
+import { parseOrcadServerTarballManifest } from '#shared/remote-runtime/serve-supervisor/orcad-supervised-update-handoff'
+import { lazyZodSchema } from '#shared/schema/lazy-zod-schema'
+import { normalizeTagToVersion } from '#shared/updater/release-channel'
+import { BunAotDownloadError } from '../../bun-runtime/bun-aot-runtime-stream'
+import { linuxServerSelection } from '../../bun-runtime/linux-server-selection'
+import {
+  createReleaseFileStore,
+  type DownloadedReleaseFile
+} from '../../bun-runtime/release-file-store'
 import { readOrcadArtifactIdentity } from '../artifact-slots/orcad-artifact-identity'
 import { inspectAndExtractTar } from '../updates/orcad-release-tar'
 
-export const BUN_LINUX_SERVER_TARGET = 'linux-x64-glibc' satisfies NodeRuntimeTarget
-const ASSET = 'orca-server-bun-linux-x64.tar.zst'
 const PACKED = 'server.tar.zst'
 const SLOT = 'slot'
 const RECORD = 'server.json'
 const MIB = 1024 * 1024
 /** About twice today's sizes. `free` covers the packed file, the tar and its files, with room left for the user. */
 const LIMITS = { packed: 250 * MIB, unpacked: 600 * MIB, free: 1536 * MIB }
-const RETRY_AFTER_MS = 10 * 60_000
 
 const RecordSchema = lazyZodSchema(() =>
   z.object({
@@ -53,12 +49,41 @@ export type BunLinuxServer = {
   packed: PackedOrcadSlot
 }
 
-const storeRoot = (): string => join(getAppEnvironment().getPath('userData'), 'bun-linux-server')
-const versionDir = (): string =>
-  join(storeRoot(), normalizeTagToVersion(getAppEnvironment().getVersion()))
+const storeFor = (
+  target: NodeRuntimeTarget,
+  names: { dirName: string; asset: string; urlEnv: string }
+) =>
+  createReleaseFileStore({
+    ...names,
+    limits: LIMITS,
+    isWanted: () => linuxServerSelection(target) === 'on',
+    packedName: PACKED,
+    describe: (file) => describe(target, file)
+  })
 
-export async function findBunLinuxServer(): Promise<BunLinuxServer | null> {
-  const dir = versionDir()
+const STORES = {
+  'linux-x64-glibc': storeFor('linux-x64-glibc', {
+    dirName: 'bun-linux-server',
+    asset: 'orca-server-bun-linux-x64.tar.zst',
+    urlEnv: 'ORCA_BUN_LINUX_SERVER_URL'
+  }),
+  'linux-arm64-glibc': storeFor('linux-arm64-glibc', {
+    dirName: 'bun-linux-server-arm64',
+    asset: 'orca-server-bun-linux-arm64.tar.zst',
+    urlEnv: 'ORCA_BUN_LINUX_SERVER_ARM64_URL'
+  })
+}
+
+/** The hosts a Bun server is published for. */
+export type BunLinuxServerTarget = keyof typeof STORES
+
+export const isBunLinuxServerTarget = (target: NodeRuntimeTarget): target is BunLinuxServerTarget =>
+  target in STORES
+
+export async function findBunLinuxServer(
+  target: BunLinuxServerTarget
+): Promise<BunLinuxServer | null> {
+  const dir = STORES[target].versionDir()
   try {
     const { version, bunVersion, ...packed } = RecordSchema.parse(
       JSON.parse(await readFile(join(dir, RECORD), 'utf8'))
@@ -73,81 +98,14 @@ export async function findBunLinuxServer(): Promise<BunLinuxServer | null> {
 }
 
 /** For a copy whose bytes a host refused; the next connect downloads it again. */
-export async function removeBunLinuxServer(): Promise<void> {
-  await rm(versionDir(), { recursive: true, force: true })
-}
-
+export const removeBunLinuxServer = (target: BunLinuxServerTarget) => STORES[target].remove()
 /** For an install whose switch is off. A download still running stops by itself. */
-export async function removeAllBunLinuxServers(): Promise<void> {
-  await rm(storeRoot(), { recursive: true, force: true })
-}
-
-const urlOverride = (): string | undefined => process.env.ORCA_BUN_LINUX_SERVER_URL?.trim()
-
-let running: Promise<{ downloadedBytes: number }> | null = null
-let retryAt = 0
-
-/** One download at a time, and none for a while after a failure. Null means none is due: only full releases carry the file. */
-export function downloadBunLinuxServer(): Promise<{ downloadedBytes: number }> | null {
-  if (
-    (!running && Date.now() < retryAt) ||
-    (!urlOverride() && isPrereleaseAppVersion(getAppEnvironment().getVersion()))
-  ) {
-    return null
-  }
-  running ??= install()
-    .catch((error: unknown) => {
-      retryAt = Date.now() + RETRY_AFTER_MS
-      throw error
-    })
-    .finally(() => {
-      running = null
-    })
-  return running
-}
-
-async function install(): Promise<{ downloadedBytes: number }> {
-  const environment = getAppEnvironment()
-  const appVersion = normalizeTagToVersion(environment.getVersion())
-  const root = storeRoot()
-  const staging = join(root, `.staging-${randomUUID()}`)
-  const stop = new AbortController()
-  environment.onWillQuit(() => stop.abort())
-  // Another running instance may be downloading here, so only finished older versions and day-old leftovers go.
-  await removeOldEntries(root, appVersion)
-  await mkdir(staging, { recursive: true, mode: 0o700 })
-  try {
-    const isWanted = (): boolean => linuxServerSelection() === 'on'
-    return await withDownloadedDaemonJit(
-      {
-        url: urlOverride() || releaseAssetUrl(appVersion, ASSET),
-        signal: stop.signal,
-        isWanted,
-        limits: LIMITS,
-        keepPackedAt: join(staging, PACKED)
-      },
-      join(staging, 'download'),
-      async (tarPath, signal, unpackedSha256) => {
-        await describe({ staging, tarPath, unpackedSha256, appVersion, signal })
-        throwIfUnwanted({ isWanted }, signal)
-        await removeBunLinuxServer()
-        await rename(staging, join(root, appVersion))
-      }
-    )
-  } finally {
-    await rm(staging, { recursive: true, force: true }).catch(() => {})
-  }
-}
+export const removeAllBunLinuxServers = (target: BunLinuxServerTarget) => STORES[target].removeAll()
+export const downloadBunLinuxServer = (target: BunLinuxServerTarget) => STORES[target].download()
 
 /** Unpacks once to prove which build this is, then keeps only the slot's marker files. */
-async function describe(options: {
-  staging: string
-  tarPath: string
-  unpackedSha256: string
-  appVersion: string
-  signal: AbortSignal
-}): Promise<void> {
-  const { staging, tarPath, appVersion, signal } = options
+async function describe(target: NodeRuntimeTarget, options: DownloadedReleaseFile): Promise<void> {
+  const { staging, unpackedPath: tarPath, appVersion, signal } = options
   const extracted = join(staging, 'extracted')
   const unpackedBytes = (await stat(tarPath)).size
   await mkdir(extracted)
@@ -161,7 +119,7 @@ async function describe(options: {
     others.length > 0 ||
     manifest?.runtime !== 'standalone-bun' ||
     !manifest.bunVersion ||
-    manifest.target !== BUN_LINUX_SERVER_TARGET ||
+    manifest.target !== target ||
     normalizeTagToVersion(manifest.appVersion) !== appVersion ||
     manifest.orcadVersion !== (await readOrcadArtifactIdentity(orcadDir))
   ) {
@@ -188,20 +146,4 @@ async function describe(options: {
       unpackedSha256: options.unpackedSha256
     } satisfies z.infer<typeof RecordSchema>)
   )
-}
-
-async function removeOldEntries(root: string, appVersion: string): Promise<void> {
-  const dayAgo = Date.now() - 24 * 60 * 60_000
-  for (const name of await readdir(root).catch((): string[] => [])) {
-    const path = join(root, name)
-    const isLeftover =
-      !name.startsWith('.staging-') ||
-      (await stat(path).then(
-        ({ mtimeMs }) => mtimeMs < dayAgo,
-        () => false
-      ))
-    if (name !== appVersion && isLeftover) {
-      await rm(path, { recursive: true, force: true }).catch(() => {})
-    }
-  }
 }

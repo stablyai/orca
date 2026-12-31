@@ -13,6 +13,7 @@ import type { AgentSessionStatusSummary } from '../../../../../../shared/agent-s
 import { openTeammateChatFilter } from '../../../../../bots/team-share/teammate-workspace-view'
 import { botShareScopedView } from '../../../../../bots/team-share/bot-share-scoped-view'
 import { runsForBot } from '../../../../../bots/chats/bot-session-tabs'
+import { MEMBER_FILTERED } from '../../../callers/rpc-method-callers'
 
 /** Ties a stream to both ends that can close it — the runtime's subscription registry and the
  *  transport abort — so either one runs `onClose` exactly once. */
@@ -29,17 +30,11 @@ export function bindStructuredAgentSessionStream(
     ctx.signal?.removeEventListener('abort', onTransportAbort)
     onClose()
   }
-  let registration: { releaseIfCurrent: () => void }
-  if (typeof ctx.runtime.registerOwnedSubscriptionCleanup === 'function') {
-    registration = ctx.runtime.registerOwnedSubscriptionCleanup(
-      subscriptionId,
-      cleanup,
-      ctx.connectionId
-    )
-  } else {
-    ctx.runtime.registerSubscriptionCleanup(subscriptionId, cleanup, ctx.connectionId)
-    registration = { releaseIfCurrent: () => ctx.runtime.cleanupSubscription(subscriptionId) }
-  }
+  const registration = ctx.runtime.parts.events.subscriptions.registerOwned(
+    subscriptionId,
+    cleanup,
+    ctx.connectionId
+  )
   releaseTransportSubscription = registration.releaseIfCurrent
   ctx.signal?.addEventListener('abort', onTransportAbort, { once: true })
   if (ctx.signal?.aborted) {
@@ -85,6 +80,8 @@ export const STRUCTURED_AGENT_SESSION_STATUS_METHODS = [
     name: 'agentSession.subscribeStatus',
     permission: 'workspace',
     share: SHARE_SCOPED,
+    // Every session's status on one stream: the phone's chat reads the host's "Stopping…" from it.
+    callers: { phone: 'execution-host', teammate: MEMBER_FILTERED },
     params: null,
     handler: async (_params, ctx, emit) => {
       const restoration = prepareStructuredTabsIfSupported(ctx)
@@ -109,8 +106,7 @@ export const STRUCTURED_AGENT_SESSION_STATUS_METHODS = [
       const mobile = ctx.clientKind === 'mobile'
       const project = (session: AgentSessionStatusSummary): AgentSessionStatusSummary => {
         const base = mobile ? projectMobileStatusSummary(session) : session
-        return ctx.runtime.bots !== undefined &&
-          runsForBot(ctx.runtime.bots, session.sessionId, host)
+        return runsForBot(ctx.runtime.parts.bots.records, session.sessionId, host)
           ? { ...base, keepRunningOnClose: true }
           : base
       }

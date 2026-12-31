@@ -2,9 +2,9 @@ import { afterEach, describe, expect, it } from 'vitest'
 import type {
   AgentSessionStatusEvent,
   AgentSessionStatusSummary
-} from '../../../../../shared/agent-session/agent-session-wire'
-import type { AgentSessionExecutionLocation } from '../../../../../shared/agent-session/lifecycle/agent-session-record'
-import type { AgentStatusStructuredSessionSubject } from '../../../../../shared/agent-status/contracts/agent-status-subject'
+} from '#shared/agent-session/agent-session-wire'
+import type { AgentSessionExecutionLocation } from '#shared/agent-session/lifecycle/agent-session-record'
+import type { AgentStatusStructuredSessionSubject } from '#shared/agent-status/contracts/agent-status-subject'
 import type { StructuredAgentSessionStatusSink } from '../../observations/structured-agent-session-status-ownership'
 import { syncStructuredSessionLocationFromStore } from '../structured-agent-session-host-tabs'
 import {
@@ -79,7 +79,7 @@ describe('StructuredAgentSessionHost workspace rekey', () => {
         }
       }
     })
-    await rig.host.setSessionTabVisibility(SESSION, true)
+    await rig.host.tabs.setSessionTabVisibility(SESSION, true)
     await rig.settleAccepted(await rig.workingSend(), 'done')
     await eventually(() =>
       expect(recorder.calls.some((c) => c.workspaceId === FOLDER_LOCATION.workspaceId)).toBe(true)
@@ -126,7 +126,7 @@ describe('StructuredAgentSessionHost workspace rekey', () => {
       lastTurn: { state: 'settled', at: NOW, outcome: 'success', prompt: 'hi', reply: 'hello' }
     })
     recorder.calls.length = 0
-    await rig.host.seedSessionTabs([SESSION])
+    await rig.host.tabs.seedSessionTabs([SESSION])
     recorder.calls.length = 0
     await rig.store.rekeyWorkspaceLocations([
       {

@@ -13,6 +13,12 @@ export class WebRuntimeSubscriptionRegistry {
 
   constructor(private readonly options: WebRuntimeSubscriptionRegistryOptions) {}
 
+  hasUnansweredRequest(): boolean {
+    return Array.from(this.subscriptions.values()).some(
+      (subscription) => subscription.awaitingFirstResponse
+    )
+  }
+
   close(notifySubscriptions: boolean): void {
     const subscriptions = Array.from(this.subscriptions.values())
     this.subscriptions.clear()
@@ -46,6 +52,7 @@ export class WebRuntimeSubscriptionRegistry {
       this.subscriptions.delete(subscription.id)
       subscription.id = this.options.nextId()
       subscription.needsReplay = false
+      subscription.awaitingFirstResponse = true
       this.subscriptions.set(subscription.id, subscription)
       if (
         this.options.sendEncrypted({

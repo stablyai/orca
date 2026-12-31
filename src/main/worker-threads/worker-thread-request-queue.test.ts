@@ -137,6 +137,70 @@ describe('WorkerThreadRequestQueue abortWhileQueuedOnly', () => {
     expect(controls.spawned).toBe(1)
     queue.dispose()
   })
+
+  it('releases queue capacity immediately on abort and preserves FIFO order of interleaved survivors', async () => {
+    const gate = Promise.withResolvers<void>()
+    const executed: string[] = []
+    const { factory } = inProcessWorker<Request>(async (request) => {
+      executed.push(request.name)
+      if (request.name === 'active') {
+        await gate.promise
+      }
+      return { id: request.id, name: request.name }
+    })
+    const queue = new WorkerThreadRequestQueue<Request, Response>({
+      factory,
+      idleTeardownMs: 60_000,
+      maxConsecutiveDeaths: 3,
+      queueCap: { maxQueuedCalls: 4, describeFull: (req) => `full:${req.name}` },
+      createUnavailableError: (message) => new Error(message),
+      describeTimeout: (ms) => `timeout ${ms}`,
+      describeExit: (code) => `exit ${code}`,
+      describeCrashLoop: (last) => `crash loop ${last}`,
+      onUnavailable: () => {}
+    })
+    const active = queue.dispatch((id) => ({ id, name: 'active' }), 10_000)
+    const cancelA = new AbortController()
+    const cancelB = new AbortController()
+    const s1 = queue.dispatch((id) => ({ id, name: 's1' }), 10_000)
+    const droppedA = queue.dispatch(
+      (id) => ({ id, name: 'dropA' }),
+      10_000,
+      cancelA.signal,
+      undefined,
+      true
+    )
+    const s2 = queue.dispatch((id) => ({ id, name: 's2' }), 10_000)
+    const droppedB = queue.dispatch(
+      (id) => ({ id, name: 'dropB' }),
+      10_000,
+      cancelB.signal,
+      undefined,
+      true
+    )
+
+    // Queue is at cap (4); cancelling two calls must free two slots synchronously.
+    await expect(queue.dispatch((id) => ({ id, name: 'overflow' }), 10_000)).rejects.toThrow(
+      'full:overflow'
+    )
+    cancelA.abort(new Error('cancel A'))
+    cancelB.abort(new Error('cancel B'))
+    await expect(droppedA).rejects.toThrow('cancel A')
+    await expect(droppedB).rejects.toThrow('cancel B')
+
+    const s3 = queue.dispatch((id) => ({ id, name: 's3' }), 10_000)
+    const s4 = queue.dispatch((id) => ({ id, name: 's4' }), 10_000)
+    gate.resolve()
+    await expect(Promise.all([active, s1, s2, s3, s4])).resolves.toMatchObject([
+      { name: 'active' },
+      { name: 's1' },
+      { name: 's2' },
+      { name: 's3' },
+      { name: 's4' }
+    ])
+    expect(executed).toEqual(['active', 's1', 's2', 's3', 's4'])
+    queue.dispose()
+  })
 })
 
 describe('WorkerThreadRequestQueue retirement wait', () => {

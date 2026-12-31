@@ -1,7 +1,7 @@
 // A background read refused so it would not boot a stopped WSL distro. The text is the contract:
 // it reaches the renderer through IPC and remote clients as a plain `runtime_error` message.
 
-import { wslSetVersion2Command } from './wsl-host-failure-copy'
+import { wslSetVersion2Command } from './wsl-set-version-command'
 
 /** `retryStartsIt`: false where the surface's Retry is itself background and can't start it. */
 export function wslDistroStoppedMessage(distro: string, retryStartsIt = true): string {
@@ -43,6 +43,13 @@ const escapeMark = (mark: string): string => mark.replace(/[()]/g, '\\$&')
 const BRIDGE_OFFLINE_REFUSAL = new RegExp(
   `${WSL_BRIDGE_OFFLINE_CODE} '([^']+)'(?: (${escapeMark(DRIVE_MARK)}|${escapeMark(DRIVE_PROJECT_MARK)}))?`
 )
+
+const BRIDGE_OFFLINE_LEAD = new RegExp(`${BRIDGE_OFFLINE_REFUSAL.source}: (.)`)
+
+/** The refusal without its code, for a reader that shows the host's English. */
+export function wslBridgeOfflineSentence(message: string): string {
+  return message.replace(BRIDGE_OFFLINE_LEAD, (...groups) => String(groups[3]).toUpperCase())
+}
 
 function messageOf(error: unknown): string {
   return error instanceof Error ? error.message : typeof error === 'string' ? error : ''

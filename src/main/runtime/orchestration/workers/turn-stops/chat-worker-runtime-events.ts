@@ -12,7 +12,7 @@ import {
 import type { WorkerTurnStopReportDeps } from './worker-turn-stop-report'
 import { readStructuredAgentSessionRecord } from '../../terminal-authority/structured-sessions/structured-worker-authority'
 import { getStructuredAgentSessionHost } from '../../../../native-chat/agent-session-wire/host/structured-agent-session-registry'
-import { agentSessionRunPlacement } from '../../../../../shared/agent-session/lifecycle/agent-session-run-placement'
+import { agentSessionRunPlacement } from '#shared/agent-session/lifecycle/agent-session-run-placement'
 import { providerRelayRoute } from '../../../../provider-relay/provider-relay-route'
 import {
   sharedRelayVerdict,
@@ -46,7 +46,7 @@ export async function chatWorkerRunLiveness(
   if (!host || !record || !lease || run === null) {
     return 'unverifiable'
   }
-  if (host.agentRunning(sessionId)) {
+  if (host.reads.agentRunning(sessionId)) {
     return 'live'
   }
   const placement = agentSessionRunPlacement(record)
@@ -100,7 +100,7 @@ export class ChatWorkerRuntimeEvents {
           runLiveness: chatWorkerRunLiveness,
           idleNow: (sessionId) =>
             chatWorkerSettledRun(sessionId) !== null &&
-            getStructuredAgentSessionHost()?.agentRunning(sessionId) === false
+            getStructuredAgentSessionHost()?.reads.agentRunning(sessionId) === false
         }),
       (request) => this.host.botRequestFailed(request)
     )

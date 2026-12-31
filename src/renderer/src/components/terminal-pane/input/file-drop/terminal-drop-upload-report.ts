@@ -4,6 +4,7 @@ import {
   describeSharedDropFailureReason,
   describeSharedDropSkipReason
 } from '@/lib/files/drop/drop-skip-reason-copy'
+import { copyClipboardText } from '@/lib/clipboard/copy-clipboard-text'
 
 export function reportTerminalDropUploadSkipsAndFailures(
   skipped: { reason: string }[],
@@ -62,16 +63,17 @@ export function reportUnpastedTerminalDropUploads(
         onClick: (event) => {
           // Keep the paths visible until the copy succeeds.
           event.preventDefault()
-          window.api.ui.writeClipboardText(pathList).then(
-            () => toast.dismiss(toastId),
-            () =>
-              toast.error(
-                translate(
-                  'terminal.fileDrop.copyUploadedPathsFailed',
-                  'Could not copy uploaded paths.'
-                )
-              )
-          )
+          void copyClipboardText({
+            text: pathList,
+            failureMessage: translate(
+              'terminal.fileDrop.copyUploadedPathsFailed',
+              'Could not copy uploaded paths.'
+            )
+          }).then((copied) => {
+            if (copied) {
+              toast.dismiss(toastId)
+            }
+          })
         }
       }
     }

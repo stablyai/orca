@@ -1,6 +1,5 @@
 import { Tooltip, TooltipTrigger, TooltipContent } from '@/components/ui/tooltip'
 import type { JSX } from 'react'
-import { Plus } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { ContextMenu, ContextMenuTrigger } from '@/components/ui/context-menu'
 import { HideSidebarMenu } from '@/components/sidebar/chrome/sidebar-nav-controls'
@@ -15,11 +14,11 @@ import { useSidebarBotsCardPitch } from './sidebar-bots-card-pitch'
 const FACES = [BOT_MASCOT_URLS.A1, BOT_MASCOT_URLS.E1, BOT_MASCOT_URLS.M1]
 
 /**
- * The Bots section before the first bot: a raised card to make one, or a quiet New bot row before then. Skip (or right-click › Hide) turns
- * bots off, the same switch as Settings › Bots › Enable bots, so turning that on brings the section back.
+ * The Bots section before the first bot: a card to make one, shown for one launch; after that the header's + is enough.
+ * Skip (or right-click › Hide) turns bots off, the same switch as Settings › Bots › Enable bots.
  * A web client has no Bots settings page to turn them back on, so it offers no Skip; the header folds it away.
  */
-export function SidebarBotsEmptyState({ onNewBot }: { onNewBot: () => void }): JSX.Element {
+export function SidebarBotsEmptyState({ onNewBot }: { onNewBot: () => void }): JSX.Element | null {
   const t = useTranslate()
   const updateSettings = appStoreActions.updateSettings
   const canSkip = !isWebClientLocation()
@@ -29,18 +28,11 @@ export function SidebarBotsEmptyState({ onNewBot }: { onNewBot: () => void }): J
 
   const pitch = useSidebarBotsCardPitch()
 
-  const quiet = (
-    <div className="px-2">
-      <Button type="button" size="xs" variant="ghost-muted" onClick={onNewBot}>
-        <Plus />
-        {t('bots.section.newBot', 'New bot')}
-      </Button>
-    </div>
-  )
+  if (!pitch) {
+    return null
+  }
 
-  const card = !pitch ? (
-    quiet
-  ) : (
+  const card = (
     <div className="@container mx-2 rounded-xl border border-worktree-sidebar-border bg-card p-2.5 text-card-foreground shadow-xs dark:bg-worktree-sidebar-accent dark:shadow-none">
       <div className="flex items-center justify-between gap-2">
         <span className="min-w-0 text-[13px] leading-5 font-semibold text-balance break-words">
@@ -64,10 +56,9 @@ export function SidebarBotsEmptyState({ onNewBot }: { onNewBot: () => void }): J
         <Button
           type="button"
           size="xs"
-          className="h-auto min-h-6 max-w-full grow whitespace-normal @min-[18rem]:grow-0"
+          className="h-auto min-h-6 max-w-full whitespace-normal"
           onClick={onNewBot}
         >
-          <Plus />
           {t('bots.section.newBot', 'New bot')}
         </Button>
         {canSkip ? (
@@ -77,7 +68,7 @@ export function SidebarBotsEmptyState({ onNewBot }: { onNewBot: () => void }): J
                 type="button"
                 size="xs-compact"
                 variant="ghost-muted"
-                className="h-auto min-h-6 max-w-full whitespace-normal @max-[10rem]:grow"
+                className="h-auto min-h-6 max-w-full whitespace-normal"
                 onClick={skipBots}
               >
                 {t('bots.section.emptySkip', 'Skip')}

@@ -1,6 +1,8 @@
-import { useEffect, useLayoutEffect, useRef } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
-import { keybindingMatchesAction } from '../../../../../shared/keybindings/matching'
+import { keybindingMatchesAction } from '#shared/keybindings/matching'
+import { modifierFromKeyEvent } from '#shared/keybindings/modifier-double-tap-detector'
+import { createKeyboardDoubleTapReader } from '@/hooks/app-commands/keyboard-double-tap-reader'
 import { getShortcutPlatform } from '@/lib/keyboard/shortcut-platform'
 import { hasVisibleOverlay } from '@/lib/overlay-interaction/visible-overlay'
 import { translate } from '@/i18n/i18n'
@@ -24,6 +26,7 @@ export function useSettingsKeyboardNavigation(
     shortcutsEscapeConfirmUntilRef
   }: SettingsInteractionController
 ): void {
+  const [{ readKeyDown, readKeyUp, reset }] = useState(createKeyboardDoubleTapReader)
   const previousCompact = useRef(compact)
   useLayoutEffect(() => {
     const changed = previousCompact.current !== compact
@@ -41,13 +44,33 @@ export function useSettingsKeyboardNavigation(
   }, [compact, settingsNavigationTarget, browseButtonRef, searchInputRef])
 
   useEffect(() => {
+    const hasSearchOverlay = (): boolean =>
+      hasVisibleOverlay({
+        ignoreContaining: searchInputRef.current ?? undefined,
+        ignoreDismissed: true
+      })
+    const shouldIgnoreKeyEvent = (event: KeyboardEvent): boolean =>
+      event.defaultPrevented ||
+      event.isComposing ||
+      (modifierFromKeyEvent(event.code, event.key) !== null && hasSearchOverlay())
+
     const handleKeyDown = (event: KeyboardEvent): void => {
-      if (event.defaultPrevented || event.isComposing) {
+      if (shouldIgnoreKeyEvent(event)) {
+        reset()
         return
       }
       const input = searchInputRef.current
-      if (keybindingMatchesAction('settings.search', event, getShortcutPlatform(), keybindings)) {
-        if (hasVisibleOverlay({ ignoreContaining: input ?? undefined, ignoreDismissed: true })) {
+      const detected = readKeyDown(event)
+      const shortcutInput = detected ? { doubleTapModifier: detected.modifier } : event
+      if (
+        keybindingMatchesAction(
+          'settings.search',
+          shortcutInput,
+          getShortcutPlatform(),
+          keybindings
+        )
+      ) {
+        if (!detected && hasSearchOverlay()) {
           return
         }
         if (compact && !navigationOpen) {
@@ -96,8 +119,22 @@ export function useSettingsKeyboardNavigation(
       void closeSettingsPageWithPromptGuard()
     }
 
+    const handleKeyUp = (event: KeyboardEvent): void => {
+      if (shouldIgnoreKeyEvent(event)) {
+        reset()
+        return
+      }
+      readKeyUp(event)
+    }
+
     document.addEventListener('keydown', handleKeyDown)
-    return () => document.removeEventListener('keydown', handleKeyDown)
+    document.addEventListener('keyup', handleKeyUp)
+    window.addEventListener('blur', reset)
+    return () => {
+      document.removeEventListener('keydown', handleKeyDown)
+      document.removeEventListener('keyup', handleKeyUp)
+      window.removeEventListener('blur', reset)
+    }
   }, [
     activeSectionId,
     closeSettingsPageWithPromptGuard,
@@ -106,6 +143,9 @@ export function useSettingsKeyboardNavigation(
     searchInputRef,
     compact,
     navigationOpen,
-    setNavigationOpen
+    setNavigationOpen,
+    readKeyDown,
+    readKeyUp,
+    reset
   ])
 }

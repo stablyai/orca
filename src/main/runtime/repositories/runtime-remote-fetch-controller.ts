@@ -1,7 +1,11 @@
-import { waitForPromiseWithSignal } from '../../../shared/concurrency/abort-signal-reason'
+import { waitForPromiseWithSignal } from '#shared/concurrency/abort-signal-reason'
 import type { GitExecOptions } from '../../git/command-runner/git-exec-options'
 import type { LocalGitExecOptions } from '../../git/refs/resolution/repo-default-base-ref'
-import { runRemoteTrackingBaseFetch } from './runtime-remote-tracking-base-fetch'
+import {
+  classifyRemoteFetchFailure,
+  runRemoteTrackingBaseFetch,
+  type RemoteFetchFailure
+} from './runtime-remote-tracking-base-fetch'
 import { getCanonicalRepoKey } from '../../git/repositories/canonical-repo-key'
 import type { CanonicalRepoKeyOptions } from '../../git/repositories/canonical-repo-key'
 import {
@@ -9,8 +13,8 @@ import {
   setRepoRefMaintenanceBusyProbe
 } from '../../git/refs/maintenance/local-repo-ref-maintenance'
 import { gitExecFileAsync } from '../../git/command-runner/git-exec-file'
-import { isMissingRemoteRefGitError } from '../../../shared/git/refs/git-missing-remote-ref'
-import { fetchDespiteSubmoduleFailure } from '../../../shared/git/fetch/git-fetch-submodule-failure'
+import { isMissingRemoteRefGitError } from '#shared/git/refs/git-missing-remote-ref'
+import { fetchDespiteSubmoduleFailure } from '#shared/git/fetch/git-fetch-submodule-failure'
 import { abortSignalWithTimeout } from '../../lib/abort-signal-with-timeout'
 import { setBoundedMapEntry } from './remote-fetch-cache'
 import { withRepositoryGitCause } from '../../git/repository-git-cause'
@@ -19,7 +23,7 @@ import { resolveRemoteTrackingBase } from './remote-tracking-base-resolution'
 
 export type RemoteFetchResult =
   | { ok: true; cached?: boolean }
-  | { ok: false; errorKind: 'git_error' | 'missing_remote_ref' }
+  | { ok: false; errorKind: 'git_error' | 'missing_remote_ref'; failure?: RemoteFetchFailure }
 
 export type RemoteTrackingBase = {
   remote: string
@@ -38,7 +42,8 @@ const REMOTE_FETCH_CACHE_MAX = 512
 function failedFetchResult(error: unknown): RemoteFetchResult {
   return {
     ok: false,
-    errorKind: isMissingRemoteRefGitError(error) ? 'missing_remote_ref' : 'git_error'
+    errorKind: isMissingRemoteRefGitError(error) ? 'missing_remote_ref' : 'git_error',
+    failure: classifyRemoteFetchFailure(error)
   }
 }
 

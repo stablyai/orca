@@ -4,7 +4,7 @@ import type {
   OrcaUninstallPlan,
   OrcaUninstallRunStepArgs,
   OrcaUninstallStep
-} from '../../../shared/uninstall/orca-uninstall-types'
+} from '#shared/uninstall/orca-uninstall-types'
 
 export type OrcaUninstallApi = {
   /** Reopening Settings replays the result of a completed cleanup. */

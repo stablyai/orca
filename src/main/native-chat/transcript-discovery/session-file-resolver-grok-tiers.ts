@@ -1,8 +1,8 @@
 import {
   resolveGrokHomeDir,
   resolveGrokSessionsDir
-} from '../../../shared/agent-hook-listener/providers/grok/grok-session-paths'
-import { grokAgentHostProjectsDir } from '../../../shared/agent-hook-listener/providers/grok/grok-agent-host-paths'
+} from '#shared/agent-hook-listener/providers/grok/grok-session-paths'
+import { grokAgentHostProjectsDir } from '#shared/agent-hook-listener/providers/grok/grok-agent-host-paths'
 
 /** Both host layouts precede WSL so a WSL refusal never blocks a local Grok 2.0 hit; a pinned 1.x store never widens. */
 export async function resolveGrokSessionTiers(

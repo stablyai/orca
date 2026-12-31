@@ -1,19 +1,16 @@
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { RefreshCw } from 'lucide-react'
-import type { GhAccountBinding } from '../../../../../../shared/github/accounts/account-binding'
-import type { Repo } from '../../../../../../shared/repository/repo-types'
-import type { GhAccountBindingInventory } from '../../../../../../shared/github/accounts/auth-types'
+import type { GhAccountBinding } from '#shared/github/accounts/account-binding'
+import type { Repo } from '#shared/repository/repo-types'
+import type { GhAccountBindingInventory } from '#shared/github/accounts/auth-types'
 import { Button } from '../../../ui/button'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../../../ui/select'
 import { SearchableSetting } from '../../section-layout/SearchableSetting'
 import { useAppStore } from '@/store/index'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
 import { runtimeTargetForOwnerEnvironment } from '@/runtime/rpc/targets/runtime-client-target'
-import {
-  getRepoExecutionHostId,
-  parseExecutionHostId
-} from '../../../../../../shared/execution-host/execution-host'
-import { errorMessage } from '../../../../../../shared/errors/error-message'
+import { getRepoExecutionHostId, parseExecutionHostId } from '#shared/execution-host/execution-host'
+import { errorMessage } from '#shared/errors/error-message'
 import { useTranslate } from '@/i18n/use-translate'
 import { searchKeywords } from '../../search/settings-search-keywords'
 import {

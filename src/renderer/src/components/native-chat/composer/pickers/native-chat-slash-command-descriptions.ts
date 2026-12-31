@@ -14,7 +14,7 @@ import { OPENCODE_SLASH_COMMAND_DESCRIPTIONS } from './native-chat-opencode-slas
 /** Command or built-in skill name -> curated English description -> localized copy. */
 export type SlashCommandDescriptionCopy = Record<string, Record<string, (t: Translate) => string>>
 
-export type TruncatedDescriptionCollision = {
+type TruncatedDescriptionCollision = {
   readonly name: string
   readonly truncated: string
   readonly first: string
@@ -22,7 +22,7 @@ export type TruncatedDescriptionCollision = {
 }
 
 // Matches the 240-code-unit sanitizer in native-chat-picker-items.ts and native-chat-reported-skill.ts.
-export const PICKER_DESCRIPTION_MAX_CODE_UNITS = 240
+const PICKER_DESCRIPTION_MAX_CODE_UNITS = 240
 const SKILL_NAME_PREFIX = 'skill:'
 
 const SHARED_SLASH_COMMAND_DESCRIPTIONS: SlashCommandDescriptionCopy = {
@@ -86,7 +86,7 @@ const SHARED_SLASH_COMMAND_DESCRIPTIONS: SlashCommandDescriptionCopy = {
   }
 }
 
-export const SLASH_COMMAND_DESCRIPTION_TABLES: readonly SlashCommandDescriptionCopy[] = [
+const SLASH_COMMAND_DESCRIPTION_TABLES: readonly SlashCommandDescriptionCopy[] = [
   SHARED_SLASH_COMMAND_DESCRIPTIONS,
   CODEX_SLASH_COMMAND_DESCRIPTIONS,
   OMP_SLASH_COMMAND_DESCRIPTIONS,
@@ -95,7 +95,7 @@ export const SLASH_COMMAND_DESCRIPTION_TABLES: readonly SlashCommandDescriptionC
 ]
 
 /** Built-in skill descriptions searched by skill rows and command-row fallbacks. */
-export const BUILTIN_SKILL_DESCRIPTION_TABLES: readonly SlashCommandDescriptionCopy[] = [
+const BUILTIN_SKILL_DESCRIPTION_TABLES: readonly SlashCommandDescriptionCopy[] = [
   BUNDLED_SKILL_DESCRIPTIONS
 ]
 
@@ -179,7 +179,7 @@ export function findTruncatedDescriptionCollisions(
   return getDescriptionIndex(tables).collisions
 }
 
-export function lookupLocalizedDescription(
+function lookupLocalizedDescription(
   name: string,
   description: string,
   tables: readonly SlashCommandDescriptionCopy[],

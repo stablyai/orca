@@ -1,10 +1,10 @@
 import { randomUUID } from 'node:crypto'
 import type { WebContents } from 'electron'
 import type { Store } from '../persistence/loading-store/store'
-import type { LocalFileAccess } from '../../shared/file-access/local-file-access'
-import { MEDIA_PREVIEW_SCHEME } from '../../shared/file-preview/media-preview-scheme'
-import { isDocumentPreview, type FilePreview } from '../../shared/file-preview/file-preview-kind'
-import type { RemoteFilePreviewAddress } from '../../shared/file-preview/remote-file-preview-address'
+import type { LocalFileAccess } from '#shared/file-access/local-file-access'
+import { MEDIA_PREVIEW_SCHEME } from '#shared/file-preview/media-preview-scheme'
+import { isDocumentPreview, type FilePreview } from '#shared/file-preview/file-preview-kind'
+import type { RemoteFilePreviewAddress } from '#shared/file-preview/remote-file-preview-address'
 import { abortWhenRendererGone } from '../ipc/renderer-requests/renderer-lifetime-abort'
 import {
   RemotePreviewGrantLapsedError,
@@ -19,8 +19,8 @@ export type LocalPreviewTarget = {
   connectionId?: string
   access?: LocalFileAccess
 }
-export type RemotePreviewTarget = { remote: RemoteFilePreviewAddress }
-export type PreviewTarget = LocalPreviewTarget | RemotePreviewTarget
+type RemotePreviewTarget = { remote: RemoteFilePreviewAddress }
+type PreviewTarget = LocalPreviewTarget | RemotePreviewTarget
 export type PreviewGrant = {
   target: PreviewTarget
   store: Store
@@ -28,13 +28,15 @@ export type PreviewGrant = {
   mimeType: string
   senderId: number
   key: string
+  // Why: a reload re-mints unchanged files; a new URL would restart their viewers.
+  minted?: { revision: string; version: RemotePreviewFileSnapshot }
   // Why: a seek or prefetch burst opens several ranges at once; one stat answers all of them.
   stat?: { at: number; version: Promise<RemotePreviewVersion> }
   // Why: likewise one renewal answers a burst that found a granted file's grant lapsed.
   renewal?: Promise<RemoteFilePreviewAddress>
 }
 /** A remote file's version together with the address that saw it. */
-export type RemotePreviewVersion = {
+type RemotePreviewVersion = {
   remote: RemoteFilePreviewAddress
   snapshot: RemotePreviewFileSnapshot
 }
@@ -59,8 +61,7 @@ export function mintPreviewUrl(
   target: PreviewTarget,
   store: Store,
   preview: FilePreview,
-  snapshot?: RemotePreviewFileSnapshot,
-  size?: number
+  snapshot?: RemotePreviewFileSnapshot
 ): PreviewUrl {
   const { mimeType } = preview
   let owned = senders.get(sender.id)
@@ -94,14 +95,30 @@ export function mintPreviewUrl(
     // A reload re-mints the same token; its fresh stat must replace a cached older size.
     grant.stat = { at: Date.now(), version: Promise.resolve({ remote: target.remote, snapshot }) }
   }
-  const byteSize = snapshot?.size ?? size
+  const revision =
+    grant && snapshot && grant.minted && sameFileVersion(grant.minted.version, snapshot)
+      ? grant.minted.revision
+      : randomUUID()
+  if (grant) {
+    grant.minted = snapshot ? { revision, version: snapshot } : undefined
+  }
   return {
     content: '',
     isBinary: true,
     mimeType,
-    mediaUrl: `${MEDIA_PREVIEW_SCHEME}://file/${token}?revision=${randomUUID()}`,
+    mediaUrl: `${MEDIA_PREVIEW_SCHEME}://file/${token}?revision=${revision}`,
     ...(isDocumentPreview(preview) ? { isImage: true as const } : {}),
-    ...(byteSize !== undefined ? { size: byteSize } : {})
+    ...(snapshot ? { size: snapshot.size } : {})
+  }
+}
+
+/** Clears the cached revision after a failed read only if the grant still holds that revision. */
+export function clearMintedPreviewRevision(
+  grant: PreviewGrant,
+  revision: string | undefined
+): void {
+  if (revision !== undefined && grant.minted?.revision === revision) {
+    grant.minted = undefined
   }
 }
 
@@ -150,7 +167,7 @@ export function remotePreviewVersion(grant: PreviewGrant): Promise<RemotePreview
 export function previewGrantForSender(
   url: string,
   senderId: number
-): { token: string; grant: PreviewGrant } | null {
+): { token: string; grant: PreviewGrant; revision: string | null } | null {
   let parsed: URL
   try {
     parsed = new URL(url)
@@ -162,7 +179,17 @@ export function previewGrantForSender(
       ? parsed.pathname.slice(1)
       : ''
   const grant = grants.get(token)
-  return grant && grant.senderId === senderId ? { token, grant } : null
+  return grant && grant.senderId === senderId
+    ? { token, grant, revision: parsed.searchParams.get('revision') }
+    : null
+}
+
+/** An explicit reload must restart its viewer even when the file looks unchanged. */
+export function forgetPreviewRevision(url: string, senderId: number): void {
+  const found = previewGrantForSender(url, senderId)
+  if (found) {
+    clearMintedPreviewRevision(found.grant, found.revision ?? found.grant.minted?.revision)
+  }
 }
 
 function currentRemote(grant: PreviewGrant): RemoteFilePreviewAddress {
@@ -202,9 +229,7 @@ async function callRemotePreview<T>(
   }
 }
 
-export type RemotePreviewReader = <T>(
-  call: (remote: RemoteFilePreviewAddress) => Promise<T>
-) => Promise<T>
+type RemotePreviewReader = <T>(call: (remote: RemoteFilePreviewAddress) => Promise<T>) => Promise<T>
 
 /**
  * Host calls for one response that serves `served`: they stay on the grant that saw that version

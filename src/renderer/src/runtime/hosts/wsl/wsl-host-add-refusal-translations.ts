@@ -4,7 +4,7 @@ import {
   WSL_LIST_DISTROS_COMMAND,
   wslSetVersion2Command,
   type WslHostAddRefusalCode
-} from '../../../../../shared/remote-runtime/wsl-hosts/wsl-host-failure-copy'
+} from '#shared/remote-runtime/wsl-hosts/wsl-host-failure-copy'
 import {
   getWslHostsPausedLabel,
   getWslHostServerFilesMissingLabel,
@@ -36,11 +36,35 @@ export const WSL_HOST_ADD_REFUSAL_TRANSLATIONS: Record<
       ? null
       : translate('sidebar.wslHosts.addErrors.distroStopped', ADD.distroStopped, { distro })
   },
+  distroStoppedInSetUp: ({ text }) => {
+    const distro = text('distro')
+    return distro === null
+      ? null
+      : translate('sidebar.wslHosts.addErrors.distroStoppedInSetUp', ADD.distroStoppedInSetUp, {
+          distro
+        })
+  },
   distroUnverifiable: ({ text }) => {
     const distro = text('distro')
     return distro === null
       ? null
       : translate('sidebar.wslHosts.addErrors.distroUnverifiable', ADD.distroUnverifiable, {
+          distro
+        })
+  },
+  setUpCommandFailed: ({ text }) => {
+    const distro = text('distro')
+    return distro === null
+      ? null
+      : translate('sidebar.wslHosts.addErrors.setUpCommandFailed', ADD.setUpCommandFailed, {
+          distro
+        })
+  },
+  setUpCommandUnanswered: ({ text }) => {
+    const distro = text('distro')
+    return distro === null
+      ? null
+      : translate('sidebar.wslHosts.addErrors.setUpCommandUnanswered', ADD.setUpCommandUnanswered, {
           distro
         })
   },
@@ -63,6 +87,36 @@ export const WSL_HOST_ADD_REFUSAL_TRANSLATIONS: Record<
           distro,
           command: WSL_LIST_DISTROS_COMMAND
         })
+  },
+  nodeDownload: ({ text }) => {
+    const distro = text('distro')
+    return distro === null
+      ? null
+      : translate('sidebar.wslHosts.addErrors.nodeDownload', ADD.nodeDownload, { distro })
+  },
+  nodeDownloadMirrorTried: ({ text }) => {
+    const distro = text('distro')
+    return distro === null
+      ? null
+      : translate(
+          'sidebar.wslHosts.addErrors.nodeDownloadMirrorTried',
+          ADD.nodeDownloadMirrorTried,
+          { distro }
+        )
+  },
+  nodeDownloadNoMirror: ({ text }) => {
+    const distro = text('distro')
+    return distro === null
+      ? null
+      : translate('sidebar.wslHosts.addErrors.nodeDownloadNoMirror', ADD.nodeDownloadNoMirror, {
+          distro
+        })
+  },
+  diskFull: ({ text }) => {
+    const distro = text('distro')
+    return distro === null
+      ? null
+      : translate('sidebar.wslHosts.addErrors.diskFull', ADD.diskFull, { distro })
   },
   sshManaged: ({ text }) => {
     const distro = text('distro')
