@@ -16,8 +16,8 @@ function terminalRevealViewerOptions(
 
 export function revealCreatedTerminal(args: {
   notifier: Pick<RuntimeNotifier, 'revealTerminalSession' | 'rememberLaunchRecipe'> | null
-  /** Its window is not listening yet: a request would be lost and its answer never come. */
-  windowStarting: boolean
+  /** Its window is not listening yet: a request would be lost and its answer never come. Asked only when a request would be sent. */
+  isWindowStarting: () => boolean
   workspace: Pick<TerminalWorkspaceLaunchScope, 'id' | 'path'>
   ptyId: string
   handle: string
@@ -36,7 +36,7 @@ export function revealCreatedTerminal(args: {
   | Promise<Pick<RuntimeTerminalCreate, 'surface' | 'warning'>> {
   const {
     notifier,
-    windowStarting,
+    isWindowStarting,
     workspace,
     ptyId,
     handle,
@@ -66,7 +66,7 @@ export function revealCreatedTerminal(args: {
   }
   // Why: main's layout already holds the tab, so a background create needs no window reveal (#40721).
   const background = presentation === 'background'
-  if (!background && !windowStarting && notifier) {
+  if (!background && notifier && !isWindowStarting()) {
     return (async () => {
       try {
         await notifier.revealTerminalSession(workspace.id, {
