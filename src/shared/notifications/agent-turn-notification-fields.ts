@@ -106,11 +106,16 @@ function agentPendingPrompt(row: AgentTurnRow): NotificationDispatchRequest['age
 /** Names the question or plan a chat waits on, from its host status. Other approvals add nothing: their
  *  `awaitsApproval.tool` is a prompt title for most providers, not a tool name. */
 export function agentSessionPendingQuestionFields(
-  summary: Pick<AgentSessionStatusSummary, 'awaitsApproval' | 'awaitsBlockingQuestion'> | undefined
+  summary: Partial<AgentSessionStatusSummary> | undefined,
+  edge: { type: 'completion' } | { type: 'prompt'; prompt: { promptId: string } }
 ): Pick<NotificationDispatchRequest, 'agentPendingPrompt'> {
   const question = summary?.awaitsBlockingQuestion?.text
   if (question) {
     return { agentPendingPrompt: { question } }
+  }
+  // `awaitsApproval` is the first pending prompt; a later one alerts on its own.
+  if (edge.type === 'prompt' && edge.prompt.promptId !== summary?.pendingPromptIds?.[0]) {
+    return {}
   }
   const approval = summary?.awaitsApproval
   return approval?.tool === sayNativeChatApprovalEnglish('planReviewTitle')

@@ -2,6 +2,7 @@ import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { sayNativeChatApprovalEnglish } from '#shared/native-chat/input/native-chat-interactive-prompt'
 import { structuredAgentSessionAwaitedPrompt } from '#shared/agent-session/view/structured-agent-session-awaited-prompt'
 import {
   agentSessionPendingQuestionFields,
@@ -124,9 +125,25 @@ it('names a plan a chat waits on by its title', () => {
   const { body: text } = buildNotificationOptions({
     source: 'agent-task-complete',
     agentState: 'blocked',
-    ...agentSessionPendingQuestionFields(summary)
+    ...agentSessionPendingQuestionFields(
+      { ...summary, pendingPromptIds: ['i'] },
+      { type: 'prompt', prompt: { promptId: 'i' } }
+    )
   })
-  expect(text).toContain('Add a toggle')
+  expect(text).toMatch(/Add a toggle$/)
+})
+
+it('does not name the first plan in the alert for a later request', () => {
+  const awaitsApproval = {
+    tool: sayNativeChatApprovalEnglish('planReviewTitle'),
+    input: 'Add a toggle'
+  }
+  expect(
+    agentSessionPendingQuestionFields(
+      { awaitsApproval, pendingPromptIds: ['plan', 'command'] },
+      { type: 'prompt', prompt: { promptId: 'command' } }
+    )
+  ).toEqual({})
 })
 
 // Claude queues dialogs; a Yes answers only the first, so the row must keep asking for the second.
