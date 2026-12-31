@@ -30,20 +30,23 @@ vi.mock('@/runtime/native-chat/requests/structured-agent-session-call', async (o
   callStructuredAgentSession: async (
     _target: unknown,
     method: string,
-    params: { sessionId: string }
+    params: { sessionId: string; limit: number }
   ) => {
     host.histories += 1
     if (method === 'agentSession.history' && host.created.has(params.sessionId)) {
-      const newest = { epoch: 'e', sequence: 9 }
+      const items = [
+        { itemId: 'said', sequence: 1, revision: 1, body: { kind: 'message', role: 'user' } },
+        { itemId: 'ended', sequence: 2, revision: 1, body: { kind: 'turn' } }
+      ].slice(-params.limit)
       return {
         ok: true,
         page: {
           epoch: 'e',
           fence: 3,
-          items: [],
+          items,
           submissions: [],
-          window: { nextCursor: newest },
-          hasOlder: true
+          window: { nextCursor: { epoch: 'e', sequence: 2 } },
+          hasOlder: items.length < 2
         }
       }
     }
@@ -90,14 +93,14 @@ it('keeps a start with no chat behind it when the host lists its tab', async () 
   )
   expect(getStructuredAgentSessionLaunchLifecycle('wt', 'refused')).toBe('failed')
   expect(getStructuredAgentSessionLaunchLifecycle('wt', 'uncertain')).toBe('visibility-unknown')
-  // The confirming read asks for one row; kept as the first page it would hide the rest of the chat.
-  const reader = getStructuredAgentSessionReadOwner('created', { kind: 'local' })
-  expect(reader.getSnapshot().state.epoch).toBeNull()
+  // The confirming read opens the chat, so it must bring the conversation and not only its last row.
+  const { state } = getStructuredAgentSessionReadOwner('created', { kind: 'local' }).getSnapshot()
+  expect(state.items.map((item) => item.itemId)).toEqual(['said', 'ended'])
 })
 
 // Every listing a busy host publishes would otherwise read all its tabs again for each such launch.
 it.each([10, 100])(
-  'reads one history row each for %i uncertain launches in a listing',
+  'reads history once each for %i uncertain launches in a listing',
   async (count) => {
     const published = Array.from({ length: count }, (_, index) => ({
       worktreeId: 'wt',
