@@ -26,23 +26,28 @@ import { replySubject } from '#shared/orchestration/mailbox/reply-subject'
 
 const NOTHING_SENT = { effectsApplied: false } as const
 
-/** Queues a reply for the paired Orca that asked, recording the answer it is; run inside a write. */
+/** Queues a reply for the paired Orca that asked. The answer's record, its queued reply and
+ *  `alongside` commit together, or not at all when it is refused. */
 export function queueReplyToPeer(
   runtime: OrcaRuntimeService,
   db: OrchestrationDb,
   original: MessageRow,
-  reply: { conversationId: string; id: string; from: string; body: string }
+  reply: { conversationId: string; id: string; from: string; body: string },
+  alongside?: () => void
 ): void {
-  queuePeerMailReply(db, reply.conversationId, reply.id, {
-    senderLabel: peerMailSenderLabel(runtime, reply.from),
-    fromAddress: reply.from,
-    subject: replySubject(original.subject),
-    body: reply.body,
-    threadId: original.thread_id ?? original.id,
-    replyTo: original.id,
-    sender: peerMailSender(runtime, reply.from),
-    // Refuses a group room's second answer, before anything is queued.
-    ...botAnswerOf(db, original)
+  runLifecycleWriteTransaction(db.db, 'peer_reply_with_answer', () => {
+    queuePeerMailReply(db, reply.conversationId, reply.id, {
+      senderLabel: peerMailSenderLabel(runtime, reply.from),
+      fromAddress: reply.from,
+      subject: replySubject(original.subject),
+      body: reply.body,
+      threadId: original.thread_id ?? original.id,
+      replyTo: original.id,
+      sender: peerMailSender(runtime, reply.from),
+      // Refuses a group room's second answer, before anything is queued.
+      ...botAnswerOf(db, original)
+    })
+    alongside?.()
   })
 }
 
@@ -81,16 +86,13 @@ export async function replyOverPeerMail(args: {
   }
 
   if (conversation.role === 'peer') {
-    // The answer's record and its queued reply commit together.
-    runLifecycleWriteTransaction(db.db, 'peer_reply_with_answer', () => {
-      queueReplyToPeer(runtime, db, original, {
-        conversationId: conversation.conversation_id,
-        id,
-        from: replier,
-        body: params.body
-      })
-      db.inbox.markAsRead([original.id], { kind: 'reply' })
-    })
+    queueReplyToPeer(
+      runtime,
+      db,
+      original,
+      { conversationId: conversation.conversation_id, id, from: replier, body: params.body },
+      () => db.inbox.markAsRead([original.id], { kind: 'reply' })
+    )
     return recordReceiptBeforeNudge(
       args.recordMutationReceipt,
       { message: { id, subject }, to: original.from_handle },

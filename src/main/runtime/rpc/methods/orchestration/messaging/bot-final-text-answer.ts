@@ -9,6 +9,7 @@ import { structuredAgentSessionTurnReply } from '#shared/agent-session/requests/
 import { requireStructuredHost } from '../../../../../bots/hosts/bot-structured-host'
 import { mailIdsOf } from '../../../../../bots/turns/bot-turn-window'
 import { generateId } from '../../../../orchestration/db/generated-id'
+import { OrchestrationError } from '../../../../orchestration/orchestration-error'
 import { notifyPeerMailQueued } from '../../../../orchestration/federation/peer-mail/peer-mail-waiters'
 import { botRequestRecord } from './bot-request-record'
 import { queueReplyToPeer } from './peer-mail-reply'
@@ -56,7 +57,8 @@ export async function readFinalTextAnswer(
   return null
 }
 
-/** Queues it over the question's paired conversation; runs in the write that decides the question. */
+/** Queues it over the question's paired conversation; runs in the write that decides the question.
+ *  False when it can't go there, so the notice is sent instead. */
 export function sendFinalTextAnswer(
   runtime: OrcaRuntimeService,
   db: OrchestrationDb,
@@ -68,12 +70,19 @@ export function sendFinalTextAnswer(
   if (conversation?.role !== 'peer' || db.botRequests.workedOnElsewhere(question.id)) {
     return false
   }
-  queueReplyToPeer(runtime, db, question, {
-    conversationId: conversation.conversation_id,
-    id: generateId('msg'),
-    from: question.to_handle,
-    body
-  })
+  try {
+    queueReplyToPeer(runtime, db, question, {
+      conversationId: conversation.conversation_id,
+      id: generateId('msg'),
+      from: question.to_handle,
+      body
+    })
+  } catch (error) {
+    if (error instanceof OrchestrationError && error.code === 'relay_quota_exceeded') {
+      return false
+    }
+    throw error
+  }
   queueMicrotask(() => notifyPeerMailQueued(db.db))
   return true
 }

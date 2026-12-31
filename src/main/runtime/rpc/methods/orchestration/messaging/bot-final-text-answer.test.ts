@@ -220,6 +220,11 @@ it.each([
   expect(await settle()).toEqual({ queued: 1, replies: [{ kind: 'notice' }] })
 })
 
+it('sends the notice when the final text is too long for one relayed message', async () => {
+  await askedAndEnded('x'.repeat(70_000))
+  expect(await settle()).toEqual({ queued: 1, replies: [{ kind: 'notice' }] })
+})
+
 function startWorker() {
   const run = peer.db.runs.createRun({
     objective: 'answer it',
