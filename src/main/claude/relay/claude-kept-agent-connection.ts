@@ -8,7 +8,11 @@ import type {
 } from '../claude-stream-json-connection'
 import { launchRelayedProviderProcess } from '../../provider-relay/app-provider-relays'
 import { traceRelayFallback } from '../../provider-relay/provider-relay-route'
-import { CLAUDE_RELAY_WORK_MARKERS, claudeRelayAttachTaskIds } from './claude-relay-markers'
+import {
+  CLAUDE_RELAY_WORK_MARKERS,
+  claudeRelayAttachInCycle,
+  claudeRelayAttachTaskIds
+} from './claude-relay-markers'
 import type { ClaudeKeptAgentQuery } from './claude-kept-agent-query'
 import type { SDKUserMessage } from '@anthropic-ai/claude-agent-sdk'
 import {
@@ -44,6 +48,8 @@ export type ClaudeKeptAgentRelay = {
   ownSettings: boolean
   /** Its launch declared per-task stops, so a turn interrupt spares its background tasks. */
   sparesTasks: boolean
+  /** Claude was in a turn cycle when the last app let go; the replay ends it if it is over. */
+  inCycle: boolean
   /** Reattached for a launch whose tools it lacks: a fresh agent is due once its replay is acked. */
   launchOutgrown: Awaited<ReturnType<typeof claudeKeptLaunchOutgrown>>
 }
@@ -301,6 +307,7 @@ export async function openKeptClaudeAgentConnection(
       workCarried: child.attachResult?.openWork !== undefined,
       sparesTasks: claudeKeptLaunchSparesTasks(child),
       ...mode,
+      inCycle: claudeRelayAttachInCycle(child.attachResult),
       launchOutgrown
     },
     exited: exited.promise,

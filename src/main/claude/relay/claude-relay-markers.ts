@@ -90,13 +90,27 @@ export function claudeRelayAttachTaskIds(
   return [...new Set(work.flatMap(([id]) => id ?? []))]
 }
 
+/** Whether Claude was in a turn cycle when the last app let go, from an attach. One that ended since
+ *  still counts: its lines, end included, are in the replay. False when that app never said (a crash). */
+export function claudeRelayAttachInCycle(
+  attach: Pick<ProviderRelayAttachResult, 'openWork' | 'endedWork'> | null
+): boolean {
+  return [attach?.openWork?.turn, attach?.endedWork?.turn].some((turns) => !!turns?.length)
+}
+
 /** The chat's open work for a detached idle stop, keyed as `CLAUDE_RELAY_WORK_MARKERS` key it. */
 export function claudeRelayOpenWork(
-  session: { providerSessionId: string; childWork: { live: ReadonlyMap<string, unknown> } },
+  session: {
+    providerSessionId: string
+    childWork: { live: ReadonlyMap<string, unknown> }
+    betweenCycles?: boolean
+  },
   rootTurnRunning: boolean
 ): Record<string, string[][]> {
+  // A cycle starts before the turn its message opens, so Claude can be in one with no turn here yet.
+  const inCycle = rootTurnRunning || session.betweenCycles === false
   return {
-    turn: rootTurnRunning ? [[session.providerSessionId]] : [],
+    turn: inCycle ? [[session.providerSessionId]] : [],
     task: [...session.childWork.live.keys()].map((taskId) => [taskId])
   }
 }

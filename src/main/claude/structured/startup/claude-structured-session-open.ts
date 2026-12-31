@@ -132,6 +132,8 @@ async function openStartingClaudeSession(
     history.covered = true
     const items = (await events?.journalHistory?.()?.reads.generation())?.items ?? []
     const keptTurn = keptClaudeTurn(items, session.providerSessionId)
+    // Before any replayed line: what Claude last said of its cycle may be acked, so it isn't resent.
+    session.betweenCycles = keptTurn === null && !kept.inCycle
     const backgroundTasks = keptClaudeBackgroundTasks(items)
     const subagentLaunches = keptClaudeSubagentLaunches(items)
     session.translator?.adoptKept({
