@@ -1,3 +1,4 @@
+import { registerBackendEphemeralVmHandlers } from './backend-ephemeral-vm-ipc-registration'
 import { registerBackendEmulatorHandlers } from './backend-emulator-ipc-registration'
 import { installBackendNotifications } from './backend-notifications'
 import type {
@@ -42,7 +43,7 @@ import { installBackendWindowBroadcast } from './backend-window-broadcast'
 import { registerBackendWindowGraphIpcHandlers } from './backend-window-graph-ipc-registration'
 import { installBackendWindowHost } from './backend-window-host'
 import { installBackendWindowRelays } from './backend-window-relays'
-import { installBackendWslReask } from './backend-wsl-reask'
+import { installBackendWslReask } from './backend-wsl-reask-ipc-registration'
 import type { BackendExposedCoreServices } from './core-runtime'
 import type { BackendServiceCleanup } from './service-composition'
 
@@ -103,6 +104,7 @@ export async function registerBackendIpcRows(
 
   registerCleanup(installBackendTeamRulesFeed(notifyHost))
   registerCleanup(installBackendWindowBroadcast(hostSend))
+  registerBackendEphemeralVmHandlers(ipcOptions)
   if (services.plugins) {
     registerBackendPluginHandlers(services.plugins, store, coreIpcHost.registrar)
   }

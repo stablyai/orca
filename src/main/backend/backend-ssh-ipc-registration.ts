@@ -1,3 +1,4 @@
+import { registerBackendWslHosts } from './backend-wsl-ipc-registration'
 import { BackendServerPreview } from './backend-server-preview'
 import { toRemoteRuntimePtyId } from '#shared/remote-runtime/remote-runtime-pty-id'
 import { backendWindowKeys } from './backend-window-host'
@@ -173,6 +174,8 @@ async function initializeBackendSsh(options: BackendSshOptions): Promise<void> {
     },
     () => runtime.parts.bots.getConnectorCloud()?.knownAccount() ?? null
   )
+  const hostInitialization = started.then(() => abortSignal.throwIfAborted())
+  registerBackendWslHosts(options, hostInitialization)
   await Promise.all([
     started,
     startSavedRuntimeEnvironments(
@@ -180,7 +183,7 @@ async function initializeBackendSsh(options: BackendSshOptions): Promise<void> {
       () => {
         void sendBackendHostPush(hostSend, null, RUNTIME_ENVIRONMENT_CATALOG_CHANGED_CHANNEL, [])
       },
-      started.then(() => abortSignal.throwIfAborted())
+      hostInitialization
     )
   ])
 }
@@ -202,7 +205,11 @@ export function withServerStreams(
   store: Store,
   callHost: BackendSshOptions['callHost'],
   coreIpcHost: Pick<BackendCoreIpcHost, 'notify'>,
-  feedSpeech: (sender: Electron.WebContents, args: unknown[]) => void
+  feedSpeech: (
+    sender: Electron.WebContents,
+    channel: 'speech:audioBehind' | 'speech:feedAudio',
+    args: unknown[]
+  ) => void
 ): Required<BackendDocumentDirect> {
   const deps = serverSubscriptionDependencies(store, (id) =>
     runtime.parts.layout.remoteServerLayouts.isPureClientOrFrozen(id)
@@ -241,7 +248,11 @@ export function withServerStreams(
       } else if (frame.t === 'speech') {
         const sender = pages.deviceSender(binding)
         if (sender && Array.isArray(frame.p)) {
-          feedSpeech(sender, frame.p)
+          feedSpeech(
+            sender,
+            frame.c === 'speech:audioBehind' ? frame.c : 'speech:feedAudio',
+            frame.p
+          )
         }
       } else if (
         frame.c === 'terminalPreview:serverFrame' ||

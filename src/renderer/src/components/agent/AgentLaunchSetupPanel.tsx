@@ -76,6 +76,8 @@ export type AgentLaunchSetupPanelProps = {
   density?: 'model' | 'switcher'
   /** Switcher pane showing an agent other than the committed one: suppress ✓ until a model is picked. */
   browsing?: boolean
+  /** The form holds an agent outside this pane: no model or effort level looks picked. */
+  unpicked?: boolean
   /** Rail tabs and search agent rows only browse; empty settled catalogs offer a default row. */
   browseOnTab?: boolean
   /** Lists older models with the rest instead of folding them. */
@@ -202,7 +204,7 @@ export function AgentLaunchModelList(props: ModelListProps) {
   const listScrollReveal = useScrollRevealScrollbar()
   const highlight = useSetupModelHighlight(
     modelList,
-    searching ? startKey : modelRows.start,
+    searching ? startKey : props.unpicked ? undefined : modelRows.start,
     searching ? '' : modelQuery,
     models.length,
     searching
@@ -438,6 +440,7 @@ export function AgentLaunchModelList(props: ModelListProps) {
         {...{ entry, draft, optionRows, currentModel, installed, searching, disabled }}
         {...{ density, onEdit: props.onEdit, optionWriteInFlight: props.optionWriteInFlight }}
         effortSlot={isSwitcher ? null : props.effortSlot}
+        unpicked={props.unpicked}
       >
         {props.children}
       </AgentLaunchSetupSelectFooter>
