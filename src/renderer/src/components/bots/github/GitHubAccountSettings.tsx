@@ -214,7 +214,6 @@ export function GitHubAccountSettings({
         {header}
         <ConnectorAccountFailure
           hostId={hostId}
-          view={view}
           error={view.error}
           message={botGitHubErrorMessage(view.error, hostName)}
           retryLabel={t('bots.github.setup.retry', 'Try again')}

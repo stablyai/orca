@@ -110,7 +110,6 @@ export function LinearAccountSettings({
         {header}
         <ConnectorAccountFailure
           hostId={hostId}
-          view={view}
           error={view.error}
           message={botLinearErrorMessage(view.error, hostName)}
           retryLabel={t('bots.linear.setup.retry', 'Try again')}

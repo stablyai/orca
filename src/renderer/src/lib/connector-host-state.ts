@@ -49,22 +49,29 @@ type Host<View> = {
   endRunningWait: (() => void) | null
 }
 
-// What each connector does when this window's Orca account changes, behind one store subscription for all.
+// What each connector does when this window's Orca account changes, or its sign-in is lost or comes back,
+// behind one store subscription for all.
 // Starts on first use, not import: importers may mock the store.
 const accountListeners = new Set<() => void>()
 let watchedAccount: { shown: string | null } | null = null
+
+// A lapsed sign-in keeps its account id, so the id alone would miss signing in to it again.
+function signInShown(): string {
+  const lapsed = useAppStore.getState().orcaProfileAuthStatus?.state === 'reconnect-required'
+  return `${lapsed}:${signedInOrcaAccount()}`
+}
 
 function watchSignedInAccount(onChanged: () => void): void {
   accountListeners.add(onChanged)
   if (watchedAccount) {
     return
   }
-  const watched = { shown: signedInOrcaAccount() }
+  const watched = { shown: signInShown() }
   watchedAccount = watched
   useAppStore.subscribe(() => {
-    const account = signedInOrcaAccount()
-    if (account !== watched.shown) {
-      watched.shown = account
+    const shown = signInShown()
+    if (shown !== watched.shown) {
+      watched.shown = shown
       accountListeners.forEach((listener) => listener())
     }
   })
