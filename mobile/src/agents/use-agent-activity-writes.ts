@@ -4,7 +4,7 @@ import { bindDeferredRpcOperation, defineRpcOperation } from '../transport/rpc/r
 import { rpcResultVariant } from '../transport/rpc/rpc-operation-result-reader'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
 import type { SendRequestOptions } from '../transport/rpc/unvalidated-rpc-request-port'
-import type { ExecutionHostId } from '../../../src/shared/execution-host/execution-host'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import { scopeRpcClientToExecutionHost } from '../worktree/execution-hosts/execution-host-scoped-rpc-client'
 import type { AgentActivityChange, AgentListRow } from './agent-list-rows'
 

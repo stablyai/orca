@@ -1,6 +1,6 @@
-import { yieldToEventLoop } from '../../../../../shared/concurrency/event-loop-yield'
-import { runKeyedSerializedOperation } from '../../../../../shared/concurrency/keyed-serialized-operations'
-import { getUtf8ChunkEndIndex } from '../../../../../shared/text/utf8-byte-limits'
+import { yieldToEventLoop } from '#shared/concurrency/event-loop-yield'
+import { runKeyedSerializedOperation } from '#shared/concurrency/keyed-serialized-operations'
+import { getUtf8ChunkEndIndex } from '#shared/text/utf8-byte-limits'
 import { clampToMaxLength, toStoredLineBreaks } from './text-control-max-length'
 import {
   createTextControlCancelledResult,

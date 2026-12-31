@@ -11,7 +11,7 @@ import { finishProjectAddWithDefaultCheckout } from './project-added-default-che
 import type { ExecutionHostId } from '#shared/execution-host/execution-host'
 import { selectWorktreesByRepo } from '@/store/workspaces/catalog/workspace-record-fields'
 
-export type GitRepoAddOutcome = { importedProjectGroupId?: string }
+type GitRepoAddOutcome = { importedProjectGroupId?: string }
 
 export type CompleteGitRepoAdd = (
   repoId: string,

@@ -1,4 +1,4 @@
-import type { CrashReportBreadcrumbData } from '../../../shared/crash-reporting/crash-reporting'
+import type { CrashReportBreadcrumbData } from '#shared/crash-reporting/crash-reporting'
 import { asPlainRecord } from '#shared/validation/plain-record'
 
 type GpuInfoLevel = 'basic' | 'complete'

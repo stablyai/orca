@@ -6,16 +6,16 @@ import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type {
   ProviderRateLimits,
   RateLimitWindow
-} from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
-import { isSpendWithoutLimit } from '../../../../../shared/agent-usage/display/usage-provider-windows'
-import { getBlockedUsageWindows } from '../../../../../shared/agent-usage/rate-limits/rate-limit-spent-windows'
-import { normalizeUsagePercentageDisplay } from '../../../../../shared/agent-usage/display/usage-percentage-display'
+} from '#shared/agent-usage/rate-limits/rate-limit-types'
+import { isSpendWithoutLimit } from '#shared/agent-usage/display/usage-provider-windows'
+import { getBlockedUsageWindows } from '#shared/agent-usage/rate-limits/rate-limit-spent-windows'
+import { normalizeUsagePercentageDisplay } from '#shared/agent-usage/display/usage-percentage-display'
 import { useResetCountdownClock } from '@/components/status-bar/usage/useResetCountdownClock'
 import { formatCompactExtraUsage } from './format-compact-extra-usage'
 import { isUsageDimmed, STRONG_USAGE_TRACK_CLASS } from './usage-health-tone'
 import { FullSpentBarContext, UsageBar } from './usage-meter'
 import { UsageReadingTooltip } from './UsageReadingTooltip'
-import { formatWindowLabel } from '../../../../../shared/agent-usage/rate-limits/rate-limit-window-label'
+import { formatWindowLabel } from '#shared/agent-usage/rate-limits/rate-limit-window-label'
 import {
   formatBareUsagePercentage,
   formatUsagePercentageLabel,

@@ -39,7 +39,7 @@ export function isRestoredClientHostedBrowserPlacement(
   )
 }
 
-export type ClientHostedBrowserPagePersistenceHost = {
+type ClientHostedBrowserPagePersistenceHost = {
   getWorkspaceSession(worktreeId: string): WorkspaceSessionState | null
   setWorkspaceSession(worktreeId: string, session: WorkspaceSessionState): void
   now?: () => number
@@ -88,7 +88,7 @@ export function persistClientHostedBrowserPages(
   return true
 }
 
-export function buildPersistedClientHostedBrowserPages(
+function buildPersistedClientHostedBrowserPages(
   pages: readonly RuntimeBrowserClientPage[],
   savedAt: number
 ): PersistedClientHostedBrowserPage[] {
@@ -110,7 +110,7 @@ export function buildPersistedClientHostedBrowserPages(
   )
 }
 
-export type ClientHostedBrowserPageRehydrationSource = {
+type ClientHostedBrowserPageRehydrationSource = {
   listWorkspaceSessions(): readonly WorkspaceSessionState[]
   isKnownWorktree(worktreeId: string): boolean
   now?: () => number

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { isSupersededClipboardWriteError } from '@/lib/clipboard/clipboard-write-failure'
 
-export type ClipboardTextCopyStatus = 'idle' | 'copied' | 'failed'
+type ClipboardTextCopyStatus = 'idle' | 'copied' | 'failed'
 
 const FEEDBACK_MS = 1500
 
