@@ -15,6 +15,7 @@ import { stopSpeechBeforeExit } from './speech-quit-shutdown'
 
 type BeforeRelaunch = (reason?: 'windows-administrator') => void | Promise<void>
 let beforeRelaunchHook: BeforeRelaunch | undefined
+export let relaunchPending = false
 
 export function setBeforeRelaunchHook(hook: BeforeRelaunch | undefined): void {
   beforeRelaunchHook = hook
@@ -59,6 +60,7 @@ export type AppRelaunchReason =
   | 'profile-transfer'
   | 'renderer-launch-failed'
   | 'renderer-request'
+  | 'window-unresponsive'
   | 'windows-administrator'
   | 'wsl-drive-conversion'
   | 'distro-worktree-move'
@@ -80,6 +82,8 @@ export function relaunchApp(
     if (!runWithLaunchPath(() => relaunchWithoutNoNewPrivs(options ?? defaultRelaunchOptions()))) {
       throw new Error('Orca could not register the relaunch')
     }
+    relaunchPending = true
+    app.once('before-quit', () => (relaunchPending = false))
   } catch (error) {
     const cause = error instanceof Error ? error.name : typeof error
     recordDurableCrashBreadcrumb('app_relaunch_failed', { reason }, cause, undefined, 'sync')

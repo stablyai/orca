@@ -28375,6 +28375,11 @@
       "configure": "配置"
     }
   },
+  "stuckWindow": {
+    "message": "Orca 没有响应",
+    "detail": "重启后终端会继续运行，但可能会中断聊天并丢失未保存的更改",
+    "keepWaiting": "继续等待"
+  },
   "rendererRecovery": {
     "restart": "重启 Orca",
     "restartDetail": "如果重试后仍未解决问题，请重启 Orca。重启会关闭所有 Orca 窗口。",

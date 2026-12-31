@@ -18,6 +18,7 @@ import {
   settleRendererPreparationBeforeClose,
   setWindowCloseInFlight
 } from '../renderer-relays/native-unload-coordinator'
+import { askInsteadOfClosing } from '../renderer-recovery/stuck-window-prompt'
 import { createQuitRendererAckWatchdog, quitAttemptCoordinator } from '../quit-attempt-coordinator'
 
 export function installMainWindowCloseLifecycle(args: {
@@ -105,6 +106,9 @@ export function installMainWindowCloseLifecycle(args: {
     nativeSettings?.getSettings().minimizeToTrayOnClose === true
 
   const hideToTrayIfEnabled = (): boolean => {
+    if (askInsteadOfClosing(mainWindow)) {
+      return true
+    }
     if (!['win32', 'linux'].includes(process.platform) || !canMinimizeOnClose()) {
       cancelPendingTrayClose(mainWindow)
       return false

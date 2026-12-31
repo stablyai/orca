@@ -28430,6 +28430,11 @@
       "configure": "Configure"
     }
   },
+  "stuckWindow": {
+    "message": "Orca isn't responding",
+    "detail": "Restarting keeps terminals running, but may interrupt chats and lose unsaved changes.",
+    "keepWaiting": "Keep Waiting"
+  },
   "rendererRecovery": {
     "restart": "Restart Orca",
     "restartDetail": "If trying again does not help, restart Orca. Restarting closes all Orca windows.",

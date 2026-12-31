@@ -28357,6 +28357,11 @@
       "configure": "設定"
     }
   },
+  "stuckWindow": {
+    "message": "Orca が応答していません",
+    "detail": "再起動してもターミナルは実行され続けますが、チャットが中断されたり、保存していない変更が失われたりする可能性があります。",
+    "keepWaiting": "待機を続ける"
+  },
   "rendererRecovery": {
     "restart": "Orca を再起動",
     "restartDetail": "再試行しても解決しない場合は、Orca を再起動してください。再起動すると、Orca のすべてのウィンドウが閉じます。",

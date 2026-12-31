@@ -16,6 +16,7 @@ import { translateMain } from '../../i18n/main-i18n'
 import { openAppWindow } from '../app-window-factory'
 import { appWindowByKey, focusedFullWindow } from '../app-window-registry'
 import { resolveMainWindowZoomLevel } from '../secondary-window-zoom'
+import { askInsteadOfClosing } from '../renderer-recovery/stuck-window-prompt'
 import { appWindowList } from '../window-list/app-window-list-coordinator'
 import {
   minimumSizeForAppWindowKind,
@@ -143,6 +144,10 @@ export function createSecondaryFullWindowOpener(deps: {
       }
       if (isQuitting()) {
         quitClose.handleQuitClose(event)
+        return
+      }
+      if (askInsteadOfClosing(window)) {
+        event.preventDefault()
         return
       }
       if (

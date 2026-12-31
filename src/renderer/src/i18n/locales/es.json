@@ -29053,6 +29053,11 @@
       }
     }
   },
+  "stuckWindow": {
+    "message": "Orca no responde",
+    "detail": "Al reiniciar, los terminales siguen en ejecución, pero los chats pueden interrumpirse y los cambios sin guardar pueden perderse.",
+    "keepWaiting": "Seguir esperando"
+  },
   "rendererRecovery": {
     "restart": "Reiniciar Orca",
     "restartDetail": "Si el problema persiste, reinicia Orca. Se cerrarán todas las ventanas de Orca.",

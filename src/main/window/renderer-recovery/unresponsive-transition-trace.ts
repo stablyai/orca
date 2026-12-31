@@ -1,4 +1,6 @@
 import type { BrowserWindow } from 'electron'
+import { isFullAppWindowKind } from '../app-window-registry'
+import { askAboutStuckWindow, clearStuckWindow, markWindowStuck } from './stuck-window-prompt'
 import { recordCoalescedDurableCrashBreadcrumb } from '../../crash-reporting/breadcrumbs/durable-crash-breadcrumb'
 
 // Coalesce hang flapping so it cannot evict the 30-entry breadcrumb ring.
@@ -17,10 +19,15 @@ export function trackSecondaryWindowUnresponsive(window: BrowserWindow, windowKi
     })
   const reset = (): void => {
     unresponsiveSince = null
+    clearStuckWindow(window)
   }
   window.on('unresponsive', () => {
     unresponsiveSince ??= Date.now()
     record('unresponsive')
+    if (isFullAppWindowKind(windowKind)) {
+      markWindowStuck(window)
+      void askAboutStuckWindow(window)
+    }
   })
   window.on('responsive', () => {
     if (unresponsiveSince === null) {
@@ -33,4 +40,9 @@ export function trackSecondaryWindowUnresponsive(window: BrowserWindow, windowKi
   // A crashed renderer's hang must not carry into its reloaded replacement.
   window.webContents.on('render-process-gone', reset)
   window.webContents.on('destroyed', reset)
+  window.webContents.on('did-start-navigation', (details) => {
+    if (details.isMainFrame && !details.isSameDocument) {
+      reset()
+    }
+  })
 }

@@ -28886,6 +28886,11 @@
       "configure": "Configurer"
     }
   },
+  "stuckWindow": {
+    "message": "Orca ne répond pas",
+    "detail": "Le redémarrage laisse les terminaux actifs, mais peut interrompre les chats et entraîner la perte des modifications non enregistrées.",
+    "keepWaiting": "Continuer à attendre"
+  },
   "rendererRecovery": {
     "restart": "Redémarrer Orca",
     "restartDetail": "Si le problème persiste, redémarrez Orca. Toutes les fenêtres d’Orca se fermeront.",

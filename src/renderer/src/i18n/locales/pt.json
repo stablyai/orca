@@ -1270,6 +1270,11 @@
       "slackPerson": "Jordan Lee"
     }
   },
+  "stuckWindow": {
+    "message": "O Orca não está respondendo",
+    "detail": "Reiniciar mantém os terminais em execução, mas pode interromper chats e causar a perda de alterações não salvas.",
+    "keepWaiting": "Continuar aguardando"
+  },
   "rendererRecovery": {
     "restart": "Reiniciar Orca",
     "restartDetail": "Se o problema persistir, reinicie o Orca. Todas as janelas do Orca serão fechadas.",

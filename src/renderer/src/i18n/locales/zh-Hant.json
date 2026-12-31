@@ -28399,6 +28399,11 @@
       "configure": "設定"
     }
   },
+  "stuckWindow": {
+    "message": "Orca 沒有回應",
+    "detail": "重新啟動後終端機會繼續執行，但可能會中斷聊天並遺失未儲存的變更。",
+    "keepWaiting": "繼續等待"
+  },
   "rendererRecovery": {
     "restart": "重新啟動 Orca",
     "restartDetail": "如果重試後仍無法解決問題，請重新啟動 Orca。重新啟動會關閉所有 Orca 視窗。",

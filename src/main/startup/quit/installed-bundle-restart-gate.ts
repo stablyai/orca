@@ -1,6 +1,6 @@
 import { createListenerSet } from '#shared/collections/listener-set'
 
-type RestartReason = 'installed-bundle-replaced' | 'renderer-launch-failed'
+type RestartReason = 'installed-bundle-replaced' | 'renderer-launch-failed' | 'window-unresponsive'
 
 export type InstalledBundleRestartGateDeps = {
   isInstalledBundleReplaced: () => Promise<boolean>

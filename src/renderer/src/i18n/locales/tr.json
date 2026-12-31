@@ -28400,6 +28400,11 @@
       "configure": "Yapılandır"
     }
   },
+  "stuckWindow": {
+    "message": "Orca yanıt vermiyor",
+    "detail": "Yeniden başlatma terminalleri çalışır durumda tutar ancak sohbetleri kesintiye uğratabilir ve kaydedilmemiş değişikliklerin kaybolmasına neden olabilir.",
+    "keepWaiting": "Beklemeye devam et"
+  },
   "rendererRecovery": {
     "restart": "Orca’yı yeniden başlat",
     "restartDetail": "Tekrar denemenize rağmen sorun devam ederse Orca’yı yeniden başlatın. Bu işlem tüm Orca pencerelerini kapatır.",

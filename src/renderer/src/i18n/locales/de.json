@@ -28400,6 +28400,11 @@
       "configure": "Konfigurieren"
     }
   },
+  "stuckWindow": {
+    "message": "Orca reagiert nicht",
+    "detail": "Bei einem Neustart laufen Terminals weiter, aber Chats können unterbrochen werden und nicht gespeicherte Änderungen verloren gehen.",
+    "keepWaiting": "Weiter warten"
+  },
   "rendererRecovery": {
     "restart": "Orca neu starten",
     "restartDetail": "Wenn ein weiterer Versuch nicht hilft, starte Orca neu. Dabei werden alle Orca-Fenster geschlossen.",
