@@ -2,8 +2,8 @@ import { Platform } from 'react-native'
 import type {
   DeviceCredentialInstalled,
   PairingGetEndpointsResult
-} from '../../../src/shared/remote-runtime/relay/mobile-relay-credential-contract'
-import type { PairingRelay } from '../../../src/shared/remote-runtime/pairing/mobile-relay-pairing-offer'
+} from '#shared/remote-runtime/relay/mobile-relay-credential-contract'
+import type { PairingRelay } from '#shared/remote-runtime/pairing/mobile-relay-pairing-offer'
 import { loadHosts, savePairedHost } from '../host-catalog/host-store'
 import {
   promotePairingJournalCredential,

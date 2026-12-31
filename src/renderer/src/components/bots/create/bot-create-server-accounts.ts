@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'react'
 import { botHostTarget } from '@/lib/bot-hosts'
 import { callRuntimeRpc } from '@/runtime/rpc/calls/runtime-rpc-call'
 import { useRemoteServerUpdates } from '@/runtime/hosts/updates/use-remote-server-updates'
-import { toRuntimeExecutionHostId } from '../../../../../shared/execution-host/execution-host'
+import { toRuntimeExecutionHostId } from '#shared/execution-host/execution-host'
 
 const NO_ACCOUNTS: ReadonlyMap<string, string | null> = new Map()
 

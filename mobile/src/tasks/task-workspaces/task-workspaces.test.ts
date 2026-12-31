@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest'
-import { deriveGitRemoteIdentity } from '../../../../src/shared/git/remotes/git-remote-identity'
+import { deriveGitRemoteIdentity } from '#shared/git/remotes/git-remote-identity'
 import type { TaskItem } from '../mobile-tasks-project-workspace-types'
 import { indexTaskWorkspaces, type TaskWorkspace } from './task-workspaces'
 

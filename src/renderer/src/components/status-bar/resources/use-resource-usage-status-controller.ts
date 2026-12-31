@@ -6,7 +6,7 @@ import { useDaemonActions } from '../../shared/useDaemonActions'
 import type { UnifiedSessionRow } from './workspace-attribution/resource-usage-merge-types'
 import type { ResourceSessionBindingInputs } from './workspace-attribution/resource-session-bindings'
 import type { SortOption } from './popover/resource-usage-resource-tree'
-import { folderWorkspaceToWorktree } from '../../../../../shared/folder-workspaces/folder-workspace-worktree'
+import { folderWorkspaceToWorktree } from '#shared/folder-workspaces/folder-workspace-worktree'
 import { useResourceUsageOpenSlices } from './resource-usage-open-slices'
 import {
   resolveResourceUsageSpaceScanReady,
@@ -15,7 +15,7 @@ import {
 import { useResourceSessionInventory } from './inventory/use-resource-session-inventory'
 import { useResourceUsageActions } from './session-actions/use-resource-usage-actions'
 import { useResourceUsageDerivedModel } from './use-resource-usage-derived-model'
-import type { PtyListedSession } from '../../../../../shared/terminal/pty/lifecycle/pty-listed-session'
+import type { PtyListedSession } from '#shared/terminal/pty/lifecycle/pty-listed-session'
 import { useResourceShownMachine } from './use-resource-shown-machine'
 
 import { useResourceViewVisible } from './use-resource-view-visible'

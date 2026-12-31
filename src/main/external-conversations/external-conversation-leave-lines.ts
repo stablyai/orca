@@ -1,14 +1,11 @@
 // The "Left this thread" line a bot's thread is owed once the bot left it in a turn: kept on
 // the thread's link with its mute, so it posts once however the turn ends, after a restart too,
 // and is dropped once an @mention brings the bot back.
-import {
-  isLeaveThreadCloudSource,
-  leaveThreadCloudFeature
-} from '../../shared/connector-cloud-features'
-import { cloudConversation } from '../../shared/connectors/connector-cloud-contract'
-import type { JournalConnectorReplyKey } from '../../shared/agent-session/journal/journal-connector-reply'
+import { isLeaveThreadCloudSource, leaveThreadCloudFeature } from '#shared/connector-cloud-features'
+import { cloudConversation } from '#shared/connectors/connector-cloud-contract'
+import type { JournalConnectorReplyKey } from '#shared/agent-session/journal/journal-connector-reply'
 import type { ConnectorReplyBody } from '../connector-cloud/connector-replies'
-import type { ExternalConversationLink } from '../../shared/connectors/external-conversation-link'
+import type { ExternalConversationLink } from '#shared/connectors/external-conversation-link'
 import { readThreadMute, writeLinkFact } from './external-conversation-link-writes'
 import { leaveLineReplyId, leaveLineRowOutdated } from './external-conversation-leave-line-rows'
 import { localReplyAccount } from './local-connector-replies'

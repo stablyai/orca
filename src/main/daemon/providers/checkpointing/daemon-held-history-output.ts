@@ -107,6 +107,7 @@ export class DaemonHeldHistoryOutput {
     const files = await this.parts.historyReader.detectColdRestore(sessionId, {
       ignoreCleanEnd: true,
       throwIfLocked,
+      isLogCut: await this.parts.historyManager?.isLogCut(sessionId),
       withoutBatchSeq: kept?.followsLog
         ? kept.seq
         : this.parts.needs.refusedScreens.get(sessionId)?.withoutBatchSeq,

@@ -6,8 +6,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import type {
   JournalConnectorReplyOutcome,
   JournalConnectorReplyRow
-} from '../../shared/agent-session/journal/journal-connector-reply'
-import { BotSchema, type Bot } from '../../shared/bot-types'
+} from '#shared/agent-session/journal/journal-connector-reply'
+import { BotSchema, type Bot } from '#shared/bot-types'
 import { installLocalItemCards, type LocalItemCards } from '../bots/items/bot-item-local-cards'
 import { postToLocalResultPlace } from '../bots/runs/bot-result-place'
 import type { ConnectorReplyJournal } from '../connector-cloud/connector-reply-outbox'
@@ -124,6 +124,7 @@ describe('Telegram reply drain', () => {
       progress?: TelegramAnswerProgress
       finishSlot?: (id: string, ids: readonly string[]) => Promise<TelegramFinishedSlot | undefined>
       onRetryAfter?: (delayMs: number) => void
+      getBot?: () => Bot
     } = {}
   ) =>
     drainTelegramOutboxForBot({
@@ -131,12 +132,32 @@ describe('Telegram reply drain', () => {
       telegramBotId: BOT_ID,
       client: h.client,
       stateStore: h.stateStore,
-      getBot: () => bot,
+      getBot: extra.getBot ?? (() => bot),
       finishSlot: extra.finishSlot ?? (async () => undefined),
       progress: extra.progress ?? new TelegramAnswerProgress(),
       onRetryAfter: extra.onRetryAfter ?? (() => {}),
       now: () => NOW
     })
+
+  it('never remembers a post for the bot its account moved to while it was on its way', async () => {
+    const h = await harness()
+    const { journal, rows, sentIds } = memoryJournal([row('post:1', 'post:1', 'For Scout only.')])
+    let owner = bot
+    const send = h.client.sendMessage.bind(h.client)
+    vi.spyOn(h.client, 'sendMessage').mockImplementationOnce(async (...args) => {
+      owner = { ...bot, id: 'bot-pip' }
+      return send(...args)
+    })
+    await drain(h, journal, { getBot: () => owner })
+    owner = bot
+    rows.push(row('post:2', 'post:2', 'Does Friday work?'))
+    await drain(h, journal, { getBot: () => owner })
+
+    expect(sentIds).toEqual(['post:1', 'post:2'])
+    expect(h.stateStore.postsBefore(BOT_ID, 500001, 10_000)).toMatchObject([
+      { botId: 'bot-scout', text: 'Does Friday work?' }
+    ])
+  })
 
   it('frees a waiting question card only once the reply is off the outbox, a quiet one too', async () => {
     const h = await harness()
