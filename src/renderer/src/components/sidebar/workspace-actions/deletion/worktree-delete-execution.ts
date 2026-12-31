@@ -244,8 +244,8 @@ export async function runWorktreeDeletesInParallel(
         if (!currentTarget || !isConfirmedWorktree(currentTarget, target)) {
           clearWorktreeDeleteTargetState(target)
           listChanged = true
-          // A replaced target still passes a kept descendant on to its own lineage parent.
-          return descendantKept
+          // A replacement is still on disk, so what contains it stays; a vanished row only passes on its children's.
+          return descendantKept || currentTarget !== undefined
         }
         // A remaining child lives below this target or in its lineage, so deleting it is unsafe.
         if (descendantKept) {

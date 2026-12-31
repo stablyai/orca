@@ -4,6 +4,7 @@ import { cpSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from 'node:f
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import { readCheckoutId } from '../../git/worktrees/catalog/checkout-id'
 import { listWorktreesStrict } from '../../git/worktrees/catalog/worktree-listing'
 import { assertNestedWorktreeRemovalApproval } from './nested-worktree-removal-plan'
 import { assertShownCheckout } from './shown-checkout'
@@ -100,6 +101,25 @@ it('holds one file worker while an id read hangs, and lists the ids again once i
   expect(await listed()).not.toHaveProperty('checkoutId')
   expect(await listed()).not.toHaveProperty('checkoutId')
   expect(disk.held).toHaveLength(1)
+  disk.hangs = ''
+  disk.held[0]!()
+  await expect.poll(async () => (await listed()).checkoutId).toMatch(/^wt@\d+$/)
+})
+
+it('lets no later read queue behind a hanging one whose own caller was cancelled', async () => {
+  disk.held = []
+  disk.hangs = 'commondir'
+  const cancel = new AbortController()
+  const cancelled = listWorktreesStrict(repo, { signal: cancel.signal })
+  await expect.poll(() => disk.held.length).toBe(1)
+  cancel.abort()
+  await cancelled
+  await listed()
+  const later = await Promise.race([
+    readCheckoutId(repo, worktree).then(() => 'answered'),
+    new Promise((resolve) => setImmediate(resolve, 'queued'))
+  ])
+  expect(later).toBe('answered')
   disk.hangs = ''
   disk.held[0]!()
   await expect.poll(async () => (await listed()).checkoutId).toMatch(/^wt@\d+$/)

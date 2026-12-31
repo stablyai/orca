@@ -10,9 +10,34 @@ import { buildWorktreeAdminOptions } from './worktree-admin-options'
 /** A catalog read lists twice within 5 s; ids that take longer are left out rather than cost it rows. */
 const LIST_DEADLINE_MS = 500
 const CHECK_DEADLINE_MS = 3_000
-/** Id reads take turns, so a share that hangs holds one of the app's four file workers, never more. */
 let turns: Promise<unknown> = Promise.resolve()
-let hanging = false
+let stuck = false
+
+/**
+ * One read at a time, so a share that hangs holds one of the app's four file workers, never more. A read
+ * that takes over 0.5 s, whoever still waits for it, frees the queue; no other starts until it settles.
+ */
+function inTurn(read: () => Promise<void>): Promise<void> {
+  const started = turns.then(() => {
+    if (stuck) {
+      throw new Error('an earlier id read has not settled')
+    }
+    let settled = false
+    const work = read().finally(() => {
+      settled = true
+      stuck = false
+    })
+    const over = withDeadline(work, LIST_DEADLINE_MS).catch(() => {
+      stuck = !settled
+    })
+    return { work, over }
+  })
+  turns = started.then(
+    ({ over }) => over,
+    () => {}
+  )
+  return started.then(({ work }) => work)
+}
 
 /**
  * Git writes `commondir` once, when it adds the worktree: its time is new for a re-added one and kept by
@@ -25,7 +50,6 @@ async function checkoutIdReader(
   only?: string
 ): Promise<(worktreePath: string) => string | undefined> {
   const ids = new Map<string, string>()
-  let started = false
   let over = false
   const beforeTouch = (): void => {
     throwIfWslStopTripped()
@@ -35,7 +59,6 @@ async function checkoutIdReader(
   }
   const read = async (): Promise<void> => {
     beforeTouch()
-    started = true
     // Without the signal: an abort must not end this turn while its read still holds the worker.
     const { signal: _, ...unaborted } = options
     const { adminOptions } = buildWorktreeAdminOptions(repoPath, unaborted)
@@ -68,15 +91,9 @@ async function checkoutIdReader(
       }
     }
   }
-  if (!hanging) {
-    const turn = turns.then(read).finally(() => {
-      hanging &&= !started
-      started = false
-    })
-    turns = turn.catch(() => {})
-    await withDeadline(turn, deadlineMs, options.signal).catch(() => {})
+  if (!stuck) {
+    await withDeadline(inTurn(read), deadlineMs, options.signal).catch(() => {})
     over = true
-    hanging ||= started && !options.signal?.aborted
   }
   throwIfWslStopTripped()
   return (worktreePath) => ids.get(hostPathKey(worktreePath))
