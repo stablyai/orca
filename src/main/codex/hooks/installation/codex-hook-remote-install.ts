@@ -3,7 +3,8 @@ import type { AgentHookInstallStatus } from '#shared/agent-hook-listener/configu
 import { errorMessage } from '#shared/errors/error-message'
 import {
   createManagedCommandMatcher,
-  removeManagedCommands
+  removeManagedCommands,
+  stripManagedHookEntries
 } from '../../../agent-hooks/installation/commands/managed-hook-command-matching'
 import type { HookDefinition } from '../../../agent-hooks/installation/configuration/hook-config-schema'
 import { wrapPosixHookCommand } from '../../../agent-hooks/installation/commands/posix-hook-command'
@@ -59,20 +60,9 @@ export async function installCodexHooksRemote(
       ? wrapReadablePosixHookCommand(remoteScriptPath)
       : wrapPosixHookCommand(remoteScriptPath)
     const nextHooks = { ...config.hooks }
-    const managedEvents = new Set<string>(CODEX_EVENTS)
     const isManagedCommand = createManagedCommandMatcher('codex-hook.sh')
 
-    for (const [eventName, definitions] of Object.entries(nextHooks)) {
-      if (managedEvents.has(eventName) || !Array.isArray(definitions)) {
-        continue
-      }
-      const cleaned = removeManagedCommands(definitions, isManagedCommand)
-      if (cleaned.length === 0) {
-        delete nextHooks[eventName]
-      } else {
-        nextHooks[eventName] = cleaned
-      }
-    }
+    stripManagedHookEntries(nextHooks, isManagedCommand, new Set(CODEX_EVENTS))
 
     const trustEntries: CodexTrustEntry[] = []
     for (const eventName of CODEX_EVENTS) {

@@ -41,6 +41,8 @@ import { ItemWaitChatOpener } from './MobileItemWaitLines'
 import { MobileBotItemCommentBox } from './MobileBotItemCommentBox'
 import { botItemOpenAsk, useMobileBotItemAskSlot } from './MobileBotItemAskCard'
 import { botItemAskCardKey } from './bot-item-ask-card-drafts'
+import { returnPhoneBotItemWords } from './phone-bot-item-refused-reply'
+import { failToast } from '../../components/feedback/fail-toast'
 import { useHeldBotItemMoves } from './bot-item-held-moves'
 import { MobileNativeChatOpenFileContext } from '../../session/native-chat/links/mobile-native-chat-open-file-context'
 import type { OpenBotItemFileOptions } from './bot-item-file-open'
@@ -160,6 +162,7 @@ export function MobileBotItemPage({
     key: itemKey,
     uid,
     events: view.events,
+    reading: view.fromRow && !view.failed,
     hostName,
     showToast,
     draftKey,
@@ -216,17 +219,34 @@ export function MobileBotItemPage({
   const replying =
     afterClose !== view.item ||
     pending.shown.some((entry) => isBotItemReplyingTo(entry, openAsk?.askId ?? null))
+  const rides = roomBelow !== undefined
+  const columnRef = useRef<HostInstance>(null)
+  const keyboardLift = useMobileSessionKeyboardLift(roomBelow ?? 0, columnRef, rides)
+  const commentField = useRef<TextInputInstance>(null)
   const { askOpen, askShown, ...ask } = useMobileBotItemAskSlot({
     itemKey,
     ask: openAsk,
     online,
+    hostName,
     replying,
     host: view.item && !view.fromRow ? { item: view.item, events: view.events } : null,
     send: quick,
+    onWordsLeft: ({ words, replaced }) => {
+      returnPhoneBotItemWords(itemKey, draftKey, words)
+      // Typing goes on where the words went.
+      if (keyboardLift > 0) {
+        commentField.current?.focus()
+      }
+      if (replaced) {
+        failToast(
+          showToast,
+          t('bots.items.ask.replaced', 'The agent asked a new question. Read it, then reply.')
+        )
+      }
+    },
     commentScope: `bot-item-comment:${itemKey}`,
     hasDraft: !boxEmpty
   })
-  const commentField = useRef<TextInputInstance>(null)
   const allowHostFiles = !bot.shareViewer
   // Links stay confined, attachment cards use the store route, and owner comments open host files.
   const openLinkFile = useCallback((path: string) => onOpenFile(path), [onOpenFile])
@@ -246,13 +266,11 @@ export function MobileBotItemPage({
   })
   const shownItem = itemOnceAnswered(item, replying)
   const titleScroll = useBotItemPageTitleScroll(jump)
-  const rides = roomBelow !== undefined
-  const columnRef = useRef<HostInstance>(null)
-  const keyboardLift = useMobileSessionKeyboardLift(roomBelow ?? 0, columnRef, rides)
   // The keyboard covers the row under the box, or in a sheet hides it; the header then names the place itself.
   const keyboardUp = useKeyboardOcclusion() > 0
   const [stepRowHeight, setStepRowHeight] = useState(0)
   const covered = stepper ? stepRowHeight : 0
+  const columnPad = rides ? Math.max(0, keyboardLift - covered) : undefined
   const stepRow =
     stepper && (rides || !keyboardUp) ? (
       <View onLayout={(event) => setStepRowHeight(event.nativeEvent.layout.height)}>
@@ -310,7 +328,7 @@ export function MobileBotItemPage({
         {back}
         <MobileNativeChatRidingColumn
           columnRef={columnRef}
-          keyboardLift={rides ? Math.max(0, keyboardLift - covered) : undefined}
+          keyboardLift={columnPad}
           below={(roomBelow ?? 0) + covered}
         >
           <View style={styles.scroll}>
@@ -446,7 +464,8 @@ export function MobileBotItemPage({
           </View>
           <MobileBotItemDock
             asking={askShown}
-            typing={keyboardUp}
+            typing={keyboardLift > 0}
+            pad={columnPad ?? 0}
             card={ask.card}
             strip={ask.strip}
             stepRow={stepRow}

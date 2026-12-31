@@ -12,6 +12,7 @@ import {
   type BridgeAppFacts
 } from '../bridge/app-page/bridge-app-page'
 import type { BridgeNativeVerb } from '../bridge/native-capabilities/bridge-native-verbs'
+import { notePageTap } from '../routing/note-page-tap'
 import { serveAppAct } from './serve-app-act'
 
 // Answered per computer (serve-computer-verb.ts), or only on a computer's own page.
@@ -61,7 +62,10 @@ export function useAppPageVerbs(args: {
         connections,
         queryClient,
         rereadComputers: args.rereadComputers,
-        openPairing: (code) => router.push({ pathname: '/pair-confirm', params: { code } }),
+        openPairing: (code) => {
+          notePageTap()
+          router.push({ pathname: '/pair-confirm', params: { code } })
+        },
         isPaired: (hostId) => args.readFacts().computers?.some(({ id }) => id === hostId) === true,
         isRemovable: (hostId) =>
           args.readFacts().computers?.find(({ id }) => id === hostId)?.removable === true,

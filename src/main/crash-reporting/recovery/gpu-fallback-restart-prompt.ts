@@ -3,7 +3,7 @@ import { translateMain } from '../../i18n/main-i18n'
 
 export type GpuFallbackRestartDecision = 'restart' | 'continue'
 
-export function gpuFallbackRestartOptions(): MessageBoxOptions {
+function gpuFallbackRestartOptions(): MessageBoxOptions {
   return {
     type: 'warning',
     buttons: [
