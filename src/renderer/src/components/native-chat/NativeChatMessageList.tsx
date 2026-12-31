@@ -36,6 +36,7 @@ import {
 } from './conversation/slots/native-chat-transcript-slot-selection'
 import { parentQueueSendsNext } from './conversation/slots/native-chat-transcript-input'
 import { useNativeChatTranscriptSlots } from './conversation/slots/use-native-chat-transcript-slots'
+import { useNativeChatFoldedCutTurn } from './conversation/slots/use-native-chat-folded-cut-turn'
 import { useNativeChatTranscriptWindow } from './viewport/virtualization/use-native-chat-transcript-window'
 import { nativeChatCatchUp } from './viewport/history/native-chat-catch-up'
 import { useNativeChatKeptPage } from './viewport/history/use-native-chat-kept-page'
@@ -188,6 +189,11 @@ export function NativeChatMessageList({
     turnStatuses,
     reading: historyRetention.reading
   })
+  const { foldedCutTurnKey, showCutTurn } = useNativeChatFoldedCutTurn(
+    turnRows,
+    expandedTurnIds,
+    journalItems?.[0]?.sequence
+  )
   const displayWorking = working || holdingWork
   // The host's status can clear just before the turn's end arrives; the Stop its rows record holds.
   const stopping = stopRequested || (working && hostWork?.stopTaken === true)
@@ -215,7 +221,7 @@ export function NativeChatMessageList({
     unresolvedRowIds: turnRows.unresolvedRowIds,
     turnKeys,
     partialTurnKey: turnRows.partialTurnKey,
-    cutTurnKey: turnRows.cutTurnKey,
+    cutTurnKey: foldedCutTurnKey,
     liveTurnKey,
     receipts,
     turnStatuses: tail.turnBars,
@@ -309,6 +315,9 @@ export function NativeChatMessageList({
     loadingEarlier: paging,
     loadEarlier
   })
+  if (foldedCutTurnKey !== undefined && showOlderHistory && !olderHistory.isAutoLoadEnabled) {
+    showCutTurn()
+  }
   useNativeChatSelectionHoldsPlace(historyRetention.selecting, catchUp, transcriptScroll.holdPlace)
   const rail = useNativeChatMessageRail({
     scrollRef,
