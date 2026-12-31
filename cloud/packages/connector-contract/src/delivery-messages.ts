@@ -126,7 +126,10 @@ export const ConnectorAskerSchema = z.object({
   // Orca's own lines for the agent on where it was asked (GitHub: the branch, how to post there),
   // which the chat doesn't show. Only to a machine that lists askerNote; any other reads it in text.
   note: z.string().min(1).max(CONNECTOR_LIMITS.maxAskerNoteLength).optional(),
-  viaAccount: ViaAccountSchema
+  viaAccount: ViaAccountSchema,
+  // Never beside viaAccount: the Orca account of a person added by hand under Who can ask, whose login
+  // is linked to it and whom the bot is shared with too. Never the owner's; an older machine drops it.
+  sharedAccount: ViaAccountSchema
 })
 
 // A hook's call comes only in a webhook conversation, from the hook its rule names; no other event
