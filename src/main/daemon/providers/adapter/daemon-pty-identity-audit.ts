@@ -170,10 +170,12 @@ export class DaemonPtyIdentityAudit {
     additionalEvidenceSources: readonly DaemonEvidenceSource[] = [],
     endpointGoneProof?: 'windows_named_pipe_missing'
   ): void {
+    // Taken before the lookup: a respawn meanwhile may move the socket away from this incarnation.
+    const context = this.auditContext()
     void this.resolveExactDaemonIncarnation(this.exactDaemonIncarnation)
       .then((resolvedIncarnation) => {
         this.cacheExactDaemonIncarnation(resolvedIncarnation)
-        return classifyDaemonAuditFailure(this.auditContext(), trigger, resolvedIncarnation, {
+        return classifyDaemonAuditFailure(context, trigger, resolvedIncarnation, {
           additionalEvidenceSources,
           endpointGoneProof
         })
