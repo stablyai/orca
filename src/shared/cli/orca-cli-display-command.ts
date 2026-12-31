@@ -1,4 +1,3 @@
-import { isCommandToolName } from '../native-chat/tools/native-chat-tool-activity'
 import { escapeRegex } from '../text/regex-escaping'
 
 /** How bot prompts launch this session's Orca CLI on POSIX shells; a login shell's PATH can name another install. */
@@ -35,14 +34,10 @@ function plainLauncher(match: string, runPrefix: string | undefined): string {
 
 /** A shell tool's command as the owner reads it: the launcher reads `orca` where it runs, and a search for it stays as written. Display only.
  *  Never pass `shortensPath` for a permission ask: a repo can ship its own `orca`, so an ask shows which one runs. */
-export function orcaCliDisplayToolInput(
-  toolName: string | null | undefined,
-  input: string,
-  shortensPath = false
-): string {
+export function orcaCliDisplayCommand(input: string, shortensPath = false): string {
   const mayRunLauncher =
     input.includes(ORCA_CLI_SHELL_LAUNCHER) || (shortensPath && input.includes('/orca'))
-  return mayRunLauncher && isCommandToolName(toolName ?? '')
+  return mayRunLauncher
     ? input.replace(
         shortensPath ? LAUNCHER_AT_RUN_POSITION : SHELL_LAUNCHER_AT_RUN_POSITION,
         plainLauncher

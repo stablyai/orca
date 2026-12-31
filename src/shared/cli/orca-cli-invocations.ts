@@ -4,7 +4,7 @@ import {
   getCommandTokenPathBasename
 } from '../shell/command-resolution/command-token-scanner'
 import { CLI_GLOBAL_VALUE_FLAGS, findCliCommandIndex } from './cli-argument-boundary'
-import { orcaCliDisplayToolInput } from './orca-cli-display-command'
+import { orcaCliDisplayCommand } from './orca-cli-display-command'
 
 // The published launcher names per platform, plus the dev build's.
 export const ORCA_CLI_BASENAME = /^orca(?:-dev|-ide)?(?:\.cmd|\.exe)?$/i
@@ -58,7 +58,7 @@ export const ORCA_ORCHESTRATION_WORKER_START_COMMAND = 'orca orchestration worke
 
 function orchestrationInvocations(command: unknown, subcommand: string): string[][] {
   return typeof command === 'string' && command.includes('orchestration')
-    ? orcaCliInvocations(orcaCliDisplayToolInput('Bash', command)).filter(
+    ? orcaCliInvocations(orcaCliDisplayCommand(command)).filter(
         (args) =>
           !args.includes('--help') &&
           findCliCommandIndex(args, [['orchestration', subcommand]], CLI_GLOBAL_VALUE_FLAGS) !== -1
