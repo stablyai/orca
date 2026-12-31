@@ -1,3 +1,4 @@
+import type { UsagePercentageDisplayResolver } from './use-usage-percentage-display'
 import React from 'react'
 import { ChevronRight } from 'lucide-react'
 import { DropdownMenuItem } from '@/components/ui/dropdown-menu'
@@ -6,7 +7,7 @@ import { cn } from '@/lib/class-names'
 import { useResetCountdownClock } from '@/components/status-bar/usage/useResetCountdownClock'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import type { ProviderRateLimits } from '../../../../../shared/agent-usage/rate-limits/rate-limit-types'
-import type { UsagePercentageDisplay } from '../../../../../shared/agent-usage/display/usage-percentage-display'
+import type { UsagePercentageDisplay } from '#shared/agent-usage/display/usage-percentage-display'
 import { formatCompactExtraUsage } from './format-compact-extra-usage'
 import { ProviderIcon } from './provider-usage-labels'
 import { UsageRefreshButton } from './UsageRefreshButton'
@@ -25,8 +26,8 @@ import { getUsageRosterRowState, type UsageRosterRowState } from './usage-roster
 import type { StatusBarUsageMode } from '../../../../../shared/status-bar/status-bar-usage-mode'
 import { shortUsageLabel, sortUsageRosterProviders, usedSections } from './usage-headline-sections'
 import { soonestResetLabel } from './usage-reset-caption'
-import type { UsagePercentageDisplayResolver } from './use-usage-percentage-display'
-import { formatScopedUsageTitle } from './usage-percentage-label'
+import { formatUsageReading, formatUsageRowReading } from './usage-percentage-label'
+import { UsageReadingTooltip } from './UsageReadingTooltip'
 import { UsageHeaderRefreshButton, UsageOptionsMenu } from './UsageOptionsMenu'
 import type { UsageMachineView } from './use-usage-host-options'
 import { UsageMachineSwitcher } from './UsageMachineSwitcher'
@@ -188,9 +189,11 @@ export function UsageRow({
           // Why the huge shrink: the window name gives way before the provider name truncates.
           <span className="ml-auto flex shrink-9999 items-center gap-2 whitespace-nowrap">
             {action}
-            <span className={pulseClass}>
-              <UsageRosterRowSummary p={p} display={display} now={now} showUnit={showUnit} />
-            </span>
+            <UsageReadingTooltip read={() => formatUsageRowReading(p, display, now, t)}>
+              <span className={pulseClass}>
+                <UsageRosterRowSummary showUnit={showUnit} p={p} display={display} now={now} />
+              </span>
+            </UsageReadingTooltip>
           </span>
         )}
       </div>
@@ -204,7 +207,6 @@ export function UsageRow({
           {sections.map((section) => {
             const label = shortUsageLabel(p, section, false, t, poolContext)
             const blocker = blocked?.get(section.window)
-            const title = formatScopedUsageTitle(p, { ...section, label }, display, t)
             const reason = formatBlockedUsageReason(p, blocker, now, t)
             return (
               <DetailMetric
@@ -213,7 +215,7 @@ export function UsageRow({
                 label={label}
                 display={display}
                 showUnit={showUnit}
-                title={title && reason ? `${title}. ${reason}` : (reason ?? title)}
+                read={() => formatUsageReading(p, section, display, t, reason)}
                 blocked={blocker !== undefined}
               />
             )

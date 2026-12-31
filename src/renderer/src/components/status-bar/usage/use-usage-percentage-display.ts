@@ -5,7 +5,7 @@ import { useAppStoreKey } from '@/store/use-app-store-keys'
 import {
   resolveUsagePercentageDisplay,
   type UsagePercentageDisplay
-} from '../../../../../shared/agent-usage/display/usage-percentage-display'
+} from '#shared/agent-usage/display/usage-percentage-display'
 
 export type UsagePercentageDisplayResolver = (provider: string) => UsagePercentageDisplay
 

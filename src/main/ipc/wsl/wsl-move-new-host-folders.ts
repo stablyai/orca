@@ -6,7 +6,7 @@ import { holdBackgroundStopFence } from '../../wsl/orcad/wsl-orcad-background-st
 import {
   fenceTransportOnStop,
   openWslConnectStopFence
-} from '../../wsl/orcad/wsl-orcad-connect-stop-fence'
+} from '../../wsl/orcad/connection/wsl-orcad-connect-stop-fence'
 import {
   createWslOrcadHostTransport,
   type WslOrcadHostTransport,

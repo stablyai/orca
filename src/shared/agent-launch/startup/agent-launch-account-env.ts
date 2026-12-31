@@ -14,7 +14,7 @@ export const AGENT_LAUNCH_ACCOUNT_ENV_KEYS = [
   'CODEX_HOME'
 ] as const
 
-export type AgentLaunchAccountEnvKey = (typeof AGENT_LAUNCH_ACCOUNT_ENV_KEYS)[number]
+type AgentLaunchAccountEnvKey = (typeof AGENT_LAUNCH_ACCOUNT_ENV_KEYS)[number]
 
 const MAX_ACCOUNT_PATH_LENGTH = 4096
 

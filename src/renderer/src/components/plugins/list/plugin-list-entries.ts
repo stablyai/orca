@@ -1,23 +1,28 @@
-import type { PluginHostListEntry } from '../../../../../shared/plugins/plugin-list-entry'
+import type { PluginHostListEntry } from '#shared/plugins/plugin-list-entry'
 import type {
   PluginMarketplaceHostListing,
   PluginMarketplaceHostSourceState
 } from '../../../../../preload/api/plugins/plugin-host-api'
-import { satisfiesOrcaEngineRange } from '../../../../../shared/plugins/manifest/plugin-manifest'
+import { satisfiesOrcaEngineRange } from '#shared/plugins/manifest/plugin-manifest'
 import {
   pluginCatalogReleaseTypes,
   type PluginCatalogType
-} from '../../../../../shared/plugins/catalog/plugin-catalog-release'
-import { compareAppVersions } from '../../../../../shared/app-lifecycle/identity/app-version'
+} from '#shared/plugins/catalog/plugin-catalog-release'
+import { compareAppVersions } from '#shared/app-lifecycle/identity/app-version'
 import {
   gitRepositoryOwnerLabel,
   splitQualifiedPluginKey
-} from '../../../../../shared/plugins/catalog/plugin-marketplace'
+} from '#shared/plugins/catalog/plugin-marketplace'
+import { foldSearchText } from '#shared/locale-lowercase-index'
+import {
+  includesComposedSearchText,
+  toComposedSearchQuery
+} from '#shared/quick-open/quick-open-path-search'
 import { isPublicCatalogListing } from './plugin-public-catalog'
 import { ownCatalogListing } from './plugin-own-catalog-listing'
 import { pluginDisplayNameFromKey } from './plugin-display-name'
-import { sanitizePluginDisplayText } from '../../../../../shared/plugins/manifest/plugin-display-text'
-import type { PluginAutoUpdateState } from '../../../../../shared/plugins/catalog/plugin-update-policy'
+import { sanitizePluginDisplayText } from '#shared/plugins/manifest/plugin-display-text'
+import type { PluginAutoUpdateState } from '#shared/plugins/catalog/plugin-update-policy'
 import { withDisambiguatedPluginNames } from '@/lib/plugins/plugin-name-disambiguation'
 import type { Translate } from '../../../i18n/use-translate'
 import { pluginCategoryLabel } from './plugin-category-label'
@@ -319,11 +324,13 @@ export function buildPluginListEntries(
 
 /** Search across what a user can see or would type: name, key, publisher, description, categories. */
 export function matchesPluginSearch(entry: PluginListEntry, search: string, t: Translate): boolean {
-  const query = search.trim().toLowerCase()
-  if (!query) {
+  const trimmed = search.trim()
+  if (!trimmed) {
     return true
   }
-  const matches = (value: string): boolean => value.toLowerCase().includes(query)
+  const query = toComposedSearchQuery(foldSearchText(trimmed))
+  const matches = (value: string): boolean =>
+    includesComposedSearchText(foldSearchText(value), query)
   return (
     [
       entry.name,

@@ -1,7 +1,5 @@
 import path from 'node:path'
-
-// TypeScript 7 is a native CLI; AST consumers still need the legacy JavaScript API.
-import ts from 'typescript-api'
+import { getTypeScript } from '../../tool-invocation/typescript-api.mjs'
 
 const SEARCH_KEYWORDS_FUNCTION = 'searchKeywords'
 
@@ -10,6 +8,7 @@ function normalizePath(root, filePath) {
 }
 
 export function expressionNameText(node) {
+  const ts = getTypeScript()
   if (ts.isIdentifier(node)) {
     return node.text
   }
@@ -20,6 +19,7 @@ export function expressionNameText(node) {
 }
 
 function unwrapExpression(node) {
+  const ts = getTypeScript()
   let current = node
   while (
     current &&
@@ -38,6 +38,7 @@ export function createSearchKeywordNames() {
 }
 
 export function recordSearchKeywordImport(node, names) {
+  const ts = getTypeScript()
   if (ts.isImportSpecifier(node) && node.propertyName?.text === SEARCH_KEYWORDS_FUNCTION) {
     names.add(node.name.text)
   }
@@ -45,6 +46,7 @@ export function recordSearchKeywordImport(node, names) {
 
 /** The [key, fallback, options?] tuples written inline in a searchKeywords() call. */
 export function collectSearchKeywordTuples(call, names, root, filePath, sourceFile) {
+  const ts = getTypeScript()
   if (!names.has(expressionNameText(call.expression)?.split('.').at(-1))) {
     return []
   }
@@ -78,6 +80,7 @@ export function collectSearchKeywordReferences(filePath, sourceText, root = proc
   if (!sourceText.includes(SEARCH_KEYWORDS_FUNCTION)) {
     return []
   }
+  const ts = getTypeScript()
   const sourceKind =
     filePath.endsWith('.tsx') || filePath.endsWith('.jsx') ? ts.ScriptKind.TSX : ts.ScriptKind.TS
   const sourceFile = ts.createSourceFile(

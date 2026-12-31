@@ -17,7 +17,7 @@ import { useAppStoreKey } from '@/store/use-app-store-keys'
 import {
   normalizeUsagePercentageDisplay,
   type UsagePercentageDisplay
-} from '../../../../../shared/agent-usage/display/usage-percentage-display'
+} from '#shared/agent-usage/display/usage-percentage-display'
 import { normalizeStatusBarUsageMode } from '../../../../../shared/status-bar/status-bar-usage-mode'
 import { STATUS_BAR_CONTEXT_MENU_EXEMPT_PROPS } from '../composition/status-bar-context-menu-policy'
 import { appStoreActions } from '@/store/actions'

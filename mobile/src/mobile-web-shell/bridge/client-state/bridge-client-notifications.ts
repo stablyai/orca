@@ -1,4 +1,10 @@
 import { isReadOnlyPageStorageKey } from '../../page-storage/page-storage-keys'
+import {
+  BRIDGE_THREAD_PUT_ASIDE_GRANT,
+  BRIDGE_THREAD_PUT_ASIDE_NOTIFY,
+  ThreadPutAsideSchema,
+  type ThreadPutAside
+} from '../page-lifecycle/bridge-thread-put-aside'
 import type { BridgeTerminalToolbar } from '../native-capabilities/bridge-terminal-key'
 import type { ForegroundNudgeReason } from '../../../transport/connection/connection-state'
 import {
@@ -8,6 +14,7 @@ import {
 import {
   BRIDGE_CHAT_DISMISS_ZONE_GRANT,
   BRIDGE_CONNECTOR_RETURN_GRANT,
+  BRIDGE_CONTAINED_FAULT_GRANT,
   BRIDGE_EXTERNAL_LINK_GRANT,
   BRIDGE_FAULT_GRANT,
   BRIDGE_NAVIGATE_BACK_NOTIFY,
@@ -31,7 +38,7 @@ import {
   BRIDGE_CHAT_DISMISS_ZONE_NOTIFY,
   type BridgeChatDismissZone
 } from '../page-geometry/bridge-chat-dismiss-zone'
-import type { ConnectorLinkSource } from '../../../../../src/shared/connectors/connector-return-link-url'
+import type { ConnectorLinkSource } from '#shared/connectors/connector-return-link-url'
 import { BRIDGE_PAGE_PAINTED } from '../page-lifecycle/bridge-page-painted'
 import { pageFaultStacks } from '../protocol/bridge-page-fault-stacks'
 import {
@@ -41,7 +48,7 @@ import {
 
 // Ungated calls before init expose mount-order bugs; calls after close stay inert for teardown compatibility. Gated calls return false when no session/grant exists.
 // Fault reporting must never throw from its error-boundary caller; it reads the session without requiring one.
-export type BridgeClientNotificationDeps = {
+type BridgeClientNotificationDeps = {
   send: (frame: BridgeClientMessage) => boolean
   requireSession: () => void
   isClosed: () => boolean
@@ -60,7 +67,7 @@ export type BridgeClientNotifications = {
   notifyStorageWrite: (key: string, value: string | null, writeId?: number) => boolean
   notifyHaptics: (kind: BridgeHapticsKind) => boolean
   notifyLivenessProbe: () => void
-  notifyPageFault: (error: unknown, componentStack?: string | null) => boolean
+  notifyPageFault: (error: unknown, componentStack?: string | null, contained?: true) => boolean
   notifyPagePainted: () => void
   notifyBackClaim: (claimed: boolean) => void
   notifyPageLocation: (href: string, trail?: string[]) => void
@@ -72,6 +79,7 @@ export type BridgeClientNotifications = {
   ) => void
   notifyConnectorReturnClaim: (sources: readonly ConnectorLinkSource[], reassert?: boolean) => void
   notifyChatDismissZone: (zone: BridgeChatDismissZone | null) => void
+  notifyThreadPutAside: (thread: ThreadPutAside) => boolean
 }
 
 export function createBridgeClientNotifications(
@@ -145,8 +153,11 @@ export function createBridgeClientNotifications(
     notifyLivenessProbe: () => {
       post({ v: BRIDGE_PROTOCOL_VERSION, type: 'notify', name: BRIDGE_LIVENESS_PROBE_NOTIFY })
     },
-    notifyPageFault: (error, componentStack) => {
-      if (deps.isClosed() || !deps.hasGrant(BRIDGE_FAULT_GRANT)) {
+    notifyPageFault: (error, componentStack, contained) => {
+      if (
+        deps.isClosed() ||
+        !deps.hasGrant(contained ? BRIDGE_CONTAINED_FAULT_GRANT : BRIDGE_FAULT_GRANT)
+      ) {
         return false
       }
       return deps.send({
@@ -154,7 +165,8 @@ export function createBridgeClientNotifications(
         type: 'notify',
         name: BRIDGE_FAULT_GRANT,
         error: captureBridgeError(error),
-        ...pageFaultStacks(error, componentStack)
+        ...pageFaultStacks(error, componentStack),
+        ...(contained ? { contained } : {})
       })
     },
     notifyPagePainted: () => {
@@ -214,6 +226,16 @@ export function createBridgeClientNotifications(
           zone
         })
       }
-    }
+    },
+    notifyThreadPutAside: (thread) =>
+      deps.hasGrant(BRIDGE_THREAD_PUT_ASIDE_GRANT) &&
+      // The shell drops a frame it can't read, and the caller is about to leave on the strength of this.
+      ThreadPutAsideSchema.safeParse(thread).success &&
+      post({
+        v: BRIDGE_PROTOCOL_VERSION,
+        type: 'notify',
+        name: BRIDGE_THREAD_PUT_ASIDE_NOTIFY,
+        thread
+      })
   }
 }

@@ -82,7 +82,7 @@ export function bundledSkillPlanState(entry: BundledSkillPlanEntry): BundledSkil
   }, 'current')
 }
 
-export type BundledSkillPlanSummary = {
+type BundledSkillPlanSummary = {
   /** Badge: only global-scope rewrites; link-only work is "Install for <agent>", never an update. */
   badge: 'update' | 'repair' | null
   hasWork: boolean
@@ -269,14 +269,14 @@ export function bundledSkillOutcomeText(outcome: BundledSkillOutcome): BundledSk
   }, 'No change')
 }
 
-export type BundledSkillLeftAlone = {
+type BundledSkillLeftAlone = {
   path: string
   reason: string
   /** For translated surfaces; null for a reason this build does not know. */
   code: BundledSkillLeaveReason | null
 }
 
-export type BundledSkillOutcomeSummary = {
+type BundledSkillOutcomeSummary = {
   name: string
   text: BundledSkillOutcomeText
   /** Printed as warnings; never part of the exit code. */
@@ -291,9 +291,7 @@ function leaveReasonText(reason: string | undefined): string {
     : 'This copy was kept as it is'
 }
 
-export function summarizeBundledSkillOutcome(
-  outcome: BundledSkillOutcome
-): BundledSkillOutcomeSummary {
+function summarizeBundledSkillOutcome(outcome: BundledSkillOutcome): BundledSkillOutcomeSummary {
   const text = bundledSkillOutcomeText(outcome)
   const leftAlone = outcome.ops
     .filter((op) => op.kind === 'leave')

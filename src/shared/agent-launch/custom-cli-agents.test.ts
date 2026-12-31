@@ -105,6 +105,36 @@ describe('buildCustomCliStartupPlan', () => {
     expect(flagPlan.pasteDraftAfterLaunch).toBeNull()
   })
 
+  it('quotes Windows paths the shell would misread and keeps cmd variables expandable', () => {
+    const launch = (command: string, shell: 'posix' | 'powershell' | 'cmd'): string =>
+      buildCustomCliStartupPlan({ ...base, command, args: [] }, { platform: 'win32', shell })
+        .launchCommand
+
+    expect(launch('C:\\dir\\agent.exe', 'posix')).toBe(`'C:'"\\\\"'dir'"\\\\"'agent.exe'`)
+    expect(launch('C:\\tools\\a,b\\agent.exe', 'powershell')).toBe("& 'C:\\tools\\a,b\\agent.exe'")
+    expect(launch('%LOCALAPPDATA%\\node@20\\agent.exe', 'cmd')).toBe(
+      '%LOCALAPPDATA%\\node@20\\agent.exe'
+    )
+  })
+
+  it('leaves the home folder of the command and arguments to the shell, never one in the prompt', () => {
+    const launch = (shell: 'posix' | 'powershell'): string =>
+      buildCustomCliStartupPlan(
+        {
+          ...base,
+          command: '~/bin/agent',
+          args: ['--dir', "~/it's here", 'a~/b'],
+          promptInjectionMode: 'argv'
+        },
+        { platform: 'darwin', shell, prompt: '~/notes is broken' }
+      ).launchCommand
+
+    expect(launch('posix')).toBe(
+      `~/'bin/agent' '--dir' ~/'it'"'"'s here' 'a~/b' '~/notes is broken'`
+    )
+    expect(launch('powershell')).toContain("& '~/bin/agent'")
+  })
+
   it('derives expectedProcess from expectedProcess, detectCmd, or command basename', () => {
     expect(customCliExpectedProcess({ ...base, command: '/usr/local/bin/CodePuppy.exe' })).toBe(
       'codepuppy'

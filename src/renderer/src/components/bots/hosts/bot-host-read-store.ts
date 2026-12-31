@@ -3,9 +3,9 @@
 import { documentHidden } from '@/lib/bot-visibility-listener'
 import { botRefKey, type BotRef } from '@/lib/bot-hosts'
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
-import { reuseEqualJson } from '../../../../../shared/reuse-equal-json'
+import { reuseEqualJson } from '#shared/reuse-equal-json'
 import type { BotChangeKind, BotChangeScope } from '#shared/bots/core/bot-change-scope'
-import { BotReadMoreFailed } from '../../../../../shared/bots/core/bot-read-more-failed'
+import { BotReadMoreFailed } from '#shared/bots/core/bot-read-more-failed'
 import { addBotReadAsk, botReadLoadAsk, type BotHostReadOptions } from './bot-host-read-asks'
 import { callBotRpcWithAuthority, type BotReadAuthority } from './bot-read-authority'
 import {

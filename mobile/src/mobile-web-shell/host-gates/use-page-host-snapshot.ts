@@ -23,7 +23,7 @@ export type PageHostSnapshot = {
   host: BridgeInitHost
 }
 
-export type PageHostSnapshotView = {
+type PageHostSnapshotView = {
   snapshot: PageHostSnapshot | null
   // Report rejected native-store reads; no host can answer ready and nothing retries this read automatically.
   unreadable: boolean

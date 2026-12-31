@@ -1,13 +1,17 @@
+import { createContext, useContext } from 'react'
 import { View } from 'react-native'
 import { ProviderBalanceRows } from './usage/ProviderBalanceRows'
 import { UsageBar } from './usage/UsageBar'
 import { getUsageBarState, getWindowResetLabel } from './usage/usage-selectors'
 import { resolveUsageWindowRows } from './usage/usage-window-rows'
 import type { ProviderRateLimits } from './accounts-snapshot'
-import { usageAfterReset } from '../../../src/shared/agent-usage/display/usage-after-reset'
+import { usageAfterReset } from '#shared/agent-usage/display/usage-after-reset'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { spacing } from '../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
+
+/** True while the numbers are an earlier reading, e.g. offline: bars lose their colour and nothing spins. */
+export const EarlierUsageContext = createContext(false)
 
 /** One bar per usage window desktop shows for this provider. */
 export function ProviderUsageWindows({
@@ -24,6 +28,7 @@ export function ProviderUsageWindows({
 }) {
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
+  const earlier = useContext(EarlierUsageContext)
   const rows = resolveUsageWindowRows(limits && usageAfterReset(limits, now), t, {
     showEmptyWindows
   })
@@ -33,7 +38,7 @@ export function ProviderUsageWindows({
   return (
     <View style={styles.windows}>
       {rows.map((row) => {
-        const bar = getUsageBarState(limits, row.window, isFetching)
+        const bar = getUsageBarState(limits, row.window, earlier ? false : isFetching)
         return (
           <UsageBar
             provider={limits?.provider}
@@ -42,6 +47,7 @@ export function ProviderUsageWindows({
             usedPercent={bar.usedPercent}
             unavailable={bar.unavailable}
             loading={bar.loading}
+            earlier={earlier}
             resetText={getWindowResetLabel(row.window, now)}
             wideLabel={row.wide}
             style={row.wide ? styles.wideWindow : styles.window}

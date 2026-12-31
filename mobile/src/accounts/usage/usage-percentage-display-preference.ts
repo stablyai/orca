@@ -5,7 +5,7 @@ import {
   DEFAULT_USAGE_PERCENTAGE_DISPLAY,
   normalizeUsagePercentageDisplay,
   type UsagePercentageDisplay
-} from '../../../../src/shared/agent-usage/display/usage-percentage-display'
+} from '#shared/agent-usage/display/usage-percentage-display'
 import { createStoredPreference } from '../../storage/create-stored-preference'
 
 // Per device, like desktop's setting: one phone can show remaining while the desktop shows used.

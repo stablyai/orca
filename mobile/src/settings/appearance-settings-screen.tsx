@@ -13,7 +13,7 @@ import {
   useMobileAppearancePreference,
   type MobileAppearancePreference
 } from '../theme/mobile-appearance'
-import type { UsagePercentageDisplay } from '../../../src/shared/agent-usage/display/usage-percentage-display'
+import type { UsagePercentageDisplay } from '#shared/agent-usage/display/usage-percentage-display'
 import {
   setUsagePercentageDisplay,
   useUsageOverrides,

@@ -1,6 +1,6 @@
 import { ipcMain, type IpcMainInvokeEvent } from 'electron'
-import { BROWSER_PASSKEY_REQUEST_LIST_CHANNEL } from '../../../shared/browser/prompts/browser-passkey-request'
-import { BROWSER_SIGN_IN_IMPORT_OFFER_LIST_CHANNEL } from '../../../shared/browser/cookies/browser-sign-in-import-offer'
+import { BROWSER_PASSKEY_REQUEST_LIST_CHANNEL } from '#shared/browser/prompts/browser-passkey-request'
+import { BROWSER_SIGN_IN_IMPORT_OFFER_LIST_CHANNEL } from '#shared/browser/cookies/browser-sign-in-import-offer'
 import type { IpcHandleListener, IpcHandleRegistrar } from '../lazy-ipc-handle-group'
 import {
   clientRouteCookieImportSources,
@@ -86,7 +86,12 @@ export const BROWSER_HUB_IPC_CHANNELS = [
   'browser:session:listSourceSites',
   'browser:session:cookieRefreshSource',
   'browser:session:refreshCookies',
+  'browser:session:chooseImportFolder',
+  'browser:session:previewImportFolder',
   'browser:session:previewImportBrowser',
+  'browser:session:canOfferPasswordFile',
+  'browser:session:chooseImportFile',
+  'browser:session:releaseImportSource',
   'browser:session:stopImport',
   'browser:session:importDataFromBrowser',
   'browserExtensions:list',

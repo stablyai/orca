@@ -1,16 +1,22 @@
-import { View, Text, ActivityIndicator, type StyleProp, type ViewStyle } from 'react-native'
+import { View, Text, type StyleProp, type ViewStyle } from 'react-native'
 import { spacing, type, type MobilePalette } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
 import { useMobileColors } from '../../theme/use-mobile-color-scheme'
+import { cssTransition, MotionView } from '../../components/motion/css-transition'
+import { EASE_OUT } from '../../components/motion/sheet-motion-values'
+import { useReduceMotion } from '../../platform/accessibility/use-reduced-motion'
 
 import {
   getDisplayedUsagePercentage,
   getUsageHealthTone,
   type UsagePercentageDisplay
-} from '../../../../src/shared/agent-usage/display/usage-percentage-display'
+} from '#shared/agent-usage/display/usage-percentage-display'
 import { useUsagePercentageDisplay } from './usage-percentage-display-preference'
 import type { Translate } from '../../i18n/mobile-i18n'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
+import { WaitSpinner } from '../../components/feedback/WaitSpinner'
+
+const FILL_MS = 300
 
 /** A meter's fill: the shown percent (used or left) and its consumption colour, shared by every usage meter. */
 export function usageBarFill(
@@ -56,6 +62,7 @@ export function UsageBar({
   usedPercent,
   unavailable,
   loading,
+  earlier = false,
   resetText,
   wideLabel = false,
   style
@@ -65,6 +72,8 @@ export function UsageBar({
   usedPercent: number | null
   unavailable: boolean
   loading?: boolean
+  /** Not the current reading: the fill keeps its length and loses its colour. */
+  earlier?: boolean
   resetText?: string | null
   /** For long pool names: the label sits on its own line above the track. */
   wideLabel?: boolean
@@ -73,6 +82,7 @@ export function UsageBar({
   const colors = useMobileColors()
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
+  const reduceMotion = useReduceMotion()
   const display = useUsagePercentageDisplay(provider)
   const { shown, color } = usageBarFill(usedPercent, unavailable, display, colors)
   return (
@@ -83,22 +93,25 @@ export function UsageBar({
       <View style={[styles.usageBarBody, !wideLabel && styles.usageBarBodyBeside]}>
         <View style={styles.usageBar}>
           <View style={styles.usageTrack}>
-            <View
+            <MotionView
+              // A first reading is drawn in place; only a change to one moves.
+              key={shown === null ? 'unread' : 'read'}
               style={[
                 styles.usageFill,
                 {
-                  width: `${shown ?? 0}%`,
-                  backgroundColor: color
-                }
+                  transform: [{ translateX: `${(shown ?? 0) - 100}%` }],
+                  backgroundColor: earlier ? colors.textMuted : color
+                },
+                cssTransition(
+                  ['transform', 'backgroundColor'],
+                  reduceMotion ? 0 : FILL_MS,
+                  EASE_OUT
+                )
               ]}
             />
           </View>
           {loading ? (
-            <ActivityIndicator
-              size="small"
-              color={colors.textSecondary}
-              style={styles.usageSpinner}
-            />
+            <WaitSpinner style={styles.usageSpinner} />
           ) : (
             <Text style={styles.usageValue}>
               {formatUsageBarValue(unavailable ? null : shown, display, t)}
@@ -149,7 +162,9 @@ const stylesSheet = themedStyleSheet((colors) => ({
     backgroundColor: colors.translucentFill,
     overflow: 'hidden'
   },
+  // Full width and slid left by what is missing, so its end stays round as it moves.
   usageFill: {
+    width: '100%',
     height: '100%',
     borderRadius: 3
   },

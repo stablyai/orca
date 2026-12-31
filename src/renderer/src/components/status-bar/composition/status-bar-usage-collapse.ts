@@ -5,7 +5,7 @@ export const USAGE_ROW_LEVELS = [
   { compact: true, tightestOnly: true }
 ] as const
 
-export type UsageRowLevel = 0 | 1 | 2
+type UsageRowLevel = 0 | 1 | 2
 
 /** Natural widths read off the hidden measuring row, which no layout choice changes. */
 export type UsageRowWidths = {
@@ -71,7 +71,7 @@ export function chooseUsageRowLayout(
 }
 
 /** Collapse calm chips from the roster’s end before urgent chips until the overflow and replacement chip fit. */
-export function pickCollapsedUsageChips(
+function pickCollapsedUsageChips(
   chips: readonly { provider: string; width: number; urgent: boolean; percentage: boolean }[],
   overflowPx: number,
   moreChipWidth: number,

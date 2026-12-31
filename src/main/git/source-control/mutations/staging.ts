@@ -12,31 +12,27 @@ import {
   pathsBehindLinkedFolders,
   stageDeletionsBehindLinks
 } from './linked-folder-stage-paths'
-import { encodeGitPathspecs } from '../../../../shared/git/paths/git-pathspec-stdin'
+import { encodeGitPathspecs } from '#shared/git/paths/git-pathspec-stdin'
 import {
   getConflictResolutions,
   type ConflictResolution
-} from '../../../../shared/source-control/listing/source-control-entry-actions'
-import { parseUnmergedEntry } from '../../../../shared/git/status/git-status-conflict-entries'
+} from '#shared/source-control/listing/source-control-entry-actions'
+import { parseUnmergedEntry } from '#shared/git/status/git-status-conflict-entries'
 import {
+  isPartialStageFailure,
   stageGitWorktreeScope,
   type GitStageWorktreeScope,
   type GitStageWorktreeScopeReceipt
-} from '../../../../shared/git/paths/git-stage-worktree-scope'
+} from '#shared/git/paths/git-stage-worktree-scope'
 import { findExistingWorktreeSymlinkPaths } from '../../worktrees/content-paths/worktree-symlink-detection'
 import { checkIgnoredPaths } from '../ignores/check-ignored-paths'
 import { withoutPathsInsideSubmodules } from '../submodules/submodule-paths'
 import { findLeftoverConflictMarkers } from './leftover-conflict-markers'
 import { redoWriteForDriveCheckoutSuspects } from '../drive-checkout/drive-checkout-suspect-writes'
-import { runWithGitWorktreeOperationLock } from '../../../../shared/git/worktrees/git-worktree-operation-lock'
+import { runWithGitWorktreeOperationLock } from '#shared/git/worktrees/git-worktree-operation-lock'
 import { trackGitOperationWriters } from '../../command-runner/git-writer-lifetime'
 
 const STAGE_WRITE = ['add', '--update'] as const
-
-/** With --ignore-errors, Git exits 1 after staging every path it could; a refused batch exits 128. */
-function isPartialStageFailure(error: unknown): boolean {
-  return typeof error === 'object' && error !== null && 'code' in error && error.code === 1
-}
 
 export async function stageFile(
   worktreePath: string,
@@ -232,13 +228,20 @@ export async function stageWorktreeChanges(
         : []
     const ignoredLinks = new Set(await checkIgnoredPaths(worktreePath, sharedLinks, options))
     const excludedUntrackedPaths = sharedLinks.filter((link) => !ignoredLinks.has(link))
+    const redoDriveCheckoutWrites = (): Promise<void> =>
+      redoWriteForDriveCheckoutSuspects(worktreePath, ['.'], STAGE_WRITE, options)
     const receipt = await stageGitWorktreeScope(
       scope,
       (args, stdin) =>
         gitExecFileAsync(args, stdin === undefined ? gitOptions : { ...gitOptions, stdin }),
       { excludedUntrackedPaths }
-    )
-    await redoWriteForDriveCheckoutSuspects(worktreePath, ['.'], STAGE_WRITE, options)
+    ).catch(async (error: unknown) => {
+      if (isPartialStageFailure(error)) {
+        await redoDriveCheckoutWrites()
+      }
+      throw error
+    })
+    await redoDriveCheckoutWrites()
     return receipt
   } finally {
     invalidateGitReadCaches()

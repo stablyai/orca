@@ -1,4 +1,4 @@
-import { taskItemResultKey, useMobileTasksSelection } from '../item-detail/github-task-identity'
+import { taskItemResultKey } from '../item-detail/github-task-identity'
 import type { RpcClient } from '../../transport/rpc/rpc-client-contract'
 import type {
   GitHubIssueSourceError,
@@ -49,8 +49,7 @@ import type {
   TaskItem
 } from '../mobile-tasks-project-workspace-types'
 import { useTaskItemFailures, type SideAction } from '../item-detail/use-task-item-failures'
-import { useMobileTasksItemState } from '../item-detail/use-mobile-tasks-item-state'
-import { useTaskCommentDraft, useTaskCreateDraft } from '../item-detail/task-draft-rows'
+import { useTaskCreateDraft } from '../item-detail/task-draft-rows'
 import { bindTrackerAccount, type TrackerAccountBinding } from '../task-list/tracker-account-host'
 import { useMobileJiraConnectionState } from '../providers/jira/use-mobile-jira-connection-state'
 import { JIRA_MOBILE_CONNECT_RUNTIME_CAPABILITY } from '../../../../src/shared/work-items/task-source-runtime-capabilities'
@@ -90,6 +89,7 @@ export function useMobileTasksRouteAndItemState() {
   // GitHub's paged list backs Issues and Pull requests; a board names its own source.
   const [provider, setProvider] = useState<TaskProvider>('github')
   const [createSource, setCreateSource] = useState<TaskProvider>('github')
+  const [githubMissing, setGithubMissing] = useState(false)
   const [gitlabMissing, setGitlabMissing] = useState(false)
   const [visibleProviders, setVisibleProviders] = useState<TaskProvider[]>(() =>
     normalizeVisibleTaskProviders(undefined)
@@ -106,7 +106,7 @@ export function useMobileTasksRouteAndItemState() {
     setSelectedGitLabTodoRepoId(null)
   }
   const [linearFilter, setLinearFilter] = useState<LinearFilter>('all')
-  const [linearGroupBy, setLinearGroupBy] = useState<LinearGroupBy>('none')
+  const [linearGroupBy, setLinearGroupBy] = useState<LinearGroupBy>('status')
   const [linearOrderBy, setLinearOrderBy] = useState<LinearOrderBy>('priority')
   const [linearDisplayProperties, setLinearDisplayProperties] = useState<
     ReadonlySet<LinearDisplayProperty>
@@ -216,9 +216,11 @@ export function useMobileTasksRouteAndItemState() {
     },
     [clearItemFailure]
   )
-  const itemState = useMobileTasksItemState()
-  const itemSelection = useMobileTasksSelection(hostId, client)
-  const [itemCommentDraft, setItemCommentDraft] = useTaskCommentDraft(itemSelection.actionItem)
+  const [copiedLinkKey, setCopiedLinkKey] = useState<string | null>(null)
+  const copiedLinkResetTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const [expandedResolvedCommentGroups, setExpandedResolvedCommentGroups] = useState<Set<string>>(
+    () => new Set()
+  )
   const [mergeMethodTaskItem, setMergeMethodTaskItem] = useState<HostedMergeStart | null>(null)
   const [mergeMethodProjectRow, setMergeMethodProjectRow] = useState<ProjectMergeStart | null>(null)
   const [pendingHostedMerge, setPendingHostedMerge] = useState<PendingHostedMerge | null>(null)
@@ -253,6 +255,8 @@ export function useMobileTasksRouteAndItemState() {
     setHiddenSources,
     createSource,
     setCreateSource,
+    githubMissing,
+    setGithubMissing,
     gitlabMissing,
     setGitlabMissing,
     provider,
@@ -360,7 +364,6 @@ export function useMobileTasksRouteAndItemState() {
     clearErrors,
     itemFailures,
     clearItemFailure,
-    ...itemSelection,
     mergeMethodTaskItem,
     setMergeMethodTaskItem,
     mergeMethodProjectRow,
@@ -371,9 +374,11 @@ export function useMobileTasksRouteAndItemState() {
     setPendingProjectGitHubMerge,
     pendingHostedStateChange,
     setPendingHostedStateChange,
-    ...itemState,
-    itemCommentDraft,
-    setItemCommentDraft
+    copiedLinkKey,
+    setCopiedLinkKey,
+    copiedLinkResetTimerRef,
+    expandedResolvedCommentGroups,
+    setExpandedResolvedCommentGroups
   }
 }
 

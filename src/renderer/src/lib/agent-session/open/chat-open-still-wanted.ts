@@ -1,11 +1,11 @@
 import { selectFocusedTab } from '@/lib/focused-chat-workers'
 import { useAppStore } from '@/store'
 import type { AppState } from '@/store/types'
-import type { StructuredSessionOpenSource } from '../../../../../shared/agent-session/view/open-structured-agent-session'
+import type { StructuredSessionOpenSource } from '#shared/agent-session/view/open-structured-agent-session'
 import { observeActiveChatOpen } from './chat-open-intent'
 
 /** What the window shows: its workspace and that workspace's focused tab. */
-export type ChatOpenView = {
+type ChatOpenView = {
   activeWorktreeId: string | null
   focusedTabId: string | null
   focusedSessionId: string | null
@@ -25,7 +25,7 @@ export function readChatOpenView(state: AppState): ChatOpenView {
 
 /** A chat open still waiting on its host yields once the person picks another tab in the same
  *  workspace, so a slow thread-chat open never lands over a Home picked since and takes its typing. */
-export function chatOpenStillWanted(
+function chatOpenStillWanted(
   start: ChatOpenView,
   now: ChatOpenView,
   target: { worktreeId: string; sessionId: string }

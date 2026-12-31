@@ -1,4 +1,4 @@
-import type { PreloadWindowKind } from '../../../../../shared/window-ownership/window-identity-arguments'
+import type { PreloadWindowKind } from '#shared/window-ownership/window-identity-arguments'
 
 type WindowIdentity = { windowKey: string; windowKind: PreloadWindowKind }
 

@@ -1,10 +1,10 @@
 // Plain-text "Copy error" for a usage-limit row, bounded so a huge provider frame can't flood the clipboard.
 
 import type { Translate } from '@/i18n/use-translate'
-import type { NativeChatTextBlock } from '../../../../../shared/native-chat/native-chat-types'
+import type { NativeChatTextBlock } from '#shared/native-chat/native-chat-types'
 
 /** Upper bound on the copied text, in UTF-16 code units (JavaScript string length). */
-export const USAGE_LIMIT_COPY_CAP = 64_000
+const USAGE_LIMIT_COPY_CAP = 64_000
 
 /** Fixed fields are short by nature; their caps keep the shared budget for detail and the frame head. */
 const FIXED_CAPS = {
@@ -17,7 +17,7 @@ const FIXED_CAPS = {
 
 const SECTION_SEPARATOR = '\n\n'
 
-export type UsageLimitCopyInput = {
+type UsageLimitCopyInput = {
   /** The row's accessible summary: the agent's limit sentence plus its status. */
   sentence: string
   detail?: string
@@ -73,7 +73,7 @@ function assemble(
   return sections.join(SECTION_SEPARATOR)
 }
 
-export function usageLimitCopyText(input: UsageLimitCopyInput): string {
+function usageLimitCopyText(input: UsageLimitCopyInput): string {
   const sentence = clip(input.sentence, FIXED_CAPS.sentence)
   const provider = input.frame ? clip(input.frame.provider, FIXED_CAPS.provider) : null
   const summary = input.frame ? clip(input.frame.summary, FIXED_CAPS.summary) : null

@@ -7,11 +7,11 @@ type DotenvMonaco = {
   >
 }
 
-export const DOTENV_LANGUAGE_ID = 'dotenv'
+const DOTENV_LANGUAGE_ID = 'dotenv'
 
 const INTERPOLATION = /\$\{[^}]*\}|\$[A-Za-z_]\w*/
 
-export const dotenvLanguageConfiguration: Monaco.languages.LanguageConfiguration = {
+const dotenvLanguageConfiguration: Monaco.languages.LanguageConfiguration = {
   comments: { lineComment: '#' },
   // Pair colouring would otherwise recolour the braces of ${VAR}.
   brackets: [],
@@ -26,7 +26,7 @@ export const dotenvLanguageConfiguration: Monaco.languages.LanguageConfiguration
   ]
 }
 
-export const dotenvMonarchLanguage: Monaco.languages.IMonarchLanguage = {
+const dotenvMonarchLanguage: Monaco.languages.IMonarchLanguage = {
   defaultToken: '',
   tokenPostfix: '.dotenv',
 

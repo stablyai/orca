@@ -20,7 +20,7 @@ import {
 import {
   DEFAULT_USAGE_PERCENTAGE_DISPLAY,
   normalizeUsagePercentageDisplay
-} from '../../../../../shared/agent-usage/display/usage-percentage-display'
+} from '#shared/agent-usage/display/usage-percentage-display'
 import {
   DEFAULT_STATUS_BAR_USAGE_MODE,
   normalizeStatusBarUsageMode
@@ -283,17 +283,8 @@ export function createUiPreferenceActions(set: AppStoreSet, get: AppStoreGet): P
     usagePercentageDisplay: DEFAULT_USAGE_PERCENTAGE_DISPLAY,
     setUsagePercentageDisplay: (display) => {
       const normalized = normalizeUsagePercentageDisplay(display)
-      // Why: changing the control is the discovery path, so permanently dismiss the one-time change notice.
-      window.api.ui
-        .set({
-          usagePercentageDisplay: normalized,
-          usagePercentageDisplayChangeNoticeDismissed: true
-        })
-        .catch(console.error)
-      set({
-        usagePercentageDisplay: normalized,
-        usagePercentageDisplayChangeNoticeDismissed: true
-      })
+      window.api.ui.set({ usagePercentageDisplay: normalized }).catch(console.error)
+      set({ usagePercentageDisplay: normalized })
     },
     usagePercentageDisplayByProvider: {},
     setProviderUsagePercentageDisplay: (provider, display) => {
@@ -325,15 +316,8 @@ export function createUiPreferenceActions(set: AppStoreSet, get: AppStoreGet): P
     statusBarUsageMode: DEFAULT_STATUS_BAR_USAGE_MODE,
     setStatusBarUsageMode: (mode) => {
       const normalized = normalizeStatusBarUsageMode(mode)
-      // Why: choosing either mode discovers the selector; old hosts never arm the new notice.
-      const updates = {
-        statusBarUsageMode: normalized,
-        ...(!get().statusBarCompactChangeNoticeDismissed
-          ? { statusBarCompactChangeNoticeDismissed: true }
-          : {})
-      }
-      window.api.ui.set(updates).catch(console.error)
-      set(updates)
+      window.api.ui.set({ statusBarUsageMode: normalized }).catch(console.error)
+      set({ statusBarUsageMode: normalized })
     }
   }
 }

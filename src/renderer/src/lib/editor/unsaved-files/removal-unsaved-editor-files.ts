@@ -4,8 +4,8 @@ import {
   editorBufferIdOfView,
   editorBufferSiblingViewIds
 } from '@/store/slices/editor/buffers/editor-buffer-views'
-import type { WorktreePurgeTarget } from '@/store/slices/worktrees/teardown/worktree-purge-target'
-import { worktreePurgeClosedFileIds } from '@/store/slices/worktrees/teardown/worktree-purge-closed-files'
+import type { WorktreePurgeTarget } from '@/store/slices/worktrees/teardown/purge/worktree-purge-target'
+import { worktreePurgeClosedFileIds } from '@/store/slices/worktrees/teardown/purge/worktree-purge-closed-files'
 import { canAutoSaveOpenFile } from '@/lib/editor/autosave/editor-autosave'
 import { flushClosingEditorBuffers } from '@/store/slices/editor/buffers/editor-pending-flush'
 import { editorTabModelUri, isCodeViewTab } from '@/lib/editor/monaco/editor-code-view-tab'
