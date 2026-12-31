@@ -25,7 +25,9 @@ describe('shared Codex server key', () => {
       return (await codexSharedServerSpec({ ...launch('/repo', []), env }, [], VERSION)).key
     }
     try {
-      expect(await keyFor('token-a')).not.toBe(await keyFor('token-b'))
+      const first = await keyFor('token-a')
+      expect(await keyFor('token-a')).toBe(first)
+      expect(await keyFor('token-b')).not.toBe(first)
     } finally {
       await rm(home, { recursive: true, force: true })
     }
