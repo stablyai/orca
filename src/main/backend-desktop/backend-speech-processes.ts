@@ -24,7 +24,9 @@ export function createBackendSpeechProcesses(
     dispose(): void {
       closed = true
       for (const stop of jobs.values()) {
-        void stop()
+        const exit = stop()
+        retiring.add(exit)
+        void exit.then(() => retiring.delete(exit))
       }
     },
     async handle(params: unknown): Promise<number | null> {
@@ -62,7 +64,6 @@ export function createBackendSpeechProcesses(
         let sweep: NodeJS.Timeout | undefined
         const finish = (code: number): void => {
           clearTimeout(sweep)
-          retiring.delete(exit.promise)
           jobs.delete(id)
           exit.resolve(code)
         }
@@ -75,7 +76,6 @@ export function createBackendSpeechProcesses(
         })
         const stop = (): Promise<number> => {
           if (!sweep) {
-            retiring.add(exit.promise)
             let delay = 1000
             const confirm = (): void => {
               if (pid !== undefined && !isBackendProcessAlive(pid)) {

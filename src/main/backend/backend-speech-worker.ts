@@ -21,7 +21,7 @@ export function backendSpeechSpawner(control: Pick<BackendPortRpc, 'call'>): Spa
     let stopping: Promise<number> | undefined
     // The GPU fallback posts its existing replay synchronously when replacing the worker.
     const pending: SttWorkerRequest[] = []
-    const timer = setTimeout(() => void stop(), 10000)
+    let timer: NodeJS.Timeout | undefined
     const detach = (): void => {
       clearTimeout(timer)
       waiting.delete(id)
@@ -74,11 +74,19 @@ export function backendSpeechSpawner(control: Pick<BackendPortRpc, 'call'>): Spa
         detach()
       }
     })
-    void control.call('speech.process', { op: 'start', id, cpuOnly }).catch(() => {
-      if (!port) {
-        void stop()
+    void control.call('speech.process', { op: 'start', id, cpuOnly }).then(
+      () => {
+        // A new core may have waited for the previous recognizer to exit before launch.
+        if (!port && !stopping) {
+          timer = setTimeout(() => void stop(), 10000)
+        }
+      },
+      () => {
+        if (!port) {
+          void stop()
+        }
       }
-    })
+    )
     return worker
   }
 }
