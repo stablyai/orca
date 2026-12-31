@@ -55,10 +55,11 @@ jobs:
       - name: Floods, both sides in turn
         run: |
           set -euo pipefail
+          if [ "$SET" = long ]; then export LENGTHS="14 14.3 14.6 14.9 15.2"; fi
           python3 lab/flood/groups.py "$SET" "$GROUP" | tee "$OUT/rows-$GROUP.txt"
           bash lab/flood/rows.sh "$OUT/flood-$GROUP.out" "$OUT/rows-$GROUP.txt" > /dev/null
-          [ "$(grep -vc '"fail"' "$OUT/flood-$GROUP.out")" = "$(($(wc -l < "$OUT/rows-$GROUP.txt") * 5 * $(wc -w <<< "$NAMES")))" ]
-          if [ "$SET" = cost ]; then python3 lab/flood/cost.py "$OUT/flood-$GROUP.out" | tee "$OUT/cost-$GROUP.txt"; fi
+          [ "$(grep -vc '"fail"' "$OUT/flood-$GROUP.out")" = "$(($(wc -l < "$OUT/rows-$GROUP.txt") * $(wc -w <<< "${LENGTHS:-1 2 3 4 5}") * $(wc -w <<< "$NAMES")))" ]
+          if [ "$SET" = cost ] || [ "$SET" = long ]; then python3 lab/flood/cost.py "$OUT/flood-$GROUP.out" | tee "$OUT/cost-$GROUP.txt"; fi
           python3 lab/flood/judge6.py "$OUT/flood-$GROUP.out" | tee "$OUT/judged-$GROUP.txt"
       - if: always()
         uses: actions/upload-artifact@v7

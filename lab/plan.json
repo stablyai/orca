@@ -2,6 +2,6 @@
   "main": "708219b87ab4876fcf980c95a16df1ede5ce94f2",
   "ours": "ac3274b6ed6fa7076df5c537a0cbc0fc8413580c",
   "seeds": "none",
-  "flood": "cost",
+  "flood": "long",
   "fix": "ffe035a057824c0c1914bf4b195fd85860aa7d00"
 }

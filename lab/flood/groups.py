@@ -12,6 +12,9 @@ elif sys.argv[1] == "cost":
     fast = [[(s, r, d, t) for s in ("visible", "reveal") for r in (15, 60) for t in ("node", "bun")] for d in (50, 300)]
     fast.append([("visible", r, 1000, t) for r in (1, 6, 15, 60) for t in ("node", "bun")])
     groups = [known, *slow, *fast]
+elif sys.argv[1] == "long":
+    # Long enough that no wait on the slow link is cut off by the end of the flood.
+    groups = [[(s, r, 1000, "node", 125000) for r in (1, 6)] for s in ("reveal", "visible")] + [[(s, r, 50, "node", 125000) for r in (1, 6)] for s in ("reveal", "visible")]
 else:
     groups = [[(s, r, d, t) for d in (50, 300, 1000) for t in ("node", "bun")] for s in ("visible", "reveal") for r in (1, 6, 15, 60)]
 if len(sys.argv) > 2:

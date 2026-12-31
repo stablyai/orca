@@ -4,7 +4,7 @@ set -euo pipefail
 cd "$(dirname "$0")"
 out=$1 round=0
 read -ra names <<< "${NAMES:-finalg mainfg}"
-for seconds in 5.4 5.6 5.8 6.0 6.2; do
+for seconds in ${LENGTHS:-5.4 5.6 5.8 6.0 6.2}; do
   while read -r scenario rate delay runtime link; do
     for i in "${!names[@]}"; do
       name=${names[$(((i + round) % ${#names[@]}))]}
