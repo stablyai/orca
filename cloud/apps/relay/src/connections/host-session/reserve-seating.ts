@@ -92,9 +92,7 @@ export class ReserveSeating {
     }
     const left = this.seats.recentlyLeftOf(userId, relayHostId)
     return (
-      left !== undefined &&
-      left.epoch === epoch &&
-      !NO_REJOIN_CLOSE_CODES.has(left.closeCode ?? 0)
+      left !== undefined && left.epoch === epoch && !NO_REJOIN_CLOSE_CODES.has(left.closeCode ?? 0)
     )
   }
 }

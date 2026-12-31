@@ -1,8 +1,8 @@
 import { OrchestrationStore } from '../orchestration-store'
-import { ORCHESTRATION_LEGACY_RUN_ID as LEGACY_RUN_ID } from '../../../../../shared/orchestration/orchestration-rpc-contract'
+import { ORCHESTRATION_LEGACY_RUN_ID as LEGACY_RUN_ID } from '#shared/orchestration/orchestration-rpc-contract'
 import { clearWorkerMailCutoffs } from '../messages/worker-mail-cutoff'
 import { notifyPeerMailQueued } from '../../federation/peer-mail/peer-mail-waiters'
-import type { ResetRemovedWork } from '../../../../../shared/orchestration/orchestration-removed-work'
+import type { ResetRemovedWork } from '#shared/orchestration/orchestration-removed-work'
 import {
   readRemovedWorkWatermark,
   summarizeRemovedWorkSince
@@ -27,6 +27,7 @@ export class OrchestrationResetStore extends OrchestrationStore {
       this.db.exec('COMMIT')
       if (removesDispatches) {
         clearWorkerMailCutoffs(this.db)
+        this.orchestration.workerStatusListener?.(null, 'deleted')
       }
       notifyPeerMailQueued(this.db)
       return watermark
@@ -69,6 +70,7 @@ export class OrchestrationResetStore extends OrchestrationStore {
     DELETE FROM tasks;
     DELETE FROM messages;
     DELETE FROM message_dispatch_provenance;
+    DELETE FROM redirected_mail_takes;
     DELETE FROM run_coordinator_handles;
     DELETE FROM runs;
     DELETE FROM removed_orchestration_work;
@@ -106,6 +108,7 @@ export class OrchestrationResetStore extends OrchestrationStore {
     DELETE FROM structured_pointer_operations;
     DELETE FROM worker_dispatches;
     DELETE FROM worker_presence;
+    DELETE FROM redirected_mail_takes;
     DELETE FROM dispatch_contexts;
     DELETE FROM tasks;
   `,
@@ -125,6 +128,7 @@ export class OrchestrationResetStore extends OrchestrationStore {
     DELETE FROM deliveries;
     DELETE FROM messages;
     DELETE FROM message_dispatch_provenance;
+    DELETE FROM redirected_mail_takes;
     DELETE FROM structured_pointer_operations;
     DELETE FROM worker_dock_delegations;
   `)

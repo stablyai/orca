@@ -3,11 +3,11 @@ import {
   workerApprovalOfferedDecisions,
   type WorkerApprovalAnswerDecision,
   type WorkerApprovalPayload
-} from '../../../../../shared/orchestration/approvals/worker-approval-payload'
-import { ORCA_SESSION_ADDRESS_PREFIX } from '../../../../../shared/agent-session/identity/orca-session-address-prefix'
+} from '#shared/orchestration/approvals/worker-approval-payload'
+import { ORCA_SESSION_ADDRESS_PREFIX } from '#shared/agent-session/identity/orca-session-address-prefix'
 import { replaceWrappedDispatchCapabilities } from '../../terminal-authority/views/worker-terminal-redaction'
 
-export function describeApprovalAction(action: WorkerApprovalAnswerDecision): string {
+function describeApprovalAction(action: WorkerApprovalAnswerDecision): string {
   return action === 'allow'
     ? 'Allow'
     : action === 'allowForSession'
@@ -15,17 +15,17 @@ export function describeApprovalAction(action: WorkerApprovalAnswerDecision): st
       : 'Deny'
 }
 
-export function describeOfferedActions(approval: WorkerApprovalPayload): string {
+function describeOfferedActions(approval: WorkerApprovalPayload): string {
   return workerApprovalOfferedDecisions(approval).map(describeApprovalAction).join('/')
 }
 
 /** A helper's prompt is held from the worker's terminal: Claude shows it there only after Orca lets go. */
-export function describeHelperHold(chatCoordinator: boolean | undefined): string {
+function describeHelperHold(chatCoordinator: boolean | undefined): string {
   return `${chatCoordinator ? 'The user has been shown it in your chat. ' : ''}A helper agent inside the worker asked, so the worker's terminal shows it only if nobody answers in Orca within 2 minutes.`
 }
 
 /** With the user's setting on: the coordinator may answer too, and the first answer wins. */
-export function describeCoordinatorAnswer(
+function describeCoordinatorAnswer(
   approval: WorkerApprovalPayload,
   { dispatchId, chatCoordinator }: { dispatchId: string; chatCoordinator?: boolean }
 ): string[] {

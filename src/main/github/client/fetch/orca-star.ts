@@ -2,7 +2,7 @@ import { ghExecFileAsync } from '../../../git/command-runner/hosted-cli/gh-exec-
 import { acquire, release } from '../../execution/github-operation-slots'
 import { runAsDefaultWslCliUserAct } from '../../../git/command-runner/hosted-cli/default-wsl-cli-fallback'
 import { noteRateLimitSpend, rateLimitGuard } from '../../api/rate-limit'
-import { errorMessage } from '../../../../shared/errors/error-message'
+import { errorMessage } from '#shared/errors/error-message'
 export const ORCA_REPO = 'stablyai/orca'
 
 // Bound optional star prompts more tightly than user work; failures can fall back to the browser.

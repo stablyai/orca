@@ -2,12 +2,12 @@ import {
   getKeybindingPlatform,
   getLegacySearchBindings,
   LEGACY_TAB_SWITCH_BINDINGS
-} from '../../shared/keybindings/definitions'
+} from '#shared/keybindings/definitions'
 import type {
   KeybindingActionId,
   KeybindingFileSnapshot,
   KeybindingOverrides
-} from '../../shared/keybindings/types'
+} from '#shared/keybindings/types'
 import {
   ensureKeybindingFile,
   getUserKeybindingsPath,
@@ -19,9 +19,9 @@ import {
 import {
   inactiveFloatingWorkspaceActionIds,
   omitInactiveFloatingWorkspaceOverrides
-} from '../../shared/settings/floating-workspace-cohort'
-import { resolveKeybindingOverrides } from '../../shared/keybindings/profile-defaults'
-import { maskUnavailableKeybindingOverrides } from '../../shared/keybindings/keybinding-feature-gates'
+} from '#shared/settings/floating-workspace-cohort'
+import { resolveStoredKeybindingOverrides } from '#shared/keybindings/profile-defaults'
+import { maskUnavailableKeybindingOverrides } from '#shared/keybindings/keybinding-feature-gates'
 
 export type KeybindingServiceOptions = {
   homePath: string
@@ -169,11 +169,12 @@ export class KeybindingService {
       platform: getKeybindingPlatform(this.platform),
       exists: false,
       defaultOverrides: this.defaultOverrides,
-      overrides: resolveKeybindingOverrides(
+      overrides: resolveStoredKeybindingOverrides(
         this.platform,
         this.fallbackOverrides,
         this.defaultOverrides,
-        inactiveFloatingWorkspaceActionIds(false)
+        inactiveFloatingWorkspaceActionIds(false),
+        this.unavailableActionIds()
       ),
       commonOverrides: {},
       platformOverrides: {},

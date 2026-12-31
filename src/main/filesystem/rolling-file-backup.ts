@@ -4,7 +4,7 @@ import {
   copyFileWithWindowsRetry,
   removeFileWithWindowsRetry,
   renameFileWithWindowsRetry
-} from '../../shared/file-write/windows-retry-file-operations'
+} from '#shared/file-write/windows-retry-file-operations'
 
 export function writeRollingFileBackup(sourcePath: string, backupPath: string): void {
   stageRollingFileBackup(sourcePath, backupPath).commit()
@@ -28,6 +28,11 @@ export function stageRollingFileBackup(
     if (backup.isSymbolicLink()) {
       // copyFile follows destination symlinks and could corrupt an unrelated file.
       throw new Error(`Refusing to overwrite symlinked backup: ${backupPath}`)
+    }
+    if (backup.isDirectory()) {
+      throw Object.assign(new Error(`EISDIR: backup path is a directory: ${backupPath}`), {
+        code: 'EISDIR'
+      })
     }
     existing = backup
   } catch (error) {

@@ -1,4 +1,18 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import type { IPty } from 'node-pty'
+import { createDaemonPtySubprocessHandle } from '../daemon/pty-subprocess/subprocess-handle'
+import * as foreground from '../providers/foreground/pty-confirmation'
+import {
+  clearPtyState,
+  ptyLastRecognizedForeground,
+  ptyPhysicalExits,
+  ptyProcesses
+} from '../providers/local-pty/local-pty-provider-state'
+import {
+  createPtyPhysicalExit,
+  shutdownLocalPty
+} from '../providers/local-pty/local-pty-termination'
+import { terminatePtyJob } from './windows-pty-job'
 import type { WindowsProcessIdentityRow } from './windows-process-table'
 
 const table = vi.hoisted(
@@ -17,6 +31,8 @@ vi.mock('./windows-process-table', () => ({
       return table.rows?.some((row) => row.pid === pid && row.creationTimeMs === born) ?? false
     }
   }),
+  readWindowsProcessTableFresh: async () =>
+    table.rows?.map((row) => ({ command: 'node.exe', ...row })),
   readWindowsProcessIdentityTableFresh: async () => {
     if (!table.rows) {
       throw new Error('unreadable')
@@ -45,6 +61,129 @@ afterEach(() => {
   table.rows = []
   table.terminateCalls = []
   vi.restoreAllMocks()
+})
+
+it.each([true, false])(
+  'reaps escaped agent commands only for the original PTY job (root present %s)',
+  async (owned) => {
+    table.rows = [row(10, 1, 1_000), row(11, 10, 1_001), row(12, 11, 1_002), row(13, 1, 1_003)]
+    const proc = {
+      pid: ROOT.pid,
+      listOwnedProcessIdsAsync: async () => (owned ? [10, 11] : [11]),
+      terminateOwnedTree: () => {
+        // The job takes the shell and its child. The escaped command now has no live parent.
+        table.rows = [row(12, 11, 1_002), row(13, 1, 1_003)]
+        return 'terminated'
+      }
+    }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the PTY's Windows job methods are used.
+    expect(await terminatePtyJob(proc as unknown as IPty, true)).toBe('terminated')
+    expect(table.terminateCalls).toEqual(owned ? [[12, 1_002]] : [])
+  }
+)
+
+it.each([false, true])(
+  'handles a plain shell with a typed foreground agent (%s)',
+  async (typed) => {
+    table.rows = [row(10, 1, 1_000), row(11, 10, 1_001), row(12, 11, 1_002)]
+    const proc = {
+      pid: ROOT.pid,
+      process: 'powershell.exe',
+      onExit: vi.fn(),
+      onData: vi.fn(),
+      listOwnedProcessIds: () => [10, 11],
+      terminateOwnedTree: () => 'terminated'
+    }
+    const handle = createDaemonPtySubprocessHandle({
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: scoped PTY with job membership and foreground identification.
+      process: proc as unknown as IPty,
+      shellPath: proc.process,
+      spawnCwd: '.',
+      env: {},
+      startupCommandDeliveredInShellArgs: false,
+      reportsChildExitStatus: false,
+      sessionId: 'shell',
+      isAgent: false,
+      startupAgentRecognition: null
+    })
+    if (typed) {
+      vi.spyOn(foreground, 'confirmFreshPtyForeground').mockResolvedValue({
+        processName: 'claude',
+        resolution: { available: true, processName: 'claude', processId: 11 }
+      })
+      expect(await handle.confirmForegroundProcess?.()).toBe('claude')
+    }
+    expect(await handle.terminateOwnedTree()).toBe('terminated')
+    expect(table.terminateCalls).toEqual(typed ? [[12, 1_002]] : [])
+  }
+)
+
+it.each([true, false])(
+  'local typed agent cleanup respects immediate close (%s)',
+  async (immediate) => {
+    const id = 'local-shell'
+    const platform = process.platform
+    table.rows = [row(10, 1, 1_000), row(11, 10, 1_001), row(12, 11, 1_002)]
+    const proc = {
+      pid: ROOT.pid,
+      listOwnedProcessIds: () => [10, 11],
+      terminateOwnedTree: () => {
+        table.rows = [row(12, 11, 1_002)]
+        return 'terminated'
+      },
+      kill: () => ptyPhysicalExits.get(id)?.markExited()
+    }
+    try {
+      Object.defineProperty(process, 'platform', { value: 'win32' })
+      // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only job and close methods are used.
+      ptyProcesses.set(id, proc as unknown as IPty)
+      createPtyPhysicalExit(id)
+      ptyLastRecognizedForeground.set(id, { name: 'codex', pid: 11, at: 1_003 })
+      await shutdownLocalPty(id, { immediate })
+      expect(table.rows.some(({ pid }) => pid === 11)).toBe(!immediate)
+      expect(table.terminateCalls).toEqual(immediate ? [[12, 1_002]] : [])
+    } finally {
+      Object.defineProperty(process, 'platform', { value: platform })
+      clearPtyState(id)
+    }
+  }
+)
+
+it('leaves shared servers, their children and the updater alive alongside a terminal command', async () => {
+  const child = (pid: number, ppid: number, command: string) => ({
+    ...row(pid, ppid, 1_000 + pid),
+    command
+  })
+  table.rows = [
+    row(10, 1, 1_000),
+    child(11, 10, 'codex.exe agents'),
+    child(
+      12,
+      11,
+      '"C:\\Program Files\\Codex\\codex.exe" app-server --listen unix:// --managed-daemon'
+    ),
+    child(13, 12, 'node.exe shared.js'),
+    child(14, 11, 'codex.exe app-server daemon pid-update-loop'),
+    child(15, 14, 'node.exe update.js'),
+    child(16, 11, 'Orca.exe --orca-background-open'),
+    child(17, 16, 'node.exe daemon.js'),
+    child(18, 11, 'node.exe server.js'),
+    child(19, 16, 'setup.exe --updated'),
+    child(20, 11, 'setup.exe /VERYSILENT'),
+    child(21, 99, 'setup.exe /VERYSILENT'),
+    child(22, 99, 'editor.exe .')
+  ]
+  const proc = {
+    pid: ROOT.pid,
+    listOwnedProcessIds: () => [10, 11],
+    terminateOwnedTree: () => 'terminated'
+  }
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only the PTY's Windows job methods are used.
+  expect(await terminatePtyJob(proc as unknown as IPty, true)).toBe('terminated')
+  expect(table.terminateCalls).toEqual([
+    [18, 1_018],
+    [20, 1_020]
+  ])
 })
 
 describe('windowsProcessDescendants', () => {

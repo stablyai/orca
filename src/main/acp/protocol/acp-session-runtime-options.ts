@@ -8,6 +8,11 @@ import type { AcpPeerOptions } from '../transport/acp-peer-limits'
 import type { AcpPermissionHandler } from './acp-permission-requests'
 import type { AcpAgentError } from '../transport/acp-errors'
 
+/** Opt-in client capabilities advertised on `initialize`, including unstable RFD #1992 subagents. */
+export type AcpClientCapabilities = Pick<ClientCapabilities, 'elicitation' | 'plan' | '_meta'> & {
+  subagents?: { _meta?: Record<string, unknown> | null } | null
+}
+
 export type AcpSessionRuntimeOptions = {
   /** A typed busy refusal confirms this prompt never ran. */
   promptBusy?: (error: AcpAgentError) => boolean
@@ -16,8 +21,10 @@ export type AcpSessionRuntimeOptions = {
   /** Allow overlapping `session/prompt` RPCs for agents that steer in place without `session/cancel`. */
   concurrentPrompts?: boolean
   clientInfo?: InitializeRequest['clientInfo']
-  /** Opt-in because advertising forms changes agent behaviour; requests use the generic handlers. */
-  clientCapabilities?: Pick<ClientCapabilities, 'elicitation' | '_meta'>
+  /** Opt-in because advertising forms or subagents changes agent behaviour. */
+  clientCapabilities?: AcpClientCapabilities
+  /** A namespaced steering RPC, for agents that advertise it without the ACP extension prefix. */
+  steerMethod?: `${string}/session/steer`
   peer?: AcpPeerOptions
   onPermission?: AcpPermissionHandler
   /** After abort, handlers still reply or throw (-32800); close ends unanswered requests. */
@@ -34,7 +41,7 @@ export type AcpSessionRuntimeOptions = {
 
 export type AcpProtocolDialect = Pick<
   AcpSessionRuntimeOptions,
-  'clientCapabilities' | 'promptBusy' | 'nonAuthServerError'
+  'clientCapabilities' | 'promptBusy' | 'nonAuthServerError' | 'steerMethod'
 >
 
 export function acpInitializeRequest(

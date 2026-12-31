@@ -7,7 +7,7 @@ import { Button } from '@/components/ui/button'
 import { Popover, PopoverAnchor, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { SecuritySurface } from '@/components/ui/security-surface'
 import { useApprovalCardFrameClasses } from '../prompts/native-chat-approval-card-frame'
-import { useNativeChatPromptCardFocus } from '../prompts/use-native-chat-prompt-card-focus'
+import { useNativeChatPromptCardFocus } from '@/lib/text-input/focus/use-native-chat-prompt-card-focus'
 import type { PairedServerAskDecision } from './use-paired-server-ask-decisions'
 
 /** One prompt for a whole paired server, raised off the pane, with nothing the server wrote. */
@@ -68,7 +68,7 @@ export function NativeChatPairedServerAccessCard({
                 >
                   {/* Mixed here, not --status-warning-text: that one resolves against a theme's foreground. */}
                   <ShieldQuestion
-                    className="my-[5px] size-4.5 text-[color-mix(in_srgb,var(--status-warning)_90%,var(--foreground))] dark:text-status-warning [&>path+path]:stroke-card [&>path+path]:stroke-[2.6] [&>path:first-child]:fill-current"
+                    className="my-[5px] size-4.5 text-[color-mix(in_srgb,var(--status-warning)_90%,var(--foreground))] dark:text-status-warning [&>path:not(:first-child)]:stroke-card [&>path:not(:first-child)]:stroke-[2.6] [&>path:first-child]:fill-current"
                     aria-hidden
                   />
                   <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2">

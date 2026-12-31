@@ -3,18 +3,18 @@ import type { BrowserSlice } from '@/store/slices/browser/browser-slice-contract
 import {
   normalizeBrowserNavigationUrl,
   redactKagiSessionToken
-} from '../../../../../../shared/browser/navigation/browser-url'
+} from '#shared/browser/navigation/browser-url'
 import type {
   BrowserLoadError,
   BrowserViewportPresetId
-} from '../../../../../../shared/browser/workspaces/browser-workspace-types'
+} from '#shared/browser/workspaces/browser-workspace-types'
 import { ensureBrowserPageWebview } from './browser-page-webview'
-import { webviewRegistry } from '../webview-registry'
+import { webviewRegistry } from '@/lib/browser/guest/webview-registry'
 import { isBrowserPageMountAdmitted } from '@/store/slices/browser/pages/browser-page-mount-admission'
 import {
   applyBrowserPageViewportLayout,
   ensureBrowserPageViewport
-} from '../viewport/browser-page-viewport'
+} from '@/lib/browser/guest/browser-page-viewport'
 import { seedLiveBrowserUrl } from '@/lib/browser/navigation/live-browser-url-registry'
 import type { BrowserOverlayViewport } from '../../describe-page/browser-annotation-geometry'
 import { bindBrowserPageWebviewListeners } from './bind-browser-page-webview-listeners'

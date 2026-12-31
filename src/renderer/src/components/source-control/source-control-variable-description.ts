@@ -1,6 +1,6 @@
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
-import type { SourceControlActionVariable } from '../../../../shared/source-control/ai/recipes/source-control-ai-action-variables'
+import type { SourceControlActionVariable } from '#shared/source-control/ai/recipes/source-control-ai-action-variables'
 
 export function sourceControlVariableDescription(
   variable: SourceControlActionVariable,

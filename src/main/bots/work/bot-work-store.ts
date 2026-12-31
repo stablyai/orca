@@ -6,7 +6,7 @@ import { mkdirSync } from 'node:fs'
 import { dirname } from 'node:path'
 import SyncDatabase from '../../sqlite/sync-database'
 import { hardenSqliteDatabaseFiles } from '../../sqlite/harden-database-files'
-import type { ConnectorSource } from '../../../shared/connectors/external-conversation-link'
+import type { ConnectorSource } from '#shared/connectors/external-conversation-link'
 import {
   ADDED_COLUMNS,
   BOT_WORK_SCHEMA,
@@ -18,10 +18,10 @@ import {
 } from './bot-work-rows'
 
 /** A connector conversation the work came from: a Slack thread, a Linear issue, a GitHub thread. */
-export type BotConversationAddress = { source: ConnectorSource; externalId: string }
+type BotConversationAddress = { source: ConnectorSource; externalId: string }
 
 /** One of the bot's own chats in Orca, by its session id: it has no reply address. */
-export type BotChatAddress = { source: 'chat'; externalId: string }
+type BotChatAddress = { source: 'chat'; externalId: string }
 
 /** Where the work came from: a connector conversation, or one of the bot's chats. */
 export type BotWorkAddress = BotConversationAddress | BotChatAddress
@@ -32,7 +32,7 @@ export type BotWorkRef = { rowId: string; generation: number }
 /** 'local', or the paired server's environment id. */
 export type BotWorkHost = string
 
-export { BOT_WORK_CLOSE_REASONS, type BotWorkCloseReason } from './bot-work-rows'
+export type { BotWorkCloseReason } from './bot-work-rows'
 
 export const BOT_WORK_CLOSED_RETENTION_MS = 30 * 24 * 60 * 60 * 1000
 export const BOT_WORK_PRUNE_BATCH_LIMIT = 256

@@ -1,11 +1,16 @@
 import type { AnyAuthMethod, AuthenticationType, ConnectConfig, NextAuthHandler } from 'ssh2'
 import type { PrivateKeyFile } from './ssh-auth-resolution'
-import { observeAgentSigning } from './ssh-agent-sign-observer'
+import { observeAgentSigning, type AgentSignObserver } from './ssh-agent-sign-observer'
 
 const passphraseKeyPaths = new WeakMap<ConnectConfig, string>()
 const deferredKeyboardInteractive = new WeakSet<ConnectConfig>()
 const offeredKeyboardInteractive = new WeakSet<ConnectConfig>()
 const passwordListedByHost = new WeakSet<ConnectConfig>()
+const passwordRefusedByHost = new WeakSet<ConnectConfig>()
+const firstFactorAcceptedByHost = new WeakSet<ConnectConfig>()
+const agentSignObservers = new WeakMap<ConnectConfig, AgentSignObserver>()
+const firstMethodsListedByHost = new WeakMap<ConnectConfig, readonly string[]>()
+const lastMethodsListedByHost = new WeakMap<ConnectConfig, readonly string[]>()
 
 // Bounds an `AuthenticationMethods a,b,c` ladder so a host that keeps replying
 // "partial success" cannot keep the client prompting forever.
@@ -20,7 +25,8 @@ function authMethodName(attempt: AuthenticationType | AnyAuthMethod): Authentica
 function buildAuthQueue(
   config: ConnectConfig,
   keys: PrivateKeyFile[],
-  onAgentSign?: () => void
+  onAgentSign: AgentSignObserver,
+  offerAgent: boolean
 ): (AuthenticationType | AnyAuthMethod)[] {
   const username = config.username ?? ''
   const queue: (AuthenticationType | AnyAuthMethod)[] = [{ type: 'none', username }]
@@ -35,9 +41,12 @@ function buildAuthQueue(
       passphrase: config.passphrase
     })
   }
-  if (config.agent) {
-    const agent = onAgentSign ? observeAgentSigning(config.agent, onAgentSign) : config.agent
-    queue.push({ type: 'agent', username, agent })
+  if (config.agent && offerAgent) {
+    queue.push({
+      type: 'agent',
+      username,
+      agent: observeAgentSigning(config.agent, onAgentSign)
+    })
   }
   if (config.tryKeyboard) {
     queue.push('keyboard-interactive')
@@ -49,8 +58,9 @@ export function configurePrivateKeyAuthentication(
   config: ConnectConfig,
   keys: PrivateKeyFile[],
   passphraseKeyPath?: string,
-  options: { deferKeyboardInteractive?: () => boolean } = {}
+  options: { deferKeyboardInteractive?: () => boolean; offerAgent?: boolean } = {}
 ): void {
+  const { offerAgent = true } = options
   const firstKey = keys[0]
   if (firstKey) {
     config.privateKey = firstKey.contents
@@ -67,19 +77,32 @@ export function configurePrivateKeyAuthentication(
   let queue: (AuthenticationType | AnyAuthMethod)[] = []
   let partialSuccessStagesLeft = MAX_PARTIAL_SUCCESS_STAGES
   let agentSigned = false
-  const onAgentSign = options.deferKeyboardInteractive
-    ? () => {
-        agentSigned = true
-      }
-    : undefined
+  let passwordSent = false
+  const onAgentSign: AgentSignObserver = (withdraw) => {
+    agentSigned = true
+    firstFactorAcceptedByHost.add(config)
+    return agentSignObservers.get(config)?.(withdraw) ?? (() => {})
+  }
   config.authHandler = (authsLeft, partialSuccess, next) => {
     const hostListsPassword = Array.isArray(authsLeft) && authsLeft.includes('password')
     if (hostListsPassword) {
       passwordListedByHost.add(config)
     }
+    if (Array.isArray(authsLeft)) {
+      lastMethodsListedByHost.set(config, authsLeft)
+      if (!firstMethodsListedByHost.has(config)) {
+        firstMethodsListedByHost.set(config, authsLeft)
+      }
+    }
+    if (partialSuccess) {
+      firstFactorAcceptedByHost.add(config)
+    }
+    if (passwordSent && authsLeft != null && !partialSuccess) {
+      passwordRefusedByHost.add(config)
+    }
     if (authsLeft == null) {
       agentSigned = false
-      queue = buildAuthQueue(config, keys, onAgentSign)
+      queue = buildAuthQueue(config, keys, onAgentSign, offerAgent)
       partialSuccessStagesLeft = MAX_PARTIAL_SUCCESS_STAGES
     } else if (partialSuccess && partialSuccessStagesLeft > 0) {
       // A stage was accepted and the host now demands another method. Restart from a fresh queue
@@ -87,14 +110,20 @@ export function configurePrivateKeyAuthentication(
       // exhausts MaxAuthTries before the challenge is ever shown.
       partialSuccessStagesLeft -= 1
       const offered = Array.isArray(authsLeft) ? authsLeft : []
-      queue = buildAuthQueue(config, keys, onAgentSign).filter((attempt) => {
+      queue = buildAuthQueue(config, keys, onAgentSign, offerAgent).filter((attempt) => {
         const method = authMethodName(attempt)
         return method !== 'none' && offered.includes(method)
       })
     }
     let attempt = queue.shift()
-    // Like OpenSSH, never disclose a password to a host that does not list the method.
-    if (attempt && authMethodName(attempt) === 'password' && !hostListsPassword) {
+    // Like OpenSSH, skip methods the host does not list, so no password is disclosed and no missing agent dialled.
+    // ssh2 keeps a stale list after an agent sign, so still offer the challenge as a possible second factor.
+    while (
+      attempt &&
+      Array.isArray(authsLeft) &&
+      !authsLeft.includes(authMethodName(attempt)) &&
+      !(agentSigned && attempt === 'keyboard-interactive')
+    ) {
       attempt = queue.shift()
     }
     // Why: a deferring attempt must not show the host's password challenge before its deferred keys
@@ -116,8 +145,17 @@ export function configurePrivateKeyAuthentication(
     if (attempt === 'keyboard-interactive') {
       offeredKeyboardInteractive.add(config)
     }
+    passwordSent = attempt !== undefined && authMethodName(attempt) === 'password'
     next((attempt ?? false) as Parameters<NextAuthHandler>[0])
   }
+}
+
+/** Watches the agent signatures made while dialling with this config. */
+export function observeConfigAgentSigning(
+  config: ConnectConfig,
+  observer: AgentSignObserver
+): void {
+  agentSignObservers.set(config, observer)
 }
 
 /** True once this config's handler held the host's first-factor challenge back for a deferred key. */
@@ -133,6 +171,43 @@ export function didOfferKeyboardInteractive(config: ConnectConfig): boolean {
 /** True once the host dialled with this config listed password among the methods it accepts. */
 export function didHostListPassword(config: ConnectConfig): boolean {
   return passwordListedByHost.has(config)
+}
+
+/** True once the host refused the password dialled with this config; one accepted as a first factor is not refused. */
+export function didHostRefusePassword(config: ConnectConfig): boolean {
+  return passwordRefusedByHost.has(config)
+}
+
+/** True once the host accepted a key, password or challenge from this config as one of several factors. */
+export function didHostAcceptFirstFactor(config: ConnectConfig): boolean {
+  return firstFactorAcceptedByHost.has(config)
+}
+
+/** True when the host still accepted public keys at its last reply. */
+export function doesHostStillListPublicKey(config: ConnectConfig): boolean {
+  return lastMethodsListedByHost.get(config)?.includes('publickey') ?? false
+}
+
+/** True when the host still accepted keyboard-interactive at its last reply; an accepted challenge drops off the list. */
+export function doesHostStillListKeyboardInteractive(config: ConnectConfig): boolean {
+  return lastMethodsListedByHost.get(config)?.includes('keyboard-interactive') ?? false
+}
+
+/** True once the host dialled with this config answered with a method list. */
+export function didHostListAuthMethods(config: ConnectConfig): boolean {
+  return lastMethodsListedByHost.has(config)
+}
+
+/** True when the host's last method list leaves password or keyboard-interactive open, or it never sent one. */
+export function mayHostAcceptPasswordOrChallenge(config: ConnectConfig): boolean {
+  const methods = lastMethodsListedByHost.get(config)
+  return !methods || methods.includes('password') || methods.includes('keyboard-interactive')
+}
+
+/** True once the host dialled with this config answered that it accepts nothing but Kerberos. */
+export function didHostListOnlyGssapi(config: ConnectConfig): boolean {
+  const methods = firstMethodsListedByHost.get(config) ?? []
+  return methods.length > 0 && methods.every((method) => method.startsWith('gssapi-'))
 }
 
 export function getPassphrasePrivateKeyPath(config: ConnectConfig): string | undefined {

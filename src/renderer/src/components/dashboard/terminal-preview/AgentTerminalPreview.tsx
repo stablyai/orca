@@ -1,7 +1,9 @@
+import { notifyTerminalInputNotSent } from '@/components/terminal-pane/input/terminal-input-not-sent-notice'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useShallow } from '@/store/shallow'
 import { composeActiveTerminalTheme } from '@/components/terminal-pane/appearance/terminal-appearance'
 import { useSystemPrefersDark } from '@/hooks/theme/use-system-prefers-dark'
+import { ABORT_TRUNCATED_CONTROL_STRING } from '#shared/terminal/protocol/input-modes/terminal-mode-reset-profiles'
 import { TerminalKittyKeyboardModeTracker } from '../../../../../shared/terminal/protocol/input-modes/terminal-kitty-keyboard-mode-tracker'
 import { replayPreviewConnectionSnapshot } from './transport/preview-terminal-snapshot-replay'
 import { useEffectiveMacOptionAsAlt } from '@/lib/keyboard-layout/use-effective-mac-option-as-alt'
@@ -24,6 +26,7 @@ import { createPreviewGridClaim } from './geometry/preview-grid-claim'
 import { createPreviewBoxFit } from './geometry/preview-terminal-box-fit'
 import { openStandaloneTerminal } from '../../standalone-terminal/open-standalone-terminal'
 import type { StandaloneTerminal } from '../../standalone-terminal/open-standalone-terminal'
+import { isRemoteRuntimePtyId } from '#shared/remote-runtime/remote-runtime-pty-id'
 import { terminalPreviewApiFor } from './transport/terminal-preview-api'
 import { LinkActionPopover } from '@/components/link-actions/LinkActionPopover'
 import { closeLinkActionRequest } from '@/components/link-actions/link-action-request'
@@ -138,9 +141,27 @@ export function AgentTerminalPreview({
     let standalone: StandaloneTerminal | null = null
     let terminal: Terminal | null = null
     const previewApi = terminalPreviewApiFor(ptyId)
+    const localBackend = !isRemoteRuntimePtyId(ptyId) && !!previewApi.onDeliveryChanged
     let linkDefaults: PreviewTerminalLinkHandler | undefined
     let linkInteraction: ReturnType<typeof installDashboardPreviewLinkInteraction> | null = null
-    const sendInput = (data: string): boolean | Promise<boolean> => previewApi.input(ptyId, data)
+    const sendInput = (data: string): boolean | Promise<boolean> => {
+      if (localBackend && window.api.pty?.refuseLineSuffix?.(ptyId, data)) {
+        return false
+      }
+      const result = previewApi.input(ptyId, data)
+      if (!localBackend) {
+        return result
+      }
+      return Promise.resolve(result)
+        .catch(() => false)
+        .then((ok) => {
+          if (!ok && terminal && window.api.pty?.refuseUnboundInput?.(ptyId, data) !== false) {
+            const notify = window.api.pty?.reportLostPreviewInput ?? notifyTerminalInputNotSent
+            notify(ptyId)
+          }
+          return ok
+        })
+    }
     const installLinks = (): void => {
       if (!terminal || !linkSourceRef.current) {
         return
@@ -190,21 +211,36 @@ export function AgentTerminalPreview({
     }
     boxResizeObserver?.observe(container)
 
-    const writeReplayed = (chunk: string, onDone?: () => void, live = false): void => {
+    const writeReplayed = (
+      chunk: string,
+      onDone?: (discarded?: true) => void,
+      live = false
+    ): void => {
+      if (!standalone && !chunk) {
+        onDone?.()
+        return
+      }
       standalone?.write(chunk, {
         live,
-        onDone: () => {
+        onDone: (discarded) => {
+          onDone?.(discarded)
           boxFit.schedule()
-          onDone?.()
         }
       })
     }
 
     const replayConnection = (
       connection: Awaited<ReturnType<typeof previewApi.connect>>,
-      replaceExisting: boolean
+      replaceExisting: boolean,
+      onDiscard: () => void
     ): void => {
       const snap = connection.snapshot!
+      const parsed = (discarded?: true): void => {
+        if (discarded) {
+          onDiscard()
+        }
+      }
+      parsed.onWriteFailure = onDiscard
       if (!terminal) {
         standalone = openStandaloneTerminal({
           container,
@@ -233,6 +269,7 @@ export function AgentTerminalPreview({
           requestClose: () => onRequestCloseRef.current?.()
         })
         if (!standalone) {
+          onDiscard()
           return
         }
         terminal = standalone.terminal
@@ -246,14 +283,15 @@ export function AgentTerminalPreview({
         )
         linkInteraction?.dispose()
         linkInteraction = null
-        terminal.reset()
+        // Cancel open strings before RIS. Snapshots only encode hidden cursors.
+        terminal.write(`${ABORT_TRUNCATED_CONTROL_STRING}\x1bc\x1b[?25h`, parsed)
         installLinks()
       }
       replayPreviewConnectionSnapshot({
         snapshot: snap,
         replay: connection.replay,
         kittyKeyboardModes,
-        write: (chunk, live) => writeReplayed(chunk, undefined, live)
+        write: (chunk, live) => writeReplayed(chunk, parsed, live)
       })
       boxFit.schedule()
       gridClaim.schedule()

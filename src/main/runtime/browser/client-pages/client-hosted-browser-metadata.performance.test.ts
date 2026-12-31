@@ -1,5 +1,5 @@
 import { expect, it, vi } from 'vitest'
-import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
 import { OrcaRuntimeService } from '../../orca-runtime'
 import { getRuntimeBrowserPageRegistry } from './runtime-browser-page-registry'
 
@@ -14,25 +14,25 @@ class DashboardRuntime extends OrcaRuntimeService {
     terminalLayoutsByTabId: {}
   }
 
-  override getWorkspaceSessionForWorktree() {
-    return this.session
+  constructor() {
+    super()
+    this.parts.sessions.getWorkspaceSessionForWorktree = () => this.session
+    this.parts.sessions.setWorkspaceSessionForWorktree = (list, session) => {
+      this.session = session
+      this.writes.push(list)
+    }
   }
 
-  override setWorkspaceSessionForWorktree(list: string, session: WorkspaceSessionState) {
-    this.session = session
-    this.writes.push(list)
-  }
-
-  protected readonly stopCollecting = this.sessionTabsPublication.onPublished((lists) =>
+  protected readonly stopCollecting = this.parts.tabs.sessionTabsPublication.onPublished((lists) =>
     this.notices.push(...lists)
   )
 
   rows() {
-    return this.mobileSessionTabsByWorktree.get('dashboards')?.tabs
+    return this.parts.tabs.mobileSessionTabsByWorktree.get('dashboards')?.tabs
   }
 
   queueStatus() {
-    this.sessionTabsPublication.schedule('dashboards')
+    this.parts.tabs.sessionTabsPublication.schedule('dashboards')
   }
 }
 
@@ -81,7 +81,7 @@ it.each(['status', 'metadata'])(
           canGoBack: false,
           canGoForward: false
         })
-        runtime.notifyBrowserPageList({ workspaceId: 'dashboards' }, 'metadata')
+        runtime.parts.browser.notifyBrowserPageList({ workspaceId: 'dashboards' }, 'metadata')
       }
       if (first === 'metadata') {
         vi.advanceTimersByTime(40)
@@ -110,7 +110,7 @@ it.each(['status', 'metadata'])(
 it('retiring a sibling keeps pending navigation state in the surviving row', () => {
   const { runtime, pages, placement } = dashboards()
   const page = pages.getPage('a')!
-  runtime.notifyBrowserPageList(page)
+  runtime.parts.browser.notifyBrowserPageList(page)
   pages.updatePageMetadata('a', placement, {
     revision: 1,
     title: 'Jobs',
@@ -119,16 +119,16 @@ it('retiring a sibling keeps pending navigation state in the surviving row', () 
     canGoBack: true,
     canGoForward: false
   })
-  runtime.notifyBrowserPageList(page, 'metadata')
+  runtime.parts.browser.notifyBrowserPageList(page, 'metadata')
   pages.retirePage('b', placement)
-  expect(runtime.retireRuntimeOwnedBrowserSessionTab('dashboards', 'b')).toBe(true)
+  expect(runtime.parts.browser.retireRuntimeOwnedBrowserSessionTab('dashboards', 'b')).toBe(true)
   expect(runtime.rows()).toMatchObject([{ browserPageId: 'a', canGoBack: true }])
 })
 
 it('stages late revisions immediately after the shutdown drain', () => {
   const { runtime, pages } = dashboards()
-  runtime.flushBrowserMetadataChanges()
-  runtime.notifyBrowserPageList(pages.getPage('a')!, 'metadata')
+  runtime.parts.browser.flushBrowserMetadataChanges()
+  runtime.parts.browser.notifyBrowserPageList(pages.getPage('a')!, 'metadata')
   expect(runtime.writes).toEqual(['dashboards'])
 })
 
@@ -136,10 +136,10 @@ it('recovers a transient row publication failure without another guest update', 
   vi.useFakeTimers()
   try {
     const { runtime, pages } = dashboards()
-    vi.spyOn(runtime, 'notifyMobileSessionTabsChanged').mockImplementationOnce(() => {
+    vi.spyOn(runtime.parts.tabs, 'notifyMobileSessionTabsChanged').mockImplementationOnce(() => {
       throw new Error('transient failure')
     })
-    runtime.notifyBrowserPageList(pages.getPage('a')!, 'metadata')
+    runtime.parts.browser.notifyBrowserPageList(pages.getPage('a')!, 'metadata')
     vi.advanceTimersByTime(1000)
     expect(runtime.writes).toEqual(['dashboards'])
   } finally {

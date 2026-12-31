@@ -1,6 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest'
 import { BOT_ITEM_MAIL_SENDER } from '#shared/bots/items/bot-item-mail-sender'
-import type { BotGroup } from '#shared/bots/bot-group'
+import type { BotGroup } from '#shared/bots/groups/bot-group'
 import type { StructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-host'
 import { setStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { selectOwnedMail } from '../../runtime/orchestration/structured-mail-owner-narrowing'
@@ -18,8 +18,8 @@ afterEach(() => {
 function installSendAnswer(
   sendAnswer: (sessionId: string, operationId: string) => Promise<{ kind: string }>
 ) {
-  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: settleDeadGroupMailTurns calls only host.sendAnswer.
-  setStructuredAgentSessionHost({ sendAnswer } as unknown as StructuredAgentSessionHost)
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: settleDeadGroupMailTurns calls only host.reads.sendAnswer.
+  setStructuredAgentSessionHost({ reads: { sendAnswer } } as unknown as StructuredAgentSessionHost)
 }
 
 function appendMailLine(
@@ -82,7 +82,9 @@ it('offers nothing to a chat that lost the mailbox while paging past held mail',
 })
 
 it('settles stopped/retired mail turns while holding undelivered or actively retried mail open', async () => {
-  const { db, groups, store } = setup({ ensureStructuredAgentSessionHost: async () => {} })
+  const { db, groups, store } = setup({
+    parts: { chatHost: { ensureStructuredAgentSessionHost: async () => {} } }
+  })
   const group = room()
   const sessionId = group.members[0].sessionId
   const mailboxHandle = 'run:release'
@@ -144,7 +146,9 @@ it('settles stopped/retired mail turns while holding undelivered or actively ret
 })
 
 it('handles mail retired via retireStructuredMailSend without read=1', async () => {
-  const { db, groups, store } = setup({ ensureStructuredAgentSessionHost: async () => {} })
+  const { db, groups, store } = setup({
+    parts: { chatHost: { ensureStructuredAgentSessionHost: async () => {} } }
+  })
   const group = room()
   const sessionId = group.members[0].sessionId
   const mailboxHandle = 'run:release'

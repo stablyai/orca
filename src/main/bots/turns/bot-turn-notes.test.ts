@@ -1,16 +1,18 @@
+import { BOT_WORK_CHOICE_DEFAULTS } from '#shared/bots/settings/bot-work-choices'
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { afterEach, beforeEach, expect, it } from 'vitest'
-import type { AgentJournalMessageItem } from '../../../shared/agent-session/journal/agent-session-journal-types'
-import type { BotAgent } from '../../../shared/bot-types'
-import { OWNER_ACTS_FOR } from '../../../shared/bots/access/bot-acts-for'
+import { afterEach, beforeEach, expect, it, vi } from 'vitest'
+import type { AgentJournalMessageItem } from '#shared/agent-session/journal/agent-session-journal-types'
+import type { BotAgent } from '#shared/bot-types'
+import { OWNER_ACTS_FOR } from '#shared/bots/access/bot-acts-for'
 import { OrchestrationDb } from '../../runtime/orchestration/db/orchestration-db'
-import { readBotActiveWork } from '../bot-active-work-read'
+import { readBotActiveWork } from '../work/bot-active-work-read'
 import type { BotItemRecord } from '../items/bot-items-schema'
+import { botIdleItemsNote } from '../items/bot-idle-items-note'
 import { BotItemsStore } from '../items/bot-items-store'
 import { localBotHomeFilesystem } from '../workspaces/bot-home'
-import { botRecentChatsSection } from '../bot-recent-chats'
+import { botRecentChatsSection } from '../chats/bot-recent-chats'
 import { botShareAsker } from '../team-share/bot-share-chats'
 import { createBotTurnAudience } from './bot-turn-audience'
 import { createBotTurnContext } from './bot-turn-context'
@@ -77,14 +79,24 @@ afterEach(() => {
 const runtime = () =>
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: readBotActiveWork reads only these members
   ({
-    botItems: {
-      store: () => ({
-        list: async (query: Parameters<BotItemsStore['list']>[0]) => items.list(query)
-      }),
-      views: async (records: BotItemRecord[]) =>
-        records.map((record) => ({ ...record, links: [], wait: null, chat: { id: record.chatId } }))
-    },
-    botWork: { listActive: async () => [] }
+    parts: {
+      bots: {
+        botItems: {
+          store: () => ({
+            list: async (query: Parameters<BotItemsStore['list']>[0]) => items.list(query)
+          }),
+          views: async (records: BotItemRecord[]) =>
+            records.map((record) => ({
+              ...record,
+              links: [],
+              wait: null,
+              chat: { id: record.chatId }
+            }))
+        },
+        botWork: { listActive: async () => [] },
+        records: { list: () => [] }
+      }
+    }
   }) as never
 
 async function turnText(
@@ -94,11 +106,19 @@ async function turnText(
 ): Promise<string> {
   const notes = createBotTurnNotes({
     audience: createBotTurnAudience({
-      getOrchestrationDb: () => db,
-      getExistingOrchestrationDb: () => db,
-      listAutomationRuns: () => [],
-      showAutomation: () => {
-        throw new Error('none')
+      parts: {
+        orchestration: {
+          getOrchestrationDb: () => db,
+          getExistingOrchestrationDb: () => db
+        },
+        commands: {
+          automations: {
+            listRuns: () => [],
+            show: () => {
+              throw new Error('none')
+            }
+          }
+        }
       },
       lookAround: { botOfLook: () => null, botOfTidyUp: () => null }
     }),
@@ -120,6 +140,7 @@ async function turnText(
         sessionAgent
       ),
     activeWork: (botId, scope, turn) => readBotActiveWork(runtime(), botId, scope, turn),
+    choices: () => BOT_WORK_CHOICE_DEFAULTS,
     bot: () => ({ shares: [KIM_SHARE] }),
     // Each fixture chat is its own session.
     routeIdleItems: () => (chatId) => chatId
@@ -159,6 +180,75 @@ async function turnText(
   return plan?.text ?? ''
 }
 
+it('keeps a saved idle reminder through later comments, until the item goes In progress again', async () => {
+  const actor = { kind: 'bot' as const, botId: BOT, chatId: OWNER_CHAT }
+  const scope = { items: { kind: 'people' as const, accounts: null }, workers: false }
+  const [item] = items.list({
+    botId: BOT,
+    statuses: ['working'],
+    chatIds: [OWNER_CHAT],
+    limit: 1
+  }).items
+  const reminded = async (saved: string) => {
+    const { idle } = await readBotActiveWork(runtime(), BOT, scope)
+    return (
+      botIdleItemsNote(
+        new Map(),
+        OWNER_CHAT,
+        idle ?? [],
+        (chat) => chat,
+        saved,
+        'set Needs you'
+      ) !== null
+    )
+  }
+  // As saved by hosts that remembered only the item's newest event.
+  const savedNow = () => JSON.stringify([[item.number, `e${items.get(item.uid)?.lastEventId}`]])
+  const added = savedNow()
+  items.comment(item.uid, 'Still on it', actor)
+  expect(await reminded(added)).toBe(false)
+
+  items.set(item.uid, { status: 'waiting', note: 'the deploy' }, actor)
+  items.set(item.uid, { status: 'working' }, actor)
+  expect(await reminded(added)).toBe(true)
+  const again = savedNow()
+  items.comment(item.uid, 'Deployed', actor)
+  expect(await reminded(again)).toBe(false)
+})
+
+it('never says nothing is live when an item changes status between the reads', async () => {
+  const actor = { kind: 'bot' as const, botId: BOT, chatId: OWNER_CHAT }
+  const [item] = items.list({
+    botId: BOT,
+    statuses: ['working'],
+    chatIds: [OWNER_CHAT],
+    limit: 1
+  }).items
+  items.add(
+    {
+      ownerBotId: BOT,
+      chatId: OWNER_CHAT,
+      source: { kind: 'home', title: null },
+      actsForAccounts: null,
+      title: 'Tidy the help texts',
+      status: 'planned',
+      links: []
+    },
+    actor
+  )
+  const list = items.list.bind(items)
+  vi.spyOn(items, 'list').mockImplementationOnce((query) => {
+    const needsYou = list(query)
+    items.set(item.uid, { status: 'needs_you', comment: 'Which invite?' }, actor)
+    return needsYou
+  })
+  expect(await turnText(OWNER_CHAT)).not.toContain('no live work now')
+  expect(await turnText(OWNER_CHAT)).toContain('needs you: "Owner invite delay"')
+
+  items.set(item.uid, { status: 'done' }, actor)
+  expect(await turnText(OWNER_CHAT)).toContain('no live work now. Open items: 1 planned')
+})
+
 it("tells a teammate's turn who asks, and lists each person only their own items", async () => {
   const teammate = await turnText(TEAMMATE_CHAT)
   expect(teammate).toContain('"Kim"')
@@ -182,6 +272,7 @@ it.each([
   { who: 'a Discord guest', source: 'discord', role: 'member', hearsOwnerChats: false },
   { who: 'a Telegram guest', source: 'telegram', role: 'member', hearsOwnerChats: false },
   { who: 'a GitHub guest', source: 'github', role: 'member', hearsOwnerChats: false },
+  { who: 'another app', source: 'lark', role: null, hearsOwnerChats: false },
   { who: 'the owner on Slack', source: 'slack', role: 'owner', hearsOwnerChats: true },
   {
     who: 'a linked Slack teammate',

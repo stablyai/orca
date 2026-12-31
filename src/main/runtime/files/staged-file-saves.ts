@@ -11,9 +11,9 @@ import { join } from 'node:path'
 import type {
   FileWriteDiskPrecondition,
   FileWriteResult
-} from '../../../shared/file-write/file-write-disk-precondition'
-import { restrictWindowsDirectory } from '../../../shared/secure-storage/secure-path-windows-acl'
-import { STAGED_FILE_SAVE_LIMITS } from '../../../shared/file-write/staged-file-save'
+} from '#shared/file-write/file-write-disk-precondition'
+import { restrictWindowsDirectory } from '#shared/secure-storage/secure-path-windows-acl'
+import { STAGED_FILE_SAVE_LIMITS } from '#shared/file-write/staged-file-save'
 import { writeLocalTextFileWithDiskPrecondition } from '../../filesystem/local-file-io/local-disk-write-precondition'
 import { createLocalFileFromSource } from '../../filesystem/local-file-io/filesystem-create-path'
 import { windowsFsPath } from '../../wsl/filesystem/wsl-unc-drive-fs-path'
@@ -41,7 +41,7 @@ type StagedSave = {
   idleTimer: ReturnType<typeof setTimeout>
 }
 
-export type StagedFileSavesDeps = {
+type StagedFileSavesDeps = {
   /** The profile's private staging folder; null refuses staged saves. */
   stagingDir: () => string | null
   limits?: typeof STAGED_FILE_SAVE_LIMITS

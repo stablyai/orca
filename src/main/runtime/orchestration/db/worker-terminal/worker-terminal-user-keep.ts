@@ -5,13 +5,13 @@ import {
   type WorkerTerminalResourceRow
 } from '../../terminal-authority/release/worker-terminal-ownership'
 import type { OrchestrationDb } from '../orchestration-db'
-import type { WorkerAutoCloseState } from '../../../../../shared/orchestration/workers/worker-auto-close'
+import type { WorkerAutoCloseState } from '#shared/orchestration/workers/worker-auto-close'
 import { exposeUtcTimestamp, toSqliteUtcTimestamp } from '../utc-timestamp'
 import { OrchestrationError } from '../../orchestration-error'
 import { retainTerminalResourceInTransaction } from './worker-terminal-retain'
 import { OWNER_RELEASABLE_SQL } from './worker-terminal-auto-release'
 import { findPaneResources } from './worker-terminal-pane-resources'
-import { WORKER_AUTO_CLOSE_GRACE_MS } from '../../../../../shared/orchestration/workers/worker-auto-close'
+import { WORKER_AUTO_CLOSE_GRACE_MS } from '#shared/orchestration/workers/worker-auto-close'
 
 // Keep open wins at any stage up to its automatic close's admission; explicit releases pass.
 const KEEPABLE_RESOURCE_SQL = `ownership_state = 'owned' AND (release_state = 'not_requested'
@@ -108,13 +108,11 @@ export function keptOpenReleaseRefusal(dispatchId: string): string {
   return `The user chose Keep open for Dispatch ${dispatchId}, so it was not released. worker-release clears that only once Orca can confirm that the worker's process exited and its worktree was deleted.`
 }
 
+/** Undefined for a pane that is no worker's own; null for a worker nothing closes. */
 export function getWorkerAutoCloseState(
   db: OrchestrationDb,
   paneKey: string
-): WorkerAutoCloseState | null {
-  if (db.workerAutoReleaseEnabled?.() === false) {
-    return null
-  }
+): WorkerAutoCloseState | null | undefined {
   const [candidate] = findPaneResources(
     db,
     paneKey,
@@ -124,6 +122,9 @@ export function getWorkerAutoCloseState(
     ? db.workerTerminals.getWorkerTerminalResource(candidate.id)
     : undefined
   if (!resource) {
+    return undefined
+  }
+  if (db.workerAutoReleaseEnabled?.() === false) {
     return null
   }
   if (resource.release_state === 'retained') {

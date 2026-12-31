@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import {
   ORCA_CLOUD_TEAM_POLICY_FLAGS,
   ORCA_CLOUD_TEAM_SETTINGS
-} from '../../shared/orca-profiles/orca-cloud-team-policy'
+} from '#shared/orca-profiles/orca-cloud-team-policy'
 import { assertAgentBrowserPassthroughStaysOnPage } from './agent-browser/protocol/agent-browser-passthrough-arguments'
 import {
   assertTeamAllowsBrowserRpc,

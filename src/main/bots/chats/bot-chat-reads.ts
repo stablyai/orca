@@ -1,31 +1,33 @@
 // What bot background work reads from a bot's chats: bounded journal windows, never a whole chat.
-import type { AgentJournalSnapshot } from '../../../shared/agent-session/journal/agent-session-journal-types'
-import { refusedBeforeWrite } from '../../../shared/agent-session/lifecycle/stopping/agent-session-stopped-history'
+import type { AgentJournalSnapshot } from '#shared/agent-session/journal/agent-session-journal-types'
+import { refusedBeforeWrite } from '#shared/agent-session/lifecycle/stopping/agent-session-stopped-history'
 import {
   indexBotGroupTurnStretches,
   indexedSubmissionOf
-} from '../../../shared/bots/bot-group-journal'
-import type {
-  BotGroupTakesOver,
-  BotGroupTurnStretch
-} from '../../../shared/bots/bot-group-turn-takeovers'
-import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
-import { requireStructuredHost } from '../bot-chat-session'
+} from '#shared/bots/groups/bot-group-journal'
+import {
+  rowsOfTurn,
+  type BotGroupTakesOver,
+  type BotGroupTurnStretch
+} from '#shared/bots/groups/bot-group-turn-takeovers'
+import { botGroupWokenOperation } from '#shared/bots/groups/bot-group'
+import type { ChatHostRuntime } from '../../runtime/session-tabs/chat/structured-chat-host-contract'
+import { requireStructuredHost } from './bot-chat-session'
 import type { JournalOperationWindowAnchors } from '../../native-chat/agent-session-journal/operation-window/journal-domain-operation-window'
 import { getStructuredAgentSessionHost } from '../../native-chat/agent-session-wire/host/structured-agent-session-registry'
 import { type BotChatJournal, NO_BOT_MEMORY_SOURCES } from '../turns/bot-turn-rows'
 import type { JournalSqlReads } from '../../native-chat/agent-session-journal/journal-sql-reads'
 import type { JournalSqlReaderPool } from '../../native-chat/agent-session-journal/journal-sql-reader-pool'
-import { gatherBotMemorySources } from '../../../shared/bots/bot-memory-source'
+import { gatherBotMemorySources } from '#shared/bots/turns/bot-memory-source'
 
-export type BotChatReads = {
+type BotChatReads = {
   /** At least every user and assistant message observed at or after `since`, with the rows and
    *  submissions that say who opened each turn and which sends it took; callers still filter by time. */
   messagesSince: (
     sessionId: string,
     since: number
   ) => Promise<Pick<AgentJournalSnapshot, 'items' | 'submissions'>>
-  /** The items of the turns these group operations opened, keyed by operation. */
+  /** The items of the turns these group operations opened or name, keyed by operation. */
   turnItems: (
     sessionId: string,
     turns: readonly { operationId: string; workerDispatchIds?: readonly string[] }[],
@@ -126,6 +128,7 @@ export function botChatJournal(
         return null
       }
       const { snapshot } = await journal.operationWindow({
+        caller: 'bot-chat-reads',
         latestTurns: 1,
         anchorsOnly: true,
         indexedOnly: true,
@@ -162,7 +165,7 @@ export function botChatJournal(
   }
 }
 
-export function botChatReads(runtime: OrcaRuntimeService): BotChatReads {
+export function botChatReads(runtime: ChatHostRuntime): BotChatReads {
   // Tidy-up and group replies read messages and turns, never tool output.
   const window = async (
     sessionId: string,
@@ -172,8 +175,12 @@ export function botChatReads(runtime: OrcaRuntimeService): BotChatReads {
     signal?.throwIfAborted()
     const reads = await (await requireStructuredHost(runtime)).journalReads(sessionId)
     signal?.throwIfAborted()
-    return (await reads.operationWindow({ ...anchors, withoutToolOutput: true }, { signal }))
-      .snapshot
+    return (
+      await reads.operationWindow(
+        { caller: 'bot-chat-reads', ...anchors, withoutToolOutput: true },
+        { signal }
+      )
+    ).snapshot
   }
   return {
     // Tool calls and reasoning are nearly all of a long chat, and can pass the reader's reply limit.
@@ -183,10 +190,14 @@ export function botChatReads(runtime: OrcaRuntimeService): BotChatReads {
       if (turns.length === 0) {
         return new Map()
       }
+      const wokenPrefix = botGroupWokenOperation(sessionId, '')
+      const wokenItemId = ({ operationId }: { operationId: string }) =>
+        operationId.startsWith(wokenPrefix) ? operationId.slice(wokenPrefix.length) : undefined
       const snapshot = await window(
         sessionId,
         {
           operationIds: turns.map((turn) => turn.operationId),
+          itemIds: turns.flatMap((turn) => wokenItemId(turn) ?? []),
           throughAnchoredTurns: true,
           anchorsOnly: true
         },
@@ -202,7 +213,15 @@ export function botChatReads(runtime: OrcaRuntimeService): BotChatReads {
         }
       }
       return new Map(
-        turns.map((turn) => [turn.operationId, read(turn.operationId, turn.workerDispatchIds)])
+        turns.map((turn) => {
+          const itemId = wokenItemId(turn)
+          return [
+            turn.operationId,
+            itemId
+              ? { items: rowsOfTurn(snapshot, itemId) }
+              : read(turn.operationId, turn.workerDispatchIds)
+          ]
+        })
       )
     }
   }

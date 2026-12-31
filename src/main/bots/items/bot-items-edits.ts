@@ -1,9 +1,10 @@
-// Making an item and changing its fields or status. A status move can carry a comment (Needs you
-// must: it is the question); any other status clears that question. A closed item reopens here.
+// Making an item and changing its fields or status. A Needs you comment is the question.
+// Any other status clears that question. A closed item reopens here.
 import { randomUUID } from 'node:crypto'
 import type SyncDatabase from '../../sqlite/sync-database'
 import { BOT_ITEM_LIMITS, isOpenBotItemStatus } from '../../../shared/bots/items/bot-items'
 import { BotItemError } from './bot-item-error'
+import { botItemStillAsks } from './bot-item-still-asks'
 import {
   assertBotItemAddable,
   assertBotItemCloseForceArgs,
@@ -19,7 +20,7 @@ import {
   type BotItemBotActor,
   type BotItemSetInput,
   type BotItemWriteOutcome
-} from '../bot-items-input'
+} from './bot-items-input'
 import type { BotItemRecord } from './bot-items-schema'
 import type { BotItemsTables } from './bot-items-tables'
 import type { BotItemSteps } from './bot-item-steps'
@@ -32,14 +33,19 @@ const WAIT_WORDS = {
   tooLong: `Keep the wait to one line (up to ${BOT_ITEM_LIMITS.wait} characters); put details in --comment.`
 }
 
+const CORRECTION_LOOKBACK = 20
+
 export class BotItemsEdits {
   constructor(
     private readonly db: SyncDatabase,
     private readonly tables: Pick<
       BotItemsTables,
-      'links' | 'requireItem' | 'requireOwnerWrite' | 'waitText'
+      'events' | 'eventsBefore' | 'links' | 'requireItem' | 'requireOwnerWrite' | 'waitText'
     >,
-    private readonly transactions: Pick<BotItemTransactions, 'appendEvent' | 'run'>,
+    private readonly transactions: Pick<
+      BotItemTransactions,
+      'appendEvent' | 'openQuestions' | 'run'
+    >,
     private readonly steps: Pick<BotItemSteps, 'insertLinks' | 'moveToWait' | 'writeStatus'>
   ) {}
 
@@ -93,7 +99,8 @@ export class BotItemsEdits {
         ...(input.links.length > 0 ? { links: input.links.map(linkWords) } : {}),
         ...(input.startedIn ? { startedIn: input.startedIn } : {}),
         ...(input.slackOrigin ? { slackOrigin: input.slackOrigin } : {}),
-        ...(input.actsFor ? { actsFor: input.actsFor } : {})
+        ...(input.actsFor ? { actsFor: input.actsFor } : {}),
+        ...(input.workIsFor ? { workIsFor: input.workIsFor } : {})
       },
       false,
       now
@@ -123,12 +130,11 @@ export class BotItemsEdits {
     assertBotItemVersion(item, changes.expectedVersion)
     const waitNote =
       changes.status === 'waiting' ? botItemWaitText(changes.note, WAIT_WORDS) : undefined
-    // The owner's open question never hides behind a quieter status.
     if (waitNote !== undefined && item.status === 'needs_you') {
-      throw new BotItemError(
-        'invalid_argument',
-        `Item ${item.number} waits on your owner's answer. It stays Needs you; put the wait in a comment.`
-      )
+      const open = this.transactions.openQuestions(item)
+      if (open.length > 0 || !this.canCorrectEmptyNeedsYou(item, actor)) {
+        throw new BotItemError('invalid_argument', botItemStillAsks(this.tables, item, open))
+      }
     }
     const baseMail = mailsItemChat(item, actor)
     const fields: Partial<Record<TextField, { from: string | null; to: string | null }>> = {}
@@ -151,6 +157,7 @@ export class BotItemsEdits {
             ...(changes.ask && changes.askedInConversation
               ? { askedInConversation: changes.askedInConversation }
               : {}),
+            ...(changes.askedFor ? { askedFor: changes.askedFor } : {}),
             ...(changes.ask && changes.chatQuestion ? { chatQuestion: changes.chatQuestion } : {}),
             ...(changes.suppressSlackOriginCard ? { suppressSlackOriginCard: true as const } : {})
           }
@@ -219,7 +226,49 @@ export class BotItemsEdits {
     if (status !== undefined && !reopening) {
       eventId = move(comment)
     }
-    return { uid, eventId }
+    const asked = status === 'needs_you' && item.status !== 'needs_you'
+    const plain = changes.status === 'needs_you' && !changes.ask
+    const open = plain ? this.transactions.openQuestions(item) : []
+    const advice = open.length > 0 && {
+      codes: ['still_asks'],
+      tip: botItemStillAsks(this.tables, this.tables.requireItem(uid), open)
+    }
+    return { uid, eventId, ...(asked ? { asked: true as const } : {}), ...(advice && { advice }) }
+  }
+
+  // A bot can correct its own bare status change. A plain comment can itself ask a question,
+  // and the owner can mark an item Needs you without writing anything.
+  private canCorrectEmptyNeedsYou(item: BotItemRecord, actor: BotItemBotActor): boolean {
+    if (item.questionEvent !== null) {
+      return false
+    }
+    const recent = this.tables
+      .eventsBefore(item.uid, 0, CORRECTION_LOOKBACK)
+      .filter((event) => event.kind !== 'unsnoozed')
+    const latest = recent.findLastIndex(({ kind }) => kind === 'status')
+    const last = recent[latest]
+    const since = recent
+      .slice(0, Math.max(latest, 0))
+      .findLastIndex(({ kind }) => kind === 'status' || kind === 'made')
+    // Anything else the bot wrote since the status before may be the question; too far back to see counts too.
+    const mayAsk =
+      since === -1 ||
+      recent
+        .slice(since + 1)
+        .some(
+          ({ kind, actor: by, data }) =>
+            (kind === 'commented' && by.kind === 'bot') ||
+            (kind === 'edited' && data.note !== undefined)
+        )
+    return (
+      !mayAsk &&
+      last?.kind === 'status' &&
+      last.data.to === 'needs_you' &&
+      last.data.note === undefined &&
+      last.actor.kind === 'bot' &&
+      last.actor.botId === actor.botId &&
+      last.actor.chatId === actor.chatId
+    )
   }
 
   private writeFields(

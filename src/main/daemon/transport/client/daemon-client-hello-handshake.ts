@@ -1,13 +1,15 @@
 import type { Socket } from 'node:net'
-import {
-  encodeNdjson,
-  NDJSON_MAX_LINE_BYTES
-} from '../../../../shared/json-stream/main-process-ndjson-framer'
+import { encodeNdjson, NDJSON_MAX_LINE_BYTES } from '#shared/json-stream/main-process-ndjson-framer'
 import {
   BINARY_STREAM_FRAMING,
   type DaemonStreamFraming
 } from '../framing/daemon-stream-binary-framing'
 import { CLEAN_DISCONNECT_PROTOCOL_VERSION } from '../../protocol/daemon-protocol-version'
+import {
+  DaemonConnectionError,
+  DaemonHelloTimeoutError,
+  decodeDaemonConnectionError
+} from '../../protocol/daemon-connection-error'
 import { DaemonProtocolError } from '../../protocol/daemon-errors'
 import type {
   DaemonEndpointIdentity,
@@ -53,8 +55,6 @@ export type DaemonHelloOutcome = {
   /** Preserve bytes after hello for the next reader, including partial binary frames. */
   remainder: Buffer
 }
-
-export class DaemonHelloTimeoutError extends DaemonProtocolError {}
 
 export function sendDaemonHello(request: DaemonHelloRequest): Promise<DaemonHelloOutcome> {
   const { socket, token, role, timeoutMs, protocolVersion, clientId } = request
@@ -147,8 +147,10 @@ export function sendDaemonHello(request: DaemonHelloRequest): Promise<DaemonHell
             remainder
           })
         } else {
+          const message = response.error ?? 'Hello rejected'
           finish(
-            new DaemonProtocolError(addNodePtyRecoveryHint(response.error ?? 'Hello rejected'))
+            decodeDaemonConnectionError(message, response.connectionErrorCode) ??
+              new DaemonProtocolError(addNodePtyRecoveryHint(message))
           )
         }
       } catch {
@@ -156,12 +158,11 @@ export function sendDaemonHello(request: DaemonHelloRequest): Promise<DaemonHell
       }
     }
     const onError = (error: Error): void => finish(error)
-    const onClose = (): void =>
-      finish(new DaemonProtocolError('Connection closed before hello response'))
+    const onClose = (): void => finish(new DaemonConnectionError('closed_before_hello'))
 
     // An accepted socket can still be a hung daemon; bound the hello wait, but not by our own freezes.
     cancelDeadline = startResponsiveDeadline(timeoutMs, () => {
-      finish(new DaemonHelloTimeoutError('Hello response timed out'))
+      finish(new DaemonHelloTimeoutError())
       socket.destroy()
     })
     socket.on('data', onData)

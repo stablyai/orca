@@ -1,6 +1,6 @@
 import { formatMarkdownReviewNotes, type MarkdownReviewNote } from './markdown-review-notes'
 
-export type MarkdownReviewNoteClipboardWriter = (text: string) => Promise<void>
+type MarkdownReviewNoteClipboardWriter = (text: string) => Promise<void>
 
 export async function copyMarkdownReviewNotesForAgent({
   notes,

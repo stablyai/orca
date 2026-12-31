@@ -1,13 +1,13 @@
-import type { AiVaultSession } from '../../../../../shared/ai-vault/contracts/ai-vault-types'
+import type { AiVaultSession } from '#shared/ai-vault/contracts/ai-vault-types'
 import type {
   StructuredSessionOpenDeps,
   StructuredSessionOpenResult
-} from '../../../../../shared/agent-session/view/open-structured-agent-session'
-import { isBotGroupMemberSession } from '../../../../../shared/bots/bot-group'
-import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
-import { folderWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import { errorMessage } from '../../../../../shared/errors/error-message'
+} from '#shared/agent-session/view/open-structured-agent-session'
+import { isBotGroupMemberSession } from '#shared/bots/groups/bot-group'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import { folderWorkspaceKey } from '#shared/workspace/identity/workspace-scope'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
+import { errorMessage } from '#shared/errors/error-message'
 import { getRuntimeTargetHostId } from '@/runtime/rpc/targets/runtime-client-target'
 import { useAppStore } from '@/store/index'
 import { readBotGroupsForOpen } from '../../bot-group-list'
@@ -232,14 +232,7 @@ async function openResolvedRoom(
 ): Promise<{ kind: BotGroupMemberRoomOpenOutcome } | { kind: 'revalidate'; message: string }> {
   try {
     return {
-      kind: (await openBotGroupRoom(
-        room.group,
-        room.roomId,
-        room.label,
-        isCurrent,
-        signal,
-        signal ? 'shown' : 'submitted'
-      ))
+      kind: (await openBotGroupRoom(room.group, room.roomId, room.label, isCurrent, signal))
         ? 'opened'
         : 'superseded'
     }

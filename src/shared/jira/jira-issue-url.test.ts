@@ -4,6 +4,16 @@ import { isResolvedJiraIssueMatch, parseJiraIssueUrl } from './jira-issue-url'
 
 describe('parseJiraIssueUrl', () => {
   const cloud = 'https://acme.atlassian.net'
+  it('does not append a second cell to the issue key', () => {
+    expect(parseJiraIssueUrl(`${cloud}/browse/ENG-8\t45`)?.issueKey).toBe('ENG-8')
+  })
+
+  it('does not treat a row with a second link as one issue link', () => {
+    expect(
+      parseJiraIssueUrl(`${cloud}/browse/ENG-8\thttps://github.com/acme/app/pull/42`)
+    ).toBeNull()
+  })
+
   it.each([
     [`${cloud}/jira/software/c/projects/ENG/boards/1?selectedIssue=ENG-42`, 'ENG-42', cloud, ''],
     [`${cloud}/jira/software/projects/ENG/boards/1?selectedIssue=eng-42`, 'ENG-42', cloud, ''],
@@ -35,6 +45,18 @@ describe('parseJiraIssueUrl', () => {
     [`${cloud}/jira/issues/ENG-42/`, 'ENG-42', cloud, ''],
     [`${cloud}/issues/ENG-42?selectedIssue=ENG-1`, 'ENG-42', cloud, ''],
     ['https://jira.example.com/jira/issues/ENG-7', 'ENG-7', 'https://jira.example.com', '/jira'],
+    [
+      'https://jira.example.com/secure/ViewIssue.jspa?key=ENG-7',
+      'ENG-7',
+      'https://jira.example.com',
+      ''
+    ],
+    [
+      'https://jira.example.com/jira/secure/ViewIssue.jspa?key=eng-7&foo=1',
+      'ENG-7',
+      'https://jira.example.com',
+      '/jira'
+    ],
     [
       'https://jira.example.com/jira/issues?jql=x&selectedIssue=ENG-7',
       'ENG-7',
@@ -95,6 +117,8 @@ describe('parseJiraIssueUrl', () => {
     `${cloud}/jira/software/c/projects/ENG/issues/ENG-42/extra`,
     `${cloud}/issues/?filter=10000`,
     `${cloud}/jira/servicedesk/projects/SD/queues/custom/1`,
+    'https://jira.example.com/secure/ViewIssue.jspa',
+    'https://jira.example.com/secure/ViewIssue.jspa?key=garbage',
     `${cloud}/jira/servicedesk/projects/SD/queues/custom/1/SD-123/extra`,
     `${cloud}/jira/servicedesk/projects/SD/queues/custom/SD-123`,
     `${cloud}/servicedesk/customer/portal/10`,

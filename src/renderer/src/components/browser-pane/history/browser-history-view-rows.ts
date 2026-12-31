@@ -1,14 +1,14 @@
-import type { BrowserHistoryEntry } from '../../../../../shared/browser/workspaces/browser-workspace-types'
-import type { WorkspaceDocHistoryEntry } from '../../../../../shared/workspace-session/workspace-doc-history'
-import { startOfLocalDay } from '../../../../../shared/automations/scheduling/automation-cron-occurrence'
+import { startOfLocalDay } from '#shared/automations/scheduling/automation-cron-occurrence'
+import { foldSearchText } from '#shared/locale-lowercase-index'
 import {
-  listBrowserHistoryRecents,
-  type BrowserAddressBarSuggestion
-} from '../assemble-chrome/address-bar/browser-address-bar-suggestions'
+  includesComposedSearchText,
+  toComposedSearchQuery
+} from '#shared/quick-open/quick-open-path-search'
+import type { BrowserAddressBarSuggestion } from '../assemble-chrome/address-bar/browser-address-bar-suggestions'
 
 export type BrowserHistoryClearRange = 'hour' | 'today' | 'all'
 
-export type BrowserHistoryDay = {
+type BrowserHistoryDay = {
   /** Local midnight of the day, which also orders the groups. */
   startsAt: number
   rows: BrowserAddressBarSuggestion[]
@@ -21,16 +21,20 @@ export function browserHistoryRowKey(row: BrowserAddressBarSuggestion): string {
     : `url:${row.normalizedUrl ?? row.url}`
 }
 
-/** Combine page/document visits newest first; require every query word in title or address in any order. */
-export function listBrowserHistoryRows(
-  browserUrlHistory: readonly BrowserHistoryEntry[],
-  workspaceDocHistory: readonly WorkspaceDocHistoryEntry[],
+export function filterBrowserHistoryRows(
+  recents: readonly BrowserAddressBarSuggestion[],
   query: string
 ): BrowserAddressBarSuggestion[] {
-  const words = query.toLowerCase().split(/\s+/).filter(Boolean)
-  return listBrowserHistoryRecents(browserUrlHistory, workspaceDocHistory).filter((row) => {
-    const text = `${row.title}\n${row.subtitle}`.toLowerCase()
-    return words.every((word) => text.includes(word))
+  const words = foldSearchText(query)
+    .split(/\s+/)
+    .filter(Boolean)
+    .map((word) => toComposedSearchQuery(word))
+  if (words.length === 0) {
+    return [...recents]
+  }
+  return recents.filter((row) => {
+    const text = foldSearchText(`${row.title}\n${row.subtitle}`)
+    return words.every((word) => includesComposedSearchText(text, word))
   })
 }
 

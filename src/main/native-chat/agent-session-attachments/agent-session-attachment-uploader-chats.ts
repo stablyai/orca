@@ -2,7 +2,7 @@ import {
   sanitizeAgentSessionAttachmentName,
   type AgentSessionAttachmentUploadCommitResult,
   type AgentSessionAttachmentUploadStartResult
-} from '../../../shared/agent-session/agent-session-attachments'
+} from '#shared/agent-session/agent-session-attachments'
 import type { InFlightUpload, UploadRequest } from './agent-session-attachment-in-flight-upload'
 
 type Uploader = {

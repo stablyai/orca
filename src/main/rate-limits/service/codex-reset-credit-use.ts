@@ -1,15 +1,15 @@
 import {
   normalizeCodexAccountSelectionTarget,
   type NormalizedCodexAccountSelectionTarget
-} from '../../../shared/agent-accounts/codex/codex-selection-lane'
+} from '#shared/agent-accounts/codex/codex-selection-lane'
 import type {
   CodexRateLimitResetOutcome,
   CodexRateLimitResetResult,
   ProviderRateLimits,
   RateLimitRuntimeTarget,
   RateLimitState
-} from '../../../shared/agent-usage/rate-limits/rate-limit-types'
-import { errorMessage } from '../../../shared/errors/error-message'
+} from '#shared/agent-usage/rate-limits/rate-limit-types'
+import { errorMessage } from '#shared/errors/error-message'
 import type { ClaudeUsageProxySettings } from '../providers/claude/claude-settings-proxy'
 import { withUsageReadingAccount } from '../providers/usage-reading-account'
 import type { ActiveReadings } from './active-readings'
@@ -112,6 +112,8 @@ export class CodexResetCreditUse {
     codexGeneration: number
   ): Promise<RateLimitState> {
     const { cycles, backoff, readings } = this.deps
+    const redeemedAt = Date.now()
+    const source = this.deps.codex.readingSource
     let fresh: ProviderRateLimits = stateBeforeReset.codex ?? {
       provider: 'codex',
       session: null,
@@ -167,6 +169,9 @@ export class CodexResetCreditUse {
       : fresh
     const scopedCodex = applyStalePolicy(attributed, stateBeforeReset.codex)
     if (stillActive) {
+      if (outcome === 'reset' && source && source === this.deps.codex.readingSource) {
+        this.deps.codex.readingSource = { ...source, redeemedAt }
+      }
       // Redemption is newer than prior reads; invalidate their generations before publishing.
       this.deps.codex.generation += 1
       backoff.track('codex', fresh)

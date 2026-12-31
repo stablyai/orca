@@ -13,7 +13,10 @@ export function spendGitHubLandingEntry(visibleTaskProviders: readonly TaskProvi
  * state (a host probe, a resolved source context, a repo changed elsewhere) is no user act.
  */
 export function taskPageGitHubLandingWake(
-  model: {
+  {
+    selectedRepos,
+    settledLandingIntentRef
+  }: {
     selectedRepos: readonly Repo[]
     settledLandingIntentRef: { current: string | null }
   },
@@ -21,13 +24,12 @@ export function taskPageGitHubLandingWake(
   userRefresh: boolean,
   openedSource: TaskProvider | null
 ): { intent: string; wake: { wakeWslDistro?: true } } {
-  const { selectedRepos } = model
   const intent = JSON.stringify([query, useAppStore.getState().taskRepoPickNonce])
   // An entry the user made opens the list; a launch restore or a source flap shows it as it stands.
-  if (model.settledLandingIntentRef.current === null && openedSource !== 'github') {
-    model.settledLandingIntentRef.current = intent
+  if (settledLandingIntentRef.current === null && openedSource !== 'github') {
+    settledLandingIntentRef.current = intent
   }
-  const userAct = userRefresh || model.settledLandingIntentRef.current !== intent
+  const userAct = userRefresh || settledLandingIntentRef.current !== intent
   return {
     intent,
     wake: userRefresh || (userAct && selectedRepos.length === 1) ? { wakeWslDistro: true } : {}

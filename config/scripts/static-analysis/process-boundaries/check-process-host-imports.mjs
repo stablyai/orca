@@ -1,4 +1,5 @@
-import { globSync, readFileSync } from 'node:fs'
+import { execFileSync } from 'node:child_process'
+import { readFileSync } from 'node:fs'
 import { isBuiltin } from 'node:module'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -15,12 +16,9 @@ const BASELINE_PATH = 'config/process-host-direct-import-baseline.txt'
 // programs taken from resolveCommand are checked centrally, and those never match this pattern.
 const WSL_EXE_PROGRAM = /['"`]wsl\.exe['"`]|resolveWslExecutablePath\(|buildWslExecArgs\(/
 const WSL_ALLOWLIST_CHECK = 'assertWslDistroAllowed('
-const SOURCE_PATTERNS = [
-  '*.{ts,tsx,mts,cts,js,mjs,cjs}',
-  ...['src', 'config', 'tests', 'mobile/src', 'mobile/app', 'mobile/scripts'].map(
-    (directory) => `${directory}/**/*.{ts,tsx,mts,cts,js,mjs,cjs}`
-  )
-]
+const SOURCE_FILE =
+  /^(?:(?:src|config|tests|mobile\/(?:src|app|scripts))\/.*|[^/]*)\.(?:[cm]?[jt]s|tsx)$/s
+const SKIPPED_FOLDER = /(?:^|\/)(?:node_modules|dist|out|build|\.[^/]*)\//
 
 function normalized(file) {
   return file.replaceAll('\\', '/')
@@ -44,6 +42,15 @@ function packageRelativeImport(file, specifier) {
   return path.posix.normalize(path.posix.join(path.posix.dirname(file), specifier))
 }
 
+export function mayImportProcessHost(file, contents) {
+  return (
+    file.startsWith('src/packages/') ||
+    contents.includes('process-host') ||
+    contents.includes('child_process') ||
+    /\\[ux]/.test(contents)
+  )
+}
+
 export function assessProcessHostImports(
   sources,
   manifest,
@@ -58,16 +65,10 @@ export function assessProcessHostImports(
     ...Object.keys(manifest.peerDependencies ?? {})
   ])
   for (const [file, contents] of sources) {
-    const ownSource = file.startsWith(PACKAGE_SOURCE)
-    if (
-      !ownSource &&
-      !file.startsWith('src/packages/') &&
-      !contents.includes('process-host') &&
-      !contents.includes('child_process') &&
-      !/\\[ux]/.test(contents)
-    ) {
+    if (!mayImportProcessHost(file, contents)) {
       continue
     }
+    const ownSource = file.startsWith(PACKAGE_SOURCE)
     let runtimeSpecifiers
     for (const sourceSpecifier of specifiersFor(file, contents)) {
       const specifier = normalized(sourceSpecifier)
@@ -113,9 +114,7 @@ export function assessProcessHostImports(
         !isTestOnlySourcePath(file) &&
         (specifier === 'child_process' || specifier === 'node:child_process')
       ) {
-        runtimeSpecifiers ??= new Set(
-          collectModuleSpecifiers(file, contents, { runtimeOnly: true })
-        )
+        runtimeSpecifiers ??= new Set(specifiersFor(file, contents, { runtimeOnly: true }))
         if (runtimeSpecifiers.has(specifier)) {
           direct.add(file)
         }
@@ -135,16 +134,33 @@ export function assessProcessHostImports(
   }
 }
 
-export function collectProcessHostSources(root = ROOT) {
-  return new Map(
-    globSync(SOURCE_PATTERNS, {
-      cwd: root,
-      exclude: ['**/node_modules/**', '**/.*/**', '**/dist/**', '**/out/**', '**/build/**']
-    })
-      .map(normalized)
-      .sort()
-      .map((file) => [file, readFileSync(path.join(root, file), 'utf8')])
+export function collectProcessHostSources(root = ROOT, include = () => true) {
+  // Git's index already lists the tree; walking it takes seconds.
+  const listed = execFileSync(
+    'git',
+    ['ls-files', '-z', '--cached', '--others', '--exclude-standard', '--deduplicate'],
+    { cwd: root, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 }
   )
+  const sources = new Map()
+  for (const file of listed.split('\0').sort()) {
+    if (!SOURCE_FILE.test(file) || SKIPPED_FOLDER.test(file)) {
+      continue
+    }
+    let contents
+    try {
+      contents = readFileSync(path.join(root, file), 'utf8')
+    } catch (error) {
+      // Deleted in the working tree but still tracked.
+      if (error.code !== 'ENOENT') {
+        throw error
+      }
+      continue
+    }
+    if (include(file, contents)) {
+      sources.set(file, contents)
+    }
+  }
+  return sources
 }
 
 export function main(root = ROOT, sharedSources, specifiersFor = collectModuleSpecifiers) {
@@ -152,7 +168,7 @@ export function main(root = ROOT, sharedSources, specifiersFor = collectModuleSp
     readFileSync(path.join(root, PACKAGE_DIRECTORY, 'package.json'), 'utf8')
   )
   const baseline = parseEntryBaseline(readFileSync(path.join(root, BASELINE_PATH), 'utf8'))
-  const sources = sharedSources ?? collectProcessHostSources(root)
+  const sources = sharedSources ?? collectProcessHostSources(root, mayImportProcessHost)
   if (
     ![...sources.keys()].some(
       (file) => file.startsWith(PACKAGE_SOURCE) && !isTestOnlySourcePath(file)
