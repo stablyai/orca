@@ -1,3 +1,5 @@
+export const BACKEND_WSL_DISTRO_LAUNCHED_NOTIFY_CHANNEL = 'wsl:distroLaunched' as const
+
 export const WSL_HOST_HANDLER_CHANNELS = [
   'wslHosts:listDistros',
   'wslHosts:add',
