@@ -3,8 +3,10 @@ import {
   refreshDefaultLinkedLinearIssue
 } from '@/lib/work-items/linear/linear-linked-issue-refresh'
 import { enqueueTerminalSideEffectBatch } from '@/components/terminal-pane/pty-transport/output/terminal-side-effect-facts-handler'
+import { emitAutomationsChangedWindowEvent } from '@/components/automations/events/automations-changed-window-event'
+import { parseRelayedWslHostEnvironmentId } from '#shared/remote-runtime/relay/relayed-wsl-host-id'
 import { emitPairedBotsChanged } from '@/lib/bot-host-listing'
-import { readBotChangeScopeWithItems } from '../../../../../shared/bots/core/bot-change-scope'
+import { readBotChangeScopeWithItems } from '#shared/bots/core/bot-change-scope'
 import { emitRuntimeClientWindowEvent } from './runtime-client-window-events'
 import { applyHostWorkspaceRowEvent } from '@/app-shell/ipc-events/workspace-catalog/worktree-metadata-set-events'
 import { applyNativeChatLaunchDraftResolved } from '@/runtime/native-chat/launch-drafts/native-chat-launch-draft-runtime-resolution'
@@ -17,23 +19,31 @@ import {
   applyRuntimeEnvironmentSshStateChanged,
   hydrateRuntimeEnvironmentSshState
 } from '@/runtime/hosts/ssh/runtime-environment-ssh-state'
-import { subscribeRuntimeClientEvents } from '@/runtime/rpc/subscriptions/runtime-client-events'
+import { subscribeRuntimeClientEvents } from '@/app-shell/ipc-events/runtime-events/runtime-client-events'
 import { hostsBrowserPagesFor } from '@/runtime/browser/client-hosting/browser-client-host-request-answer'
-import { toRemoteRuntimePtyId } from '../../../../../shared/remote-runtime/remote-runtime-pty-id'
+import { toClientPaneKey } from '@/runtime/activity-marks/activity-mark-client-pane-key'
+import { parseRemoteRuntimePtyId } from '#shared/remote-runtime/remote-runtime-pty-id'
+import type { TerminalSideEffectBatch } from '#shared/terminal/output/terminal-side-effect-facts'
+import { parsePaneKey } from '#shared/workspace-layout/stable-pane-id'
 import { getEnvironmentSshStateGeneration } from '@/store/slices/ssh/runtime-environment-ssh'
+import { listRuntimeEnvironmentsForDisplay } from '@/store/slices/runtime-status/runtime-status-hydration'
 import { getRuntimeEnvironmentConnectionGeneration } from '@/store/slices/runtime-status/runtime-status-connection-generation'
 import {
   getRepoExecutionHostId,
   toRuntimeExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
-import type { RuntimeClientEvent } from '../../../../../shared/remote-runtime/session-graph/runtime-client-events'
-import { navigationTargetsClients } from '../../../../../shared/remote-runtime/session-graph/runtime-navigation'
+} from '#shared/execution-host/execution-host'
+import type { RuntimeClientEvent } from '#shared/remote-runtime/session-graph/runtime-client-events'
+import { navigationTargetsClients } from '#shared/remote-runtime/session-graph/runtime-navigation'
 import {
   readRuntimeStatuses,
   subscribeAppStoreWithStatuses
 } from '@/store/slices/runtime-status/views/runtime-status-owner'
 import { useAppStore } from '@/store/index'
-import { setDefaultBrowserProfileSynced } from '@/store/slices/browser/hosts/browser-host-state'
+import { appStoreActions } from '@/store/actions'
+import {
+  isDefaultBrowserProfileUnverified,
+  noteBrowserProfileChange
+} from '@/store/slices/browser/hosts/browser-host-state'
 import { invalidateRemoteWorktreeLineage } from '@/store/slices/worktrees/metadata/worktree-lineage-readiness'
 import {
   adoptFromEndpoint,
@@ -41,6 +51,7 @@ import {
 } from '@/store/host-catalog/endpoint-catalog-adoption'
 import { createRuntimeClientEventsSync } from './runtime-client-events-sync'
 import { createRuntimeProjectCatalogRefreshScheduler } from '@/app-shell/ipc-events/workspace-catalog/runtime-project-catalog-refresh'
+import { createRuntimeProjectRefreshScheduler } from '@/hooks/ipc-events/workspace-catalog/runtime-project-refresh-scheduler'
 import {
   buildRuntimeClientEventEnvironmentKey,
   createRuntimeEnvironmentStoreSyncSubscriber,
@@ -51,7 +62,10 @@ import {
   runtimeEnvironmentSyncWrites
 } from './runtime-environment-subscription-selection'
 import type { WorktreeEventRuntime } from '@/app-shell/ipc-events/workspace-catalog/worktree-event-runtime'
-import { noteOrchestrationSessionWorkersChanged } from '@/lib/orchestration-session-workers'
+import {
+  noteOrchestrationSessionWorkersChanged,
+  rereadOrchestrationSessionWorkersOnStreamReady
+} from '@/lib/orchestration-session-workers'
 import { readPublishedSortOrders } from '@/store/slices/worktrees/listing/worktree-sort-order-patch'
 import {
   catchUpHostAfterGap,
@@ -62,6 +76,17 @@ import {
 
 const readSyncState = () =>
   pickRuntimeEnvironmentSyncState(useAppStore.getState(), readRuntimeStatuses())
+
+/** Panes here know a host terminal by its handle, not the host's PTY id; the pane key is what both sides share. */
+function clientPtyIdOf(batch: TerminalSideEffectBatch, environmentId: string): string | null {
+  const pane = parsePaneKey(toClientPaneKey(batch.paneKey ?? ''))
+  if (!pane) {
+    return null
+  }
+  const layout = useAppStore.getState().terminalLayoutsByTabId[pane.tabId]
+  const ptyId = layout?.ptyIdsByLeafId?.[pane.leafId]
+  return ptyId && parseRemoteRuntimePtyId(ptyId)?.environmentId === environmentId ? ptyId : null
+}
 
 export function registerRuntimeClientIpcBridge(
   unsubs: (() => void)[],
@@ -110,10 +135,10 @@ export function registerRuntimeClientIpcBridge(
       return
     }
     if (event.type === 'terminalSideEffects') {
-      enqueueTerminalSideEffectBatch({
-        ...event.batch,
-        ptyId: toRemoteRuntimePtyId(event.batch.ptyId, environmentId)
-      })
+      const ptyId = clientPtyIdOf(event.batch, environmentId)
+      if (ptyId) {
+        enqueueTerminalSideEffectBatch({ ...event.batch, ptyId })
+      }
       return
     }
     if (event.type === 'nativeChatLaunchDraftResolved') {
@@ -146,11 +171,8 @@ export function registerRuntimeClientIpcBridge(
     }
     if (event.type === 'browserProfilesChanged') {
       const hostId = toRuntimeExecutionHostId(environmentId)
-      // An explicit reset to Default must not migrate this desktop's old choice back to the host.
-      if (event.defaultProfileSet) {
-        setDefaultBrowserProfileSynced(hostId, true)
-      }
-      void useAppStore.getState().fetchBrowserSessionProfiles(hostId)
+      noteBrowserProfileChange(useAppStore.getState(), hostId, event)
+      void appStoreActions.fetchBrowserSessionProfiles(hostId, event)
       return
     }
     if (event.type === 'sshStateChanged') {
@@ -224,7 +246,7 @@ export function registerRuntimeClientIpcBridge(
   }
 
   setRuntimeEnvironmentCatalogSource({
-    list: () => window.api.runtimeEnvironments.list(),
+    list: () => listRuntimeEnvironmentsForDisplay(useAppStore.getState),
     publish: (environments) => useAppStore.getState().setRuntimeEnvironments(environments)
   })
   unsubs.push(() => setRuntimeEnvironmentCatalogSource(null))
@@ -238,7 +260,17 @@ export function registerRuntimeClientIpcBridge(
   if (stopCatalogChanged) {
     unsubs.push(stopCatalogChanged)
   }
-  const catchUpAfterGap = (id: string): void => catchUpHostAfterGap(id, requestProjectRefresh)
+  // Automation notices sent while a server was away are lost. One reconnect asks more than once.
+  const automationsCatchUp = createRuntimeProjectRefreshScheduler({
+    refresh: async (environmentId) => emitAutomationsChangedWindowEvent({ environmentId })
+  })
+  // Each host needs one initial Items refresh in this window. A replay covers it too.
+  const syncedItemHosts = new Set<string>()
+  const catchUpAfterGap = (id: string): void => {
+    syncedItemHosts.add(id)
+    catchUpHostAfterGap(id, requestProjectRefresh)
+    automationsCatchUp.request(id)
+  }
   const followRelayedStream = createRelayedStreamFollower(catchUpAfterGap)
   const runtimeClientEventsSync = createRuntimeClientEventsSync({
     getDesiredEnvironmentIds: () => getRuntimeClientEventEnvironmentIds(readSyncState()),
@@ -265,6 +297,7 @@ export function registerRuntimeClientIpcBridge(
             if (!isCurrent()) {
               return
             }
+            stream.onReplay()
             invalidateRuntimeClientEventReplay({
               getSshStateReference: () => useAppStore.getState().sshStateByEnvironment,
               refreshRuntimeStatus: () => refreshStreamHostStatus(environmentId),
@@ -276,11 +309,34 @@ export function registerRuntimeClientIpcBridge(
               sync: () => runtimeClientEventsSync.sync([environmentId])
             })
           },
-          { hostsBrowserPages: hostsBrowserPagesFor(environmentId), ...stream }
+          {
+            hostsBrowserPages: hostsBrowserPagesFor(environmentId),
+            onClose: stream.onClose,
+            onReady: () => {
+              stream.onReady()
+              if (isCurrent()) {
+                rereadOrchestrationSessionWorkersOnStreamReady(environmentId)
+                const hostId = toRuntimeExecutionHostId(environmentId)
+                if (isDefaultBrowserProfileUnverified(hostId)) {
+                  void appStoreActions.fetchBrowserSessionProfiles(hostId)
+                }
+                // Direct hosts can answer Items before their stream starts delivering changes.
+                // Relayed hosts already wait for admission to read.
+                if (
+                  !syncedItemHosts.has(environmentId) &&
+                  parseRelayedWslHostEnvironmentId(environmentId) === null
+                ) {
+                  syncedItemHosts.add(environmentId)
+                  emitPairedBotsChanged(environmentId, { kinds: ['items'] })
+                }
+              }
+            }
+          }
         )
       )
     },
-    onEvent: handleRuntimeClientEvent
+    onEvent: handleRuntimeClientEvent,
+    onDispose: followRelayedStream.dispose
   })
 
   // Seed connected-runtime discovery or existing remote projects stay hidden until Add Project.
@@ -290,7 +346,10 @@ export function registerRuntimeClientIpcBridge(
   )
   // A relayed host is read only once its stream is admitted; an earlier read may wake it.
   const refreshOnceAdmitted = (id: string): void =>
-    followRelayedStream.afterAdmission(id, () => requestProjectRefresh(id))
+    followRelayedStream.afterAdmission(id, () => {
+      requestProjectRefresh(id)
+      automationsCatchUp.request(id)
+    })
   runtimeClientEventEnvironmentIds.forEach(refreshOnceAdmitted)
   const reachableRuntimeEnvironmentIds = getReachableRuntimeEnvironmentIds(
     initialRuntimeEnvironmentState
@@ -315,7 +374,11 @@ export function registerRuntimeClientIpcBridge(
   unsubs.push(syncStreamsOnRelayedWslHostLists(readSyncState, handleRuntimeEnvironmentStoreWrite))
   // Subscribe before streams start; replay invalidation can synchronously publish SSH buckets needing exactly one replacement subscription.
   runtimeClientEventsSync.sync()
-  unsubs.push(runtimeClientEventsSync.stop, runtimeProjectRefreshScheduler.stop)
+  unsubs.push(
+    runtimeClientEventsSync.stop,
+    runtimeProjectRefreshScheduler.stop,
+    automationsCatchUp.stop
+  )
 
   return unsubscribeRuntimeEnvironmentStore
 }

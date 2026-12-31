@@ -4,13 +4,23 @@ import type {
 } from './source-control-primary-action-decision-types'
 
 export function resolveUnpublishedSourceControlPrimaryAction({
+  hasCommits = true,
   hasCurrentBranch,
   isPRStateLoading,
   prState
 }: Pick<
   SourceControlPrimaryActionDecisionInputs,
-  'hasCurrentBranch' | 'isPRStateLoading' | 'prState'
+  'hasCommits' | 'hasCurrentBranch' | 'isPRStateLoading' | 'prState'
 >): SourceControlPrimaryActionDecision {
+  if (!hasCommits) {
+    return {
+      kind: 'commit',
+      labelIntent: 'commit',
+      titleIntent: 'stage_file_to_commit',
+      disabled: true
+    }
+  }
+
   if (!hasCurrentBranch) {
     return {
       kind: 'commit',

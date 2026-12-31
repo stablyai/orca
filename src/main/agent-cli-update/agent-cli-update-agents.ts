@@ -9,6 +9,7 @@ import { parseCodexCliVersion } from '../../shared/agent-launch/startup/codex-cl
 import { isCodexDesktopAppBinaryPath } from '../../shared/shell/command-resolution/codex-app-launcher'
 import { agentSessionInstallCommand } from '../../shared/agent-session/lifecycle/launch/agent-session-setup-commands'
 import { isUnifiedCursorVersion } from '../acp/launch/acp-minimum-versions'
+import { parseAntigravityCliVersion } from '../antigravity/antigravity-cli-version'
 import {
   deliveringKeg,
   homebrewOwner,
@@ -291,6 +292,7 @@ const AGENT_CLI_UPDATE_DEFINITIONS: Record<AgentCliUpdateAgent, AgentCliUpdateDe
   codebuddy: { latest: () => npm('@tencent-ai/codebuddy-code'), plan: selfUpdate('update') },
   // `agy update` installs the build Google's manifest names, as its own background updater does.
   antigravity: {
+    parseVersion: parseAntigravityCliVersion,
     latest: () => ({ kind: 'agy' }),
     plan: selfUpdate('update')
   },

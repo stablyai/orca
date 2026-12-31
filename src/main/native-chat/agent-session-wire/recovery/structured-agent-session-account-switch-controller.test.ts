@@ -18,6 +18,7 @@ it.each([
     variable: provider === 'claude' ? 'CLAUDE_CONFIG_DIR' : 'XDG_DATA_HOME',
     path: '/A'
   }
+  let scheduled = provider === 'antigravity'
   let pass = 0
   const saved = new Set<string>()
   const cursor = (id: string) => {
@@ -44,6 +45,9 @@ it.each([
       if (scenario !== 'successive') {
         saved.add(scenario === 'last' ? ids.at(-1)! : '0')
       }
+      if (provider === 'antigravity' && !scheduled) {
+        expect(cuts[0].commandsRunning).toBe(true)
+      }
       const handled = cuts.filter(isCurrent)
       if (!handled.length) {
         return undefined
@@ -58,9 +62,11 @@ it.each([
   const context = {
     now: () => now,
     sessions: new Set(ids),
+    childWorkOpen: () => false,
     serialize: (_id: string, run: () => Promise<unknown>) => run(),
     conversation: async () => ({ journal: { appendItem: async () => {} } }),
     deps: {
+      adapter: { usageLimitWork: () => (scheduled ? 'schedule-or-workflow' : 'command') },
       store: {
         hostId: 'local',
         getConversation: () => ({ currentFence: 1 }),
@@ -99,10 +105,11 @@ it.each([
       released.push(id)
     }
   )
-  const waits = ids.map((id) => {
-    controller.holdsEnd(id, cut)
-    return controller.awaitSwitch(id, cut.turnItemId)
-  })
+  const waits = () =>
+    ids.map((id) => {
+      controller.holdsEnd(id, cut)
+      return controller.awaitSwitch(id, cut.turnItemId)
+    })
   const run = async () => {
     pass++
     const sweep = controller.begin(
@@ -115,6 +122,12 @@ it.each([
     }
     await sweep.apply()
   }
+  const waiting = waits()
+  if (scheduled) {
+    await run()
+    expect(moved).toEqual([])
+    scheduled = false
+  }
   await run()
   if (scenario === 'successive') {
     expect(released).toEqual([])
@@ -126,5 +139,5 @@ it.each([
     controller.confirmContinued(id, cut)
   }
   expect(released).toEqual([])
-  expect(await Promise.all(waits)).toEqual(ids.map(() => 'moved'))
+  expect(await Promise.all(waiting)).toEqual(ids.map(() => 'moved'))
 })

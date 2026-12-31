@@ -1,26 +1,26 @@
 import { existsSync, readFileSync } from 'node:fs'
-import { findKeybindingConflicts } from '../../shared/keybindings/formatting'
-import { getKeybindingDefinition, isKeybindingActionId } from '../../shared/keybindings/definitions'
+import { findKeybindingConflicts } from '#shared/keybindings/formatting'
+import { getKeybindingDefinition, isKeybindingActionId } from '#shared/keybindings/definitions'
 import {
   keybindingFileDiagnostic,
   keybindingValidationFailure,
   KEYBINDING_REASON_COPY,
   type KeybindingReasonCode
-} from '../../shared/keybindings/keybinding-diagnostic-copy'
+} from '#shared/keybindings/keybinding-diagnostic-copy'
 import {
   normalizeKeybindingArrayForAction,
   normalizeKeybindingListForAction
-} from '../../shared/keybindings/normalization'
-import { settleKeybindingConflicts } from '../../shared/keybindings/profile-defaults'
-import { withoutByteOrderMark } from '../../shared/text/byte-order-mark'
+} from '#shared/keybindings/normalization'
+import { settleKeybindingConflicts } from '#shared/keybindings/profile-defaults'
+import { withoutByteOrderMark } from '#shared/text/byte-order-mark'
 import type {
   KeybindingActionId,
   KeybindingFileDiagnostic,
   KeybindingOverrides,
   KeybindingPlatform,
   KeybindingValidationResult
-} from '../../shared/keybindings/types'
-import { errorMessage } from '../../shared/errors/error-message'
+} from '#shared/keybindings/types'
+import { errorMessage } from '#shared/errors/error-message'
 
 export type JsonObject = Record<string, unknown>
 

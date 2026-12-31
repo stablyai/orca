@@ -31,7 +31,7 @@ import {
 } from './structured-agent-session-replacement-catch-up'
 import { usageLimitedWorkflowNotes } from './recovery/structured-agent-session-usage-limit-workflows'
 
-export type StructuredAgentSessionRideAlong = {
+type StructuredAgentSessionRideAlong = {
   /** Claims what rides, after the pending write. A fresh agent started for this send reads the host's
    *  context again, so it never gets what its start already gave it. */
   claim: (fence: number, turnScope: AgentJournalTurnScope, personal?: boolean) => Promise<void>
@@ -77,6 +77,7 @@ export function structuredAgentSessionRideAlong(
   let plan: Awaited<ReturnType<typeof readPlan>> = null
   let results: AutomationResultNote[] = []
   let mentions: string | null = null
+  let writer: { text: string; given: () => void } | null = null
   let limitedWorkflows: string[] = []
   /** The provider context the plan was read against; its receipt lands only in that one. */
   let context: string | null = null
@@ -111,7 +112,7 @@ export function structuredAgentSessionRideAlong(
       context = record ? agentSessionInstructionsContext(record) : null
       held = record ? (record.instructionsKey ?? null) : undefined
       compactionGen = ctx.turnContext?.compactionGeneration?.(ctx.sessionId) ?? 0
-      const [read, named, limited] = await Promise.all([
+      const [read, named, limited, written] = await Promise.all([
         readPlan(scope, personal),
         agentSessionSendDeliversStoppedHistory(personal, body)
           ? ctx.turnContext?.mentions?.(ctx.sessionId, body).catch(() => null)
@@ -119,10 +120,19 @@ export function structuredAgentSessionRideAlong(
         // Only a note: a failed read never holds the continue back.
         record?.provider === 'claude'
           ? usageLimitedWorkflowNotes(ctx.journal.reads, body).catch(() => [])
-          : []
+          : [],
+        isPromptCommand(body)
+          ? null
+          : ctx.turnContext
+              ?.writerLine?.(ctx.sessionId, body, scope.kind !== 'thread')
+              .catch((error: unknown) => {
+                console.warn('[bots] could not read who wrote a message', error)
+                return null
+              })
       ])
       plan = read
       mentions = named ?? null
+      writer = written ?? null
       limitedWorkflows = limited
       results = await carriedAutomationResults(ctx.journal, scope, submission, personal, body)
       await markAutomationResultsRead(ctx.journal, results, submission.clientMessageId, fence)
@@ -167,6 +177,7 @@ export function structuredAgentSessionRideAlong(
         handoff,
         catchUp?.text,
         mentions,
+        writer?.text,
         ...limitedWorkflows,
         source && !isPromptCommand(body) ? source : null
       ].filter((part): part is string => !!part)
@@ -189,6 +200,11 @@ export function structuredAgentSessionRideAlong(
       }
     },
     taken: async (fence) => {
+      // The turn reached the agent even if the host couldn't record it.
+      const unrecorded = (error: unknown): never => {
+        plan?.uncertain?.()
+        throw error
+      }
       if (catchUp) {
         await markReplacementCaughtUp(
           ctx.journal,
@@ -196,20 +212,23 @@ export function structuredAgentSessionRideAlong(
           submission.clientMessageId,
           fence,
           ctx.catchUpFailures
-        )
+        ).catch(unrecorded)
       }
       const writeReceipt = ctx.recordRanOptions?.instructions
+      const compacted =
+        (ctx.turnContext?.compactionGeneration?.(ctx.sessionId) ?? 0) !== compactionGen
+      if (!compacted) {
+        writer?.given()
+      }
       if (!plan) {
         return
       }
-      const compacted =
-        (ctx.turnContext?.compactionGeneration?.(ctx.sessionId) ?? 0) !== compactionGen
       const key = compacted ? undefined : plan.instructionsKey
       const botContextKeys = compacted ? undefined : plan.botContextKeys
       // At least once: a crash before this write sends them again, which is harmless.
       const instructionsRecorded =
         (key !== undefined || botContextKeys !== undefined) && context !== null && writeReceipt
-          ? await writeReceipt(key, context, botContextKeys)
+          ? await writeReceipt(key, context, botContextKeys).catch(unrecorded)
           : false
       plan.given({ instructionsRecorded })
       if (!plan.note) {
@@ -218,7 +237,7 @@ export function structuredAgentSessionRideAlong(
       await ctx.journal.appendItem(
         {
           provider: 'orca',
-          clientMessageId: `turn-context:${submission.clientMessageId}`
+          clientMessageId: plan.noteId ?? `turn-context:${submission.clientMessageId}`
         },
         plan.note,
         { fence, turnScope: AGENT_JOURNAL_THREAD_SCOPE }

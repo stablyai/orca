@@ -1,5 +1,5 @@
-import { keybindingMatchesInput } from '../../../../../../shared/keybindings/matching'
-import { kittyReportsAllKeysAsEscapeCodes } from '../../../../../../shared/terminal/protocol/input-modes/terminal-kitty-keyboard-flags'
+import { keybindingMatchesInput } from '#shared/keybindings/matching'
+import { kittyReportsAllKeysAsEscapeCodes } from '#shared/terminal/protocol/input-modes/terminal-kitty-keyboard-flags'
 import { isHangulJamoKeyText } from '../ime/hangul-jamo-key'
 import { getLayoutBaseCharacterForCode } from '../../../../lib/keyboard-layout/layout-base-character'
 import { isTerminalImeCandidateSelectionKeyEvent } from '../ime/terminal-ime-candidate-key-release-guard'

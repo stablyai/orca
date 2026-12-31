@@ -1,6 +1,6 @@
 import { basename, dirname, join } from 'node:path'
 import { existsSync, mkdirSync, renameSync } from 'node:fs'
-import { readdir } from 'node:fs/promises'
+import { lstat, readdir } from 'node:fs/promises'
 import { removeHostTree } from '../../filesystem/host-tree-removal'
 import { deleteFishHistoryFile, resolveFishHistoryDir } from './fish-history-session'
 import { readHistoryMeta, readHistoryMetaAsync } from './terminal-history'
@@ -11,9 +11,13 @@ import {
   PENDING_DELETE_DIR_NAME
 } from './terminal-history-paths'
 import { hashWorktreeId } from './terminal-history-id'
-import { deleteWslFishHistoryFile } from '../../wsl/history/wsl-fish-history-cleanup'
+import {
+  deleteWslFishHistoryFile,
+  type WslFishHistoryDeletion
+} from '../../wsl/history/wsl-fish-history-cleanup'
+import { isDefinitiveAbsence } from '#shared/errors/definitive-filesystem-absence'
 import { deferUntilWslDistroRunning } from '../../wsl/discovery/wsl-background-distro-gate'
-import { errorMessage } from '../../../shared/errors/error-message'
+import { errorMessage } from '#shared/errors/error-message'
 
 const pendingHistoryTreeRemovals = new Map<string, Promise<void>>()
 export const MAX_PENDING_HISTORY_TREE_REMOVALS = 64
@@ -166,6 +170,20 @@ function tombstoneHistoryTree(dir: string, historyRoot: string): string | null {
   }
 }
 
+/** Every WSL terminal creates its live folder before it gets the session name. */
+function fishDeletionOf(tombstone: string): WslFishHistoryDeletion {
+  const [hash, deletedAt] = basename(tombstone).split('.')
+  const liveDir = join(historyRootForTombstone(tombstone), hash)
+  return { deletedAtMs: Number(deletedAt), recreated: () => mayExist(liveDir) }
+}
+
+async function mayExist(path: string): Promise<boolean> {
+  return lstat(path).then(
+    () => true,
+    (err: unknown) => !isDefinitiveAbsence(err)
+  )
+}
+
 async function removeHistoryTreeExceptMeta(dir: string): Promise<void> {
   const names = await readdir(dir)
   await Promise.all(
@@ -216,14 +234,16 @@ function scheduleHistoryTreeRemoval(dir: string, wslDistro?: string): void {
     if (cleanupDistro) {
       const meta = await readHistoryMetaAsync(dir)
       if (meta?.fishSession) {
-        const outcome = await deleteWslFishHistoryFile(cleanupDistro, meta.fishSession).catch(
-          async (err: unknown) => {
-            fishFailed = true
-            // Only the record waits for a retry; missing fish must not keep the other history files.
-            await removeHistoryTreeExceptMeta(dir)
-            throw err
-          }
-        )
+        const outcome = await deleteWslFishHistoryFile(
+          cleanupDistro,
+          meta.fishSession,
+          fishDeletionOf(dir)
+        ).catch(async (err: unknown) => {
+          fishFailed = true
+          // Only the record waits for a retry; missing fish must not keep the other history files.
+          await removeHistoryTreeExceptMeta(dir)
+          throw err
+        })
         // meta.json is the only record of the guest-side file; retain it while its distro is stopped.
         awaitingDistro = outcome === 'distro-stopped'
         if (awaitingDistro) {

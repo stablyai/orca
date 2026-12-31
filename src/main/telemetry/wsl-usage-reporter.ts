@@ -1,12 +1,9 @@
 // Windows-only daily usage; gather registry/WSL state only while transmission is enabled. Reuse confirmed running distros, otherwise share one probe when user distros exist.
 import { readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import {
-  getRepoExecutionHostId,
-  parseExecutionHostId
-} from '../../shared/execution-host/execution-host'
-import { listEnvironments } from '../../shared/remote-runtime/host-store/runtime-environment-store'
-import { isWslHostRuntimeEnvironment } from '../../shared/remote-runtime/host-catalog/runtime-environments'
+import { getRepoExecutionHostId, parseExecutionHostId } from '#shared/execution-host/execution-host'
+import { listEnvironments } from '#shared/remote-runtime/host-store/runtime-environment-store'
+import { isWslHostRuntimeEnvironment } from '#shared/remote-runtime/host-catalog/runtime-environments'
 import { resolveLocalWorkspaceRuntime } from '../workspaces/execution-host/local-project-runtime-resolution'
 import { getCachedWslAvailability } from '../wsl/discovery/wsl-availability'
 import { noWslForMappedDrives } from '../wsl/filesystem/wsl-mapped-drive-verification'
@@ -28,16 +25,27 @@ import { currentWslMoveOrchestrator } from '../ipc/wsl/wsl-move-orchestrator-sta
 import { isTelemetryEnabled, track } from './client'
 import { wslMoveAutoMoveState } from './wsl-move-auto-move-state'
 import { isWslHostsSettingOn } from '#shared/remote-runtime/wsl-hosts/wsl-hosts-setting'
-import { wslBridgeHoldReasons } from '../wsl/host-lifecycle/wsl-host-setup-failures'
-import { wslBridgeOfflineState } from '../wsl/host-lifecycle/wsl-bridge-offline-rollout'
+import {
+  wslBridgeHoldDetails,
+  wslBridgeHoldReasons
+} from '../wsl/host-lifecycle/wsl-host-setup-failures'
+import {
+  wslBridgeOfflineState,
+  wslBridgeStaysOnReason
+} from '../wsl/host-lifecycle/wsl-bridge-offline-rollout'
 import {
   buildWslUsageSnapshot,
   classifyLocalWslProject,
   isOnUnknownDrive,
   type WslUsageSnapshotInput
 } from './wsl-usage-snapshot'
+import { wasProfileServedByOrcaServe } from '../wsl/host-lifecycle/orca-serve-profile-marker'
 import { collectWslProjects, type WslUsageStore } from './wsl-usage-projects'
-import { countUnmovableBridgeProjects } from './wsl-usage-unmovable-projects'
+import { wasDefaultWslCliUsedLately } from '../git/command-runner/hosted-cli/default-wsl-cli-use'
+import {
+  countUnmovableBridgeProjects,
+  isFloatingFolderInDistro
+} from './wsl-usage-unmovable-projects'
 import { gatherWslUsageMoveState } from './wsl-usage-move-state'
 import { countDistrosWithUnprovenLegacyAuth } from '../codex-accounts/legacy-wsl-auth-drain/legacy-wsl-auth-free-distros'
 import { legacyWslAuthDrainOutcomeCounts } from '../codex-accounts/legacy-wsl-auth-drain/legacy-wsl-auth-drain-outcomes'
@@ -179,7 +187,13 @@ export async function gatherWslUsageSnapshotInput(
     moveRecords: orchestrator?.choicesLoaded ? orchestrator.list() : null,
     autoMoveState: wslMoveAutoMoveState(store.getSettings().telemetry?.installId),
     bridgeOfflineState: wslBridgeOfflineState(),
+    bridgeStaysOnReason: wslBridgeStaysOnReason(),
     bridgeHoldReasons: await wslBridgeHoldReasons(),
+    bridgeHoldDetails: await wslBridgeHoldDetails(),
+    ghFromDefaultDistro: await wasDefaultWslCliUsedLately('gh'),
+    glabFromDefaultDistro: await wasDefaultWslCliUsedLately('glab'),
+    floatingFolderInDistro: isFloatingFolderInDistro(store),
+    servedByOrcaServe: await wasProfileServedByOrcaServe(userDataPath),
     codexAuthDrain: legacyWslAuthDrainOutcomeCounts(),
     unprovenCodexAuth: await countDistrosWithUnprovenLegacyAuth(registrations),
     moveState: await gatherWslUsageMoveState(
@@ -258,13 +272,22 @@ export class WslUsageReporter {
       if (elapsed >= 0 && elapsed < WSL_USAGE_SNAPSHOT_INTERVAL_MS) {
         return false
       }
+      if (this.deps.telemetryEnabled?.() === false) {
+        return false
+      }
       // Stamp attempts before gathering so failed/dropped sends do not repeat the cost hourly.
       this.lastSentAt = now
       await writeFile(this.stampFile, JSON.stringify({ lastSentAt: now })).catch(() => {})
+      if (this.deps.telemetryEnabled?.() === false) {
+        return false
+      }
       const input = await (
         this.deps.gather ?? (() => gatherWslUsageSnapshotInput(this.store, this.userDataPath))
       )()
-      return track('wsl_usage_snapshot', buildWslUsageSnapshot(input))
+      return (
+        this.deps.telemetryEnabled?.() !== false &&
+        track('wsl_usage_snapshot', buildWslUsageSnapshot(input))
+      )
     } catch (error) {
       console.warn('[telemetry] wsl usage snapshot failed:', error)
       return false

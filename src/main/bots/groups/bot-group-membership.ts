@@ -1,3 +1,4 @@
+import type { BotController } from '../core/bot-controller'
 import { BotFailureError } from '../../../shared/bots/core/bot-failure-copy'
 import { randomUUID } from 'node:crypto'
 import type { z } from 'zod'
@@ -26,12 +27,12 @@ import { removeBotGroupHome } from '../workspaces/bot-home-workspace'
 
 /** The bots behind these ids, refusing duplicates and bots this host cannot run in a room. */
 export function requireGroupBots(groups: BotGroupRuntime, ids: readonly string[]): Bot[] {
-  groups.runtime.bots.assertEnabled()
+  groups.runtime.parts.bots.records.assertEnabled()
   if (new Set(ids).size !== ids.length) {
     throw new BotFailureError('groupBotTwice')
   }
   return ids.map((id) => {
-    const bot = groups.runtime.bots.list().find((bot) => bot.id === id)
+    const bot = groups.runtime.parts.bots.records.list().find((bot) => bot.id === id)
     if (!bot) {
       throw new BotFailureError('groupBotGone')
     }
@@ -51,9 +52,9 @@ export async function createBotGroup(
   const id = randomUUID()
   const permissions = newBotGroupSeatPermissions(groups.runtime)
   const members = await startMembers(groups, bots, permissions)
-  let home: Awaited<ReturnType<typeof groups.runtime.bots.createGroupHome>> | null = null
+  let home: Awaited<ReturnType<BotController['createGroupHome']>> | null = null
   try {
-    home = await groups.runtime.bots.createGroupHome(input.name, bots[0].agent)
+    home = await groups.runtime.parts.bots.records.createGroupHome(input.name, bots[0].agent)
     const group: BotGroup = {
       id,
       name: input.name,

@@ -10,13 +10,13 @@ import {
   botItemSplitMultiAnswer,
   type BotItemDecision,
   type BotItemQuestionShape
-} from '../../../../../../shared/bots/items/bot-item-ask'
+} from '#shared/bots/items/bot-item-ask'
 import {
   botItemHeldAnswerIsReply,
   type BotItemHeldAnswer
-} from '../../../../../../shared/bots/items/bot-item-held-answers'
-import type { BotItemPendingIntent } from '../../../../../../shared/bots/items/bot-item-pending-comments'
-import { botItemQuestionLineRecords } from '../../../../../../shared/bots/items/bot-item-question-line-records'
+} from '#shared/bots/items/bot-item-held-answers'
+import type { BotItemPendingIntent } from '#shared/bots/items/bot-item-pending-comments'
+import { botItemQuestionLineRecords } from '#shared/bots/items/bot-item-question-line-records'
 import { useNativeChatDraft } from '../../../native-chat/drafts/use-native-chat-draft'
 import {
   readNativeChatDraftCache,
@@ -34,17 +34,14 @@ const draftLines = botItemQuestionLineRecords<BotItemLineDraft>({
 const NOT_COMPOSING = (): boolean => false
 
 /** An ask's drafts, per question line, from what the draft store keeps: no words where none. */
-export function readBotItemLineDrafts(
-  shape: BotItemQuestionShape,
-  stored: string
-): BotItemLineDraft[] {
+function readBotItemLineDrafts(shape: BotItemQuestionShape, stored: string): BotItemLineDraft[] {
   return draftLines
     .read(shape, stored)
     .map((line) => ({ words: line?.words ?? '', checked: line?.checked }))
 }
 
 /** What the draft store keeps for an ask's drafts: empty when no line has words or checks. */
-export function writeBotItemLineDrafts(
+function writeBotItemLineDrafts(
   shape: BotItemQuestionShape,
   lines: readonly BotItemLineDraft[]
 ): string {

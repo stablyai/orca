@@ -11,6 +11,7 @@ import type {
 } from './external-conversation-events'
 import { findLinkForPane } from './external-conversation-links'
 import { conversationWorking } from './external-conversation-turn-state'
+import { redactPostText } from '#shared/connectors/connector-post-redaction'
 import { sliceAtCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
 import { PROMPT_ATTENTION_HOLD_MS } from '../native-chat/agent-session-wire/observations/structured-agent-session-prompt-hold'
 import { chatPaneKey, type ChatNews } from './external-conversation-chat'
@@ -63,7 +64,7 @@ function answeredWith(item: AgentJournalRenderItem | null): string | undefined {
           .map((option) => option.label) ?? []
     )
   }
-  return sliceAtCodeUnitLimit(labels.join(', '), 80) || undefined
+  return sliceAtCodeUnitLimit(redactPostText(labels.join(', ')), 80) || undefined
 }
 
 /** Recorded when a prompt's turn went with it; after any other cause that turn may work on. */

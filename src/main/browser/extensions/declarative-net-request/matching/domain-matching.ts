@@ -4,7 +4,7 @@ import { parse as parseDomain } from 'tldts'
 // DoesHostMatchDomainLists) and net's SameDomainOrHost for domainType.
 
 /** CompareDomains order: longer first, then lexicographic. Lists are stored in this order. */
-export function compareDomains(left: string, right: string): number {
+function compareDomains(left: string, right: string): number {
   if (left.length !== right.length) {
     return left.length > right.length ? -1 : 1
   }

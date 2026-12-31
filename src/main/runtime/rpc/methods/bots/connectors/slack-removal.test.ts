@@ -20,9 +20,13 @@ function removeFromT1({
   const method = BOT_SLACK_METHODS.find((entry) => entry.name === 'bots.slack.remove')!
   const context = {
     runtime: {
-      bots: { assertEnabled: () => {}, list: () => [saved], update },
-      notifyConnectorStatusChanged: () => {},
-      getConnectorCloud: () => ({ call, knownAccount, cloudFeatures: () => null })
+      parts: {
+        bots: {
+          notifyConnectorStatusChanged: () => {},
+          getConnectorCloud: () => ({ call, knownAccount, cloudFeatures: () => null }),
+          records: { assertEnabled: () => {}, list: () => [saved], update }
+        }
+      }
     }
   }
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: this handler is selected by name and receives valid removal parameters.

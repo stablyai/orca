@@ -3,7 +3,7 @@ import type { ProcessResult } from '@orca/process-host/process-spec'
 import {
   localAccountRuntimeTargetKey,
   type LocalAccountRuntimeTarget
-} from '../../../../shared/agent-accounts/local-account-runtime'
+} from '#shared/agent-accounts/local-account-runtime'
 import {
   resolveWslDefaultDistro,
   UNRESOLVED_WSL_DEFAULT
@@ -11,10 +11,10 @@ import {
 import { runWslProcess } from '../../../wsl/execution/wsl-runner'
 import { mayStartWslExec } from '../../../wsl/discovery/wsl-background-exec-gate'
 import { isWslDistroRefusal } from '../../../wsl/filesystem/wsl-unc-access-gate'
-import { isWslDistroRunningForBackgroundWork } from '../../../wsl/discovery/wsl-background-distro-gate'
+import { stoppedWslUsageReason } from '../../../wsl/discovery/wsl-stopped-usage-read'
+import { wslDistroUnverifiableMessage } from '#shared/remote-runtime/wsl-hosts/wsl-distro-not-running-refusal'
 import type { resolveCommandOnLocalPath } from '../../../command-path/command-path-resolver'
-import type { ProviderRateLimits } from '../../../../shared/agent-usage/rate-limits/rate-limit-types'
-import type { NetworkProxySettings } from '../../../../shared/network/network-proxy'
+import type { ProviderRateLimits } from '#shared/agent-usage/rate-limits/rate-limit-types'
 import type { AntigravityCredentialSlot } from '../../../antigravity/credentials/native-credential-slot'
 import {
   ANTIGRAVITY_SIGN_IN_HOLD_RETRY_AT_MS,
@@ -59,6 +59,7 @@ import {
   formatAgyErrorForDisplay,
   stderrShowsInteractiveSignIn
 } from './antigravity-usage-error'
+import type { AntigravityUsageProxySettings } from './antigravity-usage-proxy-env'
 
 // Unsupported /usage spends quota; latch each runtime for the process lifetime.
 const unsupportedUsageRuntimes = new Set<string>()
@@ -78,7 +79,7 @@ export type AntigravityUsageDependencies = {
   resolveEnvironment?: () => Promise<NodeJS.ProcessEnv>
   checkCredentialPresence?: AntigravityCredentialPresenceCheck
   runWslCommand?: WslAntigravityRunner
-  isWslDistroRunning?: typeof isWslDistroRunningForBackgroundWork
+  stoppedReason?: typeof stoppedWslUsageReason
   platform?: NodeJS.Platform
   now?: () => number
 }
@@ -88,7 +89,7 @@ export type FetchAntigravityRateLimitsOptions = AntigravityUsageDependencies & {
   signal?: AbortSignal
   /** A WSL target reads the agy installed and signed in inside that distro. */
   target?: LocalAccountRuntimeTarget
-  networkProxySettings?: NetworkProxySettings
+  networkProxySettings?: AntigravityUsageProxySettings
   /** Explicit user refresh: revalidate any cached WSL guest proxy snapshot before probing. */
   refreshProxy?: boolean
 }
@@ -121,21 +122,13 @@ export async function fetchAntigravityRateLimits(
   } catch (error) {
     const at = (options.now ?? Date.now)()
     result = isWslDistroRefusal(error)
-      ? distroNotRunning(`WSL (${error.distro})`, at)
+      ? unavailable(error.message, 'cli-unavailable', at)
       : failed(antigravitySpawnFailureMessage(error), 'cli-unavailable', at)
   }
   return {
     ...result,
     usageMetadata: { ...result.usageMetadata, authProvenance: localAccountRuntimeTargetKey(target) }
   }
-}
-
-function distroNotRunning(wslLabel: string, at: number): ProviderRateLimits {
-  return unavailable(
-    `Antigravity usage is not available while ${wslLabel} is not running.`,
-    'cli-unavailable',
-    at
-  )
 }
 
 async function readAntigravityUsage(
@@ -168,15 +161,18 @@ async function readAntigravityUsage(
   let hostSlotLocation: HostAntigravitySlotLocation | null = null
   const wslDistro = wsl?.wslDistro
   if (wsl) {
-    const checkWslDistroRunning = options.isWslDistroRunning ?? isWslDistroRunningForBackgroundWork
     const runWsl: WslAntigravityRunner = (spec) =>
       (options.runWslCommand ?? runWslProcess)({
         ...spec,
         canStart: () => mayStartWslExec(wslDistro)
       })
     // Background quota polling must not start stopped distros; run only in the distro gated here.
-    if (!wslDistro || !(await checkWslDistroRunning(wslDistro))) {
-      return distroNotRunning(wslLabel, now())
+    if (!wslDistro) {
+      return unavailable(wslDistroUnverifiableMessage('default distro'), 'cli-unavailable', now())
+    }
+    const stoppedReason = await (options.stoppedReason ?? stoppedWslUsageReason)(wslDistro)
+    if (stoppedReason) {
+      return unavailable(stoppedReason, 'cli-unavailable', now())
     }
     const wslBlocked = await checkWslAntigravityUsageCredentials({
       distro: wslDistro,
@@ -282,6 +278,7 @@ async function readAntigravityUsage(
   if (beforeBlocked) {
     return beforeBlocked
   }
+  const startedAt = now()
   const result = await run(
     antigravityUsageArgsForVersion(versionGate.version),
     ANTIGRAVITY_USAGE_TIMEOUT_MS
@@ -325,5 +322,5 @@ async function readAntigravityUsage(
     )
   }
 
-  return projectAntigravityUsageLimits(reading, now())
+  return projectAntigravityUsageLimits(reading, startedAt)
 }

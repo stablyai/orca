@@ -1,8 +1,8 @@
 /* eslint-disable no-control-regex -- Terminal control-sequence parsing intentionally matches raw control bytes. */
-import { isCanonicalIpv4Loopback } from '../../shared/network/loopback-address'
-import { isPrivateIpv6Address } from '../../shared/network/private-ipv6-address'
-import { ESCAPE_SEQUENCE_PATTERN } from '../../shared/terminal/protocol/escape/ansi-escape-sequences'
-import { ownRetainedString } from '../../shared/text/own-retained-string'
+import { isCanonicalIpv4Loopback } from '#shared/network/loopback-address'
+import { isPrivateIpv6Address } from '#shared/network/private-ipv6-address'
+import { ESCAPE_SEQUENCE_PATTERN } from '#shared/terminal/protocol/escape/ansi-escape-sequences'
+import { ownRetainedString } from '#shared/text/own-retained-string'
 import type {
   AdvertisedUrl,
   AdvertisedUrlChangeEvent,
@@ -19,6 +19,7 @@ const URL_CANDIDATE_LIMIT = 2048
 
 // Add cursor-move guards to runtime-style ANSI stripping so skipped cells cannot fuse URL fragments.
 const OSC_PATTERN = /\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)/g
+const UNTERMINATED_OSC_PATTERN = /\x1b\][^\x07\x1b]*$/
 // Cursor moves skip existing cells; insert a URL-invalid guard rather than splice fragments.
 const CURSOR_MOVE_PATTERN = /\x1b\[[0-?]*[ -/]*[CDGHf]/g
 const CURSOR_MOVE_URL_GUARD = '['
@@ -29,7 +30,9 @@ const CONTROL_PATTERN = /[\x00-\x08\x0b-\x1f\x7f]/g
 const URL_CANDIDATE_PATTERN = /\bhttps?:\/\/[^\s<>"'`]+/gi
 
 export type CacheKey = string
-export type ListenerScanState = { kind: 'absent' } | { kind: 'present'; pid?: number }
+type ObservedListener = { kind: 'present'; pid?: number; host?: string }
+export type ObservedListeners = ReadonlyMap<number, ObservedListener>
+export type ListenerScanState = { kind: 'absent' } | ObservedListener
 
 export function cacheKey(worktreeId: string, port: number): CacheKey {
   return `${worktreeId}::${port}`
@@ -68,13 +71,28 @@ export class PtyBuffer {
 
   /** Retain incomplete URL/ANSI tails across PTY chunks; finalize through the last newline. */
   ingest(chunk: string): string {
+    let prefix = ''
+    // Finish the pending line before a large burst evicts its URL prefix.
+    if (this.raw && this.raw.length + chunk.length > PER_PTY_BUFFER_LIMIT) {
+      const end = chunk.slice(0, PER_PTY_BUFFER_LIMIT).search(/[\r\n]/)
+      const line = this.raw + chunk.slice(0, end + 1)
+      // A line break inside an open terminal title does not finish the line.
+      if (end !== -1 && !UNTERMINATED_OSC_PATTERN.test(line)) {
+        prefix = line
+        this.raw = ''
+        chunk = chunk.slice(end + 1)
+      }
+    }
     const chunkHasLineBreak = chunk.includes('\n') || chunk.includes('\r')
     // Keep the suffix directly so oversized chunks never materialize a throwaway full concatenation.
     if (chunk.length >= PER_PTY_BUFFER_LIMIT) {
       const suffix = chunk.slice(-PER_PTY_BUFFER_LIMIT)
       if (chunkHasLineBreak && (suffix.endsWith('\n') || suffix.endsWith('\r'))) {
         this.raw = ''
-        return mayContainHttpUrl(suffix) ? stripTerminalControls(ownRetainedString(suffix)) : ''
+        const finalized = prefix + suffix
+        return mayContainHttpUrl(finalized)
+          ? stripTerminalControls(ownRetainedString(finalized))
+          : ''
       }
       this.raw = ownRetainedString(suffix)
     } else if (this.raw.length + chunk.length > PER_PTY_BUFFER_LIMIT) {
@@ -82,15 +100,12 @@ export class PtyBuffer {
     } else {
       this.raw += chunk
     }
-    if (!chunkHasLineBreak) {
+    if (!chunkHasLineBreak && !prefix) {
       return ''
     }
-    const lastNewline = lastLineBreak(this.raw)
-    if (lastNewline === -1) {
-      return ''
-    }
-    const finalized = this.raw.slice(0, lastNewline + 1)
-    this.raw = this.raw.slice(lastNewline + 1)
+    const end = chunkHasLineBreak ? lastLineBreak(this.raw) + 1 : 0
+    const finalized = prefix + this.raw.slice(0, end)
+    this.raw = this.raw.slice(end)
     return mayContainHttpUrl(finalized) ? stripTerminalControls(finalized) : ''
   }
 }
@@ -275,15 +290,19 @@ export function formatHostForOrigin(url: URL): string {
 
 export function observedListenersByPort(
   observations: readonly AdvertisedUrlListenerObservation[]
-): Map<number, number | undefined> {
-  const observed = new Map<number, number | undefined>()
-  for (const observation of observations) {
-    const existing = observed.get(observation.port)
-    if (!observed.has(observation.port)) {
-      observed.set(observation.port, observation.pid)
-    } else if (existing !== observation.pid) {
-      // Multiple host-specific listeners on one port make PID attribution ambiguous; keep presence only.
-      observed.set(observation.port, undefined)
+): ObservedListeners {
+  const observed = new Map<number, ObservedListener>()
+  for (const { port, pid, host, terminalPtyId } of observations) {
+    const address = terminalPtyId === undefined ? undefined : host
+    const existing = observed.get(port)
+    if (!existing) {
+      observed.set(port, { kind: 'present', pid, host: address })
+    } else if (existing.pid !== pid) {
+      // Independent listeners on one port provide no single PID to validate against.
+      observed.set(port, { kind: 'present' })
+    } else if (existing.host !== address) {
+      // One process can bind both IPv4 and IPv6.
+      existing.host = undefined
     }
   }
   return observed

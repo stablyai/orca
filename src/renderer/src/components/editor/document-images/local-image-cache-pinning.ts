@@ -13,7 +13,7 @@ export function pinLocalImageCacheKey(key: string): void {
   pinnedKeys.set(key, (pinnedKeys.get(key) ?? 0) + 1)
 }
 
-export function unpinLocalImageCacheKey(key: string): boolean {
+function unpinLocalImageCacheKey(key: string): boolean {
   const count = pinnedKeys.get(key)
   if (!count) {
     return false
@@ -60,7 +60,7 @@ export function releaseLocalImageCachePin(
   scheduleDeferredLocalImageCachePrune(onExpire)
 }
 
-export function scheduleDeferredLocalImageCachePrune(prune: () => void): void {
+function scheduleDeferredLocalImageCachePrune(prune: () => void): void {
   if (deferredPruneScheduled) {
     return
   }

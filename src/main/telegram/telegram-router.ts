@@ -1,7 +1,10 @@
 // 1:1 telegramBotId -> botId router: DMs, groups, reply chains, forum topics, auth & callbacks.
 import { LocalConnectorAdmission } from '../local-connectors/admission'
+import { isTooOldToAnswer } from '../local-connectors/message-age'
+import { WORKING_TEXT } from '../local-connectors/plan-steps'
 import { localSenderRole } from '../local-connectors/sender-role'
-import { botTelegramBots, type Bot } from '../../shared/bot-types'
+import { botTelegramBots, type Bot } from '#shared/bot-types'
+import { clipAtWord, sliceAtGraphemeCodeUnitLimit } from '#shared/text/surrogate-safe-text-slice'
 import type { TelegramMessage, TelegramUpdate, TelegramUser } from './telegram-api-types'
 import {
   addressesOther,
@@ -29,17 +32,50 @@ import {
   releaseTelegramUpdate
 } from './telegram-message-claims'
 import type { TelegramUnaskedMessage } from './telegram-message-triggers'
-import { quotedTelegramContext } from './telegram-quoted-message'
+import { quotedTelegramContext, splitForwardedText } from './telegram-quoted-message'
 import type { TelegramRecentContext } from './telegram-recent-context'
 import type { TelegramStateStore } from './telegram-state-store'
 
-const DM_MAX_AGE_SEC = 86_400
-const GROUP_MAX_AGE_SEC = 1_800
 const ANDROID_TOPIC_WINDOW_MS = 10_000
+const TOPIC_NAMING_WINDOW_MS = 30_000
+const MAX_TOPIC_NAME = 80 // as for Slack and Discord threads
 const IGNORE: TelegramRouteDecision = { kind: 'ignore' }
 
 const isTelegramGroup = ({ chat }: TelegramMessage): boolean =>
   chat.type === 'group' || chat.type === 'supergroup'
+
+/** An assistant's status line, which is gone once it has answered. A caption, a forward or a link
+ *  (its address is added) says more. */
+const isStatusLine = (msg: TelegramMessage): boolean =>
+  msg.text !== undefined && !msg.forward_origin && telegramTextWithLinks(msg) === WORKING_TEXT
+
+/** The name a private topic gets from its very first message, right after it was made. Telegram doesn't
+ *  tell a bot when a person renames one, so naming it any later could undo that. */
+function firstMessageTopicName(
+  msg: TelegramMessage,
+  { botUsername }: TelegramBotRef,
+  now: number
+): string | undefined {
+  // Each message in a topic replies to the one that made it; the first has the next number.
+  const made = msg.reply_to_message
+  const isFirst =
+    made?.forum_topic_created?.is_name_implicit && msg.message_id === made.message_id + 1
+  // Someone else's words name nothing; without its own topic number it may be from outside it.
+  const isOwn = msg.message_thread_id && !msg.forward_origin && !msg.via_bot
+  if (!isFirst || !isOwn || now - made.date * 1_000 > TOPIC_NAMING_WINDOW_MS) {
+    return undefined
+  }
+  const entities = msg.entities ?? msg.caption_entities
+  const own = stripMention(msg.text ?? msg.caption ?? '', botUsername, entities)
+  const line = own.replace(/\s+/g, ' ')
+  const clipped = clipAtWord(line, MAX_TOPIC_NAME)
+  // Cut again at the same place, never inside a combined emoji.
+  const name =
+    clipped === line ? line : `${sliceAtGraphemeCodeUnitLimit(line, clipped.length - 1)}…`
+  // An emoji can hold a digit or a letter. Without words, or with a bare command, nothing changes.
+  const words = name.replace(/\p{Emoji}(?:\uFE0F\u20E3?|\u20E3)/gu, '')
+  return /[\p{L}\p{N}]/u.test(words) && !/^(?:[/!]\S*$|\/start\s)/.test(name) ? name : undefined
+}
 
 export class TelegramRouter {
   private readonly admission: LocalConnectorAdmission
@@ -52,7 +88,6 @@ export class TelegramRouter {
       getBot: (botId: string) => Bot | null
       /** A bot connected by token has no owner yet: true when this DM's text is its pair code. */
       claimOwner?: (telegramBotId: string, from: TelegramUser, text: string) => Promise<boolean>
-      onChatMigrated?: (oldId: string, newId: string) => void
       now?: () => number
       onUnaskedMessage?: (heard: TelegramUnaskedMessage) => Promise<void>
       /** Asked before a message is recorded: whether it answered a question, so it goes no further. */
@@ -115,14 +150,13 @@ export class TelegramRouter {
     now: number
   ): Promise<TelegramRouteDecision> {
     const botId = botRef.telegramBotId
-    if (msg.migrate_to_chat_id !== undefined) {
-      const moved = await this.deps.stateStore.migrateChat(
-        botId,
-        msg.chat.id,
-        msg.migrate_to_chat_id
-      )
-      this.deps.recentContext.migrateChat(botId, msg.chat.id, msg.migrate_to_chat_id)
-      moved.forEach((p) => this.deps.onChatMigrated?.(p.oldConversationId, p.newConversationId))
+    // Told in the old group and in the new one, in either order.
+    const oldId = msg.migrate_from_chat_id ?? msg.chat.id
+    const newId = msg.migrate_to_chat_id ?? msg.chat.id
+    if (oldId !== newId) {
+      if (await this.deps.stateStore.migrateChat(botId, oldId, newId)) {
+        this.deps.recentContext.migrateChat(botId, oldId, newId)
+      }
       return IGNORE
     }
     const author = await this.senderToHear(botRef, bot, msg, now)
@@ -132,10 +166,10 @@ export class TelegramRouter {
     const isGroup = isTelegramGroup(msg)
     const rawText = (msg.text ?? msg.caption ?? '').trim()
     const text = telegramTextWithLinks(msg)
-    const ageSec = Math.floor(now / 1000) - msg.date
+    const tooOld = isTooOldToAnswer(msg.date * 1_000, isGroup, now)
 
     if (msg.chat.type === 'private') {
-      if (ageSec > DM_MAX_AGE_SEC) {
+      if (tooOld) {
         return IGNORE
       }
       const topicKey = `${botId}:${msg.chat.id}`
@@ -168,7 +202,7 @@ export class TelegramRouter {
       if (decision.kind !== 'admit') {
         return IGNORE
       }
-      if (rawText === '/start') {
+      if (rawText === '/start' && !msg.forward_origin) {
         return telegramGreetingNotice(botRef, msg.chat.id, author.name, bot.name, threadId)
       }
       // An album can hold more files than one request takes; the rest are fetched from here.
@@ -178,6 +212,7 @@ export class TelegramRouter {
       const target: TelegramConversationTarget = threadId
         ? { telegramBotId: botId, chatId: msg.chat.id, kind: 'topic', threadId }
         : { telegramBotId: botId, chatId: msg.chat.id, kind: 'dm' }
+      const own = splitForwardedText(msg, text)
       const routed: TelegramRoutedMessage = {
         kind: 'message',
         bot,
@@ -185,13 +220,14 @@ export class TelegramRouter {
         message: msg,
         externalId: telegramConversationExternalId(target),
         target,
-        text,
+        text: own.text,
         senderId: author.id,
         senderName: author.name,
         role: decision.role,
         isDm: true,
         isNewThread: false,
-        context: quotedTelegramContext(botRef, bot, msg)
+        context: [...quotedTelegramContext(botRef, bot, msg), ...own.forwarded],
+        topicName: firstMessageTopicName(msg, botRef, now)
       }
       return (await this.deps.answeredByTyping?.(routed)) ? IGNORE : routed
     }
@@ -199,8 +235,10 @@ export class TelegramRouter {
     if (!isGroup) {
       return IGNORE
     }
-    await this.deps.stateStore.recordGroupChat(botId, msg.chat.id)
-    if (ageSec > GROUP_MAX_AGE_SEC) {
+    if (!author.fromBot || author.asks) {
+      await this.deps.stateStore.recordGroupChat(botId, msg.chat.id)
+    }
+    if (tooOld) {
       return IGNORE
     }
     const topicId =
@@ -229,24 +267,29 @@ export class TelegramRouter {
         author,
         text: text || null,
         hasContent: Boolean(rawText || hasMedia),
-        mentioned: author.fromBot || isBotAddressed(msg, botId, botRef.botUsername),
+        mentioned: author.fromBot ? author.asks : isBotAddressed(msg, botId, botRef.botUsername),
         addressedToOther: isTopic && addressesOther(msg, botId, botRef.botUsername),
         // Each new message starts a chain of its own, so bots are capped by group and topic.
         conversationId: `${msg.chat.id}:${topicId ?? ''}`
       },
       now
     )
-    const hear = () =>
-      this.deps.recentContext.pushMessage(botId, topicId, msg, author, bound?.rootMessageId)
+    const hear = (overheard = false) =>
+      this.deps.recentContext.pushMessage(
+        botId,
+        topicId,
+        msg,
+        { ...author, overheard },
+        bound?.rootMessageId
+      )
     if (decision.kind !== 'admit') {
-      // Another bot's starts no automation, and isn't kept: a group on Who can ask lets its people
-      // ask, not the bots in it.
+      // A paused bot keeps nothing, so no paused message reaches a later request's context.
+      if (!bot.paused && !(author.fromBot && isStatusLine(msg))) {
+        hear(author.fromBot)
+      }
+      // Another bot's is only context for a person's request: it starts and answers nothing.
       if (author.fromBot) {
         return IGNORE
-      }
-      // A paused bot keeps nothing, so no paused message reaches a later request's context.
-      if (!bot.paused) {
-        hear()
       }
       if (decision.kind === 'notice') {
         return telegramTurnAwayNotice(botRef, msg, decision.text, decision.releaseNotice, topicId)
@@ -259,6 +302,10 @@ export class TelegramRouter {
       }
       return IGNORE
     }
+    const own = splitForwardedText(msg, text)
+    if (!msg.forward_origin) {
+      own.text = telegramTextWithLinks(msg, botRef.botUsername) || (hasMedia ? '' : text)
+    }
     const routed: TelegramRoutedMessage = {
       kind: 'message',
       bot,
@@ -266,7 +313,7 @@ export class TelegramRouter {
       message: msg,
       externalId: g.externalId,
       target: g.target,
-      text: stripMention(text, botRef.botUsername) || (hasMedia ? '' : text),
+      text: own.text,
       senderId: author.id,
       senderName: author.name,
       role: decision.role,
@@ -306,7 +353,7 @@ export class TelegramRouter {
             whole && quoted.length > 0 ? reply.message_id : undefined
           )
         : []
-    return { ...routed, context: [...recent, ...quoted] }
+    return { ...routed, context: [...recent, ...quoted, ...own.forwarded] }
   }
 
   /** Claims a message and records who sent it; null when nothing more is done with it. */
@@ -315,7 +362,7 @@ export class TelegramRouter {
     bot: Bot,
     msg: TelegramMessage,
     now: number
-  ): Promise<{ id: string; name: string; fromBot: boolean } | null> {
+  ): Promise<{ id: string; name: string; fromBot: boolean; asks: boolean } | null> {
     const from = msg.from
     if (!from) {
       return null
@@ -342,10 +389,8 @@ export class TelegramRouter {
     await this.deps.stateStore.recordPerson(botId, person, now)
     // A reply to this bot isn't enough from another one: assistants answer each other with replies.
     const namedInGroup = fromBot && senderMentionsTelegramBot(msg, botRef)
-    if (this.admission.isIgnoredSender(author, { botSenderId: botId, namedInGroup })) {
-      return null
-    }
-    return author
+    const ignored = this.admission.isIgnoredSender(author, { botSenderId: botId, namedInGroup })
+    return ignored && !fromBot ? null : { ...author, asks: !ignored }
   }
 
   /** The thread a group message continues; a run that failed to start leaves its thread to people. */

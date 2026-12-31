@@ -2,7 +2,7 @@
 // state (and offers Retry), then runs it; closing, minimizing or reopening that setup drops it,
 // as does the bot leaving its list or GitHub.
 import { useLayoutEffect } from 'react'
-import type { Bot } from '../../../shared/bot-types'
+import type { Bot } from '#shared/bot-types'
 import type { BotGitHubView } from './bot-github-state'
 
 let pending: ((installUrl: string) => void) | null = null

@@ -1,7 +1,7 @@
 // A connect trip a phone finishes in its own browser: the host skips its loopback, and only that trip's own
 // "Open Orca" result redeems, once. Cloud replies are orca-cloud's connector-connect-routes.ts: 200
 // {authorizeUrl} to a start, and 200 ConnectorConnectRedeem or 409 {error} to a redeem.
-import { afterEach, expect, it } from 'vitest'
+import { afterEach, expect, it, vi } from 'vitest'
 import { CONNECTOR_PATHS } from '#shared/connectors/connector-cloud-contract'
 import {
   cancelConnectorConnect,
@@ -36,10 +36,14 @@ fake.forced.set(LINEAR_START, {
 const context = {
   caller: { kind: 'mobile' },
   runtime: {
-    bots: { assertEnabled: () => {} },
-    notifyConnectorStatusChanged: () => {},
-    getConnectorCloud: () =>
-      new ConnectorAccountTransport(fake.origin, fake.mintFor('ada'), fake.fetch)
+    parts: {
+      bots: {
+        notifyConnectorStatusChanged: () => {},
+        getConnectorCloud: () =>
+          new ConnectorAccountTransport(fake.origin, fake.mintFor('ada'), fake.fetch),
+        records: { assertEnabled: () => {} }
+      }
+    }
   }
 } as unknown as RpcContext
 
@@ -55,7 +59,7 @@ async function call<Name extends Method['name']>(
   )!
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: `method` parses these params itself, as the server does before its handler runs.
   const handler = method.handler as (parsed: unknown, context: RpcContext) => Promise<never>
-  return handler(method.params.parse(params), context)
+  return handler(method.params?.parse(params), context)
 }
 
 afterEach(async () => {
@@ -105,32 +109,70 @@ it("skips the host's loopback, and redeems only its own trip's result, once", as
   expect(fake.requestsTo(REDEEM)).toHaveLength(2)
 })
 
-it("keeps a newer trip's fallback when an aborted returnTo start finishes late", async () => {
+it('sends a second start only once a slow first one is answered, so the newest reaches the cloud last', async () => {
+  const start = (addAccess: { workspace: string }) =>
+    call('bots.connect.start', {
+      source: 'github',
+      switchAccount: false,
+      addAccess,
+      returnTo: 'client'
+    })
+  const sent = () => fake.requestsTo(START).map(({ body }) => body)
+  const [slow, skipped, newest, later] = ['slow', 'skipped', 'newest', 'later'].map(
+    (workspace) => ({ workspace })
+  )
   fake.holdBefore.add(START)
-  const first = call('bots.connect.start', {
-    source: 'github',
-    switchAccount: false,
-    returnTo: 'client'
-  })
-  while (fake.requestsTo(START).length < 1) {
+  const first = start(slow)
+  await vi.waitFor(() => expect(sent()).toHaveLength(1))
+  fake.holdBefore.delete(START)
+  const second = start(skipped)
+  const third = start(newest)
+  // As many turns as the first one's request needed, many times over.
+  for (let turn = 0; turn < 1000; turn += 1) {
     await Promise.resolve()
   }
-  fake.holdBefore.delete(START)
-  const second = await call('bots.connect.start', {
-    source: 'github',
-    switchAccount: false,
-    returnTo: 'client'
-  })
-  expect(second.ok).toBe(true)
+  expect(sent()).toEqual([{ v: 1, addAccess: slow }])
 
   fake.release(START)
   expect(await first).toEqual({ ok: false, error: 'cancelled' })
+  expect(await second).toEqual({ ok: false, error: 'cancelled' })
+  expect((await third).ok).toBe(true)
+  // Its page is open and nobody signed in yet: starting again still goes out.
+  expect((await start(later)).ok).toBe(true)
+  expect(sent()).toEqual([slow, newest, later].map((addAccess) => ({ v: 1, addAccess })))
 
   fake.forced.set(REDEEM, { status: 200, body: LINKED })
   expect(await call('bots.connect.redeem', { source: 'github', result: RESULT })).toEqual({
     ok: true,
     value: LINKED
   })
+})
+
+it('ends a named trip only while no newer one took its place', async () => {
+  const start = async () => {
+    const started = await call('bots.connect.start', {
+      source: 'github',
+      switchAccount: false,
+      returnTo: 'client'
+    })
+    return started.ok ? started.value.tripId : ''
+  }
+  const redeem = () => call('bots.connect.redeem', { source: 'github', result: RESULT })
+  fake.forced.set(REDEEM, { status: 200, body: LINKED })
+  const older = await start()
+  await start()
+  await call('bots.connect.cancel', { source: 'github', tripId: older })
+  const other = await call('bots.connect.start', {
+    source: 'linear',
+    switchAccount: false,
+    returnTo: 'client'
+  })
+  const linear = other.ok ? other.value.tripId : ''
+  await call('bots.connect.cancel', { source: 'github', tripId: linear })
+  expect(await redeem()).toEqual({ ok: true, value: LINKED })
+
+  await call('bots.connect.cancel', { source: 'github', tripId: await start() })
+  expect(await redeem()).toEqual({ ok: false, error: 'expired' })
 })
 
 it.each(['loopback', 'client'] as const)(

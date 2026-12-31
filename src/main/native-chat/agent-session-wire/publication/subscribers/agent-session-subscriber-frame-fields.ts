@@ -111,12 +111,18 @@ async function buildSubscriberFrame(
     hooks.readCommands !== undefined &&
     event.type !== 'end' &&
     (event.type !== 'batch' || commands !== subscriber.commands)
+  const readQueued = withholdQueued
+    ? undefined
+    : queuePublication
+      ? queuePublication.value
+      : ((await hooks.readQueuePublication?.(subscriber.sessionId)) ?? undefined)
+  // Changed cards may owe journal submissions or projected rows that only a captured frame delivers together.
   const queued =
-    withholdQueued || (subscriber.projectJournalEvent && !journal)
+    !journal &&
+    (!queuePublication || subscriber.projectJournalEvent) &&
+    readQueued?.queuedMessages !== subscriber.queuePublication?.queuedMessages
       ? undefined
-      : queuePublication
-        ? queuePublication.value
-        : ((await hooks.readQueuePublication?.(subscriber.sessionId)) ?? undefined)
+      : readQueued
   const attachedQueued =
     queued !== undefined &&
     event.type !== 'end' &&

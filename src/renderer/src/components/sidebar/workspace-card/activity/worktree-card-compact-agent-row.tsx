@@ -1,32 +1,33 @@
+import { agentShownMessage } from '#shared/agent-status/presentation/agent-shown-message'
 import React, { useCallback, useState } from 'react'
 import { DashboardAgentChildDisclosure } from '@/components/dashboard/rows/DashboardAgentChildDisclosure'
-import { AGENT_ROW_TITLE_BESIDE_MODEL_CHIP } from '@/components/dashboard/rows/agent-row-title-floor'
 import { AgentStateDot, type AgentDotState } from '@/components/agent/status/AgentStateDot'
 import { agentStateLabel } from '@/lib/agent-status/presentation/agent-state-label'
 import { AgentChildRowContent } from '@/components/agent/status/AgentChildRowContent'
 import type { DashboardAgentRow as DashboardAgentRowData } from '@/lib/agent-status/presentation/dashboard-agent-row'
 import { AgentTypeIcon } from '@/components/agent/icons/agent-type-icon'
-import { formatAgentTypeLabel } from '../../../../../../shared/agent-status/presentation/agent-type-label'
+import { formatAgentTypeLabel } from '#shared/agent-status/presentation/agent-type-label'
 import { cn } from '@/lib/class-names'
 import { viewClaudeAgentFromRow } from '@/lib/agent-session/navigation/claude-agent-row-view'
 import { useClaudeAgentRowView } from '@/components/dashboard/rows/use-claude-agent-row-view'
 import { useAgentSendTargetRow } from '@/components/dashboard/rows/use-agent-send-target-row'
-import { agentRowDisplayDotState as getAgentDotState } from '../../../../../../shared/agent-row-dot-state'
-import { getAgentRowPrimaryText } from '../../../../../../shared/agent-status/presentation/agent-row-primary-text'
+import { agentRowDisplayDotState as getAgentDotState } from '#shared/agent-row-dot-state'
+import { getAgentRowPrimaryText } from '#shared/agent-status/presentation/agent-row-primary-text'
 import { useAgentRowConversationNaming } from '@/components/dashboard/rows/use-agent-row-conversation-name'
 import { ForkMarkedName } from '@/components/native-chat/fork/ForkMarkedName'
 import { forkMarkedNameText } from '@/components/native-chat/fork/fork-marked-name-text'
-import { lastEnteredDoneAt } from '@/components/dashboard/rows/agent-finished-timestamp'
+import { agentRowTimeAt } from '@/components/dashboard/rows/agent-finished-timestamp'
 import CacheTimer, { usePromptCacheCountdownForPane } from './CacheTimer'
 import { agentNoUpdateText } from '@/lib/agent-status/presentation/agent-no-update-text'
 import { useNow, useNowSnapshot } from '@/lib/window-activity/use-now'
 import { formatUiShortTimeAgo } from '@/i18n/short-time-ago'
 import { translate } from '@/i18n/i18n'
-import { compactAgentStatusLine } from '../../../../../../shared/agent-status/presentation/agent-compact-status'
+import { compactAgentStatusLine } from '#shared/agent-status/presentation/agent-compact-status'
 import { getCompactAgentLineOrder } from './worktree-card-compact-agent-line-order'
-import type { ProgramStatusPresentation } from '../../../../../../shared/program-status/presentation'
+import type { ProgramStatusPresentation } from '#shared/program-status/presentation'
 import { resolveRowProgramStatus } from '@/lib/program-status/agent-row-presentation'
 import { useIntlLocale, useTranslate, type Translate } from '@/i18n/use-translate'
+import { RowDoneButton } from '../../threads/unified/RowDoneButton'
 import { useAgentRowMenuTrigger } from '../../workspace-actions/context-menu/agent-row-menu-target'
 
 function getCompactAgentPrimary(
@@ -85,15 +86,10 @@ export function getCompactAgentSecondary(
   return formatAgentTypeLabel(agent.agentType)
 }
 
-/** When the row's short age counts from: when it finished, else when it started. */
-export function getCompactAgentTimestamp(agent: DashboardAgentRowData): number | null {
-  const doneAt = lastEnteredDoneAt(agent)
-  if (doneAt !== null) {
-    return doneAt
-  }
-  const startedAt = agent.startedAt > 0 ? agent.startedAt : agent.entry.stateStartedAt
-  return startedAt > 0 ? startedAt : null
-}
+/** Beside a model chip the line asks for its title's full width; the status after it takes what is left. */
+const LINE_BESIDE_MODEL_CHIP = 'flex flex-auto'
+const TITLE_BESIDE_MODEL_CHIP = 'max-w-full shrink-0 truncate'
+const STATUS_BESIDE_MODEL_CHIP = 'ms-1 w-0 flex-1 truncate'
 
 function CompactAgentTime({
   at,
@@ -141,6 +137,9 @@ type CompactAgentRowProps = {
   hideIdentityIcon?: boolean
   cacheTimerActive?: boolean
   isUnvisited?: boolean
+  /** Unified sidebar only. */
+  onArchive?: (paneKey: string) => void
+  archiveRunning?: boolean
 }
 
 export const CompactAgentRow = React.memo(function CompactAgentRow({
@@ -159,7 +158,9 @@ export const CompactAgentRow = React.memo(function CompactAgentRow({
   isFocusedPane = false,
   hideIdentityIcon = false,
   cacheTimerActive = true,
-  isUnvisited = false
+  isUnvisited = false,
+  onArchive,
+  archiveRunning
 }: CompactAgentRowProps) {
   const t = useTranslate()
   const view = useClaudeAgentRowView(agent)
@@ -179,7 +180,7 @@ export const CompactAgentRow = React.memo(function CompactAgentRow({
   // Hold assistant text per positive turn clock; derive during render so a discarded render cannot cache a message
   // and the hold is never one commit behind the message it replaces.
   const turn = agent.entry.stateStartedAt
-  const currentMessage = agent.entry.lastAssistantMessage?.trim() ?? ''
+  const currentMessage = agentShownMessage(agent.entry.lastAssistantMessage).trim()
   const turnHoldable = agent.state === 'working' && turn > 0
   const [held, setHeld] = useState<{ turn: number; message: string } | null>(null)
   if (turnHoldable && currentMessage) {
@@ -208,12 +209,12 @@ export const CompactAgentRow = React.memo(function CompactAgentRow({
     forkNamed && text === primary ? <ForkMarkedName name={text} /> : text
   const model = agent.entry.model?.trim() ?? ''
   const showModelChip = showModel && model !== ''
-  // The chip hides on narrow rows, so every tooltip keeps the model reachable.
+  // The chip gives way to a long title, so every tooltip keeps the model reachable.
   const modelTitleSuffix = showModelChip ? ` · ${model}` : ''
   const rowTitle = order
     ? `${shownText(order.leadingText)}${order.trailingText ? ` - ${shownText(order.trailingText)}` : ''}${modelTitleSuffix}`
     : undefined
-  const at = getCompactAgentTimestamp(agent)
+  const at = agentRowTimeAt(agent)
   const cacheTimer = usePromptCacheCountdownForPane(agent.paneKey, cacheTimerActive)
 
   const handleActivate = useCallback(
@@ -227,20 +228,35 @@ export const CompactAgentRow = React.memo(function CompactAgentRow({
   )
   const menuTrigger = useAgentRowMenuTrigger(agent, handleActivate, sendTargetStatus)
   const sendTargetRow = useAgentSendTargetRow(agent.paneKey, sendTargetStatus, onSendTargetClick)
+  const archive =
+    onArchive && sendTargetStatus === undefined ? () => onArchive(agent.paneKey) : undefined
   const timestamp =
     at === null ? null : <CompactAgentTime at={at} highlighted={highlighted} now={fixedNow} />
+  // The chevron takes the time's place here, so the checkmark appears before "+N" and moves nothing at rest.
+  const archiveBeforeBadges =
+    archive && hasChildDisclosure ? (
+      <span className="inline-flex shrink-0 can-hover:-ms-1 can-hover:w-0 can-hover:overflow-hidden can-hover:focus-within:ms-0 can-hover:focus-within:w-auto can-hover:group-hover/compact-agent-row:ms-0 can-hover:group-hover/compact-agent-row:w-auto">
+        <RowDoneButton running={archiveRunning} onArchive={archive} />
+      </span>
+    ) : null
 
   // Focused fills wash out muted text; brighten the lead while preserving unread emphasis.
   const leadClassName = cn(
     isUnvisited ? 'font-semibold text-foreground' : 'font-normal text-foreground/80',
-    highlighted && !isUnvisited && 'text-foreground'
+    highlighted && !isUnvisited && 'text-foreground',
+    showModelChip && TITLE_BESIDE_MODEL_CHIP
+  )
+  const trailClassName = cn(
+    highlighted ? 'text-foreground/80' : 'text-muted-foreground',
+    showModelChip && STATUS_BESIDE_MODEL_CHIP,
+    // "Stopping…" leads its line, so the title comes second there.
+    showModelChip && order?.trailingText === primary && 'w-auto flex-auto'
   )
 
-  // Hidden until the row fits a readable title beside it; a clipped "clau…" says nothing.
   const modelChip = showModelChip ? (
     <span
       className={cn(
-        'hidden min-w-0 max-w-24 truncate font-mono text-3xs @[17rem]:inline',
+        'max-w-24 shrink-0 truncate font-mono text-3xs',
         highlighted ? 'text-foreground/80' : 'text-muted-foreground'
       )}
       title={model}
@@ -250,15 +266,12 @@ export const CompactAgentRow = React.memo(function CompactAgentRow({
   ) : null
   const line = order && (
     <span
-      className={cn('min-w-0 flex-1 truncate', modelChip && AGENT_ROW_TITLE_BESIDE_MODEL_CHIP)}
+      className={cn('min-w-0 flex-1 truncate', showModelChip && LINE_BESIDE_MODEL_CHIP)}
       title={sendTargetDisabledReason ? undefined : rowTitle}
     >
       <span className={leadClassName}>{shownNode(order.leadingText)}</span>
       {order.trailingText && (
-        <span className={highlighted ? 'text-foreground/80' : 'text-muted-foreground'}>
-          {' '}
-          - {shownNode(order.trailingText)}
-        </span>
+        <span className={trailClassName}> - {shownNode(order.trailingText)}</span>
       )}
     </span>
   )
@@ -283,7 +296,7 @@ export const CompactAgentRow = React.memo(function CompactAgentRow({
     </>
   )
 
-  const rowBody = (
+  const rowMain = (
     <>
       {agent.childRow ? (
         <>
@@ -292,16 +305,15 @@ export const CompactAgentRow = React.memo(function CompactAgentRow({
             row={agent.childRow}
             now={now}
             leadClassName={leadClassName}
-            trailClassName={highlighted ? 'text-foreground/80' : 'text-muted-foreground'}
+            trailClassName={trailClassName}
             separator=" - "
             dotTitle={sendTargetDisabledReason ? null : undefined}
             tooltipSide="right"
             lineTitle={!sendTargetDisabledReason}
             lineTitleSuffix={modelTitleSuffix}
-            lineClassName={modelChip ? AGENT_ROW_TITLE_BESIDE_MODEL_CHIP : undefined}
+            lineClassName={showModelChip ? LINE_BESIDE_MODEL_CHIP : undefined}
           />
           {rowBadges}
-          {modelChip}
         </>
       ) : (
         <>
@@ -319,19 +331,26 @@ export const CompactAgentRow = React.memo(function CompactAgentRow({
               <AgentTypeIcon agentType={agent.agentType} size={13} />
             </span>
           )}
-          {modelChip ? (
-            <span className="flex min-w-0 flex-1 items-center gap-1">
-              {line}
-              {rowBadges}
-              {modelChip}
-            </span>
-          ) : (
-            <>
-              {line}
-              {rowBadges}
-            </>
-          )}
+          {line}
+          {archiveBeforeBadges}
+          {rowBadges}
         </>
+      )}
+    </>
+  )
+
+  const rowBody = (
+    <>
+      {modelChip ? (
+        // A chip that does not fit beside the whole title wraps to a second line, which is clipped.
+        <span className="flex h-6 min-w-0 flex-1 flex-wrap content-start items-center gap-x-1 overflow-y-clip">
+          <span className="compact-agent-row-main flex h-6 min-w-0 flex-auto items-center gap-1">
+            {rowMain}
+          </span>
+          {modelChip}
+        </span>
+      ) : (
+        rowMain
       )}
       {hasChildDisclosure ? (
         <DashboardAgentChildDisclosure
@@ -340,6 +359,8 @@ export const CompactAgentRow = React.memo(function CompactAgentRow({
           onToggleChildAgents={onToggleChildAgents}
           timestamp={timestamp}
         />
+      ) : archive ? (
+        <RowDoneButton running={archiveRunning} onArchive={archive} time={timestamp} />
       ) : (
         timestamp
       )}
@@ -350,7 +371,7 @@ export const CompactAgentRow = React.memo(function CompactAgentRow({
     <div
       draggable={false}
       className={cn(
-        'compact-agent-row agent-disclosure-row group/compact-agent-row @container min-w-0 cursor-pointer rounded-sm px-1 text-[11px] leading-none',
+        'compact-agent-row agent-disclosure-row group/compact-agent-row min-w-0 cursor-pointer rounded-sm px-1 text-[11px] leading-none',
         'text-muted-foreground worktree-agent-row-hover',
         hasChildDisclosure && 'worktree-agent-lineage-parent-row',
         isLineageChild && 'worktree-agent-lineage-child-row',

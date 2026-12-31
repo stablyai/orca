@@ -42,7 +42,7 @@ export async function subscribeSessionTabsInventory(
   const observation = Symbol('session-tabs-stream')
   const inventoryController = new AbortController()
   // For the stream's whole life, not just the census: a desktop unsubscribe arrives as this abort.
-  const onTransportAbort = (): void => runtime.cleanupSubscription(subscriptionId)
+  const onTransportAbort = (): void => runtime.parts.events.subscriptions.cleanup(subscriptionId)
   context.signal?.addEventListener('abort', onTransportAbort, { once: true })
   let initialized = false
   let closed = false
@@ -58,7 +58,7 @@ export async function subscribeSessionTabsInventory(
   const tabDelta = createSessionTabsTabDeltaEncoder(context.clientCapabilities)
   const canonicalSnapshotsByWorktree = new Map<string, SessionTabsChange>()
   const captureContentRevision = (snapshot: SessionTabsChange): number | undefined =>
-    runtime.getMobileSessionTabsContentRevision?.(
+    runtime.parts.tabs.getMobileSessionTabsContentRevision(
       snapshot.worktree,
       snapshot.publicationEpoch,
       snapshot.snapshotVersion,
@@ -70,7 +70,7 @@ export async function subscribeSessionTabsInventory(
       snapshot,
       context.clientKind,
       context.capabilitySource?.current ?? context.clientCapabilities,
-      context.runtime,
+      context.runtime.parts.browser,
       scope
     ) as SessionTabsChange
   const emitChange = (projected: SessionTabsChange): void => {
@@ -79,7 +79,7 @@ export async function subscribeSessionTabsInventory(
     }
     emit(senderDelta.applyFrame({ type: 'updated', ...tabDelta.update(proofDelta(projected)) }))
     if (!closed && scope !== 'agent-sessions') {
-      runtime.observeClientHostedPageSnapshots?.(
+      runtime.parts.tabs.observeClientHostedPageSnapshots(
         [
           projected.removed ? { ...projected, clientHostedPagesUnreconciled: undefined } : projected
         ],
@@ -152,7 +152,7 @@ export async function subscribeSessionTabsInventory(
     publish: publishChange
   })
   const teammate = await openTeammateTabStream(context, publishedContentByWorktree)
-  const unsubscribe = (teammate ?? runtime).onMobileSessionTabsChanged(
+  const unsubscribe = (teammate ?? runtime.parts.tabs).onMobileSessionTabsChanged(
     (runtimeSnapshot, changeSequence, delivery) => {
       if (closed) {
         return
@@ -201,7 +201,7 @@ export async function subscribeSessionTabsInventory(
       publishedContentByWorktree.set(snapshot.worktree, content)
     }
   })
-  runtime.registerSubscriptionCleanup(
+  runtime.parts.events.subscriptions.register(
     subscriptionId,
     () => {
       if (closed) {
@@ -212,7 +212,7 @@ export async function subscribeSessionTabsInventory(
       context.signal?.removeEventListener('abort', onTransportAbort)
       inventoryController.abort()
       unsubscribe()
-      runtime.forgetClientHostedPageObservation?.(pairedDeviceId, observation)
+      runtime.parts.tabs.forgetClientHostedPageObservation(pairedDeviceId, observation)
       stopCapabilities?.()
       teammate?.dispose()
       canonicalSnapshotsByWorktree.clear()
@@ -257,7 +257,7 @@ export async function subscribeSessionTabsInventory(
       }
     }
   } catch (error) {
-    runtime.cleanupSubscription(subscriptionId)
+    runtime.parts.events.subscriptions.cleanup(subscriptionId)
     throw error
   }
   if (closed) {
@@ -281,7 +281,11 @@ export async function subscribeSessionTabsInventory(
     return
   }
   if (scope !== 'agent-sessions') {
-    runtime.observeClientHostedPageSnapshots?.(projectedSnapshots, pairedDeviceId, observation)
+    runtime.parts.tabs.observeClientHostedPageSnapshots(
+      projectedSnapshots,
+      pairedDeviceId,
+      observation
+    )
   }
   for (let index = 0; index < inventory.snapshots.length; index += 1) {
     const snapshot = inventory.snapshots[index]

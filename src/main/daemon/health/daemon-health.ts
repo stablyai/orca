@@ -4,7 +4,10 @@ import { existsSync, readFileSync } from 'node:fs'
 import { connect, type Socket } from 'node:net'
 import { encodeNdjson } from '#shared/json-stream/main-process-ndjson-framer'
 import { ptySpawnHealthPlatformCoverage } from './daemon-health-identity'
-import { daemonSocketDirIsTrusted } from '../endpoint/publication/daemon-socket-endpoint-path'
+import {
+  daemonSocketConnectPath,
+  daemonSocketDirIsTrusted
+} from '../endpoint/publication/daemon-socket-endpoint-path'
 import { PROTOCOL_VERSION } from '../protocol/daemon-protocol-version'
 import type {
   DaemonEndpointIdentity,
@@ -169,7 +172,7 @@ export function checkDaemonHealthWithCoverage(
       settle({ verdict: 'unreachable', coverage: fallbackCoverage })
       return
     }
-    sock = connect({ path: socketPath })
+    sock = connect({ path: daemonSocketConnectPath(socketPath) })
     sock.on('error', onError)
     sock.on('close', onError)
     sock.on('connect', onConnect)

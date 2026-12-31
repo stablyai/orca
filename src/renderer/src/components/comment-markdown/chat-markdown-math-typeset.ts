@@ -5,8 +5,8 @@ import katex from 'katex'
 import 'katex/dist/katex.min.css'
 import { SKIP, visitParents } from 'unist-util-visit-parents'
 import type { VFile } from 'vfile'
-import { BoundedMap } from '../../../../shared/collections/bounded-map'
-import { MARKDOWN_MATH_KATEX_SETTINGS as settings } from '../../../../shared/markdown/markdown-math-rules'
+import { BoundedMap } from '#shared/collections/bounded-map'
+import { MARKDOWN_MATH_KATEX_SETTINGS as settings } from '#shared/markdown/markdown-math-rules'
 
 type MathResult = Readonly<{
   html?: string

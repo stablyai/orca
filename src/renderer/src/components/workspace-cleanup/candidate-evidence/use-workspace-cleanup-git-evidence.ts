@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useMountedRef } from '@/hooks/useMountedRef'
 
-import { getWorkspaceCleanupCandidateIdentity } from '../../../../../shared/workspace-cleanup/workspace-cleanup-host-identity'
+import { getWorkspaceCleanupCandidateIdentity } from '#shared/workspace-cleanup/workspace-cleanup-host-identity'
 import {
   buildQueuedWorkspaceCleanupGitEvidenceTargets,
   hasWorkspaceCleanupGitEvidence,
@@ -10,8 +10,8 @@ import {
 import {
   type WorkspaceCleanupCandidate,
   WORKSPACE_CLEANUP_TARGET_BATCH_LIMIT as WORKSPACE_CLEANUP_GIT_EVIDENCE_MAX_TARGETS
-} from '../../../../../shared/workspace-cleanup/workspace-cleanup'
-import { createNonSecureContextUuid as createBrowserUuid } from '../../../../../shared/identifiers/non-secure-context-uuid'
+} from '#shared/workspace-cleanup/workspace-cleanup'
+import { createNonSecureContextUuid as createBrowserUuid } from '#shared/identifiers/non-secure-context-uuid'
 import { useAppStore } from '@/store'
 import {
   cancelWorkspaceCleanupHostScan,
@@ -19,7 +19,7 @@ import {
 } from '@/store/slices/workspace-cleanup/workspace-cleanup-host-scan'
 import { appStoreActions } from '@/store/actions'
 
-export type WorkspaceCleanupGitEvidenceState = {
+type WorkspaceCleanupGitEvidenceState = {
   /** Focused re-scan results, keyed by host-qualified identity. */
   evidenceByIdentity: ReadonlyMap<string, WorkspaceCleanupCandidate>
   pendingWorktreeIds: ReadonlySet<string>

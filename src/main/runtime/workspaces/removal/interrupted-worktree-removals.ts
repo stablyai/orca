@@ -17,8 +17,9 @@ import type { RuntimeWorktreeLifecycleEvent } from '../lifecycle/worktree-lifecy
 import { interruptedRemovalStoppedDistro } from './interrupted-removal-stopped-distro'
 import type { InterruptedWorktreeRemovalHost } from './interrupted-worktree-removal-host'
 import { interruptedLocalWorktreeRemovalJob } from './runtime-interrupted-local-worktree-removal'
+import { assertStoredWorktreeCompanionsClean } from '../task-folder/project-worktree-companion-cleanup'
 
-export type InterruptedWorktreeRemovalsHost = {
+type InterruptedWorktreeRemovalsHost = {
   getStore(): RuntimeStore | null
   endUnsharedTeammateWorkspaces(opts: { inventory: boolean }): Promise<void>
   stopPtys(
@@ -73,7 +74,22 @@ export class InterruptedWorktreeRemovals {
     }
     const hostId = parseExecutionHostId(options.hostId)?.id
     const allowUnverifiedPtyStop = options.allowUnverifiedPtyStop === true
-    const { beforeCallerStop } = options
+    const { beforeCallerStop, keepCompanionChanges } = options
+    // A retry removes the other repositories too, so a phone's needs the same check.
+    const beforeRetry = keepCompanionChanges
+      ? async () => {
+          await assertStoredWorktreeCompanionsClean(
+            store,
+            target.id,
+            target.path,
+            options.force,
+            hostId ?? LOCAL_EXECUTION_HOST_ID,
+            allowUnverifiedPtyStop,
+            true
+          )
+          await options.beforePtyStop?.()
+        }
+      : options.beforePtyStop
     return retryFailedRemovalUnlessRegistered(
       target.id,
       target.path,
@@ -95,9 +111,11 @@ export class InterruptedWorktreeRemovals {
                 })
             }),
           options.force,
-          options.deleteBranch
+          options.deleteBranch,
+          keepCompanionChanges
         ),
-      options.force
+      options.force,
+      beforeRetry
     )
   }
 

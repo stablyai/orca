@@ -1,11 +1,11 @@
-import type { AgentPickerRetainedSetup } from '../../../../../shared/agent-launch/picker/agent-launch-picker-authority'
-import type { SshRepoReadoption } from '../../../../../shared/remote-runtime/ssh/ssh-types'
-import { getRepoIdFromWorktreeId } from '../../../../../shared/worktree/id'
+import type { AgentPickerRetainedSetup } from '#shared/agent-launch/picker/agent-launch-picker-authority'
+import type { SshRepoReadoption } from '#shared/remote-runtime/ssh/ssh-types'
+import { getRepoIdFromWorktreeId } from '#shared/worktree/id'
 import {
   parseExecutionHostId,
   toSshExecutionHostId,
   type ExecutionHostId
-} from '../../../../../shared/execution-host/execution-host'
+} from '#shared/execution-host/execution-host'
 import type { NativeChatComposerDraftOwner } from './native-chat-composer-draft-storage'
 
 type SetupHandle = { scopeKey: string; active: boolean; readonly initialScope: string }

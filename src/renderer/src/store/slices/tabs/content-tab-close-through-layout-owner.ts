@@ -1,6 +1,6 @@
 // Main decides content closes; wait for its frame before cleanup and selection, preserving refused tabs and notifying close waiters.
 
-import type { Tab } from '../../../../../shared/workspace-layout/tab-groups/tab-types'
+import type { Tab } from '#shared/workspace-layout/tab-groups/tab-types'
 import { callLayoutApply } from '@/runtime/workspace-layout/commands/layout-apply-call'
 import { sendLayoutApply } from '@/runtime/workspace-layout/commands/layout-apply-send'
 import {
@@ -15,7 +15,7 @@ import { pickNextActiveTab } from './tab-selection-history'
 import { isEditorTabContentType } from '../editor/tabs/editor-tab-content-type'
 
 /** Tab kinds whose close main decides; a terminal's goes through its own close. */
-export function closesThroughLayoutOwner(contentType: Tab['contentType']): boolean {
+function closesThroughLayoutOwner(contentType: Tab['contentType']): boolean {
   return (
     isEditorTabContentType(contentType) ||
     contentType === 'browser' ||
@@ -29,7 +29,8 @@ export function closesThroughLayoutOwner(contentType: Tab['contentType']): boole
 function selectAfterClose(
   get: () => AppState,
   tab: Pick<Tab, 'id' | 'worktreeId' | 'groupId'>,
-  nextActiveTabId: string | null
+  nextActiveTabId: string | null,
+  closedInBackground: boolean
 ): void {
   const state = get()
   const worktreeId = tab.worktreeId
@@ -38,12 +39,16 @@ function selectAfterClose(
   }
   const activeGroupId = state.activeGroupIdByWorktree[worktreeId]
   const group = state.groupsByWorktree[worktreeId]?.find((entry) => entry.id === tab.groupId)
+  // A background close leaves the shown tab alone, so one picked while main answered stays.
+  const shown = closedInBackground ? group?.activeTabId : null
   const next =
-    group && nextActiveTabId && group.tabOrder.includes(nextActiveTabId)
-      ? nextActiveTabId
-      : group
-        ? pickNextActiveTab(group.tabOrder, group.recentTabIds, tab.id)
-        : null
+    group && shown && group.tabOrder.includes(shown)
+      ? shown
+      : group && nextActiveTabId && group.tabOrder.includes(nextActiveTabId)
+        ? nextActiveTabId
+        : group
+          ? pickNextActiveTab(group.tabOrder, group.recentTabIds, tab.id)
+          : null
   if (next && group?.activeTabId !== next) {
     state.activateTab(next, { worktreeId, preservePreview: true, recordFocus: false })
   }
@@ -56,7 +61,7 @@ function selectAfterClose(
 /** Tabs whose twin close main answered as today, while today's close runs. */
 const closingAsToday = new Set<string>()
 
-export type ContentTabClose = {
+type ContentTabClose = {
   /** The tab today's close would show next in the group, picked before the close. */
   nextActiveTabId: string | null
   /** Today's close, for a twin main may route to a paired server. */
@@ -95,13 +100,16 @@ export function closeContentTabThroughLayoutOwner(
     })
     return true
   }
+  const closedInBackground =
+    get().groupsByWorktree[tab.worktreeId]?.find((entry) => entry.id === tab.groupId)
+      ?.activeTabId !== tab.id
   const settle = beginPendingTab(tab.id, tab.worktreeId, tab.entityId, { kind: 'close' })
   const dropped = (): void => {
     // Waiters first: a closeFile's content cleanup must not undo the selection.
     settle(tab.id)
     close.closed?.()
     if (!close.landIfEmptied?.()) {
-      selectAfterClose(get, tab, close.nextActiveTabId)
+      selectAfterClose(get, tab, close.nextActiveTabId, closedInBackground)
     }
   }
   const closeAsToday = (): void => {
