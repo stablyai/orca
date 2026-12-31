@@ -46,6 +46,9 @@ vi.mock('../../cdp/transport/cdp-ws-proxy', () => ({
       return 9222
     }
     pointAtNextNode() {}
+    missesFrames() {
+      return false
+    }
   }
 }))
 overrideBridgeWebContentsLookup(mocks.fromId)
