@@ -1,6 +1,7 @@
 // Starts the agent-question reconciler when the orchestration database opens: it follows each
 // installed chat host's status observations and every terminal agent's phase changes.
 import type { OrchestrationDb } from '../../db/orchestration-db'
+import { backgroundAnswerWaitMs } from '#shared/agent-status/child-work/agent-background-work'
 import { QuestionReconciler, type QuestionReconcilerDeps } from './question-reconciler'
 import {
   getStructuredAgentSessionHost,
@@ -17,8 +18,11 @@ import {
 
 export type QuestionReconcilerInstall = Omit<
   QuestionReconcilerDeps,
-  'terminalParty' | 'reads' | 'notices'
+  'terminalParty' | 'reads' | 'readable' | 'notices'
 > & {
+  /** Settles once this start has brought back what takers run in, or gave up on it. */
+  takersBack: Promise<unknown>
+  isShuttingDown(): boolean
   reads: Omit<QuestionPartyReads, 'chatRunning'>
   /** As the reconciler's, with the chat status reader for the notice's wording. */
   notices(
@@ -37,7 +41,25 @@ export function installQuestionReconciler(
   install: QuestionReconcilerInstall
 ): { reconciler: QuestionReconciler; stop: () => void } {
   const terminalParty = (handle: string | null) => (handle ? `terminal:${handle}` : null)
+  let takersBack = false
   let readChat: ObservedChatStateReader | null = null
+  /** Decides again for each chat held only by background work, once that ran too long to answer. */
+  const workLimits = new Map<string, ReturnType<typeof setTimeout>>()
+  /** Background work the chat's finished turn left running wakes it again, so it may still answer. */
+  const awaitsOwnWork = (sessionId: string): boolean => {
+    const work = getStructuredAgentSessionHost()?.reads.readBackgroundWork(sessionId)
+    const waitMs = work ? backgroundAnswerWaitMs(work, Date.now()) : 0
+    clearTimeout(workLimits.get(sessionId))
+    workLimits.delete(sessionId)
+    if (waitMs > 0 && waitMs !== Infinity) {
+      const limit = setTimeout(() => {
+        workLimits.delete(sessionId)
+        reconciler.chatObserved(sessionId, false)
+      }, waitMs)
+      workLimits.set(sessionId, limit.unref())
+    }
+    return waitMs > 0
+  }
   const readChatNow: ChatStateReader = async (sessionId) => {
     const state = (await readChat?.(sessionId)) ?? null
     if (state !== 'overtaken') {
@@ -48,6 +70,7 @@ export function installQuestionReconciler(
   }
   const reconciler = new QuestionReconciler(db, {
     ...install,
+    readable: () => takersBack && !install.isShuttingDown(),
     notices: (taker, messageIds) => install.notices(taker, messageIds, readChatNow),
     reads: {
       ...install.reads,
@@ -57,24 +80,43 @@ export function installQuestionReconciler(
         if (!state) {
           return null
         }
-        return chatMayAnswerAfterPerson(state) ? 'awaits-person' : chatTurnRunning(state)
+        if (chatMayAnswerAfterPerson(state)) {
+          return 'awaits-person'
+        }
+        if (chatTurnRunning(state)) {
+          return true
+        }
+        const last = state.latestRequest
+        if (last?.turnState !== 'completed' || last.outcome !== 'success') {
+          return null
+        }
+        return awaitsOwnWork(sessionId)
       }
     },
     terminalParty: (ptyId) => terminalParty(install.terminalOfPty(ptyId))
   })
   const followChats = () => {
     readChat = null
-    return getStructuredAgentSessionHost()?.subscribeTurnCompletions({
+    const host = getStructuredAgentSessionHost()
+    const stopTurns = host?.subscribeTurnCompletions({
       id: 'agent-question-reconciler',
       emit: () => undefined,
       readsState: (read) => (readChat = read),
       onObserved: (sessionId, running) => reconciler.chatObserved(sessionId, running),
       onClosed: (sessionId) => reconciler.chatObserved(sessionId, false)
     })
+    // Work can end, or its result be reacted to, without a new status of the chat.
+    const stopWork = host?.reads.subscribeBackgroundWork((sessionId) =>
+      reconciler.chatObserved(sessionId, false)
+    )
+    return () => {
+      stopTurns?.()
+      stopWork?.()
+    }
   }
   let stopChats = followChats()
   const stopHost = onStructuredAgentSessionHostChanged(() => {
-    stopChats?.()
+    stopChats()
     stopChats = followChats()
     // A new host reads the chats and sender records an earlier decision couldn't.
     reconciler.decideAll()
@@ -88,18 +130,29 @@ export function installQuestionReconciler(
       reconciler.paneChanged(change.paneKey, party)
     }
   })
-  // A chat taker is decided once a chat host can read it; until then it would read as stopped.
-  const stopEdges = reconciler.start(
-    (taker) => !taker.startsWith('session:') || getStructuredAgentSessionHost() !== null
-  )
+  const stopEdges = reconciler.start(() => false)
+  let stopped = false
+  void install.takersBack.then(() => {
+    // A quit during the start may already have closed the database.
+    if (stopped || install.isShuttingDown()) {
+      return
+    }
+    takersBack = true
+    // A chat taker is decided once a chat host can read it; until then it would read as stopped.
+    reconciler.decideAll(
+      (taker) => !taker.startsWith('session:') || getStructuredAgentSessionHost() !== null
+    )
+  })
   return {
     reconciler,
     stop: () => {
+      stopped = true
       stopEdges()
       stopPanes()
       stopPtys()
       stopHost()
-      stopChats?.()
+      stopChats()
+      workLimits.forEach((timer) => clearTimeout(timer))
     }
   }
 }

@@ -15,6 +15,7 @@ import { findCodexStoreRollout } from '../rollouts/codex-store-rollout'
 import { listCodexSessionRolloutFilesIncrementally } from '../rollouts/codex-session-file-listing'
 import { parseCodexRolloutThreadId } from '../rollouts/codex-rollout-thread-id'
 import { prepareCodexAccountRestartResume } from './codex-legacy-session-resume'
+import { installCodexHistoryBases } from './codex-rollout-history-bases'
 
 async function replaceStaleTarget(targetPath: string, install: () => Promise<void>): Promise<void> {
   const backup = join(
@@ -61,9 +62,13 @@ type CodexThreadAccountMoveArgs = {
   toHome: string
 }
 
-async function threadRolloutSegmentIds(home: string, threadId: string): Promise<Set<string>> {
+async function threadRolloutSegments(
+  home: string,
+  threadId: string
+): Promise<{ ids: Set<string>; paths: string[] }> {
   const wanted = threadId.toLowerCase()
   const ids = new Set([wanted])
+  const paths: string[] = []
   const rollouts = listCodexSessionRolloutFilesIncrementally(
     join(home, 'sessions'),
     { batchSize: 256, yieldMs: 0 },
@@ -78,19 +83,29 @@ async function threadRolloutSegmentIds(home: string, threadId: string): Promise<
     const rollout = parseCodexRolloutThreadId(filePath)
     if (rollout?.threadId === wanted) {
       ids.add(rollout.segmentId)
+      paths.push(filePath)
     }
   }
-  return ids
+  return { ids, paths }
 }
 
 /** Codex resumes a thread only from a rollout in its own CODEX_HOME, and the background history
  *  bridge may not have linked it yet, so a chat moving accounts brings its rollout along first.
- *  A thread can span several `_<rollout id>` rollouts, each chaining to the last, so all move. */
+ *  A thread can span several `_<rollout id>` rollouts, each chaining to the last, so all move,
+ *  after the other threads' rollouts they continue from. */
 export async function moveCodexThreadIntoAccountHome(
   args: CodexThreadAccountMoveArgs
 ): Promise<void> {
   const { threadId, ...homes } = args
-  for (const rolloutId of await threadRolloutSegmentIds(homes.fromHome, threadId)) {
+  const segments = await threadRolloutSegments(homes.fromHome, threadId)
+  await installCodexHistoryBases({
+    rolloutPaths: segments.paths,
+    sourceHome: homes.fromHome,
+    targetHome: homes.toHome,
+    checkNamed: homes.checkNamed,
+    systemCodexHomePath: getSystemCodexHomePath()
+  })
+  for (const rolloutId of segments.ids) {
     await moveCodexRolloutIntoAccountHome({ ...homes, rolloutId })
   }
 }

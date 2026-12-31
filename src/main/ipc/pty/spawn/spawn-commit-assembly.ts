@@ -1,6 +1,6 @@
 import type { CodexResumeLaunch } from '../../../pty/host-env/codex-resume'
 import { readTerminalStartFailure } from '#shared/terminal/pty/lifecycle/terminal-start-failure'
-import type { PtySpawnSizeSeed } from './spawn-size-seed'
+import type { PtySpawnSizeSeed } from '../../../pty/delivery/spawn-size-seed'
 import { makePaneKey } from '#shared/workspace-layout/stable-pane-id'
 import { isValidTerminalTabId } from '#shared/workspace-layout/terminal-surfaces/terminal-tab-id'
 import type { AgentSessionClaimedSpawnResult } from '#shared/agent-session/lifecycle/operations/agent-session-host-authority'
@@ -18,14 +18,14 @@ import type {
   CodexPaneHomeRoute
 } from '../../../codex/configuration/homes/codex-pane-account-registry-types'
 import type { CodexAccountSelectionTarget } from '#shared/agent-accounts/codex/codex-selection-lane'
-import type { PtySpawnTiming } from './pty-spawn-timing'
+import type { PtySpawnTiming } from '../../../pty/spawn/pty-spawn-timing'
 import type { TerminalMcpPaneLaunch } from '../../../mcp-servers/terminal/terminal-mcp-launch'
 import type { CodexHomePtySpawnedLifecycleArgs } from '../../../pty/host-env/types'
 import {
   codexReattachedHomeRouteField,
   shouldSkipCodexHomeEnvForWindowsShell
 } from '../../../pty/host-env/codex-home'
-import { commitAttachedPtySize } from '../delivery/attached-pty-size'
+import { commitAttachedPtySize } from '../../../pty/delivery/attached-pty-size'
 import { seedTerminalRestoreRecordsFromSpawnResult } from '../pane/agent-session-owners'
 import {
   admitProviderReattachLaunchIdentity,

@@ -203,6 +203,19 @@ it('reads a direct Codex command exit from the result header, never from stdout'
   expect(result(header(0) + failure)).not.toHaveProperty('isError')
 })
 
+it('reads a failed Codex shell_command from its Exit code header', () => {
+  // Why: shell_command results start with `Exit code:`, not `Chunk ID:`, so failures showed a checkmark.
+  const header = (code: number) => `Exit code: ${code}\nWall time: 1.2 seconds\nOutput:\n`
+  const result = (output: string) =>
+    decodeCodexTranscriptLine(
+      responseItem({ type: 'function_call_output', call_id: 'cmd', output }),
+      'id'
+    )?.blocks[0]
+  const failure = `${header(1)}FAIL auth.test.ts\n`
+  expect(result(failure)).toMatchObject({ isError: true })
+  expect(result(header(0) + failure)).not.toHaveProperty('isError')
+})
+
 describe('Codex tools run from a script', () => {
   const lines = readFileSync(
     new URL('../../codex/__fixtures__/codex-rollout-a-0.162.1.jsonl', import.meta.url),

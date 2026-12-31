@@ -15,6 +15,7 @@ import type { StructuredAgentSessionHost } from '../../native-chat/agent-session
 import type { LaunchOptionsStageTarget } from '../../runtime/agent-session/records/agent-session-record-options'
 import type { OrcaRuntimeService } from '../../runtime/orca-runtime'
 import { workspaceConversationKeys } from '../../runtime/agent-session/records/agent-session-conversation-key-index'
+import { structuredWorkerIdentities } from '../../runtime/orchestration/terminal-authority/structured-sessions/structured-worker-identity'
 import { readBotGroupPermissionSessions } from '../groups/bot-group-permission-sessions'
 import { botHomeRootOf } from '../workspaces/bot-home-chat-name'
 import { botDefaultTarget } from './bot-provider-switch-sync'
@@ -42,6 +43,12 @@ function excludedNonHomeRoots(
       .map((r) => (r && typeof r === 'object' ? Object.values(r)[0] : null))
       .filter((id): id is string => typeof id === 'string')
   )
+  // A worker already has its own launch when its chat opens, before the dispatch records its session.
+  for (const root of nonHomeRoots) {
+    if (structuredWorkerIdentities.getBySessionId(root)) {
+      excluded.add(root)
+    }
+  }
   const ownIds = runtime.parts.commands.automations
     .listForScope()
     .automations.filter((a) => a.bot?.botId === botId && a.bot.runsIn === 'new' && a.bot.agentSetup)

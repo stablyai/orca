@@ -1,4 +1,5 @@
 import { GIT_NUMSTAT_PREFIX } from './terminal-git-brace-rename-links'
+import { TERMINAL_LINE_HASH_FRAGMENT } from './terminal-file-url-target'
 import { detectQuotedSpacedPathRanges } from './terminal-spaced-path-candidates'
 import {
   canStartHardWrappedPath,
@@ -10,7 +11,7 @@ import {
   isHardWrappedPathContinuation,
   isHardWrappedPathFragment,
   isIncompleteHardWrappedPathStart,
-  withHardWrappedLineHashFragment,
+  sliceHardWrappedPathFragmentRow,
   type HardWrappedPathFragmentRow
 } from './hard-wrapped-terminal-path-fragments'
 import type {
@@ -29,12 +30,16 @@ export type WrappedLogicalLine = {
   rows: WrappedLogicalRow[]
   fingerprint: string
   numstatEnd?: number
+  // Where a path joined from hard-wrapped rows ends; the text after it only gives the path's line.
+  joinedPathEnd?: number
   // xterm treats a multiline range as covering the blank tail of its first row.
   linkRangeRow?: number
 }
 
 const MAX_SOFT_WRAPPED_LINK_ROWS = 200
 const MAX_SOFT_WRAPPED_LINK_CHARS = 20_000
+const NOT_A_LINE_AFTER_PATH_PATTERN = /^(?:["']:\d|\]?[([])/
+const WHOLE_LINE_HASH_PATTERN = new RegExp(`^(?:${TERMINAL_LINE_HASH_FRAGMENT})$`, 'u')
 const PATH_OPEN_QUOTE_PATTERN = /["'“‘]/
 
 function translateLineWithCells(
@@ -89,25 +94,69 @@ export function translateLineWithColumns(line: TerminalLinkBufferLine): {
   }
 }
 
+function toPathFragmentRow(line: TerminalLinkBufferLine): HardWrappedPathFragmentRow {
+  const { text, columns } = translateLineWithColumns(line)
+  return { text, sourceText: text, columns, isWrapped: line.isWrapped, lineLength: line.length }
+}
+
 function trimHardWrappedPathRow(line: TerminalLinkBufferLine): HardWrappedPathFragmentRow | null {
-  const translated = translateLineWithColumns(line)
-  const startIndex = translated.text.search(/\S/)
-  if (startIndex === -1) {
-    return null
-  }
+  const row = toPathFragmentRow(line)
+  const startIndex = row.text.search(/\S/)
+  return startIndex === -1
+    ? null
+    : sliceHardWrappedPathFragmentRow(row, startIndex, row.text.trimEnd().length)
+}
 
-  let endIndex = translated.text.length
-  while (endIndex > startIndex && /\s/.test(translated.text[endIndex - 1])) {
-    endIndex--
-  }
+function printedEndColumn(row: HardWrappedPathFragmentRow): number {
+  return row.columns[row.text.trimEnd().length]
+}
 
-  return {
-    text: translated.text.slice(startIndex, endIndex),
-    sourceText: translated.text,
-    columns: translated.columns.slice(startIndex, endIndex + 1),
-    isWrapped: line.isWrapped,
-    lineLength: line.length
+/** A joined path's closing row with the text after the path, where tools print the line (`", line 12`, `#L10`). */
+function closingRowsWithLine(
+  buffer: TerminalLinkBuffer,
+  closing: { row: HardWrappedPathFragmentRow; y: number },
+  prefix: HardWrappedPathFragmentRow,
+  previousRow: HardWrappedPathFragmentRow
+): HardWrappedPathFragmentRow[] {
+  const line = buffer.getLine(closing.y)
+  const softWrappedLine = buffer.getLine(closing.y + 1)
+  let rows = [closing.row]
+  if (line && softWrappedLine?.isWrapped) {
+    // Why: a soft wrap can split the line text at a space (`", line ` + `339`), so keep the row's end.
+    const row = toPathFragmentRow(line)
+    rows = [
+      sliceHardWrappedPathFragmentRow(row, row.text.search(/\S/), row.text.length),
+      toPathFragmentRow(softWrappedLine)
+    ]
   }
+  const text = rows.map((row) => row.text).join('')
+  const textAfterPath = text.slice(prefix.text.length)
+  // Why: a compact JSON value (`{"src/a.ts":95}`), a Markdown target (`[src/a.ts](url)`) or a tag (`src/a.ts[error]`) would read as a line or more path.
+  if (NOT_A_LINE_AFTER_PATH_PATTERN.test(textAfterPath)) {
+    return [prefix]
+  }
+  const nextLine = buffer.getLine(closing.y + rows.length)
+  const [lastRow] = rows.slice(-1)
+  let remaining = text.length
+  if (nextLine?.isWrapped) {
+    remaining = text.search(/\d*$/)
+  } else if (
+    // Why: a hard wrap may cut the last number (`line 33` + `9`), but not a whole `#L10` or a row that ends before the path's rows.
+    nextLine &&
+    !WHOLE_LINE_HASH_PATTERN.test(textAfterPath.trimEnd()) &&
+    (lastRow.isWrapped || printedEndColumn(lastRow) >= printedEndColumn(previousRow)) &&
+    /^\s*\d/.test(nextLine.translateToString(true))
+  ) {
+    remaining = text.trimEnd().search(/\d*$/)
+  }
+  const kept: HardWrappedPathFragmentRow[] = []
+  for (const row of rows) {
+    if (remaining > 0) {
+      kept.push(sliceHardWrappedPathFragmentRow(row, 0, Math.min(remaining, row.text.length)))
+    }
+    remaining -= row.text.length
+  }
+  return kept
 }
 
 function toWrappedLogicalRow(
@@ -345,16 +394,28 @@ export function buildHardWrappedPathLogicalLineCandidates(
       reachedMixedContinuation = true
       const finalPrefix = getHardWrappedPathPrefix(sourceRow.row, sourceRow.fragmentText)
       if (finalPrefix && finalPrefix.text.length < sourceRow.row.text.length) {
-        const canClosePath = canStartHardWrappedPath(boundaryText + finalPrefix.text)
-        // Why: `#` ends a wrapped path's rows (`on.tsx#anchor`), but a closing `#L10` is still the path's line.
-        const nextLine = buffer.getLine(sourceRow.y + 1)
-        const closingRow = withHardWrappedLineHashFragment(sourceRow.row, finalPrefix, nextLine)
-        boundaryRows.push(toWrappedLogicalRow(closingRow, sourceRow.y, boundaryText.length))
-        boundaryText += closingRow.text
-        if (sourceRow.y >= currentY && canClosePath) {
+        const joinedPath = boundaryText + finalPrefix.text
+        // Why: `#` ends a wrapped path's rows (`on.tsx#anchor`), but the text after it can still name the path's line.
+        const closingRows = closingRowsWithLine(
+          buffer,
+          sourceRow,
+          finalPrefix,
+          sourceRows[rowIndex - 1].row
+        )
+        for (const [offset, row] of closingRows.entries()) {
+          boundaryRows.push(toWrappedLogicalRow(row, sourceRow.y + offset, boundaryText.length))
+          boundaryText += row.text
+        }
+        if (sourceRow.y >= currentY && canStartHardWrappedPath(joinedPath)) {
           // Why: only the first mixed continuation can close a hard-wrapped path;
           // emitting more boundary combinations can merge sibling links.
-          candidates.push(toWrappedLogicalLine(boundaryRows, boundaryText))
+          const closed = toWrappedLogicalLine(boundaryRows, boundaryText)
+          candidates.push({
+            ...closed,
+            joinedPathEnd: joinedPath.length,
+            // A soft-wrapped line of the same rows also offers the links after the path.
+            fingerprint: `${closed.fingerprint}\0${joinedPath.length}`
+          })
         }
       }
       break
