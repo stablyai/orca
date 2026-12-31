@@ -3420,6 +3420,11 @@
     },
     "bottomBar": {
       "new": "新增"
+    },
+    "beside": {
+      "opensFullScreen": "這會以全螢幕開啟",
+      "nothingOpen": "沒有開啟的項目",
+      "pickFromList": "從清單中選擇一項，在這裡開啟。"
     }
   },
   "hooks": {
