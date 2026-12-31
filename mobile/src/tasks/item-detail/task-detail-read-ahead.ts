@@ -11,12 +11,14 @@ type GitHubTask = Extract<TaskItem, { provider: 'github' }>
 // A tap ends within a second of its press; anything older was not opened.
 const PRESS_LASTS_MS = 5_000
 
-type TaskDetailRead = { reply: Promise<RpcResponse>; startedAt: number }
+let ahead: {
+  client: RpcClient
+  item: GitHubTask
+  askedAt: number
+  reply: Promise<RpcResponse>
+} | null = null
 
-let ahead: (TaskDetailRead & { client: RpcClient; item: GitHubTask }) | null = null
-
-/** A GitHub item's details, exactly as listed; `canonical` for the person's own Refresh. */
-export function readGitHubTaskDetail(
+function askGitHub(
   client: RpcClient,
   { source }: GitHubTask,
   canonical: boolean
@@ -39,19 +41,34 @@ export function readTaskDetailAhead(client: RpcClient, item: TaskItem): void {
   if (item.provider !== 'github') {
     return
   }
-  const reply = readAhead(client, async () => readGitHubTaskDetail(client, item, false))
+  const reply = readAhead(client, async () => askGitHub(client, item, false))
   // The opened page says what failed.
   reply?.catch(() => {})
-  ahead = reply && { client, item, startedAt: Date.now(), reply }
+  ahead = reply && { client, item, askedAt: Date.now(), reply }
 }
 
-/** The read the press that opened this item sent, once. */
-export function takeTaskDetailAhead(client: RpcClient, item: GitHubTask): TaskDetailRead | null {
-  const taken = ahead
+/** A GitHub item's details for its page: what the press that opened it asked for, else a read now. */
+export async function readGitHubTask(
+  client: RpcClient,
+  item: GitHubTask,
+  /** The person's own Refresh. */
+  canonical: boolean,
+  isOpening: boolean
+): Promise<{ reply: RpcResponse; askedAt: number }> {
+  const now = Date.now()
+  const pressed = ahead
   ahead = null
-  return taken?.client === client &&
-    sameGitHubTask(taken.item, item) &&
-    Date.now() - taken.startedAt < PRESS_LASTS_MS
-    ? taken
-    : null
+  if (
+    isOpening &&
+    pressed?.client === client &&
+    sameGitHubTask(pressed.item, item) &&
+    now - pressed.askedAt < PRESS_LASTS_MS
+  ) {
+    const reply = await pressed.reply.catch(() => null)
+    // A refused press is asked again, so only that second refusal is shown.
+    if (reply?.ok) {
+      return { reply, askedAt: pressed.askedAt }
+    }
+  }
+  return { reply: await askGitHub(client, item, canonical), askedAt: now }
 }

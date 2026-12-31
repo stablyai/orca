@@ -6,7 +6,7 @@ import {
   taskItemResultKey
 } from './github-task-identity'
 import { withKeptDetail } from './kept-task-detail'
-import { readGitHubTaskDetail, takeTaskDetailAhead } from './task-detail-read-ahead'
+import { readGitHubTask } from './task-detail-read-ahead'
 import type { DetailPayload } from '../mobile-tasks-provider-detail-types'
 import {
   matchesGitHubWorkItemTarget,
@@ -112,11 +112,11 @@ export function useMobileTasksItemDetailLoading<Model extends ItemDetailLoadingI
     const wakeWslDistro = canonical || previous !== actionItem
     const afterEdit = !canonical && previous?.key === actionItem.key && previous !== actionItem
     lastLoadedItem.current = actionItem
-    let startedAt = Date.now()
-    const showDetail = (read: DetailPayload) =>
+    const startedAt = Date.now()
+    const showDetail = (read: DetailPayload, askedAt = startedAt) =>
       setItemDetail(
         actionItem,
-        (kept) => withKeptDetail(actionItem, read, kept, startedAt),
+        (kept) => withKeptDetail(actionItem, read, kept, askedAt),
         Date.now()
       )
     const isSaving = () => savingItems.current.has(taskItemResultKey(actionItem))
@@ -126,32 +126,28 @@ export function useMobileTasksItemDetailLoading<Model extends ItemDetailLoadingI
     const loadDetails = async (): Promise<void> => {
       if (actionItem.provider === 'github') {
         const target = requireGitHubTaskTarget(actionItem.source)
-        const ask = () => readGitHubTaskDetail(client, actionItem, canonical)
-        const pressed = previous ? null : takeTaskDetailAhead(client, actionItem)
-        const early = await pressed?.reply.catch(() => null)
-        if (pressed && early?.ok) {
-          startedAt = pressed.startedAt
-        }
-        // A refused press is asked again, so only that second refusal is shown.
-        const reply = early?.ok ? early : await ask()
+        const { reply, askedAt } = await readGitHubTask(client, actionItem, canonical, !previous)
         const details = githubItemDetailRead.interpret(reply)
         if (!details?.item || !matchesGitHubWorkItemTarget(details.item, target)) {
           throw new GitHubWorkItemTargetError(target)
         }
         if (!stale) {
-          showDetail({
-            provider: 'github',
-            targetKey: githubTaskKey(actionItem.source),
-            body: details.body ?? '',
-            bodyUnavailable: details.bodyUnavailable,
-            imageUrls: details.bodyImageUrls,
-            comments: details.comments ?? [],
-            commentsLoaded: details.commentsLoaded,
-            labels: details.item?.labels ?? actionItem.source.labels,
-            assignees: details.assignees ?? [],
-            headSha: details.headSha,
-            checks: details.checks ?? []
-          })
+          showDetail(
+            {
+              provider: 'github',
+              targetKey: githubTaskKey(actionItem.source),
+              body: details.body ?? '',
+              bodyUnavailable: details.bodyUnavailable,
+              imageUrls: details.bodyImageUrls,
+              comments: details.comments ?? [],
+              commentsLoaded: details.commentsLoaded,
+              labels: details.item?.labels ?? actionItem.source.labels,
+              assignees: details.assignees ?? [],
+              headSha: details.headSha,
+              checks: details.checks ?? []
+            },
+            askedAt
+          )
           if (isSaving()) {
             return
           }
