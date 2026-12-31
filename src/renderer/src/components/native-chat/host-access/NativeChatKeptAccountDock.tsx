@@ -76,7 +76,7 @@ function JoinedCard({ card, children }: { card: React.ReactNode; children: React
 
 function Removed({ account, sending, send }: KeptChat & { account: KeptChatAccount }) {
   const t = useTranslate()
-  const name = account.label ?? t('accounts.claude.systemDefault', 'System default')
+  const name = account.label ?? t('accounts.managedData.system', 'System default')
   return (
     <>
       <p className="min-w-0 grow shrink-[0.01] truncate select-text py-px leading-5 whitespace-nowrap text-foreground">
