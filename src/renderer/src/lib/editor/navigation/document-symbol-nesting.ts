@@ -25,16 +25,25 @@ export function findReachablePrivateMembers(
     endColumn: column
   }
   const members = symbols
-    .filter((symbol) => symbol.name === privateName)
-    .map((symbol) => ({
-      symbol,
+    .flatMap((symbol, index) => {
+      if (symbol.name !== privateName) {
+        return []
+      }
+      // Containers come first, so the closest one before the member is its holder.
       // An unnamed class has no symbol of its own, so its members may have no holder (-1).
-      holder: symbols.findLastIndex((outer) => rangeContains(outer.range, symbol.range))
-    }))
+      let holder = index - 1
+      while (holder >= 0 && !rangeContains(symbols[holder].range, symbol.range)) {
+        holder -= 1
+      }
+      return [{ symbol, holder }]
+    })
     .filter(({ holder }) => holder === -1 || rangeContains(symbols[holder].range, cursor))
   const innermost = Math.max(...members.map(({ holder }) => holder))
   return members.filter(({ holder }) => holder === innermost).map(({ symbol }) => symbol)
 }
+
+// Monaco walks the outline recursively, so a generated file nested thousands deep would overflow the call stack.
+const MAX_NESTING = 100
 
 /** Nests symbols by strict range containment so sticky scroll pins container headers. */
 export function nestDocumentSymbols(symbols: CachedDocumentSymbol[]): CachedDocumentSymbol[] {
@@ -52,7 +61,10 @@ export function nestDocumentSymbols(symbols: CachedDocumentSymbol[]): CachedDocu
       roots.push(symbol)
     }
     // Monaco's sticky scroll looks through only one container that shares its parent's line.
-    if (!stack.slice(-2, -1).some((outer) => nameLine(outer) === nameLine(symbol))) {
+    if (
+      stack.length < MAX_NESTING &&
+      !stack.slice(-2, -1).some((outer) => nameLine(outer) === nameLine(symbol))
+    ) {
       stack.push(symbol)
     }
   }
