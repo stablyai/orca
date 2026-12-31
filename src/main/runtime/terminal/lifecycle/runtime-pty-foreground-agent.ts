@@ -25,12 +25,14 @@ type Dependencies = {
   finishDelayedSnapshot(ptyId: string, changed: boolean): void
   /** Main's attach of a surviving session, while in flight; it can restore the launch's agent. */
   pendingAttach(ptyId: string): Promise<unknown> | undefined
+  /** Whether the program in front turned bracketed paste on; undefined when main cannot tell. */
+  takesPaste(ptyId: string): Promise<boolean | undefined>
 }
 
 const NATIVE_CLAUDE_VERSION_NAME = /^\d+\.\d+\.\d+$/
 // An agent can run inside these without showing in this host's process tree.
 const AGENT_HIDING_PROCESS_NAME =
-  /(?:^|[\\/])(?:tmux|screen|zellij|ssh|mosh-client|docker|podman|wsl|kiro-cli-term)(?:\.exe)?$/i
+  /(?:^|[\\/])(?:tmux(?:: client)?|screen(?:-[\d.]+)?|tmate|dtach|abduco|zellij|ssh|mosh-client|docker|podman|wsl|kiro-cli-term)(?:\.exe)?$/i
 // Main attaches 4 surviving sessions at a time; past this a stuck attach no longer delays the scan.
 const PENDING_ATTACH_WAIT_MS = 10_000
 
@@ -367,18 +369,25 @@ export class RuntimePtyForegroundAgent {
       return false
     }
     const read = await withTimeoutResult(
-      this.confirm(controller, ptyId),
+      this.confirm(controller, ptyId).then(async (name) => ({
+        name: name ?? '',
+        takesPaste: await this.deps.takesPaste(ptyId)
+      })),
       TERMINAL_INTERACTIVE_WAIT_PROBE_TIMEOUT_MS
     )
-    const name = (read.ok && read.value) || ''
+    if (!read.ok) {
+      return false
+    }
+    const { name, takesPaste } = read.value
     return (
       name !== '' &&
       !NATIVE_CLAUDE_VERSION_NAME.test(name) &&
       recognizeAgentProcess(name) === null &&
       recognizeCustomCliAgentProcess(name) === null &&
       !AGENT_HIDING_PROCESS_NAME.test(name) &&
-      // Windows and Kiro's relay can name the shell while a command runs in it.
-      (!isShellProcess(name) || isShellInFront(pty))
+      // Windows and Kiro's relay can name the shell while a command runs in it. Any other program can
+      // wrap an agent, but agents turn bracketed paste on, also through a remote session.
+      (isShellProcess(name) ? isShellInFront(pty) : takesPaste === false)
     )
   }
 

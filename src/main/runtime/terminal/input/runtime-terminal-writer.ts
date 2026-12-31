@@ -34,6 +34,8 @@ export type RuntimeTerminalWriteOptions = {
   submitsPrompt?: true
   /** The bytes about to be sent as Enter, which can be more than one. */
   onEnterInput?: (input: string) => void
+  /** The text to type once the interrupt went first: only then is the program that reads it in front. */
+  prepareTextAfterInterrupt?: () => Promise<string | undefined>
   /** A cancelled request stops only the waits before typing: its client can ask for the result later. */
   finishOnceTyping?: true
 }
@@ -102,7 +104,10 @@ export class RuntimeTerminalWriter {
     }
     const generation = this.foreground.generationOf(ptyId)
     // The terminal can restart during a wait; the input was not meant for the new process.
-    const assertSameProcess = (): void => {
+    const assertCurrent = (): void => {
+      if (options.signal?.aborted) {
+        throw new Error('request_aborted')
+      }
       if (this.foreground.generationOf(ptyId) !== generation) {
         throw new Error('terminal_handle_stale')
       }
@@ -110,10 +115,7 @@ export class RuntimeTerminalWriter {
     // An idle agent such as Codex quits on Ctrl+C and its shell would run the text, so an unproven
     // foreground keeps the interrupt last.
     const interruptsFirst = await this.foreground.provesNoAgent(ptyId)
-    if (options.signal?.aborted) {
-      throw new Error('request_aborted')
-    }
-    assertSameProcess()
+    assertCurrent()
     if (!interruptsFirst) {
       return this.writeActionWithinLimit(ptyId, action, payload, options)
     }
@@ -122,8 +124,10 @@ export class RuntimeTerminalWriter {
       return settlement
     }
     await waitForTerminalWriteDelay(INTERRUPT_SETTLE_MS, options.signal)
-    assertSameProcess()
-    return this.writeActionWithinLimit(ptyId, { ...action, interrupt: false }, payload, options)
+    assertCurrent()
+    const text = (await options.prepareTextAfterInterrupt?.()) ?? action.text
+    assertCurrent()
+    return this.writeActionWithinLimit(ptyId, { text, enter: action.enter }, payload, options)
   }
 
   private async writeActionWithinLimit(

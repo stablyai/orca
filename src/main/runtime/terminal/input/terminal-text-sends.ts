@@ -93,6 +93,12 @@ export class TerminalTextSends {
           ...(options.finishOnceTyping ? { signal: undefined } : {}),
           onEnterInput: (input) => {
             bytesWritten += Buffer.byteLength(input, 'utf8') - AGENT_PROMPT_SUBMIT.length
+          },
+          prepareTextAfterInterrupt: async () => {
+            const { text } = await this.pasteLongBlockIntoShell(ptyId, input)
+            bytesWritten +=
+              Buffer.byteLength(text ?? '', 'utf8') - Buffer.byteLength(input.text ?? '', 'utf8')
+            return text
           }
         },
         payload

@@ -148,3 +148,33 @@ it('keeps the interrupt behind the text for a hand-started Codex, which would qu
   )
   expect(write.mock.calls.map((call: unknown[]) => call[1])).toEqual(['fix the tests', '\r\x03'])
 })
+
+it('pastes a long block into the macOS shell an interrupt brought back, which would run only part of it', async () => {
+  vi.spyOn(process, 'platform', 'get').mockReturnValue('darwin')
+  const foreground: { foregroundKind: 'shell' | 'non-shell'; processName: string } = {
+    foregroundKind: 'non-shell',
+    processName: 'python3'
+  }
+  const { runtime, write } = await createRuntime(null, {
+    launchAgent: null,
+    confirmForegroundProcess: async () => foreground.processName,
+    foregroundObservation: foreground,
+    getAgentStatusSnapshotForPane: () => []
+  })
+  runtime.parts.ingestion.onPtyData(PTY_ID, '% python3 -m http.server\r\n\x1b[?2004l', 2)
+  write.mockImplementationOnce(() => {
+    Object.assign(foreground, { foregroundKind: 'shell', processName: 'zsh' })
+    runtime.parts.ingestion.onPtyData(PTY_ID, '^C\r\n% \x1b[?2004h', 3)
+    return true
+  })
+  const block = Array.from({ length: 60 }, (_, i) => `export SHOP_${i}=${'v'.repeat(30)}`)
+  const sent = await runtime.parts.input.sendTerminal(
+    TERMINAL_HANDLE,
+    { text: block.join('\n'), enter: true, interrupt: true },
+    { inputKind: 'driving' }
+  )
+  const writes = write.mock.calls.map((call: unknown[]) => String(call[1]))
+  expect(writes[0]).toBe('\x03')
+  expect(writes.slice(1).join('')).toBe(`\x1b[200~${block.join('\r')}\x1b[201~\r`)
+  expect(sent.bytesWritten).toBe(Buffer.byteLength(writes.join('')))
+})
