@@ -201,6 +201,16 @@ export const WINDOWS_PACKAGE_PREFIXES = [
 
 // The package tests (windows) job's "Test Windows-specific boundaries" step runs exactly these files.
 export const WINDOWS_BOUNDARY_TESTS = [
+  'src/main/filesystem/folder-return-windows.test.ts',
+  'src/main/filesystem/path-availability-watch.test.ts',
+  'src/main/antigravity/subagents/antigravity-child-failure-notice.test.ts',
+  'src/main/antigravity/subagents/antigravity-child-session-backpressure.test.ts',
+  'src/main/antigravity/subagents/antigravity-child-session-observer.test.ts',
+  'src/main/antigravity/subagents/antigravity-child-session-resilience.test.ts',
+  'src/main/antigravity/subagents/antigravity-swarm-kill-reconciliation.test.ts',
+  'src/main/antigravity/subagents/antigravity-swarm-members.test.ts',
+  'src/main/antigravity/subagents/antigravity-swarm-restart-reconciliation.test.ts',
+  'src/main/acp/timeline/acp-antigravity-background-tasks.test.ts',
   'src/main/windows/windows-job-suspended-child-pipe-access.win32.test.ts',
   'src/main/git/command-runner/git-inherited-output.win32.test.ts',
   'src/main/git/command-runner/git-worker-loss-fences.win32.test.ts',
