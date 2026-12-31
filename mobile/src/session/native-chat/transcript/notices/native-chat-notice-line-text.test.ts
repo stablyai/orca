@@ -20,9 +20,9 @@ const names = { hostName: 'MacBook Pro', agentName: 'Claude' }
 function read(
   text: string,
   failure: AgentSessionFailureFact,
-  { messageNotSent = false, agentName = 'Claude', t = translate as Translate } = {}
+  { messageNotSent, t = translate }: { messageNotSent?: boolean; t?: Translate } = {}
 ) {
-  return noticeWords({ type: 'text', text, failure }, { ...names, agentName }, messageNotSent, t)
+  return noticeWords({ type: 'text', text, failure }, names, messageNotSent, t)
 }
 
 const EXIT = 'Claude stopped before it finished starting. Send your message to try again.'
