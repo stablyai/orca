@@ -1,5 +1,5 @@
 import { ImeTextarea } from '@/lib/text-input/ime/ime-text-field'
-import { useEffect, useEffectEvent, useId, useRef, useState } from 'react'
+import { useId, useRef } from 'react'
 import {
   ChevronDown,
   ChevronRight,
@@ -13,14 +13,12 @@ import { Button } from '@/components/ui/button'
 import { Collapse } from '@/components/ui/collapse'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
 import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group'
-import { useSaveOnClose } from '@/app-shell/shutdown/use-save-on-close'
 import { isScreenSubmitShortcut } from '@/lib/keyboard/screen-submit-shortcut'
 import { useTranslate } from '@/i18n/use-translate'
 import {
   getBrowserAnnotationPayloads,
   GRAB_BUDGET,
-  type BrowserAnnotationIntent,
-  type BrowserPageAnnotation
+  type BrowserAnnotationIntent
 } from '#shared/browser/element-grab/browser-grab-types'
 import { BROWSER_ANNOTATION_INTENT_OPTIONS } from '../describe-page/browser-annotation-geometry'
 import { browserAnnotationCopyTooltip } from './delivery/BrowserAnnotationSendMenuContent'
@@ -28,10 +26,9 @@ import { BrowserAnnotationSendMenu } from './delivery/BrowserAnnotationSendMenu'
 import { SendNotesSlot } from '@/components/editor/review-note-delivery/SendNotesButton'
 import { useClearNotesConfirm } from '@/components/editor/review-note-delivery/notes-copy-clear'
 import { browserAnnotationMatchesPageUrl } from './viewport/browser-annotation-page-url'
-import { useBrowserAnnotationImages } from './delivery/use-browser-annotation-images'
 import { BrowserAnnotationImageStrip } from './delivery/browser-annotation-image-strip'
 import type { BrowserPageAnnotationTrayProps } from '../describe-page/browser-page-types'
-import { isNoteInFlight } from '@/store/slices/diff-comments/notes-send-in-flight'
+import { useAnnotationNoteEdit } from './use-annotation-note-edit'
 import { useAnnotationTrayReveal } from './use-annotation-tray-reveal'
 
 export function BrowserPageAnnotationTray({
@@ -59,101 +56,23 @@ export function BrowserPageAnnotationTray({
 }: BrowserPageAnnotationTrayProps): React.JSX.Element {
   const t = useTranslate()
   const listId = useId()
-  /** The note as it was when its edit began; Cancel goes back to it. */
-  const [editedFrom, setEditedFrom] = useState<BrowserPageAnnotation | null>(null)
-  const [editComment, setEditComment] = useState('')
   const editCommentRef = useRef<HTMLTextAreaElement>(null)
-  const [editIntent, setEditIntent] = useState<BrowserAnnotationIntent>('change')
-  const editImages = useBrowserAnnotationImages(worktreeId)
+  const {
+    editingAnnotationId,
+    editFormRef,
+    editComment,
+    setEditComment,
+    editIntent,
+    setEditIntent,
+    editImages,
+    canSaveEdit,
+    handleStartEdit,
+    handleCancelEdit,
+    handleSaveEdit
+  } = useAnnotationNoteEdit({ browserAnnotations, worktreeId, handleUpdateBrowserAnnotation })
   const { expanded, setExpanded, headerRef } = useAnnotationTrayReveal(revealSignal)
   const clearConfirm = useClearNotesConfirm()
   const ToggleChevron = expanded ? ChevronDown : ChevronRight
-
-  const editedAnnotation = browserAnnotations.find(({ id }) => id === editedFrom?.id)
-
-  // Why: a delete or clear while a row is mid-edit must not leave edit state pointing at nothing.
-  if (editedFrom && !editedAnnotation) {
-    setEditedFrom(null)
-    editImages.resetImages()
-  }
-
-  const handleStartEdit = (annotation: BrowserPageAnnotation): void => {
-    setEditedFrom(annotation)
-    setEditComment(annotation.comment)
-    setEditIntent(annotation.intent)
-    editImages.resetImages(annotation.imagePaths)
-  }
-
-  const closeEdit = (): void => {
-    setEditedFrom(null)
-    editImages.resetImages()
-  }
-
-  const handleCancelEdit = (): void => {
-    // Words already on their way to an agent cannot be taken back.
-    if (
-      editedFrom &&
-      editedAnnotation &&
-      editedAnnotation.payload !== editedFrom.payload &&
-      !isNoteInFlight(editedAnnotation.payload)
-    ) {
-      handleUpdateBrowserAnnotation(
-        editedFrom.id,
-        editedFrom.comment,
-        editedFrom.intent,
-        editedFrom.imagePaths ?? []
-      )
-    }
-    closeEdit()
-  }
-
-  const hasUnsavedEdit =
-    editedAnnotation !== undefined &&
-    Boolean(editComment.trim()) &&
-    (editComment.trim() !== editedAnnotation.comment ||
-      editIntent !== editedAnnotation.intent ||
-      editImages.imagePaths.join('\n') !== (editedAnnotation.imagePaths ?? []).join('\n'))
-  const storeEdit = (): void => {
-    if (editedAnnotation && hasUnsavedEdit) {
-      handleUpdateBrowserAnnotation(
-        editedAnnotation.id,
-        editComment.trim(),
-        editIntent,
-        editImages.imagePaths
-      )
-    }
-  }
-  const canSaveEdit = Boolean(editComment.trim()) && !editImages.saving
-  const handleSaveEdit = (): void => {
-    if (!canSaveEdit) {
-      return
-    }
-    storeEdit()
-    closeEdit()
-  }
-
-  const editFormRef = useRef<HTMLDivElement>(null)
-  // The form stays open: closing it would move the pressed control away before the mouse is released.
-  const storeWhenMovingOn = useEffectEvent((event: Event) => {
-    if (event.target instanceof Node && !editFormRef.current?.contains(event.target)) {
-      storeEdit()
-    }
-  })
-  useEffect(() => {
-    if (!hasUnsavedEdit) {
-      return
-    }
-    // Send takes its prompt on pointerdown, before focus moves; focusin covers the keyboard.
-    const onMovingOn = (event: Event): void => storeWhenMovingOn(event)
-    document.addEventListener('pointerdown', onMovingOn, true)
-    document.addEventListener('focusin', onMovingOn)
-    return () => {
-      document.removeEventListener('pointerdown', onMovingOn, true)
-      document.removeEventListener('focusin', onMovingOn)
-    }
-  }, [hasUnsavedEdit])
-  // Another tool, tab or workspace takes the list away.
-  useSaveOnClose(hasUnsavedEdit ? storeEdit : null)
 
   return (
     <div
@@ -263,7 +182,7 @@ export function BrowserPageAnnotationTray({
       <Collapse id={listId} open={expanded} keepMounted flexColumn className="min-h-0 flex-1">
         <div className="scrollbar-sleek min-h-0 flex-1 overflow-auto border-t border-border p-1.5">
           {browserAnnotations.map((annotation, index) => {
-            const isEditing = annotation.id === editedFrom?.id
+            const isEditing = annotation.id === editingAnnotationId
             return (
               <div
                 key={annotation.id}
