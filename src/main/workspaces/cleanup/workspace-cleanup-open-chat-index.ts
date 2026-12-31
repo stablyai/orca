@@ -25,7 +25,7 @@ export type OpenChatIndexStore = Pick<
 const localWorkspaceConversationKeys: AgentSessionConversationKeys = (inputs) =>
   inputs.location.executionHostId === LOCAL_EXECUTION_HOST_ID ? [inputs.location.workspaceId] : []
 
-export type OpenWorkspaceChatIndex = {
+type OpenWorkspaceChatIndex = {
   collectOpenSessionIds: (
     recordStore: OpenChatIndexStore,
     worktreeId: string,

@@ -18,7 +18,7 @@ import {
   replaceDashboardCards
 } from '../../dashboard/snapshot/dashboard-card-changes'
 
-export type DashboardAgentStatusPatchResult = {
+type DashboardAgentStatusPatchResult = {
   matched: boolean
   snapshot: DashboardSnapshot
 }

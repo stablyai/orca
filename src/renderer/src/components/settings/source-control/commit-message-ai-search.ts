@@ -31,7 +31,7 @@ export const getShowSourceControlAiActionsSearchEntry = createLocalizedCatalog(
   })
 )
 
-export const getActionRecipesSearchEntry = createLocalizedCatalog((): SettingsSearchEntry => ({
+const getActionRecipesSearchEntry = createLocalizedCatalog((): SettingsSearchEntry => ({
   title: translate(
     'auto.components.settings.commit.message.ai.search.3c4e5e5938',
     'Action recipes'

@@ -106,6 +106,8 @@ async function createRig() {
   // What each chat's async-question Skip saved.
   const skippedThrough = new Map<string, string>()
   let skipFails = false
+  /** The bot's unread mail as each hold on an answered chat's workers ended. */
+  const mailAtRelease: number[] = []
 
   const mountHost = async () => {
     const records = buildRecords()
@@ -197,6 +199,12 @@ async function createRig() {
     ({
       parts: {
         bots: {
+          holdQuestionSession: () => () => {
+            mailAtRelease.push(
+              [HOME, SIBLING].flatMap((id) => mail.inbox.getUnreadMessages(`orca_session_id:${id}`))
+                .length
+            )
+          },
           lookAround: { botOfLook: () => null, botOfTidyUp: () => null },
           botItems: {
             openedStore: () => items,
@@ -292,6 +300,7 @@ async function createRig() {
     },
     wakes,
     skippedThrough,
+    mailAtRelease,
     deletedChats,
     failSkips: () => {
       skipFails = true
@@ -542,5 +551,7 @@ describe('sendBotItemMail settles the chat questions an owner answer names', () 
     expect(await sendBotItemMail(rig.runtime, owed)).toBe(true)
     expect(rig.skippedThrough.get(HOME)).toBe('question-row')
     expect(rig.mail.inbox.getMessageById(botItemMailId(owed.id))).toBeTruthy()
+    // A failed send ends its hold, as its retry has no deadline; the retry holds until its mail is in.
+    expect(rig.mailAtRelease).toEqual([0, 1])
   })
 })

@@ -5,6 +5,7 @@ import { readFileSync } from 'node:fs'
 import { dirname } from 'node:path'
 import { removeLeftoverHandoverBundles } from './terminal-host/leftover-handover-bundles'
 import { startDaemon, type DaemonHandle } from './server/daemon-main'
+import { loadDaemonSocketBindRefusal } from './endpoint/publication/daemon-unix-socket-path'
 import { createPtySubprocess } from './pty-subprocess/pty-subprocess'
 import { warmWindowsConptyOnce } from './pty-subprocess/windows-conpty-warmup'
 import {
@@ -102,6 +103,8 @@ async function main(): Promise<void> {
     setSliceHost: setTerminalScopeHost,
     log
   })
+  // The terminal host's socket has to leave a filesystem that refused this daemon's.
+  await loadDaemonSocketBindRefusal(runtimeDir)
   configureDetachedRustPtyHost(runtimeDir, {
     ...(daemonScope
       ? {
@@ -166,7 +169,8 @@ async function main(): Promise<void> {
         await daemon.shutdown()
         daemon = null
       }
-      await shutdownSharedRustPtyHostClient()
+      // macOS logout sends SIGTERM; a host outliving it would start every shell in the dead login session.
+      await shutdownSharedRustPtyHostClient({ forceKill: process.platform === 'darwin' })
     } catch (err) {
       daemonLog.log('shutdown-error', { message: (err as Error)?.message })
     } finally {

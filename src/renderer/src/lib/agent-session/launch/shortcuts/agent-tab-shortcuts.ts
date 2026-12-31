@@ -1,15 +1,12 @@
 import { acquireAgentLaunchChoices } from '../inventory/host-chat-program-acquisition'
-import { agentTabActionId } from '../../../../../../shared/keybindings/definitions'
-import type {
-  AgentTabActionId,
-  KeybindingOverrides
-} from '../../../../../../shared/keybindings/types'
-import { ALL_TUI_AGENTS } from '../../../../../../shared/agent-launch/catalog/tui-agent-display-names'
+import { agentTabActionId } from '#shared/keybindings/definitions'
+import type { AgentTabActionId, KeybindingOverrides } from '#shared/keybindings/types'
+import { ALL_TUI_AGENTS } from '#shared/agent-launch/catalog/tui-agent-display-names'
 import {
   normalizeDisabledTuiAgents,
   pickTuiAgent
-} from '../../../../../../shared/agent-launch/catalog/tui-agent-selection'
-import type { TuiAgent } from '../../../../../../shared/agent-launch/catalog/tui-agent'
+} from '#shared/agent-launch/catalog/tui-agent-selection'
+import type { TuiAgent } from '#shared/agent-launch/catalog/tui-agent'
 import type { AppState } from '@/store/types'
 import { loadDetectedAgentsForWorktree } from '@/lib/agent-session/launch/inventory/agent-detection-target-inventory'
 import {
@@ -23,7 +20,7 @@ import {
   readAgentLaunchPreferencesForWorktree
 } from '@/runtime/agent-launch-settings/use-host-agent-launch-preferences'
 
-export type BoundAgentTabAction = {
+type BoundAgentTabAction = {
   agent: TuiAgent
   actionId: AgentTabActionId
 }

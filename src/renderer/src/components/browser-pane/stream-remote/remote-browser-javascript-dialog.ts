@@ -1,10 +1,10 @@
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 import type {
   BrowserJavaScriptDialog,
   BrowserJavaScriptDialogAnswer,
   BrowserJavaScriptDialogPrompt
-} from '../../../../../shared/browser/prompts/browser-javascript-dialog'
-import type { BrowserScreencastDialogResult } from '../../../../../shared/browser/runtime/runtime-browser-contracts'
+} from '#shared/browser/prompts/browser-javascript-dialog'
+import type { BrowserScreencastDialogResult } from '#shared/browser/runtime/runtime-browser-contracts'
 import { RuntimeRpcCallError } from '@/runtime/rpc/calls/runtime-rpc-result'
 import {
   isPermanentRemoteBrowserStreamFailure,

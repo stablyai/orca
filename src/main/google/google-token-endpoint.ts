@@ -7,16 +7,16 @@ import { mainSessionFetch } from '../network/main-session-fetch'
 
 export const GOOGLE_AUTHORIZE_URL = 'https://accounts.google.com/o/oauth2/v2/auth'
 export const GOOGLE_TOKEN_URL = 'https://oauth2.googleapis.com/token'
-export const GOOGLE_REVOKE_URL = 'https://oauth2.googleapis.com/revoke'
+const GOOGLE_REVOKE_URL = 'https://oauth2.googleapis.com/revoke'
 
 const REQUEST_TIMEOUT_MS = 15_000
 
 export type GoogleHttp = MainHttpClient['fetch']
 export const defaultGoogleHttp: GoogleHttp = mainSessionFetch
 
-export type GoogleClientSecret = { clientId: string; clientSecret: string }
+type GoogleClientSecret = { clientId: string; clientSecret: string }
 
-export type GoogleTokens = {
+type GoogleTokens = {
   accessToken: string
   expiresIn: number
   refreshToken?: string

@@ -20,7 +20,7 @@ import { isUnverifiedEndAgentJournalToolCall } from '#shared/agent-session/journ
 import { parseAgentJournalItemKey } from '#shared/agent-session/journal/agent-session-journal-item-key'
 import { spelledProviderTimelineItemKey } from '#shared/agent-session/journal/provider-timeline-item-key'
 
-export function journalDomainItemLifecycleColumns(
+function journalDomainItemLifecycleColumns(
   item: AgentJournalRenderItem
 ): readonly [
   lifecycleState: string | null,
@@ -41,7 +41,7 @@ export function journalDomainItemLifecycleColumns(
 }
 
 /** Bound in item-read column order by the one item/import upsert. */
-export type JournalDomainItemReadColumns = readonly [
+type JournalDomainItemReadColumns = readonly [
   kind: string,
   messageRole: string | null,
   turnId: string | null,
@@ -56,9 +56,7 @@ export type JournalDomainItemReadColumns = readonly [
 ]
 
 /** Row-local facts only, written from each stored revision; no cross-row verdict. */
-export function journalDomainItemReadColumns(
-  item: AgentJournalRenderItem
-): JournalDomainItemReadColumns {
+function journalDomainItemReadColumns(item: AgentJournalRenderItem): JournalDomainItemReadColumns {
   const { body } = item
   const turn = readAgentJournalTurn(body)
   const producer = claudeAgentRowFacts(item)

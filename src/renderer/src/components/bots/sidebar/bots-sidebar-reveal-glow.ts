@@ -1,5 +1,5 @@
 // The Bots section's one "Reveal current" glow, held on the row it names for its whole run.
-import type { SidebarBotsRevealTarget } from '../../../../../shared/sidebar-list/sidebar-reveal-target'
+import type { SidebarBotsRevealTarget } from '#shared/sidebar-list/sidebar-reveal-target'
 import {
   clearRevealFlash,
   findBotsRevealElement,

@@ -238,12 +238,14 @@ function FolderProfiles({
 
 export function BrowserDataImportFolder(props: Props) {
   const { folder, first, back, disabled, select, file, initial } = props
-  const { pending, choice, path, error } = folder
+  const { pending, choice, path, error, cancelPending } = folder
   const t = useTranslate()
   const id = useId()
   const field = useRef<HTMLInputElement>(null)
   const multiple = choice && choice.profiles.length > 1
   const message = folderMessage(error, t)
+  // Detection can replace the initial folder page while a pasted path is still being checked.
+  useLayoutEffect(() => cancelPending, [cancelPending])
   useLayoutEffect(() => {
     const input = field.current
     if (input && choice) {

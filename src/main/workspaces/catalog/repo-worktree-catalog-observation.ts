@@ -1,5 +1,5 @@
-import type { GitWorktreeInfo, WorktreeHeadIdentity } from '../../../shared/worktree/types'
-import { parseWorktreePreparationPathOwnerPid } from '../../../shared/worktree/creation/create-preparation'
+import type { GitWorktreeInfo, WorktreeHeadIdentity } from '#shared/worktree/types'
+import { parseWorktreePreparationPathOwnerPid } from '#shared/worktree/creation/create-preparation'
 import type { NativeLocalWorktreeMetadataScanExpectation } from '../../persistence/tracking-repos/missing-local-worktree-metadata-pruning'
 import { canonicalWorktreePath } from '../../git/worktrees/catalog/worktree-path-comparison'
 

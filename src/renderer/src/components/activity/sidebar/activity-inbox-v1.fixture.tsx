@@ -1,4 +1,4 @@
-// Design preview for docs/activity-center-design.md (Activity inbox v1), drawn with the real app rail
+// Design preview of the Activity inbox (v1), drawn with the real app rail
 // (including its Activity button and dot), sidebar section headers and the inbox's own flat list of rows
 // and its empty state. v1 is for the experimental app rail only.
 import React from 'react'

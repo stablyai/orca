@@ -1,4 +1,4 @@
-import { isDocumentPreview } from '../../shared/file-preview/file-preview-kind'
+import { isDocumentPreview } from '#shared/file-preview/file-preview-kind'
 import { openLocalPreviewGrantFile } from './local-preview-grant-file'
 import {
   clearMintedPreviewRevision,

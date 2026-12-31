@@ -57,7 +57,7 @@ export function applyProcessExit(
     return applied(model)
   }
   if (location === 'gone') {
-    // A proven exit advances the revision even when its pane was already gone, as today.
+    // A proven exit advances the revision even when its pane was already gone.
     return exitVerdict(facts, 1) === 'unbind'
       ? applied(model)
       : applied(updateLegacyPersistence(model, model, [surface.worktreeId]))

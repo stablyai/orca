@@ -1,5 +1,10 @@
 /** Desktop-only WSL host IPC; never part of the wire protocol. */
-import type { WslHostFailedStep, WslHostFailureReason } from './wsl-host-failure-reason'
+import type {
+  WslHostFailedStep,
+  WslHostFailureReason,
+  WslSharedServerKind,
+  WslHostHang
+} from './wsl-host-failure-reason'
 import type { WslHostCopyParams } from './wsl-host-failure-copy'
 import type { OrcadManagedPastLiveTerminals } from '../orcad-lifecycle/orcad-managed-runtime'
 
@@ -169,6 +174,9 @@ export type WslHostAddResult =
       /** Why the connect failed, for telemetry. */
       failureReason?: WslHostFailureReason
       failedStep?: WslHostFailedStep
+      hang?: WslHostHang
+      /** Only with `ssh-managed`, for telemetry. */
+      sharedServer?: WslSharedServerKind
       /** The full error behind a coded `message`, for Details and Copy. */
       failureDetail?: string
       /** As WslHostStatus's: adding again with `setAsideLeftovers` may get past it. */

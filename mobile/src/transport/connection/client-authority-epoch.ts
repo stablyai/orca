@@ -1,13 +1,13 @@
 type AuthorityClient = { getGeneration?: () => number }
 
-export type ClientAuthority = {
+type ClientAuthority = {
   client: AuthorityClient | null
   hostId: string
   executionHost: string | undefined
   worktreeId: string
 }
 
-export type ClientAuthorityToken = readonly [
+type ClientAuthorityToken = readonly [
   epoch: number,
   client: AuthorityClient | null,
   generation: number | undefined

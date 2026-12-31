@@ -2,7 +2,7 @@ import type { BaseRefSearchResult } from '../../repository/repo-types'
 
 const LEGACY_REMOTE_REF_PREFIXES = ['origin/', 'upstream/']
 
-export function deriveLegacyLocalBranchName(refName: string): string {
+function deriveLegacyLocalBranchName(refName: string): string {
   if (refName.startsWith('refs/heads/')) {
     return refName.slice('refs/heads/'.length)
   }

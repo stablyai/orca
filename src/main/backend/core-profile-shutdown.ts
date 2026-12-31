@@ -13,6 +13,8 @@ export class BackendCoreProfileShutdown {
   /** A restart on a daemon that can't repaint trusts a quiet agent's frame only through this. */
   paintLedger?: { saveReattachedPaintLedger(): Promise<void> }
 
+  finishDesktopRuntime?: () => Promise<void>
+
   private checkpointing?: Promise<void>
 
   readonly checkpoint = (): Promise<void> => {
@@ -29,7 +31,9 @@ export class BackendCoreProfileShutdown {
     const [, flushed, setup] = await Promise.allSettled([
       this.paintLedger?.saveReattachedPaintLedger(),
       this.flushStore(),
-      import('../google/google-setup-runs').then((runs) => runs.settleGoogleSetupRuns())
+      import('../google/google-setup-runs').then((runs) => runs.settleGoogleSetupRuns()),
+      // A slow history sweep must never hold up the final profile save.
+      this.finishDesktopRuntime?.()
     ])
     if (flushed.status === 'rejected') {
       throw flushed.reason

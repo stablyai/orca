@@ -1,6 +1,6 @@
 import type { ResumeCandidate } from '../tree/native-chat-resume-on-restart-grouping'
 import type { RestartContinuationOutcome } from './native-chat-restart-continuation-outcomes'
-import type { AgentSessionStatusSummary } from '../../../../../shared/agent-session/agent-session-wire'
+import type { AgentSessionStatusSummary } from '#shared/agent-session/agent-session-wire'
 
 export type ResumeRunHostStatus = Pick<
   AgentSessionStatusSummary,
@@ -95,7 +95,7 @@ export function isResumeRunSessionStarting(run: ResumeRun | null, sessionId: str
   )
 }
 
-export function beginResumeRun(
+function beginResumeRun(
   candidates: readonly ResumeCandidate[],
   now: number,
   startedBy: ResumeRunStarter

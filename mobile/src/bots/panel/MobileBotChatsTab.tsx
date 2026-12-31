@@ -1,12 +1,12 @@
-import { useMemo, useState } from 'react'
-import { Animated as ScrollAnimated, View } from 'react-native'
+import { useContext, useMemo, useState, type RefObject } from 'react'
+import { Animated as ScrollAnimated } from 'react-native'
+import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { MessagesSquare } from 'lucide-react-native'
+import type { BotChatSearchAsk } from '#shared/bots/chats/use-bot-chat-search'
 import { useMobileTranslation } from '../../i18n/use-mobile-translation'
-import {
-  MobileLoadErrorState,
-  MobileOfflineState,
-  MobileStateView
-} from '../../components/feedback/MobileStateView'
+import { MobileLoadErrorState, MobileStateView } from '../../components/feedback/MobileStateView'
+import { MobileOfflineState } from '../../components/host-connection/MobileOfflineState'
+import { RouteOfflineBanner } from '../../components/host-connection/RouteOfflineBanner'
 import { ListGroup, ListRow } from '../../components/list/ListGroup'
 import { spacing } from '../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../theme/themed-styles'
@@ -19,9 +19,18 @@ import {
   botOwnChats,
   type BotChatTreeActions
 } from '../chat-tree/MobileBotChatTree'
-import { MobileBotSettingsOffline } from '../settings/MobileBotSettingsOffline'
 import { MobileBotTextButton } from '../core/MobileBotTextButton'
+import { BotHostConnectedContext } from './bot-host-connected'
 import type { PhoneBotChatTree } from '../chat-tree/use-phone-bot-chat-tree'
+import { LoadedContent } from '../../components/motion/LoadedContent'
+import { dragDismissesKeyboard } from '../../platform/keyboard/drag-dismisses-keyboard'
+import { SearchScroll } from '../../components/list/SearchScroll'
+import type { ScrollableList } from '../../components/list/list-place'
+
+/** Between the tab and the room its page keeps for the home indicator. */
+const TAB_GAP = spacing.sm
+/** Through a drop the last matches stay; the new `search` after it asks again. */
+const askOnceBack: BotChatSearchAsk = () => new Promise(() => {})
 
 export function homeChatAction(tree: PhoneBotChatTree, actions: BotChatTreeActions) {
   if (tree.kind !== 'tree') {
@@ -40,7 +49,8 @@ export function MobileBotChatsTab({
   online,
   hostName,
   client,
-  scrollProps
+  scrollProps,
+  list
 }: {
   bot: { id: string; name: string }
   hostKey: string
@@ -49,22 +59,27 @@ export function MobileBotChatsTab({
   online: boolean
   hostName: string
   client: RpcClient | null
-  scrollProps?: NavBarScrollProps
+  scrollProps: NavBarScrollProps
+  /** The list `scrollProps` holds. */
+  list: RefObject<ScrollableList | null>
 }) {
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
+  const insets = useSafeAreaInsets()
+  const connected = useContext(BotHostConnectedContext)
   const [query, setQuery] = useState('')
   const [barHeight, setBarHeight] = useState(0)
+  const cannotRefresh = connected && (tree.refreshFailed || tree.chatsUnread)
   const treeChats = tree.kind === 'tree' ? tree.chats : null
   const ownChats = useMemo(() => (treeChats ? botOwnChats(treeChats) : []), [treeChats])
   if (tree.kind !== 'tree' || ownChats.length === 0) {
     if (!online) {
       return <MobileOfflineState hostName={hostName} />
     }
-    if (tree.kind === 'loading') {
+    if (tree.kind === 'loading' || (tree.kind === 'failed' && !connected)) {
       return <MobileStateView loading title={t('bots.chats.loading', 'Loading chats…')} />
     }
-    if (tree.kind === 'failed' || tree.refreshFailed) {
+    if (tree.kind === 'failed' || cannotRefresh) {
       return (
         <MobileLoadErrorState
           error={null}
@@ -85,20 +100,19 @@ export function MobileBotChatsTab({
   }
   const searchable = online && botChatTreeSearchable(ownChats)
   return (
-    <View style={styles.tab}>
+    <LoadedContent style={styles.tab}>
       <ScrollAnimated.ScrollView
         {...scrollProps}
         contentContainerStyle={{
           flexGrow: 1,
           paddingBottom: (searchable ? barHeight : 0) + spacing.sm
         }}
-        keyboardDismissMode="on-drag"
+        {...dragDismissesKeyboard()}
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
       >
-        {!online ? (
-          <MobileBotSettingsOffline hostName={hostName} client={client} online={online} />
-        ) : tree.refreshFailed ? (
+        <RouteOfflineBanner host={{ name: hostName, client, online: connected }} />
+        {cannotRefresh ? (
           <ListGroup style={styles.failed}>
             <ListRow
               title={t('bots.chats.refreshFailed', 'Couldn’t refresh chats')}
@@ -116,12 +130,13 @@ export function MobileBotChatsTab({
           hostKey={hostKey}
           chats={ownChats}
           loadMore={tree.loadMore}
-          search={tree.search}
+          search={connected ? tree.search : askOnceBack}
           query={searchable ? query : ''}
           onClearSearch={() => setQuery('')}
           actions={treeActions}
         />
       </ScrollAnimated.ScrollView>
+      <SearchScroll query={searchable ? query : ''} list={list} />
       {searchable ? (
         <BottomSearchBar
           value={query}
@@ -129,14 +144,15 @@ export function MobileBotChatsTab({
           placeholder={t('bots.chats.search', 'Search chats and workers')}
           bottomInset={0}
           inSheet
+          roomBelow={insets.bottom + TAB_GAP}
           onCoveredHeightChange={setBarHeight}
         />
       ) : null}
-    </View>
+    </LoadedContent>
   )
 }
 
 const stylesSheet = themedStyleSheet(() => ({
-  tab: { flex: 1, marginBottom: spacing.sm },
+  tab: { flex: 1, marginBottom: TAB_GAP },
   failed: { marginTop: spacing.lg }
 }))

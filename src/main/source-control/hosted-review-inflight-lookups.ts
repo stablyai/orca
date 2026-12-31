@@ -9,7 +9,7 @@ declare const inflightTokenBrand: unique symbol
 /** Identity token for one lookup; only ever compared by reference. */
 export type InflightToken = { readonly [inflightTokenBrand]?: never }
 
-export type InflightRecord = {
+type InflightRecord = {
   /** Identity, so a detached lookup can only ever clear its own entry. */
   token: InflightToken
   startedAt: number

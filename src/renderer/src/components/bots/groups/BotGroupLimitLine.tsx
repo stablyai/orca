@@ -3,13 +3,13 @@ import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { botTarget } from '@/lib/bot-hosts'
 import { useNow } from '@/lib/window-activity/use-now'
 import { getStructuredAgentSessionStatusFeed } from '@/runtime/native-chat/status/structured-agent-session-status-feed'
-import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
-import type { AgentJournalRenderItem } from '../../../../../shared/agent-session/journal/agent-session-journal-types'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import type { AgentJournalRenderItem } from '#shared/agent-session/journal/agent-session-journal-types'
 import {
   botGroupLimitText,
   botGroupLimitTurn,
   type BotGroupLimitTurn
-} from '../../../../../shared/bots/groups/bot-group-limit-line'
+} from '#shared/bots/groups/bot-group-limit-line'
 
 type Member = { hostId: ExecutionHostId; sessionId: string }
 

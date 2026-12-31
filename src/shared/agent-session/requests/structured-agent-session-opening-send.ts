@@ -11,7 +11,7 @@ import type { AgentJournalTurnScope } from '../journal/agent-session-journal-tur
 import { readAgentJournalTurn } from '../lifecycle/records/agent-session-turn-record'
 
 /** Minimal fold shape lets the host read without rendering a snapshot. */
-export type StructuredAgentSessionOpeningSendItem = {
+type StructuredAgentSessionOpeningSendItem = {
   itemId: string
   sequence: number
   body: AgentJournalItemBody
@@ -20,7 +20,7 @@ export type StructuredAgentSessionOpeningSendItem = {
 }
 
 /** Newest still-opening send’s item, or null; clients treat it as live while the turn opens. */
-export function structuredAgentSessionOpeningSendItemId(
+function structuredAgentSessionOpeningSendItemId(
   submissions: readonly Pick<
     AgentJournalSubmission,
     'clientMessageId' | 'dispatchState' | 'handedOverAt' | 'fence'

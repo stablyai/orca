@@ -6,8 +6,8 @@ import type {
   FeedbackRequestFailure,
   FeedbackSubmitArgs,
   FeedbackSubmitResult
-} from '../../../shared/feedback/feedback-submit-contract'
-import { errorMessage } from '../../../shared/errors/error-message'
+} from '#shared/feedback/feedback-submit-contract'
+import { errorMessage } from '#shared/errors/error-message'
 import {
   errorFailure,
   FEEDBACK_API_URL,

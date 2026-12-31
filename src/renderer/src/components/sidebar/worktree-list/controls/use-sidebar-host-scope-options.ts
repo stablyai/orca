@@ -6,7 +6,7 @@ import { useAppStore } from '@/store'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { selectEphemeralVmHostLifecycles } from '@/store/slices/ephemeral-vm/ephemeral-vm-lifecycle'
 import { readUiLanguageMemoInput } from '@/i18n/ui-language-memo-input'
-import { getHostDisplayLabelOverrides } from '../../../../../../shared/execution-host/host-setting-overrides'
+import { getHostDisplayLabelOverrides } from '#shared/execution-host/host-setting-overrides'
 import {
   buildSidebarHostOptions,
   buildSidebarHostScopeOptions,

@@ -374,6 +374,10 @@ export function MobileNativeChatNoticeRow({
         continuation !== undefined &&
         notice.orcaStop?.turnItemId !== undefined &&
         notice.orcaStop.turnItemId === continuation.offeredTurnItemId
+      // A move says elsewhere why the reply stopped; only its Continue needs the row.
+      if (notice.orcaStop?.cause === 'move' && !continueOffered) {
+        return null
+      }
       const verify = muted
         ? null
         : antigravityVerificationAction(notice, look.tone, names.agentName, t)

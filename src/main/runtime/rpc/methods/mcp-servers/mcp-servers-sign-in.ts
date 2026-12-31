@@ -1,13 +1,13 @@
 // mcpServers.signIn.* and signOut: Orca's own sign-in to a server in the host's list, run on the
 // host for the device that asks; only that device may wait on, finish or cancel it.
-import type { BotToolSignInAttemptView } from '../../../../../shared/bot-tool-sign-in'
+import type { BotToolSignInAttemptView } from '#shared/bot-tool-sign-in'
 import {
   McpServerSignInFinish,
   McpServerSignInFlow,
   McpServerSignInStart,
   McpServerSignInWait,
   McpServerTarget
-} from '../../../../../shared/rpc-contract/mcp-servers-params'
+} from '#shared/rpc-contract/mcp-servers-params'
 import {
   cancelBotToolSignInAttempt,
   finishBotToolSignInAttempt,

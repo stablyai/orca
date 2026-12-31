@@ -1,13 +1,13 @@
-import type { NativeChatResolvedPrompt } from '../../../../../../src/shared/native-chat/input/questions/native-chat-resolution-receipt'
-import type { NativeChatMessage } from '../../../../../../src/shared/native-chat/native-chat-types'
+import type { NativeChatResolvedPrompt } from '#shared/native-chat/input/questions/native-chat-resolution-receipt'
+import type { NativeChatMessage } from '#shared/native-chat/native-chat-types'
 import type {
   NativeChatTurnFold,
   NativeChatTurnFoldRow
-} from '../../../../../../src/shared/native-chat/transcript/folding/native-chat-turn-fold'
-import type { NativeChatTurnStatus } from '../../../../../../src/shared/native-chat/transcript/turns/native-chat-turn-status'
-import { readWholeAgentSessionFailureFact } from '../../../../../../src/shared/agent-session/failures/agent-session-failure'
-import { ownCliTooOld } from '../../../../../../src/shared/agent-session/failures/agent-session-model-failure-words'
-import { nativeChatNoticeBlock } from '../../../../../../src/shared/native-chat/transcript/notices/native-chat-notice'
+} from '#shared/native-chat/transcript/folding/native-chat-turn-fold'
+import type { NativeChatTurnStatus } from '#shared/native-chat/transcript/turns/native-chat-turn-status'
+import { readWholeAgentSessionFailureFact } from '#shared/agent-session/failures/agent-session-failure'
+import { ownCliTooOld } from '#shared/agent-session/failures/agent-session-model-failure-words'
+import { nativeChatNoticeBlock } from '#shared/native-chat/transcript/notices/native-chat-notice'
 import {
   barsAreOrdered,
   buildTurnSpans,
@@ -66,10 +66,8 @@ function firstReplyIndex(
   return undefined
 }
 
-/** A running turn's line draws where it won't move the reply when the turn ends: at the turn's top
- *  while nothing is under it, then right above the first step. An answer with no steps yet has none,
- *  as it has none once settled. */
-function runningLine(
+/** The line of a turn whose background step stays out of the fold: right above its first step. */
+function lineAboveSteps(
   top: TurnLineSide,
   turnKey: string,
   start: number,
@@ -106,7 +104,31 @@ function runningLine(
   return null
 }
 
-/** A settled turn's line draws where the rows it hides are: at the top, or after words that stay. */
+/** Whether a failed call kept below the hidden rows has its words above them. */
+function keepsFailureBelow(
+  turnKey: string,
+  hiddenIndex: number,
+  end: number,
+  hidden: ReadonlySet<number>,
+  ctx: TurnLineContext
+): boolean {
+  for (let index = hiddenIndex + 1; index <= end; index += 1) {
+    if (!includesRow(ctx, index, turnKey) || hidden.has(index)) {
+      continue
+    }
+    const row = ctx.foldRows[index]!
+    if (row.role === 'assistant' && row.rendersProse) {
+      return false
+    }
+    if (row.lastCallFailed && !row.outlivesTurn && !row.explainsTurn) {
+      return true
+    }
+  }
+  return false
+}
+
+/** A settled turn's line draws where the rows it hides are: at the top, or after words that stay,
+ *  unless it would part those words from their failed call. */
 function foldLine(
   top: TurnLineSide,
   turnKey: string,
@@ -126,7 +148,9 @@ function foldLine(
       hidden.has(index) &&
       ctx.ownedTurnKeys[index] !== undefined
     ) {
-      return index === first ? top : { index, side: 'above' }
+      return index === first || keepsFailureBelow(turnKey, index, end, hidden, ctx)
+        ? top
+        : { index, side: 'above' }
     }
   }
   return top
@@ -166,14 +190,15 @@ function settledLine(
       runsInBackground(ctx.rows[index]!)
     ) {
       // A background step that failed or still runs stays out of the fold, and so keeps its line.
-      return runningLine(top, turnKey, start, end, ctx)
+      return lineAboveSteps(top, turnKey, start, end, ctx)
     }
   }
   return null
 }
 
 /** The rows that draw their turn's line, and on which side. A settled turn keeps its line only when it
- *  hides steps to open, or failed or was stopped: then a plain answer has it underneath. */
+ *  hides steps to open, or failed or was stopped: then a plain answer has it underneath. A running
+ *  turn has none: the live line under the rows is its one line. */
 export function mobileNativeChatTurnLineSides({
   turnBars: { bars, quiet, active, activeTurnKey },
   completedByTurn,
@@ -264,34 +289,25 @@ export function mobileNativeChatTurnLineSides({
     current = next
 
     const status = turnKey === activeTurnKey ? active : completedByTurn[turnKey]
-    if (!status || quiet?.turns.has(turnKey)) {
+    if (status?.workedSeconds == null || quiet?.turns.has(turnKey)) {
       continue
     }
     const top: TurnLineSide = { index: bar.index, side: bar.above ? 'above' : 'below' }
-    let line: TurnLineSide | null
-    if (status.workedSeconds == null) {
-      line = runningLine(top, turnKey, start, end, ctx)
-    } else {
-      const input: SettledTurnInput = {
-        turnKey,
-        start,
-        end,
-        bar,
-        foldable: fold.foldableTurnKeys.has(turnKey),
-        expanded: expandedTurnKeys.has(turnKey),
-        unfinished: status.verdict !== undefined && UNFINISHED_VERDICTS.has(status.verdict)
-      }
-      if (contiguous && start <= end) {
-        const firstRow = rows[start]!
-        const cached = lookupSettledTurnLine(firstRow, input, ctx)
-        if (cached !== undefined) {
-          line = cached
-        } else {
-          line = settledLine(top, input, ctx)
-          rememberSettledTurnLine(firstRow, input, ctx, line)
-        }
-      } else {
-        line = settledLine(top, input, ctx)
+    const input: SettledTurnInput = {
+      turnKey,
+      start,
+      end,
+      bar,
+      foldable: fold.foldableTurnKeys.has(turnKey),
+      expanded: expandedTurnKeys.has(turnKey),
+      unfinished: status.verdict !== undefined && UNFINISHED_VERDICTS.has(status.verdict)
+    }
+    const firstRow = contiguous && start <= end ? rows[start] : undefined
+    let line = firstRow && lookupSettledTurnLine(firstRow, input, ctx)
+    if (line === undefined) {
+      line = settledLine(top, input, ctx)
+      if (firstRow) {
+        rememberSettledTurnLine(firstRow, input, ctx, line)
       }
     }
     if (line) {

@@ -2,7 +2,7 @@ import type { RecipeVmOpening, RecipeVmState } from './recipe-vm-operations'
 
 /** Desktop main publishes the runtime's single owner of recipe VM wakes (WorkspaceSleepCoordinator)
  *  to the environment transport and RPC; a host without one advertises no wake and wakes nothing. */
-export type RecipeVmWaker = {
+type RecipeVmWaker = {
   /** Where the VM stands; `recordSuspended` is what its stored record says. */
   state: (workspaceId: string, recordSuspended: boolean) => RecipeVmState
   /** A client opened the workspace while its VM is up: a sleep on its way leaves the VM up. */

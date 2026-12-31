@@ -7,8 +7,8 @@ import {
   ORCAD_RECOVERY_CHANGED_STATE_CODE,
   type OrcadManagedPastLiveTerminals,
   type OrcadManagedRuntimeStatus
-} from '../../../../../../shared/remote-runtime/orcad-lifecycle/orcad-managed-runtime'
-import type { PublicKnownRuntimeEnvironment } from '../../../../../../shared/remote-runtime/host-catalog/runtime-environments'
+} from '#shared/remote-runtime/orcad-lifecycle/orcad-managed-runtime'
+import type { PublicKnownRuntimeEnvironment } from '#shared/remote-runtime/host-catalog/runtime-environments'
 import type { ManagedOrcadPreloadApi } from '../../../../../../preload/api/runtime/managed-orcad-api'
 import { useMountedRef } from '@/hooks/useMountedRef'
 import { managedServerOutcomeLabel } from '@/runtime/hosts/updates/managed-server-copy'

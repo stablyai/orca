@@ -1,4 +1,4 @@
-import type { TerminalConfigImportPreview } from '../../../../../../shared/terminal/appearance/terminal-config-import-preview'
+import type { TerminalConfigImportPreview } from '#shared/terminal/appearance/terminal-config-import-preview'
 import { defineFixture } from '../../../../component-fixtures/component-fixture'
 import { TerminalConfigImportModal } from './TerminalConfigImportModal'
 

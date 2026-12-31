@@ -90,7 +90,7 @@ export function noteWslOrcadBridgeKilledUnasked(
 }
 
 /** Exit signals this close together are one orcad exit, or one-shot sockets coming and going. */
-export const WSL_ORCAD_BRIDGE_EXIT_COOLDOWN_MS = 2_000
+const WSL_ORCAD_BRIDGE_EXIT_COOLDOWN_MS = 2_000
 
 type ActivityListener = (kind: 'exit' | 'idle') => void
 

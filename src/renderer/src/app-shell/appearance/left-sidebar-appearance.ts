@@ -1,12 +1,12 @@
 import type { CSSProperties } from 'react'
-import type { GlobalSettings } from '../../../../shared/settings/global-settings-types'
+import type { GlobalSettings } from '#shared/settings/global-settings-types'
 import {
   normalizeLeftSidebarTintColor,
   normalizeLeftSidebarTintOpacity
-} from '../../../../shared/sidebar-list/appearance/left-sidebar-appearance'
-import { pluginAppThemeCssFallback } from '../../../../shared/plugins/artifacts/plugin-theme-css-fallbacks'
+} from '#shared/sidebar-list/appearance/left-sidebar-appearance'
+import { pluginAppThemeCssFallback } from '#shared/plugins/artifacts/plugin-theme-css-fallbacks'
 import { hostPillOutlineMixOver, type ColorProbe } from './plugin-theme-tokens'
-import { mix, type Rgba } from '../../../../shared/color/rgba-contrast'
+import { mix, type Rgba } from '#shared/color/rgba-contrast'
 
 type LeftSidebarAppearanceSettings = Pick<
   GlobalSettings,

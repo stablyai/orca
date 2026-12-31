@@ -16,17 +16,17 @@ import {
   type BotSlackResult,
   type ConnectorBotAvatarRequest,
   type ConnectorBotSlackPostAsRequest
-} from '../../shared/connector-bot-slack-contract'
+} from '#shared/connector-bot-slack-contract'
 import {
   BOT_LINEAR_OFF,
   ConnectorLinearMembersResponse,
   ConnectorLinearState
-} from '../../shared/connector-bot-linear-contract'
+} from '#shared/connector-bot-linear-contract'
 import {
   BOT_GITHUB_OFF,
   ConnectorGitHubState,
   ConnectorGitHubUsersResponse
-} from '../../shared/connector-bot-github-contract'
+} from '#shared/connector-bot-github-contract'
 import { discordCloudAnswer, discordCloudClient } from './connector-discord-cloud-client'
 import { connectStartFields, type ConnectStartOptions } from './connector-connect-start'
 import { teamsAnswer, teamsCloudClient } from './connector-teams-cloud-client'
@@ -34,16 +34,17 @@ import {
   ConnectorAccessRequest,
   ConnectorAccessRequestList,
   type BotAccessDecision
-} from '../../shared/connector-bot-access-contract'
+} from '#shared/connector-bot-access-contract'
 import {
   CONNECTOR_PATHS,
   type ConnectorConnectSource
-} from '../../shared/connectors/connector-cloud-contract'
+} from '#shared/connectors/connector-cloud-contract'
 import {
   ConnectorConnectRedeemRequestSchema,
   ConnectorConnectRedeemSchema,
   ConnectorConnectStartRequestSchema,
-  ConnectorConnectStartSchema
+  ConnectorConnectStartSchema,
+  type ConnectorConnectStart
 } from '../../../cloud/packages/connector-contract/src/connect-messages'
 import type { SlackPerson } from '#shared/rpc-contract/bots-connector-setup-params'
 import { botsCloudAnswer as answer, offAnswer } from './bots-cloud-answer'
@@ -232,9 +233,10 @@ export function botsCloudClient(cloud: Pick<ConnectorCloud, 'call'>) {
         loginKey?: string
         addAccess?: { workspace?: string }
         slackPerson?: SlackPerson
+        beforeSend?: ConnectorCallOptions['beforeSend']
       }
-    ) =>
-      sourceAnswer(source)(
+    ): Promise<BotSlackResult<ConnectorConnectStart>> => {
+      return sourceAnswer(source)(
         await cloud.call(
           `${CONNECTOR_PATHS[source]}/connect`,
           // The contract's own check: a loopback whole or not at all, switchAccount only when set.
@@ -246,9 +248,11 @@ export function botsCloudClient(cloud: Pick<ConnectorCloud, 'call'>) {
             }),
             ...options.slackPerson
           },
-          ConnectorConnectStartSchema
+          ConnectorConnectStartSchema,
+          { beforeSend: options.beforeSend }
         )
-      ),
+      )
+    },
     /** Spends the trip's one-time result and links its account, in one step. */
     redeemConnect: async (source: ConnectorConnectSource, result: string) =>
       sourceAnswer(source)(

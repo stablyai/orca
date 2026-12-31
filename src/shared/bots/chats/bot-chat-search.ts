@@ -3,12 +3,11 @@
 import type { BotChatTreeChat } from '../chat-tree/bot-chat-tree'
 import { isBotGroupMemberSession } from '../groups/bot-group'
 import {
-  botSearchPhrase,
+  botSearchPhraseMatcher,
   botSearchTextMatcher,
   type BotSearchFolds
 } from '../sidebar/bot-sidebar-search'
 import { yieldToEventLoop } from '../../concurrency/event-loop-yield'
-import { foldSearchText } from '../../locale-lowercase-index'
 
 /** Chat blocks a search returns at most; the rest only count. */
 export const BOT_CHAT_SEARCH_LIMIT = 30
@@ -77,8 +76,8 @@ export async function matchBotChats(
   } = {}
 ): Promise<{ matches: BotChatSearchMatch[]; more: number }> {
   let sliceStart = performance.now()
-  const needle = foldSearchText(query.trim())
-  if (!needle) {
+  const hasPhrase = botSearchPhraseMatcher(query, folds)
+  if (!hasPhrase) {
     return { matches: [], more: 0 }
   }
   // A group room session is its room's, not one of the bot's chats: only its workers match.
@@ -96,7 +95,6 @@ export async function matchBotChats(
     await yieldToEventLoop()
     sliceStart = performance.now()
   }
-  const hasPhrase: TextHit = (text) => botSearchPhrase(text, folds).includes(needle)
   const phraseChats = new Set<string>()
   for (const chat of chats) {
     if (chatHit(chat, hasPhrase)) {

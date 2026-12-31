@@ -5,15 +5,12 @@ import { afterEach, describe, expect, it } from 'vitest'
 import {
   isAiVaultTitleAgent,
   type AiVaultTitleAgent
-} from '../../../../../shared/ai-vault/contracts/ai-vault-session-title'
-import type {
-  AgentStatusEntry,
-  AgentType
-} from '../../../../../shared/agent-status/contracts/agent-status-types'
+} from '#shared/ai-vault/contracts/ai-vault-session-title'
+import type { AgentStatusEntry, AgentType } from '#shared/agent-status/contracts/agent-status-types'
 import type {
   TerminalPaneLayoutNode,
   TerminalTab
-} from '../../../../../shared/workspace-layout/terminal-tab-types'
+} from '#shared/workspace-layout/terminal-tab-types'
 import { useAppStore } from '@/store/index'
 import {
   replaceRecordEntries,

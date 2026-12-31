@@ -18,7 +18,7 @@ const RETIRE_ONE =
 const RETIRE_BINDING =
   "UPDATE item_slack_intents SET state = 'terminal', terminal_reason = ?, revision = revision + 1, updated_at = ? WHERE item_uid != '' AND state = 'open' AND host_id = ? AND source = ? AND external_id = ? AND (? IS NULL OR bot_id = ?)"
 
-export type SlackIntentRetireTarget =
+type SlackIntentRetireTarget =
   /** At the revision that was judged: a newer question on the same card stays. */
   | { uid: string; cycle: number; revision: number }
   | { hostId: string; source: BotItemCardSource; externalId: string; botId?: string }

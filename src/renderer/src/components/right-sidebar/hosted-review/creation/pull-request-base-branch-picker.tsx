@@ -11,6 +11,11 @@ import {
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover'
 import { useTranslate } from '@/i18n/use-translate'
 import { isImeCompositionKeyDown } from '@/lib/text-input/ime/ime-composition-keyboard-event'
+import { foldSearchText } from '#shared/locale-lowercase-index'
+import {
+  includesComposedSearchText,
+  toComposedSearchQuery
+} from '#shared/quick-open/quick-open-path-search'
 import { hostedReviewBaseLabel } from '#shared/source-control/hosted-review/hosted-review-refs'
 import { PullRequestBranchName } from './pull-request-branch-name'
 
@@ -59,8 +64,9 @@ export function PullRequestBaseBranchPicker({
   const [open, setOpen] = useState(false)
   const baseLabel = hostedReviewBaseLabel(base)
   const query = baseQuery.trim()
+  const searchQuery = toComposedSearchQuery(foldSearchText(query))
   const knownBranches = [...listBranches([repoDefaultBase, base])]
-    .filter(([label]) => label.toLowerCase().includes(query.toLowerCase()))
+    .filter(([label]) => includesComposedSearchText(foldSearchText(label), searchQuery))
     .map(([, ref]) => ref)
   const branches = [...listBranches([...knownBranches, ...baseResults])]
   const canUseQuery = !baseSearchPending && !branches.some(([label]) => label === query)

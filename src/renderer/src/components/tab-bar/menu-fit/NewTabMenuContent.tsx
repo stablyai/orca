@@ -18,7 +18,7 @@ export function NewTabMenuContent({
       {...props}
       side={preferTop ? 'top' : props.side}
       // While the whole menu scrolls, keep keyboard focus clear of its bottom fade.
-      className={cn('has-[>[data-new-tab-menu-fit=menu]]:scroll-pb-[34px]', className)}
+      className={cn('scroll-py-1 has-[>[data-new-tab-menu-fit=menu]]:scroll-pb-[34px]', className)}
     >
       <NewTabMenuFitProvider onPlacedSide={onPlacedSide}>{children}</NewTabMenuFitProvider>
     </DropdownMenuContent>

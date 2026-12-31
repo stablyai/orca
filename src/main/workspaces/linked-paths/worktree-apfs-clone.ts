@@ -43,14 +43,14 @@ export type DarwinFilesystemCache = Map<number, Promise<DarwinFilesystemInfo>>
 // Process-wide cache eliminates repeated 110ms `diskutil info -plist` spawns across worktree creates.
 export const sharedDarwinFilesystemCache: DarwinFilesystemCache = new Map()
 
-export class ApfsCloneUnavailableError extends Error {
+class ApfsCloneUnavailableError extends Error {
   constructor(message: string) {
     super(message)
     this.name = 'ApfsCloneUnavailableError'
   }
 }
 
-export class WorktreeLinkedPathTargetExistsError extends Error {
+class WorktreeLinkedPathTargetExistsError extends Error {
   constructor(target: string) {
     super(`Worktree linked path target already exists: ${target}`)
     this.name = 'WorktreeLinkedPathTargetExistsError'
@@ -206,7 +206,7 @@ async function cloneDirectoryWithApfs(
   }
 }
 
-export async function cloneWorktreePathWithApfs(
+async function cloneWorktreePathWithApfs(
   source: string,
   target: string,
   sourceIsDirectory: boolean,

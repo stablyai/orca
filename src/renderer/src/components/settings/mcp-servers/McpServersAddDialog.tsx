@@ -15,15 +15,15 @@ import { BotToolLogo } from '@/components/bots/apps/BotToolLogo'
 import { BotAppOutcome, BotAppStepHeader } from '@/components/bots/apps/BotAppStepParts'
 import { BotAppUrlVariableForm } from '@/components/bots/apps/BotAppUrlVariableForm'
 import { botToolErrorMessage } from '@/components/bots/tools/bot-tools-client'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
-import type { BotToolServer } from '../../../../../shared/bot-tools'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
+import type { BotToolServer } from '#shared/bot-tools'
 import {
   MCP_SERVER_CATALOG,
   MCP_SERVER_CATALOG_CATEGORIES,
   type McpServerCatalogEntry
-} from '../../../../../shared/mcp-servers/mcp-server-catalog'
+} from '#shared/mcp-servers/mcp-server-catalog'
 import { addMcpServer, type McpServerView } from '@/runtime/mcp-servers/mcp-servers-client'
-import type { McpServerWorkspaces } from '../../../../../shared/mcp-servers/mcp-servers'
+import type { McpServerWorkspaces } from '#shared/mcp-servers/mcp-servers'
 import {
   McpServersCatalog,
   mcpCatalogLine,

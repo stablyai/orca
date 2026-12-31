@@ -2,13 +2,13 @@
 // and Link a project to pick from the host's projects. Open folder stays on the desktop.
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Folder, Plus, Unlink } from 'lucide-react-native'
-import { BOT_MAX_SKILL_PROJECTS } from '../../../../src/shared/bot-types'
-import { BOT_AGENTS_LISTING_LINKED_SKILLS } from '../../../../src/shared/bots/skills/bot-skill-projects'
+import { BOT_MAX_SKILL_PROJECTS } from '#shared/bot-types'
+import { BOT_AGENTS_LISTING_LINKED_SKILLS } from '#shared/bots/skills/bot-skill-projects'
 import {
   includesComposedSearchText,
   toComposedSearchQuery
-} from '../../../../src/shared/quick-open/quick-open-path-search'
-import { foldSearchText } from '../../../../src/shared/locale-lowercase-index'
+} from '#shared/quick-open/quick-open-path-search'
+import { foldSearchText } from '#shared/locale-lowercase-index'
 import { MobileSearchField } from '../../components/controls/MobileSearchField'
 import { MobileStateView } from '../../components/feedback/MobileStateView'
 import { LIST_LEADING_INSET, ListGroup, ListRow } from '../../components/list/ListGroup'

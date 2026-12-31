@@ -1,15 +1,15 @@
 // Apply batches of tab renames on a sliced partition load when main owns layout.
 
 import { randomUUID } from 'node:crypto'
-import type { WorkspaceSessionPartitionId } from '../../../../shared/workspace-session/teammate-homes-session-partition'
-import type { WorkspaceSessionState } from '../../../../shared/workspace-session/workspace-session-state-types'
+import type { WorkspaceSessionPartitionId } from '#shared/workspace-session/teammate-homes-session-partition'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
 import type {
   CommandOf,
   LayoutRefusalCode
-} from '../../../../shared/workspace-layout/workspace-layout-command-types'
-import { applyLayoutCommand } from '../../../../shared/workspace-layout/workspace-layout-commands'
-import { nameBasedLoadContext } from '../../../../shared/workspace-layout/persistence/workspace-layout-minted-ids'
-import { saveWorkspaceLayout } from '../../../../shared/workspace-layout/persistence/workspace-layout-save'
+} from '#shared/workspace-layout/workspace-layout-command-types'
+import { applyLayoutCommand } from '#shared/workspace-layout/workspace-layout-commands'
+import { nameBasedLoadContext } from '#shared/workspace-layout/persistence/workspace-layout-minted-ids'
+import { saveWorkspaceLayout } from '#shared/workspace-layout/persistence/workspace-layout-save'
 import { recordCleanCommittedSlice } from './committed-slice-projection'
 import { loadSlicedLayout, slicedRecords } from './layout-command-slice'
 import { replacedWorkspaces, touchedRecords } from './pane-admission-change'

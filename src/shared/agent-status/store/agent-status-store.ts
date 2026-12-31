@@ -40,7 +40,7 @@ import {
   type AgentStatusMutationEnvelope
 } from '../contracts/agent-status-transport-envelope'
 
-export type AgentStatusStoreMode = 'authority' | 'replica'
+type AgentStatusStoreMode = 'authority' | 'replica'
 
 export type AgentStatusStore = {
   getParent(subject: AgentStatusSubject): AgentStatusParentRecord | null
@@ -59,7 +59,7 @@ export type AgentStatusStore = {
   applyTransportEnvelope(envelope: unknown): boolean
 }
 
-export type CreateAgentStatusStoreOptions = {
+type CreateAgentStatusStoreOptions = {
   epoch: string
   mode: AgentStatusStoreMode
   /** Authority only: runs inside each committed mutation, after it lands and before it returns. */

@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest'
 import { mergeGitConfigEnvProtocol } from '#shared/git/commands/git-credential-prompt-env'
-import type { Project, ProjectHostSetup } from '../../../shared/project/project-types'
+import type { Project, ProjectHostSetup } from '#shared/project/project-types'
 import { ProjectSecretResolver } from '../../credentials/project-secrets/project-secret-resolver'
 import {
   mergeProjectEnvDefaults,

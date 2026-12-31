@@ -65,6 +65,17 @@ export function runningChatApp(pluginKey: string, app: string): RunningChatApp |
   }
 }
 
+/** Whether the plugin has this app, and runs or starts again by itself: not one that is turned off or
+ *  refused. */
+export function chatAppStaysOn(pluginKey: string, app: string): boolean {
+  return (
+    listChatApps().some((each) => each.pluginKey === pluginKey && each.app === app) &&
+    !!service &&
+    service.activationError(pluginKey) === null &&
+    service.workerState(pluginKey).state !== 'errored'
+  )
+}
+
 export function logChatApp(pluginKey: string, line: string): void {
   service?.captureLog(pluginKey)('warn', line)
 }

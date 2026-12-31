@@ -20,7 +20,7 @@ export function omitUndefinedValues<TValue extends Record<string, unknown>>(valu
   ) as TValue
 }
 
-const RETIRED_UI_UPDATE_KEYS: ReadonlySet<string> = new Set([
+export const RETIRED_UI_UPDATE_KEYS: ReadonlySet<string> = new Set([
   'groupByHost',
   'projectOrderManualDefaultNoticeDismissed',
   'usagePercentageDisplayChangeNoticeDismissed',

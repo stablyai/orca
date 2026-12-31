@@ -1,20 +1,18 @@
 // The one-line state under a Settings row; Look around and Memory upkeep share the desktop's lines.
-import { botMemberSource, type BotMember } from '../../../../src/shared/bot-types'
-import type { BotLookAround } from '../../../../src/shared/bots/look-around/bot-look-around'
+import { botMemberSource, type BotMember } from '#shared/bot-types'
+import type { BotLookAround } from '#shared/bots/look-around/bot-look-around'
 import {
   botLookAroundLine,
   botTidyUpLine,
   type BotSettingsLineWords
-} from '../../../../src/shared/bots/settings/bot-settings-row-lines'
-import {
-  formatTidyUpTime,
-  type BotTidyUp
-} from '../../../../src/shared/bots/soul-memory/bot-tidy-up'
+} from '#shared/bots/settings/bot-settings-row-lines'
+import { formatTidyUpTime, type BotTidyUp } from '#shared/bots/soul-memory/bot-tidy-up'
 import {
   CONNECTOR_SOURCE_NAMES,
   CONNECTOR_SOURCES
-} from '../../../../src/shared/connectors/external-conversation-link'
+} from '#shared/connectors/external-conversation-link'
 import type { Translate } from '../../i18n/mobile-i18n'
+import { lookAroundEveryLabel } from '../look-around/look-around-every-label'
 
 function lineWords(t: Translate, intlLocale: string): BotSettingsLineWords {
   return { t, format: (at, options) => new Intl.DateTimeFormat(intlLocale, options).format(at) }
@@ -27,7 +25,10 @@ export function lookAroundLine(
   t: Translate,
   intlLocale: string
 ): string {
-  return botLookAroundLine(setting, lastLookedAt, lineWords(t, intlLocale))
+  return botLookAroundLine(setting, lastLookedAt, {
+    ...lineWords(t, intlLocale),
+    lookEvery: (every) => lookAroundEveryLabel(every, t)
+  })
 }
 
 /** "Every day after 3:00 AM · last tidied today". */

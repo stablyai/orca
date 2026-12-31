@@ -26,7 +26,7 @@ type SettledSend = {
 type SendSettlement = SettledSend | 'pending' | 'missing'
 
 /** `dispatched` ignores attempt-end evidence: a send handed over during a turn that ends without it can still open the next one. */
-export type SendSettlementPoint =
+type SendSettlementPoint =
   | 'answered'
   | 'dispatched'
   | 'handed-over'

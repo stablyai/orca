@@ -1,5 +1,8 @@
 import { unwrapHostRefusalIpcLines } from './terminal-error-ipc-unwrap'
-import { PANE_OWNER_UNASKED_DAEMON_ERROR } from '../../../../../shared/terminal/pty/lifecycle/pane-owner-unasked-daemon'
+import {
+  PANE_OWNER_SILENT_DAEMON_ERROR,
+  PANE_OWNER_UNASKED_DAEMON_ERROR
+} from '../../../../../shared/terminal/pty/lifecycle/pane-owner-unasked-daemon'
 import { translate } from '../../../i18n/i18n'
 import type { Translate } from '../../../i18n/use-translate'
 import {
@@ -153,7 +156,7 @@ export function isRemoteTerminalClosedError(error: string): boolean {
   return error.includes(REMOTE_TERMINAL_CLOSED_MARKER)
 }
 
-export function isPaneOwnerUnverifiedError(error: string): boolean {
+function isPaneOwnerUnverifiedError(error: string): boolean {
   const lines = error.split('\n').filter((line) => line.length > 0)
   return lines.length > 0 && lines.every((line) => line.includes(PANE_OWNER_UNVERIFIED_MARKER))
 }
@@ -161,6 +164,11 @@ export function isPaneOwnerUnverifiedError(error: string): boolean {
 /** Held while a daemon this host never asked may still run the pane; quitting Orca releases it. */
 export function isPaneOwnerUnaskedDaemonError(error: string): boolean {
   return error.includes(PANE_OWNER_UNASKED_DAEMON_ERROR)
+}
+
+/** Held by this app's own terminal service, which does not answer: restarting it is the way out. */
+export function isSilentDaemonError(error: string): boolean {
+  return error.includes(PANE_OWNER_SILENT_DAEMON_ERROR)
 }
 
 /** Owner errors a reattach can recover from: the saved session is kept, and Retry asks again. */
@@ -212,10 +220,7 @@ export function humanizeTerminalError(
   }
   // Hosts send a held start as its code (older) or English sentence (newer); either reads in the user's language.
   const unwrapped = localizeWslDistroMissingText(
-    localizeWslDistroHoldText(
-      unwrapHostRefusalIpcLines(error.replace(/(^|: )backend_unavailable: /gm, '$1'), t),
-      t
-    ),
+    localizeWslDistroHoldText(unwrapHostRefusalIpcLines(error, t), t),
     t,
     wslDistroMissing
   )
@@ -233,6 +238,12 @@ export function humanizeTerminalError(
           "Orca couldn't verify this terminal's owner."
         )
     humanized = humanized
+      .replaceAll(PANE_OWNER_SILENT_DAEMON_ERROR, () =>
+        t(
+          'auto.components.terminal.pane.TerminalErrorToast.ownerSilentDaemon',
+          "The terminal service isn't responding. This terminal may still be running in it. Restart the service to use terminals again. Restarting ends your open terminals and agents."
+        )
+      )
       .replaceAll(PANE_OWNER_UNASKED_DAEMON_ERROR, () =>
         t(
           'auto.components.terminal.pane.TerminalErrorToast.ownerUnaskedDaemon',

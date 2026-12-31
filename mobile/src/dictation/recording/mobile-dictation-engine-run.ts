@@ -111,7 +111,7 @@ function replayClient(
 }
 
 // The phone's recognizer failed or heard nothing: replay the recording to the computer, as a start's held audio (seq from 0), and carry on there.
-export async function fallBackMobileDictationToHost(
+async function fallBackMobileDictationToHost(
   run: MobileDictationRun,
   dictationId: string,
   finishing: boolean,
@@ -140,7 +140,7 @@ export async function fallBackMobileDictationToHost(
 
 // Pick the engine before the mic opens, and arm the phone's recognizer so it hears the first word.
 // Null: stale, or the phone failed with no fallback allowed (thrown). Device: armed. Host: use the computer.
-export async function armMobileDictationEngine(
+async function armMobileDictationEngine(
   run: MobileDictationRun,
   isCurrent: () => boolean,
   setupIfHost: boolean
@@ -178,7 +178,7 @@ export async function armMobileDictationEngine(
 }
 
 // Recording started on the phone: no computer round trip, text read on the drain tick, audio held for a replay.
-export function commitMobileDictationOnDevice(
+function commitMobileDictationOnDevice(
   run: MobileDictationRun,
   dictationId: string,
   fallback: boolean

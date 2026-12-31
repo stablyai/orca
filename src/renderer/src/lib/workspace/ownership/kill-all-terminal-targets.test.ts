@@ -4,9 +4,9 @@ import { createTestStore, seedStore } from '@/store/testing/app-store-test-fixtu
 import { makeWorktree } from '@/store/slices/worktrees/worktree.test-fixture'
 import { makeTab } from '@/store/terminals/testing/terminal-tab.test-fixture'
 import { TEST_REPO } from '@/store/repos/repo.test-fixture'
-import { getDefaultWorkspaceSession } from '../../../../../shared/orca-profiles/constants'
-import type { ExecutionHostId } from '../../../../../shared/execution-host/execution-host'
-import type { WorkspaceSessionState } from '../../../../../shared/workspace-session/workspace-session-state-types'
+import { getDefaultWorkspaceSession } from '#shared/orca-profiles/constants'
+import type { ExecutionHostId } from '#shared/execution-host/execution-host'
+import type { WorkspaceSessionState } from '#shared/workspace-session/workspace-session-state-types'
 import { fetchWorkspaceSessionWithRuntimeHostOwners } from '../persistence/workspace-session-host-hydration'
 import { snapshotKillAllTerminalSurfaceIds } from './kill-all-terminal-targets'
 

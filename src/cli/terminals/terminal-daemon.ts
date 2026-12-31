@@ -55,10 +55,7 @@ function formatDaemonLiveness(daemon: DaemonLiveness | undefined): string[] {
   return lines
 }
 
-export function formatSeveredDaemonStatus(
-  result: SeveredStatusResult,
-  serverFlag?: string
-): string {
+function formatSeveredDaemonStatus(result: SeveredStatusResult, serverFlag?: string): string {
   const severed = result.severed
   const liveness = formatDaemonLiveness(result.daemon)
   // An exited daemon hosts nothing; do not print stale severed-state details.

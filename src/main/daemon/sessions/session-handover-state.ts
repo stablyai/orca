@@ -14,7 +14,7 @@ import type {
   SuspendedEmulatorCheckpoint
 } from './suspended-emulator-checkpoint'
 
-export type SerializedEmulatorCheckpoint = {
+type SerializedEmulatorCheckpoint = {
   compressedPayloadBase64: string
   uncompressedByteLength: number
   visibleProjection: BaseVisibleProjectionSnapshot
@@ -40,7 +40,7 @@ export type OutputPlaneHandoverState = {
   historySeedShellPosition?: string
 }
 
-export type HandoverRustPtyRecord = {
+type HandoverRustPtyRecord = {
   ptyId: number
   pid: number
   ptsName?: string
@@ -85,7 +85,7 @@ export type OutputPlaneHandoverHydration = {
   historySeedShellPosition?: string
 }
 
-export function serializeSuspendedCheckpoint(
+function serializeSuspendedCheckpoint(
   checkpoint: SuspendedEmulatorCheckpoint
 ): SerializedEmulatorCheckpoint {
   return {
@@ -101,7 +101,7 @@ export function serializeSuspendedCheckpoint(
   }
 }
 
-export function deserializeSuspendedCheckpoint(
+function deserializeSuspendedCheckpoint(
   serialized: SerializedEmulatorCheckpoint
 ): SuspendedEmulatorCheckpoint {
   return {

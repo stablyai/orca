@@ -1,10 +1,7 @@
 // The phone's words for the Google setup cards, in the computer's English (google-setup-card-copy,
 // google-setup-blocker-copy and google-copy in the renderer).
-import type { GoogleServiceChoice } from '../../../../../../src/shared/google/google-scopes'
-import type {
-  GoogleSetupMode,
-  GoogleSetupStep
-} from '../../../../../../src/shared/google/google-setup-run'
+import type { GoogleServiceChoice } from '#shared/google/google-scopes'
+import type { GoogleSetupMode, GoogleSetupStep } from '#shared/google/google-setup-run'
 import type { Translate } from '../../../../i18n/mobile-i18n'
 import { formatList } from '../../../../i18n/list-format'
 

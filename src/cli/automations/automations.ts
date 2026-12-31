@@ -1,5 +1,5 @@
-import type { AutomationUpdateInput } from '../../shared/automations/automation-definition'
-import type { WorkspaceRunContext } from '../../shared/work-items/task-source-context'
+import type { AutomationUpdateInput } from '#shared/automations/automation-definition'
+import type { WorkspaceRunContext } from '#shared/work-items/task-source-context'
 import type { CommandHandler } from '../dispatch/dispatch'
 import {
   formatAutomationList,

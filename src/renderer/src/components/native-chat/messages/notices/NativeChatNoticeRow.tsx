@@ -113,7 +113,7 @@ export function NativeChatNoticeRow({
   hostAgentName?: string
   /** Pure usage-limit rows live in the dock card; mixed-block system notices keep their full text. */
   suppressUsageLimitRow?: boolean
-}): React.JSX.Element {
+}): React.JSX.Element | null {
   const t = useTranslate()
   const inSubagentSheet = useContext(NativeChatInSubagentSheet)
   const inGroupRoom = useContext(NativeChatBotAnswerContext)
@@ -310,6 +310,10 @@ export function NativeChatNoticeRow({
   const machine = hostLabel ?? (remoteHost ? nativeChatUnnamedServerText() : null)
   const continueOffered =
     orcaStop?.turnItemId !== undefined && orcaStop.turnItemId === orcaStopView.offeredTurnItemId
+  // A move says elsewhere why the reply stopped; only its Continue needs the row.
+  if (orcaStop?.cause === 'move' && !continueOffered) {
+    return null
+  }
   const failure = readWholeAgentSessionFailureFact(block.failure)
   const tooOld = ownCliTooOld(failure)
   if (tooOld) {

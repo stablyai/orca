@@ -2,15 +2,12 @@ import type {
   SkillDeletePlan,
   SkillDeleteRequest,
   SkillDeleteResult
-} from '../../../../../shared/skills/deletion/skill-delete-contract'
-import type {
-  SkillDiscoveryResult,
-  SkillDiscoveryTarget
-} from '../../../../../shared/skills/discovery/skills'
+} from '#shared/skills/deletion/skill-delete-contract'
+import type { SkillDiscoveryResult, SkillDiscoveryTarget } from '#shared/skills/discovery/skills'
 import { withSkillSourceOwners } from '#shared/skills/discovery/skill-source-owner'
 import type { RpcResultByMethod } from '#shared/rpc-contract/rpc-result-by-method'
 import { callRuntimeRpc } from '../../rpc/calls/runtime-rpc-call'
-import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/host-catalog/runtime-client-target'
+import type { RuntimeClientTarget } from '#shared/remote-runtime/host-catalog/runtime-client-target'
 
 const SKILL_DISCOVERY_TIMEOUT_MS = 15_000
 

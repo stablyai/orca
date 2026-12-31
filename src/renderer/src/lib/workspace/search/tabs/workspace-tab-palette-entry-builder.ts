@@ -6,7 +6,7 @@ import {
 } from '../../ownership/unified-tab-host-ownership'
 import { isWorkspaceTabContentType } from './workspace-tab-palette-content-type'
 import { getActiveUnifiedTabId, isCurrentWorkspaceTab } from './workspace-tab-palette-current-tab'
-import type { Tab } from '../../../../../../shared/workspace-layout/tab-groups/tab-types'
+import type { Tab } from '#shared/workspace-layout/tab-groups/tab-types'
 import type {
   BuildSearchableWorkspaceTabsOptions,
   SearchableWorkspaceTab,
@@ -18,7 +18,7 @@ import {
   type WorkspaceTabPaletteBuildContext
 } from './workspace-tab-palette-build-scope'
 import { createWorktreeTabScope, describeTab } from './workspace-tab-palette-entry-details'
-import type { Worktree } from '../../../../../../shared/worktree/types'
+import type { Worktree } from '#shared/worktree/types'
 
 /** One workspace's entries in tab order; `seenTabIdentities` drops a tab an earlier entry already listed. */
 export function buildWorktreeTabEntries(

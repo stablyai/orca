@@ -43,7 +43,7 @@ export function getDiffSectionLineStats(
 }
 
 /** Counts added/removed lines like Git, except that CRLF and LF line endings are equal. */
-export function computeLineStats(
+function computeLineStats(
   original: string,
   modified: string,
   status: string

@@ -1,8 +1,5 @@
 import { useAppStore } from '@/store'
-import type {
-  GitHistoryRefs,
-  GitHistoryResult
-} from '../../../../../shared/git/history/git-history-types'
+import type { GitHistoryRefs, GitHistoryResult } from '#shared/git/history/git-history-types'
 
 export const gitGraphFilterFor = (worktreeId: string): GitHistoryRefs =>
   useAppStore.getState().gitGraphFiltersByWorktree?.[worktreeId] ?? 'all'
