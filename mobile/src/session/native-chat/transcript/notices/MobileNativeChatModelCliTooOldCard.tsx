@@ -1,11 +1,18 @@
-import { useContext } from 'react'
+import { useContext, useEffect, useState } from 'react'
+import { View, type HostInstance } from 'react-native'
 import { AlertTriangle, CircleCheck } from 'lucide-react-native'
 import {
   modelCliTooOldWords,
   type OwnCliTooOld
 } from '#shared/agent-session/failures/agent-session-model-failure-words'
+import { useWebCommentImageGridVisible } from '../../../../bots/items/use-bot-item-comment-images'
 import type { Translate } from '../../../../i18n/mobile-i18n'
 import { useMobileTranslation } from '../../../../i18n/use-mobile-translation'
+import { MobileNativeChatImageRowContext } from '../message-actions/mobile-native-chat-row-overlays'
+import {
+  MobileNativeChatRowOnScreenContext,
+  useMobileNativeChatRowVisible
+} from '../viewport/mobile-native-chat-row-visibility'
 import { MobileNativeChatNoticeCard } from './MobileNativeChatNoticeCard'
 import { mobileAgentCliUpdateLabel } from './MobileNativeChatHostStatusRow'
 import { MobileNativeChatNoticeContext } from './mobile-native-chat-notice-context'
@@ -59,6 +66,19 @@ export function MobileNativeChatModelCliTooOldCard({
   const t = useMobileTranslation()
   const { refusedModel, backgroundWork } = useContext(MobileNativeChatNoticeContext)
   const refusal = refusedModel?.rowId === rowId ? refusedModel : null
+  const row = useContext(MobileNativeChatImageRowContext)
+  const [node, setNode] = useState<HostInstance | null>(null)
+  const inPage = useWebCommentImageGridVisible(node, '0px')
+  const inList = useMobileNativeChatRowVisible(row ?? null, MobileNativeChatRowOnScreenContext)
+  const seen = inPage && inList
+  const onSeen = refusal?.onSeen
+  useEffect(() => {
+    if (seen && onSeen) {
+      onSeen(true)
+      return () => onSeen(false)
+    }
+    return undefined
+  }, [seen, onSeen])
   const updated = refusal?.updated === true
   const run = refusal?.run ?? null
   const failed = run?.phase === 'failed'
@@ -77,18 +97,20 @@ export function MobileNativeChatModelCliTooOldCard({
         disabled: refusal.start.disabled || busy
       }
   return (
-    <MobileNativeChatNoticeCard
-      icon={updated ? CircleCheck : AlertTriangle}
-      tone={updated ? 'neutral' : 'amber'}
-      text={modelCliTooOldText(
-        modelCliTooOldWords(tooOld, { updated, backgroundWork, goesOn: refusal?.goesOn }),
-        t
-      )}
-      note={note ? { text: note } : null}
-      pill={pill}
-      details={failed && run.output.trim() ? run.output : null}
-      fontScale={fontScale}
-      onLongPress={onLongPress}
-    />
+    <View ref={setNode}>
+      <MobileNativeChatNoticeCard
+        icon={updated ? CircleCheck : AlertTriangle}
+        tone={updated ? 'neutral' : 'amber'}
+        text={modelCliTooOldText(
+          modelCliTooOldWords(tooOld, { updated, backgroundWork, goesOn: refusal?.goesOn }),
+          t
+        )}
+        note={note ? { text: note } : null}
+        pill={pill}
+        details={failed && run.output.trim() ? run.output : null}
+        fontScale={fontScale}
+        onLongPress={onLongPress}
+      />
+    </View>
   )
 }

@@ -17,10 +17,8 @@ import {
   type AgentCliUpdateRun
 } from '#shared/agent-launch/installation/agent-cli-update-runs'
 import type { NativeChatSettledTurns } from '#shared/native-chat/transcript/turns/native-chat-turn-status'
-import {
-  structuredAgentTurnAnchors,
-  type NativeChatTurnJournal
-} from '#shared/native-chat/transcript/turns/native-chat-turn-membership'
+import type { NativeChatTurnJournal } from '#shared/native-chat/transcript/turns/native-chat-turn-membership'
+import { createNativeChatQuietSettledTurnsReader } from '#shared/native-chat/transcript/turns/native-chat-quiet-settled-turns'
 import { rowsBesideStreamedText } from '#shared/agent-session/view/structured-agent-session-streamed-text-rows'
 import { agentCliUpdateRun } from '../../../../host-screen/identity/updates/agent-cli-update-operations'
 import {
@@ -55,6 +53,10 @@ export type MobileRefusedModel = {
   /** Null while there is nothing to start. */
   start: { disabled: boolean; onPress: () => void } | null
   sendAgain: { disabled: boolean; onPress: () => void } | null
+  /** Orca's request to go on is on its way, so the agent isn't waited on yet. */
+  goingOn: boolean
+  /** Its row came on or left the screen; the computer is asked only while it is on. */
+  onSeen: (seen: boolean) => void
 }
 
 /** What a chat shows of the models its Claude Code or Codex refused, and the turns that no longer say they failed. */
@@ -101,7 +103,8 @@ export function useMobileRefusedModel({
   const host = useHostAgentCliUpdates(cli && runKey)
   const hostRun = (cli && host.runs[cli]) || null
   const busy = agentCliUpdateBusy({ run: hostRun })
-  const { answer, refused, confirmed } = useModelCliAnswer(own, busy, useRouteShown())
+  const [seen, setSeen] = useState(false)
+  const { answer, refused, confirmed } = useModelCliAnswer(own, busy, useRouteShown() && seen)
   const state = waiting
     ? modelCliUpdateState(waiting.tooOld, {
         update: (refused && !busy ? null : answer?.offer) ?? null,
@@ -110,7 +113,7 @@ export function useMobileRefusedModel({
       })
     : null
   const [resending, setResending] = useState<string | null>(null)
-  const { installed, landing } = useRefusedModelInstalled({
+  const { installed, landing: settlesSoon } = useRefusedModelInstalled({
     rowId,
     updated: state?.updated === true,
     confirmed,
@@ -118,6 +121,8 @@ export function useMobileRefusedModel({
     backgroundWork,
     goesOn: chatId !== null
   })
+  const goingOn = goesOn && waiting?.goingOn === true
+  const landing = goingOn || settlesSoon
   const updated = installed && !landing
   const quietTurn = chatId && updated ? waiting?.turnItemId : undefined
   const shownTurns = useTurnsWithoutPassedRefusals({
@@ -180,7 +185,9 @@ export function useMobileRefusedModel({
         sendAgain:
           chatId && messageId && !backgroundWork
             ? { disabled: !own.online || resending === rowId, onPress: sendAgain }
-            : null
+            : null,
+        goingOn,
+        onSeen: setSeen
       },
     [
       waiting,
@@ -192,6 +199,7 @@ export function useMobileRefusedModel({
       run,
       offered,
       landing,
+      goingOn,
       confirmed,
       start,
       backgroundWork,
@@ -260,24 +268,18 @@ function useTurnsWithoutPassedRefusals({
   const rows = journal ? rowsBesideStreamedText(journal.items) : null
   const submissions = journal?.submissions
   const latestTurn = journal?.latestTurn
+  const [readTurns] = useState(createNativeChatQuietSettledTurnsReader)
   return useMemo(() => {
+    if (!rows || !submissions || !settledTurns) {
+      return settledTurns
+    }
     const quiet = passed.flatMap((one) =>
       one.tooOld.agent === 'claude' && one.turnItemId ? [one.turnItemId] : []
     )
-    if (quietTurn) {
-      quiet.push(quietTurn)
-    }
-    if (quiet.length === 0 || !rows || !settledTurns) {
-      return settledTurns
-    }
-    const anchors = structuredAgentTurnAnchors(rows, submissions, latestTurn)
-    const shown = new Map(settledTurns)
-    for (const turn of quiet) {
-      const anchor = anchors.get(turn)
-      if (anchor && shown.get(anchor)) {
-        shown.set(anchor, null)
-      }
-    }
-    return shown
-  }, [passed, quietTurn, rows, submissions, latestTurn, settledTurns])
+    return readTurns(
+      settledTurns,
+      { items: rows, submissions, latestTurn },
+      quietTurn ? [...quiet, quietTurn] : quiet
+    )
+  }, [readTurns, passed, quietTurn, rows, submissions, latestTurn, settledTurns])
 }

@@ -296,7 +296,12 @@ export function MobileNativeChatOverlayContent({
                       clearing={session.clearing === true}
                       agent={controller.nativeChatAgent}
                       sessionLive={controller.nativeChatSessionLive}
-                      agentWorking={controller.nativeChatTurnActive}
+                      // Until the agent has Orca's request to go on, its update line stands: the note and the wait come together.
+                      agentWorking={
+                        controller.nativeChatTurnActive &&
+                        (refused?.goingOn !== true ||
+                          controller.nativeChatTurnIndicator?.stopping === true)
+                      }
                       awaitingInput={controller.nativeChatAwaitingInput}
                       canStop={controller.nativeChatCanStop}
                       sendFollowUp={controller.nativeChatSendFollowUp}

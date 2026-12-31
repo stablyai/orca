@@ -4,7 +4,7 @@ import type { NativeChatMessage } from '../../../../../../src/shared/native-chat
 import { withoutPullRequestEventMessages } from '../../../../../../src/shared/native-chat/transcript/notices/native-chat-pull-request-event'
 import { noteMobileNativeChatSetupRowsSubset } from '../bot-cards/mobile-native-chat-setup-run'
 import { projectMobileNativeChatMessages } from './mobile-native-chat-projection'
-import { mobileNativeChatRowTail } from './mobile-native-chat-row-tail'
+import { mobileNativeChatRowTail, noteMobileNativeChatRowTail } from './mobile-native-chat-row-tail'
 import {
   foldAutomationRunCards,
   joinsAutomationRunFold
@@ -55,15 +55,61 @@ export function useMobileNativeChatProjection(
     noteMobileNativeChatSetupRowsSubset(folded, projected)
     return folded
   }, [projected])
+  const [withoutHidden] = useState(createHiddenRowsFilter)
   return useMemo(() => {
     if (showsCiResultLines && hiddenRows.size === 0) {
       return rows
     }
     const shown = showsCiResultLines ? rows : withoutPullRequestEventMessages(rows)
-    const filtered = hiddenRows.size === 0 ? shown : shown.filter((row) => !hiddenRows.has(row.id))
+    const filtered = hiddenRows.size === 0 ? shown : withoutHidden(shown, hiddenRows)
     noteMobileNativeChatSetupRowsSubset(filtered, rows)
     return filtered
-  }, [rows, showsCiResultLines, hiddenRows])
+  }, [rows, showsCiResultLines, hiddenRows, withoutHidden])
+}
+
+/** Leaves the hidden rows out, looking only at the rows after those the last list already had. */
+function createHiddenRowsFilter() {
+  let last: {
+    rows: NativeChatMessage[]
+    hidden: ReadonlySet<string>
+    filtered: NativeChatMessage[]
+    /** Where in `rows` the left-out ones stood, ascending. */
+    left: number[]
+  } | null = null
+  return (rows: NativeChatMessage[], hidden: ReadonlySet<string>): NativeChatMessage[] => {
+    const prior = last?.hidden === hidden ? last : null
+    if (prior?.rows === rows) {
+      return prior.filtered
+    }
+    const tail = mobileNativeChatRowTail(rows)
+    const kept =
+      prior && tail?.scope === 'all' && tail.from.deref() === prior.rows ? tail.kept : undefined
+    let start = kept ?? 0
+    while (
+      kept === undefined &&
+      prior &&
+      start < rows.length &&
+      rows[start] === prior.rows[start]
+    ) {
+      start++
+    }
+    const left = prior ? prior.left.filter((index) => index < start) : []
+    const keptFiltered = start - left.length
+    const filtered = prior ? prior.filtered.slice(0, keptFiltered) : []
+    for (let index = start; index < rows.length; index++) {
+      const row = rows[index]!
+      if (hidden.has(row.id)) {
+        left.push(index)
+      } else {
+        filtered.push(row)
+      }
+    }
+    if (prior && kept !== undefined) {
+      noteMobileNativeChatRowTail(filtered, prior.filtered, keptFiltered, 'all')
+    }
+    last = { rows, hidden, filtered, left }
+    return filtered
+  }
 }
 
 function useProjectedRows(

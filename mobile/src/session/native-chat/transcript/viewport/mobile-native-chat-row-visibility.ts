@@ -58,11 +58,18 @@ export function createMobileNativeChatRowVisibilityStore(): MobileNativeChatRowV
 export const MobileNativeChatRowVisibilityContext =
   createContext<MobileNativeChatRowVisibilityStore | null>(null)
 
+/** Without the rows the other one adds ahead of the screen. */
+export const MobileNativeChatRowOnScreenContext =
+  createContext<MobileNativeChatRowVisibilityStore | null>(null)
+
 const NOOP_UNSUBSCRIBE = () => {}
 
 /** Whether `rowId` is onscreen in its transcript list; true when untracked or `rowId` is null. */
-export function useMobileNativeChatRowVisible(rowId: string | null): boolean {
-  const store = useContext(MobileNativeChatRowVisibilityContext)
+export function useMobileNativeChatRowVisible(
+  rowId: string | null,
+  rows = MobileNativeChatRowVisibilityContext
+): boolean {
+  const store = useContext(rows)
   const subscribe = useCallback(
     (listener: () => void) =>
       store && rowId !== null ? store.subscribe(rowId, listener) : NOOP_UNSUBSCRIBE,

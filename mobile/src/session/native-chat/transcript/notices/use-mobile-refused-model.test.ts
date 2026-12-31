@@ -12,9 +12,10 @@ import type {
   AgentJournalRenderItem,
   AgentJournalSubmission
 } from '#shared/agent-session/journal/agent-session-journal-types'
+import { AGENT_SESSION_UPDATE_CONTINUATION_NOTE } from '#shared/agent-session/lifecycle/stopping/agent-session-restart-continuation'
 import { useMobileRefusedModel } from './use-mobile-refused-model'
 
-const host = vi.hoisted(() => ({ capable: true }))
+const host = vi.hoisted(() => ({ capable: true, reads: false }))
 vi.mock('../../../../worktree/execution-hosts/use-route-capability', () => ({
   useOptionalRouteCapability: () => host.capable
 }))
@@ -24,7 +25,10 @@ vi.mock('react-native', () => ({
 }))
 vi.mock('../../input/session-options/use-mobile-model-cli-update', () => ({
   useOwnModelCli: () => ({ cli: null, runKey: '', client: null, online: false }),
-  useModelCliAnswer: () => ({ answer: undefined, refused: false, confirmed: false })
+  useModelCliAnswer: (_own: unknown, _busy: boolean, reads: boolean) => {
+    host.reads = reads
+    return { answer: undefined, refused: false, confirmed: false }
+  }
 }))
 
 type View = ReturnType<typeof useMobileRefusedModel>
@@ -47,8 +51,8 @@ const tooOld = (agent: 'claude' | 'codex') =>
 const reason = (itemId: string, agent: 'claude' | 'codex') =>
   row(itemId, { kind: 'status', ...agentSessionFailureWords(tooOld(agent), { surface: 'row' }) })
 
+let view: View | undefined
 function read(items: AgentJournalRenderItem[], submissions: AgentJournalSubmission[] = []): View {
-  let view: View | undefined
   const journal = { items, submissions }
   function Harness() {
     view = useMobileRefusedModel({
@@ -99,3 +103,34 @@ it.each([
     expect(waiting.refused?.rowId).toBe(waitingRow)
   }
 )
+
+it('asks the computer about its CLI only while the refusal is on screen', () => {
+  host.capable = true
+  const { refused } = read([person('first'), reason('refused', 'claude')])
+  expect(host.reads).toBe(false)
+  act(() => refused?.onSeen(true))
+  expect(host.reads).toBe(true)
+  act(() => refused?.onSeen(false))
+  expect(host.reads).toBe(false)
+})
+
+// Else "Waiting for Claude…" stands alone, then drops when the line comes in above it.
+it('holds the wait for Claude until the chat says it was asked to continue', () => {
+  host.capable = true
+  const refusedTurn: AgentJournalRenderItem = {
+    ...reason('refused', 'claude'),
+    turnScope: { kind: 'turn', turnItemId: 'turn' }
+  }
+  const asked = row('asked', {
+    kind: 'message',
+    role: 'user',
+    origin: 'restart-continuation',
+    blocks: [{ type: 'text', text: 'Do that request now.' }]
+  })
+  const items = [person('first'), refusedTurn, asked]
+  expect(read(items).refused).toMatchObject({ goingOn: true, run: { phase: 'running' } })
+  const note = row('note', { kind: 'status', text: AGENT_SESSION_UPDATE_CONTINUATION_NOTE })
+  expect(read([...items, note]).refused).toBeNull()
+  // A person's own message is waited on at once.
+  expect(read([person('first'), refusedTurn, person('mine')]).refused).toBeNull()
+})
