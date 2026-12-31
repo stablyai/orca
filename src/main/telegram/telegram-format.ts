@@ -14,6 +14,7 @@ import { markdownPlainText } from '#shared/markdown/markdown-plain-text'
 import { GLOB_DOUBLE_STAR_PATTERN } from '../../shared/markdown/markdown-glob-stars'
 
 export const TELEGRAM_MAX_MESSAGE_CHARS = 4096
+const REPLY_SUMMARY_SCAN_CHARS = 16 * 1024
 export const TELEGRAM_MAX_CAPTION_CHARS = 1024
 export const TELEGRAM_REPLY_DOCUMENT_THRESHOLD_BYTES = 12 * 1024
 export const TELEGRAM_REPLY_DOCUMENT_MAX_CHUNKS = 3
@@ -408,13 +409,16 @@ export function buildReplyDocumentSummary(markdown: string, maxChars = 600): str
   const lines = markdown.split(/\r\n?|\n/)
   const summaryLines: string[] = []
   let i = 0
-  while (i < lines.length) {
+  let room = REPLY_SUMMARY_SCAN_CHARS
+  while (i < lines.length && room > 0) {
     const codeBlock = readFencedCodeBlock(lines, i)
-    summaryLines.push(codeBlock ? '[code block]' : (lines[i] ?? ''))
+    const line = codeBlock ? '[code block]' : (lines[i] ?? '').slice(0, room)
+    summaryLines.push(line)
+    room -= line.length + 1
     i = codeBlock?.nextLine ?? i + 1
   }
   const plain = markdownPlainText(summaryLines.join('\n'))
-  if (plain.length <= maxChars) {
+  if (plain.length <= maxChars && i >= lines.length) {
     return plain
   }
   const cut = plain.slice(0, Math.max(0, maxChars - 1)).replace(/[\uD800-\uDBFF]$/, '')
