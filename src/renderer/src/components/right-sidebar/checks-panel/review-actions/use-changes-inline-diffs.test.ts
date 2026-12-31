@@ -18,7 +18,9 @@ it('counts reads a push left running toward the three, and drops the ones it lef
   const started: string[] = []
   const finish = new Map<string, () => void>()
   const add = (name: string) => {
-    const read = loads.add({} as HTMLElement, null, () => {
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: only a Map key; the stubbed observer never reads it.
+    const element = {} as HTMLElement
+    const read = loads.add(element, null, () => {
       started.push(name)
       return new Promise((resolve) => finish.set(name, resolve))
     })

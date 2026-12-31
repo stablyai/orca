@@ -59,14 +59,13 @@ export function changedFilesSource({
 /** Names what a file's diff is read from, so a new source or commit reads it again. */
 export function changedFilesSourceKey(target: ChangedFilesTarget): string {
   const source = changedFilesSource(target)
-  switch (source?.kind) {
-    case 'branch':
-      return `branch:${source.branchCompare.mergeBase}:${source.branchCompare.headOid}`
-    case 'pull-request':
-      return `pull-request:${source.pullRequest.prNumber}:${source.pullRequest.baseSha}:${source.pullRequest.headSha}`
-    default:
-      return source?.kind ?? `none:${target.branchCompare?.status}`
+  if (source?.kind === 'branch') {
+    return `branch:${source.branchCompare.mergeBase}:${source.branchCompare.headOid}`
   }
+  if (source?.kind === 'pull-request') {
+    return `pull-request:${source.pullRequest.prNumber}:${source.pullRequest.baseSha}:${source.pullRequest.headSha}`
+  }
+  return source?.kind ?? `none:${target.branchCompare?.status}`
 }
 
 export function openChangedFile(target: ChangedFilesTarget, file: ChangedFile): void {
