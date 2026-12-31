@@ -8,10 +8,10 @@ import {
   formatBotItemNumber,
   isBotItemLive,
   type BotItem
-} from '../../../../src/shared/bots/items/bot-items'
-import { botItemStatusName } from '../../../../src/shared/bots/items/bot-item-status-name'
-import { botItemQuestionLine } from '../../../../src/shared/bots/items/bot-item-ask'
-import { stripSentImagePromptMarkers } from '../../../../src/shared/native-chat/transcript/images/native-chat-sent-image-prompt-markers'
+} from '#shared/bots/items/bot-items'
+import { botItemStatusName } from '#shared/bots/items/bot-item-status-name'
+import { botItemQuestionLine } from '#shared/bots/items/bot-item-ask'
+import { stripSentImagePromptMarkers } from '#shared/native-chat/transcript/images/native-chat-sent-image-prompt-markers'
 import { ListRow } from '../../components/list/ListGroup'
 import { useTimeAgo } from '../../hooks/use-time-ago'
 import { intlLocaleFor } from '../../i18n/ui-intl-locale'

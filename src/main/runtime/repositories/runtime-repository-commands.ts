@@ -20,7 +20,7 @@ type RepositorySettingsDependencies = ConstructorParameters<
   typeof LazyRuntimeRepositorySettingsController
 >[0]
 
-export type RuntimeRepositoryCommandHost = {
+type RuntimeRepositoryCommandHost = {
   getStore: () => RuntimeStore | null
   resolveRepo: (selector: RuntimeRepoSelector) => Promise<Repo>
   invalidateResolvedWorktrees: () => void

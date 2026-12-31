@@ -1,5 +1,5 @@
-import { MOBILE_RELAY_CLOSE_CODE } from '../../../../src/shared/remote-runtime/relay/mobile-relay-close-codes'
-import { RelayOuterError } from '../../../../src/shared/remote-runtime/relay/client/relay-e2ee-link'
+import { MOBILE_RELAY_CLOSE_CODE } from '#shared/remote-runtime/relay/mobile-relay-close-codes'
+import { RelayOuterError } from '#shared/remote-runtime/relay/client/relay-e2ee-link'
 import { isRelayHostOffline } from './relay-credential-eligibility'
 
 // Back off resume closes and silent NAT rebinds to avoid connected/disconnected churn.

@@ -8,12 +8,12 @@ import {
   type HostInstance
 } from 'react-native'
 import { ExternalLink, MoreHorizontal, Pencil, Trash2 } from 'lucide-react-native'
-import type { PRComment } from '../../../../../../src/shared/github/comments/comment-types'
+import type { PRComment } from '#shared/github/comments/comment-types'
 import {
   getPRCommentGroupRoot,
   type PRCommentGroup
-} from '../../../../../../src/shared/source-control/review-comments/pr-comment-groups'
-import { isBotPRComment } from '../../../../../../src/shared/source-control/review-comments/pr-comment-audience'
+} from '#shared/source-control/review-comments/pr-comment-groups'
+import { isBotPRComment } from '#shared/source-control/review-comments/pr-comment-audience'
 import { pressedStyle, spacing, type, type MobilePalette } from '../../../../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../../../../theme/themed-styles'
 import { useMobileColors } from '../../../../theme/use-mobile-color-scheme'
