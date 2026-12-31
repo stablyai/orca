@@ -8,21 +8,20 @@ import { cleanUpGrokHooksOnWindows } from '../startup/quit/grok-hook-cleanup'
 import { markHostShuttingDown } from '../host/host-shutdown-state'
 import { killAllPty } from '../providers/pty/kill-all'
 import * as daemon from '../daemon/providers/lifecycle/daemon-provider-state'
+import {
+  beginRegisteredProviderRelayQuit,
+  closeRegisteredBotToolRelay,
+  registeredProviderRelayDetachesSettled,
+  settleRegisteredConnectorTurnEvents,
+  settleRegisteredGoogleSetupRuns,
+  stopRegisteredStructuredAgentSessionRuntime
+} from '../shutdown-hooks/core-shutdown-hooks'
 import { runRegisteredSshShutdown } from '../ssh/application/ssh-application-context'
 import { agentHookServer } from '../agent-hooks/server/agent-hook-server'
-import { botToolRelay } from '../bots/tool-relay/bot-tool-relay'
 import { disposeLoadedWslHookRelays } from '../agent-hooks/wsl-relay/lazy-wsl-hook-relay'
-import { stopStructuredAgentSessionRuntime } from '../runtime/agent-session/installation/structured-agent-session-runtime'
-import { setStructuredAgentSessionTeardownTrigger } from '../runtime/agent-session/installation/structured-agent-session-runtime-teardown'
-import {
-  beginProviderRelayQuit,
-  providerRelayDetachesSettled
-} from '../provider-relay/app-provider-relays'
 import { awaitRuntimeFileWatcherUnsubscribes } from '../runtime/files/watch/file-watcher-leases'
 import { clearRuntimeMetadataIfOwned } from '../runtime/rpc/server/runtime-metadata'
 import { worktreeRemovalLifetime } from '../workspaces/removal/worktree-removal-lifetime'
-import { ConnectorTurnEvents } from '../connector-cloud/connector-turn-events'
-import { settleGoogleSetupRuns } from '../google/google-setup-runs'
 import { closeSettingsFile } from '../settings-file/settings-file-startup'
 import { getCanonicalUserDataPath } from '../persistence/loading-store/user-data-path'
 import { getWorkspaceCleanupRunner } from '../workspaces/cleanup/workspace-cleanup-runner-registry'
@@ -116,9 +115,8 @@ function stopPluginsAndSessions(
     )
   ]).then(() => {})
   // Stamp resume reasons before stopping sessions; an update restart was not a user quit.
-  setStructuredAgentSessionTeardownTrigger(trigger)
-  beginProviderRelayQuit()
-  const structuredAgentSessionShutdown = stopStructuredAgentSessionRuntime()
+  beginRegisteredProviderRelayQuit()
+  const structuredAgentSessionShutdown = stopRegisteredStructuredAgentSessionRuntime(trigger)
   return { pluginHostShutdown, codexBackfillRecoveryShutdown, structuredAgentSessionShutdown }
 }
 
@@ -166,7 +164,7 @@ export function beginDesktopCoreShutdown(
   core.uninstallRepoMaintenanceIdleGate = null
   // Chat teardown reads background work afterward; clearing status loses subagent/command-only resume offers.
   agentHookServer.stop({ keepStatus: true })
-  botToolRelay.close()
+  closeRegisteredBotToolRelay()
   const grokHookCleanup = cleanUpGrokHooksOnWindows()
   // Dispose relay timers and wsl.exe children explicitly rather than rely on pipe teardown.
   disposeLoadedWslHookRelays()
@@ -179,7 +177,7 @@ export function beginDesktopCoreShutdown(
       : Promise.resolve()
   const statsFlush = core.stats?.flushAsync() ?? Promise.resolve()
   // The connector is fenced; previously queued turn ends and memory history rows land now.
-  const connectorTurnEndsFlush = ConnectorTurnEvents.settled()
+  const connectorTurnEndsFlush = settleRegisteredConnectorTurnEvents()
   const botMemoryHistoryFlush =
     runtime?.parts.bots.records.memory.historySettled() ?? Promise.resolve()
   // Which Slack drawing each bot shows, unsaved after a failed write: one bounded last try.
@@ -252,7 +250,7 @@ export function beginDesktopCoreShutdown(
     : Promise.resolve()
   // Sessions and RPCs can still queue setup deliveries and retire notifications.
   const sessionsStopped = Promise.allSettled([structuredAgentSessionShutdown, rpcStopAndClear])
-  const googleSetupRunsFlush = sessionsStopped.then(settleGoogleSetupRuns)
+  const googleSetupRunsFlush = sessionsStopped.then(settleRegisteredGoogleSetupRuns)
   const notificationDismissalClose = sessionsStopped.then(() =>
     runtime?.parts.events.mobileNotifications.closeDismissals()
   )
@@ -260,7 +258,7 @@ export function beginDesktopCoreShutdown(
   // Chat agents handed to the daemon need their detach to arrive before the client goes.
   const daemonTeardown = Promise.all([
     removalQuiescence,
-    providerRelayDetachesSettled(structuredAgentSessionShutdown)
+    registeredProviderRelayDetachesSettled(structuredAgentSessionShutdown)
   ]).then(() =>
     native.isDevParentShutdown() ? daemon.shutdownDaemon() : daemon.disconnectDaemon()
   )

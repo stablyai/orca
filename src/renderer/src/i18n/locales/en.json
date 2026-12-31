@@ -31751,6 +31751,7 @@
     "eventsWontFire": "Runs on its schedule only: needs the {{connectors}} connector",
     "webhooksOff": "Won’t run: Orca Cloud doesn’t support webhooks yet",
     "webhooksOffScheduled": "Runs on its schedule only: Orca Cloud doesn’t support webhooks yet",
+    "omittedRules": "Won’t run on these events: its host has more event rules than Orca Cloud allows. Pause or remove unused rules to make room.",
     "openConnectors": "Open connectors",
     "hostUnreachable": "Couldn't reach {{host}}. Try again once it's back.",
     "editor": {
@@ -36547,7 +36548,8 @@
       "notItsOwn": "Its folder stays, because something else may use it.",
       "changed": "Something changed, so {{name}} wasn't deleted yet.",
       "agentCopies_one": "{{agents}} keeps its own copy of the chats.",
-      "agentCopies_other": "{{agents}} keep their own copies of the chats."
+      "agentCopies_other": "{{agents}} keep their own copies of the chats.",
+      "copiesLeft": "Some chats may still be in {{agents}}."
     }
   },
   "plugins": {
