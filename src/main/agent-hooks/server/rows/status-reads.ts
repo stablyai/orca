@@ -4,6 +4,7 @@ import {
   publishedOrcaSessionId
 } from '../../identity/pane-agent-identities'
 import type { ProgramStatusFacetStore } from '../program-status/facet-store'
+import type { PaneWaitReasons } from '../wait-reason/pane-wait-reasons'
 import type { CanonicalStatusRows } from './canonical-status-rows'
 import { combinedAgentStatusEntries } from './combined-agent-status-entries'
 import type { HookStatusRows } from './hook-status-rows'
@@ -17,6 +18,7 @@ export class StatusReads {
     private readonly rows: HookStatusRows,
     private readonly canonicalStatus: CanonicalStatusRows,
     private readonly facets: Pick<ProgramStatusFacetStore, 'stitch'>,
+    private readonly waitReasons: Pick<PaneWaitReasons, 'stitch'>,
     private readonly agentIdentities: Pick<PaneAgentIdentities, 'canonicalIdentity'>,
     private readonly terminalHandles: Pick<TerminalHandlePanes, 'paneKeyOf'>
   ) {}
@@ -26,6 +28,7 @@ export class StatusReads {
       {
         state: this.rows.state,
         programStatusFacets: this.facets,
+        waitReasons: this.waitReasons,
         canonicalIdentity: (key) => this.agentIdentities.canonicalIdentity(key),
         canonicalStatus: this.canonicalStatus
       },
@@ -43,7 +46,7 @@ export class StatusReads {
   forPane(paneKey: string): AgentStatusIpcPayload[] {
     const row = this.rows.get(paneKey)
     if (row) {
-      return [toAgentStatusIpcPayload(this.facets.stitch(row))]
+      return [toAgentStatusIpcPayload(this.waitReasons.stitch(this.facets.stitch(row)))]
     }
     const rows: AgentStatusIpcPayload[] = []
     for (const [subjectKey, subject] of this.canonicalStatus.subjectsByPane.get(paneKey) ?? []) {

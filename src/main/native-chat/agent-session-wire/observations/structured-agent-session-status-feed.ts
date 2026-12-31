@@ -41,6 +41,7 @@ import {
   StructuredAgentSessionStatusPublishQueue,
   type StatusProjectionObserver
 } from './structured-agent-session-status-publish-queue'
+import { StructuredSessionWaitReasons } from './structured-agent-session-wait-reasons'
 
 export class StructuredAgentSessionStatusFeed {
   private readonly ownership = new StructuredAgentSessionStatusOwnership(() => this.deps)
@@ -48,6 +49,7 @@ export class StructuredAgentSessionStatusFeed {
   private readonly broadcast = this.subscriptions.broadcast
   // Live chats and shown tabs (all closed chats on stores that can't list tabs); names come from records.
   private readonly published = new Map<string, StatusPublication>()
+  private readonly waitReasons = new StructuredSessionWaitReasons()
   private readonly acceptedSends = new StructuredAgentSessionAcceptedSends()
   private readonly publishQueue: StructuredAgentSessionStatusPublishQueue
   readonly journalProjection
@@ -88,6 +90,7 @@ export class StructuredAgentSessionStatusFeed {
 
   /** Revoke live ownership and remove sink children; with no tab left, its row goes too. */
   close(sessionId: string): void {
+    this.waitReasons.forget(sessionId)
     this.publishQueue.cancel(sessionId)
     this.revokeLive(sessionId)
     this.forget(sessionId)
@@ -96,12 +99,16 @@ export class StructuredAgentSessionStatusFeed {
 
   /** Deleted chats' sessions, none live: their rows leave here and every reader, also later ones. */
   remove: StructuredAgentSessionStatusSubscriptions['remove'] = (sessions) => {
-    sessions.forEach(({ sessionId }) => this.forget(sessionId))
+    sessions.forEach(({ sessionId }) => {
+      this.waitReasons.forget(sessionId)
+      this.forget(sessionId)
+    })
     this.subscriptions.remove(sessions)
   }
 
   /** Drop sink roster membership; a live chat keeps its row with refreshed child projections. */
   forget(sessionId: string): void {
+    this.waitReasons.forget(sessionId)
     this.acceptedSends.forget(sessionId)
     try {
       this.ownership.forget(sessionId)
@@ -131,6 +138,7 @@ export class StructuredAgentSessionStatusFeed {
 
   /** Retain history but clear live authority/Stopping; this host no longer ends that work. */
   revokeLive(sessionId: string): void {
+    this.waitReasons.forget(sessionId)
     const publication = this.published.get(sessionId)
     const previous = publication?.summary
     if (!previous) {
@@ -163,6 +171,33 @@ export class StructuredAgentSessionStatusFeed {
       this.published.set(sessionId, { ...publication, summary })
       this.broadcast({ type: 'status', session: summary })
     }
+  }
+
+  /** Set or clear a temporary external wait reason for this session and broadcast immediately. */
+  setWaitReason(
+    sessionId: string,
+    reason: string | null
+  ): { changed: boolean; waitReason: string | null } {
+    const publication = this.published.get(sessionId)
+    const result = this.waitReasons.set(sessionId, reason, publication?.summary, this.deps.now())
+    if (!result.changed) {
+      return result
+    }
+    if (publication) {
+      const { waitReason: _previous, ...rest } = publication.summary
+      const nextSummary: AgentSessionStatusSummary =
+        result.waitReason !== null ? { ...rest, waitReason: result.waitReason } : rest
+      this.published.set(sessionId, { ...publication, summary: nextSummary })
+      const session = this.deps.sessions.get(sessionId)
+      this.sink(
+        nextSummary,
+        this.deps.rowRetired?.(sessionId) ? undefined : session?.params.location
+      )
+      this.broadcast({ type: 'status', session: nextSummary })
+    } else if (this.deps.sessions.has(sessionId)) {
+      void this.publish(sessionId)
+    }
+    return result
   }
 
   readPublished = (sessionId: string) => this.published.get(sessionId)?.summary
@@ -224,8 +259,17 @@ export class StructuredAgentSessionStatusFeed {
       namingFailure: this.deps.namingFailure?.(sessionId),
       now: this.deps.now
     })
+    const activeWaitReason = this.waitReasons.reconcile(sessionId, rawSummary, options)
+    const summaryWithWaitReason = activeWaitReason
+      ? { ...rawSummary, waitReason: activeWaitReason }
+      : rawSummary
     const cut = switchCut
-    const { held, summary } = heldStatusSummaries(rawSummary, switchHeld, switchHold, cut)
+    const { held, summary } = heldStatusSummaries(
+      summaryWithWaitReason,
+      switchHeld,
+      switchHold,
+      cut
+    )
     notifyStructuredStatusPublication(this.deps, held)
     const publication = this.published.get(sessionId)
     const previous = publication?.summary

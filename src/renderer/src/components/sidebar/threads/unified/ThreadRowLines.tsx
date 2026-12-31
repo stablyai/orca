@@ -19,6 +19,7 @@ export function ThreadRowLines({
   title,
   titleClassName,
   above,
+  waitReason,
   below,
   marks,
   corner
@@ -27,6 +28,8 @@ export function ThreadRowLines({
   titleClassName?: string
   /** A place on its own line over the title; the state moves up beside it. */
   above?: ReactNode
+  /** Temporary external wait reason shown inline beneath the title. */
+  waitReason?: ReactNode
   /** A place on the line under the title. */
   below?: ReactNode
   marks: ReactNode
@@ -63,6 +66,7 @@ export function ThreadRowLines({
           </div>
         ) : null}
       </div>
+      {waitReason ? <div className="mt-1 flex min-w-0 items-center">{waitReason}</div> : null}
       {/* A review mark still waiting for its review stays laid out, but takes no line of its own. */}
       {marksBesideTitle ? null : (
         <div

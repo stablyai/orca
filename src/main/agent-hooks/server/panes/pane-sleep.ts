@@ -8,6 +8,7 @@ import type { LaunchResumeIdentityEvent } from '../ingest/launch-resume-identity
 import type { TmuxPaneStatus } from '../ingest/tmux-pane-status'
 import type { StatusPersistence } from '../persistence/status-persistence'
 import type { PaneProgramStatus } from '../program-status/pane-program-status'
+import type { PaneWaitReasons } from '../wait-reason/pane-wait-reasons'
 import type { HookStatusRows } from '../rows/hook-status-rows'
 import type { StatusPublisher } from '../rows/status-publisher'
 import type { StatusRowCommits } from '../rows/status-row-commits'
@@ -32,6 +33,7 @@ export class PaneSleep {
       exits: Pick<AgentExits, 'forget'>
       rowTiming: Pick<StatusRowTiming, 'stamp'>
       programStatus: Pick<PaneProgramStatus, 'endForSleep' | 'heldStops'>
+      waitReasons?: Pick<PaneWaitReasons, 'forget'>
       removal: Pick<StatusRowRemoval, 'drop'>
       commits: Pick<StatusRowCommits, 'commit'>
       persistence: Pick<StatusPersistence, 'schedule'>
@@ -46,6 +48,7 @@ export class PaneSleep {
     resumed?: Pick<LaunchResumeIdentityEvent, 'agentType' | 'providerSession'>
   ): void {
     const resolved = this.parts.aliases.resolve(paneKey)
+    this.parts.waitReasons?.forget(resolved)
     const row = this.parts.rows.get(resolved)
     // Only a live or tmux row can be shared; a saved record never is, so a plain spawn reads none.
     if (this.parts.agents.identityOf(resolved, null)?.executionHost === 'shared') {
@@ -138,6 +141,8 @@ export class PaneSleep {
       launchToken: _launchToken,
       programStatus: _programStatus,
       programStatusOnly: _programStatusOnly,
+      waitReason: _waitReason,
+      waitReasonOnly: _waitReasonOnly,
       toolUseId: _toolUseId,
       toolAgentId: _toolAgentId,
       terminalHandle: _terminalHandle,
@@ -180,6 +185,7 @@ export class PaneSleep {
       clearPaneProcessCacheState(this.parts.rows.state, resolved)
     }
     this.parts.programStatus.endForSleep(resolved)
+    this.parts.waitReasons?.forget(resolved)
     this.parts.tmuxStatus.clearPane(resolved)
     if (!this.parts.rows.write(row, 'main-status-cleanup')) {
       return false

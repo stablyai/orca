@@ -3,6 +3,7 @@ import { useCallback, useMemo, useState } from 'react'
 import { cn } from '@/lib/class-names'
 import { useShallow } from '@/store/shallow'
 import type { UnifiedSidebarView } from '#shared/settings/unified-sidebar-view'
+import { AgentWaitReasonLabel } from '@/components/agent/status/AgentWaitReasonLabel'
 import { SnoozeWakeTime } from '../snooze/SnoozeWakeTime'
 import type { SidebarThread } from '../thread-record'
 import { OpenThreadMenuItems } from './OpenThreadMenuItems'
@@ -157,6 +158,11 @@ export function UnifiedThreadRow({
             receded &&
               'text-foreground/85 can-hover:group-hover/compact-agent-row:text-foreground group-has-[:focus-visible]/compact-agent-row:text-foreground group-data-[state=open]/thread-hover:text-foreground'
           )}
+          waitReason={
+            facts.waitReason ? (
+              <AgentWaitReasonLabel reason={facts.waitReason} highlighted={selected} />
+            ) : undefined
+          }
           {...threadRowPlaces({ ...facts, thread: shown, namesProject, view })}
           marks={<ThreadRowMarks thread={shown} wslMark={wslMark} view={view} />}
           corner={

@@ -142,3 +142,12 @@ export type AgentWaitVerdict =
     }
   | { status: 'fenced'; reason: string }
   | { status: 'refused'; reason: string; message?: string }
+
+export type AgentSetWaitReasonResult = {
+  targetKind: 'chat' | 'terminal'
+  sessionId?: string
+  paneKey?: string
+  terminalHandle?: string
+  waitReason: string | null
+  cleared: boolean
+}

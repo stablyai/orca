@@ -274,6 +274,8 @@ export type AgentSessionStatusSummary = {
   stopping?: true
   /** The agent is compacting its conversation, while its turn or a send waits on it. Older hosts omit it. */
   compacting?: true
+  /** Short temporary external wait reason published via `orca agent wait-reason`; live-only, never persisted. */
+  waitReason?: string
   /** The item events (`e41`) whose mail the running reply has. Older hosts omit it. */
   replyItemEvents?: readonly string[]
   /** The agent asked a question its turn does not wait on (Codex's async question), and the person

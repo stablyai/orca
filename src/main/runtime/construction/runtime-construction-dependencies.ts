@@ -38,6 +38,10 @@ export type RuntimeConstructionDependencies = {
   onPtyStopped?: (ptyId: string) => void
   onTerminalAgentStatus?: (event: RuntimeTerminalAgentStatusEvent) => void
   onTerminalProgramStatusFacet?: (event: RuntimeTerminalProgramStatusFacetEvent) => void
+  setTerminalWaitReason?: (
+    paneKey: string,
+    reason: string | null
+  ) => { changed: boolean; waitReason: string | null }
   onTerminalSideEffects?: (batch: TerminalSideEffectBatch) => void
   onClaudeTerminalEvidence?: (paneKey: string, evidence: ClaudeTerminalEvidence) => void
   /** `savedRecord` null: the caller already read it and found none. */

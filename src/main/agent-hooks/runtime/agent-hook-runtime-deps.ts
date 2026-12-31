@@ -15,6 +15,7 @@ export function agentHookRuntimeDeps(
     // OSC-derived PTY status feeds the store read by worktree.ps and mobile projections.
     onTerminalAgentStatus: (event) => server.ingestTerminalStatus(event),
     onTerminalProgramStatusFacet: (event) => server.ingestProgramStatusFacet(event),
+    setTerminalWaitReason: (paneKey, reason) => server.setPaneWaitReason(paneKey, reason),
     onClaudeTerminalEvidence: (paneKey, evidence) =>
       server.observeClaudeTerminalEvidence(paneKey, evidence),
     getPaneAgentIdentity: (paneKey, savedRecord) => server.paneAgentIdentity(paneKey, savedRecord),

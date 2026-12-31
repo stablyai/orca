@@ -16,6 +16,7 @@ import type { EnrichedAgentHookEventPayload } from '../rows/status-row-types'
 import type { StatusSubscribers } from '../rows/status-subscribers'
 import type { PendingHookReads } from '../turns/pending-hook-reads'
 import type { TerminalModelWaits } from '../turns/terminal-model-waits'
+import type { PaneWaitReasons } from '../wait-reason/pane-wait-reasons'
 import type { LaunchAuthority } from './launch-authority'
 import type { PaneKeyAliases } from './pane-key-aliases'
 import type { PaneMemory } from './pane-memory'
@@ -43,6 +44,7 @@ export class PaneStatusTeardown {
       commits: Pick<StatusRowCommits, 'commit'>
       persistence: Pick<StatusPersistence, 'schedule'>
       subscribers: Pick<StatusSubscribers, 'emitPaneCleared'>
+      waitReasons?: Pick<PaneWaitReasons, 'forget'>
       /** Ends the pane's pending exit proofs, and on a retired pane what a command mark left alive. */
       forgetProofs: (paneKey: string, paneRetired: boolean) => void
     }
@@ -189,6 +191,7 @@ export class PaneStatusTeardown {
       this.parts.rowTiming.forgetTurn(legacyPaneKey)
       this.parts.launchAuthority.forgetObservation(legacyPaneKey)
       this.parts.promptSent.forget(legacyPaneKey)
+      this.parts.waitReasons?.forget(legacyPaneKey)
       if (shouldClearStablePaneKey) {
         const row = this.parts.rows.get(entry.stablePaneKey)
         if (row) {
@@ -201,6 +204,7 @@ export class PaneStatusTeardown {
         this.parts.observedPanes.forget(entry.stablePaneKey)
         this.parts.launchAuthority.forgetObservation(entry.stablePaneKey)
         this.parts.promptSent.forget(entry.stablePaneKey)
+        this.parts.waitReasons?.forget(entry.stablePaneKey)
       }
       aliasChanged = true
     }

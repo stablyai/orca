@@ -8,11 +8,22 @@ import {
 import { agentNoUpdateLabel, type AgentRowState } from './agent-row-decay-state'
 import { formatAgentToolPreview } from './agent-row-tool-preview'
 import { agentVerdictStatusLine } from './agent-verdict-status-line'
+import { resolveAgentWaitReasonDisplay } from '../wait-reason/agent-wait-reason-presentation'
 
 type CompactAgentStatusEntry = Parameters<typeof agentVerdictStatusLine>[0] &
   Parameters<typeof formatAgentToolPreview>[0] &
   Pick<AgentStatusEntry, 'updatedAt'> &
-  Partial<Pick<AgentStatusEntry, 'evidenceObservedAt' | 'mainAgent' | 'workingMode'>>
+  Partial<
+    Pick<
+      AgentStatusEntry,
+      | 'evidenceObservedAt'
+      | 'mainAgent'
+      | 'workingMode'
+      | 'waitReason'
+      | 'interactivePrompt'
+      | 'pendingPromptIds'
+    >
+  >
 
 /** What the agent itself reported, as every compact row reads it (a sidebar card's, a bot row's on
  *  either app); null when it has said nothing yet. */
@@ -44,6 +55,10 @@ export function compactAgentStatusLine(args: {
   })
   if (stopping === 'stopping') {
     return args.labels.stopping
+  }
+  const waitReason = resolveAgentWaitReasonDisplay({ entry, state, presentation })
+  if (waitReason) {
+    return waitReason
   }
   // Why: the lead turn is over in monitoring, so its last tool line is stale; name the state instead.
   if (state === 'working' && entry.workingMode === 'monitoring') {

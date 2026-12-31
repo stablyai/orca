@@ -44,6 +44,7 @@ export function confirmsMailWake(
     !row.restoredUnconfirmed &&
     !row.providerSessionOnly &&
     !row.programStatusOnly &&
+    !row.waitReasonOnly &&
     (row.observation?.origin === 'hook' || row.observation?.origin === 'osc') &&
     row.observation.kind !== 'snapshot' &&
     row.agentType === record.agent &&

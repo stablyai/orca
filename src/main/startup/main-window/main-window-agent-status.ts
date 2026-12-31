@@ -53,7 +53,9 @@ export function sendAgentStatusToFullWindows(
   const ownerKey = ws && getWindowOwnershipReader() ? ownerOfTab(ws, tabId) : MAIN_WINDOW_KEY
   const paneKey = typeof statusEvent.paneKey === 'string' ? statusEvent.paneKey : null
   const isRealStateChange =
-    statusEvent.programStatusOnly !== true && statusEvent.identityOnly !== true
+    statusEvent.programStatusOnly !== true &&
+    statusEvent.waitReasonOnly !== true &&
+    statusEvent.identityOnly !== true
   let baselineWorkingToSeed: Record<string, unknown> | null = null
   if (paneKey) {
     if (ownerKey !== MAIN_WINDOW_KEY) {
@@ -161,6 +163,8 @@ export function installMainWindowAgentStatusListeners(
       structuredHost,
       programStatus,
       programStatusOnly,
+      waitReason,
+      waitReasonOnly,
       paneSleep,
       agentIdentity,
       identityOnly,
@@ -184,6 +188,7 @@ export function installMainWindowAgentStatusListeners(
               paneKey,
               ...(restoredUnconfirmed ? { restoredUnconfirmed: true } : {}),
               ...(programStatusOnly === true ? { programStatusOnly: true } : {}),
+              ...(waitReasonOnly === true ? { waitReasonOnly: true } : {}),
               ...(identityOnly === true ? { identityOnly: true } : {})
             },
             ws,
@@ -263,6 +268,8 @@ export function installMainWindowAgentStatusListeners(
       ...(orchestration ? { orchestration } : {}),
       ...(programStatus ? { programStatus } : {}),
       ...(programStatusOnly === true ? { programStatusOnly: true } : {}),
+      ...(waitReason ? { waitReason } : {}),
+      ...(waitReasonOnly === true ? { waitReasonOnly: true } : {}),
       ...(paneSleep ? { paneSleep } : {}),
       ...shared,
       ...(agentPresence?.session && !agentPresence.ended
@@ -273,8 +280,8 @@ export function installMainWindowAgentStatusListeners(
     }
     sendAgentStatusToFullWindows(statusEvent, worktreeId, connectionId)
     appWindowOfKind('dashboard')?.webContents.send('agentStatus:set', statusEvent)
-    // A facet-only republish (progress tick) or a settled id is not a state the agent entered.
-    if (programStatusOnly !== true && identityOnly !== true) {
+    // A facet-only republish (progress tick, wait reason) or a settled id is not a state the agent entered.
+    if (programStatusOnly !== true && waitReasonOnly !== true && identityOnly !== true) {
       recordAgentStateCallback?.(payload.agentType ?? 'unknown', payload.state)
     }
   })

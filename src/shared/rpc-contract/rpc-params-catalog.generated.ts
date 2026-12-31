@@ -160,6 +160,7 @@ import {
   AgentListParams,
   AgentReadParams,
   AgentSendParams,
+  AgentSetWaitReasonParams,
   AgentShowParams,
   AgentWaitParams
 } from './agent-conversation-params'
@@ -1441,6 +1442,7 @@ export const RPC_PARAMS_BY_METHOD = {
   'agent.list': AgentListParams,
   'agent.read': AgentReadParams,
   'agent.send': AgentSendParams,
+  'agent.setWaitReason': AgentSetWaitReasonParams,
   'agent.show': AgentShowParams,
   'agent.wait': AgentWaitParams,
   'agentActivity.clear': AgentActivityClearParams,

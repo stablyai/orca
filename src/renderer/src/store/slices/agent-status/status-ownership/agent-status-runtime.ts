@@ -49,7 +49,7 @@ export function createAgentStatusRuntime(
   storeGet: AppStoreGet,
   getActions: () => Pick<
     AgentStatusSlice,
-    'setAgentStatus' | 'recordAgentProviderSession' | 'setAgentProgramStatus'
+    'setAgentStatus' | 'recordAgentProviderSession' | 'setAgentProgramStatus' | 'setAgentWaitReason'
   >
 ): AgentStatusRuntime {
   const listeners = new Set<AgentStatusChangeListener>()

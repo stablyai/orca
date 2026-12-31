@@ -132,6 +132,17 @@ export function buildAgentStatusLiveEntry(
   const mainAgent = resolveAgentStatusLiveEntryMainAgent(existing, payload, identity.agentType)
   const programStatus =
     payload.programStatus === undefined ? existing?.programStatus : payload.programStatus
+  const keepOscWaitReason =
+    !conversation.reset &&
+    !providerSessionChanged &&
+    payload.state !== 'done' &&
+    !(existing?.state === 'done' && payload.state === 'working')
+  const waitReason =
+    payload.waitReason === undefined
+      ? keepOscWaitReason
+        ? existing?.waitReason
+        : undefined
+      : (payload.waitReason ?? undefined)
   const orcaSessionId = resolveLiveEntryOrcaSessionId(
     existing,
     identity.agentType,
@@ -200,6 +211,7 @@ export function buildAgentStatusLiveEntry(
     acceptedStatusSeq: (existing?.acceptedStatusSeq ?? 0) + 1,
     ...(payload.observation ? { observation: payload.observation } : {}),
     ...(programStatus ? { programStatus } : {}),
+    ...(waitReason ? { waitReason } : {}),
     interrupted: payload.interrupted,
     ...(payload.permissionSettled ? { permissionSettled: true as const } : {}),
     ...resolveLiveEntryBoundary(existing, payload)

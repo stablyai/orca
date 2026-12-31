@@ -164,6 +164,7 @@ export class StructuredAgentSessionClientDelivery {
   publishStatus = (id: string): void | Promise<void> => this.statusFeed.publish(id)
   publishConversationName = (id: string): void => this.statusFeed.publishConversationName(id)
   publishRecordNotes = (id: string): void => this.statusFeed.publishRecordNotes(id)
+  setWaitReason = (id: string, reason: string | null) => this.statusFeed.setWaitReason(id, reason)
 
   private readonly observeTurnCompletion: NonNullable<
     Parameters<StructuredAgentSessionStatusFeed['publish']>[3]

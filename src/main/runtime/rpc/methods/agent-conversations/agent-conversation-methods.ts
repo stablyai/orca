@@ -3,6 +3,7 @@ import {
   AgentListParams,
   AgentReadParams,
   AgentSendParams,
+  AgentSetWaitReasonParams,
   AgentShowParams,
   AgentWaitParams
 } from '../../../../../shared/rpc-contract/agent-conversation-params'
@@ -10,6 +11,7 @@ import type {
   AgentListResult,
   AgentReadResult,
   AgentSendResult,
+  AgentSetWaitReasonResult,
   AgentShowResult,
   AgentWaitResult
 } from '../../../../../shared/agent-conversations/agent-conversation-contracts'
@@ -21,6 +23,7 @@ import { resolveAgentConversation } from '../../../agent-conversations/agent-con
 import { readAgentConversation } from '../../../agent-conversations/agent-conversation-read'
 import { sendToAgentConversation } from '../../../agent-conversations/agent-conversation-send'
 import { waitForAgentSend } from '../../../agent-conversations/agent-conversation-wait'
+import { setAgentWaitReason } from '../../../agent-conversations/agent-wait-reason-mutation'
 import { MEMBER_FILTERED } from '../../callers/rpc-method-callers'
 
 // Listing reads every workspace's open agents, so no workspace page may hide one.
@@ -93,5 +96,18 @@ export const AGENT_CONVERSATION_METHODS = [
     callers: { phone: 'execution-host', teammate: 'refused' },
     params: AgentWaitParams,
     handler: async (params, ctx): Promise<AgentWaitResult> => waitForAgentSend(ctx, params)
+  }),
+  defineMethod({
+    name: 'agent.setWaitReason',
+    permission: 'workspace',
+    share: 'not-shared',
+    callers: { phone: 'refused', teammate: 'refused' },
+    params: AgentSetWaitReasonParams,
+    handler: async (params, ctx): Promise<AgentSetWaitReasonResult> => {
+      if (ctx.caller?.kind !== 'local-cli') {
+        throw new Error('forbidden')
+      }
+      return setAgentWaitReason(ctx.runtime, params)
+    }
   })
 ]

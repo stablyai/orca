@@ -39,6 +39,7 @@ export type RuntimeAgentRowSnapshot = {
   executionHost?: 'shared'
   orcaSessionId?: string | null
   programStatus?: ProgramStatusFacet
+  waitReason?: string
 }
 
 function isLiveObservation(row: AgentStatusIpcPayload): boolean {
@@ -215,6 +216,7 @@ export function selectFreshAgentRowForMobileTab(args: {
     updatedAt: match.receivedAt,
     ...publishedSessionFields(match),
     ...(match.programStatus ? { programStatus: match.programStatus } : {}),
+    ...(match.waitReason ? { waitReason: match.waitReason } : {}),
     ...(match.evidenceObservedAt !== undefined
       ? { evidenceObservedAt: match.evidenceObservedAt }
       : {})

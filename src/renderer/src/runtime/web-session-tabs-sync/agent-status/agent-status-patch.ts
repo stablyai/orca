@@ -177,7 +177,10 @@ export function buildMirroredAgentStatusPatch(
         ? entry
         : withHostOrcaSessionId(
             {
-              ...withHostProgramStatus(nextEntry, entry.programStatus),
+              ...withHostWaitReason(
+                withHostProgramStatus(nextEntry, entry.programStatus),
+                entry.waitReason
+              ),
               ...(entry.launchAttested !== undefined
                 ? { launchAttested: entry.launchAttested }
                 : {}),
@@ -326,6 +329,15 @@ function withHostProgramStatus(
 ): AgentStatusEntry {
   const { programStatus: _clientFacet, ...rest } = entry
   return programStatus ? { ...rest, programStatus } : rest
+}
+
+// Why host-only: wait reasons are written on the host via CLI RPC, so the host's value wins over client OSC.
+function withHostWaitReason(
+  entry: AgentStatusEntry,
+  waitReason: AgentStatusEntry['waitReason']
+): AgentStatusEntry {
+  const { waitReason: _clientWaitReason, ...rest } = entry
+  return waitReason ? { ...rest, waitReason } : rest
 }
 
 /** Only the host names its agents: for the same conversation its stamp wins, including no stamp

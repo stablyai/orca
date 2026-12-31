@@ -276,6 +276,7 @@ export function releasedStructuredStatusSummary(
     startingMcpServers: _startingMcpServers,
     stopping: _stopping,
     compacting: _compacting,
+    waitReason: _waitReason,
     restartResume: _restartResume,
     usageLimitSwitch: _usageLimitSwitch,
     reportedModel: _reportedModel,

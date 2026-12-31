@@ -1,4 +1,5 @@
 import { Wrench } from 'lucide-react'
+import { AgentWaitReasonLabel } from '@/components/agent/status/AgentWaitReasonLabel'
 import { cn } from '@/lib/class-names'
 
 type DashboardAgentRowToolStepProps = {
@@ -10,6 +11,8 @@ type DashboardAgentRowToolStepProps = {
   toolInput: string
   /** Said in the step's place: a person's Stop (`agentRowStoppingLabel`) or a program's block. */
   statusLabel?: string | null
+  waitReason?: string | null
+  highlighted?: boolean
 }
 
 export function DashboardAgentRowToolStep({
@@ -18,7 +21,9 @@ export function DashboardAgentRowToolStep({
   reservesHeight,
   toolName,
   toolInput,
-  statusLabel = null
+  statusLabel = null,
+  waitReason = null,
+  highlighted = false
 }: DashboardAgentRowToolStepProps): React.JSX.Element | null {
   if (statusLabel) {
     return (
@@ -27,6 +32,13 @@ export function DashboardAgentRowToolStep({
         className="mt-0.5 min-w-0 truncate pl-5 text-[10px] leading-snug text-muted-foreground/70"
       >
         {statusLabel}
+      </div>
+    )
+  }
+  if (waitReason) {
+    return (
+      <div data-agent-row-tool-slot="" className="mt-0.5 flex min-w-0 pl-5">
+        <AgentWaitReasonLabel reason={waitReason} highlighted={highlighted} />
       </div>
     )
   }

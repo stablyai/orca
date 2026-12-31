@@ -82,6 +82,7 @@ export function agentStatusEntryEqual(
     a.launchAttested === b.launchAttested &&
     a.resumeRetired === b.resumeRetired &&
     a.executionHost === b.executionHost &&
+    a.waitReason === b.waitReason &&
     programStatusFacetsEqual(a.programStatus, b.programStatus) &&
     agentProviderSessionsEqual(a.agentType, a.providerSession, b.providerSession) &&
     a.orcaSessionId === b.orcaSessionId &&

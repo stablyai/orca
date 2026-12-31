@@ -68,6 +68,8 @@ export type AgentStatusPayload = ParsedAgentStatusPayload & {
   observation?: AgentStatusObservation
   /** `null` clears the facet; absent keeps it (the writer has no facet channel, e.g. renderer OSC). */
   programStatus?: ProgramStatusFacet | null
+  /** `null` clears the wait reason; absent keeps it (e.g. renderer OSC). */
+  waitReason?: string | null
 }
 
 export type AgentStatusTiming = {
@@ -147,10 +149,19 @@ export type AgentProgramStatusUpdate = {
   programStatus: ProgramStatusFacet | null
 }
 
+/** Patch only a live row's external wait reason; no state, timing, notification or attention effects. */
+export type AgentWaitReasonUpdate = {
+  kind: 'waitReason'
+  paneKey: string
+  /** `null` clears the wait reason. */
+  waitReason: string | null
+}
+
 export type AgentStatusBatchUpdate =
   | AgentStatusUpdate
   | AgentProviderSessionUpdate
   | AgentProgramStatusUpdate
+  | AgentWaitReasonUpdate
 
 export type AgentStatusBatchTransaction = {
   getState: () => AppState

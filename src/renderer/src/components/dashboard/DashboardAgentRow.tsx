@@ -26,6 +26,7 @@ import {
   showsAgentToolPreview
 } from '../../../../shared/agent-status/presentation/agent-row-tool-preview'
 import { resolveRowProgramStatus } from '@/lib/program-status/agent-row-presentation'
+import { resolveAgentWaitReasonDisplay } from '#shared/agent-status/wait-reason/agent-wait-reason-presentation'
 import { agentRowStoppingLabel } from '@/lib/agent-status/presentation/agent-row-stopping-label'
 import {
   agentRowDisplayDotState,
@@ -191,6 +192,9 @@ const DashboardAgentRow = React.memo(function DashboardAgentRow({
   const stoppingLabel = agentRowStoppingLabel(agent.entry, agent.state, t)
   const showsTool = showsAgentToolPreview(agent.state) && !isMonitoring && stoppingLabel === null
   const { presentation, dotStateOverride } = resolveRowProgramStatus(agent)
+  const waitReason = agent.childRow
+    ? null
+    : resolveAgentWaitReasonDisplay({ entry: agent.entry, state: agent.state, presentation })
   const toolName = showsTool ? agentToolDisplayName(agent.entry.toolName) : ''
   // Why the fallback: a hook-owned row without a tool line still shows what the program says it does.
   const toolInput = showsTool
@@ -406,6 +410,8 @@ const DashboardAgentRow = React.memo(function DashboardAgentRow({
         reservesHeight={isWorking}
         toolName={toolName}
         toolInput={toolInput}
+        waitReason={waitReason}
+        highlighted={highlighted}
         statusLabel={
           stoppingLabel ??
           (presentation.attention ? programStatusAttentionLine(presentation.attention) : null) ??

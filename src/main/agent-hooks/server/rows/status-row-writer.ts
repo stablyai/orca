@@ -2,6 +2,7 @@ import type { AgentHookEventPayload } from '#shared/agent-hook-listener/listener
 import { withReportedComposerDraft } from '#shared/agent-hook-listener/providers/pi-family/reported-composer-draft'
 import { withHeldChildWaitMainAgent } from '../claude/claude-permission-rows'
 import type { StatusPersistence } from '../persistence/status-persistence'
+import type { PaneWaitReasons } from '../wait-reason/pane-wait-reasons'
 import type { HookStatusRows } from './hook-status-rows'
 import type { RuntimeObservedPanes } from './runtime-observed-panes'
 import type { StatusPublisher } from './status-publisher'
@@ -24,6 +25,7 @@ export class StatusRowWriter {
       observedPanes: Pick<RuntimeObservedPanes, 'observe' | 'forget'>
       commits: Pick<StatusRowCommits, 'commit' | 'commitApplied'>
       persistence: Pick<StatusPersistence, 'schedule'>
+      waitReasons?: Pick<PaneWaitReasons, 'onRowTransition'>
       publisher: Pick<StatusPublisher, 'publish'>
     }
   ) {}
@@ -51,6 +53,11 @@ export class StatusRowWriter {
     if (!this.parts.rows.write(row)) {
       return undefined
     }
+    this.parts.waitReasons?.onRowTransition(row.paneKey, rowBefore, row, {
+      hookEventName: row.hookEventName,
+      isReplay: row.isReplay,
+      sessionCleared
+    })
     onCommitted?.()
     this.parts.commits.commitApplied(rowBefore, row, fromAgentHook)
     // Structured rows serialize nothing; skip the persistence walk for streaming chat updates.

@@ -49,3 +49,12 @@ export const AgentWaitParams = lazyZodSchema(() =>
     timeoutMs: z.number().int().positive().max(AGENT_WAIT_MAX_MS).optional()
   })
 )
+
+export const AgentSetWaitReasonParams = lazyZodSchema(() =>
+  z.object({
+    reason: z.string().nullable(),
+    sessionId: z.string().min(1).optional(),
+    terminalHandle: z.string().min(1).optional(),
+    paneKey: z.string().min(1).optional()
+  })
+)

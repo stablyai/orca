@@ -13,6 +13,8 @@ export type PersistedAgentHookEventPayload = Omit<
   | 'promptInteractionKey'
   | 'programStatus'
   | 'programStatusOnly'
+  | 'waitReason'
+  | 'waitReasonOnly'
   | 'restoredUnconfirmed'
   | 'relaunched'
   // Authority IDs and revision counters belong to the runtime that issued them.

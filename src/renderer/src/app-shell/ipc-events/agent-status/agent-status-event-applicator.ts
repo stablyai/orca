@@ -6,6 +6,7 @@ import type { AgentStatusIpcPayload } from '../../../../../shared/agent-status/c
 import { isDecorativeAgentTitleFrameChange } from '../../../../../shared/agent-status/title/agent-decorative-title-signature'
 import { parsePaneKey } from '../../../../../shared/workspace-layout/stable-pane-id'
 import { normalizeProgramStatusFacet } from '../../../../../shared/program-status/facet'
+import { normalizeAgentWaitReason } from '#shared/agent-status/wait-reason/agent-wait-reason'
 import { resolveAgentStatusTerminalTitle } from '@/lib/agent-status/evidence/agent-status-terminal-title'
 import { track } from '@/diagnostics/telemetry/telemetry'
 import { resolveAgentPaneAuthorityKey } from '@/store/slices/agent-status/pane-authority/agent-pane-authority'
@@ -31,9 +32,10 @@ import {
   normalizeAgentStatusMetadata
 } from './normalize-agent-status-event'
 import {
-  applyProgramStatusOnlyUpdate,
+  applyPartialOverlayUpdate,
   applyProviderSessionOnlyUpdate,
-  foldProgramStatusIntoPendingRows
+  foldPartialOverlayIntoPendingRows,
+  isPartialOverlayEvent
 } from './agent-status-partial-updates'
 
 export function createAgentStatusEventApplicator(
@@ -71,6 +73,7 @@ export function createAgentStatusEventApplicator(
       return 'dropped'
     }
     const programStatus = normalizeProgramStatusFacet(data.programStatus) ?? null
+    const waitReason = normalizeAgentWaitReason(data.waitReason) ?? null
     const routingIndex = options?.batch?.routingIndex ?? createAgentStatusPaneRoutingIndex(store)
     let {
       exists,
@@ -102,9 +105,9 @@ export function createAgentStatusEventApplicator(
       }
     }
     if (!exists) {
-      if (data.programStatusOnly === true) {
-        // Why not pend: progress ticks would crowd real rows out of the bounded queue.
-        foldProgramStatusIntoPendingRows(pendingAgentStatusEvents, data.paneKey, programStatus)
+      if (isPartialOverlayEvent(data)) {
+        // Why not pend: progress/wait ticks would crowd real rows out of the bounded queue.
+        foldPartialOverlayIntoPendingRows(pendingAgentStatusEvents, data, programStatus, waitReason)
         return 'dropped'
       }
       if (options?.replay === true) {
@@ -131,8 +134,8 @@ export function createAgentStatusEventApplicator(
       }
       return 'pending'
     }
-    // A facet tick does not supersede a pending state row for the pane.
-    if (options?.replay !== true && options?.retry !== true && data.programStatusOnly !== true) {
+    // A facet or wait-reason tick does not supersede a pending state row for the pane.
+    if (options?.replay !== true && options?.retry !== true && !isPartialOverlayEvent(data)) {
       for (let index = pendingAgentStatusEvents.length - 1; index >= 0; index -= 1) {
         if (pendingAgentStatusEvents[index].data.paneKey === data.paneKey) {
           pendingAgentStatusEvents.splice(index, 1)
@@ -174,9 +177,16 @@ export function createAgentStatusEventApplicator(
         worktreeId: data.worktreeId
       })
     }
-    if (data.programStatusOnly === true) {
+    if (isPartialOverlayEvent(data)) {
       // Why after ownership but before staleness: the republished row keeps its old receivedAt.
-      return applyProgramStatusOnlyUpdate(store, options?.batch, paneKey, programStatus)
+      return applyPartialOverlayUpdate(
+        store,
+        options?.batch,
+        paneKey,
+        data,
+        programStatus,
+        waitReason
+      )
     }
     if (existingStatus && data.receivedAt < existingStatus.updatedAt) {
       return 'dropped'
@@ -204,8 +214,9 @@ export function createAgentStatusEventApplicator(
       ...(data.promptInteractionKey ? { promptInteractionKey: data.promptInteractionKey } : {}),
       ...(data.restoredUnconfirmed === true ? { restoredUnconfirmed: true } : {}),
       ...(data.observation ? { observation: data.observation } : {}),
-      // Why null: main stitches the pane's current facet onto every publish, so absence means cleared.
+      // Why null: main stitches the pane's current facet and wait reason onto every publish, so absence means cleared.
       programStatus,
+      waitReason,
       ...(data.paneSleep ? { paneSleep: data.paneSleep } : {})
     }
     if (

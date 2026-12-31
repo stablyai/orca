@@ -43,6 +43,7 @@ export function createPaneStatusParts(
     observations,
     rowTiming,
     programStatus,
+    waitReasons,
     publisher,
     continuations,
     modelWaits,
@@ -72,7 +73,8 @@ export function createPaneStatusParts(
     launchAuthority,
     promptSent,
     paneGate,
-    programStatus
+    programStatus,
+    waitReasons
   })
   const removal = new StatusRowRemoval({
     rows,
@@ -80,6 +82,7 @@ export function createPaneStatusParts(
     tmuxStatus,
     rowTiming,
     heldStops: programStatus.heldStops,
+    waitReasons,
     launchAuthority,
     observedPanes,
     promptSent,
@@ -106,6 +109,7 @@ export function createPaneStatusParts(
     commits,
     persistence,
     subscribers,
+    waitReasons,
     forgetProofs: (paneKey, paneRetired) => commandMarks.forget(paneKey, paneRetired)
   })
   const endings = new AgentEndings({
@@ -116,7 +120,8 @@ export function createPaneStatusParts(
     terminals,
     commits,
     persistence,
-    subscribers
+    subscribers,
+    waitReasons
   })
   const reconciliation = new EndedAgentReconciliation({
     rows,
@@ -183,6 +188,7 @@ export function createPaneStatusParts(
     exits,
     rowTiming,
     programStatus,
+    waitReasons,
     removal,
     commits,
     persistence,

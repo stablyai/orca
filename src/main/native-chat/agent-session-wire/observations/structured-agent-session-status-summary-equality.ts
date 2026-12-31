@@ -44,6 +44,7 @@ const PLAIN_FIELDS = [
   'interruptedTurnKey',
   'stopping',
   'compacting',
+  'waitReason',
   'awaitsAnswer',
   'asyncQuestionsSkippedThrough',
   'attentionAsksOnlyQuestions'

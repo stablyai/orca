@@ -24,7 +24,10 @@ export const createAgentStatusSlice: StateCreator<AppState, [], [], AgentStatusS
   let composedActions:
     | Pick<
         AgentStatusSlice,
-        'setAgentStatus' | 'recordAgentProviderSession' | 'setAgentProgramStatus'
+        | 'setAgentStatus'
+        | 'recordAgentProviderSession'
+        | 'setAgentProgramStatus'
+        | 'setAgentWaitReason'
       >
     | undefined
   const runtime = createAgentStatusRuntime(storeSet, storeGet, () => {
@@ -48,7 +51,8 @@ export const createAgentStatusSlice: StateCreator<AppState, [], [], AgentStatusS
   composedActions = {
     setAgentStatus: actions.setAgentStatus,
     recordAgentProviderSession: actions.recordAgentProviderSession,
-    setAgentProgramStatus: actions.setAgentProgramStatus
+    setAgentProgramStatus: actions.setAgentProgramStatus,
+    setAgentWaitReason: actions.setAgentWaitReason
   }
   return {
     ...actions,

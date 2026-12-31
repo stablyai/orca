@@ -2,6 +2,7 @@ import type {
   AgentListResult,
   AgentReadResult,
   AgentSendResult,
+  AgentSetWaitReasonResult,
   AgentShowResult,
   AgentWaitResult
 } from '../../agent-conversations/agent-conversation-contracts'
@@ -13,6 +14,7 @@ export type AgentRpcResults = {
   'agent.list': AgentListResult
   'agent.read': AgentReadResult
   'agent.send': AgentSendResult
+  'agent.setWaitReason': AgentSetWaitReasonResult
   'agent.show': AgentShowResult
   'agent.wait': AgentWaitResult
 }

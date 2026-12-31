@@ -47,7 +47,12 @@ export class AgentGeneratedTabTitles {
 
   /** Derives the generated tab title from the hook status main accepted. */
   noteStatus(row: AgentStatusIpcPayload, sessionCleared = false): void {
-    if (row.providerSessionOnly || row.programStatusOnly || (!row.prompt && !sessionCleared)) {
+    if (
+      row.providerSessionOnly ||
+      row.programStatusOnly ||
+      row.waitReasonOnly ||
+      (!row.prompt && !sessionCleared)
+    ) {
       return
     }
     if (sessionCleared) {
