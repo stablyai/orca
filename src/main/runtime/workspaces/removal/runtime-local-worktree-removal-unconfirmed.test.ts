@@ -1,7 +1,16 @@
 // Interrupted removal must preserve changed checkouts and unconfirmed host records.
 import { execFile } from 'node:child_process'
 import { existsSync } from 'node:fs'
-import { lstat, mkdir, mkdtemp, readFile, realpath, unlink, writeFile } from 'node:fs/promises'
+import {
+  lstat,
+  mkdir,
+  mkdtemp,
+  readFile,
+  realpath,
+  unlink,
+  utimes,
+  writeFile
+} from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
@@ -153,7 +162,10 @@ it('finishes an interrupted forced removal on startup, but keeps an edit made si
     const file = join(worktreePath, 'seed.txt')
     await writeFile(file, 'edited\n')
     await writeFile(join(worktreePath, 'draft.txt'), 'untracked\n')
-    const { ctimeMs } = await lstat(join(worktreePath, 'draft.txt'))
+    const nested = join(worktreePath, 'nested')
+    await initRepo(nested)
+    await writeFile(join(nested, 'draft.txt'), 'untracked\n')
+    const { ctimeMs } = await lstat(join(nested, 'draft.txt'))
     await unlink(join(worktreePath, 'other.txt'))
     const { host, purged } = removalHost(repoPath)
     const record = {
@@ -170,12 +182,21 @@ it('finishes an interrupted forced removal on startup, but keeps an edit made si
     }
     const run = (mode: 'startup' | 'retry') =>
       interruptedLocalWorktreeRemovalJob(record, host, mode).run(new AbortController().signal)
-    return { worktreePath, file, purged, run }
+    const afterRequest = new Date(record.requestedAt + 60_000)
+    return { worktreePath, file, nested, afterRequest, purged, run }
   }
 
   const discarded = await interruptedRemoval('discarded', false)
+  // Deleting a file in the nested repository updates only its folder.
+  await utimes(discarded.nested, discarded.afterRequest, discarded.afterRequest)
   await discarded.run('startup')
   expect(existsSync(discarded.worktreePath)).toBe(false)
+
+  const nestedEdit = await interruptedRemoval('nested-edit', false)
+  const nestedFile = join(nestedEdit.nested, 'draft.txt')
+  await utimes(nestedFile, nestedEdit.afterRequest, nestedEdit.afterRequest)
+  await expect(nestedEdit.run('startup')).rejects.toThrow('uncommitted or untracked changes')
+  expect(existsSync(nestedFile)).toBe(true)
 
   const edited = await interruptedRemoval('edited', true)
   await expect(edited.run('startup')).rejects.toThrow('uncommitted or untracked changes')

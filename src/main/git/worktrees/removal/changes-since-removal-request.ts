@@ -11,17 +11,25 @@ import {
 } from '../worktree-operation-options'
 import { REMOVAL_STAT_ARGS, WorktreeStatusRefusal } from './worktree-removal-preflight'
 
-async function fileChangedSince(path: string, since: number): Promise<boolean> {
+async function pathChangedSince(
+  path: string,
+  since: number,
+  signal: AbortSignal | undefined
+): Promise<boolean> {
+  let stats: Awaited<ReturnType<typeof lstat>>
   try {
-    const { mtimeMs, ctimeMs, nlink } = await lstat(path)
-    // ctime also catches a file moved in with its old mtime, but deleting another hard link bumps it too.
-    return mtimeMs > since || (nlink === 1 && ctimeMs > since)
+    stats = await lstat(path)
   } catch (error) {
     if (isDefinitiveAbsence(error)) {
       return false
     }
     throw error
   }
+  if (stats.isDirectory()) {
+    return leftoverChangedSince(path, since, signal)
+  }
+  // ctime also catches a file moved in with its old mtime, but deleting another hard link bumps it too.
+  return stats.mtimeMs > since || (stats.nlink === 1 && stats.ctimeMs > since)
 }
 
 /** Refuses when a modified or untracked file changed after `since`. Files a partial deletion took do not count. */
@@ -70,26 +78,26 @@ export async function assertCheckoutUneditedSince(
   )
   for (const path of paths) {
     options.signal?.throwIfAborted()
-    if (await fileChangedSince(join(hostPath, path), since)) {
+    if (await pathChangedSince(join(hostPath, path), since, options.signal)) {
       throw new WorktreeStatusRefusal(DIRTY_WORKTREE_REMOVAL_DETAIL)
     }
   }
 }
 
-/** For a folder Git no longer registers, where nothing tells edits from ignored files. */
+/** For folders Git does not look inside: unregistered leftovers and nested repositories. Ignored files count too. */
 export async function leftoverChangedSince(
   root: string,
   since: number,
-  signal: AbortSignal
+  signal: AbortSignal | undefined
 ): Promise<boolean> {
   const folders = [root]
   for (let folder = folders.pop(); folder !== undefined; folder = folders.pop()) {
     for (const entry of await readdirWithFileTypes(folder)) {
-      signal.throwIfAborted()
+      signal?.throwIfAborted()
       const path = join(folder, entry.name)
       if (entry.isDirectory()) {
         folders.push(path)
-      } else if (await fileChangedSince(path, since)) {
+      } else if (await pathChangedSince(path, since, signal)) {
         return true
       }
     }
